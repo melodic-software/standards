@@ -57,7 +57,7 @@
         "directory": "/.github/actions/resolve-config",
         "dependency": "ajv",
         "reviewed": "2026-10-18",
-        "basis": ".github/actions/resolve-config/action.yml:159 installs this lockfile and :160 runs resolve-config.mjs, whose resolve.mjs:7 loads ajv to validate the lane rules inside credentialed CI lanes; in pr-merge.yml:210-215 its output sets the permissions the lane token is minted with at :261, so a hijacked release can widen that token.",
+        "basis": "The step 'Resolve the config' (id resolve) of .github/actions/resolve-config/action.yml installs this lockfile and runs resolve-config.mjs, whose .github/actions/resolve-config/resolve.mjs imports ajv to validate the lane rules inside credentialed CI lanes; in .github/workflows/pr-merge.yml jobs merge and enable-auto-merge, the output of step 'Resolve the config' (id config) sets the permissions step 'Request the lane token' (id lane-token) mints the lane token with, so a hijacked release can widen that token.",
         "control": "docs/conventions/pr-pipeline/README.md#review-only-dependencies"
       },
       {
@@ -66,7 +66,7 @@
         "directory": "/.github/actions/resolve-config",
         "dependency": "yaml",
         "reviewed": "2026-10-18",
-        "basis": ".github/actions/resolve-config/action.yml:159 installs this lockfile and :160 runs resolve-config.mjs, whose resolve.mjs:8 loads yaml to parse the lane config inside credentialed CI lanes; in pr-merge.yml:210-215 its output sets the permissions the lane token is minted with at :261, so a hijacked release can widen that token.",
+        "basis": "The step 'Resolve the config' (id resolve) of .github/actions/resolve-config/action.yml installs this lockfile and runs resolve-config.mjs, whose .github/actions/resolve-config/resolve.mjs imports yaml to parse the lane config inside credentialed CI lanes; in .github/workflows/pr-merge.yml jobs merge and enable-auto-merge, the output of step 'Resolve the config' (id config) sets the permissions step 'Request the lane token' (id lane-token) mints the lane token with, so a hijacked release can widen that token.",
         "control": "docs/conventions/pr-pipeline/README.md#review-only-dependencies"
       },
       {
@@ -75,7 +75,7 @@
         "directory": "/plugins/harness-ops/skills/control-claude-code/driver",
         "dependency": "@microsoft/tui-test",
         "reviewed": "2026-10-24",
-        "basis": "plugins/harness-ops/skills/control-claude-code/driver/driver.mjs:245 installs this lockfile on the user's machine, :420-422 load the engine and its per-platform native binary (package-lock.json:22-30) into the session holder and start claude in it after :87 clears the API credential variables, so the session runs on the saved claude.ai subscription login and a hijacked release runs beside it.",
+        "basis": "ensureInstalled() in plugins/harness-ops/skills/control-claude-code/driver/driver.mjs installs this lockfile on the user's machine, and serve() loads the engine and its per-platform native binary (the engine's optionalDependencies in package-lock.json) into the session holder and starts claude in it after deleting the API credential variables listed in UNSET_VARS, so the session runs on the saved claude.ai subscription login and a hijacked release runs beside it.",
         "control": "docs/conventions/pr-pipeline/README.md#review-only-dependencies"
       }
     ],
