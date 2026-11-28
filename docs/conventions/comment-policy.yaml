@@ -1,9 +1,4 @@
 # yaml-language-server: $schema=https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/plugins/code-tidying/schemas/comment-policy.schema.json
-comment_posture: necessary
-comment_lint: block
-comment_lint_allow:
-  # reader: the /testing:audit cant-fail scan reads the exemption: https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/testing/skills/audit/scripts/cant-fail-scan.awk
-  - '^(#|//)[[:space:]]*cant-fail-ok:[[:space:]]*[^[:space:]]'
 comment_lint_exclude:
   # reader: comment-hygiene.test.sh reads these fixtures whole as its good and bad inputs: https://github.com/melodic-software/standards/blob/main/components/comment-hygiene/comment-hygiene.test.sh
   - components/comment-hygiene/fixtures/**
