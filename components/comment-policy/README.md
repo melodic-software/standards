@@ -37,7 +37,8 @@ reads. Every reason above an allow entry is at most 2 comment lines and ends in
 a link to the marker's reader or generator, the shape the lint accepts under
 `necessary`. [`comment-policy.test.sh`](comment-policy.test.sh) fails when the
 file holds a repository-specific key, a pattern misses its marker or matches an
-ordinary comment, a reason breaks that shape, or the copy differs.
+ordinary comment, a reason breaks that shape, a sync target does not manage
+the component, or the copy differs.
 
 Rollback: remove the component from the targets and the manifest. Deselecting
 a component never deletes its file, so each target then deletes its copy in a

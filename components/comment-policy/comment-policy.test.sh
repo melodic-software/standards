@@ -48,6 +48,13 @@ bad_reasons="$(awk '
 ' "$source_file")"
 assert_eq 'every allow entry has a reason of at most 2 lines ending in a URL' '' "$bad_reasons"
 
+unmanaged="$(node -e "const yaml = require('module').createRequire(process.argv[1])('yaml');
+const m = yaml.parse(require('fs').readFileSync(process.argv[2], 'utf8'));
+process.stdout.write(Object.entries(m.targets).filter(([, t]) => !(t.managed || []).includes('comment-policy')).map(([n]) => n).join(' '));" \
+  "$yaml_package" "$root/distribution/sync-manifest.yml")"
+assert_exit 'the sync manifest parses as YAML' 0 "$?"
+assert_eq 'every sync target manages comment-policy' '' "$unmanaged"
+
 if cmp -s "$source_file" "$own_copy"; then
   pass "standards' own copy matches the component"
 else
