@@ -68,7 +68,7 @@
         "directory": "/.github/actions/resolve-config",
         "dependency": "ajv",
         "reviewed": "2026-10-18",
-        "basis": ".github/actions/resolve-config/action.yml:159 installs this lockfile and :160 runs resolve-config.mjs, whose resolve.mjs:7 loads ajv to validate the lane rules inside credentialed CI lanes; in pr-merge.yml:210-215 its output sets the permissions the lane token is minted with at :261, so a hijacked release can widen that token.",
+        "basis": "The step 'Resolve the config' (id resolve) of .github/actions/resolve-config/action.yml installs this lockfile and runs resolve-config.mjs, whose .github/actions/resolve-config/resolve.mjs imports ajv to validate the lane rules inside credentialed CI lanes; in .github/workflows/pr-merge.yml jobs merge and enable-auto-merge, the output of step 'Resolve the config' (id config) sets the permissions step 'Request the lane token' (id lane-token) mints the lane token with, so a hijacked release can widen that token.",
         "control": "docs/conventions/pr-pipeline/README.md#review-only-dependencies"
       },
       {
@@ -77,7 +77,7 @@
         "directory": "/.github/actions/resolve-config",
         "dependency": "yaml",
         "reviewed": "2026-10-18",
-        "basis": ".github/actions/resolve-config/action.yml:159 installs this lockfile and :160 runs resolve-config.mjs, whose resolve.mjs:8 loads yaml to parse the lane config inside credentialed CI lanes; in pr-merge.yml:210-215 its output sets the permissions the lane token is minted with at :261, so a hijacked release can widen that token.",
+        "basis": "The step 'Resolve the config' (id resolve) of .github/actions/resolve-config/action.yml installs this lockfile and runs resolve-config.mjs, whose .github/actions/resolve-config/resolve.mjs imports yaml to parse the lane config inside credentialed CI lanes; in .github/workflows/pr-merge.yml jobs merge and enable-auto-merge, the output of step 'Resolve the config' (id config) sets the permissions step 'Request the lane token' (id lane-token) mints the lane token with, so a hijacked release can widen that token.",
         "control": "docs/conventions/pr-pipeline/README.md#review-only-dependencies"
       },
       {
