@@ -1,5 +1,5 @@
 ---
-standards-contract: 1.2.0
+standards-contract: 2.0.0
 ---
 
 # guidance
