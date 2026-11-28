@@ -40,6 +40,18 @@ assert_exit 'lowercase marker is flagged' 1 "$?"
 shopt -q nocasematch
 assert_exit 'nocasematch does not leak from the scan' 1 "$?"
 
+tracked_out="$(chp::scan_text "$(printf '%s\n' '# TODO(#12): later' '// TODO(owner-name/repo#7) later')")"
+assert_exit 'TODO(#n) and TODO(owner/repo#n) are not flagged' 0 "$?"
+assert_eq 'TODO(#n) prints no row' '' "$tracked_out"
+chp::scan_text '# TODO(#12) and a TODO later' >/dev/null
+assert_exit 'a bare TODO beside a tracked one is flagged' 1 "$?"
+chp::scan_text '# todo(#12): later' >/dev/null
+assert_exit 'lowercase todo(#n) is flagged' 1 "$?"
+chp::scan_text '# TODO(#): later' >/dev/null
+assert_exit 'TODO with no issue number is flagged' 1 "$?"
+chp::scan_text '# TODO(#12) fixes #12' >/dev/null
+assert_exit 'a tracker reference beside a tracked TODO is flagged' 1 "$?"
+
 chp::scan_text '# XXX revisit this' >/dev/null
 assert_exit 'uppercase XXX is flagged' 1 "$?"
 chp::scan_text '# font-size: xxx-large is fine' >/dev/null
