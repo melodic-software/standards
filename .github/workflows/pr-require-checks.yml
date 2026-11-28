@@ -867,6 +867,9 @@ jobs:
       - name: Claude-permissions tombstone contract test
         if: ${{ !cancelled() }}
         run: bash harness/shell/run-tests.sh components/claude-permissions/claude-permissions.test.sh
+      - name: Comment-policy org file contract test
+        if: ${{ !cancelled() }}
+        run: bash harness/shell/run-tests.sh components/comment-policy/comment-policy.test.sh
       - name: Trusted-actors list contract test
         if: ${{ !cancelled() }}
         run: node --test components/trusted-actors/trusted-actors.test.mjs
