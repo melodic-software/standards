@@ -44,6 +44,9 @@ components:
   comment-hygiene-tools:
     files:
       components/comment-hygiene/comment-hygiene-patterns.sh: tools/shared/comment-hygiene/comment-hygiene-patterns.sh
+  comment-policy:
+    files:
+      components/comment-policy/comment-policy.org.yaml: docs/conventions/comment-policy.org.yaml
   commit-convention:
     files:
       components/commit-convention/commit-convention.yml: docs/conventions/source-control/commit-convention.yml
@@ -155,6 +158,7 @@ targets:
       - claude-review-hosted-caller
       - claude-security-review-hosted-caller
       - cloud-bootstrap
+      - comment-policy
       - commit-convention
       - dependabot-automerge-caller
       - issue-forms
@@ -163,6 +167,7 @@ targets:
       - repository-text
   melodic-software/azure-iac:
     managed:
+      - comment-policy
       - managed-files-guard-fleet-caller
       - repository-text
   melodic-software/ci-runner:
@@ -170,6 +175,7 @@ targets:
       - claude-review-hosted-caller
       - claude-security-review-hosted-caller
       - cloud-bootstrap
+      - comment-policy
       - commit-convention
       - dependabot-automerge-caller
       - go-analysis
@@ -179,6 +185,7 @@ targets:
     managed:
       - cloud-bootstrap
       - comment-hygiene-action
+      - comment-policy
       - commit-convention
       - node-runtime
       - path-detection-action
@@ -199,6 +206,7 @@ targets:
       - claude-review-hosted-caller
       - claude-security-review-hosted-caller
       - cloud-bootstrap
+      - comment-policy
       - commit-convention
       - dependabot-automerge-caller
       - dotnet-analysis
@@ -208,6 +216,7 @@ targets:
       - repository-text
   melodic-software/claude-code-plugins:
     managed:
+      - comment-policy
       - issue-body-contract-plugins
       - lychee-online-claude-code-plugins
       - managed-files-guard-caller
@@ -252,6 +261,7 @@ targets:
       - claude-review-caller
       - claude-security-review-caller
       - cloud-bootstrap
+      - comment-policy
       - commit-convention
       - dependabot-automerge-fleet-caller
       - lefthook-powershell
@@ -270,6 +280,7 @@ targets:
       - claude-review-caller
       - claude-security-review-caller
       - cloud-bootstrap
+      - comment-policy
       - commit-convention
       - dependabot-automerge-fleet-caller
       - lefthook-powershell
@@ -287,6 +298,7 @@ targets:
       - claude-security-review-caller
       - claude-settings-github-iac
       - cloud-bootstrap
+      - comment-policy
       - commit-convention
       - dependabot-automerge-fleet-caller
       - dotnet-analysis
@@ -296,6 +308,7 @@ targets:
       - repository-text
   melodic-software/knowledge-corpus:
     managed:
+      - comment-policy
       - dependabot-automerge-fleet-caller
       - managed-files-guard-fleet-caller
   melodic-software/medley:
@@ -305,6 +318,7 @@ targets:
       - claude-review-caller
       - claude-security-review-caller
       - comment-hygiene-tools
+      - comment-policy
       - commit-convention
       - managed-files-guard-fleet-caller
       - mcp-launcher
@@ -345,6 +359,7 @@ targets:
       - claude-review-caller
       - claude-security-review-caller
       - cloud-bootstrap
+      - comment-policy
       - commit-convention
       - dependabot-automerge-fleet-caller
       - lefthook-powershell
@@ -354,5 +369,6 @@ targets:
       - repository-text
   melodic-software/songwriting:
     managed:
+      - comment-policy
       - dependabot-automerge-fleet-caller
       - managed-files-guard-fleet-caller

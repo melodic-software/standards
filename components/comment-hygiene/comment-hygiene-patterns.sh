@@ -9,6 +9,12 @@ chp::_scan_comment_line() {
   local lineno="${1%%:*}"
   local line="${1#*:}"
 
+  shopt -u nocasematch
+  while [[ "$line" =~ (^|[^[:alnum:]_])TODO\(([A-Za-z0-9_-]+/[A-Za-z0-9_.-]+)?#[0-9]+\) ]]; do
+    line="${line/"${BASH_REMATCH[0]}"/"${BASH_REMATCH[1]} "}"
+  done
+  shopt -s nocasematch
+
   if [[ "$line" =~ (^|[^[:alnum:]_])(FIXME|HACK)([^[:alnum:]_]|$) ]]; then
     chp::_record_violation "$lineno" warning-marker "${BASH_REMATCH[2]}"
     return
