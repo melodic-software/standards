@@ -49,6 +49,8 @@ chp::scan_text '# todo(#12): later' >/dev/null
 assert_exit 'lowercase todo(#n) is flagged' 1 "$?"
 chp::scan_text '# TODO(#): later' >/dev/null
 assert_exit 'TODO with no issue number is flagged' 1 "$?"
+chp::scan_text '# TODO(example.com/page#2): later' >/dev/null
+assert_exit 'TODO naming a dotted owner is flagged' 1 "$?"
 chp::scan_text '# TODO(#12) fixes #12' >/dev/null
 assert_exit 'a tracker reference beside a tracked TODO is flagged' 1 "$?"
 

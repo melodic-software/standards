@@ -10,7 +10,7 @@ chp::_scan_comment_line() {
   local line="${1#*:}"
 
   shopt -u nocasematch
-  while [[ "$line" =~ (^|[^[:alnum:]_])TODO\(([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)?#[0-9]+\) ]]; do
+  while [[ "$line" =~ (^|[^[:alnum:]_])TODO\(([A-Za-z0-9_-]+/[A-Za-z0-9_.-]+)?#[0-9]+\) ]]; do
     line="${line/"${BASH_REMATCH[0]}"/"${BASH_REMATCH[1]} "}"
   done
   shopt -s nocasematch
