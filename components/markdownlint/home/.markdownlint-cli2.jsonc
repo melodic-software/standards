@@ -11,8 +11,8 @@
     "MD024": { "siblings_only": true },
     "MD060": { "style": "consistent" },
 
-    // owner-keep (owner decision, 2026-11-29): GFM renders a soft line break as a space, so a
-    // prose line limit governs only source layout: https://github.github.com/gfm/#soft-line-breaks
+    // owner-keep: no prose line limit, since GFM renders a soft line break as a space:
+    // https://github.com/melodic-software/standards/issues/1198
     "MD013": false,
     "MD025": false,
     // outside-limit: GFM always splits blank-separated block quotes, so the parser ambiguity

@@ -21,8 +21,8 @@
 
 is_global = true
 
-# outside-limit: the ci-workflows dotnet-format action owns whitespace (`dotnet format whitespace`):
-# https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/dotnet-format/action.yml
+# outside-limit: `dotnet format whitespace` owns whitespace (CI and the lefthook-dotnet hook):
+# https://learn.microsoft.com/dotnet/core/tools/dotnet-format
 dotnet_diagnostic.IDE0055.severity = none
 
 # 'this.'/'Me.' qualification not preferred (modern C#).
