@@ -23,7 +23,6 @@ markers=(
   '# test-scope: scripts/check-affected.sh'
   '// fixture-isolation-scope: plugins/example'
   '# BEGIN hold-floor labels'
-  '/* rv-chrome:begin */'
   '# cant-fail-ok: asserts the exit code only'
   '// BEGIN GENERATED: observed events'
 )

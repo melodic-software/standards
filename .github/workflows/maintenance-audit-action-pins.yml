@@ -122,7 +122,7 @@ jobs:
           fi
           echo "paths=${paths[*]}" >>"$GITHUB_OUTPUT"
 
-      - name: Audit with zizmor
+      - name: Run zizmor
         id: zizmor
         if: steps.target.outputs.paths != ''
         uses: melodic-software/ci-workflows/.github/actions/zizmor@main
@@ -132,8 +132,17 @@ jobs:
           degraded-fails: "true"
           token: ${{ github.token }}
 
-      - name: Check action pins
-        if: ${{ !cancelled() && steps.target.conclusion == 'success' }}
+      - name: Audit with zizmor
+        if: ${{ !cancelled() && contains(fromJSON('["findings","degraded"]'), steps.zizmor.outputs.result) }}
+        run: |
+          echo '::error::zizmor reported findings or ran degraded; the Run zizmor step prints each.'
+          exit 1
+
+      - name: Run the action pin sweep
+        id: pins
+        if: >-
+          ${{ !cancelled() && steps.target.conclusion == 'success'
+              && (steps.zizmor.conclusion == 'skipped' || steps.zizmor.outputs.result != '') }}
         env:
           ZIZMOR: ${{ steps.zizmor.outputs.zizmor-path }}
           DIR: ${{ steps.target.outputs.dir }}
@@ -153,7 +162,14 @@ jobs:
           grep '^UNPINNED: ' "$RUNNER_TEMP/sweep.out" | while IFS= read -r line; do
             echo "::error::${line} (see components/zizmor/README.md)"
           done
+          echo "status=$rc" >>"$GITHUB_OUTPUT"
           exit "$rc"
+
+      - name: Check action pins
+        if: ${{ !cancelled() && steps.pins.outputs.status == '1' }}
+        run: |
+          echo '::error::The action pin sweep found unpinned refs; the Run the action pin sweep step lists each one.'
+          exit 1
 
   file-issues:
     name: File Issues

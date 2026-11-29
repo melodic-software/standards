@@ -9,7 +9,7 @@ readers fetch from this repository at run time; it is not synced. It configures
 the checker but does not own formatting policy: `.editorconfig` and
 `.gitattributes` are the separate, atomic `repository-text` component.
 End-of-line validation is disabled here because `.gitattributes` is the byte
-normalization authority; indent width and line length remain formatter-owned.
+normalization authority; indent width remains formatter-owned.
 
 Repository-specific path exclusions are additive command inputs (`-exclude`)
 supplied by execution; any other change is the complete override below.

@@ -21,7 +21,7 @@ node components/runner-policy/runner-policy.mjs --root .
 
 The component is not synced: consumers run it from a checkout of this
 repository. It owns its own `package.json` and lockfile with exact
-`ajv@8.20.0` and `yaml@2.9.0` runtime pins. `policy.schema.json` (central policy, `schemaVersion` 4) and
+`ajv@8.20.0` and `yaml@2.9.0` runtime pins. `policy.schema.json` (central policy, `schemaVersion` 5) and
 `repository-policy.schema.json` are the
 Draft 2020-12 structural authorities. Ajv compiles them in strict mode; the
 runtime retains only cross-record semantics and workflow/path checks that JSON
@@ -361,7 +361,8 @@ simultaneously enabling it for public ones.
 A ci-workflows change that leaves a reusable's caller-facing surface alone
 (`on.workflow_call` inputs and secrets, the permissions a caller must grant,
 routing, including which jobs ignore the runner input) needs no change here: first-party callers at `@main` run it on their
-next event. A change to that surface is ordered so no caller is refused:
+next event. A change to that surface is ordered so no caller is refused,
+except in item 3's direct cutover:
 
 1. A new input: add it to the path's contract in `policy.json` and distribute
    it through the normal component sync before any caller passes it.
@@ -379,8 +380,8 @@ next event. A change to that surface is ordered so no caller is refused:
    date until the follow-up removes the old map and the date field together. The
    policy refuses the date field on a single map or a one-entry list.
    Removing the waiver entirely is a direct cutover, since every listed map
-   must carry a write: the contract change merges first, and the checking
-   callers drop the grant right after.
+   must carry a write: the contract change merges first, and callers that run
+   the check are refused until they drop the grant.
 4. A new reusable path gets its own contract entry before its first caller
    lands.
 

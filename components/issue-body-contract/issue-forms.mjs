@@ -10,6 +10,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const CONTRACT_PATH = path.join(HERE, "contract.json");
 export const FORMS_DIR = path.join(HERE, "forms");
 const KINDS = new Set(["textarea", "input", "dropdown"]);
+const STATUS_LABELS = ["needs-triage", "agent-ready", "needs-human"];
 const HEADER =
   "# Generated from melodic-software/standards components/issue-body-contract/contract.json.\n" +
   "# Edit the contract and run `node components/issue-body-contract/issue-forms.mjs write`.\n";
@@ -18,11 +19,7 @@ export function validateContract(contract) {
   const errors = [];
   const fail = (message) => errors.push(message);
   if (contract.schemaVersion !== 1) fail(`schemaVersion must be 1, got ${contract.schemaVersion}`);
-  if (!Array.isArray(contract.floorLabels) || contract.floorLabels.length === 0) {
-    fail("floorLabels must be a non-empty array");
-  }
   const forms = new Set();
-  const floor = JSON.stringify(contract.floorLabels);
   const types = contract.types ?? {};
   for (const [key, type] of Object.entries(types)) {
     const at = `types.${key}`;
@@ -31,11 +28,11 @@ export function validateContract(contract) {
         fail(`${at}.form must be a kebab-case .yml name or null`);
       if (forms.has(type.form)) fail(`${at}.form ${type.form} is used twice`);
       forms.add(type.form);
-      if (JSON.stringify(type.labels) !== floor)
-        fail(`${at}.labels must equal floorLabels ${floor}`);
-    } else if (!Array.isArray(type.labels)) {
-      fail(`${at}.labels must be an array`);
     }
+    if (!Array.isArray(type.labels)) fail(`${at}.labels must be an array`);
+    else
+      for (const label of type.labels.filter((label) => STATUS_LABELS.includes(label)))
+        fail(`${at}.labels must not apply status label ${label}: Work status holds it`);
     for (const field of ["name", "description"]) {
       if (typeof type[field] !== "string" || type[field] === "") fail(`${at}.${field} is required`);
     }
@@ -84,7 +81,7 @@ function renderField(field) {
 export function renderForm(type) {
   const form = { name: type.name, description: type.description };
   if (type.nativeType !== null) form.type = type.nativeType;
-  form.labels = type.labels;
+  if (type.labels.length > 0) form.labels = type.labels;
   form.body = type.fields.map(renderField);
   return HEADER + stringify(form, { lineWidth: 0, flowCollectionPadding: false });
 }

@@ -1,9 +1,9 @@
 globs: ["*.py", "*.pyi"]
 build-cmd: null
 test-cmd: "bash harness/shell/run-tests.sh components/ruff/ruff.test.sh"
-check-cmd: "ruff check --force-exclude --extend-exclude components/ruff/fixtures/bad <files> && ruff format --check --force-exclude --extend-exclude components/ruff/fixtures/bad <files>"
-fix-cmd: "ruff format --force-exclude --extend-exclude components/ruff/fixtures/bad <files>"
-code-fix-cmd: "ruff check --fix --force-exclude --extend-exclude components/ruff/fixtures/bad <files>"
+check-cmd: "ruff check --force-exclude <files> && ruff format --check --force-exclude <files>"
+fix-cmd: "ruff format --force-exclude <files>"
+code-fix-cmd: "ruff check --fix --force-exclude <files>"
 opt-in: "ruff.toml at the repository root"
 install-hint: "uv tool install ruff==0.15.14 (the version CI pins)"
 tool-pin:

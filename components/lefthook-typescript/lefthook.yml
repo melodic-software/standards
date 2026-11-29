@@ -6,6 +6,8 @@ pre-commit:
   commands:
     biome:
       glob: "**/*.{ts,tsx,cts,mts,js,jsx,cjs,mjs,json,jsonc}"
+      # NuGet writes packages.lock.json; Biome would reformat generated output:
+      # https://learn.microsoft.com/nuget/consume-packages/package-references-in-project-files#locking-dependencies
       exclude:
         - "**/packages.lock.json"
       run: npx --no-install @biomejs/biome check --no-errors-on-unmatched {staged_files}

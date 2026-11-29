@@ -2,8 +2,6 @@
 # Edit the contract and run `node components/issue-body-contract/issue-forms.mjs write`.
 name: Agent-Ready Work Item
 description: Work written as an agent brief. Triage decides its type and whether it is agent-ready.
-labels:
-  - needs-triage
 body:
   - type: input
     id: summary

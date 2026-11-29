@@ -53,7 +53,7 @@ read 2026-11-24), and it has no include or merge.
 | Mode | What the repository commits | Result |
 | --- | --- | --- |
 | Default | nothing | this file |
-| Extension | `# zizmor: ignore[<audit>]` comments on the flagged lines ([ignoring results](https://docs.zizmor.sh/usage/#ignoring-results)) | this file, minus those findings; the only way to ignore a composite-action finding |
+| Extension | `# zizmor: ignore[<audit>] <reason>` comments on the flagged lines ([ignoring results](https://docs.zizmor.sh/usage/#ignoring-results)); CI rejects an ignore without a reason ([rule](https://github.com/melodic-software/ci-workflows/blob/main/README.md#actions), the `zizmor` action) | this file, minus those findings; the only way to ignore a composite-action finding |
 | Complete override | its own `.github/zizmor.yml` (or `.yaml`, or root `zizmor.yml`/`.yaml`) | that file alone, so it restates both blocks above; on a pull request the reusable reads it from the base commit |
 
 A partial override (changing one rule while inheriting the rest) has no
@@ -72,8 +72,8 @@ Each repository's `CI Status` audits its own pull requests. The scheduled
 workflow also audits every non-archived `melodic-software` repository's default
 branch against this file, which catches a ref that merged without that check
 and re-runs the online-only audits (`impostor-commit`,
-`known-vulnerable-actions`, `ref-confusion`, `stale-action-refs`) on a pull
-request that merged while the GitHub API was out.
+`known-vulnerable-actions`, `ref-confusion`) on a pull request that merged
+while the GitHub API was out.
 
 One `Audit` job per repository clones it at depth 1 with only the root files
 and `.github`; a private repository is cloned with an App token scoped to it
@@ -90,12 +90,14 @@ Private repositories outside the standards-sync App installation are visible
 to neither token, as in `maintenance-audit-code-review-rules`.
 `sweep.test.sh` covers the script.
 
-When either check fails a repository's job, the `File Issues` job opens one
-issue in that repository, or reopens and updates the one it opened before
+When either check finds something in a repository, or zizmor runs degraded
+(the action's `result` output is `degraded`), the `File Issues` job opens
+one issue in that repository, or reopens and updates the one it opened before
 (found by title and a hidden body marker), linking the failing job. Its App
-token holds `issues: write` on the flagged repositories only. A clone or token
-failure fails the run without an issue, and a flagged repository outside the
-App installation gets an error line instead.
+token holds `issues: write` on the flagged repositories only. A clone, token or
+tool error (`result` is `error`, or `sweep.sh` exits 2) fails the run without
+an issue, and a flagged repository outside the App installation gets an error
+line instead.
 
 ## Verification
 

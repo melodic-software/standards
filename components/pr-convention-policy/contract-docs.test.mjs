@@ -21,13 +21,12 @@ function withBody(overrides) {
 }
 
 test("the committed records validate", () => {
-  assert.deepEqual(validateInputs(policy, contract), []);
+  assert.deepEqual(validateInputs(policy), []);
 });
 
 test("guidance keys that differ from requiredSections are rejected", () => {
   const errors = validateInputs(
     withBody({ requiredSections: ["Summary", "Risk"], sectionGuidance: { Summary: "s" } }),
-    contract,
   );
   assert.equal(errors.length, 1);
   assert.match(errors[0], /sectionGuidance keys \[Summary\] must equal .*\[Summary, Risk\]/);
@@ -36,20 +35,19 @@ test("guidance keys that differ from requiredSections are rejected", () => {
 test("guidance in a different order than requiredSections is rejected", () => {
   const errors = validateInputs(
     withBody({ requiredSections: ["A", "B"], sectionGuidance: { B: "b", A: "a" } }),
-    contract,
   );
   assert.equal(errors.length, 1);
 });
 
 test("a policy that drops the steered no-issue marker is rejected", () => {
-  const errors = validateInputs(withBody({ noIssueMarkers: ["No linked issue"] }), contract);
+  const errors = validateInputs(withBody({ noIssueMarkers: ["No linked issue"] }));
   assert.deepEqual(errors, [
     'policy.json body.noIssueMarkers no longer accepts "No related issue"',
   ]);
 });
 
 test("a policy that drops the steered non-closing marker is rejected", () => {
-  const errors = validateInputs(withBody({ nonClosingMarkers: ["Relates to"] }), contract);
+  const errors = validateInputs(withBody({ nonClosingMarkers: ["Relates to"] }));
   assert.deepEqual(errors, ['policy.json body.nonClosingMarkers no longer accepts "Refs"']);
 });
 
@@ -92,9 +90,9 @@ test("the guide states that a repository's own template, forms and AGENTS.md win
   );
 });
 
-test("the guide names the floor label and the three routing labels", () => {
+test("the guide names the unset Work status floor and the three routing labels", () => {
   const text = renderGuide(policy, contract);
-  assert.match(text, /floor label `needs-triage`/);
+  assert.match(text, /`Work status` field unset, which is the triage floor/);
   for (const label of ["session-owned", "attended", "needs-human"]) {
     assert.match(text, new RegExp(`^- \`${label}\`: `, "m"));
   }

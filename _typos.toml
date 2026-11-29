@@ -6,7 +6,6 @@ extend-ignore-re = [
   "(#|//)\\s*spellchecker:ignore-next-line\\r?\\n.*",
   "(?s)(#|//)\\s*spellchecker:off.*?\\n\\s*(#|//)\\s*spellchecker:on",
   "(?s)<!--\\s*spellchecker:off\\s*-->.*?<!--\\s*spellchecker:on\\s*-->",
-  "\\{[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\\}",
 ]
 
 [default.extend-words]
@@ -45,13 +44,14 @@ storeys = "stories"
 whilst = "while"
 wilful = "willful"
 
+# Real names typos would correct (packages, Windows APIs, acronyms, scansion syllables), each used in estate repos:
+# https://github.com/crate-ci/typos/blob/master/docs/reference.md#defaultextend-identifiers
 [default.extend-identifiers]
 abd = "abd"
 BAAs = "BAAs"
 certifi = "certifi"
 DUM = "DUM"
 FO = "FO"
-FoD = "FoD"
 MITRE = "MITRE"
 ND = "ND"
 PnP = "PnP"

@@ -38,10 +38,6 @@ jobs:
     with:
       lane: security
       publish: comments
-      docs-only-paths: |
-        docs/**/*.md
-        **/README.md
-        **/CHANGELOG.md
       allowed-bot-sender-ids: ${{ vars.AUTOMATION_LANES_APP_SENDER_ID }}
     secrets:
       CLAUDE_API_KEY: ${{ secrets.REVIEWS_CLAUDE_API_KEY }}

@@ -1,21 +1,8 @@
 {
   "Version": "",
-  "Exclude": [
-    "bin/",
-    "build/",
-    "\\.git/",
-    "\\.ruff_cache/",
-    "\\.lock$",
-    "\\.min\\.",
-    "node_modules/",
-    "obj/",
-    "package-lock\\.json$",
-    "packages\\.lock\\.json$",
-    "\\.venv/"
-  ],
+  "Exclude": ["bin/", "build/"],
   "Disable": {
     "EndOfLine": true,
-    "IndentSize": true,
-    "MaxLineLength": true
+    "IndentSize": true
   }
 }

@@ -68,9 +68,9 @@ Title an issue as a plain summary, starting with a verb when it is work to do, w
 | Agent-Ready Work Item | no `--type`: triage sets it | `agent-ready.yml` |
 | Decomposed work item | set by its publisher | none |
 
-A new issue opens with the floor label `needs-triage`: a form applies it, and the floor workflow adds it
-to an issue filed without a triage-status label. Never apply a role label such as `agent-ready`
-at filing; triage grants it.
+A new issue opens with its `Work status` field unset, which is the triage floor: no label marks
+it. Never set a status such as `agent-ready` at filing, as a label or a field value; triage sets
+it.
 
 Write each field as a heading (`## <heading>` or `### <heading>`) followed by its answer. A required heading
 is never left empty or answered `_No response_`.
