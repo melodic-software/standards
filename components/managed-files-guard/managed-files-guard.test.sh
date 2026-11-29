@@ -165,8 +165,8 @@ done
 
 assert_nonzero 'at least one target manages the hosted caller' "${#hosted_targets[@]}"
 assert_nonzero 'at least one target manages the fleet-routed caller' "${#fleet_targets[@]}"
-assert_eq 'ci-workflows owns the guard locally (it runs the action from its own tree)' \
-  'melodic-software/ci-workflows' "$(printf '%s\n' "${locally_owned_targets[@]}" | paste -sd, -)"
+assert_eq 'ci-workflows and claude-code-plugins own the guard locally (each runs the action in its own CI)' \
+  'melodic-software/ci-workflows,melodic-software/claude-code-plugins' "$(printf '%s\n' "${locally_owned_targets[@]}" | paste -sd, -)"
 assert_eq 'every sync target is covered: hosted, fleet-routed, or locally-owned' \
   '' "$(printf '%s\n' "${unaccounted[@]-}" | paste -sd, -)"
 

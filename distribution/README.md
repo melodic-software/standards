@@ -441,8 +441,11 @@ fleet literal for every read-only job. claude-code-proxy is fleet-enrolled in
 github-iac and its `ci.yml` runs on the fleet label, though it has no
 `.github/runner-policy.json`. No target manages both.
 `ci-workflows` is `locally-owned`: it hosts the action and
-already runs the guard from its own tree. The check is advisory (not in any
-`ci-status`) during its soak, and the caller passes `standards-ref: main`
+already runs the guard from its own tree. `claude-code-plugins` is
+`locally-owned` too: its required `pr-require-checks.yml` pipeline runs the
+same action and gates its `CI Status` on it, outside the soak. The synced
+callers are advisory (in no target's `ci-status`) during their soak, and each
+passes `standards-ref: main`
 until the soak completes. Rationale, the action ref, and
 the promotion record live in
 [`components/managed-files-guard/README.md`](../components/managed-files-guard/README.md).
