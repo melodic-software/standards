@@ -62,9 +62,9 @@ test("every code-review caller passes the list's human ids as allowed-author-ids
   ]) {
     const values = [
       ...readFileSync(new URL(caller, import.meta.url), "utf8").matchAll(
-        /^\s+allowed-author-ids:\s*'?([^'\s]*)'?\s*$/gm,
+        /^\s+allowed-author-ids:\s*(["']?)([^"'\s]*)\1\s*$/gm,
       ),
-    ].map((match) => match[1]);
+    ].map((match) => match[2]);
     assert.deepEqual(values, [humanIds], caller);
   }
 });
