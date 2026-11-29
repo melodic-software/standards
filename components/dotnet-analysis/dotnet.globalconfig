@@ -21,7 +21,8 @@
 
 is_global = true
 
-# Whitespace is owned by `dotnet format`; keep the formatting rule off the build.
+# outside-limit: the ci-workflows dotnet-format action owns whitespace (`dotnet format whitespace`):
+# https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/dotnet-format/action.yml
 dotnet_diagnostic.IDE0055.severity = none
 
 # 'this.'/'Me.' qualification not preferred (modern C#).

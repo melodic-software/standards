@@ -8,8 +8,12 @@ The policy is the root-canonical
 readers fetch from this repository at run time; it is not synced. It configures
 the checker but does not own formatting policy: `.editorconfig` and
 `.gitattributes` are the separate, atomic `repository-text` component.
-End-of-line validation is disabled here because `.gitattributes` is the byte
-normalization authority; indent width remains formatter-owned.
+Two checks are disabled, each with its reason:
+
+- `EndOfLine`, `outside-limit`: `.gitattributes` (`* text=auto eol=lf`) is the byte normalization
+  authority ([gitattributes `eol`](https://git-scm.com/docs/gitattributes#_eol)).
+- `IndentSize`, `false-positive`: the check flags string data, such as heredoc help text, whose indentation
+  is content ([`private-repo-inventory.sh:23-26`](../lychee/private-repo-inventory.sh#L23-L26)).
 
 Repository-specific path exclusions are additive command inputs (`-exclude`)
 supplied by execution; any other change is the complete override below.
