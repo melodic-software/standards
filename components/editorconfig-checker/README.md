@@ -12,8 +12,8 @@ Two checks are disabled, each with its reason:
 
 - `EndOfLine`, `outside-limit`: `.gitattributes` (`* text=auto eol=lf`) is the byte normalization
   authority ([gitattributes `eol`](https://git-scm.com/docs/gitattributes#_eol)).
-- `IndentSize`, `false-positive`: the check flags string data, such as heredoc help text, whose indentation
-  is content ([`private-repo-inventory.sh:23-26`](../lychee/private-repo-inventory.sh#L23-L26)).
+- `IndentSize`, `outside-limit`: indent width is owned by each language's formatter
+  ([Biome](../biome), [ruff](../ruff), shfmt, `dotnet format`), not by this checker.
 
 Repository-specific path exclusions are additive command inputs (`-exclude`)
 supplied by execution; any other change is the complete override below.
