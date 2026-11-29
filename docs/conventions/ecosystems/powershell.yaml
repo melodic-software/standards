@@ -7,4 +7,4 @@ opt-in: "PSScriptAnalyzerSettings.psd1 at the repository root"
 install-hint: "pwsh 7.4 or later; Install-PSResource PSScriptAnalyzer -Version 1.25.0"
 tool-pin:
   PSScriptAnalyzer: "1.25.0"
-notes: "Files under components/*/fixtures/bad/ break the rules on purpose; the root lefthook.yml and CI's check-powershell job exclude them, and a finding in one is expected. test-cmd is null: CI runs the adapter's regression script and the component contract test by name."
+notes: "Files under components/*/fixtures/bad/ break the rules on purpose; the root lefthook.yml excludes them, CI's check-powershell job never finds the *.ps1.txt fixture, and a finding in one is expected. test-cmd is null: CI runs the adapter's regression script and the component contract test by name."
