@@ -10,7 +10,7 @@ comment_lint: block
 comment_lint_allow:
   # reader: the /testing:audit cant-fail scan reads the exemption:
   # https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/testing/skills/audit/scripts/cant-fail-scan.awk
-  - '^(#|//)[[:space:]]*cant-fail-ok:[[:space:]]*[^[:space:]]'
+  - "^(#|//)[[:space:]]*cant-fail-ok:[[:space:]]*[^[:space:]]"
   # generator: gen-hook-event-registry.sh rewrites the region between these markers:
   # https://github.com/melodic-software/claude-code-plugins/blob/main/scripts/gen-hook-event-registry.sh
-  - '^(#|//)[[:space:]]*(BEGIN|END) GENERATED:'
+  - "^(#|//)[[:space:]]*(BEGIN|END) GENERATED:"
