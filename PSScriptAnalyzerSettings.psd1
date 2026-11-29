@@ -3,6 +3,7 @@
     Severity = @('Error', 'Warning', 'Information')
 
     ExcludeRules = @(
+        # Awaiting a categorized reason or re-enable: https://github.com/melodic-software/standards/issues/1201
         'PSUseShouldProcessForStateChangingFunctions'
 
         # outside-limit: PowerShell 7.4+ reads UTF-8 without a BOM, and .editorconfig sets charset utf-8:
