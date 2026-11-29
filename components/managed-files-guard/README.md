@@ -32,8 +32,11 @@ that.
 
 ## Rollout: advisory first, one caller per runner inventory
 
-**Advisory soak.** The check is not aggregated into any target's `ci-status`
-and is not a required context anywhere. It runs on every pull request (see
+**Advisory soak.** The synced callers' check is not aggregated into any
+target's `ci-status` and is not a required context anywhere.
+claude-code-plugins sits outside the soak: it runs the same action inside its
+own required pipeline and so owns the caller locally (below). The synced
+check runs on every pull request (see
 "No path filter" below), reports, and blocks nothing. This follows the action's own contract
 ("advisory-first: wire into ci-status only after a clean soak") and the
 enforcement-rollout steps in `docs/component-lifecycle.md`: observe against
