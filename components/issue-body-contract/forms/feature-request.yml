@@ -3,8 +3,6 @@
 name: Feature Request
 description: Propose a new feature or enhancement.
 type: Feature
-labels:
-  - needs-triage
 body:
   - type: textarea
     id: user-story

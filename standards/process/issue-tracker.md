@@ -19,7 +19,7 @@ Labels follow one grammar across every axis, so a reader parses any label withou
 - **One color family per axis.** Every value on an axis shares a color family, so the axis is legible at a glance in a crowded label list. The colors are part of the definition and are set in infrastructure-as-code.
 - **Small, curated set.** Each axis stays deliberately small. A value earns its place by being triaged on; a value nobody filters by is noise. Values are added deliberately, through governance, not reactively.
 
-**Bare marker labels are a deliberate exception to the colon-space grammar.** Boolean flags, hold labels and lifecycle floor markers, which stack rather than pick one value from an axis, are spelled as one flat lowercase kebab-case name without an `<axis>: <value>` prefix: notably `needs-triage` (triage floor; see "Triage floor" below) and `recurring` (rolling-item identity marker; see "Recurring and rolling items" below). They are not values on an enumerated axis; they signal a workflow condition or reconcile identity that absence-checking and label-plus-marker matching depend on. Workflows and infrastructure-as-code use these bare spellings.
+**Bare marker labels are a deliberate exception to the colon-space grammar.** Boolean flags and hold labels, which stack rather than pick one value from an axis, are spelled as one flat lowercase kebab-case name without an `<axis>: <value>` prefix: notably `recurring` (rolling-item identity marker; see "Recurring and rolling items" below) and the pull-request hold `needs-human`. They are not values on an enumerated axis; they signal a workflow condition or reconcile identity that absence-checking and label-plus-marker matching depend on. Workflows and infrastructure-as-code use these bare spellings.
 
 **The space costs a quoting hazard, and that cost is accepted.** A `label:` search qualifier whose value contains a space fails silently unless the value is quoted: `label:<axis>: <value>` returns zero results with no error, where `label:"<axis>: <value>"` returns the correct count. Prefer `gh`'s `--label` flag, which is exact and quote-safe, and quote the value wherever a search qualifier is unavoidable. The work-items tracker seam does not inherit the hazard, because it filters labels [core-side over the items its adapter already returned](https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/work-items/tools/work-item-tracker/CONTRACT.md#verbs-core-public-surface), so provider search syntax is never involved. But a lane that builds its own `label:` query string still does. Reversing the separator would buy those lanes partial relief: a slash label with a single-word value (`priority/low`) contains no whitespace, so its `label:` qualifier needs no quoting. But a multiword value (`status/needs decision`) keeps the space and the silent-zero failure with it, so query-building lanes must keep the quoting discipline for the general case either way. And buying that partial relief would rename every prefixed label fleet-wide, exposing every live attachment to a rename path GitHub does not document. The partial win does not cover the migration's cost.
 
@@ -60,7 +60,7 @@ Personal accounts have no native Issue Types, so their repositories retain a lab
 | Kind of work | Issue Type |
 | Universal work lifecycle (`Backlog` -> `Todo` -> `In progress` -> `In review` -> `Done` / `Not planned` / `Duplicate`) | native GitHub Issue Status (and web-UI Repository Boards) |
 | Trusted lane admission and holds (requiring persisted setter identity), plus single-value triage metadata (`Work status`, Priority, Size, Complexity, Uncertainty) | organization issue field |
-| Pull-request state; flags that stack, such as holds | label |
+| Pull-request state, holds included; flags that stack | label |
 | Breaking work down | sub-issues under a parent issue |
 | Waiting on other work or a decision | blocked-by relationship |
 | Non-blocking peer relationship between related issues | native symmetric `"Relates to"` link |
@@ -89,13 +89,13 @@ Enrolled repositories use GitHub's native Issue Statuses (`GET /repos/{owner}/{r
 - **API and query contract:** Write native status via REST `PATCH /repos/{owner}/{repo}/issues/{number}` with string `status: "<Name>"` (passing an integer returns HTTP 422) or GraphQL `setIssueStatus`. Filter via search qualifier `status:...`. Open issues created before repository enrollment carry `status: null` until touched; readers must treat `null` or absent status as unset rather than failing.
 - **Workflow trigger watch-out:** Unfiltered `on: issues` workflows fire on `status_changed` (including automatic PR transitions). Workflows scoped to explicit `types:` (such as `[field_added]`) are unaffected.
 
-### Axis 2: Trusted lane admission and holds (`Work status` and hold labels)
+### Axis 2: Trusted lane admission and holds (`Work status`)
 
-Keep the organization issue field `Work status` and hold labels strictly separate from native Issue Status:
+Keep the organization issue field `Work status` strictly separate from native Issue Status:
 
 - **Why the split is required:** Live verification ([`pr-pipeline-sandbox#456`](https://github.com/melodic-software/pr-pipeline-sandbox/issues/456#issuecomment-7226850153), checked 2026-11-27) confirmed that native Issue Status transitions (both manual `PATCH`/`setIssueStatus` writes and automatic PR transitions) emit **zero** persisted actor or timeline events in REST `/timeline`, REST `/events`, or GraphQL `timelineItems`; only transient `issues: status_changed` webhooks fire. Unattended lanes verify who granted `agent-ready` or set a hold through persisted `fieldEvents` setter identity, so native Issue Status cannot replace `Work status` for trusted admission or holds.
 - **`Work status` holds the single trusted lane state.** Its field and option IDs are recorded in `github-iac` (see "Issue fields" above); the name keeps it apart from native Issue Status and project Status fields.
-- **Hold labels stack beside it.** A hold means *a human must act before work can continue*, such as waiting on the owner's decision or on the reporter's information. Holds can stack and a field holds one value, so each hold is also a flat label, spelled the same as its `Work status` option; the spellings are defined in infrastructure-as-code.
+- **A hold is a `Work status` value.** A hold means *a human must act before work can continue*, such as waiting on the owner's decision (`needs-owner-decision`) or on the reporter's information (`needs-reporter-info`). An issue holds one, as its `Work status`; no label mirrors a status or a hold, so a label and the field never disagree. Pull requests carry no issue fields, so `needs-human` stays a label there.
 - **Work that waits on a decision is blocked by a decision issue.** File the decision as its own issue, `Work status` `needs-owner-decision`, assigned to the owner, and add a blocked-by edge from the waiting issue to it. When the owner decides and the decision issue closes, the edge clears and the waiting work becomes startable. A dependency written only in prose stops nothing.
 
 ### Dependencies, claims, and peer links
@@ -111,13 +111,13 @@ Use native GitHub Issue Artifacts (`gh issue artifact {create,edit,list,view,dow
 - **Additive companion posture:** Publish Issue Artifacts as additive companion copies alongside existing issue comments so automated readers expecting `planning:plan v1` comments continue working without breaking.
 - **CLI quirk (`gh 2.105.0`):** `gh issue artifact view` rejects combining `--version` with `--json`; use `--json versions` to inspect revision metadata or `download --version <n> --output -` to read a specific revision body.
 
-### Triage floor: bare `needs-triage`
+### Triage floor: an unset `Work status`
 
-Every new issue passes through triage. The floor label is the bare marker `needs-triage`, a deliberate exception to the colon-space grammar (see "Naming grammar" above). It carries the not-yet-classified state. A priority is set only when it is assigned, never as a placeholder.
+Every new issue passes through triage. An issue whose `Work status` is unset, or `needs-triage`, is not yet classified: that is the floor, and no label marks it. Every path that files an issue (a form, the API, a bot) reaches it without a write, so nothing applies a floor. A priority is set only when it is assigned, never as a placeholder.
 
-A workflow applies `needs-triage` when an issue opens **without** any triage-status label already present: label-absence conditioning, not author allowlists. The creating bot or scheduler for infrastructure issues (lane telemetry, rolling reports, scheduled maintenance) applies its own status label at creation time; because the floor fires only on absence, self-labeled infrastructure issues skip it. Issue-form `labels:` and `type:` keys are the official deterministic auto-apply path for human-filed issues but fire only for template-created issues; API and bot-created issues bypass forms, so absence conditioning is the robust pattern.
+The creating bot or scheduler for infrastructure issues (lane telemetry, rolling reports, scheduled maintenance) sets its own `Work status` at creation when the issue skips triage.
 
-Exit is the triage step: whoever triages, a person or the triage lane, clears `needs-triage` and sets the real Work status, priority and area. Label provisioning and rename mechanics live in `github-iac`; the auto-apply workflow lives in `ci-workflows`. This playbook records the posture only.
+Exit is the triage step: whoever triages, a person or the triage lane, sets the real `Work status`, priority and area. This playbook records the posture only.
 
 ### Recurring and rolling items
 
