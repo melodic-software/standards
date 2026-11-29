@@ -359,9 +359,9 @@ caller synced in. These components are therefore private-only, which resolves
 differently for each lane:
 
 - Both components are `managed` for the private targets claude-code-proxy,
-  dotfiles, github-iac, medley and provisioning, so every
+  dotfiles, github-iac, medley, provisioning and songwriting, so every
   PR there gets both
-  advisory lanes. songwriting takes the security caller only. Public repos,
+  advisory lanes. Public repos,
   `claude-code-plugins` and `ci-workflows` among them, remain ineligible for
   the fleet-routed shape.
 
@@ -384,8 +384,6 @@ review model from its own `models:` config, which no other target has (see the
 comment on its `locally-owned:` entry in `sync-manifest.yml`).
 knowledge-corpus takes neither review caller: its lane stays deferred over its
 prompt-injection surface (see the lane comment in `sync-manifest.yml`).
-songwriting takes the fleet security caller and carries a repo-local copy of
-the fleet code-review caller.
 
 - On a public repository the lanes review only pull requests from
   same-repository branches. Fork and Dependabot pull requests get no secrets,
