@@ -378,6 +378,9 @@ next event. A change to that surface is ordered so no caller is refused:
    the day the check runs. Every repository's check fails the day after that
    date until the follow-up removes the old map and the date field together. The
    policy refuses the date field on a single map or a one-entry list.
+   Removing the waiver entirely is a direct cutover, since every listed map
+   must carry a write: the contract change merges first, and the checking
+   callers drop the grant right after.
 4. A new reusable path gets its own contract entry before its first caller
    lands.
 
