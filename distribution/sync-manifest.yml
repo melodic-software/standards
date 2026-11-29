@@ -359,6 +359,9 @@ targets:
       # `target-version`, `include`, and per-tree scope. Revisit when medley
       # adopts the dotfiles extend pattern.
       - ruff
+  melodic-software/pr-pipeline-sandbox:
+    managed:
+      - comment-policy
   melodic-software/provisioning:
     managed:
       - claude-review-caller
