@@ -45,10 +45,15 @@ test("each generated form carries the contract's name, type, labels and fields",
   }
 });
 
-test("no form applies a status label: an unset Work status is the triage floor, and triage sets the status", () => {
-  for (const type of Object.values(contract.types)) {
-    for (const label of ["needs-triage", "agent-ready"]) {
-      assert.ok(!type.labels.includes(label), `${type.form} must not apply ${label}`);
+test("a type that applies a status label is rejected: Work status holds the status", () => {
+  for (const key of ["task", "decomposed-item"]) {
+    for (const label of ["needs-triage", "agent-ready", "needs-human"]) {
+      const bad = clone();
+      bad.types[key].labels = ["bug", label];
+      assert.match(
+        validateContract(bad).join("\n"),
+        new RegExp(`types\\.${key}\\.labels must not apply status label ${label}`),
+      );
     }
   }
 });

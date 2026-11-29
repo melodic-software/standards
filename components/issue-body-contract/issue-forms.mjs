@@ -10,6 +10,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const CONTRACT_PATH = path.join(HERE, "contract.json");
 export const FORMS_DIR = path.join(HERE, "forms");
 const KINDS = new Set(["textarea", "input", "dropdown"]);
+const STATUS_LABELS = ["needs-triage", "agent-ready", "needs-human"];
 const HEADER =
   "# Generated from melodic-software/standards components/issue-body-contract/contract.json.\n" +
   "# Edit the contract and run `node components/issue-body-contract/issue-forms.mjs write`.\n";
@@ -29,6 +30,9 @@ export function validateContract(contract) {
       forms.add(type.form);
     }
     if (!Array.isArray(type.labels)) fail(`${at}.labels must be an array`);
+    else
+      for (const label of type.labels.filter((label) => STATUS_LABELS.includes(label)))
+        fail(`${at}.labels must not apply status label ${label}: Work status holds it`);
     for (const field of ["name", "description"]) {
       if (typeof type[field] !== "string" || type[field] === "") fail(`${at}.${field} is required`);
     }
