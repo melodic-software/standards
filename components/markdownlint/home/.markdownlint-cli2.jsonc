@@ -14,19 +14,19 @@
     // owner-keep: no prose line limit, since GFM renders a soft line break as a space:
     // https://github.com/melodic-software/standards/issues/1198
     "MD013": false,
-    // outside-limit: off until every repository's markdown fix lands; this config lints whole trees estate-wide:
+    // pending-migration: off until every repository's markdown fix lands; this config lints whole trees estate-wide:
     // https://github.com/melodic-software/standards/issues/1201
     "MD025": false,
     // outside-limit: GFM always splits blank-separated block quotes, so the parser ambiguity
     // MD028 guards against does not arise: https://github.github.com/gfm/#example-220
     "MD028": false,
-    // outside-limit: off until every repository's markdown fix lands; this config lints whole trees estate-wide:
+    // pending-migration: off until every repository's markdown fix lands; this config lints whole trees estate-wide:
     // https://github.com/melodic-software/standards/issues/1201
     "MD033": false,
     // outside-limit: GFM's autolink extension renders a bare URL as a link:
     // https://github.github.com/gfm/#autolinks-extension-
     "MD034": false,
-    // outside-limit: MD036, MD040 and MD041 are off until every repository's markdown fix lands; this config lints
+    // pending-migration: MD036, MD040 and MD041 are off until every repository's markdown fix lands; this config lints
     // whole trees estate-wide: https://github.com/melodic-software/standards/issues/1201
     "MD036": false,
     "MD040": false,

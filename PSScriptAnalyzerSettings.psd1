@@ -3,7 +3,7 @@
     Severity = @('Error', 'Warning', 'Information')
 
     ExcludeRules = @(
-        # outside-limit: off until claude-code-proxy, dotfiles and provisioning, which receive this file through
+        # pending-migration: off until claude-code-proxy, dotfiles and provisioning, which receive this file through
         # distribution/sync-manifest.yml, fix their hits: https://github.com/melodic-software/standards/issues/1201
         'PSUseShouldProcessForStateChangingFunctions'
 
