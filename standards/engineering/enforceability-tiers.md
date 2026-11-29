@@ -10,7 +10,7 @@ Some conventions a tool can decide alone; some need a tool to flag candidates an
 | **Detect-then-judge** | a tool flags candidates (advisory); a human or agent rules on each | a mechanical signal narrows the set, but the verdict needs meaning or context |
 | **Reasoning-only** | a human or agent against written criteria: no tool can decide | meaning, intent, fit, abstraction quality, semantic equivalence |
 
-Deterministic examples are the kind of thing executable components own: a banned symbol, a code-style rule at error severity, a secret pattern, a malformed file. Detect-then-judge covers things like a near-duplicate flagged for a human to decide whether to extract, or an unrecognized CLI flag flagged for the author to confirm against the tool's help. Reasoning-only covers "is this the right abstraction", "does this name track its responsibility", "does this comment explain *why* and not *what*".
+Deterministic examples are the kind of thing executable components own: a banned symbol, a code-style rule at error severity, a secret pattern, a malformed file. Detect-then-judge covers things like a near-duplicate flagged for a human to decide whether to extract, or an unrecognized CLI flag flagged for the author to confirm against the tool's help. Reasoning-only covers "is this the right abstraction", "does this name track its responsibility", "does this comment carry something the code cannot".
 
 ## Rule of thumb
 

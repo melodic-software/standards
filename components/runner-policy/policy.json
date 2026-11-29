@@ -125,9 +125,8 @@
       "runnerInput": "runner",
       "allowedInputs": ["runner", "paths", "fail-on-severity"],
       "allowedSecrets": {},
-      "allowedCallerPermissions": {
-        "contents": "read",
-        "security-events": "write"
+      "minimumCallerPermissions": {
+        "contents": "read"
       },
       "approvedShas": [
         "594987abe8657a40bccc13d301f1f0d5cccb5348",
@@ -240,6 +239,7 @@
         "machine-specific-paths",
         "eol-renormalize",
         "comment-hygiene",
+        "comment-lint",
         "lychee-offline",
         "check-jsonschema",
         "check-jsonschema-files",

@@ -2,6 +2,7 @@ rules:
   dependabot-cooldown:
     config:
       days: 3
+  # https://github.com/melodic-software/claude-code-plugins/blob/main/docs/adr/0129-reference-first-party-actions-at-main-and-vendor-actions-by-major-tag.md
   unpinned-uses:
     config:
       policies:

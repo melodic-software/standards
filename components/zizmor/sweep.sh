@@ -51,7 +51,7 @@ for dir in "$@"; do
     continue
   fi
   rc=0
-  out="$(zizmor --offline --no-progress --color=never --format=json --no-ignores \
+  out="$("${ZIZMOR:-zizmor}" --offline --no-progress --color=never --format=json --no-ignores \
     --collect=workflows,actions --config "$config" -- "$dir" 2>"$err")" || rc=$?
   case "$rc" in
     0 | 11 | 12 | 13 | 14) ;;
