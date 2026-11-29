@@ -6568,6 +6568,11 @@ test("each hosted claude lane caller calls pr-review-cli with the expected lane,
         undefined,
         `${source} must not skip docs-only pull requests`,
       );
+      assert.equal(
+        fleetJob.with?.["docs-only-paths"],
+        undefined,
+        `${fleetSource} must not skip docs-only pull requests`,
+      );
     }
     assert.equal(
       job.with?.runner,
