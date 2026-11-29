@@ -3,6 +3,8 @@
   "root": true,
   "extends": ["./components/biome/biome.json"],
   "files": {
+    // outside-limit: NuGet restore writes packages.lock.json, with no final newline for Biome to add:
+    // https://learn.microsoft.com/nuget/consume-packages/package-references-in-project-files#locking-dependencies
     "includes": ["**", "!**/packages.lock.json"]
   },
   // outside-limit: markdownlint owns Markdown style, with its root config read estate-wide:

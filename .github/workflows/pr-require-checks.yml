@@ -411,7 +411,6 @@ jobs:
         uses: melodic-software/ci-workflows/.github/actions/biome@main
         with:
           config: biome.jsonc
-          paths: components/biome/fixtures/good components/concurrency-policy components/dependabot-policy components/github-actions-conventions components/mcp-launcher components/runner-policy distribution
       - name: Set up Node
         if: ${{ !cancelled() }}
         uses: actions/setup-node@v7

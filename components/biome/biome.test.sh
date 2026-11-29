@@ -7,7 +7,7 @@ source "$root/harness/shell/lib.sh"
 cd "$root" || exit 1
 
 good='components/biome/fixtures/good/example.ts'
-bad='components/biome/fixtures/bad/violations.ts'
+bad='components/biome/fixtures/bad/violations.ts.txt'
 synced_path='.github/standards/biome/biome.json'
 
 command -v biome >/dev/null 2>&1 || skip_suite 'biome not installed'
