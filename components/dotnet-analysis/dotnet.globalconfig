@@ -21,7 +21,8 @@
 
 is_global = true
 
-# Whitespace is owned by `dotnet format`; keep the formatting rule off the build.
+# outside-limit: `dotnet format whitespace` owns whitespace (CI and the lefthook-dotnet hook):
+# https://learn.microsoft.com/dotnet/core/tools/dotnet-format
 dotnet_diagnostic.IDE0055.severity = none
 
 # 'this.'/'Me.' qualification not preferred (modern C#).

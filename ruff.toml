@@ -34,7 +34,7 @@ select = [
 ]
 
 ignore = [
-  # The formatter may exceed line-length, so E501 would be unfixable noise:
+  # outside-limit: the formatter may exceed line-length, so E501 would flag formatted code:
   # https://docs.astral.sh/ruff/formatter/#conflicting-lint-rules
   "E501",
 ]
