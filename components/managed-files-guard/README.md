@@ -52,12 +52,10 @@ for such a pull request to bump: the action checks out the consumer itself
 **Hosted caller.** `managed-files-guard.yml` runs on `ubuntu-24.04`
 directly. `runner-policy` admits that shape on a public repository and on a
 private repository not enrolled for local CI routing. It is managed for
-`melodic-software/.github`, `ci-runner`,
-`claude-code-account-rotation`, and `claude-code-plugins`, all public. `claude-code-plugins` is the one consumer here
-that also executes the `runner-policy` gate;
+`melodic-software/.github`, `ci-runner`, and
+`claude-code-account-rotation`, all public.
 `components/runner-policy/runner-policy.test.mjs` asserts this caller audits
-clean under a public hosted-only inventory so the sync cannot red that
-target's `ci-status`.
+clean under a public hosted-only inventory on each of them.
 
 **Fleet-routed caller.** `managed-files-guard-fleet.yml` runs on the managed
 fleet label `melodic-ubuntu-24.04-x64`. It is managed for the private targets
@@ -88,6 +86,13 @@ reference that resolves to the commit under test. A synced caller pinned to
 an older commit would run the guard twice per pull request, once at each
 revision, so ci-workflows carries the component `locally-owned`. Removal
 trigger: ci-workflows retiring its in-repo job in favor of the synced caller.
+
+**Locally owned by `claude-code-plugins`.** Its required
+`pr-require-checks.yml` pipeline runs the same action at `@main` with
+`standards-ref: main` and gates `CI Status` on it, so the synced advisory
+caller ran the guard a second time on every pull request event, on a hosted
+runner. Removal trigger: that pipeline dropping its in-repo guard job in favor
+of the synced caller.
 
 `standards` is the manifest source, not a target, and carries no caller.
 

@@ -219,7 +219,6 @@ targets:
       - comment-policy
       - issue-body-contract-plugins
       - lychee-online-claude-code-plugins
-      - managed-files-guard-caller
       - node-runtime
       - path-detection-guardrails
       - repository-text
@@ -255,6 +254,12 @@ targets:
       # Removal trigger: the guardrails resolver dropping its folder-form
       # fallback, after which the component can retire fleet-wide.
       - commit-convention
+      # The required pr-require-checks.yml pipeline already runs the
+      # check-managed-files action at @main with standards-ref main and gates
+      # `CI Status` on it, so the synced advisory caller doubled the check on
+      # every pull request event. Removal trigger: that pipeline dropping its
+      # in-repo guard job in favor of the synced caller.
+      - managed-files-guard-caller
       - ruff
   melodic-software/claude-code-proxy:
     managed:
