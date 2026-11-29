@@ -110,22 +110,30 @@ jobs:
             git -C "$dest" sparse-checkout add .github
           fi
           echo "dir=$dest" >>"$GITHUB_OUTPUT"
-          if [[ -d "$dest/.github" ]]; then
-            echo 'has-inputs=true' >>"$GITHUB_OUTPUT"
+          # zizmor fails a path it collects nothing from, so pass only paths holding its inputs.
+          paths=()
+          for path in "$dest/action.yml" "$dest/action.yaml"; do
+            if [[ -f "$path" ]]; then paths+=("$path"); fi
+          done
+          if [[ -n "$(find "$dest/.github" -type f \( -path "$dest/.github/workflows/*.yml" \
+            -o -path "$dest/.github/workflows/*.yaml" -o -name action.yml -o -name action.yaml \
+            -o -name dependabot.yml -o -name dependabot.yaml \) -print -quit 2>/dev/null)" ]]; then
+            paths+=("$dest/.github")
           fi
+          echo "paths=${paths[*]}" >>"$GITHUB_OUTPUT"
 
       - name: Audit with zizmor
         id: zizmor
-        if: steps.target.outputs.has-inputs == 'true'
+        if: steps.target.outputs.paths != ''
         uses: melodic-software/ci-workflows/.github/actions/zizmor@main
         with:
-          paths: ${{ steps.target.outputs.dir }}/.github
+          paths: ${{ steps.target.outputs.paths }}
           config: .github/zizmor.yml
           degraded-fails: "true"
           token: ${{ github.token }}
 
       - name: Check action pins
-        if: ${{ !cancelled() && steps.zizmor.conclusion != 'skipped' }}
+        if: ${{ !cancelled() && steps.target.conclusion == 'success' }}
         env:
           ZIZMOR: ${{ steps.zizmor.outputs.zizmor-path }}
           DIR: ${{ steps.target.outputs.dir }}
@@ -201,21 +209,30 @@ jobs:
           set -euo pipefail
           title='Daily zizmor sweep fails on the default branch'
           marker='<!-- melodic-software/standards maintenance-audit-action-pins -->'
-          jq -r '.[] | [.repository, (.failed | join(" and ")), .url] | @tsv' <<<"$FLAGGED" | while IFS=$'\t' read -r name failed url; do
-            repository="melodic-software/$name"
+          # Runs under `if !`, where set -e is off, so every call returns on failure itself.
+          file_issue() {
+            local repository="melodic-software/$1" body existing number state
             body="$(printf '%s\nOn the default branch of this repository, the daily [zizmor sweep](https://github.com/melodic-software/standards/blob/main/components/zizmor/README.md#fleet-sweep) failed at: %s.\n\nThe error lines are in the latest failing job: %s\n' \
-              "$marker" "$failed" "$url")"
+              "$marker" "$2" "$3")"
             existing="$(gh api -X GET search/issues -f q="repo:$repository is:issue in:title \"$title\"" --jq '.items' |
               jq -r --arg title "$title" --arg marker "$marker" \
-                'map(select(.title == $title and ((.body // "") | contains($marker))))[0] // empty | "\(.number) \(.state)"')"
+                'map(select(.title == $title and ((.body // "") | contains($marker))))[0] // empty | "\(.number) \(.state)"')" || return
             if [[ -z "$existing" ]]; then
               gh issue create -R "$repository" --title "$title" --body "$body"
-              continue
+              return
             fi
             read -r number state <<<"$existing"
             if [[ "$state" == closed ]]; then
-              gh issue reopen "$number" -R "$repository"
+              gh issue reopen "$number" -R "$repository" || return
             fi
-            gh issue edit "$number" -R "$repository" --body "$body"
+            gh issue edit "$number" -R "$repository" --body "$body" || return
             echo "Updated $repository#$number"
-          done
+          }
+          status=0
+          while IFS=$'\t' read -r name failed url; do
+            if ! file_issue "$name" "$failed" "$url"; then
+              echo "::error::could not file the issue in melodic-software/$name"
+              status=1
+            fi
+          done < <(jq -r '.[] | [.repository, (.failed | join(" and ")), .url] | @tsv' <<<"$FLAGGED")
+          exit "$status"

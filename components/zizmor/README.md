@@ -79,7 +79,8 @@ One `Audit` job per repository clones it at depth 1 with only the root files
 and `.github`; a private repository is cloned with an App token scoped to it
 alone. The `ci-workflows`
 [`zizmor` action](https://github.com/melodic-software/ci-workflows/tree/main/.github/actions/zizmor)
-then audits that `.github` under this file with the online audits on, the
+then audits the root `action.yml` and `.github`, whichever holds an input,
+under this file with the online audits on, the
 job's own `github.token`, and `degraded-fails`, so an API outage fails the job
 instead of passing it offline. [`sweep.sh`](sweep.sh) runs the action's
 verified binary (`ZIZMOR`) offline over the same checkout with ignore comments
