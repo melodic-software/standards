@@ -25,10 +25,6 @@ jobs:
     with:
       lane: security
       publish: comments
-      docs-only-paths: |
-        docs/**/*.md
-        **/README.md
-        **/CHANGELOG.md
     secrets:
       CLAUDE_API_KEY: ${{ secrets.REVIEWS_CLAUDE_API_KEY }}
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.REVIEWS_CLAUDE_CODE_OAUTH_TOKEN }}

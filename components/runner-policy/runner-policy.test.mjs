@@ -6565,8 +6565,13 @@ test("each hosted claude lane caller calls pr-review-cli with the expected lane,
     if (expectedLane === "security") {
       assert.equal(
         job.with?.["docs-only-paths"],
-        "docs/**/*.md\n**/README.md\n**/CHANGELOG.md\n",
-        `${source} docs-only-paths must preserve legacy security default`,
+        undefined,
+        `${source} must not skip docs-only pull requests`,
+      );
+      assert.equal(
+        fleetJob.with?.["docs-only-paths"],
+        undefined,
+        `${fleetSource} must not skip docs-only pull requests`,
       );
     }
     assert.equal(
