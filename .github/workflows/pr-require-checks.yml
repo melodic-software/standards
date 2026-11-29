@@ -78,7 +78,7 @@ jobs:
         uses: melodic-software/ci-workflows/.github/actions/markdownlint@main
         with:
           config: .markdownlint-cli2.jsonc
-          globs: '**/*.md !components/**/fixtures/bad/**'
+          globs: "**/*.md !components/**/fixtures/bad/**"
       - name: Set up Node
         if: ${{ !cancelled() }}
         uses: actions/setup-node@v7
@@ -99,7 +99,7 @@ jobs:
         uses: melodic-software/ci-workflows/.github/actions/lychee-offline@main
         with:
           config: lychee.toml
-          exclude: 'components/[^/]+/fixtures/bad'
+          exclude: "components/[^/]+/fixtures/bad"
       - name: Install lychee 0.24.2
         if: ${{ !cancelled() }}
         run: |
@@ -147,7 +147,7 @@ jobs:
         uses: melodic-software/ci-workflows/.github/actions/editorconfig-checker@main
         with:
           config: .editorconfig-checker.json
-          exclude: 'components/[^/]+/fixtures/bad/'
+          exclude: "components/[^/]+/fixtures/bad/"
       - name: EditorConfig checker contract test
         if: ${{ !cancelled() }}
         run: bash harness/shell/run-tests.sh components/editorconfig-checker/editorconfig-checker.test.sh
@@ -164,7 +164,7 @@ jobs:
         uses: melodic-software/ci-workflows/.github/actions/typos@main
         with:
           config: _typos.toml
-          exclude: 'components/*/fixtures/bad/'
+          exclude: "components/*/fixtures/bad/"
       - name: Typos contract test
         if: ${{ !cancelled() }}
         run: bash harness/shell/run-tests.sh components/typos/typos.test.sh
@@ -175,7 +175,7 @@ jobs:
         if: ${{ !cancelled() }}
         uses: melodic-software/ci-workflows/.github/actions/check-machine-paths@main
         with:
-          exclude: ':(exclude)components/path-detection/**'
+          exclude: ":(exclude)components/path-detection/**"
       - name: Path-detection contract test
         if: ${{ !cancelled() }}
         run: bash harness/shell/run-tests.sh components/path-detection/machine-path-patterns.test.sh
@@ -186,7 +186,7 @@ jobs:
         if: ${{ !cancelled() }}
         uses: melodic-software/ci-workflows/.github/actions/check-comment-markers@main
         with:
-          exclude: ':(exclude)components/*/fixtures/bad/**'
+          exclude: ":(exclude)components/*/fixtures/bad/**"
       - name: Comment-hygiene contract test
         if: ${{ !cancelled() }}
         run: bash harness/shell/run-tests.sh components/comment-hygiene/comment-hygiene.test.sh
@@ -940,7 +940,7 @@ jobs:
         uses: melodic-software/ci-workflows/.github/actions/pr-require-checks/report-ci-status@main
         with:
           step-name: Aggregate lane results
-          exempt-authors: 'dependabot[bot]'
+          exempt-authors: "dependabot[bot]"
           draft: allow
           results: >-
             ${{ needs.check-shell.result }}

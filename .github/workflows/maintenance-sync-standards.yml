@@ -14,7 +14,7 @@ on:
           Comma-separated allowlist of manifest targets (owner/name) to sync;
           empty means all. Pilot / staged-rollout control.
         type: string
-        default: ''
+        default: ""
   schedule:
     - cron: "17 6 * * 1"
 
