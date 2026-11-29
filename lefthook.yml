@@ -18,6 +18,8 @@ remotes:
 
 pre-commit:
   parallel: true
+  # Bad fixtures break the rules on purpose; each component's *.test.sh reads them:
+  # https://lefthook.dev/configuration/exclude/
   exclude:
     - "components/*/fixtures/bad/**"
   commands:

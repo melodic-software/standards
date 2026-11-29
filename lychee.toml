@@ -26,7 +26,6 @@ exclude = [
   '^https?://www\.iso\.org/standard/78907\.html/?([?#].*)?$',
   '^https?://docs\.genius\.com/?([?#].*)?$',
   '^https?://(www\.)?cursor\.com/(agents|dashboard/cloud-agents)/?([?#].*)?$',
-  '^https?://lib\.rs/crates/cargo-udeps/?([?#].*)?$',
   '^https?://bsky\.app/',
   '^https?://(www\.)?x\.com/[^/?#]+(/(article|tos)(/[^?#]*)?)?/?([?#].*)?$',
   '^https?://(www\.)?x\.com/i/article/',

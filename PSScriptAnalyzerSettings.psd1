@@ -5,6 +5,8 @@
     ExcludeRules = @(
         'PSUseShouldProcessForStateChangingFunctions'
 
+        # PowerShell 7.4+ reads UTF-8 without a BOM, and .editorconfig sets charset utf-8:
+        # https://learn.microsoft.com/powershell/module/microsoft.powershell.core/about/about_character_encoding
         'PSUseBOMForUnicodeEncodedFile'
     )
 
@@ -37,15 +39,10 @@
             CheckOpenParen                          = $true
             CheckOperator                           = $true
             CheckPipe                               = $true
-            CheckPipeForRedundantWhitespace         = $false
             CheckSeparator                          = $true
-            CheckParameter                          = $false
+            # Multi-line hashtables may align their `=`, as this file does:
+            # https://learn.microsoft.com/powershell/utility-modules/psscriptanalyzer/rules/useconsistentwhitespace
             IgnoreAssignmentOperatorInsideHashTable = $true
-        }
-
-        PSAlignAssignmentStatement = @{
-            Enable         = $false
-            CheckHashtable = $false
         }
 
         PSAvoidLongLines = @{

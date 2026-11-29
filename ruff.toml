@@ -40,9 +40,9 @@ ignore = [
 ]
 
 [lint.per-file-ignores]
-"__init__.py" = ["F401"]
-"tests/**" = ["S101", "S105", "S106", "S107"]
-"**/conftest.py" = ["S101"]
+# pytest asserts with plain `assert`, which S101 flags:
+# https://docs.astral.sh/ruff/rules/assert/
+"tests/**" = ["S101"]
 
 [lint.flake8-tidy-imports]
 ban-relative-imports = "all"

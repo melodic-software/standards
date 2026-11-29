@@ -9,7 +9,7 @@
     "MD046": { "style": "fenced" },
     "MD048": { "style": "backtick" },
     "MD024": { "siblings_only": true },
-    "MD060": false,
+    "MD060": { "style": "consistent" },
 
     "MD013": false,
     "MD025": false,
