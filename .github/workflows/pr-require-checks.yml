@@ -182,11 +182,11 @@ jobs:
       - name: Check index-level EOL drift
         if: ${{ !cancelled() }}
         uses: melodic-software/ci-workflows/.github/actions/check-line-endings@main
-      - name: Scan comment hygiene (excludes contract fixtures and policy source)
+      - name: Scan comment hygiene (excludes contract fixtures)
         if: ${{ !cancelled() }}
         uses: melodic-software/ci-workflows/.github/actions/check-comment-markers@main
         with:
-          exclude: ':(exclude)components/*/fixtures/bad/** :(exclude)components/comment-hygiene/**'
+          exclude: ':(exclude)components/*/fixtures/bad/**'
       - name: Comment-hygiene contract test
         if: ${{ !cancelled() }}
         run: bash harness/shell/run-tests.sh components/comment-hygiene/comment-hygiene.test.sh
@@ -214,7 +214,6 @@ jobs:
         uses: melodic-software/ci-workflows/.github/actions/psscriptanalyzer@main
         with:
           settings: PSScriptAnalyzerSettings.psd1
-          exclude: components/psscriptanalyzer/fixtures/bad
       - name: Ensure PSScriptAnalyzer 1.25.0
         if: ${{ !cancelled() }}
         shell: pwsh
@@ -375,7 +374,6 @@ jobs:
         uses: melodic-software/ci-workflows/.github/actions/ruff@main
         with:
           config: ruff.toml
-          exclude: components/ruff/fixtures/bad
       - name: Set up uv
         if: ${{ !cancelled() && fromJSON(steps.changes.outputs.results || '{}')['python'] != 'false' }}
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
