@@ -1,7 +1,6 @@
 #!/bin/bash
-# shellcheck disable=SC2030,SC2031 # each parallel track deliberately
-# reassigns LOG subshell-locally to its own temp log so track output never
-# interleaves; the main shell's LOG is untouched by design.
+# Each parallel track deliberately reassigns LOG subshell-locally to its own temp log so track output never interleaves;
+# shellcheck disable=SC2030,SC2031 # the main shell's LOG is untouched by design.
 # Always exit 0 and finish within ~5 minutes, or the environment is not cached:
 # https://code.claude.com/docs/en/cloud-environments#script-requirements
 set -u

@@ -1,7 +1,11 @@
 #!/bin/bash
 # melodic-software/standards cloud-environment pages-publish
-# Exit codes: 2 usage, 3 input not a stamped temp-dir page, 4 credential
-# content (here or at the host), 5 config missing or invalid, 6 upload failed.
+# Exit codes:
+#   2  usage
+#   3  input not a stamped temp-dir page
+#   4  credential content (here or at the host)
+#   5  config missing or invalid
+#   6  upload failed
 set -u
 export LC_ALL=C
 
