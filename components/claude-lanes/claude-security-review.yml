@@ -38,8 +38,6 @@ jobs:
       lane: security
       publish: comments
       runner: melodic-review-ubuntu-24.04-x64
-      docs-only-paths: |
-        docs/**/*.md
       allowed-bot-sender-ids: ${{ vars.AUTOMATION_LANES_APP_SENDER_ID }}
     secrets:
       CLAUDE_API_KEY: ${{ secrets.REVIEWS_CLAUDE_API_KEY }}

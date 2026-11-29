@@ -382,6 +382,7 @@ targets:
       - repository-text
   melodic-software/songwriting:
     managed:
+      - claude-security-review-caller
       - comment-policy
       - dependabot-automerge-fleet-caller
       - managed-files-guard-fleet-caller

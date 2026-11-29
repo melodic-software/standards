@@ -6565,8 +6565,8 @@ test("each hosted claude lane caller calls pr-review-cli with the expected lane,
     if (expectedLane === "security") {
       assert.equal(
         job.with?.["docs-only-paths"],
-        "docs/**/*.md\n",
-        `${source} docs-only-paths must skip only docs/**/*.md`,
+        undefined,
+        `${source} must not skip docs-only pull requests`,
       );
     }
     assert.equal(
