@@ -90,12 +90,13 @@ Private repositories outside the standards-sync App installation are visible
 to neither token, as in `maintenance-audit-code-review-rules`.
 `sweep.test.sh` covers the script.
 
-When either check fails a repository's job, the `File Issues` job opens one
-issue in that repository, or reopens and updates the one it opened before
+When either check finds something in a repository, the `File Issues` job opens
+one issue in that repository, or reopens and updates the one it opened before
 (found by title and a hidden body marker), linking the failing job. Its App
-token holds `issues: write` on the flagged repositories only. A clone or token
-failure fails the run without an issue, and a flagged repository outside the
-App installation gets an error line instead.
+token holds `issues: write` on the flagged repositories only. A clone, token or
+tool failure (the action's `result` output is `degraded` or `error`, or
+`sweep.sh` exits 2) fails the run without an issue, and a flagged repository
+outside the App installation gets an error line instead.
 
 ## Verification
 
