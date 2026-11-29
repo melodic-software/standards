@@ -72,8 +72,8 @@ Each repository's `CI Status` audits its own pull requests. The scheduled
 workflow also audits every non-archived `melodic-software` repository's default
 branch against this file, which catches a ref that merged without that check
 and re-runs the online-only audits (`impostor-commit`,
-`known-vulnerable-actions`, `ref-confusion`, `stale-action-refs`) on a pull
-request that merged while the GitHub API was out.
+`known-vulnerable-actions`, `ref-confusion`) on a pull request that merged
+while the GitHub API was out.
 
 One `Audit` job per repository clones it at depth 1 with only the root files
 and `.github`; a private repository is cloned with an App token scoped to it
