@@ -53,7 +53,7 @@ read 2026-11-24), and it has no include or merge.
 | Mode | What the repository commits | Result |
 | --- | --- | --- |
 | Default | nothing | this file |
-| Extension | `# zizmor: ignore[<audit>]` comments on the flagged lines ([ignoring results](https://docs.zizmor.sh/usage/#ignoring-results)) | this file, minus those findings; the only way to ignore a composite-action finding |
+| Extension | `# zizmor: ignore[<audit>] <reason>` comments on the flagged lines ([ignoring results](https://docs.zizmor.sh/usage/#ignoring-results)); CI rejects an ignore without a reason ([rule](https://github.com/melodic-software/ci-workflows/blob/main/README.md#actions), the `zizmor` action) | this file, minus those findings; the only way to ignore a composite-action finding |
 | Complete override | its own `.github/zizmor.yml` (or `.yaml`, or root `zizmor.yml`/`.yaml`) | that file alone, so it restates both blocks above; on a pull request the reusable reads it from the base commit |
 
 A partial override (changing one rule while inheriting the rest) has no
