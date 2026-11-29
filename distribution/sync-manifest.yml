@@ -69,9 +69,15 @@ components:
   go-analysis:
     files:
       .golangci.yml: .golangci.yml
+  issue-body-contract-bugs:
+    files:
+      components/issue-body-contract/contract.json: plugins/bugs/reference/issue-body-contract.json
   issue-body-contract-plugins:
     files:
       components/issue-body-contract/contract.json: docs/contracts/issue-body/contract.json
+  issue-body-contract-work-items:
+    files:
+      components/issue-body-contract/contract.json: plugins/work-items/reference/issue-body-contract.json
   issue-forms:
     files:
       components/issue-body-contract/contract.json: .github/standards/issue-body-contract/contract.json
@@ -217,7 +223,9 @@ targets:
   melodic-software/claude-code-plugins:
     managed:
       - comment-policy
+      - issue-body-contract-bugs
       - issue-body-contract-plugins
+      - issue-body-contract-work-items
       - lychee-online-claude-code-plugins
       - node-runtime
       - path-detection-guardrails
