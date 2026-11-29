@@ -3,7 +3,8 @@
     Severity = @('Error', 'Warning', 'Information')
 
     ExcludeRules = @(
-        # Awaiting a categorized reason or re-enable: https://github.com/melodic-software/standards/issues/1201
+        # Off until claude-code-proxy, dotfiles and provisioning, which receive this file through
+        # distribution/sync-manifest.yml, fix their hits: https://github.com/melodic-software/standards/issues/1201
         'PSUseShouldProcessForStateChangingFunctions'
 
         # outside-limit: PowerShell 7.4+ reads UTF-8 without a BOM, and .editorconfig sets charset utf-8:

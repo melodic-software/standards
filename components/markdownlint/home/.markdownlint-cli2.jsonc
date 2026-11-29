@@ -20,13 +20,14 @@
     // outside-limit: GFM always splits blank-separated block quotes, so the parser ambiguity
     // MD028 guards against does not arise: https://github.github.com/gfm/#example-220
     "MD028": false,
-    // Awaiting a categorized reason or re-enable: https://github.com/melodic-software/standards/issues/1201
+    // Off until every repository's markdown fix lands; this config lints whole trees estate-wide:
+    // https://github.com/melodic-software/standards/issues/1201
     "MD033": false,
     // outside-limit: GFM's autolink extension renders a bare URL as a link:
     // https://github.github.com/gfm/#autolinks-extension-
     "MD034": false,
-    // MD036 and MD040: off until every repository's markdown fix lands; MD041: awaiting a categorized
-    // reason or re-enable: https://github.com/melodic-software/standards/issues/1201
+    // MD036, MD040 and MD041: off until every repository's markdown fix lands; this config lints
+    // whole trees estate-wide: https://github.com/melodic-software/standards/issues/1201
     "MD036": false,
     "MD040": false,
     "MD041": false
