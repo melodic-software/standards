@@ -32,7 +32,7 @@ test("each generated form carries the contract's name, type, labels and fields",
     assert.equal(form.name, type.name);
     assert.equal(form.description, type.description);
     assert.equal(form.type, type.nativeType ?? undefined);
-    assert.deepEqual(form.labels, type.labels);
+    assert.deepEqual(form.labels ?? [], type.labels);
     assert.deepEqual(
       form.body.map((element) => [
         element.id,
@@ -45,9 +45,11 @@ test("each generated form carries the contract's name, type, labels and fields",
   }
 });
 
-test("no form applies the agent-ready role label: triage grants it", () => {
+test("no form applies a status label: an unset Work status is the triage floor, and triage sets the status", () => {
   for (const type of Object.values(contract.types)) {
-    assert.ok(!type.labels.includes("agent-ready"), `${type.form} must not apply agent-ready`);
+    for (const label of ["needs-triage", "agent-ready"]) {
+      assert.ok(!type.labels.includes(label), `${type.form} must not apply ${label}`);
+    }
   }
 });
 
@@ -57,15 +59,18 @@ test("a contract where every form sets a native type is rejected", () => {
   assert.match(validateContract(bad).join("\n"), /community profile/);
 });
 
-test("a form whose labels are not exactly the floor is rejected", () => {
-  for (const labels of [[], ["needs-triage", "agent-ready"]]) {
+test("a type whose labels are not an array is rejected", () => {
+  for (const key of ["task", "decomposed-item"]) {
     const bad = clone();
-    bad.types.task.labels = labels;
-    assert.match(validateContract(bad).join("\n"), /types\.task\.labels must equal floorLabels/);
+    bad.types[key].labels = "needs-triage";
+    assert.match(
+      validateContract(bad).join("\n"),
+      new RegExp(`types\\.${key}\\.labels must be an array`),
+    );
   }
 });
 
-test("a type with no form generates no form file and skips the floor rule", () => {
+test("a type with no form generates no form file", () => {
   assert.equal(contract.types["decomposed-item"].form, null);
   const forms = Object.keys(renderAll(contract));
   assert.deepEqual(

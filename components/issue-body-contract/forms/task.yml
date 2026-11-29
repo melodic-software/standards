@@ -3,8 +3,6 @@
 name: Task
 description: A chore, maintenance task, audit, or other housekeeping item.
 type: Task
-labels:
-  - needs-triage
 body:
   - type: textarea
     id: context

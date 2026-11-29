@@ -20,7 +20,7 @@ const STANDARDS_BLOB = "https://github.com/melodic-software/standards/blob/main"
 const LOOP_LANE =
   "https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/loop-lane/README.md";
 
-export function validateInputs(policy, contract) {
+export function validateInputs(policy) {
   const errors = [];
   const { body } = policy;
   const guidance = Object.keys(body.sectionGuidance ?? {});
@@ -34,9 +34,6 @@ export function validateInputs(policy, contract) {
   }
   if (!body.nonClosingMarkers.includes(NON_CLOSING_MARKER)) {
     errors.push(`policy.json body.nonClosingMarkers no longer accepts "${NON_CLOSING_MARKER}"`);
-  }
-  if (!Array.isArray(contract.floorLabels) || contract.floorLabels.length === 0) {
-    errors.push("contract.json floorLabels must be a non-empty array");
   }
   return errors;
 }
@@ -103,7 +100,6 @@ export function renderGuide(policy, contract) {
   const { title, body } = policy;
   const [first, ...others] = body.closingKeywords;
   const types = Object.values(contract.types);
-  const floor = codeList(contract.floorLabels, " and ");
   const levels = contract.headingLevels.map((level) => `\`${"#".repeat(level)} <heading>\``);
   const sections = body.requiredSections
     .map((name) => `### ${name}\n\n${body.sectionGuidance[name].replaceAll("\n", " ")}\n`)
@@ -159,9 +155,9 @@ Title an issue as a plain summary, starting with a verb when it is work to do, w
 |---|---|---|
 ${types.map(renderTypeRow).join("\n")}
 
-A new issue opens with the floor label ${floor}: a form applies it, and the floor workflow adds it
-to an issue filed without a triage-status label. Never apply a role label such as \`agent-ready\`
-at filing; triage grants it.
+A new issue opens with its \`Work status\` field unset, which is the triage floor: no label marks
+it. Never set a status such as \`agent-ready\` at filing, as a label or a field value; triage sets
+it.
 
 Write each field as a heading (${levels.join(" or ")}) followed by its answer. A required heading
 is never left empty or answered \`${contract.emptyAnswer}\`.
@@ -219,7 +215,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const mode = process.argv[2] ?? "check";
   const say = (stream, line) => stream.write(`${line}\n`);
   const { policy, contract } = await loadInputs();
-  const errors = validateInputs(policy, contract);
+  const errors = validateInputs(policy);
   if (errors.length > 0) {
     for (const error of errors) say(process.stderr, `contract-docs: ${error}`);
     process.exit(1);
