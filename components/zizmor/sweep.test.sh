@@ -43,6 +43,10 @@ out="$(bash "$sweep" --config "$config" "$scratch/missing" 2>&1)"
 rc=$?
 assert_exit 'a missing checkout is a tool error' 2 "$rc"
 
+out="$(ZIZMOR="$scratch/no-such-zizmor" bash "$sweep" --config "$config" "$scratch/clean" 2>&1)"
+rc=$?
+assert_exit 'ZIZMOR names the binary the sweep runs' 2 "$rc"
+
 out="$(bash "$sweep" "$scratch/clean" 2>&1)"
 rc=$?
 assert_exit 'no config is a usage error' 2 "$rc"

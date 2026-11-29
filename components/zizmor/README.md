@@ -70,15 +70,32 @@ defaults, which flag every first-party `@main` ref.
 Each repository's `CI Status` audits its own pull requests. The scheduled
 [`maintenance-audit-action-pins`](../../.github/workflows/maintenance-audit-action-pins.yml)
 workflow also audits every non-archived `melodic-software` repository's default
-branch against this file, which catches a ref that merged without that check.
-It clones each repository at depth 1 with only the root files and `.github`,
-and [`sweep.sh`](sweep.sh) runs zizmor offline over the workflows and actions
-there with ignore comments disabled, keeping only `unpinned-uses` findings. A
-finding fails the run with one `UNPINNED:` line per ref. The run opens no
-issue. Composite actions outside `.github` and the repository root are not
-read. Private repositories outside the standards-sync App installation are
-visible to neither token, as in `maintenance-audit-code-review-rules`.
+branch against this file, which catches a ref that merged without that check
+and re-runs the online-only audits (`impostor-commit`,
+`known-vulnerable-actions`, `ref-confusion`, `stale-action-refs`) on a pull
+request that merged while the GitHub API was out.
+
+One `Audit` job per repository clones it at depth 1 with only the root files
+and `.github`; a private repository is cloned with an App token scoped to it
+alone. The `ci-workflows`
+[`zizmor` action](https://github.com/melodic-software/ci-workflows/tree/main/.github/actions/zizmor)
+then audits the root `action.yml` and `.github`, whichever holds an input,
+under this file with the online audits on, the
+job's own `github.token`, and `degraded-fails`, so an API outage fails the job
+instead of passing it offline. [`sweep.sh`](sweep.sh) runs the action's
+verified binary (`ZIZMOR`) offline over the same checkout with ignore comments
+disabled, keeping only `unpinned-uses` findings, one `UNPINNED:` line per ref.
+Composite actions outside `.github` and the repository root are not read.
+Private repositories outside the standards-sync App installation are visible
+to neither token, as in `maintenance-audit-code-review-rules`.
 `sweep.test.sh` covers the script.
+
+When either check fails a repository's job, the `File Issues` job opens one
+issue in that repository, or reopens and updates the one it opened before
+(found by title and a hidden body marker), linking the failing job. Its App
+token holds `issues: write` on the flagged repositories only. A clone or token
+failure fails the run without an issue, and a flagged repository outside the
+App installation gets an error line instead.
 
 ## Verification
 

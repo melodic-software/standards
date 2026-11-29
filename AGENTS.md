@@ -15,5 +15,5 @@ Each line names a rule CI does not enforce; the linked file states it in full.
   [ownership boundaries](README.md#ownership-boundaries).
 - Prose conventions reference an enforcing component instead of restating its rule:
   [standards](standards/README.md#how-this-is-consumed).
-- No workflow here opens or maintains a GitHub issue; a scheduled check fails its run on drift:
-  [CI posture](README.md#ci-posture).
+- A scheduled check fails its run on drift; only the zizmor fleet sweep also files an issue, in
+  each flagged repository: [CI posture](README.md#ci-posture).
