@@ -1,6 +1,5 @@
 {
   "Version": "",
-  "Exclude": ["bin/", "build/"],
   "Disable": {
     "EndOfLine": true,
     "IndentSize": true
