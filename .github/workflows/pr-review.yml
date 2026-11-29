@@ -27,7 +27,7 @@ jobs:
     with:
       lane: code
       publish: comments
-      allowed-author-ids: '153232337'
+      allowed-author-ids: "153232337"
     secrets:
       CLAUDE_API_KEY: ${{ secrets.REVIEWS_CLAUDE_API_KEY }}
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.REVIEWS_CLAUDE_CODE_OAUTH_TOKEN }}
