@@ -3902,6 +3902,20 @@ test("the live policy admits a previously approved SHA and refuses an unlisted o
   }
 });
 
+test("the live pr-run-checks contract admits a caller's comment-lint input", async () => {
+  const root = await repository({
+    visibility: "public",
+    selfHostedCi: false,
+    policyOverrides: {
+      approvedReusableWorkflowContracts: BASE_POLICY.approvedReusableWorkflowContracts,
+    },
+    workflows: {
+      "ci.yml": `permissions:\n  contents: read\n  pull-requests: read\njobs:\n  checks:\n    uses: melodic-software/ci-workflows/.github/workflows/pr-run-checks.yml@main\n    with:\n      runner: ubuntu-24.04\n      comment-lint: false\n`,
+    },
+  });
+  assert.deepEqual(await audit(root), []);
+});
+
 test("a reusable call at a tag or another branch is not approved", async () => {
   for (const ref of ["v1.2.3", "some-branch"]) {
     const root = await repository({
