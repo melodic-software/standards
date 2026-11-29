@@ -13,44 +13,23 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  audit:
-    name: Audit
+  collect-repositories:
+    name: Collect Repositories
     permissions:
       contents: read
     environment:
       name: standards-sync
       deployment: false
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 5
+    outputs:
+      repositories: ${{ steps.collect.outputs.repositories }}
     env:
       HAS_APP_CREDENTIAL: >-
         ${{ secrets.STANDARDS_SYNC_APP_CLIENT_ID != ''
             && secrets.STANDARDS_SYNC_APP_PRIVATE_KEY != '' }}
     steps:
-      - name: Check out
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - name: Install zizmor
-        env:
-          ZIZMOR_VERSION: 1.30.0
-          ZIZMOR_SHA256: ec8c95cd800845abb9bbc5f377ec7c57d2eb8e2386a00a201d3a74ee4092e5ed
-        run: |
-          set -euo pipefail
-          dir="$RUNNER_TEMP/zizmor"
-          mkdir -p -- "$dir"
-          archive="$dir/zizmor.tar.gz"
-          curl --fail --show-error --location --proto '=https' --proto-redir '=https' \
-            --tlsv1.2 --connect-timeout 10 --max-time 120 --retry 5 --retry-all-errors \
-            --output "$archive" \
-            "https://github.com/zizmorcore/zizmor/releases/download/v${ZIZMOR_VERSION}/zizmor-x86_64-unknown-linux-gnu.tar.gz"
-          printf '%s  %s\n' "$ZIZMOR_SHA256" "$archive" | sha256sum --check --strict -
-          tar --extract --gzip --file="$archive" --directory="$dir" --no-same-owner zizmor
-          test "$("$dir/zizmor" --version)" = "zizmor $ZIZMOR_VERSION"
-          echo "$dir" >>"$GITHUB_PATH"
-
-      - name: Mint a read-only App token over the installation
+      - name: Mint a metadata-only App token over the installation
         id: app-token
         if: env.HAS_APP_CREDENTIAL == 'true'
         uses: actions/create-github-app-token@v3
@@ -59,9 +38,8 @@ jobs:
           private-key: ${{ secrets.STANDARDS_SYNC_APP_PRIVATE_KEY }}
           # `owner` without `repositories` scopes the token to every repository in the
           # installation: https://github.com/actions/create-github-app-token#owner
-          owner: melodic-software # zizmor: ignore[github-app] whole-installation scope is the set being checked; the token is read-only
+          owner: melodic-software # zizmor: ignore[github-app] whole-installation scope is the set being listed; the token reads metadata only
           permission-metadata: read
-          permission-contents: read
 
       - name: Report the missing App credential
         if: env.HAS_APP_CREDENTIAL != 'true'
@@ -69,45 +47,101 @@ jobs:
           echo "::error::STANDARDS_SYNC_APP_* is not configured in the standards-sync environment, so private repositories cannot be checked."
           exit 1
 
-      - name: Check out public repositories
+      - name: Collect public and private installation repositories
+        id: collect
         env:
-          GH_TOKEN: ${{ github.token }}
+          PUBLIC_TOKEN: ${{ github.token }}
+          APP_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
           set -euo pipefail
-          mkdir -p -- "$RUNNER_TEMP/repos"
-          gh api --paginate 'orgs/melodic-software/repos?type=public&per_page=100' \
+          GH_TOKEN="$PUBLIC_TOKEN" gh api --paginate 'orgs/melodic-software/repos?type=public&per_page=100' \
             --jq '.[] | select(.archived | not) | .name' >"$RUNNER_TEMP/public.txt"
-          printf 'Public repositories: %s\n' "$(wc -l <"$RUNNER_TEMP/public.txt")"
-          while IFS= read -r repo; do
-            dest="$RUNNER_TEMP/repos/$repo"
-            gh repo clone "melodic-software/$repo" "$dest" -- --depth 1 --sparse --quiet
-            if git -C "$dest" rev-parse -q --verify HEAD >/dev/null; then
-              git -C "$dest" sparse-checkout add .github
-            fi
-          done <"$RUNNER_TEMP/public.txt"
+          GH_TOKEN="$APP_TOKEN" gh api --paginate 'installation/repositories?per_page=100' \
+            --jq '.repositories[] | select(.archived | not) | {name, private}' >"$RUNNER_TEMP/installed.json"
+          repositories="$(jq -cn --rawfile public "$RUNNER_TEMP/public.txt" --slurpfile installed "$RUNNER_TEMP/installed.json" '
+            ($installed | map(.name)) as $names
+            | [($public | split("\n")[] | select(. != "") | {repository: ., private: false})]
+              + [$installed[] | select(.private) | {repository: .name, private: true}]
+            | map(. + {installed: (.repository | IN($names[]))})')"
+          jq -r '"Public repositories: \(map(select(.private | not)) | length); private installation repositories: \(map(select(.private)) | length)"' <<<"$repositories"
+          echo "repositories=$repositories" >>"$GITHUB_OUTPUT"
 
-      - name: Check out private installation repositories
+  audit:
+    name: Audit (${{ matrix.repository }})
+    needs: collect-repositories
+    permissions:
+      contents: read
+    environment:
+      name: ${{ matrix.private && 'standards-sync' || '' }}
+      deployment: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.collect-repositories.outputs.repositories) }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Mint a read-only App token for this repository
+        id: app-token
+        if: matrix.private
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ secrets.STANDARDS_SYNC_APP_CLIENT_ID }}
+          private-key: ${{ secrets.STANDARDS_SYNC_APP_PRIVATE_KEY }}
+          owner: melodic-software
+          repositories: ${{ matrix.repository }}
+          permission-contents: read
+
+      - name: Check out the repository
+        id: target
         env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token || github.token }}
+          REPOSITORY: ${{ matrix.repository }}
         run: |
           set -euo pipefail
-          gh api --paginate 'installation/repositories?per_page=100' \
-            --jq '.repositories[] | select(.private and (.archived | not)) | .name' >"$RUNNER_TEMP/private.txt"
-          printf 'Private installation repositories: %s\n' "$(wc -l <"$RUNNER_TEMP/private.txt")"
-          while IFS= read -r repo; do
-            dest="$RUNNER_TEMP/repos/$repo"
-            gh repo clone "melodic-software/$repo" "$dest" -- --depth 1 --sparse --quiet
-            if git -C "$dest" rev-parse -q --verify HEAD >/dev/null; then
-              git -C "$dest" sparse-checkout add .github
-            fi
-          done <"$RUNNER_TEMP/private.txt"
+          dest="$RUNNER_TEMP/repos/$REPOSITORY"
+          gh repo clone "melodic-software/$REPOSITORY" "$dest" -- --depth 1 --sparse --quiet
+          if git -C "$dest" rev-parse -q --verify HEAD >/dev/null; then
+            git -C "$dest" sparse-checkout add .github
+          fi
+          echo "dir=$dest" >>"$GITHUB_OUTPUT"
+          # zizmor fails a path it collects nothing from, so pass only paths holding its inputs.
+          paths=()
+          for path in "$dest/action.yml" "$dest/action.yaml"; do
+            if [[ -f "$path" ]]; then paths+=("$path"); fi
+          done
+          if [[ -n "$(find "$dest/.github" -type f \( -path "$dest/.github/workflows/*.yml" \
+            -o -path "$dest/.github/workflows/*.yaml" -o -name action.yml -o -name action.yaml \
+            -o -name dependabot.yml -o -name dependabot.yaml \) -print -quit 2>/dev/null)" ]]; then
+            paths+=("$dest/.github")
+          fi
+          echo "paths=${paths[*]}" >>"$GITHUB_OUTPUT"
 
-      - name: Audit every default branch
+      - name: Audit with zizmor
+        id: zizmor
+        if: steps.target.outputs.paths != ''
+        uses: melodic-software/ci-workflows/.github/actions/zizmor@main
+        with:
+          paths: ${{ steps.target.outputs.paths }}
+          config: .github/zizmor.yml
+          degraded-fails: "true"
+          token: ${{ github.token }}
+
+      - name: Check action pins
+        if: ${{ !cancelled() && steps.target.conclusion == 'success' }}
+        env:
+          ZIZMOR: ${{ steps.zizmor.outputs.zizmor-path }}
+          DIR: ${{ steps.target.outputs.dir }}
         run: |
           # The default shell carries -e; the sweep's exit code is the result.
           set +e -uo pipefail
           rc=0
-          bash components/zizmor/sweep.sh --config .github/zizmor.yml "$RUNNER_TEMP"/repos/* >"$RUNNER_TEMP/sweep.out" || rc=$?
+          bash components/zizmor/sweep.sh --config .github/zizmor.yml "$DIR" >"$RUNNER_TEMP/sweep.out" || rc=$?
           cat "$RUNNER_TEMP/sweep.out"
           {
             echo '## Action pin sweep'
@@ -120,3 +154,85 @@ jobs:
             echo "::error::${line} (see components/zizmor/README.md)"
           done
           exit "$rc"
+
+  file-issues:
+    name: File Issues
+    needs: [collect-repositories, audit]
+    if: ${{ failure() && needs.collect-repositories.result == 'success' }}
+    permissions:
+      actions: read
+      contents: read
+    environment:
+      name: standards-sync
+      deployment: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Select the repositories whose audit failed
+        id: flagged
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORIES: ${{ needs.collect-repositories.outputs.repositories }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" \
+            --jq '.jobs[]' >"$RUNNER_TEMP/jobs.json"
+          flagged="$(jq -cs --argjson repositories "$REPOSITORIES" '
+            ($repositories | map({key: "Audit (\(.repository))", value: .}) | from_entries) as $by_job
+            | map(select($by_job[.name] and .conclusion == "failure")
+                | {failed: [.steps[] | select(.conclusion == "failure" and (.name | IN("Audit with zizmor", "Check action pins"))) | .name]}
+                  + {url: .html_url} + $by_job[.name])
+            | map(select(.failed != []))' "$RUNNER_TEMP/jobs.json")"
+          jq -r '.[] | select(.installed | not)
+            | "::error::\(.repository) failed the audit but is outside the standards-sync App installation, so no issue is filed: \(.url)"' <<<"$flagged"
+          flagged="$(jq -c 'map(select(.installed))' <<<"$flagged")"
+          echo "flagged=$flagged" >>"$GITHUB_OUTPUT"
+          echo "repositories=$(jq -r 'map(.repository) | join(",")' <<<"$flagged")" >>"$GITHUB_OUTPUT"
+
+      - name: Mint an issues-write App token for the flagged repositories
+        id: app-token
+        if: steps.flagged.outputs.repositories != ''
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ secrets.STANDARDS_SYNC_APP_CLIENT_ID }}
+          private-key: ${{ secrets.STANDARDS_SYNC_APP_PRIVATE_KEY }}
+          owner: melodic-software
+          repositories: ${{ steps.flagged.outputs.repositories }}
+          permission-issues: write
+
+      - name: Open or update one issue per flagged repository
+        if: steps.flagged.outputs.repositories != ''
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          FLAGGED: ${{ steps.flagged.outputs.flagged }}
+        run: |
+          set -euo pipefail
+          title='Daily zizmor sweep fails on the default branch'
+          marker='<!-- melodic-software/standards maintenance-audit-action-pins -->'
+          # Runs under `if !`, where set -e is off, so every call returns on failure itself.
+          file_issue() {
+            local repository="melodic-software/$1" body existing number state
+            body="$(printf '%s\nOn the default branch of this repository, the daily [zizmor sweep](https://github.com/melodic-software/standards/blob/main/components/zizmor/README.md#fleet-sweep) failed at: %s.\n\nThe error lines are in the latest failing job: %s\n' \
+              "$marker" "$2" "$3")"
+            existing="$(gh api -X GET search/issues -f q="repo:$repository is:issue in:title \"$title\"" --jq '.items' |
+              jq -r --arg title "$title" --arg marker "$marker" \
+                'map(select(.title == $title and ((.body // "") | contains($marker))))[0] // empty | "\(.number) \(.state)"')" || return
+            if [[ -z "$existing" ]]; then
+              gh issue create -R "$repository" --title "$title" --body "$body"
+              return
+            fi
+            read -r number state <<<"$existing"
+            if [[ "$state" == closed ]]; then
+              gh issue reopen "$number" -R "$repository" || return
+            fi
+            gh issue edit "$number" -R "$repository" --body "$body" || return
+            echo "Updated $repository#$number"
+          }
+          status=0
+          while IFS=$'\t' read -r name failed url; do
+            if ! file_issue "$name" "$failed" "$url"; then
+              echo "::error::could not file the issue in melodic-software/$name"
+              status=1
+            fi
+          done < <(jq -r '.[] | [.repository, (.failed | join(" and ")), .url] | @tsv' <<<"$FLAGGED")
+          exit "$status"

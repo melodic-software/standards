@@ -115,9 +115,11 @@ ruleset. Both of those follow from the organization-wide posture, whose
 reasoning and measurements are recorded once in the `melodic-software/github-iac`
 ADRs 0008 and 0014. Read them there rather than a copy here.
 
-Nothing in this repository opens, reopens, or maintains a GitHub issue, on a
-schedule or otherwise; `maintenance-audit-action-pins.yml`,
-`maintenance-audit-code-review-rules.yml`, and
-`maintenance-audit-pr-convention-pins.yml` fail the run on drift.
+`maintenance-audit-action-pins.yml`, `maintenance-audit-code-review-rules.yml`,
+and `maintenance-audit-pr-convention-pins.yml` fail the run on drift. Only
+`maintenance-audit-action-pins.yml` also files an issue: one per repository
+whose default branch fails its zizmor audit, opened in that repository
+([fleet sweep](components/zizmor/README.md#fleet-sweep)). Nothing else here
+opens, reopens, or maintains a GitHub issue.
 No link check reads external URLs: the blocking lychee check is offline-only, over
 local files and fragments.
