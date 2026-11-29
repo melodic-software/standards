@@ -138,6 +138,10 @@ jobs:
         uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Lint the comments the change adds
+        if: ${{ !cancelled() }}
+        timeout-minutes: 8
+        uses: melodic-software/ci-workflows/.github/actions/check-comment-lint@main
       - name: Self-lint repository (installs ec, excludes intentionally-bad fixtures)
         if: ${{ !cancelled() }}
         uses: melodic-software/ci-workflows/.github/actions/editorconfig-checker@main
