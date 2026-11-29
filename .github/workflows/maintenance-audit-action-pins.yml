@@ -133,9 +133,9 @@ jobs:
           token: ${{ github.token }}
 
       - name: Audit with zizmor
-        if: ${{ !cancelled() && steps.zizmor.outputs.result == 'findings' }}
+        if: ${{ !cancelled() && contains(fromJSON('["findings","degraded"]'), steps.zizmor.outputs.result) }}
         run: |
-          echo '::error::zizmor reported findings; the Run zizmor step prints each one.'
+          echo '::error::zizmor reported findings or ran degraded; the Run zizmor step prints each.'
           exit 1
 
       - name: Run the action pin sweep
