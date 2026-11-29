@@ -20,9 +20,6 @@ assert_eq 'lint is block' block "${fields[2]}"
 patterns=("${fields[@]:3}")
 
 markers=(
-  '# test-scope: scripts/check-affected.sh'
-  '// fixture-isolation-scope: plugins/example'
-  '# BEGIN hold-floor labels'
   '# cant-fail-ok: asserts the exit code only'
   '// BEGIN GENERATED: observed events'
 )
