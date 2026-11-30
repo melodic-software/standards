@@ -18,12 +18,10 @@
     // outside-limit: GFM always splits blank-separated block quotes, so the parser ambiguity
     // MD028 guards against does not arise: https://github.github.com/gfm/#example-220
     "MD028": false,
-    "MD033": false,
     // outside-limit: GFM's autolink extension renders a bare URL as a link:
     // https://github.github.com/gfm/#autolinks-extension-
     "MD034": false,
     "MD036": false,
-    "MD040": false,
-    "MD041": false
+    "MD040": false
   }
 }

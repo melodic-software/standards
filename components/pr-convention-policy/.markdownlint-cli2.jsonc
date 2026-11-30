@@ -1,0 +1,11 @@
+{
+  "overrides": [
+    {
+      // reader: both are PR bodies, which this policy opens with the `Closes #<n>` line, not a title:
+      // https://github.com/melodic-software/standards/blob/main/components/pr-convention-policy/policy.json
+      "filter": ["PULL_REQUEST_TEMPLATE.md", "fixtures/good/pr-body.md"],
+      "config": { "MD041": false },
+      "combine": "merge"
+    }
+  ]
+}
