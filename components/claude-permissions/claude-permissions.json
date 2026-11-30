@@ -80,6 +80,7 @@
       "Bash(typos *)",
       "Bash(typos)",
       "PowerShell(gh cache list *)",
+      "PowerShell(gh event subscription delete *)",
       "PowerShell(gh gist list *)",
       "PowerShell(gh gist view *)",
       "PowerShell(gh issue close *)",
