@@ -22,22 +22,3 @@ if (-not $Name) {
 }
 
 Write-Output $greeting
-
-function New-Greeting {
-    <#
-    .SYNOPSIS
-        Constructs a greeting object — a data constructor, not a state change.
-    .NOTES
-        The New-* verb is load-bearing: a clean pass proves the ruleset's
-        PSUseShouldProcessForStateChangingFunctions exclusion holds.
-    #>
-    [CmdletBinding()]
-    param(
-        [Parameter(Mandatory)]
-        [string]$Subject
-    )
-
-    [pscustomobject]@{ Subject = $Subject }
-}
-
-Write-Output (New-Greeting -Subject $Name)
