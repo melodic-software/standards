@@ -9,6 +9,7 @@
       "Bash(claude plugin list *)",
       "Bash(claude plugin validate *)",
       "Bash(gh cache list *)",
+      "Bash(gh event subscription delete *)",
       "Bash(gh gist list *)",
       "Bash(gh gist view *)",
       "Bash(gh issue close *)",
