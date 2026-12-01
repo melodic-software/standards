@@ -15,7 +15,7 @@ on:
 
 permissions:
   contents: read
-  pull-requests: read
+  pull-requests: read # a merge_group run reads each queued pull request's diff from the pulls API
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
