@@ -38,7 +38,9 @@ jobs:
     with:
       lane: security
       publish: comments
-      allowed-bot-sender-ids: ${{ vars.AUTOMATION_LANES_APP_SENDER_ID }}
+      # 288071998 is melodic-ai[bot], the org's version-bump app; its bump pull requests
+      # are reviewed in every repository. A repository adds another bot with the variable.
+      allowed-bot-sender-ids: ${{ vars.AUTOMATION_LANES_APP_SENDER_ID && format('288071998,{0}', vars.AUTOMATION_LANES_APP_SENDER_ID) || '288071998' }}
     secrets:
       CLAUDE_API_KEY: ${{ secrets.REVIEWS_CLAUDE_API_KEY }}
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.REVIEWS_CLAUDE_CODE_OAUTH_TOKEN }}
