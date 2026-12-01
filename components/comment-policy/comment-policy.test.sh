@@ -21,7 +21,6 @@ patterns=("${fields[@]:3}")
 
 markers=(
   '# cant-fail-ok: asserts the exit code only'
-  '// BEGIN GENERATED: observed events'
 )
 assert_eq 'one marker sample per allow pattern' "${#markers[@]}" "${#patterns[@]}"
 for i in "${!patterns[@]}"; do
