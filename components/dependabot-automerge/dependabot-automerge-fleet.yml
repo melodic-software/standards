@@ -21,8 +21,8 @@ jobs:
   pr-automerge-dependabot:
     name: PR Automerge Dependabot
     permissions:
-      contents: write
-      pull-requests: write
+      contents: write # enablePullRequestAutoMerge requires it.
+      pull-requests: write # Arm or disarm auto-merge; list the PR's commits.
     uses: melodic-software/ci-workflows/.github/workflows/pr-automerge-dependabot.yml@main
     with:
       runner: melodic-ubuntu-24.04-x64
