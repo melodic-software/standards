@@ -1,0 +1,34 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/plugins/harness-config/schemas/harness-config.schema.json
+suppressions:
+  773bf51ae187c7ec:
+    check: harness-config/audit/B/baseline-ask-rules
+    claim: "missing-pattern:Bash(git push *)"
+    sites:
+      - surface: .claude/settings.json
+        "anchor/v1": "e:b40d4d51d2c2:6e340b9c"
+    reason: "babysit_loop_merge: c3-autonomous in docs/conventions/source-control.yaml declares an unattended push lane; an ask rule on git push is auto-denied under dontAsk and would block it."
+    date: "2026-12-02"
+  79e623d5a65b0c5e:
+    check: harness-config/audit/B/allow-completeness
+    claim: "missing-allow:git commit"
+    sites:
+      - surface: .claude/settings.json
+        "anchor/v1": "e:99940e5afd08:6e340b9c"
+    reason: "Convenience only (the check itself calls it never a gap); a project allow rule would widen permissions for every contributor."
+    date: "2026-12-02"
+  17eced2dea72404a:
+    check: harness-config/audit/B/allow-completeness
+    claim: "missing-allow:git fetch"
+    sites:
+      - surface: .claude/settings.json
+        "anchor/v1": "e:99940e5afd08:6e340b9c"
+    reason: "Convenience only (the check itself calls it never a gap); a project allow rule would widen permissions for every contributor."
+    date: "2026-12-02"
+  6ef7c80fec293b2b:
+    check: harness-config/audit/B/allow-completeness
+    claim: "missing-allow:git stash"
+    sites:
+      - surface: .claude/settings.json
+        "anchor/v1": "e:99940e5afd08:6e340b9c"
+    reason: "Convenience only (the check itself calls it never a gap); a project allow rule would widen permissions for every contributor."
+    date: "2026-12-02"
