@@ -61,7 +61,7 @@ describe a *downstream* copy's relationship to an upstream source. In
 because there is no synchronization to record. None of these root files backs
 a component. Review lanes read the root `REVIEW.md` from `main` as the org
 base beneath a repository's own `REVIEW.md`, rather than through a synced
-copy; `CLAUDE.md` is an empty placeholder; and `AGENTS.md` holds only this
+copy; `CLAUDE.md` only imports `AGENTS.md`; and `AGENTS.md` holds only this
 repository's own `## Code Review Rules` section, whose shape
 [`components/code-review-rules/`](../components/code-review-rules/README.md)
 defines and checks rather than syncs. A component's source may equally be a
