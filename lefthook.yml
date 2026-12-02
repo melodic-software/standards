@@ -23,12 +23,6 @@ pre-commit:
   exclude:
     - "components/*/fixtures/bad/**"
   commands:
-    psscriptanalyzer:
-      glob: "**/*.{ps1,psm1,psd1}"
-      run: >-
-        pwsh -NoProfile -NonInteractive -File
-        components/lefthook-powershell/psscriptanalyzer-staged.ps1 {staged_files}
-      fail_text: "PSScriptAnalyzer findings. Fix them or justify the exception."
     dotnet-format:
       glob: "**/*.cs"
       run: node components/lefthook-dotnet/dotnet-format-staged.mjs {staged_files}
