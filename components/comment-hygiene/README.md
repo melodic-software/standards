@@ -5,7 +5,7 @@ Detection policy for comments that carry deferred-work markers (`TODO`,
 in a visible tracker, not a comment that silently rots. A `TODO` that names
 its issue, `TODO(#123)` or `TODO(owner/repo#123)`, already points at the
 tracker and passes: the `necessary` posture's
-[floor](https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/code-tidying/skills/remove-comments/SKILL.md#postures)
+[floor](https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/code-tidying/README.md#option-details)
 keeps `TODO(#issue)`, and the code-tidying comment lint passes both forms.
 A bare `TODO`, and `FIXME`, `HACK` or `XXX` in any form, still fails.
 
