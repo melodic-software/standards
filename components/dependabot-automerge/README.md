@@ -11,8 +11,9 @@ the reusable reads from this repository's `main`
 `standards_repository`.
 
 Two files, one per `runner-policy` inventory, identical except for
-`with.runner`, the workflow `name:` (each is its destination stem in Title
-Case) and their headers:
+`with.runner`, the workflow `name:` (each is its destination
+[stem in Title Case](../github-actions-conventions/README.md#workflow-files))
+and their headers:
 
 | Manifest component | Source | Destination | `with.runner` |
 | --- | --- | --- | --- |
@@ -21,13 +22,12 @@ Case) and their headers:
 
 Neither requires another component: the policy (`fastTrack.own`,
 `autoMerge.ecosystems`, `autoMerge.reviewOnly`) comes from standards, never from
-a synced copy. The destinations differ because the manifest requires each
-destination to have one owning component.
+a synced copy. The destinations differ because a destination has one owning
+component ([ownership model](../../distribution/README.md#ownership-model)).
 
 This pair is the fourth recorded exception to the rule that workflow callers
-stay consumer-owned (`distribution/README.md`): 14 repositories previously
-carried hand-copied 27–32 line callers that drifted in comments, key order, and
-permission wording while invoking the identical reusable workflow.
+stay consumer-owned ([distribution contract](../../distribution/README.md#dependabot-automerge-caller-components));
+the admission evidence below records why.
 
 ## Admission evidence
 
@@ -44,12 +44,13 @@ Per [component lifecycle](../../docs/component-lifecycle.md#admission-evidence):
   `review-only-dependencies: '["yaml"]'`.
 - **Owner and outcome**: owned by the `standards` maintainers; `ci-workflows`
   maintainers own the reusable workflow. Problem: 14 hand-maintained thin
-  callers drifted across repositories (`melodic-software/control-hub#17`, Row
-  5). Acceptance: every managing target receives byte-exact caller bytes from
+  callers drifted across repositories in comments, key order and permission
+  wording (`melodic-software/control-hub#17`, Row 5). Acceptance: every managing target receives byte-exact caller bytes from
   `standards-sync`, and each public target deletes its superseded
   `.github/workflows/pr-automerge-dependabot.yml` so only the managed caller
   runs. Rollback: move the component to `locally-owned` for a target, or remove
-  it from the manifest; deselection never deletes consumer files.
+  it from the manifest; deselection never deletes consumer files
+  ([lifecycle](../../distribution/README.md#lifecycle)).
 - **Delivery boundary**: exact materialization of the thin caller, matching
   `claude-lanes`, `managed-files-guard`, and `lychee-online`. Execution logic
   stays in `ci-workflows` via `@main`; policy data stays in

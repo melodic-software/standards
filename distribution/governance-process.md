@@ -56,7 +56,7 @@ Before a change to a normative doc merges, a cross-reference check confirms no
 other doc in the catalog now contradicts the changed text: search the
 repository for other files touching the same concept, and either reconcile
 the wording or record the exception as an explicit cross-link. `naming.md`'s
-general long-form-value rule and `issue-tracker.md`'s commit-type-versus-label-vocabulary
+general long-form-value rule and `label-taxonomy.md`'s commit-type-versus-label-vocabulary
 carve-out are exactly the shape of gap this check exists to catch: two
 normative docs stating related rules without a cross-link between them.
 Closing that specific gap is tracked separately. A change that narrows or

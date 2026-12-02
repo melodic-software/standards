@@ -2,7 +2,7 @@
 
 ## Design and build
 
-- Settle naming, scope and boundary choices before shipping, by semantic accuracy backed by data and research, not taste. Couple other things to a stable identifier, qualifier or composite key, never to a display name. Never identify a resource or trigger behavior from a fragile signal, such as a host embedded in a name, a draft state or a line of text.
+- Settle naming, scope and boundary choices before shipping, by semantic accuracy backed by data and research, not taste. Couple other things to a stable identifier, qualifier or composite key, never to a display name, and identify a resource or trigger behavior only from such a stable signal, never from a fragile one such as a host embedded in a name, a draft state or a line of text.
 - Name an adopted tool by what it actually does when run; its author's name for it is not the spec. Look for the real-world thing that plays the same role, check that the name is available, and record the choice where the next worker will see it.
 
 ## Build

@@ -33,9 +33,8 @@ no credentials.
 ## Repo root resolution
 
 The script resolves the checkout root explicitly instead of trusting the
-cache build's working directory: a real build (SW2030, 2026-08-23, script
-version 2026-08-15.3) ran with a CWD that was *not* the checkout, silently
-no-opping the bootstrap and plugin steps. Resolution is `git rev-parse
+cache build's working directory, which is not always the checkout; a build
+running elsewhere would silently no-op the bootstrap and plugin steps. Resolution is `git rev-parse
 --show-toplevel` from the build's CWD first, trusted only when the root
 lies inside the platform checkout area so a stray git repo elsewhere can
 never get its bootstrap baked. Failing that, the script probes for a single
@@ -293,21 +292,20 @@ config is trusted because it is read from the default vault only.
 left alone with `WARN pages-publish: <dest> is not ours`. Setup writes no
 config for it.
 
-**Retired setup inputs.** `setup.sh` no longer reads `RENDERED_VIEWS_MD` or
-the six `PAGES_PUBLISH_*` config variables (`PAGES_PUBLISH_PUBLIC_ENDPOINT`,
+**Ignored setup inputs.** `setup.sh` reads no config from `RENDERED_VIEWS_MD`
+or the six `PAGES_PUBLISH_*` variables (`PAGES_PUBLISH_PUBLIC_ENDPOINT`,
 `PAGES_PUBLISH_PRIVATE_ENDPOINT`, `PAGES_PUBLISH_PUBLIC_TOKEN_SECRET`,
 `PAGES_PUBLISH_PRIVATE_TOKEN_SECRET`, `PAGES_PUBLISH_PRIVATE_ACCESS_ID_SECRET`,
-`PAGES_PUBLISH_PRIVATE_ACCESS_KEY_SECRET`). claude.ai passes an environment's
-variables to the session, never to the setup script
+`PAGES_PUBLISH_PRIVATE_ACCESS_KEY_SECRET`). Each one that is set logs one
+`WARN <name> is set but ignored` line naming its replacement, never its value;
+unset them. claude.ai passes an environment's variables to the session, never
+to the setup script
 ([Set environment variables](https://code.claude.com/docs/en/cloud-environments),
-as of 2026-10-10), so they never reached a cloud cache build. The
-pages-publish config now comes only from the Key Vault secret
-`pages-publish-config`, and the cloud rendered-views preference from the Key
-Vault secret `rendered-views-md` through the
-[`rendered-views-sync` hook](#rendered-views-preference); a local machine keeps
-`~/.claude/rendered-views.md` as a file it manages itself. Any of these
-variables still set logs one `WARN <name> is set but ignored` line naming its
-replacement, never its value.
+as of 2026-10-10). So pages-publish config comes from the Key Vault secret
+`pages-publish-config`, and the cloud rendered-views preference comes from the
+Key Vault secret `rendered-views-md` through the
+[`rendered-views-sync` hook](#rendered-views-preference). A local machine keeps
+`~/.claude/rendered-views.md` as a file it manages itself.
 
 ## Rendered-views preference
 

@@ -1,6 +1,8 @@
 {
   "$schema": "https://raw.githubusercontent.com/DavidAnson/markdownlint-cli2/main/schema/markdownlint-cli2-config-schema.json",
-  "ignores": ["**/node_modules/**", "**/.venv/**", "**/bin/**", "**/obj/**"],
+  // outside-limit: files git ignores (dependencies, build output, local scratch) are not committed markdown. Unlike
+  // `ignores`, which a repository-root config replaces, this key survives one: https://github.com/DavidAnson/markdownlint-cli2#markdownlint-cli2jsonc
+  "gitignore": true,
   "config": {
     "MD003": { "style": "atx" },
     "MD004": { "style": "dash" },
@@ -23,5 +25,14 @@
     "MD034": false,
     "MD036": false,
     "MD040": false
-  }
+  },
+  "overrides": [
+    {
+      // reader: /instruction-placement:migrate keeps an @AGENTS.md shim to exactly that one line:
+      // https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/instruction-placement/README.md
+      "filter": ["CLAUDE.md", "**/CLAUDE.md"],
+      "config": { "MD041": false },
+      "combine": "merge"
+    }
+  ]
 }

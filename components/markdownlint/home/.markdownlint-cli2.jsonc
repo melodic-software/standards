@@ -23,5 +23,14 @@
     "MD034": false,
     "MD036": false,
     "MD040": false
-  }
+  },
+  "overrides": [
+    {
+      // reader: /instruction-placement:migrate keeps an @AGENTS.md shim to exactly that one line:
+      // https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/instruction-placement/README.md
+      "filter": ["CLAUDE.md", "**/CLAUDE.md"],
+      "config": { "MD041": false },
+      "combine": "merge"
+    }
+  ]
 }

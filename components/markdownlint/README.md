@@ -17,7 +17,7 @@ declares its own, deliberately different one.
 
 ## Defaults, extensions and overrides
 
-The ci-workflows `markdownlint` composite and the melodic-software/claude-code-plugins lefthook remote (for a repository whose `docs/conventions/source-control.yaml` names `standards_repository`) read this file at run time. markdownlint-cli2 applies a `--config` file as the base and merges the repository's own `.markdownlint-cli2.jsonc` (and nested configs) over it rule by rule ([README](https://github.com/DavidAnson/markdownlint-cli2/blob/main/README.md), checked with markdownlint-cli2 0.24.1).
+The ci-workflows `markdownlint` composite and the melodic-software/claude-code-plugins lefthook remote ([remote form](../lefthook-base/README.md#remote-form)) read this file at run time. markdownlint-cli2 applies a `--config` file as the base and merges the repository's own `.markdownlint-cli2.jsonc` (and nested configs) over it rule by rule ([README](https://github.com/DavidAnson/markdownlint-cli2/blob/main/README.md), checked with markdownlint-cli2 0.24.1).
 
 | Mode | What the repository commits | Result |
 | --- | --- | --- |
@@ -39,11 +39,13 @@ That gate is what makes the duplication safe. `config.extends` would express
 the sharing directly, but the file it names has to exist beside the deployed
 one, and only a single file deploys to the home directory.
 
-The `ignores` blocks deliberately diverge. The root config excludes build and
-cache trees (`bin/`, `obj/`) on the premise that the tree is a repository
-checkout; under a home directory that premise fails, since `~/bin` holds
-authored Markdown rather than build output. The home config therefore keeps
-only the exclusions that hold anywhere: vendored `node_modules` and `.venv`.
+The exclusions deliberately diverge. The root config sets `gitignore: true`,
+so in a repository checkout it skips whatever that repository's `.gitignore`
+names (dependencies, build output, local scratch), and a repository-root
+`ignores` list cannot replace it. A home directory has no `.gitignore` to read,
+and `~/bin` holds authored Markdown rather than build output, so the home config
+keeps an explicit `ignores` list of the exclusions that hold anywhere: vendored
+`node_modules` and `.venv`.
 
 ## Verification
 

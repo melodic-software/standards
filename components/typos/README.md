@@ -14,7 +14,7 @@ distinguishes that from engine errors.
 
 ## Defaults, extensions and overrides
 
-The ci-workflows `typos` composite and the melodic-software/claude-code-plugins lefthook remote (for a repository whose `docs/conventions/source-control.yaml` names `standards_repository`) read this file at run time. Typos merges a `--config`/`-c` file with the config it discovers from the checked path, and the `-c` file wins a key both set ([config sources](https://github.com/crate-ci/typos/blob/master/docs/reference.md#sources), checked with typos 1.52.2); the readers pass this file with `-c` and never `--isolated`.
+The ci-workflows `typos` composite and the melodic-software/claude-code-plugins lefthook remote ([remote form](../lefthook-base/README.md#remote-form)) read this file at run time. Typos merges a `--config`/`-c` file with the config it discovers from the checked path, and the `-c` file wins a key both set ([config sources](https://github.com/crate-ci/typos/blob/master/docs/reference.md#sources), checked with typos 1.52.2); the readers pass this file with `-c` and never `--isolated`.
 
 | Mode | What the repository commits | Result |
 | --- | --- | --- |

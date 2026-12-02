@@ -29,8 +29,8 @@ and the
 [Microsoft Writing Style Guide](https://learn.microsoft.com/en-us/style-guide/word-choice/use-simple-words-concise-sentences)
 recommend removing words that add no substance.
 
-Do not vary terminology merely to avoid repetition. Use one term for one
-concept. Repeat a word deliberately when the repetition prevents ambiguity or
+Use one term for one concept, even where varying it would avoid repetition.
+Repeat a word deliberately when the repetition prevents ambiguity or
 keeps parallel conditions explicit, as Google's
 [global-audience guidance](https://developers.google.com/style/translation#use-helper-words-and-optional-words)
 recommends.
@@ -51,7 +51,7 @@ Keep all of the following when they carry meaning:
 - rationale needed to evaluate or maintain a decision; and
 - examples needed to understand a concept or apply a rule.
 
-Do not turn explicit content into an inference the reader must supply. W3C's
+State implied content explicitly rather than leaving the reader to infer it. W3C's
 [supplemental cognitive-accessibility guidance](https://www.w3.org/WAI/WCAG2/supplemental/patterns/o3p12-implicit-explained/)
 recommends explaining implied or ambiguous information; it informs this clarity
 judgment but is not conformance-required WCAG guidance.

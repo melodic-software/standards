@@ -12,8 +12,9 @@ binary, the fix path is always a standards change, and the guard is what
 makes a hand-edit visible before the next sync silently reverts it.
 
 Two files, one per `runner-policy` inventory, identical except for `runs-on`,
-the workflow `name:` (each is its destination stem in Title Case) and their
-headers. Neither carries a `paths` filter, so the bytes change only when the
+the workflow `name:` (each is its destination
+[stem in Title Case](../github-actions-conventions/README.md#workflow-files))
+and their headers. Neither carries a `paths` filter, so the bytes change only when the
 caller itself does:
 
 | Manifest component | Source | Destination | `runs-on` |
@@ -22,8 +23,9 @@ caller itself does:
 | `managed-files-guard-fleet-caller` | `managed-files-guard-fleet.yml` | `.github/workflows/pr-check-managed-files.yml` | `melodic-ubuntu-24.04-x64` |
 
 Both carry the same action ref and the same job name, so the check context is
-`PR Check Managed Files` on every target. The destinations differ because the
-manifest requires each destination to have one owning component.
+`PR Check Managed Files` on every target. The destinations differ because a
+destination has one owning component
+([ownership model](../../distribution/README.md#ownership-model)).
 The guard caller is the second recorded exception to the rule that workflow callers stay
 consumer-owned (`distribution/README.md`), for the same reason as the Claude
 review-lane callers: a fleet-wide guard is only a signal if every target runs
@@ -43,9 +45,8 @@ enforcement-rollout steps in `docs/component-lifecycle.md`: observe against
 the live consumers, classify every finding, then promote per target once the
 baseline is understood. Promotion is a per-target decision, taken in that
 target's own `ci-status` wiring after its soak is clean; nothing in this
-component promotes. The soak and the promotion decisions are operator-owned
-after the admitting pull request (standards#496); that issue is the record
-until each target's promotion lands. Promotion must also decide whether the
+component promotes. The soak and the promotion decisions are operator-owned;
+each target's promotion is recorded in its own `ci-status` wiring. Promotion must also decide whether the
 action's `dependabot[bot]` actor skip stays: under it, a Dependabot pull
 request that edits a managed destination passes the guard rather than reds
 it, and the next sync reverts the edit. The callers carry no third-party pin
@@ -76,7 +77,7 @@ The contract test holds the boundary mechanically: a target that manages a
 `components/claude-lanes/`-sourced caller must manage the fleet-routed guard
 and not the hosted one, and no target manages both.
 
-Deselecting a component never deletes its file. `claude-code-proxy` managed the hosted caller
+Deselecting a component never deletes its file ([lifecycle](../../distribution/README.md#lifecycle)). `claude-code-proxy` managed the hosted caller
 before the fleet-routed one existed, so its old
 `.github/workflows/managed-files-guard.yml` stays until a one-time
 claude-code-proxy pull request deletes it. Until then both workflows there
@@ -110,7 +111,7 @@ those files from the pulls API and clones nothing, so a pull request that
 touches no managed file passes after a standards checkout and the manifest
 lookup. A repository that is not a manifest target passes as a no-op.
 
-Do not add one. One file ships byte-identical to every target, so a filter
+Keep it that way: one file ships byte-identical to every target, so a filter
 would have to list the union of every receiving target's destinations, and
 any manifest change that adds, moves or drops a destination for any target
 would change the caller and re-sync it into every target. The action already
@@ -123,7 +124,7 @@ trigger change.
 ## The two refs
 
 **The action ref** is `@main` of ci-workflows: first-party actions float on
-`main` (owner decision), so a ci-workflows
+`main` ([zizmor `unpinned-uses`](../zizmor/README.md)), so a ci-workflows
 change reaches every caller without a pin move or a sync.
 
 **`standards-ref: main`** for the soak, per the action's input contract

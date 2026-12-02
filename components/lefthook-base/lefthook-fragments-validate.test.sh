@@ -28,6 +28,9 @@ done
 assert_eq 'every lefthook component fragment was validated' \
   "$(find "$root/components" -path '*/lefthook-*/lefthook.yml' | wc -l | tr -d ' ')" "$count"
 
+assert_eq 'lefthook-powershell fragment defines no local job (CI owns PSScriptAnalyzer)' '0' \
+  "$(grep -c 'psscriptanalyzer:' "$root/components/lefthook-powershell/lefthook.yml" || true)"
+
 sed 's/^  commands:$/  xcommandsx:/' "$root/components/lefthook-python/lefthook.yml" >"$work/broken.yml"
 assert_eq 'self-check fixture carries the planted key' '1' "$(grep -c '^  xcommandsx:$' "$work/broken.yml")"
 validate_fragment "$work/broken.yml" broken

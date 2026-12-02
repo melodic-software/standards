@@ -28,8 +28,8 @@ ephemeral.
   numbering has meaning only within its owning repository.
 - Add optional sections such as alternatives, evidence, or follow-up links only
   when they materially help a future reader understand the decision.
-- Do not maintain a hand-written or generated index. Stable filenames and
-  repository search are the discovery mechanism.
+- Discover ADRs by stable filename and repository search; keep no hand-written
+  or generated index.
 
 The convention itself is defined here for adoption by other repositories, but
 each repository owns its own ADR contents and numbering namespace.

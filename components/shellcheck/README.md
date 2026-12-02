@@ -14,7 +14,7 @@ ShellCheck 0.11.0+.
 
 ## Defaults, extensions and overrides
 
-The ci-workflows `shellcheck` composite and the melodic-software/claude-code-plugins lefthook remote (for a repository whose `docs/conventions/source-control.yaml` names `standards_repository`) read this file at run time. ShellCheck reads one config and has no include or extends, so a repository's own file replaces this one whole; with none, the readers pass this file (`--rcfile`).
+The ci-workflows `shellcheck` composite and the melodic-software/claude-code-plugins lefthook remote ([remote form](../lefthook-base/README.md#remote-form)) read this file at run time. ShellCheck reads one config and has no include or extends, so a repository's own file replaces this one whole; with none, the readers pass this file (`--rcfile`).
 
 | Mode | What the repository commits | Result |
 | --- | --- | --- |

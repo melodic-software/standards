@@ -97,7 +97,7 @@ tokenless pin scan fails rather than checking only the public callers. The
 non-closing and negated-closer
 rules are checked in the live composite, at every composite pin, and in the
 hook; a reusable pin is checked for sections, keywords and markers only, since
-that transition-only artifact gained the two rules late (ci-workflows#544);
+that transition-only artifact gained the two rules late;
 ADR-0008's [2026-10-06 (#647) amendment](../../docs/adr/0008-distribute-pr-body-contract-rule.md#revisited-2026-10-06-647-rules-the-reusable-pins-predate)
 records that exception to its every-pin consequence.
 
@@ -139,7 +139,7 @@ Admission evidence for the `pr-template` component
   and the sync alone. Rollback: revert the admitting pull request and move
   `pr-template` out of `melodic-software/.github`'s `managed` list. The
   delivered file stays in place, hand-owned again, because deselection never
-  deletes.
+  deletes ([lifecycle](../../distribution/README.md#lifecycle)).
 - **Delivery boundary**: exact materialization through the sync, the channel
   that already delivers the issue forms to the same repository. GitHub reads the
   template from that repository, so no package or reusable can serve it.

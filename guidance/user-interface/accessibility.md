@@ -6,4 +6,4 @@
 
 ## Build
 
-- Avoid jerky motion in generated video that could make viewers sick, and make every zoom land on its target.
+- Keep motion in generated video smooth enough that it cannot make viewers sick, and make every zoom land on its target.

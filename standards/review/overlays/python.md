@@ -26,8 +26,8 @@ contract. This overlay owns the Python representation.
   value, `time` for a time of day, `timedelta` for a duration, and an aware
   `datetime` for an instant. Create UTC with `datetime.now(timezone.utc)` (or
   `datetime.now(UTC)` on Python 3.11 and later), not `datetime.utcnow()`:
-  `utcnow()` returns a naive value and is deprecated in Python 3.12. Never
-  silently attach UTC to an unvalidated naive value. See the [`datetime`
+  `utcnow()` returns a naive value and is deprecated in Python 3.12. Attach
+  UTC to a naive value only after validating that it is UTC. See the [`datetime`
   documentation][1].
 - **Use `zoneinfo` with a declared data source**: on Python 3.9 and later,
   resolve IANA IDs with `ZoneInfo` and make the `fold` policy explicit for an

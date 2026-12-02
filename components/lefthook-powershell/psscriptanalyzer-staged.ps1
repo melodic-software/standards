@@ -1,26 +1,27 @@
 #Requires -Version 7.4
 <#
 .SYNOPSIS
-    Pre-commit PSScriptAnalyzer check over staged PowerShell files (Lefthook lane).
+    PSScriptAnalyzer check over a list of PowerShell files, run by a repository's check command.
 .DESCRIPTION
-    Invoked by lefthook-powershell.yml as `pwsh -NoProfile -File <this> {staged_files}`. A
-    dedicated script (rather than an inline `-Command "..."`) keeps the invocation portable across
-    the shells Lefthook spawns on Windows, macOS, and Linux, where nested quoting of a complex
-    inline command is fragile and breaks under their differing quoting rules.
+    Invoked as `pwsh -NoProfile -File <this> <files>`. A dedicated script (rather than an inline
+    `-Command "..."`) keeps the invocation portable across the shells that spawn it on Windows,
+    macOS, and Linux, where nested quoting of a complex inline command is fragile and breaks
+    under their differing quoting rules.
 
-    It resolves PSScriptAnalyzerSettings.psd1 from the working directory (the repo root where
-    Lefthook runs) and passes it explicitly: Invoke-ScriptAnalyzer does not reliably auto-discover
-    a root settings file when the analyzed path is in a subdirectory, so without this the consumer's
-    ruleset would be silently ignored. Each target runs exactly once in its own fresh no-profile pwsh
-    worker. PSScriptAnalyzer 1.25.0 runs rules in parallel against a shared cached CommandInfo, which
-    intermittently throws a NullReferenceException on files that call Export-ModuleMember or when
-    PSUseCorrectCasing is enabled (PowerShell/PSScriptAnalyzer#1867, #1708; fixed upstream in #2206).
+    Run it from the repository root: it resolves PSScriptAnalyzerSettings.psd1 from the current
+    working directory, and analyzes without settings when none is found there. It passes the file
+    explicitly: Invoke-ScriptAnalyzer does not reliably auto-discover a root settings file when
+    the analyzed path is in a subdirectory. Each target runs exactly
+    once in its own fresh no-profile pwsh worker. PSScriptAnalyzer 1.25.0 runs rules in parallel
+    against a shared cached CommandInfo, which intermittently throws a NullReferenceException on
+    files that call Export-ModuleMember or when PSUseCorrectCasing is enabled
+    (PowerShell/PSScriptAnalyzer#1867, #1708; fixed upstream in #2206).
     A fresh worker per target keeps one failure from masking other targets; it does not prevent the race.
 
     The PSScriptAnalyzer component owns the rules; this adapter only orchestrates isolated invocations.
-    CI remains the authoritative gate and this lane is fast staged-file feedback.
+    CI remains the authoritative gate; no Git hook runs this script.
 .PARAMETER Files
-    The staged PowerShell file paths Lefthook substitutes for {staged_files}.
+    The PowerShell file paths to analyze.
 #>
 [CmdletBinding()]
 param([Parameter(ValueFromRemainingArguments = $true)][string[]]$Files)

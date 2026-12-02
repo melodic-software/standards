@@ -26,4 +26,4 @@
 
 ## Operate
 
-- Prefer automatic rotation. Before rotating, establish what uses the credential and whether rotation is needed, and schedule it as a separate follow-up at the end of an effort so it blocks no other work. Delete old and temporary keys once nothing uses them, and warn before credentials expire.
+- Prefer automatic rotation; the binding cadence, expiry triggers and purge order are in [secrets lifecycle](https://github.com/melodic-software/standards/blob/main/standards/engineering/secrets-lifecycle.md). Before an unscheduled rotation, establish what uses the credential and whether rotation is needed, and schedule it as a separate follow-up at the end of an effort so it blocks no other work.

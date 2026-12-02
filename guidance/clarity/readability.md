@@ -12,4 +12,4 @@
 
 ## Build and operate
 
-- Do not let a formatter or linter auto-fix a whole repository until the team has agreed its rules. Committed lint and format config is a team convention, not a personal one.
+- Let a formatter or linter auto-fix a whole repository only after the team has agreed its rules. Committed lint and format config is a team convention, not a personal one.
