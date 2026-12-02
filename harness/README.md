@@ -8,8 +8,6 @@ Convention: a `*.test.sh` file lives next to the script it tests, sources the as
 
 ```bash
 source "$(git rev-parse --show-toplevel)/harness/shell/lib.sh"
-FAILED=0
-CASE_NUM=0
 
 assert_eq "label" expected "$actual"
 
