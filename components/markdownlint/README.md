@@ -17,7 +17,7 @@ declares its own, deliberately different one.
 
 ## Defaults, extensions and overrides
 
-The ci-workflows `markdownlint` composite and the melodic-software/claude-code-plugins lefthook remote (for a repository whose `docs/conventions/source-control.yaml` names `standards_repository`) read this file at run time. markdownlint-cli2 applies a `--config` file as the base and merges the repository's own `.markdownlint-cli2.jsonc` (and nested configs) over it rule by rule ([README](https://github.com/DavidAnson/markdownlint-cli2/blob/main/README.md), checked with markdownlint-cli2 0.24.1).
+The ci-workflows `markdownlint` composite and the melodic-software/claude-code-plugins lefthook remote ([remote form](../lefthook-base/README.md#remote-form)) read this file at run time. markdownlint-cli2 applies a `--config` file as the base and merges the repository's own `.markdownlint-cli2.jsonc` (and nested configs) over it rule by rule ([README](https://github.com/DavidAnson/markdownlint-cli2/blob/main/README.md), checked with markdownlint-cli2 0.24.1).
 
 | Mode | What the repository commits | Result |
 | --- | --- | --- |

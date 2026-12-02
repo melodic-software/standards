@@ -21,9 +21,11 @@ Two switches, each with one job:
   per target, and the manifest has no per-target values or transforms
   (`distribution/README.md`), so each target has its own source file under
   `targets/`. The destination is
-  `.github/workflows/maintenance-check-links-online.yml`, whose stem in Title
-  Case is the workflow `name:`. Destinations must be
-  unique across components, so a second target cannot ship that path: opting
+  `.github/workflows/maintenance-check-links-online.yml`, whose
+  [stem in Title Case](../github-actions-conventions/README.md#workflow-files)
+  is the workflow `name:`. A destination has one owning component
+  ([ownership model](../../distribution/README.md#ownership-model)), so a
+  second target cannot ship that path: opting
   one in needs another way to vary the cron first.
 - **Schedule**: the org custom property `link-check-online` (`true_false`, no
   default; unset means off). The reusable reads it on a `schedule` run and
@@ -59,5 +61,4 @@ permissions change on ci-workflows `main`, update that contract's
 
 Exact-URL `.lycheeignore` entries in the target, each with a dated reason,
 only for pages proven alive that block the checker; shared ones go in this
-repository's root `lychee.toml`. Per-host pacing (standards#775, removed in #776) did not
-stop runner 429s, so the managed config accepts 429 and 5xx instead.
+repository's root `lychee.toml`.

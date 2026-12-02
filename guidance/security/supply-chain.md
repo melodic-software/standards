@@ -19,5 +19,5 @@
 
 ## Operate
 
-- Let owned code and official vendors float to latest; updates from the official vendor of a core tool merge as soon as they land, with no cooldown or manual review. Pin only untrusted third-party code, and keep those pins moving through automated updates with cooldowns.
+- Let owned code and official vendors float to latest. Updates from the official vendor of a core tool take no cooldown and merge once CI passes; the binding [fast track](https://github.com/melodic-software/standards/blob/main/components/dependabot-policy/README.md#fast-track) names which ones, and a major still gets an automated review. Pin only untrusted third-party code, and keep those pins moving through automated updates with cooldowns.
 - Fix dependency vulnerabilities right away in every repository, auto-applying safe patch and minor updates.

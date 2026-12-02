@@ -18,9 +18,9 @@ The [official v2 config][4] opts out of golangci-lint's moving default sets with
   suites through the maintained aggregator; and
 - `unused` detects unreachable declarations and values.
 
-Do not replace the allowlist with `standard` or `all`: those names change as
-golangci-lint changes. Do not run a second direct Staticcheck lane over the same
-packages. The [recorded A/B](analyzer-evaluation.md) selected the aggregator so
+Keep the explicit analyzer allowlist: `standard` and `all` change as
+golangci-lint changes. Run Staticcheck only through the aggregator, with no
+second direct lane over the same packages. The [recorded A/B](analyzer-evaluation.md) selected the aggregator so
 one versioned invocation can enforce the exact reviewed set on both supported
 operating systems.
 

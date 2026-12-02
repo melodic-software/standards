@@ -65,8 +65,8 @@ outside Dependabot. Each `updates` entry in `.github/dependabot.yml` must:
 `scheduleInterval` is the standard interval; `scheduleIntervalByEcosystem`
 lists the `accepted` intervals for an ecosystem that differs, with the date
 it was `reviewed` and its `basis`. The `github-actions` entry returns to
-weekly (owner decision, 2026-11-23); only `weekly` is accepted. First-party actions float on `main` and
-official-vendor actions on their major tag (owner decision), so Dependabot moves no first-party ref; the entry
+weekly (owner decision, 2026-11-23); only `weekly` is accepted. First-party and
+official-vendor refs float under [zizmor `unpinned-uses`](../zizmor/README.md), so Dependabot moves no first-party ref; the entry
 carries vendor major-tag bumps and the full-commit-SHA pins of third-party
 actions. Those keep their cooldown and grouping, and
 `open-pull-requests-limit` still caps the entry. Repositories onboarded to
@@ -129,10 +129,10 @@ see the [auto tier](#merge-tiers-for-dependabot-pull-requests).
 
 These safeguards remain on a fast-tracked update:
 
-- every third-party action stays pinned to a full commit SHA, so its update
-  is one reviewable diff that moves a pin; first-party and official-vendor
-  actions (`anthropics/*` included) float on `main` or the vendor's major tag
-  (owner decision);
+- every third-party action stays pinned to a full commit SHA
+  ([zizmor `unpinned-uses`](../zizmor/README.md)), so its update is one
+  reviewable diff that moves a pin; `anthropics/*` floats on its major tag
+  under the same rule;
 - `CI Status` must pass before any merge, and the merge lanes' gates
   (non-major rule, `reviewOnly`, readable `updated-dependencies` metadata)
   apply unchanged;
@@ -332,8 +332,8 @@ the underlying alert visible is an open decision, tracked on
 
 The gate installs the component's locked runtime and runs the analyzer against
 the repository. In this repository the `check-policies` CI job does exactly
-that. Another repository runs ci-workflows' `check-dependabot-policy` action as
-a step of its CI, which reads `policy.json` from this repository (see
+that. A consumer repository can run ci-workflows' `check-dependabot-policy`
+action as a step of its CI; it reads `policy.json` from this repository (see
 [Readers](#readers)).
 
 The security boundaries, fail-closed behavior, and review triggers are in the

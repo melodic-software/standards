@@ -3,15 +3,16 @@
 This model covers the desired-state manifest, its schema and validator, and the
 read-only or file-copy operations in the distribution engine: the Node
 implementation in [`sync-manifest.mjs`](sync-manifest.mjs), entered through
-the stable exec-wrapper [`sync-manifest.sh`](sync-manifest.sh) (the retired
-Bash implementation's path, kept so every caller's invocation stays
-byte-stable). Authentication, target checkout
+the stable exec-wrapper [`sync-manifest.sh`](sync-manifest.sh), which keeps
+every caller's invocation byte-stable. Authentication, target checkout
 creation, commit creation, push, and pull-request creation belong to the
 reusable workflow in `ci-workflows`; this engine deliberately performs none of
 those actions.
 
-The model follows OWASP's maintained threat-modeling loop and NIST SSDF's
-requirements to protect source integrity, provenance, and release inputs.
+The model follows the
+[component threat-model contract](../docs/component-lifecycle.md#threat-model)
+and NIST SSDF's requirements to protect source integrity, provenance, and
+release inputs.
 
 ## Security objectives and assets
 
@@ -44,8 +45,7 @@ target Git history, and the reviewed pull-request boundary that follows apply.
   installed revisions. The Node runtime (pinned by the repository's
   `.node-version`, installed by setup-node) and the exact-locked
   `yaml` parser are production tooling for the Node engine. Mike Farah `yq` v4
-  left the production trust set at the Bash engine's retirement and is
-  authoring-CI tooling only (suite fixture conversion, sibling lint jobs). The
+  is outside the production trust set: it is authoring-CI tooling only (suite fixture conversion, sibling lint jobs). The
   exact-locked Ajv tree is an authoring-CI boundary for independent JSON
   Schema validation only (`devDependencies`, excluded from production installs
   by `--omit=dev`).
@@ -66,11 +66,7 @@ it does not authorize publication.
    2020-12 schema with Ajv (an independent parse: yq/Go converts the
    schema-path input; the engine's `yaml` parser reads the engine-path
    input) and runs the black-box contract suite, whose assert-equal cases
-   pin every emitter's output bytes. (During the retired dual-gate window
-   the suite additionally ran against the Bash engine, with a CI step
-   byte-comparing the four read-only emitters across the two engines on
-   the real manifest: matrix, plan, mappings, and dest-paths. Validate and
-   apply bytes were covered by the suite's assert-equal cases.)
+   pin every emitter's output bytes.
 3. `validate`, `matrix`, `plan`, and `mappings` emit diagnostics or derived
    output without changing either repository.
 4. `apply` resolves the target to its physical Git root, requires one approved
@@ -132,11 +128,6 @@ They are not duplicated here.
   exact-locked `yaml` dependency; authoring CI additionally trusts locked
   Node/Ajv. Locks, checksums, and `--ignore-scripts` reduce substitution risk
   but do not attest the runner host or every transitive input.
-- The managed-files-guard PR check formerly ran the Bash engine against the
-  yq preinstalled on the runner image, an unpinned-yq gap the Phase 6.2
-  re-run recorded rather than introduced. The gap closed at the Bash engine's
-  retirement: the guard's pinned ref advanced and its engine path runs Node
-  under the same locked, script-suppressed install as the reusables.
 
 No manifest classification accepts these model-level risks. Deviations from
 the disposable-checkout and reviewed-PR contract require a separate design and
@@ -150,8 +141,8 @@ controls, never derived from the current dependency tree's shape:
 - **Production tree:** exactly one direct dependency, `yaml`, exact-pinned,
   zero transitive dependencies. The Ajv tree is authoring-only
   (`devDependencies`); production installs run `npm ci --omit=dev`.
-- **Lifecycle scripts never execute:** every production `npm ci` passes
-  `--ignore-scripts`. The sync job installs after App-token mint and beside
+- **Lifecycle scripts never execute:** every production `npm ci`, in the sync
+  reusables and in the managed-files-guard check, passes `--ignore-scripts`. The sync job installs after App-token mint and beside
   the checkout it later applies from, so a dependency postinstall would
   otherwise run inside the credentialed job. The flag is load-bearing even
   while the tree has no scripts.
@@ -181,11 +172,6 @@ Parser, schema-draft, Git-index, `yq`, Ajv, symlink, or filesystem portability
 changes also trigger review. Each new boundary has a fail fixture, and every
 new mutation retains complete preflight or documents a transactional
 replacement.
-
-Re-run 2026-08-20 (standards-sync-audit Phase 6.2): the parser and `yq`
-trigger rows fired for the engine Node port; this revision records the
-outcome: the trust-set change, the dual-gate evidence, and the npm
-supply-chain controls above.
 
 ## External authorities
 

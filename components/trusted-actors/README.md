@@ -33,7 +33,7 @@ extra power to listed humans, such as `pr-run-plugin-evals`, so excludes agent
 identities.
 
 `github-actions[bot]` is absent on purpose: a canary test posts as that account
-to prove untrusted text is dropped. Do not add it.
+to prove untrusted text is dropped. Keep it off the list.
 
 `chatgpt-codex-connector[bot]` (id 199175422) is absent until a live test shows
 that a commenter with no write access and no linked Codex account cannot make it

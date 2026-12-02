@@ -41,5 +41,6 @@ ordinary comment, a reason breaks that shape, a sync target does not manage
 the component, or the copy differs.
 
 Rollback: remove the component from the targets and the manifest. Deselecting
-a component never deletes its file, so each target then deletes its copy in a
+a component never deletes its file
+([lifecycle](../../distribution/README.md#lifecycle)), so each target then deletes its copy in a
 repository pull request.

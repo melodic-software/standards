@@ -1,136 +1,38 @@
 # Native-reference review credential
 
-Classification for the read-only credential a private calling repo's CI job
-uses to mount this repo's `standards/review` tree by native reference, the
-depth tier described in [`standards/README.md`](../standards/README.md)
-and cited from the root `REVIEW.md`. Scope is exactly this credential's
-authentication and republication boundary. It is adjacent to, but distinct
-from, the sync-manifest push credential covered by
-[`THREAT-MODEL.md`](THREAT-MODEL.md), and external to the reconciliation
-engine: it authenticates a *review* job's checkout, never a materialization
-apply.
+Records the read-only credential a private calling repo's CI job would use to
+mount this repo's `standards/review` tree by native reference, the depth tier
+described in [`standards/README.md`](../standards/README.md) and cited from the
+root `REVIEW.md`. Scope is exactly this credential's authentication and
+republication boundary. It is adjacent to, but distinct from, the
+sync-manifest push credential covered by [`THREAT-MODEL.md`](THREAT-MODEL.md),
+and external to the reconciliation engine: it would authenticate a *review*
+job's checkout, never a materialization apply.
 
-**Status: classified, not provisioned. Re-derived 2026-07-26 as not
-currently needed (see "Re-derivation" below).** Nothing below has been
-created. Provisioning is `github-iac` governance work and stays deferred
-behind it; under the current visibility state there is nothing to provision.
+**Status: not needed while `standards` is public; visibility verified
+2026-07-26 with the recheck in [Review triggers](#review-triggers).** Nothing is
+provisioned.
 
-## Why a dedicated credential
-
-> [!CAUTION]
-> **This section's premise no longer holds. Do not provision from it.**
->
-> It was written against a repository classification that has since changed.
-> Re-verified 2026-07-26 by observing the fact through three authorization
-> planes:
->
-> 1. the authenticated REST API (`gh api repos/melodic-software/<repo> --jq .visibility`);
-> 2. **anonymous git transport**: `git -c credential.helper= ls-remote` with
->    `GIT_TERMINAL_PROMPT=0`, which reaches a public repository and fails on a
->    private one;
-> 3. for `claude-code-plugins`, the `CI_REPOSITORY_VISIBILITY` value Actions
->    supplies to its own runner-policy job, the value the gate itself reads.
->
-> **These are one source, not three, and one is enough.** Under
-> [`source-authority-tiers.md`](../standards/engineering/source-authority-tiers.md)
-> sources that share an upstream source count once, and all three read GitHub's
-> repository state. Repository visibility is a fact GitHub *owns*, so GitHub
-> answering for it is enough to rely on; no independent source exists to
-> confirm it from.
->
-> What the three planes do buy is protection against **observation** error:
-> a stale credential context, a cached value, a mistyped repository. That is
-> the realistic failure mode. They buy nothing against GitHub being wrong about
-> its own repositories, which is not a meaningful failure mode: that state *is*
-> the fact. Recorded this way so a reader weighs the evidence for what it is
-> rather than for a corroboration count it cannot have.
->
-> | Repository | Classified here as | Authenticated API | Anonymous transport |
-> | --- | --- | --- | --- |
-> | `standards` | private | **public** | reachable: public |
-> | `claude-code-plugins` | private | **public** | reachable: public |
-> | `ci-workflows` | public | public | reachable: public |
-> | `dotfiles` | private | private | unreachable: private |
-> | `provisioning` | private | private | unreachable: private |
-> | `github-iac` | private | private | unreachable: private |
-> | `medley` | private | private | unreachable: private |
->
-> The four private rows are the control: the probe discriminates rather than
-> succeeding for everything, so the two public rows are a finding and not an
-> artifact of the method.
->
-> Two consequences, in order of severity:
->
-> 1. **`standards` is public, so there is no private content to protect.** The
->    whole rationale below, moving the confidentiality boundary from "who can
->    read `standards`" to "who can read the review output", describes a
->    boundary that no longer exists. A native-reference mount of a public repo
->    needs no credential at all, and the App this document classifies may be
->    unnecessary rather than merely scoped too widely.
-> 2. **The scope and storage lists below would leak secrets into public repos.**
->    They name `standards` and `claude-code-plugins` as private targets. Wiring
->    the org-secret visibility list as written would make both
->    `STANDARDS_REVIEW_APP_*` secrets resolvable in a public repository's
->    workflow runs, violating this document's own rule two paragraphs down that
->    they are "never resolvable in a public-repo workflow run".
->
-> Nothing has been provisioned, so nothing is currently exposed. Re-derive the
-> requirement from scratch before anything is created. The correct answer may
-> be that this credential is not needed. The lists below are left in place
-> unedited so the re-derivation can see exactly what was proposed; they are a
-> record of a superseded plan, not instructions.
+## Boundary
 
 A native-reference mount of **private** content is forbidden on any public
 calling repo: it moves the confidentiality boundary from "who can read the
 mounted repo" to "who can read the review output." A credential scoped to
 exactly the private targets, never resolvable in a public workflow run, keeps
 that boundary from moving silently. Mounting **public** content raises no such
-boundary. That reasoning stands; what changed is that `standards` is no longer
-a private source, so it has no boundary of this kind to protect.
+boundary, and `standards` is public, so it has none to protect.
 
-## Re-derivation (2026-07-26)
-
-Performed against the corrected visibility table above, as
-[standards#264](https://github.com/melodic-software/standards/issues/264)
-asked:
+## When the need returns
 
 - **No consumer needs this credential today.** With `standards` public, a
   native-reference mount is an anonymous checkout reachable from every calling
-  repo. The eligible-consumer question under the public-caller prohibition is
-  moot: there is no private content to protect.
-- **Provisioning stays deferred behind `github-iac` governance.** The
-  classification below is retained strictly as the historical record of the
-  superseded proposal: per the caution above, its scope and storage lists
-  must not be provisioned as written. If the need returns, re-derive from the
-  then-current visibility table first.
+  repo.
 - **The need returns in exactly two cases**, both covered by the review
   triggers: `standards` (or another mounted source) becoming private again, or
   private-marketplace authentication becoming a documented,
-  credential-dependent path.
-
-## Classification
-
-- **Type:** a dedicated **GitHub App installation token**, not a PAT. The org
-  precedent is the App shape (the sync-manifest engine's push/PR credential is
-  a GitHub App in selected-repository mode). A separate App, never the
-  sync-manifest App, keeps separation of duties: that App pushes and opens
-  PRs; this one must only read. An installation token is minted per job and
-  short-lived (~1 hour), lowering exposure over a fixed-expiry PAT.
-- **Scope:** selected-repository install on exactly `standards` and
-  `claude-code-plugins` (the second only if a private-marketplace install
-  requires it; see the open question below). **`Contents: Read-only`** and no
-  other permission.
-- **Storage:** the App's client ID and private key as org-level Actions
-  secrets restricted to the private calling repos that run the review wiring
-  (`dotfiles`, `provisioning`, `github-iac`, `claude-code-plugins`, `medley`),
-  and **never `ci-workflows`**, so neither secret resolves in a public-repo
-  workflow run. **Never the installation token itself**: it is minted fresh
-  per job via
-  [`actions/create-github-app-token`](https://github.com/actions/create-github-app-token)
-  and never stored.
-- **Rotation:** GitHub Apps support multiple simultaneous keys, so the private
-  key rotates on a fixed cadence with no downtime; the per-job token is
-  already ephemeral.
+  credential-dependent path. If one fires, re-derive the credential from the
+  then-current visibility before creating anything; provisioning is
+  `github-iac` governance work.
 
 ## Republication limits
 
@@ -156,9 +58,8 @@ The session may **use** a cited criterion to ground a finding. It may **not**:
 ## Open questions: pilot before relying
 
 With `standards` public, an anonymous checkout mounts the same tree, so most
-of these no longer depend on the App and are not gated on it: pilot
-what an anonymous checkout can reach, and let results inform whether any
-credential is needed at all.
+of these do not depend on a credential: pilot what an anonymous checkout can
+reach, and let results inform whether any credential is needed at all.
 
 - **Private-marketplace authentication.** Whether a `plugins`/
   `plugin_marketplaces` install authenticates with this credential is
@@ -181,16 +82,14 @@ credential is needed at all.
 
 ## Review triggers
 
-Re-run this classification when the App's granted permissions, installed
-repository set, or storage visibility changes; when a new consumer is added;
-or when any open question above is resolved either way.
+Re-run this record when a credential is proposed, when a new consumer is
+added, or when any open question above is resolved either way.
 
 **Also when any source or caller repository's visibility changes**, and
 verify it against the API rather than restating this document: visibility is
-mutable, and a stale firsthand claim is exactly what invalidated this
-classification once already. The claim is time-bound per
-`standards/engineering/documentation-and-citations.md` (verification date
-2026-07-26). Recheck cheaply with:
+mutable, and a stale firsthand claim is the realistic failure. The claim is
+time-bound per `standards/engineering/documentation-and-citations.md`
+(verification date 2026-07-26). Recheck cheaply with:
 
 ```bash
 for r in ci-workflows standards dotfiles provisioning github-iac \
@@ -209,7 +108,4 @@ any count and belongs recorded as open rather than resolved by preferring one.
 
 ## Sources
 
-- [GitHub Apps: installation permissions and access](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/choosing-permissions-for-a-github-app)
 - [`actions/checkout`: checking out multiple repositories (private)](https://github.com/actions/checkout#checkout-multiple-repos-private)
-- [`actions/create-github-app-token`](https://github.com/actions/create-github-app-token)
-- [Encrypted secrets: restricting a secret to selected repositories](https://docs.github.com/en/actions/security-for-github-actions/security-guides/using-secrets-in-github-actions)

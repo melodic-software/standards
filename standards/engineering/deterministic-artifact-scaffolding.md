@@ -20,9 +20,9 @@ A scaffold needs a live producer and consumer, a repeated shape whose meaning
 is stable, an accountable owner, and a measurable acceptance condition. Apply
 the evidence and rollback requirements in
 [`../../docs/component-lifecycle.md`](../../docs/component-lifecycle.md)
-before promoting a producer-local experiment into shared policy. Do not build a
-generic engine for anticipated artifact kinds or combine unrelated shapes
-behind one placeholder language.
+before promoting a producer-local experiment into shared policy. Scaffold each
+admitted shape on its own: no generic engine for anticipated artifact kinds,
+and no one placeholder language over unrelated shapes.
 
 Prefer the artifact platform's native mechanism when it supplies the required
 behavior. Otherwise, keep the template, schema, or serializer beside the

@@ -65,7 +65,8 @@ records that verification.
 ## Status handling and fragment remaps
 
 An online run accepts a 429, any 5xx and a timeout (`accept`,
-`accept_timeouts`): none says whether the link is dead, while a 404, a 410 and
+`accept_timeouts`): none says whether the link is dead (per-host pacing does
+not stop a hosted runner's 429s), while a 404, a 410 and
 every other 4xx still fail. `accept` replaces Lychee's default set, so it
 restates `100..=103` and `200..=299`. The cost: an accepted 429 or 5xx is final
 on the first reply, so it is not retried and its fragment is not checked; the
