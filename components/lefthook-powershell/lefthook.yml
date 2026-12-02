@@ -1,10 +1,4 @@
-# The default matcher's `**` must consume a directory, so `**/*.ext` would miss
-# root files: https://lefthook.dev/configuration/glob_matcher/
-glob_matcher: doublestar
-
+# No local jobs: PSScriptAnalyzer runs in CI, so an empty fragment keeps consumers' `extends`
+# entries valid. The staged adapter scripts stay for repo check commands.
 pre-commit:
-  commands:
-    psscriptanalyzer:
-      glob: "**/*.{ps1,psm1,psd1}"
-      run: pwsh -NoProfile -NonInteractive -File .lefthook/psscriptanalyzer-staged.ps1 {staged_files}
-      fail_text: "PSScriptAnalyzer findings. Fix them, or suppress a justified rule per the PSScriptAnalyzer component's settings."
+  commands: {}

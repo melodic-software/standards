@@ -1,22 +1,29 @@
 # Lefthook PowerShell
 
-Opt-in staged PowerShell analysis. This component exports `lefthook.yml` and
-`psscriptanalyzer-staged.ps1` and `psscriptanalyzer-target.ps1` as one atomic
-payload: the fragment invokes the orchestrator at
-`.lefthook/psscriptanalyzer-staged.ps1`, and the orchestrator discovers the root
-`PSScriptAnalyzerSettings.psd1` policy.
+Per-file PSScriptAnalyzer runner for repository check commands. This component
+exports `lefthook.yml`, `psscriptanalyzer-staged.ps1` and
+`psscriptanalyzer-target.ps1` as one atomic payload. The exported
+`lefthook.yml` defines no job and stays only so a consumer's existing
+`extends: .lefthook/powershell.yml` entry resolves; a consumer may delete both
+the entry and the file in a repository-local pull request.
 
-The fragment sets `glob_matcher: doublestar` itself, so its `**/` glob also
-matches files at the repository root. The consumer's root `lefthook.yml` sets
-`min_version: "2.0.5"` and `assert_lefthook_installed: true` (see
-[lefthook-base](../lefthook-base/README.md#remote-form)).
+No Git hook runs the analyzer: the per-file process start cost 5.9 s median
+(11.2 s on a 3,382-line file) against the 3 s limit on local hook jobs. The
+same `Invoke-ScriptAnalyzer` run with the same `PSScriptAnalyzerSettings.psd1`
+stays enforced by the shared `powershell-format-remote-lint` remote job in
+`claude-code-plugins` and by each consumer's CI Analyze PowerShell lane.
+
+The runner at `.lefthook/psscriptanalyzer-staged.ps1` discovers the root
+`PSScriptAnalyzerSettings.psd1` from the working directory, so a caller sets
+`-WorkingDirectory` to the repository root (see
+[PowerShell ecosystem convention](../../docs/conventions/ecosystems/powershell.yaml)).
 
 The runner exists because nested cross-shell quoting is unreliable on Windows.
 PSScriptAnalyzer policy remains owned by the `psscriptanalyzer` component; this
-adapter only shortens local feedback. It launches one fresh
+adapter only orchestrates isolated invocations. It launches one fresh
 `pwsh -NoProfile -NonInteractive` worker per target, analyzes that target exactly
 once, continues through later targets to report all failures, and treats every
-analyzer engine/rule error as a failed hook. No target is retried.
+analyzer engine/rule error as a failed run. No target is retried.
 
 PSScriptAnalyzer 1.25.0 runs rules in parallel against a shared CommandInfo
 cache, so a single file in a fresh process can intermittently throw a
@@ -31,8 +38,8 @@ export list into a module manifest.
 
 The focused `psscriptanalyzer-staged.test.ps1` regression supplies a fake
 analyzer module to prove deterministic one-target/one-process isolation, then
-repeatedly exercises the exact historical six-file commit-hook shape and the
-current staged set against real PSScriptAnalyzer 1.25.0.
+repeatedly exercises the exact historical six-file shape and the current file
+set against real PSScriptAnalyzer 1.25.0.
 
 The process contract follows Microsoft's documented [`pwsh` `-NoProfile`,
 `-NonInteractive`, and `-File` switches][1]. Each worker uses the documented
