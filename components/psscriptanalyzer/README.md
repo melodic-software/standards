@@ -7,7 +7,8 @@ payload is the root-canonical
 the analyzer and editor integration discover it.
 
 Execution lives in `ci-workflows`. The separate `lefthook-powershell` adapter
-provides fast staged-file feedback. `fixtures/` and
+ships the per-file runner that repository check commands call; it runs no Git
+hook. `fixtures/` and
 `psscriptanalyzer.test.sh` prove the settings load and flag a named rule. CI
 installs and imports exactly PSScriptAnalyzer 1.25.0; the local contract test
 accepts 1.25.0 or newer so a developer's later installed version can exercise
@@ -21,8 +22,8 @@ after an official release resolves that issue and the pinned CI version is
 upgraded with a clean-process regression test.
 
 `psscriptanalyzer-staged.test.ps1` supplies a fake analyzer module to prove the
-Lefthook adapter invokes every staged target exactly once in a distinct process,
-continues after an engine error, and fails the overall hook. It then repeatedly
+adapter invokes every target exactly once in a distinct process, continues
+after an engine error, and fails the overall run. It then repeatedly
 starts the exact historical six-file no-profile hook contract, followed by the
 current staged set, against pinned PSScriptAnalyzer 1.25.0. This covers both the
 `PSUseCorrectCasing` exclusion for issue #1708 and the intermittent CommandInfo

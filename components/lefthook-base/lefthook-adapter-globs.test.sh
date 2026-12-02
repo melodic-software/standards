@@ -21,7 +21,6 @@ done
 
 cases=(
   'python ruff-lint setup.py pkg/mod.py'
-  'powershell psscriptanalyzer build.ps1 scripts/tool.ps1'
   'typescript biome eslint.config.mjs src/app.ts'
   'dotnet dotnet-format Program.cs src/Lib.cs'
 )

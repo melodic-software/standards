@@ -1,7 +1,7 @@
 #Requires -Version 7.4
 <#
 .SYNOPSIS
-    Analyzes one PowerShell target in an isolated process for the staged-file adapter.
+    Analyzes one PowerShell target in an isolated process for psscriptanalyzer-staged.ps1.
 .DESCRIPTION
     This internal worker is launched once per target by psscriptanalyzer-staged.ps1. It is
     fail-closed: analyzer errors and findings both return nonzero, and no target is retried.
