@@ -33,6 +33,7 @@ relative to this directory.
 
 | Surface | Applies when | File |
 |---|---|---|
+| agent-safety | force-pushing, pushing to a default branch, commenting on a pull request or issue, pushing or posting anything, or meeting a denied command | process/agent-safety.md |
 | bulk-mutation | a command or sweep that creates, deletes, or changes many objects; background or unattended runs; work spanning several targets | engineering/bulk-mutation.md |
 | concise-prose | writing or reviewing any prose: docs, comments, commit messages, PR bodies, replies | engineering/concise-prose.md |
 | configuration-switch-naming | naming or reading an environment variable, CI, organization or repository variable, or settings key that turns a behavior on or off | engineering/configuration-switch-naming.md |

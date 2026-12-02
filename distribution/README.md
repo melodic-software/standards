@@ -39,7 +39,9 @@ manifest's automated reconciliation loop.
 ## Ownership model
 
 Each component has one or more fixed source-to-destination mappings. All files
-in a component move together.
+in a component move together. A destination belongs to exactly one component:
+`validate` refuses a manifest in which two components name the same path or one
+path sits inside another.
 
 - `managed` means this repository owns the exact downstream bytes and Git mode.
 - `locally-owned` records a deliberate repository-specific implementation or
@@ -367,9 +369,11 @@ sourced from `components/claude-lanes-hosted/` and materialized at
 routing via `REVIEWS_CLAUDE_API_KEY`, `REVIEWS_CLAUDE_CODE_OAUTH_TOKEN`, and
 `FALLBACK_CLAUDE_CODE_OAUTH_TOKEN`), matching the fleet pair's reusable and
 secrets while omitting the fleet `runner` literal. The workflow `name:` is set
-to each destination file's stem in Title Case and the same job ids
-(`pr-review` / `pr-review-security`). The destinations differ because
-a destination has one owning component. They are `managed` for .github,
+to each destination file's
+[stem in Title Case](../components/github-actions-conventions/README.md#workflow-files)
+and the same job ids (`pr-review` / `pr-review-security`). The destinations
+differ because a destination has one owning component
+([ownership model](#ownership-model)). They are `managed` for .github,
 ci-runner, and claude-code-account-rotation.
 claude-code-plugins holds both as `locally-owned`: its callers resolve the
 review model from its own `models:` config, which no other target has (see the
@@ -420,7 +424,9 @@ Both call `.github/actions/check-managed-files` at the same pin and trigger on
 every pull request with no `paths` filter: the action resolves the managed
 destinations at run time, so the callers' bytes change only when the caller
 does. The two files differ only in `runs-on`, comments and the workflow
-`name:`, which is each destination stem in Title Case (`PR Check Managed Files Hosted` and
+`name:`, which is each destination
+[stem in Title Case](../components/github-actions-conventions/README.md#workflow-files)
+(`PR Check Managed Files Hosted` and
 `PR Check Managed Files`). They share the job id
 `pr-check-managed-files` and job name `PR Check Managed Files`, which is the
 check context on every target, hosted or fleet-routed. The hosted caller
@@ -453,8 +459,10 @@ rule, for the same reason as the first two: one definition at one pin across
 every target that runs it. Each target has its own source file under
 `components/lychee-online/targets/` because the cron minute and day differ
 per target and this manifest has no per-target values. The workflow `name:`
-is the destination's stem in Title Case, and a destination has one owning
-component, so only one target can take this caller until the cron can vary
+is the destination's
+[stem in Title Case](../components/github-actions-conventions/README.md#workflow-files),
+and a destination has one owning component
+([ownership model](#ownership-model)), so only one target can take this caller until the cron can vary
 another way.
 A scheduled run also needs the target's `link-check-online` org property set
 to `true`, which the reusable reads at run time; a dispatched run always

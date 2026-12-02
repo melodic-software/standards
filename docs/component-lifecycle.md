@@ -122,8 +122,19 @@ This deliberate, evidence-first decision follows the CNCF's project-archiving
 principle: automated health signals may trigger review, but adoption, security
 posture, maintainer response, and consumer impact require human evaluation.
 
+## Threat model
+
+A component with a trust boundary keeps a `THREAT-MODEL.md` that follows
+OWASP's threat-modeling loop: describe the system, identify what can go wrong,
+map concrete responses, and validate the result. A risk acceptance is recorded
+in the owning repository with scope, owner, compensating controls and a review
+trigger; no exception-file entry accepts a model-level risk. Each review
+confirms the data flow, adds a negative test for every new failure mode, and
+updates residual risk instead of widening the allowlist.
+
 ## External authorities
 
+- [OWASP Threat Modeling Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Threat_Modeling_Cheat_Sheet.html)
 - [NIST SP 800-218, Secure Software Development Framework](https://csrc.nist.gov/pubs/sp/800/218/final)
 - [OpenSSF Scorecard goals and non-goals](https://github.com/ossf/scorecard#project-non-goals)
 - [OpenSSF Scorecard check documentation](https://github.com/ossf/scorecard/blob/main/docs/checks.md)

@@ -139,7 +139,7 @@ Admission evidence for the `pr-template` component
   and the sync alone. Rollback: revert the admitting pull request and move
   `pr-template` out of `melodic-software/.github`'s `managed` list. The
   delivered file stays in place, hand-owned again, because deselection never
-  deletes.
+  deletes ([lifecycle](../../distribution/README.md#lifecycle)).
 - **Delivery boundary**: exact materialization through the sync, the channel
   that already delivers the issue forms to the same repository. GitHub reads the
   template from that repository, so no package or reusable can serve it.

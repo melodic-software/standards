@@ -7,8 +7,7 @@ Actions control plane and the runner fleet are external systems. Their behavior
 is modeled where it crosses this analyzer's boundary, but this component does
 not operate or attest to them.
 
-The model follows OWASP's maintained threat-modeling loop: describe the system,
-identify what can go wrong, map concrete responses, and validate the result.
+The model follows the [component threat-model contract](../../docs/component-lifecycle.md#threat-model).
 
 ## Security objectives and assets
 
@@ -102,10 +101,6 @@ their reviewed Git revision.
   review, branch governance, and pinned CI dependencies are repository controls
   outside the analyzer itself.
 
-A risk acceptance is recorded in the owning repository with scope, owner,
-compensating controls, and a review trigger; no exception file entry accepts
-these model-level risks.
-
 ## Review triggers
 
 Re-run this threat model when the analyzer accepts a new concurrency expression
@@ -113,9 +108,6 @@ form, a new exception reason, or a new trigger classification; when GitHub
 changes concurrency, `github` context, or reusable-workflow semantics; when the
 schema version changes; or after an incident where a superseded or canceled run
 crossed the pull-request/default-branch boundary.
-
-Each review confirms the data flow, adds a negative test for every new failure
-mode, and updates residual risk instead of merely widening the allowlist.
 
 ## External authorities
 

@@ -25,7 +25,7 @@ fails once a fleet label becomes built-in, so the stale entry gets dropped.
 
 ## Defaults, extensions and overrides
 
-The ci-workflows `actionlint` composite and the melodic-software/claude-code-plugins lefthook remote (for a repository whose `docs/conventions/source-control.yaml` names `standards_repository`) read this file at run time. actionlint reads one config and has no include or extends, so a repository's own file replaces this one whole; with none, the readers pass this file (`-config-file`).
+The ci-workflows `actionlint` composite and the melodic-software/claude-code-plugins lefthook remote ([remote form](../lefthook-base/README.md#remote-form)) read this file at run time. actionlint reads one config and has no include or extends, so a repository's own file replaces this one whole; with none, the readers pass this file (`-config-file`).
 
 | Mode | What the repository commits | Result |
 | --- | --- | --- |

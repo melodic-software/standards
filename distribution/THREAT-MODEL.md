@@ -9,8 +9,10 @@ creation, commit creation, push, and pull-request creation belong to the
 reusable workflow in `ci-workflows`; this engine deliberately performs none of
 those actions.
 
-The model follows OWASP's maintained threat-modeling loop and NIST SSDF's
-requirements to protect source integrity, provenance, and release inputs.
+The model follows the
+[component threat-model contract](../docs/component-lifecycle.md#threat-model)
+and NIST SSDF's requirements to protect source integrity, provenance, and
+release inputs.
 
 ## Security objectives and assets
 

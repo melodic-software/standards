@@ -10,8 +10,7 @@ self-hosted runner fleet are external systems. Their behavior is modeled where
 it crosses this analyzer's boundary, but this component does not operate or
 attest to them.
 
-The model follows OWASP's maintained threat-modeling loop: describe the system,
-identify what can go wrong, map concrete responses, and validate the result.
+The model follows the [component threat-model contract](../../docs/component-lifecycle.md#threat-model).
 
 ## Security objectives and assets
 
@@ -167,8 +166,7 @@ not duplicate those changing inventories.
   is still held to the ordinary runner-target rules.
 
 No exception inside `.github/runner-policy.json` accepts these model-level
-risks. A risk acceptance is recorded in the owning repository with scope,
-owner, compensating controls, and a review trigger.
+risks.
 
 ## Review triggers
 
@@ -178,9 +176,6 @@ exception reason, YAML parser behavior, or repository-identity source. Also
 review it when GitHub changes runner, token, expression, reusable-workflow, or
 self-hosted security semantics; when a central schema version changes; or after
 an incident crosses the hosted/self-hosted boundary.
-
-Each review confirms the data flow, adds a negative test for every new failure
-mode, and updates residual risk instead of merely changing the allowlist.
 
 ## External authorities
 

@@ -49,7 +49,7 @@ How this was proven: the commands run and what they showed, or the manual check 
 
 ### Related
 
-Issues, PRs, or decision records this change touches without closing (one per line, e.g. `Refs: #<issue-number>`). This section must not be empty: if nothing applies, say so in a sentence. The no-issue escape goes on the top line of this template, not here.
+Issues, PRs, or decision records this change touches without closing (one per line, e.g. `Refs: #<issue-number>`). This section must not be empty: if nothing applies, say so in a sentence. The no-issue escape goes on the body's first line, not in this section.
 
 The body contract is advisory: a miss draws a comment and the `needs-issue-linkage` label instead
 of a failed check, but it is expected. Draft from the repository's PR template, else the
