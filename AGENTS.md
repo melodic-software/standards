@@ -17,3 +17,7 @@ Each line names a rule CI does not enforce; the linked file states it in full.
   [standards](standards/README.md#how-this-is-consumed).
 - A scheduled check fails its run on drift; only the zizmor fleet sweep also files an issue, in
   each flagged repository: [CI posture](README.md#ci-posture).
+
+## Validation
+
+Install and local gate commands: [Validation](README.md#validation).
