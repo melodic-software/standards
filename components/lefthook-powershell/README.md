@@ -13,10 +13,12 @@ same `Invoke-ScriptAnalyzer` run with the same `PSScriptAnalyzerSettings.psd1`
 stays enforced by the shared `powershell-format-remote-lint` remote job in
 `claude-code-plugins` and by each consumer's CI Analyze PowerShell lane.
 
-The runner at `.lefthook/psscriptanalyzer-staged.ps1` discovers the root
-`PSScriptAnalyzerSettings.psd1` from the working directory, so a caller sets
-`-WorkingDirectory` to the repository root (see
-[PowerShell ecosystem convention](../../docs/conventions/ecosystems/powershell.yaml)).
+The runner at `.lefthook/psscriptanalyzer-staged.ps1` reads
+`PSScriptAnalyzerSettings.psd1` from the current working directory, so a caller
+must run it from the repository root; from any other directory it analyzes
+without settings. See the
+[PowerShell ecosystem convention](../../docs/conventions/ecosystems/powershell.yaml)
+for the check command.
 
 The runner exists because nested cross-shell quoting is unreliable on Windows.
 PSScriptAnalyzer policy remains owned by the `psscriptanalyzer` component; this

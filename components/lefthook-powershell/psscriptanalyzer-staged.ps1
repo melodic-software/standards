@@ -8,10 +8,10 @@
     macOS, and Linux, where nested quoting of a complex inline command is fragile and breaks
     under their differing quoting rules.
 
-    It resolves PSScriptAnalyzerSettings.psd1 from the working directory (the repo root, set by
-    the check command's -WorkingDirectory) and passes it explicitly: Invoke-ScriptAnalyzer does
-    not reliably auto-discover a root settings file when the analyzed path is in a subdirectory,
-    so without this the consumer's ruleset would be silently ignored. Each target runs exactly
+    Run it from the repository root: it resolves PSScriptAnalyzerSettings.psd1 from the current
+    working directory, and analyzes without settings when none is found there. It passes the file
+    explicitly: Invoke-ScriptAnalyzer does not reliably auto-discover a root settings file when
+    the analyzed path is in a subdirectory. Each target runs exactly
     once in its own fresh no-profile pwsh worker. PSScriptAnalyzer 1.25.0 runs rules in parallel
     against a shared cached CommandInfo, which intermittently throws a NullReferenceException on
     files that call Export-ModuleMember or when PSUseCorrectCasing is enabled
