@@ -43,9 +43,8 @@ enforcement-rollout steps in `docs/component-lifecycle.md`: observe against
 the live consumers, classify every finding, then promote per target once the
 baseline is understood. Promotion is a per-target decision, taken in that
 target's own `ci-status` wiring after its soak is clean; nothing in this
-component promotes. The soak and the promotion decisions are operator-owned
-after the admitting pull request (standards#496); that issue is the record
-until each target's promotion lands. Promotion must also decide whether the
+component promotes. The soak and the promotion decisions are operator-owned;
+each target's promotion is recorded in its own `ci-status` wiring. Promotion must also decide whether the
 action's `dependabot[bot]` actor skip stays: under it, a Dependabot pull
 request that edits a managed destination passes the guard rather than reds
 it, and the next sync reverts the edit. The callers carry no third-party pin
@@ -110,7 +109,7 @@ those files from the pulls API and clones nothing, so a pull request that
 touches no managed file passes after a standards checkout and the manifest
 lookup. A repository that is not a manifest target passes as a no-op.
 
-Do not add one. One file ships byte-identical to every target, so a filter
+Keep it that way: one file ships byte-identical to every target, so a filter
 would have to list the union of every receiving target's destinations, and
 any manifest change that adds, moves or drops a destination for any target
 would change the caller and re-sync it into every target. The action already

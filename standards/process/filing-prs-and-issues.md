@@ -136,7 +136,7 @@ and each means one thing ([loop-lane convention](https://github.com/melodic-soft
 - `attended`: the owner must be present for a manual step on external state an agent cannot
   safely run or test, such as a DNS change, a new key or secret, or an elevated pass. It asks no
   decision, and only the owner removes it.
-- `needs-human`: an owner decision is needed. Never use it for ownership or a manual step.
+- `needs-human`: an owner decision is needed, and only that: ownership is `session-owned`, a manual step `attended`.
 
 Otherwise leave the issue to the automation lanes: file it with the fields above and no routing
 label, and intake triage takes it from there.

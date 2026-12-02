@@ -9,9 +9,9 @@ The repository's existing surfaces remain the inventory: component directories
 and package manifests describe what exists, the
 [`sync-manifest.yml`](../distribution/sync-manifest.yml) records exact
 materialization, and native references remain in their consumer repositories.
-Do not create a second component or adoption registry. Join those surfaces only
-through the on-demand audit described by the
-[distribution contract](../distribution/README.md).
+Join those surfaces only through the on-demand audit described by the
+[distribution contract](../distribution/README.md), never through a second
+component or adoption registry.
 
 ## Admission evidence
 

@@ -332,8 +332,8 @@ the underlying alert visible is an open decision, tracked on
 
 The gate installs the component's locked runtime and runs the analyzer against
 the repository. In this repository the `check-policies` CI job does exactly
-that. Another repository runs ci-workflows' `check-dependabot-policy` action as
-a step of its CI, which reads `policy.json` from this repository (see
+that. A consumer repository can run ci-workflows' `check-dependabot-policy`
+action as a step of its CI; it reads `policy.json` from this repository (see
 [Readers](#readers)).
 
 The security boundaries, fail-closed behavior, and review triggers are in the

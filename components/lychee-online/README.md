@@ -59,5 +59,4 @@ permissions change on ci-workflows `main`, update that contract's
 
 Exact-URL `.lycheeignore` entries in the target, each with a dated reason,
 only for pages proven alive that block the checker; shared ones go in this
-repository's root `lychee.toml`. Per-host pacing (standards#775, removed in #776) did not
-stop runner 429s, so the managed config accepts 429 and 5xx instead.
+repository's root `lychee.toml`.

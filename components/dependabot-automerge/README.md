@@ -25,9 +25,8 @@ a synced copy. The destinations differ because the manifest requires each
 destination to have one owning component.
 
 This pair is the fourth recorded exception to the rule that workflow callers
-stay consumer-owned (`distribution/README.md`): 14 repositories previously
-carried hand-copied 27–32 line callers that drifted in comments, key order, and
-permission wording while invoking the identical reusable workflow.
+stay consumer-owned ([distribution contract](../../distribution/README.md#dependabot-automerge-caller-components));
+the admission evidence below records why.
 
 ## Admission evidence
 
@@ -44,8 +43,8 @@ Per [component lifecycle](../../docs/component-lifecycle.md#admission-evidence):
   `review-only-dependencies: '["yaml"]'`.
 - **Owner and outcome**: owned by the `standards` maintainers; `ci-workflows`
   maintainers own the reusable workflow. Problem: 14 hand-maintained thin
-  callers drifted across repositories (`melodic-software/control-hub#17`, Row
-  5). Acceptance: every managing target receives byte-exact caller bytes from
+  callers drifted across repositories in comments, key order and permission
+  wording (`melodic-software/control-hub#17`, Row 5). Acceptance: every managing target receives byte-exact caller bytes from
   `standards-sync`, and each public target deletes its superseded
   `.github/workflows/pr-automerge-dependabot.yml` so only the managed caller
   runs. Rollback: move the component to `locally-owned` for a target, or remove

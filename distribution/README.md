@@ -29,10 +29,9 @@ target-identity, and apply safety checks that JSON Schema cannot express.
 The distribution [threat model](THREAT-MODEL.md) records trust boundaries,
 fail-closed guarantees, residual risks, and security review triggers for the
 reconciliation engine itself. The
-[native-reference review credential](REVIEW-CREDENTIAL.md) classifies the
-separate, read-only credential a private calling repo's review job uses to
-mount `standards/review` by native reference, and its republication
-limits. The [governance process](governance-process.md) records the
+[native-reference review credential](REVIEW-CREDENTIAL.md) records why no
+review credential is needed while `standards` is public, when the need
+returns, and the republication limits. The [governance process](governance-process.md) records the
 copy-adoption back-link and drift-check requirement and the cross-doc
 reconciliation step for normative-doc changes, all three outside this
 manifest's automated reconciliation loop.
@@ -206,7 +205,7 @@ The runner policy is not synced. Its consumers run `components/runner-policy/`
 from a checkout of this repository (ci-workflows' `download-standards`
 action), so every gate reads this repository's `main`. Enrollment is an
 adoption list rather than a visibility class; note `claude-code-plugins` is
-public (see [`REVIEW-CREDENTIAL.md`](REVIEW-CREDENTIAL.md)):
+public (verify with the recheck in [`REVIEW-CREDENTIAL.md`](REVIEW-CREDENTIAL.md#review-triggers)):
 
 - `melodic-software/claude-code-account-rotation`
 - `melodic-software/claude-code-plugins`
@@ -250,16 +249,9 @@ following in the same integration PR:
 3. Workflow routing, exception, and grant inventory that pass the gate at the
    reviewed reusable-workflow SHA in this repository's `policy.json`.
 
-**The selector recovery contract is retired.** ci-perf Phase 7 deleted the
-`select-runner` reusable workflow (ci-workflows#569, merged as
-`541ee4e90d12d77a90a3ddd72a3af9bc78634ea7`, released as v0.23.0) and
-standards#556 (merged as `771a796628f325c3c418c7b397d09fb7211e2972`) removed its
-grammar from this component, taking `schemaVersion` from 3 to 4. No consumer
-writes a `needs.<selector>.outputs.runner` fallback expression any more, and
-nothing reads `vars.CI_HOSTED_RUNNER`. github-iac's Phase 7 step 5 apply
-(2026-09-08) deleted that organization variable and every other variable the
-selector consumed. The
-`ci-runner-selection-failed` marker is not a shape a consumer may write either,
+**No selector recovery contract.** A consumer writes no
+`needs.<selector>.outputs.runner` fallback expression, and nothing reads
+`vars.CI_HOSTED_RUNNER`. The `ci-runner-selection-failed` marker is not a shape a consumer may write either,
 though it survives in `policy.json` and `policy.schema.json` as a
 `failureSentinelMarker` the analyzer validates stays outside every hosted and
 managed runner label set; a job naming it as a runner is refused.
@@ -346,7 +338,7 @@ The two callers deliberately carry different concurrency values (per-PR
 cancel on the code-review caller; cancel disabled and
 no queue on the security caller, whose check may be a required
 execution-evidence context). The component sources record the rationale
-inline. Do not normalize the two.
+inline. Keep the two distinct.
 
 Both components name the governed review-tier fleet label
 `melodic-review-ubuntu-24.04-x64` directly (`claude-review.yml` and

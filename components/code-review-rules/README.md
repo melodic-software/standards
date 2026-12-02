@@ -5,9 +5,7 @@ review guidance from a `## Code Review Rules` section in the root `AGENTS.md`
 ([Codex GitHub docs](https://learn.chatgpt.com/docs/third-party/github),
 fetched 2026-09-30). Every non-archived repository except a `sandbox`-topic
 test bed carries that section in the shape below, so the Codex reviewer gets
-the same rules the Claude review lanes read. Decided in
-`melodic-software/standards#656`; the pilot is
-`melodic-software/claude-code-plugins#5966`.
+the same rules the Claude review lanes read.
 
 ## Shape
 
@@ -109,8 +107,8 @@ Drift fails the fleet run with one error annotation per nonconforming
 repository, and opens no issue. It blocks from admission without a report-only period: the run gates
 no pull request, and the observation run on 2026-10-03 (all 17 non-archived
 repositories) found exactly the expected baseline, the pilot passing and every
-other repository missing the section, so its failures stay red only until the
-`standards#656` rollout lands each repository's section.
+other repository missing the section, so the run fails until each
+nonconforming repository lands its section.
 
 ## Ownership
 

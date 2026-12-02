@@ -134,12 +134,12 @@ the primary consumer merges the file into a shared template-data namespace) carr
   the fleet default (`permissions.defaultMode: "auto"`) while trimming anything outside
   that set would reintroduce prompts.
 
-The `${CLAUDE_PLUGIN_ROOT}` interpreter+script-path allow entries are retired and tombstoned.
-Rule text is matched literally and the variable in it is never expanded, while skills run the
-expanded absolute path, so the rows matched no real invocation; four of them also named a plugin
-`bin/` directory that source-control no longer ships. Bare-wrapper rules stay out too: the plugin
-`bin/` directory is not on the shell's PATH, so a rule naming the bare command matches nothing
-until melodic-software/claude-code-plugins#843 makes the bare name resolve.
+Allow rows that name `${CLAUDE_PLUGIN_ROOT}` match nothing. Rule text is matched literally and
+the variable in a settings allow rule is never expanded, while skills run the expanded absolute
+path. Their strings stay in `withdraw`. Bare plugin-wrapper names stay out of `allow` too: no fleet
+plugin ships them in a `bin/`, and plugin `bin/` delivery onto the Bash tool's `PATH` is unreliable
+per session
+([permission-rule hygiene, Known gap](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/permission-rule-hygiene/README.md#known-gap-step-1s-plugin-bin-delivery-is-unreliable-not-absent)).
 
 ### `withdraw`: tombstones for rows retired from `allow`
 
@@ -165,7 +165,7 @@ reviewed PR: delete the row's tombstone from `withdraw` and add the row back to 
 disjointness invariant (no string appears in both arrays) is enforced by
 `claude-permissions.test.sh` in CI, so a regrant that forgets its tombstone fails the build instead
 of failing on the fleet. The two bare-wrapper tombstones below are the standing example: when
-melodic-software/claude-code-plugins#843 makes the bare wrapper names resolve, the end state above
+a fleet plugin ships those wrappers in a `bin/` that reliably reaches the Bash tool's `PATH`, the end state above
 re-adds those rows to `allow`, and that PR deletes their tombstones as part of the same change.
 
 **`withdraw` is `allow`-shaped only, and deliberately does not generalize to `deny`.** The two carry
@@ -349,8 +349,8 @@ proven non-resolving: its command name resolves to no executable on any fleet ma
 rule matches nothing and is dead weight; the evidence is a `command -v <name>` (or `Get-Command`)
 failure recorded in the PR together with why the name is expected to stay unresolvable until a
 named trigger (the two bare-wrapper tombstones seeded by this file are the standing example:
-their names resolve only when melodic-software/claude-code-plugins#843 lands, which is also their
-regrant trigger). A non-resolving removal still lands with its tombstone: the dead row is
+their names resolve only when a fleet plugin ships those wrappers in a `bin/` that reliably reaches
+the Bash tool's `PATH`, which is also their regrant trigger). A non-resolving removal still lands with its tombstone: the dead row is
 harmless where it lingers, but the tombstone is what actually clears it from machines that hold
 it; a row whose literal text no real invocation contains is dead weight on the same footing. The
 third: a reviewed decision moves the grant into the consumer's prose `autoMode` entry because its
