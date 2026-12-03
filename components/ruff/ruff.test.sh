@@ -28,4 +28,15 @@ assert_exit 'bad fixture exits 1' 1 "$?"
 assert_contains 'bad fixture reports banned-api (TID251)' "$out" 'TID251'
 assert_contains 'bad fixture reports naive datetime (DTZ005)' "$out" 'DTZ005'
 
+complexity_cfg='components/ruff/ruff-complexity.toml'
+ruff check --config "$complexity_cfg" "$good" >/dev/null 2>&1
+assert_exit 'good fixture passes ruff-complexity preset' 0 "$?"
+cat >"$tmp/many_args.py" <<'EOF'
+def compute(a: int, b: int, c: int, d: int, e: int, f: int) -> int:
+    return a + b + c + d + e + f
+EOF
+out="$(ruff check --config "$complexity_cfg" --output-format json "$tmp/many_args.py" 2>&1)"
+assert_exit 'six-argument function fails ruff-complexity preset' 1 "$?"
+assert_contains 'ruff-complexity reports too-many-arguments (PLR0913)' "$out" 'PLR0913'
+
 [[ $FAILED -eq 0 ]] || exit 1

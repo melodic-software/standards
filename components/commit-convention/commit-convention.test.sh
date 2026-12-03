@@ -67,12 +67,12 @@ assert_eq 'types equal pr-convention-policy title.allowedTypes' "$policy_types" 
 require_scope="$(node -e 'process.stdout.write(String(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).title.requireScope))' "$policy")"
 assert_eq 'pr-convention-policy keeps the scope optional, as the pattern does' 'false' "$require_scope"
 
-contract_pin="$(sed -E -n 's#^ *uses: melodic-software/ci-workflows/\.github/actions/pr-require-checks/(check-contract|report-ci-status)@([0-9a-f]{40}|main)([[:space:]].*)?$#\2#p' \
+contract_pin="$(sed -E -n 's#^ *uses: melodic-software/ci-workflows/\.github/(actions/pr-require-checks/(check-contract|report-ci-status)|workflows/factory-checks\.yml)@([0-9a-f]{40}|main)([[:space:]].*)?$#\3#p' \
   "$root/.github/workflows/pr-require-checks.yml" | sort -u)"
 if [[ "$contract_pin" =~ ^([0-9a-f]{40}|main)$ ]]; then
-  pass 'pr-require-checks.yml uses one check-contract or report-ci-status ref (main or a full SHA)'
+  pass 'pr-require-checks.yml uses one check-contract, report-ci-status, or factory-checks.yml ref (main or a full SHA)'
 else
-  fail 'pr-require-checks.yml uses one check-contract or report-ci-status ref (main or a full SHA)' "got: $contract_pin"
+  fail 'pr-require-checks.yml uses one check-contract, report-ci-status, or factory-checks.yml ref (main or a full SHA)' "got: $contract_pin"
 fi
 action_yml="$TEST_TMPDIR/check-contract-action.yml"
 auth=()

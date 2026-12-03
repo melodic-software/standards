@@ -24,3 +24,9 @@ and owns the whole component locally.
 `fixtures/` and `ruff.test.sh` prove lint, format, banned-API, and timezone-aware
 datetime rules. Fixtures and tests stay in this source slice and are not
 distributed.
+
+For new Python modules and diff-ratcheted consumers that enforce McCabe
+complexity (`C901`, max 12) and parameter arity (`PLR0913`, max 5) without
+breaking existing synced baselines, extend
+[`ruff-complexity.toml`](ruff-complexity.toml) (which layers those rules onto
+the root `ruff.toml`).

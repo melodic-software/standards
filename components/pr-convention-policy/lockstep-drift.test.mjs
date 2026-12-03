@@ -13,6 +13,7 @@ import {
   checkPinnedReusable,
   DriftError,
   detectArtifactPin,
+  FACTORY_CHECKS_WORKFLOW,
   FetchError,
   MODES,
   maskCode,
@@ -282,6 +283,63 @@ test("a self-repository `$/` reference to report-ci-status resolves to main", ()
     local: true,
   });
   assert.equal(detectArtifactPin(`      # - uses: $/${REPORT_DIRECTORY}\n`), null);
+});
+
+test("a consumer calling factory-checks.yml is detected at main, at a full SHA, or locally", () => {
+  const sha = "ebd0e3bed99ae1365fcb4ef47ce97cfa745fcf2f";
+  assert.deepEqual(
+    detectArtifactPin(
+      `jobs:\n  checks:\n    uses: melodic-software/ci-workflows/${FACTORY_CHECKS_WORKFLOW}@main\n`,
+    ),
+    { kind: "composite", sha: "main" },
+  );
+  assert.deepEqual(
+    detectArtifactPin(
+      `jobs:\n  checks:\n    uses: melodic-software/ci-workflows/${FACTORY_CHECKS_WORKFLOW}@${sha}\n`,
+    ),
+    { kind: "composite", sha },
+  );
+  assert.deepEqual(detectArtifactPin(`    uses: ./${FACTORY_CHECKS_WORKFLOW}\n`), {
+    kind: "composite",
+    sha: "main",
+    local: true,
+  });
+  assert.deepEqual(detectArtifactPin(`    uses: $/${FACTORY_CHECKS_WORKFLOW}\n`), {
+    kind: "composite",
+    sha: "main",
+    local: true,
+  });
+  assert.equal(
+    detectArtifactPin(
+      `    # uses: melodic-software/ci-workflows/${FACTORY_CHECKS_WORKFLOW}@main\n`,
+    ),
+    null,
+  );
+});
+
+test("non-checks factory-*.yml thin callers do not satisfy the contract gate by themselves", async () => {
+  for (const facade of [
+    "factory-intake.yml",
+    "factory-dossier.yml",
+    "factory-work.yml",
+    "factory-pr-pipeline.yml",
+    "factory-sweep.yml",
+  ]) {
+    assert.equal(
+      detectArtifactPin(
+        `jobs:\n  run:\n    uses: melodic-software/ci-workflows/.github/workflows/${facade}@main\n`,
+      ),
+      null,
+      facade,
+    );
+  }
+  const { found, reads } = await resolveWorkflows({
+    "factory-work.yml":
+      "jobs:\n  work:\n    uses: melodic-software/ci-workflows/.github/workflows/factory-work.yml@main\n",
+    "factory-checks.yml": `jobs:\n  checks:\n    uses: melodic-software/ci-workflows/${FACTORY_CHECKS_WORKFLOW}@main\n`,
+  });
+  assert.deepEqual(found, { kind: "composite", sha: "main" });
+  assert.deepEqual(reads, ["factory-checks.yml"]);
 });
 
 test("the composite wins when a repository carries both mid-transition", () => {

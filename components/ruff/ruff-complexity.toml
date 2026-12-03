@@ -1,0 +1,13 @@
+extend = "../../ruff.toml"
+
+[lint]
+extend-select = [
+  "C901",
+  "PLR0913",
+]
+
+[lint.mccabe]
+max-complexity = 12
+
+[lint.pylint]
+max-args = 5

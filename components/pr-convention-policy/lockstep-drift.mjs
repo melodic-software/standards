@@ -23,6 +23,7 @@ const API_BASE = "https://api.github.com/repos/melodic-software";
 const contentsUrl = (repo, ref, filePath) => `${API_BASE}/${repo}/contents/${filePath}?ref=${ref}`;
 
 export const COMPOSITE_DIRECTORY = ".github/actions/pr-require-checks/check-contract";
+export const FACTORY_CHECKS_WORKFLOW = ".github/workflows/factory-checks.yml";
 const REUSABLE_PATH = ".github/workflows/pr-issue-linkage.yml";
 
 export const COPY_SOURCES = {
@@ -51,7 +52,12 @@ export const CONSUMER_REPOSITORIES = [
   "standards",
 ];
 
-const WORKFLOW_SCAN_PRIORITY = ["pr-require-checks.yml", "ci.yml", "ci-status.yml"];
+const WORKFLOW_SCAN_PRIORITY = [
+  "pr-require-checks.yml",
+  "factory-checks.yml",
+  "ci.yml",
+  "ci-status.yml",
+];
 
 export class DriftError extends Error {
   constructor(message) {
@@ -414,15 +420,19 @@ export function parseCompositeNegation(runShText, location) {
 
 const USES_PREFIX = String.raw`^[^#\n]*\buses:\s*`;
 export const REPORT_DIRECTORY = ".github/actions/pr-require-checks/report-ci-status";
-const COMPOSITE_DIRECTORY_PATTERN = `(?:${[COMPOSITE_DIRECTORY, REPORT_DIRECTORY]
-  .map((directory) => directory.replaceAll(".", "\\."))
+const COMPOSITE_ARTIFACT_PATTERN = `(?:${[
+  COMPOSITE_DIRECTORY,
+  REPORT_DIRECTORY,
+  FACTORY_CHECKS_WORKFLOW,
+]
+  .map((artifact) => artifact.replaceAll(".", "\\."))
   .join("|")})`;
 const COMPOSITE_PIN_PATTERN = new RegExp(
-  `${USES_PREFIX}melodic-software/ci-workflows/${COMPOSITE_DIRECTORY_PATTERN}@([0-9a-f]{40}|main)(?=[\\s"']|$)`,
+  `${USES_PREFIX}melodic-software/ci-workflows/${COMPOSITE_ARTIFACT_PATTERN}@([0-9a-f]{40}|main)(?=[\\s"']|$)`,
   "m",
 );
 const COMPOSITE_LOCAL_PATTERN = new RegExp(
-  `${USES_PREFIX}[.$]/${COMPOSITE_DIRECTORY_PATTERN}(?=\\s|$)`,
+  `${USES_PREFIX}[.$]/${COMPOSITE_ARTIFACT_PATTERN}(?=\\s|$)`,
   "m",
 );
 const REUSABLE_PIN_PATTERN = new RegExp(
