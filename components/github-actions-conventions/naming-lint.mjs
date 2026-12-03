@@ -75,6 +75,12 @@ export function validateVocabulary(vocabulary, location = "vocabulary") {
   if (new Set(stages).size !== stages.length) {
     throw new ConfigurationError(`${location} lists a stage twice`);
   }
+  const facadeStages = new Set(vocabulary.facadeStages);
+  for (const stage of facadeStages) {
+    if (!stages.includes(stage)) {
+      throw new ConfigurationError(`${location} facadeStage ${stage} is not in stages`);
+    }
+  }
   const keys = Object.keys(vocabulary.functions);
   const missing = stages.filter((stage) => !keys.includes(stage));
   const unknown = keys.filter((key) => !stages.includes(key));
@@ -90,11 +96,13 @@ export function validateVocabulary(vocabulary, location = "vocabulary") {
     if (new Set(names).size !== names.length) {
       throw new ConfigurationError(`${location} lists a function word twice under ${stage}`);
     }
-    for (const name of names) {
-      if (!verbs.has(name.split("-")[0])) {
-        throw new ConfigurationError(
-          `${location} function word ${stage}-${name} does not start with an accepted verb`,
-        );
+    if (!facadeStages.has(stage)) {
+      for (const name of names) {
+        if (!verbs.has(name.split("-")[0])) {
+          throw new ConfigurationError(
+            `${location} function word ${stage}-${name} does not start with an accepted verb`,
+          );
+        }
       }
     }
   }
@@ -106,6 +114,7 @@ export function validateVocabulary(vocabulary, location = "vocabulary") {
     }
   }
   compilePattern(vocabulary.activityGrammar.pattern, `${location} activityGrammar.pattern`);
+  compilePattern(vocabulary.privateWorkflows.pattern, `${location} privateWorkflows.pattern`);
   const appPattern = compilePattern(vocabulary.apps.pattern, `${location} apps.pattern`);
   for (const app of vocabulary.apps.names) {
     if (!appPattern.test(app.name)) {
@@ -162,6 +171,7 @@ export function parseSlotName(name, vocabulary) {
 
 export function titleCaseName(stem, displayWords) {
   return stem
+    .replace(/^_+/u, "")
     .split("-")
     .map((word) =>
       Object.hasOwn(displayWords, word)
@@ -293,7 +303,85 @@ function lineOf(lineCounter, node) {
   return node?.range ? lineCounter.linePos(node.range[0]).line : 1;
 }
 
+function isPrivateWorkflowStem(stem, vocabulary) {
+  return stem.startsWith(vocabulary.privateWorkflows.prefix);
+}
+
+function extractWorkflowTriggers(onNode) {
+  if (isScalar(onNode)) {
+    return typeof onNode.value === "string" && onNode.value.trim() !== ""
+      ? { ok: true, triggers: [onNode.value] }
+      : { ok: false, triggers: [] };
+  }
+  if (isSeq(onNode)) {
+    const triggers = [];
+    for (const item of onNode.items) {
+      if (!isScalar(item) || typeof item.value !== "string" || item.value.trim() === "") {
+        return { ok: false, triggers: [] };
+      }
+      triggers.push(item.value);
+    }
+    return { ok: triggers.length > 0, triggers };
+  }
+  if (isMap(onNode)) {
+    const triggers = [];
+    for (const pair of onNode.items) {
+      if (
+        !isScalar(pair.key) ||
+        typeof pair.key.value !== "string" ||
+        pair.key.value.trim() === ""
+      ) {
+        return { ok: false, triggers: [] };
+      }
+      triggers.push(pair.key.value);
+    }
+    return { ok: triggers.length > 0, triggers };
+  }
+  return { ok: false, triggers: [] };
+}
+
+function checkPrivateWorkflowTriggers(stem, document, lineCounter, vocabulary) {
+  const allowed = new Set(vocabulary.privateWorkflows.allowedTriggers);
+  const allowedText = vocabulary.privateWorkflows.allowedTriggers
+    .map((trigger) => `\`${trigger}\``)
+    .join(", ");
+  const onPair = document.contents.items.find((pair) => scalarText(pair.key) === "on");
+  if (onPair === undefined) {
+    return {
+      line: 1,
+      message: `private workflow \`${stem}\` must declare \`on:\` with ${allowedText} only`,
+    };
+  }
+  const parsed = extractWorkflowTriggers(onPair.value);
+  if (!parsed.ok) {
+    return {
+      line: lineOf(lineCounter, onPair.key),
+      message: `private workflow \`${stem}\` must declare \`on:\` with ${allowedText} only`,
+    };
+  }
+  const disallowed = [...new Set(parsed.triggers.filter((trigger) => !allowed.has(trigger)))];
+  if (disallowed.length > 0) {
+    return {
+      line: lineOf(lineCounter, onPair.key),
+      message:
+        `private workflow \`${stem}\` may only declare ${allowedText} under \`on:\` ` +
+        `(found ${disallowed.map((trigger) => `\`${trigger}\``).join(", ")})`,
+    };
+  }
+  return undefined;
+}
+
 function checkWorkflowFilename(stem, vocabulary) {
+  if (isPrivateWorkflowStem(stem, vocabulary)) {
+    const pattern = new RegExp(vocabulary.privateWorkflows.pattern, "u");
+    if (!pattern.test(stem)) {
+      return (
+        `private workflow file name \`${stem}\` must start with ` +
+        `\`${vocabulary.privateWorkflows.prefix}\` followed by kebab-case`
+      );
+    }
+    return undefined;
+  }
   if (!KEBAB.test(stem)) {
     return `file name \`${stem}\` is not kebab-case`;
   }
@@ -430,10 +518,28 @@ async function workflowFindings(root, repository, vocabulary) {
       continue;
     }
 
+    if (isPrivateWorkflowStem(stem, vocabulary)) {
+      const triggerProblem = checkPrivateWorkflowTriggers(stem, document, lineCounter, vocabulary);
+      if (triggerProblem !== undefined) {
+        findings.push(
+          finding(
+            "error",
+            "workflow-private-trigger",
+            file,
+            triggerProblem.line,
+            triggerProblem.message,
+          ),
+        );
+      }
+    }
+
     const nameNode = document.contents.get("name", true);
     const name = scalarText(nameNode);
     const nameExemption = waived("workflow-name");
-    const titleCase = titleCaseName(stem, vocabulary.displayWords);
+    const displayStem = isPrivateWorkflowStem(stem, vocabulary)
+      ? stem.slice(vocabulary.privateWorkflows.prefix.length)
+      : stem;
+    const titleCase = titleCaseName(displayStem, vocabulary.displayWords);
     const expected = nameExemption ? nameExemption.expectedName : titleCase;
     if (name !== expected) {
       const target = nameExemption

@@ -12,8 +12,13 @@
     { "name": "post-merge", "purpose": "Check the default branch after a merge." },
     { "name": "release", "purpose": "Tag, publish and deploy." },
     { "name": "maintenance", "purpose": "Scheduled upkeep: sync, repin, audits and scans." },
-    { "name": "upstream", "purpose": "Track and take in changes from upstream sources." }
+    { "name": "upstream", "purpose": "Track and take in changes from upstream sources." },
+    {
+      "name": "factory",
+      "purpose": "Reusable factory facade entrypoints consumed across repositories."
+    }
   ],
+  "facadeStages": ["factory"],
   "functions": {
     "intake": [
       { "name": "label", "status": "in-use" },
@@ -160,7 +165,44 @@
         "status": "reserved",
         "purpose": "Apply an upstream release's changelog: a branch and pull request per owner plugin, and handoff issues for the rest."
       }
+    ],
+    "factory": [
+      {
+        "name": "checks",
+        "status": "in-use",
+        "purpose": "Run pull-request verification checks and aggregate CI Status through the factory checks facade."
+      },
+      {
+        "name": "dossier",
+        "status": "reserved",
+        "purpose": "Manage issue dossier branches and prototypes through the factory dossier facade."
+      },
+      {
+        "name": "intake",
+        "status": "reserved",
+        "purpose": "Classify, label, and triage incoming issues through the factory intake facade."
+      },
+      {
+        "name": "pr-pipeline",
+        "status": "reserved",
+        "purpose": "Run pull-request review, verification, and merge orchestration through the factory PR pipeline facade."
+      },
+      {
+        "name": "sweep",
+        "status": "reserved",
+        "purpose": "Run periodic post-merge upkeep and tidying through the factory sweep facade."
+      },
+      {
+        "name": "work",
+        "status": "reserved",
+        "purpose": "Run issue implementation and mention-response lanes through the factory work facade."
+      }
     ]
+  },
+  "privateWorkflows": {
+    "prefix": "_",
+    "pattern": "^_[a-z][a-z0-9]*(-[a-z0-9]+)*$",
+    "allowedTriggers": ["workflow_call"]
   },
   "verbs": [
     "address",

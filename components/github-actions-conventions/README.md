@@ -19,16 +19,26 @@ defines none.
 
 ## Workflow files
 
-A workflow file is named `<stage>-<function>[-<modifier>].yml`, in kebab-case.
+A public or slot workflow file is named `<stage>-<function>[-<modifier>].yml`,
+in kebab-case. A private nested reusable workflow file is named `_<name>.yml`
+(leading `_` followed by kebab-case, for example `_agent-leg.yml`).
 
 - **Stage** is one word from the fixed list below.
-- **Function** is verb-first and literal: it says what the workflow does, with
-  no metaphors (`check-managed-files`, not `managed-files-guard`). The allowed
-  function words per stage are in `vocabulary.json` under `functions`; a word
-  marked `reserved` belongs to a planned lane. A new function word is added to
-  the vocabulary in the same change that introduces it.
+- **Function** is verb-first and literal for lifecycle stages: it says what the
+  workflow does, with no metaphors (`check-managed-files`, not
+  `managed-files-guard`). Stages listed in `facadeStages` (`factory`) name
+  reusable facade entrypoints instead (`factory-checks`, `factory-intake`,
+  `factory-dossier`, `factory-work`, `factory-pr-pipeline`, `factory-sweep`).
+  The allowed function words per stage are in `vocabulary.json` under
+  `functions`; a word marked `reserved` belongs to a planned lane. A new
+  function word is added to the vocabulary in the same change that introduces
+  it.
 - **Modifier** is optional and narrows the function (`pr-run-checks-go`,
   `release-deploy-tailscale-acl`).
+- **Private nested reusable workflows** (`_<name>.yml`) are internal
+  sub-workflows invoked only via `workflow_call` (never user-facing or event
+  triggers such as `pull_request`, `push`, or `workflow_dispatch`). Their file
+  stem matches `privateWorkflows.pattern` in `vocabulary.json`.
 - A workflow is named for its purpose, not the tool it runs
   (`pr-audit-workflows`, not `zizmor`).
 
@@ -43,14 +53,17 @@ A workflow file is named `<stage>-<function>[-<modifier>].yml`, in kebab-case.
 | `release` | Tag, publish and deploy. |
 | `maintenance` | Scheduled upkeep: sync, repin, audits and scans. |
 | `upstream` | Track and take in changes from upstream sources. |
+| `factory` | Reusable factory facade entrypoints consumed across repositories. |
 <!-- stages:end -->
 
-A workflow's `name:` is its file stem in Title Case: each hyphen becomes a
-space and each word is capitalized, and a word listed in `displayWords` in
+A workflow's `name:` is its file stem in Title Case (after removing the leading
+`_` for a private workflow): each hyphen becomes a space and each word is
+capitalized, and a word listed in `displayWords` in
 [`vocabulary.json`](vocabulary.json) takes that form instead
-(`pr-run-checks-go` is named `PR Run Checks Go`). A caller of a reusable
-workflow takes the reusable's file name, so its `name:` is that file name in
-Title Case.
+(`pr-run-checks-go` is named `PR Run Checks Go`, `factory-pr-pipeline` is named
+`Factory PR Pipeline`, and `_agent-leg` is named `Agent Leg`). A caller of a
+reusable workflow takes the reusable's file name, so its `name:` is that file
+name in Title Case.
 
 ## Jobs and check names
 
@@ -217,8 +230,9 @@ directory under `.github/actions/` that holds an `action.yml` or
 
 | Rule | Level | Fails when |
 | --- | --- | --- |
-| `workflow-filename` | error | the file stem is not `<stage>-<function>[-<modifier>]` with a known stage and function word |
-| `workflow-name` | error | `name:` is missing or is not the stem's Title Case form (or the recorded exception) |
+| `workflow-filename` | error | the file stem is neither `<stage>-<function>[-<modifier>]` with a known stage and function word nor a private `_<kebab-case>` reusable workflow |
+| `workflow-name` | error | `name:` is missing or is not the stem's Title Case form (without the leading `_` for private workflows, or the recorded exception) |
+| `workflow-private-trigger` | error | a private `_<name>.yml` workflow omits `on:` or declares any trigger other than `workflow_call` |
 | `workflow-unparsable` | error | the file is not a YAML mapping |
 | `gate-ci-status` | error | `pr-require-checks` has no `ci-status` job |
 | `job-id-kebab` | error | a job id is not kebab-case |
