@@ -45,7 +45,7 @@ Words like *service*, *tool*, *context*, *provider*, *handler*, *manager*, *clie
 
 A branch name states two things: the kind of change, and what changed.
 
-```
+```text
 <type>/<short-description>
 ```
 
