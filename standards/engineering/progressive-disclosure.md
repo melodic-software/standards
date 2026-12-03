@@ -20,7 +20,7 @@ The layers that load every session are where the discipline pays off most, becau
 ## The same ladder fits every surface
 
 - **Documentation**: an index or summary over the full body; the reader stops at the one-line entry unless the question needs the doc.
-- **Instructions and rules**: an always-loaded headline, then detail scoped to the path or context it applies to, then a reference document read only when cited.
+- **Instructions and rules**: an always-loaded headline, then detail scoped to the path or context it applies to, then a reference document read only when cited. Mechanically enforced byte and line ceilings on `AGENTS.md`, `CLAUDE.md`, CI prompts, and workflows live in [`components/context-budget/README.md`](../../components/context-budget/README.md).
 - **Review criteria**: the thin bar a reviewer applies on every change, pointing at the reasoned criterion behind it rather than inlining it.
 
 ## Sources

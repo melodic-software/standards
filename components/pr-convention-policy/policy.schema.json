@@ -49,6 +49,26 @@
           "type": "object",
           "additionalProperties": { "type": "string", "minLength": 1 }
         },
+        "optionalSections": {
+          "description": "Conditional ## sections included only when applicable (for example Loosened checks, Follow-ups, Not verified). Absent optional sections are valid; a present optional section must carry real content.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "optionalSectionGuidance": {
+          "description": "Author guidance per optional section, keyed by section name. When optionalSections is present, contract-docs.mjs fails unless its keys equal optionalSections in order.",
+          "type": "object",
+          "additionalProperties": { "type": "string", "minLength": 1 }
+        },
+        "briefingMaxLines": {
+          "description": "Target maximum line count for a concise PR briefing body (advisory guidance rendered into the PR template and filing guide; long logs belong in $GITHUB_STEP_SUMMARY or linked artifacts).",
+          "type": "integer",
+          "minimum": 1
+        },
         "closingKeywords": {
           "type": "array",
           "minItems": 1,

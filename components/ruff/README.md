@@ -31,4 +31,8 @@ breaking existing synced baselines, the `ruff` component also delivers
 [`ruff-complexity.toml`](ruff-complexity.toml) to
 `.github/standards/ruff/ruff-complexity.toml` (which extends `../../../ruff.toml`
 at the synced location). Pass `--config .github/standards/ruff/ruff-complexity.toml`
-or point a nested `ruff.toml`'s `extend` at it.
+or point a nested `ruff.toml`'s `extend` at it. Fix `C901` findings by
+extracting cohesive helpers and early returns; fix `PLR0913` by grouping
+co-traveling arguments into a typed dataclass or parameter object per
+[`standards/review/code-quality.md`](../../standards/review/code-quality.md#parameter-and-model-shape)
+rather than adding `# noqa`.

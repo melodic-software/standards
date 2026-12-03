@@ -2,8 +2,10 @@ name: PR Check Managed Files Hosted
 
 # SYNC-MANAGED FILE: DO NOT EDIT IN THE CONSUMING REPOSITORY.
 # Source of truth: melodic-software/standards,
-# components/managed-files-guard/managed-files-guard.yml (the
-# `managed-files-guard-caller` component in distribution/sync-manifest.yml).
+# components/managed-files-guard/managed-files-guard.yml (the `managed-files-guard-caller`
+# component in distribution/sync-manifest.yml). Downstream edits are
+# overwritten by the next sync PR; change the component upstream, or move the
+# component to `locally-owned` in the manifest to customize.
 
 on:
   pull_request:

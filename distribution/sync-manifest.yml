@@ -70,6 +70,7 @@ components:
   go-analysis:
     files:
       .golangci.yml: .golangci.yml
+      components/go-analysis/golangci-complexity.yml: .github/standards/go-analysis/golangci-complexity.yml
   issue-body-contract-bugs:
     files:
       components/issue-body-contract/contract.json: plugins/bugs/reference/issue-body-contract.json
@@ -176,7 +177,10 @@ targets:
   melodic-software/azure-iac:
     managed:
       - comment-policy
+      - dotnet-analysis
+      - lefthook-dotnet
       - managed-files-guard-fleet-caller
+      - node-runtime
       - repository-text
   melodic-software/ci-runner:
     managed:

@@ -1,0 +1,125 @@
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+
+import { DEFAULT_POLICY_PATH, scanRepository, validatePolicy } from "./check-literal-bans.mjs";
+
+const POLICY = validatePolicy(JSON.parse(await readFile(DEFAULT_POLICY_PATH, "utf8")));
+
+test("canonical literal-ban policy declares all 12 rules with valid regexes", () => {
+  assert.equal(POLICY.rules.length, 12);
+  for (const rule of POLICY.rules) {
+    assert.ok(rule.fixGuidance.length > 0);
+    assert.ok(rule.sourceStandard.length > 0);
+  }
+});
+
+test("all 12 literal-ban rules trigger on matching violations with root-cause guidance", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "literal-ban-bad-"));
+  try {
+    await mkdir(path.join(root, ".github", "workflows"), { recursive: true });
+    await mkdir(path.join(root, ".github", "ISSUE_TEMPLATE"), { recursive: true });
+    await mkdir(path.join(root, ".github", "scripts"), { recursive: true });
+
+    await writeFile(
+      path.join(root, ".github", "workflows", "bad.yml"),
+      `name: Bad
+on: pull_request
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/cache@v4
+      - run: |
+          if [ "$FACTORY_LANES_ENABLED" = "1" ]; then sleep 5; fi
+          gh actions-lock --no-interactive
+          gh issue create --title "[CC] drift"
+          gh label create foo
+          echo "eval: run"
+          git push --force origin feature
+`,
+    );
+    await writeFile(
+      path.join(root, ".github", "ISSUE_TEMPLATE", "task.yml"),
+      `name: Task
+labels:
+  - agent-ready
+body:
+  - type: textarea
+    attributes:
+      placeholder: _No response_
+`,
+    );
+    await writeFile(path.join(root, ".github", "scripts", "runner-v2.mjs"), "export {};\n");
+
+    const { findings } = await scanRepository({ root, policy: POLICY, useGit: false });
+    const rules = new Set(findings.map((item) => item.rule));
+    assert.deepEqual(
+      [...rules].sort((a, b) => a.localeCompare(b)),
+      POLICY.rules.map((r) => r.id).sort((a, b) => a.localeCompare(b)),
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("globstar matchers cover composite actions and nested scripts", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "literal-ban-globstar-"));
+  try {
+    await mkdir(path.join(root, ".github", "actions", "cache-step"), { recursive: true });
+    await mkdir(path.join(root, "scripts", "nested", "group"), { recursive: true });
+    await mkdir(path.join(root, ".github", "scripts", "area"), { recursive: true });
+    await writeFile(
+      path.join(root, ".github", "actions", "cache-step", "action.yml"),
+      `name: Cache Step\nruns:\n  using: composite\n  steps:\n    - uses: actions/cache@v4\n`,
+    );
+    await writeFile(
+      path.join(root, "scripts", "nested", "group", "deploy.sh"),
+      `#!/usr/bin/env bash\ngit push --force origin main\n`,
+    );
+    await writeFile(
+      path.join(root, ".github", "scripts", "area", "labels.sh"),
+      `#!/usr/bin/env bash\ngh label create temp\n`,
+    );
+    const { findings } = await scanRepository({ root, policy: POLICY, useGit: false });
+    assert.deepEqual(
+      findings.map((item) => `${item.file}:${item.rule}`).sort((a, b) => a.localeCompare(b)),
+      [
+        ".github/actions/cache-step/action.yml:actions-cache-downgrade",
+        ".github/scripts/area/labels.sh:adhoc-gh-label-create",
+        "scripts/nested/group/deploy.sh:raw-git-push-force",
+      ],
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("inline literal-ban allow comment exempts the named rule only", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "literal-ban-allow-"));
+  try {
+    await mkdir(path.join(root, ".github", "workflows"), { recursive: true });
+    await writeFile(
+      path.join(root, ".github", "workflows", "ok.yml"),
+      `name: Ok
+on: pull_request
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/cache@v6
+      - run: |
+          # literal-ban: allow workflow-shell-sleep bounded single backoff test
+          sleep 1
+          gh actions-lock --no-narrow --no-interactive
+          git push --force-with-lease=feat:abc origin feat
+`,
+    );
+    const { findings } = await scanRepository({ root, policy: POLICY, useGit: false });
+    assert.deepEqual(findings, []);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

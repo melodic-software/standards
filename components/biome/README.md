@@ -36,3 +36,9 @@ without breaking legacy baselines on existing synced consumers, layer
   ]
 }
 ```
+
+Fix `noExcessiveCognitiveComplexity` by extracting cohesive helper functions and
+early returns; fix `useMaxParams` by grouping co-traveling arguments into a
+named parameter object per
+[`standards/review/code-quality.md`](../../standards/review/code-quality.md#parameter-and-model-shape)
+rather than adding inline suppressions.

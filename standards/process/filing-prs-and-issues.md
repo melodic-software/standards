@@ -32,12 +32,14 @@ code spans):
   as "does not close #12": GitHub closes the issue anyway, and the gate reports it.
 - `No related issue: <reason>` when no issue applies. The reason is required.
 
+Keep the pull request body as a concise briefing (target `<=40` lines): lead with what changed and command-proof verification, link long logs rather than pasting them, and never start a line with a bare `#<n>` reference at column 0 (git strips `#`-led lines as comments in squash commit messages).
+
 Then fill these sections, as `## <name>` headings in this order, each with real content. Their
 guidance is the org PR template's:
 
 ### Summary
 
-What changes and why, in a sentence or two of problem context.
+What changes and why, in a sentence or two of problem context. Never open a line with a bare `#<n>` reference at column 0 (git strips `#`-led lines as comments in squash commit messages).
 
 ### Fix
 
@@ -45,11 +47,17 @@ The concrete change and how it addresses the problem.
 
 ### Verification
 
-How this was proven: the commands run and what they showed, or the manual check performed.
+Command-proof evidence: exact commands run and observed results for deterministic checks, plus any manual or person check performed. Link long logs instead of pasting them.
 
 ### Related
 
-Issues, PRs, or decision records this change touches without closing (one per line, e.g. `Refs: #<issue-number>`). This section must not be empty: if nothing applies, say so in a sentence. The no-issue escape goes on the body's first line, not in this section.
+Issues, PRs, or decision records this change touches without closing (one bullet per line, e.g. `- Refs: #<issue-number>` — never a bare `#<n>` at column 0). For split issues, add `Siblings: #<n>, #<m>` and a one-line linked-issue summary. This section must not be empty: if nothing applies, say so in a sentence. The no-issue escape goes on the body's first line, not in this section.
+
+Include these conditional sections only when they apply (omit unused headings rather than leaving them empty):
+
+- `## Loosened checks`: Include only when this PR relaxes, widens, or exempts a check, threshold, or gate. Name each loosened check, its scope, why it is safe, and its re-tightening trigger.
+- `## Follow-ups`: Include only when deferring non-blocking work: one bullet per follow-up with an explicit advisory marker and linked issue when filed.
+- `## Not verified`: Include only when a check, platform, or runtime surface could not be verified here. State what was skipped, why, and where it will be verified.
 
 The body contract is advisory: a miss draws a comment and the `needs-issue-linkage` label instead
 of a failed check, but it is expected. Draft from the repository's PR template, else the
@@ -72,8 +80,9 @@ A new issue opens with its `Work status` field unset, which is the triage floor:
 it. Never set a status such as `agent-ready` at filing, as a label or a field value; triage sets
 it.
 
-Write each field as a heading (`## <heading>` or `### <heading>`) followed by its answer. A required heading
-is never left empty or answered `_No response_`.
+Write each field as a heading (`## <heading>` or `### <heading>`) followed by its answer — including automated
+and bot-filed issues (never open a 0-heading issue body). A required heading is never left empty
+or answered `_No response_`.
 
 ### Bug Report
 
@@ -92,7 +101,7 @@ Report an unexpected problem or behavior. Form: `bug-report.yml`.
 Propose a new feature or enhancement. Form: `feature-request.yml`.
 
 - `User story` (required): Who benefits and why?
-- `Acceptance criteria` (required): How do we know this is done? One verifiable check per line.
+- `Acceptance criteria` (required): How do we know this is done? One verifiable, command-proof or observable check per line.
 - `Affected area / component` (optional): Which part of the project would this affect?
 
 ### Task
@@ -101,8 +110,8 @@ A chore, maintenance task, audit, or other housekeeping item. Form: `task.yml`.
 
 - `Context` (required): What surfaced this, and what leaving it costs.
 - `Proposed work` (required): The concrete next actions.
-- `Acceptance criteria` (required): One verifiable check per line.
-- `References` (optional): Rules, files, pull requests, or docs this relates to.
+- `Acceptance criteria` (required): One verifiable, command-proof or observable check per line.
+- `References` (optional): Rules, files, pull requests, split-issue links (`Part of #<n>`, `Siblings: #<n>`), or docs this relates to.
 
 ### Agent-Ready Work Item
 
@@ -113,7 +122,8 @@ Work written as an agent brief. Triage decides its type and whether it is agent-
 - `Current behavior` (required): What the code does today.
 - `Desired behavior` (required): What is true once this lands, edge cases and failure handling included. The end state, not edit instructions.
 - `Key interfaces` (optional): The types, signatures, config keys, or observable behaviors that change, named by contract rather than file path or line.
-- `Acceptance criteria` (required): Checks that each give a yes or no.
+- `Scope` (optional): For split issues: the one-line slice boundary (`Scope: <slice>`) and sibling links (`Siblings: #<n>`).
+- `Acceptance criteria` (required): Command-proof or observable pass/fail checks (name the command, test, or state that proves each check).
 - `Out of scope` (required): The neighboring code and features this change leaves as they are.
 
 ### Decomposed work item

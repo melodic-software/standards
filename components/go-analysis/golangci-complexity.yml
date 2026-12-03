@@ -1,0 +1,28 @@
+version: "2"
+
+linters:
+  default: none
+  enable:
+    - depguard
+    - errcheck
+    - gocyclo
+    - govet
+    - ineffassign
+    - nolintlint
+    - staticcheck
+    - unused
+  settings:
+    depguard:
+      rules:
+        main:
+          deny:
+            - pkg: io/ioutil
+              desc: Use os or io standard-library functions instead of deprecated io/ioutil.
+            - pkg: github.com/pkg/errors
+              desc: Use standard-library errors and fmt.Errorf("%w") instead of archived github.com/pkg/errors.
+    gocyclo:
+      min-complexity: 15
+    nolintlint:
+      allow-unused: false
+      require-explanation: true
+      require-specific: true

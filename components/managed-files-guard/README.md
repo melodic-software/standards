@@ -11,7 +11,10 @@ ADR-0007 assigned to a downstream hand-edit of a managed file
 binary, the fix path is always a standards change, and the guard is what
 makes a hand-edit visible before the next sync silently reverts it.
 
-Two files, one per `runner-policy` inventory, identical except for `runs-on`,
+Two files, one per `runner-policy` inventory, rendered from one unified
+parameterized template in
+[`distribution/render-workflow-callers.mjs`](../../distribution/render-workflow-callers.mjs)
+so they stay identical except for `runs-on`,
 the workflow `name:` (each is its destination
 [stem in Title Case](../github-actions-conventions/README.md#workflow-files))
 and their headers. Neither carries a `paths` filter, so the bytes change only when the
@@ -109,7 +112,11 @@ manifest at `standards-ref` (`sync-manifest.sh dest-paths`) and checks the
 pull request's changed files against them; on a `pull_request` run it reads
 those files from the pulls API and clones nothing, so a pull request that
 touches no managed file passes after a standards checkout and the manifest
-lookup. A repository that is not a manifest target passes as a no-op.
+lookup. `distribution/sync-manifest.sh dest-paths` serves default-manifest
+lookups from the committed zero-dependency `distribution/dest-paths.json` via
+`distribution/dest-paths.mjs` when `distribution/node_modules` is absent, so
+`check-managed-files` can skip `npm ci --prefix distribution` on unrelated pull
+requests. A repository that is not a manifest target passes as a no-op.
 
 Keep it that way: one file ships byte-identical to every target, so a filter
 would have to list the union of every receiving target's destinations, and

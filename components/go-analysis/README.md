@@ -24,6 +24,15 @@ second direct lane over the same packages. The [recorded A/B](analyzer-evaluatio
 one versioned invocation can enforce the exact reviewed set on both supported
 operating systems.
 
+For new Go modules and diff-ratcheted packages that enforce cyclomatic
+complexity (`gocyclo`, max 15) and import boundaries (`depguard`, with
+root-cause-fixing `desc` messages naming the owning replacement API) without
+breaking existing synced baselines, the `go-analysis` component also delivers
+[`golangci-complexity.yml`](golangci-complexity.yml) to
+`.github/standards/go-analysis/golangci-complexity.yml`. Fix `gocyclo` findings
+by extracting cohesive helper functions rather than adding `//nolint`; extend
+`depguard.rules` with package-layer deny entries naming the owning boundary API.
+
 Every `//nolint` directive names one or more specific linters and includes a
 non-empty reason, for example:
 

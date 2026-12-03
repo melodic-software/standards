@@ -34,11 +34,16 @@ body:
     attributes:
       label: Key interfaces
       description: The types, signatures, config keys, or observable behaviors that change, named by contract rather than file path or line.
+  - type: input
+    id: scope
+    attributes:
+      label: Scope
+      description: "For split issues: the one-line slice boundary (`Scope: <slice>`) and sibling links (`Siblings: #<n>`)."
   - type: textarea
     id: acceptance-criteria
     attributes:
       label: Acceptance criteria
-      description: Checks that each give a yes or no.
+      description: Command-proof or observable pass/fail checks (name the command, test, or state that proves each check).
       placeholder: "- [ ] ..."
     validations:
       required: true

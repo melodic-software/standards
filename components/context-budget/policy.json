@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "budgets": [
+    {
+      "id": "always-loaded-instructions",
+      "description": "Always-loaded root instruction files (AGENTS.md, CLAUDE.md) must stay compact and point to on-demand spokes.",
+      "globs": ["AGENTS.md", "CLAUDE.md"],
+      "maxBytes": 8192,
+      "maxLines": 200
+    },
+    {
+      "id": "ci-prompts",
+      "description": "CI lane prompt entrypoints must stay concise and link shared contracts rather than inlining them.",
+      "globs": [".github/prompts/*.md"],
+      "maxBytes": 3072,
+      "maxLines": 100
+    },
+    {
+      "id": "workflows",
+      "description": "GitHub Actions workflows should delegate heavy logic to scripts or reusable workflows rather than growing into monoliths.",
+      "globs": [".github/workflows/*.yml", ".github/workflows/*.yaml"],
+      "maxLines": 500
+    }
+  ]
+}

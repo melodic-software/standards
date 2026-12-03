@@ -10,7 +10,10 @@ the reusable reads from this repository's `main`
 `docs/conventions/source-control.yaml` names `melodic-software/standards` as its
 `standards_repository`.
 
-Two files, one per `runner-policy` inventory, identical except for
+Two files, one per `runner-policy` inventory, rendered from one unified
+parameterized template in
+[`distribution/render-workflow-callers.mjs`](../../distribution/render-workflow-callers.mjs)
+so they stay identical except for
 `with.runner`, the workflow `name:` (each is its destination
 [stem in Title Case](../github-actions-conventions/README.md#workflow-files))
 and their headers:

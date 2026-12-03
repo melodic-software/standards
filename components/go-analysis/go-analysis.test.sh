@@ -143,4 +143,22 @@ rc=$?
 assert_nonzero 'nolintlint: unused suppression fails' "$rc"
 assert_contains 'nolintlint: unused diagnostic is visible' "$out" '(nolintlint)'
 
+complexity_config="$root/components/go-analysis/golangci-complexity.yml"
+bad_complexity="$root/components/go-analysis/fixtures/bad/complexity"
+out="$(golangci-lint config verify --config "$complexity_config" 2>&1)"
+rc=$?
+assert_exit 'golangci-lint accepts the complexity/depguard v2 config' 0 "$rc"
+assert_silent 'complexity config verification has no diagnostics' "$out"
+
+(cd "$good" && golangci-lint run --config "$complexity_config" ./... >/dev/null 2>&1)
+rc=$?
+assert_exit 'golangci-lint complexity config: good fixture passes' 0 "$rc"
+
+out="$(cd "$bad_complexity" && golangci-lint run --config "$complexity_config" ./... 2>&1)"
+rc=$?
+assert_nonzero 'golangci-lint complexity config: gocyclo and depguard violations fail' "$rc"
+assert_contains 'golangci-lint complexity config: gocyclo diagnostic is visible' "$out" '(gocyclo)'
+assert_contains 'golangci-lint complexity config: depguard diagnostic is visible' "$out" '(depguard)'
+assert_contains 'golangci-lint complexity config: depguard names root-cause replacement' "$out" 'Use os or io standard-library functions'
+
 [[ $FAILED -eq 0 ]] || exit 1

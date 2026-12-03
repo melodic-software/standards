@@ -56,11 +56,53 @@ test("a section added to policy appears in the template with its guidance", () =
     withBody({
       requiredSections: ["Summary", "Risk"],
       sectionGuidance: { Summary: "one line", Risk: "first\nsecond" },
+      optionalSections: undefined,
+      optionalSectionGuidance: undefined,
     }),
   );
   assert.ok(
     text.endsWith("## Summary\n\n<!-- one line -->\n\n## Risk\n\n<!--\nfirst\nsecond\n-->\n"),
   );
+});
+
+test("optionalSectionGuidance keys must equal optionalSections and stay disjoint from requiredSections", () => {
+  const mismatch = validateInputs(
+    withBody({
+      optionalSections: ["Loosened checks", "Follow-ups"],
+      optionalSectionGuidance: { "Loosened checks": "why" },
+    }),
+  );
+  assert.equal(mismatch.length, 1);
+  assert.match(mismatch[0], /optionalSectionGuidance keys/);
+
+  const overlap = validateInputs(
+    withBody({
+      optionalSections: ["Summary"],
+      optionalSectionGuidance: { Summary: "dup" },
+    }),
+  );
+  assert.equal(overlap.length, 1);
+  assert.match(overlap[0], /overlaps body\.requiredSections/);
+});
+
+test("rendered template keeps conditional sections inside HTML comments so required headings stay exact", () => {
+  const text = renderTemplate(policy);
+  assert.match(text, /target <=40 lines/);
+  assert.match(text, /## Loosened checks/);
+  assert.match(text, /## Follow-ups/);
+  assert.match(text, /## Not verified/);
+  const uncommented = text.replace(/<!--[\s\S]*?-->/g, "");
+  const headings = [...uncommented.matchAll(/^## (.+)$/gm)].map((m) => m[1].trim());
+  assert.deepEqual(headings, policy.body.requiredSections);
+});
+
+test("rendered guide documents briefing posture, conditional sections, and bot-filed issue headings", () => {
+  const text = renderGuide(policy, contract);
+  assert.match(text, /target `<=40` lines/);
+  assert.match(text, /- `## Loosened checks`:/);
+  assert.match(text, /- `## Follow-ups`:/);
+  assert.match(text, /- `## Not verified`:/);
+  assert.match(text, /never open a 0-heading issue body/);
 });
 
 test("the guide gives each typed form its gh --type flag and each untyped one none", () => {

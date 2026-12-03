@@ -2,11 +2,10 @@ name: PR Automerge Dependabot
 
 # SYNC-MANAGED FILE: DO NOT EDIT IN THE CONSUMING REPOSITORY.
 # Source of truth: melodic-software/standards,
-# components/dependabot-automerge/dependabot-automerge-fleet.yml (the
-# `dependabot-automerge-fleet-caller` component in
-# distribution/sync-manifest.yml). Downstream edits are overwritten by the next
-# sync PR; change the component upstream, or move the component to
-# `locally-owned` in the manifest to customize.
+# components/dependabot-automerge/dependabot-automerge-fleet.yml (the `dependabot-automerge-fleet-caller`
+# component in distribution/sync-manifest.yml). Downstream edits are
+# overwritten by the next sync PR; change the component upstream, or move the
+# component to `locally-owned` in the manifest to customize.
 
 on:
   pull_request:
