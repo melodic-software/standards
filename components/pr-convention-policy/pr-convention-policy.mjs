@@ -229,9 +229,9 @@ export function validateBody(body, policy) {
     if (/^#\d+\b/u.test(line)) {
       findings.push(
         finding(
-          "bare-issue-heading",
+          "column-zero-issue-ref",
           "body",
-          "Line starts with a bare #<n> issue reference at column 0, which GitHub renders as an H1 heading; prefix it with a bullet or keyword (e.g. `- Refs: #<n>`).",
+          "Line starts with a bare #<n> issue reference at column 0 (git strips #-led lines as comments when editing squash commit messages); prefix it with a bullet or keyword (e.g. `- Refs: #<n>`).",
         ),
       );
       break;

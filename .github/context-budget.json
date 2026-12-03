@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "ratchets": {
     ".github/workflows/pr-require-checks.yml": {
-      "maxLines": 1020,
+      "maxLines": 993,
       "reason": "Multi-ecosystem component-contract matrix pending Wave 2.2/2.3 factory-checks.yml consolidation."
     }
   }

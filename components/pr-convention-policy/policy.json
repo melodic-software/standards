@@ -21,7 +21,7 @@
     "briefingMaxLines": 40,
     "requiredSections": ["Summary", "Fix", "Verification", "Related"],
     "sectionGuidance": {
-      "Summary": "What changes and why, in a sentence or two of problem context. Never open a line with a bare `#<n>` reference (GitHub renders it as an H1 heading).",
+      "Summary": "What changes and why, in a sentence or two of problem context. Never open a line with a bare `#<n>` reference at column 0 (git strips `#`-led lines as comments in squash commit messages).",
       "Fix": "The concrete change and how it addresses the problem.",
       "Verification": "Command-proof evidence: exact commands run and observed results for deterministic checks, plus any manual or person check performed. Link long logs instead of pasting them.",
       "Related": "Issues, PRs, or decision records this change touches without closing\n(one bullet per line, e.g. `- Refs: #<issue-number>` — never a bare `#<n>` at column 0).\nFor split issues, add `Siblings: #<n>, #<m>` and a one-line linked-issue summary.\nThis section must not be empty: if nothing applies, say so in a sentence.\nThe no-issue escape goes on the body's first line, not in this section."

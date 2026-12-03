@@ -32,14 +32,14 @@ code spans):
   as "does not close #12": GitHub closes the issue anyway, and the gate reports it.
 - `No related issue: <reason>` when no issue applies. The reason is required.
 
-Keep the pull request body as a concise briefing (target `<=40` lines): lead with what changed and command-proof verification, link long logs rather than pasting them, and never start a line with a bare `#<n>` issue reference (GitHub renders it as an H1 heading).
+Keep the pull request body as a concise briefing (target `<=40` lines): lead with what changed and command-proof verification, link long logs rather than pasting them, and never start a line with a bare `#<n>` reference at column 0 (git strips `#`-led lines as comments in squash commit messages).
 
 Then fill these sections, as `## <name>` headings in this order, each with real content. Their
 guidance is the org PR template's:
 
 ### Summary
 
-What changes and why, in a sentence or two of problem context. Never open a line with a bare `#<n>` reference (GitHub renders it as an H1 heading).
+What changes and why, in a sentence or two of problem context. Never open a line with a bare `#<n>` reference at column 0 (git strips `#`-led lines as comments in squash commit messages).
 
 ### Fix
 
@@ -52,6 +52,7 @@ Command-proof evidence: exact commands run and observed results for deterministi
 ### Related
 
 Issues, PRs, or decision records this change touches without closing (one bullet per line, e.g. `- Refs: #<issue-number>` — never a bare `#<n>` at column 0). For split issues, add `Siblings: #<n>, #<m>` and a one-line linked-issue summary. This section must not be empty: if nothing applies, say so in a sentence. The no-issue escape goes on the body's first line, not in this section.
+
 Include these conditional sections only when they apply (omit unused headings rather than leaving them empty):
 
 - `## Loosened checks`: Include only when this PR relaxes, widens, or exempts a check, threshold, or gate. Name each loosened check, its scope, why it is safe, and its re-tightening trigger.

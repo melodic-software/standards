@@ -70,6 +70,7 @@ test("globstar matchers cover composite actions and nested scripts", async () =>
   try {
     await mkdir(path.join(root, ".github", "actions", "cache-step"), { recursive: true });
     await mkdir(path.join(root, "scripts", "nested", "group"), { recursive: true });
+    await mkdir(path.join(root, ".github", "scripts", "area"), { recursive: true });
     await writeFile(
       path.join(root, ".github", "actions", "cache-step", "action.yml"),
       `name: Cache Step\nruns:\n  using: composite\n  steps:\n    - uses: actions/cache@v4\n`,
@@ -78,11 +79,16 @@ test("globstar matchers cover composite actions and nested scripts", async () =>
       path.join(root, "scripts", "nested", "group", "deploy.sh"),
       `#!/usr/bin/env bash\ngit push --force origin main\n`,
     );
+    await writeFile(
+      path.join(root, ".github", "scripts", "area", "labels.sh"),
+      `#!/usr/bin/env bash\ngh label create temp\n`,
+    );
     const { findings } = await scanRepository({ root, policy: POLICY, useGit: false });
     assert.deepEqual(
       findings.map((item) => `${item.file}:${item.rule}`).sort((a, b) => a.localeCompare(b)),
       [
         ".github/actions/cache-step/action.yml:actions-cache-downgrade",
+        ".github/scripts/area/labels.sh:adhoc-gh-label-create",
         "scripts/nested/group/deploy.sh:raw-git-push-force",
       ],
     );

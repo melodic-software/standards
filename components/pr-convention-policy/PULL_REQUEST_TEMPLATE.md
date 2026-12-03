@@ -23,12 +23,13 @@ this one are stripped before validation, so an untouched template is reported
 as missing every section rather than passing vacuously.
 Keep the filled body concise (target <=40 lines): lead with what changed and
 command-proof verification; link long logs instead of pasting them. Never start
-a line with a bare `#<n>` reference (GitHub renders it as an H1 heading).
+a line with a bare `#<n>` reference at column 0 (git strips `#`-led lines as
+comments in squash commit messages).
 -->
 
 ## Summary
 
-<!-- What changes and why, in a sentence or two of problem context. Never open a line with a bare `#<n>` reference (GitHub renders it as an H1 heading). -->
+<!-- What changes and why, in a sentence or two of problem context. Never open a line with a bare `#<n>` reference at column 0 (git strips `#`-led lines as comments in squash commit messages). -->
 
 ## Fix
 
