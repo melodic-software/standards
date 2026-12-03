@@ -13,13 +13,22 @@ const COMMENT_LINE_RE = /^\s*(?:#|\/\/|\/\*|\*)/;
 const ALLOW_MARKER_RE = /literal-ban:[ \t]*allow[ \t]+([a-z0-9-]+)[ \t]+(\S[^\n]*)/i;
 
 function globToRegExp(glob) {
-  const escaped = glob
-    .replace(/[.+^${}()|[\]\\]/g, "\\$&")
-    .replace(/\*\*\//g, "(?:.+/)?")
-    .replace(/\*\*/g, ".*")
-    .replace(/\*/g, "[^/]*")
-    .replace(/\?/g, "[^/]");
-  return new RegExp(`^${escaped}$`);
+  const pattern = glob.replace(/\*\*\/|\*\*|\*|\?|[.+^${}()|[\]\\]/g, (token) => {
+    if (token === "**/") {
+      return "(?:.*/)?";
+    }
+    if (token === "**") {
+      return ".*";
+    }
+    if (token === "*") {
+      return "[^/]*";
+    }
+    if (token === "?") {
+      return "[^/]";
+    }
+    return `\\${token}`;
+  });
+  return new RegExp(`^${pattern}$`);
 }
 
 export function validatePolicy(policy, location = "policy") {

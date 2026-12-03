@@ -65,6 +65,32 @@ body:
   }
 });
 
+test("globstar matchers cover composite actions and nested scripts", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "literal-ban-globstar-"));
+  try {
+    await mkdir(path.join(root, ".github", "actions", "cache-step"), { recursive: true });
+    await mkdir(path.join(root, "scripts", "nested", "group"), { recursive: true });
+    await writeFile(
+      path.join(root, ".github", "actions", "cache-step", "action.yml"),
+      `name: Cache Step\nruns:\n  using: composite\n  steps:\n    - uses: actions/cache@v4\n`,
+    );
+    await writeFile(
+      path.join(root, "scripts", "nested", "group", "deploy.sh"),
+      `#!/usr/bin/env bash\ngit push --force origin main\n`,
+    );
+    const { findings } = await scanRepository({ root, policy: POLICY, useGit: false });
+    assert.deepEqual(
+      findings.map((item) => `${item.file}:${item.rule}`).sort((a, b) => a.localeCompare(b)),
+      [
+        ".github/actions/cache-step/action.yml:actions-cache-downgrade",
+        "scripts/nested/group/deploy.sh:raw-git-push-force",
+      ],
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("inline literal-ban allow comment exempts the named rule only", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "literal-ban-allow-"));
   try {

@@ -90,3 +90,48 @@ test("ratchets without a reason fail closed", () => {
     /non-empty reason/,
   );
 });
+
+test("non-numeric, negative, or fractional ceilings fail closed in config and policy", () => {
+  for (const bad of [
+    { maxBytes: "unlimited", reason: "bypass" },
+    { maxLines: -1, reason: "negative" },
+    { maxLines: 12.5, reason: "fractional" },
+    { maxBytes: null, reason: "null" },
+    { maxBytes: Number.POSITIVE_INFINITY, reason: "infinity" },
+  ]) {
+    assert.throws(
+      () =>
+        validateConfig({
+          schemaVersion: 1,
+          ratchets: { ".github/workflows/legacy.yml": bad },
+        }),
+      /must be a non-negative integer/,
+    );
+  }
+  assert.throws(
+    () =>
+      validatePolicy({
+        schemaVersion: 1,
+        budgets: [{ id: "bad", globs: ["**/*.md"], maxBytes: "100" }],
+      }),
+    /must be a non-negative integer/,
+  );
+});
+
+test("globstar patterns match nested files", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "context-budget-globstar-"));
+  try {
+    await mkdir(path.join(root, "docs", "nested", "deep"), { recursive: true });
+    await writeFile(path.join(root, "docs", "nested", "deep", "guide.md"), "1234567890\n");
+    const customPolicy = validatePolicy({
+      schemaVersion: 1,
+      budgets: [{ id: "nested-docs", globs: ["docs/**/*.md"], maxBytes: 5 }],
+    });
+    const result = await scanRepository({ root, policy: customPolicy, useGit: false });
+    assert.equal(result.filesChecked, 1);
+    assert.equal(result.findings.length, 1);
+    assert.equal(result.findings[0].file, "docs/nested/deep/guide.md");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

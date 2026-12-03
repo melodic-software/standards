@@ -12,13 +12,38 @@ export const DEFAULT_POLICY_PATH = path.join(MODULE_DIRECTORY, "policy.json");
 const DEFAULT_CONFIG_REL = ".github/context-budget.json";
 
 function globToRegExp(glob) {
-  const escaped = glob
-    .replace(/[.+^${}()|[\]\\]/g, "\\$&")
-    .replace(/\*\*\//g, "(?:.+/)?")
-    .replace(/\*\*/g, ".*")
-    .replace(/\*/g, "[^/]*")
-    .replace(/\?/g, "[^/]");
-  return new RegExp(`^${escaped}$`);
+  const pattern = glob.replace(/\*\*\/|\*\*|\*|\?|[.+^${}()|[\]\\]/g, (token) => {
+    if (token === "**/") {
+      return "(?:.*/)?";
+    }
+    if (token === "**") {
+      return ".*";
+    }
+    if (token === "*") {
+      return "[^/]*";
+    }
+    if (token === "?") {
+      return "[^/]";
+    }
+    return `\\${token}`;
+  });
+  return new RegExp(`^${pattern}$`);
+}
+
+function isValidCeiling(value) {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0;
+}
+
+function validateCeilings(entry, location) {
+  if (entry.maxBytes === undefined && entry.maxLines === undefined) {
+    throw new Error(`${location} must include maxBytes or maxLines`);
+  }
+  if (entry.maxBytes !== undefined && !isValidCeiling(entry.maxBytes)) {
+    throw new Error(`${location}.maxBytes must be a non-negative integer`);
+  }
+  if (entry.maxLines !== undefined && !isValidCeiling(entry.maxLines)) {
+    throw new Error(`${location}.maxLines must be a non-negative integer`);
+  }
 }
 
 function countLines(text) {
@@ -41,14 +66,17 @@ export function validatePolicy(policy, location = "policy") {
   }
   for (const budget of policy.budgets) {
     if (
+      budget === null ||
+      typeof budget !== "object" ||
       typeof budget.id !== "string" ||
       budget.id.length === 0 ||
       !Array.isArray(budget.globs) ||
       budget.globs.length === 0 ||
-      (budget.maxBytes === undefined && budget.maxLines === undefined)
+      !budget.globs.every((glob) => typeof glob === "string" && glob.length > 0)
     ) {
       throw new Error(`${location} contains an invalid budget entry`);
     }
+    validateCeilings(budget, `${location}.budgets["${budget.id}"]`);
   }
   return policy;
 }
@@ -66,13 +94,13 @@ export function validateConfig(config, location = "config") {
       entry === null ||
       typeof entry !== "object" ||
       typeof entry.reason !== "string" ||
-      entry.reason.trim().length === 0 ||
-      (entry.maxBytes === undefined && entry.maxLines === undefined)
+      entry.reason.trim().length === 0
     ) {
       throw new Error(
         `${location}.ratchets["${file}"] must include maxBytes or maxLines and a non-empty reason`,
       );
     }
+    validateCeilings(entry, `${location}.ratchets["${file}"]`);
   }
   return { schemaVersion: 1, ratchets };
 }
