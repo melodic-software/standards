@@ -12,6 +12,8 @@ The [label naming grammar](https://github.com/melodic-software/standards/blob/ma
 
 **Open issues conform; closed ones stay.** Retitle an open issue that breaks this rule, unless automation finds that issue by its exact title. Closed issues are not backfilled.
 
+**Per-repository overrides.** Every organization and personal-account repository follows this rule by default; personal repositories have no native Issue Types, so they keep plain titles and express the type axis through labels (see "The type axis" below). A repository that needs a deliberate divergence records it in its own `AGENTS.md`—naming the title pattern, scope, and why structured metadata does not cover it—and links back to this section. Drift is caught at triage and review rather than by a hard CI gate on free-text issue titles.
+
 ## Filing an issue
 
 Every issue meets one rule, whether a person, an agent session or a bot workflow files it:

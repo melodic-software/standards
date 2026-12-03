@@ -93,7 +93,7 @@ to neither token, as in `maintenance-audit-code-review-rules`.
 When either check finds something in a repository, or zizmor runs degraded
 (the action's `result` output is `degraded`), the `File Issues` job opens
 one issue in that repository, or reopens and updates the one it opened before
-(found by title and a hidden body marker), linking the failing job. Its App
+(found by its leading hidden body marker), linking the failing job. Its App
 token holds `issues: write` on the flagged repositories only. A clone, token or
 tool error (`result` is `error`, or `sweep.sh` exits 2) fails the run without
 an issue, and a flagged repository outside the App installation gets an error

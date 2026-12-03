@@ -230,11 +230,11 @@ jobs:
             local repository="melodic-software/$1" body existing number state
             body="$(printf '%s\nOn the default branch of this repository, the daily [zizmor sweep](https://github.com/melodic-software/standards/blob/main/components/zizmor/README.md#fleet-sweep) failed at: %s.\n\nThe error lines are in the latest failing job: %s\n' \
               "$marker" "$2" "$3")"
-            existing="$(gh api -X GET search/issues -f q="repo:$repository is:issue in:title \"$title\"" --jq '.items' |
-              jq -r --arg title "$title" --arg marker "$marker" \
-                'map(select(.title == $title and ((.body // "") | contains($marker))))[0] // empty | "\(.number) \(.state)"')" || return
+            existing="$(gh api -X GET search/issues -f q="repo:$repository is:issue in:body \"$marker\"" --jq '.items' |
+              jq -r --arg marker "$marker" \
+                'map(select((.body // "") | startswith($marker + "\n") or startswith($marker + "\r\n")))[0] // empty | "\(.number) \(.state)"')" || return
             if [[ -z "$existing" ]]; then
-              gh issue create -R "$repository" --title "$title" --body "$body"
+              gh issue create -R "$repository" --type Bug --title "$title" --body "$body"
               return
             fi
             read -r number state <<<"$existing"
