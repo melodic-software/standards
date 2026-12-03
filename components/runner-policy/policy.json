@@ -159,6 +159,7 @@
       "allowedInputs": [
         "runner",
         "lane",
+        "engine",
         "publish",
         "role",
         "model-args",
