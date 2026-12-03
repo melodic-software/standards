@@ -242,6 +242,24 @@ done
 
 # Repository sessions without user-scope dotfiles still need the deny floor, so .claude/settings.json
 # mirrors claudePermissions.deny verbatim: https://github.com/melodic-software/standards/issues/1219
+require_rows deny 'missing audited baseline rule' \
+  'Read(.env)' \
+  'Read(.env.*)' \
+  'Read(secrets/**)' \
+  'Read(**/*.key)' \
+  'Read(**/*.pem)' \
+  'Read(**/id_rsa)' \
+  'Bash(git push --force *)' \
+  'Bash(git push --force)' \
+  'Bash(git push -f *)' \
+  'Bash(git push -f)' \
+  'Bash(git reset --hard *)' \
+  'Bash(git reset --hard)' \
+  'Bash(git clean -f *)' \
+  'Bash(git clean -f)' \
+  'Bash(git clean -fd *)' \
+  'Bash(git clean -fd)'
+
 repo_settings=".claude/settings.json"
 missing_in_repo_settings="$(jq -r --slurpfile floor "$config" '
   (.permissions.deny // []) as $actual
