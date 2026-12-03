@@ -8,6 +8,7 @@ import test from "node:test";
 import {
   classifyCodePoint,
   formatFinding,
+  listGitBinaryPaths,
   parseNullDelimitedPaths,
   scanFiles,
   scanText,
@@ -51,7 +52,7 @@ test("scanText allows normal ASCII, accented UTF-8, and standard symbols", () =>
   assert.deepEqual(scanText(clean, "README.md"), []);
 });
 
-test("scanFiles catches NUL-byte, invalid-UTF-8, and UTF-16 poisoned text files while skipping known and unlisted binaries", async () => {
+test("scanFiles catches NUL-byte, invalid-UTF-8, .cursorrules, unlisted non-UTF-8, and UTF-16 payloads while skipping declared binaries", async () => {
   const dir = await mkdtemp(path.join(tmpdir(), "bidi-unicode-test-"));
   try {
     const poisoned = Buffer.concat([
@@ -68,15 +69,25 @@ test("scanFiles catches NUL-byte, invalid-UTF-8, and UTF-16 poisoned text files 
 
     const invalidUtf8Poisoned = Buffer.concat([
       Buffer.from("safe", "utf8"),
-      Buffer.from([0xff, 0xfe]),
-      Buffer.from("\u202e", "utf8"),
+      Buffer.from([0xff]),
+      Buffer.from(String.fromCodePoint(0xe0041), "utf8"),
     ]);
-    await writeFile(path.join(dir, "CLAUDE.md"), invalidUtf8Poisoned);
-    const invalidUtf8Findings = await scanFiles(dir, ["CLAUDE.md"]);
+    await writeFile(path.join(dir, ".cursorrules"), invalidUtf8Poisoned);
+    const cursorRulesFindings = await scanFiles(dir, [".cursorrules"], {
+      gitBinaryPaths: new Set([".cursorrules"]),
+    });
     assert.deepEqual(
-      invalidUtf8Findings.map((finding) => finding.codePoint),
-      ["U+202E"],
+      cursorRulesFindings.map((finding) => finding.codePoint),
+      ["U+E0041"],
     );
+
+    await writeFile(path.join(dir, "mystery.unlisted"), invalidUtf8Poisoned);
+    const unlistedFindings = await scanFiles(dir, ["mystery.unlisted"]);
+    assert.deepEqual(
+      unlistedFindings.map((finding) => finding.category),
+      ["unicode-tag", "unclassified-non-utf8"],
+    );
+    assert.match(formatFinding(unlistedFindings[1]), /unclassified-non-utf8/);
 
     const utf16le = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from("hi\u202e", "utf16le")]);
     await writeFile(path.join(dir, "utf16le.md"), utf16le);
@@ -108,9 +119,32 @@ test("scanFiles catches NUL-byte, invalid-UTF-8, and UTF-16 poisoned text files 
     await writeFile(path.join(dir, "gradle-wrapper.jar"), binaryBlob);
     await writeFile(path.join(dir, "artifact.unlistedbin"), binaryBlob);
     assert.deepEqual(
-      await scanFiles(dir, ["logo.png", "gradle-wrapper.jar", "artifact.unlistedbin"]),
+      await scanFiles(dir, ["logo.png", "gradle-wrapper.jar", "artifact.unlistedbin"], {
+        gitBinaryPaths: new Set(["artifact.unlistedbin"]),
+      }),
       [],
     );
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("listGitBinaryPaths honors .gitattributes binary for unlisted extensions but never exempts known text paths", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "bidi-unicode-gitattr-"));
+  try {
+    assert.equal(spawnSync("git", ["-C", dir, "init", "-q"]).status, 0);
+    await writeFile(
+      path.join(dir, ".gitattributes"),
+      "* text=auto\n*.unlistedbin binary\nAGENTS.md binary\n.cursorrules binary\n",
+      "utf8",
+    );
+    const binaries = listGitBinaryPaths(dir, [
+      "artifact.unlistedbin",
+      "AGENTS.md",
+      ".cursorrules",
+      "plain.unknown",
+    ]);
+    assert.deepEqual([...binaries], ["artifact.unlistedbin"]);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

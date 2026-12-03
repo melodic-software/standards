@@ -98,19 +98,29 @@ const BINARY_EXTENSIONS = new Set([
 
 const TEXT_EXTENSIONS = new Set([
   ".adoc",
+  ".ascx",
+  ".ashx",
+  ".asmx",
+  ".aspx",
   ".astro",
   ".bash",
   ".bat",
+  ".bib",
   ".bicep",
   ".c",
   ".cc",
   ".cfg",
   ".cjs",
+  ".clj",
+  ".cljs",
   ".cmake",
   ".cmd",
+  ".code-workspace",
   ".conf",
+  ".config",
   ".cpp",
   ".cs",
+  ".cshtml",
   ".csproj",
   ".css",
   ".csv",
@@ -122,7 +132,12 @@ const TEXT_EXTENSIONS = new Set([
   ".diff",
   ".dockerfile",
   ".ejs",
+  ".elm",
   ".env",
+  ".erb",
+  ".erl",
+  ".ex",
+  ".exs",
   ".fish",
   ".fs",
   ".fsproj",
@@ -137,10 +152,14 @@ const TEXT_EXTENSIONS = new Set([
   ".hcl",
   ".hh",
   ".hpp",
+  ".hrl",
+  ".hs",
   ".htm",
   ".html",
+  ".http",
   ".hxx",
   ".ini",
+  ".ipynb",
   ".j2",
   ".java",
   ".jinja",
@@ -159,19 +178,27 @@ const TEXT_EXTENSIONS = new Set([
   ".lua",
   ".m",
   ".markdown",
+  ".master",
   ".md",
   ".mdc",
   ".mdx",
   ".mjs",
   ".mk",
+  ".ml",
+  ".mli",
   ".mm",
   ".mod",
   ".mts",
   ".mustache",
+  ".nim",
   ".nix",
+  ".nuspec",
+  ".org",
   ".patch",
+  ".pbxproj",
   ".php",
   ".pl",
+  ".plist",
   ".pm",
   ".prompt",
   ".properties",
@@ -184,12 +211,15 @@ const TEXT_EXTENSIONS = new Set([
   ".pyi",
   ".r",
   ".rake",
+  ".razor",
   ".rb",
   ".rego",
+  ".resx",
   ".rs",
   ".rst",
   ".rules",
   ".sass",
+  ".sbt",
   ".scala",
   ".scss",
   ".sh",
@@ -197,10 +227,12 @@ const TEXT_EXTENSIONS = new Set([
   ".slnx",
   ".sql",
   ".sum",
+  ".sv",
   ".svelte",
   ".svg",
   ".swift",
   ".targets",
+  ".tex",
   ".tf",
   ".tfvars",
   ".tmpl",
@@ -209,18 +241,32 @@ const TEXT_EXTENSIONS = new Set([
   ".tsv",
   ".tsx",
   ".txt",
+  ".v",
   ".vb",
+  ".vbhtml",
   ".vbproj",
+  ".vhd",
+  ".vhdl",
   ".vue",
+  ".wiki",
+  ".wxs",
+  ".xaml",
+  ".xcconfig",
   ".xml",
   ".xsd",
   ".xsl",
   ".yaml",
   ".yml",
+  ".zig",
   ".zsh",
 ]);
 
 const TEXT_BASENAMES = new Set([
+  ".aiderignore",
+  ".clineignore",
+  ".clinerules",
+  ".cursorignore",
+  ".cursorrules",
   ".dockerignore",
   ".editorconfig",
   ".env",
@@ -237,6 +283,7 @@ const TEXT_BASENAMES = new Set([
   ".python-version",
   ".ruby-version",
   ".tool-versions",
+  ".windsurfrules",
   "agents",
   "authors",
   "brewfile",
@@ -295,22 +342,6 @@ export function isKnownTextPath(filePath) {
   return TEXT_BASENAMES.has(path.basename(filePath).toLowerCase());
 }
 
-export function shouldSkipAsBinary(filePath, buffer) {
-  if (BINARY_EXTENSIONS.has(path.extname(filePath).toLowerCase())) {
-    return true;
-  }
-  if (isKnownTextPath(filePath)) {
-    return false;
-  }
-  if (buffer.length >= 2 && buffer[0] === 0x23 && buffer[1] === 0x21) {
-    return false;
-  }
-  if (hasUtf16Bom(buffer) && buffer.length % 2 === 0) {
-    return false;
-  }
-  return !isValidUtf8(buffer);
-}
-
 export function decodeBuffer(buffer) {
   if (buffer.length >= 2 && buffer[0] === 0xff && buffer[1] === 0xfe) {
     const evenLength = buffer.length - (buffer.length % 2);
@@ -354,10 +385,15 @@ export function scanText(text, filePath) {
   return findings;
 }
 
-export async function scanFiles(root, relativePaths) {
+export async function scanFiles(root, relativePaths, options = {}) {
+  const gitBinaryPaths = options.gitBinaryPaths ?? new Set();
   const findings = [];
   for (const relPath of relativePaths) {
     if (BINARY_EXTENSIONS.has(path.extname(relPath).toLowerCase())) {
+      continue;
+    }
+    const knownText = isKnownTextPath(relPath);
+    if (!knownText && gitBinaryPaths.has(relPath)) {
       continue;
     }
     const fullPath = path.resolve(root, relPath);
@@ -366,10 +402,16 @@ export async function scanFiles(root, relativePaths) {
       continue;
     }
     const buffer = await readFile(fullPath);
-    if (shouldSkipAsBinary(relPath, buffer)) {
-      continue;
-    }
     findings.push(...scanText(decodeBuffer(buffer), relPath));
+    if (!knownText && !hasUtf16Bom(buffer) && !isValidUtf8(buffer)) {
+      findings.push({
+        file: relPath,
+        line: 1,
+        column: 1,
+        codePoint: "non-UTF-8",
+        category: "unclassified-non-utf8",
+      });
+    }
   }
   return findings;
 }
@@ -396,6 +438,37 @@ export function parseNullDelimitedPaths(buffer) {
   return paths;
 }
 
+export function listGitBinaryPaths(root, relativePaths) {
+  const candidates = relativePaths.filter(
+    (relPath) =>
+      !BINARY_EXTENSIONS.has(path.extname(relPath).toLowerCase()) && !isKnownTextPath(relPath),
+  );
+  if (candidates.length === 0) {
+    return new Set();
+  }
+  const output = execFileSync("git", ["-C", root, "check-attr", "-z", "--stdin", "text"], {
+    input: Buffer.from(`${candidates.join("\0")}\0`, "utf8"),
+    encoding: "buffer",
+    maxBuffer: 32 * 1024 * 1024,
+  });
+  const tokens = parseNullDelimitedPaths(output);
+  const binaryPaths = new Set();
+  for (let i = 0; i + 2 < tokens.length; i += 3) {
+    if (tokens[i + 1] === "text" && tokens[i + 2] === "unset") {
+      binaryPaths.add(tokens[i]);
+    }
+  }
+  return binaryPaths;
+}
+
+function tryListGitBinaryPaths(root, relativePaths) {
+  try {
+    return listGitBinaryPaths(root, relativePaths);
+  } catch {
+    return new Set();
+  }
+}
+
 function listTrackedFiles(root) {
   const output = execFileSync("git", ["-C", root, "ls-files", "-z"], {
     encoding: "buffer",
@@ -405,6 +478,9 @@ function listTrackedFiles(root) {
 }
 
 export function formatFinding(finding) {
+  if (finding.category === "unclassified-non-utf8") {
+    return `${finding.file}:${finding.line}:${finding.column} ${finding.codePoint} (${finding.category}): file is not valid UTF-8 and not declared binary; fix encoding, mark binary in .gitattributes, or add extension to BINARY_EXTENSIONS`;
+  }
   return `${finding.file}:${finding.line}:${finding.column} ${finding.codePoint} (${finding.category}): remove invisible or bidirectional Unicode character (MITRE ATLAS AML.CS0041)`;
 }
 
@@ -425,7 +501,11 @@ async function main(argv) {
     explicitFiles.push(argv[i]);
   }
   const files = explicitFiles.length > 0 ? explicitFiles : listTrackedFiles(root);
-  const findings = await scanFiles(root, files);
+  const gitBinaryPaths =
+    explicitFiles.length === 0
+      ? listGitBinaryPaths(root, files)
+      : tryListGitBinaryPaths(root, files);
+  const findings = await scanFiles(root, files, { gitBinaryPaths });
   for (const finding of findings) {
     process.stderr.write(`${formatFinding(finding)}\n`);
   }
