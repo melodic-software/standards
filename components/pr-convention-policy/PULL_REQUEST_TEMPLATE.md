@@ -21,11 +21,14 @@ the exact rule it applied and is authoritative over this comment.
 Every `##` section below must be filled with real content. HTML comments like
 this one are stripped before validation, so an untouched template is reported
 as missing every section rather than passing vacuously.
+Keep the filled body concise (target <=40 lines): lead with what changed and
+command-proof verification; link long logs instead of pasting them. Never start
+a line with a bare `#<n>` reference (GitHub renders it as an H1 heading).
 -->
 
 ## Summary
 
-<!-- What changes and why, in a sentence or two of problem context. -->
+<!-- What changes and why, in a sentence or two of problem context. Never open a line with a bare `#<n>` reference (GitHub renders it as an H1 heading). -->
 
 ## Fix
 
@@ -33,13 +36,29 @@ as missing every section rather than passing vacuously.
 
 ## Verification
 
-<!-- How this was proven: the commands run and what they showed, or the manual check performed. -->
+<!-- Command-proof evidence: exact commands run and observed results for deterministic checks, plus any manual or person check performed. Link long logs instead of pasting them. -->
 
 ## Related
 
 <!--
 Issues, PRs, or decision records this change touches without closing
-(one per line, e.g. `Refs: #<issue-number>`). This section must not be empty:
-if nothing applies, say so in a sentence. The no-issue escape goes on the body's
-first line, not in this section.
+(one bullet per line, e.g. `- Refs: #<issue-number>` — never a bare `#<n>` at column 0).
+For split issues, add `Siblings: #<n>, #<m>` and a one-line linked-issue summary.
+This section must not be empty: if nothing applies, say so in a sentence.
+The no-issue escape goes on the body's first line, not in this section.
+-->
+
+<!--
+Optional sections (uncomment and include only when applicable):
+
+## Loosened checks
+Include only when this PR relaxes, widens, or exempts a check, threshold, or gate.
+Name each loosened check, its scope, why it is safe, and its re-tightening trigger.
+
+## Follow-ups
+Include only when deferring non-blocking work: one bullet per follow-up with an explicit advisory marker and linked issue when filed.
+
+## Not verified
+Include only when a check, platform, or runtime surface could not be verified here.
+State what was skipped, why, and where it will be verified.
 -->

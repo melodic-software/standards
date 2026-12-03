@@ -1,0 +1,235 @@
+#!/usr/bin/env node
+
+import { execFileSync } from "node:child_process";
+import { lstat, readdir, readFile } from "node:fs/promises";
+import path from "node:path";
+import process from "node:process";
+import { pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
+
+const MODULE_DIRECTORY = import.meta.dirname;
+export const DEFAULT_POLICY_PATH = path.join(MODULE_DIRECTORY, "policy.json");
+const COMMENT_LINE_RE = /^\s*(?:#|\/\/|\/\*|\*)/;
+const ALLOW_MARKER_RE = /literal-ban:[ \t]*allow[ \t]+([a-z0-9-]+)[ \t]+(\S[^\n]*)/i;
+
+function globToRegExp(glob) {
+  const escaped = glob
+    .replace(/[.+^${}()|[\]\\]/g, "\\$&")
+    .replace(/\*\*\//g, "(?:.+/)?")
+    .replace(/\*\*/g, ".*")
+    .replace(/\*/g, "[^/]*")
+    .replace(/\?/g, "[^/]");
+  return new RegExp(`^${escaped}$`);
+}
+
+export function validatePolicy(policy, location = "policy") {
+  if (
+    policy === null ||
+    typeof policy !== "object" ||
+    policy.schemaVersion !== 1 ||
+    !Array.isArray(policy.rules) ||
+    policy.rules.length === 0
+  ) {
+    throw new Error(`${location} must be an object with schemaVersion 1 and non-empty rules`);
+  }
+  const seen = new Set();
+  for (const rule of policy.rules) {
+    if (
+      typeof rule.id !== "string" ||
+      !/^[a-z0-9-]+$/.test(rule.id) ||
+      seen.has(rule.id) ||
+      !["content", "path"].includes(rule.target) ||
+      typeof rule.pattern !== "string" ||
+      !Array.isArray(rule.pathGlobs) ||
+      rule.pathGlobs.length === 0 ||
+      typeof rule.message !== "string" ||
+      typeof rule.fixGuidance !== "string" ||
+      typeof rule.sourceStandard !== "string"
+    ) {
+      throw new Error(`${location} contains an invalid rule entry: ${JSON.stringify(rule?.id)}`);
+    }
+    seen.add(rule.id);
+    new RegExp(rule.pattern, rule.flags ?? "");
+  }
+  return policy;
+}
+
+function isRuleAllowed(lines, index, ruleId) {
+  for (const candidate of [lines[index], index > 0 ? lines[index - 1] : ""]) {
+    const match = ALLOW_MARKER_RE.exec(candidate ?? "");
+    if (match && match[1].toLowerCase() === ruleId.toLowerCase()) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function compileRules(policy) {
+  return policy.rules.map((rule) => ({
+    ...rule,
+    regex: new RegExp(rule.pattern, rule.flags ?? ""),
+    pathMatchers: rule.pathGlobs.map(globToRegExp),
+    excludeMatchers: (rule.excludeGlobs ?? []).map(globToRegExp),
+  }));
+}
+
+export function scanFileContent(text, rel, compiledRules) {
+  const findings = [];
+  const lines = text.split(/\r?\n/);
+
+  for (const rule of compiledRules) {
+    if (rule.target !== "content") {
+      continue;
+    }
+    for (let index = 0; index < lines.length; index += 1) {
+      const line = lines[index];
+      if (COMMENT_LINE_RE.test(line) || isRuleAllowed(lines, index, rule.id)) {
+        continue;
+      }
+      if (rule.regex.test(line)) {
+        findings.push({
+          rule: rule.id,
+          file: rel,
+          line: index + 1,
+          message: `${rule.message} Fix: ${rule.fixGuidance}`,
+          sourceStandard: rule.sourceStandard,
+        });
+      }
+    }
+  }
+
+  return findings;
+}
+
+async function listTrackedFiles(root, { useGit = true } = {}) {
+  if (useGit) {
+    try {
+      const stdout = execFileSync("git", ["-C", root, "ls-files", "-z"], { encoding: "utf8" });
+      return stdout
+        .split("\0")
+        .filter((entry) => entry.length > 0)
+        .sort((a, b) => a.localeCompare(b));
+    } catch {
+      return walkTrackedFiles(root);
+    }
+  }
+  return walkTrackedFiles(root);
+}
+
+async function walkTrackedFiles(root) {
+  const results = [];
+  async function walk(dir) {
+    const entries = await readdir(dir, { withFileTypes: true });
+    for (const entry of entries) {
+      if (entry.name === ".git" || entry.name === "node_modules") {
+        continue;
+      }
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        await walk(full);
+      } else if (entry.isFile()) {
+        results.push(path.relative(root, full).split(path.sep).join("/"));
+      }
+    }
+  }
+  await walk(root);
+  return results.sort((a, b) => a.localeCompare(b));
+}
+
+export async function scanRepository({ root, policy, useGit = true }) {
+  const compiled = compileRules(policy);
+  const files = await listTrackedFiles(root, { useGit });
+  const findings = [];
+  let filesScanned = 0;
+
+  for (const rel of files) {
+    const matching = compiled.filter(
+      (rule) =>
+        rule.pathMatchers.some((re) => re.test(rel)) &&
+        !rule.excludeMatchers.some((re) => re.test(rel)),
+    );
+    if (matching.length === 0) {
+      continue;
+    }
+    const full = path.join(root, rel);
+    const stat = await lstat(full);
+    if (!stat.isFile()) {
+      continue;
+    }
+    filesScanned += 1;
+
+    for (const rule of matching) {
+      if (rule.target === "path" && rule.regex.test(rel)) {
+        findings.push({
+          rule: rule.id,
+          file: rel,
+          line: 1,
+          message: `${rule.message} Fix: ${rule.fixGuidance}`,
+          sourceStandard: rule.sourceStandard,
+        });
+      }
+    }
+
+    const contentRules = matching.filter((rule) => rule.target === "content");
+    if (contentRules.length > 0) {
+      const text = await readFile(full, "utf8");
+      findings.push(...scanFileContent(text, rel, contentRules));
+    }
+  }
+
+  return { filesScanned, findings };
+}
+
+export function parseArguments(argv) {
+  const { values } = parseArgs({
+    args: argv,
+    allowPositionals: false,
+    options: {
+      root: { default: ".", type: "string" },
+      policy: { default: DEFAULT_POLICY_PATH, type: "string" },
+      mode: { default: "enforcing", type: "string" },
+      json: { default: false, type: "boolean" },
+    },
+    strict: true,
+  });
+  if (!["enforcing", "advisory"].includes(values.mode)) {
+    throw new Error(`--mode must be enforcing or advisory, got ${values.mode}`);
+  }
+  return {
+    root: path.resolve(values.root),
+    policyPath: path.resolve(values.policy),
+    mode: values.mode,
+    json: values.json,
+  };
+}
+
+async function main() {
+  try {
+    const { root, policyPath, mode, json } = parseArguments(process.argv.slice(2));
+    const policy = validatePolicy(JSON.parse(await readFile(policyPath, "utf8")), policyPath);
+    const { filesScanned, findings } = await scanRepository({ root, policy });
+    if (json) {
+      process.stdout.write(
+        `${JSON.stringify({ ok: findings.length === 0 || mode === "advisory", mode, filesScanned, findings }, null, 2)}\n`,
+      );
+    } else if (findings.length === 0) {
+      process.stdout.write(
+        `literal-ban-policy (${mode}): ${filesScanned} file(s) scanned against ${policy.rules.length} rules, 0 findings.\n`,
+      );
+    } else {
+      for (const item of findings) {
+        process.stderr.write(`${item.file}:${item.line}: ${item.rule}: ${item.message}\n`);
+      }
+    }
+    if (findings.length > 0 && mode === "enforcing") {
+      process.exitCode = 1;
+    }
+  } catch (error) {
+    process.stderr.write(`literal-ban-policy: ${error.message}\n`);
+    process.exitCode = 2;
+  }
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  await main();
+}

@@ -1,0 +1,159 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    {
+      "id": "switch-numeric-boolean",
+      "target": "content",
+      "pattern": "\\b[A-Z][A-Z0-9_]*_(?:DISABLED|ENABLED)\\}?['\"]?\\s*(?:==|!=|=)\\s*['\"]?[01]['\"]?(?!\\d)",
+      "flags": "",
+      "pathGlobs": [
+        ".github/workflows/*.yml",
+        ".github/workflows/*.yaml",
+        ".github/actions/**/action.yml",
+        "scripts/**",
+        ".github/scripts/**"
+      ],
+      "message": "Numeric 0/1 value used for a boolean *_DISABLED/*_ENABLED switch.",
+      "fixGuidance": "Use explicit lowercase 'true' or 'false' strings per standards/engineering/configuration-switch-naming.md.",
+      "sourceStandard": "standards/engineering/configuration-switch-naming.md"
+    },
+    {
+      "id": "workflow-shell-sleep",
+      "target": "content",
+      "pattern": "(?:^|[;&|]\\s*|\\s)sleep\\s+\\d+",
+      "flags": "",
+      "pathGlobs": [".github/workflows/*.yml", ".github/workflows/*.yaml"],
+      "message": "Shell `sleep` polling detected inside a workflow file.",
+      "fixGuidance": "Replace shell sleep loops with event triggers or a bounded backoff helper per standards/engineering/engineering-philosophy.md.",
+      "sourceStandard": "standards/engineering/engineering-philosophy.md"
+    },
+    {
+      "id": "issue-form-agent-ready",
+      "target": "content",
+      "pattern": "^\\s*-\\s*['\"]?agent-ready['\"]?\\s*$",
+      "flags": "",
+      "pathGlobs": [".github/ISSUE_TEMPLATE/*.yml", ".github/ISSUE_TEMPLATE/*.yaml"],
+      "message": "Issue form applies the `agent-ready` status label at filing.",
+      "fixGuidance": "Leave Work status unset at filing so triage sets it, per standards/process/issue-tracker.md.",
+      "sourceStandard": "standards/process/issue-tracker.md"
+    },
+    {
+      "id": "issue-empty-sentinel",
+      "target": "content",
+      "pattern": "_No response_",
+      "flags": "",
+      "pathGlobs": [
+        ".github/ISSUE_TEMPLATE/*.yml",
+        ".github/ISSUE_TEMPLATE/*.yaml",
+        ".github/prompts/*.md"
+      ],
+      "message": "GitHub empty-answer sentinel `_No response_` committed in a template or prompt.",
+      "fixGuidance": "Supply real content or omit optional fields instead of committing `_No response_`, per components/issue-body-contract/README.md.",
+      "sourceStandard": "components/issue-body-contract/README.md"
+    },
+    {
+      "id": "actions-lock-narrow",
+      "target": "content",
+      "pattern": "\\bgh\\s+actions-lock\\b(?!.*--no-narrow)",
+      "flags": "",
+      "pathGlobs": [
+        ".github/workflows/*.yml",
+        ".github/workflows/*.yaml",
+        "scripts/**",
+        ".github/scripts/**"
+      ],
+      "message": "`gh actions-lock` invoked without `--no-narrow`.",
+      "fixGuidance": "Run `gh actions-lock --no-narrow --no-interactive` so vendor major tags stay readable in workflow YAML per standards/engineering/github-actions-workflows.md.",
+      "sourceStandard": "standards/engineering/github-actions-workflows.md"
+    },
+    {
+      "id": "actions-cache-downgrade",
+      "target": "content",
+      "pattern": "actions/cache(?:/restore|/save)?@v[1-5]\\b",
+      "flags": "",
+      "pathGlobs": [
+        ".github/workflows/*.yml",
+        ".github/workflows/*.yaml",
+        ".github/actions/**/action.yml"
+      ],
+      "message": "`actions/cache` pinned below `@v6`.",
+      "fixGuidance": "Upgrade to `actions/cache@v6` (or newer) per standards/engineering/github-actions-workflows.md.",
+      "sourceStandard": "standards/engineering/github-actions-workflows.md"
+    },
+    {
+      "id": "issue-title-bracket-prefix",
+      "target": "content",
+      "pattern": "gh\\s+issue\\s+create\\b[^\\n]*--title\\s+['\"]\\[[A-Za-z0-9_-]+\\]",
+      "flags": "",
+      "pathGlobs": [
+        ".github/workflows/*.yml",
+        ".github/workflows/*.yaml",
+        "scripts/**",
+        ".github/scripts/**"
+      ],
+      "message": "`gh issue create` uses a bracketed `[TAG]` title prefix.",
+      "fixGuidance": "Use a plain verb-first title with `--type <Type>` and a hidden HTML-comment body marker per standards/process/issue-tracker.md#issue-titles.",
+      "sourceStandard": "standards/process/issue-tracker.md#issue-titles"
+    },
+    {
+      "id": "adhoc-gh-label-create",
+      "target": "content",
+      "pattern": "\\bgh\\s+label\\s+create\\b",
+      "flags": "",
+      "pathGlobs": [
+        ".github/workflows/*.yml",
+        ".github/workflows/*.yaml",
+        "scripts/**",
+        ".github/scripts/**"
+      ],
+      "message": "Ad-hoc `gh label create` call found in automation.",
+      "fixGuidance": "Declare repository labels in melodic-software/github-iac (`Labels.cs` / `GovernedRepositories.cs`) instead of creating them via CLI.",
+      "sourceStandard": "standards/process/issue-tracker.md"
+    },
+    {
+      "id": "single-value-eval-run-label",
+      "target": "content",
+      "pattern": "['\"]eval:\\s*run['\"]",
+      "flags": "",
+      "pathGlobs": [".github/workflows/*.yml", ".github/workflows/*.yaml"],
+      "message": "Single-value prefix label `eval: run` referenced in workflow.",
+      "fixGuidance": "Trigger evals via `workflow_dispatch` or a multi-value label axis per standards/process/issue-tracker.md.",
+      "sourceStandard": "standards/process/issue-tracker.md"
+    },
+    {
+      "id": "raw-git-push-force",
+      "target": "content",
+      "pattern": "\\bgit\\s+push\\b[^\\n]*(?:\\s--force(?:\\s|$)|\\s-f(?:\\s|$))",
+      "flags": "",
+      "pathGlobs": [
+        ".github/workflows/*.yml",
+        ".github/workflows/*.yaml",
+        "scripts/**",
+        ".github/scripts/**"
+      ],
+      "message": "Raw `git push --force` / `-f` found without `--force-with-lease`.",
+      "fixGuidance": "Use `git push --force-with-lease=<branch>:<sha>` on a feature branch per standards/process/agent-safety.md.",
+      "sourceStandard": "standards/process/agent-safety.md"
+    },
+    {
+      "id": "floating-runner-latest",
+      "target": "content",
+      "pattern": "runs-on:\\s*['\"]?(?:ubuntu|windows|macos)-latest['\"]?\\b",
+      "flags": "",
+      "pathGlobs": [".github/workflows/*.yml", ".github/workflows/*.yaml"],
+      "message": "Floating `*-latest` runner label used.",
+      "fixGuidance": "Pin an explicit versioned runner label (`ubuntu-24.04`, `windows-2025`, `macos-26`) per components/runner-policy/README.md.",
+      "sourceStandard": "components/runner-policy/README.md"
+    },
+    {
+      "id": "internal-version-qualifier",
+      "target": "path",
+      "pattern": "(?:^|[-_/])(?:v[2-9]|phase-\\d+)\\.(?:ya?ml|mjs|cjs|js|ts|sh|py)$",
+      "flags": "i",
+      "pathGlobs": [".github/workflows/**", ".github/scripts/**"],
+      "message": "Internal file carries a `v2` or `phase-N` version qualifier.",
+      "fixGuidance": "Replace the canonical file in place instead of appending version qualifiers per standards/review/code-quality.md#authoring-hygiene.",
+      "sourceStandard": "standards/review/code-quality.md#authoring-hygiene"
+    }
+  ]
+}

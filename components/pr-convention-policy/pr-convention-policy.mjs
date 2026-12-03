@@ -218,6 +218,26 @@ export function validateBody(body, policy) {
     }
   }
 
+  for (const section of policy.body.optionalSections ?? []) {
+    const content = extractSection(rendered, section);
+    if (content !== null && content.length === 0) {
+      findings.push(finding("section-empty", "body", `The "## ${section}" section is empty.`));
+    }
+  }
+
+  for (const line of rendered.split(/\r?\n/)) {
+    if (/^#\d+\b/u.test(line)) {
+      findings.push(
+        finding(
+          "bare-issue-heading",
+          "body",
+          "Line starts with a bare #<n> issue reference at column 0, which GitHub renders as an H1 heading; prefix it with a bullet or keyword (e.g. `- Refs: #<n>`).",
+        ),
+      );
+      break;
+    }
+  }
+
   const closingKeywordPattern = buildClosingKeywordPattern(policy.body.closingKeywords);
   const noIssuePattern = buildNoIssuePattern(policy.body.noIssueMarkers);
   if (!closingKeywordPattern.test(rendered) && !noIssuePattern.test(rendered)) {

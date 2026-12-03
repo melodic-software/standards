@@ -3,8 +3,7 @@ name: PR Review Security Hosted
 # SYNC-MANAGED FILE — DO NOT EDIT IN THE CONSUMING REPOSITORY.
 # Source of truth: melodic-software/standards,
 # components/claude-lanes-hosted/claude-security-review.yml (the
-# `claude-security-review-hosted-caller` component in
-# distribution/sync-manifest.yml).
+# `claude-security-review-hosted-caller` component in distribution/sync-manifest.yml).
 # Downstream edits are overwritten by the next sync PR; change the component
 # upstream, or move the component to `locally-owned` in the manifest to
 # customize.

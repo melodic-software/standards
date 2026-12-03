@@ -9,14 +9,12 @@ name: PR Review
 
 on:
   pull_request:
-    # `synchronize` covers the push that resolves a conflict: no pull_request workflow runs during one:
+    # `synchronize`: GitHub runs no pull_request workflow while a PR conflicts with its base.
     # https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request
-    # A re-run keeps the original event's GITHUB_SHA, so push to review a newer head:
-    # https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs
     types: [opened, synchronize, ready_for_review, reopened]
 
-# A called workflow can only downgrade this grant, never elevate it:
-# https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations
+# A called workflow can only downgrade the caller's grant, never elevate it.
+# https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows
 permissions:
   contents: read
 
@@ -29,11 +27,11 @@ jobs:
     name: PR Review
     if: github.event.pull_request.draft == false
     permissions:
-      actions: read
-      checks: read
+      actions: read # check-key-credit reads its marker; the status job reads this workflow's runs
+      checks: read # the status job reads its earlier runs' cost notices
       contents: read
-      issues: read
-      pull-requests: write
+      issues: read # closingIssuesReferences in private repositories
+      pull-requests: write # the review, its inline comments, the lane's marker comment and the hold label
     uses: melodic-software/ci-workflows/.github/workflows/pr-review-cli.yml@main
     with:
       lane: code

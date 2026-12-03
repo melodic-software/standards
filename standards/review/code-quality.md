@@ -4,7 +4,7 @@ Diff-time checks for local design, parameter and model shape, style, and authori
 
 ## Local design
 
-- **Magic literals**: bare numeric, string, or boolean *policy* values that recur or whose meaning is not self-evident, where a named constant belongs. A status string (`"active"`), a protocol keyword, or a boolean policy flag counts, not only numbers. Carve-outs: universal arithmetic idioms, values already named via a lookup, one-off literals obvious in context. Usually Suggestion; Important when the literal is a tunable threshold duplicated across sites.
+- **Magic literals**: bare numeric, string, or boolean *policy* values that recur or whose meaning is not self-evident, where a named constant belongs. A status string (`"active"`), a protocol keyword, or a boolean policy flag counts, not only numbers. Carve-outs: universal arithmetic idioms, values already named via a lookup, one-off literals obvious in context. Usually Suggestion; Important when the literal is a tunable threshold duplicated across sites. Bare 7+ digit GitHub IDs and consumer-specific repo literals in reusable modules are mechanically scanned by [`components/no-magic-ids/`](../../components/no-magic-ids/README.md).
 - **Constants placement**: prefer a module-local named constant; promote to a shared location only when two or more consumers share the value or it is cross-cutting protocol. Avoid premature shared constant god-files bundling unrelated values.
 - **Principle of least astonishment**: names, signatures, and behavior that would surprise a competent newcomer to the codebase.
 - **Fail-slow patterns**: errors deferred, swallowed, or hidden instead of failing fast at the entry point.
@@ -16,7 +16,7 @@ Diff-time checks for local design, parameter and model shape, style, and authori
 
 ## Parameter and model shape
 
-Review owns parameter shape: where a stack toolchain enforces an arity ceiling, the universal tiers below apply well below it, and they apply in full where no such ceiling exists.
+Review owns parameter shape: where a stack toolchain enforces an arity or complexity ceiling ([`components/biome/biome-complexity.json`](../../components/biome/README.md), [`components/ruff/ruff-complexity.toml`](../../components/ruff/README.md), [`components/go-analysis/golangci-complexity.yml`](../../components/go-analysis/README.md), [`components/dotnet-analysis/`](../../components/dotnet-analysis/README.md)), the universal tiers below apply well below it, and they apply in full where no such ceiling exists.
 
 - **Parameter-object default**: when a method or type takes two or more inputs describing one operation, start with a single named input object rather than a growing flat list, even below the linter's arity limit. Name it by role.
 - **Flat arity tiers**: zero to three independent parameters are unremarkable; two to three *co-traveling related* primitives are a data clump worth grouping even at low arity; four to six flat unrelated parameters are Important (introduce a parameter object, or apply Fowler's preceding refactors first); seven or more is Important at minimum, Critical at a public boundary.
@@ -54,7 +54,7 @@ Review owns parameter shape: where a stack toolchain enforces an arity ceiling, 
   - `keep-list`: the keep list keeps the comments;
   - `owner-keep`: linked owner words or an accepted decision record keep them;
   - `reader`: a tool, test oracle or byte-identity gate reads the bytes (a vendored copy a gate compares, a fixture a test reads whole, a marker a tool parses).
-- **Embedded cross-language scripts**: a multi-line script of one language inlined inside another (a shell heredoc of another language, say) belongs in its own co-located file.
+- **Embedded cross-language scripts**: a multi-line script of one language inlined inside another (a shell heredoc of another language, say) belongs in its own co-located file. For GitHub Actions workflow `run:` steps, [`components/inline-run-budget/`](../../components/inline-run-budget/README.md) enforces the `<=25`-line ceiling mechanically.
 - **Self-executing importable modules**: an entry script that other modules import needs a main guard so its CLI body does not run on import.
 - **PR-title format**: deterministic; tool-owned by the `check-contract` composite (`ci-workflows/.github/actions/pr-require-checks/check-contract`, which every consumer pins as a step inside its required `CI Status` job), not review prose. See `../engineering/enforceability-tiers.md`.
 

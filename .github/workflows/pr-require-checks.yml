@@ -665,6 +665,18 @@ jobs:
       - name: Test shared factory glossary
         if: ${{ !cancelled() }}
         run: npm run test:factory-glossary
+      - name: Test and observe inline run budget
+        if: ${{ !cancelled() }}
+        run: npm run test:inline-run-budget && npm run lint:inline-run-budget
+      - name: Test and observe no-magic-ids scanner
+        if: ${{ !cancelled() }}
+        run: npm run test:no-magic-ids && npm run lint:no-magic-ids
+      - name: Test and enforce context budgets
+        if: ${{ !cancelled() }}
+        run: npm run test:context-budget && npm run lint:context-budget
+      - name: Test and enforce literal-ban policy
+        if: ${{ !cancelled() }}
+        run: npm run test:literal-ban-policy && npm run lint:literal-ban-policy
 
   check-pr-convention-copies:
     name: Check PR Convention Copies
@@ -783,6 +795,9 @@ jobs:
           npm ci --prefix distribution --ignore-scripts
           npm ci --prefix components/runner-policy --ignore-scripts
           npm ci --prefix components/github-actions-conventions --ignore-scripts
+      - name: Test parameterized workflow callers
+        if: ${{ !cancelled() }}
+        run: npm run test:workflow-callers && npm run lint:workflow-callers
       - name: Test claude lane caller components
         if: ${{ !cancelled() }}
         run: bash harness/shell/run-tests.sh components/claude-lanes/claude-lanes.test.sh
@@ -913,6 +928,9 @@ jobs:
       - name: Validate production manifest
         if: ${{ !cancelled() }}
         run: bash distribution/sync-manifest.sh validate
+      - name: Test and verify zero-dependency dest-paths index
+        if: ${{ !cancelled() }}
+        run: npm run test:dest-paths && npm run lint:dest-paths
 
   ci-status:
     name: CI Status

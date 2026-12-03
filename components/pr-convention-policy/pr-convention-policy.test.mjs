@@ -206,3 +206,53 @@ test("title validation follows policy-authored allowed types", () => {
     "title:title-not-conventional",
   ]);
 });
+
+test("canonical policy declares briefing posture and optional conditional sections", () => {
+  assert.equal(POLICY.body.briefingMaxLines, 40);
+  assert.deepEqual(POLICY.body.optionalSections, ["Loosened checks", "Follow-ups", "Not verified"]);
+  assert.throws(
+    () => validatePolicy({ ...POLICY, body: { ...POLICY.body, briefingMaxLines: 0 } }),
+    /briefingMaxLines must be >= 1/,
+  );
+});
+
+test("optional sections may be omitted or filled, and fail when present but empty", () => {
+  const withOptional = `Closes #173
+
+${FULL_SECTIONS}
+
+## Loosened checks
+Widened allowlist for fixture testing; re-tighten after migration.
+
+## Follow-ups
+- (advisory) Track follow-up in #174
+
+## Not verified
+Windows runner skipped locally; verified in CI.`;
+  assert.deepEqual(rules(validateBody(withOptional, POLICY)), []);
+
+  const emptyOptional = `Closes #173
+
+${FULL_SECTIONS}
+
+## Loosened checks
+<!-- untouched comment -->`;
+  assert.deepEqual(rules(validateBody(emptyOptional, POLICY)), ["body:section-empty"]);
+});
+
+test("bare #<n> at column 0 fails as bare-issue-heading while bullets and fences pass", () => {
+  const bad = `Closes #173
+
+${FULL_SECTIONS}
+#174`;
+  assert.deepEqual(rules(validateBody(bad, POLICY)), ["body:bare-issue-heading"]);
+
+  const fenced = `Closes #173
+
+${FULL_SECTIONS}
+
+\`\`\`text
+#174 inside a fence is code, not a heading
+\`\`\``;
+  assert.deepEqual(rules(validateBody(fenced, POLICY)), []);
+});
