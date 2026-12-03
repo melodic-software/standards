@@ -5,7 +5,13 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { classifyCodePoint, formatFinding, scanFiles, scanText } from "./check-bidi-unicode.mjs";
+import {
+  classifyCodePoint,
+  formatFinding,
+  parseNullDelimitedPaths,
+  scanFiles,
+  scanText,
+} from "./check-bidi-unicode.mjs";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../..");
 const SCRIPT_PATH = path.join(import.meta.dirname, "check-bidi-unicode.mjs");
@@ -45,7 +51,7 @@ test("scanText allows normal ASCII, accented UTF-8, and standard symbols", () =>
   assert.deepEqual(scanText(clean, "README.md"), []);
 });
 
-test("scanFiles catches NUL-byte bypass attempts and UTF-16 poisoned files, while skipping binary extensions", async () => {
+test("scanFiles catches NUL-byte, invalid-UTF-8, and UTF-16 poisoned text files while skipping known and unlisted binaries", async () => {
   const dir = await mkdtemp(path.join(tmpdir(), "bidi-unicode-test-"));
   try {
     const poisoned = Buffer.concat([
@@ -58,6 +64,18 @@ test("scanFiles catches NUL-byte bypass attempts and UTF-16 poisoned files, whil
     assert.deepEqual(
       nulFindings.map((finding) => finding.codePoint),
       ["U+0000", "U+202E"],
+    );
+
+    const invalidUtf8Poisoned = Buffer.concat([
+      Buffer.from("safe", "utf8"),
+      Buffer.from([0xff, 0xfe]),
+      Buffer.from("\u202e", "utf8"),
+    ]);
+    await writeFile(path.join(dir, "CLAUDE.md"), invalidUtf8Poisoned);
+    const invalidUtf8Findings = await scanFiles(dir, ["CLAUDE.md"]);
+    assert.deepEqual(
+      invalidUtf8Findings.map((finding) => finding.codePoint),
+      ["U+202E"],
     );
 
     const utf16le = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from("hi\u202e", "utf16le")]);
@@ -77,14 +95,28 @@ test("scanFiles catches NUL-byte bypass attempts and UTF-16 poisoned files, whil
       ["U+FEFF", "U+202E"],
     );
 
-    await writeFile(path.join(dir, "logo.png"), poisoned);
-    assert.deepEqual(await scanFiles(dir, ["logo.png"]), []);
+    const oddUtf16be = Buffer.concat([utf16be, Buffer.from([0x00])]);
+    await writeFile(path.join(dir, "utf16be-odd.md"), oddUtf16be);
+    const oddBeFindings = await scanFiles(dir, ["utf16be-odd.md"]);
+    assert.deepEqual(
+      oddBeFindings.map((finding) => finding.codePoint),
+      ["U+FEFF", "U+202E"],
+    );
+
+    const binaryBlob = Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00, 0x08, 0x00, 0x80, 0xff]);
+    await writeFile(path.join(dir, "logo.png"), binaryBlob);
+    await writeFile(path.join(dir, "gradle-wrapper.jar"), binaryBlob);
+    await writeFile(path.join(dir, "artifact.unlistedbin"), binaryBlob);
+    assert.deepEqual(
+      await scanFiles(dir, ["logo.png", "gradle-wrapper.jar", "artifact.unlistedbin"]),
+      [],
+    );
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
 });
 
-test("scanFiles skips directories, directory symlinks, and broken symlinks without crashing", async () => {
+test("scanFiles skips directories and symlinks but fails closed on missing tracked files", async () => {
   const dir = await mkdtemp(path.join(tmpdir(), "bidi-unicode-entries-"));
   try {
     await mkdir(path.join(dir, "submodule-dir"));
@@ -92,12 +124,21 @@ test("scanFiles skips directories, directory symlinks, and broken symlinks witho
     await symlink(path.join(dir, "missing-target"), path.join(dir, "broken-link"));
     await writeFile(path.join(dir, "clean.md"), "Clean text\n", "utf8");
     assert.deepEqual(
-      await scanFiles(dir, ["submodule-dir", "dir-link", "broken-link", "deleted.md", "clean.md"]),
+      await scanFiles(dir, ["submodule-dir", "dir-link", "broken-link", "clean.md"]),
       [],
     );
+    await assert.rejects(() => scanFiles(dir, ["deleted.md"]), { code: "ENOENT" });
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test("parseNullDelimitedPaths decodes UTF-8 paths and fails closed on non-UTF-8 filenames", () => {
+  const valid = Buffer.from("AGENTS.md\0docs/guide.md\0", "utf8");
+  assert.deepEqual(parseNullDelimitedPaths(valid), ["AGENTS.md", "docs/guide.md"]);
+
+  const invalid = Buffer.from([0x64, 0x6f, 0x63, 0x73, 0x2f, 0xff, 0x2e, 0x6d, 0x64, 0x00]);
+  assert.throws(() => parseNullDelimitedPaths(invalid), /not valid UTF-8/);
 });
 
 test("CLI exits 1 with actionable finding on poisoned file and 0 on clean repo", async () => {

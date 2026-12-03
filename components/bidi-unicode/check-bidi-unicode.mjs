@@ -19,34 +19,243 @@ const CODEPOINT_RULES = [
   { start: 0xe0100, end: 0xe01ef, category: "variation-selector-supplement" },
 ];
 
+const UTF8_FATAL_DECODER = new TextDecoder("utf-8", { fatal: true });
+
 const BINARY_EXTENSIONS = new Set([
+  ".7z",
+  ".a",
+  ".avif",
   ".bin",
+  ".bmp",
+  ".bz2",
+  ".class",
   ".db",
+  ".deb",
   ".dll",
+  ".dmg",
+  ".doc",
+  ".docx",
   ".dylib",
+  ".ear",
+  ".eot",
   ".exe",
   ".gif",
   ".gz",
+  ".heic",
   ".ico",
+  ".idx",
+  ".jar",
   ".jpeg",
   ".jpg",
+  ".lib",
+  ".lockb",
   ".mov",
   ".mp3",
   ".mp4",
+  ".msi",
+  ".nupkg",
+  ".o",
+  ".obj",
+  ".odp",
+  ".ods",
+  ".odt",
   ".otf",
+  ".pack",
+  ".parquet",
+  ".pb",
+  ".pdb",
   ".pdf",
+  ".pkg",
+  ".pkl",
   ".png",
+  ".ppt",
+  ".pptx",
+  ".pyc",
+  ".pyo",
+  ".rar",
+  ".rpm",
+  ".snupkg",
   ".so",
   ".sqlite",
   ".tar",
   ".tgz",
+  ".tif",
+  ".tiff",
   ".ttf",
+  ".war",
   ".wasm",
   ".wav",
   ".webp",
+  ".whl",
   ".woff",
   ".woff2",
+  ".xls",
+  ".xlsx",
+  ".xz",
   ".zip",
+  ".zst",
+]);
+
+const TEXT_EXTENSIONS = new Set([
+  ".adoc",
+  ".astro",
+  ".bash",
+  ".bat",
+  ".bicep",
+  ".c",
+  ".cc",
+  ".cfg",
+  ".cjs",
+  ".cmake",
+  ".cmd",
+  ".conf",
+  ".cpp",
+  ".cs",
+  ".csproj",
+  ".css",
+  ".csv",
+  ".csx",
+  ".cts",
+  ".cue",
+  ".cxx",
+  ".dart",
+  ".diff",
+  ".dockerfile",
+  ".ejs",
+  ".env",
+  ".fish",
+  ".fs",
+  ".fsproj",
+  ".fsx",
+  ".go",
+  ".gql",
+  ".gradle",
+  ".graphql",
+  ".groovy",
+  ".h",
+  ".hbs",
+  ".hcl",
+  ".hh",
+  ".hpp",
+  ".htm",
+  ".html",
+  ".hxx",
+  ".ini",
+  ".j2",
+  ".java",
+  ".jinja",
+  ".jinja2",
+  ".js",
+  ".json",
+  ".json5",
+  ".jsonc",
+  ".jsonl",
+  ".jsx",
+  ".kt",
+  ".kts",
+  ".less",
+  ".liquid",
+  ".lock",
+  ".lua",
+  ".m",
+  ".markdown",
+  ".md",
+  ".mdc",
+  ".mdx",
+  ".mjs",
+  ".mk",
+  ".mm",
+  ".mod",
+  ".mts",
+  ".mustache",
+  ".nix",
+  ".patch",
+  ".php",
+  ".pl",
+  ".pm",
+  ".prompt",
+  ".properties",
+  ".props",
+  ".proto",
+  ".ps1",
+  ".psd1",
+  ".psm1",
+  ".py",
+  ".pyi",
+  ".r",
+  ".rake",
+  ".rb",
+  ".rego",
+  ".rs",
+  ".rst",
+  ".rules",
+  ".sass",
+  ".scala",
+  ".scss",
+  ".sh",
+  ".sln",
+  ".slnx",
+  ".sql",
+  ".sum",
+  ".svelte",
+  ".svg",
+  ".swift",
+  ".targets",
+  ".tf",
+  ".tfvars",
+  ".tmpl",
+  ".toml",
+  ".ts",
+  ".tsv",
+  ".tsx",
+  ".txt",
+  ".vb",
+  ".vbproj",
+  ".vue",
+  ".xml",
+  ".xsd",
+  ".xsl",
+  ".yaml",
+  ".yml",
+  ".zsh",
+]);
+
+const TEXT_BASENAMES = new Set([
+  ".dockerignore",
+  ".editorconfig",
+  ".env",
+  ".eslintrc",
+  ".gitattributes",
+  ".gitignore",
+  ".gitmodules",
+  ".go-version",
+  ".node-version",
+  ".npmignore",
+  ".npmrc",
+  ".nvmrc",
+  ".prettierrc",
+  ".python-version",
+  ".ruby-version",
+  ".tool-versions",
+  "agents",
+  "authors",
+  "brewfile",
+  "changelog",
+  "claude",
+  "codeowners",
+  "containerfile",
+  "copying",
+  "dockerfile",
+  "gemfile",
+  "jenkinsfile",
+  "justfile",
+  "license",
+  "makefile",
+  "notice",
+  "procfile",
+  "rakefile",
+  "readme",
+  "vagrantfile",
 ]);
 
 export function classifyCodePoint(codePoint) {
@@ -62,12 +271,54 @@ export function formatCodePoint(codePoint) {
   return `U+${codePoint.toString(16).toUpperCase().padStart(4, "0")}`;
 }
 
+function hasUtf16Bom(buffer) {
+  return (
+    buffer.length >= 2 &&
+    ((buffer[0] === 0xff && buffer[1] === 0xfe) || (buffer[0] === 0xfe && buffer[1] === 0xff))
+  );
+}
+
+export function isValidUtf8(buffer) {
+  try {
+    UTF8_FATAL_DECODER.decode(buffer);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function isKnownTextPath(filePath) {
+  const ext = path.extname(filePath).toLowerCase();
+  if (ext.length > 0) {
+    return TEXT_EXTENSIONS.has(ext);
+  }
+  return TEXT_BASENAMES.has(path.basename(filePath).toLowerCase());
+}
+
+export function shouldSkipAsBinary(filePath, buffer) {
+  if (BINARY_EXTENSIONS.has(path.extname(filePath).toLowerCase())) {
+    return true;
+  }
+  if (isKnownTextPath(filePath)) {
+    return false;
+  }
+  if (buffer.length >= 2 && buffer[0] === 0x23 && buffer[1] === 0x21) {
+    return false;
+  }
+  if (hasUtf16Bom(buffer) && buffer.length % 2 === 0) {
+    return false;
+  }
+  return !isValidUtf8(buffer);
+}
+
 export function decodeBuffer(buffer) {
   if (buffer.length >= 2 && buffer[0] === 0xff && buffer[1] === 0xfe) {
-    return buffer.toString("utf16le");
+    const evenLength = buffer.length - (buffer.length % 2);
+    return buffer.subarray(0, evenLength).toString("utf16le");
   }
   if (buffer.length >= 2 && buffer[0] === 0xfe && buffer[1] === 0xff) {
-    const swapped = Buffer.from(buffer);
+    const evenLength = buffer.length - (buffer.length % 2);
+    const swapped = Buffer.from(buffer.subarray(0, evenLength));
     swapped.swap16();
     return swapped.toString("utf16le");
   }
@@ -110,22 +361,39 @@ export async function scanFiles(root, relativePaths) {
       continue;
     }
     const fullPath = path.resolve(root, relPath);
-    let stats;
-    try {
-      stats = await lstat(fullPath);
-    } catch (error) {
-      if (error.code === "ENOENT") {
-        continue;
-      }
-      throw error;
-    }
+    const stats = await lstat(fullPath);
     if (!stats.isFile()) {
       continue;
     }
     const buffer = await readFile(fullPath);
+    if (shouldSkipAsBinary(relPath, buffer)) {
+      continue;
+    }
     findings.push(...scanText(decodeBuffer(buffer), relPath));
   }
   return findings;
+}
+
+export function parseNullDelimitedPaths(buffer) {
+  const paths = [];
+  let start = 0;
+  for (let i = 0; i <= buffer.length; i += 1) {
+    if (i < buffer.length && buffer[i] !== 0) {
+      continue;
+    }
+    if (i > start) {
+      const slice = buffer.subarray(start, i);
+      try {
+        paths.push(UTF8_FATAL_DECODER.decode(slice));
+      } catch (error) {
+        throw new Error(
+          `Tracked file path is not valid UTF-8 (${slice.toString("hex")}): ${error.message}`,
+        );
+      }
+    }
+    start = i + 1;
+  }
+  return paths;
 }
 
 function listTrackedFiles(root) {
@@ -133,10 +401,7 @@ function listTrackedFiles(root) {
     encoding: "buffer",
     maxBuffer: 32 * 1024 * 1024,
   });
-  return output
-    .toString("utf8")
-    .split("\0")
-    .filter((entry) => entry.length > 0);
+  return parseNullDelimitedPaths(output);
 }
 
 export function formatFinding(finding) {
