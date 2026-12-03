@@ -237,6 +237,10 @@ test("a stem's Title Case form capitalizes each word and upper-cases the acronym
     ["work-check-api-wip", "Work Check API WIP"],
     ["release-deploy-oidc", "Release Deploy OIDC"],
     ["release-publish-nuget-dotnet", "Release Publish NuGet .NET"],
+    ["factory-checks", "Factory Checks"],
+    ["factory-pr-pipeline", "Factory PR Pipeline"],
+    ["_agent-leg", "Agent Leg"],
+    ["_pr-helper", "PR Helper"],
   ]) {
     assert.equal(titleCaseName(stem, vocabulary.displayWords), expected);
   }
@@ -453,7 +457,11 @@ test("the vocabulary loader rejects cross-field drift the schema cannot express"
   badShape.stages[0].name = "Intake";
   assert.throws(() => validateVocabulary(badShape), /vocabulary.schema.json/u);
 
-  for (const field of ["apps", "activityGrammar"]) {
+  const unknownFacadeStage = clone();
+  unknownFacadeStage.facadeStages.push("nonexistent");
+  assert.throws(() => validateVocabulary(unknownFacadeStage), /facadeStage/u);
+
+  for (const field of ["apps", "activityGrammar", "privateWorkflows"]) {
     const badPattern = clone();
     badPattern[field].pattern = "^[a-z";
     assert.throws(
@@ -534,4 +542,161 @@ jobs:
       { rule: "step-name", line: 15 },
     ],
   );
+});
+
+test("factory facade workflows parse, format, and pass enforcing lint", async () => {
+  const facades = [
+    "factory-checks",
+    "factory-intake",
+    "factory-dossier",
+    "factory-work",
+    "factory-pr-pipeline",
+    "factory-sweep",
+  ];
+  for (const name of facades) {
+    const parsed = parseSlotName(name, vocabulary);
+    assert.equal(parsed.stage, "factory", name);
+    assert.notEqual(parsed.function, undefined, name);
+  }
+  assert.deepEqual(parseSlotName("factory-checks-go", vocabulary), {
+    stage: "factory",
+    function: "checks",
+    modifier: "go",
+  });
+  assert.equal(parseSlotName("factory-unknown", vocabulary).function, undefined);
+
+  const root = await repository({
+    workflows: {
+      ...Object.fromEntries(facades.map((name) => [`${name}.yml`, workflow(name, [name])])),
+      "factory-unknown.yml": workflow("factory-unknown", ["check-links"]),
+    },
+    actions: ["factory-checks/run-checks"],
+  });
+  const findings = await lintRepository({ root, vocabulary, mode: "enforcing" });
+  assert.deepEqual(summary(findings), [
+    "error workflow-filename .github/workflows/factory-unknown.yml",
+  ]);
+});
+
+test("private nested reusable workflows pass with leading underscore kebab-case and workflow_call only", async () => {
+  const root = await repository({
+    workflows: {
+      "_agent-leg.yml": `name: Agent Leg
+on:
+  workflow_call:
+    inputs:
+      leg:
+        required: true
+        type: string
+permissions: {}
+jobs:
+  claude:
+    name: Claude
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Run the leg
+        run: "true"
+`,
+      "_run-scalar.yml": `name: Run Scalar
+on: workflow_call
+permissions: {}
+jobs:
+  check-links:
+    name: Check Links
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Run it
+        run: "true"
+`,
+      "_pr-helper.yml": `name: PR Helper
+on:
+  - workflow_call
+permissions: {}
+jobs:
+  check-links:
+    name: Check Links
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Run it
+        run: "true"
+`,
+    },
+  });
+  assert.deepEqual(await lintRepository({ root, vocabulary, mode: "enforcing" }), []);
+});
+
+test("private workflows reject invalid filenames, names, and non-workflow_call triggers", async () => {
+  const privateDoc = (name, onBlock) =>
+    `name: ${name}\n${onBlock}permissions: {}\njobs:\n  claude:\n    name: Claude\n    runs-on: ubuntu-24.04\n    steps:\n      - name: Run it\n        run: "true"\n`;
+
+  const root = await repository({
+    workflows: {
+      "_.yml": privateDoc("", "on: workflow_call\n"),
+      "__double.yml": privateDoc("Double", "on: workflow_call\n"),
+      "_Agent-Leg.yml": privateDoc("Agent Leg", "on: workflow_call\n"),
+      "_agent_leg.yml": privateDoc("Agent_leg", "on: workflow_call\n"),
+      "_1-leg.yml": privateDoc("1 Leg", "on: workflow_call\n"),
+      "_bad-name.yml": privateDoc("_Bad Name", "on: workflow_call\n"),
+      "_trigger-scalar.yml": privateDoc("Trigger Scalar", "on: pull_request\n"),
+      "_trigger-seq.yml": privateDoc(
+        "Trigger Seq",
+        "on:\n  - workflow_call\n  - workflow_dispatch\n",
+      ),
+      "_trigger-map.yml": privateDoc("Trigger Map", "on:\n  workflow_call: {}\n  push: {}\n"),
+      "_trigger-missing.yml": privateDoc("Trigger Missing", ""),
+      "_trigger-empty.yml": privateDoc("Trigger Empty", "on: []\n"),
+      "_trigger-dup.yml": privateDoc("Trigger Dup", "on: workflow_call\non: workflow_dispatch\n"),
+      "_trigger-merge.yml": `name: Trigger Merge
+x-triggers: &t
+  workflow_dispatch: {}
+on:
+  <<: *t
+  workflow_call: {}
+permissions: {}
+jobs:
+  claude:
+    name: Claude
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Run it
+        run: "true"
+`,
+      "_trigger-alias.yml": `name: Trigger Alias
+x-triggers: &t
+  workflow_call: {}
+on: *t
+permissions: {}
+jobs:
+  claude:
+    name: Claude
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Run it
+        run: "true"
+`,
+    },
+  });
+  const findings = await lintRepository({ root, vocabulary, mode: "enforcing" });
+  assert.deepEqual(summary(findings).sort(), [
+    "error workflow-filename .github/workflows/_.yml",
+    "error workflow-filename .github/workflows/_1-leg.yml",
+    "error workflow-filename .github/workflows/_Agent-Leg.yml",
+    "error workflow-filename .github/workflows/__double.yml",
+    "error workflow-filename .github/workflows/_agent_leg.yml",
+    "error workflow-name .github/workflows/_.yml",
+    "error workflow-name .github/workflows/_bad-name.yml",
+    "error workflow-private-trigger .github/workflows/_trigger-alias.yml",
+    "error workflow-private-trigger .github/workflows/_trigger-empty.yml",
+    "error workflow-private-trigger .github/workflows/_trigger-map.yml",
+    "error workflow-private-trigger .github/workflows/_trigger-merge.yml",
+    "error workflow-private-trigger .github/workflows/_trigger-missing.yml",
+    "error workflow-private-trigger .github/workflows/_trigger-scalar.yml",
+    "error workflow-private-trigger .github/workflows/_trigger-seq.yml",
+    "error workflow-unparsable .github/workflows/_trigger-dup.yml",
+  ]);
+  const badName = findings.find((item) => item.file === ".github/workflows/_bad-name.yml");
+  assert.match(badName.message, /Title Case form of the file stem, `Bad Name`/u);
+  const triggerMap = findings.find((item) => item.file === ".github/workflows/_trigger-map.yml");
+  assert.equal(triggerMap.line, 2);
+  assert.match(triggerMap.message, /found `push`/u);
 });
