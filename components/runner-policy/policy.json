@@ -1,6 +1,170 @@
 {
   "schemaVersion": 5,
   "approvedReusableWorkflowContracts": {
+    "melodic-software/ci-workflows/.github/workflows/factory-checks.yml": {
+      "routing": "runner-input",
+      "runnerInput": "runner",
+      "allowedInputs": [
+        "runner",
+        "filters",
+        "config-path",
+        "timeout-minutes",
+        "typos",
+        "gitleaks",
+        "editorconfig",
+        "markdown",
+        "markdown-extra-globs",
+        "shellcheck",
+        "actionlint",
+        "exec-bit",
+        "machine-specific-paths",
+        "eol-renormalize",
+        "comment-hygiene",
+        "comment-lint",
+        "lychee-offline",
+        "check-jsonschema",
+        "check-jsonschema-files",
+        "check-jsonschema-builtin-schema",
+        "machine-specific-paths-exclude",
+        "comment-hygiene-exclude",
+        "lychee-offline-exclude",
+        "traceparent"
+      ],
+      "allowedSecrets": {},
+      "minimumCallerPermissions": {
+        "contents": "read",
+        "pull-requests": "read"
+      }
+    },
+    "melodic-software/ci-workflows/.github/workflows/factory-dossier.yml": {
+      "routing": "runner-input",
+      "runnerInput": "runner",
+      "role": "automations",
+      "roleDefault": true,
+      "allowedInputs": [
+        "runner",
+        "issue-number",
+        "command-label",
+        "config-path",
+        "role",
+        "lane-transcript-public-key",
+        "cli-version",
+        "traceparent"
+      ],
+      "allowedSecrets": {
+        "CLAUDE_API_KEY": "${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}",
+        "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
+        "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"
+      },
+      "allowedCallerPermissions": {
+        "contents": "write",
+        "issues": "write"
+      }
+    },
+    "melodic-software/ci-workflows/.github/workflows/factory-intake.yml": {
+      "routing": "runner-input",
+      "runnerInput": "runner",
+      "role": "issue-lane",
+      "allowedInputs": [
+        "runner",
+        "issue-number",
+        "config-path",
+        "role",
+        "allowed-labels",
+        "lane-transcript-public-key",
+        "cli-version",
+        "traceparent"
+      ],
+      "allowedSecrets": {
+        "CLAUDE_API_KEY": "${{ secrets.ISSUE_LANE_CLAUDE_API_KEY }}",
+        "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN }}",
+        "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"
+      },
+      "allowedCallerPermissions": {
+        "contents": "read",
+        "issues": "write"
+      }
+    },
+    "melodic-software/ci-workflows/.github/workflows/factory-pr-pipeline.yml": {
+      "routing": "runner-input",
+      "runnerInput": "runner",
+      "role": "reviews",
+      "roleDefault": true,
+      "allowedInputs": [
+        "runner",
+        "pr-number",
+        "head-sha",
+        "base-ref",
+        "stage",
+        "config-path",
+        "role",
+        "lane-transcript-public-key",
+        "cli-version",
+        "traceparent"
+      ],
+      "allowedSecrets": {
+        "CLAUDE_API_KEY": "${{ secrets.REVIEWS_CLAUDE_API_KEY }}",
+        "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.REVIEWS_CLAUDE_CODE_OAUTH_TOKEN }}",
+        "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"
+      },
+      "allowedCallerPermissions": {
+        "contents": "read",
+        "issues": "write",
+        "pull-requests": "write"
+      }
+    },
+    "melodic-software/ci-workflows/.github/workflows/factory-sweep.yml": {
+      "routing": "runner-input",
+      "runnerInput": "runner",
+      "role": "automations",
+      "roleDefault": true,
+      "allowedInputs": [
+        "runner",
+        "sweep-kind",
+        "base-branch",
+        "config-path",
+        "role",
+        "lane-transcript-public-key",
+        "cli-version",
+        "traceparent"
+      ],
+      "allowedSecrets": {
+        "CLAUDE_API_KEY": "${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}",
+        "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
+        "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"
+      },
+      "allowedCallerPermissions": {
+        "contents": "write",
+        "issues": "read",
+        "pull-requests": "write"
+      }
+    },
+    "melodic-software/ci-workflows/.github/workflows/factory-work.yml": {
+      "routing": "runner-input",
+      "runnerInput": "runner",
+      "role": "automations",
+      "roleDefault": true,
+      "allowedInputs": [
+        "runner",
+        "issue-number",
+        "max-concurrent",
+        "config-path",
+        "role",
+        "lane-transcript-public-key",
+        "cli-version",
+        "traceparent"
+      ],
+      "allowedSecrets": {
+        "CLAUDE_API_KEY": "${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}",
+        "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
+        "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"
+      },
+      "allowedCallerPermissions": {
+        "contents": "write",
+        "issues": "write",
+        "pull-requests": "write"
+      }
+    },
     "melodic-software/ci-workflows/.github/workflows/intake-label-needs-triage.yml": {
       "routing": "runner-input",
       "runnerInput": "runner",

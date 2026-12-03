@@ -7399,3 +7399,169 @@ jobs:
     "$/ traversal fails closed",
   );
 });
+
+test("live factory-*.yml contracts admit expected public callers and reject missing runner, extra inputs, wrong secrets, or permission/role drift", async () => {
+  const callers = [
+    {
+      name: "factory-checks.yml",
+      permissions: { contents: "read", "pull-requests": "read" },
+      with: { runner: "ubuntu-24.04", filters: "docs:\n  - '**/*.md'" },
+      secrets: {},
+    },
+    {
+      name: "factory-dossier.yml",
+      permissions: { contents: "write", issues: "write" },
+      with: {
+        runner: "ubuntu-24.04",
+        "issue-number": "1",
+        "command-label": "needs-exploration",
+        "lane-transcript-public-key": `\${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}`,
+      },
+      secrets: {
+        CLAUDE_API_KEY: `\${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}`,
+        CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}`,
+        FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}`,
+      },
+    },
+    {
+      name: "factory-intake.yml",
+      permissions: { contents: "read", issues: "write" },
+      with: {
+        runner: "ubuntu-24.04",
+        "issue-number": "1",
+        role: "issue-lane",
+        "allowed-labels": "needs-human",
+        "lane-transcript-public-key": `\${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}`,
+      },
+      secrets: {
+        CLAUDE_API_KEY: `\${{ secrets.ISSUE_LANE_CLAUDE_API_KEY }}`,
+        CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN }}`,
+        FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}`,
+      },
+    },
+    {
+      name: "factory-pr-pipeline.yml",
+      permissions: { contents: "read", "pull-requests": "write", issues: "write" },
+      with: {
+        runner: "ubuntu-24.04",
+        "pr-number": "1",
+        "head-sha": SHA,
+        "base-ref": "main",
+        "lane-transcript-public-key": `\${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}`,
+      },
+      secrets: {
+        CLAUDE_API_KEY: `\${{ secrets.REVIEWS_CLAUDE_API_KEY }}`,
+        CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.REVIEWS_CLAUDE_CODE_OAUTH_TOKEN }}`,
+        FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}`,
+      },
+    },
+    {
+      name: "factory-sweep.yml",
+      permissions: { contents: "write", issues: "read", "pull-requests": "write" },
+      with: {
+        runner: "ubuntu-24.04",
+        "sweep-kind": "all",
+        "lane-transcript-public-key": `\${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}`,
+      },
+      secrets: {
+        CLAUDE_API_KEY: `\${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}`,
+        CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}`,
+        FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}`,
+      },
+    },
+    {
+      name: "factory-work.yml",
+      permissions: { contents: "write", issues: "write", "pull-requests": "write" },
+      with: {
+        runner: "ubuntu-24.04",
+        "issue-number": "1",
+        "lane-transcript-public-key": `\${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}`,
+      },
+      secrets: {
+        CLAUDE_API_KEY: `\${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}`,
+        CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}`,
+        FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}`,
+      },
+    },
+  ];
+
+  const renderCaller = ({ name, permissions, with: withMap, secrets }) => {
+    const permsLines = Object.entries(permissions)
+      .map(([k, v]) => `      ${k}: ${v}`)
+      .join("\n");
+    const withLines = Object.entries(withMap)
+      .map(([k, v]) => `      ${k}: ${JSON.stringify(v)}`)
+      .join("\n");
+    const secretsBlock =
+      Object.keys(secrets).length > 0
+        ? `    secrets:\n${Object.entries(secrets)
+            .map(([k, v]) => `      ${k}: ${v}`)
+            .join("\n")}\n`
+        : "";
+    return `permissions:\n  contents: read\njobs:\n  call:\n    permissions:\n${permsLines}\n    uses: melodic-software/ci-workflows/.github/workflows/${name}@main\n    with:\n${withLines}\n${secretsBlock}`;
+  };
+
+  const expectContractFailure = async (label, caller) => {
+    const root = await consumerCarrying({
+      body: renderCaller(caller),
+      visibility: "public",
+      selfHostedCi: false,
+    });
+    const findings = await auditRepository({
+      root,
+      githubRepository: "melodic-software/claude-code-plugins",
+      repositoryVisibility: "public",
+    });
+    assert.deepEqual(
+      findings.map(({ rule }) => rule),
+      ["runner-target-contract"],
+      label,
+    );
+  };
+
+  for (const caller of callers) {
+    const validRoot = await consumerCarrying({
+      body: renderCaller(caller),
+      visibility: "public",
+      selfHostedCi: false,
+    });
+    assert.deepEqual(
+      await auditRepository({
+        root: validRoot,
+        githubRepository: "melodic-software/claude-code-plugins",
+        repositoryVisibility: "public",
+      }),
+      [],
+      `${caller.name} caller audits clean`,
+    );
+
+    const { runner: _omitted, ...withoutRunner } = caller.with;
+    await expectContractFailure(`${caller.name} without runner fails closed`, {
+      ...caller,
+      with: withoutRunner,
+    });
+
+    await expectContractFailure(`${caller.name} with unexpected input fails closed`, {
+      ...caller,
+      with: { ...caller.with, unexpected: "value" },
+    });
+
+    if (Object.keys(caller.secrets).length > 0) {
+      await expectContractFailure(`${caller.name} with wrong secrets fails closed`, {
+        ...caller,
+        secrets: {
+          ...caller.secrets,
+          CLAUDE_API_KEY: `\${{ secrets.OTHER_CLAUDE_API_KEY }}`,
+        },
+      });
+      await expectContractFailure(`${caller.name} with extra caller permission fails closed`, {
+        ...caller,
+        permissions: { ...caller.permissions, actions: "write" },
+      });
+      await expectContractFailure(`${caller.name} with wrong role fails closed`, {
+        ...caller,
+        with: { ...caller.with, role: "unexpected-role" },
+      });
+    }
+  }
+});
