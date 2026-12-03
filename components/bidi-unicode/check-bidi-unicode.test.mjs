@@ -129,22 +129,59 @@ test("scanFiles catches NUL-byte, invalid-UTF-8, .cursorrules, unlisted non-UTF-
   }
 });
 
-test("listGitBinaryPaths honors .gitattributes binary for unlisted extensions but never exempts known text paths", async () => {
+test("listGitBinaryPaths reads .gitattributes strictly from a trusted ref and ignores PR-branch binary edits", async () => {
   const dir = await mkdtemp(path.join(tmpdir(), "bidi-unicode-gitattr-"));
   try {
-    assert.equal(spawnSync("git", ["-C", dir, "init", "-q"]).status, 0);
+    const git = (...args) =>
+      assert.equal(spawnSync("git", ["-C", dir, ...args], { encoding: "utf8" }).status, 0);
+    git("init", "-q", "-b", "main");
+    git("config", "user.email", "test@example.com");
+    git("config", "user.name", "Test");
     await writeFile(
       path.join(dir, ".gitattributes"),
-      "* text=auto\n*.unlistedbin binary\nAGENTS.md binary\n.cursorrules binary\n",
+      "* text=auto\n*.trustedbin binary\nAGENTS.md binary\n.cursorrules binary\n.envrc binary\n",
       "utf8",
     );
-    const binaries = listGitBinaryPaths(dir, [
-      "artifact.unlistedbin",
-      "AGENTS.md",
-      ".cursorrules",
-      "plain.unknown",
-    ]);
-    assert.deepEqual([...binaries], ["artifact.unlistedbin"]);
+    git("add", ".gitattributes");
+    git("-c", "commit.gpgsign=false", "commit", "-q", "-m", "base");
+
+    git("checkout", "-q", "-b", "pr-branch");
+    await writeFile(
+      path.join(dir, ".gitattributes"),
+      "* text=auto\n*.trustedbin binary\n*.evilbin binary\nbin/* binary\n",
+      "utf8",
+    );
+    await mkdir(path.join(dir, "bin"));
+    await writeFile(path.join(dir, "bin/deploy"), "echo \u202e\n", "utf8");
+    git("add", ".gitattributes", "bin/deploy");
+    git("-c", "commit.gpgsign=false", "commit", "-q", "-m", "pr edit");
+
+    const trustedBinaries = listGitBinaryPaths(
+      dir,
+      [
+        "artifact.trustedbin",
+        "artifact.evilbin",
+        "bin/deploy",
+        "AGENTS.md",
+        ".cursorrules",
+        ".envrc",
+      ],
+      "main",
+    );
+    assert.deepEqual([...trustedBinaries], ["artifact.trustedbin"]);
+
+    assert.deepEqual(
+      [...listGitBinaryPaths(dir, ["artifact.trustedbin", "artifact.evilbin"], null)],
+      [],
+    );
+
+    const cliResult = spawnSync(
+      process.execPath,
+      [SCRIPT_PATH, "--root", dir, "--attr-source", "main"],
+      { encoding: "utf8" },
+    );
+    assert.equal(cliResult.status, 1);
+    assert.match(cliResult.stderr, /bin\/deploy:1:6 U\+202E \(bidi-override\)/);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

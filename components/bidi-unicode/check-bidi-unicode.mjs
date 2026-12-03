@@ -263,27 +263,42 @@ const TEXT_EXTENSIONS = new Set([
 
 const TEXT_BASENAMES = new Set([
   ".aiderignore",
+  ".bash_profile",
+  ".bashrc",
   ".clineignore",
   ".clinerules",
+  ".cshrc",
   ".cursorignore",
   ".cursorrules",
   ".dockerignore",
   ".editorconfig",
   ".env",
+  ".envrc",
   ".eslintrc",
+  ".exrc",
   ".gitattributes",
   ".gitignore",
   ".gitmodules",
   ".go-version",
+  ".inputrc",
+  ".kshrc",
   ".node-version",
   ".npmignore",
   ".npmrc",
   ".nvmrc",
   ".prettierrc",
+  ".profile",
   ".python-version",
   ".ruby-version",
+  ".screenrc",
+  ".tcshrc",
+  ".tmux.conf",
   ".tool-versions",
+  ".vimrc",
   ".windsurfrules",
+  ".zprofile",
+  ".zshenv",
+  ".zshrc",
   "agents",
   "authors",
   "brewfile",
@@ -438,7 +453,39 @@ export function parseNullDelimitedPaths(buffer) {
   return paths;
 }
 
-export function listGitBinaryPaths(root, relativePaths) {
+function gitTreeExists(root, ref) {
+  if (!ref || ref.startsWith("-")) {
+    return false;
+  }
+  try {
+    execFileSync("git", ["-C", root, "rev-parse", "--verify", "--quiet", `${ref}^{tree}`], {
+      stdio: "ignore",
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function resolveTrustedAttrSource(root, explicitRef = null) {
+  if (explicitRef !== null) {
+    if (!gitTreeExists(root, explicitRef)) {
+      throw new Error(`--attr-source ref does not resolve to a git tree: ${explicitRef}`);
+    }
+    return explicitRef;
+  }
+  const baseRef = process.env.GITHUB_BASE_REF;
+  if (baseRef) {
+    const remoteBase = `origin/${baseRef}`;
+    return gitTreeExists(root, remoteBase) ? remoteBase : null;
+  }
+  return gitTreeExists(root, "origin/HEAD") ? "origin/HEAD" : null;
+}
+
+export function listGitBinaryPaths(root, relativePaths, attrSource) {
+  if (!attrSource || attrSource.startsWith("-")) {
+    return new Set();
+  }
   const candidates = relativePaths.filter(
     (relPath) =>
       !BINARY_EXTENSIONS.has(path.extname(relPath).toLowerCase()) && !isKnownTextPath(relPath),
@@ -446,11 +493,15 @@ export function listGitBinaryPaths(root, relativePaths) {
   if (candidates.length === 0) {
     return new Set();
   }
-  const output = execFileSync("git", ["-C", root, "check-attr", "-z", "--stdin", "text"], {
-    input: Buffer.from(`${candidates.join("\0")}\0`, "utf8"),
-    encoding: "buffer",
-    maxBuffer: 32 * 1024 * 1024,
-  });
+  const output = execFileSync(
+    "git",
+    ["-C", root, "check-attr", `--source=${attrSource}`, "-z", "--stdin", "text"],
+    {
+      input: Buffer.from(`${candidates.join("\0")}\0`, "utf8"),
+      encoding: "buffer",
+      maxBuffer: 32 * 1024 * 1024,
+    },
+  );
   const tokens = parseNullDelimitedPaths(output);
   const binaryPaths = new Set();
   for (let i = 0; i + 2 < tokens.length; i += 3) {
@@ -459,14 +510,6 @@ export function listGitBinaryPaths(root, relativePaths) {
     }
   }
   return binaryPaths;
-}
-
-function tryListGitBinaryPaths(root, relativePaths) {
-  try {
-    return listGitBinaryPaths(root, relativePaths);
-  } catch {
-    return new Set();
-  }
 }
 
 function listTrackedFiles(root) {
@@ -479,13 +522,14 @@ function listTrackedFiles(root) {
 
 export function formatFinding(finding) {
   if (finding.category === "unclassified-non-utf8") {
-    return `${finding.file}:${finding.line}:${finding.column} ${finding.codePoint} (${finding.category}): file is not valid UTF-8 and not declared binary; fix encoding, mark binary in .gitattributes, or add extension to BINARY_EXTENSIONS`;
+    return `${finding.file}:${finding.line}:${finding.column} ${finding.codePoint} (${finding.category}): file is not valid UTF-8 and not declared binary; fix encoding, mark binary in .gitattributes on the default branch, or add extension to BINARY_EXTENSIONS`;
   }
   return `${finding.file}:${finding.line}:${finding.column} ${finding.codePoint} (${finding.category}): remove invisible or bidirectional Unicode character (MITRE ATLAS AML.CS0041)`;
 }
 
 async function main(argv) {
   let root = process.cwd();
+  let explicitAttrSource = null;
   const explicitFiles = [];
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === "--root") {
@@ -498,13 +542,21 @@ async function main(argv) {
       i += 1;
       continue;
     }
+    if (argv[i] === "--attr-source") {
+      const value = argv[i + 1];
+      if (!value) {
+        process.stderr.write("error: --attr-source requires a git ref\n");
+        return 2;
+      }
+      explicitAttrSource = value;
+      i += 1;
+      continue;
+    }
     explicitFiles.push(argv[i]);
   }
   const files = explicitFiles.length > 0 ? explicitFiles : listTrackedFiles(root);
-  const gitBinaryPaths =
-    explicitFiles.length === 0
-      ? listGitBinaryPaths(root, files)
-      : tryListGitBinaryPaths(root, files);
+  const attrSource = resolveTrustedAttrSource(root, explicitAttrSource);
+  const gitBinaryPaths = listGitBinaryPaths(root, files, attrSource);
   const findings = await scanFiles(root, files, { gitBinaryPaths });
   for (const finding of findings) {
     process.stderr.write(`${formatFinding(finding)}\n`);
