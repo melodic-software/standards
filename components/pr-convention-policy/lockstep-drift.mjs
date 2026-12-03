@@ -420,19 +420,19 @@ export function parseCompositeNegation(runShText, location) {
 
 const USES_PREFIX = String.raw`^[^#\n]*\buses:\s*`;
 export const REPORT_DIRECTORY = ".github/actions/pr-require-checks/report-ci-status";
-const COMPOSITE_ARTIFACT_PATTERN = `(?:${[
-  COMPOSITE_DIRECTORY,
-  REPORT_DIRECTORY,
-  FACTORY_CHECKS_WORKFLOW,
-]
-  .map((artifact) => artifact.replaceAll(".", "\\."))
+const COMPOSITE_DIRECTORY_PATTERN = `(?:${[COMPOSITE_DIRECTORY, REPORT_DIRECTORY]
+  .map((directory) => directory.replaceAll(".", "\\."))
   .join("|")})`;
 const COMPOSITE_PIN_PATTERN = new RegExp(
-  `${USES_PREFIX}melodic-software/ci-workflows/${COMPOSITE_ARTIFACT_PATTERN}@([0-9a-f]{40}|main)(?=[\\s"']|$)`,
+  `${USES_PREFIX}melodic-software/ci-workflows/${COMPOSITE_DIRECTORY_PATTERN}@([0-9a-f]{40}|main)(?=[\\s"']|$)`,
   "m",
 );
 const COMPOSITE_LOCAL_PATTERN = new RegExp(
-  `${USES_PREFIX}[.$]/${COMPOSITE_ARTIFACT_PATTERN}(?=\\s|$)`,
+  `${USES_PREFIX}[.$]/${COMPOSITE_DIRECTORY_PATTERN}(?=\\s|$)`,
+  "m",
+);
+const FACTORY_CHECKS_PIN_PATTERN = new RegExp(
+  `${USES_PREFIX}melodic-software/ci-workflows/${FACTORY_CHECKS_WORKFLOW.replaceAll(".", "\\.")}@([0-9a-f]{40}|main)(?=[\\s"']|$)`,
   "m",
 );
 const REUSABLE_PIN_PATTERN = new RegExp(
@@ -447,6 +447,10 @@ export function detectArtifactPin(workflowText) {
   }
   if (COMPOSITE_LOCAL_PATTERN.test(workflowText)) {
     return { kind: "composite", sha: "main", local: true };
+  }
+  const factoryChecks = workflowText.match(FACTORY_CHECKS_PIN_PATTERN);
+  if (factoryChecks) {
+    return { kind: "factory-checks", sha: factoryChecks[1] };
   }
   const reusable = workflowText.match(REUSABLE_PIN_PATTERN);
   if (reusable) {
@@ -925,6 +929,16 @@ export async function resolveConsumerArtifact(repo, cachedText, listNames = list
     }
     if (found.kind === "composite") {
       return found;
+    }
+    if (found.kind === "factory-checks") {
+      const facadeText = await cachedText(
+        contentsUrl("ci-workflows", found.sha, FACTORY_CHECKS_WORKFLOW),
+      );
+      const inner = detectArtifactPin(facadeText);
+      if (inner?.kind === "composite") {
+        return { kind: "composite", sha: "local" in inner ? found.sha : inner.sha };
+      }
+      continue;
     }
     reusable ??= found;
   }

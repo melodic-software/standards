@@ -27,6 +27,8 @@ distributed.
 
 For new Python modules and diff-ratcheted consumers that enforce McCabe
 complexity (`C901`, max 12) and parameter arity (`PLR0913`, max 5) without
-breaking existing synced baselines, extend
-[`ruff-complexity.toml`](ruff-complexity.toml) (which layers those rules onto
-the root `ruff.toml`).
+breaking existing synced baselines, the `ruff` component also delivers
+[`ruff-complexity.toml`](ruff-complexity.toml) to
+`.github/standards/ruff/ruff-complexity.toml` (which extends `../../../ruff.toml`
+at the synced location). Pass `--config .github/standards/ruff/ruff-complexity.toml`
+or point a nested `ruff.toml`'s `extend` at it.

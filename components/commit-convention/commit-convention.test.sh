@@ -67,17 +67,34 @@ assert_eq 'types equal pr-convention-policy title.allowedTypes' "$policy_types" 
 require_scope="$(node -e 'process.stdout.write(String(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).title.requireScope))' "$policy")"
 assert_eq 'pr-convention-policy keeps the scope optional, as the pattern does' 'false' "$require_scope"
 
-contract_pin="$(sed -E -n 's#^ *uses: melodic-software/ci-workflows/\.github/(actions/pr-require-checks/(check-contract|report-ci-status)|workflows/factory-checks\.yml)@([0-9a-f]{40}|main)([[:space:]].*)?$#\3#p' \
-  "$root/.github/workflows/pr-require-checks.yml" | sort -u)"
-if [[ "$contract_pin" =~ ^([0-9a-f]{40}|main)$ ]]; then
-  pass 'pr-require-checks.yml uses one check-contract, report-ci-status, or factory-checks.yml ref (main or a full SHA)'
-else
-  fail 'pr-require-checks.yml uses one check-contract, report-ci-status, or factory-checks.yml ref (main or a full SHA)' "got: $contract_pin"
-fi
-action_yml="$TEST_TMPDIR/check-contract-action.yml"
 auth=()
 token="${GITHUB_TOKEN:-${GH_TOKEN:-}}"
 [[ -n "$token" ]] && auth=(-H "Authorization: Bearer $token")
+contract_pin="$(sed -E -n 's#^ *uses: melodic-software/ci-workflows/\.github/actions/pr-require-checks/(check-contract|report-ci-status)@([0-9a-f]{40}|main)([[:space:]].*)?$#\2#p' \
+  "$root/.github/workflows/pr-require-checks.yml" | sort -u)"
+if [[ -z "$contract_pin" ]]; then
+  facade_pin="$(sed -E -n 's#^ *uses: melodic-software/ci-workflows/\.github/workflows/factory-checks\.yml@([0-9a-f]{40}|main)([[:space:]].*)?$#\1#p' \
+    "$root/.github/workflows/pr-require-checks.yml" | sort -u)"
+  if [[ "$facade_pin" =~ ^([0-9a-f]{40}|main)$ ]]; then
+    facade_yml="$TEST_TMPDIR/factory-checks.yml"
+    if curl -fsSL "${auth[@]+"${auth[@]}"}" -H 'Accept: application/vnd.github.raw' \
+      "https://api.github.com/repos/melodic-software/ci-workflows/contents/.github/workflows/factory-checks.yml?ref=$facade_pin" \
+      -o "$facade_yml"; then
+      if grep -qE '^[^#]*uses:[[:space:]]*[.$]/\.github/actions/pr-require-checks/(check-contract|report-ci-status)([[:space:]]|$)' "$facade_yml"; then
+        contract_pin="$facade_pin"
+      else
+        contract_pin="$(sed -E -n 's#^ *uses: melodic-software/ci-workflows/\.github/actions/pr-require-checks/(check-contract|report-ci-status)@([0-9a-f]{40}|main)([[:space:]].*)?$#\2#p' \
+          "$facade_yml" | sort -u)"
+      fi
+    fi
+  fi
+fi
+if [[ "$contract_pin" =~ ^([0-9a-f]{40}|main)$ ]]; then
+  pass 'pr-require-checks.yml resolves to one check-contract or report-ci-status ref (main or a full SHA)'
+else
+  fail 'pr-require-checks.yml resolves to one check-contract or report-ci-status ref (main or a full SHA)' "got: $contract_pin"
+fi
+action_yml="$TEST_TMPDIR/check-contract-action.yml"
 if curl -fsSL "${auth[@]+"${auth[@]}"}" -H 'Accept: application/vnd.github.raw' \
   "https://api.github.com/repos/melodic-software/ci-workflows/contents/.github/actions/pr-require-checks/check-contract/action.yml?ref=$contract_pin" \
   -o "$action_yml"; then

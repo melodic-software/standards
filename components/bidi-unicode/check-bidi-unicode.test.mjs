@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -10,13 +10,18 @@ import { classifyCodePoint, formatFinding, scanFiles, scanText } from "./check-b
 const REPO_ROOT = path.resolve(import.meta.dirname, "../..");
 const SCRIPT_PATH = path.join(import.meta.dirname, "check-bidi-unicode.mjs");
 
-test("scanText detects every blocked bidirectional, zero-width, BOM, and Unicode tag range", () => {
+test("scanText detects every blocked bidirectional, zero-width, NUL, variation selector, BOM, and Unicode tag range", () => {
   const cases = [
-    ["bidi-override", 0x202e, "U+202E"],
-    ["bidi-isolate", 0x2066, "U+2066"],
+    ["nul-byte", 0x0000, "U+0000"],
+    ["bidi-control", 0x061c, "U+061C"],
     ["zero-width-mark", 0x200b, "U+200B"],
+    ["bidi-override", 0x202e, "U+202E"],
+    ["zero-width-invisible", 0x2060, "U+2060"],
+    ["bidi-isolate", 0x2066, "U+2066"],
+    ["variation-selector", 0xfe0f, "U+FE0F"],
     ["bom-or-zwnbsp", 0xfeff, "U+FEFF"],
     ["unicode-tag", 0xe0041, "U+E0041"],
+    ["variation-selector-supplement", 0xe0100, "U+E0100"],
   ];
   for (const [category, codePoint, expectedCode] of cases) {
     assert.equal(classifyCodePoint(codePoint), category);
@@ -40,12 +45,56 @@ test("scanText allows normal ASCII, accented UTF-8, and standard symbols", () =>
   assert.deepEqual(scanText(clean, "README.md"), []);
 });
 
-test("scanFiles skips binary files containing NUL bytes", async () => {
+test("scanFiles catches NUL-byte bypass attempts and UTF-16 poisoned files, while skipping binary extensions", async () => {
   const dir = await mkdtemp(path.join(tmpdir(), "bidi-unicode-test-"));
   try {
-    const payload = Buffer.concat([Buffer.from([0x00, 0x01]), Buffer.from("\u202e", "utf8")]);
-    await writeFile(path.join(dir, "binary.bin"), payload);
-    assert.deepEqual(await scanFiles(dir, ["binary.bin"]), []);
+    const poisoned = Buffer.concat([
+      Buffer.from("safe", "utf8"),
+      Buffer.from([0x00]),
+      Buffer.from("\u202e", "utf8"),
+    ]);
+    await writeFile(path.join(dir, "AGENTS.md"), poisoned);
+    const nulFindings = await scanFiles(dir, ["AGENTS.md"]);
+    assert.deepEqual(
+      nulFindings.map((finding) => finding.codePoint),
+      ["U+0000", "U+202E"],
+    );
+
+    const utf16le = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from("hi\u202e", "utf16le")]);
+    await writeFile(path.join(dir, "utf16le.md"), utf16le);
+    const leFindings = await scanFiles(dir, ["utf16le.md"]);
+    assert.deepEqual(
+      leFindings.map((finding) => finding.codePoint),
+      ["U+FEFF", "U+202E"],
+    );
+
+    const utf16be = Buffer.from(utf16le);
+    utf16be.swap16();
+    await writeFile(path.join(dir, "utf16be.md"), utf16be);
+    const beFindings = await scanFiles(dir, ["utf16be.md"]);
+    assert.deepEqual(
+      beFindings.map((finding) => finding.codePoint),
+      ["U+FEFF", "U+202E"],
+    );
+
+    await writeFile(path.join(dir, "logo.png"), poisoned);
+    assert.deepEqual(await scanFiles(dir, ["logo.png"]), []);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("scanFiles skips directories, directory symlinks, and broken symlinks without crashing", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "bidi-unicode-entries-"));
+  try {
+    await mkdir(path.join(dir, "submodule-dir"));
+    await symlink(path.join(dir, "submodule-dir"), path.join(dir, "dir-link"));
+    await symlink(path.join(dir, "missing-target"), path.join(dir, "broken-link"));
+    await writeFile(path.join(dir, "clean.md"), "Clean text\n", "utf8");
+    assert.deepEqual(
+      await scanFiles(dir, ["submodule-dir", "dir-link", "broken-link", "deleted.md", "clean.md"]),
+      [],
+    );
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
