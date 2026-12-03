@@ -232,7 +232,7 @@ jobs:
               "$marker" "$2" "$3")"
             existing="$(gh api -X GET search/issues -f q="repo:$repository is:issue in:body \"$marker\"" --jq '.items' |
               jq -r --arg marker "$marker" \
-                'map(select((.body // "") | contains($marker)))[0] // empty | "\(.number) \(.state)"')" || return
+                'map(select((.body // "") | startswith($marker + "\n")))[0] // empty | "\(.number) \(.state)"')" || return
             if [[ -z "$existing" ]]; then
               gh issue create -R "$repository" --type Bug --title "$title" --body "$body"
               return
