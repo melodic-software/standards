@@ -6955,6 +6955,21 @@ jobs:
     [],
   );
 
+  const nativeRoot = await consumerCarrying({
+    body: workflowBody.replace("lane: code\n", "lane: code\n      engine: native\n"),
+    visibility: "public",
+    selfHostedCi: false,
+  });
+  assert.deepEqual(
+    await auditRepository({
+      root: nativeRoot,
+      githubRepository: "melodic-software/claude-code-plugins",
+      repositoryVisibility: "public",
+    }),
+    [],
+    "the live pr-review-cli contract admits a caller's engine input",
+  );
+
   const privateRoot = await consumerCarrying({
     body: workflowBody,
     visibility: "private",
