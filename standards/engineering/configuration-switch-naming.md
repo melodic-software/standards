@@ -10,14 +10,24 @@ owns names in general; this file owns only on/off switches.
 
 - **A switch that turns off a default-on behavior is named `<THING>_DISABLED`.**
   Unset or empty means the default: on. No caller needs a `|| 'true'` fallback,
-  and a missing variable never turns the behavior off by accident. Our
-  organization variables follow this: `CLAUDE_LANES_DISABLED`,
-  `CLAUDE_REVIEW_DISABLED`, `CLAUDE_SECURITY_REVIEW_DISABLED`,
-  `CLAUDE_API_KEYS_DISABLED`.
+  and a missing variable never turns the behavior off by accident. Organization
+  variables following this rule include `CLAUDE_REVIEW_DISABLED`,
+  `CLAUDE_SECURITY_REVIEW_DISABLED`, and `CLAUDE_API_KEYS_DISABLED`.
 - **A switch that turns on a default-off behavior is named `<THING>_ENABLED`.**
   Unset or empty means off.
+- **Fail-closed safety brakes (carve-out for existing kill switches).** A safety
+  brake that halts autonomous execution when its variable is unset, empty, or
+  unreadable fails closed unless explicitly set to `"false"`. Existing
+  fail-closed `*_DISABLED` brakes (`CLAUDE_LANES_DISABLED` and
+  `CLAUDE_LANES_REPO_DISABLED` in `azure-iac`'s token broker and `ci-workflows`'s
+  `check-kill-switch`) keep their names to avoid live organization-variable
+  churn and document their fail-closed contract at the reader. Every **new**
+  opt-in or fail-closed factory switch uses `<THING>_ENABLED` (for example,
+  `FACTORY_<THING>_ENABLED`), where unset or any value other than `"true"` means
+  off, so the name and fail-closed default agree without an exception.
 - **Values are `true` and `false`.** Read the value as `true`, compared without
-  case; any other value, unset included, is false. New switches never take `0`
+  case (or exact lowercase `"false"` for fail-closed brakes above); any other
+  value, unset included, takes the safe default. New switches never take `0`
   and `1`, `yes` and `no`, or presence alone.
 - **Booleans inside code stay affirmative** (`isEnabled`, `canSeek`): a
   property, parameter or field always holds a value, so it has no unset state

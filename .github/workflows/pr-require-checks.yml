@@ -656,6 +656,15 @@ jobs:
       - name: Enforce generated PR template, rule and filing guide match their records
         if: ${{ !cancelled() }}
         run: npm run lint:contract-docs
+      - name: Test bidirectional unicode scanner
+        if: ${{ !cancelled() }}
+        run: npm run test:bidi-unicode
+      - name: Scan repository for bidirectional and invisible characters
+        if: ${{ !cancelled() }}
+        run: npm run lint:bidi-unicode
+      - name: Test shared factory glossary
+        if: ${{ !cancelled() }}
+        run: npm run test:factory-glossary
 
   check-pr-convention-copies:
     name: Check PR Convention Copies

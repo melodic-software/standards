@@ -7,6 +7,7 @@ components:
       docs/adr/adr-template.md: docs/adr/adr-template.md
   biome:
     files:
+      components/biome/biome-complexity.json: .github/standards/biome/biome-complexity.json
       components/biome/biome.json: .github/standards/biome/biome.json
   claude-permissions:
     files:
@@ -153,6 +154,7 @@ components:
       .gitattributes: .gitattributes
   ruff:
     files:
+      components/ruff/ruff-complexity.toml: .github/standards/ruff/ruff-complexity.toml
       ruff.toml: ruff.toml
   tsconfig:
     files:

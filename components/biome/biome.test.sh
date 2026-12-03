@@ -32,4 +32,24 @@ assert_exit 'bad fixture exits 1' 1 "$?"
 assert_contains 'bad fixture reports console use (noConsole)' "$out" 'noConsole'
 assert_contains 'bad fixture reports floating promise (noFloatingPromises)' "$out" 'noFloatingPromises'
 
+cp components/biome/biome-complexity.json "$consumer/$(dirname "$synced_path")/biome-complexity.json"
+printf '%s\n' \
+  '{' \
+  '  "root": true,' \
+  '  "extends": [' \
+  "    \"./$synced_path\"," \
+  '    "./.github/standards/biome/biome-complexity.json"' \
+  '  ]' \
+  '}' >"$consumer/biome-strict.json"
+cat >"$consumer/many-params.ts" <<'EOF'
+export function compute(a: number, b: number, c: number, d: number, e: number, f: number): number {
+  return a + b + c + d + e + f;
+}
+EOF
+out="$(biome ci --config-path="$consumer/biome-strict.json" --error-on-warnings "$consumer/good.ts" 2>&1)"
+assert_exit 'good fixture passes biome-complexity preset' 0 "$?"
+out="$(biome ci --config-path="$consumer/biome-strict.json" --error-on-warnings "$consumer/many-params.ts" 2>&1)"
+assert_exit 'six-parameter function fails biome-complexity preset' 1 "$?"
+assert_contains 'biome-complexity reports useMaxParams' "$out" 'useMaxParams'
+
 [[ $FAILED -eq 0 ]] || exit 1
