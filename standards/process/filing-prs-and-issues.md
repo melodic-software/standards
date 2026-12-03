@@ -57,8 +57,8 @@ of a failed check, but it is expected. Draft from the repository's PR template, 
 
 ## Issues
 
-Title an issue as a plain summary, starting with a verb when it is work to do, with no `X:` or
-`[X]` prefix. Set the Issue Type at filing: `gh issue create --type <Type>`.
+Title an issue per [issue-tracker.md](https://github.com/melodic-software/standards/blob/main/standards/process/issue-tracker.md#issue-titles).
+Set the Issue Type at filing: `gh issue create --type <Type>`.
 
 | Kind | `gh issue create` | Issue form |
 |---|---|---|
