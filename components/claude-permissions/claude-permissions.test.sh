@@ -240,4 +240,26 @@ for cmd in 'git worktree add -b feature /tmp/wt origin/main' 'git worktree add -
   fi
 done
 
+# Repository sessions without user-scope dotfiles still need the deny floor, so .claude/settings.json
+# mirrors claudePermissions.deny verbatim: https://github.com/melodic-software/standards/issues/1219
+repo_settings=".claude/settings.json"
+missing_in_repo_settings="$(jq -r --slurpfile floor "$config" '
+  (.permissions.deny // []) as $actual
+  | [$floor[0].claudePermissions.deny[] | select(. as $row | $actual | index($row) | not)]
+  | join("\n")' "$repo_settings")"
+assert_none 'repo .claude/settings.json carries every claude-permissions deny rule' \
+  'missing from .claude/settings.json permissions.deny' "$missing_in_repo_settings"
+
+extra_in_repo_settings="$(jq -r --slurpfile floor "$config" '
+  ($floor[0].claudePermissions.deny // []) as $expected
+  | [(.permissions.deny // [])[] | select(. as $row | $expected | index($row) | not)]
+  | join("\n")' "$repo_settings")"
+assert_none 'repo .claude/settings.json has no deny rules absent from claude-permissions.json' \
+  'present in .claude/settings.json permissions.deny but absent from claude-permissions.json' "$extra_in_repo_settings"
+
+exact_sync="$(jq -r --slurpfile floor "$config" '
+  (.permissions.deny // []) == $floor[0].claudePermissions.deny' "$repo_settings")"
+assert_eq 'repo .claude/settings.json permissions.deny matches claude-permissions.json deny verbatim' \
+  'true' "$exact_sync"
+
 [[ $FAILED -eq 0 ]] || exit 1
