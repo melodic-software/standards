@@ -7400,7 +7400,7 @@ jobs:
   );
 });
 
-test("live factory-*.yml contracts admit expected public callers and reject missing runner, extra inputs, or wrong secrets", async () => {
+test("live factory-*.yml contracts admit expected public callers and reject missing runner, extra inputs, wrong secrets, or permission/role drift", async () => {
   const callers = [
     {
       name: "factory-checks.yml",
@@ -7418,9 +7418,9 @@ test("live factory-*.yml contracts admit expected public callers and reject miss
         "lane-transcript-public-key": `\${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}`,
       },
       secrets: {
-        API_KEY: `\${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}`,
-        SUBSCRIPTION_TOKEN: `\${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}`,
-        FALLBACK_TOKEN: `\${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}`,
+        CLAUDE_API_KEY: `\${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}`,
+        CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}`,
+        FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}`,
       },
     },
     {
@@ -7429,13 +7429,14 @@ test("live factory-*.yml contracts admit expected public callers and reject miss
       with: {
         runner: "ubuntu-24.04",
         "issue-number": "1",
+        role: "issue-lane",
         "allowed-labels": "needs-human",
         "lane-transcript-public-key": `\${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}`,
       },
       secrets: {
-        API_KEY: `\${{ secrets.ISSUE_LANE_CLAUDE_API_KEY }}`,
-        SUBSCRIPTION_TOKEN: `\${{ secrets.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN }}`,
-        FALLBACK_TOKEN: `\${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}`,
+        CLAUDE_API_KEY: `\${{ secrets.ISSUE_LANE_CLAUDE_API_KEY }}`,
+        CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN }}`,
+        FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}`,
       },
     },
     {
@@ -7449,9 +7450,9 @@ test("live factory-*.yml contracts admit expected public callers and reject miss
         "lane-transcript-public-key": `\${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}`,
       },
       secrets: {
-        API_KEY: `\${{ secrets.REVIEWS_CLAUDE_API_KEY }}`,
-        SUBSCRIPTION_TOKEN: `\${{ secrets.REVIEWS_CLAUDE_CODE_OAUTH_TOKEN }}`,
-        FALLBACK_TOKEN: `\${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}`,
+        CLAUDE_API_KEY: `\${{ secrets.REVIEWS_CLAUDE_API_KEY }}`,
+        CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.REVIEWS_CLAUDE_CODE_OAUTH_TOKEN }}`,
+        FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}`,
       },
     },
     {
@@ -7463,9 +7464,9 @@ test("live factory-*.yml contracts admit expected public callers and reject miss
         "lane-transcript-public-key": `\${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}`,
       },
       secrets: {
-        API_KEY: `\${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}`,
-        SUBSCRIPTION_TOKEN: `\${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}`,
-        FALLBACK_TOKEN: `\${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}`,
+        CLAUDE_API_KEY: `\${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}`,
+        CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}`,
+        FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}`,
       },
     },
     {
@@ -7477,9 +7478,9 @@ test("live factory-*.yml contracts admit expected public callers and reject miss
         "lane-transcript-public-key": `\${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}`,
       },
       secrets: {
-        API_KEY: `\${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}`,
-        SUBSCRIPTION_TOKEN: `\${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}`,
-        FALLBACK_TOKEN: `\${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}`,
+        CLAUDE_API_KEY: `\${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}`,
+        CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}`,
+        FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}`,
       },
     },
   ];
@@ -7500,6 +7501,24 @@ test("live factory-*.yml contracts admit expected public callers and reject miss
     return `permissions:\n  contents: read\njobs:\n  call:\n    permissions:\n${permsLines}\n    uses: melodic-software/ci-workflows/.github/workflows/${name}@main\n    with:\n${withLines}\n${secretsBlock}`;
   };
 
+  const expectContractFailure = async (label, caller) => {
+    const root = await consumerCarrying({
+      body: renderCaller(caller),
+      visibility: "public",
+      selfHostedCi: false,
+    });
+    const findings = await auditRepository({
+      root,
+      githubRepository: "melodic-software/claude-code-plugins",
+      repositoryVisibility: "public",
+    });
+    assert.deepEqual(
+      findings.map(({ rule }) => rule),
+      ["runner-target-contract"],
+      label,
+    );
+  };
+
   for (const caller of callers) {
     const validRoot = await consumerCarrying({
       body: renderCaller(caller),
@@ -7517,36 +7536,32 @@ test("live factory-*.yml contracts admit expected public callers and reject miss
     );
 
     const { runner: _omitted, ...withoutRunner } = caller.with;
-    const missingRunnerRoot = await consumerCarrying({
-      body: renderCaller({ ...caller, with: withoutRunner }),
-      visibility: "public",
-      selfHostedCi: false,
+    await expectContractFailure(`${caller.name} without runner fails closed`, {
+      ...caller,
+      with: withoutRunner,
     });
-    const missingRunnerFindings = await auditRepository({
-      root: missingRunnerRoot,
-      githubRepository: "melodic-software/claude-code-plugins",
-      repositoryVisibility: "public",
-    });
-    assert.deepEqual(
-      missingRunnerFindings.map(({ rule }) => rule),
-      ["runner-target-contract"],
-      `${caller.name} without runner fails closed`,
-    );
 
-    const extraInputRoot = await consumerCarrying({
-      body: renderCaller({ ...caller, with: { ...caller.with, unexpected: "value" } }),
-      visibility: "public",
-      selfHostedCi: false,
+    await expectContractFailure(`${caller.name} with unexpected input fails closed`, {
+      ...caller,
+      with: { ...caller.with, unexpected: "value" },
     });
-    const extraInputFindings = await auditRepository({
-      root: extraInputRoot,
-      githubRepository: "melodic-software/claude-code-plugins",
-      repositoryVisibility: "public",
-    });
-    assert.deepEqual(
-      extraInputFindings.map(({ rule }) => rule),
-      ["runner-target-contract"],
-      `${caller.name} with unexpected input fails closed`,
-    );
+
+    if (Object.keys(caller.secrets).length > 0) {
+      await expectContractFailure(`${caller.name} with wrong secrets fails closed`, {
+        ...caller,
+        secrets: {
+          ...caller.secrets,
+          CLAUDE_API_KEY: `\${{ secrets.OTHER_CLAUDE_API_KEY }}`,
+        },
+      });
+      await expectContractFailure(`${caller.name} with extra caller permission fails closed`, {
+        ...caller,
+        permissions: { ...caller.permissions, actions: "write" },
+      });
+      await expectContractFailure(`${caller.name} with wrong role fails closed`, {
+        ...caller,
+        with: { ...caller.with, role: "unexpected-role" },
+      });
+    }
   }
 });
