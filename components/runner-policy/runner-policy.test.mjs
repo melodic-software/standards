@@ -6602,13 +6602,17 @@ test("each hosted claude lane caller calls pr-review-cli with the expected lane,
   }
 });
 test("every managed target of a hosted claude lane caller is public and audits clean", async () => {
-  let asserted = 0;
   for (const { component, source, body, manifest } of await claudeLaneCallerComponents(
     HOSTED_LANE_DIR,
   )) {
+    const publicRoot = await consumerCarrying({ body, visibility: "public", selfHostedCi: false });
+    assert.deepEqual(
+      await auditRepository({ root: publicRoot, githubRepository: "melodic-software/ci-runner" }),
+      [],
+      `${source} does not audit clean for a public hosted-only target`,
+    );
     for (const [target, definition] of Object.entries(manifest.targets)) {
       if (!(definition.managed ?? []).includes(component)) continue;
-      asserted += 1;
       assert.ok(isPublicTarget(target), `${source} is managed for ${target}, which is private`);
       const root = await consumerCarrying({ body, visibility: "public", selfHostedCi: false });
       assert.deepEqual(
@@ -6618,7 +6622,6 @@ test("every managed target of a hosted claude lane caller is public and audits c
       );
     }
   }
-  assert.ok(asserted > 0, "expected at least one public target to manage a hosted lane caller");
 });
 
 test("no target manages both the fleet and the hosted caller of one lane", async () => {

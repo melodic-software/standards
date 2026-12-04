@@ -186,8 +186,6 @@ targets:
       - repository-text
   melodic-software/ci-runner:
     managed:
-      - claude-review-hosted-caller
-      - claude-security-review-hosted-caller
       - cloud-bootstrap
       - comment-policy
       - commit-convention
@@ -195,6 +193,10 @@ targets:
       - go-analysis
       - managed-files-guard-caller
       - repository-text
+    # Migrating off pr-review-cli.yml callers to factory-pr-pipeline.yml.
+    locally-owned:
+      - claude-review-hosted-caller
+      - claude-security-review-hosted-caller
   melodic-software/ci-workflows:
     managed:
       - cloud-bootstrap
@@ -217,8 +219,6 @@ targets:
       - managed-files-guard-caller
   melodic-software/claude-code-account-rotation:
     managed:
-      - claude-review-hosted-caller
-      - claude-security-review-hosted-caller
       - cloud-bootstrap
       - comment-policy
       - commit-convention
@@ -228,6 +228,10 @@ targets:
       - managed-files-guard-caller
       - node-runtime
       - repository-text
+    # Migrating off pr-review-cli.yml callers to factory-pr-pipeline.yml.
+    locally-owned:
+      - claude-review-hosted-caller
+      - claude-security-review-hosted-caller
   melodic-software/claude-code-plugins:
     managed:
       - comment-policy
@@ -279,8 +283,6 @@ targets:
       - ruff
   melodic-software/claude-code-proxy:
     managed:
-      - claude-review-caller
-      - claude-security-review-caller
       - cloud-bootstrap
       - comment-policy
       - commit-convention
@@ -293,7 +295,10 @@ targets:
       - repository-text
     # ruff stays repo-owned per the plan's Phase 4 line (ccproxy: ruff
     # locally-owned) — same shape as claude-code-plugins' entry above.
+    # Migrating off pr-review-cli.yml callers to factory-pr-pipeline.yml.
     locally-owned:
+      - claude-review-caller
+      - claude-security-review-caller
       - ruff
   melodic-software/dotfiles:
     managed:
@@ -340,8 +345,6 @@ targets:
     managed:
       - architecture-decisions
       - biome
-      - claude-review-caller
-      - claude-security-review-caller
       - comment-hygiene-tools
       - comment-policy
       - commit-convention
@@ -351,6 +354,9 @@ targets:
       - path-detection-tools
       - tsconfig
     locally-owned:
+      # Migrating off pr-review-cli.yml callers to factory-pr-pipeline.yml.
+      - claude-review-caller
+      - claude-security-review-caller
       # Repo-specific toolchain steps live inside the bootstrap itself (plus a
       # committed cloud-bootstrap.test.sh over it); converge by moving them
       # into a cloud-bootstrap.local.sh, then flip to managed.
@@ -396,8 +402,10 @@ targets:
       - claude-security-review-caller
   melodic-software/songwriting:
     managed:
-      - claude-review-caller
-      - claude-security-review-caller
       - comment-policy
       - dependabot-automerge-fleet-caller
       - managed-files-guard-fleet-caller
+    # Migrating off pr-review-cli.yml callers to factory-pr-pipeline.yml.
+    locally-owned:
+      - claude-review-caller
+      - claude-security-review-caller

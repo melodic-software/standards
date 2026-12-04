@@ -34,8 +34,6 @@
       ".github/standards/go-analysis/golangci-complexity.yml",
       ".github/workflows/pr-automerge-dependabot-hosted.yml",
       ".github/workflows/pr-check-managed-files-hosted.yml",
-      ".github/workflows/pr-review-hosted.yml",
-      ".github/workflows/pr-review-security-hosted.yml",
       ".golangci.yml",
       "docs/conventions/comment-policy.org.yaml",
       "docs/conventions/source-control/commit-convention.yml"
@@ -57,8 +55,6 @@
       ".gitattributes",
       ".github/workflows/pr-automerge-dependabot-hosted.yml",
       ".github/workflows/pr-check-managed-files-hosted.yml",
-      ".github/workflows/pr-review-hosted.yml",
-      ".github/workflows/pr-review-security-hosted.yml",
       ".lefthook/dotnet-format-staged.mjs",
       ".lefthook/dotnet.yml",
       ".node-version",
@@ -84,8 +80,6 @@
       ".gitattributes",
       ".github/workflows/pr-automerge-dependabot.yml",
       ".github/workflows/pr-check-managed-files.yml",
-      ".github/workflows/pr-review-security.yml",
-      ".github/workflows/pr-review.yml",
       ".lefthook/powershell.yml",
       ".lefthook/psscriptanalyzer-staged.ps1",
       ".lefthook/psscriptanalyzer-target.ps1",
@@ -140,8 +134,6 @@
       ".github/standards/biome/biome.json",
       ".github/standards/tsconfig/tsconfig.json",
       ".github/workflows/pr-check-managed-files.yml",
-      ".github/workflows/pr-review-security.yml",
-      ".github/workflows/pr-review.yml",
       ".node-version",
       "docs/adr/README.md",
       "docs/adr/adr-template.md",
@@ -169,8 +161,6 @@
     "melodic-software/songwriting": [
       ".github/workflows/pr-automerge-dependabot.yml",
       ".github/workflows/pr-check-managed-files.yml",
-      ".github/workflows/pr-review-security.yml",
-      ".github/workflows/pr-review.yml",
       "docs/conventions/comment-policy.org.yaml"
     ]
   }

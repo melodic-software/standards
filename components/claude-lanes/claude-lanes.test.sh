@@ -56,7 +56,6 @@ for pair in "${target_pairs[@]}"; do
   seen_target["$target"]=1
   lane_targets+=("$target")
 done
-assert_nonzero 'at least one target manages a lane caller' "${#lane_targets[@]}"
 
 for entry in "${lane_files[@]}"; do
   IFS=$'\t' read -r component source destination <<<"$entry"
