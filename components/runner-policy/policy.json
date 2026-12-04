@@ -102,20 +102,11 @@
         "cli-version",
         "traceparent"
       ],
-      "allowedSecrets": [
-        {
-          "CLAUDE_API_KEY": "${{ secrets.REVIEWS_CLAUDE_API_KEY }}",
-          "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.REVIEWS_CLAUDE_CODE_OAUTH_TOKEN }}",
-          "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"
-        },
-        {
-          "AUTO_MERGE_TOKEN": "${{ secrets.AUTO_MERGE_TOKEN }}",
-          "CLAUDE_API_KEY": "${{ secrets.REVIEWS_CLAUDE_API_KEY }}",
-          "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.REVIEWS_CLAUDE_CODE_OAUTH_TOKEN }}",
-          "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"
-        }
-      ],
-      "allowedSecretsUntil": "2027-02-06",
+      "allowedSecrets": {
+        "CLAUDE_API_KEY": "${{ secrets.REVIEWS_CLAUDE_API_KEY }}",
+        "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.REVIEWS_CLAUDE_CODE_OAUTH_TOKEN }}",
+        "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"
+      },
       "allowedCallerPermissions": {
         "contents": "read",
         "issues": "write",
@@ -140,13 +131,7 @@
         "config-path",
         "traceparent"
       ],
-      "allowedSecrets": [
-        {},
-        {
-          "AUTO_MERGE_TOKEN": "${{ secrets.AUTO_MERGE_TOKEN }}"
-        }
-      ],
-      "allowedSecretsUntil": "2027-02-06",
+      "allowedSecrets": {},
       "allowedCallerPermissions": {
         "contents": "read",
         "id-token": "write"
@@ -169,20 +154,11 @@
         "cli-version",
         "traceparent"
       ],
-      "allowedSecrets": [
-        {
-          "CLAUDE_API_KEY": "${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}",
-          "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
-          "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"
-        },
-        {
-          "CLAUDE_API_KEY": "${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}",
-          "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
-          "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}",
-          "PUSH_TOKEN": "${{ secrets.PUSH_TOKEN }}"
-        }
-      ],
-      "allowedSecretsUntil": "2027-02-06",
+      "allowedSecrets": {
+        "CLAUDE_API_KEY": "${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}",
+        "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
+        "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"
+      },
       "allowedCallerPermissions": {
         "checks": "read",
         "contents": "write",
