@@ -49,21 +49,3 @@ test("github-actions[bot] is not trusted", () => {
 test("chatgpt-codex-connector[bot] is not trusted", () => {
   assert.equal(listed(199175422), false);
 });
-
-test("every code-review caller passes the list's human ids as allowed-author-ids", () => {
-  const humanIds = list.actors
-    .filter((actor) => actor.kind === "human")
-    .map((actor) => actor.id)
-    .join(",");
-  for (const caller of [
-    "../claude-lanes/claude-review.yml",
-    "../claude-lanes-hosted/claude-review.yml",
-  ]) {
-    const values = [
-      ...readFileSync(new URL(caller, import.meta.url), "utf8").matchAll(
-        /^\s+allowed-author-ids:\s*(["']?)([^"'\s]*)\1\s*$/gm,
-      ),
-    ].map((match) => match[2]);
-    assert.deepEqual(values, [humanIds], caller);
-  }
-});

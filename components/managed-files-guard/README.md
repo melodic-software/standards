@@ -76,9 +76,8 @@ audits clean on each managing target and is refused on a public consumer.
 `claude-code-proxy` runs no `runner-policy` gate today, but it is
 fleet-enrolled in github-iac and its CI already runs on the fleet label.
 
-The contract test holds the boundary mechanically: a target that manages a
-`components/claude-lanes/`-sourced caller must manage the fleet-routed guard
-and not the hosted one, and no target manages both.
+The contract test enforces that no target manages both the hosted and
+fleet-routed guard callers.
 
 Deselecting a component never deletes its file ([lifecycle](../../distribution/README.md#lifecycle)). `claude-code-proxy` managed the hosted caller
 before the fleet-routed one existed, so its old

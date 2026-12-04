@@ -18,8 +18,6 @@
 /.mcp.json @kyle-sexton
 /package.json @kyle-sexton
 /distribution/ @kyle-sexton
-/components/claude-lanes/ @kyle-sexton
-/components/claude-lanes-hosted/ @kyle-sexton
 /components/claude-permissions/ @kyle-sexton
 /components/claude-settings/ @kyle-sexton
 /components/cloud-bootstrap/ @kyle-sexton

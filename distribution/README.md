@@ -87,12 +87,10 @@ Native adoption remains authoritative where it naturally lives:
 
 - package and `extends` references in consumer manifests;
 - actions and reusable workflows in consumer workflow files, with the
-  Claude review-lane callers, the managed-files-guard caller, the online
-  link-check callers and the dependabot-automerge callers as the recorded
-  exceptions (see
-  [Claude review-lane caller components](#claude-review-lane-caller-components),
+  managed-files-guard caller, the online link-check callers, and the
+  dependabot-automerge callers as the recorded exceptions (see
   [managed-files-guard caller component](#managed-files-guard-caller-component),
-  [online link-check caller components](#online-link-check-caller-components)
+  [online link-check caller components](#online-link-check-caller-components),
   and [dependabot-automerge caller components](#dependabot-automerge-caller-components));
 - repository governance in the relevant `github-iac` repository;
 - repository reachability and App access in live GitHub state.
@@ -173,7 +171,6 @@ bytes. Targets not yet materialized still use ordinary per-repo pull requests.
    component.
 3. Add native packages, local adapters, workflow callers (other than the
    sync-managed
-   [Claude review-lane callers](#claude-review-lane-caller-components) and
    [managed-files-guard caller](#managed-files-guard-caller-component)),
    permissions, and the CI gateway in the consumer repository where those
    executable facts belong.
@@ -277,11 +274,10 @@ melodic-software/github-iac#466, which adds
 The synchronizer deliberately does not invent those files: workflow shape,
 exceptions, and dependency-update configuration are executable facts owned by
 each consumer. The
-[Claude review-lane callers](#claude-review-lane-caller-components), the
 [managed-files-guard caller](#managed-files-guard-caller-component), the
-[online link-check callers](#online-link-check-caller-components) and the
+[online link-check callers](#online-link-check-caller-components), and the
 [dependabot-automerge callers](#dependabot-automerge-caller-components) are the
-four recorded exceptions to that workflow-shape rule. A materialization PR is
+three recorded exceptions to that workflow-shape rule. A materialization PR is
 not an adoption completion signal until its corresponding integration PR
 supplies this wiring and CI passes.
 
@@ -308,103 +304,6 @@ workspace never enters its shell command. The wrapper rejects missing,
 malformed, unknown-version, unknown-key, out-of-repository, and unsupported
 workspace configurations before spawning `dotnet`. Implicit MSBuild workspace
 discovery is not an accepted default.
-
-## Claude review-lane caller components
-
-`claude-review-caller` and `claude-security-review-caller` materialize the
-thin workflow callers for the `ci-workflows` reusable Claude review lanes at
-`.github/workflows/pr-review.yml` and
-`.github/workflows/pr-review-security.yml`. They are the recorded
-exception to the rule that workflow callers stay consumer-owned. Hand-written
-lane callers empirically drifted: a missing `reopened` trigger in medley,
-divergent `skip-actors` lists, and reusable-pin skew (v0.6.1 ↔ e295107).
-That is exactly the fleet-normalization problem managed materialization
-exists to solve. The reusable workflows themselves remain native references
-in `ci-workflows`; only the caller files are managed bytes.
-
-What stays consumer-owned:
-
-- The review credential secrets (`REVIEWS_CLAUDE_API_KEY`,
-  `REVIEWS_CLAUDE_CODE_OAUTH_TOKEN`, and the optional
-  `FALLBACK_CLAUDE_CODE_OAUTH_TOKEN`, provisioned at the org level). The
-  `CI_RUNNER_*` selector variables and the `melodic-ci-runner-observer` App's
-  `CI_RUNNER_OBSERVER_*` credentials are retired.
-
-The security lane has no path gating: it reviews every non-draft
-same-repository PR whose actor is not a bot (or is a bot whose sender id the
-caller lists in `allowed-bot-sender-ids`), and a target's
-`.github/claude-security-paths` file has no effect. The manifest never managed
-that file.
-
-The two callers deliberately carry different concurrency values (per-PR
-cancel on the code-review caller; cancel disabled and
-no queue on the security caller, whose check may be a required
-execution-evidence context). The component sources record the rationale
-inline. Keep the two distinct.
-
-Both components name the governed review-tier fleet label
-`melodic-review-ubuntu-24.04-x64` directly (`claude-review.yml` and
-`claude-security-review.yml`), and `runner-policy` admits that literal, like
-every entry in `approvedManagedRunnerLabels`, only for a private self-hosted
-consumer. The ban consults neither `exceptions` nor
-`localRoutingGrants`, so a PUBLIC target has no configuration escape and would
-fail its own `runner-policy` lane (and with it `ci-status`) the moment the
-caller synced in. These components are therefore private-only, which resolves
-differently for each lane:
-
-- Both components are `managed` for the private targets claude-code-proxy,
-  dotfiles, github-iac, medley, provisioning and songwriting, so every
-  PR there gets both
-  advisory lanes. Public repos,
-  `claude-code-plugins` and `ci-workflows` among them, remain ineligible for
-  the fleet-routed shape.
-
-Public targets take the hosted pair:
-`claude-review-hosted-caller` and `claude-security-review-hosted-caller`,
-sourced from `components/claude-lanes-hosted/` and materialized at
-`.github/workflows/pr-review-hosted.yml` and
-`.github/workflows/pr-review-security-hosted.yml`. Both call
-`ci-workflows`' `pr-review-cli.yml@main` (`lane: code` /
-`lane: security`, defaulting to GitHub-hosted `ubuntu-24.04` with API-key-first
-routing via `REVIEWS_CLAUDE_API_KEY`, `REVIEWS_CLAUDE_CODE_OAUTH_TOKEN`, and
-`FALLBACK_CLAUDE_CODE_OAUTH_TOKEN`), matching the fleet pair's reusable and
-secrets while omitting the fleet `runner` literal. The workflow `name:` is set
-to each destination file's
-[stem in Title Case](../components/github-actions-conventions/README.md#workflow-files)
-and the same job ids (`pr-review` / `pr-review-security`). The destinations
-differ because a destination has one owning component
-([ownership model](#ownership-model)). They are `managed` for .github,
-ci-runner, and claude-code-account-rotation.
-claude-code-plugins holds both as `locally-owned`: its callers resolve the
-review model from its own `models:` config, which no other target has (see the
-comment on its `locally-owned:` entry in `sync-manifest.yml`).
-knowledge-corpus takes neither review caller: its lane stays deferred over its
-prompt-injection surface (see the lane comment in `sync-manifest.yml`).
-
-- On a public repository the lanes review only pull requests from
-  same-repository branches. Fork and Dependabot pull requests get no secrets,
-  so they get no review.
-- Deselecting a component never deletes its file. A target that moves between the hosted and
-  fleet variants must delete the old caller in a repo-local pull request, or
-  both run.
-- Removal trigger: the one-shape work below landing, after which the hosted
-  pair retires.
-
-Three tests in `components/runner-policy/runner-policy.test.mjs` hold the
-constraint, now stated over the fleet literal rather than the retired selector:
-"fleet-routed claude lane callers are not managed for a public sync target",
-"claude lane caller components pass runner policy for a private self-hosted
-consumer", and "a fleet-routed claude lane caller is rejected outright on a
-public consumer". Three more hold the hosted pair: each calls `pr-review-cli.yml@main` with the
-expected lane, permissions, org review secrets, job id and `Hosted` workflow
-name, every target managing it is public and audits clean, and no target
-manages both variants of one lane.
-
-Public/shared-shape removal trigger: moving the runner indirection inside the
-`ci-workflows` reusable is necessary but not sufficient for one managed
-component across both visibilities (#377). That path also needs a cross-repo
-reusable routing kind in runner-policy and a deliberate narrowing of the blanket
-public-target test for `components/claude-lanes/`.
 
 ## managed-files-guard caller component
 

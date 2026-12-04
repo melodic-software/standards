@@ -6,13 +6,13 @@ import { test } from "node:test";
 
 import { CALLER_SPECS, diffCallers, renderAllCallers } from "./render-workflow-callers.mjs";
 
-test("four parameterized templates cover all eight hosted and fleet caller files", () => {
+test("two parameterized templates cover all four hosted and fleet caller files", () => {
   const templates = new Set(CALLER_SPECS.map((spec) => spec.template));
   assert.deepEqual(
     [...templates].sort((a, b) => a.localeCompare(b)),
-    ["claude-review", "claude-security-review", "dependabot-automerge", "managed-files-guard"],
+    ["dependabot-automerge", "managed-files-guard"],
   );
-  assert.equal(CALLER_SPECS.length, 8);
+  assert.equal(CALLER_SPECS.length, 4);
 });
 
 test("committed hosted and fleet caller files match their parameterized templates", async () => {

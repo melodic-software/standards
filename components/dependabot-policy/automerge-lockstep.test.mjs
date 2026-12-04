@@ -129,7 +129,7 @@ test("the reusable's path-keyed runner-policy contract satisfies the check", () 
 test("no contract for the reusable fails, even with another reusable's contract present", () => {
   const runnerPolicy = {
     approvedReusableWorkflowContracts: {
-      "melodic-software/ci-workflows/.github/workflows/pr-run-checks.yml": {},
+      "melodic-software/ci-workflows/.github/workflows/factory-checks.yml": {},
     },
   };
   throwsLockstep(() => requireContract(runnerPolicy), /found none/u);
