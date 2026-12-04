@@ -7441,7 +7441,7 @@ test("live factory-*.yml contracts admit expected public callers and reject miss
     },
     {
       name: "factory-pr-pipeline.yml",
-      permissions: { contents: "read", "pull-requests": "write", issues: "write" },
+      permissions: { contents: "write", "pull-requests": "write", issues: "write" },
       with: {
         runner: "ubuntu-24.04",
         "pr-number": "1",

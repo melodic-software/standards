@@ -108,7 +108,7 @@
         "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"
       },
       "allowedCallerPermissions": {
-        "contents": "read",
+        "contents": "write",
         "issues": "write",
         "pull-requests": "write"
       }
