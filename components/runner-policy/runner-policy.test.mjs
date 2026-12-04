@@ -7470,7 +7470,7 @@ test("live factory-*.yml contracts admit expected public callers and reject miss
     },
     {
       name: "factory-pr-pipeline-unblock.yml",
-      permissions: { contents: "write", issues: "write", "pull-requests": "write" },
+      permissions: { checks: "read", contents: "write", issues: "write", "pull-requests": "write" },
       with: {
         runner: "ubuntu-24.04",
         "pr-number": "1",
@@ -7681,9 +7681,13 @@ test("live factory-*.yml contracts admit expected public callers and reject miss
     "factory-pr-pipeline-unblock.yml with read-only contents fails closed",
     {
       ...unblockCaller,
-      permissions: { contents: "read", issues: "write", "pull-requests": "write" },
+      permissions: { checks: "read", contents: "read", issues: "write", "pull-requests": "write" },
     },
   );
+  await expectContractFailure("factory-pr-pipeline-unblock.yml with checks write fails closed", {
+    ...unblockCaller,
+    permissions: { checks: "write", contents: "write", issues: "write", "pull-requests": "write" },
+  });
   await expectContractFailure(
     "factory-pr-pipeline-unblock.yml with unapproved secret fails closed",
     {
