@@ -7441,7 +7441,7 @@ test("live factory-*.yml contracts admit expected public callers and reject miss
     },
     {
       name: "factory-pr-pipeline.yml",
-      permissions: { contents: "write", "pull-requests": "write", issues: "write" },
+      permissions: { contents: "read", "pull-requests": "write", issues: "write" },
       with: {
         runner: "ubuntu-24.04",
         "pr-number": "1",
@@ -7564,4 +7564,39 @@ test("live factory-*.yml contracts admit expected public callers and reject miss
       });
     }
   }
+
+  const factoryPrPipelineCaller = callers.find(
+    (caller) => caller.name === "factory-pr-pipeline.yml",
+  );
+  const factoryPrPipelineWithAutoMergeTokenRoot = await consumerCarrying({
+    body: renderCaller({
+      ...factoryPrPipelineCaller,
+      secrets: {
+        ...factoryPrPipelineCaller.secrets,
+        AUTO_MERGE_TOKEN: `\${{ secrets.AUTO_MERGE_TOKEN }}`,
+      },
+    }),
+    visibility: "public",
+    selfHostedCi: false,
+  });
+  assert.deepEqual(
+    await auditRepository({
+      root: factoryPrPipelineWithAutoMergeTokenRoot,
+      githubRepository: "melodic-software/claude-code-plugins",
+      repositoryVisibility: "public",
+    }),
+    [],
+    "factory-pr-pipeline.yml with AUTO_MERGE_TOKEN audits clean",
+  );
+  await expectContractFailure("factory-pr-pipeline.yml with contents write fails closed", {
+    ...factoryPrPipelineCaller,
+    permissions: { contents: "write", "pull-requests": "write", issues: "write" },
+  });
+  await expectContractFailure("factory-pr-pipeline.yml with unapproved secret fails closed", {
+    ...factoryPrPipelineCaller,
+    secrets: {
+      ...factoryPrPipelineCaller.secrets,
+      AUTO_MERGE_TOKEN: `\${{ secrets.OTHER_AUTO_MERGE_TOKEN }}`,
+    },
+  });
 });
