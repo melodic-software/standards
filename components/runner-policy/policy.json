@@ -184,6 +184,7 @@
       ],
       "allowedSecretsUntil": "2027-02-06",
       "allowedCallerPermissions": {
+        "checks": "read",
         "contents": "write",
         "issues": "write",
         "pull-requests": "write"
