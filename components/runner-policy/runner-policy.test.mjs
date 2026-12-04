@@ -12,7 +12,6 @@ import {
   ConfigurationError,
   parseArguments,
   parseUniqueJson,
-  validatePolicy,
 } from "./runner-policy.mjs";
 
 const SHA = "0123456789abcdef0123456789abcdef01234567";
@@ -3876,11 +3875,11 @@ test("a full commit SHA the contract does not list is refused", async () => {
 });
 
 test("the live policy admits a previously approved SHA and refuses an unlisted one", async () => {
-  const workflow = "melodic-software/ci-workflows/.github/workflows/pr-run-checks.yml";
+  const workflow = "melodic-software/ci-workflows/.github/workflows/pr-audit-workflows.yml";
   const approved = BASE_POLICY.approvedReusableWorkflowContracts[workflow].approvedShas[0];
   assert.match(approved, /^[0-9a-f]{40}$/u);
   const caller = (ref) =>
-    `permissions:\n  contents: read\n  pull-requests: read\njobs:\n  checks:\n    uses: ${workflow}@${ref}\n    with:\n      runner: ubuntu-24.04\n`;
+    `permissions:\n  contents: read\njobs:\n  audit:\n    uses: ${workflow}@${ref}\n    with:\n      runner: ubuntu-24.04\n`;
   for (const [ref, expected] of [
     [approved, []],
     ["main", []],
@@ -3902,7 +3901,7 @@ test("the live policy admits a previously approved SHA and refuses an unlisted o
   }
 });
 
-test("the live pr-run-checks contract admits a caller's comment-lint input", async () => {
+test("the live factory-checks contract admits a caller's comment-lint input", async () => {
   const root = await repository({
     visibility: "public",
     selfHostedCi: false,
@@ -3910,7 +3909,7 @@ test("the live pr-run-checks contract admits a caller's comment-lint input", asy
       approvedReusableWorkflowContracts: BASE_POLICY.approvedReusableWorkflowContracts,
     },
     workflows: {
-      "ci.yml": `permissions:\n  contents: read\n  pull-requests: read\njobs:\n  checks:\n    uses: melodic-software/ci-workflows/.github/workflows/pr-run-checks.yml@main\n    with:\n      runner: ubuntu-24.04\n      comment-lint: false\n`,
+      "ci.yml": `permissions:\n  contents: read\n  pull-requests: read\njobs:\n  checks:\n    uses: melodic-software/ci-workflows/.github/workflows/factory-checks.yml@main\n    with:\n      runner: ubuntu-24.04\n      comment-lint: false\n`,
     },
   });
   assert.deepEqual(await audit(root), []);
@@ -6204,24 +6203,8 @@ function isPublicTarget(target) {
   return visibility === "public";
 }
 
-async function claudeLaneCallerComponents(directory = "components/claude-lanes/") {
-  const manifest = parse(
-    await readFile(new URL("../../distribution/sync-manifest.yml", import.meta.url), "utf8"),
-  );
-  const components = [];
-  for (const [component, definition] of Object.entries(manifest.components)) {
-    for (const source of Object.keys(definition.files ?? {})) {
-      if (!source.startsWith(directory)) continue;
-      const body = await readFile(new URL(`../../${source}`, import.meta.url), "utf8");
-      components.push({ component, source, body, manifest });
-    }
-  }
-  assert.ok(components.length > 0, "expected the manifest to carry claude lane caller components");
-  return components;
-}
-
 async function consumerCarrying({ body, visibility, selfHostedCi }) {
-  const root = await mkdtemp(path.join(tmpdir(), "claude-lane-caller-"));
+  const root = await mkdtemp(path.join(tmpdir(), "workflow-caller-"));
   temporaryRoots.push(root);
   await mkdir(path.join(root, ".github", "workflows"), { recursive: true });
   await writeFile(
@@ -6231,88 +6214,6 @@ async function consumerCarrying({ body, visibility, selfHostedCi }) {
   await writeFile(path.join(root, ".github", "workflows", "caller.yml"), body);
   return root;
 }
-
-test("every managed target of a claude lane caller admits that caller", async () => {
-  for (const { component, source, body, manifest } of await claudeLaneCallerComponents()) {
-    for (const [target, definition] of Object.entries(manifest.targets)) {
-      if (!(definition.managed ?? []).includes(component)) continue;
-      assert.ok(
-        !isPublicTarget(target),
-        `${source} is managed for ${target}, which is public, and runner-policy rejects a fleet-routed caller there`,
-      );
-      const root = await consumerCarrying({ body, visibility: "private", selfHostedCi: true });
-      assert.deepEqual(
-        await auditRepository({ root, githubRepository: target }),
-        [],
-        `${source} is managed for ${target} but does not audit clean there`,
-      );
-    }
-  }
-});
-
-const MANAGED_LABEL_REGEXES = BASE_POLICY.managedLabelPatterns.map(
-  (pattern) => new RegExp(pattern, "u"),
-);
-
-function routesToTheManagedFleet(body) {
-  return MANAGED_LABEL_REGEXES.some((pattern) => pattern.test(body));
-}
-
-test("fleet-routed claude lane callers are not managed for a public sync target", async () => {
-  let asserted = 0;
-  for (const { component, source, body, manifest } of await claudeLaneCallerComponents()) {
-    if (!routesToTheManagedFleet(body)) continue;
-    for (const target of Object.keys(manifest.targets)) {
-      if (!isPublicTarget(target)) continue;
-      asserted += 1;
-      assert.ok(
-        !(manifest.targets[target]?.managed ?? []).includes(component),
-        `${source} routes work to the managed fleet, which a public repository may not do; ` +
-          `component '${component}' must not be managed for ${target}`,
-      );
-    }
-  }
-  assert.ok(
-    asserted > 0,
-    "expected at least one fleet-routed caller checked against a public target",
-  );
-});
-
-test("claude lane caller components pass runner policy for a private self-hosted consumer", async () => {
-  for (const { source, body } of await claudeLaneCallerComponents()) {
-    const root = await consumerCarrying({ body, visibility: "private", selfHostedCi: true });
-    assert.deepEqual(
-      await auditRepository({
-        root,
-        githubRepository: "melodic-software/medley",
-      }),
-      [],
-      `${source} must audit clean for the private self-hosted consumers it is managed for`,
-    );
-  }
-});
-
-test("a fleet-routed claude lane caller is rejected outright on a public consumer", async () => {
-  let asserted = 0;
-  for (const { source, body } of await claudeLaneCallerComponents()) {
-    if (!routesToTheManagedFleet(body)) continue;
-    asserted += 1;
-    const root = await consumerCarrying({ body, visibility: "public", selfHostedCi: false });
-    const rules = new Set(
-      (
-        await auditRepository({
-          root,
-          githubRepository: "melodic-software/claude-code-plugins",
-        })
-      ).map(({ rule }) => rule),
-    );
-    assert.ok(
-      rules.has("public-self-hosted-routing"),
-      `${source} is expected to be private-only; if it became public-safe, revisit TARGET_VISIBILITY handling deliberately`,
-    );
-  }
-  assert.ok(asserted > 0, "expected at least one fleet-routed caller audited on a public consumer");
-});
 
 test("a governed caller of issue-triage-label at the wave tag is admitted", async () => {
   const reference = `melodic-software/ci-workflows/.github/workflows/issue-triage-label.yml@${REPINE_LANE_SHA_V0_22_0}`;
@@ -6508,155 +6409,6 @@ ${secrets.length > 0 ? `    secrets:\n${block(secrets, "      ")}\n` : ""}`,
     asserted += 1;
   }
   assert.equal(asserted, 6);
-});
-
-const HOSTED_LANE_DIR = "components/claude-lanes-hosted/";
-
-test("each hosted claude lane caller calls pr-review-cli with the expected lane, secrets and Hosted name", async () => {
-  const hosted = await claudeLaneCallerComponents(HOSTED_LANE_DIR);
-  assert.equal(hosted.length, 2, "expected a hosted code-review and security-review caller");
-  for (const { source, body } of hosted) {
-    const fleetSource = source.replace(HOSTED_LANE_DIR, "components/claude-lanes/");
-    const fleet = await readFile(new URL(`../../${fleetSource}`, import.meta.url), "utf8");
-    const fleetName = fleet.match(/^name: (.+)$/mu)?.[1];
-    assert.ok(fleetName, `${fleetSource} has no workflow name`);
-    assert.match(body, new RegExp(`^name: ${fleetName} Hosted$`, "mu"), `${source} name`);
-    const parsed = parse(body);
-    const fleetParsed = parse(fleet);
-    assert.deepEqual(
-      Object.keys(parsed.jobs),
-      Object.keys(fleetParsed.jobs),
-      `${source} job ids must match ${fleetSource}`,
-    );
-    const [jobId] = Object.keys(parsed.jobs);
-    const job = parsed.jobs[jobId];
-    const fleetJob = fleetParsed.jobs[jobId];
-    assert.deepEqual(parsed.on, fleetParsed.on, `${source} triggers must match ${fleetSource}`);
-    assert.deepEqual(
-      parsed.permissions,
-      fleetParsed.permissions,
-      `${source} top-level permissions must match ${fleetSource}`,
-    );
-    assert.deepEqual(
-      parsed.concurrency,
-      fleetParsed.concurrency,
-      `${source} concurrency must match ${fleetSource}`,
-    );
-    assert.equal(job.name, fleetJob.name, `${source} job name must match ${fleetSource}`);
-    assert.equal(job.if, fleetJob.if, `${source} job condition must match ${fleetSource}`);
-    assert.equal(
-      job.with?.["allowed-bot-sender-ids"],
-      fleetJob.with?.["allowed-bot-sender-ids"],
-      `${source} allowed-bot-sender-ids must match ${fleetSource}`,
-    );
-    assert.equal(
-      job.with?.["allowed-author-ids"],
-      fleetJob.with?.["allowed-author-ids"],
-      `${source} allowed-author-ids must match ${fleetSource}`,
-    );
-    const expectedLane = source.endsWith("claude-security-review.yml") ? "security" : "code";
-    assert.equal(
-      job.uses,
-      "melodic-software/ci-workflows/.github/workflows/pr-review-cli.yml@main",
-      `${source} must call pr-review-cli.yml@main`,
-    );
-    assert.equal(job.with?.lane, expectedLane, `${source} lane input`);
-    assert.equal(job.with?.publish, "comments", `${source} publish input`);
-    if (expectedLane === "security") {
-      assert.equal(
-        job.with?.["docs-only-paths"],
-        undefined,
-        `${source} must not skip docs-only pull requests`,
-      );
-      assert.equal(
-        fleetJob.with?.["docs-only-paths"],
-        undefined,
-        `${fleetSource} must not skip docs-only pull requests`,
-      );
-    }
-    assert.equal(
-      job.with?.runner,
-      undefined,
-      `${source} must not pass runner to pr-review-cli.yml`,
-    );
-    assert.deepEqual(
-      job.permissions,
-      {
-        actions: "read",
-        checks: "read",
-        contents: "read",
-        issues: "read",
-        "pull-requests": "write",
-      },
-      `${source} caller permissions`,
-    );
-    assert.deepEqual(
-      job.secrets,
-      {
-        CLAUDE_API_KEY: `\${{ secrets.REVIEWS_CLAUDE_API_KEY }}`,
-        CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.REVIEWS_CLAUDE_CODE_OAUTH_TOKEN }}`,
-        FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}`,
-      },
-      `${source} review secrets`,
-    );
-  }
-});
-test("every managed target of a hosted claude lane caller is public and audits clean", async () => {
-  for (const { component, source, body, manifest } of await claudeLaneCallerComponents(
-    HOSTED_LANE_DIR,
-  )) {
-    const publicRoot = await consumerCarrying({ body, visibility: "public", selfHostedCi: false });
-    assert.deepEqual(
-      await auditRepository({ root: publicRoot, githubRepository: "melodic-software/ci-runner" }),
-      [],
-      `${source} does not audit clean for a public hosted-only target`,
-    );
-    for (const [target, definition] of Object.entries(manifest.targets)) {
-      if (!(definition.managed ?? []).includes(component)) continue;
-      assert.ok(isPublicTarget(target), `${source} is managed for ${target}, which is private`);
-      const root = await consumerCarrying({ body, visibility: "public", selfHostedCi: false });
-      assert.deepEqual(
-        await auditRepository({ root, githubRepository: target }),
-        [],
-        `${source} is managed for ${target} (public, hosted-only) but does not audit clean there`,
-      );
-    }
-  }
-});
-
-test("no target manages both the fleet and the hosted caller of one lane", async () => {
-  const fleet = await claudeLaneCallerComponents();
-  const hosted = await claudeLaneCallerComponents(HOSTED_LANE_DIR);
-  const { manifest } = hosted[0];
-  for (const { component: hostedComponent, source } of hosted) {
-    const fleetSource = source.replace(HOSTED_LANE_DIR, "components/claude-lanes/");
-    const sibling = fleet.find((entry) => entry.source === fleetSource);
-    assert.ok(sibling, `${source} has no fleet sibling at ${fleetSource}`);
-    for (const [target, definition] of Object.entries(manifest.targets)) {
-      const managed = definition.managed ?? [];
-      assert.ok(
-        !(managed.includes(hostedComponent) && managed.includes(sibling.component)),
-        `${target} manages both ${sibling.component} and ${hostedComponent}; each lane would run twice`,
-      );
-    }
-  }
-});
-
-test("the claude lane caller components call ci-workflows reusables at @main and actions at a SHA", async () => {
-  for (const { source, body } of [
-    ...(await claudeLaneCallerComponents()),
-    ...(await claudeLaneCallerComponents(HOSTED_LANE_DIR)),
-  ]) {
-    const found = [...body.matchAll(/melodic-software\/ci-workflows\/([^@\s]+)@(\S+)/gu)];
-    assert.ok(found.length > 0, `${source} calls no ci-workflows path`);
-    for (const [, path, ref] of found) {
-      if (path.startsWith(".github/workflows/")) {
-        assert.equal(ref, "main", `${source} calls ${path} at @${ref}, not @main`);
-      } else {
-        assert.match(ref, /^[0-9a-f]{40}$/u, `${source} calls ${path} at @${ref}, not a full SHA`);
-      }
-    }
-  }
 });
 
 async function managedFilesGuardCaller(component = "managed-files-guard-caller") {
@@ -6917,147 +6669,6 @@ test("dangling .github/runner-policy.json symlink fails closed even with public 
       error instanceof ConfigurationError &&
       /repository runner config could not be read/u.test(error.message),
   );
-});
-
-test("pr-review-cli runnerInputDefault admits omitted runner on public repos and fails closed on private fleet repos", async () => {
-  const workflowBody = `name: PR Review Hosted
-on:
-  pull_request:
-    types: [opened]
-permissions:
-  contents: read
-jobs:
-  pr-review:
-    name: PR Review
-    permissions:
-      actions: read
-      checks: read
-      contents: read
-      issues: read
-      pull-requests: write
-    uses: melodic-software/ci-workflows/.github/workflows/pr-review-cli.yml@main
-    with:
-      lane: code
-      publish: comments
-    secrets:
-      CLAUDE_API_KEY: \${{ secrets.REVIEWS_CLAUDE_API_KEY }}
-      CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.REVIEWS_CLAUDE_CODE_OAUTH_TOKEN }}
-      FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
-`;
-  const publicRoot = await consumerCarrying({
-    body: workflowBody,
-    visibility: "public",
-    selfHostedCi: false,
-  });
-  assert.deepEqual(
-    await auditRepository({
-      root: publicRoot,
-      githubRepository: "melodic-software/claude-code-plugins",
-      repositoryVisibility: "public",
-    }),
-    [],
-  );
-
-  const nativeRoot = await consumerCarrying({
-    body: workflowBody.replace("lane: code\n", "lane: code\n      engine: native\n"),
-    visibility: "public",
-    selfHostedCi: false,
-  });
-  assert.deepEqual(
-    await auditRepository({
-      root: nativeRoot,
-      githubRepository: "melodic-software/claude-code-plugins",
-      repositoryVisibility: "public",
-    }),
-    [],
-    "the live pr-review-cli contract admits a caller's engine input",
-  );
-
-  const privateRoot = await consumerCarrying({
-    body: workflowBody,
-    visibility: "private",
-    selfHostedCi: true,
-  });
-  const privateFindings = await auditRepository({
-    root: privateRoot,
-    githubRepository: "melodic-software/medley",
-    repositoryVisibility: "private",
-  });
-  assert.ok(
-    privateFindings.some(({ rule }) => rule === "hosted-exception-required"),
-    `expected private fleet caller omitting runner to fail closed, got ${JSON.stringify(privateFindings)}`,
-  );
-
-  const wrongRoleRoot = await consumerCarrying({
-    body: workflowBody.replace("publish: comments\n", "publish: comments\n      role: intake\n"),
-    visibility: "public",
-    selfHostedCi: false,
-  });
-  const wrongRoleFindings = await auditRepository({
-    root: wrongRoleRoot,
-    githubRepository: "melodic-software/claude-code-plugins",
-    repositoryVisibility: "public",
-  });
-  assert.ok(
-    wrongRoleFindings.some(({ message }) => message.includes("must receive role: reviews")),
-    `expected non-matching literal role to fail closed, got ${JSON.stringify(wrongRoleFindings)}`,
-  );
-
-  const policyWithoutRole = JSON.parse(
-    await readFile(new URL("./policy.json", import.meta.url), "utf8"),
-  );
-  delete policyWithoutRole.approvedReusableWorkflowContracts[
-    "melodic-software/ci-workflows/.github/workflows/pr-review-cli.yml"
-  ].role;
-  assert.throws(
-    () => validatePolicy(policyWithoutRole),
-    (error) =>
-      error instanceof ConfigurationError &&
-      /roleDefault requires role to be declared/u.test(error.message),
-  );
-});
-
-test("each fleet claude lane caller calls pr-review-cli with melodic-review-ubuntu-24.04-x64 and reviews secrets", async () => {
-  const fleet = await claudeLaneCallerComponents("components/claude-lanes/");
-  assert.equal(fleet.length, 2, "expected a fleet code-review and security-review caller");
-  for (const { source, body } of fleet) {
-    const parsed = parse(body);
-    const [jobId] = Object.keys(parsed.jobs);
-    const job = parsed.jobs[jobId];
-    const expectedLane = source.endsWith("claude-security-review.yml") ? "security" : "code";
-    assert.equal(
-      job.uses,
-      "melodic-software/ci-workflows/.github/workflows/pr-review-cli.yml@main",
-      `${source} must call pr-review-cli.yml@main`,
-    );
-    assert.equal(job.with?.lane, expectedLane, `${source} lane input`);
-    assert.equal(job.with?.publish, "comments", `${source} publish input`);
-    assert.equal(
-      job.with?.runner,
-      "melodic-review-ubuntu-24.04-x64",
-      `${source} must pass melodic-review-ubuntu-24.04-x64`,
-    );
-    assert.deepEqual(
-      job.permissions,
-      {
-        actions: "read",
-        checks: "read",
-        contents: "read",
-        issues: "read",
-        "pull-requests": "write",
-      },
-      `${source} caller permissions`,
-    );
-    assert.deepEqual(
-      job.secrets,
-      {
-        CLAUDE_API_KEY: `\${{ secrets.REVIEWS_CLAUDE_API_KEY }}`,
-        CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.REVIEWS_CLAUDE_CODE_OAUTH_TOKEN }}`,
-        FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}`,
-      },
-      `${source} review secrets`,
-    );
-  }
 });
 
 test("parallel step blocks are recursively inspected for credentials, credential actions, and pin provenance", async () => {

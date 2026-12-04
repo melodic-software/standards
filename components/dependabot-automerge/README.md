@@ -55,14 +55,14 @@ Per [component lifecycle](../../docs/component-lifecycle.md#admission-evidence):
   it from the manifest; deselection never deletes consumer files
   ([lifecycle](../../distribution/README.md#lifecycle)).
 - **Delivery boundary**: exact materialization of the thin caller, matching
-  `claude-lanes`, `managed-files-guard`, and `lychee-online`. Execution logic
+  `managed-files-guard` and `lychee-online`. Execution logic
   stays in `ci-workflows` via `@main`; policy data stays in
   `dependabot-policy`.
 - **Alternatives and overlap**: hand-maintained callers drifted across 9
-  variants; a single caller across both visibilities is blocked for the same
-  reason as `claude-lanes` (one literal `with.runner` cannot satisfy both
-  public hosted-only and private fleet-enrolled `runner-policy` rules). No
-  other component owns `.github/workflows/pr-automerge-dependabot*.yml`.
+  variants; a single caller across both visibilities is blocked because one
+  literal `with.runner` cannot satisfy both public hosted-only and private
+  fleet-enrolled `runner-policy` rules. No other component owns
+  `.github/workflows/pr-automerge-dependabot*.yml`.
 - **Operational fit**: all 14 targets already execute this exact reusable
   workflow on every pull request under the same permissions (`contents: write`,
   `pull-requests: write`) and runner labels (`ubuntu-24.04` /

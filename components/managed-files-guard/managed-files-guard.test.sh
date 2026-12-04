@@ -120,16 +120,6 @@ for pair in "$hosted_component:$hosted_source:$hosted_destination" \
   assert_eq "$c ships exactly one file" '1' "$(yq -r ".components.\"$c\".files | length" "$manifest")"
 done
 
-# Every claude-lanes-sourced (fleet-routed) caller component.
-# shellcheck disable=SC2016  # yq expression; $c is a yq variable, not shell
-mapfile -t lane_components < <(
-  yq -r '.components | to_entries[] | .key as $c | .value.files | keys[] | $c + "\t" + .' "$manifest" |
-    grep -F $'\tcomponents/claude-lanes/' | cut -f1 | sort -u
-)
-assert_nonzero 'manifest carries at least one fleet-routed lane caller' "${#lane_components[@]}"
-declare -A is_lane_component=()
-for c in "${lane_components[@]}"; do is_lane_component["$c"]=1; done
-
 hosted_targets=()
 fleet_targets=()
 locally_owned_targets=()
@@ -137,21 +127,16 @@ unaccounted=()
 for target in "${all_targets[@]}"; do
   mapfile -t managed < <(yq -r ".targets.\"$target\".managed // [] | .[]" "$manifest")
   mapfile -t owned < <(yq -r ".targets.\"$target\".\"locally-owned\" // [] | .[]" "$manifest")
-  has_hosted=0 has_fleet=0 owns_guard=0 routes_fleet=0
+  has_hosted=0 has_fleet=0 owns_guard=0
   for c in "${managed[@]}"; do
     [[ "$c" == "$hosted_component" ]] && has_hosted=1
     [[ "$c" == "$fleet_component" ]] && has_fleet=1
-    [[ -n "${is_lane_component[$c]-}" ]] && routes_fleet=1
   done
   for c in "${owned[@]}"; do
     [[ "$c" == "$hosted_component" || "$c" == "$fleet_component" ]] && owns_guard=1
   done
   [[ "$has_hosted" -eq 1 && "$has_fleet" -eq 1 ]] &&
     fail "$target manages at most one guard caller" 'manages both the hosted and the fleet-routed caller'
-  if [[ "$routes_fleet" -eq 1 ]]; then
-    assert_eq "$target manages a fleet-routed lane caller, so it manages the fleet guard" '1' "$has_fleet"
-    assert_eq "$target manages a fleet-routed lane caller, so not the hosted guard" '0' "$has_hosted"
-  fi
   if [[ "$has_hosted" -eq 1 ]]; then
     hosted_targets+=("$target")
   elif [[ "$has_fleet" -eq 1 ]]; then

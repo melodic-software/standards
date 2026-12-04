@@ -798,9 +798,6 @@ jobs:
       - name: Test parameterized workflow callers
         if: ${{ !cancelled() }}
         run: npm run test:workflow-callers && npm run lint:workflow-callers
-      - name: Test claude lane caller components
-        if: ${{ !cancelled() }}
-        run: bash harness/shell/run-tests.sh components/claude-lanes/claude-lanes.test.sh
       - name: Test the managed-files-guard caller component
         if: ${{ !cancelled() }}
         run: bash harness/shell/run-tests.sh components/managed-files-guard/managed-files-guard.test.sh
@@ -836,7 +833,7 @@ jobs:
     uses: melodic-software/ci-workflows/.github/workflows/pr-audit-workflows.yml@main
     with:
       runner: ubuntu-24.04
-      paths: . components/claude-lanes/claude-review.yml components/claude-lanes/claude-security-review.yml components/claude-lanes-hosted/claude-review.yml components/claude-lanes-hosted/claude-security-review.yml components/dependabot-automerge/dependabot-automerge.yml components/dependabot-automerge/dependabot-automerge-fleet.yml components/managed-files-guard/managed-files-guard.yml components/managed-files-guard/managed-files-guard-fleet.yml
+      paths: . components/dependabot-automerge/dependabot-automerge.yml components/dependabot-automerge/dependabot-automerge-fleet.yml components/managed-files-guard/managed-files-guard.yml components/managed-files-guard/managed-files-guard-fleet.yml
       fail-on-severity: low
 
   pr-scan-dependencies:
