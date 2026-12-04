@@ -164,8 +164,6 @@ components:
 targets:
   melodic-software/.github:
     managed:
-      - claude-review-hosted-caller
-      - claude-security-review-hosted-caller
       - cloud-bootstrap
       - comment-policy
       - commit-convention
@@ -174,6 +172,10 @@ targets:
       - managed-files-guard-caller
       - pr-template
       - repository-text
+    # Migrating off pr-review-cli.yml callers to factory-pr-pipeline.yml.
+    locally-owned:
+      - claude-review-hosted-caller
+      - claude-security-review-hosted-caller
   melodic-software/azure-iac:
     managed:
       - comment-policy
@@ -296,8 +298,6 @@ targets:
   melodic-software/dotfiles:
     managed:
       - claude-permissions
-      - claude-review-caller
-      - claude-security-review-caller
       - cloud-bootstrap
       - comment-policy
       - commit-convention
@@ -311,10 +311,12 @@ targets:
       - psscriptanalyzer
       - repository-text
       - ruff
-  melodic-software/github-iac:
-    managed:
+    # Migrating off pr-review-cli.yml callers to factory-pr-pipeline.yml.
+    locally-owned:
       - claude-review-caller
       - claude-security-review-caller
+  melodic-software/github-iac:
+    managed:
       - claude-settings-github-iac
       - cloud-bootstrap
       - comment-policy
@@ -325,6 +327,10 @@ targets:
       - managed-files-guard-fleet-caller
       - node-runtime
       - repository-text
+    # Migrating off pr-review-cli.yml callers to factory-pr-pipeline.yml.
+    locally-owned:
+      - claude-review-caller
+      - claude-security-review-caller
   melodic-software/knowledge-corpus:
     managed:
       - comment-policy
@@ -375,8 +381,6 @@ targets:
       - ruff
   melodic-software/provisioning:
     managed:
-      - claude-review-caller
-      - claude-security-review-caller
       - cloud-bootstrap
       - comment-policy
       - commit-convention
@@ -386,6 +390,10 @@ targets:
       - node-runtime
       - psscriptanalyzer
       - repository-text
+    # Migrating off pr-review-cli.yml callers to factory-pr-pipeline.yml.
+    locally-owned:
+      - claude-review-caller
+      - claude-security-review-caller
   melodic-software/songwriting:
     managed:
       - claude-review-caller

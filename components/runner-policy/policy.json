@@ -258,64 +258,6 @@
         "ab83b01273026ab5c23c6f3b40e946d97a863fa2"
       ]
     },
-    "melodic-software/ci-workflows/.github/workflows/intake-triage.yml": {
-      "routing": "runner-input",
-      "runnerInput": "runner",
-      "fixedRunsOn": ["ubuntu-24.04"],
-      "role": "intake",
-      "allowedInputs": [
-        "runner",
-        "allowed-labels",
-        "escalation-label",
-        "floor-label",
-        "instructions",
-        "cli-version",
-        "claude-args",
-        "issue-number",
-        "allowed-author-ids",
-        "allowed-bot-sender-ids",
-        "role",
-        "lane-transcript-public-key",
-        "key-credit-window-hours",
-        "key-credit-reset-at",
-        "verdict-schema",
-        "environment"
-      ],
-      "allowedSecrets": {
-        "CLAUDE_API_KEY": "${{ secrets.INTAKE_CLAUDE_API_KEY }}",
-        "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.INTAKE_CLAUDE_CODE_OAUTH_TOKEN }}",
-        "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"
-      },
-      "allowedCallerPermissions": {
-        "actions": "read",
-        "contents": "read",
-        "issues": "write"
-      },
-      "approvedShas": [
-        "164c2809f6150429b6f24d4a2777bb377af953d9",
-        "182aca3ad32b79fd002def94e58eb498ac49e7af",
-        "1bb8953644d16f21d10718962c6702f01ea3308a",
-        "215cec5c362f953f8b6196effb04451696c3f970",
-        "2fe38c031867900824c164e33a140a335ed9ecf0",
-        "30b251532b2e9f7e0c4215e1dee5be0d3c688743",
-        "3a2c748fdef9cfb9ceec5a66289e21842189689f",
-        "3c8a4b2aeff5871cf72d35a686692bc6f0d44815",
-        "594987abe8657a40bccc13d301f1f0d5cccb5348",
-        "5b5110ae015183e900dd098c631d4dcc68904067",
-        "5e18f3d6cebd6fa5e66b0941ee0f7ed6ba288d6c",
-        "78ee7a2609a84b0073c5e09dfe3bc59613e689dc",
-        "7b362428c76085a160e28656cd2c75c3147a69ff",
-        "82ca5ca9be6e18a1addb7986eae15689339aedbc",
-        "ab83b01273026ab5c23c6f3b40e946d97a863fa2",
-        "b0ecc273abe492d12f2efa98ee4741a84c219ed2",
-        "ba7af78d291f10bd75651857a0db2357c23df0fe",
-        "d02b8697e092705153f0996549b05f95a446bb52",
-        "e5167fc29d948ab7d0923cf62f5ea9eeeef8e9e8",
-        "e6e5227b11ace6c800999e6081314feaa867b300",
-        "f129f4c142d00ec3feacbf2b9102d327088504bf",
-        "ff8cd36321423de961381e608e4a31563e74adb3"
-      ]
-    },
     "melodic-software/ci-workflows/.github/workflows/maintenance-check-links-online.yml": {
       "routing": "runner-input",
       "runnerInput": "runner",

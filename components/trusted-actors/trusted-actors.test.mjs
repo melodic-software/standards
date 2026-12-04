@@ -58,7 +58,6 @@ test("every code-review caller passes the list's human ids as allowed-author-ids
   for (const caller of [
     "../claude-lanes/claude-review.yml",
     "../claude-lanes-hosted/claude-review.yml",
-    "../../.github/workflows/pr-review.yml",
   ]) {
     const values = [
       ...readFileSync(new URL(caller, import.meta.url), "utf8").matchAll(
