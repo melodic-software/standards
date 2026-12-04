@@ -7211,26 +7211,13 @@ test("live factory-*.yml contracts admit expected public callers and reject miss
   const factoryPrPipelineCaller = callers.find(
     (caller) => caller.name === "factory-pr-pipeline.yml",
   );
-  const factoryPrPipelineWithAutoMergeTokenRoot = await consumerCarrying({
-    body: renderCaller({
-      ...factoryPrPipelineCaller,
-      secrets: {
-        ...factoryPrPipelineCaller.secrets,
-        AUTO_MERGE_TOKEN: `\${{ secrets.AUTO_MERGE_TOKEN }}`,
-      },
-    }),
-    visibility: "public",
-    selfHostedCi: false,
+  await expectContractFailure("factory-pr-pipeline.yml with AUTO_MERGE_TOKEN fails closed", {
+    ...factoryPrPipelineCaller,
+    secrets: {
+      ...factoryPrPipelineCaller.secrets,
+      AUTO_MERGE_TOKEN: `\${{ secrets.AUTO_MERGE_TOKEN }}`,
+    },
   });
-  assert.deepEqual(
-    await auditRepository({
-      root: factoryPrPipelineWithAutoMergeTokenRoot,
-      githubRepository: "melodic-software/claude-code-plugins",
-      repositoryVisibility: "public",
-    }),
-    [],
-    "factory-pr-pipeline.yml with AUTO_MERGE_TOKEN audits clean",
-  );
   await expectContractFailure("factory-pr-pipeline.yml with contents write fails closed", {
     ...factoryPrPipelineCaller,
     permissions: { contents: "write", "pull-requests": "write", issues: "write" },
@@ -7244,23 +7231,10 @@ test("live factory-*.yml contracts admit expected public callers and reject miss
   });
 
   const mergeCaller = callers.find((caller) => caller.name === "factory-pr-pipeline-merge.yml");
-  const mergeWithTokenRoot = await consumerCarrying({
-    body: renderCaller({
-      ...mergeCaller,
-      secrets: { AUTO_MERGE_TOKEN: `\${{ secrets.AUTO_MERGE_TOKEN }}` },
-    }),
-    visibility: "public",
-    selfHostedCi: false,
+  await expectContractFailure("factory-pr-pipeline-merge.yml with AUTO_MERGE_TOKEN fails closed", {
+    ...mergeCaller,
+    secrets: { AUTO_MERGE_TOKEN: `\${{ secrets.AUTO_MERGE_TOKEN }}` },
   });
-  assert.deepEqual(
-    await auditRepository({
-      root: mergeWithTokenRoot,
-      githubRepository: "melodic-software/claude-code-plugins",
-      repositoryVisibility: "public",
-    }),
-    [],
-    "factory-pr-pipeline-merge.yml with AUTO_MERGE_TOKEN audits clean",
-  );
   await expectContractFailure("factory-pr-pipeline-merge.yml without id-token write fails closed", {
     ...mergeCaller,
     permissions: { contents: "read", "pull-requests": "write" },
@@ -7271,26 +7245,13 @@ test("live factory-*.yml contracts admit expected public callers and reject miss
   });
 
   const unblockCaller = callers.find((caller) => caller.name === "factory-pr-pipeline-unblock.yml");
-  const unblockWithPushTokenRoot = await consumerCarrying({
-    body: renderCaller({
-      ...unblockCaller,
-      secrets: {
-        ...unblockCaller.secrets,
-        PUSH_TOKEN: `\${{ secrets.PUSH_TOKEN }}`,
-      },
-    }),
-    visibility: "public",
-    selfHostedCi: false,
+  await expectContractFailure("factory-pr-pipeline-unblock.yml with PUSH_TOKEN fails closed", {
+    ...unblockCaller,
+    secrets: {
+      ...unblockCaller.secrets,
+      PUSH_TOKEN: `\${{ secrets.PUSH_TOKEN }}`,
+    },
   });
-  assert.deepEqual(
-    await auditRepository({
-      root: unblockWithPushTokenRoot,
-      githubRepository: "melodic-software/claude-code-plugins",
-      repositoryVisibility: "public",
-    }),
-    [],
-    "factory-pr-pipeline-unblock.yml with PUSH_TOKEN audits clean",
-  );
   await expectContractFailure(
     "factory-pr-pipeline-unblock.yml with read-only contents fails closed",
     {
