@@ -7456,6 +7456,35 @@ test("live factory-*.yml contracts admit expected public callers and reject miss
       },
     },
     {
+      name: "factory-pr-pipeline-merge.yml",
+      permissions: { contents: "read", "id-token": "write" },
+      with: {
+        runner: "ubuntu-24.04",
+        "pr-number": "1",
+        "head-sha": SHA,
+        "pipeline-outcome": "pass",
+        "broker-url": `\${{ vars.LANES_BROKER_URL }}`,
+        "broker-audience": `\${{ vars.LANES_BROKER_AUDIENCE }}`,
+      },
+      secrets: {},
+    },
+    {
+      name: "factory-pr-pipeline-unblock.yml",
+      permissions: { contents: "write", issues: "write", "pull-requests": "write" },
+      with: {
+        runner: "ubuntu-24.04",
+        "pr-number": "1",
+        "head-sha": SHA,
+        "base-ref": "main",
+        "lane-transcript-public-key": `\${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}`,
+      },
+      secrets: {
+        CLAUDE_API_KEY: `\${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}`,
+        CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}`,
+        FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}`,
+      },
+    },
+    {
       name: "factory-sweep.yml",
       permissions: { contents: "write", issues: "read", "pull-requests": "write" },
       with: {
@@ -7599,4 +7628,70 @@ test("live factory-*.yml contracts admit expected public callers and reject miss
       AUTO_MERGE_TOKEN: `\${{ secrets.OTHER_AUTO_MERGE_TOKEN }}`,
     },
   });
+
+  const mergeCaller = callers.find((caller) => caller.name === "factory-pr-pipeline-merge.yml");
+  const mergeWithTokenRoot = await consumerCarrying({
+    body: renderCaller({
+      ...mergeCaller,
+      secrets: { AUTO_MERGE_TOKEN: `\${{ secrets.AUTO_MERGE_TOKEN }}` },
+    }),
+    visibility: "public",
+    selfHostedCi: false,
+  });
+  assert.deepEqual(
+    await auditRepository({
+      root: mergeWithTokenRoot,
+      githubRepository: "melodic-software/claude-code-plugins",
+      repositoryVisibility: "public",
+    }),
+    [],
+    "factory-pr-pipeline-merge.yml with AUTO_MERGE_TOKEN audits clean",
+  );
+  await expectContractFailure("factory-pr-pipeline-merge.yml without id-token write fails closed", {
+    ...mergeCaller,
+    permissions: { contents: "read", "pull-requests": "write" },
+  });
+  await expectContractFailure("factory-pr-pipeline-merge.yml with unapproved secret fails closed", {
+    ...mergeCaller,
+    secrets: { AUTO_MERGE_TOKEN: `\${{ secrets.OTHER_AUTO_MERGE_TOKEN }}` },
+  });
+
+  const unblockCaller = callers.find((caller) => caller.name === "factory-pr-pipeline-unblock.yml");
+  const unblockWithPushTokenRoot = await consumerCarrying({
+    body: renderCaller({
+      ...unblockCaller,
+      secrets: {
+        ...unblockCaller.secrets,
+        PUSH_TOKEN: `\${{ secrets.PUSH_TOKEN }}`,
+      },
+    }),
+    visibility: "public",
+    selfHostedCi: false,
+  });
+  assert.deepEqual(
+    await auditRepository({
+      root: unblockWithPushTokenRoot,
+      githubRepository: "melodic-software/claude-code-plugins",
+      repositoryVisibility: "public",
+    }),
+    [],
+    "factory-pr-pipeline-unblock.yml with PUSH_TOKEN audits clean",
+  );
+  await expectContractFailure(
+    "factory-pr-pipeline-unblock.yml with read-only contents fails closed",
+    {
+      ...unblockCaller,
+      permissions: { contents: "read", issues: "write", "pull-requests": "write" },
+    },
+  );
+  await expectContractFailure(
+    "factory-pr-pipeline-unblock.yml with unapproved secret fails closed",
+    {
+      ...unblockCaller,
+      secrets: {
+        ...unblockCaller.secrets,
+        PUSH_TOKEN: `\${{ secrets.OTHER_PUSH_TOKEN }}`,
+      },
+    },
+  );
 });

@@ -122,6 +122,73 @@
         "pull-requests": "write"
       }
     },
+    "melodic-software/ci-workflows/.github/workflows/factory-pr-pipeline-merge.yml": {
+      "routing": "runner-input",
+      "runnerInput": "runner",
+      "allowedInputs": [
+        "runner",
+        "pr-number",
+        "head-sha",
+        "base-ref",
+        "pipeline-outcome",
+        "verify-hold",
+        "merge-enabled",
+        "is-fork",
+        "is-draft",
+        "broker-url",
+        "broker-audience",
+        "config-path",
+        "traceparent"
+      ],
+      "allowedSecrets": [
+        {},
+        {
+          "AUTO_MERGE_TOKEN": "${{ secrets.AUTO_MERGE_TOKEN }}"
+        }
+      ],
+      "allowedSecretsUntil": "2027-02-06",
+      "allowedCallerPermissions": {
+        "contents": "read",
+        "id-token": "write"
+      }
+    },
+    "melodic-software/ci-workflows/.github/workflows/factory-pr-pipeline-unblock.yml": {
+      "routing": "runner-input",
+      "runnerInput": "runner",
+      "role": "automations",
+      "roleDefault": true,
+      "allowedInputs": [
+        "runner",
+        "pr-number",
+        "head-sha",
+        "base-ref",
+        "stage",
+        "config-path",
+        "role",
+        "lane-transcript-public-key",
+        "cli-version",
+        "traceparent"
+      ],
+      "allowedSecrets": [
+        {
+          "CLAUDE_API_KEY": "${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}",
+          "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
+          "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"
+        },
+        {
+          "CLAUDE_API_KEY": "${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}",
+          "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
+          "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}",
+          "PUSH_TOKEN": "${{ secrets.PUSH_TOKEN }}"
+        }
+      ],
+      "allowedSecretsUntil": "2027-02-06",
+      "allowedCallerPermissions": {
+        "contents": "write",
+        "issues": "write",
+        "pull-requests": "write"
+      }
+    },
     "melodic-software/ci-workflows/.github/workflows/factory-sweep.yml": {
       "routing": "runner-input",
       "runnerInput": "runner",
