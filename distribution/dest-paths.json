@@ -13,8 +13,6 @@
       ".github/standards/issue-body-contract/contract.json",
       ".github/workflows/pr-automerge-dependabot-hosted.yml",
       ".github/workflows/pr-check-managed-files-hosted.yml",
-      ".github/workflows/pr-review-hosted.yml",
-      ".github/workflows/pr-review-security-hosted.yml",
       "docs/conventions/comment-policy.org.yaml",
       "docs/conventions/source-control/commit-convention.yml"
     ],
@@ -126,8 +124,6 @@
       ".gitattributes",
       ".github/workflows/pr-automerge-dependabot.yml",
       ".github/workflows/pr-check-managed-files.yml",
-      ".github/workflows/pr-review-security.yml",
-      ".github/workflows/pr-review.yml",
       ".lefthook/dotnet-format-staged.mjs",
       ".lefthook/dotnet.yml",
       ".node-version",
