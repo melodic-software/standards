@@ -141,9 +141,9 @@ install_engine shellcheck 0.11.0 \
   b7af85e41cc99489dcc21d66c6d5f3685138f06d34651e6d34b42ec6d54fe6f6 \
   shellcheck-v0.11.0/shellcheck
 
-install_engine typos 1.52.2 \
-  "https://github.com/crate-ci/typos/releases/download/v1.52.2/typos-v1.52.2-x86_64-unknown-linux-musl.tar.gz" \
-  3b13d1291281d39d01822e54035636487a7a0f228e70097899b1e33aeb0e7e93 \
+install_engine typos 1.53.0 \
+  "https://github.com/crate-ci/typos/releases/download/v1.53.0/typos-v1.53.0-x86_64-unknown-linux-musl.tar.gz" \
+  e9f7ad767336661a22b4977e929bdb8fef3d3d1ddb630e0cace651058e762681 \
   ./typos
 
 install_engine gitleaks 8.30.1 \
