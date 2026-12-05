@@ -53,11 +53,22 @@
         "broker-url",
         "broker-audience"
       ],
-      "allowedSecrets": {
-        "CLAUDE_API_KEY": "${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}",
-        "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
-        "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"
-      },
+      "allowedSecrets": [
+        {
+          "CLAUDE_API_KEY": "${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}",
+          "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
+          "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"
+        },
+        {
+          "CLAUDE_API_KEY": "${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}",
+          "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
+          "CUSTOM_AGENT_TOKEN": "${{ secrets.CUSTOM_AGENT_TOKEN }}",
+          "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}",
+          "GEMINI_API_KEY": "${{ secrets.GEMINI_API_KEY }}",
+          "OPENAI_API_KEY": "${{ secrets.OPENAI_API_KEY }}"
+        }
+      ],
+      "allowedSecretsUntil": "2026-12-31",
       "allowedCallerPermissions": [
         {
           "contents": "write",
@@ -85,11 +96,22 @@
         "cli-version",
         "traceparent"
       ],
-      "allowedSecrets": {
-        "CLAUDE_API_KEY": "${{ secrets.ISSUE_LANE_CLAUDE_API_KEY }}",
-        "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN }}",
-        "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"
-      },
+      "allowedSecrets": [
+        {
+          "CLAUDE_API_KEY": "${{ secrets.ISSUE_LANE_CLAUDE_API_KEY }}",
+          "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN }}",
+          "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"
+        },
+        {
+          "CLAUDE_API_KEY": "${{ secrets.ISSUE_LANE_CLAUDE_API_KEY }}",
+          "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN }}",
+          "CUSTOM_AGENT_TOKEN": "${{ secrets.CUSTOM_AGENT_TOKEN }}",
+          "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}",
+          "GEMINI_API_KEY": "${{ secrets.GEMINI_API_KEY }}",
+          "OPENAI_API_KEY": "${{ secrets.OPENAI_API_KEY }}"
+        }
+      ],
+      "allowedSecretsUntil": "2026-12-31",
       "allowedCallerPermissions": {
         "contents": "read",
         "issues": "write"
@@ -112,11 +134,22 @@
         "cli-version",
         "traceparent"
       ],
-      "allowedSecrets": {
-        "CLAUDE_API_KEY": "${{ secrets.REVIEWS_CLAUDE_API_KEY }}",
-        "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.REVIEWS_CLAUDE_CODE_OAUTH_TOKEN }}",
-        "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"
-      },
+      "allowedSecrets": [
+        {
+          "CLAUDE_API_KEY": "${{ secrets.REVIEWS_CLAUDE_API_KEY }}",
+          "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.REVIEWS_CLAUDE_CODE_OAUTH_TOKEN }}",
+          "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"
+        },
+        {
+          "CLAUDE_API_KEY": "${{ secrets.REVIEWS_CLAUDE_API_KEY }}",
+          "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.REVIEWS_CLAUDE_CODE_OAUTH_TOKEN }}",
+          "CUSTOM_AGENT_TOKEN": "${{ secrets.CUSTOM_AGENT_TOKEN }}",
+          "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}",
+          "GEMINI_API_KEY": "${{ secrets.GEMINI_API_KEY }}",
+          "OPENAI_API_KEY": "${{ secrets.OPENAI_API_KEY }}"
+        }
+      ],
+      "allowedSecretsUntil": "2026-12-31",
       "allowedCallerPermissions": {
         "contents": "read",
         "issues": "write",
@@ -166,11 +199,22 @@
         "broker-url",
         "broker-audience"
       ],
-      "allowedSecrets": {
-        "CLAUDE_API_KEY": "${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}",
-        "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
-        "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"
-      },
+      "allowedSecrets": [
+        {
+          "CLAUDE_API_KEY": "${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}",
+          "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
+          "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"
+        },
+        {
+          "CLAUDE_API_KEY": "${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}",
+          "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
+          "CUSTOM_AGENT_TOKEN": "${{ secrets.CUSTOM_AGENT_TOKEN }}",
+          "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}",
+          "GEMINI_API_KEY": "${{ secrets.GEMINI_API_KEY }}",
+          "OPENAI_API_KEY": "${{ secrets.OPENAI_API_KEY }}"
+        }
+      ],
+      "allowedSecretsUntil": "2026-12-31",
       "allowedCallerPermissions": [
         {
           "checks": "read",
@@ -205,11 +249,22 @@
         "broker-url",
         "broker-audience"
       ],
-      "allowedSecrets": {
-        "CLAUDE_API_KEY": "${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}",
-        "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
-        "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"
-      },
+      "allowedSecrets": [
+        {
+          "CLAUDE_API_KEY": "${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}",
+          "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
+          "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"
+        },
+        {
+          "CLAUDE_API_KEY": "${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}",
+          "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
+          "CUSTOM_AGENT_TOKEN": "${{ secrets.CUSTOM_AGENT_TOKEN }}",
+          "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}",
+          "GEMINI_API_KEY": "${{ secrets.GEMINI_API_KEY }}",
+          "OPENAI_API_KEY": "${{ secrets.OPENAI_API_KEY }}"
+        }
+      ],
+      "allowedSecretsUntil": "2026-12-31",
       "allowedCallerPermissions": [
         {
           "contents": "write",
@@ -242,11 +297,22 @@
         "broker-url",
         "broker-audience"
       ],
-      "allowedSecrets": {
-        "CLAUDE_API_KEY": "${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}",
-        "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
-        "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"
-      },
+      "allowedSecrets": [
+        {
+          "CLAUDE_API_KEY": "${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}",
+          "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
+          "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"
+        },
+        {
+          "CLAUDE_API_KEY": "${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}",
+          "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
+          "CUSTOM_AGENT_TOKEN": "${{ secrets.CUSTOM_AGENT_TOKEN }}",
+          "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}",
+          "GEMINI_API_KEY": "${{ secrets.GEMINI_API_KEY }}",
+          "OPENAI_API_KEY": "${{ secrets.OPENAI_API_KEY }}"
+        }
+      ],
+      "allowedSecretsUntil": "2026-12-31",
       "allowedCallerPermissions": [
         {
           "contents": "write",
