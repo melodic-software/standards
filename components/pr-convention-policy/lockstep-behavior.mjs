@@ -290,6 +290,54 @@ function run(command, args, options, location, what) {
 
 export const unquoteAwk = (text) => text.replaceAll(`'"'"'`, "'");
 
+export function parseCompositeSections(runShText, location) {
+  const literal = [...runShText.matchAll(/section_report\("([^"]+)"\)/g)].map((m) => m[1]);
+  if (literal.length > 0) {
+    return literal;
+  }
+  const hasDynamicLoop =
+    /for\s*\(i = 1; i <= req_count; i\+\+\)\s*\{\s*section_report\(req_sections\[i\]\)\s*\}/.test(
+      runShText,
+    ) && runShText.includes('ENVIRON["REQUIRED_SECTIONS"]');
+  if (!hasDynamicLoop) {
+    throw new DriftError(
+      `${location}: no \`section_report("<name>")\` calls or dynamic \`req_sections\` loop found in run.sh`,
+    );
+  }
+  const awkFallbacks = [...runShText.matchAll(/^\s*req_sections\[(\d+)\]\s*=\s*"([^"]+)"$/gm)].map(
+    ([, index, name]) => ({ index: Number(index), name }),
+  );
+  if (
+    awkFallbacks.length === 0 ||
+    awkFallbacks.some((entry, position) => entry.index !== position + 1)
+  ) {
+    throw new DriftError(
+      `${location}: dynamic \`req_sections\` loop lacks contiguous fallback \`req_sections[1..N] = "<name>"\` entries in run.sh`,
+    );
+  }
+  const awkNames = awkFallbacks.map(({ name }) => name);
+  const shellFn = runShText.match(/^resolve_required_sections\(\) \{([\s\S]*?)^\}$/m);
+  if (shellFn) {
+    const shellFallback = shellFn[1].match(/^\s*else\s*\n\s*printf '%s\\n' ([^\n]+)$/m);
+    if (!shellFallback) {
+      throw new DriftError(
+        `${location}: resolve_required_sections() lacks a \`printf '%s\\n' ...\` fallback in run.sh`,
+      );
+    }
+    const shellNames = shellFallback[1]
+      .trim()
+      .split(/\s+/)
+      .map((token) => token.replace(/^['"]|['"]$/g, ""))
+      .filter(Boolean);
+    if (shellNames.join("\0") !== awkNames.join("\0")) {
+      throw new DriftError(
+        `${location}: resolve_required_sections() fallback (${shellNames.join(", ")}) differs from analyze_body() fallback (${awkNames.join(", ")})`,
+      );
+    }
+  }
+  return awkNames;
+}
+
 export function extractCompositeAnalyzer(runShText, location) {
   const match = runShText.match(/^analyze_body\(\) \{\n {2}awk '\n([\s\S]*?)\n'\n\}$/m);
   if (!match) {

@@ -191,6 +191,7 @@
         "head-sha",
         "base-ref",
         "stage",
+        "trigger-event",
         "config-path",
         "role",
         "lane-transcript-public-key",
@@ -223,6 +224,21 @@
           "pull-requests": "write"
         },
         {
+          "checks": "read",
+          "contents": "write",
+          "id-token": "write",
+          "issues": "write",
+          "pull-requests": "write"
+        },
+        {
+          "actions": "read",
+          "checks": "read",
+          "contents": "write",
+          "issues": "write",
+          "pull-requests": "write"
+        },
+        {
+          "actions": "read",
           "checks": "read",
           "contents": "write",
           "id-token": "write",
@@ -320,6 +336,19 @@
           "pull-requests": "write"
         },
         {
+          "contents": "write",
+          "id-token": "write",
+          "issues": "write",
+          "pull-requests": "write"
+        },
+        {
+          "actions": "read",
+          "contents": "write",
+          "issues": "write",
+          "pull-requests": "write"
+        },
+        {
+          "actions": "read",
           "contents": "write",
           "id-token": "write",
           "issues": "write",

@@ -12,6 +12,7 @@ import {
   checkCompositeBehavior,
   checkHookBehavior,
   parseCompositeIssueRef,
+  parseCompositeSections,
   unquoteAwk,
 } from "./lockstep-behavior.mjs";
 import { parseUniqueJson } from "./pr-convention-policy.mjs";
@@ -86,13 +87,7 @@ function collect(errors, fn) {
   }
 }
 
-export function parseCompositeSections(runShText, location) {
-  const names = [...runShText.matchAll(/section_report\("([^"]+)"\)/g)].map((m) => m[1]);
-  if (names.length === 0) {
-    throw new DriftError(`${location}: no \`section_report("<name>")\` calls found in run.sh`);
-  }
-  return names;
-}
+export { parseCompositeSections };
 
 function compositeKeywordPattern(runShText, location) {
   const literal = runShText.match(/match\(chunk, \/(.+)\/\)\) break/);

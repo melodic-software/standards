@@ -53,7 +53,7 @@
     "test:pr-convention-policy": "node --test components/pr-convention-policy/pr-convention-policy.test.mjs",
     "test:mcp-launcher": "node --test components/mcp-launcher/launcher.test.mjs",
     "test:lefthook-dotnet": "node --test components/lefthook-dotnet/dotnet-format-staged.test.mjs",
-    "test:runner-policy": "node --test components/runner-policy/runner-policy.test.mjs",
+    "test:runner-policy": "node --test components/runner-policy/runner-policy.test.mjs components/runner-policy/factory-caller-contracts.test.mjs",
     "test:workflow-callers": "node --test distribution/render-workflow-callers.test.mjs"
   },
   "overrides": {
