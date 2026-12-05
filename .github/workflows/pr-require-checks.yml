@@ -677,6 +677,9 @@ jobs:
       - name: Test and enforce literal-ban policy
         if: ${{ !cancelled() }}
         run: npm run test:literal-ban-policy && npm run lint:literal-ban-policy
+      - name: Test and enforce max-file-lines policy
+        if: ${{ !cancelled() }}
+        run: npm run test:max-file-lines && npm run lint:max-file-lines
 
   check-pr-convention-copies:
     name: Check PR Convention Copies
