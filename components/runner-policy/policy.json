@@ -49,17 +49,27 @@
         "role",
         "lane-transcript-public-key",
         "cli-version",
-        "traceparent"
+        "traceparent",
+        "broker-url",
+        "broker-audience"
       ],
       "allowedSecrets": {
         "CLAUDE_API_KEY": "${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}",
         "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
         "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"
       },
-      "allowedCallerPermissions": {
-        "contents": "write",
-        "issues": "write"
-      }
+      "allowedCallerPermissions": [
+        {
+          "contents": "write",
+          "issues": "write"
+        },
+        {
+          "contents": "write",
+          "id-token": "write",
+          "issues": "write"
+        }
+      ],
+      "allowedCallerPermissionsUntil": "2026-12-31"
     },
     "melodic-software/ci-workflows/.github/workflows/factory-intake.yml": {
       "routing": "runner-input",
@@ -152,19 +162,31 @@
         "role",
         "lane-transcript-public-key",
         "cli-version",
-        "traceparent"
+        "traceparent",
+        "broker-url",
+        "broker-audience"
       ],
       "allowedSecrets": {
         "CLAUDE_API_KEY": "${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}",
         "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
         "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"
       },
-      "allowedCallerPermissions": {
-        "checks": "read",
-        "contents": "write",
-        "issues": "write",
-        "pull-requests": "write"
-      }
+      "allowedCallerPermissions": [
+        {
+          "checks": "read",
+          "contents": "write",
+          "issues": "write",
+          "pull-requests": "write"
+        },
+        {
+          "checks": "read",
+          "contents": "write",
+          "id-token": "write",
+          "issues": "write",
+          "pull-requests": "write"
+        }
+      ],
+      "allowedCallerPermissionsUntil": "2026-12-31"
     },
     "melodic-software/ci-workflows/.github/workflows/factory-sweep.yml": {
       "routing": "runner-input",
@@ -179,18 +201,29 @@
         "role",
         "lane-transcript-public-key",
         "cli-version",
-        "traceparent"
+        "traceparent",
+        "broker-url",
+        "broker-audience"
       ],
       "allowedSecrets": {
         "CLAUDE_API_KEY": "${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}",
         "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
         "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"
       },
-      "allowedCallerPermissions": {
-        "contents": "write",
-        "issues": "read",
-        "pull-requests": "write"
-      }
+      "allowedCallerPermissions": [
+        {
+          "contents": "write",
+          "issues": "read",
+          "pull-requests": "write"
+        },
+        {
+          "contents": "write",
+          "id-token": "write",
+          "issues": "read",
+          "pull-requests": "write"
+        }
+      ],
+      "allowedCallerPermissionsUntil": "2026-12-31"
     },
     "melodic-software/ci-workflows/.github/workflows/factory-work.yml": {
       "routing": "runner-input",
@@ -205,18 +238,29 @@
         "role",
         "lane-transcript-public-key",
         "cli-version",
-        "traceparent"
+        "traceparent",
+        "broker-url",
+        "broker-audience"
       ],
       "allowedSecrets": {
         "CLAUDE_API_KEY": "${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}",
         "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
         "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"
       },
-      "allowedCallerPermissions": {
-        "contents": "write",
-        "issues": "write",
-        "pull-requests": "write"
-      }
+      "allowedCallerPermissions": [
+        {
+          "contents": "write",
+          "issues": "write",
+          "pull-requests": "write"
+        },
+        {
+          "contents": "write",
+          "id-token": "write",
+          "issues": "write",
+          "pull-requests": "write"
+        }
+      ],
+      "allowedCallerPermissionsUntil": "2026-12-31"
     },
     "melodic-software/ci-workflows/.github/workflows/intake-label-needs-triage.yml": {
       "routing": "runner-input",
