@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://standards.melodic.software/max-file-lines/repository-config.schema.json",
+  "title": "Max file lines repository configuration",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion"],
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "minLength": 1
+    },
+    "schemaVersion": {
+      "const": 1
+    },
+    "defaultMaxLines": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "overrides": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/pathOverride"
+      }
+    },
+    "excludeGlobs": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/excludeEntry"
+      }
+    },
+    "ratchets": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/repoRelativePath"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/ratchetEntry"
+      }
+    }
+  },
+  "$defs": {
+    "nonWhitespaceString": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "repoRelativePath": {
+      "type": "string",
+      "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$)).+$"
+    },
+    "pathOverride": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "globs", "maxLines", "reason"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$"
+        },
+        "globs": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/nonWhitespaceString"
+          }
+        },
+        "maxLines": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "reason": {
+          "$ref": "#/$defs/nonWhitespaceString"
+        }
+      }
+    },
+    "excludeEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["glob", "reason"],
+      "properties": {
+        "glob": {
+          "$ref": "#/$defs/nonWhitespaceString"
+        },
+        "reason": {
+          "$ref": "#/$defs/nonWhitespaceString"
+        }
+      }
+    },
+    "ratchetEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["maxLines", "reason"],
+      "properties": {
+        "maxLines": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "reason": {
+          "$ref": "#/$defs/nonWhitespaceString"
+        }
+      }
+    }
+  }
+}

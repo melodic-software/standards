@@ -26,7 +26,7 @@ Review owns parameter shape: where a stack toolchain enforces an arity or comple
 - **Context object versus Law of Demeter**: grouping parameters into one object does not license reaching through its nested properties. Consumers call the context or its direct collaborators only.
 - **When flat parameters stay flat**: grouping is not the fix when arity is low and each argument is independently meaningful, when the argument is already a whole object, when a flag argument should instead become separate methods, or when grouping would couple unrelated types. Do not flag these.
 - **Parameter-shape smells**: a boolean flag argument that selects between two behaviors (split the method); a parameter the callee could derive or query from another argument; a configuration parameter the module could compute for itself, which pushes its complexity onto every caller (Ousterhout).
-- **File / type density**: multiple unrelated type definitions in one file usually means too many responsibilities; default to one primary concern per file. A genuinely small vertical slice co-locating request, handler, and response is the narrow exception, not a shared `types` barrel.
+- **File / type density**: multiple unrelated type definitions in one file usually means too many responsibilities; default to one primary concern per file. A genuinely small vertical slice co-locating request, handler, and response is the narrow exception, not a shared `types` barrel. Org-wide file line ceilings and shrinking ratchets are mechanically enforced by [`components/max-file-lines/`](../../components/max-file-lines/README.md).
 
 ## Style
 

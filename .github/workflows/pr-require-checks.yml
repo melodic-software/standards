@@ -644,24 +644,15 @@ jobs:
       - name: Enforce pr-convention policy sample
         if: ${{ !cancelled() }}
         run: npm run lint:pr-convention-policy
-      - name: Test issue-body contract
+      - name: Test and enforce issue-body contract forms
         if: ${{ !cancelled() }}
-        run: npm run test:issue-forms
-      - name: Enforce generated issue forms match the contract
+        run: npm run test:issue-forms && npm run lint:issue-forms
+      - name: Test and enforce PR and issue contract docs
         if: ${{ !cancelled() }}
-        run: npm run lint:issue-forms
-      - name: Test PR and issue contract docs generator
+        run: npm run test:contract-docs && npm run lint:contract-docs
+      - name: Test and enforce bidirectional unicode scanner
         if: ${{ !cancelled() }}
-        run: npm run test:contract-docs
-      - name: Enforce generated PR template, rule and filing guide match their records
-        if: ${{ !cancelled() }}
-        run: npm run lint:contract-docs
-      - name: Test bidirectional unicode scanner
-        if: ${{ !cancelled() }}
-        run: npm run test:bidi-unicode
-      - name: Scan repository for bidirectional and invisible characters
-        if: ${{ !cancelled() }}
-        run: npm run lint:bidi-unicode
+        run: npm run test:bidi-unicode && npm run lint:bidi-unicode
       - name: Test shared factory glossary
         if: ${{ !cancelled() }}
         run: npm run test:factory-glossary
@@ -677,6 +668,18 @@ jobs:
       - name: Test and enforce literal-ban policy
         if: ${{ !cancelled() }}
         run: npm run test:literal-ban-policy && npm run lint:literal-ban-policy
+      - name: Test and enforce max-file-lines policy
+        if: ${{ !cancelled() }}
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          npm run test:max-file-lines
+          if [[ -n "$BASE_REF" ]]; then
+            git fetch --no-tags --depth=1 origin "refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}"
+            npm run lint:max-file-lines -- --base-ref "origin/${BASE_REF}"
+          else
+            npm run lint:max-file-lines
+          fi
 
   check-pr-convention-copies:
     name: Check PR Convention Copies
