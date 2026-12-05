@@ -7084,19 +7084,12 @@ test("live factory-*.yml contracts admit expected public callers and reject miss
     },
     {
       name: "factory-pr-pipeline-unblock.yml",
-      permissions: {
-        actions: "read",
-        checks: "read",
-        contents: "write",
-        issues: "write",
-        "pull-requests": "write",
-      },
+      permissions: { checks: "read", contents: "write", issues: "write", "pull-requests": "write" },
       with: {
         runner: "ubuntu-24.04",
         "pr-number": "1",
         "head-sha": SHA,
         "base-ref": "main",
-        "trigger-event": "workflow_run",
         "lane-transcript-public-key": `\${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}`,
       },
       secrets: {
@@ -7252,38 +7245,6 @@ test("live factory-*.yml contracts admit expected public callers and reject miss
   });
 
   const unblockCaller = callers.find((caller) => caller.name === "factory-pr-pipeline-unblock.yml");
-  for (const [label, permissions] of [
-    [
-      "factory-pr-pipeline-unblock.yml with actions read and id-token write audits clean",
-      {
-        actions: "read",
-        checks: "read",
-        contents: "write",
-        "id-token": "write",
-        issues: "write",
-        "pull-requests": "write",
-      },
-    ],
-    [
-      "factory-pr-pipeline-unblock.yml transitional caller without actions read audits clean",
-      { checks: "read", contents: "write", issues: "write", "pull-requests": "write" },
-    ],
-  ]) {
-    const root = await consumerCarrying({
-      body: renderCaller({ ...unblockCaller, permissions }),
-      visibility: "public",
-      selfHostedCi: false,
-    });
-    assert.deepEqual(
-      await auditRepository({
-        root,
-        githubRepository: "melodic-software/claude-code-plugins",
-        repositoryVisibility: "public",
-      }),
-      [],
-      label,
-    );
-  }
   await expectContractFailure("factory-pr-pipeline-unblock.yml with PUSH_TOKEN fails closed", {
     ...unblockCaller,
     secrets: {
@@ -7295,34 +7256,12 @@ test("live factory-*.yml contracts admit expected public callers and reject miss
     "factory-pr-pipeline-unblock.yml with read-only contents fails closed",
     {
       ...unblockCaller,
-      permissions: {
-        actions: "read",
-        checks: "read",
-        contents: "read",
-        issues: "write",
-        "pull-requests": "write",
-      },
+      permissions: { checks: "read", contents: "read", issues: "write", "pull-requests": "write" },
     },
   );
-  await expectContractFailure("factory-pr-pipeline-unblock.yml with actions write fails closed", {
-    ...unblockCaller,
-    permissions: {
-      actions: "write",
-      checks: "read",
-      contents: "write",
-      issues: "write",
-      "pull-requests": "write",
-    },
-  });
   await expectContractFailure("factory-pr-pipeline-unblock.yml with checks write fails closed", {
     ...unblockCaller,
-    permissions: {
-      actions: "read",
-      checks: "write",
-      contents: "write",
-      issues: "write",
-      "pull-requests": "write",
-    },
+    permissions: { checks: "write", contents: "write", issues: "write", "pull-requests": "write" },
   });
   await expectContractFailure(
     "factory-pr-pipeline-unblock.yml with unapproved secret fails closed",

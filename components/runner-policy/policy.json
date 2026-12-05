@@ -340,6 +340,19 @@
           "id-token": "write",
           "issues": "write",
           "pull-requests": "write"
+        },
+        {
+          "actions": "read",
+          "contents": "write",
+          "issues": "write",
+          "pull-requests": "write"
+        },
+        {
+          "actions": "read",
+          "contents": "write",
+          "id-token": "write",
+          "issues": "write",
+          "pull-requests": "write"
         }
       ],
       "allowedCallerPermissionsUntil": "2026-12-31"
