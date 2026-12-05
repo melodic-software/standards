@@ -372,6 +372,17 @@ test("base-ref bootstrap and monotonicity enforce shrinking ratchets via git", a
     });
     assert.equal(raisedFail.findings.length, 1);
     assert.equal(raisedFail.findings[0].rule, "max-file-lines-ratchet-grew");
+
+    await assert.rejects(
+      () =>
+        scanRepository({
+          root,
+          policy: POLICY,
+          baseRef: "refs/heads/does-not-exist",
+          useGit: true,
+        }),
+      /does not resolve to a commit/,
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }

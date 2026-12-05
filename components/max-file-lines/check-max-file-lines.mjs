@@ -328,6 +328,16 @@ export function checkRatchetMonotonicity({ currentRatchets, baseRatchets }) {
   return findings;
 }
 
+function assertGitRefExists(root, ref) {
+  try {
+    execFileSync("git", ["-C", root, "rev-parse", "--verify", "--quiet", `${ref}^{commit}`], {
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+  } catch {
+    throw new Error(`--base-ref "${ref}" does not resolve to a commit in ${root}`);
+  }
+}
+
 function readGitFile(root, ref, rel) {
   try {
     return execFileSync("git", ["-C", root, "show", `${ref}:${rel}`], {
@@ -516,6 +526,7 @@ export async function scanRepository({
       }),
     );
   } else if (baseRef !== null) {
+    assertGitRefExists(root, baseRef);
     const baseConfigRaw = readGitFile(root, baseRef, configRel);
     if (baseConfigRaw !== null) {
       const parsedBase = validateConfig(JSON.parse(baseConfigRaw.toString("utf8")), {
