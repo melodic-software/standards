@@ -84,6 +84,65 @@ test("mutated composite section list is reported", () => {
   assert.match(errors[0], /Patch/);
 });
 
+test("dynamic PR-template SSOT composite sections parse fallback defaults and fail closed on drift", () => {
+  const dynamicRun = `#!/usr/bin/env bash
+resolve_required_sections() {
+  if [[ -n "$extracted" ]]; then
+    printf '%s\\n' "$extracted"
+  else
+    printf '%s\\n' Summary Fix Verification Related
+  fi
+}
+analyze_body() {
+  awk '
+BEGIN {
+  raw_req_count = split(ENVIRON["REQUIRED_SECTIONS"], raw_req, "\\n")
+  if (req_count == 0) {
+    req_sections[1] = "Summary"
+    req_sections[2] = "Fix"
+    req_sections[3] = "Verification"
+    req_sections[4] = "Related"
+    req_count = 4
+  }
+}
+END {
+  for (i = 1; i <= req_count; i++) {
+    section_report(req_sections[i])
+  }
+}
+'
+}
+`;
+  assert.deepEqual(parseCompositeSections(dynamicRun, "composite"), POLICY.body.requiredSections);
+  assert.throws(
+    () =>
+      parseCompositeSections(
+        dynamicRun.replace('req_sections[2] = "Fix"', 'req_sections[2] = "Patch"'),
+        "composite",
+      ),
+    /differs from analyze_body\(\) fallback/,
+  );
+  assert.throws(
+    () =>
+      parseCompositeSections(
+        dynamicRun.replace(
+          "printf '%s\\n' Summary Fix Verification Related",
+          "printf '%s\\n' Summary Patch Verification Related",
+        ),
+        "composite",
+      ),
+    /differs from analyze_body\(\) fallback/,
+  );
+  assert.throws(
+    () =>
+      parseCompositeSections(
+        dynamicRun.replace("section_report(req_sections[i])", ""),
+        "composite",
+      ),
+    /dynamic `req_sections` loop/,
+  );
+});
+
 test("a composite type list that drops security is reported", () => {
   const texts = goodTexts();
   texts.gateAction = texts.gateAction.replace(",security", "");

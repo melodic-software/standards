@@ -72,7 +72,8 @@ marker.
 The `## Related` section is fleet-wide house style (reconciled in #247); this
 component encodes the rule the gate enforces. The authoritative gate is the
 `ci-workflows` `check-contract` composite, which hardcodes its own copy of the
-contract: the section list as the `section_report("<name>")` calls in
+contract: the section list as the `section_report("<name>")` calls (or dynamic
+`resolve_required_sections` / `req_sections` fallback) in
 [`run.sh`](https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/pr-require-checks/check-contract/run.sh),
 the closing keywords and no-issue markers as the awk patterns beside them, the
 non-closing markers as the `rest ~ /^(refs|relates[ \t]+to):.../` test in
