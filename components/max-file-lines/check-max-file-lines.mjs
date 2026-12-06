@@ -8,13 +8,14 @@ import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
 import {
+  detectGitRenames,
   formatConfigJson,
   parseTransferSpec,
   shrinkRatchets,
   transferRatchet,
 } from "./ratchet-ops.mjs";
 
-export { parseTransferSpec, shrinkRatchets, transferRatchet };
+export { detectGitRenames, parseTransferSpec, shrinkRatchets, transferRatchet };
 
 const MODULE_DIRECTORY = import.meta.dirname;
 export const DEFAULT_POLICY_PATH = path.join(MODULE_DIRECTORY, "policy.json");
@@ -308,13 +309,34 @@ function resolveEffectiveCap(rel, defaultCap, compiledOverrides) {
   return { limit, source };
 }
 
-export function checkRatchetMonotonicity({ currentRatchets, baseRatchets }) {
+export function checkRatchetMonotonicity({ currentRatchets, baseRatchets, renames = new Map() }) {
   const findings = [];
+  const claimedSources = new Set();
   const currentKeys = Object.keys(currentRatchets).sort((a, b) => a.localeCompare(b));
   for (const file of currentKeys) {
     const current = currentRatchets[file];
     const previous = baseRatchets[file];
     if (!previous) {
+      const renamedFrom = renames.get(file);
+      const sourceRatchet =
+        renamedFrom &&
+        !Object.hasOwn(currentRatchets, renamedFrom) &&
+        !claimedSources.has(renamedFrom)
+          ? baseRatchets[renamedFrom]
+          : null;
+      if (sourceRatchet) {
+        claimedSources.add(renamedFrom);
+        if (current.maxLines > sourceRatchet.maxLines) {
+          findings.push({
+            rule: "max-file-lines-ratchet-grew",
+            file,
+            actual: current.maxLines,
+            limit: sourceRatchet.maxLines,
+            message: `${file} (renamed from ${renamedFrom}) ratchet grew from ${sourceRatchet.maxLines} to ${current.maxLines}. Ratchet baselines may only decrease.`,
+          });
+        }
+        continue;
+      }
       findings.push({
         rule: "max-file-lines-ratchet-added",
         file,
@@ -542,10 +564,12 @@ export async function scanRepository({
         location: `${baseRef}:${configRel}`,
         policy,
       });
+      const renames = detectGitRenames(root, baseRef);
       findings.push(
         ...checkRatchetMonotonicity({
           currentRatchets: config.ratchets,
           baseRatchets: parsedBase.ratchets,
+          renames,
         }),
       );
     } else if (Object.keys(config.ratchets).length > 0) {

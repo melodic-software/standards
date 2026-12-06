@@ -1,4 +1,48 @@
+import { execFileSync } from "node:child_process";
+
 const REPO_RELATIVE_PATH_PATTERN = /^(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$)).+$/;
+const GIT_MAX_BUFFER = 64 * 1024 * 1024;
+
+export function parseGitRenamesOutput(stdout) {
+  const tokens = stdout.split("\0");
+  const renames = new Map();
+  let index = 0;
+  while (index < tokens.length) {
+    const status = tokens[index];
+    if (!status) {
+      index += 1;
+      continue;
+    }
+    if (status.startsWith("R") && index + 2 < tokens.length) {
+      const oldPath = tokens[index + 1];
+      const newPath = tokens[index + 2];
+      if (oldPath && newPath) {
+        renames.set(newPath, oldPath);
+      }
+      index += 3;
+      continue;
+    }
+    index += 1;
+  }
+  return renames;
+}
+
+export function detectGitRenames(root, baseRef) {
+  try {
+    const stdout = execFileSync(
+      "git",
+      ["-C", root, "diff", "--find-renames", "--diff-filter=R", "--name-status", "-z", baseRef],
+      {
+        encoding: "utf8",
+        maxBuffer: GIT_MAX_BUFFER,
+        stdio: ["ignore", "pipe", "ignore"],
+      },
+    );
+    return parseGitRenamesOutput(stdout);
+  } catch {
+    return new Map();
+  }
+}
 
 function sortRatchets(ratchets) {
   const sorted = {};
