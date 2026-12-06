@@ -35,7 +35,9 @@ drive-relative, UNC, and cross-volume Windows paths, ignores deleted staged
 files, normalizes existing C# paths relative to the repository root, and spawns
 `dotnet` without a shell so workspace and staged-path spaces or shell
 metacharacters remain argument data. It runs the equivalent of `dotnet format
-whitespace <workspace> --verify-no-changes --include <files>`.
+whitespace <workspace> --verify-no-changes --include <files>`, adding
+`--no-restore` when every project referenced by the workspace already has
+`obj/project.assets.json`.
 
 The containment checks use Node's platform-specific and `path.win32` semantics,
 including the documented per-drive behavior and UNC handling in the
