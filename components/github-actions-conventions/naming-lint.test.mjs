@@ -829,6 +829,32 @@ jobs:
     ],
   );
 
+  const customConfigRoot = await repository({ workflows: { "pr-require-checks.yml": gate } });
+  const customConfigPath = path.join(customConfigRoot, "custom-naming-lint.json");
+  await writeFile(
+    customConfigPath,
+    JSON.stringify({
+      schemaVersion: 1,
+      advisoryJobs: [{ jobId: "check-advisory", reason: "Explicit --config path test" }],
+    }),
+  );
+  const parsedWithConfig = parseArguments(["--config", customConfigPath]);
+  assert.equal(parsedWithConfig.configPath, customConfigPath);
+  assert.equal("config" in parsedWithConfig, false);
+
+  const cliResult = await runAnalyzer(ANALYZER, [
+    "--root",
+    customConfigRoot,
+    "--mode",
+    "enforcing",
+    "--config",
+    customConfigPath,
+    "--format",
+    "json",
+  ]);
+  assert.equal(cliResult.code, 0, cliResult.stderr || cliResult.stdout);
+  assert.equal(JSON.parse(cliResult.stdout).ok, true);
+
   assert.throws(() => parseArguments(["--config", ""]), ConfigurationError);
   assert.throws(() => parseArguments(["--root", "   "]), ConfigurationError);
 });

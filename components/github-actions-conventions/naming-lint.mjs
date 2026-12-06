@@ -855,7 +855,8 @@ export function parseArguments(argv, environment = process.env) {
     if (!FORMATS.includes(values.format)) {
       throw new Error(`--format must be one of ${FORMATS.join(", ")}`);
     }
-    return { ...values, configPath: values.config };
+    const { config: configPath, ...rest } = values;
+    return { ...rest, configPath };
   } catch (error) {
     throw new ConfigurationError(error instanceof Error ? error.message : String(error));
   }
