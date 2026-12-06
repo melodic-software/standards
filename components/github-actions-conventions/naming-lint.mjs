@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { readdir, readFile } from "node:fs/promises";
+import { lstat, readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
@@ -8,6 +8,8 @@ import { parseArgs } from "node:util";
 
 import Ajv2020 from "ajv/dist/2020.js";
 import { isMap, isScalar, isSeq, LineCounter, parseDocument } from "yaml";
+
+import { checkCiStatusNeeds } from "./ci-status-needs.mjs";
 
 export class ConfigurationError extends Error {
   constructor(message) {
@@ -19,6 +21,8 @@ export class ConfigurationError extends Error {
 const MODULE_DIRECTORY = import.meta.dirname;
 export const DEFAULT_VOCABULARY_PATH = path.join(MODULE_DIRECTORY, "vocabulary.json");
 const VOCABULARY_SCHEMA_PATH = path.join(MODULE_DIRECTORY, "vocabulary.schema.json");
+const REPOSITORY_CONFIG_SCHEMA_PATH = path.join(MODULE_DIRECTORY, "repository-config.schema.json");
+const DEFAULT_REPOSITORY_CONFIG_RELATIVE = path.join(".github", "naming-lint.json");
 const KEBAB = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/u;
 const GATE_STEM = "pr-require-checks";
 const MODES = ["advisory", "enforcing"];
@@ -47,18 +51,76 @@ function compilePattern(pattern, location) {
 }
 
 let validateVocabularyStructure;
+let validateRepositoryConfigStructure;
 let schemaError;
 try {
-  validateVocabularyStructure = new Ajv2020({
+  const ajv = new Ajv2020({
     allErrors: false,
     strict: true,
     validateFormats: false,
-  }).compile(parseJson(await readFile(VOCABULARY_SCHEMA_PATH, "utf8"), VOCABULARY_SCHEMA_PATH));
+  });
+  validateVocabularyStructure = ajv.compile(
+    parseJson(await readFile(VOCABULARY_SCHEMA_PATH, "utf8"), VOCABULARY_SCHEMA_PATH),
+  );
+  validateRepositoryConfigStructure = ajv.compile(
+    parseJson(await readFile(REPOSITORY_CONFIG_SCHEMA_PATH, "utf8"), REPOSITORY_CONFIG_SCHEMA_PATH),
+  );
 } catch (error) {
   schemaError =
     error instanceof ConfigurationError
       ? error
       : new ConfigurationError(`cannot load ${VOCABULARY_SCHEMA_PATH}: ${error.message}`);
+}
+
+export function validateRepositoryConfig(
+  config,
+  location = "repository config",
+  reservedJobIds = ["ci-status"],
+) {
+  if (schemaError !== undefined) {
+    throw schemaError;
+  }
+  if (!validateRepositoryConfigStructure(config)) {
+    const [error] = validateRepositoryConfigStructure.errors;
+    throw new ConfigurationError(
+      `${location} does not match repository-config.schema.json: ${error.instancePath || "/"} ${error.message}`,
+    );
+  }
+  const advisoryJobs = config.advisoryJobs ?? [];
+  const seen = new Set();
+  for (const entry of advisoryJobs) {
+    if (reservedJobIds.includes(entry.jobId)) {
+      throw new ConfigurationError(
+        `${location} advisoryJobs cannot exempt reserved job \`${entry.jobId}\``,
+      );
+    }
+    if (seen.has(entry.jobId)) {
+      throw new ConfigurationError(`${location} advisoryJobs lists \`${entry.jobId}\` twice`);
+    }
+    seen.add(entry.jobId);
+  }
+  return { schemaVersion: 1, advisoryJobs };
+}
+
+export async function loadRepositoryConfig(root, configPath, reservedJobIds = ["ci-status"]) {
+  const explicit = configPath !== undefined;
+  const target = explicit
+    ? path.resolve(configPath)
+    : path.join(path.resolve(root), DEFAULT_REPOSITORY_CONFIG_RELATIVE);
+  let stats;
+  try {
+    stats = await lstat(target);
+  } catch (error) {
+    if (error.code === "ENOENT" && !explicit) {
+      return { schemaVersion: 1, advisoryJobs: [] };
+    }
+    throw new ConfigurationError(`cannot read ${target}: ${error.message}`);
+  }
+  if (stats.isSymbolicLink() || !stats.isFile()) {
+    throw new ConfigurationError(`${target} must be a regular file, not a symlink or directory`);
+  }
+  const raw = await readFile(target, "utf8");
+  return validateRepositoryConfig(parseJson(raw, target), target, reservedJobIds);
 }
 
 export function validateVocabulary(vocabulary, location = "vocabulary") {
@@ -471,7 +533,7 @@ function stepFindings(file, steps, lineCounter, vocabulary) {
   return findings;
 }
 
-async function workflowFindings(root, repository, vocabulary) {
+async function workflowFindings(root, repository, vocabulary, repositoryConfig) {
   const directory = path.join(root, ".github", "workflows");
   let entries;
   try {
@@ -585,16 +647,28 @@ async function workflowFindings(root, repository, vocabulary) {
         findings.push(...stepFindings(file, job?.get("steps", true), lineCounter, vocabulary));
       }
     }
-    if (stem === GATE_STEM && !jobIds.some((id) => vocabulary.reservedJobIds.includes(id))) {
-      findings.push(
-        finding(
-          "error",
-          "gate-ci-status",
-          file,
-          1,
-          `the gate workflow must keep the job ${vocabulary.reservedJobIds.map((id) => `\`${id}\``).join(", ")}, the only required check`,
-        ),
-      );
+    if (stem === GATE_STEM) {
+      if (!jobIds.some((id) => vocabulary.reservedJobIds.includes(id))) {
+        findings.push(
+          finding(
+            "error",
+            "gate-ci-status",
+            file,
+            1,
+            `the gate workflow must keep the job ${vocabulary.reservedJobIds.map((id) => `\`${id}\``).join(", ")}, the only required check`,
+          ),
+        );
+      } else {
+        findings.push(
+          ...checkCiStatusNeeds({
+            file,
+            jobsNode: jobs,
+            lineCounter,
+            reservedJobId: vocabulary.reservedJobIds[0] ?? "ci-status",
+            advisoryJobs: repositoryConfig.advisoryJobs,
+          }),
+        );
+      }
     }
   }
   return findings;
@@ -705,6 +779,8 @@ export async function lintRepository({
   root = process.cwd(),
   repository = "",
   vocabulary,
+  config,
+  configPath,
   mode = "advisory",
 } = {}) {
   if (!MODES.includes(mode)) {
@@ -712,7 +788,11 @@ export async function lintRepository({
   }
   const words = vocabulary ?? (await loadVocabulary());
   const resolvedRoot = path.resolve(root);
-  const findings = await workflowFindings(resolvedRoot, repository, words);
+  const repositoryConfig =
+    config !== undefined
+      ? validateRepositoryConfig(config, "repository config", words.reservedJobIds)
+      : await loadRepositoryConfig(resolvedRoot, configPath, words.reservedJobIds);
+  const findings = await workflowFindings(resolvedRoot, repository, words, repositoryConfig);
   for (const { segments, metadata } of await actionDirectories(resolvedRoot)) {
     const file = `.github/actions/${segments.join("/")}/${metadata}`;
     const problem = checkActionDirectory(segments, words);
@@ -751,6 +831,7 @@ export function parseArguments(argv, environment = process.env) {
       args: argv,
       allowPositionals: false,
       options: {
+        config: { type: "string" },
         format: {
           default: environment.GITHUB_ACTIONS === "true" ? "github" : "text",
           type: "string",
@@ -762,13 +843,20 @@ export function parseArguments(argv, environment = process.env) {
       },
       strict: true,
     });
+    if (values.config !== undefined && values.config.trim() === "") {
+      throw new Error("--config must be a non-empty path");
+    }
+    if (values.root.trim() === "") {
+      throw new Error("--root must be a non-empty path");
+    }
     if (!MODES.includes(values.mode)) {
       throw new Error(`--mode must be one of ${MODES.join(", ")}`);
     }
     if (!FORMATS.includes(values.format)) {
       throw new Error(`--format must be one of ${FORMATS.join(", ")}`);
     }
-    return values;
+    const { config: configPath, ...rest } = values;
+    return { ...rest, configPath };
   } catch (error) {
     throw new ConfigurationError(error instanceof Error ? error.message : String(error));
   }

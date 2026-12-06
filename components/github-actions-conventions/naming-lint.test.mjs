@@ -35,12 +35,20 @@ function workflow(name, jobIds) {
   const written =
     typeof name === "string" ? titleCaseName(name, vocabulary.displayWords) : name?.raw;
   const header = written === undefined ? "" : `name: ${written}\n`;
+  const siblings = jobIds.filter((id) => id !== "ci-status");
   const jobs = jobIds
-    .map(
-      (id) =>
+    .map((id) => {
+      const isGateStatus =
+        name === "pr-require-checks" && id === "ci-status" && siblings.length > 0;
+      const needsLine = isGateStatus ? `    needs: [${siblings.join(", ")}]\n` : "";
+      const stepLine = isGateStatus
+        ? `      - name: Aggregate results\n        run: echo "\${{ join(needs.*.result, ' ') }}"\n`
+        : `      - name: Run it\n        run: "true"\n`;
+      return (
         `  ${id}:\n    name: ${titleCaseName(id, vocabulary.displayWords)}\n` +
-        `    runs-on: ubuntu-24.04\n    steps:\n      - name: Run it\n        run: "true"\n`,
-    )
+        `    runs-on: ubuntu-24.04\n${needsLine}    steps:\n${stepLine}`
+      );
+    })
     .join("");
   return `${header}on: pull_request\npermissions: {}\njobs:\n${jobs}`;
 }
@@ -485,7 +493,7 @@ test("a malformed vocabulary file is a configuration error that names the file",
 
 test("a missing vocabulary schema exits 2, not 1", async () => {
   const copy = await repository({});
-  for (const name of ["naming-lint.mjs", "vocabulary.json"]) {
+  for (const name of ["naming-lint.mjs", "ci-status-needs.mjs", "vocabulary.json"]) {
     await writeFile(path.join(copy, name), await readFile(path.join(HERE, name)));
   }
   await symlink(path.join(HERE, "node_modules"), path.join(copy, "node_modules"), "dir");
@@ -699,4 +707,154 @@ jobs:
   const triggerMap = findings.find((item) => item.file === ".github/workflows/_trigger-map.yml");
   assert.equal(triggerMap.line, 2);
   assert.match(triggerMap.message, /found `push`/u);
+});
+
+test("pr-require-checks enforces ci-status.needs completeness, duplicates, unknown ids, and aggregation", async () => {
+  const makeGate = ({ needsBlock, stepBlock }) => `name: PR Require Checks
+on: pull_request
+permissions: {}
+jobs:
+  check-lint:
+    name: Check Lint
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Run lint
+        run: "true"
+  check-test:
+    name: Check Test
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Run test
+        run: "true"
+  ci-status:
+    name: CI Status
+    runs-on: ubuntu-24.04
+${needsBlock}    steps:
+${stepBlock}`;
+
+  const defaultStep = `      - name: Aggregate results\n        run: echo "\${{ join(needs.*.result, ' ') }}"\n`;
+
+  const goodFlow = await repository({
+    workflows: {
+      "pr-require-checks.yml": makeGate({
+        needsBlock: "    needs: [check-lint, check-test]\n",
+        stepBlock: defaultStep,
+      }),
+    },
+  });
+  assert.deepEqual(await lintRepository({ root: goodFlow, vocabulary, mode: "enforcing" }), []);
+
+  const goodBlock = await repository({
+    workflows: {
+      "pr-require-checks.yml": makeGate({
+        needsBlock: "    needs:\n      - check-lint\n      - check-test\n",
+        stepBlock: `      - name: Check bare expression\n        if: contains(needs.*.result, 'failure')\n        run: "true"\n`,
+      }),
+    },
+  });
+  assert.deepEqual(await lintRepository({ root: goodBlock, vocabulary, mode: "enforcing" }), []);
+
+  const badAll = await repository({
+    workflows: {
+      "pr-require-checks.yml": makeGate({
+        needsBlock: "    needs: [check-lint, check-lint, ghost-job]\n",
+        stepBlock: `      - name: Fake literal\n        run: echo "\${{ 'needs.*.result' }}"\n`,
+      }),
+    },
+  });
+  const findings = await lintRepository({ root: badAll, vocabulary, mode: "enforcing" });
+  assert.deepEqual(
+    findings.map((item) => item.rule).sort((a, b) => a.localeCompare(b)),
+    [
+      "gate-ci-status-aggregation",
+      "gate-ci-status-needs-duplicate",
+      "gate-ci-status-needs-missing",
+      "gate-ci-status-needs-unknown",
+    ],
+  );
+});
+
+test("declarative .github/naming-lint.json exempts advisory jobs and rejects drift or invalid config", async () => {
+  const gate = `name: PR Require Checks
+on: pull_request
+permissions: {}
+jobs:
+  check-lint:
+    name: Check Lint
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Run lint
+        run: "true"
+  check-advisory:
+    name: Check Advisory
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Run advisory
+        run: "true"
+  ci-status:
+    name: CI Status
+    runs-on: ubuntu-24.04
+    needs: check-lint
+    steps:
+      - name: Aggregate results
+        run: echo "\${{ join(needs.*.result, ' ') }}"
+`;
+  const root = await repository({ workflows: { "pr-require-checks.yml": gate } });
+  await writeFile(
+    path.join(root, ".github", "naming-lint.json"),
+    JSON.stringify({
+      schemaVersion: 1,
+      advisoryJobs: [{ jobId: "check-advisory", reason: "Observation-only rollout" }],
+    }),
+  );
+  assert.deepEqual(await lintRepository({ root, vocabulary, mode: "enforcing" }), []);
+
+  await writeFile(
+    path.join(root, ".github", "naming-lint.json"),
+    JSON.stringify({
+      schemaVersion: 1,
+      advisoryJobs: [
+        { jobId: "check-lint", reason: "Already gated" },
+        { jobId: "missing-job", reason: "No longer exists" },
+      ],
+    }),
+  );
+  const driftFindings = await lintRepository({ root, vocabulary, mode: "enforcing" });
+  assert.deepEqual(
+    driftFindings.map((item) => item.rule).sort((a, b) => a.localeCompare(b)),
+    [
+      "gate-ci-status-advisory-drift",
+      "gate-ci-status-advisory-drift",
+      "gate-ci-status-needs-missing",
+    ],
+  );
+
+  const customConfigRoot = await repository({ workflows: { "pr-require-checks.yml": gate } });
+  const customConfigPath = path.join(customConfigRoot, "custom-naming-lint.json");
+  await writeFile(
+    customConfigPath,
+    JSON.stringify({
+      schemaVersion: 1,
+      advisoryJobs: [{ jobId: "check-advisory", reason: "Explicit --config path test" }],
+    }),
+  );
+  const parsedWithConfig = parseArguments(["--config", customConfigPath]);
+  assert.equal(parsedWithConfig.configPath, customConfigPath);
+  assert.equal("config" in parsedWithConfig, false);
+
+  const cliResult = await runAnalyzer(ANALYZER, [
+    "--root",
+    customConfigRoot,
+    "--mode",
+    "enforcing",
+    "--config",
+    customConfigPath,
+    "--format",
+    "json",
+  ]);
+  assert.equal(cliResult.code, 0, cliResult.stderr || cliResult.stdout);
+  assert.equal(JSON.parse(cliResult.stdout).ok, true);
+
+  assert.throws(() => parseArguments(["--config", ""]), ConfigurationError);
+  assert.throws(() => parseArguments(["--root", "   "]), ConfigurationError);
 });
