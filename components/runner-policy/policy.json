@@ -105,6 +105,17 @@
           "contents": "write",
           "id-token": "write",
           "issues": "write"
+        },
+        {
+          "contents": "write",
+          "issues": "write",
+          "pull-requests": "read"
+        },
+        {
+          "contents": "write",
+          "id-token": "write",
+          "issues": "write",
+          "pull-requests": "read"
         }
       ],
       "allowedCallerPermissionsUntil": "2026-12-31"
@@ -359,6 +370,17 @@
           "contents": "write",
           "id-token": "write",
           "issues": "read",
+          "pull-requests": "write"
+        },
+        {
+          "contents": "write",
+          "issues": "write",
+          "pull-requests": "write"
+        },
+        {
+          "contents": "write",
+          "id-token": "write",
+          "issues": "write",
           "pull-requests": "write"
         }
       ],
