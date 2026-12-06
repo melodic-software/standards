@@ -1,0 +1,337 @@
+import { ConfigurationError, isMapping } from "../policy-input.mjs";
+import {
+  finding,
+  HOSTED_TARGET_KINDS,
+  locallyRoutedTarget,
+  rawManagedLabel,
+} from "./constants.mjs";
+import { reusableWorkflowContract, reusableWorkflowStatus } from "./external-reusable.mjs";
+import { auditLocalPermissionFlow } from "./local-permission-flow.mjs";
+import {
+  isWorkflowCallExclusive,
+  localReusableWorkflowStatus,
+  rawRunnerStrings,
+  runnerTargetStatus,
+} from "./local-reusable.mjs";
+import { permissionCapability } from "./maps-and-permissions.mjs";
+import {
+  privilegedHostedRequirement,
+  structuralHostedRequirement,
+} from "./privileged-requirements.mjs";
+
+export function auditWorkflowJob({
+  file,
+  workflow,
+  jobId,
+  job,
+  policy,
+  config,
+  workflowIndex,
+  actionsLock,
+  localIncomingFiles,
+  localPermissionVisits,
+  consumedExceptions,
+  consumedLocalRoutingGrants,
+  consumedRequiredReusableCallInputs,
+}) {
+  const findings = [];
+  if (!isMapping(job)) {
+    findings.push(finding("job-shape", file, jobId, "job must be a mapping"));
+    return findings;
+  }
+  const key = `${file}#${jobId}`;
+  const exception = config.exceptions.get(key);
+  const grant = config.localRoutingGrants.get(key);
+  const requiredCallInputs = config.requiredReusableCallInputs.get(key);
+  const localCall = localReusableWorkflowStatus(file, job, policy, workflowIndex);
+  const reusable = reusableWorkflowStatus(job, policy, workflow);
+  const target = runnerTargetStatus(job, workflow, policy, file, workflowIndex);
+  const runnerStrings = rawRunnerStrings(job, true);
+  const routingEnabled = config.visibility === "private" && config.selfHostedCi;
+  const seedLocalPermissionFlow =
+    !isWorkflowCallExclusive(workflow) || !localIncomingFiles.has(file);
+  if (routingEnabled && localCall.approved && seedLocalPermissionFlow) {
+    findings.push(
+      ...auditLocalPermissionFlow({
+        localStatus: localCall,
+        inherited: permissionCapability(workflow, job),
+        policy,
+        workflowIndex,
+        config,
+        consumedExceptions,
+        visited: localPermissionVisits,
+      }),
+    );
+  }
+  const grantUsage = grant ? { unused: [] } : undefined;
+  const privilegedHosted = routingEnabled
+    ? privilegedHostedRequirement(workflow, job, target, policy, localCall, grant, grantUsage, {
+        file,
+        actionsLock,
+      })
+    : undefined;
+  const structuralHosted = structuralHostedRequirement(job);
+  const hostedRequirement =
+    privilegedHosted?.reason === "publication"
+      ? (structuralHosted ?? privilegedHosted)
+      : (privilegedHosted ?? structuralHosted);
+  if (
+    grant &&
+    routingEnabled &&
+    locallyRoutedTarget(target) &&
+    typeof job.uses !== "string" &&
+    !hostedRequirement
+  ) {
+    consumedLocalRoutingGrants.add(key);
+    if (grantUsage.unused.length > 0) {
+      findings.push(
+        finding(
+          "local-routing-grant-drift",
+          file,
+          jobId,
+          `local-routing grant ${key} names ${grantUsage.unused.join(", ")} the job does not exercise; remove or narrow it`,
+        ),
+      );
+    }
+  }
+  let hasForbiddenHostedLabel = false;
+  let hasRawManagedLabel = false;
+
+  for (const runner of runnerStrings) {
+    const forbiddenLabel = [...policy.forbiddenHostedRunnerLabels].find((label) =>
+      runner.toLowerCase().includes(label),
+    );
+    if (forbiddenLabel) {
+      hasForbiddenHostedLabel = true;
+      findings.push(
+        finding(
+          "explicit-hosted-runner",
+          file,
+          jobId,
+          `${JSON.stringify(forbiddenLabel)} is forbidden; pin the hosted image explicitly (ubuntu-24.04)`,
+        ),
+      );
+    }
+  }
+
+  // macOS runners are free only on a public repository and bill at the macOS rate on a private one.
+  // https://docs.github.com/en/billing/reference/actions-runner-pricing
+  if (config.visibility === "private") {
+    for (const runner of runnerStrings) {
+      if (runner.split(/[\s,[\]"']+/).some((token) => /^macos(-|$)/i.test(token))) {
+        findings.push(
+          finding(
+            "private-macos-runner",
+            file,
+            jobId,
+            `${JSON.stringify(runner.trim())} is a macOS runner, which bills on a private repository; macOS labels are public-only`,
+          ),
+        );
+      }
+    }
+  }
+
+  for (const runner of runnerStrings) {
+    if (routingEnabled && target.kind === "managed-literal" && runner === target.label) {
+      continue;
+    }
+    if (rawManagedLabel(runner, policy)) {
+      hasRawManagedLabel = true;
+      findings.push(
+        finding(
+          "raw-self-hosted-label",
+          file,
+          jobId,
+          `raw managed runner target ${JSON.stringify(runner.trim())} is forbidden; name a label from policy.approvedManagedRunnerLabels`,
+        ),
+      );
+    }
+  }
+
+  if (
+    !target.approved &&
+    ((!hasForbiddenHostedLabel && !hasRawManagedLabel) || typeof job.uses === "string")
+  ) {
+    findings.push(finding("runner-target-contract", file, jobId, target.reason));
+  }
+
+  if (requiredCallInputs && reusable.isReusable && !localCall.isLocal) {
+    consumedRequiredReusableCallInputs.add(key);
+    const { contract } = reusableWorkflowContract(job.uses, policy);
+    if (contract) {
+      for (const name of requiredCallInputs.requiredInputs) {
+        if (!contract.allowedInputs.has(name)) {
+          throw new ConfigurationError(
+            `requiredReusableCallInputs ${key} names input ${name}, which is not in the reviewed contract for ${job.uses}`,
+          );
+        }
+      }
+    }
+    const inputs = job.with === undefined ? {} : job.with;
+    const missingInputs = isMapping(inputs)
+      ? requiredCallInputs.requiredInputs.filter((name) => !Object.hasOwn(inputs, name))
+      : requiredCallInputs.requiredInputs;
+    if (missingInputs.length > 0) {
+      findings.push(
+        finding(
+          "required-reusable-call-input",
+          file,
+          jobId,
+          `the reusable workflow call omits repository-required inputs: ${missingInputs.join(", ")} (configured at ${key})`,
+        ),
+      );
+    }
+  }
+
+  if (hostedRequirement) {
+    if (!exception) {
+      findings.push(
+        finding(
+          "hosted-exception-required",
+          file,
+          jobId,
+          `${hostedRequirement.description} requires a hosted exception with reason ${hostedRequirement.reason}`,
+        ),
+      );
+    } else {
+      consumedExceptions.add(key);
+      if (exception.reason !== hostedRequirement.reason) {
+        findings.push(
+          finding(
+            "hosted-exception-category",
+            file,
+            jobId,
+            `${hostedRequirement.description} requires exception reason ${hostedRequirement.reason}, not ${exception.reason}`,
+          ),
+        );
+      }
+    }
+    if (!HOSTED_TARGET_KINDS.has(target.kind)) {
+      findings.push(
+        finding(
+          hostedRequirement.rule,
+          file,
+          jobId,
+          hostedRequirement.rule === "structural-hosted-only"
+            ? `${hostedRequirement.description} cannot use fleet-label routing`
+            : `${hostedRequirement.description} requires a reviewed localRoutingGrants entry or a hosted exception`,
+        ),
+      );
+    }
+  }
+
+  if (!routingEnabled) {
+    if (locallyRoutedTarget(target)) {
+      findings.push(
+        finding(
+          config.visibility === "public"
+            ? "public-self-hosted-routing"
+            : "self-hosted-routing-disabled",
+          file,
+          jobId,
+          "this repository is not permitted to route work to the managed local-runner fleet",
+        ),
+      );
+    }
+    return findings;
+  }
+
+  if (target.kind === "managed-literal" && target.approved) {
+    const fixedRunsOn = reusable.approved ? reusable.contract.fixedRunsOn : undefined;
+    if (!fixedRunsOn || hostedRequirement) {
+      if (fixedRunsOn && exception) {
+        consumedExceptions.add(key);
+      }
+      return findings;
+    }
+    if (!exception) {
+      findings.push(
+        finding(
+          "hosted-exception-required",
+          file,
+          jobId,
+          `${job.uses} runs jobs on GitHub-hosted ${[...fixedRunsOn].join(", ")} whatever runner it is given; declare ${key} in .github/runner-policy.json`,
+        ),
+      );
+      return findings;
+    }
+    consumedExceptions.add(key);
+    const hostedCall = privilegedHostedRequirement(
+      workflow,
+      job,
+      { kind: "hosted-reusable" },
+      policy,
+    );
+    const requiredReason =
+      hostedCall?.reason === "publication"
+        ? (structuralHosted ?? hostedCall).reason
+        : (hostedCall ?? structuralHosted)?.reason;
+    if (requiredReason && exception.reason !== requiredReason) {
+      findings.push(
+        finding(
+          "hosted-exception-category",
+          file,
+          jobId,
+          `${job.uses} runs jobs on GitHub-hosted ${[...fixedRunsOn].join(", ")} and requires exception reason ${requiredReason}, not ${exception.reason}`,
+        ),
+      );
+    }
+    return findings;
+  }
+  if (
+    target.kind === "reusable-input" ||
+    target.kind === "hosted-local-reusable" ||
+    target.kind === "transparent-local-reusable"
+  ) {
+    return findings;
+  }
+  if (exception) {
+    consumedExceptions.add(key);
+  } else if (!hostedRequirement) {
+    findings.push(
+      finding(
+        "hosted-exception-required",
+        file,
+        jobId,
+        `eligible private job must name the governed fleet label or declare ${key} in .github/runner-policy.json`,
+      ),
+    );
+  }
+  return findings;
+}
+
+export function inventoryDriftFindings(
+  config,
+  { consumedExceptions, consumedLocalRoutingGrants, consumedRequiredReusableCallInputs },
+) {
+  const findings = [];
+  for (const [entries, consumed, rule, noun] of [
+    [config.exceptions, consumedExceptions, "exception-inventory-drift", "exception"],
+    [
+      config.localRoutingGrants,
+      consumedLocalRoutingGrants,
+      "local-routing-grant-drift",
+      "local-routing grant",
+    ],
+    [
+      config.requiredReusableCallInputs,
+      consumedRequiredReusableCallInputs,
+      "required-reusable-call-input-drift",
+      "requiredReusableCallInputs entry",
+    ],
+  ]) {
+    for (const key of entries.keys()) {
+      if (!consumed.has(key)) {
+        findings.push(
+          finding(
+            rule,
+            key.split("#", 1)[0],
+            key.includes("#") ? key.slice(key.indexOf("#") + 1) : undefined,
+            `configured ${noun} ${key} is unused; remove or correct it`,
+          ),
+        );
+      }
+    }
+  }
+  return findings;
+}
