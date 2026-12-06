@@ -51,7 +51,7 @@ Command-proof evidence: exact commands run and observed results for deterministi
 
 ### Related
 
-Issues, PRs, or decision records this change touches without closing (one bullet per line, e.g. `- Refs: #<issue-number>` — never a bare `#<n>` at column 0). For split issues, add `Siblings: #<n>, #<m>` and a one-line linked-issue summary. This section must not be empty: if nothing applies, say so in a sentence. The no-issue escape goes on the body's first line, not in this section.
+Issues, PRs, or decision records this change touches without closing (one bullet per line, e.g. `- Refs: #<issue-number>`; never a bare `#<n>` at column 0). For split issues, add `Siblings: #<n>, #<m>` and a one-line linked-issue summary. This section must not be empty: if nothing applies, say so in a sentence. The no-issue escape goes on the body's first line, not in this section.
 
 Include these conditional sections only when they apply (omit unused headings rather than leaving them empty):
 
@@ -80,7 +80,7 @@ A new issue opens with its `Work status` field unset, which is the triage floor:
 it. Never set a status such as `agent-ready` at filing, as a label or a field value; triage sets
 it.
 
-Write each field as a heading (`## <heading>` or `### <heading>`) followed by its answer — including automated
+Write each field as a heading (`## <heading>` or `### <heading>`) followed by its answer, including automated
 and bot-filed issues (never open a 0-heading issue body). A required heading is never left empty
 or answered `_No response_`.
 

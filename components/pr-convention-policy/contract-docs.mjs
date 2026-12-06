@@ -63,43 +63,26 @@ function renderOptionalTemplateBlock(body) {
     return "";
   }
   const entries = optionalSections
-    .map((name) => `## ${name}\n${body.optionalSectionGuidance[name]}`)
-    .join("\n\n");
-  return `\n<!--\nOptional sections (uncomment and include only when applicable):\n\n${entries}\n-->\n`;
+    .map((name) => `## ${name}: ${body.optionalSectionGuidance[name].replaceAll("\n", " ")}`)
+    .join("\n");
+  return `\n<!--\nOptional sections (uncomment and include only when applicable):\n${entries}\n-->\n`;
 }
 
 export function renderTemplate(policy) {
   const sections = policy.body.requiredSections
     .map((name) => `## ${name}\n\n${htmlComment(policy.body.sectionGuidance[name])}\n`)
     .join("\n");
-  const briefingNote =
+  const briefing =
     policy.body.briefingMaxLines === undefined
       ? ""
-      : `\nKeep the filled body concise (target <=${policy.body.briefingMaxLines} lines): lead with what changed and\ncommand-proof verification; link long logs instead of pasting them. Never start\na line with a bare \`#<n>\` reference at column 0 (git strips \`#\`-led lines as\ncomments in squash commit messages).\n`;
+      : ` (target <=${policy.body.briefingMaxLines} lines)`;
   const optionalBlock = renderOptionalTemplateBlock(policy.body);
-  return `${policy.body.closingKeywords[0]} #
-
-<!--
-Complete the \`${policy.body.closingKeywords[0]} #\` line above with the issue number to auto-close it on
-merge, one closing keyword per issue (cross-repo:
-\`${policy.body.closingKeywords[0]} <owner>/<repo>#<issue-number>\`). Supported keywords are GitHub's:
-https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/linking-a-pull-request-to-an-issue
-
-If this PR closes no issue (an orphan PR: drift sweep, hotfix, refactor),
-replace that line with the no-issue escape and its reason, as plain text:
-
-${NO_ISSUE_MARKER}: <reason>
-
-The reason is required. Write the escape without backticks: the gate masks
-inline code spans before matching, so a backticked escape is invisible to it
-and the PR draws the advisory \`needs-issue-linkage\` label anyway. The linkage
-rule is advisory: the \`check-contract\` step inside \`CI Status\` leaves a comment and
-the \`needs-issue-linkage\` label instead of failing. That step's output reports
-the exact rule it applied and is authoritative over this comment.
-
-Every \`##\` section below must be filled with real content. HTML comments like
-this one are stripped before validation, so an untouched template is reported
-as missing every section rather than passing vacuously.${briefingNote}-->
+  return `<!--
+Linkage (first line, plain text, no backticks):
+${policy.body.closingKeywords[0]} #<issue> | ${NON_CLOSING_MARKER}: #<issue> | ${NO_ISSUE_MARKER}: <reason>
+Fill every ## section below${briefing}.
+Full rules: ${STANDARDS_BLOB}/${OUTPUTS.guide}
+-->
 
 ${sections}${optionalBlock}`;
 }
@@ -203,7 +186,7 @@ A new issue opens with its \`Work status\` field unset, which is the triage floo
 it. Never set a status such as \`agent-ready\` at filing, as a label or a field value; triage sets
 it.
 
-Write each field as a heading (${levels.join(" or ")}) followed by its answer — including automated
+Write each field as a heading (${levels.join(" or ")}) followed by its answer, including automated
 and bot-filed issues (never open a 0-heading issue body). A required heading is never left empty
 or answered \`${contract.emptyAnswer}\`.
 
