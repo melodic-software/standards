@@ -4,7 +4,7 @@ Container-specific review bars that deterministic build checks and vulnerability
 matching cannot decide. Repositories currently own their Docker Build checks
 locally until a shared component has live-consumer admission evidence; this
 overlay covers trust, deployment, and runtime judgments. The admission bar is
-defined by the [component lifecycle contract](../../../docs/component-lifecycle.md).
+defined by the [component lifecycle contract](https://github.com/melodic-software/standards/blob/main/docs/component-lifecycle.md).
 Severity labels are defined in [../README.md](../README.md).
 
 Apply this overlay to Dockerfiles, Compose definitions, deployment manifests, image publication, and code that controls a container runtime. NIST identifies risks across the image, registry, orchestrator, runtime, and host rather than treating a clean Dockerfile as a complete boundary ([NIST SP 800-190](https://doi.org/10.6028/NIST.SP.800-190)).

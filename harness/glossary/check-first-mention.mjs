@@ -1,5 +1,15 @@
+#!/usr/bin/env node
+
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import process from "node:process";
+import { pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
+
 const HEADING = /^###\s+(.+?)\s*$/;
 const AVOID = /^Avoid:\s*(.+?)\.?\s*$/;
+const REQUIRED_HEADINGS = ["Lookup", "Terms", "Relationships", "Flagged ambiguities"];
+export const DEFAULT_GLOSSARY_REL = "standards/process/factory-glossary.md";
 
 export function slugify(heading) {
   return heading
@@ -69,6 +79,82 @@ export function parseGlossary(markdown) {
   }));
 }
 
+export function validateGlossary(markdown, glossaryRel = DEFAULT_GLOSSARY_REL) {
+  const findings = [];
+  for (const heading of REQUIRED_HEADINGS) {
+    if (!new RegExp(`^## ${escapeRegExp(heading)}$`, "m").test(markdown)) {
+      findings.push({
+        file: glossaryRel,
+        kind: "glossary-missing-section",
+        message: `${glossaryRel} is missing required section "## ${heading}".`,
+      });
+    }
+  }
+  if (!markdown.includes("Glossary candidates")) {
+    findings.push({
+      file: glossaryRel,
+      kind: "glossary-missing-candidates-rule",
+      message: `${glossaryRel} must document the "Glossary candidates" PR-body rule for unattended runs.`,
+    });
+  }
+
+  let entries = [];
+  if (
+    findings.every(
+      (item) => item.kind !== "glossary-missing-section" || !item.message.includes("## Terms"),
+    )
+  ) {
+    entries = parseGlossary(markdown);
+    if (entries.length === 0) {
+      findings.push({
+        file: glossaryRel,
+        kind: "glossary-empty",
+        message: `${glossaryRel} defines no terms under "## Terms".`,
+      });
+    }
+    const seenAnchors = new Set();
+    for (const entry of entries) {
+      if (seenAnchors.has(entry.anchor)) {
+        findings.push({
+          file: glossaryRel,
+          kind: "glossary-duplicate-term",
+          term: entry.term,
+          message: `Duplicate glossary anchor "#${entry.anchor}" for term "${entry.term}".`,
+        });
+      }
+      seenAnchors.add(entry.anchor);
+      if (entry.definition.length === 0) {
+        findings.push({
+          file: glossaryRel,
+          kind: "glossary-empty-definition",
+          term: entry.term,
+          message: `Glossary term "${entry.term}" is missing a definition.`,
+        });
+      } else {
+        const sentences = entry.definition.split(/[.!?]+/).filter((part) => part.trim() !== "");
+        if (sentences.length > 2) {
+          findings.push({
+            file: glossaryRel,
+            kind: "glossary-definition-too-long",
+            term: entry.term,
+            message: `Glossary term "${entry.term}" exceeds the 2-sentence cap (${sentences.length} sentences).`,
+          });
+        }
+      }
+      if (entry.avoid.length === 0) {
+        findings.push({
+          file: glossaryRel,
+          kind: "glossary-missing-avoid",
+          term: entry.term,
+          message: `Glossary term "${entry.term}" must list rejected synonyms on an "Avoid:" line.`,
+        });
+      }
+    }
+  }
+
+  return { entries, findings };
+}
+
 export function checkFirstMentions(markdown, entries, glossaryFile = "factory-glossary.md") {
   const cleaned = stripInlineCode(stripFencedCode(markdown));
   const findings = [];
@@ -103,4 +189,103 @@ export function checkFirstMentions(markdown, entries, glossaryFile = "factory-gl
     }
   }
   return findings;
+}
+
+export async function lintGlossaryDocs({ root, glossaryPath, files = [] }) {
+  const resolvedRoot = path.resolve(root);
+  const resolvedGlossary = path.resolve(resolvedRoot, glossaryPath);
+  const glossaryRel = path.relative(resolvedRoot, resolvedGlossary).split(path.sep).join("/");
+  const glossaryMarkdown = await readFile(resolvedGlossary, "utf8");
+  const { entries, findings } = validateGlossary(glossaryMarkdown, glossaryRel);
+  const glossaryFile = path.basename(resolvedGlossary);
+
+  let filesChecked = 0;
+  for (const target of files) {
+    const resolvedTarget = path.resolve(resolvedRoot, target);
+    if (resolvedTarget === resolvedGlossary) {
+      continue;
+    }
+    const rel = path.relative(resolvedRoot, resolvedTarget).split(path.sep).join("/");
+    const content = await readFile(resolvedTarget, "utf8");
+    filesChecked += 1;
+    for (const item of checkFirstMentions(content, entries, glossaryFile)) {
+      findings.push({ file: rel, ...item });
+    }
+  }
+
+  return { entries, filesChecked, findings };
+}
+
+export function parseArguments(argv) {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    allowPositionals: true,
+    options: {
+      root: { default: ".", type: "string" },
+      glossary: { default: DEFAULT_GLOSSARY_REL, type: "string" },
+      mode: { default: "enforcing", type: "string" },
+      json: { default: false, type: "boolean" },
+    },
+    strict: true,
+  });
+  if (!["enforcing", "advisory"].includes(values.mode)) {
+    throw new Error(`--mode must be enforcing or advisory, got ${values.mode}`);
+  }
+  if (values.root.trim().length === 0) {
+    throw new Error("--root must be a non-empty path");
+  }
+  if (values.glossary.trim().length === 0) {
+    throw new Error("--glossary must be a non-empty path");
+  }
+  return {
+    root: path.resolve(values.root),
+    glossaryPath: values.glossary,
+    files: positionals,
+    mode: values.mode,
+    json: values.json,
+  };
+}
+
+async function main() {
+  try {
+    const { root, glossaryPath, files, mode, json } = parseArguments(process.argv.slice(2));
+    const { entries, filesChecked, findings } = await lintGlossaryDocs({
+      root,
+      glossaryPath,
+      files,
+    });
+    if (json) {
+      process.stdout.write(
+        `${JSON.stringify(
+          {
+            ok: findings.length === 0 || mode === "advisory",
+            mode,
+            termsCount: entries.length,
+            filesChecked,
+            findings,
+          },
+          null,
+          2,
+        )}\n`,
+      );
+    } else if (findings.length === 0) {
+      process.stdout.write(
+        `factory-glossary (${mode}): ${entries.length} term(s) valid, ${filesChecked} doc(s) checked, 0 findings.\n`,
+      );
+    } else {
+      for (const item of findings) {
+        process.stderr.write(`${item.file}: ${item.kind}: ${item.message}\n`);
+      }
+    }
+    if (findings.length > 0 && mode === "enforcing") {
+      process.exitCode = 1;
+    }
+  } catch (error) {
+    process.stderr.write(`factory-glossary: ${error.message}\n`);
+    process.exitCode = 2;
+  }
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  await main();
 }

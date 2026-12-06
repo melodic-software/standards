@@ -17,7 +17,7 @@ A repository config (`.github/max-file-lines.json`) may tighten `defaultMaxLines
 node components/max-file-lines/check-max-file-lines.mjs --root .
 ```
 
-Pass `--repo owner/repo` to evaluate repo-scoped org overrides, `--base-ref origin/main` to enforce ratchet monotonicity on pull requests, `--strict-ratchet` to fail whenever a ratcheted file shrinks without lowering its recorded ceiling, `--mode advisory` for observation runs, and `--json` for structured output.
+Pass `--repo owner/repo` to evaluate repo-scoped org overrides, `--base-ref origin/main` to enforce ratchet monotonicity on pull requests, `--strict-ratchet` to fail whenever a ratcheted file shrinks without lowering its recorded ceiling, `--shrink` to rewrite `.github/max-file-lines.json` with tightened ceilings and pruned stale/obsolete entries, `--transfer <from>=<to>` to move an existing ratchet cleanly during a rename or split without raising its ceiling, `--mode advisory` for observation runs, and `--json` for structured output.
 
 ## Admission evidence
 

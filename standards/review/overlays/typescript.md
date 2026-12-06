@@ -1,6 +1,6 @@
 # TypeScript review overlay
 
-Stack-specific review bars for TypeScript and JavaScript. The mechanically enforced posture is owned independently by the [`biome`](../../../components/biome/) and [`tsconfig`](../../../components/tsconfig/) components; this overlay covers only reasoning-tier judgments those tools do not make. Severity labels are defined in [../README.md](../README.md).
+Stack-specific review bars for TypeScript and JavaScript. The mechanically enforced posture is owned independently by the [`biome`](https://github.com/melodic-software/standards/tree/main/components/biome) and [`tsconfig`](https://github.com/melodic-software/standards/tree/main/components/tsconfig) components; this overlay covers only reasoning-tier judgments those tools do not make. Severity labels are defined in [../README.md](../README.md).
 
 ## Correctness traps
 

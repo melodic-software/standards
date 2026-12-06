@@ -27,6 +27,7 @@
     "lint:contract-docs": "node components/pr-convention-policy/contract-docs.mjs check",
     "lint:dependabot-automerge-lockstep": "node components/dependabot-policy/automerge-lockstep.mjs",
     "lint:dependabot-policy": "node components/dependabot-policy/dependabot-policy.mjs --root .",
+    "lint:factory-glossary": "node harness/glossary/check-first-mention.mjs --root .",
     "lint:github-actions-conventions": "node components/github-actions-conventions/naming-lint.mjs --root . --mode enforcing",
     "lint:inline-run-budget": "node components/inline-run-budget/check-inline-run-budget.mjs --root . --mode advisory",
     "lint:issue-forms": "node components/issue-body-contract/issue-forms.mjs check",

@@ -12,7 +12,10 @@ import {
   DEFAULT_CONFIG_REL,
   DEFAULT_POLICY_PATH,
   parseArguments,
+  parseTransferSpec,
   scanRepository,
+  shrinkRatchets,
+  transferRatchet,
   validateConfig,
   validatePolicy,
 } from "./check-max-file-lines.mjs";
@@ -478,4 +481,138 @@ test("config validation fails closed on loosening org cap, missing reasons, or i
     () => parseArguments(["--base-config", "a.json", "--base-ref", "origin/main"]),
     /at most one/,
   );
+  assert.throws(() => parseArguments(["--shrink", "--transfer", "a.mjs=b.mjs"]), /at most one/);
+  assert.throws(
+    () => parseArguments(["--shrink", "--base-ref", "origin/main"]),
+    /cannot be combined/,
+  );
+  assert.throws(() => parseTransferSpec("no-equals"), /form <from>=<to>/);
+  assert.throws(() => parseTransferSpec("a.mjs=a.mjs"), /must differ/);
+  assert.throws(() => parseTransferSpec("../a.mjs=b.mjs"), /repository-relative/);
+});
+
+test("CLI --shrink tightens shrunk ratchets and prunes obsolete and stale entries", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "max-file-lines-shrink-"));
+  try {
+    await mkdir(path.join(root, ".github"), { recursive: true });
+    await mkdir(path.join(root, "src"), { recursive: true });
+    await writeFile(path.join(root, "src", "shrunk.mjs"), makeLines(1150));
+    await writeFile(path.join(root, "src", "fixed.mjs"), makeLines(850));
+    const configPath = path.join(root, ".github", "max-file-lines.json");
+    await writeFile(
+      configPath,
+      JSON.stringify(
+        {
+          schemaVersion: 1,
+          ratchets: {
+            "src/shrunk.mjs": { maxLines: 1300, reason: "Legacy module." },
+            "src/fixed.mjs": { maxLines: 1200, reason: "Now below cap." },
+            "src/deleted.mjs": { maxLines: 1100, reason: "Deleted file." },
+          },
+        },
+        null,
+        2,
+      ),
+    );
+
+    const checker = path.join(MODULE_DIRECTORY, "check-max-file-lines.mjs");
+    const output = JSON.parse(
+      execFileSync(process.execPath, [checker, "--root", root, "--shrink", "--json"], {
+        encoding: "utf8",
+      }),
+    );
+    assert.equal(output.ok, true);
+    assert.equal(output.action, "shrink");
+    assert.equal(output.changed, true);
+    assert.deepEqual(output.tightened, [{ file: "src/shrunk.mjs", from: 1300, to: 1150 }]);
+    assert.deepEqual(output.removed.map((entry) => entry.file).sort(), [
+      "src/deleted.mjs",
+      "src/fixed.mjs",
+    ]);
+
+    const updated = JSON.parse(await readFile(configPath, "utf8"));
+    assert.deepEqual(updated.ratchets, {
+      "src/shrunk.mjs": { maxLines: 1150, reason: "Legacy module." },
+    });
+
+    const repeat = shrinkRatchets({
+      rawConfig: updated,
+      scanResult: await scanRepository({
+        root,
+        policy: POLICY,
+        config: validateConfig(updated, { policy: POLICY }),
+        useGit: false,
+      }),
+    });
+    assert.equal(repeat.changed, false);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("CLI --transfer moves ratchets cleanly, tightens to target lines, and prunes when within cap", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "max-file-lines-transfer-"));
+  try {
+    await mkdir(path.join(root, ".github"), { recursive: true });
+    await mkdir(path.join(root, "src"), { recursive: true });
+    await writeFile(path.join(root, "src", "renamed.mjs"), makeLines(1120));
+    await writeFile(path.join(root, "src", "small.mjs"), makeLines(400));
+    const configPath = path.join(root, ".github", "max-file-lines.json");
+    await writeFile(
+      configPath,
+      JSON.stringify(
+        {
+          schemaVersion: 1,
+          ratchets: {
+            "src/legacy.mjs": { maxLines: 1250, reason: "Pending split." },
+            "src/other.mjs": { maxLines: 1180, reason: "Pending split." },
+          },
+        },
+        null,
+        2,
+      ),
+    );
+
+    const checker = path.join(MODULE_DIRECTORY, "check-max-file-lines.mjs");
+    const moved = JSON.parse(
+      execFileSync(
+        process.execPath,
+        [checker, "--root", root, "--transfer", "src/legacy.mjs=src/renamed.mjs", "--json"],
+        { encoding: "utf8" },
+      ),
+    );
+    assert.equal(moved.ok, true);
+    assert.equal(moved.action, "transfer");
+    assert.equal(moved.previousMaxLines, 1250);
+    assert.equal(moved.newMaxLines, 1120);
+    assert.equal(moved.pruned, false);
+
+    const pruned = JSON.parse(
+      execFileSync(
+        process.execPath,
+        [checker, "--root", root, "--transfer", "src/other.mjs=src/small.mjs", "--json"],
+        { encoding: "utf8" },
+      ),
+    );
+    assert.equal(pruned.ok, true);
+    assert.equal(pruned.pruned, true);
+    assert.equal(pruned.newMaxLines, null);
+
+    const updated = JSON.parse(await readFile(configPath, "utf8"));
+    assert.deepEqual(updated.ratchets, {
+      "src/renamed.mjs": { maxLines: 1120, reason: "Pending split." },
+    });
+
+    assert.throws(
+      () =>
+        transferRatchet({
+          rawConfig: updated,
+          from: "src/missing.mjs",
+          to: "src/target.mjs",
+        }),
+      /not present in ratchets/,
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });
