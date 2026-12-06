@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://standards.melodic.software/github-actions-conventions/repository-config.schema.json",
+  "title": "GitHub Actions conventions repository configuration",
+  "description": "Optional per-repository configuration (.github/naming-lint.json) declaring intentionally advisory jobs excluded from pr-require-checks.yml ci-status.needs.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "schemaVersion": { "const": 1 },
+    "advisoryJobs": {
+      "description": "Jobs in pr-require-checks.yml intentionally excluded from jobs.ci-status.needs.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["jobId", "reason"],
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+          },
+          "reason": {
+            "type": "string",
+            "pattern": "\\S"
+          }
+        }
+      }
+    }
+  }
+}
