@@ -116,8 +116,6 @@
       ".gitattributes",
       ".github/workflows/pr-automerge-dependabot.yml",
       ".github/workflows/pr-check-managed-files.yml",
-      ".lefthook/dotnet-format-staged.mjs",
-      ".lefthook/dotnet.yml",
       ".node-version",
       "docs/conventions/comment-policy.org.yaml",
       "docs/conventions/source-control/commit-convention.yml",

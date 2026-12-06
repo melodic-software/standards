@@ -227,6 +227,61 @@ test("builds one explicit-workspace invocation with normalized staged paths", as
   assert.equal(invocation.skip, false);
 });
 
+test("passes --no-restore only when all referenced projects have obj/project.assets.json", async () => {
+  const root = await fixture();
+  await writeFile(
+    path.join(root, "Repository.sln"),
+    'Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Application", "src\\Application.csproj", "{11111111-1111-1111-1111-111111111111}"\nEndProject\n',
+  );
+  await writeFile(
+    path.join(root, "Repository.slnx"),
+    '<Solution>\n  <Project Path="src/Application.csproj" />\n  <Project Path="tests/Tests.csproj" />\n</Solution>\n',
+  );
+  await mkdir(path.join(root, "tests"), { recursive: true });
+  await writeFile(path.join(root, "tests", "Tests.csproj"), "<Project />\n");
+
+  await mkdir(path.join(root, "src", "obj"), { recursive: true });
+  await writeFile(path.join(root, "src", "obj", "project.assets.json"), "{}\n");
+
+  const slnRestored = buildDotnetInvocation({
+    root,
+    workspace: "Repository.sln",
+    files: ["src/Program.cs"],
+  });
+  assert.deepEqual(slnRestored.args, [
+    "format",
+    "whitespace",
+    "Repository.sln",
+    "--verify-no-changes",
+    "--no-restore",
+    "--include",
+    "src/Program.cs",
+  ]);
+
+  const slnxPartial = buildDotnetInvocation({
+    root,
+    workspace: "Repository.slnx",
+    files: ["src/Program.cs"],
+  });
+  assert.ok(!slnxPartial.args.includes("--no-restore"));
+
+  await mkdir(path.join(root, "tests", "obj"), { recursive: true });
+  await writeFile(path.join(root, "tests", "obj", "project.assets.json"), "{}\n");
+  const slnxRestored = buildDotnetInvocation({
+    root,
+    workspace: "Repository.slnx",
+    files: ["src/Program.cs"],
+  });
+  assert.ok(slnxRestored.args.includes("--no-restore"));
+
+  const csprojRestored = buildDotnetInvocation({
+    root,
+    workspace: "src/Application.csproj",
+    files: ["src/Program.cs"],
+  });
+  assert.ok(csprojRestored.args.includes("--no-restore"));
+});
+
 test("fails closed when the workspace is absent or not an explicit supported file", async () => {
   const root = await fixture();
   assert.throws(
