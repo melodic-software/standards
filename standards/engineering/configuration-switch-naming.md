@@ -21,10 +21,9 @@ owns names in general; this file owns only on/off switches.
   brakes (`FACTORY_LANES_ENABLED`, `FACTORY_LANES_REPO_ENABLED`) follow this
   rule.
 - **Values are `true` and `false`.** Read the value as `true`, compared without
-  case (or exact lowercase `"true"` for fail-closed `*_ENABLED` brakes, and exact
-  lowercase `"false"` for legacy fail-closed `*_DISABLED` aliases during
-  cutover); any other value, unset included, takes the safe default. New
-  switches never take `0` and `1`, `yes` and `no`, or presence alone.
+  case (or exact lowercase `"true"` for fail-closed `*_ENABLED` brakes); any
+  other value, unset included, takes the safe default. New switches never take
+  `0` and `1`, `yes` and `no`, or presence alone.
 - **Booleans inside code stay affirmative** (`isEnabled`, `canSeek`): a
   property, parameter or field always holds a value, so it has no unset state
   for a negative name to protect.
@@ -33,20 +32,17 @@ owns names in general; this file owns only on/off switches.
 
 Factory automation separates vendor-neutral lane and stage controls from
 per-provider circuit breakers so disabling one provider degrades pipelines to
-remaining providers instead of halting the factory. During cutover, readers in
-`azure-iac`'s token broker and `ci-workflows` dual-read legacy `CLAUDE_*`
-aliases alongside the canonical names; retire each alias once live organization
-and repository variables finish cutting over.
+remaining providers instead of halting the factory.
 
-| Switch | Kind | Unset default | Dual-read cutover alias |
-| --- | --- | --- | --- |
-| `FACTORY_LANES_ENABLED` | Org safety brake (fail-closed) | Off (halted unless `"true"`) | `CLAUDE_LANES_DISABLED` (fail-closed; permits execution only when `"false"`) |
-| `FACTORY_LANES_REPO_ENABLED` | Repo safety brake (fail-closed) | Off (halted unless `"true"`) | `CLAUDE_LANES_REPO_DISABLED` (fail-closed; permits execution only when `"false"`) |
-| `CLAUDE_PROVIDER_DISABLED` | Provider circuit breaker | On (provider enabled) | None |
-| `CODEX_PROVIDER_DISABLED` | Provider circuit breaker | On (provider enabled) | None |
-| `GEMINI_PROVIDER_DISABLED` | Provider circuit breaker | On (provider enabled) | None |
-| `FACTORY_REVIEW_DISABLED` | Stage opt-out | On (review stage enabled) | `CLAUDE_REVIEW_DISABLED` |
-| `FACTORY_SECURITY_REVIEW_DISABLED` | Stage opt-out | On (security review enabled) | `CLAUDE_SECURITY_REVIEW_DISABLED` |
+| Switch | Kind | Unset default |
+| --- | --- | --- |
+| `FACTORY_LANES_ENABLED` | Org safety brake (fail-closed) | Off (halted unless `"true"`) |
+| `FACTORY_LANES_REPO_ENABLED` | Repo safety brake (fail-closed) | Off (halted unless `"true"`) |
+| `CLAUDE_PROVIDER_DISABLED` | Provider circuit breaker | On (provider enabled) |
+| `CODEX_PROVIDER_DISABLED` | Provider circuit breaker | On (provider enabled) |
+| `GEMINI_PROVIDER_DISABLED` | Provider circuit breaker | On (provider enabled) |
+| `FACTORY_REVIEW_DISABLED` | Stage opt-out | On (review stage enabled) |
+| `FACTORY_SECURITY_REVIEW_DISABLED` | Stage opt-out | On (security review enabled) |
 
 ## Why
 
