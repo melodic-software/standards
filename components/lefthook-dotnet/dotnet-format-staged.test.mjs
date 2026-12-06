@@ -227,6 +227,26 @@ test("builds one explicit-workspace invocation with normalized staged paths", as
   assert.equal(invocation.skip, false);
 });
 
+test("passes --no-restore when workspace obj/project.assets.json already exists", async () => {
+  const root = await fixture();
+  await mkdir(path.join(root, "obj"), { recursive: true });
+  await writeFile(path.join(root, "obj", "project.assets.json"), "{}\n");
+  const invocation = buildDotnetInvocation({
+    root,
+    workspace: "Repository.sln",
+    files: ["src/Program.cs"],
+  });
+  assert.deepEqual(invocation.args, [
+    "format",
+    "whitespace",
+    "Repository.sln",
+    "--verify-no-changes",
+    "--no-restore",
+    "--include",
+    "src/Program.cs",
+  ]);
+});
+
 test("fails closed when the workspace is absent or not an explicit supported file", async () => {
   const root = await fixture();
   assert.throws(

@@ -153,6 +153,9 @@ export function buildDotnetInvocation({ root = process.cwd(), workspace, files =
     includedFiles.add(portableRelative(resolvedRoot, resolved));
   }
 
+  const assetsPath = path.join(path.dirname(workspaceRealPath), "obj", "project.assets.json");
+  const hasRestoredAssets = existsSync(assetsPath);
+
   return {
     command: "dotnet",
     args: [
@@ -160,6 +163,7 @@ export function buildDotnetInvocation({ root = process.cwd(), workspace, files =
       "whitespace",
       portableRelative(resolvedRoot, resolvedWorkspace),
       "--verify-no-changes",
+      ...(hasRestoredAssets ? ["--no-restore"] : []),
       ...(includedFiles.size > 0 ? ["--include", ...includedFiles] : []),
     ],
     cwd: resolvedRoot,
