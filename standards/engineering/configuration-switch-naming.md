@@ -10,28 +10,43 @@ owns names in general; this file owns only on/off switches.
 
 - **A switch that turns off a default-on behavior is named `<THING>_DISABLED`.**
   Unset or empty means the default: on. No caller needs a `|| 'true'` fallback,
-  and a missing variable never turns the behavior off by accident. Organization
-  variables following this rule include `CLAUDE_REVIEW_DISABLED`,
-  `CLAUDE_SECURITY_REVIEW_DISABLED`, and `CLAUDE_API_KEYS_DISABLED`.
-- **A switch that turns on a default-off behavior is named `<THING>_ENABLED`.**
-  Unset or empty means off.
-- **Fail-closed safety brakes (carve-out for existing kill switches).** A safety
-  brake that halts autonomous execution when its variable is unset, empty, or
-  unreadable fails closed unless explicitly set to `"false"`. Existing
-  fail-closed `*_DISABLED` brakes (`CLAUDE_LANES_DISABLED` and
-  `CLAUDE_LANES_REPO_DISABLED` in `azure-iac`'s token broker and `ci-workflows`'s
-  `check-kill-switch`) keep their names to avoid live organization-variable
-  churn and document their fail-closed contract at the reader. Every **new**
-  opt-in or fail-closed factory switch uses `<THING>_ENABLED` (for example,
-  `FACTORY_<THING>_ENABLED`), where unset or any value other than `"true"` means
-  off, so the name and fail-closed default agree without an exception.
+  and a missing variable never turns the behavior off by accident. Vendor-neutral
+  stage opt-outs (`FACTORY_REVIEW_DISABLED`, `FACTORY_SECURITY_REVIEW_DISABLED`),
+  per-provider circuit breakers (`CLAUDE_PROVIDER_DISABLED`,
+  `CODEX_PROVIDER_DISABLED`, `GEMINI_PROVIDER_DISABLED`), and credential-leg
+  opt-outs (`CLAUDE_API_KEYS_DISABLED`) follow this rule.
+- **A switch that turns on a default-off or fail-closed behavior is named `<THING>_ENABLED`.**
+  Unset, empty, or any value other than `"true"` means off, so the name and
+  fail-closed default agree without an exception. Canonical factory safety
+  brakes (`FACTORY_LANES_ENABLED`, `FACTORY_LANES_REPO_ENABLED`) follow this
+  rule.
 - **Values are `true` and `false`.** Read the value as `true`, compared without
-  case (or exact lowercase `"false"` for fail-closed brakes above); any other
-  value, unset included, takes the safe default. New switches never take `0`
-  and `1`, `yes` and `no`, or presence alone.
+  case (or exact lowercase `"true"` for fail-closed `*_ENABLED` brakes, and exact
+  lowercase `"false"` for legacy fail-closed `*_DISABLED` aliases during
+  cutover); any other value, unset included, takes the safe default. New
+  switches never take `0` and `1`, `yes` and `no`, or presence alone.
 - **Booleans inside code stay affirmative** (`isEnabled`, `canSeek`): a
   property, parameter or field always holds a value, so it has no unset state
   for a negative name to protect.
+
+## Canonical factory switches
+
+Factory automation separates vendor-neutral lane and stage controls from
+per-provider circuit breakers so disabling one provider degrades pipelines to
+remaining providers instead of halting the factory. During cutover, readers in
+`azure-iac`'s token broker and `ci-workflows` dual-read legacy `CLAUDE_*`
+aliases alongside the canonical names; retire each alias once live organization
+and repository variables finish cutting over.
+
+| Switch | Kind | Unset default | Dual-read cutover alias |
+| --- | --- | --- | --- |
+| `FACTORY_LANES_ENABLED` | Org safety brake (fail-closed) | Off (halted unless `"true"`) | `CLAUDE_LANES_DISABLED` (fail-closed; permits execution only when `"false"`) |
+| `FACTORY_LANES_REPO_ENABLED` | Repo safety brake (fail-closed) | Off (halted unless `"true"`) | `CLAUDE_LANES_REPO_DISABLED` (fail-closed; permits execution only when `"false"`) |
+| `CLAUDE_PROVIDER_DISABLED` | Provider circuit breaker | On (provider enabled) | None |
+| `CODEX_PROVIDER_DISABLED` | Provider circuit breaker | On (provider enabled) | None |
+| `GEMINI_PROVIDER_DISABLED` | Provider circuit breaker | On (provider enabled) | None |
+| `FACTORY_REVIEW_DISABLED` | Stage opt-out | On (review stage enabled) | `CLAUDE_REVIEW_DISABLED` |
+| `FACTORY_SECURITY_REVIEW_DISABLED` | Stage opt-out | On (security review enabled) | `CLAUDE_SECURITY_REVIEW_DISABLED` |
 
 ## Why
 

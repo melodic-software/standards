@@ -18,7 +18,8 @@ test.after(async () => {
   await Promise.all(temporaryRoots.map((root) => rm(root, { force: true, recursive: true })));
 });
 
-function renderCaller({ name, permissions, with: withMap, secrets }) {
+function renderCaller({ name, ifCondition, permissions, with: withMap, secrets }) {
+  const ifLine = ifCondition ? `    if: ${ifCondition}\n` : "";
   const permsLines = Object.entries(permissions)
     .map(([k, v]) => `      ${k}: ${v}`)
     .join("\n");
@@ -31,10 +32,10 @@ function renderCaller({ name, permissions, with: withMap, secrets }) {
           .map(([k, v]) => `      ${k}: ${v}`)
           .join("\n")}\n`
       : "";
-  return `permissions:\n  contents: read\njobs:\n  call:\n    permissions:\n${permsLines}\n    uses: melodic-software/ci-workflows/.github/workflows/${name}@main\n    with:\n${withLines}\n${secretsBlock}`;
+  return `permissions:\n  contents: read\njobs:\n  call:\n${ifLine}    permissions:\n${permsLines}\n    uses: melodic-software/ci-workflows/.github/workflows/${name}@main\n    with:\n${withLines}\n${secretsBlock}`;
 }
 
-async function auditCaller(caller) {
+async function auditCaller(caller, { visibility = "public", selfHostedCi = false } = {}) {
   const root = await mkdtemp(path.join(tmpdir(), "factory-caller-"));
   temporaryRoots.push(root);
   await mkdir(path.join(root, ".github", "workflows"), { recursive: true });
@@ -44,8 +45,8 @@ async function auditCaller(caller) {
       {
         schemaVersion: 1,
         repositoryOwner: "melodic-software",
-        visibility: "public",
-        selfHostedCi: false,
+        visibility,
+        selfHostedCi,
         exceptions: {},
       },
       null,
@@ -56,7 +57,7 @@ async function auditCaller(caller) {
   return auditRepository({
     root,
     githubRepository: "melodic-software/claude-code-plugins",
-    repositoryVisibility: "public",
+    repositoryVisibility: visibility,
   });
 }
 
@@ -325,6 +326,60 @@ test("factory-work.yml admits actions:read for CONWIP checks while failing close
       (await auditCaller({ ...baseCaller, permissions })).map(({ rule }) => rule),
       ["runner-target-contract"],
       label,
+    );
+  }
+});
+
+test("factory-pr-pipeline.yml accepts decoupled same-repo guards and FACTORY_LANES_ENABLED conditions", async () => {
+  const reviewsSecrets = {
+    CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.REVIEWS_CLAUDE_CODE_OAUTH_TOKEN }}`,
+    FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}`,
+  };
+  const baseCaller = {
+    name: "factory-pr-pipeline.yml",
+    permissions: { contents: "read", "pull-requests": "write", issues: "write" },
+    with: {
+      "pr-number": "1",
+      "head-sha": SHA,
+      "base-ref": "main",
+      role: "reviews",
+      "lane-transcript-public-key": `\${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}`,
+    },
+    secrets: reviewsSecrets,
+  };
+
+  const conditions = [
+    [
+      "decoupled same-repo and non-draft guard without CLAUDE_LANES_DISABLED",
+      "github.event.pull_request.head.repo.full_name == github.repository && !github.event.pull_request.draft",
+    ],
+    [
+      "canonical FACTORY_LANES_ENABLED and FACTORY_LANES_REPO_ENABLED guard",
+      "github.event.pull_request.head.repo.full_name == github.repository && !github.event.pull_request.draft && vars.FACTORY_LANES_ENABLED == 'true' && vars.FACTORY_LANES_REPO_ENABLED == 'true'",
+    ],
+  ];
+
+  for (const [label, ifCondition] of conditions) {
+    assert.deepEqual(
+      await auditCaller({
+        ...baseCaller,
+        ifCondition,
+        with: { runner: "ubuntu-24.04", ...baseCaller.with },
+      }),
+      [],
+      `public hosted: ${label}`,
+    );
+    assert.deepEqual(
+      await auditCaller(
+        {
+          ...baseCaller,
+          ifCondition,
+          with: { runner: "melodic-ubuntu-24.04-x64", ...baseCaller.with },
+        },
+        { visibility: "private", selfHostedCi: true },
+      ),
+      [],
+      `private managed fleet: ${label}`,
     );
   }
 });
