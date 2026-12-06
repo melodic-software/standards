@@ -56,7 +56,6 @@ Review owns parameter shape: where a stack toolchain enforces an arity or comple
   - `reader`: a tool, test oracle or byte-identity gate reads the bytes (a vendored copy a gate compares, a fixture a test reads whole, a marker a tool parses).
 - **Embedded cross-language scripts**: a multi-line script of one language inlined inside another (a shell heredoc of another language, say) belongs in its own co-located file. For GitHub Actions workflow `run:` steps, [`components/inline-run-budget/`](../../components/inline-run-budget/README.md) enforces the `<=25`-line ceiling mechanically.
 - **Self-executing importable modules**: an entry script that other modules import needs a main guard so its CLI body does not run on import.
-- **PR-title format**: deterministic; tool-owned by the `check-contract` composite (`ci-workflows/.github/actions/pr-require-checks/check-contract`, which every consumer pins as a step inside its required `CI Status` job), not review prose. See `../engineering/enforceability-tiers.md`.
 
 ## Sources
 

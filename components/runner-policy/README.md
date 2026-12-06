@@ -20,8 +20,8 @@ node components/runner-policy/runner-policy.mjs --root .
 ```
 
 The component is not synced: consumers run it from a checkout of this
-repository. It owns its own `package.json` and lockfile with exact
-`ajv@8.20.0` and `yaml@2.9.0` runtime pins. `policy.schema.json` (central policy, `schemaVersion` 5) and
+repository. It owns its own `package.json` and lockfile for its pinned
+`ajv` and `yaml` runtime dependencies. `policy.schema.json` (central policy) and
 `repository-policy.schema.json` are the
 Draft 2020-12 structural authorities. Ajv compiles them in strict mode; the
 runtime retains only cross-record semantics and workflow/path checks that JSON

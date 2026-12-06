@@ -5,7 +5,14 @@
     "default": "ubuntu-24.04"
   },
   "checks": {
-    "languages": ["shell", "javascript", "markdown", "yaml"]
+    "languages": ["shell", "javascript", "markdown", "yaml"],
+    "affectedTestCommand": "npm run test:repo-contracts && npm run lint:repo-contracts && npm run lint:context-budget && npm run lint:md",
+    "ratchets": {
+      "contextBudgetsKb": {
+        "AGENTS.md": 1,
+        "CLAUDE.md": 1
+      }
+    }
   },
   "stages": {
     "code-review": { "enabled": true },

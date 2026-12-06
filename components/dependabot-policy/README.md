@@ -62,14 +62,12 @@ outside Dependabot. Each `updates` entry in `.github/dependabot.yml` must:
 - keep `open-pull-requests-limit` at or below the maximum (`5`); an omitted
   limit is accepted because GitHub's default is already the maximum.
 
-`scheduleInterval` is the standard interval; `scheduleIntervalByEcosystem`
-lists the `accepted` intervals for an ecosystem that differs, with the date
-it was `reviewed` and its `basis`. The `github-actions` entry returns to
-weekly (owner decision, 2026-11-23); only `weekly` is accepted. First-party and
+`scheduleInterval` is the standard interval (`weekly`); `scheduleIntervalByEcosystem`
+lists any ecosystem-specific intervals with `reviewed` and `basis` metadata in
+[`policy.json`](policy.json). First-party and
 official-vendor refs float under [zizmor `unpinned-uses`](../zizmor/README.md), so Dependabot moves no first-party ref; the entry
 carries vendor major-tag bumps and the full-commit-SHA pins of third-party
-actions. Those keep their cooldown and grouping, and
-`open-pull-requests-limit` still caps the entry. Repositories onboarded to
+actions. Repositories onboarded to
 `.github/workflows/actions.lock`
 ([workflow authoring standard](../../standards/engineering/github-actions-workflows.md))
 receive lockfile SHA updates natively in Dependabot `github-actions` pull
@@ -80,24 +78,8 @@ entry if per-release review is desired.
 
 ### Cooldown by change class
 
-`cooldownDays` sets the soak per change class (owner decision, 2026-11-11):
-
-| Class | Days | Applies to |
-| --- | --- | --- |
-| `own` | 0 | a `melodic-software/*` release |
-| `patch` | 3 | a patch update from anyone else |
-| `minor` | 3 | a minor update from anyone else |
-| `major` | 7 | a major update from anyone else |
-
-GitHub made 3 days Dependabot's default in July 2026 and found that malicious
-versions were pulled within hours of publication
-([GitHub blog](https://github.blog/security/supply-chain-security/the-case-for-a-cooldown-why-dependabot-now-waits-before-issuing-version-updates/)),
-so 3 days catches them while keeping bumps current; a major gets a longer soak
-because it also changes behavior. Security updates skip the cooldown natively:
-the option applies only to version updates
+`cooldownDays` in [`policy.json`](policy.json) sets the version-update soak per change class (`own` = `melodic-software/*`, `patch`/`minor`, `major`). Security updates bypass cooldown natively
 ([options reference](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference)).
-The standard still sets the values explicitly rather than relying on the
-default.
 
 `cooldownMinimumDays` is the floor the analyzer enforces on every
 `default-days` and `semver-*-days` value. It must equal `cooldownDays.patch`;

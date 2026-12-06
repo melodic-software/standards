@@ -22,33 +22,27 @@ repositories. It sets two rules:
 Both rules only relax zizmor's defaults, so reading this file cannot add a
 finding to a repository.
 
-`zizmor` 1.33.1+ recognizes `.github/workflows/actions.lock`
-([workflow lockfiles](https://docs.zizmor.sh/usage/#workflow-lockfiles), read
-2026-11-27) and `parallel:` step blocks
-([parallel steps](https://docs.zizmor.sh/usage/#parallel-step), read 2026-11-27)
+`zizmor` recognizes `.github/workflows/actions.lock`
+([workflow lockfiles](https://docs.zizmor.sh/usage/#workflow-lockfiles)) and `parallel:` step blocks
+([parallel steps](https://docs.zizmor.sh/usage/#parallel-step))
 under this config with no additional overrides. Org-wide lockfile adoption and
 workflow authoring conventions live in
 [`standards/engineering/github-actions-workflows.md`](../../standards/engineering/github-actions-workflows.md).
 
 ## Discovery
 
-zizmor reads the file without a `--config` flag. Per its
-[configuration docs](https://docs.zizmor.sh/configuration/) (as of 2026-10-29;
-recheck when a target bumps zizmor): "If the input is within a Git repository,
-`zizmor` performs directory discovery starting (and ending) at the repository
-root", and that search tries `.github/zizmor.yml` first. Discovery behavior
-"changed significantly in `v1.13.0` and again in `v1.29.0`", so consumers need
-zizmor 1.29.0 or newer. A `--config` flag or `ZIZMOR_CONFIG` replaces local
-discovery, so a consumer that sets either does not read this file.
+zizmor reads the file without a `--config` flag: per its
+[configuration docs](https://docs.zizmor.sh/configuration/), directory discovery
+starts and ends at the Git repository root and tries `.github/zizmor.yml` first.
+A `--config` flag or `ZIZMOR_CONFIG` replaces local discovery, so a consumer
+that sets either does not read this file.
 
 ## Defaults, extensions and overrides
 
 A repository keeps no copy. The `ci-workflows` `pr-audit-workflows` reusable
 and a local check-cmd pass this file with `--config` when the repository has
-none of its own. zizmor reads exactly one config: "when a global
-configuration file is used no other configuration files are discovered or
-loaded" ([configuration docs](https://docs.zizmor.sh/configuration/#discovery),
-read 2026-11-24), and it has no include or merge.
+none of its own. zizmor loads only one config file when `--config` is passed
+([configuration docs](https://docs.zizmor.sh/configuration/#discovery)), with no include or merge.
 
 | Mode | What the repository commits | Result |
 | --- | --- | --- |

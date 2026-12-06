@@ -2,8 +2,7 @@
 
 Codex reviews pull requests on every Melodic Software repository and takes its
 review guidance from a `## Code Review Rules` section in the root `AGENTS.md`
-([Codex GitHub docs](https://learn.chatgpt.com/docs/third-party/github),
-fetched 2026-09-30). Every non-archived repository except a `sandbox`-topic
+([Codex GitHub docs](https://learn.chatgpt.com/docs/third-party/github)). Every non-archived repository except a `sandbox`-topic
 test bed carries that section in the shape below, so the Codex reviewer gets
 the same rules the Claude review lanes read.
 
@@ -103,11 +102,7 @@ verbatim.
   even where `distribution/sync-manifest.yml` syncs it other payloads. `code-review-rules.sh names` holds that one filter for standalone API listings, and `maintenance-audit-fleet.yml` marks `sandbox` repositories during repository collection so the matrix skips their code-review-rules step.
 
 Drift fails the fleet run with one error annotation per nonconforming
-repository, and opens no issue. It blocks from admission without a report-only period: the run gates
-no pull request, and the observation run on 2026-10-03 (all 17 non-archived
-repositories) found exactly the expected baseline, the pilot passing and every
-other repository missing the section, so the run fails until each
-nonconforming repository lands its section.
+repository, and opens no issue. It runs blocking from admission.
 
 ## Ownership
 

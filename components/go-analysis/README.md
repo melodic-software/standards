@@ -1,7 +1,8 @@
 # Go analysis
 
 Strict, low-noise Go verification built from the official Go toolchain and
-golangci-lint v2.12.2. The exported payload is the root-canonical
+`golangci-lint` (exact pinned versions live in `.github/workflows/pr-require-checks.yml`
+and `go-analysis.test.sh`). The exported payload is the root-canonical
 [`.golangci.yml`](../../.golangci.yml); this source slice owns its contract
 fixtures, tests, and [analyzer evaluation](analyzer-evaluation.md).
 
@@ -63,7 +64,7 @@ The surrounding Go quality contract also runs:
   accordance with the Go team's [race-detector guidance][7];
 - committed fuzz seeds during pull-request tests, plus active fuzzing for 30
   seconds per target in the weekly and manually dispatched lane; and
-- the checksum-verified `govulncheck` v1.6.0 binary against the official
+- the checksum-verified `govulncheck` binary against the official
   [Go vulnerability database][8].
 
 A vulnerability finding is a product failure. A database, network, tool, or
@@ -71,17 +72,10 @@ result-parsing failure is an infrastructure failure that must be rerun; it must
 never be reported as a clean scan. The reusable workflow owns that
 classification because the component test is hermetic.
 
-`go-analysis.test.sh` proves the exact config bytes, `config verify`, good and
-bad analyzer fixtures, the suppression contract, formatting, module hygiene,
-vetting, ordinary tests, and race tests when the host supports them. A missing
-Go toolchain or analyzer produces an explicit suite skip locally; CI installs
-both exact versions and therefore cannot satisfy the contract by skipping.
-
-Running the test locally requires golangci-lint v2.12.2 exactly, the version
-CI installs. A different local release, such as one a tool manager floated
-forward, fails the approved-release case with a message naming both versions.
-That failure is a local environment issue: install the pinned version rather
-than editing the pin.
+`go-analysis.test.sh` verifies the config bytes, `config verify`, fixtures,
+suppression contract, formatting, module hygiene, vetting, and tests. Running it
+locally requires the pinned `golangci-lint` release declared in `go-analysis.test.sh`;
+missing local tools produce an explicit skip locally while CI enforces the pinned set.
 
 [1]: https://pkg.go.dev/cmd/gofmt
 [2]: https://go.dev/ref/mod#go-mod-tidy

@@ -54,73 +54,35 @@ policy. They are not duplicated policy sources.
 ## Component model
 
 A component is the smallest capability with one normative owner and one update
-lifecycle. It may export one file or an atomic group of heterogeneous files.
-Tests, fixtures, and maintainer documentation stay upstream unless a consumer
-operationally needs them.
-
-Admission, update, and retirement evidence follow the
-[`docs/component-lifecycle.md`](docs/component-lifecycle.md) contract. A tool
-without a live consumer remains a consumer-local experiment rather than an
-orphan catalog component.
-
-`components/runner-policy/` owns the YAML-aware GitHub Actions routing contract:
-public work remains hosted, enrolled private jobs name only an approved fleet label,
-and every hosted exception and privileged local-routing grant is explicit
-machine-readable inventory.
-
-`components/go-analysis/` owns the exact golangci-lint v2 analyzer allowlist and
-suppression contract. The root `.golangci.yml` is its canonical exported policy;
-reusable execution remains owned by `melodic-software/ci-workflows`.
+lifecycle. Admission, update, and retirement evidence follow
+[`docs/component-lifecycle.md`](docs/component-lifecycle.md).
 
 Delivery preference is: platform control plane, native package/reference,
 tool-native extension, exact-file synchronization, then explicit local
-ownership. There is no generic templating or partial-merge layer and no
-downstream receipt/header bookkeeping. Managed files are read-only downstream;
-a reusable change flows upstream first.
+ownership. Managed files are read-only downstream; reusable changes flow
+upstream first.
 
 ## Validation
 
-CI dogfoods every root policy, runs each component's contract tests, validates
-the composed Lefthook adapter, and aggregates blocking lanes into `ci-status`.
-Locally, install all three pinned Node dependency roots and the Lefthook git
-hooks (`.npmrc` sets `ignore-scripts=true`, so `npm ci` installs no hooks):
+Install all pinned Node dependency roots and Lefthook git hooks (`.npmrc` sets
+`ignore-scripts=true`):
 
 ```bash
-npm ci && npm run prepare
-npm ci --prefix components/runner-policy
-npm ci --prefix distribution
+npm run install:deps && npm run prepare
 ```
 
-Run the local gates with:
+Run repo contract checks, policy suites, and shell tests via [`package.json`](package.json) scripts and `harness/shell/run-tests.sh`:
 
 ```bash
-npm run lint:md
-npm run lint:hooks
-npm run test:lefthook-dotnet
-npm run test:runner-policy
-npm run lint:runner-policy -- --repository-visibility public
-bash harness/shell/run-tests.sh harness/shell/lib.test.sh
+npm run test:repo-contracts && npm run lint:repo-contracts
+npm run lint:md && npm run lint:hooks && npm run lint:context-budget
+bash harness/shell/run-tests.sh
 ```
 
-Individual component tests skip cleanly when their external engine is absent;
-CI installs pinned engines and runs the complete suite.
+Individual component shell tests skip cleanly when their external engine is absent; CI installs pinned engines and runs the complete suite.
 
 ### CI posture
 
-This repository is public, so every `pr-require-checks.yml` job runs on GitHub-hosted
-`ubuntu-24.04` under a literal label, with no runner selector. `CI Status` is
-the one required status-check context; the org `ci-gate` ruleset requires
-nothing else, and lanes are added or removed behind it without touching the
-ruleset. Both of those follow from the organization-wide posture, whose
-reasoning and measurements are recorded once in the `melodic-software/github-iac`
-ADRs 0008 and 0014. Read them there rather than a copy here.
+This repository is public, so `pr-require-checks.yml` jobs run on `ubuntu-24.04` and aggregate into the single required `CI Status` check (reasoning recorded in `melodic-software/github-iac` ADRs 0008 and 0014).
 
-`maintenance-audit-fleet.yml` (daily zizmor, action-pin, and code-review-rules
-checks over every org repository in one shared checkout pass) and
-`maintenance-audit-pr-convention-pins.yml` fail the run on drift. Only the
-zizmor and action-pin checks in `maintenance-audit-fleet.yml` also file an
-issue: one per repository whose default branch fails its zizmor audit, opened
-in that repository ([fleet sweep](components/zizmor/README.md#fleet-sweep)).
-Nothing else here opens, reopens, or maintains a GitHub issue.
-No link check reads external URLs: the blocking lychee check is offline-only, over
-local files and fragments.
+Scheduled maintenance workflows fail on drift without opening issues—except `maintenance-audit-fleet.yml`, which opens one zizmor issue per failing repository ([fleet sweep](components/zizmor/README.md#fleet-sweep)). [`harness/contracts/check-repo-contracts.mjs`](harness/contracts/check-repo-contracts.mjs) enforces this boundary mechanically. Link checks in CI are offline-only (`lychee.toml`).
