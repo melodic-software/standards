@@ -122,12 +122,18 @@ export function resolveComponentFiles(target, component, filesByComponent, destO
 export function validateTargetEffectiveDestinations({
   target,
   managedComponents,
+  locallyOwnedComponents = [],
   filesByComponent,
   previousByComponent,
   destOverridesByTarget,
   die,
 }) {
   const ownerByDest = new Map();
+  for (const component of locallyOwnedComponents) {
+    for (const [, destination] of filesByComponent.get(component)) {
+      ownerByDest.set(destination, { component, locallyOwned: true });
+    }
+  }
   for (const component of managedComponents) {
     for (const [, destination] of resolveComponentFiles(
       target,
@@ -135,19 +141,28 @@ export function validateTargetEffectiveDestinations({
       filesByComponent,
       destOverridesByTarget,
     )) {
-      if (ownerByDest.has(destination)) {
+      const existingOwner = ownerByDest.get(destination);
+      if (existingOwner) {
+        if (existingOwner.locallyOwned) {
+          die(
+            `target '${target}' destination '${destination}' in '${component}' overlaps locally-owned component '${existingOwner.component}'`,
+          );
+        }
         die(
-          `target '${target}' destination '${destination}' is owned by both '${ownerByDest.get(destination)}' and '${component}'`,
+          `target '${target}' destination '${destination}' is owned by both '${existingOwner.component}' and '${component}'`,
         );
       }
       for (const [existing, owner] of ownerByDest) {
         if (destination.startsWith(`${existing}/`) || existing.startsWith(`${destination}/`)) {
+          const ownerLabel = owner.locallyOwned
+            ? `locally-owned '${owner.component}'`
+            : `'${owner.component}'`;
           die(
-            `target '${target}' destination '${destination}' in '${component}' has a file/directory conflict with '${existing}' in '${owner}'`,
+            `target '${target}' destination '${destination}' in '${component}' has a file/directory conflict with '${existing}' in ${ownerLabel}`,
           );
         }
       }
-      ownerByDest.set(destination, component);
+      ownerByDest.set(destination, { component, locallyOwned: false });
     }
   }
 
@@ -160,7 +175,7 @@ export function validateTargetEffectiveDestinations({
           previousPath.startsWith(`${destination}/`)
         ) {
           die(
-            `target '${target}' previous destination '${previousPath}' in '${component}' overlaps effective destination '${destination}' in '${owner}'`,
+            `target '${target}' previous destination '${previousPath}' in '${component}' overlaps effective destination '${destination}' in '${owner.component}'`,
           );
         }
       }

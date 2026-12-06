@@ -552,6 +552,7 @@ function validateManifest(sourceRoot, manifest, manifestAbs) {
     validateTargetEffectiveDestinations({
       target,
       managedComponents: managed,
+      locallyOwnedComponents: locallyOwned,
       filesByComponent,
       previousByComponent,
       destOverridesByTarget,

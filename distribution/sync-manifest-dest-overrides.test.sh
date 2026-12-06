@@ -258,4 +258,64 @@ bad="${manifest/'        policy.txt: dot_policy'/'        policy.txt: "bad\npath
 invalid_case 'dest-overrides control character in destination' "$bad" \
   "target 'alpha/one' dest-overrides component 'base' paths may not contain control characters"
 
+locally_owned_manifest() {
+  local override_dest="$1"
+  cat <<YAML
+version: 2
+
+components:
+  base:
+    files:
+      policy.txt: .policy
+      scripts/check.sh: tools/check.sh
+  consumer:
+    files:
+      consumer.txt: consumer.txt
+    requires:
+      - base
+
+targets:
+  alpha/one:
+    managed:
+      - consumer
+    locally-owned:
+      - base
+    dest-overrides:
+      consumer:
+        consumer.txt: ${override_dest}
+YAML
+}
+
+bad_local_exact="$(locally_owned_manifest '.policy')"
+invalid_case 'dest-overrides exact collision with locally-owned destination' "$bad_local_exact" \
+  "target 'alpha/one' destination '.policy' in 'consumer' overlaps locally-owned component 'base'" engine-only
+plan_out="$(run_engine "$tmp_root/invalid-dest-overrides-exact-collision-with-locally-owned-destination" plan 2>&1)"
+assert_nonzero 'plan rejects exact collision with locally-owned destination' "$?"
+assert_contains 'plan exact locally-owned collision diagnostic' "$plan_out" \
+  "overlaps locally-owned component 'base'"
+
+bad_local_child="$(locally_owned_manifest '.policy/nested')"
+invalid_case 'dest-overrides child path under locally-owned destination' "$bad_local_child" \
+  "target 'alpha/one' destination '.policy/nested' in 'consumer' has a file/directory conflict with '.policy' in locally-owned 'base'" engine-only
+plan_out="$(run_engine "$tmp_root/invalid-dest-overrides-child-path-under-locally-owned-destination" plan 2>&1)"
+assert_nonzero 'plan rejects child path under locally-owned destination' "$?"
+assert_contains 'plan child locally-owned conflict diagnostic' "$plan_out" \
+  "file/directory conflict with '.policy' in locally-owned 'base'"
+
+bad_local_parent="$(locally_owned_manifest 'tools')"
+invalid_case 'dest-overrides parent directory of locally-owned destination' "$bad_local_parent" \
+  "target 'alpha/one' destination 'tools' in 'consumer' has a file/directory conflict with 'tools/check.sh' in locally-owned 'base'" engine-only
+plan_out="$(run_engine "$tmp_root/invalid-dest-overrides-parent-directory-of-locally-owned-destination" plan 2>&1)"
+assert_nonzero 'plan rejects parent directory of locally-owned destination' "$?"
+assert_contains 'plan parent locally-owned conflict diagnostic' "$plan_out" \
+  "file/directory conflict with 'tools/check.sh' in locally-owned 'base'"
+
+good_local_disjoint="$(locally_owned_manifest 'alt/consumer.txt')"
+good_local_dir="$tmp_root/good-local-disjoint"
+make_source "$good_local_dir" "$good_local_disjoint"
+out="$(run_engine "$good_local_dir" dest-paths --target alpha/one 2>&1)"
+assert_exit 'disjoint override alongside locally-owned component validates' 0 "$?"
+assert_eq 'dest-paths excludes locally-owned destinations and emits overridden managed path' \
+  'alt/consumer.txt' "$out"
+
 [[ $FAILED -eq 0 ]] || exit 1
