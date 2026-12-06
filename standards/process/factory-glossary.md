@@ -22,9 +22,21 @@ The pull-based work-in-progress flow that admits triaged issues into active work
 
 Avoid: backlog-drain, blind-poller, queue-cron.
 
+### Lane
+
+A named autonomous workflow or pipeline role (such as `code-review`, `intake`, `work`, or `unblock`) with a stable identifier, declared permission boundary, and structured lane-outcome record.
+
+Avoid: agent-job, bot-pipeline, worker-flow.
+
+### Leg
+
+One isolated credential attempt (`api-key`, `subscription`, or `fallback`) inside a **Lane** run that executes the agent CLI under a single secret and hands off to the next leg on a capacity stop.
+
+Avoid: auth-retry, credential-attempt, fallback-run.
+
 ### Reconciler
 
-The control-plane recovery mechanism that detects dropped, stalled, or budget-deferred workflow runs and re-triggers them so live state converges without manual intervention.
+The control-plane recovery mechanism that detects dropped, stalled, or budget-deferred workflow runs and re-triggers them so live state converges without manual intervention, distinct from scheduled **Sweep** passes.
 
 Avoid: healer, retry-cron, watchdog.
 
@@ -33,6 +45,18 @@ Avoid: healer, retry-cron, watchdog.
 A scheduled position inside a lane that binds one activity with its `enabled` flag, ordering dependencies, and applicability predicate.
 
 Avoid: job-slot, step-slot, task-slot.
+
+### Stage
+
+A composable execution phase inside a multi-phase **Lane** pipeline (such as `code-review`, `security-review`, `merge-risk`, `spec-verify`, or `bugbot-triage`) that runs in parallel or sequence and emits a SHA-bound verdict.
+
+Avoid: check-phase, pipeline-step, review-pass.
+
+### Sweep
+
+A periodic post-merge factory pass (`factory-sweep`) that simplifies recent cross-PR duplication (`simplify`) or replenishes the ready queue when work drops below the **Conveyor** low-water mark (`replenish`) without invalidating open pull-request commit SHAs.
+
+Avoid: upkeep, cleanup-pr, polish-lane, refactor-bot.
 
 ### Token broker
 
@@ -52,12 +76,6 @@ An automated pull-request remediation lane (`pr-unblock-*` or the `unblock` stag
 
 Avoid: auto-repair, fixer, patcher.
 
-### Upkeep
-
-Periodic, post-merge code-tidying and simplification (`batch-simplify` or `factory-sweep`) run across recent merges to remove cross-PR duplication and drift without invalidating open-PR commit SHAs.
-
-Avoid: cleanup-pr, polish-lane, refactor-bot.
-
 ### Verifier
 
 The post-implementation check (`pr-verify` or `spec-verify`) that evaluates whether a pull request's diff fulfills its linked issue's acceptance criteria and publishes a SHA-bound verdict.
@@ -66,11 +84,11 @@ Avoid: diff-checker, intent-linter, qa-bot.
 
 ## Relationships
 
-- A **Conveyor** admits triaged issues into active lanes while total in-flight work stays under its WIP cap.
-- Each lane orders one or more **Slots**, and each **Slot** binds one **Activity** (leaf or composite of leaves).
+- A **Conveyor** admits triaged issues into active **Lanes** while total in-flight work stays under its WIP cap.
+- Each **Lane** orders one or more **Stages** or **Slots**, each **Slot** binds one **Activity** (leaf or composite of leaves), and each agent invocation runs through one or more credential **Legs** (`api-key`, `subscription`, `fallback`).
 - Before a write **Activity** mutates repository state, it exchanges a GitHub Actions OIDC token with the **Token broker**, which validates the caller against the repository's **Trust root** on `main`.
 - After a pull request opens, the **Verifier** checks the diff against issue acceptance criteria, **Unblock** lanes resolve merge blockers, and the **Reconciler** recovers dropped or budget-deferred runs.
-- After pull requests merge, **Upkeep** simplifies cross-PR duplication in batches without re-triggering open pull requests.
+- After pull requests merge, a scheduled **Sweep** simplifies cross-PR duplication in batches and replenishes the ready queue without re-triggering open pull requests.
 
 ## Flagged ambiguities
 

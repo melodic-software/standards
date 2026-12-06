@@ -1,4 +1,4 @@
-name: Maintenance Audit Action Pins
+name: Maintenance Audit Fleet
 
 on:
   workflow_dispatch:
@@ -55,13 +55,13 @@ jobs:
         run: |
           set -euo pipefail
           GH_TOKEN="$PUBLIC_TOKEN" gh api --paginate 'orgs/melodic-software/repos?type=public&per_page=100' \
-            --jq '.[] | select(.archived | not) | .name' >"$RUNNER_TEMP/public.txt"
+            --jq '.[] | select(.archived | not) | {name, sandbox: (any(.topics[]?; . == "sandbox"))}' >"$RUNNER_TEMP/public.json"
           GH_TOKEN="$APP_TOKEN" gh api --paginate 'installation/repositories?per_page=100' \
-            --jq '.repositories[] | select(.archived | not) | {name, private}' >"$RUNNER_TEMP/installed.json"
-          repositories="$(jq -cn --rawfile public "$RUNNER_TEMP/public.txt" --slurpfile installed "$RUNNER_TEMP/installed.json" '
+            --jq '.repositories[] | select(.archived | not) | {name, private, sandbox: (any(.topics[]?; . == "sandbox"))}' >"$RUNNER_TEMP/installed.json"
+          repositories="$(jq -cn --slurpfile public "$RUNNER_TEMP/public.json" --slurpfile installed "$RUNNER_TEMP/installed.json" '
             ($installed | map(.name)) as $names
-            | [($public | split("\n")[] | select(. != "") | {repository: ., private: false})]
-              + [$installed[] | select(.private) | {repository: .name, private: true}]
+            | [$public[] | {repository: .name, private: false, sandbox: .sandbox}]
+              + [$installed[] | select(.private) | {repository: .name, private: true, sandbox: .sandbox}]
             | map(. + {installed: (.repository | IN($names[]))})')"
           jq -r '"Public repositories: \(map(select(.private | not)) | length); private installation repositories: \(map(select(.private)) | length)"' <<<"$repositories"
           echo "repositories=$repositories" >>"$GITHUB_OUTPUT"
@@ -171,6 +171,23 @@ jobs:
           echo '::error::The action pin sweep found unpinned refs; the Run the action pin sweep step lists each one.'
           exit 1
 
+      - name: Check code review rules
+        if: ${{ !cancelled() && steps.target.conclusion == 'success' && !matrix.sandbox }}
+        env:
+          DIR: ${{ steps.target.outputs.dir }}
+          REPOSITORY: ${{ matrix.repository }}
+        run: |
+          set +e -uo pipefail
+          rc=0
+          bash components/code-review-rules/code-review-rules.sh file --root "$DIR" >"$RUNNER_TEMP/review-rules.out" || rc=$?
+          cat "$RUNNER_TEMP/review-rules.out"
+          if [[ "$rc" -eq 1 ]]; then
+            grep '^MISSING: ' "$RUNNER_TEMP/review-rules.out" | while IFS= read -r line; do
+              echo "::error::${line//"$DIR"/$REPOSITORY} (see components/code-review-rules/README.md)"
+            done
+          fi
+          exit "$rc"
+
   file-issues:
     name: File Issues
     needs: [collect-repositories, audit]
@@ -205,6 +222,12 @@ jobs:
           echo "flagged=$flagged" >>"$GITHUB_OUTPUT"
           echo "repositories=$(jq -r 'map(.repository) | join(",")' <<<"$flagged")" >>"$GITHUB_OUTPUT"
 
+      - name: Check out
+        if: steps.flagged.outputs.repositories != ''
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
       - name: Mint an issues-write App token for the flagged repositories
         id: app-token
         if: steps.flagged.outputs.repositories != ''
@@ -221,34 +244,4 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           FLAGGED: ${{ steps.flagged.outputs.flagged }}
-        run: |
-          set -euo pipefail
-          title='Daily zizmor sweep fails on the default branch'
-          marker='<!-- melodic-software/standards maintenance-audit-action-pins -->'
-          # Runs under `if !`, where set -e is off, so every call returns on failure itself.
-          file_issue() {
-            local repository="melodic-software/$1" body existing number state
-            body="$(printf '%s\nOn the default branch of this repository, the daily [zizmor sweep](https://github.com/melodic-software/standards/blob/main/components/zizmor/README.md#fleet-sweep) failed at: %s.\n\nThe error lines are in the latest failing job: %s\n' \
-              "$marker" "$2" "$3")"
-            existing="$(gh api -X GET search/issues -f q="repo:$repository is:issue in:body \"$marker\"" --jq '.items' |
-              jq -r --arg marker "$marker" \
-                'map(select((.body // "") | startswith($marker + "\n") or startswith($marker + "\r\n")))[0] // empty | "\(.number) \(.state)"')" || return
-            if [[ -z "$existing" ]]; then
-              gh issue create -R "$repository" --type Bug --title "$title" --body "$body"
-              return
-            fi
-            read -r number state <<<"$existing"
-            if [[ "$state" == closed ]]; then
-              gh issue reopen "$number" -R "$repository" || return
-            fi
-            gh issue edit "$number" -R "$repository" --body "$body" || return
-            echo "Updated $repository#$number"
-          }
-          status=0
-          while IFS=$'\t' read -r name failed url; do
-            if ! file_issue "$name" "$failed" "$url"; then
-              echo "::error::could not file the issue in melodic-software/$name"
-              status=1
-            fi
-          done < <(jq -r '.[] | [.repository, (.failed | join(" and ")), .url] | @tsv' <<<"$FLAGGED")
-          exit "$status"
+        run: bash components/zizmor/file-issues.sh

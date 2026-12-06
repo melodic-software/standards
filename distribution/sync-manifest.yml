@@ -11,7 +11,7 @@ components:
       components/biome/biome.json: .github/standards/biome/biome.json
   claude-permissions:
     files:
-      components/claude-permissions/claude-permissions.json: .chezmoidata/claude-permissions.json
+      components/claude-permissions/claude-permissions.json: .claude/claude-permissions.json
   claude-settings-github-iac:
     files:
       components/claude-settings/targets/github-iac/settings.json: .claude/settings.json
@@ -27,10 +27,7 @@ components:
   cloud-bootstrap:
     files:
       components/cloud-bootstrap/cloud-bootstrap.sh: .claude/cloud-bootstrap.sh
-  comment-hygiene-action:
-    files:
-      components/comment-hygiene/comment-hygiene-patterns.sh: .github/actions/check-comment-markers/comment-hygiene-patterns.sh
-  comment-hygiene-tools:
+  comment-hygiene:
     files:
       components/comment-hygiene/comment-hygiene-patterns.sh: tools/shared/comment-hygiene/comment-hygiene-patterns.sh
   comment-policy:
@@ -109,7 +106,7 @@ components:
       components/managed-files-guard/managed-files-guard-fleet.yml: .github/workflows/pr-check-managed-files.yml
   markdownlint-home:
     files:
-      components/markdownlint/home/.markdownlint-cli2.jsonc: dot_markdownlint-cli2.jsonc
+      components/markdownlint/home/.markdownlint-cli2.jsonc: .markdownlint-cli2.jsonc
   mcp-launcher:
     requires:
       - node-runtime
@@ -121,14 +118,8 @@ components:
       .node-version: .node-version
   pages-publish:
     files:
-      components/cloud-environment/pages-publish: dot_local/bin/executable_pages-publish
-  path-detection-action:
-    files:
-      components/path-detection/machine-path-patterns.sh: .github/actions/check-machine-paths/machine-path-patterns.sh
-  path-detection-guardrails:
-    files:
-      components/path-detection/machine-path-patterns.sh: plugins/guardrails/lib/path-detection/machine-path-patterns.sh
-  path-detection-tools:
+      components/cloud-environment/pages-publish: .local/bin/pages-publish
+  path-detection:
     files:
       components/path-detection/machine-path-patterns.sh: tools/shared/path-detection/machine-path-patterns.sh
   pr-template:
@@ -180,13 +171,18 @@ targets:
   melodic-software/ci-workflows:
     managed:
       - cloud-bootstrap
-      - comment-hygiene-action
+      - comment-hygiene
       - comment-policy
       - commit-convention
       - node-runtime
-      - path-detection-action
+      - path-detection
       - psscriptanalyzer
       - repository-text
+    dest-overrides:
+      comment-hygiene:
+        components/comment-hygiene/comment-hygiene-patterns.sh: .github/actions/check-comment-markers/comment-hygiene-patterns.sh
+      path-detection:
+        components/path-detection/machine-path-patterns.sh: .github/actions/check-machine-paths/machine-path-patterns.sh
     # ci-workflows hosts the managed-files-guard action and already runs it
     # as a job of its own ci.yml, through a `./` action ref that resolves to
     # the commit under test. A synced caller pinned to an older commit would
@@ -216,8 +212,11 @@ targets:
       - issue-body-contract-work-items
       - lychee-online-claude-code-plugins
       - node-runtime
-      - path-detection-guardrails
+      - path-detection
       - repository-text
+    dest-overrides:
+      path-detection:
+        components/path-detection/machine-path-patterns.sh: plugins/guardrails/lib/path-detection/machine-path-patterns.sh
     # `ruff`: the canonical policy reports 385 findings against that tree
     # against 166 under upstream's bare defaults, so adoption is a migration
     # rather than a config flip — most of the delta is `S`, `ERA`, `FIX`,
@@ -279,6 +278,13 @@ targets:
       - psscriptanalyzer
       - repository-text
       - ruff
+    dest-overrides:
+      claude-permissions:
+        components/claude-permissions/claude-permissions.json: .chezmoidata/claude-permissions.json
+      markdownlint-home:
+        components/markdownlint/home/.markdownlint-cli2.jsonc: dot_markdownlint-cli2.jsonc
+      pages-publish:
+        components/cloud-environment/pages-publish: dot_local/bin/executable_pages-publish
   melodic-software/github-iac:
     managed:
       - claude-settings-github-iac
@@ -300,13 +306,13 @@ targets:
     managed:
       - architecture-decisions
       - biome
-      - comment-hygiene-tools
+      - comment-hygiene
       - comment-policy
       - commit-convention
       - managed-files-guard-fleet-caller
       - mcp-launcher
       - node-runtime
-      - path-detection-tools
+      - path-detection
       - tsconfig
     locally-owned:
       # Repo-specific toolchain steps live inside the bootstrap itself (plus a

@@ -68,7 +68,7 @@ defaults, which flag every first-party `@main` ref.
 ## Fleet sweep
 
 Each repository's `CI Status` audits its own pull requests. The scheduled
-[`maintenance-audit-action-pins`](../../.github/workflows/maintenance-audit-action-pins.yml)
+[`maintenance-audit-fleet`](../../.github/workflows/maintenance-audit-fleet.yml)
 workflow also audits every non-archived `melodic-software` repository's default
 branch against this file, which catches a ref that merged without that check
 and re-runs the online-only audits (`impostor-commit`,
@@ -87,17 +87,17 @@ verified binary (`ZIZMOR`) offline over the same checkout with ignore comments
 disabled, keeping only `unpinned-uses` findings, one `UNPINNED:` line per ref.
 Composite actions outside `.github` and the repository root are not read.
 Private repositories outside the standards-sync App installation are visible
-to neither token, as in `maintenance-audit-code-review-rules`.
-`sweep.test.sh` covers the script.
+to neither token. `sweep.test.sh` covers the script.
 
 When either check finds something in a repository, or zizmor runs degraded
-(the action's `result` output is `degraded`), the `File Issues` job opens
-one issue in that repository, or reopens and updates the one it opened before
+(the action's `result` output is `degraded`), the `File Issues` job runs
+[`file-issues.sh`](file-issues.sh) to open
+one issue in that repository, or reopen and update the one it opened before
 (found by its leading hidden body marker), linking the failing job. Its App
-token holds `issues: write` on the flagged repositories only. A clone, token or
-tool error (`result` is `error`, or `sweep.sh` exits 2) fails the run without
-an issue, and a flagged repository outside the App installation gets an error
-line instead.
+token holds `issues: write` on the flagged repositories only. A clone, token,
+code-review-rules, or tool error (`result` is `error`, or `sweep.sh` exits 2)
+fails the run without an issue, and a flagged repository outside the App
+installation gets an error line instead.
 
 ## Verification
 
