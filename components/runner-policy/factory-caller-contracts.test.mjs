@@ -383,3 +383,197 @@ test("factory-pr-pipeline.yml accepts decoupled same-repo guards and FACTORY_LAN
     );
   }
 });
+
+test("factory-dossier.yml admits pull-requests:read while failing closed on pull-requests:write escalation", async () => {
+  const baseCaller = {
+    name: "factory-dossier.yml",
+    with: {
+      runner: "ubuntu-24.04",
+      "issue-number": "1",
+      "command-label": "needs-exploration",
+      role: "automations",
+      "lane-transcript-public-key": `\${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}`,
+      "broker-url": `\${{ vars.LANES_BROKER_URL }}`,
+      "broker-audience": `\${{ vars.LANES_BROKER_AUDIENCE }}`,
+    },
+    secrets: AUTOMATIONS_SECRETS,
+  };
+
+  for (const [label, permissions] of [
+    [
+      "pull-requests:read without id-token:write",
+      { contents: "write", issues: "write", "pull-requests": "read" },
+    ],
+    [
+      "pull-requests:read with id-token:write",
+      { contents: "write", "id-token": "write", issues: "write", "pull-requests": "read" },
+    ],
+    ["transitional caller without pull-requests:read", { contents: "write", issues: "write" }],
+    [
+      "transitional OIDC caller without pull-requests:read",
+      { contents: "write", "id-token": "write", issues: "write" },
+    ],
+  ]) {
+    assert.deepEqual(await auditCaller({ ...baseCaller, permissions }), [], label);
+  }
+
+  assert.deepEqual(
+    await auditCaller(
+      {
+        ...baseCaller,
+        permissions: {
+          contents: "write",
+          "id-token": "write",
+          issues: "write",
+          "pull-requests": "read",
+        },
+        with: { ...baseCaller.with, runner: "melodic-ubuntu-24.04-x64" },
+      },
+      { visibility: "private", selfHostedCi: true },
+    ),
+    [],
+    "private managed fleet caller with pull-requests:read and id-token:write audits clean",
+  );
+
+  for (const [label, permissions] of [
+    [
+      "pull-requests:write without id-token:write fails closed",
+      { contents: "write", issues: "write", "pull-requests": "write" },
+    ],
+    [
+      "pull-requests:write with id-token:write fails closed",
+      { contents: "write", "id-token": "write", issues: "write", "pull-requests": "write" },
+    ],
+    [
+      "contents:read with pull-requests:read fails closed",
+      { contents: "read", issues: "write", "pull-requests": "read" },
+    ],
+    [
+      "unexpected actions:read fails closed",
+      { actions: "read", contents: "write", issues: "write", "pull-requests": "read" },
+    ],
+  ]) {
+    assert.deepEqual(
+      (await auditCaller({ ...baseCaller, permissions })).map(({ rule }) => rule),
+      ["runner-target-contract"],
+      label,
+    );
+  }
+});
+
+test("factory-sweep.yml admits issues:write for proposal promotion while failing closed on other escalations", async () => {
+  const baseCaller = {
+    name: "factory-sweep.yml",
+    with: {
+      runner: "ubuntu-24.04",
+      "sweep-kind": "all",
+      role: "automations",
+      "lane-transcript-public-key": `\${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}`,
+      "broker-url": `\${{ vars.LANES_BROKER_URL }}`,
+      "broker-audience": `\${{ vars.LANES_BROKER_AUDIENCE }}`,
+    },
+    secrets: AUTOMATIONS_SECRETS,
+  };
+
+  for (const [label, permissions] of [
+    [
+      "issues:write without id-token:write",
+      { contents: "write", issues: "write", "pull-requests": "write" },
+    ],
+    [
+      "issues:write with id-token:write",
+      { contents: "write", "id-token": "write", issues: "write", "pull-requests": "write" },
+    ],
+    [
+      "transitional caller with issues:read",
+      { contents: "write", issues: "read", "pull-requests": "write" },
+    ],
+    [
+      "transitional OIDC caller with issues:read",
+      { contents: "write", "id-token": "write", issues: "read", "pull-requests": "write" },
+    ],
+  ]) {
+    assert.deepEqual(await auditCaller({ ...baseCaller, permissions }), [], label);
+  }
+
+  assert.deepEqual(
+    await auditCaller(
+      {
+        ...baseCaller,
+        permissions: {
+          contents: "write",
+          "id-token": "write",
+          issues: "write",
+          "pull-requests": "write",
+        },
+        with: { ...baseCaller.with, runner: "melodic-ubuntu-24.04-x64" },
+      },
+      { visibility: "private", selfHostedCi: true },
+    ),
+    [],
+    "private managed fleet caller with issues:write and id-token:write audits clean",
+  );
+
+  for (const [label, permissions] of [
+    [
+      "actions:write fails closed",
+      { actions: "write", contents: "write", issues: "write", "pull-requests": "write" },
+    ],
+    [
+      "unexpected checks:read fails closed",
+      { checks: "read", contents: "write", issues: "write", "pull-requests": "write" },
+    ],
+    ["contents:read fails closed", { contents: "read", issues: "write", "pull-requests": "write" }],
+  ]) {
+    assert.deepEqual(
+      (await auditCaller({ ...baseCaller, permissions })).map(({ rule }) => rule),
+      ["runner-target-contract"],
+      label,
+    );
+  }
+});
+
+test("factory-intake.yml remains read-only on contents and fails closed on write or pull-request widening", async () => {
+  const baseCaller = {
+    name: "factory-intake.yml",
+    with: {
+      runner: "ubuntu-24.04",
+      "issue-number": "1",
+      role: "issue-lane",
+      "allowed-labels": "needs-human",
+      "lane-transcript-public-key": `\${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}`,
+    },
+    secrets: {
+      CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN }}`,
+      FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}`,
+    },
+  };
+
+  assert.deepEqual(
+    await auditCaller({ ...baseCaller, permissions: { contents: "read", issues: "write" } }),
+    [],
+    "least-privilege intake caller audits clean",
+  );
+
+  for (const [label, permissions] of [
+    [
+      "pull-requests:read fails closed",
+      { contents: "read", issues: "write", "pull-requests": "read" },
+    ],
+    [
+      "pull-requests:write fails closed",
+      { contents: "read", issues: "write", "pull-requests": "write" },
+    ],
+    ["contents:write fails closed", { contents: "write", issues: "write" }],
+    [
+      "id-token:write with contents:write and pull-requests:read fails closed",
+      { contents: "write", "id-token": "write", issues: "write", "pull-requests": "read" },
+    ],
+  ]) {
+    assert.deepEqual(
+      (await auditCaller({ ...baseCaller, permissions })).map(({ rule }) => rule),
+      ["runner-target-contract"],
+      label,
+    );
+  }
+});
