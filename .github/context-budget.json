@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "ratchets": {
     ".github/workflows/pr-require-checks.yml": {
-      "maxLines": 962,
+      "maxLines": 960,
       "reason": "Multi-ecosystem component-contract matrix; stateless hygiene and change-detection migrated to factory-checks.yml."
     }
   }

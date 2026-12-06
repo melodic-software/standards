@@ -322,40 +322,6 @@ which hosts the engine, is itself a target.
 The policy records each path, fixed runner label, caller-input allowlist, and
 exact secret map or maps; changing any field requires another review.
 
-## Visibility-scoped reusable contracts (Claude lanes)
-
-`approvedReusableWorkflowContracts` entries are keyed by workflow path and are
-**shared by every governed consumer repository**. The schema has no way to scope
-a contract to a repository or to a visibility class: listing an input or secret
-in `allowedInputs` or `allowedSecrets` enables **every** governed caller of that
-path to pass it; omitting it forbids every caller.
-
-Two public repositories execute this gate today: `standards` and
-`claude-code-plugins`. (`ci-workflows` is public but does not manage the
-`runner-policy` component, so the gate never evaluates it there.)
-
-The gate scopes these review reusables by path: `claude-review.yml` and
-`claude-security-review.yml`, and their renamed paths `pr-review.yml` and
-`pr-review-security.yml`. No consumer pins an old path; the old paths stay
-listed because the historical fixture the tests read still holds entries for
-them.
-
-> **Invariant:** No `claude-review` or `claude-security-review` contract may list
-> `standards-ref` or the `STANDARDS_REVIEW_APP_*` secrets while **any**
-> repository that executes the runner-policy gate is public, unless the
-> contract schema first grows repository- or visibility-scoped entries.
-
-The gate enforces this invariant at audit time by scanning each reviewed
-`claude-review` / `claude-security-review` contract's own `allowedInputs` and
-`allowedSecrets` listing (not merely what a caller's `with:` block passes).
-When such a contract lists a denylisted surface, the audit requires
-`CI_REPOSITORY_VISIBILITY` and fails closed if it is absent; when present, it
-must agree with `.github/runner-policy.json`'s `visibility`, and a `public`
-inventory rejects the contract. Private repositories may carry the surface once
-visibility evidence is supplied. This closes the gap where a well-intentioned
-`policy.json` edit could enable a sensitive mount for private consumers while
-simultaneously enabling it for public ones.
-
 ## Contract revision lockstep
 
 A ci-workflows change that leaves a reusable's caller-facing surface alone

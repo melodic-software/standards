@@ -66,9 +66,9 @@ test("factory-pr-pipeline-unblock.yml admits trigger-event and actions:read whil
     with: {
       runner: "ubuntu-24.04",
       "pr-number": "1",
-      "head-sha": SHA,
-      "base-ref": "main",
+      "max-rounds": "3",
       "trigger-event": "workflow_run",
+      "pipeline-outcome": "fail",
       "lane-transcript-public-key": `\${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}`,
     },
     secrets: AUTOMATIONS_SECRETS,
@@ -151,6 +151,115 @@ test("factory-pr-pipeline-unblock.yml admits trigger-event and actions:read whil
       ["runner-target-contract"],
       label,
     );
+  }
+
+  const validUnblockPermissions = {
+    actions: "read",
+    checks: "read",
+    contents: "write",
+    "id-token": "write",
+    issues: "write",
+    "pull-requests": "write",
+  };
+  for (const staleInput of ["head-sha", "base-ref", "stage"]) {
+    assert.deepEqual(
+      (
+        await auditCaller({
+          ...baseCaller,
+          permissions: validUnblockPermissions,
+          with: { ...baseCaller.with, [staleInput]: "stale" },
+        })
+      ).map(({ rule }) => rule),
+      ["runner-target-contract"],
+      `factory-pr-pipeline-unblock.yml rejects retired input ${staleInput}`,
+    );
+  }
+});
+
+test("factory-pr-pipeline-merge.yml rejects retired config-path and traceparent inputs", async () => {
+  const baseCaller = {
+    name: "factory-pr-pipeline-merge.yml",
+    permissions: { contents: "read", "id-token": "write" },
+    with: {
+      runner: "ubuntu-24.04",
+      "pr-number": "1",
+      "head-sha": SHA,
+      "pipeline-outcome": "pass",
+      "broker-url": `\${{ vars.LANES_BROKER_URL }}`,
+      "broker-audience": `\${{ vars.LANES_BROKER_AUDIENCE }}`,
+    },
+    secrets: {},
+  };
+  assert.deepEqual(await auditCaller(baseCaller), [], "valid merge caller audits clean");
+  for (const staleInput of ["config-path", "traceparent"]) {
+    assert.deepEqual(
+      (
+        await auditCaller({
+          ...baseCaller,
+          with: { ...baseCaller.with, [staleInput]: "stale" },
+        })
+      ).map(({ rule }) => rule),
+      ["runner-target-contract"],
+      `factory-pr-pipeline-merge.yml rejects retired input ${staleInput}`,
+    );
+  }
+});
+
+test("reconciled governed workflows admit live optional workflow_call inputs", async () => {
+  const callers = [
+    {
+      name: "factory-checks.yml",
+      permissions: { contents: "read", "pull-requests": "read" },
+      with: {
+        runner: "ubuntu-24.04",
+        biome: "true",
+        "biome-mode": "enforcing",
+        "biome-include-plugins": "false",
+        ruff: "true",
+        "ruff-mode": "advisory",
+        knip: "true",
+        "knip-mode": "auto",
+        vulture: "false",
+        "vulture-mode": "advisory",
+        "osv-scanner": "true",
+        "osv-scanner-mode": "enforcing",
+        "max-file-lines": "true",
+        "max-file-lines-mode": "enforcing",
+        "max-file-lines-strict-ratchet": "true",
+        "factory-ratchets": "true",
+        "factory-ratchets-mode": "enforcing",
+      },
+      secrets: {},
+    },
+    {
+      name: "intake-label-needs-triage.yml",
+      permissions: { issues: "write" },
+      with: { runner: "ubuntu-24.04", "priority-field-id": "49622037" },
+      secrets: {},
+    },
+    {
+      name: "pr-automerge-dependabot.yml",
+      permissions: { contents: "write", "pull-requests": "write" },
+      with: {
+        runner: "ubuntu-24.04",
+        "publisher-allowlist": '["actions/*"]',
+      },
+      secrets: {},
+    },
+    {
+      name: "pr-scan-dependencies.yml",
+      permissions: { contents: "read" },
+      with: {
+        runner: "ubuntu-24.04",
+        "fail-on-vuln": "true",
+        "scan-args": "-r\n./",
+        "allow-no-lockfiles": "false",
+      },
+      secrets: {},
+    },
+  ];
+  for (const caller of callers) {
+    assert.deepEqual(await auditCaller(caller), [], `${caller.name} optional inputs audit clean`);
   }
 });
 

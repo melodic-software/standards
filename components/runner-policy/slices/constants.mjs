@@ -30,18 +30,6 @@ export const EXACT_GITHUB_TOKEN_EXPRESSIONS = new Set([
 ]);
 export const EXACT_NAMED_SECRET_EXPRESSION = /^\$\{\{ secrets\.([A-Za-z_][A-Za-z0-9_]*) \}\}$/;
 
-export const VISIBILITY_SCOPED_REUSABLE_WORKFLOW_PATHS = new Set([
-  "melodic-software/ci-workflows/.github/workflows/claude-review.yml",
-  "melodic-software/ci-workflows/.github/workflows/claude-security-review.yml",
-  "melodic-software/ci-workflows/.github/workflows/pr-review.yml",
-  "melodic-software/ci-workflows/.github/workflows/pr-review-security.yml",
-]);
-export const PUBLIC_REPOSITORY_DENYLISTED_REUSABLE_INPUTS = new Set(["standards-ref"]);
-export const PUBLIC_REPOSITORY_DENYLISTED_REUSABLE_SECRETS = new Set([
-  "STANDARDS_REVIEW_APP_ID",
-  "STANDARDS_REVIEW_APP_PRIVATE_KEY",
-]);
-
 export const HOSTED_TARGET_KINDS = new Set([
   "hosted-literal",
   "hosted-matrix",

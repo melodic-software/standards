@@ -1,15 +1,5 @@
 import { isMapping } from "../policy-input.mjs";
-import {
-  EXACT_NAMED_SECRET_EXPRESSION,
-  effectivePermissions,
-  FULL_SHA,
-  finding,
-  MAIN_FLOAT_PREFIX,
-  MATRIX_OUTPUT,
-  PUBLIC_REPOSITORY_DENYLISTED_REUSABLE_INPUTS,
-  PUBLIC_REPOSITORY_DENYLISTED_REUSABLE_SECRETS,
-  VISIBILITY_SCOPED_REUSABLE_WORKFLOW_PATHS,
-} from "./constants.mjs";
+import { effectivePermissions, FULL_SHA, MAIN_FLOAT_PREFIX, MATRIX_OUTPUT } from "./constants.mjs";
 import { exactMapsError, minimumPermissionShortfall } from "./maps-and-permissions.mjs";
 
 export function parseReusableWorkflowReference(value) {
@@ -201,57 +191,4 @@ export function hostedMatrixStatus(job, target, policy) {
     };
   }
   return { approved: true };
-}
-
-export function visibilityScopedReusableContractFindings(
-  contracts,
-  { visibility, repositoryVisibility, policyFile },
-) {
-  const findings = [];
-  for (const [reference, contract] of contracts) {
-    if (!VISIBILITY_SCOPED_REUSABLE_WORKFLOW_PATHS.has(reference)) {
-      continue;
-    }
-    const denylistedInputs = [...contract.allowedInputs].filter((name) =>
-      PUBLIC_REPOSITORY_DENYLISTED_REUSABLE_INPUTS.has(name),
-    );
-    const denylistedSecrets = new Set();
-    for (const [name, expression] of contract.allowedSecrets.flatMap(Object.entries)) {
-      if (PUBLIC_REPOSITORY_DENYLISTED_REUSABLE_SECRETS.has(name)) {
-        denylistedSecrets.add(name);
-      }
-      const match = EXACT_NAMED_SECRET_EXPRESSION.exec(expression);
-      if (match !== null && PUBLIC_REPOSITORY_DENYLISTED_REUSABLE_SECRETS.has(match[1])) {
-        denylistedSecrets.add(match[1]);
-      }
-    }
-    if (denylistedInputs.length === 0 && denylistedSecrets.size === 0) {
-      continue;
-    }
-    const listed = [...denylistedInputs, ...denylistedSecrets]
-      .sort((left, right) => left.localeCompare(right))
-      .join(", ");
-    if (!repositoryVisibility) {
-      findings.push(
-        finding(
-          "visibility-evidence-required",
-          policyFile,
-          undefined,
-          `reusable workflow contract ${reference} lists visibility-scoped surface (${listed}); CI_REPOSITORY_VISIBILITY is required`,
-        ),
-      );
-      continue;
-    }
-    if (visibility === "public") {
-      findings.push(
-        finding(
-          "visibility-scoped-reusable-contract",
-          policyFile,
-          undefined,
-          `reusable workflow contract ${reference} lists visibility-scoped surface (${listed}) while this repository is public; shared contracts cannot enable sensitive inputs for private consumers only`,
-        ),
-      );
-    }
-  }
-  return findings;
 }
