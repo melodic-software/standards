@@ -135,3 +135,43 @@ test("globstar patterns match nested files", async () => {
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("stale ratchets referencing missing or unbudgeted files fail with context-budget-stale-ratchet", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "context-budget-stale-"));
+  try {
+    await mkdir(path.join(root, ".github", "workflows"), { recursive: true });
+    await writeFile(path.join(root, "README.md"), "# Readme\n");
+    await writeFile(path.join(root, ".github", "workflows", "active.yml"), "name: Active\n");
+    const config = validateConfig({
+      schemaVersion: 1,
+      ratchets: {
+        ".github/workflows/active.yml": {
+          maxLines: 50,
+          reason: "Active workflow ratchet.",
+        },
+        ".github/workflows/deleted.yml": {
+          maxLines: 600,
+          reason: "Retired workflow no longer tracked.",
+        },
+        "README.md": {
+          maxBytes: 1000,
+          reason: "File not covered by any context budget glob.",
+        },
+      },
+    });
+    const result = await scanRepository({ root, policy: POLICY, config, useGit: false });
+    assert.equal(result.filesChecked, 1);
+    assert.equal(result.findings.length, 2);
+    assert.deepEqual(
+      result.findings.map((f) => [f.file, f.rule]),
+      [
+        [".github/workflows/deleted.yml", "context-budget-stale-ratchet"],
+        ["README.md", "context-budget-stale-ratchet"],
+      ],
+    );
+    assert.match(result.findings[0].message, /does not exist in tracked repository files/);
+    assert.match(result.findings[1].message, /does not match any context budget policy glob/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

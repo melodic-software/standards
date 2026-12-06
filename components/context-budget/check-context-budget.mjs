@@ -152,6 +152,8 @@ export async function scanRepository({
     matchers: budget.globs.map(globToRegExp),
   }));
   const findings = [];
+  const trackedSet = new Set(files);
+  const checkedFiles = new Set();
   let filesChecked = 0;
 
   for (const rel of files) {
@@ -169,6 +171,7 @@ export async function scanRepository({
     const lines = countLines(raw.toString("utf8"));
     const ratchet = config.ratchets[rel];
     filesChecked += 1;
+    checkedFiles.add(rel);
 
     for (const budget of matching) {
       const maxBytes = ratchet?.maxBytes ?? budget.maxBytes;
@@ -194,6 +197,23 @@ export async function scanRepository({
         });
       }
     }
+  }
+
+  for (const ratchetFile of Object.keys(config.ratchets).sort((a, b) => a.localeCompare(b))) {
+    if (checkedFiles.has(ratchetFile)) {
+      continue;
+    }
+    const detail = trackedSet.has(ratchetFile)
+      ? "does not match any context budget policy glob"
+      : "does not exist in tracked repository files";
+    findings.push({
+      rule: "context-budget-stale-ratchet",
+      budgetId: "ratchets",
+      file: ratchetFile,
+      actual: 0,
+      limit: 0,
+      message: `${ratchetFile} has a ratchet entry in .github/context-budget.json but ${detail}. Remove the stale ratchet entry.`,
+    });
   }
 
   return { filesChecked, findings };
