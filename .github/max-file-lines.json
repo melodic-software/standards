@@ -1,18 +1,5 @@
 {
   "$schema": "../components/max-file-lines/repository-config.schema.json",
   "schemaVersion": 1,
-  "ratchets": {
-    "components/pr-convention-policy/lockstep-drift.mjs": {
-      "maxLines": 1082,
-      "reason": "Legacy lockstep checker pending module split."
-    },
-    "components/runner-policy/runner-policy.mjs": {
-      "maxLines": 2458,
-      "reason": "Legacy monolithic runner-policy engine pending module split."
-    },
-    "components/runner-policy/runner-policy.test.mjs": {
-      "maxLines": 7276,
-      "reason": "Legacy monolithic runner-policy test suite pending split by contract area."
-    }
-  }
+  "ratchets": {}
 }

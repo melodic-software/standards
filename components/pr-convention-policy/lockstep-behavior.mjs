@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { DriftError } from "./lockstep-drift.mjs";
+import { DriftError } from "./lockstep-constants.mjs";
 
 export class BehaviorToolError extends Error {
   constructor(message) {

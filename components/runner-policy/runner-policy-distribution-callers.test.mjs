@@ -1,0 +1,403 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+
+import { parse } from "yaml";
+
+import { auditRepository } from "./runner-policy.mjs";
+import {
+  createTestHarness,
+  FLEET_LABEL,
+  HISTORICAL_CONTRACTS,
+  pathOf,
+  REPINE_LANE_SHA_V0_22_0,
+  REPINE_LANE_SHA_V0_22_1,
+  REPINE_LANE_SHA_V0_22_2,
+} from "./test-helpers.mjs";
+
+const { audit, consumerCarrying, repository } = createTestHarness(test);
+
+const TARGET_VISIBILITY = new Map([
+  ["melodic-software/.github", "public"],
+  ["melodic-software/ci-runner", "public"],
+  ["melodic-software/ci-workflows", "public"],
+  ["melodic-software/claude-code-account-rotation", "public"],
+  ["melodic-software/claude-code-plugins", "public"],
+  ["melodic-software/pr-pipeline-sandbox", "public"],
+  ["melodic-software/standards", "public"],
+  ["melodic-software/azure-iac", "private"],
+  ["melodic-software/knowledge-corpus", "private"],
+  ["melodic-software/songwriting", "private"],
+  ["melodic-software/claude-code-proxy", "private"],
+  ["melodic-software/dotfiles", "private"],
+  ["melodic-software/github-iac", "private"],
+  ["melodic-software/medley", "private"],
+  ["melodic-software/provisioning", "private"],
+]);
+
+function isPublicTarget(target) {
+  const visibility = TARGET_VISIBILITY.get(target);
+  assert.ok(
+    visibility,
+    `${target} is a sync target with no recorded visibility; add it to TARGET_VISIBILITY (public until proven private)`,
+  );
+  return visibility === "public";
+}
+
+test("a governed caller of issue-triage-label at the wave tag is admitted", async () => {
+  const reference = `melodic-software/ci-workflows/.github/workflows/issue-triage-label.yml@${REPINE_LANE_SHA_V0_22_0}`;
+  const root = await repository({
+    policyOverrides: {
+      approvedReusableWorkflowContracts: {
+        [pathOf(reference)]: HISTORICAL_CONTRACTS[reference],
+      },
+    },
+    workflows: {
+      "ci.yml": `permissions: read-all
+jobs:
+  triage:
+    permissions:
+      issues: write
+    uses: ${reference}
+    with:
+      runner: ${FLEET_LABEL}
+      label: needs-triage
+`,
+    },
+  });
+  assert.deepEqual(await audit(root), []);
+});
+
+test("a governed caller of osv-scanner at the wave tag is admitted only when it clears the contents floor", async () => {
+  const reference = `melodic-software/ci-workflows/.github/workflows/osv-scanner.yml@${REPINE_LANE_SHA_V0_22_0}`;
+  const workflow = (permissions) => `permissions: read-all
+jobs:
+  osv-scanner:
+    permissions:
+${permissions}
+    uses: ${reference}
+    with:
+      runner: ${FLEET_LABEL}
+`;
+  const policyOverrides = {
+    approvedReusableWorkflowContracts: {
+      [pathOf(reference)]: HISTORICAL_CONTRACTS[reference],
+    },
+  };
+  const granted = await repository({
+    policyOverrides,
+    workflows: { "ci.yml": workflow("      contents: read") },
+  });
+  assert.deepEqual(await audit(granted), []);
+  const ungranted = await repository({
+    policyOverrides,
+    workflows: { "ci.yml": workflow("      pull-requests: read") },
+  });
+  const findings = await audit(ungranted);
+  assert.ok(
+    findings.some(
+      (finding) =>
+        finding.rule === "runner-target-contract" &&
+        /reusable workflow caller permissions.*contents/u.test(finding.message),
+    ),
+    `expected a contents floor finding, got ${JSON.stringify(findings)}`,
+  );
+});
+
+test("a governed caller of zizmor at the wave tag is admitted only with the security-events grant", async () => {
+  const reference = `melodic-software/ci-workflows/.github/workflows/zizmor.yml@${REPINE_LANE_SHA_V0_22_0}`;
+  const workflow = (permissions) => `permissions: read-all
+jobs:
+  zizmor:
+    permissions:
+${permissions}
+    uses: ${reference}
+    with:
+      runner: ${FLEET_LABEL}
+      paths: .
+      fail-on-severity: high
+`;
+  const policyOverrides = {
+    approvedReusableWorkflowContracts: {
+      [pathOf(reference)]: HISTORICAL_CONTRACTS[reference],
+    },
+  };
+  const granted = await repository({
+    policyOverrides,
+    workflows: { "ci.yml": workflow("      contents: read\n      security-events: write") },
+  });
+  assert.deepEqual(await audit(granted), []);
+  const ungranted = await repository({
+    policyOverrides,
+    workflows: { "ci.yml": workflow("      contents: read") },
+  });
+  const findings = await audit(ungranted);
+  assert.deepEqual(findings.map((finding) => finding.rule).sort(), [
+    "hosted-exception-required",
+    "raw-self-hosted-label",
+    "runner-target-contract",
+  ]);
+  assert.ok(
+    findings.some(
+      (finding) =>
+        finding.message ===
+        'reusable workflow caller permissions.security-events must be exactly "write"',
+    ),
+  );
+});
+
+const OAUTH_SECRET_MAPPING = `CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}`;
+const WAVE_PATCH_TAG_CALLERS = [
+  {
+    reusable: "claude-review",
+    job: "review",
+    permissions: ["contents: read", "pull-requests: write", "id-token: write"],
+    secrets: [OAUTH_SECRET_MAPPING],
+  },
+  {
+    reusable: "claude-security-review",
+    job: "security-review",
+    permissions: ["contents: read", "pull-requests: write", "id-token: write"],
+    secrets: [OAUTH_SECRET_MAPPING],
+  },
+  {
+    reusable: "checks",
+    job: "checks",
+    permissions: ["contents: read", "pull-requests: read"],
+  },
+  {
+    reusable: "issue-triage-label",
+    job: "triage",
+    permissions: ["issues: write"],
+  },
+  {
+    reusable: "osv-scanner",
+    job: "scan",
+    permissions: ["contents: read"],
+  },
+  {
+    reusable: "zizmor",
+    job: "zizmor",
+    permissions: ["contents: read", "security-events: write"],
+  },
+];
+
+test("a governed caller of each reusable at the wave patch tag is admitted", async () => {
+  let asserted = 0;
+  for (const { reusable, job, permissions, secrets = [] } of WAVE_PATCH_TAG_CALLERS) {
+    const reference = `melodic-software/ci-workflows/.github/workflows/${reusable}.yml@${REPINE_LANE_SHA_V0_22_1}`;
+    const block = (keys, indent) => keys.map((key) => `${indent}${key}`).join("\n");
+    const root = await repository({
+      policyOverrides: {
+        approvedReusableWorkflowContracts: {
+          [pathOf(reference)]: HISTORICAL_CONTRACTS[reference],
+        },
+      },
+      workflows: {
+        "ci.yml": `permissions: read-all
+jobs:
+  ${job}:
+    permissions:
+${block(permissions, "      ")}
+    uses: ${reference}
+    with:
+      runner: ${FLEET_LABEL}
+${secrets.length > 0 ? `    secrets:\n${block(secrets, "      ")}\n` : ""}`,
+      },
+    });
+    assert.deepEqual(await audit(root), [], `a governed caller of ${reusable} was not admitted`);
+    asserted += 1;
+  }
+  assert.equal(asserted, 6);
+});
+
+test("a governed caller of each reusable at the convergence tag is admitted", async () => {
+  let asserted = 0;
+  for (const { reusable, job, permissions, secrets = [] } of WAVE_PATCH_TAG_CALLERS) {
+    const reference = `melodic-software/ci-workflows/.github/workflows/${reusable}.yml@${REPINE_LANE_SHA_V0_22_2}`;
+    const block = (keys, indent) => keys.map((key) => `${indent}${key}`).join("\n");
+    const root = await repository({
+      policyOverrides: {
+        approvedReusableWorkflowContracts: {
+          [pathOf(reference)]: HISTORICAL_CONTRACTS[reference],
+        },
+      },
+      workflows: {
+        "ci.yml": `permissions: read-all
+jobs:
+  ${job}:
+    permissions:
+${block(permissions, "      ")}
+    uses: ${reference}
+    with:
+      runner: ${FLEET_LABEL}
+${secrets.length > 0 ? `    secrets:\n${block(secrets, "      ")}\n` : ""}`,
+      },
+    });
+    assert.deepEqual(await audit(root), [], `a governed caller of ${reusable} was not admitted`);
+    asserted += 1;
+  }
+  assert.equal(asserted, 6);
+});
+
+async function managedFilesGuardCaller(component = "managed-files-guard-caller") {
+  const manifest = parse(
+    await readFile(new URL("../../distribution/sync-manifest.yml", import.meta.url), "utf8"),
+  );
+  const sources = Object.keys(manifest.components[component]?.files ?? {});
+  assert.equal(sources.length, 1, `expected ${component} to ship exactly one file`);
+  const body = await readFile(new URL(`../../${sources[0]}`, import.meta.url), "utf8");
+  return { component, source: sources[0], body, manifest };
+}
+
+test("the managed-files-guard caller audits clean on every target that manages it", async () => {
+  const { component, source, body, manifest } = await managedFilesGuardCaller();
+  const managedTargets = Object.entries(manifest.targets)
+    .filter(([, definition]) => (definition.managed ?? []).includes(component))
+    .map(([target]) => target);
+  assert.ok(managedTargets.length > 0, `expected at least one target to manage ${component}`);
+  for (const target of managedTargets) {
+    const visibility = isPublicTarget(target) ? "public" : "private";
+    const root = await consumerCarrying({ body, visibility, selfHostedCi: false });
+    assert.deepEqual(
+      await auditRepository({ root, githubRepository: target }),
+      [],
+      `${source} is managed for ${target} (${visibility}, hosted-only) but does not audit clean there`,
+    );
+  }
+});
+
+test("the managed-files-guard caller is not admitted to a routing-enrolled private consumer", async () => {
+  const { body, source } = await managedFilesGuardCaller();
+  const root = await consumerCarrying({ body, visibility: "private", selfHostedCi: true });
+  const findings = await auditRepository({
+    root,
+    githubRepository: "melodic-software/medley",
+  });
+  assert.ok(
+    findings.length > 0,
+    `${source} audits clean for an enrolled private consumer; the fleet-routed sibling may be unnecessary, so revisit the hosted-only exclusion deliberately`,
+  );
+});
+
+test("the fleet-routed managed-files-guard caller audits clean on every target that manages it", async () => {
+  const { component, source, body, manifest } = await managedFilesGuardCaller(
+    "managed-files-guard-fleet-caller",
+  );
+  const managedTargets = Object.entries(manifest.targets)
+    .filter(([, definition]) => (definition.managed ?? []).includes(component))
+    .map(([target]) => target);
+  assert.ok(managedTargets.length > 0, `expected at least one target to manage ${component}`);
+  for (const target of managedTargets) {
+    assert.ok(!isPublicTarget(target), `${source} is managed for ${target}, which is public`);
+    const root = await consumerCarrying({ body, visibility: "private", selfHostedCi: true });
+    assert.deepEqual(
+      await auditRepository({ root, githubRepository: target }),
+      [],
+      `${source} is managed for ${target} (private, enrolled) but does not audit clean there`,
+    );
+  }
+});
+
+test("the fleet-routed managed-files-guard caller is rejected outright on a public consumer", async () => {
+  const { body, source } = await managedFilesGuardCaller("managed-files-guard-fleet-caller");
+  const root = await consumerCarrying({ body, visibility: "public", selfHostedCi: false });
+  const rules = new Set(
+    (
+      await auditRepository({
+        root,
+        githubRepository: "melodic-software/claude-code-plugins",
+      })
+    ).map(({ rule }) => rule),
+  );
+  assert.ok(rules.has("public-self-hosted-routing"), `${source} is expected to be private-only`);
+});
+
+test("every online link-check caller audits clean on every target that manages it", async () => {
+  const manifest = parse(
+    await readFile(new URL("../../distribution/sync-manifest.yml", import.meta.url), "utf8"),
+  );
+  const components = Object.keys(manifest.components).filter((name) =>
+    name.startsWith("lychee-online-"),
+  );
+  assert.ok(components.length > 0, "expected at least one lychee-online-<repo> component");
+  for (const component of components) {
+    const sources = Object.keys(manifest.components[component].files);
+    assert.equal(sources.length, 1, `expected ${component} to ship exactly one file`);
+    const body = await readFile(new URL(`../../${sources[0]}`, import.meta.url), "utf8");
+    const managedTargets = Object.entries(manifest.targets)
+      .filter(([, definition]) => (definition.managed ?? []).includes(component))
+      .map(([target]) => target);
+    assert.deepEqual(
+      managedTargets,
+      [`melodic-software/${component.slice("lychee-online-".length)}`],
+      `${component} must be managed for exactly the repository it names`,
+    );
+    for (const target of managedTargets) {
+      const visibility = isPublicTarget(target) ? "public" : "private";
+      const root = await consumerCarrying({ body, visibility, selfHostedCi: false });
+      assert.deepEqual(
+        await auditRepository({ root, githubRepository: target }),
+        [],
+        `${sources[0]} is managed for ${target} (${visibility}) but does not audit clean there`,
+      );
+    }
+  }
+});
+
+test("the hosted dependabot-automerge caller audits clean on every public target and is rejected on an enrolled private consumer", async () => {
+  const { component, source, body, manifest } = await managedFilesGuardCaller(
+    "dependabot-automerge-caller",
+  );
+  const managedTargets = Object.entries(manifest.targets)
+    .filter(([, definition]) => (definition.managed ?? []).includes(component))
+    .map(([target]) => target);
+  assert.ok(managedTargets.length > 0, `expected at least one target to manage ${component}`);
+  for (const target of managedTargets) {
+    assert.ok(isPublicTarget(target), `${source} is managed for ${target}, which is private`);
+    const root = await consumerCarrying({ body, visibility: "public", selfHostedCi: false });
+    assert.deepEqual(
+      await auditRepository({ root, githubRepository: target }),
+      [],
+      `${source} is managed for ${target} (public) but does not audit clean there`,
+    );
+  }
+  const privateRoot = await consumerCarrying({ body, visibility: "private", selfHostedCi: true });
+  const findings = await auditRepository({
+    root: privateRoot,
+    githubRepository: "melodic-software/dotfiles",
+  });
+  assert.ok(
+    findings.length > 0,
+    `${source} must not audit clean without an exception on an enrolled private consumer`,
+  );
+});
+
+test("the fleet-routed dependabot-automerge caller audits clean on every private target and is rejected on a public consumer", async () => {
+  const { component, source, body, manifest } = await managedFilesGuardCaller(
+    "dependabot-automerge-fleet-caller",
+  );
+  const managedTargets = Object.entries(manifest.targets)
+    .filter(([, definition]) => (definition.managed ?? []).includes(component))
+    .map(([target]) => target);
+  assert.ok(managedTargets.length > 0, `expected at least one target to manage ${component}`);
+  for (const target of managedTargets) {
+    assert.ok(!isPublicTarget(target), `${source} is managed for ${target}, which is public`);
+    const root = await consumerCarrying({ body, visibility: "private", selfHostedCi: true });
+    assert.deepEqual(
+      await auditRepository({ root, githubRepository: target }),
+      [],
+      `${source} is managed for ${target} (private, enrolled) but does not audit clean there`,
+    );
+  }
+  const publicRoot = await consumerCarrying({ body, visibility: "public", selfHostedCi: false });
+  const rules = new Set(
+    (
+      await auditRepository({
+        root: publicRoot,
+        githubRepository: "melodic-software/claude-code-account-rotation",
+      })
+    ).map(({ rule }) => rule),
+  );
+  assert.ok(rules.has("public-self-hosted-routing"), `${source} is expected to be private-only`);
+});
