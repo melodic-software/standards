@@ -1,322 +1,70 @@
 # Dependabot policy
 
-This module is the enforceable contract for the organization Dependabot
-policy. It parses `.github/dependabot.yml` and checks that every `updates`
-entry batches related bumps, soaks new releases before adopting them, and caps
-open pull requests, so bot-pull-request bursts cannot overwhelm CI.
-
-It is read-only: it reports findings and sets the process exit status. It never
-edits `dependabot.yml` or opens a pull request.
-
-In this source repository, run it from the repository root:
+Read-only enforceable contract for `.github/dependabot.yml`, checking batching (`groups`), release soak (`cooldown`), cadence (`schedule`), and open-PR caps (`open-pull-requests-limit`) against [`policy.json`](policy.json) ([`policy.schema.json`](policy.schema.json), [`dependabot-policy.schema.json`](dependabot-policy.schema.json)). See [`THREAT-MODEL.md`](THREAT-MODEL.md) for security boundaries and residual risks.
 
 ```sh
 node components/dependabot-policy/dependabot-policy.mjs --root .
 ```
 
-`policy.json` carries the canonical values each repository converges to;
-`policy.schema.json` and `dependabot-policy.schema.json` are the Draft 2020-12
-structural authorities for that policy and for the repository exception file.
-
 ## Readers
 
-Nothing syncs this policy into another repository. Every reader reads
-`components/dependabot-policy/policy.json` from this repository's `main`, and
-only for a repository whose `docs/conventions/source-control.yaml` names
-`melodic-software/standards` as its `standards_repository`. A reader that cannot
-read it fails closed:
+Not synced downstream: every consumer reads `components/dependabot-policy/policy.json` from `standards@main` (when `docs/conventions/source-control.yaml` sets `standards_repository: melodic-software/standards`) and fails closed if unreadable:
 
-- ci-workflows' `pr-automerge-dependabot.yml` reusable takes its allowlist,
-  `fastTrack` globs, `autoMerge.ecosystems` and `autoMerge.reviewOnly` from it,
-  and arms nothing without it.
-- ci-workflows' `bump-versions` action takes its `cooldownDays` when the
-  repository's `.github/version-bump/policy.yaml` sets none.
-- ci-workflows' `check-dependabot-policy` action runs this analyzer's checks
-  against a repository's `.github/dependabot.yml`.
-- claude-code-plugins' pr-merge and pr-unblock lanes route an update to a
-  dependency `autoMerge.reviewOnly` lists to the AI review tier; without the
-  policy every Dependabot pull request is tier `review` with
-  `dependabot-policy-unreadable`.
+- `ci-workflows` `pr-automerge-dependabot.yml`: reads allowlist, `fastTrack`, `autoMerge.ecosystems`, and `autoMerge.reviewOnly`.
+- `ci-workflows` `bump-versions`: reads default `cooldownDays` when `.github/version-bump/policy.yaml` sets none.
+- `ci-workflows` `check-dependabot-policy`: runs this analyzer in consumer CI.
+- `claude-code-plugins` `pr-merge` / `pr-unblock` lanes: route `autoMerge.reviewOnly` dependencies to AI review (failing closed to `review` with `dependabot-policy-unreadable` if unreadable).
 
-A `.github/standards/dependabot-policy/policy.json` left in a repository by the
-retired sync is no longer updated or read; each repository deletes its copy in
-its own pull request.
-
-Edit `policy.json` only by a reviewed pull request here. `npm run
-test:dependabot-policy` and `npm run lint:dependabot-policy` validate it against
-[`policy.schema.json`](policy.schema.json).
+Delete any legacy synced `.github/standards/dependabot-policy/policy.json` in consumer repos. Validate edits here with `npm run test:dependabot-policy` and `npm run lint:dependabot-policy`.
 
 ## The standard
 
-[`policy.json`](policy.json) is the organization's one policy for dependency
-and tool updates: Dependabot, and the version-bump tooling that pins tools
-outside Dependabot. Each `updates` entry in `.github/dependabot.yml` must:
+Each `updates` entry in `.github/dependabot.yml` must:
 
-- schedule on the interval its ecosystem accepts: `weekly` for every
-  ecosystem, `github-actions` included;
-- set `cooldown.default-days` to at least the minimum (`3`), so a compromised or
-  yanked release is caught before adoption while security updates still bypass
-  the soak;
-- declare a `groups` block, so related bumps batch into one reviewed pull
-  request instead of one per dependency;
-- keep `open-pull-requests-limit` at or below the maximum (`5`); an omitted
-  limit is accepted because GitHub's default is already the maximum.
+- Schedule on `scheduleInterval` (`weekly`, or an ecosystem-specific entry in `scheduleIntervalByEcosystem`).
+- Set `cooldown.default-days >= 3` (security updates bypass cooldown natively per GitHub [options reference](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference)).
+- Declare a `groups` block covering version updates.
+- Keep `open-pull-requests-limit <= 5` (omitted uses GitHub's default of 5).
 
-`scheduleInterval` is the standard interval (`weekly`); `scheduleIntervalByEcosystem`
-lists any ecosystem-specific intervals with `reviewed` and `basis` metadata in
-[`policy.json`](policy.json). First-party and
-official-vendor refs float under [zizmor `unpinned-uses`](../zizmor/README.md), so Dependabot moves no first-party ref; the entry
-carries vendor major-tag bumps and the full-commit-SHA pins of third-party
-actions. Repositories onboarded to
-`.github/workflows/actions.lock`
-([workflow authoring standard](../../standards/engineering/github-actions-workflows.md))
-receive lockfile SHA updates natively in Dependabot `github-actions` pull
-requests while keeping major vendor tags in workflow YAML; a private repository
-that grants a major-tagged credential action in `.github/runner-policy.json`
-([runner-policy](../runner-policy/README.md)) may add an `autoMerge.reviewOnly`
-entry if per-release review is desired.
+Under [zizmor `unpinned-uses`](../zizmor/README.md), first-party/official-vendor actions float on major tags while third-party actions pin full 40-hex SHAs. Repos onboarded to `.github/workflows/actions.lock` ([workflow authoring standard](../../standards/engineering/github-actions-workflows.md)) receive native lockfile SHA bumps in Dependabot `github-actions` PRs; private repos granting a major-tagged credential action in `.github/runner-policy.json` ([runner-policy](../runner-policy/README.md)) may add it to `autoMerge.reviewOnly`.
 
 ### Cooldown by change class
 
-`cooldownDays` in [`policy.json`](policy.json) sets the version-update soak per change class (`own` = `melodic-software/*`, `patch`/`minor`, `major`). Security updates bypass cooldown natively
-([options reference](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference)).
-
-`cooldownMinimumDays` is the floor the analyzer enforces on every
-`default-days` and `semver-*-days` value. It must equal `cooldownDays.patch`;
-the analyzer refuses a policy where they differ. The analyzer does not yet
-check `semver-major-days` against the `major` class or the fast-track
-excludes below: it moves to ci-workflows as a reusable conformance check,
-which adds those rules, in the next phase of this work.
+`cooldownDays` in [`policy.json`](policy.json) sets version-update soak per class (`own` = `melodic-software/*`, `patch`/`minor`, `major`). `cooldownMinimumDays` must equal `cooldownDays.patch` and is enforced on `default-days` and `semver-*-days`.
 
 ### Fast track
 
-`fastTrack` lists the updates that take no cooldown and merge at the auto
-tier as soon as `CI Status` passes. Each list except `own` is keyed by its
-Dependabot `package-ecosystem` name, as in `autoMerge.ecosystems`:
+`fastTrack` exempts specific updates from cooldown soak (repos list them in `cooldown.exclude`), while keeping all merge-tier rules, `CI Status`, and `reviewOnly` gates intact:
 
-- `npm`: `@anthropic-ai/claude-code`;
-- `github-actions`: every `anthropics/*` action;
-- `own`: every `melodic-software/*` release, the `own` class above, in any
-  ecosystem.
-
-The owner wants Claude Code and Anthropic updates in as soon as they publish
-(2026-11-11), so these are deliberately exempt from the soak every other
-outside publisher gets. A repository puts them in `cooldown.exclude` for the
-matching ecosystem; the analyzer already accepts a narrow exclude and
-rejects a match-all one. The fast track removes the soak only. The merge
-tiers below still apply: a fast-tracked update merges at the auto tier only
-when it is non-major, a major still goes to review, and a `reviewOnly` entry
-still routes to review. Below 1.0, non-major is wider for an `own` release:
-see the [auto tier](#merge-tiers-for-dependabot-pull-requests).
-
-These safeguards remain on a fast-tracked update:
-
-- every third-party action stays pinned to a full commit SHA
-  ([zizmor `unpinned-uses`](../zizmor/README.md)), so its update is one
-  reviewable diff that moves a pin; `anthropics/*` floats on its major tag
-  under the same rule;
-- `CI Status` must pass before any merge, and the merge lanes' gates
-  (non-major rule, `reviewOnly`, readable `updated-dependencies` metadata)
-  apply unchanged;
-- security updates still arrive immediately, as for every dependency.
-
-The residual risk is in the [threat model](THREAT-MODEL.md).
+- `npm`: `@anthropic-ai/claude-code`
+- `github-actions`: `anthropics/*`
+- `own`: `melodic-software/*` in any ecosystem
 
 ## Merge tiers for Dependabot pull requests
 
-No Dependabot pull request waits on a human. Each one takes one of two
-tiers, and automated lanes merge both; the publisher tiers are data in the
-`autoMerge` block of [`policy.json`](policy.json):
+Every Dependabot PR is handled automatically in one of two tiers (data in `policy.json#autoMerge`):
 
-- **Auto tier.** Every update in the pull request is non-major: the first
-  numeric version component does not change, and below 1.0 the second does
-  not either. The organization's own releases (`fastTrack.own`) are exempt
-  from the below-1.0 rule (owner decision, 2026-11-15): below 1.0, an `own`
-  update is non-major when only the second or third component changes, and a
-  change of the first still goes to review. The below-1.0 rule guards
-  against a breaking minor from a publisher this organization does not
-  control; an `own` release is written, reviewed and merged by this
-  organization's own lanes, and `CI Status` must still pass in the repository
-  that takes it. For ci-workflows the exemption adds no exposure: every
-  repository already calls its reusable workflows at `@main` with no pin, so
-  a release already reaches every repository unreviewed.
-  Every update is in an `autoMerge.ecosystems` ecosystem
-  (`github-actions`, `npm`, `pip`, `uv`, `nuget`, spelled as in
-  `dependabot.yml`; the auto-merge workflow checks fetch-metadata's
-  `npm_and_yarn` for npm).
-  A `github-actions` update comes from a publisher with `tier: auto` in
-  `autoMerge.publishers` (`actions/*`, `github/*`, `anthropics/*`), each
-  entry with the date it was `reviewed` and the `basis` for its tier, or
-  matches a `fastTrack` `github-actions` or `own` entry, which the auto-merge
-  workflow adds to its allowlist from the synced copy; an
-  `npm`, `pip`, `uv` or `nuget` update needs no publisher entry. No update is a
-  security-critical dependency (below), and no package is named in the
-  repository's `autoMerge.reviewOnly` entries, which the caller passes as
-  `review-only-dependencies` and the workflow never arms. `CI Status` is not
-  red, and the updates in the commit's
-  `updated-dependencies` metadata agree with the title or the group's
-  `Updates` lines. The pull request merges once `CI Status` passes, with no
-  review. For `github-actions`, every repository already trusts these
-  publishers, who run the platform and the review agents, so a non-major
-  release from them adds no new trust. For `npm`, `pip` and `nuget` the basis
-  is the owner's decision (2026-10-18) that the organization never runs
-  vulnerable versions, so non-major package updates merge and majors never
-  take the auto tier. `uv` joined on the same terms as `pip`
-  ([#820](https://github.com/melodic-software/standards/issues/820),
-  2026-11-08): it resolves the same PyPI packages, and Dependabot's `uv`
-  commits carry the same `update-type` metadata. In both, the cooldown (each repository's
-  `cooldown.default-days`, at least the 3-day floor, except for the
-  [fast track](#fast-track)), `CI Status`, the non-major rule and the
-  `autoMerge.reviewOnly` opt-out catch a bad release; see the
-  [threat model](THREAT-MODEL.md).
-- **Review tier.** Everything else: a major from any publisher, an action
-  from an unlisted publisher or one listed with `tier: review`, a
-  security-critical dependency, a red
-  `CI Status`, or updates the lane cannot read. An AI review lane reads the
-  update and its release notes as data and records one verdict bound to the
-  head it reviewed: `merge`, `fix` (push a fix commit, then review again),
-  `close` (close the pull request and propose a Dependabot `ignore` entry),
-  or `escalate`. A security update is never closed. The merge lane merges a
-  review-tier pull request only on a `merge` verdict at its current head,
-  and only once `CI Status` passes there.
-
-**Security-critical dependencies.** A dependency a threat model singles out
-is listed in `autoMerge.reviewOnly`, each entry scoped by `repository`,
-`ecosystem`, `directory` (as in `dependabot.yml`) and `dependency`, with the date it was
-`reviewed`, its `basis`, and the threat-model `control` it answers to. An
-update to a listed dependency is always review tier, whatever its version
-change, and a `merge` verdict on it must cite that control and say what the
-review checked against it.
-
-Prefer removing review-tier actions over reviewing their bumps: replace a
-community action with a vendor action or a `gh` or script step.
+- **Auto tier:** Every update is non-major (major unchanged; below 1.0 minor unchanged too, except `fastTrack.own` which treats below-1.0 minor bumps as non-major), belongs to `autoMerge.ecosystems` (`github-actions`, `npm`, `pip`, `uv`, `nuget`), is not listed in `autoMerge.reviewOnly`, has passing `CI Status`, and has `updated-dependencies` metadata matching the PR title/group list. `github-actions` updates must additionally match a `tier: auto` publisher in `autoMerge.publishers` (`actions/*`, `github/*`, `anthropics/*`) or a `fastTrack` `github-actions`/`own` entry. Merges without AI review once `CI Status` passes.
+- **Review tier:** Everything else (majors, unlisted/`tier: review` action publishers, `autoMerge.reviewOnly` security-critical dependencies, red `CI Status`, or unreadable metadata). An AI review lane records a head-bound verdict (`merge`, `fix`, `close`, or `escalate`; security updates are never closed). Merging a `reviewOnly` entry requires citing its threat-model `control` and what was verified against it. Prefer replacing review-tier community actions with vendor actions or `gh`/script steps.
 
 ### Who merges
 
-A repository whose default branch uses a merge queue merges through its
-merge lane, which adds the pull request to the queue with a GitHub App
-token. `GITHUB_TOKEN` cannot: "If the target branch uses a merge queue, the
-built-in `GITHUB_TOKEN` cannot add pull requests to the queue. In this case,
-you must authenticate the workflow with a personal access token or a GitHub
-App token that has permission to merge"
-([Automating Dependabot with GitHub Actions](https://docs.github.com/en/code-security/dependabot/working-with-dependabot/automating-dependabot-with-github-actions)).
-In [claude-code-plugins](https://github.com/melodic-software/claude-code-plugins)
-the pr-merge lane merges both tiers and the pr-unblock lane writes the
-review verdicts.
-
-The ci-workflows `pr-automerge-dependabot.yml` reusable arms GitHub
-auto-merge with `GITHUB_TOKEN` on auto-tier bumps: GitHub Actions from
-`tier: auto` publishers and, unless the caller passes
-`package-auto-merge: false`, npm, pip and NuGet packages not in its
-`review-only-dependencies`; uv packages too since
-[ci-workflows#1025](https://github.com/melodic-software/ci-workflows/pull/1025),
-which callers run at `@main`. It is valid
-only in a repository without a merge queue. Until such a repository runs a
-review lane, its review-tier pull requests stay open.
-
-The default of the reusable's `publisher-allowlist` input copies the
-`tier: auto` keys of `autoMerge.publishers`; a caller can pass a narrower list.
-[`automerge-lockstep.mjs`](automerge-lockstep.mjs) fetches that reusable at
-`main`, where first-party callers run it, and fails when the default and those
-keys differ. It does not check the SHAs a
-`runner-policy` contract still lists in `approvedShas` for callers mid-move to
-`@main`. It blocks from admission, with no report-only period: a run either
-matches or names the differing lists.
+- **Repos with a merge queue:** Merge via the `pr-merge` lane using a GitHub App token (`GITHUB_TOKEN` cannot enqueue PRs per GitHub [Dependabot automation docs](https://docs.github.com/en/code-security/dependabot/working-with-dependabot/automating-dependabot-with-github-actions)); `pr-unblock` writes review verdicts.
+- **Repos without a merge queue:** `ci-workflows` `pr-automerge-dependabot.yml@main` arms GitHub auto-merge on auto-tier PRs (`package-auto-merge: false` disables package auto-merge). [`automerge-lockstep.mjs`](automerge-lockstep.mjs) verifies its `publisher-allowlist` default stays in lockstep with `policy.json#autoMerge.publishers`.
 
 ## What it checks
 
-Per `updates` entry, keyed by `<package-ecosystem>:<directory>` (the plural
-`directories` list is joined, so a multi-root entry has one key):
-
-- `schedule-not-standard`: `schedule.interval` is not an interval the entry's
-  ecosystem accepts; the finding names the accepted values.
-- `cooldown-below-minimum`: `cooldown.default-days`, or any `semver-*-days`
-  override, is missing or below the minimum.
-- `cooldown-soak-bypassed`: a match-all `cooldown.exclude` (`"*"`) or a
-  `cooldown.include` list defeats the soak even though `default-days` is set.
-- `groups-missing`: no `groups` block covers version updates: a
-  `security-updates`-only group or a group whose `exclude-patterns` is a
-  match-all (`"*"`) does not batch regular bumps.
-- `pr-limit-too-high`: `open-pull-requests-limit` exceeds the maximum.
-- `pr-limit-disables-updates`: `open-pull-requests-limit` is `0`, which turns
-  version updates off entirely rather than capping volume.
-- `ignore-disables-updates`: an `ignore` rule for `dependency-name: "*"` with
-  no version or update-type narrowing suppresses every update.
-- `malformed-update-entry`: an `updates` item is not a mapping.
-- `incomplete-update-entry`: an `updates` item omits `package-ecosystem` or
-  `directory`/`directories`.
-
-File-level: `dependabot-config-missing` when there is no `.github/dependabot.yml`
-at all, `unsupported-version` when the config is not `version: 2`, and
-`updates-missing` when the config declares no `updates` entries.
+- **File-level:** `dependabot-config-missing`, `unsupported-version` (not `version: 2`), `updates-missing`.
+- **Per entry (`<package-ecosystem>:<directory>`):** `schedule-not-standard`, `cooldown-below-minimum`, `cooldown-soak-bypassed` (match-all `exclude: "*"` or `include` defeating soak), `groups-missing`, `pr-limit-too-high`, `pr-limit-disables-updates` (`0`), `ignore-disables-updates` (`dependency-name: "*"` without narrowing), `malformed-update-entry`, `incomplete-update-entry`.
 
 ## Exceptions
 
-The organization has a few deliberate, documented deviations: a root that
-tracks the latest upstream release on a daily cadence with no soak, or a
-single-tool ecosystem where grouping is a no-op. Each is recorded in a locally
-owned `.github/dependabot-policy.json`:
+Optional `.github/dependabot-policy.json` (`schemaVersion: 1`, keyed by `<ecosystem>:<directory>` with required `reason`, `justification`, and `waives`):
 
-```json
-{
-  "schemaVersion": 1,
-  "exceptions": {
-    "npm:/": {
-      "reason": "tracks-upstream-release",
-      "justification": "This root deliberately tracks the latest upstream release, so a weekly cadence and a cooldown soak would defeat its purpose.",
-      "waives": ["schedule", "cooldown"]
-    }
-  }
-}
-```
-
-An exception is keyed by the same `<ecosystem>:<directory>` as the entry it
-covers. `reason` is one of `tracks-upstream-release` (which may waive `schedule`
-and `cooldown`) or `single-tool-ecosystem` (which may waive `groups`); `waives`
-lists the rules it suppresses, and each must fall within its reason's scope;
-`justification` is required. Unknown reasons or waivers, a waiver outside its
-reason's scope, unknown keys, and a missing justification fail closed at schema
-time. An exception that names an entry that does not exist, or that waives a rule
-the entry already satisfies, is
-reported as `exception-inventory-drift`, so the inventory cannot silently widen
-or rot. The `open-pull-requests-limit` cap is not waivable.
-
-The file is optional: a repository whose entries all conform needs no
-configuration, and its absence declares no exceptions.
+- `tracks-upstream-release`: may waive `schedule`, `cooldown`.
+- `single-tool-ecosystem`: may waive `groups`.
+- `open-pull-requests-limit` is not waivable. Unknown keys/reasons/waivers fail schema validation; unused or already-satisfied exceptions fail as `exception-inventory-drift`.
 
 ## Security updates on sync-managed materializations
 
-Dependabot's security-update jobs cannot fix a dependency inside a
-sync-managed materialization (for example
-`.github/standards/<component>/package-lock.json`): the managed path is
-governed by the standards sync, not by the consumer repository, and the
-generated fix is rejected. The observed failure mode is a security-update job
-that retries and fails repeatedly against the managed manifest: expected
-noise, not a hazard requiring an in-repo response.
-
-The absorb path is upstream-bump-then-sync: this repository bumps the
-affected dependency in the owning component, and `standards-sync` distributes
-the fix to every consumer's managed materialization the same way it
-distributes any other component change. A maintainer who sees a failing
-security-update job against a managed manifest should expect it to resolve
-once the next sync pull request merges. Opening one does not update the
-consumer's default branch, so a sync that stays open, is blocked, or is never
-raised leaves the managed manifest on the vulnerable version until it lands.
-The failing job is noise only while that sync is progressing; if no upstream
-bump or sync merge is forthcoming, escalate the alert rather than continuing
-to ignore it.
-
-Whether Dependabot's own scoping can suppress these doomed jobs while keeping
-the underlying alert visible is an open decision, tracked on
-[standards#256](https://github.com/melodic-software/standards/issues/256).
-
-## Enforcement gate
-
-The gate installs the component's locked runtime and runs the analyzer against
-the repository. In this repository the `check-policies` CI job does exactly
-that. A consumer repository can run ci-workflows' `check-dependabot-policy`
-action as a step of its CI; it reads `policy.json` from this repository (see
-[Readers](#readers)).
-
-The security boundaries, fail-closed behavior, and review triggers are in the
-[threat model](THREAT-MODEL.md).
+Dependabot security-update jobs against sync-managed paths (e.g., `.github/standards/<component>/package-lock.json`) fail downstream because managed paths are owned here. Absorb fixes upstream in `standards` so `standards-sync` distributes the bump; escalate if no upstream bump or sync PR is progressing (tracking: [standards#256](https://github.com/melodic-software/standards/issues/256)).

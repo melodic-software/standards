@@ -1,392 +1,75 @@
 # Exact materialization
 
-This slice owns the standards files that must physically exist in another
-repository and cannot be consumed through a native package, reference, or
-platform control plane.
+Owns standards files that must physically exist in downstream repositories rather than being consumed via packages, native `extends`, or platform controls.
 
-`sync-manifest.yml` is the desired-state record. `sync-manifest.mjs` is its
-deterministic interpreter, a Node engine with one exact-locked production
-dependency (the `yaml` parser), and `sync-manifest.sh` is the stable
-exec-wrapper entrypoint every caller invokes. The reusable workflow in
-`ci-workflows` supplies GitHub authentication and opens one reviewed
-reconciliation pull request per target.
-
-Standards authoring CI independently converts fixture YAML with `yq` and
-checks the Draft 2020-12 JSON Schema in `sync-manifest.schema.json` with
-pinned Node dependencies (`validate-sync-manifest.mjs`). This is a genuinely
-independent parse: yq's Go parser reads the schema-path input while the
-engine's `yaml` parser reads the engine-path input. That schema is an
-overlapping structural subset of the engine's rules: it expresses shape,
-naming, and typing constraints the engine also enforces, but not Git-index
-state, tracked-file contracts, path-safety beyond the schema, dependency
-closure, or apply-time checks. Where both validators apply on a fixture
-manifest, the contract suite in `sync-manifest.test.sh` requires them to
-agree; the engine alone gates `distribution/sync-manifest.yml` in CI
-(`sync-manifest.sh validate`). The engine retains equivalent structural
-checks plus the repository path, Git-index, ownership, dependency-graph,
-target-identity, and apply safety checks that JSON Schema cannot express.
-
-The distribution [threat model](THREAT-MODEL.md) records trust boundaries,
-fail-closed guarantees, residual risks, and security review triggers for the
-reconciliation engine itself. The
-[native-reference review credential](REVIEW-CREDENTIAL.md) records why no
-review credential is needed while `standards` is public, when the need
-returns, and the republication limits. The [governance process](governance-process.md) records the
-copy-adoption back-link and drift-check requirement and the cross-doc
-reconciliation step for normative-doc changes, all three outside this
-manifest's automated reconciliation loop.
+- [`sync-manifest.yml`](sync-manifest.yml): desired-state manifest ([schema](sync-manifest.schema.json), validated independently by `yq` + `validate-sync-manifest.mjs` and the Node `yaml` engine in [`sync-manifest.mjs`](sync-manifest.mjs) via [`sync-manifest.sh`](sync-manifest.sh)).
+- [`THREAT-MODEL.md`](THREAT-MODEL.md): trust boundaries, fail-closed guarantees, and security review triggers.
+- [`REVIEW-CREDENTIAL.md`](REVIEW-CREDENTIAL.md): why no credential is needed while `standards` is public and republication limits.
+- [`governance-process.md`](governance-process.md): copy-adoption back-links, drift checks, and normative-doc reconciliation.
+- [`ESCAPE-HATCHES.md`](ESCAPE-HATCHES.md): consumer-facing index of opt-outs and target filters.
 
 ## Ownership model
 
-Each component has one or more fixed source-to-default-destination mappings. All
-files in a component move together. A default destination belongs to exactly one
-component: `validate` refuses a manifest in which two components name the same
-path or one path sits inside another. A target may optionally set
-`dest-overrides.<component>.<source>` to map a managed component's file to a
-target-specific path (for example chezmoi `dot_` names in `dotfiles`, or
-action-local support paths in `ci-workflows`); `validate` rejects overrides for
-non-managed components, unknown sources, no-op overrides matching the default,
-per-target destination collisions or prefix conflicts, and overlaps with any
-managed `previous-destinations`.
+Each component maps fixed source files to default destinations (one owner per destination; `validate` rejects collisions and nesting). Targets may set `dest-overrides.<component>.<source>` for repo-specific paths (e.g., chezmoi `dot_` names or action-local paths) and `automerge: false` (default `true`) to opt out of sync PR auto-merge.
 
-- `managed` means this repository owns the exact downstream bytes and Git mode.
-- `locally-owned` records a deliberate repository-specific implementation or
-  opt-out. The synchronizer never reads, changes, or deletes it.
-- Omission means the component is irrelevant or has not been classified for
-  that target.
+- `managed`: byte-exact and mode-exact copy from this repo. No templates, transforms, or apply-time merges; per-target differences require separate source files (e.g., `components/claude-settings/targets/<repo>/settings.json`, checked against `base/settings.json` by [`check-claude-settings-targets.sh`](check-claude-settings-targets.sh)).
+- `locally-owned`: deliberate repo-specific implementation or opt-out; untouched by sync.
+- Omitted: irrelevant or unclassified.
 
-A target may also set `automerge: false` to opt that repository out of
-auto-merge arming; the key is policy-as-data read by the `ci-workflows`
-reusable that opens sync PRs. Omitting the key defaults to `true` (armed), so the fleet
-default stays terse; only a deliberate opt-out needs an explicit entry.
+Root files in `standards` (`README.md`, `REVIEW.md`, `AGENTS.md`, `CLAUDE.md`) carry no ownership labels here because `standards` is the canonical source. Review lanes read root `REVIEW.md` from `main`; `AGENTS.md` carries only `## Code Review Rules` ([code-review-rules](../components/code-review-rules/README.md)).
 
-This repository's own root files (`README.md`, `REVIEW.md`, `AGENTS.md`,
-`CLAUDE.md`) are neither `managed` nor `locally-owned` here: those labels
-describe a *downstream* copy's relationship to an upstream source. In
-`standards` itself a file is simply the canonical source: no ownership label,
-because there is no synchronization to record. None of these root files backs
-a component. Review lanes read the root `REVIEW.md` from `main` as the org
-base beneath a repository's own `REVIEW.md`, rather than through a synced
-copy; `CLAUDE.md` only imports `AGENTS.md`; and `AGENTS.md` holds only this
-repository's own `## Code Review Rules` section, whose shape
-[`components/code-review-rules/`](../components/code-review-rules/README.md)
-defines and checks rather than syncs. A component's source may equally be a
-root file or a file that lives only under `components/`; wherever it lives, the
-downstream copy is what carries the `managed` label, and this repository's own
-originals never carry an ownership label themselves.
-
-There are no transforms, patches, profiles, receipts, or generated downstream
-metadata; every managed file is copied byte-exact. Per-target `dest-overrides`
-replaces only destination paths when identical bytes must land at a
-repository-specific path (such as chezmoi `dot_` paths or action-local helpers).
-A component that needs partial ownership or different bytes must still be split.
-Per-target Claude Code `enabledPlugins` follows that rule:
-each consumer has its own exact source file under
-`components/claude-settings/targets/<repo>/settings.json` (first consumer:
-github-iac via `claude-settings-github-iac`). Shared marketplace registration
-and the SessionStart bootstrap hook are asserted against
-`components/claude-settings/base/settings.json` by
-[`check-claude-settings-targets.sh`](check-claude-settings-targets.sh):
-authoring-time conformance, not an apply-time merge. Apply copies the
-target file byte-exact. `.claude/settings.local.json` and
-managed-settings-only keys (`strictKnownMarketplaces`) stay repo-owned.
-
-Native adoption remains authoritative where it naturally lives:
-
-- package and `extends` references in consumer manifests;
-- actions and reusable workflows in consumer workflow files, with the
-  managed-files-guard caller, the online link-check callers, and the
-  dependabot-automerge callers as the recorded exceptions (see
-  [managed-files-guard caller component](#managed-files-guard-caller-component),
-  [online link-check caller components](#online-link-check-caller-components),
-  and [dependabot-automerge caller components](#dependabot-automerge-caller-components));
-- repository governance in the relevant `github-iac` repository;
-- repository reachability and App access in live GitHub state.
-
-Those surfaces are joined only for an on-demand audit; no second inventory is
-committed here.
+Native adoption remains authoritative for package/`extends` refs, `github-iac` governance, live GitHub App access, and consumer workflow callers—except the three synced thin-caller families below ([managed-files-guard](#managed-files-guard-caller-component), [online link-check](#online-link-check-caller-components), [dependabot-automerge](#dependabot-automerge-caller-components)).
 
 ## Lifecycle
 
 | Change | Required order |
 | --- | --- |
-| Adopt | Add the component to `managed`, merge upstream, then review the generated materialization PR. |
-| Update | Change the canonical source; reconciliation proposes the complete target delta. |
-| Customize | Move `managed` to `locally-owned` upstream before editing downstream. The existing file is preserved. |
-| Opt out | Same manifest move as Customize, per [Opting a repository out of a managed component](ESCAPE-HATCHES.md#opting-a-repository-out-of-a-managed-component). |
-| Re-adopt | Move `locally-owned` to `managed`; reconciliation restores the canonical payload. |
-| Retire | Remove upstream ownership first, then delete the obsolete downstream payload in a one-time PR. |
-| Relocate | Change the destination and add the old one to the component's `previous-destinations`; each target's sync PR writes the new path and deletes the old one in the same commit. Remove the entry once every target has converged. |
-| Reconcile | For a `locally-owned` target whose file predates and diverges from the canonical shape, a periodic check confirms the canonical minimum content is still present, not a byte diff. Drift opens a review; it is never auto-overwritten. |
+| Adopt | Add to `managed`, merge upstream, review generated sync PR. |
+| Update | Edit canonical source; sync proposes the delta. |
+| Customize / Opt out | Move `managed` -> `locally-owned` upstream first ([ESCAPE-HATCHES.md](ESCAPE-HATCHES.md#opting-a-repository-out-of-a-managed-component)); existing file stays intact. |
+| Re-adopt | Move `locally-owned` -> `managed`; sync restores canonical payload. |
+| Retire | Remove upstream ownership first, then delete downstream payload in a one-time PR. |
+| Relocate | Change destination and list old path under `previous-destinations`; sync writes new path and deletes tracked regular old file atomically. Remove entry after convergence. |
+| Reconcile | Periodic drift check confirms canonical minimum content in diverged `locally-owned` files without auto-overwriting. |
 
-The consumer-facing index of these moves and the other sanctioned exception
-surfaces lives in [ESCAPE-HATCHES.md](ESCAPE-HATCHES.md).
-
-Deselection never implies deletion. Without a downstream receipt, deletion and
-ownership transfer are indistinguishable; guessing would eventually erase a
-legitimate local file. The one deletion is a relocation's: `apply` deletes a
-managed component's `previous-destinations` entry only when the target tracks
-it as a regular file, skips one already gone, and refuses (before any write)
-one that is untracked, a symlink, or not a regular file.
+Deselection never deletes downstream files; `apply` only removes tracked regular files listed in `previous-destinations` and refuses untracked/symlink entries before writing.
 
 ## Commands
 
-All commands validate the complete manifest before doing any work.
+All commands validate the full manifest before running:
 
 ```sh
-distribution/sync-manifest.sh validate \
-  --source-root . \
-  --manifest distribution/sync-manifest.yml
-
-distribution/sync-manifest.sh plan \
-  --source-root . \
-  --manifest distribution/sync-manifest.yml \
-  --targets melodic-software/ci-workflows
+distribution/sync-manifest.sh validate --source-root . --manifest distribution/sync-manifest.yml
+distribution/sync-manifest.sh plan --source-root . --manifest distribution/sync-manifest.yml --targets melodic-software/ci-workflows
 ```
 
-`matrix` emits the JSON consumed by the reusable workflow. Source files must
-match their indexed Git blobs exactly. `apply` operates on one clean, disposable
-target checkout, validates every destination before the first write, and
-reconciles bytes plus executable mode. It never commits, pushes, or merges, and
-deletes only the tracked previous destinations `retired-paths` lists. The
-single-target commands (`mappings`, `dest-paths`, `retired-paths`, `apply`)
-take `--target OWNER/REPO`, and `apply` additionally takes `--target-root DIR`
-for the disposable checkout. The consumer-facing summary of every target
-filter lives in [ESCAPE-HATCHES.md](ESCAPE-HATCHES.md).
+`matrix` emits JSON for the reusable sync workflow; single-target commands (`mappings`, `dest-paths`, `retired-paths`, `apply`) take `--target OWNER/REPO` (`apply` also takes `--target-root DIR`, reconciles bytes + mode, never commits/pushes/merges).
 
 ### Cloud plugin baseline
 
-Every cloud snapshot installs each plugin in the melodic-software marketplace
-catalog whose entry leaves `defaultEnabled` unset or sets it `true` (see the
-[cloud-environment component](../components/cloud-environment/README.md#plugin-install)).
-Each repository's checked-in `.claude/settings.json` carries only its deltas
-from that set: `false` to opt out of a plugin, `true` to opt in to an
-off-by-default one. Cloud sessions install the catalog-derived list, then the
-repo file's `true` entries. `cloud-bootstrap.sh` also prints an inventory line
-naming catalog plugins that neither source enables, reading the marketplace
-clone already on disk.
-
-To change a materialized target's deltas, edit that repo's file under
-`components/claude-settings/targets/` in this repository; sync delivers exact
-bytes. Targets not yet materialized still use ordinary per-repo pull requests.
+Cloud snapshots install catalog plugins where `defaultEnabled` is unset or `true` ([cloud-environment](../components/cloud-environment/README.md#plugin-install)). Each repo's `.claude/settings.json` records only deltas (`true` opt-ins, `false` opt-outs); materialized targets edit `components/claude-settings/targets/<repo>/settings.json`.
 
 ## Adopting a new repository
 
-1. Inspect the repository's actual tools and distinguish shared policy from
-   repository-specific policy.
-2. Add only exact materializations to this manifest. Record a deliberate
-   exception as `locally-owned` only when it clarifies an otherwise relevant
-   component.
-3. Add native packages, local adapters, workflow callers (other than the
-   sync-managed
-   [managed-files-guard caller](#managed-files-guard-caller-component)),
-   permissions, and the CI gateway in the consumer repository where those
-   executable facts belong.
-4. Review the generated materialization PR and verify CI.
-5. Enable required CI in `github-iac` only after the gateway exists and passes.
+1. Separate shared policy from repo-specific policy; add only exact materializations to `sync-manifest.yml` (`locally-owned` only for deliberate exceptions).
+2. Add native packages, workflow callers, permissions, and the `CI Status` gateway in the consumer repo.
+3. Grant the organization sync GitHub App selected-repository access to the target (recorded by an org owner). Every real sync attests the App's full paginated installation set against the unfiltered manifest before minting per-target tokens—missing targets fail their own job; excess repositories warn; trust-root selection or changing snapshots fail the whole run. Never hand-copy managed bytes around a failed access check.
+4. Review the generated materialization PR, verify CI, then enable required checks in `github-iac`.
 
-The GitHub App installation is an authorization boundary, not an adoption
-registry. A new target must also be granted App access before a real sync can
-succeed.
+## Non-synced and handoff consumers
 
-Every real sync derives the expected access set from the complete, unfiltered
-manifest. Before any target-specific write token, checkout, materialization, or
-pull-request mutation, it verifies the expected active organization App
-installation is in selected-repository mode and compares two consecutive, fully
-paginated snapshots of its repository access with that set. Malformed or changing
-access, or a selected trust root, fails the whole run; a missing target fails
-only its own sync job; any other excess repository is reported as an over-grant
-warning. `standards` itself, the sync source, is expected access and is not
-reported: its maintenance audits mint tokens as this App. The optional `targets` input limits
-reconciliation only; it never narrows access attestation.
-
-Adding, removing, transferring, or renaming a manifest target therefore
-requires an organization owner to coordinate the App's selected access and
-record the approval, actor and time, before/after repository sets, and the
-successful attested sync. Managed bytes must wait for that authoritative sync;
-they are never hand-copied around a failed access check.
-
-## Runner-policy consumers
-
-The runner policy is not synced. Its consumers run `components/runner-policy/`
-from a checkout of this repository (ci-workflows' `download-standards`
-action), so every gate reads this repository's `main`. Enrollment is an
-adoption list rather than a visibility class; note `claude-code-plugins` is
-public (verify with the recheck in [`REVIEW-CREDENTIAL.md`](REVIEW-CREDENTIAL.md#review-triggers)):
-
-- `melodic-software/claude-code-account-rotation`
-- `melodic-software/claude-code-plugins`
-- `melodic-software/dotfiles`
-- `melodic-software/github-iac`
-- `melodic-software/medley`
-- `melodic-software/provisioning`
-
-`melodic-software/ci-workflows` is not enrolled in the gate; its caller-surface
-check reads the approved contracts from `components/runner-policy/policy.json`
-the same way. A copy under `.github/standards/runner-policy/` that an earlier
-sync left in a repository is no longer updated; its repository deletes it.
-
-Adoption is a consumer change. Each enrolled repository adds all of the
-following in the same integration PR:
-
-1. For private consumers (or a public consumer that wants an explicit
-   `repositoryOwner` tripwire), a locally owned `.github/runner-policy.json`
-   with correct visibility, enrollment, and exact job exception and
-   local-routing-grant inventory. A public hosted-only consumer may omit
-   `.github/runner-policy.json` when CI passes
-   `CI_REPOSITORY_VISIBILITY: ${{ github.event.repository.visibility }}`, which
-   applies the built-in `{ visibility: "public", selfHostedCi: false, exceptions: {} }`
-   default; a private consumer without the file fails closed. A hosted-only
-   consumer with the file uses `selfHostedCi: false` and `exceptions: {}`;
-   fixed approved hosted targets need no exception and the analyzer rejects
-   every unconsumed entry as
-   `exception-inventory-drift` (grants likewise fail as
-   `local-routing-grant-drift`).
-2. A CI job that downloads this repository, runs
-   `npm ci --prefix "$STANDARDS_PATH/components/runner-policy"`, then invokes
-   `node "$STANDARDS_PATH/components/runner-policy/runner-policy.mjs" --root .` with
-   `CI_REPOSITORY_VISIBILITY: ${{ github.event.repository.visibility }}`. A
-   private consumer with `selfHostedCi: true` names the governed fleet label
-   `melodic-ubuntu-24.04-x64` directly, which the analyzer admits under its
-   `managed-literal` routing kind; a hosted-only consumer runs it as a fixed
-   `ubuntu-24.04` hosted job with no exception. The
-   analyzer consumes GitHub's default `GITHUB_REPOSITORY` environment variable
-   as trusted owner evidence; `.github/runner-policy.json#repositoryOwner` is
-   only inventory and a mismatch tripwire.
-3. Workflow routing, exception, and grant inventory that pass the gate at the
-   reviewed reusable-workflow SHA in this repository's `policy.json`.
-
-**No selector recovery contract.** A consumer writes no
-`needs.<selector>.outputs.runner` fallback expression, and nothing reads
-`vars.CI_HOSTED_RUNNER`. The `ci-runner-selection-failed` marker is not a shape a consumer may write either,
-though it survives in `policy.json` and `policy.schema.json` as a
-`failureSentinelMarker` the analyzer validates stays outside every hosted and
-managed runner label set; a job naming it as a runner is refused.
-
-A direct job or a reusable caller now names its runner as a literal. A private
-enrolled consumer names `melodic-ubuntu-24.04-x64` as the direct `runs-on` value
-or the canonical `with.runner` input, and the analyzer admits it under the
-`managed-literal` routing kind; a public or hosted-only consumer names an
-approved hosted label such as `ubuntu-24.04`. A job that needs hosted capacity
-inside an enrolled private repository declares an entry under `exceptions` in
-that repository's `.github/runner-policy.json`, keyed `<workflow path>#<jobId>`
-and carrying a `reason` drawn from `policy.json`'s closed `hostedExceptionReasons`
-set plus a free-text `justification`; `hosted-exception-required` is the finding
-the analyzer raises when that entry is missing, not a key a consumer writes. The
-key carries the literal `.github/workflows/` prefix, as in
-`.github/workflows/ci.yml#windows`, and a wrong `reason` fails with the full
-valid set printed in the analyzer's own error. The decision is recorded in
-melodic-software/github-iac#466, which adds
-`docs/adr/0014-fleet-first-ci-for-private-repositories.md`.
-
-The synchronizer deliberately does not invent those files: workflow shape,
-exceptions, and dependency-update configuration are executable facts owned by
-each consumer. The
-[managed-files-guard caller](#managed-files-guard-caller-component), the
-[online link-check callers](#online-link-check-caller-components), and the
-[dependabot-automerge callers](#dependabot-automerge-caller-components) are the
-three recorded exceptions to that workflow-shape rule. A materialization PR is
-not an adoption completion signal until its corresponding integration PR
-supplies this wiring and CI passes.
-
-## Go-analysis consumer handoff
-
-The `go-analysis` component materializes the root `.golangci.yml` in
-`melodic-software/ci-runner`. The file is exact managed policy: consumers do not
-change the enabled set, suppression rules, or config version downstream.
-
-Analyzer execution remains a separate native workflow adoption. The consumer
-calls the merged `ci-workflows` Go quality workflow at `@main`, passes
-the exact `.golangci.yml` path, runs native Linux and Windows analysis, and
-includes its stable local gateway job in required `CI Status`. The workflow
-owns `golangci-lint` and `govulncheck` version pins and integrity
-checks; this materialization component owns only analyzer policy bytes.
-
-The `lefthook-dotnet` component has a similar explicit consumer value. A target
-that selects it receives `.lefthook/dotnet.yml` and
-`.lefthook/dotnet-format-staged.mjs`, while the consumer owns only
-`.lefthook/dotnet-format.json`. That strict file contains `schemaVersion: 1` and
-one repository-relative `.sln`, `.slnx`, or `.csproj` `workspace`. The complete
-managed named job remains the sole owner of `run`, `glob`, and `fail_text`; the
-workspace never enters its shell command. The wrapper rejects missing,
-malformed, unknown-version, unknown-key, out-of-repository, and unsupported
-workspace configurations before spawning `dotnet`. Implicit MSBuild workspace
-discovery is not an accepted default.
+- **Runner policy:** Not synced; enrolled repos (`claude-code-account-rotation`, `claude-code-plugins`, `dotfiles`, `github-iac`, `medley`, `provisioning`; `ci-workflows` reads `policy.json` directly) run `components/runner-policy/` from `standards@main` via `download-standards`. Full routing, `.github/runner-policy.json`, exception, and grant contracts live in [`components/runner-policy/README.md`](../components/runner-policy/README.md). Verify repo visibility triggers in [`REVIEW-CREDENTIAL.md`](REVIEW-CREDENTIAL.md#review-triggers).
+- **Go analysis:** `go-analysis` materializes `.golangci.yml` byte-exact (`melodic-software/ci-runner`); workflow execution and tool pins live in `ci-workflows`.
+- **Lefthook .NET:** `lefthook-dotnet` materializes `.lefthook/dotnet.yml` and `.lefthook/dotnet-format-staged.mjs`; consumers own only `.lefthook/dotnet-format.json` (`schemaVersion: 1`, repo-relative `workspace`). See [`components/lefthook-dotnet/README.md`](../components/lefthook-dotnet/README.md).
 
 ## managed-files-guard caller component
 
-Two components materialize a thin caller for the `ci-workflows`
-`check-managed-files` composite action: `managed-files-guard-caller` at
-`.github/workflows/pr-check-managed-files-hosted.yml` (hosted) and
-`managed-files-guard-fleet-caller` at
-`.github/workflows/pr-check-managed-files.yml` (fleet-routed). The action
-fails a consumer pull
-request that hand-edits one of that repository's managed destinations, which
-is the signal ADR-0007 assigned to a downstream edit of a managed file. It is
-the second recorded exception to the consumer-owned-caller rule, on the same
-grounds as the first: the guard is a fleet signal only if every target runs
-the same caller at the same pin.
-
-Both call `.github/actions/check-managed-files` at the same pin and trigger on
-every pull request with no `paths` filter: the action resolves the managed
-destinations at run time, so the callers' bytes change only when the caller
-does. The two files differ only in `runs-on`, comments and the workflow
-`name:`, which is each destination
-[stem in Title Case](../components/github-actions-conventions/README.md#workflow-files)
-(`PR Check Managed Files Hosted` and
-`PR Check Managed Files`). They share the job id
-`pr-check-managed-files` and job name `PR Check Managed Files`, which is the
-check context on every target, hosted or fleet-routed. The hosted caller
-runs on `ubuntu-24.04` and is `managed` for the public targets. The
-fleet-routed caller runs on `melodic-ubuntu-24.04-x64` and is `managed` for
-the fleet-enrolled private targets (`claude-code-proxy`,
-`dotfiles`, `github-iac`, `medley`, `provisioning`), where runner-policy requires the
-fleet literal for every read-only job. claude-code-proxy is fleet-enrolled in
-github-iac and its `ci.yml` runs on the fleet label, though it has no
-`.github/runner-policy.json`. No target manages both.
-`ci-workflows` is `locally-owned`: it hosts the action and
-already runs the guard from its own tree. `claude-code-plugins` is
-`locally-owned` too: its required `pr-require-checks.yml` pipeline runs the
-same action and gates its `CI Status` on it, outside the soak. The synced
-callers are advisory (in no target's `ci-status`) during their soak, and each
-passes `standards-ref: main`
-until the soak completes. Rationale, the action ref, and
-the promotion record live in
-[`components/managed-files-guard/README.md`](../components/managed-files-guard/README.md).
+`managed-files-guard-caller` (`.github/workflows/pr-check-managed-files-hosted.yml`, `ubuntu-24.04`, public targets) and `managed-files-guard-fleet-caller` (`.github/workflows/pr-check-managed-files.yml`, `melodic-ubuntu-24.04-x64`, fleet-enrolled private targets) materialize thin callers for `ci-workflows/.github/actions/check-managed-files` (job `pr-check-managed-files` / `PR Check Managed Files`; workflow `name:` per [workflow-files](../components/github-actions-conventions/README.md#workflow-files)). `ci-workflows` and `claude-code-plugins` remain `locally-owned`. Full details live in [`components/managed-files-guard/README.md`](../components/managed-files-guard/README.md).
 
 ## Online link-check caller components
 
-One component per opted-in target, `lychee-online-<repo>`, materializes
-`.github/workflows/maintenance-check-links-online.yml`: a thin caller
-for the `ci-workflows` reusable `maintenance-check-links-online.yml`
-(ci-workflows#739), which runs lychee online with this repository's root
-`lychee.toml` and the target's own merged over it
-([layering](../components/lychee/README.md#defaults-extensions-and-overrides)). It is the third recorded exception to the consumer-owned-caller
-rule, for the same reason as the first two: one definition at one pin across
-every target that runs it. Each target has its own source file under
-`components/lychee-online/targets/` because the cron minute and day differ
-per target and this manifest has no per-target values. The workflow `name:`
-is the destination's
-[stem in Title Case](../components/github-actions-conventions/README.md#workflow-files),
-and a destination has one owning component
-([ownership model](#ownership-model)), so only one target can take this caller until the cron can vary
-another way.
-A scheduled run also needs the target's `link-check-online` org property set
-to `true`, which the reusable reads at run time; a dispatched run always
-checks. The opt-in steps and the cron slots in use live in
-[`components/lychee-online/README.md`](../components/lychee-online/README.md).
+Per-target `lychee-online-<repo>` components under `components/lychee-online/targets/` materialize `.github/workflows/maintenance-check-links-online.yml` calling `ci-workflows`' online link-check reusable with layered `lychee.toml` ([layering](../components/lychee/README.md#defaults-extensions-and-overrides); unique per-target cron slots per [ownership model](#ownership-model)). Scheduled runs require org property `link-check-online: true`. Opt-in steps and cron slots live in [`components/lychee-online/README.md`](../components/lychee-online/README.md).
 
 ## dependabot-automerge caller components
 
-Two components materialize the thin caller for `ci-workflows`'
-`pr-automerge-dependabot.yml@main` reusable: `dependabot-automerge-caller` at
-`.github/workflows/pr-automerge-dependabot-hosted.yml` (`ubuntu-24.04`, for
-public targets) and `dependabot-automerge-fleet-caller` at
-`.github/workflows/pr-automerge-dependabot.yml` (`melodic-ubuntu-24.04-x64`,
-for fleet-enrolled private targets). The reusable reads the Dependabot policy
-from this repository's `main` (`components/dependabot-policy/policy.json`),
-never a synced copy. It is the fourth recorded exception to the consumer-owned-caller rule:
-14 hand-maintained callers drifted across repositories. `ci-workflows` (which
-hosts the reusable itself) and `medley` (which carries an extra repo-local
-`automerge` job) stay `locally-owned`. Rationale and admission evidence live in
-[`components/dependabot-automerge/README.md`](../components/dependabot-automerge/README.md).
+`dependabot-automerge-caller` (`.github/workflows/pr-automerge-dependabot-hosted.yml`, `ubuntu-24.04`, public targets) and `dependabot-automerge-fleet-caller` (`.github/workflows/pr-automerge-dependabot.yml`, `melodic-ubuntu-24.04-x64`, fleet-enrolled private targets) materialize thin callers for `ci-workflows`' `pr-automerge-dependabot.yml@main`, which reads `components/dependabot-policy/policy.json` from `standards@main`. `ci-workflows` and `medley` stay `locally-owned`. Details live in [`components/dependabot-automerge/README.md`](../components/dependabot-automerge/README.md).
