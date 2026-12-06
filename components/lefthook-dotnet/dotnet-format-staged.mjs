@@ -122,6 +122,35 @@ export function loadDotnetFormatConfig({ root = process.cwd() } = {}) {
   return { schemaVersion: 1, workspace: validateWorkspaceValue(value.workspace) };
 }
 
+function workspaceProjectPaths(workspaceRealPath) {
+  const ext = path.extname(workspaceRealPath).toLowerCase();
+  const baseDir = path.dirname(workspaceRealPath);
+  if (ext === ".csproj") {
+    return [workspaceRealPath];
+  }
+  const source = readFileSync(workspaceRealPath, "utf8");
+  const pattern =
+    ext === ".slnx"
+      ? /<Project\b[^>]*\bPath="([^"]+\.(?:cs|fs|vb)proj)"/giu
+      : /^Project\([^)]*\)\s*=\s*"[^"]*",\s*"([^"]+\.(?:cs|fs|vb)proj)"/gimu;
+  const projects = [];
+  for (const match of source.matchAll(pattern)) {
+    const rel = match[1].replaceAll("\\", "/");
+    projects.push(path.resolve(baseDir, rel));
+  }
+  return projects;
+}
+
+function workspaceHasRestoredAssets(workspaceRealPath) {
+  const projects = workspaceProjectPaths(workspaceRealPath);
+  return (
+    projects.length > 0 &&
+    projects.every((projectPath) =>
+      existsSync(path.join(path.dirname(projectPath), "obj", "project.assets.json")),
+    )
+  );
+}
+
 export function buildDotnetInvocation({ root = process.cwd(), workspace, files = [] } = {}) {
   const resolvedRoot = realpathSync(root);
   const workspaceValue = validateWorkspaceValue(workspace);
@@ -153,8 +182,7 @@ export function buildDotnetInvocation({ root = process.cwd(), workspace, files =
     includedFiles.add(portableRelative(resolvedRoot, resolved));
   }
 
-  const assetsPath = path.join(path.dirname(workspaceRealPath), "obj", "project.assets.json");
-  const hasRestoredAssets = existsSync(assetsPath);
+  const hasRestoredAssets = workspaceHasRestoredAssets(workspaceRealPath);
 
   return {
     command: "dotnet",
