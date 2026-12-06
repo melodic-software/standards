@@ -15,7 +15,7 @@ Top-level `claudePermissions` object with `schemaVersion: 1`, `allow`, `deny`, a
   - Built-in read-only `git` commands are omitted (Claude Code runs them promptless even under `autoMode.classifyAllShell: true`).
   - Blanket test runners, `gh run rerun`, `gh api` writes, `gh secret set`, `gh workflow run`, `gh release create|edit|upload`, `gh auth status`, literal `${CLAUDE_PLUGIN_ROOT}` paths, and bare plugin wrapper names stay out of `allow`.
   - Under `autoMode.classifyAllShell: true`, shell `allow` rules are suspended (use `autoMode.allow` in user/managed settings), while non-shell `WebFetch(domain:...)` allows, built-in read-only commands, and all `deny` rules stay active.
-- **`withdraw`:** Exact-string tombstones for rows retired from `allow` so union-based composers evict previously granted entries without removing genuinely local rules. `allow` and `withdraw` must be disjoint (enforced by `claude-permissions.test.sh`); re-granting a withdrawn row deletes its tombstone in the same PR. `withdraw` applies to `allow` only (not `deny`).
+- **`withdraw`:** Exact-string tombstones for rows retired from `allow` so union-based composers evict previously granted entries without removing genuinely local rules. Entries are append-only except on explicit re-grant so machines that skip updates still evict retired permissions; `allow` and `withdraw` must stay disjoint (enforced by `claude-permissions.test.sh`), so re-granting a withdrawn row deletes its tombstone in the same PR. `withdraw` applies to `allow` only (not `deny`).
 
 ## Composition model
 
