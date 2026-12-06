@@ -10,6 +10,7 @@ import {
   checkDependabotLockfileCoverage,
   checkMaintenanceWorkflowIssuePolicy,
   checkStandardsIndexContract,
+  parseArguments,
   scanRepoContracts,
 } from "./check-repo-contracts.mjs";
 
@@ -147,6 +148,11 @@ test("component structure and pin check catches missing README and stale package
       ["component-missing-readme", "component-readme-stale-pin"],
     );
   });
+});
+
+test("parseArguments fails closed on empty --root", () => {
+  assert.throws(() => parseArguments(["--root", ""]), /non-empty/);
+  assert.throws(() => parseArguments(["--root", "   "]), /non-empty/);
 });
 
 test("repository passes all repo-contracts checks", async () => {

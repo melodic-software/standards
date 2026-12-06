@@ -372,6 +372,9 @@ export function parseArguments(argv) {
     },
     strict: true,
   });
+  if (values.root.trim().length === 0) {
+    throw new Error("--root must be a non-empty path");
+  }
   return { root: path.resolve(values.root), json: values.json };
 }
 

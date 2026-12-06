@@ -9,7 +9,7 @@
     "affectedTestCommand": "npm run test:repo-contracts && npm run lint:repo-contracts && npm run lint:context-budget && npm run lint:md",
     "ratchets": {
       "contextBudgetsKb": {
-        "AGENTS.md": 2,
+        "AGENTS.md": 1,
         "CLAUDE.md": 1
       }
     }
