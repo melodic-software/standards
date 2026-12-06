@@ -22,102 +22,15 @@ the primary consumer merges the file into a shared template-data namespace) carr
   files, credential stores) in both bare and `**/`-prefixed forms. The union is
   deliberately the STRICTEST observed form of each rule.
 
-  **`~/.claude.json` is deliberately not on the floor.** It was, in both the `**/` and
-  home-anchored spellings, and both rows were retired for the reason the
-  `settings.local.json` rows below were: a `Read` deny also blocks Edit and Write on the
-  same path, so the rows blocked the documented way to *manage* the file rather than only
-  reads of it. They also never denied a determined reader, because official docs record
-  that a Read/Edit denial does not apply to a subprocess that opens the file itself, which
-  remains the expressible diagnostic path. `Read()` rules are path/glob only, so no rule
-  could keep the sign-in session and MCP server fields denied while leaving the rest
-  reachable; the choice was all or nothing, and a rule that stops first-class tools while
-  leaving a one-line subprocess read open is not a security boundary. The file still holds
-  sign-in session state and MCP server configuration, and that material is now protected by
-  operator judgment rather than by a floor rule that could not express the distinction.
-  Consumers wanting the old posture can re-add either spelling to their own `deny`.
+  **`~/.claude.json` and `.claude/settings.local.json` are deliberately not on the floor.** A `Read()` deny also blocks Edit and Write on the same path (<https://code.claude.com/docs/en/permissions>, "Read and Edit") without stopping a subprocess from opening the file, and `Read()` rules are path/glob-only (no JSON-key filtering). Blocking those paths broke documented settings management without forming a real security boundary.
 
-  **`.claude/settings.local.json` is deliberately not on the floor.** Official settings
-  docs classify it as personal project overrides and the save target for "Yes, and don't
-  ask again" approvals and `skillOverrides`, not a credential store. A `Read` deny also
-  blocks Edit and Write on the same path
-  (<https://code.claude.com/docs/en/permissions>, "Read and Edit"), so those rows
-  prevented the documented way to manage project-local rules. Relative path rules
-  additionally fail to match a parent-directory file, and Claude Code stores this file
-  at the repository root even when the session starts in a subdirectory — so the
-  coverage was incomplete in the sessions that matter. `Read()` rules are path/glob
-  only; there is no JSON-key filter that could keep MCP/OAuth fields denied while
-  exposing `skillUsage` counters. Those counters live in `.claude.json`, which is no
-  longer denied at all (see the entry above), so the point is now moot rather than a
-  residual: nothing in this floor distinguishes one key of that file from another.
-- **`allow`** lists the grants an unattended agent loop needs that no built-in mechanism carries:
-  the routine non-destructive working verbs (add, commit, non-force push, pull,
-  checkout/switch, PR and issue CRUD), and the read-only
-  inspection commands
-  Claude Code does *not* pre-approve: every `gh` verb (read-only ones included) and every
-  third-party linter. Force/destructive spellings stay covered by `deny`, which always
-  wins, with one deliberate carve-out below.
+- **`allow`** lists routine non-destructive working verbs and read-only inspection commands (`gh`, linters) that Claude Code does not pre-approve; force/destructive spellings remain covered by `deny`.
 
-  **`pages-publish` is covered because it enforces its own rules.** The cloud-environment
-  uploader accepts only a builder-stamped page under the temp dir, refuses the credential
-  shapes it lists before any network call, and sends pages holding machine paths to the
-  private host; the upload host scans again and binds
-  (see `components/cloud-environment/README.md`).
-
-  **Test-suite invocations are deliberately absent.** A test runner executes whatever test
-  files are on disk, and an agent session that can write files plus a blanket `pytest`
-  grant compose into a general code-execution grant wearing a narrow name. No rule
-  grammar can tell a test file the agent wrote this session from one the repository
-  already had. Test runs are judged per session instead.
-
-  **`gh run rerun` is deliberately absent for the same shape of reason.** The verb takes a
-  bare run id, and the CLI reruns whatever that id names: a run on an unmerged branch, a
-  deployment, a release workflow. A floor glob therefore cannot restrict it to flaky CI on merged
-  workflow code. Reruns are judged per session until a guarded wrapper validates the
-  repository, workflow, event, and ref.
-
-  **`git pull` is covered, with its hostile spellings denied.** The wildcard would
-  otherwise pre-approve `git pull --no-verify` (git documents it as bypassing the pre-merge
-  and commit-msg hooks) and `git pull --force`/`-f`/`+<refspec>` (a forced overwrite of the
-  local ref, same as the fetch forms already denied), so `deny` carries the pull spellings
-  of both families, args-before-flag forms included.
-
-  **Read-only *git* inspection is deliberately absent.** Claude Code recognizes a built-in
-  set of Bash commands as read-only and runs them without a permission prompt in every
-  mode; the set is not configurable and covers "read-only forms of `git`"
-  (<https://code.claude.com/docs/en/permissions>, "Read-only commands"). Floor entries for
-  that set are dead weight in every mode, not just under auto. Verified 2026-07-24 on
-  Claude Code 2.1.219 in `default` mode with zero settings loaded: `git status`,
-  `git diff`, `git log`, `git show`, `git branch`, `git branch --list`, `git ls-files`,
-  `git merge-base`, and `git rev-parse`, nine spellings in all, ran promptless through both
-  the `Bash` and `PowerShell` tools.
-
-  Membership is not unconditional, so this is cheap rather than free: the same doc section
-  lists carve-outs that void the built-in handling even for a member: unquoted globs on
-  commands carrying write-capable flags (`git` among them), Windows UNC paths, `cd` into a
-  different directory before a `git` call, output redirection, and compound commands. An
-  observed instance: `git status; echo "exit status: $?"` was denied while bare
-  `git status` ran. Expect occasional prompts on exotic spellings of these verbs.
-
-  **Membership is narrow, and it is command identity, not "looks read-only."** The same
-  run denied every `gh` verb (`gh pr view`, `gh issue list`, `gh label list`, `gh pr list`,
-  `gh repo view`, `gh run list`, `gh run view`, `gh search`), every linter (`actionlint`,
-  `check-jsonschema`, `gitleaks`, `lychee`, `ruff check`, `shellcheck`, `typos`), even
-  bare `--version` and `--help` forms, and `claude plugin list`. Those rules are
-  load-bearing. The documented list is explicitly non-exhaustive ("These include…"), so
-  **membership must be tested, never inferred from a command being read-only in spirit.**
-
-  **Scope limit: the shell grants are deterministic only outside auto mode.** Most allow
-  entries on this floor are shell rules (`Bash()` / `PowerShell()`), and a consumer setting
-  `autoMode.classifyAllShell: true` suspends *all* shell allow rules
-  (<https://code.claude.com/docs/en/auto-mode-config>). In such a session the classifier
-  adjudicates each of these actions on its merits and the built-in "External System Writes"
-  soft_deny consent-gates the gh write verbs; clearing that for an unattended lane needs a
-  prose `autoMode.allow` entry in user or managed settings, which this component does not
-  carry. Consumers that route all shell through the classifier must treat this floor as the
-  non-auto fallback posture and provide lane grants in prose.
-
-  The `allow` list also carries non-shell tool rules: the `WebFetch(domain:…)` grants for
-  the documentation hosts agent sessions read from. `classifyAllShell` is a shell setting,
+  - **`pages-publish`:** allowed because the uploader validates builder stamps, scans for credentials, and routes machine-path pages to the private host (`components/cloud-environment/README.md`).
+  - **Test runners and `gh run rerun`:** deliberately absent because blanket test-runner or arbitrary run-id grants widen into general code execution or unreviewed workflow reruns.
+  - **`git pull`:** allowed while `deny` blocks `--no-verify`, `--force`, `-f`, and `+<refspec>` forms.
+  - **Read-only `git` inspection:** deliberately absent because Claude Code's built-in read-only set already runs them promptless (<https://code.claude.com/docs/en/permissions>, "Read-only commands"), except under compound commands, redirects, or unquoted globs. By contrast, `gh` verbs and third-party linters are not built-in read-only and remain load-bearing entries; test membership rather than inferring it.
+  - **Auto-mode scope:** `autoMode.classifyAllShell: true` suspends shell allow rules (<https://code.claude.com/docs/en/auto-mode-config>); consumers using it must supply lane grants via `autoMode.allow`. Non-shell `WebFetch(domain:...)` grants stay deterministic.
   so it does not suspend them; they hold in auto mode as written.
 
   `deny` is unaffected: `classifyAllShell` suspends allow rules only, so every deny entry

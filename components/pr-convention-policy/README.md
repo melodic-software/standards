@@ -28,76 +28,15 @@ is the Draft 2020-12 structural authority.
 
 ### PR titles
 
-Titles follow [Conventional Commits](https://www.conventionalcommits.org/) with
-the allowed types listed in [`policy.json`](policy.json). The fleet includes
-`security` as an allowed type: three repositories reached for it independently,
-and it is not a semver/changelog axis (that remains on PR titles that ship
-release-impacting work under `feat`/`fix`).
-
-The `check-contract` composite's `types` input defaults to exactly these twelve,
-`security` included, so the gate and `policy.json` now agree. The predecessor
-`semantic-pr` reusable carried the action's eleven spec-aligned defaults and no
-caller passed a `types:` value, which meant a `security:` title this policy
-allows failed that gate. Adopting the composite ends that drift; the lockstep
-check below reads the composite's default so it cannot reopen.
+Titles follow [Conventional Commits](https://www.conventionalcommits.org/) with the allowed types in [`policy.json`](policy.json) (including `security`, which is non-release-impacting). The `ci-workflows` `check-contract` composite enforces the same type list in lockstep via [`lockstep-drift.mjs`](lockstep-drift.mjs).
 
 ### PR bodies
 
-Every pull request carries:
+Canonical linkage markers, negated-closer triggers, required sections, optional sections, and briefing limits live in [`policy.json`](policy.json) and render to [`PULL_REQUEST_TEMPLATE.md`](PULL_REQUEST_TEMPLATE.md) and [`standards/process/filing-prs-and-issues.md`](../../standards/process/filing-prs-and-issues.md) via [`contract-docs.mjs`](contract-docs.mjs).
 
-- a native closing keyword (`Closes`, `Fixes`, or `Resolves` followed by an
-  issue number), a non-closing reference (`Refs: #N` or `Relates to: #N`, alone
-  on its own line, from `nonClosingMarkers`) when the PR links an issue it must
-  not close, or the literal `No linked issue` / `No related issue` when nothing
-  is linked; and
-- a non-empty section for each entry in `requiredSections`: `## Summary` (what
-  changes and why), `## Fix` (the concrete change), `## Verification`
-  (evidence the change works), and `## Related` (PRs, ADRs, or decision-log
-  entries the PR does not close).
-
-A negated closing reference (`does not close #N`) is an error even when valid
-linkage appears elsewhere: GitHub's own parser ignores the disclaimer and
-closes the issue on merge. `negatedClosers` records the rule: a closing
-reference is negated when one of `triggerWords`, or a word ending in one of
-`triggerSuffixes`, appears among the last `wordWindow` words between the
-previous `.`, `!`, `?`, `;` or `,` and the keyword, unless it opens one of the
-`affirmativePhrases` (`not only ... but` is affirmative).
-
-`nonClosingMarkers` and `negatedClosers` are descriptive records of the rules
-the composite and the hook validator implement. The local validator
-(`pr-convention-policy.mjs`) is a self-test, not the evaluator of record, and
-does not apply them: it still asks a body for a closing keyword or a no-issue
-marker.
-
-The `## Related` section is fleet-wide house style (reconciled in #247); this
-component encodes the rule the gate enforces. The authoritative gate is the
-`ci-workflows` `check-contract` composite, which hardcodes its own copy of the
-contract: the section list as the `section_report("<name>")` calls (or dynamic
-`resolve_required_sections` / `req_sections` fallback) in
-[`run.sh`](https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/pr-require-checks/check-contract/run.sh),
-the closing keywords and no-issue markers as the awk patterns beside them, the
-non-closing markers as the `rest ~ /^(refs|relates[ \t]+to):.../` test in
-`scan_line`, the negation rule as `negation_trigger`, and the allowed title
-types and the scope requirement as the `types` and `require-scope` input
-defaults in `action.yml`. The hook validator transcribes the same linkage
-rules as `CLOSING_ERE`, `NON_CLOSING_ERE`, `NO_ISSUE_ERE` and
-`negation_trigger_to`. It agrees with the composite on every sample in the
-behavioral matrix; the inputs where the two still disagree are recorded under
-[Behavioral lockstep](#behavioral-lockstep). Those copies must change in lockstep with `policy.json`; letting them drift is
-exactly the failure #393 recorded. That lockstep is enforced by
-[`lockstep-drift.mjs`](lockstep-drift.mjs) (ADR-0008) in two modes. On every
-pull request, the `check-pr-convention-copies` job runs
-`npm run lint:pr-convention-copies` against the live gate source, the
-source-control plugin's hook validator, and the org PR template. On `main`,
-`maintenance-audit-pr-convention-pins.yml` runs
-`npm run audit:pr-convention-pins` with the standards-sync App token against
-the contract of the artifact each consumer calls (the composite, or the reusable
-until that repository takes its Phase 3 pull request) at the ref it calls: `main`
-or a full commit SHA for the composite, a full commit SHA for the reusable; a
-tokenless pin scan fails rather than checking only the public callers. The
-non-closing and negated-closer
-rules are checked in the live composite, at every composite pin, and in the
-hook; a reusable pin is checked for sections, keywords and markers only, since
+- `pr-convention-policy.mjs` is the standards-internal self-test validator; the fleet gate is `ci-workflows`'s `check-contract` composite, kept in lockstep with `policy.json` and the `source-control` hook validator by [`lockstep-drift.mjs`](lockstep-drift.mjs) ([ADR-0008](../../docs/adr/0008-distribute-pr-body-contract-rule.md)).
+- On pull requests, `npm run lint:pr-convention-copies` verifies live lockstep; on `main`, `maintenance-audit-pr-convention-pins.yml` runs `npm run audit:pr-convention-pins` against every consumer pin (failing closed without a token).
+- Remaining cross-validator edge disagreements are tracked under [Behavioral lockstep](#behavioral-lockstep).
 that transition-only artifact gained the two rules late;
 ADR-0008's [2026-10-06 (#647) amendment](../../docs/adr/0008-distribute-pr-body-contract-rule.md#revisited-2026-10-06-647-rules-the-reusable-pins-predate)
 records that exception to its every-pin consequence.

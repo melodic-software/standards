@@ -58,4 +58,4 @@ before it merges, not after.
 
 ## On testing this directory
 
-These files carry no fixtures or unit tests, by nature: a reasoning-only standard has no pass/fail a script can assert. What *is* mechanically verified is that the prose itself passes the repository's Markdown, spelling, EditorConfig, and link-integrity policies.
+Reasoning-only standards carry no behavioral fixtures; mechanical checks verify Markdown lint, spelling, EditorConfig, offline link integrity, and the [Standards index](#standards-index) file-existence and absolute-URL rules ([`harness/contracts/check-repo-contracts.mjs`](../harness/contracts/check-repo-contracts.mjs)).

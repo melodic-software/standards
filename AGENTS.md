@@ -15,9 +15,7 @@ Each line names a rule CI does not enforce; the linked file states it in full.
   [ownership boundaries](README.md#ownership-boundaries).
 - Prose conventions reference an enforcing component instead of restating its rule:
   [standards](standards/README.md#how-this-is-consumed).
-- A scheduled check fails its run on drift; only the zizmor fleet sweep also files an issue, in
-  each flagged repository: [CI posture](README.md#ci-posture).
 
 ## Validation
 
-Install and local gate commands: [Validation](README.md#validation).
+Run `npm run install:deps` once, then `package.json` `lint:*` / `test:*` scripts ([Validation](README.md#validation)).

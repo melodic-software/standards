@@ -49,7 +49,8 @@ evidence means the component remains a consumer-local experiment.
   boundary, and the review required by
   [security criteria](../standards/review/security.md).
 - **Update path**: enable the repository's supported dependency updater for
-  every independent dependency root. If automation cannot cover a tool, record
+  every independent dependency root (Node `package-lock.json` coverage is
+  mechanically enforced by [`harness/contracts/check-repo-contracts.mjs`](../harness/contracts/check-repo-contracts.mjs)). If automation cannot cover a tool, record
   the owner, exact upstream release source, review procedure, and recurring
   check trigger beside the component.
 - **Verification**: add behavioral tests for the policy boundary, fixtures for
