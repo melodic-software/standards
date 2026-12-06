@@ -1,46 +1,12 @@
 # GitHub Actions naming and structure conventions
 
-The one source for how Melodic Software names GitHub Actions workflow files,
-workflow `name:` values, job ids, job and step display names, composite action
-directories and names, activities and GitHub Apps. `naming-lint.mjs` checks a repository against it. Rules that
-another component already owns are linked under
-[Rules owned elsewhere](#rules-owned-elsewhere), not restated here.
-
-| File | Role |
-| --- | --- |
-| [`vocabulary.json`](vocabulary.json) | Stages, function words per stage, verbs, tool and engine names, the activity grammar, display words and proper nouns, exemptions and Apps |
-| [`vocabulary.schema.json`](vocabulary.schema.json) | Draft 2020-12 schema for the vocabulary |
-| [`naming-lint.mjs`](naming-lint.mjs) | The analyzer |
-| [`naming-lint.test.mjs`](naming-lint.test.mjs) | Behavioral tests, schema validation, and the check that this README's stage table matches the vocabulary |
-
-The vocabulary holds names only. Which slots a pull request pipeline runs, and
-in what order, belongs to the pipeline model, which refers to these names and
-defines none.
+Canonical naming and structure rules for Melodic Software GitHub Actions workflow files, workflow `name:` values, job ids, display names, composite actions, activities, and GitHub Apps. Enforced by [`naming-lint.mjs`](naming-lint.mjs) against [`vocabulary.json`](vocabulary.json) ([schema](vocabulary.schema.json)), [`repository-config.schema.json`](repository-config.schema.json), and [`ci-status-needs.mjs`](ci-status-needs.mjs). Tests live in [`naming-lint.test.mjs`](naming-lint.test.mjs).
 
 ## Workflow files
 
-A public or slot workflow file is named `<stage>-<function>[-<modifier>].yml`,
-in kebab-case. A private nested reusable workflow file is named `_<name>.yml`
-(leading `_` followed by kebab-case, for example `_agent-leg.yml`).
-
-- **Stage** is one word from the fixed list below.
-- **Function** is verb-first and literal for lifecycle stages: it says what the
-  workflow does, with no metaphors (`check-managed-files`, not
-  `managed-files-guard`). Stages listed in `facadeStages` (`factory`) name
-  reusable facade entrypoints instead (`factory-checks`, `factory-intake`,
-  `factory-dossier`, `factory-work`, `factory-pr-pipeline`, `factory-sweep`).
-  The allowed function words per stage are in `vocabulary.json` under
-  `functions`; a word marked `reserved` belongs to a planned lane. A new
-  function word is added to the vocabulary in the same change that introduces
-  it.
-- **Modifier** is optional and narrows the function (`pr-run-checks-go`,
-  `release-deploy-tailscale-acl`).
-- **Private nested reusable workflows** (`_<name>.yml`) are internal
-  sub-workflows invoked only via `workflow_call` (never user-facing or event
-  triggers such as `pull_request`, `push`, or `workflow_dispatch`). Their file
-  stem matches `privateWorkflows.pattern` in `vocabulary.json`.
-- A workflow is named for its purpose, not the tool it runs
-  (`pr-audit-workflows`, not `zizmor`).
+- Public/slot workflows: `<stage>-<function>[-<modifier>].yml` (kebab-case). Allowed functions per stage and `facadeStages` (`factory`) live in `vocabulary.json`. Name workflows for purpose, not tool (`pr-audit-workflows`, not `zizmor`).
+- Private nested reusable workflows: `_<kebab-case>.yml` (`privateWorkflows.pattern`), triggered only by `workflow_call`.
+- Workflow `name:`: file stem (without leading `_`) in Title Case, honoring `displayWords` in `vocabulary.json`. Reusable workflow callers adopt the reusable's stem in Title Case.
 
 <!-- stages:begin -->
 | Stage | Purpose |
@@ -56,140 +22,42 @@ in kebab-case. A private nested reusable workflow file is named `_<name>.yml`
 | `factory` | Reusable factory facade entrypoints consumed across repositories. |
 <!-- stages:end -->
 
-A workflow's `name:` is its file stem in Title Case (after removing the leading
-`_` for a private workflow): each hyphen becomes a space and each word is
-capitalized, and a word listed in `displayWords` in
-[`vocabulary.json`](vocabulary.json) takes that form instead
-(`pr-run-checks-go` is named `PR Run Checks Go`, `factory-pr-pipeline` is named
-`Factory PR Pipeline`, and `_agent-leg` is named `Agent Leg`). A caller of a
-reusable workflow takes the reusable's file name, so its `name:` is that file
-name in Title Case.
-
 ## Jobs and check names
 
-GitHub names a check `<caller job name or id> / <called job name or id>`; the
-workflow `name:` and file name never appear in it. So:
+GitHub displays checks as `<caller job name or id> / <called job name or id>`:
 
-- A caller job id is the full slot name: the job calling `pr-review.yml` is
-  `pr-review`.
-- A job inside a reusable workflow is named for the engine or unit it runs:
-  `claude`, `check-linux`. Checks then read `<slot> / <unit>`, for example
-  `pr-review / claude`.
-- Every other job id and every activity name is kebab-case and verb-first
-  (`check-links`, `build-and-test`), and does not start with a stage word. Two
-  exceptions: a job that runs exactly one tool keeps the tool's name
-  (`shellcheck`), and a review-engine unit is named for the engine only
-  (`claude`, `codex`, `bugbot`).
-- An activity may carry one mode after `#`, from the pairs in
-  `activityGrammar.modes` (`simplify#diff`, `fix-docs#report`).
-
-Every job, caller jobs included, has a display `name:` in Title Case, separate
-from its id: every word starts with a capital letter or a digit, or is a
-`displayWords` form (`markdownlint`). An expression keeps its place, so a matrix
-job reads `Drift (${{ matrix.skill }})`. The check then shows that name, not the
-id: `PR Review / Claude` where the jobs are `pr-review` and `claude`.
-
-Step names are sentence case, as GitHub's own steps are (`Set up job`): the
-first word is capitalized, and a later word is capitalized only when it is a
-proper noun in `properNouns`, an acronym (`JSON`) or a mixed-case name
-(`GitHub`). The first word may be a lowercase tool name (`shellcheck`) or an
-identifier (`linux-x64`). Text in backticks and `${{ }}` expressions is not
-checked.
-
-The CI Status job (id `ci-status`, named `CI Status`) is the only required
-check in every repository. The gate workflow, `pr-require-checks.yml`,
-aggregates every lane into it, so lanes are added or renamed behind it without
-touching a ruleset.
+- Caller job id = full slot name (`pr-review`); called job id = engine/unit (`claude`, `check-linux`).
+- Other job ids and activity names: kebab-case, verb-first, not starting with a stage word (exceptions: single-tool jobs keep tool name; review engines use engine name; activities may carry `#<mode>` from `activityGrammar.modes`).
+- Job `name:`: Title Case honoring `displayWords` (expressions stay intact).
+- Step `name:`: sentence case honoring `properNouns`, acronyms, mixed-case names, and leading lowercase tool/identifier names (backticks and `${{ }}` skipped).
+- Gate job: `pr-require-checks.yml` defines `ci-status` (`name: CI Status`), the single required check across repositories, with every non-advisory sibling job in `needs:` and a `needs.*.result` aggregation step. Advisory-only sibling jobs must be declared in `.github/naming-lint.json` (`repository-config.schema.json`).
 
 ## Composite actions
 
-- An action used by exactly one multi-unit lane lives at
-  `.github/actions/<lane>/<unit>/`, where `<lane>` is the lane's slot name
-  (`pr-require-checks/aggregate-results`).
-- A single-unit lane action or an action shared by several lanes stays flat
-  and verb-first (`check-managed-files`, `report-lane-outcome`).
-- An action that wraps one tool keeps the tool's name (`markdownlint`,
-  `psscriptanalyzer`).
-- An action's `name:` is the name of the directory holding its `action.yml`,
-  in Title Case by the workflow rule above (`check-managed-files` is named
-  `Check Managed Files`).
+- Single-lane multi-unit action: `.github/actions/<lane>/<unit>/`.
+- Flat/shared action: verb-first kebab-case (single-tool wrappers keep tool name).
+- Action `name:`: directory name in Title Case.
 
 ## Settings a called workflow does not inherit
 
-A reusable workflow is not configured by its caller's top-level settings. Set
-these in each workflow that needs them:
-
-- The called workflow's own top-level `concurrency` block applies when it is
-  called. Put the concurrency block in the workflow that should own the group;
-  a reusable that its callers run inside their own group carries none.
-  [concurrency-policy](../concurrency-policy/README.md#what-it-checks) checks
-  the caller's block and leaves reusable workflows out of its scope.
-- The caller's `defaults.run.shell` does not reach the called workflow's
-  steps. Set `defaults.run.shell` (or `shell:` per step) in the reusable
-  itself.
-
-Both were confirmed on github.com.
+Set top-level `concurrency` and `defaults.run.shell` in the workflow that owns them; callers do not pass either down to a reusable workflow. See [concurrency-policy](../concurrency-policy/README.md#what-it-checks).
 
 ## Renaming a workflow, job or action
 
-A rename is a change to every place that names the old path or id. Before
-renaming, find each of these and change it in the same rollout:
+Update all coupled sites in the same rollout:
 
-1. **Required checks.** Renaming a required job (its caller id or the called
-   job's `name:`) blocks every merge while all checks show green: GitHub
-   reports no pending check, and the only API signal is
-   `mergeStateStatus: BLOCKED`. Keeping CI Status the single required check
-   makes file and lane renames safe. Renaming the required job itself takes
-   three steps: every governed repository reports both the old and the new
-   name (the alias job above), then the ci-gate ruleset in github-iac switches
-   to the new name, then the alias goes.
-2. **Runner policy.** The runner-policy contract is keyed by the reusable
-   workflow's bare path and fails closed on an unknown path. A renamed reusable
-   needs a contract under its new path before any consumer calls it.
-3. **Synced files.** When a synced destination moves, list the old path under
-   the component's `previous-destinations` in `distribution/sync-manifest.yml`,
-   so each target's sync PR deletes it, or both copies run.
-4. **`workflow_run` triggers** are keyed on the triggering workflow's `name:`.
-   Changing that `name:` silently stops them; update `workflows:` in the same
-   change.
-5. **Ghost runs.** A renamed file gets a new workflow id with empty history.
-   The old id stays reachable through the API as `deleted` while it has runs;
-   delete those runs once no branch or open pull request still carries the old
-   file.
-6. **Action paths.** Callers name ci-workflows actions at `@main`: when a
-   ci-workflows composite action moves, update every caller's `uses:` path in
-   the same rollout.
+1. **Required checks:** Renaming a required check blocks merges with `mergeStateStatus: BLOCKED`. Keep `CI Status` as the sole required check; renaming it requires dual-reporting, switching the `github-iac` ruleset, then removing the alias.
+2. **Runner policy:** Add the new reusable path contract in `components/runner-policy/policy.json` before consumers switch.
+3. **Synced files:** List relocated destinations under `previous-destinations` in `distribution/sync-manifest.yml`.
+4. **`workflow_run` triggers:** Update `workflows:` when a triggering workflow's `name:` changes.
+5. **Ghost runs:** Delete old deleted-workflow runs after no open branch/PR references the old file.
+6. **Action paths:** Update `ci-workflows` `@main` action callers in the same rollout.
 
-## Lane configuration
+## Lane configuration, GitHub Apps, and exemptions
 
-Structured configuration for a lane or other concern lives in a dedicated YAML
-file at `docs/conventions/<concern>.yaml`, validated against a JSON Schema,
-next to its prose `docs/conventions/<concern>.md`. This supersedes
-claude-code-plugins ADR 0044 for structured configuration.
-
-## GitHub Apps
-
-An organization GitHub App is named in literal, lowercase kebab-case that says
-what it does. The Apps in use are listed under `apps` in `vocabulary.json`.
-
-## Exemptions
-
-The complete list is `exemptions` in `vocabulary.json`, each entry with its
-reason. None stands today. Two kinds are possible:
-
-- **A recorded name.** A `workflow-name` exemption carries an `expectedName`,
-  and only that exact value passes: neither the stem's Title Case form nor
-  anything else does.
-- **Pending renames.** A `workflow-filename` exemption lets a repository run
-  the lint enforcing before a file it cannot rename yet is renamed; the
-  entry's reason links the issue whose rename removes it, and every other rule
-  still applies to the file.
-
-GitHub's dynamic workflows (Dependabot, CodeQL default setup, Pages) need no
-entry: they have no file in `.github/workflows/`.
-
-Any other exception is added to that list with its reason, scoped to one
-repository where it applies to one.
+- Structured lane config lives at `docs/conventions/<concern>.yaml` (validated by JSON Schema) beside `docs/conventions/<concern>.md`.
+- Org GitHub Apps use literal lowercase kebab-case (`apps` in `vocabulary.json`).
+- All workflow exemptions (`workflow-name` exact `expectedName`, `workflow-filename` pending renames) live in `vocabulary.json` (`exemptions`) with reasons; GitHub dynamic workflows need none.
 
 ## Rules owned elsewhere
 
@@ -204,8 +72,7 @@ repository where it applies to one.
 
 ## naming-lint
 
-Read-only: it reports findings and sets the exit status. It never edits a
-file.
+Read-only analyzer; exit 0 clean, exit 1 blocking findings in `enforcing` mode, exit 2 invalid args/vocabulary/config.
 
 ```sh
 npm ci --prefix components/github-actions-conventions
@@ -215,68 +82,31 @@ node components/github-actions-conventions/naming-lint.mjs --root . --mode enfor
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `--root` | current directory | Repository to check |
-| `--mode` | `advisory` | `advisory` reports every finding as a warning and exits 0; `enforcing` keeps errors as errors and exits 1 when any remains |
-| `--format` | `github` when `GITHUB_ACTIONS=true`, else `text` | `github` prints workflow annotations; `json` prints `{ mode, ok, findings }` |
-| `--repository` | `$GITHUB_REPOSITORY` | `owner/name`, used to apply repository-scoped exemptions |
-| `--vocabulary` | the bundled `vocabulary.json` | Vocabulary file to check against |
+| `--mode` | `advisory` | `advisory` warns and exits 0; `enforcing` exits 1 on errors |
+| `--format` | `github` if `GITHUB_ACTIONS=true`, else `text` | `github` annotations, `text`, or `json` (`{ mode, ok, findings }`) |
+| `--repository` | `$GITHUB_REPOSITORY` | `owner/name` for repo-scoped exemptions |
+| `--vocabulary` | bundled `vocabulary.json` | Vocabulary path |
+| `--config` | `.github/naming-lint.json` (if present) | Repository config declaring `advisoryJobs` |
 
-Exit status 2 means bad arguments, or a missing or invalid vocabulary or
-vocabulary schema.
-
-It checks top-level `.github/workflows/*.yml` and `*.yaml` files and every
-directory under `.github/actions/` that holds an `action.yml` or
-`action.yaml`:
-
-| Rule | Level | Fails when |
+| Rule | Level | Trigger |
 | --- | --- | --- |
-| `workflow-filename` | error | the file stem is neither `<stage>-<function>[-<modifier>]` with a known stage and function word nor a private `_<kebab-case>` reusable workflow |
-| `workflow-name` | error | `name:` is missing or is not the stem's Title Case form (without the leading `_` for private workflows, or the recorded exception) |
-| `workflow-private-trigger` | error | a private `_<name>.yml` workflow omits `on:` or declares any trigger other than `workflow_call` |
-| `workflow-unparsable` | error | the file is not a YAML mapping |
-| `gate-ci-status` | error | `pr-require-checks` has no `ci-status` job |
-| `job-id-kebab` | error | a job id is not kebab-case |
-| `job-id-stage-word` | warning | a job id starts with a stage word but is not a known slot name |
-| `job-id-verb-first` | warning | a job id is not verb-first and is not a listed tool, engine or reserved id; whether a word is a verb cannot always be decided, so this never blocks |
-| `job-name` | `displayNameLevel` | a job has no `name:`, its name is not Title Case, the `ci-status` job is not named `CI Status`, or a `jobNameExceptions` job differs from its recorded name |
-| `step-name` | `displayNameLevel` | a step name in a workflow (including inside nested `parallel:` blocks) or composite action is not sentence case |
-| `action-directory` | error | an action directory is not kebab-case, not verb-first, an engine or a listed tool, or not a `<lane>/<unit>` pair under a slot name |
-| `action-name` | error | an action's `name:` is not its directory's Title Case form |
-| `action-unparsable` | error | an `action.yml` is not a YAML mapping |
+| `workflow-filename` | error | Stem violates `<stage>-<function>[-<modifier>]` or `_<kebab-case>` |
+| `workflow-name` | error | Missing or non-Title-Case `name:` (or mismatch with exemption) |
+| `workflow-private-trigger` | error | Private `_<name>.yml` has trigger other than `workflow_call` |
+| `workflow-unparsable` | error | Workflow is not a YAML mapping |
+| `gate-ci-status` | error | `pr-require-checks` lacks `ci-status` |
+| `gate-ci-status-needs-missing` | error | Non-advisory job in `pr-require-checks` omitted from `ci-status.needs` |
+| `gate-ci-status-needs-duplicate` | error | Duplicate job id in `ci-status.needs` |
+| `gate-ci-status-needs-unknown` | error | Unknown job id in `ci-status.needs` |
+| `gate-ci-status-aggregation` | error | `ci-status` lacks a `needs.*.result` aggregation expression |
+| `gate-ci-status-advisory-drift` | error | Declared `advisoryJobs` entry is missing from workflow or already in `ci-status.needs` |
+| `job-id-kebab` | error | Non-kebab-case job id |
+| `job-id-stage-word` | warning | Job id starts with a stage word but is not a known slot |
+| `job-id-verb-first` | warning | Job id is not verb-first or listed tool/engine/reserved id |
+| `job-name` | `displayNameLevel` | Missing/non-Title-Case job `name:` or `ci-status` not named `CI Status` |
+| `step-name` | `displayNameLevel` | Non-sentence-case step name (including inside `parallel:` blocks) |
+| `action-directory` | error | Invalid composite action directory name |
+| `action-name` | error | Action `name:` is not directory Title Case |
+| `action-unparsable` | error | `action.yml` is not a YAML mapping |
 
-`checkActivityName`, `checkJobName`, `checkStepName`, `parseSlotName` and
-`titleCaseName` are exported for tools that validate these names outside
-workflow files.
-
-### Rollout
-
-The analyzer went through the
-[enforcement rollout](../../docs/component-lifecycle.md#enforcement-rollout)
-and is enforcing; [#672](https://github.com/melodic-software/standards/issues/672)
-closed the advisory period.
-
-- **standards:** CI runs it enforcing over this repository. A blocking finding
-  fails `check-github-actions`, and so `ci-status`. The findings also go to
-  the step summary.
-- **ci-workflows:** the `check-workflow-naming` composite action wraps the
-  analyzer. Its `mode` input defaults to `enforcing`, and ci-workflows runs it
-  over its own workflows and actions as the `check-workflow-naming` lane of
-  `ci-status`.
-- **Other consumers:** adopt it by adding a job that runs
-  `melodic-software/ci-workflows/.github/actions/check-workflow-naming` and
-  aggregating that job into `ci-status`. Rename every blocking finding first.
-- **Rollback:** set the composite's `mode: advisory`, which reports every
-  finding as a warning and passes, or remove the lane.
-
-### Ownership and operation
-
-- **Owner:** the standards maintainers own the conventions, vocabulary and
-  analyzer; ci-workflows owns the `check-workflow-naming` composite; each
-  consumer owns its lane and its renames.
-- **Outcome:** every workflow, job and action in a consumer passes
-  `--mode enforcing`, so check names read `<slot> / <unit>` and `CI Status`
-  stays the only required check.
-- **Rollback:** set the consumer's composite to `mode: advisory`, or remove
-  the lane. Nothing else reads the analyzer's output.
-- **Failure behavior:** read-only over `.github/`, no network or credentials,
-  `contents: read` only. An unparsable workflow is a `workflow-unparsable`
-  finding; bad arguments or a bad vocabulary exit 2.
+Programmatic exports: `checkActivityName`, `checkJobName`, `checkStepName`, `parseSlotName`, `titleCaseName`, `lintRepository`. Consumers run it via `melodic-software/ci-workflows/.github/actions/check-workflow-naming` (`mode: advisory` to roll back).
