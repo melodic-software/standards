@@ -639,7 +639,7 @@ jobs:
         run: npm run test:bidi-unicode && npm run lint:bidi-unicode
       - name: Test shared factory glossary and repo contracts
         if: ${{ !cancelled() }}
-        run: npm run test:factory-glossary && npm run test:repo-contracts && npm run lint:repo-contracts
+        run: npm run test:factory-glossary && npm run lint:factory-glossary && npm run test:repo-contracts && npm run lint:repo-contracts
       - name: Test and observe inline run budget
         if: ${{ !cancelled() }}
         run: npm run test:inline-run-budget && npm run lint:inline-run-budget

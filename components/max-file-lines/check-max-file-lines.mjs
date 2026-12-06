@@ -1,11 +1,21 @@
 #!/usr/bin/env node
 
 import { execFileSync } from "node:child_process";
-import { lstat, readdir, readFile } from "node:fs/promises";
+import { lstat, readdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+
+import {
+  detectGitRenames,
+  formatConfigJson,
+  parseTransferSpec,
+  shrinkRatchets,
+  transferRatchet,
+} from "./ratchet-ops.mjs";
+
+export { detectGitRenames, parseTransferSpec, shrinkRatchets, transferRatchet };
 
 const MODULE_DIRECTORY = import.meta.dirname;
 export const DEFAULT_POLICY_PATH = path.join(MODULE_DIRECTORY, "policy.json");
@@ -299,13 +309,34 @@ function resolveEffectiveCap(rel, defaultCap, compiledOverrides) {
   return { limit, source };
 }
 
-export function checkRatchetMonotonicity({ currentRatchets, baseRatchets }) {
+export function checkRatchetMonotonicity({ currentRatchets, baseRatchets, renames = new Map() }) {
   const findings = [];
+  const claimedSources = new Set();
   const currentKeys = Object.keys(currentRatchets).sort((a, b) => a.localeCompare(b));
   for (const file of currentKeys) {
     const current = currentRatchets[file];
     const previous = baseRatchets[file];
     if (!previous) {
+      const renamedFrom = renames.get(file);
+      const sourceRatchet =
+        renamedFrom &&
+        !Object.hasOwn(currentRatchets, renamedFrom) &&
+        !claimedSources.has(renamedFrom)
+          ? baseRatchets[renamedFrom]
+          : null;
+      if (sourceRatchet) {
+        claimedSources.add(renamedFrom);
+        if (current.maxLines > sourceRatchet.maxLines) {
+          findings.push({
+            rule: "max-file-lines-ratchet-grew",
+            file,
+            actual: current.maxLines,
+            limit: sourceRatchet.maxLines,
+            message: `${file} (renamed from ${renamedFrom}) ratchet grew from ${sourceRatchet.maxLines} to ${current.maxLines}. Ratchet baselines may only decrease.`,
+          });
+        }
+        continue;
+      }
       findings.push({
         rule: "max-file-lines-ratchet-added",
         file,
@@ -533,10 +564,12 @@ export async function scanRepository({
         location: `${baseRef}:${configRel}`,
         policy,
       });
+      const renames = detectGitRenames(root, baseRef);
       findings.push(
         ...checkRatchetMonotonicity({
           currentRatchets: config.ratchets,
           baseRatchets: parsedBase.ratchets,
+          renames,
         }),
       );
     } else if (Object.keys(config.ratchets).length > 0) {
@@ -565,6 +598,8 @@ export function parseArguments(argv) {
       "base-config": { type: "string" },
       "base-ref": { type: "string" },
       "strict-ratchet": { default: false, type: "boolean" },
+      shrink: { default: false, type: "boolean" },
+      transfer: { type: "string" },
       mode: { default: "enforcing", type: "string" },
       json: { default: false, type: "boolean" },
     },
@@ -576,6 +611,16 @@ export function parseArguments(argv) {
   if (values["base-config"] && values["base-ref"]) {
     throw new Error("Pass at most one of --base-config or --base-ref");
   }
+  if (values.shrink && values.transfer !== undefined) {
+    throw new Error("Pass at most one of --shrink or --transfer");
+  }
+  if (
+    (values.shrink || values.transfer !== undefined) &&
+    (values["base-config"] || values["base-ref"])
+  ) {
+    throw new Error("--shrink and --transfer cannot be combined with --base-config or --base-ref");
+  }
+  const transfer = values.transfer !== undefined ? parseTransferSpec(values.transfer) : null;
   return {
     root: path.resolve(values.root),
     policyPath: path.resolve(values.policy),
@@ -584,23 +629,127 @@ export function parseArguments(argv) {
     baseConfigPath: values["base-config"] ? path.resolve(values["base-config"]) : null,
     baseRef: values["base-ref"] ?? null,
     strictRatchet: values["strict-ratchet"],
+    shrink: values.shrink,
+    transfer,
     mode: values.mode,
     json: values.json,
   };
 }
 
-async function loadOptionalConfig(root, explicitPath, policy) {
+async function readRawOptionalConfig(root, explicitPath) {
   const target = explicitPath ?? path.join(root, DEFAULT_CONFIG_REL);
   let text;
   try {
     text = await readFile(target, "utf8");
   } catch (error) {
     if (error.code === "ENOENT" && explicitPath === null) {
-      return { schemaVersion: 1, overrides: [], excludeGlobs: [], ratchets: {} };
+      return { target, exists: false, raw: { schemaVersion: 1, ratchets: {} } };
     }
     throw error;
   }
-  return validateConfig(JSON.parse(text), { location: target, policy });
+  return { target, exists: true, raw: JSON.parse(text) };
+}
+
+async function writeConfigAtomically(target, config) {
+  const tempPath = `${target}.${process.pid}.tmp`;
+  await writeFile(tempPath, formatConfigJson(config), "utf8");
+  await rename(tempPath, target);
+}
+
+async function runShrink({ args, policy, rawConfig, target, configRel }) {
+  const validated = validateConfig(rawConfig, { location: target, policy });
+  const result = await scanRepository({
+    root: args.root,
+    policy,
+    config: validated,
+    repo: args.repo,
+    configRel,
+  });
+  const shrunk = shrinkRatchets({ rawConfig, scanResult: result });
+  if (shrunk.changed) {
+    validateConfig(shrunk.nextConfig, { location: target, policy });
+    await writeConfigAtomically(target, shrunk.nextConfig);
+  }
+  if (args.json) {
+    process.stdout.write(
+      `${JSON.stringify(
+        {
+          ok: true,
+          action: "shrink",
+          changed: shrunk.changed,
+          tightened: shrunk.tightened,
+          removed: shrunk.removed,
+        },
+        null,
+        2,
+      )}\n`,
+    );
+  } else if (!shrunk.changed) {
+    process.stdout.write(`max-file-lines (shrink): ${configRel} already tight.\n`);
+  } else {
+    process.stdout.write(
+      `max-file-lines (shrink): updated ${configRel} (${shrunk.tightened.length} tightened, ${shrunk.removed.length} removed).\n`,
+    );
+  }
+}
+
+async function runTransfer({ args, policy, rawConfig, target, configRel }) {
+  const validated = validateConfig(rawConfig, { location: target, policy });
+  const { from, to } = args.transfer;
+  let targetLines = null;
+  try {
+    const destRaw = await readFile(path.join(args.root, to));
+    if (!isBinaryBuffer(destRaw)) {
+      targetLines = countLines(destRaw.toString("utf8"));
+    }
+  } catch (error) {
+    if (error.code !== "ENOENT") {
+      throw error;
+    }
+  }
+  const defaultCap = validated.defaultMaxLines ?? policy.defaultMaxLines;
+  const compiledOverrides = [
+    ...policy.overrides.filter((entry) => !entry.repo || entry.repo === args.repo),
+    ...validated.overrides,
+  ].map((entry) => ({
+    ...entry,
+    matchers: entry.globs.map(globToRegExp),
+  }));
+  const { limit: effectiveCap } = resolveEffectiveCap(to, defaultCap, compiledOverrides);
+  const transferred = transferRatchet({
+    rawConfig,
+    from,
+    to,
+    targetLines,
+    effectiveCap,
+  });
+  validateConfig(transferred.nextConfig, { location: target, policy });
+  await writeConfigAtomically(target, transferred.nextConfig);
+  if (args.json) {
+    process.stdout.write(
+      `${JSON.stringify(
+        {
+          ok: true,
+          action: "transfer",
+          from: transferred.from,
+          to: transferred.to,
+          previousMaxLines: transferred.previousMaxLines,
+          newMaxLines: transferred.newMaxLines,
+          pruned: transferred.pruned,
+        },
+        null,
+        2,
+      )}\n`,
+    );
+  } else if (transferred.pruned) {
+    process.stdout.write(
+      `max-file-lines (transfer): ${from} -> ${to} fits within cap (${effectiveCap}); removed ratchet from ${configRel}.\n`,
+    );
+  } else {
+    process.stdout.write(
+      `max-file-lines (transfer): moved ratchet ${from} -> ${to} (maxLines ${transferred.newMaxLines}) in ${configRel}.\n`,
+    );
+  }
 }
 
 async function main() {
@@ -610,16 +759,27 @@ async function main() {
       JSON.parse(await readFile(args.policyPath, "utf8")),
       args.policyPath,
     );
-    const config = await loadOptionalConfig(args.root, args.configPath, policy);
+    const { target, raw: rawConfig } = await readRawOptionalConfig(args.root, args.configPath);
+    const configRel = args.configPath
+      ? path.relative(args.root, args.configPath).split(path.sep).join("/")
+      : DEFAULT_CONFIG_REL;
+
+    if (args.shrink) {
+      await runShrink({ args, policy, rawConfig, target, configRel });
+      return;
+    }
+    if (args.transfer) {
+      await runTransfer({ args, policy, rawConfig, target, configRel });
+      return;
+    }
+
+    const config = validateConfig(rawConfig, { location: target, policy });
     const baseConfig = args.baseConfigPath
       ? validateConfig(JSON.parse(await readFile(args.baseConfigPath, "utf8")), {
           location: args.baseConfigPath,
           policy,
         })
       : null;
-    const configRel = args.configPath
-      ? path.relative(args.root, args.configPath).split(path.sep).join("/")
-      : DEFAULT_CONFIG_REL;
     const result = await scanRepository({
       root: args.root,
       policy,

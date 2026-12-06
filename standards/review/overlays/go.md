@@ -1,7 +1,7 @@
 # Go review overlay
 
 Stack-specific review bars for Go. The mechanically enforced posture is owned
-by the [`go-analysis`](../../../components/go-analysis/) component; this overlay
+by the [`go-analysis`](https://github.com/melodic-software/standards/tree/main/components/go-analysis) component; this overlay
 covers reasoning-tier judgments the official toolchain and the exact
 golangci-lint analyzer set cannot fully decide. Severity labels are defined in
 [../README.md](../README.md).

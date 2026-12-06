@@ -12,7 +12,10 @@ import {
   DEFAULT_CONFIG_REL,
   DEFAULT_POLICY_PATH,
   parseArguments,
+  parseTransferSpec,
   scanRepository,
+  shrinkRatchets,
+  transferRatchet,
   validateConfig,
   validatePolicy,
 } from "./check-max-file-lines.mjs";
@@ -478,4 +481,283 @@ test("config validation fails closed on loosening org cap, missing reasons, or i
     () => parseArguments(["--base-config", "a.json", "--base-ref", "origin/main"]),
     /at most one/,
   );
+  assert.throws(() => parseArguments(["--shrink", "--transfer", "a.mjs=b.mjs"]), /at most one/);
+  assert.throws(
+    () => parseArguments(["--shrink", "--base-ref", "origin/main"]),
+    /cannot be combined/,
+  );
+  assert.throws(() => parseTransferSpec("no-equals"), /form <from>=<to>/);
+  assert.throws(() => parseTransferSpec("a.mjs=a.mjs"), /must differ/);
+  assert.throws(() => parseTransferSpec("../a.mjs=b.mjs"), /repository-relative/);
+});
+
+test("CLI --shrink tightens shrunk ratchets and prunes obsolete and stale entries", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "max-file-lines-shrink-"));
+  try {
+    await mkdir(path.join(root, ".github"), { recursive: true });
+    await mkdir(path.join(root, "src"), { recursive: true });
+    await writeFile(path.join(root, "src", "shrunk.mjs"), makeLines(1150));
+    await writeFile(path.join(root, "src", "fixed.mjs"), makeLines(850));
+    const configPath = path.join(root, ".github", "max-file-lines.json");
+    await writeFile(
+      configPath,
+      JSON.stringify(
+        {
+          schemaVersion: 1,
+          ratchets: {
+            "src/shrunk.mjs": { maxLines: 1300, reason: "Legacy module." },
+            "src/fixed.mjs": { maxLines: 1200, reason: "Now below cap." },
+            "src/deleted.mjs": { maxLines: 1100, reason: "Deleted file." },
+          },
+        },
+        null,
+        2,
+      ),
+    );
+
+    const checker = path.join(MODULE_DIRECTORY, "check-max-file-lines.mjs");
+    const output = JSON.parse(
+      execFileSync(process.execPath, [checker, "--root", root, "--shrink", "--json"], {
+        encoding: "utf8",
+      }),
+    );
+    assert.equal(output.ok, true);
+    assert.equal(output.action, "shrink");
+    assert.equal(output.changed, true);
+    assert.deepEqual(output.tightened, [{ file: "src/shrunk.mjs", from: 1300, to: 1150 }]);
+    assert.deepEqual(output.removed.map((entry) => entry.file).sort(), [
+      "src/deleted.mjs",
+      "src/fixed.mjs",
+    ]);
+
+    const updated = JSON.parse(await readFile(configPath, "utf8"));
+    assert.deepEqual(updated.ratchets, {
+      "src/shrunk.mjs": { maxLines: 1150, reason: "Legacy module." },
+    });
+
+    const repeat = shrinkRatchets({
+      rawConfig: updated,
+      scanResult: await scanRepository({
+        root,
+        policy: POLICY,
+        config: validateConfig(updated, { policy: POLICY }),
+        useGit: false,
+      }),
+    });
+    assert.equal(repeat.changed, false);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("CLI --transfer moves ratchets cleanly, tightens to target lines, and prunes when within cap", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "max-file-lines-transfer-"));
+  try {
+    await mkdir(path.join(root, ".github"), { recursive: true });
+    await mkdir(path.join(root, "src"), { recursive: true });
+    await writeFile(path.join(root, "src", "renamed.mjs"), makeLines(1120));
+    await writeFile(path.join(root, "src", "small.mjs"), makeLines(400));
+    const configPath = path.join(root, ".github", "max-file-lines.json");
+    await writeFile(
+      configPath,
+      JSON.stringify(
+        {
+          schemaVersion: 1,
+          ratchets: {
+            "src/legacy.mjs": { maxLines: 1250, reason: "Pending split." },
+            "src/other.mjs": { maxLines: 1180, reason: "Pending split." },
+          },
+        },
+        null,
+        2,
+      ),
+    );
+
+    const checker = path.join(MODULE_DIRECTORY, "check-max-file-lines.mjs");
+    const moved = JSON.parse(
+      execFileSync(
+        process.execPath,
+        [checker, "--root", root, "--transfer", "src/legacy.mjs=src/renamed.mjs", "--json"],
+        { encoding: "utf8" },
+      ),
+    );
+    assert.equal(moved.ok, true);
+    assert.equal(moved.action, "transfer");
+    assert.equal(moved.previousMaxLines, 1250);
+    assert.equal(moved.newMaxLines, 1120);
+    assert.equal(moved.pruned, false);
+
+    const pruned = JSON.parse(
+      execFileSync(
+        process.execPath,
+        [checker, "--root", root, "--transfer", "src/other.mjs=src/small.mjs", "--json"],
+        { encoding: "utf8" },
+      ),
+    );
+    assert.equal(pruned.ok, true);
+    assert.equal(pruned.pruned, true);
+    assert.equal(pruned.newMaxLines, null);
+
+    const updated = JSON.parse(await readFile(configPath, "utf8"));
+    assert.deepEqual(updated.ratchets, {
+      "src/renamed.mjs": { maxLines: 1120, reason: "Pending split." },
+    });
+
+    assert.throws(
+      () =>
+        transferRatchet({
+          rawConfig: updated,
+          from: "src/missing.mjs",
+          to: "src/target.mjs",
+        }),
+      /not present in ratchets/,
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("CLI --transfer passes --base-ref monotonicity for git-verified renames and rejects growth or unrenamed additions", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "max-file-lines-transfer-git-"));
+  const git = (...args) =>
+    execFileSync("git", ["-C", root, "-c", "commit.gpgsign=false", ...args], {
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        GIT_AUTHOR_NAME: "Test",
+        GIT_AUTHOR_EMAIL: "test@example.com",
+        GIT_COMMITTER_NAME: "Test",
+        GIT_COMMITTER_EMAIL: "test@example.com",
+      },
+    });
+  try {
+    git("init", "-q");
+    await mkdir(path.join(root, ".github"), { recursive: true });
+    await mkdir(path.join(root, "src"), { recursive: true });
+    await writeFile(path.join(root, "src", "legacy.mjs"), makeLines(1200, "legacy"));
+    const configPath = path.join(root, ".github", "max-file-lines.json");
+    await writeFile(
+      configPath,
+      JSON.stringify(
+        {
+          schemaVersion: 1,
+          ratchets: {
+            "src/legacy.mjs": { maxLines: 1200, reason: "Legacy module." },
+          },
+        },
+        null,
+        2,
+      ),
+    );
+    git("add", ".");
+    git("commit", "-q", "-m", "base");
+    const baseSha = git("rev-parse", "HEAD").trim();
+
+    git("mv", "src/legacy.mjs", "src/renamed.mjs");
+    await writeFile(path.join(root, "src", "renamed.mjs"), makeLines(1100, "legacy"));
+
+    const checker = path.join(MODULE_DIRECTORY, "check-max-file-lines.mjs");
+    const moved = JSON.parse(
+      execFileSync(
+        process.execPath,
+        [checker, "--root", root, "--transfer", "src/legacy.mjs=src/renamed.mjs", "--json"],
+        { encoding: "utf8" },
+      ),
+    );
+    assert.equal(moved.ok, true);
+    assert.equal(moved.newMaxLines, 1100);
+
+    git("add", ".");
+    git("commit", "-q", "-m", "rename and shrink");
+
+    const passCheck = JSON.parse(
+      execFileSync(process.execPath, [checker, "--root", root, "--base-ref", baseSha, "--json"], {
+        encoding: "utf8",
+      }),
+    );
+    assert.equal(passCheck.ok, true, JSON.stringify(passCheck.findings));
+    assert.deepEqual(passCheck.findings, []);
+
+    await writeFile(path.join(root, "src", "renamed.mjs"), makeLines(1250, "legacy"));
+    await writeFile(
+      configPath,
+      JSON.stringify(
+        {
+          schemaVersion: 1,
+          ratchets: {
+            "src/renamed.mjs": { maxLines: 1250, reason: "Legacy module." },
+          },
+        },
+        null,
+        2,
+      ),
+    );
+    let grewPayload = null;
+    try {
+      execFileSync(process.execPath, [checker, "--root", root, "--base-ref", baseSha, "--json"], {
+        encoding: "utf8",
+      });
+    } catch (error) {
+      assert.equal(error.status, 1);
+      grewPayload = JSON.parse(error.stdout);
+    }
+    assert.ok(grewPayload, "growing a renamed ratchet must exit 1");
+    assert.ok(
+      grewPayload.findings.some(
+        (item) =>
+          item.rule === "max-file-lines-ratchet-grew" &&
+          item.file === "src/renamed.mjs" &&
+          item.message.includes("src/legacy.mjs"),
+      ),
+    );
+
+    await writeFile(path.join(root, "src", "renamed.mjs"), makeLines(1100, "legacy"));
+    await writeFile(path.join(root, "src", "brand-new.mjs"), makeLines(1150, "newfile"));
+    await writeFile(
+      configPath,
+      JSON.stringify(
+        {
+          schemaVersion: 1,
+          ratchets: {
+            "src/brand-new.mjs": { maxLines: 1150, reason: "Unrelated new file." },
+            "src/renamed.mjs": { maxLines: 1100, reason: "Legacy module." },
+          },
+        },
+        null,
+        2,
+      ),
+    );
+    git("add", "src/brand-new.mjs");
+    let addedPayload = null;
+    try {
+      execFileSync(process.execPath, [checker, "--root", root, "--base-ref", baseSha, "--json"], {
+        encoding: "utf8",
+      });
+    } catch (error) {
+      assert.equal(error.status, 1);
+      addedPayload = JSON.parse(error.stdout);
+    }
+    assert.ok(addedPayload, "unrenamed new ratchet must exit 1");
+    assert.ok(
+      addedPayload.findings.some(
+        (item) => item.rule === "max-file-lines-ratchet-added" && item.file === "src/brand-new.mjs",
+      ),
+    );
+
+    const duplicateFindings = checkRatchetMonotonicity({
+      currentRatchets: {
+        "src/legacy.mjs": { maxLines: 1200, reason: "Kept." },
+        "src/renamed.mjs": { maxLines: 1100, reason: "Copied." },
+      },
+      baseRatchets: {
+        "src/legacy.mjs": { maxLines: 1200, reason: "Base." },
+      },
+      renames: new Map([["src/renamed.mjs", "src/legacy.mjs"]]),
+    });
+    assert.equal(duplicateFindings.length, 1);
+    assert.equal(duplicateFindings[0].rule, "max-file-lines-ratchet-added");
+    assert.equal(duplicateFindings[0].file, "src/renamed.mjs");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });

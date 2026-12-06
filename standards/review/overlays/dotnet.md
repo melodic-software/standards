@@ -1,6 +1,6 @@
 # .NET review overlay
 
-Stack-specific review bars for .NET that the agnostic review criteria leave to an overlay. The mechanically enforced posture (analyzers, code style, formatting, banned symbols) is owned by the [`.NET analysis`](../../../components/dotnet-analysis/) component; this overlay covers only reasoning-tier judgments a build cannot make. Severity labels are defined in [../README.md](../README.md).
+Stack-specific review bars for .NET that the agnostic review criteria leave to an overlay. The mechanically enforced posture (analyzers, code style, formatting, banned symbols) is owned by the [`.NET analysis`](https://github.com/melodic-software/standards/tree/main/components/dotnet-analysis) component; this overlay covers only reasoning-tier judgments a build cannot make. Severity labels are defined in [../README.md](../README.md).
 
 ## Code quality and shape
 
