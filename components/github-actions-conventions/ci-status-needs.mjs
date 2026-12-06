@@ -1,6 +1,11 @@
 import { isMap, isScalar, isSeq } from "yaml";
 
-const NEEDS_RESULT_PATTERN = /(?<![.\w])needs\s*\.\s*\*\s*\.\s*result\b/u;
+const NEEDS_RESULT_WILDCARD = /(?<![.\w])needs\s*\.\s*\*\s*\.\s*result\b/u;
+const NEEDS_TO_JSON = /(?<![.\w])toJSON\s*\(\s*needs\s*\)/iu;
+const NEEDS_DOT_RESULT = /(?<![.\w])needs\s*\.\s*([A-Za-z_][A-Za-z0-9_-]*)\s*\.\s*result\b/gu;
+const NEEDS_BRACKET_PREFIX = /(?<![.\w])needs\s*\[\s*$/u;
+const NEEDS_BRACKET_SUFFIX = /^\s*\]\s*\.\s*result\b/u;
+const VALID_JOB_ID = /^[A-Za-z_][A-Za-z0-9_-]*$/u;
 
 function scalarText(node) {
   if (!isScalar(node) || node.value === null || node.value === undefined) {
@@ -14,10 +19,6 @@ function lineOf(lineCounter, node) {
     return 1;
   }
   return lineCounter.linePos(node.range[0]).line;
-}
-
-function stripSingleQuotedLiterals(expression) {
-  return expression.replace(/'(?:[^']|'')*'/gu, "''");
 }
 
 function extractExpressions(text) {
@@ -64,81 +65,114 @@ function extractExpressions(text) {
   return expressions;
 }
 
-function textAggregatesNeedsResult(text, { allowBareExpression = false } = {}) {
+function scanExpression(expression, state) {
+  let unquoted = "";
+  let index = 0;
+  while (index < expression.length) {
+    const ch = expression[index];
+    if (ch !== "'") {
+      unquoted += ch;
+      index += 1;
+      continue;
+    }
+    const literalStart = index + 1;
+    index += 1;
+    let literal = "";
+    while (index < expression.length) {
+      if (expression[index] === "'") {
+        if (expression[index + 1] === "'") {
+          literal += "'";
+          index += 2;
+          continue;
+        }
+        index += 1;
+        break;
+      }
+      literal += expression[index];
+      index += 1;
+    }
+    if (
+      literalStart <= expression.length &&
+      NEEDS_BRACKET_PREFIX.test(unquoted) &&
+      VALID_JOB_ID.test(literal) &&
+      NEEDS_BRACKET_SUFFIX.test(expression.slice(index))
+    ) {
+      state.referencedJobs.add(literal);
+    }
+    unquoted += "''";
+  }
+  if (NEEDS_RESULT_WILDCARD.test(unquoted) || NEEDS_TO_JSON.test(unquoted)) {
+    state.bulkCount += 1;
+  }
+  for (const match of unquoted.matchAll(NEEDS_DOT_RESULT)) {
+    state.referencedJobs.add(match[1]);
+  }
+}
+
+function scanTextForNeeds(text, state, { allowBareExpression = false } = {}) {
   if (typeof text !== "string" || !text.includes("needs")) {
-    return false;
+    return;
   }
   const expressions = extractExpressions(text);
   for (const expr of expressions) {
-    if (NEEDS_RESULT_PATTERN.test(stripSingleQuotedLiterals(expr))) {
-      return true;
-    }
+    scanExpression(expr, state);
   }
   if (allowBareExpression && expressions.length === 0) {
-    return NEEDS_RESULT_PATTERN.test(stripSingleQuotedLiterals(text));
+    scanExpression(text, state);
   }
-  return false;
 }
 
-function mappingValuesAggregate(node) {
+function scanMappingValues(node, state) {
   if (!isMap(node)) {
-    return false;
+    return;
   }
   for (const pair of node.items) {
     const value = scalarText(pair.value);
-    if (value !== undefined && textAggregatesNeedsResult(value)) {
-      return true;
+    if (value !== undefined) {
+      scanTextForNeeds(value, state);
     }
   }
-  return false;
 }
 
-function stepsAggregateNeedsResult(stepsNode) {
+function scanStepsForNeeds(stepsNode, state) {
   if (!isSeq(stepsNode)) {
-    return false;
+    return;
   }
   for (const step of stepsNode.items) {
     if (!isMap(step)) {
       continue;
     }
     const parallelBlock = step.get("parallel", true);
-    if (isSeq(parallelBlock) && stepsAggregateNeedsResult(parallelBlock)) {
-      return true;
+    if (isSeq(parallelBlock)) {
+      scanStepsForNeeds(parallelBlock, state);
     }
     const ifText = scalarText(step.get("if", true));
-    if (ifText !== undefined && textAggregatesNeedsResult(ifText, { allowBareExpression: true })) {
-      return true;
+    if (ifText !== undefined) {
+      scanTextForNeeds(ifText, state, { allowBareExpression: true });
     }
     const runText = scalarText(step.get("run", true));
-    if (runText !== undefined && textAggregatesNeedsResult(runText)) {
-      return true;
+    if (runText !== undefined) {
+      scanTextForNeeds(runText, state);
     }
-    if (
-      mappingValuesAggregate(step.get("with", true)) ||
-      mappingValuesAggregate(step.get("env", true))
-    ) {
-      return true;
-    }
+    scanMappingValues(step.get("with", true), state);
+    scanMappingValues(step.get("env", true), state);
   }
-  return false;
 }
 
-function jobAggregatesNeedsResult(jobNode) {
+function collectJobNeedsAggregation(jobNode) {
+  const state = { bulkCount: 0, referencedJobs: new Set() };
   if (!isMap(jobNode)) {
-    return false;
+    return { hasBulkAggregation: false, referencedJobs: state.referencedJobs };
   }
   const ifText = scalarText(jobNode.get("if", true));
-  if (ifText !== undefined && textAggregatesNeedsResult(ifText, { allowBareExpression: true })) {
-    return true;
+  if (ifText !== undefined) {
+    scanTextForNeeds(ifText, state, { allowBareExpression: true });
   }
-  if (
-    mappingValuesAggregate(jobNode.get("env", true)) ||
-    mappingValuesAggregate(jobNode.get("outputs", true)) ||
-    mappingValuesAggregate(jobNode.get("with", true))
-  ) {
-    return true;
-  }
-  return stepsAggregateNeedsResult(jobNode.get("steps", true));
+  scanMappingValues(jobNode.get("env", true), state);
+  scanMappingValues(jobNode.get("outputs", true), state);
+  scanMappingValues(jobNode.get("with", true), state);
+  scanStepsForNeeds(jobNode.get("steps", true), state);
+  return { hasBulkAggregation: state.bulkCount > 0, referencedJobs: state.referencedJobs };
 }
 
 function extractNeedsEntries(needsNode, lineCounter) {
@@ -269,14 +303,24 @@ export function checkCiStatusNeeds({
     }
   }
 
-  if (requiredSiblings.length > 0 && !jobAggregatesNeedsResult(ciStatusJob)) {
-    findings.push({
-      level: "error",
-      rule: "gate-ci-status-aggregation",
-      file,
-      line: ciStatusLine,
-      message: `\`${reservedJobId}\` must aggregate \`needs.*.result\` (for example \`join(needs.*.result, ' ')\`)`,
-    });
+  if (requiredSiblings.length > 0) {
+    const aggregation = collectJobNeedsAggregation(ciStatusJob);
+    if (!aggregation.hasBulkAggregation) {
+      const missingResults = requiredSiblings.filter((id) => !aggregation.referencedJobs.has(id));
+      if (missingResults.length > 0) {
+        const detail =
+          aggregation.referencedJobs.size > 0
+            ? ` (missing explicit result aggregation for: ${missingResults.map((id) => `\`${id}\``).join(", ")})`
+            : "";
+        findings.push({
+          level: "error",
+          rule: "gate-ci-status-aggregation",
+          file,
+          line: ciStatusLine,
+          message: `\`${reservedJobId}\` must aggregate \`needs.*.result\`, \`toJSON(needs)\`, or every needed job's \`needs.<id>.result\`${detail}`,
+        });
+      }
+    }
   }
 
   return findings;

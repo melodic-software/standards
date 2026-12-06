@@ -18,10 +18,7 @@ The section has two parts, in this order:
 Every line is a pointer. It opens with a short rule name, then links the file
 that states the rule in full; it never copies the rule's text. List only
 consequential, repository-specific rules that CI does not already enforce
-mechanically. Codex follows a link to an in-repository file outside the diff:
-a probe on the pilot repository (`melodic-software/claude-code-plugins`)
-raised a finding citing the linked file
-(`melodic-software/standards#656`, one run per arm).
+mechanically. Codex follows links to in-repository files outside the diff.
 
 ## The inherited block
 

@@ -98,7 +98,7 @@ node components/github-actions-conventions/naming-lint.mjs --root . --mode enfor
 | `gate-ci-status-needs-missing` | error | Non-advisory job in `pr-require-checks` omitted from `ci-status.needs` |
 | `gate-ci-status-needs-duplicate` | error | Duplicate job id in `ci-status.needs` |
 | `gate-ci-status-needs-unknown` | error | Unknown job id in `ci-status.needs` |
-| `gate-ci-status-aggregation` | error | `ci-status` lacks a `needs.*.result` aggregation expression |
+| `gate-ci-status-aggregation` | error | `ci-status` lacks `needs.*.result`, `toJSON(needs)`, or per-job `needs.<id>.result` for every required sibling |
 | `gate-ci-status-advisory-drift` | error | Declared `advisoryJobs` entry is missing from workflow or already in `ci-status.needs` |
 | `job-id-kebab` | error | Non-kebab-case job id |
 | `job-id-stage-word` | warning | Job id starts with a stage word but is not a known slot |
