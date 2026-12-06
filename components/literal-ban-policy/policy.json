@@ -20,7 +20,7 @@
     {
       "id": "workflow-shell-sleep",
       "target": "content",
-      "pattern": "(?:^|[;&|]\\s*|\\s)sleep\\s+\\d+",
+      "pattern": "(?:^|[;&|]\\s*|\\s)sleep\\s+(?:--\\s+)?['\"]?(?:\\d|\\$|`|infinity\\b)",
       "flags": "",
       "pathGlobs": [".github/workflows/*.yml", ".github/workflows/*.yaml"],
       "message": "Shell `sleep` polling detected inside a workflow file.",

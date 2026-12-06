@@ -123,3 +123,49 @@ jobs:
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("workflow-shell-sleep catches variable, arithmetic, quoted, and infinity forms without prose false positives", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "literal-ban-sleep-"));
+  try {
+    await mkdir(path.join(root, ".github", "workflows"), { recursive: true });
+    await writeFile(
+      path.join(root, ".github", "workflows", "sleep-cases.yml"),
+      `name: Avoid sleep in workflows
+on: workflow_dispatch
+jobs:
+  check:
+    name: Replace shell sleep loops with event triggers
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Non-matching prose and identifiers
+        run: |
+          # sleep "$COMMENTED_VAR"
+          echo "workflow-shell-sleep"
+          python3 -c 'import time; time.sleep(1)'
+          sleep_seconds=5
+          # literal-ban: allow workflow-shell-sleep bounded single backoff
+          sleep "$ALLOWED_DELAY"
+      - name: Disallowed shell sleep invocations
+        run: |
+          sleep "$((10#$SETTLE_SECONDS))"
+          sleep $((attempt * 5))
+          sleep "$VAR"
+          sleep "\${DELAY}"
+          sleep $WAIT
+          sleep '10s'
+          sleep -- "$SECONDS"
+          sleep infinity
+          cmd && sleep \`cat wait.txt\`
+`,
+    );
+
+    const { findings } = await scanRepository({ root, policy: POLICY, useGit: false });
+    const sleepFindings = findings.filter((item) => item.rule === "workflow-shell-sleep");
+    assert.deepEqual(
+      sleepFindings.map((item) => item.line),
+      [18, 19, 20, 21, 22, 23, 24, 25, 26],
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

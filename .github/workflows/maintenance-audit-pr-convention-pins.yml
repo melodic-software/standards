@@ -3,6 +3,16 @@ name: Maintenance Audit PR Convention Pins
 on:
   push:
     branches: [main]
+    paths:
+      - .github/workflows/maintenance-audit-pr-convention-pins.yml
+      - .node-version
+      - components/pr-convention-policy/**
+      - "!components/pr-convention-policy/**/*.md"
+      - "!components/pr-convention-policy/**/*.test.mjs"
+      - "!components/pr-convention-policy/fixtures/**"
+      - components/runner-policy/package-lock.json
+      - components/runner-policy/package.json
+      - components/runner-policy/policy-input.mjs
   workflow_dispatch:
   schedule:
     - cron: "29 7 * * 3"

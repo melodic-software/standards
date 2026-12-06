@@ -3,6 +3,55 @@ name: Maintenance Sync Standards
 on:
   push:
     branches: [main]
+    paths:
+      - .editorconfig
+      - .gitattributes
+      - .github/workflows/maintenance-sync-standards.yml
+      - .golangci.yml
+      - .node-version
+      - PSScriptAnalyzerSettings.psd1
+      - components/biome/biome-complexity.json
+      - components/biome/biome.json
+      - components/claude-permissions/claude-permissions.json
+      - components/claude-settings/targets/**
+      - components/cloud-bootstrap/cloud-bootstrap.sh
+      - components/cloud-environment/pages-publish
+      - components/comment-hygiene/comment-hygiene-patterns.sh
+      - components/comment-policy/comment-policy.org.yaml
+      - components/commit-convention/commit-convention.yml
+      - components/dependabot-automerge/dependabot-automerge-fleet.yml
+      - components/dependabot-automerge/dependabot-automerge.yml
+      - components/dotnet-analysis/Directory.Build.props
+      - components/dotnet-analysis/dotnet.globalconfig
+      - components/go-analysis/golangci-complexity.yml
+      - components/issue-body-contract/contract.json
+      - components/issue-body-contract/forms/**
+      - components/lefthook-dotnet/dotnet-format-staged.mjs
+      - components/lefthook-dotnet/lefthook.yml
+      - components/lefthook-powershell/lefthook.yml
+      - components/lefthook-powershell/psscriptanalyzer-staged.ps1
+      - components/lefthook-powershell/psscriptanalyzer-target.ps1
+      - components/lefthook-python/lefthook.yml
+      - components/lychee-online/targets/**
+      - components/managed-files-guard/managed-files-guard-fleet.yml
+      - components/managed-files-guard/managed-files-guard.yml
+      - components/markdownlint/home/.markdownlint-cli2.jsonc
+      - components/mcp-launcher/dispatch.js
+      - components/mcp-launcher/launcher.js
+      - components/path-detection/machine-path-patterns.sh
+      - components/pr-convention-policy/PULL_REQUEST_TEMPLATE.md
+      - components/ruff/ruff-complexity.toml
+      - components/tsconfig/tsconfig.json
+      - distribution/package-lock.json
+      - distribution/package.json
+      - distribution/sync-manifest.mjs
+      - distribution/sync-manifest.schema.json
+      - distribution/sync-manifest.sh
+      - distribution/sync-manifest.yml
+      - distribution/validate-sync-manifest.mjs
+      - docs/adr/README.md
+      - docs/adr/adr-template.md
+      - ruff.toml
   workflow_dispatch:
     inputs:
       dry-run:
@@ -21,33 +70,13 @@ on:
 permissions:
   contents: read
 
-jobs:
-  # A group holds one pending run and a newer push replaces it, so a burst yields one sync:
-  # https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency
-  collect-merge-burst:
-    name: Collect Merge Burst
-    if: ${{ github.event_name == 'push' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 75
-    permissions: {}
-    concurrency:
-      group: standards-sync-settle
-      cancel-in-progress: false
-    steps:
-      - name: Wait for the push burst to settle
-        env:
-          SETTLE_SECONDS: ${{ vars.STANDARDS_SYNC_SETTLE_SECONDS || 600 }}
-        run: |
-          if ! [[ "$SETTLE_SECONDS" =~ ^[0-9]+$ ]] || (( ${#SETTLE_SECONDS} > 4 || 10#$SETTLE_SECONDS > 3600 )); then
-            echo "::error::STANDARDS_SYNC_SETTLE_SECONDS must be an integer from 0 to 3600, got '$SETTLE_SECONDS'"
-            exit 1
-          fi
-          sleep "$((10#$SETTLE_SECONDS))"
+concurrency:
+  group: ${{ github.workflow }}-${{ inputs.dry-run && 'dry-run' || 'apply' }}
+  cancel-in-progress: false
 
+jobs:
   maintenance-sync-standards:
     name: Maintenance Sync Standards
-    needs: collect-merge-burst
-    if: ${{ !cancelled() && (needs.collect-merge-burst.result == 'success' || needs.collect-merge-burst.result == 'skipped') }}
     uses: melodic-software/ci-workflows/.github/workflows/maintenance-sync-standards.yml@main
     with:
       runner: ubuntu-24.04
