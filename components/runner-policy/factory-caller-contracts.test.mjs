@@ -350,7 +350,7 @@ test("factory-pr-pipeline.yml accepts decoupled same-repo guards and FACTORY_LAN
 
   const conditions = [
     [
-      "decoupled same-repo and non-draft guard without CLAUDE_LANES_DISABLED",
+      "decoupled same-repo and non-draft guard",
       "github.event.pull_request.head.repo.full_name == github.repository && !github.event.pull_request.draft",
     ],
     [
