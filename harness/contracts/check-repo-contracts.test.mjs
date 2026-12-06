@@ -1,0 +1,155 @@
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+
+import {
+  checkAdrFormatContract,
+  checkComponentStructureAndPins,
+  checkDependabotLockfileCoverage,
+  checkMaintenanceWorkflowIssuePolicy,
+  checkStandardsIndexContract,
+  scanRepoContracts,
+} from "./check-repo-contracts.mjs";
+
+const REPO_ROOT = path.resolve(import.meta.dirname, "../..");
+
+async function withTempRepo(fn) {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "repo-contracts-"));
+  try {
+    await fn(dir);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+test("maintenance workflow issue-filing policy allows fleet sweep and rejects other maintenance workflows", async () => {
+  await withTempRepo(async (dir) => {
+    const wfDir = path.join(dir, ".github/workflows");
+    await mkdir(wfDir, { recursive: true });
+    await writeFile(
+      path.join(wfDir, "maintenance-audit-fleet.yml"),
+      "permissions:\n  issues: write\n",
+    );
+    await writeFile(
+      path.join(wfDir, "maintenance-sync-standards.yml"),
+      "permissions:\n  contents: read\n",
+    );
+    assert.deepEqual(await checkMaintenanceWorkflowIssuePolicy(dir), []);
+
+    await writeFile(
+      path.join(wfDir, "maintenance-audit-other.yml"),
+      "permissions:\n  issues: write\n",
+    );
+    const findings = await checkMaintenanceWorkflowIssuePolicy(dir);
+    assert.equal(findings.length, 1);
+    assert.equal(findings[0].rule, "maintenance-no-issue-filing");
+    assert.equal(findings[0].file, ".github/workflows/maintenance-audit-other.yml");
+  });
+});
+
+test("standards index contract requires existing files and absolute links only", async () => {
+  await withTempRepo(async (dir) => {
+    await mkdir(path.join(dir, "standards/engineering"), { recursive: true });
+    await writeFile(
+      path.join(dir, "standards/README.md"),
+      [
+        "## Standards index",
+        "",
+        "| Surface | Applies when | File |",
+        "|---|---|---|",
+        "| sample | testing | engineering/sample.md |",
+        "| missing | missing | engineering/missing.md |",
+      ].join("\n"),
+    );
+    await writeFile(
+      path.join(dir, "standards/engineering/sample.md"),
+      [
+        "# Sample",
+        "",
+        "Valid [absolute](https://example.com/doc) and [anchor](#section).",
+        "Broken [relative](../process/other.md).",
+        "```md",
+        "[ignored-in-fence](../ignored.md)",
+        "```",
+      ].join("\n"),
+    );
+    const findings = await checkStandardsIndexContract(dir);
+    assert.deepEqual(
+      findings.map((f) => f.rule).sort((a, b) => a.localeCompare(b)),
+      ["standards-index-missing-file", "standards-index-relative-link"],
+    );
+  });
+});
+
+test("ADR format contract validates filename, unique numbering, H1, and status", async () => {
+  await withTempRepo(async (dir) => {
+    const adrDir = path.join(dir, "docs/adr");
+    await mkdir(adrDir, { recursive: true });
+    await writeFile(
+      path.join(adrDir, "0001-first-choice.md"),
+      "# First choice\n\n- Status: accepted\n",
+    );
+    await writeFile(
+      path.join(adrDir, "0002-bad-heading.md"),
+      "# 0002 repeats number\n\n- Status: unknown\n",
+    );
+    await writeFile(
+      path.join(adrDir, "0001-dup.md"),
+      "# Duplicate number\n\n- Status: superseded by [ADR-9999](9999-missing.md)\n",
+    );
+    await writeFile(path.join(adrDir, "bad-name.md"), "# Bad\n\n- Status: proposed\n");
+
+    const findings = await checkAdrFormatContract(dir);
+    const rules = findings.map((f) => f.rule).sort((a, b) => a.localeCompare(b));
+    assert.deepEqual(rules, [
+      "adr-duplicate-number",
+      "adr-filename",
+      "adr-h1-repeats-number",
+      "adr-invalid-status",
+      "adr-missing-superseding-target",
+    ]);
+  });
+});
+
+test("Dependabot coverage flags package-lock.json roots missing from .github/dependabot.yml", async () => {
+  await withTempRepo(async (dir) => {
+    await mkdir(path.join(dir, ".github"), { recursive: true });
+    await mkdir(path.join(dir, "components/alpha"), { recursive: true });
+    await writeFile(
+      path.join(dir, ".github/dependabot.yml"),
+      "version: 2\nupdates:\n  - package-ecosystem: npm\n    directory: /\n",
+    );
+    await writeFile(path.join(dir, "package-lock.json"), "{}");
+    await writeFile(path.join(dir, "components/alpha/package-lock.json"), "{}");
+
+    const findings = await checkDependabotLockfileCoverage(dir, { useGit: false });
+    assert.equal(findings.length, 1);
+    assert.equal(findings[0].rule, "dependabot-missing-npm-root");
+    assert.match(findings[0].message, /\/components\/alpha/);
+  });
+});
+
+test("component structure and pin check catches missing README and stale package.json pin", async () => {
+  await withTempRepo(async (dir) => {
+    await mkdir(path.join(dir, "components/alpha"), { recursive: true });
+    await mkdir(path.join(dir, "components/beta"), { recursive: true });
+    await writeFile(
+      path.join(dir, "components/alpha/package.json"),
+      JSON.stringify({ dependencies: { yaml: "2.9.1" } }),
+    );
+    await writeFile(path.join(dir, "components/alpha/README.md"), "Pins yaml@2.9.0.\n");
+
+    const findings = await checkComponentStructureAndPins(dir);
+    assert.deepEqual(
+      findings.map((f) => f.rule).sort((a, b) => a.localeCompare(b)),
+      ["component-missing-readme", "component-readme-stale-pin"],
+    );
+  });
+});
+
+test("repository passes all repo-contracts checks", async () => {
+  const findings = await scanRepoContracts({ root: REPO_ROOT });
+  assert.deepEqual(findings, []);
+});

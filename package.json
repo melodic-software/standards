@@ -16,7 +16,9 @@
   },
   "scripts": {
     "prepare": "lefthook install",
+    "install:deps": "node harness/scripts/install-deps.mjs",
     "lint:md": "markdownlint-cli2 --config .markdownlint-cli2.jsonc \"**/*.md\" \"!components/**/fixtures/bad/**\" \"!.work/**\"",
+    "lint:repo-contracts": "node harness/contracts/check-repo-contracts.mjs --root .",
     "lint:bidi-unicode": "node components/bidi-unicode/check-bidi-unicode.mjs --root .",
     "lint:context-budget": "node components/context-budget/check-context-budget.mjs --root .",
     "lint:dest-paths": "node distribution/dest-paths.mjs check",
@@ -53,6 +55,7 @@
     "test:pr-convention-policy": "node --test components/pr-convention-policy/pr-convention-policy.test.mjs",
     "test:mcp-launcher": "node --test components/mcp-launcher/launcher.test.mjs",
     "test:lefthook-dotnet": "node --test components/lefthook-dotnet/dotnet-format-staged.test.mjs",
+    "test:repo-contracts": "node --test harness/contracts/check-repo-contracts.test.mjs",
     "test:runner-policy": "node --test \"components/runner-policy/*.test.mjs\"",
     "test:workflow-callers": "node --test distribution/render-workflow-callers.test.mjs"
   },

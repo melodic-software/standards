@@ -1,0 +1,402 @@
+#!/usr/bin/env node
+
+import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { readdir, readFile } from "node:fs/promises";
+import path from "node:path";
+import process from "node:process";
+import { pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
+
+const ALLOWED_ISSUE_FILING_MAINTENANCE_WORKFLOWS = new Set(["maintenance-audit-fleet.yml"]);
+const ADR_FILENAME_PATTERN = /^(\d{4})-[a-z0-9]+(?:-[a-z0-9]+)*\.md$/;
+const ADR_STATUS_SIMPLE = new Set(["proposed", "accepted"]);
+const ADR_SUPERSEDED_PATTERN =
+  /^superseded(?:\s+\(partially\))?\s+by\s+\[ADR-(\d{4})\]\(([^)\s]+)\)(?::\s+.+)?$/;
+const ISSUE_WRITE_PATTERN = /^\s*issues\s*:\s*write\b/m;
+const ISSUE_CREATE_PATTERN = /\bgh\s+issue\s+create\b|\/repos\/[^/\s]+\/[^/\s]+\/issues\b/;
+const STANDARDS_INDEX_ROW_PATTERN = /^\|\s*([a-z0-9-]+)\s*\|\s*[^|]+\|\s*([a-z0-9/._-]+\.md)\s*\|$/;
+const MARKDOWN_LINK_PATTERN = /\[[^\]]*\]\(([^)\s]+)\)/g;
+const SEMVER_MENTION_PATTERN = /\b([a-z0-9_.-]+)@(\d+\.\d+\.\d+)\b/g;
+
+function stripFencedCodeAndInlineCode(markdown) {
+  const withoutFences = markdown.replace(
+    /(^|\n)(`{3,}|~{3,})[^\n]*\n[\s\S]*?\n\2[ \t]*(?=\n|$)/g,
+    "\n",
+  );
+  return withoutFences.replace(/`[^`\n]+`/g, "");
+}
+
+async function listDirectoryEntries(directory) {
+  if (!existsSync(directory)) {
+    return [];
+  }
+  return readdir(directory, { withFileTypes: true });
+}
+
+export async function checkMaintenanceWorkflowIssuePolicy(root) {
+  const workflowsDir = path.join(root, ".github", "workflows");
+  const entries = await listDirectoryEntries(workflowsDir);
+  const findings = [];
+
+  for (const entry of entries) {
+    if (!entry.isFile()) {
+      continue;
+    }
+    const isMaintenance =
+      entry.name.startsWith("maintenance-") &&
+      (entry.name.endsWith(".yml") || entry.name.endsWith(".yaml"));
+    if (!isMaintenance || ALLOWED_ISSUE_FILING_MAINTENANCE_WORKFLOWS.has(entry.name)) {
+      continue;
+    }
+    const rel = path.posix.join(".github/workflows", entry.name);
+    const content = await readFile(path.join(workflowsDir, entry.name), "utf8");
+    if (ISSUE_WRITE_PATTERN.test(content) || ISSUE_CREATE_PATTERN.test(content)) {
+      findings.push({
+        rule: "maintenance-no-issue-filing",
+        file: rel,
+        message: `${rel} must fail on drift without filing GitHub issues (only maintenance-audit-fleet.yml may file issues).`,
+      });
+    }
+  }
+  return findings;
+}
+
+export async function checkStandardsIndexContract(root) {
+  const standardsDir = path.join(root, "standards");
+  const indexPath = path.join(standardsDir, "README.md");
+  if (!existsSync(indexPath)) {
+    return [];
+  }
+  const findings = [];
+  const text = await readFile(indexPath, "utf8");
+  const lines = text.split(/\r?\n/);
+  const seenSurfaces = new Set();
+  const seenFiles = new Set();
+  const indexedFiles = [];
+
+  for (const line of lines) {
+    const match = STANDARDS_INDEX_ROW_PATTERN.exec(line.trim());
+    if (!match) {
+      continue;
+    }
+    const [, surface, relFile] = match;
+    if (seenSurfaces.has(surface)) {
+      findings.push({
+        rule: "standards-index-duplicate-surface",
+        file: "standards/README.md",
+        message: `Duplicate standards index surface "${surface}".`,
+      });
+    }
+    seenSurfaces.add(surface);
+
+    if (seenFiles.has(relFile)) {
+      findings.push({
+        rule: "standards-index-duplicate-file",
+        file: "standards/README.md",
+        message: `Duplicate standards index file "${relFile}".`,
+      });
+    }
+    seenFiles.add(relFile);
+    indexedFiles.push(relFile);
+  }
+
+  for (const relFile of indexedFiles) {
+    const absPath = path.join(standardsDir, relFile);
+    const repoRel = path.posix.join("standards", relFile);
+    if (!existsSync(absPath)) {
+      findings.push({
+        rule: "standards-index-missing-file",
+        file: "standards/README.md",
+        message: `Indexed standards file "${repoRel}" does not exist.`,
+      });
+      continue;
+    }
+    const stripped = stripFencedCodeAndInlineCode(await readFile(absPath, "utf8"));
+    MARKDOWN_LINK_PATTERN.lastIndex = 0;
+    let linkMatch = MARKDOWN_LINK_PATTERN.exec(stripped);
+    while (linkMatch !== null) {
+      const target = linkMatch[1];
+      const isAllowedTarget =
+        target.startsWith("http://") ||
+        target.startsWith("https://") ||
+        target.startsWith("mailto:") ||
+        target.startsWith("#");
+      if (!isAllowedTarget) {
+        findings.push({
+          rule: "standards-index-relative-link",
+          file: repoRel,
+          message: `Indexed standard "${repoRel}" contains relative link "${target}"; indexed standards are read from main outside this tree and must use absolute URLs.`,
+        });
+      }
+      linkMatch = MARKDOWN_LINK_PATTERN.exec(stripped);
+    }
+  }
+  return findings;
+}
+
+export async function checkAdrFormatContract(root) {
+  const adrDir = path.join(root, "docs", "adr");
+  const entries = await listDirectoryEntries(adrDir);
+  const findings = [];
+  const seenNumbers = new Map();
+
+  for (const entry of entries) {
+    if (!entry.isFile() || !entry.name.endsWith(".md")) {
+      continue;
+    }
+    if (entry.name === "README.md" || entry.name === "adr-template.md") {
+      continue;
+    }
+    const rel = path.posix.join("docs/adr", entry.name);
+    const nameMatch = ADR_FILENAME_PATTERN.exec(entry.name);
+    if (!nameMatch) {
+      findings.push({
+        rule: "adr-filename",
+        file: rel,
+        message: `${rel} must match NNNN-kebab-case-title.md.`,
+      });
+      continue;
+    }
+    const adrNumber = nameMatch[1];
+    if (seenNumbers.has(adrNumber)) {
+      findings.push({
+        rule: "adr-duplicate-number",
+        file: rel,
+        message: `${rel} reuses ADR number ${adrNumber} already used by ${seenNumbers.get(adrNumber)}.`,
+      });
+    } else {
+      seenNumbers.set(adrNumber, rel);
+    }
+
+    const content = await readFile(path.join(adrDir, entry.name), "utf8");
+    const lines = content.split(/\r?\n/);
+    const h1 = lines.find((line) => line.startsWith("# "));
+    if (!h1) {
+      findings.push({
+        rule: "adr-missing-h1",
+        file: rel,
+        message: `${rel} is missing a top-level H1 heading.`,
+      });
+    } else if (h1.includes(adrNumber)) {
+      findings.push({
+        rule: "adr-h1-repeats-number",
+        file: rel,
+        message: `${rel} H1 must not repeat ADR number ${adrNumber}.`,
+      });
+    }
+
+    const statusLine = lines.find((line) => line.startsWith("- Status:"));
+    if (!statusLine) {
+      findings.push({
+        rule: "adr-missing-status",
+        file: rel,
+        message: `${rel} is missing a "- Status:" line.`,
+      });
+      continue;
+    }
+    const statusValue = statusLine.slice("- Status:".length).trim();
+    if (ADR_STATUS_SIMPLE.has(statusValue)) {
+      continue;
+    }
+    const supMatch = ADR_SUPERSEDED_PATTERN.exec(statusValue);
+    if (!supMatch) {
+      findings.push({
+        rule: "adr-invalid-status",
+        file: rel,
+        message: `${rel} has invalid status "${statusValue}"; expected proposed, accepted, or "superseded by [ADR-NNNN](NNNN-title.md)".`,
+      });
+      continue;
+    }
+    const targetPath = path.join(adrDir, supMatch[2]);
+    if (!existsSync(targetPath)) {
+      findings.push({
+        rule: "adr-missing-superseding-target",
+        file: rel,
+        message: `${rel} supersedes target "${supMatch[2]}" which does not exist in docs/adr/.`,
+      });
+    }
+  }
+  return findings;
+}
+
+async function listLockfileRoots(root, { useGit = true } = {}) {
+  if (useGit) {
+    try {
+      const stdout = execFileSync("git", ["-C", root, "ls-files", "-z"], { encoding: "utf8" });
+      return stdout
+        .split("\0")
+        .filter((file) => path.posix.basename(file) === "package-lock.json")
+        .map((file) => {
+          const dir = path.posix.dirname(file);
+          return dir === "." ? "/" : `/${dir}`;
+        })
+        .sort((a, b) => a.localeCompare(b));
+    } catch {
+      return walkLockfileDirs(root);
+    }
+  }
+  return walkLockfileDirs(root);
+}
+
+async function walkLockfileDirs(root) {
+  const results = [];
+  async function walk(currentDir) {
+    const entries = await readdir(currentDir, { withFileTypes: true });
+    for (const entry of entries) {
+      if (entry.name === ".git" || entry.name === "node_modules") {
+        continue;
+      }
+      const full = path.join(currentDir, entry.name);
+      if (entry.isDirectory()) {
+        await walk(full);
+      } else if (entry.isFile() && entry.name === "package-lock.json") {
+        const relDir = path.relative(root, currentDir).split(path.sep).join("/");
+        results.push(relDir === "" ? "/" : `/${relDir}`);
+      }
+    }
+  }
+  await walk(root);
+  return results.sort((a, b) => a.localeCompare(b));
+}
+
+function parseDependabotNpmDirectories(yamlText) {
+  const directories = new Set();
+  const lines = yamlText.split(/\r?\n/);
+  let currentEcosystem = null;
+
+  for (const line of lines) {
+    const ecoMatch = /^\s*-?\s*package-ecosystem\s*:\s*["']?([^"'\s#]+)["']?/.exec(line);
+    if (ecoMatch) {
+      currentEcosystem = ecoMatch[1];
+      continue;
+    }
+    const dirMatch = /^\s*directory\s*:\s*["']?([^"'\s#]+)["']?/.exec(line);
+    if (dirMatch && currentEcosystem === "npm") {
+      directories.add(dirMatch[1]);
+    }
+  }
+  return directories;
+}
+
+export async function checkDependabotLockfileCoverage(root, { useGit = true } = {}) {
+  const dependabotPath = path.join(root, ".github", "dependabot.yml");
+  if (!existsSync(dependabotPath)) {
+    return [];
+  }
+  const npmDirectories = parseDependabotNpmDirectories(await readFile(dependabotPath, "utf8"));
+  const lockRoots = await listLockfileRoots(root, { useGit });
+  const findings = [];
+
+  for (const lockDir of lockRoots) {
+    if (!npmDirectories.has(lockDir)) {
+      findings.push({
+        rule: "dependabot-missing-npm-root",
+        file: ".github/dependabot.yml",
+        message: `Lockfile root "${lockDir}" has no matching package-ecosystem: npm entry in .github/dependabot.yml.`,
+      });
+    }
+  }
+  return findings;
+}
+
+export async function checkComponentStructureAndPins(root) {
+  const componentsDir = path.join(root, "components");
+  const entries = await listDirectoryEntries(componentsDir);
+  const findings = [];
+  const componentDirs = entries.filter((entry) => entry.isDirectory());
+
+  const readmeCount = componentDirs.filter((entry) =>
+    existsSync(path.join(componentsDir, entry.name, "README.md")),
+  ).length;
+  const checkReadmePresence = readmeCount > 0;
+
+  for (const entry of componentDirs) {
+    const dirPath = path.join(componentsDir, entry.name);
+    const readmePath = path.join(dirPath, "README.md");
+    const readmeRel = path.posix.join("components", entry.name, "README.md");
+    if (!existsSync(readmePath)) {
+      if (checkReadmePresence) {
+        findings.push({
+          rule: "component-missing-readme",
+          file: path.posix.join("components", entry.name),
+          message: `Component directory components/${entry.name}/ is missing README.md.`,
+        });
+      }
+      continue;
+    }
+
+    const pkgPath = path.join(dirPath, "package.json");
+    if (!existsSync(pkgPath)) {
+      continue;
+    }
+    const pkg = JSON.parse(await readFile(pkgPath, "utf8"));
+    const deps = { ...(pkg.dependencies ?? {}), ...(pkg.devDependencies ?? {}) };
+    const readmeText = await readFile(readmePath, "utf8");
+    SEMVER_MENTION_PATTERN.lastIndex = 0;
+    let match = SEMVER_MENTION_PATTERN.exec(readmeText);
+    while (match !== null) {
+      const [, pkgName, mentionedVersion] = match;
+      const actualVersion = deps[pkgName];
+      if (actualVersion !== undefined && actualVersion !== mentionedVersion) {
+        findings.push({
+          rule: "component-readme-stale-pin",
+          file: readmeRel,
+          message: `${readmeRel} cites ${pkgName}@${mentionedVersion} but package.json pins ${actualVersion}; reference package.json instead of hardcoding versions.`,
+        });
+      }
+      match = SEMVER_MENTION_PATTERN.exec(readmeText);
+    }
+  }
+  return findings;
+}
+
+export async function scanRepoContracts({ root, useGit = true }) {
+  const groups = await Promise.all([
+    checkMaintenanceWorkflowIssuePolicy(root),
+    checkStandardsIndexContract(root),
+    checkAdrFormatContract(root),
+    checkDependabotLockfileCoverage(root, { useGit }),
+    checkComponentStructureAndPins(root),
+  ]);
+  return groups.flat();
+}
+
+export function parseArguments(argv) {
+  const { values } = parseArgs({
+    args: argv,
+    allowPositionals: false,
+    options: {
+      root: { default: ".", type: "string" },
+      json: { default: false, type: "boolean" },
+    },
+    strict: true,
+  });
+  return { root: path.resolve(values.root), json: values.json };
+}
+
+async function main() {
+  try {
+    const { root, json } = parseArguments(process.argv.slice(2));
+    const findings = await scanRepoContracts({ root });
+    if (json) {
+      process.stdout.write(`${JSON.stringify({ ok: findings.length === 0, findings }, null, 2)}\n`);
+    } else if (findings.length === 0) {
+      process.stdout.write("repo-contracts: 0 findings.\n");
+    } else {
+      for (const item of findings) {
+        process.stderr.write(`${item.file}: ${item.rule}: ${item.message}\n`);
+      }
+    }
+    if (findings.length > 0) {
+      process.exitCode = 1;
+    }
+  } catch (error) {
+    process.stderr.write(`repo-contracts: ${error.message}\n`);
+    process.exitCode = 2;
+  }
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  await main();
+}
