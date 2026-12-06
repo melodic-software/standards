@@ -272,9 +272,10 @@ exception for a deterministic check, on this evidence from the live consumers:
 The 2026-10-08 split (ADR-0008, Revisited) changes where each half runs, not
 what it checks. The copy comparisons still block pull requests, now in the
 `check-pr-convention-copies` job. The pin comparisons left the pull request
-path: `maintenance-audit-pr-convention-pins.yml` runs them on every push to
-`main`, weekly and on dispatch, and fails that run on drift, so they gate no
-merge. Both halves run the same comparison code the run above exercised. The
+path: `maintenance-audit-pr-convention-pins.yml` runs them on pushes to `main`
+that touch the component, weekly, and on dispatch, and fails that run on drift,
+so they gate no merge. Both halves run the same comparison code the run above
+exercised. The
 pin audit needs only the token the main-only `standards-sync` environment
 mints, and its first run on `main` is its evidence for that environment.
 
