@@ -25,19 +25,26 @@ manifest_files() {
     const YAML = require("yaml");
     const fs = require("fs");
     const doc = YAML.parse(fs.readFileSync(process.argv[1], "utf8"));
-    const files = doc.components?.[process.argv[2]]?.files ?? {};
+    const component = process.argv[2];
+    const target = process.argv[3];
+    const files = doc.components?.[component]?.files ?? {};
     const [source] = Object.keys(files);
-    process.stdout.write(`${source ?? ""}\n${files[source] ?? ""}\n`);
-  ' "$1" "$2"
+    const defaultDest = files[source] ?? "";
+    const overrideDest = doc.targets?.[target]?.["dest-overrides"]?.[component]?.[source] ?? defaultDest;
+    process.stdout.write(`${source ?? ""}\n${defaultDest}\n${overrideDest}\n`);
+  ' "$1" "$2" "$3"
 }
 
-mapfile -t mapping < <(manifest_files "$manifest" "$component")
+mapfile -t mapping < <(manifest_files "$manifest" "$component" 'melodic-software/dotfiles')
 source_path="${mapping[0]:-}"
-dest_path="${mapping[1]:-}"
+default_dest_path="${mapping[1]:-}"
+dest_path="${mapping[2]:-}"
 
 assert_eq 'component maps the home config' \
   'components/markdownlint/home/.markdownlint-cli2.jsonc' "$source_path"
-assert_eq 'destination is the chezmoi dot_ source name' 'dot_markdownlint-cli2.jsonc' "$dest_path"
+assert_eq 'component default destination is tool-neutral' '.markdownlint-cli2.jsonc' "$default_dest_path"
+assert_eq 'dotfiles target overrides destination to chezmoi dot_ source name' \
+  'dot_markdownlint-cli2.jsonc' "$dest_path"
 assert_file_exists 'the mapped source exists' "$source_path"
 
 read_key() {

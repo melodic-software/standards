@@ -38,10 +38,16 @@ manifest's automated reconciliation loop.
 
 ## Ownership model
 
-Each component has one or more fixed source-to-destination mappings. All files
-in a component move together. A destination belongs to exactly one component:
-`validate` refuses a manifest in which two components name the same path or one
-path sits inside another.
+Each component has one or more fixed source-to-default-destination mappings. All
+files in a component move together. A default destination belongs to exactly one
+component: `validate` refuses a manifest in which two components name the same
+path or one path sits inside another. A target may optionally set
+`dest-overrides.<component>.<source>` to map a managed component's file to a
+target-specific path (for example chezmoi `dot_` names in `dotfiles`, or
+action-local support paths in `ci-workflows`); `validate` rejects overrides for
+non-managed components, unknown sources, no-op overrides matching the default,
+per-target destination collisions or prefix conflicts, and overlaps with any
+managed `previous-destinations`.
 
 - `managed` means this repository owns the exact downstream bytes and Git mode.
 - `locally-owned` records a deliberate repository-specific implementation or
@@ -69,10 +75,12 @@ root file or a file that lives only under `components/`; wherever it lives, the
 downstream copy is what carries the `managed` label, and this repository's own
 originals never carry an ownership label themselves.
 
-There are no layouts, per-target paths, transforms, patches, profiles, receipts,
-or generated downstream metadata. A component that needs a different
-destination or partial ownership is the wrong component boundary and must be
-split first. Per-target Claude Code `enabledPlugins` follows that rule:
+There are no transforms, patches, profiles, receipts, or generated downstream
+metadata; every managed file is copied byte-exact. Per-target `dest-overrides`
+replaces only destination paths when identical bytes must land at a
+repository-specific path (such as chezmoi `dot_` paths or action-local helpers).
+A component that needs partial ownership or different bytes must still be split.
+Per-target Claude Code `enabledPlugins` follows that rule:
 each consumer has its own exact source file under
 `components/claude-settings/targets/<repo>/settings.json` (first consumer:
 github-iac via `claude-settings-github-iac`). Shared marketplace registration

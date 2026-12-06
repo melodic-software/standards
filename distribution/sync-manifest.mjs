@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 
-import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
@@ -8,10 +7,29 @@ import { fileURLToPath } from "node:url";
 
 import { isAlias, isMap, isScalar, isSeq, parseAllDocuments } from "yaml";
 
+import {
+  canonicalGitRoot,
+  die,
+  gitToplevel,
+  lstatOrNull,
+  prefetchIndexEntries,
+  prefetchWorktreeHashes,
+  readExactIndexEntries,
+  realPath,
+  requireCommand,
+  resetIndexCache,
+  runGit,
+  trackedRegularMode,
+} from "./sync-manifest-git.mjs";
+import {
+  parseTargetDestOverrides,
+  resolveComponentFiles,
+  validateTargetEffectiveDestinations,
+} from "./sync-manifest-overrides.mjs";
+
 const DEFAULT_MANIFEST = "distribution/sync-manifest.yml";
 const NUL = String.fromCharCode(0);
 const CONTROL_RE = new RegExp(`[${NUL}-${String.fromCharCode(31)}${String.fromCharCode(127)}]`);
-const SPAWN_OPTS = { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 };
 
 const USAGE = `Usage:
   sync-manifest.sh validate [--source-root DIR] [--manifest PATH]
@@ -43,23 +61,6 @@ function usage(stream) {
   stream.write(USAGE);
 }
 
-function die(message) {
-  process.stderr.write(`error: ${message}\n`);
-  process.exit(1);
-}
-
-function runGit(args) {
-  return spawnSync("git", args, {
-    ...SPAWN_OPTS,
-    env: { ...process.env, LC_ALL: "C" },
-  });
-}
-
-function requireCommand(name) {
-  const probe = spawnSync(name, ["--version"], SPAWN_OPTS);
-  if (probe.error) die(`required command not found: ${name}`);
-}
-
 function trim(value) {
   return value.replace(/^[ \t\n\v\f\r]+/, "").replace(/[ \t\n\v\f\r]+$/, "");
 }
@@ -75,153 +76,6 @@ function isSafeRepoPath(p) {
         segment !== ".." &&
         segment.toLowerCase() !== ".git",
     );
-}
-
-function isDirectory(p) {
-  try {
-    return fs.statSync(p).isDirectory();
-  } catch {
-    return false;
-  }
-}
-
-function lstatOrNull(p) {
-  try {
-    return fs.lstatSync(p);
-  } catch {
-    return null;
-  }
-}
-
-function realPath(p) {
-  return fs.realpathSync.native ? fs.realpathSync.native(p) : fs.realpathSync(p);
-}
-
-function gitToplevel(dir) {
-  const probe = runGit(["-C", dir, "rev-parse", "--show-toplevel"]);
-  if (probe.error || probe.status !== 0) return null;
-  return probe.stdout.replace(/\r?\n$/, "");
-}
-
-function canonicalGitRoot(requested) {
-  if (!isDirectory(requested)) die(`Git root does not exist: ${requested}`);
-  const physical = realPath(requested);
-  const toplevel = gitToplevel(physical);
-  if (toplevel === null) die(`not a Git worktree: ${requested}`);
-  const gitRoot = realPath(toplevel);
-  if (physical !== gitRoot) {
-    die(`path must be the Git worktree root (got ${physical}, root is ${gitRoot})`);
-  }
-  return physical;
-}
-
-let indexCacheRoot = "";
-let indexEntryCache = new Map();
-let indexEntryLoaded = new Set();
-let worktreeHashCache = new Map();
-
-function resetIndexCache() {
-  indexCacheRoot = "";
-  indexEntryCache = new Map();
-  indexEntryLoaded = new Set();
-  worktreeHashCache = new Map();
-}
-
-function useIndexCacheRoot(root) {
-  if (indexCacheRoot === root) return;
-  resetIndexCache();
-  indexCacheRoot = root;
-}
-
-// A directory pathspec also selects its descendants, so only exact path matches are attributed.
-// https://git-scm.com/docs/gitglossary
-function prefetchIndexEntries(root, paths) {
-  if (paths.length === 0) return true;
-  useIndexCacheRoot(root);
-  const toFetch = [...new Set(paths)].filter((p) => !indexEntryLoaded.has(p));
-  for (const p of toFetch) {
-    indexEntryLoaded.add(p);
-    indexEntryCache.set(p, []);
-  }
-  if (toFetch.length === 0) return true;
-  const want = new Set(toFetch);
-  const result = runGit([
-    "-C",
-    root,
-    "--literal-pathspecs",
-    "-c",
-    "core.quotePath=false",
-    "ls-files",
-    "--stage",
-    "-z",
-    "--",
-    ...toFetch,
-  ]);
-  if (result.error || result.status !== 0) return false;
-  for (const line of result.stdout.split(NUL)) {
-    const tab = line.indexOf("\t");
-    if (tab === -1) continue;
-    const metadata = line.slice(0, tab);
-    const recorded = line.slice(tab + 1);
-    if (!want.has(recorded)) continue;
-    indexEntryCache.get(recorded).push(metadata.split(" ").filter(Boolean));
-  }
-  return true;
-}
-
-function readExactIndexEntries(root, p) {
-  if (indexCacheRoot !== root || !indexEntryLoaded.has(p)) {
-    if (!prefetchIndexEntries(root, [p])) {
-      die(`could not inspect Git index path: ${p}`);
-    }
-  }
-  return indexEntryCache.get(p) ?? [];
-}
-
-function prefetchWorktreeHashes(root, paths) {
-  if (paths.length === 0) return true;
-  useIndexCacheRoot(root);
-  const toHash = [...new Set(paths)].filter((p) => !worktreeHashCache.has(p));
-  if (toHash.length === 0) return true;
-  const result = runGit(["-C", root, "hash-object", "--no-filters", "--", ...toHash]);
-  if (result.error || result.status !== 0) return false;
-  const hashes = result.stdout.split("\n").filter((line) => line !== "");
-  if (hashes.length !== toHash.length) return false;
-  for (let i = 0; i < toHash.length; i += 1) {
-    worktreeHashCache.set(toHash[i], hashes[i]);
-  }
-  return true;
-}
-
-function assertTrackedRegularShape(root, p, purpose) {
-  const entries = readExactIndexEntries(root, p);
-  if (entries.length !== 1) {
-    die(`${purpose} must be exactly one tracked stage-0 file: ${p}`);
-  }
-  const [mode, object, stage] = entries[0];
-  if (stage !== "0") die(`${purpose} is unmerged in the Git index: ${p}`);
-  if (mode !== "100644" && mode !== "100755") {
-    die(`${purpose} must be a regular Git file (mode is ${mode}): ${p}`);
-  }
-  if (/^0+$/.test(object)) die(`${purpose} has no indexed object yet: ${p}`);
-  const stat = lstatOrNull(path.join(root, p));
-  if (!stat?.isFile() || stat.isSymbolicLink()) {
-    die(`${purpose} must exist as a non-symlink regular worktree file: ${p}`);
-  }
-  return entries[0];
-}
-
-function trackedRegularMode(root, p, purpose) {
-  const [mode, object] = assertTrackedRegularShape(root, p, purpose);
-  if (!worktreeHashCache.has(p)) prefetchWorktreeHashes(root, [p]);
-  const worktreeObject = worktreeHashCache.get(p);
-  if (worktreeObject === undefined) {
-    die(`could not hash ${purpose} worktree file: ${p}`);
-  }
-  if (worktreeObject !== object) {
-    die(`${purpose} worktree bytes differ from the indexed object: ${p}`);
-  }
-  return mode;
 }
 
 let manifestSource = "";
@@ -359,6 +213,7 @@ const requiresByComponent = new Map();
 const managedByTarget = new Map();
 const localByTarget = new Map();
 const automergeByTarget = new Map();
+const destOverridesByTarget = new Map();
 
 function stringValues(label, nodes) {
   if (!nodes.every((node) => tagOf(node) === "!!str")) die(`${label} must be strings`);
@@ -614,7 +469,12 @@ function validateManifest(sourceRoot, manifest, manifestAbs) {
   for (const item of targetsNode.items) {
     const target = deref(item.key).value;
     const { node, keys } = checkRecordShell("target", target, item.value);
-    validateRecordKeys(`target '${target}'`, "managed", ["locally-owned", "automerge"], keys);
+    validateRecordKeys(
+      `target '${target}'`,
+      "managed",
+      ["locally-owned", "automerge", "dest-overrides"],
+      keys,
+    );
 
     const managed = stringSeq(
       findMapValue(node, "managed"),
@@ -665,6 +525,38 @@ function validateManifest(sourceRoot, manifest, manifestAbs) {
     }
     managedByTarget.set(target, managed);
     localByTarget.set(target, locallyOwned);
+
+    if (keys.includes("dest-overrides")) {
+      destOverridesByTarget.set(
+        target,
+        parseTargetDestOverrides({
+          target,
+          overridesNode: findMapValue(node, "dest-overrides"),
+          managedComponents: managed,
+          componentExists,
+          filesByComponent,
+          helpers: {
+            assertSortedUnique,
+            controlRe: CONTROL_RE,
+            deref,
+            die,
+            isMapShaped,
+            isSafeRepoPath,
+            mapKeyValues,
+            tagOf,
+          },
+        }),
+      );
+    }
+
+    validateTargetEffectiveDestinations({
+      target,
+      managedComponents: managed,
+      filesByComponent,
+      previousByComponent,
+      destOverridesByTarget,
+      die,
+    });
 
     for (const component of managed) {
       for (const dependency of requiresByComponent.get(component) ?? []) {
@@ -722,7 +614,12 @@ function emitMatrix(selected) {
 
 function emitManagedMappings(target) {
   for (const component of managedByTarget.get(target)) {
-    for (const [source, destination] of filesByComponent.get(component)) {
+    for (const [source, destination] of resolveComponentFiles(
+      target,
+      component,
+      filesByComponent,
+      destOverridesByTarget,
+    )) {
       const mode = sourceModes.get(source);
       process.stdout.write(
         `- **${component}**: \`${source}\` → \`${destination}\` (mode \`${mode}\`)\n`,
@@ -734,7 +631,12 @@ function emitManagedMappings(target) {
 function emitManagedDestPaths(target) {
   const seen = new Set();
   for (const component of managedByTarget.get(target)) {
-    for (const [, destination] of filesByComponent.get(component)) {
+    for (const [, destination] of resolveComponentFiles(
+      target,
+      component,
+      filesByComponent,
+      destOverridesByTarget,
+    )) {
       seen.add(destination);
     }
   }
@@ -754,7 +656,12 @@ function emitPlan(selected) {
     process.stdout.write(`  automerge: ${automergeByTarget.get(target)}\n`);
     for (const component of managedByTarget.get(target)) {
       process.stdout.write(`  managed ${component}:\n`);
-      for (const [source, destination] of filesByComponent.get(component)) {
+      for (const [source, destination] of resolveComponentFiles(
+        target,
+        component,
+        filesByComponent,
+        destOverridesByTarget,
+      )) {
         const mode = sourceModes.get(source);
         process.stdout.write(`    ${mode} ${source} -> ${destination}\n`);
       }
@@ -849,7 +756,9 @@ function applyTarget(sourceRoot, target, targetRootRequested) {
   verifyTargetIdentity(targetRoot, target);
   const components = managedByTarget.get(target);
 
-  const mappings = components.flatMap((component) => filesByComponent.get(component));
+  const mappings = components.flatMap((component) =>
+    resolveComponentFiles(target, component, filesByComponent, destOverridesByTarget),
+  );
   const retired = retiredPaths(target);
   const indexPaths = [
     ...new Set([

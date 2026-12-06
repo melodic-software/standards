@@ -44,6 +44,8 @@ on:
       - components/tsconfig/tsconfig.json
       - distribution/package-lock.json
       - distribution/package.json
+      - distribution/sync-manifest-git.mjs
+      - distribution/sync-manifest-overrides.mjs
       - distribution/sync-manifest.mjs
       - distribution/sync-manifest.schema.json
       - distribution/sync-manifest.sh

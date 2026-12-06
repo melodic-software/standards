@@ -67,7 +67,18 @@
       "properties": {
         "managed": { "$ref": "#/$defs/componentList" },
         "locally-owned": { "$ref": "#/$defs/componentList" },
-        "automerge": { "type": "boolean" }
+        "automerge": { "type": "boolean" },
+        "dest-overrides": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": { "$ref": "#/$defs/componentName" },
+          "additionalProperties": {
+            "type": "object",
+            "minProperties": 1,
+            "propertyNames": { "$ref": "#/$defs/nonWhitespaceString" },
+            "additionalProperties": { "$ref": "#/$defs/nonWhitespaceString" }
+          }
+        }
       }
     }
   }

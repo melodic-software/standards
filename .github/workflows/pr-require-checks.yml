@@ -894,7 +894,7 @@ jobs:
           yq --version
       - name: Test distribution engine
         if: ${{ !cancelled() }}
-        run: bash distribution/sync-manifest.test.sh
+        run: bash distribution/sync-manifest.test.sh && bash distribution/sync-manifest-dest-overrides.test.sh
       - name: Claude-permissions tombstone contract test
         if: ${{ !cancelled() }}
         run: bash harness/shell/run-tests.sh components/claude-permissions/claude-permissions.test.sh

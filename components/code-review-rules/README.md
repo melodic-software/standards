@@ -89,20 +89,18 @@ verbatim.
 - `code-review-rules.sh file` checks one checkout. The `check-repo-hygiene`
   job in `pr-require-checks.yml` runs it on this repository on every pull
   request, beside the contract test
-  [`code-review-rules.test.sh`](code-review-rules.test.sh).
-- `code-review-rules.sh fleet` checks repositories through the GitHub contents
-  API. The scheduled
-  [`maintenance-audit-code-review-rules`](../../.github/workflows/maintenance-audit-code-review-rules.yml)
-  workflow runs it over the org's public repositories with the workflow token
-  and over the standards-sync App installation's private repositories with a
-  read-only App token, so a new repository is flagged once it is public or a
-  sync target. A private repository outside the installation is not visible to
-  either token.
+  [`code-review-rules.test.sh`](code-review-rules.test.sh). The scheduled
+  [`maintenance-audit-fleet`](../../.github/workflows/maintenance-audit-fleet.yml)
+  workflow also runs `code-review-rules.sh file` against every non-archived,
+  non-`sandbox` repository's shared sparse checkout in the daily fleet sweep,
+  covering both public repositories and private repositories in the
+  standards-sync App installation without extra Contents API calls.
+- `code-review-rules.sh fleet` checks repositories directly through the GitHub
+  contents API for on-demand or standalone runs. A private repository outside
+  the installation is not visible to either token.
 - Both listings skip a repository with the `sandbox` topic, such as
   `pr-pipeline-sandbox`: a disposable test bed carries no `REVIEW.md` pointer,
-  even where `distribution/sync-manifest.yml` syncs it other payloads. `code-review-rules.sh names` holds that one filter;
-  the public listing applies it in the script and the workflow pipes the
-  private listing through it.
+  even where `distribution/sync-manifest.yml` syncs it other payloads. `code-review-rules.sh names` holds that one filter for standalone API listings, and `maintenance-audit-fleet.yml` marks `sandbox` repositories during repository collection so the matrix skips their code-review-rules step.
 
 Drift fails the fleet run with one error annotation per nonconforming
 repository, and opens no issue. It blocks from admission without a report-only period: the run gates

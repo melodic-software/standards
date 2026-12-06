@@ -314,6 +314,8 @@ runtime_engine_dir="$tmp_root/node-only-runtime/distribution"
 mkdir -p "$runtime_engine_dir"
 cp "$root/distribution/sync-manifest.sh" "$runtime_engine_dir/sync-manifest.sh"
 cp "$root/distribution/sync-manifest.mjs" "$runtime_engine_dir/sync-manifest.mjs"
+cp "$root/distribution/sync-manifest-git.mjs" "$runtime_engine_dir/sync-manifest-git.mjs"
+cp "$root/distribution/sync-manifest-overrides.mjs" "$runtime_engine_dir/sync-manifest-overrides.mjs"
 cp -R "$root/distribution/node_modules" "$runtime_engine_dir/node_modules"
 runtime_engine="$runtime_engine_dir/sync-manifest.sh"
 out="$(

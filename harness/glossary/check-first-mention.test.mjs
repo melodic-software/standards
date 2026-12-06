@@ -10,16 +10,19 @@ const GLOSSARY_PATH = path.join(REPO_ROOT, "standards/process/factory-glossary.m
 const REQUIRED_TERMS = [
   "Activity",
   "Conveyor",
+  "Lane",
+  "Leg",
   "Reconciler",
   "Slot",
+  "Stage",
+  "Sweep",
   "Token broker",
   "Trust root",
   "Unblock",
-  "Upkeep",
   "Verifier",
 ];
 
-test("factory-glossary.md defines all nine core terms with Avoid lines, lookup guidance, relationships, and flagged ambiguities", async () => {
+test("factory-glossary.md defines all twelve core terms with Avoid lines, lookup guidance, relationships, and flagged ambiguities", async () => {
   const markdown = await readFile(GLOSSARY_PATH, "utf8");
   assert.match(markdown, /^## Lookup$/m);
   assert.match(markdown, /^## Relationships$/m);
@@ -74,6 +77,21 @@ test("checkFirstMentions flags unlinked first mentions and rejected Avoid synony
       ["unlinked-first-mention", "Conveyor"],
       ["rejected-synonym", "Token broker"],
     ],
+  );
+});
+
+test("checkFirstMentions flags retired upkeep synonym and validates live Lane, Stage, Leg, and Sweep links", async () => {
+  const entries = parseGlossary(await readFile(GLOSSARY_PATH, "utf8"));
+  const doc = [
+    "# Live pipeline guide",
+    "",
+    "Each [Lane](factory-glossary.md#lane) runs its [Stage](factory-glossary.md#stage) through a credential [Leg](factory-glossary.md#leg),",
+    "and post-merge [Sweep](factory-glossary.md#sweep) replaces legacy upkeep passes.",
+  ].join("\n");
+  const findings = checkFirstMentions(doc, entries);
+  assert.deepEqual(
+    findings.map((finding) => [finding.kind, finding.term, finding.synonym]),
+    [["rejected-synonym", "Sweep", "upkeep"]],
   );
 });
 
