@@ -70,8 +70,8 @@ are trusted only at their reviewed Git revision.
 | An exception becomes a blanket bypass or outlives its cause. | Exceptions are keyed to one entry, use an allowlisted reason with a justification, waive only named rules, and fail on an unused waiver or a missing entry. The pull-request cap is not waivable. | The exception-waive, unused-waiver, missing-entry, unknown-reason, unknown-waiver, and missing-justification cases in [`dependabot-policy.test.mjs`](dependabot-policy.test.mjs). |
 | YAML or JSON ambiguity hides a different policy. | The parser requires unique keys and disables aliases and merge keys; duplicate JSON members are rejected before `JSON.parse`, per [RFC 8259 section 4](https://www.rfc-editor.org/rfc/rfc8259#section-4). A non-`version: 2` config is a finding. | The malformed-config, duplicate-member, and unsupported-version cases in [`dependabot-policy.test.mjs`](dependabot-policy.test.mjs). |
 | The auto-merge reusable's `publisher-allowlist` input default drifts from the `tier: auto` keys of `autoMerge.publishers`, so a publisher this policy routes to the review tier merges with no AI review. | The lockstep fetches the reusable at `main` over the GitHub contents API (three attempts) and fails on a fetch error, a missing or non-JSON default, or any difference. | `npm run lint:dependabot-automerge-lockstep` in the `check-policies` CI job. |
-| A compromised or hijacked non-major release of an npm, pip, uv or NuGet dependency, including one whose install script runs in CI, merges at the auto tier with no human review. | Packages take the [auto tier](README.md#merge-tiers-for-dependabot-pull-requests) only for a non-major update after the cooldown soak, with `CI Status` passing, and never for a dependency in `autoMerge.reviewOnly`. The owner's acceptance is under Residual and accepted risk. | The cooldown cases in [`dependabot-policy.test.mjs`](dependabot-policy.test.mjs), `autoMerge.reviewOnly` in [`policy.json`](policy.json), and the package gate tests in the ci-workflows reusable (ci-workflows#783). |
-| A compromised release of a fast-tracked dependency (`fastTrack`: `@anthropic-ai/claude-code`, any `anthropics/*` action, any `melodic-software/*` release) lands with no soak, because the owner exempted it from the cooldown (2026-11-11). | No soak by design ([fast track](README.md#fast-track)); the fast-track safeguards and merge tiers still apply, and the acceptance is under Residual and accepted risk. Gap until the next phase: the analyzer rejects only a literal match-all `"*"` in `cooldown.exclude` (`dependabot-policy.mjs:197`) and does not compare excludes with `fastTrack`, so a repository can still exclude other names (`["lodash"]`, `["actions/*"]`) and audit clean. The reusable conformance check planned in ci-workflows closes it by requiring every exclude to be listed in `fastTrack` for that ecosystem. | The match-all and narrow-exclude cases, and the fast-track schema cases, in [`dependabot-policy.test.mjs`](dependabot-policy.test.mjs). |
+| A compromised or hijacked non-major release of an npm, pip, uv or NuGet dependency, including one whose install script runs in CI, merges at the auto tier with no human review. | Packages take the [auto tier](README.md#merge-tiers-for-dependabot-pull-requests) only for a non-major update after the cooldown soak, with `CI Status` passing, and never for a dependency in `autoMerge.reviewOnly`. The owner's acceptance is under Residual and accepted risk. | The cooldown cases in [`dependabot-policy.test.mjs`](dependabot-policy.test.mjs), `autoMerge.reviewOnly` in [`policy.json`](policy.json), and the package gate tests in the ci-workflows reusable. |
+| A compromised release of a fast-tracked dependency (`fastTrack`: `@anthropic-ai/claude-code`, any `anthropics/*` action, any `melodic-software/*` release) lands with no soak by design. | No soak by design ([fast track](README.md#fast-track)); the fast-track safeguards and merge tiers still apply, and the acceptance is under Residual and accepted risk. Gap until the next phase: the analyzer rejects only a literal match-all `"*"` in `cooldown.exclude` (`dependabot-policy.mjs:197`) and does not compare excludes with `fastTrack`, so a repository can still exclude other names (`["lodash"]`, `["actions/*"]`) and audit clean. The reusable conformance check planned in ci-workflows closes it by requiring every exclude to be listed in `fastTrack` for that ecosystem. | The match-all and narrow-exclude cases, and the fast-track schema cases, in [`dependabot-policy.test.mjs`](dependabot-policy.test.mjs). |
 | The analyzer floor and the patch class drift apart, so readers of `cooldownDays` and the analyzer enforce different soaks. | The analyzer refuses a policy whose `cooldownMinimumDays` differs from `cooldownDays.patch`. | The floor-differs case in [`dependabot-policy.test.mjs`](dependabot-policy.test.mjs). |
 | A change weakens validation unnoticed. | The central and repository schemas reject unknown shapes and reasons; the runtime is exactly locked; CI runs the behavioral tests and then audits this repository. | [`policy.schema.json`](policy.schema.json), [`dependabot-policy.schema.json`](dependabot-policy.schema.json), [`package-lock.json`](package-lock.json), and the `check-policies` CI job. |
 
@@ -85,34 +85,23 @@ are trusted only at their reviewed Git revision.
   cooldown and `CI Status`, and a compromised review-tier release that passes
   `CI Status` and the review merges too; see the
   [merge tiers](README.md#merge-tiers-for-dependabot-pull-requests).
-- The owner accepted (2026-10-18) that a malicious npm, pip or NuGet patch or
-  minor release that outlasts the cooldown, passes `CI Status` and is not in
-  `autoMerge.reviewOnly` merges with no review, and that its install script
-  runs wherever CI installs it.
-- [#820](https://github.com/melodic-software/standards/issues/820)
-  (2026-11-08) extends that acceptance to uv on the same terms as pip: uv
-  resolves the same PyPI packages and Dependabot's uv commits carry the same
-  `update-type` metadata.
-- The owner accepted
-  ([claude-code-plugins#12807](https://github.com/melodic-software/claude-code-plugins/pull/12807))
-  that `@anthropic-ai/claude-code` in claude-code-plugins is not in
-  `autoMerge.reviewOnly`: its non-major updates merge with no review, and its
-  install script runs in the pr-run-plugin-evals job that holds the lane's
+- Accepted risk: a malicious npm, pip, uv, or NuGet patch or minor release
+  that outlasts the cooldown, passes `CI Status`, and is not in
+  `autoMerge.reviewOnly` merges with no review, and its install script runs
+  wherever CI installs it.
+- Accepted risk: `@anthropic-ai/claude-code` in `claude-code-plugins` is not in
+  `autoMerge.reviewOnly`; its non-major updates merge with no review, and its
+  install script runs in the `pr-run-plugin-evals` job that holds the lane's
   OAuth token.
-- The owner decided (2026-11-11) that every `fastTrack` entry takes no
-  cooldown in every repository: `@anthropic-ai/claude-code`, every
-  `anthropics/*` action, and every `melodic-software/*` release. A
-  compromised release from one of them that passes `CI Status` merges within
-  hours of publication, with no soak and, when non-major, no review. The
-  trade is deliberate: the owner wants Claude Code and Anthropic updates in
-  as soon as they ship.
-- The owner decided (2026-11-15) that a `melodic-software/*` release below
-  1.0 takes the auto tier when only its second or third version component
-  changes, so a compromised own minor release that passes `CI Status` merges
-  with no review. An own release is published by this organization's own
-  lanes, so that takes a compromise of the organization itself. For
-  ci-workflows it adds no exposure: every repository already runs its
-  reusable workflows at `@main`, unpinned and unreviewed.
+- Accepted risk: every `fastTrack` entry takes no cooldown in every repository
+  (`@anthropic-ai/claude-code`, `anthropics/*` actions, and `melodic-software/*`
+  releases). A compromised release that passes `CI Status` merges within hours
+  of publication with no soak and, when non-major, no review.
+- Accepted risk: a `melodic-software/*` release below 1.0 takes the auto tier
+  when only its second or third version component changes, so a compromised own
+  minor release that passes `CI Status` merges with no review. For `ci-workflows`
+  this adds no new exposure because callers already run its reusable workflows
+  at `@main`.
 - Dependabot options can change after a passing audit. The standard tracks the
   reviewed option set and values, not all future service behavior.
 - Grouping and the pull-request cap bound bot-pull-request volume but not the

@@ -754,6 +754,60 @@ ${stepBlock}`;
   });
   assert.deepEqual(await lintRepository({ root: goodBlock, vocabulary, mode: "enforcing" }), []);
 
+  const goodToJson = await repository({
+    workflows: {
+      "pr-require-checks.yml": makeGate({
+        needsBlock: "    needs: [check-lint, check-test]\n",
+        stepBlock: `      - name: Inspect needs\n        env:\n          LANES: \${{ toJSON(needs) }}\n        run: echo "$LANES"\n`,
+      }),
+    },
+  });
+  assert.deepEqual(await lintRepository({ root: goodToJson, vocabulary, mode: "enforcing" }), []);
+
+  const goodExplicit = await repository({
+    workflows: {
+      "pr-require-checks.yml": makeGate({
+        needsBlock: "    needs: [check-lint, check-test]\n",
+        stepBlock: `      - name: Report results\n        env:\n          RESULTS: \${{ needs.check-lint.result }} \${{ needs['check-test'].result }}\n        run: echo "$RESULTS"\n`,
+      }),
+    },
+  });
+  assert.deepEqual(await lintRepository({ root: goodExplicit, vocabulary, mode: "enforcing" }), []);
+
+  const badPartialExplicit = await repository({
+    workflows: {
+      "pr-require-checks.yml": makeGate({
+        needsBlock: "    needs: [check-lint, check-test]\n",
+        stepBlock: `      - name: Partial results\n        env:\n          RESULTS: \${{ needs.check-lint.result }}\n        run: echo "$RESULTS"\n`,
+      }),
+    },
+  });
+  const partialFindings = await lintRepository({
+    root: badPartialExplicit,
+    vocabulary,
+    mode: "enforcing",
+  });
+  assert.deepEqual(
+    partialFindings.map((item) => item.rule),
+    ["gate-ci-status-aggregation"],
+  );
+  assert.match(partialFindings[0].message, /`check-test`/);
+
+  const badFakeLiterals = await repository({
+    workflows: {
+      "pr-require-checks.yml": makeGate({
+        needsBlock: "    needs: [check-lint, check-test]\n",
+        stepBlock: `      - name: Fake literal\n        run: echo "\${{ 'toJSON(needs) needs.check-lint.result needs.check-test.result' }}"\n`,
+      }),
+    },
+  });
+  assert.deepEqual(
+    (await lintRepository({ root: badFakeLiterals, vocabulary, mode: "enforcing" })).map(
+      (item) => item.rule,
+    ),
+    ["gate-ci-status-aggregation"],
+  );
+
   const badAll = await repository({
     workflows: {
       "pr-require-checks.yml": makeGate({

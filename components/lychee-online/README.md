@@ -1,8 +1,8 @@
 # lychee-online callers
 
 Sync-managed callers for the weekly online link check, the `ci-workflows`
-reusable `.github/workflows/maintenance-check-links-online.yml`
-(ci-workflows#739). The reusable runs lychee with the network on over the
+reusable `.github/workflows/maintenance-check-links-online.yml`. The reusable
+runs lychee with the network on over the
 target's Markdown with this repository's root
 [`lychee.toml`](../lychee/README.md#defaults-extensions-and-overrides), the
 target's own `lychee.toml` merged over it when it has one, plus the
@@ -32,9 +32,8 @@ Two switches, each with one job:
   skips unless it is `true`. A `workflow_dispatch` run always checks.
 
 Only `claude-code-plugins` can opt in today, because of the one-path limit
-under Delivery. Its caller is dispatched once the sync delivers it. When that
-run is green, or fails only on man7.org, link it on ci-workflows#739 and set
-the property to `true`. A repository whose property is unset gets no scheduled
+under Delivery. Once a dispatched run passes (or fails only on `man7.org`), set
+the `link-check-online` property to `true`. A repository whose property is unset gets no scheduled
 online run even if it carries a caller.
 
 ## Cron slots
