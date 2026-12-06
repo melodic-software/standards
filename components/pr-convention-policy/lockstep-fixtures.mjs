@@ -57,15 +57,9 @@ export const GOOD_GATE = `
             const NO_ISSUE_MARKER = /\\bno (?:linked|related) issue\\b/i;
 `;
 export const GOOD_TEMPLATE = [
-  "Closes #",
-  "",
   "<!--",
-  "Complete the `Closes #` line above with the issue number. If this PR closes",
-  "no issue, replace that line with the escape and its reason, as plain text:",
-  "",
-  "No related issue: <reason>",
-  "",
-  "Write it without backticks: the gate masks inline code spans before matching.",
+  "Linkage (first line, plain text, no backticks):",
+  "Closes #<issue> | Refs: #<issue> | No related issue: <reason>",
   "-->",
   "",
   "## Summary",

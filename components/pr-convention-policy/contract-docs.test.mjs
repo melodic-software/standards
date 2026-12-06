@@ -91,7 +91,13 @@ test("rendered template keeps conditional sections inside HTML comments so requi
   assert.match(text, /## Loosened checks/);
   assert.match(text, /## Follow-ups/);
   assert.match(text, /## Not verified/);
+  assert.match(
+    text,
+    /Full rules: https:\/\/github\.com\/melodic-software\/standards\/blob\/main\/standards\/process\/filing-prs-and-issues\.md/,
+  );
+  assert.doesNotMatch(text, /—/);
   const uncommented = text.replace(/<!--[\s\S]*?-->/g, "");
+  assert.doesNotMatch(uncommented, /Closes #/);
   const headings = [...uncommented.matchAll(/^## (.+)$/gm)].map((m) => m[1].trim());
   assert.deepEqual(headings, policy.body.requiredSections);
 });
@@ -103,6 +109,7 @@ test("rendered guide documents briefing posture, conditional sections, and bot-f
   assert.match(text, /- `## Follow-ups`:/);
   assert.match(text, /- `## Not verified`:/);
   assert.match(text, /never open a 0-heading issue body/);
+  assert.doesNotMatch(text, /—/);
 });
 
 test("the guide gives each typed form its gh --type flag and each untyped one none", () => {
