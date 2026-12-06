@@ -118,12 +118,23 @@ test("Dependabot coverage flags package-lock.json roots missing from .github/dep
   await withTempRepo(async (dir) => {
     await mkdir(path.join(dir, ".github"), { recursive: true });
     await mkdir(path.join(dir, "components/alpha"), { recursive: true });
+    await mkdir(path.join(dir, "components/beta"), { recursive: true });
+    await mkdir(path.join(dir, "components/gamma"), { recursive: true });
     await writeFile(
       path.join(dir, ".github/dependabot.yml"),
-      "version: 2\nupdates:\n  - package-ecosystem: npm\n    directory: /\n",
+      [
+        "version: 2",
+        "updates:",
+        "  - directory: /",
+        "    package-ecosystem: npm",
+        "  - package-ecosystem: npm",
+        '    directories: ["/components/beta", "/components/gamma"]',
+      ].join("\n"),
     );
     await writeFile(path.join(dir, "package-lock.json"), "{}");
     await writeFile(path.join(dir, "components/alpha/package-lock.json"), "{}");
+    await writeFile(path.join(dir, "components/beta/package-lock.json"), "{}");
+    await writeFile(path.join(dir, "components/gamma/package-lock.json"), "{}");
 
     const findings = await checkDependabotLockfileCoverage(dir, { useGit: false });
     assert.equal(findings.length, 1);

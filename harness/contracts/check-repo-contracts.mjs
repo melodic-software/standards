@@ -8,6 +8,8 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
+import { parse as parseYaml } from "yaml";
+
 const ALLOWED_ISSUE_FILING_MAINTENANCE_WORKFLOWS = new Set(["maintenance-audit-fleet.yml"]);
 const ADR_FILENAME_PATTERN = /^(\d{4})-[a-z0-9]+(?:-[a-z0-9]+)*\.md$/;
 const ADR_STATUS_SIMPLE = new Set(["proposed", "accepted"]);
@@ -262,18 +264,22 @@ async function walkLockfileDirs(root) {
 
 function parseDependabotNpmDirectories(yamlText) {
   const directories = new Set();
-  const lines = yamlText.split(/\r?\n/);
-  let currentEcosystem = null;
+  const parsed = parseYaml(yamlText);
+  const updates = Array.isArray(parsed?.updates) ? parsed.updates : [];
 
-  for (const line of lines) {
-    const ecoMatch = /^\s*-?\s*package-ecosystem\s*:\s*["']?([^"'\s#]+)["']?/.exec(line);
-    if (ecoMatch) {
-      currentEcosystem = ecoMatch[1];
+  for (const entry of updates) {
+    if (!entry || typeof entry !== "object" || entry["package-ecosystem"] !== "npm") {
       continue;
     }
-    const dirMatch = /^\s*directory\s*:\s*["']?([^"'\s#]+)["']?/.exec(line);
-    if (dirMatch && currentEcosystem === "npm") {
-      directories.add(dirMatch[1]);
+    if (typeof entry.directory === "string" && entry.directory.length > 0) {
+      directories.add(entry.directory);
+    }
+    if (Array.isArray(entry.directories)) {
+      for (const dir of entry.directories) {
+        if (typeof dir === "string" && dir.length > 0) {
+          directories.add(dir);
+        }
+      }
     }
   }
   return directories;
