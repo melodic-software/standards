@@ -160,7 +160,7 @@ jobs:
           cache: npm
       - name: Install pinned dependencies
         if: ${{ !cancelled() }}
-        run: npm ci
+        run: npm ci --no-audit --no-fund
       - name: Markdownlint contract test
         if: ${{ !cancelled() }}
         run: bash harness/shell/run-tests.sh components/markdownlint/markdownlint.test.sh
@@ -308,7 +308,7 @@ jobs:
           cache: npm
       - name: Install pinned dependencies
         if: ${{ !cancelled() }}
-        run: npm ci
+        run: npm ci --no-audit --no-fund
       - name: Put npm bin on PATH
         if: ${{ !cancelled() }}
         run: echo "$PWD/node_modules/.bin" >> "$GITHUB_PATH"
@@ -592,11 +592,11 @@ jobs:
       - name: Install policy dependencies
         if: ${{ !cancelled() }}
         run: |
-          npm ci
-          npm ci --prefix components/runner-policy --ignore-scripts
-          npm ci --prefix components/concurrency-policy --ignore-scripts
-          npm ci --prefix components/dependabot-policy --ignore-scripts
-          npm ci --prefix components/pr-convention-policy --ignore-scripts
+          npm ci --no-audit --no-fund
+          npm ci --prefix components/runner-policy --ignore-scripts --no-audit --no-fund
+          npm ci --prefix components/concurrency-policy --ignore-scripts --no-audit --no-fund
+          npm ci --prefix components/dependabot-policy --ignore-scripts --no-audit --no-fund
+          npm ci --prefix components/pr-convention-policy --ignore-scripts --no-audit --no-fund
       - name: Test runner policy
         if: ${{ !cancelled() }}
         run: npm run test:runner-policy
@@ -687,8 +687,8 @@ jobs:
             components/runner-policy/package-lock.json
       - name: Install pr-convention-policy dependencies
         run: |
-          npm ci --prefix components/pr-convention-policy --ignore-scripts
-          npm ci --prefix components/runner-policy --ignore-scripts
+          npm ci --prefix components/pr-convention-policy --ignore-scripts --no-audit --no-fund
+          npm ci --prefix components/runner-policy --ignore-scripts --no-audit --no-fund
       - name: Ensure gawk for the sandboxed analyzer run
         run: |
           set -euo pipefail
@@ -774,14 +774,12 @@ jobs:
           cache: npm
           cache-dependency-path: |
             distribution/package-lock.json
-            components/runner-policy/package-lock.json
             components/github-actions-conventions/package-lock.json
-      - name: Install distribution, runner-policy and naming-lint dependencies
+      - name: Install distribution and naming-lint dependencies
         if: ${{ !cancelled() }}
         run: |
-          npm ci --prefix distribution --ignore-scripts
-          npm ci --prefix components/runner-policy --ignore-scripts
-          npm ci --prefix components/github-actions-conventions --ignore-scripts
+          npm ci --prefix distribution --omit=dev --ignore-scripts --no-audit --no-fund
+          npm ci --prefix components/github-actions-conventions --ignore-scripts --no-audit --no-fund
       - name: Test parameterized workflow callers
         if: ${{ !cancelled() }}
         run: npm run test:workflow-callers && npm run lint:workflow-callers
@@ -882,7 +880,7 @@ jobs:
           cache: npm
           cache-dependency-path: distribution/package-lock.json
       - name: Install distribution dependencies
-        run: npm ci --prefix distribution --ignore-scripts
+        run: npm ci --prefix distribution --ignore-scripts --no-audit --no-fund
       - name: Install yq 4.53.3
         run: |
           set -euo pipefail

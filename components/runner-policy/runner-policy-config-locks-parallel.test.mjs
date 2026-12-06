@@ -524,8 +524,6 @@ test("live factory-*.yml contracts admit expected public callers and reject miss
       with: {
         runner: "ubuntu-24.04",
         "pr-number": "1",
-        "head-sha": SHA,
-        "base-ref": "main",
         "lane-transcript-public-key": `\${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}`,
       },
       secrets: {

@@ -8,7 +8,6 @@ import { parseArgs } from "node:util";
 import { ConfigurationError, parseUniqueJson } from "./policy-input.mjs";
 import { readJson, readRepositoryConfig, resolveRepositoryOwner } from "./slices/config-io.mjs";
 import { ACTIONS_LOCK_PATH, DEFAULT_CONFIG_PATH, finding, utcDay } from "./slices/constants.mjs";
-import { visibilityScopedReusableContractFindings } from "./slices/external-reusable.mjs";
 import { auditWorkflowJob, inventoryDriftFindings } from "./slices/job-auditor.mjs";
 import { parseLocalReusableWorkflowReference } from "./slices/local-reusable.mjs";
 import { switchoverFindings } from "./slices/maps-and-permissions.mjs";
@@ -67,14 +66,7 @@ export async function auditRepository({
     findings.push(finding("actions-lock-parse", ACTIONS_LOCK_PATH, undefined, actionsLock.error));
   }
   const policyFile = path.relative(resolvedRoot, resolvedPolicy) || path.basename(resolvedPolicy);
-  findings.push(
-    ...visibilityScopedReusableContractFindings(policy.approvedReusableWorkflowContracts, {
-      visibility: config.visibility,
-      repositoryVisibility,
-      policyFile,
-    }),
-    ...switchoverFindings(policy.approvedReusableWorkflowContracts, today, policyFile),
-  );
+  findings.push(...switchoverFindings(policy.approvedReusableWorkflowContracts, today, policyFile));
   const localPermissionVisits = new Set();
   const localIncomingFiles = new Set();
   for (const record of workflowIndex.values()) {

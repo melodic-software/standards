@@ -186,9 +186,7 @@
         "is-fork",
         "is-draft",
         "broker-url",
-        "broker-audience",
-        "config-path",
-        "traceparent"
+        "broker-audience"
       ],
       "allowedSecrets": {},
       "allowedCallerPermissions": {
@@ -204,10 +202,9 @@
       "allowedInputs": [
         "runner",
         "pr-number",
-        "head-sha",
-        "base-ref",
-        "stage",
+        "max-rounds",
         "trigger-event",
+        "pipeline-outcome",
         "config-path",
         "role",
         "lane-transcript-public-key",
@@ -376,7 +373,7 @@
     "melodic-software/ci-workflows/.github/workflows/intake-label-needs-triage.yml": {
       "routing": "runner-input",
       "runnerInput": "runner",
-      "allowedInputs": ["runner", "label", "label-prefix", "human-label"],
+      "allowedInputs": ["runner", "label", "label-prefix", "human-label", "priority-field-id"],
       "allowedSecrets": {},
       "allowedCallerPermissions": {
         "issues": "write"
@@ -414,7 +411,15 @@
     "melodic-software/ci-workflows/.github/workflows/maintenance-sync-standards.yml": {
       "routing": "runner-input",
       "runnerInput": "runner",
-      "allowedInputs": ["runner", "manifest", "standards-ref", "dry-run", "targets", "environment"],
+      "allowedInputs": [
+        "runner",
+        "manifest",
+        "standards-ref",
+        "dry-run",
+        "targets",
+        "environment",
+        "refs"
+      ],
       "allowedSecrets": {
         "STANDARDS_SYNC_APP_CLIENT_ID": "${{ secrets.STANDARDS_SYNC_APP_CLIENT_ID }}",
         "STANDARDS_SYNC_APP_PRIVATE_KEY": "${{ secrets.STANDARDS_SYNC_APP_PRIVATE_KEY }}"
@@ -451,7 +456,12 @@
     "melodic-software/ci-workflows/.github/workflows/pr-automerge-dependabot.yml": {
       "routing": "runner-input",
       "runnerInput": "runner",
-      "allowedInputs": ["runner", "package-auto-merge", "review-only-dependencies"],
+      "allowedInputs": [
+        "runner",
+        "package-auto-merge",
+        "review-only-dependencies",
+        "publisher-allowlist"
+      ],
       "allowedSecrets": {},
       "allowedCallerPermissions": {
         "contents": "write",
@@ -467,7 +477,7 @@
     "melodic-software/ci-workflows/.github/workflows/pr-scan-dependencies.yml": {
       "routing": "runner-input",
       "runnerInput": "runner",
-      "allowedInputs": ["runner"],
+      "allowedInputs": ["runner", "fail-on-vuln", "scan-args", "allow-no-lockfiles"],
       "allowedSecrets": {},
       "minimumCallerPermissions": {
         "contents": "read"

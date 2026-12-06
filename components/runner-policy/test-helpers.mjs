@@ -15,8 +15,6 @@ export const REUSABLE_REFERENCE = `${REUSABLE_PATH}@${SHA}`;
 export const HOSTED_REUSABLE_REFERENCE = `melodic-software/ci-workflows/.github/workflows/osv-scanner.yml@${PRODUCTION_SHA}`;
 export const SECRET_REUSABLE_REFERENCE = `melodic-software/ci-workflows/.github/workflows/claude-review.yml@${PRODUCTION_SHA}`;
 export const FLEET_CLAUDE_REVIEW_REFERENCE = `melodic-software/ci-workflows/.github/workflows/claude-review.yml@${FLEET_CLAUDE_REVIEW_SHA}`;
-export const CLAUDE_REVIEW_PATH =
-  "melodic-software/ci-workflows/.github/workflows/claude-review.yml";
 export const SYNC_RUNNER_INPUT_SHA = "2223456789abcdef0123456789abcdef01234567";
 export const SYNC_RUNNER_INPUT_REFERENCE = `melodic-software/ci-workflows/.github/workflows/standards-sync.yml@${SYNC_RUNNER_INPUT_SHA}`;
 export const SYNC_RUNNER_INPUT_CONTRACT = {

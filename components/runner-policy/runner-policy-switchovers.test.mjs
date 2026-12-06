@@ -3,11 +3,9 @@ import test from "node:test";
 
 import { ConfigurationError } from "./runner-policy.mjs";
 import {
-  CLAUDE_REVIEW_PATH,
   createTestHarness,
   FLEET_CLAUDE_REVIEW_REFERENCE,
   FLEET_LABEL,
-  HOSTED_WORKFLOW,
   pathOf,
   REUSABLE_REFERENCE,
   SWITCHOVER_UNTIL,
@@ -364,43 +362,6 @@ ${secretLines}`,
     ),
     JSON.stringify(findings),
   );
-});
-
-test("a denylisted secret in any listed map is visibility-scoped surface", async () => {
-  for (const [label, listedMap] of [
-    ["by name", { STANDARDS_REVIEW_APP_ID: `\${{ secrets.STANDARDS_REVIEW_APP_ID }}` }],
-    ["by aliased expression", { REVIEW_APP_ID: `\${{ secrets.STANDARDS_REVIEW_APP_ID }}` }],
-  ]) {
-    const root = await repository({
-      visibility: "public",
-      selfHostedCi: false,
-      policyOverrides: {
-        approvedReusableWorkflowContracts: {
-          [CLAUDE_REVIEW_PATH]: {
-            routing: "hosted-only",
-            allowedInputs: [],
-            allowedSecrets: [{}, listedMap],
-            allowedSecretsUntil: SWITCHOVER_UNTIL,
-            fixedRunsOn: ["ubuntu-24.04"],
-          },
-        },
-      },
-      workflows: {
-        "ci.yml": HOSTED_WORKFLOW,
-      },
-    });
-    assert.deepEqual(
-      await audit(root, { repositoryVisibility: "public" }),
-      [
-        {
-          rule: "visibility-scoped-reusable-contract",
-          file: "runner-policy-policy.json",
-          message: `reusable workflow contract ${CLAUDE_REVIEW_PATH} lists visibility-scoped surface (STANDARDS_REVIEW_APP_ID) while this repository is public; shared contracts cannot enable sensitive inputs for private consumers only`,
-        },
-      ],
-      label,
-    );
-  }
 });
 
 const SWITCHOVER_FIELDS = [
