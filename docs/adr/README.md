@@ -4,6 +4,6 @@ Durable, repository-specific architecture decisions. Create an ADR only when all
 
 ## Convention
 
-- Filename shape (`docs/adr/NNNN-kebab-case-title.md`), unique 4-digit numbers, H1 non-repetition of `NNNN`, and lifecycle `- Status:` values (`proposed`, `accepted`, or `superseded by [ADR-NNNN](NNNN-title.md)`) are mechanically enforced by [`harness/contracts/check-repo-contracts.mjs`](../../harness/contracts/check-repo-contracts.mjs). Start from [`adr-template.md`](adr-template.md).
+- Filename shape (`docs/adr/NNNN-kebab-case-title.md`), unique 4-digit numbers, H1 non-repetition of `NNNN`, and lifecycle `- Status:` values (`proposed`, `accepted`, or `superseded by [ADR-NNNN](NNNN-title.md)`) are mechanically enforced in `standards` by [`harness/contracts/check-repo-contracts.mjs`](https://github.com/melodic-software/standards/blob/main/harness/contracts/check-repo-contracts.mjs). Start from [`adr-template.md`](adr-template.md).
 - An `accepted` ADR is an immutable historical record: never reuse, renumber, rename, or rewrite it; supersede it with a new ADR instead.
 - Use a repository-qualified URL for cross-repository ADR links. Keep no manual or generated ADR index.
