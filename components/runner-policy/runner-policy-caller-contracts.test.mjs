@@ -3,11 +3,13 @@ import test from "node:test";
 
 import { ConfigurationError } from "./runner-policy.mjs";
 import {
+  BASE_POLICY,
   createTestHarness,
   FLEET_CLAUDE_REVIEW_REFERENCE,
   FLEET_LABEL,
   pathOf,
   REUSABLE_REFERENCE,
+  SHA,
   SYNC_RUNNER_INPUT_CONTRACT,
   SYNC_RUNNER_INPUT_REFERENCE,
 } from "./test-helpers.mjs";
@@ -613,4 +615,86 @@ jobs:
     [],
     "the exact privileged-control-plane category must clear the fixed hosted caller",
   );
+});
+
+test("maintenance-repin-actions-lock contract admits governed callers and rejects drift", async () => {
+  const workflowPath =
+    "melodic-software/ci-workflows/.github/workflows/maintenance-repin-actions-lock.yml";
+  const contract = BASE_POLICY.approvedReusableWorkflowContracts[workflowPath];
+  assert.ok(contract, "policy.json must register maintenance-repin-actions-lock.yml");
+  const reference = `${workflowPath}@${SHA}`;
+  const policyOverrides = {
+    approvedReusableWorkflowContracts: {
+      [workflowPath]: { ...contract, approvedShas: [SHA] },
+    },
+  };
+
+  const valid = await repository({
+    policyOverrides,
+    workflows: {
+      "maintenance-repin-actions-lock.yml": `permissions: {}
+jobs:
+  repin:
+    uses: ${reference}
+    with:
+      runner: ${FLEET_LABEL}
+      app-client-id: Iv23liB36cN0ipXYShXh
+      dry-run: false
+    secrets:
+      MELODIC_PRIVATE_KEY: \${{ secrets.MELODIC_PRIVATE_KEY }}
+`,
+    },
+  });
+  assert.deepEqual(await audit(valid), []);
+
+  for (const scenario of [
+    {
+      label: "unauthorized input",
+      workflow: `permissions: {}
+jobs:
+  repin:
+    uses: ${reference}
+    with:
+      runner: ${FLEET_LABEL}
+      app-client-id: Iv23liB36cN0ipXYShXh
+      unexpected: true
+    secrets:
+      MELODIC_PRIVATE_KEY: \${{ secrets.MELODIC_PRIVATE_KEY }}
+`,
+    },
+    {
+      label: "unapproved secret mapping",
+      workflow: `permissions: {}
+jobs:
+  repin:
+    uses: ${reference}
+    with:
+      runner: ${FLEET_LABEL}
+      app-client-id: Iv23liB36cN0ipXYShXh
+    secrets:
+      MELODIC_PRIVATE_KEY: \${{ secrets.OTHER_KEY }}
+`,
+    },
+    {
+      label: "caller write permission",
+      workflow: `permissions: {}
+jobs:
+  repin:
+    permissions:
+      contents: write
+    uses: ${reference}
+    with:
+      runner: ${FLEET_LABEL}
+      app-client-id: Iv23liB36cN0ipXYShXh
+    secrets:
+      MELODIC_PRIVATE_KEY: \${{ secrets.MELODIC_PRIVATE_KEY }}
+`,
+    },
+  ]) {
+    const invalid = await repository({
+      policyOverrides,
+      workflows: { "maintenance-repin-actions-lock.yml": scenario.workflow },
+    });
+    assert.notDeepEqual(await audit(invalid), [], scenario.label);
+  }
 });
