@@ -233,12 +233,6 @@ test("reconciled governed workflows admit live optional workflow_call inputs", a
       secrets: {},
     },
     {
-      name: "intake-label-needs-triage.yml",
-      permissions: { issues: "write" },
-      with: { runner: "ubuntu-24.04", "priority-field-id": "49622037" },
-      secrets: {},
-    },
-    {
       name: "pr-automerge-dependabot.yml",
       permissions: { contents: "write", "pull-requests": "write" },
       with: {

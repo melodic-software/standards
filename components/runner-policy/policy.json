@@ -458,23 +458,6 @@
       ],
       "allowedCallerPermissionsUntil": "2026-12-31"
     },
-    "melodic-software/ci-workflows/.github/workflows/intake-label-needs-triage.yml": {
-      "routing": "runner-input",
-      "runnerInput": "runner",
-      "allowedInputs": ["runner", "label", "label-prefix", "human-label", "priority-field-id"],
-      "allowedSecrets": {},
-      "allowedCallerPermissions": {
-        "issues": "write"
-      },
-      "approvedShas": [
-        "182aca3ad32b79fd002def94e58eb498ac49e7af",
-        "1bb8953644d16f21d10718962c6702f01ea3308a",
-        "4cfd14e8b6f8b740f5f0af27f80139a0d40a596d",
-        "594987abe8657a40bccc13d301f1f0d5cccb5348",
-        "5e18f3d6cebd6fa5e66b0941ee0f7ed6ba288d6c",
-        "ab83b01273026ab5c23c6f3b40e946d97a863fa2"
-      ]
-    },
     "melodic-software/ci-workflows/.github/workflows/maintenance-check-links-online.yml": {
       "routing": "runner-input",
       "runnerInput": "runner",
