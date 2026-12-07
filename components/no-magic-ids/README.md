@@ -15,7 +15,7 @@ Options:
 - `--mode enforcing|advisory`: exit `1` on findings (`enforcing`, default) or report without failing (`advisory`).
 - `--json`: emit structured JSON output.
 
-Skips hex SHAs, URLs, compact `YYYYMMDD` dates, round multiples of 1,000,000, exact MiB multiples up to 4 GiB (including powers of two), standard millisecond durations (`3600000`, `86400000`, `604800000`), 32-bit integer bounds (`2147483647`, `4294967295`, `4294967296`), lockfiles, fixtures, `components/trusted-actors/`, and lines justified with `magic-id: allow <reason>` (non-empty reason required).
+Skips hex SHAs, URLs, compact `YYYYMMDD` dates, round multiples of 1,000,000, exact MiB multiples up to 4 GiB (including powers of two), standard millisecond durations (`3600000`, `86400000`, `604800000`), 32-bit integer bounds (`2147483647`, `4294967295`, `4294967296`), minified/IIFE JS bundles (`*.min.*`, `*.iife.*`), lockfiles, fixtures, `components/trusted-actors/`, and lines justified with `magic-id: allow <reason>` (non-empty reason required).
 
 ## Admission evidence
 

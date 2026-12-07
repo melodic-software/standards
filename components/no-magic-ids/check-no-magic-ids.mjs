@@ -9,7 +9,7 @@ import { parseArgs } from "node:util";
 
 const CODE_AND_WORKFLOW_EXT_RE = /\.(?:mjs|cjs|js|ts|tsx|py|sh|ps1|go|cs|ya?ml)$/;
 const SKIP_PATH_RE =
-  /(?:^|\/)(?:node_modules|fixtures|components\/trusted-actors|components\/no-magic-ids|package-lock\.json|packages\.lock\.json|pnpm-lock\.yaml|yarn\.lock)(?:\/|$)/;
+  /(?:^|\/)(?:node_modules|fixtures|components\/trusted-actors|components\/no-magic-ids|package-lock\.json|packages\.lock\.json|pnpm-lock\.yaml|yarn\.lock)(?:\/|$)|\.(?:min|iife)\.(?:m|c)?js$/;
 const TEST_PATH_RE =
   /(?:^|\/)(?:(?:tests?|evals)\/|test_[^/]+\.py$)|(?:\.test\.[^/]+|_test\.(?:py|go|sh|mjs|cjs|js|ts))$/;
 const ALLOW_MARKER_RE = /magic-id:[ \t]*allow[ \t]+(\S[^\n]*)/i;

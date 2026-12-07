@@ -139,9 +139,15 @@ test("scanRepository skips Python, Go, shell, JS/TS test files and test/eval dir
     await writeFile(path.join(root, "plugins/demo/tests", "case.py"), "FIELD = 48484079\n");
     await writeFile(path.join(root, "plugins/demo/evals", "run.mjs"), "const id = 41898282;\n");
     await writeFile(path.join(root, "fixtures", "sample.py"), "ACTOR = 41898282\n");
+    await writeFile(
+      path.join(root, "src", "web-vitals.attribution.iife.js"),
+      "const t = 8999999999999;\n",
+    );
+    await writeFile(path.join(root, "src", "bundle.min.mjs"), "const id = 41898282;\n");
+    await writeFile(path.join(root, "src", "admin.js"), "export const ok = 1;\n");
 
     const defaultResult = await scanRepository({ root, useGit: false });
-    assert.equal(defaultResult.filesScanned, 2);
+    assert.equal(defaultResult.filesScanned, 3);
     assert.deepEqual(
       defaultResult.findings.map((finding) => ({ file: finding.file, value: finding.value })),
       [{ file: "pkg/contest_parser.py", value: "41898282" }],
@@ -155,7 +161,7 @@ test("scanRepository skips Python, Go, shell, JS/TS test files and test/eval dir
       useGit: false,
       includeTests: parsed.includeTests,
     });
-    assert.equal(withTestsResult.filesScanned, 11);
+    assert.equal(withTestsResult.filesScanned, 12);
     assert.deepEqual(
       withTestsResult.findings
         .map((finding) => finding.file)
