@@ -19,18 +19,42 @@ const COMPACT_DATE_RE = /^(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])
 const URL_RE = /https?:\/\/\S+/g;
 const HEX_SHA_RE = /\b[0-9a-f]{32,64}\b/gi;
 const ROUND_NUMBER_RE = /^[1-9]\d?0{6,}$/;
+const ONE_MIB = 2 ** 20;
+const MAX_MIB_MULTIPLE = 2 ** 32;
 const MAX_POWER_OF_TWO = 2 ** 30;
+const MS_PER_HOUR = 60 * 60 * 1000;
+const MS_PER_DAY = 24 * MS_PER_HOUR;
+const MS_PER_WEEK = 7 * MS_PER_DAY;
+const INT32_MAX = 2 ** 31 - 1;
+const UINT32_MAX = 2 ** 32 - 1;
+const UINT32_MODULUS = 2 ** 32;
+const BENIGN_NUMERIC_CONSTANTS = new Set([
+  MS_PER_HOUR,
+  MS_PER_DAY,
+  MS_PER_WEEK,
+  INT32_MAX,
+  UINT32_MAX,
+  UINT32_MODULUS,
+]);
 
-function isPowerOfTwo(value) {
+function isBenignNumericLiteral(value) {
+  if (COMPACT_DATE_RE.test(value) || ROUND_NUMBER_RE.test(value)) {
+    return true;
+  }
   if (value.startsWith("0")) {
     return false;
   }
   const n = Number(value);
-  return Number.isSafeInteger(n) && n > 0 && n <= MAX_POWER_OF_TWO && (n & (n - 1)) === 0;
-}
-
-function isBenignNumericLiteral(value) {
-  return COMPACT_DATE_RE.test(value) || ROUND_NUMBER_RE.test(value) || isPowerOfTwo(value);
+  if (!Number.isSafeInteger(n) || n <= 0) {
+    return false;
+  }
+  if (BENIGN_NUMERIC_CONSTANTS.has(n)) {
+    return true;
+  }
+  if (n <= MAX_MIB_MULTIPLE && n % ONE_MIB === 0) {
+    return true;
+  }
+  return n <= MAX_POWER_OF_TWO && (n & (n - 1)) === 0;
 }
 
 function stripIgnoredSpans(line) {

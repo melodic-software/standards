@@ -63,14 +63,22 @@ test("scanRepository skips fixtures and tests by default", async () => {
   }
 });
 
-test("round millions and exact powers of two up to 2^30 are skipped while real GitHub IDs are flagged", () => {
+test("round millions, MiB multiples, ms durations, and 32-bit bounds are skipped while real GitHub IDs are flagged", () => {
   const benign = `const twoMillion = 2000000;
 const sixMillion = 6000000;
 const twentyMillion = 20000000;
 const oneMiB = 1048576;
 const twoMiB = 2097152;
+const tenMiB = 10485760;
 const sixtyFourMiB = 67108864;
+const twoHundredMiB = 209715200;
 const oneGiB = 1073741824;
+const fourGiB = 4294967296;
+const oneHourMs = 3600000;
+const oneDayMs = 86400000;
+const sevenDaysMs = 604800000;
+const int32Max = 2147483647;
+const uint32Max = 4294967295;
 `;
   assert.deepEqual(scanText(benign, "src/limits.mjs"), []);
 
@@ -80,8 +88,9 @@ const copilot = "19864447";
 const fieldA = 48484079;
 const fieldB = 49622037;
 const nearPowerOfTwo = 1048577;
-const abovePowerOfTwoCap = 2147483648;
+const aboveMiBCap = 5368709120;
 const nonRoundMillion = 6000001;
+const nearInt32Max = 2147483646;
 `;
   const findings = scanText(flagged, "src/ids.mjs");
   assert.deepEqual(
@@ -93,8 +102,9 @@ const nonRoundMillion = 6000001;
       "48484079",
       "49622037",
       "1048577",
-      "2147483648",
+      "5368709120",
       "6000001",
+      "2147483646",
     ],
   );
 });
