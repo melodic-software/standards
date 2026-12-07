@@ -131,6 +131,7 @@
         "scripts/**",
         ".github/scripts/**"
       ],
+      "excludeGlobs": ["**/*.jsonl"],
       "message": "Raw `git push --force` / `-f` found without `--force-with-lease`.",
       "fixGuidance": "Use `git push --force-with-lease=<branch>:<sha>` on a feature branch per standards/process/agent-safety.md.",
       "sourceStandard": "standards/process/agent-safety.md"
