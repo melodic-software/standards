@@ -9,14 +9,29 @@ import { parseArgs } from "node:util";
 
 const CODE_AND_WORKFLOW_EXT_RE = /\.(?:mjs|cjs|js|ts|tsx|py|sh|ps1|go|cs|ya?ml)$/;
 const SKIP_PATH_RE =
-  /(?:^|\/)(?:node_modules|fixtures|components\/trusted-actors|components\/no-magic-ids|package-lock\.json|packages\.lock\.json|pnpm-lock\.yaml|yarn\.lock)(?:\/|$)|\.test\.[^/]+$/;
+  /(?:^|\/)(?:node_modules|fixtures|components\/trusted-actors|components\/no-magic-ids|package-lock\.json|packages\.lock\.json|pnpm-lock\.yaml|yarn\.lock)(?:\/|$)/;
+const TEST_PATH_RE =
+  /(?:^|\/)(?:(?:tests?|evals)\/|test_[^/]+\.py$)|(?:\.test\.[^/]+|_test\.(?:py|go|sh|mjs|cjs|js|ts))$/;
 const ALLOW_MARKER_RE = /magic-id:[ \t]*allow[ \t]+(\S[^\n]*)/i;
 const COMMENT_LINE_RE = /^\s*(?:#|\/\/|\/\*|\*)/;
 const BARE_ID_RE = /(?<![A-Za-z0-9_./:-])(\d{7,})(?![A-Za-z0-9_.-])/g;
 const COMPACT_DATE_RE = /^(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])$/;
 const URL_RE = /https?:\/\/\S+/g;
 const HEX_SHA_RE = /\b[0-9a-f]{32,64}\b/gi;
-const ROUND_NUMBER_RE = /^10+$/;
+const ROUND_NUMBER_RE = /^[1-9]\d?0{6,}$/;
+const MAX_POWER_OF_TWO = 2 ** 30;
+
+function isPowerOfTwo(value) {
+  if (value.startsWith("0")) {
+    return false;
+  }
+  const n = Number(value);
+  return Number.isSafeInteger(n) && n > 0 && n <= MAX_POWER_OF_TWO && (n & (n - 1)) === 0;
+}
+
+function isBenignNumericLiteral(value) {
+  return COMPACT_DATE_RE.test(value) || ROUND_NUMBER_RE.test(value) || isPowerOfTwo(value);
+}
 
 function stripIgnoredSpans(line) {
   return line.replace(URL_RE, " ").replace(HEX_SHA_RE, " ");
@@ -42,7 +57,7 @@ export function scanText(text, file, { forbidLiterals = [] } = {}) {
 
     for (const match of cleaned.matchAll(BARE_ID_RE)) {
       const value = match[1];
-      if (COMPACT_DATE_RE.test(value) || ROUND_NUMBER_RE.test(value)) {
+      if (isBenignNumericLiteral(value)) {
         continue;
       }
       findings.push({
@@ -74,16 +89,22 @@ function shouldScanPath(rel, includeTests) {
   if (!CODE_AND_WORKFLOW_EXT_RE.test(rel)) {
     return false;
   }
-  if (!includeTests && /\.test\.[^/]+$/.test(rel)) {
+  if (SKIP_PATH_RE.test(rel)) {
     return false;
   }
-  return !SKIP_PATH_RE.test(includeTests ? rel.replace(/\.test\.[^/]+$/, ".js") : rel);
+  if (!includeTests && TEST_PATH_RE.test(rel)) {
+    return false;
+  }
+  return true;
 }
 
 async function listTargetFiles(root, { useGit = true, includeTests = false } = {}) {
   if (useGit) {
     try {
-      const stdout = execFileSync("git", ["-C", root, "ls-files", "-z"], { encoding: "utf8" });
+      const stdout = execFileSync("git", ["-C", root, "ls-files", "-z"], {
+        encoding: "utf8",
+        maxBuffer: 64 * 1024 * 1024,
+      });
       return stdout
         .split("\0")
         .filter((entry) => entry.length > 0 && shouldScanPath(entry, includeTests))

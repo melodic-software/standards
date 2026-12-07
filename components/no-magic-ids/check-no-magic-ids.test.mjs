@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
-import { scanRepository, scanText } from "./check-no-magic-ids.mjs";
+import { parseArguments, scanRepository, scanText } from "./check-no-magic-ids.mjs";
 
 test("bare 7+ digit numeric IDs are flagged with root-cause guidance", () => {
   const findings = scanText('const actorId = "153232337";\n', "src/gate.mjs");
@@ -58,6 +58,111 @@ test("scanRepository skips fixtures and tests by default", async () => {
     const result = await scanRepository({ root, useGit: false });
     assert.equal(result.filesScanned, 1);
     assert.deepEqual(result.findings, []);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("round millions and exact powers of two up to 2^30 are skipped while real GitHub IDs are flagged", () => {
+  const benign = `const twoMillion = 2000000;
+const sixMillion = 6000000;
+const twentyMillion = 20000000;
+const oneMiB = 1048576;
+const twoMiB = 2097152;
+const sixtyFourMiB = 67108864;
+const oneGiB = 1073741824;
+`;
+  assert.deepEqual(scanText(benign, "src/limits.mjs"), []);
+
+  const flagged = `const githubActionsBot = "41898282";
+const dependabot = "49699333";
+const copilot = "19864447";
+const fieldA = 48484079;
+const fieldB = 49622037;
+const nearPowerOfTwo = 1048577;
+const abovePowerOfTwoCap = 2147483648;
+const nonRoundMillion = 6000001;
+`;
+  const findings = scanText(flagged, "src/ids.mjs");
+  assert.deepEqual(
+    findings.map((finding) => finding.value),
+    [
+      "41898282",
+      "49699333",
+      "19864447",
+      "48484079",
+      "49622037",
+      "1048577",
+      "2147483648",
+      "6000001",
+    ],
+  );
+});
+
+test("scanRepository skips Python, Go, shell, JS/TS test files and test/eval dirs unless --include-tests is set", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "no-magic-ids-tests-"));
+  try {
+    const dirs = [
+      "src",
+      "tests",
+      "test",
+      "evals",
+      "plugins/demo/tests",
+      "plugins/demo/evals",
+      "pkg",
+      "scripts",
+      "fixtures",
+    ];
+    for (const dir of dirs) {
+      await mkdir(path.join(root, dir), { recursive: true });
+    }
+
+    await writeFile(path.join(root, "src", "prod.py"), "LIMIT = 1048576\n");
+    await writeFile(path.join(root, "pkg", "contest_parser.py"), "ACTOR = 41898282\n");
+    await writeFile(path.join(root, "pkg", "test_parser.py"), "ACTOR = 41898282\n");
+    await writeFile(path.join(root, "test_root.py"), "FIELD = 48484079\n");
+    await writeFile(path.join(root, "pkg", "worker_test.go"), "const id = 41898282\n");
+    await writeFile(path.join(root, "scripts", "verify_test.sh"), "ID=48484079\n");
+    await writeFile(path.join(root, "tests", "smoke.py"), "ACTOR = 41898282\n");
+    await writeFile(path.join(root, "test", "helper.js"), "const id = 48484079;\n");
+    await writeFile(path.join(root, "evals", "prompt_eval.py"), "ACTOR = 41898282\n");
+    await writeFile(path.join(root, "plugins/demo/tests", "case.py"), "FIELD = 48484079\n");
+    await writeFile(path.join(root, "plugins/demo/evals", "run.mjs"), "const id = 41898282;\n");
+    await writeFile(path.join(root, "fixtures", "sample.py"), "ACTOR = 41898282\n");
+
+    const defaultResult = await scanRepository({ root, useGit: false });
+    assert.equal(defaultResult.filesScanned, 2);
+    assert.deepEqual(
+      defaultResult.findings.map((finding) => ({ file: finding.file, value: finding.value })),
+      [{ file: "pkg/contest_parser.py", value: "41898282" }],
+    );
+
+    const parsed = parseArguments(["--include-tests", "--root", root]);
+    assert.equal(parsed.includeTests, true);
+
+    const withTestsResult = await scanRepository({
+      root,
+      useGit: false,
+      includeTests: parsed.includeTests,
+    });
+    assert.equal(withTestsResult.filesScanned, 11);
+    assert.deepEqual(
+      withTestsResult.findings
+        .map((finding) => finding.file)
+        .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
+      [
+        "evals/prompt_eval.py",
+        "pkg/contest_parser.py",
+        "pkg/test_parser.py",
+        "pkg/worker_test.go",
+        "plugins/demo/evals/run.mjs",
+        "plugins/demo/tests/case.py",
+        "scripts/verify_test.sh",
+        "test/helper.js",
+        "test_root.py",
+        "tests/smoke.py",
+      ],
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }

@@ -11,11 +11,11 @@ node components/no-magic-ids/check-no-magic-ids.mjs --root .
 Options:
 
 - `--forbid-literal <text>`: repeatable flag to reject hardcoded consumer org or repository strings in reusable workflows and shared libraries.
-- `--include-tests`: also scan `*.test.*` files (skipped by default).
+- `--include-tests`: also scan test and eval files (`*.test.*`, `test_*.py`, `*_test.*`, `tests/`, `test/`, `evals/`; skipped by default).
 - `--mode enforcing|advisory`: exit `1` on findings (`enforcing`, default) or report without failing (`advisory`).
 - `--json`: emit structured JSON output.
 
-Skips hex SHAs, URLs, compact `YYYYMMDD` dates, powers of ten, lockfiles, fixtures, `components/trusted-actors/`, and lines justified with `magic-id: allow <reason>` (non-empty reason required).
+Skips hex SHAs, URLs, compact `YYYYMMDD` dates, round multiples of 1,000,000, exact powers of two up to `2^30`, lockfiles, fixtures, `components/trusted-actors/`, and lines justified with `magic-id: allow <reason>` (non-empty reason required).
 
 ## Admission evidence
 
