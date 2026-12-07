@@ -169,3 +169,45 @@ jobs:
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("raw-git-push-force excludes JSONL corpus files while still catching scripts", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "literal-ban-jsonl-"));
+  try {
+    await mkdir(path.join(root, "scripts"), { recursive: true });
+    await mkdir(path.join(root, ".github", "scripts", "fixtures"), { recursive: true });
+
+    await writeFile(
+      path.join(root, "scripts", "corpus.jsonl"),
+      `{"cmd":"git push --force origin main"}\n{"cmd":"git push -f origin feat"}\n`,
+    );
+    await writeFile(
+      path.join(root, ".github", "scripts", "fixtures", "trace.jsonl"),
+      `{"text":"git push --force origin main"}\n`,
+    );
+    await writeFile(
+      path.join(root, "scripts", "push.sh"),
+      `#!/usr/bin/env bash\ngit push --force origin feat\n`,
+    );
+
+    const { findings } = await scanRepository({ root, policy: POLICY, useGit: false });
+    assert.deepEqual(
+      findings.map((item) => `${item.file}:${item.rule}`),
+      ["scripts/push.sh:raw-git-push-force"],
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("validatePolicy rejects malformed excludeGlobs entries", () => {
+  const baseRule = POLICY.rules[0];
+  assert.throws(
+    () =>
+      validatePolicy({ schemaVersion: 1, rules: [{ ...baseRule, excludeGlobs: "**/*.jsonl" }] }),
+    /invalid rule entry/,
+  );
+  assert.throws(
+    () => validatePolicy({ schemaVersion: 1, rules: [{ ...baseRule, excludeGlobs: [""] }] }),
+    /invalid rule entry/,
+  );
+});

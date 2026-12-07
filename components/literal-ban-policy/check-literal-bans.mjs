@@ -7,6 +7,7 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
+const GIT_MAX_BUFFER = 64 * 1024 * 1024;
 const MODULE_DIRECTORY = import.meta.dirname;
 export const DEFAULT_POLICY_PATH = path.join(MODULE_DIRECTORY, "policy.json");
 const COMMENT_LINE_RE = /^\s*(?:#|\/\/|\/\*|\*)/;
@@ -51,6 +52,9 @@ export function validatePolicy(policy, location = "policy") {
       typeof rule.pattern !== "string" ||
       !Array.isArray(rule.pathGlobs) ||
       rule.pathGlobs.length === 0 ||
+      (rule.excludeGlobs !== undefined &&
+        (!Array.isArray(rule.excludeGlobs) ||
+          !rule.excludeGlobs.every((glob) => typeof glob === "string" && glob.length > 0))) ||
       typeof rule.message !== "string" ||
       typeof rule.fixGuidance !== "string" ||
       typeof rule.sourceStandard !== "string"
@@ -113,7 +117,10 @@ export function scanFileContent(text, rel, compiledRules) {
 async function listTrackedFiles(root, { useGit = true } = {}) {
   if (useGit) {
     try {
-      const stdout = execFileSync("git", ["-C", root, "ls-files", "-z"], { encoding: "utf8" });
+      const stdout = execFileSync("git", ["-C", root, "ls-files", "-z"], {
+        encoding: "utf8",
+        maxBuffer: GIT_MAX_BUFFER,
+      });
       return stdout
         .split("\0")
         .filter((entry) => entry.length > 0)
