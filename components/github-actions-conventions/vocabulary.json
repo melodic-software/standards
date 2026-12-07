@@ -22,7 +22,6 @@
   "functions": {
     "intake": [
       { "name": "label", "status": "in-use" },
-      { "name": "label-needs-triage", "status": "in-use" },
       { "name": "reenter", "status": "in-use" },
       { "name": "triage", "status": "in-use" }
     ],
