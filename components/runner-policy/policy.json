@@ -479,6 +479,14 @@
         "4aff99320ef484a7beac35ee3a7b7b854ec1e33f"
       ]
     },
+    "melodic-software/ci-workflows/.github/workflows/maintenance-repin-actions-lock.yml": {
+      "routing": "runner-input",
+      "runnerInput": "runner",
+      "allowedInputs": ["runner", "app-client-id", "branch", "dry-run"],
+      "allowedSecrets": {
+        "MELODIC_PRIVATE_KEY": "${{ secrets.MELODIC_PRIVATE_KEY }}"
+      }
+    },
     "melodic-software/ci-workflows/.github/workflows/maintenance-sync-standards.yml": {
       "routing": "runner-input",
       "runnerInput": "runner",
