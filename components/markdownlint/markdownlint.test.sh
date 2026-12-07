@@ -28,5 +28,8 @@ rc=$?
 assert_exit 'bad fixture exits 1' 1 "$rc"
 assert_contains 'bad fixture flags list-bullet style (MD004)' "$out" 'MD004'
 assert_contains 'bad fixture flags emphasis style (MD049)' "$out" 'MD049'
+assert_contains 'bad fixture flags multiple top-level headings (MD025)' "$out" 'MD025'
+assert_contains 'bad fixture flags emphasis used as heading (MD036)' "$out" 'MD036'
+assert_contains 'bad fixture flags fenced code without language (MD040)' "$out" 'MD040'
 
 [[ $FAILED -eq 0 ]] || exit 1

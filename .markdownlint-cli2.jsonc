@@ -16,7 +16,6 @@
     // owner-keep: no prose line limit, since GFM renders a soft line break as a space:
     // https://github.com/melodic-software/standards/issues/1198
     "MD013": false,
-    "MD025": false,
     // outside-limit: GFM always splits blank-separated block quotes, so the parser ambiguity
     // MD028 guards against does not arise: https://github.github.com/gfm/#example-220
     "MD028": false,
@@ -25,9 +24,7 @@
     "MD033": { "allowed_elements": ["details", "summary"], "table_allowed_elements": ["br"] },
     // outside-limit: GFM's autolink extension renders a bare URL as a link:
     // https://github.github.com/gfm/#autolinks-extension-
-    "MD034": false,
-    "MD036": false,
-    "MD040": false
+    "MD034": false
   },
   "overrides": [
     {

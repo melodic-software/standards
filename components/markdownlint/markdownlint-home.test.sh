@@ -98,6 +98,9 @@ assert_exit 'auto-discovered config fails the bad fixture' 1 "$?"
 
 assert_contains 'discovered ruleset flags list-bullet style (MD004)' "$out" 'MD004'
 assert_contains 'discovered ruleset flags emphasis style (MD049)' "$out" 'MD049'
+assert_contains 'discovered ruleset flags multiple top-level headings (MD025)' "$out" 'MD025'
+assert_contains 'discovered ruleset flags emphasis used as heading (MD036)' "$out" 'MD036'
+assert_contains 'discovered ruleset flags fenced code without language (MD040)' "$out" 'MD040'
 assert_not_contains 'discovered ruleset keeps MD013 disabled' "$out" 'MD013'
 
 out="$(cd "$home" && ml 'bin/Violations.md' 2>&1)"

@@ -19,3 +19,11 @@ Here is _underscore emphasis_ and __underscore strong__.
 ~~~
 tilde fence, not backtick
 ~~~
+
+# Second top-level heading
+
+**Emphasis used as heading**
+
+```
+fenced code block without language
+```
