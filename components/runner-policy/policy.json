@@ -485,6 +485,9 @@
       "allowedInputs": ["runner", "app-client-id", "branch", "dry-run"],
       "allowedSecrets": {
         "MELODIC_PRIVATE_KEY": "${{ secrets.MELODIC_PRIVATE_KEY }}"
+      },
+      "minimumCallerPermissions": {
+        "contents": "read"
       }
     },
     "melodic-software/ci-workflows/.github/workflows/maintenance-sync-standards.yml": {

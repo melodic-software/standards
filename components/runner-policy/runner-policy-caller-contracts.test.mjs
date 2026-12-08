@@ -632,7 +632,8 @@ test("maintenance-repin-actions-lock contract admits governed callers and reject
   const valid = await repository({
     policyOverrides,
     workflows: {
-      "maintenance-repin-actions-lock.yml": `permissions: {}
+      "maintenance-repin-actions-lock.yml": `permissions:
+  contents: read
 jobs:
   repin:
     uses: ${reference}
@@ -649,8 +650,22 @@ jobs:
 
   for (const scenario of [
     {
-      label: "unauthorized input",
+      label: "missing contents:read caller permission",
       workflow: `permissions: {}
+jobs:
+  repin:
+    uses: ${reference}
+    with:
+      runner: ${FLEET_LABEL}
+      app-client-id: Iv23liB36cN0ipXYShXh
+    secrets:
+      MELODIC_PRIVATE_KEY: \${{ secrets.MELODIC_PRIVATE_KEY }}
+`,
+    },
+    {
+      label: "unauthorized input",
+      workflow: `permissions:
+  contents: read
 jobs:
   repin:
     uses: ${reference}
@@ -664,7 +679,8 @@ jobs:
     },
     {
       label: "unapproved secret mapping",
-      workflow: `permissions: {}
+      workflow: `permissions:
+  contents: read
 jobs:
   repin:
     uses: ${reference}
