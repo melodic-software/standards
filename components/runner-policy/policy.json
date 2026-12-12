@@ -1,6 +1,25 @@
 {
   "schemaVersion": 5,
   "approvedReusableWorkflowContracts": {
+    "melodic-software/ci-workflows/.github/workflows/_factory-gate.yml": {
+      "routing": "runner-input",
+      "runnerInput": "runner",
+      "allowedInputs": [
+        "runner",
+        "app-label",
+        "app-field-name",
+        "app-field-option-name",
+        "bot-sender-ids",
+        "trusted-workflow-run-path",
+        "trusted-workflow-run-job"
+      ],
+      "allowedSecrets": {},
+      "minimumCallerPermissions": {
+        "actions": "read",
+        "contents": "read",
+        "issues": "read"
+      }
+    },
     "melodic-software/ci-workflows/.github/workflows/factory-checks.yml": {
       "routing": "runner-input",
       "runnerInput": "runner",

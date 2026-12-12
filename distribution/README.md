@@ -18,7 +18,7 @@ Each component maps fixed source files to default destinations (one owner per de
 
 Root files in `standards` (`README.md`, `REVIEW.md`, `AGENTS.md`, `CLAUDE.md`) carry no ownership labels here because `standards` is the canonical source. Review lanes read root `REVIEW.md` from `main`; `AGENTS.md` carries only `## Code Review Rules` ([code-review-rules](../components/code-review-rules/README.md)).
 
-Native adoption remains authoritative for package/`extends` refs, `github-iac` governance, live GitHub App access, and consumer workflow callers—except the three synced thin-caller families below ([managed-files-guard](#managed-files-guard-caller-component), [online link-check](#online-link-check-caller-components), [dependabot-automerge](#dependabot-automerge-caller-components)).
+Native adoption remains authoritative for package/`extends` refs, `github-iac` governance, live GitHub App access, and consumer workflow callers—except the four synced thin-caller families below ([managed-files-guard](#managed-files-guard-caller-component), [online link-check](#online-link-check-caller-components), [dependabot-automerge](#dependabot-automerge-caller-components), [factory-work](#factory-work-caller-component)).
 
 ## Lifecycle
 
@@ -73,3 +73,7 @@ Per-target `lychee-online-<repo>` components under `components/lychee-online/tar
 ## dependabot-automerge caller components
 
 `dependabot-automerge-caller` (`.github/workflows/pr-automerge-dependabot-hosted.yml`, `ubuntu-24.04`, public targets) and `dependabot-automerge-fleet-caller` (`.github/workflows/pr-automerge-dependabot.yml`, `melodic-ubuntu-24.04-x64`, fleet-enrolled private targets) materialize thin callers for `ci-workflows`' `pr-automerge-dependabot.yml@main`, which reads `components/dependabot-policy/policy.json` from `standards@main`. `ci-workflows` and `medley` stay `locally-owned`. Details live in [`components/dependabot-automerge/README.md`](../components/dependabot-automerge/README.md).
+
+## factory-work caller component
+
+`factory-work-caller` (`.github/workflows/factory-work.yml`, `ubuntu-24.04`, opt-in public targets only) materializes the thin two-job caller routing triggers through `ci-workflows/.github/workflows/_factory-gate.yml@main` and `factory-work.yml@main`. Under the `$0` private-repo hosted-runner policy, it is never assigned to private targets; `ci-workflows` (hosts the reusable itself) and `claude-code-plugins` stay `locally-owned`. Details live in [`components/factory-work/README.md`](../components/factory-work/README.md).

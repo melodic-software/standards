@@ -571,3 +571,87 @@ test("factory-intake.yml remains read-only on contents and fails closed on write
     );
   }
 });
+
+test("_factory-gate.yml enforces read-only minimumCallerPermissions and fail-closed inputs and secrets", async () => {
+  const baseCaller = {
+    name: "_factory-gate.yml",
+    permissions: { actions: "read", contents: "read", issues: "read" },
+    with: {
+      runner: "ubuntu-24.04",
+      "app-field-name": "Work status",
+      "app-field-option-name": "agent-ready",
+      "trusted-workflow-run-path": ".github/workflows/factory-pr-pipeline-merge.yml",
+      "trusted-workflow-run-job": "Merge",
+    },
+    secrets: {},
+  };
+
+  assert.deepEqual(
+    await auditCaller(baseCaller),
+    [],
+    "least-privilege _factory-gate caller audits clean",
+  );
+  assert.deepEqual(
+    await auditCaller(
+      { ...baseCaller, with: { ...baseCaller.with, runner: "melodic-ubuntu-24.04-x64" } },
+      { visibility: "private", selfHostedCi: true },
+    ),
+    [],
+    "private managed fleet _factory-gate caller audits clean",
+  );
+
+  for (const [label, permissions] of [
+    ["missing actions:read", { contents: "read", issues: "read" }],
+    ["missing contents:read", { actions: "read", issues: "read" }],
+    ["missing issues:read", { actions: "read", contents: "read" }],
+  ]) {
+    assert.deepEqual(
+      (await auditCaller({ ...baseCaller, permissions })).map(({ rule }) => rule),
+      ["runner-target-contract"],
+      `_factory-gate.yml ${label}`,
+    );
+  }
+
+  for (const [label, permissions] of [
+    [
+      "private fleet contents:write fails closed without write waiver",
+      { actions: "read", contents: "write", issues: "read" },
+    ],
+    [
+      "private fleet issues:write fails closed without write waiver",
+      { actions: "read", contents: "read", issues: "write" },
+    ],
+  ]) {
+    const findings = await auditCaller(
+      {
+        ...baseCaller,
+        permissions,
+        with: { ...baseCaller.with, runner: "melodic-ubuntu-24.04-x64" },
+      },
+      { visibility: "private", selfHostedCi: true },
+    );
+    assert.ok(findings.length > 0, `_factory-gate.yml ${label}`);
+  }
+
+  assert.deepEqual(
+    (
+      await auditCaller({
+        ...baseCaller,
+        with: { ...baseCaller.with, "app-field-config": ".github/pr-pipeline.yaml" },
+      })
+    ).map(({ rule }) => rule),
+    ["runner-target-contract"],
+    "_factory-gate.yml rejects unsupported app-field-config input",
+  );
+
+  assert.deepEqual(
+    (
+      await auditCaller({
+        ...baseCaller,
+        secrets: { EXTRA: `\${{ secrets.EXTRA }}` },
+      })
+    ).map(({ rule }) => rule),
+    ["runner-target-contract"],
+    "_factory-gate.yml rejects non-empty secrets",
+  );
+});
