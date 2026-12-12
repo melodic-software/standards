@@ -15,6 +15,7 @@
     }
   },
   "stages": {
+    "work": { "enabled": true },
     "code-review": { "enabled": true },
     "security-review": { "enabled": true },
     "merge-risk": { "enabled": true },
