@@ -52,6 +52,9 @@ components:
     files:
       components/dotnet-analysis/Directory.Build.props: eng/dotnet-analysis/Directory.Build.props
       components/dotnet-analysis/dotnet.globalconfig: eng/dotnet-analysis/dotnet.globalconfig
+  factory-work-caller:
+    files:
+      components/factory-work/factory-work.yml: .github/workflows/factory-work.yml
   go-analysis:
     files:
       .golangci.yml: .golangci.yml
@@ -189,9 +192,11 @@ targets:
     # run the guard twice per PR, once at each revision. Removal trigger:
     # ci-workflows retiring its in-repo job in favor of the synced caller.
     locally-owned:
-      # ci-workflows hosts the pr-automerge-dependabot.yml reusable itself and
-      # uses pr-automerge-dependabot-queue.yml for its merge queue.
+      # ci-workflows hosts the pr-automerge-dependabot.yml and factory-work.yml
+      # reusables itself (and uses pr-automerge-dependabot-queue.yml for merge
+      # queue automerge), so thin callers never overwrite the reusable paths.
       - dependabot-automerge-caller
+      - factory-work-caller
       - managed-files-guard-caller
   melodic-software/claude-code-account-rotation:
     managed:
@@ -239,6 +244,9 @@ targets:
       # Removal trigger: the guardrails resolver dropping its folder-form
       # fallback, after which the component can retire fleet-wide.
       - commit-convention
+      # claude-code-plugins retains its pre-existing local factory-work.yml calling
+      # its local _factory-gate.yml until explicitly migrated after Wave 3 readiness.
+      - factory-work-caller
       # The required pr-require-checks.yml pipeline already runs the
       # check-managed-files action at @main with standards-ref main and gates
       # `CI Status` on it, so the synced advisory caller doubled the check on
