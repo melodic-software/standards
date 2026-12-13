@@ -38,7 +38,7 @@ test("each generated form carries the contract's name, type, labels and fields",
         element.id,
         element.type,
         element.attributes.label,
-        element.validations?.required === true,
+        typeof element.validations?.required === "boolean" && element.validations.required,
       ]),
       type.fields.map((field) => [field.id, field.kind, field.heading, field.required]),
     );

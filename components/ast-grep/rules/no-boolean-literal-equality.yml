@@ -1,0 +1,35 @@
+id: no-boolean-literal-equality-ts
+language: TypeScript
+severity: error
+message: Avoid comparing booleans against `true` or `false`; use the boolean expression or a positive antonym directly.
+note: Paired with Biome style/noNegationElse, Ruff E712, Go S1002, and .NET review guidance (IDE0100).
+rule:
+  any:
+    - pattern: $EXPR === false
+    - pattern: $EXPR === true
+    - pattern: false === $EXPR
+    - pattern: true === $EXPR
+---
+id: no-boolean-literal-equality-tsx
+language: Tsx
+severity: error
+message: Avoid comparing booleans against `true` or `false`; use the boolean expression or a positive antonym directly.
+note: Paired with Biome style/noNegationElse, Ruff E712, Go S1002, and .NET review guidance (IDE0100).
+rule:
+  any:
+    - pattern: $EXPR === false
+    - pattern: $EXPR === true
+    - pattern: false === $EXPR
+    - pattern: true === $EXPR
+---
+id: no-boolean-literal-equality-js
+language: JavaScript
+severity: error
+message: Avoid comparing booleans against `true` or `false`; use the boolean expression or a positive antonym directly.
+note: Paired with Biome style/noNegationElse, Ruff E712, Go S1002, and .NET review guidance (IDE0100).
+rule:
+  any:
+    - pattern: $EXPR === false
+    - pattern: $EXPR === true
+    - pattern: false === $EXPR
+    - pattern: true === $EXPR

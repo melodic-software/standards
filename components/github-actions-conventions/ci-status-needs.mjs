@@ -235,15 +235,7 @@ export function checkCiStatusNeeds({
   const parsedNeeds = extractNeedsEntries(needsNode, lineCounter);
 
   const declaredNeeds = new Set();
-  if (!parsedNeeds.valid) {
-    findings.push({
-      level: "error",
-      rule: "gate-ci-status-needs-invalid",
-      file,
-      line: lineOf(lineCounter, needsNode ?? ciStatusPair.key),
-      message: `\`${reservedJobId}.needs\` must be a job id string or list of job id strings`,
-    });
-  } else {
+  if (parsedNeeds.valid) {
     for (const entry of parsedNeeds.entries) {
       if (declaredNeeds.has(entry.id)) {
         findings.push({
@@ -266,6 +258,14 @@ export function checkCiStatusNeeds({
         });
       }
     }
+  } else {
+    findings.push({
+      level: "error",
+      rule: "gate-ci-status-needs-invalid",
+      file,
+      line: lineOf(lineCounter, needsNode ?? ciStatusPair.key),
+      message: `\`${reservedJobId}.needs\` must be a job id string or list of job id strings`,
+    });
   }
 
   const requiredSiblings = siblingIds.filter((id) => !advisorySet.has(id));

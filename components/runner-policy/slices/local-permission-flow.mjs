@@ -70,16 +70,7 @@ export function auditLocalPermissionFlow({
       }
       const key = `${record.file}#${jobId}`;
       const exception = config.exceptions.get(key);
-      if (!exception) {
-        findings.push(
-          finding(
-            "hosted-exception-required",
-            record.file,
-            jobId,
-            `a fixed-hosted called job inherits write-capable caller permissions and requires a ${requiredReason} exception`,
-          ),
-        );
-      } else {
+      if (exception) {
         consumedExceptions.add(key);
         if (exception.reason !== requiredReason) {
           findings.push(
@@ -91,6 +82,15 @@ export function auditLocalPermissionFlow({
             ),
           );
         }
+      } else {
+        findings.push(
+          finding(
+            "hosted-exception-required",
+            record.file,
+            jobId,
+            `a fixed-hosted called job inherits write-capable caller permissions and requires a ${requiredReason} exception`,
+          ),
+        );
       }
     }
   }

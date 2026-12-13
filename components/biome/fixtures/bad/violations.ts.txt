@@ -8,6 +8,14 @@ export function run(): void {
   fetchData();
 }
 
+export function describeFlag(flag: boolean): string {
+  if (!flag) {
+    return "disabled";
+  } else {
+    return "enabled";
+  }
+}
+
 async function fetchData(): Promise<number> {
   return 42;
 }

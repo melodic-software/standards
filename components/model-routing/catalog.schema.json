@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://standards.melodic.software/model-routing/catalog.schema.json",
+  "title": "Dynamic model routing catalog",
+  "description": "Multi-dimensional routing catalog keyed by workType, capabilityTier, and workload across managed and self-hosted providers.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "catalogUpdatedAt", "providers", "models", "profiles"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "schemaVersion": { "const": 1 },
+    "catalogUpdatedAt": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+    "providers": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {
+        "enum": ["anthropic", "openai", "google", "ollama", "vllm", "openai-compatible"]
+      },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "transport": { "enum": ["cloud-api", "cloud-subscription", "self-hosted"] },
+          "openWeights": { "type": "boolean" },
+          "circuitBreakerSwitch": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]*_DISABLED$"
+          },
+          "endpointEnvVar": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]*$"
+          },
+          "localRunnerLabel": {
+            "type": "string",
+            "pattern": "^melodic-[a-z0-9.-]+$"
+          }
+        },
+        "required": ["transport", "openWeights"]
+      }
+    },
+    "models": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "provider",
+          "capabilityTier",
+          "openWeights",
+          "status",
+          "supportsWorkloads",
+          "contextWindowTokens"
+        ],
+        "properties": {
+          "id": { "type": "string", "pattern": "\\S" },
+          "provider": {
+            "enum": ["anthropic", "openai", "google", "ollama", "vllm", "openai-compatible"]
+          },
+          "capabilityTier": { "enum": ["economy", "standard", "frontier"] },
+          "openWeights": { "type": "boolean" },
+          "status": { "enum": ["active", "preview", "deprecated"] },
+          "supportsWorkloads": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "$ref": "#/$defs/kebab" }
+          },
+          "contextWindowTokens": { "type": "integer", "minimum": 8192 }
+        }
+      }
+    },
+    "profiles": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["workType", "capabilityTier", "workload", "candidates"],
+        "properties": {
+          "workType": { "$ref": "#/$defs/kebab" },
+          "capabilityTier": { "enum": ["economy", "standard", "frontier"] },
+          "workload": { "$ref": "#/$defs/kebab" },
+          "candidates": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "type": "string", "pattern": "\\S" }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "kebab": { "type": "string", "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$" }
+  }
+}

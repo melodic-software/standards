@@ -74,10 +74,10 @@ export function parseCompositeTypes(actionYmlText, location) {
 export function parseCompositeRequireScope(actionYmlText, location) {
   const document = parseActionYml(actionYmlText, location);
   const declared = document?.inputs?.["require-scope"]?.default;
-  if (declared === true || declared === "true") {
+  if (declared === "true" || (typeof declared === "boolean" && declared)) {
     return true;
   }
-  if (declared === false || declared === "false") {
+  if (declared === "false" || (typeof declared === "boolean" && !declared)) {
     return false;
   }
   if (declared === undefined) {

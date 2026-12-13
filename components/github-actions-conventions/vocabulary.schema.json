@@ -10,6 +10,7 @@
     "stages",
     "facadeStages",
     "functions",
+    "capabilities",
     "privateWorkflows",
     "verbs",
     "toolNames",
@@ -61,6 +62,21 @@
             "status": { "enum": ["in-use", "reserved"] },
             "purpose": { "$ref": "#/$defs/text" }
           }
+        }
+      }
+    },
+    "capabilities": {
+      "description": "Stage-less imperative verb-first capability stems allowed on workflow_call-only public reusable workflows.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "status"],
+        "properties": {
+          "name": { "$ref": "#/$defs/kebab" },
+          "status": { "enum": ["in-use", "reserved"] },
+          "purpose": { "$ref": "#/$defs/text" }
         }
       }
     },
@@ -169,9 +185,9 @@
         "required": ["path", "rules", "reason"],
         "properties": {
           "path": {
-            "description": "A workflow path relative to the repository root; a trailing `*` matches any remainder.",
+            "description": "A repository-relative path in .github/ or docs/conventions/; a trailing `*` matches any remainder.",
             "type": "string",
-            "pattern": "^\\.github/workflows/[A-Za-z0-9_./-]*\\*?$"
+            "pattern": "^(?:\\.github/|docs/conventions/)[A-Za-z0-9_./-]*\\*?$"
           },
           "repository": {
             "description": "owner/name the exemption applies to. Absent means every repository.",
@@ -182,7 +198,25 @@
             "type": "array",
             "minItems": 1,
             "uniqueItems": true,
-            "items": { "enum": ["*", "workflow-filename", "workflow-name"] }
+            "items": {
+              "enum": [
+                "*",
+                "workflow-filename",
+                "workflow-name",
+                "workflow-private-cross-repo-call",
+                "yaml-platform-boundary"
+              ]
+            }
+          },
+          "allowedTargets": {
+            "description": "For workflow-private-cross-repo-call exemptions, the exact cross-repo workflow paths temporarily allowed.",
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/\\.github/workflows/[A-Za-z0-9_.-]+\\.ya?ml$"
+            }
           },
           "expectedName": {
             "description": "For a workflow-name exemption, the one `name:` value accepted instead of the stem or its Title Case form.",

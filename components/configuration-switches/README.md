@@ -1,0 +1,27 @@
+# Configuration switches
+
+Single-source manifest ([`switches.json`](switches.json)), JSON Schema ([`switches.schema.json`](switches.schema.json)), and validator ([`switches.mjs`](switches.mjs)) defining all canonical organization and repository automation switches and their fail-closed / opt-out unset defaults.
+
+## Contract invariants
+
+- `_ENABLED` switches are fail-closed (`unsetState: "disabled"`, `failClosed: true`, activated only by exact `"true"`).
+- `_DISABLED` switches are default-on opt-outs or circuit breakers (`unsetState: "enabled"`, `failClosed: false`, deactivated by `"true"`).
+- Every switch declares an explicit GitHub Actions variable scope (`organization` or `repository`) and unset behavior default.
+
+## Validation
+
+```sh
+node --test components/configuration-switches/switches.test.mjs
+node components/configuration-switches/switches.mjs --root .
+```
+
+## Admission evidence
+
+- **Live consumer:** `melodic-software/standards` (`npm run test:configuration-switches`, `npm run lint:configuration-switches`) and automation trigger/broker workflows reading canonical switch names.
+- **Owner and outcome:** Owned by `melodic-software/standards`. Prevents typo drift across workflows, broker services, and documentation while guaranteeing `$0` fail-closed defaults for compute and API key spend. Rollback removes `components/configuration-switches/` and reverts the script references.
+- **Delivery boundary:** Manifest, schema, and zero-dependency validator live in `standards`; workflow callers evaluate switches via `vars.*` in `ci-workflows` and consumer workflows.
+- **Alternatives and overlap:** [`configuration-switch-naming.md`](../../standards/engineering/configuration-switch-naming.md) defines naming conventions; this component provides the machine-validated registry of active switches.
+- **Operational fit:** Zero-dependency Node ESM script (~20 ms, read-only, offline).
+- **Upstream health & legal/security fit:** First-party repository data and Node standard library only.
+- **Update path:** Maintained in-repo alongside switch additions and retirements.
+- **Verification:** `switches.test.mjs` verifies JSON Schema compliance (Ajv Draft 2020-12 or `check-jsonschema` fallback), polarity/default consistency, required canonical switches, and malformed manifest rejection.

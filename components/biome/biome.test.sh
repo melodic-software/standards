@@ -31,6 +31,7 @@ out="$(biome ci --config-path="$consumer/biome.json" --error-on-warnings "$consu
 assert_exit 'bad fixture exits 1' 1 "$?"
 assert_contains 'bad fixture reports console use (noConsole)' "$out" 'noConsole'
 assert_contains 'bad fixture reports floating promise (noFloatingPromises)' "$out" 'noFloatingPromises'
+assert_contains 'bad fixture reports negated condition with else (noNegationElse)' "$out" 'noNegationElse'
 
 cp components/biome/biome-complexity.json "$consumer/$(dirname "$synced_path")/biome-complexity.json"
 printf '%s\n' \

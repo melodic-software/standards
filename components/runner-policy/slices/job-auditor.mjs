@@ -12,6 +12,7 @@ import {
   localReusableWorkflowStatus,
   rawRunnerStrings,
   runnerTargetStatus,
+  secondaryRunnerTargetStatuses,
 } from "./local-reusable.mjs";
 import { permissionCapability } from "./maps-and-permissions.mjs";
 import {
@@ -46,8 +47,23 @@ export function auditWorkflowJob({
   const localCall = localReusableWorkflowStatus(file, job, policy, workflowIndex);
   const reusable = reusableWorkflowStatus(job, policy, workflow);
   const target = runnerTargetStatus(job, workflow, policy, file, workflowIndex);
+  const secondaryTargets = secondaryRunnerTargetStatuses(
+    job,
+    workflow,
+    policy,
+    localCall,
+    reusable,
+  );
+  const allTargets = [target, ...secondaryTargets];
   const runnerStrings = rawRunnerStrings(job, true);
   const routingEnabled = config.visibility === "private" && config.selfHostedCi;
+  const approvedManagedCallerLabels = new Set(
+    routingEnabled
+      ? allTargets
+          .filter((item) => item.kind === "managed-literal" && item.approved)
+          .map((item) => item.label)
+      : [],
+  );
   const seedLocalPermissionFlow =
     !isWorkflowCallExclusive(workflow) || !localIncomingFiles.has(file);
   if (routingEnabled && localCall.approved && seedLocalPermissionFlow) {
@@ -132,7 +148,7 @@ export function auditWorkflowJob({
   }
 
   for (const runner of runnerStrings) {
-    if (routingEnabled && target.kind === "managed-literal" && runner === target.label) {
+    if (routingEnabled && approvedManagedCallerLabels.has(runner)) {
       continue;
     }
     if (rawManagedLabel(runner, policy)) {
@@ -148,11 +164,13 @@ export function auditWorkflowJob({
     }
   }
 
-  if (
-    !target.approved &&
-    ((!hasForbiddenHostedLabel && !hasRawManagedLabel) || typeof job.uses === "string")
-  ) {
-    findings.push(finding("runner-target-contract", file, jobId, target.reason));
+  for (const evaluatedTarget of allTargets) {
+    if (
+      !evaluatedTarget.approved &&
+      ((!hasForbiddenHostedLabel && !hasRawManagedLabel) || typeof job.uses === "string")
+    ) {
+      findings.push(finding("runner-target-contract", file, jobId, evaluatedTarget.reason));
+    }
   }
 
   if (requiredCallInputs && reusable.isReusable && !localCall.isLocal) {
@@ -184,16 +202,7 @@ export function auditWorkflowJob({
   }
 
   if (hostedRequirement) {
-    if (!exception) {
-      findings.push(
-        finding(
-          "hosted-exception-required",
-          file,
-          jobId,
-          `${hostedRequirement.description} requires a hosted exception with reason ${hostedRequirement.reason}`,
-        ),
-      );
-    } else {
+    if (exception) {
       consumedExceptions.add(key);
       if (exception.reason !== hostedRequirement.reason) {
         findings.push(
@@ -205,8 +214,17 @@ export function auditWorkflowJob({
           ),
         );
       }
+    } else {
+      findings.push(
+        finding(
+          "hosted-exception-required",
+          file,
+          jobId,
+          `${hostedRequirement.description} requires a hosted exception with reason ${hostedRequirement.reason}`,
+        ),
+      );
     }
-    if (!HOSTED_TARGET_KINDS.has(target.kind)) {
+    if (allTargets.some((item) => !HOSTED_TARGET_KINDS.has(item.kind))) {
       findings.push(
         finding(
           hostedRequirement.rule,
@@ -221,7 +239,7 @@ export function auditWorkflowJob({
   }
 
   if (!routingEnabled) {
-    if (locallyRoutedTarget(target)) {
+    if (allTargets.some((item) => locallyRoutedTarget(item))) {
       findings.push(
         finding(
           config.visibility === "public"
@@ -237,44 +255,51 @@ export function auditWorkflowJob({
   }
 
   if (target.kind === "managed-literal" && target.approved) {
+    const hasHostedControlTarget = secondaryTargets.some((item) => item.kind === "hosted-literal");
     const fixedRunsOn = reusable.approved ? reusable.contract.fixedRunsOn : undefined;
-    if (!fixedRunsOn || hostedRequirement) {
-      if (fixedRunsOn && exception) {
+    if (!fixedRunsOn && !hasHostedControlTarget) {
+      if (exception) {
         consumedExceptions.add(key);
       }
       return findings;
     }
-    if (!exception) {
-      findings.push(
-        finding(
-          "hosted-exception-required",
-          file,
-          jobId,
-          `${job.uses} runs jobs on GitHub-hosted ${[...fixedRunsOn].join(", ")} whatever runner it is given; declare ${key} in .github/runner-policy.json`,
-        ),
+    if (!hostedRequirement) {
+      if (!exception) {
+        findings.push(
+          finding(
+            "hosted-exception-required",
+            file,
+            jobId,
+            fixedRunsOn
+              ? `${job.uses} runs jobs on GitHub-hosted ${[...fixedRunsOn].join(", ")} whatever runner it is given; declare ${key} in .github/runner-policy.json`
+              : `eligible private job passes a hosted control-runner target and must declare a fleet label or ${key} in .github/runner-policy.json`,
+          ),
+        );
+        return findings;
+      }
+      consumedExceptions.add(key);
+      const hostedCall = privilegedHostedRequirement(
+        workflow,
+        job,
+        { kind: "hosted-reusable" },
+        policy,
       );
-      return findings;
-    }
-    consumedExceptions.add(key);
-    const hostedCall = privilegedHostedRequirement(
-      workflow,
-      job,
-      { kind: "hosted-reusable" },
-      policy,
-    );
-    const requiredReason =
-      hostedCall?.reason === "publication"
-        ? (structuralHosted ?? hostedCall).reason
-        : (hostedCall ?? structuralHosted)?.reason;
-    if (requiredReason && exception.reason !== requiredReason) {
-      findings.push(
-        finding(
-          "hosted-exception-category",
-          file,
-          jobId,
-          `${job.uses} runs jobs on GitHub-hosted ${[...fixedRunsOn].join(", ")} and requires exception reason ${requiredReason}, not ${exception.reason}`,
-        ),
-      );
+      const requiredReason =
+        hostedCall?.reason === "publication"
+          ? (structuralHosted ?? hostedCall).reason
+          : (hostedCall ?? structuralHosted)?.reason;
+      if (requiredReason && exception.reason !== requiredReason) {
+        findings.push(
+          finding(
+            "hosted-exception-category",
+            file,
+            jobId,
+            fixedRunsOn
+              ? `${job.uses} runs jobs on GitHub-hosted ${[...fixedRunsOn].join(", ")} and requires exception reason ${requiredReason}, not ${exception.reason}`
+              : `hosted control-runner requires exception reason ${requiredReason}, not ${exception.reason}`,
+          ),
+        );
+      }
     }
     return findings;
   }

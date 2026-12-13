@@ -1,0 +1,9 @@
+export function checkFlag(isReady: boolean): string {
+  if (isReady === false) {
+    return "waiting";
+  }
+  if (isReady === true) {
+    return "ready";
+  }
+  return "unknown";
+}

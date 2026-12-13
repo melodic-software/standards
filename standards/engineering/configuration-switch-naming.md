@@ -10,16 +10,17 @@ owns names in general; this file owns only on/off switches.
 
 - **A switch that turns off a default-on behavior is named `<THING>_DISABLED`.**
   Unset or empty means the default: on. No caller needs a `|| 'true'` fallback,
-  and a missing variable never turns the behavior off by accident. Vendor-neutral
-  stage opt-outs (`FACTORY_REVIEW_DISABLED`, `FACTORY_SECURITY_REVIEW_DISABLED`),
-  per-provider circuit breakers (`CLAUDE_PROVIDER_DISABLED`,
-  `CODEX_PROVIDER_DISABLED`, `GEMINI_PROVIDER_DISABLED`), and credential-leg
-  opt-outs (`CLAUDE_API_KEYS_DISABLED`) follow this rule.
+  and a missing variable never turns the behavior off by accident. Stage opt-outs
+  (`PR_REVIEW_DISABLED`, `SECURITY_REVIEW_DISABLED`) and per-provider circuit
+  breakers (`CLAUDE_PROVIDER_DISABLED`, `CODEX_PROVIDER_DISABLED`,
+  `GEMINI_PROVIDER_DISABLED`) follow this rule.
 - **A switch that turns on a default-off or fail-closed behavior is named `<THING>_ENABLED`.**
   Unset, empty, or any value other than `"true"` means off, so the name and
-  fail-closed default agree without an exception. Canonical factory safety
-  brakes (`FACTORY_LANES_ENABLED`, `FACTORY_LANES_REPO_ENABLED`) follow this
-  rule.
+  fail-closed `$0`-spend defaults agree without an exception. Safety brakes
+  (`AUTOMATION_LANES_ENABLED`, `AUTOMATION_LANES_REPO_ENABLED`), metered API key
+  cost gates (`CLAUDE_API_KEYS_ENABLED` — fail-closed `$0` default spend; never
+  use `_DISABLED` for pay-per-token API credits), and local runner opt-ins
+  (`LOCAL_CODEX_RUNNER_ENABLED`, `LOCAL_GEMINI_RUNNER_ENABLED`) follow this rule.
 - **Values are `true` and `false`.** Read the value as `true`, compared without
   case (or exact lowercase `"true"` for fail-closed `*_ENABLED` brakes); any
   other value, unset included, takes the safe default. New switches never take
@@ -28,21 +29,34 @@ owns names in general; this file owns only on/off switches.
   property, parameter or field always holds a value, so it has no unset state
   for a negative name to protect.
 
-## Canonical factory switches
+## Canonical automation switches
 
-Factory automation separates vendor-neutral lane and stage controls from
+The single source of truth for canonical switch names, scopes (`organization` vs
+`repository`), and unset defaults is
+[`components/configuration-switches/switches.json`](https://github.com/melodic-software/standards/blob/main/components/configuration-switches/switches.json)
+(validated against
+[`switches.schema.json`](https://github.com/melodic-software/standards/blob/main/components/configuration-switches/switches.schema.json)).
+Automation lanes separate vendor-neutral safety brakes and stage opt-outs from
 per-provider circuit breakers so disabling one provider degrades pipelines to
-remaining providers instead of halting the factory.
+remaining providers without halting automation.
 
-| Switch | Kind | Unset default |
-| --- | --- | --- |
-| `FACTORY_LANES_ENABLED` | Org safety brake (fail-closed) | Off (halted unless `"true"`) |
-| `FACTORY_LANES_REPO_ENABLED` | Repo safety brake (fail-closed) | Off (halted unless `"true"`) |
-| `CLAUDE_PROVIDER_DISABLED` | Provider circuit breaker | On (provider enabled) |
-| `CODEX_PROVIDER_DISABLED` | Provider circuit breaker | On (provider enabled) |
-| `GEMINI_PROVIDER_DISABLED` | Provider circuit breaker | On (provider enabled) |
-| `FACTORY_REVIEW_DISABLED` | Stage opt-out | On (review stage enabled) |
-| `FACTORY_SECURITY_REVIEW_DISABLED` | Stage opt-out | On (security review enabled) |
+| Switch | Scope | Kind | Unset default |
+| --- | --- | --- | --- |
+| `AUTOMATION_LANES_ENABLED` | Organization | Safety brake (fail-closed) | Off (halted unless `"true"`) |
+| `AUTOMATION_LANES_REPO_ENABLED` | Repository | Safety brake (fail-closed) | Off (halted unless `"true"`) |
+| `CLAUDE_API_KEYS_ENABLED` | Organization | Cost gate (fail-closed) | Off (`$0` API spend unless `"true"`) |
+| `LOCAL_CODEX_RUNNER_ENABLED` | Repository | Runner opt-in (fail-closed) | Off (no Codex self-hosted routing unless `"true"`) |
+| `LOCAL_GEMINI_RUNNER_ENABLED` | Repository | Runner opt-in (fail-closed) | Off (no Gemini self-hosted routing unless `"true"`) |
+| `PR_REVIEW_DISABLED` | Repository | Stage opt-out | On (code review enabled) |
+| `SECURITY_REVIEW_DISABLED` | Repository | Stage opt-out | On (security review enabled) |
+| `CLAUDE_PROVIDER_DISABLED` | Organization | Provider circuit breaker | On (provider enabled) |
+| `CODEX_PROVIDER_DISABLED` | Organization | Provider circuit breaker | On (provider enabled) |
+| `GEMINI_PROVIDER_DISABLED` | Organization | Provider circuit breaker | On (provider enabled) |
+
+During transition rollouts, `switches.json` records `legacyAliases`
+(`FACTORY_LANES_ENABLED`, `FACTORY_LANES_REPO_ENABLED`,
+`FACTORY_REVIEW_DISABLED`, `FACTORY_SECURITY_REVIEW_DISABLED`,
+`CLAUDE_API_KEYS_DISABLED`) until consumers finish cutting over.
 
 ## Why
 

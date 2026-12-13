@@ -651,7 +651,7 @@ jobs:
         run: npm run test:context-budget && npm run lint:context-budget
       - name: Test and enforce literal-ban policy
         if: ${{ !cancelled() }}
-        run: npm run test:literal-ban-policy && npm run lint:literal-ban-policy
+        run: npm run test:literal-ban-policy && npm run lint:literal-ban-policy && npm run test:catalogs && npm run lint:catalogs
       - name: Test and enforce max-file-lines policy
         if: ${{ !cancelled() }}
         env:

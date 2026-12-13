@@ -141,10 +141,12 @@ export function governedReusableRunnerStatus(workflow, policy) {
   const optionalDefault =
     declaration.type === "string" &&
     declaration.default === contract.default &&
-    (declaration.required === undefined || declaration.required === false);
+    (declaration.required === undefined ||
+      (typeof declaration.required === "boolean" && !declaration.required));
   const requiredNoDefault =
     declaration.type === "string" &&
-    declaration.required === true &&
+    typeof declaration.required === "boolean" &&
+    declaration.required &&
     !Object.hasOwn(declaration, "default");
   if (!optionalDefault && !requiredNoDefault) {
     return {

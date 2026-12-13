@@ -20,9 +20,15 @@ const GLOSSARY_PATH = path.join(REPO_ROOT, "standards/process/factory-glossary.m
 const CLI_PATH = path.join(import.meta.dirname, "check-first-mention.mjs");
 const REQUIRED_TERMS = [
   "Activity",
+  "Agent runner",
+  "Control plane",
+  "Control runner",
   "Conveyor",
+  "Fleet daemon",
   "Lane",
   "Leg",
+  "Orchestrator",
+  "Partition",
   "Reconciler",
   "Slot",
   "Stage",
@@ -31,9 +37,10 @@ const REQUIRED_TERMS = [
   "Trust root",
   "Unblock",
   "Verifier",
+  "Work-item",
 ];
 
-test("factory-glossary.md defines all twelve core terms with Avoid lines, lookup guidance, relationships, and flagged ambiguities", async () => {
+test("factory-glossary.md defines all core terms with Avoid lines, lookup guidance, relationships, and flagged ambiguities", async () => {
   const markdown = await readFile(GLOSSARY_PATH, "utf8");
   assert.match(markdown, /^## Lookup$/m);
   assert.match(markdown, /^## Relationships$/m);
@@ -152,7 +159,7 @@ test("CLI validates glossary and enforces first-mention links and Avoid synonyms
       { encoding: "utf8" },
     );
     assert.equal(passRun.status, 0, passRun.stderr);
-    assert.match(passRun.stdout, /12 term\(s\) valid, 1 doc\(s\) checked, 0 findings/);
+    assert.match(passRun.stdout, /19 term\(s\) valid, 1 doc\(s\) checked, 0 findings/);
 
     const failRun = spawnSync(
       process.execPath,

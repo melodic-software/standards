@@ -29,10 +29,10 @@ export function validateContract(contract) {
       if (forms.has(type.form)) fail(`${at}.form ${type.form} is used twice`);
       forms.add(type.form);
     }
-    if (!Array.isArray(type.labels)) fail(`${at}.labels must be an array`);
-    else
+    if (Array.isArray(type.labels))
       for (const label of type.labels.filter((label) => STATUS_LABELS.includes(label)))
         fail(`${at}.labels must not apply status label ${label}: Work status holds it`);
+    else fail(`${at}.labels must be an array`);
     for (const field of ["name", "description"]) {
       if (typeof type[field] !== "string" || type[field] === "") fail(`${at}.${field} is required`);
     }
