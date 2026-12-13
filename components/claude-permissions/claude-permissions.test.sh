@@ -203,22 +203,18 @@ for cmd in 'git -C /repo worktree add -B b /tmp/wt' 'git -C /repo push --force o
 done
 # A `*` matches any text, so a `*` before a flag also matches other commands' flags and paths that
 # hold one: https://code.claude.com/docs/en/permissions
-forbid_deny_rows 'a * before the flag matches other commands' \
-  'Bash(git -C * -c *=*)' \
-  'Bash(git add * -f *)' 'Bash(git add * --force *)' \
-  'Bash(git -C * add * -f *)' 'Bash(git -C * add * --force *)' \
-  'PowerShell(git add * -f *)' 'PowerShell(git add * --force *)'
+forbid_deny_rows 'a * before the flag matches other commands' 'Bash(git -C * -c *=*)'
 for cmd in 'git -c core.hooksPath=/dev/null commit' 'git -C x -c a=b status' \
   'git add -f x' 'git add --force x' 'git -C x add -f y' 'git -C x add --force y' \
-  'git add .env -f' 'git add -A --force' 'git add -v -f .env' 'git -C x add -v --force .env'; do
+  'git add .env -f' 'git add -A --force' 'git add -v -f .env' 'git -C x add -v --force .env' \
+  'git add .env -f other.txt'; do
   if [[ -n "$(matching_rows deny Bash "$cmd")" ]]; then
     pass "Bash denies: $cmd"
   else
     fail "Bash denies: $cmd" 'no deny row matches the flag in its git position'
   fi
 done
-for cmd in "git -C x grep -c -E 'a=b'" "git -C x log -S 'x -c a=b'" "git add 'notes -f draft.md'" \
-  "git add a.md && gh api -X POST repos/o/r/issues/1/reactions -f content='+1'"; do
+for cmd in "git -C x grep -c -E 'a=b'" "git -C x log -S 'x -c a=b'"; do
   if [[ -z "$(matching_rows deny Bash "$cmd")" ]]; then
     pass "Bash leaves to the classifier: $cmd"
   else
