@@ -454,7 +454,7 @@ test("factory-dossier.yml admits pull-requests:read while failing closed on pull
   }
 });
 
-test("factory-sweep.yml admits issues:write for proposal promotion while failing closed on other escalations", async () => {
+test("factory-sweep.yml admits issues:write for proposal promotion and actions:read for the sweep window while failing closed on other escalations", async () => {
   const baseCaller = {
     name: "factory-sweep.yml",
     with: {
@@ -484,6 +484,16 @@ test("factory-sweep.yml admits issues:write for proposal promotion while failing
     [
       "transitional OIDC caller with issues:read",
       { contents: "write", "id-token": "write", issues: "read", "pull-requests": "write" },
+    ],
+    [
+      "actions:read for the sweep window with id-token:write",
+      {
+        actions: "read",
+        contents: "write",
+        "id-token": "write",
+        issues: "write",
+        "pull-requests": "write",
+      },
     ],
   ]) {
     assert.deepEqual(await auditCaller({ ...baseCaller, permissions }), [], label);
@@ -517,6 +527,14 @@ test("factory-sweep.yml admits issues:write for proposal promotion while failing
       { checks: "read", contents: "write", issues: "write", "pull-requests": "write" },
     ],
     ["contents:read fails closed", { contents: "read", issues: "write", "pull-requests": "write" }],
+    [
+      "actions:read without id-token:write fails closed",
+      { actions: "read", contents: "write", issues: "write", "pull-requests": "write" },
+    ],
+    [
+      "actions:read with transitional issues:read fails closed",
+      { actions: "read", contents: "write", issues: "read", "pull-requests": "write" },
+    ],
   ]) {
     assert.deepEqual(
       (await auditCaller({ ...baseCaller, permissions })).map(({ rule }) => rule),

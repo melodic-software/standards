@@ -17,10 +17,10 @@ convention.
 
 ## Default `disable-model-invocation: true`
 
-User-triggered prompts, the common case, set `disable-model-invocation: true` in frontmatter so
-their description stays out of the model-facing skill listing (zero per-session context tax). A
-model-invocable prompt is the exception: it must carry named stumble evidence explaining why the
-model should discover and invoke it without an explicit user slash command.
+A prompt a person starts sets `disable-model-invocation: true` in frontmatter so its description
+stays out of the model-facing skill listing (zero per-session context tax). A skill an agent or
+automation must run itself stays model-invocable and needs no extra evidence, as
+[`tool-use.md`](../../guidance/ai/tool-use.md) leans toward model-invocable skills.
 
 **Spec-portability caveat.** `disable-model-invocation` is a Claude Code extension, not part of the
 portable Agent Skills frontmatter surface. The live portable field set and upload-validator
