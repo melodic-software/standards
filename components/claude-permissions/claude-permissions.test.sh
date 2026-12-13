@@ -260,6 +260,36 @@ for cmd in 'git worktree add -b feature /tmp/wt origin/main' 'git worktree add -
   fi
 done
 
+for shell in Bash PowerShell; do
+  for cmd in 'winget upgrade --all' 'winget update --all' 'winget upgrade --all --silent' \
+    'winget upgrade --silent --all --accept-package-agreements' 'winget.exe upgrade --all' 'winget.exe update --all' \
+    'cmd.exe /c winget upgrade --all' 'cmd.exe /c "winget upgrade --all"' 'cmd /c winget.exe update --all --silent' \
+    'az upgrade' 'az upgrade --yes' 'az extension add --name azure-devops' 'az extension update --name azure-devops' \
+    'gh extension upgrade --force' 'gh extension upgrade --all --force' 'gh extension upgrade gh-copilot --force' \
+    'gh ext upgrade --force --all' 'docker desktop update' 'docker desktop update -q' 'docker desktop update --quiet' \
+    'docker.exe desktop update -q' 'docker desktop restart' 'docker.exe desktop restart' 'docker desktop stop' \
+    'docker.exe desktop stop --force'; do
+    if [[ -n "$(matching_rows deny "$shell" "$cmd")" ]]; then
+      pass "$shell denies: $cmd"
+    else
+      fail "$shell denies: $cmd" 'no deny row matches the bulk or self upgrade'
+    fi
+  done
+  for cmd in 'winget upgrade --id Docker.DockerDesktop --exact' 'winget upgrade --id Git.Git --allow-reboot' \
+    'winget install --id Microsoft.PowerShell --exact' 'winget upgrade' 'winget pin list' \
+    'cmd.exe /c winget upgrade --include-unknown' 'cmd.exe /c "winget pin list --disable-interactivity"' \
+    'az account show' 'az extension list' 'az extension show --name azure-devops' \
+    'gh extension upgrade gh-copilot' 'gh extension upgrade --all' 'gh extension upgrade --all --dry-run' \
+    'docker desktop update --check-only' 'docker desktop status' 'docker ps' \
+    'grep "winget upgrade --all" notes.md' "rg 'docker desktop restart' docs"; do
+    if [[ -z "$(matching_rows deny "$shell" "$cmd")" ]]; then
+      pass "$shell leaves to the classifier: $cmd"
+    else
+      fail "$shell leaves to the classifier: $cmd" 'a bulk-upgrade deny row matches a single-package or read command'
+    fi
+  done
+done
+
 # Repository sessions without user-scope dotfiles still need the deny floor, so .claude/settings.json
 # mirrors claudePermissions.deny verbatim: https://github.com/melodic-software/standards/issues/1219
 require_rows deny 'missing audited baseline rule' \
