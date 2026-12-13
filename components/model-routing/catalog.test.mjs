@@ -149,7 +149,7 @@ test("validateCatalog enforces self-hosted endpointEnvVar, model/provider openWe
   const tierMismatch = structuredClone(base);
   tierMismatch.profiles.find((entry) => entry.workType === "review-security").candidates = [
     "claude-haiku-4-5",
-    "claude-opus-4-6",
+    "claude-opus-5-5",
   ];
   assert.throws(() => validateCatalog(tierMismatch, switches), /capabilityTier/u);
 
