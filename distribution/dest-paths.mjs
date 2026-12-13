@@ -108,7 +108,17 @@ export function buildDestPathsIndex(sourceRoot = ROOT) {
 }
 
 export function formatDestPathsIndex(index) {
-  return `${JSON.stringify(index, null, 2)}\n`;
+  const entries = Object.entries(index.targets);
+  const formattedTargets = entries.map(([slug, paths], idx) => {
+    const comma = idx < entries.length - 1 ? "," : "";
+    const singleLine = `    ${JSON.stringify(slug)}: ${JSON.stringify(paths).replaceAll(",", ", ")}`;
+    if (`${singleLine}${comma}`.length <= 100) {
+      return `${singleLine}${comma}`;
+    }
+    const items = paths.map((item) => `      ${JSON.stringify(item)}`).join(",\n");
+    return `    ${JSON.stringify(slug)}: [\n${items}\n    ]${comma}`;
+  });
+  return `{\n  "schemaVersion": ${JSON.stringify(index.schemaVersion)},\n  "targets": {\n${formattedTargets.join("\n")}\n  }\n}\n`;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {

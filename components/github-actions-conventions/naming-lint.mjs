@@ -10,6 +10,7 @@ import Ajv2020 from "ajv/dist/2020.js";
 import { isMap, isScalar, isSeq, LineCounter, parseDocument } from "yaml";
 
 import { checkCiStatusNeeds } from "./ci-status-needs.mjs";
+import { crossRepoPrivateWorkflowTarget, platformBoundaryFindings } from "./platform-boundary.mjs";
 
 export class ConfigurationError extends Error {
   constructor(message) {
@@ -168,10 +169,40 @@ export function validateVocabulary(vocabulary, location = "vocabulary") {
       }
     }
   }
+  const capabilityNames = vocabulary.capabilities.map((entry) => entry.name);
+  if (new Set(capabilityNames).size !== capabilityNames.length) {
+    throw new ConfigurationError(`${location} lists a capability twice`);
+  }
+  for (const name of capabilityNames) {
+    if (name === "on" || name.startsWith("on-")) {
+      throw new ConfigurationError(
+        `${location} capability ${name} must not use the consumer trigger prefix on-`,
+      );
+    }
+    const stagePrefix = leadingStage(name, vocabulary);
+    if (stagePrefix !== undefined) {
+      throw new ConfigurationError(
+        `${location} capability ${name} must not start with stage or facade prefix ${stagePrefix}`,
+      );
+    }
+    if (!verbs.has(name.split("-")[0])) {
+      throw new ConfigurationError(
+        `${location} capability ${name} does not start with an accepted verb`,
+      );
+    }
+  }
   for (const exemption of vocabulary.exemptions) {
     if (exemption.rules.includes("workflow-name") && exemption.expectedName === undefined) {
       throw new ConfigurationError(
         `${location} exemption ${exemption.path} waives workflow-name without an expectedName`,
+      );
+    }
+    if (
+      exemption.rules.includes("workflow-private-cross-repo-call") &&
+      exemption.allowedTargets === undefined
+    ) {
+      throw new ConfigurationError(
+        `${location} exemption ${exemption.path} waives workflow-private-cross-repo-call without allowedTargets`,
       );
     }
   }
@@ -433,7 +464,7 @@ function checkPrivateWorkflowTriggers(stem, document, lineCounter, vocabulary) {
   return undefined;
 }
 
-function checkWorkflowFilename(stem, vocabulary) {
+function checkWorkflowFilename(stem, triggerInfo, vocabulary) {
   if (isPrivateWorkflowStem(stem, vocabulary)) {
     const pattern = new RegExp(vocabulary.privateWorkflows.pattern, "u");
     if (!pattern.test(stem)) {
@@ -447,11 +478,33 @@ function checkWorkflowFilename(stem, vocabulary) {
   if (!KEBAB.test(stem)) {
     return `file name \`${stem}\` is not kebab-case`;
   }
+  const isCallOnly =
+    triggerInfo?.ok &&
+    triggerInfo.triggers.length === 1 &&
+    triggerInfo.triggers[0] === "workflow_call";
+  const hasNonCallTrigger =
+    triggerInfo?.ok && triggerInfo.triggers.some((trigger) => trigger !== "workflow_call");
+
+  if (vocabulary.capabilities.some((entry) => entry.name === stem)) {
+    if (triggerInfo !== undefined && !isCallOnly) {
+      return `capability workflow \`${stem}\` must declare \`on: workflow_call\` only; consumer trigger workflows must use \`<stage>-<function>\` or \`on-*\``;
+    }
+    return undefined;
+  }
+  if (stem.startsWith("on-")) {
+    if (stem === "on-workflow-call" || stem === "on-factory" || stem.startsWith("on-factory-")) {
+      return `consumer workflow \`${stem}\` cannot use reserved \`${stem}\` naming`;
+    }
+    if (triggerInfo?.ok && !hasNonCallTrigger) {
+      return `consumer trigger workflow \`${stem}\` cannot be \`workflow_call\`-only; reusable capabilities use stage-less \`<verb>[-<noun>]\``;
+    }
+    return undefined;
+  }
   const parsed = parseSlotName(stem, vocabulary);
   if (parsed.stage === undefined) {
     return (
       `file name \`${stem}\` must start with a stage word ` +
-      `(${stageNames(vocabulary).join(", ")})`
+      `(${stageNames(vocabulary).join(", ")}), use \`on-<event>\`, or match a registered capability`
     );
   }
   if (parsed.function === undefined) {
@@ -558,16 +611,24 @@ async function workflowFindings(root, repository, vocabulary, repositoryConfig) 
       continue;
     }
     const stem = entry.name.replace(/\.ya?ml$/u, "");
-    const filenameProblem = checkWorkflowFilename(stem, vocabulary);
-    if (filenameProblem !== undefined && !waived("workflow-filename")) {
-      findings.push(finding("error", "workflow-filename", file, 1, filenameProblem));
-    }
-
     const lineCounter = new LineCounter();
     const document = parseDocument(await readFile(path.join(directory, entry.name), "utf8"), {
       lineCounter,
     });
-    if (document.errors.length > 0 || !isMap(document.contents)) {
+    const parsedOk = document.errors.length === 0 && isMap(document.contents);
+    const onPair = parsedOk
+      ? document.contents.items.find((pair) => scalarText(pair.key) === "on")
+      : undefined;
+    const triggerInfo = parsedOk
+      ? onPair === undefined
+        ? { ok: false, triggers: [] }
+        : extractWorkflowTriggers(onPair.value)
+      : undefined;
+    const filenameProblem = checkWorkflowFilename(stem, triggerInfo, vocabulary);
+    if (filenameProblem !== undefined && !waived("workflow-filename")) {
+      findings.push(finding("error", "workflow-filename", file, 1, filenameProblem));
+    }
+    if (!parsedOk) {
       findings.push(
         finding(
           "error",
@@ -631,6 +692,29 @@ async function workflowFindings(root, repository, vocabulary, repositoryConfig) 
           findings.push(item);
         }
         const job = isMap(pair.value) ? pair.value : undefined;
+        const usesNode = job?.get("uses", true);
+        const privateCrossRepoTarget = crossRepoPrivateWorkflowTarget(
+          scalarText(usesNode),
+          vocabulary.privateWorkflows.prefix,
+        );
+        if (privateCrossRepoTarget !== undefined) {
+          const allowedCrossRepo = exemptions.some(
+            (exemption) =>
+              exemption.rules.includes("workflow-private-cross-repo-call") &&
+              exemption.allowedTargets?.includes(privateCrossRepoTarget),
+          );
+          if (!allowedCrossRepo) {
+            findings.push(
+              finding(
+                "error",
+                "workflow-private-cross-repo-call",
+                file,
+                lineOf(lineCounter, usesNode ?? pair.key),
+                `job \`${id}\` references cross-repo private workflow \`${scalarText(usesNode)}\`; only local \`./\` or \`$/\` calls may target \`${vocabulary.privateWorkflows.prefix}*\` workflows`,
+              ),
+            );
+          }
+        }
         const jobNameNode = job?.get("name", true);
         const jobNameProblem = checkJobName(id, scalarText(jobNameNode), vocabulary);
         if (jobNameProblem !== undefined) {
@@ -648,17 +732,7 @@ async function workflowFindings(root, repository, vocabulary, repositoryConfig) 
       }
     }
     if (stem === GATE_STEM) {
-      if (!jobIds.some((id) => vocabulary.reservedJobIds.includes(id))) {
-        findings.push(
-          finding(
-            "error",
-            "gate-ci-status",
-            file,
-            1,
-            `the gate workflow must keep the job ${vocabulary.reservedJobIds.map((id) => `\`${id}\``).join(", ")}, the only required check`,
-          ),
-        );
-      } else {
+      if (jobIds.some((id) => vocabulary.reservedJobIds.includes(id))) {
         findings.push(
           ...checkCiStatusNeeds({
             file,
@@ -667,6 +741,16 @@ async function workflowFindings(root, repository, vocabulary, repositoryConfig) 
             reservedJobId: vocabulary.reservedJobIds[0] ?? "ci-status",
             advisoryJobs: repositoryConfig.advisoryJobs,
           }),
+        );
+      } else {
+        findings.push(
+          finding(
+            "error",
+            "gate-ci-status",
+            file,
+            1,
+            `the gate workflow must keep the job ${vocabulary.reservedJobIds.map((id) => `\`${id}\``).join(", ")}, the only required check`,
+          ),
         );
       }
     }
@@ -722,8 +806,9 @@ function checkActionDirectory(segments, vocabulary) {
   }
   if (segments.length === 2) {
     const [lane, unit] = segments;
-    if (!isSlotName(lane, vocabulary)) {
-      return `action directory \`${display}\`: \`${lane}\` is not a lane slot name (\`<stage>-<function>\`)`;
+    const validCapability = vocabulary.capabilities.some((entry) => entry.name === lane);
+    if (!isSlotName(lane, vocabulary) && !validCapability) {
+      return `action directory \`${display}\`: \`${lane}\` is not a lane slot (\`<stage>-<function>\`) or capability name`;
     }
     return unitOk(unit)
       ? undefined
@@ -789,10 +874,17 @@ export async function lintRepository({
   const words = vocabulary ?? (await loadVocabulary());
   const resolvedRoot = path.resolve(root);
   const repositoryConfig =
-    config !== undefined
-      ? validateRepositoryConfig(config, "repository config", words.reservedJobIds)
-      : await loadRepositoryConfig(resolvedRoot, configPath, words.reservedJobIds);
-  const findings = await workflowFindings(resolvedRoot, repository, words, repositoryConfig);
+    config === undefined
+      ? await loadRepositoryConfig(resolvedRoot, configPath, words.reservedJobIds)
+      : validateRepositoryConfig(config, "repository config", words.reservedJobIds);
+  const findings = [
+    ...(await workflowFindings(resolvedRoot, repository, words, repositoryConfig)),
+    ...(await platformBoundaryFindings(resolvedRoot, (file, rule) =>
+      exemptionsFor(file, repository, words).some(
+        (exemption) => exemption.rules.includes("*") || exemption.rules.includes(rule),
+      ),
+    )),
+  ];
   for (const { segments, metadata } of await actionDirectories(resolvedRoot)) {
     const file = `.github/actions/${segments.join("/")}/${metadata}`;
     const problem = checkActionDirectory(segments, words);

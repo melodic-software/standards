@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://standards.melodic.software/configuration-switches/switches.schema.json",
+  "title": "Canonical configuration switches",
+  "description": "Single-source registry of organization and repository configuration switches and their unset defaults.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "switches"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "schemaVersion": { "const": 1 },
+    "switches": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "scope",
+          "kind",
+          "polarity",
+          "failClosed",
+          "unsetState",
+          "activationValue",
+          "description"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]*_(?:ENABLED|DISABLED)$"
+          },
+          "scope": {
+            "enum": ["organization", "repository"]
+          },
+          "overrideScopes": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "enum": ["organization", "repository"] }
+          },
+          "kind": {
+            "enum": [
+              "safety-brake",
+              "cost-gate",
+              "capability-opt-in",
+              "stage-opt-out",
+              "circuit-breaker"
+            ]
+          },
+          "polarity": {
+            "enum": ["enabled", "disabled"]
+          },
+          "failClosed": { "type": "boolean" },
+          "unsetState": {
+            "enum": ["disabled", "enabled"]
+          },
+          "activationValue": { "const": "true" },
+          "legacyAliases": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Z][A-Z0-9_]*_(?:ENABLED|DISABLED)$"
+            }
+          },
+          "description": {
+            "type": "string",
+            "pattern": "\\S"
+          }
+        }
+      }
+    }
+  }
+}

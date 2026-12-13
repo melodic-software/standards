@@ -105,7 +105,7 @@ test("a repository that follows the conventions has no findings in enforcing mod
       "post-merge-detect-silent-revert.yml": workflow("post-merge-detect-silent-revert", [
         "detect-silent-revert",
       ]),
-      "intake-triage.yaml": workflow("intake-triage", ["claude"]),
+      "intake-triage.yml": workflow("intake-triage", ["claude"]),
     },
     actions: [
       "pr-require-checks/aggregate-results",
@@ -493,7 +493,12 @@ test("a malformed vocabulary file is a configuration error that names the file",
 
 test("a missing vocabulary schema exits 2, not 1", async () => {
   const copy = await repository({});
-  for (const name of ["naming-lint.mjs", "ci-status-needs.mjs", "vocabulary.json"]) {
+  for (const name of [
+    "naming-lint.mjs",
+    "ci-status-needs.mjs",
+    "platform-boundary.mjs",
+    "vocabulary.json",
+  ]) {
     await writeFile(path.join(copy, name), await readFile(path.join(HERE, name)));
   }
   await symlink(path.join(HERE, "node_modules"), path.join(copy, "node_modules"), "dir");
@@ -912,3 +917,5 @@ jobs:
   assert.throws(() => parseArguments(["--config", ""]), ConfigurationError);
   assert.throws(() => parseArguments(["--root", "   "]), ConfigurationError);
 });
+
+await import("./wave-0a-cases.mjs");

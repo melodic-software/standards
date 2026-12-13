@@ -67,7 +67,7 @@
     },
     "reusableWorkflowReference": {
       "type": "string",
-      "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/\\.github/workflows/[A-Za-z0-9_.-]+\\.ya?ml$"
+      "pattern": "^(?:melodic-software/ci-workflows/\\.github/workflows/_factory-gate\\.yml|[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/\\.github/workflows/[A-Za-z0-9.-][A-Za-z0-9_.-]*\\.ya?ml)$"
     },
     "inputName": {
       "type": "string",
@@ -145,6 +145,8 @@
         "routing": { "const": "runner-input" },
         "runnerInput": { "$ref": "#/$defs/inputName" },
         "runnerInputDefault": { "$ref": "#/$defs/nonWhitespaceString" },
+        "controlRunnerInput": { "$ref": "#/$defs/inputName" },
+        "controlRunnerInputDefault": { "$ref": "#/$defs/nonWhitespaceString" },
         "role": { "type": "string", "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$" },
         "roleDefault": { "type": "boolean" },
         "allowedInputs": { "$ref": "#/$defs/uniqueStringArray" },

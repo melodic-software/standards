@@ -4,8 +4,10 @@ Canonical naming and structure rules for Melodic Software GitHub Actions workflo
 
 ## Workflow files
 
-- Public/slot workflows: `<stage>-<function>[-<modifier>].yml` (kebab-case). Allowed functions per stage and `facadeStages` (`factory`) live in `vocabulary.json`. Name workflows for purpose, not tool (`pr-audit-workflows`, not `zizmor`).
-- Private nested reusable workflows: `_<kebab-case>.yml` (`privateWorkflows.pattern`), triggered only by `workflow_call`.
+- Public reusable capabilities: stage-less imperative verb-first `<verb>[-<noun>].yml` (`capabilities` in `vocabulary.json`), restricted to `on: workflow_call` only and disallowing `factory-` or lifecycle stage prefixes.
+- Consumer trigger & legacy facade workflows: `<stage>-<function>[-<modifier>].yml` or `on-<event>.yml`. Allowed functions per stage and `facadeStages` (`factory` expand-phase bridge) live in `vocabulary.json`. Name workflows for purpose, not tool (`pr-audit-workflows`, not `zizmor`).
+- Private nested reusable workflows: `_<kebab-case>.yml` (`privateWorkflows.pattern`), triggered only by `workflow_call` and callable only locally via `./` or `$/`.
+- Clean Platform Boundary (RFC 9512 §3.3): `.yml` strictly for GitHub platform files (`.github/workflows/*.yml`, `action.yml`, `.github/dependabot.yml`, `.github/zizmor.yml`, `.github/ISSUE_TEMPLATE/*.yml`), `.yaml` for non-platform YAML (`docs/conventions/*.yaml`, `.github/actionlint.yaml`), zero mixing per context.
 - Workflow `name:`: file stem (without leading `_`) in Title Case, honoring `displayWords` in `vocabulary.json`. Reusable workflow callers adopt the reusable's stem in Title Case.
 
 <!-- stages:begin -->
@@ -17,7 +19,7 @@ Canonical naming and structure rules for Melodic Software GitHub Actions workflo
 | `pr` | Run on a pull request until it merges. |
 | `post-merge` | Check the default branch after a merge. |
 | `release` | Tag, publish and deploy. |
-| `maintenance` | Scheduled upkeep: sync, repin, audits and scans. |
+| `maintenance` | Scheduled sync, repin, audit, and scan sweeps. |
 | `upstream` | Track and take in changes from upstream sources. |
 | `factory` | Reusable factory facade entrypoints consumed across repositories. |
 <!-- stages:end -->
@@ -90,9 +92,11 @@ node components/github-actions-conventions/naming-lint.mjs --root . --mode enfor
 
 | Rule | Level | Trigger |
 | --- | --- | --- |
-| `workflow-filename` | error | Stem violates `<stage>-<function>[-<modifier>]` or `_<kebab-case>` |
+| `workflow-filename` | error | Stem violates `<stage>-<function>[-<modifier>]`, `on-<event>`, `capabilities`, or `_<kebab-case>` |
 | `workflow-name` | error | Missing or non-Title-Case `name:` (or mismatch with exemption) |
+| `workflow-private-cross-repo-call` | error | Cross-repo `uses:` targets a private `/_[^/]+\.ya?ml` workflow |
 | `workflow-private-trigger` | error | Private `_<name>.yml` has trigger other than `workflow_call` |
+| `yaml-platform-boundary` | error | GitHub platform file uses `.yaml`, non-platform config uses `.yml`, or context mixes extensions |
 | `workflow-unparsable` | error | Workflow is not a YAML mapping |
 | `gate-ci-status` | error | `pr-require-checks` lacks `ci-status` |
 | `gate-ci-status-needs-missing` | error | Non-advisory job in `pr-require-checks` omitted from `ci-status.needs` |

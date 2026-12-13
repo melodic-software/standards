@@ -88,8 +88,18 @@ export function validatePolicy(value) {
     }
   }
 
+  const TEMPORARY_GATE_EXPAND_BRIDGE_WORKFLOW =
+    "melodic-software/ci-workflows/.github/workflows/_factory-gate.yml";
   const approvedReusableWorkflowContracts = new Map();
   for (const [reference, contract] of Object.entries(value.approvedReusableWorkflowContracts)) {
+    if (
+      /\/_[^/]+\.ya?ml$/u.test(reference) &&
+      reference !== TEMPORARY_GATE_EXPAND_BRIDGE_WORKFLOW
+    ) {
+      throw new ConfigurationError(
+        `reusable workflow contract ${reference} must not expose a private _-prefixed workflow`,
+      );
+    }
     const callerPermissionMaps = exactMapEntries(
       contract.allowedCallerPermissions,
       `reusable workflow contract ${reference}.allowedCallerPermissions`,
@@ -114,6 +124,22 @@ export function validatePolicy(value) {
       ) {
         throw new ConfigurationError(
           `reusable workflow contract ${reference}.runnerInputDefault must be an approved hosted runner label`,
+        );
+      }
+      if (
+        contract.controlRunnerInput &&
+        !contract.allowedInputs.includes(contract.controlRunnerInput)
+      ) {
+        throw new ConfigurationError(
+          `reusable workflow contract ${reference}.allowedInputs must include ${contract.controlRunnerInput}`,
+        );
+      }
+      if (
+        Object.hasOwn(contract, "controlRunnerInputDefault") &&
+        !approvedHostedRunnerLabels.has(contract.controlRunnerInputDefault)
+      ) {
+        throw new ConfigurationError(
+          `reusable workflow contract ${reference}.controlRunnerInputDefault must be an approved hosted runner label`,
         );
       }
       for (const { map: permissions, location } of callerPermissionMaps) {
@@ -195,6 +221,10 @@ export function validatePolicy(value) {
       routing: contract.routing,
       ...(contract.runnerInput ? { runnerInput: contract.runnerInput } : {}),
       ...(contract.runnerInputDefault ? { runnerInputDefault: contract.runnerInputDefault } : {}),
+      ...(contract.controlRunnerInput ? { controlRunnerInput: contract.controlRunnerInput } : {}),
+      ...(contract.controlRunnerInputDefault
+        ? { controlRunnerInputDefault: contract.controlRunnerInputDefault }
+        : {}),
       ...(contract.role ? { role: contract.role } : {}),
       ...(contract.roleDefault ? { roleDefault: true } : {}),
       allowedInputs: new Set(contract.allowedInputs),

@@ -1,0 +1,197 @@
+{
+  "$schema": "./catalog.schema.json",
+  "schemaVersion": 1,
+  "catalogUpdatedAt": "2026-12-13",
+  "providers": {
+    "anthropic": {
+      "transport": "cloud-subscription",
+      "openWeights": false,
+      "circuitBreakerSwitch": "CLAUDE_PROVIDER_DISABLED",
+      "localRunnerLabel": "melodic-ubuntu-24.04-x64"
+    },
+    "openai": {
+      "transport": "cloud-subscription",
+      "openWeights": false,
+      "circuitBreakerSwitch": "CODEX_PROVIDER_DISABLED",
+      "localRunnerLabel": "melodic-codex-ubuntu-24.04-x64"
+    },
+    "google": {
+      "transport": "cloud-api",
+      "openWeights": false,
+      "circuitBreakerSwitch": "GEMINI_PROVIDER_DISABLED",
+      "localRunnerLabel": "melodic-gemini-ubuntu-24.04-x64"
+    },
+    "ollama": {
+      "transport": "self-hosted",
+      "openWeights": true,
+      "endpointEnvVar": "OLLAMA_HOST",
+      "localRunnerLabel": "melodic-ubuntu-24.04-x64"
+    },
+    "vllm": {
+      "transport": "self-hosted",
+      "openWeights": true,
+      "endpointEnvVar": "VLLM_BASE_URL",
+      "localRunnerLabel": "melodic-ubuntu-24.04-x64"
+    },
+    "openai-compatible": {
+      "transport": "self-hosted",
+      "openWeights": true,
+      "endpointEnvVar": "OPENAI_COMPATIBLE_BASE_URL",
+      "localRunnerLabel": "melodic-ubuntu-24.04-x64"
+    }
+  },
+  "models": [
+    {
+      "id": "claude-haiku-4-5",
+      "provider": "anthropic",
+      "capabilityTier": "economy",
+      "openWeights": false,
+      "status": "active",
+      "supportsWorkloads": ["fast-triage", "bounded-classification"],
+      "contextWindowTokens": 200000
+    },
+    {
+      "id": "gemini-2.5-flash-lite",
+      "provider": "google",
+      "capabilityTier": "economy",
+      "openWeights": false,
+      "status": "active",
+      "supportsWorkloads": ["fast-triage", "bounded-classification"],
+      "contextWindowTokens": 1000000
+    },
+    {
+      "id": "gpt-5-mini",
+      "provider": "openai",
+      "capabilityTier": "economy",
+      "openWeights": false,
+      "status": "active",
+      "supportsWorkloads": ["fast-triage", "bounded-classification"],
+      "contextWindowTokens": 400000
+    },
+    {
+      "id": "claude-sonnet-4-6",
+      "provider": "anthropic",
+      "capabilityTier": "standard",
+      "openWeights": false,
+      "status": "active",
+      "supportsWorkloads": ["patch-authoring", "code-review", "high-context-synthesis"],
+      "contextWindowTokens": 200000
+    },
+    {
+      "id": "gpt-5",
+      "provider": "openai",
+      "capabilityTier": "standard",
+      "openWeights": false,
+      "status": "active",
+      "supportsWorkloads": ["patch-authoring", "code-review", "deep-reasoning"],
+      "contextWindowTokens": 400000
+    },
+    {
+      "id": "gemini-2.5-pro",
+      "provider": "google",
+      "capabilityTier": "standard",
+      "openWeights": false,
+      "status": "active",
+      "supportsWorkloads": ["code-review", "high-context-synthesis"],
+      "contextWindowTokens": 1000000
+    },
+    {
+      "id": "claude-opus-4-6",
+      "provider": "anthropic",
+      "capabilityTier": "frontier",
+      "openWeights": false,
+      "status": "active",
+      "supportsWorkloads": ["security-audit", "deep-reasoning", "patch-authoring"],
+      "contextWindowTokens": 200000
+    },
+    {
+      "id": "qwen3-coder-32b",
+      "provider": "ollama",
+      "capabilityTier": "economy",
+      "openWeights": true,
+      "status": "active",
+      "supportsWorkloads": ["bounded-classification", "fast-triage", "patch-authoring"],
+      "contextWindowTokens": 131072
+    }
+  ],
+  "profiles": [
+    {
+      "workType": "classify",
+      "capabilityTier": "economy",
+      "workload": "bounded-classification",
+      "candidates": ["claude-haiku-4-5", "gemini-2.5-flash-lite", "gpt-5-mini", "qwen3-coder-32b"]
+    },
+    {
+      "workType": "triage",
+      "capabilityTier": "economy",
+      "workload": "fast-triage",
+      "candidates": ["gemini-2.5-flash-lite", "claude-haiku-4-5", "gpt-5-mini"]
+    },
+    {
+      "workType": "explore",
+      "capabilityTier": "standard",
+      "workload": "patch-authoring",
+      "candidates": ["claude-sonnet-4-6", "gpt-5"]
+    },
+    {
+      "workType": "research",
+      "capabilityTier": "standard",
+      "workload": "high-context-synthesis",
+      "candidates": ["gemini-2.5-pro", "claude-sonnet-4-6"]
+    },
+    {
+      "workType": "implement",
+      "capabilityTier": "standard",
+      "workload": "patch-authoring",
+      "candidates": ["claude-sonnet-4-6", "gpt-5"]
+    },
+    {
+      "workType": "review-code",
+      "capabilityTier": "standard",
+      "workload": "code-review",
+      "candidates": ["claude-sonnet-4-6", "gpt-5", "gemini-2.5-pro"]
+    },
+    {
+      "workType": "review-security",
+      "capabilityTier": "frontier",
+      "workload": "security-audit",
+      "candidates": ["claude-opus-4-6"]
+    },
+    {
+      "workType": "unblock",
+      "capabilityTier": "standard",
+      "workload": "patch-authoring",
+      "candidates": ["claude-sonnet-4-6", "gpt-5"]
+    },
+    {
+      "workType": "simplify",
+      "capabilityTier": "standard",
+      "workload": "patch-authoring",
+      "candidates": ["claude-sonnet-4-6", "gpt-5"]
+    },
+    {
+      "workType": "tidy",
+      "capabilityTier": "standard",
+      "workload": "patch-authoring",
+      "candidates": ["claude-sonnet-4-6", "gpt-5"]
+    },
+    {
+      "workType": "scan-architecture",
+      "capabilityTier": "frontier",
+      "workload": "deep-reasoning",
+      "candidates": ["claude-opus-4-6", "gpt-5"]
+    },
+    {
+      "workType": "mutation-test",
+      "capabilityTier": "standard",
+      "workload": "patch-authoring",
+      "candidates": ["claude-sonnet-4-6", "gpt-5"]
+    },
+    {
+      "workType": "analyze-telemetry",
+      "capabilityTier": "standard",
+      "workload": "high-context-synthesis",
+      "candidates": ["gemini-2.5-pro", "claude-sonnet-4-6"]
+    }
+  ]
+}

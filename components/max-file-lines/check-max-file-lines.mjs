@@ -620,7 +620,7 @@ export function parseArguments(argv) {
   ) {
     throw new Error("--shrink and --transfer cannot be combined with --base-config or --base-ref");
   }
-  const transfer = values.transfer !== undefined ? parseTransferSpec(values.transfer) : null;
+  const transfer = values.transfer === undefined ? null : parseTransferSpec(values.transfer);
   return {
     root: path.resolve(values.root),
     policyPath: path.resolve(values.policy),
@@ -684,12 +684,12 @@ async function runShrink({ args, policy, rawConfig, target, configRel }) {
         2,
       )}\n`,
     );
-  } else if (!shrunk.changed) {
-    process.stdout.write(`max-file-lines (shrink): ${configRel} already tight.\n`);
-  } else {
+  } else if (shrunk.changed) {
     process.stdout.write(
       `max-file-lines (shrink): updated ${configRel} (${shrunk.tightened.length} tightened, ${shrunk.removed.length} removed).\n`,
     );
+  } else {
+    process.stdout.write(`max-file-lines (shrink): ${configRel} already tight.\n`);
   }
 }
 

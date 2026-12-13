@@ -16,11 +16,35 @@ A named unit of factory work, either a *leaf* (one script or skill with a declar
 
 Avoid: action-unit, job-unit, task-step.
 
+### Agent runner
+
+The managed self-hosted or hosted compute target where agent CLIs execute inference and workspace edits via the `agent-runner` input.
+
+Avoid: llm-host, model-vm, worker-box.
+
+### Control plane
+
+The deterministic GitHub Actions workflows, trigger gates, admission controllers, and **Token broker** governance coordinating automation runs without hosting agent inference.
+
+Avoid: central-brain, control-hub, master-pipeline.
+
+### Control runner
+
+The lightweight compute target running deterministic setup, trigger verification, and post-processing jobs via the `control-runner` input without agent inference credentials.
+
+Avoid: driver-node, gate-vm, setup-host.
+
 ### Conveyor
 
-The pull-based work-in-progress flow that admits triaged issues into active work while bounded by a WIP cap (`CONWIP` low-water and high-water thresholds).
+The pull-based work-in-progress flow that admits triaged **Work-items** into active work while bounded by a WIP cap (`CONWIP` low-water and high-water thresholds).
 
 Avoid: backlog-drain, blind-poller, queue-cron.
+
+### Fleet daemon
+
+The long-lived managed runner service polling repository automation queues and maintaining warmed local toolchains and provider runtimes.
+
+Avoid: cron-agent, host-poller, runner-daemon.
 
 ### Lane
 
@@ -33,6 +57,18 @@ Avoid: agent-job, bot-pipeline, worker-flow.
 One isolated credential attempt (`api-key`, `subscription`, or `fallback`) inside a **Lane** run that executes the agent CLI under a single secret and hands off to the next leg on a capacity stop.
 
 Avoid: auth-retry, credential-attempt, fallback-run.
+
+### Orchestrator
+
+A reusable coordination workflow or scheduler dispatching capability calls, **Partitions**, and verdict aggregation across independent automation runs.
+
+Avoid: god-workflow, master-job, monolith-pipeline.
+
+### Partition
+
+An independent slice of work—replacing legacy `Shard`—distributed across parallel capability runs via numeric partition index and count bounds.
+
+Avoid: chunk-leg, shard, split-slot.
 
 ### Reconciler
 
@@ -78,17 +114,43 @@ Avoid: auto-repair, fixer, patcher.
 
 ### Verifier
 
-The post-implementation check (`pr-verify` or `spec-verify`) that evaluates whether a pull request's diff fulfills its linked issue's acceptance criteria and publishes a SHA-bound verdict.
+The post-implementation check (`pr-verify` or `spec-verify`) that evaluates whether a pull request's diff fulfills its linked work item's acceptance criteria and publishes a SHA-bound verdict.
 
 Avoid: diff-checker, intent-linter, qa-bot.
 
+### Work-item
+
+The provider-agnostic abstraction for a tracked unit of work (GitHub Issue, Work Item, or external tracker entry) processed by triage, planning, and implementation capabilities.
+
+Avoid: jira-ticket, raw-issue-card, tracker-row.
+
 ## Relationships
 
-- A **Conveyor** admits triaged issues into active **Lanes** while total in-flight work stays under its WIP cap.
-- Each **Lane** orders one or more **Stages** or **Slots**, each **Slot** binds one **Activity** (leaf or composite of leaves), and each agent invocation runs through one or more credential **Legs** (`api-key`, `subscription`, `fallback`).
-- Before a write **Activity** mutates repository state, it exchanges a GitHub Actions OIDC token with the **Token broker**, which validates the caller against the repository's **Trust root** on `main`.
-- After a pull request opens, the **Verifier** checks the diff against issue acceptance criteria, **Unblock** lanes resolve merge blockers, and the **Reconciler** recovers dropped or budget-deferred runs.
+- The **Control plane** validates triggers and OIDC identity through the **Token broker**, dispatches lightweight jobs to a **Control runner**, and routes inference jobs to an **Agent runner** hosted by the **Fleet daemon**.
+- A **Conveyor** admits triaged **Work-items** into active **Lanes** while **Orchestrators** fan out parallel **Partitions** across capability runs.
+- Each **Lane** orders **Stages** or **Slots**, each **Slot** binds one **Activity**, and credential **Legs** execute under declared trust boundaries.
+- Before a write **Activity** mutates repository state, it exchanges a GitHub Actions OIDC token with the **Token broker**, which validates callers against the repository's **Trust root** on `main`.
+- After a pull request opens, the **Verifier** checks the diff against acceptance criteria, **Unblock** lanes resolve merge blockers, and the **Reconciler** recovers dropped or budget-deferred runs.
 - After pull requests merge, a scheduled **Sweep** simplifies cross-PR duplication in batches and replenishes the ready queue without re-triggering open pull requests.
+
+## Normative control-plane primitives
+
+Canonical deterministic helper operations keep sensitive classification and sanitization outside prompt-driven steps:
+
+- `classify-bot-threads`: deterministically classifies automated review-bot pull request threads into actionable blockers versus resolved or informational notes before remediation runs.
+- `classify-survivors`: deterministically classifies surviving mutation-testing mutants into real behavioral gaps versus equivalent mutants before filing follow-up work.
+- `drop-security-disclosures`: deterministically strips sensitive security findings and stack disclosures before forwarding payloads to lower-trust outputs or cross-repo artifacts.
+
+## Normative org language and runtime matrix
+
+All organization automation tools, workflows, and consumed binaries target this canonical language and runtime matrix:
+
+| Surface | Normative language / runtime | Notes |
+| --- | --- | --- |
+| Scripts, CLIs, and Actions automation | TypeScript 7.0.2 / Node 24 | Default runtime for Actions composite helpers, schemas, and policy tooling |
+| Cloud services and high-throughput CLI tools | Go | Used where single static binaries or concurrent control-plane daemons fit best |
+| .NET services and IaC tooling | C# / .NET 11.0.1 GA (+ .NET 10 LTS where platform-pinned) | Use .NET 11.0.1 GA by default; pin .NET 10 LTS where external Azure/hosting platforms require an LTS target |
+| Linting and static analysis tools | Consumed Rust / Go binaries | Consume prebuilt native linters (`biome`, `ruff`, `ast-grep`, `actionlint`, `zizmor`, `typos`, `gitleaks`) rather than reimplementing engines |
 
 ## Flagged ambiguities
 

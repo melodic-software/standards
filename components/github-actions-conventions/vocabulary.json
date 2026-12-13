@@ -11,7 +11,7 @@
     { "name": "pr", "purpose": "Run on a pull request until it merges." },
     { "name": "post-merge", "purpose": "Check the default branch after a merge." },
     { "name": "release", "purpose": "Tag, publish and deploy." },
-    { "name": "maintenance", "purpose": "Scheduled upkeep: sync, repin, audits and scans." },
+    { "name": "maintenance", "purpose": "Scheduled sync, repin, audit, and scan sweeps." },
     { "name": "upstream", "purpose": "Track and take in changes from upstream sources." },
     {
       "name": "factory",
@@ -142,6 +142,11 @@
       { "name": "monitor-signals", "status": "in-use" },
       { "name": "reconcile-lost-runs", "status": "in-use" },
       { "name": "reconcile-pr-creation-policy", "status": "in-use" },
+      {
+        "name": "refresh-model-catalog",
+        "status": "in-use",
+        "purpose": "Validate components/model-routing/catalog.json integrity, switch linkage, and readiness summary on a schedule."
+      },
       { "name": "repin-account-rotation", "status": "in-use" },
       { "name": "repin-actions-lock", "status": "in-use" },
       {
@@ -152,11 +157,6 @@
       { "name": "scan-secrets", "status": "in-use" },
       { "name": "sweep-closed-pr-branches", "status": "in-use" },
       { "name": "sync-standards", "status": "in-use" },
-      {
-        "name": "tidy-code-upkeep",
-        "status": "reserved",
-        "purpose": "Detect churn per merge and open code-tidying pull requests as a daily batch."
-      },
       { "name": "verify-governance", "status": "in-use" },
       { "name": "verify-ruleset-drift", "status": "in-use" }
     ],
@@ -200,6 +200,88 @@
       }
     ]
   },
+  "capabilities": [
+    {
+      "name": "admit-work-items",
+      "status": "reserved",
+      "purpose": "Admit ready and dependency-unblocked work items into automation queues."
+    },
+    {
+      "name": "analyze-telemetry",
+      "status": "reserved",
+      "purpose": "Analyze automation run telemetry and publish reliability findings."
+    },
+    {
+      "name": "explore",
+      "status": "reserved",
+      "purpose": "Build and iterate a disposable dossier exploration workspace for a candidate work item."
+    },
+    {
+      "name": "implement-work-item",
+      "status": "reserved",
+      "purpose": "Execute an autonomous implementation capability to produce or update a pull request."
+    },
+    {
+      "name": "merge-pull-request",
+      "status": "reserved",
+      "purpose": "Merge an approved pull request once gate checks and merge policy pass."
+    },
+    {
+      "name": "research",
+      "status": "reserved",
+      "purpose": "Investigate codebase and upstream context for a work item into dossier artifacts."
+    },
+    {
+      "name": "review-pull-request",
+      "status": "reserved",
+      "purpose": "Run multi-engine pull request code and security review lanes."
+    },
+    {
+      "name": "run-agent-stage",
+      "status": "reserved",
+      "purpose": "Execute a parameterized control-plus-agent stage across capability invocations."
+    },
+    {
+      "name": "run-checks",
+      "status": "reserved",
+      "purpose": "Run ecosystem validation and policy check suites for pull requests."
+    },
+    {
+      "name": "run-mutation-tests",
+      "status": "reserved",
+      "purpose": "Run mutation testing over recently merged default-branch changes."
+    },
+    {
+      "name": "scan-architecture",
+      "status": "reserved",
+      "purpose": "Scan repository module structure and file verified deepening proposals."
+    },
+    {
+      "name": "simplify-code",
+      "status": "reserved",
+      "purpose": "Run behavior-preserving code simplification over changed files."
+    },
+    {
+      "name": "tidy-code",
+      "status": "reserved",
+      "purpose": "Perform post-merge code-tidying sweeps and file cleanup pull requests."
+    },
+    {
+      "name": "triage-work-item",
+      "status": "reserved",
+      "purpose": "Classify, label, and route incoming work items through intake triage."
+    },
+    {
+      "name": "unblock-pull-request",
+      "status": "reserved",
+      "purpose": "Remediate review comments and failing checks on open automation pull requests."
+    },
+    {
+      "name": "verify-trigger",
+      "status": "reserved",
+      "purpose": "Validate actor authority, kill switches, and label gates before running automation capabilities."
+    }
+  ],
   "privateWorkflows": {
     "prefix": "_",
     "pattern": "^_[a-z][a-z0-9]*(-[a-z0-9]+)*$",
@@ -208,7 +290,9 @@
   "verbs": [
     "address",
     "adjudicate",
+    "admit",
     "aggregate",
+    "analyze",
     "apply",
     "assess",
     "attest",
@@ -228,11 +312,13 @@
     "download",
     "enable",
     "explain",
+    "explore",
     "file",
     "fix",
     "format",
     "fuzz",
     "generate",
+    "implement",
     "install",
     "label",
     "lint",
@@ -255,6 +341,7 @@
     "record",
     "reenter",
     "refine",
+    "refresh",
     "regenerate",
     "relay",
     "repin",
@@ -262,6 +349,7 @@
     "request",
     "require",
     "rerun",
+    "research",
     "resolve",
     "respond",
     "review",
@@ -288,6 +376,7 @@
   ],
   "toolNames": [
     "actionlint",
+    "ast-grep",
     "biome",
     "check-jsonschema",
     "dotnet-build",
@@ -311,7 +400,7 @@
     "typos",
     "zizmor"
   ],
-  "engines": ["bugbot", "claude", "codex"],
+  "engines": ["bugbot", "claude", "codex", "gemini"],
   "reservedJobIds": ["ci-status"],
   "activityGrammar": {
     "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*(#[a-z]+)?$",
@@ -362,6 +451,7 @@
     "Codex",
     "Dependabot",
     "Docker",
+    "Gemini",
     "Gitleaks",
     "Go",
     "Lefthook",
@@ -382,7 +472,52 @@
   ],
   "displayNameLevel": "error",
   "jobNameExceptions": [],
-  "exemptions": [],
+  "exemptions": [
+    {
+      "path": ".github/workflows/maintenance-tidy-code-upkeep.yml",
+      "repository": "melodic-software/claude-code-plugins",
+      "rules": ["workflow-filename"],
+      "reason": "Legacy upkeep suffix retained as expand-phase exemption until Wave 3 deletion in favor of tidy-code."
+    },
+    {
+      "path": ".github/workflows/factory-work.yml",
+      "repository": "melodic-software/standards",
+      "rules": ["workflow-private-cross-repo-call"],
+      "allowedTargets": ["melodic-software/ci-workflows/.github/workflows/_factory-gate.yml"],
+      "reason": "Expand-phase bridge until Wave 3 deletes _factory-gate.yml callers in favor of verify-trigger.yml."
+    },
+    {
+      "path": ".github/workflows/factory-dossier.yml",
+      "repository": "melodic-software/claude-code-plugins",
+      "rules": ["workflow-private-cross-repo-call"],
+      "allowedTargets": ["melodic-software/ci-workflows/.github/workflows/_factory-gate.yml"],
+      "reason": "Expand-phase bridge until Wave 3 deletes _factory-gate.yml callers in favor of verify-trigger.yml."
+    },
+    {
+      "path": ".github/workflows/factory-intake.yml",
+      "repository": "melodic-software/claude-code-plugins",
+      "rules": ["workflow-private-cross-repo-call"],
+      "allowedTargets": ["melodic-software/ci-workflows/.github/workflows/_factory-gate.yml"],
+      "reason": "Expand-phase bridge until Wave 3 deletes _factory-gate.yml callers in favor of verify-trigger.yml."
+    },
+    {
+      "path": ".github/workflows/factory-work.yml",
+      "repository": "melodic-software/claude-code-plugins",
+      "rules": ["workflow-private-cross-repo-call"],
+      "allowedTargets": ["melodic-software/ci-workflows/.github/workflows/_factory-gate.yml"],
+      "reason": "Expand-phase bridge until Wave 3 deletes _factory-gate.yml callers in favor of verify-trigger.yml."
+    },
+    {
+      "path": "docs/conventions/source-control/commit-convention.yml",
+      "rules": ["yaml-platform-boundary"],
+      "reason": "Legacy synced commit-convention destination retained as .yml until Wave 3 migration."
+    },
+    {
+      "path": ".github/standards/*",
+      "rules": ["yaml-platform-boundary"],
+      "reason": "Synced component mirror paths governed by sync-manifest destination mapping."
+    }
+  ],
   "apps": {
     "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$",
     "names": [

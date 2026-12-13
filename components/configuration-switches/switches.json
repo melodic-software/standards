@@ -1,0 +1,117 @@
+{
+  "$schema": "./switches.schema.json",
+  "schemaVersion": 1,
+  "switches": [
+    {
+      "name": "AUTOMATION_LANES_ENABLED",
+      "scope": "organization",
+      "kind": "safety-brake",
+      "polarity": "enabled",
+      "failClosed": true,
+      "unsetState": "disabled",
+      "activationValue": "true",
+      "legacyAliases": ["FACTORY_LANES_ENABLED"],
+      "description": "Organization-wide kill switch; unset or any value other than \"true\" halts all automation lanes."
+    },
+    {
+      "name": "AUTOMATION_LANES_REPO_ENABLED",
+      "scope": "repository",
+      "kind": "safety-brake",
+      "polarity": "enabled",
+      "failClosed": true,
+      "unsetState": "disabled",
+      "activationValue": "true",
+      "legacyAliases": ["FACTORY_LANES_REPO_ENABLED"],
+      "description": "Repository-level enrollment gate; unset or any value other than \"true\" disables automation runs in that repo."
+    },
+    {
+      "name": "CLAUDE_API_KEYS_ENABLED",
+      "scope": "organization",
+      "overrideScopes": ["repository"],
+      "kind": "cost-gate",
+      "polarity": "enabled",
+      "failClosed": true,
+      "unsetState": "disabled",
+      "activationValue": "true",
+      "legacyAliases": ["CLAUDE_API_KEYS_DISABLED"],
+      "description": "Fail-closed pay-per-token API key opt-in ($0 default spend); unset blocks metered API keys and keeps subscription/OAuth-only execution."
+    },
+    {
+      "name": "LOCAL_CODEX_RUNNER_ENABLED",
+      "scope": "repository",
+      "kind": "capability-opt-in",
+      "polarity": "enabled",
+      "failClosed": true,
+      "unsetState": "disabled",
+      "activationValue": "true",
+      "description": "Enables routing Codex legs to a self-hosted melodic-codex-ubuntu-24.04-x64 runner for subscription execution."
+    },
+    {
+      "name": "LOCAL_GEMINI_RUNNER_ENABLED",
+      "scope": "repository",
+      "kind": "capability-opt-in",
+      "polarity": "enabled",
+      "failClosed": true,
+      "unsetState": "disabled",
+      "activationValue": "true",
+      "description": "Enables routing Gemini legs to a self-hosted melodic-gemini-ubuntu-24.04-x64 runner for subscription execution."
+    },
+    {
+      "name": "PR_REVIEW_DISABLED",
+      "scope": "repository",
+      "overrideScopes": ["organization"],
+      "kind": "stage-opt-out",
+      "polarity": "disabled",
+      "failClosed": false,
+      "unsetState": "enabled",
+      "activationValue": "true",
+      "legacyAliases": ["FACTORY_REVIEW_DISABLED"],
+      "description": "Opt-out disabling automated pull request code review; unset leaves code review enabled."
+    },
+    {
+      "name": "SECURITY_REVIEW_DISABLED",
+      "scope": "repository",
+      "overrideScopes": ["organization"],
+      "kind": "stage-opt-out",
+      "polarity": "disabled",
+      "failClosed": false,
+      "unsetState": "enabled",
+      "activationValue": "true",
+      "legacyAliases": ["FACTORY_SECURITY_REVIEW_DISABLED"],
+      "description": "Opt-out disabling automated security review; unset leaves security review enabled."
+    },
+    {
+      "name": "CLAUDE_PROVIDER_DISABLED",
+      "scope": "organization",
+      "overrideScopes": ["repository"],
+      "kind": "circuit-breaker",
+      "polarity": "disabled",
+      "failClosed": false,
+      "unsetState": "enabled",
+      "activationValue": "true",
+      "description": "Circuit breaker disabling the Claude provider across automation runs; unset keeps Claude enabled."
+    },
+    {
+      "name": "CODEX_PROVIDER_DISABLED",
+      "scope": "organization",
+      "overrideScopes": ["repository"],
+      "kind": "circuit-breaker",
+      "polarity": "disabled",
+      "failClosed": false,
+      "unsetState": "enabled",
+      "activationValue": "true",
+      "description": "Circuit breaker disabling the Codex provider across automation runs; unset keeps Codex enabled."
+    },
+    {
+      "name": "GEMINI_PROVIDER_DISABLED",
+      "scope": "organization",
+      "overrideScopes": ["repository"],
+      "kind": "circuit-breaker",
+      "polarity": "disabled",
+      "failClosed": false,
+      "unsetState": "enabled",
+      "activationValue": "true",
+      "description": "Circuit breaker disabling the Gemini provider across automation runs; unset keeps Gemini enabled."
+    }
+  ]
+}

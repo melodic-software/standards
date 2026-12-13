@@ -177,7 +177,7 @@ test("factory-pr-pipeline-unblock.yml admits trigger-event and actions:read whil
   }
 });
 
-test("factory-pr-pipeline-merge.yml rejects retired config-path and traceparent inputs", async () => {
+test("factory-pr-pipeline-merge.yml accepts traceparent and rejects retired config-path input", async () => {
   const baseCaller = {
     name: "factory-pr-pipeline-merge.yml",
     permissions: { contents: "read", "id-token": "write" },
@@ -188,22 +188,21 @@ test("factory-pr-pipeline-merge.yml rejects retired config-path and traceparent 
       "pipeline-outcome": "pass",
       "broker-url": `\${{ vars.LANES_BROKER_URL }}`,
       "broker-audience": `\${{ vars.LANES_BROKER_AUDIENCE }}`,
+      traceparent: "00-0123456789abcdef0123456789abcdef-1111222233334444-01",
     },
     secrets: {},
   };
   assert.deepEqual(await auditCaller(baseCaller), [], "valid merge caller audits clean");
-  for (const staleInput of ["config-path", "traceparent"]) {
-    assert.deepEqual(
-      (
-        await auditCaller({
-          ...baseCaller,
-          with: { ...baseCaller.with, [staleInput]: "stale" },
-        })
-      ).map(({ rule }) => rule),
-      ["runner-target-contract"],
-      `factory-pr-pipeline-merge.yml rejects retired input ${staleInput}`,
-    );
-  }
+  assert.deepEqual(
+    (
+      await auditCaller({
+        ...baseCaller,
+        with: { ...baseCaller.with, "config-path": "stale" },
+      })
+    ).map(({ rule }) => rule),
+    ["runner-target-contract"],
+    "factory-pr-pipeline-merge.yml rejects retired input config-path",
+  );
 });
 
 test("reconciled governed workflows admit live optional workflow_call inputs", async () => {

@@ -1,0 +1,296 @@
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import test from "node:test";
+
+import {
+  ConfigurationError,
+  checkActivityName,
+  checkStepName,
+  lintRepository,
+  loadVocabulary,
+  titleCaseName,
+  validateVocabulary,
+} from "./naming-lint.mjs";
+
+const vocabulary = await loadVocabulary();
+const tempDirs = [];
+
+test.after(async () => {
+  await Promise.all(tempDirs.map((dir) => rm(dir, { recursive: true, force: true })));
+});
+
+async function makeTempRepo(files) {
+  const root = await mkdtemp(path.join(tmpdir(), "naming-lint-wave0a-"));
+  tempDirs.push(root);
+  for (const [relPath, content] of Object.entries(files)) {
+    const fullPath = path.join(root, relPath);
+    await mkdir(path.dirname(fullPath), { recursive: true });
+    await writeFile(fullPath, content);
+  }
+  return root;
+}
+
+const capabilityWorkflow = (
+  stem,
+  onBlock = "on: workflow_call",
+) => `name: ${titleCaseName(stem, vocabulary.displayWords)}
+${onBlock}
+permissions: {}
+jobs:
+  ${stem === "review-pull-request" ? "gemini" : stem}:
+    name: ${stem === "review-pull-request" ? "Gemini" : titleCaseName(stem, vocabulary.displayWords)}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Run with Gemini engine
+        run: "true"
+`;
+
+test("all registered public capabilities pass on workflow_call and disallow consumer triggers", async () => {
+  const validFiles = {};
+  for (const entry of vocabulary.capabilities) {
+    validFiles[`.github/workflows/${entry.name}.yml`] = capabilityWorkflow(entry.name);
+  }
+  const cleanRoot = await makeTempRepo(validFiles);
+  assert.deepEqual(await lintRepository({ root: cleanRoot, vocabulary, mode: "enforcing" }), []);
+
+  const invalidRoot = await makeTempRepo({
+    ".github/workflows/run-checks.yml": capabilityWorkflow("run-checks", "on: pull_request"),
+    ".github/workflows/explore.yml": capabilityWorkflow(
+      "explore",
+      "on:\n  workflow_call: {}\n  workflow_dispatch: {}",
+    ),
+    ".github/workflows/unregistered-verb.yml": capabilityWorkflow("unregistered-verb").replace(
+      "  unregistered-verb:\n    name: Unregistered Verb",
+      "  build-widget:\n    name: Build Widget",
+    ),
+  });
+  const findings = await lintRepository({ root: invalidRoot, vocabulary, mode: "enforcing" });
+  assert.deepEqual(findings.map((item) => `${item.rule} ${item.file}`).sort(), [
+    "workflow-filename .github/workflows/explore.yml",
+    "workflow-filename .github/workflows/run-checks.yml",
+    "workflow-filename .github/workflows/unregistered-verb.yml",
+  ]);
+});
+
+test("validateVocabulary rejects factory- or stage-prefixed capabilities and unallowed cross-repo exemptions", () => {
+  for (const badName of ["factory-checks", "pr-run-checks", "on-pull-request", "notaverb-thing"]) {
+    const cloned = structuredClone(vocabulary);
+    cloned.capabilities.push({ name: badName, status: "reserved" });
+    assert.throws(() => validateVocabulary(cloned), ConfigurationError, badName);
+  }
+
+  const missingTargets = structuredClone(vocabulary);
+  missingTargets.exemptions.push({
+    path: ".github/workflows/factory-work.yml",
+    rules: ["workflow-private-cross-repo-call"],
+    reason: "Missing allowedTargets test.",
+  });
+  assert.throws(() => validateVocabulary(missingTargets), ConfigurationError);
+});
+
+test("consumer on-* workflows allow event triggers and forbid workflow_call-only or factory prefixes", async () => {
+  const root = await makeTempRepo({
+    ".github/workflows/on-pull-request.yml": `name: On Pull Request
+on: pull_request
+permissions: {}
+jobs:
+  run-checks:
+    name: Run Checks
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Run it
+        run: "true"
+`,
+    ".github/workflows/on-issue-labeled.yml": `name: On Issue Labeled
+on: workflow_call
+permissions: {}
+jobs:
+  triage-work-item:
+    name: Triage Work Item
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Run it
+        run: "true"
+`,
+    ".github/workflows/on-factory-work.yml": `name: On Factory Work
+on: issues
+permissions: {}
+jobs:
+  triage-work-item:
+    name: Triage Work Item
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Run it
+        run: "true"
+`,
+  });
+  const findings = await lintRepository({ root, vocabulary, mode: "enforcing" });
+  assert.deepEqual(findings.map((item) => `${item.rule} ${item.file}`).sort(), [
+    "workflow-filename .github/workflows/on-factory-work.yml",
+    "workflow-filename .github/workflows/on-issue-labeled.yml",
+  ]);
+});
+
+test("workflow-private-cross-repo-call blocks cross-repo _* workflows except scoped expand-bridge exemptions", async () => {
+  const caller = (name, uses) => `name: ${name}
+on: pull_request
+permissions: {}
+jobs:
+  verify-trigger:
+    name: Verify Trigger
+    uses: ${uses}
+`;
+  const deniedRoot = await makeTempRepo({
+    ".github/workflows/on-pull-request.yml": caller(
+      "On Pull Request",
+      "melodic-software/ci-workflows/.github/workflows/_agent-leg.yml@main",
+    ),
+    ".github/workflows/on-issue-ready.yml": caller(
+      "On Issue Ready",
+      "melodic-software/ci-workflows/.github/workflows/_factory-gate.yml@main",
+    ),
+    ".github/workflows/pr-require-checks.yml": `name: PR Require Checks
+on: pull_request
+permissions: {}
+jobs:
+  run-local:
+    name: Run Local
+    uses: ./.github/workflows/_local-helper.yml
+  run-root-ref:
+    name: Run Root Ref
+    uses: $/.github/workflows/_other-helper.yml
+  ci-status:
+    name: CI Status
+    runs-on: ubuntu-24.04
+    needs: [run-local, run-root-ref]
+    steps:
+      - name: Aggregate
+        run: echo "\${{ join(needs.*.result, ' ') }}"
+`,
+  });
+  const denied = await lintRepository({
+    root: deniedRoot,
+    repository: "melodic-software/standards",
+    vocabulary,
+    mode: "enforcing",
+  });
+  assert.deepEqual(denied.map((item) => `${item.rule} ${item.file}`).sort(), [
+    "workflow-private-cross-repo-call .github/workflows/on-issue-ready.yml",
+    "workflow-private-cross-repo-call .github/workflows/on-pull-request.yml",
+  ]);
+
+  const bridgeRoot = await makeTempRepo({
+    ".github/workflows/factory-work.yml": `name: Factory Work
+on: issues
+permissions: {}
+jobs:
+  verify-trigger:
+    name: Verify Trigger
+    uses: melodic-software/ci-workflows/.github/workflows/_factory-gate.yml@main
+  run-leg:
+    name: Run Leg
+    uses: melodic-software/ci-workflows/.github/workflows/_agent-leg.yml@main
+`,
+  });
+  const bridgeFindings = await lintRepository({
+    root: bridgeRoot,
+    repository: "melodic-software/standards",
+    vocabulary,
+    mode: "enforcing",
+  });
+  assert.deepEqual(
+    bridgeFindings.map((item) => `${item.rule} ${item.line}`),
+    ["workflow-private-cross-repo-call 10"],
+  );
+});
+
+test("yaml-platform-boundary enforces .yml for GitHub platform files and .yaml for non-platform config", async () => {
+  const validRoot = await makeTempRepo({
+    ".github/dependabot.yml": "version: 2\n",
+    ".github/zizmor.yml": "rules: {}\n",
+    ".github/actionlint.yaml": "self-hosted-runner: {}\n",
+    ".github/ISSUE_TEMPLATE/bug.yml": "name: Bug\n",
+    "docs/conventions/policy.yaml": "key: value\n",
+    "docs/conventions/source-control/commit-convention.yml": "legacy: true\n",
+    ".github/standards/go-analysis/golangci-complexity.yml": "linters: {}\n",
+  });
+  assert.deepEqual(await lintRepository({ root: validRoot, vocabulary, mode: "enforcing" }), []);
+
+  const badRoot = await makeTempRepo({
+    ".github/dependabot.yaml": "version: 2\n",
+    ".github/zizmor.yaml": "rules: {}\n",
+    ".github/actionlint.yml": "self-hosted-runner: {}\n",
+    ".github/ISSUE_TEMPLATE/bug.yaml": "name: Bug\n",
+    ".github/actions/run-checks/action.yaml": `name: Run Checks
+runs:
+  using: composite
+  steps:
+    - name: Run checks
+      run: "true"
+      shell: bash
+`,
+    ".github/workflows/on-pull-request.yaml": `name: On Pull Request
+on: pull_request
+permissions: {}
+jobs:
+  run-checks:
+    name: Run Checks
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Run it
+        run: "true"
+`,
+    "docs/conventions/policy.yml": "key: value\n",
+  });
+  const findings = await lintRepository({ root: badRoot, vocabulary, mode: "enforcing" });
+  assert.deepEqual(findings.map((item) => `${item.rule} ${item.file}`).sort(), [
+    "yaml-platform-boundary .github/ISSUE_TEMPLATE/bug.yaml",
+    "yaml-platform-boundary .github/actionlint.yml",
+    "yaml-platform-boundary .github/actions/run-checks/action.yaml",
+    "yaml-platform-boundary .github/dependabot.yaml",
+    "yaml-platform-boundary .github/workflows/on-pull-request.yaml",
+    "yaml-platform-boundary .github/zizmor.yaml",
+    "yaml-platform-boundary docs/conventions/policy.yml",
+  ]);
+});
+
+test("gemini engine, Gemini proper noun, and upkeep removal behave as specified", async () => {
+  assert.equal(checkActivityName("gemini", vocabulary), undefined);
+  assert.equal(checkStepName("Run Gemini agent", vocabulary), undefined);
+
+  const upkeepRoot = await makeTempRepo({
+    ".github/workflows/maintenance-tidy-code-upkeep.yml": `name: Maintenance Tidy Code Upkeep
+on: schedule
+permissions: {}
+jobs:
+  tidy-code:
+    name: Tidy Code
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Run it
+        run: "true"
+`,
+  });
+  assert.deepEqual(
+    (
+      await lintRepository({
+        root: upkeepRoot,
+        repository: "melodic-software/standards",
+        vocabulary,
+        mode: "enforcing",
+      })
+    ).map((item) => item.rule),
+    ["workflow-filename"],
+  );
+  assert.deepEqual(
+    await lintRepository({
+      root: upkeepRoot,
+      repository: "melodic-software/claude-code-plugins",
+      vocabulary,
+      mode: "enforcing",
+    }),
+    [],
+  );
+});
