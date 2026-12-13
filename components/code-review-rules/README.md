@@ -4,7 +4,7 @@ Codex reviews pull requests on every Melodic Software repository and takes its
 review guidance from a `## Code Review Rules` section in the root `AGENTS.md`
 ([Codex GitHub docs](https://learn.chatgpt.com/docs/third-party/github)). Every non-archived repository except a `sandbox`-topic
 test bed carries that section in the shape below, so the Codex reviewer gets
-the same rules the Claude review lanes read.
+the same rules plugin-run Claude reviews read.
 
 ## Shape
 
@@ -22,7 +22,7 @@ mechanically. Codex follows links to in-repository files outside the diff.
 
 ## The inherited block
 
-Review lanes read `melodic-software/standards`' `REVIEW.md` from `main` as the
+Plugin-run reviews read `melodic-software/standards`' `REVIEW.md` from `main` as the
 org base and a repository's own root `REVIEW.md`, when it has one, as its
 additions. Copy this block, with the one pointer line that matches whether the
 repository has a root `REVIEW.md`:
@@ -47,7 +47,7 @@ replaces it:
 - `standards` itself, the canonical source:
 
   ```markdown
-  - Org-wide criteria: [`REVIEW.md`](REVIEW.md), the org base review lanes read from `main`.
+  - Org-wide criteria: [`REVIEW.md`](REVIEW.md), the org base plugin-run reviews read from `main`.
   ```
 
 The probe covered in-repository links only, so whether the Codex reviewer
