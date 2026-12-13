@@ -11,17 +11,54 @@ export const DEFAULT_SWITCHES_PATH = path.resolve(
   MODULE_DIR,
   "../configuration-switches/switches.json",
 );
-const VALID_PROVIDERS = new Set([
-  "anthropic",
-  "openai",
-  "google",
-  "ollama",
-  "vllm",
-  "openai-compatible",
-]);
-const VALID_TIERS = new Set(["economy", "standard", "frontier"]);
+const KEBAB_CASE = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
+const ENV_VAR_NAME = /^[A-Z][A-Z0-9_]*$/;
+const VALID_TRANSPORTS = new Set(["cloud-api", "cloud-subscription", "self-hosted"]);
+const VALID_TIERS = new Set(["frontier", "balanced", "fast"]);
 const VALID_STATUSES = new Set(["active", "preview", "deprecated"]);
-const SELF_HOSTED_PROVIDERS = new Set(["ollama", "vllm", "openai-compatible"]);
+
+function validateProviderEntry(name, provider, registeredBreakers) {
+  if (!KEBAB_CASE.test(name)) {
+    throw new Error(`Provider key ${name} must be kebab-case`);
+  }
+  if (!VALID_TRANSPORTS.has(provider?.transport)) {
+    throw new Error(`Provider ${name} has invalid transport ${provider?.transport}`);
+  }
+  if (typeof provider.openWeights !== "boolean") {
+    throw new Error(`Provider ${name} openWeights must be a boolean`);
+  }
+  if (provider.transport === "self-hosted") {
+    if (!provider.openWeights) {
+      throw new Error(
+        `Self-hosted provider ${name} must declare transport: self-hosted and openWeights: true`,
+      );
+    }
+    if (
+      typeof provider.endpointEnvVar !== "string" ||
+      !ENV_VAR_NAME.test(provider.endpointEnvVar)
+    ) {
+      throw new Error(`Self-hosted provider ${name} must declare a valid endpointEnvVar`);
+    }
+  }
+  if (
+    registeredBreakers &&
+    provider.circuitBreakerSwitch !== undefined &&
+    !registeredBreakers.has(provider.circuitBreakerSwitch)
+  ) {
+    throw new Error(
+      `Provider ${name} circuitBreakerSwitch ${provider.circuitBreakerSwitch} is not a registered circuit-breaker switch in switches.json`,
+    );
+  }
+}
+
+function validateProviders(providers, registeredBreakers) {
+  if (providers === null || typeof providers !== "object" || Array.isArray(providers)) {
+    throw new Error("Catalog must define providers");
+  }
+  for (const [name, provider] of Object.entries(providers)) {
+    validateProviderEntry(name, provider, registeredBreakers);
+  }
+}
 
 export function validateCatalog(catalog, switchesManifest) {
   if (catalog === null || typeof catalog !== "object" || Array.isArray(catalog)) {
@@ -36,9 +73,6 @@ export function validateCatalog(catalog, switchesManifest) {
   ) {
     throw new Error("catalogUpdatedAt must use YYYY-MM-DD format");
   }
-  if (catalog.providers === null || typeof catalog.providers !== "object") {
-    throw new Error("Catalog must define providers");
-  }
   const registeredBreakers = switchesManifest
     ? new Set(
         switchesManifest.switches
@@ -46,28 +80,8 @@ export function validateCatalog(catalog, switchesManifest) {
           .map((item) => item.name),
       )
     : undefined;
-  for (const [name, provider] of Object.entries(catalog.providers)) {
-    if (!VALID_PROVIDERS.has(name)) {
-      throw new Error(`Unsupported provider key: ${name}`);
-    }
-    if (
-      SELF_HOSTED_PROVIDERS.has(name) &&
-      (!provider.openWeights || provider.transport !== "self-hosted")
-    ) {
-      throw new Error(
-        `Self-hosted provider ${name} must declare transport: self-hosted and openWeights: true`,
-      );
-    }
-    if (
-      registeredBreakers &&
-      provider.circuitBreakerSwitch !== undefined &&
-      !registeredBreakers.has(provider.circuitBreakerSwitch)
-    ) {
-      throw new Error(
-        `Provider ${name} circuitBreakerSwitch ${provider.circuitBreakerSwitch} is not a registered circuit-breaker switch in switches.json`,
-      );
-    }
-  }
+  validateProviders(catalog.providers, registeredBreakers);
+
   if (!Array.isArray(catalog.models) || catalog.models.length === 0) {
     throw new Error("Catalog must list at least one model");
   }
@@ -78,6 +92,12 @@ export function validateCatalog(catalog, switchesManifest) {
     }
     if (!Object.hasOwn(catalog.providers, model.provider)) {
       throw new Error(`Model ${model.id} references undeclared provider ${model.provider}`);
+    }
+    const provider = catalog.providers[model.provider];
+    if (model.openWeights !== provider.openWeights) {
+      throw new Error(
+        `Model ${model.id} openWeights (${model.openWeights}) must match provider ${model.provider} (${provider.openWeights})`,
+      );
     }
     if (!VALID_TIERS.has(model.capabilityTier)) {
       throw new Error(`Model ${model.id} has invalid capabilityTier ${model.capabilityTier}`);
@@ -112,6 +132,11 @@ export function validateCatalog(catalog, switchesManifest) {
       }
       if (candidate.status === "deprecated") {
         throw new Error(`Profile ${key} references deprecated model ${candidateId}`);
+      }
+      if (candidate.capabilityTier !== profile.capabilityTier) {
+        throw new Error(
+          `Profile ${key} candidate ${candidateId} capabilityTier (${candidate.capabilityTier}) must match profile capabilityTier (${profile.capabilityTier})`,
+        );
       }
       if (!candidate.supportsWorkloads.includes(profile.workload)) {
         throw new Error(

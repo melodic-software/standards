@@ -11,7 +11,7 @@
       "unsetState": "disabled",
       "activationValue": "true",
       "legacyAliases": ["FACTORY_LANES_ENABLED"],
-      "description": "Organization-wide kill switch; unset or any value other than \"true\" halts all automation lanes."
+      "description": "Organization-wide kill switch; unset or any value other than exact lowercase \"true\" halts all automation lanes."
     },
     {
       "name": "AUTOMATION_LANES_REPO_ENABLED",
@@ -22,19 +22,18 @@
       "unsetState": "disabled",
       "activationValue": "true",
       "legacyAliases": ["FACTORY_LANES_REPO_ENABLED"],
-      "description": "Repository-level enrollment gate; unset or any value other than \"true\" disables automation runs in that repo."
+      "description": "Repository-level enrollment gate; unset or any value other than exact lowercase \"true\" disables automation runs in that repo."
     },
     {
-      "name": "CLAUDE_API_KEYS_ENABLED",
+      "name": "METERED_API_KEYS_ENABLED",
       "scope": "organization",
-      "overrideScopes": ["repository"],
       "kind": "cost-gate",
       "polarity": "enabled",
       "failClosed": true,
       "unsetState": "disabled",
       "activationValue": "true",
-      "legacyAliases": ["CLAUDE_API_KEYS_DISABLED"],
-      "description": "Fail-closed pay-per-token API key opt-in ($0 default spend); unset blocks metered API keys and keeps subscription/OAuth-only execution."
+      "invertedLegacyAliases": ["CLAUDE_API_KEYS_DISABLED"],
+      "description": "Organization fail-closed pay-per-token API key opt-in ($0 default spend); unset blocks metered API keys across all providers and keeps subscription/OAuth-only execution."
     },
     {
       "name": "LOCAL_CODEX_RUNNER_ENABLED",
@@ -81,7 +80,7 @@
       "description": "Opt-out disabling automated security review; unset leaves security review enabled."
     },
     {
-      "name": "CLAUDE_PROVIDER_DISABLED",
+      "name": "ANTHROPIC_PROVIDER_DISABLED",
       "scope": "organization",
       "overrideScopes": ["repository"],
       "kind": "circuit-breaker",
@@ -89,10 +88,11 @@
       "failClosed": false,
       "unsetState": "enabled",
       "activationValue": "true",
-      "description": "Circuit breaker disabling the Claude provider across automation runs; unset keeps Claude enabled."
+      "legacyAliases": ["CLAUDE_PROVIDER_DISABLED"],
+      "description": "Circuit breaker disabling the Anthropic provider across automation runs; unset keeps Anthropic enabled."
     },
     {
-      "name": "CODEX_PROVIDER_DISABLED",
+      "name": "OPENAI_PROVIDER_DISABLED",
       "scope": "organization",
       "overrideScopes": ["repository"],
       "kind": "circuit-breaker",
@@ -100,10 +100,11 @@
       "failClosed": false,
       "unsetState": "enabled",
       "activationValue": "true",
-      "description": "Circuit breaker disabling the Codex provider across automation runs; unset keeps Codex enabled."
+      "legacyAliases": ["CODEX_PROVIDER_DISABLED"],
+      "description": "Circuit breaker disabling the OpenAI provider across automation runs; unset keeps OpenAI enabled."
     },
     {
-      "name": "GEMINI_PROVIDER_DISABLED",
+      "name": "GOOGLE_PROVIDER_DISABLED",
       "scope": "organization",
       "overrideScopes": ["repository"],
       "kind": "circuit-breaker",
@@ -111,7 +112,8 @@
       "failClosed": false,
       "unsetState": "enabled",
       "activationValue": "true",
-      "description": "Circuit breaker disabling the Gemini provider across automation runs; unset keeps Gemini enabled."
+      "legacyAliases": ["GEMINI_PROVIDER_DISABLED"],
+      "description": "Circuit breaker disabling the Google provider across automation runs; unset keeps Google enabled."
     }
   ]
 }

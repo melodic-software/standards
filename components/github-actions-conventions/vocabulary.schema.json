@@ -36,7 +36,9 @@
         "additionalProperties": false,
         "required": ["name", "purpose"],
         "properties": {
-          "name": { "$ref": "#/$defs/kebab" },
+          "name": {
+            "$ref": "https://standards.melodic.software/schemas/v1/domain-enums.schema.json#/$defs/kebabCase"
+          },
           "purpose": { "$ref": "#/$defs/text" }
         }
       }
@@ -45,7 +47,9 @@
       "description": "Stages whose function words name facade entrypoints rather than verb-first actions.",
       "type": "array",
       "uniqueItems": true,
-      "items": { "$ref": "#/$defs/kebab" }
+      "items": {
+        "$ref": "https://standards.melodic.software/schemas/v1/domain-enums.schema.json#/$defs/kebabCase"
+      }
     },
     "functions": {
       "description": "Allowed function words per stage, keyed by stage name. A file is <stage>-<function>[-<modifier>].",
@@ -58,7 +62,9 @@
           "additionalProperties": false,
           "required": ["name", "status"],
           "properties": {
-            "name": { "$ref": "#/$defs/kebab" },
+            "name": {
+              "$ref": "https://standards.melodic.software/schemas/v1/domain-enums.schema.json#/$defs/kebabCase"
+            },
             "status": { "enum": ["in-use", "reserved"] },
             "purpose": { "$ref": "#/$defs/text" }
           }
@@ -74,7 +80,9 @@
         "additionalProperties": false,
         "required": ["name", "status"],
         "properties": {
-          "name": { "$ref": "#/$defs/kebab" },
+          "name": {
+            "$ref": "https://standards.melodic.software/schemas/v1/domain-enums.schema.json#/$defs/kebabCase"
+          },
           "status": { "enum": ["in-use", "reserved"] },
           "purpose": { "$ref": "#/$defs/text" }
         }
@@ -108,19 +116,25 @@
       "description": "Names of tools. A composite action or job that wraps exactly one tool keeps the tool's name.",
       "type": "array",
       "uniqueItems": true,
-      "items": { "$ref": "#/$defs/kebab" }
+      "items": {
+        "$ref": "https://standards.melodic.software/schemas/v1/domain-enums.schema.json#/$defs/kebabCase"
+      }
     },
     "engines": {
       "description": "Review engines. An engine unit (job id, action unit or activity) is named for the engine only, with no slot word, so a check reads `pr-review / claude`.",
       "type": "array",
       "uniqueItems": true,
-      "items": { "$ref": "#/$defs/kebab" }
+      "items": {
+        "$ref": "https://standards.melodic.software/schemas/v1/domain-enums.schema.json#/$defs/kebabCase"
+      }
     },
     "reservedJobIds": {
       "description": "Job ids that keep their name in every repository.",
       "type": "array",
       "uniqueItems": true,
-      "items": { "$ref": "#/$defs/kebab" }
+      "items": {
+        "$ref": "https://standards.melodic.software/schemas/v1/domain-enums.schema.json#/$defs/kebabCase"
+      }
     },
     "activityGrammar": {
       "type": "object",
@@ -135,7 +149,9 @@
             "type": "array",
             "minItems": 2,
             "uniqueItems": true,
-            "items": { "$ref": "#/$defs/kebab" }
+            "items": {
+              "$ref": "https://standards.melodic.software/schemas/v1/domain-enums.schema.json#/$defs/kebabCase"
+            }
           }
         },
         "rules": { "type": "array", "items": { "$ref": "#/$defs/text" } },
@@ -170,7 +186,9 @@
         "additionalProperties": false,
         "required": ["jobId", "name", "reason"],
         "properties": {
-          "jobId": { "$ref": "#/$defs/kebab" },
+          "jobId": {
+            "$ref": "https://standards.melodic.software/schemas/v1/domain-enums.schema.json#/$defs/kebabCase"
+          },
           "name": { "type": "string", "minLength": 1 },
           "reason": { "$ref": "#/$defs/text" }
         }
@@ -241,7 +259,9 @@
             "additionalProperties": false,
             "required": ["name", "purpose"],
             "properties": {
-              "name": { "$ref": "#/$defs/kebab" },
+              "name": {
+                "$ref": "https://standards.melodic.software/schemas/v1/domain-enums.schema.json#/$defs/kebabCase"
+              },
               "purpose": { "$ref": "#/$defs/text" }
             }
           }
@@ -250,7 +270,6 @@
     }
   },
   "$defs": {
-    "kebab": { "type": "string", "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$" },
     "text": { "type": "string", "pattern": "\\S" }
   }
 }

@@ -32,6 +32,7 @@ assert_exit 'bad fixture exits 1' 1 "$?"
 assert_contains 'bad fixture reports console use (noConsole)' "$out" 'noConsole'
 assert_contains 'bad fixture reports floating promise (noFloatingPromises)' "$out" 'noFloatingPromises'
 assert_contains 'bad fixture reports negated condition with else (noNegationElse)' "$out" 'noNegationElse'
+assert_contains 'bad fixture reports non-exhaustive switch (useExhaustiveSwitchCases)' "$out" 'useExhaustiveSwitchCases'
 
 cp components/biome/biome-complexity.json "$consumer/$(dirname "$synced_path")/biome-complexity.json"
 printf '%s\n' \

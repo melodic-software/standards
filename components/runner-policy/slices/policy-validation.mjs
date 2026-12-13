@@ -4,7 +4,7 @@ import path from "node:path";
 import Ajv2020 from "ajv/dist/2020.js";
 
 import { ConfigurationError, jsonPointerLocation, parseUniqueJson } from "../policy-input.mjs";
-import { EXACT_NAMED_SECRET_EXPRESSION, MATRIX_OUTPUT } from "./constants.mjs";
+import { EXACT_NAMED_SECRET_EXPRESSION, MATRIX_OUTPUT, utcDay } from "./constants.mjs";
 import {
   exactMapEntries,
   minimumPermissionShortfall,
@@ -100,6 +100,14 @@ export function validatePolicy(value) {
         `reusable workflow contract ${reference} must not expose a private _-prefixed workflow`,
       );
     }
+    if (
+      reference === TEMPORARY_GATE_EXPAND_BRIDGE_WORKFLOW &&
+      !Object.hasOwn(contract, "allowedUntil")
+    ) {
+      throw new ConfigurationError(
+        `reusable workflow contract ${reference}.allowedUntil is required on the temporary _factory-gate.yml bridge`,
+      );
+    }
     const callerPermissionMaps = exactMapEntries(
       contract.allowedCallerPermissions,
       `reusable workflow contract ${reference}.allowedCallerPermissions`,
@@ -112,6 +120,22 @@ export function validatePolicy(value) {
       switchoverDeadline(contract, reference, "allowedSecrets", secretMaps),
       switchoverDeadline(contract, reference, "allowedCallerPermissions", callerPermissionMaps),
     ].filter((switchover) => switchover !== undefined);
+    if (Object.hasOwn(contract, "allowedUntil")) {
+      const day = utcDay(contract.allowedUntil);
+      if (day === undefined) {
+        throw new ConfigurationError(
+          `reusable workflow contract ${reference}.allowedUntil must be a real calendar date (YYYY-MM-DD)`,
+        );
+      }
+      switchovers.push(
+        Object.freeze({
+          field: "allowedUntil",
+          dateField: "allowedUntil",
+          date: contract.allowedUntil,
+          day,
+        }),
+      );
+    }
     if (contract.routing === "runner-input") {
       if (!contract.allowedInputs.includes(contract.runnerInput)) {
         throw new ConfigurationError(
@@ -132,6 +156,11 @@ export function validatePolicy(value) {
       ) {
         throw new ConfigurationError(
           `reusable workflow contract ${reference}.allowedInputs must include ${contract.controlRunnerInput}`,
+        );
+      }
+      if (Object.hasOwn(contract, "controlRunnerInputDefault") && !contract.controlRunnerInput) {
+        throw new ConfigurationError(
+          `reusable workflow contract ${reference}.controlRunnerInputDefault requires controlRunnerInput to be declared`,
         );
       }
       if (

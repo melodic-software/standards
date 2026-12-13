@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { pathToFileURL } from "node:url";
+
+import Ajv2020 from "ajv/dist/2020.js";
 
 import {
   DEFAULT_CATALOG_PATH,
@@ -13,31 +13,52 @@ import {
   resolveModelCandidates,
   validateCatalog,
 } from "./catalog.mjs";
-import { verifyCatalogRefresh } from "./refresh-catalog.mjs";
+import { validateCatalogSummary } from "./validate-catalog-summary.mjs";
 
 const HERE = import.meta.dirname;
+const ROOT = path.resolve(HERE, "../..");
 const SCHEMA_PATH = path.join(HERE, "catalog.schema.json");
-const AJV_ENTRY = path.resolve(HERE, "../runner-policy/node_modules/ajv/dist/2020.js");
+const DOMAIN_ENUMS_PATH = path.join(ROOT, "schemas/v1/domain-enums.schema.json");
 
-test("committed catalog.json validates and covers economy tier and open-weights providers", async () => {
-  const catalog = await loadCatalog(DEFAULT_CATALOG_PATH, DEFAULT_SWITCHES_PATH);
-  const refreshSummary = await verifyCatalogRefresh(DEFAULT_CATALOG_PATH);
-
-  assert.deepEqual(refreshSummary.openWeightsProviders.sort(), [
-    "ollama",
-    "openai-compatible",
-    "vllm",
+async function loadCatalogSchemaValidator() {
+  const [domainEnumsRaw, schemaRaw] = await Promise.all([
+    readFile(DOMAIN_ENUMS_PATH, "utf8"),
+    readFile(SCHEMA_PATH, "utf8"),
   ]);
-  for (const economyId of ["claude-haiku-4-5", "gemini-2.5-flash-lite", "gpt-5-mini"]) {
-    assert.ok(
-      refreshSummary.economyModels.includes(economyId),
-      `missing economy model ${economyId}`,
-    );
+  const ajv = new Ajv2020({ allErrors: false, strict: true, validateFormats: false });
+  ajv.addSchema(JSON.parse(domainEnumsRaw));
+  return {
+    ajv,
+    validate: ajv.compile(JSON.parse(schemaRaw)),
+    domainEnums: JSON.parse(domainEnumsRaw),
+  };
+}
+
+test("committed catalog.json validates and covers fast/balanced/frontier tiers, open-weights providers, and security fallback", async () => {
+  const catalog = await loadCatalog(DEFAULT_CATALOG_PATH, DEFAULT_SWITCHES_PATH);
+  assert.equal(catalog.providers.google.transport, "cloud-subscription");
+
+  const summary = await validateCatalogSummary(DEFAULT_CATALOG_PATH, {
+    today: catalog.catalogUpdatedAt,
+    switchesPath: DEFAULT_SWITCHES_PATH,
+  });
+
+  assert.deepEqual(summary.openWeightsProviders.sort(), ["ollama", "openai-compatible", "vllm"]);
+  for (const fastId of ["claude-haiku-4-5", "gemini-2.5-flash-lite", "gpt-5-mini"]) {
+    assert.ok(summary.fastModels.includes(fastId), `missing fast model ${fastId}`);
   }
+
+  const securityCandidates = resolveModelCandidates(catalog, {
+    workType: "review-security",
+    capabilityTier: "frontier",
+    workload: "security-audit",
+  });
+  const securityProviders = new Set(securityCandidates.map((model) => model.provider));
+  assert.ok(securityProviders.size >= 2, "review-security must support multi-provider fallback");
 
   const classifyCandidates = resolveModelCandidates(catalog, {
     workType: "classify",
-    capabilityTier: "economy",
+    capabilityTier: "fast",
     workload: "bounded-classification",
   });
   assert.deepEqual(
@@ -47,7 +68,7 @@ test("committed catalog.json validates and covers economy tier and open-weights 
 
   const degraded = resolveModelCandidates(catalog, {
     workType: "classify",
-    capabilityTier: "economy",
+    capabilityTier: "fast",
     workload: "bounded-classification",
     disabledProviders: ["anthropic", "google"],
   });
@@ -57,45 +78,80 @@ test("committed catalog.json validates and covers economy tier and open-weights 
   );
 });
 
-test("committed catalog.json conforms to catalog.schema.json and schema rejects unknown properties", async (t) => {
-  const [schemaRaw, catalogRaw] = await Promise.all([
-    readFile(SCHEMA_PATH, "utf8"),
-    readFile(DEFAULT_CATALOG_PATH, "utf8"),
+test("committed catalog.json conforms to catalog.schema.json, uses domain-enums, and accepts custom provider/runner labels", async () => {
+  const [{ ajv, validate, domainEnums }, catalog] = await Promise.all([
+    loadCatalogSchemaValidator(),
+    readFile(DEFAULT_CATALOG_PATH, "utf8").then(JSON.parse),
   ]);
-  const schema = JSON.parse(schemaRaw);
-  const catalog = JSON.parse(catalogRaw);
 
-  if (existsSync(AJV_ENTRY)) {
-    const { default: Ajv2020 } = await import(pathToFileURL(AJV_ENTRY).href);
-    const ajv = new Ajv2020({ allErrors: false, strict: true, validateFormats: false });
-    const validate = ajv.compile(schema);
-    assert.equal(validate(catalog), true, ajv.errorsText(validate.errors));
-
-    const badSchema = structuredClone(catalog);
-    badSchema.models[0].unknownField = true;
-    assert.equal(validate(badSchema), false);
-    return;
+  assert.equal(validate(catalog), true, ajv.errorsText(validate.errors));
+  for (const model of catalog.models) {
+    assert.ok(domainEnums.$defs.capabilityTier.enum.includes(model.capabilityTier));
+  }
+  for (const profile of catalog.profiles) {
+    assert.ok(domainEnums.$defs.capabilityTier.enum.includes(profile.capabilityTier));
   }
 
-  const probe = spawnSync("check-jsonschema", ["--schemafile", SCHEMA_PATH, DEFAULT_CATALOG_PATH], {
-    encoding: "utf8",
+  const customProviderCatalog = structuredClone(catalog);
+  customProviderCatalog.providers["custom-local"] = {
+    transport: "self-hosted",
+    openWeights: true,
+    endpointEnvVar: "CUSTOM_LOCAL_URL",
+    localRunnerLabel: "org-custom-gpu-runner",
+  };
+  customProviderCatalog.models.push({
+    id: "custom-coder-32b",
+    provider: "custom-local",
+    capabilityTier: "fast",
+    openWeights: true,
+    status: "active",
+    supportsWorkloads: ["fast-triage"],
+    contextWindowTokens: 65536,
   });
-  if (probe.error?.code === "ENOENT") {
-    t.skip("neither Ajv2020 nor check-jsonschema is installed");
-    return;
-  }
-  assert.equal(probe.status, 0, probe.stderr || probe.stdout);
+  assert.equal(validate(customProviderCatalog), true, ajv.errorsText(validate.errors));
+
+  const badSchema = structuredClone(catalog);
+  badSchema.models[0].unknownField = true;
+  assert.equal(validate(badSchema), false);
+
+  const legacyTier = structuredClone(catalog);
+  legacyTier.models[0].capabilityTier = "economy";
+  assert.equal(validate(legacyTier), false);
 });
 
-test("validateCatalog rejects self-hosted misconfiguration, unknown models, workload mismatches, and phantom switches", async () => {
+test("validateCatalog enforces self-hosted endpointEnvVar, model/provider openWeights parity, tier alignment, and switches bindings", async () => {
   const [base, switches] = await Promise.all([
     readFile(DEFAULT_CATALOG_PATH, "utf8").then(JSON.parse),
     readFile(DEFAULT_SWITCHES_PATH, "utf8").then(JSON.parse),
   ]);
 
-  const badSelfHosted = structuredClone(base);
-  badSelfHosted.providers.vllm.openWeights = false;
-  assert.throws(() => validateCatalog(badSelfHosted, switches), /openWeights: true/u);
+  const customValid = structuredClone(base);
+  customValid.providers["custom-host"] = {
+    transport: "self-hosted",
+    openWeights: true,
+    endpointEnvVar: "CUSTOM_HOST_URL",
+    localRunnerLabel: "team-gpu-01",
+  };
+  assert.ok(validateCatalog(customValid, switches));
+
+  const badSelfHostedOpenWeights = structuredClone(base);
+  badSelfHostedOpenWeights.providers.vllm.openWeights = false;
+  assert.throws(() => validateCatalog(badSelfHostedOpenWeights, switches), /openWeights: true/u);
+
+  const missingEndpointEnvVar = structuredClone(base);
+  delete missingEndpointEnvVar.providers.vllm.endpointEnvVar;
+  assert.throws(() => validateCatalog(missingEndpointEnvVar, switches), /endpointEnvVar/u);
+
+  const mismatchOpenWeights = structuredClone(base);
+  mismatchOpenWeights.models[0].openWeights = true;
+  assert.throws(() => validateCatalog(mismatchOpenWeights, switches), /openWeights/u);
+
+  const tierMismatch = structuredClone(base);
+  tierMismatch.profiles.find((entry) => entry.workType === "review-security").candidates = [
+    "claude-haiku-4-5",
+    "claude-opus-4-6",
+  ];
+  assert.throws(() => validateCatalog(tierMismatch, switches), /capabilityTier/u);
 
   const unknownCandidate = structuredClone(base);
   unknownCandidate.profiles[0].candidates.push("nonexistent-model");
@@ -107,7 +163,7 @@ test("validateCatalog rejects self-hosted misconfiguration, unknown models, work
   const workloadMismatch = structuredClone(base);
   workloadMismatch.profiles.push({
     workType: "audit-custom",
-    capabilityTier: "economy",
+    capabilityTier: "fast",
     workload: "unsupported-workload",
     candidates: ["claude-haiku-4-5"],
   });
@@ -122,4 +178,70 @@ test("validateCatalog rejects self-hosted misconfiguration, unknown models, work
     () => validateCatalog(phantomSwitch, switches),
     /not a registered circuit-breaker switch in switches\.json/u,
   );
+});
+
+test("cross-manifest domain-enums references resolve and remove inline enum duplication", async () => {
+  const domainEnums = JSON.parse(await readFile(DOMAIN_ENUMS_PATH, "utf8"));
+  const schemaPaths = [
+    path.join(ROOT, "components/configuration-switches/switches.schema.json"),
+    SCHEMA_PATH,
+    path.join(ROOT, "components/github-actions-conventions/vocabulary.schema.json"),
+  ];
+  const prefix = `${domainEnums.$id}#/$defs/`;
+
+  function collectRefs(node, refs = []) {
+    if (Array.isArray(node)) {
+      for (const item of node) {
+        collectRefs(item, refs);
+      }
+      return refs;
+    }
+    if (node !== null && typeof node === "object") {
+      if (typeof node.$ref === "string" && node.$ref.startsWith(prefix)) {
+        refs.push(node.$ref.slice(prefix.length));
+      }
+      for (const value of Object.values(node)) {
+        collectRefs(value, refs);
+      }
+    }
+    return refs;
+  }
+
+  for (const schemaPath of schemaPaths) {
+    const schema = JSON.parse(await readFile(schemaPath, "utf8"));
+    const refs = collectRefs(schema);
+    assert.ok(refs.length > 0, `${path.basename(schemaPath)} must $ref domain-enums.schema.json`);
+    for (const defName of refs) {
+      assert.ok(
+        Object.hasOwn(domainEnums.$defs, defName),
+        `${path.basename(schemaPath)} references missing $defs.${defName}`,
+      );
+    }
+    assert.equal(
+      schema.$defs?.kebab,
+      undefined,
+      `${path.basename(schemaPath)} keeps legacy kebab $def`,
+    );
+  }
+});
+
+test("validateCatalogSummary rejects stale catalogUpdatedAt dates", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "catalog-stale-"));
+  try {
+    const staleCatalog = JSON.parse(await readFile(DEFAULT_CATALOG_PATH, "utf8"));
+    staleCatalog.catalogUpdatedAt = "2025-01-01";
+    const staleFile = path.join(dir, "catalog.json");
+    await writeFile(staleFile, JSON.stringify(staleCatalog));
+
+    await assert.rejects(
+      validateCatalogSummary(staleFile, {
+        today: "2025-06-01",
+        maxAgeDays: 90,
+        switchesPath: DEFAULT_SWITCHES_PATH,
+      }),
+      /stale/u,
+    );
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });

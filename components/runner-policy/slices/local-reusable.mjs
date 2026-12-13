@@ -1,7 +1,9 @@
 import { isMapping } from "../policy-input.mjs";
 import { LOCAL_REUSABLE_WORKFLOW, rawManagedLabel, stringsIn } from "./constants.mjs";
 import {
+  GOVERNED_FORWARDED_RUNNER_INPUTS,
   governedReusableRunnerStatus,
+  governedRunnerInputNameForExpression,
   hostedMatrixStatus,
   reusableWorkflowContract,
   reusableWorkflowStatus,
@@ -132,6 +134,18 @@ function localCallReaches(startFile, soughtFile, workflowIndex, visited = new Se
   return false;
 }
 
+function workflowDeclaredRunnerInputs(workflow, policy) {
+  const inputs = workflow.on?.workflow_call?.inputs;
+  if (!isMapping(inputs)) {
+    return [];
+  }
+  const candidates = [
+    policy.governedReusableRunnerInput.name,
+    ...GOVERNED_FORWARDED_RUNNER_INPUTS.keys(),
+  ];
+  return candidates.filter((name) => Object.hasOwn(inputs, name));
+}
+
 function localWorkflowRoutingMode(record, policy, workflowIndex, visited = new Set()) {
   if (visited.has(record.file)) {
     return "internal-routing";
@@ -142,7 +156,7 @@ function localWorkflowRoutingMode(record, policy, workflowIndex, visited = new S
     if (typeof job?.["runs-on"] === "string") {
       const runner = job["runs-on"];
       if (
-        runner === policy.governedReusableRunnerInput.expression ||
+        governedRunnerInputNameForExpression(runner, policy) !== undefined ||
         rawManagedLabel(runner, policy)
       ) {
         internalRouting = true;
@@ -165,11 +179,12 @@ function localWorkflowRoutingMode(record, policy, workflowIndex, visited = new S
   }
   visited.delete(record.file);
 
-  const runnerDeclaration =
-    record.workflow.on?.workflow_call?.inputs?.[policy.governedReusableRunnerInput.name];
-  if (runnerDeclaration !== undefined && internalRouting) {
-    const status = governedReusableRunnerStatus(record.workflow, policy);
-    return status.approved ? "runner-input" : "invalid-runner-input";
+  const declaredRunnerInputs = workflowDeclaredRunnerInputs(record.workflow, policy);
+  if (declaredRunnerInputs.length > 0 && internalRouting) {
+    const allApproved = declaredRunnerInputs.every(
+      (inputName) => governedReusableRunnerStatus(record.workflow, policy, inputName).approved,
+    );
+    return allApproved ? "runner-input" : "invalid-runner-input";
   }
   return internalRouting ? "internal-routing" : "hosted";
 }
@@ -234,8 +249,9 @@ function evaluateRunnerTargetValue(target, job, workflow, policy, { allowMatrix 
     };
   }
 
-  if (target === policy.governedReusableRunnerInput.expression) {
-    const status = governedReusableRunnerStatus(workflow, policy);
+  const forwardedInputName = governedRunnerInputNameForExpression(target, policy);
+  if (forwardedInputName !== undefined) {
+    const status = governedReusableRunnerStatus(workflow, policy, forwardedInputName);
     return {
       approved: status.approved,
       kind: status.approved ? "reusable-input" : "invalid",
@@ -274,19 +290,82 @@ function evaluateRunnerTargetValue(target, job, workflow, policy, { allowMatrix 
   };
 }
 
+function resolveDeclaredInputTarget({ inputs, declaredInputs, defaultValue, inputName }) {
+  if (Object.hasOwn(inputs, inputName)) {
+    return { present: true, value: inputs[inputName] };
+  }
+  const declarationDefault = declaredInputs?.[inputName]?.default;
+  if (typeof declarationDefault === "string") {
+    return { present: true, value: declarationDefault };
+  }
+  if (defaultValue !== undefined) {
+    return { present: true, value: defaultValue };
+  }
+  return { present: false, value: undefined };
+}
+
+function evaluateResolvedRunnerInput(resolved, inputName, job, workflow, policy) {
+  if (!resolved.present) {
+    return {
+      approved: false,
+      kind: "invalid",
+      reason: `the reviewed reusable workflow must receive its ${inputName} input explicitly`,
+    };
+  }
+  return evaluateRunnerTargetValue(resolved.value, job, workflow, policy);
+}
+
 export function secondaryRunnerTargetStatuses(job, workflow, policy, localCall, reusable) {
-  if (localCall.approved || !reusable.approved || !reusable.contract.controlRunnerInput) {
+  const inputs = isMapping(job.with) ? job.with : {};
+  if (localCall.approved) {
+    if (localCall.routing !== "runner-input") {
+      return [];
+    }
+    const secondaryNames = workflowDeclaredRunnerInputs(localCall.record.workflow, policy).slice(1);
+    const declaredInputs = localCall.record.workflow.on?.workflow_call?.inputs;
+    return secondaryNames.map((inputName) =>
+      evaluateResolvedRunnerInput(
+        resolveDeclaredInputTarget({ inputs, declaredInputs, inputName }),
+        inputName,
+        job,
+        workflow,
+        policy,
+      ),
+    );
+  }
+  if (!reusable.approved || !reusable.contract.controlRunnerInput) {
     return [];
   }
   const inputName = reusable.contract.controlRunnerInput;
-  const inputs = isMapping(job.with) ? job.with : {};
-  const value = Object.hasOwn(inputs, inputName)
-    ? inputs[inputName]
-    : reusable.contract.controlRunnerInputDefault;
-  if (value === undefined) {
-    return [];
+  const resolved = resolveDeclaredInputTarget({
+    inputs,
+    defaultValue: reusable.contract.controlRunnerInputDefault,
+    inputName,
+  });
+  return [evaluateResolvedRunnerInput(resolved, inputName, job, workflow, policy)];
+}
+
+function resolvePrimaryTargetValue(job, local, reusable, policy, inputs) {
+  if (local.approved) {
+    const [primaryInputName] = workflowDeclaredRunnerInputs(local.record.workflow, policy);
+    const inputName = primaryInputName ?? policy.governedReusableRunnerInput.name;
+    const resolved = resolveDeclaredInputTarget({
+      inputs,
+      declaredInputs: local.record.workflow.on?.workflow_call?.inputs,
+      inputName,
+    });
+    return {
+      isLocalInput: true,
+      inputName,
+      resolved,
+    };
   }
-  return [evaluateRunnerTargetValue(value, job, workflow, policy)];
+  const value = reusable.approved
+    ? Object.hasOwn(inputs, reusable.contract.runnerInput)
+      ? inputs[reusable.contract.runnerInput]
+      : reusable.contract.runnerInputDefault
+    : job?.["runs-on"];
+  return { isLocalInput: false, value };
 }
 
 export function runnerTargetStatus(job, workflow, policy, file, workflowIndex) {
@@ -307,15 +386,13 @@ export function runnerTargetStatus(job, workflow, policy, file, workflowIndex) {
   if (!local.approved && reusable.approved && reusable.contract.routing === "hosted-only") {
     return { approved: true, kind: "hosted-reusable" };
   }
-  const target = local.approved
-    ? job.with[policy.governedReusableRunnerInput.name]
-    : reusable.approved
-      ? Object.hasOwn(job.with ?? {}, reusable.contract.runnerInput)
-        ? job.with[reusable.contract.runnerInput]
-        : reusable.contract.runnerInputDefault
-      : job?.["runs-on"];
-  return evaluateRunnerTargetValue(target, job, workflow, policy, {
-    allowMatrix: !local.approved && !reusable.approved,
+  const inputs = isMapping(job.with) ? job.with : {};
+  const primary = resolvePrimaryTargetValue(job, local, reusable, policy, inputs);
+  if (primary.isLocalInput) {
+    return evaluateResolvedRunnerInput(primary.resolved, primary.inputName, job, workflow, policy);
+  }
+  return evaluateRunnerTargetValue(primary.value, job, workflow, policy, {
+    allowMatrix: !reusable.approved,
   });
 }
 

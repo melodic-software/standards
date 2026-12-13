@@ -95,11 +95,11 @@ ${secretLines ? `    secrets:\n${secretLines}\n` : ""}`;
   });
 }
 
-test("approvedReusableWorkflowContracts rejects private _-prefixed workflows except _factory-gate.yml bridge", () => {
+test("approvedReusableWorkflowContracts rejects private _-prefixed workflows except _factory-gate.yml bridge with allowedUntil sunset", () => {
   for (const privatePath of [
-    "melodic-software/ci-workflows/.github/workflows/_agent-leg.yml",
+    "melodic-software/ci-workflows/.github/workflows/_execute-agent.yml",
     "melodic-software/ci-workflows/.github/workflows/_partitioned-agent-stage.yml",
-    "melodic-software/ci-workflows/.github/workflows/_dossier-commit.yml",
+    "melodic-software/ci-workflows/.github/workflows/_commit-investigation.yml",
     "melodic-software/other-repo/.github/workflows/_factory-gate.yml",
   ]) {
     const mutated = structuredClone(BASE_POLICY);
@@ -117,16 +117,60 @@ test("approvedReusableWorkflowContracts rejects private _-prefixed workflows exc
       `validatePolicy must reject ${privatePath}`,
     );
   }
-  assert.ok(
-    Object.hasOwn(
-      BASE_POLICY.approvedReusableWorkflowContracts,
-      "melodic-software/ci-workflows/.github/workflows/_factory-gate.yml",
-    ),
-  );
+  const gateContract =
+    BASE_POLICY.approvedReusableWorkflowContracts[
+      "melodic-software/ci-workflows/.github/workflows/_factory-gate.yml"
+    ];
+  assert.ok(gateContract);
+  assert.equal(gateContract.allowedUntil, "2026-12-31");
+
+  const withoutSunset = structuredClone(BASE_POLICY);
+  delete withoutSunset.approvedReusableWorkflowContracts[
+    "melodic-software/ci-workflows/.github/workflows/_factory-gate.yml"
+  ].allowedUntil;
+  assert.throws(() => validatePolicy(withoutSunset), /allowedUntil/u);
+
+  const danglingControlDefault = structuredClone(BASE_POLICY);
+  danglingControlDefault.approvedReusableWorkflowContracts[
+    "melodic-software/ci-workflows/.github/workflows/merge-pull-request.yml"
+  ].controlRunnerInputDefault = "ubuntu-24.04";
+  assert.throws(() => validatePolicy(danglingControlDefault), /controlRunnerInputDefault/u);
 });
 
-test("all 16 capability contracts and Codex/Gemini local runner labels are registered and schema-valid", () => {
+test("all 16 capability contracts, policy metadata, sorted keys, run-checks inputs, and runner labels are valid", () => {
+  assert.equal(BASE_POLICY.$schema, "./policy.schema.json");
+  assert.equal(BASE_POLICY.schemaVersion, 6);
   assert.equal(validateSchema(BASE_POLICY), true, ajv.errorsText(validateSchema.errors));
+
+  const stems = Object.keys(BASE_POLICY.approvedReusableWorkflowContracts).map((reference) =>
+    reference.slice(reference.lastIndexOf("/") + 1).replace(/\.ya?ml$/u, ""),
+  );
+  const sortedStems = [...stems].sort((left, right) => left.localeCompare(right, "en"));
+  assert.deepEqual(
+    stems,
+    sortedStems,
+    "approvedReusableWorkflowContracts keys must be alphabetical",
+  );
+
+  const runChecksInputs = new Set(
+    BASE_POLICY.approvedReusableWorkflowContracts[
+      "melodic-software/ci-workflows/.github/workflows/run-checks.yml"
+    ].allowedInputs,
+  );
+  for (const input of [
+    "editorconfig",
+    "biome-mode",
+    "ruff-mode",
+    "knip",
+    "knip-mode",
+    "vulture",
+    "vulture-mode",
+    "ast-grep",
+    "ast-grep-mode",
+  ]) {
+    assert.ok(runChecksInputs.has(input), `run-checks.yml missing allowedInput ${input}`);
+  }
+
   for (const file of CAPABILITY_WORKFLOWS) {
     assert.ok(
       Object.hasOwn(
@@ -162,7 +206,7 @@ test("capability contracts govern split agent-runner/control-runner, AGENT_CREDE
         "agent-runner": "melodic-codex-ubuntu-24.04-x64",
         "control-runner": "melodic-ubuntu-24.04-x64",
         stage: "review",
-        tier: "standard",
+        tier: "balanced",
         workload: "code-review",
         preamble: "Review diff strictly.",
         "plugin-dirs": '["plugins/review"]',
@@ -272,4 +316,437 @@ test("capability contracts govern split agent-runner/control-runner, AGENT_CREDE
     selfHostedCi: false,
   });
   assert.ok(leakedSecret.some(({ rule }) => rule === "runner-target-contract"));
+});
+
+test("controlRunnerInput fails closed for all callers when omitted without a default, and routes secondary targets through privilegedHostedRequirement", async () => {
+  for (const [visibility, selfHostedCi] of [
+    ["public", false],
+    ["private", true],
+  ]) {
+    const omittedControl = await auditCapabilityCaller({
+      name: "review-pull-request.yml",
+      permissions: {
+        contents: "read",
+        "id-token": "write",
+        issues: "write",
+        "pull-requests": "write",
+      },
+      inputs: {
+        "agent-runner": "ubuntu-24.04",
+        "pr-number": "42",
+      },
+      secrets: { AGENT_CREDENTIAL: `\${{ secrets.AGENT_CREDENTIAL }}` },
+      visibility,
+      selfHostedCi,
+    });
+    assert.ok(
+      omittedControl.some(
+        ({ rule, message }) =>
+          rule === "runner-target-contract" && message.includes("control-runner"),
+      ),
+      `expected omitted control-runner to fail closed for ${visibility}`,
+    );
+  }
+
+  const root = await mkdtemp(path.join(tmpdir(), "wave0a-secondary-privileged-"));
+  temporaryRoots.push(root);
+  await mkdir(path.join(root, ".github", "workflows"), { recursive: true });
+  await writeFile(
+    path.join(root, ".github", "runner-policy.json"),
+    `${JSON.stringify(
+      {
+        schemaVersion: 1,
+        repositoryOwner: "melodic-software",
+        visibility: "private",
+        selfHostedCi: true,
+        exceptions: {},
+      },
+      null,
+      2,
+    )}\n`,
+  );
+  await writeFile(
+    path.join(root, ".github", "workflows", "on-pull-request.yml"),
+    `name: On Pull Request
+on: pull_request
+permissions: {}
+jobs:
+  split-hosted-agent-local-control:
+    name: Split Hosted Agent Local Control
+    uses: melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main
+    permissions:
+      contents: read
+      id-token: write
+      issues: write
+      pull-requests: write
+    with:
+      agent-runner: ubuntu-24.04
+      control-runner: melodic-ubuntu-24.04-x64
+      pr-number: "42"
+    secrets:
+      AGENT_CREDENTIAL: \${{ secrets.AGENT_CREDENTIAL }}
+`,
+  );
+  const splitFindings = await auditRepository({
+    root,
+    githubRepository: "melodic-software/standards",
+    repositoryVisibility: "private",
+  });
+  assert.ok(
+    splitFindings.some(({ rule }) => rule === "privileged-hosted-only"),
+    `expected privileged-hosted-only on hosted agent + local control with write permissions, got ${JSON.stringify(splitFindings)}`,
+  );
+
+  const managedAgentHostedControlRoot = await mkdtemp(
+    path.join(tmpdir(), "wave0a-managed-agent-hosted-control-"),
+  );
+  temporaryRoots.push(managedAgentHostedControlRoot);
+  await mkdir(path.join(managedAgentHostedControlRoot, ".github", "workflows"), {
+    recursive: true,
+  });
+  await writeFile(
+    path.join(managedAgentHostedControlRoot, ".github", "runner-policy.json"),
+    `${JSON.stringify(
+      {
+        schemaVersion: 1,
+        repositoryOwner: "melodic-software",
+        visibility: "private",
+        selfHostedCi: true,
+        exceptions: {
+          ".github/workflows/on-pull-request.yml#split-managed-agent-hosted-control": {
+            reason: "privileged-control-plane",
+            justification: "Hosted control plane coordinates split review run.",
+          },
+        },
+      },
+      null,
+      2,
+    )}\n`,
+  );
+  await writeFile(
+    path.join(managedAgentHostedControlRoot, ".github", "workflows", "on-pull-request.yml"),
+    `name: On Pull Request
+on: pull_request
+permissions: {}
+jobs:
+  split-managed-agent-hosted-control:
+    name: Split Managed Agent Hosted Control
+    uses: melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main
+    permissions:
+      contents: read
+      id-token: write
+      issues: write
+      pull-requests: write
+    with:
+      agent-runner: melodic-codex-ubuntu-24.04-x64
+      control-runner: ubuntu-24.04
+      pr-number: "42"
+    secrets:
+      AGENT_CREDENTIAL: \${{ secrets.AGENT_CREDENTIAL }}
+`,
+  );
+  assert.deepEqual(
+    await auditRepository({
+      root: managedAgentHostedControlRoot,
+      githubRepository: "melodic-software/standards",
+      repositoryVisibility: "private",
+    }),
+    [],
+  );
+});
+
+test("governed agent-runner and control-runner forwarding expressions pass when declared on workflow_call-exclusive wrappers", async () => {
+  const publicRoot = await mkdtemp(path.join(tmpdir(), "wave0a-forwarding-public-"));
+  temporaryRoots.push(publicRoot);
+  await mkdir(path.join(publicRoot, ".github", "workflows"), { recursive: true });
+  await writeFile(
+    path.join(publicRoot, ".github", "runner-policy.json"),
+    `${JSON.stringify(
+      {
+        schemaVersion: 1,
+        repositoryOwner: "melodic-software",
+        visibility: "public",
+        selfHostedCi: false,
+        exceptions: {},
+      },
+      null,
+      2,
+    )}\n`,
+  );
+  await writeFile(
+    path.join(publicRoot, ".github", "workflows", "factory-review.yml"),
+    `name: Factory Review
+on:
+  workflow_call:
+    inputs:
+      agent-runner:
+        type: string
+        required: true
+      control-runner:
+        type: string
+        required: false
+        default: ubuntu-24.04
+      pr-number:
+        type: string
+        required: true
+    secrets:
+      AGENT_CREDENTIAL:
+        required: true
+permissions: {}
+jobs:
+  forward-review:
+    name: Forward Review
+    uses: melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main
+    permissions:
+      contents: read
+      id-token: write
+      issues: write
+      pull-requests: write
+    with:
+      agent-runner: \${{ inputs.agent-runner }}
+      control-runner: \${{ inputs.control-runner }}
+      pr-number: \${{ inputs.pr-number }}
+    secrets:
+      AGENT_CREDENTIAL: \${{ secrets.AGENT_CREDENTIAL }}
+`,
+  );
+  const cleanPublicFindings = await auditRepository({
+    root: publicRoot,
+    githubRepository: "melodic-software/standards",
+    repositoryVisibility: "public",
+  });
+  assert.deepEqual(cleanPublicFindings, []);
+
+  const root = await mkdtemp(path.join(tmpdir(), "wave0a-forwarding-private-"));
+  temporaryRoots.push(root);
+  await mkdir(path.join(root, ".github", "workflows"), { recursive: true });
+  await writeFile(
+    path.join(root, ".github", "runner-policy.json"),
+    `${JSON.stringify(
+      {
+        schemaVersion: 1,
+        repositoryOwner: "melodic-software",
+        visibility: "private",
+        selfHostedCi: true,
+        exceptions: {},
+      },
+      null,
+      2,
+    )}\n`,
+  );
+  await writeFile(
+    path.join(root, ".github", "workflows", "factory-local.yml"),
+    `name: Factory Local
+on:
+  workflow_call:
+    inputs:
+      agent-runner:
+        type: string
+        required: true
+      control-runner:
+        type: string
+        required: false
+        default: ubuntu-24.04
+permissions: {}
+jobs:
+  agent-step:
+    name: Agent Step
+    permissions:
+      contents: read
+    runs-on: \${{ inputs.agent-runner }}
+    steps: []
+  control-step:
+    name: Control Step
+    permissions:
+      contents: read
+    runs-on: \${{ inputs.control-runner }}
+    steps: []
+`,
+  );
+  const cleanPrivateFindings = await auditRepository({
+    root,
+    githubRepository: "melodic-software/standards",
+    repositoryVisibility: "private",
+  });
+  assert.deepEqual(cleanPrivateFindings, []);
+
+  await writeFile(
+    path.join(root, ".github", "workflows", "factory-local.yml"),
+    `name: Factory Local
+on:
+  workflow_call:
+    inputs:
+      agent-runner:
+        type: string
+        required: false
+        default: melodic-codex-ubuntu-24.04-x64
+      control-runner:
+        type: string
+        required: true
+permissions: {}
+jobs:
+  agent-step:
+    name: Agent Step
+    permissions:
+      contents: read
+    runs-on: \${{ inputs.agent-runner }}
+    steps: []
+`,
+  );
+  const unsafeDefaultFindings = await auditRepository({
+    root,
+    githubRepository: "melodic-software/standards",
+    repositoryVisibility: "private",
+  });
+  assert.ok(
+    unsafeDefaultFindings.some(({ rule }) => rule === "runner-target-contract"),
+    "expected managed default on agent-runner forwarding input to fail closed",
+  );
+
+  const localEdgeRoot = await mkdtemp(path.join(tmpdir(), "wave0a-local-edge-"));
+  temporaryRoots.push(localEdgeRoot);
+  await mkdir(path.join(localEdgeRoot, ".github", "workflows"), { recursive: true });
+  await writeFile(
+    path.join(localEdgeRoot, ".github", "runner-policy.json"),
+    `${JSON.stringify(
+      {
+        schemaVersion: 1,
+        repositoryOwner: "melodic-software",
+        visibility: "private",
+        selfHostedCi: true,
+        exceptions: {},
+      },
+      null,
+      2,
+    )}\n`,
+  );
+  await writeFile(
+    path.join(localEdgeRoot, ".github", "workflows", "helper.yml"),
+    `name: Helper
+on:
+  workflow_call:
+    inputs:
+      agent-runner:
+        type: string
+        required: false
+        default: ubuntu-24.04
+permissions: {}
+jobs:
+  agent:
+    name: Agent
+    permissions:
+      contents: read
+    runs-on: \${{ inputs.agent-runner }}
+    steps: []
+`,
+  );
+  await writeFile(
+    path.join(localEdgeRoot, ".github", "workflows", "on-push.yml"),
+    `name: On Push
+on: push
+permissions: {}
+jobs:
+  call-without-with:
+    name: Call Without With
+    uses: ./.github/workflows/helper.yml
+`,
+  );
+  const privateNoWith = await auditRepository({
+    root: localEdgeRoot,
+    githubRepository: "melodic-software/standards",
+    repositoryVisibility: "private",
+  });
+  assert.deepEqual(
+    privateNoWith.map(({ rule }) => rule),
+    ["hosted-exception-required"],
+    "defaulting to hosted ubuntu-24.04 on private repo requires a hosted exception cleanly without crashing",
+  );
+  await writeFile(
+    path.join(localEdgeRoot, ".github", "runner-policy.json"),
+    `${JSON.stringify(
+      {
+        schemaVersion: 1,
+        repositoryOwner: "melodic-software",
+        visibility: "public",
+        selfHostedCi: false,
+        exceptions: {},
+      },
+      null,
+      2,
+    )}\n`,
+  );
+  assert.deepEqual(
+    await auditRepository({
+      root: localEdgeRoot,
+      githubRepository: "melodic-software/standards",
+      repositoryVisibility: "public",
+    }),
+    [],
+  );
+  await writeFile(
+    path.join(localEdgeRoot, ".github", "runner-policy.json"),
+    `${JSON.stringify(
+      {
+        schemaVersion: 1,
+        repositoryOwner: "melodic-software",
+        visibility: "private",
+        selfHostedCi: true,
+        exceptions: {},
+      },
+      null,
+      2,
+    )}\n`,
+  );
+
+  await writeFile(
+    path.join(localEdgeRoot, ".github", "workflows", "helper.yml"),
+    `name: Helper
+on:
+  workflow_call:
+    inputs:
+      runner:
+        type: string
+        required: true
+      control-runner:
+        type: string
+        required: true
+permissions: {}
+jobs:
+  agent:
+    name: Agent
+    permissions:
+      contents: read
+    runs-on: \${{ inputs.runner }}
+    steps: []
+  control:
+    name: Control
+    permissions:
+      contents: read
+    runs-on: \${{ inputs.control-runner }}
+    steps: []
+`,
+  );
+  await writeFile(
+    path.join(localEdgeRoot, ".github", "workflows", "on-push.yml"),
+    `name: On Push
+on: push
+permissions: {}
+jobs:
+  mixed-local:
+    name: Mixed Local
+    uses: ./.github/workflows/helper.yml
+    with:
+      runner: ubuntu-24.04
+      control-runner: \${{ inputs.unapproved }}
+`,
+  );
+  const mixedFindings = await auditRepository({
+    root: localEdgeRoot,
+    githubRepository: "melodic-software/standards",
+    repositoryVisibility: "private",
+  });
+  assert.ok(
+    mixedFindings.some(({ rule }) => rule === "runner-target-contract"),
+    `expected runner alongside control-runner to audit secondary input, got ${JSON.stringify(mixedFindings)}`,
+  );
 });

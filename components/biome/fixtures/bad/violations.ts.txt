@@ -19,3 +19,12 @@ export function describeFlag(flag: boolean): string {
 async function fetchData(): Promise<number> {
   return 42;
 }
+
+type RoutingColor = "red" | "blue";
+
+export function pickLabel(color: RoutingColor): string {
+  switch (color) {
+    case "red":
+      return "R";
+  }
+}

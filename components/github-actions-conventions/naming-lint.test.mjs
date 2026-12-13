@@ -436,6 +436,7 @@ test("activity names follow the grammar", () => {
 
 test("vocabulary.json matches its schema", async () => {
   const ajv = new Ajv2020({ strict: true, validateFormats: false });
+  ajv.addSchema(await readJson("../../schemas/v1/domain-enums.schema.json"));
   const validate = ajv.compile(await readJson("vocabulary.schema.json"));
   assert.equal(
     validate(await readJson("vocabulary.json")),
@@ -497,6 +498,7 @@ test("a missing vocabulary schema exits 2, not 1", async () => {
     "naming-lint.mjs",
     "ci-status-needs.mjs",
     "platform-boundary.mjs",
+    "vocabulary-validation.mjs",
     "vocabulary.json",
   ]) {
     await writeFile(path.join(copy, name), await readFile(path.join(HERE, name)));

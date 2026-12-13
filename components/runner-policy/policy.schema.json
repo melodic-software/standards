@@ -18,7 +18,8 @@
     "localCredentialActions"
   ],
   "properties": {
-    "schemaVersion": { "const": 5 },
+    "$schema": { "type": "string" },
+    "schemaVersion": { "const": 6 },
     "approvedReusableWorkflowContracts": {
       "type": "object",
       "propertyNames": { "$ref": "#/$defs/reusableWorkflowReference" },
@@ -164,6 +165,7 @@
           ]
         },
         "allowedCallerPermissionsUntil": { "$ref": "#/$defs/switchoverDate" },
+        "allowedUntil": { "$ref": "#/$defs/switchoverDate" },
         "minimumCallerPermissions": { "$ref": "#/$defs/githubMinimumPermissionMap" },
         "fixedRunsOn": { "$ref": "#/$defs/nonEmptyUniqueStringArray" },
         "approvedShas": { "$ref": "#/$defs/approvedShas" },
@@ -179,6 +181,7 @@
         "allowedInputs": { "$ref": "#/$defs/uniqueStringArray" },
         "allowedSecrets": { "$ref": "#/$defs/secretMaps" },
         "allowedSecretsUntil": { "$ref": "#/$defs/switchoverDate" },
+        "allowedUntil": { "$ref": "#/$defs/switchoverDate" },
         "fixedRunsOn": { "$ref": "#/$defs/nonEmptyUniqueStringArray" },
         "approvedShas": { "$ref": "#/$defs/approvedShas" },
         "autoApproved": { "$ref": "#/$defs/autoApprovalProvenance" }

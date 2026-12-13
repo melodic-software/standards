@@ -214,7 +214,7 @@
     {
       "name": "explore",
       "status": "reserved",
-      "purpose": "Build and iterate a disposable dossier exploration workspace for a candidate work item."
+      "purpose": "Build and iterate a disposable exploration workspace for a candidate work item."
     },
     {
       "name": "implement-work-item",
@@ -229,7 +229,7 @@
     {
       "name": "research",
       "status": "reserved",
-      "purpose": "Investigate codebase and upstream context for a work item into dossier artifacts."
+      "purpose": "Investigate codebase and upstream context for a work item into structured findings."
     },
     {
       "name": "review-pull-request",
@@ -249,7 +249,7 @@
     {
       "name": "run-mutation-tests",
       "status": "reserved",
-      "purpose": "Run mutation testing over recently merged default-branch changes."
+      "purpose": "Run mutation testing over targeted default-branch changes."
     },
     {
       "name": "scan-architecture",
@@ -264,7 +264,7 @@
     {
       "name": "tidy-code",
       "status": "reserved",
-      "purpose": "Perform post-merge code-tidying sweeps and file cleanup pull requests."
+      "purpose": "Run scheduled code-tidying passes and file cleanup pull requests."
     },
     {
       "name": "triage-work-item",
@@ -473,6 +473,12 @@
   "displayNameLevel": "error",
   "jobNameExceptions": [],
   "exemptions": [
+    {
+      "path": ".github/workflows/refresh-model-catalog.yml",
+      "repository": "melodic-software/standards",
+      "rules": ["workflow-filename"],
+      "reason": "Scheduled catalog freshness validation workflow kept as direct workflow-filename exemption in standards."
+    },
     {
       "path": ".github/workflows/maintenance-tidy-code-upkeep.yml",
       "repository": "melodic-software/claude-code-plugins",

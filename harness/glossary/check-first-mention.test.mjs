@@ -16,23 +16,30 @@ import {
 } from "./check-first-mention.mjs";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../..");
-const GLOSSARY_PATH = path.join(REPO_ROOT, "standards/process/factory-glossary.md");
+const GLOSSARY_PATH = path.join(REPO_ROOT, "standards/process/automation-glossary.md");
+const AUTONOMY_PATH = path.join(REPO_ROOT, "standards/process/autonomy-boundaries.md");
+const RUNTIME_MATRIX_PATH = path.join(REPO_ROOT, "standards/engineering/runtime-matrix.md");
 const CLI_PATH = path.join(import.meta.dirname, "check-first-mention.mjs");
+
 const REQUIRED_TERMS = [
   "Activity",
   "Agent runner",
+  "Autonomy tier",
+  "Capability",
+  "Capability tier",
+  "Command label",
+  "Configuration switch",
   "Control plane",
   "Control runner",
-  "Conveyor",
+  "Event label",
   "Fleet daemon",
   "Lane",
   "Leg",
+  "Model routing catalog",
   "Orchestrator",
   "Partition",
   "Reconciler",
-  "Slot",
   "Stage",
-  "Sweep",
   "Token broker",
   "Trust root",
   "Unblock",
@@ -40,19 +47,28 @@ const REQUIRED_TERMS = [
   "Work-item",
 ];
 
-test("factory-glossary.md defines all core terms with Avoid lines, lookup guidance, relationships, and flagged ambiguities", async () => {
+const RETIRED_TERMS = ["Conveyor", "Slot", "Sweep"];
+
+test("automation-glossary.md defines all 23 canonical terms, retires legacy terms, and extracts runtime matrix", async () => {
   const markdown = await readFile(GLOSSARY_PATH, "utf8");
   assert.match(markdown, /^## Lookup$/m);
   assert.match(markdown, /^## Relationships$/m);
   assert.match(markdown, /^## Flagged ambiguities$/m);
   assert.match(markdown, /Glossary candidates/);
+  assert.doesNotMatch(markdown, /^## Normative org language and runtime matrix$/m);
+  assert.doesNotMatch(
+    markdown,
+    /func-melo-broker-prod|repo_property_lanes_broker|bugbot-triage|Azure Function/u,
+  );
 
   const entries = parseGlossary(markdown);
   const byCodePoint = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
-  assert.deepEqual(
-    entries.map((entry) => entry.term).sort(byCodePoint),
-    [...REQUIRED_TERMS].sort(byCodePoint),
-  );
+  const actualTerms = entries.map((entry) => entry.term);
+  for (const retired of RETIRED_TERMS) {
+    assert.equal(actualTerms.includes(retired), false, `retired term ${retired} still present`);
+  }
+  assert.deepEqual([...actualTerms].sort(byCodePoint), [...REQUIRED_TERMS].sort(byCodePoint));
+
   for (const entry of entries) {
     assert.ok(entry.definition.length > 0, `${entry.term} has a definition`);
     const sentences = entry.definition.split(/[.!?]+/).filter((part) => part.trim() !== "");
@@ -63,16 +79,32 @@ test("factory-glossary.md defines all core terms with Avoid lines, lookup guidan
     assert.ok(entry.avoid.length > 0, `${entry.term} lists Avoid synonyms`);
     assert.equal(entry.anchor, slugify(entry.term));
   }
+
+  const runtimeMatrix = await readFile(RUNTIME_MATRIX_PATH, "utf8");
+  assert.match(runtimeMatrix, /TypeScript 7\.0\.2/u);
+  assert.match(runtimeMatrix, /\.NET 11\.0\.1 GA/u);
 });
 
-test("checkFirstMentions passes when first mentions link to factory-glossary.md anchors", async () => {
+test("autonomy-boundaries.md and runtime-matrix.md link first mentions cleanly", async () => {
+  const [glossaryRaw, autonomyRaw, runtimeMatrixRaw] = await Promise.all([
+    readFile(GLOSSARY_PATH, "utf8"),
+    readFile(AUTONOMY_PATH, "utf8"),
+    readFile(RUNTIME_MATRIX_PATH, "utf8"),
+  ]);
+  assert.doesNotMatch(autonomyRaw, /factory-glossary\.md|post-merge/u);
+  const entries = parseGlossary(glossaryRaw);
+  assert.deepEqual(checkFirstMentions(autonomyRaw, entries, "automation-glossary.md"), []);
+  assert.deepEqual(checkFirstMentions(runtimeMatrixRaw, entries, "automation-glossary.md"), []);
+});
+
+test("checkFirstMentions passes when first mentions link to automation-glossary.md anchors", async () => {
   const entries = parseGlossary(await readFile(GLOSSARY_PATH, "utf8"));
   const doc = [
-    "# Factory guide",
+    "# Automation guide",
     "",
-    "The [Conveyor](factory-glossary.md#conveyor) feeds each [Slot](factory-glossary.md#slot),",
-    "and later references to Conveyor or Slot need no second link.",
-    "The [Token broker](https://github.com/melodic-software/standards/blob/main/standards/process/factory-glossary.md#token-broker) validates claims.",
+    "The [Capability](automation-glossary.md#capability) routes through each [Stage](automation-glossary.md#stage),",
+    "and later references to Capability or Stage need no second link.",
+    "The [Token broker](https://github.com/melodic-software/standards/blob/main/standards/process/automation-glossary.md#token-broker) validates claims.",
   ].join("\n");
   assert.deepEqual(checkFirstMentions(doc, entries), []);
 });
@@ -80,9 +112,9 @@ test("checkFirstMentions passes when first mentions link to factory-glossary.md 
 test("checkFirstMentions flags unlinked first mentions and rejected Avoid synonyms", async () => {
   const entries = parseGlossary(await readFile(GLOSSARY_PATH, "utf8"));
   const doc = [
-    "# Factory guide",
+    "# Automation guide",
     "",
-    "The Conveyor runs before [Conveyor](factory-glossary.md#conveyor) is linked.",
+    "The Capability runs before [Capability](automation-glossary.md#capability) is linked.",
     "Do not call a token-service directly.",
     "```text",
     "token-service inside code fence is ignored",
@@ -92,24 +124,24 @@ test("checkFirstMentions flags unlinked first mentions and rejected Avoid synony
   assert.deepEqual(
     findings.map((finding) => [finding.kind, finding.term]),
     [
-      ["unlinked-first-mention", "Conveyor"],
+      ["unlinked-first-mention", "Capability"],
       ["rejected-synonym", "Token broker"],
     ],
   );
 });
 
-test("checkFirstMentions flags retired upkeep synonym and validates live Lane, Stage, Leg, and Sweep links", async () => {
+test("checkFirstMentions flags retired synonym upkeep and validates live Lane, Stage, and Leg links", async () => {
   const entries = parseGlossary(await readFile(GLOSSARY_PATH, "utf8"));
   const doc = [
     "# Live pipeline guide",
     "",
-    "Each [Lane](factory-glossary.md#lane) runs its [Stage](factory-glossary.md#stage) through a credential [Leg](factory-glossary.md#leg),",
-    "and post-merge [Sweep](factory-glossary.md#sweep) replaces legacy upkeep passes.",
+    "Each [Lane](automation-glossary.md#lane) runs its [Stage](automation-glossary.md#stage) through a credential [Leg](automation-glossary.md#leg)",
+    "without relying on any bot-pipeline wrapper.",
   ].join("\n");
   const findings = checkFirstMentions(doc, entries);
   assert.deepEqual(
     findings.map((finding) => [finding.kind, finding.term, finding.synonym]),
-    [["rejected-synonym", "Sweep", "upkeep"]],
+    [["rejected-synonym", "Lane", "bot-pipeline"]],
   );
 });
 
@@ -121,13 +153,13 @@ test("checkFirstMentions ignores inline code spans and fenced code blocks", asyn
     "Legacy script `retry-cron` is quoted in code.",
     "",
     "```bash",
-    "# Conveyor and token-service inside code fence",
+    "# Capability and token-service inside code fence",
     "```",
   ].join("\n");
   assert.deepEqual(checkFirstMentions(doc, entries), []);
 });
 
-test("validateGlossary passes on standards/process/factory-glossary.md and catches structural defects", async () => {
+test("validateGlossary passes on standards/process/automation-glossary.md and catches structural defects", async () => {
   const markdown = await readFile(GLOSSARY_PATH, "utf8");
   const valid = validateGlossary(markdown);
   assert.deepEqual(valid.findings, []);
@@ -143,15 +175,15 @@ test("validateGlossary passes on standards/process/factory-glossary.md and catch
 });
 
 test("CLI validates glossary and enforces first-mention links and Avoid synonyms on target docs", async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), "factory-glossary-cli-"));
+  const dir = await mkdtemp(path.join(tmpdir(), "automation-glossary-cli-"));
   try {
     const goodDoc = path.join(dir, "good.md");
     const badDoc = path.join(dir, "bad.md");
     await writeFile(
       goodDoc,
-      "The [Conveyor](factory-glossary.md#conveyor) dispatches to a [Lane](factory-glossary.md#lane).\n",
+      "The [Control plane](automation-glossary.md#control-plane) dispatches to a [Lane](automation-glossary.md#lane).\n",
     );
-    await writeFile(badDoc, "The Conveyor calls token-service directly.\n");
+    await writeFile(badDoc, "The Control plane calls token-service directly.\n");
 
     const passRun = spawnSync(
       process.execPath,
@@ -159,7 +191,7 @@ test("CLI validates glossary and enforces first-mention links and Avoid synonyms
       { encoding: "utf8" },
     );
     assert.equal(passRun.status, 0, passRun.stderr);
-    assert.match(passRun.stdout, /19 term\(s\) valid, 1 doc\(s\) checked, 0 findings/);
+    assert.match(passRun.stdout, /23 term\(s\) valid, 1 doc\(s\) checked, 0 findings/);
 
     const failRun = spawnSync(
       process.execPath,
@@ -172,7 +204,7 @@ test("CLI validates glossary and enforces first-mention links and Avoid synonyms
     assert.deepEqual(
       parsed.findings.map((item) => [item.kind, item.term]),
       [
-        ["unlinked-first-mention", "Conveyor"],
+        ["unlinked-first-mention", "Control plane"],
         ["rejected-synonym", "Token broker"],
       ],
     );

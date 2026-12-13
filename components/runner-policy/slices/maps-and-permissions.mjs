@@ -106,26 +106,37 @@ export function switchoverDeadline(contract, reference, field, maps) {
 
 export function switchoverFindings(contracts, today, policyFile) {
   const todayDay = utcDay(today);
-  const expired = [];
+  const expiredSwitchovers = [];
+  const expiredSunsets = [];
   const tooFar = [];
   for (const [reference, contract] of contracts) {
     for (const { field, dateField, date, day } of contract.switchovers) {
       if (todayDay > day) {
-        expired.push(`${reference}.${field} (${dateField} ${date})`);
+        if (field === "allowedUntil") {
+          expiredSunsets.push(`${reference} (${dateField} ${date})`);
+        } else {
+          expiredSwitchovers.push(`${reference}.${field} (${dateField} ${date})`);
+        }
       } else if (day - todayDay > SWITCHOVER_MAX_DAYS) {
         tooFar.push(`${reference}.${dateField} ${date}`);
       }
     }
   }
   const findings = [];
-  if (expired.length > 0) {
+  const expiryMessages = [];
+  if (expiredSwitchovers.length > 0) {
+    expiryMessages.push(
+      `today (${today} UTC) is past the switchover date while more than one map is still listed; remove the old map and its date field: ${expiredSwitchovers.join(", ")}`,
+    );
+  }
+  if (expiredSunsets.length > 0) {
+    expiryMessages.push(
+      `today (${today} UTC) is past the temporary bridge sunset date; retire and delete the bridge contract: ${expiredSunsets.join(", ")}`,
+    );
+  }
+  if (expiryMessages.length > 0) {
     findings.push(
-      finding(
-        "contract-switchover-expired",
-        policyFile,
-        undefined,
-        `today (${today} UTC) is past the switchover date while more than one map is still listed; remove the old map and its date field: ${expired.join(", ")}`,
-      ),
+      finding("contract-switchover-expired", policyFile, undefined, expiryMessages.join("; ")),
     );
   }
   if (tooFar.length > 0) {

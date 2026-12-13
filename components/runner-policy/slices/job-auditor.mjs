@@ -20,6 +20,44 @@ import {
   structuralHostedRequirement,
 } from "./privileged-requirements.mjs";
 
+function selectPrivilegedHostedRequirement({
+  workflow,
+  job,
+  targets,
+  policy,
+  localCall,
+  grant,
+  grantUsage,
+  file,
+  actionsLock,
+}) {
+  const targetsToCheck = targets.filter(
+    (candidate, index) => index === 0 || locallyRoutedTarget(candidate),
+  );
+  let publicationRequirement;
+  for (const [index, candidate] of targetsToCheck.entries()) {
+    const requirement = privilegedHostedRequirement(
+      workflow,
+      job,
+      candidate,
+      policy,
+      localCall,
+      grant,
+      index === 0 ? grantUsage : undefined,
+      { file, actionsLock },
+    );
+    if (requirement === undefined) {
+      continue;
+    }
+    if (requirement.reason === "publication") {
+      publicationRequirement ??= requirement;
+      continue;
+    }
+    return requirement;
+  }
+  return publicationRequirement;
+}
+
 export function auditWorkflowJob({
   file,
   workflow,
@@ -81,7 +119,14 @@ export function auditWorkflowJob({
   }
   const grantUsage = grant ? { unused: [] } : undefined;
   const privilegedHosted = routingEnabled
-    ? privilegedHostedRequirement(workflow, job, target, policy, localCall, grant, grantUsage, {
+    ? selectPrivilegedHostedRequirement({
+        workflow,
+        job,
+        targets: allTargets,
+        policy,
+        localCall,
+        grant,
+        grantUsage,
         file,
         actionsLock,
       })
@@ -91,10 +136,11 @@ export function auditWorkflowJob({
     privilegedHosted?.reason === "publication"
       ? (structuralHosted ?? privilegedHosted)
       : (privilegedHosted ?? structuralHosted);
+  const hasLocallyRoutedTarget = allTargets.some((item) => locallyRoutedTarget(item));
   if (
     grant &&
     routingEnabled &&
-    locallyRoutedTarget(target) &&
+    hasLocallyRoutedTarget &&
     typeof job.uses !== "string" &&
     !hostedRequirement
   ) {

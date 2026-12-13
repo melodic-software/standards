@@ -34,6 +34,7 @@ relative to this directory.
 | Surface | Applies when | File |
 |---|---|---|
 | agent-safety | force-pushing, pushing to a default branch, commenting on a pull request or issue, pushing or posting anything, or meeting a denied command | process/agent-safety.md |
+| automation-glossary | naming, discussing, or documenting automation concepts, workflows, labels, issue fields, or lane prompts across repositories | process/automation-glossary.md |
 | autonomy-boundaries | classifying automation work across Tier 1 autonomous-safe, Tier 2 proposal-only, or Tier 3 human-intent mandatory gates | process/autonomy-boundaries.md |
 | bulk-mutation | a command or sweep that creates, deletes, or changes many objects; background or unattended runs; work spanning several targets | engineering/bulk-mutation.md |
 | concise-prose | writing or reviewing any prose: docs, comments, commit messages, PR bodies, replies | engineering/concise-prose.md |
@@ -41,12 +42,12 @@ relative to this directory.
 | design-for-change | designing or reviewing a module boundary, an extension point, configuration, dependency wiring, or a design pattern; any change whose reversal would edit many files | engineering/design-for-change.md |
 | deterministic-work-execution | counts, diffs, sorting, arithmetic, inventories; composing shell commands an agent runs | engineering/deterministic-work-execution.md |
 | documentation-and-citations | citing upstream docs; recording an external default or version; labeling the basis of a recommendation | engineering/documentation-and-citations.md |
-| factory-glossary | naming, discussing, or documenting factory concepts, workflows, labels, issue fields, or lane prompts across repositories | process/factory-glossary.md |
 | filing-prs-and-issues | opening a pull request or filing an issue: the title rule, body sections, linkage line, issue fields per type, and the routing labels | process/filing-prs-and-issues.md |
 | github-actions-workflows | authoring or updating GitHub Actions workflows: `actions.lock`, `uses: $/...`, `parallel:` steps, `upload-artifact@v7` `archive: false`, and `actions/cache@v6` | engineering/github-actions-workflows.md |
 | issue-tracker | filing, titling, triaging or closing an issue; choosing native Issue Statuses, `Work status`, fields, Issue Artifacts, `"Relates to"` links, or milestones | process/issue-tracker.md |
 | label-taxonomy | adding, renaming or deleting a label; label naming grammar; the infrastructure-as-code governance of labels | process/label-taxonomy.md |
 | reference-dont-duplicate | a fact, value, or rule appearing in more than one place; origin or history notes in code or docs | engineering/reference-dont-duplicate.md |
+| runtime-matrix | targeting language versions, automation runtimes, and consumed native static-analysis binaries across repositories | engineering/runtime-matrix.md |
 | simpler-code | writing or reviewing code; proposing a new check, process, document, or dependency; serializing work; keeping an existing mechanism | engineering/simpler-code.md |
 | source-authority-tiers | grounding a recommendation, option, or decision; judging how much a source is worth | engineering/source-authority-tiers.md |
 

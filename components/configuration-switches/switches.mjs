@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
 
 const MODULE_DIR = import.meta.dirname;
 export const DEFAULT_SWITCHES_PATH = path.join(MODULE_DIR, "switches.json");
@@ -16,19 +17,45 @@ const VALID_KINDS = new Set([
   "stage-opt-out",
   "circuit-breaker",
 ]);
+const ORG_LOCKED_KINDS = new Set(["safety-brake", "cost-gate"]);
 
 export const REQUIRED_CANONICAL_SWITCHES = [
   "AUTOMATION_LANES_ENABLED",
   "AUTOMATION_LANES_REPO_ENABLED",
-  "CLAUDE_API_KEYS_ENABLED",
+  "METERED_API_KEYS_ENABLED",
   "LOCAL_CODEX_RUNNER_ENABLED",
   "LOCAL_GEMINI_RUNNER_ENABLED",
   "PR_REVIEW_DISABLED",
   "SECURITY_REVIEW_DISABLED",
-  "CLAUDE_PROVIDER_DISABLED",
-  "CODEX_PROVIDER_DISABLED",
-  "GEMINI_PROVIDER_DISABLED",
+  "ANTHROPIC_PROVIDER_DISABLED",
+  "OPENAI_PROVIDER_DISABLED",
+  "GOOGLE_PROVIDER_DISABLED",
 ];
+
+function validateAliasList({ aliases, expectedSuffix, seenAliases, switchName, fieldName, hint }) {
+  if (aliases === undefined) {
+    return;
+  }
+  if (!Array.isArray(aliases) || aliases.length === 0) {
+    throw new Error(`Switch ${switchName} ${fieldName} must be a non-empty array`);
+  }
+  for (const alias of aliases) {
+    if (typeof alias !== "string" || !VALID_NAME.test(alias)) {
+      throw new Error(
+        `Switch ${switchName} has invalid ${fieldName} entry ${JSON.stringify(alias)}`,
+      );
+    }
+    if (!alias.endsWith(expectedSuffix)) {
+      throw new Error(
+        `Switch ${switchName} ${fieldName} entry ${alias} must end with ${expectedSuffix}${hint}`,
+      );
+    }
+    if (seenAliases.has(alias)) {
+      throw new Error(`Duplicate alias ${alias} across switches`);
+    }
+    seenAliases.add(alias);
+  }
+}
 
 function validateSwitchEntry(entry, seenNames, seenAliases) {
   if (entry === null || typeof entry !== "object" || Array.isArray(entry)) {
@@ -45,17 +72,26 @@ function validateSwitchEntry(entry, seenNames, seenAliases) {
   if (!VALID_SCOPES.has(entry.scope)) {
     throw new Error(`Switch ${entry.name} has invalid scope: ${entry.scope}`);
   }
+  if (!VALID_KINDS.has(entry.kind)) {
+    throw new Error(`Switch ${entry.name} has invalid kind: ${entry.kind}`);
+  }
   if (entry.overrideScopes !== undefined) {
     if (
       !Array.isArray(entry.overrideScopes) ||
       entry.overrideScopes.length === 0 ||
+      new Set(entry.overrideScopes).size !== entry.overrideScopes.length ||
       entry.overrideScopes.some((scope) => !VALID_SCOPES.has(scope))
     ) {
       throw new Error(`Switch ${entry.name} has invalid overrideScopes`);
     }
-  }
-  if (!VALID_KINDS.has(entry.kind)) {
-    throw new Error(`Switch ${entry.name} has invalid kind: ${entry.kind}`);
+    if (entry.overrideScopes.includes(entry.scope)) {
+      throw new Error(`Switch ${entry.name} overrideScopes cannot include its own scope`);
+    }
+    if (entry.scope === "organization" && ORG_LOCKED_KINDS.has(entry.kind)) {
+      throw new Error(
+        `Switch ${entry.name} enforces Org-over-Repo precedence and cannot declare overrideScopes`,
+      );
+    }
   }
   if (entry.activationValue !== "true") {
     throw new Error(`Switch ${entry.name} activationValue must be "true"`);
@@ -67,8 +103,8 @@ function validateSwitchEntry(entry, seenNames, seenAliases) {
   if (typeof entry.failClosed !== "boolean") {
     throw new Error(`Switch ${entry.name} failClosed must be a boolean`);
   }
-  const isEnabledSuffix = entry.name.endsWith("_ENABLED");
-  if (isEnabledSuffix) {
+  const isEnabled = entry.name.endsWith("_ENABLED");
+  if (isEnabled) {
     if (entry.polarity !== "enabled" || !entry.failClosed || entry.unsetState !== "disabled") {
       throw new Error(
         `Switch ${entry.name} ends with _ENABLED and must be failClosed: true, polarity: "enabled", unsetState: "disabled"`,
@@ -80,20 +116,24 @@ function validateSwitchEntry(entry, seenNames, seenAliases) {
     );
   }
 
-  if (entry.legacyAliases !== undefined) {
-    if (!Array.isArray(entry.legacyAliases) || entry.legacyAliases.length === 0) {
-      throw new Error(`Switch ${entry.name} legacyAliases must be a non-empty array`);
-    }
-    for (const alias of entry.legacyAliases) {
-      if (typeof alias !== "string" || !VALID_NAME.test(alias)) {
-        throw new Error(`Switch ${entry.name} has invalid legacy alias ${JSON.stringify(alias)}`);
-      }
-      if (seenAliases.has(alias)) {
-        throw new Error(`Duplicate legacy alias ${alias}`);
-      }
-      seenAliases.add(alias);
-    }
-  }
+  const sameSuffix = isEnabled ? "_ENABLED" : "_DISABLED";
+  const oppositeSuffix = isEnabled ? "_DISABLED" : "_ENABLED";
+  validateAliasList({
+    aliases: entry.legacyAliases,
+    expectedSuffix: sameSuffix,
+    seenAliases,
+    switchName: entry.name,
+    fieldName: "legacyAliases",
+    hint: " (use invertedLegacyAliases for opposite polarity)",
+  });
+  validateAliasList({
+    aliases: entry.invertedLegacyAliases,
+    expectedSuffix: oppositeSuffix,
+    seenAliases,
+    switchName: entry.name,
+    fieldName: "invertedLegacyAliases",
+    hint: "",
+  });
 }
 
 export function validateSwitchesManifest(manifest) {
@@ -111,6 +151,11 @@ export function validateSwitchesManifest(manifest) {
   for (const entry of manifest.switches) {
     validateSwitchEntry(entry, seenNames, seenAliases);
   }
+  for (const alias of seenAliases) {
+    if (seenNames.has(alias)) {
+      throw new Error(`Alias ${alias} collides with a canonical switch name`);
+    }
+  }
   for (const requiredName of REQUIRED_CANONICAL_SWITCHES) {
     if (!seenNames.has(requiredName)) {
       throw new Error(`Switch manifest is missing canonical switch ${requiredName}`);
@@ -124,10 +169,34 @@ export async function loadSwitchesManifest(file = DEFAULT_SWITCHES_PATH) {
   return validateSwitchesManifest(parsed);
 }
 
+function resolveManifestPath(argv) {
+  const { values } = parseArgs({
+    args: argv,
+    options: {
+      root: { type: "string" },
+      manifest: { type: "string" },
+    },
+    strict: true,
+    allowPositionals: false,
+  });
+  if (values.root !== undefined && values.root.trim() === "") {
+    throw new Error("--root requires a non-empty directory path");
+  }
+  if (values.manifest !== undefined) {
+    if (values.manifest.trim() === "") {
+      throw new Error("--manifest requires a non-empty file path");
+    }
+    const baseDir = values.root ? path.resolve(values.root) : process.cwd();
+    return path.resolve(baseDir, values.manifest);
+  }
+  if (values.root !== undefined) {
+    return path.resolve(values.root, "components/configuration-switches/switches.json");
+  }
+  return DEFAULT_SWITCHES_PATH;
+}
+
 async function main() {
-  const manifestPath = process.argv.includes("--manifest")
-    ? process.argv[process.argv.indexOf("--manifest") + 1]
-    : DEFAULT_SWITCHES_PATH;
+  const manifestPath = resolveManifestPath(process.argv.slice(2));
   const manifest = await loadSwitchesManifest(manifestPath);
   process.stdout.write(`configuration-switches: ${manifest.switches.length} switch(es) valid.\n`);
 }

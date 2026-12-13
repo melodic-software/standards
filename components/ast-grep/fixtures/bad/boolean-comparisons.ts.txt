@@ -1,9 +1,32 @@
-export function checkFlag(isReady: boolean): string {
+export function checkFlags(
+  isReady: boolean,
+  isPaused: boolean,
+  isQueued: boolean,
+  isDone: boolean,
+): string {
   if (isReady === false) {
     return "waiting";
   }
   if (isReady === true) {
     return "ready";
+  }
+  if (false === isPaused) {
+    return "active";
+  }
+  if (true === isPaused) {
+    return "paused";
+  }
+  if (isQueued !== false) {
+    return "queued";
+  }
+  if (isQueued !== true) {
+    return "idle";
+  }
+  if (false !== isDone) {
+    return "done";
+  }
+  if (true !== isDone) {
+    return "pending";
   }
   return "unknown";
 }

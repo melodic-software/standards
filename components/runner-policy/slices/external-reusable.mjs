@@ -85,6 +85,17 @@ export function reusableWorkflowStatus(job, policy, workflow) {
     };
   }
   if (
+    contract.controlRunnerInput &&
+    !Object.hasOwn(inputs, contract.controlRunnerInput) &&
+    !contract.controlRunnerInputDefault
+  ) {
+    return {
+      isReusable: true,
+      approved: false,
+      reason: `the reviewed reusable workflow must receive its ${contract.controlRunnerInput} input explicitly`,
+    };
+  }
+  if (
     contract.role &&
     (Object.hasOwn(inputs, "role") || !contract.roleDefault) &&
     inputs.role !== contract.role
@@ -118,8 +129,33 @@ export function reusableWorkflowStatus(job, policy, workflow) {
   return { isReusable: true, approved: true, contract };
 }
 
-export function governedReusableRunnerStatus(workflow, policy) {
+export const GOVERNED_FORWARDED_RUNNER_INPUTS = new Map([
+  ["agent-runner", `\${{ inputs.agent-runner }}`],
+  ["control-runner", `\${{ inputs.control-runner }}`],
+]);
+
+export function governedRunnerInputNameForExpression(expression, policy) {
+  if (expression === policy.governedReusableRunnerInput.expression) {
+    return policy.governedReusableRunnerInput.name;
+  }
+  for (const [name, governedExpression] of GOVERNED_FORWARDED_RUNNER_INPUTS) {
+    if (expression === governedExpression) {
+      return name;
+    }
+  }
+  return undefined;
+}
+
+export function governedReusableRunnerStatus(
+  workflow,
+  policy,
+  inputName = policy.governedReusableRunnerInput.name,
+) {
   const contract = policy.governedReusableRunnerInput;
+  const expression =
+    inputName === contract.name
+      ? contract.expression
+      : (GOVERNED_FORWARDED_RUNNER_INPUTS.get(inputName) ?? `\${{ inputs.${inputName} }}`);
   if (
     !isMapping(workflow.on) ||
     Object.keys(workflow.on).length !== 1 ||
@@ -127,15 +163,15 @@ export function governedReusableRunnerStatus(workflow, policy) {
   ) {
     return {
       approved: false,
-      reason: `${contract.expression} is allowed only when workflow_call is the exclusive trigger`,
+      reason: `${expression} is allowed only when workflow_call is the exclusive trigger`,
     };
   }
   const workflowCall = workflow.on.workflow_call;
-  const declaration = workflowCall?.inputs?.[contract.name];
+  const declaration = workflowCall?.inputs?.[inputName];
   if (!isMapping(declaration)) {
     return {
       approved: false,
-      reason: `${contract.expression} requires on.workflow_call.inputs.${contract.name}`,
+      reason: `${expression} requires on.workflow_call.inputs.${inputName}`,
     };
   }
   const optionalDefault =
@@ -151,7 +187,7 @@ export function governedReusableRunnerStatus(workflow, policy) {
   if (!optionalDefault && !requiredNoDefault) {
     return {
       approved: false,
-      reason: `on.workflow_call.inputs.${contract.name} must be either an optional string defaulting to ${contract.default} or a required string with no default`,
+      reason: `on.workflow_call.inputs.${inputName} must be either an optional string defaulting to ${contract.default} or a required string with no default`,
     };
   }
   return { approved: true, mode: requiredNoDefault ? "required" : "optional-default" };
