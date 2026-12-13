@@ -4,11 +4,12 @@ import path from "node:path";
 import Ajv2020 from "ajv/dist/2020.js";
 
 import { ConfigurationError, jsonPointerLocation, parseUniqueJson } from "../policy-input.mjs";
-import { EXACT_NAMED_SECRET_EXPRESSION, MATRIX_OUTPUT, utcDay } from "./constants.mjs";
+import { MATRIX_OUTPUT, utcDay } from "./constants.mjs";
 import {
   exactMapEntries,
   minimumPermissionShortfall,
   switchoverDeadline,
+  validateContractRoleAndSecrets,
 } from "./maps-and-permissions.mjs";
 
 const COMPONENT_DIRECTORY = path.resolve(import.meta.dirname, "..");
@@ -201,42 +202,7 @@ export function validatePolicy(value) {
           }
         }
       }
-      if (contract.role && !contract.allowedInputs.includes("role")) {
-        throw new ConfigurationError(
-          `reusable workflow contract ${reference}.allowedInputs must include role when role is declared`,
-        );
-      }
-      if (contract.roleDefault && !contract.role) {
-        throw new ConfigurationError(
-          `reusable workflow contract ${reference}.roleDefault requires role to be declared`,
-        );
-      }
-      if (Object.hasOwn(contract, "allowedCallerPermissions")) {
-        const prefix = contract.role ? `${contract.role.toUpperCase().replaceAll("-", "_")}_` : "";
-        for (const { map: secrets, location } of secretMaps) {
-          for (const [name, expression] of Object.entries(secrets)) {
-            const expected = `\${{ secrets.${name} }}`;
-            const roleNamed = prefix ? `\${{ secrets.${prefix}${name} }}` : expected;
-            if (
-              !/^[A-Za-z_][A-Za-z0-9_]*$/u.test(name) ||
-              (expression !== expected && expression !== roleNamed)
-            ) {
-              throw new ConfigurationError(
-                `${location}.${name} must be exactly ${JSON.stringify(expected)}${prefix ? ` or ${JSON.stringify(roleNamed)}` : ""} when allowedCallerPermissions is present`,
-              );
-            }
-          }
-        }
-      }
-      for (const { map: secrets, location } of secretMaps) {
-        for (const [name, expression] of Object.entries(secrets)) {
-          if (typeof expression !== "string" || !EXACT_NAMED_SECRET_EXPRESSION.test(expression)) {
-            throw new ConfigurationError(
-              `${location}.${name} must be exactly one whole \${{ secrets.<NAME> }} expression`,
-            );
-          }
-        }
-      }
+      validateContractRoleAndSecrets(contract, reference, secretMaps);
     }
     const unknownLabel = contract.fixedRunsOn?.find(
       (label) => !knownGitHubHostedRunnerLabels.has(label.toLowerCase()),
@@ -255,6 +221,7 @@ export function validatePolicy(value) {
         ? { controlRunnerInputDefault: contract.controlRunnerInputDefault }
         : {}),
       ...(contract.role ? { role: contract.role } : {}),
+      ...(contract.roles ? { roles: new Set(contract.roles) } : {}),
       ...(contract.roleDefault ? { roleDefault: true } : {}),
       allowedInputs: new Set(contract.allowedInputs),
       allowedSecrets: Object.freeze(secretMaps.map(({ map }) => Object.freeze({ ...map }))),

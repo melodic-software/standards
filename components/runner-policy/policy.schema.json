@@ -74,6 +74,10 @@
       "type": "string",
       "pattern": "^[A-Za-z][A-Za-z0-9_-]*$"
     },
+    "roleName": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+    },
     "stringMap": {
       "type": "object",
       "propertyNames": { "$ref": "#/$defs/nonWhitespaceString" },
@@ -148,10 +152,20 @@
         "runnerInputDefault": { "$ref": "#/$defs/nonWhitespaceString" },
         "controlRunnerInput": { "$ref": "#/$defs/inputName" },
         "controlRunnerInputDefault": { "$ref": "#/$defs/nonWhitespaceString" },
-        "role": { "type": "string", "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$" },
+        "role": { "$ref": "#/$defs/roleName" },
+        "roles": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/roleName" }
+        },
         "roleDefault": { "type": "boolean" },
         "allowedInputs": { "$ref": "#/$defs/uniqueStringArray" },
         "allowedSecrets": { "$ref": "#/$defs/secretMaps" },
+        "allowedSecretsMode": {
+          "type": "string",
+          "enum": ["switchover", "alternatives"]
+        },
         "allowedSecretsUntil": { "$ref": "#/$defs/switchoverDate" },
         "allowedCallerPermissions": {
           "oneOf": [
@@ -180,6 +194,10 @@
         "routing": { "const": "hosted-only" },
         "allowedInputs": { "$ref": "#/$defs/uniqueStringArray" },
         "allowedSecrets": { "$ref": "#/$defs/secretMaps" },
+        "allowedSecretsMode": {
+          "type": "string",
+          "enum": ["switchover", "alternatives"]
+        },
         "allowedSecretsUntil": { "$ref": "#/$defs/switchoverDate" },
         "allowedUntil": { "$ref": "#/$defs/switchoverDate" },
         "fixedRunsOn": { "$ref": "#/$defs/nonEmptyUniqueStringArray" },

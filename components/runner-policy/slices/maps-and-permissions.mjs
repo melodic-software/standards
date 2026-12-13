@@ -1,9 +1,12 @@
 import { ConfigurationError, isMapping } from "../policy-input.mjs";
 import {
+  EXACT_NAMED_SECRET_EXPRESSION,
   effectivePermissions,
   finding,
   hasStaticallyReadOnlyPermissions,
+  roleSecretPrefix,
   SWITCHOVER_MAX_DAYS,
+  secretRolesForMap,
   utcDay,
 } from "./constants.mjs";
 
@@ -84,6 +87,19 @@ export function exactMapsError(actual, allowedMaps, location) {
 export function switchoverDeadline(contract, reference, field, maps) {
   const dateField = `${field}Until`;
   const location = `reusable workflow contract ${reference}.${dateField}`;
+  if (field === "allowedSecrets" && contract.allowedSecretsMode === "alternatives") {
+    if (maps.length < 2) {
+      throw new ConfigurationError(
+        `reusable workflow contract ${reference}.allowedSecretsMode "alternatives" requires allowedSecrets to list at least two maps`,
+      );
+    }
+    if (Object.hasOwn(contract, dateField)) {
+      throw new ConfigurationError(
+        `${location} is forbidden when allowedSecretsMode is "alternatives"`,
+      );
+    }
+    return undefined;
+  }
   if (maps.length < 2) {
     if (Object.hasOwn(contract, dateField)) {
       throw new ConfigurationError(
@@ -222,4 +238,67 @@ export function permissionHostedRequirement(
     };
   }
   return privilegedControlPlane(`write GITHUB_TOKEN permissions (${writable.join(", ")})`);
+}
+
+function validateRoleScopedSecretMap(secrets, location, prefixes) {
+  for (const [name, expression] of Object.entries(secrets)) {
+    const expected = `\${{ secrets.${name} }}`;
+    const allowed = new Set([
+      expected,
+      ...prefixes.map((prefix) => `\${{ secrets.${prefix}${name} }}`),
+    ]);
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/u.test(name) || !allowed.has(expression)) {
+      let suffix = "";
+      if (prefixes.length === 1) {
+        suffix = ` or ${JSON.stringify(`\${{ secrets.${prefixes[0]}${name} }}`)}`;
+      } else if (prefixes.length > 1) {
+        suffix = " or a declared-role secret expression";
+      }
+      throw new ConfigurationError(
+        `${location}.${name} must be exactly ${JSON.stringify(expected)}${suffix} when allowedCallerPermissions is present`,
+      );
+    }
+  }
+}
+
+export function validateContractRoleAndSecrets(contract, reference, secretMaps) {
+  if (contract.role && contract.roles) {
+    throw new ConfigurationError(
+      `reusable workflow contract ${reference} must not declare both role and roles`,
+    );
+  }
+  if ((contract.role || contract.roles) && !contract.allowedInputs.includes("role")) {
+    const field = contract.role ? "role" : "roles";
+    throw new ConfigurationError(
+      `reusable workflow contract ${reference}.allowedInputs must include role when ${field} is declared`,
+    );
+  }
+  if (contract.roleDefault && !contract.role) {
+    throw new ConfigurationError(
+      `reusable workflow contract ${reference}.roleDefault requires role to be declared`,
+    );
+  }
+  const roles = contract.role ? [contract.role] : (contract.roles ?? []);
+  if (roles.length > 0) {
+    for (const { map: secrets, location } of secretMaps) {
+      if (secretRolesForMap(secrets, roles).size > 1) {
+        throw new ConfigurationError(`${location} must not mix secrets from multiple roles`);
+      }
+    }
+  }
+  if (Object.hasOwn(contract, "allowedCallerPermissions")) {
+    const prefixes = roles.map(roleSecretPrefix);
+    for (const { map: secrets, location } of secretMaps) {
+      validateRoleScopedSecretMap(secrets, location, prefixes);
+    }
+  }
+  for (const { map: secrets, location } of secretMaps) {
+    for (const [name, expression] of Object.entries(secrets)) {
+      if (typeof expression !== "string" || !EXACT_NAMED_SECRET_EXPRESSION.test(expression)) {
+        throw new ConfigurationError(
+          `${location}.${name} must be exactly one whole \${{ secrets.<NAME> }} expression`,
+        );
+      }
+    }
+  }
 }

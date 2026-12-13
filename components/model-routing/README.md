@@ -4,8 +4,8 @@ Multi-dimensional model capability catalog ([`catalog.json`](catalog.json)), JSO
 
 ## Capability dimensions
 
-- **`workType`**: normalized capability task (`triage`, `classify`, `explore`, `research`, `implement`, `review-code`, `review-security`, `unblock`, `simplify`, `tidy`, `scan-architecture`, `mutation-test`, `analyze-telemetry`).
-- **`capabilityTier`**: `fast` (Haiku / Flash-Lite / mini), `balanced`, or `frontier`.
+- **`workType`**: canonical enum from [`domain-enums.schema.json`](../../schemas/v1/domain-enums.schema.json) (`coding`, `security`, `review`, `triage`, `exploration`, `research`, `architecture`, `mutation-testing`, `simplification`, `tidying`; `telemetry` and `knowledge-work` remain reserved in the schema outside default catalog profiles).
+- **`capabilityTier`**: `fast` (Haiku / Flash-Lite / mini, retained in `models[]` for opt-in evaluations), `balanced` (default floor for `triage`, `coding`, `review`, `exploration`, `research`, `simplification`, `tidying`, `mutation-testing`), or `frontier` (`security`, `architecture`).
 - **`workload`**: execution shape (`fast-triage`, `bounded-classification`, `patch-authoring`, `code-review`, `security-audit`, `high-context-synthesis`, `deep-reasoning`).
 - **Providers**: managed cloud providers (`anthropic`, `openai`, `google`) linked via `circuitBreakerSwitch` to canonical circuit-breaker switches in [`switches.json`](../configuration-switches/switches.json), plus self-hosted open-weights providers (`ollama`, `vllm`, `openai-compatible`, or custom kebab-case hosts) configured via `endpointEnvVar`.
 
@@ -25,4 +25,4 @@ node components/model-routing/catalog.mjs
 - **Operational fit:** Offline read-only JSON validation (~20 ms); `refresh-model-catalog.yml` runs scheduled schema, switch-linkage, freshness/staleness, and multi-provider security fallback validation with read-only permissions and emits a structured summary.
 - **Upstream health & legal/security fit:** First-party catalog JSON and Node standard library only.
 - **Update path:** Validated on schedule via `refresh-model-catalog.yml` and updated via pull requests.
-- **Verification:** `catalog.test.mjs` verifies JSON Schema compliance (Ajv Draft 2020-12 against `schemas/v1/domain-enums.schema.json`), `fast`/`balanced`/`frontier` tier alignment, multi-provider `review-security` fallback, open-weights provider validation (`endpointEnvVar`, `openWeights` parity), cross-manifest `switches.json` circuit-breaker binding, and freshness checks.
+- **Verification:** `catalog.test.mjs` verifies JSON Schema compliance (Ajv Draft 2020-12 against `schemas/v1/domain-enums.schema.json`), `fast`/`balanced`/`frontier` tier alignment, multi-provider `security` fallback, open-weights provider validation (`endpointEnvVar`, `openWeights` parity), cross-manifest `switches.json` circuit-breaker binding, and freshness checks.

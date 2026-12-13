@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
@@ -11,11 +12,17 @@ export const DEFAULT_SWITCHES_PATH = path.resolve(
   MODULE_DIR,
   "../configuration-switches/switches.json",
 );
+const DEFAULT_DOMAIN_ENUMS_PATH = path.resolve(
+  MODULE_DIR,
+  "../../schemas/v1/domain-enums.schema.json",
+);
+const DOMAIN_ENUMS = JSON.parse(readFileSync(DEFAULT_DOMAIN_ENUMS_PATH, "utf8")).$defs;
 const KEBAB_CASE = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 const ENV_VAR_NAME = /^[A-Z][A-Z0-9_]*$/;
 const VALID_TRANSPORTS = new Set(["cloud-api", "cloud-subscription", "self-hosted"]);
-const VALID_TIERS = new Set(["frontier", "balanced", "fast"]);
+const VALID_TIERS = new Set(DOMAIN_ENUMS.capabilityTier.enum);
 const VALID_STATUSES = new Set(["active", "preview", "deprecated"]);
+const VALID_WORK_TYPES = new Set(DOMAIN_ENUMS.workType.enum);
 
 function validateProviderEntry(name, provider, registeredBreakers) {
   if (!KEBAB_CASE.test(name)) {
@@ -115,6 +122,9 @@ export function validateCatalog(catalog, switchesManifest) {
   }
   const profileKeys = new Set();
   for (const profile of catalog.profiles) {
+    if (!VALID_WORK_TYPES.has(profile.workType)) {
+      throw new Error(`Profile has invalid workType ${profile.workType}`);
+    }
     if (!VALID_TIERS.has(profile.capabilityTier)) {
       throw new Error(
         `Profile ${profile.workType} has invalid capabilityTier ${profile.capabilityTier}`,

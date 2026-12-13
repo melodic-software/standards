@@ -77,14 +77,14 @@ export async function validateCatalogSummary(
   }
 
   const securityCandidates = resolveModelCandidates(catalog, {
-    workType: "review-security",
+    workType: "security",
     capabilityTier: "frontier",
     workload: "security-audit",
   });
   const securityProviders = new Set(securityCandidates.map((model) => model.provider));
   if (securityProviders.size < 2) {
     throw new Error(
-      "review-security profile must resolve eligible (non-deprecated) candidates from at least two providers",
+      "security profile must resolve eligible (non-deprecated) candidates from at least two providers",
     );
   }
 

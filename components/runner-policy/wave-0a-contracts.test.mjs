@@ -158,9 +158,14 @@ test("all 16 capability contracts, policy metadata, sorted keys, run-checks inpu
     ].allowedInputs,
   );
   for (const input of [
+    "config-path",
     "editorconfig",
+    "policy-ratchets",
+    "policy-ratchets-mode",
     "biome-mode",
     "ruff-mode",
+    "golangci",
+    "golangci-mode",
     "knip",
     "knip-mode",
     "vulture",
@@ -170,16 +175,75 @@ test("all 16 capability contracts, policy metadata, sorted keys, run-checks inpu
   ]) {
     assert.ok(runChecksInputs.has(input), `run-checks.yml missing allowedInput ${input}`);
   }
+  assert.ok(
+    !runChecksInputs.has("factory-ratchets"),
+    "run-checks.yml must not accept factory-ratchets",
+  );
+  assert.ok(
+    !runChecksInputs.has("factory-ratchets-mode"),
+    "run-checks.yml must not accept factory-ratchets-mode",
+  );
+  assert.ok(BASE_POLICY.approvedHostedRunnerLabels.includes("ubuntu-slim"));
 
   for (const file of CAPABILITY_WORKFLOWS) {
-    assert.ok(
-      Object.hasOwn(
-        BASE_POLICY.approvedReusableWorkflowContracts,
-        `melodic-software/ci-workflows/.github/workflows/${file}`,
-      ),
-      `missing contract for ${file}`,
-    );
+    const contract =
+      BASE_POLICY.approvedReusableWorkflowContracts[
+        `melodic-software/ci-workflows/.github/workflows/${file}`
+      ];
+    assert.ok(contract, `missing contract for ${file}`);
+    assert.ok(contract.allowedInputs.includes("config-path"), `${file} must allow config-path`);
   }
+
+  for (const file of [
+    "explore.yml",
+    "research.yml",
+    "triage-work-item.yml",
+    "admit-work-items.yml",
+    "implement-work-item.yml",
+  ]) {
+    const allowed = new Set(
+      BASE_POLICY.approvedReusableWorkflowContracts[
+        `melodic-software/ci-workflows/.github/workflows/${file}`
+      ].allowedInputs,
+    );
+    for (const input of ["work-item-id", "targets", "scope", "command-label"]) {
+      assert.ok(allowed.has(input), `${file} must allow ${input}`);
+    }
+  }
+  for (const file of ["simplify-code.yml", "tidy-code.yml"]) {
+    const allowed = new Set(
+      BASE_POLICY.approvedReusableWorkflowContracts[
+        `melodic-software/ci-workflows/.github/workflows/${file}`
+      ].allowedInputs,
+    );
+    for (const input of ["scope", "base-branch", "targets"]) {
+      assert.ok(allowed.has(input), `${file} must allow ${input}`);
+    }
+  }
+  const reviewAllowed = new Set(
+    BASE_POLICY.approvedReusableWorkflowContracts[
+      "melodic-software/ci-workflows/.github/workflows/review-pull-request.yml"
+    ].allowedInputs,
+  );
+  for (const input of ["capability-tier", "effort", "harness"]) {
+    assert.ok(reviewAllowed.has(input), `review-pull-request.yml must allow ${input}`);
+  }
+  const stageAllowed = new Set(
+    BASE_POLICY.approvedReusableWorkflowContracts[
+      "melodic-software/ci-workflows/.github/workflows/run-agent-stage.yml"
+    ].allowedInputs,
+  );
+  for (const input of [
+    "capability-tier",
+    "harness",
+    "effort",
+    "prompt-file",
+    "json-schema-file",
+    "export-patch",
+  ]) {
+    assert.ok(stageAllowed.has(input), `run-agent-stage.yml must allow ${input}`);
+  }
+  assert.ok(!stageAllowed.has("tier"), "run-agent-stage.yml must retire tier input");
   for (const label of [
     "melodic-ubuntu-24.04-x64",
     "melodic-review-ubuntu-24.04-x64",
@@ -206,7 +270,9 @@ test("capability contracts govern split agent-runner/control-runner, AGENT_CREDE
         "agent-runner": "melodic-codex-ubuntu-24.04-x64",
         "control-runner": "melodic-ubuntu-24.04-x64",
         stage: "review",
-        tier: "balanced",
+        "capability-tier": "balanced",
+        harness: "codex-cli",
+        effort: "high",
         workload: "code-review",
         preamble: "Review diff strictly.",
         "plugin-dirs": '["plugins/review"]',
@@ -748,5 +814,129 @@ jobs:
   assert.ok(
     mixedFindings.some(({ rule }) => rule === "runner-target-contract"),
     `expected runner alongside control-runner to audit secondary input, got ${JSON.stringify(mixedFindings)}`,
+  );
+});
+
+test("analyze-telemetry.yml is strictly zero-LLM deterministic and rejects AGENT_CREDENTIAL or LLM secrets", async () => {
+  const telemetryContract =
+    BASE_POLICY.approvedReusableWorkflowContracts[
+      "melodic-software/ci-workflows/.github/workflows/analyze-telemetry.yml"
+    ];
+  assert.equal(telemetryContract.runnerInput, "runner");
+  assert.equal(Object.hasOwn(telemetryContract, "controlRunnerInput"), false);
+  assert.deepEqual(telemetryContract.allowedSecrets, {});
+  assert.deepEqual(telemetryContract.allowedInputs, [
+    "runner",
+    "lookback-days",
+    "broker-url",
+    "broker-audience",
+    "traceparent",
+    "config-path",
+  ]);
+
+  assert.deepEqual(
+    await auditCapabilityCaller({
+      name: "analyze-telemetry.yml",
+      permissions: { actions: "read", contents: "read", "id-token": "write", issues: "write" },
+      inputs: {
+        runner: "melodic-ubuntu-24.04-x64",
+        "lookback-days": "14",
+        "config-path": "automation.json",
+      },
+    }),
+    [],
+  );
+
+  for (const secrets of [
+    { AGENT_CREDENTIAL: `\${{ secrets.AGENT_CREDENTIAL }}` },
+    {
+      CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}`,
+      FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}`,
+    },
+    { GEMINI_API_KEY: `\${{ secrets.GEMINI_API_KEY }}` },
+    { OPENAI_API_KEY: `\${{ secrets.OPENAI_API_KEY }}` },
+  ]) {
+    const findings = await auditCapabilityCaller({
+      name: "analyze-telemetry.yml",
+      permissions: { actions: "read", contents: "read", "id-token": "write", issues: "write" },
+      inputs: { runner: "melodic-ubuntu-24.04-x64" },
+      secrets,
+    });
+    assert.ok(
+      findings.some(({ rule }) => rule === "runner-target-contract"),
+      `analyze-telemetry.yml must reject secrets ${JSON.stringify(secrets)}`,
+    );
+  }
+});
+
+test("ubuntu-slim clears control-runner with privileged-control-plane and stays gated without it", async () => {
+  const withoutException = await auditCapabilityCaller({
+    name: "review-pull-request.yml",
+    permissions: {
+      contents: "read",
+      "id-token": "write",
+      issues: "write",
+      "pull-requests": "write",
+    },
+    inputs: {
+      "agent-runner": "melodic-codex-ubuntu-24.04-x64",
+      "control-runner": "ubuntu-slim",
+      "pr-number": "42",
+    },
+    secrets: { AGENT_CREDENTIAL: `\${{ secrets.AGENT_CREDENTIAL }}` },
+  });
+  assert.ok(withoutException.some(({ rule }) => rule === "hosted-exception-required"));
+
+  const root = await mkdtemp(path.join(tmpdir(), "wave0a-ubuntu-slim-control-"));
+  temporaryRoots.push(root);
+  await mkdir(path.join(root, ".github", "workflows"), { recursive: true });
+  await writeFile(
+    path.join(root, ".github", "runner-policy.json"),
+    `${JSON.stringify(
+      {
+        schemaVersion: 1,
+        repositoryOwner: "melodic-software",
+        visibility: "private",
+        selfHostedCi: true,
+        exceptions: {
+          ".github/workflows/on-pull-request.yml#slim-control": {
+            reason: "privileged-control-plane",
+            justification: "Short control plane coordination runs on ubuntu-slim.",
+          },
+        },
+      },
+      null,
+      2,
+    )}\n`,
+  );
+  await writeFile(
+    path.join(root, ".github", "workflows", "on-pull-request.yml"),
+    `name: On Pull Request
+on: pull_request
+permissions: {}
+jobs:
+  slim-control:
+    name: Slim Control
+    uses: melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main
+    permissions:
+      contents: read
+      id-token: write
+      issues: write
+      pull-requests: write
+    with:
+      agent-runner: melodic-codex-ubuntu-24.04-x64
+      control-runner: ubuntu-slim
+      pr-number: "42"
+    secrets:
+      AGENT_CREDENTIAL: \${{ secrets.AGENT_CREDENTIAL }}
+`,
+  );
+  assert.deepEqual(
+    await auditRepository({
+      root,
+      githubRepository: "melodic-software/standards",
+      repositoryVisibility: "private",
+    }),
+    [],
   );
 });
