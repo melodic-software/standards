@@ -184,6 +184,48 @@ for shell in Bash PowerShell; do
   done
 done
 
+# PowerShell rules match case-insensitively, so a -r row would also deny `-R owner/repo`:
+# https://code.claude.com/docs/en/permissions
+require_rows deny 'missing required gh pr review approval rule' \
+  'Bash(gh pr review * -a*)' \
+  'Bash(gh pr review * -r*)' \
+  'Bash(gh pr review *--approve*)' \
+  'Bash(gh pr review *--request-changes*)' \
+  'Bash(gh pr review -a*)' \
+  'Bash(gh pr review -r*)' \
+  'PowerShell(gh pr review * -a*)' \
+  'PowerShell(gh pr review *--approve*)' \
+  'PowerShell(gh pr review *--request-changes*)' \
+  'PowerShell(gh pr review -a*)'
+forbid_deny_rows 'PowerShell matches case-insensitively, so a -r row denies -R owner/repo' \
+  'PowerShell(gh pr review -r*)' 'PowerShell(gh pr review * -r*)'
+for shell in Bash PowerShell; do
+  for cmd in 'gh pr review 12 --approve' 'gh pr review 12 --approve -b "see --comment above"' \
+    'gh pr review --approve 12' 'gh pr review 12 -R o/r --request-changes -b x' 'gh pr review 12 -a' \
+    'gh pr review -a 12' 'gh pr review 12 --request-changes --body "x --comment y"'; do
+    if [[ -n "$(matching_rows deny "$shell" "$cmd")" ]]; then
+      pass "$shell denies: $cmd"
+    else
+      fail "$shell denies: $cmd" 'no deny row matches a gh pr review approval'
+    fi
+  done
+  for cmd in 'gh pr review 12 --comment -b x' 'gh pr review 12 -R o/r --comment -b x' \
+    'gh pr review --comment 12 --body x'; do
+    if [[ -n "$(matching_rows allow "$shell" "$cmd")" && -z "$(matching_rows deny "$shell" "$cmd")" ]]; then
+      pass "$shell allows: $cmd"
+    else
+      fail "$shell allows: $cmd" 'review comment row missing or denied'
+    fi
+  done
+done
+for cmd in 'gh pr review 12 -r -b x' 'gh pr review -r 12 -b x'; do
+  if [[ -n "$(matching_rows deny Bash "$cmd")" ]]; then
+    pass "Bash denies: $cmd"
+  else
+    fail "Bash denies: $cmd" 'no deny row matches the -r short form'
+  fi
+done
+
 # Bash rules match the whole command text, so `Bash(git <subcommand> ...)` misses `git -C <dir>
 # <subcommand>` and each deny row needs its -C twin: https://code.claude.com/docs/en/permissions
 missing_twins="$(jq -r '.claudePermissions.deny | . as $deny
