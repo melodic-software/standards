@@ -77,7 +77,7 @@
         ".github/actions/**/action.yml"
       ],
       "message": "`actions/cache` pinned below `@v6`.",
-      "fixGuidance": "Upgrade to `actions/cache@v6` (or newer) per standards/engineering/github-actions-workflows.md.",
+      "fixGuidance": "Upgrade to `actions/cache@v6` (or newer).",
       "sourceStandard": "standards/engineering/github-actions-workflows.md"
     },
     {

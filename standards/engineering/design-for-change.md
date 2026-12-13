@@ -34,4 +34,4 @@ Each rule gives the check, why it holds, and its source.
 
 ## Related
 
-- When work stops for the owner, the stop rule and factory floor: [claude-code-plugins loop-lane convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/loop-lane/README.md#when-work-stops-for-the-owner).
+- When work stops for the owner, the stop rule and factory floor: [claude-code-plugins loop-lane contract](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/loop-lane/README.md#when-work-stops-for-the-owner).

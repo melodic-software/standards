@@ -45,38 +45,33 @@ The deterministic boundary must:
 
 | Artifact | Owner and delivery |
 |---|---|
-| Organization pull-request and issue-template bytes | `melodic-software/.github`, delivered through GitHub's native organization defaults. GitHub uses a public `.github` repository for defaults and gives repository-local templates precedence. For issue templates, any file in the local `.github/ISSUE_TEMPLATE` directory, including `config.yml`, prevents use of every file from the default repository's `ISSUE_TEMPLATE` directory ([GitHub default community-health files](https://docs.github.com/en/enterprise-cloud@latest/communities/setting-up-your-project-for-healthy-contributions/creating-a-default-community-health-file)). |
+| Organization pull-request and issue-template bytes | This repository's `components/pr-convention-policy/` and `components/issue-body-contract/`, synced to `melodic-software/.github` and delivered from there through GitHub's native organization defaults. GitHub uses a public `.github` repository for defaults and gives repository-local templates precedence. For issue templates, any file in the local `.github/ISSUE_TEMPLATE` directory, including `config.yml`, prevents use of every file from the default repository's `ISSUE_TEMPLATE` directory ([GitHub default community-health files](https://docs.github.com/en/enterprise-cloud@latest/communities/setting-up-your-project-for-healthy-contributions/creating-a-default-community-health-file)). |
 | Repository settings, label definitions, and other provider-expressible governance | The relevant `github-iac` repository. It does not own the template file contents. |
 | Repository-specific GitHub-template overrides | The consuming repository. The override is local behavior, not a partial merge with organization defaults. |
 | Architecture-decision scaffold | The existing [`architecture-decisions` component](../../docs/adr/README.md) in this repository; each consumer continues to own its ADR contents and numbering. |
 | Report, configuration, and skill scaffolds | The producer that understands the artifact. Admit each shared shape independently; do not create a catalog entry without a live consumer. Anthropic's current [Agent Skills specification](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/overview) defines the required `SKILL.md` surface, but a repository-specific skill generator remains product behavior. |
 
-The organization GitHub templates therefore do not belong in
-`distribution/sync-manifest.yml`: GitHub already provides the native delivery
-path, which precedes exact-file synchronization under
-[`../../docs/adr/0001-federated-component-distribution.md`](../../docs/adr/0001-federated-component-distribution.md).
-Configuration boilerplate already owned by a standards component stays in that
-component; repository-specific adapters remain local.
+This repository owns the organization pull-request template and issue forms as
+components (`components/pr-convention-policy/` and
+`components/issue-body-contract/`) and syncs them to `melodic-software/.github`
+through the `pr-template` and `issue-forms` entries in
+`distribution/sync-manifest.yml`. GitHub then delivers them to other
+repositories as organization defaults, so no other repository needs a synced
+copy. Configuration boilerplate already owned by a standards component stays in
+that component; repository-specific adapters remain local.
 
 A scaffold fixes structure; it does not copy editorial rules that another
 convention owns. Link judgment-bearing slots to their authority, such as
 [`concise-prose.md`](concise-prose.md), under the
 [`reference-dont-duplicate.md`](reference-dont-duplicate.md) rule.
 
-## Deferred policy and producer changes
+## Where the fields are decided
 
-This convention does not choose pull-request body headings or other
-user-reserved fields. [`issue-tracker.md`](../process/issue-tracker.md) exposes
-the current linkage rule;
-[standards issue #173](https://github.com/melodic-software/standards/issues/173)
-owns its reconciliation with the deployed gates and the future policy-as-data
-boundary. Corrections to the current organization template bytes must land in
-`melodic-software/.github` after that decision rather than being preempted here.
-
-A skill-skeleton generator likewise remains deferred to its producer while
-[claude-code-plugins pull request #293](https://github.com/melodic-software/claude-code-plugins/pull/293)
-settles that repository's generation direction. Neither dependency blocks this
-owner-selection convention.
+This convention does not choose pull-request body headings or issue fields.
+[`filing-prs-and-issues.md`](../process/filing-prs-and-issues.md) states them,
+generated from `components/pr-convention-policy/policy.json` and
+`components/issue-body-contract/contract.json`; change them there. A
+skill-skeleton generator belongs to the producer that owns the skills.
 
 ## Make only measured efficiency claims
 
