@@ -13,7 +13,7 @@ Not synced downstream: every consumer reads `components/dependabot-policy/policy
 - `ci-workflows` `pr-automerge-dependabot.yml`: reads allowlist, `fastTrack`, `autoMerge.ecosystems`, and `autoMerge.reviewOnly`.
 - `ci-workflows` `bump-versions`: reads default `cooldownDays` when `.github/version-bump/policy.yaml` sets none.
 - `ci-workflows` `check-dependabot-policy`: runs this analyzer in consumer CI.
-- `claude-code-plugins` `pr-merge` / `pr-unblock` lanes: route `autoMerge.reviewOnly` dependencies to AI review (failing closed to `review` with `dependabot-policy-unreadable` if unreadable).
+- `claude-code-plugins` Factory PR Pipeline merge and unblock lanes (`.github/scripts/factory-pr-pipeline/dependabot-policy.mjs`): route `autoMerge.reviewOnly` dependencies to AI review (failing closed to `review` with `policy-unreadable` if unreadable).
 
 Delete any legacy synced `.github/standards/dependabot-policy/policy.json` in consumer repos. Validate edits here with `npm run test:dependabot-policy` and `npm run lint:dependabot-policy`.
 
@@ -40,6 +40,8 @@ Under [zizmor `unpinned-uses`](../zizmor/README.md), first-party/official-vendor
 - `github-actions`: `anthropics/*`
 - `own`: `melodic-software/*` in any ecosystem
 
+Tools Dependabot cannot update (CLIs, `gh` extensions, WinGet and mise packages) move through `ci-workflows` `bump-versions`. There the fast track is every CLI or app its official vendor publishes: GitHub (`gh`, `github/*` extensions), Microsoft (Azure CLI, PowerShell, VS Code, WSL and other Microsoft-published WinGet packages), Docker (Docker Desktop), Anthropic and OpenAI. A consumer gives each such tool a zero-day cooldown in its bump policy, and the bump merges automatically once the AI review lanes and `CI Status` pass. Verification stays mandatory: the bump checks the release's published checksum, signature or attestation, and a failed check, a changed installer manifest, or a missing attestation the pinned release carried holds the pull request for review. Every other tool keeps its cooldown class, except that a release fixing a published security advisory skips the cooldown.
+
 ## Merge tiers for Dependabot pull requests
 
 Every Dependabot PR is handled automatically in one of two tiers (data in `policy.json#autoMerge`):
@@ -49,7 +51,7 @@ Every Dependabot PR is handled automatically in one of two tiers (data in `polic
 
 ### Who merges
 
-- **Repos with a merge queue:** Merge via the `pr-merge` lane using a GitHub App token (`GITHUB_TOKEN` cannot enqueue PRs per GitHub [Dependabot automation docs](https://docs.github.com/en/code-security/dependabot/working-with-dependabot/automating-dependabot-with-github-actions)); `pr-unblock` writes review verdicts.
+- **Repos with a merge queue:** A GitHub App token enqueues auto-tier PRs (`GITHUB_TOKEN` cannot enqueue PRs per GitHub [Dependabot automation docs](https://docs.github.com/en/code-security/dependabot/working-with-dependabot/automating-dependabot-with-github-actions)): the Factory PR Pipeline merge lane in `claude-code-plugins`, where review-tier PRs wait for the Factory PR Pipeline verdict, and `pr-automerge-dependabot-queue.yml` in `ci-workflows`.
 - **Repos without a merge queue:** `ci-workflows` `pr-automerge-dependabot.yml@main` arms GitHub auto-merge on auto-tier PRs (`package-auto-merge: false` disables package auto-merge). [`automerge-lockstep.mjs`](automerge-lockstep.mjs) verifies its `publisher-allowlist` default stays in lockstep with `policy.json#autoMerge.publishers`.
 
 ## What it checks
