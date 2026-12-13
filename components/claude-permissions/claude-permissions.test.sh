@@ -205,20 +205,20 @@ done
 # hold one: https://code.claude.com/docs/en/permissions
 forbid_deny_rows 'a * before the flag matches other commands' \
   'Bash(git -C * -c *=*)' \
-  'Bash(git add * -f *)' 'Bash(git add * -f)' 'Bash(git add * --force *)' 'Bash(git add * --force)' \
-  'Bash(git -C * add * -f *)' 'Bash(git -C * add * -f)' \
-  'Bash(git -C * add * --force *)' 'Bash(git -C * add * --force)' \
-  'PowerShell(git add * -f *)' 'PowerShell(git add * -f)' \
-  'PowerShell(git add * --force *)' 'PowerShell(git add * --force)'
+  'Bash(git add * -f *)' 'Bash(git add * --force *)' \
+  'Bash(git -C * add * -f *)' 'Bash(git -C * add * --force *)' \
+  'PowerShell(git add * -f *)' 'PowerShell(git add * --force *)'
 for cmd in 'git -c core.hooksPath=/dev/null commit' 'git -C x -c a=b status' \
-  'git add -f x' 'git add --force x' 'git -C x add -f y' 'git -C x add --force y'; do
+  'git add -f x' 'git add --force x' 'git -C x add -f y' 'git -C x add --force y' \
+  'git add .env -f' 'git add -A --force' 'git add -v -f .env' 'git -C x add -v --force .env'; do
   if [[ -n "$(matching_rows deny Bash "$cmd")" ]]; then
     pass "Bash denies: $cmd"
   else
     fail "Bash denies: $cmd" 'no deny row matches the flag in its git position'
   fi
 done
-for cmd in "git -C x grep -c -E 'a=b'" "git -C x log -S 'a=b'" 'git add plugins/x-f-y' "git add a.md && gh api -X POST repos/o/r/issues/1/reactions -f content='+1'"; do
+for cmd in "git -C x grep -c -E 'a=b'" "git -C x log -S 'x -c a=b'" "git add 'notes -f draft.md'" \
+  "git add a.md && gh api -X POST repos/o/r/issues/1/reactions -f content='+1'"; do
   if [[ -z "$(matching_rows deny Bash "$cmd")" ]]; then
     pass "Bash leaves to the classifier: $cmd"
   else
