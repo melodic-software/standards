@@ -1,0 +1,256 @@
+import { lstat, readFile } from "node:fs/promises";
+import path from "node:path";
+
+import Ajv2020 from "ajv/dist/2020.js";
+import { parseDocument } from "yaml";
+
+export class ConfigurationError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "ConfigurationError";
+  }
+}
+
+const MODULE_DIRECTORY = import.meta.dirname;
+export const DEFAULT_VOCABULARY_PATH = path.join(MODULE_DIRECTORY, "vocabulary.json");
+const VOCABULARY_SCHEMA_PATH = path.join(MODULE_DIRECTORY, "vocabulary.schema.json");
+const REPOSITORY_CONFIG_SCHEMA_PATH = path.join(MODULE_DIRECTORY, "repository-config.schema.json");
+const DOMAIN_ENUMS_SCHEMA_PATH = path.resolve(
+  MODULE_DIRECTORY,
+  "../../schemas/v1/domain-enums.schema.json",
+);
+const DEFAULT_REPOSITORY_CONFIG_RELATIVE = path.join(".github", "naming-lint.json");
+
+export function longestPrefix(candidates, text) {
+  return candidates
+    .filter((candidate) => text === candidate || text.startsWith(`${candidate}-`))
+    .sort((left, right) => right.length - left.length)[0];
+}
+
+export function stageNames(vocabulary) {
+  return vocabulary.stages.map((entry) => entry.name);
+}
+
+export function leadingStage(name, vocabulary) {
+  return longestPrefix(stageNames(vocabulary), name);
+}
+
+export function parseJson(source, location) {
+  // uniqueKeys rejects duplicate keys, which JSON.parse silently resolves to the last
+  // value: https://eemeli.org/yaml/#parse-options
+  const document = parseDocument(source, { schema: "json", strict: true, uniqueKeys: true });
+  if (document.errors.length > 0) {
+    throw new ConfigurationError(`${location} is not valid JSON: ${document.errors[0].message}`);
+  }
+  try {
+    return JSON.parse(source);
+  } catch (error) {
+    throw new ConfigurationError(`${location} is not valid JSON: ${error.message}`);
+  }
+}
+
+function compilePattern(pattern, location) {
+  try {
+    return new RegExp(pattern, "u");
+  } catch (error) {
+    throw new ConfigurationError(`${location} is not a valid regular expression: ${error.message}`);
+  }
+}
+
+let validateVocabularyStructure;
+let validateRepositoryConfigStructure;
+let schemaError;
+try {
+  const ajv = new Ajv2020({
+    allErrors: false,
+    strict: true,
+    validateFormats: false,
+  });
+  const vocabularySchema = parseJson(
+    await readFile(VOCABULARY_SCHEMA_PATH, "utf8"),
+    VOCABULARY_SCHEMA_PATH,
+  );
+  ajv.addSchema(
+    parseJson(await readFile(DOMAIN_ENUMS_SCHEMA_PATH, "utf8"), DOMAIN_ENUMS_SCHEMA_PATH),
+  );
+  validateVocabularyStructure = ajv.compile(vocabularySchema);
+  validateRepositoryConfigStructure = ajv.compile(
+    parseJson(await readFile(REPOSITORY_CONFIG_SCHEMA_PATH, "utf8"), REPOSITORY_CONFIG_SCHEMA_PATH),
+  );
+} catch (error) {
+  schemaError =
+    error instanceof ConfigurationError
+      ? error
+      : new ConfigurationError(`cannot load ${VOCABULARY_SCHEMA_PATH}: ${error.message}`);
+}
+
+export function validateRepositoryConfig(
+  config,
+  location = "repository config",
+  reservedJobIds = ["ci-status"],
+) {
+  if (schemaError !== undefined) {
+    throw schemaError;
+  }
+  if (!validateRepositoryConfigStructure(config)) {
+    const [error] = validateRepositoryConfigStructure.errors;
+    throw new ConfigurationError(
+      `${location} does not match repository-config.schema.json: ${error.instancePath || "/"} ${error.message}`,
+    );
+  }
+  const advisoryJobs = config.advisoryJobs ?? [];
+  const seen = new Set();
+  for (const entry of advisoryJobs) {
+    if (reservedJobIds.includes(entry.jobId)) {
+      throw new ConfigurationError(
+        `${location} advisoryJobs cannot exempt reserved job \`${entry.jobId}\``,
+      );
+    }
+    if (seen.has(entry.jobId)) {
+      throw new ConfigurationError(`${location} advisoryJobs lists \`${entry.jobId}\` twice`);
+    }
+    seen.add(entry.jobId);
+  }
+  return { schemaVersion: 1, advisoryJobs };
+}
+
+export async function loadRepositoryConfig(root, configPath, reservedJobIds = ["ci-status"]) {
+  const explicit = configPath !== undefined;
+  const target = explicit
+    ? path.resolve(configPath)
+    : path.join(path.resolve(root), DEFAULT_REPOSITORY_CONFIG_RELATIVE);
+  let stats;
+  try {
+    stats = await lstat(target);
+  } catch (error) {
+    if (error.code === "ENOENT" && !explicit) {
+      return { schemaVersion: 1, advisoryJobs: [] };
+    }
+    throw new ConfigurationError(`cannot read ${target}: ${error.message}`);
+  }
+  if (stats.isSymbolicLink() || !stats.isFile()) {
+    throw new ConfigurationError(`${target} must be a regular file, not a symlink or directory`);
+  }
+  const raw = await readFile(target, "utf8");
+  return validateRepositoryConfig(parseJson(raw, target), target, reservedJobIds);
+}
+
+function canMatchWorkflowPath(exemptionPath) {
+  if (!exemptionPath.endsWith("*")) {
+    return exemptionPath.startsWith(".github/workflows/");
+  }
+  const prefix = exemptionPath.slice(0, -1);
+  return prefix.startsWith(".github/workflows/") || ".github/workflows/".startsWith(prefix);
+}
+
+function validateExemptionEntry(exemption, location) {
+  if (exemption.rules.includes("*") && canMatchWorkflowPath(exemption.path)) {
+    throw new ConfigurationError(
+      `${location} exemption ${exemption.path} cannot use wildcard "*" for workflow rules`,
+    );
+  }
+  if (exemption.rules.includes("workflow-name") && exemption.expectedName === undefined) {
+    throw new ConfigurationError(
+      `${location} exemption ${exemption.path} waives workflow-name without an expectedName`,
+    );
+  }
+  if (
+    exemption.rules.includes("workflow-private-cross-repo-call") &&
+    exemption.allowedTargets === undefined
+  ) {
+    throw new ConfigurationError(
+      `${location} exemption ${exemption.path} waives workflow-private-cross-repo-call without allowedTargets`,
+    );
+  }
+}
+
+export function validateVocabulary(vocabulary, location = "vocabulary") {
+  if (schemaError !== undefined) {
+    throw schemaError;
+  }
+  if (!validateVocabularyStructure(vocabulary)) {
+    const [error] = validateVocabularyStructure.errors;
+    throw new ConfigurationError(
+      `${location} does not match vocabulary.schema.json: ${error.instancePath || "/"} ${error.message}`,
+    );
+  }
+  const stages = stageNames(vocabulary);
+  if (new Set(stages).size !== stages.length) {
+    throw new ConfigurationError(`${location} lists a stage twice`);
+  }
+  const facadeStages = new Set(vocabulary.facadeStages);
+  for (const stage of facadeStages) {
+    if (!stages.includes(stage)) {
+      throw new ConfigurationError(`${location} facadeStage ${stage} is not in stages`);
+    }
+  }
+  const keys = Object.keys(vocabulary.functions);
+  const missing = stages.filter((stage) => !keys.includes(stage));
+  const unknown = keys.filter((key) => !stages.includes(key));
+  if (missing.length > 0 || unknown.length > 0) {
+    throw new ConfigurationError(
+      `${location} functions must be keyed by exactly the stage list ` +
+        `(missing ${JSON.stringify(missing)}, unknown ${JSON.stringify(unknown)})`,
+    );
+  }
+  const verbs = new Set(vocabulary.verbs);
+  for (const [stage, functions] of Object.entries(vocabulary.functions)) {
+    const names = functions.map((entry) => entry.name);
+    if (new Set(names).size !== names.length) {
+      throw new ConfigurationError(`${location} lists a function word twice under ${stage}`);
+    }
+    if (!facadeStages.has(stage)) {
+      for (const name of names) {
+        if (!verbs.has(name.split("-")[0])) {
+          throw new ConfigurationError(
+            `${location} function word ${stage}-${name} does not start with an accepted verb`,
+          );
+        }
+      }
+    }
+  }
+  const capabilityNames = vocabulary.capabilities.map((entry) => entry.name);
+  if (new Set(capabilityNames).size !== capabilityNames.length) {
+    throw new ConfigurationError(`${location} lists a capability twice`);
+  }
+  for (const name of capabilityNames) {
+    if (name === "on" || name.startsWith("on-")) {
+      throw new ConfigurationError(
+        `${location} capability ${name} must not use the consumer trigger prefix on-`,
+      );
+    }
+    const stagePrefix = leadingStage(name, vocabulary);
+    if (stagePrefix !== undefined) {
+      throw new ConfigurationError(
+        `${location} capability ${name} must not start with stage or facade prefix ${stagePrefix}`,
+      );
+    }
+    if (!verbs.has(name.split("-")[0])) {
+      throw new ConfigurationError(
+        `${location} capability ${name} does not start with an accepted verb`,
+      );
+    }
+  }
+  for (const exemption of vocabulary.exemptions) {
+    validateExemptionEntry(exemption, location);
+  }
+  compilePattern(vocabulary.activityGrammar.pattern, `${location} activityGrammar.pattern`);
+  compilePattern(vocabulary.privateWorkflows.pattern, `${location} privateWorkflows.pattern`);
+  const appPattern = compilePattern(vocabulary.apps.pattern, `${location} apps.pattern`);
+  for (const app of vocabulary.apps.names) {
+    if (!appPattern.test(app.name)) {
+      throw new ConfigurationError(`${location} app ${app.name} does not match apps.pattern`);
+    }
+  }
+  return vocabulary;
+}
+
+export async function loadVocabulary(file = DEFAULT_VOCABULARY_PATH) {
+  let source;
+  try {
+    source = await readFile(file, "utf8");
+  } catch (error) {
+    throw new ConfigurationError(`cannot read vocabulary ${file}: ${error.message}`);
+  }
+  return validateVocabulary(parseJson(source, file), file);
+}

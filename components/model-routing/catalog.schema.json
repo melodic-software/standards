@@ -9,12 +9,14 @@
   "properties": {
     "$schema": { "type": "string" },
     "schemaVersion": { "const": 1 },
-    "catalogUpdatedAt": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+    "catalogUpdatedAt": {
+      "$ref": "https://standards.melodic.software/schemas/v1/domain-enums.schema.json#/$defs/isoDate"
+    },
     "providers": {
       "type": "object",
       "minProperties": 1,
       "propertyNames": {
-        "enum": ["anthropic", "openai", "google", "ollama", "vllm", "openai-compatible"]
+        "$ref": "https://standards.melodic.software/schemas/v1/domain-enums.schema.json#/$defs/kebabCase"
       },
       "additionalProperties": {
         "type": "object",
@@ -32,10 +34,25 @@
           },
           "localRunnerLabel": {
             "type": "string",
-            "pattern": "^melodic-[a-z0-9.-]+$"
+            "pattern": "^[a-z][a-z0-9.-]*$"
           }
         },
-        "required": ["transport", "openWeights"]
+        "required": ["transport", "openWeights"],
+        "if": {
+          "type": "object",
+          "required": ["transport"],
+          "properties": {
+            "transport": { "const": "self-hosted" }
+          }
+        },
+        "then": {
+          "type": "object",
+          "required": ["endpointEnvVar"],
+          "properties": {
+            "endpointEnvVar": true,
+            "openWeights": { "const": true }
+          }
+        }
       }
     },
     "models": {
@@ -56,16 +73,20 @@
         "properties": {
           "id": { "type": "string", "pattern": "\\S" },
           "provider": {
-            "enum": ["anthropic", "openai", "google", "ollama", "vllm", "openai-compatible"]
+            "$ref": "https://standards.melodic.software/schemas/v1/domain-enums.schema.json#/$defs/kebabCase"
           },
-          "capabilityTier": { "enum": ["economy", "standard", "frontier"] },
+          "capabilityTier": {
+            "$ref": "https://standards.melodic.software/schemas/v1/domain-enums.schema.json#/$defs/capabilityTier"
+          },
           "openWeights": { "type": "boolean" },
           "status": { "enum": ["active", "preview", "deprecated"] },
           "supportsWorkloads": {
             "type": "array",
             "minItems": 1,
             "uniqueItems": true,
-            "items": { "$ref": "#/$defs/kebab" }
+            "items": {
+              "$ref": "https://standards.melodic.software/schemas/v1/domain-enums.schema.json#/$defs/kebabCase"
+            }
           },
           "contextWindowTokens": { "type": "integer", "minimum": 8192 }
         }
@@ -79,9 +100,15 @@
         "additionalProperties": false,
         "required": ["workType", "capabilityTier", "workload", "candidates"],
         "properties": {
-          "workType": { "$ref": "#/$defs/kebab" },
-          "capabilityTier": { "enum": ["economy", "standard", "frontier"] },
-          "workload": { "$ref": "#/$defs/kebab" },
+          "workType": {
+            "$ref": "https://standards.melodic.software/schemas/v1/domain-enums.schema.json#/$defs/kebabCase"
+          },
+          "capabilityTier": {
+            "$ref": "https://standards.melodic.software/schemas/v1/domain-enums.schema.json#/$defs/capabilityTier"
+          },
+          "workload": {
+            "$ref": "https://standards.melodic.software/schemas/v1/domain-enums.schema.json#/$defs/kebabCase"
+          },
           "candidates": {
             "type": "array",
             "minItems": 1,
@@ -91,8 +118,5 @@
         }
       }
     }
-  },
-  "$defs": {
-    "kebab": { "type": "string", "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$" }
   }
 }

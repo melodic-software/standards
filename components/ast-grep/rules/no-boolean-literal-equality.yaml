@@ -9,6 +9,10 @@ rule:
     - pattern: $EXPR === true
     - pattern: false === $EXPR
     - pattern: true === $EXPR
+    - pattern: $EXPR !== false
+    - pattern: $EXPR !== true
+    - pattern: false !== $EXPR
+    - pattern: true !== $EXPR
 ---
 id: no-boolean-literal-equality-tsx
 language: Tsx
@@ -21,6 +25,10 @@ rule:
     - pattern: $EXPR === true
     - pattern: false === $EXPR
     - pattern: true === $EXPR
+    - pattern: $EXPR !== false
+    - pattern: $EXPR !== true
+    - pattern: false !== $EXPR
+    - pattern: true !== $EXPR
 ---
 id: no-boolean-literal-equality-js
 language: JavaScript
@@ -33,3 +41,7 @@ rule:
     - pattern: $EXPR === true
     - pattern: false === $EXPR
     - pattern: true === $EXPR
+    - pattern: $EXPR !== false
+    - pattern: $EXPR !== true
+    - pattern: false !== $EXPR
+    - pattern: true !== $EXPR

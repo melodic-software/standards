@@ -7,3 +7,14 @@ export async function delay(ms: number): Promise<void> {
     setTimeout(resolve, ms);
   });
 }
+
+export type SwitchState = "enabled" | "disabled";
+
+export function describeSwitch(state: SwitchState): string {
+  switch (state) {
+    case "enabled":
+      return "Enabled";
+    case "disabled":
+      return "Disabled";
+  }
+}

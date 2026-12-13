@@ -192,10 +192,9 @@ function concurrencyFindings(file, workflow) {
       ),
     );
   }
-  if (
-    concurrency.cancelInProgress !== true &&
-    concurrency.cancelInProgress !== CONTRACT_ONLY_CANCEL_TEXT
-  ) {
+  const cancelInProgressEnabled =
+    typeof concurrency.cancelInProgress === "boolean" && concurrency.cancelInProgress;
+  if (!cancelInProgressEnabled && concurrency.cancelInProgress !== CONTRACT_ONLY_CANCEL_TEXT) {
     findings.push(
       finding(
         "concurrency-cancel-missing",

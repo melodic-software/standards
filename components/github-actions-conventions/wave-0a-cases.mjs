@@ -88,12 +88,48 @@ test("validateVocabulary rejects factory- or stage-prefixed capabilities and una
     reason: "Missing allowedTargets test.",
   });
   assert.throws(() => validateVocabulary(missingTargets), ConfigurationError);
+
+  for (const wildcardPath of [
+    ".github/workflows/_secret.yml",
+    ".github/workflows*",
+    ".github/w*",
+    ".github/*",
+  ]) {
+    const wildcardWorkflow = structuredClone(vocabulary);
+    wildcardWorkflow.exemptions.push({
+      path: wildcardPath,
+      rules: ["*"],
+      reason: "Wildcard cannot waive workflow rules.",
+    });
+    assert.throws(() => validateVocabulary(wildcardWorkflow), ConfigurationError, wildcardPath);
+  }
 });
 
-test("consumer on-* workflows allow event triggers and forbid workflow_call-only or factory prefixes", async () => {
+test("consumer on-* workflows allow event triggers and forbid missing/empty on:, workflow_call-only, or factory prefixes", async () => {
   const root = await makeTempRepo({
     ".github/workflows/on-pull-request.yml": `name: On Pull Request
 on: pull_request
+permissions: {}
+jobs:
+  run-checks:
+    name: Run Checks
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Run it
+        run: "true"
+`,
+    ".github/workflows/on-empty.yml": `name: On Empty
+permissions: {}
+jobs:
+  run-checks:
+    name: Run Checks
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Run it
+        run: "true"
+`,
+    ".github/workflows/on-empty-map.yml": `name: On Empty Map
+on: {}
 permissions: {}
 jobs:
   run-checks:
@@ -128,12 +164,14 @@ jobs:
   });
   const findings = await lintRepository({ root, vocabulary, mode: "enforcing" });
   assert.deepEqual(findings.map((item) => `${item.rule} ${item.file}`).sort(), [
+    "workflow-filename .github/workflows/on-empty-map.yml",
+    "workflow-filename .github/workflows/on-empty.yml",
     "workflow-filename .github/workflows/on-factory-work.yml",
     "workflow-filename .github/workflows/on-issue-labeled.yml",
   ]);
 });
 
-test("workflow-private-cross-repo-call blocks cross-repo _* workflows except scoped expand-bridge exemptions", async () => {
+test("workflow-private-cross-repo-call blocks cross-repo _* workflows except scoped expand-bridge exemptions and never honors wildcard *", async () => {
   const caller = (name, uses) => `name: ${name}
 on: pull_request
 permissions: {}
@@ -204,23 +242,74 @@ jobs:
     bridgeFindings.map((item) => `${item.rule} ${item.line}`),
     ["workflow-private-cross-repo-call 10"],
   );
+
+  const wildcardBypassRoot = await makeTempRepo({
+    ".github/workflows/_secret-helper.yml": `name: Secret Helper
+on: pull_request
+permissions: {}
+jobs:
+  run-cross:
+    name: Run Cross
+    uses: melodic-software/ci-workflows/.github/workflows/_agent-leg.yml@main
+`,
+  });
+  const unwaived = await lintRepository({
+    root: wildcardBypassRoot,
+    repository: "melodic-software/standards",
+    vocabulary: {
+      ...vocabulary,
+      exemptions: [
+        {
+          path: ".github/workflows/_secret-helper.yml",
+          repository: "melodic-software/standards",
+          rules: ["*"],
+          reason: "Test that wildcard cannot bypass private trigger or cross-repo private calls.",
+        },
+      ],
+    },
+    mode: "enforcing",
+  });
+  assert.deepEqual(unwaived.map((item) => item.rule).sort(), [
+    "workflow-private-cross-repo-call",
+    "workflow-private-trigger",
+  ]);
 });
 
-test("yaml-platform-boundary enforces .yml for GitHub platform files and .yaml for non-platform config", async () => {
+test("yaml-platform-boundary scans whole repo, exempts zizmor.yml and legacy/synced component .yml, blocks new non-platform .yml, and separates action helpers", async () => {
   const validRoot = await makeTempRepo({
     ".github/dependabot.yml": "version: 2\n",
     ".github/zizmor.yml": "rules: {}\n",
+    ".github/zizmor.yaml": "rules: {}\n",
     ".github/actionlint.yaml": "self-hosted-runner: {}\n",
     ".github/ISSUE_TEMPLATE/bug.yml": "name: Bug\n",
+    ".github/actions/run-checks/action.yml": `name: Run Checks
+runs:
+  using: composite
+  steps:
+    - name: Run checks
+      run: "true"
+      shell: bash
+`,
+    ".github/actions/run-checks/config.yaml": "mode: enforcing\n",
     "docs/conventions/policy.yaml": "key: value\n",
     "docs/conventions/source-control/commit-convention.yml": "legacy: true\n",
     ".github/standards/go-analysis/golangci-complexity.yml": "linters: {}\n",
+    "distribution/sync-manifest.yml": `version: 2
+components:
+  factory-work-caller:
+    files:
+      components/factory-work/factory-work.yml: .github/workflows/factory-work.yml
+`,
+    "components/factory-work/factory-work.yml": "name: Factory Work\n",
+    "components/ast-grep/sgconfig.yaml": "ruleDirs: [rules]\n",
+    "components/commit-convention/commit-convention.yml": "legacy: true\n",
+    "components/lefthook-base/lefthook.yml": "pre-commit: {}\n",
+    "components/lychee-online/targets/example.yml": "name: Example\n",
   });
   assert.deepEqual(await lintRepository({ root: validRoot, vocabulary, mode: "enforcing" }), []);
 
   const badRoot = await makeTempRepo({
     ".github/dependabot.yaml": "version: 2\n",
-    ".github/zizmor.yaml": "rules: {}\n",
     ".github/actionlint.yml": "self-hosted-runner: {}\n",
     ".github/ISSUE_TEMPLATE/bug.yaml": "name: Bug\n",
     ".github/actions/run-checks/action.yaml": `name: Run Checks
@@ -231,6 +320,15 @@ runs:
       run: "true"
       shell: bash
 `,
+    ".github/actions/check-other/action.yml": `name: Check Other
+runs:
+  using: composite
+  steps:
+    - name: Check other
+      run: "true"
+      shell: bash
+`,
+    ".github/actions/check-other/helper.yml": "helper: true\n",
     ".github/workflows/on-pull-request.yaml": `name: On Pull Request
 on: pull_request
 permissions: {}
@@ -243,17 +341,31 @@ jobs:
         run: "true"
 `,
     "docs/conventions/policy.yml": "key: value\n",
+    "components/new-tool/config.yml": "enabled: true\n",
+    "components/ast-grep/sgconfig.yml": "ruleDirs: [rules]\n",
+    "tools/custom.yml": "enabled: true\n",
   });
   const findings = await lintRepository({ root: badRoot, vocabulary, mode: "enforcing" });
   assert.deepEqual(findings.map((item) => `${item.rule} ${item.file}`).sort(), [
     "yaml-platform-boundary .github/ISSUE_TEMPLATE/bug.yaml",
     "yaml-platform-boundary .github/actionlint.yml",
+    "yaml-platform-boundary .github/actions/check-other/helper.yml",
     "yaml-platform-boundary .github/actions/run-checks/action.yaml",
     "yaml-platform-boundary .github/dependabot.yaml",
     "yaml-platform-boundary .github/workflows/on-pull-request.yaml",
-    "yaml-platform-boundary .github/zizmor.yaml",
+    "yaml-platform-boundary components/ast-grep/sgconfig.yml",
+    "yaml-platform-boundary components/new-tool/config.yml",
     "yaml-platform-boundary docs/conventions/policy.yml",
+    "yaml-platform-boundary tools/custom.yml",
   ]);
+});
+
+test("vocabulary.json scrubs legacy dossier and post-merge sweep phrasing on capabilities", () => {
+  const byName = new Map(vocabulary.capabilities.map((entry) => [entry.name, entry]));
+  for (const name of ["explore", "research", "tidy-code", "run-mutation-tests"]) {
+    const purpose = byName.get(name)?.purpose ?? "";
+    assert.doesNotMatch(purpose, /\bdossier\b|post-merge|sweeps/iu, `${name} purpose: ${purpose}`);
+  }
 });
 
 test("gemini engine, Gemini proper noun, and upkeep removal behave as specified", async () => {

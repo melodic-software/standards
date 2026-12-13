@@ -1,21 +1,44 @@
-import { readdir } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
+
+import { parseDocument } from "yaml";
 
 const YAML_EXTENSION = /\.ya?ml$/u;
 const PLATFORM_YAML_PATHS = [
   /^\.github\/workflows\/[^/]+\.ya?ml$/u,
   /^(?:\.github\/actions\/.+\/)?action\.ya?ml$/u,
   /^\.github\/dependabot\.ya?ml$/u,
-  /^\.github\/zizmor\.ya?ml$/u,
   /^\.github\/ISSUE_TEMPLATE\/[^/]+\.ya?ml$/u,
 ];
-const CONTEXT_ROOTS = [".github", "docs/conventions"];
-const IGNORED_SEGMENTS = new Set(["node_modules", "fixtures", ".git"]);
+const LEGACY_NON_PLATFORM_YML = [
+  /^\.github\/zizmor\.yml$/u,
+  /^\.golangci\.yml$/u,
+  /^\.yarnrc\.yml$/u,
+  /^lefthook(?:-remote)?\.yml$/u,
+  /^\.lefthook\/[^/]+\.yml$/u,
+  /^distribution\/sync-manifest\.yml$/u,
+  /^plugins\/[^/]+\/git-hooks\/lefthook-remote\.yml$/u,
+  /^components\/commit-convention\/commit-convention\.yml$/u,
+  /^components\/go-analysis\/golangci-complexity\.yml$/u,
+  /^components\/lefthook-(?:base|dotnet|powershell|python|shellcheck|typescript)\/lefthook(?:-remote)?\.yml$/u,
+  /^components\/lychee-online\/targets\/[^/]+\.yml$/u,
+];
+const IGNORED_SEGMENTS = new Set([
+  "node_modules",
+  "fixtures",
+  "evals",
+  "testdata",
+  ".git",
+  ".work",
+  ".engineering-guidance",
+  ".playwright-cli",
+]);
 
 async function collectYamlFiles(root, relativeDir, results) {
+  const targetDir = relativeDir === "" ? root : path.join(root, relativeDir);
   let entries;
   try {
-    entries = await readdir(path.join(root, relativeDir), { withFileTypes: true });
+    entries = await readdir(targetDir, { withFileTypes: true });
   } catch (error) {
     if (error.code === "ENOENT") {
       return;
@@ -26,7 +49,7 @@ async function collectYamlFiles(root, relativeDir, results) {
     if (IGNORED_SEGMENTS.has(entry.name)) {
       continue;
     }
-    const nextRel = `${relativeDir}/${entry.name}`;
+    const nextRel = relativeDir === "" ? entry.name : `${relativeDir}/${entry.name}`;
     if (entry.isDirectory()) {
       await collectYamlFiles(root, nextRel, results);
     } else if (entry.isFile() && YAML_EXTENSION.test(entry.name)) {
@@ -35,25 +58,48 @@ async function collectYamlFiles(root, relativeDir, results) {
   }
 }
 
-async function rootActionYamlFiles(root) {
-  let entries;
+function isPlatformYaml(file) {
+  return PLATFORM_YAML_PATHS.some((pattern) => pattern.test(file));
+}
+
+function collectPlatformSourcesFromMap(fileMap, sources) {
+  if (typeof fileMap !== "object" || fileMap === null) {
+    return;
+  }
+  for (const [source, destination] of Object.entries(fileMap)) {
+    if (typeof destination === "string" && isPlatformYaml(destination)) {
+      sources.add(source);
+    }
+  }
+}
+
+async function loadSyncedPlatformSources(root) {
+  let raw;
   try {
-    entries = await readdir(root, { withFileTypes: true });
+    raw = await readFile(path.join(root, "distribution", "sync-manifest.yml"), "utf8");
   } catch (error) {
     if (error.code === "ENOENT") {
-      return [];
+      return new Set();
     }
     throw error;
   }
-  return entries
-    .filter(
-      (entry) => entry.isFile() && (entry.name === "action.yml" || entry.name === "action.yaml"),
-    )
-    .map((entry) => entry.name);
+  const parsed = parseDocument(raw).toJSON();
+  const sources = new Set();
+  for (const component of Object.values(parsed?.components ?? {})) {
+    collectPlatformSourcesFromMap(component?.files, sources);
+  }
+  for (const target of Object.values(parsed?.targets ?? {})) {
+    for (const mapping of Object.values(target?.["dest-overrides"] ?? {})) {
+      collectPlatformSourcesFromMap(mapping, sources);
+    }
+  }
+  return sources;
 }
 
-function isPlatformYaml(file) {
-  return PLATFORM_YAML_PATHS.some((pattern) => pattern.test(file));
+function isTemporaryLegacyYml(file, syncedPlatformSources) {
+  return (
+    syncedPlatformSources.has(file) || LEGACY_NON_PLATFORM_YML.some((pattern) => pattern.test(file))
+  );
 }
 
 function contextKeyFor(file) {
@@ -64,19 +110,24 @@ function contextKeyFor(file) {
     return ".github/ISSUE_TEMPLATE";
   }
   if (file === "action.yml" || file === "action.yaml") {
-    return "action-root";
+    return "action-platform-root";
   }
   if (file.startsWith(".github/actions/")) {
-    return path.posix.dirname(file);
+    const dir = path.posix.dirname(file);
+    return isPlatformYaml(file) ? `action-platform:${dir}` : dir;
   }
-  if (file === ".github/dependabot.yml" || file === ".github/zizmor.yml") {
+  if (file === ".github/dependabot.yml" || file === ".github/dependabot.yaml") {
     return ".github-platform-root";
   }
   if (file.startsWith(".github/")) {
     const dir = path.posix.dirname(file);
     return dir === ".github" ? ".github-nonplatform-root" : dir;
   }
-  return "docs/conventions";
+  if (file.startsWith("docs/conventions/")) {
+    return "docs/conventions";
+  }
+  const dir = path.posix.dirname(file);
+  return dir === "." ? "repo-root" : dir;
 }
 
 function crossRepoPrefix(usesText) {
@@ -107,62 +158,80 @@ export function crossRepoPrivateWorkflowTarget(usesText, prefix = "_") {
   return target;
 }
 
-export async function platformBoundaryFindings(root, isWaived) {
-  const files = [...(await rootActionYamlFiles(root))];
-  for (const dir of CONTEXT_ROOTS) {
-    await collectYamlFiles(root, dir, files);
+function extensionBoundaryFinding(file, ext) {
+  const platform = isPlatformYaml(file);
+  if (platform && ext !== ".yml") {
+    return {
+      level: "error",
+      rule: "yaml-platform-boundary",
+      file,
+      line: 1,
+      message: `GitHub platform file \`${file}\` must use \`.yml\` (RFC 9512 clean platform boundary)`,
+    };
   }
+  if (!platform && ext !== ".yaml") {
+    return {
+      level: "error",
+      rule: "yaml-platform-boundary",
+      file,
+      line: 1,
+      message: `non-platform YAML file \`${file}\` must use \`.yaml\` (RFC 9512 clean platform boundary)`,
+    };
+  }
+  return undefined;
+}
+
+function collectMixedExtensionFindings(contextExtensions, existingFindings) {
+  const flaggedFiles = new Set(existingFindings.map((item) => item.file));
+  const mixed = [];
+  for (const [contextKey, seen] of contextExtensions.entries()) {
+    if (seen.yml.length === 0 || seen.yaml.length === 0) {
+      continue;
+    }
+    const flagged = isPlatformYaml(seen.yml[0]) ? seen.yaml : seen.yml;
+    for (const file of flagged) {
+      if (flaggedFiles.has(file)) {
+        continue;
+      }
+      mixed.push({
+        level: "error",
+        rule: "yaml-platform-boundary",
+        file,
+        line: 1,
+        message: `context \`${contextKey}\` mixes \`.yml\` and \`.yaml\` extensions`,
+      });
+    }
+  }
+  return mixed;
+}
+
+export async function platformBoundaryFindings(root, isWaived) {
+  const files = [];
+  const [syncedPlatformSources] = await Promise.all([
+    loadSyncedPlatformSources(root),
+    collectYamlFiles(root, "", files),
+  ]);
   const sorted = [...new Set(files)].sort((left, right) => left.localeCompare(right));
   const findings = [];
   const contextExtensions = new Map();
 
   for (const file of sorted) {
-    if (isWaived(file, "yaml-platform-boundary")) {
+    if (
+      isWaived(file, "yaml-platform-boundary") ||
+      isTemporaryLegacyYml(file, syncedPlatformSources)
+    ) {
       continue;
     }
     const ext = file.endsWith(".yml") ? ".yml" : ".yaml";
-    const platform = isPlatformYaml(file);
-    if (platform && ext !== ".yml") {
-      findings.push({
-        level: "error",
-        rule: "yaml-platform-boundary",
-        file,
-        line: 1,
-        message: `GitHub platform file \`${file}\` must use \`.yml\` (RFC 9512 clean platform boundary)`,
-      });
-    } else if (!platform && ext !== ".yaml") {
-      findings.push({
-        level: "error",
-        rule: "yaml-platform-boundary",
-        file,
-        line: 1,
-        message: `non-platform YAML file \`${file}\` must use \`.yaml\` (RFC 9512 clean platform boundary)`,
-      });
+    const finding = extensionBoundaryFinding(file, ext);
+    if (finding !== undefined) {
+      findings.push(finding);
     }
-
     const contextKey = contextKeyFor(file);
     const seen = contextExtensions.get(contextKey) ?? { yml: [], yaml: [] };
     seen[ext === ".yml" ? "yml" : "yaml"].push(file);
     contextExtensions.set(contextKey, seen);
   }
 
-  for (const [contextKey, seen] of contextExtensions.entries()) {
-    if (seen.yml.length > 0 && seen.yaml.length > 0) {
-      const flagged = isPlatformYaml(seen.yml[0]) ? seen.yaml : seen.yml;
-      for (const file of flagged) {
-        if (findings.some((item) => item.file === file)) {
-          continue;
-        }
-        findings.push({
-          level: "error",
-          rule: "yaml-platform-boundary",
-          file,
-          line: 1,
-          message: `context \`${contextKey}\` mixes \`.yml\` and \`.yaml\` extensions`,
-        });
-      }
-    }
-  }
-
-  return findings;
+  return [...findings, ...collectMixedExtensionFindings(contextExtensions, findings)];
 }

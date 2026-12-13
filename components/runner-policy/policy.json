@@ -1,5 +1,6 @@
 {
-  "schemaVersion": 5,
+  "$schema": "./policy.schema.json",
+  "schemaVersion": 6,
   "approvedReusableWorkflowContracts": {
     "melodic-software/ci-workflows/.github/workflows/_factory-gate.yml": {
       "routing": "runner-input",
@@ -14,11 +15,8 @@
         "trusted-workflow-run-job"
       ],
       "allowedSecrets": {},
-      "minimumCallerPermissions": {
-        "actions": "read",
-        "contents": "read",
-        "issues": "read"
-      }
+      "allowedUntil": "2026-12-31",
+      "minimumCallerPermissions": { "actions": "read", "contents": "read", "issues": "read" }
     },
     "melodic-software/ci-workflows/.github/workflows/admit-work-items.yml": {
       "routing": "runner-input",
@@ -123,10 +121,7 @@
         "traceparent"
       ],
       "allowedSecrets": {},
-      "minimumCallerPermissions": {
-        "contents": "read",
-        "pull-requests": "read"
-      }
+      "minimumCallerPermissions": { "contents": "read", "pull-requests": "read" }
     },
     "melodic-software/ci-workflows/.github/workflows/factory-dossier.yml": {
       "routing": "runner-input",
@@ -237,10 +232,7 @@
         }
       ],
       "allowedSecretsUntil": "2026-12-31",
-      "allowedCallerPermissions": {
-        "contents": "read",
-        "issues": "write"
-      }
+      "allowedCallerPermissions": { "contents": "read", "issues": "write" }
     },
     "melodic-software/ci-workflows/.github/workflows/factory-pr-pipeline.yml": {
       "routing": "runner-input",
@@ -310,10 +302,7 @@
         "traceparent"
       ],
       "allowedSecrets": {},
-      "allowedCallerPermissions": {
-        "contents": "read",
-        "id-token": "write"
-      }
+      "allowedCallerPermissions": { "contents": "read", "id-token": "write" }
     },
     "melodic-software/ci-workflows/.github/workflows/factory-pr-pipeline-unblock.yml": {
       "routing": "runner-input",
@@ -572,9 +561,7 @@
         "lychee-version"
       ],
       "allowedSecrets": {},
-      "minimumCallerPermissions": {
-        "contents": "read"
-      },
+      "minimumCallerPermissions": { "contents": "read" },
       "approvedShas": [
         "3a2c748fdef9cfb9ceec5a66289e21842189689f",
         "4aff99320ef484a7beac35ee3a7b7b854ec1e33f"
@@ -584,12 +571,8 @@
       "routing": "runner-input",
       "runnerInput": "runner",
       "allowedInputs": ["runner", "app-client-id", "branch", "dry-run"],
-      "allowedSecrets": {
-        "MELODIC_PRIVATE_KEY": "${{ secrets.MELODIC_PRIVATE_KEY }}"
-      },
-      "minimumCallerPermissions": {
-        "contents": "read"
-      }
+      "allowedSecrets": { "MELODIC_PRIVATE_KEY": "${{ secrets.MELODIC_PRIVATE_KEY }}" },
+      "minimumCallerPermissions": { "contents": "read" }
     },
     "melodic-software/ci-workflows/.github/workflows/maintenance-sync-standards.yml": {
       "routing": "runner-input",
@@ -622,54 +605,6 @@
         "bc02e0504d83df70a2c95fcf3651d0f1eac3e252"
       ]
     },
-    "melodic-software/ci-workflows/.github/workflows/pr-audit-workflows.yml": {
-      "routing": "runner-input",
-      "runnerInput": "runner",
-      "allowedInputs": ["runner", "paths", "fail-on-severity"],
-      "allowedSecrets": {},
-      "minimumCallerPermissions": {
-        "contents": "read"
-      },
-      "approvedShas": [
-        "594987abe8657a40bccc13d301f1f0d5cccb5348",
-        "ab83b01273026ab5c23c6f3b40e946d97a863fa2",
-        "d223a6446680fb261e264d1dea9efba46f20ead2"
-      ]
-    },
-    "melodic-software/ci-workflows/.github/workflows/pr-automerge-dependabot.yml": {
-      "routing": "runner-input",
-      "runnerInput": "runner",
-      "allowedInputs": [
-        "runner",
-        "package-auto-merge",
-        "review-only-dependencies",
-        "publisher-allowlist"
-      ],
-      "allowedSecrets": {},
-      "allowedCallerPermissions": {
-        "contents": "write",
-        "pull-requests": "write"
-      },
-      "approvedShas": [
-        "4cfd14e8b6f8b740f5f0af27f80139a0d40a596d",
-        "594987abe8657a40bccc13d301f1f0d5cccb5348",
-        "ab83b01273026ab5c23c6f3b40e946d97a863fa2",
-        "d223a6446680fb261e264d1dea9efba46f20ead2"
-      ]
-    },
-    "melodic-software/ci-workflows/.github/workflows/pr-scan-dependencies.yml": {
-      "routing": "runner-input",
-      "runnerInput": "runner",
-      "allowedInputs": ["runner", "fail-on-vuln", "scan-args", "allow-no-lockfiles"],
-      "allowedSecrets": {},
-      "minimumCallerPermissions": {
-        "contents": "read"
-      },
-      "approvedShas": [
-        "594987abe8657a40bccc13d301f1f0d5cccb5348",
-        "ab83b01273026ab5c23c6f3b40e946d97a863fa2"
-      ]
-    },
     "melodic-software/ci-workflows/.github/workflows/merge-pull-request.yml": {
       "routing": "runner-input",
       "runnerInput": "runner",
@@ -688,6 +623,47 @@
       ],
       "allowedSecrets": {},
       "allowedCallerPermissions": { "contents": "read", "id-token": "write" }
+    },
+    "melodic-software/ci-workflows/.github/workflows/pr-audit-workflows.yml": {
+      "routing": "runner-input",
+      "runnerInput": "runner",
+      "allowedInputs": ["runner", "paths", "fail-on-severity"],
+      "allowedSecrets": {},
+      "minimumCallerPermissions": { "contents": "read" },
+      "approvedShas": [
+        "594987abe8657a40bccc13d301f1f0d5cccb5348",
+        "ab83b01273026ab5c23c6f3b40e946d97a863fa2",
+        "d223a6446680fb261e264d1dea9efba46f20ead2"
+      ]
+    },
+    "melodic-software/ci-workflows/.github/workflows/pr-automerge-dependabot.yml": {
+      "routing": "runner-input",
+      "runnerInput": "runner",
+      "allowedInputs": [
+        "runner",
+        "package-auto-merge",
+        "review-only-dependencies",
+        "publisher-allowlist"
+      ],
+      "allowedSecrets": {},
+      "allowedCallerPermissions": { "contents": "write", "pull-requests": "write" },
+      "approvedShas": [
+        "4cfd14e8b6f8b740f5f0af27f80139a0d40a596d",
+        "594987abe8657a40bccc13d301f1f0d5cccb5348",
+        "ab83b01273026ab5c23c6f3b40e946d97a863fa2",
+        "d223a6446680fb261e264d1dea9efba46f20ead2"
+      ]
+    },
+    "melodic-software/ci-workflows/.github/workflows/pr-scan-dependencies.yml": {
+      "routing": "runner-input",
+      "runnerInput": "runner",
+      "allowedInputs": ["runner", "fail-on-vuln", "scan-args", "allow-no-lockfiles"],
+      "allowedSecrets": {},
+      "minimumCallerPermissions": { "contents": "read" },
+      "approvedShas": [
+        "594987abe8657a40bccc13d301f1f0d5cccb5348",
+        "ab83b01273026ab5c23c6f3b40e946d97a863fa2"
+      ]
     },
     "melodic-software/ci-workflows/.github/workflows/research.yml": {
       "routing": "runner-input",
@@ -779,15 +755,39 @@
         "timeout-minutes",
         "typos",
         "gitleaks",
+        "editorconfig",
         "markdown",
+        "markdown-extra-globs",
         "shellcheck",
         "actionlint",
+        "exec-bit",
+        "machine-specific-paths",
+        "eol-renormalize",
+        "comment-hygiene",
+        "comment-lint",
         "lychee-offline",
         "check-jsonschema",
+        "check-jsonschema-files",
+        "check-jsonschema-builtin-schema",
+        "machine-specific-paths-exclude",
+        "comment-hygiene-exclude",
+        "lychee-offline-exclude",
         "max-file-lines",
+        "max-file-lines-mode",
+        "max-file-lines-strict-ratchet",
+        "factory-ratchets",
+        "factory-ratchets-mode",
         "osv-scanner",
+        "osv-scanner-mode",
         "biome",
+        "biome-mode",
+        "biome-include-plugins",
         "ruff",
+        "ruff-mode",
+        "knip",
+        "knip-mode",
+        "vulture",
+        "vulture-mode",
         "ast-grep",
         "ast-grep-mode",
         "traceparent"

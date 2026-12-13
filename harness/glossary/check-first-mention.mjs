@@ -9,7 +9,7 @@ import { parseArgs } from "node:util";
 const HEADING = /^###\s+(.+?)\s*$/;
 const AVOID = /^Avoid:\s*(.+?)\.?\s*$/;
 const REQUIRED_HEADINGS = ["Lookup", "Terms", "Relationships", "Flagged ambiguities"];
-export const DEFAULT_GLOSSARY_REL = "standards/process/factory-glossary.md";
+export const DEFAULT_GLOSSARY_REL = "standards/process/automation-glossary.md";
 
 export function slugify(heading) {
   return heading
@@ -35,7 +35,7 @@ export function parseGlossary(markdown) {
   const sections = markdown.split(/^##\s+/m);
   const termsSection = sections.find((section) => section.startsWith("Terms\n"));
   if (!termsSection) {
-    throw new Error("factory-glossary.md is missing a `## Terms` section");
+    throw new Error("automation-glossary.md is missing a `## Terms` section");
   }
   const entries = [];
   let current = null;
@@ -155,7 +155,7 @@ export function validateGlossary(markdown, glossaryRel = DEFAULT_GLOSSARY_REL) {
   return { entries, findings };
 }
 
-export function checkFirstMentions(markdown, entries, glossaryFile = "factory-glossary.md") {
+export function checkFirstMentions(markdown, entries, glossaryFile = "automation-glossary.md") {
   const cleaned = stripInlineCode(stripFencedCode(markdown));
   const findings = [];
   for (const entry of entries) {
@@ -270,7 +270,7 @@ async function main() {
       );
     } else if (findings.length === 0) {
       process.stdout.write(
-        `factory-glossary (${mode}): ${entries.length} term(s) valid, ${filesChecked} doc(s) checked, 0 findings.\n`,
+        `automation-glossary (${mode}): ${entries.length} term(s) valid, ${filesChecked} doc(s) checked, 0 findings.\n`,
       );
     } else {
       for (const item of findings) {
@@ -281,7 +281,7 @@ async function main() {
       process.exitCode = 1;
     }
   } catch (error) {
-    process.stderr.write(`factory-glossary: ${error.message}\n`);
+    process.stderr.write(`automation-glossary: ${error.message}\n`);
     process.exitCode = 2;
   }
 }

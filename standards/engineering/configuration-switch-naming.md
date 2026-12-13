@@ -12,19 +12,33 @@ owns names in general; this file owns only on/off switches.
   Unset or empty means the default: on. No caller needs a `|| 'true'` fallback,
   and a missing variable never turns the behavior off by accident. Stage opt-outs
   (`PR_REVIEW_DISABLED`, `SECURITY_REVIEW_DISABLED`) and per-provider circuit
-  breakers (`CLAUDE_PROVIDER_DISABLED`, `CODEX_PROVIDER_DISABLED`,
-  `GEMINI_PROVIDER_DISABLED`) follow this rule.
+  breakers (`ANTHROPIC_PROVIDER_DISABLED`, `OPENAI_PROVIDER_DISABLED`,
+  `GOOGLE_PROVIDER_DISABLED`) follow this rule.
 - **A switch that turns on a default-off or fail-closed behavior is named `<THING>_ENABLED`.**
-  Unset, empty, or any value other than `"true"` means off, so the name and
-  fail-closed `$0`-spend defaults agree without an exception. Safety brakes
-  (`AUTOMATION_LANES_ENABLED`, `AUTOMATION_LANES_REPO_ENABLED`), metered API key
-  cost gates (`CLAUDE_API_KEYS_ENABLED` — fail-closed `$0` default spend; never
-  use `_DISABLED` for pay-per-token API credits), and local runner opt-ins
+  Unset, empty, or any value other than exact lowercase `"true"` means off, so
+  the name and fail-closed `$0`-spend defaults agree without an exception. Safety
+  brakes (`AUTOMATION_LANES_ENABLED`, `AUTOMATION_LANES_REPO_ENABLED`), metered
+  API key cost gates (`METERED_API_KEYS_ENABLED` — fail-closed `$0` default
+  spend across all paid provider API keys; never use `_DISABLED` for
+  pay-per-token API credits), and local runner opt-ins
   (`LOCAL_CODEX_RUNNER_ENABLED`, `LOCAL_GEMINI_RUNNER_ENABLED`) follow this rule.
-- **Values are `true` and `false`.** Read the value as `true`, compared without
-  case (or exact lowercase `"true"` for fail-closed `*_ENABLED` brakes); any
-  other value, unset included, takes the safe default. New switches never take
-  `0` and `1`, `yes` and `no`, or presence alone.
+- **Values use exact lowercase `"true"` (and `"false"` to stay off).** Every
+  canonical switch declares `activationValue: "true"`: read the value by exact
+  comparison against `"true"`; any other value (`"True"`, `"1"`, `"yes"`, empty,
+  or unset) leaves the switch in its `unsetState` (`disabled` for fail-closed
+  `*_ENABLED` brakes, `enabled` for default-on `*_DISABLED` opt-outs and circuit
+  breakers). New switches never take `0` and `1`, `yes` and `no`, or presence
+  alone.
+- **Precedence is organization-over-repository for safety brakes and cost gates.**
+  Organization fail-closed brakes (`AUTOMATION_LANES_ENABLED`,
+  `METERED_API_KEYS_ENABLED`) cannot declare repository overrides: when the
+  organization switch is unset or not `"true"`, repositories cannot enable it
+  locally. Repository enrollment (`AUTOMATION_LANES_REPO_ENABLED`) adds a
+  per-repo opt-in gate below the organization brake. Stage opt-outs and
+  provider circuit breakers document any permitted cross-scope overrides in
+  `overrideScopes` (`organization` overrides `repository` conflicts, while
+  repositories may set `*_PROVIDER_DISABLED` circuit breakers locally when not
+  needed).
 - **Booleans inside code stay affirmative** (`isEnabled`, `canSeek`): a
   property, parameter or field always holds a value, so it has no unset state
   for a negative name to protect.
@@ -44,19 +58,22 @@ remaining providers without halting automation.
 | --- | --- | --- | --- |
 | `AUTOMATION_LANES_ENABLED` | Organization | Safety brake (fail-closed) | Off (halted unless `"true"`) |
 | `AUTOMATION_LANES_REPO_ENABLED` | Repository | Safety brake (fail-closed) | Off (halted unless `"true"`) |
-| `CLAUDE_API_KEYS_ENABLED` | Organization | Cost gate (fail-closed) | Off (`$0` API spend unless `"true"`) |
+| `METERED_API_KEYS_ENABLED` | Organization | Cost gate (fail-closed) | Off (`$0` API spend unless `"true"`) |
 | `LOCAL_CODEX_RUNNER_ENABLED` | Repository | Runner opt-in (fail-closed) | Off (no Codex self-hosted routing unless `"true"`) |
 | `LOCAL_GEMINI_RUNNER_ENABLED` | Repository | Runner opt-in (fail-closed) | Off (no Gemini self-hosted routing unless `"true"`) |
 | `PR_REVIEW_DISABLED` | Repository | Stage opt-out | On (code review enabled) |
 | `SECURITY_REVIEW_DISABLED` | Repository | Stage opt-out | On (security review enabled) |
-| `CLAUDE_PROVIDER_DISABLED` | Organization | Provider circuit breaker | On (provider enabled) |
-| `CODEX_PROVIDER_DISABLED` | Organization | Provider circuit breaker | On (provider enabled) |
-| `GEMINI_PROVIDER_DISABLED` | Organization | Provider circuit breaker | On (provider enabled) |
+| `ANTHROPIC_PROVIDER_DISABLED` | Organization | Provider circuit breaker | On (Anthropic enabled) |
+| `OPENAI_PROVIDER_DISABLED` | Organization | Provider circuit breaker | On (OpenAI enabled) |
+| `GOOGLE_PROVIDER_DISABLED` | Organization | Provider circuit breaker | On (Google enabled) |
 
-During transition rollouts, `switches.json` records `legacyAliases`
-(`FACTORY_LANES_ENABLED`, `FACTORY_LANES_REPO_ENABLED`,
+During transition rollouts, `switches.json` records same-polarity
+`legacyAliases` (`FACTORY_LANES_ENABLED`, `FACTORY_LANES_REPO_ENABLED`,
 `FACTORY_REVIEW_DISABLED`, `FACTORY_SECURITY_REVIEW_DISABLED`,
-`CLAUDE_API_KEYS_DISABLED`) until consumers finish cutting over.
+`CLAUDE_PROVIDER_DISABLED`, `CODEX_PROVIDER_DISABLED`,
+`GEMINI_PROVIDER_DISABLED`) and explicit opposite-polarity
+`invertedLegacyAliases` (`CLAUDE_API_KEYS_DISABLED` on
+`METERED_API_KEYS_ENABLED`) until consumers finish cutting over.
 
 ## Why
 

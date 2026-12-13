@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://standards.melodic.software/schemas/v1/domain-enums.schema.json",
+  "title": "Shared standards domain enums",
+  "description": "Single-source closed enums and formats referenced by standards component schemas.",
+  "$defs": {
+    "capabilityTier": {
+      "type": "string",
+      "enum": ["frontier", "balanced", "fast"]
+    },
+    "effort": {
+      "type": "string",
+      "enum": ["low", "medium", "high", "xhigh", "max"]
+    },
+    "workType": {
+      "type": "string",
+      "enum": [
+        "coding",
+        "security",
+        "review",
+        "triage",
+        "exploration",
+        "research",
+        "architecture",
+        "mutation-testing",
+        "simplification",
+        "tidying",
+        "telemetry",
+        "knowledge-work"
+      ]
+    },
+    "authMode": {
+      "type": "string",
+      "enum": ["oauth-secret", "local-session", "metered-api-key", "self-hosted-none"]
+    },
+    "secretProvider": {
+      "type": "string",
+      "enum": ["oidc-token-broker", "vault-exec", "env"]
+    },
+    "allowedEffects": {
+      "type": "string",
+      "enum": [
+        "read-only",
+        "comment",
+        "label",
+        "issue-write",
+        "branch-push",
+        "pull-request-write",
+        "merge-queue"
+      ]
+    },
+    "stopReason": {
+      "type": "string",
+      "enum": [
+        "completed",
+        "max-turns",
+        "timeout",
+        "budget-exhausted",
+        "rate-limited",
+        "auth-failed",
+        "policy-blocked",
+        "schema-invalid",
+        "tool-error",
+        "cancelled",
+        "unknown-error"
+      ]
+    },
+    "scope": {
+      "type": "string",
+      "enum": ["organization", "repository"]
+    },
+    "polarity": {
+      "type": "string",
+      "enum": ["enabled", "disabled"]
+    },
+    "unsetState": {
+      "type": "string",
+      "enum": ["enabled", "disabled"]
+    },
+    "switchKind": {
+      "type": "string",
+      "enum": ["safety-brake", "cost-gate", "capability-opt-in", "stage-opt-out", "circuit-breaker"]
+    },
+    "kebabCase": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+    },
+    "isoDate": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    }
+  }
+}

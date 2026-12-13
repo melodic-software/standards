@@ -1,6 +1,6 @@
 # AST-Grep boolean comparison rule
 
-Organization structural lint configuration ([`sgconfig.yml`](sgconfig.yml)) and TS/JS AST rule ([`rules/no-boolean-literal-equality.yml`](rules/no-boolean-literal-equality.yml)) banning explicit `=== false` and `=== true` comparisons.
+Organization structural lint configuration ([`sgconfig.yaml`](sgconfig.yaml)) and TS/JS AST rule ([`rules/no-boolean-literal-equality.yaml`](rules/no-boolean-literal-equality.yaml)) banning explicit `=== false`, `=== true`, `!== false`, and `!== true` comparisons.
 
 ## Cross-ecosystem pairing
 
@@ -16,16 +16,16 @@ For general guidance on explaining booleans and positive ubiquitous-language ant
 ## Usage
 
 ```sh
-ast-grep scan --config components/ast-grep/sgconfig.yml
+ast-grep scan --config components/ast-grep/sgconfig.yaml
 ```
 
 ## Admission evidence
 
 - **Live consumer:** `melodic-software/standards` (`npm run test:ast-grep`) and Wave 1 `run-checks.yml` integration (`ast-grep` input).
-- **Owner and outcome:** Owned by `melodic-software/standards`. Enforces idiomatic boolean conditions without redundant `=== true` / `=== false` noise alongside existing Biome `style/noNegationElse`. Rollback removes `components/ast-grep/`.
+- **Owner and outcome:** Owned by `melodic-software/standards`. Enforces idiomatic boolean conditions without redundant `=== true` / `=== false` / `!== true` / `!== false` noise alongside existing Biome `style/noNegationElse`. Rollback removes `components/ast-grep/`.
 - **Delivery boundary:** Config and rules live in `standards`; workflow invocation lives in `ci-workflows`.
-- **Alternatives and overlap:** `components/biome/biome.json` enforces `style/noNegationElse`, `suspicious/noDoubleEquals`, and `suspicious/noUnnecessaryConditions` but has no built-in rule for strict `=== true`/`=== false`; `ast-grep` fills that narrow AST gap without custom JS plugins.
+- **Alternatives and overlap:** `components/biome/biome.json` enforces `style/noNegationElse`, `suspicious/noDoubleEquals`, and `suspicious/noUnnecessaryConditions` but has no built-in rule for strict boolean literal equality/inequality; `ast-grep` fills that narrow AST gap without custom JS plugins.
 - **Operational fit:** Fast structural YAML rules, read-only, zero network calls.
 - **Upstream health & legal/security fit:** Consumes standard upstream `ast-grep` configuration schema (`ruleDirs`, `id`, `language`, `rule`).
 - **Update path:** Maintained in-repo alongside linter presets.
-- **Verification:** `ast-grep.test.mjs` validates `sgconfig.yml` and rule YAML structure unconditionally and executes `ast-grep scan` against good/bad fixtures when `ast-grep` is installed.
+- **Verification:** `ast-grep.test.mjs` validates `sgconfig.yaml` and rule YAML structure unconditionally and executes `ast-grep scan` against good and bad fixtures via the pinned `@ast-grep/cli` devDependency.
