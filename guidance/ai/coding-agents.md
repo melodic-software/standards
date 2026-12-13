@@ -16,6 +16,7 @@
 ## Build and review
 
 - Fence an agent to its assigned scope and stop when the asked work is done, while still investigating adjacent options in the area. An audit or cleanup covers every file in scope, never a sample. Fix a blocking or serious defect now; handle any other found defect, including one in its own tools, as team.work-item-flow says.
+- Make the real behavior correct for every valid input rather than special-casing the values a test uses, and reach green without deleting, skipping, loosening or rewriting a test; when a test itself looks wrong, say so in the change instead. Reviewers flag either as a solution fitted to the tests ([`ai-generated-code.md`](https://github.com/melodic-software/standards/blob/main/standards/review/ai-generated-code.md)).
 
 ## Operate
 
