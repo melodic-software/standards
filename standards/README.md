@@ -33,6 +33,7 @@ relative to this directory.
 
 | Surface | Applies when | File |
 |---|---|---|
+| agent-prompt-overrides | loading the opt-in organization profile overrides for `melodic-software` or `kyle-sexton` agent sessions | process/agent-prompt-overrides.md |
 | agent-safety | force-pushing, pushing to a default branch, commenting on a pull request or issue, pushing or posting anything, or meeting a denied command | process/agent-safety.md |
 | automation-glossary | naming, discussing, or documenting automation concepts, workflows, labels, issue fields, or lane prompts across repositories | process/automation-glossary.md |
 | autonomy-boundaries | classifying automation work across Tier 1 autonomous-safe, Tier 2 proposal-only, or Tier 3 human-intent mandatory gates | process/autonomy-boundaries.md |
