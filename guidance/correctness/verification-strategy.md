@@ -13,7 +13,7 @@
 
 ## Review
 
-- Before calling work done, check real state against the original intent and re-walk the source material for anything missed. Review all of the work, revert what is wrong, and leave a clean result that is not overengineered.
+- Before calling work done, check real state against the original intent and the written completion criteria, revert what is wrong, and leave a clean result that is not overengineered.
 - Before merge, a separate verifier checks the acceptance criteria against recorded evidence.
   - Fit the evidence to what the change touches: browser checks, screenshots, demo video, before-and-after comparisons.
   - Confirm visual evidence is feasible before building for it.

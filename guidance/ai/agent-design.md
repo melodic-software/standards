@@ -6,11 +6,11 @@
 
 ## Design and operate
 
-- Scale orchestration to the work, yet fan out to as many parallel threads as it allows rather than an arbitrary limit. Keep the orchestrator slim, gather context top-down, then fan out with subagents returning only what is needed. Run code exploration and external research as separate concurrent lanes. Tools behave the same interactively, autonomously, in the cloud and in CI.
+- Scale orchestration to the work, without an arbitrary limit on parallel threads. Delegate when the work splits into independent pieces that each need their own context (for example, code exploration and external research), with subagents returning only what is needed; otherwise work directly. Tools behave the same interactively, autonomously, in the cloud and in CI.
 
 ## Design and review
 
-- Run an implement-verify loop in which a separate fresh-context verifier judges recorded evidence against criteria and intent, given the research behind the choices, not the author's reasoning. For contested decisions, have a few strong agents challenge the plan. Add a second-vendor AI reviewer beside the primary, and give every delegated harness the same tools.
+- Run an implement-verify loop in which a separate fresh-context verifier judges recorded evidence against criteria and intent, given the research behind the choices, not the author's reasoning. For contested decisions, have a few strong agents challenge the plan. Add a second-vendor AI reviewer beside the primary only where an eval shows its marginal catch rate repays its cost (see [`ai-review-bot-composition.md`](https://github.com/melodic-software/standards/blob/main/standards/review/ai-review-bot-composition.md)), and give every delegated harness the same tools.
 - AI reviewers and observers must earn their spend. A model told to find problems always finds some, so adversarial or repeated review is configurable, leaning off by default and settled by eval. An observer surfaces what the working model cannot see, sends only departures from intent or standards, batched, tracks its own per-session overhead, and returns schema-validated output. A shipped reviewer's opinionated rules are suggestions the user opts into.
 
 ## Design and plan
