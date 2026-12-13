@@ -74,7 +74,13 @@
       "capabilityTier": "balanced",
       "openWeights": false,
       "status": "active",
-      "supportsWorkloads": ["patch-authoring", "code-review", "high-context-synthesis"],
+      "supportsWorkloads": [
+        "patch-authoring",
+        "code-review",
+        "high-context-synthesis",
+        "bounded-classification",
+        "fast-triage"
+      ],
       "contextWindowTokens": 1000000
     },
     {
@@ -83,7 +89,13 @@
       "capabilityTier": "balanced",
       "openWeights": false,
       "status": "active",
-      "supportsWorkloads": ["patch-authoring", "code-review", "deep-reasoning"],
+      "supportsWorkloads": [
+        "patch-authoring",
+        "code-review",
+        "deep-reasoning",
+        "bounded-classification",
+        "fast-triage"
+      ],
       "contextWindowTokens": 400000
     },
     {
@@ -92,7 +104,12 @@
       "capabilityTier": "balanced",
       "openWeights": false,
       "status": "active",
-      "supportsWorkloads": ["code-review", "high-context-synthesis"],
+      "supportsWorkloads": [
+        "code-review",
+        "high-context-synthesis",
+        "bounded-classification",
+        "fast-triage"
+      ],
       "contextWindowTokens": 1000000
     },
     {
@@ -125,19 +142,19 @@
   ],
   "profiles": [
     {
-      "workType": "classify",
-      "capabilityTier": "fast",
+      "workType": "triage",
+      "capabilityTier": "balanced",
       "workload": "bounded-classification",
-      "candidates": ["claude-haiku-4-5", "gemini-2.5-flash-lite", "gpt-5-mini", "qwen3-coder-32b"]
+      "candidates": ["claude-sonnet-5-5", "gemini-2.5-pro", "gpt-5"]
     },
     {
       "workType": "triage",
-      "capabilityTier": "fast",
+      "capabilityTier": "balanced",
       "workload": "fast-triage",
-      "candidates": ["gemini-2.5-flash-lite", "claude-haiku-4-5", "gpt-5-mini"]
+      "candidates": ["gemini-2.5-pro", "claude-sonnet-5-5", "gpt-5"]
     },
     {
-      "workType": "explore",
+      "workType": "exploration",
       "capabilityTier": "balanced",
       "workload": "patch-authoring",
       "candidates": ["claude-sonnet-5-5", "gpt-5"]
@@ -149,58 +166,46 @@
       "candidates": ["gemini-2.5-pro", "claude-sonnet-5-5"]
     },
     {
-      "workType": "implement",
+      "workType": "coding",
       "capabilityTier": "balanced",
       "workload": "patch-authoring",
       "candidates": ["claude-sonnet-5-5", "gpt-5"]
     },
     {
-      "workType": "review-code",
+      "workType": "review",
       "capabilityTier": "balanced",
       "workload": "code-review",
       "candidates": ["claude-sonnet-5-5", "gpt-5", "gemini-2.5-pro"]
     },
     {
-      "workType": "review-security",
+      "workType": "security",
       "capabilityTier": "frontier",
       "workload": "security-audit",
       "candidates": ["claude-opus-5-5", "gpt-5-pro"]
     },
     {
-      "workType": "unblock",
+      "workType": "simplification",
       "capabilityTier": "balanced",
       "workload": "patch-authoring",
       "candidates": ["claude-sonnet-5-5", "gpt-5"]
     },
     {
-      "workType": "simplify",
+      "workType": "tidying",
       "capabilityTier": "balanced",
       "workload": "patch-authoring",
       "candidates": ["claude-sonnet-5-5", "gpt-5"]
     },
     {
-      "workType": "tidy",
-      "capabilityTier": "balanced",
-      "workload": "patch-authoring",
-      "candidates": ["claude-sonnet-5-5", "gpt-5"]
-    },
-    {
-      "workType": "scan-architecture",
+      "workType": "architecture",
       "capabilityTier": "frontier",
       "workload": "deep-reasoning",
       "candidates": ["claude-opus-5-5", "gpt-5-pro"]
     },
     {
-      "workType": "mutation-test",
+      "workType": "mutation-testing",
       "capabilityTier": "balanced",
       "workload": "patch-authoring",
       "candidates": ["claude-sonnet-5-5", "gpt-5"]
-    },
-    {
-      "workType": "analyze-telemetry",
-      "capabilityTier": "balanced",
-      "workload": "high-context-synthesis",
-      "candidates": ["gemini-2.5-pro", "claude-sonnet-5-5"]
     }
   ]
 }

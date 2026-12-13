@@ -29,13 +29,23 @@
         "knowledge-work"
       ]
     },
+    "remediationKind": {
+      "type": "string",
+      "enum": [
+        "deterministic-check",
+        "regression-test",
+        "harness-fix",
+        "skill-edit",
+        "human-policy"
+      ]
+    },
     "authMode": {
       "type": "string",
       "enum": ["oauth-secret", "local-session", "metered-api-key", "self-hosted-none"]
     },
     "secretProvider": {
       "type": "string",
-      "enum": ["oidc-token-broker", "vault-exec", "env"]
+      "enum": ["oidc-token-broker", "vault-exec", "custom-command", "env"]
     },
     "allowedEffects": {
       "type": "string",

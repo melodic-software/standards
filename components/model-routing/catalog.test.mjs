@@ -49,32 +49,32 @@ test("committed catalog.json validates and covers fast/balanced/frontier tiers, 
   }
 
   const securityCandidates = resolveModelCandidates(catalog, {
-    workType: "review-security",
+    workType: "security",
     capabilityTier: "frontier",
     workload: "security-audit",
   });
   const securityProviders = new Set(securityCandidates.map((model) => model.provider));
-  assert.ok(securityProviders.size >= 2, "review-security must support multi-provider fallback");
+  assert.ok(securityProviders.size >= 2, "security must support multi-provider fallback");
 
   const classifyCandidates = resolveModelCandidates(catalog, {
-    workType: "classify",
-    capabilityTier: "fast",
+    workType: "triage",
+    capabilityTier: "balanced",
     workload: "bounded-classification",
   });
   assert.deepEqual(
     classifyCandidates.map((model) => model.id),
-    ["claude-haiku-4-5", "gemini-2.5-flash-lite", "gpt-5-mini", "qwen3-coder-32b"],
+    ["claude-sonnet-5-5", "gemini-2.5-pro", "gpt-5"],
   );
 
   const degraded = resolveModelCandidates(catalog, {
-    workType: "classify",
-    capabilityTier: "fast",
+    workType: "triage",
+    capabilityTier: "balanced",
     workload: "bounded-classification",
     disabledProviders: ["anthropic", "google"],
   });
   assert.deepEqual(
     degraded.map((model) => model.id),
-    ["gpt-5-mini", "qwen3-coder-32b"],
+    ["gpt-5"],
   );
 });
 
@@ -89,7 +89,13 @@ test("committed catalog.json conforms to catalog.schema.json, uses domain-enums,
     assert.ok(domainEnums.$defs.capabilityTier.enum.includes(model.capabilityTier));
   }
   for (const profile of catalog.profiles) {
+    assert.ok(domainEnums.$defs.workType.enum.includes(profile.workType));
     assert.ok(domainEnums.$defs.capabilityTier.enum.includes(profile.capabilityTier));
+    assert.notEqual(
+      profile.capabilityTier,
+      "fast",
+      `default profile ${profile.workType}:${profile.workload} must not target fast tier`,
+    );
   }
 
   const customProviderCatalog = structuredClone(catalog);
@@ -117,6 +123,15 @@ test("committed catalog.json conforms to catalog.schema.json, uses domain-enums,
   const legacyTier = structuredClone(catalog);
   legacyTier.models[0].capabilityTier = "economy";
   assert.equal(validate(legacyTier), false);
+
+  const nonEnumWorkType = structuredClone(catalog);
+  nonEnumWorkType.profiles.push({
+    workType: "audit-custom",
+    capabilityTier: "balanced",
+    workload: "bounded-classification",
+    candidates: ["claude-sonnet-5-5"],
+  });
+  assert.equal(validate(nonEnumWorkType), false);
 });
 
 test("validateCatalog enforces self-hosted endpointEnvVar, model/provider openWeights parity, tier alignment, and switches bindings", async () => {
@@ -147,7 +162,7 @@ test("validateCatalog enforces self-hosted endpointEnvVar, model/provider openWe
   assert.throws(() => validateCatalog(mismatchOpenWeights, switches), /openWeights/u);
 
   const tierMismatch = structuredClone(base);
-  tierMismatch.profiles.find((entry) => entry.workType === "review-security").candidates = [
+  tierMismatch.profiles.find((entry) => entry.workType === "security").candidates = [
     "claude-haiku-4-5",
     "claude-opus-5-5",
   ];
@@ -160,12 +175,21 @@ test("validateCatalog enforces self-hosted endpointEnvVar, model/provider openWe
     /unknown model nonexistent-model/u,
   );
 
+  const invalidWorkType = structuredClone(base);
+  invalidWorkType.profiles.push({
+    workType: "audit-custom",
+    capabilityTier: "balanced",
+    workload: "bounded-classification",
+    candidates: ["claude-sonnet-5-5"],
+  });
+  assert.throws(() => validateCatalog(invalidWorkType, switches), /invalid workType audit-custom/u);
+
   const workloadMismatch = structuredClone(base);
   workloadMismatch.profiles.push({
-    workType: "audit-custom",
-    capabilityTier: "fast",
+    workType: "triage",
+    capabilityTier: "balanced",
     workload: "unsupported-workload",
-    candidates: ["claude-haiku-4-5"],
+    candidates: ["claude-sonnet-5-5"],
   });
   assert.throws(
     () => validateCatalog(workloadMismatch, switches),

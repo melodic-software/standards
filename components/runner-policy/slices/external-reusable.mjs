@@ -1,5 +1,11 @@
 import { isMapping } from "../policy-input.mjs";
-import { effectivePermissions, FULL_SHA, MAIN_FLOAT_PREFIX, MATRIX_OUTPUT } from "./constants.mjs";
+import {
+  effectivePermissions,
+  FULL_SHA,
+  MAIN_FLOAT_PREFIX,
+  MATRIX_OUTPUT,
+  secretRolesForMap,
+} from "./constants.mjs";
 import { exactMapsError, minimumPermissionShortfall } from "./maps-and-permissions.mjs";
 
 export function parseReusableWorkflowReference(value) {
@@ -105,6 +111,27 @@ export function reusableWorkflowStatus(job, policy, workflow) {
       approved: false,
       reason: `the reviewed reusable workflow must receive role: ${contract.role} as a literal`,
     };
+  }
+  if (contract.roles) {
+    const hasRoleInput = Object.hasOwn(inputs, "role");
+    const secretRoles = secretRolesForMap(secrets, contract.roles);
+    if (hasRoleInput && (typeof inputs.role !== "string" || !contract.roles.has(inputs.role))) {
+      return {
+        isReusable: true,
+        approved: false,
+        reason: `the reviewed reusable workflow must receive role as a literal in ${[...contract.roles].join(", ")}`,
+      };
+    }
+    if (
+      secretRoles.size > 1 ||
+      (secretRoles.size === 1 && (!hasRoleInput || !secretRoles.has(inputs.role)))
+    ) {
+      return {
+        isReusable: true,
+        approved: false,
+        reason: `the reviewed reusable workflow role must match its role-scoped secrets (${[...secretRoles].join(", ")})`,
+      };
+    }
   }
   if (contract.allowedCallerPermissions) {
     const permissionError = exactMapsError(

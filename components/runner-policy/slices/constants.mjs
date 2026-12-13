@@ -108,3 +108,23 @@ export function utcDay(text) {
     ? milliseconds / DAY_MILLISECONDS
     : undefined;
 }
+
+export function roleSecretPrefix(role) {
+  return `${role.toUpperCase().replaceAll("-", "_")}_`;
+}
+
+export function secretRolesForMap(secrets, roles) {
+  const matched = new Set();
+  const roleEntries = [...roles].map((role) => [role, roleSecretPrefix(role)]);
+  for (const [name, expression] of Object.entries(secrets)) {
+    if (typeof expression !== "string") {
+      continue;
+    }
+    for (const [role, prefix] of roleEntries) {
+      if (expression === `\${{ secrets.${prefix}${name} }}`) {
+        matched.add(role);
+      }
+    }
+  }
+  return matched;
+}

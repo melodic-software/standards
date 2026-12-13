@@ -101,7 +101,7 @@
         "required": ["workType", "capabilityTier", "workload", "candidates"],
         "properties": {
           "workType": {
-            "$ref": "https://standards.melodic.software/schemas/v1/domain-enums.schema.json#/$defs/kebabCase"
+            "$ref": "https://standards.melodic.software/schemas/v1/domain-enums.schema.json#/$defs/workType"
           },
           "capabilityTier": {
             "$ref": "https://standards.melodic.software/schemas/v1/domain-enums.schema.json#/$defs/capabilityTier"

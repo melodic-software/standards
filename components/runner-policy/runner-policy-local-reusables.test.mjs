@@ -184,7 +184,7 @@ test("a hosted label removed from the approved set can no longer be the fallback
     policyOverrides: {
       governedReusableRunnerInput: {
         ...BASE_POLICY.governedReusableRunnerInput,
-        default: "ubuntu-slim",
+        default: "ubuntu-22.04",
       },
     },
     workflows: { "ci.yml": HOSTED_WORKFLOW },
