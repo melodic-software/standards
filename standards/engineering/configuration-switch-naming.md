@@ -76,10 +76,10 @@ During transition rollouts, `switches.json` records same-polarity
 `METERED_API_KEYS_ENABLED`) until consumers finish cutting over.
 
 Until the `ci-workflows` cutover lands, its reusable workflows read only the
-legacy names, so setting a canonical name there changes nothing. The live
-controls and their polarity:
+legacy names, so setting a canonical name there changes nothing. The lane,
+cost and review controls and their polarity:
 
-| Live legacy switch | Scope | Unset default | Stops when |
+| Legacy switch | Scope | Unset default | Stops when |
 | --- | --- | --- | --- |
 | `FACTORY_LANES_ENABLED` | Organization | Halted | any value other than `"true"` |
 | `FACTORY_LANES_REPO_ENABLED` | Repository | Allowed (unlike `AUTOMATION_LANES_REPO_ENABLED`) | set to any value other than `"true"` |

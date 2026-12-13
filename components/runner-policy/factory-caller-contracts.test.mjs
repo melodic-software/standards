@@ -486,10 +486,6 @@ test("factory-sweep.yml admits issues:write for proposal promotion and actions:r
       { contents: "write", "id-token": "write", issues: "read", "pull-requests": "write" },
     ],
     [
-      "actions:read for the sweep window without id-token:write",
-      { actions: "read", contents: "write", issues: "write", "pull-requests": "write" },
-    ],
-    [
       "actions:read for the sweep window with id-token:write",
       {
         actions: "read",
@@ -531,6 +527,10 @@ test("factory-sweep.yml admits issues:write for proposal promotion and actions:r
       { checks: "read", contents: "write", issues: "write", "pull-requests": "write" },
     ],
     ["contents:read fails closed", { contents: "read", issues: "write", "pull-requests": "write" }],
+    [
+      "actions:read without id-token:write fails closed",
+      { actions: "read", contents: "write", issues: "write", "pull-requests": "write" },
+    ],
     [
       "actions:read with transitional issues:read fails closed",
       { actions: "read", contents: "write", issues: "read", "pull-requests": "write" },
