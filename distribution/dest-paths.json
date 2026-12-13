@@ -16,7 +16,10 @@
       "docs/conventions/comment-policy.org.yaml",
       "docs/conventions/source-control/commit-convention.yml"
     ],
-    "melodic-software/agent-prompts": ["docs/conventions/comment-policy.org.yaml"],
+    "melodic-software/agent-prompts": [
+      ".github/workflows/pr-check-managed-files-hosted.yml",
+      "docs/conventions/comment-policy.org.yaml"
+    ],
     "melodic-software/azure-iac": [
       ".editorconfig",
       ".gitattributes",

@@ -157,6 +157,7 @@ targets:
   melodic-software/agent-prompts:
     managed:
       - comment-policy
+      - managed-files-guard-caller
   melodic-software/azure-iac:
     managed:
       - comment-policy

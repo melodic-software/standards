@@ -188,7 +188,7 @@ test("factory-pr-pipeline-merge.yml accepts traceparent and rejects retired conf
       "pipeline-outcome": "pass",
       "broker-url": `\${{ vars.LANES_BROKER_URL }}`,
       "broker-audience": `\${{ vars.LANES_BROKER_AUDIENCE }}`,
-      traceparent: "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+      traceparent: "00-0123456789abcdef0123456789abcdef-1111222233334444-01",
     },
     secrets: {},
   };

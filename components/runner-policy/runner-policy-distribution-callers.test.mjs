@@ -19,6 +19,7 @@ const { audit, consumerCarrying, repository } = createTestHarness(test);
 
 const TARGET_VISIBILITY = new Map([
   ["melodic-software/.github", "public"],
+  ["melodic-software/agent-prompts", "public"],
   ["melodic-software/ci-runner", "public"],
   ["melodic-software/ci-workflows", "public"],
   ["melodic-software/claude-code-account-rotation", "public"],
