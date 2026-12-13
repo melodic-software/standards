@@ -37,7 +37,7 @@ Where a prompt is authored follows who it is for and who wins precedence:
 | Reach | Location | Notes |
 |---|---|---|
 | Repo-specific | That repository's `.claude/skills/` | Default for prompts tied to one codebase or its workflows. |
-| Personal cross-repo | `~/.claude/skills/`, symlink-managed via the dotfiles `add-dotfile` flow | For one maintainer's prompts that follow them across repositories; not org policy. |
+| Personal cross-repo | `~/.claude/skills/`, managed as chezmoi source in `melodic-software/dotfiles` | For one maintainer's prompts that follow them across repositories; not org policy. |
 | Org-authoritative | Enterprise skills location | The only tier that wins precedence over personal and project skills. |
 | Org-external reusable | Plugin skills entering the marketplace | Genuinely repo-agnostic prompts meant for consumers outside one repository use the marketplace's normal migration gate, not a parallel catalog in `standards`. |
 

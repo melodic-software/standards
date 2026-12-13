@@ -69,13 +69,13 @@
       "contextWindowTokens": 400000
     },
     {
-      "id": "claude-sonnet-4-6",
+      "id": "claude-sonnet-5-5",
       "provider": "anthropic",
       "capabilityTier": "balanced",
       "openWeights": false,
       "status": "active",
       "supportsWorkloads": ["patch-authoring", "code-review", "high-context-synthesis"],
-      "contextWindowTokens": 200000
+      "contextWindowTokens": 1000000
     },
     {
       "id": "gpt-5",
@@ -96,13 +96,13 @@
       "contextWindowTokens": 1000000
     },
     {
-      "id": "claude-opus-4-6",
+      "id": "claude-opus-5-5",
       "provider": "anthropic",
       "capabilityTier": "frontier",
       "openWeights": false,
       "status": "active",
       "supportsWorkloads": ["security-audit", "deep-reasoning", "patch-authoring"],
-      "contextWindowTokens": 200000
+      "contextWindowTokens": 1000000
     },
     {
       "id": "gpt-5-pro",
@@ -140,67 +140,67 @@
       "workType": "explore",
       "capabilityTier": "balanced",
       "workload": "patch-authoring",
-      "candidates": ["claude-sonnet-4-6", "gpt-5"]
+      "candidates": ["claude-sonnet-5-5", "gpt-5"]
     },
     {
       "workType": "research",
       "capabilityTier": "balanced",
       "workload": "high-context-synthesis",
-      "candidates": ["gemini-2.5-pro", "claude-sonnet-4-6"]
+      "candidates": ["gemini-2.5-pro", "claude-sonnet-5-5"]
     },
     {
       "workType": "implement",
       "capabilityTier": "balanced",
       "workload": "patch-authoring",
-      "candidates": ["claude-sonnet-4-6", "gpt-5"]
+      "candidates": ["claude-sonnet-5-5", "gpt-5"]
     },
     {
       "workType": "review-code",
       "capabilityTier": "balanced",
       "workload": "code-review",
-      "candidates": ["claude-sonnet-4-6", "gpt-5", "gemini-2.5-pro"]
+      "candidates": ["claude-sonnet-5-5", "gpt-5", "gemini-2.5-pro"]
     },
     {
       "workType": "review-security",
       "capabilityTier": "frontier",
       "workload": "security-audit",
-      "candidates": ["claude-opus-4-6", "gpt-5-pro"]
+      "candidates": ["claude-opus-5-5", "gpt-5-pro"]
     },
     {
       "workType": "unblock",
       "capabilityTier": "balanced",
       "workload": "patch-authoring",
-      "candidates": ["claude-sonnet-4-6", "gpt-5"]
+      "candidates": ["claude-sonnet-5-5", "gpt-5"]
     },
     {
       "workType": "simplify",
       "capabilityTier": "balanced",
       "workload": "patch-authoring",
-      "candidates": ["claude-sonnet-4-6", "gpt-5"]
+      "candidates": ["claude-sonnet-5-5", "gpt-5"]
     },
     {
       "workType": "tidy",
       "capabilityTier": "balanced",
       "workload": "patch-authoring",
-      "candidates": ["claude-sonnet-4-6", "gpt-5"]
+      "candidates": ["claude-sonnet-5-5", "gpt-5"]
     },
     {
       "workType": "scan-architecture",
       "capabilityTier": "frontier",
       "workload": "deep-reasoning",
-      "candidates": ["claude-opus-4-6", "gpt-5-pro"]
+      "candidates": ["claude-opus-5-5", "gpt-5-pro"]
     },
     {
       "workType": "mutation-test",
       "capabilityTier": "balanced",
       "workload": "patch-authoring",
-      "candidates": ["claude-sonnet-4-6", "gpt-5"]
+      "candidates": ["claude-sonnet-5-5", "gpt-5"]
     },
     {
       "workType": "analyze-telemetry",
       "capabilityTier": "balanced",
       "workload": "high-context-synthesis",
-      "candidates": ["gemini-2.5-pro", "claude-sonnet-4-6"]
+      "candidates": ["gemini-2.5-pro", "claude-sonnet-5-5"]
     }
   ]
 }
