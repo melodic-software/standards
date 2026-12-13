@@ -14,7 +14,7 @@ Read the matching standard on demand before acting in its domain:
 
 ## Operational invariants
 
-- **Cost and runner boundaries:** Private repositories run CI on self-hosted runners (never bill GitHub-hosted Actions minutes or storage). Keep local git hooks at or under 3 seconds; move heavier checks to CI.
+- **Cost and runner boundaries:** Follow [components/runner-policy/README.md](https://github.com/melodic-software/standards/blob/main/components/runner-policy/README.md) (private repositories default to self-hosted runners to avoid billable GitHub-hosted Actions minutes, while preserving reviewed hosted-execution exceptions and required hosted boundaries for privileged jobs). Keep local git hooks at or under 3 seconds; move heavier checks to CI.
 - **Infrastructure-as-code first:** Manage GitHub repository settings, GitHub Pages, deployment environments, rulesets, labels, and governed Actions variables in [melodic-software/github-iac](https://github.com/melodic-software/github-iac) rather than click-ops changes in repository settings.
 - **GitHub API hygiene:** Inspect merge blockers directly (`mergeStateStatus`, `reviewDecision`, `statusCheckRollup`), prefer GraphQL over REST where supported, and use event-driven waits or timers rather than tight polling loops.
 - **Host isolation:** Keep machine-specific paths, user-home literals, and local host overrides out of shared repositories; edit dotfiles-managed host files only through their source repository worktree rather than rendered files under `~`.
