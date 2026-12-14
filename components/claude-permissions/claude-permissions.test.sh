@@ -67,18 +67,17 @@ assert_none 'allow and withdraw are disjoint' \
   'rows present in both (regrant must delete its tombstone)' "$overlap"
 
 require_rows deny 'missing required restore discard rule' \
-  'Bash(git restore .)' \
-  'Bash(git restore :/)' \
-  'PowerShell(git restore .)' \
-  'PowerShell(git restore :/)' \
+  'Bash(git restore . *)' \
+  'Bash(git restore :/ *)' \
+  'PowerShell(git restore . *)' \
+  'PowerShell(git restore :/ *)' \
   'PowerShell(git * restore .)' \
   'PowerShell(git * restore :/)'
 
 require_rows deny 'missing required --no-verify short-form rule' \
   'Bash(git commit * -n *)' \
   'Bash(git commit * -n)' \
-  'Bash(git commit -n *)' \
-  'Bash(git commit -n)'
+  'Bash(git commit -n *)'
 
 # PowerShell rules match case-insensitively, so a bare `*LEFTHOOK*` row would also deny reading
 # lefthook.yml: https://code.claude.com/docs/en/permissions
@@ -104,8 +103,19 @@ require_rows deny 'missing required double-force worktree rule' \
 require_rows withdraw 'worktree removal is judged by the classifier' \
   'Bash(git worktree remove *)' 'PowerShell(git worktree remove *)'
 
-# Claude's `*` matches any text, so each row becomes a regex: https://code.claude.com/docs/en/permissions
-glob_to_regex() { printf '^%s$' "$(printf '%s' "$1" | sed -e 's/[.[\^$+?(){}|]/\\&/g' -e 's/\*/.*/g')"; }
+# Claude's * matches any text, and a trailing " *" (or ":*") that is the rule's only wildcard also
+# matches the bare command, so each row becomes a regex: https://code.claude.com/docs/en/permissions
+glob_to_regex() {
+  local body="$1" stars bare='' escaped
+  [[ "$body" == *':*' ]] && body="${body%:\*} *"
+  stars="${body//[^*]/}"
+  if [[ ${#stars} -eq 1 && "$body" == *' *' ]]; then
+    body="${body% \*}"
+    bare=1
+  fi
+  escaped="$(printf '%s' "$body" | sed -e 's/[.[\^$+?(){}|]/\\&/g' -e 's/\*/.*/g')"
+  if [[ -n "$bare" ]]; then printf '^%s( .*)?$' "$escaped"; else printf '^%s$' "$escaped"; fi
+}
 while IFS= read -r row; do
   body="${row#*(}"
   re="$(glob_to_regex "${body%)}")"
@@ -137,24 +147,33 @@ forbid_deny_rows 'retired Read deny must not return' \
   'Read(**/.claude.json)' \
   'Read(~/.claude.json)'
 
+for surface in allow deny; do
+  for shell in Bash PowerShell; do
+    table=''
+    while IFS= read -r row; do
+      body="${row#*(}"
+      table+="$row"$'\t'"$(glob_to_regex "${body%)}")"$'\n'
+    done < <(jq -r --arg surface "$surface" --arg shell "$shell(" \
+      '.claudePermissions[$surface][] | select(startswith($shell))' "$config")
+    printf -v "rows_${surface}_${shell}" '%s' "$table"
+  done
+done
+
 # PowerShell rules match case-insensitively: https://code.claude.com/docs/en/permissions
 matching_rows() {
-  local surface="$1" shell="$2" cmd="$3" row body re
-  while IFS= read -r row; do
-    body="${row#*(}"
-    re="$(glob_to_regex "${body%)}")"
-    if [[ "$shell" == PowerShell ]]; then shopt -s nocasematch; fi
-    if [[ "$cmd" =~ $re ]]; then printf '%s\n' "$row"; fi
-    shopt -u nocasematch
-  done < <(jq -r --arg surface "$surface" --arg shell "$shell(" \
-    '.claudePermissions[$surface][] | select(startswith($shell))' "$config")
+  local table="rows_$1_$2" cmd="$3" row re
+  if [[ "$2" == PowerShell ]]; then shopt -s nocasematch; fi
+  while IFS=$'\t' read -r row re; do
+    if [[ -n "$row" && "$cmd" =~ $re ]]; then printf '%s\n' "$row"; fi
+  done <<<"${!table}"
+  shopt -u nocasematch
 }
 
 for shell in Bash PowerShell; do
   for cmd in 'gh pr merge 1 -R melodic-software/x --squash --auto' 'gh pr merge -R melodic-software/x 1 --squash' \
     'gh pr merge 1 --squash --auto -R melodic-software/x' 'gh pr merge 1 -R melodic-software/x -d --squash' \
     'gh pr close 1' 'gh pr ready 1' \
-    'gh pr reopen 1' 'gh pr update-branch 1' 'gh issue develop 1' 'gh run cancel 1' 'gh workflow view ci.yml'; do
+    'gh pr reopen 1' 'gh pr update-branch 1' 'gh run cancel 1' 'gh workflow view ci.yml'; do
     if [[ -n "$(matching_rows allow "$shell" "$cmd")" && -z "$(matching_rows deny "$shell" "$cmd")" ]]; then
       pass "$shell allows: $cmd"
     else
@@ -174,7 +193,9 @@ for shell in Bash PowerShell; do
     fi
   done
   for cmd in 'gh api -X POST repos/o/r/issues' 'gh secret set TOKEN' 'gh ruleset create' \
-    'gh workflow run deploy.yml' 'gh run rerun 1' 'gh release create v1.0.0' 'gh auth status'; do
+    'gh workflow run deploy.yml' 'gh run rerun 1' 'gh release create v1.0.0' 'gh auth status' \
+    'gh issue develop 1' 'git checkout main' 'git checkout HEAD~1 -- notes.md' 'git worktree prune' \
+    'git worktree prune --dry-run' 'pages-publish page.html --visibility public'; do
     rows="$(matching_rows allow "$shell" "$cmd")"
     if [[ -z "$rows" ]]; then
       pass "$shell leaves to the classifier: $cmd"
@@ -183,6 +204,17 @@ for shell in Bash PowerShell; do
     fi
   done
 done
+
+require_rows withdraw 'a retired allow row needs its tombstone' \
+  'Bash(gh issue develop *)' 'Bash(git checkout *)' 'Bash(git pull)' 'Bash(git worktree prune *)' \
+  'Bash(git worktree prune)' 'Bash(pages-publish *)' 'PowerShell(gh issue develop *)' \
+  'PowerShell(git worktree prune *)' 'PowerShell(git worktree prune)'
+# `Bash(git pull *)` also matches a bare `git pull`: https://code.claude.com/docs/en/permissions
+if [[ -n "$(matching_rows allow Bash 'git pull')" ]]; then
+  pass 'Bash allows: git pull'
+else
+  fail 'Bash allows: git pull' 'routine git pull row missing'
+fi
 
 # PowerShell rules match case-insensitively, so a -r row would also deny `-R owner/repo`:
 # https://code.claude.com/docs/en/permissions
@@ -332,6 +364,78 @@ for shell in Bash PowerShell; do
   done
 done
 
+# Row A covers row B when A matches B with B's * held literal; a case-sensitive proof also holds for
+# PowerShell, and a bare Read name equals its **/ form: https://code.claude.com/docs/en/permissions
+# shellcheck disable=SC2016 # a jq program; its $ names are jq variables
+covers_jq='
+def esc: gsub("(?<c>[.\\[\\]\\\\^$+?(){}|])"; "\\\(.c)");
+def norm: if endswith(":*") then .[:-2] + " *" else . end;
+def bare_too: test(" [*]$") and ([scan("[*]")] | length == 1);
+def lang: if bare_too then "^" + (.[:-2] | esc) + "( .*)?$"
+  else "^" + (split("*") | map(esc) | join(".*")) + "$" end;
+def covers($b):
+  norm as $a
+  | ($b | norm) as $b
+  | ($b | split("*") | join([1] | implode)) as $text
+  | ($a | lang) as $re
+  | ($text | startswith($a | split("*")[0] | rtrimstr(" ")))
+    and ($text | test($re))
+    and (($b | bare_too | not) or ($b[:-2] | test($re)));
+def shell_row: capture("^(?<tool>Bash|PowerShell)[(](?<body>.*)[)]$");
+def covered($rows; $deny):
+  . as $row
+  | if test("^Read[(][^/~*!][^/]*(/[*][*])?[)]$") then $deny | index("Read(**/" + $row[5:]) != null
+    else ([shell_row?] | first) as $r
+      | $r != null and any($rows[]; .tool == $r.tool and .body != $r.body and (.body | covers($r.body)))
+    end;
+'
+
+# The harness-config audit checks these rows by exact string, so they stay although a broader row
+# covers each: https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/harness-config/skills/audit/reference/required-permissions.md
+pinned_deny=(
+  'Bash(git push --force)' 'Bash(git push -f)' 'Bash(git reset --hard)'
+  'PowerShell(git push --force)' 'PowerShell(git push -f)' 'Read(.env)' 'Read(.env.*)'
+  'Read(secrets/**)'
+)
+require_rows deny 'the harness-config baseline checks this row by exact string' "${pinned_deny[@]}"
+redundant="$(jq -r --args "$covers_jq"'
+  .claudePermissions.deny as $deny | [$deny[] | shell_row?] as $rows
+  | $deny[] | select(. as $row | $ARGS.positional | index($row) | not) | select(covered($rows; $deny))' \
+  "${pinned_deny[@]}" <"$config")"
+assert_none 'no deny row is covered by another' 'drop these rows' "$redundant"
+
+consolidated_deny=(
+  'Bash(az upgrade)' 'Bash(gh api * DELETE *orgs/*/memberships/*)' 'Bash(gh auth token)'
+  'Bash(gh pr merge -m)' 'Bash(gh pr merge -r)' 'Bash(git add -* --force *)'
+  'Bash(git -C * add -* --force *)' 'Bash(git add -* -f *)' 'Bash(git -C * add -* -f *)'
+  'Bash(git checkout .)' 'Bash(git clean --force)' 'Bash(git clean -f)' 'Bash(git clean -fd)'
+  'Bash(git clean -fdx)' 'Bash(git commit -n)' 'Bash(git restore .)' 'Bash(git restore :/)'
+  'PowerShell(az upgrade)' 'PowerShell(gh auth token)' 'PowerShell(gh pr merge -m)'
+  'PowerShell(git add -* --force *)' 'PowerShell(git add -* -f *)' 'PowerShell(git branch -D)'
+  'PowerShell(git clean --force)' 'PowerShell(git clean -df)' 'PowerShell(git clean -dfx)'
+  'PowerShell(git clean -f)' 'PowerShell(git clean -fd)' 'PowerShell(git clean -fdx)'
+  'PowerShell(git clean -fx)' 'PowerShell(git clean -xdf)' 'PowerShell(git commit -n)'
+  'PowerShell(git reset --hard)' 'PowerShell(git restore .)' 'PowerShell(git restore :/)'
+  'Bash(ruff check * --add-noqa*)' 'Bash(ruff check --add-noqa*)' 'Read(.azure-cli/**)'
+  'Read(secrets.json)'
+)
+forbid_deny_rows 'a broader deny row covers this row' "${consolidated_deny[@]}"
+uncovered="$(jq -r --args "$covers_jq"'
+  .claudePermissions.deny as $deny | [$deny[] | shell_row?] as $rows
+  | $ARGS.positional[] | select(covered($rows; $deny) | not)' "${consolidated_deny[@]}" <"$config")"
+assert_none 'a deny row covers every dropped row' 'nothing covers' "$uncovered"
+for row in "${consolidated_deny[@]}"; do
+  [[ "$row" == Read\(* || "$row" == *'*'* ]] && continue
+  shell="${row%%(*}"
+  cmd="${row#*(}"
+  cmd="${cmd%)}"
+  if [[ -n "$(matching_rows deny "$shell" "$cmd")" ]]; then
+    pass "$shell denies: $cmd"
+  else
+    fail "$shell denies: $cmd" 'no deny row matches the bare command'
+  fi
+done
+
 # Repository sessions without user-scope dotfiles still need the deny floor, so .claude/settings.json
 # mirrors claudePermissions.deny verbatim: https://github.com/melodic-software/standards/issues/1219
 require_rows deny 'missing audited baseline rule' \
@@ -348,9 +452,7 @@ require_rows deny 'missing audited baseline rule' \
   'Bash(git reset --hard *)' \
   'Bash(git reset --hard)' \
   'Bash(git clean -f *)' \
-  'Bash(git clean -f)' \
-  'Bash(git clean -fd *)' \
-  'Bash(git clean -fd)'
+  'Bash(git clean -fd *)'
 
 repo_settings=".claude/settings.json"
 missing_in_repo_settings="$(jq -r --slurpfile floor "$config" '
