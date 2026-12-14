@@ -1,7 +1,7 @@
 # Distribute a PR-body contract rule and automate convention lockstep
 
 - Status: accepted
-- Superseded (partially): Decision 1 was retired on 2026-11-27 by [Revisited 2026-11-27](#revisited-2026-11-27-1128-retire-the-distributed-pr-body-contract-rule); Decisions 2 and 3 stand
+- Superseded (partially): Decision 1 was retired on 2026-11-27 by [Revisited 2026-11-27](#revisited-2026-11-27-1128-retire-the-distributed-pr-body-contract-rule); Decision 2 stands as amended by the later revisits, and Decision 3 stands
 - Date: 2026-09-01
 
 ## Context
