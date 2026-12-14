@@ -216,8 +216,8 @@ else
   fail 'Bash allows: git pull' 'routine git pull row missing'
 fi
 
-# PowerShell rules match case-insensitively, so a -r row would also deny `-R owner/repo`:
-# https://code.claude.com/docs/en/permissions
+# PowerShell rules match case-insensitively, so its -r rows stop at the end or at the next flag; an
+# open -r row would also deny `-R owner/repo`: https://code.claude.com/docs/en/permissions
 require_rows deny 'missing required gh pr review approval rule' \
   'Bash(gh pr review * -a*)' \
   'Bash(gh pr review * -r*)' \
@@ -226,15 +226,19 @@ require_rows deny 'missing required gh pr review approval rule' \
   'Bash(gh pr review -a*)' \
   'Bash(gh pr review -r*)' \
   'PowerShell(gh pr review * -a*)' \
+  'PowerShell(gh pr review * -r -*)' \
+  'PowerShell(gh pr review * -r)' \
   'PowerShell(gh pr review *--approve*)' \
   'PowerShell(gh pr review *--request-changes*)' \
-  'PowerShell(gh pr review -a*)'
+  'PowerShell(gh pr review -a*)' \
+  'PowerShell(gh pr review -r -*)'
 forbid_deny_rows 'PowerShell matches case-insensitively, so a -r row denies -R owner/repo' \
   'PowerShell(gh pr review -r*)' 'PowerShell(gh pr review * -r*)'
 for shell in Bash PowerShell; do
   for cmd in 'gh pr review 12 --approve' 'gh pr review 12 --approve -b "see --comment above"' \
     'gh pr review --approve 12' 'gh pr review 12 -R o/r --request-changes -b x' 'gh pr review 12 -a' \
-    'gh pr review -a 12' 'gh pr review 12 --request-changes --body "x --comment y"'; do
+    'gh pr review -a 12' 'gh pr review 12 --request-changes --body "x --comment y"' 'gh pr review 12 -r -b x' \
+    'gh pr review 12 -b x -r' 'gh pr review -r -b x 12'; do
     if [[ -n "$(matching_rows deny "$shell" "$cmd")" ]]; then
       pass "$shell denies: $cmd"
     else
@@ -250,29 +254,52 @@ for shell in Bash PowerShell; do
     fi
   done
 done
-for cmd in 'gh pr review 12 -r -b x' 'gh pr review -r 12 -b x'; do
-  if [[ -n "$(matching_rows deny Bash "$cmd")" ]]; then
-    pass "Bash denies: $cmd"
-  else
-    fail "Bash denies: $cmd" 'no deny row matches the -r short form'
-  fi
-done
+if [[ -n "$(matching_rows deny Bash 'gh pr review -r 12 -b x')" ]]; then
+  pass 'Bash denies: gh pr review -r 12 -b x'
+else
+  fail 'Bash denies: gh pr review -r 12 -b x' 'no deny row matches the -r short form'
+fi
 
 # Bash rules match the whole command text, so `Bash(git <subcommand> ...)` misses `git -C <dir>
 # <subcommand>` and each deny row needs its -C twin: https://code.claude.com/docs/en/permissions
-missing_twins="$(jq -r '.claudePermissions.deny | . as $deny
+#
+# A sole trailing " *" also matches the bare command and its two-wildcard twin does not, so the row
+# needs a bare twin unless git rejects or ignores that form: https://code.claude.com/docs/en/permissions
+bare_twin_exempt=(
+  'Bash(git add --force *)' 'Bash(git add -f *)' 'Bash(git branch --delete --force *)'
+  'Bash(git branch --delete -f *)' 'Bash(git branch --force --delete *)' 'Bash(git branch --force -d *)'
+  'Bash(git branch -d --force *)' 'Bash(git branch -d -f *)' 'Bash(git branch -df *)'
+  'Bash(git branch -f --delete *)' 'Bash(git branch -f -d *)' 'Bash(git branch -fd *)'
+  'Bash(git checkout -- *)' 'Bash(git checkout -B *)' 'Bash(git push --delete *)' 'Bash(git push -d *)'
+  'Bash(git switch --discard-changes *)' 'Bash(git switch --force *)' 'Bash(git switch -C *)'
+  'Bash(git switch -f *)' 'Bash(git worktree add -B *)'
+)
+missing_twins="$(jq -r --args '.claudePermissions.deny | . as $deny
   | .[] | select(test("^Bash\\(git [a-z][a-z-]*"))
-  | sub("^Bash\\(git "; "Bash(git -C * ") | select(. as $t | $deny | index($t) | not)' "$config")"
+  | sub("^Bash\\(git "; "Bash(git -C * ") as $twin
+  | $twin, (select(test("^[^*]* [*][)]$") and (. as $row | $ARGS.positional | index($row) | not))
+    | $twin | sub(" [*][)]$"; ")"))
+  | select(. as $t | $deny | index($t) | not)' "${bare_twin_exempt[@]}" <"$config")"
 assert_none 'every Bash git deny row has its git -C twin' 'add these rows' "$missing_twins"
 c_allows="$(jq -r '[.claudePermissions.allow[] | select(startswith("Bash(git -C "))] | join("\n")' "$config")"
 assert_none 'allow has no git -C rows' 'its * spans git global options' "$c_allows"
 for cmd in 'git -C /repo worktree add -B b /tmp/wt' 'git -C /repo push --force origin b' \
   'git -C /repo -c core.hooksPath=/dev/null commit -m x' 'git -C /repo -c core.sshCommand=x fetch origin' \
-  'git -C /repo --config-env=core.sshCommand=E push origin b' 'git -C /repo --exec-path=/tmp/x pull'; do
+  'git -C /repo --config-env=core.sshCommand=E push origin b' 'git -C /repo --exec-path=/tmp/x pull' \
+  'git -C /repo checkout .' 'git -C /repo checkout -f' 'git -C /repo checkout --force' 'git -C /repo clean -f' \
+  'git -C /repo clean --force' 'git -C /repo clean -fd' 'git -C /repo clean -fdx' 'git -C /repo commit -n' \
+  'git -C /repo fetch -f' 'git -C /repo pull -f' 'git -C /repo restore .' 'git -C /repo restore :/'; do
   if [[ -n "$(matching_rows deny Bash "$cmd")" ]]; then
     pass "Bash denies: $cmd"
   else
     fail "Bash denies: $cmd" 'no deny row matches the -C form'
+  fi
+done
+for cmd in 'git -C /repo checkout -f' 'git -C /repo checkout --force' 'git -C /repo fetch -f' 'git -C /repo pull -f'; do
+  if [[ -n "$(matching_rows deny PowerShell "$cmd")" ]]; then
+    pass "PowerShell denies: $cmd"
+  else
+    fail "PowerShell denies: $cmd" 'no deny row matches the -C form'
   fi
 done
 # A `*` matches any text, so a `*` before a flag also matches other commands' flags and paths that
