@@ -12,7 +12,7 @@ How a review-comment thread closes once its finding is addressed. Severity label
 
   > Fixed in `a1b2c3d`
 
-  The SHA is the evidence: it lets the reviewer, human or bot, re-diff exactly the change that addresses the finding without re-reading the whole PR. Reply only after the fix commit is pushed and visible on the remote; a reply that promises a fix that has not landed yet is not this pattern. **Critical** when a finding is treated as addressed but no reply cites a commit: the thread still reads open from the reviewer's side even though the code shipped.
+  The SHA is the evidence: it lets the reviewer, human or bot, re-diff exactly the change that addresses the finding without re-reading the whole PR. Reply only after the fix commit is pushed and visible on the remote; a reply that promises a fix that has not landed yet is not this pattern. **Important** when a finding is treated as addressed but no reply cites a commit: the thread still reads open from the reviewer's side even though the code shipped.
 
 ## Resolve conditionally, never on someone else's behalf
 
