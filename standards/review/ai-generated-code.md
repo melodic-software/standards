@@ -7,7 +7,7 @@ AI-generated code has specific, empirically measured failure modes that warrant 
 Each figure carries its source and date; these decay, so re-verify against current reports before citing them.
 
 - **Roughly 1.7x more issues per pull request** than human-only code. AI-co-authored PRs averaged 10.83 findings versus 6.45 for human-only (470 PRs; CodeRabbit, Dec 2025). The widest gaps were in performance, readability, security, and error-handling.
-- **About 45% of AI-generated samples failed security tests**, each introducing a common vulnerability class, across 100+ models and four languages (Veracode, July 2025). Security performance did not improve with model size. That is a structural limitation, not one a larger model resolves.
+- **About 45% of AI-generated samples failed security tests**, each introducing a common vulnerability class, across 100+ models and four languages (Veracode, July 2025). As of that July 2025 report, security performance did not improve with model size.
 
 ## Generation-artifact smells
 
