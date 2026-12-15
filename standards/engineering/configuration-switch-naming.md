@@ -28,9 +28,10 @@ owns names in general; this file owns only on/off switches.
   declares `activationValue: "true"`: any other value (`"1"`, `"yes"`, empty, or
   unset) leaves the switch in its `unsetState` (`disabled` for fail-closed
   `*_ENABLED` brakes, `enabled` for default-on `*_DISABLED` opt-outs and circuit
-  breakers). Readers differ on case. Shell and script code compares exactly, so
-  `"True"` doesn't activate a switch there. Workflow expressions such as
-  `vars.NAME == 'true'` [ignore case](https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#operators),
+  breakers). Readers of the canonical switches differ on case. Shell and script
+  code compares exactly, so `"True"` doesn't activate one there. Workflow
+  expressions such as `vars.NAME == 'true'`
+  [ignore case](https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#operators),
   so there it does. New switches never take `0` and `1`, `yes` and `no`, or
   presence alone.
 - **Only the organization defines its safety brakes and cost gates.** They cannot

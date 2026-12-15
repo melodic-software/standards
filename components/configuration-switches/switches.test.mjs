@@ -160,11 +160,11 @@ test("validateSwitchesManifest enforces polarity, inverted aliases, canonical co
   ];
   assert.throws(() => validateSwitchesManifest(selfScopeOverride), /overrideScopes/u);
 
-  const orgBrakeRepoOverride = structuredClone(base);
-  orgBrakeRepoOverride.switches.find(
-    (item) => item.name === "METERED_API_KEYS_ENABLED",
-  ).overrideScopes = ["repository"];
-  assert.throws(() => validateSwitchesManifest(orgBrakeRepoOverride), /only by the organization/u);
+  for (const name of ["AUTOMATION_LANES_ENABLED", "METERED_API_KEYS_ENABLED"]) {
+    const orgOnlyOverride = structuredClone(base);
+    orgOnlyOverride.switches.find((item) => item.name === name).overrideScopes = ["repository"];
+    assert.throws(() => validateSwitchesManifest(orgOnlyOverride), /only by the organization/u);
+  }
 });
 
 test("switches.mjs CLI supports --root and fails cleanly on missing option arguments", () => {
