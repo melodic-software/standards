@@ -29,9 +29,10 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-    uses: melodic-software/ci-workflows/.github/workflows/factory-checks.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/run-checks.yml@main
     with:
       runner: ubuntu-24.04
+      config-path: automation.json
       timeout-minutes: 15
       typos: false
       gitleaks: false
@@ -39,16 +40,26 @@ jobs:
       markdown: false
       shellcheck: false
       actionlint: false
+      exec-bit: true
+      machine-specific-paths: true
+      machine-specific-paths-exclude: ":(exclude)components/path-detection/**"
+      eol-renormalize: true
+      comment-hygiene: true
+      comment-hygiene-exclude: ":(exclude)components/*/fixtures/bad/**"
+      comment-lint: true
       lychee-offline: false
+      check-jsonschema: true
+      check-jsonschema-files: .github/dependabot.yml
+      check-jsonschema-builtin-schema: vendor.dependabot
       max-file-lines: false
-      factory-ratchets: false
+      policy-ratchets: true
       osv-scanner: false
       biome: false
       ruff: false
+      golangci: false
       knip: false
       vulture: false
-      machine-specific-paths-exclude: ":(exclude)components/path-detection/**"
-      comment-hygiene-exclude: ":(exclude)components/*/fixtures/bad/**"
+      ast-grep: false
       filters: |
         lefthook:
           .github/workflows/pr-require-checks.yml
@@ -589,69 +600,49 @@ jobs:
             components/concurrency-policy/package-lock.json
             components/dependabot-policy/package-lock.json
             components/pr-convention-policy/package-lock.json
+      - name: Validate automation configuration schema
+        if: ${{ !cancelled() }}
+        uses: melodic-software/ci-workflows/.github/actions/check-jsonschema@main
+        with:
+          files: automation.json
+          schemafile: https://raw.githubusercontent.com/melodic-software/ci-workflows/main/schemas/v1/automation.schema.json
       - name: Install policy dependencies
         if: ${{ !cancelled() }}
         run: |
           npm ci --no-audit --no-fund
-          npm ci --prefix components/runner-policy --ignore-scripts --no-audit --no-fund
-          npm ci --prefix components/concurrency-policy --ignore-scripts --no-audit --no-fund
-          npm ci --prefix components/dependabot-policy --ignore-scripts --no-audit --no-fund
-          npm ci --prefix components/pr-convention-policy --ignore-scripts --no-audit --no-fund
+          for pkg in runner-policy concurrency-policy dependabot-policy pr-convention-policy; do
+            npm ci --prefix "components/$pkg" --ignore-scripts --no-audit --no-fund
+          done
       - name: Test runner policy
         if: ${{ !cancelled() }}
-        run: npm run test:runner-policy
-      - name: Enforce runner policy on standards
-        if: ${{ !cancelled() }}
-        run: npm run lint:runner-policy
         env:
           CI_REPOSITORY_VISIBILITY: ${{ github.event.repository.visibility }}
-      - name: Test concurrency policy
-        if: ${{ !cancelled() }}
-        run: npm run test:concurrency-policy
-      - name: Enforce concurrency policy on standards
-        if: ${{ !cancelled() }}
-        run: npm run lint:concurrency-policy
-      - name: Test dependabot policy
-        if: ${{ !cancelled() }}
-        run: npm run test:dependabot-policy
-      - name: Enforce dependabot policy on standards
-        if: ${{ !cancelled() }}
-        run: npm run lint:dependabot-policy
-      - name: Enforce the auto-merge allowlist lockstep with ci-workflows
+        run: npm run test:runner-policy && npm run lint:runner-policy
+      - name: Test concurrency, dependabot, and PR convention policies
         if: ${{ !cancelled() }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: npm run lint:dependabot-automerge-lockstep
-      - name: Test pr-convention policy
+        run: |
+          npm run test:concurrency-policy && npm run lint:concurrency-policy
+          npm run test:dependabot-policy && npm run lint:dependabot-policy
+          npm run lint:dependabot-automerge-lockstep
+          npm run test:pr-convention-policy && npm run lint:pr-convention-policy
+      - name: Test issue forms, contract docs, bidi unicode, and repo contracts
         if: ${{ !cancelled() }}
-        run: npm run test:pr-convention-policy
-      - name: Enforce pr-convention policy sample
+        run: |
+          npm run test:issue-forms && npm run lint:issue-forms
+          npm run test:contract-docs && npm run lint:contract-docs
+          npm run test:bidi-unicode && npm run lint:bidi-unicode
+          npm run test:automation-glossary && npm run lint:automation-glossary
+          npm run test:repo-contracts && npm run lint:repo-contracts
+      - name: Test ratchets, magic IDs, context budgets, and literal bans
         if: ${{ !cancelled() }}
-        run: npm run lint:pr-convention-policy
-      - name: Test and enforce issue-body contract forms
-        if: ${{ !cancelled() }}
-        run: npm run test:issue-forms && npm run lint:issue-forms
-      - name: Test and enforce PR and issue contract docs
-        if: ${{ !cancelled() }}
-        run: npm run test:contract-docs && npm run lint:contract-docs
-      - name: Test and enforce bidirectional unicode scanner
-        if: ${{ !cancelled() }}
-        run: npm run test:bidi-unicode && npm run lint:bidi-unicode
-      - name: Test automation glossary and repo contracts
-        if: ${{ !cancelled() }}
-        run: npm run test:automation-glossary && npm run lint:automation-glossary && npm run test:repo-contracts && npm run lint:repo-contracts
-      - name: Test and observe inline run budget
-        if: ${{ !cancelled() }}
-        run: npm run test:inline-run-budget && npm run lint:inline-run-budget
-      - name: Test and observe no-magic-ids scanner
-        if: ${{ !cancelled() }}
-        run: npm run test:no-magic-ids && npm run lint:no-magic-ids
-      - name: Test and enforce context budgets
-        if: ${{ !cancelled() }}
-        run: npm run test:context-budget && npm run lint:context-budget
-      - name: Test and enforce literal-ban policy
-        if: ${{ !cancelled() }}
-        run: npm run test:literal-ban-policy && npm run lint:literal-ban-policy && npm run test:catalogs && npm run lint:catalogs
+        run: |
+          npm run test:inline-run-budget && npm run lint:inline-run-budget
+          npm run test:no-magic-ids && npm run lint:no-magic-ids
+          npm run test:context-budget && npm run lint:context-budget
+          npm run test:literal-ban-policy && npm run lint:literal-ban-policy
+          npm run test:catalogs && npm run lint:catalogs
       - name: Test and enforce max-file-lines policy
         if: ${{ !cancelled() }}
         env:

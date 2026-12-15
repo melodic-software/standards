@@ -32,6 +32,7 @@ function capabilityWorkflow({ name, permissions, inputs, secrets }) {
   const secretLines = Object.entries(secrets)
     .map(([key, value]) => `      ${key}: ${value}`)
     .join("\n");
+  const secretBlock = secretLines.length > 0 ? `\n    secrets:\n${secretLines}` : "";
   return `name: Call Capability
 on: pull_request
 permissions: {}
@@ -42,9 +43,7 @@ jobs:
     permissions:
 ${permLines}
     with:
-${inputLines}
-    secrets:
-${secretLines}
+${inputLines}${secretBlock}
 `;
 }
 
@@ -237,6 +236,7 @@ test("all 11 AI capabilities admit role OAuth+fallback and AGENT_CREDENTIAL via 
   };
   for (const [role, prefix] of [
     ["automations", "AUTOMATIONS"],
+    ["evals", "EVALS"],
     ["issue-lane", "ISSUE_LANE"],
     ["reviews", "REVIEWS"],
   ]) {
@@ -251,6 +251,9 @@ test("all 11 AI capabilities admit role OAuth+fallback and AGENT_CREDENTIAL via 
           "capability-tier": "balanced",
           harness: "codex-cli",
           effort: "high",
+          "cli-version": "latest",
+          tools: "Bash\nRead",
+          "trusted-prompts-only": true,
           "prompt-file": "prompts/implement.md",
           "json-schema-file": "schemas/run-result.json",
           "export-patch": true,
@@ -262,6 +265,47 @@ test("all 11 AI capabilities admit role OAuth+fallback and AGENT_CREDENTIAL via 
       [],
     );
   }
+
+  for (const [evalSecretKey, evalSecretValue] of [
+    ["CLAUDE_API_KEY", `\${{ secrets.EVALS_CLAUDE_API_KEY }}`],
+    ["CLAUDE_CODE_OAUTH_TOKEN", `\${{ secrets.EVALS_CLAUDE_CODE_OAUTH_TOKEN }}`],
+  ]) {
+    assert.deepEqual(
+      await auditLiveCaller({
+        name: "run-agent-stage.yml",
+        permissions: stagePerms,
+        inputs: {
+          "agent-runner": "melodic-codex-ubuntu-24.04-x64",
+          "control-runner": "melodic-ubuntu-24.04-x64",
+          stage: "evals",
+          "cli-version": "latest",
+          tools: "Bash\nRead",
+          "trusted-prompts-only": true,
+          "config-path": "automation.json",
+          role: "evals",
+        },
+        secrets: { [evalSecretKey]: evalSecretValue },
+      }),
+      [],
+      `evals role should accept ${evalSecretKey} leg`,
+    );
+  }
+
+  assert.deepEqual(
+    await auditLiveCaller({
+      name: "verify-trigger.yml",
+      permissions: { actions: "read", contents: "read", issues: "read" },
+      inputs: {
+        runner: "melodic-ubuntu-24.04-x64",
+        "pr-number": "42",
+        "require-pr": "true",
+        "require-kind": "human",
+        "config-path": "automation.json",
+      },
+      secrets: {},
+    }),
+    [],
+  );
 
   for (const badStageCase of [
     {
