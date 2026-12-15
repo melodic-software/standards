@@ -119,7 +119,7 @@ test("committed switches.json conforms to switches.schema.json with domain-enums
   assert.equal(validate(schemaWrongAliasPolarity), false);
 });
 
-test("validateSwitchesManifest enforces polarity, inverted aliases, canonical collisions, and Org-over-Repo precedence", async () => {
+test("validateSwitchesManifest enforces polarity, inverted aliases, canonical collisions, and no overrideScopes on organization-only switches", async () => {
   const base = JSON.parse(await readFile(DEFAULT_SWITCHES_PATH, "utf8"));
 
   const failOpen = structuredClone(base);
@@ -164,7 +164,7 @@ test("validateSwitchesManifest enforces polarity, inverted aliases, canonical co
   orgBrakeRepoOverride.switches.find(
     (item) => item.name === "METERED_API_KEYS_ENABLED",
   ).overrideScopes = ["repository"];
-  assert.throws(() => validateSwitchesManifest(orgBrakeRepoOverride), /Org-over-Repo|override/u);
+  assert.throws(() => validateSwitchesManifest(orgBrakeRepoOverride), /only by the organization/u);
 });
 
 test("switches.mjs CLI supports --root and fails cleanly on missing option arguments", () => {

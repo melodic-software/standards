@@ -13,22 +13,26 @@ owns names in general; this file owns only on/off switches.
   and a missing variable never turns the behavior off by accident. Stage opt-outs
   (`PR_REVIEW_DISABLED`, `SECURITY_REVIEW_DISABLED`) and per-provider circuit
   breakers (`ANTHROPIC_PROVIDER_DISABLED`, `OPENAI_PROVIDER_DISABLED`,
-  `GOOGLE_PROVIDER_DISABLED`) follow this rule.
+  `GOOGLE_PROVIDER_DISABLED`) follow this rule. The one exception is
+  `CLAUDE_EVALS_DISABLED` in `claude-code-plugins`: its eval workflows run only
+  while it is `"false"`, so unset means evals are stopped.
 - **A switch that turns on a default-off or fail-closed behavior is named `<THING>_ENABLED`.**
-  Unset, empty, or any value other than exact lowercase `"true"` means off, so
-  the name and fail-closed `$0`-spend defaults agree without an exception. Safety
-  brakes (`AUTOMATION_LANES_ENABLED`, `AUTOMATION_LANES_REPO_ENABLED`), metered
+  Unset, empty, or any value other than `"true"` means off, so the name and
+  fail-closed `$0`-spend defaults agree without an exception. Safety brakes
+  (`AUTOMATION_LANES_ENABLED`, `AUTOMATION_LANES_REPO_ENABLED`), metered
   API key cost gates (`METERED_API_KEYS_ENABLED` — fail-closed `$0` default
   spend across all paid provider API keys; never use `_DISABLED` for
   pay-per-token API credits), and local runner opt-ins
   (`LOCAL_CODEX_RUNNER_ENABLED`, `LOCAL_GEMINI_RUNNER_ENABLED`) follow this rule.
-- **Values use exact lowercase `"true"` (and `"false"` to stay off).** Every
-  canonical switch declares `activationValue: "true"`: read the value by exact
-  comparison against `"true"`; any other value (`"True"`, `"1"`, `"yes"`, empty,
-  or unset) leaves the switch in its `unsetState` (`disabled` for fail-closed
+- **Set values as exact lowercase `"true"` or `"false"`.** Every canonical switch
+  declares `activationValue: "true"`: any other value (`"1"`, `"yes"`, empty, or
+  unset) leaves the switch in its `unsetState` (`disabled` for fail-closed
   `*_ENABLED` brakes, `enabled` for default-on `*_DISABLED` opt-outs and circuit
-  breakers). New switches never take `0` and `1`, `yes` and `no`, or presence
-  alone.
+  breakers). Readers differ on case. Shell and script code compares exactly, so
+  `"True"` doesn't activate a switch there. Workflow expressions such as
+  `vars.NAME == 'true'` [ignore case](https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#operators),
+  so there it does. New switches never take `0` and `1`, `yes` and `no`, or
+  presence alone.
 - **Only the organization defines its safety brakes and cost gates.** They cannot
   declare repository overrides: no repository may define a variable named
   `AUTOMATION_LANES_ENABLED` or `METERED_API_KEYS_ENABLED`, because GitHub would
