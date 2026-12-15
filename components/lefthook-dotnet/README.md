@@ -36,17 +36,20 @@ files, and spawns `dotnet` without a shell so workspace and staged-path spaces
 or shell metacharacters remain argument data. It runs the equivalent of `dotnet
 format whitespace --folder <workspace directory> --verify-no-changes --include
 <files>`, passing each staged file under the workspace's directory relative to
-that directory. Staged files outside it are not checked. A staged file whose
-extension is not lower-case `.cs` is an error, because folder mode ignores it.
+that directory. It does not check staged files outside that directory, and
+names them in its output. A staged file whose extension is not lower-case
+`.cs` is an error, because folder mode ignores it.
 
-Folder mode applies `.editorconfig`, nested files included, without restoring
-or loading the MSBuild workspace, which is the slow part of a workspace-mode
-run. Because it never loads the project:
+Folder mode applies `.editorconfig`, nested files included, without loading the
+MSBuild workspace, which is the slow part of a workspace-mode run. Because it
+never loads the project:
 
 - It treats every `#if` symbol the file does not define itself as undefined.
   That includes `DEBUG` and the SDK's own symbols, such as
   `NET11_0_OR_GREATER`. It skips code that needs the symbol and checks the
   `#else` or `#if !SYMBOL` side instead.
+- It ignores C# formatting options in a `.globalconfig` file. Put them in
+  `.editorconfig`.
 - It checks staged files that no project compiles.
 
 Run `dotnet format whitespace <workspace> --verify-no-changes` in CI as the

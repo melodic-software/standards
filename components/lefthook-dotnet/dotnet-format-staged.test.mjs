@@ -307,14 +307,36 @@ test("rejects a staged extension that folder mode would silently ignore", async 
   );
 });
 
-test("says so when every staged file is outside the workspace directory", async (context) => {
+const needsLinks = { skip: process.platform === "win32" };
+
+test("rejects a link whose own name folder mode would silently ignore", needsLinks, async () => {
+  const root = await fixture();
+  await symlink("Program.cs", path.join(root, "src", "Link.CS"));
+  assert.throws(
+    () =>
+      buildDotnetInvocation({
+        root,
+        workspace: "Repository.sln",
+        files: ["src/Link.CS"],
+      }),
+    /must name an existing \.cs source file/,
+  );
+});
+
+test("names every staged file it leaves unchecked outside the workspace directory", async (context) => {
   const root = await fixture();
   await writeConfig(root, { schemaVersion: 1, workspace: "src/Application.csproj" });
   await writeFile(path.join(root, "Outside.cs"), "namespace Example;\n");
   const report = context.mock.method(process.stderr, "write", () => true);
-  const spawn = () => ({ status: 1 });
-  assert.equal(runDotnetFormat({ root, files: ["Outside.cs"], spawn }), 0);
-  assert.match(String(report.mock.calls[0]?.arguments[0]), /no staged file to check/);
+  const run = (...files) => runDotnetFormat({ root, files, spawn: () => ({ status: 1 }) });
+  const printed = () => report.mock.calls.map((call) => String(call.arguments[0]));
+
+  assert.equal(run("src/Program.cs"), 1);
+  assert.deepEqual(printed(), []);
+  assert.equal(run("src/Program.cs", "Outside.cs"), 1);
+  assert.equal(run("Outside.cs"), 0);
+  const line = "dotnet-format: not checked, outside the workspace directory: Outside.cs\n";
+  assert.deepEqual(printed(), [line, line]);
 });
 
 test("fails closed when the workspace is absent or not an explicit supported file", async () => {
