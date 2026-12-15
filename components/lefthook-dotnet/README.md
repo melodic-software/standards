@@ -35,9 +35,18 @@ drive-relative, UNC, and cross-volume Windows paths, ignores deleted staged
 files, normalizes existing C# paths relative to the repository root, and spawns
 `dotnet` without a shell so workspace and staged-path spaces or shell
 metacharacters remain argument data. It runs the equivalent of `dotnet format
-whitespace <workspace> --verify-no-changes --include <files>`, adding
-`--no-restore` when every project referenced by the workspace already has
-`obj/project.assets.json`.
+whitespace --folder <workspace directory> --verify-no-changes --include
+<files>`, passing only staged files under the workspace's directory, relative
+to it.
+
+Folder mode reads `.editorconfig` without restoring or loading the MSBuild
+workspace, which keeps the job under the 3 s limit on local hook jobs. On
+`claude-code-account-rotation` (350 C# files), workspace mode took 3.2 to 4.9 s
+for one staged file and 3.8 to 10.0 s for all 350, and one commit recorded
+14.47 s; folder mode took 1.5 to 2.4 s for one file and 2.0 to 2.5 s for all
+350. Folder mode does not see project properties such as `DefineConstants` or
+`Compile Remove`, so keep `dotnet format whitespace <workspace>
+--verify-no-changes` in CI as the authoritative check.
 
 The containment checks use Node's platform-specific and `path.win32` semantics,
 including the documented per-drive behavior and UNC handling in the

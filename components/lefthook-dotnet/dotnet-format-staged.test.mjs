@@ -139,10 +139,11 @@ test("pinned Lefthook validates, dumps, and runs the production config contract"
   });
   assert.deepEqual(JSON.parse(await readFile(path.join(root, "dotnet-args.json"), "utf8")), [
     "whitespace",
-    workspace,
+    "--folder",
+    "src",
     "--verify-no-changes",
     "--include",
-    "src/Program.cs",
+    "Program.cs",
   ]);
 });
 
@@ -207,7 +208,7 @@ test("configured unsafe workspaces fail before dotnet is spawned", async () => {
   }
 });
 
-test("builds one explicit-workspace invocation with normalized staged paths", async () => {
+test("builds one folder-mode invocation rooted at the workspace directory", async () => {
   const root = await fixture();
   const invocation = buildDotnetInvocation({
     root,
@@ -218,7 +219,8 @@ test("builds one explicit-workspace invocation with normalized staged paths", as
   assert.deepEqual(invocation.args, [
     "format",
     "whitespace",
-    "Repository.sln",
+    "--folder",
+    ".",
     "--verify-no-changes",
     "--include",
     "src/Program.cs",
@@ -227,59 +229,47 @@ test("builds one explicit-workspace invocation with normalized staged paths", as
   assert.equal(invocation.skip, false);
 });
 
-test("passes --no-restore only when all referenced projects have obj/project.assets.json", async () => {
+test("includes only staged files under the workspace directory, relative to it", async () => {
   const root = await fixture();
-  await writeFile(
-    path.join(root, "Repository.sln"),
-    'Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Application", "src\\Application.csproj", "{11111111-1111-1111-1111-111111111111}"\nEndProject\n',
-  );
-  await writeFile(
-    path.join(root, "Repository.slnx"),
-    '<Solution>\n  <Project Path="src/Application.csproj" />\n  <Project Path="tests/Tests.csproj" />\n</Solution>\n',
-  );
   await mkdir(path.join(root, "tests"), { recursive: true });
-  await writeFile(path.join(root, "tests", "Tests.csproj"), "<Project />\n");
+  await writeFile(path.join(root, "tests", "Tests.cs"), "namespace Example;\n");
 
-  await mkdir(path.join(root, "src", "obj"), { recursive: true });
-  await writeFile(path.join(root, "src", "obj", "project.assets.json"), "{}\n");
-
-  const slnRestored = buildDotnetInvocation({
+  const nested = buildDotnetInvocation({
     root,
-    workspace: "Repository.sln",
-    files: ["src/Program.cs"],
+    workspace: "src/Application.csproj",
+    files: ["src/Program.cs", "tests/Tests.cs"],
   });
-  assert.deepEqual(slnRestored.args, [
+  assert.deepEqual(nested.args, [
     "format",
     "whitespace",
-    "Repository.sln",
+    "--folder",
+    "src",
     "--verify-no-changes",
-    "--no-restore",
     "--include",
-    "src/Program.cs",
+    "Program.cs",
   ]);
+  assert.equal(nested.skip, false);
 
-  const slnxPartial = buildDotnetInvocation({
+  const outsideOnly = buildDotnetInvocation({
     root,
-    workspace: "Repository.slnx",
-    files: ["src/Program.cs"],
+    workspace: "src/Application.csproj",
+    files: ["tests/Tests.cs"],
   });
-  assert.ok(!slnxPartial.args.includes("--no-restore"));
+  assert.equal(outsideOnly.skip, true);
+});
 
-  await mkdir(path.join(root, "tests", "obj"), { recursive: true });
-  await writeFile(path.join(root, "tests", "obj", "project.assets.json"), "{}\n");
-  const slnxRestored = buildDotnetInvocation({
-    root,
-    workspace: "Repository.slnx",
-    files: ["src/Program.cs"],
-  });
-  assert.ok(slnxRestored.args.includes("--no-restore"));
-
-  const csprojRestored = buildDotnetInvocation({
+test("never restores or loads the MSBuild workspace", async () => {
+  const root = await fixture();
+  await mkdir(path.join(root, "src", "obj"), { recursive: true });
+  await writeFile(path.join(root, "src", "obj", "project.assets.json"), "{}\n");
+  const invocation = buildDotnetInvocation({
     root,
     workspace: "src/Application.csproj",
     files: ["src/Program.cs"],
   });
-  assert.ok(csprojRestored.args.includes("--no-restore"));
+  assert.ok(!invocation.args.includes("--no-restore"));
+  assert.ok(!invocation.args.includes("Application.csproj"));
+  assert.ok(!invocation.args.includes("src/Application.csproj"));
 });
 
 test("fails closed when the workspace is absent or not an explicit supported file", async () => {

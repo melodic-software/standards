@@ -122,35 +122,6 @@ export function loadDotnetFormatConfig({ root = process.cwd() } = {}) {
   return { schemaVersion: 1, workspace: validateWorkspaceValue(value.workspace) };
 }
 
-function workspaceProjectPaths(workspaceRealPath) {
-  const ext = path.extname(workspaceRealPath).toLowerCase();
-  const baseDir = path.dirname(workspaceRealPath);
-  if (ext === ".csproj") {
-    return [workspaceRealPath];
-  }
-  const source = readFileSync(workspaceRealPath, "utf8");
-  const pattern =
-    ext === ".slnx"
-      ? /<Project\b[^>]*\bPath="([^"]+\.(?:cs|fs|vb)proj)"/giu
-      : /^Project\([^)]*\)\s*=\s*"[^"]*",\s*"([^"]+\.(?:cs|fs|vb)proj)"/gimu;
-  const projects = [];
-  for (const match of source.matchAll(pattern)) {
-    const rel = match[1].replaceAll("\\", "/");
-    projects.push(path.resolve(baseDir, rel));
-  }
-  return projects;
-}
-
-function workspaceHasRestoredAssets(workspaceRealPath) {
-  const projects = workspaceProjectPaths(workspaceRealPath);
-  return (
-    projects.length > 0 &&
-    projects.every((projectPath) =>
-      existsSync(path.join(path.dirname(projectPath), "obj", "project.assets.json")),
-    )
-  );
-}
-
 export function buildDotnetInvocation({ root = process.cwd(), workspace, files = [] } = {}) {
   const resolvedRoot = realpathSync(root);
   const workspaceValue = validateWorkspaceValue(workspace);
@@ -166,6 +137,7 @@ export function buildDotnetInvocation({ root = process.cwd(), workspace, files =
     throw new Error(`workspace must name a .sln, .slnx, or .csproj file: ${workspaceValue}`);
   }
 
+  const workspaceDir = path.dirname(resolvedWorkspace);
   const includedFiles = new Set();
   for (const file of files) {
     const resolved = resolveRepositoryPath(resolvedRoot, file, "staged file");
@@ -179,19 +151,19 @@ export function buildDotnetInvocation({ root = process.cwd(), workspace, files =
     if (!statSync(fileRealPath).isFile() || path.extname(fileRealPath).toLowerCase() !== ".cs") {
       throw new Error(`staged file must name an existing C# source file: ${file}`);
     }
-    includedFiles.add(portableRelative(resolvedRoot, resolved));
+    if (isInside(workspaceDir, resolved)) {
+      includedFiles.add(portableRelative(workspaceDir, resolved));
+    }
   }
-
-  const hasRestoredAssets = workspaceHasRestoredAssets(workspaceRealPath);
 
   return {
     command: "dotnet",
     args: [
       "format",
       "whitespace",
-      portableRelative(resolvedRoot, resolvedWorkspace),
+      "--folder",
+      portableRelative(resolvedRoot, workspaceDir) || ".",
       "--verify-no-changes",
-      ...(hasRestoredAssets ? ["--no-restore"] : []),
       ...(includedFiles.size > 0 ? ["--include", ...includedFiles] : []),
     ],
     cwd: resolvedRoot,
