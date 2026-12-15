@@ -567,12 +567,6 @@ test("live canonical workflow contracts admit expected callers and reject missin
       secrets: {},
     },
     {
-      name: "maintenance-repin-actions-lock.yml",
-      permissions: { contents: "read" },
-      with: { runner: "ubuntu-24.04", "app-client-id": "12345", branch: "main", "dry-run": false },
-      secrets: { MELODIC_PRIVATE_KEY: `\${{ secrets.MELODIC_PRIVATE_KEY }}` },
-    },
-    {
       name: "maintenance-sync-standards.yml",
       permissions: { contents: "read" },
       with: { runner: "ubuntu-24.04", "dry-run": false },
