@@ -1,11 +1,6 @@
 {
   "$schema": "../components/max-file-lines/repository-config.schema.json",
   "schemaVersion": 1,
-  "excludeGlobs": [
-    {
-      "glob": "components/runner-policy/policy.json",
-      "reason": "Temporary expand-phase bridge until Wave 3 (2026-12-31) deletes legacy factory-* contracts (~465 lines), returning policy.json below 1000 lines."
-    }
-  ],
+  "excludeGlobs": [],
   "ratchets": {}
 }

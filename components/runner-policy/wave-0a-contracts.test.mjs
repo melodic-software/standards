@@ -95,11 +95,12 @@ ${secretLines ? `    secrets:\n${secretLines}\n` : ""}`;
   });
 }
 
-test("approvedReusableWorkflowContracts rejects private _-prefixed workflows except _factory-gate.yml bridge with allowedUntil sunset", () => {
+test("approvedReusableWorkflowContracts rejects all private _-prefixed workflows including _factory-gate.yml", () => {
   for (const privatePath of [
     "melodic-software/ci-workflows/.github/workflows/_execute-agent.yml",
     "melodic-software/ci-workflows/.github/workflows/_partitioned-agent-stage.yml",
     "melodic-software/ci-workflows/.github/workflows/_commit-investigation.yml",
+    "melodic-software/ci-workflows/.github/workflows/_factory-gate.yml",
     "melodic-software/other-repo/.github/workflows/_factory-gate.yml",
   ]) {
     const mutated = structuredClone(BASE_POLICY);
@@ -117,18 +118,13 @@ test("approvedReusableWorkflowContracts rejects private _-prefixed workflows exc
       `validatePolicy must reject ${privatePath}`,
     );
   }
-  const gateContract =
+  assert.equal(
     BASE_POLICY.approvedReusableWorkflowContracts[
       "melodic-software/ci-workflows/.github/workflows/_factory-gate.yml"
-    ];
-  assert.ok(gateContract);
-  assert.equal(gateContract.allowedUntil, "2026-12-31");
-
-  const withoutSunset = structuredClone(BASE_POLICY);
-  delete withoutSunset.approvedReusableWorkflowContracts[
-    "melodic-software/ci-workflows/.github/workflows/_factory-gate.yml"
-  ].allowedUntil;
-  assert.throws(() => validatePolicy(withoutSunset), /allowedUntil/u);
+    ],
+    undefined,
+    "_factory-gate.yml bridge must be retired from policy.json",
+  );
 
   const danglingControlDefault = structuredClone(BASE_POLICY);
   danglingControlDefault.approvedReusableWorkflowContracts[

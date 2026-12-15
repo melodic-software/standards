@@ -128,7 +128,7 @@ jobs:
         uses: melodic-software/ci-workflows/.github/actions/zizmor@main
         with:
           paths: ${{ steps.target.outputs.paths }}
-          config: .github/zizmor.yml
+          config: .github/zizmor.yaml
           degraded-fails: "true"
           token: ${{ github.token }}
 
@@ -150,7 +150,7 @@ jobs:
           # The default shell carries -e; the sweep's exit code is the result.
           set +e -uo pipefail
           rc=0
-          bash components/zizmor/sweep.sh --config .github/zizmor.yml "$DIR" >"$RUNNER_TEMP/sweep.out" || rc=$?
+          bash components/zizmor/sweep.sh --config .github/zizmor.yaml "$DIR" >"$RUNNER_TEMP/sweep.out" || rc=$?
           cat "$RUNNER_TEMP/sweep.out"
           {
             echo '## Action pin sweep'

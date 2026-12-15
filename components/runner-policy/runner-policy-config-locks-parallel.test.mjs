@@ -5,7 +5,13 @@ import path from "node:path";
 import test from "node:test";
 
 import { auditRepository, ConfigurationError } from "./runner-policy.mjs";
-import { createTestHarness, FLEET_LABEL, HOSTED_WORKFLOW, SHA } from "./test-helpers.mjs";
+import {
+  BASE_POLICY,
+  createTestHarness,
+  FLEET_LABEL,
+  HOSTED_WORKFLOW,
+  SHA,
+} from "./test-helpers.mjs";
 
 const { audit, consumerCarrying, repository, temporaryRoots } = createTestHarness(test);
 
@@ -450,63 +456,87 @@ jobs:
   );
 });
 
-test("live factory-*.yml contracts admit expected public callers and reject missing runner, extra inputs, wrong secrets, or permission/role drift", async () => {
-  const callers = [
+test("live canonical workflow contracts admit expected callers and reject missing runner, extra inputs, wrong/empty secrets, or permission/role drift", async () => {
+  const oauthAutomations = {
+    CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}`,
+    FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}`,
+  };
+  const oauthReviews = {
+    CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.REVIEWS_CLAUDE_CODE_OAUTH_TOKEN }}`,
+    FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}`,
+  };
+  const oauthIssueLane = {
+    CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN }}`,
+    FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}`,
+  };
+
+  const singleRunnerCallers = [
     {
-      name: "factory-checks.yml",
+      name: "run-checks.yml",
       permissions: { contents: "read", "pull-requests": "read" },
-      with: { runner: "ubuntu-24.04", filters: "docs:\n  - '**/*.md'" },
+      with: {
+        runner: "ubuntu-24.04",
+        filters: "docs:\n  - '**/*.md'",
+        biome: "true",
+        "biome-mode": "enforcing",
+        "biome-include-plugins": "false",
+        ruff: "true",
+        "ruff-mode": "advisory",
+        golangci: "true",
+        "golangci-mode": "enforcing",
+        knip: "true",
+        "knip-mode": "auto",
+        vulture: "false",
+        "vulture-mode": "advisory",
+        "ast-grep": "true",
+        "ast-grep-mode": "enforcing",
+        "osv-scanner": "true",
+        "osv-scanner-mode": "enforcing",
+        "max-file-lines": "true",
+        "max-file-lines-mode": "enforcing",
+        "max-file-lines-strict-ratchet": "true",
+        "policy-ratchets": "true",
+        "policy-ratchets-mode": "enforcing",
+      },
       secrets: {},
     },
     {
-      name: "factory-dossier.yml",
-      permissions: { contents: "write", issues: "write" },
-      with: {
-        runner: "ubuntu-24.04",
-        "issue-number": "1",
-        "command-label": "needs-exploration",
-        "lane-transcript-public-key": `\${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}`,
-      },
-      secrets: {
-        CLAUDE_API_KEY: `\${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}`,
-        CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}`,
-        FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}`,
-      },
+      name: "pr-automerge-dependabot.yml",
+      permissions: { contents: "write", "pull-requests": "write" },
+      with: { runner: "ubuntu-24.04", "publisher-allowlist": '["actions/*"]' },
+      secrets: {},
     },
     {
-      name: "factory-intake.yml",
-      permissions: { contents: "read", issues: "write" },
+      name: "pr-scan-dependencies.yml",
+      permissions: { contents: "read" },
       with: {
         runner: "ubuntu-24.04",
-        "issue-number": "1",
-        role: "issue-lane",
-        "allowed-labels": "needs-human",
-        "lane-transcript-public-key": `\${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}`,
+        "fail-on-vuln": "true",
+        "scan-args": "-r\n./",
+        "allow-no-lockfiles": "false",
       },
-      secrets: {
-        CLAUDE_API_KEY: `\${{ secrets.ISSUE_LANE_CLAUDE_API_KEY }}`,
-        CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN }}`,
-        FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}`,
-      },
+      secrets: {},
     },
     {
-      name: "factory-pr-pipeline.yml",
-      permissions: { contents: "read", "pull-requests": "write", issues: "write" },
-      with: {
-        runner: "ubuntu-24.04",
-        "pr-number": "1",
-        "head-sha": SHA,
-        "base-ref": "main",
-        "lane-transcript-public-key": `\${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}`,
-      },
-      secrets: {
-        CLAUDE_API_KEY: `\${{ secrets.REVIEWS_CLAUDE_API_KEY }}`,
-        CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.REVIEWS_CLAUDE_CODE_OAUTH_TOKEN }}`,
-        FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}`,
-      },
+      name: "pr-audit-workflows.yml",
+      permissions: { contents: "read" },
+      with: { runner: "ubuntu-24.04", paths: ".", "fail-on-severity": "low" },
+      secrets: {},
     },
     {
-      name: "factory-pr-pipeline-merge.yml",
+      name: "admit-work-items.yml",
+      permissions: { contents: "read", "id-token": "write", issues: "write" },
+      with: { runner: "ubuntu-24.04", "work-item-id": "wi-1", "config-path": "automation.json" },
+      secrets: {},
+    },
+    {
+      name: "analyze-telemetry.yml",
+      permissions: { actions: "read", contents: "read", "id-token": "write", issues: "write" },
+      with: { runner: "ubuntu-24.04", "lookback-days": "14", "config-path": "automation.json" },
+      secrets: {},
+    },
+    {
+      name: "merge-pull-request.yml",
       permissions: { contents: "read", "id-token": "write" },
       with: {
         runner: "ubuntu-24.04",
@@ -519,50 +549,167 @@ test("live factory-*.yml contracts admit expected public callers and reject miss
       secrets: {},
     },
     {
-      name: "factory-pr-pipeline-unblock.yml",
-      permissions: { checks: "read", contents: "write", issues: "write", "pull-requests": "write" },
+      name: "verify-trigger.yml",
+      permissions: { actions: "read", contents: "read", issues: "read" },
       with: {
         runner: "ubuntu-24.04",
-        "pr-number": "1",
-        "lane-transcript-public-key": `\${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}`,
+        "app-field-name": "Work status",
+        "app-field-option-name": "agent-ready",
+        "trusted-workflow-run-path": ".github/workflows/pr-require-checks.yml",
+        "trusted-workflow-run-job": "CI Status",
       },
-      secrets: {
-        CLAUDE_API_KEY: `\${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}`,
-        CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}`,
-        FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}`,
-      },
+      secrets: {},
     },
     {
-      name: "factory-sweep.yml",
-      permissions: { contents: "write", issues: "read", "pull-requests": "write" },
-      with: {
-        runner: "ubuntu-24.04",
-        "sweep-kind": "all",
-        "lane-transcript-public-key": `\${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}`,
-      },
-      secrets: {
-        CLAUDE_API_KEY: `\${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}`,
-        CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}`,
-        FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}`,
-      },
+      name: "maintenance-check-links-online.yml",
+      permissions: { contents: "read" },
+      with: { runner: "ubuntu-24.04", config: "lychee.toml" },
+      secrets: {},
     },
     {
-      name: "factory-work.yml",
-      permissions: { contents: "write", issues: "write", "pull-requests": "write" },
-      with: {
-        runner: "ubuntu-24.04",
-        "issue-number": "1",
-        "lane-transcript-public-key": `\${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}`,
-      },
+      name: "maintenance-repin-actions-lock.yml",
+      permissions: { contents: "read" },
+      with: { runner: "ubuntu-24.04", "app-client-id": "12345", branch: "main", "dry-run": false },
+      secrets: { MELODIC_PRIVATE_KEY: `\${{ secrets.MELODIC_PRIVATE_KEY }}` },
+    },
+    {
+      name: "maintenance-sync-standards.yml",
+      permissions: { contents: "read" },
+      with: { runner: "ubuntu-24.04", "dry-run": false },
       secrets: {
-        CLAUDE_API_KEY: `\${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}`,
-        CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}`,
-        FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}`,
+        STANDARDS_SYNC_APP_CLIENT_ID: `\${{ secrets.STANDARDS_SYNC_APP_CLIENT_ID }}`,
+        STANDARDS_SYNC_APP_PRIVATE_KEY: `\${{ secrets.STANDARDS_SYNC_APP_PRIVATE_KEY }}`,
       },
     },
   ];
 
-  const renderCaller = ({ name, permissions, with: withMap, secrets }) => {
+  const splitRunnerCallers = [
+    {
+      name: "run-agent-stage.yml",
+      permissions: {
+        actions: "read",
+        checks: "read",
+        contents: "write",
+        "id-token": "write",
+        issues: "write",
+        "pull-requests": "write",
+      },
+      with: {
+        "agent-runner": "ubuntu-24.04",
+        "control-runner": "ubuntu-24.04",
+        stage: "implement",
+        role: "automations",
+      },
+      secrets: oauthAutomations,
+    },
+    {
+      name: "explore.yml",
+      permissions: { contents: "read", "id-token": "write", issues: "write" },
+      with: {
+        "agent-runner": "ubuntu-24.04",
+        "control-runner": "ubuntu-24.04",
+        "work-item-id": "wi-1",
+      },
+      secrets: oauthAutomations,
+    },
+    {
+      name: "research.yml",
+      permissions: { contents: "read", "id-token": "write", issues: "write" },
+      with: { "agent-runner": "ubuntu-24.04", "control-runner": "ubuntu-24.04", targets: "all" },
+      secrets: oauthAutomations,
+    },
+    {
+      name: "triage-work-item.yml",
+      permissions: { contents: "read", "id-token": "write", issues: "write" },
+      with: {
+        "agent-runner": "ubuntu-24.04",
+        "control-runner": "ubuntu-24.04",
+        "work-item-id": "wi-2",
+        role: "issue-lane",
+      },
+      secrets: oauthIssueLane,
+    },
+    {
+      name: "implement-work-item.yml",
+      permissions: { contents: "read", "id-token": "write" },
+      with: {
+        "agent-runner": "ubuntu-24.04",
+        "control-runner": "ubuntu-24.04",
+        "work-item-id": "wi-3",
+      },
+      secrets: oauthAutomations,
+    },
+    {
+      name: "review-pull-request.yml",
+      permissions: {
+        contents: "read",
+        "id-token": "write",
+        issues: "write",
+        "pull-requests": "write",
+      },
+      with: {
+        "agent-runner": "ubuntu-24.04",
+        "control-runner": "ubuntu-24.04",
+        "pr-number": "1",
+        "head-sha": SHA,
+        role: "reviews",
+      },
+      secrets: oauthReviews,
+    },
+    {
+      name: "unblock-pull-request.yml",
+      permissions: { actions: "read", checks: "read", contents: "read", "id-token": "write" },
+      with: {
+        "agent-runner": "ubuntu-24.04",
+        "control-runner": "ubuntu-24.04",
+        "pr-number": "1",
+        "pipeline-outcome": "fail",
+      },
+      secrets: oauthAutomations,
+    },
+    {
+      name: "simplify-code.yml",
+      permissions: { contents: "read", "id-token": "write" },
+      with: { "agent-runner": "ubuntu-24.04", "control-runner": "ubuntu-24.04", scope: "diff" },
+      secrets: oauthAutomations,
+    },
+    {
+      name: "tidy-code.yml",
+      permissions: { contents: "read", "id-token": "write" },
+      with: { "agent-runner": "ubuntu-24.04", "control-runner": "ubuntu-24.04", scope: "diff" },
+      secrets: oauthAutomations,
+    },
+    {
+      name: "scan-architecture.yml",
+      permissions: { contents: "read", "id-token": "write", issues: "write" },
+      with: { "agent-runner": "ubuntu-24.04", "control-runner": "ubuntu-24.04", partition: "0" },
+      secrets: oauthAutomations,
+    },
+    {
+      name: "run-mutation-tests.yml",
+      permissions: { contents: "read", "id-token": "write", issues: "write" },
+      with: { "agent-runner": "ubuntu-24.04", "control-runner": "ubuntu-24.04", "head-sha": SHA },
+      secrets: oauthAutomations,
+    },
+  ];
+
+  const sortedNames = (names) => [...names].sort((left, right) => left.localeCompare(right));
+  const policyWorkflowNames = sortedNames(
+    Object.keys(BASE_POLICY.approvedReusableWorkflowContracts).map((reference) =>
+      reference.slice(reference.lastIndexOf("/") + 1),
+    ),
+  );
+  const testedWorkflowNames = sortedNames(
+    [...singleRunnerCallers, ...splitRunnerCallers].map((caller) => caller.name),
+  );
+  assert.deepEqual(
+    testedWorkflowNames,
+    policyWorkflowNames,
+    "live caller matrix must cover 100% of approvedReusableWorkflowContracts in policy.json",
+  );
+
+  const renderCaller = ({ name, ifCondition, permissions, with: withMap, secrets }) => {
+    const ifLine = ifCondition ? `    if: ${ifCondition}\n` : "";
     const permsLines = Object.entries(permissions)
       .map(([k, v]) => `      ${k}: ${v}`)
       .join("\n");
@@ -575,7 +722,12 @@ test("live factory-*.yml contracts admit expected public callers and reject miss
             .map(([k, v]) => `      ${k}: ${v}`)
             .join("\n")}\n`
         : "";
-    return `permissions:\n  contents: read\njobs:\n  call:\n    permissions:\n${permsLines}\n    uses: melodic-software/ci-workflows/.github/workflows/${name}@main\n    with:\n${withLines}\n${secretsBlock}`;
+    return `permissions:\n  contents: read\njobs:\n  call:\n${ifLine}    permissions:\n${permsLines}\n    uses: melodic-software/ci-workflows/.github/workflows/${name}@main\n    with:\n${withLines}\n${secretsBlock}`;
+  };
+
+  const wrongSecretMap = (secrets) => {
+    const [firstKey] = Object.keys(secrets);
+    return { ...secrets, [firstKey]: `\${{ secrets.WRONG_${firstKey} }}` };
   };
 
   const expectContractFailure = async (label, caller) => {
@@ -596,7 +748,22 @@ test("live factory-*.yml contracts admit expected public callers and reject miss
     );
   };
 
-  for (const caller of callers) {
+  const callerSuites = [
+    ...singleRunnerCallers.map((caller) => ({
+      caller,
+      runnerInputKey: "runner",
+      extraSecretName: "EXTRA_TOKEN",
+      checkRoleAndExtraPerm: false,
+    })),
+    ...splitRunnerCallers.map((caller) => ({
+      caller,
+      runnerInputKey: "agent-runner",
+      extraSecretName: "AUTO_MERGE_TOKEN",
+      checkRoleAndExtraPerm: true,
+    })),
+  ];
+
+  for (const { caller, runnerInputKey, extraSecretName, checkRoleAndExtraPerm } of callerSuites) {
     const validRoot = await consumerCarrying({
       body: renderCaller(caller),
       visibility: "public",
@@ -612,28 +779,33 @@ test("live factory-*.yml contracts admit expected public callers and reject miss
       `${caller.name} caller audits clean`,
     );
 
-    const { runner: _omitted, ...withoutRunner } = caller.with;
-    await expectContractFailure(`${caller.name} without runner fails closed`, {
+    const { [runnerInputKey]: _omittedRunner, ...withoutRunner } = caller.with;
+    await expectContractFailure(`${caller.name} without ${runnerInputKey} fails closed`, {
       ...caller,
       with: withoutRunner,
     });
-
     await expectContractFailure(`${caller.name} with unexpected input fails closed`, {
       ...caller,
       with: { ...caller.with, unexpected: "value" },
     });
-
+    await expectContractFailure(`${caller.name} with unapproved ${extraSecretName} fails closed`, {
+      ...caller,
+      secrets: { ...caller.secrets, [extraSecretName]: `\${{ secrets.${extraSecretName} }}` },
+    });
     if (Object.keys(caller.secrets).length > 0) {
-      await expectContractFailure(`${caller.name} with wrong secrets fails closed`, {
+      await expectContractFailure(`${caller.name} with empty secrets fails closed`, {
         ...caller,
-        secrets: {
-          ...caller.secrets,
-          CLAUDE_API_KEY: `\${{ secrets.OTHER_CLAUDE_API_KEY }}`,
-        },
+        secrets: {},
       });
+      await expectContractFailure(`${caller.name} with wrong secret expression fails closed`, {
+        ...caller,
+        secrets: wrongSecretMap(caller.secrets),
+      });
+    }
+    if (checkRoleAndExtraPerm) {
       await expectContractFailure(`${caller.name} with extra caller permission fails closed`, {
         ...caller,
-        permissions: { ...caller.permissions, actions: "write" },
+        permissions: { ...caller.permissions, deployments: "write" },
       });
       await expectContractFailure(`${caller.name} with wrong role fails closed`, {
         ...caller,
@@ -642,69 +814,100 @@ test("live factory-*.yml contracts admit expected public callers and reject miss
     }
   }
 
-  const factoryPrPipelineCaller = callers.find(
-    (caller) => caller.name === "factory-pr-pipeline.yml",
+  const reviewCaller = splitRunnerCallers.find(
+    (caller) => caller.name === "review-pull-request.yml",
   );
-  await expectContractFailure("factory-pr-pipeline.yml with AUTO_MERGE_TOKEN fails closed", {
-    ...factoryPrPipelineCaller,
-    secrets: {
-      ...factoryPrPipelineCaller.secrets,
-      AUTO_MERGE_TOKEN: `\${{ secrets.AUTO_MERGE_TOKEN }}`,
-    },
-  });
-  await expectContractFailure("factory-pr-pipeline.yml with contents write fails closed", {
-    ...factoryPrPipelineCaller,
-    permissions: { contents: "write", "pull-requests": "write", issues: "write" },
-  });
-  await expectContractFailure("factory-pr-pipeline.yml with unapproved secret fails closed", {
-    ...factoryPrPipelineCaller,
-    secrets: {
-      ...factoryPrPipelineCaller.secrets,
-      AUTO_MERGE_TOKEN: `\${{ secrets.OTHER_AUTO_MERGE_TOKEN }}`,
+  const canonicalCondition =
+    "github.event.pull_request.head.repo.full_name == github.repository && !github.event.pull_request.draft && vars.AUTOMATION_LANES_ENABLED == 'true' && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'";
+  for (const [label, runner, visibility, selfHostedCi] of [
+    ["public hosted with canonical guard", "ubuntu-24.04", "public", false],
+    ["private fleet with canonical guard", FLEET_LABEL, "private", true],
+  ]) {
+    const guardedRoot = await consumerCarrying({
+      body: renderCaller({
+        ...reviewCaller,
+        ifCondition: canonicalCondition,
+        with: { ...reviewCaller.with, "agent-runner": runner, "control-runner": runner },
+      }),
+      visibility,
+      selfHostedCi,
+    });
+    assert.deepEqual(
+      await auditRepository({
+        root: guardedRoot,
+        githubRepository: "melodic-software/claude-code-plugins",
+        repositoryVisibility: visibility,
+      }),
+      [],
+      label,
+    );
+  }
+  await expectContractFailure("review-pull-request.yml with contents write fails closed", {
+    ...reviewCaller,
+    permissions: {
+      contents: "write",
+      "id-token": "write",
+      issues: "write",
+      "pull-requests": "write",
     },
   });
 
-  const mergeCaller = callers.find((caller) => caller.name === "factory-pr-pipeline-merge.yml");
-  await expectContractFailure("factory-pr-pipeline-merge.yml with AUTO_MERGE_TOKEN fails closed", {
+  const mergeCaller = singleRunnerCallers.find(
+    (caller) => caller.name === "merge-pull-request.yml",
+  );
+  await expectContractFailure("merge-pull-request.yml with AUTO_MERGE_TOKEN fails closed", {
     ...mergeCaller,
     secrets: { AUTO_MERGE_TOKEN: `\${{ secrets.AUTO_MERGE_TOKEN }}` },
   });
-  await expectContractFailure("factory-pr-pipeline-merge.yml without id-token write fails closed", {
+  await expectContractFailure("merge-pull-request.yml without id-token write fails closed", {
     ...mergeCaller,
     permissions: { contents: "read", "pull-requests": "write" },
   });
-  await expectContractFailure("factory-pr-pipeline-merge.yml with unapproved secret fails closed", {
-    ...mergeCaller,
-    secrets: { AUTO_MERGE_TOKEN: `\${{ secrets.OTHER_AUTO_MERGE_TOKEN }}` },
+
+  const unblockCaller = splitRunnerCallers.find(
+    (caller) => caller.name === "unblock-pull-request.yml",
+  );
+  await expectContractFailure("unblock-pull-request.yml with PUSH_TOKEN fails closed", {
+    ...unblockCaller,
+    secrets: { ...unblockCaller.secrets, PUSH_TOKEN: `\${{ secrets.PUSH_TOKEN }}` },
+  });
+  await expectContractFailure("unblock-pull-request.yml with checks write fails closed", {
+    ...unblockCaller,
+    permissions: { actions: "read", checks: "write", contents: "read", "id-token": "write" },
   });
 
-  const unblockCaller = callers.find((caller) => caller.name === "factory-pr-pipeline-unblock.yml");
-  await expectContractFailure("factory-pr-pipeline-unblock.yml with PUSH_TOKEN fails closed", {
-    ...unblockCaller,
-    secrets: {
-      ...unblockCaller.secrets,
-      PUSH_TOKEN: `\${{ secrets.PUSH_TOKEN }}`,
-    },
-  });
-  await expectContractFailure(
-    "factory-pr-pipeline-unblock.yml with read-only contents fails closed",
-    {
-      ...unblockCaller,
-      permissions: { checks: "read", contents: "read", issues: "write", "pull-requests": "write" },
-    },
-  );
-  await expectContractFailure("factory-pr-pipeline-unblock.yml with checks write fails closed", {
-    ...unblockCaller,
-    permissions: { checks: "write", contents: "write", issues: "write", "pull-requests": "write" },
-  });
-  await expectContractFailure(
-    "factory-pr-pipeline-unblock.yml with unapproved secret fails closed",
-    {
-      ...unblockCaller,
-      secrets: {
-        ...unblockCaller.secrets,
-        PUSH_TOKEN: `\${{ secrets.OTHER_PUSH_TOKEN }}`,
-      },
-    },
-  );
+  const verifyCaller = singleRunnerCallers.find((caller) => caller.name === "verify-trigger.yml");
+  for (const [label, permissions] of [
+    ["missing actions:read", { contents: "read", issues: "read" }],
+    ["missing contents:read", { actions: "read", issues: "read" }],
+    ["missing issues:read", { actions: "read", contents: "read" }],
+  ]) {
+    await expectContractFailure(`verify-trigger.yml ${label}`, { ...verifyCaller, permissions });
+  }
+  for (const [label, permissions] of [
+    [
+      "private fleet contents:write fails closed",
+      { actions: "read", contents: "write", issues: "read" },
+    ],
+    [
+      "private fleet issues:write fails closed",
+      { actions: "read", contents: "read", issues: "write" },
+    ],
+  ]) {
+    const privateRoot = await consumerCarrying({
+      body: renderCaller({
+        ...verifyCaller,
+        permissions,
+        with: { ...verifyCaller.with, runner: FLEET_LABEL },
+      }),
+      visibility: "private",
+      selfHostedCi: true,
+    });
+    const findings = await auditRepository({
+      root: privateRoot,
+      githubRepository: "melodic-software/standards",
+      repositoryVisibility: "private",
+    });
+    assert.ok(findings.length > 0, `verify-trigger.yml ${label}`);
+  }
 });

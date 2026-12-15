@@ -68,7 +68,7 @@
     },
     "reusableWorkflowReference": {
       "type": "string",
-      "pattern": "^(?:melodic-software/ci-workflows/\\.github/workflows/_factory-gate\\.yml|[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/\\.github/workflows/[A-Za-z0-9.-][A-Za-z0-9_.-]*\\.ya?ml)$"
+      "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/\\.github/workflows/[A-Za-z0-9.-][A-Za-z0-9_.-]*\\.ya?ml$"
     },
     "inputName": {
       "type": "string",

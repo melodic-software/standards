@@ -5,7 +5,7 @@ root="$(git rev-parse --show-toplevel)"
 source "$root/harness/shell/lib.sh"
 
 cd "$root" || exit 1
-config='.github/zizmor.yml'
+config='.github/zizmor.yaml'
 fixtures='components/zizmor/fixtures'
 
 if ! command -v zizmor >/dev/null 2>&1; then
@@ -14,7 +14,7 @@ fi
 version_output="$(zizmor --version)"
 require_min_version zizmor "${version_output##* }" 1.33.1
 
-# zizmor discovers .github/zizmor.yml from the Git root, so fixtures run in a
+# zizmor discovers .github/zizmor.yaml (or .yml) from the Git root, so fixtures run in a
 # scratch repo: https://docs.zizmor.sh/configuration/
 project="$(mktemp -d)"
 trap 'rm -rf -- "$project"' EXIT
@@ -73,7 +73,7 @@ assert_exit 'third-party tag locked in actions.lock and parallel steps audit cle
 assert_not_contains 'actions.lock clears unpinned-uses for the third-party tag' "$out" 'unpinned-uses'
 rm "$project/.github/workflows/parallel-steps.yml" "$project/.github/workflows/actions.lock"
 
-rm "$project/.github/zizmor.yml" "$project/.github/workflows/third-party-tag.yml"
+rm "$project/.github/zizmor.yaml" "$project/.github/workflows/third-party-tag.yml"
 out="$(audit .)"
 rc=$?
 assert_nonzero 'first-party @main refs fail without the config (removal tripwire)' "$rc"

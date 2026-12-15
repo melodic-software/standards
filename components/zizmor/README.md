@@ -2,7 +2,7 @@
 
 Audit policy for [zizmor](https://docs.zizmor.sh/), the GitHub Actions
 security linter. The policy is the root-canonical
-[`.github/zizmor.yml`](../../.github/zizmor.yml), which is also this
+[`.github/zizmor.yaml`](../../.github/zizmor.yaml), which is also this
 repository's own live config; the sync does not copy it into other
 repositories. It sets two rules:
 
