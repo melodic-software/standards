@@ -14,7 +14,7 @@
 
 ## Review
 
-- Block a merge only on a critical or severe finding fixable in the same change. Turn nits into agent-ready follow-up items that carry the review detail and depend on the original change merging.
+- Block a merge only on a Critical or Important finding fixable in the same change. Turn nits into agent-ready follow-up items that carry the review detail and depend on the original change merging.
 - Give every pull request both a code review and a security review, each review type (standards, spec, security) run separately with its own context. Review against documented standards and the originating spec, looking for implementer shortcuts. Point an AI reviewer's instruction file at the team's conventions instead of copying them.
 - Never accept findings blindly: validate each one, fix only the valid ones, and reply to every finding with a cited verdict. Automated review fixes what it finds, hands humans only the items it is unsure about, and says on the pull request whether a human decision is needed. Feed every human comment back into automated review so it never has to be left twice.
 

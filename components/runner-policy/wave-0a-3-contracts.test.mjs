@@ -32,6 +32,7 @@ function capabilityWorkflow({ name, permissions, inputs, secrets }) {
   const secretLines = Object.entries(secrets)
     .map(([key, value]) => `      ${key}: ${value}`)
     .join("\n");
+  const secretBlock = secretLines.length > 0 ? `\n    secrets:\n${secretLines}` : "";
   return `name: Call Capability
 on: pull_request
 permissions: {}
@@ -42,9 +43,7 @@ jobs:
     permissions:
 ${permLines}
     with:
-${inputLines}
-    secrets:
-${secretLines}
+${inputLines}${secretBlock}
 `;
 }
 
@@ -237,6 +236,7 @@ test("all 11 AI capabilities admit role OAuth+fallback and AGENT_CREDENTIAL via 
   };
   for (const [role, prefix] of [
     ["automations", "AUTOMATIONS"],
+    ["evals", "EVALS"],
     ["issue-lane", "ISSUE_LANE"],
     ["reviews", "REVIEWS"],
   ]) {
@@ -251,6 +251,12 @@ test("all 11 AI capabilities admit role OAuth+fallback and AGENT_CREDENTIAL via 
           "capability-tier": "balanced",
           harness: "codex-cli",
           effort: "high",
+          "cli-version": "latest",
+          "permission-mode": "dontAsk",
+          tools: "Bash\nRead",
+          sandbox: "true",
+          "timeout-minutes": "45",
+          "trusted-prompts-only": true,
           "prompt-file": "prompts/implement.md",
           "json-schema-file": "schemas/run-result.json",
           "export-patch": true,
@@ -262,6 +268,55 @@ test("all 11 AI capabilities admit role OAuth+fallback and AGENT_CREDENTIAL via 
       [],
     );
   }
+
+  for (const [evalSecretKey, evalSecretValue] of [
+    ["CLAUDE_API_KEY", `\${{ secrets.EVALS_CLAUDE_API_KEY }}`],
+    ["CLAUDE_CODE_OAUTH_TOKEN", `\${{ secrets.EVALS_CLAUDE_CODE_OAUTH_TOKEN }}`],
+  ]) {
+    assert.deepEqual(
+      await auditLiveCaller({
+        name: "run-agent-stage.yml",
+        permissions: stagePerms,
+        inputs: {
+          "agent-runner": "melodic-codex-ubuntu-24.04-x64",
+          "control-runner": "melodic-ubuntu-24.04-x64",
+          stage: "evals",
+          "cli-version": "latest",
+          "permission-mode": "dontAsk",
+          tools: "Bash\nRead",
+          sandbox: "true",
+          "timeout-minutes": "45",
+          "trusted-prompts-only": true,
+          "config-path": "automation.json",
+          role: "evals",
+        },
+        secrets: { [evalSecretKey]: evalSecretValue },
+      }),
+      [],
+      `evals role should accept ${evalSecretKey} leg`,
+    );
+  }
+
+  assert.deepEqual(
+    await auditLiveCaller({
+      name: "verify-trigger.yml",
+      permissions: { actions: "read", contents: "read", issues: "read" },
+      inputs: {
+        runner: "melodic-ubuntu-24.04-x64",
+        "pr-number": "42",
+        "require-pr": "true",
+        "require-kind": "human",
+        "trusted-workflow-run-conclusions": "failure timed_out",
+        "trusted-workflow-run-events": "push",
+        "allow-schedule": true,
+        "switch-name": "CLAUDE_EVALS_DISABLED",
+        "switch-expected-value": "false",
+        "config-path": "automation.json",
+      },
+      secrets: {},
+    }),
+    [],
+  );
 
   for (const badStageCase of [
     {
@@ -402,4 +457,28 @@ test("allowedSecretsMode alternatives stays permanent past 2027 while switchover
     hasFactoryContracts || !excludesPolicy,
     "remove components/runner-policy/policy.json from .github/max-file-lines.json once legacy factory contracts are deleted",
   );
+});
+
+test("review-pull-request.yml callers can no longer pass the removed block-outside-reads input", async () => {
+  const review = SINGLE_ROLE_AI_CAPABILITIES.find(({ name }) => name === "review-pull-request.yml");
+  assert.ok(review, "SINGLE_ROLE_AI_CAPABILITIES has no review-pull-request.yml entry");
+  const caller = {
+    name: review.name,
+    permissions: review.permissions,
+    secrets: oauthSecrets(review.prefix),
+  };
+  const inputs = {
+    "agent-runner": "melodic-codex-ubuntu-24.04-x64",
+    "control-runner": "melodic-ubuntu-24.04-x64",
+    ...review.inputs,
+    role: review.role,
+  };
+  assert.deepEqual(await auditLiveCaller({ ...caller, inputs }), []);
+  const findings = await auditLiveCaller({
+    ...caller,
+    inputs: { ...inputs, "block-outside-reads": true },
+  });
+  const contractFindings = findings.filter(({ rule }) => rule === "runner-target-contract");
+  assert.equal(contractFindings.length, 1, JSON.stringify(findings));
+  assert.match(contractFindings[0].message, /block-outside-reads/u);
 });

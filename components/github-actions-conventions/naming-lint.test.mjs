@@ -920,4 +920,44 @@ jobs:
   assert.throws(() => parseArguments(["--root", "   "]), ConfigurationError);
 });
 
+test("claude-code-plugins bespoke stage-free workflows pass only in claude-code-plugins", async () => {
+  const bespokeDoc = (name, onBlock, jobId, jobName) =>
+    `name: ${name}\n${onBlock}permissions: {}\njobs:\n  ${jobId}:\n    name: ${jobName}\n    runs-on: ubuntu-24.04\n    steps:\n      - name: Run check\n        run: "true"\n`;
+  const root = await repository({
+    workflows: {
+      "measure-skill-edit.yml": bespokeDoc(
+        "Measure Skill Edit",
+        "on: workflow_dispatch\n",
+        "measure-skill-edit",
+        "Measure Skill Edit",
+      ),
+      "file-demotion-issues.yml": bespokeDoc(
+        "File Demotion Issues",
+        "on: [workflow_run, workflow_dispatch]\n",
+        "file-demotion-issues",
+        "File Demotion Issues",
+      ),
+    },
+  });
+  assert.deepEqual(
+    await lintRepository({
+      root,
+      repository: "melodic-software/claude-code-plugins",
+      vocabulary,
+      mode: "enforcing",
+    }),
+    [],
+  );
+  const nonCcpFindings = await lintRepository({
+    root,
+    repository: "melodic-software/standards",
+    vocabulary,
+    mode: "enforcing",
+  });
+  assert.deepEqual(summary(nonCcpFindings).sort(), [
+    "error workflow-filename .github/workflows/file-demotion-issues.yml",
+    "error workflow-filename .github/workflows/measure-skill-edit.yml",
+  ]);
+});
+
 await import("./wave-0a-cases.mjs");

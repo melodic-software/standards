@@ -486,6 +486,18 @@
       "reason": "Legacy upkeep suffix retained as expand-phase exemption until Wave 3 deletion in favor of tidy-code."
     },
     {
+      "path": ".github/workflows/measure-skill-edit.yml",
+      "repository": "melodic-software/claude-code-plugins",
+      "rules": ["workflow-filename"],
+      "reason": "Bespoke stage-free workflow_dispatch workflow in claude-code-plugins whose verb-first name states its action cleanly."
+    },
+    {
+      "path": ".github/workflows/file-demotion-issues.yml",
+      "repository": "melodic-software/claude-code-plugins",
+      "rules": ["workflow-filename"],
+      "reason": "Bespoke stage-free post-merge workflow in claude-code-plugins whose verb-first name states its action cleanly."
+    },
+    {
       "path": ".github/workflows/factory-work.yml",
       "repository": "melodic-software/standards",
       "rules": ["workflow-private-cross-repo-call"],
