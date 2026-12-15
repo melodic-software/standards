@@ -557,42 +557,6 @@ fi
 
 actual_manifest="$root/distribution/sync-manifest.yml"
 
-lefthook_dotnet_source='components/lefthook-dotnet/dotnet-format-staged.mjs'
-lefthook_dotnet_destination='.lefthook/dotnet-format-staged.mjs'
-assert_eq 'lefthook-dotnet production CLI source is executable in the Git index' '100755' \
-  "$(git -C "$root" ls-files --stage -- "$lefthook_dotnet_source" | awk '{print $1}')"
-
-while IFS= read -r production_slug; do
-  production_target="$tmp_root/production-${production_slug//\//-}"
-  make_target "$production_target" "$production_slug"
-  out="$(
-    "$engine" apply \
-      --source-root "$root" \
-      --manifest distribution/sync-manifest.yml \
-      --target "$production_slug" \
-      --target-root "$production_target" 2>&1
-  )"
-  rc=$?
-  assert_exit "$production_slug production mapping applies" 0 "$rc"
-  assert_contains "$production_slug lefthook-dotnet apply reports executable mode" "$out" \
-    "$lefthook_dotnet_source -> $lefthook_dotnet_destination (100755)"
-  assert_file_exists "$production_slug lefthook-dotnet CLI reaches the target" \
-    "$production_target/$lefthook_dotnet_destination"
-  if [[ "$(uname -s)" == Linux* ]]; then
-    assert_eq "$production_slug lefthook-dotnet target worktree mode is executable" 755 \
-      "$(stat -c '%a' "$production_target/$lefthook_dotnet_destination")"
-    git -C "$production_target" add -- "$lefthook_dotnet_destination"
-    assert_eq "$production_slug lefthook-dotnet target index mode is executable" 100755 \
-      "$(git -C "$production_target" ls-files --stage -- "$lefthook_dotnet_destination" | awk '{print $1}')"
-  else
-    skip_case "$production_slug lefthook-dotnet worktree mode requires a mode-preserving filesystem"
-    skip_case "$production_slug lefthook-dotnet index mode requires a mode-preserving filesystem"
-  fi
-done < <(
-  yq -r '.targets | to_entries[] | select(.value.managed | any_c(. == "lefthook-dotnet")) | .key' \
-    "$actual_manifest"
-)
-
 managing_targets() {
   COMPONENT="$1" yq -o=json -I=0 \
     '[.targets | to_entries[] | select(.value.managed[]? == strenv(COMPONENT)) | .key]' \
@@ -606,20 +570,6 @@ assert_eq 'source Dependabot covers the runner-policy dependency root exactly on
     yq -r \
       '[.updates[] | select(.package-ecosystem == "npm" and .directory == "/components/runner-policy")] | length' \
       "$root/.github/dependabot.yml"
-  )"
-
-assert_eq 'lefthook-dotnet distributes its argv-safe staged wrapper' \
-  '.lefthook/dotnet-format-staged.mjs' \
-  "$(
-    yq -r \
-      '.components.lefthook-dotnet.files."components/lefthook-dotnet/dotnet-format-staged.mjs"' \
-      "$actual_manifest"
-  )"
-assert_eq 'lefthook-dotnet declares its direct Node runtime dependency' '1' \
-  "$(
-    yq -r \
-      '[.components.lefthook-dotnet.requires[] | select(. == "node-runtime")] | length' \
-      "$actual_manifest"
   )"
 
 assert_eq 'lefthook-powershell materializes its complete isolated adapter' '3' \

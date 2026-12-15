@@ -60,7 +60,6 @@ Cloud snapshots install catalog plugins where `defaultEnabled` is unset or `true
 
 - **Runner policy:** Not synced; enrolled repos (`claude-code-account-rotation`, `claude-code-plugins`, `dotfiles`, `github-iac`, `medley`, `provisioning`; `ci-workflows` reads `policy.json` directly) run `components/runner-policy/` from `standards@main` via `download-standards`. Full routing, `.github/runner-policy.json`, exception, and grant contracts live in [`components/runner-policy/README.md`](../components/runner-policy/README.md). Verify repo visibility triggers in [`REVIEW-CREDENTIAL.md`](REVIEW-CREDENTIAL.md#review-triggers).
 - **Go analysis:** `go-analysis` materializes `.golangci.yml` byte-exact (`melodic-software/ci-runner`); workflow execution and tool pins live in `ci-workflows`.
-- **Lefthook .NET:** `lefthook-dotnet` materializes `.lefthook/dotnet.yml` and `.lefthook/dotnet-format-staged.mjs`; consumers own only `.lefthook/dotnet-format.json` (`schemaVersion: 1`, repo-relative `workspace`). See [`components/lefthook-dotnet/README.md`](../components/lefthook-dotnet/README.md).
 
 ## managed-files-guard caller component
 

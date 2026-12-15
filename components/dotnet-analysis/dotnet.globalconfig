@@ -21,7 +21,7 @@
 
 is_global = true
 
-# outside-limit: `dotnet format whitespace` owns whitespace (CI and the lefthook-dotnet hook):
+# outside-limit: `dotnet format whitespace` owns whitespace (CI):
 # https://learn.microsoft.com/dotnet/core/tools/dotnet-format
 dotnet_diagnostic.IDE0055.severity = none
 

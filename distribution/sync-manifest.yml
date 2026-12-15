@@ -72,13 +72,6 @@ components:
       components/issue-body-contract/forms/bug-report.yml: .github/ISSUE_TEMPLATE/bug-report.yml
       components/issue-body-contract/forms/feature-request.yml: .github/ISSUE_TEMPLATE/feature-request.yml
       components/issue-body-contract/forms/task.yml: .github/ISSUE_TEMPLATE/task.yml
-  lefthook-dotnet:
-    requires:
-      - dotnet-analysis
-      - node-runtime
-    files:
-      components/lefthook-dotnet/dotnet-format-staged.mjs: .lefthook/dotnet-format-staged.mjs
-      components/lefthook-dotnet/lefthook.yml: .lefthook/dotnet.yml
   lefthook-powershell:
     requires:
       - psscriptanalyzer
@@ -159,7 +152,6 @@ targets:
     managed:
       - comment-policy
       - dotnet-analysis
-      - lefthook-dotnet
       - managed-files-guard-fleet-caller
       - node-runtime
       - repository-text
@@ -205,7 +197,6 @@ targets:
       - commit-convention
       - dependabot-automerge-caller
       - dotnet-analysis
-      - lefthook-dotnet
       - managed-files-guard-caller
       - node-runtime
       - repository-text

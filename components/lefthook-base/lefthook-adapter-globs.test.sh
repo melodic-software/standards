@@ -22,7 +22,6 @@ done
 cases=(
   'python ruff-lint setup.py pkg/mod.py'
   'typescript biome eslint.config.mjs src/app.ts'
-  'dotnet dotnet-format Program.cs src/Lib.cs'
 )
 
 for entry in "${cases[@]}"; do
@@ -39,8 +38,6 @@ for entry in "${cases[@]}"; do
   : >"$repo/$root_file"
   : >"$repo/$nested_file"
   git -C "$repo" add -- "$root_file" "$nested_file"
-  printf 'import { appendFileSync } from "node:fs";\nappendFileSync(process.env.STUB_LOG, process.argv.slice(2).join(" ") + "\\n");\n' \
-    >"$repo/.lefthook/dotnet-format-staged.mjs"
 
   log="$work/$adapter.log"
   : >"$log"

@@ -23,8 +23,3 @@ pre-commit:
   # https://lefthook.dev/configuration/exclude/
   exclude:
     - "components/*/fixtures/bad/**"
-  commands:
-    dotnet-format:
-      glob: "**/*.cs"
-      run: node components/lefthook-dotnet/dotnet-format-staged.mjs {staged_files}
-      fail_text: "Whitespace/layout drift in the .NET analysis fixture."

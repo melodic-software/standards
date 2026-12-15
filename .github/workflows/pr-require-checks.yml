@@ -86,12 +86,9 @@ jobs:
         dotnet:
           .github/workflows/pr-require-checks.yml
           harness/shell/**
-          .node-version
           .editorconfig
           .gitattributes
-          .lefthook/dotnet-format.json
           components/dotnet-analysis/**
-          components/lefthook-dotnet/**
           Directory.Build.*
           Directory.Packages.props
           global.json
@@ -360,9 +357,6 @@ jobs:
       - name: Lefthook TypeScript contract test
         if: ${{ !cancelled() }}
         run: bash harness/shell/run-tests.sh components/lefthook-typescript/lefthook-typescript.test.sh
-      - name: Test .NET staged adapter
-        if: ${{ !cancelled() }}
-        run: npm run test:lefthook-dotnet
       - name: Ensure PSScriptAnalyzer 1.25.0
         if: ${{ !cancelled() }}
         shell: pwsh
@@ -491,26 +485,12 @@ jobs:
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
-      - name: Set up Node
-        if: ${{ !cancelled() }}
-        uses: actions/setup-node@v7
-        with:
-          node-version-file: .node-version
       - name: Verify toolchain
         if: ${{ !cancelled() }}
-        run: |
-          dotnet --version
-          node --version
+        run: dotnet --version
       - name: .NET analysis contract test
         if: ${{ !cancelled() }}
         run: bash harness/shell/run-tests.sh components/dotnet-analysis/dotnet-analysis.test.sh
-      - name: .NET staged-adapter integration
-        if: ${{ !cancelled() }}
-        run: >-
-          node components/lefthook-dotnet/dotnet-format-staged.mjs
-          components/dotnet-analysis/fixtures/good/Calculator.cs
-        env:
-          DOTNET_FORMAT_WORKSPACE: components/dotnet-analysis/fixtures/good/good.csproj
       - name: Build .NET (analyzers + code-style as errors)
         if: ${{ !cancelled() }}
         uses: melodic-software/ci-workflows/.github/actions/dotnet-build@main
