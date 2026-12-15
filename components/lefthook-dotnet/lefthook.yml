@@ -9,5 +9,4 @@ pre-commit:
       run: node .lefthook/dotnet-format-staged.mjs {staged_files}
       fail_text: >-
         Whitespace/layout drift or invalid dotnet-format.json. Run: dotnet
-        format whitespace --folder <workspace directory> --include <files relative
-        to it>
+        format whitespace --folder ./ --include <files>

@@ -33,12 +33,10 @@ The managed `dotnet-format-staged.mjs` wrapper validates both the configuration
 and workspace stay inside the repository, rejects absolute, drive-qualified,
 drive-relative, UNC, and cross-volume Windows paths, ignores deleted staged
 files, and spawns `dotnet` without a shell so workspace and staged-path spaces
-or shell metacharacters remain argument data. It runs the equivalent of `dotnet
-format whitespace --folder <workspace directory> --verify-no-changes --include
-<files>`, passing each staged file under the workspace's directory relative to
-that directory. It does not check staged files outside that directory, and
-names them in its output. A staged file whose extension is not lower-case
-`.cs` is an error, because folder mode ignores it.
+or shell metacharacters remain argument data. From the repository root, it runs
+the equivalent of `dotnet format whitespace --folder ./ --verify-no-changes
+--include <files>`. A staged file whose extension is not lower-case `.cs` is an
+error, because folder mode ignores it.
 
 Folder mode applies `.editorconfig`, nested files included, without loading the
 MSBuild workspace, which is the slow part of a workspace-mode run. Because it
@@ -50,7 +48,8 @@ never loads the project:
   `#else` or `#if !SYMBOL` side instead.
 - It ignores C# formatting options in a `.globalconfig` file. Put them in
   `.editorconfig`.
-- It checks staged files that no project compiles.
+- It checks every staged C# file, also one that no project in the configured
+  workspace compiles. The hook validates the workspace but does not load it.
 
 Run `dotnet format whitespace <workspace> --verify-no-changes` in CI as the
 authoritative check.

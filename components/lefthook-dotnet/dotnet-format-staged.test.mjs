@@ -113,7 +113,7 @@ test("pinned Lefthook validates, dumps, and runs the production config contract"
   assert.deepEqual(dotnetJobs[0].glob, ["**/*.cs"]);
   assert.equal(
     dotnetJobs[0].fail_text,
-    "Whitespace/layout drift or invalid dotnet-format.json. Run: dotnet format whitespace --folder <workspace directory> --include <files relative to it>",
+    "Whitespace/layout drift or invalid dotnet-format.json. Run: dotnet format whitespace --folder ./ --include <files>",
   );
   assert.equal(config.templates, undefined);
   assert.equal(config["pre-commit"].commands?.["dotnet-format"], undefined);
@@ -140,10 +140,10 @@ test("pinned Lefthook validates, dumps, and runs the production config contract"
   assert.deepEqual(JSON.parse(await readFile(path.join(root, "dotnet-args.json"), "utf8")), [
     "whitespace",
     "--folder",
-    "./src",
+    "./",
     "--verify-no-changes",
     "--include",
-    "./Program.cs",
+    "./src/Program.cs",
   ]);
 });
 
@@ -208,7 +208,7 @@ test("configured unsafe workspaces fail before dotnet is spawned", async () => {
   }
 });
 
-test("builds one folder-mode invocation rooted at the workspace directory", async () => {
+test("builds one folder-mode invocation rooted at the repository", async () => {
   const root = await fixture();
   const invocation = buildDotnetInvocation({
     root,
@@ -229,33 +229,25 @@ test("builds one folder-mode invocation rooted at the workspace directory", asyn
   assert.equal(invocation.skip, false);
 });
 
-test("includes only staged files under the workspace directory, relative to it", async () => {
+test("includes staged files outside the workspace directory", async () => {
   const root = await fixture();
   await mkdir(path.join(root, "tests"), { recursive: true });
   await writeFile(path.join(root, "tests", "Tests.cs"), "namespace Example;\n");
-
-  const nested = buildDotnetInvocation({
+  const invocation = buildDotnetInvocation({
     root,
     workspace: "src/Application.csproj",
     files: ["src/Program.cs", "tests/Tests.cs"],
   });
-  assert.deepEqual(nested.args, [
+  assert.deepEqual(invocation.args, [
     "format",
     "whitespace",
     "--folder",
-    "./src",
+    "./",
     "--verify-no-changes",
     "--include",
-    "./Program.cs",
+    "./src/Program.cs",
+    "./tests/Tests.cs",
   ]);
-  assert.equal(nested.skip, false);
-
-  const outsideOnly = buildDotnetInvocation({
-    root,
-    workspace: "src/Application.csproj",
-    files: ["tests/Tests.cs"],
-  });
-  assert.equal(outsideOnly.skip, true);
 });
 
 const workstationWithoutDotnet =
@@ -274,23 +266,31 @@ test("real dotnet checks only staged files and honors .editorconfig", realDotnet
   await writeFile(path.join(root, "src", "two", ".editorconfig"), "[*.cs]\nindent_size = 2\n");
   const source = (indent) => `class Sample\n{\n${" ".repeat(indent)}int value;\n}\n`;
   await writeFile(path.join(root, "src", "Three.cs"), source(3));
-  await writeFile(path.join(root, "src", "@Two.cs"), source(2));
+  await writeFile(path.join(root, "@Two.cs"), source(2));
   await writeFile(path.join(root, "src", "two", "Three.cs"), source(3));
   await writeFile(path.join(root, "src", "two", "Two.cs"), source(2));
+  await mkdir(path.join(root, "tests"));
+  await writeFile(path.join(root, "tests", "Three.cs"), source(3));
+  await writeFile(path.join(root, "tests", "Two.cs"), source(2));
 
-  const check = (...files) =>
-    runDotnetFormat({
+  const assertStatus = (expected, reason, ...files) => {
+    let output = "";
+    const status = runDotnetFormat({
       root,
       files,
-      spawn: (command, args, options) => spawnSync(command, args, { ...options, stdio: "ignore" }),
+      spawn: (command, args, options) => {
+        const result = spawnSync(command, args, { ...options, stdio: "pipe", encoding: "utf8" });
+        output = `${result.stdout}${result.stderr}`;
+        return result;
+      },
     });
-  assert.equal(
-    check("src/Three.cs", "src/two/Two.cs"),
-    0,
-    "misformatted unstaged files are ignored",
-  );
-  assert.equal(check("src/Three.cs", "src/@Two.cs"), 2, "a misformatted staged file fails");
-  assert.equal(check("src/two/Three.cs"), 2, "a nested .editorconfig applies");
+    assert.equal(status, expected, `${reason}\n${output}`);
+  };
+  const clean = ["src/Three.cs", "src/two/Two.cs", "tests/Three.cs"];
+  assertStatus(0, "misformatted unstaged files are ignored", ...clean);
+  assertStatus(2, "a misformatted staged file fails", ...clean, "@Two.cs");
+  assertStatus(2, "a nested .editorconfig applies", ...clean, "src/two/Three.cs");
+  assertStatus(2, "a file outside the workspace directory is checked", ...clean, "tests/Two.cs");
 });
 
 test("rejects a staged extension that folder mode would silently ignore", async () => {
@@ -321,22 +321,6 @@ test("rejects a link whose own name folder mode would silently ignore", needsLin
       }),
     /must name an existing \.cs source file/,
   );
-});
-
-test("names every staged file it leaves unchecked outside the workspace directory", async (context) => {
-  const root = await fixture();
-  await writeConfig(root, { schemaVersion: 1, workspace: "src/Application.csproj" });
-  await writeFile(path.join(root, "Outside.cs"), "namespace Example;\n");
-  const report = context.mock.method(process.stderr, "write", () => true);
-  const run = (...files) => runDotnetFormat({ root, files, spawn: () => ({ status: 1 }) });
-  const printed = () => report.mock.calls.map((call) => String(call.arguments[0]));
-
-  assert.equal(run("src/Program.cs"), 1);
-  assert.deepEqual(printed(), []);
-  assert.equal(run("src/Program.cs", "Outside.cs"), 1);
-  assert.equal(run("Outside.cs"), 0);
-  const line = "dotnet-format: not checked, outside the workspace directory: Outside.cs\n";
-  assert.deepEqual(printed(), [line, line]);
 });
 
 test("fails closed when the workspace is absent or not an explicit supported file", async () => {

@@ -137,9 +137,7 @@ export function buildDotnetInvocation({ root = process.cwd(), workspace, files =
     throw new Error(`workspace must name a .sln, .slnx, or .csproj file: ${workspaceValue}`);
   }
 
-  const workspaceDir = path.dirname(resolvedWorkspace);
   const includedFiles = new Set();
-  const outsideFiles = new Set();
   for (const file of files) {
     const resolved = resolveRepositoryPath(resolvedRoot, file, "staged file");
     if (!existsSync(resolved)) {
@@ -156,13 +154,9 @@ export function buildDotnetInvocation({ root = process.cwd(), workspace, files =
     ) {
       throw new Error(`staged file must name an existing .cs source file: ${file}`);
     }
-    if (isInside(workspaceDir, resolved)) {
-      // dotnet reads a bare `@name` argument as a response file, so keep a directory in front:
-      // https://learn.microsoft.com/dotnet/standard/commandline/syntax#response-files
-      includedFiles.add(`./${portableRelative(workspaceDir, resolved)}`);
-    } else {
-      outsideFiles.add(portableRelative(resolvedRoot, resolved));
-    }
+    // dotnet reads a bare `@name` argument as a response file, so keep a directory in front:
+    // https://learn.microsoft.com/dotnet/standard/commandline/syntax#response-files
+    includedFiles.add(`./${portableRelative(resolvedRoot, resolved)}`);
   }
 
   return {
@@ -171,13 +165,12 @@ export function buildDotnetInvocation({ root = process.cwd(), workspace, files =
       "format",
       "whitespace",
       "--folder",
-      `./${portableRelative(resolvedRoot, workspaceDir)}`,
+      "./",
       "--verify-no-changes",
       ...(includedFiles.size > 0 ? ["--include", ...includedFiles] : []),
     ],
     cwd: resolvedRoot,
     skip: includedFiles.size === 0,
-    outsideFiles: [...outsideFiles],
   };
 }
 
@@ -188,11 +181,6 @@ export function runDotnetFormat({
 } = {}) {
   const { workspace } = loadDotnetFormatConfig({ root });
   const invocation = buildDotnetInvocation({ root, workspace, files });
-  if (invocation.outsideFiles.length > 0) {
-    process.stderr.write(
-      `dotnet-format: not checked, outside the workspace directory: ${invocation.outsideFiles.join(", ")}\n`,
-    );
-  }
   if (invocation.skip) {
     return 0;
   }
