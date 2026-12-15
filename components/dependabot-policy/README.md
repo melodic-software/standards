@@ -10,10 +10,10 @@ node components/dependabot-policy/dependabot-policy.mjs --root .
 
 Not synced downstream: every consumer reads `components/dependabot-policy/policy.json` from `standards@main` (when `docs/conventions/source-control.yaml` sets `standards_repository: melodic-software/standards`) and fails closed if unreadable:
 
-- `ci-workflows` `pr-automerge-dependabot.yml`: reads allowlist, `fastTrack`, `autoMerge.ecosystems`, and `autoMerge.reviewOnly`.
+- `ci-workflows` `pr-automerge-dependabot.yml` and `pr-automerge-dependabot-queue.yml`: read allowlist, `fastTrack`, `autoMerge.ecosystems`, and `autoMerge.reviewOnly`.
 - `ci-workflows` `bump-versions`: reads default `cooldownDays` when `.github/version-bump/policy.yaml` sets none.
 - `ci-workflows` `check-dependabot-policy`: runs this analyzer in consumer CI.
-- `claude-code-plugins` Factory PR Pipeline merge and unblock lanes (`.github/scripts/factory-pr-pipeline/dependabot-policy.mjs`): route `autoMerge.reviewOnly` dependencies to AI review (failing closed to `review` with `policy-unreadable` if unreadable).
+- `claude-code-plugins` `on-pull-request-merge.yml` and `pr-require-checks.yml` (`.github/scripts/pr-pipeline/dependabot-policy.mjs`): route `autoMerge.reviewOnly` dependencies to AI review (failing closed to review if unreadable).
 
 Delete any legacy synced `.github/standards/dependabot-policy/policy.json` in consumer repos. Validate edits here with `npm run test:dependabot-policy` and `npm run lint:dependabot-policy`.
 
@@ -51,7 +51,7 @@ Every Dependabot PR is handled automatically in one of two tiers (data in `polic
 
 ### Who merges
 
-- **Repos with a merge queue:** A GitHub App token enqueues auto-tier PRs (`GITHUB_TOKEN` cannot enqueue PRs per GitHub [Dependabot automation docs](https://docs.github.com/en/code-security/dependabot/working-with-dependabot/automating-dependabot-with-github-actions)): the Factory PR Pipeline merge lane in `claude-code-plugins`, where review-tier PRs wait for the Factory PR Pipeline verdict, and `pr-automerge-dependabot-queue.yml` in `ci-workflows`.
+- **Repos with a merge queue:** A GitHub App token enqueues auto-tier PRs (`GITHUB_TOKEN` cannot enqueue PRs per GitHub [Dependabot automation docs](https://docs.github.com/en/code-security/dependabot/working-with-dependabot/automating-dependabot-with-github-actions)): `on-pull-request-merge.yml` in `claude-code-plugins`, where review-tier PRs wait for the Review Pull Request verdict, and `pr-automerge-dependabot-queue.yml` in `ci-workflows`.
 - **Repos without a merge queue:** `ci-workflows` `pr-automerge-dependabot.yml@main` arms GitHub auto-merge on auto-tier PRs (`package-auto-merge: false` disables package auto-merge). [`automerge-lockstep.mjs`](automerge-lockstep.mjs) verifies its `publisher-allowlist` default stays in lockstep with `policy.json#autoMerge.publishers`.
 
 ## What it checks

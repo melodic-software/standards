@@ -9,7 +9,7 @@ Review in this organization splits into two mutually exclusive scopes, so a
 finding belongs to exactly one and is never reported twice. The **code-review lane**
 (Managed Code Review, and any other review that reads this file) applies the
 code-review scope below. The **security lane** (the `security-review` stage
-of `factory-pr-pipeline.yml`) runs from its own security-only prompt, not
+of `on-pull-request-review.yml`) runs from its own security-only prompt, not
 this file; the security scope below
 records the split for every surface that does read this file, so the
 code-review lane knows what to leave to the security lane, and a self-hosted
@@ -59,7 +59,7 @@ This lane owns every review dimension except security: correctness,
 design, conventions, error handling, observability, tests, and
 documentation. It omits security findings, such as vulnerabilities,
 authorization or tenancy gaps, credential exposure, or injection, **only**
-when the `security-review` stage of `factory-pr-pipeline.yml` completed on
+when the `security-review` stage of `on-pull-request-review.yml` completed on
 the pull request's current head: each then belongs to the security lane
 alone and is omitted here even when a hunk plainly contains one. In every
 other case, such as that stage being skipped, switched off, or absent, no

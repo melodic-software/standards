@@ -29,16 +29,17 @@ owns names in general; this file owns only on/off switches.
   `*_ENABLED` brakes, `enabled` for default-on `*_DISABLED` opt-outs and circuit
   breakers). New switches never take `0` and `1`, `yes` and `no`, or presence
   alone.
-- **Precedence is organization-over-repository for safety brakes and cost gates.**
-  Organization fail-closed brakes (`AUTOMATION_LANES_ENABLED`,
-  `METERED_API_KEYS_ENABLED`) cannot declare repository overrides: when the
-  organization switch is unset or not `"true"`, repositories cannot enable it
-  locally. Repository enrollment (`AUTOMATION_LANES_REPO_ENABLED`) adds a
-  per-repo opt-in gate below the organization brake. Stage opt-outs and
-  provider circuit breakers document any permitted cross-scope overrides in
-  `overrideScopes` (`organization` overrides `repository` conflicts, while
-  repositories may set `*_PROVIDER_DISABLED` circuit breakers locally when not
-  needed).
+- **Only the organization defines its safety brakes and cost gates.** They cannot
+  declare repository overrides: no repository may define a variable named
+  `AUTOMATION_LANES_ENABLED` or `METERED_API_KEYS_ENABLED`, because GitHub would
+  use it in place of the organization's value. Repository enrollment
+  (`AUTOMATION_LANES_REPO_ENABLED`) adds a per-repo opt-in gate below the
+  organization brake.
+- **A repository's own value wins for stage opt-outs and provider circuit breakers.**
+  `overrideScopes` names the other scope that may also define the switch. Where
+  both define it, GitHub uses the repository's value, so a switch set at the
+  organization doesn't reach a repository that has its own. Repositories may set
+  `*_PROVIDER_DISABLED` circuit breakers locally for a provider they don't need.
 - **Booleans inside code stay affirmative** (`isEnabled`, `canSeek`): a
   property, parameter or field always holds a value, so it has no unset state
   for a negative name to protect.
@@ -75,17 +76,28 @@ During transition rollouts, `switches.json` records same-polarity
 `invertedLegacyAliases` (`CLAUDE_API_KEYS_DISABLED` on
 `METERED_API_KEYS_ENABLED`) until consumers finish cutting over.
 
-Until the `ci-workflows` cutover lands, its reusable workflows read only the
-legacy names, so setting a canonical name there changes nothing. The lane,
-cost and review controls and their polarity:
+The `ci-workflows` reusable workflows read only the canonical names, so a legacy
+name set for them, such as `FACTORY_REVIEW_DISABLED` or
+`FACTORY_SECURITY_REVIEW_DISABLED`, changes nothing. No workflow reads
+`CLAUDE_API_KEYS_DISABLED` either: a workflow may use a metered Claude API key
+only while `METERED_API_KEYS_ENABLED` is `"true"`.
 
-| Legacy switch | Scope | Unset default | Stops when |
-| --- | --- | --- | --- |
-| `FACTORY_LANES_ENABLED` | Organization | Halted | any value other than `"true"` |
-| `FACTORY_LANES_REPO_ENABLED` | Repository | Allowed (unlike `AUTOMATION_LANES_REPO_ENABLED`) | set to any value other than `"true"` |
-| `CLAUDE_API_KEYS_DISABLED` | Organization | Metered Claude API keys allowed (unlike `METERED_API_KEYS_ENABLED`) | `"true"` |
-| `FACTORY_REVIEW_DISABLED` | Repository | Code review on | `"true"` |
-| `FACTORY_SECURITY_REVIEW_DISABLED` | Repository | Security review on | `"true"` |
+A few caller workflows still read the legacy lane names beside the canonical
+ones. There a non-empty canonical value wins, so the legacy value counts only
+while the canonical name is unset. The `babysit-prs` merge script in
+`claude-code-plugins` reads only the legacy lane names when it runs outside the
+merge lane, so stopping every lane takes `"false"` in both
+`AUTOMATION_LANES_ENABLED` and `FACTORY_LANES_ENABLED`, and no repository
+variable named `AUTOMATION_LANES_ENABLED`
+([GitHub's precedence](https://docs.github.com/en/actions/reference/workflows-and-actions/variables#configuration-variable-precedence)).
+The Dependabot and agent auto-merge workflows (`pr-automerge-*.yml`) aren't lanes
+and read none of these switches.
+
+| Legacy switch | Scope | Read by | Unset default | Stops when |
+| --- | --- | --- | --- | --- |
+| `FACTORY_LANES_ENABLED` | Organization | Caller workflows and `babysit-prs` | Halted | any value other than `"true"` |
+| `FACTORY_LANES_REPO_ENABLED` | Repository | Caller workflows | Allowed | `"false"` |
+| `FACTORY_LANES_REPO_ENABLED` | Repository | `babysit-prs` | Halted | any value other than `"true"` |
 
 ## Why
 
