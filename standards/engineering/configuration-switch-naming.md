@@ -41,7 +41,7 @@ owns names in general; this file owns only on/off switches.
   declare repository overrides: no repository may define a variable named
   `AUTOMATION_LANES_ENABLED` or `METERED_API_KEYS_ENABLED`, because GitHub would
   use it in place of the organization's value. Repository enrollment
-  (`AUTOMATION_LANES_REPO_ENABLED`) adds a per-repo opt-in gate below the
+  (`AUTOMATION_LANES_REPO_ENABLED`) adds a per-repo gate below the
   organization brake.
 - **A repository's own value wins for stage opt-outs and provider circuit breakers.**
   `overrideScopes` names the other scope that may also define the switch. Where
@@ -55,7 +55,7 @@ owns names in general; this file owns only on/off switches.
 ## Canonical automation switches
 
 The single source of truth for canonical switch names, scopes (`organization` vs
-`repository`), and unset defaults is
+`repository`), and unset defaults (except `AUTOMATION_LANES_REPO_ENABLED`, above) is
 [`components/configuration-switches/switches.json`](https://github.com/melodic-software/standards/blob/main/components/configuration-switches/switches.json)
 (validated against
 [`switches.schema.json`](https://github.com/melodic-software/standards/blob/main/components/configuration-switches/switches.schema.json)).
@@ -66,7 +66,7 @@ remaining providers without halting automation.
 | Switch | Scope | Kind | Unset default |
 | --- | --- | --- | --- |
 | `AUTOMATION_LANES_ENABLED` | Organization | Safety brake (fail-closed) | Off (halted unless `"true"`) |
-| `AUTOMATION_LANES_REPO_ENABLED` | Repository | Safety brake | None to rely on (set `"true"` to enroll, `"false"` to stop) |
+| `AUTOMATION_LANES_REPO_ENABLED` | Repository | Safety brake | None to rely on (`"true"` enrolls; to stop, set this and `FACTORY_LANES_REPO_ENABLED` to `"false"`) |
 | `METERED_API_KEYS_ENABLED` | Organization | Cost gate (fail-closed) | Off (`$0` API spend unless `"true"`) |
 | `LOCAL_CODEX_RUNNER_ENABLED` | Repository | Runner opt-in (fail-closed) | Off (no Codex self-hosted routing unless `"true"`) |
 | `LOCAL_GEMINI_RUNNER_ENABLED` | Repository | Runner opt-in (fail-closed) | Off (no Gemini self-hosted routing unless `"true"`) |

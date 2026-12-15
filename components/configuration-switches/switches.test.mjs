@@ -100,11 +100,13 @@ test("committed switches.json conforms to switches.schema.json with domain-enums
     false;
   assert.equal(validate(schemaFailOpen), false);
 
-  const schemaBadCostOverride = structuredClone(manifest);
-  schemaBadCostOverride.switches.find(
-    (item) => item.name === "METERED_API_KEYS_ENABLED",
-  ).overrideScopes = ["repository"];
-  assert.equal(validate(schemaBadCostOverride), false);
+  for (const name of ["AUTOMATION_LANES_ENABLED", "METERED_API_KEYS_ENABLED"]) {
+    const schemaOrgOnlyOverride = structuredClone(manifest);
+    schemaOrgOnlyOverride.switches.find((item) => item.name === name).overrideScopes = [
+      "repository",
+    ];
+    assert.equal(validate(schemaOrgOnlyOverride), false);
+  }
 
   const schemaSameScopeOverride = structuredClone(manifest);
   schemaSameScopeOverride.switches.find(

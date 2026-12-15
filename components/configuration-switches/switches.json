@@ -22,7 +22,7 @@
       "unsetState": "disabled",
       "activationValue": "true",
       "legacyAliases": ["FACTORY_LANES_REPO_ENABLED"],
-      "description": "Repository-level enrollment gate; set \"true\" to enable automation runs in that repo and \"false\" to stop them."
+      "description": "Repository-level enrollment gate; set \"true\" to enable automation runs in that repo; to stop them, set it to \"false\" with its legacy alias."
     },
     {
       "name": "METERED_API_KEYS_ENABLED",
