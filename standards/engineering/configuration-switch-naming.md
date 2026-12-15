@@ -30,11 +30,11 @@ owns names in general; this file owns only on/off switches.
   breakers). New switches never take `0` and `1`, `yes` and `no`, or presence
   alone.
 - **Precedence is organization-over-repository for safety brakes and cost gates.**
-  Organization fail-closed brakes (`AUTOMATION_LANES_ENABLED`,
-  `METERED_API_KEYS_ENABLED`) cannot declare repository overrides: when the
-  organization switch is unset or not `"true"`, repositories cannot enable it
-  locally. Repository enrollment (`AUTOMATION_LANES_REPO_ENABLED`) adds a
-  per-repo opt-in gate below the organization brake. Stage opt-outs and
+  Organization fail-closed brakes cannot declare repository overrides: no
+  repository may define a variable named `AUTOMATION_LANES_ENABLED` or
+  `METERED_API_KEYS_ENABLED`, because GitHub would use it in place of the
+  organization's value. Repository enrollment (`AUTOMATION_LANES_REPO_ENABLED`)
+  adds a per-repo opt-in gate below the organization brake. Stage opt-outs and
   provider circuit breakers document any permitted cross-scope overrides in
   `overrideScopes` (`organization` overrides `repository` conflicts, while
   repositories may set `*_PROVIDER_DISABLED` circuit breakers locally when not
@@ -86,11 +86,11 @@ ones. There a non-empty canonical value wins, so the legacy value counts only
 while the canonical name is unset. The `babysit-prs` merge script in
 `claude-code-plugins` reads only the legacy lane names when it runs outside the
 merge lane, so stopping every lane takes `"false"` in both
-`AUTOMATION_LANES_ENABLED` and `FACTORY_LANES_ENABLED`. It also takes no
-repository variable named `AUTOMATION_LANES_ENABLED`, because GitHub
-[uses the repository value](https://docs.github.com/en/actions/reference/workflows-and-actions/variables#configuration-variable-precedence)
-when both exist. The Dependabot and agent auto-merge workflows
-(`pr-automerge-*.yml`) aren't lanes and read none of these switches.
+`AUTOMATION_LANES_ENABLED` and `FACTORY_LANES_ENABLED`, and no repository
+variable named `AUTOMATION_LANES_ENABLED`
+([GitHub's precedence](https://docs.github.com/en/actions/reference/workflows-and-actions/variables#configuration-variable-precedence)).
+The Dependabot and agent auto-merge workflows (`pr-automerge-*.yml`) aren't lanes
+and read none of these switches.
 
 | Legacy switch | Scope | Read by | Unset default | Stops when |
 | --- | --- | --- | --- | --- |
