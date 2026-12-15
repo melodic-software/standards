@@ -143,7 +143,7 @@ test("pinned Lefthook validates, dumps, and runs the production config contract"
     "src",
     "--verify-no-changes",
     "--include",
-    "Program.cs",
+    "./Program.cs",
   ]);
 });
 
@@ -223,8 +223,8 @@ test("builds one folder-mode invocation rooted at the workspace directory", asyn
     ".",
     "--verify-no-changes",
     "--include",
-    "src/Program.cs",
-    "src/space name.cs",
+    "./src/Program.cs",
+    "./src/space name.cs",
   ]);
   assert.equal(invocation.skip, false);
 });
@@ -246,7 +246,7 @@ test("includes only staged files under the workspace directory, relative to it",
     "src",
     "--verify-no-changes",
     "--include",
-    "Program.cs",
+    "./Program.cs",
   ]);
   assert.equal(nested.skip, false);
 
@@ -256,6 +256,41 @@ test("includes only staged files under the workspace directory, relative to it",
     files: ["tests/Tests.cs"],
   });
   assert.equal(outsideOnly.skip, true);
+});
+
+const workstationWithoutDotnet =
+  !process.env.CI && spawnSync("dotnet", ["--version"], { shell: false }).status !== 0;
+
+test("real dotnet checks only staged files and honors .editorconfig", {
+  skip: workstationWithoutDotnet,
+}, async () => {
+  const root = await fixture();
+  await writeConfig(root, { schemaVersion: 1, workspace: "src/Application.csproj" });
+  await writeFile(
+    path.join(root, ".editorconfig"),
+    "root = true\n[*.cs]\nindent_style = space\nindent_size = 4\n",
+  );
+  await mkdir(path.join(root, "src", "two"));
+  await writeFile(path.join(root, "src", "two", ".editorconfig"), "[*.cs]\nindent_size = 2\n");
+  const source = (indent) => `class Sample\n{\n${" ".repeat(indent)}int value;\n}\n`;
+  await writeFile(path.join(root, "src", "Four.cs"), source(4));
+  await writeFile(path.join(root, "src", "@Two.cs"), source(2));
+  await writeFile(path.join(root, "src", "two", "Four.cs"), source(4));
+  await writeFile(path.join(root, "src", "two", "Two.cs"), source(2));
+
+  const check = (...files) =>
+    runDotnetFormat({
+      root,
+      files,
+      spawn: (command, args, options) => spawnSync(command, args, { ...options, stdio: "ignore" }),
+    });
+  assert.equal(
+    check("src/Four.cs", "src/two/Two.cs"),
+    0,
+    "misformatted unstaged files are ignored",
+  );
+  assert.equal(check("src/Four.cs", "src/@Two.cs"), 2, "a misformatted staged file fails");
+  assert.equal(check("src/two/Four.cs"), 2, "a nested .editorconfig applies");
 });
 
 test("never restores or loads the MSBuild workspace", async () => {
@@ -417,7 +452,7 @@ test("spawns dotnet without a shell and propagates its status", async () => {
   });
   assert.equal(status, 7);
   assert.equal(captured.command, "dotnet");
-  assert.deepEqual(captured.args.slice(-2), ["--include", "src/space name.cs"]);
+  assert.deepEqual(captured.args.slice(-2), ["--include", "./src/space name.cs"]);
   assert.equal(captured.options.shell, false);
   assert.equal(captured.options.cwd, path.resolve(root));
 });

@@ -152,7 +152,9 @@ export function buildDotnetInvocation({ root = process.cwd(), workspace, files =
       throw new Error(`staged file must name an existing C# source file: ${file}`);
     }
     if (isInside(workspaceDir, resolved)) {
-      includedFiles.add(portableRelative(workspaceDir, resolved));
+      // dotnet reads a bare `@name` argument as a response file, so keep a directory in front:
+      // https://learn.microsoft.com/dotnet/standard/commandline/syntax#response-files
+      includedFiles.add(`./${portableRelative(workspaceDir, resolved)}`);
     }
   }
 
