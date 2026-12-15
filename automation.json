@@ -1,0 +1,106 @@
+{
+  "$schema": "https://raw.githubusercontent.com/melodic-software/ci-workflows/main/schemas/v1/automation.schema.json",
+  "schemaVersion": 1,
+  "compute": {
+    "agentRunner": "ubuntu-24.04",
+    "controlRunner": "ubuntu-24.04",
+    "tokenBrokerRunner": "ubuntu-slim"
+  },
+  "secrets": {
+    "provider": "oidc-token-broker"
+  },
+  "workTracking": {
+    "provider": "github-issues",
+    "statusField": "Work status"
+  },
+  "checks": {
+    "languages": ["shell", "javascript", "markdown", "yaml"],
+    "affectedTestCommand": "npm run test:repo-contracts && npm run lint:repo-contracts && npm run lint:context-budget && npm run lint:md",
+    "ratchets": {
+      "contextBudgetsKb": {
+        "AGENTS.md": 1,
+        "CLAUDE.md": 1
+      }
+    }
+  },
+  "execution": {
+    "defaultHarness": "claude-code",
+    "policy": {
+      "blockedCapabilityTiers": ["fast"]
+    },
+    "stages": {
+      "work-implementation": {
+        "profile": { "workType": "coding", "capabilityTier": "frontier" },
+        "effort": "high",
+        "maxTurns": 50,
+        "prePushSimplify": true
+      },
+      "code-review": {
+        "profile": { "workType": "review", "capabilityTier": "frontier" },
+        "effort": "medium",
+        "maxTurns": 25
+      },
+      "security-review": {
+        "profile": { "workType": "security", "capabilityTier": "frontier" },
+        "effort": "high",
+        "maxTurns": 25
+      }
+    }
+  },
+  "stages": {
+    "checks": { "enabled": true },
+    "work-implementation": { "enabled": true },
+    "code-review": {
+      "enabled": true,
+      "mode": "enforcing",
+      "escalateOn": ["findings"]
+    },
+    "security-review": {
+      "enabled": true,
+      "mode": "enforcing",
+      "escalateOn": ["findings"]
+    },
+    "merge-risk": {
+      "enabled": true,
+      "mode": "tiered",
+      "escalateOn": ["security-path", "billing"]
+    },
+    "spec-verify": { "enabled": false, "mode": "off" },
+    "pull-request-unblocking": { "enabled": false },
+    "pull-request-merging": { "enabled": false },
+    "merge": { "enabled": false }
+  },
+  "capabilities": {
+    "run-checks": {
+      "enabled": true,
+      "allowedEffects": ["read-only"]
+    },
+    "verify-trigger": {
+      "enabled": true,
+      "allowedEffects": ["read-only"]
+    },
+    "implement-work-item": {
+      "enabled": true,
+      "allowedEffects": [
+        "read-only",
+        "comment",
+        "label",
+        "issue-write",
+        "branch-push",
+        "pull-request-write"
+      ]
+    },
+    "review-pull-request": {
+      "enabled": true,
+      "allowedEffects": ["read-only", "comment", "label", "issue-write", "pull-request-write"]
+    },
+    "unblock-pull-request": {
+      "enabled": false,
+      "allowedEffects": ["read-only", "comment", "label", "branch-push", "pull-request-write"]
+    },
+    "merge-pull-request": {
+      "enabled": false,
+      "allowedEffects": ["read-only", "merge-queue"]
+    }
+  }
+}
