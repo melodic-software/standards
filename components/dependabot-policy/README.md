@@ -10,10 +10,10 @@ node components/dependabot-policy/dependabot-policy.mjs --root .
 
 Not synced downstream: every consumer reads `components/dependabot-policy/policy.json` from `standards@main` (when `docs/conventions/source-control.yaml` sets `standards_repository: melodic-software/standards`) and fails closed if unreadable:
 
-- `ci-workflows` `pr-automerge-dependabot.yml`: reads allowlist, `fastTrack`, `autoMerge.ecosystems`, and `autoMerge.reviewOnly`.
+- `ci-workflows` `pr-automerge-dependabot.yml` and `pr-automerge-dependabot-queue.yml`: read allowlist, `fastTrack`, `autoMerge.ecosystems`, and `autoMerge.reviewOnly`.
 - `ci-workflows` `bump-versions`: reads default `cooldownDays` when `.github/version-bump/policy.yaml` sets none.
 - `ci-workflows` `check-dependabot-policy`: runs this analyzer in consumer CI.
-- `claude-code-plugins` `on-pull-request-merge.yml` and `pr-require-checks.yml` (`.github/scripts/factory-pr-pipeline/dependabot-policy.mjs`): route `autoMerge.reviewOnly` dependencies to AI review (failing closed to review if unreadable).
+- `claude-code-plugins` `on-pull-request-merge.yml` and `pr-require-checks.yml` (`.github/scripts/pr-pipeline/dependabot-policy.mjs`): route `autoMerge.reviewOnly` dependencies to AI review (failing closed to review if unreadable).
 
 Delete any legacy synced `.github/standards/dependabot-policy/policy.json` in consumer repos. Validate edits here with `npm run test:dependabot-policy` and `npm run lint:dependabot-policy`.
 

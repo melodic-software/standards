@@ -77,18 +77,26 @@ During transition rollouts, `switches.json` records same-polarity
 
 The `ci-workflows` reusable workflows read only the canonical names, so a legacy
 name set for them, such as `FACTORY_REVIEW_DISABLED` or
-`FACTORY_SECURITY_REVIEW_DISABLED`, changes nothing. Some consumer workflows
-still read the legacy lane and cost names, most of them beside the canonical
-name. Where a workflow reads both lane names, a non-empty canonical value wins,
-so the two lane rows below apply only while the canonical name is unset. A few
-read only the legacy name, so stopping every lane takes `"false"` in both
-`AUTOMATION_LANES_ENABLED` and `FACTORY_LANES_ENABLED`.
+`FACTORY_SECURITY_REVIEW_DISABLED`, changes nothing. No workflow reads
+`CLAUDE_API_KEYS_DISABLED` either: a workflow may use a metered Claude API key
+only while `METERED_API_KEYS_ENABLED` is `"true"`.
 
-| Legacy switch | Scope | Unset default | Stops when |
-| --- | --- | --- | --- |
-| `FACTORY_LANES_ENABLED` | Organization | Halted | any value other than `"true"` |
-| `FACTORY_LANES_REPO_ENABLED` | Repository | Depends on the workflow's condition | Depends on the workflow's condition |
-| `CLAUDE_API_KEYS_DISABLED` | Organization | `METERED_API_KEYS_ENABLED` decides | `"true"` |
+A few caller workflows still read the legacy lane names beside the canonical
+ones. There a non-empty canonical value wins, so the legacy value counts only
+while the canonical name is unset. The `babysit-prs` merge script in
+`claude-code-plugins` reads only the legacy lane names when it runs outside the
+merge lane, so stopping every lane takes `"false"` in both
+`AUTOMATION_LANES_ENABLED` and `FACTORY_LANES_ENABLED`. It also takes no
+repository variable named `AUTOMATION_LANES_ENABLED`, because GitHub
+[uses the repository value](https://docs.github.com/en/actions/reference/workflows-and-actions/variables#configuration-variable-precedence)
+when both exist. The Dependabot and agent auto-merge workflows
+(`pr-automerge-*.yml`) aren't lanes and read none of these switches.
+
+| Legacy switch | Scope | Read by | Unset default | Stops when |
+| --- | --- | --- | --- | --- |
+| `FACTORY_LANES_ENABLED` | Organization | Caller workflows and `babysit-prs` | Halted | any value other than `"true"` |
+| `FACTORY_LANES_REPO_ENABLED` | Repository | Caller workflows | Allowed | `"false"` |
+| `FACTORY_LANES_REPO_ENABLED` | Repository | `babysit-prs` | Halted | any value other than `"true"` |
 
 ## Why
 
