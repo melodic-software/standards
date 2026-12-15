@@ -96,7 +96,7 @@ test("the live policy admits a previously approved SHA and refuses an unlisted o
   }
 });
 
-test("the live factory-checks contract admits a caller's comment-lint input", async () => {
+test("the live run-checks contract admits a caller's comment-lint input", async () => {
   const root = await repository({
     visibility: "public",
     selfHostedCi: false,
@@ -104,7 +104,7 @@ test("the live factory-checks contract admits a caller's comment-lint input", as
       approvedReusableWorkflowContracts: BASE_POLICY.approvedReusableWorkflowContracts,
     },
     workflows: {
-      "ci.yml": `permissions:\n  contents: read\n  pull-requests: read\njobs:\n  checks:\n    uses: melodic-software/ci-workflows/.github/workflows/factory-checks.yml@main\n    with:\n      runner: ubuntu-24.04\n      comment-lint: false\n`,
+      "ci.yml": `permissions:\n  contents: read\n  pull-requests: read\njobs:\n  checks:\n    uses: melodic-software/ci-workflows/.github/workflows/run-checks.yml@main\n    with:\n      runner: ubuntu-24.04\n      comment-lint: false\n`,
     },
   });
   assert.deepEqual(await audit(root), []);

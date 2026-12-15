@@ -5,7 +5,7 @@ root="$(git rev-parse --show-toplevel)"
 source "$root/harness/shell/lib.sh"
 
 cd "$root" || exit 1
-config="$root/.github/zizmor.yml"
+config="$root/.github/zizmor.yaml"
 fixtures='components/zizmor/fixtures'
 sweep='components/zizmor/sweep.sh'
 

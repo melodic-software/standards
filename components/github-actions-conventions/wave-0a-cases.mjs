@@ -275,10 +275,9 @@ jobs:
   ]);
 });
 
-test("yaml-platform-boundary scans whole repo, exempts zizmor.yml and legacy/synced component .yml, blocks new non-platform .yml, and separates action helpers", async () => {
+test("yaml-platform-boundary scans whole repo, accepts zizmor.yaml and legacy/synced component .yml, blocks zizmor.yml and new non-platform .yml, and separates action helpers", async () => {
   const validRoot = await makeTempRepo({
     ".github/dependabot.yml": "version: 2\n",
-    ".github/zizmor.yml": "rules: {}\n",
     ".github/zizmor.yaml": "rules: {}\n",
     ".github/actionlint.yaml": "self-hosted-runner: {}\n",
     ".github/ISSUE_TEMPLATE/bug.yml": "name: Bug\n",
@@ -296,11 +295,12 @@ runs:
     ".github/standards/go-analysis/golangci-complexity.yml": "linters: {}\n",
     "distribution/sync-manifest.yml": `version: 2
 components:
-  factory-work-caller:
+  managed-files-guard-caller:
     files:
-      components/factory-work/factory-work.yml: .github/workflows/factory-work.yml
+      components/managed-files-guard/managed-files-guard.yml: .github/workflows/pr-check-managed-files-hosted.yml
 `,
-    "components/factory-work/factory-work.yml": "name: Factory Work\n",
+    "components/managed-files-guard/managed-files-guard.yml":
+      "name: PR Check Managed Files Hosted\n",
     "components/ast-grep/sgconfig.yaml": "ruleDirs: [rules]\n",
     "components/commit-convention/commit-convention.yml": "legacy: true\n",
     "components/lefthook-base/lefthook.yml": "pre-commit: {}\n",
@@ -310,6 +310,7 @@ components:
 
   const badRoot = await makeTempRepo({
     ".github/dependabot.yaml": "version: 2\n",
+    ".github/zizmor.yml": "rules: {}\n",
     ".github/actionlint.yml": "self-hosted-runner: {}\n",
     ".github/ISSUE_TEMPLATE/bug.yaml": "name: Bug\n",
     ".github/actions/run-checks/action.yaml": `name: Run Checks
@@ -353,6 +354,7 @@ jobs:
     "yaml-platform-boundary .github/actions/run-checks/action.yaml",
     "yaml-platform-boundary .github/dependabot.yaml",
     "yaml-platform-boundary .github/workflows/on-pull-request.yaml",
+    "yaml-platform-boundary .github/zizmor.yml",
     "yaml-platform-boundary components/ast-grep/sgconfig.yml",
     "yaml-platform-boundary components/new-tool/config.yml",
     "yaml-platform-boundary docs/conventions/policy.yml",

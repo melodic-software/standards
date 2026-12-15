@@ -779,7 +779,6 @@ jobs:
         run: |
           bash harness/shell/run-tests.sh components/managed-files-guard/managed-files-guard.test.sh
           bash harness/shell/run-tests.sh components/dependabot-automerge/dependabot-automerge.test.sh
-          bash harness/shell/run-tests.sh components/factory-work/factory-work.test.sh
       - name: Test naming conventions
         if: ${{ !cancelled() }}
         run: npm run test:github-actions-conventions
@@ -809,7 +808,7 @@ jobs:
     uses: melodic-software/ci-workflows/.github/workflows/pr-audit-workflows.yml@main
     with:
       runner: ubuntu-24.04
-      paths: . components/dependabot-automerge/dependabot-automerge.yml components/dependabot-automerge/dependabot-automerge-fleet.yml components/factory-work/factory-work.yml components/managed-files-guard/managed-files-guard.yml components/managed-files-guard/managed-files-guard-fleet.yml
+      paths: . components/dependabot-automerge/dependabot-automerge.yml components/dependabot-automerge/dependabot-automerge-fleet.yml components/managed-files-guard/managed-files-guard.yml components/managed-files-guard/managed-files-guard-fleet.yml
       fail-on-severity: low
 
   pr-scan-dependencies:

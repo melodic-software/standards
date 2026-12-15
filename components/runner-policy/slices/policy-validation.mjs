@@ -89,24 +89,11 @@ export function validatePolicy(value) {
     }
   }
 
-  const TEMPORARY_GATE_EXPAND_BRIDGE_WORKFLOW =
-    "melodic-software/ci-workflows/.github/workflows/_factory-gate.yml";
   const approvedReusableWorkflowContracts = new Map();
   for (const [reference, contract] of Object.entries(value.approvedReusableWorkflowContracts)) {
-    if (
-      /\/_[^/]+\.ya?ml$/u.test(reference) &&
-      reference !== TEMPORARY_GATE_EXPAND_BRIDGE_WORKFLOW
-    ) {
+    if (/\/_[^/]+\.ya?ml$/u.test(reference)) {
       throw new ConfigurationError(
         `reusable workflow contract ${reference} must not expose a private _-prefixed workflow`,
-      );
-    }
-    if (
-      reference === TEMPORARY_GATE_EXPAND_BRIDGE_WORKFLOW &&
-      !Object.hasOwn(contract, "allowedUntil")
-    ) {
-      throw new ConfigurationError(
-        `reusable workflow contract ${reference}.allowedUntil is required on the temporary _factory-gate.yml bridge`,
       );
     }
     const callerPermissionMaps = exactMapEntries(

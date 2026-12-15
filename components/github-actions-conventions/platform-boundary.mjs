@@ -11,7 +11,6 @@ const PLATFORM_YAML_PATHS = [
   /^\.github\/ISSUE_TEMPLATE\/[^/]+\.ya?ml$/u,
 ];
 const LEGACY_NON_PLATFORM_YML = [
-  /^\.github\/zizmor\.yml$/u,
   /^\.golangci\.yml$/u,
   /^\.yarnrc\.yml$/u,
   /^lefthook(?:-remote)?\.yml$/u,
