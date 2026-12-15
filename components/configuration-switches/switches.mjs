@@ -89,7 +89,7 @@ function validateSwitchEntry(entry, seenNames, seenAliases) {
     }
     if (entry.scope === "organization" && ORG_LOCKED_KINDS.has(entry.kind)) {
       throw new Error(
-        `Switch ${entry.name} enforces Org-over-Repo precedence and cannot declare overrideScopes`,
+        `Switch ${entry.name} may be defined only by the organization and cannot declare overrideScopes`,
       );
     }
   }

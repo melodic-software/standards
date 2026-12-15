@@ -4,7 +4,7 @@ Single-source manifest ([`switches.json`](switches.json)), JSON Schema ([`switch
 
 ## Contract invariants
 
-- `_ENABLED` switches are fail-closed (`unsetState: "disabled"`, `failClosed: true`, activated only by exact `"true"`).
+- `_ENABLED` switches are fail-closed (`unsetState: "disabled"`, `failClosed: true`, activated only by `"true"`). Set `AUTOMATION_LANES_REPO_ENABLED` explicitly; see [the naming page](../../standards/engineering/configuration-switch-naming.md).
 - `_DISABLED` switches are default-on opt-outs or circuit breakers (`unsetState: "enabled"`, `failClosed: false`, deactivated by `"true"`).
 - Every switch declares an explicit GitHub Actions variable scope (`organization` or `repository`) and unset behavior default.
 
@@ -24,4 +24,4 @@ node components/configuration-switches/switches.mjs --root .
 - **Operational fit:** Zero-dependency Node ESM script (~20 ms, read-only, offline).
 - **Upstream health & legal/security fit:** First-party repository data and Node standard library only.
 - **Update path:** Maintained in-repo alongside switch additions and retirements.
-- **Verification:** `switches.test.mjs` verifies JSON Schema compliance (Ajv Draft 2020-12 against `schemas/v1/domain-enums.schema.json`), polarity/default consistency, alias polarity/collision invariants, Org-over-Repo precedence, CLI argument bounds, and malformed manifest rejection.
+- **Verification:** `switches.test.mjs` verifies JSON Schema compliance (Ajv Draft 2020-12 against `schemas/v1/domain-enums.schema.json`), polarity/default consistency, alias polarity/collision invariants, refusal of `overrideScopes` on switches only the organization may define, CLI argument bounds, and malformed manifest rejection.

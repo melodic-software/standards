@@ -48,7 +48,7 @@ Avoid: action-tag, sticky-label, trigger-flag.
 
 ### Configuration switch
 
-An external boolean variable (`*_ENABLED` fail-closed or `*_DISABLED` default-on) evaluated by exact lowercase `"true"` equality so leaving it unset preserves the safe default.
+An external boolean variable (`*_ENABLED` fail-closed or `*_DISABLED` default-on) that only the value `"true"` activates, so leaving it unset preserves the safe default.
 
 Avoid: feature-bit, numeric-flag, presence-toggle.
 

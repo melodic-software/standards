@@ -13,27 +13,35 @@ owns names in general; this file owns only on/off switches.
   and a missing variable never turns the behavior off by accident. Stage opt-outs
   (`PR_REVIEW_DISABLED`, `SECURITY_REVIEW_DISABLED`) and per-provider circuit
   breakers (`ANTHROPIC_PROVIDER_DISABLED`, `OPENAI_PROVIDER_DISABLED`,
-  `GOOGLE_PROVIDER_DISABLED`) follow this rule.
+  `GOOGLE_PROVIDER_DISABLED`) follow this rule. The one exception is
+  `CLAUDE_EVALS_DISABLED` in `claude-code-plugins`: its eval workflows run only
+  while it is `"false"`, so unset means evals are stopped.
 - **A switch that turns on a default-off or fail-closed behavior is named `<THING>_ENABLED`.**
-  Unset, empty, or any value other than exact lowercase `"true"` means off, so
-  the name and fail-closed `$0`-spend defaults agree without an exception. Safety
-  brakes (`AUTOMATION_LANES_ENABLED`, `AUTOMATION_LANES_REPO_ENABLED`), metered
-  API key cost gates (`METERED_API_KEYS_ENABLED` — fail-closed `$0` default
-  spend across all paid provider API keys; never use `_DISABLED` for
-  pay-per-token API credits), and local runner opt-ins
-  (`LOCAL_CODEX_RUNNER_ENABLED`, `LOCAL_GEMINI_RUNNER_ENABLED`) follow this rule.
-- **Values use exact lowercase `"true"` (and `"false"` to stay off).** Every
-  canonical switch declares `activationValue: "true"`: read the value by exact
-  comparison against `"true"`; any other value (`"True"`, `"1"`, `"yes"`, empty,
-  or unset) leaves the switch in its `unsetState` (`disabled` for fail-closed
-  `*_ENABLED` brakes, `enabled` for default-on `*_DISABLED` opt-outs and circuit
-  breakers). New switches never take `0` and `1`, `yes` and `no`, or presence
-  alone.
+  Unset, empty, or any value other than `"true"` means off, so the name and
+  fail-closed `$0`-spend defaults agree. The organization safety brake
+  (`AUTOMATION_LANES_ENABLED`), metered API key cost gates
+  (`METERED_API_KEYS_ENABLED` — fail-closed `$0` default spend across all paid
+  provider API keys; never use `_DISABLED` for pay-per-token API credits), and
+  local runner opt-ins (`LOCAL_CODEX_RUNNER_ENABLED`,
+  `LOCAL_GEMINI_RUNNER_ENABLED`) follow this rule.
+- **`AUTOMATION_LANES_REPO_ENABLED` always needs an explicit value.** Set it to
+  `"true"` to enroll a repository. To stop one, set both it and the legacy
+  `FACTORY_LANES_REPO_ENABLED` to `"false"`; deleting them isn't enough.
+- **Set values as exact lowercase `"true"` or `"false"`.** Every canonical switch
+  declares `activationValue: "true"`. Except for `AUTOMATION_LANES_REPO_ENABLED`
+  above, any other value (`"1"`, `"yes"`, empty, or unset) leaves the switch in
+  its `unsetState` (`disabled` for fail-closed `*_ENABLED` brakes, `enabled` for
+  default-on `*_DISABLED` opt-outs and circuit breakers). Readers of the
+  canonical switches differ on case. Shell and script code compares exactly, so
+  `"True"` doesn't activate one there. Workflow expressions such as
+  `vars.NAME == 'true'` [ignore case](https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#operators),
+  so there it does. New switches never take `0` and `1`, `yes` and `no`, or
+  presence alone.
 - **Only the organization defines its safety brakes and cost gates.** They cannot
   declare repository overrides: no repository may define a variable named
   `AUTOMATION_LANES_ENABLED` or `METERED_API_KEYS_ENABLED`, because GitHub would
   use it in place of the organization's value. Repository enrollment
-  (`AUTOMATION_LANES_REPO_ENABLED`) adds a per-repo opt-in gate below the
+  (`AUTOMATION_LANES_REPO_ENABLED`) adds a per-repo gate below the
   organization brake.
 - **A repository's own value wins for stage opt-outs and provider circuit breakers.**
   `overrideScopes` names the other scope that may also define the switch. Where
@@ -47,7 +55,7 @@ owns names in general; this file owns only on/off switches.
 ## Canonical automation switches
 
 The single source of truth for canonical switch names, scopes (`organization` vs
-`repository`), and unset defaults is
+`repository`), and unset defaults (except `AUTOMATION_LANES_REPO_ENABLED`, above) is
 [`components/configuration-switches/switches.json`](https://github.com/melodic-software/standards/blob/main/components/configuration-switches/switches.json)
 (validated against
 [`switches.schema.json`](https://github.com/melodic-software/standards/blob/main/components/configuration-switches/switches.schema.json)).
@@ -58,7 +66,7 @@ remaining providers without halting automation.
 | Switch | Scope | Kind | Unset default |
 | --- | --- | --- | --- |
 | `AUTOMATION_LANES_ENABLED` | Organization | Safety brake (fail-closed) | Off (halted unless `"true"`) |
-| `AUTOMATION_LANES_REPO_ENABLED` | Repository | Safety brake (fail-closed) | Off (halted unless `"true"`) |
+| `AUTOMATION_LANES_REPO_ENABLED` | Repository | Safety brake | None to rely on (`"true"` enrolls; to stop, set this and `FACTORY_LANES_REPO_ENABLED` to `"false"`) |
 | `METERED_API_KEYS_ENABLED` | Organization | Cost gate (fail-closed) | Off (`$0` API spend unless `"true"`) |
 | `LOCAL_CODEX_RUNNER_ENABLED` | Repository | Runner opt-in (fail-closed) | Off (no Codex self-hosted routing unless `"true"`) |
 | `LOCAL_GEMINI_RUNNER_ENABLED` | Repository | Runner opt-in (fail-closed) | Off (no Gemini self-hosted routing unless `"true"`) |

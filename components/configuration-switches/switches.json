@@ -11,7 +11,7 @@
       "unsetState": "disabled",
       "activationValue": "true",
       "legacyAliases": ["FACTORY_LANES_ENABLED"],
-      "description": "Organization-wide kill switch; unset or any value other than exact lowercase \"true\" halts all automation lanes."
+      "description": "Organization-wide kill switch; unset or any value other than \"true\" halts all automation lanes."
     },
     {
       "name": "AUTOMATION_LANES_REPO_ENABLED",
@@ -22,7 +22,7 @@
       "unsetState": "disabled",
       "activationValue": "true",
       "legacyAliases": ["FACTORY_LANES_REPO_ENABLED"],
-      "description": "Repository-level enrollment gate; unset or any value other than exact lowercase \"true\" disables automation runs in that repo."
+      "description": "Repository-level enrollment gate; set \"true\" to enable automation runs in that repo; to stop them, set it to \"false\" with its legacy alias."
     },
     {
       "name": "METERED_API_KEYS_ENABLED",

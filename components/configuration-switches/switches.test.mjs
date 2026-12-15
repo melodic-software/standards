@@ -100,11 +100,13 @@ test("committed switches.json conforms to switches.schema.json with domain-enums
     false;
   assert.equal(validate(schemaFailOpen), false);
 
-  const schemaBadCostOverride = structuredClone(manifest);
-  schemaBadCostOverride.switches.find(
-    (item) => item.name === "METERED_API_KEYS_ENABLED",
-  ).overrideScopes = ["repository"];
-  assert.equal(validate(schemaBadCostOverride), false);
+  for (const name of ["AUTOMATION_LANES_ENABLED", "METERED_API_KEYS_ENABLED"]) {
+    const schemaOrgOnlyOverride = structuredClone(manifest);
+    schemaOrgOnlyOverride.switches.find((item) => item.name === name).overrideScopes = [
+      "repository",
+    ];
+    assert.equal(validate(schemaOrgOnlyOverride), false);
+  }
 
   const schemaSameScopeOverride = structuredClone(manifest);
   schemaSameScopeOverride.switches.find(
@@ -119,7 +121,7 @@ test("committed switches.json conforms to switches.schema.json with domain-enums
   assert.equal(validate(schemaWrongAliasPolarity), false);
 });
 
-test("validateSwitchesManifest enforces polarity, inverted aliases, canonical collisions, and Org-over-Repo precedence", async () => {
+test("validateSwitchesManifest enforces polarity, inverted aliases, canonical collisions, and no overrideScopes on organization-only switches", async () => {
   const base = JSON.parse(await readFile(DEFAULT_SWITCHES_PATH, "utf8"));
 
   const failOpen = structuredClone(base);
@@ -160,11 +162,11 @@ test("validateSwitchesManifest enforces polarity, inverted aliases, canonical co
   ];
   assert.throws(() => validateSwitchesManifest(selfScopeOverride), /overrideScopes/u);
 
-  const orgBrakeRepoOverride = structuredClone(base);
-  orgBrakeRepoOverride.switches.find(
-    (item) => item.name === "METERED_API_KEYS_ENABLED",
-  ).overrideScopes = ["repository"];
-  assert.throws(() => validateSwitchesManifest(orgBrakeRepoOverride), /Org-over-Repo|override/u);
+  for (const name of ["AUTOMATION_LANES_ENABLED", "METERED_API_KEYS_ENABLED"]) {
+    const orgOnlyOverride = structuredClone(base);
+    orgOnlyOverride.switches.find((item) => item.name === name).overrideScopes = ["repository"];
+    assert.throws(() => validateSwitchesManifest(orgOnlyOverride), /only by the organization/u);
+  }
 });
 
 test("switches.mjs CLI supports --root and fails cleanly on missing option arguments", () => {
