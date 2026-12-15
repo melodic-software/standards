@@ -18,20 +18,23 @@ owns names in general; this file owns only on/off switches.
   while it is `"false"`, so unset means evals are stopped.
 - **A switch that turns on a default-off or fail-closed behavior is named `<THING>_ENABLED`.**
   Unset, empty, or any value other than `"true"` means off, so the name and
-  fail-closed `$0`-spend defaults agree without an exception. Safety brakes
-  (`AUTOMATION_LANES_ENABLED`, `AUTOMATION_LANES_REPO_ENABLED`), metered
-  API key cost gates (`METERED_API_KEYS_ENABLED` — fail-closed `$0` default
-  spend across all paid provider API keys; never use `_DISABLED` for
-  pay-per-token API credits), and local runner opt-ins
-  (`LOCAL_CODEX_RUNNER_ENABLED`, `LOCAL_GEMINI_RUNNER_ENABLED`) follow this rule.
+  fail-closed `$0`-spend defaults agree. The organization safety brake
+  (`AUTOMATION_LANES_ENABLED`), metered API key cost gates
+  (`METERED_API_KEYS_ENABLED` — fail-closed `$0` default spend across all paid
+  provider API keys; never use `_DISABLED` for pay-per-token API credits), and
+  local runner opt-ins (`LOCAL_CODEX_RUNNER_ENABLED`,
+  `LOCAL_GEMINI_RUNNER_ENABLED`) follow this rule.
+- **`AUTOMATION_LANES_REPO_ENABLED` always needs an explicit value.** Set it to
+  `"true"` to enroll a repository. To stop one, set both it and the legacy
+  `FACTORY_LANES_REPO_ENABLED` to `"false"`; deleting them isn't enough.
 - **Set values as exact lowercase `"true"` or `"false"`.** Every canonical switch
-  declares `activationValue: "true"`: any other value (`"1"`, `"yes"`, empty, or
-  unset) leaves the switch in its `unsetState` (`disabled` for fail-closed
-  `*_ENABLED` brakes, `enabled` for default-on `*_DISABLED` opt-outs and circuit
-  breakers). Readers of the canonical switches differ on case. Shell and script
-  code compares exactly, so `"True"` doesn't activate one there. Workflow
-  expressions such as `vars.NAME == 'true'`
-  [ignore case](https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#operators),
+  declares `activationValue: "true"`. Except for `AUTOMATION_LANES_REPO_ENABLED`
+  above, any other value (`"1"`, `"yes"`, empty, or unset) leaves the switch in
+  its `unsetState` (`disabled` for fail-closed `*_ENABLED` brakes, `enabled` for
+  default-on `*_DISABLED` opt-outs and circuit breakers). Readers of the
+  canonical switches differ on case. Shell and script code compares exactly, so
+  `"True"` doesn't activate one there. Workflow expressions such as
+  `vars.NAME == 'true'` [ignore case](https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#operators),
   so there it does. New switches never take `0` and `1`, `yes` and `no`, or
   presence alone.
 - **Only the organization defines its safety brakes and cost gates.** They cannot
@@ -63,7 +66,7 @@ remaining providers without halting automation.
 | Switch | Scope | Kind | Unset default |
 | --- | --- | --- | --- |
 | `AUTOMATION_LANES_ENABLED` | Organization | Safety brake (fail-closed) | Off (halted unless `"true"`) |
-| `AUTOMATION_LANES_REPO_ENABLED` | Repository | Safety brake (fail-closed) | Off (halted unless `"true"`) |
+| `AUTOMATION_LANES_REPO_ENABLED` | Repository | Safety brake | None to rely on (set `"true"` to enroll, `"false"` to stop) |
 | `METERED_API_KEYS_ENABLED` | Organization | Cost gate (fail-closed) | Off (`$0` API spend unless `"true"`) |
 | `LOCAL_CODEX_RUNNER_ENABLED` | Repository | Runner opt-in (fail-closed) | Off (no Codex self-hosted routing unless `"true"`) |
 | `LOCAL_GEMINI_RUNNER_ENABLED` | Repository | Runner opt-in (fail-closed) | Off (no Gemini self-hosted routing unless `"true"`) |
