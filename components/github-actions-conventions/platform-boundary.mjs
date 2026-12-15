@@ -19,7 +19,7 @@ const LEGACY_NON_PLATFORM_YML = [
   /^plugins\/[^/]+\/git-hooks\/lefthook-remote\.yml$/u,
   /^components\/commit-convention\/commit-convention\.yml$/u,
   /^components\/go-analysis\/golangci-complexity\.yml$/u,
-  /^components\/lefthook-(?:base|dotnet|powershell|python|shellcheck|typescript)\/lefthook(?:-remote)?\.yml$/u,
+  /^components\/lefthook-(?:base|powershell|python|shellcheck|typescript)\/lefthook(?:-remote)?\.yml$/u,
   /^components\/lychee-online\/targets\/[^/]+\.yml$/u,
 ];
 const IGNORED_SEGMENTS = new Set([

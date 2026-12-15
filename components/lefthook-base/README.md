@@ -61,7 +61,7 @@ have supplied through `extends`: `min_version: "2.0.5"` and
 `assert_lefthook_installed: true`, as in the example, and `parallel: true`
 under `pre-commit` if it wants the jobs run in parallel. The remote's globs
 match the same files with or without `glob_matcher: doublestar`. The language
-adapter fragments (dotnet, powershell, python, typescript) need it for root
+adapter fragments (powershell, python, typescript) need it for root
 files and set it themselves; `lefthook-adapter-globs.test.sh` proves a
 root-level file reaches each adapter's lane when the consumer sets no matcher.
 

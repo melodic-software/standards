@@ -26,8 +26,6 @@ on:
       - components/go-analysis/golangci-complexity.yml
       - components/issue-body-contract/contract.json
       - components/issue-body-contract/forms/**
-      - components/lefthook-dotnet/dotnet-format-staged.mjs
-      - components/lefthook-dotnet/lefthook.yml
       - components/lefthook-powershell/lefthook.yml
       - components/lefthook-powershell/psscriptanalyzer-staged.ps1
       - components/lefthook-powershell/psscriptanalyzer-target.ps1

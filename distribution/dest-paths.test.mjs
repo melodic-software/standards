@@ -21,12 +21,10 @@ test("committed dest-paths.json matches sync-manifest.yml byte for byte", async 
   assert.equal(formatDestPathsIndex(committed), formatDestPathsIndex(expected));
 });
 
-test("azure-iac includes dotnet-analysis, lefthook-dotnet, and node-runtime destinations", () => {
+test("azure-iac includes dotnet-analysis and node-runtime destinations", () => {
   const paths = lookupDestPaths(readDestPathsIndex(ROOT), "melodic-software/azure-iac");
   assert.ok(paths.includes("eng/dotnet-analysis/Directory.Build.props"));
   assert.ok(paths.includes("eng/dotnet-analysis/dotnet.globalconfig"));
-  assert.ok(paths.includes(".lefthook/dotnet-format-staged.mjs"));
-  assert.ok(paths.includes(".lefthook/dotnet.yml"));
   assert.ok(paths.includes(".node-version"));
 });
 
