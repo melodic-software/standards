@@ -3,13 +3,11 @@ import test from "node:test";
 
 import { ConfigurationError } from "./runner-policy.mjs";
 import {
-  BASE_POLICY,
   createTestHarness,
   FLEET_CLAUDE_REVIEW_REFERENCE,
   FLEET_LABEL,
   pathOf,
   REUSABLE_REFERENCE,
-  SHA,
   SYNC_RUNNER_INPUT_CONTRACT,
   SYNC_RUNNER_INPUT_REFERENCE,
 } from "./test-helpers.mjs";
