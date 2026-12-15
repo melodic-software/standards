@@ -148,8 +148,8 @@ export function buildDotnetInvocation({ root = process.cwd(), workspace, files =
     if (!isInside(resolvedRoot, fileRealPath)) {
       throw new Error(`staged file resolves outside the repository: ${file}`);
     }
-    if (!statSync(fileRealPath).isFile() || path.extname(fileRealPath).toLowerCase() !== ".cs") {
-      throw new Error(`staged file must name an existing C# source file: ${file}`);
+    if (!statSync(fileRealPath).isFile() || path.extname(fileRealPath) !== ".cs") {
+      throw new Error(`staged file must name an existing .cs source file: ${file}`);
     }
     if (isInside(workspaceDir, resolved)) {
       // dotnet reads a bare `@name` argument as a response file, so keep a directory in front:
@@ -164,7 +164,7 @@ export function buildDotnetInvocation({ root = process.cwd(), workspace, files =
       "format",
       "whitespace",
       "--folder",
-      portableRelative(resolvedRoot, workspaceDir) || ".",
+      `./${portableRelative(resolvedRoot, workspaceDir)}`,
       "--verify-no-changes",
       ...(includedFiles.size > 0 ? ["--include", ...includedFiles] : []),
     ],
@@ -181,6 +181,7 @@ export function runDotnetFormat({
   const { workspace } = loadDotnetFormatConfig({ root });
   const invocation = buildDotnetInvocation({ root, workspace, files });
   if (invocation.skip) {
+    process.stderr.write("dotnet-format: no staged file to check in the workspace directory\n");
     return 0;
   }
   const result = spawn(invocation.command, invocation.args, {
