@@ -461,6 +461,7 @@ test("allowedSecretsMode alternatives stays permanent past 2027 while switchover
 
 test("review-pull-request.yml callers can no longer pass the removed block-outside-reads input", async () => {
   const review = SINGLE_ROLE_AI_CAPABILITIES.find(({ name }) => name === "review-pull-request.yml");
+  assert.ok(review, "SINGLE_ROLE_AI_CAPABILITIES has no review-pull-request.yml entry");
   const caller = {
     name: review.name,
     permissions: review.permissions,
@@ -469,7 +470,7 @@ test("review-pull-request.yml callers can no longer pass the removed block-outsi
   const inputs = {
     "agent-runner": "melodic-codex-ubuntu-24.04-x64",
     "control-runner": "melodic-ubuntu-24.04-x64",
-    "pr-number": "42",
+    ...review.inputs,
     role: review.role,
   };
   assert.deepEqual(await auditLiveCaller({ ...caller, inputs }), []);
