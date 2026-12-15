@@ -460,32 +460,24 @@ test("allowedSecretsMode alternatives stays permanent past 2027 while switchover
 });
 
 test("review-pull-request.yml callers can no longer pass the removed block-outside-reads input", async () => {
+  const review = SINGLE_ROLE_AI_CAPABILITIES.find(({ name }) => name === "review-pull-request.yml");
   const caller = {
-    name: "review-pull-request.yml",
-    permissions: {
-      contents: "read",
-      "id-token": "write",
-      issues: "write",
-      "pull-requests": "write",
-    },
-    secrets: oauthSecrets("REVIEWS"),
+    name: review.name,
+    permissions: review.permissions,
+    secrets: oauthSecrets(review.prefix),
   };
   const inputs = {
     "agent-runner": "melodic-codex-ubuntu-24.04-x64",
     "control-runner": "melodic-ubuntu-24.04-x64",
     "pr-number": "42",
-    role: "reviews",
+    role: review.role,
   };
   assert.deepEqual(await auditLiveCaller({ ...caller, inputs }), []);
   const findings = await auditLiveCaller({
     ...caller,
     inputs: { ...inputs, "block-outside-reads": true },
   });
-  assert.ok(
-    findings.some(
-      ({ rule, message }) =>
-        rule === "runner-target-contract" && /block-outside-reads/u.test(message),
-    ),
-    JSON.stringify(findings),
-  );
+  const contractFindings = findings.filter(({ rule }) => rule === "runner-target-contract");
+  assert.equal(contractFindings.length, 1, JSON.stringify(findings));
+  assert.match(contractFindings[0].message, /block-outside-reads/u);
 });
