@@ -29,16 +29,17 @@ owns names in general; this file owns only on/off switches.
   `*_ENABLED` brakes, `enabled` for default-on `*_DISABLED` opt-outs and circuit
   breakers). New switches never take `0` and `1`, `yes` and `no`, or presence
   alone.
-- **Precedence is organization-over-repository for safety brakes and cost gates.**
-  Organization fail-closed brakes cannot declare repository overrides: no
-  repository may define a variable named `AUTOMATION_LANES_ENABLED` or
-  `METERED_API_KEYS_ENABLED`, because GitHub would use it in place of the
-  organization's value. Repository enrollment (`AUTOMATION_LANES_REPO_ENABLED`)
-  adds a per-repo opt-in gate below the organization brake. Stage opt-outs and
-  provider circuit breakers document any permitted cross-scope overrides in
-  `overrideScopes` (`organization` overrides `repository` conflicts, while
-  repositories may set `*_PROVIDER_DISABLED` circuit breakers locally when not
-  needed).
+- **Only the organization defines its safety brakes and cost gates.** They cannot
+  declare repository overrides: no repository may define a variable named
+  `AUTOMATION_LANES_ENABLED` or `METERED_API_KEYS_ENABLED`, because GitHub would
+  use it in place of the organization's value. Repository enrollment
+  (`AUTOMATION_LANES_REPO_ENABLED`) adds a per-repo opt-in gate below the
+  organization brake.
+- **A repository's own value wins for stage opt-outs and provider circuit breakers.**
+  `overrideScopes` names the other scope that may also define the switch. Where
+  both define it, GitHub uses the repository's value, so a switch set at the
+  organization doesn't reach a repository that has its own. Repositories may set
+  `*_PROVIDER_DISABLED` circuit breakers locally for a provider they don't need.
 - **Booleans inside code stay affirmative** (`isEnabled`, `canSeek`): a
   property, parameter or field always holds a value, so it has no unset state
   for a negative name to protect.
