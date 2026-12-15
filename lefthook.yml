@@ -1,3 +1,4 @@
+skip_lfs: true
 min_version: "2.0.5"
 assert_lefthook_installed: true
 # The default matcher's `**/*.ext` misses repo-root files; doublestar matches them:
