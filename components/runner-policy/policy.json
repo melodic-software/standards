@@ -813,7 +813,6 @@
         "role",
         "preamble",
         "plugin-dirs",
-        "block-outside-reads",
         "config-path",
         "broker-url",
         "broker-audience",
