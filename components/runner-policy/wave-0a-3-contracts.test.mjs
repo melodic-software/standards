@@ -458,3 +458,34 @@ test("allowedSecretsMode alternatives stays permanent past 2027 while switchover
     "remove components/runner-policy/policy.json from .github/max-file-lines.json once legacy factory contracts are deleted",
   );
 });
+
+test("review-pull-request.yml callers can no longer pass the removed block-outside-reads input", async () => {
+  const caller = {
+    name: "review-pull-request.yml",
+    permissions: {
+      contents: "read",
+      "id-token": "write",
+      issues: "write",
+      "pull-requests": "write",
+    },
+    secrets: oauthSecrets("REVIEWS"),
+  };
+  const inputs = {
+    "agent-runner": "melodic-codex-ubuntu-24.04-x64",
+    "control-runner": "melodic-ubuntu-24.04-x64",
+    "pr-number": "42",
+    role: "reviews",
+  };
+  assert.deepEqual(await auditLiveCaller({ ...caller, inputs }), []);
+  const findings = await auditLiveCaller({
+    ...caller,
+    inputs: { ...inputs, "block-outside-reads": true },
+  });
+  assert.ok(
+    findings.some(
+      ({ rule, message }) =>
+        rule === "runner-target-contract" && /block-outside-reads/u.test(message),
+    ),
+    JSON.stringify(findings),
+  );
+});
