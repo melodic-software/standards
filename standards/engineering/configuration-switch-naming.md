@@ -75,17 +75,20 @@ During transition rollouts, `switches.json` records same-polarity
 `invertedLegacyAliases` (`CLAUDE_API_KEYS_DISABLED` on
 `METERED_API_KEYS_ENABLED`) until consumers finish cutting over.
 
-Until the `ci-workflows` cutover lands, its reusable workflows read only the
-legacy names, so setting a canonical name there changes nothing. The lane,
-cost and review controls and their polarity:
+The `ci-workflows` reusable workflows read only the canonical names, so a legacy
+name set for them, such as `FACTORY_REVIEW_DISABLED` or
+`FACTORY_SECURITY_REVIEW_DISABLED`, changes nothing. Some consumer workflows
+still read the legacy lane and cost names, most of them beside the canonical
+name. Where a workflow reads both lane names, a non-empty canonical value wins,
+so the two lane rows below apply only while the canonical name is unset. A few
+read only the legacy name, so stopping every lane takes `"false"` in both
+`AUTOMATION_LANES_ENABLED` and `FACTORY_LANES_ENABLED`.
 
 | Legacy switch | Scope | Unset default | Stops when |
 | --- | --- | --- | --- |
 | `FACTORY_LANES_ENABLED` | Organization | Halted | any value other than `"true"` |
-| `FACTORY_LANES_REPO_ENABLED` | Repository | Allowed (unlike `AUTOMATION_LANES_REPO_ENABLED`) | set to any value other than `"true"` |
-| `CLAUDE_API_KEYS_DISABLED` | Organization | Metered Claude API keys allowed (unlike `METERED_API_KEYS_ENABLED`) | `"true"` |
-| `FACTORY_REVIEW_DISABLED` | Repository | Code review on | `"true"` |
-| `FACTORY_SECURITY_REVIEW_DISABLED` | Repository | Security review on | `"true"` |
+| `FACTORY_LANES_REPO_ENABLED` | Repository | Depends on the workflow's condition | Depends on the workflow's condition |
+| `CLAUDE_API_KEYS_DISABLED` | Organization | `METERED_API_KEYS_ENABLED` decides | `"true"` |
 
 ## Why
 
