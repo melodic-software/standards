@@ -113,7 +113,7 @@ test("pinned Lefthook validates, dumps, and runs the production config contract"
   assert.deepEqual(dotnetJobs[0].glob, ["**/*.cs"]);
   assert.equal(
     dotnetJobs[0].fail_text,
-    "Whitespace/layout drift or invalid dotnet-format.json. Run: dotnet format whitespace --folder ./ --include <files>",
+    "Whitespace/layout drift or invalid dotnet-format.json. Run from the repository root: dotnet format whitespace --folder ./ --include <files>",
   );
   assert.equal(config.templates, undefined);
   assert.equal(config["pre-commit"].commands?.["dotnet-format"], undefined);
@@ -303,24 +303,23 @@ test("rejects a staged extension that folder mode would silently ignore", async 
         workspace: "Repository.sln",
         files: ["src/Upper.CS"],
       }),
-    /must name an existing \.cs source file/,
+    /must end in lower-case \.cs/,
   );
 });
 
 const needsLinks = { skip: process.platform === "win32" };
 
-test("rejects a link whose own name folder mode would silently ignore", needsLinks, async () => {
+test("rejects a link when its own name or its target is not a .cs file", needsLinks, async () => {
   const root = await fixture();
   await symlink("Program.cs", path.join(root, "src", "Link.CS"));
-  assert.throws(
-    () =>
-      buildDotnetInvocation({
-        root,
-        workspace: "Repository.sln",
-        files: ["src/Link.CS"],
-      }),
-    /must name an existing \.cs source file/,
-  );
+  await symlink("Application.csproj", path.join(root, "src", "Alias.cs"));
+  for (const file of ["src/Link.CS", "src/Alias.cs"]) {
+    assert.throws(
+      () => buildDotnetInvocation({ root, workspace: "Repository.sln", files: [file] }),
+      /must end in lower-case \.cs/,
+      file,
+    );
+  }
 });
 
 test("fails closed when the workspace is absent or not an explicit supported file", async () => {

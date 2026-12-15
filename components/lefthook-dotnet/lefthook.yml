@@ -8,5 +8,5 @@ pre-commit:
       glob: "**/*.cs"
       run: node .lefthook/dotnet-format-staged.mjs {staged_files}
       fail_text: >-
-        Whitespace/layout drift or invalid dotnet-format.json. Run: dotnet
-        format whitespace --folder ./ --include <files>
+        Whitespace/layout drift or invalid dotnet-format.json. Run from the
+        repository root: dotnet format whitespace --folder ./ --include <files>

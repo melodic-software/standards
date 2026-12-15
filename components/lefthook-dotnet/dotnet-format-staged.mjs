@@ -147,12 +147,13 @@ export function buildDotnetInvocation({ root = process.cwd(), workspace, files =
     if (!isInside(resolvedRoot, fileRealPath)) {
       throw new Error(`staged file resolves outside the repository: ${file}`);
     }
-    if (
-      !statSync(fileRealPath).isFile() ||
-      path.extname(fileRealPath) !== ".cs" ||
-      path.extname(resolved) !== ".cs"
-    ) {
-      throw new Error(`staged file must name an existing .cs source file: ${file}`);
+    if (!statSync(fileRealPath).isFile()) {
+      throw new Error(`staged file must name an existing C# source file: ${file}`);
+    }
+    if (path.extname(fileRealPath) !== ".cs" || path.extname(resolved) !== ".cs") {
+      throw new Error(
+        `staged file and its link target must end in lower-case .cs, because dotnet format ignores other names: ${file}`,
+      );
     }
     // dotnet reads a bare `@name` argument as a response file, so keep a directory in front:
     // https://learn.microsoft.com/dotnet/standard/commandline/syntax#response-files

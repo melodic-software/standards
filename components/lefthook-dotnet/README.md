@@ -21,22 +21,21 @@ wrapper reads the JSON file directly, validates exactly `schemaVersion` and
 `workspace`, and rejects missing keys, unknown keys, malformed JSON, and schema
 versions other than `1`.
 
-The value is a repository-relative `.sln`, `.slnx`, or `.csproj` path. It is
-required even when the repository currently has only one workspace, preventing
-a later project or solution from silently changing hook behavior. It uses
-forward slashes and portable path characters with no leading, trailing, or
-control whitespace. Internal spaces and shell metacharacters remain ordinary
-path data when those characters are otherwise portable, because the workspace
-never enters a shell command.
+The value is a repository-relative `.sln`, `.slnx`, or `.csproj` path. It names
+the workspace CI checks. The hook fails when that file is missing or invalid,
+but does not load it, so the value does not change which files the hook checks.
+It uses forward slashes and portable path characters with no leading, trailing,
+or control whitespace. Internal spaces and shell metacharacters are allowed.
 
 The managed `dotnet-format-staged.mjs` wrapper validates both the configuration
 and workspace stay inside the repository, rejects absolute, drive-qualified,
 drive-relative, UNC, and cross-volume Windows paths, ignores deleted staged
-files, and spawns `dotnet` without a shell so workspace and staged-path spaces
-or shell metacharacters remain argument data. From the repository root, it runs
-the equivalent of `dotnet format whitespace --folder ./ --verify-no-changes
+files, and spawns `dotnet` without a shell so staged-path spaces or shell
+metacharacters remain argument data. From the repository root, it runs the
+equivalent of `dotnet format whitespace --folder ./ --verify-no-changes
 --include <files>`. A staged file whose extension is not lower-case `.cs` is an
-error, because folder mode ignores it.
+error, because folder mode ignores it. Generated files, such as `*.g.cs`, are
+skipped in both modes.
 
 Folder mode applies `.editorconfig`, nested files included, without loading the
 MSBuild workspace, which is the slow part of a workspace-mode run. Because it
@@ -48,8 +47,10 @@ never loads the project:
   `#else` or `#if !SYMBOL` side instead.
 - It ignores C# formatting options in a `.globalconfig` file. Put them in
   `.editorconfig`.
-- It checks every staged C# file, also one that no project in the configured
-  workspace compiles. The hook validates the workspace but does not load it.
+- It also checks a staged C# file that no project compiles.
+
+SDKs before 11.0.101 search the whole repository for `.editorconfig` files in
+folder mode, so the hook can be slower there.
 
 Run `dotnet format whitespace <workspace> --verify-no-changes` in CI as the
 authoritative check.
