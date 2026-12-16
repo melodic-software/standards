@@ -11,4 +11,4 @@ command -v typos >/dev/null 2>&1 || {
   exit 1
 }
 std_cfg="${src%/*}/../../_typos.toml"
-exec typos --config "$std_cfg" "$@"
+exec typos --force-exclude --config "$std_cfg" "$@"
