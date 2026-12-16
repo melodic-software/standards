@@ -50,8 +50,12 @@ components:
       components/dependabot-automerge/dependabot-automerge-fleet.yml: .github/workflows/pr-automerge-dependabot.yml
   dotnet-analysis:
     files:
+      components/dotnet-analysis/BannedSymbols.txt: eng/dotnet-analysis/BannedSymbols.txt
       components/dotnet-analysis/Directory.Build.props: eng/dotnet-analysis/Directory.Build.props
+      components/dotnet-analysis/Directory.Build.targets: eng/dotnet-analysis/Directory.Build.targets
       components/dotnet-analysis/dotnet.globalconfig: eng/dotnet-analysis/dotnet.globalconfig
+      components/dotnet-analysis/dotnet.tests.globalconfig: eng/dotnet-analysis/dotnet.tests.globalconfig
+      components/dotnet-analysis/nuget.config: eng/dotnet-analysis/nuget.config
   go-analysis:
     files:
       .golangci.yml: .golangci.yml
@@ -295,6 +299,7 @@ targets:
       - repository-text
   melodic-software/knowledge-corpus:
     managed:
+      - biome
       - comment-policy
       - dependabot-automerge-fleet-caller
       - managed-files-guard-fleet-caller

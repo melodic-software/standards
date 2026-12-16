@@ -1,0 +1,6 @@
+P:System.DateTime.Now;Use TimeProvider.GetUtcNow() or DateTimeOffset.UtcNow instead
+P:System.DateTime.UtcNow;Use TimeProvider.GetUtcNow() instead
+M:System.Threading.Thread.Sleep(System.Int32);Use Task.Delay with CancellationToken instead
+M:System.Threading.Thread.Sleep(System.TimeSpan);Use Task.Delay with CancellationToken instead
+T:System.Runtime.Serialization.Formatters.Binary.BinaryFormatter;BinaryFormatter is obsolete and insecure
+T:System.Net.WebClient;Use HttpClient instead

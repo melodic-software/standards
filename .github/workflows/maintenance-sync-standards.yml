@@ -21,8 +21,12 @@ on:
       - components/commit-convention/commit-convention.yml
       - components/dependabot-automerge/dependabot-automerge-fleet.yml
       - components/dependabot-automerge/dependabot-automerge.yml
+      - components/dotnet-analysis/BannedSymbols.txt
       - components/dotnet-analysis/Directory.Build.props
+      - components/dotnet-analysis/Directory.Build.targets
       - components/dotnet-analysis/dotnet.globalconfig
+      - components/dotnet-analysis/dotnet.tests.globalconfig
+      - components/dotnet-analysis/nuget.config
       - components/go-analysis/golangci-complexity.yml
       - components/issue-body-contract/contract.json
       - components/issue-body-contract/forms/**

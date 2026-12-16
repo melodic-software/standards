@@ -20,10 +20,12 @@
 # its language-agnostic defaults.
 
 is_global = true
+global_level = 50
 
 # outside-limit: `dotnet format whitespace` owns whitespace (CI):
 # https://learn.microsoft.com/dotnet/core/tools/dotnet-format
 dotnet_diagnostic.IDE0055.severity = none
+dotnet_diagnostic.IDE0079.severity = warning
 
 # 'this.'/'Me.' qualification not preferred (modern C#).
 dotnet_style_qualification_for_field = false:warning

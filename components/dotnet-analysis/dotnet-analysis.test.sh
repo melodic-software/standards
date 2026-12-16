@@ -55,4 +55,43 @@ cd "$work" || exit 1
 assert_command_fails 'dotnet format style: System-first using order is enforced' \
   dotnet format style --diagnostics IDE0055 --verify-no-changes
 
+cpm="$work/cpm"
+mkdir -p "$cpm"
+cat >"$cpm/Directory.Build.props" <<XML
+<Project>
+  <Import Project="$root/components/dotnet-analysis/Directory.Build.props" />
+</Project>
+XML
+cat >"$cpm/Directory.Build.targets" <<XML
+<Project>
+  <Import Project="$root/components/dotnet-analysis/Directory.Build.targets" />
+</Project>
+XML
+cat >"$cpm/Directory.Packages.props" <<'XML'
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+</Project>
+XML
+cat >"$cpm/cpm.csproj" <<'XML'
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="SonarAnalyzer.CSharp" />
+  </ItemGroup>
+</Project>
+XML
+pkgs="$(dotnet msbuild "$cpm/cpm.csproj" -nologo -getItem:PackageReference 2>&1)"
+assert_exit 'cpm msbuild evaluates PackageReference cleanly' 0 "$?"
+assert_contains 'cpm targets include SonarAnalyzer.CSharp' "$pkgs" 'SonarAnalyzer.CSharp'
+assert_contains 'cpm targets include BannedApiAnalyzers' "$pkgs" 'Microsoft.CodeAnalysis.BannedApiAnalyzers'
+assert_contains 'cpm targets include Threading.Analyzers' "$pkgs" 'Microsoft.VisualStudio.Threading.Analyzers'
+assert_eq 'cpm targets do not duplicate existing SonarAnalyzer.CSharp' '1' \
+  "$(printf '%s\n' "$pkgs" | grep -c '"Identity": "SonarAnalyzer.CSharp"' || true)"
+add_files="$(dotnet msbuild "$cpm/cpm.csproj" -nologo -getItem:AdditionalFiles 2>&1)"
+assert_contains 'cpm targets include shared BannedSymbols.txt' "$add_files" 'BannedSymbols.txt'
+
 [[ $FAILED -eq 0 ]] || exit 1

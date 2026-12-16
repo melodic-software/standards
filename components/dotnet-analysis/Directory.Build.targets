@@ -1,0 +1,36 @@
+<Project>
+  <PropertyGroup Condition="'$(CI)' == 'true' AND '$(IsTestProject)' != 'true'">
+    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(IsTestProject)' == 'true'">
+    <GlobalAnalyzerConfigFiles Include="$(MSBuildThisFileDirectory)dotnet.tests.globalconfig" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(MSBuildProjectExtension)' != '.dcproj' AND '$(EnableStandardsAnalyzers)' != 'false' AND '$(ManagePackageVersionsCentrally)' == 'true'">
+    <PackageReference Remove="SonarAnalyzer.CSharp;Microsoft.CodeAnalysis.BannedApiAnalyzers;Microsoft.VisualStudio.Threading.Analyzers" />
+    <PackageReference Include="SonarAnalyzer.CSharp">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.VisualStudio.Threading.Analyzers">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <AdditionalFiles Remove="$(MSBuildThisFileDirectory)BannedSymbols.txt" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.txt" />
+  </ItemGroup>
+
+  <PropertyGroup Condition="'$(MSBuildProjectExtension)' != '.dcproj' AND '$(EnableStandardsAnalyzers)' != 'false'">
+    <_ConsumerBannedSymbols>$([MSBuild]::GetPathOfFileAbove('BannedSymbols.txt', '$(MSBuildProjectDirectory)'))</_ConsumerBannedSymbols>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(_ConsumerBannedSymbols)' != '' AND '$(_ConsumerBannedSymbols)' != '$(MSBuildThisFileDirectory)BannedSymbols.txt'">
+    <AdditionalFiles Remove="$(_ConsumerBannedSymbols)" />
+    <AdditionalFiles Include="$(_ConsumerBannedSymbols)" />
+  </ItemGroup>
+</Project>
