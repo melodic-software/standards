@@ -59,9 +59,16 @@ The single source of truth for canonical switch names, scopes (`organization` vs
 [`components/configuration-switches/switches.json`](https://github.com/melodic-software/standards/blob/main/components/configuration-switches/switches.json)
 (validated against
 [`switches.schema.json`](https://github.com/melodic-software/standards/blob/main/components/configuration-switches/switches.schema.json)).
-Automation lanes separate vendor-neutral safety brakes and stage opt-outs from
-per-provider circuit breakers so disabling one provider degrades pipelines to
-remaining providers without halting automation.
+Automation lanes keep vendor-neutral safety brakes and stage opt-outs separate
+from per-provider circuit breakers. While a breaker is on, a lane that runs on
+that provider starts no agent. With `ANTHROPIC_PROVIDER_DISABLED` on and
+`OPENAI_PROVIDER_DISABLED` off, the review lane asks Codex for the code and
+security reviews that run on Anthropic and does not run a spec check that runs
+on Anthropic; every other lane that runs on Anthropic stops, and starts again
+with its next scheduled run or triggering event after the breaker is turned off
+(triage, explore, research and label-started simplify runs, and unblock runs for
+a pull request on which no review run completes, no checks run fails and no
+trusted reviewer leaves open feedback, need to be started again by a person).
 
 | Switch | Scope | Kind | Unset default |
 | --- | --- | --- | --- |
