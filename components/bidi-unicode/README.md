@@ -18,7 +18,7 @@ Deterministic scanner blocking hidden bidirectional overrides, directional isola
 
 ## Admission evidence
 
-- **Live consumer:** `melodic-software/standards` (enforced in `.github/workflows/pr-require-checks.yml` `check-policies` via `npm run test:bidi-unicode` and `npm run lint:bidi-unicode`) and `melodic-software/ci-workflows` (`factory-checks.yml` Wave 2.2/2.3 gate).
+- **Live consumer:** `melodic-software/standards` (enforced in `.github/workflows/pr-require-checks.yml` `check-policies` via `npm run test:bidi-unicode` and `npm run lint:bidi-unicode`) and `melodic-software/ci-workflows` (`run-checks.yml` gate).
 - **Owner and outcome:** Owned by `melodic-software/standards`; blocks hidden prompt-injection and Trojan Source characters deterministically with zero LLM tokens. Rollback removes the steps from `.github/workflows/pr-require-checks.yml` and `package.json`.
 - **Delivery boundary:** Zero-dependency Node ESM policy entrypoint owned in `standards`; reusable CI execution wraps it from `ci-workflows`.
 - **Alternatives and overlap:** Existing linters (`markdownlint`, `biome`, `ruff`, `shellcheck`) do not uniformly reject Unicode tag blocks, variation-selector smuggling, UTF-16 BOM payloads, or NUL-byte evasion across `.md`, `.yml`, `.json`, and prompt files.

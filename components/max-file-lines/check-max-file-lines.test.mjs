@@ -80,10 +80,13 @@ test("files at or below 1000 lines pass; a new 1001-line file fails immediately"
 test("path and repository overrides enforce tighter subtree caps", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "max-file-lines-override-"));
   try {
-    await mkdir(path.join(root, "packages", "factory-core", "src"), { recursive: true });
+    await mkdir(path.join(root, "packages", "automation-core", "src"), { recursive: true });
     await mkdir(path.join(root, "scripts"), { recursive: true });
-    await writeFile(path.join(root, "packages", "factory-core", "src", "ok.ts"), makeLines(400));
-    await writeFile(path.join(root, "packages", "factory-core", "src", "big.ts"), makeLines(401));
+    await writeFile(path.join(root, "packages", "automation-core", "src", "ok.ts"), makeLines(400));
+    await writeFile(
+      path.join(root, "packages", "automation-core", "src", "big.ts"),
+      makeLines(401),
+    );
     await writeFile(path.join(root, "scripts", "helper.mjs"), makeLines(800));
 
     const config = validateConfig(
@@ -91,10 +94,10 @@ test("path and repository overrides enforce tighter subtree caps", async () => {
         schemaVersion: 1,
         overrides: [
           {
-            id: "factory-core-src",
-            globs: ["packages/factory-core/src/**"],
+            id: "automation-core-src",
+            globs: ["packages/automation-core/src/**"],
             maxLines: 400,
-            reason: "Keep factory-core runtime modules focused.",
+            reason: "Keep automation-core runtime modules focused.",
           },
         ],
       },
@@ -104,9 +107,9 @@ test("path and repository overrides enforce tighter subtree caps", async () => {
     const result = await scanRepository({ root, policy: POLICY, config, useGit: false });
     assert.equal(result.filesChecked, 3);
     assert.equal(result.findings.length, 1);
-    assert.equal(result.findings[0].file, "packages/factory-core/src/big.ts");
+    assert.equal(result.findings[0].file, "packages/automation-core/src/big.ts");
     assert.equal(result.findings[0].limit, 400);
-    assert.equal(result.findings[0].source, "override:factory-core-src");
+    assert.equal(result.findings[0].source, "override:automation-core-src");
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -115,18 +118,21 @@ test("path and repository overrides enforce tighter subtree caps", async () => {
 test("policy-level repo-scoped overrides apply only to matching repo", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "max-file-lines-repo-override-"));
   try {
-    await mkdir(path.join(root, "packages", "factory-core", "src"), { recursive: true });
-    await writeFile(path.join(root, "packages", "factory-core", "src", "core.ts"), makeLines(450));
+    await mkdir(path.join(root, "packages", "automation-core", "src"), { recursive: true });
+    await writeFile(
+      path.join(root, "packages", "automation-core", "src", "core.ts"),
+      makeLines(450),
+    );
 
     const policyWithRepoOverride = validatePolicy({
       ...POLICY,
       overrides: [
         {
-          id: "ci-workflows-factory-core",
+          id: "ci-workflows-automation-core",
           repo: "melodic-software/ci-workflows",
-          globs: ["packages/factory-core/src/**"],
+          globs: ["packages/automation-core/src/**"],
           maxLines: 400,
-          reason: "Factory-core modules stay under 400 lines.",
+          reason: "Automation-core modules stay under 400 lines.",
         },
       ],
     });

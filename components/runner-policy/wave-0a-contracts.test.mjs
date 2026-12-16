@@ -95,13 +95,12 @@ ${secretLines ? `    secrets:\n${secretLines}\n` : ""}`;
   });
 }
 
-test("approvedReusableWorkflowContracts rejects all private _-prefixed workflows including _factory-gate.yml", () => {
+test("approvedReusableWorkflowContracts rejects all private _-prefixed workflows", () => {
   for (const privatePath of [
     "melodic-software/ci-workflows/.github/workflows/_execute-agent.yml",
     "melodic-software/ci-workflows/.github/workflows/_partitioned-agent-stage.yml",
     "melodic-software/ci-workflows/.github/workflows/_commit-investigation.yml",
-    "melodic-software/ci-workflows/.github/workflows/_factory-gate.yml",
-    "melodic-software/other-repo/.github/workflows/_factory-gate.yml",
+    "melodic-software/other-repo/.github/workflows/_internal-helper.yml",
   ]) {
     const mutated = structuredClone(BASE_POLICY);
     mutated.approvedReusableWorkflowContracts[privatePath] = {
@@ -118,13 +117,6 @@ test("approvedReusableWorkflowContracts rejects all private _-prefixed workflows
       `validatePolicy must reject ${privatePath}`,
     );
   }
-  assert.equal(
-    BASE_POLICY.approvedReusableWorkflowContracts[
-      "melodic-software/ci-workflows/.github/workflows/_factory-gate.yml"
-    ],
-    undefined,
-    "_factory-gate.yml bridge must be retired from policy.json",
-  );
 
   const danglingControlDefault = structuredClone(BASE_POLICY);
   danglingControlDefault.approvedReusableWorkflowContracts[
@@ -171,14 +163,6 @@ test("all 16 capability contracts, policy metadata, sorted keys, run-checks inpu
   ]) {
     assert.ok(runChecksInputs.has(input), `run-checks.yml missing allowedInput ${input}`);
   }
-  assert.ok(
-    !runChecksInputs.has("factory-ratchets"),
-    "run-checks.yml must not accept factory-ratchets",
-  );
-  assert.ok(
-    !runChecksInputs.has("factory-ratchets-mode"),
-    "run-checks.yml must not accept factory-ratchets-mode",
-  );
   assert.ok(BASE_POLICY.approvedHostedRunnerLabels.includes("ubuntu-slim"));
 
   for (const file of CAPABILITY_WORKFLOWS) {
@@ -536,8 +520,8 @@ test("governed agent-runner and control-runner forwarding expressions pass when 
     )}\n`,
   );
   await writeFile(
-    path.join(publicRoot, ".github", "workflows", "factory-review.yml"),
-    `name: Factory Review
+    path.join(publicRoot, ".github", "workflows", "pr-review-forwarder.yml"),
+    `name: PR Review Forwarder
 on:
   workflow_call:
     inputs:
@@ -597,8 +581,8 @@ jobs:
     )}\n`,
   );
   await writeFile(
-    path.join(root, ".github", "workflows", "factory-local.yml"),
-    `name: Factory Local
+    path.join(root, ".github", "workflows", "pr-local-runners.yml"),
+    `name: PR Local Runners
 on:
   workflow_call:
     inputs:
@@ -633,8 +617,8 @@ jobs:
   assert.deepEqual(cleanPrivateFindings, []);
 
   await writeFile(
-    path.join(root, ".github", "workflows", "factory-local.yml"),
-    `name: Factory Local
+    path.join(root, ".github", "workflows", "pr-local-runners.yml"),
+    `name: PR Local Runners
 on:
   workflow_call:
     inputs:

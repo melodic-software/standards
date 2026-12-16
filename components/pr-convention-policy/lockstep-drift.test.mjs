@@ -13,7 +13,6 @@ import {
   checkPinnedReusable,
   DriftError,
   detectArtifactPin,
-  FACTORY_CHECKS_WORKFLOW,
   FetchError,
   MODES,
   maskCode,
@@ -344,77 +343,45 @@ test("a self-repository `$/` reference to report-ci-status resolves to main", ()
   assert.equal(detectArtifactPin(`      # - uses: $/${REPORT_DIRECTORY}\n`), null);
 });
 
-test("a consumer calling factory-checks.yml detects the facade pin and rejects local or commented calls", () => {
-  const sha = "ebd0e3bed99ae1365fcb4ef47ce97cfa745fcf2f";
-  assert.deepEqual(
-    detectArtifactPin(
-      `jobs:\n  checks:\n    uses: melodic-software/ci-workflows/${FACTORY_CHECKS_WORKFLOW}@main\n`,
-    ),
-    { kind: "factory-checks", sha: "main" },
-  );
-  assert.deepEqual(
-    detectArtifactPin(
-      `jobs:\n  checks:\n    uses: melodic-software/ci-workflows/${FACTORY_CHECKS_WORKFLOW}@${sha}\n`,
-    ),
-    { kind: "factory-checks", sha },
-  );
-  assert.equal(detectArtifactPin(`    uses: ./${FACTORY_CHECKS_WORKFLOW}\n`), null);
-  assert.equal(detectArtifactPin(`    uses: $/${FACTORY_CHECKS_WORKFLOW}\n`), null);
-  assert.equal(
-    detectArtifactPin(
-      `    # uses: melodic-software/ci-workflows/${FACTORY_CHECKS_WORKFLOW}@main\n`,
-    ),
-    null,
-  );
-});
-
-test("resolveConsumerArtifact resolves factory-checks.yml through ci-workflows and fails closed if check-contract is absent", async () => {
-  for (const facade of [
-    "factory-intake.yml",
-    "factory-dossier.yml",
-    "factory-work.yml",
-    "factory-pr-pipeline.yml",
-    "factory-sweep.yml",
+test("unrelated workflows return null and resolveConsumerArtifact prefers composite pins over reusable pins", async () => {
+  for (const workflowName of [
+    "intake-triage.yml",
+    "explore.yml",
+    "implement-work-item.yml",
+    "pr-review.yml",
+    "tidy-code.yml",
   ]) {
     assert.equal(
       detectArtifactPin(
-        `jobs:\n  run:\n    uses: melodic-software/ci-workflows/.github/workflows/${facade}@main\n`,
+        `jobs:\n  run:\n    uses: melodic-software/ci-workflows/.github/workflows/${workflowName}@main\n`,
       ),
       null,
-      facade,
+      workflowName,
     );
   }
-  const facadeSha = "ebd0e3bed99ae1365fcb4ef47ce97cfa745fcf2f";
   const pinnedSha = "1234567890abcdef1234567890abcdef12345678";
-  const resolveWithFacade = async (facadeBody) =>
-    resolveConsumerArtifact(
+  const reusableSha = "ebd0e3bed99ae1365fcb4ef47ce97cfa745fcf2f";
+  assert.deepEqual(
+    await resolveConsumerArtifact(
       "medley",
       async (url) => {
-        if (url.includes("/repos/melodic-software/ci-workflows/")) {
-          assert.ok(url.includes(`ref=${facadeSha}`), url);
-          return facadeBody;
+        if (url.includes("pr-linkage.yml")) {
+          return `jobs:\n  linkage:\n    uses: melodic-software/standards/${REUSABLE_PATH}@${reusableSha}\n`;
         }
-        if (url.includes("factory-work.yml")) {
-          return "jobs:\n  work:\n    uses: melodic-software/ci-workflows/.github/workflows/factory-work.yml@main\n";
-        }
-        return `jobs:\n  checks:\n    uses: melodic-software/ci-workflows/${FACTORY_CHECKS_WORKFLOW}@${facadeSha}\n`;
+        return `jobs:\n  status:\n    steps:\n      - uses: melodic-software/ci-workflows/${COMPOSITE_DIRECTORY}@${pinnedSha}\n`;
       },
-      async () => ["factory-work.yml", "factory-checks.yml"],
-    );
-
-  assert.deepEqual(
-    await resolveWithFacade(`jobs:\n  status:\n    steps:\n      - uses: $/${REPORT_DIRECTORY}\n`),
-    { kind: "composite", sha: facadeSha },
-  );
-  assert.deepEqual(
-    await resolveWithFacade(
-      `jobs:\n  status:\n    steps:\n      - uses: melodic-software/ci-workflows/${COMPOSITE_DIRECTORY}@${pinnedSha}\n`,
+      async () => ["pr-linkage.yml", "pr-require-checks.yml"],
     ),
     { kind: "composite", sha: pinnedSha },
   );
-  assert.deepEqual(await resolveWithFacade("jobs:\n  lint:\n    runs-on: ubuntu-24.04\n"), {
-    kind: "none",
-  });
+  assert.deepEqual(
+    await resolveConsumerArtifact(
+      "medley",
+      async () => "jobs:\n  lint:\n    runs-on: ubuntu-24.04\n",
+      async () => ["ci.yml"],
+    ),
+    { kind: "none" },
+  );
 });
 
 test("the composite wins when a repository carries both mid-transition", () => {

@@ -40,10 +40,7 @@ test("committed switches.json validates and declares canonical vendor-neutral an
   for (const name of REQUIRED_CANONICAL_SWITCHES) {
     assert.ok(byName.has(name), `missing switch ${name}`);
   }
-  assert.equal(byName.has("CLAUDE_API_KEYS_ENABLED"), false);
-  assert.equal(byName.has("CLAUDE_PROVIDER_DISABLED"), false);
-  assert.equal(byName.has("CODEX_PROVIDER_DISABLED"), false);
-  assert.equal(byName.has("GEMINI_PROVIDER_DISABLED"), false);
+  assert.equal(byName.size, REQUIRED_CANONICAL_SWITCHES.length);
 
   assert.equal(byName.get("AUTOMATION_LANES_ENABLED").scope, "organization");
   assert.equal(byName.get("AUTOMATION_LANES_REPO_ENABLED").scope, "repository");
@@ -54,8 +51,6 @@ test("committed switches.json validates and declares canonical vendor-neutral an
   assert.equal(meteredKeys.failClosed, true);
   assert.equal(meteredKeys.unsetState, "disabled");
   assert.equal(meteredKeys.overrideScopes, undefined);
-  assert.equal(meteredKeys.legacyAliases, undefined);
-  assert.deepEqual(meteredKeys.invertedLegacyAliases, ["CLAUDE_API_KEYS_DISABLED"]);
 
   assert.equal(byName.get("LOCAL_CODEX_RUNNER_ENABLED").scope, "repository");
   assert.equal(byName.get("LOCAL_GEMINI_RUNNER_ENABLED").scope, "repository");
@@ -64,17 +59,8 @@ test("committed switches.json validates and declares canonical vendor-neutral an
   assert.equal(byName.get("SECURITY_REVIEW_DISABLED").scope, "repository");
 
   assert.equal(byName.get("ANTHROPIC_PROVIDER_DISABLED").scope, "organization");
-  assert.deepEqual(byName.get("ANTHROPIC_PROVIDER_DISABLED").legacyAliases, [
-    "CLAUDE_PROVIDER_DISABLED",
-  ]);
   assert.equal(byName.get("OPENAI_PROVIDER_DISABLED").scope, "organization");
-  assert.deepEqual(byName.get("OPENAI_PROVIDER_DISABLED").legacyAliases, [
-    "CODEX_PROVIDER_DISABLED",
-  ]);
   assert.equal(byName.get("GOOGLE_PROVIDER_DISABLED").scope, "organization");
-  assert.deepEqual(byName.get("GOOGLE_PROVIDER_DISABLED").legacyAliases, [
-    "GEMINI_PROVIDER_DISABLED",
-  ]);
 });
 
 test("committed switches.json conforms to switches.schema.json with domain-enums and schema enforces invariants", async () => {
@@ -114,14 +100,13 @@ test("committed switches.json conforms to switches.schema.json with domain-enums
   ).overrideScopes = ["repository"];
   assert.equal(validate(schemaSameScopeOverride), false);
 
-  const schemaWrongAliasPolarity = structuredClone(manifest);
-  schemaWrongAliasPolarity.switches.find(
-    (item) => item.name === "METERED_API_KEYS_ENABLED",
-  ).legacyAliases = ["CLAUDE_API_KEYS_DISABLED"];
-  assert.equal(validate(schemaWrongAliasPolarity), false);
+  const schemaOptOutFailClosed = structuredClone(manifest);
+  schemaOptOutFailClosed.switches.find((item) => item.name === "PR_REVIEW_DISABLED").unsetState =
+    "disabled";
+  assert.equal(validate(schemaOptOutFailClosed), false);
 });
 
-test("validateSwitchesManifest enforces polarity, inverted aliases, canonical collisions, and no overrideScopes on organization-only switches", async () => {
+test("validateSwitchesManifest enforces polarity, unsetState invariants, canonical switch presence, and no overrideScopes on organization-only switches", async () => {
   const base = JSON.parse(await readFile(DEFAULT_SWITCHES_PATH, "utf8"));
 
   const failOpen = structuredClone(base);
@@ -138,23 +123,17 @@ test("validateSwitchesManifest enforces polarity, inverted aliases, canonical co
   );
   assert.throws(() => validateSwitchesManifest(missingSwitch), /AUTOMATION_LANES_ENABLED/u);
 
-  const wrongPolarityAlias = structuredClone(base);
-  wrongPolarityAlias.switches.find(
-    (item) => item.name === "METERED_API_KEYS_ENABLED",
-  ).legacyAliases = ["CLAUDE_API_KEYS_DISABLED"];
-  assert.throws(() => validateSwitchesManifest(wrongPolarityAlias), /invertedLegacyAliases/u);
+  const duplicateSwitch = structuredClone(base);
+  duplicateSwitch.switches.push(structuredClone(duplicateSwitch.switches[0]));
+  assert.throws(() => validateSwitchesManifest(duplicateSwitch), /Duplicate switch name/u);
 
-  const wrongInvertedAlias = structuredClone(base);
-  wrongInvertedAlias.switches.find(
-    (item) => item.name === "METERED_API_KEYS_ENABLED",
-  ).invertedLegacyAliases = ["CLAUDE_API_KEYS_ENABLED"];
-  assert.throws(() => validateSwitchesManifest(wrongInvertedAlias), /_DISABLED/u);
-
-  const canonicalCollision = structuredClone(base);
-  canonicalCollision.switches.find(
-    (item) => item.name === "METERED_API_KEYS_ENABLED",
-  ).legacyAliases = ["AUTOMATION_LANES_ENABLED"];
-  assert.throws(() => validateSwitchesManifest(canonicalCollision), /canonical switch/u);
+  const badActivationValue = structuredClone(base);
+  badActivationValue.switches.find((item) => item.name === "PR_REVIEW_DISABLED").activationValue =
+    "1";
+  assert.throws(
+    () => validateSwitchesManifest(badActivationValue),
+    /activationValue must be "true"/u,
+  );
 
   const selfScopeOverride = structuredClone(base);
   selfScopeOverride.switches.find((item) => item.name === "PR_REVIEW_DISABLED").overrideScopes = [

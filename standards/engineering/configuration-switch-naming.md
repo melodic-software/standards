@@ -25,8 +25,8 @@ owns names in general; this file owns only on/off switches.
   local runner opt-ins (`LOCAL_CODEX_RUNNER_ENABLED`,
   `LOCAL_GEMINI_RUNNER_ENABLED`) follow this rule.
 - **`AUTOMATION_LANES_REPO_ENABLED` always needs an explicit value.** Set it to
-  `"true"` to enroll a repository. To stop one, set both it and the legacy
-  `FACTORY_LANES_REPO_ENABLED` to `"false"`; deleting them isn't enough.
+  `"true"` to enroll a repository. To stop one, set it to `"false"`; deleting it
+  isn't enough.
 - **Set values as exact lowercase `"true"` or `"false"`.** Every canonical switch
   declares `activationValue: "true"`. Except for `AUTOMATION_LANES_REPO_ENABLED`
   above, any other value (`"1"`, `"yes"`, empty, or unset) leaves the switch in
@@ -66,7 +66,7 @@ remaining providers without halting automation.
 | Switch | Scope | Kind | Unset default |
 | --- | --- | --- | --- |
 | `AUTOMATION_LANES_ENABLED` | Organization | Safety brake (fail-closed) | Off (halted unless `"true"`) |
-| `AUTOMATION_LANES_REPO_ENABLED` | Repository | Safety brake | None to rely on (`"true"` enrolls; to stop, set this and `FACTORY_LANES_REPO_ENABLED` to `"false"`) |
+| `AUTOMATION_LANES_REPO_ENABLED` | Repository | Safety brake | None to rely on (`"true"` enrolls; to stop, set it to `"false"`) |
 | `METERED_API_KEYS_ENABLED` | Organization | Cost gate (fail-closed) | Off (`$0` API spend unless `"true"`) |
 | `LOCAL_CODEX_RUNNER_ENABLED` | Repository | Runner opt-in (fail-closed) | Off (no Codex self-hosted routing unless `"true"`) |
 | `LOCAL_GEMINI_RUNNER_ENABLED` | Repository | Runner opt-in (fail-closed) | Off (no Gemini self-hosted routing unless `"true"`) |
@@ -76,36 +76,8 @@ remaining providers without halting automation.
 | `OPENAI_PROVIDER_DISABLED` | Organization | Provider circuit breaker | On (OpenAI enabled) |
 | `GOOGLE_PROVIDER_DISABLED` | Organization | Provider circuit breaker | On (Google enabled) |
 
-During transition rollouts, `switches.json` records same-polarity
-`legacyAliases` (`FACTORY_LANES_ENABLED`, `FACTORY_LANES_REPO_ENABLED`,
-`FACTORY_REVIEW_DISABLED`, `FACTORY_SECURITY_REVIEW_DISABLED`,
-`CLAUDE_PROVIDER_DISABLED`, `CODEX_PROVIDER_DISABLED`,
-`GEMINI_PROVIDER_DISABLED`) and explicit opposite-polarity
-`invertedLegacyAliases` (`CLAUDE_API_KEYS_DISABLED` on
-`METERED_API_KEYS_ENABLED`) until consumers finish cutting over.
-
-The `ci-workflows` reusable workflows read only the canonical names, so a legacy
-name set for them, such as `FACTORY_REVIEW_DISABLED` or
-`FACTORY_SECURITY_REVIEW_DISABLED`, changes nothing. No workflow reads
-`CLAUDE_API_KEYS_DISABLED` either: a workflow may use a metered Claude API key
-only while `METERED_API_KEYS_ENABLED` is `"true"`.
-
-A few caller workflows still read the legacy lane names beside the canonical
-ones. There a non-empty canonical value wins, so the legacy value counts only
-while the canonical name is unset. The `babysit-prs` merge script in
-`claude-code-plugins` reads only the legacy lane names when it runs outside the
-merge lane, so stopping every lane takes `"false"` in both
-`AUTOMATION_LANES_ENABLED` and `FACTORY_LANES_ENABLED`, and no repository
-variable named `AUTOMATION_LANES_ENABLED`
-([GitHub's precedence](https://docs.github.com/en/actions/reference/workflows-and-actions/variables#configuration-variable-precedence)).
 The Dependabot and agent auto-merge workflows (`pr-automerge-*.yml`) aren't lanes
 and read none of these switches.
-
-| Legacy switch | Scope | Read by | Unset default | Stops when |
-| --- | --- | --- | --- | --- |
-| `FACTORY_LANES_ENABLED` | Organization | Caller workflows and `babysit-prs` | Halted | any value other than `"true"` |
-| `FACTORY_LANES_REPO_ENABLED` | Repository | Caller workflows | Allowed | `"false"` |
-| `FACTORY_LANES_REPO_ENABLED` | Repository | `babysit-prs` | Halted | any value other than `"true"` |
 
 ## Why
 

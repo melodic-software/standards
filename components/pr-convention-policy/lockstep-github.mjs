@@ -4,7 +4,6 @@ import {
   API_BASE,
   COMPOSITE_DIRECTORY,
   contentsUrl,
-  FACTORY_CHECKS_WORKFLOW,
   FetchError,
   WORKFLOW_SCAN_PRIORITY,
 } from "./lockstep-constants.mjs";
@@ -104,16 +103,6 @@ export async function resolveConsumerArtifact(repo, cachedText, listNames = list
     }
     if (found.kind === "composite") {
       return found;
-    }
-    if (found.kind === "factory-checks") {
-      const facadeText = await cachedText(
-        contentsUrl("ci-workflows", found.sha, FACTORY_CHECKS_WORKFLOW),
-      );
-      const inner = detectArtifactPin(facadeText);
-      if (inner?.kind === "composite") {
-        return { kind: "composite", sha: "local" in inner ? found.sha : inner.sha };
-      }
-      continue;
     }
     reusable ??= found;
   }

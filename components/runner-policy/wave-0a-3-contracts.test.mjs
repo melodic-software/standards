@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 
@@ -396,21 +396,10 @@ test("allowedSecretsMode alternatives stays permanent past 2027 while switchover
       /must not mix secrets from multiple roles/u.test(error.message),
   );
 
-  const alternativesOnlyPolicy = {
-    ...structuredClone(BASE_POLICY),
-    approvedReusableWorkflowContracts: Object.fromEntries(
-      Object.entries(structuredClone(BASE_POLICY).approvedReusableWorkflowContracts).filter(
-        ([reference]) => !reference.includes("factory"),
-      ),
-    ),
-  };
   const policyRoot = await repository({ visibility: "public", selfHostedCi: false });
-  const customPolicyPath = path.join(policyRoot, "alternatives-only-policy.json");
-  await writeFile(customPolicyPath, `${JSON.stringify(alternativesOnlyPolicy, null, 2)}\n`);
   assert.deepEqual(
     await auditRepository({
       root: policyRoot,
-      policyPath: customPolicyPath,
       githubRepository: "melodic-software/standards",
       repositoryVisibility: "public",
       today: "2027-01-01",
@@ -443,19 +432,17 @@ test("allowedSecretsMode alternatives stays permanent past 2027 while switchover
   ]);
   const policyLines = policyText.trimEnd().split("\n").length;
   assert.ok(
-    policyLines <= 1450,
-    `policy.json line count (${policyLines}) must stay bounded at <= 1450 during Wave 3 sunset bridge`,
+    policyLines <= 1000,
+    `policy.json line count (${policyLines}) must stay within the 1000-line ceiling`,
   );
   const maxLinesConfig = JSON.parse(maxLinesRaw);
-  const hasFactoryContracts = Object.keys(BASE_POLICY.approvedReusableWorkflowContracts).some(
-    (reference) => reference.includes("factory"),
-  );
   const excludesPolicy = (maxLinesConfig.excludeGlobs ?? []).some(
     (entry) => entry.glob === "components/runner-policy/policy.json",
   );
-  assert.ok(
-    hasFactoryContracts || !excludesPolicy,
-    "remove components/runner-policy/policy.json from .github/max-file-lines.json once legacy factory contracts are deleted",
+  assert.equal(
+    excludesPolicy,
+    false,
+    "components/runner-policy/policy.json must not be excluded from .github/max-file-lines.json",
   );
 });
 
