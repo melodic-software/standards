@@ -100,8 +100,27 @@ export function validatePolicy(value) {
       contract.allowedCallerPermissions,
       `reusable workflow contract ${reference}.allowedCallerPermissions`,
     );
+    let resolvedSecrets = contract.allowedSecrets;
+    if (
+      resolvedSecrets !== null &&
+      typeof resolvedSecrets === "object" &&
+      !Array.isArray(resolvedSecrets) &&
+      Object.hasOwn(resolvedSecrets, "$preset")
+    ) {
+      const presetName = resolvedSecrets.$preset;
+      if (
+        !value.secretPresets ||
+        !Object.hasOwn(value.secretPresets, presetName) ||
+        Object.keys(resolvedSecrets).length !== 1
+      ) {
+        throw new ConfigurationError(
+          `reusable workflow contract ${reference}.allowedSecrets references unknown secretPreset ${JSON.stringify(presetName)}`,
+        );
+      }
+      resolvedSecrets = value.secretPresets[presetName];
+    }
     const secretMaps = exactMapEntries(
-      contract.allowedSecrets,
+      resolvedSecrets,
       `reusable workflow contract ${reference}.allowedSecrets`,
     );
     const switchovers = [

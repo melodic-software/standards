@@ -59,6 +59,11 @@
         "type": "string",
         "pattern": "^[a-z0-9_.-]+/[a-z0-9_.-]+$"
       }
+    },
+    "secretPresets": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/nonWhitespaceString" },
+      "additionalProperties": { "$ref": "#/$defs/secretMaps" }
     }
   },
   "$defs": {
@@ -93,6 +98,17 @@
           "items": { "$ref": "#/$defs/stringMap" }
         }
       ]
+    },
+    "secretPresetRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["$preset"],
+      "properties": {
+        "$preset": { "$ref": "#/$defs/nonWhitespaceString" }
+      }
+    },
+    "allowedSecretsValue": {
+      "anyOf": [{ "$ref": "#/$defs/secretMaps" }, { "$ref": "#/$defs/secretPresetRef" }]
     },
     "switchoverDate": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
     "uniqueStringArray": {
@@ -161,7 +177,7 @@
         },
         "roleDefault": { "type": "boolean" },
         "allowedInputs": { "$ref": "#/$defs/uniqueStringArray" },
-        "allowedSecrets": { "$ref": "#/$defs/secretMaps" },
+        "allowedSecrets": { "$ref": "#/$defs/allowedSecretsValue" },
         "allowedSecretsMode": {
           "type": "string",
           "enum": ["switchover", "alternatives"]
@@ -193,7 +209,7 @@
       "properties": {
         "routing": { "const": "hosted-only" },
         "allowedInputs": { "$ref": "#/$defs/uniqueStringArray" },
-        "allowedSecrets": { "$ref": "#/$defs/secretMaps" },
+        "allowedSecrets": { "$ref": "#/$defs/allowedSecretsValue" },
         "allowedSecretsMode": {
           "type": "string",
           "enum": ["switchover", "alternatives"]

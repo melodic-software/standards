@@ -80,33 +80,7 @@
         "traceparent"
       ],
       "allowedSecretsMode": "alternatives",
-      "allowedSecrets": [
-        { "AGENT_CREDENTIAL": "${{ secrets.AGENT_CREDENTIAL }}" },
-        {
-          "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
-          "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"
-        },
-        {
-          "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
-          "CUSTOM_AGENT_TOKEN": "${{ secrets.CUSTOM_AGENT_TOKEN }}",
-          "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}",
-          "GEMINI_API_KEY": "${{ secrets.GEMINI_API_KEY }}",
-          "OPENAI_API_KEY": "${{ secrets.OPENAI_API_KEY }}"
-        },
-        {
-          "CLAUDE_API_KEY": "${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}",
-          "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
-          "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"
-        },
-        {
-          "CLAUDE_API_KEY": "${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}",
-          "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
-          "CUSTOM_AGENT_TOKEN": "${{ secrets.CUSTOM_AGENT_TOKEN }}",
-          "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}",
-          "GEMINI_API_KEY": "${{ secrets.GEMINI_API_KEY }}",
-          "OPENAI_API_KEY": "${{ secrets.OPENAI_API_KEY }}"
-        }
-      ],
+      "allowedSecrets": { "$preset": "automations-alternatives" },
       "allowedCallerPermissions": { "contents": "read", "id-token": "write", "issues": "write" }
     },
     "melodic-software/ci-workflows/.github/workflows/implement-work-item.yml": {
@@ -134,33 +108,7 @@
         "traceparent"
       ],
       "allowedSecretsMode": "alternatives",
-      "allowedSecrets": [
-        { "AGENT_CREDENTIAL": "${{ secrets.AGENT_CREDENTIAL }}" },
-        {
-          "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
-          "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"
-        },
-        {
-          "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
-          "CUSTOM_AGENT_TOKEN": "${{ secrets.CUSTOM_AGENT_TOKEN }}",
-          "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}",
-          "GEMINI_API_KEY": "${{ secrets.GEMINI_API_KEY }}",
-          "OPENAI_API_KEY": "${{ secrets.OPENAI_API_KEY }}"
-        },
-        {
-          "CLAUDE_API_KEY": "${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}",
-          "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
-          "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"
-        },
-        {
-          "CLAUDE_API_KEY": "${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}",
-          "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
-          "CUSTOM_AGENT_TOKEN": "${{ secrets.CUSTOM_AGENT_TOKEN }}",
-          "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}",
-          "GEMINI_API_KEY": "${{ secrets.GEMINI_API_KEY }}",
-          "OPENAI_API_KEY": "${{ secrets.OPENAI_API_KEY }}"
-        }
-      ],
+      "allowedSecrets": { "$preset": "automations-alternatives" },
       "allowedCallerPermissions": { "contents": "read", "id-token": "write" }
     },
     "melodic-software/ci-workflows/.github/workflows/intake-label-outside-actor-activity.yml": {
@@ -325,33 +273,7 @@
         "traceparent"
       ],
       "allowedSecretsMode": "alternatives",
-      "allowedSecrets": [
-        { "AGENT_CREDENTIAL": "${{ secrets.AGENT_CREDENTIAL }}" },
-        {
-          "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
-          "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"
-        },
-        {
-          "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
-          "CUSTOM_AGENT_TOKEN": "${{ secrets.CUSTOM_AGENT_TOKEN }}",
-          "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}",
-          "GEMINI_API_KEY": "${{ secrets.GEMINI_API_KEY }}",
-          "OPENAI_API_KEY": "${{ secrets.OPENAI_API_KEY }}"
-        },
-        {
-          "CLAUDE_API_KEY": "${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}",
-          "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
-          "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"
-        },
-        {
-          "CLAUDE_API_KEY": "${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}",
-          "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
-          "CUSTOM_AGENT_TOKEN": "${{ secrets.CUSTOM_AGENT_TOKEN }}",
-          "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}",
-          "GEMINI_API_KEY": "${{ secrets.GEMINI_API_KEY }}",
-          "OPENAI_API_KEY": "${{ secrets.OPENAI_API_KEY }}"
-        }
-      ],
+      "allowedSecrets": { "$preset": "automations-alternatives" },
       "allowedCallerPermissions": { "contents": "read", "id-token": "write", "issues": "write" }
     },
     "melodic-software/ci-workflows/.github/workflows/review-pull-request.yml": {
@@ -640,33 +562,7 @@
         "traceparent"
       ],
       "allowedSecretsMode": "alternatives",
-      "allowedSecrets": [
-        { "AGENT_CREDENTIAL": "${{ secrets.AGENT_CREDENTIAL }}" },
-        {
-          "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
-          "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"
-        },
-        {
-          "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
-          "CUSTOM_AGENT_TOKEN": "${{ secrets.CUSTOM_AGENT_TOKEN }}",
-          "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}",
-          "GEMINI_API_KEY": "${{ secrets.GEMINI_API_KEY }}",
-          "OPENAI_API_KEY": "${{ secrets.OPENAI_API_KEY }}"
-        },
-        {
-          "CLAUDE_API_KEY": "${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}",
-          "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
-          "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"
-        },
-        {
-          "CLAUDE_API_KEY": "${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}",
-          "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
-          "CUSTOM_AGENT_TOKEN": "${{ secrets.CUSTOM_AGENT_TOKEN }}",
-          "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}",
-          "GEMINI_API_KEY": "${{ secrets.GEMINI_API_KEY }}",
-          "OPENAI_API_KEY": "${{ secrets.OPENAI_API_KEY }}"
-        }
-      ],
+      "allowedSecrets": { "$preset": "automations-alternatives" },
       "allowedCallerPermissions": { "contents": "read", "id-token": "write", "issues": "write" }
     },
     "melodic-software/ci-workflows/.github/workflows/scan-architecture.yml": {
@@ -690,33 +586,7 @@
         "traceparent"
       ],
       "allowedSecretsMode": "alternatives",
-      "allowedSecrets": [
-        { "AGENT_CREDENTIAL": "${{ secrets.AGENT_CREDENTIAL }}" },
-        {
-          "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
-          "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"
-        },
-        {
-          "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
-          "CUSTOM_AGENT_TOKEN": "${{ secrets.CUSTOM_AGENT_TOKEN }}",
-          "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}",
-          "GEMINI_API_KEY": "${{ secrets.GEMINI_API_KEY }}",
-          "OPENAI_API_KEY": "${{ secrets.OPENAI_API_KEY }}"
-        },
-        {
-          "CLAUDE_API_KEY": "${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}",
-          "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
-          "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"
-        },
-        {
-          "CLAUDE_API_KEY": "${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}",
-          "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
-          "CUSTOM_AGENT_TOKEN": "${{ secrets.CUSTOM_AGENT_TOKEN }}",
-          "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}",
-          "GEMINI_API_KEY": "${{ secrets.GEMINI_API_KEY }}",
-          "OPENAI_API_KEY": "${{ secrets.OPENAI_API_KEY }}"
-        }
-      ],
+      "allowedSecrets": { "$preset": "automations-alternatives" },
       "allowedCallerPermissions": { "contents": "read", "id-token": "write", "issues": "write" }
     },
     "melodic-software/ci-workflows/.github/workflows/simplify-code.yml": {
@@ -744,33 +614,7 @@
         "traceparent"
       ],
       "allowedSecretsMode": "alternatives",
-      "allowedSecrets": [
-        { "AGENT_CREDENTIAL": "${{ secrets.AGENT_CREDENTIAL }}" },
-        {
-          "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
-          "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"
-        },
-        {
-          "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
-          "CUSTOM_AGENT_TOKEN": "${{ secrets.CUSTOM_AGENT_TOKEN }}",
-          "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}",
-          "GEMINI_API_KEY": "${{ secrets.GEMINI_API_KEY }}",
-          "OPENAI_API_KEY": "${{ secrets.OPENAI_API_KEY }}"
-        },
-        {
-          "CLAUDE_API_KEY": "${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}",
-          "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
-          "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"
-        },
-        {
-          "CLAUDE_API_KEY": "${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}",
-          "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
-          "CUSTOM_AGENT_TOKEN": "${{ secrets.CUSTOM_AGENT_TOKEN }}",
-          "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}",
-          "GEMINI_API_KEY": "${{ secrets.GEMINI_API_KEY }}",
-          "OPENAI_API_KEY": "${{ secrets.OPENAI_API_KEY }}"
-        }
-      ],
+      "allowedSecrets": { "$preset": "automations-alternatives" },
       "allowedCallerPermissions": { "contents": "read", "id-token": "write" }
     },
     "melodic-software/ci-workflows/.github/workflows/sync-standards.yml": {
@@ -815,33 +659,7 @@
         "traceparent"
       ],
       "allowedSecretsMode": "alternatives",
-      "allowedSecrets": [
-        { "AGENT_CREDENTIAL": "${{ secrets.AGENT_CREDENTIAL }}" },
-        {
-          "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
-          "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"
-        },
-        {
-          "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
-          "CUSTOM_AGENT_TOKEN": "${{ secrets.CUSTOM_AGENT_TOKEN }}",
-          "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}",
-          "GEMINI_API_KEY": "${{ secrets.GEMINI_API_KEY }}",
-          "OPENAI_API_KEY": "${{ secrets.OPENAI_API_KEY }}"
-        },
-        {
-          "CLAUDE_API_KEY": "${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}",
-          "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
-          "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"
-        },
-        {
-          "CLAUDE_API_KEY": "${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}",
-          "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
-          "CUSTOM_AGENT_TOKEN": "${{ secrets.CUSTOM_AGENT_TOKEN }}",
-          "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}",
-          "GEMINI_API_KEY": "${{ secrets.GEMINI_API_KEY }}",
-          "OPENAI_API_KEY": "${{ secrets.OPENAI_API_KEY }}"
-        }
-      ],
+      "allowedSecrets": { "$preset": "automations-alternatives" },
       "allowedCallerPermissions": { "contents": "read", "id-token": "write" }
     },
     "melodic-software/ci-workflows/.github/workflows/triage-work-item.yml": {
@@ -920,33 +738,7 @@
         "traceparent"
       ],
       "allowedSecretsMode": "alternatives",
-      "allowedSecrets": [
-        { "AGENT_CREDENTIAL": "${{ secrets.AGENT_CREDENTIAL }}" },
-        {
-          "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
-          "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"
-        },
-        {
-          "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
-          "CUSTOM_AGENT_TOKEN": "${{ secrets.CUSTOM_AGENT_TOKEN }}",
-          "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}",
-          "GEMINI_API_KEY": "${{ secrets.GEMINI_API_KEY }}",
-          "OPENAI_API_KEY": "${{ secrets.OPENAI_API_KEY }}"
-        },
-        {
-          "CLAUDE_API_KEY": "${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}",
-          "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
-          "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"
-        },
-        {
-          "CLAUDE_API_KEY": "${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}",
-          "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
-          "CUSTOM_AGENT_TOKEN": "${{ secrets.CUSTOM_AGENT_TOKEN }}",
-          "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}",
-          "GEMINI_API_KEY": "${{ secrets.GEMINI_API_KEY }}",
-          "OPENAI_API_KEY": "${{ secrets.OPENAI_API_KEY }}"
-        }
-      ],
+      "allowedSecrets": { "$preset": "automations-alternatives" },
       "allowedCallerPermissions": {
         "actions": "read",
         "checks": "read",
@@ -1007,5 +799,34 @@
     "service-container",
     "windows"
   ],
-  "localCredentialActions": ["actions/create-github-app-token"]
+  "localCredentialActions": ["actions/create-github-app-token"],
+  "secretPresets": {
+    "automations-alternatives": [
+      { "AGENT_CREDENTIAL": "${{ secrets.AGENT_CREDENTIAL }}" },
+      {
+        "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
+        "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"
+      },
+      {
+        "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
+        "CUSTOM_AGENT_TOKEN": "${{ secrets.CUSTOM_AGENT_TOKEN }}",
+        "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}",
+        "GEMINI_API_KEY": "${{ secrets.GEMINI_API_KEY }}",
+        "OPENAI_API_KEY": "${{ secrets.OPENAI_API_KEY }}"
+      },
+      {
+        "CLAUDE_API_KEY": "${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}",
+        "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
+        "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"
+      },
+      {
+        "CLAUDE_API_KEY": "${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}",
+        "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
+        "CUSTOM_AGENT_TOKEN": "${{ secrets.CUSTOM_AGENT_TOKEN }}",
+        "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}",
+        "GEMINI_API_KEY": "${{ secrets.GEMINI_API_KEY }}",
+        "OPENAI_API_KEY": "${{ secrets.OPENAI_API_KEY }}"
+      }
+    ]
+  }
 }
