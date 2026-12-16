@@ -53,7 +53,7 @@ jobs:
       check-jsonschema-builtin-schema: vendor.dependabot
       max-file-lines: false
       policy-ratchets: true
-      osv-scanner: false
+      osv-scanner: true
       biome: false
       ruff: false
       golangci: false
@@ -791,15 +791,6 @@ jobs:
       paths: . components/dependabot-automerge/dependabot-automerge.yml components/dependabot-automerge/dependabot-automerge-fleet.yml components/managed-files-guard/managed-files-guard.yml components/managed-files-guard/managed-files-guard-fleet.yml
       fail-on-severity: low
 
-  pr-scan-dependencies:
-    name: PR Scan Dependencies
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) }}
-    permissions:
-      contents: read
-    uses: melodic-software/ci-workflows/.github/workflows/pr-scan-dependencies.yml@main
-    with:
-      runner: ubuntu-24.04
-
   test-cloud-environment:
     name: Test Cloud Environment
     if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) }}
@@ -908,7 +899,6 @@ jobs:
       - check-guidance
       - check-github-actions
       - pr-audit-workflows
-      - pr-scan-dependencies
       - test-cloud-environment
       - test-distribution
     runs-on: ubuntu-24.04
