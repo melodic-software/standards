@@ -240,6 +240,10 @@ gh_api_delete_cases=(
   'gh api *repos/* --method DELETE*'$'\t''gh api repos/o/r/git/refs/heads/b --method DELETE'
   'gh api *repos/* -X DELETE*'$'\t''gh api repos/o/r/git/refs/heads/b -X DELETE'
 )
+uncased="$(jq -r --args '.claudePermissions.deny[] | select(test("^Bash\\(gh api .*DELETE"))
+  | .[5:-1] | select(. as $body | $ARGS.positional | index($body) | not)' \
+  "${gh_api_delete_cases[@]%%$'\t'*}" <"$config")"
+assert_none 'every Bash gh api DELETE deny row has a sample call below' 'add a case for' "$uncased"
 for shell in Bash PowerShell; do
   for case in "${gh_api_delete_cases[@]}"; do
     row="$shell(${case%%$'\t'*})"
@@ -249,15 +253,21 @@ for shell in Bash PowerShell; do
     else
       fail "$row denies: $cmd" 'row missing or no longer matches'
     fi
-  done
-  for cmd in 'gh api repos/o/r/hooks' 'gh api orgs/o/members' 'gh api -X POST orgs/o/teams'; do
-    if [[ -z "$(matching_rows deny "$shell" "$cmd")" ]]; then
-      pass "$shell leaves to the classifier: $cmd"
+    read_cmd="${cmd/ -X DELETE/}"
+    read_cmd="${read_cmd/ --method DELETE/}"
+    if [[ -z "$(matching_rows deny "$shell" "$read_cmd")" ]]; then
+      pass "$shell leaves to the classifier: $read_cmd"
     else
-      fail "$shell leaves to the classifier: $cmd" 'a gh api DELETE row matches a non-DELETE call'
+      fail "$shell leaves to the classifier: $read_cmd" 'a gh api DELETE row matches a non-DELETE call'
     fi
   done
 done
+# PowerShell rules match case-insensitively: https://code.claude.com/docs/en/permissions
+if [[ -n "$(matching_rows deny PowerShell 'gh api -X delete gists/abc')" ]]; then
+  pass 'PowerShell denies: gh api -X delete gists/abc'
+else
+  fail 'PowerShell denies: gh api -X delete gists/abc' 'no deny row matches the lowercase method'
+fi
 
 require_rows withdraw 'a retired allow row needs its tombstone' \
   'Bash(gh issue develop *)' 'Bash(git checkout *)' 'Bash(git pull)' 'Bash(git worktree prune *)' \
