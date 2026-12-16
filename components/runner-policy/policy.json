@@ -221,6 +221,21 @@
         "d223a6446680fb261e264d1dea9efba46f20ead2"
       ]
     },
+    "melodic-software/ci-workflows/.github/workflows/pr-run-checks-dotnet-mutation.yml": {
+      "routing": "runner-input",
+      "runnerInput": "runner",
+      "allowedInputs": [
+        "runner",
+        "working-directory",
+        "solution",
+        "project",
+        "global-json-file",
+        "since-target",
+        "fail-on-threshold"
+      ],
+      "allowedSecrets": {},
+      "minimumCallerPermissions": { "contents": "read" }
+    },
     "melodic-software/ci-workflows/.github/workflows/pr-run-checks-go.yml": {
       "routing": "runner-input",
       "runnerInput": "runner",
