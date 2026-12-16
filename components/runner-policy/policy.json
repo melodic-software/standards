@@ -163,6 +163,51 @@
       ],
       "allowedCallerPermissions": { "contents": "read", "id-token": "write" }
     },
+    "melodic-software/ci-workflows/.github/workflows/intake-label-outside-actor-activity.yml": {
+      "routing": "runner-input",
+      "runnerInput": "runner",
+      "allowedInputs": ["runner", "label-name", "needs-human-label", "standards-ref"],
+      "allowedSecrets": {},
+      "allowedCallerPermissions": {
+        "contents": "read",
+        "issues": "write",
+        "pull-requests": "write"
+      }
+    },
+    "melodic-software/ci-workflows/.github/workflows/maintenance-delete-stale-branches.yml": {
+      "routing": "runner-input",
+      "runnerInput": "runner",
+      "allowedInputs": [
+        "runner",
+        "dry-run",
+        "call-budget",
+        "max-deletes-per-run",
+        "ledger-retention-days"
+      ],
+      "allowedSecrets": {},
+      "allowedCallerPermissions": { "contents": "write", "issues": "read", "pull-requests": "read" }
+    },
+    "melodic-software/ci-workflows/.github/workflows/maintenance-file-dead-links.yml": {
+      "routing": "runner-input",
+      "runnerInput": "runner",
+      "allowedInputs": [
+        "runner",
+        "workflow-run-id",
+        "workflow-run-url",
+        "workflow-run-conclusion",
+        "artifact-name",
+        "demotion-doc-url"
+      ],
+      "allowedSecrets": {},
+      "allowedCallerPermissions": { "actions": "read", "issues": "write" }
+    },
+    "melodic-software/ci-workflows/.github/workflows/maintenance-file-recurring-issues.yml": {
+      "routing": "runner-input",
+      "runnerInput": "runner",
+      "allowedInputs": ["runner", "schedule-path", "call-budget", "checkout-ref"],
+      "allowedSecrets": {},
+      "allowedCallerPermissions": { "contents": "read", "issues": "write" }
+    },
     "melodic-software/ci-workflows/.github/workflows/merge-pull-request.yml": {
       "routing": "runner-input",
       "runnerInput": "runner",
@@ -182,6 +227,21 @@
       ],
       "allowedSecrets": {},
       "allowedCallerPermissions": { "contents": "read", "id-token": "write" }
+    },
+    "melodic-software/ci-workflows/.github/workflows/post-merge-detect-silent-revert.yml": {
+      "routing": "runner-input",
+      "runnerInput": "runner",
+      "allowedInputs": [
+        "runner",
+        "event-before",
+        "event-after",
+        "script-path",
+        "test-script-path",
+        "verify-known-incidents",
+        "verify-restoration"
+      ],
+      "allowedSecrets": {},
+      "minimumCallerPermissions": { "contents": "read" }
     },
     "melodic-software/ci-workflows/.github/workflows/pr-audit-workflows.yml": {
       "routing": "runner-input",

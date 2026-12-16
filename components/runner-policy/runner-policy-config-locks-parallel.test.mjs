@@ -513,6 +513,41 @@ test("live canonical workflow contracts admit expected callers and reject missin
       secrets: {},
     },
     {
+      name: "intake-label-outside-actor-activity.yml",
+      permissions: { contents: "read", issues: "write", "pull-requests": "write" },
+      with: { runner: "ubuntu-24.04", "label-name": "security: outside-actor" },
+      secrets: {},
+    },
+    {
+      name: "maintenance-delete-stale-branches.yml",
+      permissions: { contents: "write", issues: "read", "pull-requests": "read" },
+      with: { runner: "ubuntu-24.04", "dry-run": "true", "call-budget": "600" },
+      secrets: {},
+    },
+    {
+      name: "maintenance-file-dead-links.yml",
+      permissions: { actions: "read", issues: "write" },
+      with: {
+        runner: "ubuntu-24.04",
+        "workflow-run-id": "1",
+        "workflow-run-url": "https://example.invalid/1",
+        "workflow-run-conclusion": "failure",
+      },
+      secrets: {},
+    },
+    {
+      name: "maintenance-file-recurring-issues.yml",
+      permissions: { contents: "read", issues: "write" },
+      with: { runner: "ubuntu-24.04", "schedule-path": ".github/recurring-schedule.json" },
+      secrets: {},
+    },
+    {
+      name: "post-merge-detect-silent-revert.yml",
+      permissions: { contents: "read" },
+      with: { runner: "ubuntu-24.04", "script-path": "scripts/check-silent-revert.sh" },
+      secrets: {},
+    },
+    {
       name: "pr-scan-dependencies.yml",
       permissions: { contents: "read" },
       with: {
