@@ -130,4 +130,21 @@ for srp_file in "$root"/components/lefthook/*.yaml; do
     '0' "$(grep -c '^ *skip:' "$srp_file" || true)"
 done
 
+no_biome_repo="$work/no-biome"
+make_repo "$no_biome_repo"
+cat >"$no_biome_repo/lefthook.yml" <<YAML
+min_version: "2.0.5"
+remotes:
+  - git_url: $remote_repo
+    configs:
+      - components/lefthook/format.yaml
+      - components/lefthook/lint.yaml
+YAML
+printf '{\n  "version": 1\n}\n' >"$no_biome_repo/sample.json"
+git -C "$no_biome_repo" add sample.json
+(cd "$no_biome_repo" && lefthook install >/dev/null 2>&1)
+(cd "$no_biome_repo" && lefthook run pre-commit --job standards-format-js >/dev/null 2>&1)
+assert_exit 'standards-format-js skips cleanly when repo has no biome.json' 0 "$?"
+assert_eq 'standards-format-js preserves 2-space JSON in non-Biome repo' '  "version": 1' "$(sed -n '2p' "$no_biome_repo/sample.json")"
+
 [[ $FAILED -eq 0 ]] || exit 1
