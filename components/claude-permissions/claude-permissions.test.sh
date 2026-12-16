@@ -244,29 +244,32 @@ uncased="$(jq -r --args '.claudePermissions.deny[] | select(test("^Bash\\(gh api
   | .[5:-1] | select(. as $body | $ARGS.positional | index($body) | not)' \
   "${gh_api_delete_cases[@]%%$'\t'*}" <"$config")"
 assert_none 'every Bash gh api DELETE deny row has a sample call below' 'add a case for' "$uncased"
-# PowerShell rules match case-insensitively, so each PowerShell row also takes the lowercase method:
-# https://code.claude.com/docs/en/permissions
 for shell in Bash PowerShell; do
   for case in "${gh_api_delete_cases[@]}"; do
     row="$shell(${case%%$'\t'*})"
     cmd="${case#*$'\t'}"
-    deny_cmds=("$cmd")
-    [[ "$shell" == PowerShell ]] && deny_cmds+=("${cmd/DELETE/delete}")
-    for deny_cmd in "${deny_cmds[@]}"; do
-      if grep -qxF -- "$row" <<<"$(matching_rows deny "$shell" "$deny_cmd")"; then
-        pass "$row denies: $deny_cmd"
-      else
-        fail "$row denies: $deny_cmd" 'row missing or no longer matches'
-      fi
-    done
+    if grep -qxF -- "$row" <<<"$(matching_rows deny "$shell" "$cmd")"; then
+      pass "$row denies: $cmd"
+    else
+      fail "$row denies: $cmd" 'row missing or no longer matches'
+    fi
     get_cmd="${cmd/DELETE/GET}"
-    if [[ -z "$(matching_rows deny "$shell" "$get_cmd")" ]]; then
+    rows="$(matching_rows allow "$shell" "$get_cmd")$(matching_rows deny "$shell" "$get_cmd")"
+    if [[ -z "$rows" ]]; then
       pass "$shell leaves to the classifier: $get_cmd"
     else
-      fail "$shell leaves to the classifier: $get_cmd" 'a gh api DELETE row matches a GET call'
+      fail "$shell leaves to the classifier: $get_cmd" "matched by: $rows"
     fi
   done
 done
+# PowerShell rules match case-insensitively, so a PowerShell row also takes the lowercase method:
+# https://code.claude.com/docs/en/permissions
+if grep -qxF -- 'PowerShell(gh api * DELETE *gists/*)' \
+  <<<"$(matching_rows deny PowerShell 'gh api -X delete gists/abc')"; then
+  pass 'PowerShell(gh api * DELETE *gists/*) denies: gh api -X delete gists/abc'
+else
+  fail 'PowerShell(gh api * DELETE *gists/*) denies: gh api -X delete gists/abc' 'the matcher no longer models case-insensitive PowerShell rules'
+fi
 
 require_rows withdraw 'a retired allow row needs its tombstone' \
   'Bash(gh issue develop *)' 'Bash(git checkout *)' 'Bash(git pull)' 'Bash(git worktree prune *)' \
