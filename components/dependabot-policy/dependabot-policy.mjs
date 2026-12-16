@@ -419,6 +419,7 @@ export function parseArguments(argv) {
       allowPositionals: false,
       options: {
         config: { default: DEFAULT_CONFIG_PATH, type: "string" },
+        dependabot: { default: DEFAULT_DEPENDABOT_PATH, type: "string" },
         json: { default: false, type: "boolean" },
         policy: { default: DEFAULT_POLICY_PATH, type: "string" },
         root: { default: process.cwd(), type: "string" },
@@ -428,6 +429,7 @@ export function parseArguments(argv) {
     return {
       root: values.root,
       configPath: values.config,
+      dependabotPath: values.dependabot,
       policyPath: values.policy,
       json: values.json,
     };

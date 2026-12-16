@@ -148,6 +148,7 @@ targets:
     managed:
       - comment-policy
       - managed-files-guard-caller
+      - repository-text
   melodic-software/azure-iac:
     managed:
       - comment-policy
