@@ -74,14 +74,22 @@ test("command-line parsing preserves defaults and follows strict Node syntax", (
   assert.deepEqual(parseArguments(["--"]), {
     root: process.cwd(),
     configPath: ".github/dependabot-policy.json",
+    dependabotPath: ".github/dependabot.yml",
     policyPath: fileURLToPath(new URL("./policy.json", import.meta.url)),
     json: false,
   });
   assert.deepEqual(
-    parseArguments(["--json", "--root=repo", "--config=config.json", "--policy=policy.json"]),
+    parseArguments([
+      "--json",
+      "--root=repo",
+      "--config=config.json",
+      "--dependabot=custom-dependabot.yml",
+      "--policy=policy.json",
+    ]),
     {
       root: "repo",
       configPath: "config.json",
+      dependabotPath: "custom-dependabot.yml",
       policyPath: "policy.json",
       json: true,
     },
