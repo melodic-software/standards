@@ -572,30 +572,23 @@ assert_eq 'source Dependabot covers the runner-policy dependency root exactly on
       "$root/.github/dependabot.yml"
   )"
 
-assert_eq 'lefthook-powershell materializes its complete isolated adapter' '3' \
-  "$(yq -r '.components.lefthook-powershell.files | length' "$actual_manifest")"
+assert_eq 'psscriptanalyzer materializes its settings and isolated staged runner' '3' \
+  "$(yq -r '.components.psscriptanalyzer.files | length' "$actual_manifest")"
 for mapping in \
-  'components/lefthook-powershell/psscriptanalyzer-staged.ps1=.lefthook/psscriptanalyzer-staged.ps1' \
-  'components/lefthook-powershell/psscriptanalyzer-target.ps1=.lefthook/psscriptanalyzer-target.ps1'; do
-  assert_eq "lefthook-powershell mapping is exact: ${mapping%%=*}" "${mapping#*=}" \
-    "$(SOURCE_PATH="${mapping%%=*}" yq -r '.components.lefthook-powershell.files[strenv(SOURCE_PATH)]' "$actual_manifest")"
+  'PSScriptAnalyzerSettings.psd1=PSScriptAnalyzerSettings.psd1' \
+  'components/psscriptanalyzer/psscriptanalyzer-staged.ps1=.lefthook/psscriptanalyzer-staged.ps1' \
+  'components/psscriptanalyzer/psscriptanalyzer-target.ps1=.lefthook/psscriptanalyzer-target.ps1'; do
+  assert_eq "psscriptanalyzer mapping is exact: ${mapping%%=*}" "${mapping#*=}" \
+    "$(SOURCE_PATH="${mapping%%=*}" yq -r '.components.psscriptanalyzer.files[strenv(SOURCE_PATH)]' "$actual_manifest")"
 done
 
 assert_eq 'Ruff materializes at its root-canonical discovery path' \
   'ruff.toml' \
   "$(yq -r '.components.ruff.files."ruff.toml"' "$actual_manifest")"
-assert_eq 'Lefthook Python materializes as a composable fragment' \
-  '.lefthook/python.yml' \
-  "$(yq -r '.components.lefthook-python.files."components/lefthook-python/lefthook.yml"' "$actual_manifest")"
-assert_eq 'Lefthook Python carries its complete direct dependencies' \
-  'ruff' \
-  "$(yq -r '.components.lefthook-python.requires | join(",")' "$actual_manifest")"
-for component in ruff lefthook-python; do
-  assert_eq "dotfiles enrolls the managed Python component exactly once: $component" '1' \
-    "$(COMPONENT="$component" yq -r \
-      '[.targets."melodic-software/dotfiles".managed[] | select(. == strenv(COMPONENT))] | length' \
-      "$actual_manifest")"
-done
+assert_eq 'dotfiles enrolls the managed Python component exactly once: ruff' '1' \
+  "$(yq -r \
+    '[.targets."melodic-software/dotfiles".managed[] | select(. == "ruff")] | length' \
+    "$actual_manifest")"
 
 assert_eq 'Go analysis materializes at the root discovery path' \
   '.golangci.yml' \
@@ -608,8 +601,8 @@ assert_eq 'Go analysis covers exactly the ci-runner target' \
   '["melodic-software/ci-runner"]' "$(managing_targets go-analysis)"
 
 for component in agent-orientation engineering-standards filing-guide review-instructions \
-  actionlint editorconfig-checker gitleaks lefthook-base lefthook-shellcheck markdownlint \
-  shellcheck typos pyright dependabot-policy pr-body-contract-rule; do
+  actionlint editorconfig-checker gitleaks lefthook-base lefthook-powershell lefthook-python \
+  lefthook-shellcheck markdownlint shellcheck typos pyright dependabot-policy pr-body-contract-rule; do
   assert_eq "no component named $component exists (retired)" '0' \
     "$(COMPONENT="$component" yq -r '[.components | keys[] | select(. == strenv(COMPONENT))] | length' \
       "$actual_manifest")"

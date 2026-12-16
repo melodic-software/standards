@@ -76,18 +76,6 @@ components:
       components/issue-body-contract/forms/bug-report.yml: .github/ISSUE_TEMPLATE/bug-report.yml
       components/issue-body-contract/forms/feature-request.yml: .github/ISSUE_TEMPLATE/feature-request.yml
       components/issue-body-contract/forms/task.yml: .github/ISSUE_TEMPLATE/task.yml
-  lefthook-powershell:
-    requires:
-      - psscriptanalyzer
-    files:
-      components/lefthook-powershell/lefthook.yml: .lefthook/powershell.yml
-      components/lefthook-powershell/psscriptanalyzer-staged.ps1: .lefthook/psscriptanalyzer-staged.ps1
-      components/lefthook-powershell/psscriptanalyzer-target.ps1: .lefthook/psscriptanalyzer-target.ps1
-  lefthook-python:
-    requires:
-      - ruff
-    files:
-      components/lefthook-python/lefthook.yml: .lefthook/python.yml
   lychee-online-claude-code-plugins:
     files:
       components/lychee-online/targets/claude-code-plugins.yml: .github/workflows/maintenance-check-links-online.yml
@@ -125,6 +113,10 @@ components:
   psscriptanalyzer:
     files:
       PSScriptAnalyzerSettings.psd1: PSScriptAnalyzerSettings.psd1
+      components/psscriptanalyzer/psscriptanalyzer-staged.ps1: .lefthook/psscriptanalyzer-staged.ps1
+      components/psscriptanalyzer/psscriptanalyzer-target.ps1: .lefthook/psscriptanalyzer-target.ps1
+    previous-destinations:
+      - .lefthook/powershell.yml
   repository-text:
     files:
       .editorconfig: .editorconfig
@@ -133,6 +125,8 @@ components:
     files:
       components/ruff/ruff-complexity.toml: .github/standards/ruff/ruff-complexity.toml
       ruff.toml: ruff.toml
+    previous-destinations:
+      - .lefthook/python.yml
   tsconfig:
     files:
       components/tsconfig/tsconfig.json: .github/standards/tsconfig/tsconfig.json
@@ -253,8 +247,6 @@ targets:
       - comment-policy
       - commit-convention
       - dependabot-automerge-fleet-caller
-      - lefthook-powershell
-      - lefthook-python
       - managed-files-guard-fleet-caller
       - node-runtime
       - psscriptanalyzer
@@ -270,8 +262,6 @@ targets:
       - comment-policy
       - commit-convention
       - dependabot-automerge-fleet-caller
-      - lefthook-powershell
-      - lefthook-python
       - managed-files-guard-fleet-caller
       - markdownlint-home
       - node-runtime
@@ -350,7 +340,6 @@ targets:
       - comment-policy
       - commit-convention
       - dependabot-automerge-fleet-caller
-      - lefthook-powershell
       - managed-files-guard-fleet-caller
       - node-runtime
       - psscriptanalyzer
