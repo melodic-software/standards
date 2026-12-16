@@ -125,4 +125,9 @@ ec_script="$(find "$consumer_typos/.git/info/lefthook-remotes" -name 'standards-
 assert_exit 'standards-editorconfig falls back to ec binary alias' 0 "$?"
 assert_file_exists 'ec alias shim was invoked' "$work/ec-alias.log"
 
+for srp_file in "$root"/components/lefthook/*.yaml; do
+  assert_eq "${srp_file#"$root"/} declares no skip; the consumer owns that call" \
+    '0' "$(grep -c '^ *skip:' "$srp_file" || true)"
+done
+
 [[ $FAILED -eq 0 ]] || exit 1

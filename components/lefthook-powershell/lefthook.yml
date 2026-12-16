@@ -1,4 +1,0 @@
-# No local jobs: PSScriptAnalyzer runs in CI, so an empty fragment keeps consumers' `extends`
-# entries valid. The staged adapter scripts stay for repo check commands.
-pre-commit:
-  commands: {}

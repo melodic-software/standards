@@ -336,30 +336,9 @@ jobs:
       - name: Validate the root hook config
         if: ${{ !cancelled() }}
         run: lefthook validate
-      - name: Validate each lefthook component fragment
-        if: ${{ !cancelled() }}
-        run: bash harness/shell/run-tests.sh components/lefthook-base/lefthook-fragments-validate.test.sh
-      - name: Lefthook base contract test
-        if: ${{ !cancelled() }}
-        run: bash harness/shell/run-tests.sh components/lefthook-base/lefthook-base.test.sh
-      - name: Lefthook remote contract test
-        if: ${{ !cancelled() }}
-        run: bash harness/shell/run-tests.sh components/lefthook-base/lefthook-remote.test.sh
       - name: Lefthook SRP remotes contract test
         if: ${{ !cancelled() }}
         run: bash harness/shell/run-tests.sh components/lefthook/lefthook-srp.test.sh
-      - name: Lefthook merge/rebase skip placement test
-        if: ${{ !cancelled() }}
-        run: bash harness/shell/run-tests.sh components/lefthook-base/lefthook-merge-skip.test.sh
-      - name: Lefthook adapter root-glob test
-        if: ${{ !cancelled() }}
-        run: bash harness/shell/run-tests.sh components/lefthook-base/lefthook-adapter-globs.test.sh
-      - name: Lefthook ShellCheck contract test
-        if: ${{ !cancelled() }}
-        run: bash harness/shell/run-tests.sh components/lefthook-shellcheck/lefthook-shellcheck.test.sh
-      - name: Lefthook TypeScript contract test
-        if: ${{ !cancelled() }}
-        run: bash harness/shell/run-tests.sh components/lefthook-typescript/lefthook-typescript.test.sh
       - name: Ensure PSScriptAnalyzer 1.25.0
         if: ${{ !cancelled() }}
         shell: pwsh
@@ -379,7 +358,7 @@ jobs:
       - name: PSScriptAnalyzer staged-adapter regression
         if: ${{ !cancelled() }}
         shell: pwsh
-        run: ./components/lefthook-powershell/psscriptanalyzer-staged.test.ps1
+        run: ./components/psscriptanalyzer/psscriptanalyzer-staged.test.ps1
 
   check-python:
     name: Check Python

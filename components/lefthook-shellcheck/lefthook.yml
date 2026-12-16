@@ -1,6 +1,0 @@
-pre-commit:
-  commands:
-    shellcheck:
-      glob: "**/*.{sh,bash}"
-      run: shellcheck {staged_files}
-      fail_text: "ShellCheck findings. Fix them, or annotate a justified exception with a shellcheck directive."

@@ -43,7 +43,7 @@ filters at all. The filters below narrow which targets a run then acts on:
 
 - **Durable, per-repository:** override an inherited lane with Lefthook's
   native `skip: true` in the repository's own `lefthook.yml`, the opt-out the
-  lefthook-base component documents. Durable exceptions belong in the
+  components/lefthook/ README documents. Durable exceptions belong in the
   committed config where review sees them.
 - **One-off, human-only:** the `LEFTHOOK=0` environment variable skips every
   hook for a single command: `LEFTHOOK=0 git commit …` in a POSIX shell. In
