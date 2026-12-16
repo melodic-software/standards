@@ -29,7 +29,7 @@ Place `literal-ban: allow <rule-id> <reason>` on or directly above a line to jus
 
 ## Admission evidence
 
-- **Live consumer:** `melodic-software/standards` (enforced blocking in `.github/workflows/pr-require-checks.yml` `check-policies` via `npm run test:literal-ban-policy` and `npm run lint:literal-ban-policy`) and `melodic-software/ci-workflows` (`factory-checks.yml` Wave 2.3 gate).
+- **Live consumer:** `melodic-software/standards` (enforced blocking in `.github/workflows/pr-require-checks.yml` `check-policies` via `npm run test:literal-ban-policy` and `npm run lint:literal-ban-policy`) and `melodic-software/ci-workflows` (`run-checks.yml` gate).
 - **Owner and outcome:** Owned by `melodic-software/standards`. Eliminates recurring LLM review findings on 12 deterministic org-policy bans by failing fast with the owning API or command fix. Rollback removes the directory and the `package.json` / CI entries.
 - **Delivery boundary:** Org-policy JSON catalog and zero-dependency Node ESM runner owned in `standards`; reusable CI execution wraps it from `ci-workflows`; agnostic audit tooling stays in `claude-code-plugins`.
 - **Alternatives and overlap:** Covers org-specific operational literals (`actions/cache@v[1-5]`, `gh actions-lock` without `--no-narrow`, `gh label create`, `eval: run`, `_No response_`, numeric switch values) that generic linters (`actionlint`, `shellcheck`, `biome`) do not know.

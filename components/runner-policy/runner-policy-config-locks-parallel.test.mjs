@@ -561,6 +561,12 @@ test("live canonical workflow contracts admit expected callers and reject missin
       secrets: {},
     },
     {
+      name: "check-links-online.yml",
+      permissions: { contents: "read" },
+      with: { runner: "ubuntu-24.04", config: "lychee.toml" },
+      secrets: {},
+    },
+    {
       name: "maintenance-check-links-online.yml",
       permissions: { contents: "read" },
       with: { runner: "ubuntu-24.04", config: "lychee.toml" },
@@ -568,6 +574,15 @@ test("live canonical workflow contracts admit expected callers and reject missin
     },
     {
       name: "maintenance-sync-standards.yml",
+      permissions: { contents: "read" },
+      with: { runner: "ubuntu-24.04", "dry-run": false },
+      secrets: {
+        STANDARDS_SYNC_APP_CLIENT_ID: `\${{ secrets.STANDARDS_SYNC_APP_CLIENT_ID }}`,
+        STANDARDS_SYNC_APP_PRIVATE_KEY: `\${{ secrets.STANDARDS_SYNC_APP_PRIVATE_KEY }}`,
+      },
+    },
+    {
+      name: "sync-standards.yml",
       permissions: { contents: "read" },
       with: { runner: "ubuntu-24.04", "dry-run": false },
       secrets: {
@@ -752,7 +767,7 @@ test("live canonical workflow contracts admit expected callers and reject missin
     ...splitRunnerCallers.map((caller) => ({
       caller,
       runnerInputKey: "agent-runner",
-      extraSecretName: "AUTO_MERGE_TOKEN",
+      extraSecretName: "UNAPPROVED_MERGE_TOKEN",
       checkRoleAndExtraPerm: true,
     })),
   ];
@@ -849,9 +864,9 @@ test("live canonical workflow contracts admit expected callers and reject missin
   const mergeCaller = singleRunnerCallers.find(
     (caller) => caller.name === "merge-pull-request.yml",
   );
-  await expectContractFailure("merge-pull-request.yml with AUTO_MERGE_TOKEN fails closed", {
+  await expectContractFailure("merge-pull-request.yml with unapproved secret fails closed", {
     ...mergeCaller,
-    secrets: { AUTO_MERGE_TOKEN: `\${{ secrets.AUTO_MERGE_TOKEN }}` },
+    secrets: { UNAPPROVED_MERGE_TOKEN: `\${{ secrets.UNAPPROVED_MERGE_TOKEN }}` },
   });
   await expectContractFailure("merge-pull-request.yml without id-token write fails closed", {
     ...mergeCaller,

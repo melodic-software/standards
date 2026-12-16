@@ -89,7 +89,7 @@ export function scanText(text, file, { forbidLiterals = [] } = {}) {
         file,
         line: index + 1,
         value,
-        message: `Bare numeric ID "${value}" found. Move actor, repository, or field IDs to a named constant, components/trusted-actors/, or declarative config (.factory.json) per standards/review/code-quality.md#local-design and standards/engineering/shareable-artifact-design.md (or justify with "magic-id: allow <reason>").`,
+        message: `Bare numeric ID "${value}" found. Move actor, repository, or field IDs to a named constant, components/trusted-actors/, or declarative config (automation.json) per standards/review/code-quality.md#local-design and standards/engineering/shareable-artifact-design.md (or justify with "magic-id: allow <reason>").`,
       });
     }
 

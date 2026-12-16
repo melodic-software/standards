@@ -40,6 +40,21 @@
         "issues": "write"
       }
     },
+    "melodic-software/ci-workflows/.github/workflows/check-links-online.yml": {
+      "routing": "runner-input",
+      "runnerInput": "runner",
+      "allowedInputs": [
+        "runner",
+        "timeout-minutes",
+        "opt-in-property",
+        "config",
+        "extra-args",
+        "globs",
+        "lychee-version"
+      ],
+      "allowedSecrets": {},
+      "minimumCallerPermissions": { "contents": "read" }
+    },
     "melodic-software/ci-workflows/.github/workflows/explore.yml": {
       "routing": "runner-input",
       "runnerInput": "agent-runner",
@@ -730,6 +745,23 @@
         }
       ],
       "allowedCallerPermissions": { "contents": "read", "id-token": "write" }
+    },
+    "melodic-software/ci-workflows/.github/workflows/sync-standards.yml": {
+      "routing": "runner-input",
+      "runnerInput": "runner",
+      "allowedInputs": [
+        "runner",
+        "manifest",
+        "standards-ref",
+        "dry-run",
+        "targets",
+        "environment",
+        "refs"
+      ],
+      "allowedSecrets": {
+        "STANDARDS_SYNC_APP_CLIENT_ID": "${{ secrets.STANDARDS_SYNC_APP_CLIENT_ID }}",
+        "STANDARDS_SYNC_APP_PRIVATE_KEY": "${{ secrets.STANDARDS_SYNC_APP_PRIVATE_KEY }}"
+      }
     },
     "melodic-software/ci-workflows/.github/workflows/tidy-code.yml": {
       "routing": "runner-input",

@@ -74,8 +74,8 @@ test("all registered public capabilities pass on workflow_call and disallow cons
   ]);
 });
 
-test("validateVocabulary rejects factory- or stage-prefixed capabilities and unallowed cross-repo exemptions", () => {
-  for (const badName of ["factory-checks", "pr-run-checks", "on-pull-request", "notaverb-thing"]) {
+test("validateVocabulary rejects stage-prefixed, trigger-prefixed, or non-verb capabilities and unallowed cross-repo exemptions", () => {
+  for (const badName of ["intake-triage", "pr-run-checks", "on-pull-request", "notaverb-thing"]) {
     const cloned = structuredClone(vocabulary);
     cloned.capabilities.push({ name: badName, status: "reserved" });
     assert.throws(() => validateVocabulary(cloned), ConfigurationError, badName);
@@ -83,7 +83,7 @@ test("validateVocabulary rejects factory- or stage-prefixed capabilities and una
 
   const missingTargets = structuredClone(vocabulary);
   missingTargets.exemptions.push({
-    path: ".github/workflows/factory-work.yml",
+    path: ".github/workflows/on-issue-ready.yml",
     rules: ["workflow-private-cross-repo-call"],
     reason: "Missing allowedTargets test.",
   });
@@ -150,7 +150,7 @@ jobs:
       - name: Run it
         run: "true"
 `,
-    ".github/workflows/on-factory-work.yml": `name: On Factory Work
+    ".github/workflows/on-factory.yml": `name: On Factory
 on: issues
 permissions: {}
 jobs:
@@ -166,12 +166,12 @@ jobs:
   assert.deepEqual(findings.map((item) => `${item.rule} ${item.file}`).sort(), [
     "workflow-filename .github/workflows/on-empty-map.yml",
     "workflow-filename .github/workflows/on-empty.yml",
-    "workflow-filename .github/workflows/on-factory-work.yml",
+    "workflow-filename .github/workflows/on-factory.yml",
     "workflow-filename .github/workflows/on-issue-labeled.yml",
   ]);
 });
 
-test("workflow-private-cross-repo-call blocks cross-repo _* workflows except scoped expand-bridge exemptions and never honors wildcard *", async () => {
+test("workflow-private-cross-repo-call blocks cross-repo _* workflows except scoped exemptions and never honors wildcard *", async () => {
   const caller = (name, uses) => `name: ${name}
 on: pull_request
 permissions: {}
@@ -183,11 +183,11 @@ jobs:
   const deniedRoot = await makeTempRepo({
     ".github/workflows/on-pull-request.yml": caller(
       "On Pull Request",
-      "melodic-software/ci-workflows/.github/workflows/_agent-leg.yml@main",
+      "melodic-software/ci-workflows/.github/workflows/_execute-agent.yml@main",
     ),
     ".github/workflows/on-issue-ready.yml": caller(
       "On Issue Ready",
-      "melodic-software/ci-workflows/.github/workflows/_factory-gate.yml@main",
+      "melodic-software/ci-workflows/.github/workflows/_partitioned-agent-stage.yml@main",
     ),
     ".github/workflows/pr-require-checks.yml": `name: PR Require Checks
 on: pull_request
@@ -220,22 +220,36 @@ jobs:
   ]);
 
   const bridgeRoot = await makeTempRepo({
-    ".github/workflows/factory-work.yml": `name: Factory Work
+    ".github/workflows/on-issue-ready.yml": `name: On Issue Ready
 on: issues
 permissions: {}
 jobs:
   verify-trigger:
     name: Verify Trigger
-    uses: melodic-software/ci-workflows/.github/workflows/_factory-gate.yml@main
-  run-leg:
-    name: Run Leg
-    uses: melodic-software/ci-workflows/.github/workflows/_agent-leg.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/_partitioned-agent-stage.yml@main
+  run-agent:
+    name: Run Agent
+    uses: melodic-software/ci-workflows/.github/workflows/_execute-agent.yml@main
 `,
   });
   const bridgeFindings = await lintRepository({
     root: bridgeRoot,
     repository: "melodic-software/standards",
-    vocabulary,
+    vocabulary: {
+      ...vocabulary,
+      exemptions: [
+        ...vocabulary.exemptions,
+        {
+          path: ".github/workflows/on-issue-ready.yml",
+          repository: "melodic-software/standards",
+          rules: ["workflow-private-cross-repo-call"],
+          allowedTargets: [
+            "melodic-software/ci-workflows/.github/workflows/_partitioned-agent-stage.yml",
+          ],
+          reason: "Test scoped allowedTargets enforcement.",
+        },
+      ],
+    },
     mode: "enforcing",
   });
   assert.deepEqual(
@@ -250,7 +264,7 @@ permissions: {}
 jobs:
   run-cross:
     name: Run Cross
-    uses: melodic-software/ci-workflows/.github/workflows/_agent-leg.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/_execute-agent.yml@main
 `,
   });
   const unwaived = await lintRepository({
@@ -370,12 +384,12 @@ test("vocabulary.json scrubs legacy dossier and post-merge sweep phrasing on cap
   }
 });
 
-test("gemini engine, Gemini proper noun, and upkeep removal behave as specified", async () => {
+test("gemini engine, Gemini proper noun, and removed maintenance exemptions behave as specified", async () => {
   assert.equal(checkActivityName("gemini", vocabulary), undefined);
   assert.equal(checkStepName("Run Gemini agent", vocabulary), undefined);
 
-  const upkeepRoot = await makeTempRepo({
-    ".github/workflows/maintenance-tidy-code-upkeep.yml": `name: Maintenance Tidy Code Upkeep
+  const unexemptedRoot = await makeTempRepo({
+    ".github/workflows/maintenance-tidy-code-legacy.yml": `name: Maintenance Tidy Code Legacy
 on: schedule
 permissions: {}
 jobs:
@@ -387,24 +401,17 @@ jobs:
         run: "true"
 `,
   });
-  assert.deepEqual(
-    (
-      await lintRepository({
-        root: upkeepRoot,
-        repository: "melodic-software/standards",
-        vocabulary,
-        mode: "enforcing",
-      })
-    ).map((item) => item.rule),
-    ["workflow-filename"],
-  );
-  assert.deepEqual(
-    await lintRepository({
-      root: upkeepRoot,
-      repository: "melodic-software/claude-code-plugins",
-      vocabulary,
-      mode: "enforcing",
-    }),
-    [],
-  );
+  for (const repository of ["melodic-software/standards", "melodic-software/claude-code-plugins"]) {
+    assert.deepEqual(
+      (
+        await lintRepository({
+          root: unexemptedRoot,
+          repository,
+          vocabulary,
+          mode: "enforcing",
+        })
+      ).map((item) => item.rule),
+      ["workflow-filename"],
+    );
+  }
 });

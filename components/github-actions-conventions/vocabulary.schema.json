@@ -8,7 +8,6 @@
   "required": [
     "schemaVersion",
     "stages",
-    "facadeStages",
     "functions",
     "capabilities",
     "privateWorkflows",
@@ -41,14 +40,6 @@
           },
           "purpose": { "$ref": "#/$defs/text" }
         }
-      }
-    },
-    "facadeStages": {
-      "description": "Stages whose function words name facade entrypoints rather than verb-first actions.",
-      "type": "array",
-      "uniqueItems": true,
-      "items": {
-        "$ref": "https://standards.melodic.software/schemas/v1/domain-enums.schema.json#/$defs/kebabCase"
       }
     },
     "functions": {

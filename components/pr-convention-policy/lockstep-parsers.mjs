@@ -1,12 +1,7 @@
 import { parse as parseYaml } from "yaml";
 
 import { parseCompositeIssueRef, unquoteAwk } from "./lockstep-behavior.mjs";
-import {
-  COMPOSITE_DIRECTORY,
-  DriftError,
-  FACTORY_CHECKS_WORKFLOW,
-  REPORT_DIRECTORY,
-} from "./lockstep-constants.mjs";
+import { COMPOSITE_DIRECTORY, DriftError, REPORT_DIRECTORY } from "./lockstep-constants.mjs";
 
 function compositeKeywordPattern(runShText, location) {
   const literal = runShText.match(/match\(chunk, \/(.+)\/\)\) break/);
@@ -344,10 +339,6 @@ const COMPOSITE_LOCAL_PATTERN = new RegExp(
   `${USES_PREFIX}[.$]/${COMPOSITE_DIRECTORY_PATTERN}(?=\\s|$)`,
   "m",
 );
-const FACTORY_CHECKS_PIN_PATTERN = new RegExp(
-  `${USES_PREFIX}melodic-software/ci-workflows/${FACTORY_CHECKS_WORKFLOW.replaceAll(".", "\\.")}@([0-9a-f]{40}|main)(?=[\\s"']|$)`,
-  "m",
-);
 const REUSABLE_PIN_PATTERN = new RegExp(
   `${USES_PREFIX}\\S*pr-issue-linkage\\.yml@([0-9a-f]{40})`,
   "m",
@@ -360,10 +351,6 @@ export function detectArtifactPin(workflowText) {
   }
   if (COMPOSITE_LOCAL_PATTERN.test(workflowText)) {
     return { kind: "composite", sha: "main", local: true };
-  }
-  const factoryChecks = workflowText.match(FACTORY_CHECKS_PIN_PATTERN);
-  if (factoryChecks) {
-    return { kind: "factory-checks", sha: factoryChecks[1] };
   }
   const reusable = workflowText.match(REUSABLE_PIN_PATTERN);
   if (reusable) {

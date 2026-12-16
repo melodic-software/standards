@@ -110,7 +110,7 @@ test("a repository that follows the conventions has no findings in enforcing mod
     actions: [
       "pr-require-checks/aggregate-results",
       "pr-review/claude",
-      "report-lane-outcome",
+      "publish-stage-telemetry",
       "shellcheck",
     ],
   });
@@ -245,9 +245,9 @@ test("a stem's Title Case form capitalizes each word and upper-cases the acronym
     ["work-check-api-wip", "Work Check API WIP"],
     ["release-deploy-oidc", "Release Deploy OIDC"],
     ["release-publish-nuget-dotnet", "Release Publish NuGet .NET"],
-    ["factory-checks", "Factory Checks"],
-    ["factory-pr-pipeline", "Factory PR Pipeline"],
-    ["_agent-leg", "Agent Leg"],
+    ["check-links-online", "Check Links Online"],
+    ["sync-standards", "Sync Standards"],
+    ["_execute-agent", "Execute Agent"],
     ["_pr-helper", "PR Helper"],
   ]) {
     assert.equal(titleCaseName(stem, vocabulary.displayWords), expected);
@@ -362,7 +362,7 @@ test("display-name findings report at displayNameLevel; action names are errors"
     actions: {
       "check-links":
         'name: check-links\nruns:\n  using: composite\n  steps:\n    - name: Check Every Link\n      run: "true"\n      shell: bash\n',
-      "report-lane-outcome": "jobs: [unclosed\n",
+      "detect-changes": "jobs: [unclosed\n",
     },
   });
   for (const level of ["warning", "error"]) {
@@ -374,7 +374,7 @@ test("display-name findings report at displayNameLevel; action names are errors"
     assert.deepEqual(summary(findings), [
       "error action-name .github/actions/check-links/action.yml",
       `${level} step-name .github/actions/check-links/action.yml`,
-      "error action-unparsable .github/actions/report-lane-outcome/action.yml",
+      "error action-unparsable .github/actions/detect-changes/action.yml",
       `${level} job-name .github/workflows/pr-review.yml`,
       `${level} step-name .github/workflows/pr-review.yml`,
     ]);
@@ -385,7 +385,7 @@ test("slot names the pull request pipeline model relies on parse as stage plus f
   // cant-fail-ok: these names are the contract the Automation Lanes pipeline
   // model refers to; dropping one breaks that model.
   for (const name of [
-    "pr-refine",
+    "pr-audit-workflows",
     "pr-run-checks",
     "pr-require-checks",
     "pr-review",
@@ -466,9 +466,9 @@ test("the vocabulary loader rejects cross-field drift the schema cannot express"
   badShape.stages[0].name = "Intake";
   assert.throws(() => validateVocabulary(badShape), /vocabulary.schema.json/u);
 
-  const unknownFacadeStage = clone();
-  unknownFacadeStage.facadeStages.push("nonexistent");
-  assert.throws(() => validateVocabulary(unknownFacadeStage), /facadeStage/u);
+  const duplicateFunction = clone();
+  duplicateFunction.functions.pr.push({ name: "run-checks", status: "reserved" });
+  assert.throws(() => validateVocabulary(duplicateFunction), /twice under pr/u);
 
   for (const field of ["apps", "activityGrammar", "privateWorkflows"]) {
     const badPattern = clone();
@@ -559,48 +559,48 @@ jobs:
   );
 });
 
-test("factory facade workflows parse, format, and pass enforcing lint", async () => {
-  const facades = [
-    "factory-checks",
-    "factory-intake",
-    "factory-dossier",
-    "factory-work",
-    "factory-pr-pipeline",
-    "factory-sweep",
-  ];
-  for (const name of facades) {
-    const parsed = parseSlotName(name, vocabulary);
-    assert.equal(parsed.stage, "factory", name);
-    assert.notEqual(parsed.function, undefined, name);
-  }
-  assert.deepEqual(parseSlotName("factory-checks-go", vocabulary), {
-    stage: "factory",
-    function: "checks",
-    modifier: "go",
-  });
-  assert.equal(parseSlotName("factory-unknown", vocabulary).function, undefined);
-
+test("utility capabilities pass workflow_call enforcing lint while deleted legacy stage prefixes fail", async () => {
   const root = await repository({
     workflows: {
-      ...Object.fromEntries(facades.map((name) => [`${name}.yml`, workflow(name, [name])])),
-      "factory-unknown.yml": workflow("factory-unknown", ["check-links"]),
+      "check-links-online.yml": `name: Check Links Online
+on: workflow_call
+permissions: {}
+jobs:
+  check-links:
+    name: Check Links
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Run check
+        run: "true"
+`,
+      "sync-standards.yml": `name: Sync Standards
+on: workflow_call
+permissions: {}
+jobs:
+  sync-standards:
+    name: Sync Standards
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Run sync
+        run: "true"
+`,
+      "unknown-checks.yml": workflow("unknown-checks", ["check-links"]),
     },
-    actions: ["factory-checks/run-checks"],
   });
   const findings = await lintRepository({ root, vocabulary, mode: "enforcing" });
   assert.deepEqual(summary(findings), [
-    "error workflow-filename .github/workflows/factory-unknown.yml",
+    "error workflow-filename .github/workflows/unknown-checks.yml",
   ]);
 });
 
 test("private nested reusable workflows pass with leading underscore kebab-case and workflow_call only", async () => {
   const root = await repository({
     workflows: {
-      "_agent-leg.yml": `name: Agent Leg
+      "_execute-agent.yml": `name: Execute Agent
 on:
   workflow_call:
     inputs:
-      leg:
+      role:
         required: true
         type: string
 permissions: {}
@@ -648,8 +648,8 @@ test("private workflows reject invalid filenames, names, and non-workflow_call t
     workflows: {
       "_.yml": privateDoc("", "on: workflow_call\n"),
       "__double.yml": privateDoc("Double", "on: workflow_call\n"),
-      "_Agent-Leg.yml": privateDoc("Agent Leg", "on: workflow_call\n"),
-      "_agent_leg.yml": privateDoc("Agent_leg", "on: workflow_call\n"),
+      "_Execute-Agent.yml": privateDoc("Execute Agent", "on: workflow_call\n"),
+      "_execute_agent.yml": privateDoc("Execute_agent", "on: workflow_call\n"),
       "_1-leg.yml": privateDoc("1 Leg", "on: workflow_call\n"),
       "_bad-name.yml": privateDoc("_Bad Name", "on: workflow_call\n"),
       "_trigger-scalar.yml": privateDoc("Trigger Scalar", "on: pull_request\n"),
@@ -695,9 +695,9 @@ jobs:
   assert.deepEqual(summary(findings).sort(), [
     "error workflow-filename .github/workflows/_.yml",
     "error workflow-filename .github/workflows/_1-leg.yml",
-    "error workflow-filename .github/workflows/_Agent-Leg.yml",
+    "error workflow-filename .github/workflows/_Execute-Agent.yml",
     "error workflow-filename .github/workflows/__double.yml",
-    "error workflow-filename .github/workflows/_agent_leg.yml",
+    "error workflow-filename .github/workflows/_execute_agent.yml",
     "error workflow-name .github/workflows/_.yml",
     "error workflow-name .github/workflows/_bad-name.yml",
     "error workflow-private-trigger .github/workflows/_trigger-alias.yml",

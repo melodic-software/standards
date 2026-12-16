@@ -12,13 +12,8 @@
     { "name": "post-merge", "purpose": "Check the default branch after a merge." },
     { "name": "release", "purpose": "Tag, publish and deploy." },
     { "name": "maintenance", "purpose": "Scheduled sync, repin, audit, and scan sweeps." },
-    { "name": "upstream", "purpose": "Track and take in changes from upstream sources." },
-    {
-      "name": "factory",
-      "purpose": "Reusable factory facade entrypoints consumed across repositories."
-    }
+    { "name": "upstream", "purpose": "Track and take in changes from upstream sources." }
   ],
-  "facadeStages": ["factory"],
   "functions": {
     "intake": [
       { "name": "label", "status": "in-use" },
@@ -148,7 +143,6 @@
         "purpose": "Validate components/model-routing/catalog.json integrity, switch linkage, and readiness summary on a schedule."
       },
       { "name": "repin-account-rotation", "status": "in-use" },
-      { "name": "repin-actions-lock", "status": "in-use" },
       {
         "name": "scan-architecture",
         "status": "reserved",
@@ -166,38 +160,6 @@
         "status": "reserved",
         "purpose": "Apply an upstream release's changelog: a branch and pull request per owner plugin, and handoff issues for the rest."
       }
-    ],
-    "factory": [
-      {
-        "name": "checks",
-        "status": "in-use",
-        "purpose": "Run pull-request verification checks and aggregate CI Status through the factory checks facade."
-      },
-      {
-        "name": "dossier",
-        "status": "reserved",
-        "purpose": "Manage issue dossier branches and prototypes through the factory dossier facade."
-      },
-      {
-        "name": "intake",
-        "status": "reserved",
-        "purpose": "Classify, label, and triage incoming issues through the factory intake facade."
-      },
-      {
-        "name": "pr-pipeline",
-        "status": "reserved",
-        "purpose": "Run pull-request review, verification, and merge orchestration through the factory PR pipeline facade."
-      },
-      {
-        "name": "sweep",
-        "status": "reserved",
-        "purpose": "Run periodic post-merge upkeep and tidying through the factory sweep facade."
-      },
-      {
-        "name": "work",
-        "status": "reserved",
-        "purpose": "Run issue implementation and mention-response lanes through the factory work facade."
-      }
     ]
   },
   "capabilities": [
@@ -210,6 +172,11 @@
       "name": "analyze-telemetry",
       "status": "reserved",
       "purpose": "Analyze automation run telemetry and publish reliability findings."
+    },
+    {
+      "name": "check-links-online",
+      "status": "reserved",
+      "purpose": "Run the weekly online link checker across repository Markdown."
     },
     {
       "name": "explore",
@@ -260,6 +227,11 @@
       "name": "simplify-code",
       "status": "reserved",
       "purpose": "Run behavior-preserving code simplification over changed files."
+    },
+    {
+      "name": "sync-standards",
+      "status": "reserved",
+      "purpose": "Sync managed files and components from standards to target repositories."
     },
     {
       "name": "tidy-code",
@@ -480,12 +452,6 @@
       "reason": "Scheduled catalog freshness validation workflow kept as direct workflow-filename exemption in standards."
     },
     {
-      "path": ".github/workflows/maintenance-tidy-code-upkeep.yml",
-      "repository": "melodic-software/claude-code-plugins",
-      "rules": ["workflow-filename"],
-      "reason": "Legacy upkeep suffix retained as expand-phase exemption until Wave 3 deletion in favor of tidy-code."
-    },
-    {
       "path": ".github/workflows/measure-skill-edit.yml",
       "repository": "melodic-software/claude-code-plugins",
       "rules": ["workflow-filename"],
@@ -496,34 +462,6 @@
       "repository": "melodic-software/claude-code-plugins",
       "rules": ["workflow-filename"],
       "reason": "Bespoke stage-free post-merge workflow in claude-code-plugins whose verb-first name states its action cleanly."
-    },
-    {
-      "path": ".github/workflows/factory-work.yml",
-      "repository": "melodic-software/standards",
-      "rules": ["workflow-private-cross-repo-call"],
-      "allowedTargets": ["melodic-software/ci-workflows/.github/workflows/_factory-gate.yml"],
-      "reason": "Expand-phase bridge until Wave 3 deletes _factory-gate.yml callers in favor of verify-trigger.yml."
-    },
-    {
-      "path": ".github/workflows/factory-dossier.yml",
-      "repository": "melodic-software/claude-code-plugins",
-      "rules": ["workflow-private-cross-repo-call"],
-      "allowedTargets": ["melodic-software/ci-workflows/.github/workflows/_factory-gate.yml"],
-      "reason": "Expand-phase bridge until Wave 3 deletes _factory-gate.yml callers in favor of verify-trigger.yml."
-    },
-    {
-      "path": ".github/workflows/factory-intake.yml",
-      "repository": "melodic-software/claude-code-plugins",
-      "rules": ["workflow-private-cross-repo-call"],
-      "allowedTargets": ["melodic-software/ci-workflows/.github/workflows/_factory-gate.yml"],
-      "reason": "Expand-phase bridge until Wave 3 deletes _factory-gate.yml callers in favor of verify-trigger.yml."
-    },
-    {
-      "path": ".github/workflows/factory-work.yml",
-      "repository": "melodic-software/claude-code-plugins",
-      "rules": ["workflow-private-cross-repo-call"],
-      "allowedTargets": ["melodic-software/ci-workflows/.github/workflows/_factory-gate.yml"],
-      "reason": "Expand-phase bridge until Wave 3 deletes _factory-gate.yml callers in favor of verify-trigger.yml."
     },
     {
       "path": "docs/conventions/source-control/commit-convention.yml",

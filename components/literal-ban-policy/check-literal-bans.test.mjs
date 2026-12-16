@@ -33,7 +33,7 @@ jobs:
     steps:
       - uses: actions/cache@v4
       - run: |
-          if [ "$FACTORY_LANES_ENABLED" = "1" ]; then sleep 5; fi
+          if [ "$AUTOMATION_LANES_ENABLED" = "1" ]; then sleep 5; fi
           gh actions-lock --no-interactive
           gh issue create --title "[CC] drift"
           gh label create foo

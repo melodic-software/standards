@@ -53,24 +53,6 @@
             "$ref": "https://standards.melodic.software/schemas/v1/domain-enums.schema.json#/$defs/unsetState"
           },
           "activationValue": { "const": "true" },
-          "legacyAliases": {
-            "type": "array",
-            "minItems": 1,
-            "uniqueItems": true,
-            "items": {
-              "type": "string",
-              "pattern": "^[A-Z][A-Z0-9_]*_(?:ENABLED|DISABLED)$"
-            }
-          },
-          "invertedLegacyAliases": {
-            "type": "array",
-            "minItems": 1,
-            "uniqueItems": true,
-            "items": {
-              "type": "string",
-              "pattern": "^[A-Z][A-Z0-9_]*_(?:ENABLED|DISABLED)$"
-            }
-          },
           "description": {
             "type": "string",
             "pattern": "\\S"
@@ -90,15 +72,7 @@
               "properties": {
                 "polarity": { "const": "enabled" },
                 "failClosed": { "const": true },
-                "unsetState": { "const": "disabled" },
-                "legacyAliases": {
-                  "type": "array",
-                  "items": { "type": "string", "pattern": "_ENABLED$" }
-                },
-                "invertedLegacyAliases": {
-                  "type": "array",
-                  "items": { "type": "string", "pattern": "_DISABLED$" }
-                }
+                "unsetState": { "const": "disabled" }
               }
             },
             "else": {
@@ -106,15 +80,7 @@
               "properties": {
                 "polarity": { "const": "disabled" },
                 "failClosed": { "const": false },
-                "unsetState": { "const": "enabled" },
-                "legacyAliases": {
-                  "type": "array",
-                  "items": { "type": "string", "pattern": "_DISABLED$" }
-                },
-                "invertedLegacyAliases": {
-                  "type": "array",
-                  "items": { "type": "string", "pattern": "_ENABLED$" }
-                }
+                "unsetState": { "const": "enabled" }
               }
             }
           },

@@ -63,7 +63,7 @@ test("explicit per-file ratchets hold legacy files without widening the global c
       ratchets: {
         ".github/workflows/legacy.yml": {
           maxLines: 520,
-          reason: "Legacy matrix workflow pending factory-checks migration.",
+          reason: "Legacy matrix workflow pending run-checks migration.",
         },
       },
     });

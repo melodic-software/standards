@@ -10,7 +10,6 @@
       "failClosed": true,
       "unsetState": "disabled",
       "activationValue": "true",
-      "legacyAliases": ["FACTORY_LANES_ENABLED"],
       "description": "Organization-wide kill switch; unset or any value other than \"true\" halts all automation lanes."
     },
     {
@@ -21,8 +20,7 @@
       "failClosed": true,
       "unsetState": "disabled",
       "activationValue": "true",
-      "legacyAliases": ["FACTORY_LANES_REPO_ENABLED"],
-      "description": "Repository-level enrollment gate; set \"true\" to enable automation runs in that repo; to stop them, set it to \"false\" with its legacy alias."
+      "description": "Repository-level enrollment gate; set \"true\" to enable automation runs in that repo; to stop them, set it to \"false\"."
     },
     {
       "name": "METERED_API_KEYS_ENABLED",
@@ -32,7 +30,6 @@
       "failClosed": true,
       "unsetState": "disabled",
       "activationValue": "true",
-      "invertedLegacyAliases": ["CLAUDE_API_KEYS_DISABLED"],
       "description": "Organization fail-closed pay-per-token API key opt-in ($0 default spend); unset blocks metered API keys across all providers and keeps subscription/OAuth-only execution."
     },
     {
@@ -64,7 +61,6 @@
       "failClosed": false,
       "unsetState": "enabled",
       "activationValue": "true",
-      "legacyAliases": ["FACTORY_REVIEW_DISABLED"],
       "description": "Opt-out disabling automated pull request code review; unset leaves code review enabled."
     },
     {
@@ -76,7 +72,6 @@
       "failClosed": false,
       "unsetState": "enabled",
       "activationValue": "true",
-      "legacyAliases": ["FACTORY_SECURITY_REVIEW_DISABLED"],
       "description": "Opt-out disabling automated security review; unset leaves security review enabled."
     },
     {
@@ -88,7 +83,6 @@
       "failClosed": false,
       "unsetState": "enabled",
       "activationValue": "true",
-      "legacyAliases": ["CLAUDE_PROVIDER_DISABLED"],
       "description": "Circuit breaker disabling the Anthropic provider across automation runs; unset keeps Anthropic enabled."
     },
     {
@@ -100,7 +94,6 @@
       "failClosed": false,
       "unsetState": "enabled",
       "activationValue": "true",
-      "legacyAliases": ["CODEX_PROVIDER_DISABLED"],
       "description": "Circuit breaker disabling the OpenAI provider across automation runs; unset keeps OpenAI enabled."
     },
     {
@@ -112,7 +105,6 @@
       "failClosed": false,
       "unsetState": "enabled",
       "activationValue": "true",
-      "legacyAliases": ["GEMINI_PROVIDER_DISABLED"],
       "description": "Circuit breaker disabling the Google provider across automation runs; unset keeps Google enabled."
     }
   ]

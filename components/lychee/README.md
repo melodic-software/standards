@@ -15,7 +15,8 @@ failures with Lychee 0.24.2+.
 ## Defaults, extensions and overrides
 
 A repository keeps no copy. The `lychee-offline` composite and the online
-`maintenance-check-links-online` reusable read this repository's `lychee.toml`
+`check-links-online` (and transitional `maintenance-check-links-online`)
+reusable read this repository's `lychee.toml`
 at run time, and a repository changes it only by stating its difference.
 Lychee 0.24.0 and later read `--config` repeatedly and merge the files, later
 ones winning ([CLI docs][2], read 2026-11-24); the readers pass this file

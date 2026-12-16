@@ -32,32 +32,7 @@ export const REQUIRED_CANONICAL_SWITCHES = [
   "GOOGLE_PROVIDER_DISABLED",
 ];
 
-function validateAliasList({ aliases, expectedSuffix, seenAliases, switchName, fieldName, hint }) {
-  if (aliases === undefined) {
-    return;
-  }
-  if (!Array.isArray(aliases) || aliases.length === 0) {
-    throw new Error(`Switch ${switchName} ${fieldName} must be a non-empty array`);
-  }
-  for (const alias of aliases) {
-    if (typeof alias !== "string" || !VALID_NAME.test(alias)) {
-      throw new Error(
-        `Switch ${switchName} has invalid ${fieldName} entry ${JSON.stringify(alias)}`,
-      );
-    }
-    if (!alias.endsWith(expectedSuffix)) {
-      throw new Error(
-        `Switch ${switchName} ${fieldName} entry ${alias} must end with ${expectedSuffix}${hint}`,
-      );
-    }
-    if (seenAliases.has(alias)) {
-      throw new Error(`Duplicate alias ${alias} across switches`);
-    }
-    seenAliases.add(alias);
-  }
-}
-
-function validateSwitchEntry(entry, seenNames, seenAliases) {
+function validateSwitchEntry(entry, seenNames) {
   if (entry === null || typeof entry !== "object" || Array.isArray(entry)) {
     throw new Error("Each switch entry must be an object");
   }
@@ -115,25 +90,6 @@ function validateSwitchEntry(entry, seenNames, seenAliases) {
       `Switch ${entry.name} ends with _DISABLED and must be failClosed: false, polarity: "disabled", unsetState: "enabled"`,
     );
   }
-
-  const sameSuffix = isEnabled ? "_ENABLED" : "_DISABLED";
-  const oppositeSuffix = isEnabled ? "_DISABLED" : "_ENABLED";
-  validateAliasList({
-    aliases: entry.legacyAliases,
-    expectedSuffix: sameSuffix,
-    seenAliases,
-    switchName: entry.name,
-    fieldName: "legacyAliases",
-    hint: " (use invertedLegacyAliases for opposite polarity)",
-  });
-  validateAliasList({
-    aliases: entry.invertedLegacyAliases,
-    expectedSuffix: oppositeSuffix,
-    seenAliases,
-    switchName: entry.name,
-    fieldName: "invertedLegacyAliases",
-    hint: "",
-  });
 }
 
 export function validateSwitchesManifest(manifest) {
@@ -147,14 +103,8 @@ export function validateSwitchesManifest(manifest) {
     throw new Error("Switch manifest must declare a non-empty switches array");
   }
   const seenNames = new Set();
-  const seenAliases = new Set();
   for (const entry of manifest.switches) {
-    validateSwitchEntry(entry, seenNames, seenAliases);
-  }
-  for (const alias of seenAliases) {
-    if (seenNames.has(alias)) {
-      throw new Error(`Alias ${alias} collides with a canonical switch name`);
-    }
+    validateSwitchEntry(entry, seenNames);
   }
   for (const requiredName of REQUIRED_CANONICAL_SWITCHES) {
     if (!seenNames.has(requiredName)) {

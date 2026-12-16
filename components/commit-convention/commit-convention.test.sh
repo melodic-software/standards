@@ -72,61 +72,31 @@ extract_direct_contract_pin() {
     "$1" | sort -u
 }
 
-extract_factory_checks_pin() {
-  sed -E -n 's#^ *uses:[[:space:]]*melodic-software/ci-workflows/\.github/workflows/factory-checks\.yml@([0-9a-f]{40}|main)([[:space:]].*)?$#\1#p' \
-    "$1" | sort -u
-}
-
 sample_sha='0123456789abcdef0123456789abcdef01234567'
-for legacy_case in \
+for direct_case in \
   "check-contract|$sample_sha" \
   "check-contract|main" \
   "report-ci-status|$sample_sha" \
   "report-ci-status|main"; do
-  action="${legacy_case%|*}"
-  ref="${legacy_case#*|}"
-  wf="$TEST_TMPDIR/legacy-${action}-${ref}.yml"
+  action="${direct_case%|*}"
+  ref="${direct_case#*|}"
+  wf="$TEST_TMPDIR/direct-${action}-${ref}.yml"
   printf 'jobs:\n  ci-status:\n    steps:\n      - uses: melodic-software/ci-workflows/.github/actions/pr-require-checks/%s@%s\n' \
     "$action" "$ref" >"$wf"
-  assert_eq "legacy caller ${action}@${ref} extracts direct pin" "$ref" "$(extract_direct_contract_pin "$wf")"
-  assert_eq "legacy caller ${action}@${ref} does not match factory-checks" '' "$(extract_factory_checks_pin "$wf")"
+  assert_eq "direct caller ${action}@${ref} extracts direct pin" "$ref" "$(extract_direct_contract_pin "$wf")"
 done
 
-for ref in "$sample_sha" main; do
-  wf="$TEST_TMPDIR/factory-checks-${ref}.yml"
-  printf 'jobs:\n  pr-run-checks:\n    uses: melodic-software/ci-workflows/.github/workflows/factory-checks.yml@%s\n' \
-    "$ref" >"$wf"
-  assert_eq "factory-checks.yml@${ref} leaves direct pin empty" '' "$(extract_direct_contract_pin "$wf")"
-  assert_eq "factory-checks.yml@${ref} extracts facade pin" "$ref" "$(extract_factory_checks_pin "$wf")"
-done
-
-for other_facade in factory-intake.yml factory-dossier.yml factory-work.yml factory-pr-pipeline.yml factory-sweep.yml; do
-  wf="$TEST_TMPDIR/${other_facade}"
+for other_workflow in intake-triage.yml explore.yml implement-work-item.yml pr-review.yml tidy-code.yml; do
+  wf="$TEST_TMPDIR/${other_workflow}"
   printf 'jobs:\n  run:\n    uses: melodic-software/ci-workflows/.github/workflows/%s@main\n' \
-    "$other_facade" >"$wf"
-  assert_eq "${other_facade} does not match direct contract pin" '' "$(extract_direct_contract_pin "$wf")"
-  assert_eq "${other_facade} does not match factory-checks pin" '' "$(extract_factory_checks_pin "$wf")"
+    "$other_workflow" >"$wf"
+  assert_eq "${other_workflow} does not match direct contract pin" '' "$(extract_direct_contract_pin "$wf")"
 done
 
 auth=()
 token="${GITHUB_TOKEN:-${GH_TOKEN:-}}"
 [[ -n "$token" ]] && auth=(-H "Authorization: Bearer $token")
 contract_pin="$(extract_direct_contract_pin "$root/.github/workflows/pr-require-checks.yml")"
-if [[ -z "$contract_pin" ]]; then
-  facade_pin="$(extract_factory_checks_pin "$root/.github/workflows/pr-require-checks.yml")"
-  if [[ "$facade_pin" =~ ^([0-9a-f]{40}|main)$ ]]; then
-    facade_yml="$TEST_TMPDIR/factory-checks.yml"
-    if curl -fsSL "${auth[@]+"${auth[@]}"}" -H 'Accept: application/vnd.github.raw' \
-      "https://api.github.com/repos/melodic-software/ci-workflows/contents/.github/workflows/factory-checks.yml?ref=$facade_pin" \
-      -o "$facade_yml"; then
-      if grep -qE '^[^#]*uses:[[:space:]]*[.$]/\.github/actions/pr-require-checks/(check-contract|report-ci-status)([[:space:]]|$)' "$facade_yml"; then
-        contract_pin="$facade_pin"
-      else
-        contract_pin="$(extract_direct_contract_pin "$facade_yml")"
-      fi
-    fi
-  fi
-fi
 if [[ "$contract_pin" =~ ^([0-9a-f]{40}|main)$ ]]; then
   pass 'pr-require-checks.yml resolves to one check-contract or report-ci-status ref (main or a full SHA)'
 else

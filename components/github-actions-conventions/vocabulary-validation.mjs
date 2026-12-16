@@ -178,12 +178,6 @@ export function validateVocabulary(vocabulary, location = "vocabulary") {
   if (new Set(stages).size !== stages.length) {
     throw new ConfigurationError(`${location} lists a stage twice`);
   }
-  const facadeStages = new Set(vocabulary.facadeStages);
-  for (const stage of facadeStages) {
-    if (!stages.includes(stage)) {
-      throw new ConfigurationError(`${location} facadeStage ${stage} is not in stages`);
-    }
-  }
   const keys = Object.keys(vocabulary.functions);
   const missing = stages.filter((stage) => !keys.includes(stage));
   const unknown = keys.filter((key) => !stages.includes(key));
@@ -199,13 +193,11 @@ export function validateVocabulary(vocabulary, location = "vocabulary") {
     if (new Set(names).size !== names.length) {
       throw new ConfigurationError(`${location} lists a function word twice under ${stage}`);
     }
-    if (!facadeStages.has(stage)) {
-      for (const name of names) {
-        if (!verbs.has(name.split("-")[0])) {
-          throw new ConfigurationError(
-            `${location} function word ${stage}-${name} does not start with an accepted verb`,
-          );
-        }
+    for (const name of names) {
+      if (!verbs.has(name.split("-")[0])) {
+        throw new ConfigurationError(
+          `${location} function word ${stage}-${name} does not start with an accepted verb`,
+        );
       }
     }
   }
@@ -222,7 +214,7 @@ export function validateVocabulary(vocabulary, location = "vocabulary") {
     const stagePrefix = leadingStage(name, vocabulary);
     if (stagePrefix !== undefined) {
       throw new ConfigurationError(
-        `${location} capability ${name} must not start with stage or facade prefix ${stagePrefix}`,
+        `${location} capability ${name} must not start with stage prefix ${stagePrefix}`,
       );
     }
     if (!verbs.has(name.split("-")[0])) {
