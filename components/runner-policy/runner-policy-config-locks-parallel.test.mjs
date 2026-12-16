@@ -507,6 +507,12 @@ test("live canonical workflow contracts admit expected callers and reject missin
       secrets: {},
     },
     {
+      name: "pr-run-checks-go.yml",
+      permissions: { contents: "read" },
+      with: { runner: "ubuntu-24.04", config: ".golangci.yml" },
+      secrets: {},
+    },
+    {
       name: "pr-scan-dependencies.yml",
       permissions: { contents: "read" },
       with: {

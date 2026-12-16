@@ -47,12 +47,16 @@ test("forbidLiterals flags consumer-specific org or repo lock-in", () => {
   assert.match(findings[0].message, /shareable-artifact-design\.md/);
 });
 
-test("scanRepository skips fixtures and tests by default", async () => {
+test("scanRepository skips fixtures, tests, and canonical domain-values registries by default", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "no-magic-ids-"));
   try {
-    await mkdir(path.join(root, "src"), { recursive: true });
+    await mkdir(path.join(root, "src", "shared", "kernel"), { recursive: true });
     await mkdir(path.join(root, "fixtures"), { recursive: true });
     await writeFile(path.join(root, "src", "clean.mjs"), "export const ok = 42;\n");
+    await writeFile(
+      path.join(root, "src", "shared", "kernel", "domain-values.ts"),
+      "export const BOT_ACTORS = { dependabot: 49699333 };\n",
+    );
     await writeFile(path.join(root, "src", "clean.test.mjs"), "const fixtureId = 153232337;\n");
     await writeFile(path.join(root, "fixtures", "sample.mjs"), "const id = 288071998;\n");
     const result = await scanRepository({ root, useGit: false });
@@ -74,6 +78,7 @@ const sixtyFourMiB = 67108864;
 const twoHundredMiB = 209715200;
 const oneGiB = 1073741824;
 const fourGiB = 4294967296;
+const halfHourMs = 1800000;
 const oneHourMs = 3600000;
 const oneDayMs = 86400000;
 const sevenDaysMs = 604800000;

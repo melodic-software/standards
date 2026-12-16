@@ -303,9 +303,6 @@ test("all 11 AI capabilities admit role OAuth+fallback and AGENT_CREDENTIAL via 
       permissions: { actions: "read", contents: "read", issues: "read" },
       inputs: {
         runner: "melodic-ubuntu-24.04-x64",
-        "pr-number": "42",
-        "require-pr": "true",
-        "require-kind": "human",
         "trusted-workflow-run-conclusions": "failure timed_out",
         "trusted-workflow-run-events": "push",
         "allow-schedule": true,
