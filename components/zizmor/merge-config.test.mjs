@@ -53,6 +53,20 @@ test("allow-full-config extracts dangerous-triggers without altering base unpinn
   assert.deepEqual(merged.rules["dangerous-triggers"].ignore, ["on-pull-request-review.yml"]);
 });
 
+test("accepts indentless YAML block sequences in repository overlays", () => {
+  const indentlessOverlay = `rules:
+  dangerous-triggers:
+    ignore:
+    - on-pull-request-review.yml
+    - file-demotion-issues.yml
+`;
+  const merged = parseYaml(mergeZizmorConfigs(BASE_CONFIG, indentlessOverlay));
+  assert.deepEqual(merged.rules["dangerous-triggers"].ignore, [
+    "on-pull-request-review.yml",
+    "file-demotion-issues.yml",
+  ]);
+});
+
 test("rejects overlays attempting to modify unpinned-uses, disable rules, or use wildcards", () => {
   assert.throws(
     () => mergeZizmorConfigs(BASE_CONFIG, "rules:\n  unpinned-uses:\n    disable: true\n"),
