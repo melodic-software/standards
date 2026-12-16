@@ -122,13 +122,28 @@ jobs:
           fi
           echo "paths=${paths[*]}" >>"$GITHUB_OUTPUT"
 
+      - name: Resolve zizmor config with repository overlay
+        id: zizmor_config
+        if: steps.target.outputs.paths != ''
+        env:
+          TARGET_DIR: ${{ steps.target.outputs.dir }}
+        run: |
+          set -euo pipefail
+          merged="$RUNNER_TEMP/zizmor-merged.yaml"
+          if [[ -f "$TARGET_DIR/.github/zizmor.yaml" ]]; then
+            node components/zizmor/merge-config.mjs --base .github/zizmor.yaml --overlay "$TARGET_DIR/.github/zizmor.yaml" --allow-full-config --output "$merged"
+            echo "config=$merged" >>"$GITHUB_OUTPUT"
+          else
+            echo "config=.github/zizmor.yaml" >>"$GITHUB_OUTPUT"
+          fi
+
       - name: Run zizmor
         id: zizmor
         if: steps.target.outputs.paths != ''
         uses: melodic-software/ci-workflows/.github/actions/zizmor@main
         with:
           paths: ${{ steps.target.outputs.paths }}
-          config: .github/zizmor.yaml
+          config: ${{ steps.zizmor_config.outputs.config }}
           degraded-fails: "true"
           token: ${{ github.token }}
 

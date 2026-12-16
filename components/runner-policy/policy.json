@@ -213,6 +213,22 @@
         "d223a6446680fb261e264d1dea9efba46f20ead2"
       ]
     },
+    "melodic-software/ci-workflows/.github/workflows/pr-run-checks-go.yml": {
+      "routing": "runner-input",
+      "runnerInput": "runner",
+      "fixedRunsOn": ["ubuntu-24.04", "windows-2025"],
+      "allowedInputs": [
+        "config",
+        "working-directory",
+        "go-version-file",
+        "comment-lint",
+        "runner",
+        "windows-runner",
+        "options-json"
+      ],
+      "allowedSecrets": {},
+      "minimumCallerPermissions": { "contents": "read" }
+    },
     "melodic-software/ci-workflows/.github/workflows/pr-scan-dependencies.yml": {
       "routing": "runner-input",
       "runnerInput": "runner",
@@ -535,6 +551,7 @@
         "vulture-mode",
         "ast-grep",
         "ast-grep-mode",
+        "options-json",
         "traceparent"
       ],
       "allowedSecrets": {},
@@ -882,9 +899,6 @@
       "runnerInput": "runner",
       "allowedInputs": [
         "runner",
-        "pr-number",
-        "require-pr",
-        "require-kind",
         "app-label",
         "app-field-name",
         "app-field-option-name",
@@ -897,6 +911,7 @@
         "switch-name",
         "switch-expected-value",
         "config-path",
+        "options-json",
         "traceparent"
       ],
       "allowedSecrets": {},

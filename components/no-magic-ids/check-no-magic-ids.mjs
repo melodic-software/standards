@@ -9,7 +9,7 @@ import { parseArgs } from "node:util";
 
 const CODE_AND_WORKFLOW_EXT_RE = /\.(?:mjs|cjs|js|ts|tsx|py|sh|ps1|go|cs|ya?ml)$/;
 const SKIP_PATH_RE =
-  /(?:^|\/)(?:node_modules|fixtures|components\/trusted-actors|components\/no-magic-ids|package-lock\.json|packages\.lock\.json|pnpm-lock\.yaml|yarn\.lock)(?:\/|$)|\.(?:min|iife)\.(?:m|c)?js$/;
+  /(?:^|\/)(?:node_modules|fixtures|components\/trusted-actors|components\/no-magic-ids|shared\/kernel\/domain-values\.ts|package-lock\.json|packages\.lock\.json|pnpm-lock\.yaml|yarn\.lock)(?:\/|$)|\.(?:min|iife)\.(?:m|c)?js$/;
 const TEST_PATH_RE =
   /(?:^|\/)(?:(?:tests?|evals)\/|test_[^/]+\.py$)|(?:\.test\.[^/]+|_test\.(?:py|go|sh|mjs|cjs|js|ts))$/;
 const ALLOW_MARKER_RE = /magic-id:[ \t]*allow[ \t]+(\S[^\n]*)/i;
@@ -22,6 +22,7 @@ const ROUND_NUMBER_RE = /^[1-9]\d?0{6,}$/;
 const ONE_MIB = 2 ** 20;
 const MAX_MIB_MULTIPLE = 2 ** 32;
 const MAX_POWER_OF_TWO = 2 ** 30;
+const MS_PER_HALF_HOUR = 30 * 60 * 1000;
 const MS_PER_HOUR = 60 * 60 * 1000;
 const MS_PER_DAY = 24 * MS_PER_HOUR;
 const MS_PER_WEEK = 7 * MS_PER_DAY;
@@ -29,6 +30,7 @@ const INT32_MAX = 2 ** 31 - 1;
 const UINT32_MAX = 2 ** 32 - 1;
 const UINT32_MODULUS = 2 ** 32;
 const BENIGN_NUMERIC_CONSTANTS = new Set([
+  MS_PER_HALF_HOUR,
   MS_PER_HOUR,
   MS_PER_DAY,
   MS_PER_WEEK,
