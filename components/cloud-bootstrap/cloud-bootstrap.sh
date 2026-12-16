@@ -74,14 +74,14 @@ fi
   if [[ -f global.json ]] && command -v jq >/dev/null 2>&1; then
     sdk="$(jq -r '.sdk.version // empty' global.json 2>/dev/null)"
     if [[ -n "$sdk" ]]; then
-      if [[ ! -x .dotnet/dotnet ]] || ! .dotnet/dotnet --list-sdks 2>/dev/null | grep -qF "$sdk "; then
+      if [[ ! -x .dotnet/dotnet ]] || ! grep -qF "$sdk " < <(.dotnet/dotnet --list-sdks 2>/dev/null); then
         installer=/tmp/dotnet-install.sh
         # A proxy error body can arrive as HTTP 200, which `curl -f` (>= 400 only) passes; check the shebang.
         # https://curl.se/docs/manpage.html#-f
         if curl -fsSL --proto '=https' --proto-redir '=https' \
           --retry 2 --retry-delay 3 https://dot.net/v1/dotnet-install.sh -o "$installer" 2>/dev/null &&
           [[ -s "$installer" ]] &&
-          head -c 2 "$installer" 2>/dev/null | grep -q '^#!' &&
+          grep -q '^#!' < <(head -c 2 "$installer" 2>/dev/null) &&
           bash "$installer" --version "$sdk" --install-dir .dotnet >/dev/null 2>&1; then
           :
         else
