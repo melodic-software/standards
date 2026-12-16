@@ -163,25 +163,6 @@
       ],
       "allowedCallerPermissions": { "contents": "read", "id-token": "write" }
     },
-    "melodic-software/ci-workflows/.github/workflows/maintenance-check-links-online.yml": {
-      "routing": "runner-input",
-      "runnerInput": "runner",
-      "allowedInputs": [
-        "runner",
-        "timeout-minutes",
-        "opt-in-property",
-        "config",
-        "extra-args",
-        "globs",
-        "lychee-version"
-      ],
-      "allowedSecrets": {},
-      "minimumCallerPermissions": { "contents": "read" },
-      "approvedShas": [
-        "3a2c748fdef9cfb9ceec5a66289e21842189689f",
-        "4aff99320ef484a7beac35ee3a7b7b854ec1e33f"
-      ]
-    },
     "melodic-software/ci-workflows/.github/workflows/merge-pull-request.yml": {
       "routing": "runner-input",
       "runnerInput": "runner",
