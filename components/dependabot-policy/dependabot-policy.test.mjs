@@ -186,7 +186,10 @@ test("a cooldown below the floor is flagged", async () => {
 test("a match-all cooldown exclude bypasses the soak and is flagged", async () => {
   const entry = withCooldown('      exclude:\n        - "*"\n');
   const root = await repository({ dependabotYaml: dependabot(entry) });
-  assert.deepEqual(rules(await auditRepository({ root })), ["npm:/:cooldown-soak-bypassed"]);
+  assert.deepEqual(rules(await auditRepository({ root })), [
+    "npm:/:cooldown-exclude-outside-fast-track",
+    "npm:/:cooldown-soak-bypassed",
+  ]);
 });
 
 test("a cooldown include restricts the soak and is flagged", async () => {
@@ -195,10 +198,47 @@ test("a cooldown include restricts the soak and is flagged", async () => {
   assert.deepEqual(rules(await auditRepository({ root })), ["npm:/:cooldown-soak-bypassed"]);
 });
 
-test("a narrow first-party cooldown exclude still passes", async () => {
-  const entry = withCooldown('      exclude:\n        - "melodic-software/*"\n');
+test("a fast-track cooldown exclude passes for its ecosystem", async () => {
+  const entry = withCooldown('      exclude:\n        - "@anthropic-ai/claude-code"\n');
   const root = await repository({ dependabotYaml: dependabot(entry) });
   assert.deepEqual(await auditRepository({ root }), []);
+});
+
+test("a cooldown exclude outside the ecosystem fast track is flagged", async () => {
+  const entry = withCooldown('      exclude:\n        - "lodash"\n');
+  const root = await repository({ dependabotYaml: dependabot(entry) });
+  assert.deepEqual(rules(await auditRepository({ root })), [
+    "npm:/:cooldown-exclude-outside-fast-track",
+  ]);
+});
+
+test("a github-actions cooldown exclude allows anthropics/* and own fast-track entries", async () => {
+  const entry = `  - package-ecosystem: github-actions
+    directory: /
+    open-pull-requests-limit: 5
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 3
+      semver-major-days: 7
+      exclude:
+        - "anthropics/*"
+        - "melodic-software/*"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+`;
+  const root = await repository({ dependabotYaml: dependabot(entry) });
+  assert.deepEqual(await auditRepository({ root }), []);
+});
+
+test("a semver-major-days below the major class is flagged", async () => {
+  const entry = withCooldown("      semver-major-days: 5\n");
+  const root = await repository({ dependabotYaml: dependabot(entry) });
+  assert.deepEqual(rules(await auditRepository({ root })), [
+    "npm:/:cooldown-major-below-major-class",
+  ]);
 });
 
 test("a cooldown waiver also suppresses a bypassed soak", async () => {

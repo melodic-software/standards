@@ -45,6 +45,8 @@ const WAIVE_BY_RULE = {
   "schedule-not-standard": "schedule",
   "cooldown-below-minimum": "cooldown",
   "cooldown-soak-bypassed": "cooldown",
+  "cooldown-major-below-major-class": "cooldown",
+  "cooldown-exclude-outside-fast-track": "cooldown",
   "groups-missing": "groups",
 };
 
@@ -93,6 +95,50 @@ function entryKey(entry) {
     return `${prefix}:${entry.directories.join(",")}`;
   }
   return `${prefix}:?`;
+}
+
+function fastTrackList(policy, name) {
+  const value = Object.hasOwn(policy.fastTrack, name) ? policy.fastTrack[name] : undefined;
+  return Array.isArray(value) ? value : [];
+}
+
+function cooldownClassFindings(file, key, entry, policy) {
+  const findings = [];
+  const cooldown = entry.cooldown;
+  const majorDays = cooldown?.["semver-major-days"];
+  if (typeof majorDays === "number" && majorDays < policy.cooldownDays.major) {
+    findings.push(
+      finding(
+        "cooldown-major-below-major-class",
+        file,
+        key,
+        `cooldown.semver-major-days must be >= ${policy.cooldownDays.major} (the major class), found ${majorDays}`,
+      ),
+    );
+  }
+  const ecosystem = entry["package-ecosystem"];
+  const allowed = new Set(fastTrackList(policy, ecosystem));
+  if (ecosystem === "github-actions") {
+    for (const pattern of fastTrackList(policy, "own")) {
+      allowed.add(pattern);
+    }
+  }
+  const compareCodeUnits = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+  const exclude = Array.isArray(cooldown?.exclude) ? cooldown.exclude : [];
+  const outside = [...new Set(exclude)]
+    .filter((pattern) => !allowed.has(pattern))
+    .sort(compareCodeUnits);
+  if (outside.length > 0) {
+    findings.push(
+      finding(
+        "cooldown-exclude-outside-fast-track",
+        file,
+        key,
+        `cooldown.exclude may list only the ${ecosystem} fast track ${JSON.stringify([...allowed].sort(compareCodeUnits))}; outside it: ${JSON.stringify(outside)}`,
+      ),
+    );
+  }
+  return findings;
 }
 
 function acceptedIntervals(policy, ecosystem) {
@@ -157,6 +203,7 @@ function entryFindings(file, key, entry, policy) {
       );
     }
   }
+  findings.push(...cooldownClassFindings(file, key, entry, policy));
   if (policy.requireGroups) {
     const groupValues = isMapping(entry.groups) ? Object.values(entry.groups) : [];
     const coversVersionUpdates = groupValues.some((group) => {
