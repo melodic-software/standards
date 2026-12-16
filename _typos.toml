@@ -57,6 +57,7 @@ ND = "ND"
 PnP = "PnP"
 PnPCapabilities = "PnPCapabilities"
 rotat = "rotat"
+StringMarshalling = "StringMarshalling"
 Win32_PnPEntity = "Win32_PnPEntity"
 xdescribe = "xdescribe"
 
