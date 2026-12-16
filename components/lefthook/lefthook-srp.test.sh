@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+set -uo pipefail
+root="$(git rev-parse --show-toplevel)"
+# shellcheck source=harness/shell/lib.sh
+source "$root/harness/shell/lib.sh"
+
+command -v lefthook >/dev/null 2>&1 || skip_suite 'lefthook not installed'
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+export GIT_CONFIG_GLOBAL="$work/gitconfig" GIT_CONFIG_NOSYSTEM=1
+
+for slice in security format lint; do
+  file="$root/components/lefthook/$slice.yaml"
+  assert_file_exists "components/lefthook/$slice.yaml exists" "$file"
+  assert_eq "components/lefthook/$slice.yaml declares no skip" \
+    '0' "$(grep -c '^ *skip:' "$file" || true)"
+  assert_eq "components/lefthook/$slice.yaml declares no top-level min_version/glob_matcher/assert_lefthook_installed" \
+    '0' "$(grep -cE '^(min_version|glob_matcher|assert_lefthook_installed|output|colors):' "$file" || true)"
+
+  repo="$work/validate-$slice"
+  make_repo "$repo"
+  mkdir -p "$repo/.lefthook"
+  cp "$file" "$repo/.lefthook/$slice.yaml"
+  printf 'extends:\n  - .lefthook/%s.yaml\n' "$slice" >"$repo/lefthook.yml"
+  (cd "$repo" && lefthook validate >/dev/null 2>&1)
+  assert_exit "lefthook validate accepts components/lefthook/$slice.yaml" 0 "$?"
+done
+
+assert_contains 'standards-gitleaks.sh passes --redact' \
+  "$(cat "$root/.lefthook/pre-commit/standards-gitleaks.sh")" '--redact'
+
+while IFS= read -r script; do
+  target="$root/.lefthook/pre-commit/$script"
+  assert_file_exists ".lefthook/pre-commit/$script exists" "$target"
+  if [[ -x "$target" ]]; then
+    pass ".lefthook/pre-commit/$script is executable"
+  else
+    fail ".lefthook/pre-commit/$script is not executable"
+  fi
+done < <(grep -hE '^\s*script:\s*' "$root"/components/lefthook/{security,format,lint}.yaml | awk '{print $2}' | sort -u)
+
+assert_eq 'lint.yaml never sets stage_fixed' '0' \
+  "$(grep -c 'stage_fixed:' "$root/components/lefthook/lint.yaml" || true)"
+assert_eq 'security.yaml never sets stage_fixed' '0' \
+  "$(grep -c 'stage_fixed:' "$root/components/lefthook/security.yaml" || true)"
+
+remote_repo="$work/remote"
+make_repo "$remote_repo"
+mkdir -p "$remote_repo/components/lefthook" "$remote_repo/components/biome" "$remote_repo/.github"
+cp -R "$root/.lefthook" "$remote_repo/.lefthook"
+cp "$root"/components/lefthook/{security,format,lint}.yaml "$remote_repo/components/lefthook/"
+cp "$root/.gitleaks.toml" "$root/.editorconfig-checker.json" "$root/_typos.toml" \
+  "$root/.markdownlint-cli2.jsonc" "$root/.shellcheckrc" "$root/ruff.toml" "$remote_repo/"
+cp "$root/.github/actionlint.yaml" "$remote_repo/.github/"
+cp "$root/components/biome/biome.json" "$remote_repo/components/biome/"
+git -C "$remote_repo" add -A
+git -C "$remote_repo" commit -q -m "seed remote"
+
+shims="$work/shims"
+mkdir -p "$shims"
+for tool in gitleaks editorconfig-checker typos; do
+  cat >"$shims/$tool" <<SH
+#!/usr/bin/env bash
+printf '%s\n' "\$@" >"$work/$tool.log"
+SH
+  chmod +x "$shims/$tool"
+done
+
+consumer="$work/consumer"
+make_repo "$consumer"
+cat >"$consumer/lefthook.yml" <<YAML
+min_version: "2.0.5"
+remotes:
+  - git_url: $remote_repo
+    configs:
+      - components/lefthook/security.yaml
+      - components/lefthook/lint.yaml
+pre-commit:
+  exclude_tags:
+    - typos
+YAML
+printf 'hello\n' >"$consumer/readme.txt"
+git -C "$consumer" add readme.txt
+(cd "$consumer" && lefthook install >/dev/null 2>&1)
+assert_exit 'lefthook install fetches SRP remotes cleanly' 0 "$?"
+(cd "$consumer" && PATH="$shims:$PATH" lefthook run pre-commit >/dev/null 2>&1)
+assert_exit 'lefthook run pre-commit succeeds with exclude_tags' 0 "$?"
+assert_file_exists 'security (gitleaks) still ran' "$work/gitleaks.log"
+assert_contains 'gitleaks received --redact' "$(cat "$work/gitleaks.log")" '--redact'
+assert_file_absent 'typos was skipped by exclude_tags' "$work/typos.log"
+
+[[ $FAILED -eq 0 ]] || exit 1

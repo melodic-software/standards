@@ -15,9 +15,13 @@ config remains the single rule owner. A repository can add local commands or
 explicitly opt out of an inherited lane with Lefthook's native `skip: true`
 override. CI remains the authoritative gate.
 
-The fragment is check-only: hooks do not rewrite and restage work. The
-repository pins Lefthook in `package.json` and validates the composed local
-adapter in CI.
+This legacy `lefthook.yml` fragment is check-only for this repository's own
+root `lefthook.yml`. For consuming repositories, the SRP remotes under
+[`components/lefthook/`](../lefthook/README.md) split concerns cleanly:
+`format.yaml` runs pure cosmetic auto-formatters with `stage_fixed: true`
+(never silent semantic fixes), while `lint.yaml` and `security.yaml` remain
+strictly check-only. The repository pins Lefthook in `package.json` and
+validates the composed local adapter in CI.
 
 ## Remote form
 

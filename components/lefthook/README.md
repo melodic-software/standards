@@ -1,0 +1,38 @@
+# Lefthook v2 SRP Remotes
+
+Composable, zero-copy Lefthook v2 [remotes](https://lefthook.dev/configuration/remotes/)
+split by single responsibility so consumers pick only the slices they need:
+
+| Slice | Concern | Behavior |
+| --- | --- | --- |
+| `components/lefthook/format.yaml` | Pure cosmetic auto-formatting (`shfmt`, `gofmt`, `biome format`, `ruff format`, `markdownlint-cli2 --fix`) | Mutates whitespace/style only with `stage_fixed: true` (never semantic fixes). |
+| `components/lefthook/lint.yaml` | Deterministic local linting (`editorconfig-checker`, `typos`, `exec-bit`, `yaml-parse`, `actionlint`, `shellcheck`, `biome lint`, `ruff check`) | Strictly check-only. |
+| `components/lefthook/security.yaml` | Secret scanning (`gitleaks --staged --redact`) | Strictly check-only; never skipped by remote config. |
+
+## Usage
+
+```yaml
+min_version: "2.0.5"
+assert_lefthook_installed: true
+remotes:
+  - git_url: https://github.com/melodic-software/standards
+    ref: main
+    refetch_frequency: 24h
+    configs:
+      - components/lefthook/security.yaml
+      - components/lefthook/format.yaml
+      - components/lefthook/lint.yaml
+```
+
+## Extensibility and Overrides
+
+- Every slice declares **zero top-level keys** and **zero `skip:`** rules so consumer
+  `lefthook.yml` settings remain authoritative.
+- Every job carries a stable `name:` and granular `tags:` (`security`, `format`, `lint`,
+  `shell`, `go`, `js`, `python`, `markdown`, `actions`, `yaml`, `spelling`,
+  `editorconfig`, `exec-bit`, and tool names). Consumers opt out via `exclude_tags`
+  or an untracked `lefthook-local.yml`.
+- Scripts read the consumer's own root config when present (or layer via repeated
+  `--config` for `markdownlint-cli2` and `typos`) and fall back to this repository's
+  canonical configs in the fetched remote.
+- `.NET` formatting (`dotnet format`) remains CI-only to preserve the `<=3s` local hook budget.

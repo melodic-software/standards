@@ -1,0 +1,25 @@
+#!/bin/sh
+# shellcheck shell=sh
+src=$(printf '%s\n' "$0" | tr '\134' '/')
+case "$src" in
+  */info/lefthook-remotes/*) ;;
+  *) exit 0 ;;
+esac
+[ "$#" -gt 0 ] || exit 0
+if ! command -v yq >/dev/null 2>&1; then
+  echo 'standards-yaml-parse: yq is not on PATH, so staged YAML was not parsed.' >&2
+  exit 0
+fi
+status=0
+for f in "$@"; do
+  case "$f" in
+    *.yml | *.yaml) ;;
+    *) continue ;;
+  esac
+  [ -f "$f" ] || continue
+  if ! out=$(yq '.' "$f" 2>&1 >/dev/null); then
+    printf '%s\n' "$out" >&2
+    status=1
+  fi
+done
+exit "$status"

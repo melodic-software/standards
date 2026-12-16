@@ -1,0 +1,10 @@
+# No top-level settings or skip: https://lefthook.dev/configuration/remotes/
+pre-commit:
+  jobs:
+    - name: standards-gitleaks
+      tags:
+        - security
+        - gitleaks
+      script: standards-gitleaks.sh
+      runner: sh
+      fail_text: "Potential secret in staged changes. Remove it, or allowlist a verified false positive (gitleaks:allow or .gitleaksignore)."

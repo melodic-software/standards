@@ -10,6 +10,6 @@ command -v gitleaks >/dev/null 2>&1 || {
   exit 1
 }
 if [ -f .gitleaks.toml ]; then
-  exec gitleaks git --pre-commit --staged --no-banner --config .gitleaks.toml
+  exec gitleaks git --pre-commit --staged --no-banner --redact --config .gitleaks.toml
 fi
-exec gitleaks git --pre-commit --staged --no-banner --config "${src%/*}/../../.gitleaks.toml"
+exec gitleaks git --pre-commit --staged --no-banner --redact --config "${src%/*}/../../.gitleaks.toml"
