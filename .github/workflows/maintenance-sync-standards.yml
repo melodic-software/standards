@@ -30,10 +30,6 @@ on:
       - components/go-analysis/golangci-complexity.yml
       - components/issue-body-contract/contract.json
       - components/issue-body-contract/forms/**
-      - components/lefthook-powershell/lefthook.yml
-      - components/lefthook-powershell/psscriptanalyzer-staged.ps1
-      - components/lefthook-powershell/psscriptanalyzer-target.ps1
-      - components/lefthook-python/lefthook.yml
       - components/lychee-online/targets/**
       - components/managed-files-guard/managed-files-guard-fleet.yml
       - components/managed-files-guard/managed-files-guard.yml
@@ -42,6 +38,8 @@ on:
       - components/mcp-launcher/launcher.js
       - components/path-detection/machine-path-patterns.sh
       - components/pr-convention-policy/PULL_REQUEST_TEMPLATE.md
+      - components/psscriptanalyzer/psscriptanalyzer-staged.ps1
+      - components/psscriptanalyzer/psscriptanalyzer-target.ps1
       - components/ruff/ruff-complexity.toml
       - components/tsconfig/tsconfig.json
       - distribution/package-lock.json
