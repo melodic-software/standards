@@ -63,10 +63,11 @@ Automation lanes keep vendor-neutral safety brakes and stage opt-outs separate
 from per-provider circuit breakers. While a breaker is on, a lane that runs on
 that provider starts no agent. With `ANTHROPIC_PROVIDER_DISABLED` on and
 `OPENAI_PROVIDER_DISABLED` off, the review lane asks Codex for the code and
-security reviews that run on Anthropic and skips the spec check; every other
-lane that runs on Anthropic stops, and starts again after the breaker is turned
-off (triage, explore, research and label-started simplify runs need to be
-started again by a person).
+security reviews that run on Anthropic and does not run the spec check; every
+other lane that runs on Anthropic stops, and starts again with its next
+scheduled run or triggering event after the breaker is turned off (triage,
+explore, research and label-started simplify runs need to be started again by a
+person).
 
 | Switch | Scope | Kind | Unset default |
 | --- | --- | --- | --- |
