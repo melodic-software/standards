@@ -116,12 +116,12 @@ fi
 ec_only_shims="$work/ec-only-shims"
 mkdir -p "$ec_only_shims"
 cat >"$ec_only_shims/ec" <<SH
-#!/usr/bin/env bash
+#!/bin/sh
 printf '%s\n' "\$@" >"$work/ec-alias.log"
 SH
 chmod +x "$ec_only_shims/ec"
-lefthook_bin="$(command -v lefthook)"
-(cd "$consumer_typos" && PATH="$ec_only_shims:/usr/bin:/bin" "$lefthook_bin" run pre-commit --job standards-editorconfig >/dev/null 2>&1)
+ec_script="$(find "$consumer_typos/.git/info/lefthook-remotes" -name 'standards-editorconfig.sh' | head -n 1)"
+(cd "$consumer_typos" && PATH="$ec_only_shims:/usr/bin:/bin" sh "$ec_script" readme.txt >/dev/null 2>&1)
 assert_exit 'standards-editorconfig falls back to ec binary alias' 0 "$?"
 assert_file_exists 'ec alias shim was invoked' "$work/ec-alias.log"
 
