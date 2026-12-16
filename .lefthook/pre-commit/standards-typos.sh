@@ -11,9 +11,4 @@ command -v typos >/dev/null 2>&1 || {
   exit 1
 }
 std_cfg="${src%/*}/../../_typos.toml"
-if [ -f _typos.toml ]; then
-  exec typos --config "$std_cfg" --config _typos.toml "$@"
-elif [ -f .typos.toml ]; then
-  exec typos --config "$std_cfg" --config .typos.toml "$@"
-fi
 exec typos --config "$std_cfg" "$@"
