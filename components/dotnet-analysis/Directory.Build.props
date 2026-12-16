@@ -10,6 +10,10 @@
 
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
 
+    <NuGetAuditMode>all</NuGetAuditMode>
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);NU1901;NU1902</WarningsNotAsErrors>
+    <WarningsAsErrors>$(WarningsAsErrors);NU1903;NU1904</WarningsAsErrors>
+
     <!-- packages.lock.json is the only NuGet input OSV-Scanner reads with the full transitive closure:
          https://google.github.io/osv-scanner/supported-languages-and-lockfiles/ -->
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
@@ -19,5 +23,29 @@
     <!-- A global config not named .globalconfig needs this item to apply:
          https://learn.microsoft.com/dotnet/fundamentals/code-analysis/configuration-files#global-analyzerconfig -->
     <GlobalAnalyzerConfigFiles Include="$(MSBuildThisFileDirectory)dotnet.globalconfig" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(MSBuildProjectExtension)' != '.dcproj' AND '$(EnableStandardsAnalyzers)' != 'false' AND '$(ManagePackageVersionsCentrally)' == 'true'">
+    <PackageReference Include="SonarAnalyzer.CSharp">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.VisualStudio.Threading.Analyzers">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.txt" />
+  </ItemGroup>
+
+  <PropertyGroup Condition="'$(MSBuildProjectExtension)' != '.dcproj' AND '$(EnableStandardsAnalyzers)' != 'false'">
+    <_ConsumerBannedSymbols>$([MSBuild]::GetPathOfFileAbove('BannedSymbols.txt', '$(MSBuildProjectDirectory)'))</_ConsumerBannedSymbols>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(_ConsumerBannedSymbols)' != '' AND '$(_ConsumerBannedSymbols)' != '$(MSBuildThisFileDirectory)BannedSymbols.txt'">
+    <AdditionalFiles Include="$(_ConsumerBannedSymbols)" />
   </ItemGroup>
 </Project>

@@ -1,0 +1,9 @@
+<Project>
+  <PropertyGroup Condition="'$(CI)' == 'true' AND '$(IsTestProject)' != 'true'">
+    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(IsTestProject)' == 'true'">
+    <GlobalAnalyzerConfigFiles Include="$(MSBuildThisFileDirectory)dotnet.tests.globalconfig" />
+  </ItemGroup>
+</Project>
