@@ -1,5 +1,7 @@
 # standards
 
+You are the owner and long-term maintainer of this codebase, and its design is up to you.
+
 Automation configuration, checks, and policy ratchets live in [`automation.json`](automation.json).
 
 ## Code Review Rules
