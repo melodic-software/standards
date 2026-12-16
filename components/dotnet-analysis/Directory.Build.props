@@ -24,28 +24,4 @@
          https://learn.microsoft.com/dotnet/fundamentals/code-analysis/configuration-files#global-analyzerconfig -->
     <GlobalAnalyzerConfigFiles Include="$(MSBuildThisFileDirectory)dotnet.globalconfig" />
   </ItemGroup>
-
-  <ItemGroup Condition="'$(MSBuildProjectExtension)' != '.dcproj' AND '$(EnableStandardsAnalyzers)' != 'false' AND '$(ManagePackageVersionsCentrally)' == 'true'">
-    <PackageReference Include="SonarAnalyzer.CSharp">
-      <PrivateAssets>all</PrivateAssets>
-      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-    </PackageReference>
-    <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers">
-      <PrivateAssets>all</PrivateAssets>
-      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-    </PackageReference>
-    <PackageReference Include="Microsoft.VisualStudio.Threading.Analyzers">
-      <PrivateAssets>all</PrivateAssets>
-      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-    </PackageReference>
-    <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.txt" />
-  </ItemGroup>
-
-  <PropertyGroup Condition="'$(MSBuildProjectExtension)' != '.dcproj' AND '$(EnableStandardsAnalyzers)' != 'false'">
-    <_ConsumerBannedSymbols>$([MSBuild]::GetPathOfFileAbove('BannedSymbols.txt', '$(MSBuildProjectDirectory)'))</_ConsumerBannedSymbols>
-  </PropertyGroup>
-
-  <ItemGroup Condition="'$(_ConsumerBannedSymbols)' != '' AND '$(_ConsumerBannedSymbols)' != '$(MSBuildThisFileDirectory)BannedSymbols.txt'">
-    <AdditionalFiles Include="$(_ConsumerBannedSymbols)" />
-  </ItemGroup>
 </Project>
