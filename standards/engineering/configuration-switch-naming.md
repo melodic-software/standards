@@ -94,9 +94,10 @@ in those workflows, set `METERED_API_KEYS_ENABLED` to `"false"`.
 Caller workflows read only the canonical lane names too. The `babysit-prs` merge
 check reads them from version 19.8.9 of the `source-control` plugin in
 `claude-code-plugins`; older installed versions still read the legacy lane names.
-So wherever a legacy lane variable exists, give it the same value as the canonical
-one. To stop every lane, set `AUTOMATION_LANES_ENABLED` and
-`FACTORY_LANES_ENABLED` to `"false"`, and give no repository variable either name
+Wherever a legacy lane variable still exists, give it the same value as the
+canonical one until it is removed. To stop every lane, set
+`AUTOMATION_LANES_ENABLED` and `FACTORY_LANES_ENABLED` to `"false"`, and give no
+repository variable either name
 ([GitHub's precedence](https://docs.github.com/en/actions/reference/workflows-and-actions/variables#configuration-variable-precedence)).
 The Dependabot and agent auto-merge workflows (`pr-automerge-*.yml`) aren't lanes
 and read none of these switches.
