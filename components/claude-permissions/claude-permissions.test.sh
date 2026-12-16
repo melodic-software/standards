@@ -240,10 +240,10 @@ gh_api_delete_cases=(
   'gh api *repos/* --method DELETE*'$'\t''gh api repos/o/r/git/refs/heads/b --method DELETE'
   'gh api *repos/* -X DELETE*'$'\t''gh api repos/o/r/git/refs/heads/b -X DELETE'
 )
-uncased="$(jq -r --args '.claudePermissions.deny[] | select(test("^Bash\\(gh api .*DELETE"))
+rows_without_sample="$(jq -r --args '.claudePermissions.deny[] | select(test("^Bash\\(gh api .*DELETE"))
   | .[5:-1] | select(. as $body | $ARGS.positional | index($body) | not)' \
   "${gh_api_delete_cases[@]%%$'\t'*}" <"$config")"
-assert_none 'every Bash gh api DELETE deny row has a sample call below' 'add a case for' "$uncased"
+assert_none 'every Bash gh api DELETE deny row has a sample call below' 'add a case for' "$rows_without_sample"
 for shell in Bash PowerShell; do
   for case in "${gh_api_delete_cases[@]}"; do
     row="$shell(${case%%$'\t'*})"
@@ -254,7 +254,9 @@ for shell in Bash PowerShell; do
       fail "$row denies: $cmd" 'row missing or no longer matches'
     fi
     get_cmd="${cmd/DELETE/GET}"
-    rows="$(matching_rows allow "$shell" "$get_cmd")$(matching_rows deny "$shell" "$get_cmd")"
+    rows="$(matching_rows allow "$shell" "$get_cmd")"$'\n'"$(matching_rows deny "$shell" "$get_cmd")"
+    rows="${rows#$'\n'}"
+    rows="${rows%$'\n'}"
     if [[ -z "$rows" ]]; then
       pass "$shell leaves to the classifier: $get_cmd"
     else
