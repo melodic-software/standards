@@ -229,7 +229,7 @@
         "working-directory",
         "solution",
         "project",
-        "global-json-file",
+        "dotnet-version",
         "since-target",
         "fail-on-threshold"
       ],
