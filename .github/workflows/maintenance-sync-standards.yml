@@ -77,7 +77,7 @@ concurrency:
 jobs:
   maintenance-sync-standards:
     name: Maintenance Sync Standards
-    uses: melodic-software/ci-workflows/.github/workflows/maintenance-sync-standards.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/sync-standards.yml@main
     with:
       runner: ubuntu-24.04
       # `inputs` is unavailable on push and schedule, so `|| false` makes those real runs:

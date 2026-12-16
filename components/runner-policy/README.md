@@ -43,7 +43,7 @@ Every cross-repository reusable workflow requires an entry in `policy.json#appro
 - **`pin-provenance-drift`:** Trailing comments on 40-hex `uses:` pins (including nested `parallel:` steps) that look like a short/full SHA must match a prefix of the pinned SHA.
 
 > [!WARNING]
-> `maintenance-sync-standards` mints a per-target App token that can write `.github/workflows/` and arms auto-merge when `automerge: true`. Review any new `.github/workflows/` sync-manifest mapping carefully (`ci-workflows` is itself a target).
+> `sync-standards` (invoked by `maintenance-sync-standards.yml`) mints a per-target App token that can write `.github/workflows/` and arms auto-merge when `automerge: true`. Review any new `.github/workflows/` sync-manifest mapping carefully (`ci-workflows` is itself a target).
 
 ## Contract revision lockstep
 
