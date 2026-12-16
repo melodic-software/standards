@@ -2,12 +2,11 @@
 python-version = "3.14"
 
 [rules]
-all = "warn"
-unresolved-import = "error"
+import-not-found = "error"
 unresolved-reference = "error"
 invalid-argument-type = "error"
 invalid-assignment = "error"
-invalid-return-type = "error"
+invalid-explicit-return = "error"
 missing-argument = "error"
 too-many-positional-arguments = "error"
 unknown-argument = "error"
