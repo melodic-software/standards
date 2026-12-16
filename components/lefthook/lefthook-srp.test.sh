@@ -90,4 +90,26 @@ assert_file_exists 'security (gitleaks) still ran' "$work/gitleaks.log"
 assert_contains 'gitleaks received --redact' "$(cat "$work/gitleaks.log")" '--redact'
 assert_file_absent 'typos was skipped by exclude_tags' "$work/typos.log"
 
+consumer_typos="$work/consumer-typos"
+make_repo "$consumer_typos"
+cat >"$consumer_typos/lefthook.yml" <<YAML
+min_version: "2.0.5"
+remotes:
+  - git_url: $remote_repo
+    configs:
+      - components/lefthook/lint.yaml
+YAML
+sample_word="te""h"
+printf '[default.extend-words]\n%s = "%s"\n' "$sample_word" "$sample_word" >"$consumer_typos/_typos.toml"
+printf '%s word\n' "$sample_word" >"$consumer_typos/readme.txt"
+git -C "$consumer_typos" add _typos.toml readme.txt
+(cd "$consumer_typos" && lefthook install >/dev/null 2>&1)
+(cd "$consumer_typos" && PATH="$shims:$PATH" lefthook run pre-commit --job standards-typos >/dev/null 2>&1)
+assert_exit 'standards-typos succeeds with consumer _typos.toml' 0 "$?"
+assert_eq 'standards-typos passes --config exactly once' '1' "$(grep -cx -- '--config' "$work/typos.log")"
+if command -v typos >/dev/null 2>&1; then
+  (cd "$consumer_typos" && lefthook run pre-commit --job standards-typos >/dev/null 2>&1)
+  assert_exit 'real typos merges consumer _typos.toml with standards --config' 0 "$?"
+fi
+
 [[ $FAILED -eq 0 ]] || exit 1
