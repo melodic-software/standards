@@ -1,0 +1,9 @@
+failure-threshold: warning
+ignored:
+  - DL3008
+  - DL3013
+  - DL3018
+trustedRegistries:
+  - docker.io
+  - ghcr.io
+  - mcr.microsoft.com

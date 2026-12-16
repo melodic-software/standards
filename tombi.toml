@@ -1,0 +1,11 @@
+toml-version = "v1.0.0"
+
+[format.rules]
+indent-width = 2
+line-width = 100
+line-ending = "lf"
+trailing-newline = true
+
+[lint.rules]
+key-empty = "error"
+dotted-keys-out-of-order = "warn"
