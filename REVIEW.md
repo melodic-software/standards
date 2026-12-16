@@ -88,6 +88,10 @@ Always check:
   the threat-model control it checked. A change that adds an action from
   another publisher says why no vendor action or `gh` or script step serves
   (`components/dependabot-policy/README.md#merge-tiers-for-dependabot-pull-requests`).
+- In a repository whose agent instructions (`AGENTS.md`, `CLAUDE.md`, or a
+  rules file) grant the agent ownership of the code base, every file the diff
+  changes is stated in the PR body, small edits included; flag each unstated
+  file as Important (`standards/review/ai-generated-code.md#hygiene`).
 
 ## Security lane scope
 
