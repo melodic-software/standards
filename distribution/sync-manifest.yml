@@ -147,6 +147,13 @@ targets:
       - comment-policy
       - managed-files-guard-caller
       - repository-text
+  melodic-software/automation-console:
+    managed:
+      - biome
+      - comment-policy
+      - managed-files-guard-caller
+      - node-runtime
+      - repository-text
   melodic-software/azure-iac:
     managed:
       - comment-policy

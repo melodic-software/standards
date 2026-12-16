@@ -22,6 +22,15 @@
       ".github/workflows/pr-check-managed-files-hosted.yml",
       "docs/conventions/comment-policy.org.yaml"
     ],
+    "melodic-software/automation-console": [
+      ".editorconfig",
+      ".gitattributes",
+      ".github/standards/biome/biome-complexity.json",
+      ".github/standards/biome/biome.json",
+      ".github/workflows/pr-check-managed-files-hosted.yml",
+      ".node-version",
+      "docs/conventions/comment-policy.org.yaml"
+    ],
     "melodic-software/azure-iac": [
       ".editorconfig",
       ".gitattributes",
