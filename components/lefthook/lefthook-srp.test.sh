@@ -107,9 +107,22 @@ git -C "$consumer_typos" add _typos.toml readme.txt
 (cd "$consumer_typos" && PATH="$shims:$PATH" lefthook run pre-commit --job standards-typos >/dev/null 2>&1)
 assert_exit 'standards-typos succeeds with consumer _typos.toml' 0 "$?"
 assert_eq 'standards-typos passes --config exactly once' '1' "$(grep -cx -- '--config' "$work/typos.log")"
+assert_contains 'standards-typos passes --force-exclude' "$(cat "$work/typos.log")" '--force-exclude'
 if command -v typos >/dev/null 2>&1; then
   (cd "$consumer_typos" && lefthook run pre-commit --job standards-typos >/dev/null 2>&1)
   assert_exit 'real typos merges consumer _typos.toml with standards --config' 0 "$?"
 fi
+
+ec_only_shims="$work/ec-only-shims"
+mkdir -p "$ec_only_shims"
+cat >"$ec_only_shims/ec" <<SH
+#!/usr/bin/env bash
+printf '%s\n' "\$@" >"$work/ec-alias.log"
+SH
+chmod +x "$ec_only_shims/ec"
+lefthook_bin="$(command -v lefthook)"
+(cd "$consumer_typos" && PATH="$ec_only_shims:/usr/bin:/bin" "$lefthook_bin" run pre-commit --job standards-editorconfig >/dev/null 2>&1)
+assert_exit 'standards-editorconfig falls back to ec binary alias' 0 "$?"
+assert_file_exists 'ec alias shim was invoked' "$work/ec-alias.log"
 
 [[ $FAILED -eq 0 ]] || exit 1
