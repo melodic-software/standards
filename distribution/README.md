@@ -67,7 +67,7 @@ Cloud snapshots install catalog plugins where `defaultEnabled` is unset or `true
 
 ## Online link-check caller components
 
-Per-target `lychee-online-<repo>` components under `components/lychee-online/targets/` materialize `.github/workflows/maintenance-check-links-online.yml` calling `ci-workflows`' online link-check reusable with layered `lychee.toml` ([layering](../components/lychee/README.md#defaults-extensions-and-overrides); unique per-target cron slots per [ownership model](#ownership-model)). Scheduled runs require org property `link-check-online: true`. Opt-in steps and cron slots live in [`components/lychee-online/README.md`](../components/lychee-online/README.md).
+Per-target `lychee-online-<repo>` components under `components/lychee-online/targets/` materialize `.github/workflows/maintenance-check-links-online.yml` calling `ci-workflows`' `check-links-online.yml` reusable with layered `lychee.toml` ([layering](../components/lychee/README.md#defaults-extensions-and-overrides); unique per-target cron slots per [ownership model](#ownership-model)). Scheduled runs require org property `link-check-online: true`. Opt-in steps and cron slots live in [`components/lychee-online/README.md`](../components/lychee-online/README.md).
 
 ## dependabot-automerge caller components
 

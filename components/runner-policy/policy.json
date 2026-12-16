@@ -182,37 +182,6 @@
         "4aff99320ef484a7beac35ee3a7b7b854ec1e33f"
       ]
     },
-    "melodic-software/ci-workflows/.github/workflows/maintenance-sync-standards.yml": {
-      "routing": "runner-input",
-      "runnerInput": "runner",
-      "allowedInputs": [
-        "runner",
-        "manifest",
-        "standards-ref",
-        "dry-run",
-        "targets",
-        "environment",
-        "refs"
-      ],
-      "allowedSecrets": {
-        "STANDARDS_SYNC_APP_CLIENT_ID": "${{ secrets.STANDARDS_SYNC_APP_CLIENT_ID }}",
-        "STANDARDS_SYNC_APP_PRIVATE_KEY": "${{ secrets.STANDARDS_SYNC_APP_PRIVATE_KEY }}"
-      },
-      "approvedShas": [
-        "3180217076b19bbdfccc43026c7f91c604da673d",
-        "3a2c748fdef9cfb9ceec5a66289e21842189689f",
-        "3c8a4b2aeff5871cf72d35a686692bc6f0d44815",
-        "4cfd14e8b6f8b740f5f0af27f80139a0d40a596d",
-        "58a60eac76cf36ed8ef4f59460acb4a8d34d3ff7",
-        "594987abe8657a40bccc13d301f1f0d5cccb5348",
-        "7b362428c76085a160e28656cd2c75c3147a69ff",
-        "96b50d451c4483c476f2f963674e0a3ba9d50fe3",
-        "9a886d552706ad0a626e64da0dc27be2f2d0b437",
-        "a621ef8112677a519b662ec5d2547475c0101f7e",
-        "ab83b01273026ab5c23c6f3b40e946d97a863fa2",
-        "bc02e0504d83df70a2c95fcf3651d0f1eac3e252"
-      ]
-    },
     "melodic-software/ci-workflows/.github/workflows/merge-pull-request.yml": {
       "routing": "runner-input",
       "runnerInput": "runner",

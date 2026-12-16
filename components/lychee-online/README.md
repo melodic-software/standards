@@ -1,9 +1,7 @@
 # lychee-online callers
 
 Sync-managed callers for the weekly online link check, targeting the `ci-workflows`
-reusable `.github/workflows/check-links-online.yml` (expanding alongside the
-transitional `.github/workflows/maintenance-check-links-online.yml` caller until
-target repositories cut over in Stage 3C). The reusable
+reusable `.github/workflows/check-links-online.yml`. The reusable
 runs lychee with the network on over the
 target's Markdown with this repository's root
 [`lychee.toml`](../lychee/README.md#defaults-extensions-and-overrides), the
@@ -22,10 +20,8 @@ Two switches, each with one job:
   `lychee-online-<repo>` component. The cron is the one value that differs
   per target, and the manifest has no per-target values or transforms
   (`distribution/README.md`), so each target has its own source file under
-  `targets/`. The canonical destination is
-  `.github/workflows/check-links-online.yml` (with
-  `.github/workflows/maintenance-check-links-online.yml` retained for active
-  callers until Stage 3C completes cutover), whose
+  `targets/`. The destination is
+  `.github/workflows/maintenance-check-links-online.yml`, whose
   [stem in Title Case](../github-actions-conventions/README.md#workflow-files)
   is the workflow `name:`. A destination has one owning component
   ([ownership model](../../distribution/README.md#ownership-model)), so a
@@ -58,7 +54,7 @@ The caller references the first-party reusable at `@main`, and
 runner-policy gate. When the reusable's `workflow_call` inputs, secrets or
 permissions change on ci-workflows `main`, update that contract's
 `allowedInputs`, `allowedSecrets` and `minimumCallerPermissions` and run
-`node --test components/runner-policy/runner-policy.test.mjs`.
+`npm run test:runner-policy`.
 
 ## Exceptions
 

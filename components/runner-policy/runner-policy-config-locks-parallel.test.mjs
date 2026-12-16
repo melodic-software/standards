@@ -573,15 +573,6 @@ test("live canonical workflow contracts admit expected callers and reject missin
       secrets: {},
     },
     {
-      name: "maintenance-sync-standards.yml",
-      permissions: { contents: "read" },
-      with: { runner: "ubuntu-24.04", "dry-run": false },
-      secrets: {
-        STANDARDS_SYNC_APP_CLIENT_ID: `\${{ secrets.STANDARDS_SYNC_APP_CLIENT_ID }}`,
-        STANDARDS_SYNC_APP_PRIVATE_KEY: `\${{ secrets.STANDARDS_SYNC_APP_PRIVATE_KEY }}`,
-      },
-    },
-    {
       name: "sync-standards.yml",
       permissions: { contents: "read" },
       with: { runner: "ubuntu-24.04", "dry-run": false },
