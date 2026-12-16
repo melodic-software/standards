@@ -1,0 +1,15 @@
+[environment]
+python-version = "3.14"
+
+[rules]
+all = "warn"
+unresolved-import = "error"
+unresolved-reference = "error"
+invalid-argument-type = "error"
+invalid-assignment = "error"
+invalid-return-type = "error"
+missing-argument = "error"
+too-many-positional-arguments = "error"
+unknown-argument = "error"
+unsupported-operator = "error"
+possibly-unresolved-reference = "error"

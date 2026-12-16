@@ -423,7 +423,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
-      BIOME_VERSION: 2.5.1
+      BIOME_VERSION: 2.6.11
       TYPESCRIPT_VERSION: 6.0.3
     steps:
       - name: Check out
