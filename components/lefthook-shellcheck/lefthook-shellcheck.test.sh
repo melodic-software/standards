@@ -48,15 +48,15 @@ assert_contains 'failure surfaces a ShellCheck code' "$out" 'SC1046'
 
 cat >lefthook.yml <<'YAML'
 extends:
-  - .lefthook/base.yml
   - .lefthook/shellcheck.yml
 pre-commit:
   commands:
     shellcheck:
       skip: true
 YAML
-out="$(lefthook run pre-commit --command shellcheck 2>&1)"
-assert_contains 'consumer skip:true opts the lane out' "$out" 'shellcheck (skip)'
+out="$(lefthook run pre-commit 2>&1)"
+assert_exit 'skipped lane leaves the hook green' 0 "$?"
+assert_contains 'consumer skip:true opts the lane out' "$out" 'by condition'
 assert_not_contains 'skipped lane does not run ShellCheck' "$out" 'SC1046'
 
 [[ $FAILED -eq 0 ]] || exit 1
