@@ -567,12 +567,6 @@ test("live canonical workflow contracts admit expected callers and reject missin
       secrets: {},
     },
     {
-      name: "maintenance-check-links-online.yml",
-      permissions: { contents: "read" },
-      with: { runner: "ubuntu-24.04", config: "lychee.toml" },
-      secrets: {},
-    },
-    {
       name: "sync-standards.yml",
       permissions: { contents: "read" },
       with: { runner: "ubuntu-24.04", "dry-run": false },
