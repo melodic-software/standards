@@ -67,7 +67,8 @@ security reviews that run on Anthropic and does not run a spec check that runs
 on Anthropic; every other lane that runs on Anthropic stops, and starts again
 with its next scheduled run or triggering event after the breaker is turned off
 (triage, explore, research and label-started simplify runs, and unblock runs for
-a pull request with no later activity, need to be started again by a person).
+a pull request that gets no new push, failing check or non-approving review,
+need to be started again by a person).
 
 | Switch | Scope | Kind | Unset default |
 | --- | --- | --- | --- |
