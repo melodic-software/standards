@@ -372,6 +372,12 @@ test("allowedSecretsMode alternatives stays permanent past 2027 while switchover
     /requires allowedSecrets to list at least two maps/u,
   );
 
+  const unknownPreset = structuredClone(BASE_POLICY);
+  unknownPreset.approvedReusableWorkflowContracts[
+    "melodic-software/ci-workflows/.github/workflows/explore.yml"
+  ].allowedSecrets = { $preset: "nonexistent-preset" };
+  assert.throws(() => validatePolicy(unknownPreset), /unknown secretPreset "nonexistent-preset"/u);
+
   const bothRoleAndRoles = structuredClone(BASE_POLICY);
   bothRoleAndRoles.approvedReusableWorkflowContracts[
     "melodic-software/ci-workflows/.github/workflows/run-agent-stage.yml"
