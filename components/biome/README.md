@@ -18,7 +18,7 @@ its own root config by relative path while retaining repository-specific scope:
 
 Biome owns lint, format, and import sorting; TypeScript owns type correctness.
 Project scope belongs in the target's root config and is intentionally absent
-from the shared file. The ruleset needs Biome 2.5.1 or later within major
+from the shared file. The ruleset needs Biome 2.6.11 or later within major
 version 2. `fixtures/` and `biome.test.sh` prove named non-default rules fire
 through a relative-path extends.
 
