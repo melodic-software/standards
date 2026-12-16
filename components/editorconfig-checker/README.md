@@ -21,7 +21,7 @@ supplied by execution; any other change is the complete override below.
 
 ## Defaults, extensions and overrides
 
-The ci-workflows `editorconfig-checker` composite and this repository's lefthook remote (`components/lefthook-base/lefthook-remote.yml`) read this file at run time. editorconfig-checker reads one config and has no include or extends, so a repository's own file replaces this one whole; with none, the readers pass this file (`-config`).
+The ci-workflows `editorconfig-checker` composite and this repository's lefthook remote (`components/lefthook/lint.yaml`) read this file at run time. editorconfig-checker reads one config and has no include or extends, so a repository's own file replaces this one whole; with none, the readers pass this file (`-config`).
 
 | Mode | What the repository commits | Result |
 | --- | --- | --- |

@@ -14,7 +14,7 @@ complete override below.
 
 ## Defaults, extensions and overrides
 
-The ci-workflows `gitleaks` composite and this repository's lefthook remote (`components/lefthook-base/lefthook-remote.yml`) read this file at run time. Gitleaks reads one config, so a repository's own file replaces this one whole; with none, the readers pass this file (`--config`).
+The ci-workflows `gitleaks` composite and this repository's lefthook remote (`components/lefthook/security.yaml`) read this file at run time. Gitleaks reads one config, so a repository's own file replaces this one whole; with none, the readers pass this file (`--config`).
 
 | Mode | What the repository commits | Result |
 | --- | --- | --- |

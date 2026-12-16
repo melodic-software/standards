@@ -23,7 +23,7 @@ cover, what it costs, and what its output does to the person or agent reading it
 6. **Run each report-only check in one local place.** Formatters are the exception: they may
    rewrite in the session and are checked again at `pre-commit`. Whether a git hook may rewrite and
    re-stage is the hook manager's contract; the org's
-   [lefthook fragment](https://github.com/melodic-software/standards/blob/main/components/lefthook-base/README.md)
+   [lefthook SRP remotes](https://github.com/melodic-software/standards/blob/main/components/lefthook/README.md)
    is check-only.
 7. **CI never trusts a local pass.** A hook can be missing, skipped or stale on any machine, so CI
    re-runs every check on the change, and a scheduled full-tree run catches what change scoping
