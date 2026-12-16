@@ -11,20 +11,20 @@ trap 'rm -rf "$work"' EXIT
 export GIT_CONFIG_GLOBAL="$work/gitconfig" GIT_CONFIG_NOSYSTEM=1
 
 for slice in security format lint; do
-  file="$root/components/lefthook/$slice.yml"
-  assert_file_exists "components/lefthook/$slice.yml exists" "$file"
-  assert_eq "components/lefthook/$slice.yml declares no skip" \
+  file="$root/components/lefthook/$slice.yaml"
+  assert_file_exists "components/lefthook/$slice.yaml exists" "$file"
+  assert_eq "components/lefthook/$slice.yaml declares no skip" \
     '0' "$(grep -c '^ *skip:' "$file" || true)"
-  assert_eq "components/lefthook/$slice.yml declares no top-level min_version/glob_matcher/assert_lefthook_installed" \
+  assert_eq "components/lefthook/$slice.yaml declares no top-level min_version/glob_matcher/assert_lefthook_installed" \
     '0' "$(grep -cE '^(min_version|glob_matcher|assert_lefthook_installed|output|colors):' "$file" || true)"
 
   repo="$work/validate-$slice"
   make_repo "$repo"
   mkdir -p "$repo/.lefthook"
-  cp "$file" "$repo/.lefthook/$slice.yml"
-  printf 'extends:\n  - .lefthook/%s.yml\n' "$slice" >"$repo/lefthook.yml"
+  cp "$file" "$repo/.lefthook/$slice.yaml"
+  printf 'extends:\n  - .lefthook/%s.yaml\n' "$slice" >"$repo/lefthook.yml"
   (cd "$repo" && lefthook validate >/dev/null 2>&1)
-  assert_exit "lefthook validate accepts components/lefthook/$slice.yml" 0 "$?"
+  assert_exit "lefthook validate accepts components/lefthook/$slice.yaml" 0 "$?"
 done
 
 assert_contains 'standards-gitleaks.sh passes --redact' \
@@ -38,18 +38,18 @@ while IFS= read -r script; do
   else
     fail ".lefthook/pre-commit/$script is not executable"
   fi
-done < <(grep -hE '^\s*script:\s*' "$root"/components/lefthook/{security,format,lint}.yml | awk '{print $2}' | sort -u)
+done < <(grep -hE '^\s*script:\s*' "$root"/components/lefthook/{security,format,lint}.yaml | awk '{print $2}' | sort -u)
 
-assert_eq 'lint.yml never sets stage_fixed' '0' \
-  "$(grep -c 'stage_fixed:' "$root/components/lefthook/lint.yml" || true)"
-assert_eq 'security.yml never sets stage_fixed' '0' \
-  "$(grep -c 'stage_fixed:' "$root/components/lefthook/security.yml" || true)"
+assert_eq 'lint.yaml never sets stage_fixed' '0' \
+  "$(grep -c 'stage_fixed:' "$root/components/lefthook/lint.yaml" || true)"
+assert_eq 'security.yaml never sets stage_fixed' '0' \
+  "$(grep -c 'stage_fixed:' "$root/components/lefthook/security.yaml" || true)"
 
 remote_repo="$work/remote"
 make_repo "$remote_repo"
 mkdir -p "$remote_repo/components/lefthook" "$remote_repo/components/biome" "$remote_repo/.github"
 cp -R "$root/.lefthook" "$remote_repo/.lefthook"
-cp "$root"/components/lefthook/{security,format,lint}.yml "$remote_repo/components/lefthook/"
+cp "$root"/components/lefthook/{security,format,lint}.yaml "$remote_repo/components/lefthook/"
 cp "$root/.gitleaks.toml" "$root/.editorconfig-checker.json" "$root/_typos.toml" \
   "$root/.markdownlint-cli2.jsonc" "$root/.shellcheckrc" "$root/ruff.toml" "$remote_repo/"
 cp "$root/.github/actionlint.yaml" "$remote_repo/.github/"
@@ -74,8 +74,8 @@ min_version: "2.0.5"
 remotes:
   - git_url: $remote_repo
     configs:
-      - components/lefthook/security.yml
-      - components/lefthook/lint.yml
+      - components/lefthook/security.yaml
+      - components/lefthook/lint.yaml
 pre-commit:
   exclude_tags:
     - typos

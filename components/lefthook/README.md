@@ -5,9 +5,9 @@ split by single responsibility so consumers pick only the slices they need:
 
 | Slice | Concern | Behavior |
 | --- | --- | --- |
-| `components/lefthook/format.yml` | Pure cosmetic auto-formatting (`shfmt`, `gofmt`, `biome format`, `ruff format`, `markdownlint-cli2 --fix`) | Mutates whitespace/style only with `stage_fixed: true` (never semantic fixes). |
-| `components/lefthook/lint.yml` | Deterministic local linting (`editorconfig-checker`, `typos`, `exec-bit`, `yaml-parse`, `actionlint`, `shellcheck`, `biome lint`, `ruff check`) | Strictly check-only. |
-| `components/lefthook/security.yml` | Secret scanning (`gitleaks --staged --redact`) | Strictly check-only; never skipped by remote config. |
+| `components/lefthook/format.yaml` | Pure cosmetic auto-formatting (`shfmt`, `gofmt`, `biome format`, `ruff format`, `markdownlint-cli2 --fix`) | Mutates whitespace/style only with `stage_fixed: true` (never semantic fixes). |
+| `components/lefthook/lint.yaml` | Deterministic local linting (`editorconfig-checker`, `typos`, `exec-bit`, `yaml-parse`, `actionlint`, `shellcheck`, `biome lint`, `ruff check`) | Strictly check-only. |
+| `components/lefthook/security.yaml` | Secret scanning (`gitleaks --staged --redact`) | Strictly check-only; never skipped by remote config. |
 
 ## Usage
 
@@ -19,9 +19,9 @@ remotes:
     ref: main
     refetch_frequency: 24h
     configs:
-      - components/lefthook/security.yml
-      - components/lefthook/format.yml
-      - components/lefthook/lint.yml
+      - components/lefthook/security.yaml
+      - components/lefthook/format.yaml
+      - components/lefthook/lint.yaml
 ```
 
 ## Extensibility and Overrides

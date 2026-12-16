@@ -15,7 +15,4 @@ else
   exit 1
 fi
 std_cfg="${src%/*}/../../.markdownlint-cli2.jsonc"
-if [ -f .markdownlint-cli2.jsonc ]; then
-  exec "$bin" --fix --config "$std_cfg" --config .markdownlint-cli2.jsonc "$@"
-fi
 exec "$bin" --fix --config "$std_cfg" "$@"

@@ -18,8 +18,8 @@ override. CI remains the authoritative gate.
 This legacy `lefthook.yml` fragment is check-only for this repository's own
 root `lefthook.yml`. For consuming repositories, the SRP remotes under
 [`components/lefthook/`](../lefthook/README.md) split concerns cleanly:
-`format.yml` runs pure cosmetic auto-formatters with `stage_fixed: true`
-(never silent semantic fixes), while `lint.yml` and `security.yml` remain
+`format.yaml` runs pure cosmetic auto-formatters with `stage_fixed: true`
+(never silent semantic fixes), while `lint.yaml` and `security.yaml` remain
 strictly check-only. The repository pins Lefthook in `package.json` and
 validates the composed local adapter in CI.
 

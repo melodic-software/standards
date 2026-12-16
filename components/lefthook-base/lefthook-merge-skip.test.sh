@@ -73,7 +73,7 @@ assert_file_absent 'a consumer can opt a lane out of merge commits itself' "$wor
 assert_file_exists 'and doing so leaves gitleaks running' "$work/gitleaks.log"
 rm -f "$work/.git/MERGE_HEAD"
 
-for fragment in "$root"/components/lefthook-*/lefthook.yml "$root"/components/lefthook-*/lefthook-remote.yml "$root"/components/lefthook/*.yml; do
+for fragment in "$root"/components/lefthook-*/lefthook.yml "$root"/components/lefthook-*/lefthook-remote.yml "$root"/components/lefthook/*.yaml; do
   assert_eq "${fragment#"$root"/} declares no skip; the consumer owns that call" \
     '0' "$(grep -c '^ *skip:' "$fragment" || true)"
 done

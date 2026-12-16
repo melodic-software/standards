@@ -10,7 +10,7 @@ command -v ruff >/dev/null 2>&1 || {
   echo 'standards-lint-python: ruff is not on PATH. Install it: https://docs.astral.sh/ruff/installation/' >&2
   exit 1
 }
-if [ -f ruff.toml ] || [ -f .ruff.toml ]; then
+if [ -f ruff.toml ] || [ -f .ruff.toml ] || { [ -f pyproject.toml ] && grep -qE '^\[tool\.ruff(\]|\.)' pyproject.toml; }; then
   exec ruff check "$@"
 fi
 exec ruff check --config "${src%/*}/../../ruff.toml" "$@"
