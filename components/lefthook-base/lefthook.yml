@@ -14,7 +14,7 @@ pre-commit:
       run: typos {staged_files}
       fail_text: "Spelling issues. Fix them, or record a false positive per the Typos component's escape hatches."
     gitleaks:
-      run: gitleaks git --pre-commit --staged --no-banner
+      run: gitleaks git --pre-commit --staged --no-banner --redact
       fail_text: "Potential secret in staged changes. Remove it, or allowlist a verified false positive in .gitleaks.toml."
     editorconfig:
       glob: "**/*"
