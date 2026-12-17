@@ -584,6 +584,7 @@ test("live canonical workflow contracts admit expected callers and reject missin
         "pr-number": "1",
         "head-sha": SHA,
         "pipeline-outcome": "pass",
+        "base-ref": "main",
         "broker-url": `\${{ vars.LANES_BROKER_URL }}`,
         "broker-audience": `\${{ vars.LANES_BROKER_AUDIENCE }}`,
       },

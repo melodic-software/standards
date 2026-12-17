@@ -163,6 +163,7 @@
         "runner",
         "pr-number",
         "head-sha",
+        "base-ref",
         "pipeline-outcome",
         "verify-hold",
         "merge-enabled",
