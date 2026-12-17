@@ -44,7 +44,7 @@ ${
 `;
 const MATCHING = workflow('["actions/*","github/*","anthropics/*"]');
 
-const throwsLockstep = (fn, pattern) =>
+const assertThrowsLockstep = (fn, pattern) =>
   assert.throws(fn, (error) => error instanceof LockstepError && pattern.test(error.message));
 
 test("a reusable whose publisher-allowlist default equals the policy passes", () => {
@@ -53,14 +53,17 @@ test("a reusable whose publisher-allowlist default equals the policy passes", ()
 });
 
 test("an entry added to the reusable is drift", () => {
-  throwsLockstep(
+  assertThrowsLockstep(
     () => checkLockstep(POLICY, workflow('["actions/*","github/*","anthropics/*","docker/*"]')),
     /^drift: .*docker\/\*.* != policy\.json/u,
   );
 });
 
 test("an entry removed from the reusable is drift", () => {
-  throwsLockstep(() => checkLockstep(POLICY, workflow('["actions/*","github/*"]')), /^drift: /u);
+  assertThrowsLockstep(
+    () => checkLockstep(POLICY, workflow('["actions/*","github/*"]')),
+    /^drift: /u,
+  );
 });
 
 test("a review-tier publisher absent from the reusable passes", () => {
@@ -80,7 +83,7 @@ test("an auto-tier publisher missing from the reusable is drift", () => {
     "anthropics/*": "auto",
     "docker/*": "auto",
   });
-  throwsLockstep(() => checkLockstep(withExtraAuto, MATCHING), /^drift: .*docker\/\*/u);
+  assertThrowsLockstep(() => checkLockstep(withExtraAuto, MATCHING), /^drift: .*docker\/\*/u);
 });
 
 test("a reusable entry the policy holds as review is drift", () => {
@@ -90,7 +93,7 @@ test("a reusable entry the policy holds as review is drift", () => {
     "anthropics/*": "auto",
     "docker/*": "review",
   });
-  throwsLockstep(
+  assertThrowsLockstep(
     () =>
       checkLockstep(dockerReview, workflow('["actions/*","github/*","anthropics/*","docker/*"]')),
     /^drift: /u,
@@ -98,27 +101,30 @@ test("a reusable entry the policy holds as review is drift", () => {
 });
 
 test("a reordered list is drift, since the copies stay identical", () => {
-  throwsLockstep(
+  assertThrowsLockstep(
     () => checkLockstep(POLICY, workflow('["github/*","actions/*","anthropics/*"]')),
     /^drift: /u,
   );
 });
 
 test("a workflow with no publisher-allowlist input fails", () => {
-  throwsLockstep(() => extractPublisherAllowlist(workflow()), /expected a string/u);
+  assertThrowsLockstep(() => extractPublisherAllowlist(workflow()), /expected a string/u);
 });
 
 test("a publisher-allowlist input without a string default fails", () => {
   const noDefault = workflow("[]").replace("default: '[]'", "description: none");
-  throwsLockstep(() => extractPublisherAllowlist(noDefault), /expected a string/u);
+  assertThrowsLockstep(() => extractPublisherAllowlist(noDefault), /expected a string/u);
 });
 
 test("malformed YAML fails as drift, not a crash", () => {
-  throwsLockstep(() => extractPublisherAllowlist("jobs: [unclosed\n  - : :"), /not valid YAML/u);
+  assertThrowsLockstep(
+    () => extractPublisherAllowlist("jobs: [unclosed\n  - : :"),
+    /not valid YAML/u,
+  );
 });
 
 test("a publisher-allowlist default that is not JSON fails", () => {
-  throwsLockstep(() => extractPublisherAllowlist(workflow("actions/*")), /not valid JSON/u);
+  assertThrowsLockstep(() => extractPublisherAllowlist(workflow("actions/*")), /not valid JSON/u);
 });
 
 test("the reusable's path-keyed runner-policy contract satisfies the check", () => {
@@ -132,12 +138,12 @@ test("no contract for the reusable fails, even with another reusable's contract 
       "melodic-software/ci-workflows/.github/workflows/run-checks.yml": {},
     },
   };
-  throwsLockstep(() => requireContract(runnerPolicy), /found none/u);
+  assertThrowsLockstep(() => requireContract(runnerPolicy), /found none/u);
 });
 
 test("a path@SHA key no longer counts as the reusable's contract", () => {
   const runnerPolicy = {
     approvedReusableWorkflowContracts: { [`${CONTRACT_KEY}@${"a".repeat(40)}`]: {} },
   };
-  throwsLockstep(() => requireContract(runnerPolicy), /found none/u);
+  assertThrowsLockstep(() => requireContract(runnerPolicy), /found none/u);
 });

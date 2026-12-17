@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { mkdir, mkdtemp, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -86,25 +87,30 @@ test("missing .github/runner-policy.json fails closed without public visibility 
   );
 });
 
-test("dangling .github/runner-policy.json symlink fails closed even with public visibility evidence", async (context) => {
+function supportsSymlinks() {
+  const probe = mkdtempSync(path.join(tmpdir(), "symlink-probe-"));
+  try {
+    symlinkSync("target", path.join(probe, "link"), "file");
+    return true;
+  } catch {
+    return false;
+  } finally {
+    rmSync(probe, { recursive: true, force: true });
+  }
+}
+
+test("dangling .github/runner-policy.json symlink fails closed even with public visibility evidence", {
+  skip: !supportsSymlinks(),
+}, async () => {
   const root = await mkdtemp(path.join(tmpdir(), "runner-policy-dangling-symlink-"));
   temporaryRoots.push(root);
   await mkdir(path.join(root, ".github", "workflows"), { recursive: true });
   await writeFile(path.join(root, ".github", "workflows", "ci.yml"), HOSTED_WORKFLOW);
-
-  try {
-    await symlink(
-      path.join(root, ".github", "does-not-exist.json"),
-      path.join(root, ".github", "runner-policy.json"),
-      "file",
-    );
-  } catch (error) {
-    if (new Set(["EPERM", "EACCES", "ENOTSUP"]).has(error.code)) {
-      context.skip(`symlink creation unavailable: ${error.code}`);
-      return;
-    }
-    throw error;
-  }
+  await symlink(
+    path.join(root, ".github", "does-not-exist.json"),
+    path.join(root, ".github", "runner-policy.json"),
+    "file",
+  );
   await assert.rejects(
     () => auditRepository({ root, repositoryVisibility: "public" }),
     (error) =>

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
+import { mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -399,24 +400,36 @@ test("an unparsable workflow fails closed", async () => {
   ]);
 });
 
-test("workflow symlinks are forbidden", async () => {
-  const root = await repository({
-    workflows: { "real.yml": workflow("on: pull_request", CANONICAL) },
-  });
+function supportsSymlinks() {
+  const probe = mkdtempSync(path.join(tmpdir(), "symlink-probe-"));
   try {
+    symlinkSync("target", path.join(probe, "link"));
+    return true;
+  } catch {
+    return false;
+  } finally {
+    rmSync(probe, { recursive: true, force: true });
+  }
+}
+
+if (supportsSymlinks()) {
+  test("workflow symlinks are forbidden", async () => {
+    const root = await repository({
+      workflows: { "real.yml": workflow("on: pull_request", CANONICAL) },
+    });
     await symlink(
       path.join(root, ".github", "workflows", "real.yml"),
       path.join(root, ".github", "workflows", "link.yml"),
     );
-  } catch {
-    return;
-  }
-  const findings = await auditRepository({ root });
-  assert.deepEqual(
-    findings.filter((item) => item.file === ".github/workflows/link.yml").map((item) => item.rule),
-    ["workflow-unparsable"],
-  );
-});
+    const findings = await auditRepository({ root });
+    assert.deepEqual(
+      findings
+        .filter((item) => item.file === ".github/workflows/link.yml")
+        .map((item) => item.rule),
+      ["workflow-unparsable"],
+    );
+  });
+}
 
 test("an unknown exception reason fails closed at schema time", async () => {
   const root = await repository({

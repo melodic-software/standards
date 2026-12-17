@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 
@@ -541,7 +543,21 @@ jobs:
   assert.ok(findings.filter(({ message }) => /recursion cycle/.test(message)).length >= 2);
 });
 
-test("repository-local reusable workflow symlinks are rejected", async (context) => {
+function supportsSymlinks() {
+  const probe = mkdtempSync(path.join(tmpdir(), "symlink-probe-"));
+  try {
+    symlinkSync("target", path.join(probe, "link"), "file");
+    return true;
+  } catch {
+    return false;
+  } finally {
+    rmSync(probe, { recursive: true, force: true });
+  }
+}
+
+test("repository-local reusable workflow symlinks are rejected", {
+  skip: !supportsSymlinks(),
+}, async () => {
   const root = await repository({
     exceptions: {
       ".github/workflows/real.yml#test": {
@@ -563,15 +579,7 @@ jobs:
 `,
     },
   });
-  try {
-    await symlink("real.yml", path.join(root, ".github", "workflows", "link.yml"), "file");
-  } catch (error) {
-    if (new Set(["EPERM", "EACCES", "ENOTSUP"]).has(error.code)) {
-      context.skip(`symlink creation unavailable: ${error.code}`);
-      return;
-    }
-    throw error;
-  }
+  await symlink("real.yml", path.join(root, ".github", "workflows", "link.yml"), "file");
   const findings = await audit(root);
   assert.ok(findings.some(({ message }) => /symlink|regular workflow file/.test(message)));
 });
