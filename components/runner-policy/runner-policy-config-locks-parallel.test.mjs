@@ -99,25 +99,25 @@ function supportsSymlinks() {
   }
 }
 
-test("dangling .github/runner-policy.json symlink fails closed even with public visibility evidence", {
-  skip: !supportsSymlinks(),
-}, async () => {
-  const root = await mkdtemp(path.join(tmpdir(), "runner-policy-dangling-symlink-"));
-  temporaryRoots.push(root);
-  await mkdir(path.join(root, ".github", "workflows"), { recursive: true });
-  await writeFile(path.join(root, ".github", "workflows", "ci.yml"), HOSTED_WORKFLOW);
-  await symlink(
-    path.join(root, ".github", "does-not-exist.json"),
-    path.join(root, ".github", "runner-policy.json"),
-    "file",
-  );
-  await assert.rejects(
-    () => auditRepository({ root, repositoryVisibility: "public" }),
-    (error) =>
-      error instanceof ConfigurationError &&
-      /repository runner config could not be read/u.test(error.message),
-  );
-});
+if (supportsSymlinks()) {
+  test("dangling .github/runner-policy.json symlink fails closed even with public visibility evidence", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "runner-policy-dangling-symlink-"));
+    temporaryRoots.push(root);
+    await mkdir(path.join(root, ".github", "workflows"), { recursive: true });
+    await writeFile(path.join(root, ".github", "workflows", "ci.yml"), HOSTED_WORKFLOW);
+    await symlink(
+      path.join(root, ".github", "does-not-exist.json"),
+      path.join(root, ".github", "runner-policy.json"),
+      "file",
+    );
+    await assert.rejects(
+      () => auditRepository({ root, repositoryVisibility: "public" }),
+      (error) =>
+        error instanceof ConfigurationError &&
+        /repository runner config could not be read/u.test(error.message),
+    );
+  });
+}
 
 test("parallel step blocks are recursively inspected for credentials, credential actions, and pin provenance", async () => {
   const cleanReadOnly = await repository({
