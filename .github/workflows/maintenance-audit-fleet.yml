@@ -20,7 +20,7 @@ jobs:
     environment:
       name: standards-sync
       deployment: false
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-slim
     timeout-minutes: 5
     outputs:
       repositories: ${{ steps.collect.outputs.repositories }}
@@ -29,15 +29,24 @@ jobs:
         ${{ secrets.STANDARDS_SYNC_APP_CLIENT_ID != ''
             && secrets.STANDARDS_SYNC_APP_PRIVATE_KEY != '' }}
     steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/capabilities/fleet-audit
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+
       - name: Mint a metadata-only App token over the installation
         id: app-token
         if: env.HAS_APP_CREDENTIAL == 'true'
-        uses: actions/create-github-app-token@v3
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ secrets.STANDARDS_SYNC_APP_CLIENT_ID }}
           private-key: ${{ secrets.STANDARDS_SYNC_APP_PRIVATE_KEY }}
-          # `owner` without `repositories` scopes the token to every repository in the
-          # installation: https://github.com/actions/create-github-app-token#owner
           owner: melodic-software # zizmor: ignore[github-app] whole-installation scope is the set being listed; the token reads metadata only
           permission-metadata: read
 
@@ -52,19 +61,7 @@ jobs:
         env:
           PUBLIC_TOKEN: ${{ github.token }}
           APP_TOKEN: ${{ steps.app-token.outputs.token }}
-        run: |
-          set -euo pipefail
-          GH_TOKEN="$PUBLIC_TOKEN" gh api --paginate 'orgs/melodic-software/repos?type=public&per_page=100' \
-            --jq '.[] | select(.archived | not) | {name, sandbox: (any(.topics[]?; . == "sandbox"))}' >"$RUNNER_TEMP/public.json"
-          GH_TOKEN="$APP_TOKEN" gh api --paginate 'installation/repositories?per_page=100' \
-            --jq '.repositories[] | select(.archived | not) | {name, private, sandbox: (any(.topics[]?; . == "sandbox"))}' >"$RUNNER_TEMP/installed.json"
-          repositories="$(jq -cn --slurpfile public "$RUNNER_TEMP/public.json" --slurpfile installed "$RUNNER_TEMP/installed.json" '
-            ($installed | map(.name)) as $names
-            | [$public[] | {repository: .name, private: false, sandbox: .sandbox}]
-              + [$installed[] | select(.private) | {repository: .name, private: true, sandbox: .sandbox}]
-            | map(. + {installed: (.repository | IN($names[]))})')"
-          jq -r '"Public repositories: \(map(select(.private | not)) | length); private installation repositories: \(map(select(.private)) | length)"' <<<"$repositories"
-          echo "repositories=$repositories" >>"$GITHUB_OUTPUT"
+        run: node .github/capabilities/fleet-audit/audit-fleet.ts collect
 
   audit:
     name: Audit (${{ matrix.repository }})
@@ -82,14 +79,19 @@ jobs:
         include: ${{ fromJSON(needs.collect-repositories.outputs.repositories) }}
     steps:
       - name: Check out
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
 
       - name: Mint a read-only App token for this repository
         id: app-token
         if: matrix.private
-        uses: actions/create-github-app-token@v3
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ secrets.STANDARDS_SYNC_APP_CLIENT_ID }}
           private-key: ${{ secrets.STANDARDS_SYNC_APP_PRIVATE_KEY }}
@@ -102,40 +104,14 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token || github.token }}
           REPOSITORY: ${{ matrix.repository }}
-        run: |
-          set -euo pipefail
-          dest="$RUNNER_TEMP/repos/$REPOSITORY"
-          gh repo clone "melodic-software/$REPOSITORY" "$dest" -- --depth 1 --sparse --quiet
-          if git -C "$dest" rev-parse -q --verify HEAD >/dev/null; then
-            git -C "$dest" sparse-checkout add .github
-          fi
-          echo "dir=$dest" >>"$GITHUB_OUTPUT"
-          # zizmor fails a path it collects nothing from, so pass only paths holding its inputs.
-          paths=()
-          for path in "$dest/action.yml" "$dest/action.yaml"; do
-            if [[ -f "$path" ]]; then paths+=("$path"); fi
-          done
-          if [[ -n "$(find "$dest/.github" -type f \( -path "$dest/.github/workflows/*.yml" \
-            -o -path "$dest/.github/workflows/*.yaml" -o -name action.yml -o -name action.yaml \
-            -o -name dependabot.yml -o -name dependabot.yaml \) -print -quit 2>/dev/null)" ]]; then
-            paths+=("$dest/.github")
-          fi
-          echo "paths=${paths[*]}" >>"$GITHUB_OUTPUT"
+        run: node .github/capabilities/fleet-audit/audit-fleet.ts clone-target
 
       - name: Resolve zizmor config with repository overlay
         id: zizmor_config
         if: steps.target.outputs.paths != ''
         env:
           TARGET_DIR: ${{ steps.target.outputs.dir }}
-        run: |
-          set -euo pipefail
-          merged="$RUNNER_TEMP/zizmor-merged.yaml"
-          if [[ -f "$TARGET_DIR/.github/zizmor.yaml" ]]; then
-            node components/zizmor/merge-config.mjs --base .github/zizmor.yaml --overlay "$TARGET_DIR/.github/zizmor.yaml" --allow-full-config --output "$merged"
-            echo "config=$merged" >>"$GITHUB_OUTPUT"
-          else
-            echo "config=.github/zizmor.yaml" >>"$GITHUB_OUTPUT"
-          fi
+        run: node .github/capabilities/fleet-audit/audit-fleet.ts resolve-zizmor-config
 
       - name: Run zizmor
         id: zizmor
@@ -148,7 +124,7 @@ jobs:
           token: ${{ github.token }}
 
       - name: Audit with zizmor
-        if: ${{ !cancelled() && contains(fromJSON('["findings","degraded"]'), steps.zizmor.outputs.result) }}
+        if: ${{ !cancelled() && (steps.zizmor.outputs.result == 'findings' || steps.zizmor.outputs.result == 'degraded') }}
         run: |
           echo '::error::zizmor reported findings or ran degraded; the Run zizmor step prints each.'
           exit 1
@@ -161,24 +137,7 @@ jobs:
         env:
           ZIZMOR: ${{ steps.zizmor.outputs.zizmor-path }}
           DIR: ${{ steps.target.outputs.dir }}
-        run: |
-          # The default shell carries -e; the sweep's exit code is the result.
-          set +e -uo pipefail
-          rc=0
-          bash components/zizmor/sweep.sh --config .github/zizmor.yaml "$DIR" >"$RUNNER_TEMP/sweep.out" || rc=$?
-          cat "$RUNNER_TEMP/sweep.out"
-          {
-            echo '## Action pin sweep'
-            echo
-            echo '```text'
-            grep -E '^(UNPINNED|NO-INPUTS): ' "$RUNNER_TEMP/sweep.out" || echo 'No unpinned refs.'
-            echo '```'
-          } >>"$GITHUB_STEP_SUMMARY"
-          grep '^UNPINNED: ' "$RUNNER_TEMP/sweep.out" | while IFS= read -r line; do
-            echo "::error::${line} (see components/zizmor/README.md)"
-          done
-          echo "status=$rc" >>"$GITHUB_OUTPUT"
-          exit "$rc"
+        run: node .github/capabilities/fleet-audit/audit-fleet.ts pin-sweep
 
       - name: Check action pins
         if: ${{ !cancelled() && steps.pins.outputs.status == '1' }}
@@ -191,17 +150,7 @@ jobs:
         env:
           DIR: ${{ steps.target.outputs.dir }}
           REPOSITORY: ${{ matrix.repository }}
-        run: |
-          set +e -uo pipefail
-          rc=0
-          bash components/code-review-rules/code-review-rules.sh file --root "$DIR" >"$RUNNER_TEMP/review-rules.out" || rc=$?
-          cat "$RUNNER_TEMP/review-rules.out"
-          if [[ "$rc" -eq 1 ]]; then
-            grep '^MISSING: ' "$RUNNER_TEMP/review-rules.out" | while IFS= read -r line; do
-              echo "::error::${line//"$DIR"/$REPOSITORY} (see components/code-review-rules/README.md)"
-            done
-          fi
-          exit "$rc"
+        run: node .github/capabilities/fleet-audit/audit-fleet.ts review-rules
 
   file-issues:
     name: File Issues
@@ -213,40 +162,30 @@ jobs:
     environment:
       name: standards-sync
       deployment: false
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-slim
     timeout-minutes: 10
     steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+
       - name: Select the repositories whose audit failed
         id: flagged
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORIES: ${{ needs.collect-repositories.outputs.repositories }}
-        run: |
-          set -euo pipefail
-          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" \
-            --jq '.jobs[]' >"$RUNNER_TEMP/jobs.json"
-          flagged="$(jq -cs --argjson repositories "$REPOSITORIES" '
-            ($repositories | map({key: "Audit (\(.repository))", value: .}) | from_entries) as $by_job
-            | map(select($by_job[.name] and .conclusion == "failure")
-                | {failed: [.steps[] | select(.conclusion == "failure" and (.name | IN("Audit with zizmor", "Check action pins"))) | .name]}
-                  + {url: .html_url} + $by_job[.name])
-            | map(select(.failed != []))' "$RUNNER_TEMP/jobs.json")"
-          jq -r '.[] | select(.installed | not)
-            | "::error::\(.repository) failed the audit but is outside the standards-sync App installation, so no issue is filed: \(.url)"' <<<"$flagged"
-          flagged="$(jq -c 'map(select(.installed))' <<<"$flagged")"
-          echo "flagged=$flagged" >>"$GITHUB_OUTPUT"
-          echo "repositories=$(jq -r 'map(.repository) | join(",")' <<<"$flagged")" >>"$GITHUB_OUTPUT"
-
-      - name: Check out
-        if: steps.flagged.outputs.repositories != ''
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
+        run: node .github/capabilities/fleet-audit/audit-fleet.ts select-flagged
 
       - name: Mint an issues-write App token for the flagged repositories
         id: app-token
         if: steps.flagged.outputs.repositories != ''
-        uses: actions/create-github-app-token@v3
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ secrets.STANDARDS_SYNC_APP_CLIENT_ID }}
           private-key: ${{ secrets.STANDARDS_SYNC_APP_PRIVATE_KEY }}

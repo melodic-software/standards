@@ -85,3 +85,25 @@ test("rejects overlays attempting to modify unpinned-uses, disable rules, or use
     /without wildcards/,
   );
 });
+
+test("merges line-pinned github-app ignores and rejects unpinned github-app entries", () => {
+  const overlay = `rules:
+  dangerous-triggers:
+    ignore:
+      - on-pull-request-review.yml:6
+  github-app:
+    ignore:
+      - sync-standards.yml:185
+`;
+  const merged = parseYaml(mergeZizmorConfigs(BASE_CONFIG, overlay));
+  assert.deepEqual(merged.rules["dangerous-triggers"].ignore, ["on-pull-request-review.yml:6"]);
+  assert.deepEqual(merged.rules["github-app"].ignore, ["sync-standards.yml:185"]);
+  assert.throws(
+    () =>
+      mergeZizmorConfigs(
+        BASE_CONFIG,
+        "rules:\n  github-app:\n    ignore:\n      - sync-standards.yml\n",
+      ),
+    /line-pinned/,
+  );
+});

@@ -82,8 +82,6 @@ jobs:
     uses: melodic-software/ci-workflows/.github/workflows/sync-standards.yml@main
     with:
       runner: ubuntu-24.04
-      # `inputs` is unavailable on push and schedule, so `|| false` makes those real runs:
-      # https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#inputs-context
       dry-run: ${{ inputs.dry-run || false }}
       targets: ${{ inputs.targets || '' }}
     secrets:

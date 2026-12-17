@@ -3,7 +3,7 @@ name: On Pull Request Review
 on:
   pull_request:
     types: [opened, synchronize, ready_for_review, reopened, unlabeled]
-  # pull_request_target runs main's workflow so Dependabot PRs get read-only review secrets.
+
   pull_request_target: # zizmor: ignore[dangerous-triggers] trusted default-branch checkout with same-repo Dependabot check
     types: [opened, synchronize, ready_for_review, reopened, unlabeled]
   workflow_dispatch:
@@ -40,16 +40,39 @@ jobs:
     cache-mode: none
     uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
     with:
-      runner: ubuntu-24.04
+      runner: ubuntu-slim
+
+  resolve-review-trigger:
+    name: Resolve Review Trigger
+    needs: [verify-trigger]
+    if: >-
+      !cancelled()
+      && vars.AUTOMATION_LANES_ENABLED == 'true'
+      && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      should-review: ${{ steps.resolve.outputs.should-review }}
+      pr-number: ${{ steps.resolve.outputs.pr-number }}
+      head-sha: ${{ steps.resolve.outputs.head-sha }}
+    steps:
+      - name: Evaluate review trigger eligibility
+        id: resolve
+        uses: melodic-software/ci-workflows/.github/actions/resolve-pr-review-trigger@main
+        with:
+          verify-proceed: ${{ needs.verify-trigger.outputs.proceed }}
+          verify-result: ${{ needs.verify-trigger.result }}
+          input-pr-number: ${{ inputs['pr-number'] }}
+          input-head-sha: ${{ inputs['head-sha'] }}
 
   review-pull-request:
     name: Review Pull Request
-    needs: [verify-trigger]
+    needs: [verify-trigger, resolve-review-trigger]
     concurrency:
-      group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || inputs['pr-number'] || github.run_id }}
+      group: ${{ github.workflow }}-${{ github.event_name }}-${{ needs.resolve-review-trigger.outputs.pr-number || github.run_id }}
       cancel-in-progress: true
-    # magic-id: allow dependabot[bot] (49699333) and melodic-release[bot] (337859524) user IDs (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
-    if: ${{ !cancelled() && ((github.event_name == 'workflow_dispatch' && needs.verify-trigger.outputs.proceed == 'true') || (github.event_name != 'workflow_dispatch' && needs.verify-trigger.result == 'skipped')) && vars.AUTOMATION_LANES_ENABLED == 'true' && vars.AUTOMATION_LANES_REPO_ENABLED == 'true' && ((github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.repo.id == github.repository_id && !github.event.pull_request.draft && (github.event.action != 'unlabeled' || github.event.label.name == 'do-not-merge') && !contains(github.event.pull_request.labels.*.name, 'do-not-merge') && !(github.event.sender.id == 337859524 && github.event.pull_request.user.login == 'melodic-release[bot]' && github.event.pull_request.user.id == 337859524 && startsWith(github.event.pull_request.head.ref, 'release/')) && ((github.event_name == 'pull_request' && github.event.sender.id != 49699333) || (github.event_name == 'pull_request_target' && github.event.sender.id == 49699333 && github.event.pull_request.user.id == 49699333)))) }}
+    if: ${{ !cancelled() && needs.resolve-review-trigger.outputs.should-review == 'true' }}
     cache-mode: none
     permissions:
       contents: read
@@ -59,9 +82,9 @@ jobs:
     uses: melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main
     with:
       agent-runner: ubuntu-24.04
-      control-runner: ubuntu-24.04
-      pr-number: ${{ inputs['pr-number'] || format('{0}', github.event.pull_request.number) }}
-      head-sha: ${{ inputs['head-sha'] || github.event.pull_request.head.sha }}
+      control-runner: ubuntu-slim
+      pr-number: ${{ needs.resolve-review-trigger.outputs.pr-number }}
+      head-sha: ${{ needs.resolve-review-trigger.outputs.head-sha }}
       stage: ${{ inputs.stage || 'all' }}
       role: reviews
       config-path: automation.json

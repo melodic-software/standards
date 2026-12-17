@@ -7,7 +7,7 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
-const ALLOWED_OVERLAY_RULES = new Set(["dangerous-triggers"]);
+const ALLOWED_OVERLAY_RULES = new Set(["dangerous-triggers", "github-app"]);
 const FORBIDDEN_OVERLAY_KEYS = new Set(["disable", "config"]);
 
 function stripComment(line) {
@@ -37,8 +37,8 @@ function unquote(value) {
   return trimmed;
 }
 
-function parseOverlayDangerousTriggers(overlayText, { strictRules = true } = {}) {
-  const ignores = [];
+function parseOverlayAllowedRules(overlayText, { strictRules = true } = {}) {
+  const ignoresByRule = new Map();
   let inRules = false;
   let currentRule = null;
   let inIgnoreList = false;
@@ -78,17 +78,17 @@ function parseOverlayDangerousTriggers(overlayText, { strictRules = true } = {})
       continue;
     }
 
-    if (currentRule === "dangerous-triggers") {
+    if (ALLOWED_OVERLAY_RULES.has(currentRule)) {
       if (indent === 4 && trimmed.includes(":")) {
         const key = unquote(trimmed.slice(0, trimmed.indexOf(":")));
         if (FORBIDDEN_OVERLAY_KEYS.has(key) || key !== "ignore") {
           throw new Error(
-            `zizmor overlay rule "dangerous-triggers" may only set "ignore" (found: "${key}").`,
+            `zizmor overlay rule "${currentRule}" may only set "ignore" (found: "${key}").`,
           );
         }
         const inlineRest = trimmed.slice(trimmed.indexOf(":") + 1).trim();
         if (inlineRest.length > 0) {
-          throw new Error('zizmor overlay "dangerous-triggers.ignore" must use a block sequence.');
+          throw new Error(`zizmor overlay "${currentRule}.ignore" must use a block sequence.`);
         }
         inIgnoreList = true;
         continue;
@@ -97,22 +97,32 @@ function parseOverlayDangerousTriggers(overlayText, { strictRules = true } = {})
       if (inIgnoreList && indent >= 4 && trimmed.startsWith("- ")) {
         const entry = unquote(trimmed.slice(2));
         if (entry.length === 0) {
-          throw new Error("overlay.rules.dangerous-triggers.ignore entries must be non-empty.");
+          throw new Error(`overlay.rules.${currentRule}.ignore entries must be non-empty.`);
         }
         if (entry.includes("*") || entry.includes("..")) {
           throw new Error(
-            `overlay.rules.dangerous-triggers.ignore entry "${entry}" must name an explicit workflow file without wildcards or parent traversal.`,
+            `overlay.rules.${currentRule}.ignore entry "${entry}" must name an explicit workflow file without wildcards or parent traversal.`,
           );
         }
-        ignores.push(entry);
+        if (currentRule === "github-app" && !/^[^:\s]+\.ya?ml:\d+$/u.test(entry)) {
+          throw new Error(
+            `overlay.rules.github-app.ignore entry "${entry}" must be line-pinned (<workflow>.yml:<line>).`,
+          );
+        }
+        const list = ignoresByRule.get(currentRule) ?? [];
+        list.push(entry);
+        ignoresByRule.set(currentRule, list);
         continue;
       }
 
-      throw new Error(`unsupported syntax under overlay rule "dangerous-triggers": "${trimmed}".`);
+      throw new Error(`unsupported syntax under overlay rule "${currentRule}": "${trimmed}".`);
     }
   }
 
-  return [...new Set(ignores)];
+  for (const [rule, entries] of ignoresByRule.entries()) {
+    ignoresByRule.set(rule, [...new Set(entries)]);
+  }
+  return ignoresByRule;
 }
 
 export function mergeZizmorConfigs(baseText, overlayText, options = {}) {
@@ -121,23 +131,24 @@ export function mergeZizmorConfigs(baseText, overlayText, options = {}) {
     return normalizedBase;
   }
 
-  const ignores = parseOverlayDangerousTriggers(overlayText, options);
-  if (ignores.length === 0) {
+  const ignoresByRule = parseOverlayAllowedRules(overlayText, options);
+  if (ignoresByRule.size === 0) {
     return normalizedBase;
   }
 
-  if (/^ {2}dangerous-triggers:/m.test(normalizedBase)) {
-    throw new Error('base zizmor config already defines "dangerous-triggers".');
+  const blocks = [];
+  for (const [rule, ignores] of ignoresByRule.entries()) {
+    if (ignores.length === 0) continue;
+    const rulePattern = new RegExp(`^ {2}${rule}:`, "m");
+    if (rulePattern.test(normalizedBase)) {
+      throw new Error(`base zizmor config already defines "${rule}".`);
+    }
+    blocks.push(
+      [`  ${rule}:`, "    ignore:", ...ignores.map((entry) => `      - ${entry}`), ""].join("\n"),
+    );
   }
 
-  const block = [
-    "  dangerous-triggers:",
-    "    ignore:",
-    ...ignores.map((entry) => `      - ${entry}`),
-    "",
-  ].join("\n");
-
-  return `${normalizedBase}${block}`;
+  return `${normalizedBase}${blocks.join("")}`;
 }
 
 async function main(argv) {

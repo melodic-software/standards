@@ -40,12 +40,12 @@ jobs:
             && secrets.STANDARDS_SYNC_APP_PRIVATE_KEY != '' }}
     steps:
       - name: Check out
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Set up Node
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           cache: npm
@@ -59,18 +59,12 @@ jobs:
           npm ci --prefix components/runner-policy --ignore-scripts
 
       - name: Ensure gawk for the sandboxed analyzer run
-        run: |
-          set -euo pipefail
-          if ! command -v gawk >/dev/null; then
-            sudo apt-get update -qq
-            sudo apt-get install -y -qq --no-install-recommends gawk
-          fi
-          gawk --version | head -n 1
+        run: node .github/capabilities/ci-tools/install-tool.ts gawk
 
       - name: Mint a contents-read App token over the installation
         id: app-token
         if: env.HAS_APP_CREDENTIAL == 'true'
-        uses: actions/create-github-app-token@v3
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ secrets.STANDARDS_SYNC_APP_CLIENT_ID }}
           private-key: ${{ secrets.STANDARDS_SYNC_APP_PRIVATE_KEY }}
@@ -79,8 +73,7 @@ jobs:
 
       - name: Report the missing App credential
         if: env.HAS_APP_CREDENTIAL != 'true'
-        run: |
-          echo "::error::STANDARDS_SYNC_APP_* is not configured in the standards-sync environment, so the private gate callers cannot be read and the scan fails."
+        run: echo "::error::STANDARDS_SYNC_APP_* is not configured in the standards-sync environment, so the private gate callers cannot be read and the scan fails."
 
       - name: Check every caller's pinned contract
         env:

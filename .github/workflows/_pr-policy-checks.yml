@@ -1,0 +1,213 @@
+name: PR Policy Checks
+
+on:
+  workflow_call: {}
+
+permissions: {}
+
+jobs:
+  check-policies:
+    name: Check Policies
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Node
+        if: ${{ !cancelled() }}
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            components/runner-policy/package-lock.json
+            components/concurrency-policy/package-lock.json
+            components/dependabot-policy/package-lock.json
+            components/pr-convention-policy/package-lock.json
+      - name: Validate automation configuration schema
+        if: ${{ !cancelled() }}
+        uses: melodic-software/ci-workflows/.github/actions/check-jsonschema@main
+        with:
+          files: automation.json
+          schemafile: https://raw.githubusercontent.com/melodic-software/ci-workflows/main/schemas/v1/automation.schema.json
+      - name: Install policy dependencies
+        if: ${{ !cancelled() }}
+        run: node .github/capabilities/ci-tools/run-policies.ts install-deps
+      - name: Run policy test and lint suites
+        if: ${{ !cancelled() }}
+        env:
+          CI_REPOSITORY_VISIBILITY: ${{ github.event.repository.visibility }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node .github/capabilities/ci-tools/run-policies.ts run-suites
+      - name: Test CI tools and zizmor merge-config
+        if: ${{ !cancelled() }}
+        run: node --test .github/capabilities/ci-tools/ci-tools.test.ts components/zizmor/merge-config.test.mjs
+      - name: Test and enforce max-file-lines policy
+        if: ${{ !cancelled() }}
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: node .github/capabilities/ci-tools/run-policies.ts max-file-lines
+
+  check-pr-convention-copies:
+    name: Check PR Convention Copies
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: |
+            components/pr-convention-policy/package-lock.json
+            components/runner-policy/package-lock.json
+      - name: Install pr-convention-policy dependencies
+        run: |
+          npm ci --prefix components/pr-convention-policy --ignore-scripts --no-audit --no-fund
+          npm ci --prefix components/runner-policy --ignore-scripts --no-audit --no-fund
+      - name: Ensure gawk for the sandboxed analyzer run
+        run: node .github/capabilities/ci-tools/install-tool.ts gawk
+      - name: Test lockstep parsers and mutation probes (hermetic)
+        run: npm run test:pr-convention-lockstep
+      - name: Enforce lockstep against the live copies
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: npm run lint:pr-convention-copies
+      - name: Commit-convention contract test
+        if: ${{ !cancelled() }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash harness/shell/run-tests.sh components/commit-convention/commit-convention.test.sh
+
+  check-guidance:
+    name: Check Guidance
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check out the engineering-guidance plugin
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: melodic-software/claude-code-plugins
+          ref: main
+          path: .engineering-guidance
+          sparse-checkout: plugins/engineering-guidance
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - name: Check the guidance index and topic files
+        run: node .engineering-guidance/plugins/engineering-guidance/scripts/check.mjs guidance
+
+  check-github-actions:
+    name: Check GitHub Actions
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Node
+        if: ${{ !cancelled() }}
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: |
+            distribution/package-lock.json
+            components/github-actions-conventions/package-lock.json
+      - name: Lint workflows
+        if: ${{ !cancelled() }}
+        uses: melodic-software/ci-workflows/.github/actions/actionlint@main
+      - name: Test actionlint component
+        if: ${{ !cancelled() }}
+        run: bash harness/shell/run-tests.sh components/actionlint/actionlint.test.sh
+      - name: Install yq 4.53.3
+        if: ${{ !cancelled() }}
+        run: node .github/capabilities/ci-tools/install-tool.ts yq
+      - name: Install distribution and naming-lint dependencies
+        if: ${{ !cancelled() }}
+        run: |
+          npm ci --prefix distribution --omit=dev --ignore-scripts --no-audit --no-fund
+          npm ci --prefix components/github-actions-conventions --ignore-scripts --no-audit --no-fund
+      - name: Test parameterized workflow callers and caller components
+        if: ${{ !cancelled() }}
+        run: |
+          npm run test:workflow-callers && npm run lint:workflow-callers
+          bash harness/shell/run-tests.sh components/managed-files-guard/managed-files-guard.test.sh components/dependabot-automerge/dependabot-automerge.test.sh
+      - name: Test and check naming conventions on standards
+        if: ${{ !cancelled() }}
+        run: npm run test:github-actions-conventions && node .github/capabilities/ci-tools/run-policies.ts naming-lint
+
+  test-cloud-environment:
+    name: Test Cloud Environment
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - name: Cloud contract tests (environment + bootstrap)
+        if: ${{ !cancelled() }}
+        run: node .github/capabilities/ci-tools/run-policies.ts cloud
+      - name: MCP launcher --vault tests
+        if: ${{ !cancelled() }}
+        run: node --test components/mcp-launcher/launcher.test.mjs
+
+  test-distribution:
+    name: Test Distribution
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: distribution/package-lock.json
+      - name: Install distribution dependencies
+        run: npm ci --prefix distribution --ignore-scripts --no-audit --no-fund
+      - name: Install yq 4.53.3
+        run: node .github/capabilities/ci-tools/install-tool.ts yq
+      - name: Test distribution engine and components
+        if: ${{ !cancelled() }}
+        run: |
+          bash distribution/sync-manifest.test.sh && bash distribution/sync-manifest-dest-overrides.test.sh
+          bash harness/shell/run-tests.sh components/claude-permissions/claude-permissions.test.sh components/comment-policy/comment-policy.test.sh distribution/check-claude-settings-targets.test.sh
+          node --test components/trusted-actors/trusted-actors.test.mjs
+      - name: Validate production manifest and dest-paths index
+        if: ${{ !cancelled() }}
+        run: bash distribution/sync-manifest.sh validate && npm run test:dest-paths && npm run lint:dest-paths
