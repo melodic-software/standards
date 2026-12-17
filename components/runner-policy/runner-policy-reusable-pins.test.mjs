@@ -96,8 +96,20 @@ test("the live policy admits a previously approved SHA and refuses an unlisted o
   }
 });
 
-test("the live run-checks contract admits a caller's comment-lint input", async () => {
-  const root = await repository({
+test("the live run-checks contract admits options-json and rejects retired comment-lint input", async () => {
+  const validRoot = await repository({
+    visibility: "public",
+    selfHostedCi: false,
+    policyOverrides: {
+      approvedReusableWorkflowContracts: BASE_POLICY.approvedReusableWorkflowContracts,
+    },
+    workflows: {
+      "ci.yml": `permissions:\n  contents: read\n  pull-requests: read\njobs:\n  checks:\n    uses: melodic-software/ci-workflows/.github/workflows/run-checks.yml@main\n    with:\n      runner: ubuntu-24.04\n      options-json: '{"comment-lint":false}'\n`,
+    },
+  });
+  assert.deepEqual(await audit(validRoot), []);
+
+  const legacyRoot = await repository({
     visibility: "public",
     selfHostedCi: false,
     policyOverrides: {
@@ -107,7 +119,10 @@ test("the live run-checks contract admits a caller's comment-lint input", async 
       "ci.yml": `permissions:\n  contents: read\n  pull-requests: read\njobs:\n  checks:\n    uses: melodic-software/ci-workflows/.github/workflows/run-checks.yml@main\n    with:\n      runner: ubuntu-24.04\n      comment-lint: false\n`,
     },
   });
-  assert.deepEqual(await audit(root), []);
+  assert.deepEqual(
+    (await audit(legacyRoot)).map(({ rule }) => rule),
+    ["runner-target-contract"],
+  );
 });
 
 test("a reusable call at a tag or another branch is not approved", async () => {

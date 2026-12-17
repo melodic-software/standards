@@ -145,24 +145,7 @@ test("all 16 capability contracts, policy metadata, sorted keys, run-checks inpu
       "melodic-software/ci-workflows/.github/workflows/run-checks.yml"
     ].allowedInputs,
   );
-  for (const input of [
-    "config-path",
-    "editorconfig",
-    "policy-ratchets",
-    "policy-ratchets-mode",
-    "biome-mode",
-    "ruff-mode",
-    "golangci",
-    "golangci-mode",
-    "knip",
-    "knip-mode",
-    "vulture",
-    "vulture-mode",
-    "ast-grep",
-    "ast-grep-mode",
-  ]) {
-    assert.ok(runChecksInputs.has(input), `run-checks.yml missing allowedInput ${input}`);
-  }
+  assert.deepEqual([...runChecksInputs], ["runner", "filters", "options-json"]);
   assert.ok(BASE_POLICY.approvedHostedRunnerLabels.includes("ubuntu-slim"));
 
   for (const file of CAPABILITY_WORKFLOWS) {
@@ -171,58 +154,91 @@ test("all 16 capability contracts, policy metadata, sorted keys, run-checks inpu
         `melodic-software/ci-workflows/.github/workflows/${file}`
       ];
     assert.ok(contract, `missing contract for ${file}`);
-    assert.ok(contract.allowedInputs.includes("config-path"), `${file} must allow config-path`);
+    if (file === "analyze-telemetry.yml") {
+      assert.ok(contract.allowedInputs.includes("config-path"), `${file} must allow config-path`);
+    } else {
+      assert.ok(contract.allowedInputs.includes("options-json"), `${file} must allow options-json`);
+    }
   }
 
-  for (const file of [
-    "explore.yml",
-    "research.yml",
-    "triage-work-item.yml",
-    "admit-work-items.yml",
-    "implement-work-item.yml",
-  ]) {
-    const allowed = new Set(
+  const expectedContractedInputs = {
+    "admit-work-items.yml": ["runner", "issue-number", "work-item-id", "options-json"],
+    "explore.yml": ["agent-runner", "control-runner", "issue-number", "role", "options-json"],
+    "implement-work-item.yml": [
+      "agent-runner",
+      "control-runner",
+      "issue-number",
+      "role",
+      "options-json",
+    ],
+    "merge-pull-request.yml": [
+      "runner",
+      "pr-number",
+      "head-sha",
+      "pipeline-outcome",
+      "options-json",
+    ],
+    "research.yml": ["agent-runner", "control-runner", "issue-number", "role", "options-json"],
+    "review-pull-request.yml": [
+      "agent-runner",
+      "control-runner",
+      "pr-number",
+      "head-sha",
+      "stage",
+      "role",
+      "config-path",
+      "broker-url",
+      "broker-audience",
+      "options-json",
+    ],
+    "run-agent-stage.yml": ["agent-runner", "control-runner", "stage", "role", "options-json"],
+    "run-checks.yml": ["runner", "filters", "options-json"],
+    "run-mutation-tests.yml": [
+      "agent-runner",
+      "control-runner",
+      "head-sha",
+      "role",
+      "options-json",
+    ],
+    "scan-architecture.yml": ["agent-runner", "control-runner", "role", "options-json"],
+    "simplify-code.yml": [
+      "agent-runner",
+      "control-runner",
+      "pr-number",
+      "base-branch",
+      "role",
+      "options-json",
+    ],
+    "tidy-code.yml": ["agent-runner", "control-runner", "base-branch", "role", "options-json"],
+    "triage-work-item.yml": [
+      "agent-runner",
+      "control-runner",
+      "issue-number",
+      "work-item-id",
+      "role",
+      "options-json",
+    ],
+    "unblock-pull-request.yml": [
+      "agent-runner",
+      "control-runner",
+      "pr-number",
+      "role",
+      "options-json",
+    ],
+    "verify-trigger.yml": ["runner", "allow-schedule", "options-json"],
+  };
+  for (const [file, expected] of Object.entries(expectedContractedInputs)) {
+    const actual =
       BASE_POLICY.approvedReusableWorkflowContracts[
         `melodic-software/ci-workflows/.github/workflows/${file}`
-      ].allowedInputs,
-    );
-    for (const input of ["work-item-id", "targets", "scope", "command-label"]) {
-      assert.ok(allowed.has(input), `${file} must allow ${input}`);
-    }
-  }
-  for (const file of ["simplify-code.yml", "tidy-code.yml"]) {
-    const allowed = new Set(
-      BASE_POLICY.approvedReusableWorkflowContracts[
-        `melodic-software/ci-workflows/.github/workflows/${file}`
-      ].allowedInputs,
-    );
-    for (const input of ["scope", "base-branch", "targets"]) {
-      assert.ok(allowed.has(input), `${file} must allow ${input}`);
-    }
-  }
-  const reviewAllowed = new Set(
-    BASE_POLICY.approvedReusableWorkflowContracts[
-      "melodic-software/ci-workflows/.github/workflows/review-pull-request.yml"
-    ].allowedInputs,
-  );
-  for (const input of ["capability-tier", "effort", "harness"]) {
-    assert.ok(reviewAllowed.has(input), `review-pull-request.yml must allow ${input}`);
+      ].allowedInputs;
+    assert.deepEqual(actual, expected, `${file} allowedInputs must match contracted surface`);
   }
   const stageAllowed = new Set(
     BASE_POLICY.approvedReusableWorkflowContracts[
       "melodic-software/ci-workflows/.github/workflows/run-agent-stage.yml"
     ].allowedInputs,
   );
-  for (const input of [
-    "capability-tier",
-    "harness",
-    "effort",
-    "prompt-file",
-    "json-schema-file",
-    "export-patch",
-  ]) {
-    assert.ok(stageAllowed.has(input), `run-agent-stage.yml must allow ${input}`);
-  }
   assert.ok(!stageAllowed.has("tier"), "run-agent-stage.yml must retire tier input");
   for (const label of [
     "melodic-ubuntu-24.04-x64",
@@ -234,7 +250,7 @@ test("all 16 capability contracts, policy metadata, sorted keys, run-checks inpu
   }
 });
 
-test("capability contracts govern split agent-runner/control-runner, AGENT_CREDENTIAL, sandbox inputs, and traceparent", async () => {
+test("capability contracts govern split agent-runner/control-runner, AGENT_CREDENTIAL, and options-json", async () => {
   assert.deepEqual(
     await auditCapabilityCaller({
       name: "run-agent-stage.yml",
@@ -250,14 +266,16 @@ test("capability contracts govern split agent-runner/control-runner, AGENT_CREDE
         "agent-runner": "melodic-codex-ubuntu-24.04-x64",
         "control-runner": "melodic-ubuntu-24.04-x64",
         stage: "review",
-        "capability-tier": "balanced",
-        harness: "codex-cli",
-        effort: "high",
-        workload: "code-review",
-        preamble: "Review diff strictly.",
-        "plugin-dirs": '["plugins/review"]',
-        "block-outside-reads": true,
-        traceparent: "00-0123456789abcdef0123456789abcdef-1111222233334444-01",
+        "options-json": JSON.stringify({
+          "capability-tier": "balanced",
+          harness: "codex-cli",
+          effort: "high",
+          workload: "code-review",
+          preamble: "Review diff strictly.",
+          "plugin-dirs": ["plugins/review"],
+          "block-outside-reads": true,
+          traceparent: "00-0123456789abcdef0123456789abcdef-1111222233334444-01",
+        }),
       },
       secrets: { AGENT_CREDENTIAL: `\${{ secrets.AGENT_CREDENTIAL }}` },
     }),
@@ -330,7 +348,9 @@ test("capability contracts govern split agent-runner/control-runner, AGENT_CREDE
         "pr-number": "42",
         "head-sha": "a".repeat(40),
         "pipeline-outcome": "pass",
-        traceparent: "00-0123456789abcdef0123456789abcdef-1111222233334444-01",
+        "options-json": JSON.stringify({
+          traceparent: "00-0123456789abcdef0123456789abcdef-1111222233334444-01",
+        }),
       },
     }),
     [],
