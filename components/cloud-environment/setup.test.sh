@@ -492,6 +492,19 @@ assert_exit 'the installed gh extension binary matches the verified source' 0 "$
 assert_eq 'the installed gh extension manifest records owner, tag, and pinned status' \
   $'owner: github\nname: gh-sample\nhost: github.com\ntag: v1.2.3\nispinned: true\npath: '"$ext_tmp/extensions/gh-sample/gh-sample" \
   "$(cat "$ext_tmp/extensions/gh-sample/manifest.yml")"
+printf '#!/usr/bin/env bash\necho ok-v2\n' >"$ext_tmp/sample-bin-v2"
+ext_sha_v2="$(sha256sum "$ext_tmp/sample-bin-v2" | awk '{print $1}')"
+install_pinned_gh_extension_file 'github/gh-sample' '1.2.4' "$ext_tmp/sample-bin-v2" "$ext_sha_v2" "$ext_tmp/extensions"
+rc=$?
+assert_exit 'install_pinned_gh_extension_file atomically upgrades an existing extension' 0 "$rc"
+cmp -s "$ext_tmp/sample-bin-v2" "$ext_tmp/extensions/gh-sample/gh-sample"
+rc=$?
+assert_exit 'upgraded gh extension binary matches new verified source' 0 "$rc"
+assert_eq 'upgraded gh extension manifest records the new tag atomically' \
+  $'owner: github\nname: gh-sample\nhost: github.com\ntag: v1.2.4\nispinned: true\npath: '"$ext_tmp/extensions/gh-sample/gh-sample" \
+  "$(cat "$ext_tmp/extensions/gh-sample/manifest.yml")"
+assert_eq 'atomic extension install leaves no staging or backup directories' '' \
+  "$(find "$ext_tmp/extensions" -maxdepth 1 -name '.gh-sample.*')"
 install_pinned_gh_extension_file 'github/gh-bad' '1.0.0' "$ext_tmp/sample-bin" \
   '0000000000000000000000000000000000000000000000000000000000000000' "$ext_tmp/extensions"
 rc=$?

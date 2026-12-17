@@ -170,24 +170,41 @@ log_retired_inputs() {
 
 install_pinned_gh_extension_file() {
   local repo="$1" version="$2" src="$3" sha256="$4" ext_root="${5:-${XDG_DATA_HOME:-$HOME/.local/share}/gh/extensions}"
-  local owner="${repo%%/*}" name="${repo#*/}" dir bin tmp_bin tmp_manifest
+  local owner="${repo%%/*}" name="${repo#*/}" dir bin stage_dir backup_dir
   [[ -n "$owner" && -n "$name" && "$owner/$name" == "$repo" ]] || return 2
   [[ "$sha256" =~ ^[0-9a-f]{64}$ ]] || return 2
   printf '%s  %s\n' "$sha256" "$src" | sha256sum --check --strict >/dev/null 2>&1 || return 1
   dir="$ext_root/$name"
   bin="$dir/$name"
-  mkdir -p "$dir" || return 1
-  tmp_bin="$bin.install.$$"
-  tmp_manifest="$dir/manifest.yml.install.$$"
-  if cp "$src" "$tmp_bin" && chmod 0755 "$tmp_bin" && mv -f "$tmp_bin" "$bin"; then
-    if printf 'owner: %s\nname: %s\nhost: github.com\ntag: v%s\nispinned: true\npath: %s\n' \
-      "$owner" "$name" "$version" "$bin" >"$tmp_manifest" &&
-      mv -f "$tmp_manifest" "$dir/manifest.yml"; then
-      return 0
-    fi
+  mkdir -p "$ext_root" || return 1
+  stage_dir="$(mktemp -d "$ext_root/.$name.install.XXXXXX")" || return 1
+  if ! cp "$src" "$stage_dir/$name" ||
+    ! chmod 0755 "$stage_dir/$name" ||
+    ! printf 'owner: %s\nname: %s\nhost: github.com\ntag: v%s\nispinned: true\npath: %s\n' \
+      "$owner" "$name" "$version" "$bin" >"$stage_dir/manifest.yml"; then
+    rm -rf "$stage_dir" 2>/dev/null
+    return 1
   fi
-  rm -f "$tmp_bin" "$tmp_manifest" 2>/dev/null
-  return 1
+  if [[ -e "$dir" ]]; then
+    backup_dir="$ext_root/.$name.prev.$$"
+    rm -rf "$backup_dir" 2>/dev/null
+    if ! mv "$dir" "$backup_dir"; then
+      rm -rf "$stage_dir" 2>/dev/null
+      return 1
+    fi
+    if ! mv "$stage_dir" "$dir"; then
+      mv "$backup_dir" "$dir" 2>/dev/null || true
+      rm -rf "$stage_dir" 2>/dev/null
+      return 1
+    fi
+    rm -rf "$backup_dir" 2>/dev/null
+    return 0
+  fi
+  if ! mv "$stage_dir" "$dir"; then
+    rm -rf "$stage_dir" 2>/dev/null
+    return 1
+  fi
+  return 0
 }
 
 if [[ "${MELODIC_SETUP_LIBONLY:-}" == 1 ]]; then
