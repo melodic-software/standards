@@ -173,10 +173,7 @@ export function privilegedHostedRequirement(
   job,
   target,
   policy,
-  localCall,
-  grant,
-  grantUsage,
-  { file, actionsLock } = {},
+  { localCall, grant, grantUsage, file, actionsLock } = {},
 ) {
   const reusable = reusableWorkflowStatus(job, policy, workflow);
   const reviewedCallerPermissions =

@@ -47,7 +47,7 @@ jobs:
         with:
           client-id: ${{ secrets.STANDARDS_SYNC_APP_CLIENT_ID }}
           private-key: ${{ secrets.STANDARDS_SYNC_APP_PRIVATE_KEY }}
-          owner: melodic-software # zizmor: ignore[github-app] whole-installation scope is the set being listed; the token reads metadata only
+          owner: melodic-software
           permission-metadata: read
 
       - name: Report the missing App credential

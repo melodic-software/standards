@@ -68,7 +68,7 @@ jobs:
         with:
           client-id: ${{ secrets.STANDARDS_SYNC_APP_CLIENT_ID }}
           private-key: ${{ secrets.STANDARDS_SYNC_APP_PRIVATE_KEY }}
-          owner: melodic-software # zizmor: ignore[github-app] read-only contents over the installation; the scan reads gate callers fleet-wide
+          owner: melodic-software
           permission-contents: read
 
       - name: Report the missing App credential

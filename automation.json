@@ -17,6 +17,18 @@
     "languages": ["shell", "javascript", "markdown", "yaml"],
     "affectedTestCommand": "npm run test:repo-contracts && npm run lint:repo-contracts && npm run lint:context-budget && npm run lint:md",
     "ratchets": {
+      "mode": "enforcing",
+      "maxInlineRunLines": 3,
+      "maxInlineScriptLines": 3,
+      "maxIfOperators": 4,
+      "banEnvScripts": "error",
+      "zeroWorkflowComments": "error",
+      "maxWorkflowLines": 500,
+      "maxWorkflowInputs": 7,
+      "maxActionInputs": 7,
+      "requireJobTimeout": "error",
+      "requireShaPins": "error",
+      "banLegacyGithubJs": "error",
       "contextBudgetsKb": {
         "AGENTS.md": 1,
         "CLAUDE.md": 1

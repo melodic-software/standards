@@ -36,16 +36,13 @@ function selectPrivilegedHostedRequirement({
   );
   let publicationRequirement;
   for (const [index, candidate] of targetsToCheck.entries()) {
-    const requirement = privilegedHostedRequirement(
-      workflow,
-      job,
-      candidate,
-      policy,
+    const requirement = privilegedHostedRequirement(workflow, job, candidate, policy, {
       localCall,
       grant,
-      index === 0 ? grantUsage : undefined,
-      { file, actionsLock },
-    );
+      grantUsage: index === 0 ? grantUsage : undefined,
+      file,
+      actionsLock,
+    });
     if (requirement === undefined) {
       continue;
     }

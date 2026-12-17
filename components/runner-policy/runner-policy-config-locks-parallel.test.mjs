@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { mkdir, mkdtemp, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -86,32 +87,37 @@ test("missing .github/runner-policy.json fails closed without public visibility 
   );
 });
 
-test("dangling .github/runner-policy.json symlink fails closed even with public visibility evidence", async (context) => {
-  const root = await mkdtemp(path.join(tmpdir(), "runner-policy-dangling-symlink-"));
-  temporaryRoots.push(root);
-  await mkdir(path.join(root, ".github", "workflows"), { recursive: true });
-  await writeFile(path.join(root, ".github", "workflows", "ci.yml"), HOSTED_WORKFLOW);
-
+function supportsSymlinks() {
+  const probe = mkdtempSync(path.join(tmpdir(), "symlink-probe-"));
   try {
+    symlinkSync("target", path.join(probe, "link"), "file");
+    return true;
+  } catch {
+    return false;
+  } finally {
+    rmSync(probe, { recursive: true, force: true });
+  }
+}
+
+if (supportsSymlinks()) {
+  test("dangling .github/runner-policy.json symlink fails closed even with public visibility evidence", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "runner-policy-dangling-symlink-"));
+    temporaryRoots.push(root);
+    await mkdir(path.join(root, ".github", "workflows"), { recursive: true });
+    await writeFile(path.join(root, ".github", "workflows", "ci.yml"), HOSTED_WORKFLOW);
     await symlink(
       path.join(root, ".github", "does-not-exist.json"),
       path.join(root, ".github", "runner-policy.json"),
       "file",
     );
-  } catch (error) {
-    if (new Set(["EPERM", "EACCES", "ENOTSUP"]).has(error.code)) {
-      context.skip(`symlink creation unavailable: ${error.code}`);
-      return;
-    }
-    throw error;
-  }
-  await assert.rejects(
-    () => auditRepository({ root, repositoryVisibility: "public" }),
-    (error) =>
-      error instanceof ConfigurationError &&
-      /repository runner config could not be read/u.test(error.message),
-  );
-});
+    await assert.rejects(
+      () => auditRepository({ root, repositoryVisibility: "public" }),
+      (error) =>
+        error instanceof ConfigurationError &&
+        /repository runner config could not be read/u.test(error.message),
+    );
+  });
+}
 
 test("parallel step blocks are recursively inspected for credentials, credential actions, and pin provenance", async () => {
   const cleanReadOnly = await repository({

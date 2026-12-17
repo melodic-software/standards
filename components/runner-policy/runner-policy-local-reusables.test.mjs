@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 
@@ -541,40 +543,46 @@ jobs:
   assert.ok(findings.filter(({ message }) => /recursion cycle/.test(message)).length >= 2);
 });
 
-test("repository-local reusable workflow symlinks are rejected", async (context) => {
-  const root = await repository({
-    exceptions: {
-      ".github/workflows/real.yml#test": {
-        reason: "docker-socket",
-        justification: "The real fixture workflow remains hosted.",
+function supportsSymlinks() {
+  const probe = mkdtempSync(path.join(tmpdir(), "symlink-probe-"));
+  try {
+    symlinkSync("target", path.join(probe, "link"), "file");
+    return true;
+  } catch {
+    return false;
+  } finally {
+    rmSync(probe, { recursive: true, force: true });
+  }
+}
+
+if (supportsSymlinks()) {
+  test("repository-local reusable workflow symlinks are rejected", async () => {
+    const root = await repository({
+      exceptions: {
+        ".github/workflows/real.yml#test": {
+          reason: "docker-socket",
+          justification: "The real fixture workflow remains hosted.",
+        },
       },
-    },
-    workflows: {
-      "ci.yml": `jobs:
+      workflows: {
+        "ci.yml": `jobs:
   call:
     uses: ./.github/workflows/link.yml
 `,
-      "real.yml": `on:
+        "real.yml": `on:
   workflow_call:
 jobs:
   test:
     runs-on: ubuntu-24.04
     steps: []
 `,
-    },
-  });
-  try {
+      },
+    });
     await symlink("real.yml", path.join(root, ".github", "workflows", "link.yml"), "file");
-  } catch (error) {
-    if (new Set(["EPERM", "EACCES", "ENOTSUP"]).has(error.code)) {
-      context.skip(`symlink creation unavailable: ${error.code}`);
-      return;
-    }
-    throw error;
-  }
-  const findings = await audit(root);
-  assert.ok(findings.some(({ message }) => /symlink|regular workflow file/.test(message)));
-});
+    const findings = await audit(root);
+    assert.ok(findings.some(({ message }) => /symlink|regular workflow file/.test(message)));
+  });
+}
 
 test("hosted-only reusable contract rejects an alternate secret expression", async () => {
   const root = await repository({
