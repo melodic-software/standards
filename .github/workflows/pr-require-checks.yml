@@ -11,7 +11,7 @@ permissions:
 
 concurrency:
   group: >-
-    ${{ (github.event.pull_request.head.repo.full_name == github.repository && (github.event.action == 'labeled' || github.event.action == 'unlabeled' || (github.event.action == 'edited' && !github.event.changes.base)))
+    ${{ (github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null)))
     && format('ci-contract-{0}-{1}', github.event.pull_request.number, github.run_id)
     || format('{0}-{1}', github.workflow, github.event.pull_request.number || github.run_id) }}
   cancel-in-progress: true
@@ -19,7 +19,7 @@ concurrency:
 jobs:
   pr-run-checks:
     name: PR Run Checks
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (github.event.action == 'labeled' || github.event.action == 'unlabeled' || (github.event.action == 'edited' && !github.event.changes.base))) }}
+    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) }}
     permissions:
       contents: read
       pull-requests: read
@@ -125,7 +125,7 @@ jobs:
 
   pr-audit-workflows:
     name: PR Audit Workflows
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (github.event.action == 'labeled' || github.event.action == 'unlabeled' || (github.event.action == 'edited' && !github.event.changes.base))) }}
+    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) }}
     permissions:
       contents: read
     uses: melodic-software/ci-workflows/.github/workflows/pr-audit-workflows.yml@main

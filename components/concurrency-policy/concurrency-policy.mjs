@@ -36,14 +36,16 @@ const CANONICAL_GROUP =
   /^\$\{\{\s*github\.workflow\s*\}\}-\$\{\{\s*github\.event\.pull_request\.number\s*\|\|\s*github\.run_id\s*\}\}$/u;
 const CANONICAL_GROUP_TEXT = `\${{ github.workflow }}-\${{ github.event.pull_request.number || github.run_id }}`;
 
+const CONTRACT_ONLY_PREDICATE_COMPACT_TEXT = `github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))`;
 const CONTRACT_ONLY_PREDICATE_BOOLEAN_TEXT = `github.event.pull_request.head.repo.full_name == github.repository && (github.event.action == 'labeled' || github.event.action == 'unlabeled' || (github.event.action == 'edited' && !github.event.changes.base))`;
 const CONTRACT_ONLY_PREDICATE_LEGACY_TEXT = `github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))`;
 const CONTRACT_ONLY_PREDICATES = [
+  CONTRACT_ONLY_PREDICATE_COMPACT_TEXT,
   CONTRACT_ONLY_PREDICATE_BOOLEAN_TEXT,
   CONTRACT_ONLY_PREDICATE_LEGACY_TEXT,
 ];
 
-const CONTRACT_ONLY_CANCEL_TEXT = `\${{ !(${CONTRACT_ONLY_PREDICATE_BOOLEAN_TEXT}) }}`;
+const CONTRACT_ONLY_CANCEL_TEXT = `\${{ !(${CONTRACT_ONLY_PREDICATE_COMPACT_TEXT}) }}`;
 const ACCEPTED_CONTRACT_ONLY_CANCELS = new Set(
   CONTRACT_ONLY_PREDICATES.map((predicate) => `\${{ !(${predicate}) }}`),
 );

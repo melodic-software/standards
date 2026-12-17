@@ -185,15 +185,16 @@ test("the branched group pairs with either accepted cancel-in-progress value", a
   }
 });
 
-test("the clean boolean branched group without fromJSON passes with either fallback", async () => {
-  for (const fallback of ["github.ref", "github.run_id"]) {
-    const findings = await auditCi(
-      branchedSingleLine(fallback, CONTRACT_BRANCH, BOOLEAN_PREDICATE),
-    );
-    assert.deepEqual(rules(findings), []);
-    assert.deepEqual(fallbacks(findings), [
-      `.github/workflows/ci.yml:concurrency-group-fallback:${fallback}`,
-    ]);
+test("the clean boolean and compact 4-op branched groups without fromJSON pass with either fallback", async () => {
+  const compactPredicate = `github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))`;
+  for (const predicate of [BOOLEAN_PREDICATE, compactPredicate]) {
+    for (const fallback of ["github.ref", "github.run_id"]) {
+      const findings = await auditCi(branchedSingleLine(fallback, CONTRACT_BRANCH, predicate));
+      assert.deepEqual(rules(findings), []);
+      assert.deepEqual(fallbacks(findings), [
+        `.github/workflows/ci.yml:concurrency-group-fallback:${fallback}`,
+      ]);
+    }
   }
 });
 
