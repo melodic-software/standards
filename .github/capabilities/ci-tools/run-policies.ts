@@ -100,6 +100,30 @@ function runNamingLintSummary(): number {
   return res.status ?? 1;
 }
 
+function runRepoHygieneTests(): void {
+  run("bash", [
+    "harness/shell/run-tests.sh",
+    "components/editorconfig-checker/editorconfig-checker.test.sh",
+    "components/gitleaks/gitleaks.test.sh",
+    "components/typos/typos.test.sh",
+    "components/path-detection/machine-path-patterns.test.sh",
+    "components/comment-hygiene/comment-hygiene.test.sh",
+    "components/code-review-rules/code-review-rules.test.sh",
+  ]);
+}
+
+function runCloudTests(): void {
+  run("bash", [
+    "harness/shell/run-tests.sh",
+    "components/cloud-environment/setup.test.sh",
+    "components/cloud-environment/vault-exec.test.sh",
+    "components/cloud-environment/pages-publish.test.sh",
+    "components/cloud-environment/rendered-views-sync.test.sh",
+    "components/cloud-bootstrap/cloud-bootstrap.test.sh",
+    ".cursor/install.test.sh",
+  ]);
+}
+
 const subcommand = process.argv[2] ?? "";
 if (subcommand === "install-deps") {
   installPolicyDeps();
@@ -109,6 +133,10 @@ if (subcommand === "install-deps") {
   runMaxFileLines();
 } else if (subcommand === "naming-lint") {
   process.exitCode = runNamingLintSummary();
+} else if (subcommand === "repo-hygiene") {
+  runRepoHygieneTests();
+} else if (subcommand === "cloud") {
+  runCloudTests();
 } else {
   throw new Error(`Unknown subcommand '${subcommand}'`);
 }

@@ -170,21 +170,13 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Cloud contract tests (environment + bootstrap)
-        if: ${{ !cancelled() }}
-        run: >-
-          bash harness/shell/run-tests.sh
-          components/cloud-environment/setup.test.sh
-          components/cloud-environment/vault-exec.test.sh
-          components/cloud-environment/pages-publish.test.sh
-          components/cloud-environment/rendered-views-sync.test.sh
-          components/cloud-bootstrap/cloud-bootstrap.test.sh
-          .cursor/install.test.sh
       - name: Set up Node
-        if: ${{ !cancelled() }}
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
+      - name: Cloud contract tests (environment + bootstrap)
+        if: ${{ !cancelled() }}
+        run: node .github/capabilities/ci-tools/run-policies.ts cloud
       - name: MCP launcher --vault tests
         if: ${{ !cancelled() }}
         run: node --test components/mcp-launcher/launcher.test.mjs
