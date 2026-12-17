@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -uo pipefail
+shopt -s inherit_errexit
 root="$(git rev-parse --show-toplevel)"
 # shellcheck source=harness/shell/lib.sh
 source "$root/harness/shell/lib.sh"
@@ -8,6 +9,7 @@ cd "$root" || exit 1
 
 # shellcheck source=.cursor/install.sh
 CURSOR_INSTALL_LIBONLY=1 source "$root/.cursor/install.sh"
+set +e
 
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
@@ -63,7 +65,7 @@ parse_ci_action_ref() {
       print parts[n]
       exit
     }
-  ' "$root/.github/workflows/pr-require-checks.yml"
+  ' "$root/.github/workflows/pr-require-checks.yml" "$root/.github/workflows/_pr-language-checks.yml"
 }
 
 parse_action_defaults() {
@@ -80,10 +82,12 @@ parse_action_defaults() {
 
 parse_ci_shellcheck_inline() {
   awk '
-    $1 ~ /^ver=/ { split($1, a, "="); ver = a[2] }
-    $1 ~ /^sha=/ { split($1, a, "="); sha = a[2] }
+    /shellcheck: \{/ { in_sc = 1; next }
+    in_sc && /version:/ { gsub(/[^0-9.]/, "", $2); ver = $2 }
+    in_sc && /^[[:space:]]*"[0-9a-f]{64}"/ { gsub(/[^0-9a-f]/, "", $1); sha = $1 }
+    in_sc && /sha256:[[:space:]]*"[0-9a-f]{64}"/ { gsub(/[^0-9a-f]/, "", $2); sha = $2 }
     ver != "" && sha != "" { print ver, sha; exit }
-  ' "$root/.github/workflows/pr-require-checks.yml"
+  ' "$root/.github/capabilities/ci-tools/install-tool.ts"
 }
 
 for engine in shellcheck typos gitleaks editorconfig-checker; do

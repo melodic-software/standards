@@ -9,23 +9,17 @@ on:
 permissions:
   contents: read
 
-# A new run cancels any pending run in its group whatever `cancel-in-progress` says:
-# https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency
 concurrency:
   group: >-
-    ${{ (github.event.pull_request.head.repo.full_name == github.repository &&
-    (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) ||
-    (github.event.action == 'edited' && !github.event.changes.base)))
+    ${{ (github.event.pull_request.head.repo.full_name == github.repository && (github.event.action == 'labeled' || github.event.action == 'unlabeled' || (github.event.action == 'edited' && !github.event.changes.base)))
     && format('ci-contract-{0}-{1}', github.event.pull_request.number, github.run_id)
     || format('{0}-{1}', github.workflow, github.event.pull_request.number || github.run_id) }}
   cancel-in-progress: true
 
 jobs:
-  # Each job repeats the gate: a skipped `needs` does not skip an `always()` job:
-  # https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idneeds
   pr-run-checks:
     name: PR Run Checks
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) }}
+    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (github.event.action == 'labeled' || github.event.action == 'unlabeled' || (github.event.action == 'edited' && !github.event.changes.base))) }}
     permissions:
       contents: read
       pull-requests: read
@@ -63,6 +57,7 @@ jobs:
       filters: |
         lefthook:
           .github/workflows/pr-require-checks.yml
+          .github/workflows/_pr-language-checks.yml
           harness/shell/**
           .node-version
           package.json
@@ -74,6 +69,7 @@ jobs:
           .shellcheckrc
         python:
           .github/workflows/pr-require-checks.yml
+          .github/workflows/_pr-language-checks.yml
           harness/shell/**
           ruff.toml
           .gitignore
@@ -85,6 +81,7 @@ jobs:
           **/pyproject.toml
         dotnet:
           .github/workflows/pr-require-checks.yml
+          .github/workflows/_pr-language-checks.yml
           harness/shell/**
           .editorconfig
           .gitattributes
@@ -97,6 +94,7 @@ jobs:
           NuGet.Config
         go:
           .github/workflows/pr-require-checks.yml
+          .github/workflows/_pr-language-checks.yml
           harness/shell/**
           .golangci.yml
           .gitattributes
@@ -104,758 +102,37 @@ jobs:
           go.work.sum
           components/go-analysis/**
 
-  check-shell:
-    name: Check Shell
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) }}
-    permissions:
-      contents: read
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - name: Check out
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Lint shell
-        if: ${{ !cancelled() }}
-        uses: melodic-software/ci-workflows/.github/actions/shellcheck@main
-        with:
-          rcfile: .shellcheckrc
-          exclude: components/shellcheck/fixtures/bad
-      - name: Install ShellCheck 0.11.0
-        if: ${{ !cancelled() }}
-        run: |
-          set -euo pipefail
-          ver=0.11.0
-          sha=b7af85e41cc99489dcc21d66c6d5f3685138f06d34651e6d34b42ec6d54fe6f6
-          url="https://github.com/koalaman/shellcheck/releases/download/v${ver}/shellcheck-v${ver}.linux.x86_64.tar.gz"
-          curl -fsSL "$url" -o shellcheck.tar.gz
-          echo "${sha}  shellcheck.tar.gz" | sha256sum -c -
-          tar -xzf shellcheck.tar.gz "shellcheck-v${ver}/shellcheck"
-          sudo install "shellcheck-v${ver}/shellcheck" /usr/local/bin/shellcheck
-          rm -rf shellcheck.tar.gz "shellcheck-v${ver}"
-          shellcheck --version
-      - name: ShellCheck contract test
-        if: ${{ !cancelled() }}
-        run: bash harness/shell/run-tests.sh components/shellcheck/shellcheck.test.sh
-      - name: Harness and zizmor issue-filing self-tests
-        if: ${{ !cancelled() }}
-        run: bash harness/shell/run-tests.sh harness/shell/lib.test.sh components/zizmor/file-issues.test.sh
-
-  check-markdown-and-links:
-    name: Check Markdown And Links
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) }}
-    permissions:
-      contents: read
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - name: Check out
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Lint markdown
-        if: ${{ !cancelled() }}
-        uses: melodic-software/ci-workflows/.github/actions/markdownlint@main
-        with:
-          config: .markdownlint-cli2.jsonc
-          globs: "**/*.md !components/**/fixtures/bad/**"
-      - name: Set up Node
-        if: ${{ !cancelled() }}
-        uses: actions/setup-node@v7
-        with:
-          node-version-file: .node-version
-          cache: npm
-      - name: Install pinned dependencies
-        if: ${{ !cancelled() }}
-        run: npm ci --no-audit --no-fund
-      - name: Markdownlint contract test
-        if: ${{ !cancelled() }}
-        run: bash harness/shell/run-tests.sh components/markdownlint/markdownlint.test.sh
-      - name: Markdownlint home contract test
-        if: ${{ !cancelled() }}
-        run: bash harness/shell/run-tests.sh components/markdownlint/markdownlint-home.test.sh
-      - name: Check links (offline)
-        if: ${{ !cancelled() }}
-        uses: melodic-software/ci-workflows/.github/actions/lychee-offline@main
-        with:
-          config: lychee.toml
-          exclude: "components/[^/]+/fixtures/bad"
-      - name: Install lychee 0.24.2
-        if: ${{ !cancelled() }}
-        run: |
-          set -euo pipefail
-          ver=0.24.2
-          sha=1f4e0ef7f6554a6ed33dd7ac144fb2e1bbed98598e7af973042fc5cd43951c9a
-          asset=lychee-x86_64-unknown-linux-gnu
-          url="https://github.com/lycheeverse/lychee/releases/download/lychee-v${ver}/${asset}.tar.gz"
-          curl -fsSL "$url" -o lychee.tar.gz
-          echo "${sha}  lychee.tar.gz" | sha256sum -c -
-          tar -xzf lychee.tar.gz --strip-components=1 "${asset}/lychee"
-          sudo install lychee /usr/local/bin/lychee
-          rm -f lychee.tar.gz lychee
-          lychee --version
-      - name: Lychee contract test
-        if: ${{ !cancelled() }}
-        run: bash harness/shell/run-tests.sh components/lychee/lychee.test.sh
-      - name: Private-repo inventory contract test
-        if: ${{ !cancelled() }}
-        run: bash harness/shell/run-tests.sh components/lychee/private-repo-inventory.test.sh
-      - name: Private-repo inventory agrees with public visibility
-        if: ${{ !cancelled() }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: bash components/lychee/private-repo-inventory.sh check --config lychee.toml
-
-  check-repo-hygiene:
-    name: Check Repo Hygiene
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) }}
-    permissions:
-      contents: read
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - name: Check out
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Self-lint repository (installs ec, excludes intentionally-bad fixtures)
-        if: ${{ !cancelled() }}
-        uses: melodic-software/ci-workflows/.github/actions/editorconfig-checker@main
-        with:
-          config: .editorconfig-checker.json
-          exclude: "components/[^/]+/fixtures/bad/"
-      - name: EditorConfig checker contract test
-        if: ${{ !cancelled() }}
-        run: bash harness/shell/run-tests.sh components/editorconfig-checker/editorconfig-checker.test.sh
-      - name: Scan repository for secrets (installs gitleaks)
-        if: ${{ !cancelled() }}
-        uses: melodic-software/ci-workflows/.github/actions/gitleaks@main
-        with:
-          config: .gitleaks.toml
-      - name: Gitleaks contract test
-        if: ${{ !cancelled() }}
-        run: bash harness/shell/run-tests.sh components/gitleaks/gitleaks.test.sh
-      - name: Spell-check repository (installs typos, excludes intentionally-bad fixtures)
-        if: ${{ !cancelled() }}
-        uses: melodic-software/ci-workflows/.github/actions/typos@main
-        with:
-          config: _typos.toml
-          exclude: "components/*/fixtures/bad/"
-      - name: Typos contract test
-        if: ${{ !cancelled() }}
-        run: bash harness/shell/run-tests.sh components/typos/typos.test.sh
-      - name: Path-detection contract test
-        if: ${{ !cancelled() }}
-        run: bash harness/shell/run-tests.sh components/path-detection/machine-path-patterns.test.sh
-      - name: Comment-hygiene contract test
-        if: ${{ !cancelled() }}
-        run: bash harness/shell/run-tests.sh components/comment-hygiene/comment-hygiene.test.sh
-      - name: Test the `Code Review Rules` contract
-        if: ${{ !cancelled() }}
-        run: bash harness/shell/run-tests.sh components/code-review-rules/code-review-rules.test.sh
-      - name: This repository's AGENTS.md carries the section
-        if: ${{ !cancelled() }}
-        run: bash components/code-review-rules/code-review-rules.sh file
-
-  check-powershell:
-    name: Check PowerShell
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) }}
-    permissions:
-      contents: read
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - name: Check out
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Analyze PowerShell
-        if: ${{ !cancelled() }}
-        uses: melodic-software/ci-workflows/.github/actions/psscriptanalyzer@main
-        with:
-          settings: PSScriptAnalyzerSettings.psd1
-      - name: Ensure PSScriptAnalyzer 1.25.0
-        if: ${{ !cancelled() }}
-        shell: pwsh
-        run: |
-          $required = '1.25.0'
-          $have = Get-Module -ListAvailable PSScriptAnalyzer |
-              Where-Object { $_.Version -eq [version]$required }
-          if (-not $have) {
-              try {
-                  Install-Module PSScriptAnalyzer -RequiredVersion $required -Scope CurrentUser -Force -SkipPublisherCheck -ErrorAction Stop
-              } catch {
-                  Install-PSResource PSScriptAnalyzer -Version $required -Scope CurrentUser -TrustRepository -Reinstall -ErrorAction Stop
-              }
-          }
-          Import-Module PSScriptAnalyzer -RequiredVersion $required -ErrorAction Stop
-          Write-Output "PSScriptAnalyzer $((Get-Module PSScriptAnalyzer).Version) on pwsh $($PSVersionTable.PSVersion)"
-      - name: PSScriptAnalyzer contract test
-        if: ${{ !cancelled() }}
-        run: bash harness/shell/run-tests.sh components/psscriptanalyzer/psscriptanalyzer.test.sh
-
-  test-lefthook:
-    name: Test Lefthook
+  check-languages:
+    name: Check Languages
     needs: pr-run-checks
-    if: ${{ !cancelled() && !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) && (github.event_name == 'push' || fromJSON(needs.pr-run-checks.outputs.results || '{}')['lefthook'] != 'false') }}
+    if: ${{ !cancelled() && needs.pr-run-checks.result == 'success' }}
     permissions:
       contents: read
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - name: Check out
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Set up Node
-        if: ${{ !cancelled() }}
-        uses: actions/setup-node@v7
-        with:
-          node-version-file: .node-version
-          cache: npm
-      - name: Install pinned dependencies
-        if: ${{ !cancelled() }}
-        run: npm ci --no-audit --no-fund
-      - name: Put npm bin on PATH
-        if: ${{ !cancelled() }}
-        run: echo "$PWD/node_modules/.bin" >> "$GITHUB_PATH"
-      - name: Install ShellCheck 0.11.0
-        if: ${{ !cancelled() }}
-        run: |
-          set -euo pipefail
-          ver=0.11.0
-          sha=b7af85e41cc99489dcc21d66c6d5f3685138f06d34651e6d34b42ec6d54fe6f6
-          url="https://github.com/koalaman/shellcheck/releases/download/v${ver}/shellcheck-v${ver}.linux.x86_64.tar.gz"
-          curl -fsSL "$url" -o shellcheck.tar.gz
-          echo "${sha}  shellcheck.tar.gz" | sha256sum -c -
-          tar -xzf shellcheck.tar.gz "shellcheck-v${ver}/shellcheck"
-          sudo install "shellcheck-v${ver}/shellcheck" /usr/local/bin/shellcheck
-          rm -rf shellcheck.tar.gz "shellcheck-v${ver}"
-          shellcheck --version
-      - name: Validate the root hook config
-        if: ${{ !cancelled() }}
-        run: lefthook validate
-      - name: Lefthook SRP remotes contract test
-        if: ${{ !cancelled() }}
-        run: bash harness/shell/run-tests.sh components/lefthook/lefthook-srp.test.sh
-      - name: Ensure PSScriptAnalyzer 1.25.0
-        if: ${{ !cancelled() }}
-        shell: pwsh
-        run: |
-          $required = '1.25.0'
-          $have = Get-Module -ListAvailable PSScriptAnalyzer |
-              Where-Object { $_.Version -eq [version]$required }
-          if (-not $have) {
-              try {
-                  Install-Module PSScriptAnalyzer -RequiredVersion $required -Scope CurrentUser -Force -SkipPublisherCheck -ErrorAction Stop
-              } catch {
-                  Install-PSResource PSScriptAnalyzer -Version $required -Scope CurrentUser -TrustRepository -Reinstall -ErrorAction Stop
-              }
-          }
-          Import-Module PSScriptAnalyzer -RequiredVersion $required -ErrorAction Stop
-          Write-Output "PSScriptAnalyzer $((Get-Module PSScriptAnalyzer).Version) on pwsh $($PSVersionTable.PSVersion)"
-      - name: PSScriptAnalyzer staged-adapter regression
-        if: ${{ !cancelled() }}
-        shell: pwsh
-        run: ./components/psscriptanalyzer/psscriptanalyzer-staged.test.ps1
-
-  check-python:
-    name: Check Python
-    needs: pr-run-checks
-    if: ${{ !cancelled() && !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) && (github.event_name == 'push' || fromJSON(needs.pr-run-checks.outputs.results || '{}')['python'] != 'false') }}
-    permissions:
-      contents: read
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    env:
-      RUFF_VERSION: 0.15.14
-    steps:
-      - name: Check out
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Lint and format-check Python
-        if: ${{ !cancelled() }}
-        uses: melodic-software/ci-workflows/.github/actions/ruff@main
-        with:
-          config: ruff.toml
-      - name: Set up uv
-        if: ${{ !cancelled() }}
-        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          python-version: "3.14"
-      - name: Install ruff
-        if: ${{ !cancelled() }}
-        run: |
-          uv tool install --force "ruff==${RUFF_VERSION}"
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-      - name: Verify toolchain
-        if: ${{ !cancelled() }}
-        run: ruff --version
-      - name: Ruff contract test
-        if: ${{ !cancelled() }}
-        run: bash harness/shell/run-tests.sh components/ruff/ruff.test.sh
-
-  check-typescript:
-    name: Check TypeScript
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) }}
-    permissions:
-      contents: read
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    env:
-      BIOME_VERSION: 2.6.11
-      TYPESCRIPT_VERSION: 6.0.3
-    steps:
-      - name: Check out
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Lint and format-check JS/TS
-        if: ${{ !cancelled() }}
-        uses: melodic-software/ci-workflows/.github/actions/biome@main
-        with:
-          config: biome.jsonc
-      - name: Set up Node
-        if: ${{ !cancelled() }}
-        uses: actions/setup-node@v7
-        with:
-          node-version-file: .node-version
-      - name: Test tsconfig contract on TypeScript 5.9.3
-        if: ${{ !cancelled() }}
-        run: npm install --global typescript@5.9.3 && test "$(tsc --version)" = "Version 5.9.3" && bash harness/shell/run-tests.sh components/tsconfig/tsconfig.test.sh # zizmor: ignore[adhoc-packages] exact-pinned toolchain installed on PATH so the tsconfig contract test can drive tsc directly
-      - name: Test tsconfig contract on TypeScript 6.0.3
-        if: ${{ !cancelled() }}
-        run: npm install --global typescript@6.0.3 && test "$(tsc --version)" = "Version 6.0.3" && bash harness/shell/run-tests.sh components/tsconfig/tsconfig.test.sh # zizmor: ignore[adhoc-packages] exact-pinned toolchain installed on PATH so the tsconfig contract test can drive tsc directly
-      - name: Test tsconfig contract on TypeScript 7.0.2
-        if: ${{ !cancelled() }}
-        run: npm install --global typescript@7.0.2 && test "$(tsc --version)" = "Version 7.0.2" && bash harness/shell/run-tests.sh components/tsconfig/tsconfig.test.sh # zizmor: ignore[adhoc-packages] exact-pinned toolchain installed on PATH so the tsconfig contract test can drive tsc directly
-      - name: Install biome and tsc
-        if: ${{ !cancelled() }}
-        run: npm install -g "@biomejs/biome@${BIOME_VERSION}" "typescript@${TYPESCRIPT_VERSION}" # zizmor: ignore[adhoc-packages] exact-pinned tools installed on PATH so the biome/tsconfig contract tests can assert rule codes directly
-      - name: Verify toolchain
-        if: ${{ !cancelled() }}
-        run: |
-          biome --version
-          tsc --version
-      - name: Biome contract test
-        if: ${{ !cancelled() }}
-        run: bash harness/shell/run-tests.sh components/biome/biome.test.sh
-      - name: TypeScript config contract test
-        if: ${{ !cancelled() }}
-        run: bash harness/shell/run-tests.sh components/tsconfig/tsconfig.test.sh
-
-  check-dotnet:
-    name: Check .NET
-    needs: pr-run-checks
-    if: ${{ !cancelled() && !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) && (github.event_name == 'push' || fromJSON(needs.pr-run-checks.outputs.results || '{}')['dotnet'] != 'false') }}
-    permissions:
-      contents: read
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    env:
-      DOTNET_INSTALL_DIR: ~/.dotnet
-      DOTNET_VERSION: 11.0.100
-    steps:
-      - name: Check out
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Set up .NET
-        if: ${{ !cancelled() }}
-        uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: ${{ env.DOTNET_VERSION }}
-      - name: Verify toolchain
-        if: ${{ !cancelled() }}
-        run: dotnet --version
-      - name: .NET analysis contract test
-        if: ${{ !cancelled() }}
-        run: bash harness/shell/run-tests.sh components/dotnet-analysis/dotnet-analysis.test.sh
-      - name: Build .NET (analyzers + code-style as errors)
-        if: ${{ !cancelled() }}
-        uses: melodic-software/ci-workflows/.github/actions/dotnet-build@main
-        with:
-          dotnet-version: ${{ env.DOTNET_VERSION }}
-          project: components/dotnet-analysis/fixtures/good/good.csproj
-      - name: Verify .NET whitespace
-        if: ${{ !cancelled() }}
-        uses: melodic-software/ci-workflows/.github/actions/dotnet-format@main
-        with:
-          dotnet-version: ${{ env.DOTNET_VERSION }}
-          project: components/dotnet-analysis/fixtures/good/good.csproj
-
-  check-go:
-    name: Check Go
-    needs: pr-run-checks
-    if: ${{ !cancelled() && !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) && (github.event_name == 'push' || fromJSON(needs.pr-run-checks.outputs.results || '{}')['go'] != 'false') }}
-    permissions:
-      contents: read
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    env:
-      GO_VERSION: 1.26.5
-      GOLANGCI_LINT_VERSION: 2.12.2
-      GOLANGCI_LINT_SHA256: 8df580d2670fed8fa984aac0507099af8df275e665215f5c7a2ae3943893a553
-    steps:
-      - name: Check out
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Set up Go
-        if: ${{ !cancelled() }}
-        uses: actions/setup-go@v7
-        with:
-          go-version: ${{ env.GO_VERSION }}
-          cache: false
-      - name: Install golangci-lint from the official release
-        if: ${{ !cancelled() }}
-        run: |
-          set -euo pipefail
-          archive="golangci-lint-${GOLANGCI_LINT_VERSION}-linux-amd64.tar.gz"
-          url="https://github.com/golangci/golangci-lint/releases/download/v${GOLANGCI_LINT_VERSION}/${archive}"
-          curl -q --fail --silent --show-error --location \
-            --proto '=https' --proto-redir '=https' \
-            --connect-timeout 10 --max-time 120 \
-            --retry 2 --retry-max-time 300 \
-            --output "$archive" -- "$url"
-          echo "${GOLANGCI_LINT_SHA256}  ${archive}" | sha256sum -c -
-          tar -xzf "$archive"
-          install_dir="$RUNNER_TEMP/standards-bin"
-          mkdir -p "$install_dir"
-          install -m 0755 \
-            "golangci-lint-${GOLANGCI_LINT_VERSION}-linux-amd64/golangci-lint" \
-            "$install_dir/golangci-lint"
-          echo "$install_dir" >> "$GITHUB_PATH"
-          rm -rf "$archive" "golangci-lint-${GOLANGCI_LINT_VERSION}-linux-amd64"
-      - name: Verify exact toolchain
-        if: ${{ !cancelled() }}
-        run: |
-          test "$(go env GOVERSION)" = "go${GO_VERSION}"
-          golangci-lint version | grep -F "version ${GOLANGCI_LINT_VERSION}"
-      - name: Go analysis contract test
-        if: ${{ !cancelled() }}
-        run: bash harness/shell/run-tests.sh components/go-analysis/go-analysis.test.sh
+    uses: $/.github/workflows/_pr-language-checks.yml
+    with:
+      run-lefthook: ${{ github.event_name == 'push' || !contains(needs.pr-run-checks.outputs.results, '"lefthook":"false"') }}
+      run-python: ${{ github.event_name == 'push' || !contains(needs.pr-run-checks.outputs.results, '"python":"false"') }}
+      run-dotnet: ${{ github.event_name == 'push' || !contains(needs.pr-run-checks.outputs.results, '"dotnet":"false"') }}
+      run-go: ${{ github.event_name == 'push' || !contains(needs.pr-run-checks.outputs.results, '"go":"false"') }}
 
   check-policies:
     name: Check Policies
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) }}
+    needs: pr-run-checks
+    if: ${{ !cancelled() && needs.pr-run-checks.result == 'success' }}
     permissions:
       contents: read
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - name: Check out
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Set up Node
-        if: ${{ !cancelled() }}
-        uses: actions/setup-node@v7
-        with:
-          node-version-file: .node-version
-          cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            components/runner-policy/package-lock.json
-            components/concurrency-policy/package-lock.json
-            components/dependabot-policy/package-lock.json
-            components/pr-convention-policy/package-lock.json
-      - name: Validate automation configuration schema
-        if: ${{ !cancelled() }}
-        uses: melodic-software/ci-workflows/.github/actions/check-jsonschema@main
-        with:
-          files: automation.json
-          schemafile: https://raw.githubusercontent.com/melodic-software/ci-workflows/main/schemas/v1/automation.schema.json
-      - name: Install policy dependencies
-        if: ${{ !cancelled() }}
-        run: |
-          npm ci --no-audit --no-fund
-          for pkg in runner-policy concurrency-policy dependabot-policy pr-convention-policy; do
-            npm ci --prefix "components/$pkg" --ignore-scripts --no-audit --no-fund
-          done
-      - name: Test runner policy
-        if: ${{ !cancelled() }}
-        env:
-          CI_REPOSITORY_VISIBILITY: ${{ github.event.repository.visibility }}
-        run: npm run test:runner-policy && npm run lint:runner-policy
-      - name: Test concurrency, dependabot, and PR convention policies
-        if: ${{ !cancelled() }}
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          npm run test:concurrency-policy && npm run lint:concurrency-policy
-          npm run test:dependabot-policy && npm run lint:dependabot-policy
-          npm run lint:dependabot-automerge-lockstep
-          npm run test:pr-convention-policy && npm run lint:pr-convention-policy
-      - name: Test issue forms, contract docs, bidi unicode, and repo contracts
-        if: ${{ !cancelled() }}
-        run: |
-          npm run test:issue-forms && npm run lint:issue-forms
-          npm run test:contract-docs && npm run lint:contract-docs
-          npm run test:bidi-unicode && npm run lint:bidi-unicode
-          npm run test:automation-glossary && npm run lint:automation-glossary
-          npm run test:repo-contracts && npm run lint:repo-contracts
-      - name: Test ratchets, magic IDs, context budgets, and literal bans
-        if: ${{ !cancelled() }}
-        run: |
-          npm run test:inline-run-budget && npm run lint:inline-run-budget
-          npm run test:no-magic-ids && npm run lint:no-magic-ids
-          npm run test:context-budget && npm run lint:context-budget
-          npm run test:literal-ban-policy && npm run lint:literal-ban-policy
-          npm run test:catalogs && npm run lint:catalogs
-      - name: Test and enforce max-file-lines policy
-        if: ${{ !cancelled() }}
-        env:
-          BASE_REF: ${{ github.base_ref }}
-        run: |
-          npm run test:max-file-lines
-          if [[ -n "$BASE_REF" ]]; then
-            git fetch --no-tags --depth=1 origin "refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}"
-            npm run lint:max-file-lines -- --base-ref "origin/${BASE_REF}"
-          else
-            npm run lint:max-file-lines
-          fi
-
-  check-pr-convention-copies:
-    name: Check PR Convention Copies
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) }}
-    permissions:
-      contents: read
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - name: Check out
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Set up Node
-        uses: actions/setup-node@v7
-        with:
-          node-version-file: .node-version
-          cache: npm
-          cache-dependency-path: |
-            components/pr-convention-policy/package-lock.json
-            components/runner-policy/package-lock.json
-      - name: Install pr-convention-policy dependencies
-        run: |
-          npm ci --prefix components/pr-convention-policy --ignore-scripts --no-audit --no-fund
-          npm ci --prefix components/runner-policy --ignore-scripts --no-audit --no-fund
-      - name: Ensure gawk for the sandboxed analyzer run
-        run: |
-          set -euo pipefail
-          if ! command -v gawk >/dev/null; then
-            sudo apt-get update -qq
-            sudo apt-get install -y -qq --no-install-recommends gawk
-          fi
-          gawk --version | head -n 1
-      - name: Test lockstep parsers and mutation probes (hermetic)
-        run: npm run test:pr-convention-lockstep
-      - name: Enforce lockstep against the live copies
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: npm run lint:pr-convention-copies
-      - name: Commit-convention contract test
-        if: ${{ !cancelled() }}
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: bash harness/shell/run-tests.sh components/commit-convention/commit-convention.test.sh
-
-  check-guidance:
-    name: Check Guidance
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) }}
-    permissions:
-      contents: read
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - name: Check out
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Check out the engineering-guidance plugin
-        uses: actions/checkout@v7
-        with:
-          repository: melodic-software/claude-code-plugins
-          ref: main
-          path: .engineering-guidance
-          sparse-checkout: plugins/engineering-guidance
-          persist-credentials: false
-      - name: Set up Node
-        uses: actions/setup-node@v7
-        with:
-          node-version-file: .node-version
-      - name: Check the guidance index and topic files
-        run: node .engineering-guidance/plugins/engineering-guidance/scripts/check.mjs guidance
-
-  check-github-actions:
-    name: Check GitHub Actions
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) }}
-    permissions:
-      contents: read
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - name: Check out
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Lint workflows
-        if: ${{ !cancelled() }}
-        uses: melodic-software/ci-workflows/.github/actions/actionlint@main
-      - name: Test actionlint component
-        if: ${{ !cancelled() }}
-        run: bash harness/shell/run-tests.sh components/actionlint/actionlint.test.sh
-      - name: Install yq 4.53.3
-        if: ${{ !cancelled() }}
-        run: |
-          set -euo pipefail
-          version=4.53.3
-          sha=fa52a4e758c63d38299163fbdd1edfb4c4963247918bf9c1c5d31d84789eded4
-          url="https://github.com/mikefarah/yq/releases/download/v${version}/yq_linux_amd64"
-          curl -fsSL "$url" -o yq
-          echo "${sha}  yq" | sha256sum -c -
-          sudo install yq /usr/local/bin/yq
-          rm yq
-          yq --version
-      - name: Set up Node
-        if: ${{ !cancelled() }}
-        uses: actions/setup-node@v7
-        with:
-          node-version-file: .node-version
-          cache: npm
-          cache-dependency-path: |
-            distribution/package-lock.json
-            components/github-actions-conventions/package-lock.json
-      - name: Install distribution and naming-lint dependencies
-        if: ${{ !cancelled() }}
-        run: |
-          npm ci --prefix distribution --omit=dev --ignore-scripts --no-audit --no-fund
-          npm ci --prefix components/github-actions-conventions --ignore-scripts --no-audit --no-fund
-      - name: Test parameterized workflow callers
-        if: ${{ !cancelled() }}
-        run: npm run test:workflow-callers && npm run lint:workflow-callers
-      - name: Test workflow caller components
-        if: ${{ !cancelled() }}
-        run: |
-          bash harness/shell/run-tests.sh components/managed-files-guard/managed-files-guard.test.sh
-          bash harness/shell/run-tests.sh components/dependabot-automerge/dependabot-automerge.test.sh
-      - name: Test naming conventions
-        if: ${{ !cancelled() }}
-        run: npm run test:github-actions-conventions
-      - name: Check naming conventions on standards
-        if: ${{ !cancelled() }}
-        run: |
-          set -uo pipefail
-          report="$RUNNER_TEMP/naming-lint.txt"
-          status=0
-          npm run --silent lint:github-actions-conventions -- --format text > "$report" || status=$?
-          {
-            echo '### naming-lint (enforcing)'
-            echo '```text'
-            cat "$report"
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-          cat "$report"
-          exit "$status"
+    uses: $/.github/workflows/_pr-policy-checks.yml
 
   pr-audit-workflows:
     name: PR Audit Workflows
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) }}
+    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (github.event.action == 'labeled' || github.event.action == 'unlabeled' || (github.event.action == 'edited' && !github.event.changes.base))) }}
     permissions:
       contents: read
-    # zizmor finds workflows only under `.github/workflows`, so the shipped workflow components are named:
-    # https://docs.zizmor.sh/usage/
     uses: melodic-software/ci-workflows/.github/workflows/pr-audit-workflows.yml@main
     with:
       runner: ubuntu-24.04
       paths: . components/dependabot-automerge/dependabot-automerge.yml components/dependabot-automerge/dependabot-automerge-fleet.yml components/managed-files-guard/managed-files-guard.yml components/managed-files-guard/managed-files-guard-fleet.yml
       fail-on-severity: low
-
-  test-cloud-environment:
-    name: Test Cloud Environment
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) }}
-    permissions:
-      contents: read
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - name: Check out
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Cloud contract tests (environment + bootstrap)
-        if: ${{ !cancelled() }}
-        run: >-
-          bash harness/shell/run-tests.sh
-          components/cloud-environment/setup.test.sh
-          components/cloud-environment/vault-exec.test.sh
-          components/cloud-environment/pages-publish.test.sh
-          components/cloud-environment/rendered-views-sync.test.sh
-          components/cloud-bootstrap/cloud-bootstrap.test.sh
-          .cursor/install.test.sh
-      - name: Set up Node
-        if: ${{ !cancelled() }}
-        uses: actions/setup-node@v7
-        with:
-          node-version-file: .node-version
-      - name: MCP launcher --vault tests
-        if: ${{ !cancelled() }}
-        run: node --test components/mcp-launcher/launcher.test.mjs
-
-  test-distribution:
-    name: Test Distribution
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) }}
-    permissions:
-      contents: read
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - name: Check out
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Set up Node
-        uses: actions/setup-node@v7
-        with:
-          node-version-file: .node-version
-          cache: npm
-          cache-dependency-path: distribution/package-lock.json
-      - name: Install distribution dependencies
-        run: npm ci --prefix distribution --ignore-scripts --no-audit --no-fund
-      - name: Install yq 4.53.3
-        run: |
-          set -euo pipefail
-          version=4.53.3
-          sha=fa52a4e758c63d38299163fbdd1edfb4c4963247918bf9c1c5d31d84789eded4
-          url="https://github.com/mikefarah/yq/releases/download/v${version}/yq_linux_amd64"
-          curl -fsSL "$url" -o yq
-          echo "${sha}  yq" | sha256sum -c -
-          sudo install yq /usr/local/bin/yq
-          rm yq
-          yq --version
-      - name: Test distribution engine
-        if: ${{ !cancelled() }}
-        run: bash distribution/sync-manifest.test.sh && bash distribution/sync-manifest-dest-overrides.test.sh
-      - name: Claude-permissions tombstone contract test
-        if: ${{ !cancelled() }}
-        run: bash harness/shell/run-tests.sh components/claude-permissions/claude-permissions.test.sh
-      - name: Comment-policy org file contract test
-        if: ${{ !cancelled() }}
-        run: bash harness/shell/run-tests.sh components/comment-policy/comment-policy.test.sh
-      - name: Trusted-actors list contract test
-        if: ${{ !cancelled() }}
-        run: node --test components/trusted-actors/trusted-actors.test.mjs
-      - name: Claude-settings target conformance test
-        if: ${{ !cancelled() }}
-        run: bash harness/shell/run-tests.sh distribution/check-claude-settings-targets.test.sh
-      - name: Validate production manifest
-        if: ${{ !cancelled() }}
-        run: bash distribution/sync-manifest.sh validate
-      - name: Test and verify zero-dependency dest-paths index
-        if: ${{ !cancelled() }}
-        run: npm run test:dest-paths && npm run lint:dest-paths
 
   ci-status:
     name: CI Status
@@ -867,23 +144,10 @@ jobs:
       statuses: write
     needs:
       - pr-run-checks
-      - check-shell
-      - check-markdown-and-links
-      - check-repo-hygiene
-      - check-powershell
-      - test-lefthook
-      - check-python
-      - check-typescript
-      - check-dotnet
-      - check-go
+      - check-languages
       - check-policies
-      - check-pr-convention-copies
-      - check-guidance
-      - check-github-actions
       - pr-audit-workflows
-      - test-cloud-environment
-      - test-distribution
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-slim
     timeout-minutes: 8
     steps:
       - name: Aggregate lane results
