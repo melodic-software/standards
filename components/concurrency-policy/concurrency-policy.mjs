@@ -36,9 +36,17 @@ const CANONICAL_GROUP =
   /^\$\{\{\s*github\.workflow\s*\}\}-\$\{\{\s*github\.event\.pull_request\.number\s*\|\|\s*github\.run_id\s*\}\}$/u;
 const CANONICAL_GROUP_TEXT = `\${{ github.workflow }}-\${{ github.event.pull_request.number || github.run_id }}`;
 
-const CONTRACT_ONLY_PREDICATE_TEXT = `github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))`;
+const CONTRACT_ONLY_PREDICATE_BOOLEAN_TEXT = `github.event.pull_request.head.repo.full_name == github.repository && (github.event.action == 'labeled' || github.event.action == 'unlabeled' || (github.event.action == 'edited' && !github.event.changes.base))`;
+const CONTRACT_ONLY_PREDICATE_LEGACY_TEXT = `github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))`;
+const CONTRACT_ONLY_PREDICATES = [
+  CONTRACT_ONLY_PREDICATE_BOOLEAN_TEXT,
+  CONTRACT_ONLY_PREDICATE_LEGACY_TEXT,
+];
 
-const CONTRACT_ONLY_CANCEL_TEXT = `\${{ !(${CONTRACT_ONLY_PREDICATE_TEXT}) }}`;
+const CONTRACT_ONLY_CANCEL_TEXT = `\${{ !(${CONTRACT_ONLY_PREDICATE_BOOLEAN_TEXT}) }}`;
+const ACCEPTED_CONTRACT_ONLY_CANCELS = new Set(
+  CONTRACT_ONLY_PREDICATES.map((predicate) => `\${{ !(${predicate}) }}`),
+);
 
 const FALLBACK_TERMS = ["github.ref", "github.run_id"];
 
@@ -48,15 +56,18 @@ function literalPattern(text) {
 
 // GitHub cancels a pending run in the same group even with `cancel-in-progress: false`, hence the branched group:
 // https://docs.github.com/en/actions/writing-workflows/workflow-syntax-for-github-actions#concurrency
-const BRANCHED_GROUP_BY_FALLBACK = new Map(
+const BRANCHED_GROUP_PATTERNS_BY_FALLBACK = new Map(
   FALLBACK_TERMS.map((term) => [
     term,
-    new RegExp(
-      `^\\$\\{\\{\\s*\\(${literalPattern(CONTRACT_ONLY_PREDICATE_TEXT)}\\)` +
-        `\\s+&&\\s+${literalPattern("format('ci-contract-{0}-{1}', github.event.pull_request.number, github.run_id)")}` +
-        `\\s+\\|\\|\\s+${literalPattern(`format('{0}-{1}', github.workflow, github.event.pull_request.number || ${term})`)}` +
-        `\\s*\\}\\}$`,
-      "u",
+    CONTRACT_ONLY_PREDICATES.map(
+      (predicate) =>
+        new RegExp(
+          `^\\$\\{\\{\\s*\\(${literalPattern(predicate)}\\)` +
+            `\\s+&&\\s+${literalPattern("format('ci-contract-{0}-{1}', github.event.pull_request.number, github.run_id)")}` +
+            `\\s+\\|\\|\\s+${literalPattern(`format('{0}-{1}', github.workflow, github.event.pull_request.number || ${term})`)}` +
+            `\\s*\\}\\}$`,
+          "u",
+        ),
     ),
   ]),
 );
@@ -74,8 +85,8 @@ function classifyGroup(group) {
   if (CANONICAL_GROUP.test(group)) {
     return { form: "canonical", fallback: "github.run_id" };
   }
-  for (const [fallback, pattern] of BRANCHED_GROUP_BY_FALLBACK) {
-    if (pattern.test(group)) {
+  for (const [fallback, patterns] of BRANCHED_GROUP_PATTERNS_BY_FALLBACK) {
+    if (patterns.some((pattern) => pattern.test(group))) {
       return { form: "branched", fallback };
     }
   }
@@ -194,7 +205,10 @@ function concurrencyFindings(file, workflow) {
   }
   const cancelInProgressEnabled =
     typeof concurrency.cancelInProgress === "boolean" && concurrency.cancelInProgress;
-  if (!cancelInProgressEnabled && concurrency.cancelInProgress !== CONTRACT_ONLY_CANCEL_TEXT) {
+  if (
+    !cancelInProgressEnabled &&
+    !ACCEPTED_CONTRACT_ONLY_CANCELS.has(concurrency.cancelInProgress)
+  ) {
     findings.push(
       finding(
         "concurrency-cancel-missing",

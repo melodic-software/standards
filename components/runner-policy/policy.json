@@ -16,7 +16,8 @@
         "config-path",
         "broker-url",
         "broker-audience",
-        "traceparent"
+        "traceparent",
+        "options-json"
       ],
       "allowedSecrets": {},
       "allowedCallerPermissions": { "contents": "read", "id-token": "write", "issues": "write" }
@@ -77,7 +78,8 @@
         "config-path",
         "broker-url",
         "broker-audience",
-        "traceparent"
+        "traceparent",
+        "options-json"
       ],
       "allowedSecretsMode": "alternatives",
       "allowedSecrets": { "$preset": "automations-alternatives" },
@@ -105,7 +107,8 @@
         "config-path",
         "broker-url",
         "broker-audience",
-        "traceparent"
+        "traceparent",
+        "options-json"
       ],
       "allowedSecretsMode": "alternatives",
       "allowedSecrets": { "$preset": "automations-alternatives" },
@@ -171,7 +174,8 @@
         "config-path",
         "broker-url",
         "broker-audience",
-        "traceparent"
+        "traceparent",
+        "options-json"
       ],
       "allowedSecrets": {},
       "allowedCallerPermissions": { "contents": "read", "id-token": "write" }
@@ -285,7 +289,8 @@
         "config-path",
         "broker-url",
         "broker-audience",
-        "traceparent"
+        "traceparent",
+        "options-json"
       ],
       "allowedSecretsMode": "alternatives",
       "allowedSecrets": { "$preset": "automations-alternatives" },
@@ -315,7 +320,8 @@
         "config-path",
         "broker-url",
         "broker-audience",
-        "traceparent"
+        "traceparent",
+        "options-json"
       ],
       "allowedSecretsMode": "alternatives",
       "allowedSecrets": [
@@ -388,7 +394,8 @@
         "config-path",
         "broker-url",
         "broker-audience",
-        "traceparent"
+        "traceparent",
+        "options-json"
       ],
       "allowedSecretsMode": "alternatives",
       "allowedSecrets": [
@@ -574,7 +581,8 @@
         "config-path",
         "broker-url",
         "broker-audience",
-        "traceparent"
+        "traceparent",
+        "options-json"
       ],
       "allowedSecretsMode": "alternatives",
       "allowedSecrets": { "$preset": "automations-alternatives" },
@@ -598,7 +606,8 @@
         "config-path",
         "broker-url",
         "broker-audience",
-        "traceparent"
+        "traceparent",
+        "options-json"
       ],
       "allowedSecretsMode": "alternatives",
       "allowedSecrets": { "$preset": "automations-alternatives" },
@@ -626,7 +635,8 @@
         "config-path",
         "broker-url",
         "broker-audience",
-        "traceparent"
+        "traceparent",
+        "options-json"
       ],
       "allowedSecretsMode": "alternatives",
       "allowedSecrets": { "$preset": "automations-alternatives" },
@@ -671,7 +681,8 @@
         "config-path",
         "broker-url",
         "broker-audience",
-        "traceparent"
+        "traceparent",
+        "options-json"
       ],
       "allowedSecretsMode": "alternatives",
       "allowedSecrets": { "$preset": "automations-alternatives" },
@@ -699,7 +710,8 @@
         "config-path",
         "broker-url",
         "broker-audience",
-        "traceparent"
+        "traceparent",
+        "options-json"
       ],
       "allowedSecretsMode": "alternatives",
       "allowedSecrets": [
@@ -750,7 +762,8 @@
         "config-path",
         "broker-url",
         "broker-audience",
-        "traceparent"
+        "traceparent",
+        "options-json"
       ],
       "allowedSecretsMode": "alternatives",
       "allowedSecrets": { "$preset": "automations-alternatives" },
