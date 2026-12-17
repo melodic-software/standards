@@ -119,9 +119,8 @@ jobs:
         uses: melodic-software/ci-workflows/.github/actions/zizmor@main
         with:
           paths: ${{ steps.target.outputs.paths }}
-          config: ${{ steps.zizmor_config.outputs.config }}
-          degraded-fails: "true"
           token: ${{ github.token }}
+          options-json: ${{ format('{{"config":{0},"degraded-fails":"true"}}', toJSON(steps.zizmor_config.outputs.config)) }}
 
       - name: Audit with zizmor
         if: ${{ !cancelled() && (steps.zizmor.outputs.result == 'findings' || steps.zizmor.outputs.result == 'degraded') }}

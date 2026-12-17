@@ -26,34 +26,6 @@ jobs:
     uses: melodic-software/ci-workflows/.github/workflows/run-checks.yml@main
     with:
       runner: ubuntu-24.04
-      config-path: automation.json
-      timeout-minutes: 15
-      typos: false
-      gitleaks: false
-      editorconfig: false
-      markdown: false
-      shellcheck: false
-      actionlint: false
-      exec-bit: true
-      machine-specific-paths: true
-      machine-specific-paths-exclude: ":(exclude)components/path-detection/**"
-      eol-renormalize: true
-      comment-hygiene: true
-      comment-hygiene-exclude: ":(exclude)components/*/fixtures/bad/**"
-      comment-lint: true
-      lychee-offline: false
-      check-jsonschema: true
-      check-jsonschema-files: .github/dependabot.yml
-      check-jsonschema-builtin-schema: vendor.dependabot
-      max-file-lines: false
-      policy-ratchets: true
-      osv-scanner: true
-      biome: false
-      ruff: false
-      golangci: false
-      knip: false
-      vulture: false
-      ast-grep: false
       filters: |
         lefthook:
           .github/workflows/pr-require-checks.yml
@@ -155,10 +127,9 @@ jobs:
         uses: melodic-software/ci-workflows/.github/actions/pr-require-checks/report-ci-status@main
         with:
           step-name: Aggregate lane results
-          exempt-authors: "dependabot[bot]"
           draft: allow
-          treat-skipped-as: pass
           results: ${{ join(needs.*.result, ' ') }}
+          options-json: '{"exempt-authors":"dependabot[bot]","treat-skipped-as":"pass"}'
       - name: Fail on the contract or draft policy
         if: ${{ !cancelled() && (steps.report.outputs.contract != 'success' || steps.report.outputs.draft != 'success') }}
         run: |
