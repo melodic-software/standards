@@ -480,4 +480,30 @@ assert_contains 'setup.sh logs retired inputs after the start line' "$script_tex
   $'log "start version=$SCRIPT_VERSION"\nlog_retired_inputs'
 rm -rf "$ri_tmp"
 
+ext_tmp="$(mktemp -d "$TEST_TMPDIR/ext_tmp.XXXXXX")"
+printf '#!/usr/bin/env bash\necho ok\n' >"$ext_tmp/sample-bin"
+ext_sha="$(sha256sum "$ext_tmp/sample-bin" | awk '{print $1}')"
+install_pinned_gh_extension_file 'github/gh-sample' '1.2.3' "$ext_tmp/sample-bin" "$ext_sha" "$ext_tmp/extensions"
+rc=$?
+assert_exit 'install_pinned_gh_extension_file installs a verified binary and manifest' 0 "$rc"
+cmp -s "$ext_tmp/sample-bin" "$ext_tmp/extensions/gh-sample/gh-sample"
+rc=$?
+assert_exit 'the installed gh extension binary matches the verified source' 0 "$rc"
+assert_eq 'the installed gh extension manifest records owner, tag, and pinned status' \
+  $'owner: github\nname: gh-sample\nhost: github.com\ntag: v1.2.3\nispinned: true\npath: '"$ext_tmp/extensions/gh-sample/gh-sample" \
+  "$(cat "$ext_tmp/extensions/gh-sample/manifest.yml")"
+install_pinned_gh_extension_file 'github/gh-bad' '1.0.0' "$ext_tmp/sample-bin" \
+  '0000000000000000000000000000000000000000000000000000000000000000' "$ext_tmp/extensions"
+rc=$?
+assert_nonzero 'install_pinned_gh_extension_file refuses a checksum mismatch' "$rc"
+assert_file_absent 'a checksum mismatch installs no extension binary' "$ext_tmp/extensions/gh-bad/gh-bad"
+install_pinned_gh_extension_file 'bad-repo' '1.0.0' "$ext_tmp/sample-bin" "$ext_sha" "$ext_tmp/extensions"
+rc=$?
+assert_exit 'install_pinned_gh_extension_file refuses malformed repo names (2)' 2 "$rc"
+for ext_pin in 'github/gh-stack' 'github/gh-actions-lock' 'github/gh-pr-artifact'; do
+  assert_contains "setup.sh pins $ext_pin" "$script_text" "$ext_pin|"
+  assert_contains "README documents $ext_pin" "$readme_text" "$ext_pin"
+done
+rm -rf "$ext_tmp"
+
 [[ $FAILED -eq 0 ]] || exit 1
