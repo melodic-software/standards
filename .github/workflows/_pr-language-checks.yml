@@ -42,8 +42,7 @@ jobs:
         if: ${{ !cancelled() }}
         uses: melodic-software/ci-workflows/.github/actions/shellcheck@main
         with:
-          rcfile: .shellcheckrc
-          exclude: components/shellcheck/fixtures/bad
+          options-json: '{"rcfile":".shellcheckrc","exclude":"components/shellcheck/fixtures/bad"}'
       - name: Install ShellCheck 0.11.0
         if: ${{ !cancelled() }}
         run: node .github/capabilities/ci-tools/install-tool.ts shellcheck
@@ -126,13 +125,12 @@ jobs:
         if: ${{ !cancelled() }}
         uses: melodic-software/ci-workflows/.github/actions/gitleaks@main
         with:
-          config: .gitleaks.toml
+          options-json: '{"config":".gitleaks.toml"}'
       - name: Spell-check repository (installs typos, excludes intentionally-bad fixtures)
         if: ${{ !cancelled() }}
         uses: melodic-software/ci-workflows/.github/actions/typos@main
         with:
-          config: _typos.toml
-          exclude: "components/*/fixtures/bad/"
+          options-json: '{"config":"_typos.toml","exclude":"components/*/fixtures/bad/"}'
       - name: Repo hygiene contract tests
         if: ${{ !cancelled() }}
         run: node .github/capabilities/ci-tools/run-policies.ts repo-hygiene
