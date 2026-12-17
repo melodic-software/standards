@@ -1,0 +1,9 @@
+rules:
+  dangerous-triggers:
+    ignore:
+      - on-pull-request-review.yml
+      - on-work-implement.yml
+  github-app:
+    ignore:
+      - maintenance-audit-fleet.yml:50
+      - maintenance-audit-pr-convention-pins.yml:71
