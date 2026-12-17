@@ -109,6 +109,15 @@ if curl -fsSL "${auth[@]+"${auth[@]}"}" -H 'Accept: application/vnd.github.raw' 
   pass "fetched check-contract action.yml at ${contract_pin:0:7}"
   action_types="$(node_eval 'const d = yaml.parse(fs.readFileSync(process.argv[2], "utf8"));
 process.stdout.write(String(d?.inputs?.types?.default ?? ""));' "$action_yml" | sorted_csv)"
+  if [[ -z "$action_types" ]]; then
+    run_sh="$TEST_TMPDIR/check-contract-run.sh"
+    if curl -fsSL "${auth[@]+"${auth[@]}"}" -H 'Accept: application/vnd.github.raw' \
+      "https://api.github.com/repos/melodic-software/ci-workflows/contents/.github/actions/pr-require-checks/check-contract/run.sh?ref=$contract_pin" \
+      -o "$run_sh"; then
+      action_types="$(node_eval 'const m = fs.readFileSync(process.argv[2], "utf8").match(/^\s*TYPES="\$\{TYPES:?-(?<val>[^}"]+)\}"/m);
+process.stdout.write(String(m?.groups?.val ?? ""));' "$run_sh" | sorted_csv)"
+    fi
+  fi
   assert_eq "types equal the check-contract types default at ${contract_pin:0:7}" "$action_types" "$file_types"
 else
   fail "fetched check-contract action.yml at ${contract_pin:0:7}" 'fetch-error: the contents API read failed'

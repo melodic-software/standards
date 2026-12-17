@@ -137,13 +137,13 @@ function compositeChecks(policy, runShText, actionYmlText, location, { labeled }
       ),
     types: () =>
       assertAllowedTypes(
-        parseCompositeTypes(actionYmlText, location),
+        parseCompositeTypes(actionYmlText, location, runShText),
         policy.title.allowedTypes,
         label("title types"),
       ),
     requireScope: () =>
       assertRequireScope(
-        parseCompositeRequireScope(actionYmlText, location),
+        parseCompositeRequireScope(actionYmlText, location, runShText),
         policy.title.requireScope,
         label("require-scope"),
       ),

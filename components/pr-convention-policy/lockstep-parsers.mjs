@@ -50,11 +50,19 @@ function parseActionYml(actionYmlText, location) {
   }
 }
 
-export function parseCompositeTypes(actionYmlText, location) {
+export function parseCompositeTypes(actionYmlText, location, runShText = "") {
   const document = parseActionYml(actionYmlText, location);
-  const declared = document?.inputs?.types?.default;
+  let declared = document?.inputs?.types?.default;
+  if (declared === undefined && typeof runShText === "string" && runShText !== "") {
+    const match = runShText.match(/^\s*TYPES="\$\{TYPES:?-(?<val>[^}"]+)\}"/m);
+    if (match?.groups?.val !== undefined) {
+      declared = match.groups.val;
+    }
+  }
   if (typeof declared !== "string") {
-    throw new DriftError(`${location}: action.yml declares no string \`inputs.types.default\``);
+    throw new DriftError(
+      `${location}: neither action.yml \`inputs.types.default\` nor run.sh \`TYPES\` default is declared`,
+    );
   }
   const types = declared
     .split(",")
@@ -66,9 +74,15 @@ export function parseCompositeTypes(actionYmlText, location) {
   return types;
 }
 
-export function parseCompositeRequireScope(actionYmlText, location) {
+export function parseCompositeRequireScope(actionYmlText, location, runShText = "") {
   const document = parseActionYml(actionYmlText, location);
-  const declared = document?.inputs?.["require-scope"]?.default;
+  let declared = document?.inputs?.["require-scope"]?.default;
+  if (declared === undefined && typeof runShText === "string" && runShText !== "") {
+    const match = runShText.match(/^\s*REQUIRE_SCOPE="\$\{REQUIRE_SCOPE:?-(?<val>true|false)\}"/m);
+    if (match?.groups?.val !== undefined) {
+      declared = match.groups.val;
+    }
+  }
   if (declared === "true" || (typeof declared === "boolean" && declared)) {
     return true;
   }
@@ -76,7 +90,9 @@ export function parseCompositeRequireScope(actionYmlText, location) {
     return false;
   }
   if (declared === undefined) {
-    throw new DriftError(`${location}: action.yml declares no \`inputs.require-scope.default\``);
+    throw new DriftError(
+      `${location}: neither action.yml \`inputs.require-scope.default\` nor run.sh \`REQUIRE_SCOPE\` default is declared`,
+    );
   }
   throw new DriftError(
     `${location}: \`inputs.require-scope.default\` is not a boolean: ${JSON.stringify(declared)}`,
