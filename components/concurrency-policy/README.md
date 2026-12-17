@@ -24,7 +24,7 @@ Uses `github.event.pull_request.number` (not fork-controllable `github.head_ref`
 ```yaml
 concurrency:
   group: >-
-    ${{ (github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base)))
+    ${{ (github.event.pull_request.head.repo.full_name == github.repository && (github.event.action == 'labeled' || github.event.action == 'unlabeled' || (github.event.action == 'edited' && !github.event.changes.base)))
         && format('ci-contract-{0}-{1}', github.event.pull_request.number, github.run_id)
         || format('{0}-{1}', github.workflow, github.event.pull_request.number || github.run_id) }}
   cancel-in-progress: true
@@ -37,7 +37,7 @@ Isolates label/edit contract-only runs (`github.run_id`) so they cannot evict or
 Repositories not yet on the branched group may use the exact byte-for-byte negation of the contract-only predicate instead of `cancel-in-progress: true` (matching `ci-workflows/.github/actions/ci-status`):
 
 ```yaml
-cancel-in-progress: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))) }}
+cancel-in-progress: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (github.event.action == 'labeled' || github.event.action == 'unlabeled' || (github.event.action == 'edited' && !github.event.changes.base))) }}
 ```
 
 ## What it checks

@@ -25,6 +25,7 @@ const JOBS = 'jobs:\n  build:\n    runs-on: ubuntu-24.04\n    steps:\n      - ru
 const temporaryRoots = [];
 
 const PREDICATE = `github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))`;
+const BOOLEAN_PREDICATE = `github.event.pull_request.head.repo.full_name == github.repository && (github.event.action == 'labeled' || github.event.action == 'unlabeled' || (github.event.action == 'edited' && !github.event.changes.base))`;
 const CONTRACT_BRANCH = `format('ci-contract-{0}-{1}', github.event.pull_request.number, github.run_id)`;
 const SPACED_PREDICATE = PREDICATE.replace('"labeled","unlabeled"', '"labeled", "unlabeled"');
 const CLAUSE_DROPPED_PREDICATE = PREDICATE.replace(
@@ -178,8 +179,21 @@ test("the ci-perf branched group passes single-line and folded, with either fall
 
 test("the branched group pairs with either accepted cancel-in-progress value", async () => {
   const contractOnlyCancel = `\${{ !(${PREDICATE}) }}`;
-  for (const cancel of ["true", contractOnlyCancel]) {
+  const booleanContractOnlyCancel = `\${{ !(${BOOLEAN_PREDICATE}) }}`;
+  for (const cancel of ["true", contractOnlyCancel, booleanContractOnlyCancel]) {
     assert.deepEqual(rules(await auditCi(branchedFolded("github.run_id", cancel))), []);
+  }
+});
+
+test("the clean boolean branched group without fromJSON passes with either fallback", async () => {
+  for (const fallback of ["github.ref", "github.run_id"]) {
+    const findings = await auditCi(
+      branchedSingleLine(fallback, CONTRACT_BRANCH, BOOLEAN_PREDICATE),
+    );
+    assert.deepEqual(rules(findings), []);
+    assert.deepEqual(fallbacks(findings), [
+      `.github/workflows/ci.yml:concurrency-group-fallback:${fallback}`,
+    ]);
   }
 });
 

@@ -39,6 +39,7 @@ These components own the enforceable rules for workflows; cite them rather than 
 | --- | --- |
 | Runner labels, reusable workflow contracts, `localRoutingGrants`, `actions.lock` credential-action binding, and `pin-provenance-drift` | [`components/runner-policy/README.md`](https://github.com/melodic-software/standards/blob/main/components/runner-policy/README.md) |
 | Workflow security audit (`unpinned-uses`, `dependabot-cooldown`, `actions.lock` and `parallel:` awareness) | [`components/zizmor/README.md`](https://github.com/melodic-software/standards/blob/main/components/zizmor/README.md) |
+| Workflow YAML formatting (`google/yamlfmt` via `check-yaml-format` / `.yamlfmt.yaml`) | [`components/yamlfmt/.yamlfmt.yaml`](https://github.com/melodic-software/standards/blob/main/components/yamlfmt/.yamlfmt.yaml) |
 | Workflow syntax and fleet runner-label lint (`kjanat/actionlint` supporting `$/` and `parallel:`) | [`components/actionlint/README.md`](https://github.com/melodic-software/standards/blob/main/components/actionlint/README.md) |
 | Workflow, job, step, and composite-action naming (`naming-lint`) | [`components/github-actions-conventions/README.md`](https://github.com/melodic-software/standards/blob/main/components/github-actions-conventions/README.md) |
 | Dependabot schedule, cooldown, grouping, and auto-merge tiers | [`components/dependabot-policy/README.md`](https://github.com/melodic-software/standards/blob/main/components/dependabot-policy/README.md) |
