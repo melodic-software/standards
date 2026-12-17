@@ -24,20 +24,20 @@ Uses `github.event.pull_request.number` (not fork-controllable `github.head_ref`
 ```yaml
 concurrency:
   group: >-
-    ${{ (github.event.pull_request.head.repo.full_name == github.repository && (github.event.action == 'labeled' || github.event.action == 'unlabeled' || (github.event.action == 'edited' && !github.event.changes.base)))
+    ${{ (github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null)))
         && format('ci-contract-{0}-{1}', github.event.pull_request.number, github.run_id)
         || format('{0}-{1}', github.workflow, github.event.pull_request.number || github.run_id) }}
   cancel-in-progress: true
 ```
 
-Isolates label/edit contract-only runs (`github.run_id`) so they cannot evict or be evicted by pending full runs. The fallback term may be `github.run_id` (no push collapse) or `github.ref` (push burst collapse), reported as informational `concurrency-group-fallback`. The predicate must match byte-for-byte (whitespace tolerated only at operator joins and `${{ }}`).
+Isolates label/edit contract-only runs (`github.run_id`) so they cannot evict or be evicted by pending full runs. The fallback term may be `github.run_id` (no push collapse) or `github.ref` (push burst collapse), reported as informational `concurrency-group-fallback`. Both the compact `contains`/`format` predicate above and the explicit boolean form (`github.event.pull_request.head.repo.full_name == github.repository && (github.event.action == 'labeled' || github.event.action == 'unlabeled' || (github.event.action == 'edited' && !github.event.changes.base))`) are accepted byte-for-byte (whitespace tolerated only at operator joins and `${{ }}`); `fromJSON(...)` predicates are rejected.
 
 ### Legacy contract-only `cancel-in-progress`
 
-Repositories not yet on the branched group may use the exact byte-for-byte negation of the contract-only predicate instead of `cancel-in-progress: true` (matching `ci-workflows/.github/actions/ci-status`):
+Repositories not yet on the branched group may use the exact byte-for-byte negation of an accepted contract-only predicate instead of `cancel-in-progress: true` (matching `ci-workflows/.github/actions/ci-status`):
 
 ```yaml
-cancel-in-progress: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && (github.event.action == 'labeled' || github.event.action == 'unlabeled' || (github.event.action == 'edited' && !github.event.changes.base))) }}
+cancel-in-progress: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) }}
 ```
 
 ## What it checks

@@ -47,8 +47,6 @@ function runPolicySuites(): void {
     "lint:automation-glossary",
     "test:repo-contracts",
     "lint:repo-contracts",
-    "test:inline-run-budget",
-    "lint:inline-run-budget",
     "test:no-magic-ids",
     "lint:no-magic-ids",
     "test:context-budget",

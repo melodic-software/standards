@@ -25,26 +25,34 @@ const PUSH_AND_PULL_REQUEST = "on:\n  push:\n    branches: [main]\n  pull_reques
 const JOBS = 'jobs:\n  build:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: "true"\n';
 const temporaryRoots = [];
 
-const PREDICATE = `github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))`;
+const COMPACT_PREDICATE = `github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))`;
 const BOOLEAN_PREDICATE = `github.event.pull_request.head.repo.full_name == github.repository && (github.event.action == 'labeled' || github.event.action == 'unlabeled' || (github.event.action == 'edited' && !github.event.changes.base))`;
+const FROMJSON_PREDICATE = `github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('["labeled","unlabeled"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base))`;
 const CONTRACT_BRANCH = `format('ci-contract-{0}-{1}', github.event.pull_request.number, github.run_id)`;
-const SPACED_PREDICATE = PREDICATE.replace('"labeled","unlabeled"', '"labeled", "unlabeled"');
-const CLAUSE_DROPPED_PREDICATE = PREDICATE.replace(
+const SPACED_PREDICATE = COMPACT_PREDICATE.replace(
+  "',labeled:false,unlabeled:false,edited:false,'",
+  "', labeled:false,unlabeled:false,edited:false,'",
+);
+const CLAUSE_DROPPED_PREDICATE = BOOLEAN_PREDICATE.replace(
   "(github.event.action == 'edited' && !github.event.changes.base)",
   "github.event.action == 'edited'",
 );
 
-function branchedSingleLine(fallback, contractBranch = CONTRACT_BRANCH, predicate = PREDICATE) {
+function branchedSingleLine(
+  fallback,
+  contractBranch = CONTRACT_BRANCH,
+  predicate = COMPACT_PREDICATE,
+) {
   return `concurrency:
   group: \${{ (${predicate}) && ${contractBranch} || format('{0}-{1}', github.workflow, github.event.pull_request.number || ${fallback}) }}
   cancel-in-progress: true
 `;
 }
 
-function branchedFolded(fallback, cancelInProgress = "true") {
+function branchedFolded(fallback, cancelInProgress = "true", predicate = COMPACT_PREDICATE) {
   return `concurrency:
   group: >-
-    \${{ (${PREDICATE})
+    \${{ (${predicate})
         && ${CONTRACT_BRANCH}
         || format('{0}-{1}', github.workflow, github.event.pull_request.number || ${fallback}) }}
   cancel-in-progress: ${cancelInProgress}
@@ -179,16 +187,15 @@ test("the ci-perf branched group passes single-line and folded, with either fall
 });
 
 test("the branched group pairs with either accepted cancel-in-progress value", async () => {
-  const contractOnlyCancel = `\${{ !(${PREDICATE}) }}`;
+  const compactContractOnlyCancel = `\${{ !(${COMPACT_PREDICATE}) }}`;
   const booleanContractOnlyCancel = `\${{ !(${BOOLEAN_PREDICATE}) }}`;
-  for (const cancel of ["true", contractOnlyCancel, booleanContractOnlyCancel]) {
+  for (const cancel of ["true", compactContractOnlyCancel, booleanContractOnlyCancel]) {
     assert.deepEqual(rules(await auditCi(branchedFolded("github.run_id", cancel))), []);
   }
 });
 
-test("the clean boolean and compact 4-op branched groups without fromJSON pass with either fallback", async () => {
-  const compactPredicate = `github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))`;
-  for (const predicate of [BOOLEAN_PREDICATE, compactPredicate]) {
+test("both compact and boolean branched groups pass with either fallback", async () => {
+  for (const predicate of [COMPACT_PREDICATE, BOOLEAN_PREDICATE]) {
     for (const fallback of ["github.ref", "github.run_id"]) {
       const findings = await auditCi(branchedSingleLine(fallback, CONTRACT_BRANCH, predicate));
       assert.deepEqual(rules(findings), []);
@@ -199,10 +206,26 @@ test("the clean boolean and compact 4-op branched groups without fromJSON pass w
   }
 });
 
+test("fromJSON predicate is rejected in both branched group and cancel-in-progress", async () => {
+  for (const fallback of ["github.ref", "github.run_id"]) {
+    assert.deepEqual(
+      rules(await auditCi(branchedSingleLine(fallback, CONTRACT_BRANCH, FROMJSON_PREDICATE))),
+      [".github/workflows/ci.yml:concurrency-group-drift"],
+    );
+  }
+  assert.deepEqual(
+    rules(
+      await auditCi(`${CANONICAL_GROUP}  cancel-in-progress: \${{ !(${FROMJSON_PREDICATE}) }}\n`),
+    ),
+    [".github/workflows/ci.yml:concurrency-cancel-missing"],
+  );
+});
+
 test("a branched group whose predicate drifts by one byte is rejected", async () => {
-  const bare = `\${{ ${PREDICATE} && ${CONTRACT_BRANCH} || format('{0}-{1}', github.workflow, github.event.pull_request.number || github.run_id) }}`;
+  const bare = `\${{ ${COMPACT_PREDICATE} && ${CONTRACT_BRANCH} || format('{0}-{1}', github.workflow, github.event.pull_request.number || github.run_id) }}`;
   for (const predicate of [SPACED_PREDICATE, CLAUSE_DROPPED_PREDICATE]) {
-    assert.notEqual(predicate, PREDICATE);
+    assert.notEqual(predicate, COMPACT_PREDICATE);
+    assert.notEqual(predicate, BOOLEAN_PREDICATE);
     assert.deepEqual(
       rules(await auditCi(branchedSingleLine("github.run_id", CONTRACT_BRANCH, predicate))),
       [".github/workflows/ci.yml:concurrency-group-drift"],
@@ -278,7 +301,8 @@ test("cancel-in-progress as false or an expression is flagged, not crashed", asy
 test("the ci-perf contract-only cancel expression passes, and only byte-identically", async () => {
   const withCancel = (predicate) =>
     auditCi(`${CANONICAL_GROUP}  cancel-in-progress: \${{ !(${predicate}) }}\n`);
-  assert.deepEqual(rules(await withCancel(PREDICATE)), []);
+  assert.deepEqual(rules(await withCancel(COMPACT_PREDICATE)), []);
+  assert.deepEqual(rules(await withCancel(BOOLEAN_PREDICATE)), []);
 
   assert.deepEqual(rules(await withCancel(SPACED_PREDICATE)), [
     ".github/workflows/ci.yml:concurrency-cancel-missing",
