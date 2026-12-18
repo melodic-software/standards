@@ -46,7 +46,6 @@ fi
       fi
     fi
     if node_bin="$(command -v node 2>/dev/null)"; then
-      # shellcheck disable=SC2016
       env_line "export PATH=\"$(dirname -- "$node_bin"):$PWD/node_modules/.bin:\$PATH\""
     fi
   fi
@@ -91,7 +90,6 @@ fi
       fi
       if [[ -x .dotnet/dotnet ]]; then
         env_line "export DOTNET_ROOT=\"$PWD/.dotnet\""
-        # shellcheck disable=SC2016
         env_line "export PATH=\"$PWD/.dotnet:\$PATH\""
       fi
     fi

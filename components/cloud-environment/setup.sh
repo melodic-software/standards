@@ -363,7 +363,6 @@ track_c_log="$(scratch_file env-track-c)"
 (
   LOG="$track_b_log"
   if curl -fsSL https://dot.net/v1/dotnet-install.sh -o /tmp/dotnet-install.sh >>"$LOG" 2>&1; then
-    # shellcheck disable=SC2086 # dotnet_versions is a space-separated list
     for v in $dotnet_versions; do
       if bash /tmp/dotnet-install.sh --version "$v" --install-dir /opt/dotnet >>"$LOG" 2>&1; then
         log "dotnet $v installed"

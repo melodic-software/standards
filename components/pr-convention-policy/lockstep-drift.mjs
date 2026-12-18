@@ -169,18 +169,15 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     const errors = await (mode === "copies" ? runCopyCheck() : runPinScan());
     if (errors.length > 0) {
       for (const message of errors) {
-        // biome-ignore lint/suspicious/noConsole: CLI drift output is this script's interface
-        console.error(`drift: ${message}`);
+        process.stderr.write(`drift: ${message}\n`);
       }
       process.exit(1);
     }
-    // biome-ignore lint/suspicious/noConsole: CLI success line is this script's interface
-    console.log(
-      `pr-convention lockstep: every ${mode === "copies" ? "copy" : "consumer pin"} matches policy.json`,
+    process.stdout.write(
+      `pr-convention lockstep: every ${mode === "copies" ? "copy" : "consumer pin"} matches policy.json\n`,
     );
   } catch (error) {
-    // biome-ignore lint/suspicious/noConsole: CLI failure output is this script's interface
-    console.error(error.message);
+    process.stderr.write(`${error.message}\n`);
     process.exit(1);
   }
 }

@@ -45,7 +45,6 @@ repo duplicate-unlinked "$(section "$intro" "$(printf '%s\n%s' "$synced" '- Org-
 repo duplicate-indented "$(section "$intro" "$(printf '%s\n   %s' "$synced" "$stale")")" review
 repo pointer-indented "$(section "$intro" "  $synced")" review
 repo pointer-outside "$(printf '# Repo\n\n## Code Review Rules\n\n%s\n\n## Next\n\n%s\n' "$intro" "$synced")" review
-# shellcheck disable=SC2016 # a literal Markdown fence, not an expansion
 fence='```'
 repo pointer-fenced "$(section "$intro" "$(printf '%smarkdown\n%s\n%s' "$fence" "$synced" "$fence")")" review
 repo heading-fenced "$(printf '# Repo\n\n%smarkdown\n## Code Review Rules\n\n%s\n\n%s\n%s\n' "$fence" "$intro" "$synced" "$fence")" review

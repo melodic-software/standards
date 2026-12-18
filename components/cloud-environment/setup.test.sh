@@ -65,7 +65,7 @@ assert_exit 'setup.sh falls back when the primary stamp write fails' 0 "$rc"
 
 # Do not `shellcheck source=` this: LIBONLY returns immediately, and following
 # it marks the test bodies below unreachable (SC2317).
-# shellcheck disable=SC1090,SC1091
+# shellcheck disable=SC1090
 MELODIC_SETUP_LIBONLY=1 source "$script"
 cat_tmp="$(mktemp -d "$TEST_TMPDIR/cat_tmp.XXXXXX")"
 cat >"$cat_tmp/catalog.json" <<'JSON'
