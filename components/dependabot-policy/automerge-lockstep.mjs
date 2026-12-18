@@ -91,11 +91,11 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
       `https://api.github.com/repos/melodic-software/ci-workflows/contents/${REUSABLE_PATH}?ref=main`,
     );
     checkLockstep(dependabotPolicy, workflowText);
-    // biome-ignore lint/suspicious/noConsole: CLI success line is this script's interface
-    console.log("dependabot automerge lockstep: allowlist default at main matches policy.json");
+    process.stdout.write(
+      "dependabot automerge lockstep: allowlist default at main matches policy.json\n",
+    );
   } catch (error) {
-    // biome-ignore lint/suspicious/noConsole: CLI failure output is this script's interface
-    console.error(error.message);
+    process.stderr.write(`${error.message}\n`);
     process.exit(1);
   }
 }
