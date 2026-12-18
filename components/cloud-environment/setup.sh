@@ -168,6 +168,45 @@ log_retired_inputs() {
   return 0
 }
 
+install_pinned_gh_extension_file() {
+  local repo="$1" version="$2" src="$3" sha256="$4" ext_root="${5:-${XDG_DATA_HOME:-$HOME/.local/share}/gh/extensions}"
+  local owner="${repo%%/*}" name="${repo#*/}" dir bin stage_dir backup_dir
+  [[ -n "$owner" && -n "$name" && "$owner/$name" == "$repo" ]] || return 2
+  [[ "$sha256" =~ ^[0-9a-f]{64}$ ]] || return 2
+  printf '%s  %s\n' "$sha256" "$src" | sha256sum --check --strict >/dev/null 2>&1 || return 1
+  dir="$ext_root/$name"
+  bin="$dir/$name"
+  mkdir -p "$ext_root" || return 1
+  stage_dir="$(mktemp -d "$ext_root/.$name.install.XXXXXX")" || return 1
+  if ! cp "$src" "$stage_dir/$name" ||
+    ! chmod 0755 "$stage_dir/$name" ||
+    ! printf 'owner: %s\nname: %s\nhost: github.com\ntag: v%s\nispinned: true\npath: %s\n' \
+      "$owner" "$name" "$version" "$bin" >"$stage_dir/manifest.yml"; then
+    rm -rf "$stage_dir" 2>/dev/null
+    return 1
+  fi
+  if [[ -e "$dir" ]]; then
+    backup_dir="$ext_root/.$name.prev.$$"
+    rm -rf "$backup_dir" 2>/dev/null
+    if ! mv "$dir" "$backup_dir"; then
+      rm -rf "$stage_dir" 2>/dev/null
+      return 1
+    fi
+    if ! mv "$stage_dir" "$dir"; then
+      mv "$backup_dir" "$dir" 2>/dev/null || true
+      rm -rf "$stage_dir" 2>/dev/null
+      return 1
+    fi
+    rm -rf "$backup_dir" 2>/dev/null
+    return 0
+  fi
+  if ! mv "$stage_dir" "$dir"; then
+    rm -rf "$stage_dir" 2>/dev/null
+    return 1
+  fi
+  return 0
+}
+
 if [[ "${MELODIC_SETUP_LIBONLY:-}" == 1 ]]; then
   return 0
 fi
@@ -232,9 +271,14 @@ if [[ -n "$REPO_ROOT" && -f "$REPO_ROOT/.node-version" ]]; then
   fi
 fi
 
-GH_VERSION='2.98.0'
-GH_SHA256='3b8ac6b30336802fc1a858d7c084e11cdf24ac1a761ca90b68022d7d729208de'
+GH_VERSION='2.108.0'
+GH_SHA256='09e70fd99387e52be0194131aafbac111d3404970ccc0a936f77654bba5f691e'
 GH_TARBALL='/tmp/gh.tar.gz'
+GH_EXTENSION_PINS=(
+  'github/gh-stack|0.3.0|linux-amd64|957e822cfa7e435cd84a297cd96c419b58e51e3ac58be249762c24bd9e45099b'
+  'github/gh-actions-lock|0.5.1|linux-amd64|94009f287cfcc046ff371824824c203a8a44c981ca2dac344052744897c29c3a'
+  'github/gh-pr-artifact|0.5.1|linux-amd64|36d2307fb991d3752eb6c87ccfde1911288eb20faa1062cfdc5dc1a62990e126'
+)
 # shfmt publishes no checksums file: the hash is sha256sum of the linux_amd64 asset,
 # matched against a second download: https://github.com/mvdan/sh/releases/tag/v3.14.1
 SHFMT_VERSION='3.14.1'
@@ -269,6 +313,25 @@ track_c_log="$(scratch_file env-track-c)"
     log "gh $GH_VERSION installed"
   fi
   rm -f "$GH_TARBALL" 2>/dev/null
+  if [[ "$arch" != 'x86_64' ]]; then
+    log "WARN gh extensions skipped: no pinned assets for $arch (amd64 only)"
+  else
+    for spec in "${GH_EXTENSION_PINS[@]}"; do
+      IFS='|' read -r ext_repo ext_ver ext_asset ext_sha <<<"$spec"
+      ext_tmp="/tmp/${ext_repo#*/}.bin"
+      if ! curl --fail --location --proto '=https' --tlsv1.2 \
+        --output "$ext_tmp" \
+        "https://github.com/${ext_repo}/releases/download/v${ext_ver}/${ext_asset}" \
+        >>"$LOG" 2>&1; then
+        log "WARN gh extension $ext_repo v$ext_ver download failed"
+      elif ! install_pinned_gh_extension_file "$ext_repo" "$ext_ver" "$ext_tmp" "$ext_sha" >>"$LOG" 2>&1; then
+        log "WARN gh extension $ext_repo v$ext_ver checksum or install failed; refusing to install"
+      else
+        log "gh extension $ext_repo v$ext_ver installed"
+      fi
+      rm -f "$ext_tmp" 2>/dev/null
+    done
+  fi
   if [[ "$arch" != 'x86_64' ]]; then
     log "WARN shfmt install skipped: no pinned asset for $arch (amd64 only)"
   elif ! curl --fail --location --proto '=https' --tlsv1.2 \

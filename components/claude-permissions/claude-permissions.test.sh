@@ -184,12 +184,25 @@ for shell in Bash PowerShell; do
     'gh pr merge 1 --merge' 'gh pr merge 1 --rebase' 'gh pr merge 1 -m' 'gh pr merge 1 -r' \
     'gh pr merge 1 -m --auto' 'gh pr merge 1 -r --auto' 'gh pr merge -m 1' 'gh pr merge -r --auto 1' \
     'gh pr merge 1 -R melodic-software/x -r --auto' 'gh repo delete o/r --yes' 'gh gist delete 1' \
+    'gh pr-artifact delete 42 verdict' 'gh issue artifact delete 42 1' \
+    'gh stack merge 42 --merge' 'gh stack merge --merge --yes' 'gh stack merge 42 --merge=true' \
+    'gh stack merge 42 --rebase' 'gh stack merge --yes --merge-method merge' \
+    'gh stack merge --merge-method=rebase 42' \
     'gh auth token' 'gh auth token --hostname github.com' 'gh auth status --show-token' 'gh auth status -t' \
     'gh api -X PUT repos/o/r/pulls/1/merge-async -f bypass_rules=true'; do
     if [[ -n "$(matching_rows deny "$shell" "$cmd")" ]]; then
       pass "$shell denies: $cmd"
     else
       fail "$shell denies: $cmd" 'no deny row matches'
+    fi
+  done
+  for cmd in 'gh stack merge --yes --squash' 'gh stack merge 42 --merge-method squash' \
+    'gh stack merge 42 --merge-method=squash' 'gh pr-artifact publish 42 --name verdict --body-file /tmp/v.md' \
+    'gh issue artifact create 42 --name report --body-file /tmp/r.md'; do
+    if [[ -z "$(matching_rows deny "$shell" "$cmd")" ]]; then
+      pass "$shell does not deny safe extension command: $cmd"
+    else
+      fail "$shell does not deny safe extension command: $cmd" "unexpected deny: $(matching_rows deny "$shell" "$cmd")"
     fi
   done
   for cmd in 'gh api -X POST repos/o/r/issues' 'gh secret set TOKEN' 'gh ruleset create' \
