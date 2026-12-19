@@ -444,6 +444,15 @@ def _scan_agy_db(
     return None
 
 
+def _read_conv_mtime(entry: Path) -> tuple[float | None, str | None]:
+    try:
+        return entry.stat().st_mtime, None
+    except OSError as exc:
+        if exc.errno == errno.ENOENT:
+            return None, None
+        return None, f"unreadable conversation {entry}: {exc}"
+
+
 def _scan_agy_conversations(
     conv_dir: Path,
     wt_base: Path,
@@ -456,14 +465,12 @@ def _scan_agy_conversations(
     if not os.access(conv_dir, os.R_OK | os.X_OK):
         return f"unreadable directory: {conv_dir}"
     for entry in conv_dir.glob("*.pb"):
-        try:
-            if entry.stat().st_mtime >= cutoff:
-                add_path(paths, str(wt_base / entry.stem))
-                add_path(conv_roots, str(wt_base / entry.stem))
-        except OSError as exc:
-            if exc.errno == errno.ENOENT:
-                continue
-            return f"unreadable conversation {entry}: {exc}"
+        mtime, err = _read_conv_mtime(entry)
+        if err is not None:
+            return err
+        if mtime is not None and mtime >= cutoff:
+            add_path(paths, str(wt_base / entry.stem))
+            add_path(conv_roots, str(wt_base / entry.stem))
     return None
 
 

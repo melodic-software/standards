@@ -42,6 +42,7 @@ cannot be read (its path is named on stderr).
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import importlib.util
 import json
@@ -417,10 +418,8 @@ def lexer_for(name: str, text: str):
     ):
         return None
     for candidate in dict.fromkeys((name, name.lower())):
-        try:
+        with contextlib.suppress(ClassNotFound):
             return get_lexer_for_filename(candidate, **options)
-        except ClassNotFound:
-            pass
     fallback = NAME_LEXERS.get(_suffix(base))
     if fallback is None and "." not in base:
         fallback = shebang_lexer(first_line)
