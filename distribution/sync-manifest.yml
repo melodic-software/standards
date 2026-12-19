@@ -9,9 +9,6 @@ components:
     files:
       components/biome/biome-complexity.json: .github/standards/biome/biome-complexity.json
       components/biome/biome.json: .github/standards/biome/biome.json
-  claude-permissions:
-    files:
-      components/claude-permissions/claude-permissions.json: .claude/claude-permissions.json
   claude-settings-github-iac:
     files:
       components/claude-settings/targets/github-iac/settings.json: .claude/settings.json
@@ -264,7 +261,6 @@ targets:
       - ruff
   melodic-software/dotfiles:
     managed:
-      - claude-permissions
       - cloud-bootstrap
       - comment-policy
       - commit-convention
@@ -277,8 +273,6 @@ targets:
       - repository-text
       - ruff
     dest-overrides:
-      claude-permissions:
-        components/claude-permissions/claude-permissions.json: .chezmoidata/claude-permissions.json
       markdownlint-home:
         components/markdownlint/home/.markdownlint-cli2.jsonc: dot_markdownlint-cli2.jsonc
       pages-publish:

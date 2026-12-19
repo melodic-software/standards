@@ -109,7 +109,6 @@
       "docs/conventions/source-control/commit-convention.yml"
     ],
     "melodic-software/dotfiles": [
-      ".chezmoidata/claude-permissions.json",
       ".claude/cloud-bootstrap.sh",
       ".editorconfig",
       ".gitattributes",

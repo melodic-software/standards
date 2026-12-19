@@ -20,8 +20,7 @@ Top-level `claudePermissions` object with `schemaVersion: 1`, `allow`, `deny`, a
 
 ## Composition model
 
-- **User layer:** `dotfiles` materializes `claude-permissions.json` into chezmoi data; `~/.claude/settings.json` unions `allow`/`deny` and subtracts `withdraw` from `allow`.
-- **Cloud layer:** [cloud-environment](../cloud-environment/README.md#permission-floor) fetches this file at snapshot build time and applies the same union + `withdraw` subtraction.
+- **Cloud layer:** [cloud-environment](../cloud-environment/README.md#permission-floor) fetches this file at snapshot build time and applies union + `withdraw` subtraction.
 - **Machine layer (deferred):** Triggered only if fleet machines become multi-operator or adopt org managed-settings deployment.
 - **Repo layer:** Project settings may layer additional rules without weakening the `deny` floor.
 
