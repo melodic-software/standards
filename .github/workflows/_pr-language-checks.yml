@@ -235,9 +235,9 @@ jobs:
       - name: Ruff and comment-lint contract tests
         if: ${{ !cancelled() }}
         run: |
-          bash harness/shell/run-tests.sh components/ruff/ruff.test.sh
-          uv run --with pygments python3 -B -m unittest discover -s components/lefthook/comment-lint -p 'test_*.py'
-          uv run --with pygments bash harness/shell/run-tests.sh components/lefthook/comment-lint/comment-lint.test.sh components/lefthook/comment-lint/comment-lint-ci.test.sh
+          uv venv /tmp/pygments-venv && uv pip install --python /tmp/pygments-venv/bin/python pygments
+          PATH="/tmp/pygments-venv/bin:$PATH" python3 -B -m unittest discover -s components/lefthook/comment-lint -p 'test_*.py'
+          PATH="/tmp/pygments-venv/bin:$PATH" bash harness/shell/run-tests.sh components/ruff/ruff.test.sh components/lefthook/comment-lint/comment-lint.test.sh components/lefthook/comment-lint/comment-lint-ci.test.sh
 
   check-typescript:
     name: Check TypeScript
