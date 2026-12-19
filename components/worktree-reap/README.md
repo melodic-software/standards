@@ -17,11 +17,13 @@ bash components/worktree-reap/worktree-reap.sh --root ~/worktrees --reap-after-h
 Neutral environment variables take precedence, with fallback to legacy
 `CLAUDE_PLUGIN_OPTION_*` names for backward compatibility:
 
-- `WORKTREE_REAP_AFTER_HOURS` (fallback `CLAUDE_PLUGIN_OPTION_WORKTREE_REAP_AFTER_HOURS`, default `72`)
-- `WORKTREE_REAP_IDLE_MINUTES` (fallback `CLAUDE_PLUGIN_OPTION_WORKTREE_REAP_IDLE_MINUTES`, default `120`)
+- `WORKTREE_REAP_AFTER_HOURS` (fallback `CLAUDE_PLUGIN_OPTION_WORKTREE_REAP_AFTER_HOURS`, default `48`; overridden by `--reap-after-hours N`)
 - `WORKTREE_STALE_DAYS` (fallback `CLAUDE_PLUGIN_OPTION_WORKTREE_STALE_DAYS`, default `14`)
 - `WORKTREE_HELD_RELEASE_DAYS` (fallback `CLAUDE_PLUGIN_OPTION_WORKTREE_HELD_RELEASE_DAYS`, defaults to `WORKTREE_STALE_DAYS`)
-- `WORKTREE_RECOVERY_MAX_ARCHIVE_MIB` (fallback `CLAUDE_PLUGIN_OPTION_WORKTREE_RECOVERY_MAX_ARCHIVE_MIB`, default `50`)
+- `WORKTREE_RECOVERY_MAX_ARCHIVE_MIB` (fallback `CLAUDE_PLUGIN_OPTION_WORKTREE_RECOVERY_MAX_ARCHIVE_MIB`, default `1024`)
+- `WORKTREE_RECOVERY_MIN_FREE_PERCENT` (fallback `CLAUDE_PLUGIN_OPTION_WORKTREE_RECOVERY_MIN_FREE_PERCENT`, default `10`)
+
+Idle window is configured via CLI flag `--idle-minutes N` (default `120`).
 
 ## Self-contained layout
 
