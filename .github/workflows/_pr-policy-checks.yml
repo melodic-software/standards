@@ -206,7 +206,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           bash distribution/sync-manifest.test.sh && bash distribution/sync-manifest-dest-overrides.test.sh
-          bash harness/shell/run-tests.sh components/claude-permissions/claude-permissions.test.sh components/comment-policy/comment-policy.test.sh distribution/check-claude-settings-targets.test.sh
+          bash harness/shell/run-tests.sh components/comment-policy/comment-policy.test.sh
           node --test components/trusted-actors/trusted-actors.test.mjs
       - name: Validate production manifest and dest-paths index
         if: ${{ !cancelled() }}

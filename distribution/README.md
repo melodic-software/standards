@@ -12,7 +12,7 @@ Owns standards files that must physically exist in downstream repositories rathe
 
 Each component maps fixed source files to default destinations (one owner per destination; `validate` rejects collisions and nesting). Targets may set `dest-overrides.<component>.<source>` for repo-specific paths (e.g., chezmoi `dot_` names or action-local paths) and `automerge: false` (default `true`) to opt out of sync PR auto-merge.
 
-- `managed`: byte-exact and mode-exact copy from this repo. No templates, transforms, or apply-time merges; per-target differences require separate source files (e.g., `components/claude-settings/targets/<repo>/settings.json`, checked against `base/settings.json` by [`check-claude-settings-targets.sh`](check-claude-settings-targets.sh)).
+- `managed`: byte-exact and mode-exact copy from this repo. No templates, transforms, or apply-time merges; per-target differences require separate source files (e.g., `components/lychee-online/targets/<repo>.yml`).
 - `locally-owned`: deliberate repo-specific implementation or opt-out; untouched by sync.
 - Omitted: irrelevant or unclassified.
 
@@ -44,10 +44,6 @@ distribution/sync-manifest.sh plan --source-root . --manifest distribution/sync-
 ```
 
 `matrix` emits JSON for the reusable sync workflow; single-target commands (`mappings`, `dest-paths`, `retired-paths`, `apply`) take `--target OWNER/REPO` (`apply` also takes `--target-root DIR`, reconciles bytes + mode, never commits/pushes/merges).
-
-### Cloud plugin baseline
-
-Cloud snapshots install catalog plugins where `defaultEnabled` is unset or `true` ([cloud-environment](../components/cloud-environment/README.md#plugin-install)). Each repo's `.claude/settings.json` records only deltas (`true` opt-ins, `false` opt-outs); materialized targets edit `components/claude-settings/targets/<repo>/settings.json`.
 
 ## Adopting a new repository
 
