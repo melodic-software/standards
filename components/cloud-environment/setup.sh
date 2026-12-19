@@ -279,8 +279,8 @@ GH_EXTENSION_PINS=(
   'github/gh-actions-lock|0.5.1|linux-amd64|94009f287cfcc046ff371824824c203a8a44c981ca2dac344052744897c29c3a'
   'github/gh-pr-artifact|0.5.1|linux-amd64|36d2307fb991d3752eb6c87ccfde1911288eb20faa1062cfdc5dc1a62990e126'
 )
-# shfmt publishes no checksums file: the hash is sha256sum of the linux_amd64 asset,
-# matched against a second download: https://github.com/mvdan/sh/releases/tag/v3.14.1
+# shfmt publishes no checksums file: the hash is sha256sum of the linux_amd64 asset
+# from https://github.com/mvdan/sh/releases.
 SHFMT_VERSION='3.14.1'
 SHFMT_SHA256='76e77641faa025814b77f153b29796b8e6fa2fca03e0c76a691608b86c7ea7bf'
 SHFMT_ASSET='/tmp/shfmt'

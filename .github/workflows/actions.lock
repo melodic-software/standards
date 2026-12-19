@@ -23,6 +23,11 @@ workflows:
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc'
         - 'actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce'
+    '.github/workflows/maintenance-bump-pinned-versions.yml':
+        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
+        - 'actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc'
+        - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
+        - 'melodic-software/ci-workflows@main'
     '.github/workflows/maintenance-sync-standards.yml': []
     '.github/workflows/on-pull-request-review.yml':
         - 'melodic-software/ci-workflows@main'
@@ -64,6 +69,16 @@ dependencies:
         commit: 'sha1-8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce'
         owner_id: 44036562
         repo_id: 189476904
+    'actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0':
+        ref: 'v7.1.0'
+        commit: 'sha1-6d4fd22b20465ccc0f7354476588e8df7c9ca0e0'
+        owner_id: 44036562
+        repo_id: 192625525
+    'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9':
+        ref: 'v7.0.2'
+        commit: 'sha1-cf430e030ddbb5b0abf93d22962f4752f3646cd9'
+        owner_id: 44036562
+        repo_id: 192625955
     'astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951':
         ref: 'v10.4.2'
         commit: 'sha1-36300bab3f61b84e19f32b6bd26b7897f3c7e951'
@@ -71,11 +86,12 @@ dependencies:
         repo_id: 846733598
     'melodic-software/ci-workflows@main':
         ref: 'main'
-        commit: 'sha1-68ab22b5718ef4edfbe76512fed53ac880206c6b'
+        commit: 'sha1-101a90434998d0b0c90fe2d0eaaebc1737bd9a93'
         owner_id: 58273638
         repo_id: 1277198087
         uses:
             - 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
             - 'actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73'
             - 'actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce'
+            - 'actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0'
             - 'astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951'
