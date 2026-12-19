@@ -4,7 +4,6 @@ toml-version = "v1.0.0"
 indent-width = 2
 line-width = 100
 line-ending = "lf"
-trailing-newline = true
 
 [lint.rules]
 key-empty = "error"

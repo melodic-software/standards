@@ -1,0 +1,15 @@
+# No top-level settings or skip: https://lefthook.dev/configuration/remotes/
+pre-commit:
+  jobs:
+    - name: standards-instruction-index-check
+      tags:
+        - instruction-placement
+        - index-check
+      script: standards-instruction-index-check.sh
+      runner: sh
+    - name: standards-instruction-glob-check
+      tags:
+        - instruction-placement
+        - glob-check
+      script: standards-instruction-glob-check.sh
+      runner: sh

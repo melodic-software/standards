@@ -10,7 +10,7 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 export GIT_CONFIG_GLOBAL="$work/gitconfig" GIT_CONFIG_NOSYSTEM=1
 
-for slice in security format lint; do
+for slice in security format lint comment-lint guardrails instruction-placement; do
   file="$root/components/lefthook/$slice.yaml"
   assert_file_exists "components/lefthook/$slice.yaml exists" "$file"
   assert_eq "components/lefthook/$slice.yaml declares no skip" \
@@ -38,18 +38,35 @@ while IFS= read -r script; do
   else
     fail ".lefthook/pre-commit/$script is not executable"
   fi
-done < <(grep -hE '^\s*script:\s*' "$root"/components/lefthook/{security,format,lint}.yaml | awk '{print $2}' | sort -u)
+done < <(grep -hE '^\s*script:\s*' "$root"/components/lefthook/{security,format,lint,comment-lint,instruction-placement}.yaml | awk '{print $2}' | sort -u)
 
-assert_eq 'lint.yaml never sets stage_fixed' '0' \
-  "$(grep -c 'stage_fixed:' "$root/components/lefthook/lint.yaml" || true)"
-assert_eq 'security.yaml never sets stage_fixed' '0' \
-  "$(grep -c 'stage_fixed:' "$root/components/lefthook/security.yaml" || true)"
+for pair in \
+  "commit-msg/standards-commit-msg-convention.sh" \
+  "pre-commit/standards-pre-commit-content.sh" \
+  "pre-push/standards-pre-push-content.sh"; do
+  target="$root/.lefthook/$pair"
+  assert_file_exists ".lefthook/$pair exists" "$target"
+  if [[ -x "$target" ]]; then
+    pass ".lefthook/$pair is executable"
+  else
+    fail ".lefthook/$pair is not executable"
+  fi
+done
+
+for slice in lint security comment-lint guardrails instruction-placement; do
+  assert_eq "$slice.yaml never sets stage_fixed" '0' \
+    "$(grep -c 'stage_fixed:' "$root/components/lefthook/$slice.yaml" || true)"
+done
 
 remote_repo="$work/remote"
 make_repo "$remote_repo"
-mkdir -p "$remote_repo/components/lefthook" "$remote_repo/components/biome" "$remote_repo/.github"
+mkdir -p "$remote_repo/components/lefthook" "$remote_repo/components/biome" "$remote_repo/components/path-detection" "$remote_repo/.github"
 cp -R "$root/.lefthook" "$remote_repo/.lefthook"
-cp "$root"/components/lefthook/{security,format,lint}.yaml "$remote_repo/components/lefthook/"
+cp -R "$root/components/lefthook/lib" "$root/components/lefthook/comment-lint" \
+  "$root/components/lefthook/guardrails" "$root/components/lefthook/instruction-placement" \
+  "$remote_repo/components/lefthook/"
+cp "$root"/components/lefthook/{security,format,lint,comment-lint,guardrails,instruction-placement}.yaml "$remote_repo/components/lefthook/"
+cp "$root/components/path-detection/machine-path-patterns.sh" "$remote_repo/components/path-detection/"
 cp "$root/.gitleaks.toml" "$root/.editorconfig-checker.json" "$root/_typos.toml" \
   "$root/.markdownlint-cli2.jsonc" "$root/.shellcheckrc" "$root/ruff.toml" "$remote_repo/"
 cp "$root/.github/actionlint.yaml" "$remote_repo/.github/"
@@ -146,5 +163,32 @@ git -C "$no_biome_repo" add sample.json
 (cd "$no_biome_repo" && lefthook run pre-commit --job standards-format-js >/dev/null 2>&1)
 assert_exit 'standards-format-js skips cleanly when repo has no biome.json' 0 "$?"
 assert_eq 'standards-format-js preserves 2-space JSON in non-Biome repo' '  "version": 1' "$(sed -n '2p' "$no_biome_repo/sample.json")"
+
+all_six="$work/all-six"
+make_repo "$all_six"
+cat >"$all_six/lefthook.yml" <<YAML
+min_version: "2.0.5"
+remotes:
+  - git_url: $remote_repo
+    configs:
+      - components/lefthook/security.yaml
+      - components/lefthook/format.yaml
+      - components/lefthook/lint.yaml
+      - components/lefthook/comment-lint.yaml
+      - components/lefthook/guardrails.yaml
+      - components/lefthook/instruction-placement.yaml
+YAML
+printf 'hello\n' >"$all_six/readme.txt"
+git -C "$all_six" add readme.txt
+(cd "$all_six" && lefthook install >/dev/null 2>&1)
+assert_exit 'lefthook install fetches all 6 SRP remotes cleanly' 0 "$?"
+(cd "$all_six" && lefthook run pre-commit --job standards-pre-commit-content >/dev/null 2>&1)
+assert_exit 'standards-pre-commit-content passes on clean staged file' 0 "$?"
+(cd "$all_six" && lefthook run pre-commit --job standards-instruction-index-check >/dev/null 2>&1)
+assert_exit 'standards-instruction-index-check passes on clean repo' 0 "$?"
+(cd "$all_six" && lefthook run pre-commit --job standards-instruction-glob-check >/dev/null 2>&1)
+assert_exit 'standards-instruction-glob-check passes on clean repo' 0 "$?"
+(cd "$all_six" && lefthook run pre-commit --job standards-comment-lint >/dev/null 2>&1)
+assert_exit 'standards-comment-lint passes when comment_lint is off' 0 "$?"
 
 [[ $FAILED -eq 0 ]] || exit 1

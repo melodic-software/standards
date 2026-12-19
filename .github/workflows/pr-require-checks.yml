@@ -36,6 +36,7 @@ jobs:
           package-lock.json
           lefthook.yml
           .lefthook/**
+          components/lefthook/**
           components/lefthook-*/**
           PSScriptAnalyzerSettings.psd1
           .shellcheckrc

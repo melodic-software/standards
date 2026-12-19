@@ -49,9 +49,11 @@ jobs:
       - name: ShellCheck contract test
         if: ${{ !cancelled() }}
         run: bash harness/shell/run-tests.sh components/shellcheck/shellcheck.test.sh
-      - name: Harness and zizmor issue-filing self-tests
+      - name: Harness, zizmor, and worktree-reap self-tests
         if: ${{ !cancelled() }}
-        run: bash harness/shell/run-tests.sh harness/shell/lib.test.sh components/zizmor/file-issues.test.sh
+        run: |
+          bash harness/shell/run-tests.sh harness/shell/lib.test.sh components/zizmor/file-issues.test.sh
+          bash harness/shell/run-tests.sh components/worktree-reap/lib/worktree-facts.test.sh components/worktree-reap/worktree-in-use-decide.test.sh components/worktree-reap/worktree-recovery.test.sh components/worktree-reap/worktree-reap-race.test.sh components/worktree-reap/worktree-reap-hold.test.sh components/worktree-reap/worktree-reap.test.sh
 
   check-markdown-and-links:
     name: Check Markdown And Links
@@ -188,7 +190,9 @@ jobs:
         run: node .github/capabilities/ci-tools/install-tool.ts shellcheck
       - name: Validate the root hook config and SRP remotes
         if: ${{ !cancelled() }}
-        run: lefthook validate && bash harness/shell/run-tests.sh components/lefthook/lefthook-srp.test.sh
+        run: |
+          lefthook validate
+          bash harness/shell/run-tests.sh components/lefthook/lefthook-srp.test.sh components/lefthook/guardrails/commit-msg-convention.test.sh components/lefthook/guardrails/pre-commit-content.test.sh components/lefthook/guardrails/pre-push-content.test.sh components/lefthook/instruction-placement/index-check.test.sh components/lefthook/instruction-placement/glob-check.test.sh
       - name: Ensure PSScriptAnalyzer 1.25.0
         if: ${{ !cancelled() }}
         shell: pwsh
@@ -228,9 +232,12 @@ jobs:
           uv tool install --force "ruff==${RUFF_VERSION}"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           "$HOME/.local/bin/ruff" --version
-      - name: Ruff contract test
+      - name: Ruff and comment-lint contract tests
         if: ${{ !cancelled() }}
-        run: bash harness/shell/run-tests.sh components/ruff/ruff.test.sh
+        run: |
+          uv venv /tmp/pygments-venv && uv pip install --python /tmp/pygments-venv/bin/python pygments
+          PATH="/tmp/pygments-venv/bin:$PATH" python3 -B -m unittest discover -s components/lefthook/comment-lint -p 'test_*.py'
+          PATH="/tmp/pygments-venv/bin:$PATH" bash harness/shell/run-tests.sh components/ruff/ruff.test.sh components/lefthook/comment-lint/comment-lint.test.sh components/lefthook/comment-lint/comment-lint-ci.test.sh
 
   check-typescript:
     name: Check TypeScript

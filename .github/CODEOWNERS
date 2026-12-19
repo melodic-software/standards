@@ -24,6 +24,7 @@
 /components/dependabot-automerge/ @kyle-sexton
 /components/dependabot-policy/ @kyle-sexton
 /components/dotnet-analysis/ @kyle-sexton
+/components/lefthook/ @kyle-sexton
 /components/lefthook-*/ @kyle-sexton
 /components/lychee/ @kyle-sexton
 /components/lychee-online/ @kyle-sexton
@@ -33,6 +34,7 @@
 /components/pr-convention-policy/ @kyle-sexton
 /components/runner-policy/ @kyle-sexton
 /components/trusted-actors/ @kyle-sexton
+/components/worktree-reap/ @kyle-sexton
 
 # The dependabot-policy runtime is installed by no privileged job and is not synced,
 # so its lockfile bumps need no code-owner review. The policy and analyzer stay owned.
