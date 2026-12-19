@@ -8,6 +8,18 @@ import sys
 from collections import defaultdict
 from collections.abc import Callable
 from pathlib import Path
+from typing import NamedTuple
+
+
+class CliConfig(NamedTuple):
+    description: str
+    code_ext_file: Path
+    exit_usage: int
+    exit_no_layer: int
+    exit_no_extension_list: int
+    code_extensions: Callable[[], set[str]]
+    tracked_files: Callable[[list[Path], set[str] | None], list[Path]]
+    census: Callable[[list[Path], str], tuple[list[dict], dict]]
 
 
 def totals(records: list[dict], dedupe: bool) -> dict:
@@ -113,19 +125,8 @@ def render(report: dict, top: int) -> str:
     return "\n".join(out)
 
 
-def run_cli(
-    argv: list[str] | None,
-    *,
-    description: str,
-    code_ext_file: Path,
-    exit_usage: int,
-    exit_no_layer: int,
-    exit_no_extension_list: int,
-    code_extensions: Callable[[], set[str]],
-    tracked_files: Callable[[list[Path], set[str] | None], list[Path]],
-    census: Callable[[list[Path], str], tuple[list[dict], dict]],
-) -> int:
-    ap = argparse.ArgumentParser(description=description)
+def run_cli(argv: list[str] | None, cfg: CliConfig) -> int:
+    ap = argparse.ArgumentParser(description=cfg.description)
     ap.add_argument(
         "paths",
         nargs="*",
@@ -152,20 +153,20 @@ def run_cli(
     for r in roots:
         if not r.exists():
             print(f"comment-census: no such path {r}", file=sys.stderr)
-            return exit_usage
+            return cfg.exit_usage
     try:
-        code_ext = code_extensions()
+        code_ext = cfg.code_extensions()
     except (OSError, UnicodeDecodeError):
         print(
-            f"comment-census: cannot read the extension list {code_ext_file}",
+            f"comment-census: cannot read the extension list {cfg.code_ext_file}",
             file=sys.stderr,
         )
-        return exit_no_extension_list
-    files = tracked_files(roots, code_ext)
-    records, sources = census(files, args.layer)
+        return cfg.exit_no_extension_list
+    files = cfg.tracked_files(roots, code_ext)
+    records, sources = cfg.census(files, args.layer)
     if "error" in sources:
         print(f"comment-census: UNAVAILABLE: {sources['error']}", file=sys.stderr)
-        return exit_no_layer
+        return cfg.exit_no_layer
     report = {
         "sources": sources,
         "raw": totals(records, dedupe=False),
@@ -179,7 +180,7 @@ def run_cli(
             base = json.loads(args.baseline.read_text(encoding="utf-8"))["deduped"]
         except (OSError, ValueError, KeyError) as exc:
             print(f"comment-census: baseline unreadable: {exc}", file=sys.stderr)
-            return exit_usage
+            return cfg.exit_usage
         cur = report["deduped"]
         report["delta"] = {
             k: cur[k] - base.get(k, 0)

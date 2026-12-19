@@ -7,6 +7,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from typing import NamedTuple
 
 USAGE = """\
 Judge the comments a change adds against a comment posture.
@@ -142,6 +143,8 @@ def _census():
     ):
         if candidate.is_file():
             spec = importlib.util.spec_from_file_location("comment_census", candidate)
+            if spec is None or spec.loader is None:
+                raise RuntimeError(f"cannot load {candidate}")
             module = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(module)
             return module
@@ -154,7 +157,7 @@ _CENSUS = _census()
 
 
 def _is_comment(tok) -> bool:
-    from pygments.token import Comment
+    from pygments.token import Comment  # type: ignore
 
     return (
         _CENSUS.is_comment_token(tok)
@@ -182,7 +185,7 @@ class _Line:
 
 
 def _layout(tokens, count: int) -> list[_Line]:
-    from pygments.token import String
+    from pygments.token import String  # type: ignore
 
     lines = [_Line() for _ in range(count + 2)]
     line = 1
@@ -316,20 +319,24 @@ def _adr_pointer(text: str, path: str, repo: Path | None, adr_dir: str) -> bool:
     return False
 
 
-def _passes(
-    n,
-    lines,
-    run_of,
-    block_of,
-    source,
-    posture,
-    lexer_name,
-    path="",
-    repo=None,
-    adr_dir=ADR_DIR,
-    max_lines=CLASS_C_MAX_LINES,
-    bodies=(1,),
-) -> bool:
+class _PassCtx(NamedTuple):
+    lines: list[_Line]
+    run_of: dict[int, list[int]]
+    block_of: dict[int, list[int]]
+    source: list[str]
+    posture: str
+    lexer_name: str
+    path: str = ""
+    repo: Path | None = None
+    adr_dir: str = ADR_DIR
+    max_lines: int = CLASS_C_MAX_LINES
+    bodies: tuple[int, ...] = (1,)
+
+
+def _passes(n: int, ctx: _PassCtx) -> bool:
+    lines, run_of, block_of, source = ctx.lines, ctx.run_of, ctx.block_of, ctx.source
+    posture, lexer_name, path = ctx.posture, ctx.lexer_name, ctx.path
+    repo, adr_dir, max_lines, bodies = ctx.repo, ctx.adr_dir, ctx.max_lines, ctx.bodies
     ln = lines[n]
     text = ln.comment
     run = run_of.get(n, [n])
@@ -531,9 +538,11 @@ def _hunks(diff: Path | None) -> dict[str, list | None]:
             c, _, d = new[1:].partition(",")
             left, right = (int(b) if b else 1), (int(d) if d else 1)
             hunk = None
-            if path is not None and out[path] is not None:
-                hunk = (int(a), [], int(c), right)
-                out[path].append(hunk)
+            if path is not None:
+                entries = out[path]
+                if entries is not None:
+                    hunk = (int(a), [], int(c), right)
+                    entries.append(hunk)
     return out
 
 
@@ -597,13 +606,12 @@ def _comment_runs(
 
 def _reworded(
     n: int,
-    lines: list[_Line],
-    run_of: dict,
-    span_of: dict,
-    base: list[_Line],
-    base_runs: dict,
+    current: tuple[list[_Line], dict],
+    prev: tuple[dict, list[_Line], dict],
 ) -> bool:
     """Whether line n's full-line comment run rewrites one base comment run of its hunk without growing (pairing: USAGE)."""
+    lines, run_of = current
+    span_of, base, base_runs = prev
     span = span_of.get(n)
     if span is None or lines[n].code:
         return False
@@ -618,19 +626,15 @@ def _reworded(
     return sum(c <= x < c + d for x in news[0]) <= sum(a <= m < a + k for m in olds[0])
 
 
-def findings(
-    path: str,
-    text: str,
-    added,
-    posture: str,
-    allow: list[str],
-    repo: Path | None = None,
-    adr_dir: str = ADR_DIR,
-    max_lines: int = CLASS_C_MAX_LINES,
-    hunks: list | None = None,
-    keep_opening: bool = False,
-):
+def findings(path: str, text: str, added, *args, **opts):
     """The finding lines for the comments on <added> lines of <path>; None when no lexer reads it."""
+    posture = args[0] if len(args) > 0 else opts["posture"]
+    allow = args[1] if len(args) > 1 else opts["allow"]
+    repo = args[2] if len(args) > 2 else opts.get("repo")
+    adr_dir = args[3] if len(args) > 3 else opts.get("adr_dir", ADR_DIR)
+    max_lines = args[4] if len(args) > 4 else opts.get("max_lines", CLASS_C_MAX_LINES)
+    hunks = args[5] if len(args) > 5 else opts.get("hunks")
+    keep_opening = args[6] if len(args) > 6 else opts.get("keep_opening", False)
     lexer, tokens = _lex(path, text)
     if lexer is None:
         return None
@@ -640,7 +644,7 @@ def findings(
     shebangs = [n for n in _shebangs(text, template) if n < len(lines)]
     for n in shebangs:
         lines[n].shebang = lines[n].comment.startswith("#!")
-    bodies = [n + 1 for n in shebangs] or [1]
+    bodies = tuple(n + 1 for n in shebangs) or (1,)
     run_of = _runs(lines)
     block_of = _paragraphs(lines, run_of)
     span_of, base, base_runs = {}, [], {}
@@ -654,6 +658,19 @@ def findings(
         if keep_opening
         else set()
     )
+    pass_ctx = _PassCtx(
+        lines=lines,
+        run_of=run_of,
+        block_of=block_of,
+        source=source,
+        posture=posture,
+        lexer_name=lexer.name,
+        path=path,
+        repo=repo,
+        adr_dir=adr_dir,
+        max_lines=max_lines,
+        bodies=bodies,
+    )
     candidates = []
     for first, last in added:
         for n in range(max(first, 1), min(last, len(lines) - 1) + 1):
@@ -661,27 +678,14 @@ def findings(
                 not lines[n].comment
                 or n in opening
                 or _same_trailing(n, lines, span_of, base)
-                or _reworded(n, lines, run_of, span_of, base, base_runs)
+                or _reworded(n, (lines, run_of), (span_of, base, base_runs))
             ):
                 continue
             if lexer.name == "PowerShell" and _inside_word(
                 source[n - 1] if n - 1 < len(source) else "", lines[n].comment
             ):
                 continue
-            if not _passes(
-                n,
-                lines,
-                run_of,
-                block_of,
-                source,
-                posture,
-                lexer.name,
-                path,
-                repo,
-                adr_dir,
-                max_lines,
-                bodies,
-            ):
+            if not _passes(n, pass_ctx):
                 candidates.append(n)
     candidates = sorted(set(candidates))
     kept = _allowed([lines[n].comment for n in candidates], allow)
@@ -722,7 +726,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--keep-opening", type=Path)
     args = parser.parse_args(argv)
     try:
-        import pygments  # noqa: F401
+        import pygments  # noqa: F401  # type: ignore
     except ImportError:
         print(
             "comment-lint: pygments is not importable by " + sys.executable,

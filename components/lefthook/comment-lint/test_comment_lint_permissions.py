@@ -6,6 +6,8 @@ from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parent / "comment-lint.py"
 _spec = importlib.util.spec_from_file_location("comment_lint", SCRIPT)
+if _spec is None or _spec.loader is None:
+    raise RuntimeError(f"cannot load {SCRIPT}")
 lint = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(lint)
 lint._CENSUS._ShellComments.STRICT = True

@@ -168,7 +168,7 @@ def scc_counts(files: list[Path]) -> dict[str, dict] | None:
 
 def pygments_available() -> bool:
     try:
-        import pygments  # noqa: F401
+        import pygments  # noqa: F401  # type: ignore
     except ImportError:
         return False
     return True
@@ -186,7 +186,7 @@ def is_comment_token(tok) -> bool:
     String.Single tokens are data. rank-comment-targets.comment_line_numbers
     uses this same predicate so drift extraction cannot drift from the census.
     """
-    from pygments.token import Comment, String
+    from pygments.token import Comment, String  # type: ignore
 
     if tok in Comment and tok not in (Comment.Hashbang, Comment.Preproc):
         return True
@@ -205,7 +205,7 @@ def tokens(text: str, lexer) -> list:
     """
     if not lexer.options.get("template"):
         return _lexed(text, lexer)
-    from pygments.token import Comment
+    from pygments.token import Comment  # type: ignore
 
     out, at, blank = [], 0, blank_actions(text)
     for start, line in shebang_lines(text, True):
@@ -218,8 +218,10 @@ def tokens(text: str, lexer) -> list:
 def _lexed(text: str, lexer, ensurenl: bool = True) -> list:
     if lexer.name == "Bash":
         return _ShellComments(text).tokens()
-    from pygments import lex
-    from pygments.lexers.javascript import JavascriptLexer
+    from pygments import lex  # type: ignore
+    from pygments.lexers.javascript import (  # type: ignore
+        JavascriptLexer,
+    )
 
     if isinstance(lexer, JavascriptLexer) or not ensurenl:
         base = type(lexer)
@@ -236,8 +238,8 @@ def _regex_after_arrow(base: type) -> type:
     """<base> with a regular expression literal read after `=>`, where pygments' JavaScript
     lexers read its slashes as division and its `//` as a comment."""
     if base not in _ARROW_LEXERS:
-        from pygments.lexer import inherit
-        from pygments.token import Punctuation
+        from pygments.lexer import inherit  # type: ignore
+        from pygments.token import Punctuation  # type: ignore
 
         _ARROW_LEXERS[base] = type(
             base.__name__,
@@ -389,8 +391,11 @@ def lexer_for(name: str, text: str):
     aside), or it has no dot and its first shebang_lines entry is a code-shebang.ere line;
     otherwise None. A modify_ template is a script, read by its shebang alone; a symlink_
     template holds a link target and gets None."""
-    from pygments.lexers import get_lexer_by_name, get_lexer_for_filename
-    from pygments.util import ClassNotFound
+    from pygments.lexers import (  # type: ignore
+        get_lexer_by_name,
+        get_lexer_for_filename,
+    )
+    from pygments.util import ClassNotFound  # type: ignore
 
     base = name.replace("\\", "/").rsplit("/", 1)[-1]
     template = base.lower().endswith(TEMPLATE_SUFFIX)
@@ -517,7 +522,11 @@ class _ShellComments:
         return sorted(self.spans, key=lambda span: span[1])
 
     def tokens(self) -> list:
-        from pygments.token import Comment, String, Text
+        from pygments.token import (  # type: ignore
+            Comment,
+            String,
+            Text,
+        )
 
         kinds = {
             "hashbang": Comment.Hashbang,
@@ -625,7 +634,8 @@ class _ShellComments:
                 at_command = at_command or c in self.COMMAND_BREAK
             else:
                 if not in_word:
-                    end = self.WORD.match(s, self.i).end()
+                    word_match = self.WORD.match(s, self.i)
+                    end = word_match.end() if word_match is not None else self.i
                     word = (
                         s[self.i : end]
                         if end >= self.n or s[end] in self.KEYWORD_END
@@ -932,16 +942,19 @@ def render(report: dict, top: int) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    return _report_module().run_cli(
+    mod = _report_module()
+    return mod.run_cli(
         argv,
-        description=(__doc__ or "").split("\n\n")[0],
-        code_ext_file=CODE_EXT_FILE,
-        exit_usage=EXIT_USAGE,
-        exit_no_layer=EXIT_NO_LAYER,
-        exit_no_extension_list=EXIT_NO_EXTENSION_LIST,
-        code_extensions=code_extensions,
-        tracked_files=tracked_files,
-        census=census,
+        mod.CliConfig(
+            description=(__doc__ or "").split("\n\n")[0],
+            code_ext_file=CODE_EXT_FILE,
+            exit_usage=EXIT_USAGE,
+            exit_no_layer=EXIT_NO_LAYER,
+            exit_no_extension_list=EXIT_NO_EXTENSION_LIST,
+            code_extensions=code_extensions,
+            tracked_files=tracked_files,
+            census=census,
+        ),
     )
 
 

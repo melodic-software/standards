@@ -172,13 +172,12 @@ def _scan_proc_inotify(entry: Path, inotify_inodes: set[str]) -> None:
 
 def _scan_one_proc(
     entry: Path,
-    ctx: tuple[str, int, bool],
+    ctx: tuple[str, int, bool, Callable[[set[str], str], None]],
     paths: set[str],
     inotify_inodes: set[str],
     partial: list[str],
-    add_path: Callable[[set[str], str], None],
 ) -> tuple[bool, str | None]:
-    proc_root, my_uid, on_win = ctx
+    proc_root, my_uid, on_win, add_path = ctx
     try:
         st = entry.stat()
     except OSError:
@@ -228,13 +227,11 @@ def scan_processes(
     inotify_inodes: set[str] = set()
     seen_any = False
     partial: list[str] = []
-    ctx = (proc_root, my_uid, on_win)
+    ctx = (proc_root, my_uid, on_win, add_path)
     for entry in entries:
         if not entry.name.isdigit() or int(entry.name) in self_pids:
             continue
-        read_cwd, err = _scan_one_proc(
-            entry, ctx, paths, inotify_inodes, partial, add_path
-        )
+        read_cwd, err = _scan_one_proc(entry, ctx, paths, inotify_inodes, partial)
         if read_cwd:
             seen_any = True
         if err:
