@@ -107,8 +107,8 @@
     },
     "spec-verify": { "enabled": false, "mode": "off" },
     "pull-request-unblocking": { "enabled": false },
-    "pull-request-merging": { "enabled": false },
-    "merge": { "enabled": false }
+    "pull-request-merging": { "enabled": true },
+    "merge": { "enabled": true }
   },
   "capabilities": {
     "run-checks": {
@@ -139,8 +139,11 @@
       "allowedEffects": ["read-only", "comment", "label", "branch-push", "pull-request-write"]
     },
     "merge-pull-request": {
-      "enabled": false,
-      "allowedEffects": ["read-only", "merge-queue"]
+      "enabled": true,
+      "allowedEffects": ["read-only", "merge-queue"],
+      "activities": {
+        "merge": { "enabled": true, "effect": "merge-queue" }
+      }
     }
   }
 }
