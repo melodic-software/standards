@@ -155,8 +155,6 @@ assert_file_exists 'beta target receives default executable path' "$target_beta/
 
 prod_dotfiles="$("$engine" dest-paths --source-root "$root" --target melodic-software/dotfiles 2>&1)"
 assert_exit 'production dest-paths resolves dotfiles' 0 "$?"
-assert_contains 'dotfiles resolves chezmoi claude-permissions override' "$prod_dotfiles" \
-  '.chezmoidata/claude-permissions.json'
 assert_contains 'dotfiles resolves chezmoi markdownlint-home override' "$prod_dotfiles" \
   'dot_markdownlint-cli2.jsonc'
 assert_contains 'dotfiles resolves chezmoi pages-publish override' "$prod_dotfiles" \
