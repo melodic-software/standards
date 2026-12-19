@@ -65,12 +65,17 @@ Prints `{"id":..., "visibility":..., "url":...}` on upload. Exit codes: `0` succ
 
 ## Pins, network prerequisite, and verification stamp
 
-- **Pinned release assets (amd64, SHA-256 verified):** `gh` **2.108.0** (keep in lockstep with `melodic-software/ci-runner` Dockerfile, `dotfiles` mise, and `setup.test.sh`), core `gh` extensions (`github/gh-stack` **0.3.0**, `github/gh-actions-lock` **0.5.1**, `github/gh-pr-artifact` **0.5.1**), and `shfmt` **3.14.1** (required by `guardrails`).
+- **Pinned release assets (amd64, SHA-256 verified):**
+  - `gh` **2.108.0** (keep in lockstep with `melodic-software/ci-runner` Dockerfile, `dotfiles` mise, and `setup.test.sh`)
+  - `github/gh-stack` **0.3.0**
+  - `github/gh-actions-lock` **0.5.1**
+  - `github/gh-pr-artifact` **0.5.1**
+  - `shfmt` **3.14.1** (required by `guardrails`)
 - **Network prerequisite:** Custom network access with default package managers enabled plus `dot.net`, `aka.ms`, `builds.dotnet.microsoft.com`, and `download.visualstudio.microsoft.com`.
 - **Logs & stamp:** Logs to `/var/log/melodic-env-setup.log` (fallback `/tmp`), concatenating parallel tracks after `wait`. Writes `/opt/melodic-env-setup.done` (fallback `/tmp/melodic-env-setup.done`) last and removes temp installers. Absence of both stamp files means the cache build was interrupted.
 
 ## Update lifecycle
 
-- `.NET` (`global.json`) and `Node` (`.node-version`) read the checkout's own manifests (Node fallback is lockstep-tested in `setup.test.sh`); `gh` and `shfmt` pins are updated manually in `setup.sh` + this README.
+- `.NET` (`global.json`) and `Node` (`.node-version`) read the checkout's own manifests (Node fallback is lockstep-tested in `setup.test.sh`); `gh`, core `gh` extensions, and `shfmt` pins are updated automatically via `.github/workflows/maintenance-bump-pinned-versions.yml` and `.github/version-bump/policy.yaml`.
 - Merged changes take effect on the next snapshot rebuild (~7-day expiry or any trivial edit to the environment's setup script field).
 - Rollback: revert and force a rebuild, or temporarily pin a commit SHA in the bootstrap URL (note catalog, permission floor, and helper binaries still fetch from `main`).

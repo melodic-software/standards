@@ -1,0 +1,104 @@
+cooldownDays:
+  own: 0
+  patch: 3
+  minor: 3
+  major: 7
+
+prNotes:
+  - Merged changes take effect on the next Claude Code cloud environment snapshot rebuild (~7-day expiry or any edit to the setup script field).
+
+exceptions:
+  - tool: dotnet-fallback
+    reason: DOTNET_FALLBACK_VERSIONS tracks global.json across repos; repo checkouts read their own global.json directly.
+  - tool: node-fallback
+    reason: NODE_FALLBACK_VERSION is lockstep-tested against .node-version by components/cloud-environment/setup.test.sh.
+
+tools:
+  gh:
+    class: third-party
+    group: cloud-environment-gh
+    line: major
+    cooldownDays: 1
+    file: components/cloud-environment/setup.sh
+    version: {regex: '^GH_VERSION=''([0-9]+\.[0-9]+\.[0-9]+)''$'}
+    source: {type: github-release, repo: cli/cli, tagPrefix: v}
+    verify:
+      checksums: {asset: 'gh_{version}_checksums.txt', algo: sha256}
+    fields:
+      - path: {regex: '^GH_SHA256=''([0-9a-f]{64})''$'}
+        digest: {asset: 'gh_{version}_linux_amd64.tar.gz'}
+      - file: components/cloud-environment/README.md
+        path: {regex: '^  - `gh` \*\*([0-9]+\.[0-9]+\.[0-9]+)\*\*'}
+        template: '{version}'
+
+  gh-stack:
+    class: third-party
+    group: cloud-environment-gh
+    line: major
+    cooldownDays: 1
+    file: components/cloud-environment/setup.sh
+    version: {regex: '^  ''github/gh-stack\|([0-9]+\.[0-9]+\.[0-9]+)\|linux-amd64\|[0-9a-f]{64}''$'}
+    source: {type: github-release, repo: github/gh-stack, tagPrefix: v}
+    verify:
+      attestation:
+        repo: github/gh-stack
+        signerWorkflow: github/gh-stack/.github/workflows/release.yml
+        assets: [linux-amd64]
+    fields:
+      - path: {regex: '^  ''github/gh-stack\|[0-9]+\.[0-9]+\.[0-9]+\|linux-amd64\|([0-9a-f]{64})''$'}
+        digest: {assetFile: linux-amd64}
+      - file: components/cloud-environment/README.md
+        path: {regex: '^  - `github/gh-stack` \*\*([0-9]+\.[0-9]+\.[0-9]+)\*\*'}
+        template: '{version}'
+
+  gh-actions-lock:
+    class: third-party
+    group: cloud-environment-gh
+    line: major
+    cooldownDays: 1
+    file: components/cloud-environment/setup.sh
+    version: {regex: '^  ''github/gh-actions-lock\|([0-9]+\.[0-9]+\.[0-9]+)\|linux-amd64\|[0-9a-f]{64}''$'}
+    source: {type: github-release, repo: github/gh-actions-lock, tagPrefix: v}
+    verify:
+      attestation:
+        repo: github/gh-actions-lock
+        signerWorkflow: github/gh-actions-lock/.github/workflows/release.yml
+        assets: [linux-amd64]
+    fields:
+      - path: {regex: '^  ''github/gh-actions-lock\|[0-9]+\.[0-9]+\.[0-9]+\|linux-amd64\|([0-9a-f]{64})''$'}
+        digest: {assetFile: linux-amd64}
+      - file: components/cloud-environment/README.md
+        path: {regex: '^  - `github/gh-actions-lock` \*\*([0-9]+\.[0-9]+\.[0-9]+)\*\*'}
+        template: '{version}'
+
+  gh-pr-artifact:
+    class: third-party
+    group: cloud-environment-gh
+    line: minor
+    cooldownDays: 1
+    file: components/cloud-environment/setup.sh
+    version: {regex: '^  ''github/gh-pr-artifact\|([0-9]+\.[0-9]+\.[0-9]+)\|linux-amd64\|[0-9a-f]{64}''$'}
+    source: {type: github-release, repo: github/gh-pr-artifact, tagPrefix: v}
+    verify:
+      unverified: Upstream release workflow uses cli/gh-extension-precompile with contents:write only and publishes no attestations or checksums.
+    fields:
+      - path: {regex: '^  ''github/gh-pr-artifact\|[0-9]+\.[0-9]+\.[0-9]+\|linux-amd64\|([0-9a-f]{64})''$'}
+        digest: {assetFile: linux-amd64}
+      - file: components/cloud-environment/README.md
+        path: {regex: '^  - `github/gh-pr-artifact` \*\*([0-9]+\.[0-9]+\.[0-9]+)\*\*'}
+        template: '{version}'
+
+  shfmt:
+    class: third-party
+    line: minor
+    file: components/cloud-environment/setup.sh
+    version: {regex: '^SHFMT_VERSION=''([0-9]+\.[0-9]+\.[0-9]+)''$'}
+    source: {type: github-release, repo: mvdan/sh, tagPrefix: v}
+    verify:
+      unverified: mvdan/sh publishes no checksum file; the digest is of the binary GitHub serves after the cooldown.
+    fields:
+      - path: {regex: '^SHFMT_SHA256=''([0-9a-f]{64})''$'}
+        digest: {assetFile: 'shfmt_v{version}_linux_amd64'}
+      - file: components/cloud-environment/README.md
+        path: {regex: '^  - `shfmt` \*\*([0-9]+\.[0-9]+\.[0-9]+)\*\*'}
+        template: '{version}'
