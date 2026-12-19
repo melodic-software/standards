@@ -21,6 +21,8 @@ node_modules/
 
 # Python tooling
 .ruff_cache/
+__pycache__/
+*.py[cod]
 
 # Lefthook — per-developer override config and local-only scripts dir
 lefthook-local.yml
