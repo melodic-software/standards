@@ -218,6 +218,74 @@ for shell in Bash PowerShell; do
   done
 done
 
+# A Bash row does not bind PowerShell sessions, so each gh api DELETE row needs its PowerShell twin:
+# https://code.claude.com/docs/en/permissions
+missing_ps_twins="$(jq -r '.claudePermissions.deny as $deny
+  | $deny[] | select(test("^Bash\\(gh api .*DELETE")) | sub("^Bash"; "PowerShell")
+  | select(. as $twin | $deny | index($twin) | not)' "$config")"
+assert_none 'every Bash gh api DELETE deny row has its PowerShell twin' 'add these rows' "$missing_ps_twins"
+gh_api_delete_cases=(
+  'gh api * DELETE *actions/hosted-runners/*'$'\t''gh api -X DELETE orgs/o/actions/hosted-runners/1'
+  'gh api * DELETE *actions/oidc/*'$'\t''gh api -X DELETE orgs/o/actions/oidc/customization/sub'
+  'gh api * DELETE *actions/runner-groups/*'$'\t''gh api -X DELETE orgs/o/actions/runner-groups/1'
+  'gh api * DELETE *actions/runners/*'$'\t''gh api -X DELETE orgs/o/actions/runners/1'
+  'gh api * DELETE *app/hook*'$'\t''gh api --method DELETE app/hook/config'
+  'gh api * DELETE *app/installations/*'$'\t''gh api -X DELETE app/installations/1'
+  'gh api * DELETE *attestations/*'$'\t''gh api -X DELETE users/u/attestations/1'
+  'gh api * DELETE *gists/*'$'\t''gh api -X DELETE gists/abc'
+  'gh api * DELETE *orgs/*/blocks/*'$'\t''gh api -X DELETE orgs/o/blocks/u'
+  'gh api * DELETE *orgs/*/code-security/*'$'\t''gh api -X DELETE orgs/o/code-security/configurations/1'
+  'gh api * DELETE *orgs/*/hooks/*'$'\t''gh api -X DELETE orgs/o/hooks/1'
+  'gh api * DELETE *orgs/*/members*'$'\t''gh api -X DELETE orgs/o/members/u'
+  'gh api * DELETE *orgs/*/migrations/*'$'\t''gh api -X DELETE orgs/o/migrations/1/archive'
+  'gh api * DELETE *orgs/*/outside_collaborators/*'$'\t''gh api -X DELETE orgs/o/outside_collaborators/u'
+  'gh api * DELETE *orgs/*/public_members/*'$'\t''gh api -X DELETE orgs/o/public_members/u'
+  'gh api * DELETE *orgs/*/variables/*'$'\t''gh api -X DELETE orgs/o/actions/variables/V'
+  'gh api * DELETE *packages/*'$'\t''gh api -X DELETE orgs/o/packages/npm/p'
+  'gh api * DELETE *repos/*/*'$'\t''gh api -X DELETE repos/o/r/hooks/1'
+  'gh api * DELETE *rulesets/*'$'\t''gh api -X DELETE orgs/o/rulesets/1'
+  'gh api * DELETE *secrets/*'$'\t''gh api -X DELETE orgs/o/actions/secrets/S'
+  'gh api * DELETE *teams/*'$'\t''gh api -X DELETE orgs/o/teams/t'
+  'gh api * DELETE *user/emails*'$'\t''gh api -X DELETE user/emails --input emails.json'
+  'gh api * DELETE *user/gpg_keys/*'$'\t''gh api -X DELETE user/gpg_keys/1'
+  'gh api * DELETE *user/keys/*'$'\t''gh api -X DELETE user/keys/1'
+  'gh api * DELETE *user/ssh_signing_keys/*'$'\t''gh api -X DELETE user/ssh_signing_keys/1'
+  'gh api *repos/* --method DELETE*'$'\t''gh api repos/o/r/git/refs/heads/b --method DELETE'
+  'gh api *repos/* -X DELETE*'$'\t''gh api repos/o/r/git/refs/heads/b -X DELETE'
+)
+rows_without_sample="$(jq -r --args '.claudePermissions.deny[] | select(test("^Bash\\(gh api .*DELETE"))
+  | .[5:-1] | select(. as $body | $ARGS.positional | index($body) | not)' \
+  "${gh_api_delete_cases[@]%%$'\t'*}" <"$config")"
+assert_none 'every Bash gh api DELETE deny row has a sample call below' 'add a case for' "$rows_without_sample"
+for shell in Bash PowerShell; do
+  for case in "${gh_api_delete_cases[@]}"; do
+    row="$shell(${case%%$'\t'*})"
+    cmd="${case#*$'\t'}"
+    if grep -qxF -- "$row" <<<"$(matching_rows deny "$shell" "$cmd")"; then
+      pass "$row denies: $cmd"
+    else
+      fail "$row denies: $cmd" 'row missing or no longer matches'
+    fi
+    get_cmd="${cmd/DELETE/GET}"
+    rows="$(matching_rows allow "$shell" "$get_cmd")"$'\n'"$(matching_rows deny "$shell" "$get_cmd")"
+    rows="${rows#$'\n'}"
+    rows="${rows%$'\n'}"
+    if [[ -z "$rows" ]]; then
+      pass "$shell leaves to the classifier: $get_cmd"
+    else
+      fail "$shell leaves to the classifier: $get_cmd" "matched by: $rows"
+    fi
+  done
+done
+# PowerShell rules match case-insensitively, so a PowerShell row also takes the lowercase method:
+# https://code.claude.com/docs/en/permissions
+if grep -qxF -- 'PowerShell(gh api * DELETE *gists/*)' \
+  <<<"$(matching_rows deny PowerShell 'gh api -X delete gists/abc')"; then
+  pass 'PowerShell(gh api * DELETE *gists/*) denies: gh api -X delete gists/abc'
+else
+  fail 'PowerShell(gh api * DELETE *gists/*) denies: gh api -X delete gists/abc' 'the matcher no longer models case-insensitive PowerShell rules'
+fi
+
 require_rows withdraw 'a retired allow row needs its tombstone' \
   'Bash(gh issue develop *)' 'Bash(git checkout *)' 'Bash(git pull)' 'Bash(git worktree prune *)' \
   'Bash(git worktree prune)' 'Bash(pages-publish *)' 'PowerShell(gh issue develop *)' \
