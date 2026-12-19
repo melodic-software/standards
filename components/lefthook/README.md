@@ -5,9 +5,12 @@ split by single responsibility so consumers pick only the slices they need:
 
 | Slice | Concern | Behavior |
 | --- | --- | --- |
+| `components/lefthook/security.yaml` | Secret scanning (`gitleaks --staged --redact`) | Strictly check-only; never skipped by remote config. |
 | `components/lefthook/format.yaml` | Pure cosmetic auto-formatting (`shfmt`, `gofmt`, `biome format`, `ruff format`, `markdownlint-cli2 --fix`) | Mutates whitespace/style only with `stage_fixed: true` (never semantic fixes). |
 | `components/lefthook/lint.yaml` | Deterministic local linting (`editorconfig-checker`, `typos`, `exec-bit`, `yaml-parse`, `actionlint`, `shellcheck`, `biome lint`, `ruff check`) | Strictly check-only. |
-| `components/lefthook/security.yaml` | Secret scanning (`gitleaks --staged --redact`) | Strictly check-only; never skipped by remote config. |
+| `components/lefthook/comment-lint.yaml` | Policy-gated comment hygiene on changed lines (`comment-lint.sh`) | Check-only; reads `<conventions>/comment-policy.yaml` and `.org.yaml`. |
+| `components/lefthook/guardrails.yaml` | Commit subject convention (`commit-msg`) plus secret and machine-path content scans (`pre-commit`, `pre-push`) | Strictly check-only. |
+| `components/lefthook/instruction-placement.yaml` | Generated instruction index freshness and scoped rule glob validation (`index-check.sh`, `glob-check.sh`) | Strictly check-only. |
 
 ## Usage
 
@@ -22,6 +25,9 @@ remotes:
       - components/lefthook/security.yaml
       - components/lefthook/format.yaml
       - components/lefthook/lint.yaml
+      - components/lefthook/comment-lint.yaml
+      - components/lefthook/guardrails.yaml
+      - components/lefthook/instruction-placement.yaml
 ```
 
 ## Extensibility and Overrides
@@ -29,9 +35,10 @@ remotes:
 - Every slice declares **zero top-level keys** and **zero `skip:`** rules so consumer
   `lefthook.yml` settings remain authoritative.
 - Every job carries a stable `name:` and granular `tags:` (`security`, `format`, `lint`,
-  `shell`, `go`, `js`, `python`, `markdown`, `actions`, `yaml`, `spelling`,
-  `editorconfig`, `exec-bit`, and tool names). Consumers opt out via `exclude_tags`
-  or an untracked `lefthook-local.yml`.
+  `comments`, `comment-lint`, `guardrails`, `commit-msg`, `content-scan`,
+  `instruction-placement`, `index-check`, `glob-check`, `shell`, `go`, `js`, `python`,
+  `markdown`, `actions`, `yaml`, `spelling`, `editorconfig`, `exec-bit`, and tool names).
+  Consumers opt out via `exclude_tags` or an untracked `lefthook-local.yml`.
 - Scripts read the consumer's own root config when present (or layer via repeated
   `--config` for `markdownlint-cli2` and `typos`) and fall back to this repository's
   canonical configs in the fetched remote.

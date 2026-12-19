@@ -1,0 +1,10 @@
+# No top-level settings or skip: https://lefthook.dev/configuration/remotes/
+pre-commit:
+  jobs:
+    - name: standards-comment-lint
+      tags:
+        - lint
+        - comments
+        - comment-lint
+      script: standards-comment-lint.sh
+      runner: sh
