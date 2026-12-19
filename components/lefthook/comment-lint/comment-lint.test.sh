@@ -143,7 +143,8 @@ for level in report block; do
     "$rc|$(grep -qxF "$(finding ok.sh 2 necessary)" <<<"$out" && echo yes)|$(grep -qF 'bad.sh: not judged' <<<"$out" && echo yes)"
 done
 
-ln -s "$REAL_PY" "$PYDIR/python3"
+printf '#!/bin/sh\nexec %q "$@"\n' "$REAL_PY" >"$PYDIR/python3"
+chmod +x "$PYDIR/python3"
 export PATH="$PYDIR:$PATH"
 
 for fixture in shape1.py.txt shape2.sh.txt shape3.sh.txt shape4.py.txt shape5.yml.txt shape6.sh.txt shape7.py.txt shape8.sh.txt shape9.ps1.txt; do

@@ -23,7 +23,8 @@ if [[ -z "$real_py" ]]; then
   exit 1
 fi
 mkdir "$TMP/bin"
-ln -s "$real_py" "$TMP/bin/python3"
+printf '#!/bin/sh\nexec %q "$@"\n' "$real_py" >"$TMP/bin/python3"
+chmod +x "$TMP/bin/python3"
 PATH="$TMP/bin:$PATH"
 
 fails=0
