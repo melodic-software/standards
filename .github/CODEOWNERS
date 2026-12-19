@@ -18,9 +18,6 @@
 /.mcp.json @kyle-sexton
 /package.json @kyle-sexton
 /distribution/ @kyle-sexton
-/components/claude-permissions/ @kyle-sexton
-/components/claude-settings/ @kyle-sexton
-/components/cloud-bootstrap/ @kyle-sexton
 /components/cloud-environment/ @kyle-sexton
 /components/code-review-rules/ @kyle-sexton
 /components/comment-hygiene/ @kyle-sexton

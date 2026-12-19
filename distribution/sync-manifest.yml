@@ -9,21 +9,6 @@ components:
     files:
       components/biome/biome-complexity.json: .github/standards/biome/biome-complexity.json
       components/biome/biome.json: .github/standards/biome/biome.json
-  claude-settings-github-iac:
-    files:
-      components/claude-settings/targets/github-iac/settings.json: .claude/settings.json
-  # Managed targets take the generic, data-driven script byte-exact; a repo
-  # enriches through its own never-synced .claude/cloud-bootstrap.local.sh, or
-  # goes `locally-owned` to customize the whole file. Deliberate exclusions:
-  # - claude-code-plugins: `locally-owned` — its bootstrap carries
-  #   directory-source dogfooding (same-version commit-drift repair) that must
-  #   not fan out to github-source consumers.
-  # - medley: `locally-owned` — its bootstrap and cloud-bootstrap.test.sh carry
-  #   repo-specific toolchain steps; converge later by moving those into a
-  #   cloud-bootstrap.local.sh, then flip to managed.
-  cloud-bootstrap:
-    files:
-      components/cloud-bootstrap/cloud-bootstrap.sh: .claude/cloud-bootstrap.sh
   comment-hygiene:
     files:
       components/comment-hygiene/comment-hygiene-patterns.sh: tools/shared/comment-hygiene/comment-hygiene-patterns.sh
@@ -131,7 +116,6 @@ components:
 targets:
   melodic-software/.github:
     managed:
-      - cloud-bootstrap
       - comment-policy
       - commit-convention
       - dependabot-automerge-caller
@@ -160,7 +144,6 @@ targets:
       - repository-text
   melodic-software/ci-runner:
     managed:
-      - cloud-bootstrap
       - comment-policy
       - commit-convention
       - dependabot-automerge-caller
@@ -169,7 +152,6 @@ targets:
       - repository-text
   melodic-software/ci-workflows:
     managed:
-      - cloud-bootstrap
       - comment-hygiene
       - comment-policy
       - commit-convention
@@ -195,7 +177,6 @@ targets:
       - managed-files-guard-caller
   melodic-software/claude-code-account-rotation:
     managed:
-      - cloud-bootstrap
       - comment-policy
       - commit-convention
       - dependabot-automerge-caller
@@ -228,9 +209,6 @@ targets:
     # implicit policy nobody chose. Removal trigger: that migration being
     # scheduled — moving this to `managed` restores the canonical payload.
     locally-owned:
-      # Directory-source dogfooding: this repo's bootstrap carries same-version
-      # commit-drift repair the canonical github-source script must not.
-      - cloud-bootstrap
       # The repository carries the convention in
       # `docs/conventions/source-control.yaml` (ADR 0064), which the guardrails
       # resolver reads first (claude-code-plugins#10134), so the folder-form
@@ -247,7 +225,6 @@ targets:
       - ruff
   melodic-software/claude-code-proxy:
     managed:
-      - cloud-bootstrap
       - comment-policy
       - commit-convention
       - dependabot-automerge-fleet-caller
@@ -261,7 +238,6 @@ targets:
       - ruff
   melodic-software/dotfiles:
     managed:
-      - cloud-bootstrap
       - comment-policy
       - commit-convention
       - dependabot-automerge-fleet-caller
@@ -279,8 +255,6 @@ targets:
         components/cloud-environment/pages-publish: dot_local/bin/executable_pages-publish
   melodic-software/github-iac:
     managed:
-      - claude-settings-github-iac
-      - cloud-bootstrap
       - comment-policy
       - commit-convention
       - dependabot-automerge-fleet-caller
@@ -307,10 +281,6 @@ targets:
       - path-detection
       - tsconfig
     locally-owned:
-      # Repo-specific toolchain steps live inside the bootstrap itself (plus a
-      # committed cloud-bootstrap.test.sh over it); converge by moving them
-      # into a cloud-bootstrap.local.sh, then flip to managed.
-      - cloud-bootstrap
       # Medley's pr-automerge-dependabot.yml carries an extra repo-local
       # `automerge` job beside the reusable call.
       - dependabot-automerge-fleet-caller
@@ -337,7 +307,6 @@ targets:
       - ruff
   melodic-software/provisioning:
     managed:
-      - cloud-bootstrap
       - comment-policy
       - commit-convention
       - dependabot-automerge-fleet-caller

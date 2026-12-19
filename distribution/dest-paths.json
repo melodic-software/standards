@@ -2,7 +2,6 @@
   "schemaVersion": 1,
   "targets": {
     "melodic-software/.github": [
-      ".claude/cloud-bootstrap.sh",
       ".editorconfig",
       ".gitattributes",
       ".github/ISSUE_TEMPLATE/agent-ready.yml",
@@ -45,7 +44,6 @@
       "eng/dotnet-analysis/nuget.config"
     ],
     "melodic-software/ci-runner": [
-      ".claude/cloud-bootstrap.sh",
       ".editorconfig",
       ".gitattributes",
       ".github/standards/go-analysis/golangci-complexity.yml",
@@ -56,7 +54,6 @@
       "docs/conventions/source-control/commit-convention.yml"
     ],
     "melodic-software/ci-workflows": [
-      ".claude/cloud-bootstrap.sh",
       ".editorconfig",
       ".gitattributes",
       ".github/actions/check-comment-markers/comment-hygiene-patterns.sh",
@@ -69,7 +66,6 @@
       "docs/conventions/source-control/commit-convention.yml"
     ],
     "melodic-software/claude-code-account-rotation": [
-      ".claude/cloud-bootstrap.sh",
       ".editorconfig",
       ".gitattributes",
       ".github/workflows/pr-automerge-dependabot-hosted.yml",
@@ -96,7 +92,6 @@
       "plugins/work-items/reference/issue-body-contract.json"
     ],
     "melodic-software/claude-code-proxy": [
-      ".claude/cloud-bootstrap.sh",
       ".editorconfig",
       ".gitattributes",
       ".github/workflows/pr-automerge-dependabot.yml",
@@ -109,7 +104,6 @@
       "docs/conventions/source-control/commit-convention.yml"
     ],
     "melodic-software/dotfiles": [
-      ".claude/cloud-bootstrap.sh",
       ".editorconfig",
       ".gitattributes",
       ".github/standards/ruff/ruff-complexity.toml",
@@ -126,8 +120,6 @@
       "ruff.toml"
     ],
     "melodic-software/github-iac": [
-      ".claude/cloud-bootstrap.sh",
-      ".claude/settings.json",
       ".editorconfig",
       ".gitattributes",
       ".github/workflows/pr-automerge-dependabot.yml",
@@ -165,7 +157,6 @@
       "tools/shared/path-detection/machine-path-patterns.sh"
     ],
     "melodic-software/provisioning": [
-      ".claude/cloud-bootstrap.sh",
       ".editorconfig",
       ".gitattributes",
       ".github/workflows/pr-automerge-dependabot.yml",

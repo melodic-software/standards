@@ -1,6 +1,6 @@
 # Cloud environment
 
-Canonical setup script ([`setup.sh`](setup.sh)) for Melodic Software's shared Claude Code cloud environment (**Melodic** at claude.ai/code). Installs the union of shared toolchains (.NET SDKs, Node 24, `gh`, `shfmt`, PowerShell) into the warm filesystem snapshot, then hands off to each repo's committed `.claude/cloud-bootstrap.sh`. Fleet setup guide and per-repo templates live in [claude-code-plugins `docs/cloud-fleet-setup.md`](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/cloud-fleet-setup.md).
+Canonical setup script ([`setup.sh`](setup.sh)) for Melodic Software's shared cloud development environment. Installs harness-agnostic toolchains (.NET SDK, Node 24, `gh` + pinned extensions, `shfmt`, PowerShell) and helper CLIs (`vault-exec`, `pages-publish`) into the warm filesystem snapshot, leaving agent harness configuration untouched at native defaults.
 
 ## Bootstrap (paste into the environment's setup script field)
 
@@ -13,19 +13,7 @@ exit 0
 
 ## Repo root resolution
 
-Resolves the checkout via `git rev-parse --show-toplevel` (trusted only inside platform checkout directories) before falling back to probing a single git checkout under `/home/<container-user>/<repo>`. Unresolved, ambiguous, or distrusted roots emit a distinct `WARN` rather than masking missing bootstraps.
-
-## Repo bootstrap handoff
-
-After parallel toolchain installs and [plugin install](#plugin-install), runs `<repo>/.claude/cloud-bootstrap.sh` best-effort with `CLAUDE_CODE_REMOTE=true`, `CLAUDE_PROJECT_DIR=<repo>`, and CWD `<repo>`. Missing bootstrap files are a logged no-op.
-
-## Plugin install
-
-Fetches [`.claude-plugin/marketplace.json`](https://github.com/melodic-software/claude-code-plugins/blob/main/.claude-plugin/marketplace.json), derives the settings-shaped fleet list (every plugin with `defaultEnabled` unset or `true`), writes `/opt/melodic-fleet-plugins.json` (fallback `/tmp/melodic-fleet-plugins.json` with `WARN`), registers missing `extraKnownMarketplaces`, and installs enabled plugins (`claude plugin install <id> --scope user -y`, best-effort). Runs before [repo bootstrap](#repo-bootstrap-handoff) so repo deltas in `.claude/settings.json` overlay the snapshot list before Claude Code builds its startup plugin registry (see [cloud-bootstrap](../cloud-bootstrap/README.md)).
-
-## Permission floor
-
-After repo bootstrap, fetches [`claude-permissions.json`](../claude-permissions/claude-permissions.json) and merges `claudePermissions.allow`/`.deny` (removing `withdraw` tombstones from `allow`) atomically into `${CLAUDE_CONFIG_DIR:-~/.claude}/settings.json`, preserving all existing keys, rules, mode, and owner. Malformed inputs log a `WARN` and leave the file untouched.
+Resolves the checkout via `git rev-parse --show-toplevel` (trusted only inside `/home`) before falling back to probing a single git checkout under `/home/<container-user>/<repo>` to read the repository's `global.json` and `.node-version` toolchain pins. Unresolved, ambiguous, or distrusted roots emit a `WARN` and fall back to the fleet toolchain defaults.
 
 ## Key Vault resolver
 
@@ -48,20 +36,14 @@ pages-publish --delete <id> --visibility public|private
 
 Prints `{"id":..., "visibility":..., "url":...}` on upload. Exit codes: `0` success, `2` usage, `3` not a regular file under `${TMPDIR:-/tmp}` or missing `<!-- rv-gen:<name> sha256:<64 hex> -->` stamp, `4` credential detected locally or via HTTP 422, `5` missing/invalid Key Vault config, `6` token/HTTP failure.
 
-- **Config:** Read exclusively from Key Vault secret `pages-publish-config` via [`vault-exec`](#key-vault-resolver) with `VAULT_EXEC_VAULT` unset (`KEY=VALUE` lines for `PUBLIC_ENDPOINT`, `PRIVATE_ENDPOINT`, `PUBLIC_TOKEN_SECRET`, `PRIVATE_TOKEN_SECRET`, `PRIVATE_ACCESS_ID_SECRET`, `PRIVATE_ACCESS_KEY_SECRET`). No local file or env-var overrides (`setup.sh` logs a `WARN` and ignores `RENDERED_VIEWS_MD` and `PAGES_PUBLISH_*`).
+- **Config:** Read exclusively from Key Vault secret `pages-publish-config` via [`vault-exec`](#key-vault-resolver) with `VAULT_EXEC_VAULT` unset (`KEY=VALUE` lines for `PUBLIC_ENDPOINT`, `PRIVATE_ENDPOINT`, `PUBLIC_TOKEN_SECRET`, `PRIVATE_TOKEN_SECRET`, `PRIVATE_ACCESS_ID_SECRET`, `PRIVATE_ACCESS_KEY_SECRET`). No local file or env-var overrides (`setup.sh` logs a `WARN` and ignores `PAGES_PUBLISH_*`).
 - **Pre-upload scan:** Checks raw bytes (minus builder stamp), a host-normalized decoded copy (HTML entities + tag strip; credential match exits `4`), and a wide-decoded copy (extra entities, JSON/JS escapes, [path-detection](../path-detection/README.md) bodies, and `gitleaks dir`; matches or machine paths/local hostnames route to the private host and drop `--id`). Public HTTP 409 `private-required` retries once as private create.
 - **Secrets & transport:** Tokens reach `curl -q --config -` over stdin only (HTTPS only; private Access headers never sent to public host). `vault-exec` parses with `python3 -I`.
 
-## Rendered-views preference
+## Calling contract
 
-[`rendered-views-sync`](rendered-views-sync) (installed to `~/.local/bin/rendered-views-sync` and registered as a user `SessionStart` hook for `startup|resume`, 30s timeout) reads Key Vault secret `rendered-views-md` when `CLAUDE_CODE_REMOTE=true` (with `VAULT_EXEC_VAULT` unset) and writes `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/rendered-views.md` if non-empty. Always exits `0`.
-
-## Calling contract (frozen)
-
-- Invokes `<repo>/.claude/cloud-bootstrap.sh` best-effort with `CLAUDE_CODE_REMOTE=true` and `CLAUDE_PROJECT_DIR`.
-- Every step is best-effort (`|| true`) and `setup.sh` always exits `0`.
-- Frozen interface: never rename entrypoints/env vars or make steps fail-closed; this script is a warm cache, while each repo's bootstrap guarantees correctness.
-- Must remain repo-agnostic and secret-free.
+- Every step is best-effort and `setup.sh` always exits `0`.
+- Must remain repo-agnostic, harness-agnostic (never installs plugins or mutates agent settings/hooks), and secret-free.
 
 ## Pins, network prerequisite, and verification stamp
 
@@ -78,4 +60,4 @@ Prints `{"id":..., "visibility":..., "url":...}` on upload. Exit codes: `0` succ
 
 - `.NET` (`global.json`) and `Node` (`.node-version`) read the checkout's own manifests (Node fallback is lockstep-tested in `setup.test.sh`); `gh`, core `gh` extensions, and `shfmt` pins are updated automatically via `.github/workflows/maintenance-bump-pinned-versions.yml` and `.github/version-bump/policy.yaml`.
 - Merged changes take effect on the next snapshot rebuild (~7-day expiry or any trivial edit to the environment's setup script field).
-- Rollback: revert and force a rebuild, or temporarily pin a commit SHA in the bootstrap URL (note catalog, permission floor, and helper binaries still fetch from `main`).
+- Rollback: revert and force a rebuild, or temporarily pin a commit SHA in the bootstrap URL.

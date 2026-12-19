@@ -12,9 +12,7 @@ On a feature branch, a force push needs no asking only as
 session last fetched or pushed, taken when the rewrite starts and never re-read at push time. On a
 rejected lease, fetch, integrate the peer's commits and retry with the new SHA: a stale SHA makes the
 push fail instead of overwriting a peer's commit. Every other force push (a bare `--force` or `-f`,
-`--force-with-lease` without the SHA, a `+` refspec) is an ask-first action below. The permission
-floor denies the common unsafe spellings and a hook checks the lease form:
-[claude-permissions](https://github.com/melodic-software/standards/blob/main/components/claude-permissions/README.md#--force-with-lease-is-enforced-by-a-hook-not-by-deny).
+`--force-with-lease` without the SHA, a `+` refspec) is an ask-first action below.
 
 ## Ask a person first
 

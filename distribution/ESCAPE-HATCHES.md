@@ -54,11 +54,7 @@ filters at all. The filters below narrow which targets a run then acts on:
   $env:LEFTHOOK = '0'; git commit …; Remove-Item Env:LEFTHOOK
   ```
 
-  Agent sessions are deny-floored out of this bypass in both shells by the
-  claude-permissions component (the inline-env Bash forms and the
-  `LEFTHOOK` env-var references in PowerShell), and that deny floor is not
-  relaxable downstream: an agent that believes a hook is wrong fixes the
-  hook's cause or asks a human, never bypasses it. The `--no-verify` git
-  flag is likewise denied to agents in both shells; humans remain trusted
+  Agent sessions must never bypass hooks (`LEFTHOOK=0` or `git --no-verify`): an agent that believes a hook is wrong fixes the
+  hook's cause or asks a human, never bypasses it. Humans remain trusted
   to use either sparingly and to fix the underlying hook failure instead
   of making bypass a habit.
