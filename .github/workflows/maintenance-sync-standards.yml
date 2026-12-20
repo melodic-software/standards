@@ -70,7 +70,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ inputs.dry-run && 'dry-run' || 'apply' }}
+  group: ${{ github.workflow }}-${{ inputs.dry-run && 'dry-run' || 'apply' }}-${{ inputs.targets || 'all' }}
   cancel-in-progress: false
 
 jobs:
