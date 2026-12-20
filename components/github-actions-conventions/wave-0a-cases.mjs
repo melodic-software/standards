@@ -448,6 +448,12 @@ ${ifBlock}    runs-on: ubuntu-24.04
     "    if: ${{ !cancelled() && github.event_name == 'pull_request' }}\n",
     // biome-ignore lint/suspicious/noTemplateCurlyInString: a GitHub expression, not a JS template
     "    if: ${{ always() && github.event_name == 'pull_request' }}\n",
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: a GitHub expression, not a JS template
+    "    if: ${{ !(cancelled()) }}\n",
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: a GitHub expression, not a JS template
+    "    if: ${{ !(!always()) }}\n",
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: a GitHub expression, not a JS template
+    "    if: ${{ (always()) }}\n",
   ];
   for (const ifBlock of validConditions) {
     const root = await makeTempRepo({
@@ -467,6 +473,12 @@ ${ifBlock}    runs-on: ubuntu-24.04
     "    if: ${{ !always() }}\n",
     // biome-ignore lint/suspicious/noTemplateCurlyInString: a GitHub expression, not a JS template
     "    if: ${{ !!cancelled() }}\n",
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: a GitHub expression, not a JS template
+    "    if: ${{ !(always()) }}\n",
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: a GitHub expression, not a JS template
+    "    if: ${{ !((always())) }}\n",
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: a GitHub expression, not a JS template
+    "    if: ${{ !(!(cancelled())) }}\n",
   ];
   for (const ifBlock of invalidConditions) {
     const root = await makeTempRepo({

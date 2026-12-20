@@ -229,28 +229,59 @@ function stripSingleQuotedLiterals(expression) {
   return unquoted;
 }
 
-function trailingBangParity(text) {
+function enclosingNegationParity(expression, matchStart, matchEnd) {
+  let left = matchStart;
+  let right = matchEnd;
   let bangs = 0;
-  for (let index = text.length - 1; index >= 0; index -= 1) {
-    const ch = text[index];
-    if (ch === "!") {
-      bangs += 1;
-    } else if (!/\s/u.test(ch)) {
-      break;
+
+  while (true) {
+    while (left > 0 && /\s/u.test(expression[left - 1])) {
+      left -= 1;
     }
+    while (left > 0 && expression[left - 1] === "!") {
+      bangs += 1;
+      left -= 1;
+      while (left > 0 && /\s/u.test(expression[left - 1])) {
+        left -= 1;
+      }
+    }
+    while (right < expression.length && /\s/u.test(expression[right])) {
+      right += 1;
+    }
+    if (
+      left > 0 &&
+      expression[left - 1] === "(" &&
+      right < expression.length &&
+      expression[right] === ")"
+    ) {
+      let beforeParen = left - 2;
+      while (beforeParen >= 0 && /\s/u.test(expression[beforeParen])) {
+        beforeParen -= 1;
+      }
+      if (beforeParen >= 0 && /[A-Za-z0-9_.]/u.test(expression[beforeParen])) {
+        break;
+      }
+      left -= 1;
+      right += 1;
+      continue;
+    }
+    break;
   }
+
   return bangs % 2;
 }
 
 function expressionHasGateStatusCheck(expression) {
   const unquoted = stripSingleQuotedLiterals(expression);
   for (const match of unquoted.matchAll(ALWAYS_CALL)) {
-    if (trailingBangParity(unquoted.slice(0, match.index)) === 0) {
+    const matchEnd = match.index + match[0].length;
+    if (enclosingNegationParity(unquoted, match.index, matchEnd) === 0) {
       return true;
     }
   }
   for (const match of unquoted.matchAll(CANCELLED_CALL)) {
-    if (trailingBangParity(unquoted.slice(0, match.index)) === 1) {
+    const matchEnd = match.index + match[0].length;
+    if (enclosingNegationParity(unquoted, match.index, matchEnd) === 1) {
       return true;
     }
   }
