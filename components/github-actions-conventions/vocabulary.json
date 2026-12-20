@@ -148,6 +148,11 @@
         "status": "reserved",
         "purpose": "Run the architecture deepening scan on a cadence and file its verified candidates for a person to decide."
       },
+      {
+        "name": "scan-codeql",
+        "status": "in-use",
+        "purpose": "Run nightly activity-delta and budget-gated CodeQL code scanning."
+      },
       { "name": "scan-secrets", "status": "in-use" },
       { "name": "sweep-closed-pr-branches", "status": "in-use" },
       { "name": "sync-standards", "status": "in-use" },
@@ -401,6 +406,7 @@
     "api": "API",
     "ci": "CI",
     "cli": "CLI",
+    "codeql": "CodeQL",
     "dotnet": ".NET",
     "editorconfig": "EditorConfig",
     "markdownlint": "markdownlint",
@@ -420,6 +426,7 @@
     "Chromium",
     "Claude",
     "Claude Code",
+    "CodeQL",
     "Codex",
     "Dependabot",
     "Docker",

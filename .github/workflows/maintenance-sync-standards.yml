@@ -13,6 +13,7 @@ on:
       - components/biome/biome-complexity.json
       - components/biome/biome.json
       - components/cloud-environment/pages-publish
+      - components/codeql-scan/targets/**
       - components/comment-hygiene/comment-hygiene-patterns.sh
       - components/comment-policy/comment-policy.org.yaml
       - components/commit-convention/commit-convention.yml
