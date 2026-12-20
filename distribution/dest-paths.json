@@ -58,6 +58,7 @@
       ".gitattributes",
       ".github/actions/check-comment-markers/comment-hygiene-patterns.sh",
       ".github/actions/check-machine-paths/machine-path-patterns.sh",
+      ".github/workflows/on-work-implement.yml",
       ".lefthook/psscriptanalyzer-staged.ps1",
       ".lefthook/psscriptanalyzer-target.ps1",
       ".node-version",

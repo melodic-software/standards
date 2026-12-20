@@ -34,6 +34,7 @@
 /components/pr-convention-policy/ @kyle-sexton
 /components/runner-policy/ @kyle-sexton
 /components/trusted-actors/ @kyle-sexton
+/components/work-implement/ @kyle-sexton
 /components/worktree-reap/ @kyle-sexton
 
 # The dependabot-policy runtime is installed by no privileged job and is not synced,
