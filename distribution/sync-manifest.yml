@@ -133,12 +133,14 @@ targets:
   melodic-software/agent-prompts:
     managed:
       - comment-policy
+      - dependabot-automerge-caller
       - managed-files-guard-caller
       - repository-text
   melodic-software/automation-console:
     managed:
       - biome
       - comment-policy
+      - dependabot-automerge-caller
       - managed-files-guard-caller
       - node-runtime
       - repository-text
@@ -205,17 +207,14 @@ targets:
     dest-overrides:
       path-detection:
         components/path-detection/machine-path-patterns.sh: plugins/guardrails/lib/path-detection/machine-path-patterns.sh
-    # `ruff`: the canonical policy reports 385 findings against that tree
-    # against 166 under upstream's bare defaults, so adoption is a migration
-    # rather than a config flip — most of the delta is `S`, `ERA`, `FIX`,
-    # `PTH`, `ARG`, `RET`, and the `TID` relative-import ban meeting a codebase
-    # never held to them. The repo owns a `ruff.toml` selecting `E4`, `E7`,
-    # `E9`, and `F`, which is what stops upstream default churn from being a
-    # repo-breaking event (ruff 0.16.0 moved the default set from 59 rules to
-    # 413 and turned two of its contract suites red on an unmodified `main`).
-    # Recorded here rather than left absent because absence is what produced an
-    # implicit policy nobody chose. Removal trigger: that migration being
-    # scheduled — moving this to `managed` restores the canonical payload.
+    # `ruff`: the repo owns a `ruff.toml` selecting `F`, `E`, `W`, `ASYNC`,
+    # `TID`, `LOG`, `G`, and `FIX` with repo-specific `extend-exclude`
+    # (`residue-snippet.py` eval fixture) and per-file `TID` ignores while
+    # migrating toward the canonical rule set (`S`, `ERA`, `PTH`, `ARG`,
+    # `RET`, etc.). Recorded here rather than left absent so the override is
+    # explicit. Removal trigger: once `claude-code-plugins` migrates to
+    # canonical `ruff.toml` — moving this to `managed` restores the canonical
+    # payload.
     locally-owned:
       # The repository carries the convention in
       # `docs/conventions/source-control.yaml` (ADR 0064), which the guardrails
@@ -247,6 +246,11 @@ targets:
     # locally-owned) — same shape as claude-code-plugins' entry above.
     locally-owned:
       - ruff
+  melodic-software/control-hub:
+    managed:
+      - comment-policy
+      - dependabot-automerge-fleet-caller
+      - managed-files-guard-fleet-caller
   melodic-software/dotfiles:
     managed:
       - comment-policy
@@ -316,6 +320,11 @@ targets:
       # `target-version`, `include`, and per-tree scope. Revisit when medley
       # adopts the dotfiles extend pattern.
       - ruff
+  melodic-software/pr-pipeline-sandbox:
+    managed:
+      - comment-policy
+      - dependabot-automerge-caller
+      - managed-files-guard-caller
   melodic-software/provisioning:
     managed:
       - comment-policy

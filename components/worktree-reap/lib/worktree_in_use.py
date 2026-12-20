@@ -17,7 +17,8 @@ from typing import Any, cast
 _PROC_SPEC = importlib.util.spec_from_file_location(
     "worktree_in_use_proc", Path(__file__).resolve().parent / "worktree_in_use_proc.py"
 )
-assert _PROC_SPEC is not None and _PROC_SPEC.loader is not None  # noqa: S101
+if _PROC_SPEC is None or _PROC_SPEC.loader is None:
+    raise ImportError("Unable to load worktree_in_use_proc.py")
 _PROC_MOD = importlib.util.module_from_spec(_PROC_SPEC)
 _PROC_SPEC.loader.exec_module(_PROC_MOD)
 

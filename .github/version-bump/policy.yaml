@@ -1,3 +1,7 @@
+# The npm registry's signing key, from https://registry.npmjs.org/-/npm/v1/keys
+npmRegistryKeys:
+  "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U": MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEY6Ya7W++7aUPzvMTrezH6Ycx3c+HOKYCcNGybJZSCJq/fd7Qa8uuAKtdIkUQtQiEKERhAmE5lMMJhP8OkDOa2g==
+
 cooldownDays:
   own: 0
   patch: 3
@@ -16,6 +20,7 @@ exceptions:
 tools:
   gh:
     class: third-party
+    trustTier: platform
     group: cloud-environment-gh
     line: major
     cooldownDays: 1
@@ -33,6 +38,7 @@ tools:
 
   gh-stack:
     class: third-party
+    trustTier: platform
     group: cloud-environment-gh
     line: major
     cooldownDays: 1
@@ -53,6 +59,7 @@ tools:
 
   gh-actions-lock:
     class: third-party
+    trustTier: platform
     group: cloud-environment-gh
     line: major
     cooldownDays: 1
@@ -73,6 +80,7 @@ tools:
 
   gh-pr-artifact:
     class: third-party
+    trustTier: platform
     group: cloud-environment-gh
     line: minor
     cooldownDays: 1
@@ -90,6 +98,7 @@ tools:
 
   shfmt:
     class: third-party
+    trustTier: ecosystem
     line: minor
     file: components/cloud-environment/setup.sh
     version: {regex: '^SHFMT_VERSION=''([0-9]+\.[0-9]+\.[0-9]+)''$'}
@@ -102,3 +111,114 @@ tools:
       - file: components/cloud-environment/README.md
         path: {regex: '^  - `shfmt` \*\*([0-9]+\.[0-9]+\.[0-9]+)\*\*'}
         template: '{version}'
+
+  golangci-lint:
+    class: third-party
+    trustTier: ecosystem
+    line: major
+    file: .github/capabilities/ci-tools/install-tool.ts
+    version: {regex: '^const GOLANGCI_LINT_VERSION = "([0-9]+\.[0-9]+\.[0-9]+)";$'}
+    source: {type: github-release, repo: golangci/golangci-lint, tagPrefix: v}
+    verify:
+      checksums: {asset: 'golangci-lint-{version}-checksums.txt', algo: sha256}
+    fields:
+      - path: {regex: '^const GOLANGCI_LINT_SHA256 = "([0-9a-f]{64})";$'}
+        digest: {asset: 'golangci-lint-{version}-linux-amd64.tar.gz'}
+      - file: .github/workflows/_pr-language-checks.yml
+        path: .jobs["check-go"].env.GOLANGCI_LINT_VERSION
+        template: '{version}'
+
+  shellcheck:
+    class: third-party
+    trustTier: ecosystem
+    line: major
+    file: .github/capabilities/ci-tools/install-tool.ts
+    version: {regex: '^const SHELLCHECK_VERSION = "([0-9]+\.[0-9]+\.[0-9]+)";$'}
+    source: {type: github-release, repo: koalaman/shellcheck, tagPrefix: v}
+    verify:
+      unverified: koalaman/shellcheck publishes no checksum or signature; the digest is of the archive GitHub serves after the cooldown.
+    fields:
+      - path: {regex: '^const SHELLCHECK_SHA256 = "([0-9a-f]{64})";$'}
+        digest: {assetFile: 'shellcheck-v{version}.linux.x86_64.tar.gz'}
+      - file: .cursor/install.sh
+        path: {regex: '^install_engine shellcheck ([0-9]+\.[0-9]+\.[0-9]+) \\$'}
+        template: '{version}'
+      - file: .cursor/install.sh
+        path: {regex: 'koalaman/shellcheck/releases/download/(v[0-9]+\.[0-9]+\.[0-9]+/shellcheck-v[0-9]+\.[0-9]+\.[0-9]+)\.linux\.x86_64\.tar\.gz'}
+        template: 'v{version}/shellcheck-v{version}'
+      - file: .cursor/install.sh
+        path: {regex: '^  ([0-9a-f]{64}) shellcheck-v[0-9]+\.[0-9]+\.[0-9]+/shellcheck$'}
+        digest: {assetFile: 'shellcheck-v{version}.linux.x86_64.tar.gz'}
+      - file: .cursor/install.sh
+        path: {regex: '^  [0-9a-f]{64} shellcheck-v([0-9]+\.[0-9]+\.[0-9]+)/shellcheck$'}
+        template: '{version}'
+
+  lychee:
+    class: third-party
+    trustTier: ecosystem
+    line: major
+    file: .github/capabilities/ci-tools/install-tool.ts
+    version: {regex: '^const LYCHEE_VERSION = "([0-9]+\.[0-9]+\.[0-9]+)";$'}
+    source: {type: github-release, repo: lycheeverse/lychee, tagPrefix: lychee-v}
+    verify:
+      note: sha256 from the .sha256 file the release publishes beside the archive
+    fields:
+      - path: {regex: '^const LYCHEE_SHA256 = "([0-9a-f]{64})";$'}
+        digest: {url: 'https://github.com/lycheeverse/lychee/releases/download/lychee-v{version}/lychee-x86_64-unknown-linux-gnu.tar.gz.sha256'}
+
+  yq:
+    class: third-party
+    trustTier: ecosystem
+    line: major
+    file: .github/capabilities/ci-tools/install-tool.ts
+    version: {regex: '^const YQ_VERSION = "([0-9]+\.[0-9]+\.[0-9]+)";$'}
+    source: {type: github-release, repo: mikefarah/yq, tagPrefix: v}
+    verify:
+      unverified: mikefarah/yq's checksums file lists every algorithm in columns the engine does not parse; the digest is of the binary GitHub serves after the cooldown.
+    fields:
+      - path: {regex: '^const YQ_SHA256 = "([0-9a-f]{64})";$'}
+        digest: {assetFile: yq_linux_amd64}
+
+  ruff:
+    class: third-party
+    trustTier: ecosystem
+    line: major
+    file: .github/workflows/_pr-language-checks.yml
+    version: .jobs["check-python"].env.RUFF_VERSION
+    source: {type: pypi, package: ruff}
+
+  biome:
+    class: third-party
+    trustTier: ecosystem
+    line: major
+    file: .github/workflows/_pr-language-checks.yml
+    version: .jobs["check-typescript"].env.BIOME_VERSION
+    source: {type: npm, package: '@biomejs/biome'}
+
+  typescript:
+    class: third-party
+    trustTier: platform
+    line: major
+    file: .github/workflows/_pr-language-checks.yml
+    version: .jobs["check-typescript"].env.TYPESCRIPT_VERSION
+    source: {type: npm, package: typescript}
+
+  dotnet:
+    class: third-party
+    trustTier: platform
+    line: major
+    file: .github/workflows/_pr-language-checks.yml
+    version: .jobs["check-dotnet"].env.DOTNET_VERSION
+    source: {type: dotnet-sdk}
+    verify:
+      note: actions/setup-dotnet installs the official Microsoft .NET SDK release from dotnet-sdk releases-index.json
+
+  go:
+    class: third-party
+    trustTier: platform
+    line: major
+    file: .github/workflows/_pr-language-checks.yml
+    version: .jobs["check-go"].env.GO_VERSION
+    source: {type: go-dev}
+    verify:
+      note: actions/setup-go installs the official Go release from go.dev/dl

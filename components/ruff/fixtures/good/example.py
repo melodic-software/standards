@@ -1,6 +1,6 @@
 """Conforming sample: passes the strict Ruff base config."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 
@@ -12,4 +12,4 @@ def read_first_line(path: Path) -> str:
 
 def now_utc() -> datetime:
     """Return the current timezone-aware UTC timestamp."""
-    return datetime.now(tz=timezone.utc)
+    return datetime.now(tz=UTC)

@@ -10,7 +10,7 @@ node components/dependabot-policy/dependabot-policy.mjs --root .
 
 Not synced downstream: every consumer reads `components/dependabot-policy/policy.json` from `standards@main` (when `docs/conventions/source-control.yaml` sets `standards_repository: melodic-software/standards`) and fails closed if unreadable:
 
-- `ci-workflows` `pr-automerge-dependabot.yml` and `pr-automerge-dependabot-queue.yml`: read allowlist, `fastTrack`, `autoMerge.ecosystems`, and `autoMerge.reviewOnly`.
+- `ci-workflows` `pr-automerge-dependabot.yml` and `pr-automerge-dependabot-queue.yml`: read `trustTiers`, `fastTrack`, `autoMerge.ecosystems`, and `autoMerge.reviewOnly` directly as SSOT.
 - `ci-workflows` `bump-versions`: reads default `cooldownDays` when `.github/version-bump/policy.yaml` sets none.
 - `ci-workflows` `check-dependabot-policy`: runs this analyzer in consumer CI.
 - `claude-code-plugins` `on-pull-request-merge.yml` and `pr-require-checks.yml` (`.github/scripts/pr-pipeline/dependabot-policy.mjs`): route `autoMerge.reviewOnly` dependencies to AI review (failing closed to review if unreadable).
@@ -44,15 +44,22 @@ Tools Dependabot cannot update (CLIs, `gh` extensions, WinGet and mise packages)
 
 ## Merge tiers for Dependabot pull requests
 
-Every Dependabot PR is handled automatically in one of two tiers (data in `policy.json#autoMerge`):
+Every Dependabot PR is routed automatically across four semantic `trustTiers` in [`policy.json`](policy.json) (`schemaVersion: 3`):
 
-- **Auto tier:** Every update is non-major (major unchanged; below 1.0 minor unchanged too, except `fastTrack.own` which treats below-1.0 minor bumps as non-major), belongs to `autoMerge.ecosystems` (`github-actions`, `npm`, `pip`, `uv`, `nuget`), is not listed in `autoMerge.reviewOnly`, has passing `CI Status`, and has `updated-dependencies` metadata matching the PR title/group list. `github-actions` updates must additionally match a `tier: auto` publisher in `autoMerge.publishers` (`actions/*`, `github/*`, `anthropics/*`) or a `fastTrack` `github-actions`/`own` entry. Merges without AI review once `CI Status` passes.
-- **Review tier:** Everything else (majors, unlisted/`tier: review` action publishers, `autoMerge.reviewOnly` security-critical dependencies, red `CI Status`, or unreadable metadata). An AI review lane records a head-bound verdict (`merge`, `fix`, `close`, or `escalate`; security updates are never closed). Merging a `reviewOnly` entry requires citing its threat-model `control` and what was verified against it. Prefer replacing review-tier community actions with vendor actions or `gh`/script steps.
+- **`own`** (`cooldownDays: 0`, `autoMergeUpdates: ["patch", "minor", "zero-minor"]`, `majorGate: "ai-review"`, `skipAiReview: true`): first-party `melodic-software/*`, `@melodic-software/*`, and `Melodic.*`.
+- **`platform`** (`cooldownDays: 0`, `autoMergeUpdates: ["patch", "minor", "zero-minor"]`, `majorGate: "ai-review"`, `skipAiReview: true`): GitHub, Microsoft/Azure (including `dotnet-sdk: ["*"]`, `mcr.microsoft.com/*`, `@playwright/*`, `playwright`, `typescript`, `@types/*`, `onnxruntime`, `pyright`), Anthropic, Google, OpenAI, React, and official OS/runtime container images (`ubuntu`, `debian`, `node`, `python`, `golang`).
+- **`ecosystem`** (`cooldownDays: 3`, `autoMergeUpdates: ["patch", "minor", "zero-minor"]`, `majorGate: "ai-review"`, `skipAiReview: true`): major infrastructure, toolchain, and foundation packages across `github-actions`, `npm`, `nuget`, `pip`, `uv`, and `gomod`.
+- **`community`** (`cooldownDays: 7`, `autoMergeUpdates: []`, `nonMajorGate: "ai-review"`, `majorGate: "ai-review"`, `skipAiReview: false`): default fallback tier for every dependency outside `own`, `platform`, and `ecosystem`.
+
+Auto-merge applies across all eight `autoMerge.ecosystems` (`github-actions`, `npm`, `pip`, `uv`, `nuget`, `dotnet-sdk`, `gomod`, `docker`):
+
+- **Direct auto-merge (skip AI review):** Every updated dependency matches `own`, `platform`, or `ecosystem`, every update is in that tier's `autoMergeUpdates` (`patch`, `minor`, or `zero-minor` — `>=1.0` majors always require AI review), none is listed in `autoMerge.reviewOnly`, `CI Status` passes, and `updated-dependencies` metadata matches the PR title/group list.
+- **AI-reviewed auto-merge:** Any `>=1.0` major update, any `community` dependency, or any `autoMerge.reviewOnly` security-critical dependency (`yaml` in `standards/distribution` and `claude-code-plugins/.github/actions/resolve-config`, `ajv` in `claude-code-plugins/.github/actions/resolve-config`, `@microsoft/tui-test` in `claude-code-plugins`, and `tedious` in `claude-code-plugins`). An AI review lane records a head-bound verdict (`merge`, `fix`, `close`, or `escalate`; security updates are never closed), and auto-merge arms automatically on a clean verdict once `CI Status` passes. Merging a `reviewOnly` entry requires citing its threat-model `control` and what was verified against it. Prefer replacing review-tier community actions with vendor actions or `gh`/script steps.
 
 ### Who merges
 
-- **Repos with a merge queue:** A GitHub App token enqueues auto-tier PRs (`GITHUB_TOKEN` cannot enqueue PRs per GitHub [Dependabot automation docs](https://docs.github.com/en/code-security/dependabot/working-with-dependabot/automating-dependabot-with-github-actions)): `on-pull-request-merge.yml` in `claude-code-plugins`, where review-tier PRs wait for the Review Pull Request verdict, and `pr-automerge-dependabot-queue.yml` in `ci-workflows`.
-- **Repos without a merge queue:** `ci-workflows` `pr-automerge-dependabot.yml@main` arms GitHub auto-merge on auto-tier PRs (`package-auto-merge: false` disables package auto-merge). [`automerge-lockstep.mjs`](automerge-lockstep.mjs) verifies its `publisher-allowlist` default stays in lockstep with `policy.json#autoMerge.publishers`.
+- **Repos with a merge queue:** A GitHub App token enqueues qualifying PRs (`GITHUB_TOKEN` cannot enqueue PRs per GitHub [Dependabot automation docs](https://docs.github.com/en/code-security/dependabot/working-with-dependabot/automating-dependabot-with-github-actions)): `on-pull-request-merge.yml` in `claude-code-plugins`, where review-tier PRs wait for the Review Pull Request verdict, and `pr-automerge-dependabot-queue.yml` in `ci-workflows`.
+- **Repos without a merge queue:** `ci-workflows` `pr-automerge-dependabot.yml@main` arms GitHub auto-merge (or squash-merges directly when the PR is already in clean status) using `policy.json` `trustTiers` as SSOT (`package-auto-merge: false` disables package auto-merge). [`automerge-lockstep.mjs`](automerge-lockstep.mjs) verifies the reusable carries a `runner-policy` contract and delegates to the SSOT policy reader instead of hardcoding a drifting `publisher-allowlist` default.
 
 ## What it checks
 

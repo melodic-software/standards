@@ -4,13 +4,15 @@ This model covers the read-only analyzer in
 [`dependabot-policy.mjs`](dependabot-policy.mjs), its central and repository
 schemas, and the `dependabot.yml` and exception configuration it evaluates,
 plus the [`automerge-lockstep.mjs`](automerge-lockstep.mjs) check that the
-ci-workflows auto-merge reusable's allowlist matches `autoMerge`. GitHub's Dependabot service and the package ecosystems it updates are external
+ci-workflows auto-merge reusable reads `policy.json` as SSOT under a reviewed
+runner-policy contract. GitHub's Dependabot service and the package ecosystems it updates are external
 systems. Their behavior is modeled where it crosses this analyzer's boundary,
 but this component does not operate or attest to them.
 
-The model was last reviewed for schema version 2 of `policy.json`, which adds
-the cooldown classes (`cooldownDays`), the fast track (`fastTrack`) and the
-per-ecosystem schedule intervals (`scheduleIntervalByEcosystem`).
+The model was last reviewed for schema version 3 of `policy.json`, which adds
+the four semantic `trustTiers` (`own`, `platform`, `ecosystem`, `community`),
+expands `autoMerge.ecosystems` to include `dotnet-sdk`, `gomod`, and `docker`,
+and moves `automerge-lockstep.mjs` to validate SSOT policy reading.
 
 The model follows the [component threat-model contract](../../docs/component-lifecycle.md#threat-model).
 
@@ -69,9 +71,9 @@ are trusted only at their reviewed Git revision.
 | A high-frequency schedule reintroduces the bot-burst the policy exists to prevent. | Each entry must schedule on the interval its ecosystem accepts ([the standard](README.md#the-standard)). Any other or absent interval is a finding unless a reasoned exception waives it. | The non-weekly-schedule, interval-override and `tracks-upstream-release` exception cases in [`dependabot-policy.test.mjs`](dependabot-policy.test.mjs). |
 | An exception becomes a blanket bypass or outlives its cause. | Exceptions are keyed to one entry, use an allowlisted reason with a justification, waive only named rules, and fail on an unused waiver or a missing entry. The pull-request cap is not waivable. | The exception-waive, unused-waiver, missing-entry, unknown-reason, unknown-waiver, and missing-justification cases in [`dependabot-policy.test.mjs`](dependabot-policy.test.mjs). |
 | YAML or JSON ambiguity hides a different policy. | The parser requires unique keys and disables aliases and merge keys; duplicate JSON members are rejected before `JSON.parse`, per [RFC 8259 section 4](https://www.rfc-editor.org/rfc/rfc8259#section-4). A non-`version: 2` config is a finding. | The malformed-config, duplicate-member, and unsupported-version cases in [`dependabot-policy.test.mjs`](dependabot-policy.test.mjs). |
-| The auto-merge reusable's `publisher-allowlist` input default drifts from the `tier: auto` keys of `autoMerge.publishers`, so a publisher this policy routes to the review tier merges with no AI review. | The lockstep fetches the reusable at `main` over the GitHub contents API (three attempts) and fails on a fetch error, a missing or non-JSON default, or any difference. | `npm run lint:dependabot-automerge-lockstep` in the `check-policies` CI job. |
-| A compromised or hijacked non-major release of an npm, pip, uv or NuGet dependency, including one whose install script runs in CI, merges at the auto tier with no human review. | Packages take the [auto tier](README.md#merge-tiers-for-dependabot-pull-requests) only for a non-major update after the cooldown soak, with `CI Status` passing, and never for a dependency in `autoMerge.reviewOnly`. The owner's acceptance is under Residual and accepted risk. | The cooldown cases in [`dependabot-policy.test.mjs`](dependabot-policy.test.mjs), `autoMerge.reviewOnly` in [`policy.json`](policy.json), and the package gate tests in the ci-workflows reusable. |
-| A compromised release of a fast-tracked dependency (`fastTrack`: `@anthropic-ai/claude-code`, any `anthropics/*` action, any `melodic-software/*` release) lands with no soak by design. | No soak by design ([fast track](README.md#fast-track)); the fast-track safeguards and merge tiers still apply, and the acceptance is under Residual and accepted risk. `dependabot-policy.mjs` requires every `cooldown.exclude` pattern to be in `fastTrack` for that ecosystem (plus `own` for `github-actions`) and enforces `semver-major-days >= cooldownDays.major`. | The match-all, fast-track, outside-fast-track, and major-class cases in [`dependabot-policy.test.mjs`](dependabot-policy.test.mjs). |
+| The auto-merge reusable hardcodes a drifting `publisher-allowlist` default or stops delegating to the SSOT policy reader, so a dependency routed to AI review merges without review. | The lockstep fetches the reusable at `main` over the GitHub contents API (three attempts), requires its runner-policy contract, and fails on malformed YAML, missing SSOT delegation when static allowlists are omitted, or any non-empty hardcoded default that drifts from legacy `autoMerge.publishers`. | `npm run lint:dependabot-automerge-lockstep` in the `check-policies` CI job and [`automerge-lockstep.test.mjs`](automerge-lockstep.test.mjs). |
+| A compromised or hijacked non-major release of a dependency in `autoMerge.ecosystems` (`github-actions`, `npm`, `pip`, `uv`, `nuget`, `dotnet-sdk`, `gomod`, `docker`), including one whose install script runs in CI, merges without AI review. | Dependencies skip AI review only when every update is non-major (including `0.x` minors) within `own`, `platform`, or `ecosystem` `trustTiers` ([merge tiers](README.md#merge-tiers-for-dependabot-pull-requests)), passes `CI Status`, and is not listed in `autoMerge.reviewOnly`; `community`, `>=1.0` majors, and `reviewOnly` entries require a clean AI review verdict. The owner's acceptance is under Residual and accepted risk. | The cooldown and trust-tier cases in [`dependabot-policy.test.mjs`](dependabot-policy.test.mjs), `trustTiers` and `autoMerge.reviewOnly` in [`policy.json`](policy.json), and the gate tests in the ci-workflows reusable. |
+| A compromised release of a zero-cooldown dependency (`fastTrack` or zero-cooldown `trustTiers`: `own` and `platform`) lands with no soak by design. | No soak by design ([fast track](README.md#fast-track)); merge-tier gates, `CI Status`, and `reviewOnly` controls still apply, and the acceptance is under Residual and accepted risk. `dependabot-policy.mjs` requires every `cooldown.exclude` pattern to be in `fastTrack` for that ecosystem (plus `own` for `github-actions`) or a zero-cooldown `trustTiers` (`own`/`platform`) pattern for that ecosystem (excluding match-all `"*"`), and enforces `semver-major-days >= cooldownDays.major`. | The match-all, fast-track, zero-cooldown trustTier, outside-fast-track, and major-class cases in [`dependabot-policy.test.mjs`](dependabot-policy.test.mjs). |
 | The analyzer floor and the patch class drift apart, so readers of `cooldownDays` and the analyzer enforce different soaks. | The analyzer refuses a policy whose `cooldownMinimumDays` differs from `cooldownDays.patch`. | The floor-differs case in [`dependabot-policy.test.mjs`](dependabot-policy.test.mjs). |
 | A change weakens validation unnoticed. | The central and repository schemas reject unknown shapes and reasons; the runtime is exactly locked; CI runs the behavioral tests and then audits this repository. | [`policy.schema.json`](policy.schema.json), [`dependabot-policy.schema.json`](dependabot-policy.schema.json), [`package-lock.json`](package-lock.json), and the `check-policies` CI job. |
 
@@ -85,18 +87,20 @@ are trusted only at their reviewed Git revision.
   cooldown and `CI Status`, and a compromised review-tier release that passes
   `CI Status` and the review merges too; see the
   [merge tiers](README.md#merge-tiers-for-dependabot-pull-requests).
-- Accepted risk: a malicious npm, pip, uv, or NuGet patch or minor release
-  that outlasts the cooldown, passes `CI Status`, and is not in
-  `autoMerge.reviewOnly` merges with no review, and its install script runs
+- Accepted risk: a malicious non-major (including `0.x` minor) release in
+  `own`, `platform`, or `ecosystem` `trustTiers` across `autoMerge.ecosystems`
+  (`github-actions`, `npm`, `pip`, `uv`, `nuget`, `dotnet-sdk`, `gomod`,
+  `docker`) that outlasts its tier's cooldown, passes `CI Status`, and is not in
+  `autoMerge.reviewOnly` merges with no AI review, and its install script runs
   wherever CI installs it.
 - Accepted risk: `@anthropic-ai/claude-code` in `claude-code-plugins` is not in
   `autoMerge.reviewOnly`; its non-major updates merge with no review, and its
   install script runs in the `pr-run-plugin-evals` job that holds the lane's
   OAuth token.
-- Accepted risk: every `fastTrack` entry takes no cooldown in every repository
-  (`@anthropic-ai/claude-code`, `anthropics/*` actions, and `melodic-software/*`
-  releases). A compromised release that passes `CI Status` merges within hours
-  of publication with no soak and, when non-major, no review.
+- Accepted risk: every `fastTrack` entry and zero-cooldown `trustTiers`
+  (`own`, `platform`) pattern takes no cooldown when excluded in
+  `dependabot.yml`. A compromised release that passes `CI Status` merges with no
+  soak and, when non-major and not in `autoMerge.reviewOnly`, no AI review.
 - Accepted risk: a `melodic-software/*` release below 1.0 takes the auto tier
   when only its second or third version component changes, so a compromised own
   minor release that passes `CI Status` merges with no review. For `ci-workflows`

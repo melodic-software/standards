@@ -102,6 +102,24 @@ function fastTrackList(policy, name) {
   return Array.isArray(value) ? value : [];
 }
 
+function zeroCooldownTierPatterns(policy, ecosystem) {
+  const patterns = [];
+  for (const tier of Object.values(policy.trustTiers ?? {})) {
+    if (tier.cooldownDays !== 0 || !isMapping(tier.ecosystems)) {
+      continue;
+    }
+    const list = Object.hasOwn(tier.ecosystems, ecosystem) ? tier.ecosystems[ecosystem] : undefined;
+    if (Array.isArray(list)) {
+      for (const pattern of list) {
+        if (pattern !== "*") {
+          patterns.push(pattern);
+        }
+      }
+    }
+  }
+  return patterns;
+}
+
 function cooldownClassFindings(file, key, entry, policy) {
   const findings = [];
   const cooldown = entry.cooldown;
@@ -117,7 +135,10 @@ function cooldownClassFindings(file, key, entry, policy) {
     );
   }
   const ecosystem = entry["package-ecosystem"];
-  const allowed = new Set(fastTrackList(policy, ecosystem));
+  const allowed = new Set([
+    ...fastTrackList(policy, ecosystem),
+    ...zeroCooldownTierPatterns(policy, ecosystem),
+  ]);
   if (ecosystem === "github-actions") {
     for (const pattern of fastTrackList(policy, "own")) {
       allowed.add(pattern);
