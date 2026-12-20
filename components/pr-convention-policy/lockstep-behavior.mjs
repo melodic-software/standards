@@ -13,7 +13,7 @@ export class BehaviorToolError extends Error {
 }
 
 const SANDBOX_ENV = { PATH: "/usr/bin:/bin" };
-const TIMEOUT_MS = 10_000;
+const TIMEOUT_MS = 30_000;
 export const CLAUSE_DELIMITERS = [".", "!", "?", ";", ","];
 export const NON_DELIMITERS = [":", "-", "(", ")", '"', "/", "[", "]", "*", "&"];
 export const SUFFIX_HOSTS = ["wo", "ca", "is", "should"];
