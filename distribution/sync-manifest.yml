@@ -92,12 +92,6 @@ components:
   markdownlint-home:
     files:
       components/markdownlint/home/.markdownlint-cli2.jsonc: .markdownlint-cli2.jsonc
-  mcp-launcher:
-    requires:
-      - node-runtime
-    files:
-      components/mcp-launcher/dispatch.js: tools/mcp-launcher/dispatch.js
-      components/mcp-launcher/launcher.js: tools/mcp-launcher/launcher.js
   node-runtime:
     files:
       .node-version: .node-version
@@ -315,7 +309,6 @@ targets:
       - comment-hygiene
       - comment-policy
       - commit-convention
-      - mcp-launcher
       - node-runtime
       - path-detection
       - tsconfig
