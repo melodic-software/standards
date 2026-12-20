@@ -10,16 +10,32 @@ command -v shellcheck >/dev/null 2>&1 || {
   echo 'standards-lint-shell: shellcheck is not on PATH. Install it: https://github.com/koalaman/shellcheck#installing' >&2
   exit 1
 }
+BATCH_SIZE=8
+DEFAULT_JOBS=4
+
+run_parallel_shellcheck() {
+  jobs=$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || printf '%s\n' "$DEFAULT_JOBS")
+  case "$jobs" in
+    '' | *[!0-9]* | 0) jobs=$DEFAULT_JOBS ;;
+    *) ;;
+  esac
+  if [ -f .shellcheckrc ] || [ -f shellcheckrc ]; then
+    xargs -0 -P "$jobs" -n "$BATCH_SIZE" shellcheck -x -f gcc --
+  else
+    xargs -0 -P "$jobs" -n "$BATCH_SIZE" shellcheck -x -f gcc --rcfile "${src%/*}/../../.shellcheckrc" --
+  fi
+}
+
 if git rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then
   tmp=$(mktemp) || exit 1
   trap 'rm -f -- "$tmp"' EXIT HUP INT TERM
   git diff --cached --name-only -z --diff-filter=ACMR MERGE_HEAD -- "$@" >"$tmp" || exit "$?"
   [ -s "$tmp" ] || exit 0
-  if [ -f .shellcheckrc ] || [ -f shellcheckrc ]; then
-    xargs -0 shellcheck -x -f gcc -- <"$tmp"
-  else
-    xargs -0 shellcheck -x -f gcc --rcfile "${src%/*}/../../.shellcheckrc" -- <"$tmp"
-  fi
+  run_parallel_shellcheck <"$tmp"
+  exit "$?"
+fi
+if [ "$#" -gt "$BATCH_SIZE" ]; then
+  printf '%s\0' "$@" | run_parallel_shellcheck
   exit "$?"
 fi
 if [ -f .shellcheckrc ] || [ -f shellcheckrc ]; then
