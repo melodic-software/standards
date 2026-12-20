@@ -30,6 +30,7 @@ concurrency:
 jobs:
   pr-automerge-dependabot:
     name: PR Automerge Dependabot
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
     permissions:
       contents: write # enablePullRequestAutoMerge requires it.
       pull-requests: write # Arm or disarm auto-merge; list the PR's commits.
@@ -81,7 +82,7 @@ export const CALLER_SPECS = [
     workflowName: "PR Automerge Dependabot Hosted",
     sourcePath: "components/dependabot-automerge/dependabot-automerge.yml",
     componentName: "dependabot-automerge-caller",
-    runner: "ubuntu-24.04",
+    runner: "ubuntu-slim",
   },
   {
     template: "dependabot-automerge",

@@ -1,32 +1,117 @@
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import process from "node:process";
+import { pathToFileURL } from "node:url";
 
-function run(cmd: string, args: readonly string[]): void {
-  execFileSync(cmd, [...args], { stdio: "inherit" });
+export interface ParallelCommandTask {
+  readonly label: string;
+  readonly cmd: string;
+  readonly args: readonly string[];
+  readonly env?: NodeJS.ProcessEnv;
 }
 
-function installPolicyDeps(): void {
-  run("npm", ["ci", "--no-audit", "--no-fund"]);
-  for (const pkg of [
-    "runner-policy",
-    "concurrency-policy",
-    "dependabot-policy",
-    "pr-convention-policy",
-  ]) {
-    run("npm", [
-      "ci",
-      "--prefix",
-      `components/${pkg}`,
-      "--ignore-scripts",
-      "--no-audit",
-      "--no-fund",
-    ]);
+export interface ParallelCommandResult {
+  readonly label: string;
+  readonly status: number;
+  readonly output: string;
+}
+
+function run(cmd: string, args: readonly string[], env?: NodeJS.ProcessEnv): void {
+  execFileSync(cmd, [...args], {
+    stdio: "inherit",
+    env: env ? { ...process.env, ...env } : process.env,
+  });
+}
+
+function defaultConcurrency(): number {
+  const cpus = typeof os.availableParallelism === "function" ? os.availableParallelism() : 4;
+  return Math.max(1, Math.min(cpus, 6));
+}
+
+function runOneBuffered(task: ParallelCommandTask): Promise<ParallelCommandResult> {
+  return new Promise((resolve) => {
+    const child = spawn(task.cmd, [...task.args], {
+      env: task.env ? { ...process.env, ...task.env } : process.env,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    const chunks: string[] = [];
+    child.stdout?.setEncoding("utf8");
+    child.stderr?.setEncoding("utf8");
+    child.stdout?.on("data", (chunk: string) => chunks.push(chunk));
+    child.stderr?.on("data", (chunk: string) => chunks.push(chunk));
+    child.on("error", (error) => {
+      chunks.push(`${error.message}\n`);
+      resolve({ label: task.label, status: 1, output: chunks.join("") });
+    });
+    child.on("close", (code) => {
+      resolve({ label: task.label, status: code ?? 1, output: chunks.join("") });
+    });
+  });
+}
+
+export async function runCommandsParallel(
+  tasks: readonly ParallelCommandTask[],
+  maxConcurrency = defaultConcurrency(),
+): Promise<ParallelCommandResult[]> {
+  const limit = Math.max(1, Math.min(maxConcurrency, tasks.length || 1));
+  const results = new Array<ParallelCommandResult>(tasks.length);
+  let cursor = 0;
+
+  async function worker(): Promise<void> {
+    while (cursor < tasks.length) {
+      const index = cursor;
+      cursor += 1;
+      const task = tasks[index];
+      if (!task) continue;
+      results[index] = await runOneBuffered(task);
+    }
+  }
+
+  await Promise.all(Array.from({ length: limit }, () => worker()));
+  return results;
+}
+
+async function runParallelChecked(tasks: readonly ParallelCommandTask[]): Promise<void> {
+  const results = await runCommandsParallel(tasks);
+  const failures: string[] = [];
+  for (const result of results) {
+    if (result.status === 0) {
+      process.stdout.write(`ok: ${result.label}\n`);
+    } else {
+      failures.push(result.label);
+      process.stderr.write(`::group::FAIL ${result.label} (exit ${String(result.status)})\n`);
+      process.stderr.write(result.output);
+      process.stderr.write("::endgroup::\n");
+    }
+  }
+  if (failures.length > 0) {
+    throw new Error(`Parallel suite failed (${String(failures.length)}): ${failures.join(", ")}`);
   }
 }
 
-function runPolicySuites(): void {
+async function installPolicyDeps(): Promise<void> {
+  const packages = [
+    "components/runner-policy",
+    "components/concurrency-policy",
+    "components/dependabot-policy",
+    "components/pr-convention-policy",
+    "components/github-actions-conventions",
+    "distribution",
+  ];
+  const tasks: ParallelCommandTask[] = [
+    { label: "root", cmd: "npm", args: ["ci", "--no-audit", "--no-fund"] },
+    ...packages.map((pkg) => ({
+      label: pkg,
+      cmd: "npm",
+      args: ["ci", "--prefix", pkg, "--ignore-scripts", "--no-audit", "--no-fund"],
+    })),
+  ];
+  await runParallelChecked(tasks);
+}
+
+async function runPolicySuites(): Promise<void> {
   const scripts = [
     "test:runner-policy",
     "lint:runner-policy",
@@ -56,22 +141,36 @@ function runPolicySuites(): void {
     "test:catalogs",
     "lint:catalogs",
   ];
-  for (const script of scripts) {
-    run("npm", ["run", script]);
-  }
+  await runParallelChecked(
+    scripts.map((script) => ({
+      label: script,
+      cmd: "npm",
+      args: ["run", "--silent", script],
+    })),
+  );
+}
+
+function fetchBaseRef(): void {
+  const baseRef = (process.env.BASE_REF || "").trim();
+  if (!baseRef) return;
+  run("git", [
+    "fetch",
+    "--no-tags",
+    "--depth=1",
+    "origin",
+    `refs/heads/${baseRef}:refs/remotes/origin/${baseRef}`,
+  ]);
 }
 
 function runMaxFileLines(): void {
   run("npm", ["run", "test:max-file-lines"]);
   const baseRef = (process.env.BASE_REF || "").trim();
   if (baseRef) {
-    run("git", [
-      "fetch",
-      "--no-tags",
-      "--depth=1",
-      "origin",
-      `refs/heads/${baseRef}:refs/remotes/origin/${baseRef}`,
-    ]);
+    const hasOriginRef =
+      spawnSync("git", ["rev-parse", "--verify", "--quiet", `origin/${baseRef}`], {
+        stdio: "ignore",
+      }).status === 0;
+    if (!hasOriginRef) fetchBaseRef();
     run("npm", ["run", "lint:max-file-lines", "--", "--base-ref", `origin/${baseRef}`]);
   } else {
     run("npm", ["run", "lint:max-file-lines"]);
@@ -108,6 +207,7 @@ function runRepoHygieneTests(): void {
     "components/comment-hygiene/comment-hygiene.test.sh",
     "components/code-review-rules/code-review-rules.test.sh",
   ]);
+  run("bash", ["components/code-review-rules/code-review-rules.sh", "file"]);
 }
 
 function runCloudTests(): void {
@@ -118,21 +218,186 @@ function runCloudTests(): void {
     "components/cloud-environment/pages-publish.test.sh",
     ".cursor/install.test.sh",
   ]);
+  run("node", ["--test", "components/mcp-launcher/launcher.test.mjs"]);
 }
 
-const subcommand = process.argv[2] ?? "";
-if (subcommand === "install-deps") {
-  installPolicyDeps();
-} else if (subcommand === "run-suites") {
-  runPolicySuites();
-} else if (subcommand === "max-file-lines") {
-  runMaxFileLines();
-} else if (subcommand === "naming-lint") {
-  process.exitCode = runNamingLintSummary();
-} else if (subcommand === "repo-hygiene") {
-  runRepoHygieneTests();
-} else if (subcommand === "cloud") {
-  runCloudTests();
-} else {
-  throw new Error(`Unknown subcommand '${subcommand}'`);
+function runPrConventionLane(): void {
+  run("npm", ["run", "test:pr-convention-lockstep"]);
+  run("npm", ["run", "lint:pr-convention-copies"]);
+  run("bash", [
+    "harness/shell/run-tests.sh",
+    "components/commit-convention/commit-convention.test.sh",
+  ]);
+}
+
+function runGitHubActionsLane(): number {
+  run("bash", ["harness/shell/run-tests.sh", "components/actionlint/actionlint.test.sh"]);
+  run("npm", ["run", "test:workflow-callers"]);
+  run("npm", ["run", "lint:workflow-callers"]);
+  run("bash", [
+    "harness/shell/run-tests.sh",
+    "components/managed-files-guard/managed-files-guard.test.sh",
+    "components/dependabot-automerge/dependabot-automerge.test.sh",
+  ]);
+  run("npm", ["run", "test:github-actions-conventions"]);
+  return runNamingLintSummary();
+}
+
+function runDistributionLane(): void {
+  run("bash", ["distribution/sync-manifest.test.sh"]);
+  run("bash", ["distribution/sync-manifest-dest-overrides.test.sh"]);
+  run("node", ["--test", "distribution/compute-sync-targets.test.mjs"]);
+  run("bash", ["harness/shell/run-tests.sh", "components/comment-policy/comment-policy.test.sh"]);
+  run("node", ["--test", "components/trusted-actors/trusted-actors.test.mjs"]);
+  run("bash", ["distribution/sync-manifest.sh", "validate"]);
+  run("npm", ["run", "test:dest-paths"]);
+  run("npm", ["run", "lint:dest-paths"]);
+}
+
+function runShellLane(): void {
+  run("bash", ["harness/shell/run-tests.sh", "components/shellcheck/shellcheck.test.sh"]);
+  run("bash", [
+    "harness/shell/run-tests.sh",
+    "harness/shell/lib.test.sh",
+    "components/zizmor/file-issues.test.sh",
+  ]);
+  run("bash", [
+    "harness/shell/run-tests.sh",
+    "components/worktree-reap/lib/worktree-facts.test.sh",
+    "components/worktree-reap/worktree-in-use-decide.test.sh",
+    "components/worktree-reap/worktree-recovery.test.sh",
+    "components/worktree-reap/worktree-reap-race.test.sh",
+    "components/worktree-reap/worktree-reap-hold.test.sh",
+    "components/worktree-reap/worktree-reap.test.sh",
+  ]);
+}
+
+function runMarkdownAndLinksLane(): void {
+  run("bash", [
+    "harness/shell/run-tests.sh",
+    "components/markdownlint/markdownlint.test.sh",
+    "components/markdownlint/markdownlint-home.test.sh",
+  ]);
+  run("bash", [
+    "harness/shell/run-tests.sh",
+    "components/lychee/lychee.test.sh",
+    "components/lychee/private-repo-inventory.test.sh",
+  ]);
+  run("bash", ["components/lychee/private-repo-inventory.sh", "check", "--config", "lychee.toml"]);
+}
+
+function runLefthookLane(): void {
+  run("npm", ["ci", "--no-audit", "--no-fund"]);
+  const localBin = path.join(process.cwd(), "node_modules", ".bin");
+  const env = { PATH: `${localBin}:${process.env.PATH || ""}` };
+  run("node", [".github/capabilities/ci-tools/install-tool.ts", "shellcheck"], env);
+  run("lefthook", ["validate"], env);
+  run(
+    "bash",
+    [
+      "harness/shell/run-tests.sh",
+      "components/lefthook/lefthook-srp.test.sh",
+      "components/lefthook/guardrails/commit-msg-convention.test.sh",
+      "components/lefthook/guardrails/pre-commit-content.test.sh",
+      "components/lefthook/guardrails/pre-push-content.test.sh",
+      "components/lefthook/instruction-placement/index-check.test.sh",
+      "components/lefthook/instruction-placement/glob-check.test.sh",
+    ],
+    env,
+  );
+  run("pwsh", ["-File", "./.github/capabilities/ci-tools/ensure-pssa.ps1"], env);
+  run("pwsh", ["-File", "./components/psscriptanalyzer/psscriptanalyzer-staged.test.ps1"], env);
+}
+
+function runPythonLane(): void {
+  const ruffVersion = process.env.RUFF_VERSION || "0.15.14";
+  const homeBin = path.join(os.homedir(), ".local", "bin");
+  run("uv", ["tool", "install", "--force", `ruff==${ruffVersion}`]);
+  run(path.join(homeBin, "ruff"), ["--version"]);
+  run("uv", ["venv", "/tmp/pygments-venv"]);
+  run("uv", ["pip", "install", "--python", "/tmp/pygments-venv/bin/python", "pygments"]);
+  const env = { PATH: `/tmp/pygments-venv/bin:${homeBin}:${process.env.PATH || ""}` };
+  run(
+    "python3",
+    [
+      "-B",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "components/lefthook/comment-lint",
+      "-p",
+      "test_*.py",
+    ],
+    env,
+  );
+  run(
+    "bash",
+    [
+      "harness/shell/run-tests.sh",
+      "components/ruff/ruff.test.sh",
+      "components/lefthook/comment-lint/comment-lint.test.sh",
+      "components/lefthook/comment-lint/comment-lint-ci.test.sh",
+    ],
+    env,
+  );
+}
+
+function runDotnetLane(): void {
+  run("dotnet", ["--version"]);
+  run("bash", ["harness/shell/run-tests.sh", "components/dotnet-analysis/dotnet-analysis.test.sh"]);
+}
+
+function runGoLane(): void {
+  const expectedGo = process.env.GO_VERSION || "1.26.5";
+  const expectedLint = process.env.GOLANGCI_LINT_VERSION || "2.12.2";
+  run("node", [".github/capabilities/ci-tools/install-tool.ts", "golangci-lint"]);
+  const goVersion = execFileSync("go", ["env", "GOVERSION"], { encoding: "utf8" }).trim();
+  if (goVersion !== `go${expectedGo}`) {
+    throw new Error(`Expected go${expectedGo}, got '${goVersion}'`);
+  }
+  const lintVersion = execFileSync("golangci-lint", ["version"], { encoding: "utf8" });
+  if (!lintVersion.includes(`version ${expectedLint}`)) {
+    throw new Error(`Expected golangci-lint version ${expectedLint}, got '${lintVersion.trim()}'`);
+  }
+  run("bash", ["harness/shell/run-tests.sh", "components/go-analysis/go-analysis.test.sh"]);
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  const subcommand = process.argv[2] ?? "";
+  if (subcommand === "install-deps") {
+    await installPolicyDeps();
+  } else if (subcommand === "run-suites") {
+    await runPolicySuites();
+  } else if (subcommand === "fetch-base-ref") {
+    fetchBaseRef();
+  } else if (subcommand === "max-file-lines") {
+    runMaxFileLines();
+  } else if (subcommand === "naming-lint") {
+    process.exitCode = runNamingLintSummary();
+  } else if (subcommand === "repo-hygiene") {
+    runRepoHygieneTests();
+  } else if (subcommand === "cloud") {
+    runCloudTests();
+  } else if (subcommand === "pr-convention") {
+    runPrConventionLane();
+  } else if (subcommand === "github-actions") {
+    process.exitCode = runGitHubActionsLane();
+  } else if (subcommand === "distribution") {
+    runDistributionLane();
+  } else if (subcommand === "shell") {
+    runShellLane();
+  } else if (subcommand === "markdown-and-links") {
+    runMarkdownAndLinksLane();
+  } else if (subcommand === "lefthook") {
+    runLefthookLane();
+  } else if (subcommand === "python") {
+    runPythonLane();
+  } else if (subcommand === "dotnet") {
+    runDotnetLane();
+  } else if (subcommand === "go") {
+    runGoLane();
+  } else {
+    throw new Error(`Unknown subcommand '${subcommand}'`);
+  }
 }

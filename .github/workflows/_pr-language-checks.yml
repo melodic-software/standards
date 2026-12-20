@@ -23,294 +23,17 @@ on:
 permissions: {}
 
 jobs:
-  check-shell:
-    name: Check Shell
+  check-toolchains:
+    name: Check Toolchains
+    if: ${{ inputs.run-lefthook || inputs.run-python || inputs.run-dotnet || inputs.run-go }}
     permissions:
       contents: read
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Set up Node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
-      - name: Lint shell
-        if: ${{ !cancelled() }}
-        uses: melodic-software/ci-workflows/.github/actions/shellcheck@main
-        with:
-          options-json: '{"rcfile":".shellcheckrc","exclude":"components/shellcheck/fixtures/bad"}'
-      - name: Install ShellCheck 0.11.0
-        if: ${{ !cancelled() }}
-        run: node .github/capabilities/ci-tools/install-tool.ts shellcheck
-      - name: ShellCheck contract test
-        if: ${{ !cancelled() }}
-        run: bash harness/shell/run-tests.sh components/shellcheck/shellcheck.test.sh
-      - name: Harness, zizmor, and worktree-reap self-tests
-        if: ${{ !cancelled() }}
-        run: |
-          bash harness/shell/run-tests.sh harness/shell/lib.test.sh components/zizmor/file-issues.test.sh
-          bash harness/shell/run-tests.sh components/worktree-reap/lib/worktree-facts.test.sh components/worktree-reap/worktree-in-use-decide.test.sh components/worktree-reap/worktree-recovery.test.sh components/worktree-reap/worktree-reap-race.test.sh components/worktree-reap/worktree-reap-hold.test.sh components/worktree-reap/worktree-reap.test.sh
-
-  check-markdown-and-links:
-    name: Check Markdown And Links
-    permissions:
-      contents: read
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Lint markdown
-        if: ${{ !cancelled() }}
-        uses: melodic-software/ci-workflows/.github/actions/markdownlint@main
-        with:
-          config: .markdownlint-cli2.jsonc
-          globs: "**/*.md !components/**/fixtures/bad/**"
-      - name: Set up Node
-        if: ${{ !cancelled() }}
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
-          cache: npm
-      - name: Install pinned dependencies
-        if: ${{ !cancelled() }}
-        run: npm ci --no-audit --no-fund
-      - name: Markdownlint contract tests
-        if: ${{ !cancelled() }}
-        run: bash harness/shell/run-tests.sh components/markdownlint/markdownlint.test.sh components/markdownlint/markdownlint-home.test.sh
-      - name: Check links (offline)
-        if: ${{ !cancelled() }}
-        uses: melodic-software/ci-workflows/.github/actions/lychee-offline@main
-        with:
-          config: lychee.toml
-          exclude: "components/[^/]+/fixtures/bad"
-      - name: Install lychee 0.24.2
-        if: ${{ !cancelled() }}
-        run: node .github/capabilities/ci-tools/install-tool.ts lychee
-      - name: Lychee and private-repo inventory contract tests
-        if: ${{ !cancelled() }}
-        run: bash harness/shell/run-tests.sh components/lychee/lychee.test.sh components/lychee/private-repo-inventory.test.sh
-      - name: Private-repo inventory agrees with public visibility
-        if: ${{ !cancelled() }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: bash components/lychee/private-repo-inventory.sh check --config lychee.toml
-
-  check-repo-hygiene:
-    name: Check Repo Hygiene
-    permissions:
-      contents: read
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Set up Node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
-      - name: Self-lint repository (installs ec, excludes intentionally-bad fixtures)
-        if: ${{ !cancelled() }}
-        uses: melodic-software/ci-workflows/.github/actions/editorconfig-checker@main
-        with:
-          config: .editorconfig-checker.json
-          exclude: "components/[^/]+/fixtures/bad/"
-      - name: Scan repository for secrets (installs gitleaks)
-        if: ${{ !cancelled() }}
-        uses: melodic-software/ci-workflows/.github/actions/gitleaks@main
-        with:
-          options-json: '{"config":".gitleaks.toml"}'
-      - name: Spell-check repository (installs typos, excludes intentionally-bad fixtures)
-        if: ${{ !cancelled() }}
-        uses: melodic-software/ci-workflows/.github/actions/typos@main
-        with:
-          options-json: '{"config":"_typos.toml","exclude":"components/*/fixtures/bad/"}'
-      - name: Repo hygiene contract tests
-        if: ${{ !cancelled() }}
-        run: node .github/capabilities/ci-tools/run-policies.ts repo-hygiene
-      - name: This repository's AGENTS.md carries the section
-        if: ${{ !cancelled() }}
-        run: bash components/code-review-rules/code-review-rules.sh file
-
-  check-powershell:
-    name: Check PowerShell
-    permissions:
-      contents: read
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Analyze PowerShell
-        if: ${{ !cancelled() }}
-        uses: melodic-software/ci-workflows/.github/actions/psscriptanalyzer@main
-        with:
-          settings: PSScriptAnalyzerSettings.psd1
-      - name: Ensure PSScriptAnalyzer 1.25.0
-        if: ${{ !cancelled() }}
-        shell: pwsh
-        run: ./.github/capabilities/ci-tools/ensure-pssa.ps1
-      - name: PSScriptAnalyzer contract test
-        if: ${{ !cancelled() }}
-        run: bash harness/shell/run-tests.sh components/psscriptanalyzer/psscriptanalyzer.test.sh
-
-  test-lefthook:
-    name: Test Lefthook
-    if: ${{ inputs.run-lefthook }}
-    permissions:
-      contents: read
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Set up Node
-        if: ${{ !cancelled() }}
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
-          cache: npm
-      - name: Install pinned dependencies
-        if: ${{ !cancelled() }}
-        run: npm ci --no-audit --no-fund && echo "$PWD/node_modules/.bin" >> "$GITHUB_PATH"
-      - name: Install ShellCheck 0.11.0
-        if: ${{ !cancelled() }}
-        run: node .github/capabilities/ci-tools/install-tool.ts shellcheck
-      - name: Validate the root hook config and SRP remotes
-        if: ${{ !cancelled() }}
-        run: |
-          lefthook validate
-          bash harness/shell/run-tests.sh components/lefthook/lefthook-srp.test.sh components/lefthook/guardrails/commit-msg-convention.test.sh components/lefthook/guardrails/pre-commit-content.test.sh components/lefthook/guardrails/pre-push-content.test.sh components/lefthook/instruction-placement/index-check.test.sh components/lefthook/instruction-placement/glob-check.test.sh
-      - name: Ensure PSScriptAnalyzer 1.25.0
-        if: ${{ !cancelled() }}
-        shell: pwsh
-        run: ./.github/capabilities/ci-tools/ensure-pssa.ps1
-      - name: PSScriptAnalyzer staged-adapter regression
-        if: ${{ !cancelled() }}
-        shell: pwsh
-        run: ./components/psscriptanalyzer/psscriptanalyzer-staged.test.ps1
-
-  check-python:
-    name: Check Python
-    if: ${{ inputs.run-python }}
-    permissions:
-      contents: read
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     env:
       RUFF_VERSION: 0.15.14
-    steps:
-      - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Lint and format-check Python
-        if: ${{ !cancelled() }}
-        uses: melodic-software/ci-workflows/.github/actions/ruff@main
-        with:
-          config: ruff.toml
-      - name: Set up uv
-        if: ${{ !cancelled() }}
-        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          python-version: "3.14"
-      - name: Install ruff and run contract test
-        if: ${{ !cancelled() }}
-        run: |
-          uv tool install --force "ruff==${RUFF_VERSION}"
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-          "$HOME/.local/bin/ruff" --version
-      - name: Ruff and comment-lint contract tests
-        if: ${{ !cancelled() }}
-        run: |
-          uv venv /tmp/pygments-venv && uv pip install --python /tmp/pygments-venv/bin/python pygments
-          PATH="/tmp/pygments-venv/bin:$PATH" python3 -B -m unittest discover -s components/lefthook/comment-lint -p 'test_*.py'
-          PATH="/tmp/pygments-venv/bin:$PATH" bash harness/shell/run-tests.sh components/ruff/ruff.test.sh components/lefthook/comment-lint/comment-lint.test.sh components/lefthook/comment-lint/comment-lint-ci.test.sh
-
-  check-typescript:
-    name: Check TypeScript
-    permissions:
-      contents: read
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    env:
-      BIOME_VERSION: 2.6.11
-      TYPESCRIPT_VERSION: 6.0.3
-    steps:
-      - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Lint and format-check JS/TS
-        if: ${{ !cancelled() }}
-        uses: melodic-software/ci-workflows/.github/actions/biome@main
-        with:
-          config: biome.jsonc
-      - name: Set up Node
-        if: ${{ !cancelled() }}
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
-      - name: Run TypeScript and Biome contract matrix
-        if: ${{ !cancelled() }}
-        run: node .github/capabilities/ci-tools/run-typescript-matrix.ts
-
-  check-dotnet:
-    name: Check .NET
-    if: ${{ inputs.run-dotnet }}
-    permissions:
-      contents: read
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    env:
       DOTNET_INSTALL_DIR: ~/.dotnet
       DOTNET_VERSION: 11.0.100
-    steps:
-      - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Set up .NET
-        if: ${{ !cancelled() }}
-        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          dotnet-version: ${{ env.DOTNET_VERSION }}
-      - name: Verify toolchain and run .NET analysis contract test
-        if: ${{ !cancelled() }}
-        run: dotnet --version && bash harness/shell/run-tests.sh components/dotnet-analysis/dotnet-analysis.test.sh
-      - name: Build .NET (analyzers + code-style as errors)
-        if: ${{ !cancelled() }}
-        uses: melodic-software/ci-workflows/.github/actions/dotnet-build@main
-        with:
-          dotnet-version: ${{ env.DOTNET_VERSION }}
-          project: components/dotnet-analysis/fixtures/good/good.csproj
-      - name: Verify .NET whitespace
-        if: ${{ !cancelled() }}
-        uses: melodic-software/ci-workflows/.github/actions/dotnet-format@main
-        with:
-          dotnet-version: ${{ env.DOTNET_VERSION }}
-          project: components/dotnet-analysis/fixtures/good/good.csproj
-
-  check-go:
-    name: Check Go
-    if: ${{ inputs.run-go }}
-    permissions:
-      contents: read
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    env:
       GO_VERSION: 1.26.5
       GOLANGCI_LINT_VERSION: 2.12.2
     steps:
@@ -319,23 +42,55 @@ jobs:
         with:
           persist-credentials: false
       - name: Set up Node
+        if: ${{ !cancelled() }}
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
-      - name: Set up Go
-        if: ${{ !cancelled() }}
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+          cache: npm
+      - parallel:
+          - name: Set up uv
+            if: ${{ !cancelled() && inputs.run-python }}
+            uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+            with:
+              python-version: "3.14"
+          - name: Set up .NET
+            if: ${{ !cancelled() && inputs.run-dotnet }}
+            uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+            with:
+              dotnet-version: ${{ env.DOTNET_VERSION }}
+          - name: Set up Go
+            if: ${{ !cancelled() && inputs.run-go }}
+            uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+            with:
+              go-version: ${{ env.GO_VERSION }}
+              cache: false
+      - parallel:
+          - name: Run Lefthook contract lane
+            if: ${{ !cancelled() && inputs.run-lefthook }}
+            run: node .github/capabilities/ci-tools/run-policies.ts lefthook
+          - name: Lint and format-check Python
+            if: ${{ !cancelled() && inputs.run-python }}
+            uses: melodic-software/ci-workflows/.github/actions/ruff@main
+            with:
+              config: ruff.toml
+          - name: Run Python contract lane
+            if: ${{ !cancelled() && inputs.run-python }}
+            run: node .github/capabilities/ci-tools/run-policies.ts python
+          - name: Run .NET contract tests
+            if: ${{ !cancelled() && inputs.run-dotnet }}
+            run: node .github/capabilities/ci-tools/run-policies.ts dotnet
+          - name: Build .NET
+            if: ${{ !cancelled() && inputs.run-dotnet }}
+            uses: melodic-software/ci-workflows/.github/actions/dotnet-build@main
+            with:
+              dotnet-version: ${{ env.DOTNET_VERSION }}
+              project: components/dotnet-analysis/fixtures/good/good.csproj
+          - name: Run Go contract lane
+            if: ${{ !cancelled() && inputs.run-go }}
+            run: node .github/capabilities/ci-tools/run-policies.ts go
+      - name: Verify .NET whitespace
+        if: ${{ !cancelled() && inputs.run-dotnet }}
+        uses: melodic-software/ci-workflows/.github/actions/dotnet-format@main
         with:
-          go-version: ${{ env.GO_VERSION }}
-          cache: false
-      - name: Install golangci-lint from the official release
-        if: ${{ !cancelled() }}
-        run: node .github/capabilities/ci-tools/install-tool.ts golangci-lint
-      - name: Verify exact toolchain
-        if: ${{ !cancelled() }}
-        run: |
-          test "$(go env GOVERSION)" = "go${GO_VERSION}"
-          golangci-lint version | grep -F "version ${GOLANGCI_LINT_VERSION}"
-      - name: Go analysis contract test
-        if: ${{ !cancelled() }}
-        run: bash harness/shell/run-tests.sh components/go-analysis/go-analysis.test.sh
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+          project: components/dotnet-analysis/fixtures/good/good.csproj

@@ -19,6 +19,29 @@ test("committed hosted and fleet caller files match their parameterized template
   assert.deepEqual(await diffCallers(renderAllCallers()), []);
 });
 
+test("dependabot-automerge callers guard on dependabot[bot] and route hosted callers to ubuntu-slim", () => {
+  const outputs = renderAllCallers();
+  const hosted = outputs["components/dependabot-automerge/dependabot-automerge.yml"];
+  const fleet = outputs["components/dependabot-automerge/dependabot-automerge-fleet.yml"];
+  const guard = "if: github.event.pull_request.user.login == 'dependabot[bot]'";
+  assert.ok(
+    hosted.includes(guard),
+    "hosted dependabot-automerge caller must guard on dependabot[bot]",
+  );
+  assert.ok(
+    fleet.includes(guard),
+    "fleet dependabot-automerge caller must guard on dependabot[bot]",
+  );
+  assert.ok(
+    hosted.includes("runner: ubuntu-slim"),
+    "hosted dependabot-automerge caller must use ubuntu-slim",
+  );
+  assert.ok(
+    fleet.includes("runner: melodic-ubuntu-24.04-x64"),
+    "fleet dependabot-automerge caller must keep managed fleet runner",
+  );
+});
+
 test("diffCallers reports edited and missing caller files", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "workflow-callers-"));
   try {

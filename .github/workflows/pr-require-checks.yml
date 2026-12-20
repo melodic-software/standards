@@ -5,6 +5,8 @@ on:
     branches: [main]
   pull_request:
     types: [opened, synchronize, reopened, edited, labeled, unlabeled]
+  merge_group:
+    types: [checks_requested]
 
 permissions:
   contents: read
@@ -83,15 +85,14 @@ jobs:
       contents: read
     uses: $/.github/workflows/_pr-language-checks.yml
     with:
-      run-lefthook: ${{ github.event_name == 'push' || !contains(needs.pr-run-checks.outputs.results, '"lefthook":"false"') }}
-      run-python: ${{ github.event_name == 'push' || !contains(needs.pr-run-checks.outputs.results, '"python":"false"') }}
-      run-dotnet: ${{ github.event_name == 'push' || !contains(needs.pr-run-checks.outputs.results, '"dotnet":"false"') }}
-      run-go: ${{ github.event_name == 'push' || !contains(needs.pr-run-checks.outputs.results, '"go":"false"') }}
+      run-lefthook: ${{ github.event_name != 'pull_request' || !contains(needs.pr-run-checks.outputs.results, '"lefthook":"false"') }}
+      run-python: ${{ github.event_name != 'pull_request' || !contains(needs.pr-run-checks.outputs.results, '"python":"false"') }}
+      run-dotnet: ${{ github.event_name != 'pull_request' || !contains(needs.pr-run-checks.outputs.results, '"dotnet":"false"') }}
+      run-go: ${{ github.event_name != 'pull_request' || !contains(needs.pr-run-checks.outputs.results, '"go":"false"') }}
 
   check-policies:
     name: Check Policies
-    needs: pr-run-checks
-    if: ${{ !cancelled() && needs.pr-run-checks.result == 'success' }}
+    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) }}
     permissions:
       contents: read
     uses: $/.github/workflows/_pr-policy-checks.yml

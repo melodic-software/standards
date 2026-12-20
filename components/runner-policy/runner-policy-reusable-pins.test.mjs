@@ -3,7 +3,7 @@ import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 
-import { ConfigurationError } from "./runner-policy.mjs";
+import { auditRepository, ConfigurationError } from "./runner-policy.mjs";
 import {
   BASE_POLICY,
   createTestHarness,
@@ -69,34 +69,43 @@ test("a full commit SHA the contract does not list is refused", async () => {
   );
 });
 
-test("the live policy admits a previously approved SHA and refuses an unlisted one", async () => {
+test("the live policy floats first-party ci-workflows contracts on @main with no lingering approvedShas and refuses unlisted SHAs", async () => {
+  for (const [reference, contract] of Object.entries(
+    BASE_POLICY.approvedReusableWorkflowContracts,
+  )) {
+    assert.equal(
+      Object.hasOwn(contract, "approvedShas"),
+      false,
+      `${reference} should not retain lingering migration-only approvedShas`,
+    );
+  }
   const workflow = "melodic-software/ci-workflows/.github/workflows/pr-audit-workflows.yml";
-  const approved = BASE_POLICY.approvedReusableWorkflowContracts[workflow].approvedShas[0];
-  assert.match(approved, /^[0-9a-f]{40}$/u);
   const caller = (ref) =>
     `permissions:\n  contents: read\njobs:\n  audit:\n    uses: ${workflow}@${ref}\n    with:\n      runner: ubuntu-24.04\n`;
   for (const [ref, expected] of [
-    [approved, []],
     ["main", []],
     [SHA, ["runner-target-contract"]],
   ]) {
     const root = await repository({
       visibility: "public",
       selfHostedCi: false,
-      policyOverrides: {
-        approvedReusableWorkflowContracts: BASE_POLICY.approvedReusableWorkflowContracts,
-      },
       workflows: { "ci.yml": caller(ref) },
     });
     assert.deepEqual(
-      (await audit(root)).map(({ rule }) => rule),
+      (
+        await auditRepository({
+          root,
+          githubRepository: "melodic-software/standards",
+          repositoryVisibility: "public",
+        })
+      ).map(({ rule }) => rule),
       expected,
       ref,
     );
   }
 });
 
-test("the live run-checks contract admits options-json and rejects retired comment-lint input", async () => {
+test("the live run-checks contract admits detect-changes and options-json and rejects retired comment-lint input", async () => {
   const validRoot = await repository({
     visibility: "public",
     selfHostedCi: false,
@@ -104,7 +113,7 @@ test("the live run-checks contract admits options-json and rejects retired comme
       approvedReusableWorkflowContracts: BASE_POLICY.approvedReusableWorkflowContracts,
     },
     workflows: {
-      "ci.yml": `permissions:\n  contents: read\n  pull-requests: read\njobs:\n  checks:\n    uses: melodic-software/ci-workflows/.github/workflows/run-checks.yml@main\n    with:\n      runner: ubuntu-24.04\n      options-json: '{"comment-lint":false}'\n`,
+      "ci.yml": `permissions:\n  contents: read\n  pull-requests: read\njobs:\n  checks:\n    uses: melodic-software/ci-workflows/.github/workflows/run-checks.yml@main\n    with:\n      runner: ubuntu-24.04\n      detect-changes: '{"workflows":"true"}'\n      options-json: '{"comment-lint":false,"managed-files-guard":true,"zizmor":true}'\n`,
     },
   });
   assert.deepEqual(await audit(validRoot), []);

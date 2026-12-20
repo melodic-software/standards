@@ -201,9 +201,14 @@ export function governedReusableRunnerStatus(
       reason: `${expression} requires on.workflow_call.inputs.${inputName}`,
     };
   }
+  const allowedDefaults = new Set([contract.default]);
+  if (policy.approvedHostedRunnerLabels.has("ubuntu-slim")) {
+    allowedDefaults.add("ubuntu-slim");
+  }
   const optionalDefault =
     declaration.type === "string" &&
-    declaration.default === contract.default &&
+    typeof declaration.default === "string" &&
+    allowedDefaults.has(declaration.default) &&
     (declaration.required === undefined ||
       (typeof declaration.required === "boolean" && !declaration.required));
   const requiredNoDefault =
@@ -214,7 +219,7 @@ export function governedReusableRunnerStatus(
   if (!optionalDefault && !requiredNoDefault) {
     return {
       approved: false,
-      reason: `on.workflow_call.inputs.${inputName} must be either an optional string defaulting to ${contract.default} or a required string with no default`,
+      reason: `on.workflow_call.inputs.${inputName} must be either an optional string defaulting to ${[...allowedDefaults].join(" or ")} or a required string with no default`,
     };
   }
   return { approved: true, mode: requiredNoDefault ? "required" : "optional-default" };

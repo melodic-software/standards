@@ -463,316 +463,65 @@ jobs:
 });
 
 test("live canonical workflow contracts admit expected callers and reject missing runner, extra inputs, wrong/empty secrets, or permission/role drift", async () => {
-  const oauthAutomations = {
-    CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}`,
-    FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}`,
-  };
-  const oauthReviews = {
-    CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.REVIEWS_CLAUDE_CODE_OAUTH_TOKEN }}`,
-    FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}`,
-  };
-  const oauthIssueLane = {
-    CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN }}`,
-    FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}`,
+  const resolveAllowedSecrets = (contract) => {
+    let raw = contract.allowedSecrets ?? {};
+    if (
+      raw !== null &&
+      typeof raw === "object" &&
+      !Array.isArray(raw) &&
+      Object.hasOwn(raw, "$preset")
+    ) {
+      raw = BASE_POLICY.secretPresets[raw.$preset];
+    }
+    const candidates = Array.isArray(raw) ? raw : [raw];
+    return candidates.find((entry) => Object.keys(entry).length > 1) ?? candidates[0] ?? {};
   };
 
-  const singleRunnerCallers = [
-    {
-      name: "run-checks.yml",
-      permissions: { contents: "read", "pull-requests": "read" },
-      with: {
-        runner: "ubuntu-24.04",
-        filters: "docs:\n  - '**/*.md'",
-        "options-json": JSON.stringify({
-          biome: true,
-          "biome-mode": "enforcing",
-          ruff: true,
-          "ruff-mode": "advisory",
-        }),
-      },
-      secrets: {},
-    },
-    {
-      name: "pr-automerge-dependabot.yml",
-      permissions: { contents: "write", "pull-requests": "write" },
-      with: { runner: "ubuntu-24.04", "publisher-allowlist": '["actions/*"]' },
-      secrets: {},
-    },
-    {
-      name: "pr-run-checks-go.yml",
-      permissions: { contents: "read" },
-      with: { runner: "ubuntu-24.04", config: ".golangci.yml" },
-      secrets: {},
-    },
-    {
-      name: "intake-label-outside-actor-activity.yml",
-      permissions: { contents: "read", issues: "write", "pull-requests": "write" },
-      with: { runner: "ubuntu-24.04", "label-name": "security: outside-actor" },
-      secrets: {},
-    },
-    {
-      name: "maintenance-delete-stale-branches.yml",
-      permissions: { contents: "write", issues: "read", "pull-requests": "read" },
-      with: { runner: "ubuntu-24.04", "dry-run": "true", "call-budget": "600" },
-      secrets: {},
-    },
-    {
-      name: "maintenance-file-dead-links.yml",
-      permissions: { actions: "read", issues: "write" },
-      with: {
-        runner: "ubuntu-24.04",
-        "workflow-run-id": "1",
-        "workflow-run-url": "https://example.invalid/1",
-        "workflow-run-conclusion": "failure",
-      },
-      secrets: {},
-    },
-    {
-      name: "maintenance-file-recurring-issues.yml",
-      permissions: { contents: "read", issues: "write" },
-      with: { runner: "ubuntu-24.04", "schedule-path": ".github/recurring-schedule.json" },
-      secrets: {},
-    },
-    {
-      name: "post-merge-detect-silent-revert.yml",
-      permissions: { contents: "read" },
-      with: { runner: "ubuntu-24.04", "script-path": "scripts/check-silent-revert.sh" },
-      secrets: {},
-    },
-    {
-      name: "pr-scan-dependencies.yml",
-      permissions: { contents: "read" },
-      with: {
-        runner: "ubuntu-24.04",
-        "fail-on-vuln": "true",
-        "scan-args": "-r\n./",
-        "allow-no-lockfiles": "false",
-      },
-      secrets: {},
-    },
-    {
-      name: "pr-audit-workflows.yml",
-      permissions: { contents: "read" },
-      with: { runner: "ubuntu-24.04", paths: ".", "fail-on-severity": "low" },
-      secrets: {},
-    },
-    {
-      name: "admit-work-items.yml",
-      permissions: { contents: "read", "id-token": "write", issues: "write" },
-      with: {
-        runner: "ubuntu-24.04",
-        "work-item-id": "wi-1",
-        "options-json": JSON.stringify({ "config-path": "automation.json" }),
-      },
-      secrets: {},
-    },
-    {
-      name: "analyze-telemetry.yml",
-      permissions: { actions: "read", contents: "read", "id-token": "write", issues: "write" },
-      with: { runner: "ubuntu-24.04", "lookback-days": "14", "config-path": "automation.json" },
-      secrets: {},
-    },
-    {
-      name: "merge-pull-request.yml",
-      permissions: { contents: "read", "id-token": "write" },
-      with: {
-        runner: "ubuntu-24.04",
-        "pr-number": "1",
-        "head-sha": SHA,
-        "pipeline-outcome": "pass",
-        "options-json": JSON.stringify({ "config-path": "automation.json" }),
-      },
-      secrets: {},
-    },
-    {
-      name: "verify-trigger.yml",
-      permissions: { actions: "read", contents: "read", issues: "read" },
-      with: {
-        runner: "ubuntu-24.04",
-        "allow-schedule": true,
-        "options-json": JSON.stringify({
-          "app-field-name": "Work status",
-          "app-field-option-name": "agent-ready",
-          "trusted-workflow-run-path": ".github/workflows/pr-require-checks.yml",
-          "trusted-workflow-run-job": "CI Status",
-        }),
-      },
-      secrets: {},
-    },
-    {
-      name: "check-links-online.yml",
-      permissions: { contents: "read" },
-      with: { runner: "ubuntu-24.04", config: "lychee.toml" },
-      secrets: {},
-    },
-    {
-      name: "pr-run-checks-dotnet-mutation.yml",
-      permissions: { contents: "read" },
-      with: {
-        runner: "ubuntu-24.04",
-        "working-directory": "tests/Core.Tests",
-        solution: "../../Repo.slnx",
-        project: "Core.csproj",
-        "fail-on-threshold": false,
-      },
-      secrets: {},
-    },
-    {
-      name: "sync-standards.yml",
-      permissions: { contents: "read" },
-      with: { runner: "ubuntu-24.04", "dry-run": false },
-      secrets: {
-        STANDARDS_SYNC_APP_CLIENT_ID: `\${{ secrets.STANDARDS_SYNC_APP_CLIENT_ID }}`,
-        STANDARDS_SYNC_APP_PRIVATE_KEY: `\${{ secrets.STANDARDS_SYNC_APP_PRIVATE_KEY }}`,
-      },
-    },
-  ];
+  const deriveCaller = (reference, contract) => {
+    const name = reference.slice(reference.lastIndexOf("/") + 1);
+    const permissions = Array.isArray(contract.allowedCallerPermissions)
+      ? { ...contract.allowedCallerPermissions[0] }
+      : contract.allowedCallerPermissions
+        ? { ...contract.allowedCallerPermissions }
+        : contract.minimumCallerPermissions
+          ? { ...contract.minimumCallerPermissions }
+          : { contents: "read" };
+    const secrets = { ...resolveAllowedSecrets(contract) };
+    const withMap = {};
+    if (contract.runnerInput) {
+      withMap[contract.runnerInput] = "ubuntu-24.04";
+    }
+    if (contract.controlRunnerInput) {
+      withMap[contract.controlRunnerInput] = "ubuntu-24.04";
+    }
+    if (contract.role && (!contract.roleDefault || contract.allowedInputs.includes("role"))) {
+      withMap.role = contract.role;
+    } else if (contract.roles?.length) {
+      const matchedRole = contract.roles.find((role) =>
+        Object.values(secrets).some((expr) =>
+          expr.includes(`.${role.toUpperCase().replaceAll("-", "_")}_`),
+        ),
+      );
+      withMap.role = matchedRole ?? contract.roles[0];
+    }
+    return {
+      caller: { name, permissions, with: withMap, secrets },
+      runnerInputKey: contract.runnerInput,
+      extraSecretName: contract.controlRunnerInput ? "UNAPPROVED_MERGE_TOKEN" : "EXTRA_TOKEN",
+      checkRoleAndExtraPerm: Boolean(contract.controlRunnerInput),
+    };
+  };
 
-  const splitRunnerCallers = [
-    {
-      name: "run-agent-stage.yml",
-      permissions: {
-        actions: "read",
-        checks: "read",
-        contents: "write",
-        "id-token": "write",
-        issues: "write",
-        "pull-requests": "write",
-      },
-      with: {
-        "agent-runner": "ubuntu-24.04",
-        "control-runner": "ubuntu-24.04",
-        stage: "implement",
-        role: "automations",
-      },
-      secrets: oauthAutomations,
-    },
-    {
-      name: "explore.yml",
-      permissions: { contents: "read", "id-token": "write", issues: "write" },
-      with: {
-        "agent-runner": "ubuntu-24.04",
-        "control-runner": "ubuntu-24.04",
-        "issue-number": "1",
-        "options-json": JSON.stringify({ "work-item-id": "wi-1" }),
-      },
-      secrets: oauthAutomations,
-    },
-    {
-      name: "research.yml",
-      permissions: { contents: "read", "id-token": "write", issues: "write" },
-      with: {
-        "agent-runner": "ubuntu-24.04",
-        "control-runner": "ubuntu-24.04",
-        "issue-number": "2",
-        "options-json": JSON.stringify({ targets: "all" }),
-      },
-      secrets: oauthAutomations,
-    },
-    {
-      name: "triage-work-item.yml",
-      permissions: { contents: "read", "id-token": "write", issues: "write" },
-      with: {
-        "agent-runner": "ubuntu-24.04",
-        "control-runner": "ubuntu-24.04",
-        "work-item-id": "wi-2",
-        role: "issue-lane",
-      },
-      secrets: oauthIssueLane,
-    },
-    {
-      name: "implement-work-item.yml",
-      permissions: { contents: "read", "id-token": "write" },
-      with: {
-        "agent-runner": "ubuntu-24.04",
-        "control-runner": "ubuntu-24.04",
-        "issue-number": "3",
-        "options-json": JSON.stringify({ "work-item-id": "wi-3" }),
-      },
-      secrets: oauthAutomations,
-    },
-    {
-      name: "review-pull-request.yml",
-      permissions: {
-        contents: "read",
-        "id-token": "write",
-        issues: "write",
-        "pull-requests": "write",
-      },
-      with: {
-        "agent-runner": "ubuntu-24.04",
-        "control-runner": "ubuntu-24.04",
-        "pr-number": "1",
-        "head-sha": SHA,
-        role: "reviews",
-      },
-      secrets: oauthReviews,
-    },
-    {
-      name: "unblock-pull-request.yml",
-      permissions: { actions: "read", checks: "read", contents: "read", "id-token": "write" },
-      with: {
-        "agent-runner": "ubuntu-24.04",
-        "control-runner": "ubuntu-24.04",
-        "pr-number": "1",
-        "options-json": JSON.stringify({ "pipeline-outcome": "fail" }),
-      },
-      secrets: oauthAutomations,
-    },
-    {
-      name: "simplify-code.yml",
-      permissions: { contents: "read", "id-token": "write" },
-      with: {
-        "agent-runner": "ubuntu-24.04",
-        "control-runner": "ubuntu-24.04",
-        "base-branch": "main",
-        "options-json": JSON.stringify({ scope: "diff" }),
-      },
-      secrets: oauthAutomations,
-    },
-    {
-      name: "tidy-code.yml",
-      permissions: { contents: "read", "id-token": "write" },
-      with: {
-        "agent-runner": "ubuntu-24.04",
-        "control-runner": "ubuntu-24.04",
-        "base-branch": "main",
-        "options-json": JSON.stringify({ scope: "diff" }),
-      },
-      secrets: oauthAutomations,
-    },
-    {
-      name: "scan-architecture.yml",
-      permissions: { contents: "read", "id-token": "write", issues: "write" },
-      with: {
-        "agent-runner": "ubuntu-24.04",
-        "control-runner": "ubuntu-24.04",
-        "options-json": JSON.stringify({ partition: "0" }),
-      },
-      secrets: oauthAutomations,
-    },
-    {
-      name: "run-mutation-tests.yml",
-      permissions: { contents: "read", "id-token": "write", issues: "write" },
-      with: { "agent-runner": "ubuntu-24.04", "control-runner": "ubuntu-24.04", "head-sha": SHA },
-      secrets: oauthAutomations,
-    },
-  ];
-
-  const sortedNames = (names) => [...names].sort((left, right) => left.localeCompare(right));
-  const policyWorkflowNames = sortedNames(
-    Object.keys(BASE_POLICY.approvedReusableWorkflowContracts).map((reference) =>
-      reference.slice(reference.lastIndexOf("/") + 1),
-    ),
+  const contractEntries = Object.entries(BASE_POLICY.approvedReusableWorkflowContracts);
+  assert.ok(contractEntries.length > 0, "policy.json must define approved reusable contracts");
+  const callerSuites = contractEntries.map(([reference, contract]) =>
+    deriveCaller(reference, contract),
   );
-  const testedWorkflowNames = sortedNames(
-    [...singleRunnerCallers, ...splitRunnerCallers].map((caller) => caller.name),
-  );
-  assert.deepEqual(
-    testedWorkflowNames,
-    policyWorkflowNames,
-    "live caller matrix must cover 100% of approvedReusableWorkflowContracts in policy.json",
-  );
+  const callerByName = (name) => {
+    const found = callerSuites.find(({ caller }) => caller.name === name);
+    assert.ok(found, `expected contract for ${name} in policy.json`);
+    return found.caller;
+  };
 
   const renderCaller = ({ name, ifCondition, permissions, with: withMap, secrets }) => {
     const ifLine = ifCondition ? `    if: ${ifCondition}\n` : "";
@@ -813,21 +562,6 @@ test("live canonical workflow contracts admit expected callers and reject missin
       label,
     );
   };
-
-  const callerSuites = [
-    ...singleRunnerCallers.map((caller) => ({
-      caller,
-      runnerInputKey: "runner",
-      extraSecretName: "EXTRA_TOKEN",
-      checkRoleAndExtraPerm: false,
-    })),
-    ...splitRunnerCallers.map((caller) => ({
-      caller,
-      runnerInputKey: "agent-runner",
-      extraSecretName: "UNAPPROVED_MERGE_TOKEN",
-      checkRoleAndExtraPerm: true,
-    })),
-  ];
 
   for (const { caller, runnerInputKey, extraSecretName, checkRoleAndExtraPerm } of callerSuites) {
     const validRoot = await consumerCarrying({
@@ -880,9 +614,7 @@ test("live canonical workflow contracts admit expected callers and reject missin
     }
   }
 
-  const reviewCaller = splitRunnerCallers.find(
-    (caller) => caller.name === "review-pull-request.yml",
-  );
+  const reviewCaller = callerByName("review-pull-request.yml");
   const canonicalCondition =
     "github.event.pull_request.head.repo.full_name == github.repository && !github.event.pull_request.draft && vars.AUTOMATION_LANES_ENABLED == 'true' && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'";
   for (const [label, runner, visibility, selfHostedCi] of [
@@ -918,9 +650,7 @@ test("live canonical workflow contracts admit expected callers and reject missin
     },
   });
 
-  const mergeCaller = singleRunnerCallers.find(
-    (caller) => caller.name === "merge-pull-request.yml",
-  );
+  const mergeCaller = callerByName("merge-pull-request.yml");
   await expectContractFailure("merge-pull-request.yml with unapproved secret fails closed", {
     ...mergeCaller,
     secrets: { UNAPPROVED_MERGE_TOKEN: `\${{ secrets.UNAPPROVED_MERGE_TOKEN }}` },
@@ -930,9 +660,7 @@ test("live canonical workflow contracts admit expected callers and reject missin
     permissions: { contents: "read", "pull-requests": "write" },
   });
 
-  const unblockCaller = splitRunnerCallers.find(
-    (caller) => caller.name === "unblock-pull-request.yml",
-  );
+  const unblockCaller = callerByName("unblock-pull-request.yml");
   await expectContractFailure("unblock-pull-request.yml with PUSH_TOKEN fails closed", {
     ...unblockCaller,
     secrets: { ...unblockCaller.secrets, PUSH_TOKEN: `\${{ secrets.PUSH_TOKEN }}` },
@@ -942,7 +670,7 @@ test("live canonical workflow contracts admit expected callers and reject missin
     permissions: { actions: "read", checks: "write", contents: "read", "id-token": "write" },
   });
 
-  const verifyCaller = singleRunnerCallers.find((caller) => caller.name === "verify-trigger.yml");
+  const verifyCaller = callerByName("verify-trigger.yml");
   for (const [label, permissions] of [
     ["missing actions:read", { contents: "read", issues: "read" }],
     ["missing contents:read", { actions: "read", issues: "read" }],
