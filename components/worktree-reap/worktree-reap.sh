@@ -671,16 +671,9 @@ for repo in "${repo_list[@]}"; do
     else
       set_fact "$path" worktree-reap open_pr no
     fi
-    stale_aged=no
-    if ((now / 86400 >= stale_days)); then
-      stale_cutoff=$((now - stale_days * 86400))
-      known_ct=""
-      [[ "$branch" != "(detached)" && "$branch" != "-" ]] && known_ct="${branch_ct[$branch]:-}"
-      last_touch="$(worktree_last_touch_epoch "$path" "" "$stale_cutoff" "$known_ct" 2>/dev/null)" || last_touch=""
-      if [[ "$last_touch" =~ ^[0-9]+$ ]] && ((now >= last_touch && (now - last_touch) / 86400 >= stale_days)); then
-        stale_aged=yes
-      fi
-    fi
+    known_ct=""
+    [[ "$branch" != "(detached)" && "$branch" != "-" ]] && known_ct="${branch_ct[$branch]:-}"
+    stale_aged="$(worktree_is_stale_aged "$path" "$now" "$stale_days" "$known_ct")"
     set_fact "$path" worktree-reap stale_aged "$stale_aged"
     if [[ "$branch" == "(detached)" || "$branch" == "-" ]]; then
       set_fact "$path" worktree-reap detached yes

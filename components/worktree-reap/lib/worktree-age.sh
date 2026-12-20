@@ -131,3 +131,18 @@ worktree_age_days() {
     printf '%s' "$(((now - epoch) / 86400))"
   fi
 }
+
+worktree_is_stale_aged() {
+  local path="$1" now="$2" stale_days="$3" known_ct="${4:-}" cutoff last_touch
+  if ((now / 86400 < stale_days)); then
+    printf 'no'
+    return 0
+  fi
+  cutoff=$((now - stale_days * 86400))
+  last_touch="$(worktree_last_touch_epoch "$path" "" "$cutoff" "$known_ct" 2>/dev/null)" || last_touch=""
+  if [[ "$last_touch" =~ ^[0-9]+$ ]] && ((now >= last_touch && (now - last_touch) / 86400 >= stale_days)); then
+    printf 'yes'
+  else
+    printf 'no'
+  fi
+}
