@@ -191,4 +191,67 @@ assert_exit 'standards-instruction-glob-check passes on clean repo' 0 "$?"
 (cd "$all_six" && lefthook run pre-commit --job standards-comment-lint >/dev/null 2>&1)
 assert_exit 'standards-comment-lint passes when comment_lint is off' 0 "$?"
 
+sc_shims="$work/sc-shims"
+mkdir -p "$sc_shims"
+cat >"$sc_shims/shellcheck" <<SH
+#!/usr/bin/env bash
+printf '%s\n' "\$@" >"$work/shellcheck.log"
+SH
+chmod +x "$sc_shims/shellcheck"
+
+merge_repo="$work/merge-shell"
+make_repo "$merge_repo"
+base_branch="$(git -C "$merge_repo" branch --show-current)"
+cat >"$merge_repo/lefthook.yml" <<YAML
+min_version: "2.0.5"
+remotes:
+  - git_url: $remote_repo
+    configs:
+      - components/lefthook/lint.yaml
+YAML
+printf '#!/usr/bin/env bash\necho base\n' >"$merge_repo/conflict file.sh"
+git -C "$merge_repo" add lefthook.yml 'conflict file.sh'
+git -C "$merge_repo" commit -q -m "base"
+git -C "$merge_repo" checkout -q -b feat
+printf '#!/usr/bin/env bash\necho feat\n' >"$merge_repo/conflict file.sh"
+git -C "$merge_repo" add 'conflict file.sh'
+git -C "$merge_repo" commit -q -m "feat change"
+git -C "$merge_repo" checkout -q "$base_branch"
+printf '#!/usr/bin/env bash\necho from-main\n' >"$merge_repo/from main.sh"
+printf '#!/usr/bin/env bash\necho main\n' >"$merge_repo/conflict file.sh"
+git -C "$merge_repo" add 'from main.sh' 'conflict file.sh'
+git -C "$merge_repo" commit -q -m "main changes"
+git -C "$merge_repo" checkout -q feat
+(cd "$merge_repo" && lefthook install >/dev/null 2>&1)
+
+git -C "$merge_repo" merge --no-commit --no-ff "$base_branch" >/dev/null 2>&1 || true
+git -C "$merge_repo" rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1
+assert_exit 'merge left MERGE_HEAD active' 0 "$?"
+printf '#!/usr/bin/env bash\necho resolved\n' >"$merge_repo/conflict file.sh"
+printf '#!/usr/bin/env bash\necho quoted\n' >"$merge_repo/say\"hi.sh"
+git -C "$merge_repo" add 'conflict file.sh' 'from main.sh' 'say"hi.sh'
+rm -f "$work/shellcheck.log"
+(cd "$merge_repo" && PATH="$sc_shims:$PATH" lefthook run pre-commit --job standards-lint-shell >/dev/null 2>&1)
+assert_exit 'standards-lint-shell succeeds on merge commit with resolved conflict' 0 "$?"
+assert_file_exists 'shellcheck ran for conflict-resolved file' "$work/shellcheck.log"
+assert_eq 'shellcheck linted conflict-resolved file with spaces' '1' "$(grep -Fxc 'conflict file.sh' "$work/shellcheck.log" || true)"
+assert_eq 'shellcheck linted filename with double quote unescaped' '1' "$(grep -Fxc 'say"hi.sh' "$work/shellcheck.log" || true)"
+assert_eq 'shellcheck skipped unchanged-from-main file during merge' '0' "$(grep -Fxc 'from main.sh' "$work/shellcheck.log" || true)"
+
+git -C "$merge_repo" rm -qf -- 'say"hi.sh'
+git -C "$merge_repo" checkout MERGE_HEAD -- 'conflict file.sh'
+git -C "$merge_repo" add 'conflict file.sh'
+rm -f "$work/shellcheck.log"
+(cd "$merge_repo" && PATH="$sc_shims:$PATH" lefthook run pre-commit --job standards-lint-shell >/dev/null 2>&1)
+assert_exit 'standards-lint-shell exits 0 when all merged shell files match MERGE_HEAD' 0 "$?"
+assert_file_absent 'shellcheck not invoked when no staged shell file differs from MERGE_HEAD' "$work/shellcheck.log"
+
+git -C "$merge_repo" merge --abort
+printf '#!/usr/bin/env bash\necho normal\n' >"$merge_repo/normal file.sh"
+git -C "$merge_repo" add 'normal file.sh'
+rm -f "$work/shellcheck.log"
+(cd "$merge_repo" && PATH="$sc_shims:$PATH" lefthook run pre-commit --job standards-lint-shell >/dev/null 2>&1)
+assert_exit 'standards-lint-shell succeeds on normal non-merge commit' 0 "$?"
+assert_eq 'shellcheck linted normal staged file with spaces' '1' "$(grep -Fxc 'normal file.sh' "$work/shellcheck.log" || true)"
+
 [[ $FAILED -eq 0 ]] || exit 1
