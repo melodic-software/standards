@@ -43,6 +43,7 @@
       { "name": "audit-workflows", "status": "in-use" },
       { "name": "automerge", "status": "in-use" },
       { "name": "bump-plugin-version", "status": "in-use" },
+      { "name": "check-contract", "status": "in-use" },
       { "name": "check-managed-files", "status": "in-use" },
       { "name": "check-spelling", "status": "in-use" },
       { "name": "dispatch-feedback", "status": "in-use" },
