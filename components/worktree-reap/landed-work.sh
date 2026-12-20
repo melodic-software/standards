@@ -133,6 +133,7 @@ USE_PR_PROOF=false
 MERGED_PR_LIMIT=1000
 STATS_FILE=""
 JOBS=8
+JOBS_SET=false
 EXPLICIT_TARGETS=()
 
 while [[ $# -gt 0 ]]; do
@@ -190,6 +191,7 @@ while [[ $# -gt 0 ]]; do
       [[ $# -ge 2 ]] || die "--jobs requires a value"
       [[ "$2" =~ ^[1-9][0-9]*$ ]] || die "--jobs must be a positive integer: $2"
       JOBS="$2"
+      JOBS_SET=true
       shift 2
       ;;
     *) die "unknown argument: $1" ;;
@@ -197,6 +199,12 @@ while [[ $# -gt 0 ]]; do
 done
 
 command -v git >/dev/null 2>&1 || die "git not found on PATH" 4
+
+if [[ "$JOBS_SET" != "true" ]]; then
+  if cg_jobs="$(cgroup_default_jobs 2>/dev/null)" && [[ "$cg_jobs" =~ ^[1-9][0-9]*$ ]]; then
+    JOBS="$cg_jobs"
+  fi
+fi
 
 if [[ -n "$MERGED_REFS_FILE" && ! -f "$MERGED_REFS_FILE" ]]; then
   die "--merged-refs-file not found: $MERGED_REFS_FILE"
@@ -810,11 +818,8 @@ for rkey in "${!REPO_NEED_FILES[@]}"; do
   need_sorted="$need_raw.sorted"
   sort -u "$need_raw" >"$need_sorted"
   win_dir="${REPO_PAIRS_FILE[$rkey]%/*}"
-  if ! (WORKDIR="$win_dir" extend_base_window "${REPO_SAMPLE_WT[$rkey]}" "$need_sorted"); then
-    for idx in "${P2_IDXS[@]}"; do
-      [[ "${P2_PAIRS[$idx]:-}" == "${REPO_PAIRS_FILE[$rkey]}" ]] && P2_PAIRS["$idx"]=""
-    done
-  fi
+  (WORKDIR="$win_dir" BASE_WINDOW_PROBES=0 extend_base_window_partial "${REPO_SAMPLE_WT[$rkey]}" "$need_sorted") || true
+  [[ -f "${REPO_PAIRS_FILE[$rkey]}" ]] || : >"${REPO_PAIRS_FILE[$rkey]}"
 done
 
 if ((${#P2_IDXS[@]} > 0)); then
