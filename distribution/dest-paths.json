@@ -12,7 +12,6 @@
       ".github/standards/issue-body-contract/contract.json",
       ".github/workflows/maintenance-scan-codeql.yml",
       ".github/workflows/pr-automerge-dependabot-hosted.yml",
-      ".github/workflows/pr-check-managed-files-hosted.yml",
       "docs/conventions/comment-policy.org.yaml",
       "docs/conventions/source-control/commit-convention.yml"
     ],
@@ -21,7 +20,6 @@
       ".gitattributes",
       ".github/workflows/maintenance-scan-codeql.yml",
       ".github/workflows/pr-automerge-dependabot-hosted.yml",
-      ".github/workflows/pr-check-managed-files-hosted.yml",
       "docs/conventions/comment-policy.org.yaml"
     ],
     "melodic-software/automation-console": [
@@ -31,14 +29,12 @@
       ".github/standards/biome/biome.json",
       ".github/workflows/maintenance-scan-codeql.yml",
       ".github/workflows/pr-automerge-dependabot-hosted.yml",
-      ".github/workflows/pr-check-managed-files-hosted.yml",
       ".node-version",
       "docs/conventions/comment-policy.org.yaml"
     ],
     "melodic-software/azure-iac": [
       ".editorconfig",
       ".gitattributes",
-      ".github/workflows/pr-check-managed-files.yml",
       ".node-version",
       "docs/conventions/comment-policy.org.yaml",
       "eng/dotnet-analysis/BannedSymbols.txt",
@@ -54,7 +50,6 @@
       ".github/standards/go-analysis/golangci-complexity.yml",
       ".github/workflows/maintenance-scan-codeql.yml",
       ".github/workflows/pr-automerge-dependabot-hosted.yml",
-      ".github/workflows/pr-check-managed-files-hosted.yml",
       ".golangci.yml",
       "docs/conventions/comment-policy.org.yaml",
       "docs/conventions/source-control/commit-convention.yml"
@@ -76,7 +71,6 @@
       ".gitattributes",
       ".github/workflows/maintenance-scan-codeql.yml",
       ".github/workflows/pr-automerge-dependabot-hosted.yml",
-      ".github/workflows/pr-check-managed-files-hosted.yml",
       ".node-version",
       "docs/conventions/comment-policy.org.yaml",
       "docs/conventions/source-control/commit-convention.yml",
@@ -103,7 +97,6 @@
       ".editorconfig",
       ".gitattributes",
       ".github/workflows/pr-automerge-dependabot.yml",
-      ".github/workflows/pr-check-managed-files.yml",
       ".lefthook/psscriptanalyzer-staged.ps1",
       ".lefthook/psscriptanalyzer-target.ps1",
       ".node-version",
@@ -113,7 +106,6 @@
     ],
     "melodic-software/control-hub": [
       ".github/workflows/pr-automerge-dependabot.yml",
-      ".github/workflows/pr-check-managed-files.yml",
       "docs/conventions/comment-policy.org.yaml"
     ],
     "melodic-software/dotfiles": [
@@ -121,7 +113,6 @@
       ".gitattributes",
       ".github/standards/ruff/ruff-complexity.toml",
       ".github/workflows/pr-automerge-dependabot.yml",
-      ".github/workflows/pr-check-managed-files.yml",
       ".lefthook/psscriptanalyzer-staged.ps1",
       ".lefthook/psscriptanalyzer-target.ps1",
       ".node-version",
@@ -136,7 +127,6 @@
       ".editorconfig",
       ".gitattributes",
       ".github/workflows/pr-automerge-dependabot.yml",
-      ".github/workflows/pr-check-managed-files.yml",
       ".node-version",
       "docs/conventions/comment-policy.org.yaml",
       "docs/conventions/source-control/commit-convention.yml",
@@ -151,14 +141,12 @@
       ".github/standards/biome/biome-complexity.json",
       ".github/standards/biome/biome.json",
       ".github/workflows/pr-automerge-dependabot.yml",
-      ".github/workflows/pr-check-managed-files.yml",
       "docs/conventions/comment-policy.org.yaml"
     ],
     "melodic-software/medley": [
       ".github/standards/biome/biome-complexity.json",
       ".github/standards/biome/biome.json",
       ".github/standards/tsconfig/tsconfig.json",
-      ".github/workflows/pr-check-managed-files.yml",
       ".node-version",
       "docs/adr/README.md",
       "docs/adr/adr-template.md",
@@ -172,14 +160,12 @@
     "melodic-software/pr-pipeline-sandbox": [
       ".github/workflows/maintenance-scan-codeql.yml",
       ".github/workflows/pr-automerge-dependabot-hosted.yml",
-      ".github/workflows/pr-check-managed-files-hosted.yml",
       "docs/conventions/comment-policy.org.yaml"
     ],
     "melodic-software/provisioning": [
       ".editorconfig",
       ".gitattributes",
       ".github/workflows/pr-automerge-dependabot.yml",
-      ".github/workflows/pr-check-managed-files.yml",
       ".lefthook/psscriptanalyzer-staged.ps1",
       ".lefthook/psscriptanalyzer-target.ps1",
       ".node-version",
@@ -189,7 +175,6 @@
     ],
     "melodic-software/songwriting": [
       ".github/workflows/pr-automerge-dependabot.yml",
-      ".github/workflows/pr-check-managed-files.yml",
       "docs/conventions/comment-policy.org.yaml"
     ]
   }

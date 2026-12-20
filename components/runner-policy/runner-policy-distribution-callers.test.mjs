@@ -243,7 +243,7 @@ ${secrets.length > 0 ? `    secrets:\n${block(secrets, "      ")}\n` : ""}`,
   assert.equal(asserted, 6);
 });
 
-async function managedFilesGuardCaller(component = "managed-files-guard-caller") {
+async function syncedWorkflowCaller(component) {
   const manifest = parse(
     await readFile(new URL("../../distribution/sync-manifest.yml", import.meta.url), "utf8"),
   );
@@ -252,69 +252,6 @@ async function managedFilesGuardCaller(component = "managed-files-guard-caller")
   const body = await readFile(new URL(`../../${sources[0]}`, import.meta.url), "utf8");
   return { component, source: sources[0], body, manifest };
 }
-
-test("the managed-files-guard caller audits clean on every target that manages it", async () => {
-  const { component, source, body, manifest } = await managedFilesGuardCaller();
-  const managedTargets = Object.entries(manifest.targets)
-    .filter(([, definition]) => (definition.managed ?? []).includes(component))
-    .map(([target]) => target);
-  assert.ok(managedTargets.length > 0, `expected at least one target to manage ${component}`);
-  for (const target of managedTargets) {
-    const visibility = isPublicTarget(target) ? "public" : "private";
-    const root = await consumerCarrying({ body, visibility, selfHostedCi: false });
-    assert.deepEqual(
-      await auditRepository({ root, githubRepository: target }),
-      [],
-      `${source} is managed for ${target} (${visibility}, hosted-only) but does not audit clean there`,
-    );
-  }
-});
-
-test("the managed-files-guard caller is not admitted to a routing-enrolled private consumer", async () => {
-  const { body, source } = await managedFilesGuardCaller();
-  const root = await consumerCarrying({ body, visibility: "private", selfHostedCi: true });
-  const findings = await auditRepository({
-    root,
-    githubRepository: "melodic-software/medley",
-  });
-  assert.ok(
-    findings.length > 0,
-    `${source} audits clean for an enrolled private consumer; the fleet-routed sibling may be unnecessary, so revisit the hosted-only exclusion deliberately`,
-  );
-});
-
-test("the fleet-routed managed-files-guard caller audits clean on every target that manages it", async () => {
-  const { component, source, body, manifest } = await managedFilesGuardCaller(
-    "managed-files-guard-fleet-caller",
-  );
-  const managedTargets = Object.entries(manifest.targets)
-    .filter(([, definition]) => (definition.managed ?? []).includes(component))
-    .map(([target]) => target);
-  assert.ok(managedTargets.length > 0, `expected at least one target to manage ${component}`);
-  for (const target of managedTargets) {
-    assert.ok(!isPublicTarget(target), `${source} is managed for ${target}, which is public`);
-    const root = await consumerCarrying({ body, visibility: "private", selfHostedCi: true });
-    assert.deepEqual(
-      await auditRepository({ root, githubRepository: target }),
-      [],
-      `${source} is managed for ${target} (private, enrolled) but does not audit clean there`,
-    );
-  }
-});
-
-test("the fleet-routed managed-files-guard caller is rejected outright on a public consumer", async () => {
-  const { body, source } = await managedFilesGuardCaller("managed-files-guard-fleet-caller");
-  const root = await consumerCarrying({ body, visibility: "public", selfHostedCi: false });
-  const rules = new Set(
-    (
-      await auditRepository({
-        root,
-        githubRepository: "melodic-software/claude-code-plugins",
-      })
-    ).map(({ rule }) => rule),
-  );
-  assert.ok(rules.has("public-self-hosted-routing"), `${source} is expected to be private-only`);
-});
 
 test("every online link-check caller audits clean on every target that manages it", async () => {
   const manifest = parse(
@@ -349,7 +286,7 @@ test("every online link-check caller audits clean on every target that manages i
 });
 
 test("the hosted dependabot-automerge caller audits clean on every public target and is rejected on an enrolled private consumer", async () => {
-  const { component, source, body, manifest } = await managedFilesGuardCaller(
+  const { component, source, body, manifest } = await syncedWorkflowCaller(
     "dependabot-automerge-caller",
   );
   const managedTargets = Object.entries(manifest.targets)
@@ -377,7 +314,7 @@ test("the hosted dependabot-automerge caller audits clean on every public target
 });
 
 test("the fleet-routed dependabot-automerge caller audits clean on every private target and is rejected on a public consumer", async () => {
-  const { component, source, body, manifest } = await managedFilesGuardCaller(
+  const { component, source, body, manifest } = await syncedWorkflowCaller(
     "dependabot-automerge-fleet-caller",
   );
   const managedTargets = Object.entries(manifest.targets)
@@ -476,8 +413,7 @@ test("every codeql-scan caller audits clean on its public target, matches standa
 });
 
 test("the opt-in work-implement caller audits clean on public targets, matches standards' local copy, and is rejected on private repos", async () => {
-  const { component, source, body, manifest } =
-    await managedFilesGuardCaller("work-implement-caller");
+  const { component, source, body, manifest } = await syncedWorkflowCaller("work-implement-caller");
   const managedTargets = Object.entries(manifest.targets)
     .filter(([, definition]) => (definition.managed ?? []).includes(component))
     .map(([target]) => target);

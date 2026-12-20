@@ -29,8 +29,6 @@ on:
       - components/issue-body-contract/contract.json
       - components/issue-body-contract/forms/**
       - components/lychee-online/targets/**
-      - components/managed-files-guard/managed-files-guard-fleet.yml
-      - components/managed-files-guard/managed-files-guard.yml
       - components/markdownlint/home/.markdownlint-cli2.jsonc
       - components/mcp-launcher/dispatch.js
       - components/mcp-launcher/launcher.js
