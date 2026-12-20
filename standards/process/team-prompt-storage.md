@@ -1,69 +1,56 @@
 # Team prompt storage
 
-How the organization stores and shares reusable team prompts: the native artifact form, the default
-invocation posture, the reach tiers that decide where a prompt lives, and how deep links relate to
-committed skills. This is a reasoning-only convention: it owns *where and how* a shareable prompt
-is authored and distributed across repositories; it does not own the prompt's body, the marketplace
-migration gate, or Claude Code's product semantics. Those live in the repositories and upstream docs
-this playbook cites rather than restates (see [`../engineering/reference-dont-duplicate.md`](../engineering/reference-dont-duplicate.md)).
+How the organization stores and shares reusable team prompts: the harness-agnostic artifact form,
+the reach tiers that decide where a prompt lives, and the boundary between portable Markdown prompts
+and opt-in harness packaging. This is a reasoning-only convention: it owns *where and how* a
+shareable prompt is authored and distributed across repositories; it does not own the prompt's body,
+any marketplace migration gate, or tool-specific product semantics. Those live in the repositories
+and upstream docs this playbook cites rather than restates (see
+[`../engineering/reference-dont-duplicate.md`](../engineering/reference-dont-duplicate.md)).
 
-## A team prompt is a skill
+## A team prompt is committed Markdown
 
-Custom slash commands are merged into skills in Claude Code; the native storage form for a prebaked
-team prompt is a committed `.claude/skills/<name>/SKILL.md` in the repository the prompt concerns.
-Distribution is `git pull`: no registry, index, or catalog file. A prompt that only exists in chat
-history, a wiki page, or an uncommitted local file is not a shareable team prompt under this
-convention.
-
-## Default `disable-model-invocation: true`
-
-A prompt a person starts sets `disable-model-invocation: true` in frontmatter so its description
-stays out of the model-facing skill listing (zero per-session context tax). A skill an agent or
-automation must run itself stays model-invocable and needs no extra evidence, as
-[`tool-use.md`](../../guidance/ai/tool-use.md) leans toward model-invocable skills.
-
-**Spec-portability caveat.** `disable-model-invocation` is a Claude Code extension, not part of the
-portable Agent Skills frontmatter surface. The live portable field set and upload-validator
-behavior are upstream-owned: see [Agent Skills](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/overview),
-and fetch the current spec at read time rather than treating any field count here as durable. Upload or
-packaging paths that enforce the portable surface (for example claude.ai upload) fail hard on
-extension fields. Spec-portable packaging is a separate, opt-in step that strips to the current
-portable fields; do not treat Claude Code-only frontmatter as portable by default.
+The default storage form for a reusable team prompt is a harness-agnostic Markdown document in
+version control: a repository doc or runbook for prompts tied to one codebase, or a portable prompt
+slice in [`melodic-software/agent-prompts`](https://github.com/melodic-software/agent-prompts) for
+prompts shared across repositories. Distribution is git (`git pull` or fetching raw Markdown from
+`main` or a pinned commit): no hidden tool-specific directory, parallel registry, or local-only
+store. A prompt that only exists in chat history, a wiki page, or an uncommitted local file is not
+a shareable team prompt under this convention.
 
 ## Tiers by reach
 
-Where a prompt is authored follows who it is for and who wins precedence:
+Where a prompt is authored follows who it is for and how broadly it applies:
 
 | Reach | Location | Notes |
 |---|---|---|
-| Repo-specific | That repository's `.claude/skills/` | Default for prompts tied to one codebase or its workflows. |
-| Personal cross-repo | `~/.claude/skills/`, managed as chezmoi source in `melodic-software/dotfiles` | For one maintainer's prompts that follow them across repositories; not org policy. |
-| Org-authoritative | Enterprise skills location | The only tier that wins precedence over personal and project skills. |
-| Org-external reusable | Plugin skills entering the marketplace | Genuinely repo-agnostic prompts meant for consumers outside one repository use the marketplace's normal migration gate, not a parallel catalog in `standards`. |
+| Repo-specific | That repository's `docs/` or `runbooks/` | Default for prompts and procedures tied to one codebase or its workflows; readable by any person or agent harness without tool-specific wiring. |
+| Org-wide reusable | [`melodic-software/agent-prompts`](https://github.com/melodic-software/agent-prompts) (`prompts/`, `starters/`, `tasks/`) | Default for portable cross-repository operating prompts, starter templates, and saved task prompts; optional single-harness adapters stay separated under `adapters/` and `harnesses/`. |
+| Org-authoritative policy | `melodic-software/standards` (`standards/`) | Reasoning-only engineering, review, and process conventions referenced by repositories and agents, not a general prompt catalog. |
+| Marketplace plugin skills | `melodic-software/claude-code-plugins` | Opt-in packaging for consumers of the Claude Code plugin marketplace under its normal migration gate, not a default storage tier for org repositories or personal dotfiles. |
 
 Pick the narrowest tier that fits. Promote upward only when reach genuinely expands; do not park
-repo-specific prompts in org or marketplace tiers to avoid committing them where they belong.
+repo-specific prompts in `agent-prompts`, `standards`, or marketplace tiers to avoid committing them
+where they belong.
 
-## Deep links are an entrypoint, not a distribution channel
+## Harness packaging and entrypoints
 
-Deep links surface a committed skill for shells, dashboards, and non-GitHub surfaces. They do not
-replace git as the distribution mechanism.
+When a prompt is packaged for a specific harness (such as an Agent Skill or marketplace plugin),
+keep harness-specific frontmatter and invocation controls at that packaging boundary rather than
+making org repositories depend on them:
 
-- **GitHub strips `claude-cli://`.** Links rendered on GitHub are inert; treat deep links as
-  entrypoints on surfaces that preserve the scheme, not as something a README on GitHub can rely on
-  to launch Claude Code.
-- **`q` names the skill, never embeds a body.** An emitted link uses `q=%2F<name>` (the slash
-  command / skill name). The prompt body lives only in the committed `SKILL.md`.
-- **`repo=` for anything shared.** Shared prompts include a `repo=` parameter pointing at the
-  repository that owns the skill. Branch, pull-request, or ref context belongs in the prompt text
-  itself, not assumed from the reader's checkout or directory state.
-
-Authoritative product semantics: [Claude Code skills](https://code.claude.com/docs/en/skills) and
-[deep links](https://code.claude.com/docs/en/deep-links).
+- **Frontmatter portability is upstream-owned.** Extension fields such as `disable-model-invocation`
+  are not part of the portable Agent Skills frontmatter surface. Check the upstream
+  [Agent Skills](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/overview) spec at
+  read time rather than treating any field list here as durable, and keep model-invocation choices
+  consistent with [`tool-use.md`](../../guidance/ai/tool-use.md).
+- **Deep links are entrypoints, not distribution.** Harness deep links surface an already-committed
+  prompt for shells or dashboards; they do not replace git as the distribution channel, never embed
+  a prompt body, and are stripped by GitHub Markdown rendering (for example `claude-cli://`).
 
 ## Related
 
-- [melodic-software/claude-code-plugins#2072](https://github.com/melodic-software/claude-code-plugins/issues/2072): decision register that routed storage convention here.
-- [`../engineering/shareable-artifact-design.md`](../engineering/shareable-artifact-design.md): consumer tiers and explicit adoption for artifacts built to be shared (marketplace-bound prompts).
+- [`melodic-software/agent-prompts`](https://github.com/melodic-software/agent-prompts): vendor-agnostic operating prompts, starters, saved task prompts, and optional harness adapters.
+- [`../engineering/shareable-artifact-design.md`](../engineering/shareable-artifact-design.md): consumer tiers and explicit adoption for artifacts built to be shared.
 - [`../engineering/reference-dont-duplicate.md`](../engineering/reference-dont-duplicate.md): why this playbook cites upstream docs and fleet locations instead of restating them.
-- [`../engineering/deterministic-artifact-scaffolding.md`](../engineering/deterministic-artifact-scaffolding.md): skill scaffolds remain product behavior; no org-wide skeleton catalog here.
+- [`../engineering/deterministic-artifact-scaffolding.md`](../engineering/deterministic-artifact-scaffolding.md): harness scaffolds remain product behavior; no org-wide skeleton catalog here.

@@ -13,8 +13,7 @@ of `on-pull-request-review.yml`) runs from its own security-only prompt, not
 this file; the security scope below
 records the split for every surface that does read this file, so the
 code-review lane knows what to leave to the security lane, and a self-hosted
-or local review (for example a `review`-plugin security agent) applies the
-right section.
+or local review agent applies the right section.
 
 ## Severity
 
@@ -42,7 +41,7 @@ Managed Code Review does not follow a citation below: a citation is not an
 include line
 ([Include other files in REVIEW.md](https://code.claude.com/docs/en/code-review-customize#include-other-files-in-review-md)),
 so the cited file never reaches the review. A self-hosted or local review
-using the `review` plugin follows one into the full criterion, its severity
+agent follows one into the full criterion, its severity
 nuance, and its sources, resolving the path from the `standards` checkout
 root: this repository's own root when `standards` reviews itself, or the
 `--add-dir` mount root everywhere else.
