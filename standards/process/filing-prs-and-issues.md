@@ -137,8 +137,10 @@ A vertical slice /work-items:decompose publishes, born triaged; no public form.
 
 ## Routing labels
 
-In repositories the automation lanes serve, three labels take an issue off the unattended path,
-and each means one thing ([loop-lane convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/loop-lane/README.md#when-work-stops-for-the-owner)):
+In repositories the automation lanes serve, workflow lifecycle and human-action holds on issues
+live exclusively in the organization `Work status` issue field (`needs-owner-decision`,
+`needs-reporter-info`, `needs-human`) with no mirror label. Two issue routing labels and one
+pull-request-only hold label remain, and each means one thing ([loop-lane convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/loop-lane/README.md#when-work-stops-for-the-owner)):
 
 - `session-owned`: a local session works the issue itself, so the lanes skip it. Apply it when
   you will do the work in your own session. It says who works the item, not whether a person is
@@ -146,7 +148,9 @@ and each means one thing ([loop-lane convention](https://github.com/melodic-soft
 - `attended`: the owner must be present for a manual step on external state an agent cannot
   safely run or test, such as a DNS change, a new key or secret, or an elevated pass. It asks no
   decision, and only the owner removes it.
-- `needs-human`: an owner decision is needed, and only that: ownership is `session-owned`, a manual step `attended`.
+- `needs-human` (pull requests only): pull requests carry no issue fields, so this label holds a
+  pull request when an owner decision is needed, and only that: ownership is `session-owned`, a
+  manual step `attended`. On issues, set `Work status` instead of applying this label.
 
 Otherwise leave the issue to the automation lanes: file it with the fields above and no routing
 label, and intake triage takes it from there.

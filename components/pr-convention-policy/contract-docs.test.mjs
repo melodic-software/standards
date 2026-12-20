@@ -139,12 +139,12 @@ test("the guide states that a repository's own template, forms and AGENTS.md win
   );
 });
 
-test("the guide names the unset Work status floor and the three routing labels", () => {
+test("the guide names the unset Work status floor and the routing labels", () => {
   const text = renderGuide(policy, contract);
   assert.match(text, /`Work status` field unset, which is the triage floor/);
-  for (const label of ["session-owned", "attended", "needs-human"]) {
-    assert.match(text, new RegExp(`^- \`${label}\`: `, "m"));
-  }
+  assert.match(text, /^- `session-owned`: /m);
+  assert.match(text, /^- `attended`: /m);
+  assert.match(text, /^- `needs-human` \(pull requests only\): /m);
 });
 
 test("check passes on the committed copies", async () => {
