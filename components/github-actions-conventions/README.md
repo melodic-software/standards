@@ -31,7 +31,7 @@ GitHub displays checks as `<caller job name or id> / <called job name or id>`:
 - Other job ids and activity names: kebab-case, verb-first, not starting with a stage word (exceptions: single-tool jobs keep tool name; review engines use engine name; activities may carry `#<mode>` from `activityGrammar.modes`).
 - Job `name:`: Title Case honoring `displayWords` (expressions stay intact).
 - Step `name:`: sentence case honoring `properNouns`, acronyms, mixed-case names, and leading lowercase tool/identifier names (backticks and `${{ }}` skipped).
-- Gate job: `pr-require-checks.yml` defines `ci-status` (`name: CI Status`), the single required check across repositories, with every non-advisory sibling job in `needs:` and a `needs.*.result` aggregation step. Advisory-only sibling jobs must be declared in `.github/naming-lint.json` (`repository-config.schema.json`).
+- Gate job: `pr-require-checks.yml` defines `ci-status` (`name: CI Status`), the single required check across repositories, with `if:` declaring `always()` or `!cancelled()`, every non-advisory sibling job in `needs:`, and a `needs.*.result` aggregation step. Advisory-only sibling jobs must be declared in `.github/naming-lint.json` (`repository-config.schema.json`).
 
 ## Composite actions
 
@@ -98,6 +98,7 @@ node components/github-actions-conventions/naming-lint.mjs --root . --mode enfor
 | `yaml-platform-boundary` | error | GitHub platform file uses `.yaml`, non-platform config uses `.yml`, or context mixes extensions |
 | `workflow-unparsable` | error | Workflow is not a YAML mapping |
 | `gate-ci-status` | error | `pr-require-checks` lacks `ci-status` |
+| `gate-ci-status-if` | error | `ci-status` lacks an `if:` expression containing `always()` or `!cancelled()` |
 | `gate-ci-status-needs-missing` | error | Non-advisory job in `pr-require-checks` omitted from `ci-status.needs` |
 | `gate-ci-status-needs-duplicate` | error | Duplicate job id in `ci-status.needs` |
 | `gate-ci-status-needs-unknown` | error | Unknown job id in `ci-status.needs` |

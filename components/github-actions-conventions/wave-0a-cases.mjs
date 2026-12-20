@@ -201,6 +201,7 @@ jobs:
     uses: $/.github/workflows/_other-helper.yml
   ci-status:
     name: CI Status
+    if: \${{ !cancelled() }}
     runs-on: ubuntu-24.04
     needs: [run-local, run-root-ref]
     steps:

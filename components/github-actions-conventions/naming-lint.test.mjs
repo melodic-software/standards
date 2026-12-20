@@ -40,13 +40,15 @@ function workflow(name, jobIds) {
     .map((id) => {
       const isGateStatus =
         name === "pr-require-checks" && id === "ci-status" && siblings.length > 0;
+      const ifLine =
+        name === "pr-require-checks" && id === "ci-status" ? `    if: \${{ !cancelled() }}\n` : "";
       const needsLine = isGateStatus ? `    needs: [${siblings.join(", ")}]\n` : "";
       const stepLine = isGateStatus
         ? `      - name: Aggregate results\n        run: echo "\${{ join(needs.*.result, ' ') }}"\n`
         : `      - name: Run it\n        run: "true"\n`;
       return (
         `  ${id}:\n    name: ${titleCaseName(id, vocabulary.displayWords)}\n` +
-        `    runs-on: ubuntu-24.04\n${needsLine}    steps:\n${stepLine}`
+        `${ifLine}    runs-on: ubuntu-24.04\n${needsLine}    steps:\n${stepLine}`
       );
     })
     .join("");
@@ -716,7 +718,11 @@ jobs:
 });
 
 test("pr-require-checks enforces ci-status.needs completeness, duplicates, unknown ids, and aggregation", async () => {
-  const makeGate = ({ needsBlock, stepBlock }) => `name: PR Require Checks
+  const makeGate = ({
+    needsBlock,
+    stepBlock,
+    ifBlock = `    if: \${{ !cancelled() }}\n`,
+  }) => `name: PR Require Checks
 on: pull_request
 permissions: {}
 jobs:
@@ -734,7 +740,7 @@ jobs:
         run: "true"
   ci-status:
     name: CI Status
-    runs-on: ubuntu-24.04
+${ifBlock}    runs-on: ubuntu-24.04
 ${needsBlock}    steps:
 ${stepBlock}`;
 
@@ -853,6 +859,7 @@ jobs:
         run: "true"
   ci-status:
     name: CI Status
+    if: \${{ !cancelled() }}
     runs-on: ubuntu-24.04
     needs: check-lint
     steps:
@@ -957,6 +964,70 @@ test("claude-code-plugins bespoke stage-free workflows pass only in claude-code-
     "error workflow-filename .github/workflows/file-demotion-issues.yml",
     "error workflow-filename .github/workflows/measure-skill-edit.yml",
   ]);
+});
+
+test("pr-require-checks enforces ci-status if condition includes always() or !cancelled()", async () => {
+  const makeGateWithIf = (ifBlock) => `name: PR Require Checks
+on: pull_request
+permissions: {}
+jobs:
+  check-lint:
+    name: Check Lint
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Run lint
+        run: "true"
+  ci-status:
+    name: CI Status
+${ifBlock}    runs-on: ubuntu-24.04
+    needs: [check-lint]
+    steps:
+      - name: Aggregate results
+        run: echo "\${{ join(needs.*.result, ' ') }}"
+`;
+
+  const validConditions = [
+    "    if: always()\n",
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: a GitHub expression, not a JS template
+    "    if: ${{ always() }}\n",
+    "    if: '!cancelled()'\n",
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: a GitHub expression, not a JS template
+    "    if: ${{ !cancelled() }}\n",
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: a GitHub expression, not a JS template
+    "    if: ${{ !cancelled() && github.event_name == 'pull_request' }}\n",
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: a GitHub expression, not a JS template
+    "    if: ${{ always() && github.event_name == 'pull_request' }}\n",
+  ];
+  for (const ifBlock of validConditions) {
+    const root = await repository({
+      workflows: { "pr-require-checks.yml": makeGateWithIf(ifBlock) },
+    });
+    assert.deepEqual(await lintRepository({ root, vocabulary, mode: "enforcing" }), [], ifBlock);
+  }
+
+  const invalidConditions = [
+    "",
+    "    if: github.event_name == 'pull_request'\n",
+    "    if: success()\n",
+    "    if: cancelled()\n",
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: a GitHub expression, not a JS template
+    "    if: ${{ 'always()' }}\n",
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: a GitHub expression, not a JS template
+    "    if: ${{ !always() }}\n",
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: a GitHub expression, not a JS template
+    "    if: ${{ !!cancelled() }}\n",
+  ];
+  for (const ifBlock of invalidConditions) {
+    const root = await repository({
+      workflows: { "pr-require-checks.yml": makeGateWithIf(ifBlock) },
+    });
+    const findings = await lintRepository({ root, vocabulary, mode: "enforcing" });
+    assert.deepEqual(
+      findings.map((item) => item.rule),
+      ["gate-ci-status-if"],
+      ifBlock || "<missing if>",
+    );
+  }
 });
 
 await import("./wave-0a-cases.mjs");
