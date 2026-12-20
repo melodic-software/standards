@@ -131,29 +131,52 @@ function cloneTarget(): void {
   writeOutput("paths", paths.join(" "));
 }
 
+const ZIZMOR_OVERLAY_CANDIDATES = [
+  path.join(".github", "zizmor.yaml"),
+  path.join(".github", "zizmor.yml"),
+  "zizmor.yaml",
+  "zizmor.yml",
+] as const;
+
+const BASE_RULE_PATTERN = /^ {2}(?:unpinned-uses|dependabot-cooldown):/mu;
+
+function findZizmorOverlay(targetDir: string): string | null {
+  for (const rel of ZIZMOR_OVERLAY_CANDIDATES) {
+    const candidate = path.join(targetDir, rel);
+    if (!fs.existsSync(candidate)) continue;
+    const text = fs.readFileSync(candidate, "utf8");
+    if (BASE_RULE_PATTERN.test(text)) {
+      const localOverlay = path.join(targetDir, ".github", "zizmor-local.yaml");
+      return fs.existsSync(localOverlay) ? localOverlay : candidate;
+    }
+    return candidate;
+  }
+  return null;
+}
+
 function resolveZizmorConfig(): void {
   const targetDir = process.env.TARGET_DIR || "";
-  const overlay = path.join(targetDir, ".github", "zizmor.yaml");
-  const merged = path.join(process.env.RUNNER_TEMP || "/tmp", "zizmor-merged.yaml");
-  if (fs.existsSync(overlay)) {
-    execFileSync(
-      "node",
-      [
-        "components/zizmor/merge-config.mjs",
-        "--base",
-        ".github/zizmor.yaml",
-        "--overlay",
-        overlay,
-        "--allow-full-config",
-        "--output",
-        merged,
-      ],
-      { stdio: "inherit" },
-    );
-    writeOutput("config", merged);
-  } else {
+  const overlay = findZizmorOverlay(targetDir);
+  if (overlay === null) {
     writeOutput("config", ".github/zizmor.yaml");
+    return;
   }
+  const merged = path.join(process.env.RUNNER_TEMP || "/tmp", "zizmor-merged.yaml");
+  execFileSync(
+    "node",
+    [
+      "components/zizmor/merge-config.mjs",
+      "--base",
+      ".github/zizmor.yaml",
+      "--overlay",
+      overlay,
+      "--allow-full-config",
+      "--output",
+      merged,
+    ],
+    { stdio: "inherit" },
+  );
+  writeOutput("config", merged);
 }
 
 function runPinSweep(): number {

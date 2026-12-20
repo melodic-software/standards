@@ -46,7 +46,7 @@ jobs:
         run: node .github/capabilities/ci-tools/run-policies.ts run-suites
       - name: Test CI tools and zizmor merge-config
         if: ${{ !cancelled() }}
-        run: node --test .github/capabilities/ci-tools/ci-tools.test.ts components/zizmor/merge-config.test.mjs
+        run: node --test .github/capabilities/ci-tools/ci-tools.test.ts .github/capabilities/fleet-audit/audit-fleet.test.ts components/zizmor/merge-config.test.mjs
       - name: Test and enforce max-file-lines policy
         if: ${{ !cancelled() }}
         env:
