@@ -27,7 +27,7 @@ After editing `policy.json` or `contract.json`, run `node components/pr-conventi
 
 ### Behavioral lockstep
 
-[`lockstep-behavior.mjs`](lockstep-behavior.mjs) runs a policy-generated matrix of positive, negative, negated-closer, and Markdown-masked bodies against both the `check-contract` `analyze_body` awk program (confined under `gawk --sandbox`) and the `source-control` `linkage::problems` bash library (`bash --noprofile --norc`, minimal env, 10s timeout, no GitHub token passed to either). Hermetic tests run against verbatim fixtures in [`fixtures/lockstep/`](fixtures/lockstep/).
+[`lockstep-behavior.mjs`](lockstep-behavior.mjs) runs a policy-generated matrix of positive, negative, negated-closer, and Markdown-masked bodies against both the `check-contract` `analyze_body` awk program (confined under `gawk --sandbox`) and the `source-control` `linkage::problems` bash library (`bash --noprofile --norc`, minimal env, 30s timeout, no GitHub token passed to either). Hermetic tests run against verbatim fixtures in [`fixtures/lockstep/`](fixtures/lockstep/).
 
 Known edge divergences excluded from the shared matrix until aligned:
 
