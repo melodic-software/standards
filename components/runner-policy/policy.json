@@ -159,7 +159,11 @@
         "publisher-allowlist"
       ],
       "allowedSecrets": {},
-      "allowedCallerPermissions": { "contents": "write", "pull-requests": "write" }
+      "allowedCallerPermissions": {
+        "contents": "write",
+        "issues": "read",
+        "pull-requests": "write"
+      }
     },
     "melodic-software/ci-workflows/.github/workflows/pr-run-checks-dotnet-mutation.yml": {
       "routing": "runner-input",
