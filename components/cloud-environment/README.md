@@ -17,7 +17,7 @@ Resolves the checkout via `git rev-parse --show-toplevel` (trusted only inside `
 
 ## Key Vault resolver
 
-[`vault-exec`](vault-exec) (installed mode `0755` to `~/.local/bin/vault-exec` when absent or carrying our marker; consumed by [mcp-launcher](../mcp-launcher/README.md)):
+[`vault-exec`](vault-exec) (installed mode `0755` to `~/.local/bin/vault-exec` when absent or carrying our marker):
 
 ```text
 vault-exec [--optional] --env NAME=secret-name [--env ...] -- <command> [args...]

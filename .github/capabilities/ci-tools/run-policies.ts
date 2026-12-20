@@ -218,7 +218,6 @@ function runCloudTests(): void {
     "components/cloud-environment/pages-publish.test.sh",
     ".cursor/install.test.sh",
   ]);
-  run("node", ["--test", "components/mcp-launcher/launcher.test.mjs"]);
 }
 
 function runPrConventionLane(): void {
