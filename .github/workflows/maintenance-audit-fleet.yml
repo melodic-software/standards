@@ -36,20 +36,11 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
       - name: Set up Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
-
-      - name: Restore prior audit state
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/fleet-audit-state/state.json
-          key: fleet-audit-state-v1-${{ github.run_id }}
-          restore-keys: fleet-audit-state-v1-
-
-      - name: Mint a read-only App token over the installation
+      - name: Mint a metadata-only App token over the installation
         id: app-token
         if: env.HAS_APP_CREDENTIAL == 'true'
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
@@ -57,8 +48,14 @@ jobs:
           client-id: ${{ secrets.STANDARDS_SYNC_APP_CLIENT_ID }}
           private-key: ${{ secrets.STANDARDS_SYNC_APP_PRIVATE_KEY }}
           owner: melodic-software
-          permission-contents: read
           permission-metadata: read
+
+      - name: Restore prior audit state
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/fleet-audit-state/state.json
+          key: fleet-audit-state-v1-${{ github.run_id }}
+          restore-keys: fleet-audit-state-v1-
 
       - name: Report the missing App credential
         if: env.HAS_APP_CREDENTIAL != 'true'

@@ -302,7 +302,7 @@ function collectRepositories(): void {
       "--paginate",
       "installation/repositories?per_page=100",
       "--jq",
-      '.repositories[] | select(.archived | not) | {name, private, defaultBranch: .default_branch, sandbox: (any(.topics[]?; . == "sandbox"))}',
+      '.repositories[] | select(.archived | not) | {name, private, defaultBranch: .default_branch, pushedAt: .pushed_at, sandbox: (any(.topics[]?; . == "sandbox"))}',
     ],
     { encoding: "utf8", env: { ...process.env, GH_TOKEN: appToken } },
   );
@@ -316,13 +316,13 @@ function collectRepositories(): void {
     name: string;
     private: boolean;
     defaultBranch?: string;
+    pushedAt?: string;
     sandbox: boolean;
   }>(instRaw);
   const installedNames = new Set(inst.map((repo) => repo.name));
   const privateList = inst.filter((repo) => repo.private);
 
   const publicShas = fetchHeadShas(pub, publicToken);
-  const privateShas = fetchHeadShas(privateList, appToken);
 
   const repos: RepoRecord[] = [
     ...pub.map((repo) => ({
@@ -339,7 +339,7 @@ function collectRepositories(): void {
       sandbox: repo.sandbox,
       installed: true,
       defaultBranch: repo.defaultBranch,
-      headSha: privateShas.get(repo.name) ?? "",
+      headSha: repo.pushedAt ?? "",
     })),
   ];
 
