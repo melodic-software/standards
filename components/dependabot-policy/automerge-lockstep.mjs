@@ -14,7 +14,6 @@ const SSOT_ACTION_MARKERS = [
   "$/.github/actions/automerge-dependabot",
   "./.github/actions/automerge-dependabot",
 ];
-const SSOT_POLICY_MARKER = "components/dependabot-policy/policy.json";
 
 export class LockstepError extends Error {
   constructor(message) {
@@ -39,10 +38,7 @@ function parseWorkflow(workflowText) {
   }
 }
 
-function delegatesToSsotPolicy(workflow, workflowText) {
-  if (workflowText.includes(SSOT_POLICY_MARKER)) {
-    return true;
-  }
+function delegatesToSsotPolicy(workflow) {
   const jobs = workflow?.jobs;
   if (!jobs || typeof jobs !== "object") {
     return false;
@@ -51,9 +47,7 @@ function delegatesToSsotPolicy(workflow, workflowText) {
     (job) =>
       Array.isArray(job?.steps) &&
       job.steps.some(
-        (step) =>
-          typeof step?.uses === "string" &&
-          SSOT_ACTION_MARKERS.some((marker) => step.uses.startsWith(marker)),
+        (step) => typeof step?.uses === "string" && SSOT_ACTION_MARKERS.includes(step.uses),
       ),
   );
 }
@@ -85,9 +79,9 @@ export function checkLockstep(dependabotPolicy, workflowText) {
   const workflow = parseWorkflow(workflowText);
   const actual = extractPublisherAllowlist(workflowText);
   if (actual === null) {
-    if (!delegatesToSsotPolicy(workflow, workflowText)) {
+    if (!delegatesToSsotPolicy(workflow)) {
       throw new LockstepError(
-        `drift: ${REUSABLE_PATH} omits a static ${INPUT} default but does not delegate to ${SSOT_ACTION_MARKERS.join(" or ")} or read ${SSOT_POLICY_MARKER}`,
+        `drift: ${REUSABLE_PATH} omits a static ${INPUT} default but does not delegate to ${SSOT_ACTION_MARKERS.join(" or ")}`,
       );
     }
     return "ssot";

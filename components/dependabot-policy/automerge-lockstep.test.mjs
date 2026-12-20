@@ -75,6 +75,10 @@ test("a reusable omitting static allowlist without delegating to SSOT policy fai
     () => checkLockstep(V3_SSOT_POLICY, workflow(undefined, { ssotAction: false })),
     /does not delegate/u,
   );
+  const commentedOnly = `# reads components/dependabot-policy/policy.json\n${workflow("", { ssotAction: false })}`;
+  assertThrowsLockstep(() => checkLockstep(V3_SSOT_POLICY, commentedOnly), /does not delegate/u);
+  const suffixSpoof = workflow("", { ssotAction: "$/.github/actions/automerge-dependabot-spoof" });
+  assertThrowsLockstep(() => checkLockstep(V3_SSOT_POLICY, suffixSpoof), /does not delegate/u);
 });
 
 test("a legacy reusable whose publisher-allowlist default equals policy.json autoMerge.publishers passes", () => {
