@@ -30,7 +30,7 @@ Under [zizmor `unpinned-uses`](../zizmor/README.md), first-party/official-vendor
 
 ### Cooldown by change class
 
-`cooldownDays` in [`policy.json`](policy.json) sets version-update soak per class (`own` = `melodic-software/*`, `patch`/`minor`, `major`). `cooldownMinimumDays` must equal `cooldownDays.patch` and is enforced on `default-days` and `semver-*-days`.
+`cooldownDays` in [`policy.json`](policy.json) sets version-update soak per class (`own` = `melodic-software/*`, `patch`/`minor`, `major`). `cooldownMinimumDays` must equal `cooldownDays.patch` and is enforced on `default-days` and `semver-*-days`. `semver-major-days`, `semver-minor-days`, and `semver-patch-days` are rejected on `package-ecosystem: github-actions` (`cooldown-semver-days-unsupported`, not waivable) because GitHub Dependabot's schema does not support them for `github-actions`; set `default-days` only there.
 
 ### Fast track
 
@@ -64,7 +64,7 @@ Auto-merge applies across all eight `autoMerge.ecosystems` (`github-actions`, `n
 ## What it checks
 
 - **File-level:** `dependabot-config-missing`, `unsupported-version` (not `version: 2`), `updates-missing`.
-- **Per entry (`<package-ecosystem>:<directory>`):** `schedule-not-standard`, `cooldown-below-minimum`, `cooldown-soak-bypassed` (match-all `exclude: "*"` or `include` defeating soak), `groups-missing`, `pr-limit-too-high`, `pr-limit-disables-updates` (`0`), `ignore-disables-updates` (`dependency-name: "*"` without narrowing), `malformed-update-entry`, `incomplete-update-entry`.
+- **Per entry (`<package-ecosystem>:<directory>`):** `schedule-not-standard`, `cooldown-below-minimum`, `cooldown-soak-bypassed` (match-all `exclude: "*"` or `include` defeating soak), `cooldown-major-below-major-class`, `cooldown-exclude-outside-fast-track`, `cooldown-semver-days-unsupported` (`semver-major-days`/`semver-minor-days`/`semver-patch-days` on `github-actions`), `groups-missing`, `pr-limit-too-high`, `pr-limit-disables-updates` (`0`), `ignore-disables-updates` (`dependency-name: "*"` without narrowing), `malformed-update-entry`, `incomplete-update-entry`.
 
 ## Exceptions
 
