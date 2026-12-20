@@ -23,7 +23,10 @@ jobs:
     runs-on: ubuntu-slim
     timeout-minutes: 5
     outputs:
+      batches: ${{ steps.collect.outputs.batches }}
+      batch-count: ${{ steps.collect.outputs.batch-count }}
       repositories: ${{ steps.collect.outputs.repositories }}
+      standards-config-sha: ${{ steps.collect.outputs.standards-config-sha }}
     env:
       HAS_APP_CREDENTIAL: >-
         ${{ secrets.STANDARDS_SYNC_APP_CLIENT_ID != ''
@@ -32,14 +35,11 @@ jobs:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          sparse-checkout: .github/capabilities/fleet-audit
           persist-credentials: false
-
       - name: Set up Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
-
       - name: Mint a metadata-only App token over the installation
         id: app-token
         if: env.HAS_APP_CREDENTIAL == 'true'
@@ -50,33 +50,43 @@ jobs:
           owner: melodic-software
           permission-metadata: read
 
+      - name: Restore prior audit state
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/fleet-audit-state/state.json
+          key: fleet-audit-state-v1-${{ github.run_id }}
+          restore-keys: fleet-audit-state-v1-
+
       - name: Report the missing App credential
         if: env.HAS_APP_CREDENTIAL != 'true'
         run: |
           echo "::error::STANDARDS_SYNC_APP_* is not configured in the standards-sync environment, so private repositories cannot be checked."
           exit 1
 
-      - name: Collect public and private installation repositories
+      - name: Collect installation repositories and build delta batches
         id: collect
         env:
+          EVENT_NAME: ${{ github.event_name }}
           PUBLIC_TOKEN: ${{ github.token }}
           APP_TOKEN: ${{ steps.app-token.outputs.token }}
+          STATE_FILE: ${{ runner.temp }}/fleet-audit-state/state.json
         run: node .github/capabilities/fleet-audit/audit-fleet.ts collect
 
   audit:
-    name: Audit (${{ matrix.repository }})
+    name: Audit (${{ matrix.batch_id }})
     needs: collect-repositories
+    if: ${{ needs.collect-repositories.outputs.batch-count != '0' }}
     permissions:
       contents: read
     environment:
       name: ${{ matrix.private && 'standards-sync' || '' }}
       deployment: false
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.collect-repositories.outputs.repositories) }}
+        include: ${{ fromJSON(needs.collect-repositories.outputs.batches) }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -88,7 +98,7 @@ jobs:
         with:
           node-version-file: .node-version
 
-      - name: Mint a read-only App token for this repository
+      - name: Mint a read-only App token for this batch
         id: app-token
         if: matrix.private
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
@@ -96,65 +106,39 @@ jobs:
           client-id: ${{ secrets.STANDARDS_SYNC_APP_CLIENT_ID }}
           private-key: ${{ secrets.STANDARDS_SYNC_APP_PRIVATE_KEY }}
           owner: melodic-software
-          repositories: ${{ matrix.repository }}
+          repositories: ${{ matrix.repositories_csv }}
           permission-contents: read
 
-      - name: Check out the repository
-        id: target
-        env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token || github.token }}
-          REPOSITORY: ${{ matrix.repository }}
-        run: node .github/capabilities/fleet-audit/audit-fleet.ts clone-target
-
-      - name: Resolve zizmor config with repository overlay
-        id: zizmor_config
-        if: steps.target.outputs.paths != ''
-        env:
-          TARGET_DIR: ${{ steps.target.outputs.dir }}
-        run: node .github/capabilities/fleet-audit/audit-fleet.ts resolve-zizmor-config
-
-      - name: Run zizmor
-        id: zizmor
-        if: steps.target.outputs.paths != ''
+      - name: Install zizmor
+        id: zizmor_tool
         uses: melodic-software/ci-workflows/.github/actions/zizmor@main
         with:
-          paths: ${{ steps.target.outputs.paths }}
+          paths: .github/workflows/pr-automerge-dependabot.yml
           token: ${{ github.token }}
-          options-json: ${{ format('{{"config":{0},"degraded-fails":"true"}}', toJSON(steps.zizmor_config.outputs.config)) }}
+          options-json: '{"config":".github/zizmor.yaml"}'
 
-      - name: Audit with zizmor
-        if: ${{ !cancelled() && (steps.zizmor.outputs.result == 'findings' || steps.zizmor.outputs.result == 'degraded') }}
-        run: |
-          echo '::error::zizmor reported findings or ran degraded; the Run zizmor step prints each.'
-          exit 1
-
-      - name: Run the action pin sweep
-        id: pins
-        if: >-
-          ${{ !cancelled() && steps.target.conclusion == 'success'
-              && (steps.zizmor.conclusion == 'skipped' || steps.zizmor.outputs.result != '') }}
+      - name: Run batched repository audits
+        id: batch
         env:
-          ZIZMOR: ${{ steps.zizmor.outputs.zizmor-path }}
-          DIR: ${{ steps.target.outputs.dir }}
-        run: node .github/capabilities/fleet-audit/audit-fleet.ts pin-sweep
+          BATCH_ID: ${{ matrix.batch_id }}
+          BATCH_REPOSITORIES: ${{ toJSON(matrix.repositories) }}
+          CLONE_TOKEN: ${{ steps.app-token.outputs.token || github.token }}
+          PUBLIC_TOKEN: ${{ github.token }}
+          ZIZMOR: ${{ steps.zizmor_tool.outputs.zizmor-path }}
+        run: node .github/capabilities/fleet-audit/audit-fleet.ts run-batch
 
-      - name: Check action pins
-        if: ${{ !cancelled() && steps.pins.outputs.status == '1' }}
-        run: |
-          echo '::error::The action pin sweep found unpinned refs; the Run the action pin sweep step lists each one.'
-          exit 1
-
-      - name: Check code review rules
-        if: ${{ !cancelled() && steps.target.conclusion == 'success' && !matrix.sandbox }}
-        env:
-          DIR: ${{ steps.target.outputs.dir }}
-          REPOSITORY: ${{ matrix.repository }}
-        run: node .github/capabilities/fleet-audit/audit-fleet.ts review-rules
+      - name: Upload batch audit report
+        if: ${{ !cancelled() && steps.batch.outputs.report-path != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fleet-audit-batch-${{ matrix.batch_id }}
+          path: ${{ steps.batch.outputs.report-path }}
+          retention-days: 1
 
   file-issues:
     name: File Issues
     needs: [collect-repositories, audit]
-    if: ${{ failure() && needs.collect-repositories.result == 'success' }}
+    if: ${{ !cancelled() && needs.collect-repositories.result == 'success' }}
     permissions:
       actions: read
       contents: read
@@ -174,12 +158,29 @@ jobs:
         with:
           node-version-file: .node-version
 
-      - name: Select the repositories whose audit failed
+      - name: Restore prior audit state
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/fleet-audit-state/state.json
+          key: fleet-audit-state-v1-${{ github.run_id }}
+          restore-keys: fleet-audit-state-v1-
+
+      - name: Finalize audit state and select flagged repositories
         id: flagged
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORIES: ${{ needs.collect-repositories.outputs.repositories }}
-        run: node .github/capabilities/fleet-audit/audit-fleet.ts select-flagged
+          STANDARDS_CONFIG_SHA: ${{ needs.collect-repositories.outputs.standards-config-sha }}
+          BATCH_COUNT: ${{ needs.collect-repositories.outputs.batch-count }}
+          STATE_FILE: ${{ runner.temp }}/fleet-audit-state/state.json
+          STATE_OUTPUT_FILE: ${{ runner.temp }}/fleet-audit-state-next/state.json
+        run: node .github/capabilities/fleet-audit/audit-fleet.ts finalize
+
+      - name: Save updated audit state
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/fleet-audit-state-next/state.json
+          key: fleet-audit-state-v1-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Mint an issues-write App token for the flagged repositories
         id: app-token

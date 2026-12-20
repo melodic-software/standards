@@ -12,10 +12,11 @@ permissions: {}
 jobs:
   pr-automerge-dependabot:
     name: PR Automerge Dependabot
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
     permissions:
       contents: write
       pull-requests: write
     uses: melodic-software/ci-workflows/.github/workflows/pr-automerge-dependabot.yml@main
     with:
-      runner: ubuntu-24.04
+      runner: ubuntu-slim
       review-only-dependencies: '["yaml"]'

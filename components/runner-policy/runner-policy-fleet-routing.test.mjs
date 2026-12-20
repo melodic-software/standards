@@ -598,3 +598,21 @@ ${jobBody}    runs-on: ${FLEET_LABEL}
   });
   assert.deepEqual(await audit(fleetLiteral), []);
 });
+
+test("a stale hosted exception on a purely fleet-routed job fails as exception-inventory-drift", async () => {
+  const root = await repository({
+    exceptions: {
+      ".github/workflows/ci.yml#test": {
+        reason: "docker-socket",
+        justification: "Stale exception left behind after migrating this job to the local fleet.",
+      },
+    },
+    workflows: {
+      "ci.yml": FLEET_WORKFLOW,
+    },
+  });
+  assert.deepEqual(
+    (await audit(root)).map(({ rule }) => rule),
+    ["exception-inventory-drift"],
+  );
+});

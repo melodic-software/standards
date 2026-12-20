@@ -137,12 +137,7 @@
       "runnerInput": "runner",
       "allowedInputs": ["runner", "paths", "fail-on-severity"],
       "allowedSecrets": {},
-      "minimumCallerPermissions": { "contents": "read" },
-      "approvedShas": [
-        "594987abe8657a40bccc13d301f1f0d5cccb5348",
-        "ab83b01273026ab5c23c6f3b40e946d97a863fa2",
-        "d223a6446680fb261e264d1dea9efba46f20ead2"
-      ]
+      "minimumCallerPermissions": { "contents": "read" }
     },
     "melodic-software/ci-workflows/.github/workflows/pr-automerge-dependabot.yml": {
       "routing": "runner-input",
@@ -154,13 +149,7 @@
         "publisher-allowlist"
       ],
       "allowedSecrets": {},
-      "allowedCallerPermissions": { "contents": "write", "pull-requests": "write" },
-      "approvedShas": [
-        "4cfd14e8b6f8b740f5f0af27f80139a0d40a596d",
-        "594987abe8657a40bccc13d301f1f0d5cccb5348",
-        "ab83b01273026ab5c23c6f3b40e946d97a863fa2",
-        "d223a6446680fb261e264d1dea9efba46f20ead2"
-      ]
+      "allowedCallerPermissions": { "contents": "write", "pull-requests": "write" }
     },
     "melodic-software/ci-workflows/.github/workflows/pr-run-checks-dotnet-mutation.yml": {
       "routing": "runner-input",
@@ -198,11 +187,7 @@
       "runnerInput": "runner",
       "allowedInputs": ["runner", "fail-on-vuln", "scan-args", "allow-no-lockfiles"],
       "allowedSecrets": {},
-      "minimumCallerPermissions": { "contents": "read" },
-      "approvedShas": [
-        "594987abe8657a40bccc13d301f1f0d5cccb5348",
-        "ab83b01273026ab5c23c6f3b40e946d97a863fa2"
-      ]
+      "minimumCallerPermissions": { "contents": "read" }
     },
     "melodic-software/ci-workflows/.github/workflows/research.yml": {
       "routing": "runner-input",
@@ -388,7 +373,7 @@
     "melodic-software/ci-workflows/.github/workflows/run-checks.yml": {
       "routing": "runner-input",
       "runnerInput": "runner",
-      "allowedInputs": ["runner", "filters", "options-json"],
+      "allowedInputs": ["runner", "filters", "detect-changes", "options-json"],
       "allowedSecrets": {},
       "minimumCallerPermissions": { "contents": "read", "pull-requests": "read" }
     },

@@ -44,6 +44,54 @@ jobs:
   assert.deepEqual(await audit(root), []);
 });
 
+test("repository-local runner-input workflow may default runner to ubuntu-slim, not windows-2025", async () => {
+  const slimRoot = await repository({
+    visibility: "public",
+    selfHostedCi: false,
+    workflows: {
+      "ci.yml": `permissions: read-all
+jobs:
+  check:
+    uses: ./.github/workflows/check.yml
+`,
+      "check.yml": `on:
+  workflow_call:
+    inputs:
+      runner:
+        type: string
+        default: ubuntu-slim
+jobs:
+  lint:
+    runs-on: \${{ inputs.runner }}
+    steps: []
+`,
+    },
+  });
+  assert.deepEqual(await audit(slimRoot), []);
+
+  const windowsDefaultRoot = await repository({
+    visibility: "public",
+    selfHostedCi: false,
+    workflows: {
+      "check.yml": `on:
+  workflow_call:
+    inputs:
+      runner:
+        type: string
+        default: windows-2025
+jobs:
+  lint:
+    runs-on: \${{ inputs.runner }}
+    steps: []
+`,
+    },
+  });
+  assert.deepEqual(
+    (await audit(windowsDefaultRoot)).map(({ rule }) => rule),
+    ["runner-target-contract"],
+  );
+});
+
 test("required repository-local runner input must be supplied by every caller", async () => {
   const root = await repository({
     workflows: {

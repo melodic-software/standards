@@ -20,7 +20,7 @@ and their headers:
 
 | Manifest component | Source | Destination | `with.runner` |
 | --- | --- | --- | --- |
-| `dependabot-automerge-caller` | `dependabot-automerge.yml` | `.github/workflows/pr-automerge-dependabot-hosted.yml` | `ubuntu-24.04` |
+| `dependabot-automerge-caller` | `dependabot-automerge.yml` | `.github/workflows/pr-automerge-dependabot-hosted.yml` | `ubuntu-slim` |
 | `dependabot-automerge-fleet-caller` | `dependabot-automerge-fleet.yml` | `.github/workflows/pr-automerge-dependabot.yml` | `melodic-ubuntu-24.04-x64` |
 
 Neither requires another component: the policy (`fastTrack.own`,

@@ -39,6 +39,7 @@ on:
       - components/psscriptanalyzer/psscriptanalyzer-target.ps1
       - components/ruff/ruff-complexity.toml
       - components/tsconfig/tsconfig.json
+      - distribution/compute-sync-targets.mjs
       - distribution/package-lock.json
       - distribution/package.json
       - distribution/sync-manifest-git.mjs
@@ -74,13 +75,58 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  select-targets:
+    name: Select Targets
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      run: ${{ steps.select.outputs.run || steps.passthrough.outputs.run }}
+      targets: ${{ steps.select.outputs.targets || steps.passthrough.outputs.targets }}
+    steps:
+      - name: Check out
+        if: github.event_name == 'push'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up Node
+        if: github.event_name == 'push'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: distribution/package-lock.json
+      - name: Install distribution dependencies
+        if: github.event_name == 'push'
+        run: npm ci --prefix distribution --omit=dev --ignore-scripts --no-audit --no-fund
+      - name: Compute impacted sync targets
+        id: select
+        if: github.event_name == 'push'
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+          AFTER_SHA: ${{ github.sha }}
+        run: node distribution/compute-sync-targets.mjs
+      - name: Pass through non-push sync targets
+        id: passthrough
+        if: github.event_name != 'push'
+        env:
+          INPUT_TARGETS: ${{ inputs.targets }}
+        run: |
+          printf 'run=true\n' >> "$GITHUB_OUTPUT"
+          printf 'targets=%s\n' "$INPUT_TARGETS" >> "$GITHUB_OUTPUT"
+
   maintenance-sync-standards:
     name: Maintenance Sync Standards
+    needs: select-targets
+    if: ${{ needs.select-targets.outputs.run == 'true' }}
     uses: melodic-software/ci-workflows/.github/workflows/sync-standards.yml@main
     with:
       runner: ubuntu-24.04
       dry-run: ${{ inputs.dry-run || false }}
-      targets: ${{ inputs.targets || '' }}
+      targets: ${{ needs.select-targets.outputs.targets }}
     secrets:
       STANDARDS_SYNC_APP_CLIENT_ID: ${{ secrets.STANDARDS_SYNC_APP_CLIENT_ID }}
       STANDARDS_SYNC_APP_PRIVATE_KEY: ${{ secrets.STANDARDS_SYNC_APP_PRIVATE_KEY }}

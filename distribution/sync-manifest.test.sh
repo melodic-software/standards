@@ -539,7 +539,8 @@ assert_eq 'production validate batches tracked-source ls-files calls' '1' \
   "$(cat "$spawn_count_dir/ls-files")"
 assert_eq 'production validate batches tracked-source hash-object calls' '1' \
   "$(cat "$spawn_count_dir/hash-object")"
-assert_contains 'production validate reports catalog size under spawn shim' "$out" 'components, 15 targets'
+expected_targets="$(yq -r '.targets | length' "$root/distribution/sync-manifest.yml")"
+assert_contains 'production validate reports catalog size under spawn shim' "$out" "components, ${expected_targets} targets"
 
 if ln -s policy.txt "$tmp_root/symlink-probe" 2>/dev/null; then
   rm "$tmp_root/symlink-probe"

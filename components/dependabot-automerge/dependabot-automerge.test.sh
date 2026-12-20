@@ -64,6 +64,8 @@ check_shape() {
   assert_eq "$p the job is named pr-automerge-dependabot" 'pr-automerge-dependabot' "$(q '.jobs | keys | .[0]')"
   assert_eq "$p the job display name is PR Automerge Dependabot" \
     'PR Automerge Dependabot' "$(q "$job.name")"
+  assert_eq "$p the job guards on dependabot[bot]" \
+    "github.event.pull_request.user.login == 'dependabot[bot]'" "$(q "$job.if")"
   assert_eq "$p job permissions are contents: write and pull-requests: write only" \
     'contents=write,pull-requests=write' \
     "$(q "$job"'.permissions | to_entries | sort_by(.key) | map(.key + "=" + .value) | join(",")')"
@@ -76,7 +78,7 @@ check_shape() {
   assert_eq "$p no secrets block is forwarded" 'null' "$(q "$job.secrets")"
 }
 
-check_shape "$hosted_source" "$hosted_component" 'ubuntu-24.04' "$hosted_destination"
+check_shape "$hosted_source" "$hosted_component" 'ubuntu-slim' "$hosted_destination"
 check_shape "$fleet_source" "$fleet_component" 'melodic-ubuntu-24.04-x64' "$fleet_destination"
 
 strip() { grep -vE '^([[:space:]]*(#|runner:)|name:)' "$1"; }

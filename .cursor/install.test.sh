@@ -59,13 +59,25 @@ parse_install_pin() {
 
 parse_ci_action_ref() {
   local action="$1"
-  awk -v action="$action" '
+  local direct
+  direct="$(awk -v action="$action" '
     $1 == "uses:" && $2 ~ "ci-workflows/.github/actions/" action "@" {
       n = split($2, parts, "@")
       print parts[n]
       exit
     }
-  ' "$root/.github/workflows/pr-require-checks.yml" "$root/.github/workflows/_pr-language-checks.yml"
+  ' "$root/.github/workflows/pr-require-checks.yml" "$root/.github/workflows/_pr-language-checks.yml")"
+  if [[ -n "$direct" ]]; then
+    printf '%s\n' "$direct"
+    return
+  fi
+  awk '
+    $1 == "uses:" && $2 ~ "ci-workflows/.github/workflows/run-checks.yml@" {
+      n = split($2, parts, "@")
+      print parts[n]
+      exit
+    }
+  ' "$root/.github/workflows/pr-require-checks.yml"
 }
 
 parse_action_defaults() {
