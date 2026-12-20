@@ -2,7 +2,7 @@
 set -uo pipefail
 USER_SSH_COMMAND="$(git config --global --includes --get core.sshCommand 2>/dev/null || git config --system --includes --get core.sshCommand 2>/dev/null || printf ssh)"
 export GIT_NO_LAZY_FETCH=1 GIT_OPTIONAL_LOCKS=0 GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never
-export GIT_CONFIG_COUNT=10 \
+export GIT_CONFIG_COUNT=12 \
   GIT_CONFIG_KEY_0=core.fsmonitor GIT_CONFIG_VALUE_0=false \
   GIT_CONFIG_KEY_1=core.hooksPath GIT_CONFIG_VALUE_1=/dev/null \
   GIT_CONFIG_KEY_2=core.sshCommand GIT_CONFIG_VALUE_2="$USER_SSH_COMMAND" \
@@ -12,7 +12,9 @@ export GIT_CONFIG_COUNT=10 \
   GIT_CONFIG_KEY_6=protocol.ssh.allow GIT_CONFIG_VALUE_6=always \
   GIT_CONFIG_KEY_7=protocol.ext.allow GIT_CONFIG_VALUE_7=never \
   GIT_CONFIG_KEY_8=core.gitProxy GIT_CONFIG_VALUE_8="" \
-  GIT_CONFIG_KEY_9=remote.origin.uploadpack GIT_CONFIG_VALUE_9=git-upload-pack
+  GIT_CONFIG_KEY_9=remote.origin.uploadpack GIT_CONFIG_VALUE_9=git-upload-pack \
+  GIT_CONFIG_KEY_10=core.packedGitLimit GIT_CONFIG_VALUE_10=128m \
+  GIT_CONFIG_KEY_11=core.packedGitWindowSize GIT_CONFIG_VALUE_11=32m
 
 PROG=${0##*/}
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -520,7 +522,8 @@ repo_keep() {
 gh_limited=false
 lw_err="$(mktemp)"
 lw_stats="$(mktemp)"
-trap 'rm -f "$lw_err" "$lw_stats" "$in_use_report"' EXIT
+wt_facts="$(mktemp)"
+trap 'rm -f "$lw_err" "$lw_stats" "$wt_facts" "$in_use_report"' EXIT
 branch_ok() { [[ "$1" =~ ^[A-Za-z0-9._/-]+$ && "$1" != -* && "$1" != *..* ]]; }
 
 declare -A PHASE_US=([fetch]=0 ["landed-work"]=0 [carried]=0 ["held-files"]=0 [stale]=0 [remove]=0)
@@ -564,7 +567,7 @@ for repo in "${repo_list[@]}"; do
   mapfile -t regen_names < <(bash "$scripts/worktree-held-files.sh" --print-regenerable)
   ((${#RECOVERY_BUILD_OUTPUT[@]})) || mapfile -t RECOVERY_BUILD_OUTPUT < <(bash "$scripts/worktree-held-files.sh" --print-build-output)
 
-  declare -A gone=() own=()
+  declare -A gone=() own=() branch_ct=()
   if $dry_run; then
     while IFS=$'\t' read -r oid b; do
       [[ "$b" == refs/heads/?* ]] && own["${b#refs/heads/}"]="$oid"
@@ -576,7 +579,7 @@ for repo in "${repo_list[@]}"; do
     fi
     if [[ -z "$base_branch" || -z "${own[$base_branch]:-}" || "${own[$base_branch]}" != "$(git -C "$repo" rev-parse -q --verify "$base")" ]]; then
       printf '  skip repo: refresh origin history before previewing cleanup\n'
-      unset gone own
+      unset gone own branch_ct
       repo_keep "$repo" fetch-failed
       continue
     fi
@@ -585,13 +588,16 @@ for repo in "${repo_list[@]}"; do
       own["${b#origin/}"]=1
     done < <(git -C "$repo" for-each-ref --format='%(refname:short)' refs/remotes/origin)
   fi
-  while IFS=$'\t' read -r b upstream track; do
+  while IFS=$'\t' read -r b upstream track bct; do
+    [[ "$bct" =~ ^[0-9]+$ ]] && branch_ct["$b"]="$bct"
     if $dry_run && [[ "$upstream" == refs/remotes/origin/?* ]]; then
       [[ -n "${own[${upstream#refs/remotes/origin/}]+x}" ]] || gone["$b"]=1
     elif [[ "$track" == '[gone]' ]]; then
       gone["$b"]=1
     fi
-  done < <(git -C "$repo" for-each-ref --format='%(refname:short)%09%(upstream)%09%(upstream:track)' refs/heads)
+  done < <(git -C "$repo" for-each-ref --format='%(refname:short)%09%(upstream)%09%(upstream:track)%09%(committerdate:unix)' refs/heads)
+
+  bash "$scripts/lib/worktree-facts.sh" list "$repo" >"$wt_facts"
 
   declare -A open_prs=()
   open_prs_known=yes
@@ -603,7 +609,7 @@ for repo in "${repo_list[@]}"; do
       has_own_remote=true
       break
     fi
-  done < <(bash "$scripts/lib/worktree-facts.sh" list "$repo")
+  done <"$wt_facts"
   worktree_fetch_open_prs "$repo" yes
 
   cand=()
@@ -612,7 +618,7 @@ for repo in "${repo_list[@]}"; do
   while IFS=$'\t' read -r _p _h _b _br _lk _l _r _pr; do
     [[ "$_p" == path || "$_lk" != yes ]] && continue
     [[ -d "$_p" ]] && _cp="$(canon_dir "$_p")" && path_under_any_root "$_cp" && repo_wt_paths+=("$_cp")
-  done < <(bash "$scripts/lib/worktree-facts.sh" list "$repo")
+  done <"$wt_facts"
   in_use_batch_ok=true
   if ((${#repo_wt_paths[@]} > 0)); then
     iu_match_out=""
@@ -665,10 +671,15 @@ for repo in "${repo_list[@]}"; do
     else
       set_fact "$path" worktree-reap open_pr no
     fi
-    last_touch="$(worktree_last_touch_epoch "$path" 2>/dev/null)" || last_touch=""
     stale_aged=no
-    if [[ "$last_touch" =~ ^[0-9]+$ ]] && ((now >= last_touch && (now - last_touch) / 86400 >= stale_days)); then
-      stale_aged=yes
+    if ((now / 86400 >= stale_days)); then
+      stale_cutoff=$((now - stale_days * 86400))
+      known_ct=""
+      [[ "$branch" != "(detached)" && "$branch" != "-" ]] && known_ct="${branch_ct[$branch]:-}"
+      last_touch="$(worktree_last_touch_epoch "$path" "" "$stale_cutoff" "$known_ct" 2>/dev/null)" || last_touch=""
+      if [[ "$last_touch" =~ ^[0-9]+$ ]] && ((now >= last_touch && (now - last_touch) / 86400 >= stale_days)); then
+        stale_aged=yes
+      fi
     fi
     set_fact "$path" worktree-reap stale_aged "$stale_aged"
     if [[ "$branch" == "(detached)" || "$branch" == "-" ]]; then
@@ -704,7 +715,8 @@ for repo in "${repo_list[@]}"; do
       fi
     fi
     if [[ "$age_ok" == yes ]]; then
-      ct="$(git -C "$repo" log -1 --format=%ct "refs/heads/$branch" 2>/dev/null)" || ct=''
+      ct="${branch_ct[$branch]:-}"
+      [[ "$ct" =~ ^[0-9]+$ ]] || ct="$(git -C "$repo" log -1 --format=%ct "refs/heads/$branch" 2>/dev/null)" || ct=''
       if [[ ! "$ct" =~ ^[0-9]+$ ]] || (((now - ct) / 3600 < hours)); then
         age_ok=no
       fi
@@ -736,8 +748,8 @@ for repo in "${repo_list[@]}"; do
     cand+=("$path")
     cand_branch["$path"]="$branch"
     cand_head["$path"]="$head"
-  done < <(bash "$scripts/lib/worktree-facts.sh" list "$repo")
-  unset gone own open_prs repo_in_use
+  done <"$wt_facts"
+  unset gone own branch_ct open_prs repo_in_use
   if ((${#cand[@]} == 0)); then
     unset cand_branch cand_locked cand_reason cand_head
     continue

@@ -133,6 +133,7 @@ USE_PR_PROOF=false
 MERGED_PR_LIMIT=1000
 STATS_FILE=""
 JOBS=8
+JOBS_SET=false
 EXPLICIT_TARGETS=()
 
 while [[ $# -gt 0 ]]; do
@@ -190,6 +191,7 @@ while [[ $# -gt 0 ]]; do
       [[ $# -ge 2 ]] || die "--jobs requires a value"
       [[ "$2" =~ ^[1-9][0-9]*$ ]] || die "--jobs must be a positive integer: $2"
       JOBS="$2"
+      JOBS_SET=true
       shift 2
       ;;
     *) die "unknown argument: $1" ;;
@@ -197,6 +199,32 @@ while [[ $# -gt 0 ]]; do
 done
 
 command -v git >/dev/null 2>&1 || die "git not found on PATH" 4
+
+cgroup_default_jobs() {
+  local cg="" f val limit="" jobs
+  [[ -r /proc/self/cgroup ]] || return 1
+  cg="$(sed -n 's/^0:://p' /proc/self/cgroup 2>/dev/null)" || return 1
+  [[ -n "$cg" ]] || return 1
+  for f in "/sys/fs/cgroup$cg/memory.high" "/sys/fs/cgroup$cg/memory.max"; do
+    [[ -r "$f" ]] || continue
+    val="$(<"$f")"
+    [[ "$val" =~ ^[1-9][0-9]*$ ]] || continue
+    if [[ -z "$limit" ]] || ((val < limit)); then
+      limit="$val"
+    fi
+  done
+  [[ -n "$limit" ]] || return 1
+  jobs=$((limit / (512 * 1024 * 1024)))
+  ((jobs < 2)) && jobs=2
+  ((jobs > 8)) && jobs=8
+  printf '%s' "$jobs"
+}
+
+if [[ "$JOBS_SET" != "true" ]]; then
+  if cg_jobs="$(cgroup_default_jobs 2>/dev/null)" && [[ "$cg_jobs" =~ ^[1-9][0-9]*$ ]]; then
+    JOBS="$cg_jobs"
+  fi
+fi
 
 if [[ -n "$MERGED_REFS_FILE" && ! -f "$MERGED_REFS_FILE" ]]; then
   die "--merged-refs-file not found: $MERGED_REFS_FILE"
@@ -315,6 +343,83 @@ extend_base_window() {
   fi
   rm -f "$missing" "$patches" "$new" "$seen.next"
   return "$rc"
+}
+
+BASE_WINDOW_PROBES=0
+BASE_WINDOW_MAX_PROBES=16
+
+filter_readable_base_commits() {
+  local p="$1" needed="$2" out="$3"
+  local raw="$WORKDIR/filter.raw.$$" oids="$WORKDIR/filter.oids.$$"
+  local bad_oids="$WORKDIR/filter.bad_oids.$$" bad_commits="$WORKDIR/filter.bad_commits.$$"
+  if ! git -C "$p" log --raw --no-abbrev --no-renames --no-merges --no-walk --format='C %H' --stdin <"$needed" >"$raw" 2>/dev/null; then
+    rm -f "$raw" "$oids" "$bad_oids" "$bad_commits"
+    return 1
+  fi
+  awk '/^:/ {
+    if ($1 != ":160000" && $3 !~ /^0+$/) print $3
+    if ($2 != "160000" && $4 !~ /^0+$/) print $4
+  }' "$raw" | sort -u >"$oids"
+  if [[ -s "$oids" ]]; then
+    git -C "$p" cat-file --batch-check='%(objectname) %(objecttype)' <"$oids" 2>/dev/null |
+      awk '$2 == "missing" { print $1 }' >"$bad_oids"
+  else
+    : >"$bad_oids"
+  fi
+  if [[ -s "$bad_oids" ]]; then
+    awk 'NR == FNR { bad[$1] = 1; next }
+      /^C / { cur = $2; next }
+      /^:/ {
+        if (($1 != ":160000" && ($3 in bad)) || ($2 != "160000" && ($4 in bad))) badc[cur] = 1
+      }
+      END { for (c in badc) print c }' "$bad_oids" "$raw" | sort -u >"$bad_commits"
+    comm -23 "$needed" "$bad_commits" >"$out"
+  else
+    cp "$needed" "$out"
+  fi
+  rm -f "$raw" "$oids" "$bad_oids" "$bad_commits"
+  return 0
+}
+
+extend_base_window_bisect() {
+  local p="$1" needed="$2" count mid left right
+  ((BASE_WINDOW_PROBES < BASE_WINDOW_MAX_PROBES)) || return 0
+  [[ -s "$needed" ]] || return 0
+  BASE_WINDOW_PROBES=$((BASE_WINDOW_PROBES + 1))
+  if extend_base_window "$p" "$needed"; then
+    return 0
+  fi
+  count=$(wc -l <"$needed" | tr -d '[:space:]')
+  ((count > 1)) || return 0
+  mid=$((count / 2))
+  left="$WORKDIR/split.$$.$BASE_WINDOW_PROBES.a"
+  right="$WORKDIR/split.$$.$BASE_WINDOW_PROBES.b"
+  head -n "$mid" "$needed" >"$left"
+  tail -n +"$((mid + 1))" "$needed" >"$right"
+  extend_base_window_bisect "$p" "$left"
+  extend_base_window_bisect "$p" "$right"
+  rm -f "$left" "$right"
+  return 0
+}
+
+extend_base_window_partial() {
+  local p="$1" needed="$2" readable="$WORKDIR/base-window.readable.$$"
+  if extend_base_window "$p" "$needed"; then
+    return 0
+  fi
+  if filter_readable_base_commits "$p" "$needed" "$readable"; then
+    if [[ ! -s "$readable" ]] || extend_base_window "$p" "$readable"; then
+      rm -f "$readable"
+      return 0
+    fi
+    BASE_WINDOW_PROBES=0
+    extend_base_window_bisect "$p" "$readable"
+    rm -f "$readable"
+    return 0
+  fi
+  BASE_WINDOW_PROBES=0
+  extend_base_window_bisect "$p" "$needed"
+  return 0
 }
 
 only_empty_commits_unhashed() {
@@ -810,11 +915,8 @@ for rkey in "${!REPO_NEED_FILES[@]}"; do
   need_sorted="$need_raw.sorted"
   sort -u "$need_raw" >"$need_sorted"
   win_dir="${REPO_PAIRS_FILE[$rkey]%/*}"
-  if ! (WORKDIR="$win_dir" extend_base_window "${REPO_SAMPLE_WT[$rkey]}" "$need_sorted"); then
-    for idx in "${P2_IDXS[@]}"; do
-      [[ "${P2_PAIRS[$idx]:-}" == "${REPO_PAIRS_FILE[$rkey]}" ]] && P2_PAIRS["$idx"]=""
-    done
-  fi
+  (WORKDIR="$win_dir" BASE_WINDOW_PROBES=0 extend_base_window_partial "${REPO_SAMPLE_WT[$rkey]}" "$need_sorted") || true
+  [[ -f "${REPO_PAIRS_FILE[$rkey]}" ]] || : >"${REPO_PAIRS_FILE[$rkey]}"
 done
 
 if ((${#P2_IDXS[@]} > 0)); then
