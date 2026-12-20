@@ -6,6 +6,8 @@ const NEEDS_DOT_RESULT = /(?<![.\w])needs\s*\.\s*([A-Za-z_][A-Za-z0-9_-]*)\s*\.\
 const NEEDS_BRACKET_PREFIX = /(?<![.\w])needs\s*\[\s*$/u;
 const NEEDS_BRACKET_SUFFIX = /^\s*\]\s*\.\s*result\b/u;
 const VALID_JOB_ID = /^[A-Za-z_][A-Za-z0-9_-]*$/u;
+const ALWAYS_CALL = /(?<![.\w])always\s*\(\s*\)/giu;
+const CANCELLED_CALL = /(?<![.\w])cancelled\s*\(\s*\)/giu;
 
 function scalarText(node) {
   if (!isScalar(node) || node.value === null || node.value === undefined) {
@@ -200,6 +202,101 @@ function extractNeedsEntries(needsNode, lineCounter) {
   return { valid: false, entries: [] };
 }
 
+function stripSingleQuotedLiterals(expression) {
+  let unquoted = "";
+  let index = 0;
+  while (index < expression.length) {
+    const ch = expression[index];
+    if (ch !== "'") {
+      unquoted += ch;
+      index += 1;
+      continue;
+    }
+    index += 1;
+    while (index < expression.length) {
+      if (expression[index] === "'") {
+        if (expression[index + 1] === "'") {
+          index += 2;
+          continue;
+        }
+        index += 1;
+        break;
+      }
+      index += 1;
+    }
+    unquoted += "''";
+  }
+  return unquoted;
+}
+
+function enclosingNegationParity(expression, matchStart, matchEnd) {
+  let left = matchStart;
+  let right = matchEnd;
+  let bangs = 0;
+
+  while (true) {
+    while (left > 0 && /\s/u.test(expression[left - 1])) {
+      left -= 1;
+    }
+    while (left > 0 && expression[left - 1] === "!") {
+      bangs += 1;
+      left -= 1;
+      while (left > 0 && /\s/u.test(expression[left - 1])) {
+        left -= 1;
+      }
+    }
+    while (right < expression.length && /\s/u.test(expression[right])) {
+      right += 1;
+    }
+    if (
+      left > 0 &&
+      expression[left - 1] === "(" &&
+      right < expression.length &&
+      expression[right] === ")"
+    ) {
+      let beforeParen = left - 2;
+      while (beforeParen >= 0 && /\s/u.test(expression[beforeParen])) {
+        beforeParen -= 1;
+      }
+      if (beforeParen >= 0 && /[A-Za-z0-9_.]/u.test(expression[beforeParen])) {
+        break;
+      }
+      left -= 1;
+      right += 1;
+      continue;
+    }
+    break;
+  }
+
+  return bangs % 2;
+}
+
+function expressionHasGateStatusCheck(expression) {
+  const unquoted = stripSingleQuotedLiterals(expression);
+  for (const match of unquoted.matchAll(ALWAYS_CALL)) {
+    const matchEnd = match.index + match[0].length;
+    if (enclosingNegationParity(unquoted, match.index, matchEnd) === 0) {
+      return true;
+    }
+  }
+  for (const match of unquoted.matchAll(CANCELLED_CALL)) {
+    const matchEnd = match.index + match[0].length;
+    if (enclosingNegationParity(unquoted, match.index, matchEnd) === 1) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function hasRequiredGateStatusCheck(ifText) {
+  if (typeof ifText !== "string" || ifText.trim() === "") {
+    return false;
+  }
+  const expressions = extractExpressions(ifText);
+  const candidates = expressions.length > 0 ? expressions : [ifText];
+  return candidates.some(expressionHasGateStatusCheck);
+}
+
 export function checkCiStatusNeeds({
   file,
   jobsNode,
@@ -229,6 +326,16 @@ export function checkCiStatusNeeds({
   const findings = [];
   const ciStatusJob = ciStatusPair.value;
   const ciStatusLine = lineOf(lineCounter, ciStatusPair.key);
+  const ifNode = ciStatusJob.get("if", true);
+  if (!hasRequiredGateStatusCheck(scalarText(ifNode))) {
+    findings.push({
+      level: "error",
+      rule: "gate-ci-status-if",
+      file,
+      line: lineOf(lineCounter, ifNode ?? ciStatusPair.key),
+      message: `\`${reservedJobId}\` must declare \`if:\` with \`always()\` or \`!cancelled()\` so failed or skipped upstream jobs cannot skip the required gate`,
+    });
+  }
   const advisorySet = new Set(advisoryJobs.map((entry) => entry.jobId));
   const siblingIds = [...jobsById.keys()].filter((id) => id !== reservedJobId);
   const needsNode = ciStatusJob.get("needs", true);

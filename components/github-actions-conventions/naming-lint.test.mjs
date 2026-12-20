@@ -40,13 +40,15 @@ function workflow(name, jobIds) {
     .map((id) => {
       const isGateStatus =
         name === "pr-require-checks" && id === "ci-status" && siblings.length > 0;
+      const ifLine =
+        name === "pr-require-checks" && id === "ci-status" ? `    if: \${{ !cancelled() }}\n` : "";
       const needsLine = isGateStatus ? `    needs: [${siblings.join(", ")}]\n` : "";
       const stepLine = isGateStatus
         ? `      - name: Aggregate results\n        run: echo "\${{ join(needs.*.result, ' ') }}"\n`
         : `      - name: Run it\n        run: "true"\n`;
       return (
         `  ${id}:\n    name: ${titleCaseName(id, vocabulary.displayWords)}\n` +
-        `    runs-on: ubuntu-24.04\n${needsLine}    steps:\n${stepLine}`
+        `${ifLine}    runs-on: ubuntu-24.04\n${needsLine}    steps:\n${stepLine}`
       );
     })
     .join("");
@@ -716,7 +718,11 @@ jobs:
 });
 
 test("pr-require-checks enforces ci-status.needs completeness, duplicates, unknown ids, and aggregation", async () => {
-  const makeGate = ({ needsBlock, stepBlock }) => `name: PR Require Checks
+  const makeGate = ({
+    needsBlock,
+    stepBlock,
+    ifBlock = `    if: \${{ !cancelled() }}\n`,
+  }) => `name: PR Require Checks
 on: pull_request
 permissions: {}
 jobs:
@@ -734,7 +740,7 @@ jobs:
         run: "true"
   ci-status:
     name: CI Status
-    runs-on: ubuntu-24.04
+${ifBlock}    runs-on: ubuntu-24.04
 ${needsBlock}    steps:
 ${stepBlock}`;
 
@@ -853,6 +859,7 @@ jobs:
         run: "true"
   ci-status:
     name: CI Status
+    if: \${{ !cancelled() }}
     runs-on: ubuntu-24.04
     needs: check-lint
     steps:
