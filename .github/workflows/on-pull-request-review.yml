@@ -22,10 +22,6 @@ on:
 
 permissions: {}
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: true
-
 jobs:
   verify-trigger:
     name: Verify Trigger
@@ -72,6 +68,9 @@ jobs:
   review-pull-request:
     name: Review Pull Request
     needs: [verify-trigger, resolve-review-trigger]
+    concurrency:
+      group: ${{ github.workflow }}-${{ needs.resolve-review-trigger.outputs.pr-number || github.event.pull_request.number || github.run_id }}
+      cancel-in-progress: true
     if: >-
       ${{ !cancelled()
       && (needs.resolve-review-trigger.outputs.proceed == 'true'

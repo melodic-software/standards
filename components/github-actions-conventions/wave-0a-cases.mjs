@@ -416,3 +416,67 @@ jobs:
     );
   }
 });
+
+test("pr-require-checks enforces ci-status if condition includes always() or !cancelled()", async () => {
+  const makeGateWithIf = (ifBlock) => `name: PR Require Checks
+on: pull_request
+permissions: {}
+jobs:
+  check-lint:
+    name: Check Lint
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Run lint
+        run: "true"
+  ci-status:
+    name: CI Status
+${ifBlock}    runs-on: ubuntu-24.04
+    needs: [check-lint]
+    steps:
+      - name: Aggregate results
+        run: echo "\${{ join(needs.*.result, ' ') }}"
+`;
+
+  const validConditions = [
+    "    if: always()\n",
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: a GitHub expression, not a JS template
+    "    if: ${{ always() }}\n",
+    "    if: '!cancelled()'\n",
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: a GitHub expression, not a JS template
+    "    if: ${{ !cancelled() }}\n",
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: a GitHub expression, not a JS template
+    "    if: ${{ !cancelled() && github.event_name == 'pull_request' }}\n",
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: a GitHub expression, not a JS template
+    "    if: ${{ always() && github.event_name == 'pull_request' }}\n",
+  ];
+  for (const ifBlock of validConditions) {
+    const root = await makeTempRepo({
+      ".github/workflows/pr-require-checks.yml": makeGateWithIf(ifBlock),
+    });
+    assert.deepEqual(await lintRepository({ root, vocabulary, mode: "enforcing" }), [], ifBlock);
+  }
+
+  const invalidConditions = [
+    "",
+    "    if: github.event_name == 'pull_request'\n",
+    "    if: success()\n",
+    "    if: cancelled()\n",
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: a GitHub expression, not a JS template
+    "    if: ${{ 'always()' }}\n",
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: a GitHub expression, not a JS template
+    "    if: ${{ !always() }}\n",
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: a GitHub expression, not a JS template
+    "    if: ${{ !!cancelled() }}\n",
+  ];
+  for (const ifBlock of invalidConditions) {
+    const root = await makeTempRepo({
+      ".github/workflows/pr-require-checks.yml": makeGateWithIf(ifBlock),
+    });
+    const findings = await lintRepository({ root, vocabulary, mode: "enforcing" });
+    assert.deepEqual(
+      findings.map((item) => item.rule),
+      ["gate-ci-status-if"],
+      ifBlock || "<missing if>",
+    );
+  }
+});
