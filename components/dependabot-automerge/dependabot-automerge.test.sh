@@ -66,8 +66,8 @@ check_shape() {
     'PR Automerge Dependabot' "$(q "$job.name")"
   assert_eq "$p the job guards on dependabot[bot]" \
     "github.event.pull_request.user.login == 'dependabot[bot]'" "$(q "$job.if")"
-  assert_eq "$p job permissions are contents: write and pull-requests: write only" \
-    'contents=write,pull-requests=write' \
+  assert_eq "$p job permissions are contents: write, issues: read, and pull-requests: write only" \
+    'contents=write,issues=read,pull-requests=write' \
     "$(q "$job"'.permissions | to_entries | sort_by(.key) | map(.key + "=" + .value) | join(",")')"
   assert_eq "$p the job calls the ci-workflows reusable at @main" \
     "$reusable_ref" "$(q "$job.uses")"

@@ -22,6 +22,7 @@ jobs:
     if: github.event.pull_request.user.login == 'dependabot[bot]'
     permissions:
       contents: write # enablePullRequestAutoMerge requires it.
+      issues: read # pr-automerge-dependabot reusable workflow requires it.
       pull-requests: write # Arm or disarm auto-merge; list the PR's commits.
     uses: melodic-software/ci-workflows/.github/workflows/pr-automerge-dependabot.yml@main
     with:
