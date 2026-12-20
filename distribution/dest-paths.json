@@ -10,6 +10,7 @@
       ".github/ISSUE_TEMPLATE/task.yml",
       ".github/PULL_REQUEST_TEMPLATE.md",
       ".github/standards/issue-body-contract/contract.json",
+      ".github/workflows/maintenance-scan-codeql.yml",
       ".github/workflows/pr-automerge-dependabot-hosted.yml",
       ".github/workflows/pr-check-managed-files-hosted.yml",
       "docs/conventions/comment-policy.org.yaml",
@@ -18,6 +19,7 @@
     "melodic-software/agent-prompts": [
       ".editorconfig",
       ".gitattributes",
+      ".github/workflows/maintenance-scan-codeql.yml",
       ".github/workflows/pr-automerge-dependabot-hosted.yml",
       ".github/workflows/pr-check-managed-files-hosted.yml",
       "docs/conventions/comment-policy.org.yaml"
@@ -27,6 +29,7 @@
       ".gitattributes",
       ".github/standards/biome/biome-complexity.json",
       ".github/standards/biome/biome.json",
+      ".github/workflows/maintenance-scan-codeql.yml",
       ".github/workflows/pr-automerge-dependabot-hosted.yml",
       ".github/workflows/pr-check-managed-files-hosted.yml",
       ".node-version",
@@ -49,6 +52,7 @@
       ".editorconfig",
       ".gitattributes",
       ".github/standards/go-analysis/golangci-complexity.yml",
+      ".github/workflows/maintenance-scan-codeql.yml",
       ".github/workflows/pr-automerge-dependabot-hosted.yml",
       ".github/workflows/pr-check-managed-files-hosted.yml",
       ".golangci.yml",
@@ -60,7 +64,6 @@
       ".gitattributes",
       ".github/actions/check-comment-markers/comment-hygiene-patterns.sh",
       ".github/actions/check-machine-paths/machine-path-patterns.sh",
-      ".github/workflows/on-work-implement.yml",
       ".lefthook/psscriptanalyzer-staged.ps1",
       ".lefthook/psscriptanalyzer-target.ps1",
       ".node-version",
@@ -71,6 +74,7 @@
     "melodic-software/claude-code-account-rotation": [
       ".editorconfig",
       ".gitattributes",
+      ".github/workflows/maintenance-scan-codeql.yml",
       ".github/workflows/pr-automerge-dependabot-hosted.yml",
       ".github/workflows/pr-check-managed-files-hosted.yml",
       ".node-version",
@@ -87,6 +91,7 @@
       ".editorconfig",
       ".gitattributes",
       ".github/workflows/maintenance-check-links-online.yml",
+      ".github/workflows/maintenance-scan-codeql.yml",
       ".node-version",
       "docs/contracts/issue-body/contract.json",
       "docs/conventions/comment-policy.org.yaml",
@@ -165,6 +170,7 @@
       "tools/shared/path-detection/machine-path-patterns.sh"
     ],
     "melodic-software/pr-pipeline-sandbox": [
+      ".github/workflows/maintenance-scan-codeql.yml",
       ".github/workflows/pr-automerge-dependabot-hosted.yml",
       ".github/workflows/pr-check-managed-files-hosted.yml",
       "docs/conventions/comment-policy.org.yaml"

@@ -182,3 +182,14 @@ for (const [arg, crt] of [
     assert.doesNotMatch(escaped.replace(/\^\^\^./g, ""), /[\s"%&|<>()^!]/);
   });
 }
+
+for (const [label, badArg] of [
+  ["CR", "safe\recho pwned"],
+  ["LF", "safe\necho pwned"],
+  ["CRLF", "safe\r\necho pwned"],
+  ["NUL", "safe\0tail"],
+]) {
+  test(`escapeCmdShimArg rejects ${label}`, () => {
+    assert.throws(() => escapeCmdShimArg(badArg), /disallowed control character/u);
+  });
+}

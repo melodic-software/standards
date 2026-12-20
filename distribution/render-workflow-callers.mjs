@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -75,7 +75,122 @@ jobs:
 `;
 }
 
+function renderCodeqlScan({ workflowName, cron, languages, runner }) {
+  return `name: ${workflowName}
+
+on:
+  schedule:
+    - cron: "${cron}"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Run CodeQL analysis even when the latest scan is current.
+        required: false
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: \${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  maintenance-scan-codeql:
+    name: ${workflowName}
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    uses: melodic-software/ci-workflows/.github/workflows/maintenance-scan-codeql.yml@main
+    with:
+      runner: ${runner}
+      languages: '${JSON.stringify(languages)}'
+      force: \${{ inputs.force || false }}
+`;
+}
+
 export const CALLER_SPECS = [
+  {
+    template: "codeql-scan",
+    repository: ".github",
+    workflowName: "Maintenance Scan CodeQL",
+    sourcePath: "components/codeql-scan/targets/dot-github.yml",
+    componentName: "codeql-scan-dot-github",
+    cron: "05 7 * * *",
+    languages: ["actions", "javascript-typescript"],
+    runner: "ubuntu-24.04",
+  },
+  {
+    template: "codeql-scan",
+    repository: "agent-prompts",
+    workflowName: "Maintenance Scan CodeQL",
+    sourcePath: "components/codeql-scan/targets/agent-prompts.yml",
+    componentName: "codeql-scan-agent-prompts",
+    cron: "10 7 * * *",
+    languages: ["actions", "javascript-typescript"],
+    runner: "ubuntu-24.04",
+  },
+  {
+    template: "codeql-scan",
+    repository: "automation-console",
+    workflowName: "Maintenance Scan CodeQL",
+    sourcePath: "components/codeql-scan/targets/automation-console.yml",
+    componentName: "codeql-scan-automation-console",
+    cron: "20 7 * * *",
+    languages: ["actions", "javascript-typescript"],
+    runner: "ubuntu-24.04",
+  },
+  {
+    template: "codeql-scan",
+    repository: "ci-runner",
+    workflowName: "Maintenance Scan CodeQL",
+    sourcePath: "components/codeql-scan/targets/ci-runner.yml",
+    componentName: "codeql-scan-ci-runner",
+    cron: "25 7 * * *",
+    languages: ["actions", "go"],
+    runner: "ubuntu-24.04",
+  },
+  {
+    template: "codeql-scan",
+    repository: "claude-code-account-rotation",
+    workflowName: "Maintenance Scan CodeQL",
+    sourcePath: "components/codeql-scan/targets/claude-code-account-rotation.yml",
+    componentName: "codeql-scan-claude-code-account-rotation",
+    cron: "30 7 * * *",
+    languages: ["actions", "csharp", "javascript-typescript"],
+    runner: "ubuntu-24.04",
+  },
+  {
+    template: "codeql-scan",
+    repository: "claude-code-plugins",
+    workflowName: "Maintenance Scan CodeQL",
+    sourcePath: "components/codeql-scan/targets/claude-code-plugins.yml",
+    componentName: "codeql-scan-claude-code-plugins",
+    cron: "35 7 * * *",
+    languages: ["actions", "javascript-typescript", "python"],
+    runner: "ubuntu-24.04",
+  },
+  {
+    template: "codeql-scan",
+    repository: "pr-pipeline-sandbox",
+    workflowName: "Maintenance Scan CodeQL",
+    sourcePath: "components/codeql-scan/targets/pr-pipeline-sandbox.yml",
+    componentName: "codeql-scan-pr-pipeline-sandbox",
+    cron: "40 7 * * *",
+    languages: ["actions"],
+    runner: "ubuntu-24.04",
+  },
+  {
+    template: "codeql-scan",
+    repository: "standards",
+    workflowName: "Maintenance Scan CodeQL",
+    sourcePath: "components/codeql-scan/targets/standards.yml",
+    componentName: "codeql-scan",
+    cron: "45 7 * * *",
+    languages: ["actions", "javascript-typescript", "python"],
+    runner: "ubuntu-24.04",
+  },
   {
     template: "dependabot-automerge",
     variant: "hosted",
@@ -111,6 +226,7 @@ export const CALLER_SPECS = [
 ];
 
 const RENDERERS = {
+  "codeql-scan": renderCodeqlScan,
   "dependabot-automerge": renderDependabotAutomerge,
   "managed-files-guard": renderManagedFilesGuard,
 };
@@ -150,7 +266,9 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const outputs = renderAllCallers();
   if (mode === "write") {
     for (const [relative, text] of Object.entries(outputs)) {
-      await writeFile(path.join(ROOT, relative), text);
+      const targetPath = path.join(ROOT, relative);
+      await mkdir(path.dirname(targetPath), { recursive: true });
+      await writeFile(targetPath, text);
     }
     process.stdout.write(`workflow-callers: wrote ${Object.keys(outputs).length} files\n`);
   } else if (mode === "check") {
@@ -163,7 +281,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
       process.exit(1);
     }
     process.stdout.write(
-      `workflow-callers: all ${Object.keys(outputs).length} hosted/fleet callers match their parameterized templates\n`,
+      `workflow-callers: all ${Object.keys(outputs).length} callers match their parameterized templates\n`,
     );
   } else {
     process.stderr.write(`usage: render-workflow-callers.mjs [check|write], got ${mode}\n`);

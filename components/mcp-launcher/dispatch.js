@@ -25,6 +25,11 @@ function attachLifecycle(child, label) {
 // C runtime argv quoting (backslashes before a quote doubled, quote as \"), then each cmd metacharacter
 // ^-escaped twice: https://learn.microsoft.com/en-us/cpp/c-language/parsing-c-command-line-arguments
 function escapeCmdShimArg(arg) {
+  if (arg.includes("\r") || arg.includes("\n") || arg.includes("\0")) {
+    throw new Error(
+      "mcp-launcher: argument contains disallowed control character (CR, LF, or NUL)",
+    );
+  }
   const quoted = `"${arg.replace(QUOTE_RE, '$1$1\\"').replace(TRAILING_BACKSLASHES_RE, "$1$1")}"`;
   return quoted.replace(CMD_META_RE, "^^^$1");
 }

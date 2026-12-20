@@ -1,22 +1,54 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
-import { CALLER_SPECS, diffCallers, renderAllCallers } from "./render-workflow-callers.mjs";
+import { CALLER_SPECS, diffCallers, ROOT, renderAllCallers } from "./render-workflow-callers.mjs";
 
-test("two parameterized templates cover all four hosted and fleet caller files", () => {
+test("three parameterized templates cover all twelve caller files", () => {
   const templates = new Set(CALLER_SPECS.map((spec) => spec.template));
   assert.deepEqual(
     [...templates].sort((a, b) => a.localeCompare(b)),
-    ["dependabot-automerge", "managed-files-guard"],
+    ["codeql-scan", "dependabot-automerge", "managed-files-guard"],
   );
-  assert.equal(CALLER_SPECS.length, 4);
+  assert.equal(CALLER_SPECS.length, 12);
 });
 
-test("committed hosted and fleet caller files match their parameterized templates", async () => {
+test("committed caller files match their parameterized templates", async () => {
   assert.deepEqual(await diffCallers(renderAllCallers()), []);
+});
+
+test("codeql-scan callers stagger nightly schedules, lock least privilege, and match standards local workflow", async () => {
+  const codeqlSpecs = CALLER_SPECS.filter((spec) => spec.template === "codeql-scan");
+  assert.equal(codeqlSpecs.length, 8);
+  const crons = new Set(codeqlSpecs.map((spec) => spec.cron));
+  assert.equal(crons.size, 8, "each codeql-scan caller must hold a unique staggered cron slot");
+
+  const outputs = renderAllCallers();
+  for (const spec of codeqlSpecs) {
+    const rendered = outputs[spec.sourcePath];
+    assert.ok(rendered.includes("name: Maintenance Scan CodeQL\n"));
+    assert.ok(rendered.includes(`- cron: "${spec.cron}"\n`));
+    assert.ok(rendered.includes("permissions: {}\n"));
+    assert.ok(rendered.includes(`  group: \${{ github.workflow }}\n`));
+    assert.ok(rendered.includes("  cancel-in-progress: false\n"));
+    assert.ok(
+      rendered.includes(
+        "    uses: melodic-software/ci-workflows/.github/workflows/maintenance-scan-codeql.yml@main\n",
+      ),
+    );
+    assert.ok(rendered.includes("      runner: ubuntu-24.04\n"));
+    assert.ok(rendered.includes(`      languages: '${JSON.stringify(spec.languages)}'\n`));
+    assert.ok(rendered.includes(`      force: \${{ inputs.force || false }}\n`));
+    assert.doesNotMatch(rendered, /^\s*#/mu, "codeql-scan callers carry zero workflow comments");
+  }
+
+  const standardsLocal = await readFile(
+    path.join(ROOT, ".github/workflows/maintenance-scan-codeql.yml"),
+    "utf8",
+  );
+  assert.equal(standardsLocal, outputs["components/codeql-scan/targets/standards.yml"]);
 });
 
 test("dependabot-automerge callers guard on dependabot[bot] and route hosted callers to ubuntu-slim", () => {

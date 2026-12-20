@@ -405,13 +405,90 @@ test("the fleet-routed dependabot-automerge caller audits clean on every private
   assert.ok(rules.has("public-self-hosted-routing"), `${source} is expected to be private-only`);
 });
 
+test("every codeql-scan caller audits clean on its public target, matches standards' local copy, and is rejected on private repos", async () => {
+  const manifest = parse(
+    await readFile(new URL("../../distribution/sync-manifest.yml", import.meta.url), "utf8"),
+  );
+  const perTargetComponents = Object.keys(manifest.components).filter((name) =>
+    name.startsWith("codeql-scan-"),
+  );
+  assert.equal(perTargetComponents.length, 7);
+  for (const component of perTargetComponents) {
+    const sources = Object.keys(manifest.components[component].files);
+    assert.equal(sources.length, 1, `expected ${component} to ship exactly one file`);
+    const body = await readFile(new URL(`../../${sources[0]}`, import.meta.url), "utf8");
+    const managedTargets = Object.entries(manifest.targets)
+      .filter(([, definition]) => (definition.managed ?? []).includes(component))
+      .map(([target]) => target);
+    const repoName =
+      component === "codeql-scan-dot-github" ? ".github" : component.slice("codeql-scan-".length);
+    assert.deepEqual(
+      managedTargets,
+      [`melodic-software/${repoName}`],
+      `${component} must be managed for exactly the repository it names`,
+    );
+    for (const target of managedTargets) {
+      assert.ok(isPublicTarget(target), `${sources[0]} is managed for ${target}, which is private`);
+      const root = await consumerCarrying({ body, visibility: "public", selfHostedCi: false });
+      assert.deepEqual(
+        await auditRepository({ root, githubRepository: target }),
+        [],
+        `${sources[0]} is managed for ${target} (public) but does not audit clean there`,
+      );
+    }
+  }
+  const standardsSource = await readFile(
+    new URL("../../components/codeql-scan/targets/standards.yml", import.meta.url),
+    "utf8",
+  );
+  const standardsLocal = await readFile(
+    new URL("../../.github/workflows/maintenance-scan-codeql.yml", import.meta.url),
+    "utf8",
+  );
+  assert.equal(
+    standardsLocal,
+    standardsSource,
+    "standards/.github/workflows/maintenance-scan-codeql.yml must match components/codeql-scan/targets/standards.yml",
+  );
+  const standardsRoot = await consumerCarrying({
+    body: standardsSource,
+    visibility: "public",
+    selfHostedCi: false,
+  });
+  assert.deepEqual(
+    await auditRepository({ root: standardsRoot, githubRepository: "melodic-software/standards" }),
+    [],
+    "components/codeql-scan/targets/standards.yml must audit clean on melodic-software/standards",
+  );
+  const privateRoot = await consumerCarrying({
+    body: standardsSource,
+    visibility: "private",
+    selfHostedCi: true,
+  });
+  const privateFindings = await auditRepository({
+    root: privateRoot,
+    githubRepository: "melodic-software/medley",
+  });
+  assert.ok(
+    privateFindings.some(({ rule }) => rule === "hosted-exception-required"),
+    "codeql-scan callers must fail closed with hosted-exception-required on private repos under $0 billing policy",
+  );
+});
+
 test("the opt-in work-implement caller audits clean on public targets, matches standards' local copy, and is rejected on private repos", async () => {
   const { component, source, body, manifest } =
     await managedFilesGuardCaller("work-implement-caller");
   const managedTargets = Object.entries(manifest.targets)
     .filter(([, definition]) => (definition.managed ?? []).includes(component))
     .map(([target]) => target);
-  assert.ok(managedTargets.length > 0, `expected at least one target to manage ${component}`);
+  const referencedTargets = Object.entries(manifest.targets)
+    .filter(
+      ([, definition]) =>
+        (definition.managed ?? []).includes(component) ||
+        (definition["locally-owned"] ?? []).includes(component),
+    )
+    .map(([target]) => target);
+  assert.ok(referencedTargets.length > 0, `expected at least one target to reference ${component}`);
   for (const target of managedTargets) {
     assert.ok(isPublicTarget(target), `${source} is managed for ${target}, which is private`);
     const publicRoot = await consumerCarrying({ body, visibility: "public", selfHostedCi: false });
