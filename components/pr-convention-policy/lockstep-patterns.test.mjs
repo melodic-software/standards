@@ -56,7 +56,16 @@ test("validator that matches its EREs against un-lowercased text is drift", () =
   const mutations = [
     // biome-ignore lint/suspicious/noTemplateCurlyInString: a bash parameter expansion, not a JS placeholder
     ['    lower="${line,,}"', '    lower="$line"', "CLOSING_ERE", true],
-    ['"$chunk" =~ $CLOSING_ERE', '"$line" =~ $CLOSING_ERE', "CLOSING_ERE", true],
+    [
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: a bash parameter expansion, not a JS placeholder
+      'while chunk="${lower:off}" && [[ "$chunk" =~ $CLOSING_ERE ]]; do',
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: a bash parameter expansion, not a JS placeholder
+      'while raw="${line:off}" && [[ "$raw" =~ $CLOSING_ERE ]]; do\n      chunk="$raw"',
+      "CLOSING_ERE",
+      true,
+    ],
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: a bash parameter expansion, not a JS placeholder
+    ['chunk="${lower:off}"', 'chunk="${line:off}"', "CLOSING_ERE", true],
     ['"$lower" =~ $NO_ISSUE_ERE', '"$1" =~ $NO_ISSUE_ERE', "NO_ISSUE_ERE", true],
     // biome-ignore lint/suspicious/noTemplateCurlyInString: a bash parameter expansion, not a JS placeholder
     ["${1,,}", "$1", "NO_ISSUE_ERE", true],

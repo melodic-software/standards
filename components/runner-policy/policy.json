@@ -37,8 +37,7 @@
         "opt-in-property",
         "config",
         "extra-args",
-        "globs",
-        "lychee-version"
+        "globs"
       ],
       "allowedSecrets": {},
       "minimumCallerPermissions": { "contents": "read" }
