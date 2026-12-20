@@ -647,6 +647,48 @@ test("the shipped policy records v3 trustTiers, expanded ecosystems, and updated
   assert.equal(policy.trustTiers.community.cooldownDays, 7);
   assert.equal(policy.trustTiers.community.skipAiReview, false);
   assert.deepEqual(policy.trustTiers.platform.ecosystems["dotnet-sdk"], ["*"]);
+  assert.ok(policy.trustTiers.platform.ecosystems.gomod.includes("github.com/Microsoft/*"));
+  assert.ok(policy.trustTiers.platform.ecosystems.gomod.includes("github.com/microsoft/*"));
+  assert.ok(policy.trustTiers.ecosystem.ecosystems.npm.includes("@axe-core/*"));
+  assert.deepEqual(
+    policy.trustTiers.ecosystem.ecosystems.pip,
+    policy.trustTiers.ecosystem.ecosystems.uv,
+    "ecosystem pip and uv trust-tier lists stay in lockstep",
+  );
+  for (const pkg of [
+    "packaging",
+    "typing-extensions",
+    "attrs",
+    "certifi",
+    "charset-normalizer",
+    "idna",
+    "pluggy",
+    "iniconfig",
+    "pathspec",
+    "referencing",
+    "rpds-py",
+    "jsonschema-specifications",
+    "multidict",
+    "yarl",
+    "frozenlist",
+    "propcache",
+    "aiosignal",
+    "aiohappyeyeballs",
+    "markdown-it-py",
+    "soupsieve",
+    "greenlet",
+  ]) {
+    assert.ok(
+      policy.trustTiers.ecosystem.ecosystems.pip.includes(pkg),
+      `shipped ecosystem.pip must include ${pkg}`,
+    );
+  }
+  for (const excluded of ["colorama", "mdurl"]) {
+    assert.ok(
+      !policy.trustTiers.ecosystem.ecosystems.pip.includes(excluded),
+      `shipped ecosystem.pip must keep dormant ${excluded} in community`,
+    );
+  }
   assert.deepEqual(policy.autoMerge.ecosystems, [
     "github-actions",
     "npm",
@@ -670,6 +712,33 @@ test("zero-cooldown trustTier patterns are accepted in cooldown.exclude while so
   assert.deepEqual(await auditWithPolicy(minimalPolicy(), allowedEntry), []);
   const soakedEntry = withCooldown('      exclude:\n        - "zod"\n');
   assert.deepEqual(rules(await auditWithPolicy(minimalPolicy(), soakedEntry)), [
+    "npm:/:cooldown-exclude-outside-fast-track",
+  ]);
+});
+
+test("shipped policy accepts Microsoft gomod platform excludes and rejects ecosystem excludes", async () => {
+  const gomodEntry = `  - package-ecosystem: gomod
+    directory: /
+    open-pull-requests-limit: 5
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 3
+      exclude:
+        - "github.com/Microsoft/*"
+        - "github.com/microsoft/*"
+    groups:
+      gomod-minor-patch:
+        update-types:
+          - minor
+          - patch
+`;
+  const gomodRoot = await repository({ dependabotYaml: dependabot(gomodEntry) });
+  assert.deepEqual(await auditRepository({ root: gomodRoot }), []);
+
+  const axeEntry = withCooldown('      exclude:\n        - "@axe-core/*"\n');
+  const axeRoot = await repository({ dependabotYaml: dependabot(axeEntry) });
+  assert.deepEqual(rules(await auditRepository({ root: axeRoot })), [
     "npm:/:cooldown-exclude-outside-fast-track",
   ]);
 });
