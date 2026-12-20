@@ -50,6 +50,9 @@ const WAIVE_BY_RULE = {
   "groups-missing": "groups",
 };
 
+const SEMVER_COOLDOWN_KEYS = ["semver-major-days", "semver-minor-days", "semver-patch-days"];
+const UNSUPPORTED_SEMVER_COOLDOWN_ECOSYSTEMS = new Set(["github-actions"]);
+
 function finding(rule, file, entry, message) {
   return entry === undefined ? { rule, file, message } : { rule, file, entry, message };
 }
@@ -123,8 +126,29 @@ function zeroCooldownTierPatterns(policy, ecosystem) {
 function cooldownClassFindings(file, key, entry, policy) {
   const findings = [];
   const cooldown = entry.cooldown;
+  const ecosystem = entry["package-ecosystem"];
+  const semverUnsupported = UNSUPPORTED_SEMVER_COOLDOWN_ECOSYSTEMS.has(ecosystem);
+  if (semverUnsupported && isMapping(cooldown)) {
+    const unsupportedKeys = SEMVER_COOLDOWN_KEYS.filter((dayKey) =>
+      Object.hasOwn(cooldown, dayKey),
+    );
+    if (unsupportedKeys.length > 0) {
+      findings.push(
+        finding(
+          "cooldown-semver-days-unsupported",
+          file,
+          key,
+          `cooldown ${unsupportedKeys.join(", ")} not supported by GitHub Dependabot for package-ecosystem ${JSON.stringify(ecosystem)}; remove them and rely on default-days`,
+        ),
+      );
+    }
+  }
   const majorDays = cooldown?.["semver-major-days"];
-  if (typeof majorDays === "number" && majorDays < policy.cooldownDays.major) {
+  if (
+    !semverUnsupported &&
+    typeof majorDays === "number" &&
+    majorDays < policy.cooldownDays.major
+  ) {
     findings.push(
       finding(
         "cooldown-major-below-major-class",
@@ -134,7 +158,6 @@ function cooldownClassFindings(file, key, entry, policy) {
       ),
     );
   }
-  const ecosystem = entry["package-ecosystem"];
   const allowed = new Set([
     ...fastTrackList(policy, ecosystem),
     ...zeroCooldownTierPatterns(policy, ecosystem),
@@ -189,7 +212,9 @@ function entryFindings(file, key, entry, policy) {
     );
   }
   const cooldown = entry.cooldown;
-  const dayKeys = ["default-days", "semver-major-days", "semver-minor-days", "semver-patch-days"];
+  const dayKeys = UNSUPPORTED_SEMVER_COOLDOWN_ECOSYSTEMS.has(ecosystem)
+    ? ["default-days"]
+    : ["default-days", ...SEMVER_COOLDOWN_KEYS];
   const belowFloor = dayKeys.filter((dayKey) => {
     const value = cooldown?.[dayKey];
     if (dayKey === "default-days") {

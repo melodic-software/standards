@@ -228,7 +228,6 @@ test("a github-actions cooldown exclude allows anthropics/* and own fast-track e
       interval: weekly
     cooldown:
       default-days: 3
-      semver-major-days: 7
       exclude:
         - "anthropics/*"
         - "melodic-software/*"
@@ -237,6 +236,80 @@ test("a github-actions cooldown exclude allows anthropics/* and own fast-track e
         patterns:
           - "*"
 `;
+  const root = await repository({ dependabotYaml: dependabot(entry) });
+  assert.deepEqual(await auditRepository({ root }), []);
+});
+
+test("semver-*-days cooldown keys are rejected on github-actions and cannot be waived", async () => {
+  for (const key of ["semver-major-days", "semver-minor-days", "semver-patch-days"]) {
+    const entry = `  - package-ecosystem: github-actions
+    directory: /
+    open-pull-requests-limit: 5
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 3
+      ${key}: 7
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+`;
+    const root = await repository({ dependabotYaml: dependabot(entry) });
+    const findings = await auditRepository({ root });
+    assert.deepEqual(
+      rules(findings),
+      ["github-actions:/:cooldown-semver-days-unsupported"],
+      `github-actions must reject ${key}`,
+    );
+    assert.ok(findings[0].message.includes(key));
+  }
+
+  const belowFloorEntry = `  - package-ecosystem: github-actions
+    directory: /
+    open-pull-requests-limit: 5
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 3
+      semver-major-days: 5
+      semver-patch-days: 0
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+`;
+  const belowFloorRoot = await repository({ dependabotYaml: dependabot(belowFloorEntry) });
+  const belowFloorFindings = await auditRepository({ root: belowFloorRoot });
+  assert.deepEqual(rules(belowFloorFindings), [
+    "github-actions:/:cooldown-semver-days-unsupported",
+  ]);
+  assert.ok(belowFloorFindings[0].message.includes("semver-major-days"));
+  assert.ok(belowFloorFindings[0].message.includes("semver-patch-days"));
+
+  const waivedRoot = await repository({
+    dependabotYaml: dependabot(belowFloorEntry),
+    config: {
+      schemaVersion: 1,
+      exceptions: {
+        "github-actions:/": {
+          reason: "tracks-upstream-release",
+          justification: "Schema errors cannot be waived.",
+          waives: ["cooldown"],
+        },
+      },
+    },
+  });
+  assert.deepEqual(rules(await auditRepository({ root: waivedRoot })), [
+    "github-actions:/:cooldown-semver-days-unsupported",
+    "github-actions:/:exception-inventory-drift",
+  ]);
+});
+
+test("semver-*-days cooldown keys remain accepted on SemVer ecosystems", async () => {
+  const entry = withCooldown(
+    "      semver-major-days: 7\n      semver-minor-days: 3\n      semver-patch-days: 3\n",
+  );
   const root = await repository({ dependabotYaml: dependabot(entry) });
   assert.deepEqual(await auditRepository({ root }), []);
 });
