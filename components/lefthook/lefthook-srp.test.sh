@@ -228,14 +228,17 @@ git -C "$merge_repo" merge --no-commit --no-ff "$base_branch" >/dev/null 2>&1 ||
 git -C "$merge_repo" rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1
 assert_exit 'merge left MERGE_HEAD active' 0 "$?"
 printf '#!/usr/bin/env bash\necho resolved\n' >"$merge_repo/conflict file.sh"
-git -C "$merge_repo" add 'conflict file.sh' 'from main.sh'
+printf '#!/usr/bin/env bash\necho quoted\n' >"$merge_repo/say\"hi.sh"
+git -C "$merge_repo" add 'conflict file.sh' 'from main.sh' 'say"hi.sh'
 rm -f "$work/shellcheck.log"
 (cd "$merge_repo" && PATH="$sc_shims:$PATH" lefthook run pre-commit --job standards-lint-shell >/dev/null 2>&1)
 assert_exit 'standards-lint-shell succeeds on merge commit with resolved conflict' 0 "$?"
 assert_file_exists 'shellcheck ran for conflict-resolved file' "$work/shellcheck.log"
 assert_eq 'shellcheck linted conflict-resolved file with spaces' '1' "$(grep -Fxc 'conflict file.sh' "$work/shellcheck.log" || true)"
+assert_eq 'shellcheck linted filename with double quote unescaped' '1' "$(grep -Fxc 'say"hi.sh' "$work/shellcheck.log" || true)"
 assert_eq 'shellcheck skipped unchanged-from-main file during merge' '0' "$(grep -Fxc 'from main.sh' "$work/shellcheck.log" || true)"
 
+git -C "$merge_repo" rm -qf -- 'say"hi.sh'
 git -C "$merge_repo" checkout MERGE_HEAD -- 'conflict file.sh'
 git -C "$merge_repo" add 'conflict file.sh'
 rm -f "$work/shellcheck.log"
