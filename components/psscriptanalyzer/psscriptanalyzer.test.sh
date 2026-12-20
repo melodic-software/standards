@@ -7,9 +7,7 @@ source "$root/harness/shell/lib.sh"
 settings="$root/PSScriptAnalyzerSettings.psd1"
 
 command -v pwsh >/dev/null 2>&1 || skip_suite 'pwsh not installed'
-# The single-quoted argument is a PowerShell command — $_ is PowerShell syntax,
-# not a bash expansion, so single quotes are intentional.
-# shellcheck disable=SC2016
+# shellcheck disable=SC2016 # PowerShell $_ variable, not a bash expansion
 pwsh -NoProfile -NonInteractive -Command \
   'if (Get-Module -ListAvailable PSScriptAnalyzer | Where-Object { $_.Version -ge [version]"1.25.0" }) { exit 0 } else { exit 1 }' \
   >/dev/null 2>&1 || skip_suite 'PSScriptAnalyzer >= 1.25.0 not installed'

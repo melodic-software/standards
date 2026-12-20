@@ -53,6 +53,7 @@ import subprocess
 import sys
 from pathlib import Path
 from types import MappingProxyType
+from typing import Any
 
 CODE_EXT_FILE = Path(__file__).with_name("code-extensions.txt")
 SHEBANG_FILE = Path(__file__).with_name("code-shebang.ere")
@@ -400,7 +401,7 @@ def lexer_for(name: str, text: str):
 
     base = name.replace("\\", "/").rsplit("/", 1)[-1]
     template = base.lower().endswith(TEMPLATE_SUFFIX)
-    options = {"stripnl": False, "template": template}
+    options: dict[str, Any] = {"stripnl": False, "template": template}
     prefixes: set[str] = set()
     if template:
         prefixes, base = chezmoi_source(base)
@@ -507,7 +508,8 @@ class _ShellComments:
         while True:
             self.i, self.pending, self.lost = at, [], None
             self._command(None, at)
-            if self.lost is None:
+            lost: tuple[int, int] | None = self.lost
+            if lost is None:
                 if self.i != self.n:
                     if self.STRICT:
                         raise RuntimeError(
@@ -515,7 +517,7 @@ class _ShellComments:
                         )
                     self._line_comments(at)
                 break
-            start, resume = self.lost
+            start, resume = lost
             self.spans = [span for span in self.spans if span[1] < start]
             at = resume if resume > at else min(self._line_end(at) + 1, self.n)
         return sorted(self.spans, key=lambda span: span[1])
@@ -874,7 +876,7 @@ def census(files: list[Path], layer: str) -> tuple[list[dict], dict]:
     scc = scc_counts(files) if use_scc else None
     use_pygments = layer in ("auto", "pygments")
     records = []
-    sources = {"lines": None, "bytes": None, "complexity": None}
+    sources: dict[str, str | None] = {"lines": None, "bytes": None, "complexity": None}
     for p in files:
         rec = {"path": str(p), "sha256": sha256_of(p), "size": p.stat().st_size}
         s = scc.get(str(Path(str(p)))) if scc else None

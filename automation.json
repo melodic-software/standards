@@ -16,6 +16,9 @@
   "checks": {
     "languages": ["shell", "javascript", "markdown", "yaml"],
     "affectedTestCommand": "npm run test:repo-contracts && npm run lint:repo-contracts && npm run lint:context-budget && npm run lint:md",
+    "staticAnalysis": {
+      "mode": "enforcing"
+    },
     "runChecks": {
       "typos": false,
       "gitleaks": false,
@@ -37,12 +40,15 @@
       "maxFileLines": false,
       "policyRatchets": true,
       "osvScanner": true,
+      "osvScannerMode": "enforcing",
       "biome": false,
       "ruff": false,
       "golangci": false,
       "knip": false,
       "vulture": false,
-      "astGrep": false
+      "astGrep": false,
+      "yamllint": true,
+      "yamllintMode": "enforcing"
     },
     "ratchets": {
       "mode": "enforcing",

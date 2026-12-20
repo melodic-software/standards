@@ -18,9 +18,7 @@ manifest='distribution/sync-manifest.yml'
 component='markdownlint-home'
 
 manifest_files() {
-  # SC2016: the single quotes are required — this is JavaScript, and its
-  # `${...}` template literal must reach node unexpanded by the shell.
-  # shellcheck disable=SC2016
+  # shellcheck disable=SC2016 # JavaScript template literal must reach node unexpanded by bash
   node -e '
     const YAML = require("yaml");
     const fs = require("fs");
