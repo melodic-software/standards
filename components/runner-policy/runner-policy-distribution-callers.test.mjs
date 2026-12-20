@@ -403,3 +403,52 @@ test("the fleet-routed dependabot-automerge caller audits clean on every private
   );
   assert.ok(rules.has("public-self-hosted-routing"), `${source} is expected to be private-only`);
 });
+
+test("the opt-in work-implement caller audits clean on public targets, matches standards' local copy, and is rejected on private repos", async () => {
+  const { component, source, body, manifest } =
+    await managedFilesGuardCaller("work-implement-caller");
+  const managedTargets = Object.entries(manifest.targets)
+    .filter(([, definition]) => (definition.managed ?? []).includes(component))
+    .map(([target]) => target);
+  assert.ok(managedTargets.length > 0, `expected at least one target to manage ${component}`);
+  for (const target of managedTargets) {
+    assert.ok(isPublicTarget(target), `${source} is managed for ${target}, which is private`);
+    const publicRoot = await consumerCarrying({ body, visibility: "public", selfHostedCi: false });
+    assert.deepEqual(
+      await auditRepository({ root: publicRoot, githubRepository: target }),
+      [],
+      `${source} does not audit clean on public ${target}`,
+    );
+  }
+  const standardsLocal = await readFile(
+    new URL("../../.github/workflows/on-work-implement.yml", import.meta.url),
+    "utf8",
+  );
+  assert.equal(
+    standardsLocal,
+    body,
+    "standards/.github/workflows/on-work-implement.yml must match components/work-implement/on-work-implement.yml",
+  );
+  for (const target of ["melodic-software/standards", "melodic-software/ci-runner"]) {
+    assert.ok(isPublicTarget(target));
+    const publicRoot = await consumerCarrying({ body, visibility: "public", selfHostedCi: false });
+    assert.deepEqual(
+      await auditRepository({ root: publicRoot, githubRepository: target }),
+      [],
+      `${source} is expected to audit clean when opted into public ${target}`,
+    );
+  }
+  const privateHostedRoot = await consumerCarrying({
+    body,
+    visibility: "private",
+    selfHostedCi: true,
+  });
+  const privateFindings = await auditRepository({
+    root: privateHostedRoot,
+    githubRepository: "melodic-software/medley",
+  });
+  assert.ok(
+    privateFindings.some(({ rule }) => rule === "hosted-exception-required"),
+    `${source} must fail closed with hosted-exception-required on private repos under $0 billing policy`,
+  );
+});

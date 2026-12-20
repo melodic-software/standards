@@ -3,7 +3,6 @@ name: On Work Implement
 on:
   issues:
     types: [field_added, labeled]
-
   workflow_run:
     workflows: [PR Require Checks]
     types: [completed]
@@ -32,7 +31,7 @@ jobs:
     uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
     with:
       runner: ubuntu-slim
-      options-json: '{"app-label":"agent-ready","app-field-name":"Work status","app-field-option-name":"agent-ready","trusted-workflow-run-path":".github/workflows/pr-require-checks.yml","trusted-workflow-run-job":"CI Status"}'
+      options-json: '{"app-label":"agent-ready","app-field-name":"Work status","app-field-option-name":"agent-ready","trusted-workflow-run-path":".github/workflows/pr-require-checks.yml","trusted-workflow-run-job":"CI Status","config-path":"automation.json"}'
 
   implement-work-item:
     name: Implement Work Item

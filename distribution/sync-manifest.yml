@@ -112,6 +112,13 @@ components:
   tsconfig:
     files:
       components/tsconfig/tsconfig.json: .github/standards/tsconfig/tsconfig.json
+  # Public-only opt-in caller for autonomous issue implementation. Private
+  # repositories stay unenrolled under the $0 GitHub-hosted billing policy.
+  # - claude-code-plugins: `locally-owned` — triggers on On Pull Request Merge
+  #   with field_added-only issues and passes AUTOMATIONS_CLAUDE_API_KEY.
+  work-implement-caller:
+    files:
+      components/work-implement/on-work-implement.yml: .github/workflows/on-work-implement.yml
 
 targets:
   melodic-software/.github:
@@ -159,6 +166,7 @@ targets:
       - path-detection
       - psscriptanalyzer
       - repository-text
+      - work-implement-caller
     dest-overrides:
       comment-hygiene:
         components/comment-hygiene/comment-hygiene-patterns.sh: .github/actions/check-comment-markers/comment-hygiene-patterns.sh
@@ -223,6 +231,9 @@ targets:
       # in-repo guard job in favor of the synced caller.
       - managed-files-guard-caller
       - ruff
+      # Triggers on On Pull Request Merge (field_added only) and passes
+      # AUTOMATIONS_CLAUDE_API_KEY; keep repo-owned until converged.
+      - work-implement-caller
   melodic-software/claude-code-proxy:
     managed:
       - comment-policy
