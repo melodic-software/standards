@@ -31,6 +31,7 @@ const TARGET_VISIBILITY = new Map([
   ["melodic-software/knowledge-corpus", "private"],
   ["melodic-software/songwriting", "private"],
   ["melodic-software/claude-code-proxy", "private"],
+  ["melodic-software/control-hub", "private"],
   ["melodic-software/dotfiles", "private"],
   ["melodic-software/github-iac", "private"],
   ["melodic-software/medley", "private"],

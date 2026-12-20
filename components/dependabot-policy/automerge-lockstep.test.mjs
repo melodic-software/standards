@@ -21,8 +21,9 @@ const policy = (tiers) => ({
   },
 });
 const POLICY = policy({ "actions/*": "auto", "github/*": "auto", "anthropics/*": "auto" });
+const V3_SSOT_POLICY = { schemaVersion: 3, autoMerge: {} };
 
-const workflow = (list) => `on:
+const workflow = (list, { ssotAction = "$/.github/actions/automerge-dependabot" } = {}) => `on:
   workflow_call:
     inputs:
       package-auto-merge:
@@ -39,76 +40,81 @@ ${
   enable-auto-merge:
     steps:
       - name: Gate and arm auto-merge
-        env:
+${ssotAction ? `        uses: ${ssotAction}\n` : "        run: echo noop\n"}        env:
           PUBLISHER_ALLOWLIST: \${{ inputs.publisher-allowlist }}
 `;
-const MATCHING = workflow('["actions/*","github/*","anthropics/*"]');
+const LEGACY_MATCHING = workflow('["actions/*","github/*","anthropics/*"]');
 
 const assertThrowsLockstep = (fn, pattern) =>
   assert.throws(fn, (error) => error instanceof LockstepError && pattern.test(error.message));
 
-test("a reusable whose publisher-allowlist default equals the policy passes", () => {
-  assert.doesNotThrow(() => checkLockstep(POLICY, MATCHING));
-  assert.deepEqual(extractPublisherAllowlist(MATCHING), ["actions/*", "github/*", "anthropics/*"]);
+test("a reusable with empty publisher-allowlist default delegating to automerge-dependabot passes as SSOT", () => {
+  for (const actionRef of [
+    "$/.github/actions/automerge-dependabot",
+    "./.github/actions/automerge-dependabot",
+  ]) {
+    const ssot = workflow("", { ssotAction: actionRef });
+    assert.equal(extractPublisherAllowlist(ssot), null);
+    assert.equal(checkLockstep(V3_SSOT_POLICY, ssot), "ssot");
+    assert.equal(checkLockstep(POLICY, ssot), "ssot");
+  }
 });
 
-test("an entry added to the reusable is drift", () => {
+test("a reusable omitting publisher-allowlist input while delegating to automerge-dependabot passes as SSOT", () => {
+  const ssot = workflow(undefined);
+  assert.equal(extractPublisherAllowlist(ssot), null);
+  assert.equal(checkLockstep(V3_SSOT_POLICY, ssot), "ssot");
+});
+
+test("a reusable omitting static allowlist without delegating to SSOT policy fails closed", () => {
+  assertThrowsLockstep(
+    () => checkLockstep(V3_SSOT_POLICY, workflow("", { ssotAction: false })),
+    /does not delegate/u,
+  );
+  assertThrowsLockstep(
+    () => checkLockstep(V3_SSOT_POLICY, workflow(undefined, { ssotAction: false })),
+    /does not delegate/u,
+  );
+});
+
+test("a legacy reusable whose publisher-allowlist default equals policy.json autoMerge.publishers passes", () => {
+  assert.equal(checkLockstep(POLICY, LEGACY_MATCHING), "legacy-allowlist");
+  assert.deepEqual(extractPublisherAllowlist(LEGACY_MATCHING), [
+    "actions/*",
+    "github/*",
+    "anthropics/*",
+  ]);
+});
+
+test("a hardcoded publisher-allowlist fails when policy.json has no legacy publishers table", () => {
+  assertThrowsLockstep(
+    () => checkLockstep(V3_SSOT_POLICY, LEGACY_MATCHING),
+    /still hardcodes publisher-allowlist default/u,
+  );
+});
+
+test("an entry added to a legacy publisher-allowlist default is drift", () => {
   assertThrowsLockstep(
     () => checkLockstep(POLICY, workflow('["actions/*","github/*","anthropics/*","docker/*"]')),
     /^drift: .*docker\/\*.* != policy\.json/u,
   );
 });
 
-test("an entry removed from the reusable is drift", () => {
+test("an entry removed from a legacy publisher-allowlist default is drift", () => {
   assertThrowsLockstep(
     () => checkLockstep(POLICY, workflow('["actions/*","github/*"]')),
     /^drift: /u,
   );
 });
 
-test("a review-tier publisher absent from the reusable passes", () => {
+test("a review-tier publisher absent from a legacy reusable passes", () => {
   const withReview = policy({
     "actions/*": "auto",
     "oven-sh/*": "review",
     "github/*": "auto",
     "anthropics/*": "auto",
   });
-  assert.doesNotThrow(() => checkLockstep(withReview, MATCHING));
-});
-
-test("an auto-tier publisher missing from the reusable is drift", () => {
-  const withExtraAuto = policy({
-    "actions/*": "auto",
-    "github/*": "auto",
-    "anthropics/*": "auto",
-    "docker/*": "auto",
-  });
-  assertThrowsLockstep(() => checkLockstep(withExtraAuto, MATCHING), /^drift: .*docker\/\*/u);
-});
-
-test("a reusable entry the policy holds as review is drift", () => {
-  const dockerReview = policy({
-    "actions/*": "auto",
-    "github/*": "auto",
-    "anthropics/*": "auto",
-    "docker/*": "review",
-  });
-  assertThrowsLockstep(
-    () =>
-      checkLockstep(dockerReview, workflow('["actions/*","github/*","anthropics/*","docker/*"]')),
-    /^drift: /u,
-  );
-});
-
-test("a reordered list is drift, since the copies stay identical", () => {
-  assertThrowsLockstep(
-    () => checkLockstep(POLICY, workflow('["github/*","actions/*","anthropics/*"]')),
-    /^drift: /u,
-  );
-});
-
-test("a workflow with no publisher-allowlist input fails", () => {
-  assertThrowsLockstep(() => extractPublisherAllowlist(workflow()), /expected a string/u);
+  assert.equal(checkLockstep(withReview, LEGACY_MATCHING), "legacy-allowlist");
 });
 
 test("a publisher-allowlist input without a string default fails", () => {

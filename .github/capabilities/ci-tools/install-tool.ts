@@ -13,37 +13,46 @@ export interface ReleaseToolSpec {
   readonly binarySubpath?: string;
 }
 
+const SHELLCHECK_VERSION = "0.11.0";
+const SHELLCHECK_SHA256 = "b7af85e41cc99489dcc21d66c6d5f3685138f06d34651e6d34b42ec6d54fe6f6";
+const LYCHEE_VERSION = "0.24.2";
+const LYCHEE_SHA256 = "1f4e0ef7f6554a6ed33dd7ac144fb2e1bbed98598e7af973042fc5cd43951c9a";
+const YQ_VERSION = "4.53.3";
+const YQ_SHA256 = "fa52a4e758c63d38299163fbdd1edfb4c4963247918bf9c1c5d31d84789eded4";
+const GOLANGCI_LINT_VERSION = "2.12.2";
+const GOLANGCI_LINT_SHA256 = "8df580d2670fed8fa984aac0507099af8df275e665215f5c7a2ae3943893a553";
+
 export const TOOL_SPECS: Readonly<Record<string, ReleaseToolSpec>> = Object.freeze({
   shellcheck: {
     name: "shellcheck",
-    version: "0.11.0",
-    sha256: "b7af85e41cc99489dcc21d66c6d5f3685138f06d34651e6d34b42ec6d54fe6f6",
-    url: "https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.linux.x86_64.tar.gz",
+    version: SHELLCHECK_VERSION,
+    sha256: SHELLCHECK_SHA256,
+    url: `https://github.com/koalaman/shellcheck/releases/download/v${SHELLCHECK_VERSION}/shellcheck-v${SHELLCHECK_VERSION}.linux.x86_64.tar.gz`,
     archiveType: "tar.gz",
-    binarySubpath: "shellcheck-v0.11.0/shellcheck",
+    binarySubpath: `shellcheck-v${SHELLCHECK_VERSION}/shellcheck`,
   },
   lychee: {
     name: "lychee",
-    version: "0.24.2",
-    sha256: "1f4e0ef7f6554a6ed33dd7ac144fb2e1bbed98598e7af973042fc5cd43951c9a",
-    url: "https://github.com/lycheeverse/lychee/releases/download/lychee-v0.24.2/lychee-x86_64-unknown-linux-gnu.tar.gz",
+    version: LYCHEE_VERSION,
+    sha256: LYCHEE_SHA256,
+    url: `https://github.com/lycheeverse/lychee/releases/download/lychee-v${LYCHEE_VERSION}/lychee-x86_64-unknown-linux-gnu.tar.gz`,
     archiveType: "tar.gz",
     binarySubpath: "lychee-x86_64-unknown-linux-gnu/lychee",
   },
   yq: {
     name: "yq",
-    version: "4.53.3",
-    sha256: "fa52a4e758c63d38299163fbdd1edfb4c4963247918bf9c1c5d31d84789eded4",
-    url: "https://github.com/mikefarah/yq/releases/download/v4.53.3/yq_linux_amd64",
+    version: YQ_VERSION,
+    sha256: YQ_SHA256,
+    url: `https://github.com/mikefarah/yq/releases/download/v${YQ_VERSION}/yq_linux_amd64`,
     archiveType: "raw",
   },
   "golangci-lint": {
     name: "golangci-lint",
-    version: "2.12.2",
-    sha256: "8df580d2670fed8fa984aac0507099af8df275e665215f5c7a2ae3943893a553",
-    url: "https://github.com/golangci/golangci-lint/releases/download/v2.12.2/golangci-lint-2.12.2-linux-amd64.tar.gz",
+    version: GOLANGCI_LINT_VERSION,
+    sha256: GOLANGCI_LINT_SHA256,
+    url: `https://github.com/golangci/golangci-lint/releases/download/v${GOLANGCI_LINT_VERSION}/golangci-lint-${GOLANGCI_LINT_VERSION}-linux-amd64.tar.gz`,
     archiveType: "tar.gz",
-    binarySubpath: "golangci-lint-2.12.2-linux-amd64/golangci-lint",
+    binarySubpath: `golangci-lint-${GOLANGCI_LINT_VERSION}-linux-amd64/golangci-lint`,
   },
 });
 

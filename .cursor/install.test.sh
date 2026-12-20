@@ -82,10 +82,8 @@ parse_action_defaults() {
 
 parse_ci_shellcheck_inline() {
   awk '
-    /shellcheck: \{/ { in_sc = 1; next }
-    in_sc && /version:/ { gsub(/[^0-9.]/, "", $2); ver = $2 }
-    in_sc && /^[[:space:]]*"[0-9a-f]{64}"/ { gsub(/[^0-9a-f]/, "", $1); sha = $1 }
-    in_sc && /sha256:[[:space:]]*"[0-9a-f]{64}"/ { gsub(/[^0-9a-f]/, "", $2); sha = $2 }
+    /^const SHELLCHECK_VERSION =/ { gsub(/[^0-9.]/, "", $4); ver = $4 }
+    /^const SHELLCHECK_SHA256 =/ { gsub(/[^0-9a-f]/, "", $4); sha = $4 }
     ver != "" && sha != "" { print ver, sha; exit }
   ' "$root/.github/capabilities/ci-tools/install-tool.ts"
 }

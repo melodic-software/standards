@@ -563,17 +563,58 @@ function updateClasses() {
   };
 }
 
+function minimalTrustTiers() {
+  return {
+    own: {
+      cooldownDays: 0,
+      autoMergeUpdates: ["patch", "minor", "zero-minor"],
+      majorGate: "ai-review",
+      skipAiReview: true,
+      reviewed: "2026-12-20",
+      basis: "test",
+      ecosystems: { "github-actions": ["melodic-software/*"] },
+    },
+    platform: {
+      cooldownDays: 0,
+      autoMergeUpdates: ["patch", "minor", "zero-minor"],
+      majorGate: "ai-review",
+      skipAiReview: true,
+      reviewed: "2026-12-20",
+      basis: "test",
+      ecosystems: { "github-actions": ["actions/*"], npm: ["@azure/*"] },
+    },
+    ecosystem: {
+      cooldownDays: 3,
+      autoMergeUpdates: ["patch", "minor", "zero-minor"],
+      majorGate: "ai-review",
+      skipAiReview: true,
+      reviewed: "2026-12-20",
+      basis: "test",
+      ecosystems: { npm: ["zod"] },
+    },
+    community: {
+      cooldownDays: 7,
+      autoMergeUpdates: [],
+      nonMajorGate: "ai-review",
+      majorGate: "ai-review",
+      skipAiReview: false,
+      reviewed: "2026-12-20",
+      basis: "test",
+    },
+  };
+}
+
 function minimalPolicy() {
   return {
-    schemaVersion: 2,
+    schemaVersion: 3,
     scheduleInterval: "weekly",
     cooldownMinimumDays: 3,
     ...updateClasses(),
     maxOpenPullRequests: 5,
     requireGroups: true,
+    trustTiers: minimalTrustTiers(),
     autoMerge: {
       ecosystems: ["github-actions"],
-      publishers: { "actions/*": { tier: "auto", reviewed: "2026-10-08", basis: "test" } },
       reviewOnly: [],
       excludeSemverMajor: true,
       requiredCheck: "CI Status",
@@ -588,21 +629,49 @@ async function auditWithPolicy(policy, entries = CONFORMANT, config) {
   return auditRepository({ root, policyPath });
 }
 
-test("the shipped policy records the owner's cooldown classes and fast track", async () => {
+test("the shipped policy records v3 trustTiers, expanded ecosystems, and updated reviewOnly", async () => {
   const policy = parseUniqueJson(
     await readFile(new URL("./policy.json", import.meta.url), "utf8"),
     "policy.json",
   );
-  assert.equal(policy.schemaVersion, 2);
+  assert.equal(policy.schemaVersion, 3);
   assert.deepEqual(policy.cooldownDays, { own: 0, patch: 3, minor: 3, major: 7 });
   assert.equal(policy.cooldownMinimumDays, 3, "the analyzer floor stays the patch class");
   assert.deepEqual(policy.fastTrack.npm, ["@anthropic-ai/claude-code"]);
   assert.deepEqual(policy.fastTrack["github-actions"], ["anthropics/*"]);
   assert.deepEqual(policy.fastTrack.own, ["melodic-software/*"]);
+  assert.deepEqual(Object.keys(policy.trustTiers), ["own", "platform", "ecosystem", "community"]);
+  assert.equal(policy.trustTiers.own.cooldownDays, 0);
+  assert.equal(policy.trustTiers.platform.cooldownDays, 0);
+  assert.equal(policy.trustTiers.ecosystem.cooldownDays, 3);
+  assert.equal(policy.trustTiers.community.cooldownDays, 7);
+  assert.equal(policy.trustTiers.community.skipAiReview, false);
+  assert.deepEqual(policy.trustTiers.platform.ecosystems["dotnet-sdk"], ["*"]);
+  assert.deepEqual(policy.autoMerge.ecosystems, [
+    "github-actions",
+    "npm",
+    "pip",
+    "uv",
+    "nuget",
+    "dotnet-sdk",
+    "gomod",
+    "docker",
+  ]);
+  const reviewOnlyDeps = policy.autoMerge.reviewOnly.map((item) => item.dependency);
+  assert.deepEqual(reviewOnlyDeps, ["yaml", "ajv", "yaml", "@microsoft/tui-test", "tedious"]);
 });
 
-test("a v2 policy with the update classes validates and audits clean", async () => {
+test("a v3 policy with trustTiers validates and audits clean", async () => {
   assert.deepEqual(await auditWithPolicy(minimalPolicy()), []);
+});
+
+test("zero-cooldown trustTier patterns are accepted in cooldown.exclude while soaked tiers are rejected", async () => {
+  const allowedEntry = withCooldown('      exclude:\n        - "@azure/*"\n');
+  assert.deepEqual(await auditWithPolicy(minimalPolicy(), allowedEntry), []);
+  const soakedEntry = withCooldown('      exclude:\n        - "zod"\n');
+  assert.deepEqual(rules(await auditWithPolicy(minimalPolicy(), soakedEntry)), [
+    "npm:/:cooldown-exclude-outside-fast-track",
+  ]);
 });
 
 const ACTIONS_ENTRY = `  - package-ecosystem: github-actions
@@ -728,7 +797,14 @@ test("a malformed cooldown class or fast-track block fails closed", async () => 
       (policy) => (policy.fastTrack["github-actions"] = ["anthropics/claude-code-action"]),
     ],
     ["own that is not a publisher glob", (policy) => (policy.fastTrack.own = ["melodic-software"])],
-    ["schema version 1", (policy) => (policy.schemaVersion = 1)],
+    ["schema version 2", (policy) => (policy.schemaVersion = 2)],
+    ["missing trustTiers", (policy) => delete policy.trustTiers],
+    ["missing community tier", (policy) => delete policy.trustTiers.community],
+    ["invalid trustTier ecosystem", (policy) => (policy.trustTiers.own.ecosystems.cargo = ["*"])],
+    [
+      "invalid trustTier update kind",
+      (policy) => (policy.trustTiers.own.autoMergeUpdates = ["premajor"]),
+    ],
   ];
   for (const [name, mutate] of cases) {
     const policy = minimalPolicy();

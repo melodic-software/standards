@@ -18,6 +18,7 @@
     "melodic-software/agent-prompts": [
       ".editorconfig",
       ".gitattributes",
+      ".github/workflows/pr-automerge-dependabot-hosted.yml",
       ".github/workflows/pr-check-managed-files-hosted.yml",
       "docs/conventions/comment-policy.org.yaml"
     ],
@@ -26,6 +27,7 @@
       ".gitattributes",
       ".github/standards/biome/biome-complexity.json",
       ".github/standards/biome/biome.json",
+      ".github/workflows/pr-automerge-dependabot-hosted.yml",
       ".github/workflows/pr-check-managed-files-hosted.yml",
       ".node-version",
       "docs/conventions/comment-policy.org.yaml"
@@ -104,6 +106,11 @@
       "docs/conventions/comment-policy.org.yaml",
       "docs/conventions/source-control/commit-convention.yml"
     ],
+    "melodic-software/control-hub": [
+      ".github/workflows/pr-automerge-dependabot.yml",
+      ".github/workflows/pr-check-managed-files.yml",
+      "docs/conventions/comment-policy.org.yaml"
+    ],
     "melodic-software/dotfiles": [
       ".editorconfig",
       ".gitattributes",
@@ -156,6 +163,11 @@
       "tools/mcp-launcher/launcher.js",
       "tools/shared/comment-hygiene/comment-hygiene-patterns.sh",
       "tools/shared/path-detection/machine-path-patterns.sh"
+    ],
+    "melodic-software/pr-pipeline-sandbox": [
+      ".github/workflows/pr-automerge-dependabot-hosted.yml",
+      ".github/workflows/pr-check-managed-files-hosted.yml",
+      "docs/conventions/comment-policy.org.yaml"
     ],
     "melodic-software/provisioning": [
       ".editorconfig",
