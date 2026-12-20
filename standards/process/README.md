@@ -12,5 +12,5 @@ Agent-agnostic operational standards for how work is tracked and moved, distinct
 | [agent-safety.md](agent-safety.md) | the safety rules every agent session and lane follows: the pinned force-push lease, the actions that need a person first, never reshaping a denied command, and treating every repository as public |
 | [autonomy-boundaries.md](autonomy-boundaries.md) | three-tier autonomy boundary matrix (Tier 1 autonomous-safe, Tier 2 proposal-only, Tier 3 human-intent mandatory) and zero-assumptions interview gate |
 | [autonomy-binding.md](autonomy-binding.md) | the organization's binding instance for the autonomy contract set: each contract role mapped to its fleet repository, with the bound role-vocabulary version |
-| [team-prompt-storage.md](team-prompt-storage.md) | shareable team prompts as committed `.claude/skills/` artifacts, default `disable-model-invocation: true`, reach tiers, and deep links as entrypoints |
+| [team-prompt-storage.md](team-prompt-storage.md) | where reusable team prompts live as harness-agnostic Markdown docs, runbooks, or `melodic-software/agent-prompts` slices, reach tiers, and opt-in harness packaging boundaries |
 | [upstream-contributions.md](upstream-contributions.md) | checking an external project's contribution policy before filing, and human-authored filing where AI-generated contributions are banned |

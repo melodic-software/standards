@@ -2,7 +2,7 @@
 
 Stack-specific review bars for shell scripts. The mechanically enforced posture
 is owned by the [`shellcheck`][1] component, whose `.shellcheckrc` CI and the
-claude-code-plugins lefthook remote run unless a repository has its own. It
+melodic-software/standards lefthook remote run unless a repository has its own. It
 enforces more than stock ShellCheck: double-bracket tests, `command -v` over
 `which`, useless-`cat`, a default case, and errexit-suppression detection among
 them. This overlay covers only reasoning-tier judgments ShellCheck does not make.

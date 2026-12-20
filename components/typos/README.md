@@ -14,11 +14,11 @@ distinguishes that from engine errors.
 
 ## Defaults, extensions and overrides
 
-The ci-workflows `typos` composite and the melodic-software/claude-code-plugins lefthook remote ([SRP remotes](../lefthook/README.md)) read this file at run time. Typos merges a `--config`/`-c` file with the config it discovers from the checked path, and the `-c` file wins a key both set ([config sources](https://github.com/crate-ci/typos/blob/master/docs/reference.md#sources), checked with typos 1.52.2); the readers pass this file with `-c` and never `--isolated`.
+The ci-workflows `typos` composite and the melodic-software/standards lefthook remote ([SRP remotes](../lefthook/README.md)) read this file at run time. Typos merges a `--config`/`-c` file with the config it discovers from the checked path, and the `-c` file wins a key both set ([config sources](https://github.com/crate-ci/typos/blob/master/docs/reference.md#sources), checked with typos 1.52.2); the readers pass this file with `-c` and never `--isolated`.
 
 | Mode | What the repository commits | Result |
 | --- | --- | --- |
 | Default | nothing | this file alone |
 | Extension | root `_typos.toml` with only its added `extend-words`, `extend-identifiers`, `extend-ignore-re` or `extend-exclude` entries | both files' entries apply |
 | Partial override | root `_typos.toml` setting a key this file leaves unset; to accept a word this file corrects, either each identifier that contains it under `[default.extend-identifiers]` mapped to itself, or a pattern matching the word in `extend-ignore-re` | the repository's value applies; the same key under `extend-words` keeps this file's value. An `extend-identifiers` entry matches a whole identifier only: the word standing alone (or between hyphens) is accepted, but inside a compound identifier such as `wordBox` or `word_scale` this file's correction still applies unless that identifier is listed too. An `extend-ignore-re` pattern accepts every form (checked with typos 1.52.2) |
-| Complete override | CI: a config at another path passed as the composite's `config` input; local: `skip: true` on the claude-code-plugins `spelling-remote-lint` job and the repository's own job | that file alone |
+| Complete override | CI: a config at another path passed as the composite's `config` input; local: `exclude_tags: [typos]` (or `skip: true` on the melodic-software/standards `standards-typos` job) and the repository's own job | that file alone |
