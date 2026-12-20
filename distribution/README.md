@@ -18,7 +18,7 @@ Each component maps fixed source files to default destinations (one owner per de
 
 Root files in `standards` (`README.md`, `REVIEW.md`, `AGENTS.md`, `CLAUDE.md`) carry no ownership labels here because `standards` is the canonical source. Review lanes read root `REVIEW.md` from `main`; `AGENTS.md` carries only `## Code Review Rules` ([code-review-rules](../components/code-review-rules/README.md)).
 
-Native adoption remains authoritative for package/`extends` refs, `github-iac` governance, live GitHub App access, and consumer workflow callers—except the three synced thin-caller families below ([managed-files-guard](#managed-files-guard-caller-component), [online link-check](#online-link-check-caller-components), [dependabot-automerge](#dependabot-automerge-caller-components)).
+Native adoption remains authoritative for package/`extends` refs, `github-iac` governance, live GitHub App access, and consumer workflow callers—except the two synced thin-caller families below ([online link-check](#online-link-check-caller-components), [dependabot-automerge](#dependabot-automerge-caller-components)). Managed-file enforcement runs inline inside `ci-workflows/.github/workflows/run-checks.yml@main` ([managed-files-guard](../components/managed-files-guard/README.md)).
 
 ## Lifecycle
 
@@ -57,9 +57,9 @@ distribution/sync-manifest.sh plan --source-root . --manifest distribution/sync-
 - **Runner policy:** Not synced; enrolled repos (`claude-code-account-rotation`, `claude-code-plugins`, `dotfiles`, `github-iac`, `medley`, `provisioning`; `ci-workflows` reads `policy.json` directly) run `components/runner-policy/` from `standards@main` via `download-standards`. Full routing, `.github/runner-policy.json`, exception, and grant contracts live in [`components/runner-policy/README.md`](../components/runner-policy/README.md). Verify repo visibility triggers in [`REVIEW-CREDENTIAL.md`](REVIEW-CREDENTIAL.md#review-triggers).
 - **Go analysis:** `go-analysis` materializes `.golangci.yml` byte-exact (`melodic-software/ci-runner`); workflow execution and tool pins live in `ci-workflows`.
 
-## managed-files-guard caller component
+## managed-files-guard
 
-`managed-files-guard-caller` (`.github/workflows/pr-check-managed-files-hosted.yml`, `ubuntu-24.04`, public targets) and `managed-files-guard-fleet-caller` (`.github/workflows/pr-check-managed-files.yml`, `melodic-ubuntu-24.04-x64`, fleet-enrolled private targets) materialize thin callers for `ci-workflows/.github/actions/check-managed-files` (job `pr-check-managed-files` / `PR Check Managed Files`; workflow `name:` per [workflow-files](../components/github-actions-conventions/README.md#workflow-files)). `ci-workflows` and `claude-code-plugins` remain `locally-owned`. Full details live in [`components/managed-files-guard/README.md`](../components/managed-files-guard/README.md).
+Standalone synced `pr-check-managed-files*.yml` callers are retired. Consuming repositories enable `melodic-software/ci-workflows/.github/actions/check-managed-files` inline inside `run-checks.yml@main` via `options-json: '{"managed-files-guard":true}'`, which gates `CI Status` without spawning a second PR workflow runner. Full details live in [`components/managed-files-guard/README.md`](../components/managed-files-guard/README.md).
 
 ## Online link-check caller components
 

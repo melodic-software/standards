@@ -6,13 +6,13 @@ import { test } from "node:test";
 
 import { CALLER_SPECS, diffCallers, ROOT, renderAllCallers } from "./render-workflow-callers.mjs";
 
-test("three parameterized templates cover all twelve caller files", () => {
+test("two parameterized templates cover all ten caller files", () => {
   const templates = new Set(CALLER_SPECS.map((spec) => spec.template));
   assert.deepEqual(
     [...templates].sort((a, b) => a.localeCompare(b)),
-    ["codeql-scan", "dependabot-automerge", "managed-files-guard"],
+    ["codeql-scan", "dependabot-automerge"],
   );
-  assert.equal(CALLER_SPECS.length, 12);
+  assert.equal(CALLER_SPECS.length, 10);
 });
 
 test("committed caller files match their parameterized templates", async () => {

@@ -236,7 +236,6 @@ function runGitHubActionsLane(): number {
   run("npm", ["run", "lint:workflow-callers"]);
   run("bash", [
     "harness/shell/run-tests.sh",
-    "components/managed-files-guard/managed-files-guard.test.sh",
     "components/dependabot-automerge/dependabot-automerge.test.sh",
   ]);
   run("npm", ["run", "test:github-actions-conventions"]);

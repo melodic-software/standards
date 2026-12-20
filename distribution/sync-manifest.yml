@@ -89,16 +89,6 @@ components:
   lychee-online-claude-code-plugins:
     files:
       components/lychee-online/targets/claude-code-plugins.yml: .github/workflows/maintenance-check-links-online.yml
-  # Deliberate exclusions:
-  # - ci-workflows: `locally-owned` — it hosts the action and already runs
-  #   the guard as a job of its own ci.yml (dogfood via a `./` action ref
-  #   pinned to its own commit), so a second caller would double the check.
-  managed-files-guard-caller:
-    files:
-      components/managed-files-guard/managed-files-guard.yml: .github/workflows/pr-check-managed-files-hosted.yml
-  managed-files-guard-fleet-caller:
-    files:
-      components/managed-files-guard/managed-files-guard-fleet.yml: .github/workflows/pr-check-managed-files.yml
   markdownlint-home:
     files:
       components/markdownlint/home/.markdownlint-cli2.jsonc: .markdownlint-cli2.jsonc
@@ -158,7 +148,6 @@ targets:
       - commit-convention
       - dependabot-automerge-caller
       - issue-forms
-      - managed-files-guard-caller
       - pr-template
       - repository-text
     dest-overrides:
@@ -169,7 +158,6 @@ targets:
       - codeql-scan-agent-prompts
       - comment-policy
       - dependabot-automerge-caller
-      - managed-files-guard-caller
       - repository-text
     dest-overrides:
       codeql-scan-agent-prompts:
@@ -180,7 +168,6 @@ targets:
       - codeql-scan-automation-console
       - comment-policy
       - dependabot-automerge-caller
-      - managed-files-guard-caller
       - node-runtime
       - repository-text
     dest-overrides:
@@ -190,7 +177,6 @@ targets:
     managed:
       - comment-policy
       - dotnet-analysis
-      - managed-files-guard-fleet-caller
       - node-runtime
       - repository-text
   melodic-software/ci-runner:
@@ -200,7 +186,6 @@ targets:
       - commit-convention
       - dependabot-automerge-caller
       - go-analysis
-      - managed-files-guard-caller
       - repository-text
     dest-overrides:
       codeql-scan-ci-runner:
@@ -219,11 +204,6 @@ targets:
         components/comment-hygiene/comment-hygiene-patterns.sh: .github/actions/check-comment-markers/comment-hygiene-patterns.sh
       path-detection:
         components/path-detection/machine-path-patterns.sh: .github/actions/check-machine-paths/machine-path-patterns.sh
-    # ci-workflows hosts the managed-files-guard action and already runs it
-    # as a job of its own ci.yml, through a `./` action ref that resolves to
-    # the commit under test. A synced caller pinned to an older commit would
-    # run the guard twice per PR, once at each revision. Removal trigger:
-    # ci-workflows retiring its in-repo job in favor of the synced caller.
     locally-owned:
       # ci-workflows hosts maintenance-scan-codeql.yml itself and runs its
       # self-caller at maintenance-scan-codeql-caller.yml via `$/`.
@@ -232,7 +212,6 @@ targets:
       # (and uses pr-automerge-dependabot-queue.yml for merge queue automerge),
       # so thin callers never overwrite the reusable paths.
       - dependabot-automerge-caller
-      - managed-files-guard-caller
       # ci-workflows hosts verify-trigger.yml and implement-work-item.yml
       # itself and calls them via `$/`.
       - work-implement-caller
@@ -243,7 +222,6 @@ targets:
       - commit-convention
       - dependabot-automerge-caller
       - dotnet-analysis
-      - managed-files-guard-caller
       - node-runtime
       - repository-text
     dest-overrides:
@@ -281,12 +259,6 @@ targets:
       # Removal trigger: the guardrails resolver dropping its folder-form
       # fallback, after which the component can retire fleet-wide.
       - commit-convention
-      # The required pr-require-checks.yml pipeline already runs the
-      # check-managed-files action at @main with standards-ref main and gates
-      # `CI Status` on it, so the synced advisory caller doubled the check on
-      # every pull request event. Removal trigger: that pipeline dropping its
-      # in-repo guard job in favor of the synced caller.
-      - managed-files-guard-caller
       - ruff
       # Triggers on On Pull Request Merge (field_added only) and passes
       # AUTOMATIONS_CLAUDE_API_KEY; keep repo-owned until converged.
@@ -296,7 +268,6 @@ targets:
       - comment-policy
       - commit-convention
       - dependabot-automerge-fleet-caller
-      - managed-files-guard-fleet-caller
       - node-runtime
       - psscriptanalyzer
       - repository-text
@@ -308,13 +279,11 @@ targets:
     managed:
       - comment-policy
       - dependabot-automerge-fleet-caller
-      - managed-files-guard-fleet-caller
   melodic-software/dotfiles:
     managed:
       - comment-policy
       - commit-convention
       - dependabot-automerge-fleet-caller
-      - managed-files-guard-fleet-caller
       - markdownlint-home
       - node-runtime
       - pages-publish
@@ -332,7 +301,6 @@ targets:
       - commit-convention
       - dependabot-automerge-fleet-caller
       - dotnet-analysis
-      - managed-files-guard-fleet-caller
       - node-runtime
       - repository-text
   melodic-software/knowledge-corpus:
@@ -340,7 +308,6 @@ targets:
       - biome
       - comment-policy
       - dependabot-automerge-fleet-caller
-      - managed-files-guard-fleet-caller
   melodic-software/medley:
     managed:
       - architecture-decisions
@@ -348,7 +315,6 @@ targets:
       - comment-hygiene
       - comment-policy
       - commit-convention
-      - managed-files-guard-fleet-caller
       - mcp-launcher
       - node-runtime
       - path-detection
@@ -383,7 +349,6 @@ targets:
       - codeql-scan-pr-pipeline-sandbox
       - comment-policy
       - dependabot-automerge-caller
-      - managed-files-guard-caller
     dest-overrides:
       codeql-scan-pr-pipeline-sandbox:
         components/codeql-scan/targets/pr-pipeline-sandbox.yml: .github/workflows/maintenance-scan-codeql.yml
@@ -392,7 +357,6 @@ targets:
       - comment-policy
       - commit-convention
       - dependabot-automerge-fleet-caller
-      - managed-files-guard-fleet-caller
       - node-runtime
       - psscriptanalyzer
       - repository-text
@@ -400,4 +364,3 @@ targets:
     managed:
       - comment-policy
       - dependabot-automerge-fleet-caller
-      - managed-files-guard-fleet-caller

@@ -40,41 +40,6 @@ jobs:
 `;
 }
 
-function renderManagedFilesGuard({ workflowName, sourcePath, componentName, runsOn }) {
-  return `name: ${workflowName}
-
-# SYNC-MANAGED FILE: DO NOT EDIT IN THE CONSUMING REPOSITORY.
-# Source of truth: melodic-software/standards,
-# ${sourcePath} (the \`${componentName}\`
-# component in distribution/sync-manifest.yml). Downstream edits are
-# overwritten by the next sync PR; change the component upstream, or move the
-# component to \`locally-owned\` in the manifest to customize.
-
-on:
-  pull_request:
-    types: [opened, synchronize, reopened]
-
-permissions:
-  contents: read
-  pull-requests: read # the action reads the pull request's changed files from the pulls API
-
-concurrency:
-  group: \${{ github.workflow }}-\${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: true
-
-jobs:
-  pr-check-managed-files:
-    name: PR Check Managed Files
-    runs-on: ${runsOn}
-    timeout-minutes: 10
-    steps:
-      - name: Guard managed files
-        uses: melodic-software/ci-workflows/.github/actions/check-managed-files@main
-        with:
-          standards-ref: main
-`;
-}
-
 function renderCodeqlScan({ workflowName, cron, languages, runner }) {
   return `name: ${workflowName}
 
@@ -207,28 +172,11 @@ export const CALLER_SPECS = [
     componentName: "dependabot-automerge-fleet-caller",
     runner: "melodic-ubuntu-24.04-x64",
   },
-  {
-    template: "managed-files-guard",
-    variant: "hosted",
-    workflowName: "PR Check Managed Files Hosted",
-    sourcePath: "components/managed-files-guard/managed-files-guard.yml",
-    componentName: "managed-files-guard-caller",
-    runsOn: "ubuntu-24.04",
-  },
-  {
-    template: "managed-files-guard",
-    variant: "fleet",
-    workflowName: "PR Check Managed Files",
-    sourcePath: "components/managed-files-guard/managed-files-guard-fleet.yml",
-    componentName: "managed-files-guard-fleet-caller",
-    runsOn: "melodic-ubuntu-24.04-x64",
-  },
 ];
 
 const RENDERERS = {
   "codeql-scan": renderCodeqlScan,
   "dependabot-automerge": renderDependabotAutomerge,
-  "managed-files-guard": renderManagedFilesGuard,
 };
 
 export function renderAllCallers(specs = CALLER_SPECS) {
