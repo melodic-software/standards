@@ -32,6 +32,11 @@ export {
 };
 
 const KEBAB = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/u;
+const PARTITION_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
+const PARTITION_MAX_LENGTH = 32;
+const DISALLOWED_TEST_MATRIX_KEYS = new Set(["leg", "shard"]);
+const MATRIX_OVERLOAD_EXPR = /\$\{\{[^}]*\bmatrix\.(leg|shard)\b[^}]*\}\}/u;
+const MATRIX_PARTITION_EXPR = /\$\{\{[^}]*\bmatrix\.partition\b[^}]*\}\}/u;
 const GATE_STEM = "pr-require-checks";
 const MODES = ["advisory", "enforcing"];
 const FORMATS = ["text", "json", "github"];
@@ -354,6 +359,175 @@ function checkJobId(file, id, line, vocabulary) {
   );
 }
 
+export function isValidPartitionSlug(value) {
+  return (
+    typeof value === "string" &&
+    value.length > 0 &&
+    value.length <= PARTITION_MAX_LENGTH &&
+    !/^\d+$/u.test(value) &&
+    PARTITION_SLUG.test(value)
+  );
+}
+
+function isTestJobId(id) {
+  return id === "test" || id.startsWith("test-");
+}
+
+function partitionEntryFindings(item, context) {
+  const { file, id, level, lineCounter } = context;
+  if (isScalar(item)) {
+    const text = String(item.value);
+    if (!text.includes("${{") && !isValidPartitionSlug(text)) {
+      return [
+        finding(
+          level,
+          "test-matrix-partition",
+          file,
+          lineOf(lineCounter, item),
+          `job \`${id}\` partition \`${text}\` must be a non-numeric lowercase kebab-case slug (\`[a-z0-9-]+\`, <= ${PARTITION_MAX_LENGTH} chars)`,
+        ),
+      ];
+    }
+    return [];
+  }
+  if (!isMap(item)) {
+    return [];
+  }
+  const idNode = item.get("id", true);
+  const idText = scalarText(idNode);
+  if (idText === undefined) {
+    return [
+      finding(
+        level,
+        "test-matrix-partition",
+        file,
+        lineOf(lineCounter, item),
+        `job \`${id}\` object entry in \`matrix.partition\` must declare a semantic kebab-case \`id\` slug`,
+      ),
+    ];
+  }
+  if (!idText.includes("${{") && !isValidPartitionSlug(idText)) {
+    return [
+      finding(
+        level,
+        "test-matrix-partition",
+        file,
+        lineOf(lineCounter, idNode),
+        `job \`${id}\` partition id \`${idText}\` must be a non-numeric lowercase kebab-case slug (\`[a-z0-9-]+\`, <= ${PARTITION_MAX_LENGTH} chars)`,
+      ),
+    ];
+  }
+  return [];
+}
+
+function inspectMatrixPair(pair, context) {
+  const { file, id, level, lineCounter } = context;
+  const key = scalarText(pair.key);
+  if (DISALLOWED_TEST_MATRIX_KEYS.has(key)) {
+    return {
+      flaggedOverload: true,
+      hasPartition: false,
+      findings: [
+        finding(
+          level,
+          "test-matrix-partition",
+          file,
+          lineOf(lineCounter, pair.key),
+          `job \`${id}\` uses overloaded \`matrix.${key}\`; use semantic \`matrix.partition\` slugs (\`[a-z0-9-]+\`, <= ${PARTITION_MAX_LENGTH} chars) instead (\`leg\` is reserved for credential fallback and \`shard\` for mechanical \`I/N\` slicing)`,
+        ),
+      ],
+    };
+  }
+  if (key === "partition") {
+    const findings = isSeq(pair.value)
+      ? pair.value.items.flatMap((item) => partitionEntryFindings(item, context))
+      : [];
+    return { flaggedOverload: false, hasPartition: true, findings };
+  }
+  let flaggedOverload = false;
+  let hasPartition = false;
+  const findings = [];
+  if (key === "include" && isSeq(pair.value)) {
+    for (const entry of pair.value.items) {
+      if (!isMap(entry)) continue;
+      for (const entryPair of entry.items) {
+        const entryKey = scalarText(entryPair.key);
+        if (DISALLOWED_TEST_MATRIX_KEYS.has(entryKey)) {
+          flaggedOverload = true;
+          findings.push(
+            finding(
+              level,
+              "test-matrix-partition",
+              file,
+              lineOf(lineCounter, entryPair.key),
+              `job \`${id}\` uses overloaded \`matrix.${entryKey}\` in \`include\`; use semantic \`matrix.partition\` slugs instead`,
+            ),
+          );
+        } else if (entryKey === "partition") {
+          hasPartition = true;
+          findings.push(...partitionEntryFindings(entryPair.value, context));
+        }
+      }
+    }
+  }
+  return { flaggedOverload, hasPartition, findings };
+}
+
+function testMatrixPartitionFindings({
+  file,
+  id,
+  job,
+  jobName,
+  jobNameNode,
+  lineCounter,
+  vocabulary,
+}) {
+  if (!isTestJobId(id) || job === undefined) {
+    return [];
+  }
+  const level = vocabulary.partitionNamingLevel ?? "warning";
+  const context = { file, id, level, lineCounter };
+  const findings = [];
+  let flaggedOverload = false;
+  let hasPartition = false;
+  const strategy = job.get("strategy", true);
+  const matrix = isMap(strategy) ? strategy.get("matrix", true) : undefined;
+  if (isMap(matrix)) {
+    for (const pair of matrix.items) {
+      const pairResult = inspectMatrixPair(pair, context);
+      findings.push(...pairResult.findings);
+      if (pairResult.flaggedOverload) flaggedOverload = true;
+      if (pairResult.hasPartition) hasPartition = true;
+    }
+  }
+  if (hasPartition && jobName !== undefined && !MATRIX_PARTITION_EXPR.test(jobName)) {
+    findings.push(
+      finding(
+        level,
+        "test-matrix-partition",
+        file,
+        lineOf(lineCounter, jobNameNode ?? matrix),
+        `job \`${id}\` defines \`matrix.partition\` without displaying \`\${{ matrix.partition }}\` or \`\${{ matrix.partition.id }}\` in \`name:\``,
+      ),
+    );
+  }
+  if (!flaggedOverload && jobName !== undefined) {
+    const match = MATRIX_OVERLOAD_EXPR.exec(jobName);
+    if (match !== null) {
+      findings.push(
+        finding(
+          level,
+          "test-matrix-partition",
+          file,
+          lineOf(lineCounter, jobNameNode),
+          `job \`${id}\` name references overloaded \`matrix.${match[1]}\`; use semantic \`matrix.partition\` slugs (\`[a-z0-9-]+\`, <= ${PARTITION_MAX_LENGTH} chars) instead`,
+        ),
+      );
+    }
+  }
+  return findings;
+}
+
 function stepFindings(file, steps, lineCounter, vocabulary) {
   if (!isSeq(steps)) {
     return [];
@@ -516,7 +690,8 @@ async function workflowFindings(root, repository, vocabulary, repositoryConfig) 
           }
         }
         const jobNameNode = job?.get("name", true);
-        const jobNameProblem = checkJobName(id, scalarText(jobNameNode), vocabulary);
+        const jobName = scalarText(jobNameNode);
+        const jobNameProblem = checkJobName(id, jobName, vocabulary);
         if (jobNameProblem !== undefined) {
           findings.push(
             finding(
@@ -528,6 +703,17 @@ async function workflowFindings(root, repository, vocabulary, repositoryConfig) 
             ),
           );
         }
+        findings.push(
+          ...testMatrixPartitionFindings({
+            file,
+            id,
+            job,
+            jobName,
+            jobNameNode,
+            lineCounter,
+            vocabulary,
+          }),
+        );
         findings.push(...stepFindings(file, job?.get("steps", true), lineCounter, vocabulary));
       }
     }

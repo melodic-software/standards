@@ -19,6 +19,7 @@
     "displayWords",
     "properNouns",
     "displayNameLevel",
+    "partitionNamingLevel",
     "jobNameExceptions",
     "exemptions",
     "apps"
@@ -167,6 +168,10 @@
     },
     "displayNameLevel": {
       "description": "Level of the job-name and step-name findings: `warning` while the org's repositories adopt the display-name rules, then `error`.",
+      "enum": ["warning", "error"]
+    },
+    "partitionNamingLevel": {
+      "description": "Level of the test-matrix-partition finding: `warning` while repositories migrate test matrix keys to semantic `partition` slugs, then `error`.",
       "enum": ["warning", "error"]
     },
     "jobNameExceptions": {

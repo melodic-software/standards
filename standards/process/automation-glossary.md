@@ -78,15 +78,15 @@ Avoid: cron-agent, host-poller, runner-daemon.
 
 ### Lane
 
-A named autonomous workflow or pipeline role (such as `code-review`, `intake`, `work`, or `unblock`) with a stable identifier, declared permission boundary, and structured lane-outcome record.
+A named top-level CI job or autonomous workflow role (such as `code-review`, `Test Bash`, `intake`, or `unblock`) with a stable identifier, declared permission boundary, and structured outcome record.
 
 Avoid: agent-job, bot-pipeline, worker-flow.
 
 ### Leg
 
-One isolated credential attempt (`api-key`, `subscription`, or `fallback`) inside a **Lane** run that executes the agent CLI under a single secret and hands off to the next leg on a capacity stop.
+One isolated credential or execution fallback attempt (`primary`, `fallback`, `api-key`, or `subscription`) inside a **Lane** run that hands off to the next leg on a capacity stop, never used for test partitions.
 
-Avoid: auth-retry, credential-attempt, fallback-run.
+Avoid: auth-retry, credential-attempt, fallback-run, test-leg.
 
 ### Model routing catalog
 
@@ -102,9 +102,9 @@ Avoid: god-workflow, master-job, monolith-pipeline.
 
 ### Partition
 
-An independent slice of work—replacing legacy `Shard`—distributed across parallel **Capability** runs via numeric partition index and count bounds.
+A semantically named, non-overlapping slice of work (lowercase kebab-case slug or diff slice) distributed across parallel **Capability** or matrix **Lane** runs.
 
-Avoid: chunk-leg, shard, split-slot.
+Avoid: chunk-leg, matrix-shard, split-slot.
 
 ### Reconciler
 
@@ -112,11 +112,23 @@ The control-plane recovery mechanism that detects dropped, stalled, or budget-de
 
 Avoid: healer, retry-cron, watchdog.
 
+### Shard
+
+A mechanical `I/N` index slice (such as `--shard 1/4` in manual sweeps), never used as a CI matrix key for domain-grouped test **Lanes**.
+
+Avoid: domain-shard, semantic-shard, test-bucket.
+
 ### Stage
 
-A composable execution phase inside a multi-phase **Lane** pipeline (such as `code-review`, `security-review`, `merge-risk`, or `spec-verify`) that runs in parallel or sequence and emits a SHA-bound verdict.
+A workflow lifecycle phase (`intake`, `plan`, `work`, `pr`, `post-merge`, `release`, `maintenance`, `upstream`) or composable execution phase inside a multi-phase **Lane** pipeline that emits a SHA-bound verdict.
 
 Avoid: check-phase, pipeline-step, review-pass.
+
+### Suite
+
+An individual executable test file or test package mapped from changed paths by an affected-test planner and scheduled inside a **Partition**.
+
+Avoid: test-bucket, test-leg, test-shard.
 
 ### Token broker
 
