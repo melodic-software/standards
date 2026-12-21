@@ -153,6 +153,11 @@ jobs:
         with:
           path: ~/.cache/tools
           key: tools-\${{ runner.os }}-\${{ runner.arch }}-\${{ hashFiles('package-lock.json') }}
+      - name: Restore cache with format expression containing braces
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ~/.cache/format-tools
+          key: \${{ format('{0}-{1}-{2}', runner.os, runner.arch, hashFiles('package-lock.json')) }}
       - parallel:
           - name: Restore cache in parallel with arch
             uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
@@ -241,6 +246,11 @@ jobs:
         with:
           path: ~/.cache/mixed
           key: \${{ steps.plan.outputs.cache-key }}-linux
+      - name: Restore literal runner.arch between two expressions
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/between
+          key: \${{ runner.os }}-runner.arch-\${{ hashFiles('package-lock.json') }}
 `,
     ".github/actions/setup-tools/action.yml": `name: Setup Tools
 description: Composite action fixture missing runner.arch.
@@ -288,6 +298,12 @@ runs:
         rule: "cache-key-missing-arch",
         file: ".github/workflows/pr-run-checks.yml",
         line: 30,
+      },
+      {
+        level: "error",
+        rule: "cache-key-missing-arch",
+        file: ".github/workflows/pr-run-checks.yml",
+        line: 35,
       },
     ],
   );

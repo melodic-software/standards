@@ -3,7 +3,7 @@ import { isMap, isScalar, isSeq } from "yaml";
 const CACHE_RESTORE_ACTIONS = new Set(["actions/cache", "actions/cache/restore"]);
 const PURE_PASSTHROUGH_KEY =
   /^\$\{\{\s*(?:inputs\.[A-Za-z_][A-Za-z0-9_-]*|steps\.[A-Za-z_][A-Za-z0-9_-]*\.outputs\.[A-Za-z_][A-Za-z0-9_-]*|env\.[A-Za-z_][A-Za-z0-9_]*)\s*\}\}$/u;
-const RUNNER_ARCH_EXPRESSION = /\$\{\{[^}]*\brunner(?:\.arch\b|\['arch'\])[^}]*\}\}/u;
+const RUNNER_ARCH_REF = /\brunner(?:\.arch\b|\['arch'\])/u;
 
 function scalarText(node) {
   return isScalar(node) && typeof node.value === "string" ? node.value : undefined;
@@ -47,7 +47,22 @@ function isPurePassthroughKey(keyText) {
 }
 
 function hasRunnerArchExpression(keyText) {
-  return RUNNER_ARCH_EXPRESSION.test(keyText);
+  let cursor = 0;
+  while (cursor < keyText.length) {
+    const start = keyText.indexOf("${{", cursor);
+    if (start === -1) {
+      return false;
+    }
+    const end = keyText.indexOf("}}", start + 3);
+    if (end === -1) {
+      return false;
+    }
+    if (RUNNER_ARCH_REF.test(keyText.slice(start + 3, end))) {
+      return true;
+    }
+    cursor = end + 2;
+  }
+  return false;
 }
 
 function* flattenSteps(steps) {
