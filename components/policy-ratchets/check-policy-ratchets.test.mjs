@@ -351,3 +351,202 @@ test("auto-mode context-budget compares growth strictly in the violated dimensio
   assert.equal(addedLine.blockingFindings.length, 1);
   assert.match(addedLine.blockingFindings[0].message, /line budget exceeded/u);
 });
+
+test("cant-fail scanner handles Python triple-quoted strings with column-0 lines and helpers", () => {
+  const result = evaluatePolicyRatchets({
+    mode: "enforcing",
+    ratchets: { cantFailTests: "error" },
+    files: [
+      {
+        path: "tests/test_sources.py",
+        content: [
+          "def _assert_registered(result):",
+          "    assert result is not None",
+          "",
+          "class TestSources:",
+          "    def test_triple_quoted_column_zero_with_real_assertion(self) -> None:",
+          '        module_code = \'\'\'"""Synthetic module."""',
+          "",
+          "from __future__ import annotations",
+          "",
+          "def helper():",
+          "    return 1",
+          "'''",
+          "        self.assertIn('annotations', module_code)",
+          "",
+          "    def test_triple_quoted_fake_assert_only(self) -> None:",
+          "        module_code = '''",
+          "from __future__ import annotations",
+          "assert True",
+          "'''",
+          "        _ = len(module_code)",
+          "",
+          "    def test_uses_python_helper(self) -> None:",
+          "        _assert_registered('ok')",
+          "",
+        ].join("\n"),
+      },
+    ],
+  });
+
+  assert.equal(result.ok, false);
+  const cantFail = result.blockingFindings.filter((item) => item.rule === "cant-fail-test");
+  assert.equal(cantFail.length, 1, JSON.stringify(cantFail));
+  assert.match(cantFail[0].message, /test_triple_quoted_fake_assert_only.*zero assertions/u);
+});
+
+test("cant-fail scanner tracks JS nested template literals, multiline strings, and block comments", () => {
+  const result = evaluatePolicyRatchets({
+    mode: "enforcing",
+    ratchets: { cantFailTests: "error" },
+    files: [
+      {
+        path: "scripts/lock-changes.test.cjs",
+        content: [
+          'test("nested template literal with braces and quotes", (t) => {',
+          "  /* stray closing brace in block comment: } */",
+          "  const after = `${committed.replace(",
+          '    "dependencies:\\n",',
+          `    \`$&    { a/b@\${a}: {commit: sha1-\${a}, ref: a"}, c/d@\${b}: {commit: sha1-\${b}, ref: "c}\\n\`,`,
+          `  )}    # "}, 'actions/checkout@v7': {ref: 'v7', commit: 'sha1-\${NEW}', repo_id: 7}}\\n\`;`,
+          "  assert.equal(after.length > 0, true);",
+          "});",
+          'test("nested template literal missing assertions", (t) => {',
+          "  const after = `${committed.replace(",
+          '    "dependencies:\\n",',
+          '    `$& { ref: "c}\\n`,',
+          '  )} # "}}`;',
+          "  void after;",
+          "});",
+          "",
+        ].join("\n"),
+      },
+    ],
+  });
+
+  assert.equal(result.ok, false);
+  const cantFail = result.blockingFindings.filter((item) => item.rule === "cant-fail-test");
+  assert.equal(cantFail.length, 1, JSON.stringify(cantFail));
+  assert.match(cantFail[0].message, /nested template literal missing assertions.*zero assertions/u);
+});
+
+test("cant-fail scanner masks JS string literals and comments before focused-test and inert-assertion checks", () => {
+  const result = evaluatePolicyRatchets({
+    mode: "enforcing",
+    ratchets: { cantFailTests: "error" },
+    files: [
+      {
+        path: "src/repository-checks.test.ts",
+        content: [
+          'test("scanner fixture strings do not trigger false positives", () => {',
+          "  const fixtures = [",
+          "    'test(\"inert\", () => { expect(true).toBe(true); expect(x).toBe(x); });',",
+          "    'it.only(\"focused\", () => { expect(1).toBe(1); });',",
+          "  ];",
+          '  // it.only("commented", () => { expect(true).toBe(true); });',
+          "  assert.equal(fixtures.length, 2);",
+          "});",
+          'it.only("real focused test", () => {',
+          "  expect(actual).toBe(expected);",
+          "});",
+          'test("real inert test", () => {',
+          "  expect(true).toBe(true);",
+          "});",
+          "",
+        ].join("\n"),
+      },
+    ],
+  });
+
+  assert.equal(result.ok, false);
+  const cantFail = result.blockingFindings.filter((item) => item.rule === "cant-fail-test");
+  assert.equal(cantFail.length, 2, JSON.stringify(cantFail));
+  assert.ok(
+    cantFail.some((f) => /focused test modifier/u.test(f.message) && f.line === 9),
+    JSON.stringify(cantFail),
+  );
+  assert.ok(
+    cantFail.some(
+      (f) => /real inert test.*inert constant or self-comparison/u.test(f.message) && f.line === 13,
+    ),
+    JSON.stringify(cantFail),
+  );
+});
+
+test("cant-fail scanner preserves dynamic and tagged JS template literals during inert-assertion checks", () => {
+  const result = evaluatePolicyRatchets({
+    mode: "enforcing",
+    ratchets: { cantFailTests: "error" },
+    files: [
+      {
+        path: "src/dynamic-templates.test.ts",
+        content: [
+          'test("interpolated and tagged templates are dynamic", () => {',
+          `  expect(\`\${next()}\`).toBe(\`\${next()}\`);`,
+          "  expect(tag`value`).toBe(tag`value`);",
+          "  expect(getTag()`value`).toBe(getTag()`value`);",
+          `  const sample = \`\${x} it.only("f", () => { expect(true).toBe(true); })\`;`,
+          "  assert.ok(sample);",
+          "});",
+          'test("untagged constant template self-compare is still inert", () => {',
+          "  expect(`constant`).toBe(`constant`);",
+          "});",
+          "",
+        ].join("\n"),
+      },
+    ],
+  });
+
+  assert.equal(result.ok, false);
+  const cantFail = result.blockingFindings.filter((item) => item.rule === "cant-fail-test");
+  assert.equal(cantFail.length, 1, JSON.stringify(cantFail));
+  assert.match(
+    cantFail[0].message,
+    /untagged constant template self-compare is still inert.*inert constant or self-comparison/u,
+  );
+});
+
+test("cant-fail scanner excludes Python string fixtures from helper discovery", () => {
+  const result = evaluatePolicyRatchets({
+    mode: "enforcing",
+    ratchets: { cantFailTests: "error" },
+    files: [
+      {
+        path: "tests/test_helper_fixtures.py",
+        content: [
+          'FIXTURE = """',
+          "def helper():",
+          "    assert False",
+          '"""',
+          "",
+          "def helper():",
+          "    return 1",
+          "",
+          "def helper_with_string_assert():",
+          '    return """',
+          "    assert False",
+          '    """',
+          "",
+          "def test_calls_non_asserting_helper():",
+          "    helper()",
+          "",
+          "def test_calls_string_assert_helper():",
+          "    helper_with_string_assert()",
+          "",
+        ].join("\n"),
+      },
+    ],
+  });
+
+  assert.equal(result.ok, false);
+  const cantFail = result.blockingFindings.filter((item) => item.rule === "cant-fail-test");
+  assert.equal(cantFail.length, 2, JSON.stringify(cantFail));
+  assert.ok(
+    cantFail.some((f) => /test_calls_non_asserting_helper.*zero assertions/u.test(f.message)),
+    JSON.stringify(cantFail),
+  );
+  assert.ok(
+    cantFail.some((f) => /test_calls_string_assert_helper.*zero assertions/u.test(f.message)),
+    JSON.stringify(cantFail),
+  );
+});

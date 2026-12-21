@@ -209,21 +209,138 @@ function scanRunnerConfig(file, content, severity) {
   return findings;
 }
 
-function collectJsHelperNames(lines, assertionRe) {
-  const names = [];
-  for (let i = 0; i < lines.length; i += 1) {
-    const m = /^\s*(?:async\s+)?function\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*\(/u.exec(lines[i] ?? "");
-    if (!m) continue;
-    const end = Math.min(lines.length, i + 60);
-    if (assertionRe.test(lines.slice(i, end).join("\n"))) names.push(m[1]);
-  }
-  return names.length > 0 ? new RegExp(`\\b(?:${names.join("|")})\\s*\\(`, "u") : null;
+const REGEX_PRECEDER_RE = /(?:^|[([,=:!?&|;{}~+-]|\b(?:return|throw|case))\s*$/u;
+const PY_DEFINITION_RE = /^\s*(?:async\s+def|def|class)\s/u;
+const NON_TAG_KEYWORDS = new Set([
+  "await",
+  "case",
+  "default",
+  "delete",
+  "do",
+  "else",
+  "export",
+  "in",
+  "instanceof",
+  "new",
+  "of",
+  "return",
+  "throw",
+  "typeof",
+  "void",
+  "yield",
+]);
+
+function escapeRegexLiteral(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 }
 
-function maskQuotesForBraces(line) {
-  return line.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`/gu, (m) =>
-    " ".repeat(m.length),
-  );
+function hashText(text) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i += 1) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(36);
+}
+
+function readQuotedLiteral(line, openIndex, quote) {
+  let buf = "";
+  for (let col = openIndex + 1; col < line.length; col += 1) {
+    const ch = line[col] ?? "";
+    if (ch === "\\" && col + 1 < line.length) {
+      col += 1;
+      buf += ch + (line[col] ?? "");
+    } else if (ch === quote) {
+      return { placeholder: `__str_${hashText(buf)}__`, endIndex: col };
+    } else {
+      buf += ch;
+    }
+  }
+  return { placeholder: "", endIndex: line.length - 1 };
+}
+
+function isTaggedTemplate(line, openIndex) {
+  const before = line.slice(0, openIndex).trimEnd();
+  if (before.endsWith(")") || before.endsWith("]")) return true;
+  const id = /([A-Za-z_$][A-Za-z0-9_$]*)$/u.exec(before);
+  return id !== null && !NON_TAG_KEYWORDS.has(id[1] ?? "");
+}
+
+function readTemplateLiteral(line, openIndex, tagged) {
+  let buf = "";
+  let hasInterpolation = false;
+  let exprDepth = 0;
+  let innerQuote = "";
+  for (let col = openIndex + 1; col < line.length; col += 1) {
+    const ch = line[col] ?? "";
+    if (exprDepth > 0) {
+      if (innerQuote === "") {
+        if (ch === "'" || ch === '"' || ch === "`") innerQuote = ch;
+        else if (ch === "{") exprDepth += 1;
+        else if (ch === "}") exprDepth -= 1;
+      } else if (ch === "\\" && col + 1 < line.length) {
+        col += 1;
+      } else if (ch === innerQuote) {
+        innerQuote = "";
+      }
+      continue;
+    }
+    if (ch === "\\" && col + 1 < line.length) {
+      col += 1;
+      buf += ch + (line[col] ?? "");
+    } else if (ch === "$" && line[col + 1] === "{") {
+      hasInterpolation = true;
+      exprDepth = 1;
+      col += 1;
+    } else if (ch === "`") {
+      const placeholder =
+        tagged || hasInterpolation ? ` __tpl_${openIndex}__` : `__str_${hashText(buf)}__`;
+      return { placeholder, endIndex: col };
+    } else {
+      buf += ch;
+    }
+  }
+  return { placeholder: "", endIndex: line.length - 1 };
+}
+
+function maskJsLiterals(line) {
+  let out = "";
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i] ?? "";
+    const next = line[i + 1] ?? "";
+    if (ch === "/" && next === "/") break;
+    if (ch === "`") {
+      const lit = readTemplateLiteral(line, i, isTaggedTemplate(line, i));
+      out += lit.placeholder;
+      i = lit.endIndex;
+    } else if (ch === "'" || ch === '"') {
+      const lit = readQuotedLiteral(line, i, ch);
+      out += lit.placeholder;
+      i = lit.endIndex;
+    } else {
+      out += ch;
+    }
+  }
+  return out;
+}
+
+function skipJsRegexLiteral(line, startCol) {
+  let inClass = false;
+  for (let col = startCol + 1; col < line.length; col += 1) {
+    const ch = line[col] ?? "";
+    if (ch === "\\" && col + 1 < line.length) {
+      col += 1;
+      continue;
+    }
+    if (ch === "[") inClass = true;
+    else if (ch === "]") inClass = false;
+    else if (ch === "/" && !inClass) return col;
+  }
+  return startCol;
+}
+
+function isRegexStart(line, slashCol) {
+  return REGEX_PRECEDER_RE.test(line.slice(0, slashCol));
 }
 
 function matchesWordAt(text, col, word) {
@@ -241,24 +358,72 @@ function resetCallbackArgState(state) {
   state.sawFunctionParamsClose = false;
 }
 
-function stepJsFnParamParen(ch, state) {
-  if (!state.sawFunction || state.preBodyBraceDepth !== 0) return;
-  if (ch === "(") {
-    state.fnParenDepth += 1;
-    state.sawFnParen = true;
-  } else if (ch === ")" && state.fnParenDepth > 0) {
-    state.fnParenDepth -= 1;
-    if (state.fnParenDepth === 0 && state.sawFnParen) state.sawFunctionParamsClose = true;
+function stepInsideQuoteComment(line, col, state) {
+  const ch = line[col] ?? "";
+  const next = line[col + 1] ?? "";
+  if (state.inBlockComment) {
+    if (ch === "*" && next === "/") {
+      state.inBlockComment = false;
+      return col + 1;
+    }
+    return col;
   }
+  if (state.quote !== "") {
+    const isJsMode = state.mode === "js-callback" || state.mode === "js-function";
+    if (state.quote === "`") {
+      if (isJsMode) {
+        if (ch === "\\" && col + 1 < line.length) return col + 1;
+        if (ch === "$" && next === "{") {
+          state.templateExprDepths.push(0);
+          state.quote = "";
+          return col + 1;
+        }
+      }
+      if (ch === "`") state.quote = "";
+      return col;
+    }
+    if (ch === "\\" && col + 1 < line.length) return col + 1;
+    if (ch === state.quote) state.quote = "";
+    return col;
+  }
+  return null;
+}
+
+function stepJsPreBodyParen(ch, state) {
+  if (ch === "(") {
+    state.callParenDepth += 1;
+    state.sawCallParen = true;
+    if (state.sawFunction && state.preBodyBraceDepth === 0) {
+      state.fnParenDepth += 1;
+      state.sawFnParen = true;
+    }
+    return true;
+  }
+  if (ch === ")") {
+    if (state.callParenDepth > 0) state.callParenDepth -= 1;
+    if (state.sawFunction && state.preBodyBraceDepth === 0) {
+      if (state.fnParenDepth > 0) state.fnParenDepth -= 1;
+      if (state.fnParenDepth === 0 && state.sawFnParen) state.sawFunctionParamsClose = true;
+    }
+    if (state.mode === "js-callback" && state.sawCallParen && state.callParenDepth === 0) {
+      state.callClosedWithoutBody = true;
+    }
+    return true;
+  }
+  return false;
 }
 
 function stepJsPreBodyBrace(ch, state) {
   if (ch === "{") {
-    const isBody =
-      state.preBodyBraceDepth === 0 && (state.sawArrow || state.sawFunctionParamsClose);
-    if (isBody) {
-      state.opened = true;
+    const readyForCallbackBody =
+      state.mode === "js-callback" &&
+      state.preBodyBraceDepth === 0 &&
+      (state.sawArrow || state.sawFunctionParamsClose);
+    const readyForFunctionBody =
+      state.mode === "js-function" && state.sawCallParen && state.callParenDepth === 0;
+    if (readyForCallbackBody || readyForFunctionBody) {
       state.depth = 1;
+      state.foundOpen = true;
     } else {
       state.preBodyBraceDepth += 1;
     }
@@ -267,95 +432,348 @@ function stepJsPreBodyBrace(ch, state) {
   }
 }
 
-function stepJsPreBodyChar(masked, col, state) {
-  const ch = masked[col] ?? "";
-  if (state.preBodyBraceDepth === 0) {
+function stepJsPreBodyChar(line, col, state) {
+  const ch = line[col] ?? "";
+  if (stepJsPreBodyParen(ch, state)) return col;
+  if (state.mode === "js-callback" && state.preBodyBraceDepth === 0) {
     if (ch === ",") {
       resetCallbackArgState(state);
       return col;
     }
-    if (ch === "=" && masked[col + 1] === ">") {
+    if (ch === "=" && line[col + 1] === ">") {
       state.sawArrow = true;
       return col + 1;
     }
-    if (matchesWordAt(masked, col, "function")) {
+    if (matchesWordAt(line, col, "function")) {
       resetCallbackArgState(state);
       state.sawFunction = true;
       return col + "function".length - 1;
     }
   }
-  stepJsFnParamParen(ch, state);
   stepJsPreBodyBrace(ch, state);
   return col;
 }
 
-function stepBraceLine(masked, state, jsCallback) {
-  for (let col = 0; col < masked.length; col += 1) {
-    if (!state.opened && jsCallback) {
-      col = stepJsPreBodyChar(masked, col, state);
-      continue;
-    }
-    const ch = masked[col] ?? "";
-    if (ch === "{") {
-      state.depth += 1;
-      state.opened = true;
-    } else if (ch === "}" && state.opened) {
-      state.depth -= 1;
-      if (state.depth === 0) return true;
+function stepTemplateExprBrace(ch, state) {
+  const topIdx = state.templateExprDepths.length - 1;
+  if (ch === "{") {
+    state.templateExprDepths[topIdx] += 1;
+  } else if (ch === "}") {
+    if (state.templateExprDepths[topIdx] === 0) {
+      state.templateExprDepths.pop();
+      state.quote = "`";
+    } else {
+      state.templateExprDepths[topIdx] -= 1;
     }
   }
-  return false;
 }
 
-function extractSimpleBraceBlock(lines, startIndex, jsCallback = false) {
+function stepCodeChar(line, col, state) {
+  const ch = line[col] ?? "";
+  const next = line[col + 1] ?? "";
+  const isJsMode = state.mode === "js-callback" || state.mode === "js-function";
+  if (ch === "/" && next === "/") return line.length;
+  if (ch === "/" && next === "*") {
+    state.inBlockComment = true;
+    return col + 1;
+  }
+  if (ch === "'" || ch === '"' || ch === "`") {
+    state.quote = ch;
+    return col;
+  }
+  if (isJsMode && ch === "/" && isRegexStart(line, col)) {
+    return skipJsRegexLiteral(line, col);
+  }
+  if (state.templateExprDepths.length > 0) {
+    stepTemplateExprBrace(ch, state);
+    return col;
+  }
+  if (!state.foundOpen && isJsMode) {
+    return stepJsPreBodyChar(line, col, state);
+  }
+  if (ch === "{") {
+    state.depth += 1;
+    state.foundOpen = true;
+  } else if (ch === "}" && state.foundOpen) {
+    state.depth -= 1;
+  }
+  return col;
+}
+
+function advanceBlockState(line, state) {
+  for (let col = 0; col < line.length; col += 1) {
+    const stepped = stepInsideQuoteComment(line, col, state);
+    if (stepped !== null) {
+      col = stepped;
+      continue;
+    }
+    col = stepCodeChar(line, col, state);
+    if (state.callClosedWithoutBody) return "closed";
+    if (state.foundOpen && state.depth <= 0) return "done";
+  }
+  return "continue";
+}
+
+function extractBraceBlock(lines, startIndex, maxLines = 240, mode = "default") {
   const state = {
+    quote: "",
+    inBlockComment: false,
+    templateExprDepths: [],
     depth: 0,
-    opened: false,
+    foundOpen: false,
+    mode,
     preBodyBraceDepth: 0,
+    callParenDepth: 0,
+    sawCallParen: false,
     sawArrow: false,
     sawFunction: false,
     fnParenDepth: 0,
     sawFnParen: false,
     sawFunctionParamsClose: false,
+    callClosedWithoutBody: false,
   };
-  const collected = [];
-  const limit = Math.min(lines.length, startIndex + 240);
-  for (let i = startIndex; i < limit; i += 1) {
-    const line = lines[i] ?? "";
-    collected.push(line);
-    const masked = maskQuotesForBraces(line).replace(/\/\/.*$/u, "");
-    if (stepBraceLine(masked, state, jsCallback)) return { lines: collected, endIndex: i };
+  const bodyLines = [];
+  const lastIndex = Math.min(lines.length - 1, startIndex + maxLines);
+  for (let row = startIndex; row <= lastIndex; row += 1) {
+    const line = lines[row] ?? "";
+    bodyLines.push(line);
+    const status = advanceBlockState(line, state);
+    if (status === "closed") return null;
+    if (status === "done") return { lines: bodyLines, endIndex: row };
   }
   return null;
 }
 
-function extractSimplePythonBlock(lines, startIndex, baseIndent) {
-  let bodyStart = startIndex + 1;
-  if (!/:\s*(?:#.*)?$/u.test(lines[startIndex] ?? "")) {
-    while (bodyStart < lines.length && !/:\s*(?:#.*)?$/u.test(lines[bodyStart] ?? "")) {
-      bodyStart += 1;
+function collectJsHelperNames(lines, assertionRe) {
+  const names = [];
+  for (let i = 0; i < lines.length; i += 1) {
+    const m = /^\s*(?:async\s+)?function\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*\(/u.exec(lines[i] ?? "");
+    if (!m) continue;
+    const block = extractBraceBlock(lines, i, 120, "js-function");
+    if (block && assertionRe.test(block.lines.map(maskJsLiterals).join("\n"))) {
+      names.push(escapeRegexLiteral(m[1] ?? ""));
     }
-    bodyStart += 1;
   }
-  const collected = [];
-  let i = bodyStart;
-  for (; i < lines.length; i += 1) {
-    const line = lines[i] ?? "";
-    if (line.trim() === "") {
-      collected.push(line);
-      continue;
-    }
-    const indent = line.length - line.trimStart().length;
-    if (indent <= baseIndent) break;
-    collected.push(line);
-  }
-  return { lines: collected, endIndex: Math.max(startIndex, i - 1) };
+  return names.length > 0 ? new RegExp(`\\b(?:${names.join("|")})\\s*\\(`, "u") : null;
 }
 
-function isInertAssertionLine(raw, profile) {
+function isPythonFormattedString(line, col) {
+  const prefix = /(?:^|\W)([A-Za-z]{1,2})$/u.exec(line.slice(Math.max(0, col - 3), col));
+  return /^(?:f|t|rf|fr|rt|tr)$/iu.test(prefix?.[1] ?? "");
+}
+
+function blankTextRanges(line, text, end) {
+  if (text.length === 0) return line.slice(0, end);
+  let out = "";
+  let at = 0;
+  for (let k = 0; k < text.length && at < end; k += 2) {
+    const from = Math.min(text[k] ?? 0, end);
+    const to = Math.min(text[k + 1] ?? 0, end);
+    out += line.slice(at, from) + " ".repeat(Math.max(0, to - from));
+    at = Math.max(at, to);
+  }
+  return out + line.slice(at, end);
+}
+
+function stepPythonStringChar(line, col, state) {
+  const ch = line[col] ?? "";
+  if (state.formatted && ch === "{") {
+    if (line[col + 1] === "{" && !state.fields.at(-1)?.spec) return col + 1;
+    state.fields.push({ quote: state.quote, depth: state.depth, spec: false });
+    state.quote = "";
+    state.text.push(state.textFrom, col + 1);
+    return col;
+  }
+  if (ch === "}" && state.fields.at(-1)?.spec) {
+    state.fields.pop();
+    return col;
+  }
+  if (!line.startsWith(state.quote, col)) return col;
+  const endCol = col + state.quote.length - 1;
+  state.quote = "";
+  state.text.push(state.textFrom, endCol + 1);
+  return endCol;
+}
+
+function stepPythonCodeChar(line, col, state) {
+  const ch = line[col] ?? "";
+  if (ch === "#") {
+    state.codeEnd = col;
+    return line.length;
+  }
+  if (ch === "'" || ch === '"') {
+    state.quote = line.startsWith(ch.repeat(3), col) ? ch.repeat(3) : ch;
+    state.formatted = isPythonFormattedString(line, col);
+    state.textFrom = col;
+    return col + state.quote.length - 1;
+  }
+  if (ch === ":" && state.fields.at(-1)?.depth === state.depth) {
+    const field = state.fields.at(-1);
+    if (field) field.spec = true;
+    state.quote = field?.quote ?? "";
+    state.formatted = true;
+    state.textFrom = col;
+    return col;
+  }
+  if (ch === "}" && state.fields.at(-1)?.depth === state.depth) {
+    state.quote = state.fields.pop()?.quote ?? "";
+    state.formatted = true;
+    state.textFrom = col;
+    return col;
+  }
+  if (ch === "(" || ch === "[" || ch === "{") state.depth += 1;
+  else if (ch === ")" || ch === "]" || ch === "}") state.depth -= 1;
+  return col;
+}
+
+function stepPythonLine(line, state) {
+  let joinsNextLine = false;
+  state.codeEnd = line.length;
+  state.text = [];
+  state.textFrom = state.quote === "" ? -1 : 0;
+  for (let col = 0; col < line.length; col += 1) {
+    const ch = line[col] ?? "";
+    const next = line[col + 1];
+    const beforeBrace = state.formatted && (next === "{" || next === "}");
+    if (ch === "\\" && !(state.quote !== "" && beforeBrace)) {
+      joinsNextLine = col === line.length - 1;
+      col += 1;
+    } else if (state.quote === "") {
+      col = stepPythonCodeChar(line, col, state);
+    } else {
+      col = stepPythonStringChar(line, col, state);
+    }
+  }
+  if (state.quote !== "") state.text.push(state.textFrom, line.length);
+  return joinsNextLine;
+}
+
+function readPythonLayout(lines) {
+  const unbalanced = { lines, continued: [], code: [], comment: [] };
+  const continued = [];
+  const code = [];
+  const comment = [];
+  const state = {
+    fields: [],
+    depth: 0,
+    quote: "",
+    formatted: false,
+    text: [],
+    textFrom: -1,
+    codeEnd: 0,
+  };
+  for (const line of lines) {
+    const isContinued = state.quote !== "" || state.depth > 0 || state.fields.length > 0;
+    if (isContinued && state.quote === "" && PY_DEFINITION_RE.test(line)) return unbalanced;
+    continued.push(isContinued);
+    const joinsNextLine = stepPythonLine(line, state);
+    if (state.quote.length === 1 && !joinsNextLine) return unbalanced;
+    code.push(blankTextRanges(line, state.text, state.codeEnd));
+    comment.push(line.slice(state.codeEnd));
+  }
+  return state.quote === "" && state.depth === 0 && state.fields.length === 0
+    ? { lines, continued, code, comment }
+    : unbalanced;
+}
+
+function extractIndentedPythonBlock(layout, startIndex, defIndent) {
+  const embedded = layout.continued[startIndex] ?? false;
+  const isContinued = (row) => !embedded && (layout.continued[row] ?? false);
+  let bodyIndex = startIndex + 1;
+  while (isContinued(bodyIndex)) bodyIndex += 1;
+  const bodyLines = [];
+  const comments = [];
+  let pastDedent = false;
+  for (let row = bodyIndex; row < layout.lines.length; row += 1) {
+    const line = layout.lines[row] ?? "";
+    const trimmed = line.trim();
+    const isCarried = isContinued(row);
+    if (trimmed !== "" && !trimmed.startsWith("#")) {
+      const indent = line.length - line.trimStart().length;
+      if (indent <= defIndent) {
+        if (!isCarried) break;
+        pastDedent = true;
+      }
+    }
+    const asCode = pastDedent && isCarried;
+    bodyLines.push(asCode ? (layout.code[row] ?? "") : line);
+    if (asCode) comments.push(layout.comment[row] ?? "");
+  }
+  return {
+    lines: bodyLines,
+    comments,
+    bodyIndex,
+    endIndex: Math.max(startIndex, bodyIndex + bodyLines.length - 1),
+  };
+}
+
+function firstAtMost(values) {
+  let size = 1;
+  while (size < values.length) size *= 2;
+  const tree = new Float64Array(2 * size).fill(Number.POSITIVE_INFINITY);
+  values.forEach((value, row) => {
+    tree[size + row] = value;
+  });
+  for (let node = size - 1; node > 0; node -= 1) {
+    tree[node] = Math.min(tree[2 * node] ?? 0, tree[2 * node + 1] ?? 0);
+  }
+  const find = (node, lo, hi, query) => {
+    if (hi <= query.from || (tree[node] ?? 0) > query.limit) return values.length;
+    if (hi - lo === 1) return lo;
+    const mid = (lo + hi) / 2;
+    const left = find(2 * node, lo, mid, query);
+    return left < values.length ? left : find(2 * node + 1, mid, hi, query);
+  };
+  return (from, limit) => find(1, 0, size, { from, limit });
+}
+
+function blockAssertionReader(layout, assertionRe) {
+  const rows = layout.lines.length;
+  const continued = [];
+  const statementIndents = [];
+  const codeAsserts = new Int32Array(rows + 1);
+  for (let row = 0; row < rows; row += 1) {
+    const line = layout.lines[row] ?? "";
+    const trimmed = line.trim();
+    const isContinued = layout.continued[row] ?? false;
+    const indent =
+      trimmed !== "" && !trimmed.startsWith("#")
+        ? line.length - line.trimStart().length
+        : Number.POSITIVE_INFINITY;
+    const codeLine = layout.code[row] ?? line;
+    continued.push(isContinued);
+    statementIndents.push(isContinued ? Number.POSITIVE_INFINITY : indent);
+    codeAsserts[row + 1] = (codeAsserts[row] ?? 0) + (assertionRe.test(codeLine) ? 1 : 0);
+  }
+  const statementRow = firstAtMost(statementIndents);
+  const anyIn = (counts, from, to) => to > from && (counts[to] ?? 0) > (counts[from] ?? 0);
+  return (startIndex, defIndent) => {
+    let bodyIndex = startIndex + 1;
+    while (continued[bodyIndex]) bodyIndex += 1;
+    const end = statementRow(bodyIndex, defIndent);
+    return anyIn(codeAsserts, bodyIndex, end);
+  };
+}
+
+function collectPythonHelperNames(layout, assertionRe) {
+  const names = [];
+  const blockAsserts = blockAssertionReader(layout, assertionRe);
+  for (let i = 0; i < layout.lines.length; i += 1) {
+    if (layout.continued[i]) continue;
+    const codeLine = layout.code[i] ?? layout.lines[i] ?? "";
+    const m = /^(\s*)(?:async\s+)?def\s+(?!test_)([A-Za-z_][A-Za-z0-9_]*)\s*\(/u.exec(codeLine);
+    if (!m) continue;
+    if (blockAsserts(i, (m[1] ?? "").length)) {
+      names.push(escapeRegexLiteral(m[2] ?? ""));
+    }
+  }
+  return names.length > 0 ? new RegExp(`\\b(?:${names.join("|")})\\s*\\(`, "u") : null;
+}
+
+function isInertAssertionLine(text, profile) {
   return (
-    SHARED_SELF_COMPARE_RES.some((re) => re.test(raw)) ||
-    profile.trivialRes.some((re) => re.test(raw))
+    SHARED_SELF_COMPARE_RES.some((re) => re.test(text)) ||
+    profile.trivialRes.some((re) => re.test(text))
   );
 }
 
@@ -366,6 +784,7 @@ function evaluateTestBlock({
   profile,
   helperRe,
   lineNo,
+  bodyLine,
   name,
   bodyLines,
 }) {
@@ -374,21 +793,22 @@ function evaluateTestBlock({
   const findings = [];
   let totalAssertions = 0;
   let mockAssertions = 0;
+  const bodyStartLine = bodyLine ?? lineNo;
   for (let idx = 0; idx < bodyLines.length; idx += 1) {
     const raw = bodyLines[idx] ?? "";
-    const text = language === "js-ts" ? maskQuotesForBraces(raw) : raw;
+    const text = language === "js-ts" ? maskJsLiterals(raw) : raw;
     if (profile.mockOnlyRe.test(text)) {
       mockAssertions += 1;
       totalAssertions += 1;
     } else if (profile.assertionRe.test(text) || helperRe?.test(text)) {
       totalAssertions += 1;
     }
-    if (isInertAssertionLine(raw, profile)) {
+    if (!EXEMPTION_RE.test(raw) && isInertAssertionLine(text, profile)) {
       findings.push({
         rule: "cant-fail-test",
         severity,
         file,
-        line: lineNo + idx,
+        line: bodyStartLine + idx,
         actual: 1,
         name,
         kind: "inert-assertion",
@@ -442,7 +862,7 @@ function scanJsCantFailFile(normalized, lines, severity, findings) {
     const line = lines[i] ?? "";
     if (
       !EXEMPTION_RE.test(line) &&
-      /\b(?:it|test|describe)\.only\s*\(|\bf(?:it|describe)\s*\(/u.test(line)
+      /\b(?:it|test|describe)\.only\s*\(|\bf(?:it|describe)\s*\(/u.test(maskJsLiterals(line))
     ) {
       findings.push({
         rule: "cant-fail-test",
@@ -458,7 +878,7 @@ function scanJsCantFailFile(normalized, lines, severity, findings) {
     }
     const testName = matchJsTestHeader(lines, i, profile.headerRe);
     if (testName === null) continue;
-    const block = extractSimpleBraceBlock(lines, i, true);
+    const block = extractBraceBlock(lines, i, 240, "js-callback");
     if (!block) continue;
     findings.push(
       ...evaluateTestBlock({
@@ -477,18 +897,26 @@ function scanJsCantFailFile(normalized, lines, severity, findings) {
 
 function scanPythonCantFailFile(normalized, lines, severity, findings) {
   const profile = CANT_FAIL_PROFILES.python;
+  const layout = readPythonLayout(lines);
+  const helperRe = collectPythonHelperNames(layout, profile.assertionRe);
   for (let i = 0; i < lines.length; i += 1) {
     const m = profile.headerRe.exec(lines[i] ?? "");
     if (!m) continue;
-    const block = extractSimplePythonBlock(lines, i, (m[1] ?? "").length);
+    const block = extractIndentedPythonBlock(layout, i, (m[1] ?? "").length);
+    const parameterLines = lines.slice(i + 1, block.bodyIndex);
+    if (EXEMPTION_RE.test([...parameterLines, ...block.comments].join("\n"))) {
+      i = block.endIndex;
+      continue;
+    }
     findings.push(
       ...evaluateTestBlock({
         file: normalized,
         severity,
         language: "python",
         profile,
-        helperRe: null,
+        helperRe,
         lineNo: i + 1,
+        bodyLine: block.bodyIndex + 1,
         name: m[2] ?? "test",
         bodyLines: block.lines,
       }),
@@ -502,7 +930,7 @@ function scanGoCantFailFile(normalized, lines, severity, findings) {
   for (let i = 0; i < lines.length; i += 1) {
     const m = profile.headerRe.exec(lines[i] ?? "");
     if (!m) continue;
-    const block = extractSimpleBraceBlock(lines, i);
+    const block = extractBraceBlock(lines, i, 240, "default");
     if (!block) continue;
     findings.push(
       ...evaluateTestBlock({
