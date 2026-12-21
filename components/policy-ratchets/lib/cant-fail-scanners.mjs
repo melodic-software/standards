@@ -226,24 +226,105 @@ function maskQuotesForBraces(line) {
   );
 }
 
-function extractSimpleBraceBlock(lines, startIndex) {
-  let depth = 0;
-  let opened = false;
+function matchesWordAt(text, col, word) {
+  if (!text.startsWith(word, col)) return false;
+  const prev = col > 0 ? (text[col - 1] ?? "") : "";
+  const next = text[col + word.length] ?? "";
+  return !/[A-Za-z0-9_$]/u.test(prev) && !/[A-Za-z0-9_$]/u.test(next);
+}
+
+function resetCallbackArgState(state) {
+  state.sawArrow = false;
+  state.sawFunction = false;
+  state.fnParenDepth = 0;
+  state.sawFnParen = false;
+  state.sawFunctionParamsClose = false;
+}
+
+function stepJsFnParamParen(ch, state) {
+  if (!state.sawFunction || state.preBodyBraceDepth !== 0) return;
+  if (ch === "(") {
+    state.fnParenDepth += 1;
+    state.sawFnParen = true;
+  } else if (ch === ")" && state.fnParenDepth > 0) {
+    state.fnParenDepth -= 1;
+    if (state.fnParenDepth === 0 && state.sawFnParen) state.sawFunctionParamsClose = true;
+  }
+}
+
+function stepJsPreBodyBrace(ch, state) {
+  if (ch === "{") {
+    const isBody =
+      state.preBodyBraceDepth === 0 && (state.sawArrow || state.sawFunctionParamsClose);
+    if (isBody) {
+      state.opened = true;
+      state.depth = 1;
+    } else {
+      state.preBodyBraceDepth += 1;
+    }
+  } else if (ch === "}" && state.preBodyBraceDepth > 0) {
+    state.preBodyBraceDepth -= 1;
+  }
+}
+
+function stepJsPreBodyChar(masked, col, state) {
+  const ch = masked[col] ?? "";
+  if (state.preBodyBraceDepth === 0) {
+    if (ch === ",") {
+      resetCallbackArgState(state);
+      return col;
+    }
+    if (ch === "=" && masked[col + 1] === ">") {
+      state.sawArrow = true;
+      return col + 1;
+    }
+    if (matchesWordAt(masked, col, "function")) {
+      resetCallbackArgState(state);
+      state.sawFunction = true;
+      return col + "function".length - 1;
+    }
+  }
+  stepJsFnParamParen(ch, state);
+  stepJsPreBodyBrace(ch, state);
+  return col;
+}
+
+function stepBraceLine(masked, state, jsCallback) {
+  for (let col = 0; col < masked.length; col += 1) {
+    if (!state.opened && jsCallback) {
+      col = stepJsPreBodyChar(masked, col, state);
+      continue;
+    }
+    const ch = masked[col] ?? "";
+    if (ch === "{") {
+      state.depth += 1;
+      state.opened = true;
+    } else if (ch === "}" && state.opened) {
+      state.depth -= 1;
+      if (state.depth === 0) return true;
+    }
+  }
+  return false;
+}
+
+function extractSimpleBraceBlock(lines, startIndex, jsCallback = false) {
+  const state = {
+    depth: 0,
+    opened: false,
+    preBodyBraceDepth: 0,
+    sawArrow: false,
+    sawFunction: false,
+    fnParenDepth: 0,
+    sawFnParen: false,
+    sawFunctionParamsClose: false,
+  };
   const collected = [];
   const limit = Math.min(lines.length, startIndex + 240);
   for (let i = startIndex; i < limit; i += 1) {
     const line = lines[i] ?? "";
     collected.push(line);
     const masked = maskQuotesForBraces(line).replace(/\/\/.*$/u, "");
-    for (const ch of masked) {
-      if (ch === "{") {
-        depth += 1;
-        opened = true;
-      } else if (ch === "}" && opened) {
-        depth -= 1;
-        if (depth === 0) return { lines: collected, endIndex: i };
-      }
-    }
+    if (stepBraceLine(masked, state, jsCallback)) return { lines: collected, endIndex: i };
   }
   return null;
 }
@@ -271,6 +352,13 @@ function extractSimplePythonBlock(lines, startIndex, baseIndent) {
   return { lines: collected, endIndex: Math.max(startIndex, i - 1) };
 }
 
+function isInertAssertionLine(raw, profile) {
+  return (
+    SHARED_SELF_COMPARE_RES.some((re) => re.test(raw)) ||
+    profile.trivialRes.some((re) => re.test(raw))
+  );
+}
+
 function evaluateTestBlock({
   file,
   severity,
@@ -288,16 +376,14 @@ function evaluateTestBlock({
   let mockAssertions = 0;
   for (let idx = 0; idx < bodyLines.length; idx += 1) {
     const raw = bodyLines[idx] ?? "";
-    if (profile.mockOnlyRe.test(raw)) {
+    const text = language === "js-ts" ? maskQuotesForBraces(raw) : raw;
+    if (profile.mockOnlyRe.test(text)) {
       mockAssertions += 1;
       totalAssertions += 1;
-    } else if (profile.assertionRe.test(raw) || helperRe?.test(raw)) {
+    } else if (profile.assertionRe.test(text) || helperRe?.test(text)) {
       totalAssertions += 1;
     }
-    if (
-      SHARED_SELF_COMPARE_RES.some((re) => re.test(raw)) ||
-      profile.trivialRes.some((re) => re.test(raw))
-    ) {
+    if (isInertAssertionLine(raw, profile)) {
       findings.push({
         rule: "cant-fail-test",
         severity,
@@ -339,6 +425,16 @@ function evaluateTestBlock({
   return findings;
 }
 
+function matchJsTestHeader(lines, i, headerRe) {
+  const sameLine = headerRe.exec(lines[i] ?? "");
+  if (sameLine) return sameLine[2] ?? "anonymous";
+  if (/^\s*(?:test|it)(?:\.(?:skip|only|concurrent))?\s*\(\s*$/u.test(lines[i] ?? "")) {
+    const nextLine = /^\s*(['"`])(.+?)\1\s*,/u.exec(lines[i + 1] ?? "");
+    if (nextLine) return nextLine[2] ?? "anonymous";
+  }
+  return null;
+}
+
 function scanJsCantFailFile(normalized, lines, severity, findings) {
   const profile = CANT_FAIL_PROFILES["js-ts"];
   const helperRe = collectJsHelperNames(lines, profile.assertionRe);
@@ -360,9 +456,9 @@ function scanJsCantFailFile(normalized, lines, severity, findings) {
         message: "focused test modifier (`.only` / `fit` / `fdescribe`) committed in suite",
       });
     }
-    const m = profile.headerRe.exec(line);
-    if (!m) continue;
-    const block = extractSimpleBraceBlock(lines, i);
+    const testName = matchJsTestHeader(lines, i, profile.headerRe);
+    if (testName === null) continue;
+    const block = extractSimpleBraceBlock(lines, i, true);
     if (!block) continue;
     findings.push(
       ...evaluateTestBlock({
@@ -372,7 +468,7 @@ function scanJsCantFailFile(normalized, lines, severity, findings) {
         profile,
         helperRe,
         lineNo: i + 1,
-        name: m[2] ?? "anonymous",
+        name: testName,
         bodyLines: block.lines,
       }),
     );

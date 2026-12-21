@@ -117,6 +117,13 @@ export function classifyMonotonicFindings({ items, baseItems, mode, buckets }) {
   }
 }
 
+function budgetFindingGrew(item, base) {
+  if (typeof item.maxLines === "number") {
+    return (item.actualLines ?? 0) > (base?.lines ?? 0);
+  }
+  return item.actualBytes > (base?.bytes ?? 0);
+}
+
 export function classifyDirectFindings({
   bidiFindings,
   budgetFindings,
@@ -133,11 +140,9 @@ export function classifyDirectFindings({
   }
   for (const item of budgetFindings) {
     const base = baseBudgetByFile?.get(item.file);
-    const grewBytes = item.actualBytes > (base?.bytes ?? 0);
-    const grewLines = typeof item.actualLines === "number" && item.actualLines > (base?.lines ?? 0);
     const isBlocking =
       mode === "enforcing" ||
-      (mode === "auto" && baseBudgetByFile !== null && (grewBytes || grewLines));
+      (mode === "auto" && baseBudgetByFile !== null && budgetFindingGrew(item, base));
     if (isBlocking) {
       buckets.blockingFindings.push(item);
     } else {
@@ -176,6 +181,17 @@ function collectMonotonicPairs(files, baseFiles, ratchets) {
   ];
 }
 
+function buildBaseBudgetByFile(baseFindings) {
+  const byFile = new Map();
+  for (const item of baseFindings) {
+    const prev = byFile.get(item.file) ?? { bytes: 0, lines: 0 };
+    if (typeof item.maxBytes === "number") prev.bytes = Math.max(prev.bytes, item.actualBytes);
+    if (typeof item.maxLines === "number") prev.lines = Math.max(prev.lines, item.actualLines ?? 0);
+    byFile.set(item.file, prev);
+  }
+  return byFile;
+}
+
 export function evaluatePolicyRatchets(input) {
   const ratchets = resolvePolicyRatchetSettings(input.ratchets);
   const mode =
@@ -190,10 +206,8 @@ export function evaluatePolicyRatchets(input) {
   const baseFiles = Array.isArray(input.baseFiles) ? input.baseFiles : null;
   const bidiFiles = input.bidiFiles ?? input.files;
   const baseBudgetByFile = baseFiles
-    ? new Map(
-        evaluateContextBudgets(baseFiles, ratchets.contextBudgetsKb, ratchets.contextBudgets).map(
-          (item) => [item.file, { bytes: item.actualBytes, lines: item.actualLines ?? 0 }],
-        ),
+    ? buildBaseBudgetByFile(
+        evaluateContextBudgets(baseFiles, ratchets.contextBudgetsKb, ratchets.contextBudgets),
       )
     : null;
 

@@ -274,3 +274,80 @@ test("CLI supports --root, --config, --mode, --files, --changed, and --json", ()
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("cant-fail scanner parses Playwright destructured callback params and function-expression callbacks", () => {
+  const result = evaluatePolicyRatchets({
+    mode: "enforcing",
+    ratchets: { cantFailTests: "error" },
+    files: [
+      {
+        path: "e2e/login.spec.ts",
+        content: [
+          'test("logs in", async ({ page }) => {',
+          '  await page.goto("/login");',
+          "  await expect(page).toHaveTitle(/Dashboard/);",
+          "});",
+          "test(",
+          '  "logs in with destructured fixture",',
+          '  { tag: "@smoke" },',
+          "  async ({",
+          "    page,",
+          "    context,",
+          "  }) => {",
+          '    await page.goto("/login");',
+          "    await expect(page).toHaveTitle(/Dashboard/);",
+          "    assert.ok(context);",
+          "  },",
+          ");",
+          'test("function callback with destructured arg", async function ({ page }) {',
+          "  await expect(page).toBeVisible();",
+          "});",
+          'test("destructured callback missing assertions", async ({ page }) => {',
+          '  await page.goto("/noop");',
+          "});",
+          "",
+        ].join("\n"),
+      },
+    ],
+  });
+
+  assert.equal(result.ok, false);
+  const cantFail = result.blockingFindings.filter((item) => item.rule === "cant-fail-test");
+  assert.equal(cantFail.length, 1, JSON.stringify(cantFail));
+  assert.match(cantFail[0].message, /destructured callback missing assertions/u);
+});
+
+test("auto-mode context-budget compares growth strictly in the violated dimension", () => {
+  const ratchets = {
+    mode: "auto",
+    contextBudgets: {
+      "AGENTS.md": { maxBytes: 500, maxLines: 2 },
+    },
+  };
+  const baseFiles = [{ path: "AGENTS.md", content: "line 1\nline 2\nline 3\n" }];
+
+  const longerLineSameLineCount = evaluatePolicyRatchets({
+    mode: "auto",
+    ratchets,
+    baseFiles,
+    files: [
+      { path: "AGENTS.md", content: "line 1 with extra explanatory words\nline 2\nline 3\n" },
+    ],
+  });
+  assert.equal(
+    longerLineSameLineCount.ok,
+    true,
+    `lengthening an existing line without adding lines must stay advisory: ${JSON.stringify(longerLineSameLineCount.blockingFindings)}`,
+  );
+  assert.equal(longerLineSameLineCount.advisoryFindings.length, 1);
+
+  const addedLine = evaluatePolicyRatchets({
+    mode: "auto",
+    ratchets,
+    baseFiles,
+    files: [{ path: "AGENTS.md", content: "line 1\nline 2\nline 3\nline 4\n" }],
+  });
+  assert.equal(addedLine.ok, false, "adding a line above legacy line debt must block");
+  assert.equal(addedLine.blockingFindings.length, 1);
+  assert.match(addedLine.blockingFindings[0].message, /line budget exceeded/u);
+});
