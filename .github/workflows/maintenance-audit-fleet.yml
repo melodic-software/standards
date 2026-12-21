@@ -15,13 +15,13 @@ concurrency:
 jobs:
   collect-repositories:
     name: Collect Repositories
-    permissions:
-      contents: read
+    permissions: { contents: read }
     environment:
       name: standards-sync
       deployment: false
     runs-on: ubuntu-slim
     timeout-minutes: 5
+    cache-mode: read
     outputs:
       batches: ${{ steps.collect.outputs.batches }}
       batch-count: ${{ steps.collect.outputs.batch-count }}
@@ -54,8 +54,8 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/fleet-audit-state/state.json
-          key: fleet-audit-state-v1-${{ github.run_id }}
-          restore-keys: fleet-audit-state-v1-
+          key: fleet-audit-state-v1-${{ runner.arch }}-${{ github.run_id }}
+          restore-keys: fleet-audit-state-v1-${{ runner.arch }}-
 
       - name: Report the missing App credential
         if: env.HAS_APP_CREDENTIAL != 'true'
@@ -83,6 +83,7 @@ jobs:
       deployment: false
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    cache-mode: none
     strategy:
       fail-fast: false
       matrix:
@@ -162,8 +163,8 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/fleet-audit-state/state.json
-          key: fleet-audit-state-v1-${{ github.run_id }}
-          restore-keys: fleet-audit-state-v1-
+          key: fleet-audit-state-v1-${{ runner.arch }}-${{ github.run_id }}
+          restore-keys: fleet-audit-state-v1-${{ runner.arch }}-
 
       - name: Finalize audit state and select flagged repositories
         id: flagged
@@ -180,7 +181,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/fleet-audit-state/state.json
-          key: fleet-audit-state-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          key: fleet-audit-state-v1-${{ runner.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Mint an issues-write App token for the flagged repositories
         id: app-token

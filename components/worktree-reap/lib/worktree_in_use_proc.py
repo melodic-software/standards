@@ -86,18 +86,41 @@ def _proc_comm(entry: Path) -> str:
         return "?"
 
 
+def _is_vanished_or_zombie(entry: Path) -> bool:
+    if not entry.is_dir():
+        return True
+    try:
+        stat_txt = (entry / "stat").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return not entry.is_dir()
+    return bool(re.search(r"\) [ZX] ", stat_txt))
+
+
+def _ignore_live_fd_race(entry: Path, proc_root: str, my_uid: int) -> bool:
+    if proc_root != "/proc":
+        return False
+    if _is_vanished_or_zombie(entry):
+        return True
+    return my_uid >= 0 and (
+        _is_non_dumpable(entry, my_uid)
+        or is_user_manager(proc_root, int(entry.name), my_uid)
+    )
+
+
 def _scan_proc_fds(
     entry: Path,
-    proc_root: str,
+    ctx: tuple[str, int, bool, Callable[[set[str], str], None]],
     owned: bool,
     paths: set[str],
-    add_path: Callable[[set[str], str], None],
 ) -> str | None:
+    proc_root, my_uid, _on_win, add_path = ctx
     fd_dir = entry / "fd"
     if not fd_dir.is_dir():
         return None
     pid = int(entry.name)
     if not os.access(fd_dir, os.R_OK | os.X_OK):
+        if _ignore_live_fd_race(entry, proc_root, my_uid):
+            return None
         if owned or proc_root != "/proc":
             return f"unreadable fd dir for pid {pid}"
         return None
@@ -108,10 +131,16 @@ def _scan_proc_fds(
             try:
                 add_path(paths, str(fd_entry.readlink()))
             except OSError as exc:
-                if exc.errno != 2 and owned:
+                if exc.errno in (errno.ENOENT, errno.ESRCH):
+                    continue
+                if _ignore_live_fd_race(entry, proc_root, my_uid):
+                    return None
+                if owned:
                     return f"unreadable fd for pid {pid}"
     except OSError as exc:
-        if exc.errno in (errno.ENOENT, errno.ESRCH) or not entry.is_dir():
+        if exc.errno in (errno.ENOENT, errno.ESRCH) or _ignore_live_fd_race(
+            entry, proc_root, my_uid
+        ):
             return None
         if owned:
             return f"unreadable fd dir for pid {pid}"
@@ -185,7 +214,9 @@ def _scan_one_proc(
     owned = my_uid >= 0 and st.st_uid == my_uid
     try:
         add_path(paths, str((entry / "cwd").readlink()))
-    except OSError:
+    except OSError as exc:
+        if proc_root == "/proc" and exc.errno in (errno.ENOENT, errno.ESRCH):
+            return False, None
         if owned and proc_root == "/proc" and _is_non_dumpable(entry, my_uid):
             _scan_proc_cmdline(entry, paths, add_path)
             partial.append(
@@ -193,7 +224,7 @@ def _scan_one_proc(
             )
             return False, None
         return False, _handle_unreadable_cwd(entry, proc_root, owned, my_uid, on_win)
-    err = _scan_proc_fds(entry, proc_root, owned, paths, add_path)
+    err = _scan_proc_fds(entry, ctx, owned, paths)
     if err:
         return True, err
     _scan_proc_cmdline(entry, paths, add_path)

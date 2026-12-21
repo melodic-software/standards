@@ -124,6 +124,8 @@ tools:
     fields:
       - path: {regex: '^const GOLANGCI_LINT_SHA256 = "([0-9a-f]{64})";$'}
         digest: {asset: 'golangci-lint-{version}-linux-amd64.tar.gz'}
+      - path: {regex: '^  "golangci-lint": "([0-9a-f]{64})",$'}
+        digest: {asset: 'golangci-lint-{version}-linux-arm64.tar.gz'}
       - file: .github/workflows/_pr-language-checks.yml
         path: .jobs["check-go"].env.GOLANGCI_LINT_VERSION
         template: '{version}'
@@ -140,6 +142,8 @@ tools:
     fields:
       - path: {regex: '^const SHELLCHECK_SHA256 = "([0-9a-f]{64})";$'}
         digest: {assetFile: 'shellcheck-v{version}.linux.x86_64.tar.gz'}
+      - path: {regex: '^  shellcheck: "([0-9a-f]{64})",$'}
+        digest: {assetFile: 'shellcheck-v{version}.linux.aarch64.tar.gz'}
       - file: .cursor/install.sh
         path: {regex: '^install_engine shellcheck ([0-9]+\.[0-9]+\.[0-9]+) \\$'}
         template: '{version}'
@@ -165,6 +169,8 @@ tools:
     fields:
       - path: {regex: '^const LYCHEE_SHA256 = "([0-9a-f]{64})";$'}
         digest: {url: 'https://github.com/lycheeverse/lychee/releases/download/lychee-v{version}/lychee-x86_64-unknown-linux-gnu.tar.gz.sha256'}
+      - path: {regex: '^  lychee: "([0-9a-f]{64})",$'}
+        digest: {url: 'https://github.com/lycheeverse/lychee/releases/download/lychee-v{version}/lychee-aarch64-unknown-linux-gnu.tar.gz.sha256'}
 
   yq:
     class: third-party
@@ -178,6 +184,8 @@ tools:
     fields:
       - path: {regex: '^const YQ_SHA256 = "([0-9a-f]{64})";$'}
         digest: {assetFile: yq_linux_amd64}
+      - path: {regex: '^  yq: "([0-9a-f]{64})",$'}
+        digest: {assetFile: yq_linux_arm64}
 
   ruff:
     class: third-party
