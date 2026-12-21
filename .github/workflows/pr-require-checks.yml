@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
+    types: [opened, synchronize, reopened]
   merge_group:
     types: [checks_requested]
 
@@ -12,16 +12,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: >-
-    ${{ (github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null)))
-    && format('ci-contract-{0}-{1}', github.event.pull_request.number, github.run_id)
-    || format('{0}-{1}', github.workflow, github.event.pull_request.number || github.run_id) }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 jobs:
   pr-run-checks:
     name: PR Run Checks
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) }}
     permissions:
       contents: read
       pull-requests: read
@@ -92,14 +88,12 @@ jobs:
 
   check-policies:
     name: Check Policies
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) }}
     permissions:
       contents: read
     uses: $/.github/workflows/_pr-policy-checks.yml
 
   pr-audit-workflows:
     name: PR Audit Workflows
-    if: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) }}
     permissions:
       contents: read
     uses: melodic-software/ci-workflows/.github/workflows/pr-audit-workflows.yml@main
@@ -112,10 +106,7 @@ jobs:
     name: CI Status
     if: ${{ !cancelled() }}
     permissions:
-      actions: write
       contents: read
-      pull-requests: write
-      statuses: write
     needs:
       - pr-run-checks
       - check-languages
@@ -128,12 +119,5 @@ jobs:
         id: report
         uses: melodic-software/ci-workflows/.github/actions/pr-require-checks/report-ci-status@main
         with:
-          step-name: Aggregate lane results
-          draft: allow
           results: ${{ join(needs.*.result, ' ') }}
-          options-json: '{"exempt-authors":"dependabot[bot]","treat-skipped-as":"pass"}'
-      - name: Fail on the contract or draft policy
-        if: ${{ !cancelled() && (steps.report.outputs.contract != 'success' || steps.report.outputs.draft != 'success') }}
-        run: |
-          echo "::error::ci-status: the pull-request contract or the draft policy failed; see the step above."
-          exit 1
+          options-json: '{"treat-skipped-as":"pass"}'
