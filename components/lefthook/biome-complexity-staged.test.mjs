@@ -6,7 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { main } from "./lib/biome-complexity-staged.mjs";
+import { main, sweepStaleConfigs } from "./lib/biome-complexity-staged.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, "../..");
@@ -124,6 +124,102 @@ test("resolves relative BIOME_COMPLEXITY_CONFIG and relative BIOME_BIN against r
     );
   } finally {
     process.chdir(prevCwd);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("ignores nested root biome.jsonc in .git/info/lefthook-remotes and .work and supports biome.jsonc", () => {
+  const { dir, env } = makeTempRepo();
+  const prevCwd = process.cwd();
+  try {
+    process.chdir(dir);
+    fs.rmSync(path.join(dir, "biome.json"));
+    fs.writeFileSync(
+      path.join(dir, "biome.jsonc"),
+      `{
+  // JSONC comment + trailing comma
+  "root": true,
+  "extends": [${JSON.stringify(BASE_CFG)}],
+  "files": {
+    "includes": ["**", "!**/ignored.ts",],
+  },
+}
+`,
+      "utf8",
+    );
+    fs.mkdirSync(path.join(dir, ".git/info/lefthook-remotes/standards-main"), { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, ".git/info/lefthook-remotes/standards-main/biome.jsonc"),
+      JSON.stringify({ root: true }),
+      "utf8",
+    );
+    fs.mkdirSync(path.join(dir, ".work/nested"), { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, ".work/nested/biome.jsonc"),
+      JSON.stringify({ root: true }),
+      "utf8",
+    );
+    execFileSync("git", ["add", "-A", "biome.jsonc"], { cwd: dir, env });
+    execFileSync("git", ["commit", "-q", "-m", "switch to biome.jsonc"], { cwd: dir, env });
+
+    const runEnv = { ...process.env, BIOME_COMPLEXITY_CONFIG: COMPLEXITY_CFG };
+    fs.writeFileSync(path.join(dir, "bad.ts"), COMPLEX_FN);
+    fs.writeFileSync(path.join(dir, "ignored.ts"), COMPLEX_FN);
+    assert.equal(main(["ignored.ts"], runEnv), 0, "repo files.includes exclusion is preserved");
+    assert.equal(main(["bad.ts"], runEnv), 1, "complexity violation detected despite nested roots");
+
+    const rootLeftovers = fs.readdirSync(dir).filter((name) => name.startsWith(".lh-biome-cfg-"));
+    const gitLeftovers = fs
+      .readdirSync(path.join(dir, ".git"))
+      .filter((name) => name.startsWith(".lh-biome-cfg-"));
+    assert.deepEqual(rootLeftovers, [], "standard clone writes nothing into rootDir");
+    assert.deepEqual(gitLeftovers, [], "temp config inside .git is cleaned up");
+  } finally {
+    process.chdir(prevCwd);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("linked worktree fallback cleans up temp config and sweeps stale dead-PID or old files", () => {
+  const { dir, env } = makeTempRepo();
+  const wtDir = `${dir}-wt`;
+  const prevCwd = process.cwd();
+  try {
+    execFileSync("git", ["worktree", "add", "-q", "-b", "wt-branch", wtDir], { cwd: dir, env });
+    assert.equal(fs.lstatSync(path.join(wtDir, ".git")).isFile(), true, "worktree .git is a file");
+
+    fs.mkdirSync(path.join(wtDir, ".work/nested"), { recursive: true });
+    fs.writeFileSync(
+      path.join(wtDir, ".work/nested/biome.jsonc"),
+      JSON.stringify({ root: true }),
+      "utf8",
+    );
+
+    const deadPidFile = path.join(wtDir, ".lh-biome-cfg-999999-abcdef012345.json");
+    const oldFile = path.join(wtDir, `.lh-biome-cfg-${process.pid}-111111111111.json`);
+    const freshLiveFile = path.join(wtDir, `.lh-biome-cfg-${process.pid}-222222222222.json`);
+    fs.writeFileSync(deadPidFile, "{}");
+    fs.writeFileSync(oldFile, "{}");
+    fs.writeFileSync(freshLiveFile, "{}");
+    const tenMinutesAgo = new Date(Date.now() - 10 * 60 * 1000);
+    fs.utimesSync(oldFile, tenMinutesAgo, tenMinutesAgo);
+
+    process.chdir(wtDir);
+    const runEnv = { ...process.env, BIOME_COMPLEXITY_CONFIG: COMPLEXITY_CFG };
+    fs.writeFileSync(path.join(wtDir, "bad.ts"), COMPLEX_FN);
+    assert.equal(main(["bad.ts"], runEnv), 1, "linked worktree detects complexity violation");
+
+    assert.equal(fs.existsSync(deadPidFile), false, "dead-PID stale temp file was swept");
+    assert.equal(fs.existsSync(oldFile), false, "mtime>5m stale temp file was swept");
+    assert.equal(fs.existsSync(freshLiveFile), true, "fresh live-PID temp file was preserved");
+    fs.rmSync(freshLiveFile, { force: true });
+
+    const leftovers = fs.readdirSync(wtDir).filter((name) => name.startsWith(".lh-biome-cfg-"));
+    assert.deepEqual(leftovers, [], "worktree temp config cleaned up after run");
+    assert.equal(typeof sweepStaleConfigs, "function");
+  } finally {
+    process.chdir(prevCwd);
+    fs.rmSync(wtDir, { recursive: true, force: true });
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
