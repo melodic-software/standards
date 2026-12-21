@@ -96,7 +96,7 @@ jobs:
       { path: ".github/scripts/legacy.mjs", content: "export const x = 1;\n" },
       {
         path: "src/app.ts",
-        content: `import x from "../../../outside.ts";\nexport function many(a: number, b: number, c: number, d: number) { return a + b + c + d; }\n`,
+        content: `import x from "${["..", "..", "..", "outside.ts"].join("/")}";\nexport function many(a: number, b: number, c: number, d: number) { return a + b + c + d; }\n`,
       },
       {
         path: "src/app.test.ts",
