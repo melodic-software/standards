@@ -28,7 +28,7 @@ if [[ $(uname -s) == Linux ]]; then
   UNDUMP_DIR="$TEST_TMPDIR/non-dumpable"
   UNDUMP_ARG="$TEST_TMPDIR/non-dumpable-arg"
   mkdir -p "$UNDUMP_DIR" "$UNDUMP_ARG"
-  (cd "$UNDUMP_DIR" && exec python3 -I -c 'import ctypes, sys, time; PR_SET_DUMPABLE = 4; ctypes.CDLL(None).prctl(PR_SET_DUMPABLE, 0, 0, 0, 0); time.sleep(60)' "$UNDUMP_ARG") &
+  (cd "$UNDUMP_DIR" && exec python3 -I -c 'import ctypes, time; PR_SET_DUMPABLE = 4; p = ctypes.CDLL(None).prctl; p.argtypes = [ctypes.c_int, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_ulong]; p(PR_SET_DUMPABLE, 0, 0, 0, 0); time.sleep(60)' "$UNDUMP_ARG") &
   UNDUMP_PID=$!
   for _ in $(seq 50); do
     [[ -e "/proc/$UNDUMP_PID/environ" && ! -O "/proc/$UNDUMP_PID/environ" ]] && break
@@ -48,6 +48,53 @@ if [[ $(uname -s) == Linux ]]; then
     "$(in_use_match_source "$UNDUMP_RPT" "$UNDUMP_ARG")"
   kill "$UNDUMP_PID" 2>/dev/null
   wait "$UNDUMP_PID" 2>/dev/null
+
+  proc_race_rc=0
+  python3 -I - "$SCRIPT_DIR/lib/worktree_in_use_proc.py" "$TEST_TMPDIR" <<'PY' || proc_race_rc=$?
+import importlib.util
+import os
+import sys
+from pathlib import Path
+from unittest import mock
+
+spec = importlib.util.spec_from_file_location("worktree_in_use_proc", sys.argv[1])
+assert spec and spec.loader
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+
+tmp = Path(sys.argv[2]) / "proc-race"
+exiting = tmp / "42424"
+exiting.mkdir(parents=True)
+(exiting / "stat").write_text("42424 (node) S 1 1 1\n", encoding="utf-8")
+
+my_uid = os.getuid()
+paths: set[str] = set()
+inodes: set[str] = set()
+partial: list[str] = []
+
+read_cwd, err = mod._scan_one_proc(exiting, ("/proc", my_uid, False, lambda s, v: s.add(v)), paths, inodes, partial)
+assert (read_cwd, err) == (False, None), f"exiting /proc cwd ENOENT should be skipped, got {(read_cwd, err)}"
+
+read_cwd_syn, err_syn = mod._scan_one_proc(exiting, (str(tmp), my_uid, False, lambda s, v: s.add(v)), paths, inodes, partial)
+assert err_syn and "unreadable cwd" in err_syn, f"synthetic missing cwd must fail closed, got {(read_cwd_syn, err_syn)}"
+
+zombie = tmp / "42425"
+(zombie / "fd").mkdir(parents=True)
+(zombie / "stat").write_text("42425 (sh) Z 1 1 1\n", encoding="utf-8")
+live_ctx = ("/proc", my_uid, False, lambda s, v: s.add(v))
+syn_ctx = (str(tmp), my_uid, False, lambda s, v: s.add(v))
+with mock.patch.object(mod.os, "access", return_value=False):
+    assert mod._scan_proc_fds(zombie, live_ctx, True, paths) is None
+    assert mod._scan_proc_fds(zombie, syn_ctx, True, paths) is not None
+
+live = tmp / "42426"
+(live / "fd").mkdir(parents=True)
+(live / "stat").write_text("42426 (sh) S 1 1 1\n", encoding="utf-8")
+with mock.patch.object(mod.os, "access", return_value=False):
+    err_live = mod._scan_proc_fds(live, live_ctx, True, paths)
+    assert err_live and "unreadable fd dir" in err_live, f"live unreadable fd dir must fail closed, got {err_live}"
+PY
+  assert_exit "live /proc scan skips exiting cwd ENOENT and zombie fd races while keeping fail-closed guards" 0 "$proc_race_rc"
 fi
 
 decide_with() {
