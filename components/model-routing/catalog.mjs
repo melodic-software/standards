@@ -115,6 +115,12 @@ export function validateCatalog(catalog, switchesManifest) {
     if (!Array.isArray(model.supportsWorkloads) || model.supportsWorkloads.length === 0) {
       throw new Error(`Model ${model.id} must declare supportsWorkloads`);
     }
+    if (typeof model.supportsEffort !== "boolean") {
+      throw new Error(`Model ${model.id} supportsEffort must be a boolean`);
+    }
+    if (!Number.isInteger(model.contextWindowTokens) || model.contextWindowTokens < 8192) {
+      throw new Error(`Model ${model.id} contextWindowTokens must be an integer >= 8192`);
+    }
     modelsById.set(model.id, model);
   }
   if (!Array.isArray(catalog.profiles) || catalog.profiles.length === 0) {

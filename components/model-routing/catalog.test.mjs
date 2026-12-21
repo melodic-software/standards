@@ -13,6 +13,11 @@ import {
   resolveModelCandidates,
   validateCatalog,
 } from "./catalog.mjs";
+import {
+  DEFAULT_OUTPUT_PATH,
+  MAX_GENERATED_LINE_LENGTH,
+  renderCatalogData,
+} from "./generate-catalog-data.mjs";
 import { validateCatalogSummary } from "./validate-catalog-summary.mjs";
 
 const HERE = import.meta.dirname;
@@ -44,8 +49,14 @@ test("committed catalog.json validates and covers fast/balanced/frontier tiers, 
   });
 
   assert.deepEqual(summary.openWeightsProviders.sort(), ["ollama", "openai-compatible", "vllm"]);
-  for (const fastId of ["claude-haiku-4-5", "gemini-2.5-flash-lite", "gpt-5-mini"]) {
+  for (const fastId of ["claude-haiku-5-5", "gemini-2.5-flash-lite", "gpt-5-mini"]) {
     assert.ok(summary.fastModels.includes(fastId), `missing fast model ${fastId}`);
+  }
+  for (const anthropicId of ["claude-haiku-5-5", "claude-sonnet-5-6", "claude-opus-5-6"]) {
+    const model = catalog.models.find((entry) => entry.id === anthropicId);
+    assert.ok(model, `missing Anthropic model ${anthropicId}`);
+    assert.equal(model.supportsEffort, true);
+    assert.equal(model.contextWindowTokens, 1000000);
   }
 
   const securityCandidates = resolveModelCandidates(catalog, {
@@ -63,7 +74,7 @@ test("committed catalog.json validates and covers fast/balanced/frontier tiers, 
   });
   assert.deepEqual(
     classifyCandidates.map((model) => model.id),
-    ["claude-sonnet-5-5", "gemini-2.5-pro", "gpt-5"],
+    ["claude-sonnet-5-6", "gemini-2.5-pro", "gpt-5"],
   );
 
   const degraded = resolveModelCandidates(catalog, {
@@ -112,9 +123,18 @@ test("committed catalog.json conforms to catalog.schema.json, uses domain-enums,
     openWeights: true,
     status: "active",
     supportsWorkloads: ["fast-triage"],
+    supportsEffort: false,
     contextWindowTokens: 65536,
   });
   assert.equal(validate(customProviderCatalog), true, ajv.errorsText(validate.errors));
+
+  const missingSupportsEffort = structuredClone(catalog);
+  delete missingSupportsEffort.models[0].supportsEffort;
+  assert.equal(validate(missingSupportsEffort), false);
+
+  const nonBooleanSupportsEffort = structuredClone(catalog);
+  nonBooleanSupportsEffort.models[0].supportsEffort = "true";
+  assert.equal(validate(nonBooleanSupportsEffort), false);
 
   const badSchema = structuredClone(catalog);
   badSchema.models[0].unknownField = true;
@@ -129,7 +149,7 @@ test("committed catalog.json conforms to catalog.schema.json, uses domain-enums,
     workType: "audit-custom",
     capabilityTier: "balanced",
     workload: "bounded-classification",
-    candidates: ["claude-sonnet-5-5"],
+    candidates: ["claude-sonnet-5-6"],
   });
   assert.equal(validate(nonEnumWorkType), false);
 });
@@ -163,8 +183,8 @@ test("validateCatalog enforces self-hosted endpointEnvVar, model/provider openWe
 
   const tierMismatch = structuredClone(base);
   tierMismatch.profiles.find((entry) => entry.workType === "security").candidates = [
-    "claude-haiku-4-5",
-    "claude-opus-5-5",
+    "claude-haiku-5-5",
+    "claude-opus-5-6",
   ];
   assert.throws(() => validateCatalog(tierMismatch, switches), /capabilityTier/u);
 
@@ -180,7 +200,7 @@ test("validateCatalog enforces self-hosted endpointEnvVar, model/provider openWe
     workType: "audit-custom",
     capabilityTier: "balanced",
     workload: "bounded-classification",
-    candidates: ["claude-sonnet-5-5"],
+    candidates: ["claude-sonnet-5-6"],
   });
   assert.throws(() => validateCatalog(invalidWorkType, switches), /invalid workType audit-custom/u);
 
@@ -189,11 +209,39 @@ test("validateCatalog enforces self-hosted endpointEnvVar, model/provider openWe
     workType: "triage",
     capabilityTier: "balanced",
     workload: "unsupported-workload",
-    candidates: ["claude-sonnet-5-5"],
+    candidates: ["claude-sonnet-5-6"],
   });
   assert.throws(
     () => validateCatalog(workloadMismatch, switches),
     /does not declare support for workload/u,
+  );
+
+  const missingSupportsEffort = structuredClone(base);
+  delete missingSupportsEffort.models[0].supportsEffort;
+  assert.throws(
+    () => validateCatalog(missingSupportsEffort, switches),
+    /supportsEffort must be a boolean/u,
+  );
+
+  const nonBooleanSupportsEffort = structuredClone(base);
+  nonBooleanSupportsEffort.models[0].supportsEffort = 1;
+  assert.throws(
+    () => validateCatalog(nonBooleanSupportsEffort, switches),
+    /supportsEffort must be a boolean/u,
+  );
+
+  const badContextWindow = structuredClone(base);
+  badContextWindow.models[0].contextWindowTokens = 4096;
+  assert.throws(
+    () => validateCatalog(badContextWindow, switches),
+    /contextWindowTokens must be an integer >= 8192/u,
+  );
+
+  const nonIntegerContextWindow = structuredClone(base);
+  nonIntegerContextWindow.models[0].contextWindowTokens = 10000.5;
+  assert.throws(
+    () => validateCatalog(nonIntegerContextWindow, switches),
+    /contextWindowTokens must be an integer >= 8192/u,
   );
 
   const phantomSwitch = structuredClone(base);
@@ -268,4 +316,34 @@ test("validateCatalogSummary rejects stale catalogUpdatedAt dates", async () => 
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test("committed catalog-data.ts matches catalog.json, stays <= 80 cols with zero imports, and omits deprecated models", async () => {
+  const [catalog, committed] = await Promise.all([
+    loadCatalog(DEFAULT_CATALOG_PATH, DEFAULT_SWITCHES_PATH),
+    readFile(DEFAULT_OUTPUT_PATH, "utf8"),
+  ]);
+  const expected = renderCatalogData(catalog);
+  assert.equal(committed, expected);
+  assert.equal(/^\s*import\b/mu.test(committed), false, "catalog-data.ts must stay zero-import");
+  for (const [index, line] of committed.trimEnd().split("\n").entries()) {
+    assert.ok(
+      line.length <= MAX_GENERATED_LINE_LENGTH,
+      `catalog-data.ts line ${index + 1} exceeds ${MAX_GENERATED_LINE_LENGTH} columns (${line.length})`,
+    );
+  }
+
+  const withDeprecated = structuredClone(catalog);
+  withDeprecated.models.push({
+    id: "claude-legacy-retired",
+    provider: "anthropic",
+    capabilityTier: "fast",
+    openWeights: false,
+    status: "deprecated",
+    supportsWorkloads: ["fast-triage"],
+    supportsEffort: false,
+    contextWindowTokens: 200000,
+  });
+  const renderedWithDeprecated = renderCatalogData(withDeprecated);
+  assert.equal(renderedWithDeprecated.includes("claude-legacy-retired"), false);
 });

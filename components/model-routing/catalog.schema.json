@@ -68,6 +68,7 @@
           "openWeights",
           "status",
           "supportsWorkloads",
+          "supportsEffort",
           "contextWindowTokens"
         ],
         "properties": {
@@ -88,6 +89,7 @@
               "$ref": "https://standards.melodic.software/schemas/v1/domain-enums.schema.json#/$defs/kebabCase"
             }
           },
+          "supportsEffort": { "type": "boolean" },
           "contextWindowTokens": { "type": "integer", "minimum": 8192 }
         }
       }
