@@ -15,8 +15,7 @@ concurrency:
 jobs:
   collect-repositories:
     name: Collect Repositories
-    permissions:
-      contents: read
+    permissions: { contents: read }
     environment:
       name: standards-sync
       deployment: false

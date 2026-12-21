@@ -12,7 +12,6 @@ jobs:
       contents: read
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
-    cache-mode: read
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -108,7 +107,6 @@ jobs:
       contents: read
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
-    cache-mode: read
     env:
       BIOME_VERSION: 2.6.11
     steps:
