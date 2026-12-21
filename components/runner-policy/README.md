@@ -66,7 +66,7 @@ Changes inside `ci-workflows` that preserve caller inputs, secrets, permissions,
   - `credentialActions` (optional): exact `owner/action@ref` entries from `localCredentialActions` (40-hex SHA, `@main` for `melodic-software`, or `vN`/`vN.N`/`vN.N.N` for official vendors). When `.github/workflows/actions.lock` exists, non-SHA refs must match a full-SHA lock entry (`sha1-`/`sha256-`) with matching `ref`.
   - Unconsumed grants or unexercised secret/credential allowances fail as `local-routing-grant-drift`; keys cannot carry both an exception and a grant.
 
-References: GitHub Docs on [choosing runners][1], [reusable workflows][2], [self-hosted security][3], [token contexts][4], [reusable permissions][5], [status-check functions][6], [default token permissions][7], [reusable inputs/secrets][9], and [JSON Schema Draft 2020-12][8].
+References: GitHub Docs on [choosing runners][1], [GitHub-hosted runners][10], [reusable workflows][2], [self-hosted security][3], [token contexts][4], [reusable permissions][5], [status-check functions][6], [default token permissions][7], [reusable inputs/secrets][9], and [JSON Schema Draft 2020-12][8].
 
 [1]: https://docs.github.com/en/actions/how-tos/write-workflows/choose-where-workflows-run/choose-the-runner-for-a-job
 [2]: https://docs.github.com/en/actions/how-tos/sharing-automations/reuse-workflows
@@ -77,3 +77,4 @@ References: GitHub Docs on [choosing runners][1], [reusable workflows][2], [self
 [7]: https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository#setting-the-permissions-of-the-github_token-for-your-repository
 [8]: https://json-schema.org/draft/2020-12/json-schema-validation#section-6.4.2
 [9]: https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows#using-inputs-and-secrets-in-a-reusable-workflow
+[10]: https://docs.github.com/en/actions/reference/runners/github-hosted-runners

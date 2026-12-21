@@ -1,6 +1,13 @@
 # GitHub Actions workflow authoring
 
-Organization-wide conventions for authoring GitHub Actions workflows that tooling alone does not decide: workflow dependency lockfiles, same-repository references, native step parallelism, and artifact/cache handling. Rules that an executable component already enforces are cited under [Mechanically enforced policy](#mechanically-enforced-policy), not restated here.
+Organization-wide conventions for authoring GitHub Actions workflows that tooling alone does not decide: runner selection, workflow dependency lockfiles, same-repository references, native step parallelism, and artifact/cache handling. Rules that an executable component already enforces are cited under [Mechanically enforced policy](#mechanically-enforced-policy), not restated here.
+
+## Runner selection
+
+Look up live vCPU/RAM/OS specs, `ubuntu-slim`, `*-arm`, and retiring labels dynamically in the [GitHub-hosted runners reference](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) instead of copying runner tables into repository docs:
+
+- **Public repositories:** Use `ubuntu-slim` for `<=15m` control-plane, gate, API, or Pages-deploy jobs; `ubuntu-24.04-arm` for ARM64-clean CPU-bound Linux jobs; `ubuntu-24.04` for x64-only Docker, Chrome, or CodeQL jobs; and `windows-2025` or `macos-26` only for OS-specific checks.
+- **Non-public (`private` and `internal`) repositories:** Default to the managed self-hosted fleet (`melodic-ubuntu-24.04-x64`). Reviewed hosted exceptions ([`runner-policy` README](https://github.com/melodic-software/standards/blob/main/components/runner-policy/README.md)) use `ubuntu-slim`, `ubuntu-24.04`, or `ubuntu-24.04-arm`, and never `macos-*`.
 
 ## Workflow dependency lockfile (`.github/workflows/actions.lock`)
 
@@ -28,6 +35,9 @@ Use GitHub Actions' native `parallel:` step blocks to run independent, non-mutat
 
 ## Artifacts and caching
 
+- **Explicit `cache-mode`.** Set `cache-mode: none` on jobs that never touch the Actions cache and `cache-mode: read` on read-only restore jobs ([`cache-mode` workflow syntax reference](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#cache-mode)).
+- **Architecture-scoped custom cache keys.** Include `${{ runner.arch }}` in custom `actions/cache` and `actions/cache/restore` `with.key` values so x64 and ARM64 jobs never collide (enforced by `naming-lint` `cache-key-missing-arch`).
+- **No `push:` trigger on Merge-Queue-enabled `pr-require-checks.yml`.** When `pr-require-checks.yml` declares `merge_group`, omit `push:` to avoid redundant post-merge runs and cache churn; use `schedule` or `workflow_dispatch` for periodic `main` checks (enforced by `naming-lint` `merge-group-push-duplicate`).
 - **Non-archived single-file reports (`archive: false`).** Set `archive: false` on `actions/upload-artifact@v7` for single-file, human-read artifacts so reviewers download the file directly without unzipping an archive.
 - **Name the file on disk before upload when `archive: false` is set.** With `archive: false`, `actions/upload-artifact@v7` ignores `name:` and uploads under the on-disk basename. Write the file to a basename matching `.github/artifact-retention.json` before invoking `upload-artifact@v7`.
 
@@ -41,7 +51,7 @@ These components own the enforceable rules for workflows; cite them rather than 
 | Workflow security audit (`unpinned-uses`, `dependabot-cooldown`, `actions.lock` and `parallel:` awareness) | [`components/zizmor/README.md`](https://github.com/melodic-software/standards/blob/main/components/zizmor/README.md) |
 | Workflow YAML formatting (`google/yamlfmt` via `check-yaml-format` / `.yamlfmt.yaml`) | [`components/yamlfmt/.yamlfmt.yaml`](https://github.com/melodic-software/standards/blob/main/components/yamlfmt/.yamlfmt.yaml) |
 | Workflow syntax and fleet runner-label lint (`kjanat/actionlint` supporting `$/` and `parallel:`) | [`components/actionlint/README.md`](https://github.com/melodic-software/standards/blob/main/components/actionlint/README.md) |
-| Workflow, job, step, and composite-action naming (`naming-lint`) | [`components/github-actions-conventions/README.md`](https://github.com/melodic-software/standards/blob/main/components/github-actions-conventions/README.md) |
+| Workflow, job, step, and composite-action naming plus `merge-group-push-duplicate` and `cache-key-missing-arch` guardrails (`naming-lint`) | [`components/github-actions-conventions/README.md`](https://github.com/melodic-software/standards/blob/main/components/github-actions-conventions/README.md) |
 | Dependabot schedule, cooldown, grouping, and auto-merge tiers | [`components/dependabot-policy/README.md`](https://github.com/melodic-software/standards/blob/main/components/dependabot-policy/README.md) |
 | Pull-request workflow concurrency blocks | [`components/concurrency-policy/README.md`](https://github.com/melodic-software/standards/blob/main/components/concurrency-policy/README.md) |
 | Inline `run:` script line budget (`checks.ratchets.maxInlineRunLines` / `max-inline-run-lines`) | [`ci-workflows` `repository-checks`](https://github.com/melodic-software/ci-workflows/blob/main/packages/automation-core/src/capabilities/repository-checks/README.md) |
