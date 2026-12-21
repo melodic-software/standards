@@ -207,12 +207,14 @@ export function main(argv = process.argv.slice(2), env = process.env) {
     .filter((file) => JS_TS_RE.test(file) && fs.existsSync(path.join(rootDir, file)));
   if (staged.length === 0) return 0;
 
-  const biomeCmd = env.BIOME_BIN || "biome";
+  const rawBiomeCmd = env.BIOME_BIN || "biome";
+  const biomeCmd = /[/\\]/u.test(rawBiomeCmd) ? path.resolve(rootDir, rawBiomeCmd) : rawBiomeCmd;
   if (!hasBiome(biomeCmd)) {
     process.stderr.write("biome-complexity: skipped — biome not on PATH (CI backstops)\n");
     return 0;
   }
-  const complexityPath = env.BIOME_COMPLEXITY_CONFIG || resolveComplexityConfig(rootDir);
+  const rawComplexityPath = env.BIOME_COMPLEXITY_CONFIG || resolveComplexityConfig(rootDir);
+  const complexityPath = rawComplexityPath ? path.resolve(rootDir, rawComplexityPath) : "";
   if (!complexityPath) {
     process.stderr.write(
       "biome-complexity: skipped — biome-complexity.json not cached yet (run lefthook install; CI backstops)\n",

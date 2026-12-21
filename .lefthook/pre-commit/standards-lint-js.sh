@@ -57,7 +57,7 @@ if [ "${HOOK_BIOME_COMPLEXITY_ENABLED:-true}" = "true" ] && command -v node >/de
   if [ -f "$ratchet_script" ]; then
     complexity_cfg=""
     if [ -f .github/standards/biome/biome-complexity.json ]; then
-      complexity_cfg=".github/standards/biome/biome-complexity.json"
+      complexity_cfg="$PWD/.github/standards/biome/biome-complexity.json"
     elif [ -f "$standards_root/components/biome/biome-complexity.json" ]; then
       complexity_cfg="$standards_root/components/biome/biome-complexity.json"
     fi

@@ -88,3 +88,42 @@ test("diff-ratcheted biome complexity fails new violations, allows unchanged leg
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("resolves relative BIOME_COMPLEXITY_CONFIG and relative BIOME_BIN against repo root across temp dirs", () => {
+  const { dir, env } = makeTempRepo();
+  const prevCwd = process.cwd();
+  try {
+    process.chdir(dir);
+    fs.mkdirSync(path.join(dir, ".github/standards/biome"), { recursive: true });
+    fs.copyFileSync(
+      COMPLEXITY_CFG,
+      path.join(dir, ".github/standards/biome/biome-complexity.json"),
+    );
+    fs.mkdirSync(path.join(dir, "node_modules/.bin"), { recursive: true });
+    const shimPath = path.join(dir, "node_modules/.bin/biome");
+    const realBiome = execFileSync("which", ["biome"], { encoding: "utf8" }).trim();
+    fs.writeFileSync(shimPath, `#!/bin/sh\nexec "${realBiome}" "$@"\n`, { mode: 0o755 });
+
+    fs.writeFileSync(path.join(dir, "legacy.ts"), COMPLEX_FN);
+    execFileSync("git", ["add", "legacy.ts"], { cwd: dir, env });
+    execFileSync("git", ["commit", "-q", "-m", "legacy"], { cwd: dir, env });
+
+    fs.writeFileSync(
+      path.join(dir, "legacy.ts"),
+      `${COMPLEX_FN}\nexport const ok = (n: number) => n + 1;\n`,
+    );
+    const relEnv = {
+      ...process.env,
+      BIOME_BIN: "node_modules/.bin/biome",
+      BIOME_COMPLEXITY_CONFIG: ".github/standards/biome/biome-complexity.json",
+    };
+    assert.equal(
+      main(["legacy.ts"], relEnv),
+      0,
+      "relative BIOME_BIN and BIOME_COMPLEXITY_CONFIG resolve cleanly when comparing against HEAD in tmpdir",
+    );
+  } finally {
+    process.chdir(prevCwd);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
