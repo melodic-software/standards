@@ -275,7 +275,7 @@ function scan_line(line,   indent, rest, lower, offset, chunk, start, len, befor
   while (substr(line, indent + 1, 1) == " ") indent++
   if (indent <= 3) {
     rest = tolower(substr(line, indent + 1))
-    if (rest ~ /^(refs|relates[ \t]+to):[ \t]*([a-z0-9_.-]+\/[a-z0-9_.-]+)?#[0-9]+[ \t]*$/) {
+    if (rest ~ /^([-*+][ \t]+)?(refs|relates[ \t]+to):[ \t]*([a-z0-9_.-]+\/[a-z0-9_.-]+)?#[0-9]+[ \t]*$/) {
       has_non_closing = 1
     }
   }
