@@ -111,6 +111,7 @@ shift 2
 owner="${1:-}"
 shift || true
 visibility=''
+limit='30'
 jq_expr=''
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -118,11 +119,15 @@ while [[ $# -gt 0 ]]; do
       visibility="${2:?}"
       shift 2
       ;;
+    --limit)
+      limit="${2:?}"
+      shift 2
+      ;;
     --jq)
       jq_expr="${2:?}"
       shift 2
       ;;
-    --limit | --json)
+    --json)
       shift 2
       ;;
     *)
@@ -131,22 +136,27 @@ while [[ $# -gt 0 ]]; do
       ;;
   esac
 done
-json='[
-  {"name":"public-one","visibility":"PUBLIC"},
-  {"name":"alpha","visibility":"PRIVATE"},
-  {"name":"internal-one","visibility":"INTERNAL"}
-]'
 if [[ "$owner" == "personal-user" ]]; then
   json='[
     {"name":"public-personal","visibility":"PUBLIC"},
     {"name":"secret-personal","visibility":"PRIVATE"}
+  ]'
+elif [[ "$owner" == "large-mixed-org" ]]; then
+  json="$(jq -cn '[range(0; 1050) | {name: "pub-\(.)", visibility: "PUBLIC"}] + [{"name":"alpha","visibility":"PRIVATE"},{"name":"internal-one","visibility":"INTERNAL"}]')"
+elif [[ "$owner" == "truncated-org" ]]; then
+  json="$(jq -cn '[range(0; 1000) | {name: "priv-\(.)", visibility: "PRIVATE"}]')"
+else
+  json='[
+    {"name":"public-one","visibility":"PUBLIC"},
+    {"name":"alpha","visibility":"PRIVATE"},
+    {"name":"internal-one","visibility":"INTERNAL"}
   ]'
 fi
 if [[ -n "$visibility" ]]; then
   upper="$(printf '%s' "$visibility" | tr '[:lower:]' '[:upper:]')"
   json="$(printf '%s' "$json" | jq --arg v "$upper" '[.[] | select(.visibility == $v)]')"
 fi
-printf '%s' "$json" | jq -r "$jq_expr"
+printf '%s' "$json" | jq --argjson n "$limit" '.[:$n]' | jq -r "$jq_expr"
 STUB
 chmod +x "$work/bin/gh"
 
@@ -156,6 +166,27 @@ assert_exit 'live generate via gh repo list succeeds' 0 $?
 assert_contains 'live generate includes both private and internal repos' "$out" \
   "'^https?://github\\.com/melodic-software/(alpha|internal-one)(\\.git)?([/#?]|\$)',"
 assert_not_contains 'live generate excludes public repos' "$out" 'public-one'
+
+cat >"$work/large-mixed.toml" <<'EOF'
+exclude = [
+  '^https?://github\.com/large-mixed-org/(alpha|internal-one)(\.git)?([/#?]|$)',
+  '^https?://raw\.githubusercontent\.com/large-mixed-org/(alpha|internal-one)/',
+]
+EOF
+out="$(PATH="$work/bin:$PATH" bash "$script" generate --config "$work/large-mixed.toml" --org large-mixed-org 2>&1)"
+assert_exit 'live generate preserves private and internal repos when >1000 public repos exist' 0 $?
+assert_contains 'large mixed-visibility org keeps both private and internal repos' "$out" \
+  "'^https?://github\\.com/large-mixed-org/(alpha|internal-one)(\\.git)?([/#?]|\$)',"
+
+cat >"$work/truncated.toml" <<'EOF'
+exclude = [
+  '^https?://github\.com/truncated-org/(priv-0)(\.git)?([/#?]|$)',
+  '^https?://raw\.githubusercontent\.com/truncated-org/(priv-0)/',
+]
+EOF
+out="$(PATH="$work/bin:$PATH" bash "$script" generate --config "$work/truncated.toml" --org truncated-org 2>&1)"
+assert_exit 'live generate refuses a truncated visibility query hitting --limit' 2 $?
+assert_contains 'truncation error is explicit' "$out" 'refusing truncated'
 
 out="$(PATH="$work/bin:$PATH" bash "$script" check --config "$work/live.toml" --org melodic-software 2>&1)"
 assert_exit 'live check via gh repo list --visibility public passes for org' 0 $?
