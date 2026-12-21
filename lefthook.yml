@@ -9,14 +9,14 @@ remotes:
     refetch_frequency: 24h
     configs:
       - components/lefthook/security.yaml
-      - components/lefthook/format.yaml
-      - components/lefthook/lint.yaml
+      - components/lefthook/format-grouped.yaml
+      - components/lefthook/lint-grouped.yaml
       - components/lefthook/comment-lint.yaml
       - components/lefthook/guardrails.yaml
       - components/lefthook/instruction-placement.yaml
 
 pre-commit:
-  parallel: true
+  piped: true
   # Bad fixtures break the rules on purpose; each component's *.test.sh reads them:
   # https://lefthook.dev/configuration/exclude/
   exclude:

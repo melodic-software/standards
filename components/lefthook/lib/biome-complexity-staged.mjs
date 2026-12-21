@@ -8,6 +8,7 @@
  */
 
 import { spawnSync } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -19,6 +20,14 @@ const COMPLEXITY_RULES = new Set([
   "lint/complexity/noExcessiveCognitiveComplexity",
   "lint/complexity/useMaxParams",
 ]);
+const FORCE_IGNORES = ["!!.git", "!!.work", "!!.claude/worktrees", "!!**/node_modules"];
+const TEMP_CFG_RE = /^\.lh-biome-cfg-(\d+)-[0-9a-f]+\.json$/u;
+const STALE_CFG_AGE_MS = 5 * 60 * 1000;
+const SIGNAL_NUMBERS = [
+  ["SIGINT", 2],
+  ["SIGTERM", 15],
+  ["SIGHUP", 1],
+];
 
 function gitOutput(args, cwd) {
   const res = spawnSync("git", args, {
@@ -75,16 +84,161 @@ export function extractComplexityDiagnostics(jsonText) {
     .filter((item) => item.file !== "");
 }
 
-function createLayeredConfigDir(rootDir, complexityPath) {
-  const baseConfig = path.join(rootDir, "biome.json");
-  const extendsList = fs.existsSync(baseConfig) ? [baseConfig, complexityPath] : [complexityPath];
-  const cfgDir = fs.mkdtempSync(path.join(rootDir, ".lh-biome-cfg-"));
-  fs.writeFileSync(
-    path.join(cfgDir, "biome.json"),
-    JSON.stringify({ root: false, extends: extendsList }),
-    "utf8",
+const JSONC_COMMENT_RE = /"(?:\\.|[^"\\])*"|\/\/[^\r\n]*|\/\*[\s\S]*?\*\//gu;
+const JSONC_TRAILING_COMMA_RE = /"(?:\\.|[^"\\])*"|,(\s*[}\]])/gu;
+
+export function parseJsonc(source) {
+  const withoutComments = source.replace(JSONC_COMMENT_RE, (match) =>
+    match.startsWith('"') ? match : "",
   );
-  return cfgDir;
+  const cleaned = withoutComments.replace(JSONC_TRAILING_COMMA_RE, (match, closing) =>
+    closing ? closing : match,
+  );
+  return JSON.parse(cleaned);
+}
+
+function findRepoBiomeConfig(rootDir) {
+  for (const name of ["biome.json", "biome.jsonc"]) {
+    const candidate = path.join(rootDir, name);
+    if (fs.existsSync(candidate)) return candidate;
+  }
+  return "";
+}
+
+function readRepoIncludes(baseConfig) {
+  if (!baseConfig) return null;
+  try {
+    const parsed = parseJsonc(fs.readFileSync(baseConfig, "utf8"));
+    if (Array.isArray(parsed?.files?.includes)) {
+      return parsed.files.includes.filter((item) => typeof item === "string");
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+export function buildLayeredConfig(rootDir, complexityPath) {
+  const baseConfig = findRepoBiomeConfig(rootDir);
+  const extendsList = baseConfig ? [baseConfig, complexityPath] : [complexityPath];
+  const repoIncludes = readRepoIncludes(baseConfig);
+  const includes = repoIncludes && repoIncludes.length > 0 ? [...repoIncludes] : ["**"];
+  for (const pattern of FORCE_IGNORES) {
+    if (!includes.includes(pattern)) {
+      includes.push(pattern);
+    }
+  }
+  return {
+    root: true,
+    extends: extendsList,
+    files: { includes },
+  };
+}
+
+function isProcessAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error.code !== "ESRCH";
+  }
+}
+
+export function sweepStaleConfigs(targetDir, nowMs = Date.now()) {
+  let entries;
+  try {
+    entries = fs.readdirSync(targetDir);
+  } catch {
+    return;
+  }
+  for (const name of entries) {
+    const match = TEMP_CFG_RE.exec(name);
+    if (!match) continue;
+    const fullPath = path.join(targetDir, name);
+    try {
+      const stat = fs.lstatSync(fullPath);
+      if (!stat.isFile()) continue;
+      const pid = Number(match[1]);
+      if (!isProcessAlive(pid) || nowMs - stat.mtimeMs > STALE_CFG_AGE_MS) {
+        fs.rmSync(fullPath, { force: true });
+      }
+    } catch {}
+  }
+}
+
+function resolveConfigTargetDir(rootDir) {
+  const gitPath = path.join(rootDir, ".git");
+  try {
+    if (fs.lstatSync(gitPath).isDirectory()) {
+      return gitPath;
+    }
+  } catch {
+    return rootDir;
+  }
+  return rootDir;
+}
+
+function writeExclusiveTempConfig(targetDir, configObj) {
+  const flags = fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_WRONLY;
+  const payload = JSON.stringify(configObj);
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const rand = crypto.randomBytes(6).toString("hex");
+    const cfgPath = path.join(targetDir, `.lh-biome-cfg-${String(process.pid)}-${rand}.json`);
+    try {
+      const fd = fs.openSync(cfgPath, flags, 0o600);
+      try {
+        fs.writeFileSync(fd, payload, "utf8");
+      } finally {
+        fs.closeSync(fd);
+      }
+      return cfgPath;
+    } catch (error) {
+      if (error.code !== "EEXIST") throw error;
+    }
+  }
+  throw new Error(`failed to allocate exclusive temp config in ${targetDir}`);
+}
+
+function withFlatTempConfig(rootDir, complexityPath, callback) {
+  const targetDir = resolveConfigTargetDir(rootDir);
+  sweepStaleConfigs(targetDir);
+  const cfgPath = writeExclusiveTempConfig(targetDir, buildLayeredConfig(rootDir, complexityPath));
+  let cleaned = false;
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
+    try {
+      fs.rmSync(cfgPath, { force: true });
+    } catch {
+      return;
+    }
+  };
+  const onExit = () => cleanup();
+  const signalHandlers = SIGNAL_NUMBERS.map(([signal, code]) => {
+    const handler = () => {
+      unregister();
+      cleanup();
+      process.exit(128 + code);
+    };
+    return [signal, handler];
+  });
+  const unregister = () => {
+    process.off("exit", onExit);
+    for (const [signal, handler] of signalHandlers) {
+      process.off(signal, handler);
+    }
+  };
+  process.on("exit", onExit);
+  for (const [signal, handler] of signalHandlers) {
+    process.on(signal, handler);
+  }
+  try {
+    return callback(cfgPath);
+  } finally {
+    unregister();
+    cleanup();
+  }
 }
 
 function parseBiomeCommandOutput(res) {
@@ -222,9 +376,7 @@ export function main(argv = process.argv.slice(2), env = process.env) {
     return 0;
   }
 
-  const cfgDir = createLayeredConfigDir(rootDir, complexityPath);
-  const cfgPath = path.join(cfgDir, "biome.json");
-  try {
+  return withFlatTempConfig(rootDir, complexityPath, (cfgPath) => {
     const headDiagnostics = runBiomeLint({
       rootDir,
       configPath: cfgPath,
@@ -263,9 +415,7 @@ export function main(argv = process.argv.slice(2), env = process.env) {
       );
     }
     return 1;
-  } finally {
-    fs.rmSync(cfgDir, { recursive: true, force: true });
-  }
+  });
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

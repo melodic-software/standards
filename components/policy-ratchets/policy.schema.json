@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://standards.melodic.software/policy-ratchets/policy.schema.json",
+  "title": "Policy ratchets default organization policy",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "mode",
+    "maxInlineRunLines",
+    "maxInlineScriptLines",
+    "maxParams",
+    "bidiUnicode",
+    "bidiUnicodeExclude",
+    "noDeepParentTraversal",
+    "cantFailTests",
+    "banEnvScripts",
+    "maxIfOperators",
+    "maxWorkflowInputs",
+    "maxWorkflowInputsByFile",
+    "maxActionInputs",
+    "zeroWorkflowComments",
+    "maxWorkflowLines",
+    "requireJobTimeout",
+    "requireShaPins",
+    "requireShaPinsStrict",
+    "banLegacyGithubJs",
+    "contextBudgetsKb",
+    "contextBudgets"
+  ],
+  "properties": {
+    "$schema": { "type": "string", "minLength": 1 },
+    "schemaVersion": { "const": 1 },
+    "mode": { "enum": ["auto", "enforcing", "advisory"] },
+    "maxInlineRunLines": { "type": "integer", "minimum": 0 },
+    "maxInlineScriptLines": { "type": "integer", "minimum": 0 },
+    "maxParams": { "type": "integer", "minimum": 1 },
+    "bidiUnicode": { "$ref": "#/$defs/ratchetMode" },
+    "bidiUnicodeExclude": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "noDeepParentTraversal": { "$ref": "#/$defs/ratchetMode" },
+    "cantFailTests": { "$ref": "#/$defs/ratchetMode" },
+    "banEnvScripts": { "$ref": "#/$defs/ratchetMode" },
+    "maxIfOperators": { "type": "integer", "minimum": 0 },
+    "maxWorkflowInputs": { "type": "integer", "minimum": 0 },
+    "maxWorkflowInputsByFile": {
+      "type": "object",
+      "additionalProperties": { "type": "integer", "minimum": 0 }
+    },
+    "maxActionInputs": { "type": "integer", "minimum": 0 },
+    "zeroWorkflowComments": { "$ref": "#/$defs/ratchetMode" },
+    "maxWorkflowLines": { "type": "integer", "minimum": 0 },
+    "requireJobTimeout": { "$ref": "#/$defs/ratchetMode" },
+    "requireShaPins": { "$ref": "#/$defs/ratchetMode" },
+    "requireShaPinsStrict": { "type": "boolean" },
+    "banLegacyGithubJs": { "$ref": "#/$defs/ratchetMode" },
+    "contextBudgetsKb": {
+      "type": "object",
+      "additionalProperties": { "type": "integer", "minimum": 1 }
+    },
+    "contextBudgets": {
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/exactContextBudget" }
+    }
+  },
+  "$defs": {
+    "ratchetMode": { "enum": ["off", "warn", "error"] },
+    "exactContextBudget": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "maxBytes": { "type": "integer", "minimum": 1 },
+        "maxLines": { "type": "integer", "minimum": 1 }
+      }
+    }
+  }
+}

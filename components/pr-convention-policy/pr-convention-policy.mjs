@@ -1,40 +1,119 @@
 #!/usr/bin/env node
 
+import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
-import Ajv2020 from "ajv/dist/2020.js";
+export class ConfigurationError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "ConfigurationError";
+  }
+}
 
-import {
-  ConfigurationError,
-  jsonPointerLocation,
-  parseUniqueJson,
-} from "../runner-policy/policy-input.mjs";
+function jsonPointerLocation(location, instancePath) {
+  return `${location}${instancePath
+    .split("/")
+    .slice(1)
+    .map((segment) => `.${segment.replaceAll("~1", "/").replaceAll("~0", "~")}`)
+    .join("")}`;
+}
 
-export { ConfigurationError, parseUniqueJson };
+const JSON_TOKEN_RE =
+  /"(?:\\.|[^"\\])*"|[{}[\]:,]|true|false|null|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/gu;
+
+function processObjectToken(top, token, nextToken, location) {
+  if (token === ",") {
+    top.expectKey = true;
+    return;
+  }
+  if (token === ":") {
+    top.expectKey = false;
+    return;
+  }
+  if (top.expectKey && token.startsWith('"') && nextToken === ":") {
+    const key = JSON.parse(token);
+    if (top.keys.has(key)) {
+      throw new ConfigurationError(`${location} has duplicate object member "${key}"`);
+    }
+    top.keys.add(key);
+    top.expectKey = false;
+  }
+}
+
+function assertNoDuplicateObjectKeys(source, location) {
+  const tokens = source.match(JSON_TOKEN_RE) ?? [];
+  const stack = [];
+  for (let index = 0; index < tokens.length; index += 1) {
+    const token = tokens[index];
+    if (token === "{") {
+      stack.push({ kind: "object", keys: new Set(), expectKey: true });
+    } else if (token === "[") {
+      stack.push({ kind: "array" });
+    } else if (token === "}" || token === "]") {
+      stack.pop();
+    } else {
+      const top = stack.at(-1);
+      if (top?.kind === "object") {
+        processObjectToken(top, token, tokens[index + 1], location);
+      }
+    }
+  }
+}
+
+export function parseUniqueJson(source, location) {
+  let parsed;
+  try {
+    parsed = JSON.parse(source);
+  } catch (error) {
+    throw new ConfigurationError(`${location} is not valid JSON: ${error.message}`);
+  }
+  assertNoDuplicateObjectKeys(source, location);
+  return parsed;
+}
 
 const MODULE_DIRECTORY = import.meta.dirname;
 const DEFAULT_POLICY_PATH = path.join(MODULE_DIRECTORY, "policy.json");
 const POLICY_SCHEMA_PATH = path.join(MODULE_DIRECTORY, "policy.schema.json");
-const POLICY_SCHEMA = parseUniqueJson(
-  await readFile(POLICY_SCHEMA_PATH, "utf8"),
-  `pr convention policy schema at ${POLICY_SCHEMA_PATH}`,
-);
-const SCHEMA_VALIDATOR = new Ajv2020({
-  allErrors: false,
-  strict: true,
-  validateFormats: false,
-});
-const validatePolicyStructure = SCHEMA_VALIDATOR.compile(POLICY_SCHEMA);
+const requireFromHere = createRequire(import.meta.url);
+let cachedSchemaValidator;
+
+function getSchemaValidator() {
+  if (cachedSchemaValidator !== undefined) {
+    return cachedSchemaValidator;
+  }
+  let Ajv2020;
+  try {
+    const loaded = requireFromHere("ajv/dist/2020.js");
+    Ajv2020 = loaded.default ?? loaded;
+  } catch (error) {
+    throw new ConfigurationError(
+      `custom policy schema validation requires ajv to be installed: ${error.message}`,
+    );
+  }
+  const policySchema = parseUniqueJson(
+    readFileSync(POLICY_SCHEMA_PATH, "utf8"),
+    `pr convention policy schema at ${POLICY_SCHEMA_PATH}`,
+  );
+  const ajv = new Ajv2020({
+    allErrors: false,
+    strict: true,
+    validateFormats: false,
+  });
+  cachedSchemaValidator = ajv.compile(policySchema);
+  return cachedSchemaValidator;
+}
 
 function finding(rule, field, message) {
   return { rule, field, message };
 }
 
 export function validatePolicy(value, location = "policy") {
+  const validatePolicyStructure = getSchemaValidator();
   if (validatePolicyStructure(value)) {
     return value;
   }
@@ -44,6 +123,21 @@ export function validatePolicy(value, location = "policy") {
     errorLocation += `.${error.params.additionalProperty}`;
   }
   throw new ConfigurationError(`${errorLocation} ${error.message}`);
+}
+
+function validateBundledPolicyFast(value, location) {
+  if (
+    value === null ||
+    typeof value !== "object" ||
+    value.schemaVersion !== 2 ||
+    !Array.isArray(value.title?.allowedTypes) ||
+    !Array.isArray(value.body?.requiredSections) ||
+    !Array.isArray(value.body?.closingKeywords) ||
+    !Array.isArray(value.body?.noIssueMarkers)
+  ) {
+    throw new ConfigurationError(`${location} does not match expected bundled policy structure`);
+  }
+  return value;
 }
 
 function escapeRegExp(value) {
@@ -297,7 +391,11 @@ async function loadPolicy(policyPath) {
     throw new ConfigurationError(`policy could not be read at ${policyPath}: ${error.message}`);
   }
   const location = `policy at ${policyPath}`;
-  return validatePolicy(parseUniqueJson(source, location), location);
+  const parsed = parseUniqueJson(source, location);
+  if (path.resolve(policyPath) === DEFAULT_POLICY_PATH) {
+    return validateBundledPolicyFast(parsed, location);
+  }
+  return validatePolicy(parsed, location);
 }
 
 async function main() {

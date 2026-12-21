@@ -39,7 +39,7 @@ Every cross-repository reusable workflow requires an entry in `policy.json#appro
 - **`hosted-only` contracts:** Record the called workflow's hosted labels and reject extra caller inputs.
 - **Repository-local reusable calls (`./.github/workflows/<file>.yml` or `$/.github/workflows/<file>.yml`):** Resolved directly from checked-in regular files (traversal, symlinks, recursion, missing/extra inputs/secrets fail closed). Reusable definitions using `runs-on: ${{ inputs.runner }}` must trigger exclusively on `workflow_call` with `runner` either `required: true` (no default) or optional with a `fallbackLabelAllowlist` default. Permission inheritance is followed recursively to each called job.
 - **`requiredReusableCallInputs`:** Optional per-repo inventory keyed by `<workflow path>#<job id>` requiring presence of specific `with:` keys (e.g., `skip-actors`); unused entries fail as `required-reusable-call-input-drift`.
-- **Hosted matrix expressions:** Only `hostedMatrixExpressions` (`matrix.os` / `matrix.runner`) over a static array of approved hosted labels (no `include`/`exclude`); set `[]` to disable.
+- **Hosted matrix expressions:** Only `hostedMatrixExpressions` (`matrix.os` / `matrix.runner` / `matrix.partition.runner`) over a static array of approved hosted labels or objects (no `include`/`exclude`); set `[]` to disable.
 - **`pin-provenance-drift`:** Trailing comments on 40-hex `uses:` pins (including nested `parallel:` steps) that look like a short/full SHA must match a prefix of the pinned SHA.
 
 > [!WARNING]

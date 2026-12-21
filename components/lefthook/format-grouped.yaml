@@ -1,0 +1,77 @@
+# No top-level settings or skip: https://lefthook.dev/configuration/remotes/
+pre-commit:
+  jobs:
+    - name: standards-format
+      tags:
+        - format
+      group:
+        parallel: true
+        jobs:
+          - name: standards-format-shell
+            tags:
+              - format
+              - shell
+              - shfmt
+            script: standards-format-shell.sh
+            runner: sh
+            args: "{staged_files}"
+            glob:
+              - "*.{sh,bash}"
+              - "**/*.{sh,bash}"
+            stage_fixed: true
+            fail_text: "Shell formatting failed. Check shfmt output above."
+          - name: standards-format-go
+            tags:
+              - format
+              - go
+              - gofmt
+            script: standards-format-go.sh
+            runner: sh
+            args: "{staged_files}"
+            glob:
+              - "*.go"
+              - "**/*.go"
+            stage_fixed: true
+            fail_text: "Go formatting failed. Check gofmt output above."
+          - name: standards-format-js
+            tags:
+              - format
+              - js
+              - biome
+            script: standards-format-js.sh
+            runner: sh
+            args: "{staged_files}"
+            glob:
+              - "*.{ts,tsx,js,jsx,mjs,cjs,mts,cts,json,jsonc}"
+              - "**/*.{ts,tsx,js,jsx,mjs,cjs,mts,cts,json,jsonc}"
+            exclude:
+              - "**/packages.lock.json"
+              - "**/package-lock.json"
+            stage_fixed: true
+            fail_text: "JS/TS/JSON formatting failed. Check biome format output above."
+          - name: standards-format-python
+            tags:
+              - format
+              - python
+              - ruff
+            script: standards-format-python.sh
+            runner: sh
+            args: "{staged_files}"
+            glob:
+              - "*.{py,pyi}"
+              - "**/*.{py,pyi}"
+            stage_fixed: true
+            fail_text: "Python formatting failed. Check ruff format output above."
+          - name: standards-format-markdown
+            tags:
+              - format
+              - markdown
+              - markdownlint
+            script: standards-format-markdown.sh
+            runner: sh
+            args: "{staged_files}"
+            glob:
+              - "*.{md,markdown}"
+              - "**/*.{md,markdown}"
+            stage_fixed: true
+            fail_text: "Markdown lint/format findings remain. Fix the violations reported above."

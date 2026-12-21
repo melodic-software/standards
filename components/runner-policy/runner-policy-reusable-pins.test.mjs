@@ -134,6 +134,32 @@ test("the live run-checks contract admits detect-changes and options-json and re
   );
 });
 
+test("live pr-audit-workflows and run-checks contracts accept new schema/lockfile and managed-files/zizmor inputs", async () => {
+  const auditWorkflowsRoot = await repository({
+    visibility: "public",
+    selfHostedCi: false,
+    policyOverrides: {
+      approvedReusableWorkflowContracts: BASE_POLICY.approvedReusableWorkflowContracts,
+    },
+    workflows: {
+      "ci.yml": `permissions:\n  contents: read\njobs:\n  audit:\n    uses: melodic-software/ci-workflows/.github/workflows/pr-audit-workflows.yml@main\n    with:\n      runner: ubuntu-24.04\n      validate-workflow-schemas: true\n      require-lockfile: true\n`,
+    },
+  });
+  assert.deepEqual(await audit(auditWorkflowsRoot), []);
+
+  const runChecksRoot = await repository({
+    visibility: "public",
+    selfHostedCi: false,
+    policyOverrides: {
+      approvedReusableWorkflowContracts: BASE_POLICY.approvedReusableWorkflowContracts,
+    },
+    workflows: {
+      "ci.yml": `permissions:\n  contents: read\n  pull-requests: read\njobs:\n  checks:\n    uses: melodic-software/ci-workflows/.github/workflows/run-checks.yml@main\n    with:\n      runner: ubuntu-24.04\n      run-managed-files-guard: true\n      run-zizmor: true\n`,
+    },
+  });
+  assert.deepEqual(await audit(runChecksRoot), []);
+});
+
 test("a reusable call at a tag or another branch is not approved", async () => {
   for (const ref of ["v1.2.3", "some-branch"]) {
     const root = await repository({

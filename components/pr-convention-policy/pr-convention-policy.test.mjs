@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { spawnSync } from "node:child_process";
+import { copyFile, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
+import process from "node:process";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -255,4 +258,56 @@ ${FULL_SECTIONS}
 #174 inside a fence is code, not a heading
 \`\`\``;
   assert.deepEqual(rules(validateBody(fenced, POLICY)), []);
+});
+
+test("CLI runs with zero node_modules dependencies on the default bundled policy.json", async () => {
+  const isolated = await mkdtemp(path.join(os.tmpdir(), "pr-convention-zerodep-"));
+  try {
+    const cliCopy = path.join(isolated, "pr-convention-policy.mjs");
+    await copyFile(path.join(MODULE_DIRECTORY, "pr-convention-policy.mjs"), cliCopy);
+    await copyFile(path.join(MODULE_DIRECTORY, "policy.json"), path.join(isolated, "policy.json"));
+
+    const passRun = spawnSync(
+      process.execPath,
+      [
+        cliCopy,
+        "--title",
+        "feat(policy): verify zero-dep fast-path",
+        "--body",
+        `No linked issue\n\n${FULL_SECTIONS}`,
+        "--json",
+      ],
+      { encoding: "utf8" },
+    );
+    assert.equal(passRun.status, 0, passRun.stderr);
+    assert.equal(JSON.parse(passRun.stdout).ok, true);
+
+    const failRun = spawnSync(
+      process.execPath,
+      [cliCopy, "--title", "bad title", "--body", "empty", "--json"],
+      { encoding: "utf8" },
+    );
+    assert.equal(failRun.status, 1, failRun.stderr);
+    assert.equal(JSON.parse(failRun.stdout).ok, false);
+
+    const customBadPath = path.join(isolated, "bad-policy.json");
+    await writeFile(customBadPath, JSON.stringify({ schemaVersion: 2, title: {} }));
+    const customRun = spawnSync(
+      process.execPath,
+      [
+        path.join(MODULE_DIRECTORY, "pr-convention-policy.mjs"),
+        "--policy",
+        customBadPath,
+        "--title",
+        "feat: test",
+        "--body",
+        `No linked issue\n\n${FULL_SECTIONS}`,
+      ],
+      { encoding: "utf8" },
+    );
+    assert.equal(customRun.status, 2);
+    assert.match(customRun.stderr, /pr-convention-policy:/u);
+  } finally {
+    await rm(isolated, { recursive: true, force: true });
+  }
 });

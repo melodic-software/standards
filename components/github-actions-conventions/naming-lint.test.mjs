@@ -966,4 +966,5 @@ test("claude-code-plugins bespoke stage-free workflows pass only in claude-code-
   ]);
 });
 
+await import("./partition-naming-cases.mjs");
 await import("./wave-0a-cases.mjs");

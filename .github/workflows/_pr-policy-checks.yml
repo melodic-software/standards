@@ -75,6 +75,11 @@ jobs:
             env:
               BASE_REF: ${{ github.base_ref }}
             run: node .github/capabilities/ci-tools/run-policies.ts max-file-lines
+          - name: Test and enforce policy ratchets
+            if: ${{ !cancelled() }}
+            env:
+              BASE_REF: ${{ github.base_ref }}
+            run: node .github/capabilities/ci-tools/run-policies.ts policy-ratchets
           - name: Test PR convention lockstep and commit convention
             if: ${{ !cancelled() }}
             env:

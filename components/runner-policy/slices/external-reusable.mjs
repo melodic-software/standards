@@ -225,6 +225,17 @@ export function governedReusableRunnerStatus(
   return { approved: true, mode: requiredNoDefault ? "required" : "optional-default" };
 }
 
+function resolveMatrixEntryValue(entry, propertyPath) {
+  let current = entry;
+  for (const segment of propertyPath) {
+    if (!isMapping(current) || !Object.hasOwn(current, segment)) {
+      return undefined;
+    }
+    current = current[segment];
+  }
+  return current;
+}
+
 export function hostedMatrixStatus(job, target, policy) {
   const match = MATRIX_OUTPUT.exec(target);
   if (!match) {
@@ -247,13 +258,15 @@ export function hostedMatrixStatus(job, target, policy) {
       reason: `${target} cannot be proven hosted when matrix include/exclude is present`,
     };
   }
-  const values = matrix[axis];
+  const [rootAxis, ...propertyPath] = axis.split(".");
+  const entries = matrix[rootAxis];
   if (
-    !Array.isArray(values) ||
-    values.length === 0 ||
-    values.some(
-      (value) => typeof value !== "string" || !policy.approvedHostedRunnerLabels.has(value),
-    )
+    !Array.isArray(entries) ||
+    entries.length === 0 ||
+    entries.some((entry) => {
+      const value = resolveMatrixEntryValue(entry, propertyPath);
+      return typeof value !== "string" || !policy.approvedHostedRunnerLabels.has(value);
+    })
   ) {
     return {
       approved: false,

@@ -134,6 +134,7 @@ async function runPolicySuites(): Promise<void> {
     "lint:repo-contracts",
     "test:no-magic-ids",
     "lint:no-magic-ids",
+    "test:policy-ratchets",
     "test:context-budget",
     "lint:context-budget",
     "test:literal-ban-policy",
@@ -174,6 +175,21 @@ function runMaxFileLines(): void {
     run("npm", ["run", "lint:max-file-lines", "--", "--base-ref", `origin/${baseRef}`]);
   } else {
     run("npm", ["run", "lint:max-file-lines"]);
+  }
+}
+
+function runPolicyRatchets(): void {
+  run("npm", ["run", "test:policy-ratchets"]);
+  const baseRef = (process.env.BASE_REF || "").trim();
+  if (baseRef) {
+    const hasOriginRef =
+      spawnSync("git", ["rev-parse", "--verify", "--quiet", `origin/${baseRef}`], {
+        stdio: "ignore",
+      }).status === 0;
+    if (!hasOriginRef) fetchBaseRef();
+    run("npm", ["run", "lint:policy-ratchets", "--", "--base-ref", `origin/${baseRef}`]);
+  } else {
+    run("npm", ["run", "lint:policy-ratchets"]);
   }
 }
 
@@ -371,6 +387,8 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     fetchBaseRef();
   } else if (subcommand === "max-file-lines") {
     runMaxFileLines();
+  } else if (subcommand === "policy-ratchets") {
+    runPolicyRatchets();
   } else if (subcommand === "naming-lint") {
     process.exitCode = runNamingLintSummary();
   } else if (subcommand === "repo-hygiene") {

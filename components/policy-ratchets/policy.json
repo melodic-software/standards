@@ -1,0 +1,29 @@
+{
+  "$schema": "./policy.schema.json",
+  "schemaVersion": 1,
+  "mode": "auto",
+  "maxInlineRunLines": 25,
+  "maxInlineScriptLines": 15,
+  "maxParams": 5,
+  "bidiUnicode": "error",
+  "bidiUnicodeExclude": [],
+  "noDeepParentTraversal": "error",
+  "cantFailTests": "error",
+  "banEnvScripts": "error",
+  "maxIfOperators": 0,
+  "maxWorkflowInputs": 0,
+  "maxWorkflowInputsByFile": {},
+  "maxActionInputs": 0,
+  "zeroWorkflowComments": "off",
+  "maxWorkflowLines": 0,
+  "requireJobTimeout": "off",
+  "requireShaPins": "off",
+  "requireShaPinsStrict": false,
+  "banLegacyGithubJs": "off",
+  "contextBudgetsKb": {
+    "AGENTS.md": 8,
+    "prompts": 3,
+    "spokes": 5
+  },
+  "contextBudgets": {}
+}

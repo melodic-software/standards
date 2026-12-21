@@ -96,7 +96,8 @@
         "name": "verify",
         "status": "reserved",
         "purpose": "Check the default branch after a lane merges."
-      }
+      },
+      { "name": "warm-caches", "status": "in-use" }
     ],
     "release": [
       { "name": "deploy", "status": "in-use" },
@@ -350,7 +351,8 @@
     "validate",
     "verify",
     "wait",
-    "wake"
+    "wake",
+    "warm"
   ],
   "toolNames": [
     "actionlint",
@@ -451,6 +453,7 @@
     "Windows"
   ],
   "displayNameLevel": "error",
+  "partitionNamingLevel": "warning",
   "jobNameExceptions": [],
   "exemptions": [
     {
