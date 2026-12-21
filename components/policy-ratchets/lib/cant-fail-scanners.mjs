@@ -1,3 +1,9 @@
+import {
+  collectPythonHelperNames,
+  extractIndentedPythonBlock,
+  readPythonLayout,
+} from "./cant-fail-python.mjs";
+
 const SKIP_SCAN_PATH_RE = /(?:^|\/)(?:node_modules|vendor|fixtures|testdata|__snapshots__)\//u;
 const EXEMPTION_RE = /(?:cant-fail-ok|audit-ignore)\s*:/u;
 const PLAYWRIGHT_CFG_RE = /(?:^|\/)playwright\.config\.[cm]?[jt]s$/u;
@@ -210,7 +216,6 @@ function scanRunnerConfig(file, content, severity) {
 }
 
 const REGEX_PRECEDER_RE = /(?:^|[([,=:!?&|;{}~+-]|\b(?:return|throw|case))\s*$/u;
-const PY_DEFINITION_RE = /^\s*(?:async\s+def|def|class)\s/u;
 const NON_TAG_KEYWORDS = new Set([
   "await",
   "case",
@@ -352,10 +357,31 @@ function matchesWordAt(text, col, word) {
 
 function resetCallbackArgState(state) {
   state.sawArrow = false;
+  state.sawArrowExpression = false;
   state.sawFunction = false;
   state.fnParenDepth = 0;
   state.sawFnParen = false;
   state.sawFunctionParamsClose = false;
+  state.atArgStart = true;
+  state.justClosedParen = false;
+}
+
+function isAtCallbackLevel(state) {
+  return (
+    state.mode === "js-callback" &&
+    state.sawCallParen &&
+    state.callParenDepth >= 1 &&
+    state.preBodyBraceDepth === 0 &&
+    state.nonGroupParenCount === 0
+  );
+}
+
+function demoteTopGroupParen(state) {
+  const topIdx = state.parenStack.length - 1;
+  if (topIdx >= 0 && state.parenStack[topIdx] === "group") {
+    state.parenStack[topIdx] = "other";
+    state.nonGroupParenCount += 1;
+  }
 }
 
 function stepInsideQuoteComment(line, col, state) {
@@ -389,38 +415,74 @@ function stepInsideQuoteComment(line, col, state) {
   return null;
 }
 
+function stepJsPreBodyOpenParen(state) {
+  if (state.mode === "js-callback" && state.callParenDepth >= 1) {
+    const isGroup = state.preBodyBraceDepth === 0 && state.atArgStart;
+    state.parenStack.push(isGroup ? "group" : "other");
+    if (!isGroup) state.nonGroupParenCount += 1;
+  } else if (state.mode === "js-callback") {
+    state.atArgStart = true;
+  }
+  state.callParenDepth += 1;
+  state.sawCallParen = true;
+  state.justClosedParen = false;
+  if (state.sawFunction && state.preBodyBraceDepth === 0) {
+    state.fnParenDepth += 1;
+    state.sawFnParen = true;
+  }
+}
+
+function stepJsPreBodyCloseParen(state) {
+  if (state.callParenDepth > 0) state.callParenDepth -= 1;
+  if (state.mode === "js-callback" && state.parenStack.length > 0) {
+    if (state.parenStack.pop() === "other") state.nonGroupParenCount -= 1;
+  }
+  state.atArgStart = false;
+  state.justClosedParen = true;
+  if (state.sawFunction && state.preBodyBraceDepth === 0) {
+    if (state.fnParenDepth > 0) state.fnParenDepth -= 1;
+    if (state.fnParenDepth === 0 && state.sawFnParen) state.sawFunctionParamsClose = true;
+  }
+  if (state.mode === "js-callback" && state.sawCallParen && state.callParenDepth === 0) {
+    state.callClosedWithoutBody = true;
+  }
+}
+
 function stepJsPreBodyParen(ch, state) {
   if (ch === "(") {
-    state.callParenDepth += 1;
-    state.sawCallParen = true;
-    if (state.sawFunction && state.preBodyBraceDepth === 0) {
-      state.fnParenDepth += 1;
-      state.sawFnParen = true;
-    }
+    stepJsPreBodyOpenParen(state);
     return true;
   }
   if (ch === ")") {
-    if (state.callParenDepth > 0) state.callParenDepth -= 1;
-    if (state.sawFunction && state.preBodyBraceDepth === 0) {
-      if (state.fnParenDepth > 0) state.fnParenDepth -= 1;
-      if (state.fnParenDepth === 0 && state.sawFnParen) state.sawFunctionParamsClose = true;
-    }
-    if (state.mode === "js-callback" && state.sawCallParen && state.callParenDepth === 0) {
-      state.callClosedWithoutBody = true;
-    }
+    stepJsPreBodyCloseParen(state);
     return true;
   }
   return false;
 }
 
+function stepJsFunctionGeneric(line, col, state) {
+  if (state.mode !== "js-function" || state.sawCallParen) return false;
+  const ch = line[col] ?? "";
+  if (ch === "<") {
+    state.genericDepth += 1;
+    return true;
+  }
+  if (ch === ">" && state.genericDepth > 0 && line[col - 1] !== "=") {
+    state.genericDepth -= 1;
+    return true;
+  }
+  return state.genericDepth > 0;
+}
+
 function stepJsPreBodyBrace(ch, state) {
   if (ch === "{") {
     const readyForCallbackBody =
-      state.mode === "js-callback" &&
-      state.preBodyBraceDepth === 0 &&
-      (state.sawArrow || state.sawFunctionParamsClose);
+      isAtCallbackLevel(state) && (state.sawArrow || state.sawFunctionParamsClose);
     const readyForFunctionBody =
-      state.mode === "js-function" && state.sawCallParen && state.callParenDepth === 0;
+      state.mode === "js-function" &&
+      state.sawCallParen &&
+      state.callParenDepth === 0 &&
+      state.preBodyBraceDepth === 0;
     if (readyForCallbackBody || readyForFunctionBody) {
       state.depth = 1;
       state.foundOpen = true;
@@ -432,24 +494,54 @@ function stepJsPreBodyBrace(ch, state) {
   }
 }
 
+function stepJsCallbackArgToken(line, col, state) {
+  const ch = line[col] ?? "";
+  if (ch === "," && state.callParenDepth === 1) {
+    resetCallbackArgState(state);
+    return col;
+  }
+  if (
+    ch === "=" &&
+    line[col + 1] === ">" &&
+    isAtCallbackLevel(state) &&
+    !state.sawArrowExpression
+  ) {
+    state.sawArrow = true;
+    state.atArgStart = false;
+    state.justClosedParen = false;
+    return col + 1;
+  }
+  if (
+    ch === "," ||
+    (ch === "=" && line[col + 1] !== ">") ||
+    (ch === ":" && !state.justClosedParen)
+  ) {
+    demoteTopGroupParen(state);
+  }
+  if (
+    matchesWordAt(line, col, "function") &&
+    isAtCallbackLevel(state) &&
+    !state.sawArrowExpression
+  ) {
+    resetCallbackArgState(state);
+    state.sawFunction = true;
+    state.atArgStart = false;
+    return col + "function".length - 1;
+  }
+  return null;
+}
+
 function stepJsPreBodyChar(line, col, state) {
+  if (stepJsFunctionGeneric(line, col, state)) return col;
   const ch = line[col] ?? "";
   if (stepJsPreBodyParen(ch, state)) return col;
+  if (/\s/u.test(ch)) return col;
   if (state.mode === "js-callback" && state.preBodyBraceDepth === 0) {
-    if (ch === ",") {
-      resetCallbackArgState(state);
-      return col;
-    }
-    if (ch === "=" && line[col + 1] === ">") {
-      state.sawArrow = true;
-      return col + 1;
-    }
-    if (matchesWordAt(line, col, "function")) {
-      resetCallbackArgState(state);
-      state.sawFunction = true;
-      return col + "function".length - 1;
-    }
+    const stepped = stepJsCallbackArgToken(line, col, state);
+    if (stepped !== null) return stepped;
   }
+  state.atArgStart = false;
+  state.justClosedParen = false;
   stepJsPreBodyBrace(ch, state);
   return col;
 }
@@ -477,11 +569,30 @@ function stepCodeChar(line, col, state) {
     state.inBlockComment = true;
     return col + 1;
   }
+  if (
+    !state.foundOpen &&
+    state.templateExprDepths.length === 0 &&
+    state.mode === "js-callback" &&
+    state.sawArrow &&
+    ch !== "{" &&
+    !/\s/u.test(ch)
+  ) {
+    state.sawArrow = false;
+    state.sawArrowExpression = true;
+  }
   if (ch === "'" || ch === '"' || ch === "`") {
+    if (!state.foundOpen && state.templateExprDepths.length === 0) {
+      state.atArgStart = false;
+      state.justClosedParen = false;
+    }
     state.quote = ch;
     return col;
   }
   if (isJsMode && ch === "/" && isRegexStart(line, col)) {
+    if (!state.foundOpen && state.templateExprDepths.length === 0) {
+      state.atArgStart = false;
+      state.justClosedParen = false;
+    }
     return skipJsRegexLiteral(line, col);
   }
   if (state.templateExprDepths.length > 0) {
@@ -522,10 +633,16 @@ function extractBraceBlock(lines, startIndex, maxLines = 240, mode = "default") 
     depth: 0,
     foundOpen: false,
     mode,
+    genericDepth: 0,
     preBodyBraceDepth: 0,
     callParenDepth: 0,
+    parenStack: [],
+    nonGroupParenCount: 0,
+    atArgStart: false,
+    justClosedParen: false,
     sawCallParen: false,
     sawArrow: false,
+    sawArrowExpression: false,
     sawFunction: false,
     fnParenDepth: 0,
     sawFnParen: false,
@@ -547,224 +664,14 @@ function extractBraceBlock(lines, startIndex, maxLines = 240, mode = "default") 
 function collectJsHelperNames(lines, assertionRe) {
   const names = [];
   for (let i = 0; i < lines.length; i += 1) {
-    const m = /^\s*(?:async\s+)?function\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*\(/u.exec(lines[i] ?? "");
+    const m =
+      /^\s*(?:export\s+)?(?:async\s+)?function\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*(?:<|\()/u.exec(
+        lines[i] ?? "",
+      );
     if (!m) continue;
     const block = extractBraceBlock(lines, i, 120, "js-function");
     if (block && assertionRe.test(block.lines.map(maskJsLiterals).join("\n"))) {
       names.push(escapeRegexLiteral(m[1] ?? ""));
-    }
-  }
-  return names.length > 0 ? new RegExp(`\\b(?:${names.join("|")})\\s*\\(`, "u") : null;
-}
-
-function isPythonFormattedString(line, col) {
-  const prefix = /(?:^|\W)([A-Za-z]{1,2})$/u.exec(line.slice(Math.max(0, col - 3), col));
-  return /^(?:f|t|rf|fr|rt|tr)$/iu.test(prefix?.[1] ?? "");
-}
-
-function blankTextRanges(line, text, end) {
-  if (text.length === 0) return line.slice(0, end);
-  let out = "";
-  let at = 0;
-  for (let k = 0; k < text.length && at < end; k += 2) {
-    const from = Math.min(text[k] ?? 0, end);
-    const to = Math.min(text[k + 1] ?? 0, end);
-    out += line.slice(at, from) + " ".repeat(Math.max(0, to - from));
-    at = Math.max(at, to);
-  }
-  return out + line.slice(at, end);
-}
-
-function stepPythonStringChar(line, col, state) {
-  const ch = line[col] ?? "";
-  if (state.formatted && ch === "{") {
-    if (line[col + 1] === "{" && !state.fields.at(-1)?.spec) return col + 1;
-    state.fields.push({ quote: state.quote, depth: state.depth, spec: false });
-    state.quote = "";
-    state.text.push(state.textFrom, col + 1);
-    return col;
-  }
-  if (ch === "}" && state.fields.at(-1)?.spec) {
-    state.fields.pop();
-    return col;
-  }
-  if (!line.startsWith(state.quote, col)) return col;
-  const endCol = col + state.quote.length - 1;
-  state.quote = "";
-  state.text.push(state.textFrom, endCol + 1);
-  return endCol;
-}
-
-function stepPythonCodeChar(line, col, state) {
-  const ch = line[col] ?? "";
-  if (ch === "#") {
-    state.codeEnd = col;
-    return line.length;
-  }
-  if (ch === "'" || ch === '"') {
-    state.quote = line.startsWith(ch.repeat(3), col) ? ch.repeat(3) : ch;
-    state.formatted = isPythonFormattedString(line, col);
-    state.textFrom = col;
-    return col + state.quote.length - 1;
-  }
-  if (ch === ":" && state.fields.at(-1)?.depth === state.depth) {
-    const field = state.fields.at(-1);
-    if (field) field.spec = true;
-    state.quote = field?.quote ?? "";
-    state.formatted = true;
-    state.textFrom = col;
-    return col;
-  }
-  if (ch === "}" && state.fields.at(-1)?.depth === state.depth) {
-    state.quote = state.fields.pop()?.quote ?? "";
-    state.formatted = true;
-    state.textFrom = col;
-    return col;
-  }
-  if (ch === "(" || ch === "[" || ch === "{") state.depth += 1;
-  else if (ch === ")" || ch === "]" || ch === "}") state.depth -= 1;
-  return col;
-}
-
-function stepPythonLine(line, state) {
-  let joinsNextLine = false;
-  state.codeEnd = line.length;
-  state.text = [];
-  state.textFrom = state.quote === "" ? -1 : 0;
-  for (let col = 0; col < line.length; col += 1) {
-    const ch = line[col] ?? "";
-    const next = line[col + 1];
-    const beforeBrace = state.formatted && (next === "{" || next === "}");
-    if (ch === "\\" && !(state.quote !== "" && beforeBrace)) {
-      joinsNextLine = col === line.length - 1;
-      col += 1;
-    } else if (state.quote === "") {
-      col = stepPythonCodeChar(line, col, state);
-    } else {
-      col = stepPythonStringChar(line, col, state);
-    }
-  }
-  if (state.quote !== "") state.text.push(state.textFrom, line.length);
-  return joinsNextLine;
-}
-
-function readPythonLayout(lines) {
-  const unbalanced = { lines, continued: [], code: [], comment: [] };
-  const continued = [];
-  const code = [];
-  const comment = [];
-  const state = {
-    fields: [],
-    depth: 0,
-    quote: "",
-    formatted: false,
-    text: [],
-    textFrom: -1,
-    codeEnd: 0,
-  };
-  for (const line of lines) {
-    const isContinued = state.quote !== "" || state.depth > 0 || state.fields.length > 0;
-    if (isContinued && state.quote === "" && PY_DEFINITION_RE.test(line)) return unbalanced;
-    continued.push(isContinued);
-    const joinsNextLine = stepPythonLine(line, state);
-    if (state.quote.length === 1 && !joinsNextLine) return unbalanced;
-    code.push(blankTextRanges(line, state.text, state.codeEnd));
-    comment.push(line.slice(state.codeEnd));
-  }
-  return state.quote === "" && state.depth === 0 && state.fields.length === 0
-    ? { lines, continued, code, comment }
-    : unbalanced;
-}
-
-function extractIndentedPythonBlock(layout, startIndex, defIndent) {
-  const embedded = layout.continued[startIndex] ?? false;
-  const isContinued = (row) => !embedded && (layout.continued[row] ?? false);
-  let bodyIndex = startIndex + 1;
-  while (isContinued(bodyIndex)) bodyIndex += 1;
-  const bodyLines = [];
-  const comments = [];
-  let pastDedent = false;
-  for (let row = bodyIndex; row < layout.lines.length; row += 1) {
-    const line = layout.lines[row] ?? "";
-    const trimmed = line.trim();
-    const isCarried = isContinued(row);
-    if (trimmed !== "" && !trimmed.startsWith("#")) {
-      const indent = line.length - line.trimStart().length;
-      if (indent <= defIndent) {
-        if (!isCarried) break;
-        pastDedent = true;
-      }
-    }
-    const asCode = pastDedent && isCarried;
-    bodyLines.push(asCode ? (layout.code[row] ?? "") : line);
-    if (asCode) comments.push(layout.comment[row] ?? "");
-  }
-  return {
-    lines: bodyLines,
-    comments,
-    bodyIndex,
-    endIndex: Math.max(startIndex, bodyIndex + bodyLines.length - 1),
-  };
-}
-
-function firstAtMost(values) {
-  let size = 1;
-  while (size < values.length) size *= 2;
-  const tree = new Float64Array(2 * size).fill(Number.POSITIVE_INFINITY);
-  values.forEach((value, row) => {
-    tree[size + row] = value;
-  });
-  for (let node = size - 1; node > 0; node -= 1) {
-    tree[node] = Math.min(tree[2 * node] ?? 0, tree[2 * node + 1] ?? 0);
-  }
-  const find = (node, lo, hi, query) => {
-    if (hi <= query.from || (tree[node] ?? 0) > query.limit) return values.length;
-    if (hi - lo === 1) return lo;
-    const mid = (lo + hi) / 2;
-    const left = find(2 * node, lo, mid, query);
-    return left < values.length ? left : find(2 * node + 1, mid, hi, query);
-  };
-  return (from, limit) => find(1, 0, size, { from, limit });
-}
-
-function blockAssertionReader(layout, assertionRe) {
-  const rows = layout.lines.length;
-  const continued = [];
-  const statementIndents = [];
-  const codeAsserts = new Int32Array(rows + 1);
-  for (let row = 0; row < rows; row += 1) {
-    const line = layout.lines[row] ?? "";
-    const trimmed = line.trim();
-    const isContinued = layout.continued[row] ?? false;
-    const indent =
-      trimmed !== "" && !trimmed.startsWith("#")
-        ? line.length - line.trimStart().length
-        : Number.POSITIVE_INFINITY;
-    const codeLine = layout.code[row] ?? line;
-    continued.push(isContinued);
-    statementIndents.push(isContinued ? Number.POSITIVE_INFINITY : indent);
-    codeAsserts[row + 1] = (codeAsserts[row] ?? 0) + (assertionRe.test(codeLine) ? 1 : 0);
-  }
-  const statementRow = firstAtMost(statementIndents);
-  const anyIn = (counts, from, to) => to > from && (counts[to] ?? 0) > (counts[from] ?? 0);
-  return (startIndex, defIndent) => {
-    let bodyIndex = startIndex + 1;
-    while (continued[bodyIndex]) bodyIndex += 1;
-    const end = statementRow(bodyIndex, defIndent);
-    return anyIn(codeAsserts, bodyIndex, end);
-  };
-}
-
-function collectPythonHelperNames(layout, assertionRe) {
-  const names = [];
-  const blockAsserts = blockAssertionReader(layout, assertionRe);
-  for (let i = 0; i < layout.lines.length; i += 1) {
-    if (layout.continued[i]) continue;
-    const codeLine = layout.code[i] ?? layout.lines[i] ?? "";
-    const m = /^(\s*)(?:async\s+)?def\s+(?!test_)([A-Za-z_][A-Za-z0-9_]*)\s*\(/u.exec(codeLine);
-    if (!m) continue;
-    if (blockAsserts(i, (m[1] ?? "").length)) {
-      names.push(escapeRegexLiteral(m[2] ?? ""));
     }
   }
   return names.length > 0 ? new RegExp(`\\b(?:${names.join("|")})\\s*\\(`, "u") : null;

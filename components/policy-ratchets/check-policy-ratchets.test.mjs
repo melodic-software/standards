@@ -135,22 +135,32 @@ jobs:
   assert.ok(budgetMessages.some((m) => m.includes("lines > 2 lines")));
 });
 
-test("reads .gitattributes from --base-ref (--source) and scans .github/**/fixtures for BiDi", () => {
+test("reads .gitattributes from --base-ref (--source) and scans .github/{workflows,actions}/**/fixtures for BiDi", () => {
   const { dir, env } = makeGitRepo();
   try {
     fs.writeFileSync(
       path.join(dir, "automation.json"),
       JSON.stringify({ schemaVersion: 1, checks: { ratchets: { mode: "enforcing" } } }),
     );
-    fs.mkdirSync(path.join(dir, ".github/fixtures"), { recursive: true });
-    fs.writeFileSync(path.join(dir, ".github/fixtures/clean.txt"), "hello\n");
+    fs.mkdirSync(path.join(dir, ".github/actions/sample/fixtures"), { recursive: true });
+    fs.writeFileSync(path.join(dir, ".github/actions/sample/fixtures/clean.txt"), "hello\n");
     commitAll(dir, env, "base");
 
     execFileSync("git", ["checkout", "-q", "-b", "pr-branch"], { cwd: dir, env });
     fs.writeFileSync(path.join(dir, ".gitattributes"), "*.dat -text\n");
     fs.writeFileSync(path.join(dir, "payload.dat"), Buffer.from([0xff, 0xfe, 0x00, 0x2e, 0x20]));
     fs.writeFileSync(path.join(dir, "unclassified.dat"), Buffer.from([0xc3, 0x28]));
-    fs.writeFileSync(path.join(dir, ".github/fixtures/bidi.txt"), "safe \u202E reversed\n", "utf8");
+    fs.writeFileSync(
+      path.join(dir, ".github/actions/sample/fixtures/bidi.txt"),
+      "safe \u202E reversed\n",
+      "utf8",
+    );
+    fs.mkdirSync(path.join(dir, ".github/scripts/sample/fixtures"), { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, ".github/scripts/sample/fixtures/emoji.json"),
+      '{"emoji":"\u2600\uFE0F"}\n',
+      "utf8",
+    );
     commitAll(dir, env, "add tampered gitattributes and bidi fixture");
 
     const result = runPolicyRatchets({ rootDir: dir, baseRef: "main" });
@@ -159,8 +169,12 @@ test("reads .gitattributes from --base-ref (--source) and scans .github/**/fixtu
       .filter((item) => item.rule === "bidi-unicode")
       .map((item) => item.file);
     assert.ok(
-      bidiFiles.includes(".github/fixtures/bidi.txt"),
-      ".github/**/fixtures/ must be scanned for BiDi",
+      bidiFiles.includes(".github/actions/sample/fixtures/bidi.txt"),
+      ".github/{workflows,actions}/**/fixtures/ must be scanned for BiDi",
+    );
+    assert.ok(
+      !bidiFiles.includes(".github/scripts/sample/fixtures/emoji.json"),
+      ".github/scripts/**/fixtures/ must be skipped for BiDi",
     );
     assert.ok(
       bidiFiles.includes("unclassified.dat"),
@@ -549,4 +563,137 @@ test("cant-fail scanner excludes Python string fixtures from helper discovery", 
     cantFail.some((f) => /test_calls_string_assert_helper.*zero assertions/u.test(f.message)),
     JSON.stringify(cantFail),
   );
+});
+
+test("cant-fail scanner skips expression-bodied JS arrow callbacks and detects generic TS helpers", () => {
+  const result = evaluatePolicyRatchets({
+    mode: "enforcing",
+    ratchets: { cantFailTests: "error" },
+    files: [
+      {
+        path: "test/cli.test.ts",
+        content: [
+          "async function signalWhile<T extends { dir: string; reached: (parent: string) => boolean }>(",
+          "  signal: string,",
+          "  setup: (fakes: string) => T & { java?: string },",
+          ") {",
+          "  const phase = setup(signal);",
+          "  assert.ok(phase.dir.length > 0);",
+          "  return phase;",
+          "}",
+          "test(",
+          '  "expression-bodied arrow calling helper with nested callback",',
+          "  { timeout: 60_000 },",
+          "  () =>",
+          "    signalWhile(signal, (fakes) => {",
+          "      const drawing = fakes;",
+          "      return { dir: drawing, reached: () => true };",
+          "    }),",
+          ");",
+          "test(",
+          '  "expression-bodied arrow calling helper with nested object literal",',
+          "  { timeout: 60_000 },",
+          "  () =>",
+          "    signalWhile(signal, () => ({",
+          '      dir: "grid",',
+          "      reached: (parent) => {",
+          "        return parent.length > 0;",
+          "      },",
+          "    })),",
+          ");",
+          'test("expression-bodied arrow with ternary object literal", () => (ok) ? { a: 1 } : { b: 2 });',
+          "test(",
+          '  "block-bodied arrow calling generic TS helper",',
+          "  { timeout: 30_000 },",
+          "  async () => {",
+          '    await signalWhile(signal, () => ({ dir: "ok", reached: () => true }));',
+          "  },",
+          ");",
+          'test("block body with default arrow param missing assertions", (fn = () => { return 1; }) => {',
+          "  const x = fn();",
+          "  void x;",
+          "});",
+          'test("block body with comment between arrow and brace missing assertions", () => /* comment */ {',
+          "  const x = 1;",
+          "  void x;",
+          "});",
+          "",
+        ].join("\n"),
+      },
+    ],
+  });
+
+  assert.equal(result.ok, false);
+  const cantFail = result.blockingFindings.filter((item) => item.rule === "cant-fail-test");
+  assert.equal(cantFail.length, 2, JSON.stringify(cantFail));
+  assert.ok(
+    cantFail.some((f) =>
+      /block body with default arrow param missing assertions.*zero assertions/u.test(f.message),
+    ),
+    JSON.stringify(cantFail),
+  );
+  assert.ok(
+    cantFail.some((f) =>
+      /block body with comment between arrow and brace missing assertions.*zero assertions/u.test(
+        f.message,
+      ),
+    ),
+    JSON.stringify(cantFail),
+  );
+});
+
+test("cant-fail scanner scans parenthesized block-bodied JS callbacks while skipping wrapper calls", () => {
+  const result = evaluatePolicyRatchets({
+    mode: "enforcing",
+    ratchets: { cantFailTests: "error" },
+    files: [
+      {
+        path: "test/parenthesized.test.ts",
+        content: [
+          'test("parenthesized arrow missing assertions", (() => {',
+          "  const x = 1;",
+          "  void x;",
+          "}));",
+          'test("parenthesized async arrow with destructured arg missing assertions", (async ({ page }) => {',
+          '  await page.goto("/empty");',
+          "}));",
+          'test("parenthesized function expression missing assertions", (function () {',
+          "  const x = 1;",
+          "  void x;",
+          "}));",
+          'test("parenthesized arrow with typed param and return type missing assertions", ((a: () => void): Promise<void> => {',
+          "  void a;",
+          "}));",
+          'test("parenthesized arrow with real assertion", (() => {',
+          "  assert.equal(1 + 1, 2);",
+          "}));",
+          'test("parenthesized expression-bodied arrow calling helper", (() =>',
+          "  runHelper(() => {",
+          "    return 1;",
+          "  })),",
+          ");",
+          'test("higher-order wrapper call returning test fn", wrapTest(() => {',
+          "  const x = 1;",
+          "  void x;",
+          "}));",
+          "",
+        ].join("\n"),
+      },
+    ],
+  });
+
+  assert.equal(result.ok, false);
+  const cantFail = result.blockingFindings.filter((item) => item.rule === "cant-fail-test");
+  assert.equal(cantFail.length, 4, JSON.stringify(cantFail));
+  for (const expected of [
+    /parenthesized arrow missing assertions.*zero assertions/u,
+    /parenthesized async arrow with destructured arg missing assertions.*zero assertions/u,
+    /parenthesized function expression missing assertions.*zero assertions/u,
+    /parenthesized arrow with typed param and return type missing assertions.*zero assertions/u,
+  ]) {
+    assert.ok(
+      cantFail.some((f) => expected.test(f.message)),
+      `missing finding matching ${String(expected)} in ${JSON.stringify(cantFail)}`,
+    );
+  }
 });

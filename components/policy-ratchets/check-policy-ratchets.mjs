@@ -13,7 +13,7 @@ export { DEFAULT_RATCHETS, evaluatePolicyRatchets, mergeEvaluations };
 
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
 const SKIP_PATH_PATTERN = /(?:^|\/)(?:node_modules|vendor|fixtures|testdata|__snapshots__)\//u;
-const GITHUB_FIXTURES_PATTERN = /^\.github\/(?:.+\/)?fixtures\//u;
+const GITHUB_FIXTURES_PATTERN = /^\.github\/(?:workflows|actions)\/(?:.+\/)?fixtures\//u;
 const CONFIG_PROBE_ORDER = ["automation.json", ".github/automation.json"];
 const REGULAR_FILE_MODES = new Set(["100644", "100755"]);
 const VALID_MODES = new Set(["auto", "enforcing", "advisory"]);
