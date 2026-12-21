@@ -1,0 +1,34 @@
+# Policy ratchets
+
+Zero-dependency Node ESM CLI enforcing repository `checks.ratchets` rules across workflows, composite actions, source files, test suites, context budgets, and BiDi/UTF-8 safety. Both local pre-PR parity runs and `ci-workflows/.github/actions/check-policy-ratchets` consume this single source of truth.
+
+## Usage
+
+```sh
+node components/policy-ratchets/check-policy-ratchets.mjs --root .
+node components/policy-ratchets/check-policy-ratchets.mjs --root . --base-ref origin/main --json
+node components/policy-ratchets/check-policy-ratchets.mjs --root . --changed
+node components/policy-ratchets/check-policy-ratchets.mjs --root . --files .github/workflows/pr-require-checks.yml
+```
+
+## CLI options
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `--root <dir>` | current directory | Repository root to scan |
+| `--config <path>` | auto-probe `automation.json`, `.github/automation.json` | Repository-relative automation config path |
+| `--base-ref <ref>` | unset | Base git ref for monotonic diff-ratcheting, trusted `.gitattributes` (`--source=<ref>`), and anti-tampering config merge |
+| `--mode <mode>` | `auto` (or config mode) | `auto`, `enforcing`, or `advisory` |
+| `--files <path...>` | all tracked files | Explicit repository-relative file list to evaluate |
+| `--changed` | `false` | Scan only files changed relative to `HEAD` |
+| `--json` | `false` | Emit structured JSON (`{ ok, mode, configSource, blockingFindings, advisoryFindings, mutationReport }`) |
+
+Exit codes: `0` when zero blocking findings occur (or in `advisory` mode), `1` on blocking ratchet violations, `2` on invalid CLI arguments or unreadable configuration.
+
+## Rules
+
+- **Workflow & action structure:** `max-inline-run-lines`, `max-inline-script-lines`, `ban-env-scripts`, `max-if-operators`, `ban-if-fromjson`, `max-workflow-inputs` (with per-file overrides), `max-action-inputs`, `zero-workflow-comments`, `max-workflow-lines`, `require-job-timeout`, `require-sha-pins` (optional strict mode), `ban-legacy-github-js`.
+- **Code & test hygiene:** `max-params` (JS/TS, Python, Go), `no-deep-parent-traversal`, `cant-fail-test` (JS/TS, Python, C#, Go, Bash, PowerShell, and Playwright/Vitest/Jest/pytest configs), `diff-surviving-mutants` (advisory).
+- **Security & context budgets:** `bidi-unicode` (reading `.gitattributes` from `--source=<baseRef>` and including `.github/**/fixtures/`), `context-budget` (KB limits via `contextBudgetsKb` plus optional byte-exact `maxBytes` and `maxLines` via `contextBudgets`).
+
+Defaults live in [`policy.json`](policy.json) ([`policy.schema.json`](policy.schema.json)). Tests live in [`check-policy-ratchets.test.mjs`](check-policy-ratchets.test.mjs).

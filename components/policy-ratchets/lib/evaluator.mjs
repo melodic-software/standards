@@ -1,0 +1,273 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
+import {
+  evaluateBidiUnicode,
+  evaluateCantFailTests,
+  evaluateContextBudgets,
+  evaluateDeepParentTraversals,
+  evaluateDiffMutationReport,
+  evaluateFunctionParams,
+} from "./code-scanners.mjs";
+import {
+  evaluateActionShaPins,
+  evaluateEnvScripts,
+  evaluateInlineRunLines,
+  evaluateInlineScriptLines,
+  evaluateJobTimeouts,
+  evaluateLegacyGithubJs,
+  evaluateWorkflowAndActionInputs,
+  evaluateWorkflowComments,
+  evaluateWorkflowIfComplexity,
+  evaluateWorkflowLineCount,
+} from "./workflow-scanners.mjs";
+
+const DEFAULT_POLICY_PATH = path.resolve(import.meta.dirname, "..", "policy.json");
+export const DEFAULT_RATCHETS = Object.freeze(
+  JSON.parse(readFileSync(DEFAULT_POLICY_PATH, "utf8")),
+);
+const MODE_STRICTNESS = ["advisory", "auto", "enforcing"];
+
+const RATCHET_KEYS = [
+  "maxInlineRunLines",
+  "maxInlineScriptLines",
+  "maxParams",
+  "bidiUnicode",
+  "bidiUnicodeExclude",
+  "noDeepParentTraversal",
+  "cantFailTests",
+  "banEnvScripts",
+  "maxIfOperators",
+  "maxWorkflowInputs",
+  "maxWorkflowInputsByFile",
+  "maxActionInputs",
+  "zeroWorkflowComments",
+  "maxWorkflowLines",
+  "requireJobTimeout",
+  "requireShaPins",
+  "requireShaPinsStrict",
+  "banLegacyGithubJs",
+  "contextBudgetsKb",
+  "contextBudgets",
+];
+
+export function resolvePolicyRatchetSettings(overrides = {}) {
+  const resolved = overrides.mode === undefined ? {} : { mode: overrides.mode };
+  for (const key of RATCHET_KEYS) {
+    resolved[key] = overrides[key] ?? DEFAULT_RATCHETS[key];
+  }
+  return resolved;
+}
+
+function groupFindingsByFile(list) {
+  const grouped = new Map();
+  for (const item of list) {
+    const bucket = grouped.get(item.file) ?? [];
+    bucket.push(item);
+    grouped.set(item.file, bucket);
+  }
+  return grouped;
+}
+
+function buildBaseMaxByName(baseList) {
+  const maxByName = new Map();
+  for (const item of baseList) {
+    if (item.name === undefined) continue;
+    const prev = maxByName.get(item.name) ?? 0;
+    if (item.actual > prev) maxByName.set(item.name, item.actual);
+  }
+  return maxByName;
+}
+
+function classifySingleHeadItem({ item, baseSlotSize, baseMaxByName, hasBase, mode, buckets }) {
+  const grewBySlot = item.actual > baseSlotSize;
+  const baseNamed = item.name === undefined ? undefined : baseMaxByName.get(item.name);
+  const grewByName = baseNamed !== undefined && item.actual > baseNamed;
+  const isBlocking =
+    item.severity !== "warning" &&
+    (mode === "enforcing" || (mode === "auto" && hasBase && (grewBySlot || grewByName)));
+  const entry = { rule: item.rule, file: item.file, line: item.line, message: item.message };
+  if (isBlocking) {
+    buckets.blockingFindings.push({ ...entry, severity: "error" });
+    return;
+  }
+  buckets.advisoryFindings.push({ ...entry, severity: "warning" });
+}
+
+export function classifyMonotonicFindings({ items, baseItems, mode, buckets }) {
+  const baseByFile = baseItems ? groupFindingsByFile(baseItems) : null;
+  const headByFile = groupFindingsByFile(items);
+  for (const [file, headList] of headByFile.entries()) {
+    const baseList = baseByFile?.get(file) ?? [];
+    const baseSizes = baseList.map((b) => b.actual).sort((a, b) => b - a);
+    const baseMaxByName = buildBaseMaxByName(baseList);
+    const rankedHead = [...headList].sort((a, b) => b.actual - a.actual);
+    for (let idx = 0; idx < rankedHead.length; idx += 1) {
+      const item = rankedHead[idx];
+      if (!item) continue;
+      classifySingleHeadItem({
+        item,
+        baseSlotSize: baseSizes[idx] ?? 0,
+        baseMaxByName,
+        hasBase: baseByFile !== null,
+        mode,
+        buckets,
+      });
+    }
+  }
+}
+
+export function classifyDirectFindings({
+  bidiFindings,
+  budgetFindings,
+  baseBudgetByFile,
+  mode,
+  buckets,
+}) {
+  for (const item of bidiFindings) {
+    if (item.severity === "error" && mode !== "advisory") {
+      buckets.blockingFindings.push(item);
+    } else {
+      buckets.advisoryFindings.push({ ...item, severity: "warning" });
+    }
+  }
+  for (const item of budgetFindings) {
+    const base = baseBudgetByFile?.get(item.file);
+    const grewBytes = item.actualBytes > (base?.bytes ?? 0);
+    const grewLines = typeof item.actualLines === "number" && item.actualLines > (base?.lines ?? 0);
+    const isBlocking =
+      mode === "enforcing" ||
+      (mode === "auto" && baseBudgetByFile !== null && (grewBytes || grewLines));
+    if (isBlocking) {
+      buckets.blockingFindings.push(item);
+    } else {
+      buckets.advisoryFindings.push({ ...item, severity: "warning" });
+    }
+  }
+}
+
+function collectMonotonicPairs(files, baseFiles, ratchets) {
+  const run = (fn) => [fn(files), baseFiles ? fn(baseFiles) : null];
+  return [
+    run((f) => evaluateInlineRunLines(f, ratchets.maxInlineRunLines)),
+    run((f) => evaluateInlineScriptLines(f, ratchets.maxInlineScriptLines)),
+    run((f) => evaluateFunctionParams(f, ratchets.maxParams)),
+    run((f) => evaluateDeepParentTraversals(f, ratchets.noDeepParentTraversal)),
+    run((f) => evaluateCantFailTests(f, ratchets.cantFailTests)),
+    run((f) => evaluateEnvScripts(f, ratchets.banEnvScripts)),
+    run((f) => evaluateWorkflowIfComplexity(f, ratchets.maxIfOperators)),
+    run((f) =>
+      evaluateWorkflowAndActionInputs(
+        f,
+        ratchets.maxWorkflowInputs,
+        ratchets.maxActionInputs,
+        ratchets.maxWorkflowInputsByFile,
+      ),
+    ),
+    run((f) => evaluateWorkflowComments(f, ratchets.zeroWorkflowComments)),
+    run((f) => evaluateWorkflowLineCount(f, ratchets.maxWorkflowLines)),
+    run((f) => evaluateJobTimeouts(f, ratchets.requireJobTimeout)),
+    run((f) =>
+      evaluateActionShaPins(f, ratchets.requireShaPins, {
+        strict: ratchets.requireShaPinsStrict,
+      }),
+    ),
+    run((f) => evaluateLegacyGithubJs(f, ratchets.banLegacyGithubJs)),
+  ];
+}
+
+export function evaluatePolicyRatchets(input) {
+  const ratchets = resolvePolicyRatchetSettings(input.ratchets);
+  const mode =
+    input.mode === "enforcing" || input.mode === "advisory"
+      ? input.mode
+      : (ratchets.mode ?? "auto");
+  const mutationReport = evaluateDiffMutationReport({
+    mutationReport: input.mutationReport,
+    changedFiles: input.changedFiles,
+  });
+  const buckets = { blockingFindings: [], advisoryFindings: [] };
+  const baseFiles = Array.isArray(input.baseFiles) ? input.baseFiles : null;
+  const bidiFiles = input.bidiFiles ?? input.files;
+  const baseBudgetByFile = baseFiles
+    ? new Map(
+        evaluateContextBudgets(baseFiles, ratchets.contextBudgetsKb, ratchets.contextBudgets).map(
+          (item) => [item.file, { bytes: item.actualBytes, lines: item.actualLines ?? 0 }],
+        ),
+      )
+    : null;
+
+  classifyDirectFindings({
+    bidiFindings: evaluateBidiUnicode(
+      bidiFiles,
+      ratchets.bidiUnicode,
+      input.gitBinaryPaths ?? new Set(),
+      ratchets.bidiUnicodeExclude,
+    ),
+    budgetFindings: evaluateContextBudgets(
+      input.files,
+      ratchets.contextBudgetsKb,
+      ratchets.contextBudgets,
+    ),
+    baseBudgetByFile,
+    mode,
+    buckets,
+  });
+
+  for (const [headItems, baseItems] of collectMonotonicPairs(input.files, baseFiles, ratchets)) {
+    classifyMonotonicFindings({ items: headItems, baseItems, mode, buckets });
+  }
+  buckets.advisoryFindings.push(...mutationReport.findings);
+
+  return {
+    ok: buckets.blockingFindings.length === 0,
+    mode,
+    blockingFindings: buckets.blockingFindings,
+    advisoryFindings: buckets.advisoryFindings,
+    mutationReport,
+  };
+}
+
+function findingKey(f) {
+  const message = f.message.replace(/\(max \d+\)|> \d+ bytes(?: \(\d+ KB\))?/gu, "");
+  return [f.rule, f.file, f.line ?? "", f.column ?? "", message].join("\0");
+}
+
+export function strictestResult(baseResult, headResult) {
+  const blockingKeys = new Set();
+  const blockingFindings = [];
+  for (const f of [...baseResult.blockingFindings, ...headResult.blockingFindings]) {
+    const key = findingKey(f);
+    if (blockingKeys.has(key)) continue;
+    blockingKeys.add(key);
+    blockingFindings.push(f);
+  }
+  const advisoryKeys = new Set();
+  const advisoryFindings = [];
+  for (const f of [...baseResult.advisoryFindings, ...headResult.advisoryFindings]) {
+    const key = findingKey(f);
+    if (blockingKeys.has(key) || advisoryKeys.has(key)) continue;
+    advisoryKeys.add(key);
+    advisoryFindings.push(f);
+  }
+  return {
+    ok: blockingFindings.length === 0,
+    blockingFindings,
+    advisoryFindings,
+  };
+}
+
+export function strictestMode(modes) {
+  return MODE_STRICTNESS[Math.max(...modes.map((m) => MODE_STRICTNESS.indexOf(m)))];
+}
+
+export function mergeEvaluations(baseResult, headResult) {
+  const merged = strictestResult(baseResult, headResult);
+  return {
+    ...baseResult,
+    ok: merged.ok,
+    mode: strictestMode([baseResult.mode, headResult.mode]),
+    blockingFindings: merged.blockingFindings,
+    advisoryFindings: merged.advisoryFindings,
+  };
+}

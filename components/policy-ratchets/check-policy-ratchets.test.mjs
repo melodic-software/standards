@@ -1,0 +1,276 @@
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import process from "node:process";
+import test from "node:test";
+
+import Ajv2020 from "ajv/dist/2020.js";
+
+import {
+  ConfigurationError,
+  DEFAULT_RATCHETS,
+  evaluatePolicyRatchets,
+  parseArguments,
+  runPolicyRatchets,
+} from "./check-policy-ratchets.mjs";
+
+const HERE = import.meta.dirname;
+const CLI_PATH = path.join(HERE, "check-policy-ratchets.mjs");
+
+function makeGitRepo() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "policy-ratchets-test-"));
+  const env = {
+    ...process.env,
+    GIT_CONFIG_GLOBAL: "/dev/null",
+    GIT_CONFIG_NOSYSTEM: "1",
+    GIT_AUTHOR_NAME: "Test",
+    GIT_AUTHOR_EMAIL: "test@example.com",
+    GIT_COMMITTER_NAME: "Test",
+    GIT_COMMITTER_EMAIL: "test@example.com",
+  };
+  execFileSync("git", ["init", "-q", "-b", "main"], { cwd: dir, env });
+  return { dir, env };
+}
+
+function commitAll(dir, env, message) {
+  execFileSync("git", ["add", "-A"], { cwd: dir, env });
+  execFileSync("git", ["commit", "-q", "-m", message], { cwd: dir, env });
+}
+
+test("policy.json validates against policy.schema.json", () => {
+  const ajv = new Ajv2020({ strict: true, validateFormats: false });
+  const schema = JSON.parse(fs.readFileSync(path.join(HERE, "policy.schema.json"), "utf8"));
+  const validate = ajv.compile(schema);
+  assert.equal(validate(DEFAULT_RATCHETS), true, ajv.errorsText(validate.errors));
+});
+
+test("evaluates workflow structural, code, cant-fail, and exact context-budget rules", () => {
+  const workflowContent = `name: Sample
+# forbidden comment
+on:
+  workflow_call:
+    inputs:
+      a: { type: string }
+      b: { type: string }
+      c: { type: string }
+      d: { type: string }
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    if: \${{ a && b && c && fromJSON(d) }}
+    env:
+      RUN_ME: |
+        #!/usr/bin/env bash
+        set -euo pipefail
+        echo hi
+    steps:
+      - uses: third-party/action@v1
+      - run: |
+          echo 1
+          echo 2
+          echo 3
+          echo 4
+`;
+  const result = evaluatePolicyRatchets({
+    mode: "enforcing",
+    ratchets: {
+      maxInlineRunLines: 3,
+      maxIfOperators: 1,
+      maxWorkflowInputs: 3,
+      zeroWorkflowComments: "error",
+      requireJobTimeout: "error",
+      requireShaPins: "error",
+      banEnvScripts: "error",
+      banLegacyGithubJs: "error",
+      maxParams: 3,
+      noDeepParentTraversal: "error",
+      cantFailTests: "error",
+      contextBudgets: {
+        "AGENTS.md": { maxBytes: 20, maxLines: 2 },
+      },
+    },
+    files: [
+      { path: ".github/workflows/pr-check.yml", content: workflowContent },
+      { path: ".github/scripts/legacy.mjs", content: "export const x = 1;\n" },
+      {
+        path: "src/app.ts",
+        content: `import x from "../../../outside.ts";\nexport function many(a: number, b: number, c: number, d: number) { return a + b + c + d; }\n`,
+      },
+      {
+        path: "src/app.test.ts",
+        content: `test("empty", () => {\n  const x = 1;\n});\n`,
+      },
+      {
+        path: "AGENTS.md",
+        content: "line 1\nline 2\nline 3 exceeding byte cap\n",
+      },
+    ],
+  });
+
+  assert.equal(result.ok, false);
+  const rules = new Set(result.blockingFindings.map((item) => item.rule));
+  for (const expectedRule of [
+    "max-inline-run-lines",
+    "ban-env-scripts",
+    "max-if-operators",
+    "ban-if-fromjson",
+    "max-workflow-inputs",
+    "zero-workflow-comments",
+    "require-job-timeout",
+    "require-sha-pins",
+    "ban-legacy-github-js",
+    "max-params",
+    "no-deep-parent-traversal",
+    "cant-fail-test",
+    "context-budget",
+  ]) {
+    assert.ok(rules.has(expectedRule), `expected blocking rule ${expectedRule}`);
+  }
+  const budgetMessages = result.blockingFindings
+    .filter((f) => f.rule === "context-budget")
+    .map((f) => f.message);
+  assert.ok(budgetMessages.some((m) => m.includes("bytes > 20 bytes")));
+  assert.ok(budgetMessages.some((m) => m.includes("lines > 2 lines")));
+});
+
+test("reads .gitattributes from --base-ref (--source) and scans .github/**/fixtures for BiDi", () => {
+  const { dir, env } = makeGitRepo();
+  try {
+    fs.writeFileSync(
+      path.join(dir, "automation.json"),
+      JSON.stringify({ schemaVersion: 1, checks: { ratchets: { mode: "enforcing" } } }),
+    );
+    fs.mkdirSync(path.join(dir, ".github/fixtures"), { recursive: true });
+    fs.writeFileSync(path.join(dir, ".github/fixtures/clean.txt"), "hello\n");
+    commitAll(dir, env, "base");
+
+    execFileSync("git", ["checkout", "-q", "-b", "pr-branch"], { cwd: dir, env });
+    fs.writeFileSync(path.join(dir, ".gitattributes"), "*.dat -text\n");
+    fs.writeFileSync(path.join(dir, "payload.dat"), Buffer.from([0xff, 0xfe, 0x00, 0x2e, 0x20]));
+    fs.writeFileSync(path.join(dir, "unclassified.dat"), Buffer.from([0xc3, 0x28]));
+    fs.writeFileSync(path.join(dir, ".github/fixtures/bidi.txt"), "safe \u202E reversed\n", "utf8");
+    commitAll(dir, env, "add tampered gitattributes and bidi fixture");
+
+    const result = runPolicyRatchets({ rootDir: dir, baseRef: "main" });
+    assert.equal(result.ok, false);
+    const bidiFiles = result.blockingFindings
+      .filter((item) => item.rule === "bidi-unicode")
+      .map((item) => item.file);
+    assert.ok(
+      bidiFiles.includes(".github/fixtures/bidi.txt"),
+      ".github/**/fixtures/ must be scanned for BiDi",
+    );
+    assert.ok(
+      bidiFiles.includes("unclassified.dat"),
+      "PR-branch .gitattributes -text must not bypass base-ref --source check-attr",
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("monotonic --base-ref ratcheting allows unchanged legacy debt, blocks regressions, and prevents config loosening", () => {
+  const { dir, env } = makeGitRepo();
+  try {
+    fs.writeFileSync(
+      path.join(dir, "automation.json"),
+      JSON.stringify({
+        schemaVersion: 1,
+        checks: { ratchets: { mode: "auto", maxParams: 3 } },
+      }),
+    );
+    fs.mkdirSync(path.join(dir, "src"), { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, "src/legacy.js"),
+      "export function legacy(a, b, c, d) { return a + b + c + d; }\n",
+    );
+    commitAll(dir, env, "base");
+
+    execFileSync("git", ["checkout", "-q", "-b", "feat"], { cwd: dir, env });
+    fs.writeFileSync(
+      path.join(dir, "src/legacy.js"),
+      "export function legacy(a, b, c, d) { return a + b + c + d; }\nexport const ok = 1;\n",
+    );
+    commitAll(dir, env, "touch legacy without regression");
+
+    const cleanResult = runPolicyRatchets({ rootDir: dir, baseRef: "main" });
+    assert.equal(cleanResult.ok, true);
+    assert.equal(cleanResult.advisoryFindings.length, 1);
+
+    fs.writeFileSync(
+      path.join(dir, "automation.json"),
+      JSON.stringify({
+        schemaVersion: 1,
+        checks: { ratchets: { mode: "auto", maxParams: 10 } },
+      }),
+    );
+    fs.writeFileSync(
+      path.join(dir, "src/legacy.js"),
+      "export function legacy(a, b, c, d, e) { return a + b + c + d + e; }\n",
+    );
+    commitAll(dir, env, "try to loosen config and regress");
+
+    const regressed = runPolicyRatchets({ rootDir: dir, baseRef: "main" });
+    assert.equal(regressed.ok, false, "base config prevents PR from loosening maxParams");
+    assert.ok(regressed.blockingFindings.some((f) => f.rule === "max-params"));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("CLI supports --root, --config, --mode, --files, --changed, and --json", () => {
+  const { dir, env } = makeGitRepo();
+  try {
+    fs.mkdirSync(path.join(dir, "custom"), { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, "custom/automation.json"),
+      JSON.stringify({
+        schemaVersion: 1,
+        checks: { ratchets: { mode: "enforcing", maxParams: 2 } },
+      }),
+    );
+    fs.writeFileSync(path.join(dir, "good.js"), "export function ok(a, b) { return a + b; }\n");
+    commitAll(dir, env, "init");
+
+    fs.writeFileSync(
+      path.join(dir, "good.js"),
+      "export function bad(a, b, c) { return a + b + c; }\n",
+    );
+
+    const jsonFail = spawnSync(
+      process.execPath,
+      [CLI_PATH, "--root", dir, "--config", "custom/automation.json", "--changed", "--json"],
+      { encoding: "utf8" },
+    );
+    assert.equal(jsonFail.status, 1, jsonFail.stderr);
+    const parsedFail = JSON.parse(jsonFail.stdout);
+    assert.equal(parsedFail.ok, false);
+    assert.equal(parsedFail.blockingFindings[0].rule, "max-params");
+
+    const advisoryPass = spawnSync(
+      process.execPath,
+      [
+        CLI_PATH,
+        "--root",
+        dir,
+        "--config",
+        "custom/automation.json",
+        "--mode",
+        "advisory",
+        "--files",
+        "good.js",
+        "--json",
+      ],
+      { encoding: "utf8" },
+    );
+    assert.equal(advisoryPass.status, 0, advisoryPass.stderr);
+    assert.equal(JSON.parse(advisoryPass.stdout).ok, true);
+
+    assert.throws(() => parseArguments(["--mode", "invalid"]), ConfigurationError);
+    assert.throws(() => parseArguments(["--unknown"]), ConfigurationError);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
