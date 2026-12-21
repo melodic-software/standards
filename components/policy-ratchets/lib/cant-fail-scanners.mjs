@@ -362,6 +362,26 @@ function resetCallbackArgState(state) {
   state.fnParenDepth = 0;
   state.sawFnParen = false;
   state.sawFunctionParamsClose = false;
+  state.atArgStart = true;
+  state.justClosedParen = false;
+}
+
+function isAtCallbackLevel(state) {
+  return (
+    state.mode === "js-callback" &&
+    state.sawCallParen &&
+    state.callParenDepth >= 1 &&
+    state.preBodyBraceDepth === 0 &&
+    state.nonGroupParenCount === 0
+  );
+}
+
+function demoteTopGroupParen(state) {
+  const topIdx = state.parenStack.length - 1;
+  if (topIdx >= 0 && state.parenStack[topIdx] === "group") {
+    state.parenStack[topIdx] = "other";
+    state.nonGroupParenCount += 1;
+  }
 }
 
 function stepInsideQuoteComment(line, col, state) {
@@ -395,25 +415,46 @@ function stepInsideQuoteComment(line, col, state) {
   return null;
 }
 
+function stepJsPreBodyOpenParen(state) {
+  if (state.mode === "js-callback" && state.callParenDepth >= 1) {
+    const isGroup = state.preBodyBraceDepth === 0 && state.atArgStart;
+    state.parenStack.push(isGroup ? "group" : "other");
+    if (!isGroup) state.nonGroupParenCount += 1;
+  } else if (state.mode === "js-callback") {
+    state.atArgStart = true;
+  }
+  state.callParenDepth += 1;
+  state.sawCallParen = true;
+  state.justClosedParen = false;
+  if (state.sawFunction && state.preBodyBraceDepth === 0) {
+    state.fnParenDepth += 1;
+    state.sawFnParen = true;
+  }
+}
+
+function stepJsPreBodyCloseParen(state) {
+  if (state.callParenDepth > 0) state.callParenDepth -= 1;
+  if (state.mode === "js-callback" && state.parenStack.length > 0) {
+    if (state.parenStack.pop() === "other") state.nonGroupParenCount -= 1;
+  }
+  state.atArgStart = false;
+  state.justClosedParen = true;
+  if (state.sawFunction && state.preBodyBraceDepth === 0) {
+    if (state.fnParenDepth > 0) state.fnParenDepth -= 1;
+    if (state.fnParenDepth === 0 && state.sawFnParen) state.sawFunctionParamsClose = true;
+  }
+  if (state.mode === "js-callback" && state.sawCallParen && state.callParenDepth === 0) {
+    state.callClosedWithoutBody = true;
+  }
+}
+
 function stepJsPreBodyParen(ch, state) {
   if (ch === "(") {
-    state.callParenDepth += 1;
-    state.sawCallParen = true;
-    if (state.sawFunction && state.preBodyBraceDepth === 0) {
-      state.fnParenDepth += 1;
-      state.sawFnParen = true;
-    }
+    stepJsPreBodyOpenParen(state);
     return true;
   }
   if (ch === ")") {
-    if (state.callParenDepth > 0) state.callParenDepth -= 1;
-    if (state.sawFunction && state.preBodyBraceDepth === 0) {
-      if (state.fnParenDepth > 0) state.fnParenDepth -= 1;
-      if (state.fnParenDepth === 0 && state.sawFnParen) state.sawFunctionParamsClose = true;
-    }
-    if (state.mode === "js-callback" && state.sawCallParen && state.callParenDepth === 0) {
-      state.callClosedWithoutBody = true;
-    }
+    stepJsPreBodyCloseParen(state);
     return true;
   }
   return false;
@@ -436,10 +477,7 @@ function stepJsFunctionGeneric(line, col, state) {
 function stepJsPreBodyBrace(ch, state) {
   if (ch === "{") {
     const readyForCallbackBody =
-      state.mode === "js-callback" &&
-      state.callParenDepth === 1 &&
-      state.preBodyBraceDepth === 0 &&
-      (state.sawArrow || state.sawFunctionParamsClose);
+      isAtCallbackLevel(state) && (state.sawArrow || state.sawFunctionParamsClose);
     const readyForFunctionBody =
       state.mode === "js-function" &&
       state.sawCallParen &&
@@ -456,27 +494,54 @@ function stepJsPreBodyBrace(ch, state) {
   }
 }
 
+function stepJsCallbackArgToken(line, col, state) {
+  const ch = line[col] ?? "";
+  if (ch === "," && state.callParenDepth === 1) {
+    resetCallbackArgState(state);
+    return col;
+  }
+  if (
+    ch === "=" &&
+    line[col + 1] === ">" &&
+    isAtCallbackLevel(state) &&
+    !state.sawArrowExpression
+  ) {
+    state.sawArrow = true;
+    state.atArgStart = false;
+    state.justClosedParen = false;
+    return col + 1;
+  }
+  if (
+    ch === "," ||
+    (ch === "=" && line[col + 1] !== ">") ||
+    (ch === ":" && !state.justClosedParen)
+  ) {
+    demoteTopGroupParen(state);
+  }
+  if (
+    matchesWordAt(line, col, "function") &&
+    isAtCallbackLevel(state) &&
+    !state.sawArrowExpression
+  ) {
+    resetCallbackArgState(state);
+    state.sawFunction = true;
+    state.atArgStart = false;
+    return col + "function".length - 1;
+  }
+  return null;
+}
+
 function stepJsPreBodyChar(line, col, state) {
   if (stepJsFunctionGeneric(line, col, state)) return col;
   const ch = line[col] ?? "";
   if (stepJsPreBodyParen(ch, state)) return col;
-  const atTopCallbackArg =
-    state.mode === "js-callback" && state.callParenDepth === 1 && state.preBodyBraceDepth === 0;
-  if (atTopCallbackArg) {
-    if (ch === ",") {
-      resetCallbackArgState(state);
-      return col;
-    }
-    if (ch === "=" && line[col + 1] === ">" && !state.sawArrowExpression) {
-      state.sawArrow = true;
-      return col + 1;
-    }
-    if (matchesWordAt(line, col, "function") && !state.sawArrowExpression) {
-      resetCallbackArgState(state);
-      state.sawFunction = true;
-      return col + "function".length - 1;
-    }
+  if (/\s/u.test(ch)) return col;
+  if (state.mode === "js-callback" && state.preBodyBraceDepth === 0) {
+    const stepped = stepJsCallbackArgToken(line, col, state);
+    if (stepped !== null) return stepped;
   }
+  state.atArgStart = false;
+  state.justClosedParen = false;
   stepJsPreBodyBrace(ch, state);
   return col;
 }
@@ -516,10 +581,18 @@ function stepCodeChar(line, col, state) {
     state.sawArrowExpression = true;
   }
   if (ch === "'" || ch === '"' || ch === "`") {
+    if (!state.foundOpen && state.templateExprDepths.length === 0) {
+      state.atArgStart = false;
+      state.justClosedParen = false;
+    }
     state.quote = ch;
     return col;
   }
   if (isJsMode && ch === "/" && isRegexStart(line, col)) {
+    if (!state.foundOpen && state.templateExprDepths.length === 0) {
+      state.atArgStart = false;
+      state.justClosedParen = false;
+    }
     return skipJsRegexLiteral(line, col);
   }
   if (state.templateExprDepths.length > 0) {
@@ -563,6 +636,10 @@ function extractBraceBlock(lines, startIndex, maxLines = 240, mode = "default") 
     genericDepth: 0,
     preBodyBraceDepth: 0,
     callParenDepth: 0,
+    parenStack: [],
+    nonGroupParenCount: 0,
+    atArgStart: false,
+    justClosedParen: false,
     sawCallParen: false,
     sawArrow: false,
     sawArrowExpression: false,

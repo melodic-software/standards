@@ -641,3 +641,59 @@ test("cant-fail scanner skips expression-bodied JS arrow callbacks and detects g
     JSON.stringify(cantFail),
   );
 });
+
+test("cant-fail scanner scans parenthesized block-bodied JS callbacks while skipping wrapper calls", () => {
+  const result = evaluatePolicyRatchets({
+    mode: "enforcing",
+    ratchets: { cantFailTests: "error" },
+    files: [
+      {
+        path: "test/parenthesized.test.ts",
+        content: [
+          'test("parenthesized arrow missing assertions", (() => {',
+          "  const x = 1;",
+          "  void x;",
+          "}));",
+          'test("parenthesized async arrow with destructured arg missing assertions", (async ({ page }) => {',
+          '  await page.goto("/empty");',
+          "}));",
+          'test("parenthesized function expression missing assertions", (function () {',
+          "  const x = 1;",
+          "  void x;",
+          "}));",
+          'test("parenthesized arrow with typed param and return type missing assertions", ((a: () => void): Promise<void> => {',
+          "  void a;",
+          "}));",
+          'test("parenthesized arrow with real assertion", (() => {',
+          "  assert.equal(1 + 1, 2);",
+          "}));",
+          'test("parenthesized expression-bodied arrow calling helper", (() =>',
+          "  runHelper(() => {",
+          "    return 1;",
+          "  })),",
+          ");",
+          'test("higher-order wrapper call returning test fn", wrapTest(() => {',
+          "  const x = 1;",
+          "  void x;",
+          "}));",
+          "",
+        ].join("\n"),
+      },
+    ],
+  });
+
+  assert.equal(result.ok, false);
+  const cantFail = result.blockingFindings.filter((item) => item.rule === "cant-fail-test");
+  assert.equal(cantFail.length, 4, JSON.stringify(cantFail));
+  for (const expected of [
+    /parenthesized arrow missing assertions.*zero assertions/u,
+    /parenthesized async arrow with destructured arg missing assertions.*zero assertions/u,
+    /parenthesized function expression missing assertions.*zero assertions/u,
+    /parenthesized arrow with typed param and return type missing assertions.*zero assertions/u,
+  ]) {
+    assert.ok(
+      cantFail.some((f) => expected.test(f.message)),
+      `missing finding matching ${String(expected)} in ${JSON.stringify(cantFail)}`,
+    );
+  }
+});
