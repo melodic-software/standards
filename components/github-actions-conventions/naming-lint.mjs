@@ -21,6 +21,7 @@ import {
   validateRepositoryConfig,
   validateVocabulary,
 } from "./vocabulary-validation.mjs";
+import { checkStepGuardrails, checkWorkflowGuardrails } from "./workflow-guardrails.mjs";
 
 export {
   ConfigurationError,
@@ -715,8 +716,19 @@ async function workflowFindings(root, repository, vocabulary, repositoryConfig) 
           }),
         );
         findings.push(...stepFindings(file, job?.get("steps", true), lineCounter, vocabulary));
+        findings.push(...checkStepGuardrails(file, job?.get("steps", true), lineCounter));
       }
     }
+    findings.push(
+      ...checkWorkflowGuardrails({
+        file,
+        stem,
+        gateStem: GATE_STEM,
+        onPair,
+        triggerInfo,
+        lineCounter,
+      }),
+    );
     if (stem === GATE_STEM) {
       if (jobIds.some((id) => vocabulary.reservedJobIds.includes(id))) {
         findings.push(
@@ -835,14 +847,9 @@ async function actionMetadataFindings(root, file, directory, vocabulary) {
     );
   }
   const runs = document.contents.get("runs", true);
-  findings.push(
-    ...stepFindings(
-      file,
-      isMap(runs) ? runs.get("steps", true) : undefined,
-      lineCounter,
-      vocabulary,
-    ),
-  );
+  const runsSteps = isMap(runs) ? runs.get("steps", true) : undefined;
+  findings.push(...stepFindings(file, runsSteps, lineCounter, vocabulary));
+  findings.push(...checkStepGuardrails(file, runsSteps, lineCounter));
   return findings;
 }
 

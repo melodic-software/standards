@@ -500,6 +500,7 @@ test("a missing vocabulary schema exits 2, not 1", async () => {
     "ci-status-needs.mjs",
     "platform-boundary.mjs",
     "vocabulary-validation.mjs",
+    "workflow-guardrails.mjs",
     "vocabulary.json",
   ]) {
     await writeFile(path.join(copy, name), await readFile(path.join(HERE, name)));
@@ -968,3 +969,4 @@ test("claude-code-plugins bespoke stage-free workflows pass only in claude-code-
 
 await import("./partition-naming-cases.mjs");
 await import("./wave-0a-cases.mjs");
+await import("./workflow-guardrails-cases.mjs");

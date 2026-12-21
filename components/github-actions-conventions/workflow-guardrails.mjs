@@ -1,0 +1,150 @@
+import { isMap, isScalar, isSeq } from "yaml";
+
+const CACHE_RESTORE_ACTIONS = new Set(["actions/cache", "actions/cache/restore"]);
+const PURE_PASSTHROUGH_KEY =
+  /^\$\{\{\s*(?:inputs\.[A-Za-z_][A-Za-z0-9_-]*|steps\.[A-Za-z_][A-Za-z0-9_-]*\.outputs\.[A-Za-z_][A-Za-z0-9_-]*|env\.[A-Za-z_][A-Za-z0-9_]*)\s*\}\}$/u;
+const RUNNER_ARCH_REF = /\brunner(?:\.arch\b|\['arch'\])/u;
+
+function scalarText(node) {
+  return isScalar(node) && typeof node.value === "string" ? node.value : undefined;
+}
+
+function lineOf(lineCounter, node) {
+  return node?.range ? lineCounter.linePos(node.range[0]).line : 1;
+}
+
+function findTriggerNode(onPair, triggerName) {
+  if (onPair === undefined) {
+    return undefined;
+  }
+  if (isMap(onPair.value)) {
+    const match = onPair.value.items.find((pair) => scalarText(pair.key) === triggerName);
+    return match?.key ?? onPair.key;
+  }
+  if (isSeq(onPair.value)) {
+    const match = onPair.value.items.find((item) => scalarText(item) === triggerName);
+    return match ?? onPair.key;
+  }
+  return onPair.key;
+}
+
+function actionRefWithoutVersion(usesText) {
+  if (typeof usesText !== "string") {
+    return undefined;
+  }
+  const trimmed = usesText.trim();
+  const atIndex = trimmed.indexOf("@");
+  return atIndex > 0 ? trimmed.slice(0, atIndex) : undefined;
+}
+
+function isCacheRestoreStep(step) {
+  const actionRef = actionRefWithoutVersion(scalarText(step.get("uses", true)));
+  return actionRef !== undefined && CACHE_RESTORE_ACTIONS.has(actionRef);
+}
+
+function isPurePassthroughKey(keyText) {
+  return PURE_PASSTHROUGH_KEY.test(keyText.trim());
+}
+
+function hasRunnerArchExpression(keyText) {
+  let cursor = 0;
+  while (cursor < keyText.length) {
+    const start = keyText.indexOf("${{", cursor);
+    if (start === -1) {
+      return false;
+    }
+    const end = keyText.indexOf("}}", start + 3);
+    if (end === -1) {
+      return false;
+    }
+    if (RUNNER_ARCH_REF.test(keyText.slice(start + 3, end))) {
+      return true;
+    }
+    cursor = end + 2;
+  }
+  return false;
+}
+
+function* flattenSteps(steps) {
+  if (!isSeq(steps)) {
+    return;
+  }
+  for (const step of steps.items) {
+    if (!isMap(step)) {
+      continue;
+    }
+    const parallel = step.get("parallel", true);
+    if (isSeq(parallel)) {
+      yield* flattenSteps(parallel);
+    }
+    yield step;
+  }
+}
+
+function checkMergeGroupPushDuplicate({ file, stem, gateStem, onPair, triggerInfo, lineCounter }) {
+  if (stem !== gateStem || !triggerInfo?.ok) {
+    return [];
+  }
+  const hasMergeGroup = triggerInfo.triggers.includes("merge_group");
+  const hasPush = triggerInfo.triggers.includes("push");
+  if (!hasMergeGroup || !hasPush) {
+    return [];
+  }
+  return [
+    {
+      level: "error",
+      rule: "merge-group-push-duplicate",
+      file,
+      line: lineOf(lineCounter, findTriggerNode(onPair, "push")),
+      message:
+        "`pr-require-checks.yml` with `merge_group` must not also trigger on `push`; use `schedule` or `workflow_dispatch` for periodic main checks",
+    },
+  ];
+}
+
+function checkCacheKeyMissingArch(step, { file, lineCounter }) {
+  if (!isCacheRestoreStep(step)) {
+    return [];
+  }
+  const withNode = step.get("with", true);
+  const keyNode = isMap(withNode) ? withNode.get("key", true) : undefined;
+  const keyText = scalarText(keyNode);
+  if (keyText === undefined || keyText.trim() === "") {
+    return [];
+  }
+  if (isPurePassthroughKey(keyText) || hasRunnerArchExpression(keyText)) {
+    return [];
+  }
+  return [
+    {
+      level: "error",
+      rule: "cache-key-missing-arch",
+      file,
+      line: lineOf(lineCounter, keyNode),
+      message: `cache key \`${keyText}\` must include \`\${{ runner.arch }}\` to isolate x64 and ARM64 caches`,
+    },
+  ];
+}
+
+export const WORKFLOW_GUARDRAILS = [
+  { id: "merge-group-push-duplicate", level: "error", check: checkMergeGroupPushDuplicate },
+];
+
+export const STEP_GUARDRAILS = [
+  { id: "cache-key-missing-arch", level: "error", check: checkCacheKeyMissingArch },
+];
+
+export function checkWorkflowGuardrails(context) {
+  return WORKFLOW_GUARDRAILS.flatMap((guardrail) => guardrail.check(context));
+}
+
+export function checkStepGuardrails(file, steps, lineCounter) {
+  const findings = [];
+  const context = { file, lineCounter };
+  for (const step of flattenSteps(steps)) {
+    for (const guardrail of STEP_GUARDRAILS) {
+      findings.push(...guardrail.check(step, context));
+    }
+  }
+  return findings;
+}

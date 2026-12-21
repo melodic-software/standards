@@ -1,6 +1,6 @@
 # GitHub Actions naming and structure conventions
 
-Canonical naming and structure rules for Melodic Software GitHub Actions workflow files, workflow `name:` values, job ids, display names, composite actions, activities, and GitHub Apps. Enforced by [`naming-lint.mjs`](naming-lint.mjs) against [`vocabulary.json`](vocabulary.json) ([schema](vocabulary.schema.json)), [`repository-config.schema.json`](repository-config.schema.json), and [`ci-status-needs.mjs`](ci-status-needs.mjs). Tests live in [`naming-lint.test.mjs`](naming-lint.test.mjs).
+Canonical naming and structure rules for Melodic Software GitHub Actions workflow files, workflow `name:` values, job ids, display names, composite actions, activities, and GitHub Apps. Enforced by [`naming-lint.mjs`](naming-lint.mjs) against [`vocabulary.json`](vocabulary.json) ([schema](vocabulary.schema.json)), [`repository-config.schema.json`](repository-config.schema.json), [`ci-status-needs.mjs`](ci-status-needs.mjs), and [`workflow-guardrails.mjs`](workflow-guardrails.mjs). Tests live in [`naming-lint.test.mjs`](naming-lint.test.mjs).
 
 ## Workflow files
 
@@ -77,7 +77,7 @@ Update all coupled sites in the same rollout:
 
 | Rule | Owner |
 | --- | --- |
-| Workflow lockfiles (`actions.lock`), `uses: $/...`, `parallel:` steps, and artifact/cache conventions | [github-actions-workflows.md](../../standards/engineering/github-actions-workflows.md) |
+| Runner selection, workflow lockfiles (`actions.lock`), `uses: $/...`, `parallel:` steps, and artifact/cache conventions | [github-actions-workflows.md](../../standards/engineering/github-actions-workflows.md) |
 | Runner labels and reusable workflow approval by path | [runner-policy](../runner-policy/README.md) |
 | The top-level `concurrency` block of pull-request workflows | [concurrency-policy](../concurrency-policy/README.md) |
 | Dependabot configuration for Actions and package roots | [dependabot-policy](../dependabot-policy/README.md) |
@@ -117,6 +117,8 @@ node components/github-actions-conventions/naming-lint.mjs --root . --mode enfor
 | `gate-ci-status-needs-unknown` | error | Unknown job id in `ci-status.needs` |
 | `gate-ci-status-aggregation` | error | `ci-status` lacks `needs.*.result`, `toJSON(needs)`, or per-job `needs.<id>.result` for every required sibling |
 | `gate-ci-status-advisory-drift` | error | Declared `advisoryJobs` entry is missing from workflow or already in `ci-status.needs` |
+| `merge-group-push-duplicate` | error | `pr-require-checks.yml` declares both `merge_group` and `push` triggers |
+| `cache-key-missing-arch` | error | `actions/cache` or `actions/cache/restore` step `with.key` (including nested `parallel:` blocks) omits `${{ runner.arch }}` (excluding pure single-expression passthroughs) |
 | `job-id-kebab` | error | Non-kebab-case job id |
 | `job-id-stage-word` | warning | Job id starts with a stage word but is not a known slot |
 | `job-id-verb-first` | warning | Job id is not verb-first or listed tool/engine/reserved id |
