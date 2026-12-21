@@ -48,7 +48,7 @@ test("missing .github/runner-policy.json defaults to public hosted-only when vis
   assert.ok(rules.has("raw-self-hosted-label"));
 });
 
-test("missing .github/runner-policy.json fails closed without public visibility evidence, on private repos, or on explicit --config", async () => {
+test("missing .github/runner-policy.json fails closed without public visibility evidence, on private or internal repos, or on explicit --config", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "runner-policy-missing-fail-closed-"));
   temporaryRoots.push(root);
   await mkdir(path.join(root, ".github", "workflows"), { recursive: true });
@@ -72,7 +72,15 @@ test("missing .github/runner-policy.json fails closed without public visibility 
     () => auditRepository({ root, repositoryVisibility: "internal" }),
     (error) =>
       error instanceof ConfigurationError &&
-      /repository visibility evidence must be "public" or "private"/u.test(error.message),
+      /internal repositories must declare \.github\/runner-policy\.json/u.test(error.message),
+  );
+  await assert.rejects(
+    () => auditRepository({ root, repositoryVisibility: "unlisted" }),
+    (error) =>
+      error instanceof ConfigurationError &&
+      /repository visibility evidence must be "public", "private", or "internal"/u.test(
+        error.message,
+      ),
   );
   await assert.rejects(
     () =>

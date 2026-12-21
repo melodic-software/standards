@@ -77,7 +77,7 @@
     },
     "scope": {
       "type": "string",
-      "enum": ["organization", "repository"]
+      "enum": ["enterprise", "organization", "repository", "user"]
     },
     "polarity": {
       "type": "string",

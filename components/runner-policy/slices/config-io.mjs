@@ -5,6 +5,7 @@ import {
   DEFAULT_CONFIG_PATH,
   DEFAULT_PUBLIC_REPOSITORY_CONFIG,
   GITHUB_REPOSITORY,
+  isMeteredVisibility,
 } from "./constants.mjs";
 
 export async function readJson(filePath, location) {
@@ -33,8 +34,8 @@ export async function readRepositoryConfig(filePath, { configPath, repositoryVis
           return DEFAULT_PUBLIC_REPOSITORY_CONFIG;
         }
         const requirement =
-          repositoryVisibility === "private"
-            ? "private repositories must declare .github/runner-policy.json"
+          repositoryVisibility && isMeteredVisibility(repositoryVisibility)
+            ? `${repositoryVisibility} repositories must declare .github/runner-policy.json`
             : '.github/runner-policy.json may be omitted only when CI_REPOSITORY_VISIBILITY or --repository-visibility is "public"';
         throw new ConfigurationError(
           `repository runner config could not be read at ${filePath}: ${error.message} (${requirement})`,

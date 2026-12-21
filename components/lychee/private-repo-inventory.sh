@@ -27,14 +27,16 @@ Usage:
 
 Inputs (each defaults to a live `gh` query when the file is omitted):
   --public-list FILE        one public repository name per line
-                            (default: GET /orgs/OWNER/repos?type=public —
-                            readable with any token, including a public
+                            (default: `gh repo list OWNER --visibility public` —
+                            works for both organizations and personal accounts,
+                            readable with any token including a public
                             repository's GITHUB_TOKEN)
-  --private-list FILE       one private repository name per line — the
-                            complete truth (default for `generate`:
-                            `gh repo list OWNER --visibility private`, which
-                            needs a credential that can read the private
-                            repositories, i.e. a maintainer's `gh auth`)
+  --private-list FILE       one non-public (private or internal) repository name
+                            per line — the complete truth (default for `generate`:
+                            `gh repo list OWNER --json name,visibility` filtered
+                            to `visibility != "PUBLIC"`, which needs a credential
+                            that can read the non-public repositories, i.e. a
+                            maintainer's `gh auth`)
 
 `check` exits 0 when the inventory agrees with every fact it was given, 1 on
 drift (printing the regenerated entries), 2 on a usage or query error. It
@@ -133,13 +135,13 @@ read_list() {
 }
 
 query_public() {
-  gh api --paginate "orgs/${org}/repos?type=public&per_page=100" --jq '.[].name' ||
+  gh repo list "$org" --visibility public --limit 1000 --json name --jq '.[].name' ||
     die "could not list public repositories of ${org}"
 }
 
 query_private() {
-  gh repo list "$org" --visibility private --limit 1000 --json name --jq '.[].name' ||
-    die "could not list private repositories of ${org} (needs a credential that can read them)"
+  gh repo list "$org" --limit 1000 --json name,visibility --jq '.[] | select(.visibility != "PUBLIC") | .name' ||
+    die "could not list private or internal repositories of ${org} (needs a credential that can read them)"
 }
 
 render() {

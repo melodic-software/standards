@@ -28,6 +28,56 @@ test("a private hosted-only repository cannot run a macOS job", async () => {
   );
 });
 
+test("an internal repository cannot run a macOS job whether hosted-only or enrolled", async () => {
+  const hostedOnly = await repository({
+    visibility: "internal",
+    selfHostedCi: false,
+    workflows: macosJob("macos-26"),
+  });
+  const hostedFindings = await audit(hostedOnly, { repositoryVisibility: "internal" });
+  assert.deepEqual(
+    hostedFindings.map(({ rule }) => rule),
+    ["private-macos-runner"],
+  );
+  assert.match(hostedFindings[0].message, /bills on an internal repository/u);
+
+  const enrolled = await repository({
+    visibility: "internal",
+    selfHostedCi: true,
+    exceptions: {
+      ".github/workflows/ci.yml#macos": {
+        reason: "windows",
+        justification: "Misdeclared to reach a billed macOS runner on an internal repo.",
+      },
+    },
+    workflows: macosJob("macos-26"),
+  });
+  assert.deepEqual(
+    (await audit(enrolled, { repositoryVisibility: "internal" })).map(({ rule }) => rule),
+    ["private-macos-runner"],
+  );
+
+  const matrix = await repository({
+    visibility: "internal",
+    selfHostedCi: false,
+    workflows: {
+      "ci.yml": `jobs:
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, macos-26]
+    runs-on: \${{ matrix.os }}
+    steps: []
+`,
+    },
+  });
+  assert.ok(
+    (await audit(matrix, { repositoryVisibility: "internal" })).some(
+      ({ rule }) => rule === "private-macos-runner",
+    ),
+  );
+});
+
 test("no exception reason admits a macOS job on an enrolled private repository", async () => {
   const root = await repository({
     exceptions: {

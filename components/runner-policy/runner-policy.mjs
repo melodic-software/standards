@@ -7,7 +7,13 @@ import { parseArgs } from "node:util";
 
 import { ConfigurationError, parseUniqueJson } from "./policy-input.mjs";
 import { readJson, readRepositoryConfig, resolveRepositoryOwner } from "./slices/config-io.mjs";
-import { ACTIONS_LOCK_PATH, DEFAULT_CONFIG_PATH, finding, utcDay } from "./slices/constants.mjs";
+import {
+  ACTIONS_LOCK_PATH,
+  DEFAULT_CONFIG_PATH,
+  finding,
+  utcDay,
+  VALID_REPOSITORY_VISIBILITIES,
+} from "./slices/constants.mjs";
 import { auditWorkflowJob, inventoryDriftFindings } from "./slices/job-auditor.mjs";
 import { parseLocalReusableWorkflowReference } from "./slices/local-reusable.mjs";
 import { switchoverFindings } from "./slices/maps-and-permissions.mjs";
@@ -42,8 +48,10 @@ export async function auditRepository({
     ? policyPath
     : path.join(resolvedRoot, policyPath);
   const basePolicy = validatePolicy(await readJson(resolvedPolicy, "runner policy"));
-  if (repositoryVisibility && !new Set(["public", "private"]).has(repositoryVisibility)) {
-    throw new ConfigurationError('repository visibility evidence must be "public" or "private"');
+  if (repositoryVisibility && !VALID_REPOSITORY_VISIBILITIES.has(repositoryVisibility)) {
+    throw new ConfigurationError(
+      'repository visibility evidence must be "public", "private", or "internal"',
+    );
   }
   const config = validateRepositoryConfig(
     await readRepositoryConfig(resolvedConfig, { configPath, repositoryVisibility }),

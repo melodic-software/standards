@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -11,6 +12,7 @@ import {
   parseArguments,
   parseUniqueJson,
 } from "./runner-policy.mjs";
+import { isMeteredVisibility } from "./slices/constants.mjs";
 import {
   BASE_POLICY,
   createTestHarness,
@@ -106,6 +108,90 @@ test("GitHub visibility evidence must agree with governed inventory", async () =
   await assert.rejects(
     () => audit(root, { repositoryVisibility: "public" }),
     /visibility evidence is public/,
+  );
+  await assert.rejects(
+    () => audit(root, { repositoryVisibility: "internal" }),
+    /visibility evidence is internal/,
+  );
+
+  const internalRoot = await repository({
+    visibility: "internal",
+    selfHostedCi: true,
+    workflows: { "ci.yml": FLEET_WORKFLOW },
+  });
+  assert.deepEqual(await audit(internalRoot, { repositoryVisibility: "internal" }), []);
+  await assert.rejects(
+    () => audit(internalRoot, { repositoryVisibility: "private" }),
+    /visibility evidence is private/,
+  );
+  await assert.rejects(
+    () => audit(internalRoot, { repositoryVisibility: "public" }),
+    /visibility evidence is public/,
+  );
+});
+
+test("public repositories cannot enable selfHostedCi in schema, while internal repositories may", async () => {
+  const publicSelfHosted = await repository({
+    visibility: "public",
+    selfHostedCi: true,
+    workflows: { "ci.yml": HOSTED_WORKFLOW },
+  });
+  await assert.rejects(
+    () => audit(publicSelfHosted, { repositoryVisibility: "public" }),
+    ConfigurationError,
+  );
+});
+
+test("isMeteredVisibility treats private and internal as metered and public as free", () => {
+  assert.equal(isMeteredVisibility("public"), false);
+  assert.equal(isMeteredVisibility("private"), true);
+  assert.equal(isMeteredVisibility("internal"), true);
+});
+
+test("CLI accepts --repository-visibility=internal for fleet routing and blocks macOS runners", async () => {
+  const cliPath = fileURLToPath(new URL("./runner-policy.mjs", import.meta.url));
+  const fleetRoot = await repository({
+    visibility: "internal",
+    selfHostedCi: true,
+    workflows: { "ci.yml": FLEET_WORKFLOW },
+  });
+  const okRun = spawnSync(
+    process.execPath,
+    [
+      cliPath,
+      "--root",
+      fleetRoot,
+      "--policy",
+      path.join(fleetRoot, "runner-policy-policy.json"),
+      "--repository-visibility=internal",
+    ],
+    { encoding: "utf8" },
+  );
+  assert.equal(okRun.status, 0, okRun.stderr || okRun.stdout);
+
+  const macosRoot = await repository({
+    visibility: "internal",
+    selfHostedCi: true,
+    workflows: { "ci.yml": "jobs:\n  macos:\n    runs-on: macos-26\n    steps: []\n" },
+  });
+  const macosRun = spawnSync(
+    process.execPath,
+    [
+      cliPath,
+      "--root",
+      macosRoot,
+      "--policy",
+      path.join(macosRoot, "runner-policy-policy.json"),
+      "--repository-visibility=internal",
+      "--json",
+    ],
+    { encoding: "utf8" },
+  );
+  assert.equal(macosRun.status, 1, macosRun.stderr || macosRun.stdout);
+  const payload = JSON.parse(macosRun.stdout);
+  assert.deepEqual(
+    payload.findings.map(({ rule }) => rule),
+    ["hosted-exception-required", "private-macos-runner"],
   );
 });
 
