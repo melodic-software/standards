@@ -105,7 +105,8 @@ export function linkageMatrix(policy) {
     add(`${marker}: #12 \t`, { nonClosing: true });
     add(`${marker}: #12\r`, { nonClosing: true });
     add(`${marker} #12`, {});
-    add(`- ${marker}: #12`, {});
+    add(`- ${marker}: #12`, { nonClosing: true });
+    add(`-${marker}: #12`, {});
     add(`> ${marker}: #12`, {});
     if (marker.includes(" ")) {
       add(`${marker.replaceAll(" ", " \t")}: #12`, { nonClosing: true });

@@ -192,7 +192,9 @@ export function parseValidatorPatterns(shellText, location) {
 }
 
 function nonClosingAlternation(pattern, location) {
-  const group = pattern.match(/^\^(?: \{0,3\})?\(([^()]+)\):/);
+  const group = pattern.match(
+    /^\^(?: \{0,3\})?(?:\(\[-\*\+\](?:\[ \\t\]|\[\[:blank:\]\])\+\)\?)?\(([^()]+)\):/,
+  );
   if (!group) {
     throw new DriftError(
       `${location}: the non-closing pattern does not open with an anchored \`^(<marker>|...):\` group: ${pattern}`,
