@@ -278,6 +278,7 @@ targets:
       - comment-policy
       - commit-convention
       - dependabot-automerge-fleet-caller
+      - go-analysis
       - markdownlint-home
       - node-runtime
       - pages-publish
