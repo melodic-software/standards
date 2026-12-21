@@ -6,8 +6,10 @@ split by single responsibility so consumers pick only the slices they need:
 | Slice | Concern | Behavior |
 | --- | --- | --- |
 | `components/lefthook/security.yaml` | Secret scanning (`gitleaks --staged --redact`) | Strictly check-only; never skipped by remote config. |
-| `components/lefthook/format.yaml` | Pure cosmetic auto-formatting (`shfmt`, `gofmt`, `biome format`, `ruff format`, `markdownlint-cli2 --fix`) | Mutates whitespace/style only with `stage_fixed: true` (never semantic fixes). |
-| `components/lefthook/lint.yaml` | Deterministic local linting (`editorconfig-checker`, `typos`, `exec-bit`, `yaml-parse`, `actionlint`, `shellcheck`, `biome lint`, `ruff check`) | Strictly check-only. |
+| `components/lefthook/format.yaml` | Pure cosmetic auto-formatting (`shfmt`, `gofmt`, `biome format`, `ruff format`, `markdownlint-cli2 --fix`) | Flat jobs mutating whitespace/style only with `stage_fixed: true` (kept flat for consumers with `parallel: true`). |
+| `components/lefthook/format-grouped.yaml` | Parallel `standards-format` group for `piped: true` consumers | Runs the same disjoint formatters in parallel inside one group before subsequent lint groups (note Lefthook defers `stage_fixed` until group completion). |
+| `components/lefthook/lint.yaml` | Deterministic local linting (`editorconfig-checker`, `typos`, `exec-bit`, `yaml-parse`, `actionlint`, `shellcheck`, `biome lint`, `ruff check`) | Flat check-only jobs. |
+| `components/lefthook/lint-grouped.yaml` | Parallel `standards-lint` group for `piped: true` consumers | Runs the same check-only linters in parallel inside one group after formatting finishes. |
 | `components/lefthook/comment-lint.yaml` | Policy-gated comment hygiene on changed lines (`comment-lint.sh`) | Check-only; reads `<conventions>/comment-policy.yaml` and `.org.yaml`. |
 | `components/lefthook/guardrails.yaml` | Commit subject convention (`commit-msg`) plus secret and machine-path content scans (`pre-commit`, `pre-push`) | Strictly check-only. |
 | `components/lefthook/instruction-placement.yaml` | Generated instruction index freshness and scoped rule glob validation (`index-check.sh`, `glob-check.sh`) | Strictly check-only. |

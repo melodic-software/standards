@@ -10,7 +10,7 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 export GIT_CONFIG_GLOBAL="$work/gitconfig" GIT_CONFIG_NOSYSTEM=1
 
-for slice in security format lint comment-lint guardrails instruction-placement; do
+for slice in security format format-grouped lint lint-grouped comment-lint guardrails instruction-placement; do
   file="$root/components/lefthook/$slice.yaml"
   assert_file_exists "components/lefthook/$slice.yaml exists" "$file"
   assert_eq "components/lefthook/$slice.yaml declares no skip" \
@@ -38,7 +38,7 @@ while IFS= read -r script; do
   else
     fail ".lefthook/pre-commit/$script is not executable"
   fi
-done < <(grep -hE '^\s*script:\s*' "$root"/components/lefthook/{security,format,lint,comment-lint,instruction-placement}.yaml | awk '{print $2}' | sort -u)
+done < <(grep -hE '^\s*script:\s*' "$root"/components/lefthook/{security,format,format-grouped,lint,lint-grouped,comment-lint,instruction-placement}.yaml | awk '{print $2}' | sort -u)
 
 for pair in \
   "commit-msg/standards-commit-msg-convention.sh" \
@@ -53,10 +53,19 @@ for pair in \
   fi
 done
 
-for slice in lint security comment-lint guardrails instruction-placement; do
+for slice in lint lint-grouped security comment-lint guardrails instruction-placement; do
   assert_eq "$slice.yaml never sets stage_fixed" '0' \
     "$(grep -c 'stage_fixed:' "$root/components/lefthook/$slice.yaml" || true)"
 done
+
+for flat_slice in format lint; do
+  assert_eq "$flat_slice.yaml stays flat (zero group: keys for backward compatibility)" '0' \
+    "$(grep -c '^ *group:' "$root/components/lefthook/$flat_slice.yaml" || true)"
+done
+assert_contains 'format-grouped.yaml declares standards-format group' \
+  "$(cat "$root/components/lefthook/format-grouped.yaml")" 'name: standards-format'
+assert_contains 'lint-grouped.yaml declares standards-lint group' \
+  "$(cat "$root/components/lefthook/lint-grouped.yaml")" 'name: standards-lint'
 
 remote_repo="$work/remote"
 make_repo "$remote_repo"
@@ -65,7 +74,7 @@ cp -R "$root/.lefthook" "$remote_repo/.lefthook"
 cp -R "$root/components/lefthook/lib" "$root/components/lefthook/comment-lint" \
   "$root/components/lefthook/guardrails" "$root/components/lefthook/instruction-placement" \
   "$remote_repo/components/lefthook/"
-cp "$root"/components/lefthook/{security,format,lint,comment-lint,guardrails,instruction-placement}.yaml "$remote_repo/components/lefthook/"
+cp "$root"/components/lefthook/{security,format,format-grouped,lint,lint-grouped,comment-lint,guardrails,instruction-placement}.yaml "$remote_repo/components/lefthook/"
 cp "$root/components/path-detection/machine-path-patterns.sh" "$remote_repo/components/path-detection/"
 cp "$root/.gitleaks.toml" "$root/.editorconfig-checker.json" "$root/_typos.toml" \
   "$root/.markdownlint-cli2.jsonc" "$root/.shellcheckrc" "$root/ruff.toml" "$remote_repo/"
@@ -306,5 +315,80 @@ if [[ "$fail_rc" -ne 0 ]]; then
 else
   fail 'standards-lint-shell propagated exit 0 despite failing parallel batch'
 fi
+
+grouped_repo="$work/grouped-piped"
+make_repo "$grouped_repo"
+cat >"$grouped_repo/lefthook.yml" <<YAML
+min_version: "2.0.5"
+remotes:
+  - git_url: $remote_repo
+    configs:
+      - components/lefthook/security.yaml
+      - components/lefthook/format-grouped.yaml
+      - components/lefthook/lint-grouped.yaml
+pre-commit:
+  piped: true
+  exclude_tags:
+    - typos
+YAML
+printf 'hello\n' >"$grouped_repo/readme.txt"
+git -C "$grouped_repo" add readme.txt
+(cd "$grouped_repo" && lefthook install >/dev/null 2>&1)
+assert_exit 'lefthook install fetches grouped SRP remotes cleanly' 0 "$?"
+(cd "$grouped_repo" && lefthook validate >/dev/null 2>&1)
+assert_exit 'lefthook validate accepts piped grouped remotes' 0 "$?"
+rm -f "$work/gitleaks.log" "$work/editorconfig-checker.log"
+(cd "$grouped_repo" && PATH="$shims:$PATH" lefthook run pre-commit >/dev/null 2>&1)
+assert_exit 'lefthook run pre-commit succeeds with piped grouped remotes' 0 "$?"
+assert_file_exists 'grouped piped run executed gitleaks' "$work/gitleaks.log"
+assert_file_exists 'grouped piped run executed editorconfig-checker' "$work/editorconfig-checker.log"
+
+biome_shims="$work/biome-shims"
+mkdir -p "$biome_shims"
+cat >"$biome_shims/biome" <<SH
+#!/usr/bin/env bash
+printf '%s\n' "\$@" >"$work/biome-format.log"
+SH
+chmod +x "$biome_shims/biome"
+
+fmt_disabled_repo="$work/fmt-disabled"
+make_repo "$fmt_disabled_repo"
+cat >"$fmt_disabled_repo/lefthook.yml" <<YAML
+min_version: "2.0.5"
+remotes:
+  - git_url: $remote_repo
+    configs:
+      - components/lefthook/format.yaml
+YAML
+cat >"$fmt_disabled_repo/biome.jsonc" <<'JSONC'
+{
+  // Comment and trailing comma matching dotfiles/standards JSONC configs
+  "formatter": {
+    "enabled": false,
+  },
+}
+JSONC
+printf 'const x=1;\n' >"$fmt_disabled_repo/app.js"
+git -C "$fmt_disabled_repo" add biome.jsonc app.js
+(cd "$fmt_disabled_repo" && lefthook install >/dev/null 2>&1)
+rm -f "$work/biome-format.log"
+(cd "$fmt_disabled_repo" && PATH="$biome_shims:$PATH" lefthook run pre-commit --job standards-format-js >/dev/null 2>&1)
+assert_exit 'standards-format-js exits 0 when JSONC biome.jsonc sets formatter.enabled false' 0 "$?"
+assert_file_absent 'standards-format-js skips biome invocation when formatter.enabled is false' "$work/biome-format.log"
+
+cat >"$fmt_disabled_repo/biome.jsonc" <<'JSONC'
+{
+  // Comment + trailing comma, formatter left enabled (default)
+  "root": true,
+  "files": {
+    "includes": ["**", "!**/packages.lock.json",],
+  },
+}
+JSONC
+git -C "$fmt_disabled_repo" add biome.jsonc app.js
+rm -f "$work/biome-format.log"
+(cd "$fmt_disabled_repo" && PATH="$biome_shims:$PATH" lefthook run pre-commit --job standards-format-js >/dev/null 2>&1)
+assert_exit 'standards-format-js exits 0 when JSONC biome.jsonc leaves formatter enabled' 0 "$?"
+assert_file_exists 'standards-format-js invokes biome when formatter is enabled in JSONC' "$work/biome-format.log"
 
 [[ $FAILED -eq 0 ]] || exit 1
