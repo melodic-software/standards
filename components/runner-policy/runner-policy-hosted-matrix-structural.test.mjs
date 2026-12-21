@@ -771,3 +771,61 @@ test("anchored uses scalars retain provenance enforcement", async () => {
     1,
   );
 });
+
+test("hostedMatrixExpressions supports dotted matrix.partition.runner over static hosted partition objects", async () => {
+  const valid = await repository({
+    visibility: "public",
+    selfHostedCi: false,
+    workflows: {
+      "ci.yml": `jobs:
+  test-bash:
+    runs-on: \${{ matrix.partition.runner }}
+    strategy:
+      matrix:
+        partition:
+          - { id: guardrails, runner: ubuntu-24.04 }
+          - { id: source-control, runner: ubuntu-24.04 }
+    steps: []
+`,
+    },
+  });
+  assert.deepEqual(await audit(valid), []);
+
+  const invalidLabel = await repository({
+    visibility: "public",
+    selfHostedCi: false,
+    workflows: {
+      "ci.yml": `jobs:
+  test-bash:
+    runs-on: \${{ matrix.partition.runner }}
+    strategy:
+      matrix:
+        partition:
+          - { id: guardrails, runner: ubuntu-24.04 }
+          - { id: custom, runner: ubuntu-24.04-arm }
+    steps: []
+`,
+    },
+  });
+  assert.deepEqual(
+    (await audit(invalidLabel)).map(({ rule }) => rule),
+    ["runner-target-contract"],
+  );
+
+  const privateMacos = await repository({
+    visibility: "private",
+    selfHostedCi: false,
+    workflows: {
+      "ci.yml": `jobs:
+  test-bash:
+    runs-on: \${{ matrix.partition.runner }}
+    strategy:
+      matrix:
+        partition:
+          - { id: guardrails, runner: macos-26 }
+    steps: []
+`,
+    },
+  });
+  assert.ok((await audit(privateMacos)).some(({ rule }) => rule === "private-macos-runner"));
+});

@@ -145,7 +145,17 @@ test("all 16 capability contracts, policy metadata, sorted keys, run-checks inpu
       "melodic-software/ci-workflows/.github/workflows/run-checks.yml"
     ].allowedInputs,
   );
-  assert.deepEqual([...runChecksInputs], ["runner", "filters", "detect-changes", "options-json"]);
+  assert.deepEqual(
+    [...runChecksInputs],
+    [
+      "runner",
+      "filters",
+      "detect-changes",
+      "options-json",
+      "run-managed-files-guard",
+      "run-zizmor",
+    ],
+  );
   assert.ok(BASE_POLICY.approvedHostedRunnerLabels.includes("ubuntu-slim"));
 
   for (const file of CAPABILITY_WORKFLOWS) {

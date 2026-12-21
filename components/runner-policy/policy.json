@@ -145,7 +145,13 @@
     "melodic-software/ci-workflows/.github/workflows/pr-audit-workflows.yml": {
       "routing": "runner-input",
       "runnerInput": "runner",
-      "allowedInputs": ["runner", "paths", "fail-on-severity"],
+      "allowedInputs": [
+        "runner",
+        "paths",
+        "fail-on-severity",
+        "validate-workflow-schemas",
+        "require-lockfile"
+      ],
       "allowedSecrets": {},
       "minimumCallerPermissions": { "contents": "read" }
     },
@@ -387,7 +393,14 @@
     "melodic-software/ci-workflows/.github/workflows/run-checks.yml": {
       "routing": "runner-input",
       "runnerInput": "runner",
-      "allowedInputs": ["runner", "filters", "detect-changes", "options-json"],
+      "allowedInputs": [
+        "runner",
+        "filters",
+        "detect-changes",
+        "options-json",
+        "run-managed-files-guard",
+        "run-zizmor"
+      ],
       "allowedSecrets": {},
       "minimumCallerPermissions": { "contents": "read", "pull-requests": "read" }
     },
@@ -528,7 +541,11 @@
     }
   },
   "approvedHostedRunnerLabels": ["ubuntu-24.04", "ubuntu-slim", "windows-2025", "macos-26"],
-  "hostedMatrixExpressions": ["${{ matrix.os }}", "${{ matrix.runner }}"],
+  "hostedMatrixExpressions": [
+    "${{ matrix.os }}",
+    "${{ matrix.runner }}",
+    "${{ matrix.partition.runner }}"
+  ],
   "governedReusableRunnerInput": {
     "name": "runner",
     "expression": "${{ inputs.runner }}",
