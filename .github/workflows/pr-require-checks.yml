@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, ready_for_review]
   merge_group:
     types: [checks_requested]
 
@@ -72,6 +72,57 @@ jobs:
           go.work
           go.work.sum
           components/go-analysis/**
+        policies:
+          .github/**
+          .cursor/**
+          .lefthook/**
+          .editorconfig
+          .editorconfig-checker.json
+          .gitattributes
+          .gitignore
+          .gitleaks.toml
+          .markdownlint-cli2.jsonc
+          .node-version
+          .npmrc
+          .shellcheckrc
+          .yamllint.yaml
+          AGENTS.md
+          CLAUDE.md
+          PSScriptAnalyzerSettings.psd1
+          README.md
+          REVIEW.md
+          _typos.toml
+          automation.json
+          biome.jsonc
+          components/**
+          distribution/**
+          docs/**
+          guidance/**
+          harness/**
+          lefthook.yml
+          lychee.toml
+          package.json
+          package-lock.json
+          schemas/**
+          standards/**
+          **/*.md
+          **/*.sh
+          **/*.ps1
+          **/*.psm1
+          **/*.psd1
+          **/*.js
+          **/*.mjs
+          **/*.cjs
+          **/*.ts
+          **/*.json
+          **/*.jsonc
+          **/*.yml
+          **/*.yaml
+        workflows:
+          .github/**
+          components/dependabot-automerge/dependabot-automerge.yml
+          components/dependabot-automerge/dependabot-automerge-fleet.yml
+          components/zizmor/**
 
   check-languages:
     name: Check Languages
@@ -81,19 +132,23 @@ jobs:
       contents: read
     uses: $/.github/workflows/_pr-language-checks.yml
     with:
-      run-lefthook: ${{ github.event_name != 'pull_request' || !contains(needs.pr-run-checks.outputs.results, '"lefthook":"false"') }}
-      run-python: ${{ github.event_name != 'pull_request' || !contains(needs.pr-run-checks.outputs.results, '"python":"false"') }}
-      run-dotnet: ${{ github.event_name != 'pull_request' || !contains(needs.pr-run-checks.outputs.results, '"dotnet":"false"') }}
-      run-go: ${{ github.event_name != 'pull_request' || !contains(needs.pr-run-checks.outputs.results, '"go":"false"') }}
+      run-lefthook: ${{ !contains(needs.pr-run-checks.outputs.results, '"lefthook":"false"') }}
+      run-python: ${{ !contains(needs.pr-run-checks.outputs.results, '"python":"false"') }}
+      run-dotnet: ${{ !contains(needs.pr-run-checks.outputs.results, '"dotnet":"false"') }}
+      run-go: ${{ !contains(needs.pr-run-checks.outputs.results, '"go":"false"') }}
 
   check-policies:
     name: Check Policies
+    needs: pr-run-checks
+    if: ${{ !cancelled() && needs.pr-run-checks.result != 'skipped' && !contains(needs.pr-run-checks.outputs.results, '"policies":"false"') }}
     permissions:
       contents: read
     uses: $/.github/workflows/_pr-policy-checks.yml
 
   pr-audit-workflows:
     name: PR Audit Workflows
+    needs: pr-run-checks
+    if: ${{ !cancelled() && needs.pr-run-checks.result != 'skipped' && !contains(needs.pr-run-checks.outputs.results, '"workflows":"false"') }}
     permissions:
       contents: read
     uses: melodic-software/ci-workflows/.github/workflows/pr-audit-workflows.yml@main
