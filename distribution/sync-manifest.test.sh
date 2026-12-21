@@ -598,8 +598,12 @@ assert_eq 'ci-runner enrolls the managed Go analyzer policy exactly once' '1' \
   "$(yq -r \
     '[.targets."melodic-software/ci-runner".managed[] | select(. == "go-analysis")] | length' \
     "$actual_manifest")"
-assert_eq 'Go analysis covers exactly the ci-runner target' \
-  '["melodic-software/ci-runner"]' "$(managing_targets go-analysis)"
+assert_eq 'dotfiles enrolls the managed Go analyzer policy exactly once' '1' \
+  "$(yq -r \
+    '[.targets."melodic-software/dotfiles".managed[] | select(. == "go-analysis")] | length' \
+    "$actual_manifest")"
+assert_eq 'Go analysis covers exactly the ci-runner and dotfiles targets' \
+  '["melodic-software/ci-runner","melodic-software/dotfiles"]' "$(managing_targets go-analysis)"
 
 for component in agent-orientation engineering-standards filing-guide review-instructions \
   actionlint editorconfig-checker gitleaks lefthook-base lefthook-powershell lefthook-python \

@@ -111,8 +111,10 @@
     "melodic-software/dotfiles": [
       ".editorconfig",
       ".gitattributes",
+      ".github/standards/go-analysis/golangci-complexity.yml",
       ".github/standards/ruff/ruff-complexity.toml",
       ".github/workflows/pr-automerge-dependabot.yml",
+      ".golangci.yml",
       ".lefthook/psscriptanalyzer-staged.ps1",
       ".lefthook/psscriptanalyzer-target.ps1",
       ".node-version",
