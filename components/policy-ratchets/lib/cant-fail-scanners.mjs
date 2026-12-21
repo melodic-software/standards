@@ -211,6 +211,24 @@ function scanRunnerConfig(file, content, severity) {
 
 const REGEX_PRECEDER_RE = /(?:^|[([,=:!?&|;{}~+-]|\b(?:return|throw|case))\s*$/u;
 const PY_DEFINITION_RE = /^\s*(?:async\s+def|def|class)\s/u;
+const NON_TAG_KEYWORDS = new Set([
+  "await",
+  "case",
+  "default",
+  "delete",
+  "do",
+  "else",
+  "export",
+  "in",
+  "instanceof",
+  "new",
+  "of",
+  "return",
+  "throw",
+  "typeof",
+  "void",
+  "yield",
+]);
 
 function escapeRegexLiteral(text) {
   return text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
@@ -241,13 +259,61 @@ function readQuotedLiteral(line, openIndex, quote) {
   return { placeholder: "", endIndex: line.length - 1 };
 }
 
+function isTaggedTemplate(line, openIndex) {
+  const before = line.slice(0, openIndex).trimEnd();
+  if (before.endsWith(")") || before.endsWith("]")) return true;
+  const id = /([A-Za-z_$][A-Za-z0-9_$]*)$/u.exec(before);
+  return id !== null && !NON_TAG_KEYWORDS.has(id[1] ?? "");
+}
+
+function readTemplateLiteral(line, openIndex, tagged) {
+  let buf = "";
+  let hasInterpolation = false;
+  let exprDepth = 0;
+  let innerQuote = "";
+  for (let col = openIndex + 1; col < line.length; col += 1) {
+    const ch = line[col] ?? "";
+    if (exprDepth > 0) {
+      if (innerQuote === "") {
+        if (ch === "'" || ch === '"' || ch === "`") innerQuote = ch;
+        else if (ch === "{") exprDepth += 1;
+        else if (ch === "}") exprDepth -= 1;
+      } else if (ch === "\\" && col + 1 < line.length) {
+        col += 1;
+      } else if (ch === innerQuote) {
+        innerQuote = "";
+      }
+      continue;
+    }
+    if (ch === "\\" && col + 1 < line.length) {
+      col += 1;
+      buf += ch + (line[col] ?? "");
+    } else if (ch === "$" && line[col + 1] === "{") {
+      hasInterpolation = true;
+      exprDepth = 1;
+      col += 1;
+    } else if (ch === "`") {
+      const placeholder =
+        tagged || hasInterpolation ? ` __tpl_${openIndex}__` : `__str_${hashText(buf)}__`;
+      return { placeholder, endIndex: col };
+    } else {
+      buf += ch;
+    }
+  }
+  return { placeholder: "", endIndex: line.length - 1 };
+}
+
 function maskJsLiterals(line) {
   let out = "";
   for (let i = 0; i < line.length; i += 1) {
     const ch = line[i] ?? "";
     const next = line[i + 1] ?? "";
     if (ch === "/" && next === "/") break;
-    if (ch === "'" || ch === '"' || ch === "`") {
+    if (ch === "`") {
+      const lit = readTemplateLiteral(line, i, isTaggedTemplate(line, i));
+      out += lit.placeholder;
+      i = lit.endIndex;
+    } else if (ch === "'" || ch === '"') {
       const lit = readQuotedLiteral(line, i, ch);
       out += lit.placeholder;
       i = lit.endIndex;
@@ -602,7 +668,7 @@ function readPythonLayout(lines) {
     continued.push(isContinued);
     const joinsNextLine = stepPythonLine(line, state);
     if (state.quote.length === 1 && !joinsNextLine) return unbalanced;
-    code.push(isContinued ? blankTextRanges(line, state.text, state.codeEnd) : "");
+    code.push(blankTextRanges(line, state.text, state.codeEnd));
     comment.push(line.slice(state.codeEnd));
   }
   return state.quote === "" && state.depth === 0 && state.fields.length === 0
@@ -664,10 +730,8 @@ function firstAtMost(values) {
 function blockAssertionReader(layout, assertionRe) {
   const rows = layout.lines.length;
   const continued = [];
-  const indents = [];
   const statementIndents = [];
-  const written = new Int32Array(rows + 1);
-  const pastDedent = new Int32Array(rows + 1);
+  const codeAsserts = new Int32Array(rows + 1);
   for (let row = 0; row < rows; row += 1) {
     const line = layout.lines[row] ?? "";
     const trimmed = line.trim();
@@ -676,26 +740,18 @@ function blockAssertionReader(layout, assertionRe) {
       trimmed !== "" && !trimmed.startsWith("#")
         ? line.length - line.trimStart().length
         : Number.POSITIVE_INFINITY;
-    const asWritten = assertionRe.test(line);
-    const afterText = isContinued ? assertionRe.test(layout.code[row] ?? "") : asWritten;
+    const codeLine = layout.code[row] ?? line;
     continued.push(isContinued);
-    indents.push(indent);
     statementIndents.push(isContinued ? Number.POSITIVE_INFINITY : indent);
-    written[row + 1] = (written[row] ?? 0) + (asWritten ? 1 : 0);
-    pastDedent[row + 1] = (pastDedent[row] ?? 0) + (afterText ? 1 : 0);
+    codeAsserts[row + 1] = (codeAsserts[row] ?? 0) + (assertionRe.test(codeLine) ? 1 : 0);
   }
-  const anyRow = firstAtMost(indents);
   const statementRow = firstAtMost(statementIndents);
   const anyIn = (counts, from, to) => to > from && (counts[to] ?? 0) > (counts[from] ?? 0);
   return (startIndex, defIndent) => {
-    if (continued[startIndex]) {
-      return anyIn(written, startIndex + 1, anyRow(startIndex + 1, defIndent));
-    }
     let bodyIndex = startIndex + 1;
     while (continued[bodyIndex]) bodyIndex += 1;
     const end = statementRow(bodyIndex, defIndent);
-    const dedent = Math.min(anyRow(bodyIndex, defIndent), end);
-    return anyIn(written, bodyIndex, dedent) || anyIn(pastDedent, dedent, end);
+    return anyIn(codeAsserts, bodyIndex, end);
   };
 }
 
@@ -703,9 +759,9 @@ function collectPythonHelperNames(layout, assertionRe) {
   const names = [];
   const blockAsserts = blockAssertionReader(layout, assertionRe);
   for (let i = 0; i < layout.lines.length; i += 1) {
-    const m = /^(\s*)(?:async\s+)?def\s+(?!test_)([A-Za-z_][A-Za-z0-9_]*)\s*\(/u.exec(
-      layout.lines[i] ?? "",
-    );
+    if (layout.continued[i]) continue;
+    const codeLine = layout.code[i] ?? layout.lines[i] ?? "";
+    const m = /^(\s*)(?:async\s+)?def\s+(?!test_)([A-Za-z_][A-Za-z0-9_]*)\s*\(/u.exec(codeLine);
     if (!m) continue;
     if (blockAsserts(i, (m[1] ?? "").length)) {
       names.push(escapeRegexLiteral(m[2] ?? ""));
