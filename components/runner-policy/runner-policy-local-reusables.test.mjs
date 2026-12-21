@@ -44,10 +44,36 @@ jobs:
   assert.deepEqual(await audit(root), []);
 });
 
-test("repository-local runner-input workflow may default runner to ubuntu-slim, not windows-2025", async () => {
-  const slimRoot = await repository({
-    visibility: "public",
-    selfHostedCi: false,
+test("repository-local runner-input workflow admits policy-allowlisted hosted defaults and rejects unallowlisted or managed defaults", async () => {
+  for (const defaultRunner of ["ubuntu-slim", "ubuntu-24.04-arm"]) {
+    const publicRoot = await repository({
+      visibility: "public",
+      selfHostedCi: false,
+      workflows: {
+        "ci.yml": `permissions: read-all
+jobs:
+  check:
+    uses: ./.github/workflows/check.yml
+`,
+        "check.yml": `on:
+  workflow_call:
+    inputs:
+      runner:
+        type: string
+        default: ${defaultRunner}
+jobs:
+  lint:
+    runs-on: \${{ inputs.runner }}
+    steps: []
+`,
+      },
+    });
+    assert.deepEqual(await audit(publicRoot), [], `${defaultRunner} should pass on public repo`);
+  }
+
+  const privateArmOmitted = await repository({
+    visibility: "private",
+    selfHostedCi: true,
     workflows: {
       "ci.yml": `permissions: read-all
 jobs:
@@ -59,26 +85,7 @@ jobs:
     inputs:
       runner:
         type: string
-        default: ubuntu-slim
-jobs:
-  lint:
-    runs-on: \${{ inputs.runner }}
-    steps: []
-`,
-    },
-  });
-  assert.deepEqual(await audit(slimRoot), []);
-
-  const windowsDefaultRoot = await repository({
-    visibility: "public",
-    selfHostedCi: false,
-    workflows: {
-      "check.yml": `on:
-  workflow_call:
-    inputs:
-      runner:
-        type: string
-        default: windows-2025
+        default: ubuntu-24.04-arm
 jobs:
   lint:
     runs-on: \${{ inputs.runner }}
@@ -87,9 +94,82 @@ jobs:
     },
   });
   assert.deepEqual(
-    (await audit(windowsDefaultRoot)).map(({ rule }) => rule),
-    ["runner-target-contract"],
+    (await audit(privateArmOmitted)).map(({ rule }) => rule),
+    ["hosted-exception-required"],
   );
+
+  const privateArmOverriddenToFleet = await repository({
+    visibility: "private",
+    selfHostedCi: true,
+    workflows: {
+      "ci.yml": `permissions: read-all
+jobs:
+  check:
+    uses: ./.github/workflows/check.yml
+    with:
+      runner: ${FLEET_LABEL}
+`,
+      "check.yml": `on:
+  workflow_call:
+    inputs:
+      runner:
+        type: string
+        default: ubuntu-24.04-arm
+jobs:
+  lint:
+    runs-on: \${{ inputs.runner }}
+    steps: []
+`,
+    },
+  });
+  assert.deepEqual(await audit(privateArmOverriddenToFleet), []);
+
+  for (const disallowedDefault of ["windows-2025", "macos-26", FLEET_LABEL]) {
+    const disallowedRoot = await repository({
+      visibility: "public",
+      selfHostedCi: false,
+      workflows: {
+        "check.yml": `on:
+  workflow_call:
+    inputs:
+      runner:
+        type: string
+        default: ${disallowedDefault}
+jobs:
+  lint:
+    runs-on: \${{ inputs.runner }}
+    steps: []
+`,
+      },
+    });
+    assert.ok(
+      (await audit(disallowedRoot)).some(({ rule }) => rule === "runner-target-contract"),
+      `${disallowedDefault} must not be allowed as a reusable workflow default`,
+    );
+  }
+
+  const policyDrivenDefault = await repository({
+    visibility: "public",
+    selfHostedCi: false,
+    policyOverrides: {
+      approvedHostedRunnerLabels: [...BASE_POLICY.approvedHostedRunnerLabels, "ubuntu-24.04-next"],
+      fallbackLabelAllowlist: [...BASE_POLICY.fallbackLabelAllowlist, "ubuntu-24.04-next"],
+    },
+    workflows: {
+      "check.yml": `on:
+  workflow_call:
+    inputs:
+      runner:
+        type: string
+        default: ubuntu-24.04-next
+jobs:
+  lint:
+    runs-on: \${{ inputs.runner }}
+    steps: []
+`,
+    },
+  });
+  assert.deepEqual(await audit(policyDrivenDefault), []);
 });
 
 test("required repository-local runner input must be supplied by every caller", async () => {

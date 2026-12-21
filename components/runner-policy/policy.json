@@ -540,7 +540,13 @@
       "minimumCallerPermissions": { "actions": "read", "contents": "read", "issues": "read" }
     }
   },
-  "approvedHostedRunnerLabels": ["ubuntu-24.04", "ubuntu-slim", "windows-2025", "macos-26"],
+  "approvedHostedRunnerLabels": [
+    "ubuntu-24.04",
+    "ubuntu-24.04-arm",
+    "ubuntu-slim",
+    "windows-2025",
+    "macos-26"
+  ],
   "hostedMatrixExpressions": [
     "${{ matrix.os }}",
     "${{ matrix.runner }}",
@@ -553,7 +559,12 @@
     "failureSentinel": "ubuntu-24.04",
     "failureSentinelMarker": "ci-runner-selection-failed"
   },
-  "fallbackLabelAllowlist": ["ubuntu-24.04", "melodic-ubuntu-24.04-x64"],
+  "fallbackLabelAllowlist": [
+    "ubuntu-24.04",
+    "ubuntu-24.04-arm",
+    "ubuntu-slim",
+    "melodic-ubuntu-24.04-x64"
+  ],
   "forbiddenHostedRunnerLabels": ["macos-latest", "ubuntu-latest", "windows-latest"],
   "managedLabelPatterns": [
     "(?:^|[^a-z0-9-])(?:melodic|kyle)-(?:[a-z0-9]+-)*ubuntu-24\\.04-x64(?:-[a-z0-9-]+)?(?:$|[^a-z0-9-])"
