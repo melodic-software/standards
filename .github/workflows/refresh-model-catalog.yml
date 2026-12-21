@@ -35,6 +35,6 @@ jobs:
 
       - name: Validate model routing catalog
         run: >-
-          node components/model-routing/catalog.mjs
-          && node --test components/model-routing/catalog.test.mjs
+          npm run lint:model-routing
+          && npm run test:model-routing
           && node components/model-routing/validate-catalog-summary.mjs

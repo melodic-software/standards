@@ -64,7 +64,8 @@
       ".node-version",
       "PSScriptAnalyzerSettings.psd1",
       "docs/conventions/comment-policy.org.yaml",
-      "docs/conventions/source-control/commit-convention.yml"
+      "docs/conventions/source-control/commit-convention.yml",
+      "packages/automation-core/src/shared/configuration/catalog-data.ts"
     ],
     "melodic-software/claude-code-account-rotation": [
       ".editorconfig",

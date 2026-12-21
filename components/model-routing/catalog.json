@@ -1,7 +1,7 @@
 {
   "$schema": "./catalog.schema.json",
   "schemaVersion": 1,
-  "catalogUpdatedAt": "2026-12-13",
+  "catalogUpdatedAt": "2026-12-21",
   "providers": {
     "anthropic": {
       "transport": "cloud-subscription",
@@ -42,13 +42,14 @@
   },
   "models": [
     {
-      "id": "claude-haiku-4-5",
+      "id": "claude-haiku-5-5",
       "provider": "anthropic",
       "capabilityTier": "fast",
       "openWeights": false,
       "status": "active",
       "supportsWorkloads": ["fast-triage", "bounded-classification"],
-      "contextWindowTokens": 200000
+      "supportsEffort": true,
+      "contextWindowTokens": 1000000
     },
     {
       "id": "gemini-2.5-flash-lite",
@@ -57,6 +58,7 @@
       "openWeights": false,
       "status": "active",
       "supportsWorkloads": ["fast-triage", "bounded-classification"],
+      "supportsEffort": false,
       "contextWindowTokens": 1000000
     },
     {
@@ -66,10 +68,11 @@
       "openWeights": false,
       "status": "active",
       "supportsWorkloads": ["fast-triage", "bounded-classification"],
+      "supportsEffort": false,
       "contextWindowTokens": 400000
     },
     {
-      "id": "claude-sonnet-5-5",
+      "id": "claude-sonnet-5-6",
       "provider": "anthropic",
       "capabilityTier": "balanced",
       "openWeights": false,
@@ -81,6 +84,7 @@
         "bounded-classification",
         "fast-triage"
       ],
+      "supportsEffort": true,
       "contextWindowTokens": 1000000
     },
     {
@@ -96,6 +100,7 @@
         "bounded-classification",
         "fast-triage"
       ],
+      "supportsEffort": true,
       "contextWindowTokens": 400000
     },
     {
@@ -110,15 +115,17 @@
         "bounded-classification",
         "fast-triage"
       ],
+      "supportsEffort": true,
       "contextWindowTokens": 1000000
     },
     {
-      "id": "claude-opus-5-5",
+      "id": "claude-opus-5-6",
       "provider": "anthropic",
       "capabilityTier": "frontier",
       "openWeights": false,
       "status": "active",
       "supportsWorkloads": ["security-audit", "deep-reasoning", "patch-authoring"],
+      "supportsEffort": true,
       "contextWindowTokens": 1000000
     },
     {
@@ -128,6 +135,7 @@
       "openWeights": false,
       "status": "active",
       "supportsWorkloads": ["security-audit", "deep-reasoning", "patch-authoring"],
+      "supportsEffort": true,
       "contextWindowTokens": 400000
     },
     {
@@ -137,6 +145,7 @@
       "openWeights": true,
       "status": "active",
       "supportsWorkloads": ["bounded-classification", "fast-triage", "patch-authoring"],
+      "supportsEffort": false,
       "contextWindowTokens": 131072
     }
   ],
@@ -145,67 +154,67 @@
       "workType": "triage",
       "capabilityTier": "balanced",
       "workload": "bounded-classification",
-      "candidates": ["claude-sonnet-5-5", "gemini-2.5-pro", "gpt-5"]
+      "candidates": ["claude-sonnet-5-6", "gemini-2.5-pro", "gpt-5"]
     },
     {
       "workType": "triage",
       "capabilityTier": "balanced",
       "workload": "fast-triage",
-      "candidates": ["gemini-2.5-pro", "claude-sonnet-5-5", "gpt-5"]
+      "candidates": ["gemini-2.5-pro", "claude-sonnet-5-6", "gpt-5"]
     },
     {
       "workType": "exploration",
       "capabilityTier": "balanced",
       "workload": "patch-authoring",
-      "candidates": ["claude-sonnet-5-5", "gpt-5"]
+      "candidates": ["claude-sonnet-5-6", "gpt-5"]
     },
     {
       "workType": "research",
       "capabilityTier": "balanced",
       "workload": "high-context-synthesis",
-      "candidates": ["gemini-2.5-pro", "claude-sonnet-5-5"]
+      "candidates": ["gemini-2.5-pro", "claude-sonnet-5-6"]
     },
     {
       "workType": "coding",
       "capabilityTier": "balanced",
       "workload": "patch-authoring",
-      "candidates": ["claude-sonnet-5-5", "gpt-5"]
+      "candidates": ["claude-sonnet-5-6", "gpt-5"]
     },
     {
       "workType": "review",
       "capabilityTier": "balanced",
       "workload": "code-review",
-      "candidates": ["claude-sonnet-5-5", "gpt-5", "gemini-2.5-pro"]
+      "candidates": ["claude-sonnet-5-6", "gpt-5", "gemini-2.5-pro"]
     },
     {
       "workType": "security",
       "capabilityTier": "frontier",
       "workload": "security-audit",
-      "candidates": ["claude-opus-5-5", "gpt-5-pro"]
+      "candidates": ["claude-opus-5-6", "gpt-5-pro"]
     },
     {
       "workType": "simplification",
       "capabilityTier": "balanced",
       "workload": "patch-authoring",
-      "candidates": ["claude-sonnet-5-5", "gpt-5"]
+      "candidates": ["claude-sonnet-5-6", "gpt-5"]
     },
     {
       "workType": "tidying",
       "capabilityTier": "balanced",
       "workload": "patch-authoring",
-      "candidates": ["claude-sonnet-5-5", "gpt-5"]
+      "candidates": ["claude-sonnet-5-6", "gpt-5"]
     },
     {
       "workType": "architecture",
       "capabilityTier": "frontier",
       "workload": "deep-reasoning",
-      "candidates": ["claude-opus-5-5", "gpt-5-pro"]
+      "candidates": ["claude-opus-5-6", "gpt-5-pro"]
     },
     {
       "workType": "mutation-testing",
       "capabilityTier": "balanced",
       "workload": "patch-authoring",
-      "candidates": ["claude-sonnet-5-5", "gpt-5"]
+      "candidates": ["claude-sonnet-5-6", "gpt-5"]
     }
   ]
 }

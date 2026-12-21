@@ -92,6 +92,9 @@ components:
   markdownlint-home:
     files:
       components/markdownlint/home/.markdownlint-cli2.jsonc: .markdownlint-cli2.jsonc
+  model-routing-ts:
+    files:
+      components/model-routing/catalog-data.ts: packages/automation-core/src/shared/configuration/catalog-data.ts
   node-runtime:
     files:
       .node-version: .node-version
@@ -189,6 +192,7 @@ targets:
       - comment-hygiene
       - comment-policy
       - commit-convention
+      - model-routing-ts
       - node-runtime
       - path-detection
       - psscriptanalyzer

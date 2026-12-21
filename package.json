@@ -36,7 +36,7 @@
     "lint:issue-forms": "node components/issue-body-contract/issue-forms.mjs check",
     "lint:literal-ban-policy": "node components/literal-ban-policy/check-literal-bans.mjs --root .",
     "lint:max-file-lines": "node components/max-file-lines/check-max-file-lines.mjs --root .",
-    "lint:model-routing": "node components/model-routing/catalog.mjs",
+    "lint:model-routing": "node components/model-routing/catalog.mjs && node components/model-routing/generate-catalog-data.mjs check",
     "lint:no-magic-ids": "node components/no-magic-ids/check-no-magic-ids.mjs --root . --mode advisory",
     "lint:policy-ratchets": "node components/policy-ratchets/check-policy-ratchets.mjs --root .",
     "lint:pr-convention-copies": "node components/pr-convention-policy/lockstep-drift.mjs copies",

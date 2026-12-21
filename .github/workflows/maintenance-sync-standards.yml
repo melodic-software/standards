@@ -30,6 +30,7 @@ on:
       - components/issue-body-contract/forms/**
       - components/lychee-online/targets/**
       - components/markdownlint/home/.markdownlint-cli2.jsonc
+      - components/model-routing/catalog-data.ts
       - components/path-detection/machine-path-patterns.sh
       - components/pr-convention-policy/PULL_REQUEST_TEMPLATE.md
       - components/psscriptanalyzer/psscriptanalyzer-staged.ps1
