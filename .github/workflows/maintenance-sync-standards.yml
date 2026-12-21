@@ -120,6 +120,7 @@ jobs:
     name: Maintenance Sync Standards
     needs: select-targets
     if: ${{ needs.select-targets.outputs.run == 'true' }}
+    cache-mode: none
     uses: melodic-software/ci-workflows/.github/workflows/sync-standards.yml@main
     with:
       runner: ubuntu-24.04

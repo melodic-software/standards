@@ -24,7 +24,7 @@ jobs:
       pull-requests: read
     uses: melodic-software/ci-workflows/.github/workflows/run-checks.yml@main
     with:
-      runner: ubuntu-24.04
+      runner: ubuntu-24.04-arm
       filters: |
         lefthook:
           .github/workflows/pr-require-checks.yml
@@ -150,11 +150,12 @@ jobs:
     name: PR Audit Workflows
     needs: pr-run-checks
     if: ${{ !cancelled() && needs.pr-run-checks.result != 'skipped' && !contains(needs.pr-run-checks.outputs.results, '"workflows":"false"') }}
+    cache-mode: none
     permissions:
       contents: read
     uses: melodic-software/ci-workflows/.github/workflows/pr-audit-workflows.yml@main
     with:
-      runner: ubuntu-24.04
+      runner: ubuntu-24.04-arm
       paths: . components/dependabot-automerge/dependabot-automerge.yml components/dependabot-automerge/dependabot-automerge-fleet.yml
       fail-on-severity: low
 
@@ -170,6 +171,7 @@ jobs:
       - pr-audit-workflows
     runs-on: ubuntu-slim
     timeout-minutes: 8
+    cache-mode: none
     steps:
       - name: Aggregate lane results
         id: report
