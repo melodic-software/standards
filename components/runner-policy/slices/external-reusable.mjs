@@ -202,8 +202,10 @@ export function governedReusableRunnerStatus(
     };
   }
   const allowedDefaults = new Set([contract.default]);
-  if (policy.approvedHostedRunnerLabels.has("ubuntu-slim")) {
-    allowedDefaults.add("ubuntu-slim");
+  for (const label of policy.fallbackLabelAllowlist) {
+    if (policy.approvedHostedRunnerLabels.has(label)) {
+      allowedDefaults.add(label);
+    }
   }
   const optionalDefault =
     declaration.type === "string" &&

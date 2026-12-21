@@ -772,6 +772,53 @@ test("anchored uses scalars retain provenance enforcement", async () => {
   );
 });
 
+test("public jobs may pin ubuntu-24.04-arm while enrolled private and internal repos still require a hosted exception", async () => {
+  const armWorkflow = {
+    "ci.yml": "jobs:\n  test:\n    runs-on: ubuntu-24.04-arm\n    steps: []\n",
+  };
+  const publicRepo = await repository({
+    visibility: "public",
+    selfHostedCi: false,
+    workflows: armWorkflow,
+  });
+  assert.deepEqual(await audit(publicRepo), []);
+
+  const privateNoException = await repository({
+    visibility: "private",
+    selfHostedCi: true,
+    workflows: armWorkflow,
+  });
+  assert.deepEqual(
+    (await audit(privateNoException)).map(({ rule }) => rule),
+    ["hosted-exception-required"],
+  );
+
+  const privateWithException = await repository({
+    visibility: "private",
+    selfHostedCi: true,
+    exceptions: {
+      ".github/workflows/ci.yml#test": {
+        reason: "docker-socket",
+        justification: "ARM64 container workflow remains on GitHub-hosted ARM runner.",
+      },
+    },
+    workflows: armWorkflow,
+  });
+  assert.deepEqual(await audit(privateWithException), []);
+
+  const internalNoException = await repository({
+    visibility: "internal",
+    selfHostedCi: true,
+    workflows: armWorkflow,
+  });
+  assert.deepEqual(
+    (await audit(internalNoException, { repositoryVisibility: "internal" })).map(
+      ({ rule }) => rule,
+    ),
+    ["hosted-exception-required"],
+  );
+});
+
 test("hostedMatrixExpressions supports dotted matrix.partition.runner over static hosted partition objects", async () => {
   const valid = await repository({
     visibility: "public",
@@ -784,7 +831,7 @@ test("hostedMatrixExpressions supports dotted matrix.partition.runner over stati
       matrix:
         partition:
           - { id: guardrails, runner: ubuntu-24.04 }
-          - { id: source-control, runner: ubuntu-24.04 }
+          - { id: source-control, runner: ubuntu-24.04-arm }
     steps: []
 `,
     },
@@ -802,7 +849,7 @@ test("hostedMatrixExpressions supports dotted matrix.partition.runner over stati
       matrix:
         partition:
           - { id: guardrails, runner: ubuntu-24.04 }
-          - { id: custom, runner: ubuntu-24.04-arm }
+          - { id: custom, runner: ubuntu-24.04-16core }
     steps: []
 `,
     },

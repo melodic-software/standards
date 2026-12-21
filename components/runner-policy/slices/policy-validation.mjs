@@ -256,12 +256,13 @@ export function validatePolicy(value) {
       "policy.governedReusableRunnerInput.default must be an approved hosted runner label",
     );
   }
-  if (!new Set(value.fallbackLabelAllowlist).has(value.governedReusableRunnerInput.default)) {
+  const fallbackLabelAllowlist = new Set(value.fallbackLabelAllowlist);
+  if (!fallbackLabelAllowlist.has(value.governedReusableRunnerInput.default)) {
     throw new ConfigurationError(
       "policy.governedReusableRunnerInput.default must be in policy.fallbackLabelAllowlist",
     );
   }
-  for (const label of value.fallbackLabelAllowlist) {
+  for (const label of fallbackLabelAllowlist) {
     if (
       !approvedHostedRunnerLabels.has(label) &&
       !managedLabelRegexes.some((pattern) => pattern.test(label))
@@ -300,6 +301,7 @@ export function validatePolicy(value) {
     ...value,
     approvedReusableWorkflowContracts,
     approvedHostedRunnerLabels,
+    fallbackLabelAllowlist,
     hostedMatrixAxes,
     forbiddenHostedRunnerLabels,
     hostedExceptionReasons: new Set(value.hostedExceptionReasons),

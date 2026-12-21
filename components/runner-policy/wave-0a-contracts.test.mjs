@@ -157,6 +157,10 @@ test("all 16 capability contracts, policy metadata, sorted keys, run-checks inpu
     ],
   );
   assert.ok(BASE_POLICY.approvedHostedRunnerLabels.includes("ubuntu-slim"));
+  assert.ok(BASE_POLICY.approvedHostedRunnerLabels.includes("ubuntu-24.04-arm"));
+  assert.ok(BASE_POLICY.fallbackLabelAllowlist.includes("ubuntu-slim"));
+  assert.ok(BASE_POLICY.fallbackLabelAllowlist.includes("ubuntu-24.04-arm"));
+  assert.equal(BASE_POLICY.governedReusableRunnerInput.default, "ubuntu-24.04");
 
   for (const file of CAPABILITY_WORKFLOWS) {
     const contract =

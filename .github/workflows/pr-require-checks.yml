@@ -1,12 +1,13 @@
 name: PR Require Checks
 
 on:
-  push:
-    branches: [main]
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
   merge_group:
     types: [checks_requested]
+  schedule:
+    - cron: '17 8 * * *'
+  workflow_dispatch: {}
 
 permissions:
   contents: read
