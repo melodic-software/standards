@@ -52,3 +52,23 @@ fi
 if [ -f biome-complexity.json ]; then
   exec "$bin" lint --config-path biome-complexity.json --no-errors-on-unmatched "$@"
 fi
+if [ "${HOOK_BIOME_COMPLEXITY_ENABLED:-true}" = "true" ] && command -v node >/dev/null 2>&1; then
+  ratchet_script="$standards_root/components/lefthook/lib/biome-complexity-staged.mjs"
+  if [ -f "$ratchet_script" ]; then
+    complexity_cfg=""
+    if [ -f .github/standards/biome/biome-complexity.json ]; then
+      complexity_cfg="$PWD/.github/standards/biome/biome-complexity.json"
+    elif [ -f "$standards_root/components/biome/biome-complexity.json" ]; then
+      complexity_cfg="$standards_root/components/biome/biome-complexity.json"
+    fi
+    if [ -n "$complexity_cfg" ]; then
+      if [ -f biome.json ] && grep -q 'biome-complexity\.json' biome.json 2>/dev/null; then
+        exit 0
+      fi
+      if [ -f biome.jsonc ] && grep -q 'biome-complexity\.json' biome.jsonc 2>/dev/null; then
+        exit 0
+      fi
+      BIOME_BIN="$bin" BIOME_COMPLEXITY_CONFIG="$complexity_cfg" exec node "$ratchet_script" "$@"
+    fi
+  fi
+fi
