@@ -27,14 +27,17 @@ Usage:
 
 Inputs (each defaults to a live `gh` query when the file is omitted):
   --public-list FILE        one public repository name per line
-                            (default: GET /orgs/OWNER/repos?type=public —
-                            readable with any token, including a public
+                            (default: `gh repo list OWNER --visibility public` —
+                            works for both organizations and personal accounts,
+                            readable with any token including a public
                             repository's GITHUB_TOKEN)
-  --private-list FILE       one private repository name per line — the
-                            complete truth (default for `generate`:
-                            `gh repo list OWNER --visibility private`, which
-                            needs a credential that can read the private
-                            repositories, i.e. a maintainer's `gh auth`)
+  --private-list FILE       one non-public (private or internal) repository name
+                            per line — the complete truth (default for `generate`:
+                            `gh repo list OWNER --visibility private` merged with
+                            `--visibility internal`, failing closed if either query
+                            hits `--limit 1000`, which needs a credential that can
+                            read the non-public repositories, i.e. a maintainer's
+                            `gh auth`)
 
 `check` exits 0 when the inventory agrees with every fact it was given, 1 on
 drift (printing the regenerated entries), 2 on a usage or query error. It
@@ -132,14 +135,30 @@ read_list() {
   sed '/^[[:space:]]*$/d' "$1"
 }
 
+query_limit=1000
+
+query_visibility() {
+  local visibility="$1" note="${2:-}" out count
+  out="$(gh repo list "$org" --visibility "$visibility" --limit "$query_limit" --json name --jq '.[].name')" ||
+    die "could not list ${visibility} repositories of ${org}${note}"
+  count="$(printf '%s' "$out" | grep -c . || true)"
+  if [[ "$count" -ge "$query_limit" ]]; then
+    die "refusing truncated ${visibility} repository list for ${org} (hit --limit ${query_limit})"
+  fi
+  if [[ -n "$out" ]]; then
+    printf '%s\n' "$out"
+  fi
+}
+
 query_public() {
-  gh api --paginate "orgs/${org}/repos?type=public&per_page=100" --jq '.[].name' ||
-    die "could not list public repositories of ${org}"
+  query_visibility public
 }
 
 query_private() {
-  gh repo list "$org" --visibility private --limit 1000 --json name --jq '.[].name' ||
-    die "could not list private repositories of ${org} (needs a credential that can read them)"
+  local priv internal
+  priv="$(query_visibility private ' (needs a credential that can read them)')"
+  internal="$(query_visibility internal ' (needs a credential that can read them)')"
+  printf '%s\n%s\n' "$priv" "$internal" | LC_ALL=C sort -u | sed '/^$/d'
 }
 
 render() {

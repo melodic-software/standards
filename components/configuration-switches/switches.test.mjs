@@ -70,6 +70,12 @@ test("committed switches.json conforms to switches.schema.json with domain-enums
   ]);
   assert.equal(validate(manifest), true, ajv.errorsText(validate.errors));
 
+  assert.deepEqual(domainEnums.$defs.scope.enum, [
+    "enterprise",
+    "organization",
+    "repository",
+    "user",
+  ]);
   for (const entry of manifest.switches) {
     assert.ok(domainEnums.$defs.scope.enum.includes(entry.scope));
     assert.ok(domainEnums.$defs.switchKind.enum.includes(entry.kind));

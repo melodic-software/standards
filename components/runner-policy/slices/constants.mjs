@@ -9,12 +9,17 @@ export const YAML_PARSE_OPTIONS = {
 };
 
 export const DEFAULT_CONFIG_PATH = ".github/runner-policy.json";
+export const VALID_REPOSITORY_VISIBILITIES = new Set(["public", "private", "internal"]);
 export const DEFAULT_PUBLIC_REPOSITORY_CONFIG = Object.freeze({
   schemaVersion: 1,
   visibility: "public",
   selfHostedCi: false,
   exceptions: Object.freeze({}),
 });
+
+export function isMeteredVisibility(visibility) {
+  return visibility !== "public";
+}
 
 export const MATRIX_OUTPUT = /^\$\{\{ matrix\.([A-Za-z0-9_-]+) }}$/;
 export const FULL_SHA = /^[0-9a-f]{40}$/i;

@@ -99,4 +99,112 @@ assert_exit 'a missing config is a usage error' 2 $?
 out="$(bash "$script" frobnicate 2>&1)"
 assert_exit 'an unknown command is a usage error' 2 $?
 
+mkdir -p "$work/bin"
+cat >"$work/bin/gh" <<'STUB'
+#!/usr/bin/env bash
+set -euo pipefail
+if [[ "${1:-}" != "repo" || "${2:-}" != "list" ]]; then
+  printf 'unexpected gh invocation: %s\n' "$*" >&2
+  exit 1
+fi
+shift 2
+owner="${1:-}"
+shift || true
+visibility=''
+limit='30'
+jq_expr=''
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --visibility)
+      visibility="${2:?}"
+      shift 2
+      ;;
+    --limit)
+      limit="${2:?}"
+      shift 2
+      ;;
+    --jq)
+      jq_expr="${2:?}"
+      shift 2
+      ;;
+    --json)
+      shift 2
+      ;;
+    *)
+      printf 'unexpected gh repo list flag: %s\n' "$1" >&2
+      exit 1
+      ;;
+  esac
+done
+if [[ "$owner" == "personal-user" ]]; then
+  json='[
+    {"name":"public-personal","visibility":"PUBLIC"},
+    {"name":"secret-personal","visibility":"PRIVATE"}
+  ]'
+elif [[ "$owner" == "large-mixed-org" ]]; then
+  json="$(jq -cn '[range(0; 1050) | {name: "pub-\(.)", visibility: "PUBLIC"}] + [{"name":"alpha","visibility":"PRIVATE"},{"name":"internal-one","visibility":"INTERNAL"}]')"
+elif [[ "$owner" == "truncated-org" ]]; then
+  json="$(jq -cn '[range(0; 1000) | {name: "priv-\(.)", visibility: "PRIVATE"}]')"
+else
+  json='[
+    {"name":"public-one","visibility":"PUBLIC"},
+    {"name":"alpha","visibility":"PRIVATE"},
+    {"name":"internal-one","visibility":"INTERNAL"}
+  ]'
+fi
+if [[ -n "$visibility" ]]; then
+  upper="$(printf '%s' "$visibility" | tr '[:lower:]' '[:upper:]')"
+  json="$(printf '%s' "$json" | jq --arg v "$upper" '[.[] | select(.visibility == $v)]')"
+fi
+printf '%s' "$json" | jq --argjson n "$limit" '.[:$n]' | jq -r "$jq_expr"
+STUB
+chmod +x "$work/bin/gh"
+
+write_config "$work/live.toml" 'alpha|internal-one' 'alpha|internal-one'
+out="$(PATH="$work/bin:$PATH" bash "$script" generate --config "$work/live.toml" --org melodic-software 2>&1)"
+assert_exit 'live generate via gh repo list succeeds' 0 $?
+assert_contains 'live generate includes both private and internal repos' "$out" \
+  "'^https?://github\\.com/melodic-software/(alpha|internal-one)(\\.git)?([/#?]|\$)',"
+assert_not_contains 'live generate excludes public repos' "$out" 'public-one'
+
+cat >"$work/large-mixed.toml" <<'EOF'
+exclude = [
+  '^https?://github\.com/large-mixed-org/(alpha|internal-one)(\.git)?([/#?]|$)',
+  '^https?://raw\.githubusercontent\.com/large-mixed-org/(alpha|internal-one)/',
+]
+EOF
+out="$(PATH="$work/bin:$PATH" bash "$script" generate --config "$work/large-mixed.toml" --org large-mixed-org 2>&1)"
+assert_exit 'live generate preserves private and internal repos when >1000 public repos exist' 0 $?
+assert_contains 'large mixed-visibility org keeps both private and internal repos' "$out" \
+  "'^https?://github\\.com/large-mixed-org/(alpha|internal-one)(\\.git)?([/#?]|\$)',"
+
+cat >"$work/truncated.toml" <<'EOF'
+exclude = [
+  '^https?://github\.com/truncated-org/(priv-0)(\.git)?([/#?]|$)',
+  '^https?://raw\.githubusercontent\.com/truncated-org/(priv-0)/',
+]
+EOF
+out="$(PATH="$work/bin:$PATH" bash "$script" generate --config "$work/truncated.toml" --org truncated-org 2>&1)"
+assert_exit 'live generate refuses a truncated visibility query hitting --limit' 2 $?
+assert_contains 'truncation error is explicit' "$out" 'refusing truncated'
+
+out="$(PATH="$work/bin:$PATH" bash "$script" check --config "$work/live.toml" --org melodic-software 2>&1)"
+assert_exit 'live check via gh repo list --visibility public passes for org' 0 $?
+assert_contains 'live check reports agreement for org' "$out" 'OK:'
+
+write_config "$work/live-wrong.toml" 'alpha|public-one' 'alpha|public-one'
+out="$(PATH="$work/bin:$PATH" bash "$script" check --config "$work/live-wrong.toml" --org melodic-software 2>&1)"
+assert_exit 'live check flags a public repo wrongly excluded' 1 $?
+assert_contains 'live check names the public repo' "$out" 'public-one is public but excluded as private'
+
+cat >"$work/personal.toml" <<'EOF'
+exclude = [
+  '^https?://github\.com/personal-user/(secret-personal)(\.git)?([/#?]|$)',
+  '^https?://raw\.githubusercontent\.com/personal-user/(secret-personal)/',
+]
+EOF
+out="$(PATH="$work/bin:$PATH" bash "$script" check --config "$work/personal.toml" --org personal-user 2>&1)"
+assert_exit 'live check via gh repo list --visibility public works for personal accounts' 0 $?
+assert_contains 'live check reports agreement for personal account' "$out" 'OK:'
+
 [[ $FAILED -eq 0 ]] || exit 1

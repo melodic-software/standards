@@ -2,6 +2,7 @@ import { ConfigurationError, isMapping } from "../policy-input.mjs";
 import {
   finding,
   HOSTED_TARGET_KINDS,
+  isMeteredVisibility,
   locallyRoutedTarget,
   rawManagedLabel,
 } from "./constants.mjs";
@@ -91,7 +92,7 @@ export function auditWorkflowJob({
   );
   const allTargets = [target, ...secondaryTargets];
   const runnerStrings = rawRunnerStrings(job, true);
-  const routingEnabled = config.visibility === "private" && config.selfHostedCi;
+  const routingEnabled = isMeteredVisibility(config.visibility) && config.selfHostedCi;
   const approvedManagedCallerLabels = new Set(
     routingEnabled
       ? allTargets
@@ -173,9 +174,9 @@ export function auditWorkflowJob({
     }
   }
 
-  // macOS runners are free only on a public repository and bill at the macOS rate on a private one.
+  // macOS runners are free only on a public repository and bill at the macOS rate on a private or internal one.
   // https://docs.github.com/en/billing/reference/actions-runner-pricing
-  if (config.visibility === "private") {
+  if (isMeteredVisibility(config.visibility)) {
     for (const runner of runnerStrings) {
       if (runner.split(/[\s,[\]"']+/).some((token) => /^macos(-|$)/i.test(token))) {
         findings.push(
@@ -183,7 +184,7 @@ export function auditWorkflowJob({
             "private-macos-runner",
             file,
             jobId,
-            `${JSON.stringify(runner.trim())} is a macOS runner, which bills on a private repository; macOS labels are public-only`,
+            `${JSON.stringify(runner.trim())} is a macOS runner, which bills on ${config.visibility === "internal" ? "an internal" : "a private"} repository; macOS labels are public-only`,
           ),
         );
       }
@@ -312,7 +313,7 @@ export function auditWorkflowJob({
             jobId,
             fixedRunsOn
               ? `${job.uses} runs jobs on GitHub-hosted ${[...fixedRunsOn].join(", ")} whatever runner it is given; declare ${key} in .github/runner-policy.json`
-              : `eligible private job passes a hosted control-runner target and must declare a fleet label or ${key} in .github/runner-policy.json`,
+              : `eligible ${config.visibility} job passes a hosted control-runner target and must declare a fleet label or ${key} in .github/runner-policy.json`,
           ),
         );
         return findings;
@@ -358,7 +359,7 @@ export function auditWorkflowJob({
         "hosted-exception-required",
         file,
         jobId,
-        `eligible private job must name the governed fleet label or declare ${key} in .github/runner-policy.json`,
+        `eligible ${config.visibility} job must name the governed fleet label or declare ${key} in .github/runner-policy.json`,
       ),
     );
   }

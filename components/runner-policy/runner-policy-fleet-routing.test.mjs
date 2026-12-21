@@ -39,6 +39,52 @@ test("an enrolled private repository may name the governed fleet label directly"
   assert.deepEqual(await audit(root), []);
 });
 
+test("an enrolled internal repository routes to the governed fleet label and enforces hosted exceptions", async () => {
+  const fleetRoot = await repository({
+    visibility: "internal",
+    selfHostedCi: true,
+    workflows: {
+      "ci.yml": FLEET_WORKFLOW,
+    },
+  });
+  assert.deepEqual(await audit(fleetRoot, { repositoryVisibility: "internal" }), []);
+
+  const hostedWithoutException = await repository({
+    visibility: "internal",
+    selfHostedCi: true,
+    workflows: {
+      "ci.yml": HOSTED_WORKFLOW,
+    },
+  });
+  const findings = await audit(hostedWithoutException, { repositoryVisibility: "internal" });
+  assert.deepEqual(
+    findings.map(({ rule }) => rule),
+    ["hosted-exception-required"],
+  );
+  assert.match(findings[0].message, /eligible internal job/u);
+
+  const hostedDisabled = await repository({
+    visibility: "internal",
+    selfHostedCi: false,
+    workflows: {
+      "ci.yml": FLEET_WORKFLOW,
+    },
+  });
+  const disabledRules = (await audit(hostedDisabled, { repositoryVisibility: "internal" })).map(
+    ({ rule }) => rule,
+  );
+  assert.ok(disabledRules.includes("self-hosted-routing-disabled"));
+
+  const hostedOnlyInternal = await repository({
+    visibility: "internal",
+    selfHostedCi: false,
+    workflows: {
+      "ci.yml": HOSTED_WORKFLOW,
+    },
+  });
+  assert.deepEqual(await audit(hostedOnlyInternal, { repositoryVisibility: "internal" }), []);
+});
+
 test("an unreviewed near-miss of the fleet label is not admitted on an enrolled repository", async () => {
   for (const target of [
     "melodic-totally-unreviewed-ubuntu-24.04-x64",
