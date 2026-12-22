@@ -13,7 +13,7 @@ Could a reader with repository search derive this content from the code itself?
 
 Content whose source of truth is the page itself, what code cannot express:
 
-- **Decisions**: the alternatives considered and rejected, and the trade-off that picked the winner. Code shows only the winning form; a decision record is the sole home for the losing ones.
+- **Decisions**: the alternatives considered and rejected, and the trade-off that picked the winner. Code shows only the winning form; a decision record keeps the losing ones when the decision meets the bar ([architecture-decision-records.md](architecture-decision-records.md)).
 - **Domain language**: the glossary and ubiquitous language behind the names in the code; [domain-driven-design.md](domain-driven-design.md) owns this surface.
 - **Navigation**: one thin index whose entries are pointers with just enough context to route a reader to the scenario-scoped file they need, never summaries of what those files say. [progressive-disclosure.md](progressive-disclosure.md) owns the layering shape; link validity is the deterministic edge a tool can own.
 - **Policy and wiring**: the decisions, empirical findings, and operator recipes [documentation-and-citations.md](documentation-and-citations.md) names as what the repo records instead of upstream bodies.

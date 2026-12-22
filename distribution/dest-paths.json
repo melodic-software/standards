@@ -234,8 +234,6 @@
       ".github/workflows/post-merge-detect-silent-revert.yml",
       ".github/workflows/pr-check-contract.yml",
       ".node-version",
-      "docs/adr/README.md",
-      "docs/adr/adr-template.md",
       "docs/conventions/comment-policy.org.yaml",
       "docs/conventions/source-control/commit-convention.yml",
       "tools/shared/comment-hygiene/comment-hygiene-patterns.sh",

@@ -14,7 +14,7 @@ Words that tell the migration story instead of naming the current form: *superse
 
 Executable or documented dual paths: shims, silent fallbacks, rollback flags, dual entrypoints, deprecated symbols that still have callers, docs that still present a removed mode as supported.
 
-**Fix:** delete the old path when exposure allows; otherwise document an intentional sunset (a decision record, a deprecation header, an operator runbook) per the exposure tiers below. A fail-loud guard that *rejects* the old input with a clear current-action message is not surface debt: it removes the path while helping the caller. External or domain terminology that happens to contain the word "legacy" is also not surface debt.
+**Fix:** delete the old path when exposure allows; otherwise document an intentional sunset (a deprecation header, an operator runbook) per the exposure tiers below. A fail-loud guard that *rejects* the old input with a clear current-action message is not surface debt: it removes the path while helping the caller. External or domain terminology that happens to contain the word "legacy" is also not surface debt.
 
 ## Exposure classifier
 
@@ -31,9 +31,9 @@ A repo being pre-production today is a *current* fact, not a permanent exemption
 
 ## Exceptions
 
-- Decision-record status and amendment blocks; changelogs and release notes.
+- A decision record's `Considered options`, which names a dropped approach and why it lost; changelogs and release notes.
 - Runtime operator hints stating a current required action.
-- Intentional-sunset docs tied to an external contract (deprecation headers, removal dates, decision records).
+- Intentional-sunset docs tied to an external contract (deprecation headers, removal dates).
 - External or domain terminology that is not about this repo's own migration.
 
 ## Production-grade migrations are a separate discipline

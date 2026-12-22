@@ -35,6 +35,7 @@ relative to this directory.
 |---|---|---|
 | agent-prompt-overrides | loading the opt-in organization profile overrides for `melodic-software` or `kyle-sexton` agent sessions | process/agent-prompt-overrides.md |
 | agent-safety | force-pushing, pushing to a default branch, commenting on a pull request or issue, pushing or posting anything, or meeting a denied command | process/agent-safety.md |
+| architecture-decision-records | writing, changing, deleting or citing an architecture decision record, or choosing its repository, file name or number | engineering/architecture-decision-records.md |
 | automation-glossary | naming, discussing, or documenting automation concepts, workflows, labels, issue fields, or lane prompts across repositories | process/automation-glossary.md |
 | autonomy-boundaries | classifying automation work across Tier 1 autonomous-safe, Tier 2 proposal-only, or Tier 3 human-intent mandatory gates | process/autonomy-boundaries.md |
 | bulk-mutation | a command or sweep that creates, deletes, or changes many objects; background or unattended runs; work spanning several targets | engineering/bulk-mutation.md |

@@ -83,6 +83,6 @@ Individual component shell tests skip cleanly when their external engine is abse
 
 ### CI posture
 
-This repository is public, so `pr-require-checks.yml` jobs run on `ubuntu-24.04` and aggregate into the single required `CI Status` check (reasoning recorded in `melodic-software/github-iac` ADRs 0008 and 0014).
+This repository is public, so `pr-require-checks.yml` jobs run on `ubuntu-24.04` and aggregate into the single required `CI Status` check (reasoning recorded in `melodic-software/github-iac` [ADR 0008](https://github.com/melodic-software/github-iac/blob/main/docs/adr/0008-zero-hosted-actions-billing-posture.md) and [ADR 0014](https://github.com/melodic-software/github-iac/blob/main/docs/adr/0014-fleet-first-ci-for-private-repositories.md)).
 
 Scheduled maintenance workflows fail on drift without opening issues—except `maintenance-audit-fleet.yml`, which opens one zizmor issue per failing repository ([fleet sweep](components/zizmor/README.md#fleet-sweep)). [`harness/contracts/check-repo-contracts.mjs`](harness/contracts/check-repo-contracts.mjs) enforces this boundary mechanically. Link checks in CI are offline-only (`lychee.toml`).

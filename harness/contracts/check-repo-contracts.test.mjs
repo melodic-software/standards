@@ -84,33 +84,41 @@ test("standards index contract requires existing files and absolute links only",
   });
 });
 
-test("ADR format contract validates filename, unique numbering, H1, and status", async () => {
+test("ADR format contract validates filename, unique numbering, and H1", async () => {
   await withTempRepo(async (dir) => {
     const adrDir = path.join(dir, "docs/adr");
     await mkdir(adrDir, { recursive: true });
-    await writeFile(
-      path.join(adrDir, "0001-first-choice.md"),
-      "# First choice\n\n- Status: accepted\n",
-    );
-    await writeFile(
-      path.join(adrDir, "0002-bad-heading.md"),
-      "# 0002 repeats number\n\n- Status: unknown\n",
-    );
-    await writeFile(
-      path.join(adrDir, "0001-dup.md"),
-      "# Duplicate number\n\n- Status: superseded by [ADR-9999](9999-missing.md)\n",
-    );
-    await writeFile(path.join(adrDir, "bad-name.md"), "# Bad\n\n- Status: proposed\n");
+    await writeFile(path.join(adrDir, "0001-first-choice.md"), "# First choice\n");
+    await writeFile(path.join(adrDir, "0001-dup.md"), "# Duplicate number\n");
+    await writeFile(path.join(adrDir, "0002-bad-heading.md"), "# 0002 repeats number\n");
+    await writeFile(path.join(adrDir, "0003-no-heading.md"), "No heading.\n");
+    await writeFile(path.join(adrDir, "README.md"), "# Index\n");
+    await writeFile(path.join(adrDir, "adr-template.md"), "# Template\n");
 
     const findings = await checkAdrFormatContract(dir);
     const rules = findings.map((f) => f.rule).sort((a, b) => a.localeCompare(b));
     assert.deepEqual(rules, [
       "adr-duplicate-number",
       "adr-filename",
+      "adr-filename",
       "adr-h1-repeats-number",
-      "adr-invalid-status",
-      "adr-missing-superseding-target",
+      "adr-missing-h1",
     ]);
+  });
+});
+
+test("ADR format contract accepts number gaps and any or no status line", async () => {
+  await withTempRepo(async (dir) => {
+    const adrDir = path.join(dir, "docs/adr");
+    await mkdir(adrDir, { recursive: true });
+    await writeFile(path.join(adrDir, "0002-no-status.md"), "# No status\n");
+    await writeFile(path.join(adrDir, "0005-accepted.md"), "# Accepted\n\n- Status: accepted\n");
+    await writeFile(
+      path.join(adrDir, "0009-replaced.md"),
+      "# Replaced\n\n- Status: superseded by [ADR-0001](0001-deleted.md)\n",
+    );
+
+    assert.deepEqual(await checkAdrFormatContract(dir), []);
   });
 });
 
