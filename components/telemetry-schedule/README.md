@@ -6,12 +6,12 @@ Sync-managed thin callers (`.github/workflows/on-telemetry-schedule.yml`) render
 
 | Manifest component | Source | Effective destination | Runners (`verify` / `analyze`) | Ref |
 | --- | --- | --- | --- | --- |
-| `telemetry-schedule-caller` | `components/telemetry-schedule/on-telemetry-schedule.yml` | `.github/workflows/on-telemetry-schedule.yml` | `ubuntu-slim` / `ubuntu-slim` | `@stable` |
+| `telemetry-schedule-caller` | `components/telemetry-schedule/on-telemetry-schedule.yml` | `.github/workflows/on-telemetry-schedule.yml` | `ubuntu-slim` / `ubuntu-slim` | `@main` |
 | `telemetry-schedule-canary-caller` | `components/telemetry-schedule/on-telemetry-schedule-canary.yml` | `.github/workflows/on-telemetry-schedule.yml` (via `dest-overrides`) | `ubuntu-slim` / `ubuntu-slim` | `@main` |
-| `telemetry-schedule-fleet-caller` | `components/telemetry-schedule/on-telemetry-schedule-fleet.yml` | `.github/workflows/on-telemetry-schedule.yml` (via `dest-overrides`) | `melodic-ubuntu-24.04-x64` / `melodic-ubuntu-24.04-x64` | `@stable` |
+| `telemetry-schedule-fleet-caller` | `components/telemetry-schedule/on-telemetry-schedule-fleet.yml` | `.github/workflows/on-telemetry-schedule.yml` (via `dest-overrides`) | `melodic-ubuntu-24.04-x64` / `melodic-ubuntu-24.04-x64` | `@main` |
 
-- Public non-canary repositories manage `telemetry-schedule-caller` (`@stable`); canary repositories (`claude-code-plugins`, `pr-pipeline-sandbox`) manage `telemetry-schedule-canary-caller` (`@main`).
-- Private active repositories manage `telemetry-schedule-fleet-caller` (`@stable`) routed entirely to `melodic-ubuntu-24.04-x64` under the `$0` private GitHub-hosted billing policy (zero hosted exceptions needed).
+- Public non-canary repositories manage `telemetry-schedule-caller` (`@main`); canary repositories (`claude-code-plugins`, `pr-pipeline-sandbox`) manage `telemetry-schedule-canary-caller` (`@main`).
+- Private active repositories manage `telemetry-schedule-fleet-caller` (`@main`) routed entirely to `melodic-ubuntu-24.04-x64` under the `$0` private GitHub-hosted billing policy (zero hosted exceptions needed).
 - `melodic-software/ci-workflows` marks `telemetry-schedule-caller` as `locally-owned` because it hosts `analyze-telemetry.yml` itself and calls it via `$/`.
 - `control-hub` and `knowledge-corpus` stay unenrolled.
 

@@ -25,7 +25,7 @@ jobs:
       actions: read
       contents: read
       issues: read
-    uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@stable
+    uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
     with:
       runner: melodic-ubuntu-24.04-x64
 
@@ -46,7 +46,7 @@ jobs:
       checks: read
       contents: read
       id-token: write
-    uses: melodic-software/ci-workflows/.github/workflows/unblock-pull-request.yml@stable
+    uses: melodic-software/ci-workflows/.github/workflows/unblock-pull-request.yml@main
     with:
       agent-runner: melodic-ubuntu-24.04-x64
       control-runner: melodic-ubuntu-24.04-x64

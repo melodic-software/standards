@@ -29,7 +29,7 @@ test("eight parameterized templates cover all twenty-six caller files", () => {
     ],
   );
   assert.equal(CALLER_SPECS.length, 26);
-  assert.equal(DEFAULT_CI_WORKFLOWS_REF, "stable");
+  assert.equal(DEFAULT_CI_WORKFLOWS_REF, "main");
   assert.equal(CANARY_CI_WORKFLOWS_REF, "main");
 });
 
@@ -89,7 +89,7 @@ test("dependabot-automerge callers guard on dependabot[bot] and route hosted cal
   );
 });
 
-test("pr-check-contract callers cover @stable non-canary, @main canary, fleet, and standards local cleanly", async () => {
+test("pr-check-contract callers cover hosted, canary, fleet, and standards local cleanly", async () => {
   const outputs = renderAllCallers();
   const hosted = outputs["components/pr-check-contract/pr-check-contract.yml"];
   const canary = outputs["components/pr-check-contract/pr-check-contract-canary.yml"];
@@ -97,9 +97,9 @@ test("pr-check-contract callers cover @stable non-canary, @main canary, fleet, a
   const standards = outputs[".github/workflows/pr-check-contract.yml"];
 
   for (const [label, rendered, ref] of [
-    ["hosted", hosted, "stable"],
+    ["hosted", hosted, "main"],
     ["canary", canary, "main"],
-    ["fleet", fleet, "stable"],
+    ["fleet", fleet, "main"],
     ["standards", standards, "main"],
   ]) {
     assert.ok(rendered.includes("name: PR Check Contract\n"), label);
@@ -146,11 +146,11 @@ test("pr-review callers cover hosted, canary, fleet, version-bump, and standards
   const standards = outputs[".github/workflows/on-pull-request-review.yml"];
 
   for (const [label, rendered, ref] of [
-    ["hosted", hosted, "stable"],
+    ["hosted", hosted, "main"],
     ["canary", canary, "main"],
-    ["hosted-version-bump", hostedVersionBump, "stable"],
-    ["fleet", fleet, "stable"],
-    ["fleet-version-bump", fleetVersionBump, "stable"],
+    ["hosted-version-bump", hostedVersionBump, "main"],
+    ["fleet", fleet, "main"],
+    ["fleet-version-bump", fleetVersionBump, "main"],
     ["standards", standards, "main"],
   ]) {
     assert.ok(rendered.includes("name: On Pull Request Review\n"), label);
@@ -216,8 +216,8 @@ test("pr-review callers cover hosted, canary, fleet, version-bump, and standards
   assert.ok(!fleet.includes("pr-automerge-version-bump"));
 
   for (const [label, rendered, runner, appSlug, ref] of [
-    ["hosted-version-bump", hostedVersionBump, "ubuntu-slim", "melodic-ai", "stable"],
-    ["fleet-version-bump", fleetVersionBump, "melodic-ubuntu-24.04-x64", "melodic-ai", "stable"],
+    ["hosted-version-bump", hostedVersionBump, "ubuntu-slim", "melodic-ai", "main"],
+    ["fleet-version-bump", fleetVersionBump, "melodic-ubuntu-24.04-x64", "melodic-ai", "main"],
     ["standards", standards, "ubuntu-slim", "melodic-standards-sync", "main"],
   ]) {
     assert.ok(rendered.includes("  pr-automerge-version-bump:\n"), `${label} automerge job`);
@@ -268,9 +268,9 @@ test("pr-unblock callers cover hosted, canary, fleet, and standards local varian
   const standards = outputs[".github/workflows/on-pull-request-unblock.yml"];
 
   for (const [label, rendered, ref] of [
-    ["hosted", hosted, "stable"],
+    ["hosted", hosted, "main"],
     ["canary", canary, "main"],
-    ["fleet", fleet, "stable"],
+    ["fleet", fleet, "main"],
     ["standards", standards, "main"],
   ]) {
     assert.ok(rendered.includes("name: On Pull Request Unblock\n"), label);
@@ -332,7 +332,7 @@ test("telemetry-schedule, red-main-recovery, and silent-revert-canary callers co
     [
       "telemetry-hosted",
       outputs["components/telemetry-schedule/on-telemetry-schedule.yml"],
-      "stable",
+      "main",
       "ubuntu-slim",
       true,
     ],
@@ -346,7 +346,7 @@ test("telemetry-schedule, red-main-recovery, and silent-revert-canary callers co
     [
       "telemetry-fleet",
       outputs["components/telemetry-schedule/on-telemetry-schedule-fleet.yml"],
-      "stable",
+      "main",
       "melodic-ubuntu-24.04-x64",
       false,
     ],
@@ -368,7 +368,7 @@ test("telemetry-schedule, red-main-recovery, and silent-revert-canary callers co
     [
       "red-main-hosted",
       outputs["components/red-main-recovery/on-red-main-recovery.yml"],
-      "stable",
+      "main",
       "ubuntu-slim",
       "ubuntu-24.04",
       true,
@@ -384,7 +384,7 @@ test("telemetry-schedule, red-main-recovery, and silent-revert-canary callers co
     [
       "red-main-fleet",
       outputs["components/red-main-recovery/on-red-main-recovery-fleet.yml"],
-      "stable",
+      "main",
       "melodic-ubuntu-24.04-x64",
       "melodic-ubuntu-24.04-x64",
       false,
@@ -416,7 +416,7 @@ test("telemetry-schedule, red-main-recovery, and silent-revert-canary callers co
     [
       "silent-revert-hosted",
       outputs["components/silent-revert-canary/post-merge-detect-silent-revert.yml"],
-      "stable",
+      "main",
       "ubuntu-24.04",
       true,
     ],
@@ -430,7 +430,7 @@ test("telemetry-schedule, red-main-recovery, and silent-revert-canary callers co
     [
       "silent-revert-fleet",
       outputs["components/silent-revert-canary/post-merge-detect-silent-revert-fleet.yml"],
-      "stable",
+      "main",
       "melodic-ubuntu-24.04-x64",
       false,
     ],
