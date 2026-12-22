@@ -16,7 +16,7 @@ assert_exit 'the org file parses as YAML' 0 "$?"
 mapfile -t fields <<<"$parsed"
 assert_eq 'only org-wide keys' 'comment_posture,comment_lint,comment_lint_allow' "${fields[0]}"
 assert_eq 'posture is necessary' necessary "${fields[1]}"
-assert_eq 'lint is report' report "${fields[2]}"
+assert_eq 'lint is block' block "${fields[2]}"
 patterns=("${fields[@]:3}")
 
 markers=(

@@ -5,8 +5,7 @@ The org comment policy, as one file:
 component in [`distribution/sync-manifest.yml`](../../distribution/sync-manifest.yml)
 materializes it to `docs/conventions/comment-policy.org.yaml` in every sync
 target. It holds what every repository shares: `comment_posture: necessary`,
-`comment_lint: report` (advisory by default; a repository may tighten to
-`block`), and the `comment_lint_allow` patterns for markers that
+`comment_lint: block`, and the `comment_lint_allow` patterns for markers that
 more than one repository uses, each with its reader's link.
 
 ## What reads it
