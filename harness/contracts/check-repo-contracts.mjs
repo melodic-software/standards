@@ -16,6 +16,9 @@ const ISSUE_WRITE_PATTERN = /^\s*issues\s*:\s*write\b/m;
 const ISSUE_CREATE_PATTERN = /\bgh\s+issue\s+create\b|\/repos\/[^/\s]+\/[^/\s]+\/issues\b/;
 const STANDARDS_INDEX_ROW_PATTERN = /^\|\s*([a-z0-9-]+)\s*\|\s*[^|]+\|\s*([a-z0-9/._-]+\.md)\s*\|$/;
 const MARKDOWN_LINK_PATTERN = /\[[^\]]*\]\(([^)\s]+)\)/g;
+const TEST_FILE_PATTERN = /(?:^|\/)(?:[^/]+\.test\.[^/.]+|test_[^/]+\.py)$/;
+const FIXTURE_PATH_PATTERN = /(?:^|\/)fixtures\//;
+const COMMAND_SEPARATOR_PATTERN = /[\s"'`,;()[\]]+/;
 const SEMVER_MENTION_PATTERN = /\b([a-z0-9_.-]+)@(\d+\.\d+\.\d+)\b/g;
 
 function stripFencedCodeAndInlineCode(markdown) {
@@ -185,26 +188,19 @@ export async function checkAdrFormatContract(root) {
   return findings;
 }
 
-async function listLockfileRoots(root, { useGit = true } = {}) {
+async function listRepoFiles(root, { useGit = true } = {}) {
   if (useGit) {
     try {
       const stdout = execFileSync("git", ["-C", root, "ls-files", "-z"], { encoding: "utf8" });
-      return stdout
-        .split("\0")
-        .filter((file) => path.posix.basename(file) === "package-lock.json")
-        .map((file) => {
-          const dir = path.posix.dirname(file);
-          return dir === "." ? "/" : `/${dir}`;
-        })
-        .sort((a, b) => a.localeCompare(b));
+      return stdout.split("\0").filter(Boolean);
     } catch {
-      return walkLockfileDirs(root);
+      return walkRepoFiles(root);
     }
   }
-  return walkLockfileDirs(root);
+  return walkRepoFiles(root);
 }
 
-async function walkLockfileDirs(root) {
+async function walkRepoFiles(root) {
   const results = [];
   async function walk(currentDir) {
     const entries = await readdir(currentDir, { withFileTypes: true });
@@ -215,14 +211,24 @@ async function walkLockfileDirs(root) {
       const full = path.join(currentDir, entry.name);
       if (entry.isDirectory()) {
         await walk(full);
-      } else if (entry.isFile() && entry.name === "package-lock.json") {
-        const relDir = path.relative(root, currentDir).split(path.sep).join("/");
-        results.push(relDir === "" ? "/" : `/${relDir}`);
+      } else if (entry.isFile()) {
+        results.push(path.relative(root, full).split(path.sep).join("/"));
       }
     }
   }
   await walk(root);
-  return results.sort((a, b) => a.localeCompare(b));
+  return results;
+}
+
+async function listLockfileRoots(root, options) {
+  const files = await listRepoFiles(root, options);
+  return files
+    .filter((file) => path.posix.basename(file) === "package-lock.json")
+    .map((file) => {
+      const dir = path.posix.dirname(file);
+      return dir === "." ? "/" : `/${dir}`;
+    })
+    .sort((a, b) => a.localeCompare(b));
 }
 
 function parseDependabotNpmDirectories(yamlText) {
@@ -320,6 +326,91 @@ export async function checkComponentStructureAndPins(root) {
   return findings;
 }
 
+function collectRunCommands(node) {
+  if (Array.isArray(node)) {
+    return node.flatMap(collectRunCommands);
+  }
+  if (!node || typeof node !== "object") {
+    return [];
+  }
+  return Object.entries(node).flatMap(([key, value]) =>
+    key === "run" && typeof value === "string" ? [value] : collectRunCommands(value),
+  );
+}
+
+async function readWorkflowCommands(root, files) {
+  const workflows = files.filter((file) => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(file));
+  const documents = await Promise.all(
+    workflows.map(async (file) => parseYaml(await readFile(path.join(root, file), "utf8"))),
+  );
+  return documents.flatMap(collectRunCommands);
+}
+
+async function readPackageScripts(root) {
+  const packagePath = path.join(root, "package.json");
+  if (!existsSync(packagePath)) {
+    return new Map();
+  }
+  const { scripts = {} } = JSON.parse(await readFile(packagePath, "utf8"));
+  return new Map(Object.entries(scripts));
+}
+
+function splitCommand(command) {
+  const tokens = command
+    .split(COMMAND_SEPARATOR_PATTERN)
+    .filter(Boolean)
+    .map((token) => token.replace(/^\.\//, ""));
+  const discovered = tokens.flatMap((token, index) =>
+    token === "discover" && tokens[index + 1] === "-s" && tokens[index + 3] === "-p"
+      ? [path.posix.join(tokens[index + 2], tokens[index + 4] ?? "")]
+      : [],
+  );
+  return [...tokens, ...discovered];
+}
+
+async function collectReachedTokens(root, files) {
+  const scripts = await readPackageScripts(root);
+  const capabilities = new Set(
+    files.filter(
+      (file) => file.startsWith(".github/capabilities/") && !TEST_FILE_PATTERN.test(file),
+    ),
+  );
+  const pending = await readWorkflowCommands(root, files);
+  const reached = new Set();
+
+  while (pending.length > 0) {
+    for (const token of splitCommand(pending.pop())) {
+      if (reached.has(token)) {
+        continue;
+      }
+      reached.add(token);
+      if (scripts.has(token)) {
+        pending.push(scripts.get(token));
+      } else if (capabilities.has(token)) {
+        pending.push(await readFile(path.join(root, token), "utf8"));
+      }
+    }
+  }
+  return reached;
+}
+
+export async function checkTestWiring(root, { useGit = true } = {}) {
+  const files = await listRepoFiles(root, { useGit });
+  const reached = await collectReachedTokens(root, files);
+  const globs = [...reached].filter((token) => token.includes("*") && token.includes("/"));
+
+  return files
+    .filter((file) => TEST_FILE_PATTERN.test(file) && !FIXTURE_PATH_PATTERN.test(file))
+    .filter(
+      (file) => !reached.has(file) && !globs.some((glob) => path.posix.matchesGlob(file, glob)),
+    )
+    .map((file) => ({
+      rule: "test-file-not-run",
+      file,
+      message: `No workflow runs ${file}. Add it to a workflow step, a CI lane in .github/capabilities, or a package.json script that one of them runs.`,
+    }));
+}
+
 export async function scanRepoContracts({ root, useGit = true }) {
   const groups = await Promise.all([
     checkMaintenanceWorkflowIssuePolicy(root),
@@ -327,6 +418,7 @@ export async function scanRepoContracts({ root, useGit = true }) {
     checkAdrFormatContract(root),
     checkDependabotLockfileCoverage(root, { useGit }),
     checkComponentStructureAndPins(root),
+    checkTestWiring(root, { useGit }),
   ]);
   return groups.flat();
 }

@@ -241,7 +241,7 @@ if [[ ! -r "$ROOT_AGE/wt-faildist/dist/locked.js" ]] 2>/dev/null; then
   assert_eq "recovery: an archive whose build output cannot be written is written again without it" \
     "remove landed removed" "$(row "$RUN_AGE" /wt-faildist)"
 else
-  pass "recovery: skipped the unreadable build-output case; this platform cannot make a file unreadable"
+  skip_case "recovery: the unreadable build-output case; this platform cannot make a file unreadable"
 fi
 assert_eq "recovery: a ref past 90 days is deleted" "" "$(git -C "$REPO_HOLD" for-each-ref --format=x refs/reaped/20200101T000000Z/)"
 assert_dir_absent "recovery: an archive past 30 days is deleted" "$OLD_ARCHIVE"

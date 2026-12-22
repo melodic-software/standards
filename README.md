@@ -79,7 +79,7 @@ npm run lint:md && npm run lint:hooks && npm run lint:context-budget
 bash harness/shell/run-tests.sh
 ```
 
-Individual component shell tests skip cleanly when their external engine is absent; CI installs pinned engines and runs the complete suite.
+Shell tests skip locally when their tool is not installed. CI installs every tool first, and with `CI=true` `run-tests.sh` fails on any skip. `lint:repo-contracts` fails on a test file that no workflow runs.
 
 ### CI posture
 

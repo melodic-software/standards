@@ -193,14 +193,14 @@ if printf 'token=%s\n' "$FAKE_GHP" 2>/dev/null >"$REPO/a\"b.txt"; then
   git -C "$REPO" add -- "a\"b.txt"
   expect "a token in a file whose name git quotes blocks" 1 "$(rc_of "$REPO")"
 else
-  echo "skip: this file system refuses a name holding a double quote"
+  echo "SKIP: this file system refuses a name holding a double quote"
 fi
 new_repo
 if printf 'see %s here\n' "$FAKE_LINUX" 2>/dev/null >"$REPO/a"$'\t'"b.txt"; then
   git -C "$REPO" add -- "a"$'\t'"b.txt"
   expect "a home path in a file whose name holds a tab blocks" 1 "$(rc_of "$REPO")"
 else
-  echo "skip: this file system refuses a name holding a tab"
+  echo "SKIP: this file system refuses a name holding a tab"
 fi
 
 new_repo
@@ -333,7 +333,7 @@ if printf 'token=%s\n' "$FAKE_GHP" 2>/dev/null >"$REPO/q\"x.txt"; then
   want="$want
 q\"x.txt:1: secret or credential pattern: GitHub PAT"
 else
-  echo "skip: this file system refuses a name holding a double quote"
+  echo "SKIP: this file system refuses a name holding a double quote"
 fi
 git -C "$REPO" add -A
 expect "files judged together keep each file's findings" "$want
@@ -380,7 +380,7 @@ $HINT"
   expect "a file name that is not valid UTF-8 keeps the batch path findings under a tr that stops at an invalid byte" \
     "$want" "$(without_gawk_locale_warning "$(PATH="$BSD_TR:$PATH" check "$REPO")")"
 else
-  echo "skip: this file system refuses a name that is not valid UTF-8"
+  echo "SKIP: this file system refuses a name that is not valid UTF-8"
 fi
 
 # shellcheck disable=SC2016 # $1, $2 and $? expand in the inner shell
