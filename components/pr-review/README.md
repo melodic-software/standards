@@ -7,13 +7,14 @@ Sync-managed thin callers for automated pull-request review lanes targeting
 
 ## Ownership and delivery
 
-Four files rendered from one parameterized `renderPrReview` template in
+Five files rendered from one parameterized `renderPrReview` template in
 [`distribution/render-workflow-callers.mjs`](../../distribution/render-workflow-callers.mjs)
 (verified in CI by `npm run lint:workflow-callers`):
 
 | Manifest component | Source | Effective destination | Runners (`verify` / `resolve` / `agent` / `control`) | Version-bump automerge |
 | --- | --- | --- | --- | --- |
 | `pr-review-caller` | `components/pr-review/on-pull-request-review.yml` | `.github/workflows/on-pull-request-review.yml` | `ubuntu-slim` / `ubuntu-slim` / `ubuntu-24.04` / `ubuntu-slim` | none |
+| `pr-review-version-bump-caller` | `components/pr-review/on-pull-request-review-version-bump.yml` | `.github/workflows/on-pull-request-review.yml` (via `dest-overrides`) | `ubuntu-slim` / `ubuntu-slim` / `ubuntu-24.04` / `ubuntu-slim` | `melodic-ai` on `ubuntu-slim` |
 | `pr-review-fleet-caller` | `components/pr-review/on-pull-request-review-fleet.yml` | `.github/workflows/on-pull-request-review.yml` (via `dest-overrides`) | `melodic-ubuntu-24.04-x64` / `melodic-ubuntu-24.04-x64` / `melodic-review-ubuntu-24.04-x64` / `ubuntu-slim` | none |
 | `pr-review-fleet-version-bump-caller` | `components/pr-review/on-pull-request-review-fleet-version-bump.yml` | `.github/workflows/on-pull-request-review.yml` (via `dest-overrides`) | `melodic-ubuntu-24.04-x64` / `melodic-ubuntu-24.04-x64` / `melodic-review-ubuntu-24.04-x64` / `ubuntu-slim` | `melodic-ai` on `melodic-ubuntu-24.04-x64` |
 | *(repo-local)* | `.github/workflows/on-pull-request-review.yml` | `melodic-software/standards` | `ubuntu-slim` / `ubuntu-slim` / `ubuntu-24.04` / `ubuntu-slim` | `melodic-standards-sync` on `ubuntu-slim` |
