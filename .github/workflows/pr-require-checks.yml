@@ -127,6 +127,7 @@ jobs:
           components/pr-review/on-pull-request-review-fleet.yml
           components/pr-review/on-pull-request-review-fleet-version-bump.yml
           components/pr-review/on-pull-request-review-version-bump.yml
+          components/pr-unblock/on-pull-request-unblock.yml
           components/zizmor/**
 
   check-languages:
@@ -159,7 +160,7 @@ jobs:
     uses: melodic-software/ci-workflows/.github/workflows/pr-audit-workflows.yml@main
     with:
       runner: ubuntu-24.04-arm
-      paths: . components/codeql-scan/maintenance-scan-codeql.yml components/dependabot-automerge/dependabot-automerge.yml components/dependabot-automerge/dependabot-automerge-fleet.yml components/pr-check-contract/pr-check-contract.yml components/pr-check-contract/pr-check-contract-fleet.yml components/pr-review/on-pull-request-review.yml components/pr-review/on-pull-request-review-fleet.yml components/pr-review/on-pull-request-review-fleet-version-bump.yml components/pr-review/on-pull-request-review-version-bump.yml
+      paths: . components/codeql-scan/maintenance-scan-codeql.yml components/dependabot-automerge/dependabot-automerge.yml components/dependabot-automerge/dependabot-automerge-fleet.yml components/pr-check-contract/pr-check-contract.yml components/pr-check-contract/pr-check-contract-fleet.yml components/pr-review/on-pull-request-review.yml components/pr-review/on-pull-request-review-fleet.yml components/pr-review/on-pull-request-review-fleet-version-bump.yml components/pr-review/on-pull-request-review-version-bump.yml components/pr-unblock/on-pull-request-unblock.yml
       fail-on-severity: low
 
   ci-status:

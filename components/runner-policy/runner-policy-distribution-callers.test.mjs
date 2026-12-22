@@ -656,28 +656,14 @@ test("the opt-in work-implement caller audits clean on public targets, matches s
   );
 });
 
-test("the hosted pr-unblock caller audits clean on public targets and is rejected on private repos", async () => {
+test("the hosted pr-unblock caller audits clean on every public target, matches standards' local copy, and is rejected on private repos", async () => {
   const { component, source, body, manifest } = await syncedWorkflowCaller("pr-unblock-caller");
   const managedTargets = Object.entries(manifest.targets)
     .filter(([, definition]) => (definition.managed ?? []).includes(component))
     .map(([target]) => target);
-  const referencedTargets = Object.entries(manifest.targets)
-    .filter(
-      ([, definition]) =>
-        (definition.managed ?? []).includes(component) ||
-        (definition["locally-owned"] ?? []).includes(component),
-    )
-    .map(([target]) => target);
-  assert.ok(referencedTargets.length > 0, `expected at least one target to reference ${component}`);
-  for (const target of [
-    ...managedTargets,
-    "melodic-software/standards",
-    "melodic-software/automation-console",
-    "melodic-software/ci-runner",
-    "melodic-software/claude-code-account-rotation",
-    "melodic-software/pr-pipeline-sandbox",
-  ]) {
-    assert.ok(isPublicTarget(target), `${source} is targeted at ${target}, which is private`);
+  assert.equal(managedTargets.length, 4);
+  for (const target of managedTargets) {
+    assert.ok(isPublicTarget(target), `${source} is managed for ${target}, which is private`);
     const publicRoot = await consumerCarrying({
       body,
       visibility: "public",
@@ -687,9 +673,29 @@ test("the hosted pr-unblock caller audits clean on public targets and is rejecte
     assert.deepEqual(
       await auditRepository({ root: publicRoot, githubRepository: target }),
       [],
-      `${source} does not audit clean on public ${target}`,
+      `${source} is managed for ${target} (public) but does not audit clean there`,
     );
   }
+  const standardsLocal = await readFile(
+    new URL("../../.github/workflows/on-pull-request-unblock.yml", import.meta.url),
+    "utf8",
+  );
+  assert.equal(
+    standardsLocal,
+    body,
+    "standards/.github/workflows/on-pull-request-unblock.yml must match components/pr-unblock/on-pull-request-unblock.yml",
+  );
+  const standardsRoot = await consumerCarrying({
+    body: standardsLocal,
+    visibility: "public",
+    selfHostedCi: false,
+    filename: "on-pull-request-unblock.yml",
+  });
+  assert.deepEqual(
+    await auditRepository({ root: standardsRoot, githubRepository: "melodic-software/standards" }),
+    [],
+    "standards/.github/workflows/on-pull-request-unblock.yml must audit clean on melodic-software/standards",
+  );
   const privateHostedRoot = await consumerCarrying({
     body,
     visibility: "private",
