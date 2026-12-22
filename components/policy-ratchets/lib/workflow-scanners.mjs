@@ -440,7 +440,7 @@ function scanFileIfFormatPacking(normalized, lines, severity, findings) {
   }
 }
 
-export function evaluateIfFormatPacking(files, mode = "off") {
+export function evaluateIfFormatPacking(files, mode = "error") {
   if (!mode || mode === "off") return [];
   const severity = resolveSeverity(mode);
   const findings = [];

@@ -15,6 +15,7 @@ import {
   parseArguments,
   runPolicyRatchets,
 } from "./check-policy-ratchets.mjs";
+import { evaluateIfFormatPacking } from "./lib/workflow-scanners.mjs";
 
 const HERE = import.meta.dirname;
 const CLI_PATH = path.join(HERE, "check-policy-ratchets.mjs");
@@ -841,7 +842,20 @@ jobs:
       - run: echo ok
 `;
 
-  assert.equal(DEFAULT_RATCHETS.banIfFormatPacking, "off");
+  assert.equal(DEFAULT_RATCHETS.banIfFormatPacking, "error");
+  assert.equal(
+    evaluateIfFormatPacking([{ path: ".github/workflows/mode.yml", content: packedWorkflow }])
+      .length,
+    1,
+  );
+  const defaultResult = evaluatePolicyRatchets({
+    mode: "enforcing",
+    files: [{ path: ".github/workflows/mode.yml", content: packedWorkflow }],
+  });
+  assert.equal(
+    defaultResult.blockingFindings.filter((item) => item.rule === "ban-if-format-packing").length,
+    1,
+  );
   const offResult = evaluatePolicyRatchets({
     mode: "enforcing",
     ratchets: { banIfFormatPacking: "off" },
