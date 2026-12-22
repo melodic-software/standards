@@ -855,3 +855,47 @@ jobs:
     1,
   );
 });
+
+test("ban-if-format-packing strips YAML comments outside quotes while preserving hashes inside strings", () => {
+  const workflowContent = `name: Comment Handling
+on: pull_request
+jobs:
+  commented-bypass-single:
+    runs-on: ubuntu-24.04
+    if: '\${{ format(''{0}:{1}'', true, false) == ''true:false'' }}' # routing
+    steps:
+      - run: echo ok
+  commented-bypass-double:
+    runs-on: ubuntu-24.04
+    if: "\${{ contains(x, ' # hash') && format('{0}:{1}', a, b) == 'x:y' }}" # routing
+    steps:
+      - run: echo ok
+  commented-out-plain:
+    runs-on: ubuntu-24.04
+    if: true # Previously format('{0}:{1}', true, false)
+    steps:
+      - if: \${{ contains(x, ' # format(''{0}:{1}'', a, b)') }} # format('{0}:{1}', c, d)
+        run: echo ok
+  multiline-plain-comment:
+    runs-on: ubuntu-24.04
+    if: \${{ a == 'foo'
+      # format('{0}:{1}', a, b)
+      && b == 'bar' }} # trailing format('{0}:{1}', c, d)
+    steps:
+      - run: echo ok
+`;
+
+  const result = evaluatePolicyRatchets({
+    mode: "enforcing",
+    ratchets: { banIfFormatPacking: "error" },
+    files: [{ path: ".github/workflows/comments.yml", content: workflowContent }],
+  });
+
+  assert.equal(result.ok, false);
+  const findings = result.blockingFindings.filter((item) => item.rule === "ban-if-format-packing");
+  assert.deepEqual(
+    findings.map((item) => item.line).sort((a, b) => a - b),
+    [6, 11],
+    JSON.stringify(findings),
+  );
+});
