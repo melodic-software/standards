@@ -8,10 +8,11 @@ Sync-managed thin caller workflows (`.github/workflows/on-pull-request-unblock.y
 | --- | --- | --- | --- | --- |
 | `pr-unblock-caller` | `components/pr-unblock/on-pull-request-unblock.yml` | `.github/workflows/on-pull-request-unblock.yml` | `ubuntu-slim` / `ubuntu-24.04` / `ubuntu-slim` | `@main` |
 | `pr-unblock-canary-caller` | `components/pr-unblock/on-pull-request-unblock-canary.yml` | `.github/workflows/on-pull-request-unblock.yml` (via `dest-overrides`) | `ubuntu-slim` / `ubuntu-24.04` / `ubuntu-slim` | `@main` |
-| `pr-unblock-fleet-caller` | `components/pr-unblock/on-pull-request-unblock-fleet.yml` | `.github/workflows/on-pull-request-unblock.yml` (via `dest-overrides`) | `melodic-ubuntu-24.04-x64` / `melodic-ubuntu-24.04-x64` / `melodic-ubuntu-24.04-x64` | `@main` |
+| `pr-unblock-fleet-caller` | `components/pr-unblock/on-pull-request-unblock-fleet.yml` | `.github/workflows/on-pull-request-unblock.yml` (via `dest-overrides`) | `PRIVATE_CI_CONTROL_RUNNER` / `PRIVATE_CI_RUNNER` / `PRIVATE_CI_CONTROL_RUNNER` | `@main` |
 | *(repo-local)* | `.github/workflows/on-pull-request-unblock.yml` | `melodic-software/standards` | `ubuntu-slim` / `ubuntu-24.04` / `ubuntu-slim` | `@main` |
 
 - Public non-canary targets manage `pr-unblock-caller` (`@main`); `pr-pipeline-sandbox` manages `pr-unblock-canary-caller` (`@main`).
+- The fleet caller reads the [private runner variables](../runner-policy/README.md#naming-the-managed-fleet-label-directly).
 - Only `medley` manages `pr-unblock-fleet-caller` (`@main`), and its automation lanes are off, so no job starts there. The workflow starts at least two self-hosted jobs after every completed PR check and review run, which is more than the private runners can take. The other private repositories enroll again once it starts jobs only for a blocked pull request.
 - `melodic-software/ci-workflows` marks `pr-unblock-caller` as `locally-owned` because it hosts `verify-trigger.yml` and `unblock-pull-request.yml` itself and invokes them via `$/`.
 - `melodic-software/claude-code-plugins` marks `pr-unblock-caller` as `locally-owned` because it carries a specialized `On Review Signal` trigger and repo-local `resolve-unblock.sh` / merge-queue escalation jobs.

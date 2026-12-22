@@ -8,10 +8,10 @@ Sync-managed thin callers (`.github/workflows/post-merge-detect-silent-revert.ym
 | --- | --- | --- | --- | --- |
 | `silent-revert-canary-caller` | `components/silent-revert-canary/post-merge-detect-silent-revert.yml` | `.github/workflows/post-merge-detect-silent-revert.yml` | `ubuntu-24.04` | `@main` |
 | `silent-revert-canary-main-caller` | `components/silent-revert-canary/post-merge-detect-silent-revert-canary.yml` | `.github/workflows/post-merge-detect-silent-revert.yml` (via `dest-overrides`) | `ubuntu-24.04` | `@main` |
-| `silent-revert-canary-fleet-caller` | `components/silent-revert-canary/post-merge-detect-silent-revert-fleet.yml` | `.github/workflows/post-merge-detect-silent-revert.yml` (via `dest-overrides`) | `melodic-ubuntu-24.04-x64` | `@main` |
+| `silent-revert-canary-fleet-caller` | `components/silent-revert-canary/post-merge-detect-silent-revert-fleet.yml` | `.github/workflows/post-merge-detect-silent-revert.yml` (via `dest-overrides`) | `PRIVATE_CI_RUNNER` | `@main` |
 
 - Public non-canary repositories manage `silent-revert-canary-caller` (`@main`); `pr-pipeline-sandbox` manages `silent-revert-canary-main-caller` (`@main`).
-- Private active repositories manage `silent-revert-canary-fleet-caller` (`@main`) routed to `melodic-ubuntu-24.04-x64` under the `$0` private GitHub-hosted billing policy (read-only `contents: read`, zero hosted exceptions needed).
+- Private active repositories manage `silent-revert-canary-fleet-caller` (`@main`) routed by the [private runner variables](../runner-policy/README.md#naming-the-managed-fleet-label-directly) (read-only `contents: read`, zero hosted exceptions needed).
 - `melodic-software/ci-workflows` marks `silent-revert-canary-caller` as `locally-owned` because it hosts `.github/workflows/post-merge-detect-silent-revert.yml` itself.
 - `melodic-software/claude-code-plugins` marks `silent-revert-canary-caller` as `locally-owned` because its caller passes repo-local `test-script-path` and enables known-incident replay and restoration checks.
 - `control-hub` and `knowledge-corpus` stay unenrolled.

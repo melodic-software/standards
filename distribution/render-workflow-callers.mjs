@@ -14,8 +14,9 @@ export const CANARY_CI_WORKFLOWS_REF = "main";
 const CI_WORKFLOWS_REPO = "melodic-software/ci-workflows";
 const HOSTED_CONTROL_RUNNER = "ubuntu-slim";
 const HOSTED_AGENT_RUNNER = "ubuntu-24.04";
-const FLEET_RUNNER = "melodic-ubuntu-24.04-x64";
-const FLEET_REVIEW_AGENT_RUNNER = "melodic-review-ubuntu-24.04-x64";
+const FLEET_RUNNER = `\${{ vars.PRIVATE_CI_RUNNER || 'melodic-ubuntu-24.04-x64' }}`;
+const FLEET_CONTROL_RUNNER = `\${{ vars.PRIVATE_CI_CONTROL_RUNNER || 'melodic-ubuntu-24.04-x64' }}`;
+const FLEET_REVIEW_AGENT_RUNNER = `\${{ vars.PRIVATE_CI_REVIEW_RUNNER || 'melodic-review-ubuntu-24.04-x64' }}`;
 
 function ciUses(relativePath, ref = DEFAULT_CI_WORKFLOWS_REF) {
   return `${CI_WORKFLOWS_REPO}/${relativePath}@${ref}`;
@@ -525,7 +526,7 @@ export const CALLER_SPECS = [
     workflowName: "PR Automerge Dependabot",
     sourcePath: "components/dependabot-automerge/dependabot-automerge-fleet.yml",
     componentName: "dependabot-automerge-fleet-caller",
-    runner: FLEET_RUNNER,
+    runner: FLEET_CONTROL_RUNNER,
     ref: CANARY_CI_WORKFLOWS_REF,
   },
   {
@@ -554,7 +555,7 @@ export const CALLER_SPECS = [
     workflowName: "PR Check Contract",
     sourcePath: "components/pr-check-contract/pr-check-contract-fleet.yml",
     componentName: "pr-check-contract-fleet-caller",
-    runner: FLEET_RUNNER,
+    runner: FLEET_CONTROL_RUNNER,
     ref: DEFAULT_CI_WORKFLOWS_REF,
   },
   {
@@ -598,8 +599,8 @@ export const CALLER_SPECS = [
     workflowName: "On Pull Request Review",
     sourcePath: "components/pr-review/on-pull-request-review-fleet.yml",
     componentName: "pr-review-fleet-caller",
-    verifyRunner: FLEET_RUNNER,
-    resolveRunner: FLEET_RUNNER,
+    verifyRunner: FLEET_CONTROL_RUNNER,
+    resolveRunner: FLEET_CONTROL_RUNNER,
     agentRunner: FLEET_REVIEW_AGENT_RUNNER,
     controlRunner: HOSTED_CONTROL_RUNNER,
     ref: DEFAULT_CI_WORKFLOWS_REF,
@@ -610,13 +611,13 @@ export const CALLER_SPECS = [
     workflowName: "On Pull Request Review",
     sourcePath: "components/pr-review/on-pull-request-review-fleet-version-bump.yml",
     componentName: "pr-review-fleet-version-bump-caller",
-    verifyRunner: FLEET_RUNNER,
-    resolveRunner: FLEET_RUNNER,
+    verifyRunner: FLEET_CONTROL_RUNNER,
+    resolveRunner: FLEET_CONTROL_RUNNER,
     agentRunner: FLEET_REVIEW_AGENT_RUNNER,
     controlRunner: HOSTED_CONTROL_RUNNER,
     ref: DEFAULT_CI_WORKFLOWS_REF,
     versionBumpAutomerge: {
-      runner: FLEET_RUNNER,
+      runner: FLEET_CONTROL_RUNNER,
       appSlug: "melodic-ai",
     },
   },
@@ -683,9 +684,9 @@ export const CALLER_SPECS = [
     workflowName: "On Pull Request Unblock",
     sourcePath: "components/pr-unblock/on-pull-request-unblock-fleet.yml",
     componentName: "pr-unblock-fleet-caller",
-    verifyRunner: FLEET_RUNNER,
+    verifyRunner: FLEET_CONTROL_RUNNER,
     agentRunner: FLEET_RUNNER,
-    controlRunner: FLEET_RUNNER,
+    controlRunner: FLEET_CONTROL_RUNNER,
     cacheMode: "none",
     ref: DEFAULT_CI_WORKFLOWS_REF,
   },
@@ -731,8 +732,8 @@ export const CALLER_SPECS = [
     sourcePath: "components/telemetry-schedule/on-telemetry-schedule-fleet.yml",
     componentName: "telemetry-schedule-fleet-caller",
     cron: "13 5 * * *",
-    verifyRunner: FLEET_RUNNER,
-    runner: FLEET_RUNNER,
+    verifyRunner: FLEET_CONTROL_RUNNER,
+    runner: FLEET_CONTROL_RUNNER,
     ref: DEFAULT_CI_WORKFLOWS_REF,
   },
   {
@@ -763,7 +764,7 @@ export const CALLER_SPECS = [
     workflowName: "On Red Main Recovery",
     sourcePath: "components/red-main-recovery/on-red-main-recovery-fleet.yml",
     componentName: "red-main-recovery-fleet-caller",
-    verifyRunner: FLEET_RUNNER,
+    verifyRunner: FLEET_CONTROL_RUNNER,
     runner: FLEET_RUNNER,
     cacheMode: "none",
     ref: DEFAULT_CI_WORKFLOWS_REF,
