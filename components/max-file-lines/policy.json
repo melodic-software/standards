@@ -15,6 +15,7 @@
     "**/*.pb.py",
     "**/*.pb.ts",
     "**/*.snap",
+    "**/CHANGELOG.md",
     "**/Cargo.lock",
     "**/Gemfile.lock",
     "**/__snapshots__/**",

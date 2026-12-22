@@ -33,6 +33,14 @@ pre-commit:
             runner: sh
             args: "{staged_files}"
             fail_text: "Shebang file is mode 100644 in the index. Run: git update-index --chmod=+x -- <path>"
+          - name: standards-max-file-lines
+            tags:
+              - lint
+              - max-file-lines
+            script: standards-max-file-lines.sh
+            runner: sh
+            args: "{staged_files}"
+            fail_text: "A staged file is over its line cap. Fix: move one cohesive part into its own new file, as the lines above say. Not a fix: shortening lines, or an exclusion in .github/max-file-lines.json."
           - name: standards-yaml-parse
             tags:
               - lint

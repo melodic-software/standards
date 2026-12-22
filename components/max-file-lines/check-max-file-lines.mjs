@@ -1,32 +1,33 @@
 #!/usr/bin/env node
 
-import { execFileSync } from "node:child_process";
-import { lstat, readdir, readFile, rename, writeFile } from "node:fs/promises";
+import { lstatSync, readFileSync } from "node:fs";
+import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
 import {
-  detectGitRenames,
-  formatConfigJson,
-  parseTransferSpec,
-  shrinkRatchets,
-  transferRatchet,
-} from "./ratchet-ops.mjs";
-
-export { detectGitRenames, parseTransferSpec, shrinkRatchets, transferRatchet };
+  listChanges,
+  listTrackedFiles,
+  readBlobs,
+  readFileAt,
+  resolveBase,
+  resolveCommit,
+} from "./git-changes.mjs";
+import { GENERATED_HEADER, GUIDANCE, judgeFile } from "./judge-file.mjs";
 
 const MODULE_DIRECTORY = import.meta.dirname;
 export const DEFAULT_POLICY_PATH = path.join(MODULE_DIRECTORY, "policy.json");
 export const DEFAULT_CONFIG_REL = ".github/max-file-lines.json";
 const BINARY_SAMPLE_BYTES = 8192;
 const GENERATED_HEADER_LINES = 5;
-const GIT_MAX_BUFFER = 64 * 1024 * 1024;
 const EXTENSION_PATTERN = /^\.[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const OVERRIDE_ID_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
 const REPO_NAME_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const REPO_RELATIVE_PATH_PATTERN = /^(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$)).+$/;
+const UNLIMITED = Number.POSITIVE_INFINITY;
+const EMPTY_CONFIG = { schemaVersion: 1, overrides: [], excludeGlobs: [], ratchets: {} };
 
 export function globToRegExp(glob) {
   const pattern = glob.replace(/\*\*\/|\*\*|\*|\?|[.+^${}()|[\]\\]/g, (token) => {
@@ -235,14 +236,6 @@ export function validateConfig(config, { location = "config", policy = null } = 
   };
 }
 
-export function countLines(text) {
-  if (text.length === 0) {
-    return 0;
-  }
-  const normalized = text.replace(/\r\n/g, "\n").replace(/\n$/, "");
-  return normalized.length === 0 ? 0 : normalized.split("\n").length;
-}
-
 export function isBinaryBuffer(buffer) {
   const sampleLength = Math.min(buffer.byteLength, BINARY_SAMPLE_BYTES);
   for (let i = 0; i < sampleLength; i += 1) {
@@ -256,25 +249,6 @@ export function isBinaryBuffer(buffer) {
 function hasGeneratedHeader(text, headerMatchers) {
   const lines = text.replace(/\r\n/g, "\n").split("\n", GENERATED_HEADER_LINES);
   return lines.some((line) => headerMatchers.some((re) => re.test(line)));
-}
-
-async function listTrackedFiles(root, { useGit = true } = {}) {
-  if (useGit) {
-    try {
-      const stdout = execFileSync("git", ["-C", root, "ls-files", "-z"], {
-        encoding: "utf8",
-        maxBuffer: GIT_MAX_BUFFER,
-        stdio: ["ignore", "pipe", "ignore"],
-      });
-      return stdout
-        .split("\0")
-        .filter((entry) => entry.length > 0)
-        .sort((a, b) => a.localeCompare(b));
-    } catch {
-      return walkFiles(root);
-    }
-  }
-  return walkFiles(root);
 }
 
 async function walkFiles(root) {
@@ -309,297 +283,188 @@ function resolveEffectiveCap(rel, defaultCap, compiledOverrides) {
   return { limit, source };
 }
 
-export function checkRatchetMonotonicity({ currentRatchets, baseRatchets, renames = new Map() }) {
-  const findings = [];
-  const claimedSources = new Set();
-  const currentKeys = Object.keys(currentRatchets).sort((a, b) => a.localeCompare(b));
-  for (const file of currentKeys) {
-    const current = currentRatchets[file];
-    const previous = baseRatchets[file];
-    if (!previous) {
-      const renamedFrom = renames.get(file);
-      const sourceRatchet =
-        renamedFrom &&
-        !Object.hasOwn(currentRatchets, renamedFrom) &&
-        !claimedSources.has(renamedFrom)
-          ? baseRatchets[renamedFrom]
-          : null;
-      if (sourceRatchet) {
-        claimedSources.add(renamedFrom);
-        if (current.maxLines > sourceRatchet.maxLines) {
-          findings.push({
-            rule: "max-file-lines-ratchet-grew",
-            file,
-            actual: current.maxLines,
-            limit: sourceRatchet.maxLines,
-            message: `${file} (renamed from ${renamedFrom}) ratchet grew from ${sourceRatchet.maxLines} to ${current.maxLines}. Ratchet baselines may only decrease.`,
-          });
-        }
-        continue;
-      }
-      findings.push({
-        rule: "max-file-lines-ratchet-added",
-        file,
-        actual: current.maxLines,
-        limit: 0,
-        message: `${file} was added to ratchets (maxLines ${current.maxLines}). New oversize files cannot join the shrinking ratchet baseline; split the file to stay within the cap.`,
-      });
+export function compileRules({ policy, config, repo = null, configRel = DEFAULT_CONFIG_REL }) {
+  const defaultCap = config.defaultMaxLines ?? policy.defaultMaxLines;
+  const excludeExtensions = new Set(policy.excludeExtensions.map((ext) => ext.toLowerCase()));
+  const headerMatchers = policy.generatedHeaderPatterns.map((pattern) => new RegExp(pattern, "i"));
+  const excludes = [
+    ...policy.excludeGlobs.map((glob) => ({ glob, owner: "the org policy" })),
+    ...config.excludeGlobs.map(({ glob }) => ({ glob, owner: configRel })),
+  ].map(({ glob, owner }) => ({
+    matcher: globToRegExp(glob),
+    source: `excludeGlobs "${glob}" in ${owner}`,
+  }));
+  const overrides = [
+    ...policy.overrides.filter((entry) => !entry.repo || entry.repo === repo),
+    ...config.overrides,
+  ].map((entry) => ({ ...entry, matchers: entry.globs.map(globToRegExp) }));
+
+  function capFor(file) {
+    const extension = path.extname(file).toLowerCase();
+    if (excludeExtensions.has(extension)) {
+      return { limit: UNLIMITED, source: `excludeExtensions "${extension}" in the org policy` };
+    }
+    const exclude = excludes.find(({ matcher }) => matcher.test(file));
+    return exclude
+      ? { limit: UNLIMITED, source: exclude.source }
+      : resolveEffectiveCap(file, defaultCap, overrides);
+  }
+
+  return {
+    capFor,
+    capOf: (file, text) =>
+      hasGeneratedHeader(text, headerMatchers) ? GENERATED_HEADER : capFor(file),
+  };
+}
+
+function decodeText(raw) {
+  return isBinaryBuffer(raw) ? null : raw.toString("utf8");
+}
+
+function readWorktreeText(root, file) {
+  const full = path.join(root, file);
+  return lstatSync(full, { throwIfNoEntry: false })?.isFile()
+    ? decodeText(readFileSync(full))
+    : null;
+}
+
+function readBlobText(root, blob) {
+  return blob === null ? null : readBlobs(root, [blob]).get(blob).toString("utf8");
+}
+
+function judgeCandidates({ candidates, rules, baseRules, configRel }) {
+  const result = { filesChecked: 0, filesExcluded: 0, findings: [] };
+  for (const { file, readText, readBaseText } of candidates) {
+    const text = isExempt(file, rules, baseRules) ? null : readText();
+    if (text === null) {
+      result.filesExcluded += 1;
       continue;
     }
-    if (current.maxLines > previous.maxLines) {
-      findings.push({
-        rule: "max-file-lines-ratchet-grew",
-        file,
-        actual: current.maxLines,
-        limit: previous.maxLines,
-        message: `${file} ratchet grew from ${previous.maxLines} to ${current.maxLines}. Ratchet baselines may only decrease.`,
-      });
+    result[rules.capOf(file, text).limit === UNLIMITED ? "filesExcluded" : "filesChecked"] += 1;
+    const finding = judgeFile({ file, text, rules, baseRules, readBaseText, configRel });
+    if (finding !== null) {
+      result.findings.push(finding);
     }
   }
-  return findings;
+  return result;
 }
 
-function assertGitRefExists(root, ref) {
-  try {
-    execFileSync("git", ["-C", root, "rev-parse", "--verify", "--quiet", `${ref}^{commit}`], {
-      stdio: ["ignore", "pipe", "ignore"],
-    });
-  } catch {
-    throw new Error(`--base-ref "${ref}" does not resolve to a commit in ${root}`);
-  }
+function isExempt(file, ...ruleSets) {
+  return ruleSets.every((rules) => rules.capFor(file).limit === UNLIMITED);
 }
 
-function readGitFile(root, ref, rel) {
-  try {
-    return execFileSync("git", ["-C", root, "show", `${ref}:${rel}`], {
-      maxBuffer: GIT_MAX_BUFFER,
-      stdio: ["ignore", "pipe", "ignore"],
-    });
-  } catch {
-    return null;
-  }
+function loadBaseConfig({ root, configRel }, ref) {
+  const raw = readFileAt(root, ref, configRel);
+  return raw === null
+    ? EMPTY_CONFIG
+    : validateConfig(JSON.parse(raw), { location: `${ref}:${configRel}` });
 }
 
-function checkBootstrapRatchets({ root, baseRef, currentRatchets }) {
-  const findings = [];
-  const currentKeys = Object.keys(currentRatchets).sort((a, b) => a.localeCompare(b));
-  for (const file of currentKeys) {
-    const current = currentRatchets[file];
-    const baseRaw = readGitFile(root, baseRef, file);
-    if (baseRaw === null) {
-      findings.push({
-        rule: "max-file-lines-ratchet-added",
-        file,
-        actual: current.maxLines,
-        limit: 0,
-        message: `${file} does not exist at ${baseRef}. Initial ratchet bootstrap may only baseline pre-existing oversize files.`,
-      });
-      continue;
-    }
-    const baseLines = countLines(baseRaw.toString("utf8"));
-    if (current.maxLines > baseLines) {
-      findings.push({
-        rule: "max-file-lines-ratchet-grew",
-        file,
-        actual: current.maxLines,
-        limit: baseLines,
-        message: `${file} bootstrap ratchet (${current.maxLines}) exceeds its ${baseRef} line count (${baseLines}).`,
-      });
+function listUnchangedButLoosened({ root, rules, baseRules, changes }) {
+  const changed = new Set(changes.map(({ file }) => file));
+  return listTrackedFiles(root).filter(
+    (file) => !changed.has(file) && rules.capFor(file).limit > baseRules.capFor(file).limit,
+  );
+}
+
+function scanAgainstBase(context, baseRef) {
+  const { root, config, rules, configRel } = context;
+  const base = resolveBase(root, baseRef);
+  const baseConfig = loadBaseConfig(context, base.ref);
+  const baseRules = compileRules({ ...context, config: baseConfig });
+  const changes = listChanges(root, base.ref);
+  const candidates = changes.map(({ file, baseBlob }) => ({
+    file,
+    readText: () => readWorktreeText(root, file),
+    readBaseText: () => readBlobText(root, baseBlob),
+  }));
+  if (JSON.stringify(config) !== JSON.stringify(baseConfig)) {
+    for (const file of listUnchangedButLoosened({ root, rules, baseRules, changes })) {
+      const readText = () => readWorktreeText(root, file);
+      candidates.push({ file, readText, readBaseText: readText });
     }
   }
-  return findings;
+  return { base: base.label, ...judgeCandidates({ candidates, rules, baseRules, configRel }) };
+}
+
+function judgeStagedAgainst(context, { ref, diffRef }, isWanted) {
+  const { root, rules, configRel } = context;
+  const baseRules = compileRules({ ...context, config: loadBaseConfig(context, ref) });
+  const changes = listChanges(root, diffRef, { staged: true }).filter(({ file }) => isWanted(file));
+  const contents = readBlobs(
+    root,
+    changes.filter(({ file }) => !isExempt(file, rules, baseRules)).map(({ blob }) => blob),
+  );
+  const candidates = changes.map(({ file, blob, baseBlob }) => ({
+    file,
+    readText: () => decodeText(contents.get(blob)),
+    readBaseText: () => readBlobText(root, baseBlob),
+  }));
+  return judgeCandidates({ candidates, rules, baseRules, configRel });
+}
+
+function scanStaged(context, stagedFiles) {
+  const { root } = context;
+  const wanted = new Set(
+    stagedFiles.map((file) =>
+      path.relative(root, path.resolve(root, file)).split(path.sep).join("/"),
+    ),
+  );
+  const parents = [{ ref: "HEAD", diffRef: null }];
+  if (resolveCommit(root, "MERGE_HEAD") !== null) {
+    parents.push({ ref: "MERGE_HEAD", diffRef: "MERGE_HEAD" });
+  }
+  const [own, ...merged] = parents.map((parent) =>
+    judgeStagedAgainst(context, parent, (file) => wanted.has(file)),
+  );
+  const failsEveryParent = ({ file }) =>
+    merged.every(({ findings }) => findings.some((finding) => finding.file === file));
+  return {
+    base: parents.map(({ ref }) => ref).join(" and "),
+    ...own,
+    findings: own.findings.filter(failsEveryParent),
+  };
+}
+
+async function reportWithoutBase({ root, rules, configRel }, useGit) {
+  const files = (useGit ? listTrackedFiles(root) : null) ?? (await walkFiles(root));
+  const candidates = files.map((file) => ({
+    file,
+    readText: () => readWorktreeText(root, file),
+    readBaseText: () => undefined,
+  }));
+  return { base: null, ...judgeCandidates({ candidates, rules, baseRules: rules, configRel }) };
 }
 
 export async function scanRepository({
   root,
   policy,
-  config = { schemaVersion: 1, overrides: [], excludeGlobs: [], ratchets: {} },
+  config = EMPTY_CONFIG,
   repo = null,
-  baseConfig = null,
   baseRef = null,
+  stagedFiles = null,
   configRel = DEFAULT_CONFIG_REL,
-  strictRatchet = false,
   useGit = true,
 }) {
-  const files = await listTrackedFiles(root, { useGit });
-  const fileSet = new Set(files);
-  const defaultCap = config.defaultMaxLines ?? policy.defaultMaxLines;
-  const excludeMatchers = [
-    ...policy.excludeGlobs.map(globToRegExp),
-    ...config.excludeGlobs.map((entry) => globToRegExp(entry.glob)),
-  ];
-  const excludeExtensions = new Set(policy.excludeExtensions.map((ext) => ext.toLowerCase()));
-  const headerMatchers = policy.generatedHeaderPatterns.map((pattern) => new RegExp(pattern, "i"));
-  const compiledOverrides = [
-    ...policy.overrides.filter((entry) => !entry.repo || entry.repo === repo),
-    ...config.overrides,
-  ].map((entry) => ({
-    ...entry,
-    matchers: entry.globs.map(globToRegExp),
-  }));
-
-  const findings = [];
-  const tightenableRatchets = [];
-  let filesChecked = 0;
-  let filesExcluded = 0;
-
-  for (const rel of files) {
-    const ext = path.extname(rel).toLowerCase();
-    if (excludeExtensions.has(ext) || excludeMatchers.some((re) => re.test(rel))) {
-      filesExcluded += 1;
-      if (config.ratchets[rel]) {
-        findings.push({
-          rule: "max-file-lines-obsolete-ratchet",
-          file: rel,
-          actual: 0,
-          limit: config.ratchets[rel].maxLines,
-          source: "excluded",
-          message: `${rel} is excluded by policy or config. Remove its obsolete ratchet entry from ${configRel}.`,
-        });
-      }
-      continue;
-    }
-    const full = path.join(root, rel);
-    const stat = await lstat(full);
-    if (!stat.isFile()) {
-      continue;
-    }
-    const raw = await readFile(full);
-    if (isBinaryBuffer(raw)) {
-      filesExcluded += 1;
-      continue;
-    }
-    const text = raw.toString("utf8");
-    if (hasGeneratedHeader(text, headerMatchers)) {
-      filesExcluded += 1;
-      if (config.ratchets[rel]) {
-        findings.push({
-          rule: "max-file-lines-obsolete-ratchet",
-          file: rel,
-          actual: 0,
-          limit: config.ratchets[rel].maxLines,
-          source: "excluded",
-          message: `${rel} carries a generated-file header and is excluded. Remove its obsolete ratchet entry from ${configRel}.`,
-        });
-      }
-      continue;
-    }
-    filesChecked += 1;
-    const lines = countLines(text);
-    const { limit: effectiveCap, source } = resolveEffectiveCap(rel, defaultCap, compiledOverrides);
-    const ratchet = config.ratchets[rel];
-
-    if (ratchet) {
-      if (lines <= effectiveCap) {
-        findings.push({
-          rule: "max-file-lines-obsolete-ratchet",
-          file: rel,
-          actual: lines,
-          limit: effectiveCap,
-          source,
-          message: `${rel} is ${lines} lines (within ${effectiveCap} cap from ${source}). Remove its obsolete ratchet entry from ${configRel}.`,
-        });
-      } else if (lines > ratchet.maxLines) {
-        findings.push({
-          rule: "max-file-lines-ratchet-exceeded",
-          file: rel,
-          actual: lines,
-          limit: ratchet.maxLines,
-          source: "ratchet",
-          message: `${rel} is ${lines} lines, exceeding its ratchet ceiling of ${ratchet.maxLines} (cap ${effectiveCap}). Shrink the file; ratchets may only decrease.`,
-        });
-      } else if (lines < ratchet.maxLines) {
-        tightenableRatchets.push({ file: rel, actual: lines, ratchetMaxLines: ratchet.maxLines });
-        if (strictRatchet) {
-          findings.push({
-            rule: "max-file-lines-ratchet-tightenable",
-            file: rel,
-            actual: lines,
-            limit: lines,
-            source: "ratchet",
-            message: `${rel} shrank to ${lines} lines below its ratchet ceiling (${ratchet.maxLines}). Lower its ratchet in ${configRel} to ${lines}.`,
-          });
-        }
-      }
-      continue;
-    }
-
-    if (lines > effectiveCap) {
-      findings.push({
-        rule: "max-file-lines-exceeded",
-        file: rel,
-        actual: lines,
-        limit: effectiveCap,
-        source,
-        message: `${rel} is ${lines} lines (max ${effectiveCap} from ${source}). Split this file into focused modules.`,
-      });
-    }
+  const rules = compileRules({ policy, config, repo, configRel });
+  const context = { root, policy, config, repo, configRel, rules };
+  if (stagedFiles !== null) {
+    return scanStaged(context, stagedFiles);
   }
-
-  for (const rel of Object.keys(config.ratchets).sort((a, b) => a.localeCompare(b))) {
-    if (!fileSet.has(rel)) {
-      findings.push({
-        rule: "max-file-lines-stale-ratchet",
-        file: rel,
-        actual: 0,
-        limit: config.ratchets[rel].maxLines,
-        source: "ratchet",
-        message: `${rel} is listed in ${configRel} ratchets but no longer exists in the repository. Remove the stale entry.`,
-      });
-    }
-  }
-
-  if (baseConfig !== null) {
-    findings.push(
-      ...checkRatchetMonotonicity({
-        currentRatchets: config.ratchets,
-        baseRatchets: baseConfig.ratchets,
-      }),
-    );
-  } else if (baseRef !== null) {
-    assertGitRefExists(root, baseRef);
-    const baseConfigRaw = readGitFile(root, baseRef, configRel);
-    if (baseConfigRaw !== null) {
-      const parsedBase = validateConfig(JSON.parse(baseConfigRaw.toString("utf8")), {
-        location: `${baseRef}:${configRel}`,
-        policy,
-      });
-      const renames = detectGitRenames(root, baseRef);
-      findings.push(
-        ...checkRatchetMonotonicity({
-          currentRatchets: config.ratchets,
-          baseRatchets: parsedBase.ratchets,
-          renames,
-        }),
-      );
-    } else if (Object.keys(config.ratchets).length > 0) {
-      findings.push(
-        ...checkBootstrapRatchets({
-          root,
-          baseRef,
-          currentRatchets: config.ratchets,
-        }),
-      );
-    }
-  }
-
-  return { filesChecked, filesExcluded, findings, tightenableRatchets };
+  return baseRef === null ? reportWithoutBase(context, useGit) : scanAgainstBase(context, baseRef);
 }
 
 export function parseArguments(argv) {
-  const { values } = parseArgs({
+  const { values, positionals } = parseArgs({
     args: argv,
-    allowPositionals: false,
+    allowPositionals: true,
     options: {
       root: { default: ".", type: "string" },
       policy: { default: DEFAULT_POLICY_PATH, type: "string" },
       config: { type: "string" },
       repo: { type: "string" },
-      "base-config": { type: "string" },
       "base-ref": { type: "string" },
-      "strict-ratchet": { default: false, type: "boolean" },
-      shrink: { default: false, type: "boolean" },
-      transfer: { type: "string" },
+      files: { default: false, type: "boolean" },
       mode: { default: "enforcing", type: "string" },
       json: { default: false, type: "boolean" },
     },
@@ -608,148 +473,48 @@ export function parseArguments(argv) {
   if (!["enforcing", "advisory"].includes(values.mode)) {
     throw new Error(`--mode must be enforcing or advisory, got ${values.mode}`);
   }
-  if (values["base-config"] && values["base-ref"]) {
-    throw new Error("Pass at most one of --base-config or --base-ref");
+  if (values.files && values["base-ref"]) {
+    throw new Error("--files compares staged files with HEAD; pass it without --base-ref");
   }
-  if (values.shrink && values.transfer !== undefined) {
-    throw new Error("Pass at most one of --shrink or --transfer");
+  if (!values.files && positionals.length > 0) {
+    throw new Error(`unexpected argument "${positionals[0]}"; pass staged paths after --files`);
   }
-  if (
-    (values.shrink || values.transfer !== undefined) &&
-    (values["base-config"] || values["base-ref"])
-  ) {
-    throw new Error("--shrink and --transfer cannot be combined with --base-config or --base-ref");
-  }
-  const transfer = values.transfer === undefined ? null : parseTransferSpec(values.transfer);
   return {
     root: path.resolve(values.root),
     policyPath: path.resolve(values.policy),
     configPath: values.config ? path.resolve(values.config) : null,
     repo: values.repo ?? null,
-    baseConfigPath: values["base-config"] ? path.resolve(values["base-config"]) : null,
     baseRef: values["base-ref"] ?? null,
-    strictRatchet: values["strict-ratchet"],
-    shrink: values.shrink,
-    transfer,
+    stagedFiles: values.files ? positionals : null,
     mode: values.mode,
     json: values.json,
   };
 }
 
-async function readRawOptionalConfig(root, explicitPath) {
+async function readOptionalConfig(root, explicitPath, policy) {
   const target = explicitPath ?? path.join(root, DEFAULT_CONFIG_REL);
   let text;
   try {
     text = await readFile(target, "utf8");
   } catch (error) {
     if (error.code === "ENOENT" && explicitPath === null) {
-      return { target, exists: false, raw: { schemaVersion: 1, ratchets: {} } };
+      return EMPTY_CONFIG;
     }
     throw error;
   }
-  return { target, exists: true, raw: JSON.parse(text) };
+  return validateConfig(JSON.parse(text), { location: target, policy });
 }
 
-async function writeConfigAtomically(target, config) {
-  const tempPath = `${target}.${process.pid}.tmp`;
-  await writeFile(tempPath, formatConfigJson(config), "utf8");
-  await rename(tempPath, target);
-}
-
-async function runShrink({ args, policy, rawConfig, target, configRel }) {
-  const validated = validateConfig(rawConfig, { location: target, policy });
-  const result = await scanRepository({
-    root: args.root,
-    policy,
-    config: validated,
-    repo: args.repo,
-    configRel,
-  });
-  const shrunk = shrinkRatchets({ rawConfig, scanResult: result });
-  if (shrunk.changed) {
-    validateConfig(shrunk.nextConfig, { location: target, policy });
-    await writeConfigAtomically(target, shrunk.nextConfig);
+function writeTextReport({ mode, base, filesChecked, filesExcluded, findings }) {
+  for (const { file, line, rule, message } of findings) {
+    process.stderr.write(`${file}:${line}: ${rule}: ${message}\n`);
   }
-  if (args.json) {
-    process.stdout.write(
-      `${JSON.stringify(
-        {
-          ok: true,
-          action: "shrink",
-          changed: shrunk.changed,
-          tightened: shrunk.tightened,
-          removed: shrunk.removed,
-        },
-        null,
-        2,
-      )}\n`,
-    );
-  } else if (shrunk.changed) {
-    process.stdout.write(
-      `max-file-lines (shrink): updated ${configRel} (${shrunk.tightened.length} tightened, ${shrunk.removed.length} removed).\n`,
-    );
-  } else {
-    process.stdout.write(`max-file-lines (shrink): ${configRel} already tight.\n`);
+  if (findings.length > 0) {
+    process.stderr.write(`${GUIDANCE.join("\n")}\n`);
   }
-}
-
-async function runTransfer({ args, policy, rawConfig, target, configRel }) {
-  const validated = validateConfig(rawConfig, { location: target, policy });
-  const { from, to } = args.transfer;
-  let targetLines = null;
-  try {
-    const destRaw = await readFile(path.join(args.root, to));
-    if (!isBinaryBuffer(destRaw)) {
-      targetLines = countLines(destRaw.toString("utf8"));
-    }
-  } catch (error) {
-    if (error.code !== "ENOENT") {
-      throw error;
-    }
-  }
-  const defaultCap = validated.defaultMaxLines ?? policy.defaultMaxLines;
-  const compiledOverrides = [
-    ...policy.overrides.filter((entry) => !entry.repo || entry.repo === args.repo),
-    ...validated.overrides,
-  ].map((entry) => ({
-    ...entry,
-    matchers: entry.globs.map(globToRegExp),
-  }));
-  const { limit: effectiveCap } = resolveEffectiveCap(to, defaultCap, compiledOverrides);
-  const transferred = transferRatchet({
-    rawConfig,
-    from,
-    to,
-    targetLines,
-    effectiveCap,
-  });
-  validateConfig(transferred.nextConfig, { location: target, policy });
-  await writeConfigAtomically(target, transferred.nextConfig);
-  if (args.json) {
-    process.stdout.write(
-      `${JSON.stringify(
-        {
-          ok: true,
-          action: "transfer",
-          from: transferred.from,
-          to: transferred.to,
-          previousMaxLines: transferred.previousMaxLines,
-          newMaxLines: transferred.newMaxLines,
-          pruned: transferred.pruned,
-        },
-        null,
-        2,
-      )}\n`,
-    );
-  } else if (transferred.pruned) {
-    process.stdout.write(
-      `max-file-lines (transfer): ${from} -> ${to} fits within cap (${effectiveCap}); removed ratchet from ${configRel}.\n`,
-    );
-  } else {
-    process.stdout.write(
-      `max-file-lines (transfer): moved ratchet ${from} -> ${to} (maxLines ${transferred.newMaxLines}) in ${configRel}.\n`,
-    );
-  }
+  process.stdout.write(
+    `max-file-lines (${mode}; base: ${base ?? "none, so this run only reports"}): ${filesChecked} file(s) checked (${filesExcluded} excluded), ${findings.length} finding(s).\n`,
+  );
 }
 
 async function main() {
@@ -759,66 +524,27 @@ async function main() {
       JSON.parse(await readFile(args.policyPath, "utf8")),
       args.policyPath,
     );
-    const { target, raw: rawConfig } = await readRawOptionalConfig(args.root, args.configPath);
     const configRel = args.configPath
       ? path.relative(args.root, args.configPath).split(path.sep).join("/")
       : DEFAULT_CONFIG_REL;
-
-    if (args.shrink) {
-      await runShrink({ args, policy, rawConfig, target, configRel });
-      return;
-    }
-    if (args.transfer) {
-      await runTransfer({ args, policy, rawConfig, target, configRel });
-      return;
-    }
-
-    const config = validateConfig(rawConfig, { location: target, policy });
-    const baseConfig = args.baseConfigPath
-      ? validateConfig(JSON.parse(await readFile(args.baseConfigPath, "utf8")), {
-          location: args.baseConfigPath,
-          policy,
-        })
-      : null;
     const result = await scanRepository({
       root: args.root,
       policy,
-      config,
+      config: await readOptionalConfig(args.root, args.configPath, policy),
       repo: args.repo,
-      baseConfig,
       baseRef: args.baseRef,
+      stagedFiles: args.stagedFiles,
       configRel,
-      strictRatchet: args.strictRatchet,
     });
+    const mode = result.base === null ? "advisory" : args.mode;
+    const ok = result.findings.length === 0 || mode === "advisory";
     if (args.json) {
-      process.stdout.write(
-        `${JSON.stringify(
-          {
-            ok: result.findings.length === 0 || args.mode === "advisory",
-            mode: args.mode,
-            ...result,
-          },
-          null,
-          2,
-        )}\n`,
-      );
-    } else if (result.findings.length === 0) {
-      process.stdout.write(
-        `max-file-lines (${args.mode}): ${result.filesChecked} file(s) checked (${result.filesExcluded} excluded), 0 findings.\n`,
-      );
-      for (const item of result.tightenableRatchets) {
-        process.stdout.write(
-          `max-file-lines (hint): ${item.file} shrank to ${item.actual} lines (ratchet ${item.ratchetMaxLines}); lower its ratchet in ${configRel}.\n`,
-        );
-      }
+      const guidance = result.findings.length > 0 ? GUIDANCE : [];
+      process.stdout.write(`${JSON.stringify({ ok, mode, ...result, guidance }, null, 2)}\n`);
     } else {
-      for (const item of result.findings) {
-        process.stderr.write(`${item.file}: ${item.rule}: ${item.message}\n`);
-      }
+      writeTextReport({ mode, ...result });
     }
-    if (result.findings.length > 0 && args.mode === "enforcing") {
-      process.exitCode = 1;
-    }
+    process.exitCode = ok ? 0 : 1;
   } catch (error) {
     process.stderr.write(`max-file-lines: ${error.message}\n`);
     process.exitCode = 2;
