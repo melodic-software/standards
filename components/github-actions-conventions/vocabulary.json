@@ -102,6 +102,7 @@
     "release": [
       { "name": "deploy", "status": "in-use" },
       { "name": "generate-dependabot-changelog-fragments", "status": "in-use" },
+      { "name": "promote-stable-channel", "status": "in-use" },
       { "name": "publish-binaries", "status": "in-use" },
       { "name": "publish-image", "status": "in-use" },
       {
@@ -146,6 +147,7 @@
       },
       { "name": "repin-account-rotation", "status": "in-use" },
       { "name": "run-mutation-dotnet", "status": "in-use" },
+      { "name": "run-review-evals", "status": "in-use" },
       {
         "name": "scan-architecture",
         "status": "reserved",
