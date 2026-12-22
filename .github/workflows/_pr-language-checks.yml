@@ -31,7 +31,7 @@ jobs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     env:
-      RUFF_VERSION: 0.15.14
+      RUFF_VERSION: 0.15.22
       DOTNET_INSTALL_DIR: ~/.dotnet
       DOTNET_VERSION: 11.0.100
       GO_VERSION: 1.26.5
