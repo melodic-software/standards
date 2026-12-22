@@ -25,6 +25,7 @@ jobs:
       actions: read
       contents: read
       issues: read
+    cache-mode: none
     uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
     with:
       runner: melodic-ubuntu-24.04-x64
@@ -41,6 +42,7 @@ jobs:
     concurrency:
       group: ${{ github.workflow }}-${{ inputs['pr-number'] || github.event.workflow_run.pull_requests[0].number || github.run_id }}
       cancel-in-progress: false
+    cache-mode: none
     permissions:
       actions: read
       checks: read

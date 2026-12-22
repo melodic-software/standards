@@ -5,6 +5,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
+import { parse as parseYaml } from "yaml";
+
 import { computeImpactedTargets } from "./compute-sync-targets.mjs";
 
 const MANIFEST = {
@@ -215,4 +217,24 @@ targets:
   });
   assert.equal(res.status, 0, res.stderr);
   assert.equal(readFileSync(outputFile, "utf8"), "run=true\ntargets=melodic-software/alpha\n");
+});
+
+test("the sync workflow triggers on every file the manifest distributes", () => {
+  const readYaml = (relative) =>
+    parseYaml(readFileSync(new URL(`../${relative}`, import.meta.url), "utf8"));
+  const { components } = readYaml("distribution/sync-manifest.yml");
+  const { paths } = readYaml(".github/workflows/maintenance-sync-standards.yml").on.push;
+  const sources = Object.values(components).flatMap(({ files }) => Object.keys(files ?? {}));
+  const triggers = (source) =>
+    paths.some((glob) =>
+      glob.endsWith("/**") ? source.startsWith(glob.slice(0, -2)) : glob === source,
+    );
+  const untriggered = sources.filter((source) => !triggers(source));
+
+  assert.ok(sources.length > 0);
+  assert.deepEqual(
+    untriggered,
+    [],
+    "Add these files to push.paths in .github/workflows/maintenance-sync-standards.yml, or a change to them never reaches the other repositories.",
+  );
 });

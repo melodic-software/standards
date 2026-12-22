@@ -307,12 +307,13 @@ test("pr-unblock callers cover hosted, canary, fleet, and standards local varian
     assert.doesNotMatch(rendered, /^\s*#/mu, `${label} carries zero workflow comments`);
   }
 
+  for (const rendered of [hosted, canary, fleet, standards]) {
+    assert.equal(rendered.match(/^ {4}cache-mode: none$/gmu)?.length, 2);
+  }
   for (const rendered of [hosted, canary, standards]) {
-    assert.ok(rendered.includes("    cache-mode: none\n"));
     assert.ok(rendered.includes("      agent-runner: ubuntu-24.04\n"));
     assert.ok(rendered.includes("      control-runner: ubuntu-slim\n"));
   }
-  assert.ok(!fleet.includes("cache-mode:"), "fleet pr-unblock must omit cache-mode");
   assert.ok(fleet.includes("      runner: melodic-ubuntu-24.04-x64\n"));
   assert.ok(fleet.includes("      agent-runner: melodic-ubuntu-24.04-x64\n"));
   assert.ok(fleet.includes("      control-runner: melodic-ubuntu-24.04-x64\n"));
@@ -364,14 +365,13 @@ test("telemetry-schedule, red-main-recovery, and silent-revert-canary callers co
     assert.doesNotMatch(rendered, /^\s*#/mu, `${label} carries zero comments`);
   }
 
-  for (const [label, rendered, ref, verifyRunner, runner, hasCacheMode] of [
+  for (const [label, rendered, ref, verifyRunner, runner] of [
     [
       "red-main-hosted",
       outputs["components/red-main-recovery/on-red-main-recovery.yml"],
       "main",
       "ubuntu-slim",
       "ubuntu-24.04",
-      true,
     ],
     [
       "red-main-canary",
@@ -379,7 +379,6 @@ test("telemetry-schedule, red-main-recovery, and silent-revert-canary callers co
       "main",
       "ubuntu-slim",
       "ubuntu-24.04",
-      true,
     ],
     [
       "red-main-fleet",
@@ -387,7 +386,6 @@ test("telemetry-schedule, red-main-recovery, and silent-revert-canary callers co
       "main",
       "melodic-ubuntu-24.04-x64",
       "melodic-ubuntu-24.04-x64",
-      false,
     ],
   ]) {
     assert.ok(rendered.includes("name: On Red Main Recovery\n"), label);
@@ -407,7 +405,7 @@ test("telemetry-schedule, red-main-recovery, and silent-revert-canary callers co
     assert.ok(rendered.includes("      id-token: write\n"), label);
     assert.ok(rendered.includes("      issues: write\n"), label);
     assert.ok(rendered.includes("      pull-requests: write\n"), label);
-    assert.equal(rendered.includes("cache-mode: none"), hasCacheMode, label);
+    assert.equal(rendered.match(/^ {4}cache-mode: none$/gmu)?.length, 2, label);
     assert.ok(!rendered.includes("secrets:"), `${label} must be zero-LLM / zero-secret`);
     assert.doesNotMatch(rendered, /^\s*#/mu, `${label} carries zero comments`);
   }
