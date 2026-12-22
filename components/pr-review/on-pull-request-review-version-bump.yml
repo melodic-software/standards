@@ -36,7 +36,7 @@ jobs:
       contents: read
       issues: read
     cache-mode: none
-    uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@stable
     with:
       runner: ubuntu-slim
 
@@ -61,7 +61,7 @@ jobs:
     steps:
       - name: Evaluate review trigger and resolve head SHA
         id: resolve
-        uses: melodic-software/ci-workflows/.github/actions/resolve-pr-review-trigger@main
+        uses: melodic-software/ci-workflows/.github/actions/resolve-pr-review-trigger@stable
         with:
           event-name: ${{ github.event_name }}
           verify-proceed: ${{ needs.verify-trigger.outputs.proceed }}
@@ -82,7 +82,7 @@ jobs:
       id-token: write
       issues: write
       pull-requests: write
-    uses: melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@stable
     with:
       agent-runner: ubuntu-24.04
       control-runner: ubuntu-slim
@@ -109,7 +109,7 @@ jobs:
       issues: read
       pull-requests: write
     cache-mode: none
-    uses: melodic-software/ci-workflows/.github/workflows/pr-automerge-version-bump.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/pr-automerge-version-bump.yml@stable
     with:
       runner: ubuntu-slim
       pr-number: ${{ needs.resolve-review-trigger.outputs.pr-number }}

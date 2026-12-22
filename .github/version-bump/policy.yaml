@@ -115,6 +115,7 @@ tools:
   golangci-lint:
     class: third-party
     trustTier: ecosystem
+    group: go-toolchain
     line: major
     file: .github/capabilities/ci-tools/install-tool.ts
     version: {regex: '^const GOLANGCI_LINT_VERSION = "([0-9]+\.[0-9]+\.[0-9]+)";$'}
@@ -227,6 +228,7 @@ tools:
   go:
     class: third-party
     trustTier: platform
+    group: go-toolchain
     line: major
     file: .github/workflows/_pr-language-checks.yml
     version: .jobs["check-toolchains"].env.GO_VERSION

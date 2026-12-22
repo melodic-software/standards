@@ -33,6 +33,7 @@ The criteria are language-agnostic by default. A stack overlay under `overlays/`
 | [concurrency.md](concurrency.md) | shared state, cancellation, async hazards, deadlocks |
 | [messaging.md](messaging.md) | delivery integrity, ordering, message-contract evolution |
 | [performance.md](performance.md) | queries, allocation, caching, pagination, streaming |
+| [policy-defaults.md](policy-defaults.md) | four-axis org default review policy (Risk, Architecture, Decisions, Break-glass), policy cascade, Dependabot/security-patch fast-track, and finding signal discipline |
 | [security.md](security.md) | secrets, injection, trust boundaries, supply chain |
 | [multi-tenancy.md](multi-tenancy.md) | horizontal (cross-tenant) authorization, isolation, tenant lifecycle |
 | [accessibility.md](accessibility.md) | WCAG-aligned review and evidence for user-facing experiences |

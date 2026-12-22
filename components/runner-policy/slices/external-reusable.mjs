@@ -1,5 +1,6 @@
 import { isMapping } from "../policy-input.mjs";
 import {
+  ALLOWED_FIRST_PARTY_FLOAT_REFS,
   effectivePermissions,
   FULL_SHA,
   MAIN_FLOAT_PREFIX,
@@ -28,7 +29,7 @@ export function reusableWorkflowContract(uses, policy) {
     return { reason: "the reusable workflow path has no reviewed runner-input contract" };
   }
   const floats = parsed.workflow.startsWith(MAIN_FLOAT_PREFIX);
-  if (floats && parsed.revision === "main") {
+  if (floats && ALLOWED_FIRST_PARTY_FLOAT_REFS.has(parsed.revision)) {
     return { contract };
   }
   if (FULL_SHA.test(parsed.revision)) {
@@ -36,11 +37,11 @@ export function reusableWorkflowContract(uses, policy) {
       return { contract };
     }
     return {
-      reason: `the reusable workflow ref @${parsed.revision} is not an approved commit for ${parsed.workflow}; use ${floats ? "@main" : "a SHA listed in its approvedShas"}`,
+      reason: `the reusable workflow ref @${parsed.revision} is not an approved commit for ${parsed.workflow}; use ${floats ? "@main or @stable" : "a SHA listed in its approvedShas"}`,
     };
   }
   return {
-    reason: `the reusable workflow ref @${parsed.revision} is not approved; use ${floats ? "@main or " : ""}an approved full commit SHA`,
+    reason: `the reusable workflow ref @${parsed.revision} is not approved; use ${floats ? "@main, @stable, or " : ""}an approved full commit SHA`,
   };
 }
 

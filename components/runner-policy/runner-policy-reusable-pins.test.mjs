@@ -40,8 +40,8 @@ function publicReusableCaller(uses) {
   return `jobs:\n  scan:\n    uses: ${uses}\n    with:\n      runner: ubuntu-24.04\n`;
 }
 
-test("a first-party reusable call matches its path contract at @main or an approved commit SHA", async () => {
-  for (const ref of ["main", SHA, SHA.toUpperCase()]) {
+test("a first-party reusable call matches its path contract at @main, @stable, or an approved commit SHA", async () => {
+  for (const ref of ["main", "stable", SHA, SHA.toUpperCase()]) {
     const root = await repository({
       visibility: "public",
       selfHostedCi: false,
@@ -65,7 +65,7 @@ test("a full commit SHA the contract does not list is refused", async () => {
   );
   assert.equal(
     findings[0].message,
-    `the reusable workflow ref @${unlisted} is not an approved commit for ${REUSABLE_PATH}; use @main`,
+    `the reusable workflow ref @${unlisted} is not an approved commit for ${REUSABLE_PATH}; use @main or @stable`,
   );
 });
 
@@ -175,7 +175,7 @@ test("a reusable call at a tag or another branch is not approved", async () => {
     );
     assert.equal(
       findings[0].message,
-      `the reusable workflow ref @${ref} is not approved; use @main or an approved full commit SHA`,
+      `the reusable workflow ref @${ref} is not approved; use @main, @stable, or an approved full commit SHA`,
     );
   }
 });

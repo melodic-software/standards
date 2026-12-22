@@ -48,9 +48,13 @@ root: this repository's own root when `standards` reviews itself, or the
 
 A reviewed repository's `docs/review/README.md`, when present, indexes its
 own per-concern review criteria, and a self-hosted or local review also
-reads the files there whose concern the change touches. Those paths resolve against
-the reviewed repository's root, not the `standards` checkout or its
-`--add-dir` mount.
+reads the files there whose concern the change touches. Policy evaluation
+layers organization defaults (`standards/review/policy-defaults.md`), the
+repository's `docs/review/policy.md` (fallback `docs/review/owner-threat-model.md`),
+and any nested `REVIEW-POLICY.md` in directories touched by the diff—read
+strictly from the default branch, never the untrusted PR head. Those
+repo-local paths resolve against the reviewed repository's root, not the
+`standards` checkout or its `--add-dir` mount.
 
 ## Code-review lane scope
 
@@ -91,6 +95,17 @@ Checks:
   change that adds an action from a community publisher says why no vendor
   action or `gh` or script step serves
   (`components/dependabot-policy/README.md#merge-tiers-for-dependabot-pull-requests`).
+- Deduplicate findings at the pattern level: report a recurring pattern once
+  with representative locations rather than repeating per-instance comments
+  across the diff (`standards/review/policy-defaults.md#finding-signal-discipline`).
+- On follow-up rounds, review new and changed hunks only and never reopen or
+  re-raise already-closed, resolved, or dismissed findings on untouched hunks
+  unless new edits reintroduce the defect
+  (`standards/review/policy-defaults.md#finding-signal-discipline`).
+- Apply the four-axis default policy (**Risk**, **Architecture**,
+  **Decisions**, **Break-glass**) and treat edits to `docs/review/**`,
+  `**/REVIEW-POLICY.md`, `REVIEW.md`, or `CODEOWNERS` as fail-closed policy
+  self-edits (`standards/review/policy-defaults.md#four-axis-default-policy`).
 
 ## Security lane scope
 

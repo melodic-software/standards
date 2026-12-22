@@ -35,7 +35,7 @@ jobs:
       actions: read
       contents: read
       issues: read
-    uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@stable
     with:
       runner: melodic-ubuntu-24.04-x64
 
@@ -59,7 +59,7 @@ jobs:
     steps:
       - name: Evaluate review trigger and resolve head SHA
         id: resolve
-        uses: melodic-software/ci-workflows/.github/actions/resolve-pr-review-trigger@main
+        uses: melodic-software/ci-workflows/.github/actions/resolve-pr-review-trigger@stable
         with:
           event-name: ${{ github.event_name }}
           verify-proceed: ${{ needs.verify-trigger.outputs.proceed }}
@@ -79,7 +79,7 @@ jobs:
       id-token: write
       issues: write
       pull-requests: write
-    uses: melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@stable
     with:
       agent-runner: melodic-review-ubuntu-24.04-x64
       control-runner: ubuntu-slim

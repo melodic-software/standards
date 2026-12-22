@@ -351,6 +351,7 @@ test("evaluateActionShaPins allows platform major tags by default, requires SHAs
     "      - uses: astral-sh/setup-uv@v5",
     "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
     "      - uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main",
+    "      - uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@stable",
     "      - uses: melodic-software/standards/.github/actions/sync@main",
     "      - uses: $/.github/actions/local-helper",
     "      - uses: ./.github/actions/local-rel",
