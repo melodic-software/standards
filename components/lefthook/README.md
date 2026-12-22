@@ -12,7 +12,6 @@ split by single responsibility so consumers pick only the slices they need:
 | `components/lefthook/lint-grouped.yaml` | Parallel `standards-lint` group for `piped: true` consumers | Runs the same check-only linters in parallel inside one group after formatting finishes. |
 | `components/lefthook/comment-lint.yaml` | Policy-gated comment hygiene on changed lines (`comment-lint.sh`) | Check-only; reads `<conventions>/comment-policy.yaml` and `.org.yaml`. |
 | `components/lefthook/guardrails.yaml` | Commit subject convention (`commit-msg`) plus secret and machine-path content scans (`pre-commit`, `pre-push`) | Strictly check-only. |
-| `components/lefthook/instruction-placement.yaml` | Generated instruction index freshness and scoped rule glob validation (`index-check.sh`, `glob-check.sh`) | Strictly check-only. |
 
 ## Usage
 
@@ -29,7 +28,6 @@ remotes:
       - components/lefthook/lint.yaml
       - components/lefthook/comment-lint.yaml
       - components/lefthook/guardrails.yaml
-      - components/lefthook/instruction-placement.yaml
 ```
 
 ## Extensibility and Overrides
@@ -38,7 +36,7 @@ remotes:
   `lefthook.yml` settings remain authoritative.
 - Every job carries a stable `name:` and granular `tags:` (`security`, `format`, `lint`,
   `comments`, `comment-lint`, `guardrails`, `commit-msg`, `content-scan`,
-  `instruction-placement`, `index-check`, `glob-check`, `shell`, `go`, `js`, `python`,
+  `shell`, `go`, `js`, `python`,
   `markdown`, `actions`, `yaml`, `spelling`, `editorconfig`, `exec-bit`, and tool names).
   Consumers opt out via `exclude_tags` or an untracked `lefthook-local.yml`.
 - Scripts read the consumer's own root config when present (or layer via repeated
