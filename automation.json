@@ -55,6 +55,7 @@
       "maxInlineRunLines": 3,
       "maxInlineScriptLines": 3,
       "maxIfOperators": 4,
+      "banIfFormatPacking": "error",
       "banEnvScripts": "error",
       "zeroWorkflowComments": "error",
       "maxWorkflowLines": 500,
