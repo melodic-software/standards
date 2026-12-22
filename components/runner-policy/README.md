@@ -26,9 +26,19 @@ Pass `CI_REPOSITORY_VISIBILITY: ${{ github.event.repository.visibility }}` in CI
 
 Enrolled non-public repos (`visibility: "private"` or `"internal"`, `selfHostedCi: true`) route to the fleet by naming an exact label from `approvedManagedRunnerLabels` in `runs-on:` or an approved reusable call's canonical `runner` input (`managed-literal`).
 
+`approvedManagedRunnerExpressions` lists the only expressions admitted as that label. Each reads one organization Actions variable and falls back to the fleet label when the variable is unset, so one variable value moves every private repository between the fleet and GitHub-hosted runners:
+
+| Jobs | Expression |
+| --- | --- |
+| Normal | `${{ vars.PRIVATE_CI_RUNNER \|\| 'melodic-ubuntu-24.04-x64' }}` |
+| Short control (at most 15 minutes, no Docker) | `${{ vars.PRIVATE_CI_CONTROL_RUNNER \|\| 'melodic-ubuntu-24.04-x64' }}` |
+| AI review agent | `${{ vars.PRIVATE_CI_REVIEW_RUNNER \|\| 'melodic-review-ubuntu-24.04-x64' }}` |
+
+The match is on the exact text, and every fleet-label rule below applies to an expression unchanged, whatever the variable's value.
+
 - Admission uses exact membership in `approvedManagedRunnerLabels` (never unanchored `managedLabelPatterns`, which exist only for `raw-self-hosted-label` detection).
 - Using a managed label on a public repo fails with `public-self-hosted-routing`; on a `selfHostedCi: false` non-public (`private` or `internal`) repo it fails with `self-hosted-routing-disabled`.
-- Managed literals have no hosted fallback: if no fleet runner is online, jobs queue (alerted operationally). Jobs that cannot wait on the fleet must use a hosted label with a reviewed exception.
+- Managed literals and expressions have no automatic hosted fallback: if no fleet runner is online, jobs queue (alerted operationally). Jobs that cannot wait on the fleet must use a hosted label with a reviewed exception.
 
 ## Reusable workflow contracts
 

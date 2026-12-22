@@ -22,6 +22,7 @@ export function isMeteredVisibility(visibility) {
 }
 
 export const MATRIX_OUTPUT = /^\$\{\{ matrix\.([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*) }}$/;
+export const MANAGED_RUNNER_EXPRESSION = /^\$\{\{ vars\.[A-Z][A-Z0-9_]* \|\| '([^']+)' \}\}$/;
 export const FULL_SHA = /^[0-9a-f]{40}$/i;
 export const LOCKFILE_COMMIT_SHA = /^(?:sha1-[0-9a-f]{40}|sha256-[0-9a-f]{64})$/i;
 export const ACTIONS_LOCK_PATH = ".github/workflows/actions.lock";

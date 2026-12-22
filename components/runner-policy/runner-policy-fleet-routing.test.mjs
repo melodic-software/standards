@@ -12,6 +12,7 @@ import {
   HISTORICAL_CONTRACTS,
   HOSTED_WORKFLOW,
   pathOf,
+  REUSABLE_REFERENCE,
 } from "./test-helpers.mjs";
 
 const { audit, repository } = createTestHarness(test);
@@ -102,6 +103,135 @@ test("an unreviewed near-miss of the fleet label is not admitted on an enrolled 
     });
     const rules = (await audit(root)).map(({ rule }) => rule);
     assert.deepEqual(rules, ["hosted-exception-required", "raw-self-hosted-label"], target);
+  }
+});
+
+const FLEET_EXPRESSIONS = [
+  `\${{ vars.PRIVATE_CI_RUNNER || '${FLEET_LABEL}' }}`,
+  `\${{ vars.PRIVATE_CI_CONTROL_RUNNER || '${FLEET_LABEL}' }}`,
+  `\${{ vars.PRIVATE_CI_REVIEW_RUNNER || '${FLEET_REVIEW_LABEL}' }}`,
+];
+
+function expressionWorkflows(target) {
+  const runner = JSON.stringify(target);
+  return {
+    "ci.yml": `permissions: read-all
+jobs:
+  direct:
+    runs-on: ${runner}
+    steps: []
+  external:
+    uses: ${REUSABLE_REFERENCE}
+    with:
+      runner: ${runner}
+  local:
+    uses: ./.github/workflows/local.yml
+    with:
+      runner: ${runner}
+`,
+    "local.yml": `on:
+  workflow_call:
+    inputs:
+      runner:
+        type: string
+        required: true
+permissions: read-all
+jobs:
+  test:
+    runs-on: \${{ inputs.runner }}
+    steps: []
+`,
+  };
+}
+
+test("only the three approved runner expressions stand in for a fleet label", async () => {
+  assert.deepEqual(BASE_POLICY.approvedManagedRunnerExpressions, FLEET_EXPRESSIONS);
+  for (const expression of FLEET_EXPRESSIONS) {
+    for (const visibility of ["private", "internal"]) {
+      const root = await repository({ visibility, workflows: expressionWorkflows(expression) });
+      assert.deepEqual(await audit(root), [], `${visibility} ${expression}`);
+    }
+  }
+});
+
+test("a near-miss of an approved runner expression is refused on every route", async () => {
+  for (const target of [
+    `\${{ vars.PRIVATE_CI_RUNNER || '${FLEET_REVIEW_LABEL}' }}`,
+    `\${{ vars.PRIVATE_CI_REVIEW_RUNNER || '${FLEET_LABEL}' }}`,
+    `\${{ vars.PRIVATE_CI_OTHER_RUNNER || '${FLEET_LABEL}' }}`,
+    `\${{ vars.private_ci_runner || '${FLEET_LABEL}' }}`,
+    `\${{ env.PRIVATE_CI_RUNNER || '${FLEET_LABEL}' }}`,
+    `\${{ vars.PRIVATE_CI_RUNNER || 'ubuntu-24.04' }}`,
+    `\${{ vars.PRIVATE_CI_RUNNER || vars.PRIVATE_CI_CONTROL_RUNNER || '${FLEET_LABEL}' }}`,
+    `\${{ vars.PRIVATE_CI_RUNNER && '${FLEET_LABEL}' }}`,
+    `\${{ vars.PRIVATE_CI_RUNNER }}`,
+    `\${{vars.PRIVATE_CI_RUNNER || '${FLEET_LABEL}'}}`,
+    `\${{ vars.PRIVATE_CI_RUNNER  || '${FLEET_LABEL}' }}`,
+    ` ${FLEET_EXPRESSIONS[0]}`,
+    `${FLEET_EXPRESSIONS[0]} `,
+    `${FLEET_EXPRESSIONS[0]}-x`,
+  ]) {
+    const root = await repository({ workflows: expressionWorkflows(target) });
+    const refused = new Set((await audit(root)).map(({ job }) => job));
+    for (const job of ["direct", "external", "local"]) {
+      assert.ok(refused.has(job), `${job} ${target}`);
+    }
+  }
+});
+
+test("an approved runner expression keeps every fleet-label restriction", async () => {
+  for (const expression of FLEET_EXPRESSIONS) {
+    for (const [visibility, rule] of [
+      ["public", "public-self-hosted-routing"],
+      ["private", "self-hosted-routing-disabled"],
+    ]) {
+      const root = await repository({
+        visibility,
+        selfHostedCi: false,
+        workflows: expressionWorkflows(expression),
+      });
+      const findings = await audit(root);
+      for (const job of ["direct", "external", "local"]) {
+        for (const expected of [rule, "raw-self-hosted-label"]) {
+          assert.ok(
+            findings.some((item) => item.job === job && item.rule === expected),
+            `${visibility} ${job} ${expected} ${expression}`,
+          );
+        }
+      }
+    }
+
+    for (const [shape, rule] of [
+      ["    permissions:\n      issues: write\n", "privileged-hosted-only"],
+      ["    container: node:24\n", "structural-hosted-only"],
+    ]) {
+      const root = await repository({
+        workflows: {
+          "ci.yml": `permissions: read-all\njobs:\n  test:\n    runs-on: ${JSON.stringify(expression)}\n${shape}    steps: []\n`,
+        },
+      });
+      assert.ok(
+        (await audit(root)).some((item) => item.rule === rule),
+        `${rule} ${expression}`,
+      );
+    }
+  }
+});
+
+test("approvedManagedRunnerExpressions must fall back to an approved fleet label", async () => {
+  for (const [expression, pattern] of [
+    [`\${{ vars.PRIVATE_CI_RUNNER || 'ubuntu-24.04' }}`, /must fall back to a label/],
+    [`\${{ vars.PRIVATE_CI_RUNNER || '${FLEET_LABEL}-shadow' }}`, /must fall back to a label/],
+    [`\${{ vars.PRIVATE_CI_RUNNER }}`, /must match pattern/],
+  ]) {
+    const root = await repository({
+      policyOverrides: { approvedManagedRunnerExpressions: [expression] },
+    });
+    await assert.rejects(
+      () => audit(root),
+      (error) => error instanceof ConfigurationError && pattern.test(error.message),
+      expression,
+    );
   }
 });
 

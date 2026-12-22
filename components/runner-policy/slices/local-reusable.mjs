@@ -270,15 +270,18 @@ function evaluateRunnerTargetValue(target, job, workflow, policy, { allowMatrix 
     }
   }
 
+  if (
+    policy.approvedManagedRunnerLabels.has(target) ||
+    policy.approvedManagedRunnerExpressions.has(target)
+  ) {
+    return { approved: true, kind: "managed-literal", target };
+  }
   if (target.includes("${{") || target.includes("}}")) {
     return {
       approved: false,
       kind: "invalid",
       reason: `runner expression ${JSON.stringify(target)} is not an approved routing contract`,
     };
-  }
-  if (policy.approvedManagedRunnerLabels.has(target)) {
-    return { approved: true, kind: "managed-literal", label: target };
   }
   if (policy.approvedHostedRunnerLabels.has(target)) {
     return { approved: true, kind: "hosted-literal" };

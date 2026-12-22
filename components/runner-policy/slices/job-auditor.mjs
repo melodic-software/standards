@@ -93,11 +93,11 @@ export function auditWorkflowJob({
   const allTargets = [target, ...secondaryTargets];
   const runnerStrings = rawRunnerStrings(job, true);
   const routingEnabled = isMeteredVisibility(config.visibility) && config.selfHostedCi;
-  const approvedManagedCallerLabels = new Set(
+  const approvedManagedCallerTargets = new Set(
     routingEnabled
       ? allTargets
           .filter((item) => item.kind === "managed-literal" && item.approved)
-          .map((item) => item.label)
+          .map((item) => item.target)
       : [],
   );
   const seedLocalPermissionFlow =
@@ -192,7 +192,7 @@ export function auditWorkflowJob({
   }
 
   for (const runner of runnerStrings) {
-    if (routingEnabled && approvedManagedCallerLabels.has(runner)) {
+    if (routingEnabled && approvedManagedCallerTargets.has(runner)) {
       continue;
     }
     if (rawManagedLabel(runner, policy)) {
@@ -202,7 +202,7 @@ export function auditWorkflowJob({
           "raw-self-hosted-label",
           file,
           jobId,
-          `raw managed runner target ${JSON.stringify(runner.trim())} is forbidden; name a label from policy.approvedManagedRunnerLabels`,
+          `raw managed runner target ${JSON.stringify(runner.trim())} is forbidden; name a label from policy.approvedManagedRunnerLabels or an expression from policy.approvedManagedRunnerExpressions`,
         ),
       );
     }

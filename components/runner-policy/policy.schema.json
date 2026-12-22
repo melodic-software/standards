@@ -14,6 +14,7 @@
     "forbiddenHostedRunnerLabels",
     "managedLabelPatterns",
     "approvedManagedRunnerLabels",
+    "approvedManagedRunnerExpressions",
     "hostedExceptionReasons",
     "localCredentialActions"
   ],
@@ -50,6 +51,14 @@
     "forbiddenHostedRunnerLabels": { "$ref": "#/$defs/nonEmptyUniqueStringArray" },
     "managedLabelPatterns": { "$ref": "#/$defs/nonEmptyUniqueStringArray" },
     "approvedManagedRunnerLabels": { "$ref": "#/$defs/nonEmptyUniqueStringArray" },
+    "approvedManagedRunnerExpressions": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^\\$\\{\\{ vars\\.[A-Z][A-Z0-9_]* \\|\\| '[^']+' \\}\\}$"
+      }
+    },
     "hostedExceptionReasons": { "$ref": "#/$defs/nonEmptyUniqueStringArray" },
     "localCredentialActions": {
       "type": "array",
