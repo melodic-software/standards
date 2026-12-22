@@ -7,7 +7,56 @@ import { ConfigurationError } from "./policy-input.mjs";
 import { auditRepository } from "./runner-policy.mjs";
 import { BASE_POLICY, createTestHarness } from "./test-helpers.mjs";
 
-const { consumerCarrying, repository } = createTestHarness(test);
+const { audit, consumerCarrying, repository } = createTestHarness(test);
+
+const MULTI_ROLE_STAGE_NAME = "multi-role-stage.yml";
+const MULTI_ROLE_STAGE_PATH = `melodic-software/ci-workflows/.github/workflows/${MULTI_ROLE_STAGE_NAME}`;
+const MULTI_ROLE_STAGE_PERMS = {
+  actions: "read",
+  checks: "read",
+  contents: "write",
+  "id-token": "write",
+  issues: "write",
+  "pull-requests": "write",
+};
+
+function makeMultiRoleContract() {
+  return {
+    routing: "runner-input",
+    runnerInput: "agent-runner",
+    controlRunnerInput: "control-runner",
+    roles: ["automations", "evals", "issue-lane", "reviews"],
+    allowedInputs: ["agent-runner", "control-runner", "stage", "role", "options-json"],
+    allowedSecretsMode: "alternatives",
+    allowedSecrets: [
+      { AGENT_CREDENTIAL: `\${{ secrets.AGENT_CREDENTIAL }}` },
+      oauthSecrets("AUTOMATIONS"),
+      oauthSecrets("ISSUE_LANE"),
+      oauthSecrets("REVIEWS"),
+      { CLAUDE_API_KEY: `\${{ secrets.EVALS_CLAUDE_API_KEY }}` },
+      { CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.EVALS_CLAUDE_CODE_OAUTH_TOKEN }}` },
+      oauthSecrets("EVALS"),
+    ],
+    allowedCallerPermissions: { ...MULTI_ROLE_STAGE_PERMS },
+  };
+}
+
+async function auditMultiRoleCaller(spec) {
+  const root = await repository({
+    visibility: "private",
+    selfHostedCi: true,
+    policyOverrides: {
+      approvedReusableWorkflowContracts: {
+        [MULTI_ROLE_STAGE_PATH]: makeMultiRoleContract(),
+      },
+    },
+    workflows: { "caller.yml": capabilityWorkflow(spec) },
+  });
+  return audit(root, {
+    githubRepository: "melodic-software/standards",
+    repositoryVisibility: "private",
+  });
+}
 
 const oauthSecrets = (prefix) => ({
   CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.${prefix}_CLAUDE_CODE_OAUTH_TOKEN }}`,
@@ -184,7 +233,7 @@ const SINGLE_ROLE_AI_CAPABILITIES = [
   },
 ];
 
-test("all 11 AI capabilities admit role OAuth+fallback and AGENT_CREDENTIAL via alternatives, reject wrong roles, and enforce tightened permissions", async () => {
+test("all 10 AI capabilities admit role OAuth+fallback and AGENT_CREDENTIAL via alternatives, reject wrong roles, and enforce tightened permissions", async () => {
   for (const spec of SINGLE_ROLE_AI_CAPABILITIES) {
     const baseInputs = {
       "agent-runner": "melodic-codex-ubuntu-24.04-x64",
@@ -256,14 +305,6 @@ test("all 11 AI capabilities admit role OAuth+fallback and AGENT_CREDENTIAL via 
     }
   }
 
-  const stagePerms = {
-    actions: "read",
-    checks: "read",
-    contents: "write",
-    "id-token": "write",
-    issues: "write",
-    "pull-requests": "write",
-  };
   for (const [role, prefix] of [
     ["automations", "AUTOMATIONS"],
     ["evals", "EVALS"],
@@ -271,9 +312,9 @@ test("all 11 AI capabilities admit role OAuth+fallback and AGENT_CREDENTIAL via 
     ["reviews", "REVIEWS"],
   ]) {
     assert.deepEqual(
-      await auditLiveCaller({
-        name: "run-agent-stage.yml",
-        permissions: stagePerms,
+      await auditMultiRoleCaller({
+        name: MULTI_ROLE_STAGE_NAME,
+        permissions: MULTI_ROLE_STAGE_PERMS,
         inputs: {
           "agent-runner": "melodic-codex-ubuntu-24.04-x64",
           "control-runner": "melodic-ubuntu-24.04-x64",
@@ -283,15 +324,6 @@ test("all 11 AI capabilities admit role OAuth+fallback and AGENT_CREDENTIAL via 
             "capability-tier": "balanced",
             harness: "codex-cli",
             effort: "high",
-            "cli-version": "latest",
-            "permission-mode": "dontAsk",
-            tools: "Bash\nRead",
-            sandbox: "true",
-            "timeout-minutes": "45",
-            "trusted-prompts-only": true,
-            "prompt-file": "prompts/implement.md",
-            "json-schema-file": "schemas/run-result.json",
-            "export-patch": true,
             "config-path": "automation.json",
           }),
         },
@@ -306,9 +338,9 @@ test("all 11 AI capabilities admit role OAuth+fallback and AGENT_CREDENTIAL via 
     ["CLAUDE_CODE_OAUTH_TOKEN", `\${{ secrets.EVALS_CLAUDE_CODE_OAUTH_TOKEN }}`],
   ]) {
     assert.deepEqual(
-      await auditLiveCaller({
-        name: "run-agent-stage.yml",
-        permissions: stagePerms,
+      await auditMultiRoleCaller({
+        name: MULTI_ROLE_STAGE_NAME,
+        permissions: MULTI_ROLE_STAGE_PERMS,
         inputs: {
           "agent-runner": "melodic-codex-ubuntu-24.04-x64",
           "control-runner": "melodic-ubuntu-24.04-x64",
@@ -316,11 +348,6 @@ test("all 11 AI capabilities admit role OAuth+fallback and AGENT_CREDENTIAL via 
           role: "evals",
           "options-json": JSON.stringify({
             "cli-version": "latest",
-            "permission-mode": "dontAsk",
-            tools: "Bash\nRead",
-            sandbox: "true",
-            "timeout-minutes": "45",
-            "trusted-prompts-only": true,
             "config-path": "automation.json",
           }),
         },
@@ -369,9 +396,9 @@ test("all 11 AI capabilities admit role OAuth+fallback and AGENT_CREDENTIAL via 
       label: "retired tier input",
     },
   ]) {
-    const findings = await auditLiveCaller({
-      name: "run-agent-stage.yml",
-      permissions: stagePerms,
+    const findings = await auditMultiRoleCaller({
+      name: MULTI_ROLE_STAGE_NAME,
+      permissions: MULTI_ROLE_STAGE_PERMS,
       inputs: {
         "agent-runner": "melodic-codex-ubuntu-24.04-x64",
         "control-runner": "melodic-ubuntu-24.04-x64",
@@ -382,9 +409,25 @@ test("all 11 AI capabilities admit role OAuth+fallback and AGENT_CREDENTIAL via 
     });
     assert.ok(
       findings.some(({ rule }) => rule === "runner-target-contract"),
-      `run-agent-stage.yml must reject ${badStageCase.label}`,
+      `${MULTI_ROLE_STAGE_NAME} must reject ${badStageCase.label}`,
     );
   }
+
+  const retiredStageFindings = await auditLiveCaller({
+    name: "run-agent-stage.yml",
+    permissions: MULTI_ROLE_STAGE_PERMS,
+    inputs: {
+      "agent-runner": "melodic-codex-ubuntu-24.04-x64",
+      "control-runner": "melodic-ubuntu-24.04-x64",
+      stage: "implement",
+      role: "automations",
+    },
+    secrets: oauthSecrets("AUTOMATIONS"),
+  });
+  assert.ok(
+    retiredStageFindings.some(({ rule }) => rule === "runner-target-contract"),
+    "retired run-agent-stage.yml must be rejected by live policy.json",
+  );
 });
 
 test("allowedSecretsMode alternatives stays permanent past 2027 while switchover deadlines and role guards still enforce", async () => {
@@ -415,19 +458,21 @@ test("allowedSecretsMode alternatives stays permanent past 2027 while switchover
   assert.throws(() => validatePolicy(unknownPreset), /unknown secretPreset "nonexistent-preset"/u);
 
   const bothRoleAndRoles = structuredClone(BASE_POLICY);
-  bothRoleAndRoles.approvedReusableWorkflowContracts[
-    "melodic-software/ci-workflows/.github/workflows/run-agent-stage.yml"
-  ].role = "automations";
+  bothRoleAndRoles.approvedReusableWorkflowContracts[MULTI_ROLE_STAGE_PATH] = {
+    ...makeMultiRoleContract(),
+    role: "automations",
+  };
   assert.throws(() => validatePolicy(bothRoleAndRoles), /must not declare both role and roles/u);
 
-  const mixedMap = structuredClone(BASE_POLICY);
-  mixedMap.approvedReusableWorkflowContracts[
-    "melodic-software/ci-workflows/.github/workflows/run-agent-stage.yml"
-  ].allowedSecrets[1] = {
+  const mixedSecretsEntry = {
     CLAUDE_API_KEY: `\${{ secrets.REVIEWS_CLAUDE_API_KEY }}`,
     CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}`,
     FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}`,
   };
+  const mixedMap = structuredClone(BASE_POLICY);
+  mixedMap.approvedReusableWorkflowContracts[MULTI_ROLE_STAGE_PATH] = makeMultiRoleContract();
+  mixedMap.approvedReusableWorkflowContracts[MULTI_ROLE_STAGE_PATH].allowedSecrets[1] =
+    mixedSecretsEntry;
   assert.throws(
     () => validatePolicy(mixedMap),
     (error) =>
@@ -447,16 +492,11 @@ test("allowedSecretsMode alternatives stays permanent past 2027 while switchover
   );
 
   const noPermsRolesPolicy = structuredClone(BASE_POLICY);
-  const stageContract =
-    noPermsRolesPolicy.approvedReusableWorkflowContracts[
-      "melodic-software/ci-workflows/.github/workflows/run-agent-stage.yml"
-    ];
+  const stageContract = makeMultiRoleContract();
   delete stageContract.allowedCallerPermissions;
   stageContract.minimumCallerPermissions = { contents: "read" };
-  stageContract.allowedSecrets[1] =
-    mixedMap.approvedReusableWorkflowContracts[
-      "melodic-software/ci-workflows/.github/workflows/run-agent-stage.yml"
-    ].allowedSecrets[1];
+  stageContract.allowedSecrets[1] = mixedSecretsEntry;
+  noPermsRolesPolicy.approvedReusableWorkflowContracts[MULTI_ROLE_STAGE_PATH] = stageContract;
   assert.throws(
     () => validatePolicy(noPermsRolesPolicy),
     (error) =>

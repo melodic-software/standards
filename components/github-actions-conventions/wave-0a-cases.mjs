@@ -10,6 +10,7 @@ import {
   checkStepName,
   lintRepository,
   loadVocabulary,
+  parseSlotName,
   titleCaseName,
   validateVocabulary,
 } from "./naming-lint.mjs";
@@ -491,4 +492,46 @@ ${ifBlock}    runs-on: ubuntu-24.04
       ifBlock || "<missing if>",
     );
   }
+});
+
+test("maintenance vocabulary accepts discover-gh-extensions, run-mutation-dotnet, and sync-config-resolver", async () => {
+  for (const fn of ["discover-gh-extensions", "run-mutation-dotnet", "sync-config-resolver"]) {
+    assert.deepEqual(parseSlotName(`maintenance-${fn}`, vocabulary), {
+      stage: "maintenance",
+      function: fn,
+      modifier: undefined,
+    });
+  }
+  const maintenanceDoc = (name, jobId, jobName) => `name: ${name}
+on:
+  schedule:
+    - cron: "17 7 * * *"
+  workflow_dispatch:
+permissions: {}
+jobs:
+  ${jobId}:
+    name: ${jobName}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Run maintenance check
+        run: "true"
+`;
+  const root = await makeTempRepo({
+    ".github/workflows/maintenance-discover-gh-extensions.yml": maintenanceDoc(
+      "Maintenance Discover GH Extensions",
+      "discover",
+      "Discover",
+    ),
+    ".github/workflows/maintenance-run-mutation-dotnet.yml": maintenanceDoc(
+      "Maintenance Run Mutation .NET",
+      "run-mutation-dotnet",
+      "Run Mutation .NET",
+    ),
+    ".github/workflows/maintenance-sync-config-resolver.yml": maintenanceDoc(
+      "Maintenance Sync Config Resolver",
+      "sync",
+      "Sync Config Resolver",
+    ),
+  });
+  assert.deepEqual(await lintRepository({ root, vocabulary, mode: "enforcing" }), []);
 });
