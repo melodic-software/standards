@@ -119,12 +119,17 @@
     "merge-risk": {
       "enabled": true,
       "mode": "tiered",
-      "escalateOn": ["security-path", "billing"]
+      "escalateOn": ["security-path", "billing"],
+      "semanticClassifier": {
+        "enabled": true,
+        "mode": "advisory"
+      }
     },
     "spec-verify": { "enabled": false, "mode": "off" },
-    "pull-request-unblocking": { "enabled": false },
+    "pull-request-unblocking": { "enabled": true },
     "pull-request-merging": { "enabled": true },
-    "merge": { "enabled": true }
+    "merge": { "enabled": true },
+    "telemetry-analysis": { "enabled": true }
   },
   "capabilities": {
     "run-checks": {
@@ -151,7 +156,7 @@
       "allowedEffects": ["read-only", "comment", "label", "issue-write", "pull-request-write"]
     },
     "unblock-pull-request": {
-      "enabled": false,
+      "enabled": true,
       "allowedEffects": ["read-only", "comment", "label", "branch-push", "pull-request-write"]
     },
     "merge-pull-request": {
@@ -160,6 +165,24 @@
       "activities": {
         "merge": { "enabled": true, "effect": "merge-queue" }
       }
+    },
+    "analyze-telemetry": {
+      "enabled": true,
+      "allowedEffects": ["read-only", "comment", "issue-write"]
+    },
+    "recover-red-main": {
+      "enabled": true,
+      "allowedEffects": [
+        "read-only",
+        "comment",
+        "label",
+        "issue-write",
+        "branch-push",
+        "pull-request-write"
+      ]
     }
+  },
+  "policyCascade": {
+    "enabled": true
   }
 }

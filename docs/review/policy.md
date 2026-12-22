@@ -1,0 +1,24 @@
+# Review policy
+
+Repository-specific review policy for `melodic-software/standards` (the normative organization SSOT for repository-quality policy, synced workflow callers, model-routing catalogs, Dependabot tiers, trusted-actor lists, and runner policy). Inherits the organization four-axis baseline and owner stop contract in [`standards/review/policy-defaults.md`](../../standards/review/policy-defaults.md).
+
+## Risk
+
+- **Org-wide fan-out and takeover controls:** Edits under `distribution/sync-manifest.yml`, `components/trusted-actors/`, `components/dependabot-policy/`, `components/model-routing/`, `components/pr-review/`, `components/pr-unblock/`, `components/red-main-recovery/`, `REVIEW.md`, or `standards/review/policy-defaults.md` propagate across the entire organization. Treat weakened trust boundaries, loosened actor allowlists, or broadened Dependabot auto-merge tiers as full-severity findings.
+- **Runner cost policy (`$0` private hosted minutes):** Every synced workflow caller and [`components/runner-policy/README.md`](../../components/runner-policy/README.md) must strictly keep private repositories on self-hosted runners and public repositories on `ubuntu-24.04` / `ubuntu-slim`. Never introduce a synced caller that bills private GitHub-hosted minutes.
+- **Public-repository hygiene:** Never leak private infrastructure details, credentials, or machine-specific paths outside test fixtures explicitly excluded by `automation.json`.
+
+## Architecture
+
+- **Federated ownership boundaries:** Keep org policy choices here ([ADR 0001](../adr/0001-federated-component-distribution.md)); keep agnostic audit tooling in [`melodic-software/claude-code-plugins`](https://github.com/melodic-software/claude-code-plugins) ([ADR 0002](../adr/0002-agnostic-audit-tooling-ownership.md)); keep reusable workflow execution engines in [`melodic-software/ci-workflows`](https://github.com/melodic-software/ci-workflows); keep managed-file seams binary ([ADR 0007](../adr/0007-keep-the-managed-file-seam-binary.md)).
+- **Cohesive component slices:** Each capability under `components/<capability>/` owns its docs, schemas, fixtures, and contract tests. All workflow-caller, destination-path, repo-contract, runner-policy, markdown, and context-budget tests must pass.
+
+## Decisions
+
+- Escalate changes to org-wide autonomy boundaries, the owner stop contract, model-routing tier/provider policy, canary vs `@stable` channel assignments, or new mandatory org-wide sync components.
+- Routine fixture additions, contract-test hardening, documentation fixes, and synced-caller updates aligned with an approved plan proceed autonomously.
+
+## Break-glass
+
+- Red-`main` recovery reverts and urgent security-policy or broken-caller rollbacks labeled `break-glass` may bypass non-security ceremony once all contract test suites pass.
+- Break-glass never relaxes runner-cost guards, trusted-actor integrity, or fail-closed self-edit review on `REVIEW.md`, `standards/review/policy-defaults.md`, or `docs/review/policy.md`.
