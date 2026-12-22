@@ -411,6 +411,8 @@
     "codeql": "CodeQL",
     "dotnet": ".NET",
     "editorconfig": "EditorConfig",
+    "gh": "GH",
+    "macos": "macOS",
     "markdownlint": "markdownlint",
     "nuget": "NuGet",
     "oidc": "OIDC",

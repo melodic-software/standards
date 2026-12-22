@@ -249,8 +249,11 @@ test("a stem's Title Case form capitalizes each word and upper-cases the acronym
     ["release-publish-nuget-dotnet", "Release Publish NuGet .NET"],
     ["check-links-online", "Check Links Online"],
     ["sync-standards", "Sync Standards"],
+    ["pr-test-macos", "PR Test macOS"],
+    ["check-gh-release", "Check GH Release"],
     ["_execute-agent", "Execute Agent"],
     ["_pr-helper", "PR Helper"],
+    ["_pr-test-macos", "PR Test macOS"],
   ]) {
     assert.equal(titleCaseName(stem, vocabulary.displayWords), expected);
   }
@@ -268,6 +271,7 @@ test("a workflow name is the stem's Title Case form, and nothing else", async ()
     "Pr Review Security",
     "pr review security",
     "PR-Review-Security",
+    "_PR Review Security",
   ]) {
     const root = await repository({
       workflows: { "pr-review-security.yml": workflow({ raw: name }, ["pr-review-security"]) },
@@ -289,6 +293,8 @@ test("a job name is Title Case, and an expression keeps its place", () => {
     "Drift (${{ matrix.skill }})",
     "PR Review / Claude",
     "Lint Markdown With markdownlint",
+    "Test macOS",
+    "Check GH CLI",
     "Test 2",
   ]) {
     assert.equal(checkJobName("check-links", name, vocabulary), undefined, name);
@@ -336,6 +342,8 @@ test("a step name is sentence case", () => {
     "shellcheck (zero findings)",
     "linux-x64 publish serves the dashboard",
     "Set up Node.js",
+    "Run macOS smoke tests",
+    "Authenticate GH CLI",
     // biome-ignore lint/suspicious/noTemplateCurlyInString: a GitHub expression, not a JS template
     "${{ matrix.os }} smoke test",
     "`npm` install",
@@ -595,7 +603,10 @@ jobs:
   ]);
 });
 
-test("private nested reusable workflows pass with leading underscore kebab-case and workflow_call only", async () => {
+const privateDoc = (name, onBlock) =>
+  `${name === undefined ? "" : `name: ${name}\n`}${onBlock}permissions: {}\njobs:\n  claude:\n    name: Claude\n    runs-on: ubuntu-24.04\n    steps:\n      - name: Run it\n        run: "true"\n`;
+
+test("private nested reusable workflows pass with Title Case or _Title Case and workflow_call only", async () => {
   const root = await repository({
     workflows: {
       "_execute-agent.yml": `name: Execute Agent
@@ -614,38 +625,17 @@ jobs:
       - name: Run the leg
         run: "true"
 `,
-      "_run-scalar.yml": `name: Run Scalar
-on: workflow_call
-permissions: {}
-jobs:
-  check-links:
-    name: Check Links
-    runs-on: ubuntu-24.04
-    steps:
-      - name: Run it
-        run: "true"
-`,
-      "_pr-helper.yml": `name: PR Helper
-on:
-  - workflow_call
-permissions: {}
-jobs:
-  check-links:
-    name: Check Links
-    runs-on: ubuntu-24.04
-    steps:
-      - name: Run it
-        run: "true"
-`,
+      "_run-scalar.yml": privateDoc("Run Scalar", "on: workflow_call\n"),
+      "_pr-helper.yml": privateDoc("PR Helper", "on:\n  - workflow_call\n"),
+      "_pr-language-checks.yml": privateDoc("_PR Language Checks", "on: workflow_call\n"),
+      "_test-macos-gh.yml": privateDoc("_Test macOS GH", "on: workflow_call\n"),
+      "_check-macos-gh.yml": privateDoc("Check macOS GH", "on: workflow_call\n"),
     },
   });
   assert.deepEqual(await lintRepository({ root, vocabulary, mode: "enforcing" }), []);
 });
 
 test("private workflows reject invalid filenames, names, and non-workflow_call triggers", async () => {
-  const privateDoc = (name, onBlock) =>
-    `name: ${name}\n${onBlock}permissions: {}\njobs:\n  claude:\n    name: Claude\n    runs-on: ubuntu-24.04\n    steps:\n      - name: Run it\n        run: "true"\n`;
-
   const root = await repository({
     workflows: {
       "_.yml": privateDoc("", "on: workflow_call\n"),
@@ -653,7 +643,10 @@ test("private workflows reject invalid filenames, names, and non-workflow_call t
       "_Execute-Agent.yml": privateDoc("Execute Agent", "on: workflow_call\n"),
       "_execute_agent.yml": privateDoc("Execute_agent", "on: workflow_call\n"),
       "_1-leg.yml": privateDoc("1 Leg", "on: workflow_call\n"),
-      "_bad-name.yml": privateDoc("_Bad Name", "on: workflow_call\n"),
+      "_bad-name.yml": privateDoc("Wrong Name", "on: workflow_call\n"),
+      "_double-prefix.yml": privateDoc("__Double Prefix", "on: workflow_call\n"),
+      "_bad-case.yml": privateDoc("_bad case", "on: workflow_call\n"),
+      "_missing-name.yml": privateDoc(undefined, "on: workflow_call\n"),
       "_trigger-scalar.yml": privateDoc("Trigger Scalar", "on: pull_request\n"),
       "_trigger-seq.yml": privateDoc(
         "Trigger Seq",
@@ -701,7 +694,10 @@ jobs:
     "error workflow-filename .github/workflows/__double.yml",
     "error workflow-filename .github/workflows/_execute_agent.yml",
     "error workflow-name .github/workflows/_.yml",
+    "error workflow-name .github/workflows/_bad-case.yml",
     "error workflow-name .github/workflows/_bad-name.yml",
+    "error workflow-name .github/workflows/_double-prefix.yml",
+    "error workflow-name .github/workflows/_missing-name.yml",
     "error workflow-private-trigger .github/workflows/_trigger-alias.yml",
     "error workflow-private-trigger .github/workflows/_trigger-empty.yml",
     "error workflow-private-trigger .github/workflows/_trigger-map.yml",
@@ -712,7 +708,12 @@ jobs:
     "error workflow-unparsable .github/workflows/_trigger-dup.yml",
   ]);
   const badName = findings.find((item) => item.file === ".github/workflows/_bad-name.yml");
-  assert.match(badName.message, /Title Case form of the file stem, `Bad Name`/u);
+  assert.match(badName.message, /Title Case form of the file stem \(`_Bad Name` or `Bad Name`\)/u);
+  const missingName = findings.find((item) => item.file === ".github/workflows/_missing-name.yml");
+  assert.match(
+    missingName.message,
+    /has no `name:`; set it to the Title Case form of the file stem \(`_Missing Name` or `Missing Name`\)/u,
+  );
   const triggerMap = findings.find((item) => item.file === ".github/workflows/_trigger-map.yml");
   assert.equal(triggerMap.line, 2);
   assert.match(triggerMap.message, /found `push`/u);

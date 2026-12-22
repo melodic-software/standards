@@ -1,4 +1,4 @@
-name: PR Policy Checks
+name: _PR Policy Checks
 
 on:
   workflow_call: {}
