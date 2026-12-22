@@ -47,7 +47,7 @@ jobs:
 });
 
 test("test-matrix-partition flags overloaded leg/shard and invalid slugs on test jobs at partitionNamingLevel", async () => {
-  assert.equal(vocabulary.partitionNamingLevel, "warning");
+  assert.equal(vocabulary.partitionNamingLevel, "error");
   const root = await makeTempRepo({
     "pr-require-checks.yml": `name: PR Require Checks
 on: pull_request
@@ -140,40 +140,40 @@ jobs:
 `,
   });
 
-  const warningFindings = await lintRepository({ root, vocabulary, mode: "enforcing" });
+  const errorFindings = await lintRepository({ root, vocabulary, mode: "enforcing" });
+  assert.equal(
+    errorFindings.every((item) => item.rule === "test-matrix-partition" && item.level === "error"),
+    true,
+    JSON.stringify(errorFindings),
+  );
+  assert.equal(errorFindings.length, 8, JSON.stringify(errorFindings));
+  assert.equal(
+    errorFindings.some((item) => item.message.includes("test-valid")),
+    false,
+  );
+  assert.equal(
+    errorFindings.some((item) => item.message.includes("test-os")),
+    false,
+  );
+  assert.equal(
+    errorFindings.some((item) => item.message.includes("run-plugin-evals")),
+    false,
+  );
+  assert.equal(
+    errorFindings.some((item) => item.message.includes("audit-selection")),
+    false,
+  );
+
+  const warningFindings = await lintRepository({
+    root,
+    vocabulary: { ...vocabulary, partitionNamingLevel: "warning" },
+    mode: "enforcing",
+  });
   assert.equal(
     warningFindings.every(
       (item) => item.rule === "test-matrix-partition" && item.level === "warning",
     ),
     true,
-    JSON.stringify(warningFindings),
   );
-  assert.equal(warningFindings.length, 8, JSON.stringify(warningFindings));
-  assert.equal(
-    warningFindings.some((item) => item.message.includes("test-valid")),
-    false,
-  );
-  assert.equal(
-    warningFindings.some((item) => item.message.includes("test-os")),
-    false,
-  );
-  assert.equal(
-    warningFindings.some((item) => item.message.includes("run-plugin-evals")),
-    false,
-  );
-  assert.equal(
-    warningFindings.some((item) => item.message.includes("audit-selection")),
-    false,
-  );
-
-  const errorFindings = await lintRepository({
-    root,
-    vocabulary: { ...vocabulary, partitionNamingLevel: "error" },
-    mode: "enforcing",
-  });
-  assert.equal(
-    errorFindings.every((item) => item.rule === "test-matrix-partition" && item.level === "error"),
-    true,
-  );
-  assert.equal(errorFindings.length, 8);
+  assert.equal(warningFindings.length, 8);
 });

@@ -486,7 +486,7 @@ function testMatrixPartitionFindings({
   if (!isTestJobId(id) || job === undefined) {
     return [];
   }
-  const level = vocabulary.partitionNamingLevel ?? "warning";
+  const level = vocabulary.partitionNamingLevel ?? "error";
   const context = { file, id, level, lineCounter };
   const findings = [];
   let flaggedOverload = false;
