@@ -89,7 +89,7 @@ permissions: {}
 
 concurrency:
   group: \${{ github.workflow }}-\${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   pr-check-contract:

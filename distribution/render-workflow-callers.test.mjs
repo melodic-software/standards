@@ -82,6 +82,7 @@ test("pr-check-contract callers are config-driven, comment-free, and match stand
   ]) {
     assert.ok(rendered.includes("name: PR Check Contract\n"));
     assert.ok(rendered.includes("permissions: {}\n"));
+    assert.ok(rendered.includes("  cancel-in-progress: false\n"));
     assert.ok(rendered.includes("timeout-minutes: 5\n"));
     assert.ok(
       rendered.includes(
