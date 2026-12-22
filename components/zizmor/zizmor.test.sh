@@ -24,6 +24,7 @@ cp "$config" "$project/.github/"
 cp "$fixtures/good/first-party-float.yml" "$fixtures/good/vendor-float.yml" "$project/.github/workflows/"
 cp "$fixtures/good/dependabot.yml" "$project/.github/"
 
+flagged_triggers() { grep -A1 -F '[dangerous-triggers]' <<<"$1"; }
 audit() { (cd "$project" && zizmor --offline --no-progress --color=never -- "$@" 2>&1); }
 
 for input in . .github .github/workflows; do
@@ -73,12 +74,31 @@ assert_exit 'third-party tag locked in actions.lock and parallel steps audit cle
 assert_not_contains 'actions.lock clears unpinned-uses for the third-party tag' "$out" 'unpinned-uses'
 rm "$project/.github/workflows/parallel-steps.yml" "$project/.github/workflows/actions.lock"
 
-rm "$project/.github/zizmor.yaml" "$project/.github/workflows/third-party-tag.yml"
+callers=(components/pr-unblock/on-pull-request-unblock.yml components/red-main-recovery/on-red-main-recovery.yml)
+rm "$project/.github/workflows/third-party-tag.yml"
+for caller in "${callers[@]}"; do cp "$caller" "$project/.github/workflows/"; done
+out="$(audit .)"
+rc=$?
+assert_exit 'the synced workflow_run callers audit clean with no repository overlay' 0 "$rc"
+cp "${callers[0]}" "$project/.github/workflows/on-other-event.yml"
+out="$(audit .)"
+rc=$?
+assert_nonzero 'the same trigger in any other workflow file still fails' "$rc"
+triggers="$(flagged_triggers "$out")"
+assert_contains 'dangerous-triggers flags the other file' "$triggers" 'on-other-event.yml:'
+assert_not_contains 'dangerous-triggers stays ignored for the synced caller' "$triggers" 'on-pull-request-unblock.yml:'
+rm "$project/.github/workflows/on-other-event.yml"
+
+rm "$project/.github/zizmor.yaml"
 out="$(audit .)"
 rc=$?
 assert_nonzero 'first-party @main refs fail without the config (removal tripwire)' "$rc"
 assert_contains 'control run flags first-party refs' "$out" 'first-party-float.yml:'
 assert_contains 'control run flags vendor tags' "$out" 'vendor-float.yml:'
 assert_contains 'control run flags the 3-day cooldown' "$out" 'dependabot-cooldown'
+triggers="$(flagged_triggers "$out")"
+for caller in "${callers[@]}"; do
+  assert_contains "control run flags the trigger of ${caller##*/}" "$triggers" "${caller##*/}:"
+done
 
 [[ $FAILED -eq 0 ]] || exit 1

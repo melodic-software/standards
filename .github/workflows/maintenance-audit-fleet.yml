@@ -63,6 +63,16 @@ jobs:
           echo "::error::STANDARDS_SYNC_APP_* is not configured in the standards-sync environment, so private repositories cannot be checked."
           exit 1
 
+      - name: Check out the ci-workflows zizmor config resolver
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: melodic-software/ci-workflows
+          ref: main
+          path: .work/ci-workflows
+          sparse-checkout: .github/actions/resolve-zizmor-config
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
       - name: Collect installation repositories and build delta batches
         id: collect
         env:
@@ -116,6 +126,16 @@ jobs:
           paths: .github/workflows/pr-automerge-dependabot.yml
           token: ${{ github.token }}
           options-json: '{"config":".github/zizmor.yaml"}'
+
+      - name: Check out the ci-workflows zizmor config resolver
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: melodic-software/ci-workflows
+          ref: main
+          path: .work/ci-workflows
+          sparse-checkout: .github/actions/resolve-zizmor-config
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
 
       - name: Run batched repository audits
         id: batch

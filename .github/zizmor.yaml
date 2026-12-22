@@ -7,6 +7,10 @@ rules:
   concurrency-limits:
     ignore:
       - on-pull-request-review.yml
+  dangerous-triggers:
+    ignore:
+      - on-pull-request-unblock.yml
+      - on-red-main-recovery.yml
   # https://github.com/melodic-software/claude-code-plugins/blob/main/docs/adr/0129-reference-first-party-actions-at-main-and-vendor-actions-by-major-tag.md
   unpinned-uses:
     config:

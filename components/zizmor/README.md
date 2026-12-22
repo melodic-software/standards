@@ -4,13 +4,16 @@ Audit policy for [zizmor](https://docs.zizmor.sh/), the GitHub Actions
 security linter. The policy is the root-canonical
 [`.github/zizmor.yaml`](../../.github/zizmor.yaml), which is also this
 repository's own live config; the sync does not copy it into other
-repositories. It sets four rules:
+repositories. It sets five rules:
 
 - `dependabot-cooldown` accepts a 3-day `cooldown.default-days`, the org floor
   in [dependabot-policy](../dependabot-policy/README.md) (`cooldownMinimumDays`),
   below zizmor's default of 7.
 - `undocumented-permissions` is disabled.
 - `concurrency-limits` ignores `on-pull-request-review.yml`.
+- `dangerous-triggers` ignores the two synced `workflow_run` callers by file
+  name; see [Ignored callers](#ignored-callers). The rule stays on for every
+  other workflow.
 - `unpinned-uses` lets first-party and official-vendor refs float on a branch
   or tag (`ref-pin`) and keeps every other ref SHA-pinned (`hash-pin`, zizmor's
   default), moved by Dependabot under the cooldown above. The `ref-pin` owners
@@ -31,6 +34,28 @@ under this config with no additional overrides. Org-wide lockfile adoption and
 workflow authoring conventions live in
 [`standards/engineering/github-actions-workflows.md`](../../standards/engineering/github-actions-workflows.md).
 
+## Ignored callers
+
+`dangerous-triggers` flags every `workflow_run` trigger, because such a run holds
+the base repository's secrets while an outside pull request may have started it.
+Neither ignored caller lets code from outside the repository run:
+
+| Workflow | What stops outside code |
+| --- | --- |
+| [`on-pull-request-unblock.yml`](../pr-unblock/README.md#contract) | The caller skips a run that carries no pull request, as a fork's does. The called [`unblock-pull-request.yml`](https://github.com/melodic-software/ci-workflows/blob/main/.github/workflows/unblock-pull-request.yml) starts on the default branch and [refuses a cross-repository pull request](https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/run-automation-core/commands/unblock.ts) before any job checks out its head. |
+| [`on-red-main-recovery.yml`](../red-main-recovery/README.md#contract) | The caller accepts only a `push` run on `main`, which a pull request cannot start. The called [`recover-red-main.yml`](https://github.com/melodic-software/ci-workflows/blob/main/.github/workflows/recover-red-main.yml) checks out only the default branch. |
+
+`unblock-pull-request.yml` does check out the head of a same-repository pull
+request, whose author can already push here, and an agent may run commands on it.
+That [agent job](https://github.com/melodic-software/ci-workflows/blob/main/.github/workflows/_execute-agent.yml)
+holds model credentials and a `contents: read` token; a separate job pushes the
+fix. The agent never takes a Dependabot pull request.
+
+The ignore matches by file name, so it also covers the `on-pull-request-unblock.yml`
+that `ci-workflows` and `claude-code-plugins` own locally. Both call the same
+workflow and drop fork runs first. Recheck the table before adding a trigger to
+any of these files or relaxing a condition.
+
 ## Discovery
 
 zizmor reads the file without a `--config` flag: per its
@@ -50,7 +75,7 @@ none of its own. zizmor loads only one config file when `--config` is passed
 | --- | --- | --- |
 | Default | nothing | this file |
 | Extension | `# zizmor: ignore[<audit>] <reason>` comments on the flagged lines ([ignoring results](https://docs.zizmor.sh/usage/#ignoring-results)); CI rejects an ignore without a reason ([rule](https://github.com/melodic-software/ci-workflows/blob/main/README.md#actions), the `zizmor` action) | this file, minus those findings; the only way to ignore a composite-action finding |
-| Overlay | a `.github/zizmor.yaml` (or `.yml`, or root `zizmor.yaml`/`.yml`) that sets only `ignore` lists under `dangerous-triggers` or `github-app` | this file plus those ignores, merged by [`merge-config.mjs`](merge-config.mjs) before zizmor runs; on a pull request the reusable reads it from the base commit |
+| Overlay | a `.github/zizmor.yaml` (or `.yml`, or root `zizmor.yaml`/`.yml`) that sets only `ignore` lists under `dangerous-triggers` or `github-app` | this file plus those ignores, merged by the `ci-workflows` [`merge-config.mjs`](https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/resolve-zizmor-config/merge-config.mjs) before zizmor runs; on a pull request the reusable reads it from the base commit |
 | Complete override | the same file, declaring `unpinned-uses` or `dependabot-cooldown` | in the reusable, that file alone, so it restates every block above; with a `.github/zizmor-local.yaml` overlay beside it, this file plus that overlay instead; on a pull request the reusable reads it from the base commit |
 
 Any other single-rule change still needs a complete override.
@@ -73,10 +98,10 @@ while the GitHub API was out.
 
 A scheduled run skips each repository that passed at its current head. A manual
 dispatch, a Sunday (UTC) run, and the first run after `.github/zizmor.yaml`,
-`sweep.sh` or `merge-config.mjs` changes audit all of them. The selected repositories run in at most
-two public and two private `Audit` batches; a private batch clones with an App
-token scoped to its own repositories. Each clone has depth 1 with only the root
-files and `.github`.
+`sweep.sh` or the `ci-workflows` `merge-config.mjs` changes audit all of them.
+The selected repositories run in at most two public and two private `Audit`
+batches; a private batch clones with an App token scoped to its own
+repositories. Each clone has depth 1 with only the root files and `.github`.
 
 The `ci-workflows`
 [`zizmor` action](https://github.com/melodic-software/ci-workflows/tree/main/.github/actions/zizmor)
@@ -85,12 +110,14 @@ installs the verified binary, and
 it, with the online audits on and the job's own `github.token`, over the root
 `action.yml` and `.github`, whichever holds an input. The config is this file
 merged with the `dangerous-triggers` and `github-app` ignores the repository
-declares. [`sweep.sh`](sweep.sh) runs the same binary (`ZIZMOR`) offline over
-the same checkout with ignore comments disabled, keeping only `unpinned-uses`
-findings, one `UNPINNED:` line per ref. Composite actions outside `.github` and
-the repository root are not read. Private repositories outside the
-standards-sync App installation are visible to neither token. `sweep.test.sh`
-covers the script.
+declares. The workflow checks out the merge script from `ci-workflows` `main`;
+for a local run of `audit-fleet.ts` or its tests, set `CI_WORKFLOWS_DIR` to a
+`ci-workflows` checkout outside this repository, where Biome does not read it.
+[`sweep.sh`](sweep.sh) runs the same binary (`ZIZMOR`) offline over the same
+checkout with ignore comments disabled, keeping only `unpinned-uses` findings, one `UNPINNED:` line
+per ref. Composite actions outside `.github` and the repository root are not
+read. Private repositories outside the standards-sync App installation are
+visible to neither token. `sweep.test.sh` covers the script.
 
 When either check fails for a repository, the `File Issues` job runs
 [`file-issues.sh`](file-issues.sh) to open
@@ -106,7 +133,8 @@ installation gets an error line instead.
 and `fixtures/`. A first-party reusable and composite action on `@main`, a
 GitHub action on a tag, a SHA-pinned third-party action, a tagged action from
 each other vendor owner, and a Dependabot file with a 3-day cooldown audit
-clean whether the input is `.`, `.github` or `.github/workflows`. A third-party
+clean whether the input is `.`, `.github` or `.github/workflows`. So do the two
+ignored callers, while the same trigger in another file fails. A third-party
 tag (`fixtures/bad/`) still fails. A configless control run flags the
-first-party refs, the vendor tags and the cooldown; it fails once zizmor's
-defaults change, which is the trigger to recheck this policy.
+first-party refs, the vendor tags, the cooldown and both callers; it fails once
+zizmor's defaults change, which is the trigger to recheck this policy.

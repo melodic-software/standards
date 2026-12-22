@@ -54,6 +54,16 @@ jobs:
               path: .engineering-guidance
               sparse-checkout: plugins/engineering-guidance
               persist-credentials: false
+          - name: Check out the ci-workflows zizmor config resolver
+            if: ${{ !cancelled() }}
+            uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+            with:
+              repository: melodic-software/ci-workflows
+              ref: main
+              path: .work/ci-workflows
+              sparse-checkout: .github/actions/resolve-zizmor-config
+              sparse-checkout-cone-mode: false
+              persist-credentials: false
       - parallel:
           - name: Validate automation configuration schema
             if: ${{ !cancelled() }}
@@ -64,9 +74,9 @@ jobs:
               CI_REPOSITORY_VISIBILITY: ${{ github.event.repository.visibility }}
               GITHUB_TOKEN: ${{ github.token }}
             run: node .github/capabilities/ci-tools/run-policies.ts run-suites
-          - name: Test CI tools and zizmor merge-config
+          - name: Test CI tools and the fleet audit
             if: ${{ !cancelled() }}
-            run: node --test .github/capabilities/ci-tools/ci-tools.test.ts .github/capabilities/fleet-audit/audit-fleet.test.ts components/zizmor/merge-config.test.mjs
+            run: node --test .github/capabilities/ci-tools/ci-tools.test.ts .github/capabilities/fleet-audit/audit-fleet.test.ts
           - name: Test and enforce max-file-lines policy
             if: ${{ !cancelled() }}
             env:
