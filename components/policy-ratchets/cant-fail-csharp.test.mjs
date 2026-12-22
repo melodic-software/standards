@@ -900,3 +900,50 @@ test("evaluateCantFailTests reports a C# goto to the next item like a continue",
   assert.equal(finding?.line, 4);
   assert.match(finding?.message ?? "", /only executes assertions inside conditional branches/u);
 });
+
+test("evaluateCantFailTests ignores C# assertions inside comments and strings while honoring exemptions", () => {
+  const content = [
+    "public sealed class MaskedAssertionTests",
+    "{",
+    "    [Fact]",
+    "    public void CommentedOutAssertion()",
+    "    {",
+    "        var result = Run();",
+    "        // Assert.True(result);",
+    "    }",
+    "",
+    "    [Fact]",
+    "    public void BlockCommentedAssertion()",
+    "    {",
+    "        var result = Run();",
+    "        /*",
+    "        Assert.True(result);",
+    "        */",
+    "    }",
+    "",
+    "    [Fact]",
+    "    public void StringLiteralAssertion()",
+    "    {",
+    '        var sample = "Assert.True(result);";',
+    "        Log(sample);",
+    "    }",
+    "",
+    "    [Fact]",
+    "    public void ExemptSmokeTest()",
+    "    {",
+    "        // cant-fail-ok: intentional smoke test",
+    "        Run();",
+    "    }",
+    "}",
+  ].join("\n");
+  assert.deepEqual(
+    evaluateCantFailTests([{ path: "tests/MaskedAssertionTests.cs", content }], "error").map(
+      (f) => `${f.kind}:${f.name}`,
+    ),
+    [
+      "zero-assertion:CommentedOutAssertion",
+      "zero-assertion:BlockCommentedAssertion",
+      "zero-assertion:StringLiteralAssertion",
+    ],
+  );
+});

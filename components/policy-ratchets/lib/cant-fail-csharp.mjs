@@ -211,8 +211,7 @@ function readFlow(lines, assertionRes, assertingFinally) {
     finallyAsserted: new Set(),
   };
   for (const [index, code] of maskCsharpLines(lines).entries()) {
-    const raw = lines[index] ?? "";
-    const columns = globalRes.flatMap((re) => [...raw.matchAll(re)].map((match) => match.index));
+    const columns = globalRes.flatMap((re) => [...code.matchAll(re)].map((match) => match.index));
     reader.line = index;
     readLine(reader, code, new Set(columns));
   }

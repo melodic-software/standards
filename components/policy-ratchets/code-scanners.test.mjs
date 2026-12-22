@@ -151,6 +151,50 @@ test("cant-fail-scanner detects weak tests across all 6 languages and runner con
   );
 });
 
+test("evaluateCantFailTests allows returned assertions in JS/TS and Bats assert_success", () => {
+  const jsFindings = evaluateCantFailTests(
+    [
+      {
+        path: "src/async.test.ts",
+        content: [
+          "function verifyResult(value: number) { expect(value).toBe(42); }",
+          'test("returns promise assertion", () => {',
+          "  return expect(load()).rejects.toThrow();",
+          "});",
+          'test("returns helper assertion", () => {',
+          "  return verifyResult(42);",
+          "});",
+          'test("returns early before assertion", () => {',
+          "  if (!ready) return;",
+          "  return expect(load()).rejects.toThrow();",
+          "});",
+        ].join("\n"),
+      },
+    ],
+    "error",
+  );
+  assert.deepEqual(
+    jsFindings.map(({ name, kind }) => [name, kind]),
+    [["returns early before assertion", "conditional-assertion"]],
+  );
+
+  const batsFindings = evaluateCantFailTests(
+    [
+      {
+        path: "tests/cli.bats",
+        content: [
+          '@test "exits zero on valid input" {',
+          "  run my_cli --valid",
+          "  assert_success",
+          "}",
+        ].join("\n"),
+      },
+    ],
+    "error",
+  );
+  assert.deepEqual(batsFindings, []);
+});
+
 test("evaluateCantFailTests scans JS/TS test bodies past destructured params and options objects", () => {
   const content = [
     'import { expect, test as it } from "@playwright/test";',

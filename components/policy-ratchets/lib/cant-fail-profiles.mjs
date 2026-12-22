@@ -79,11 +79,7 @@ const PROFILES = Object.freeze({
     assertionSignalRe:
       /\b(?:assert_success|assert_failure|assert_output|assert_line|refute_output|fail|die)\b|(?:^|\s)(?:\[\[?|test)\s+/u,
     mockOnlyRe: /$a/u,
-    trivialAssertRe: Object.freeze([
-      /\[\s+true\s+\]/u,
-      /\[\[\s+-n\s+["']?1["']?\s+\]\]/u,
-      /^\s*assert_success\s*$/u,
-    ]),
+    trivialAssertRe: Object.freeze([/\[\s+true\s+\]/u, /\[\[\s+-n\s+["']?1["']?\s+\]\]/u]),
     selfCompareRe: SHARED_SELF_COMPARE_RES,
     conditionalStartRe: /^\s*if\s+/u,
     earlyReturnRe: /^\s*return(?:\s+0)?\s*(?:#.*)?$/u,

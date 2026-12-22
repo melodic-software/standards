@@ -1,5 +1,6 @@
 import { EXEMPTION_RE, scanRunnerConfigFile } from "./cant-fail-configs.mjs";
 import { readCsharpFlow } from "./cant-fail-csharp.mjs";
+import { maskCsharpLines } from "./cant-fail-csharp-mask.mjs";
 import { collectJsHelperNames, extractBraceBlock } from "./cant-fail-extractors.mjs";
 import { advanceFnScope, maskJsLiterals } from "./cant-fail-js-scope.mjs";
 import {
@@ -47,9 +48,10 @@ function makeTestFinding({ severity, file, line, name, kind, language, message }
 }
 
 function countNonMockAssertions(bodyLines, profile, helperRe) {
+  const lines = profile.language === "csharp" ? maskCsharpLines(bodyLines) : bodyLines;
   let totalAssertions = 0;
   let mockOnlyAssertions = 0;
-  for (const raw of bodyLines) {
+  for (const raw of lines) {
     const text = profile.language === "js-ts" ? maskJsLiterals(raw) : raw;
     if (profile.mockOnlyRe.test(text)) {
       mockOnlyAssertions += 1;
@@ -184,8 +186,10 @@ function stepNonCsharpFlowLine({
   state,
 }) {
   const insideCallback = state.fnScope.fnDepths.length > 0 || state.insideNestedDef;
+  const lineAsserts = isAssertionLine(text, profile, helperRe);
   if (
     !insideCallback &&
+    !lineAsserts &&
     state.assertionSeenCount === 0 &&
     state.earlyReturnLine === null &&
     profile.earlyReturnRe.test(text)
@@ -209,7 +213,7 @@ function stepNonCsharpFlowLine({
       startIndent: state.condState.startIndent,
     });
   }
-  if (isAssertionLine(text, profile, helperRe)) {
+  if (lineAsserts) {
     state.assertionSeenCount += 1;
     const gated =
       state.condState.insideConditional || isInlineConditionalAssertion(text, profile, helperRe);
@@ -230,7 +234,8 @@ function stepFlowLine({
 }) {
   const raw = block.lines[idx] ?? "";
   const lineNo = (block.bodyLine ?? block.line) + idx;
-  const text = profile.language === "js-ts" ? maskJsLiterals(raw) : raw;
+  const text =
+    profile.language === "js-ts" ? maskJsLiterals(raw) : (state.csharpCodeLines?.[idx] ?? raw);
   if (profile.language === "python" && !block.carried?.[idx]) {
     state.nestedDefIndent = nextNestedDefIndent(raw, state.nestedDefIndent);
   }
@@ -264,6 +269,7 @@ function inspectBodyFlow({ file, severity, block, profile, helperRe, exemptPatte
     assertionSeenCount: 0,
     nestedDefIndent: null,
     insideNestedDef: false,
+    csharpCodeLines: profile.language === "csharp" ? maskCsharpLines(block.lines) : null,
   };
 
   for (let idx = 0; idx < block.lines.length; idx += 1) {
