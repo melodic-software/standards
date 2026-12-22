@@ -1,3 +1,5 @@
+import { countPackedFormatPlaceholders, stripYamlCommentsFromLines } from "./if-format-packing.mjs";
+
 const WORKFLOW_FILE_RE = /^\.github\/workflows\/[^/]+\.ya?ml$/u;
 const ACTION_FILE_RE = /^\.github\/actions\/.+\/action\.ya?ml$/u;
 const LEGACY_GITHUB_JS_RE = /^\.github\/.+\.(?:[cm]?js)$/u;
@@ -375,6 +377,77 @@ export function evaluateWorkflowIfComplexity(files, maxIfOperators = 0) {
     const normalized = normalizePath(file.path);
     if (!isWorkflowOrAction(normalized)) continue;
     scanWorkflowIfLines(normalized, file.content.split(/\r?\n/u), maxIfOperators, findings);
+  }
+  return findings;
+}
+
+function collectIfExpressionValue(lines, index, keyIndent, tail) {
+  const isBlockScalar = BLOCK_SCALAR_INDICATOR_RE.test(tail);
+  const collected = collectBlockScalar(lines, index + 1, keyIndent);
+  if (isBlockScalar) {
+    return { value: collected.blockLines.join(" "), nextIndex: collected.nextIndex };
+  }
+  const rawLines = tail.length > 0 ? [tail, ...collected.blockLines] : collected.blockLines;
+  const nextIndex = collected.blockLines.length > 0 ? collected.nextIndex : index + 1;
+  return { value: stripYamlCommentsFromLines(rawLines).join(" ").trim(), nextIndex };
+}
+
+function scanIfFormatPackingDirective({ normalized, lines, index, ifMatch, severity, findings }) {
+  const { value, nextIndex } = collectIfExpressionValue(
+    lines,
+    index,
+    ifMatch[1]?.length ?? 0,
+    (ifMatch[2] ?? "").trim(),
+  );
+  const packed = countPackedFormatPlaceholders(value);
+  if (packed >= 2) {
+    findings.push({
+      rule: "ban-if-format-packing",
+      severity,
+      file: normalized,
+      line: index + 1,
+      actual: packed,
+      limit: 1,
+      name: "if",
+      message:
+        "if: expression packs multiple conditions into format(...); evaluate compound routing in a typed gate job or step output.",
+    });
+  }
+  return nextIndex - 1;
+}
+
+function scanFileIfFormatPacking(normalized, lines, severity, findings) {
+  let blockIndent = -1;
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i] ?? "";
+    if (!isNonCommentLine(line.trim())) continue;
+    const indent = indentOf(line);
+    if (blockIndent >= 0 && indent > blockIndent) continue;
+    blockIndent = -1;
+    const ifMatch = IF_LINE_RE.exec(line);
+    if (ifMatch) {
+      i = scanIfFormatPackingDirective({
+        normalized,
+        lines,
+        index: i,
+        ifMatch,
+        severity,
+        findings,
+      });
+      continue;
+    }
+    blockIndent = blockScalarIndent(line) ?? -1;
+  }
+}
+
+export function evaluateIfFormatPacking(files, mode = "off") {
+  if (!mode || mode === "off") return [];
+  const severity = resolveSeverity(mode);
+  const findings = [];
+  for (const file of files) {
+    const normalized = normalizePath(file.path);
+    if (!isWorkflowOrAction(normalized)) continue;
+    scanFileIfFormatPacking(normalized, file.content.split(/\r?\n/u), severity, findings);
   }
   return findings;
 }

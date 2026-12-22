@@ -16,6 +16,7 @@
     "cantFailTests",
     "banEnvScripts",
     "maxIfOperators",
+    "banIfFormatPacking",
     "maxWorkflowInputs",
     "maxWorkflowInputsByFile",
     "maxActionInputs",
@@ -45,6 +46,7 @@
     "cantFailTests": { "$ref": "#/$defs/ratchetMode" },
     "banEnvScripts": { "$ref": "#/$defs/ratchetMode" },
     "maxIfOperators": { "type": "integer", "minimum": 0 },
+    "banIfFormatPacking": { "$ref": "#/$defs/ratchetMode" },
     "maxWorkflowInputs": { "type": "integer", "minimum": 0 },
     "maxWorkflowInputsByFile": {
       "type": "object",

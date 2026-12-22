@@ -697,3 +697,205 @@ test("cant-fail scanner scans parenthesized block-bodied JS callbacks while skip
     );
   }
 });
+
+test("ban-if-format-packing flags multi-placeholder format() calls in YAML if: expressions", () => {
+  const workflowContent = `name: Packed If Expressions
+on: pull_request
+jobs:
+  simple:
+    runs-on: ubuntu-24.04
+    if: \${{ format('{0}:{1}', a, b) == 'true:true' }}
+    steps:
+      - if: \${{ contains(format('{0}:{1}', a, b), 'true') }}
+        run: echo ok
+  twelve:
+    runs-on: ubuntu-24.04
+    if: \${{ format('{0}:{1}:{2}:{3}:{4}:{5}:{6}:{7}:{8}:{9}:{10}:{11}', a, b, c, d, e, f, g, h, i, j, k, l) == 'true:true:true:true:true:true:true:true:true:true:true:true' }}
+    steps:
+      - run: echo ok
+  nested:
+    runs-on: ubuntu-24.04
+    if: \${{ contains(',a:b,', format(',{0}:{1},', x, y)) }}
+    steps:
+      - run: echo ok
+  folded:
+    runs-on: ubuntu-24.04
+    if: >-
+      \${{ !cancelled()
+      && format('{0}:{1}',
+        needs.a.result,
+        needs.b.result) == 'success:success' }}
+    steps:
+      - if: '\${{ format(''{0}:{1}'', a, b) == ''x:y'' }}'
+        run: echo ok
+  nested-format:
+    runs-on: ubuntu-24.04
+    if: \${{ format('prefix:{0}', FORMAT('{0}:{1}', x, y)) == 'prefix:a:b' }}
+    steps:
+      - run: echo ok
+`;
+
+  const result = evaluatePolicyRatchets({
+    mode: "enforcing",
+    ratchets: { banIfFormatPacking: "error" },
+    files: [{ path: ".github/workflows/packed.yml", content: workflowContent }],
+  });
+
+  assert.equal(result.ok, false);
+  const packingFindings = result.blockingFindings.filter(
+    (item) => item.rule === "ban-if-format-packing",
+  );
+  assert.equal(packingFindings.length, 7, JSON.stringify(packingFindings));
+  assert.deepEqual(
+    packingFindings.map((item) => item.line).sort((a, b) => a - b),
+    [6, 8, 12, 17, 22, 28, 32],
+  );
+  for (const finding of packingFindings) {
+    assert.equal(
+      finding.message,
+      "if: expression packs multiple conditions into format(...); evaluate compound routing in a typed gate job or step output.",
+    );
+  }
+});
+
+test("ban-if-format-packing allows single-placeholder format(), non-if keys, and respects off/warn/auto modes", () => {
+  const cleanWorkflow = `name: Clean Format Usage
+on: pull_request
+jobs:
+  clean:
+    runs-on: ubuntu-24.04
+    if: \${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && !contains(',a,b,', format(',{0},', needs.a.result)) && format('{{"a":"{0}"}}', x) != '' && format('{{0}}:{0}', x) != '' }}
+    env:
+      PACKED_ENV: \${{ format('{0}:{1}', a, b) }}
+    steps:
+      - if: \${{ inputs.msg == 'format(''{0}:{1}'', a, b)' && inputs.format('{0}:{1}', a, b) == '' }}
+        uses: melodic-software/ci-workflows/.github/actions/sample@main
+        with:
+          options-json: \${{ format('{{"a":"{0}","b":"{1}"}}', x, y) }}
+      - run: |
+          echo "if: \${{ format('{0}:{1}', a, b) }}"
+`;
+
+  const cleanResult = evaluatePolicyRatchets({
+    mode: "enforcing",
+    ratchets: { banIfFormatPacking: "error" },
+    files: [{ path: ".github/workflows/clean.yml", content: cleanWorkflow }],
+  });
+  const cleanPacking = cleanResult.blockingFindings.filter(
+    (item) => item.rule === "ban-if-format-packing",
+  );
+  assert.equal(cleanPacking.length, 0, JSON.stringify(cleanPacking));
+
+  const packedWorkflow = `name: Mode Check
+on: pull_request
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    if: \${{ format('{0}:{1}', a, b) == 'true:true' }}
+    steps:
+      - run: echo ok
+`;
+
+  assert.equal(DEFAULT_RATCHETS.banIfFormatPacking, "off");
+  const offResult = evaluatePolicyRatchets({
+    mode: "enforcing",
+    ratchets: { banIfFormatPacking: "off" },
+    files: [{ path: ".github/workflows/mode.yml", content: packedWorkflow }],
+  });
+  assert.equal(
+    offResult.blockingFindings.filter((item) => item.rule === "ban-if-format-packing").length,
+    0,
+  );
+  assert.equal(
+    offResult.advisoryFindings.filter((item) => item.rule === "ban-if-format-packing").length,
+    0,
+  );
+
+  const warnResult = evaluatePolicyRatchets({
+    mode: "enforcing",
+    ratchets: { banIfFormatPacking: "warn" },
+    files: [{ path: ".github/workflows/mode.yml", content: packedWorkflow }],
+  });
+  assert.equal(
+    warnResult.blockingFindings.filter((item) => item.rule === "ban-if-format-packing").length,
+    0,
+  );
+  assert.equal(
+    warnResult.advisoryFindings.filter((item) => item.rule === "ban-if-format-packing").length,
+    1,
+  );
+
+  const grownWorkflow = packedWorkflow.replace(
+    "format('{0}:{1}', a, b)",
+    "format('{0}:{1}:{2}', a, b, c)",
+  );
+  const autoUnchanged = evaluatePolicyRatchets({
+    mode: "auto",
+    ratchets: { banIfFormatPacking: "error" },
+    baseFiles: [{ path: ".github/workflows/mode.yml", content: packedWorkflow }],
+    files: [{ path: ".github/workflows/mode.yml", content: packedWorkflow }],
+  });
+  assert.equal(
+    autoUnchanged.blockingFindings.filter((item) => item.rule === "ban-if-format-packing").length,
+    0,
+  );
+  assert.equal(
+    autoUnchanged.advisoryFindings.filter((item) => item.rule === "ban-if-format-packing").length,
+    1,
+  );
+
+  const autoRegressed = evaluatePolicyRatchets({
+    mode: "auto",
+    ratchets: { banIfFormatPacking: "error" },
+    baseFiles: [{ path: ".github/workflows/mode.yml", content: packedWorkflow }],
+    files: [{ path: ".github/workflows/mode.yml", content: grownWorkflow }],
+  });
+  assert.equal(
+    autoRegressed.blockingFindings.filter((item) => item.rule === "ban-if-format-packing").length,
+    1,
+  );
+});
+
+test("ban-if-format-packing strips YAML comments outside quotes while preserving hashes inside strings", () => {
+  const workflowContent = `name: Comment Handling
+on: pull_request
+jobs:
+  commented-bypass-single:
+    runs-on: ubuntu-24.04
+    if: '\${{ format(''{0}:{1}'', true, false) == ''true:false'' }}' # routing
+    steps:
+      - run: echo ok
+  commented-bypass-double:
+    runs-on: ubuntu-24.04
+    if: "\${{ contains(x, ' # hash') && format('{0}:{1}', a, b) == 'x:y' }}" # routing
+    steps:
+      - run: echo ok
+  commented-out-plain:
+    runs-on: ubuntu-24.04
+    if: true # Previously format('{0}:{1}', true, false)
+    steps:
+      - if: \${{ contains(x, ' # format(''{0}:{1}'', a, b)') }} # format('{0}:{1}', c, d)
+        run: echo ok
+  multiline-plain-comment:
+    runs-on: ubuntu-24.04
+    if: \${{ a == 'foo'
+      # format('{0}:{1}', a, b)
+      && b == 'bar' }} # trailing format('{0}:{1}', c, d)
+    steps:
+      - run: echo ok
+`;
+
+  const result = evaluatePolicyRatchets({
+    mode: "enforcing",
+    ratchets: { banIfFormatPacking: "error" },
+    files: [{ path: ".github/workflows/comments.yml", content: workflowContent }],
+  });
+
+  assert.equal(result.ok, false);
+  const findings = result.blockingFindings.filter((item) => item.rule === "ban-if-format-packing");
+  assert.deepEqual(
+    findings.map((item) => item.line).sort((a, b) => a - b),
+    [6, 11],
+    JSON.stringify(findings),
+  );
+});
