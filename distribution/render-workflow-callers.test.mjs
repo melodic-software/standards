@@ -391,6 +391,11 @@ test("telemetry-schedule, red-main-recovery, and silent-revert-canary callers co
     ],
   ]) {
     assert.ok(rendered.includes("name: On Red Main Recovery\n"), label);
+    assert.ok(rendered.includes("    branches: [main]\n"), `${label} branches filter`);
+    assert.ok(
+      rendered.includes("          && github.event.workflow_run.event == 'push')) }}"),
+      `${label} push-only workflow_run guard`,
+    );
     assert.ok(
       rendered.includes(
         `    uses: melodic-software/ci-workflows/.github/workflows/recover-red-main.yml@${ref}\n`,

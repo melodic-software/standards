@@ -402,6 +402,7 @@ function renderRedMainRecovery({
 on:
   workflow_run:
     workflows: [PR Require Checks]
+    branches: [main]
     types: [completed]
   workflow_dispatch:
     inputs:
@@ -439,7 +440,7 @@ ${verifyJob}
       && (needs.verify-trigger.outputs.proceed == 'true'
         || (vars.AUTOMATION_LANES_ENABLED == 'true'
           && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
-          && github.event.workflow_run.head_branch == github.event.repository.default_branch)) }}
+          && github.event.workflow_run.event == 'push')) }}
     concurrency:
       group: \${{ github.workflow }}-\${{ github.event.repository.default_branch }}
       cancel-in-progress: false

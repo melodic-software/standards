@@ -18,6 +18,6 @@ Sync-managed thin callers (`.github/workflows/on-red-main-recovery.yml`) rendere
 
 ## Contract
 
-- Triggers on `workflow_run` (`workflows: [PR Require Checks]`, `types: [completed]`) and `workflow_dispatch` (`run-id`, `head-sha`, `workflow-name`, `close-cleared`).
-- Gates `workflow_dispatch` through `verify-trigger.yml` on the default branch and gates `workflow_run` on `AUTOMATION_LANES_ENABLED`, `AUTOMATION_LANES_REPO_ENABLED`, and `head_branch == default_branch`.
+- Triggers on `workflow_run` (`workflows: [PR Require Checks]`, `branches: [main]`, `types: [completed]`) and `workflow_dispatch` (`run-id`, `head-sha`, `workflow-name`, `close-cleared`).
+- Gates `workflow_dispatch` through `verify-trigger.yml` on the default branch and gates `workflow_run` on `AUTOMATION_LANES_ENABLED`, `AUTOMATION_LANES_REPO_ENABLED`, and `github.event.workflow_run.event == 'push'` so external fork pull requests and feature branches never invoke `recover-red-main.yml`.
 - Zero LLM secrets (`allowedSecrets: {}`); uses exact caller permissions (`actions: read`, `checks: read`, `contents: read`, `id-token: write`, `issues: write`, `pull-requests: write`) and broker OIDC variables for signed revert PRs and demotion issue tracking.
