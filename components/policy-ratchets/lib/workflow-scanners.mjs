@@ -726,10 +726,8 @@ function findBlockEnd(lines, startIndex, parentIndent) {
 }
 
 function advanceNestedBlock(subLine, subIndent, nestedBlockIndent) {
-  if (nestedBlockIndent >= 0) {
-    return subIndent > nestedBlockIndent
-      ? { skip: true, nestedBlockIndent }
-      : { skip: false, nestedBlockIndent: -1 };
+  if (nestedBlockIndent >= 0 && subIndent > nestedBlockIndent) {
+    return { skip: true, nestedBlockIndent };
   }
   const nextBlock = blockScalarIndent(subLine);
   return { skip: false, nestedBlockIndent: nextBlock === null ? -1 : nextBlock };
@@ -756,33 +754,42 @@ function inspectJobProps(lines, startIndex, endIndex, jobIndent) {
   return { hasUses, hasTimeout };
 }
 
+function tryParseJobAtLine(lines, index, indent, state, jobs) {
+  const trimmed = (lines[index] ?? "").trim();
+  if (state.jobIndent < 0) state.jobIndent = indent;
+  const jobMatch =
+    indent === state.jobIndent ? /^([A-Za-z0-9_-]+)\s*:\s*(?:#.*)?$/u.exec(trimmed) : null;
+  if (!jobMatch) return index;
+  const endIndex = findBlockEnd(lines, index + 1, indent);
+  jobs.push({
+    name: jobMatch[1] ?? "job",
+    line: index + 1,
+    ...inspectJobProps(lines, index + 1, endIndex, indent),
+  });
+  return endIndex - 1;
+}
+
 function collectJobsInWorkflow(content) {
   const lines = content.split(/\r?\n/u);
   const jobs = [];
   let inJobs = false;
-  let jobIndent = -1;
+  const state = { jobIndent: -1, blockIndent: -1 };
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i] ?? "";
     const trimmed = line.trim();
     if (!isNonCommentLine(trimmed)) continue;
     const indent = indentOf(line);
+    const blockState = advanceNestedBlock(line, indent, state.blockIndent);
+    if (blockState.skip) continue;
+    state.blockIndent = blockState.nestedBlockIndent;
     if (indent === 0) {
       inJobs = /^jobs\s*:\s*(?:#.*)?$/u.test(trimmed);
-      jobIndent = -1;
+      state.jobIndent = -1;
       continue;
     }
     if (!inJobs) continue;
-    if (jobIndent < 0) jobIndent = indent;
-    const jobMatch =
-      indent === jobIndent ? /^([A-Za-z0-9_-]+)\s*:\s*(?:#.*)?$/u.exec(trimmed) : null;
-    if (!jobMatch) continue;
-    const endIndex = findBlockEnd(lines, i + 1, indent);
-    jobs.push({
-      name: jobMatch[1] ?? "job",
-      line: i + 1,
-      ...inspectJobProps(lines, i + 1, endIndex, indent),
-    });
-    i = endIndex - 1;
+    state.blockIndent = -1;
+    i = tryParseJobAtLine(lines, i, indent, state, jobs);
   }
   return jobs;
 }

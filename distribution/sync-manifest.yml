@@ -104,6 +104,27 @@ components:
   path-detection:
     files:
       components/path-detection/machine-path-patterns.sh: tools/shared/path-detection/machine-path-patterns.sh
+  policy-ratchets-engine:
+    requires:
+      - policy-ratchets-schema
+    files:
+      components/bidi-unicode/check-bidi-unicode.mjs: packages/automation-core/src/capabilities/repository-checks/standards/components/bidi-unicode/check-bidi-unicode.mjs
+      components/policy-ratchets/check-policy-ratchets.mjs: packages/automation-core/src/capabilities/repository-checks/standards/components/policy-ratchets/check-policy-ratchets.mjs
+      components/policy-ratchets/lib/cant-fail-configs.mjs: packages/automation-core/src/capabilities/repository-checks/standards/components/policy-ratchets/lib/cant-fail-configs.mjs
+      components/policy-ratchets/lib/cant-fail-csharp-mask.mjs: packages/automation-core/src/capabilities/repository-checks/standards/components/policy-ratchets/lib/cant-fail-csharp-mask.mjs
+      components/policy-ratchets/lib/cant-fail-csharp-scope.mjs: packages/automation-core/src/capabilities/repository-checks/standards/components/policy-ratchets/lib/cant-fail-csharp-scope.mjs
+      components/policy-ratchets/lib/cant-fail-csharp.mjs: packages/automation-core/src/capabilities/repository-checks/standards/components/policy-ratchets/lib/cant-fail-csharp.mjs
+      components/policy-ratchets/lib/cant-fail-extractors.mjs: packages/automation-core/src/capabilities/repository-checks/standards/components/policy-ratchets/lib/cant-fail-extractors.mjs
+      components/policy-ratchets/lib/cant-fail-js-scope.mjs: packages/automation-core/src/capabilities/repository-checks/standards/components/policy-ratchets/lib/cant-fail-js-scope.mjs
+      components/policy-ratchets/lib/cant-fail-profiles.mjs: packages/automation-core/src/capabilities/repository-checks/standards/components/policy-ratchets/lib/cant-fail-profiles.mjs
+      components/policy-ratchets/lib/cant-fail-python.mjs: packages/automation-core/src/capabilities/repository-checks/standards/components/policy-ratchets/lib/cant-fail-python.mjs
+      components/policy-ratchets/lib/cant-fail-scanners.mjs: packages/automation-core/src/capabilities/repository-checks/standards/components/policy-ratchets/lib/cant-fail-scanners.mjs
+      components/policy-ratchets/lib/code-scanners.mjs: packages/automation-core/src/capabilities/repository-checks/standards/components/policy-ratchets/lib/code-scanners.mjs
+      components/policy-ratchets/lib/defaults.mjs: packages/automation-core/src/capabilities/repository-checks/standards/components/policy-ratchets/lib/defaults.mjs
+      components/policy-ratchets/lib/evaluator.mjs: packages/automation-core/src/capabilities/repository-checks/standards/components/policy-ratchets/lib/evaluator.mjs
+      components/policy-ratchets/lib/if-format-packing.mjs: packages/automation-core/src/capabilities/repository-checks/standards/components/policy-ratchets/lib/if-format-packing.mjs
+      components/policy-ratchets/lib/workflow-scanners.mjs: packages/automation-core/src/capabilities/repository-checks/standards/components/policy-ratchets/lib/workflow-scanners.mjs
+      components/policy-ratchets/policy.json: packages/automation-core/src/capabilities/repository-checks/standards/components/policy-ratchets/policy.json
   policy-ratchets-schema:
     files:
       components/policy-ratchets/ratchet-overrides.schema.json: schemas/v1/ratchet-overrides.schema.json
@@ -198,6 +219,7 @@ targets:
       - model-routing-ts
       - node-runtime
       - path-detection
+      - policy-ratchets-engine
       - policy-ratchets-schema
       - psscriptanalyzer
       - repository-text

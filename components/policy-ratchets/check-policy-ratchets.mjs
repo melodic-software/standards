@@ -7,9 +7,23 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 
 import { decodeBidiCandidateBytes, isBinaryPath, isKnownTextPath } from "./lib/code-scanners.mjs";
-import { DEFAULT_RATCHETS, evaluatePolicyRatchets, mergeEvaluations } from "./lib/evaluator.mjs";
+import {
+  DEFAULT_RATCHETS,
+  evaluatePolicyRatchets,
+  mergeEvaluations,
+  resolvePolicyRatchetSettings,
+  strictestMode,
+  strictestResult,
+} from "./lib/evaluator.mjs";
 
-export { DEFAULT_RATCHETS, evaluatePolicyRatchets, mergeEvaluations };
+export {
+  DEFAULT_RATCHETS,
+  evaluatePolicyRatchets,
+  mergeEvaluations,
+  resolvePolicyRatchetSettings,
+  strictestMode,
+  strictestResult,
+};
 
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
 const SKIP_PATH_PATTERN = /(?:^|\/)(?:node_modules|vendor|fixtures|testdata|__snapshots__)\//u;

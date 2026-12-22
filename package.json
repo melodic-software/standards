@@ -60,7 +60,7 @@
     "test:max-file-lines": "node --test components/max-file-lines/check-max-file-lines.test.mjs",
     "test:model-routing": "node --test components/model-routing/catalog.test.mjs",
     "test:no-magic-ids": "node --test components/no-magic-ids/check-no-magic-ids.test.mjs",
-    "test:policy-ratchets": "node --test components/policy-ratchets/check-policy-ratchets.test.mjs",
+    "test:policy-ratchets": "node --test \"components/policy-ratchets/*.test.mjs\"",
     "test:pr-convention-lockstep": "node --test \"components/pr-convention-policy/lockstep-*.test.mjs\"",
     "test:pr-convention-policy": "node --test components/pr-convention-policy/pr-convention-policy.test.mjs",
     "test:repo-contracts": "node --test harness/contracts/check-repo-contracts.test.mjs",
