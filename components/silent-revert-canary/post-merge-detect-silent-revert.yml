@@ -20,7 +20,7 @@ jobs:
     cache-mode: none
     permissions:
       contents: read
-    uses: melodic-software/ci-workflows/.github/workflows/post-merge-detect-silent-revert.yml@stable
+    uses: melodic-software/ci-workflows/.github/workflows/post-merge-detect-silent-revert.yml@main
     with:
       runner: ubuntu-24.04
       event-before: ${{ github.event.before }}

@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT = path.join(HERE, "..");
 
-export const DEFAULT_CI_WORKFLOWS_REF = "stable";
+export const DEFAULT_CI_WORKFLOWS_REF = "main";
 export const CANARY_CI_WORKFLOWS_REF = "main";
 
 const CI_WORKFLOWS_REPO = "melodic-software/ci-workflows";

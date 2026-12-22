@@ -1,6 +1,6 @@
 # PR check contract callers
 
-Sync-managed thin callers for `melodic-software/ci-workflows`'s `.github/actions/pr-require-checks/check-pr-contract` action, enforcing pull-request title, body, draft, and hold-label conventions across repositories. Non-canary consumers track `@stable`; canary repositories (`claude-code-plugins`, `pr-pipeline-sandbox`) and `standards`'s local caller track `@main`.
+Sync-managed thin callers for `melodic-software/ci-workflows`'s `.github/actions/pr-require-checks/check-pr-contract` action, enforcing pull-request title, body, draft, and hold-label conventions across repositories. Non-canary consumers track `@main`; canary repositories (`claude-code-plugins`, `pr-pipeline-sandbox`) and `standards`'s local caller track `@main`.
 
 ## Ownership and delivery
 
@@ -8,9 +8,9 @@ Four files rendered from one parameterized template in [`distribution/render-wor
 
 | Manifest component | Source | Effective destination | `runs-on` | Ref |
 | --- | --- | --- | --- | --- |
-| `pr-check-contract-caller` | `pr-check-contract.yml` | `.github/workflows/pr-check-contract.yml` | `ubuntu-slim` | `@stable` |
+| `pr-check-contract-caller` | `pr-check-contract.yml` | `.github/workflows/pr-check-contract.yml` | `ubuntu-slim` | `@main` |
 | `pr-check-contract-canary-caller` | `pr-check-contract-canary.yml` | `.github/workflows/pr-check-contract.yml` (via `dest-overrides`) | `ubuntu-slim` | `@main` |
-| `pr-check-contract-fleet-caller` | `pr-check-contract-fleet.yml` | `.github/workflows/pr-check-contract.yml` (via `dest-overrides`) | `melodic-ubuntu-24.04-x64` | `@stable` |
+| `pr-check-contract-fleet-caller` | `pr-check-contract-fleet.yml` | `.github/workflows/pr-check-contract.yml` (via `dest-overrides`) | `melodic-ubuntu-24.04-x64` | `@main` |
 | *(repo-local)* | `.github/workflows/pr-check-contract.yml` | `melodic-software/standards` | `ubuntu-slim` | `@main` |
 
 - `melodic-software/standards` renders its own `.github/workflows/pr-check-contract.yml` from the same template pinned to `@main`.
