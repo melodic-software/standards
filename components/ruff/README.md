@@ -6,7 +6,7 @@ path exactly once, while this component owns its documentation and contract
 tests.
 
 Ruff owns lint, formatting, imports, modernization, security heuristics, and
-unused-symbol findings. Pyright separately owns type correctness. The shared
+unused-symbol findings. [ty](../ty/README.md) separately owns type correctness. The shared
 policy omits `target-version`, allowing each repository's Python floor to drive
 syntax modernization. A consumer must declare that floor in the root
 `pyproject.toml` `project.requires-python` field; Ruff's

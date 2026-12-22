@@ -10,4 +10,5 @@ only the component documentation, not duplicate copies.
 
 EditorConfig validation is a separate capability in
 [`editorconfig-checker`](../editorconfig-checker/). Git index normalization is
-enforced by the reusable `eol-renormalize` action in `ci-workflows`.
+enforced by the `check-line-endings` action in `ci-workflows`
+(`eol-renormalize` in `run-checks.yml`).

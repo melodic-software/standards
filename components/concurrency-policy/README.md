@@ -1,10 +1,11 @@
 # Workflow concurrency policy
 
-Read-only YAML analyzer ensuring every pull-request-triggered workflow (`pull_request` or `pull_request_target`) declares an approved top-level `concurrency` block so superseding pushes cancel stale runs without canceling `push`/`schedule` runs. Distributed to `.github/standards/concurrency-policy/` with [`concurrency-policy.schema.json`](concurrency-policy.schema.json); security boundaries live in [`THREAT-MODEL.md`](THREAT-MODEL.md).
+Read-only YAML analyzer ensuring every pull-request-triggered workflow (`pull_request` or `pull_request_target`) declares an approved top-level `concurrency` block so superseding pushes cancel stale runs without canceling `push`/`schedule` runs. Not synced: consumers run it from a checkout of `standards` (`STANDARDS_PATH`). Exceptions follow [`concurrency-policy.schema.json`](concurrency-policy.schema.json); security boundaries live in [`THREAT-MODEL.md`](THREAT-MODEL.md).
 
 ```sh
-npm ci --prefix .github/standards/concurrency-policy
-node .github/standards/concurrency-policy/concurrency-policy.mjs --root .
+npm ci --prefix "$STANDARDS_PATH/components/runner-policy"
+npm ci --prefix "$STANDARDS_PATH/components/concurrency-policy"
+node "$STANDARDS_PATH/components/concurrency-policy/concurrency-policy.mjs" --root .
 ```
 
 ## Accepted `concurrency` forms
@@ -51,7 +52,7 @@ Applies to pull-request-triggered workflows only (reusable `workflow_call` and n
 - `concurrency-missing`: no top-level `concurrency` block.
 - `concurrency-group-drift`: `group` is neither the canonical nor branched form, or uses an unapproved fallback.
 - `concurrency-group-fallback` (`info`, non-blocking): reports group form and fallback term.
-- `concurrency-cancel-missing`: `cancel-in-progress` is neither `true`, explicit `false` on a required-check workflow (`pr-check-contract.yml` / `pr-require-checks.yml`), nor the exact legacy contract-only expression.
+- `concurrency-cancel-missing`: `cancel-in-progress` is neither `true`, explicit `false` on a required-check workflow, nor the exact legacy contract-only expression.
 - `concurrency-malformed`: `concurrency` is not a string or mapping.
 - `concurrency-extra-keys`: block carries keys other than `group` and `cancel-in-progress`.
 

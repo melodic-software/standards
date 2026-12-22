@@ -4,11 +4,13 @@ Audit policy for [zizmor](https://docs.zizmor.sh/), the GitHub Actions
 security linter. The policy is the root-canonical
 [`.github/zizmor.yaml`](../../.github/zizmor.yaml), which is also this
 repository's own live config; the sync does not copy it into other
-repositories. It sets two rules:
+repositories. It sets four rules:
 
 - `dependabot-cooldown` accepts a 3-day `cooldown.default-days`, the org floor
   in [dependabot-policy](../dependabot-policy/README.md) (`cooldownMinimumDays`),
   below zizmor's default of 7.
+- `undocumented-permissions` is disabled.
+- `concurrency-limits` ignores `on-pull-request-review.yml`.
 - `unpinned-uses` lets first-party and official-vendor refs float on a branch
   or tag (`ref-pin`) and keeps every other ref SHA-pinned (`hash-pin`, zizmor's
   default), moved by Dependabot under the cooldown above. The `ref-pin` owners
@@ -19,7 +21,7 @@ repositories. It sets two rules:
   pin also satisfies `ref-pin`. First-party refs use `@main` and vendor refs
   the vendor's major tag (owner decision).
 
-Both rules only relax zizmor's defaults, so reading this file cannot add a
+These rules only relax zizmor's defaults, so reading this file cannot add a
 finding to a repository.
 
 `zizmor` recognizes `.github/workflows/actions.lock`
@@ -48,13 +50,13 @@ none of its own. zizmor loads only one config file when `--config` is passed
 | --- | --- | --- |
 | Default | nothing | this file |
 | Extension | `# zizmor: ignore[<audit>] <reason>` comments on the flagged lines ([ignoring results](https://docs.zizmor.sh/usage/#ignoring-results)); CI rejects an ignore without a reason ([rule](https://github.com/melodic-software/ci-workflows/blob/main/README.md#actions), the `zizmor` action) | this file, minus those findings; the only way to ignore a composite-action finding |
-| Complete override | its own `.github/zizmor.yml` (or `.yaml`, or root `zizmor.yml`/`.yaml`) | that file alone, so it restates both blocks above; on a pull request the reusable reads it from the base commit |
+| Overlay | a `.github/zizmor.yaml` (or `.yml`, or root `zizmor.yaml`/`.yml`) that sets only `ignore` lists under `dangerous-triggers` or `github-app` | this file plus those ignores, merged by [`merge-config.mjs`](merge-config.mjs) before zizmor runs; on a pull request the reusable reads it from the base commit |
+| Complete override | the same file, declaring `unpinned-uses` or `dependabot-cooldown` | in the reusable, that file alone, so it restates every block above; with a `.github/zizmor-local.yaml` overlay beside it, this file plus that overlay instead; on a pull request the reusable reads it from the base commit |
 
-A partial override (changing one rule while inheriting the rest) has no
-native mechanism; today it is a complete override.
+Any other single-rule change still needs a complete override.
 
-A local check-cmd matches CI by passing `--config` with this file from the
-standards checkout (`STANDARDS_DIR`, else
+The local check-cmd takes this file from the standards checkout
+(`STANDARDS_DIR`, else
 `<ghq root>/github.com/melodic-software/standards`). Without `--config`, zizmor
 finds no config in a repository that keeps no copy and audits under its own
 defaults, which flag every first-party `@main` ref.
@@ -69,28 +71,33 @@ and re-runs the online-only audits (`impostor-commit`,
 `known-vulnerable-actions`, `ref-confusion`) on a pull request that merged
 while the GitHub API was out.
 
-One `Audit` job per repository clones it at depth 1 with only the root files
-and `.github`; a private repository is cloned with an App token scoped to it
-alone. The `ci-workflows`
-[`zizmor` action](https://github.com/melodic-software/ci-workflows/tree/main/.github/actions/zizmor)
-then audits the root `action.yml` and `.github`, whichever holds an input,
-under this file with the online audits on, the
-job's own `github.token`, and `degraded-fails`, so an API outage fails the job
-instead of passing it offline. [`sweep.sh`](sweep.sh) runs the action's
-verified binary (`ZIZMOR`) offline over the same checkout with ignore comments
-disabled, keeping only `unpinned-uses` findings, one `UNPINNED:` line per ref.
-Composite actions outside `.github` and the repository root are not read.
-Private repositories outside the standards-sync App installation are visible
-to neither token. `sweep.test.sh` covers the script.
+A scheduled run skips each repository that passed at its current head. A manual
+dispatch, a Sunday (UTC) run, and the first run after `.github/zizmor.yaml`,
+`sweep.sh` or `merge-config.mjs` changes audit all of them. The selected repositories run in at most
+two public and two private `Audit` batches; a private batch clones with an App
+token scoped to its own repositories. Each clone has depth 1 with only the root
+files and `.github`.
 
-When either check finds something in a repository, or zizmor runs degraded
-(the action's `result` output is `degraded`), the `File Issues` job runs
+The `ci-workflows`
+[`zizmor` action](https://github.com/melodic-software/ci-workflows/tree/main/.github/actions/zizmor)
+installs the verified binary, and
+[`audit-fleet.ts`](../../.github/capabilities/fleet-audit/audit-fleet.ts) runs
+it, with the online audits on and the job's own `github.token`, over the root
+`action.yml` and `.github`, whichever holds an input. The config is this file
+merged with the `dangerous-triggers` and `github-app` ignores the repository
+declares. [`sweep.sh`](sweep.sh) runs the same binary (`ZIZMOR`) offline over
+the same checkout with ignore comments disabled, keeping only `unpinned-uses`
+findings, one `UNPINNED:` line per ref. Composite actions outside `.github` and
+the repository root are not read. Private repositories outside the
+standards-sync App installation are visible to neither token. `sweep.test.sh`
+covers the script.
+
+When either check fails for a repository, the `File Issues` job runs
 [`file-issues.sh`](file-issues.sh) to open
 one issue in that repository, or reopen and update the one it opened before
 (found by its leading hidden body marker), linking the failing job. Its App
-token holds `issues: write` on the flagged repositories only. A clone, token,
-or tool error (`result` is `error`, or `sweep.sh` exits 2)
-fails the run without an issue, and a flagged repository outside the App
+token holds `issues: write` on the flagged repositories only. A clone or token
+error fails the run without an issue, and a flagged repository outside the App
 installation gets an error line instead.
 
 ## Verification

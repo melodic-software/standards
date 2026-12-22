@@ -29,15 +29,15 @@ Place `literal-ban: allow <rule-id> <reason>` on or directly above a line to jus
 
 ## Admission evidence
 
-- **Live consumer:** `melodic-software/standards` (enforced blocking in `.github/workflows/pr-require-checks.yml` `check-policies` via `npm run test:literal-ban-policy` and `npm run lint:literal-ban-policy`) and `melodic-software/ci-workflows` (`run-checks.yml` gate).
+- **Live consumer:** `melodic-software/standards` (enforced blocking in `.github/workflows/pr-require-checks.yml` `check-policies` via `npm run test:literal-ban-policy` and `npm run lint:literal-ban-policy`).
 - **Owner and outcome:** Owned by `melodic-software/standards`. Eliminates recurring LLM review findings on 12 deterministic org-policy bans by failing fast with the owning API or command fix. Rollback removes the directory and the `package.json` / CI entries.
-- **Delivery boundary:** Org-policy JSON catalog and zero-dependency Node ESM runner owned in `standards`; reusable CI execution wraps it from `ci-workflows`; agnostic audit tooling stays in `claude-code-plugins`.
+- **Delivery boundary:** Org-policy JSON catalog and zero-dependency Node ESM runner owned in `standards`; agnostic audit tooling stays in `claude-code-plugins`.
 - **Alternatives and overlap:** Covers org-specific operational literals (`actions/cache@v[1-5]`, `gh actions-lock` without `--no-narrow`, `gh label create`, `eval: run`, `_No response_`, numeric switch values) that generic linters (`actionlint`, `shellcheck`, `biome`) do not know.
-- **Operational fit:** Exercised against `melodic-software/standards` (9 matching files, under 50 ms, read-only, zero network calls): 0 findings and 0 false positives.
+- **Operational fit:** Exercised against `melodic-software/standards` (read-only, zero network calls): 0 findings and 0 false positives.
 - **Upstream health & legal/security fit:** First-party Node standard-library script with zero third-party dependencies.
 - **Update path:** Maintained in-repo; no external dependency root.
 - **Verification:** `check-literal-bans.test.mjs` validates all 12 rules in `policy.json`, exercises a negative fixture firing all 12 rules, and verifies rule-scoped inline allow comments.
 
 ## Enforcement rollout
 
-Begins **blocking** on `melodic-software/standards` immediately because live observation proved 0 findings and 0 false positives across the full repository.
+Begins **blocking** on `melodic-software/standards` immediately, on the operational-fit evidence above.
