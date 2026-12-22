@@ -205,7 +205,6 @@
         "config",
         "working-directory",
         "go-version-file",
-        "comment-lint",
         "runner",
         "windows-runner",
         "options-json"
