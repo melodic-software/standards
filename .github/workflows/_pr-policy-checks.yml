@@ -57,10 +57,7 @@ jobs:
       - parallel:
           - name: Validate automation configuration schema
             if: ${{ !cancelled() }}
-            uses: melodic-software/ci-workflows/.github/actions/check-jsonschema@main
-            with:
-              files: automation.json
-              schemafile: https://raw.githubusercontent.com/melodic-software/ci-workflows/main/schemas/v1/automation.schema.json
+            run: node .github/capabilities/ci-tools/run-policies.ts validate-automation-schema
           - name: Run policy test and lint suites
             if: ${{ !cancelled() }}
             env:

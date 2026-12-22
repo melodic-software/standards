@@ -17,7 +17,13 @@
     "languages": ["shell", "javascript", "markdown", "yaml"],
     "affectedTestCommand": "npm run test:repo-contracts && npm run lint:repo-contracts && npm run lint:context-budget && npm run lint:md",
     "staticAnalysis": {
-      "mode": "enforcing"
+      "mode": "enforcing",
+      "tools": {
+        "osv-scanner": {
+          "enabled": true,
+          "mode": "auto"
+        }
+      }
     },
     "runChecks": {
       "typos": false,
@@ -40,7 +46,7 @@
       "maxFileLines": false,
       "policyRatchets": true,
       "osvScanner": true,
-      "osvScannerMode": "enforcing",
+      "osvScannerMode": "auto",
       "biome": false,
       "ruff": false,
       "golangci": false,

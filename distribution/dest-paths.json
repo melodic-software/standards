@@ -65,7 +65,8 @@
       "PSScriptAnalyzerSettings.psd1",
       "docs/conventions/comment-policy.org.yaml",
       "docs/conventions/source-control/commit-convention.yml",
-      "packages/automation-core/src/shared/configuration/catalog-data.ts"
+      "packages/automation-core/src/shared/configuration/catalog-data.ts",
+      "schemas/v1/ratchet-overrides.schema.json"
     ],
     "melodic-software/claude-code-account-rotation": [
       ".editorconfig",

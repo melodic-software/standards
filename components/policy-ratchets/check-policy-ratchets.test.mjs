@@ -46,6 +46,51 @@ test("policy.json validates against policy.schema.json", () => {
   assert.equal(validate(DEFAULT_RATCHETS), true, ajv.errorsText(validate.errors));
 });
 
+test("ratchet-overrides.schema.json has 1:1 key parity with policy.schema.json and enforces bounds", () => {
+  const policySchema = JSON.parse(fs.readFileSync(path.join(HERE, "policy.schema.json"), "utf8"));
+  const overridesSchema = JSON.parse(
+    fs.readFileSync(path.join(HERE, "ratchet-overrides.schema.json"), "utf8"),
+  );
+
+  const policyKeys = Object.keys(policySchema.properties)
+    .filter((key) => key !== "$schema" && key !== "schemaVersion")
+    .sort((a, b) => a.localeCompare(b));
+  const overrideKeys = Object.keys(overridesSchema.properties).sort((a, b) => a.localeCompare(b));
+  assert.deepEqual(
+    overrideKeys,
+    policyKeys,
+    "ratchet-overrides.schema.json must expose the exact ratchet key set of policy.schema.json",
+  );
+  assert.equal(overridesSchema.additionalProperties, false);
+
+  const ajv = new Ajv2020({ strict: true, validateFormats: false });
+  const validate = ajv.compile(overridesSchema);
+
+  const { $schema: _schema, schemaVersion: _version, ...defaultOverrides } = DEFAULT_RATCHETS;
+  assert.equal(validate(defaultOverrides), true, ajv.errorsText(validate.errors));
+  assert.equal(validate({}), true, ajv.errorsText(validate.errors));
+  assert.equal(
+    validate({
+      banIfFormatPacking: true,
+      requireShaPins: false,
+      contextBudgets: {
+        "AGENTS.md": { maxBytes: 4096, maxLines: 80 },
+      },
+      maxWorkflowInputsByFile: {
+        ".github/workflows/pr-check.yml": 10,
+      },
+    }),
+    true,
+    ajv.errorsText(validate.errors),
+  );
+
+  assert.equal(validate({ unknownRatchet: "error" }), false);
+  assert.equal(validate({ contextBudgets: { "AGENTS.md": {} } }), false);
+  assert.equal(validate({ contextBudgets: { "AGENTS.md": { unknown: 1 } } }), false);
+  assert.equal(validate({ maxInlineRunLines: 0 }), false);
+  assert.equal(validate({ maxWorkflowInputsByFile: { "not-a-workflow.yml": 5 } }), false);
+});
+
 test("evaluates workflow structural, code, cant-fail, and exact context-budget rules", () => {
   const workflowContent = `name: Sample
 # forbidden comment

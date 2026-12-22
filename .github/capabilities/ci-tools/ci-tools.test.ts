@@ -8,6 +8,11 @@ import { parse as parseYaml } from "yaml";
 
 import { normalizeArch, resolveToolSpec, SUPPORTED_ARCHES, TOOL_SPECS } from "./install-tool.ts";
 import { runCommandsParallel } from "./run-policies.ts";
+import {
+  fetchRemoteAutomationSchema,
+  validateAutomationDocument,
+  validateRepoAutomationSchema,
+} from "./validate-automation-schema.ts";
 
 test("resolveToolSpec returns verified pinned SHA-256 specs for both x64 and arm64", () => {
   assert.deepEqual(SUPPORTED_ARCHES, ["x64", "arm64"]);
@@ -152,4 +157,147 @@ test("runCommandsParallel preserves order and reports passing and failing tasks 
       { label: "third", status: 0, output: "ok-3" },
     ],
   );
+});
+
+test("validateAutomationDocument accepts a newly added local ratchet key before ci-workflows syncs while rejecting unknown keys", () => {
+  const staleRemoteInlineSchema = {
+    $schema: "https://json-schema.org/draft/2020-12/schema",
+    $id: "https://raw.githubusercontent.com/melodic-software/ci-workflows/main/schemas/v1/automation.schema.json",
+    type: "object",
+    additionalProperties: false,
+    required: ["schemaVersion"],
+    properties: {
+      schemaVersion: { const: 1 },
+      checks: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          ratchets: {
+            type: "object",
+            additionalProperties: false,
+            properties: {
+              mode: { enum: ["auto", "enforcing", "advisory"] },
+            },
+          },
+        },
+      },
+    },
+  };
+
+  const remoteRefSchema = structuredClone(staleRemoteInlineSchema);
+  remoteRefSchema.properties.checks.properties.ratchets = {
+    $ref: "./ratchet-overrides.schema.json",
+  } as unknown as typeof remoteRefSchema.properties.checks.properties.ratchets;
+
+  const localRatchetSchema = {
+    $schema: "https://json-schema.org/draft/2020-12/schema",
+    $id: "https://standards.melodic.software/policy-ratchets/ratchet-overrides.schema.json",
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      mode: { enum: ["auto", "enforcing", "advisory"] },
+      brandNewRatchet: { $ref: "#/$defs/ratchetToggle" },
+    },
+    $defs: {
+      ratchetToggle: { enum: ["off", "warn", "error", true, false] },
+    },
+  };
+
+  const docWithNewRatchet = {
+    schemaVersion: 1,
+    checks: {
+      ratchets: {
+        mode: "enforcing",
+        brandNewRatchet: "error",
+      },
+    },
+  };
+
+  for (const remoteSchema of [staleRemoteInlineSchema, remoteRefSchema]) {
+    const valid = validateAutomationDocument({
+      automationDoc: docWithNewRatchet,
+      remoteSchema,
+      localRatchetSchema,
+    });
+    assert.equal(valid.ok, true, valid.errors.join("; "));
+    assert.deepEqual(valid.errors, []);
+
+    const bogusRatchet = validateAutomationDocument({
+      automationDoc: {
+        schemaVersion: 1,
+        checks: {
+          ratchets: {
+            mode: "enforcing",
+            bogusUnknownRatchet: "error",
+          },
+        },
+      },
+      remoteSchema,
+      localRatchetSchema,
+    });
+    assert.equal(bogusRatchet.ok, false);
+    assert.ok(
+      bogusRatchet.errors.some((e) => e.includes("bogusUnknownRatchet")),
+      bogusRatchet.errors.join("; "),
+    );
+
+    const bogusTopLevel = validateAutomationDocument({
+      automationDoc: {
+        schemaVersion: 1,
+        unknownTopLevel: true,
+      },
+      remoteSchema,
+      localRatchetSchema,
+    });
+    assert.equal(bogusTopLevel.ok, false);
+    assert.ok(
+      bogusTopLevel.errors.some((e) => e.includes("unknownTopLevel")),
+      bogusTopLevel.errors.join("; "),
+    );
+  }
+});
+
+test("validateRepoAutomationSchema and fetchRemoteAutomationSchema fail closed on malformed or missing remote schema", async () => {
+  const repoRoot = path.resolve(import.meta.dirname, "../../..");
+
+  const missingRatchetsSchema = {
+    $schema: "https://json-schema.org/draft/2020-12/schema",
+    type: "object",
+    properties: { checks: { type: "object", properties: {} } },
+  };
+  await assert.rejects(
+    validateRepoAutomationSchema({ rootDir: repoRoot, remoteSchema: missingRatchetsSchema }),
+    /missing properties\.checks\.properties\.ratchets/u,
+  );
+
+  let attempts = 0;
+  const flakyFetch = (async () => {
+    attempts += 1;
+    if (attempts === 1) {
+      return new Response("upstream error", { status: 503 });
+    }
+    return new Response(JSON.stringify({ type: "object" }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  }) as typeof fetch;
+
+  const fetched = await fetchRemoteAutomationSchema(
+    "https://example.test/schema.json",
+    flakyFetch,
+    0,
+  );
+  assert.equal(attempts, 2);
+  assert.deepEqual(fetched, { type: "object" });
+
+  let notFoundAttempts = 0;
+  const notFoundFetch = (async () => {
+    notFoundAttempts += 1;
+    return new Response("not found", { status: 404 });
+  }) as typeof fetch;
+  await assert.rejects(
+    fetchRemoteAutomationSchema("https://example.test/missing.json", notFoundFetch, 0),
+    /HTTP 404/u,
+  );
+  assert.equal(notFoundAttempts, 1);
 });
