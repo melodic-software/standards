@@ -151,15 +151,33 @@ export function createTestHarness(test) {
     });
   }
 
-  async function consumerCarrying({ body, visibility, selfHostedCi }) {
+  async function consumerCarrying({
+    body,
+    visibility,
+    selfHostedCi,
+    filename = "caller.yml",
+    exceptions = {},
+    localRoutingGrants,
+  }) {
     const root = await mkdtemp(path.join(tmpdir(), "workflow-caller-"));
     temporaryRoots.push(root);
     await mkdir(path.join(root, ".github", "workflows"), { recursive: true });
     await writeFile(
       path.join(root, ".github", "runner-policy.json"),
-      `${JSON.stringify({ schemaVersion: 1, repositoryOwner: "melodic-software", visibility, selfHostedCi, exceptions: {} }, null, 2)}\n`,
+      `${JSON.stringify(
+        {
+          schemaVersion: 1,
+          repositoryOwner: "melodic-software",
+          visibility,
+          selfHostedCi,
+          exceptions,
+          ...(localRoutingGrants ? { localRoutingGrants } : {}),
+        },
+        null,
+        2,
+      )}\n`,
     );
-    await writeFile(path.join(root, ".github", "workflows", "caller.yml"), body);
+    await writeFile(path.join(root, ".github", "workflows", filename), body);
     return root;
   }
 

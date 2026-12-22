@@ -6,49 +6,46 @@ import { test } from "node:test";
 
 import { CALLER_SPECS, diffCallers, ROOT, renderAllCallers } from "./render-workflow-callers.mjs";
 
-test("two parameterized templates cover all ten caller files", () => {
+test("four parameterized templates cover all seven caller files", () => {
   const templates = new Set(CALLER_SPECS.map((spec) => spec.template));
   assert.deepEqual(
     [...templates].sort((a, b) => a.localeCompare(b)),
-    ["codeql-scan", "dependabot-automerge"],
+    ["codeql-scan", "dependabot-automerge", "pr-check-contract", "pr-review"],
   );
-  assert.equal(CALLER_SPECS.length, 10);
+  assert.equal(CALLER_SPECS.length, 7);
 });
 
 test("committed caller files match their parameterized templates", async () => {
   assert.deepEqual(await diffCallers(renderAllCallers()), []);
 });
 
-test("codeql-scan callers stagger nightly schedules, lock least privilege, and match standards local workflow", async () => {
+test("codeql-scan caller is generic, config-driven, least-privilege, and matches standards local workflow", async () => {
   const codeqlSpecs = CALLER_SPECS.filter((spec) => spec.template === "codeql-scan");
-  assert.equal(codeqlSpecs.length, 8);
-  const crons = new Set(codeqlSpecs.map((spec) => spec.cron));
-  assert.equal(crons.size, 8, "each codeql-scan caller must hold a unique staggered cron slot");
+  assert.equal(codeqlSpecs.length, 1);
+  const [spec] = codeqlSpecs;
 
   const outputs = renderAllCallers();
-  for (const spec of codeqlSpecs) {
-    const rendered = outputs[spec.sourcePath];
-    assert.ok(rendered.includes("name: Maintenance Scan CodeQL\n"));
-    assert.ok(rendered.includes(`- cron: "${spec.cron}"\n`));
-    assert.ok(rendered.includes("permissions: {}\n"));
-    assert.ok(rendered.includes(`  group: \${{ github.workflow }}\n`));
-    assert.ok(rendered.includes("  cancel-in-progress: false\n"));
-    assert.ok(
-      rendered.includes(
-        "    uses: melodic-software/ci-workflows/.github/workflows/maintenance-scan-codeql.yml@main\n",
-      ),
-    );
-    assert.ok(rendered.includes("      runner: ubuntu-24.04\n"));
-    assert.ok(rendered.includes(`      languages: '${JSON.stringify(spec.languages)}'\n`));
-    assert.ok(rendered.includes(`      force: \${{ inputs.force || false }}\n`));
-    assert.doesNotMatch(rendered, /^\s*#/mu, "codeql-scan callers carry zero workflow comments");
-  }
+  const rendered = outputs[spec.sourcePath];
+  assert.ok(rendered.includes("name: Maintenance Scan CodeQL\n"));
+  assert.ok(rendered.includes('    - cron: "17 7 * * *"\n'));
+  assert.ok(rendered.includes("permissions: {}\n"));
+  assert.ok(rendered.includes(`  group: \${{ github.workflow }}\n`));
+  assert.ok(rendered.includes("  cancel-in-progress: false\n"));
+  assert.ok(
+    rendered.includes(
+      "    uses: melodic-software/ci-workflows/.github/workflows/maintenance-scan-codeql.yml@main\n",
+    ),
+  );
+  assert.ok(rendered.includes("      runner: ubuntu-24.04\n"));
+  assert.ok(rendered.includes(`      force: \${{ inputs.force || false }}\n`));
+  assert.ok(!rendered.includes("languages:"), "codeql-scan caller must omit hardcoded languages");
+  assert.doesNotMatch(rendered, /^\s*#/mu, "codeql-scan caller carries zero workflow comments");
 
   const standardsLocal = await readFile(
     path.join(ROOT, ".github/workflows/maintenance-scan-codeql.yml"),
     "utf8",
   );
-  assert.equal(standardsLocal, outputs["components/codeql-scan/targets/standards.yml"]);
+  assert.equal(standardsLocal, outputs["components/codeql-scan/maintenance-scan-codeql.yml"]);
 });
 
 test("dependabot-automerge callers guard on dependabot[bot] and route hosted callers to ubuntu-slim", () => {
@@ -72,6 +69,84 @@ test("dependabot-automerge callers guard on dependabot[bot] and route hosted cal
     fleet.includes("runner: melodic-ubuntu-24.04-x64"),
     "fleet dependabot-automerge caller must keep managed fleet runner",
   );
+});
+
+test("pr-check-contract callers are config-driven, comment-free, and match standards local workflow", async () => {
+  const outputs = renderAllCallers();
+  const hosted = outputs["components/pr-check-contract/pr-check-contract.yml"];
+  const fleet = outputs["components/pr-check-contract/pr-check-contract-fleet.yml"];
+
+  for (const [label, rendered] of [
+    ["hosted", hosted],
+    ["fleet", fleet],
+  ]) {
+    assert.ok(rendered.includes("name: PR Check Contract\n"));
+    assert.ok(rendered.includes("permissions: {}\n"));
+    assert.ok(rendered.includes("  cancel-in-progress: false\n"));
+    assert.ok(rendered.includes("timeout-minutes: 5\n"));
+    assert.ok(
+      rendered.includes(
+        "uses: melodic-software/ci-workflows/.github/actions/pr-require-checks/check-pr-contract@main\n",
+      ),
+    );
+    assert.ok(!rendered.includes("draft:"), `${label} pr-check-contract must omit draft input`);
+    assert.ok(
+      !rendered.includes("options-json:"),
+      `${label} pr-check-contract must omit options-json input`,
+    );
+    assert.doesNotMatch(rendered, /^\s*#/mu, `${label} pr-check-contract carries zero comments`);
+  }
+
+  assert.ok(hosted.includes("    runs-on: ubuntu-slim\n"));
+  assert.ok(hosted.includes("    cache-mode: none\n"));
+  assert.ok(fleet.includes("    runs-on: melodic-ubuntu-24.04-x64\n"));
+  assert.ok(!fleet.includes("cache-mode:"), "fleet pr-check-contract must omit cache-mode");
+
+  const standardsLocal = await readFile(
+    path.join(ROOT, ".github/workflows/pr-check-contract.yml"),
+    "utf8",
+  );
+  assert.equal(standardsLocal, hosted);
+});
+
+test("pr-review callers cover hosted and fleet runners, escape empty vars, and match standards local workflow", async () => {
+  const outputs = renderAllCallers();
+  const hosted = outputs["components/pr-review/on-pull-request-review.yml"];
+  const fleet = outputs["components/pr-review/on-pull-request-review-fleet.yml"];
+
+  for (const [label, rendered] of [
+    ["hosted", hosted],
+    ["fleet", fleet],
+  ]) {
+    assert.ok(rendered.includes("name: On Pull Request Review\n"));
+    assert.ok(rendered.includes('        default: ""\n'));
+    assert.ok(rendered.includes("toJSON(vars.LANES_BROKER_URL || '')"));
+    assert.ok(rendered.includes("toJSON(vars.LANES_BROKER_AUDIENCE || '')"));
+    assert.ok(rendered.includes("toJSON(needs.verify-trigger.outputs.traceparent || '')"));
+    assert.ok(
+      rendered.includes(`CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.REVIEWS_CLAUDE_CODE_OAUTH_TOKEN }}`),
+    );
+    assert.ok(rendered.includes(`OPENAI_API_KEY: \${{ secrets.OPENAI_API_KEY }}`));
+    assert.doesNotMatch(rendered, /^\s*#/mu, `${label} pr-review carries zero workflow comments`);
+  }
+
+  assert.ok(hosted.includes("      runner: ubuntu-slim\n"));
+  assert.ok(hosted.includes("    runs-on: ubuntu-slim\n"));
+  assert.ok(hosted.includes("      agent-runner: ubuntu-24.04\n"));
+  assert.ok(hosted.includes("      control-runner: ubuntu-slim\n"));
+  assert.ok(hosted.includes("    cache-mode: none\n"));
+
+  assert.ok(fleet.includes("      runner: melodic-ubuntu-24.04-x64\n"));
+  assert.ok(fleet.includes("    runs-on: melodic-ubuntu-24.04-x64\n"));
+  assert.ok(fleet.includes("      agent-runner: melodic-review-ubuntu-24.04-x64\n"));
+  assert.ok(fleet.includes("      control-runner: ubuntu-slim\n"));
+  assert.ok(!fleet.includes("cache-mode:"), "fleet pr-review must omit cache-mode");
+
+  const standardsLocal = await readFile(
+    path.join(ROOT, ".github/workflows/on-pull-request-review.yml"),
+    "utf8",
+  );
+  assert.equal(standardsLocal, hosted);
 });
 
 test("diffCallers reports edited and missing caller files", async () => {

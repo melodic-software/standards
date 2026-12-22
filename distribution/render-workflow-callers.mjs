@@ -41,7 +41,7 @@ jobs:
 `;
 }
 
-function renderCodeqlScan({ workflowName, cron, languages, runner }) {
+function renderCodeqlScan({ workflowName, cron, runner }) {
   return `name: ${workflowName}
 
 on:
@@ -71,90 +71,153 @@ jobs:
     uses: melodic-software/ci-workflows/.github/workflows/maintenance-scan-codeql.yml@main
     with:
       runner: ${runner}
-      languages: '${JSON.stringify(languages)}'
       force: \${{ inputs.force || false }}
+`;
+}
+
+function renderPrCheckContract({ workflowName, runner, cacheMode }) {
+  const cacheModeLine = cacheMode ? `    cache-mode: ${cacheMode}\n` : "";
+  return `name: ${workflowName}
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, edited, labeled, unlabeled]
+  merge_group:
+    types: [checks_requested]
+
+permissions: {}
+
+concurrency:
+  group: \${{ github.workflow }}-\${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  pr-check-contract:
+    name: ${workflowName}
+    runs-on: ${runner}
+    timeout-minutes: 5
+${cacheModeLine}    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Check pull-request contract
+        uses: melodic-software/ci-workflows/.github/actions/pr-require-checks/check-pr-contract@main
+`;
+}
+
+function renderPrReview({
+  workflowName,
+  verifyRunner,
+  resolveRunner,
+  agentRunner,
+  controlRunner,
+  cacheMode,
+}) {
+  const cacheModeLine = cacheMode ? `    cache-mode: ${cacheMode}\n` : "";
+  return `name: ${workflowName}
+
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review, reopened, unlabeled]
+  workflow_dispatch:
+    inputs:
+      pr-number:
+        description: Positive integer pull request number to review.
+        required: true
+        type: string
+      head-sha:
+        description: Optional 40-hex commit SHA under review; defaults to current PR head.
+        required: false
+        type: string
+        default: ""
+      stage:
+        description: Review stage selector (all, code-review, security-review, spec-verify).
+        required: false
+        type: choice
+        options: [all, code-review, security-review, spec-verify]
+        default: all
+
+permissions: {}
+
+jobs:
+  verify-trigger:
+    name: Verify Trigger
+    if: >-
+      github.event_name == 'workflow_dispatch'
+      && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+      && vars.AUTOMATION_LANES_ENABLED == 'true'
+      && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+${cacheModeLine}    uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
+    with:
+      runner: ${verifyRunner}
+
+  resolve-review-trigger:
+    name: Resolve Review Trigger
+    needs: [verify-trigger]
+    if: >-
+      \${{ !cancelled()
+      && vars.AUTOMATION_LANES_ENABLED == 'true'
+      && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
+      && (github.event_name == 'pull_request'
+        || needs.verify-trigger.outputs.proceed == 'true') }}
+    runs-on: ${resolveRunner}
+    timeout-minutes: 5
+${cacheModeLine}    permissions:
+      pull-requests: read
+    outputs:
+      proceed: \${{ steps.resolve.outputs.proceed }}
+      pr-number: \${{ steps.resolve.outputs.pr-number }}
+      head-sha: \${{ steps.resolve.outputs.head-sha }}
+    steps:
+      - name: Evaluate review trigger and resolve head SHA
+        id: resolve
+        uses: melodic-software/ci-workflows/.github/actions/resolve-pr-review-trigger@main
+        with:
+          event-name: \${{ github.event_name }}
+          verify-proceed: \${{ needs.verify-trigger.outputs.proceed }}
+          pr-number: \${{ inputs['pr-number'] }}
+          head-sha: \${{ inputs['head-sha'] }}
+          token: \${{ github.token }}
+
+  review-pull-request:
+    name: Review Pull Request
+    needs: [verify-trigger, resolve-review-trigger]
+    concurrency:
+      group: \${{ github.workflow }}-\${{ needs.resolve-review-trigger.outputs.pr-number || github.event.pull_request.number || github.run_id }}
+      cancel-in-progress: true
+    if: \${{ !cancelled() && needs.resolve-review-trigger.outputs.proceed == 'true' }}
+${cacheModeLine}    permissions:
+      contents: read
+      id-token: write
+      issues: write
+      pull-requests: write
+    uses: melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main
+    with:
+      agent-runner: ${agentRunner}
+      control-runner: ${controlRunner}
+      pr-number: \${{ needs.resolve-review-trigger.outputs.pr-number }}
+      head-sha: \${{ needs.resolve-review-trigger.outputs.head-sha }}
+      options-json: \${{ format('{{"stage":{0},"role":"reviews","config-path":"automation.json","broker-url":{1},"broker-audience":{2},"traceparent":{3}}}', toJSON(inputs.stage || 'all'), toJSON(vars.LANES_BROKER_URL || ''), toJSON(vars.LANES_BROKER_AUDIENCE || ''), toJSON(needs.verify-trigger.outputs.traceparent || '')) }}
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.REVIEWS_CLAUDE_CODE_OAUTH_TOKEN }}
+      FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
+      CUSTOM_AGENT_TOKEN: \${{ secrets.CUSTOM_AGENT_TOKEN }}
+      GEMINI_API_KEY: \${{ secrets.GEMINI_API_KEY }}
+      OPENAI_API_KEY: \${{ secrets.OPENAI_API_KEY }}
 `;
 }
 
 export const CALLER_SPECS = [
   {
     template: "codeql-scan",
-    repository: ".github",
     workflowName: "Maintenance Scan CodeQL",
-    sourcePath: "components/codeql-scan/targets/dot-github.yml",
-    componentName: "codeql-scan-dot-github",
-    cron: "05 7 * * *",
-    languages: ["actions", "javascript-typescript"],
-    runner: "ubuntu-24.04",
-  },
-  {
-    template: "codeql-scan",
-    repository: "agent-prompts",
-    workflowName: "Maintenance Scan CodeQL",
-    sourcePath: "components/codeql-scan/targets/agent-prompts.yml",
-    componentName: "codeql-scan-agent-prompts",
-    cron: "10 7 * * *",
-    languages: ["actions", "javascript-typescript"],
-    runner: "ubuntu-24.04",
-  },
-  {
-    template: "codeql-scan",
-    repository: "automation-console",
-    workflowName: "Maintenance Scan CodeQL",
-    sourcePath: "components/codeql-scan/targets/automation-console.yml",
-    componentName: "codeql-scan-automation-console",
-    cron: "20 7 * * *",
-    languages: ["actions", "javascript-typescript"],
-    runner: "ubuntu-24.04",
-  },
-  {
-    template: "codeql-scan",
-    repository: "ci-runner",
-    workflowName: "Maintenance Scan CodeQL",
-    sourcePath: "components/codeql-scan/targets/ci-runner.yml",
-    componentName: "codeql-scan-ci-runner",
-    cron: "25 7 * * *",
-    languages: ["actions", "go"],
-    runner: "ubuntu-24.04",
-  },
-  {
-    template: "codeql-scan",
-    repository: "claude-code-account-rotation",
-    workflowName: "Maintenance Scan CodeQL",
-    sourcePath: "components/codeql-scan/targets/claude-code-account-rotation.yml",
-    componentName: "codeql-scan-claude-code-account-rotation",
-    cron: "30 7 * * *",
-    languages: ["actions", "csharp", "javascript-typescript"],
-    runner: "ubuntu-24.04",
-  },
-  {
-    template: "codeql-scan",
-    repository: "claude-code-plugins",
-    workflowName: "Maintenance Scan CodeQL",
-    sourcePath: "components/codeql-scan/targets/claude-code-plugins.yml",
-    componentName: "codeql-scan-claude-code-plugins",
-    cron: "35 7 * * *",
-    languages: ["actions", "javascript-typescript", "python"],
-    runner: "ubuntu-24.04",
-  },
-  {
-    template: "codeql-scan",
-    repository: "pr-pipeline-sandbox",
-    workflowName: "Maintenance Scan CodeQL",
-    sourcePath: "components/codeql-scan/targets/pr-pipeline-sandbox.yml",
-    componentName: "codeql-scan-pr-pipeline-sandbox",
-    cron: "40 7 * * *",
-    languages: ["actions"],
-    runner: "ubuntu-24.04",
-  },
-  {
-    template: "codeql-scan",
-    repository: "standards",
-    workflowName: "Maintenance Scan CodeQL",
-    sourcePath: "components/codeql-scan/targets/standards.yml",
+    sourcePath: "components/codeql-scan/maintenance-scan-codeql.yml",
     componentName: "codeql-scan",
-    cron: "45 7 * * *",
-    languages: ["actions", "javascript-typescript", "python"],
+    cron: "17 7 * * *",
     runner: "ubuntu-24.04",
   },
   {
@@ -173,11 +236,53 @@ export const CALLER_SPECS = [
     componentName: "dependabot-automerge-fleet-caller",
     runner: "melodic-ubuntu-24.04-x64",
   },
+  {
+    template: "pr-check-contract",
+    variant: "hosted",
+    workflowName: "PR Check Contract",
+    sourcePath: "components/pr-check-contract/pr-check-contract.yml",
+    componentName: "pr-check-contract-caller",
+    runner: "ubuntu-slim",
+    cacheMode: "none",
+  },
+  {
+    template: "pr-check-contract",
+    variant: "fleet",
+    workflowName: "PR Check Contract",
+    sourcePath: "components/pr-check-contract/pr-check-contract-fleet.yml",
+    componentName: "pr-check-contract-fleet-caller",
+    runner: "melodic-ubuntu-24.04-x64",
+  },
+  {
+    template: "pr-review",
+    variant: "hosted",
+    workflowName: "On Pull Request Review",
+    sourcePath: "components/pr-review/on-pull-request-review.yml",
+    componentName: "pr-review-caller",
+    verifyRunner: "ubuntu-slim",
+    resolveRunner: "ubuntu-slim",
+    agentRunner: "ubuntu-24.04",
+    controlRunner: "ubuntu-slim",
+    cacheMode: "none",
+  },
+  {
+    template: "pr-review",
+    variant: "fleet",
+    workflowName: "On Pull Request Review",
+    sourcePath: "components/pr-review/on-pull-request-review-fleet.yml",
+    componentName: "pr-review-fleet-caller",
+    verifyRunner: "melodic-ubuntu-24.04-x64",
+    resolveRunner: "melodic-ubuntu-24.04-x64",
+    agentRunner: "melodic-review-ubuntu-24.04-x64",
+    controlRunner: "ubuntu-slim",
+  },
 ];
 
 const RENDERERS = {
   "codeql-scan": renderCodeqlScan,
   "dependabot-automerge": renderDependabotAutomerge,
+  "pr-check-contract": renderPrCheckContract,
+  "pr-review": renderPrReview,
 };
 
 export function renderAllCallers(specs = CALLER_SPECS) {

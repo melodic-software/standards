@@ -9,34 +9,14 @@ components:
     files:
       components/biome/biome-complexity.json: .github/standards/biome/biome-complexity.json
       components/biome/biome.json: .github/standards/biome/biome.json
-  # Nightly activity-delta and budget-gated CodeQL Advanced Setup callers for
+  # Nightly activity-delta and budget-gated CodeQL Advanced Setup caller for
   # public repositories (private repositories stay unenrolled under $0 billing).
+  # Languages are resolved from each repo's default-branch automation.json.
   # - ci-workflows: `locally-owned` — hosts the maintenance-scan-codeql.yml
   #   reusable itself and runs its self-caller at maintenance-scan-codeql-caller.yml.
   codeql-scan:
     files:
-      components/codeql-scan/targets/standards.yml: .github/workflows/maintenance-scan-codeql.yml
-  codeql-scan-agent-prompts:
-    files:
-      components/codeql-scan/targets/agent-prompts.yml: .github/workflows/maintenance-scan-codeql-agent-prompts.yml
-  codeql-scan-automation-console:
-    files:
-      components/codeql-scan/targets/automation-console.yml: .github/workflows/maintenance-scan-codeql-automation-console.yml
-  codeql-scan-ci-runner:
-    files:
-      components/codeql-scan/targets/ci-runner.yml: .github/workflows/maintenance-scan-codeql-ci-runner.yml
-  codeql-scan-claude-code-account-rotation:
-    files:
-      components/codeql-scan/targets/claude-code-account-rotation.yml: .github/workflows/maintenance-scan-codeql-claude-code-account-rotation.yml
-  codeql-scan-claude-code-plugins:
-    files:
-      components/codeql-scan/targets/claude-code-plugins.yml: .github/workflows/maintenance-scan-codeql-claude-code-plugins.yml
-  codeql-scan-dot-github:
-    files:
-      components/codeql-scan/targets/dot-github.yml: .github/workflows/maintenance-scan-codeql-dot-github.yml
-  codeql-scan-pr-pipeline-sandbox:
-    files:
-      components/codeql-scan/targets/pr-pipeline-sandbox.yml: .github/workflows/maintenance-scan-codeql-pr-pipeline-sandbox.yml
+      components/codeql-scan/maintenance-scan-codeql.yml: .github/workflows/maintenance-scan-codeql.yml
   comment-hygiene:
     files:
       components/comment-hygiene/comment-hygiene-patterns.sh: tools/shared/comment-hygiene/comment-hygiene-patterns.sh
@@ -128,6 +108,26 @@ components:
   policy-ratchets-schema:
     files:
       components/policy-ratchets/ratchet-overrides.schema.json: schemas/v1/ratchet-overrides.schema.json
+  # Config-driven PR contract check callers (reads checks.prContract from
+  # base-branch automation.json). Fleet targets override destination to
+  # .github/workflows/pr-check-contract.yml.
+  # - ci-workflows: `locally-owned` — invokes its local action via `./`.
+  pr-check-contract-caller:
+    files:
+      components/pr-check-contract/pr-check-contract.yml: .github/workflows/pr-check-contract.yml
+  pr-check-contract-fleet-caller:
+    files:
+      components/pr-check-contract/pr-check-contract-fleet.yml: .github/workflows/pr-check-contract-fleet.yml
+  # PR review lane callers (verify-trigger -> resolve-review-trigger ->
+  # review-pull-request). Fleet targets override destination to
+  # .github/workflows/on-pull-request-review.yml.
+  # - ci-workflows: `locally-owned` — invokes local reusables via `$/`.
+  pr-review-caller:
+    files:
+      components/pr-review/on-pull-request-review.yml: .github/workflows/on-pull-request-review.yml
+  pr-review-fleet-caller:
+    files:
+      components/pr-review/on-pull-request-review-fleet.yml: .github/workflows/on-pull-request-review-fleet.yml
   pr-template:
     files:
       components/pr-convention-policy/PULL_REQUEST_TEMPLATE.md: .github/PULL_REQUEST_TEMPLATE.md
@@ -164,53 +164,53 @@ components:
 targets:
   melodic-software/.github:
     managed:
-      - codeql-scan-dot-github
+      - codeql-scan
       - comment-policy
       - commit-convention
       - dependabot-automerge-caller
       - issue-forms
+      - pr-check-contract-caller
+      - pr-review-caller
       - pr-template
       - repository-text
-    dest-overrides:
-      codeql-scan-dot-github:
-        components/codeql-scan/targets/dot-github.yml: .github/workflows/maintenance-scan-codeql.yml
   melodic-software/agent-prompts:
     managed:
-      - codeql-scan-agent-prompts
+      - codeql-scan
       - comment-policy
       - dependabot-automerge-caller
+      - pr-check-contract-caller
+      - pr-review-caller
       - repository-text
-    dest-overrides:
-      codeql-scan-agent-prompts:
-        components/codeql-scan/targets/agent-prompts.yml: .github/workflows/maintenance-scan-codeql.yml
   melodic-software/automation-console:
     managed:
       - biome
-      - codeql-scan-automation-console
+      - codeql-scan
       - comment-policy
       - dependabot-automerge-caller
       - node-runtime
+      - pr-check-contract-caller
+      - pr-review-caller
       - repository-text
-    dest-overrides:
-      codeql-scan-automation-console:
-        components/codeql-scan/targets/automation-console.yml: .github/workflows/maintenance-scan-codeql.yml
   melodic-software/azure-iac:
     managed:
       - comment-policy
       - dotnet-analysis
       - node-runtime
+      - pr-check-contract-fleet-caller
       - repository-text
+    dest-overrides:
+      pr-check-contract-fleet-caller:
+        components/pr-check-contract/pr-check-contract-fleet.yml: .github/workflows/pr-check-contract.yml
   melodic-software/ci-runner:
     managed:
-      - codeql-scan-ci-runner
+      - codeql-scan
       - comment-policy
       - commit-convention
       - dependabot-automerge-caller
       - go-analysis
+      - pr-check-contract-caller
+      - pr-review-caller
       - repository-text
-    dest-overrides:
-      codeql-scan-ci-runner:
-        components/codeql-scan/targets/ci-runner.yml: .github/workflows/maintenance-scan-codeql.yml
   melodic-software/ci-workflows:
     managed:
       - comment-hygiene
@@ -236,24 +236,28 @@ targets:
       # (and uses pr-automerge-dependabot-queue.yml for merge queue automerge),
       # so thin callers never overwrite the reusable paths.
       - dependabot-automerge-caller
+      # ci-workflows invokes its local check-pr-contract action via `./`.
+      - pr-check-contract-caller
+      # ci-workflows hosts verify-trigger.yml and review-pull-request.yml
+      # itself and calls them via `$/`.
+      - pr-review-caller
       # ci-workflows hosts verify-trigger.yml and implement-work-item.yml
       # itself and calls them via `$/`.
       - work-implement-caller
   melodic-software/claude-code-account-rotation:
     managed:
-      - codeql-scan-claude-code-account-rotation
+      - codeql-scan
       - comment-policy
       - commit-convention
       - dependabot-automerge-caller
       - dotnet-analysis
       - node-runtime
+      - pr-check-contract-caller
+      - pr-review-caller
       - repository-text
-    dest-overrides:
-      codeql-scan-claude-code-account-rotation:
-        components/codeql-scan/targets/claude-code-account-rotation.yml: .github/workflows/maintenance-scan-codeql.yml
   melodic-software/claude-code-plugins:
     managed:
-      - codeql-scan-claude-code-plugins
+      - codeql-scan
       - comment-policy
       - issue-body-contract-bugs
       - issue-body-contract-plugins
@@ -261,10 +265,10 @@ targets:
       - lychee-online-claude-code-plugins
       - node-runtime
       - path-detection
+      - pr-check-contract-caller
+      - pr-review-caller
       - repository-text
     dest-overrides:
-      codeql-scan-claude-code-plugins:
-        components/codeql-scan/targets/claude-code-plugins.yml: .github/workflows/maintenance-scan-codeql.yml
       path-detection:
         components/path-detection/machine-path-patterns.sh: plugins/guardrails/lib/path-detection/machine-path-patterns.sh
     # `ruff`: the repo owns a `ruff.toml` selecting `F`, `E`, `W`, `ASYNC`,
@@ -293,8 +297,15 @@ targets:
       - commit-convention
       - dependabot-automerge-fleet-caller
       - node-runtime
+      - pr-check-contract-fleet-caller
+      - pr-review-fleet-caller
       - psscriptanalyzer
       - repository-text
+    dest-overrides:
+      pr-check-contract-fleet-caller:
+        components/pr-check-contract/pr-check-contract-fleet.yml: .github/workflows/pr-check-contract.yml
+      pr-review-fleet-caller:
+        components/pr-review/on-pull-request-review-fleet.yml: .github/workflows/on-pull-request-review.yml
     # ruff stays repo-owned per the plan's Phase 4 line (ccproxy: ruff
     # locally-owned) — same shape as claude-code-plugins' entry above.
     locally-owned:
@@ -303,6 +314,10 @@ targets:
     managed:
       - comment-policy
       - dependabot-automerge-fleet-caller
+      - pr-check-contract-fleet-caller
+    dest-overrides:
+      pr-check-contract-fleet-caller:
+        components/pr-check-contract/pr-check-contract-fleet.yml: .github/workflows/pr-check-contract.yml
   melodic-software/dotfiles:
     managed:
       - comment-policy
@@ -327,12 +342,23 @@ targets:
       - dependabot-automerge-fleet-caller
       - dotnet-analysis
       - node-runtime
+      - pr-check-contract-fleet-caller
+      - pr-review-fleet-caller
       - repository-text
+    dest-overrides:
+      pr-check-contract-fleet-caller:
+        components/pr-check-contract/pr-check-contract-fleet.yml: .github/workflows/pr-check-contract.yml
+      pr-review-fleet-caller:
+        components/pr-review/on-pull-request-review-fleet.yml: .github/workflows/on-pull-request-review.yml
   melodic-software/knowledge-corpus:
     managed:
       - biome
       - comment-policy
       - dependabot-automerge-fleet-caller
+      - pr-check-contract-fleet-caller
+    dest-overrides:
+      pr-check-contract-fleet-caller:
+        components/pr-check-contract/pr-check-contract-fleet.yml: .github/workflows/pr-check-contract.yml
   melodic-software/medley:
     managed:
       - architecture-decisions
@@ -342,7 +368,14 @@ targets:
       - commit-convention
       - node-runtime
       - path-detection
+      - pr-check-contract-fleet-caller
+      - pr-review-fleet-caller
       - tsconfig
+    dest-overrides:
+      pr-check-contract-fleet-caller:
+        components/pr-check-contract/pr-check-contract-fleet.yml: .github/workflows/pr-check-contract.yml
+      pr-review-fleet-caller:
+        components/pr-review/on-pull-request-review-fleet.yml: .github/workflows/on-pull-request-review.yml
     locally-owned:
       # Medley's pr-automerge-dependabot.yml carries an extra repo-local
       # `automerge` job beside the reusable call.
@@ -370,21 +403,34 @@ targets:
       - ruff
   melodic-software/pr-pipeline-sandbox:
     managed:
-      - codeql-scan-pr-pipeline-sandbox
+      - codeql-scan
       - comment-policy
       - dependabot-automerge-caller
-    dest-overrides:
-      codeql-scan-pr-pipeline-sandbox:
-        components/codeql-scan/targets/pr-pipeline-sandbox.yml: .github/workflows/maintenance-scan-codeql.yml
+      - pr-check-contract-caller
+      - pr-review-caller
   melodic-software/provisioning:
     managed:
       - comment-policy
       - commit-convention
       - dependabot-automerge-fleet-caller
       - node-runtime
+      - pr-check-contract-fleet-caller
+      - pr-review-fleet-caller
       - psscriptanalyzer
       - repository-text
+    dest-overrides:
+      pr-check-contract-fleet-caller:
+        components/pr-check-contract/pr-check-contract-fleet.yml: .github/workflows/pr-check-contract.yml
+      pr-review-fleet-caller:
+        components/pr-review/on-pull-request-review-fleet.yml: .github/workflows/on-pull-request-review.yml
   melodic-software/songwriting:
     managed:
       - comment-policy
       - dependabot-automerge-fleet-caller
+      - pr-check-contract-fleet-caller
+      - pr-review-fleet-caller
+    dest-overrides:
+      pr-check-contract-fleet-caller:
+        components/pr-check-contract/pr-check-contract-fleet.yml: .github/workflows/pr-check-contract.yml
+      pr-review-fleet-caller:
+        components/pr-review/on-pull-request-review-fleet.yml: .github/workflows/on-pull-request-review.yml

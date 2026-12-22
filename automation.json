@@ -15,6 +15,13 @@
   },
   "checks": {
     "languages": ["shell", "javascript", "markdown", "yaml"],
+    "codeql": {
+      "languages": ["actions", "javascript-typescript", "python"]
+    },
+    "prContract": {
+      "draft": "allow",
+      "exemptAuthors": ["dependabot[bot]"]
+    },
     "affectedTestCommand": "npm run test:repo-contracts && npm run lint:repo-contracts && npm run lint:context-budget && npm run lint:md",
     "staticAnalysis": {
       "mode": "enforcing",
