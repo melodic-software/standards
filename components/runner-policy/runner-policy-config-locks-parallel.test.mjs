@@ -536,16 +536,19 @@ test("live canonical workflow contracts admit expected callers and reject missin
     const permsLines = Object.entries(permissions)
       .map(([k, v]) => `      ${k}: ${v}`)
       .join("\n");
-    const withLines = Object.entries(withMap)
-      .map(([k, v]) => `      ${k}: ${JSON.stringify(v)}`)
-      .join("\n");
+    const withBlock =
+      Object.keys(withMap).length > 0
+        ? `    with:\n${Object.entries(withMap)
+            .map(([k, v]) => `      ${k}: ${JSON.stringify(v)}`)
+            .join("\n")}\n`
+        : "";
     const secretsBlock =
       Object.keys(secrets).length > 0
         ? `    secrets:\n${Object.entries(secrets)
             .map(([k, v]) => `      ${k}: ${v}`)
             .join("\n")}\n`
         : "";
-    return `permissions:\n  contents: read\njobs:\n  call:\n${ifLine}    permissions:\n${permsLines}\n    uses: melodic-software/ci-workflows/.github/workflows/${name}@main\n    with:\n${withLines}\n${secretsBlock}`;
+    return `permissions:\n  contents: read\njobs:\n  call:\n${ifLine}    permissions:\n${permsLines}\n    uses: melodic-software/ci-workflows/.github/workflows/${name}@main\n${withBlock}${secretsBlock}`;
   };
 
   const wrongSecretMap = (secrets) => {
@@ -587,11 +590,13 @@ test("live canonical workflow contracts admit expected callers and reject missin
       `${caller.name} caller audits clean`,
     );
 
-    const { [runnerInputKey]: _omittedRunner, ...withoutRunner } = caller.with;
-    await expectContractFailure(`${caller.name} without ${runnerInputKey} fails closed`, {
-      ...caller,
-      with: withoutRunner,
-    });
+    if (runnerInputKey) {
+      const { [runnerInputKey]: _omittedRunner, ...withoutRunner } = caller.with;
+      await expectContractFailure(`${caller.name} without ${runnerInputKey} fails closed`, {
+        ...caller,
+        with: withoutRunner,
+      });
+    }
     await expectContractFailure(`${caller.name} with unexpected input fails closed`, {
       ...caller,
       with: { ...caller.with, unexpected: "value" },
