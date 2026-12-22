@@ -20,8 +20,8 @@ The default posture for any code in a consuming repo: write like a senior engine
 ## Judgment and process
 
 - **Reversibility-weighted rigor.** For easily reversible decisions, bias to action and revert if wrong. For hard-to-reverse decisions, widen options first, prefer the reversible path, and record the rationale in a decision record.
-- **Research before deciding.** A change that feels "too simple to research" is a signal to verify, not to skip. Exhaust the obvious approaches before declaring a problem intractable.
-- **Stress-test before presenting.** Attack your own design for edge cases, concurrency, and state leaks, and reject proposals that duplicate a source of truth, over-build, or reinvent an existing mechanism.
+- **Research before deciding.** Verify unfamiliar or volatile external APIs, defaults, and hard-to-reverse choices against primary sources rather than guessing, and exhaust the obvious approaches before declaring a problem intractable.
+- **Design for edge cases and reuse.** Account for concurrency, failure modes, and state leaks during design, and reject proposals that duplicate a source of truth, over-build, or reinvent an existing mechanism.
 - **Cosmetic findings are real work.** Cosmetic, stylistic, and formatting issues are addressed, not waved off as noise. They rank below substantive findings but are never dropped for being minor; fix them in passing where you already touch the code (the Boy Scout Rule).
 - **Current state is evidence, never justification.** How code is structured, coupled, or "has always been done" describes what *is*; it does not argue for what *should be*. When a design or boundary's only support is descriptive, such as incumbency, precedent, or existing coupling, re-derive it from first principles and challenge it.
 

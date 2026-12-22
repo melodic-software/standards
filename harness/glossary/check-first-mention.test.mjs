@@ -33,6 +33,7 @@ const REQUIRED_TERMS = [
   "Control runner",
   "Event label",
   "Fleet daemon",
+  "Harness problem",
   "Lane",
   "Leg",
   "Model routing catalog",
@@ -51,7 +52,7 @@ const REQUIRED_TERMS = [
 
 const RETIRED_TERMS = ["Conveyor", "Slot", "Sweep"];
 
-test("automation-glossary.md defines all 25 canonical terms, retires legacy terms, and extracts runtime matrix", async () => {
+test("automation-glossary.md defines all 26 canonical terms, retires legacy terms, and extracts runtime matrix", async () => {
   const markdown = await readFile(GLOSSARY_PATH, "utf8");
   assert.match(markdown, /^## Lookup$/m);
   assert.match(markdown, /^## Relationships$/m);
@@ -193,7 +194,7 @@ test("CLI validates glossary and enforces first-mention links and Avoid synonyms
       { encoding: "utf8" },
     );
     assert.equal(passRun.status, 0, passRun.stderr);
-    assert.match(passRun.stdout, /25 term\(s\) valid, 1 doc\(s\) checked, 0 findings/);
+    assert.match(passRun.stdout, /26 term\(s\) valid, 1 doc\(s\) checked, 0 findings/);
 
     const failRun = spawnSync(
       process.execPath,

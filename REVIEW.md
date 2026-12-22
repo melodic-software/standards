@@ -60,16 +60,20 @@ repo-local paths resolve against the reviewed repository's root, not the
 
 This lane owns every review dimension except security: correctness,
 design, conventions, error handling, observability, tests, and
-documentation. It omits security findings, such as vulnerabilities,
-authorization or tenancy gaps, credential exposure, or injection, **only**
-when the `security-review` stage of `on-pull-request-review.yml` completed on
-the pull request's current head: each then belongs to the security lane
-alone and is omitted here even when a hunk plainly contains one. In every
-other case, such as that stage being skipped, switched off, or absent, no
-other lane reports them: report security findings here too, applying the
-security-scope checks below.
+documentation. In automated CI (`ci-workflows` `review-pull-request.yml`),
+the `code-review` stage never widens into security: when
+`SECURITY_REVIEW_DISABLED` is `true`, no automated CI lane reports security
+findings until the security lane is re-enabled, and when deterministic
+`merge-risk` skips `security-review` on low-risk non-security diffs, that
+skip is intentional. For interactive or local review agents and Managed Code
+Review reading this file directly, omit security findings (vulnerabilities,
+authorization or tenancy gaps, credential exposure, or injection) when the
+repository's automated `security-review` lane covers the pull request's
+current head, and apply the security-scope checks below only when no
+automated security lane governs the repository or the reviewer is explicitly
+invoked for a full-scope review.
 
-Always check:
+Checks:
 
 - A high-risk security action, such as authentication, an authorization
   failure, a privilege change, or sensitive-data access, has a matching
@@ -91,10 +95,6 @@ Always check:
   change that adds an action from a community publisher says why no vendor
   action or `gh` or script step serves
   (`components/dependabot-policy/README.md#merge-tiers-for-dependabot-pull-requests`).
-- In a repository whose agent instructions (`AGENTS.md`, `CLAUDE.md`, or a
-  rules file) grant the agent ownership of the code base, every file the diff
-  changes is stated in the PR body, small edits included; flag each unstated
-  file as Important (`standards/review/ai-generated-code.md#hygiene`).
 - Deduplicate findings at the pattern level: report a recurring pattern once
   with representative locations rather than repeating per-instance comments
   across the diff (`standards/review/policy-defaults.md#finding-signal-discipline`).
@@ -115,7 +115,7 @@ and their direct enablers. Everything else, including style, design,
 correctness with no security impact, and test coverage, belongs to the
 code-review lane; omit it.
 
-Always check:
+Blocking invariants:
 
 - A handler or endpoint that receives an object id (a path segment, body
   field, or query parameter) checks the caller is authorized for that

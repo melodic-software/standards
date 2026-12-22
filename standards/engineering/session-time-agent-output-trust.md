@@ -10,7 +10,7 @@ producer owes to make the claim usable.
 
 The complementary diff-time criteria are in
 [`../review/ai-generated-code.md`](../review/ai-generated-code.md), whose
-[Why the extra scrutiny](../review/ai-generated-code.md#why-the-extra-scrutiny)
+[Empirical failure modes](../review/ai-generated-code.md#empirical-failure-modes)
 section carries the measured basis and is not restated here. Those criteria
 judge the artifact. This file judges the claim made about it, which no review
 sees.
