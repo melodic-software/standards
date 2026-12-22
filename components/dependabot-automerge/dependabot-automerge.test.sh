@@ -128,8 +128,8 @@ done
 
 assert_nonzero 'at least one target manages the hosted caller' "${#hosted_targets[@]}"
 assert_nonzero 'at least one target manages the fleet-routed caller' "${#fleet_targets[@]}"
-assert_eq 'ci-workflows and medley own dependabot-automerge locally' \
-  'melodic-software/ci-workflows,melodic-software/medley' \
+assert_eq 'azure-iac, ci-workflows and medley own dependabot-automerge locally' \
+  'melodic-software/azure-iac,melodic-software/ci-workflows,melodic-software/medley' \
   "$(printf '%s\n' "${locally_owned_targets[@]}" | sort | paste -sd, -)"
 
 have_actionlint=0
