@@ -17,6 +17,7 @@ Agent-agnostic engineering standards that no linter can decide for you: the auth
 | [code-organization.md](code-organization.md) | sharing at the second consumer, contract-versus-private surfaces, breaking-change discipline |
 | [shareable-artifact-design.md](shareable-artifact-design.md) | consumer-agnostic behavior, externalized configuration, consumer tiers, explicit adoption for anything built to be shared |
 | [documentation-existence.md](documentation-existence.md) | whether a tracked page may exist at all: the admission test upstream of the documentation family |
+| [architecture-decision-records.md](architecture-decision-records.md) | where an architecture decision record lives, what it contains, and that a record in the folder is in force |
 | [reference-dont-duplicate.md](reference-dont-duplicate.md) | one source of truth per fact; cite, never recap; consolidation doctrine (key tests T1–T6) |
 | [documentation-and-citations.md](documentation-and-citations.md) | citing upstream authorities; read-on-demand over snapshots |
 | [source-authority-tiers.md](source-authority-tiers.md) | how much a source is worth; how many sources a claim needs |
