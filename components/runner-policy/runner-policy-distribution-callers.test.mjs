@@ -726,9 +726,7 @@ test("the hosted, canary, and fleet pr-unblock callers audit clean on enrolled t
   const fleetTargets = Object.entries(fleet.manifest.targets)
     .filter(([, definition]) => (definition.managed ?? []).includes(fleet.component))
     .map(([target]) => target);
-  assert.equal(fleetTargets.length, 7);
-  assert.ok(!fleetTargets.includes("melodic-software/control-hub"));
-  assert.ok(!fleetTargets.includes("melodic-software/knowledge-corpus"));
+  assert.deepEqual(fleetTargets, ["melodic-software/medley"]);
   for (const target of fleetTargets) {
     assert.ok(!isPublicTarget(target), `${fleet.source} is managed for ${target}, which is public`);
     const root = await consumerCarrying({
