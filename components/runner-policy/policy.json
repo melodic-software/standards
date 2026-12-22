@@ -490,6 +490,11 @@
     "melodic-codex-ubuntu-24.04-x64",
     "melodic-gemini-ubuntu-24.04-x64"
   ],
+  "approvedManagedRunnerExpressions": [
+    "${{ vars.PRIVATE_CI_RUNNER || 'melodic-ubuntu-24.04-x64' }}",
+    "${{ vars.PRIVATE_CI_CONTROL_RUNNER || 'melodic-ubuntu-24.04-x64' }}",
+    "${{ vars.PRIVATE_CI_REVIEW_RUNNER || 'melodic-review-ubuntu-24.04-x64' }}"
+  ],
   "hostedExceptionReasons": [
     "dependabot",
     "docker-socket",

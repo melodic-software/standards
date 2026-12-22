@@ -4,7 +4,7 @@ import path from "node:path";
 import Ajv2020 from "ajv/dist/2020.js";
 
 import { ConfigurationError, jsonPointerLocation, parseUniqueJson } from "../policy-input.mjs";
-import { MATRIX_OUTPUT, utcDay } from "./constants.mjs";
+import { MANAGED_RUNNER_EXPRESSION, MATRIX_OUTPUT, utcDay } from "./constants.mjs";
 import {
   exactMapEntries,
   minimumPermissionShortfall,
@@ -85,6 +85,15 @@ export function validatePolicy(value) {
     if (!managedLabelRegexes.some((pattern) => pattern.test(label))) {
       throw new ConfigurationError(
         `policy.approvedManagedRunnerLabels entry ${JSON.stringify(label)} must match a managed label pattern`,
+      );
+    }
+  }
+
+  const approvedManagedRunnerExpressions = new Set(value.approvedManagedRunnerExpressions);
+  for (const expression of approvedManagedRunnerExpressions) {
+    if (!approvedManagedRunnerLabels.has(MANAGED_RUNNER_EXPRESSION.exec(expression)[1])) {
+      throw new ConfigurationError(
+        `policy.approvedManagedRunnerExpressions entry ${JSON.stringify(expression)} must fall back to a label in policy.approvedManagedRunnerLabels`,
       );
     }
   }
@@ -308,6 +317,7 @@ export function validatePolicy(value) {
     localCredentialActions: new Set(value.localCredentialActions),
     managedLabelRegexes,
     approvedManagedRunnerLabels,
+    approvedManagedRunnerExpressions,
   };
 }
 
