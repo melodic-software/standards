@@ -217,13 +217,10 @@ targets:
       - dotnet-analysis
       - node-runtime
       - pr-check-contract-fleet-caller
-      - pr-review-fleet-version-bump-caller
       - repository-text
     dest-overrides:
       pr-check-contract-fleet-caller:
         components/pr-check-contract/pr-check-contract-fleet.yml: .github/workflows/pr-check-contract.yml
-      pr-review-fleet-version-bump-caller:
-        components/pr-review/on-pull-request-review-fleet-version-bump.yml: .github/workflows/on-pull-request-review.yml
   melodic-software/ci-runner:
     managed:
       - codeql-scan
