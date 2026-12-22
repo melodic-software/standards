@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://standards.melodic.software/policy-ratchets/ratchet-overrides.schema.json",
+  "title": "Policy ratchets consumer overrides",
+  "description": "Canonical consumer checks.ratchets override schema for automation.json.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "mode": { "enum": ["auto", "enforcing", "advisory"] },
+    "maxInlineRunLines": { "type": "integer", "minimum": 1, "maximum": 200 },
+    "maxInlineScriptLines": { "type": "integer", "minimum": 1, "maximum": 200 },
+    "maxParams": { "type": "integer", "minimum": 1, "maximum": 12 },
+    "bidiUnicode": { "$ref": "#/$defs/ratchetToggle" },
+    "bidiUnicodeExclude": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "noDeepParentTraversal": { "$ref": "#/$defs/ratchetToggle" },
+    "cantFailTests": { "$ref": "#/$defs/ratchetToggle" },
+    "banEnvScripts": { "$ref": "#/$defs/ratchetToggle" },
+    "maxIfOperators": { "type": "integer", "minimum": 0, "maximum": 50 },
+    "banIfFormatPacking": { "$ref": "#/$defs/ratchetToggle" },
+    "maxWorkflowInputs": { "type": "integer", "minimum": 0, "maximum": 50 },
+    "maxWorkflowInputsByFile": {
+      "type": "object",
+      "propertyNames": { "pattern": "^\\.github/workflows/[^/\\\\]+\\.ya?ml$" },
+      "additionalProperties": { "type": "integer", "minimum": 1, "maximum": 50 }
+    },
+    "maxActionInputs": { "type": "integer", "minimum": 0, "maximum": 50 },
+    "zeroWorkflowComments": { "$ref": "#/$defs/ratchetToggle" },
+    "maxWorkflowLines": { "type": "integer", "minimum": 0, "maximum": 2000 },
+    "requireJobTimeout": { "$ref": "#/$defs/ratchetToggle" },
+    "requireShaPins": { "$ref": "#/$defs/ratchetToggle" },
+    "requireShaPinsStrict": { "type": "boolean" },
+    "banLegacyGithubJs": { "$ref": "#/$defs/ratchetToggle" },
+    "contextBudgetsKb": {
+      "type": "object",
+      "additionalProperties": { "type": "integer", "minimum": 1, "maximum": 512 }
+    },
+    "contextBudgets": {
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/exactContextBudget" }
+    }
+  },
+  "$defs": {
+    "ratchetToggle": { "enum": ["off", "warn", "error", true, false] },
+    "exactContextBudget": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "maxBytes": { "type": "integer", "minimum": 1 },
+        "maxLines": { "type": "integer", "minimum": 1 }
+      }
+    }
+  }
+}

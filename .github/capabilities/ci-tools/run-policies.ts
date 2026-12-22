@@ -377,10 +377,28 @@ function runGoLane(): void {
   run("bash", ["harness/shell/run-tests.sh", "components/go-analysis/go-analysis.test.sh"]);
 }
 
+async function runValidateAutomationSchema(): Promise<void> {
+  const { validateRepoAutomationSchema } = await import("./validate-automation-schema.ts");
+  const result = await validateRepoAutomationSchema({ rootDir: process.cwd() });
+  if (!result.ok) {
+    for (const line of result.errors) {
+      process.stderr.write(`error: ${line}\n`);
+    }
+    throw new Error(
+      `automation.json failed schema validation (${String(result.errors.length)} error(s))`,
+    );
+  }
+  process.stdout.write(
+    "ok: automation.json validated against remote automation.schema.json with local ratchet-overrides.schema.json\n",
+  );
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const subcommand = process.argv[2] ?? "";
   if (subcommand === "install-deps") {
     await installPolicyDeps();
+  } else if (subcommand === "validate-automation-schema") {
+    await runValidateAutomationSchema();
   } else if (subcommand === "run-suites") {
     await runPolicySuites();
   } else if (subcommand === "fetch-base-ref") {
