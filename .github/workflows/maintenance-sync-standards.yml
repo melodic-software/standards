@@ -42,7 +42,9 @@ on:
       - components/pr-convention-policy/PULL_REQUEST_TEMPLATE.md
       - components/pr-review/on-pull-request-review-fleet-version-bump.yml
       - components/pr-review/on-pull-request-review-fleet.yml
+      - components/pr-review/on-pull-request-review-version-bump.yml
       - components/pr-review/on-pull-request-review.yml
+      - components/pr-unblock/on-pull-request-unblock.yml
       - components/psscriptanalyzer/psscriptanalyzer-staged.ps1
       - components/psscriptanalyzer/psscriptanalyzer-target.ps1
       - components/ruff/ruff-complexity.toml

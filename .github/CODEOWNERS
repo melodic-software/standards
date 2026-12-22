@@ -29,6 +29,7 @@
 /components/pr-check-contract/ @kyle-sexton
 /components/pr-convention-policy/ @kyle-sexton
 /components/pr-review/ @kyle-sexton
+/components/pr-unblock/ @kyle-sexton
 /components/runner-policy/ @kyle-sexton
 /components/trusted-actors/ @kyle-sexton
 /components/work-implement/ @kyle-sexton
