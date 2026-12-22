@@ -27,7 +27,7 @@ because it introduced `verbatimModuleSyntax`. The range is a compiler-config
 compatibility claim only; it makes none for frameworks or tools that consume
 TypeScript compiler APIs. CI runs the contract test against exact
 representative maintained stable patches for every supported major: 5.9.3,
-6.0.3, and 7.0.2. See the official [TypeScript 5.0 release notes][1].
+6.0.3, and 7.1.2. See the official [TypeScript 5.0 release notes][1].
 
 `fixtures/` and `tsconfig.test.sh` extend the base by relative path from an
 isolated consumer, then prove strict and `noUncheckedIndexedAccess`

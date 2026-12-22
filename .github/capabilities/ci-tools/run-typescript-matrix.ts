@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import process from "node:process";
 
-const TS_VERSIONS = ["5.9.3", "6.0.3", "7.0.2"] as const;
+const TS_VERSIONS = ["5.9.3", "6.0.3", "7.1.2"] as const;
 const BIOME_VERSION = process.env.BIOME_VERSION || "2.6.11";
 
 function run(cmd: string, args: readonly string[]): void {
