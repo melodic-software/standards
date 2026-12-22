@@ -105,6 +105,28 @@ ${cacheModeLine}    permissions:
 `;
 }
 
+function renderVersionBumpAutomerge({ runner, appSlug }, cacheModeLine) {
+  return `
+  pr-automerge-version-bump:
+    name: PR Automerge Version Bump
+    needs: [resolve-review-trigger, review-pull-request]
+    if: >-
+      \${{ !cancelled()
+      && needs.review-pull-request.outputs.pipeline-outcome == 'pass'
+      && github.event.pull_request.user.login == '${appSlug}[bot]'
+      && startsWith(github.event.pull_request.head.ref, 'version-bump/') }}
+    permissions:
+      contents: write
+      issues: read
+      pull-requests: write
+${cacheModeLine}    uses: melodic-software/ci-workflows/.github/workflows/pr-automerge-version-bump.yml@main
+    with:
+      runner: ${runner}
+      pr-number: \${{ needs.resolve-review-trigger.outputs.pr-number }}
+      app-slug: ${appSlug}
+`;
+}
+
 function renderPrReview({
   workflowName,
   verifyRunner,
@@ -112,8 +134,12 @@ function renderPrReview({
   agentRunner,
   controlRunner,
   cacheMode,
+  versionBumpAutomerge,
 }) {
   const cacheModeLine = cacheMode ? `    cache-mode: ${cacheMode}\n` : "";
+  const automergeJob = versionBumpAutomerge
+    ? renderVersionBumpAutomerge(versionBumpAutomerge, cacheModeLine)
+    : "";
   return `name: ${workflowName}
 
 on:
@@ -208,7 +234,7 @@ ${cacheModeLine}    permissions:
       CUSTOM_AGENT_TOKEN: \${{ secrets.CUSTOM_AGENT_TOKEN }}
       GEMINI_API_KEY: \${{ secrets.GEMINI_API_KEY }}
       OPENAI_API_KEY: \${{ secrets.OPENAI_API_KEY }}
-`;
+${automergeJob}`;
 }
 
 export const CALLER_SPECS = [
@@ -275,6 +301,36 @@ export const CALLER_SPECS = [
     resolveRunner: "melodic-ubuntu-24.04-x64",
     agentRunner: "melodic-review-ubuntu-24.04-x64",
     controlRunner: "ubuntu-slim",
+  },
+  {
+    template: "pr-review",
+    variant: "fleet-version-bump",
+    workflowName: "On Pull Request Review",
+    sourcePath: "components/pr-review/on-pull-request-review-fleet-version-bump.yml",
+    componentName: "pr-review-fleet-version-bump-caller",
+    verifyRunner: "melodic-ubuntu-24.04-x64",
+    resolveRunner: "melodic-ubuntu-24.04-x64",
+    agentRunner: "melodic-review-ubuntu-24.04-x64",
+    controlRunner: "ubuntu-slim",
+    versionBumpAutomerge: {
+      runner: "melodic-ubuntu-24.04-x64",
+      appSlug: "melodic-ai",
+    },
+  },
+  {
+    template: "pr-review",
+    variant: "standards",
+    workflowName: "On Pull Request Review",
+    sourcePath: ".github/workflows/on-pull-request-review.yml",
+    verifyRunner: "ubuntu-slim",
+    resolveRunner: "ubuntu-slim",
+    agentRunner: "ubuntu-24.04",
+    controlRunner: "ubuntu-slim",
+    cacheMode: "none",
+    versionBumpAutomerge: {
+      runner: "ubuntu-slim",
+      appSlug: "melodic-standards-sync",
+    },
   },
 ];
 

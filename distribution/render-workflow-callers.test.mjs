@@ -6,13 +6,13 @@ import { test } from "node:test";
 
 import { CALLER_SPECS, diffCallers, ROOT, renderAllCallers } from "./render-workflow-callers.mjs";
 
-test("four parameterized templates cover all seven caller files", () => {
+test("four parameterized templates cover all nine caller files", () => {
   const templates = new Set(CALLER_SPECS.map((spec) => spec.template));
   assert.deepEqual(
     [...templates].sort((a, b) => a.localeCompare(b)),
     ["codeql-scan", "dependabot-automerge", "pr-check-contract", "pr-review"],
   );
-  assert.equal(CALLER_SPECS.length, 7);
+  assert.equal(CALLER_SPECS.length, 9);
 });
 
 test("committed caller files match their parameterized templates", async () => {
@@ -109,14 +109,19 @@ test("pr-check-contract callers are config-driven, comment-free, and match stand
   assert.equal(standardsLocal, hosted);
 });
 
-test("pr-review callers cover hosted and fleet runners, escape empty vars, and match standards local workflow", async () => {
+test("pr-review callers cover hosted, fleet, and version-bump automerge variants cleanly", async () => {
   const outputs = renderAllCallers();
   const hosted = outputs["components/pr-review/on-pull-request-review.yml"];
   const fleet = outputs["components/pr-review/on-pull-request-review-fleet.yml"];
+  const fleetVersionBump =
+    outputs["components/pr-review/on-pull-request-review-fleet-version-bump.yml"];
+  const standards = outputs[".github/workflows/on-pull-request-review.yml"];
 
   for (const [label, rendered] of [
     ["hosted", hosted],
     ["fleet", fleet],
+    ["fleet-version-bump", fleetVersionBump],
+    ["standards", standards],
   ]) {
     assert.ok(rendered.includes("name: On Pull Request Review\n"));
     assert.ok(rendered.includes('        default: ""\n'));
@@ -127,26 +132,80 @@ test("pr-review callers cover hosted and fleet runners, escape empty vars, and m
       rendered.includes(`CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.REVIEWS_CLAUDE_CODE_OAUTH_TOKEN }}`),
     );
     assert.ok(rendered.includes(`OPENAI_API_KEY: \${{ secrets.OPENAI_API_KEY }}`));
+    assert.ok(!rendered.includes("workflow_run"), `${label} pr-review must never use workflow_run`);
     assert.doesNotMatch(rendered, /^\s*#/mu, `${label} pr-review carries zero workflow comments`);
   }
 
-  assert.ok(hosted.includes("      runner: ubuntu-slim\n"));
-  assert.ok(hosted.includes("    runs-on: ubuntu-slim\n"));
-  assert.ok(hosted.includes("      agent-runner: ubuntu-24.04\n"));
-  assert.ok(hosted.includes("      control-runner: ubuntu-slim\n"));
-  assert.ok(hosted.includes("    cache-mode: none\n"));
+  for (const [label, rendered] of [
+    ["hosted", hosted],
+    ["standards", standards],
+  ]) {
+    assert.ok(rendered.includes("      runner: ubuntu-slim\n"), `${label} runner`);
+    assert.ok(rendered.includes("    runs-on: ubuntu-slim\n"), `${label} runs-on`);
+    assert.ok(rendered.includes("      agent-runner: ubuntu-24.04\n"), `${label} agent-runner`);
+    assert.ok(rendered.includes("      control-runner: ubuntu-slim\n"), `${label} control-runner`);
+    assert.ok(rendered.includes("    cache-mode: none\n"), `${label} cache-mode`);
+  }
 
-  assert.ok(fleet.includes("      runner: melodic-ubuntu-24.04-x64\n"));
-  assert.ok(fleet.includes("    runs-on: melodic-ubuntu-24.04-x64\n"));
-  assert.ok(fleet.includes("      agent-runner: melodic-review-ubuntu-24.04-x64\n"));
-  assert.ok(fleet.includes("      control-runner: ubuntu-slim\n"));
-  assert.ok(!fleet.includes("cache-mode:"), "fleet pr-review must omit cache-mode");
+  for (const [label, rendered] of [
+    ["fleet", fleet],
+    ["fleet-version-bump", fleetVersionBump],
+  ]) {
+    assert.ok(rendered.includes("      runner: melodic-ubuntu-24.04-x64\n"), `${label} runner`);
+    assert.ok(rendered.includes("    runs-on: melodic-ubuntu-24.04-x64\n"), `${label} runs-on`);
+    assert.ok(
+      rendered.includes("      agent-runner: melodic-review-ubuntu-24.04-x64\n"),
+      `${label} agent-runner`,
+    );
+    assert.ok(rendered.includes("      control-runner: ubuntu-slim\n"), `${label} control-runner`);
+    assert.ok(!rendered.includes("cache-mode:"), `${label} pr-review must omit cache-mode`);
+  }
+
+  assert.ok(!hosted.includes("pr-automerge-version-bump"));
+  assert.ok(!fleet.includes("pr-automerge-version-bump"));
+
+  for (const [label, rendered, runner, appSlug] of [
+    ["fleet-version-bump", fleetVersionBump, "melodic-ubuntu-24.04-x64", "melodic-ai"],
+    ["standards", standards, "ubuntu-slim", "melodic-standards-sync"],
+  ]) {
+    assert.ok(rendered.includes("  pr-automerge-version-bump:\n"), `${label} automerge job`);
+    assert.ok(
+      rendered.includes("    needs: [resolve-review-trigger, review-pull-request]\n"),
+      `${label} automerge needs`,
+    );
+    assert.ok(
+      rendered.includes("      && needs.review-pull-request.outputs.pipeline-outcome == 'pass'\n"),
+      `${label} automerge outcome guard`,
+    );
+    assert.ok(
+      rendered.includes(`      && github.event.pull_request.user.login == '${appSlug}[bot]'\n`),
+      `${label} automerge author guard`,
+    );
+    assert.ok(
+      rendered.includes("      && startsWith(github.event.pull_request.head.ref, 'version-bump/')"),
+      `${label} automerge ref guard`,
+    );
+    assert.ok(
+      rendered.includes(
+        "    uses: melodic-software/ci-workflows/.github/workflows/pr-automerge-version-bump.yml@main\n",
+      ),
+      `${label} automerge reusable`,
+    );
+    assert.ok(rendered.includes(`      runner: ${runner}\n`), `${label} automerge runner`);
+    assert.ok(
+      rendered.includes(
+        `      pr-number: \${{ needs.resolve-review-trigger.outputs.pr-number }}\n`,
+      ),
+      `${label} automerge pr-number`,
+    );
+    assert.ok(rendered.includes(`      app-slug: ${appSlug}\n`), `${label} automerge app-slug`);
+  }
 
   const standardsLocal = await readFile(
     path.join(ROOT, ".github/workflows/on-pull-request-review.yml"),
     "utf8",
   );
-  assert.equal(standardsLocal, hosted);
+  assert.equal(standardsLocal, standards);
 });
 
 test("diffCallers reports edited and missing caller files", async () => {

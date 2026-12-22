@@ -58,6 +58,7 @@ jobs:
           repositories: ${{ github.event.repository.name }}
           permission-contents: write
           permission-pull-requests: write
+          permission-workflows: write
       - name: Commit, open the pull requests and arm auto-merge
         if: ${{ !inputs.dry-run && steps.prepare.outputs.prepared-count != '' && steps.prepare.outputs.prepared-count != '0' }}
         uses: melodic-software/ci-workflows/.github/actions/bump-versions@main

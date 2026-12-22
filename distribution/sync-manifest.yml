@@ -119,15 +119,21 @@ components:
     files:
       components/pr-check-contract/pr-check-contract-fleet.yml: .github/workflows/pr-check-contract-fleet.yml
   # PR review lane callers (verify-trigger -> resolve-review-trigger ->
-  # review-pull-request). Fleet targets override destination to
+  # review-pull-request, with optional downstream pr-automerge-version-bump).
+  # Fleet targets override destination to
   # .github/workflows/on-pull-request-review.yml.
   # - ci-workflows: `locally-owned` — invokes local reusables via `$/`.
+  # - dotfiles: `locally-owned` — keeps repo-local `resolve-dispatch` job id,
+  #   `cache-mode: none`, and broker-free `options-json` pinned by tests.
   pr-review-caller:
     files:
       components/pr-review/on-pull-request-review.yml: .github/workflows/on-pull-request-review.yml
   pr-review-fleet-caller:
     files:
       components/pr-review/on-pull-request-review-fleet.yml: .github/workflows/on-pull-request-review-fleet.yml
+  pr-review-fleet-version-bump-caller:
+    files:
+      components/pr-review/on-pull-request-review-fleet-version-bump.yml: .github/workflows/on-pull-request-review-fleet-version-bump.yml
   pr-template:
     files:
       components/pr-convention-policy/PULL_REQUEST_TEMPLATE.md: .github/PULL_REQUEST_TEMPLATE.md
@@ -335,6 +341,12 @@ targets:
         components/markdownlint/home/.markdownlint-cli2.jsonc: dot_markdownlint-cli2.jsonc
       pages-publish:
         components/cloud-environment/pages-publish: dot_local/bin/executable_pages-publish
+    locally-owned:
+      # dotfiles carries its own on-pull-request-review.yml with
+      # `resolve-dispatch`, `cache-mode: none`, and broker-free `options-json`
+      # pinned by tests/test_ci_workflow.py. Move to `managed` once those
+      # contract tests converge on the shared caller.
+      - pr-review-fleet-version-bump-caller
   melodic-software/github-iac:
     managed:
       - comment-policy
@@ -343,13 +355,13 @@ targets:
       - dotnet-analysis
       - node-runtime
       - pr-check-contract-fleet-caller
-      - pr-review-fleet-caller
+      - pr-review-fleet-version-bump-caller
       - repository-text
     dest-overrides:
       pr-check-contract-fleet-caller:
         components/pr-check-contract/pr-check-contract-fleet.yml: .github/workflows/pr-check-contract.yml
-      pr-review-fleet-caller:
-        components/pr-review/on-pull-request-review-fleet.yml: .github/workflows/on-pull-request-review.yml
+      pr-review-fleet-version-bump-caller:
+        components/pr-review/on-pull-request-review-fleet-version-bump.yml: .github/workflows/on-pull-request-review.yml
   melodic-software/knowledge-corpus:
     managed:
       - biome
@@ -415,14 +427,14 @@ targets:
       - dependabot-automerge-fleet-caller
       - node-runtime
       - pr-check-contract-fleet-caller
-      - pr-review-fleet-caller
+      - pr-review-fleet-version-bump-caller
       - psscriptanalyzer
       - repository-text
     dest-overrides:
       pr-check-contract-fleet-caller:
         components/pr-check-contract/pr-check-contract-fleet.yml: .github/workflows/pr-check-contract.yml
-      pr-review-fleet-caller:
-        components/pr-review/on-pull-request-review-fleet.yml: .github/workflows/on-pull-request-review.yml
+      pr-review-fleet-version-bump-caller:
+        components/pr-review/on-pull-request-review-fleet-version-bump.yml: .github/workflows/on-pull-request-review.yml
   melodic-software/songwriting:
     managed:
       - comment-policy

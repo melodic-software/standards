@@ -40,6 +40,7 @@ on:
       - components/pr-check-contract/pr-check-contract-fleet.yml
       - components/pr-check-contract/pr-check-contract.yml
       - components/pr-convention-policy/PULL_REQUEST_TEMPLATE.md
+      - components/pr-review/on-pull-request-review-fleet-version-bump.yml
       - components/pr-review/on-pull-request-review-fleet.yml
       - components/pr-review/on-pull-request-review.yml
       - components/psscriptanalyzer/psscriptanalyzer-staged.ps1
