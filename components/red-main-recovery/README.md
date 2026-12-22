@@ -14,7 +14,6 @@ Sync-managed thin callers (`.github/workflows/on-red-main-recovery.yml`) rendere
 - Private active repositories manage `red-main-recovery-fleet-caller` (`@main`) routed entirely to `melodic-ubuntu-24.04-x64` under the `$0` private GitHub-hosted billing policy (zero hosted exceptions needed).
 - `melodic-software/ci-workflows` marks `red-main-recovery-caller` as `locally-owned` because it hosts `recover-red-main.yml` itself and calls it via `$/`.
 - `control-hub` and `knowledge-corpus` stay unenrolled.
-- Consuming repositories must list `on-red-main-recovery.yml` under `rules.dangerous-triggers.ignore` in their `.github/zizmor.yaml` overlay on their default branch before enforcing `pr-audit-workflows`.
 
 ## Contract
 

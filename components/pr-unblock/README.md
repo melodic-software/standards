@@ -16,7 +16,6 @@ Sync-managed thin caller workflows (`.github/workflows/on-pull-request-unblock.y
 - `melodic-software/ci-workflows` marks `pr-unblock-caller` as `locally-owned` because it hosts `verify-trigger.yml` and `unblock-pull-request.yml` itself and invokes them via `$/`.
 - `melodic-software/claude-code-plugins` marks `pr-unblock-caller` as `locally-owned` because it carries a specialized `On Review Signal` trigger and repo-local `resolve-unblock.sh` / merge-queue escalation jobs.
 - `control-hub` and `knowledge-corpus` stay unenrolled.
-- Consuming repositories must list `on-pull-request-unblock.yml` under `rules.dangerous-triggers.ignore` in their `.github/zizmor.yaml` overlay (or `.github/zizmor-local.yaml` in `standards`) on their default branch before enrolling so `pr-audit-workflows` resolves the overlay from `BASE_SHA`.
 
 ## Contract
 

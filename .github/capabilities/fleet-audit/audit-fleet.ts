@@ -42,11 +42,9 @@ export interface BatchAuditReport {
   results: RepoAuditResult[];
 }
 
-const AUDIT_CONFIG_FILES = [
-  ".github/zizmor.yaml",
-  "components/zizmor/sweep.sh",
-  "components/zizmor/merge-config.mjs",
-] as const;
+const AUDIT_CONFIG_FILES = [".github/zizmor.yaml", "components/zizmor/sweep.sh"] as const;
+const DEFAULT_CI_WORKFLOWS_DIR = ".work/ci-workflows";
+const MERGE_CONFIG_SCRIPT = ".github/actions/resolve-zizmor-config/merge-config.mjs";
 
 const ZIZMOR_OVERLAY_CANDIDATES = [
   path.join(".github", "zizmor.yaml"),
@@ -72,15 +70,27 @@ function appendSummary(markdown: string): void {
   }
 }
 
+function resolveMergeConfigScript(repoRoot: string): string {
+  const checkout = path.resolve(repoRoot, process.env.CI_WORKFLOWS_DIR || DEFAULT_CI_WORKFLOWS_DIR);
+  const script = path.join(checkout, MERGE_CONFIG_SCRIPT);
+  if (!fs.existsSync(script)) {
+    throw new Error(
+      `${script}: the zizmor config merge script is missing. Fix: check out melodic-software/ci-workflows at main there, or set CI_WORKFLOWS_DIR to an existing checkout. Copying the script into this repository or skipping the merge is not a fix.`,
+    );
+  }
+  return script;
+}
+
 export function computeStandardsAuditHash(repoRoot: string): string {
+  const inputs = [
+    ...AUDIT_CONFIG_FILES.map((rel) => ({ name: rel, file: path.join(repoRoot, rel) })),
+    { name: MERGE_CONFIG_SCRIPT, file: resolveMergeConfigScript(repoRoot) },
+  ];
   const hash = crypto.createHash("sha256");
-  for (const rel of AUDIT_CONFIG_FILES) {
-    const full = path.join(repoRoot, rel);
-    hash.update(rel);
+  for (const { name, file } of inputs) {
+    hash.update(name);
     hash.update("\0");
-    if (fs.existsSync(full)) {
-      hash.update(fs.readFileSync(full));
-    }
+    hash.update(fs.readFileSync(file));
     hash.update("\0");
   }
   return hash.digest("hex");
@@ -456,7 +466,7 @@ function resolveZizmorConfigPath(targetDir: string, stem = "zizmor-merged"): str
   execFileSync(
     "node",
     [
-      "components/zizmor/merge-config.mjs",
+      resolveMergeConfigScript(process.cwd()),
       "--base",
       ".github/zizmor.yaml",
       "--overlay",
