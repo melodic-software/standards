@@ -319,7 +319,7 @@ function runLefthookLane(): void {
 }
 
 function runPythonLane(): void {
-  const ruffVersion = process.env.RUFF_VERSION || "0.15.14";
+  const ruffVersion = process.env.RUFF_VERSION || "0.15.22";
   const homeBin = path.join(os.homedir(), ".local", "bin");
   run("uv", ["tool", "install", "--force", `ruff==${ruffVersion}`]);
   run(path.join(homeBin, "ruff"), ["--version"]);
