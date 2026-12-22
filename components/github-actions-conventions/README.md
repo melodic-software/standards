@@ -8,7 +8,7 @@ Canonical naming and structure rules for Melodic Software GitHub Actions workflo
 - Consumer trigger workflows: `<stage>-<function>[-<modifier>].yml` or `on-<event>.yml`. Allowed functions per stage live in `vocabulary.json`. Name workflows for purpose, not tool (`pr-audit-workflows`, not `zizmor`).
 - Private nested reusable workflows: `_<kebab-case>.yml` (`privateWorkflows.pattern`), triggered only by `workflow_call` and callable only locally via `./` or `$/`.
 - Clean Platform Boundary (RFC 9512 §3.3): `.yml` strictly for GitHub platform files (`.github/workflows/*.yml`, `action.yml`, `.github/dependabot.yml`, `.github/ISSUE_TEMPLATE/*.yml`) plus temporary expand-phase exemptions (synced platform workflow/form templates derived from `distribution/sync-manifest.yml`, and distributed legacy component `.yml` configs); `.yaml` for all non-platform YAML (`.github/zizmor.yaml`, `.github/actionlint.yaml`, composite action helper configs, new `components/**` configs, `docs/conventions/*.yaml`). Composite action `action.yml` and helper `.yaml` configs occupy separate boundary contexts so helpers do not contradict `action.yml`.
-- Workflow `name:`: file stem (without leading `_`) in Title Case, honoring `displayWords` in `vocabulary.json`. Reusable workflow callers adopt the reusable's stem in Title Case.
+- Workflow `name:`: file stem in Title Case, honoring `displayWords` in `vocabulary.json`. Private `_<kebab-case>.yml` reusable workflows accept either `_<Title Case>` (preferred for Actions sidebar distinction) or `<Title Case>`. Reusable workflow callers adopt the reusable's stem in Title Case.
 
 <!-- stages:begin -->
 | Stage | Purpose |

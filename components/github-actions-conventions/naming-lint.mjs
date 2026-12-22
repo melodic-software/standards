@@ -634,15 +634,23 @@ async function workflowFindings(root, repository, vocabulary, repositoryConfig) 
     const nameNode = document.contents.get("name", true);
     const name = scalarText(nameNode);
     const nameExemption = exemptions.find((exemption) => exemption.rules.includes("workflow-name"));
-    const displayStem = isPrivateWorkflowStem(stem, vocabulary)
-      ? stem.slice(vocabulary.privateWorkflows.prefix.length)
-      : stem;
+    const isPrivate = isPrivateWorkflowStem(stem, vocabulary);
+    const privatePrefix = vocabulary.privateWorkflows.prefix;
+    const displayStem = isPrivate ? stem.slice(privatePrefix.length) : stem;
     const titleCase = titleCaseName(displayStem, vocabulary.displayWords);
-    const expected = nameExemption ? nameExemption.expectedName : titleCase;
-    if (name !== expected) {
+    const prefixedTitleCase =
+      isPrivate && titleCase !== "" ? `${privatePrefix}${titleCase}` : undefined;
+    const allowedNames = nameExemption
+      ? [nameExemption.expectedName]
+      : prefixedTitleCase === undefined
+        ? [titleCase]
+        : [prefixedTitleCase, titleCase];
+    if (!allowedNames.includes(name)) {
       const target = nameExemption
-        ? `the recorded exception \`${expected}\``
-        : `the Title Case form of the file stem, \`${titleCase}\``;
+        ? `the recorded exception \`${nameExemption.expectedName}\``
+        : prefixedTitleCase === undefined
+          ? `the Title Case form of the file stem, \`${titleCase}\``
+          : `the Title Case form of the file stem (\`${prefixedTitleCase}\` or \`${titleCase}\`)`;
       findings.push(
         finding(
           "error",
