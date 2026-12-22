@@ -301,3 +301,17 @@ test("validateRepoAutomationSchema and fetchRemoteAutomationSchema fail closed o
   );
   assert.equal(notFoundAttempts, 1);
 });
+
+test("run-policies.ts keeps static imports dependency-free for bootstrap subcommands", () => {
+  const source = fs.readFileSync(path.join(import.meta.dirname, "run-policies.ts"), "utf8");
+  const staticImports = [
+    ...source.matchAll(/^\s*import\s+[\s\S]*?\s+from\s+["']([^"']+)["'];/gmu),
+  ].map((match) => match[1] ?? "");
+  assert.ok(staticImports.length > 0, "expected static node:* imports in run-policies.ts");
+  for (const specifier of staticImports) {
+    assert.ok(
+      specifier.startsWith("node:"),
+      `run-policies.ts static import '${specifier}' must use node:* so install-deps works before node_modules exists`,
+    );
+  }
+});

@@ -5,8 +5,6 @@ import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
-import { validateRepoAutomationSchema } from "./validate-automation-schema.ts";
-
 export interface ParallelCommandTask {
   readonly label: string;
   readonly cmd: string;
@@ -380,6 +378,7 @@ function runGoLane(): void {
 }
 
 async function runValidateAutomationSchema(): Promise<void> {
+  const { validateRepoAutomationSchema } = await import("./validate-automation-schema.ts");
   const result = await validateRepoAutomationSchema({ rootDir: process.cwd() });
   if (!result.ok) {
     for (const line of result.errors) {
