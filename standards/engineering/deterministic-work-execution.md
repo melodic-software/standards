@@ -93,8 +93,6 @@ plain:
 - absolute paths, rather than a `cd` followed by relative paths;
 - no inline environment assignments (`VAR=value command`), `export`, or output
   redirection;
-- the harness's own file-read and search tools in place of shell reads such as
-  `cat`, `sed -n`, or `grep`, where it has them;
 - a POSIX shell rather than PowerShell unless the command needs PowerShell,
   because PowerShell starts noticeably slower on Windows; and
 - a background job or the harness's wait mechanism for a long operation, never
