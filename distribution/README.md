@@ -18,7 +18,7 @@ Each component maps fixed source files to default destinations (one owner per de
 
 Root files in `standards` (`README.md`, `REVIEW.md`) carry no ownership labels here because `standards` is the canonical source. Review lanes read root `REVIEW.md` from `main`.
 
-Native adoption remains authoritative for package/`extends` refs, `github-iac` governance, live GitHub App access, and consumer workflow callers—except the two synced thin-caller families below ([online link-check](#online-link-check-caller-components), [dependabot-automerge](#dependabot-automerge-caller-components)). Managed-file enforcement runs inline inside `ci-workflows/.github/workflows/run-checks.yml@main` ([managed-files-guard](../components/managed-files-guard/README.md)).
+Native adoption remains authoritative for package/`extends` refs, `github-iac` governance, live GitHub App access, and consumer workflow callers—except the synced thin-caller families below ([online link-check](#online-link-check-caller-components), [codeql-scan](#codeql-scan-caller-component), [dependabot-automerge](#dependabot-automerge-caller-components), [pr-check-contract](#pr-check-contract-caller-components), [pr-review](#pr-review-caller-components)). Managed-file enforcement runs inline inside `ci-workflows/.github/workflows/run-checks.yml@main` ([managed-files-guard](../components/managed-files-guard/README.md)).
 
 ## Lifecycle
 
@@ -65,6 +65,18 @@ Standalone synced `pr-check-managed-files*.yml` callers are retired. Consuming r
 
 Per-target `lychee-online-<repo>` components under `components/lychee-online/targets/` materialize `.github/workflows/maintenance-check-links-online.yml` calling `ci-workflows`' `check-links-online.yml` reusable with layered `lychee.toml` ([layering](../components/lychee/README.md#defaults-extensions-and-overrides); unique per-target cron slots per [ownership model](#ownership-model)). Scheduled runs require org property `link-check-online: true`. Opt-in steps and cron slots live in [`components/lychee-online/README.md`](../components/lychee-online/README.md).
 
+## codeql-scan caller component
+
+`codeql-scan` (`.github/workflows/maintenance-scan-codeql.yml`, `ubuntu-24.04`, public targets) materializes a single config-driven thin caller for `ci-workflows`' `maintenance-scan-codeql.yml@main`, which resolves `checks.codeql.languages` (or derives from `checks.languages`) from each target's default-branch `automation.json`. `ci-workflows` stays `locally-owned`. Details live in [`components/codeql-scan/README.md`](../components/codeql-scan/README.md).
+
 ## dependabot-automerge caller components
 
-`dependabot-automerge-caller` (`.github/workflows/pr-automerge-dependabot-hosted.yml`, `ubuntu-24.04`, public targets) and `dependabot-automerge-fleet-caller` (`.github/workflows/pr-automerge-dependabot.yml`, `melodic-ubuntu-24.04-x64`, fleet-enrolled private targets) materialize thin callers for `ci-workflows`' `pr-automerge-dependabot.yml@main`, which reads `components/dependabot-policy/policy.json` from `standards@main`. `ci-workflows` and `medley` stay `locally-owned`. Details live in [`components/dependabot-automerge/README.md`](../components/dependabot-automerge/README.md).
+`dependabot-automerge-caller` (`.github/workflows/pr-automerge-dependabot-hosted.yml`, `ubuntu-slim`, public targets) and `dependabot-automerge-fleet-caller` (`.github/workflows/pr-automerge-dependabot.yml`, `melodic-ubuntu-24.04-x64`, fleet-enrolled private targets) materialize thin callers for `ci-workflows`' `pr-automerge-dependabot.yml@main`, which reads `components/dependabot-policy/policy.json` from `standards@main`. `ci-workflows` and `medley` stay `locally-owned`. Details live in [`components/dependabot-automerge/README.md`](../components/dependabot-automerge/README.md).
+
+## pr-check-contract caller components
+
+`pr-check-contract-caller` (`ubuntu-slim`, public targets) and `pr-check-contract-fleet-caller` (`melodic-ubuntu-24.04-x64`, fleet-enrolled private targets via `dest-overrides`) materialize `.github/workflows/pr-check-contract.yml` calling `ci-workflows`' `check-pr-contract@main`, which reads `checks.prContract` from base-branch `automation.json`. `ci-workflows` stays `locally-owned`. Details live in [`components/pr-check-contract/README.md`](../components/pr-check-contract/README.md).
+
+## pr-review caller components
+
+`pr-review-caller` (`ubuntu-slim` / `ubuntu-24.04`, public targets) and `pr-review-fleet-caller` (`melodic-ubuntu-24.04-x64` / `melodic-review-ubuntu-24.04-x64` + `ubuntu-slim` control runner, fleet-enrolled private targets via `dest-overrides`) materialize `.github/workflows/on-pull-request-review.yml` calling `verify-trigger.yml@main`, `resolve-pr-review-trigger@main`, and `review-pull-request.yml@main`. `ci-workflows` stays `locally-owned`. Details live in [`components/pr-review/README.md`](../components/pr-review/README.md).
