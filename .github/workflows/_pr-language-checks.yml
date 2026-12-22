@@ -33,7 +33,7 @@ jobs:
     env:
       RUFF_VERSION: 0.15.14
       DOTNET_INSTALL_DIR: ~/.dotnet
-      DOTNET_VERSION: 11.0.100
+      DOTNET_VERSION: 11.0.101
       GO_VERSION: 1.26.5
       GOLANGCI_LINT_VERSION: 2.12.2
     steps:
