@@ -1,8 +1,7 @@
 # Go analysis
 
 Strict, low-noise Go verification built from the official Go toolchain and
-`golangci-lint` (exact pinned versions live in `.github/workflows/pr-require-checks.yml`
-and `go-analysis.test.sh`). The exported payload is the root-canonical
+`golangci-lint`. The exported payload is the root-canonical
 [`.golangci.yml`](../../.golangci.yml); this source slice owns its contract
 fixtures, tests, and [analyzer evaluation](analyzer-evaluation.md).
 
@@ -60,8 +59,8 @@ diagnostic differences.
 The surrounding Go quality contract also runs:
 
 - [`gofmt -l`][1], [`go mod tidy -diff`][2], and [`go mod verify`][3];
-- ordinary `go test ./...` on Windows and `go test -race ./...` on Linux, in
-  accordance with the Go team's [race-detector guidance][7];
+- `go test -race ./...` on Linux and Windows, in accordance with the Go team's
+  [race-detector guidance][7];
 - committed fuzz seeds during pull-request tests, plus active fuzzing for 30
   seconds per target in the weekly and manually dispatched lane; and
 - the checksum-verified `govulncheck` binary against the official
@@ -74,8 +73,8 @@ classification because the component test is hermetic.
 
 `go-analysis.test.sh` verifies the config bytes, `config verify`, fixtures,
 suppression contract, formatting, module hygiene, vetting, and tests. Running it
-locally requires the pinned `golangci-lint` release declared in `go-analysis.test.sh`;
-missing local tools produce an explicit skip locally while CI enforces the pinned set.
+locally requires the pinned `golangci-lint` release declared in
+`.github/capabilities/ci-tools/install-tool.ts`; missing local tools produce an explicit skip locally while CI enforces the pinned set.
 
 [1]: https://pkg.go.dev/cmd/gofmt
 [2]: https://go.dev/ref/mod#go-mod-tidy

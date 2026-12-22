@@ -2,7 +2,7 @@
 
 [`contract.json`](contract.json) is the one record of what an org issue body holds, per issue
 type (bug, feature, task, agent-ready work item): its fields and their headings, which are
-required, the labels a new issue gets (none today: an unset `Work status` is the triage floor), and
+required, the labels a new issue gets (none today), and
 its native issue type. A
 type with `form: null` is a body shape with no public form: `decomposed-item` is the vertical
 slice `/work-items:decompose` publishes. Everything that writes or checks an issue body reads it:
@@ -10,7 +10,7 @@ slice `/work-items:decompose` publishes. Everything that writes or checks an iss
 | Consumer | How it gets the contract |
 | --- | --- |
 | Org issue forms in `melodic-software/.github` `.github/ISSUE_TEMPLATE/` | [`issue-forms.mjs`](issue-forms.mjs) generates [`forms/`](forms/) from the contract; the sync (`issue-forms` component) materializes them byte-exact, with the contract beside them at `.github/standards/issue-body-contract/contract.json` for that repository's own drift check |
-| The filing guide, read from `main` through the org [standards index](../../standards/README.md#standards-index) | [`contract-docs.mjs`](../pr-convention-policy/contract-docs.mjs) generates the fields per type and the triage-floor rule into [`filing-prs-and-issues.md`](../../standards/process/filing-prs-and-issues.md); `npm run lint:contract-docs` fails CI when it lags the contract, so a contract change commits the regenerated guide too |
+| The filing guide, read from `main` through the org [standards index](../../standards/README.md#standards-index) | [`contract-docs.mjs`](../pr-convention-policy/contract-docs.mjs) generates the fields per type and the triage-floor rule into [`filing-prs-and-issues.md`](../../standards/process/filing-prs-and-issues.md); `npm run lint:contract-docs` fails CI when it lags the contract |
 | The `bugs` and `work-items` plugins in `claude-code-plugins` | the sync writes each plugin's `reference/issue-body-contract.json` in `claude-code-plugins` (`issue-body-contract-bugs`, `issue-body-contract-work-items`), beside the repository copy at `docs/contracts/issue-body/contract.json` (`issue-body-contract-plugins`). The sync owns all three: a sync pull request can neither regenerate an in-repository copy nor add the changelog fragment a copy change requires there |
 
 `config.yml` (blank issues off, the `SUPPORT.md` contact link) stays owned by

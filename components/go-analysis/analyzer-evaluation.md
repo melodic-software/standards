@@ -1,8 +1,8 @@
 # Go analyzer evaluation
 
-Use golangci-lint v2.12.2 with the reviewed six-linter allowlist on native
-Windows and Linux. Direct Staticcheck remains the simpler focused analyzer, but
-the required contract also includes `errcheck`, `govet`, `ineffassign`,
+This evaluation, run with golangci-lint v2.12.2, selected the reviewed
+six-linter allowlist on native Windows and Linux. Direct Staticcheck
+remains the simpler focused analyzer, but the required contract also includes `errcheck`, `govet`, `ineffassign`,
 `nolintlint`, and a separately integrated `unused` analyzer. The aggregator is
 therefore the better fit despite its larger upgrade surface and modest runtime
 overhead.
@@ -83,8 +83,8 @@ invocation and one suppression policy.
 | `golangci-lint-2.12.2-linux-amd64.tar.gz` | `8df580d2670fed8fa984aac0507099af8df275e665215f5c7a2ae3943893a553` |
 | `golangci-lint-2.12.2-windows-amd64.zip` | `bd42e3ebc8cb4ececb86941983baaf1dc221bbb04d838e94ce63b49cc91e02bb` |
 
-The vulnerability lane separately pins `golang.org/x/vuln` v1.6.0, module sum
-`h1:FeMO9Rm/HwyduOztbvKcOw+zvDEPr4I4aQNSfevFcKY=`, at commit
+At evaluation time the vulnerability lane pinned `golang.org/x/vuln` v1.6.0,
+module sum `h1:FeMO9Rm/HwyduOztbvKcOw+zvDEPr4I4aQNSfevFcKY=`, at commit
 `19b0bb6a272792b9afa8a6983c3e9b9a1816947f`.
 
 ## Primary sources
