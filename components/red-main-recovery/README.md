@@ -6,12 +6,12 @@ Sync-managed thin callers (`.github/workflows/on-red-main-recovery.yml`) rendere
 
 | Manifest component | Source | Effective destination | Runners (`verify` / `recover`) | Ref |
 | --- | --- | --- | --- | --- |
-| `red-main-recovery-caller` | `components/red-main-recovery/on-red-main-recovery.yml` | `.github/workflows/on-red-main-recovery.yml` | `ubuntu-slim` / `ubuntu-24.04` | `@stable` |
+| `red-main-recovery-caller` | `components/red-main-recovery/on-red-main-recovery.yml` | `.github/workflows/on-red-main-recovery.yml` | `ubuntu-slim` / `ubuntu-24.04` | `@main` |
 | `red-main-recovery-canary-caller` | `components/red-main-recovery/on-red-main-recovery-canary.yml` | `.github/workflows/on-red-main-recovery.yml` (via `dest-overrides`) | `ubuntu-slim` / `ubuntu-24.04` | `@main` |
-| `red-main-recovery-fleet-caller` | `components/red-main-recovery/on-red-main-recovery-fleet.yml` | `.github/workflows/on-red-main-recovery.yml` (via `dest-overrides`) | `melodic-ubuntu-24.04-x64` / `melodic-ubuntu-24.04-x64` | `@stable` |
+| `red-main-recovery-fleet-caller` | `components/red-main-recovery/on-red-main-recovery-fleet.yml` | `.github/workflows/on-red-main-recovery.yml` (via `dest-overrides`) | `melodic-ubuntu-24.04-x64` / `melodic-ubuntu-24.04-x64` | `@main` |
 
-- Public non-canary repositories manage `red-main-recovery-caller` (`@stable`); canary repositories (`claude-code-plugins`, `pr-pipeline-sandbox`) manage `red-main-recovery-canary-caller` (`@main`).
-- Private active repositories manage `red-main-recovery-fleet-caller` (`@stable`) routed entirely to `melodic-ubuntu-24.04-x64` under the `$0` private GitHub-hosted billing policy (zero hosted exceptions needed).
+- Public non-canary repositories manage `red-main-recovery-caller` (`@main`); canary repositories (`claude-code-plugins`, `pr-pipeline-sandbox`) manage `red-main-recovery-canary-caller` (`@main`).
+- Private active repositories manage `red-main-recovery-fleet-caller` (`@main`) routed entirely to `melodic-ubuntu-24.04-x64` under the `$0` private GitHub-hosted billing policy (zero hosted exceptions needed).
 - `melodic-software/ci-workflows` marks `red-main-recovery-caller` as `locally-owned` because it hosts `recover-red-main.yml` itself and calls it via `$/`.
 - `control-hub` and `knowledge-corpus` stay unenrolled.
 - Consuming repositories must list `on-red-main-recovery.yml` under `rules.dangerous-triggers.ignore` in their `.github/zizmor.yaml` overlay on their default branch before enforcing `pr-audit-workflows`.

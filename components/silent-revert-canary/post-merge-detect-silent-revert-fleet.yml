@@ -19,7 +19,7 @@ jobs:
       && vars.AUTOMATION_LANES_REPO_ENABLED == 'true' }}
     permissions:
       contents: read
-    uses: melodic-software/ci-workflows/.github/workflows/post-merge-detect-silent-revert.yml@stable
+    uses: melodic-software/ci-workflows/.github/workflows/post-merge-detect-silent-revert.yml@main
     with:
       runner: melodic-ubuntu-24.04-x64
       event-before: ${{ github.event.before }}

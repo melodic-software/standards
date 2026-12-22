@@ -146,8 +146,8 @@ components:
   pr-template:
     files:
       components/pr-convention-policy/PULL_REQUEST_TEMPLATE.md: .github/PULL_REQUEST_TEMPLATE.md
-  # Automated pull-request unblocking callers (hosted @stable, canary @main,
-  # and fleet @stable routed to self-hosted melodic-ubuntu-24.04-x64).
+  # Automated pull-request unblocking callers (hosted, canary, all @main,
+  # and fleet routed to self-hosted melodic-ubuntu-24.04-x64).
   # - ci-workflows: `locally-owned` — hosts verify-trigger.yml and
   #   unblock-pull-request.yml itself and calls them via `$/`.
   # - claude-code-plugins: `locally-owned` — carries specialized On Review

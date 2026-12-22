@@ -29,7 +29,7 @@ jobs:
       actions: read
       contents: read
       issues: read
-    uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@stable
+    uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
     with:
       runner: melodic-ubuntu-24.04-x64
 
@@ -47,7 +47,7 @@ jobs:
       contents: read
       id-token: write
       issues: write
-    uses: melodic-software/ci-workflows/.github/workflows/analyze-telemetry.yml@stable
+    uses: melodic-software/ci-workflows/.github/workflows/analyze-telemetry.yml@main
     with:
       runner: melodic-ubuntu-24.04-x64
       lookback-days: ${{ inputs['lookback-days'] || '14' }}
