@@ -686,6 +686,7 @@ export const CALLER_SPECS = [
     verifyRunner: FLEET_RUNNER,
     agentRunner: FLEET_RUNNER,
     controlRunner: FLEET_RUNNER,
+    cacheMode: "none",
     ref: DEFAULT_CI_WORKFLOWS_REF,
   },
   {
@@ -764,6 +765,7 @@ export const CALLER_SPECS = [
     componentName: "red-main-recovery-fleet-caller",
     verifyRunner: FLEET_RUNNER,
     runner: FLEET_RUNNER,
+    cacheMode: "none",
     ref: DEFAULT_CI_WORKFLOWS_REF,
   },
   {
