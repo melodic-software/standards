@@ -28,6 +28,7 @@ const CAPABILITY_WORKFLOWS = [
   "explore.yml",
   "implement-work-item.yml",
   "merge-pull-request.yml",
+  "recover-red-main.yml",
   "research.yml",
   "review-pull-request.yml",
   "run-checks.yml",
@@ -124,7 +125,7 @@ test("approvedReusableWorkflowContracts rejects all private _-prefixed workflows
   assert.throws(() => validatePolicy(danglingControlDefault), /controlRunnerInputDefault/u);
 });
 
-test("all 15 capability contracts, policy metadata, sorted keys, run-checks inputs, and runner labels are valid", () => {
+test("all 16 capability contracts, policy metadata, sorted keys, run-checks inputs, and runner labels are valid", () => {
   assert.equal(BASE_POLICY.$schema, "./policy.schema.json");
   assert.equal(BASE_POLICY.schemaVersion, 6);
   assert.equal(validateSchema(BASE_POLICY), true, ajv.errorsText(validateSchema.errors));
@@ -908,5 +909,48 @@ jobs:
       repositoryVisibility: "private",
     }),
     [],
+  );
+});
+
+test("recover-red-main.yml is strictly zero-LLM deterministic and enforces exact permissions", async () => {
+  const valid = await auditCapabilityCaller({
+    name: "recover-red-main.yml",
+    permissions: {
+      actions: "read",
+      checks: "read",
+      contents: "read",
+      "id-token": "write",
+      issues: "write",
+      "pull-requests": "write",
+    },
+    inputs: {
+      runner: "melodic-ubuntu-24.04-x64",
+      "run-id": "12345",
+      "head-sha": "a".repeat(40),
+      "workflow-name": "PR Require Checks",
+      "close-cleared": false,
+      "options-json": JSON.stringify({ "config-path": "automation.json" }),
+    },
+  });
+  assert.deepEqual(valid, []);
+
+  const withSecret = await auditCapabilityCaller({
+    name: "recover-red-main.yml",
+    permissions: {
+      actions: "read",
+      checks: "read",
+      contents: "read",
+      "id-token": "write",
+      issues: "write",
+      "pull-requests": "write",
+    },
+    inputs: {
+      runner: "melodic-ubuntu-24.04-x64",
+    },
+    secrets: { AGENT_CREDENTIAL: `\${{ secrets.AGENT_CREDENTIAL }}` },
+  });
+  assert.ok(
+    withSecret.some(({ rule }) => rule === "runner-target-contract"),
+    "recover-red-main.yml must reject LLM secrets",
   );
 });

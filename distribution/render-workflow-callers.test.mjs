@@ -4,15 +4,33 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
-import { CALLER_SPECS, diffCallers, ROOT, renderAllCallers } from "./render-workflow-callers.mjs";
+import {
+  CALLER_SPECS,
+  CANARY_CI_WORKFLOWS_REF,
+  DEFAULT_CI_WORKFLOWS_REF,
+  diffCallers,
+  ROOT,
+  renderAllCallers,
+} from "./render-workflow-callers.mjs";
 
-test("five parameterized templates cover all eleven caller files", () => {
+test("eight parameterized templates cover all twenty-six caller files", () => {
   const templates = new Set(CALLER_SPECS.map((spec) => spec.template));
   assert.deepEqual(
     [...templates].sort((a, b) => a.localeCompare(b)),
-    ["codeql-scan", "dependabot-automerge", "pr-check-contract", "pr-review", "pr-unblock"],
+    [
+      "codeql-scan",
+      "dependabot-automerge",
+      "pr-check-contract",
+      "pr-review",
+      "pr-unblock",
+      "red-main-recovery",
+      "silent-revert-canary",
+      "telemetry-schedule",
+    ],
   );
-  assert.equal(CALLER_SPECS.length, 11);
+  assert.equal(CALLER_SPECS.length, 26);
+  assert.equal(DEFAULT_CI_WORKFLOWS_REF, "stable");
+  assert.equal(CANARY_CI_WORKFLOWS_REF, "main");
 });
 
 test("committed caller files match their parameterized templates", async () => {
@@ -71,23 +89,28 @@ test("dependabot-automerge callers guard on dependabot[bot] and route hosted cal
   );
 });
 
-test("pr-check-contract callers are config-driven, comment-free, and match standards local workflow", async () => {
+test("pr-check-contract callers cover @stable non-canary, @main canary, fleet, and standards local cleanly", async () => {
   const outputs = renderAllCallers();
   const hosted = outputs["components/pr-check-contract/pr-check-contract.yml"];
+  const canary = outputs["components/pr-check-contract/pr-check-contract-canary.yml"];
   const fleet = outputs["components/pr-check-contract/pr-check-contract-fleet.yml"];
+  const standards = outputs[".github/workflows/pr-check-contract.yml"];
 
-  for (const [label, rendered] of [
-    ["hosted", hosted],
-    ["fleet", fleet],
+  for (const [label, rendered, ref] of [
+    ["hosted", hosted, "stable"],
+    ["canary", canary, "main"],
+    ["fleet", fleet, "stable"],
+    ["standards", standards, "main"],
   ]) {
-    assert.ok(rendered.includes("name: PR Check Contract\n"));
-    assert.ok(rendered.includes("permissions: {}\n"));
-    assert.ok(rendered.includes("  cancel-in-progress: false\n"));
-    assert.ok(rendered.includes("timeout-minutes: 5\n"));
+    assert.ok(rendered.includes("name: PR Check Contract\n"), label);
+    assert.ok(rendered.includes("permissions: {}\n"), label);
+    assert.ok(rendered.includes("  cancel-in-progress: false\n"), label);
+    assert.ok(rendered.includes("timeout-minutes: 5\n"), label);
     assert.ok(
       rendered.includes(
-        "uses: melodic-software/ci-workflows/.github/actions/pr-require-checks/check-pr-contract@main\n",
+        `uses: melodic-software/ci-workflows/.github/actions/pr-require-checks/check-pr-contract@${ref}\n`,
       ),
+      `${label} must track @${ref}`,
     );
     assert.ok(!rendered.includes("draft:"), `${label} pr-check-contract must omit draft input`);
     assert.ok(
@@ -97,8 +120,10 @@ test("pr-check-contract callers are config-driven, comment-free, and match stand
     assert.doesNotMatch(rendered, /^\s*#/mu, `${label} pr-check-contract carries zero comments`);
   }
 
-  assert.ok(hosted.includes("    runs-on: ubuntu-slim\n"));
-  assert.ok(hosted.includes("    cache-mode: none\n"));
+  for (const rendered of [hosted, canary, standards]) {
+    assert.ok(rendered.includes("    runs-on: ubuntu-slim\n"));
+    assert.ok(rendered.includes("    cache-mode: none\n"));
+  }
   assert.ok(fleet.includes("    runs-on: melodic-ubuntu-24.04-x64\n"));
   assert.ok(!fleet.includes("cache-mode:"), "fleet pr-check-contract must omit cache-mode");
 
@@ -106,27 +131,48 @@ test("pr-check-contract callers are config-driven, comment-free, and match stand
     path.join(ROOT, ".github/workflows/pr-check-contract.yml"),
     "utf8",
   );
-  assert.equal(standardsLocal, hosted);
+  assert.equal(standardsLocal, standards);
+  assert.equal(standardsLocal, canary);
 });
 
-test("pr-review callers cover hosted, fleet, and version-bump automerge variants cleanly", async () => {
+test("pr-review callers cover hosted, canary, fleet, version-bump, and standards local variants cleanly", async () => {
   const outputs = renderAllCallers();
   const hosted = outputs["components/pr-review/on-pull-request-review.yml"];
+  const canary = outputs["components/pr-review/on-pull-request-review-canary.yml"];
   const hostedVersionBump = outputs["components/pr-review/on-pull-request-review-version-bump.yml"];
   const fleet = outputs["components/pr-review/on-pull-request-review-fleet.yml"];
   const fleetVersionBump =
     outputs["components/pr-review/on-pull-request-review-fleet-version-bump.yml"];
   const standards = outputs[".github/workflows/on-pull-request-review.yml"];
 
-  for (const [label, rendered] of [
-    ["hosted", hosted],
-    ["hosted-version-bump", hostedVersionBump],
-    ["fleet", fleet],
-    ["fleet-version-bump", fleetVersionBump],
-    ["standards", standards],
+  for (const [label, rendered, ref] of [
+    ["hosted", hosted, "stable"],
+    ["canary", canary, "main"],
+    ["hosted-version-bump", hostedVersionBump, "stable"],
+    ["fleet", fleet, "stable"],
+    ["fleet-version-bump", fleetVersionBump, "stable"],
+    ["standards", standards, "main"],
   ]) {
-    assert.ok(rendered.includes("name: On Pull Request Review\n"));
-    assert.ok(rendered.includes('        default: ""\n'));
+    assert.ok(rendered.includes("name: On Pull Request Review\n"), label);
+    assert.ok(rendered.includes('        default: ""\n'), label);
+    assert.ok(
+      rendered.includes(
+        `    uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@${ref}\n`,
+      ),
+      `${label} verify-trigger ref`,
+    );
+    assert.ok(
+      rendered.includes(
+        `        uses: melodic-software/ci-workflows/.github/actions/resolve-pr-review-trigger@${ref}\n`,
+      ),
+      `${label} resolve action ref`,
+    );
+    assert.ok(
+      rendered.includes(
+        `    uses: melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@${ref}\n`,
+      ),
+      `${label} review-pull-request ref`,
+    );
     assert.ok(rendered.includes("toJSON(vars.LANES_BROKER_URL || '')"));
     assert.ok(rendered.includes("toJSON(vars.LANES_BROKER_AUDIENCE || '')"));
     assert.ok(rendered.includes("toJSON(needs.verify-trigger.outputs.traceparent || '')"));
@@ -140,6 +186,7 @@ test("pr-review callers cover hosted, fleet, and version-bump automerge variants
 
   for (const [label, rendered] of [
     ["hosted", hosted],
+    ["canary", canary],
     ["hosted-version-bump", hostedVersionBump],
     ["standards", standards],
   ]) {
@@ -165,12 +212,13 @@ test("pr-review callers cover hosted, fleet, and version-bump automerge variants
   }
 
   assert.ok(!hosted.includes("pr-automerge-version-bump"));
+  assert.ok(!canary.includes("pr-automerge-version-bump"));
   assert.ok(!fleet.includes("pr-automerge-version-bump"));
 
-  for (const [label, rendered, runner, appSlug] of [
-    ["hosted-version-bump", hostedVersionBump, "ubuntu-slim", "melodic-ai"],
-    ["fleet-version-bump", fleetVersionBump, "melodic-ubuntu-24.04-x64", "melodic-ai"],
-    ["standards", standards, "ubuntu-slim", "melodic-standards-sync"],
+  for (const [label, rendered, runner, appSlug, ref] of [
+    ["hosted-version-bump", hostedVersionBump, "ubuntu-slim", "melodic-ai", "stable"],
+    ["fleet-version-bump", fleetVersionBump, "melodic-ubuntu-24.04-x64", "melodic-ai", "stable"],
+    ["standards", standards, "ubuntu-slim", "melodic-standards-sync", "main"],
   ]) {
     assert.ok(rendered.includes("  pr-automerge-version-bump:\n"), `${label} automerge job`);
     assert.ok(
@@ -191,7 +239,7 @@ test("pr-review callers cover hosted, fleet, and version-bump automerge variants
     );
     assert.ok(
       rendered.includes(
-        "    uses: melodic-software/ci-workflows/.github/workflows/pr-automerge-version-bump.yml@main\n",
+        `    uses: melodic-software/ci-workflows/.github/workflows/pr-automerge-version-bump.yml@${ref}\n`,
       ),
       `${label} automerge reusable`,
     );
@@ -212,48 +260,189 @@ test("pr-review callers cover hosted, fleet, and version-bump automerge variants
   assert.equal(standardsLocal, standards);
 });
 
-test("pr-unblock caller is hosted-only, comment-free, least-privilege, guards non-PR workflow_run events, and matches standards local workflow", async () => {
+test("pr-unblock callers cover hosted, canary, fleet, and standards local variants cleanly", async () => {
   const outputs = renderAllCallers();
-  const rendered = outputs["components/pr-unblock/on-pull-request-unblock.yml"];
-  assert.ok(rendered.includes("name: On Pull Request Unblock\n"));
-  assert.ok(rendered.includes("    workflows: [On Pull Request Review, PR Require Checks]\n"));
-  assert.ok(rendered.includes("    types: [completed]\n"));
-  assert.ok(rendered.includes("  workflow_dispatch:\n"));
-  assert.ok(rendered.includes("permissions: {}\n"));
-  assert.ok(
-    rendered.includes(
-      "    uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main\n",
-    ),
-  );
-  assert.ok(
-    rendered.includes(
-      "    uses: melodic-software/ci-workflows/.github/workflows/unblock-pull-request.yml@main\n",
-    ),
-  );
-  assert.ok(
-    rendered.includes("      && github.event.workflow_run.pull_requests[0].number != null"),
-  );
-  assert.ok(rendered.includes("      cancel-in-progress: false\n"));
-  assert.ok(rendered.includes("    cache-mode: none\n"));
-  assert.ok(rendered.includes("      agent-runner: ubuntu-24.04\n"));
-  assert.ok(rendered.includes("      control-runner: ubuntu-slim\n"));
-  assert.ok(rendered.includes("      actions: read\n"));
-  assert.ok(rendered.includes("      checks: read\n"));
-  assert.ok(rendered.includes("      contents: read\n"));
-  assert.ok(rendered.includes("      id-token: write\n"));
-  assert.ok(
-    rendered.includes(
-      `CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}`,
-    ),
-  );
-  assert.ok(!rendered.includes("CLAUDE_API_KEY"), "pr-unblock must not forward metered API keys");
-  assert.doesNotMatch(rendered, /^\s*#/mu, "pr-unblock carries zero workflow comments");
+  const hosted = outputs["components/pr-unblock/on-pull-request-unblock.yml"];
+  const canary = outputs["components/pr-unblock/on-pull-request-unblock-canary.yml"];
+  const fleet = outputs["components/pr-unblock/on-pull-request-unblock-fleet.yml"];
+  const standards = outputs[".github/workflows/on-pull-request-unblock.yml"];
+
+  for (const [label, rendered, ref] of [
+    ["hosted", hosted, "stable"],
+    ["canary", canary, "main"],
+    ["fleet", fleet, "stable"],
+    ["standards", standards, "main"],
+  ]) {
+    assert.ok(rendered.includes("name: On Pull Request Unblock\n"), label);
+    assert.ok(rendered.includes("    workflows: [On Pull Request Review, PR Require Checks]\n"));
+    assert.ok(rendered.includes("    types: [completed]\n"));
+    assert.ok(rendered.includes("  workflow_dispatch:\n"));
+    assert.ok(rendered.includes("permissions: {}\n"));
+    assert.ok(
+      rendered.includes(
+        `    uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@${ref}\n`,
+      ),
+      `${label} verify-trigger ref`,
+    );
+    assert.ok(
+      rendered.includes(
+        `    uses: melodic-software/ci-workflows/.github/workflows/unblock-pull-request.yml@${ref}\n`,
+      ),
+      `${label} unblock ref`,
+    );
+    assert.ok(
+      rendered.includes("      && github.event.workflow_run.pull_requests[0].number != null"),
+    );
+    assert.ok(rendered.includes("      cancel-in-progress: false\n"));
+    assert.ok(rendered.includes("      actions: read\n"));
+    assert.ok(rendered.includes("      checks: read\n"));
+    assert.ok(rendered.includes("      contents: read\n"));
+    assert.ok(rendered.includes("      id-token: write\n"));
+    assert.ok(
+      rendered.includes(
+        `CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}`,
+      ),
+    );
+    assert.ok(!rendered.includes("CLAUDE_API_KEY"), `${label} must not forward metered API keys`);
+    assert.doesNotMatch(rendered, /^\s*#/mu, `${label} carries zero workflow comments`);
+  }
+
+  for (const rendered of [hosted, canary, standards]) {
+    assert.ok(rendered.includes("    cache-mode: none\n"));
+    assert.ok(rendered.includes("      agent-runner: ubuntu-24.04\n"));
+    assert.ok(rendered.includes("      control-runner: ubuntu-slim\n"));
+  }
+  assert.ok(!fleet.includes("cache-mode:"), "fleet pr-unblock must omit cache-mode");
+  assert.ok(fleet.includes("      runner: melodic-ubuntu-24.04-x64\n"));
+  assert.ok(fleet.includes("      agent-runner: melodic-ubuntu-24.04-x64\n"));
+  assert.ok(fleet.includes("      control-runner: melodic-ubuntu-24.04-x64\n"));
 
   const standardsLocal = await readFile(
     path.join(ROOT, ".github/workflows/on-pull-request-unblock.yml"),
     "utf8",
   );
-  assert.equal(standardsLocal, rendered);
+  assert.equal(standardsLocal, standards);
+  assert.equal(standardsLocal, canary);
+});
+
+test("telemetry-schedule, red-main-recovery, and silent-revert-canary callers cover hosted, canary, and fleet variants cleanly", () => {
+  const outputs = renderAllCallers();
+
+  for (const [label, rendered, ref, runner, hasCacheMode] of [
+    [
+      "telemetry-hosted",
+      outputs["components/telemetry-schedule/on-telemetry-schedule.yml"],
+      "stable",
+      "ubuntu-slim",
+      true,
+    ],
+    [
+      "telemetry-canary",
+      outputs["components/telemetry-schedule/on-telemetry-schedule-canary.yml"],
+      "main",
+      "ubuntu-slim",
+      true,
+    ],
+    [
+      "telemetry-fleet",
+      outputs["components/telemetry-schedule/on-telemetry-schedule-fleet.yml"],
+      "stable",
+      "melodic-ubuntu-24.04-x64",
+      false,
+    ],
+  ]) {
+    assert.ok(rendered.includes("name: On Telemetry Schedule\n"), label);
+    assert.ok(
+      rendered.includes(
+        `    uses: melodic-software/ci-workflows/.github/workflows/analyze-telemetry.yml@${ref}\n`,
+      ),
+      label,
+    );
+    assert.ok(rendered.includes(`      runner: ${runner}\n`), label);
+    assert.equal(rendered.includes("cache-mode: none"), hasCacheMode, label);
+    assert.ok(!rendered.includes("secrets:"), `${label} must be zero-LLM / zero-secret`);
+    assert.doesNotMatch(rendered, /^\s*#/mu, `${label} carries zero comments`);
+  }
+
+  for (const [label, rendered, ref, verifyRunner, runner, hasCacheMode] of [
+    [
+      "red-main-hosted",
+      outputs["components/red-main-recovery/on-red-main-recovery.yml"],
+      "stable",
+      "ubuntu-slim",
+      "ubuntu-24.04",
+      true,
+    ],
+    [
+      "red-main-canary",
+      outputs["components/red-main-recovery/on-red-main-recovery-canary.yml"],
+      "main",
+      "ubuntu-slim",
+      "ubuntu-24.04",
+      true,
+    ],
+    [
+      "red-main-fleet",
+      outputs["components/red-main-recovery/on-red-main-recovery-fleet.yml"],
+      "stable",
+      "melodic-ubuntu-24.04-x64",
+      "melodic-ubuntu-24.04-x64",
+      false,
+    ],
+  ]) {
+    assert.ok(rendered.includes("name: On Red Main Recovery\n"), label);
+    assert.ok(
+      rendered.includes(
+        `    uses: melodic-software/ci-workflows/.github/workflows/recover-red-main.yml@${ref}\n`,
+      ),
+      label,
+    );
+    assert.ok(rendered.includes(`      runner: ${verifyRunner}\n`), label);
+    assert.ok(rendered.includes(`      runner: ${runner}\n`), label);
+    assert.ok(rendered.includes("      id-token: write\n"), label);
+    assert.ok(rendered.includes("      issues: write\n"), label);
+    assert.ok(rendered.includes("      pull-requests: write\n"), label);
+    assert.equal(rendered.includes("cache-mode: none"), hasCacheMode, label);
+    assert.ok(!rendered.includes("secrets:"), `${label} must be zero-LLM / zero-secret`);
+    assert.doesNotMatch(rendered, /^\s*#/mu, `${label} carries zero comments`);
+  }
+
+  for (const [label, rendered, ref, runner, hasCacheMode] of [
+    [
+      "silent-revert-hosted",
+      outputs["components/silent-revert-canary/post-merge-detect-silent-revert.yml"],
+      "stable",
+      "ubuntu-24.04",
+      true,
+    ],
+    [
+      "silent-revert-canary",
+      outputs["components/silent-revert-canary/post-merge-detect-silent-revert-canary.yml"],
+      "main",
+      "ubuntu-24.04",
+      true,
+    ],
+    [
+      "silent-revert-fleet",
+      outputs["components/silent-revert-canary/post-merge-detect-silent-revert-fleet.yml"],
+      "stable",
+      "melodic-ubuntu-24.04-x64",
+      false,
+    ],
+  ]) {
+    assert.ok(rendered.includes("name: Post Merge Detect Silent Revert\n"), label);
+    assert.ok(
+      rendered.includes(
+        `    uses: melodic-software/ci-workflows/.github/workflows/post-merge-detect-silent-revert.yml@${ref}\n`,
+      ),
+      label,
+    );
+    assert.ok(rendered.includes(`      runner: ${runner}\n`), label);
+    assert.ok(rendered.includes("      contents: read\n"), label);
+    assert.equal(rendered.includes("cache-mode: none"), hasCacheMode, label);
+    assert.ok(!rendered.includes("secrets:"), `${label} must be zero-secret`);
+    assert.doesNotMatch(rendered, /^\s*#/mu, `${label} carries zero comments`);
+  }
 });
 
 test("diffCallers reports edited and missing caller files", async () => {

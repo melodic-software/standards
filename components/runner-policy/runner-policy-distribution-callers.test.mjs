@@ -395,50 +395,54 @@ test("the generic codeql-scan caller audits clean on every public target, matche
   );
 });
 
-test("the hosted pr-check-contract caller audits clean on every public target, matches standards' local copy, and is rejected on private repos", async () => {
-  const { component, source, body, manifest } = await syncedWorkflowCaller(
-    "pr-check-contract-caller",
-  );
-  const managedTargets = Object.entries(manifest.targets)
-    .filter(([, definition]) => (definition.managed ?? []).includes(component))
-    .map(([target]) => target);
-  assert.equal(managedTargets.length, 7);
-  for (const target of managedTargets) {
-    assert.ok(isPublicTarget(target), `${source} is managed for ${target}, which is private`);
-    const root = await consumerCarrying({
+test("the hosted pr-check-contract callers audit clean on every public target, match standards' local canary copy, and are rejected on private repos", async () => {
+  for (const [componentName, expectedCount] of [
+    ["pr-check-contract-caller", 5],
+    ["pr-check-contract-canary-caller", 2],
+  ]) {
+    const { component, source, body, manifest } = await syncedWorkflowCaller(componentName);
+    const managedTargets = Object.entries(manifest.targets)
+      .filter(([, definition]) => (definition.managed ?? []).includes(component))
+      .map(([target]) => target);
+    assert.equal(managedTargets.length, expectedCount, componentName);
+    for (const target of managedTargets) {
+      assert.ok(isPublicTarget(target), `${source} is managed for ${target}, which is private`);
+      const root = await consumerCarrying({
+        body,
+        visibility: "public",
+        selfHostedCi: false,
+        filename: "pr-check-contract.yml",
+      });
+      assert.deepEqual(
+        await auditRepository({ root, githubRepository: target }),
+        [],
+        `${source} is managed for ${target} (public) but does not audit clean there`,
+      );
+    }
+    const privateRoot = await consumerCarrying({
       body,
-      visibility: "public",
-      selfHostedCi: false,
+      visibility: "private",
+      selfHostedCi: true,
       filename: "pr-check-contract.yml",
     });
-    assert.deepEqual(
-      await auditRepository({ root, githubRepository: target }),
-      [],
-      `${source} is managed for ${target} (public) but does not audit clean there`,
+    const privateFindings = await auditRepository({
+      root: privateRoot,
+      githubRepository: "melodic-software/medley",
+    });
+    assert.ok(
+      privateFindings.some(({ rule }) => rule === "hosted-exception-required"),
+      `${source} must fail closed on enrolled private repos`,
     );
   }
+  const canary = await syncedWorkflowCaller("pr-check-contract-canary-caller");
   const standardsLocal = await readFile(
     new URL("../../.github/workflows/pr-check-contract.yml", import.meta.url),
     "utf8",
   );
   assert.equal(
     standardsLocal,
-    body,
-    "standards/.github/workflows/pr-check-contract.yml must match components/pr-check-contract/pr-check-contract.yml",
-  );
-  const privateRoot = await consumerCarrying({
-    body,
-    visibility: "private",
-    selfHostedCi: true,
-    filename: "pr-check-contract.yml",
-  });
-  const privateFindings = await auditRepository({
-    root: privateRoot,
-    githubRepository: "melodic-software/medley",
-  });
-  assert.ok(
-    privateFindings.some(({ rule }) => rule === "hosted-exception-required"),
-    `${source} must fail closed on enrolled private repos`,
+    canary.body,
+    "standards/.github/workflows/pr-check-contract.yml must match components/pr-check-contract/pr-check-contract-canary.yml",
   );
 });
 
@@ -490,7 +494,8 @@ test("the fleet pr-check-contract caller audits clean on every private target wi
 
 test("the hosted pr-review callers audit clean on every public target and are rejected on private repos", async () => {
   for (const [componentName, expectedCount] of [
-    ["pr-review-caller", 6],
+    ["pr-review-caller", 4],
+    ["pr-review-canary-caller", 2],
     ["pr-review-version-bump-caller", 1],
   ]) {
     const { component, source, body, manifest } = await syncedWorkflowCaller(componentName);
@@ -556,7 +561,7 @@ test("the fleet pr-review callers audit clean on every private target with only 
     },
   };
   for (const [componentName, expectedCount] of [
-    ["pr-review-fleet-caller", 3],
+    ["pr-review-fleet-caller", 4],
     ["pr-review-fleet-version-bump-caller", 2],
   ]) {
     const { component, source, body, manifest } = await syncedWorkflowCaller(componentName);
@@ -656,34 +661,54 @@ test("the opt-in work-implement caller audits clean on public targets, matches s
   );
 });
 
-test("the hosted pr-unblock caller audits clean on every public target, matches standards' local copy, and is rejected on private repos", async () => {
-  const { component, source, body, manifest } = await syncedWorkflowCaller("pr-unblock-caller");
-  const managedTargets = Object.entries(manifest.targets)
-    .filter(([, definition]) => (definition.managed ?? []).includes(component))
-    .map(([target]) => target);
-  assert.equal(managedTargets.length, 4);
-  for (const target of managedTargets) {
-    assert.ok(isPublicTarget(target), `${source} is managed for ${target}, which is private`);
-    const publicRoot = await consumerCarrying({
+test("the hosted, canary, and fleet pr-unblock callers audit clean on enrolled targets and reject wrong visibility", async () => {
+  for (const [componentName, expectedCount] of [
+    ["pr-unblock-caller", 5],
+    ["pr-unblock-canary-caller", 1],
+  ]) {
+    const { component, source, body, manifest } = await syncedWorkflowCaller(componentName);
+    const managedTargets = Object.entries(manifest.targets)
+      .filter(([, definition]) => (definition.managed ?? []).includes(component))
+      .map(([target]) => target);
+    assert.equal(managedTargets.length, expectedCount, componentName);
+    for (const target of managedTargets) {
+      assert.ok(isPublicTarget(target), `${source} is managed for ${target}, which is private`);
+      const publicRoot = await consumerCarrying({
+        body,
+        visibility: "public",
+        selfHostedCi: false,
+        filename: "on-pull-request-unblock.yml",
+      });
+      assert.deepEqual(
+        await auditRepository({ root: publicRoot, githubRepository: target }),
+        [],
+        `${source} is managed for ${target} (public) but does not audit clean there`,
+      );
+    }
+    const privateHostedRoot = await consumerCarrying({
       body,
-      visibility: "public",
-      selfHostedCi: false,
+      visibility: "private",
+      selfHostedCi: true,
       filename: "on-pull-request-unblock.yml",
     });
-    assert.deepEqual(
-      await auditRepository({ root: publicRoot, githubRepository: target }),
-      [],
-      `${source} is managed for ${target} (public) but does not audit clean there`,
+    const privateFindings = await auditRepository({
+      root: privateHostedRoot,
+      githubRepository: "melodic-software/medley",
+    });
+    assert.ok(
+      privateFindings.some(({ rule }) => rule === "hosted-exception-required"),
+      `${source} must fail closed with hosted-exception-required on private repos under $0 billing policy`,
     );
   }
+  const canary = await syncedWorkflowCaller("pr-unblock-canary-caller");
   const standardsLocal = await readFile(
     new URL("../../.github/workflows/on-pull-request-unblock.yml", import.meta.url),
     "utf8",
   );
   assert.equal(
     standardsLocal,
-    body,
-    "standards/.github/workflows/on-pull-request-unblock.yml must match components/pr-unblock/on-pull-request-unblock.yml",
+    canary.body,
+    "standards/.github/workflows/on-pull-request-unblock.yml must match components/pr-unblock/on-pull-request-unblock-canary.yml",
   );
   const standardsRoot = await consumerCarrying({
     body: standardsLocal,
@@ -696,18 +721,101 @@ test("the hosted pr-unblock caller audits clean on every public target, matches 
     [],
     "standards/.github/workflows/on-pull-request-unblock.yml must audit clean on melodic-software/standards",
   );
-  const privateHostedRoot = await consumerCarrying({
-    body,
-    visibility: "private",
-    selfHostedCi: true,
+
+  const fleet = await syncedWorkflowCaller("pr-unblock-fleet-caller");
+  const fleetTargets = Object.entries(fleet.manifest.targets)
+    .filter(([, definition]) => (definition.managed ?? []).includes(fleet.component))
+    .map(([target]) => target);
+  assert.equal(fleetTargets.length, 7);
+  assert.ok(!fleetTargets.includes("melodic-software/control-hub"));
+  assert.ok(!fleetTargets.includes("melodic-software/knowledge-corpus"));
+  for (const target of fleetTargets) {
+    assert.ok(!isPublicTarget(target), `${fleet.source} is managed for ${target}, which is public`);
+    const root = await consumerCarrying({
+      body: fleet.body,
+      visibility: "private",
+      selfHostedCi: true,
+      filename: "on-pull-request-unblock.yml",
+    });
+    assert.deepEqual(
+      await auditRepository({ root, githubRepository: target }),
+      [],
+      `${fleet.source} is managed for ${target} (private, enrolled) but does not audit clean with zero exceptions`,
+    );
+  }
+  const publicRoot = await consumerCarrying({
+    body: fleet.body,
+    visibility: "public",
+    selfHostedCi: false,
     filename: "on-pull-request-unblock.yml",
   });
-  const privateFindings = await auditRepository({
-    root: privateHostedRoot,
-    githubRepository: "melodic-software/medley",
-  });
-  assert.ok(
-    privateFindings.some(({ rule }) => rule === "hosted-exception-required"),
-    `${source} must fail closed with hosted-exception-required on private repos under $0 billing policy`,
+  const rules = new Set(
+    (
+      await auditRepository({
+        root: publicRoot,
+        githubRepository: "melodic-software/claude-code-plugins",
+      })
+    ).map(({ rule }) => rule),
   );
+  assert.ok(rules.has("public-self-hosted-routing"), `${fleet.source} must be private-only`);
+});
+
+test("telemetry-schedule, red-main-recovery, and silent-revert-canary callers audit clean across all enrolled public, canary, and private targets", async () => {
+  for (const [componentName, filename, visibility, expectedCount] of [
+    ["telemetry-schedule-caller", "on-telemetry-schedule.yml", "public", 5],
+    ["telemetry-schedule-canary-caller", "on-telemetry-schedule.yml", "public", 2],
+    ["telemetry-schedule-fleet-caller", "on-telemetry-schedule.yml", "private", 7],
+    ["red-main-recovery-caller", "on-red-main-recovery.yml", "public", 5],
+    ["red-main-recovery-canary-caller", "on-red-main-recovery.yml", "public", 2],
+    ["red-main-recovery-fleet-caller", "on-red-main-recovery.yml", "private", 7],
+    ["silent-revert-canary-caller", "post-merge-detect-silent-revert.yml", "public", 5],
+    ["silent-revert-canary-main-caller", "post-merge-detect-silent-revert.yml", "public", 1],
+    ["silent-revert-canary-fleet-caller", "post-merge-detect-silent-revert.yml", "private", 7],
+  ]) {
+    const { component, source, body, manifest } = await syncedWorkflowCaller(componentName);
+    const managedTargets = Object.entries(manifest.targets)
+      .filter(([, definition]) => (definition.managed ?? []).includes(component))
+      .map(([target]) => target);
+    assert.equal(managedTargets.length, expectedCount, componentName);
+    assert.ok(!managedTargets.includes("melodic-software/control-hub"), componentName);
+    assert.ok(!managedTargets.includes("melodic-software/knowledge-corpus"), componentName);
+    for (const target of managedTargets) {
+      assert.equal(
+        isPublicTarget(target),
+        visibility === "public",
+        `${source} target ${target} visibility mismatch`,
+      );
+      const root = await consumerCarrying({
+        body,
+        visibility,
+        selfHostedCi: visibility === "private",
+        filename,
+      });
+      assert.deepEqual(
+        await auditRepository({ root, githubRepository: target }),
+        [],
+        `${source} must audit clean on ${target} (${visibility})`,
+      );
+    }
+    const oppositeVisibility = visibility === "public" ? "private" : "public";
+    const oppositeRoot = await consumerCarrying({
+      body,
+      visibility: oppositeVisibility,
+      selfHostedCi: oppositeVisibility === "private",
+      filename,
+    });
+    const findings = await auditRepository({
+      root: oppositeRoot,
+      githubRepository:
+        oppositeVisibility === "private"
+          ? "melodic-software/medley"
+          : "melodic-software/claude-code-plugins",
+    });
+    const expectedRule =
+      oppositeVisibility === "private" ? "hosted-exception-required" : "public-self-hosted-routing";
+    assert.ok(
+      findings.some(({ rule }) => rule === expectedRule),
+      `${source} must fail closed with ${expectedRule} on ${oppositeVisibility} repos`,
+    );
+  }
 });

@@ -203,6 +203,11 @@
       "purpose": "Merge an approved pull request once gate checks and merge policy pass."
     },
     {
+      "name": "recover-red-main",
+      "status": "reserved",
+      "purpose": "Attribute red default-branch failures, file demotion issues, label reverts, and open signed auto-revert pull requests."
+    },
+    {
       "name": "research",
       "status": "reserved",
       "purpose": "Investigate codebase and upstream context for a work item into structured findings."
@@ -321,6 +326,7 @@
     "rate",
     "reconcile",
     "record",
+    "recover",
     "reenter",
     "refine",
     "refresh",
