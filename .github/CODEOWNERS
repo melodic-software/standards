@@ -1,13 +1,11 @@
-# Trust-root paths. A path is owned when its content reaches a privileged context:
-# (a) it runs or loads in a job that holds a secret or the standards-sync environment,
-#     or in a Claude lane that restores it from main before running;
-# (b) the sync copies it into other repositories at an executable or trust-bearing path;
-# (c) it decides what the sync distributes;
-# (d) it is policy that gates merges or runner routing;
-# (e) it is a workflow, an action, or this file.
-# The trust-root ruleset requires an approving review from a code owner listed here
-# before a change to these paths merges. Paths not listed have no owner and need no
-# code-owner review. The last matching entry wins; an entry with no owner unowns the path.
+# Informational trust-root path map. Code-owner review enforcement is off by
+# owner decision, so entries here document privileged paths and request review
+# without blocking merges:
+# (a) paths that run or load in privileged jobs or automation lanes;
+# (b) payloads synced into other repositories at executable or trust-bearing paths;
+# (c) distribution manifests and engine files deciding what syncs;
+# (d) policy gates controlling merges, runners, or concurrency;
+# (e) workflows, actions, and this file.
 
 /.github/ @kyle-sexton
 /.claude/ @kyle-sexton
@@ -25,7 +23,6 @@
 /components/dependabot-policy/ @kyle-sexton
 /components/dotnet-analysis/ @kyle-sexton
 /components/lefthook/ @kyle-sexton
-/components/lefthook-*/ @kyle-sexton
 /components/lychee/ @kyle-sexton
 /components/lychee-online/ @kyle-sexton
 /components/managed-files-guard/ @kyle-sexton
@@ -36,8 +33,3 @@
 /components/trusted-actors/ @kyle-sexton
 /components/work-implement/ @kyle-sexton
 /components/worktree-reap/ @kyle-sexton
-
-# The dependabot-policy runtime is installed by no privileged job and is not synced,
-# so its lockfile bumps need no code-owner review. The policy and analyzer stay owned.
-/components/dependabot-policy/package.json
-/components/dependabot-policy/package-lock.json

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { ConfigurationError } from "./runner-policy.mjs";
+import { auditRepository, ConfigurationError } from "./runner-policy.mjs";
 import {
   createTestHarness,
   FLEET_CLAUDE_REVIEW_REFERENCE,
@@ -612,5 +612,78 @@ jobs:
     await audit(withException),
     [],
     "the exact privileged-control-plane category must clear the fixed hosted caller",
+  );
+});
+
+test("committed policy admits pr-automerge-version-bump callers with exact inputs and permissions and rejects drift", async () => {
+  const reference =
+    "melodic-software/ci-workflows/.github/workflows/pr-automerge-version-bump.yml@main";
+  const auditCommitted = (root) =>
+    auditRepository({ root, githubRepository: "melodic-software/dotfiles" });
+
+  const valid = await repository({
+    workflows: {
+      "pr-automerge-version-bump.yml": `permissions: {}
+jobs:
+  pr-automerge-version-bump:
+    permissions:
+      contents: write
+      issues: read
+      pull-requests: write
+    uses: ${reference}
+    with:
+      runner: ${FLEET_LABEL}
+      pr-number: "2505"
+      app-slug: melodic-ai
+`,
+    },
+  });
+  assert.deepEqual(await auditCommitted(valid), []);
+
+  const unexpectedInput = await repository({
+    workflows: {
+      "pr-automerge-version-bump.yml": `permissions: {}
+jobs:
+  pr-automerge-version-bump:
+    permissions:
+      contents: write
+      issues: read
+      pull-requests: write
+    uses: ${reference}
+    with:
+      runner: ${FLEET_LABEL}
+      pr-number: "2505"
+      app-slug: melodic-ai
+      extra-input: nope
+`,
+    },
+  });
+  assert.ok(
+    (await auditCommitted(unexpectedInput)).some(
+      ({ rule, message }) => rule === "runner-target-contract" && message.includes("extra-input"),
+    ),
+  );
+
+  const unexpectedSecret = await repository({
+    workflows: {
+      "pr-automerge-version-bump.yml": `permissions: {}
+jobs:
+  pr-automerge-version-bump:
+    permissions:
+      contents: write
+      issues: read
+      pull-requests: write
+    uses: ${reference}
+    with:
+      runner: ${FLEET_LABEL}
+      pr-number: "2505"
+      app-slug: melodic-ai
+    secrets:
+      APP_TOKEN: \${{ secrets.APP_TOKEN }}
+`,
+    },
+  });
+  assert.ok(
+    (await auditCommitted(unexpectedSecret)).some(({ rule }) => rule === "runner-target-contract"),
   );
 });

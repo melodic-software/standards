@@ -83,7 +83,6 @@ jobs:
       deployment: false
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    cache-mode: none
     strategy:
       fail-fast: false
       matrix:

@@ -171,6 +171,17 @@
         "pull-requests": "write"
       }
     },
+    "melodic-software/ci-workflows/.github/workflows/pr-automerge-version-bump.yml": {
+      "routing": "runner-input",
+      "runnerInput": "runner",
+      "allowedInputs": ["runner", "pr-number", "app-slug"],
+      "allowedSecrets": {},
+      "allowedCallerPermissions": {
+        "contents": "write",
+        "issues": "read",
+        "pull-requests": "write"
+      }
+    },
     "melodic-software/ci-workflows/.github/workflows/pr-run-checks-dotnet-mutation.yml": {
       "routing": "runner-input",
       "runnerInput": "runner",

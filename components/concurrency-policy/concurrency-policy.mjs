@@ -73,6 +73,12 @@ const BRANCHED_GROUP_PATTERNS_BY_FALLBACK = new Map(
 );
 const BRANCHED_GROUP_TEXT = `\${{ (<contract-only predicate>) && format('ci-contract-{0}-{1}', github.event.pull_request.number, github.run_id) || format('{0}-{1}', github.workflow, github.event.pull_request.number || <${FALLBACK_TERMS.join(" or ")}>) }}`;
 const ALLOWED_CONCURRENCY_KEYS = new Set(["group", "cancel-in-progress"]);
+const NON_CANCELING_REQUIRED_CHECK_WORKFLOWS = new Set([
+  ".github/workflows/pr-check-contract.yml",
+  ".github/workflows/pr-check-contract.yaml",
+  ".github/workflows/pr-require-checks.yml",
+  ".github/workflows/pr-require-checks.yaml",
+]);
 
 function finding(rule, file, message, extra = {}) {
   return { level: "error", rule, file, message, ...extra };
@@ -143,7 +149,7 @@ function topLevelConcurrency(workflow) {
       present: true,
       malformed: false,
       group: concurrency,
-      cancelInProgress: false,
+      cancelInProgress: undefined,
       keys: [],
     };
   }
@@ -157,6 +163,27 @@ function topLevelConcurrency(workflow) {
     };
   }
   return { present: true, malformed: true, keys: [] };
+}
+
+function cancelInProgressFinding(file, cancelInProgress) {
+  const allowsNonCanceling = NON_CANCELING_REQUIRED_CHECK_WORKFLOWS.has(file);
+  if (
+    cancelInProgress === true ||
+    (allowsNonCanceling && cancelInProgress === false) ||
+    ACCEPTED_CONTRACT_ONLY_CANCELS.has(cancelInProgress)
+  ) {
+    return undefined;
+  }
+  const allowedValues = allowsNonCanceling
+    ? "the literal true, literal false (for required-check workflows), or the ci-perf contract-only expression"
+    : "the literal true or the ci-perf contract-only expression";
+  return finding(
+    "concurrency-cancel-missing",
+    file,
+    `top-level concurrency.cancel-in-progress must be ${allowedValues} ` +
+      `\`${CONTRACT_ONLY_CANCEL_TEXT}\`, found ` +
+      `${JSON.stringify(cancelInProgress ?? null)}`,
+  );
 }
 
 function concurrencyFindings(file, workflow) {
@@ -203,21 +230,9 @@ function concurrencyFindings(file, workflow) {
       ),
     );
   }
-  const cancelInProgressEnabled =
-    typeof concurrency.cancelInProgress === "boolean" && concurrency.cancelInProgress;
-  if (
-    !cancelInProgressEnabled &&
-    !ACCEPTED_CONTRACT_ONLY_CANCELS.has(concurrency.cancelInProgress)
-  ) {
-    findings.push(
-      finding(
-        "concurrency-cancel-missing",
-        file,
-        `top-level concurrency.cancel-in-progress must be the literal true or the ci-perf ` +
-          `contract-only expression \`${CONTRACT_ONLY_CANCEL_TEXT}\`, found ` +
-          `${JSON.stringify(concurrency.cancelInProgress ?? null)}`,
-      ),
-    );
+  const cancelFinding = cancelInProgressFinding(file, concurrency.cancelInProgress);
+  if (cancelFinding !== undefined) {
+    findings.push(cancelFinding);
   }
   const extraKeys = concurrency.keys.filter((key) => !ALLOWED_CONCURRENCY_KEYS.has(key));
   if (extraKeys.length > 0) {

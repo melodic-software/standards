@@ -127,7 +127,10 @@ tools:
       - path: {regex: '^  "golangci-lint": "([0-9a-f]{64})",$'}
         digest: {asset: 'golangci-lint-{version}-linux-arm64.tar.gz'}
       - file: .github/workflows/_pr-language-checks.yml
-        path: .jobs["check-go"].env.GOLANGCI_LINT_VERSION
+        path: .jobs["check-toolchains"].env.GOLANGCI_LINT_VERSION
+        template: '{version}'
+      - file: .github/capabilities/ci-tools/run-policies.ts
+        path: {regex: '^  const expectedLint = process\.env\.GOLANGCI_LINT_VERSION \|\| "([0-9]+\.[0-9]+\.[0-9]+)";$'}
         template: '{version}'
 
   shellcheck:
@@ -192,31 +195,43 @@ tools:
     trustTier: ecosystem
     line: major
     file: .github/workflows/_pr-language-checks.yml
-    version: .jobs["check-python"].env.RUFF_VERSION
+    version: .jobs["check-toolchains"].env.RUFF_VERSION
     source: {type: pypi, package: ruff}
+    fields:
+      - file: .github/capabilities/ci-tools/run-policies.ts
+        path: {regex: '^  const ruffVersion = process\.env\.RUFF_VERSION \|\| "([0-9]+\.[0-9]+\.[0-9]+)";$'}
+        template: '{version}'
 
   biome:
     class: third-party
     trustTier: ecosystem
     line: major
-    file: .github/workflows/_pr-language-checks.yml
-    version: .jobs["check-typescript"].env.BIOME_VERSION
+    file: .github/workflows/_pr-policy-checks.yml
+    version: .jobs["check-core-languages"].env.BIOME_VERSION
     source: {type: npm, package: '@biomejs/biome'}
+    fields:
+      - file: .github/capabilities/ci-tools/run-typescript-matrix.ts
+        path: {regex: '^const BIOME_VERSION = process\.env\.BIOME_VERSION \|\| "([0-9]+\.[0-9]+\.[0-9]+)";$'}
+        template: '{version}'
 
   typescript:
     class: third-party
     trustTier: platform
     line: major
-    file: .github/workflows/_pr-language-checks.yml
-    version: .jobs["check-typescript"].env.TYPESCRIPT_VERSION
+    file: .github/capabilities/ci-tools/run-typescript-matrix.ts
+    version: {regex: '^const TS_VERSIONS = \[.*, "([0-9]+\.[0-9]+\.[0-9]+)"\] as const;$'}
     source: {type: npm, package: typescript}
+    fields:
+      - file: components/tsconfig/README.md
+        path: {regex: 'and ([0-9]+\.[0-9]+\.[0-9]+)\. See the official \[TypeScript 5\.0 release notes\]\[1\]\.$'}
+        template: '{version}'
 
   dotnet:
     class: third-party
     trustTier: platform
     line: major
     file: .github/workflows/_pr-language-checks.yml
-    version: .jobs["check-dotnet"].env.DOTNET_VERSION
+    version: .jobs["check-toolchains"].env.DOTNET_VERSION
     source: {type: dotnet-sdk}
     verify:
       note: actions/setup-dotnet installs the official Microsoft .NET SDK release from dotnet-sdk releases-index.json
@@ -226,7 +241,11 @@ tools:
     trustTier: platform
     line: major
     file: .github/workflows/_pr-language-checks.yml
-    version: .jobs["check-go"].env.GO_VERSION
+    version: .jobs["check-toolchains"].env.GO_VERSION
     source: {type: go-dev}
     verify:
       note: actions/setup-go installs the official Go release from go.dev/dl
+    fields:
+      - file: .github/capabilities/ci-tools/run-policies.ts
+        path: {regex: '^  const expectedGo = process\.env\.GO_VERSION \|\| "([0-9]+\.[0-9]+\.[0-9]+)";$'}
+        template: '{version}'
