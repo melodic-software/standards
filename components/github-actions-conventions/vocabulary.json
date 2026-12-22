@@ -453,7 +453,7 @@
     "Windows"
   ],
   "displayNameLevel": "error",
-  "partitionNamingLevel": "warning",
+  "partitionNamingLevel": "error",
   "jobNameExceptions": [],
   "exemptions": [
     {
