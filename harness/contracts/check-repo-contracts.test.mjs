@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+
+import { parse as parseYaml } from "yaml";
 
 import {
   checkAdrFormatContract,
@@ -16,6 +18,31 @@ import {
 } from "./check-repo-contracts.mjs";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../..");
+const SCOPE_READ_PATTERN = /'"([\w-]+)":"false"'/g;
+
+async function readWorkflowJobs(name) {
+  const text = await readFile(path.join(REPO_ROOT, ".github/workflows", name), "utf8");
+  return parseYaml(text).jobs;
+}
+
+function readFilterGroups(filters) {
+  const groups = {};
+  let group = [];
+  for (const line of filters.split("\n").filter((entry) => entry.trim() !== "")) {
+    const name = /^([\w-]+):$/.exec(line)?.[1];
+    if (name) {
+      group = [];
+      groups[name] = group;
+    } else {
+      group.push(line.trim());
+    }
+  }
+  return groups;
+}
+
+function readScopes(text) {
+  return [...String(text).matchAll(SCOPE_READ_PATTERN)].map((match) => match[1]);
+}
 
 async function withTempRepo(fn) {
   const dir = await mkdtemp(path.join(os.tmpdir(), "repo-contracts-"));
@@ -230,6 +257,33 @@ test("test wiring flags a test file that no workflow command reaches", async () 
       ],
     );
   });
+});
+
+test("CI Status passes a skipped job only when the scopes that its gate reads are false", async () => {
+  const jobs = await readWorkflowJobs("pr-require-checks.yml");
+  const languageJobs = await readWorkflowJobs("_pr-language-checks.yml");
+  const report = jobs["ci-status"].steps.find((step) => step.id === "report");
+  const options = report.with["options-json"];
+  assert.ok(options.includes(`"needs-status": ${"$"}{{ toJSON(needs) }}`));
+  assert.doesNotMatch(options, /treat-skipped-as/);
+
+  const gatedJobs = Object.entries(jobs).flatMap(([id, job]) =>
+    readScopes(job.if).map((scope) => [id, scope]),
+  );
+  const scopeMap = JSON.parse(/"scope-map":\s*(\{[^{}]*\})/.exec(options)[1]);
+  assert.deepEqual(scopeMap, { ...Object.fromEntries(gatedJobs), "check-languages": "languages" });
+
+  const languageInputs = jobs["check-languages"].with;
+  const groups = readFilterGroups(jobs["pr-run-checks"].with.filters);
+  const languagePatterns = readScopes(Object.values(languageInputs)).flatMap((id) => groups[id]);
+  assert.deepEqual(new Set(groups.languages), new Set(languagePatterns));
+
+  assert.deepEqual(Object.keys(languageJobs), ["check-toolchains"]);
+  const jobInputs = languageJobs["check-toolchains"].if.matchAll(/inputs\.([\w-]+)/g);
+  assert.deepEqual(
+    new Set([...jobInputs].map((match) => match[1])),
+    new Set(Object.keys(languageInputs)),
+  );
 });
 
 test("parseArguments fails closed on empty --root", () => {

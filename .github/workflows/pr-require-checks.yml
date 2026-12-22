@@ -73,6 +73,39 @@ jobs:
           go.work
           go.work.sum
           components/go-analysis/**
+        languages:
+          .github/workflows/pr-require-checks.yml
+          .github/workflows/_pr-language-checks.yml
+          harness/shell/**
+          .node-version
+          package.json
+          package-lock.json
+          lefthook.yml
+          .lefthook/**
+          components/lefthook/**
+          components/lefthook-*/**
+          PSScriptAnalyzerSettings.psd1
+          .shellcheckrc
+          ruff.toml
+          .gitignore
+          .gitattributes
+          components/ruff/**
+          **/*.py
+          **/*.pyi
+          **/*.ipynb
+          **/pyproject.toml
+          .editorconfig
+          components/dotnet-analysis/**
+          Directory.Build.*
+          Directory.Packages.props
+          global.json
+          nuget.config
+          NuGet.config
+          NuGet.Config
+          .golangci.yml
+          go.work
+          go.work.sum
+          components/go-analysis/**
         policies:
           .github/**
           .lefthook/**
@@ -181,5 +214,14 @@ jobs:
         id: report
         uses: melodic-software/ci-workflows/.github/actions/pr-require-checks/report-ci-status@main
         with:
-          results: ${{ join(needs.*.result, ' ') }}
-          options-json: '{"treat-skipped-as":"pass"}'
+          options-json: |
+            {
+              "needs-status": ${{ toJSON(needs) }},
+              "scope-job": "pr-run-checks",
+              "scope-outputs": ${{ needs.pr-run-checks.outputs.results }},
+              "scope-map": {
+                "check-languages": "languages",
+                "check-policies": "policies",
+                "pr-audit-workflows": "workflows"
+              }
+            }
