@@ -488,24 +488,47 @@ test("the fleet pr-check-contract caller audits clean on every private target wi
   assert.ok(rules.has("public-self-hosted-routing"), `${source} must be private-only`);
 });
 
-test("the hosted pr-review caller audits clean on every public target and is rejected on private repos", async () => {
-  const { component, source, body, manifest } = await syncedWorkflowCaller("pr-review-caller");
-  const managedTargets = Object.entries(manifest.targets)
-    .filter(([, definition]) => (definition.managed ?? []).includes(component))
-    .map(([target]) => target);
-  assert.equal(managedTargets.length, 7);
-  for (const target of managedTargets) {
-    assert.ok(isPublicTarget(target), `${source} is managed for ${target}, which is private`);
-    const root = await consumerCarrying({
+test("the hosted pr-review callers audit clean on every public target and are rejected on private repos", async () => {
+  for (const [componentName, expectedCount] of [
+    ["pr-review-caller", 6],
+    ["pr-review-version-bump-caller", 1],
+  ]) {
+    const { component, source, body, manifest } = await syncedWorkflowCaller(componentName);
+    const managedTargets = Object.entries(manifest.targets)
+      .filter(([, definition]) => (definition.managed ?? []).includes(component))
+      .map(([target]) => target);
+    assert.equal(
+      managedTargets.length,
+      expectedCount,
+      `expected ${componentName} to manage ${expectedCount} targets, got ${JSON.stringify(managedTargets)}`,
+    );
+    for (const target of managedTargets) {
+      assert.ok(isPublicTarget(target), `${source} is managed for ${target}, which is private`);
+      const root = await consumerCarrying({
+        body,
+        visibility: "public",
+        selfHostedCi: false,
+        filename: "on-pull-request-review.yml",
+      });
+      assert.deepEqual(
+        await auditRepository({ root, githubRepository: target }),
+        [],
+        `${source} is managed for ${target} (public) but does not audit clean there`,
+      );
+    }
+    const privateRoot = await consumerCarrying({
       body,
-      visibility: "public",
-      selfHostedCi: false,
+      visibility: "private",
+      selfHostedCi: true,
       filename: "on-pull-request-review.yml",
     });
-    assert.deepEqual(
-      await auditRepository({ root, githubRepository: target }),
-      [],
-      `${source} is managed for ${target} (public) but does not audit clean there`,
+    const privateFindings = await auditRepository({
+      root: privateRoot,
+      githubRepository: "melodic-software/medley",
+    });
+    assert.ok(
+      privateFindings.some(({ rule }) => rule === "hosted-exception-required"),
+      `${source} must fail closed on enrolled private repos`,
     );
   }
   const standardsLocal = await readFile(
@@ -522,20 +545,6 @@ test("the hosted pr-review caller audits clean on every public target and is rej
     await auditRepository({ root: standardsRoot, githubRepository: "melodic-software/standards" }),
     [],
     "standards/.github/workflows/on-pull-request-review.yml must audit clean on melodic-software/standards",
-  );
-  const privateRoot = await consumerCarrying({
-    body,
-    visibility: "private",
-    selfHostedCi: true,
-    filename: "on-pull-request-review.yml",
-  });
-  const privateFindings = await auditRepository({
-    root: privateRoot,
-    githubRepository: "melodic-software/medley",
-  });
-  assert.ok(
-    privateFindings.some(({ rule }) => rule === "hosted-exception-required"),
-    `${source} must fail closed on enrolled private repos`,
   );
 });
 
@@ -636,6 +645,62 @@ test("the opt-in work-implement caller audits clean on public targets, matches s
     body,
     visibility: "private",
     selfHostedCi: true,
+  });
+  const privateFindings = await auditRepository({
+    root: privateHostedRoot,
+    githubRepository: "melodic-software/medley",
+  });
+  assert.ok(
+    privateFindings.some(({ rule }) => rule === "hosted-exception-required"),
+    `${source} must fail closed with hosted-exception-required on private repos under $0 billing policy`,
+  );
+});
+
+test("the hosted pr-unblock caller audits clean on every public target, matches standards' local copy, and is rejected on private repos", async () => {
+  const { component, source, body, manifest } = await syncedWorkflowCaller("pr-unblock-caller");
+  const managedTargets = Object.entries(manifest.targets)
+    .filter(([, definition]) => (definition.managed ?? []).includes(component))
+    .map(([target]) => target);
+  assert.equal(managedTargets.length, 4);
+  for (const target of managedTargets) {
+    assert.ok(isPublicTarget(target), `${source} is managed for ${target}, which is private`);
+    const publicRoot = await consumerCarrying({
+      body,
+      visibility: "public",
+      selfHostedCi: false,
+      filename: "on-pull-request-unblock.yml",
+    });
+    assert.deepEqual(
+      await auditRepository({ root: publicRoot, githubRepository: target }),
+      [],
+      `${source} is managed for ${target} (public) but does not audit clean there`,
+    );
+  }
+  const standardsLocal = await readFile(
+    new URL("../../.github/workflows/on-pull-request-unblock.yml", import.meta.url),
+    "utf8",
+  );
+  assert.equal(
+    standardsLocal,
+    body,
+    "standards/.github/workflows/on-pull-request-unblock.yml must match components/pr-unblock/on-pull-request-unblock.yml",
+  );
+  const standardsRoot = await consumerCarrying({
+    body: standardsLocal,
+    visibility: "public",
+    selfHostedCi: false,
+    filename: "on-pull-request-unblock.yml",
+  });
+  assert.deepEqual(
+    await auditRepository({ root: standardsRoot, githubRepository: "melodic-software/standards" }),
+    [],
+    "standards/.github/workflows/on-pull-request-unblock.yml must audit clean on melodic-software/standards",
+  );
+  const privateHostedRoot = await consumerCarrying({
+    body,
+    visibility: "private",
+    selfHostedCi: true,
+    filename: "on-pull-request-unblock.yml",
   });
   const privateFindings = await auditRepository({
     root: privateHostedRoot,

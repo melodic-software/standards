@@ -79,15 +79,15 @@ jobs:
           - name: Run .NET contract tests
             if: ${{ !cancelled() && inputs.run-dotnet }}
             run: node .github/capabilities/ci-tools/run-policies.ts dotnet
-          - name: Build .NET
-            if: ${{ !cancelled() && inputs.run-dotnet }}
-            uses: melodic-software/ci-workflows/.github/actions/dotnet-build@main
-            with:
-              dotnet-version: ${{ env.DOTNET_VERSION }}
-              project: components/dotnet-analysis/fixtures/good/good.csproj
           - name: Run Go contract lane
             if: ${{ !cancelled() && inputs.run-go }}
             run: node .github/capabilities/ci-tools/run-policies.ts go
+      - name: Build .NET
+        if: ${{ !cancelled() && inputs.run-dotnet }}
+        uses: melodic-software/ci-workflows/.github/actions/dotnet-build@main
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+          project: components/dotnet-analysis/fixtures/good/good.csproj
       - name: Verify .NET whitespace
         if: ${{ !cancelled() && inputs.run-dotnet }}
         uses: melodic-software/ci-workflows/.github/actions/dotnet-format@main

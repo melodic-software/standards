@@ -6,13 +6,13 @@ import { test } from "node:test";
 
 import { CALLER_SPECS, diffCallers, ROOT, renderAllCallers } from "./render-workflow-callers.mjs";
 
-test("four parameterized templates cover all nine caller files", () => {
+test("five parameterized templates cover all eleven caller files", () => {
   const templates = new Set(CALLER_SPECS.map((spec) => spec.template));
   assert.deepEqual(
     [...templates].sort((a, b) => a.localeCompare(b)),
-    ["codeql-scan", "dependabot-automerge", "pr-check-contract", "pr-review"],
+    ["codeql-scan", "dependabot-automerge", "pr-check-contract", "pr-review", "pr-unblock"],
   );
-  assert.equal(CALLER_SPECS.length, 9);
+  assert.equal(CALLER_SPECS.length, 11);
 });
 
 test("committed caller files match their parameterized templates", async () => {
@@ -112,6 +112,7 @@ test("pr-check-contract callers are config-driven, comment-free, and match stand
 test("pr-review callers cover hosted, fleet, and version-bump automerge variants cleanly", async () => {
   const outputs = renderAllCallers();
   const hosted = outputs["components/pr-review/on-pull-request-review.yml"];
+  const hostedVersionBump = outputs["components/pr-review/on-pull-request-review-version-bump.yml"];
   const fleet = outputs["components/pr-review/on-pull-request-review-fleet.yml"];
   const fleetVersionBump =
     outputs["components/pr-review/on-pull-request-review-fleet-version-bump.yml"];
@@ -119,6 +120,7 @@ test("pr-review callers cover hosted, fleet, and version-bump automerge variants
 
   for (const [label, rendered] of [
     ["hosted", hosted],
+    ["hosted-version-bump", hostedVersionBump],
     ["fleet", fleet],
     ["fleet-version-bump", fleetVersionBump],
     ["standards", standards],
@@ -138,6 +140,7 @@ test("pr-review callers cover hosted, fleet, and version-bump automerge variants
 
   for (const [label, rendered] of [
     ["hosted", hosted],
+    ["hosted-version-bump", hostedVersionBump],
     ["standards", standards],
   ]) {
     assert.ok(rendered.includes("      runner: ubuntu-slim\n"), `${label} runner`);
@@ -165,6 +168,7 @@ test("pr-review callers cover hosted, fleet, and version-bump automerge variants
   assert.ok(!fleet.includes("pr-automerge-version-bump"));
 
   for (const [label, rendered, runner, appSlug] of [
+    ["hosted-version-bump", hostedVersionBump, "ubuntu-slim", "melodic-ai"],
     ["fleet-version-bump", fleetVersionBump, "melodic-ubuntu-24.04-x64", "melodic-ai"],
     ["standards", standards, "ubuntu-slim", "melodic-standards-sync"],
   ]) {
@@ -206,6 +210,50 @@ test("pr-review callers cover hosted, fleet, and version-bump automerge variants
     "utf8",
   );
   assert.equal(standardsLocal, standards);
+});
+
+test("pr-unblock caller is hosted-only, comment-free, least-privilege, guards non-PR workflow_run events, and matches standards local workflow", async () => {
+  const outputs = renderAllCallers();
+  const rendered = outputs["components/pr-unblock/on-pull-request-unblock.yml"];
+  assert.ok(rendered.includes("name: On Pull Request Unblock\n"));
+  assert.ok(rendered.includes("    workflows: [On Pull Request Review, PR Require Checks]\n"));
+  assert.ok(rendered.includes("    types: [completed]\n"));
+  assert.ok(rendered.includes("  workflow_dispatch:\n"));
+  assert.ok(rendered.includes("permissions: {}\n"));
+  assert.ok(
+    rendered.includes(
+      "    uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main\n",
+    ),
+  );
+  assert.ok(
+    rendered.includes(
+      "    uses: melodic-software/ci-workflows/.github/workflows/unblock-pull-request.yml@main\n",
+    ),
+  );
+  assert.ok(
+    rendered.includes("      && github.event.workflow_run.pull_requests[0].number != null"),
+  );
+  assert.ok(rendered.includes("      cancel-in-progress: false\n"));
+  assert.ok(rendered.includes("    cache-mode: none\n"));
+  assert.ok(rendered.includes("      agent-runner: ubuntu-24.04\n"));
+  assert.ok(rendered.includes("      control-runner: ubuntu-slim\n"));
+  assert.ok(rendered.includes("      actions: read\n"));
+  assert.ok(rendered.includes("      checks: read\n"));
+  assert.ok(rendered.includes("      contents: read\n"));
+  assert.ok(rendered.includes("      id-token: write\n"));
+  assert.ok(
+    rendered.includes(
+      `CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}`,
+    ),
+  );
+  assert.ok(!rendered.includes("CLAUDE_API_KEY"), "pr-unblock must not forward metered API keys");
+  assert.doesNotMatch(rendered, /^\s*#/mu, "pr-unblock carries zero workflow comments");
+
+  const standardsLocal = await readFile(
+    path.join(ROOT, ".github/workflows/on-pull-request-unblock.yml"),
+    "utf8",
+  );
+  assert.equal(standardsLocal, rendered);
 });
 
 test("diffCallers reports edited and missing caller files", async () => {
