@@ -36,6 +36,7 @@ workflows:
         - 'actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce'
     '.github/workflows/on-pull-request-review.yml':
         - 'melodic-software/ci-workflows@main'
+    '.github/workflows/on-pull-request-unblock.yml': []
     '.github/workflows/on-work-implement.yml': []
     '.github/workflows/pr-automerge-dependabot.yml': []
     '.github/workflows/pr-check-contract.yml':

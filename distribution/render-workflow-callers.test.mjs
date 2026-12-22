@@ -212,7 +212,7 @@ test("pr-review callers cover hosted, fleet, and version-bump automerge variants
   assert.equal(standardsLocal, standards);
 });
 
-test("pr-unblock caller is hosted-only, comment-free, least-privilege, and guards non-PR workflow_run events", () => {
+test("pr-unblock caller is hosted-only, comment-free, least-privilege, guards non-PR workflow_run events, and matches standards local workflow", async () => {
   const outputs = renderAllCallers();
   const rendered = outputs["components/pr-unblock/on-pull-request-unblock.yml"];
   assert.ok(rendered.includes("name: On Pull Request Unblock\n"));
@@ -248,6 +248,12 @@ test("pr-unblock caller is hosted-only, comment-free, least-privilege, and guard
   );
   assert.ok(!rendered.includes("CLAUDE_API_KEY"), "pr-unblock must not forward metered API keys");
   assert.doesNotMatch(rendered, /^\s*#/mu, "pr-unblock carries zero workflow comments");
+
+  const standardsLocal = await readFile(
+    path.join(ROOT, ".github/workflows/on-pull-request-unblock.yml"),
+    "utf8",
+  );
+  assert.equal(standardsLocal, rendered);
 });
 
 test("diffCallers reports edited and missing caller files", async () => {

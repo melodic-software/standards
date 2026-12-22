@@ -13,6 +13,10 @@ enrolled in automated pull-request unblocking.
 | --- | --- | --- | --- |
 | `pr-unblock-caller` | `components/pr-unblock/on-pull-request-unblock.yml` | `.github/workflows/on-pull-request-unblock.yml` | `ubuntu-slim` / `ubuntu-24.04` / `ubuntu-slim` |
 
+- `melodic-software/standards` carries the identical rendered caller at
+  `.github/workflows/on-pull-request-unblock.yml`, and four public brokered
+  targets (`automation-console`, `ci-runner`, `claude-code-account-rotation`,
+  `pr-pipeline-sandbox`) manage `pr-unblock-caller` via `sync-manifest.yml`.
 - `melodic-software/ci-workflows` marks `pr-unblock-caller` as `locally-owned`
   because it hosts `verify-trigger.yml` and `unblock-pull-request.yml` itself
   and invokes them via `$/`.

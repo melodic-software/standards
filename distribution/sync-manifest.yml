@@ -208,6 +208,7 @@ targets:
       - node-runtime
       - pr-check-contract-caller
       - pr-review-caller
+      - pr-unblock-caller
       - repository-text
   melodic-software/azure-iac:
     managed:
@@ -232,6 +233,7 @@ targets:
       - go-analysis
       - pr-check-contract-caller
       - pr-review-version-bump-caller
+      - pr-unblock-caller
       - repository-text
     dest-overrides:
       pr-review-version-bump-caller:
@@ -282,6 +284,7 @@ targets:
       - node-runtime
       - pr-check-contract-caller
       - pr-review-caller
+      - pr-unblock-caller
       - repository-text
   melodic-software/claude-code-plugins:
     managed:
@@ -445,6 +448,7 @@ targets:
       - dependabot-automerge-caller
       - pr-check-contract-caller
       - pr-review-caller
+      - pr-unblock-caller
   melodic-software/provisioning:
     managed:
       - comment-policy
