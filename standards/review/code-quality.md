@@ -53,7 +53,7 @@ Review owns parameter shape: where a stack toolchain enforces an arity or comple
   - `agent-stimulus`: a tracked doc or instruction file sends its reader to these comments;
   - `generator`: the file is a generator's output or input, so a hand edit is lost or fails a check;
   - `keep-list`: the keep list keeps the comments;
-  - `owner-keep`: linked owner words or an accepted decision record keep them;
+  - `owner-keep`: linked owner words or a decision record keep them;
   - `reader`: a tool, test oracle or byte-identity gate reads the bytes (a vendored copy a gate compares, a fixture a test reads whole, a marker a tool parses).
 - **Embedded cross-language scripts**: a multi-line script of one language inlined inside another (a shell heredoc of another language, say) belongs in its own co-located file. For GitHub Actions workflow `run:` steps, `ci-workflows`' [`repository-checks`](https://github.com/melodic-software/ci-workflows/blob/main/packages/automation-core/src/capabilities/repository-checks/README.md) policy ratchet (`max-inline-run-lines`, configured via `checks.ratchets.maxInlineRunLines` in `automation.json`) enforces the line ceiling mechanically.
 - **Self-executing importable modules**: an entry script that other modules import needs a main guard so its CLI body does not run on import.
