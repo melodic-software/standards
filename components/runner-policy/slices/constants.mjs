@@ -26,6 +26,7 @@ export const FULL_SHA = /^[0-9a-f]{40}$/i;
 export const LOCKFILE_COMMIT_SHA = /^(?:sha1-[0-9a-f]{40}|sha256-[0-9a-f]{64})$/i;
 export const ACTIONS_LOCK_PATH = ".github/workflows/actions.lock";
 export const MAIN_FLOAT_PREFIX = "melodic-software/ci-workflows/";
+export const ALLOWED_FIRST_PARTY_FLOAT_REFS = new Set(["main", "stable"]);
 export const LOCAL_REUSABLE_WORKFLOW = /^(?:\.|\$)\/\.github\/workflows\/([A-Za-z0-9_.-]+\.ya?ml)$/;
 export const GITHUB_REPOSITORY =
   /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}\/[A-Za-z0-9_.-]+$/;

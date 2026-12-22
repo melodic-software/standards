@@ -48,6 +48,7 @@ relative to this directory.
 | issue-tracker | filing, titling, triaging or closing an issue; choosing native Issue Statuses, `Work status`, fields, Issue Artifacts, `"Relates to"` links, or milestones | process/issue-tracker.md |
 | label-taxonomy | adding, renaming or deleting a label; label naming grammar; the infrastructure-as-code governance of labels | process/label-taxonomy.md |
 | reference-dont-duplicate | a fact, value, or rule appearing in more than one place; origin or history notes in code or docs | engineering/reference-dont-duplicate.md |
+| review-policy-defaults | evaluating PR risk, architecture, decisions, or break-glass axes, policy cascade files, Dependabot/security-patch fast-track, or finding signal discipline | review/policy-defaults.md |
 | runtime-matrix | targeting language versions, automation runtimes, and consumed native static-analysis binaries across repositories | engineering/runtime-matrix.md |
 | simpler-code | writing or reviewing code; proposing a new check, process, document, or dependency; serializing work; keeping an existing mechanism | engineering/simpler-code.md |
 | source-authority-tiers | grounding a recommendation, option, or decision; judging how much a source is worth | engineering/source-authority-tiers.md |

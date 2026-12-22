@@ -46,6 +46,7 @@ const SYNC_MANAGED_CALLER_WORKFLOWS = new Set([
 const SYNC_MANAGED_MARKER = "# SYNC-MANAGED FILE: DO NOT EDIT IN THE CONSUMING REPOSITORY.";
 const FIRST_PARTY_ORG_PREFIX = "melodic-software/";
 const FIRST_PARTY_MAIN_PREFIX = "melodic-software/ci-workflows/.github/";
+const FIRST_PARTY_FLOAT_REFS = new Set(["main", "stable"]);
 const PLATFORM_ACTION_OWNERS = new Set([
   "actions",
   "github",
@@ -826,9 +827,9 @@ function isExemptUsesRef(usesTarget, strict) {
   const repoPath = usesTarget.slice(0, atIndex);
   const ref = usesTarget.slice(atIndex + 1);
   if (HEX_40_RE.test(ref)) return true;
-  if (repoPath.startsWith(FIRST_PARTY_MAIN_PREFIX) && ref === "main") return true;
+  if (repoPath.startsWith(FIRST_PARTY_MAIN_PREFIX) && FIRST_PARTY_FLOAT_REFS.has(ref)) return true;
   if (strict) return false;
-  if (repoPath.startsWith(FIRST_PARTY_ORG_PREFIX) && ref === "main") return true;
+  if (repoPath.startsWith(FIRST_PARTY_ORG_PREFIX) && FIRST_PARTY_FLOAT_REFS.has(ref)) return true;
   const slashIndex = repoPath.indexOf("/");
   if (slashIndex > 0) {
     const owner = repoPath.slice(0, slashIndex).toLowerCase();

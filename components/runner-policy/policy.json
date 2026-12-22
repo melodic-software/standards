@@ -220,6 +220,27 @@
       "allowedSecrets": {},
       "minimumCallerPermissions": { "contents": "read" }
     },
+    "melodic-software/ci-workflows/.github/workflows/recover-red-main.yml": {
+      "routing": "runner-input",
+      "runnerInput": "runner",
+      "allowedInputs": [
+        "runner",
+        "run-id",
+        "head-sha",
+        "workflow-name",
+        "close-cleared",
+        "options-json"
+      ],
+      "allowedSecrets": {},
+      "allowedCallerPermissions": {
+        "actions": "read",
+        "checks": "read",
+        "contents": "read",
+        "id-token": "write",
+        "issues": "write",
+        "pull-requests": "write"
+      }
+    },
     "melodic-software/ci-workflows/.github/workflows/research.yml": {
       "routing": "runner-input",
       "runnerInput": "agent-runner",
