@@ -8,9 +8,10 @@ written by an account not on it. Lanes match on
 cannot. `trusted-actors.schema.json` is the structural contract.
 
 Lanes read the list from this repository's `main` (a standards checkout, or the
-token broker); it is not synced. A copy under `.github/standards/trusted-actors/`
-that an earlier sync left in a repository is no longer updated. How the lanes use
-the list is in the
+token broker); it is not synced. The lanes never read a repository's own copy, so
+no repository can add an account to the list for its own lanes. A copy under
+`.github/standards/trusted-actors/` that an earlier sync left in a repository is
+no longer updated. How the lanes use the list is in the
 [pr-pipeline convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/pr-pipeline/README.md).
 
 ## Changing the list

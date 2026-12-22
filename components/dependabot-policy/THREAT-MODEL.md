@@ -86,7 +86,9 @@ are trusted only at their reviewed Git revision.
   Dependabot pull request before it merges: an auto-tier bump has only the
   cooldown and `CI Status`, and a compromised review-tier release that passes
   `CI Status` and the review merges too; see the
-  [merge tiers](README.md#merge-tiers-for-dependabot-pull-requests).
+  [merge tiers](README.md#merge-tiers-for-dependabot-pull-requests). Having a
+  person merge review-tier and major updates was considered and rejected by the
+  owner: the AI review makes that call, and this risk is the accepted cost.
 - Accepted risk: a malicious non-major (including `0.x` minor) release in
   `own`, `platform`, or `ecosystem` `trustTiers` across `autoMerge.ecosystems`
   (`github-actions`, `npm`, `pip`, `uv`, `nuget`, `dotnet-sdk`, `gomod`,

@@ -23,7 +23,7 @@ Bot status reports belong in workflow job summaries; file issues only for incide
 
 ## The type axis
 
-Org repos use native GitHub Issue Types (`Bug`, `Feature`, `Task`), never parallel type labels. GitHub does not enforce type on creation and search has no `no:type` qualifier (it returns unfiltered totals), so find untyped issues via `type == null` or count diffs. Always pass `--type` at creation; no scheduled job backfills types ([ADR 0003](https://github.com/melodic-software/github-iac/blob/main/docs/adr/0003-issue-type-axis-native-issue-types.md)). Personal repos retain a labeled type axis ([label-taxonomy.md](https://github.com/melodic-software/standards/blob/main/standards/process/label-taxonomy.md#definitions-live-in-infrastructure-as-code)).
+Org repos use native GitHub Issue Types (`Bug`, `Feature`, `Task`), never parallel type labels. GitHub does not enforce type on creation and search has no `no:type` qualifier (it returns unfiltered totals), so find untyped issues via `type == null` or count diffs. Always pass `--type` at creation; no scheduled job backfills types. Personal repos retain a labeled type axis ([label-taxonomy.md](https://github.com/melodic-software/standards/blob/main/standards/process/label-taxonomy.md#definitions-live-in-infrastructure-as-code)).
 
 ## Which mechanism does which job
 
@@ -41,11 +41,13 @@ Org repos use native GitHub Issue Types (`Bug`, `Feature`, `Task`), never parall
 | Won't-fix / duplicate closure | close state reason + native Issue Status |
 | Recurring queue or board view | saved view |
 
+An Issue Type or a single-select issue field holds one value per issue. Labels cannot stop an issue carrying two values from the same axis, so kind of work, `Work status`, Priority, Size, Complexity and Uncertainty are never label axes in organization repositories. Project fields are not used for these properties, because an issue outside the project has no value.
+
 Prefer native mechanisms supported across most GitHub entities. Use milestones only for due-dated goals; otherwise group under a parent issue.
 
 ### Issue fields
 
-Defined once in org settings; `github-iac` [ADR 0016](https://github.com/melodic-software/github-iac/blob/main/docs/adr/0016-issue-fields-size-complexity-uncertainty.md) and its drift record hold field/option IDs. Option names are lowercase kebab-case; automation writes by option ID so renames do not break writers.
+Defined once in org settings. `github-iac` records the field and option IDs; no check compares them with the live organization. Option names are lowercase kebab-case. Option names and option IDs are both contracts. Some lanes match the option ID, so an option that is deleted and recreated breaks them until every recorded ID is updated. Other readers match the option name (the implement lane's trigger, the babysit-prs merge policy and the work-items tracker's status read), and GitHub's REST write takes the name, so before renaming an option, update every reader and writer that uses the name.
 
 ## The status axis
 
@@ -64,7 +66,7 @@ Enrolled repos use native Issue Statuses (`GET /repos/{owner}/{repo}/planning-st
 Keep org issue field `Work status` strictly separate from native Issue Status:
 
 - **Audit requirement:** Native Issue Status transitions emit zero persisted actor/timeline events in REST `/timeline`, `/events`, or GraphQL `timelineItems` (verified on [`pr-pipeline-sandbox#456`](https://github.com/melodic-software/pr-pipeline-sandbox/issues/456#issuecomment-7226850153), 2026-11-27). Unattended lanes verify who granted `agent-ready` or set holds via persisted `fieldEvents` setter identity.
-- **Holds:** Human-action holds (`needs-owner-decision`, `needs-reporter-info`) live in `Work status` with no mirror label (`needs-human` remains a label on PRs, which lack issue fields).
+- **Holds:** Human-action holds (`needs-owner-decision`, `needs-reporter-info`) live in `Work status` with no mirror label, because two copies of one state drift apart (`needs-human` remains a label on PRs, which lack issue fields).
 - **Decision blockers:** File decisions as their own issue (`Work status: needs-owner-decision`, assigned to owner) and link a native blocked-by edge from the waiting issue.
 
 ### Dependencies, claims, and peer links

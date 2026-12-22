@@ -407,8 +407,7 @@ targets:
     # payload.
     locally-owned:
       # The repository carries the convention in
-      # `docs/conventions/source-control.yaml`
-      # (https://github.com/melodic-software/claude-code-plugins/blob/main/docs/adr/0064-home-plugin-customization-in-docs-conventions-yaml.md),
+      # `docs/conventions/source-control.yaml`,
       # which the guardrails resolver reads first (claude-code-plugins#10134), so the folder-form
       # file is deleted there and a sync would restore a second, unread copy.
       # Removal trigger: the guardrails resolver dropping its folder-form

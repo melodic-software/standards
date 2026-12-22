@@ -35,6 +35,4 @@ cover, what it costs, and what its output does to the person or agent reading it
 
 The Claude Code implementation, with the commit and push budgets, per-hook measured durations and
 the git-hook registration contract:
-[check-placement contract](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/check-placement/README.md),
-decided in
-[ADR 0072](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/adr/0072-place-each-check-by-coverage-cost-and-model-facing-output.md).
+[check-placement contract](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/check-placement/README.md).
