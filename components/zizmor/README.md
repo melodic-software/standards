@@ -89,7 +89,7 @@ When either check finds something in a repository, or zizmor runs degraded
 one issue in that repository, or reopen and update the one it opened before
 (found by its leading hidden body marker), linking the failing job. Its App
 token holds `issues: write` on the flagged repositories only. A clone, token,
-code-review-rules, or tool error (`result` is `error`, or `sweep.sh` exits 2)
+or tool error (`result` is `error`, or `sweep.sh` exits 2)
 fails the run without an issue, and a flagged repository outside the App
 installation gets an error line instead.
 

@@ -221,9 +221,7 @@ function runRepoHygieneTests(): void {
     "components/typos/typos.test.sh",
     "components/path-detection/machine-path-patterns.test.sh",
     "components/comment-hygiene/comment-hygiene.test.sh",
-    "components/code-review-rules/code-review-rules.test.sh",
   ]);
-  run("bash", ["components/code-review-rules/code-review-rules.sh", "file"]);
 }
 
 function runCloudTests(): void {
@@ -232,7 +230,6 @@ function runCloudTests(): void {
     "components/cloud-environment/setup.test.sh",
     "components/cloud-environment/vault-exec.test.sh",
     "components/cloud-environment/pages-publish.test.sh",
-    ".cursor/install.test.sh",
   ]);
 }
 

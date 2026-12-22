@@ -13,7 +13,6 @@ remotes:
       - components/lefthook/lint-grouped.yaml
       - components/lefthook/comment-lint.yaml
       - components/lefthook/guardrails.yaml
-      - components/lefthook/instruction-placement.yaml
 
 pre-commit:
   piped: true

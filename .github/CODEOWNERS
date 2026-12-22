@@ -10,16 +10,13 @@
 # code-owner review. The last matching entry wins; an entry with no owner unowns the path.
 
 /.github/ @kyle-sexton
-/.claude/ @kyle-sexton
 /docs/conventions/source-control.yaml @kyle-sexton
 /docs/conventions/standards.yaml @kyle-sexton
 /docs/conventions/ecosystems/ @kyle-sexton
-/CLAUDE.md @kyle-sexton
 /.mcp.json @kyle-sexton
 /package.json @kyle-sexton
 /distribution/ @kyle-sexton
 /components/cloud-environment/ @kyle-sexton
-/components/code-review-rules/ @kyle-sexton
 /components/comment-hygiene/ @kyle-sexton
 /components/dependabot-automerge/ @kyle-sexton
 /components/dependabot-policy/ @kyle-sexton
