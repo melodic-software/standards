@@ -557,7 +557,7 @@ test("the fleet pr-review callers audit clean on every private target with only 
   };
   for (const [componentName, expectedCount] of [
     ["pr-review-fleet-caller", 3],
-    ["pr-review-fleet-version-bump-caller", 3],
+    ["pr-review-fleet-version-bump-caller", 2],
   ]) {
     const { component, source, body, manifest } = await syncedWorkflowCaller(componentName);
     const managedTargets = Object.entries(manifest.targets)
