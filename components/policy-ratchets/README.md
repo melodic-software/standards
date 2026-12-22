@@ -27,7 +27,7 @@ Exit codes: `0` when zero blocking findings occur (or in `advisory` mode), `1` o
 
 ## Rules
 
-- **Workflow & action structure:** `max-inline-run-lines`, `max-inline-script-lines`, `ban-env-scripts`, `max-if-operators`, `ban-if-fromjson`, `max-workflow-inputs` (with per-file overrides), `max-action-inputs`, `zero-workflow-comments`, `max-workflow-lines`, `require-job-timeout`, `require-sha-pins` (optional strict mode), `ban-legacy-github-js`.
+- **Workflow & action structure:** `max-inline-run-lines`, `max-inline-script-lines`, `ban-env-scripts`, `max-if-operators`, `ban-if-fromjson`, `ban-if-format-packing`, `max-workflow-inputs` (with per-file overrides), `max-action-inputs`, `zero-workflow-comments`, `max-workflow-lines`, `require-job-timeout`, `require-sha-pins` (optional strict mode), `ban-legacy-github-js`.
 - **Code & test hygiene:** `max-params` (JS/TS, Python, Go), `no-deep-parent-traversal`, `cant-fail-test` (JS/TS, Python, C#, Go, Bash, PowerShell, and Playwright/Vitest/Jest/pytest configs), `diff-surviving-mutants` (advisory).
 - **Security & context budgets:** `bidi-unicode` (reading `.gitattributes` from `--source=<baseRef>` and including `.github/{workflows,actions}/**/fixtures/`), `context-budget` (KB limits via `contextBudgetsKb` plus optional byte-exact `maxBytes` and `maxLines` via `contextBudgets`).
 

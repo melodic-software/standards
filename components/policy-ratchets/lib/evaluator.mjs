@@ -12,6 +12,7 @@ import {
 import {
   evaluateActionShaPins,
   evaluateEnvScripts,
+  evaluateIfFormatPacking,
   evaluateInlineRunLines,
   evaluateInlineScriptLines,
   evaluateJobTimeouts,
@@ -38,6 +39,7 @@ const RATCHET_KEYS = [
   "cantFailTests",
   "banEnvScripts",
   "maxIfOperators",
+  "banIfFormatPacking",
   "maxWorkflowInputs",
   "maxWorkflowInputsByFile",
   "maxActionInputs",
@@ -161,6 +163,7 @@ function collectMonotonicPairs(files, baseFiles, ratchets) {
     run((f) => evaluateCantFailTests(f, ratchets.cantFailTests)),
     run((f) => evaluateEnvScripts(f, ratchets.banEnvScripts)),
     run((f) => evaluateWorkflowIfComplexity(f, ratchets.maxIfOperators)),
+    run((f) => evaluateIfFormatPacking(f, ratchets.banIfFormatPacking)),
     run((f) =>
       evaluateWorkflowAndActionInputs(
         f,
