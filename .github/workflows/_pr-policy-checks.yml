@@ -98,15 +98,21 @@ jobs:
           - name: Lint workflows
             if: ${{ !cancelled() }}
             uses: melodic-software/ci-workflows/.github/actions/actionlint@main
-          - name: Test workflow conventions and callers
+          - name: Install zizmor
             if: ${{ !cancelled() }}
-            run: node .github/capabilities/ci-tools/run-policies.ts github-actions
+            uses: melodic-software/ci-workflows/.github/actions/zizmor@main
+            with:
+              paths: .github/workflows/pr-automerge-dependabot.yml
+              options-json: '{"config":".github/zizmor.yaml"}'
           - name: Test cloud environment and MCP launcher
             if: ${{ !cancelled() }}
             run: node .github/capabilities/ci-tools/run-policies.ts cloud
           - name: Test distribution engine and manifest
             if: ${{ !cancelled() }}
             run: node .github/capabilities/ci-tools/run-policies.ts distribution
+      - name: Test workflow conventions and callers
+        if: ${{ !cancelled() }}
+        run: node .github/capabilities/ci-tools/run-policies.ts github-actions
 
   check-core-languages:
     name: Check Core Languages
@@ -183,9 +189,6 @@ jobs:
             uses: melodic-software/ci-workflows/.github/actions/typos@main
             with:
               options-json: '{"config":"_typos.toml","exclude":"components/*/fixtures/bad/"}'
-          - name: Run repo hygiene contract tests
-            if: ${{ !cancelled() }}
-            run: node .github/capabilities/ci-tools/run-policies.ts repo-hygiene
           - name: Analyze PowerShell
             if: ${{ !cancelled() }}
             uses: melodic-software/ci-workflows/.github/actions/psscriptanalyzer@main
@@ -202,3 +205,6 @@ jobs:
           - name: Run TypeScript and Biome contract matrix
             if: ${{ !cancelled() }}
             run: node .github/capabilities/ci-tools/run-typescript-matrix.ts
+      - name: Run repo hygiene contract tests
+        if: ${{ !cancelled() }}
+        run: node .github/capabilities/ci-tools/run-policies.ts repo-hygiene

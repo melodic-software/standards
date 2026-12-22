@@ -134,6 +134,7 @@ async function runPolicySuites(): Promise<void> {
     "lint:repo-contracts",
     "test:no-magic-ids",
     "lint:no-magic-ids",
+    "test:biome-complexity",
     "test:policy-ratchets",
     "test:context-budget",
     "lint:context-budget",
@@ -243,7 +244,12 @@ function runPrConventionLane(): void {
 }
 
 function runGitHubActionsLane(): number {
-  run("bash", ["harness/shell/run-tests.sh", "components/actionlint/actionlint.test.sh"]);
+  run("bash", [
+    "harness/shell/run-tests.sh",
+    "components/actionlint/actionlint.test.sh",
+    "components/zizmor/zizmor.test.sh",
+    "components/zizmor/sweep.test.sh",
+  ]);
   run("npm", ["run", "test:workflow-callers"]);
   run("npm", ["run", "lint:workflow-callers"]);
   run("bash", [
@@ -255,8 +261,11 @@ function runGitHubActionsLane(): number {
 }
 
 function runDistributionLane(): void {
-  run("bash", ["distribution/sync-manifest.test.sh"]);
-  run("bash", ["distribution/sync-manifest-dest-overrides.test.sh"]);
+  run("bash", [
+    "harness/shell/run-tests.sh",
+    "distribution/sync-manifest.test.sh",
+    "distribution/sync-manifest-dest-overrides.test.sh",
+  ]);
   run("node", ["--test", "distribution/compute-sync-targets.test.mjs"]);
   run("bash", ["harness/shell/run-tests.sh", "components/comment-policy/comment-policy.test.sh"]);
   run("node", ["--test", "components/trusted-actors/trusted-actors.test.mjs"]);
@@ -270,6 +279,7 @@ function runShellLane(): void {
   run("bash", [
     "harness/shell/run-tests.sh",
     "harness/shell/lib.test.sh",
+    "harness/shell/run-tests.test.sh",
     "components/zizmor/file-issues.test.sh",
   ]);
   run("bash", [

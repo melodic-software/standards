@@ -11,6 +11,9 @@ else
     < <(find "$root" -name '*.test.sh' -not -path '*/.git/*' -not -path '*/node_modules/*' | sort)
 fi
 
+in_ci=0
+[[ "${CI:-}" == true ]] && in_ci=1
+
 total=0 passed=0 failed=0 skipped=0
 for t in "${tests[@]+"${tests[@]}"}"; do
   total=$((total + 1))
@@ -26,9 +29,10 @@ for t in "${tests[@]+"${tests[@]}"}"; do
     failed=$((failed + 1))
     printf 'FAIL  %s\n' "$rel"
     printf '%s\n' "$out" | sed 's/^/      | /'
-  elif grep -q '^SKIP: ' <<<"$out" && ! grep -q '^PASS: ' <<<"$out"; then
+  elif grep -q '^SKIP: ' <<<"$out" && { [[ $in_ci -eq 1 ]] || ! grep -q '^PASS: ' <<<"$out"; }; then
     skipped=$((skipped + 1))
     printf 'SKIP  %s\n' "$rel"
+    grep '^SKIP: ' <<<"$out" | sed 's/^/      | /'
   else
     passed=$((passed + 1))
     printf 'ok    %s\n' "$rel"
@@ -36,4 +40,8 @@ for t in "${tests[@]+"${tests[@]}"}"; do
 done
 
 printf '\n%d files: %d passed, %d failed, %d skipped\n' "$total" "$passed" "$failed" "$skipped"
+if [[ $in_ci -eq 1 && $skipped -gt 0 ]]; then
+  printf 'FAIL  CI installs every tool, so a skip is a failure. Install the missing tool before this step.\n'
+  exit 1
+fi
 [[ $failed -eq 0 ]]

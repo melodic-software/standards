@@ -154,6 +154,7 @@ Export-ModuleMember -Function Invoke-ScriptAnalyzer
         $currentFailure = "The current staged PowerShell set must pass in one adapter call: $($current.Output)"
         Assert-Condition $currentSucceeded $currentFailure
     } else {
+        Assert-Condition ($env:CI -ne 'true') 'CI must install PSScriptAnalyzer 1.25.0 before this test.'
         Write-Output 'SKIP: PSScriptAnalyzer 1.25.0 is unavailable for the no-profile regression.'
     }
 
