@@ -1,8 +1,9 @@
 # Execute deterministic work with tools
 
-When a task contains a substep that a mechanical procedure can decide, run the
-narrowest existing tool, query, calculator, interpreter, or disposable script
-that fits, then reason over its actual output. Do not hand-count, mentally sort,
+When a task contains a substep that a mechanical procedure can decide, run an
+existing general tool, query, calculator, interpreter, or disposable script
+that fits (or a narrow tool where it enforces a boundary or verified contract),
+then reason over its actual output. Do not hand-count, mentally sort,
 or imitate execution in prose when the operation can run. Writing code-shaped
 text without executing it produces no result.
 

@@ -1,8 +1,8 @@
 # AI-generated code review criteria
 
-AI-generated code has specific, empirically measured failure modes that warrant heightened review awareness. The bar is identical: good code is good code. But the data shows where AI-authored changes degrade, and which smells signal a generation artifact rather than a deliberate choice. Severity labels are defined in [README.md](README.md).
+AI-generated code has specific, empirically measured failure modes to check during review. The bar is identical: good code is good code. The data shows where AI-authored changes degrade, and which smells signal a generation artifact rather than a deliberate choice. Severity labels are defined in [README.md](README.md).
 
-## Why the extra scrutiny
+## Empirical failure modes
 
 Each figure carries its source and date; these decay, so re-verify against current reports before citing them.
 
@@ -35,7 +35,7 @@ Each figure carries its source and date; these decay, so re-verify against curre
 
 ## Hygiene
 
-- **Unstated changes under an ownership grant**: where the repository's agent instructions (`AGENTS.md`, `CLAUDE.md`, or a rules file) tell the agent it owns the code base, Claude Fable 5.2 makes changes nobody asked for (consolidations, new tests and docs) and its closing summary often leaves out small ones. List the diff's changed files and flag each one the PR body does not state, small edits included, as Important; a stated change outside the request is judged on its merits. Source: [Prompting Claude Fable 5.2, Say who owns the code](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2#say-who-owns-the-code).
+- **Unstated changes under an ownership grant (Claude Fable 5.2)**: where a repository's agent instructions (`AGENTS.md`, `CLAUDE.md`, or a rules file) grant the agent ownership of the code base and the change was authored by Claude Fable 5.2, watch for unrequested edits (consolidations, new tests or docs) omitted from the closing summary; where enforced broadly across models, put the diff-vs-PR-body check in deterministic `pr-check-contract` rather than an AI review prompt. Source: [Prompting Claude Fable 5.2, Say who owns the code](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2#say-who-owns-the-code).
 - **Ephemeral-artifact cleanup**: agents leave session debris in the tree: temporary test directories, stray snippets, orphaned sandboxes. The naming tells (temp prefixes, process-id suffixes) and wrong placement are the signal. Delete by default before handoff; stage deliverables with a selective add, never a blanket one. Heuristic detection, human verdict.
 
 ## Sources

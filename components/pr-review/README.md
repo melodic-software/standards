@@ -34,9 +34,15 @@ Five files rendered from one parameterized `renderPrReview` template in
 
 ## Contract
 
-- Triggers on `pull_request` (`opened`, `synchronize`, `ready_for_review`,
-  `reopened`, `unlabeled`) and `workflow_dispatch` (`pr-number` required,
-  `head-sha` optional defaulting to `""`, `stage` choice defaulting to `all`).
+- Triggers on `pull_request` (`opened`, `ready_for_review`, `reopened`) and
+  `workflow_dispatch` (`pr-number` required, `head-sha` optional defaulting to
+  `""`, `stage` choice defaulting to `all`). Intermediate `synchronize` pushes
+  and `unlabeled` events are omitted so LLM review runs at completion/readiness
+  or explicit `workflow_dispatch` rather than on every draft/in-progress push;
+  deterministic checks (`pr-require-checks.yml` / `CI Status` and
+  `pr-check-contract.yml`) still run on every `synchronize` push, and
+  `review-pull-request.yml` uses deterministic `merge-risk` to decide whether
+  `security-review` runs.
 - Keeps job-level concurrency on `review-pull-request` after trigger filtering
   so unrelated events never cancel active reviews.
 - Passes `options-json` with `toJSON(... || '')` escaping so unset repository

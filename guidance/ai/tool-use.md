@@ -6,7 +6,7 @@
 
 ## Design and build
 
-- Give an agent one tool per job and route through the best one, because overlapping tools confuse it. Prefer a few consolidated skills with action paths over near-duplicate variants, extending an existing skill before creating one.
+- Prefer general composable tools with simple interfaces (such as shell, git, or SQL) over overlapping single-purpose wrappers, keeping narrow tools only where they enforce a safety or permission boundary or prove a clear eval win. Prefer a few consolidated skills with action paths over near-duplicate variants, extending an existing skill before creating one.
 - Build custom deterministic tools only when they improve on the native ones (a more restrictive script that can miss cases is worse), and otherwise use the most token-efficient tool the project already has or present the top options to install.
 - Pair a feature map (context) with a control CLI (action) so an agent can understand and drive an app. Let agents learn external CLIs from their built-in help, and check a dependency CLI's setup and version on a cadence, not on every use.
 

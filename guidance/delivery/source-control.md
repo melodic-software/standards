@@ -11,7 +11,7 @@
 ## Build
 
 - Title commits and pull requests in Conventional Commits form, with explicit narrow exclusions; where a repository enforces a title policy, that policy decides (here, [PR titles](https://github.com/melodic-software/standards/blob/main/components/pr-convention-policy/README.md#pr-titles)). Put the ticket number in commits so blame links code to its rationale.
-- Commit and push often at checkpoints. Before each push, fetch main, rebase if it moved, combine conflicting changes from both sides, and verify again. Record a progress step as a pull request update, not an empty commit.
+- Commit and push often at checkpoints. Fetch and rebase onto main when resolving divergence or before marking a pull request ready for review, combining conflicting changes from both sides and re-verifying after conflict resolution or before ready-for-review rather than on every intermediate checkpoint push. Record a progress step as a pull request update, not an empty commit.
 - Force-push only as a lease pinned to the full remote SHA on a feature branch. Never force-push a branch that several agents commit to; each later finisher merges in the others' changes instead.
 
 ## Build and operate

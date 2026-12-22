@@ -126,6 +126,18 @@ test("pr-review callers cover hosted, fleet, and version-bump automerge variants
     ["standards", standards],
   ]) {
     assert.ok(rendered.includes("name: On Pull Request Review\n"));
+    assert.ok(
+      rendered.includes("    types: [opened, ready_for_review, reopened]\n"),
+      `${label} pr-review must gate pull_request triggers to readiness/open/reopen`,
+    );
+    assert.ok(
+      !rendered.includes("synchronize"),
+      `${label} pr-review must not re-run LLM review on every synchronize push`,
+    );
+    assert.ok(
+      !rendered.includes("unlabeled"),
+      `${label} pr-review must not trigger on unlabeled churn`,
+    );
     assert.ok(rendered.includes('        default: ""\n'));
     assert.ok(rendered.includes("toJSON(vars.LANES_BROKER_URL || '')"));
     assert.ok(rendered.includes("toJSON(vars.LANES_BROKER_AUDIENCE || '')"));

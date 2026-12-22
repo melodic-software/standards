@@ -76,6 +76,12 @@ The long-lived managed runner service polling repository automation queues and m
 
 Avoid: cron-agent, host-poller, runner-daemon.
 
+### Harness problem
+
+A structured record of a tooling, environment, permission, or runtime defect (`harnessProblems` in the agent execution result record) emitted by an unattended agent run without overloading product-intent holds.
+
+Avoid: env-note, harness-complaint, tool-warning.
+
 ### Lane
 
 A named top-level CI job or autonomous workflow role (such as `code-review`, `Test Bash`, `intake`, or `unblock`) with a stable identifier, declared permission boundary, and structured outcome record.
@@ -164,7 +170,7 @@ Avoid: jira-ticket, raw-issue-card, tracker-row.
 
 - The **Control plane** validates triggers via **Event labels**, **Command labels**, and **Configuration switches**, authenticates OIDC identity through the **Token broker**, dispatches setup to a **Control runner**, and routes inference jobs to an **Agent runner** hosted by the **Fleet daemon**.
 - Each **Capability** executes under an **Autonomy tier** and selects provider models from the **Model routing catalog** by **Capability tier**, while **Orchestrators** fan out parallel **Partitions** across runs.
-- Each **Lane** orders **Stages**, binds **Activities**, and runs isolated credential **Legs** under declared trust boundaries.
+- Each **Lane** orders **Stages**, binds **Activities**, and runs isolated credential **Legs** under declared trust boundaries, recording tooling or environment faults as **Harness problems** in telemetry distinct from `needs-human` product holds.
 - Before a write **Activity** mutates repository state, it exchanges a GitHub Actions OIDC token with the **Token broker**, which validates callers against the repository's **Trust root** on `main`.
 - After a pull request opens, the **Verifier** checks the diff against acceptance criteria, **Unblock** lanes resolve merge blockers, and the **Reconciler** recovers dropped or budget-deferred runs.
 - For normative organization target versions across toolchains and consumed linters, see [`runtime-matrix.md`](https://github.com/melodic-software/standards/blob/main/standards/engineering/runtime-matrix.md).

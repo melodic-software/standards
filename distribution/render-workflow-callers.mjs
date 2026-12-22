@@ -209,7 +209,7 @@ function renderPrReview({
 
 on:
   pull_request:
-    types: [opened, synchronize, ready_for_review, reopened, unlabeled]
+    types: [opened, ready_for_review, reopened]
   workflow_dispatch:
     inputs:
       pr-number:

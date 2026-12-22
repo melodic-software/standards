@@ -9,9 +9,9 @@ Every fact has one source of truth. A consumer of that fact cites it; it never r
 
 Literal duplication is easy to grep. Semantic duplication is the harder, equally costly smell: every update touches N sites, divergent phrasings produce silent contradictions, and readers cannot tell which is authoritative.
 
-## Consolidation doctrine: ordered tests
+## Consolidation doctrine: key tests
 
-When two passages look duplicated, copy-count thresholds are not the decision. The Rule of Three and "share at the second consumer" are heuristics subordinated to this ordered sequence: run the tests in order; the first decisive test wins.
+When two passages look duplicated, copy-count thresholds are not the decision. The Rule of Three and "share at the second consumer" are heuristics subordinated to the tests below; check T1 and T2 first to rule out false or boundary-crossing merges, then weigh T3–T6 together:
 
 1. **T1: Same knowledge or coincidental?** Identical text encoding different knowledge is a coincidence, not duplication ([Hunt/Thomas](https://media.pragprog.com/titles/tpp20/dry.pdf)); never consolidate, because consolidation actively harms.
 2. **T2: Crosses an encapsulation boundary?** Bounded contexts, services, availability seams: duplication is correct by design ([DDD divergent models](https://martinfowler.com/bliki/BoundedContext.html); [event-carried state transfer](https://martinfowler.com/articles/201701-event-driven.html)). Consolidate only via an explicit shared-kernel-style decision with an owner.

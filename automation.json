@@ -88,18 +88,18 @@
       "work-implementation": {
         "profile": { "workType": "coding", "capabilityTier": "frontier" },
         "effort": "high",
-        "maxTurns": 50,
-        "prePushSimplify": true
+        "maxTurns": 100,
+        "prePushSimplify": false
       },
       "code-review": {
         "profile": { "workType": "review", "capabilityTier": "frontier" },
         "effort": "medium",
-        "maxTurns": 25
+        "maxTurns": 50
       },
       "security-review": {
         "profile": { "workType": "security", "capabilityTier": "frontier" },
         "effort": "high",
-        "maxTurns": 25
+        "maxTurns": 50
       }
     }
   },

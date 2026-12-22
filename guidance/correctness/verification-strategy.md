@@ -13,8 +13,8 @@
 
 ## Review
 
-- Before calling work done, check real state against the original intent and the written completion criteria, revert what is wrong, and leave a clean result that is not overengineered.
-- Before merge, a separate verifier checks the acceptance criteria against recorded evidence.
+- Verify finished work against the original intent and written completion criteria through harness or CI checks on real state, reverting what is wrong and leaving a clean result that is not overengineered.
+- Before merge, confirm acceptance criteria through automated checks and recorded evidence; reserve a separate fresh-context verifier for high-risk or non-mechanically-verifiable changes.
   - Fit the evidence to what the change touches: browser checks, screenshots, demo video, before-and-after comparisons.
   - Confirm visual evidence is feasible before building for it.
   - Publish evidence only once it is validated, and keep interim evidence on a temporary branch that is cleaned up afterwards.
@@ -22,6 +22,6 @@
 
 ## Review and operate
 
-- Run only the tests and evals the change affects, with the full suite on the main branch. Choose checks from change history, tool version changes and the changed files' types, not by inspecting content. Within a checklist, skip a step only when its actual results show it does not apply.
+- Run only the tests and evals the change affects, with the full suite on the main branch. Choose checks from change history, tool version changes and the changed files' types, not by inspecting content.
 - In CI, run deterministic tests first, and hand off to agent-driven browser end-to-end verification only when they pass.
 - Apply and test configuration changes from the feature branch before merge, so verification does not wait on the merge.

@@ -25,11 +25,11 @@ exists because no automation compares the pinned version at setup time yet.
 
 ## Consumption
 
-This document is org binding DATA the autonomy setup capability reads at setup/bind time,
+This document is org binding data the autonomy setup capability reads at setup/bind time,
 not a prose standard fetched at build or review time, so the `standards/` copy-or-pointer
 consumption model is preserved. A repo-local or user-global `org_policy_home` pointer names
 this repository; setup fetches the document once per run (host CLI, the consumer's own
-authentication) and PERSISTS the resolved values into the consuming repository's own tracked
+authentication) and persists the resolved values into the consuming repository's own tracked
 binding, which is what builds, reviews, and later runs read. Per-value, that repo-local
 binding overrides these org values (additive merge, later layer refines earlier; the ladder
 semantics are owned by the plugin's `reference/binding-seam.md`, not restated here).
