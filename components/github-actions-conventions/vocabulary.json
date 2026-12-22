@@ -127,6 +127,7 @@
       },
       { "name": "check-upstream-drift", "status": "in-use" },
       { "name": "delete-stale-branches", "status": "in-use" },
+      { "name": "discover-gh-extensions", "status": "in-use" },
       { "name": "file-dead-links", "status": "in-use" },
       { "name": "file-recurring-issues", "status": "in-use" },
       { "name": "file-upstream-drift-issues", "status": "in-use" },
@@ -144,6 +145,7 @@
         "purpose": "Validate components/model-routing/catalog.json integrity, switch linkage, and readiness summary on a schedule."
       },
       { "name": "repin-account-rotation", "status": "in-use" },
+      { "name": "run-mutation-dotnet", "status": "in-use" },
       {
         "name": "scan-architecture",
         "status": "reserved",
@@ -156,6 +158,7 @@
       },
       { "name": "scan-secrets", "status": "in-use" },
       { "name": "sweep-closed-pr-branches", "status": "in-use" },
+      { "name": "sync-config-resolver", "status": "in-use" },
       { "name": "sync-standards", "status": "in-use" },
       { "name": "verify-governance", "status": "in-use" },
       { "name": "verify-ruleset-drift", "status": "in-use" }
@@ -286,6 +289,7 @@
     "delete",
     "deploy",
     "detect",
+    "discover",
     "dispatch",
     "download",
     "enable",

@@ -30,7 +30,6 @@ const CAPABILITY_WORKFLOWS = [
   "merge-pull-request.yml",
   "research.yml",
   "review-pull-request.yml",
-  "run-agent-stage.yml",
   "run-checks.yml",
   "run-mutation-tests.yml",
   "scan-architecture.yml",
@@ -125,7 +124,7 @@ test("approvedReusableWorkflowContracts rejects all private _-prefixed workflows
   assert.throws(() => validatePolicy(danglingControlDefault), /controlRunnerInputDefault/u);
 });
 
-test("all 16 capability contracts, policy metadata, sorted keys, run-checks inputs, and runner labels are valid", () => {
+test("all 15 capability contracts, policy metadata, sorted keys, run-checks inputs, and runner labels are valid", () => {
   assert.equal(BASE_POLICY.$schema, "./policy.schema.json");
   assert.equal(BASE_POLICY.schemaVersion, 6);
   assert.equal(validateSchema(BASE_POLICY), true, ajv.errorsText(validateSchema.errors));
@@ -187,12 +186,14 @@ test("all 16 capability contracts, policy metadata, sorted keys, run-checks inpu
       assert.ok(contract.allowedInputs.includes("options-json"), `${file} must allow options-json`);
     }
   }
-  const stageAllowed = new Set(
-    BASE_POLICY.approvedReusableWorkflowContracts[
-      "melodic-software/ci-workflows/.github/workflows/run-agent-stage.yml"
-    ].allowedInputs,
+  assert.equal(
+    Object.hasOwn(
+      BASE_POLICY.approvedReusableWorkflowContracts,
+      "melodic-software/ci-workflows/.github/workflows/run-agent-stage.yml",
+    ),
+    false,
+    "retired run-agent-stage.yml contract must stay absent from policy.json",
   );
-  assert.ok(!stageAllowed.has("tier"), "run-agent-stage.yml must retire tier input");
   for (const label of [
     "melodic-ubuntu-24.04-x64",
     "melodic-review-ubuntu-24.04-x64",
@@ -206,33 +207,49 @@ test("all 16 capability contracts, policy metadata, sorted keys, run-checks inpu
 test("capability contracts govern split agent-runner/control-runner, AGENT_CREDENTIAL, and options-json", async () => {
   assert.deepEqual(
     await auditCapabilityCaller({
-      name: "run-agent-stage.yml",
+      name: "explore.yml",
       permissions: {
-        actions: "read",
-        checks: "read",
-        contents: "write",
+        contents: "read",
         "id-token": "write",
         issues: "write",
-        "pull-requests": "write",
       },
       inputs: {
         "agent-runner": "melodic-codex-ubuntu-24.04-x64",
         "control-runner": "melodic-ubuntu-24.04-x64",
-        stage: "review",
+        "issue-number": "42",
         "options-json": JSON.stringify({
           "capability-tier": "balanced",
           harness: "codex-cli",
           effort: "high",
-          workload: "code-review",
-          preamble: "Review diff strictly.",
-          "plugin-dirs": ["plugins/review"],
-          "block-outside-reads": true,
+          "work-item-id": "wi-42",
           traceparent: "00-0123456789abcdef0123456789abcdef-1111222233334444-01",
         }),
       },
       secrets: { AGENT_CREDENTIAL: `\${{ secrets.AGENT_CREDENTIAL }}` },
     }),
     [],
+  );
+
+  const retiredStageFindings = await auditCapabilityCaller({
+    name: "run-agent-stage.yml",
+    permissions: {
+      actions: "read",
+      checks: "read",
+      contents: "write",
+      "id-token": "write",
+      issues: "write",
+      "pull-requests": "write",
+    },
+    inputs: {
+      "agent-runner": "melodic-codex-ubuntu-24.04-x64",
+      "control-runner": "melodic-ubuntu-24.04-x64",
+      stage: "review",
+    },
+    secrets: { AGENT_CREDENTIAL: `\${{ secrets.AGENT_CREDENTIAL }}` },
+  });
+  assert.ok(
+    retiredStageFindings.some(({ rule }) => rule === "runner-target-contract"),
+    "retired run-agent-stage.yml must fail closed for callers",
   );
 
   assert.deepEqual(
