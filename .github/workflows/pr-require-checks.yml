@@ -147,7 +147,6 @@ jobs:
     name: PR Audit Workflows
     needs: pr-run-checks
     if: ${{ !cancelled() && needs.pr-run-checks.result != 'skipped' && !contains(needs.pr-run-checks.outputs.results, '"workflows":"false"') }}
-    cache-mode: none
     permissions:
       contents: read
     uses: melodic-software/ci-workflows/.github/workflows/pr-audit-workflows.yml@main

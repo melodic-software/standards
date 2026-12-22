@@ -136,6 +136,99 @@ test("version-bump policy.yaml regex pins match install-tool.ts versions and dua
   }
 });
 
+test("every tool and field in version-bump policy.yaml resolves cleanly against repository files", () => {
+  const repoRoot = path.resolve(import.meta.dirname, "../../..");
+  const policyText = fs.readFileSync(
+    path.join(repoRoot, ".github", "version-bump", "policy.yaml"),
+    "utf8",
+  );
+  type PinAddress = string | { regex: string };
+  const policy = parseYaml(policyText) as {
+    tools: Record<
+      string,
+      {
+        file: string;
+        version: PinAddress;
+        fields?: Array<{
+          file?: string;
+          path: PinAddress;
+          template?: string;
+          digest?: Record<string, unknown>;
+        }>;
+      }
+    >;
+  };
+
+  const readYamlPath = (relFile: string, expr: string): string => {
+    const doc = parseYaml(fs.readFileSync(path.join(repoRoot, relFile), "utf8")) as unknown;
+    const segments = [...expr.matchAll(/\.([A-Za-z_][\w-]*)|\["([^"]+)"\]/gu)].map(
+      (match) => match[1] ?? match[2] ?? "",
+    );
+    assert.ok(segments.length > 0, `Unsupported YAML pin path '${expr}' for ${relFile}`);
+    let cursor: unknown = doc;
+    for (const seg of segments) {
+      assert.ok(
+        cursor !== null && typeof cursor === "object" && seg in (cursor as Record<string, unknown>),
+        `YAML pin path '${expr}' missing segment '${seg}' in ${relFile}`,
+      );
+      cursor = (cursor as Record<string, unknown>)[seg];
+    }
+    assert.ok(
+      typeof cursor === "string" || typeof cursor === "number",
+      `YAML pin path '${expr}' in ${relFile} must resolve to a scalar, got ${typeof cursor}`,
+    );
+    return String(cursor);
+  };
+
+  const readPin = (relFile: string, address: PinAddress): string => {
+    if (typeof address === "string") {
+      return readYamlPath(relFile, address);
+    }
+    const regex = new RegExp(address.regex, "u");
+    const lines = fs.readFileSync(path.join(repoRoot, relFile), "utf8").split(/\r?\n/u);
+    const matches: string[] = [];
+    for (const line of lines) {
+      const m = regex.exec(line);
+      if (m?.[1] !== undefined) {
+        matches.push(m[1]);
+      }
+    }
+    assert.equal(
+      matches.length,
+      1,
+      `Expected 1 match in ${relFile} for /${address.regex}/, found ${String(matches.length)}`,
+    );
+    return matches[0] ?? "";
+  };
+
+  for (const [name, tool] of Object.entries(policy.tools)) {
+    const version = readPin(tool.file, tool.version);
+    assert.match(
+      version,
+      /^[0-9]+(?:\.[0-9]+)+$/u,
+      `policy.yaml '${name}' version in ${tool.file} must be numeric, got '${version}'`,
+    );
+    for (const field of tool.fields ?? []) {
+      const targetFile = field.file ?? tool.file;
+      const value = readPin(targetFile, field.path);
+      if (field.template) {
+        const expected = field.template.replaceAll("{version}", version);
+        assert.equal(
+          value,
+          expected,
+          `policy.yaml '${name}' field in ${targetFile} expected '${expected}', got '${value}'`,
+        );
+      } else if (field.digest) {
+        assert.match(
+          value,
+          /^[0-9a-f]{64}$/u,
+          `policy.yaml '${name}' digest in ${targetFile} must be 64-hex sha256, got '${value}'`,
+        );
+      }
+    }
+  }
+});
+
 test("runCommandsParallel preserves order and reports passing and failing tasks cleanly", async () => {
   const results = await runCommandsParallel(
     [

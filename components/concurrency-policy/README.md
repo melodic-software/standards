@@ -19,6 +19,10 @@ concurrency:
 
 Uses `github.event.pull_request.number` (not fork-controllable `github.head_ref`) so concurrent fork PRs cannot cancel each other, falling back to `github.run_id` on `push`/`schedule`. Expression whitespace and YAML quoting are tolerated; token order is exact.
 
+### Non-canceling required-check workflows
+
+Required-check workflows (`.github/workflows/pr-check-contract.yml` and `.github/workflows/pr-require-checks.yml`) may pair the canonical group with explicit `cancel-in-progress: false` so rapid concurrent pull-request events (such as `opened` followed immediately by a bot `labeled` event) never cancel an in-flight required check suite and deadlock mergeability through GitHub check-suite ID inversion. Omitting `cancel-in-progress`, using string shorthand, or setting `cancel-in-progress: false` on any other pull-request workflow remains a blocking finding.
+
 ### Branched contract-only group
 
 ```yaml
@@ -47,7 +51,7 @@ Applies to pull-request-triggered workflows only (reusable `workflow_call` and n
 - `concurrency-missing`: no top-level `concurrency` block.
 - `concurrency-group-drift`: `group` is neither the canonical nor branched form, or uses an unapproved fallback.
 - `concurrency-group-fallback` (`info`, non-blocking): reports group form and fallback term.
-- `concurrency-cancel-missing`: `cancel-in-progress` is neither `true` nor the exact legacy contract-only expression.
+- `concurrency-cancel-missing`: `cancel-in-progress` is neither `true`, explicit `false` on a required-check workflow (`pr-check-contract.yml` / `pr-require-checks.yml`), nor the exact legacy contract-only expression.
 - `concurrency-malformed`: `concurrency` is not a string or mapping.
 - `concurrency-extra-keys`: block carries keys other than `group` and `cancel-in-progress`.
 

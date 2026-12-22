@@ -298,6 +298,52 @@ test("cancel-in-progress as false or an expression is flagged, not crashed", asy
   }
 });
 
+test("required-check workflows accept explicit cancel-in-progress: false with canonical group", async () => {
+  for (const name of ["pr-check-contract.yml", "pr-require-checks.yml"]) {
+    const root = await repository({
+      workflows: {
+        [name]: workflow("on: pull_request", `${CANONICAL_GROUP}  cancel-in-progress: false\n`),
+      },
+    });
+    const findings = await auditRepository({ root });
+    assert.deepEqual(rules(findings), []);
+    assert.deepEqual(fallbacks(findings), [
+      `.github/workflows/${name}:concurrency-group-fallback:github.run_id`,
+    ]);
+  }
+});
+
+test("required-check workflows still reject omitted cancel-in-progress, shorthand, expressions, and drifted groups", async () => {
+  const cases = [
+    [
+      "pr-check-contract.yml",
+      CANONICAL_GROUP,
+      [".github/workflows/pr-check-contract.yml:concurrency-cancel-missing"],
+    ],
+    [
+      "pr-check-contract.yml",
+      `concurrency: \${{ github.workflow }}-\${{ github.event.pull_request.number || github.run_id }}\n`,
+      [".github/workflows/pr-check-contract.yml:concurrency-cancel-missing"],
+    ],
+    [
+      "pr-require-checks.yml",
+      `${CANONICAL_GROUP}  cancel-in-progress: \${{ github.event_name == 'pull_request' }}\n`,
+      [".github/workflows/pr-require-checks.yml:concurrency-cancel-missing"],
+    ],
+    [
+      "pr-check-contract.yml",
+      `concurrency:\n  group: \${{ github.workflow }}-\${{ github.head_ref }}\n  cancel-in-progress: false\n`,
+      [".github/workflows/pr-check-contract.yml:concurrency-group-drift"],
+    ],
+  ];
+  for (const [name, concurrencyYaml, expected] of cases) {
+    const root = await repository({
+      workflows: { [name]: workflow("on: pull_request", concurrencyYaml) },
+    });
+    assert.deepEqual(rules(await auditRepository({ root })), expected);
+  }
+});
+
 test("the ci-perf contract-only cancel expression passes, and only byte-identically", async () => {
   const withCancel = (predicate) =>
     auditCi(`${CANONICAL_GROUP}  cancel-in-progress: \${{ !(${predicate}) }}\n`);
