@@ -41,6 +41,8 @@
     "melodic-software/azure-iac": [
       ".editorconfig",
       ".gitattributes",
+      ".github/workflows/on-pull-request-review.yml",
+      ".github/workflows/pr-automerge-dependabot.yml",
       ".github/workflows/pr-check-contract.yml",
       ".node-version",
       "docs/conventions/comment-policy.org.yaml",
