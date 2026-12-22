@@ -359,7 +359,7 @@ function runDotnetLane(): void {
 
 function runGoLane(): void {
   const expectedGo = process.env.GO_VERSION || "1.26.5";
-  const expectedLint = process.env.GOLANGCI_LINT_VERSION || "2.12.2";
+  const expectedLint = process.env.GOLANGCI_LINT_VERSION || "2.16.0";
   run("node", [".github/capabilities/ci-tools/install-tool.ts", "golangci-lint"]);
   const goVersion = execFileSync("go", ["env", "GOVERSION"], { encoding: "utf8" }).trim();
   if (goVersion !== `go${expectedGo}`) {
