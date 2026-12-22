@@ -33,6 +33,7 @@
       ".github/standards/biome/biome.json",
       ".github/workflows/maintenance-scan-codeql.yml",
       ".github/workflows/on-pull-request-review.yml",
+      ".github/workflows/on-pull-request-unblock.yml",
       ".github/workflows/pr-automerge-dependabot-hosted.yml",
       ".github/workflows/pr-check-contract.yml",
       ".node-version",
@@ -41,6 +42,8 @@
     "melodic-software/azure-iac": [
       ".editorconfig",
       ".gitattributes",
+      ".github/workflows/on-pull-request-review.yml",
+      ".github/workflows/pr-automerge-dependabot.yml",
       ".github/workflows/pr-check-contract.yml",
       ".node-version",
       "docs/conventions/comment-policy.org.yaml",
@@ -57,6 +60,7 @@
       ".github/standards/go-analysis/golangci-complexity.yml",
       ".github/workflows/maintenance-scan-codeql.yml",
       ".github/workflows/on-pull-request-review.yml",
+      ".github/workflows/on-pull-request-unblock.yml",
       ".github/workflows/pr-automerge-dependabot-hosted.yml",
       ".github/workflows/pr-check-contract.yml",
       ".golangci.yml",
@@ -99,6 +103,7 @@
       ".gitattributes",
       ".github/workflows/maintenance-scan-codeql.yml",
       ".github/workflows/on-pull-request-review.yml",
+      ".github/workflows/on-pull-request-unblock.yml",
       ".github/workflows/pr-automerge-dependabot-hosted.yml",
       ".github/workflows/pr-check-contract.yml",
       ".node-version",
@@ -200,6 +205,7 @@
     "melodic-software/pr-pipeline-sandbox": [
       ".github/workflows/maintenance-scan-codeql.yml",
       ".github/workflows/on-pull-request-review.yml",
+      ".github/workflows/on-pull-request-unblock.yml",
       ".github/workflows/pr-automerge-dependabot-hosted.yml",
       ".github/workflows/pr-check-contract.yml",
       "docs/conventions/comment-policy.org.yaml"
