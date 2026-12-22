@@ -37,14 +37,14 @@ const LYCHEE_VERSION = "0.24.2";
 const LYCHEE_SHA256 = "1f4e0ef7f6554a6ed33dd7ac144fb2e1bbed98598e7af973042fc5cd43951c9a";
 const YQ_VERSION = "4.55.1";
 const YQ_SHA256 = "6e92be74575f4a03255b0aff9f7fcba37071a26c955387d4f62ca21ed4e190e9";
-const GOLANGCI_LINT_VERSION = "2.12.2";
-const GOLANGCI_LINT_SHA256 = "8df580d2670fed8fa984aac0507099af8df275e665215f5c7a2ae3943893a553";
+const GOLANGCI_LINT_VERSION = "2.16.0";
+const GOLANGCI_LINT_SHA256 = "9bb2f6f4a1d527a30f4dbf185efcb6435e86578f3bef62eb0a476467ca15e758";
 
 const ARM64_SHA256 = Object.freeze({
   shellcheck: "68a8133197a50beb8803f8d42f9908d1af1c5540d4bb05fdfca8c1fa47decefc",
   lychee: "91a7bd65685da41b90ccb9bc867a3d649a7818042dae04ff405e55a25bddee4c",
   yq: "69d0349df0e6b6bcedc7261d4672c09169505fbbbce277e4a20dcec8ee7580e9",
-  "golangci-lint": "44cd40a8c76c86755375adfeea52cfd3533cb43d7bd647771e0ae065e166df3a",
+  "golangci-lint": "528fd13315d32c624407cbd1f8e0193cbb469c3911ff5c998fbc5a40091e1066",
 });
 
 export const TOOL_SPECS: Readonly<Record<string, MultiArchToolSpec>> = Object.freeze({
