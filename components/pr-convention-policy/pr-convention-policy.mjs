@@ -179,17 +179,8 @@ export function stripRenderedHtmlComments(text) {
     for (let lineIndex = startLine; lineIndex < lines.length; lineIndex += 1) {
       const candidate = lines[lineIndex];
       if (lineIndex > startLine && candidate.trim() === "") return false;
-      let column = lineIndex === startLine ? startColumn : 0;
-      while (column < candidate.length) {
-        if (candidate[column] !== "`") {
-          column += 1;
-          continue;
-        }
-        let end = column + 1;
-        while (candidate[end] === "`") end += 1;
-        if (end - column === ticks) return true;
-        column = end;
-      }
+      const runs = candidate.slice(lineIndex === startLine ? startColumn : 0).match(/`+/g) ?? [];
+      if (runs.some((run) => run.length === ticks)) return true;
     }
     return false;
   }
@@ -269,12 +260,8 @@ function extractSection(text, heading) {
   const lines = text.split(/\r?\n/);
   const start = lines.findIndex((line) => headingRe.test(line.trim()));
   if (start === -1) return null;
-  const level = lines[start].trim().match(/^(#{1,6})\s+\S/u)[1].length;
   const rest = lines.slice(start + 1);
-  const end = rest.findIndex((line) => {
-    const match = /^(#{1,6})\s+\S/u.exec(line.trim());
-    return match !== null && match[1].length <= level;
-  });
+  const end = rest.findIndex((line) => /^#{1,2}\s+\S/u.test(line.trim()));
   return (end === -1 ? rest : rest.slice(0, end)).join("\n").trim();
 }
 

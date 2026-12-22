@@ -45,93 +45,54 @@ export function reusableWorkflowContract(uses, policy) {
   };
 }
 
-export function reusableWorkflowStatus(job, policy, workflow) {
-  if (typeof job?.uses !== "string") {
-    return { isReusable: false, approved: false };
-  }
-  const { contract, reason } = reusableWorkflowContract(job.uses, policy);
-  if (!contract) {
-    return { isReusable: true, approved: false, reason };
-  }
+function reviewedCallError(job, contract, workflow) {
   if (job.secrets === "inherit") {
-    return {
-      isReusable: true,
-      approved: false,
-      reason: "reviewed reusable workflows must not use secrets: inherit",
-    };
+    return "reviewed reusable workflows must not use secrets: inherit";
   }
   const secrets = job.secrets === undefined ? {} : job.secrets;
   const secretError = exactMapsError(secrets, contract.allowedSecrets, "reusable workflow secrets");
   if (secretError) {
-    return { isReusable: true, approved: false, reason: secretError };
+    return secretError;
   }
   const inputs = job.with === undefined ? {} : job.with;
   if (!isMapping(inputs)) {
-    return {
-      isReusable: true,
-      approved: false,
-      reason: "the reviewed reusable workflow inputs must be an explicit mapping",
-    };
+    return "the reviewed reusable workflow inputs must be an explicit mapping";
   }
   const unexpected = Object.keys(inputs).filter((name) => !contract.allowedInputs.has(name));
   if (unexpected.length > 0) {
-    return {
-      isReusable: true,
-      approved: false,
-      reason: `the reusable workflow call has inputs absent from its reviewed contract: ${unexpected.join(", ")}`,
-    };
+    return `the reusable workflow call has inputs absent from its reviewed contract: ${unexpected.join(", ")}`;
   }
   if (contract.routing === "hosted-only") {
-    return { isReusable: true, approved: true, contract };
+    return undefined;
   }
   if (!Object.hasOwn(inputs, contract.runnerInput) && !contract.runnerInputDefault) {
-    return {
-      isReusable: true,
-      approved: false,
-      reason: `the reviewed reusable workflow must receive its ${contract.runnerInput} input explicitly`,
-    };
+    return `the reviewed reusable workflow must receive its ${contract.runnerInput} input explicitly`;
   }
   if (
     contract.controlRunnerInput &&
     !Object.hasOwn(inputs, contract.controlRunnerInput) &&
     !contract.controlRunnerInputDefault
   ) {
-    return {
-      isReusable: true,
-      approved: false,
-      reason: `the reviewed reusable workflow must receive its ${contract.controlRunnerInput} input explicitly`,
-    };
+    return `the reviewed reusable workflow must receive its ${contract.controlRunnerInput} input explicitly`;
   }
   if (
     contract.role &&
     (Object.hasOwn(inputs, "role") || !contract.roleDefault) &&
     inputs.role !== contract.role
   ) {
-    return {
-      isReusable: true,
-      approved: false,
-      reason: `the reviewed reusable workflow must receive role: ${contract.role} as a literal`,
-    };
+    return `the reviewed reusable workflow must receive role: ${contract.role} as a literal`;
   }
   if (contract.roles) {
     const hasRoleInput = Object.hasOwn(inputs, "role");
     const secretRoles = secretRolesForMap(secrets, contract.roles);
     if (hasRoleInput && (typeof inputs.role !== "string" || !contract.roles.has(inputs.role))) {
-      return {
-        isReusable: true,
-        approved: false,
-        reason: `the reviewed reusable workflow must receive role as a literal in ${[...contract.roles].join(", ")}`,
-      };
+      return `the reviewed reusable workflow must receive role as a literal in ${[...contract.roles].join(", ")}`;
     }
     if (
       secretRoles.size > 1 ||
       (secretRoles.size === 1 && (!hasRoleInput || !secretRoles.has(inputs.role)))
     ) {
-      return {
-        isReusable: true,
-        approved: false,
-        reason: `the reviewed reusable workflow role must match its role-scoped secrets (${[...secretRoles].join(", ")})`,
-      };
+      return `the reviewed reusable workflow role must match its role-scoped secrets (${[...secretRoles].join(", ")})`;
     }
   }
   if (contract.allowedCallerPermissions) {
@@ -141,7 +102,7 @@ export function reusableWorkflowStatus(job, policy, workflow) {
       "reusable workflow caller permissions",
     );
     if (permissionError) {
-      return { isReusable: true, approved: false, reason: permissionError };
+      return permissionError;
     }
   }
   if (contract.minimumCallerPermissions) {
@@ -151,27 +112,34 @@ export function reusableWorkflowStatus(job, policy, workflow) {
       "reusable workflow caller permissions",
     );
     if (shortfall) {
-      return { isReusable: true, approved: false, reason: shortfall };
+      return shortfall;
     }
   }
-  return { isReusable: true, approved: true, contract };
+  return undefined;
 }
 
-export const GOVERNED_FORWARDED_RUNNER_INPUTS = new Map([
-  ["agent-runner", `\${{ inputs.agent-runner }}`],
-  ["control-runner", `\${{ inputs.control-runner }}`],
-]);
+export function reusableWorkflowStatus(job, policy, workflow) {
+  if (typeof job?.uses !== "string") {
+    return { isReusable: false, approved: false };
+  }
+  const { contract, reason } = reusableWorkflowContract(job.uses, policy);
+  const refusal = contract ? reviewedCallError(job, contract, workflow) : reason;
+  return refusal === undefined
+    ? { isReusable: true, approved: true, contract }
+    : { isReusable: true, approved: false, reason: refusal };
+}
+
+export const GOVERNED_FORWARDED_RUNNER_INPUTS = ["agent-runner", "control-runner"];
+
+function inputExpression(name) {
+  return `\${{ inputs.${name} }}`;
+}
 
 export function governedRunnerInputNameForExpression(expression, policy) {
   if (expression === policy.governedReusableRunnerInput.expression) {
     return policy.governedReusableRunnerInput.name;
   }
-  for (const [name, governedExpression] of GOVERNED_FORWARDED_RUNNER_INPUTS) {
-    if (expression === governedExpression) {
-      return name;
-    }
-  }
-  return undefined;
+  return GOVERNED_FORWARDED_RUNNER_INPUTS.find((name) => expression === inputExpression(name));
 }
 
 export function governedReusableRunnerStatus(
@@ -180,10 +148,7 @@ export function governedReusableRunnerStatus(
   inputName = policy.governedReusableRunnerInput.name,
 ) {
   const contract = policy.governedReusableRunnerInput;
-  const expression =
-    inputName === contract.name
-      ? contract.expression
-      : (GOVERNED_FORWARDED_RUNNER_INPUTS.get(inputName) ?? `\${{ inputs.${inputName} }}`);
+  const expression = inputName === contract.name ? contract.expression : inputExpression(inputName);
   if (
     !isMapping(workflow.on) ||
     Object.keys(workflow.on).length !== 1 ||

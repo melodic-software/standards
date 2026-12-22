@@ -8,6 +8,7 @@ import {
   parseCallerPin,
   parseCompositeNegation,
   parseCompositeNonClosing,
+  parseCompositeRequireScope,
   parseCompositeSections,
   parseCompositeTypes,
   parseGateSections,
@@ -345,4 +346,19 @@ test("unparsable sources throw DriftError, never pass silently", () => {
   assert.throws(() => parseCompositeNonClosing("#!/usr/bin/env bash\n", "composite"), DriftError);
   assert.throws(() => parseCompositeNegation("#!/usr/bin/env bash\n", "composite"), DriftError);
   assert.throws(() => parseValidatorNegation("echo hi", "validator"), DriftError);
+});
+
+test("composite input defaults fall back to run.sh only when action.yml declares none", () => {
+  const action = "inputs:\n  types: {}\n  require-scope: {}\n";
+  const run = `TYPES="\${TYPES:-feat, fix}"\nREQUIRE_SCOPE="\${REQUIRE_SCOPE:-true}"\n`;
+  assert.deepEqual(parseCompositeTypes(action, "composite", run), ["feat", "fix"]);
+  assert.equal(parseCompositeRequireScope(action, "composite", run), true);
+
+  const declared = "inputs:\n  types:\n    default: docs\n  require-scope:\n    default: false\n";
+  assert.deepEqual(parseCompositeTypes(declared, "composite", run), ["docs"]);
+  assert.equal(parseCompositeRequireScope(declared, "composite", run), false);
+
+  const empty = "inputs:\n  types:\n    default:\n  require-scope:\n    default:\n";
+  assert.throws(() => parseCompositeTypes(empty, "composite", run), DriftError);
+  assert.throws(() => parseCompositeRequireScope(empty, "composite", run), /not a boolean: null/);
 });

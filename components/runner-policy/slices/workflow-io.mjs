@@ -1,7 +1,7 @@
 import { lstat, readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 
-import { parseDocument } from "yaml";
+import { LineCounter, parseDocument } from "yaml";
 
 import { isMapping } from "../policy-input.mjs";
 import { ACTIONS_LOCK_PATH, finding, YAML_PARSE_OPTIONS } from "./constants.mjs";
@@ -48,22 +48,8 @@ function collectStepUsesPaths(steps, prefix, paths) {
 }
 
 function pinnedUsesEntries(source, workflow) {
-  const document = parseDocument(source, YAML_PARSE_OPTIONS);
-  const lineStarts = [0];
-  for (const match of source.matchAll(/\n/gu)) {
-    lineStarts.push(match.index + 1);
-  }
-  const lineIndexAt = (offset) => {
-    let low = 0;
-    let high = lineStarts.length;
-    while (low + 1 < high) {
-      const middle = Math.floor((low + high) / 2);
-      if (lineStarts[middle] <= offset) low = middle;
-      else high = middle;
-    }
-    return low;
-  };
-
+  const lineCounter = new LineCounter();
+  const document = parseDocument(source, { ...YAML_PARSE_OPTIONS, lineCounter });
   const entries = [];
   for (const [jobId, job] of Object.entries(workflow?.jobs ?? {})) {
     if (!isMapping(job)) {
@@ -83,7 +69,7 @@ function pinnedUsesEntries(source, workflow) {
       if (comment) {
         entries.push({
           comment: comment.groups.comment,
-          line: lineIndexAt(node.range[0]) + 1,
+          line: lineCounter.linePos(node.range[0]).line,
           sha: pinned.groups.sha,
         });
       }
@@ -114,7 +100,7 @@ export function pinProvenanceFindings(source, file, workflow) {
 }
 
 export async function readActionsLock(root) {
-  const absoluteFile = path.join(root, ".github", "workflows", "actions.lock");
+  const absoluteFile = path.join(root, ACTIONS_LOCK_PATH);
   let stat;
   try {
     stat = await lstat(absoluteFile);
@@ -164,7 +150,6 @@ export async function repositoryWorkflowIndex(root) {
     if (entry.isSymbolicLink()) {
       records.set(file, {
         file,
-        absoluteFile,
         error: `${file} must be a regular file; workflow symlinks are forbidden`,
       });
       continue;
@@ -177,12 +162,11 @@ export async function repositoryWorkflowIndex(root) {
       source = await readFile(absoluteFile, "utf8");
       records.set(file, {
         file,
-        absoluteFile,
         source,
         workflow: parseWorkflow(source, file),
       });
     } catch (error) {
-      records.set(file, { file, absoluteFile, source, error: error.message });
+      records.set(file, { file, source, error: error.message });
     }
   }
   return records;
