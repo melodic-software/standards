@@ -39,13 +39,15 @@ Per [component lifecycle](../../docs/component-lifecycle.md#admission-evidence):
 - **Live consumers**: 6 public targets (`melodic-software/.github`,
   `agent-prompts`, `automation-console`, `ci-runner`,
   `claude-code-account-rotation`, `pr-pipeline-sandbox`) for
-  `dependabot-automerge-caller`, and 8 private fleet-enrolled targets
-  (`azure-iac`, `claude-code-proxy`, `control-hub`, `dotfiles`, `github-iac`,
+  `dependabot-automerge-caller`, and 7 private fleet-enrolled targets
+  (`claude-code-proxy`, `control-hub`, `dotfiles`, `github-iac`,
   `knowledge-corpus`, `provisioning`, `songwriting`) for
   `dependabot-automerge-fleet-caller`.
-  `ci-workflows` (hosts the reusable itself) and `medley` (carries an extra
-  repo-local `automerge` job) stay `locally-owned`. `standards` is the manifest
-  source, not a target, and keeps its repo-local caller with explicit
+  `ci-workflows` (hosts the reusable itself), `medley` (carries an extra
+  repo-local `automerge` job) and `azure-iac` (turns package auto-merge off,
+  because a merge there can lead to a deploy) stay `locally-owned`.
+  `standards` is the manifest source, not a target, and keeps its repo-local
+  caller with explicit
   `review-only-dependencies: '["yaml"]'`.
 - **Owner and outcome**: owned by the `standards` maintainers; `ci-workflows`
   maintainers own the reusable workflow. Problem: 14 hand-maintained thin

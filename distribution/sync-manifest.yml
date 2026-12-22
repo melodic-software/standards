@@ -27,6 +27,7 @@ components:
   # requires another component. Deliberate exclusions:
   # - ci-workflows: `locally-owned` — hosts the reusable itself at
   #   .github/workflows/pr-automerge-dependabot.yml and uses a queue workflow.
+  # - azure-iac: `locally-owned` — turns package auto-merge off.
   # - medley: `locally-owned` — carries a repo-local second `automerge` job.
   dependabot-automerge-caller:
     files:
@@ -271,7 +272,6 @@ targets:
   melodic-software/azure-iac:
     managed:
       - comment-policy
-      - dependabot-automerge-fleet-caller
       - dotnet-analysis
       - node-runtime
       - pr-check-contract-fleet-caller
@@ -291,6 +291,10 @@ targets:
         components/silent-revert-canary/post-merge-detect-silent-revert-fleet.yml: .github/workflows/post-merge-detect-silent-revert.yml
       telemetry-schedule-fleet-caller:
         components/telemetry-schedule/on-telemetry-schedule-fleet.yml: .github/workflows/on-telemetry-schedule.yml
+    locally-owned:
+      # A merge there can lead to a deploy, so its pr-automerge-dependabot.yml
+      # turns package auto-merge off.
+      - dependabot-automerge-fleet-caller
   melodic-software/ci-runner:
     managed:
       - codeql-scan

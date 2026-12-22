@@ -85,7 +85,8 @@ Checks:
   an atomic rename, a constraint, or a compensation step. An
   interruption between steps must not leave state no code path expects
   (`standards/review/error-handling.md#atomicity`).
-- No Dependabot pull request waits on a human. One whose updates are all
+- No Dependabot pull request waits on a human, except a package update in a
+  repository that turns package auto-merge off. One whose updates are all
   non-major (including `0.x` minors) within the policy's `own`, `platform`, or
   `ecosystem` `trustTiers`, and none in the policy's `reviewOnly`
   security-critical list, merges once `CI Status` passes. Any other (`>=1.0`

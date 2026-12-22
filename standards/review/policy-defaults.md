@@ -35,7 +35,7 @@ Review and classification lanes resolve policy layers strictly from the trusted 
 
 Dependency and security-patch routing delegates to [`components/dependabot-policy/README.md`](https://github.com/melodic-software/standards/blob/main/components/dependabot-policy/README.md#merge-tiers-for-dependabot-pull-requests) and `components/dependabot-policy/policy.json` as the single source of truth:
 
-- **Zero human wait on Dependabot:** Qualifying `own`, `platform`, and `ecosystem` non-major updates merge directly on green `CI Status`. Major (`>=1.0`), `community`-tier, and `reviewOnly` security-critical updates merge on an AI review lane's head-bound `merge` verdict once `CI Status` passes, citing the threat-model control checked for `reviewOnly` packages.
+- **Zero human wait on Dependabot:** Qualifying `own`, `platform`, and `ecosystem` non-major updates merge directly on green `CI Status`. Major (`>=1.0`), `community`-tier, and `reviewOnly` security-critical updates merge on an AI review lane's head-bound `merge` verdict once `CI Status` passes, citing the threat-model control checked for `reviewOnly` packages. Exception: a repository where a merge can lead to a deploy may turn package auto-merge off, and a person then merges those updates.
 - **Security advisory fast-track:** GitHub-reviewed global security advisories bypass cooldown soak natively. Batch security-patch pull requests fast-track through deterministic remediation (lockfile, parity, and stale-base sync that preserves Dependabot commit provenance without LLM branch pushes) and automated security review unless the patch alters primary architecture or introduces a real security or cost stop.
 
 ## Finding signal discipline
