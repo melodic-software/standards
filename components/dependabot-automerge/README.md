@@ -36,10 +36,12 @@ the admission evidence below records why.
 
 Per [component lifecycle](../../docs/component-lifecycle.md#admission-evidence):
 
-- **Live consumers**: 3 public targets (`melodic-software/.github`,
-  `ci-runner`, `claude-code-account-rotation`) for `dependabot-automerge-caller`,
-  and 6 private fleet-enrolled targets (`claude-code-proxy`, `dotfiles`,
-  `github-iac`, `knowledge-corpus`, `provisioning`, `songwriting`) for
+- **Live consumers**: 6 public targets (`melodic-software/.github`,
+  `agent-prompts`, `automation-console`, `ci-runner`,
+  `claude-code-account-rotation`, `pr-pipeline-sandbox`) for
+  `dependabot-automerge-caller`, and 8 private fleet-enrolled targets
+  (`azure-iac`, `claude-code-proxy`, `control-hub`, `dotfiles`, `github-iac`,
+  `knowledge-corpus`, `provisioning`, `songwriting`) for
   `dependabot-automerge-fleet-caller`.
   `ci-workflows` (hosts the reusable itself) and `medley` (carries an extra
   repo-local `automerge` job) stay `locally-owned`. `standards` is the manifest

@@ -127,6 +127,71 @@ ${cacheModeLine}    uses: melodic-software/ci-workflows/.github/workflows/pr-aut
 `;
 }
 
+function renderPrUnblock({ workflowName, verifyRunner, agentRunner, controlRunner, cacheMode }) {
+  const cacheModeLine = cacheMode ? `    cache-mode: ${cacheMode}\n` : "";
+  return `name: ${workflowName}
+
+on:
+  workflow_run:
+    workflows: [On Pull Request Review, PR Require Checks]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      pr-number:
+        description: Positive integer pull request number to unblock.
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  verify-trigger:
+    name: Verify Trigger
+    if: >-
+      github.event_name == 'workflow_dispatch'
+      && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+      && vars.AUTOMATION_LANES_ENABLED == 'true'
+      && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+${cacheModeLine}    uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
+    with:
+      runner: ${verifyRunner}
+
+  unblock-pull-request:
+    name: Unblock Pull Request
+    needs: [verify-trigger]
+    if: >-
+      \${{ !cancelled()
+      && (needs.verify-trigger.outputs.proceed == 'true'
+        || (vars.AUTOMATION_LANES_ENABLED == 'true'
+          && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
+          && github.event.workflow_run.pull_requests[0].number != null)) }}
+    concurrency:
+      group: \${{ github.workflow }}-\${{ inputs['pr-number'] || github.event.workflow_run.pull_requests[0].number || github.run_id }}
+      cancel-in-progress: false
+${cacheModeLine}    permissions:
+      actions: read
+      checks: read
+      contents: read
+      id-token: write
+    uses: melodic-software/ci-workflows/.github/workflows/unblock-pull-request.yml@main
+    with:
+      agent-runner: ${agentRunner}
+      control-runner: ${controlRunner}
+      pr-number: \${{ format('{0}', inputs['pr-number'] || github.event.workflow_run.pull_requests[0].number) }}
+      options-json: \${{ format('{{"config-path":"automation.json","broker-url":{0},"broker-audience":{1},"traceparent":{2},"trigger-event":{3},"failed-run-id":{4},"failed-head-sha":{5}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.verify-trigger.outputs.traceparent), toJSON(github.event.workflow_run.event || github.event_name), toJSON(format('{0}', github.event.workflow_run.id)), toJSON(github.event.workflow_run.head_sha)) }}
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
+      FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
+      CUSTOM_AGENT_TOKEN: \${{ secrets.CUSTOM_AGENT_TOKEN }}
+      GEMINI_API_KEY: \${{ secrets.GEMINI_API_KEY }}
+      OPENAI_API_KEY: \${{ secrets.OPENAI_API_KEY }}
+`;
+}
+
 function renderPrReview({
   workflowName,
   verifyRunner,
@@ -319,6 +384,22 @@ export const CALLER_SPECS = [
   },
   {
     template: "pr-review",
+    variant: "hosted-version-bump",
+    workflowName: "On Pull Request Review",
+    sourcePath: "components/pr-review/on-pull-request-review-version-bump.yml",
+    componentName: "pr-review-version-bump-caller",
+    verifyRunner: "ubuntu-slim",
+    resolveRunner: "ubuntu-slim",
+    agentRunner: "ubuntu-24.04",
+    controlRunner: "ubuntu-slim",
+    cacheMode: "none",
+    versionBumpAutomerge: {
+      runner: "ubuntu-slim",
+      appSlug: "melodic-ai",
+    },
+  },
+  {
+    template: "pr-review",
     variant: "standards",
     workflowName: "On Pull Request Review",
     sourcePath: ".github/workflows/on-pull-request-review.yml",
@@ -332,6 +413,17 @@ export const CALLER_SPECS = [
       appSlug: "melodic-standards-sync",
     },
   },
+  {
+    template: "pr-unblock",
+    variant: "hosted",
+    workflowName: "On Pull Request Unblock",
+    sourcePath: "components/pr-unblock/on-pull-request-unblock.yml",
+    componentName: "pr-unblock-caller",
+    verifyRunner: "ubuntu-slim",
+    agentRunner: "ubuntu-24.04",
+    controlRunner: "ubuntu-slim",
+    cacheMode: "none",
+  },
 ];
 
 const RENDERERS = {
@@ -339,6 +431,7 @@ const RENDERERS = {
   "dependabot-automerge": renderDependabotAutomerge,
   "pr-check-contract": renderPrCheckContract,
   "pr-review": renderPrReview,
+  "pr-unblock": renderPrUnblock,
 };
 
 export function renderAllCallers(specs = CALLER_SPECS) {

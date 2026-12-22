@@ -1,6 +1,7 @@
 rules:
   dangerous-triggers:
     ignore:
+      - on-pull-request-unblock.yml
       - on-work-implement.yml
   github-app:
     ignore:
