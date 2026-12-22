@@ -408,3 +408,38 @@ test("run-policies.ts keeps static imports dependency-free for bootstrap subcomm
     );
   }
 });
+
+test("validateAutomationDocument reports nested and escaped error paths in dotted form", () => {
+  const { ok, errors } = validateAutomationDocument({
+    automationDoc: { nested: { "a/b~c": ["not a number"] } },
+    remoteSchema: {
+      type: "object",
+      properties: {
+        checks: { type: "object", properties: { ratchets: { type: "object" } } },
+        nested: {
+          type: "object",
+          additionalProperties: { type: "array", items: { type: "number" } },
+        },
+      },
+    },
+    localRatchetSchema: {
+      $id: "https://example.test/ratchet-overrides.schema.json",
+      type: "object",
+    },
+  });
+  assert.equal(ok, false);
+  assert.deepEqual(errors, ["automation.json.nested.a/b~c.0: must be number"]);
+});
+
+test("fetchRemoteAutomationSchema rethrows the last error once its retries run out", async () => {
+  let attempts = 0;
+  const failingFetch = (async () => {
+    attempts += 1;
+    throw new Error(`network down ${String(attempts)}`);
+  }) as typeof fetch;
+  await assert.rejects(
+    fetchRemoteAutomationSchema("https://example.test/schema.json", failingFetch, 0),
+    { message: "network down 3" },
+  );
+  assert.equal(attempts, 3);
+});

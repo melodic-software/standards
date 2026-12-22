@@ -53,6 +53,8 @@ const ZIZMOR_OVERLAY_CANDIDATES = [
   "zizmor.yml",
 ] as const;
 
+const ZIZMOR_CHECK = "Audit with zizmor";
+const PINS_CHECK = "Check action pins";
 const BASE_RULE_PATTERN = /^ {2}(?:unpinned-uses|dependabot-cooldown):/mu;
 const MAX_BATCHES_PER_VISIBILITY = 2;
 const TARGET_REPOS_PER_BATCH = 5;
@@ -224,7 +226,7 @@ export function buildFlaggedEntries(
     const url = jobUrlByBatchId.get(batch.batchId) || fallbackRunUrl;
     for (const result of batch.results) {
       const issueChecks = result.failedChecks.filter(
-        (name) => name === "Audit with zizmor" || name === "Check action pins",
+        (name) => name === ZIZMOR_CHECK || name === PINS_CHECK,
       );
       if (issueChecks.length === 0) continue;
       if (!result.installed) {
@@ -293,6 +295,13 @@ function fetchHeadShas(repos: readonly { name: string }[], token: string): Map<s
   return shas;
 }
 
+function parseJsonLines<T>(raw: string): T[] {
+  return raw
+    .split(/\r?\n/u)
+    .filter((line) => line.trim().length > 0)
+    .map((line) => JSON.parse(line) as T);
+}
+
 function collectRepositories(): void {
   const publicToken = process.env.PUBLIC_TOKEN || "";
   const appToken = process.env.APP_TOKEN || "";
@@ -318,13 +327,8 @@ function collectRepositories(): void {
     ],
     { encoding: "utf8", env: { ...process.env, GH_TOKEN: appToken } },
   );
-  const parseLines = <T>(raw: string): T[] =>
-    raw
-      .split(/\r?\n/u)
-      .filter((line) => line.trim().length > 0)
-      .map((line) => JSON.parse(line) as T);
-  const pub = parseLines<{ name: string; defaultBranch?: string; sandbox: boolean }>(pubRaw);
-  const inst = parseLines<{
+  const pub = parseJsonLines<{ name: string; defaultBranch?: string; sandbox: boolean }>(pubRaw);
+  const inst = parseJsonLines<{
     name: string;
     private: boolean;
     defaultBranch?: string;
@@ -382,21 +386,25 @@ function collectRepositories(): void {
   writeOutput("full-sweep", String(fullSweep));
 }
 
-function hasZizmorInputs(dir: string): boolean {
+function* walkFiles(dir: string): Generator<{ full: string; entry: fs.Dirent }> {
+  if (!fs.existsSync(dir)) return;
   const stack = [dir];
-  while (stack.length > 0) {
-    const current = stack.pop();
-    if (!current || !fs.existsSync(current)) continue;
+  for (let current = stack.pop(); current !== undefined; current = stack.pop()) {
     for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
       const full = path.join(current, entry.name);
-      if (entry.isDirectory()) {
-        stack.push(full);
-      } else if (
-        /^(?:action|dependabot)\.ya?ml$/u.test(entry.name) ||
-        (full.includes(`${path.sep}workflows${path.sep}`) && /\.ya?ml$/u.test(entry.name))
-      ) {
-        return true;
-      }
+      if (entry.isDirectory()) stack.push(full);
+      else yield { full, entry };
+    }
+  }
+}
+
+function hasZizmorInputs(dir: string): boolean {
+  for (const { full, entry } of walkFiles(dir)) {
+    if (
+      /^(?:action|dependabot)\.ya?ml$/u.test(entry.name) ||
+      (full.includes(`${path.sep}workflows${path.sep}`) && /\.ya?ml$/u.test(entry.name))
+    ) {
+      return true;
     }
   }
   return false;
@@ -565,7 +573,6 @@ function runBatch(): number {
   fs.mkdirSync(reportDir, { recursive: true });
 
   const results: RepoAuditResult[] = [];
-  let batchFailed = false;
 
   for (const repo of repos) {
     process.stdout.write(`::group::Audit ${repo.repository}\n`);
@@ -579,12 +586,12 @@ function runBatch(): number {
         const configPath = resolveZizmorConfigPath(dir, `zizmor-${repo.repository}`);
         const zizmorOk = runZizmorOnTarget(zizmorBin, configPath, paths, zizmorToken);
         if (!zizmorOk) {
-          failedChecks.push("Audit with zizmor");
+          failedChecks.push(ZIZMOR_CHECK);
         }
       }
       const pinRc = runPinSweepForDir(dir, zizmorBin);
       if (pinRc !== 0) {
-        failedChecks.push("Check action pins");
+        failedChecks.push(PINS_CHECK);
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -598,7 +605,6 @@ function runBatch(): number {
     }
 
     const passed = failedChecks.length === 0 && !executionFailed;
-    if (!passed) batchFailed = true;
     results.push({
       repository: repo.repository,
       private: repo.private,
@@ -625,23 +631,14 @@ function runBatch(): number {
     `## Fleet audit batch \`${batchId}\`\n\n| Repository | Result | Failed checks |\n| --- | --- | --- |\n${summaryRows}\n`,
   );
 
-  return batchFailed ? 1 : 0;
+  return results.some((item) => !item.passed) ? 1 : 0;
 }
 
 function collectBatchReports(dir: string): BatchAuditReport[] {
-  if (!dir || !fs.existsSync(dir)) return [];
   const reports: BatchAuditReport[] = [];
-  const stack = [dir];
-  while (stack.length > 0) {
-    const current = stack.pop();
-    if (!current) continue;
-    for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
-      const full = path.join(current, entry.name);
-      if (entry.isDirectory()) {
-        stack.push(full);
-      } else if (entry.isFile() && entry.name.endsWith(".json")) {
-        reports.push(JSON.parse(fs.readFileSync(full, "utf8")) as BatchAuditReport);
-      }
+  for (const { full, entry } of walkFiles(dir)) {
+    if (entry.isFile() && entry.name.endsWith(".json")) {
+      reports.push(JSON.parse(fs.readFileSync(full, "utf8")) as BatchAuditReport);
     }
   }
   return reports;
@@ -659,9 +656,7 @@ function fetchBatchJobUrls(token: string): Map<string, string> {
     env: { ...process.env, GH_TOKEN: token },
   });
   if (res.status !== 0 || !res.stdout) return urls;
-  for (const line of res.stdout.split(/\r?\n/u)) {
-    if (!line.trim()) continue;
-    const job = JSON.parse(line) as { name: string; html_url: string };
+  for (const job of parseJsonLines<{ name: string; html_url: string }>(res.stdout)) {
     const match = /^Audit \(([^)]+)\)$/u.exec(job.name);
     if (match?.[1]) {
       urls.set(match[1], job.html_url);

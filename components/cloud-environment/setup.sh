@@ -15,6 +15,7 @@ PAGES_PUBLISH_MARKER='# melodic-software/standards cloud-environment pages-publi
 LOG='/var/log/melodic-env-setup.log'
 log() { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*" >>"$LOG"; }
 fetch_to() { curl -fsSL --proto '=https' --retry 2 --retry-delay 3 "$1" -o "$2" >>"$LOG" 2>&1; }
+download_release() { curl --fail --location --proto '=https' --tlsv1.2 --output "$2" "$1" >>"$LOG" 2>&1; }
 scratch_file() { mktemp 2>/dev/null || echo "/tmp/melodic-$1.$$"; }
 
 install_marked() {
@@ -173,10 +174,7 @@ track_c_log="$(scratch_file env-track-c)"
   arch="$(uname -m)"
   if [[ "$arch" != 'x86_64' ]]; then
     log "WARN gh install skipped: no pinned asset for $arch (amd64 only)"
-  elif ! curl --fail --location --proto '=https' --tlsv1.2 \
-    --output "$GH_TARBALL" \
-    "https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_linux_amd64.tar.gz" \
-    >>"$LOG" 2>&1; then
+  elif ! download_release "https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_linux_amd64.tar.gz" "$GH_TARBALL"; then
     log "WARN gh $GH_VERSION download failed"
   elif ! printf '%s  %s\n' "$GH_SHA256" "$GH_TARBALL" |
     sha256sum --check --strict >>"$LOG" 2>&1; then
@@ -196,10 +194,7 @@ track_c_log="$(scratch_file env-track-c)"
     for spec in "${GH_EXTENSION_PINS[@]}"; do
       IFS='|' read -r ext_repo ext_ver ext_asset ext_sha <<<"$spec"
       ext_tmp="/tmp/${ext_repo#*/}.bin"
-      if ! curl --fail --location --proto '=https' --tlsv1.2 \
-        --output "$ext_tmp" \
-        "https://github.com/${ext_repo}/releases/download/v${ext_ver}/${ext_asset}" \
-        >>"$LOG" 2>&1; then
+      if ! download_release "https://github.com/${ext_repo}/releases/download/v${ext_ver}/${ext_asset}" "$ext_tmp"; then
         log "WARN gh extension $ext_repo v$ext_ver download failed"
       elif ! install_pinned_gh_extension_file "$ext_repo" "$ext_ver" "$ext_tmp" "$ext_sha" >>"$LOG" 2>&1; then
         log "WARN gh extension $ext_repo v$ext_ver checksum or install failed; refusing to install"
@@ -211,10 +206,7 @@ track_c_log="$(scratch_file env-track-c)"
   fi
   if [[ "$arch" != 'x86_64' ]]; then
     log "WARN shfmt install skipped: no pinned asset for $arch (amd64 only)"
-  elif ! curl --fail --location --proto '=https' --tlsv1.2 \
-    --output "$SHFMT_ASSET" \
-    "https://github.com/mvdan/sh/releases/download/v${SHFMT_VERSION}/shfmt_v${SHFMT_VERSION}_linux_amd64" \
-    >>"$LOG" 2>&1; then
+  elif ! download_release "https://github.com/mvdan/sh/releases/download/v${SHFMT_VERSION}/shfmt_v${SHFMT_VERSION}_linux_amd64" "$SHFMT_ASSET"; then
     log "WARN shfmt $SHFMT_VERSION download failed"
   elif ! printf '%s  %s\n' "$SHFMT_SHA256" "$SHFMT_ASSET" |
     sha256sum --check --strict >>"$LOG" 2>&1; then

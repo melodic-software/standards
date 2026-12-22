@@ -391,3 +391,114 @@ test("mergeAuditState and buildFlaggedEntries preserve skipped passing repos and
     { repository: "external", url: "https://example.invalid/jobs/1" },
   ]);
 });
+
+function writeStub(binDir: string, name: string, lines: readonly string[]): void {
+  fs.mkdirSync(binDir, { recursive: true });
+  fs.writeFileSync(path.join(binDir, name), ["#!/bin/sh", ...lines, ""].join("\n"), {
+    mode: 0o755,
+  });
+}
+
+test("audit-fleet.ts clone-target reports .github only when it holds zizmor inputs", (t) => {
+  const scriptPath = path.join(import.meta.dirname, "audit-fleet.ts");
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "audit-fleet-test-"));
+  t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
+  const binDir = path.join(temp, "bin");
+  writeStub(binDir, "gh", [
+    'mkdir -p "$4/.github/$STUB_DIR"',
+    ': >"$4/.github/$STUB_DIR/$STUB_FILE"',
+  ]);
+
+  const clonedPaths = (dir: string, file: string): string => {
+    const result = spawnSync(process.execPath, [scriptPath, "clone-target"], {
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        PATH: `${binDir}:${process.env.PATH ?? ""}`,
+        RUNNER_TEMP: temp,
+        REPOSITORY: "sample",
+        GITHUB_OUTPUT: "",
+        STUB_DIR: dir,
+        STUB_FILE: file,
+      },
+    });
+    assert.equal(result.status, 0, result.stderr);
+    return /^paths=(.*)$/mu.exec(result.stdout)?.[1] ?? "no paths line";
+  };
+
+  const githubDir = path.join(temp, "repos", "sample", ".github");
+  assert.equal(clonedPaths("workflows", "ci.yml"), githubDir);
+  assert.equal(clonedPaths("actions/setup", "action.yaml"), githubDir);
+  assert.equal(clonedPaths(".", "dependabot.yml"), githubDir);
+  assert.equal(clonedPaths("ISSUE_TEMPLATE", "bug.yml"), "");
+  assert.equal(clonedPaths("workflows", "README.md"), "");
+});
+
+test("audit-fleet.ts finalize reads nested batch reports and links job URLs", (t) => {
+  const scriptPath = path.join(import.meta.dirname, "audit-fleet.ts");
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "audit-fleet-test-"));
+  t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
+  const binDir = path.join(temp, "bin");
+  writeStub(binDir, "gh", [
+    `printf '%s\\r\\n\\n%s\\n' '{"name":"Audit (a)","html_url":"https://example.invalid/jobs/a"}' '{"name":"Collect","html_url":"https://example.invalid/jobs/c"}'`,
+  ]);
+  const resultsDir = path.join(temp, "results");
+  const failedResult = (repository: string, installed: boolean) => ({
+    repository,
+    private: false,
+    sandbox: false,
+    installed,
+    headSha: "sha",
+    passed: false,
+    failedChecks: ["Check action pins"],
+  });
+  for (const batchId of ["a", "b"]) {
+    const dir = path.join(resultsDir, `fleet-audit-batch-${batchId}`);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, "notes.txt"), "not a report");
+    fs.writeFileSync(
+      path.join(dir, `batch-${batchId}.json`),
+      JSON.stringify({
+        batchId,
+        results: [failedResult(`in-${batchId}`, true), failedResult(`out-${batchId}`, false)],
+      }),
+    );
+  }
+
+  const result = spawnSync(process.execPath, [scriptPath, "finalize"], {
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      PATH: `${binDir}:${process.env.PATH ?? ""}`,
+      BATCH_RESULTS_DIR: resultsDir,
+      GH_TOKEN: "stub",
+      GITHUB_OUTPUT: "",
+      GITHUB_REPOSITORY: "example/repo",
+      GITHUB_RUN_ID: "1",
+      REPOSITORIES: "[]",
+      STATE_FILE: "",
+      STATE_OUTPUT_FILE: "",
+    },
+  });
+  assert.equal(result.status, 0, result.stderr);
+  const lines = result.stdout.trimEnd().split("\n");
+  const fallbackUrl = "https://github.com/example/repo/actions/runs/1";
+  const errorFor = (repository: string, url: string): string =>
+    `::error::${repository} failed the audit but is outside the standards-sync App installation, so no issue is filed: ${url}`;
+  assert.deepEqual(lines.slice(0, 2), [
+    errorFor("out-b", fallbackUrl),
+    errorFor("out-a", "https://example.invalid/jobs/a"),
+  ]);
+  const flagged = JSON.parse((lines[2] ?? "").replace("flagged=", "")) as {
+    repository: string;
+    url: string;
+  }[];
+  assert.deepEqual(
+    flagged.map(({ repository, url }) => [repository, url]),
+    [
+      ["in-a", "https://example.invalid/jobs/a"],
+      ["in-b", fallbackUrl],
+    ],
+  );
+  assert.equal(lines[3], "repositories=in-a,in-b");
+});

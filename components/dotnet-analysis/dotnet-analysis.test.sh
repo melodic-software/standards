@@ -91,6 +91,10 @@ assert_contains 'cpm targets include BannedApiAnalyzers' "$pkgs" 'Microsoft.Code
 assert_contains 'cpm targets include Threading.Analyzers' "$pkgs" 'Microsoft.VisualStudio.Threading.Analyzers'
 assert_eq 'cpm targets do not duplicate existing SonarAnalyzer.CSharp' '1' \
   "$(printf '%s\n' "$pkgs" | grep -c '"Identity": "SonarAnalyzer.CSharp"' || true)"
+assert_eq 'cpm targets keep all three analyzers private' '3' \
+  "$(printf '%s\n' "$pkgs" | grep -c '"PrivateAssets": "all"' || true)"
+assert_eq 'cpm targets set the same IncludeAssets on all three analyzers' '3' \
+  "$(printf '%s\n' "$pkgs" | grep -c '"IncludeAssets": "runtime; build; native; contentfiles; analyzers; buildtransitive"' || true)"
 add_files="$(dotnet msbuild "$cpm/cpm.csproj" -nologo -getItem:AdditionalFiles 2>&1)"
 assert_contains 'cpm targets include shared BannedSymbols.txt' "$add_files" 'BannedSymbols.txt'
 

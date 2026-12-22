@@ -150,15 +150,11 @@ query_visibility() {
   fi
 }
 
-query_public() {
-  query_visibility public
-}
-
 query_private() {
   local priv internal
   priv="$(query_visibility private ' (needs a credential that can read them)')"
   internal="$(query_visibility internal ' (needs a credential that can read them)')"
-  printf '%s\n%s\n' "$priv" "$internal" | LC_ALL=C sort -u | sed '/^$/d'
+  sorted_set "$priv"$'\n'"$internal"
 }
 
 render() {
@@ -220,7 +216,7 @@ wrongly_excluded=''
 if [[ -n "$public_list" ]]; then
   public="$(read_list "$public_list")"
 else
-  public="$(query_public)"
+  public="$(query_visibility public)"
 fi
 if [[ -n "$public" ]]; then
   wrongly_excluded="$(LC_ALL=C comm -12 <(printf '%s\n' "$inventory") <(sorted_set "$public"))"
@@ -240,9 +236,7 @@ if [[ -n "$private_list" ]]; then
     [[ " ${wrongly_excluded//$'\n'/ } " == *" ${name} "* ]] && continue
     problem "${name} is excluded but is not a private repository of ${org} (renamed, transferred, or deleted?)"
   done
-fi
-
-if [[ -z "$private_list" ]]; then
+else
   unverified="$(LC_ALL=C comm -23 <(printf '%s\n' "$inventory") <(sorted_set "$wrongly_excluded"))"
   if [[ -n "$unverified" ]]; then
     printf 'NOTE: not verifiable with the credentials given (assumed still private): %s\n' \
