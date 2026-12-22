@@ -1,10 +1,6 @@
 version: 2
 
 components:
-  architecture-decisions:
-    files:
-      docs/adr/README.md: docs/adr/README.md
-      docs/adr/adr-template.md: docs/adr/adr-template.md
   biome:
     files:
       components/biome/biome-complexity.json: .github/standards/biome/biome-complexity.json
@@ -410,8 +406,9 @@ targets:
     # payload.
     locally-owned:
       # The repository carries the convention in
-      # `docs/conventions/source-control.yaml` (ADR 0064), which the guardrails
-      # resolver reads first (claude-code-plugins#10134), so the folder-form
+      # `docs/conventions/source-control.yaml`
+      # (https://github.com/melodic-software/claude-code-plugins/blob/main/docs/adr/0064-home-plugin-customization-in-docs-conventions-yaml.md),
+      # which the guardrails resolver reads first (claude-code-plugins#10134), so the folder-form
       # file is deleted there and a sync would restore a second, unread copy.
       # Removal trigger: the guardrails resolver dropping its folder-form
       # fallback, after which the component can retire fleet-wide.
@@ -538,7 +535,6 @@ targets:
         components/pr-check-contract/pr-check-contract-fleet.yml: .github/workflows/pr-check-contract.yml
   melodic-software/medley:
     managed:
-      - architecture-decisions
       - biome
       - comment-hygiene
       - comment-policy

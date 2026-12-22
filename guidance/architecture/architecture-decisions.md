@@ -18,4 +18,4 @@
 
 ## Design and build
 
-- Reserve ADRs for decisions that are hard to change, with strict written criteria for what earns one. An ADR records the rejected alternatives, the reasoning the code cannot show and the upstream sources behind the decision. Title it so an agent can generalize the decision from the title alone. Once an accepted ADR's decision is implemented, it is not edited: a reversal gets a new ADR, and the old record stays, marked superseded with a link to the new one. Clarifications, link fixes and changes to a decision never implemented may be edited in place. Other docs change in the same change as the code they describe.
+- Write, change and delete ADRs under the binding [architecture decision records](https://github.com/melodic-software/standards/blob/main/standards/engineering/architecture-decision-records.md) standard. Docs change in the same change as the code they describe.

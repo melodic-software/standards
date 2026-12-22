@@ -21,8 +21,6 @@ on:
       - distribution/sync-manifest.sh
       - distribution/sync-manifest.yml
       - distribution/validate-sync-manifest.mjs
-      - docs/adr/README.md
-      - docs/adr/adr-template.md
       - ruff.toml
   workflow_dispatch:
     inputs:

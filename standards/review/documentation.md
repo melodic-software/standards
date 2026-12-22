@@ -13,7 +13,7 @@ Diff-time checks for tracked prose: docs, READMEs, conventions, and the instruct
 
 ## Current state only
 
-- **Narration and tombstones in prose**: prose that narrates a rename, refactor, or removal when the current form suffices ("superseded", "formerly", "was renamed to", "removed in …"). State the current path, name, or rule only. Decision-record status blocks, changelogs, and the other exceptions in `../engineering/legacy-and-migration-debt.md` are exempt; the code-comment form is `code-quality.md`'s removal-drift bar.
+- **Narration and tombstones in prose**: prose that narrates a rename, refactor, or removal when the current form suffices ("superseded", "formerly", "was renamed to", "removed in …"). State the current path, name, or rule only. A decision record's `Considered options`, changelogs, and the other exceptions in `../engineering/legacy-and-migration-debt.md` are exempt; the code-comment form is `code-quality.md`'s removal-drift bar.
 
 ## Agent instructions
 

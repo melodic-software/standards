@@ -19,7 +19,7 @@ The default posture for any code in a consuming repo: write like a senior engine
 
 ## Judgment and process
 
-- **Reversibility-weighted rigor.** For easily reversible decisions, bias to action and revert if wrong. For hard-to-reverse decisions, widen options first, prefer the reversible path, and record the rationale in a decision record.
+- **Reversibility-weighted rigor.** For easily reversible decisions, bias to action and revert if wrong. For hard-to-reverse decisions, widen options first, prefer the reversible path, and write a decision record when the decision meets the bar ([architecture-decision-records.md](architecture-decision-records.md)).
 - **Research before deciding.** Verify unfamiliar or volatile external APIs, defaults, and hard-to-reverse choices against primary sources rather than guessing, and exhaust the obvious approaches before declaring a problem intractable.
 - **Design for edge cases and reuse.** Account for concurrency, failure modes, and state leaks during design, and reject proposals that duplicate a source of truth, over-build, or reinvent an existing mechanism.
 - **Cosmetic findings are real work.** Cosmetic, stylistic, and formatting issues are addressed, not waved off as noise. They rank below substantive findings but are never dropped for being minor; fix them in passing where you already touch the code (the Boy Scout Rule).

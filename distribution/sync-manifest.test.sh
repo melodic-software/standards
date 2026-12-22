@@ -31,7 +31,7 @@ version: 2
 components:
   base:
     files:
-      docs/adr/README.md: docs/adr/README.md
+      docs/guide/README.md: docs/guide/README.md
       policy.txt: .policy
       scripts/check.sh: tools/check.sh
   consumer:
@@ -56,13 +56,13 @@ YAML
 make_source() {
   local dir="$1" manifest="$2"
   make_repo "$dir"
-  mkdir -p "$dir/docs/adr" "$dir/scripts"
-  printf 'ADR guidance\n' >"$dir/docs/adr/README.md"
+  mkdir -p "$dir/docs/guide" "$dir/scripts"
+  printf 'Guide\n' >"$dir/docs/guide/README.md"
   printf 'policy\n' >"$dir/policy.txt"
   printf 'consumer\n' >"$dir/consumer.txt"
   printf '#!/usr/bin/env bash\nprintf check\n' >"$dir/scripts/check.sh"
   printf '%s\n' "$manifest" >"$dir/manifest.yml"
-  git -C "$dir" add docs/adr/README.md policy.txt consumer.txt scripts/check.sh manifest.yml
+  git -C "$dir" add docs/guide/README.md policy.txt consumer.txt scripts/check.sh manifest.yml
   git -C "$dir" update-index --chmod=+x scripts/check.sh
   git -C "$dir" commit -m fixtures -q
 }
@@ -177,7 +177,7 @@ out="$(run_engine "$source_repo" dest-paths --target alpha/one 2>&1)"
 rc=$?
 assert_exit 'dest-paths multi-file target succeeds' 0 "$rc"
 assert_eq 'dest-paths emits sorted unique destinations' \
-  $'.policy\nconsumer.txt\ndocs/adr/README.md\ntools/check.sh' "$out"
+  $'.policy\nconsumer.txt\ndocs/guide/README.md\ntools/check.sh' "$out"
 
 out="$(run_engine "$source_repo" dest-paths --target unknown/repo 2>&1)"
 rc=$?
@@ -189,7 +189,7 @@ rc=$?
 assert_exit 'full mappings render succeeds' 0 "$rc"
 # shellcheck disable=SC2016 # the backticks are literal Markdown output bytes
 assert_eq 'mappings output is byte-exact' \
-  '- **base**: `docs/adr/README.md` → `docs/adr/README.md` (mode `100644`)
+  '- **base**: `docs/guide/README.md` → `docs/guide/README.md` (mode `100644`)
 - **base**: `policy.txt` → `.policy` (mode `100644`)
 - **base**: `scripts/check.sh` → `tools/check.sh` (mode `100755`)
 - **consumer**: `consumer.txt` → `consumer.txt` (mode `100644`)' \
@@ -203,7 +203,7 @@ assert_eq 'plan output is byte-exact' \
 ## alpha/one
   automerge: true
   managed base:
-    100644 docs/adr/README.md -> docs/adr/README.md
+    100644 docs/guide/README.md -> docs/guide/README.md
     100644 policy.txt -> .policy
     100755 scripts/check.sh -> tools/check.sh
   managed consumer:
@@ -233,7 +233,7 @@ out="$(run_engine "$source_repo" apply --target alpha/one --target-root "$target
 rc=$?
 assert_exit 'multi-file component applies in one operation' 0 "$rc"
 assert_eq 'apply output is byte-exact' \
-  'synced docs/adr/README.md -> docs/adr/README.md (100644)
+  'synced docs/guide/README.md -> docs/guide/README.md (100644)
 synced policy.txt -> .policy (100644)
 synced scripts/check.sh -> tools/check.sh (100755)
 synced consumer.txt -> consumer.txt (100644)' \

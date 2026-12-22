@@ -12,9 +12,6 @@ import { parse as parseYaml } from "yaml";
 
 const ALLOWED_ISSUE_FILING_MAINTENANCE_WORKFLOWS = new Set(["maintenance-audit-fleet.yml"]);
 const ADR_FILENAME_PATTERN = /^(\d{4})-[a-z0-9]+(?:-[a-z0-9]+)*\.md$/;
-const ADR_STATUS_SIMPLE = new Set(["proposed", "accepted"]);
-const ADR_SUPERSEDED_PATTERN =
-  /^superseded(?:\s+\(partially\))?\s+by\s+\[ADR-(\d{4})\]\(([^)\s]+)\)(?::\s+.+)?$/;
 const ISSUE_WRITE_PATTERN = /^\s*issues\s*:\s*write\b/m;
 const ISSUE_CREATE_PATTERN = /\bgh\s+issue\s+create\b|\/repos\/[^/\s]+\/[^/\s]+\/issues\b/;
 const STANDARDS_INDEX_ROW_PATTERN = /^\|\s*([a-z0-9-]+)\s*\|\s*[^|]+\|\s*([a-z0-9/._-]+\.md)\s*\|$/;
@@ -147,9 +144,6 @@ export async function checkAdrFormatContract(root) {
     if (!entry.isFile() || !entry.name.endsWith(".md")) {
       continue;
     }
-    if (entry.name === "README.md" || entry.name === "adr-template.md") {
-      continue;
-    }
     const rel = path.posix.join("docs/adr", entry.name);
     const nameMatch = ADR_FILENAME_PATTERN.exec(entry.name);
     if (!nameMatch) {
@@ -185,37 +179,6 @@ export async function checkAdrFormatContract(root) {
         rule: "adr-h1-repeats-number",
         file: rel,
         message: `${rel} H1 must not repeat ADR number ${adrNumber}.`,
-      });
-    }
-
-    const statusLine = lines.find((line) => line.startsWith("- Status:"));
-    if (!statusLine) {
-      findings.push({
-        rule: "adr-missing-status",
-        file: rel,
-        message: `${rel} is missing a "- Status:" line.`,
-      });
-      continue;
-    }
-    const statusValue = statusLine.slice("- Status:".length).trim();
-    if (ADR_STATUS_SIMPLE.has(statusValue)) {
-      continue;
-    }
-    const supMatch = ADR_SUPERSEDED_PATTERN.exec(statusValue);
-    if (!supMatch) {
-      findings.push({
-        rule: "adr-invalid-status",
-        file: rel,
-        message: `${rel} has invalid status "${statusValue}"; expected proposed, accepted, or "superseded by [ADR-NNNN](NNNN-title.md)".`,
-      });
-      continue;
-    }
-    const targetPath = path.join(adrDir, supMatch[2]);
-    if (!existsSync(targetPath)) {
-      findings.push({
-        rule: "adr-missing-superseding-target",
-        file: rel,
-        message: `${rel} supersedes target "${supMatch[2]}" which does not exist in docs/adr/.`,
       });
     }
   }

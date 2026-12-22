@@ -52,7 +52,7 @@ if (checked !== 256) {
   process.stderr.write(`ERROR: fixture covered ${checked} bytes, expected 256\n`);
   process.exit(1);
 }
-if (CONTROL_RE.test("docs/adr/README.md")) {
+if (CONTROL_RE.test("docs/guide/README.md")) {
   process.stderr.write("FAIL: plain path misclassified as containing a control\n");
   failed += 1;
 }
