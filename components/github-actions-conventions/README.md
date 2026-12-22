@@ -81,7 +81,6 @@ Update all coupled sites in the same rollout:
 | Runner labels and reusable workflow approval by path | [runner-policy](../runner-policy/README.md) |
 | The top-level `concurrency` block of pull-request workflows | [concurrency-policy](../concurrency-policy/README.md) |
 | Dependabot configuration for Actions and package roots | [dependabot-policy](../dependabot-policy/README.md) |
-| The `## Code Review Rules` section in `AGENTS.md` | [code-review-rules](../code-review-rules/README.md) |
 | Blocking hand edits to sync-managed files | [managed-files-guard](../managed-files-guard/README.md) |
 
 ## naming-lint

@@ -75,7 +75,6 @@ jobs:
           components/go-analysis/**
         policies:
           .github/**
-          .cursor/**
           .lefthook/**
           .editorconfig
           .editorconfig-checker.json
@@ -87,8 +86,6 @@ jobs:
           .npmrc
           .shellcheckrc
           .yamllint.yaml
-          AGENTS.md
-          CLAUDE.md
           PSScriptAnalyzerSettings.psd1
           README.md
           REVIEW.md

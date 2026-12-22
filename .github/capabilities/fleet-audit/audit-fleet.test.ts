@@ -212,7 +212,6 @@ test("mergeAuditState and buildFlaggedEntries preserve skipped passing repos and
           headSha: "sha-3",
           passed: false,
           failedChecks: ["Audit with zizmor"],
-          reviewRulesFailed: false,
         },
         {
           repository: "external",
@@ -222,7 +221,6 @@ test("mergeAuditState and buildFlaggedEntries preserve skipped passing repos and
           headSha: "sha-4",
           passed: false,
           failedChecks: ["Check action pins"],
-          reviewRulesFailed: false,
         },
       ],
     },
@@ -237,7 +235,6 @@ test("mergeAuditState and buildFlaggedEntries preserve skipped passing repos and
           headSha: "sha-2",
           passed: true,
           failedChecks: [],
-          reviewRulesFailed: false,
         },
       ],
     },

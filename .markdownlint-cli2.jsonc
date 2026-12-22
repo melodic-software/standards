@@ -25,14 +25,5 @@
     // outside-limit: GFM's autolink extension renders a bare URL as a link:
     // https://github.github.com/gfm/#autolinks-extension-
     "MD034": false
-  },
-  "overrides": [
-    {
-      // outside-limit: /instruction-placement:migrate keeps an @AGENTS.md shim to exactly that one line:
-      // https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/instruction-placement/README.md
-      "filter": ["CLAUDE.md", "**/CLAUDE.md"],
-      "config": { "MD041": false },
-      "combine": "merge"
-    }
-  ]
+  }
 }

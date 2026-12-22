@@ -69,11 +69,7 @@
       "maxActionInputs": 7,
       "requireJobTimeout": "error",
       "requireShaPins": "error",
-      "banLegacyGithubJs": "error",
-      "contextBudgetsKb": {
-        "AGENTS.md": 1,
-        "CLAUDE.md": 1
-      }
+      "banLegacyGithubJs": "error"
     }
   },
   "execution": {

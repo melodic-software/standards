@@ -16,7 +16,7 @@ Each component maps fixed source files to default destinations (one owner per de
 - `locally-owned`: deliberate repo-specific implementation or opt-out; untouched by sync.
 - Omitted: irrelevant or unclassified.
 
-Root files in `standards` (`README.md`, `REVIEW.md`, `AGENTS.md`, `CLAUDE.md`) carry no ownership labels here because `standards` is the canonical source. Review lanes read root `REVIEW.md` from `main`; `AGENTS.md` carries only `## Code Review Rules` ([code-review-rules](../components/code-review-rules/README.md)).
+Root files in `standards` (`README.md`, `REVIEW.md`) carry no ownership labels here because `standards` is the canonical source. Review lanes read root `REVIEW.md` from `main`.
 
 Native adoption remains authoritative for package/`extends` refs, `github-iac` governance, live GitHub App access, and consumer workflow callers—except the two synced thin-caller families below ([online link-check](#online-link-check-caller-components), [dependabot-automerge](#dependabot-automerge-caller-components)). Managed-file enforcement runs inline inside `ci-workflows/.github/workflows/run-checks.yml@main` ([managed-files-guard](../components/managed-files-guard/README.md)).
 

@@ -144,18 +144,6 @@ tools:
         digest: {assetFile: 'shellcheck-v{version}.linux.x86_64.tar.gz'}
       - path: {regex: '^  shellcheck: "([0-9a-f]{64})",$'}
         digest: {assetFile: 'shellcheck-v{version}.linux.aarch64.tar.gz'}
-      - file: .cursor/install.sh
-        path: {regex: '^install_engine shellcheck ([0-9]+\.[0-9]+\.[0-9]+) \\$'}
-        template: '{version}'
-      - file: .cursor/install.sh
-        path: {regex: 'koalaman/shellcheck/releases/download/(v[0-9]+\.[0-9]+\.[0-9]+/shellcheck-v[0-9]+\.[0-9]+\.[0-9]+)\.linux\.x86_64\.tar\.gz'}
-        template: 'v{version}/shellcheck-v{version}'
-      - file: .cursor/install.sh
-        path: {regex: '^  ([0-9a-f]{64}) shellcheck-v[0-9]+\.[0-9]+\.[0-9]+/shellcheck$'}
-        digest: {assetFile: 'shellcheck-v{version}.linux.x86_64.tar.gz'}
-      - file: .cursor/install.sh
-        path: {regex: '^  [0-9a-f]{64} shellcheck-v([0-9]+\.[0-9]+\.[0-9]+)/shellcheck$'}
-        template: '{version}'
 
   lychee:
     class: third-party

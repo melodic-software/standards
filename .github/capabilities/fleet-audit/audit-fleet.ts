@@ -35,7 +35,6 @@ export interface RepoAuditResult {
   headSha: string;
   passed: boolean;
   failedChecks: string[];
-  reviewRulesFailed: boolean;
 }
 
 export interface BatchAuditReport {
@@ -47,7 +46,6 @@ const AUDIT_CONFIG_FILES = [
   ".github/zizmor.yaml",
   "components/zizmor/sweep.sh",
   "components/zizmor/merge-config.mjs",
-  "components/code-review-rules/code-review-rules.sh",
 ] as const;
 
 const ZIZMOR_OVERLAY_CANDIDATES = [
@@ -543,29 +541,6 @@ function runPinSweep(): number {
   return rc;
 }
 
-function checkReviewRulesForDir(dir: string, repo: string): number {
-  const res = spawnSync(
-    "bash",
-    ["components/code-review-rules/code-review-rules.sh", "file", "--root", dir],
-    { encoding: "utf8" },
-  );
-  const output = res.stdout ?? "";
-  process.stdout.write(output);
-  const rc = res.status ?? 2;
-  if (rc === 1) {
-    for (const line of output.split(/\r?\n/u).filter((l) => l.startsWith("MISSING: "))) {
-      process.stdout.write(
-        `::error::${line.replaceAll(dir, repo)} (see components/code-review-rules/README.md)\n`,
-      );
-    }
-  }
-  return rc;
-}
-
-function checkReviewRules(): number {
-  return checkReviewRulesForDir(process.env.DIR || "", process.env.REPOSITORY || "");
-}
-
 function runBatch(): number {
   const batchId = process.env.BATCH_ID || "batch";
   const repos = JSON.parse(process.env.BATCH_REPOSITORIES || "[]") as RepoRecord[];
@@ -581,7 +556,7 @@ function runBatch(): number {
   for (const repo of repos) {
     process.stdout.write(`::group::Audit ${repo.repository}\n`);
     const failedChecks: string[] = [];
-    let reviewRulesFailed = false;
+    let executionFailed = false;
     let clonedDir = "";
     try {
       const { dir, paths } = cloneRepository(repo.repository, cloneToken);
@@ -597,16 +572,10 @@ function runBatch(): number {
       if (pinRc !== 0) {
         failedChecks.push("Check action pins");
       }
-      if (!repo.sandbox) {
-        const rulesRc = checkReviewRulesForDir(dir, repo.repository);
-        if (rulesRc !== 0) {
-          reviewRulesFailed = true;
-        }
-      }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       process.stdout.write(`::error::${repo.repository}: audit execution failed: ${message}\n`);
-      reviewRulesFailed = true;
+      executionFailed = true;
     } finally {
       if (clonedDir) {
         fs.rmSync(clonedDir, { recursive: true, force: true });
@@ -614,7 +583,7 @@ function runBatch(): number {
       process.stdout.write("::endgroup::\n");
     }
 
-    const passed = failedChecks.length === 0 && !reviewRulesFailed;
+    const passed = failedChecks.length === 0 && !executionFailed;
     if (!passed) batchFailed = true;
     results.push({
       repository: repo.repository,
@@ -624,7 +593,6 @@ function runBatch(): number {
       headSha: repo.headSha,
       passed,
       failedChecks,
-      reviewRulesFailed,
     });
   }
 
@@ -636,7 +604,7 @@ function runBatch(): number {
   const summaryRows = results
     .map(
       (item) =>
-        `| ${item.repository} | ${item.passed ? "pass" : "fail"} | ${item.failedChecks.join(", ") || (item.reviewRulesFailed ? "review-rules" : "none")} |`,
+        `| ${item.repository} | ${item.passed ? "pass" : "fail"} | ${item.failedChecks.join(", ") || (item.passed ? "none" : "audit-error")} |`,
     )
     .join("\n");
   appendSummary(
@@ -750,7 +718,6 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   else if (cmd === "clone-target") cloneTarget();
   else if (cmd === "resolve-zizmor-config") resolveZizmorConfig();
   else if (cmd === "pin-sweep") process.exitCode = runPinSweep();
-  else if (cmd === "review-rules") process.exitCode = checkReviewRules();
   else if (cmd === "run-batch") process.exitCode = runBatch();
   else if (cmd === "finalize") finalizeAudit();
   else throw new Error(`Unknown audit-fleet subcommand '${cmd}'`);
