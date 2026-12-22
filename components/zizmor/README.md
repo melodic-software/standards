@@ -111,13 +111,13 @@ it, with the online audits on and the job's own `github.token`, over the root
 `action.yml` and `.github`, whichever holds an input. The config is this file
 merged with the `dangerous-triggers` and `github-app` ignores the repository
 declares. The workflow checks out the merge script from `ci-workflows` `main`;
-a local run of `audit-fleet.ts` or its tests reads it from `CI_WORKFLOWS_DIR`,
-else `.work/ci-workflows`. [`sweep.sh`](sweep.sh) runs the same binary (`ZIZMOR`)
-offline over the same checkout with ignore comments disabled, keeping only
-`unpinned-uses` findings, one `UNPINNED:` line per ref. Composite actions outside `.github` and
-the repository root are not read. Private repositories outside the
-standards-sync App installation are visible to neither token. `sweep.test.sh`
-covers the script.
+for a local run of `audit-fleet.ts` or its tests, set `CI_WORKFLOWS_DIR` to a
+`ci-workflows` checkout outside this repository, where Biome does not read it.
+[`sweep.sh`](sweep.sh) runs the same binary (`ZIZMOR`) offline over the same
+checkout with ignore comments disabled, keeping only `unpinned-uses` findings, one `UNPINNED:` line
+per ref. Composite actions outside `.github` and the repository root are not
+read. Private repositories outside the standards-sync App installation are
+visible to neither token. `sweep.test.sh` covers the script.
 
 When either check fails for a repository, the `File Issues` job runs
 [`file-issues.sh`](file-issues.sh) to open

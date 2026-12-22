@@ -70,15 +70,19 @@ function appendSummary(markdown: string): void {
   }
 }
 
+export function resolveCiWorkflowsCheckout(repoRoot: string): string {
+  return path.resolve(repoRoot, process.env.CI_WORKFLOWS_DIR || DEFAULT_CI_WORKFLOWS_DIR);
+}
+
 function resolveMergeConfigScript(repoRoot: string): string {
-  const checkout = path.resolve(repoRoot, process.env.CI_WORKFLOWS_DIR || DEFAULT_CI_WORKFLOWS_DIR);
+  const checkout = resolveCiWorkflowsCheckout(repoRoot);
   const script = path.join(checkout, MERGE_CONFIG_SCRIPT);
   if (!fs.existsSync(script)) {
     throw new Error(
-      `${script}: the zizmor config merge script is missing. Fix: check out melodic-software/ci-workflows at main there, or set CI_WORKFLOWS_DIR to an existing checkout. Copying the script into this repository or skipping the merge is not a fix.`,
+      `${script}: the zizmor config merge script is missing. Fix: set CI_WORKFLOWS_DIR to a melodic-software/ci-workflows checkout at main, outside this repository. If ${checkout} is already at main, the script has moved: update MERGE_CONFIG_SCRIPT in audit-fleet.ts and each sparse-checkout path that names its folder in .github/workflows. Copying the script into this repository or skipping the merge is not a fix.`,
     );
   }
-  return script;
+  return fs.realpathSync(script);
 }
 
 export function computeStandardsAuditHash(repoRoot: string): string {

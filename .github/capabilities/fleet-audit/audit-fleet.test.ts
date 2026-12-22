@@ -5,16 +5,24 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
-import { parse as parseYaml } from "yaml";
+import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 
 import {
   buildFlaggedEntries,
   computeStandardsAuditHash,
   mergeAuditState,
   partitionBatches,
+  resolveCiWorkflowsCheckout,
   selectDeltaRepositories,
   shouldRunFullSweep,
 } from "./audit-fleet.ts";
+
+const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
+
+interface SyncTarget {
+  managed: string[];
+  "dest-overrides"?: Record<string, Record<string, string>>;
+}
 
 test("audit-fleet.ts rejects unknown subcommands with a diagnostic error", () => {
   const scriptPath = path.join(import.meta.dirname, "audit-fleet.ts");
@@ -120,50 +128,88 @@ test("audit-fleet.ts resolve-zizmor-config merges consumer .github/zizmor.yaml o
   assert.match(mergedText, /on-pr\.yml/u);
 });
 
-test("audit-fleet.ts resolve-zizmor-config joins an overlay that repeats the shared ignores without duplicates", (t) => {
-  const repoRoot = path.resolve(import.meta.dirname, "../../..");
-  const scriptPath = path.join(import.meta.dirname, "audit-fleet.ts");
-  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "audit-fleet-shared-"));
-  t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
-  const sharedConfig = parseYaml(
-    fs.readFileSync(path.join(repoRoot, ".github", "zizmor.yaml"), "utf8"),
-  );
-  const sharedIgnores: string[] = sharedConfig.rules["dangerous-triggers"].ignore;
+function readSharedZizmorRules() {
+  return parseYaml(fs.readFileSync(path.join(REPO_ROOT, ".github", "zizmor.yaml"), "utf8")).rules;
+}
+
+function mergeTriggerOverlay(temp: string, ignores: string[], env: NodeJS.ProcessEnv = {}) {
   const targetDir = path.join(temp, "target");
   fs.mkdirSync(path.join(targetDir, ".github"), { recursive: true });
   fs.writeFileSync(
     path.join(targetDir, ".github", "zizmor.yaml"),
-    [
-      "rules:",
-      "  dangerous-triggers:",
-      "    ignore:",
-      ...[...sharedIgnores, "on-command-label.yml"].map((entry) => `      - ${entry}`),
-      "",
-    ].join("\n"),
+    stringifyYaml({ rules: { "dangerous-triggers": { ignore: ignores } } }),
     "utf8",
   );
   const outputFile = path.join(temp, "github-output.txt");
+  const scriptPath = path.join(import.meta.dirname, "audit-fleet.ts");
   const result = spawnSync(process.execPath, [scriptPath, "resolve-zizmor-config"], {
-    cwd: repoRoot,
+    cwd: REPO_ROOT,
     encoding: "utf8",
     env: {
       ...process.env,
       TARGET_DIR: targetDir,
       RUNNER_TEMP: temp,
       GITHUB_OUTPUT: outputFile,
+      ...env,
     },
   });
   assert.equal(result.status, 0, result.stderr);
   const mergedPath = fs.readFileSync(outputFile, "utf8").trim().slice("config=".length);
-  const merged = parseYaml(fs.readFileSync(mergedPath, "utf8"));
-  assert.deepEqual(merged.rules, {
-    ...sharedConfig.rules,
-    "dangerous-triggers": { ignore: [...sharedIgnores, "on-command-label.yml"] },
+  return parseYaml(fs.readFileSync(mergedPath, "utf8")).rules;
+}
+
+test("audit-fleet.ts resolve-zizmor-config joins an overlay that repeats the shared ignores without duplicates", (t) => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "audit-fleet-shared-"));
+  t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
+  const sharedRules = readSharedZizmorRules();
+  const expected = [...sharedRules["dangerous-triggers"].ignore, "on-command-label.yml"];
+  assert.deepEqual(mergeTriggerOverlay(temp, expected), {
+    ...sharedRules,
+    "dangerous-triggers": { ignore: expected },
   });
 });
 
+test("audit-fleet.ts resolve-zizmor-config merges through a symlinked ci-workflows checkout", (t) => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "audit-fleet-symlink-"));
+  t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
+  const checkout = path.join(temp, "ci-workflows");
+  fs.symlinkSync(resolveCiWorkflowsCheckout(REPO_ROOT), checkout, "dir");
+  const merged = mergeTriggerOverlay(temp, ["on-command-label.yml"], {
+    CI_WORKFLOWS_DIR: checkout,
+  });
+  assert.ok(merged["dangerous-triggers"].ignore.includes("on-command-label.yml"));
+});
+
+test("the shared dangerous-triggers ignores name exactly the workflow_run callers the sync delivers", () => {
+  const manifest = parseYaml(
+    fs.readFileSync(path.join(REPO_ROOT, "distribution", "sync-manifest.yml"), "utf8"),
+  );
+  const delivered = new Set<string>();
+  for (const target of Object.values<SyncTarget>(manifest.targets)) {
+    for (const component of target.managed) {
+      const files = {
+        ...manifest.components[component].files,
+        ...target["dest-overrides"]?.[component],
+      };
+      for (const [source, destination] of Object.entries<string>(files)) {
+        if (path.dirname(destination) !== ".github/workflows") continue;
+        const workflow = parseYaml(fs.readFileSync(path.join(REPO_ROOT, source), "utf8"));
+        if (Object.hasOwn(workflow.on, "workflow_run")) delivered.add(path.basename(destination));
+      }
+    }
+  }
+  const ignored: string[] = readSharedZizmorRules()["dangerous-triggers"].ignore;
+  assert.deepEqual(
+    {
+      undelivered: ignored.filter((name) => !delivered.has(name)),
+      unlisted: [...delivered].filter((name) => !ignored.includes(name)),
+    },
+    { undelivered: [], unlisted: [] },
+    `.github/zizmor.yaml dangerous-triggers ignores [${ignored}], but the sync delivers workflow_run callers [${[...delivered]}]. Fix: delete an ignore that no caller needs. For a new caller, show in components/zizmor/README.md "Ignored callers" that no outside code can run, then add its file name; if you cannot show it, use another trigger. An ignore without that proof is not a fix.`,
+  );
+});
+
 test("computeStandardsAuditHash follows the ci-workflows merge script and stops when it is missing", (t) => {
-  const repoRoot = path.resolve(import.meta.dirname, "../../..");
   const checkout = fs.mkdtempSync(path.join(os.tmpdir(), "audit-fleet-ci-workflows-"));
   const previousCheckout = process.env.CI_WORKFLOWS_DIR;
   t.after(() => {
@@ -173,7 +219,7 @@ test("computeStandardsAuditHash follows the ci-workflows merge script and stops 
   });
   process.env.CI_WORKFLOWS_DIR = checkout;
   assert.throws(
-    () => computeStandardsAuditHash(repoRoot),
+    () => computeStandardsAuditHash(REPO_ROOT),
     /merge-config\.mjs: the zizmor config merge script is missing\. Fix: .*CI_WORKFLOWS_DIR/u,
   );
 
@@ -186,10 +232,10 @@ test("computeStandardsAuditHash follows the ci-workflows merge script and stops 
   );
   fs.mkdirSync(path.dirname(script), { recursive: true });
   fs.writeFileSync(script, "export const version = 1;\n", "utf8");
-  const before = computeStandardsAuditHash(repoRoot);
-  assert.equal(computeStandardsAuditHash(repoRoot), before);
+  const before = computeStandardsAuditHash(REPO_ROOT);
+  assert.equal(computeStandardsAuditHash(REPO_ROOT), before);
   fs.writeFileSync(script, "export const version = 2;\n", "utf8");
-  assert.notEqual(computeStandardsAuditHash(repoRoot), before);
+  assert.notEqual(computeStandardsAuditHash(REPO_ROOT), before);
 });
 
 test("shouldRunFullSweep forces full sweep on workflow_dispatch, Sundays, or standards config change", () => {
