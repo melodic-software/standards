@@ -10,6 +10,7 @@ on:
       - .golangci.yml
       - .node-version
       - PSScriptAnalyzerSettings.psd1
+      - components/bidi-unicode/check-bidi-unicode.mjs
       - components/biome/biome-complexity.json
       - components/biome/biome.json
       - components/cloud-environment/pages-publish
@@ -32,6 +33,10 @@ on:
       - components/markdownlint/home/.markdownlint-cli2.jsonc
       - components/model-routing/catalog-data.ts
       - components/path-detection/machine-path-patterns.sh
+      - components/policy-ratchets/check-policy-ratchets.mjs
+      - components/policy-ratchets/lib/**
+      - components/policy-ratchets/policy.json
+      - components/policy-ratchets/ratchet-overrides.schema.json
       - components/pr-convention-policy/PULL_REQUEST_TEMPLATE.md
       - components/psscriptanalyzer/psscriptanalyzer-staged.ps1
       - components/psscriptanalyzer/psscriptanalyzer-target.ps1

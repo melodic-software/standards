@@ -42,6 +42,25 @@ function stepPythonStringChar(line, col, state) {
   return endCol;
 }
 
+function stepPythonFieldDelimiter(ch, col, state) {
+  const field = state.fields.at(-1);
+  if (field?.depth !== state.depth) return false;
+  if (ch === ":") {
+    field.spec = true;
+    state.quote = field.quote;
+    state.formatted = true;
+    state.textFrom = col;
+    return true;
+  }
+  if (ch === "}") {
+    state.quote = state.fields.pop()?.quote ?? "";
+    state.formatted = true;
+    state.textFrom = col;
+    return true;
+  }
+  return false;
+}
+
 function stepPythonCodeChar(line, col, state) {
   const ch = line[col] ?? "";
   if (ch === "#") {
@@ -54,20 +73,7 @@ function stepPythonCodeChar(line, col, state) {
     state.textFrom = col;
     return col + state.quote.length - 1;
   }
-  if (ch === ":" && state.fields.at(-1)?.depth === state.depth) {
-    const field = state.fields.at(-1);
-    if (field) field.spec = true;
-    state.quote = field?.quote ?? "";
-    state.formatted = true;
-    state.textFrom = col;
-    return col;
-  }
-  if (ch === "}" && state.fields.at(-1)?.depth === state.depth) {
-    state.quote = state.fields.pop()?.quote ?? "";
-    state.formatted = true;
-    state.textFrom = col;
-    return col;
-  }
+  if (stepPythonFieldDelimiter(ch, col, state)) return col;
   if (ch === "(" || ch === "[" || ch === "{") state.depth += 1;
   else if (ch === ")" || ch === "]" || ch === "}") state.depth -= 1;
   return col;
@@ -123,34 +129,42 @@ export function readPythonLayout(lines) {
     : unbalanced;
 }
 
+function isDedentedPythonStatement(line, defIndent) {
+  const trimmed = line.trim();
+  if (trimmed === "" || trimmed.startsWith("#")) return false;
+  return line.length - line.trimStart().length <= defIndent;
+}
+
+function isCarriedRow(layout, embedded, row) {
+  return !embedded && (layout.continued[row] ?? false);
+}
+
+function appendPythonBlockRow(layout, row, asCode, acc) {
+  acc.bodyLines.push(asCode ? (layout.code[row] ?? "") : (layout.lines[row] ?? ""));
+  if (asCode) acc.comments.push(layout.comment[row] ?? "");
+}
+
 export function extractIndentedPythonBlock(layout, startIndex, defIndent) {
   const embedded = layout.continued[startIndex] ?? false;
-  const isContinued = (row) => !embedded && (layout.continued[row] ?? false);
   let bodyIndex = startIndex + 1;
-  while (isContinued(bodyIndex)) bodyIndex += 1;
-  const bodyLines = [];
-  const comments = [];
+  while (isCarriedRow(layout, embedded, bodyIndex)) bodyIndex += 1;
+  const acc = { bodyLines: [], carried: [], comments: [] };
   let pastDedent = false;
   for (let row = bodyIndex; row < layout.lines.length; row += 1) {
-    const line = layout.lines[row] ?? "";
-    const trimmed = line.trim();
-    const isCarried = isContinued(row);
-    if (trimmed !== "" && !trimmed.startsWith("#")) {
-      const indent = line.length - line.trimStart().length;
-      if (indent <= defIndent) {
-        if (!isCarried) break;
-        pastDedent = true;
-      }
+    const isCarried = isCarriedRow(layout, embedded, row);
+    if (isDedentedPythonStatement(layout.lines[row] ?? "", defIndent)) {
+      if (!isCarried) break;
+      pastDedent = true;
     }
-    const asCode = pastDedent && isCarried;
-    bodyLines.push(asCode ? (layout.code[row] ?? "") : line);
-    if (asCode) comments.push(layout.comment[row] ?? "");
+    acc.carried.push(isCarried);
+    appendPythonBlockRow(layout, row, pastDedent && isCarried, acc);
   }
   return {
-    lines: bodyLines,
-    comments,
+    lines: acc.bodyLines,
+    carried: acc.carried,
+    comments: acc.comments,
     bodyIndex,
-    endIndex: Math.max(startIndex, bodyIndex + bodyLines.length - 1),
+    endIndex: Math.max(startIndex, bodyIndex + acc.bodyLines.length - 1),
   };
 }
 
@@ -174,7 +188,7 @@ function firstAtMost(values) {
   return (from, limit) => find(1, 0, size, { from, limit });
 }
 
-function blockAssertionReader(layout, assertionRe) {
+export function blockAssertionReader(layout, assertionRe) {
   const rows = layout.lines.length;
   const continued = [];
   const statementIndents = [];
@@ -216,3 +230,5 @@ export function collectPythonHelperNames(layout, assertionRe) {
   }
   return names.length > 0 ? new RegExp(`\\b(?:${names.join("|")})\\s*\\(`, "u") : null;
 }
+
+export { collectPythonHelperNames as collectPythonHelperPattern };

@@ -6,7 +6,7 @@ import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
-const CODEPOINT_RULES = [
+export const CODEPOINT_RULES = Object.freeze([
   { start: 0x0000, end: 0x0000, category: "nul-byte" },
   { start: 0x061c, end: 0x061c, category: "bidi-control" },
   { start: 0x200b, end: 0x200f, category: "zero-width-mark" },
@@ -17,11 +17,11 @@ const CODEPOINT_RULES = [
   { start: 0xfeff, end: 0xfeff, category: "bom-or-zwnbsp" },
   { start: 0xe0000, end: 0xe007f, category: "unicode-tag" },
   { start: 0xe0100, end: 0xe01ef, category: "variation-selector-supplement" },
-];
+]);
 
 const UTF8_FATAL_DECODER = new TextDecoder("utf-8", { fatal: true });
 
-const BINARY_EXTENSIONS = new Set([
+export const BINARY_EXTENSIONS = new Set([
   ".7z",
   ".a",
   ".avif",
@@ -96,7 +96,7 @@ const BINARY_EXTENSIONS = new Set([
   ".zst",
 ]);
 
-const TEXT_EXTENSIONS = new Set([
+export const TEXT_EXTENSIONS = new Set([
   ".adoc",
   ".ascx",
   ".ashx",
@@ -261,7 +261,7 @@ const TEXT_EXTENSIONS = new Set([
   ".zsh",
 ]);
 
-const TEXT_BASENAMES = new Set([
+export const TEXT_BASENAMES = new Set([
   ".aiderignore",
   ".bash_profile",
   ".bashrc",
@@ -333,7 +333,7 @@ export function formatCodePoint(codePoint) {
   return `U+${codePoint.toString(16).toUpperCase().padStart(4, "0")}`;
 }
 
-function hasUtf16Bom(buffer) {
+export function hasUtf16Bom(buffer) {
   return (
     buffer.length >= 2 &&
     ((buffer[0] === 0xff && buffer[1] === 0xfe) || (buffer[0] === 0xfe && buffer[1] === 0xff))

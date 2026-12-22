@@ -1,6 +1,3 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
-
 import {
   evaluateBidiUnicode,
   evaluateCantFailTests,
@@ -9,6 +6,7 @@ import {
   evaluateDiffMutationReport,
   evaluateFunctionParams,
 } from "./code-scanners.mjs";
+import { DEFAULT_RATCHETS } from "./defaults.mjs";
 import {
   evaluateActionShaPins,
   evaluateEnvScripts,
@@ -23,10 +21,8 @@ import {
   evaluateWorkflowLineCount,
 } from "./workflow-scanners.mjs";
 
-const DEFAULT_POLICY_PATH = path.resolve(import.meta.dirname, "..", "policy.json");
-export const DEFAULT_RATCHETS = Object.freeze(
-  JSON.parse(readFileSync(DEFAULT_POLICY_PATH, "utf8")),
-);
+export { DEFAULT_RATCHETS };
+
 const MODE_STRICTNESS = ["advisory", "auto", "enforcing"];
 
 const RATCHET_KEYS = [
@@ -54,9 +50,10 @@ const RATCHET_KEYS = [
 ];
 
 export function resolvePolicyRatchetSettings(overrides = {}) {
-  const resolved = overrides.mode === undefined ? {} : { mode: overrides.mode };
+  const safe = overrides ?? {};
+  const resolved = safe.mode === undefined ? {} : { mode: safe.mode };
   for (const key of RATCHET_KEYS) {
-    resolved[key] = overrides[key] ?? DEFAULT_RATCHETS[key];
+    resolved[key] = safe[key] ?? DEFAULT_RATCHETS[key];
   }
   return resolved;
 }
