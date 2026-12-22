@@ -30,7 +30,7 @@ Org repos use native GitHub Issue Types (`Bug`, `Feature`, `Task`), never parall
 | Job | Mechanism |
 |---|---|
 | Kind of work | Issue Type |
-| Universal work lifecycle (`Backlog` -> `Todo` -> `In progress` -> `In review` -> `Done` / `Not planned` / `Duplicate`) | native GitHub Issue Status (and web-UI Repository Boards) |
+| Universal work lifecycle | native GitHub Issue Status (and web-UI Repository Boards) |
 | Trusted lane admission/holds (persisted setter identity) and single-value triage metadata (`Work status`, Priority, Size, Complexity, Uncertainty) | organization issue field |
 | PR state, PR holds (`needs-human`), stackable flags | label |
 | Work breakdown | sub-issues under a parent issue |
