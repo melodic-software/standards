@@ -80,7 +80,6 @@ load_config() {
   local text secret=pages-publish-config
   command -v vault-exec >/dev/null 2>&1 ||
     die 5 "vault-exec is not on PATH to read Key Vault secret $secret"
-  # shellcheck disable=SC2016 # expanded by the inner shell
   text="$(env -u VAULT_EXEC_VAULT -u PP_CONFIG vault-exec --env "PP_CONFIG=$secret" -- \
     bash -c 'printf "%s" "$PP_CONFIG"' 2>/dev/null)" ||
     die 5 "Key Vault secret $secret could not be read"
@@ -99,7 +98,6 @@ send() {
     envs+=(--env "PP_ACCESS_ID=${cfg[PRIVATE_ACCESS_ID_SECRET]}"
       --env "PP_ACCESS_KEY=${cfg[PRIVATE_ACCESS_KEY_SECRET]}")
   fi
-  # shellcheck disable=SC2016 # expanded by the inner shell
   resp="$(env -u VAULT_EXEC_VAULT vault-exec "${envs[@]}" -- bash -c '
     set -u
     bad="[\"\\\\[:cntrl:]]"
@@ -194,7 +192,6 @@ decoded_res=(
   "$HPP_WIN_REPO_BODY" "$HPP_ESCAPED_WIN_REPO_BODY"
 )
 
-# shellcheck disable=SC2016 # an awk program, not shell
 decode_awk='
 function hexval(s, i, v) {
   if (length(s) > 8) return 1114112

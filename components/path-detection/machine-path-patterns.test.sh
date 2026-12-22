@@ -21,7 +21,6 @@ matches "$HPP_WIN_USER_BODY" 'C:\Users\ALICE~1\AppData'
 assert_exit 'win user: 8.3 short-name form is flagged' 0 "$?"
 matches "$HPP_WIN_USER_BODY" 'C:\Users\<user>\project'
 assert_exit 'win user: <user> placeholder stays clean' 1 "$?"
-# shellcheck disable=SC2016
 matches "$HPP_WIN_USER_BODY" 'C:\Users\$env:USERNAME\project'
 assert_exit 'win user: env-expansion form stays clean' 1 "$?"
 matches "$HPP_WIN_USER_BODY" 'C:\Users\~\project'

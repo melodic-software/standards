@@ -18,7 +18,6 @@ manifest='distribution/sync-manifest.yml'
 component='markdownlint-home'
 
 manifest_files() {
-  # shellcheck disable=SC2016 # JavaScript template literal must reach node unexpanded by bash
   node -e '
     const YAML = require("yaml");
     const fs = require("fs");
