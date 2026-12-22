@@ -797,9 +797,9 @@ jobs:
     [6, 8, 12, 17, 22, 28, 32],
   );
   for (const finding of packingFindings) {
-    assert.equal(
+    assert.match(
       finding.message,
-      "if: expression packs multiple conditions into format(...); evaluate compound routing in a typed gate job or step output.",
+      /^if: expression packs multiple conditions into format\(\.\.\.\)/u,
     );
   }
 });
@@ -889,8 +889,7 @@ jobs:
     "format('{0}:{1}:{2}', a, b, c)",
   );
   const autoUnchanged = evaluatePolicyRatchets({
-    mode: "auto",
-    ratchets: { banIfFormatPacking: "error" },
+    ratchets: { mode: "auto", banIfFormatPacking: "error" },
     baseFiles: [{ path: ".github/workflows/mode.yml", content: packedWorkflow }],
     files: [{ path: ".github/workflows/mode.yml", content: packedWorkflow }],
   });
@@ -904,8 +903,7 @@ jobs:
   );
 
   const autoRegressed = evaluatePolicyRatchets({
-    mode: "auto",
-    ratchets: { banIfFormatPacking: "error" },
+    ratchets: { mode: "auto", banIfFormatPacking: "error" },
     baseFiles: [{ path: ".github/workflows/mode.yml", content: packedWorkflow }],
     files: [{ path: ".github/workflows/mode.yml", content: grownWorkflow }],
   });

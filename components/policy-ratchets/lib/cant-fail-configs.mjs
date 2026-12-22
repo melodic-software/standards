@@ -1,5 +1,7 @@
 export const EXEMPTION_RE = /(?:cant-fail-ok|audit-ignore)\s*:/u;
 
+const RETRY_DODGE = "retrying from the command line or a variable, or an exemption comment.";
+
 const PLAYWRIGHT_CFG_RE = /(?:^|\/)playwright\.config\.[cm]?[jt]s$/u;
 const VITEST_CFG_RE = /(?:^|\/)vitest\.config\.[cm]?[jt]s$/u;
 const JEST_CFG_RE = /(?:^|\/)jest\.(?:config|setup)\.[cm]?[jt]s$/u;
@@ -35,7 +37,7 @@ function inspectPlaywrightLine({ file, severity, trimmed, lineNo, exempt, findin
         line: lineNo,
         name: "playwright.retries",
         kind: "flaky-passes-suite",
-        message: `Playwright config enables retries (${retryMatch[1] ?? "?"}), allowing flaky tests to pass silently`,
+        message: `Playwright config enables retries (${retryMatch[1] ?? "?"}), allowing flaky tests to pass silently. Fix: set retries to 0 and repair the flaky test. Not a fix: ${RETRY_DODGE}`,
       }),
     );
   }
@@ -50,7 +52,8 @@ function inspectPlaywrightLine({ file, severity, trimmed, lineNo, exempt, findin
         line: lineNo,
         name: "playwright.forbidOnly",
         kind: "only-not-forbidden",
-        message: "Playwright config disables forbidOnly (`false`)",
+        message:
+          "Playwright config disables forbidOnly (`false`). Fix: set forbidOnly to true. Not a fix: a variable that is false in CI.",
       }),
     );
   }
@@ -65,7 +68,8 @@ function inspectPlaywrightLine({ file, severity, trimmed, lineNo, exempt, findin
         line: lineNo,
         name: "playwright.failOnFlakyTests",
         kind: "flaky-passes-suite",
-        message: "Playwright config sets failOnFlakyTests to false",
+        message:
+          "Playwright config sets failOnFlakyTests to false. Fix: set it to true. Not a fix: a variable that is false in CI.",
       }),
     );
   }
@@ -102,7 +106,8 @@ function scanPlaywrightConfig(file, content, severity) {
         line: 1,
         name: "playwright.forbidOnly",
         kind: "only-not-forbidden",
-        message: "Playwright config omits `forbidOnly: true` / CI guard",
+        message:
+          "Playwright config omits `forbidOnly`. Fix: add forbidOnly: true. Not a fix: a variable that is false in CI.",
       }),
     );
   }
@@ -114,7 +119,8 @@ function scanPlaywrightConfig(file, content, severity) {
         line: 1,
         name: "playwright.failOnFlakyTests",
         kind: "flaky-passes-suite",
-        message: "Playwright config omits `failOnFlakyTests: true`",
+        message:
+          "Playwright config omits `failOnFlakyTests`. Fix: add failOnFlakyTests: true. Not a fix: a variable that is false in CI.",
       }),
     );
   }
@@ -126,19 +132,19 @@ const NUMERIC_RETRY_SPECS = [
     VITEST_CFG_RE,
     /\bretry\s*:\s*(\d+)/u,
     "vitest.retry",
-    "Vitest config enables `retry` retries, masking flaky failures",
+    `Vitest config enables \`retry\`, masking flaky failures. Fix: remove it and repair the flaky test. Not a fix: ${RETRY_DODGE}`,
   ],
   [
     JEST_CFG_RE,
     /\bretryTimes\s*\(\s*(\d+)/u,
     "jest.retryTimes",
-    "Jest config enables `jest.retryTimes()`, masking flaky failures",
+    `Jest config enables \`jest.retryTimes()\`, masking flaky failures. Fix: remove it and repair the flaky test. Not a fix: ${RETRY_DODGE}`,
   ],
   [
     PYTEST_CFG_RE,
     /--reruns(?:=|\s+)(\d+)/u,
     "pytest.reruns",
-    "Pytest configuration enables `--reruns`, masking flaky failures",
+    `Pytest configuration enables \`--reruns\`, masking flaky failures. Fix: remove it and repair the flaky test. Not a fix: ${RETRY_DODGE}`,
   ],
 ];
 

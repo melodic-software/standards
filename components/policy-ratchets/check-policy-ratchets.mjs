@@ -85,7 +85,7 @@ function resolveBaseRef(rootDir, rawBaseRef) {
   const remoteRef = `refs/remotes/origin/${trimmed}`;
   if (gitTreeExists(rootDir, remoteRef)) return remoteRef;
   throw new ConfigurationError(
-    `policy-ratchets: base ref ${trimmed} does not resolve in ${rootDir}.`,
+    `policy-ratchets: base ref ${trimmed} does not resolve in ${rootDir}. Fix: fetch it from origin and run again. Not a fix: running without --base-ref.`,
   );
 }
 

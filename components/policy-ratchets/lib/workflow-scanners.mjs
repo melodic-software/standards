@@ -1,3 +1,4 @@
+import { DEFAULT_RATCHETS } from "./defaults.mjs";
 import { countPackedFormatPlaceholders, stripYamlCommentsFromLines } from "./if-format-packing.mjs";
 
 const WORKFLOW_FILE_RE = /^\.github\/workflows\/[^/]+\.ya?ml$/u;
@@ -71,6 +72,11 @@ function isWorkflowOrAction(filePath) {
   return WORKFLOW_FILE_RE.test(filePath) || ACTION_FILE_RE.test(filePath);
 }
 
+export function countPhysicalLines(text) {
+  const body = text.replace(/\r?\n$/u, "");
+  return body === "" ? 0 : body.split("\n").length;
+}
+
 function indentOf(line) {
   return line.length - line.trimStart().length;
 }
@@ -112,7 +118,10 @@ function scanWorkflowLiteralBlocks({ files, keyPattern, limit, onExceed }) {
   }
 }
 
-export function evaluateInlineRunLines(files, maxInlineRunLines = 25) {
+export function evaluateInlineRunLines(
+  files,
+  maxInlineRunLines = DEFAULT_RATCHETS.maxInlineRunLines,
+) {
   if (maxInlineRunLines <= 0) return [];
   const findings = [];
   scanWorkflowLiteralBlocks({
@@ -126,14 +135,17 @@ export function evaluateInlineRunLines(files, maxInlineRunLines = 25) {
         line: m.line,
         actual: m.actual,
         limit: m.limit,
-        message: `inline run block has ${String(m.actual)} non-empty lines (max ${String(m.limit)})`,
+        message: `inline run block has ${String(m.actual)} non-empty lines (max ${String(m.limit)}). Fix: move the commands to a tested script file and call it. Not a fix: joining commands with ; or &&, or raising maxInlineRunLines.`,
       });
     },
   });
   return findings;
 }
 
-export function evaluateInlineScriptLines(files, maxInlineScriptLines = 15) {
+export function evaluateInlineScriptLines(
+  files,
+  maxInlineScriptLines = DEFAULT_RATCHETS.maxInlineScriptLines,
+) {
   if (maxInlineScriptLines <= 0) return [];
   const findings = [];
   scanWorkflowLiteralBlocks({
@@ -147,7 +159,7 @@ export function evaluateInlineScriptLines(files, maxInlineScriptLines = 15) {
         line: m.line,
         actual: m.actual,
         limit: m.limit,
-        message: `inline script block has ${String(m.actual)} non-empty lines (max ${String(m.limit)})`,
+        message: `inline script block has ${String(m.actual)} non-empty lines (max ${String(m.limit)}). Fix: move the code to a tested script file and load it. Not a fix: joining statements on one line, or raising maxInlineScriptLines.`,
       });
     },
   });
@@ -200,7 +212,7 @@ function recordEnvBlockFinding({ normalized, lineNo, envKey, blockLines, severit
     actual: nonEmptyCount,
     limit: 0,
     name: envKey,
-    message: `env.${envKey} embeds an executable script (${String(nonEmptyCount)} lines); extract it to a tested action or script file.`,
+    message: `env.${envKey} embeds an executable script (${String(nonEmptyCount)} lines). Fix: move it to a tested script file or action and call that. Not a fix: renaming the variable, or splitting the script across variables.`,
   });
 }
 
@@ -231,7 +243,7 @@ function scanFileEnvScripts(normalized, lines, severity, findings) {
   }
 }
 
-export function evaluateEnvScripts(files, mode = "error") {
+export function evaluateEnvScripts(files, mode = DEFAULT_RATCHETS.banEnvScripts) {
   if (mode === "off") return [];
   const severity = resolveSeverity(mode);
   const findings = [];
@@ -275,7 +287,7 @@ function recordExpressionFindings({
       actual: opCount,
       limit: maxIfOperators,
       name: keyLabel,
-      message: `${keyLabel}: expression has ${String(opCount)} logical operators (max ${String(maxIfOperators)}); move complex routing into a typed gate job.`,
+      message: `${keyLabel}: expression has ${String(opCount)} logical operators (max ${String(maxIfOperators)}). Fix: simplify it, or decide in a script step or gate job and read its one output here. Not a fix: hiding conditions in format() or contains(), or raising maxIfOperators.`,
     });
   }
   if (FROM_JSON_RE.test(expression)) {
@@ -287,7 +299,7 @@ function recordExpressionFindings({
       actual: 1,
       limit: 0,
       name: keyLabel,
-      message: `${keyLabel}: expression uses fromJSON(...); move list matching or structured parsing into a typed gate job or flat outputs.`,
+      message: `${keyLabel}: expression uses fromJSON(...). Fix: parse the value in a script step or gate job and read a plain output here. Not a fix: searching the raw JSON text with contains().`,
     });
   }
 }
@@ -371,7 +383,10 @@ function scanWorkflowIfLines(normalized, lines, maxIfOperators, findings) {
   }
 }
 
-export function evaluateWorkflowIfComplexity(files, maxIfOperators = 0) {
+export function evaluateWorkflowIfComplexity(
+  files,
+  maxIfOperators = DEFAULT_RATCHETS.maxIfOperators,
+) {
   if (maxIfOperators <= 0) return [];
   const findings = [];
   for (const file of files) {
@@ -411,7 +426,7 @@ function scanIfFormatPackingDirective({ normalized, lines, index, ifMatch, sever
       limit: 1,
       name: "if",
       message:
-        "if: expression packs multiple conditions into format(...); evaluate compound routing in a typed gate job or step output.",
+        "if: expression packs multiple conditions into format(...). Fix: decide in a script step or gate job and read its one output here. Not a fix: packing the conditions with contains() or join().",
     });
   }
   return nextIndex - 1;
@@ -441,7 +456,7 @@ function scanFileIfFormatPacking(normalized, lines, severity, findings) {
   }
 }
 
-export function evaluateIfFormatPacking(files, mode = "error") {
+export function evaluateIfFormatPacking(files, mode = DEFAULT_RATCHETS.banIfFormatPacking) {
   if (!mode || mode === "off") return [];
   const severity = resolveSeverity(mode);
   const findings = [];
@@ -477,7 +492,7 @@ function makeWorkflowInputFinding(file, line, count, limit) {
     actual: count,
     limit,
     name: "workflow_call.inputs",
-    message: `workflow_call declares ${String(count)} inputs (max ${String(limit)}); consolidate static config in automation.json or options-json.`,
+    message: `workflow_call declares ${String(count)} inputs (max ${String(limit)}). Fix: move fixed settings to automation.json, or group related inputs into one options-json input. Not a fix: raising maxWorkflowInputs, or a maxWorkflowInputsByFile entry.`,
   };
 }
 
@@ -521,7 +536,7 @@ function scanActionInputs(file, lines, limit) {
       actual: count,
       limit,
       name: "action.inputs",
-      message: `Composite action declares ${String(count)} inputs (max ${String(limit)}); consolidate via automation.json or payload-file.`,
+      message: `Composite action declares ${String(count)} inputs (max ${String(limit)}). Fix: move fixed settings to automation.json, or group related inputs into one payload-file input. Not a fix: raising maxActionInputs.`,
     };
   }
   return null;
@@ -543,9 +558,9 @@ function scanFileInputs(file, limits, findings) {
 
 export function evaluateWorkflowAndActionInputs(
   files,
-  maxWorkflowInputs = 0,
-  maxActionInputs = 0,
-  maxWorkflowInputsByFile = {},
+  maxWorkflowInputs = DEFAULT_RATCHETS.maxWorkflowInputs,
+  maxActionInputs = DEFAULT_RATCHETS.maxActionInputs,
+  maxWorkflowInputsByFile = DEFAULT_RATCHETS.maxWorkflowInputsByFile,
 ) {
   const hasPerFile = Object.keys(maxWorkflowInputsByFile).length > 0;
   if (maxWorkflowInputs <= 0 && maxActionInputs <= 0 && !hasPerFile) return [];
@@ -598,7 +613,7 @@ function makeCommentFinding(normalized, line, severity) {
     actual: 1,
     limit: 0,
     message:
-      "Workflow/action YAML must contain zero comments or inline suppressions (excluding third-party 40-hex SHA version tags).",
+      "workflow and action YAML allows no comment except the version after a 40-character SHA pin. Fix: delete it and put any reason in the commit message; if it suppresses a linter, fix what the linter reports. Not a fix: moving the text into a name, description or variable.",
   };
 }
 
@@ -681,7 +696,7 @@ function scanFileComments(normalized, lines, severity, findings) {
   }
 }
 
-export function evaluateWorkflowComments(files, mode = "off") {
+export function evaluateWorkflowComments(files, mode = DEFAULT_RATCHETS.zeroWorkflowComments) {
   if (mode === "off") return [];
   const severity = resolveSeverity(mode);
   const findings = [];
@@ -693,13 +708,16 @@ export function evaluateWorkflowComments(files, mode = "off") {
   return findings;
 }
 
-export function evaluateWorkflowLineCount(files, maxWorkflowLines = 0) {
+export function evaluateWorkflowLineCount(
+  files,
+  maxWorkflowLines = DEFAULT_RATCHETS.maxWorkflowLines,
+) {
   if (maxWorkflowLines <= 0) return [];
   const findings = [];
   for (const file of files) {
     const normalized = normalizePath(file.path);
     if (!isWorkflowFile(normalized)) continue;
-    const lineCount = file.content.split(/\r?\n/u).length;
+    const lineCount = countPhysicalLines(file.content);
     if (lineCount > maxWorkflowLines) {
       findings.push({
         rule: "max-workflow-lines",
@@ -709,7 +727,7 @@ export function evaluateWorkflowLineCount(files, maxWorkflowLines = 0) {
         actual: lineCount,
         limit: maxWorkflowLines,
         name: normalized,
-        message: `Workflow has ${String(lineCount)} lines (max ${String(maxWorkflowLines)}); decompose into modular workflows or composite actions.`,
+        message: `workflow has ${String(lineCount)} lines (max ${String(maxWorkflowLines)}). Fix: move related jobs to a reusable workflow, or repeated steps to a composite action. Not a fix: deleting blank lines, joining lines, or raising maxWorkflowLines.`,
       });
     }
   }
@@ -795,7 +813,7 @@ function collectJobsInWorkflow(content) {
   return jobs;
 }
 
-export function evaluateJobTimeouts(files, mode = "off") {
+export function evaluateJobTimeouts(files, mode = DEFAULT_RATCHETS.requireJobTimeout) {
   if (mode === "off") return [];
   const severity = resolveSeverity(mode);
   const findings = [];
@@ -812,7 +830,7 @@ export function evaluateJobTimeouts(files, mode = "off") {
         actual: 1,
         limit: 0,
         name: job.name,
-        message: `Job '${job.name}' is missing timeout-minutes; declare an explicit wall-clock timeout.`,
+        message: `job '${job.name}' has no timeout-minutes. Fix: set it a little above the job's normal run time. Not a fix: 360, which is the GitHub default.`,
       });
     }
   }
@@ -838,6 +856,13 @@ function isExemptUsesRef(usesTarget, strict) {
   return false;
 }
 
+function describeUnpinnedUses(usesTarget) {
+  if (usesTarget.startsWith("docker://")) {
+    return `image reference '${usesTarget}' is not pinned to a digest. Fix: end it with @sha256:<64-character digest>. Not a fix: a tag.`;
+  }
+  return `action reference '${usesTarget}' is not pinned to a full commit SHA. Fix: end it with @<40-character SHA> # <version>. Not a fix: a tag, a branch or a short SHA.`;
+}
+
 function scanFileShaPins(normalized, lines, strict, severity, findings) {
   let blockIndent = -1;
   for (let i = 0; i < lines.length; i += 1) {
@@ -859,12 +884,12 @@ function scanFileShaPins(normalized, lines, strict, severity, findings) {
       actual: 1,
       limit: 0,
       name: usesTarget,
-      message: `Action reference '${usesTarget}' must be pinned to a full 40-character commit SHA.`,
+      message: describeUnpinnedUses(usesTarget),
     });
   }
 }
 
-export function evaluateActionShaPins(files, mode = "off", options = {}) {
+export function evaluateActionShaPins(files, mode = DEFAULT_RATCHETS.requireShaPins, options = {}) {
   if (mode === "off") return [];
   const strict = Boolean(options.strict);
   const severity = resolveSeverity(mode);
@@ -877,7 +902,7 @@ export function evaluateActionShaPins(files, mode = "off", options = {}) {
   return findings;
 }
 
-export function evaluateLegacyGithubJs(files, mode = "off") {
+export function evaluateLegacyGithubJs(files, mode = DEFAULT_RATCHETS.banLegacyGithubJs) {
   if (mode === "off") return [];
   const severity = resolveSeverity(mode);
   const findings = [];
@@ -892,7 +917,8 @@ export function evaluateLegacyGithubJs(files, mode = "off") {
       actual: 1,
       limit: 0,
       name: normalized,
-      message: `New .github/ scripts must be authored in strict TypeScript (.ts) rather than '${normalized}'.`,
+      message:
+        "JavaScript file under .github/. Fix: write it in strict TypeScript (.ts). Not a fix: moving the JavaScript outside .github/.",
     });
   }
   return findings;
