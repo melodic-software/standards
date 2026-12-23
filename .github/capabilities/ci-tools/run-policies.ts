@@ -298,6 +298,7 @@ function runLefthookLane(): void {
       "components/lefthook/guardrails/commit-msg-convention.test.sh",
       "components/lefthook/guardrails/pre-commit-content.test.sh",
       "components/lefthook/guardrails/pre-push-content.test.sh",
+      "components/lefthook/guardrails/pre-push-identity.test.sh",
       "components/lefthook/guardrails/secret-patterns.test.sh",
     ],
     env,

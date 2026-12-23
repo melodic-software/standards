@@ -26,7 +26,7 @@ pre-commit:
 | `pipeline.yaml`, group `standards-format` | `shfmt`, `gofmt`, `biome check --write` without lint rules, `ruff format`, `markdownlint-cli2 --fix` | Yes: rewrites staged files and stages them again |
 | `pipeline.yaml`, group `standards-lint` | `editorconfig-checker`, `typos`, `exec-bit`, [`max-file-lines`](../max-file-lines/README.md), `yaml-parse`, `actionlint`, `shellcheck`, `biome lint`, `ruff check` | No |
 | `comment-lint.yaml` | Comment policy on changed lines; reads `<conventions>/comment-policy.yaml` and `.org.yaml` | No |
-| `guardrails.yaml` | Commit subject convention (`commit-msg`), secret and machine-path content scans (`pre-commit`, `pre-push`) | No |
+| `guardrails.yaml` | Commit subject convention (`commit-msg`), secret and machine-path content scans (`pre-commit`, `pre-push`), and author-identity/commit-signature guard (`pre-push`) | No |
 
 `pipeline.yaml` runs all format jobs side by side, then all lint jobs side by side, so a linter reads formatted files. The order is inside one job, `standards-pipeline`, so it also holds under `parallel: true`. When a format job fails, the lint jobs do not run. Lefthook stages the formatted files after the last job.
 
@@ -54,7 +54,7 @@ The shell jobs check `*.sh`, `*.bash`, and files with no extension whose first l
 - Every slice declares **zero top-level keys** and **zero `skip:`** rules so consumer
   `lefthook.yml` settings remain authoritative.
 - Every job carries a stable `name:` and granular `tags:` (`security`, `format`, `lint`,
-  `comments`, `comment-lint`, `guardrails`, `commit-msg`, `content-scan`,
+  `comments`, `comment-lint`, `guardrails`, `commit-msg`, `content-scan`, `commit-identity`,
   `shell`, `go`, `js`, `python`,
   `markdown`, `actions`, `yaml`, `spelling`, `editorconfig`, `exec-bit`, `max-file-lines`, and tool names).
 - `exclude_tags` in the repository's `lefthook.yml`, or in an untracked `lefthook-local.yml`, skips jobs by tag or by job name, also inside the groups.
