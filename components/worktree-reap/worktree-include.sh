@@ -91,21 +91,14 @@ collect_included() {
   local dir="$1" inc="$2" out="$3" raw rc=0
   [[ -d "$dir" && -r "$dir" ]] || return 3
   [[ -f "$inc" && -r "$inc" ]] || return 3
-  raw="$(mktemp)" || return 3
-  if ! git -C "$dir" ls-files -o -i -z --exclude-from="$inc" >"$raw" 2>/dev/null; then
-    rm -f "$raw"
-    return 3
-  fi
+  new_temp_file_to raw
+  git -C "$dir" ls-files -o -i -z --exclude-from="$inc" >"$raw" 2>/dev/null || return 3
   : >"$out"
   if [[ -s "$raw" ]]; then
     git -C "$dir" check-ignore --stdin -z <"$raw" >"$out" 2>/dev/null
     rc=$?
-    if ((rc != 0 && rc != 1)); then
-      rm -f "$raw"
-      return 3
-    fi
+    ((rc == 0 || rc == 1)) || return 3
   fi
-  rm -f "$raw"
   return 0
 }
 
@@ -139,18 +132,14 @@ write_manifest() {
 
 load_manifest() {
   local manifest="$1" dir="$2" line meta rel oid out
-  out="$(mktemp)" || return 1
-  if ! manifest_git "$manifest" "$dir" ls-files -s -z >"$out" 2>/dev/null; then
-    rm -f "$out"
-    return 1
-  fi
+  new_temp_file_to out
+  manifest_git "$manifest" "$dir" ls-files -s -z >"$out" 2>/dev/null || return 1
   while IFS= read -r -d '' line; do
     meta="${line%%$'\t'*}"
     rel="${line#*$'\t'}"
     oid="${meta#* }"
     carried_oid["$rel"]="${oid%% *}"
   done <"$out"
-  rm -f "$out"
 }
 
 manifest_rows() {

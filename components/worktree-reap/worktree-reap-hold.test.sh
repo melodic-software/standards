@@ -405,5 +405,16 @@ TMPDIR="$INCLUDE_TMP" bash "$SCRIPT_DIR/worktree-include.sh" sync-back "$ROOT_CA
   --copy not-carried.txt 2>/dev/null
 assert_eq "include: sync-back refuses a path outside .worktreeinclude" 2 "$?"
 assert_eq "include: a refused sync-back leaves no temp file" "" "$(ls -A "$INCLUDE_TMP")"
+mkdir -p "$TEST_TMPDIR/stopping-git"
+cat >"$TEST_TMPDIR/stopping-git/git" <<EOF
+#!/usr/bin/env bash
+[[ " \$* " != *" check-ignore "* ]] || kill -TERM "\$PPID"
+exec "$(command -v git)" "\$@"
+EOF
+chmod +x "$TEST_TMPDIR/stopping-git/git"
+PATH="$TEST_TMPDIR/stopping-git:$PATH" TMPDIR="$INCLUDE_TMP" \
+  bash "$SCRIPT_DIR/worktree-include.sh" diff "$ROOT_CAR/wt-edited" --main-root "$REPO_CAR" >/dev/null 2>&1
+assert_eq "include: SIGTERM stops a diff" 143 "$?"
+assert_eq "include: a diff stopped by SIGTERM leaves no temp file" "" "$(ls -A "$INCLUDE_TMP")"
 
 [[ $FAILED -eq 0 ]] || exit 1
