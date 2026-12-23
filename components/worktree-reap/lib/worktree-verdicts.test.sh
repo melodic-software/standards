@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+set -uo pipefail
+root="$(git rev-parse --show-toplevel)"
+# shellcheck source=harness/shell/lib.sh
+source "$root/harness/shell/lib.sh"
+# shellcheck source=components/worktree-reap/lib/worktree-verdicts.sh
+source "$root/components/worktree-reap/lib/worktree-verdicts.sh"
+
+yaml_parser="$root/components/lefthook/lib/yaml-subset.awk"
+work="$(mktemp -d)" || exit 2
+trap 'rm -rf "$work"' EXIT
+export GIT_CONFIG_GLOBAL="$work/gitconfig" GIT_CONFIG_NOSYSTEM=1
+
+repo="$work/repo"
+make_repo "$repo"
+mkdir -p "$repo/docs/conventions"
+cat >"$repo/docs/conventions/source-control.yaml" <<'YAML'
+standards_repository: legacy/standards
+subject_pattern: '^LEGACY: .+'
+worktree_regenerable_folders:
+  - legacy-dist
+  - legacy-cache
+YAML
+printf '## Workspace environment\n- down: docker compose down\n' >"$repo/docs/conventions/workspace-environment.md"
+git -C "$repo" add docs
+git -C "$repo" -c commit.gpgsign=false -c core.hooksPath= commit -qm "add legacy conventions"
+git -C "$repo" update-ref refs/remotes/origin/main HEAD
+git -C "$repo" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
+
+base="$(lane_repo_base "$repo")"
+lane_regen_args "$repo" "$base" "$yaml_parser"
+assert_eq "legacy source-control.yaml supplies worktree_regenerable_folders" \
+  "--regenerable legacy-dist --regenerable legacy-cache" "${REGEN_ARGS[*]}"
+assert_eq "legacy source-control.yaml supplies standards_repository" \
+  "legacy/standards" "$(lane_conventions_scalar "$repo" "$base" "$yaml_parser" standards_repository)"
+lane_workspace_environment_down "$repo" "$base"
+assert_exit "legacy workspace-environment.md down triggers skip (exit 0)" 0 "$?"
+
+printf '{"schemaVersion":1}\n' >"$repo/automation.json"
+git -C "$repo" add automation.json
+git -C "$repo" -c commit.gpgsign=false -c core.hooksPath= commit -qm "add automation.json without conventions"
+git -C "$repo" update-ref refs/remotes/origin/main HEAD
+
+lane_regen_args "$repo" "$base" "$yaml_parser"
+assert_eq "automation.json without conventions falls back to source-control.yaml folders" \
+  "--regenerable legacy-dist --regenerable legacy-cache" "${REGEN_ARGS[*]}"
+assert_eq "automation.json without conventions falls back to source-control.yaml scalar" \
+  "legacy/standards" "$(lane_conventions_scalar "$repo" "$base" "$yaml_parser" standards_repository)"
+lane_workspace_environment_down "$repo" "$base"
+assert_exit "automation.json without conventions falls back to workspace-environment.md" 0 "$?"
+
+cat >"$repo/automation.json" <<'JSON'
+{
+  "schemaVersion": 1,
+  "conventions": {
+    "standardsRepository": "melodic-software/standards",
+    "sourceControl": {
+      "subjectPattern": "^AUTO: .+",
+      "worktreeRegenerableFolders": ["dist", "build_out"],
+      "workspaceEnvironmentDown": false
+    }
+  }
+}
+JSON
+git -C "$repo" add automation.json
+git -C "$repo" -c commit.gpgsign=false -c core.hooksPath= commit -qm "add automation.json conventions"
+git -C "$repo" update-ref refs/remotes/origin/main HEAD
+
+lane_regen_args "$repo" "$base" "$yaml_parser"
+assert_eq "automation.json worktreeRegenerableFolders wins over source-control.yaml" \
+  "--regenerable dist --regenerable build_out" "${REGEN_ARGS[*]}"
+assert_eq "automation.json standardsRepository wins over source-control.yaml" \
+  "melodic-software/standards" "$(lane_conventions_scalar "$repo" "$base" "$yaml_parser" standards_repository)"
+assert_eq "automation.json subjectPattern wins over source-control.yaml" \
+  "^AUTO: .+" "$(lane_conventions_scalar "$repo" "$base" "$yaml_parser" subject_pattern)"
+rc_down=0
+lane_workspace_environment_down "$repo" "$base" || rc_down=$?
+assert_exit "automation.json workspaceEnvironmentDown=false overrides legacy workspace-environment.md" 1 "$rc_down"
+
+cat >"$repo/automation.json" <<'JSON'
+{
+  "schemaVersion": 1,
+  "conventions": {
+    "sourceControl": {
+      "worktreeRegenerableFolders": [],
+      "workspaceEnvironmentDown": true
+    }
+  }
+}
+JSON
+git -C "$repo" rm -q docs/conventions/workspace-environment.md
+git -C "$repo" add automation.json
+git -C "$repo" -c commit.gpgsign=false -c core.hooksPath= commit -qm "set empty regen folders and workspaceEnvironmentDown true"
+git -C "$repo" update-ref refs/remotes/origin/main HEAD
+
+lane_regen_args "$repo" "$base" "$yaml_parser"
+assert_eq "automation.json empty worktreeRegenerableFolders overrides legacy yaml" "" "${REGEN_ARGS[*]}"
+lane_workspace_environment_down "$repo" "$base"
+assert_exit "automation.json workspaceEnvironmentDown=true triggers skip without workspace-environment.md" 0 "$?"
+
+[[ $FAILED -eq 0 ]] || exit 1
