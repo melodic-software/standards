@@ -332,6 +332,18 @@ resolve_value() {
 }
 resolve_value
 
+resolve_org_default() {
+  NEUTRAL_FILE="$self_dir/../../${ORG_DEFAULT#components/}"
+  [ -f "$NEUTRAL_FILE" ] || return 0
+  NEUTRAL_REL="$ORG_DEFAULT of melodic-software/standards"
+  NEUTRAL_READY=1
+  read_neutral
+  resolve_value
+}
+if [ -z "$value" ]; then
+  resolve_org_default
+fi
+
 rcp_git_clean() {
   (
     unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
@@ -424,18 +436,6 @@ read_personal() {
 }
 if [ -z "$value" ] && [ "$key" = "subject_pattern" ]; then
   read_personal
-fi
-
-resolve_org_default() {
-  NEUTRAL_FILE="$self_dir/../../${ORG_DEFAULT#components/}"
-  [ -f "$NEUTRAL_FILE" ] || return 0
-  NEUTRAL_REL="$ORG_DEFAULT of melodic-software/standards"
-  NEUTRAL_READY=1
-  read_neutral
-  resolve_value
-}
-if [ -z "$value" ]; then
-  resolve_org_default
 fi
 
 [ -n "$value" ] || exit 1

@@ -2,7 +2,7 @@
 
 The scripts behind [`guardrails.yaml`](../guardrails.yaml): a content scan for
 secrets and machine-specific paths at pre-commit and pre-push, and a commit
-subject check at commit-msg. No git config key turns them off.
+subject check at commit-msg.
 
 ## Clearing a content scan finding
 
@@ -18,12 +18,18 @@ subject check at commit-msg. No git config key turns them off.
 
 ## Changing a secret pattern
 
-Edit the rule in both [`gitleaks-content.toml`](gitleaks-content.toml) and
-[`secret-patterns.sh`](secret-patterns.sh). `secret-patterns.test.sh` fails when
-they differ.
+Edit the rule in both files. `secret-patterns.test.sh` fails when they disagree.
+
+- [`gitleaks-content.toml`](gitleaks-content.toml): the regex, the description
+  and the lowercase `keywords`. Gitleaks tries the regex only on text that holds
+  a keyword.
+- [`secret-patterns.sh`](secret-patterns.sh): the same entry position in
+  `SECRET_LABELS`, `SECRET_PATTERNS` and `SECRET_NEEDLES`. The scan without
+  Gitleaks tries the patterns only on text that holds a needle.
 
 ## Commit subject pattern
 
-The repository's own `subject_pattern` wins, then a personal one in
-`docs/conventions/source-control.local.yaml`. With neither, the hook uses the
-organization's [`commit-convention.yml`](../../commit-convention/commit-convention.yml).
+The repository's own `subject_pattern`, in `docs/conventions/source-control.yaml`,
+wins. With none, the hook uses the organization's
+[`commit-convention.yml`](../../commit-convention/commit-convention.yml). A
+personal `docs/conventions/source-control.local.yaml` changes neither.

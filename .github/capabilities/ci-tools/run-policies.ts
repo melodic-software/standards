@@ -192,6 +192,7 @@ function runRepoHygieneTests(): void {
     "harness/shell/run-tests.sh",
     "components/editorconfig-checker/editorconfig-checker.test.sh",
     "components/gitleaks/gitleaks.test.sh",
+    "components/lefthook/security.test.sh",
     "components/typos/typos.test.sh",
     "components/path-detection/machine-path-patterns.test.sh",
     "components/comment-hygiene/comment-hygiene.test.sh",
