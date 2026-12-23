@@ -1,6 +1,6 @@
 # Workflow concurrency policy
 
-Read-only YAML analyzer ensuring every pull-request-triggered workflow (`pull_request` or `pull_request_target`) declares an approved top-level `concurrency` block so superseding pushes cancel stale runs without canceling `push`/`schedule` runs. Not synced: consumers run it from a checkout of `standards` (`STANDARDS_PATH`). Exceptions follow [`concurrency-policy.schema.json`](concurrency-policy.schema.json); security boundaries live in [`THREAT-MODEL.md`](THREAT-MODEL.md).
+Read-only YAML analyzer ensuring every pull-request-triggered workflow (`pull_request` or `pull_request_target`) declares an approved `concurrency` block, at the top level or, for the [review workflow](#review-workflow), on its review job, so superseding pushes cancel stale runs without canceling `push`/`schedule` runs. Not synced: consumers run it from a checkout of `standards` (`STANDARDS_PATH`). Exceptions follow [`concurrency-policy.schema.json`](concurrency-policy.schema.json); security boundaries live in [`THREAT-MODEL.md`](THREAT-MODEL.md).
 
 ```sh
 npm ci --prefix "$STANDARDS_PATH/components/runner-policy"
@@ -26,13 +26,15 @@ Required-check workflows (`.github/workflows/pr-check-contract.yml`, `.github/wo
 
 ### Review workflow
 
-`.github/workflows/on-pull-request-review.yml` declares its concurrency on the `review-pull-request` job, after `resolve-review-trigger` has decided that a review runs. A top-level block would let an event that starts no review, such as the removal of an unrelated label, cancel a running one. Only this form passes, and that job must list `resolve-review-trigger` in `needs`:
+`.github/workflows/on-pull-request-review.yml` declares its concurrency on the `review-pull-request` job, after `resolve-review-trigger` has decided that a review runs. A top-level block would let an event that starts no review, such as the removal of an unrelated label, cancel a running one, although the canonical top-level block still passes. On the job, only this form passes, with the group exactly as written, and the job must list `resolve-review-trigger` in `needs`:
 
 ```yaml
 concurrency:
   group: ${{ github.workflow }}-${{ needs.resolve-review-trigger.outputs.pr-number || github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 ```
+
+Every other job in that file must run before the review job or after it through `needs`, because nothing cancels a job that stands apart.
 
 ### Branched contract-only group
 
@@ -59,7 +61,7 @@ cancel-in-progress: ${{ !(github.event.pull_request.head.repo.full_name == githu
 
 Applies to pull-request-triggered workflows only (reusable `workflow_call` and non-PR workflows are out of scope; see [settings a called workflow does not inherit](../github-actions-conventions/README.md#settings-a-called-workflow-does-not-inherit)):
 
-- `concurrency-missing`: no top-level `concurrency` block, or for the review workflow, no accepted block on its review job.
+- `concurrency-missing`: no top-level `concurrency` block, or for the review workflow, no accepted block on its review job, or a job outside that job's `needs` chain.
 - `concurrency-group-drift`: `group` is neither the canonical nor branched form, or uses an unapproved fallback.
 - `concurrency-group-fallback` (`info`, non-blocking): reports group form and fallback term.
 - `concurrency-cancel-missing`: `cancel-in-progress` is neither `true`, explicit `false` on a required-check workflow, nor the exact legacy contract-only expression.

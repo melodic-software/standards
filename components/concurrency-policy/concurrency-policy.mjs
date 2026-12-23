@@ -172,7 +172,7 @@ function hasReviewJobConcurrency(workflow) {
   const job = workflow.jobs?.[REVIEW_JOB];
   const { group, cancelInProgress, keys } = concurrencyOf(job);
   return (
-    [job?.needs].flat().includes(REVIEW_TRIGGER_JOB) &&
+    needsOf(job).includes(REVIEW_TRIGGER_JOB) &&
     group === REVIEW_GROUP_TEXT &&
     typeof cancelInProgress === "boolean" &&
     cancelInProgress &&
@@ -180,16 +180,63 @@ function hasReviewJobConcurrency(workflow) {
   );
 }
 
-function missingConcurrencyFinding(file) {
-  return finding(
-    "concurrency-missing",
-    file,
-    file === REVIEW_WORKFLOW
-      ? `job \`${REVIEW_JOB}\` must need \`${REVIEW_TRIGGER_JOB}\` and declare ` +
-          `\`concurrency: { group: ${REVIEW_GROUP_TEXT}, cancel-in-progress: true }\`. ` +
-          `Not a fix: an exception in ${DEFAULT_CONFIG_PATH}`
-      : `pull-request-triggered workflow declares no top-level concurrency block; ` +
-          `add \`concurrency: { group: ${CANONICAL_GROUP_TEXT}, cancel-in-progress: true }\``,
+function needsOf(job) {
+  return [job?.needs].flat().filter((need) => typeof need === "string");
+}
+
+function waitsFor(jobs, name, target) {
+  const pending = needsOf(jobs[name]);
+  const seen = new Set();
+  while (pending.length > 0) {
+    const need = pending.pop();
+    if (need === target) {
+      return true;
+    }
+    if (!seen.has(need)) {
+      seen.add(need);
+      pending.push(...needsOf(jobs[need]));
+    }
+  }
+  return false;
+}
+
+function jobsOutsideReview(jobs) {
+  return Object.keys(jobs).filter(
+    (name) =>
+      name !== REVIEW_JOB && !waitsFor(jobs, name, REVIEW_JOB) && !waitsFor(jobs, REVIEW_JOB, name),
+  );
+}
+
+function concurrencyBlockText(group) {
+  return `\`concurrency: { group: "${group}", cancel-in-progress: true }\``;
+}
+
+function missingConcurrencyFindings(file, workflow) {
+  const missing = (message) => finding("concurrency-missing", file, message);
+  if (file !== REVIEW_WORKFLOW) {
+    return [
+      missing(
+        "pull-request-triggered workflow declares no top-level concurrency block; " +
+          `add ${concurrencyBlockText(CANONICAL_GROUP_TEXT)}`,
+      ),
+    ];
+  }
+  if (!hasReviewJobConcurrency(workflow)) {
+    return [
+      missing(
+        `job \`${REVIEW_JOB}\` must need \`${REVIEW_TRIGGER_JOB}\` and declare exactly ` +
+          `${concurrencyBlockText(REVIEW_GROUP_TEXT)}. ` +
+          `Not a fix: an exception in ${DEFAULT_CONFIG_PATH}`,
+      ),
+    ];
+  }
+  return jobsOutsideReview(workflow.jobs).map((name) =>
+    missing(
+      `job \`${name}\` runs apart from \`${REVIEW_JOB}\`, so a newer push never cancels it; ` +
+        `move it to its own workflow with a top-level concurrency block, or, if it uses the ` +
+        `review's result, add \`${REVIEW_JOB}\` to its needs. ` +
+        `Not a fix: an exception in ${DEFAULT_CONFIG_PATH}`,
+    ),
   );
 }
 
@@ -214,9 +261,7 @@ function cancelInProgressFinding(file, cancelInProgress) {
 function concurrencyFindings(file, workflow) {
   const concurrency = concurrencyOf(workflow);
   if (!concurrency.present) {
-    return file === REVIEW_WORKFLOW && hasReviewJobConcurrency(workflow)
-      ? []
-      : [missingConcurrencyFinding(file)];
+    return missingConcurrencyFindings(file, workflow);
   }
   if (concurrency.malformed) {
     return [
