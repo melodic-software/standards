@@ -23,7 +23,7 @@ Review lanes and semantic risk classifiers evaluate changes across four axes:
 
 ## Policy cascade and file conventions
 
-Review and classification lanes resolve policy layers strictly from the trusted default/base branch (`BASE_SHA`), never from an untrusted pull-request head:
+Review and classification lanes resolve policy layers strictly from the default branch, never from the pull request's head or another base branch:
 
 1. **Organization defaults:** `standards/review/policy-defaults.md` (this file).
 2. **Repository root policy:** `docs/review/policy.md` (backward-compatible fallback: `docs/review/owner-threat-model.md`). States the system's plain-English description and overrides across the four axes (**Risk**, **Architecture**, **Decisions**, **Break-glass**).
