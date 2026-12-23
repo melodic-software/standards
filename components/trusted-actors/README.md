@@ -1,10 +1,12 @@
 # Trusted actors
 
-`trusted-actors.json` is the one list of GitHub accounts whose text may reach
-the prompt of an automation lane that holds a write token. Each lane reads the
-list and drops every comment, review, and body written by an account not on it.
-Lanes match on `id`, never on `login`: a login can be renamed or re-registered,
-a user id cannot. `trusted-actors.schema.json` is the structural contract.
+`trusted-actors.json` is the one list of GitHub accounts that may start an
+automation run and whose text an automation lane may read. We trust organization
+members and our own apps and bots. An outside third party is on the list only
+when the owner approved it. Every organization member is on the list, because a
+workflow token cannot look up membership. Lanes match on `id`, never on `login`:
+a login can be renamed or re-registered, a user id cannot.
+`trusted-actors.schema.json` is the structural contract.
 
 Lanes read the list from this repository's `main` (a standards checkout, or the
 token broker); it is not synced. The lanes never read a repository's own copy, so
@@ -35,6 +37,6 @@ identities.
 `github-actions[bot]` is absent on purpose: a canary test posts as that account
 to prove untrusted text is dropped. Keep it off the list.
 
-`chatgpt-codex-connector[bot]` (id 199175422) is absent until a live test shows
-that a commenter with no write access and no linked Codex account cannot make it
-reply. If one can, a stranger could have a trusted bot post text they chose.
+`chatgpt-codex-connector[bot]` (id 199175422) is absent because a stranger might
+make it post text they chose. The unblock lane works its review threads only when
+an organization member or one of our own bots asked for the review.
