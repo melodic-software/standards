@@ -34,10 +34,9 @@ const IGNORED_SEGMENTS = new Set([
 ]);
 
 async function collectYamlFiles(root, relativeDir, results) {
-  const targetDir = relativeDir === "" ? root : path.join(root, relativeDir);
   let entries;
   try {
-    entries = await readdir(targetDir, { withFileTypes: true });
+    entries = await readdir(path.join(root, relativeDir), { withFileTypes: true });
   } catch (error) {
     if (error.code === "ENOENT") {
       return;
@@ -157,25 +156,23 @@ export function crossRepoPrivateWorkflowTarget(usesText, prefix = "_") {
   return target;
 }
 
+function boundaryFinding(file, message) {
+  return { level: "error", rule: "yaml-platform-boundary", file, line: 1, message };
+}
+
 function extensionBoundaryFinding(file, ext) {
   const platform = isPlatformYaml(file);
   if (platform && ext !== ".yml") {
-    return {
-      level: "error",
-      rule: "yaml-platform-boundary",
+    return boundaryFinding(
       file,
-      line: 1,
-      message: `GitHub platform file \`${file}\` must use \`.yml\` (RFC 9512 clean platform boundary)`,
-    };
+      `GitHub platform file \`${file}\` must use \`.yml\` (RFC 9512 clean platform boundary)`,
+    );
   }
   if (!platform && ext !== ".yaml") {
-    return {
-      level: "error",
-      rule: "yaml-platform-boundary",
+    return boundaryFinding(
       file,
-      line: 1,
-      message: `non-platform YAML file \`${file}\` must use \`.yaml\` (RFC 9512 clean platform boundary)`,
-    };
+      `non-platform YAML file \`${file}\` must use \`.yaml\` (RFC 9512 clean platform boundary)`,
+    );
   }
   return undefined;
 }
@@ -192,13 +189,9 @@ function collectMixedExtensionFindings(contextExtensions, existingFindings) {
       if (flaggedFiles.has(file)) {
         continue;
       }
-      mixed.push({
-        level: "error",
-        rule: "yaml-platform-boundary",
-        file,
-        line: 1,
-        message: `context \`${contextKey}\` mixes \`.yml\` and \`.yaml\` extensions`,
-      });
+      mixed.push(
+        boundaryFinding(file, `context \`${contextKey}\` mixes \`.yml\` and \`.yaml\` extensions`),
+      );
     }
   }
   return mixed;
@@ -210,11 +203,11 @@ export async function platformBoundaryFindings(root, isWaived) {
     loadSyncedPlatformSources(root),
     collectYamlFiles(root, "", files),
   ]);
-  const sorted = [...new Set(files)].sort((left, right) => left.localeCompare(right));
+  files.sort((left, right) => left.localeCompare(right));
   const findings = [];
   const contextExtensions = new Map();
 
-  for (const file of sorted) {
+  for (const file of files) {
     if (
       isWaived(file, "yaml-platform-boundary") ||
       isTemporaryLegacyYml(file, syncedPlatformSources)

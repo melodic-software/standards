@@ -7,30 +7,13 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
+import { globToRegExp } from "../max-file-lines/check-max-file-lines.mjs";
+
 const GIT_MAX_BUFFER = 64 * 1024 * 1024;
 const MODULE_DIRECTORY = import.meta.dirname;
 export const DEFAULT_POLICY_PATH = path.join(MODULE_DIRECTORY, "policy.json");
 const COMMENT_LINE_RE = /^\s*(?:#|\/\/|\/\*|\*)/;
 const ALLOW_MARKER_RE = /literal-ban:[ \t]*allow[ \t]+([a-z0-9-]+)[ \t]+(\S[^\n]*)/i;
-
-function globToRegExp(glob) {
-  const pattern = glob.replace(/\*\*\/|\*\*|\*|\?|[.+^${}()|[\]\\]/g, (token) => {
-    if (token === "**/") {
-      return "(?:.*/)?";
-    }
-    if (token === "**") {
-      return ".*";
-    }
-    if (token === "*") {
-      return "[^/]*";
-    }
-    if (token === "?") {
-      return "[^/]";
-    }
-    return `\\${token}`;
-  });
-  return new RegExp(`^${pattern}$`);
-}
 
 export function validatePolicy(policy, location = "policy") {
   if (
@@ -68,7 +51,7 @@ export function validatePolicy(policy, location = "policy") {
 }
 
 function isRuleAllowed(lines, index, ruleId) {
-  for (const candidate of [lines[index], index > 0 ? lines[index - 1] : ""]) {
+  for (const candidate of [lines[index], lines[index - 1]]) {
     const match = ALLOW_MARKER_RE.exec(candidate ?? "");
     if (match && match[1].toLowerCase() === ruleId.toLowerCase()) {
       return true;
@@ -86,6 +69,16 @@ export function compileRules(policy) {
   }));
 }
 
+function toFinding(rule, file, line) {
+  return {
+    rule: rule.id,
+    file,
+    line,
+    message: `${rule.message} Fix: ${rule.fixGuidance}`,
+    sourceStandard: rule.sourceStandard,
+  };
+}
+
 export function scanFileContent(text, rel, compiledRules) {
   const findings = [];
   const lines = text.split(/\r?\n/);
@@ -100,13 +93,7 @@ export function scanFileContent(text, rel, compiledRules) {
         continue;
       }
       if (rule.regex.test(line)) {
-        findings.push({
-          rule: rule.id,
-          file: rel,
-          line: index + 1,
-          message: `${rule.message} Fix: ${rule.fixGuidance}`,
-          sourceStandard: rule.sourceStandard,
-        });
+        findings.push(toFinding(rule, rel, index + 1));
       }
     }
   }
@@ -114,7 +101,7 @@ export function scanFileContent(text, rel, compiledRules) {
   return findings;
 }
 
-async function listTrackedFiles(root, { useGit = true } = {}) {
+export async function listTrackedFiles(root, { useGit = true } = {}) {
   if (useGit) {
     try {
       const stdout = execFileSync("git", ["-C", root, "ls-files", "-z"], {
@@ -176,13 +163,7 @@ export async function scanRepository({ root, policy, useGit = true }) {
 
     for (const rule of matching) {
       if (rule.target === "path" && rule.regex.test(rel)) {
-        findings.push({
-          rule: rule.id,
-          file: rel,
-          line: 1,
-          message: `${rule.message} Fix: ${rule.fixGuidance}`,
-          sourceStandard: rule.sourceStandard,
-        });
+        findings.push(toFinding(rule, rel, 1));
       }
     }
 

@@ -9,7 +9,7 @@ function scalarText(node) {
   return isScalar(node) && typeof node.value === "string" ? node.value : undefined;
 }
 
-function lineOf(lineCounter, node) {
+export function lineOf(lineCounter, node) {
   return node?.range ? lineCounter.linePos(node.range[0]).line : 1;
 }
 
@@ -65,7 +65,7 @@ function hasRunnerArchExpression(keyText) {
   return false;
 }
 
-function* flattenSteps(steps) {
+export function* flattenSteps(steps) {
   if (!isSeq(steps)) {
     return;
   }
@@ -81,7 +81,14 @@ function* flattenSteps(steps) {
   }
 }
 
-function checkMergeGroupPushDuplicate({ file, stem, gateStem, onPair, triggerInfo, lineCounter }) {
+export function checkWorkflowGuardrails({
+  file,
+  stem,
+  gateStem,
+  onPair,
+  triggerInfo,
+  lineCounter,
+}) {
   if (stem !== gateStem || !triggerInfo?.ok) {
     return [];
   }
@@ -126,25 +133,8 @@ function checkCacheKeyMissingArch(step, { file, lineCounter }) {
   ];
 }
 
-export const WORKFLOW_GUARDRAILS = [
-  { id: "merge-group-push-duplicate", level: "error", check: checkMergeGroupPushDuplicate },
-];
-
-export const STEP_GUARDRAILS = [
-  { id: "cache-key-missing-arch", level: "error", check: checkCacheKeyMissingArch },
-];
-
-export function checkWorkflowGuardrails(context) {
-  return WORKFLOW_GUARDRAILS.flatMap((guardrail) => guardrail.check(context));
-}
-
 export function checkStepGuardrails(file, steps, lineCounter) {
-  const findings = [];
-  const context = { file, lineCounter };
-  for (const step of flattenSteps(steps)) {
-    for (const guardrail of STEP_GUARDRAILS) {
-      findings.push(...guardrail.check(step, context));
-    }
-  }
-  return findings;
+  return [...flattenSteps(steps)].flatMap((step) =>
+    checkCacheKeyMissingArch(step, { file, lineCounter }),
+  );
 }
