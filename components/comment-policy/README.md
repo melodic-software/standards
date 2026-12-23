@@ -72,6 +72,8 @@ Text a program reads always stays, at any length:
 
 - a Python docstring that the file prints through `__doc__`, or that click, Typer or Cyclopts
   shows as help
+- a cgo [`//export Name`](https://pkg.go.dev/cmd/cgo#hdr-C_references_to_Go) line in the comment
+  directly above the Go function it names
 - comment-based help on a PowerShell script that runs commands; a file that only defines
   functions, classes and variables is a library, and its file help does not stay
 - JSDoc type tags in a JavaScript file that a type checker reads: the file starts with

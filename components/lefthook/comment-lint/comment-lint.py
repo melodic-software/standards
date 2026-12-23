@@ -205,6 +205,7 @@ def _is_comment(tok) -> bool:
 
 class _Line:
     __slots__ = (
+        "cgo_export",
         "closes",
         "code",
         "comment",
@@ -216,6 +217,7 @@ class _Line:
     )
 
     def __init__(self):
+        self.cgo_export = False
         self.comment = ""
         self.code = False
         self.covered = False
@@ -306,6 +308,7 @@ def _own_shape(n: int, line: _Line) -> bool:
     text = line.comment
     return (
         line.shebang
+        or line.cgo_export
         or line.paired_region
         or (n <= 2 and bool(COOKIE.match(text)))
         or bool(DIRECTIVE.search(text) or TRACKED.search(text))
@@ -422,6 +425,8 @@ def _file_layout(path: str, text: str, lexer, options: LintOptions) -> _FileLayo
     regions = _pair_regions(lines)
     _DOCS.mark(lexer.name, source, lines)
     run_of = _runs(lines)
+    if lexer.name == "Go":
+        _DOCS.mark_cgo_exports(source, lines, run_of)
     file = _DOCS.DocFile(
         path=path,
         language=lexer.name,
@@ -478,6 +483,7 @@ def _passes_self_or_run(n: int, run: list[int], src: str, layout: _FileLayout) -
     text = ln.comment
     if (
         ln.shebang
+        or ln.cgo_export
         or ln.paired_region
         or n in layout.docs.passing
         or (n <= 2 and COOKIE.match(text))

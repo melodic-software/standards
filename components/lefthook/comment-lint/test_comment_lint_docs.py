@@ -589,6 +589,26 @@ class GoDocs(DocCase):
             with self.subTest(path=path, text=text):
                 self.assertEqual(flagged(path, text), expected)
 
+    def test_only_the_cgo_directive_that_names_its_function_passes(self):
+        head = 'package {}\n\nimport "C"\n\n'
+        linked = "// A: https://example.com/a\n// and\n//export A\nfunc A() {}\n"
+        for code, expected in (
+            ("//export A\nfunc A() {}\n", []),
+            ("//export a\nfunc a() {}\n", []),
+            ("//export A\nfunc (t T) A() {}\n", []),
+            ("// A is.\n//export A\nfunc A() {}\n", [5]),
+            (linked, []),
+            ("//export B\nfunc A() {}\n", [5]),
+            ("//export A for C\nfunc A() {}\n", [5]),
+            ("// export A\nfunc A() {}\n", [5]),
+            ("//export A\ntype A int\n", [5]),
+        ):
+            for path, package in (("cmd/a/main.go", "main"), ("internal/a/a.go", "a")):
+                with self.subTest(path=path, code=code):
+                    text = head.format(package) + code
+                    self.assertEqual(flagged(path, text), expected)
+        self.assertEqual(flagged("a.ts", "//export A\nfunc A() {}\n"), [1])
+
     def test_a_cited_source_on_an_internal_name_passes(self):
         text = "package a\n\n// See https://example.com/limit\nfunc A() {}\n"
         self.assertEqual(flagged("internal/a/a.go", text), [])

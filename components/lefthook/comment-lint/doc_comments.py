@@ -132,6 +132,8 @@ GO_MEMBER = re.compile(r"^\s+[A-Z]")
 GO_HIDDEN_TYPE = re.compile(r"func\s+\((?:\w+\s+)?\*?[a-z_]\w*[)\[]|\s*type\s+[a-z_]")
 GO_PACKAGE = re.compile(r"package\s+(\w+)")
 GO_COMMENT = re.compile(r"\s*(//[^\n]*|/\*.*?\*/)", re.DOTALL)
+GO_CGO_EXPORT = re.compile(r"//export (\S+)$")
+GO_FUNCTION_NAME = re.compile(r"func\s+(?:\([^)]*\)\s*)?(\w+)")
 GO_INTERNAL_FOLDER = re.compile(r"(?:^|/)internal/")
 
 CLI_LIBRARIES = {"click", "typer", "rich_click", "asyncclick", "cyclopts"}
@@ -732,6 +734,17 @@ def _go(file: DocFile) -> list[_Block]:
             )
         )
     return blocks
+
+
+def mark_cgo_exports(
+    source: list[str], lines: list, run_of: dict[int, list[int]]
+) -> None:
+    for n, run in run_of.items():
+        export = GO_CGO_EXPORT.match(lines[n].comment)
+        if not export or lines[n].code or run[-1] >= len(source):
+            continue
+        function = GO_FUNCTION_NAME.match(source[run[-1]])
+        lines[n].cgo_export = bool(function) and function[1] == export[1]
 
 
 def _go_internal_reason(path: str) -> str:
