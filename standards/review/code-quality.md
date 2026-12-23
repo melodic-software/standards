@@ -16,7 +16,7 @@ Diff-time checks for local design, parameter and model shape, style, and authori
 
 ## Parameter and model shape
 
-Review owns parameter shape: where a stack toolchain enforces an arity or complexity ceiling ([`components/biome/biome-complexity.json`](../../components/biome/README.md), [`ruff.toml`](../../components/ruff/README.md), [`components/go-analysis/golangci-complexity.yml`](../../components/go-analysis/README.md), [`components/dotnet-analysis/`](../../components/dotnet-analysis/README.md)), the universal tiers below apply well below it, and they apply in full where no such ceiling exists.
+Review owns parameter shape: where a stack toolchain enforces an arity or complexity ceiling ([`components/biome/biome-complexity.json`](../../components/biome/README.md), [`ruff.toml`](../../components/ruff/README.md), [`components/go-analysis/golangci-complexity.yml`](../../components/go-analysis/README.md)), the universal tiers below apply well below it, and they apply in full where no such ceiling exists.
 
 - **Parameter-object default**: when a method or type takes two or more inputs describing one operation, start with a single named input object rather than a growing flat list, even below the linter's arity limit. Name it by role.
 - **Flat arity tiers**: zero to three independent parameters are unremarkable; two to three *co-traveling related* primitives are a data clump worth grouping even at low arity; four to six flat unrelated parameters are Important (introduce a parameter object, or apply Fowler's preceding refactors first); seven or more is Important at minimum, Critical at a public boundary.
@@ -68,7 +68,7 @@ Review owns parameter shape: where a stack toolchain enforces an arity or comple
   - `keep-list`: the keep list keeps the comments;
   - `owner-keep`: linked owner words or a decision record keep them;
   - `reader`: a tool, test oracle or byte-identity gate reads the bytes (a vendored copy a gate compares, a fixture a test reads whole, a marker a tool parses).
-- **Embedded cross-language scripts**: a multi-line script of one language inlined inside another (a shell heredoc of another language, say) belongs in its own co-located file. For GitHub Actions workflow `run:` steps, the [`policy-ratchets`](https://github.com/melodic-software/standards/blob/main/components/policy-ratchets/README.md) rule (`max-inline-run-lines`, configured via `checks.ratchets.maxInlineRunLines` in `automation.json`) enforces the line ceiling mechanically.
+- **Embedded cross-language scripts**: a multi-line script of one language inlined inside another (a shell heredoc of another language, say) belongs in its own co-located file. For GitHub Actions workflow `run:` steps, the [`policy-ratchets`](https://github.com/melodic-software/standards/blob/main/components/policy-ratchets/README.md) rule (`max-inline-run-lines`, configured via `checks.ratchets.maxInlineRunLines` in `automation.json`) enforces the line ceiling mechanically. In shell scripts, tests included, its rule `max-embedded-program-lines` blocks a new embedded awk, jq, Python, Node, Perl or PowerShell program over `maxEmbeddedProgramLines`, and any growth of an older one.
 - **Self-executing importable modules**: an entry script that other modules import needs a main guard so its CLI body does not run on import.
 
 ## Sources

@@ -56,7 +56,8 @@
       "eng/dotnet-analysis/Directory.Build.props",
       "eng/dotnet-analysis/Directory.Build.targets",
       "eng/dotnet-analysis/dotnet.globalconfig",
-      "eng/dotnet-analysis/dotnet.tests.globalconfig"
+      "eng/dotnet-analysis/dotnet.tests.globalconfig",
+      "nuget.config"
     ],
     "melodic-software/ci-runner": [
       ".editorconfig",
@@ -96,7 +97,8 @@
       "eng/dotnet-analysis/Directory.Build.props",
       "eng/dotnet-analysis/Directory.Build.targets",
       "eng/dotnet-analysis/dotnet.globalconfig",
-      "eng/dotnet-analysis/dotnet.tests.globalconfig"
+      "eng/dotnet-analysis/dotnet.tests.globalconfig",
+      "nuget.config"
     ],
     "melodic-software/claude-code-plugins": [
       ".editorconfig",
@@ -175,7 +177,8 @@
       "eng/dotnet-analysis/Directory.Build.props",
       "eng/dotnet-analysis/Directory.Build.targets",
       "eng/dotnet-analysis/dotnet.globalconfig",
-      "eng/dotnet-analysis/dotnet.tests.globalconfig"
+      "eng/dotnet-analysis/dotnet.tests.globalconfig",
+      "nuget.config"
     ],
     "melodic-software/knowledge-corpus": [
       ".github/workflows/maintenance-scan-secrets-and-code.yml",
