@@ -247,7 +247,7 @@ export function assertCompositeVerdictReads(runShText, location) {
       new RegExp(
         [
           String.raw`while IFS=\$'\\t' read -r kind name _rest; do\s*\n\s*case "\$kind" in\s*\n\s*section-missing\)\s*\n\s*linkage_errors\+=\("Missing a \\"## \$\{name\}\\" section\.[^\n]*\n\s*;;\s*\n\s*section-empty\)\s*\n\s*linkage_errors\+=\("The \\"## \$\{name\}\\" section is empty\."\)\s*\n\s*;;\s*\n\s*\*\) ;;\s*\n\s*esac\s*\n\s*done <"\$analysis"\n`,
-          String.raw`while IFS=\$'\\t' read -r kind text trigger; do\s*\n\s*case "\$kind" in\s*\n\s*section-missing\) linkage_errors\+=\("Missing a \\"## \$\{text\}\\" section\.[^\n]*\n\s*section-empty\) linkage_errors\+=\("The \\"## \$\{text\}\\" section is empty\."\) ;;\s*\n(?:\s*negated\)[^\n]*\n)?\s*\*\) ;;\s*\n\s*esac\s*\n\s*done <"\$analysis"\n`,
+          String.raw`while IFS=\$'\\t' read -r kind text trigger; do\s*\n\s*case "\$kind" in\s*\n\s*section-missing\) linkage_errors\+=\("Missing a \\"## \$\{text\}\\" section\.[^\n]*\n\s*section-empty\) linkage_errors\+=\("The \\"## \$\{text\}\\" section is empty\.[^\n]*"\) ;;\s*\n(?:\s*negated\)[^\n]*\n)?\s*\*\) ;;\s*\n\s*esac\s*\n\s*done <"\$analysis"\n`,
         ].join("|"),
       ),
     ],
