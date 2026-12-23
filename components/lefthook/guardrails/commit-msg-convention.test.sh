@@ -47,6 +47,12 @@ msg() {
   echo $?
 }
 
+refusal() {
+  printf 'junk subject\n' >"$WORK/msg"
+  (cd "$1" && "$SH" "$CHECK" "$WORK/msg") 2>&1
+}
+says() { grep -qF -- "$2" <<<"$1" && echo yes || echo no; }
+
 TICKET=$'subject_pattern: \047^[A-Z]+-[0-9]+: .+\047'
 CC='subject_pattern: Conventional Commits'
 PCRE=$'subject_pattern: \047^(?:feat|fix): .+\047'
@@ -58,15 +64,31 @@ err="$( (cd "$REPO" && "$SH" "$CHECK" "$WORK/msg") 2>&1 >/dev/null)"
 expect "the failure names the organization convention file" yes \
   "$(grep -qF 'subject_pattern in components/commit-convention/commit-convention.yml of melodic-software/standards' <<<"$err" && echo yes || echo no)"
 own_pattern_fix='set subject_pattern in docs/conventions/source-control.yaml through a pull request'
-expect "the failure says how a repository sets its own pattern" yes \
-  "$(grep -qF "$own_pattern_fix" <<<"$err" && echo yes || echo no)"
-mkdir -p "$REPO/docs/conventions"
-printf '%s\n' "subject_pattern: '^whatever .+'" >"$REPO/docs/conventions/source-control.yaml"
-git -C "$REPO" add docs/conventions/source-control.yaml
+expect "the failure says how a repository sets its own pattern" yes "$(says "$err" "$own_pattern_fix")"
+expect "the failure says what does not count as a fix" yes "$(says "$err" 'Not a fix: loosening a pattern')"
+set_own_pattern() {
+  mkdir -p "$1/docs/conventions"
+  printf '%s\n' "subject_pattern: '^whatever .+'" >"$1/docs/conventions/source-control.yaml"
+  git -C "$1" add docs/conventions/source-control.yaml
+}
+set_own_pattern "$REPO"
 expect "that fix clears the failure" 0 "$(msg "$REPO" "whatever subject")"
-err="$( (cd "$REPO" && printf 'junk subject\n' >"$WORK/msg" && "$SH" "$CHECK" "$WORK/msg") 2>&1 >/dev/null)"
-expect "a repository with its own pattern is not told to set one" no \
-  "$(grep -qF "$own_pattern_fix" <<<"$err" && echo yes || echo no)"
+expect "a repository with its own pattern is not told to set one" no "$(says "$(refusal "$REPO")" "$own_pattern_fix")"
+
+new_repo ""
+folder "$REPO" "$(<"$HERE/../../commit-convention/commit-convention.yml")"
+err="$(refusal "$REPO")"
+expect "a synced copy: the failure sends the change to the organization file" yes \
+  "$(says "$err" 'change it in components/commit-convention/commit-convention.yml of melodic-software/standards through a pull request')"
+expect "a synced copy: the failure says how a repository sets its own pattern" yes "$(says "$err" "$own_pattern_fix")"
+set_own_pattern "$REPO"
+expect "a synced copy: that fix clears the failure" 0 "$(msg "$REPO" "whatever subject")"
+new_repo ""
+folder "$REPO" "$TICKET"
+err="$(refusal "$REPO")"
+expect "a folder-form file of the repository's own: the failure sends the change to that file" yes \
+  "$(says "$err" 'change it in docs/conventions/source-control/commit-convention.yml through a pull request')"
+expect "a folder-form file of the repository's own: no second place is offered" no "$(says "$err" "$own_pattern_fix")"
 new_repo "pr_title_pattern: '^[A-Z]+-[0-9]+: .+'"
 expect "a repository file without subject_pattern still gets the organization convention" 1 "$(msg "$REPO" "ABC-1: whatever")"
 title_pattern() { sh "$HERE/resolve-convention-pattern.sh" "$REPO" pr_title_pattern; }
