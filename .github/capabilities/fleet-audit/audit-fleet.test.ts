@@ -239,6 +239,37 @@ test("computeStandardsAuditHash follows the ci-workflows merge script and stops 
   assert.notEqual(computeStandardsAuditHash(REPO_ROOT), before);
 });
 
+test("computeStandardsAuditHash follows the Dependabot policy, its analyzer and the zizmor inputs", (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "audit-fleet-hash-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  for (const source of [
+    ".github/zizmor.yaml",
+    "components/zizmor",
+    "components/dependabot-policy",
+    "components/runner-policy",
+  ]) {
+    fs.cpSync(path.join(REPO_ROOT, source), path.join(root, source), {
+      recursive: true,
+      filter: (file) => path.basename(file) !== "node_modules",
+    });
+  }
+  let before = computeStandardsAuditHash(root);
+  for (const input of [
+    ".github/zizmor.yaml",
+    "components/zizmor/sweep.sh",
+    "components/dependabot-policy/policy.json",
+    "components/dependabot-policy/policy.schema.json",
+    "components/dependabot-policy/dependabot-policy.schema.json",
+    "components/dependabot-policy/dependabot-policy.mjs",
+    "components/runner-policy/policy-input.mjs",
+  ]) {
+    fs.appendFileSync(path.join(root, input), "\n");
+    const after = computeStandardsAuditHash(root);
+    assert.notEqual(after, before, input);
+    before = after;
+  }
+});
+
 test("shouldRunFullSweep forces full sweep on workflow_dispatch, Sundays, or standards config change", () => {
   const prior = { schemaVersion: 1 as const, standardsConfigHash: "hash-a", passed: {} };
   const wednesday = new Date("2026-12-16T08:53:00Z");
@@ -450,7 +481,7 @@ test("audit-fleet.ts run-batch audits .github only when it holds zizmor inputs",
   writeStub(binDir, "gh", CLONE_STUB);
   writeStub(binDir, "zizmor", [
     'case "$*" in',
-    '  *"--persona regular "*) shift 6; printf "%s" "$*" >"$AUDIT_LOG" ;;',
+    '  *"--persona regular "*) shift 7; printf "%s" "$*" >"$AUDIT_LOG" ;;',
     "esac",
     "echo '[]'",
   ]);
@@ -572,6 +603,7 @@ function runBatchWithStubs(
     pins: readonly string[];
     dependabot?: string;
     isPrivate?: boolean;
+    nodeOptions?: string;
   },
 ) {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), "audit-fleet-batch-"));
@@ -599,6 +631,7 @@ function runBatchWithStubs(
         PATH: `${binDir}:${process.env.PATH ?? ""}`,
         RUNNER_TEMP: temp,
         ZIZMOR: path.join(binDir, "zizmor"),
+        NODE_OPTIONS: stubs.nodeOptions ?? "",
         DEPENDABOT_TEXT: stubs.dependabot ?? COMPLIANT_DEPENDABOT,
         BATCH_ID: "public-1",
         BATCH_REPOSITORIES: JSON.stringify([
@@ -717,7 +750,7 @@ test("audit-fleet.ts run-batch names only the broken rule of a private repositor
   assert.doesNotMatch(run.stdout, /npm:\//u);
 });
 
-test("audit-fleet.ts run-batch fails without flagging a repository when the Dependabot settings are unreadable", (t) => {
+test("audit-fleet.ts run-batch flags a repository whose Dependabot settings are unreadable", (t) => {
   for (const isPrivate of [false, true]) {
     const run = runBatchWithStubs(t, {
       audit: CLEAN_STUB,
@@ -726,9 +759,36 @@ test("audit-fleet.ts run-batch fails without flagging a repository when the Depe
       isPrivate,
     });
     assert.equal(run.exitCode, 1);
-    assert.deepEqual(run.failedChecks, []);
-    assert.deepEqual(run.flagged, []);
-    assert.match(run.stdout, /::error::the Dependabot policy check exited 2 without a verdict/u);
+    assert.deepEqual(run.failedChecks, [DEPENDABOT_CHECK]);
+    assert.deepEqual(run.flagged, ["sample"]);
+    assert.match(run.stdout, /::error::\.github\/dependabot\.yml or .+: unreadable-settings: /u);
+    assert.match(run.stdout, /Fix: .+--root .+is not a fix\./u);
     assert.equal(/not valid YAML/u.test(run.stderr), !isPrivate);
   }
+});
+
+test("audit-fleet.ts run-batch fails without flagging a repository when the Dependabot analyzer is broken", (t) => {
+  const run = runBatchWithStubs(t, {
+    audit: CLEAN_STUB,
+    pins: CLEAN_STUB,
+    nodeOptions: `--import=data:text/javascript,${encodeURIComponent('if (process.argv[1]?.endsWith("dependabot-policy.mjs")) process.exit(2);')}`,
+  });
+  assert.equal(run.exitCode, 1);
+  assert.deepEqual(run.failedChecks, []);
+  assert.deepEqual(run.flagged, []);
+  assert.match(run.stdout, /exited 2 without a verdict, also on standards itself\. Fix: /u);
+});
+
+test("audit-fleet.ts run-batch has zizmor read tracked files that a .gitignore names", (t) => {
+  const run = runBatchWithStubs(t, {
+    audit: [
+      'case " $* " in *" --collect=all "*) ;; *) echo "[]"; exit 0 ;; esac',
+      ...AUDIT_FINDING_STUB,
+    ],
+    pins: [
+      'case " $* " in *" --collect=all "*) ;; *) echo "[]"; exit 0 ;; esac',
+      ...PIN_FINDING_STUB,
+    ],
+  });
+  assert.deepEqual(run.failedChecks, ["Audit with zizmor", "Check action pins"]);
 });
