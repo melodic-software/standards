@@ -9,7 +9,8 @@ import { ACTIONS_LOCK_PATH, finding, YAML_PARSE_OPTIONS } from "./constants.mjs"
 const COMMENT_HEX_TOKENS = /(?<=^|[^0-9a-f])[0-9a-f]{7,40}(?=[^0-9a-f]|$)/giu;
 
 function parseYamlMapping(source, file, noun = "workflow") {
-  const document = parseDocument(source, YAML_PARSE_OPTIONS);
+  const lineCounter = new LineCounter();
+  const document = parseDocument(source, { ...YAML_PARSE_OPTIONS, lineCounter });
   if (document.errors.length > 0) {
     throw new Error(document.errors.map((error) => error.message).join("; "));
   }
@@ -17,15 +18,15 @@ function parseYamlMapping(source, file, noun = "workflow") {
   if (!isMapping(value)) {
     throw new Error(`${file} must contain a ${noun} mapping`);
   }
-  return value;
+  return { document, lineCounter, value };
 }
 
 function parseWorkflow(source, file) {
-  const workflow = parseYamlMapping(source, file);
+  const { document, lineCounter, value: workflow } = parseYamlMapping(source, file);
   if (!isMapping(workflow.jobs)) {
     throw new Error(`${file} must contain a jobs mapping`);
   }
-  return workflow;
+  return { document, lineCounter, workflow };
 }
 
 function isShaClaim(token) {
@@ -47,11 +48,9 @@ function collectStepUsesPaths(steps, prefix, paths) {
   }
 }
 
-function pinnedUsesEntries(source, workflow) {
-  const lineCounter = new LineCounter();
-  const document = parseDocument(source, { ...YAML_PARSE_OPTIONS, lineCounter });
+function pinnedUsesEntries({ document, lineCounter, source, workflow }) {
   const entries = [];
-  for (const [jobId, job] of Object.entries(workflow?.jobs ?? {})) {
+  for (const [jobId, job] of Object.entries(workflow.jobs)) {
     if (!isMapping(job)) {
       continue;
     }
@@ -78,15 +77,15 @@ function pinnedUsesEntries(source, workflow) {
   return entries;
 }
 
-export function pinProvenanceFindings(source, file, workflow) {
+export function pinProvenanceFindings(record) {
   const findings = [];
-  for (const { comment, line, sha } of pinnedUsesEntries(source, workflow)) {
+  for (const { comment, line, sha } of pinnedUsesEntries(record)) {
     for (const token of comment.match(COMMENT_HEX_TOKENS) ?? []) {
       if (isShaClaim(token) && !sha.toLowerCase().startsWith(token.toLowerCase())) {
         findings.push(
           finding(
             "pin-provenance-drift",
-            file,
+            record.file,
             undefined,
             `line ${line}: pin comment claims commit ${token}, but the ` +
               `reference pins ${sha.slice(0, 12)}; update the provenance ` +
@@ -124,7 +123,7 @@ export async function readActionsLock(root) {
   }
   try {
     const source = await readFile(absoluteFile, "utf8");
-    return { present: true, lock: parseYamlMapping(source, ACTIONS_LOCK_PATH, "lockfile") };
+    return { present: true, lock: parseYamlMapping(source, ACTIONS_LOCK_PATH, "lockfile").value };
   } catch (error) {
     return { present: true, error: error.message };
   }
@@ -160,11 +159,7 @@ export async function repositoryWorkflowIndex(root) {
     let source;
     try {
       source = await readFile(absoluteFile, "utf8");
-      records.set(file, {
-        file,
-        source,
-        workflow: parseWorkflow(source, file),
-      });
+      records.set(file, { file, source, ...parseWorkflow(source, file) });
     } catch (error) {
       records.set(file, { file, source, error: error.message });
     }

@@ -417,6 +417,42 @@ jobs:
   );
 });
 
+test("yaml-platform-boundary keeps a valid workflow clean when a nested .yml sorts before it", async () => {
+  const workflow = `name: On Pull Request
+on: pull_request
+permissions: {}
+jobs:
+  run-checks:
+    name: Run Checks
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Run it
+        run: "true"
+`;
+  const root = await makeTempRepo({
+    ".github/workflows/a-nested/helper.yml": "key: value\n",
+    ".github/workflows/on-merge-group.yaml": workflow.replace("On Pull Request", "On Merge Group"),
+    ".github/workflows/on-pull-request.yml": workflow,
+    "action-platform-root/config.yaml": "key: value\n",
+    "action.yml": `name: Root Action
+runs:
+  using: composite
+  steps:
+    - name: Run it
+      run: "true"
+      shell: bash
+`,
+  });
+  const findings = await lintRepository({ root, vocabulary, mode: "enforcing" });
+  assert.deepEqual(
+    findings
+      .filter((item) => item.rule === "yaml-platform-boundary")
+      .map((item) => item.file)
+      .sort(),
+    [".github/workflows/a-nested/helper.yml", ".github/workflows/on-merge-group.yaml"],
+  );
+});
+
 test("vocabulary.json scrubs legacy dossier and post-merge sweep phrasing on capabilities", () => {
   const byName = new Map(vocabulary.capabilities.map((entry) => [entry.name, entry]));
   for (const name of ["explore", "research", "tidy-code", "run-mutation-tests"]) {

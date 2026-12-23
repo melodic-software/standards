@@ -5,4 +5,4 @@ rules:
   github-app:
     ignore:
       - maintenance-audit-fleet.yml:50
-      - maintenance-audit-pr-convention-pins.yml:71
+      - maintenance-audit-pr-convention-pins.yml:64

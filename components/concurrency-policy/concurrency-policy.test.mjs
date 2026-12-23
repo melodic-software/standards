@@ -508,6 +508,22 @@ test("a delegated-job-level exception waives the missing top-level block", async
   assert.deepEqual(await auditRepository({ root }), []);
 });
 
+test("an exception with an invalid workflow path names that path", async () => {
+  const root = await repository({
+    config: {
+      schemaVersion: 1,
+      exceptions: {
+        "claude-review.yml": { reason: "delegated-job-level", justification: "Job level." },
+      },
+    },
+    workflows: {},
+  });
+  await assert.rejects(
+    auditRepository({ root }),
+    /^ConfigurationError: concurrency policy\.exceptions\.claude-review\.yml must match pattern/u,
+  );
+});
+
 test("an exception on an already-conformant workflow is unconsumed drift", async () => {
   const root = await repository({
     config: {

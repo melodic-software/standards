@@ -6,8 +6,8 @@ import Ajv2020 from "ajv/dist/2020.js";
 import {
   ConfigurationError,
   isMapping,
-  jsonPointerLocation,
   parseUniqueJson,
+  validateAgainstSchema,
 } from "../policy-input.mjs";
 import { utcDay } from "./constants.mjs";
 import {
@@ -29,20 +29,6 @@ const SCHEMA_VALIDATOR = new Ajv2020({
   validateFormats: false,
 });
 const validatePolicyStructure = SCHEMA_VALIDATOR.compile(POLICY_SCHEMA);
-
-function validateStructure(value, validator, location) {
-  if (validator(value)) {
-    return;
-  }
-  const [error] = validator.errors;
-  let errorLocation = jsonPointerLocation(location, error.instancePath);
-  if (error.keyword === "additionalProperties") {
-    errorLocation += `.${error.params.additionalProperty}`;
-  } else if (error.propertyName !== undefined) {
-    errorLocation += `.${error.propertyName}`;
-  }
-  throw new ConfigurationError(`${errorLocation} ${error.message}`);
-}
 
 function validateMinimumCallerPermissions(contract, reference, callerPermissionMaps) {
   if (!contract.minimumCallerPermissions) {
@@ -72,7 +58,7 @@ function validateMinimumCallerPermissions(contract, reference, callerPermissionM
 }
 
 export function validatePolicy(value) {
-  validateStructure(value, validatePolicyStructure, "policy");
+  validateAgainstSchema(value, validatePolicyStructure, "policy");
 
   const approvedReusableWorkflowContracts = new Map();
   for (const [reference, contract] of Object.entries(value.approvedReusableWorkflowContracts)) {

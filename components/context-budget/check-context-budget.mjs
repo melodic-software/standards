@@ -91,7 +91,10 @@ export function validateConfig(config, location = "config") {
 async function listTrackedFiles(root, { useGit = true } = {}) {
   if (useGit) {
     try {
-      const stdout = execFileSync("git", ["-C", root, "ls-files", "-z"], { encoding: "utf8" });
+      const stdout = execFileSync("git", ["-C", root, "ls-files", "-z"], {
+        encoding: "utf8",
+        maxBuffer: 64 * 1024 * 1024,
+      });
       return stdout
         .split("\0")
         .filter((entry) => entry.length > 0)

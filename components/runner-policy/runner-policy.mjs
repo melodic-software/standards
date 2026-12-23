@@ -42,14 +42,13 @@ export async function auditRepository({
   const policyFile = path.relative(resolvedRoot, resolvedPolicy) || path.basename(resolvedPolicy);
   findings.push(...switchoverFindings(policy.approvedReusableWorkflowContracts, today, policyFile));
 
-  for (const { file, workflow, source, error } of workflowIndex.values()) {
-    if (source) {
-      findings.push(...pinProvenanceFindings(source, file, workflow));
-    }
+  for (const record of workflowIndex.values()) {
+    const { file, workflow, error } = record;
     if (!workflow) {
       findings.push(finding("workflow-parse", file, undefined, error));
       continue;
     }
+    findings.push(...pinProvenanceFindings(record));
     for (const [jobId, job] of Object.entries(workflow.jobs)) {
       findings.push(...auditWorkflowJob({ file, workflow, jobId, job, policy, workflowIndex }));
     }
