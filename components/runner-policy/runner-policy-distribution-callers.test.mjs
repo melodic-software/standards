@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import test from "node:test";
 
 import { parse } from "yaml";
@@ -190,6 +190,11 @@ ${secrets.length > 0 ? `    secrets:\n${block(secrets)}\n` : ""}`,
 
 const readStandards = (file) => readFile(new URL(`../../${file}`, import.meta.url), "utf8");
 const manifest = parse(await readStandards("distribution/sync-manifest.yml"));
+const runnerRoles = JSON.parse(await readStandards("components/runner-roles/runner-roles.json"));
+const ROLE_FALLBACK_BY_VARIABLE = new Map(
+  runnerRoles.roles.map(({ variable, defaultRunner }) => [variable, defaultRunner]),
+);
+const RUNNER_ROLE_EXPRESSION = /^\$\{\{ vars\.(RUNNER_ROLE_[A-Z_]+) \|\| '([^']+)' \}\}$/u;
 
 function targetsManaging(component) {
   return Object.entries(manifest.targets)
@@ -211,6 +216,35 @@ test("every synced workflow caller audits clean", async () => {
     });
     assert.deepEqual(await auditRepository({ root }), [], source);
   }
+});
+
+test("every synced caller and repository workflow aligns its runner role fallback with runner-roles.json", async () => {
+  const workflowEntries = await readdir(new URL("../../.github/workflows/", import.meta.url));
+  const files = [
+    ...WORKFLOW_CALLERS.map(({ source }) => source),
+    ...workflowEntries
+      .filter((name) => /\.ya?ml$/u.test(name))
+      .map((name) => `.github/workflows/${name}`),
+  ];
+  let checkedJobs = 0;
+  for (const file of files) {
+    const workflow = parse(await readStandards(file));
+    for (const [jobId, job] of Object.entries(workflow.jobs ?? {})) {
+      if (typeof job["runs-on"] !== "string") {
+        continue;
+      }
+      const match = RUNNER_ROLE_EXPRESSION.exec(job["runs-on"]);
+      assert.ok(match, `${file}#${jobId}: unexpected runs-on ${JSON.stringify(job["runs-on"])}`);
+      const [, variable, fallback] = match;
+      assert.equal(
+        fallback,
+        ROLE_FALLBACK_BY_VARIABLE.get(variable),
+        `${file}#${jobId}: ${variable} must fall back to ${ROLE_FALLBACK_BY_VARIABLE.get(variable)}`,
+      );
+      checkedJobs += 1;
+    }
+  }
+  assert.ok(checkedJobs > 0, "expected at least one job with a runner-role expression");
 });
 
 test("every online link-check caller is managed for exactly the repository it names", () => {

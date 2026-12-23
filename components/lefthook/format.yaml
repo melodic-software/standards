@@ -13,7 +13,7 @@ pre-commit:
         - "*.{sh,bash}"
         - "**/*.{sh,bash}"
       stage_fixed: true
-      fail_text: "shfmt could not format the file. Fix the error above, then stage the file and commit again. Not a fix: excluding the file or turning the formatter off."
+      fail_text: "shfmt did not format every file. Fix the cause above: correct the syntax at each file:line, or install the missing tool. Then stage the file and commit again. Not a fix: excluding the file or turning the formatter off."
     - name: standards-format-shell-extensionless
       tags:
         - format
@@ -26,7 +26,7 @@ pre-commit:
         - "*.*"
         - "**/*.*"
       stage_fixed: true
-      fail_text: "shfmt could not format the file. Fix the error above, then stage the file and commit again. Not a fix: excluding the file or turning the formatter off."
+      fail_text: "shfmt did not format every file. Fix the cause above: correct the syntax at each file:line, or install the missing tool. Then stage the file and commit again. Not a fix: excluding the file or turning the formatter off."
     - name: standards-format-go
       tags:
         - format
@@ -39,7 +39,7 @@ pre-commit:
         - "*.go"
         - "**/*.go"
       stage_fixed: true
-      fail_text: "Go formatting failed. Check gofmt output above."
+      fail_text: "gofmt did not format every file. Fix the cause above: correct the syntax at each file:line, or install the missing tool. Then stage the file and commit again. Not a fix: excluding the file or turning the formatter off."
     - name: standards-format-js
       tags:
         - format
@@ -55,7 +55,7 @@ pre-commit:
         - "**/packages.lock.json"
         - "**/package-lock.json"
       stage_fixed: true
-      fail_text: "Biome could not format the file. Fix the error above, then stage the file and commit again. Not a fix: excluding the file or turning the formatter off."
+      fail_text: "Biome did not format every file. Fix the cause above: correct the syntax at each file:line, correct the configuration, or install the missing tool. Then stage the file and commit again. Not a fix: excluding the file, formatWithErrors, or turning the formatter off."
     - name: standards-format-python
       tags:
         - format
@@ -68,7 +68,7 @@ pre-commit:
         - "*.{py,pyi}"
         - "**/*.{py,pyi}"
       stage_fixed: true
-      fail_text: "Python formatting failed. Check ruff format output above."
+      fail_text: "ruff format did not format every file. Fix the cause above: correct the syntax at each file:line, or install the missing tool. Then stage the file and commit again. Not a fix: excluding the file or turning the formatter off."
     - name: standards-format-markdown
       tags:
         - format
@@ -81,4 +81,4 @@ pre-commit:
         - "*.{md,markdown}"
         - "**/*.{md,markdown}"
       stage_fixed: true
-      fail_text: "Markdown lint/format findings remain. Fix the violations reported above."
+      fail_text: "Correct the Markdown at each file:line above, which markdownlint could not repair, or install the missing tool. Then stage the file and commit again. https://github.com/DavidAnson/markdownlint/blob/main/doc/Rules.md explains each rule. Not a fix: a markdownlint-disable comment without a true reason, or turning the rule off."

@@ -146,11 +146,7 @@ checks_push_ranges() {
     head="$(checks_remote_head "$remote")"
     base=""
     [[ -z "$head" ]] || base="$(git merge-base "$lsha" "$head" 2>/dev/null || true)"
-    if [[ -z "$base" ]]; then
-      printf 'NOTICE: no default branch found for %s, so %s was not checked.\n' "$remote" "$lref" >&2
-      continue
-    fi
-    printf '%s %s\n' "$base" "$lsha"
+    printf '%s %s\n' "${base:-$CHECKS_EMPTY_TREE}" "$lsha"
   done
   ((seen)) && return 0
   base="$(git rev-parse --verify --quiet '@{upstream}' 2>/dev/null || true)"

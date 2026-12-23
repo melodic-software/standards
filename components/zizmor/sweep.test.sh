@@ -15,7 +15,7 @@ fi
 version_output="$(zizmor --version)"
 require_min_version zizmor "${version_output##* }" 1.29.0
 
-scratch="$(mktemp -d)"
+scratch="$(mktemp -d)" || exit 2
 trap 'rm -rf -- "$scratch"' EXIT
 checkout() { mkdir -p "$scratch/$1/.github/workflows" && cp "${@:2}" "$scratch/$1/.github/workflows/"; }
 checkout clean "$fixtures/good/first-party-float.yml" "$fixtures/sweep/other-finding.yml"

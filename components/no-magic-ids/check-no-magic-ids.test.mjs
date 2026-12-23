@@ -4,14 +4,88 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
+import trustedActors from "../trusted-actors/trusted-actors.json" with { type: "json" };
 import { parseArguments, scanRepository, scanText } from "./check-no-magic-ids.mjs";
 
-test("bare 7+ digit numeric IDs are flagged with root-cause guidance", () => {
-  const findings = scanText('const actorId = "153232337";\n', "src/gate.mjs");
-  assert.equal(findings.length, 1);
-  assert.equal(findings[0].rule, "no-magic-id");
-  assert.equal(findings[0].value, "153232337");
-  assert.match(findings[0].message, /components\/trusted-actors/);
+const FIELD_ID = "48484079";
+const [TRUSTED_ACTOR] = trustedActors.actors;
+
+test("an unnamed ID passes once it is named as the message says, in every scanned language", () => {
+  const cases = [
+    ["gate.mjs", `setField(${FIELD_ID});`, `const STATUS_FIELD_ID = ${FIELD_ID};`],
+    ["gate.ts", `setField("${FIELD_ID}");`, `export const statusFieldId: string = "${FIELD_ID}";`],
+    ["gate.py", `    set_field(${FIELD_ID})`, `STATUS_FIELD_ID = ${FIELD_ID}  # Work status`],
+    ["gate.sh", `set_field ${FIELD_ID}`, `readonly STATUS_FIELD_ID=${FIELD_ID}`],
+    ["gate.ps1", `Set-Field ${FIELD_ID}`, `$StatusFieldId = ${FIELD_ID}`],
+    ["gate.ts", `setField(${FIELD_ID});`, `export const STATUS_FIELD_ID = ${FIELD_ID} as const;`],
+    ["gate.sh", `set_field ${FIELD_ID}`, `declare -r STATUS_FIELD_ID=${FIELD_ID}`],
+    ["gate.ps1", `Set-Field ${FIELD_ID}`, `[long]$StatusFieldId = ${FIELD_ID}`],
+    ["gate.go", `\tsetField(${FIELD_ID})`, `const statusFieldID int64 = ${FIELD_ID}`],
+    [
+      "gate.go",
+      `\tsetField(${FIELD_ID})`,
+      `const (\n\tfirst = 1\n\n\tstatusFieldID = ${FIELD_ID} // Work status\n)`,
+    ],
+    [
+      "Gate.cs",
+      `    SetField("${FIELD_ID}");`,
+      `    internal const string StatusFieldId = "${FIELD_ID}";`,
+    ],
+    ["gate.yaml", `fields: [${FIELD_ID}]`, `  statusFieldId: ${FIELD_ID} # Work status`],
+  ];
+  for (const [file, planted, named] of cases) {
+    const [finding, ...others] = scanText(planted, file);
+    assert.deepEqual(others, []);
+    assert.equal(finding.rule, "no-magic-id");
+    assert.equal(finding.value, FIELD_ID);
+    assert.match(
+      finding.message,
+      /Fix: on its own line, assign only this number to a top-level constant \(in C#, a const member\) or a YAML key whose name ends in _ID or Id/u,
+    );
+    assert.deepEqual(scanText(named, file), [], named);
+  }
+});
+
+test("only a declaration that names the ID and holds nothing else is accepted", () => {
+  const flagged = [
+    ["gate.mjs", `const statusField = ${FIELD_ID};`],
+    ["gate.mjs", `const ID = ${FIELD_ID};`],
+    ["gate.mjs", `const GRID = ${FIELD_ID};`],
+    ["gate.mjs", `  const STATUS_FIELD_ID = ${FIELD_ID};`],
+    ["gate.mjs", `let STATUS_FIELD_ID = ${FIELD_ID};`],
+    ["gate.mjs", `const STATUS_FIELD_ID = [${FIELD_ID}];`],
+    ["gate.mjs", `const STATUS_FIELD_ID = isTest ? 0 : ${FIELD_ID};`],
+    ["gate.mjs", `const STATUS_FIELD_ID = ${FIELD_ID}; setField(${FIELD_ID});`],
+    ["gate.mjs", `statusFieldId: ${FIELD_ID}`],
+    ["gate.go", `\tstatusFieldID = ${FIELD_ID}`],
+    ["gate.go", `const (\n\tfirst = 1\n)\n\nfunc set() {\n\tstatusFieldID = ${FIELD_ID}\n}`],
+    ["gate.go", `const (\n\tstatusField = ${FIELD_ID}\n)`],
+    ["Gate.cs", `StatusFieldId = ${FIELD_ID};`],
+    ["gate.yaml", `statusField: ${FIELD_ID}`],
+    ["gate.yaml", `statusFieldId: [${FIELD_ID}]`],
+  ];
+  for (const [file, line] of flagged) {
+    assert.notDeepEqual(scanText(line, file), [], line);
+  }
+});
+
+test("a trusted account ID must be read from its list or taken as an input, not named again", () => {
+  for (const line of [
+    `if (actor.id === ${TRUSTED_ACTOR.id}) approve();`,
+    `const TRUSTED_ACTOR_ID = ${TRUSTED_ACTOR.id};`,
+  ]) {
+    const [finding, ...others] = scanText(line, "src/gate.mjs");
+    assert.deepEqual(others, []);
+    assert.match(
+      finding.message,
+      /trusted-actors\.json .* Fix: read it from that file at run time, or take it as an input\./u,
+    );
+    assert.doesNotMatch(finding.message, /magic-id: allow/u);
+  }
+  const fixed = `if (trustedActors.actors.some(({ id }) => id === actor.id)) approve();
+if (actor.id === process.env.REVIEWER_ID) approve();
+`;
+  assert.deepEqual(scanText(fixed, "src/gate.mjs"), []);
 });
 
 test("hex SHAs, URLs, compact dates, round powers of ten, and comments are ignored", () => {
@@ -25,6 +99,13 @@ const maxBytes = 10000000;
 });
 
 test("justified magic-id allow comment exempts the line while empty reason does not", () => {
+  const ceiling = "const ceiling = 999999999;";
+  const [{ message }] = scanText(ceiling, "src/retry.mjs");
+  const comment = /Only for a number that is not an ID, write "([^"]+)"/u.exec(message)[1];
+  const reasoned = comment.replace("<reason>", "largest wait in seconds");
+  assert.deepEqual(scanText(`// ${reasoned}\n${ceiling}`, "src/retry.mjs"), []);
+  assert.deepEqual(scanText(`${ceiling} // ${reasoned}`, "src/retry.mjs"), []);
+
   const allowed = `// magic-id: allow GitHub App sender ID from org caller contract
 const sender = "288071998";
 `;
@@ -44,7 +125,17 @@ test("forbidLiterals flags consumer-specific org or repo lock-in", () => {
   );
   assert.equal(findings.length, 2);
   assert.equal(findings[0].rule, "no-forbidden-literal");
-  assert.match(findings[0].message, /shareable-artifact-design\.md/);
+  assert.match(
+    findings[0].message,
+    /Fix: take the value as an input, or read it from the consumer's configuration\.$/u,
+  );
+  const fixed = "const target = process.env.INPUT_REPOSITORY ?? config.repository;\n";
+  assert.deepEqual(
+    scanText(fixed, "packages/core/src/index.mjs", {
+      forbidLiterals: ["melodic-software", "claude-code-plugins"],
+    }),
+    [],
+  );
 });
 
 test("scanRepository skips fixtures, tests, and canonical domain-values registries by default", async () => {

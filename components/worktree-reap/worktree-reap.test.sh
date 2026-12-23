@@ -9,7 +9,7 @@ make_lock_reason() {
     _ "$SCRIPT_DIR/lib/worktree-facts.sh" "$1" | sed 's/since [^;]*/since 2020-01-01T00:00:00Z/'
 }
 
-IFS=$'\t' read -r REPO ORIGIN <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO ORIGIN < <(mkrepo_with_origin) || exit 2
 printf '*.env\n' >"$REPO/.gitignore"
 printf '*.env' >"$REPO/.worktreeinclude"
 git -C "$REPO" add .gitignore .worktreeinclude
@@ -57,7 +57,7 @@ git -C "$REPO" worktree add -q --no-track -b feat/reasonless "$ROOT1/wt-reasonle
 touch -d "@$OLD_TS" "$ROOT1/wt-reasonless/.git"
 git -C "$REPO" worktree lock "$ROOT1/wt-reasonless"
 
-IFS=$'\t' read -r REPO2 _ORIGIN2 <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO2 _ORIGIN2 < <(mkrepo_with_origin) || exit 2
 git -C "$REPO2" worktree add -q --no-track -b feat/chez-landed "$ROOT2/wt-chez" origin/main >/dev/null 2>&1
 touch -d "@$OLD_TS" "$ROOT2/wt-chez/.git"
 
@@ -179,7 +179,7 @@ assert_contains "live reap reports 4 removed worktrees" "$OUT_LIVE" "removed 4 w
 assert_eq "live reap: 1 batch call + 3 survivor pre-unlock re-checks = 4 calls (not 2*4=8)" \
   "4" "$(wc -l <"$STALE_LOG" | tr -d ' ')"
 
-IFS=$'\t' read -r REPO_DOWN _ORIGIN_DOWN <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO_DOWN _ORIGIN_DOWN < <(mkrepo_with_origin) || exit 2
 mkdir -p "$REPO_DOWN/docs/conventions"
 printf '## Workspace environment\n- down: docker compose down\n' >"$REPO_DOWN/docs/conventions/workspace-environment.md"
 git -C "$REPO_DOWN" add docs/conventions/workspace-environment.md
@@ -201,7 +201,7 @@ RUN_DOWN="$(latest_run)"
 assert_contains "workspace-down skips the repo" "$OUT_DOWN" "workspace-down=1"
 assert_dir_exists "workspace-down leaves worktree untouched" "$ROOT_DOWN/wt-down"
 
-IFS=$'\t' read -r REPO_PROC _ORIGIN_PROC <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO_PROC _ORIGIN_PROC < <(mkrepo_with_origin) || exit 2
 ROOT_PROC="$TEST_TMPDIR/root-proc"
 mkdir -p "$ROOT_PROC"
 git -C "$REPO_PROC" worktree add -q --no-track -b feat/proc-wt "$ROOT_PROC/wt-held" origin/main >/dev/null 2>&1
@@ -245,7 +245,7 @@ assert_exit "malformed in-use report refuses reap with exit 3" 3 "$?"
 assert_contains "malformed in-use report explains unreadable JSON" "$OUT_BAD_RPT" "unreadable"
 assert_dir_exists "worktree survives malformed in-use report" "$ROOT_PROC/wt-held"
 
-IFS=$'\t' read -r REPO_ROLL _ORIGIN_ROLL <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO_ROLL _ORIGIN_ROLL < <(mkrepo_with_origin) || exit 2
 ROOT_ROLL="$TEST_TMPDIR/root-roll"
 mkdir -p "$ROOT_ROLL"
 git -C "$REPO_ROLL" worktree add -q --no-track -b feat/roll "$ROOT_ROLL/wt-roll" origin/main >/dev/null 2>&1
@@ -382,8 +382,8 @@ for path in "$DEFAULT_LOG" "$DEFAULT_LOG.1" "$DEFAULT_LOG.lock"; do
   done
 done
 
-IFS=$'\t' read -r REPO_RL1 _ORIGIN_RL1 <<<"$(mkrepo_with_origin)"
-IFS=$'\t' read -r REPO_RL2 _ORIGIN_RL2 <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO_RL1 _ORIGIN_RL1 < <(mkrepo_with_origin) || exit 2
+IFS=$'\t' read -r REPO_RL2 _ORIGIN_RL2 < <(mkrepo_with_origin) || exit 2
 ROOT_RL="$TEST_TMPDIR/root-rl"
 mkdir -p "$ROOT_RL"
 git -C "$REPO_RL1" worktree add -q --no-track -b feat/rl1 "$ROOT_RL/wt-rl1" origin/main >/dev/null 2>&1
@@ -415,7 +415,7 @@ assert_contains "rate limit triggers backoff message" "$OUT_RL" "rate limit; the
 assert_contains "rate limit total counts 1 gh call" "$OUT_RL" "gh calls 1;"
 assert_eq "rate limit stops second repo from calling gh" "1" "$(wc -l <"$RL_GH_LOG" | tr -d ' ')"
 
-IFS=$'\t' read -r REPO_CARRY _ORIGIN_CARRY <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO_CARRY _ORIGIN_CARRY < <(mkrepo_with_origin) || exit 2
 ROOT_CARRY="$TEST_TMPDIR/root-carry"
 mkdir -p "$ROOT_CARRY"
 git -C "$REPO_CARRY" worktree add -q --no-track -b feat/carry-dir "$ROOT_CARRY/wt-carry-dir" origin/main >/dev/null 2>&1
@@ -441,7 +441,7 @@ assert_eq "record: workspace-down records the repo's worktree" "keep workspace-d
 assert_eq "record: a failed remove records its outcome" "remove landed remove-failed" "$(row "$RUN_ROLL" /wt-roll)"
 assert_eq "record: the run line closes the file" "run" "$(tail -n 1 "$RUN_DRY" | jq -r .type)"
 
-IFS=$'\t' read -r REPO_FF _ORIGIN_FF <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO_FF _ORIGIN_FF < <(mkrepo_with_origin) || exit 2
 ROOT_FF="$TEST_TMPDIR/root-ff"
 mkdir -p "$ROOT_FF"
 git -C "$REPO_FF" worktree add -q --no-track -b feat/ff "$ROOT_FF/wt-ff" origin/main >/dev/null 2>&1
@@ -449,7 +449,7 @@ git -C "$REPO_FF" remote set-url origin "$TEST_TMPDIR/no-such-origin"
 RUN_FF="$(run_reap --root "$ROOT_FF")"
 assert_eq "record: a failed fetch records the repo's worktree" "keep fetch-failed kept" "$(row "$RUN_FF" /wt-ff)"
 
-IFS=$'\t' read -r REPO_MISS _ORIGIN_MISS <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO_MISS _ORIGIN_MISS < <(mkrepo_with_origin) || exit 2
 ROOT_MISS="$TEST_TMPDIR/root-miss"
 mkdir -p "$ROOT_MISS"
 git -C "$REPO_MISS" worktree add -q --no-track -b feat/miss "$ROOT_MISS/wt-miss" origin/main >/dev/null 2>&1
@@ -458,7 +458,7 @@ rm -rf "${ROOT_MISS:?}/wt-miss"
 RUN_MISS="$(run_reap --root "$ROOT_MISS" --dry-run)"
 assert_eq "record: a missing directory is keep missing" "keep missing kept" "$(row "$RUN_MISS" /wt-miss)"
 
-IFS=$'\t' read -r REPO_ST _ORIGIN_ST <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO_ST _ORIGIN_ST < <(mkrepo_with_origin) || exit 2
 ROOT_ST="$TEST_TMPDIR/root-st"
 mkdir -p "$ROOT_ST"
 git -C "$REPO_ST" worktree add -q --no-track -b feat/st "$ROOT_ST/wt-st" origin/main >/dev/null 2>&1
@@ -481,7 +481,7 @@ EOF
 RUN_WEIRD="$(WORKTREE_REAP_SCRIPTS="$WEIRD_SCRIPTS" run_reap --root "$ROOT_ST" --dry-run)"
 assert_eq "record: a fact value no case names is keep unknown" "keep unknown kept" "$(row "$RUN_WEIRD" /wt-st)"
 
-IFS=$'\t' read -r REPO_OK _ORIGIN_OK <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO_OK _ORIGIN_OK < <(mkrepo_with_origin) || exit 2
 ROOT_OK="$TEST_TMPDIR/root-ok"
 mkdir -p "$ROOT_OK"
 git -C "$REPO_OK" worktree add -q -b feat/ok "$ROOT_OK/wt-ok" origin/main >/dev/null 2>&1
@@ -577,7 +577,7 @@ assert_contains "report: prints the phase times" "$REPORT_WORK" "phases: fetch="
 
 landed_root() {
   local root="$TEST_TMPDIR/$1" repo
-  IFS=$'\t' read -r repo _ <<<"$(mkrepo_with_origin)"
+  IFS=$'\t' read -r repo _ < <(mkrepo_with_origin) || exit 2
   mkdir -p "$root"
   git -C "$repo" worktree add -q --no-track -b "feat/$1" "$root/wt" origin/main >/dev/null 2>&1
   touch -d "@$OLD_TS" "$root/wt/.git"
@@ -789,13 +789,15 @@ assert_exit "a reap without its lib/ directory beside it refuses with exit 2" 2 
 assert_contains "the refusal names the first missing library" "$LONE_ERR" "lib/worktree-verdicts.sh not found"
 assert_dir_exists "the refused reap leaves the held worktree" "$ROOT_PROC/wt-held"
 mkdir -p "$TEST_TMPDIR/lone-reap/lib"
-for f in "$SCRIPT_DIR"/lib/*.sh; do [[ "$f" == *.test.sh ]] || cp -p "$f" "$TEST_TMPDIR/lone-reap/lib/"; done
-rm -f "$TEST_TMPDIR/lone-reap/lib/worktree-holders.sh"
-LONE_ERR="$(reap_env env WORKTREE_REAP_SCRIPTS="$SCRIPT_DIR" WORKTREE_REAP_PROC_ROOT="$PROC_HELD" \
-  bash "$TEST_TMPDIR/lone-reap/worktree-reap.sh" --root "$ROOT_PROC" --no-log --no-pr-proof 2>&1 >/dev/null)"
-assert_exit "a reap without lib/worktree-holders.sh beside it refuses with exit 2" 2 "$?"
-assert_contains "the refusal names the missing holder library" "$LONE_ERR" "lib/worktree-holders.sh not found"
-assert_dir_exists "the reap refused for its holder library leaves the held worktree" "$ROOT_PROC/wt-held"
+for missing in worktree-holders.sh worktree-live-targets.pl; do
+  for f in "$SCRIPT_DIR"/lib/*.{sh,pl}; do [[ "$f" == *.test.sh ]] || cp -p "$f" "$TEST_TMPDIR/lone-reap/lib/"; done
+  rm -f "$TEST_TMPDIR/lone-reap/lib/$missing"
+  LONE_ERR="$(reap_env env WORKTREE_REAP_SCRIPTS="$SCRIPT_DIR" WORKTREE_REAP_PROC_ROOT="$PROC_HELD" \
+    bash "$TEST_TMPDIR/lone-reap/worktree-reap.sh" --root "$ROOT_PROC" --no-log --no-pr-proof 2>&1 >/dev/null)"
+  assert_exit "a reap without lib/$missing beside it refuses with exit 2" 2 "$?"
+  assert_contains "the refusal names the missing $missing" "$LONE_ERR" "lib/$missing not found"
+  assert_dir_exists "the reap refused for $missing leaves the held worktree" "$ROOT_PROC/wt-held"
+done
 
 PS_PATH=""
 $is_windows && PS_PATH=":$(dirname "$(command -v powershell.exe)")"
@@ -940,7 +942,7 @@ for a in "\$@"; do [[ "\$a" == */wt-? ]] && printf '%s\n' "\${a##*/}" >>"$LW_LOG
 exec bash "$SCRIPT_DIR/landed-work.sh" "\$@"
 EOF
 : >"$LW_LOG"
-IFS=$'\t' read -r REPO_CACHE _ORIGIN_CACHE <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO_CACHE _ORIGIN_CACHE < <(mkrepo_with_origin) || exit 2
 ROOT_CACHE="$TEST_TMPDIR/root-cache"
 mkdir -p "$ROOT_CACHE"
 for n in a b c; do

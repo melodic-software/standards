@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2034 # callers read WT_AGE_REFLOG, WT_AGE_COMMIT, WT_AGE_FILE, WT_AGE_EPOCH
 
-worktree_reflog_head_epoch() {
-  local gitdir="$1" log_file line ts=""
-  log_file="$gitdir/logs/HEAD"
+worktree_reflog_epoch() {
+  local log_file="$1" line ts=""
   [[ -f "$log_file" && -r "$log_file" && -s "$log_file" ]] || return 1
   line="$(awk 'NF { last = $0 } END { print last }' "$log_file" 2>/dev/null)" || return 1
   [[ -n "$line" ]] || return 1
@@ -13,6 +12,10 @@ worktree_reflog_head_epoch() {
   fi
   [[ "$ts" =~ ^[0-9]+$ ]] || return 1
   printf '%s' "$ts"
+}
+
+worktree_reflog_head_epoch() {
+  worktree_reflog_epoch "$1/logs/HEAD"
 }
 
 worktree_commit_epoch() {
@@ -56,6 +59,11 @@ worktree_newest_file_epoch() {
   ts="${ts%$'\r'}"
   [[ "$ts" =~ ^[0-9]+$ ]] || return 1
   printf '%s' "$ts"
+}
+
+worktree_mtime_epoch() {
+  # portability-ok: GNU stat first, BSD stat -f fallback
+  stat -c %Y -- "$1" 2>/dev/null || stat -f %m -- "$1" 2>/dev/null
 }
 
 worktree_gitdir_for_path() {
@@ -114,12 +122,16 @@ worktree_last_touch_epoch() {
     fi
   done
   if [[ -z "$max_ts" && -e "$path" ]]; then
-    # portability-ok: GNU stat first, BSD stat -f fallback
-    max_ts="$(stat -c %Y -- "$path" 2>/dev/null || stat -f %m -- "$path" 2>/dev/null)" || max_ts=""
+    max_ts="$(worktree_mtime_epoch "$path")" || max_ts=""
   fi
   [[ "$max_ts" =~ ^[0-9]+$ ]] || return 1
   WT_AGE_EPOCH="$max_ts"
   printf '%s' "$max_ts"
+}
+
+worktree_epoch_is_stale() {
+  local epoch="$1" now="$2" days="$3"
+  [[ "$epoch" =~ ^[0-9]+$ ]] && ((now >= epoch && (now - epoch) / 86400 >= days))
 }
 
 worktree_age_days() {
@@ -140,7 +152,7 @@ worktree_is_stale_aged() {
   fi
   cutoff=$((now - stale_days * 86400))
   last_touch="$(worktree_last_touch_epoch "$path" "" "$cutoff" "$known_ct" 2>/dev/null)" || last_touch=""
-  if [[ "$last_touch" =~ ^[0-9]+$ ]] && ((now >= last_touch && (now - last_touch) / 86400 >= stale_days)); then
+  if worktree_epoch_is_stale "$last_touch" "$now" "$stale_days"; then
     printf 'yes'
   else
     printf 'no'

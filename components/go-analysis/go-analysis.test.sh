@@ -68,7 +68,7 @@ bad_suppression_blanket="$root/components/go-analysis/fixtures/bad/suppression-b
 bad_suppression_reason="$root/components/go-analysis/fixtures/bad/suppression-reason"
 bad_suppression_unused="$root/components/go-analysis/fixtures/bad/suppression-unused"
 
-tmp="$(mktemp -d)"
+tmp="$(mktemp -d)" || exit 2
 trap 'rm -rf "$tmp"' EXIT
 cp "$bad_format_src" "$tmp/violations.go"
 bad_format="$tmp/violations.go"

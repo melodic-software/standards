@@ -19,16 +19,8 @@ held_check() {
   HELD_LIST["$1"]=""
   [[ "$rc" == 1 ]] && HELD_LIST["$1"]="$out"
   aged=no
-  [[ "$rc" == 1 && -n "$newest" ]] && (((now - newest) / 86400 >= release_days)) && aged=yes
-  if [[ -n "${FACT["$1|held_files_rc"]+x}" ]]; then
-    FACT["$1|held_files_rc"]="$rc"
-    FACT["$1|aged"]="$aged"
-    set_fact "$1" worktree-held-files recheck_rc "$rc"
-  else
-    set_fact "$1" worktree-held-files held_files_rc "$rc"
-    [[ "$rc" == 1 && -n "$newest" ]] && set_fact "$1" worktree-held-files held_age_days "$(((now - newest) / 86400))"
-    set_fact "$1" worktree-held-files aged "$aged"
-  fi
+  worktree_held_files_aged "$rc" "$newest" "$now" "$release_days" && aged=yes
+  worktree_apply_held_facts "$1" "$rc" "$newest" "$aged"
   case "$rc" in
     0) ;;
     1) DETAIL["$1"]="$(printf '%s\n' "$out" | grep -c .) held file(s), first ${out%%$'\n'*}" ;;
@@ -64,27 +56,19 @@ carried_recheck() {
   fi
 }
 
-removal_guard() {
-  worktree_removal_guard "$@"
-}
-
 remove_if_unchanged() {
-  local head="$1" rec_slug="$2" pre_fp="${3:-}" force_flag=no cur_touch=""
-  [[ "$verdict" == "remove aged-force" ]] && force_flag=yes
+  local head="$1" rec_slug="$2" pre_fp="${3:-}" cur_touch=""
   if ! worktree_claim_guard "$repo"; then
     emit_record "$path" "$repo" "$branch" "$head" keep claim-busy kept
     return 1
   fi
-  if [[ "$branch" != "(detached)" && "$branch" != "-" ]] &&
-    [[ "${FACT["$path|stale_aged"]:-no}" != yes ||
-      (("${FACT["$path|risk"]:-}" == landed || "${FACT["$path|risk"]:-}" == ok) &&
-      "${FACT["$path|inprogress"]:-none}" == none && "${FACT["$path|changes"]:-0000}" == 0000) ]]; then
+  if ! worktree_skip_guard_checks "$path" "$branch"; then
     held_check "$path"
     carried_recheck "$path"
   fi
   decide "$path" 1
   if [[ "$DECISION" != "$verdict" ]]; then
-    emit_record "$path" "$repo" "$branch" "$head" "${DECISION%% *}" "${DECISION#* }" kept
+    emit_kept "$path" "$repo" "$branch" "$head"
     return 1
   fi
   if [[ "${cand_locked[$path]:-no}" == yes ]] &&
@@ -93,7 +77,7 @@ remove_if_unchanged() {
     emit_record "$path" "$repo" "$branch" "$head" keep lock-went-live kept
     return 1
   fi
-  if ! removal_guard "$path" "$branch" "$head"; then
+  if ! worktree_removal_guard "$path" "$branch" "$head"; then
     emit_record "$path" "$repo" "$branch" "$head" keep "$guard_reason" kept
     return 1
   fi
@@ -131,11 +115,9 @@ remove_if_unchanged() {
   fi
 
   local rm_rc=0
-  if [[ "$force_flag" == yes ]]; then
-    git -C "$repo" worktree remove --force "$gone_path" || rm_rc=$?
-  else
-    git -C "$repo" worktree remove "$gone_path" || rm_rc=$?
-  fi
+  local -a rm_cmd=(git -C "$repo" worktree remove)
+  [[ "$verdict" == "remove aged-force" ]] && rm_cmd+=(--force)
+  "${rm_cmd[@]}" "$gone_path" || rm_rc=$?
   if ((rm_rc != 0)); then
     [[ "$gone_path" != "$path" ]] && git -C "$repo" worktree move "$gone_path" "$path" && gone_path="$path"
     relock "$path" "$gone_path"

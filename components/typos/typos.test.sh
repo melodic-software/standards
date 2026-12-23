@@ -3,6 +3,8 @@ set -uo pipefail
 root="$(git rev-parse --show-toplevel)"
 # shellcheck source=harness/shell/lib.sh
 source "$root/harness/shell/lib.sh"
+# shellcheck source=components/lefthook/lib/stated-fix-helpers.sh
+source "$root/components/lefthook/lib/stated-fix-helpers.sh"
 
 cd "$root" || exit 1
 config='_typos.toml'
@@ -32,8 +34,9 @@ assert_exit 'scansion lower fixture exits 2' 2 "$rc"
 assert_contains 'scansion lower still corrected' "$lower_out" 'should be'
 assert_contains 'scansion lower names the fixture token' "$lower_out" "$lower_token"
 
-work="$(mktemp -d)"
+work="$(mktemp -d)" || exit 2
 trap 'rm -rf -- "$work"' EXIT
+export GIT_CONFIG_GLOBAL="$work/gitconfig" GIT_CONFIG_NOSYSTEM=1
 parent_config="$work/parent.toml"
 sed '/^DUM = "DUM"$/d' "$config" >"$parent_config"
 typos --isolated --config "$parent_config" components/typos/fixtures/good/Scansion.txt >/dev/null 2>&1
@@ -64,5 +67,32 @@ printf '/[Uu]ser[Ss]ettings/\n' >"$work/unity.gitignore"
 typos --isolated --config "$config" "$work/unity.gitignore" >/dev/null 2>&1
 rc=$?
 assert_exit 'a word with case classes in an ignore pattern exits 0' 0 "$rc"
+
+check_stated_fix() {
+  local job=standards-typos text table entry identifier misspelled="te""h" corrected="gr""ey"
+  text="$(stated_text standards-typos)"
+  new_hook_consumer "$work"
+
+  assert_contains "$job says to correct the spelling" "$text" 'Correct the spelling at each place above (a file name counts too), or install the missing tool.'
+  printf '%s cat\n' "$misspelled" >"$consumer/notes.txt"
+  expect_job_fails 'a misspelled word' 'notes.txt:1:1' "$job" notes.txt
+  printf 'the cat\n' >"$consumer/notes.txt"
+  expect_stated_fix_passes 'the right spelling' "$job" notes.txt
+  mv "$consumer/notes.txt" "$consumer/$misspelled.txt"
+  expect_job_fails 'a misspelled file name' "$misspelled.txt" "$job" "$misspelled.txt"
+  mv "$consumer/$misspelled.txt" "$consumer/the.txt"
+  expect_stated_fix_passes 'the right file name' "$job" the.txt
+
+  table="$(sed -n 's/.* under \(\[[^]]*\]\) as .*/\1/p' <<<"$text")"
+  entry="$(sed -n "s/.*\] as \(identifier = 'identifier'\)\..*/\1/p" <<<"$text")"
+  printf '%s %sBox %s_box %s-box %s\n' "$misspelled" "$misspelled" "$misspelled" "$misspelled" "$corrected" >"$consumer/names.txt"
+  expect_job_fails 'the names of a repository' 'names.txt:1:1' "$job" names.txt
+  printf '%s\n' "$table" >"$consumer/_typos.toml"
+  for identifier in "$misspelled" "${misspelled}Box" "${misspelled}_box" "$corrected"; do
+    printf '%s\n' "${entry//identifier/$identifier}" >>"$consumer/_typos.toml"
+  done
+  expect_stated_fix_passes "each identifier under $table" "$job" names.txt
+}
+check_stated_fix
 
 [[ $FAILED -eq 0 ]] || exit 1

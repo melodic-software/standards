@@ -11,7 +11,8 @@ The org commit-subject convention, as one file:
   a local commit whose subject does not match `subject_pattern` is rejected.
 - The guardrails Claude Code guard and the source-control plugin's drafting, where
   `docs/conventions/source-control.yaml` sets `standards_repository: melodic-software/standards`.
-  They read a local checkout: `STANDARDS_DIR`, or the one Lefthook keeps in the clone.
+  They read a local checkout: for this repository `STANDARDS_DIR`, or else the one Lefthook keeps
+  in the clone.
 
 The CI pull-request title gate (the ci-workflows `check-contract` action) takes
 its types from this file, read from `main` of this repository at run time.
