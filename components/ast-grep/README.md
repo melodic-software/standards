@@ -30,7 +30,7 @@ ast-grep scan --config components/ast-grep/sgconfig.yaml
 
 ## Admission evidence
 
-- **Live consumer:** `melodic-software/standards` (`npm run test:ast-grep`) and the `ci-workflows` `check-static-analysis` action that `run-checks.yml` runs.
+- **Live consumer:** `melodic-software/standards` (`npm run test:ast-grep`), the `ci-workflows` `check-static-analysis` action that `run-checks.yml` runs, and the [`standards-ast-grep` hook](../lefthook/README.md#same-verdict-as-ci).
 - **Owner and outcome:** Owned by `melodic-software/standards`. Enforces idiomatic boolean conditions without redundant `=== true` / `=== false` / `!== true` / `!== false` noise, and puts the positive case of a condition first. Rollback removes `components/ast-grep/`.
 - **Delivery boundary:** Config and rules live in `standards`; workflow invocation lives in `ci-workflows`.
 - **Alternatives and overlap:** `components/biome/biome.json` enforces `style/noNegationElse` and `suspicious/noDoubleEquals` for JS/TS but has no built-in rule for strict boolean literal equality/inequality. Ruff, golangci-lint, the Roslyn analyzers and ShellCheck have no rule for a negated condition with an else branch. `ast-grep` fills both gaps without custom plugins.

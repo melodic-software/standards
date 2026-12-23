@@ -1,0 +1,151 @@
+#!/usr/bin/env bash
+set -uo pipefail
+root="$(git rev-parse --show-toplevel)"
+# shellcheck source=harness/shell/lib.sh
+source "$root/harness/shell/lib.sh"
+# shellcheck source=components/lefthook/lib/stated-fix-helpers.sh
+source "$root/components/lefthook/lib/stated-fix-helpers.sh"
+
+for tool in ast-grep jq lefthook node yamllint; do
+  command -v "$tool" >/dev/null 2>&1 || skip_suite "$tool not installed"
+done
+
+work="$(mktemp -d)" || exit 2
+trap 'rm -rf "$work"' EXIT
+export GIT_CONFIG_GLOBAL="$work/gitconfig" GIT_CONFIG_NOSYSTEM=1
+new_hook_consumer "$work"
+
+write_settings() {
+  printf '{ "checks": %s }\n' "$1" >"$consumer/automation.json"
+}
+
+check_yamllint() {
+  local job=standards-yamllint text value
+  text="$(stated_text standards-yamllint)"
+  assert_contains "$job says to quote" "$text" \
+    "contains ': ' or starts with a character such as [, {, *, &, @ or % needs quotes"
+  for value in 'read: this' '[draft' '{draft' '*draft' '&draft *' '@owner' '%d'; do
+    printf 'title: %s\n' "$value" >"$consumer/config.yml"
+    expect_job_fails "the bare value $value" 'config.yml:' "$job" config.yml
+    printf 'title: "%s"\n' "$value" >"$consumer/config.yml"
+    expect_stated_fix_passes "the quoted value $value" "$job" config.yml
+  done
+  printf 'steps:\n  - one\n - two\n' >"$consumer/config.yml"
+  expect_job_fails 'a wrong indent' 'config.yml:3:2: [error] syntax error' "$job" config.yml
+  printf 'steps:\n  - one\n  - two\n' >"$consumer/config.yml"
+  expect_stated_fix_passes 'the right indent' "$job" config.yml
+
+  printf 'one: 1\none: 2\n' >"$consumer/config.yml"
+  expect_job_fails 'a duplicate key, which is valid syntax' 'config.yml:2:1: [error] duplication of key "one"' "$job" config.yml
+  printf 'one: yes\n' >"$consumer/config.yml"
+  expect_job_fails 'a finding of level warning, which CI counts too' 'config.yml:1:6: [warning]' "$job" config.yml
+  printf 'extends: default\nrules:\n  truthy: disable\n' >"$consumer/.yamllint.yaml"
+  expect_job_fails 'a rule that the repository switched off in its own file' 'config.yml:1:6: [warning]' "$job" config.yml
+  rm "$consumer/.yamllint.yaml"
+  printf 'one: true\n' >"$consumer/config.yml"
+  expect_stated_fix_passes 'true instead of yes' "$job" config.yml
+
+  assert_contains "$job says where a template is excluded" "$text" \
+    'add its glob and the reason to checks.staticAnalysis.tools.yamllint.exclude in automation.json'
+  mkdir -p "$consumer/deep/folder" "$consumer/fixtures"
+  printf '{{ if .work -}}\none: 1\n{{ end -}}\n' |
+    tee "$consumer/deep/folder/modify_a b.yml" >"$consumer/fixtures/broken.yml"
+  expect_job_fails 'a template' 'deep/folder/modify_a b.yml:' "$job" config.yml 'deep/folder/modify_a b.yml'
+  write_settings '{ "staticAnalysis": { "tools": { "yamllint": { "exclude": [
+    { "glob": "**/modify_*.yml", "reason": "a template" }] } } } }'
+  expect_stated_fix_passes 'an excluded template' "$job" config.yml 'deep/folder/modify_a b.yml'
+  expect_stated_fix_passes 'only excluded files' "$job" 'deep/folder/modify_a b.yml'
+  expect_stated_fix_passes 'a folder that CI leaves out' "$job" fixtures/broken.yml
+  write_settings '{}'
+}
+check_yamllint
+
+check_ast_grep() {
+  local job=standards-ast-grep
+  assert_contains "$job says to change the code" "$(stated_text standards-ast-grep)" \
+    'Change the code at a file:line above as its message says, until each count is back to the number before'
+  printf 'export const isOff = (on) => on === false;\n' >"$consumer/app.js"
+  expect_job_fails 'a banned comparison' 'app.js:1: [no-boolean-literal-equality-js]' "$job" app.js
+  assert_contains "$job gives the counts" "$out" 'app.js: [no-boolean-literal-equality-js] 0 before, 1 now.'
+  printf 'export const isOff = (on) => !on;\n' >"$consumer/app.js"
+  expect_stated_fix_passes 'the value itself' "$job" app.js
+}
+check_ast_grep
+
+write_workflow() {
+  local file="$consumer/.github/workflows/report.yml"
+  mkdir -p "${file%/*}"
+  printf 'on: push\njobs:\n  report:\n    timeout-minutes: 5\n    steps:\n      - run: %s\n' "$1" >"$file"
+}
+
+check_policy_ratchets() {
+  local job=standards-policy-ratchets inline_script
+  assert_contains "$job says to do what each line says" "$(stated_text standards-policy-ratchets)" \
+    "Do what follows 'Fix:' in each line above"
+  inline_script="$(
+    printf '|\n'
+    printf '          echo %s\n' one two three four
+  )"
+  write_workflow "$inline_script"
+  expect_job_fails 'an inline run block over the cap' '.github/workflows/report.yml:6: [max-inline-run-lines]' "$job"
+  assert_contains "$job gives the fix" "$out" 'Fix: '
+
+  mv "$consumer/automation.json" "$work/automation.json"
+  expect_stated_fix_passes 'no automation.json' "$job"
+  mv "$work/automation.json" "$consumer/"
+  write_workflow 'bash report.sh'
+  expect_stated_fix_passes 'the commands in a script' "$job"
+}
+check_policy_ratchets
+
+check_editorconfig_exclude() {
+  local job=standards-editorconfig tools="$work/editorconfig-tools"
+  mkdir -p "$tools"
+  printf '#!/bin/sh\nprintf "<%%s>" "$@"\n' >"$tools/editorconfig-checker"
+  chmod +x "$tools/editorconfig-checker"
+  write_settings '{ "runChecks": { "editorconfigExclude": "^vendor/  \\.dot$" } }'
+  PATH="$tools:$PATH" run_job "$job" notes.md
+  assert_eq "$job passes the patterns of automation.json as one expression, as CI does" \
+    '<-exclude><^vendor/|\.dot$><notes.md>' "${out#*.json>}"
+  write_settings '{}'
+  PATH="$tools:$PATH" run_job "$job" notes.md
+  assert_eq "$job passes no exclusion when automation.json has none" '<notes.md>' "${out#*.json>}"
+  printf '{\n' >"$consumer/automation.json"
+  PATH="$tools:$PATH" run_job "$job" notes.md
+  assert_exit "$job fails when automation.json is broken" 1 "$rc"
+  assert_contains "$job says how to repair automation.json" "$out" 'Fix: correct its JSON. Not a fix:'
+  write_settings '{}'
+}
+check_editorconfig_exclude
+
+lint_override() {
+  cat <<YAML
+extends: [pipeline.yaml]
+pre-commit:
+  jobs:
+    - name: standards-pipeline
+      group:
+        jobs:
+$1          - name: standards-lint
+            group:
+              jobs:
+                - name: standards-max-file-lines
+                  exclude: ["captured/**"]
+YAML
+}
+
+group_order() {
+  local repo="$work/order"
+  mkdir -p "$repo"
+  git init -q "$repo"
+  cp "$root/components/lefthook/pipeline.yaml" "$repo/"
+  lint_override "$1" >"$repo/lefthook.yml"
+  (cd "$repo" && lefthook dump --format json) |
+    jq -r '[."pre-commit".jobs[] | select(.name == "standards-pipeline") | .group.jobs[].name] | join(" ")'
+}
+assert_eq 'an override that names only standards-lint would lint before it formats, as the README says' \
+  'standards-lint standards-format' "$(group_order '')"
+assert_eq 'naming standards-format first keeps the order, as the README says' \
+  'standards-format standards-lint' "$(group_order $'          - name: standards-format\n')"
+
+[[ $FAILED -eq 0 ]] || exit 1

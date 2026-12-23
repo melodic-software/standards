@@ -8,10 +8,10 @@ new_hook_consumer() {
   consumer="$directory/consumer"
   mkdir -p "$remote/components" "$remote/.github"
   cp -R "$root/.lefthook" "$remote/"
-  for component in biome lefthook lua max-file-lines; do
+  for component in ast-grep bidi-unicode biome context-budget lefthook literal-ban-policy lua max-file-lines policy-ratchets; do
     cp -R "$root/components/$component" "$remote/components/"
   done
-  cp "$root"/{.editorconfig-checker.json,.markdownlint-cli2.jsonc,.shellcheckrc,_typos.toml,package.json,ruff.toml} "$remote/"
+  cp "$root"/{.editorconfig-checker.json,.markdownlint-cli2.jsonc,.shellcheckrc,.yamllint.yaml,_typos.toml,package.json,ruff.toml} "$remote/"
   cp "$root/.github/actionlint.yaml" "$remote/.github/"
   make_repo "$consumer"
   cp "$root/.editorconfig" "$consumer/"

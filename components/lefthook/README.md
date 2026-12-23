@@ -24,7 +24,7 @@ pre-commit:
 | --- | --- | --- |
 | `security.yaml` | Secret scan (`gitleaks --staged --redact`) | No |
 | `pipeline.yaml`, group `standards-format` | `shfmt`, `gofmt`, `biome check --write` without lint rules, `ruff format`, `markdownlint-cli2 --fix` | Yes: rewrites staged files and stages them again |
-| `pipeline.yaml`, group `standards-lint` | `editorconfig-checker`, `typos`, `exec-bit`, [`max-file-lines`](../max-file-lines/README.md), `yaml-parse`, `actionlint`, `shellcheck`, `biome lint`, `ruff check`, [literal bans](../literal-ban-policy/README.md), comment policy on changed lines from [the organization policy](../comment-policy/README.md#how-a-repository-takes-it) and `<conventions>/comment-policy.yaml`, secret and machine-path content scan | No |
+| `pipeline.yaml`, group `standards-lint` | `editorconfig-checker`, `typos`, `exec-bit`, [`max-file-lines`](../max-file-lines/README.md), `yamllint`, `actionlint`, `shellcheck`, `biome lint`, [`ast-grep`](../ast-grep/README.md), [`policy-ratchets`](../policy-ratchets/README.md), `ruff check`, [literal bans](../literal-ban-policy/README.md), comment policy on changed lines from [the organization policy](../comment-policy/README.md#how-a-repository-takes-it) and `<conventions>/comment-policy.yaml`, secret and machine-path content scan | No |
 | `guardrails-hooks.yaml` | Commit subject convention (`commit-msg`), secret and machine-path content scan and author-identity/commit-signature guard (`pre-push`) | No |
 
 `pipeline.yaml` runs all format jobs side by side, then all lint jobs side by side, so a linter reads formatted files. The order is inside one job, `standards-pipeline`, so it also holds under `parallel: true`. When a format job fails, the lint jobs do not run. Lefthook stages the formatted files once, after every `pre-commit` job has finished ([`guard.go`](https://github.com/evilmartians/lefthook/blob/v2.3.3/internal/run/controller/guard.go)), not when the format group ends.
@@ -56,6 +56,14 @@ The secret scans are stricter:
 - `standards-gitleaks` fails for everyone without `gitleaks`, whatever `checks.skipmissing` says.
 - The guardrails content scan falls back to its own patterns without `gitleaks`, and an agent cannot skip it when `bash` is missing.
 
+## Same verdict as CI
+
+- `standards-yamllint` and `standards-ast-grep` read their rules only from this repository, as CI does: a `.yamllint.yaml` or `sgconfig.yaml` in the consumer has no effect. [`lib/static-analysis-scope.mjs`](lib/static-analysis-scope.mjs) leaves out the files that CI leaves out, among them those under `checks.staticAnalysis.tools.<tool>.exclude` in `automation.json`.
+- `standards-ast-grep` compares each staged file with `HEAD`, and in a merge also with the other side, and fails only when a rule has more findings than before.
+- `standards-policy-ratchets` runs in a repository with an `automation.json`. It judges the staged content against `HEAD`. The `unwired-test` rule reads the whole repository, which takes too long for a hook, so it runs only in CI.
+- `standards-editorconfig` skips the paths under `checks.runChecks.editorconfigExclude` in `automation.json`, so a repository needs no `.editorconfig-checker.json` for them.
+- Type checking stays in CI, because it does not fit the 3 seconds that a commit may take.
+
 ## Shell files
 
 The shell jobs check `*.sh`, `*.bash`, and files with no extension whose first line is an `sh`, `bash` or `dash` shebang. [`lib/shell-files.sh`](lib/shell-files.sh) holds that rule. It matches the one of the ci-workflows `shellcheck` and `shfmt` actions, so change both together. The `-extensionless` jobs need `glob_matcher: doublestar` to reach a folder with a dot in its name.
@@ -69,7 +77,7 @@ To keep a normal commit within 3 seconds, `standards-lint-shell` checks the stag
 - Every job carries a stable `name:` and granular `tags:` (`security`, `format`, `lint`,
   `comments`, `comment-lint`, `guardrails`, `commit-msg`, `content-scan`, `commit-identity`,
   `shell`, `go`, `js`, `python`, `lua`,
-  `markdown`, `actions`, `yaml`, `spelling`, `editorconfig`, `exec-bit`, `max-file-lines`, and tool names).
+  `markdown`, `actions`, `yaml`, `spelling`, `editorconfig`, `exec-bit`, `max-file-lines`, `policy-ratchets`, and tool names).
 - `exclude_tags` under the hook (`pre-commit: { exclude_tags: [typos] }`; at the top level it does nothing), in the repository's `lefthook.yml` or in an untracked `lefthook-local.yml`, skips jobs by tag or by job name, also inside the groups. A list in `lefthook-local.yml` replaces the one in `lefthook.yml`, so repeat the entries that must stay skipped.
 - To change one job of `pipeline.yaml`, repeat the names of the groups around it, because Lefthook merges jobs by name level by level. A job listed directly under `jobs` does not reach the shared one, and the commit fails because that job has no script:
 
@@ -86,6 +94,8 @@ To keep a normal commit within 3 seconds, `standards-lint-shell` checks the stag
                     exclude:
                       - "repos/*.md"
   ```
+
+  To change a job of `standards-lint`, list `- name: standards-format` above the `standards-lint` entry, even when nothing in it changes. Lefthook runs the groups in the order in which your file names them and puts the others after them, so without that line the lint jobs run before the format jobs.
 
   This can only add a key that the shared job does not set. When both set one, such as `exclude` on `standards-format-js` or `glob` on `standards-lint-shell`, Lefthook keeps the shared value and says nothing. To keep files out of such a job, use the tool's own configuration, which CI reads too, for example `files.includes` in `biome.json`. `pre-commit: exclude:` also works, but it takes the files out of every format and lint job.
 

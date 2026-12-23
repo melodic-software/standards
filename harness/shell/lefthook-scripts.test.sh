@@ -41,30 +41,6 @@ assert_exit 'exec-bit fails on a shebang file with mode 100644' 1 "$rc"
 assert_eq 'exec-bit names every such file' \
   $'run.sh\nodd [a] "name".sh\nbinary' "$(cut -d : -f 1 <<<"$out")"
 
-cat >"$work/bin/yq" <<SH
-#!/bin/sh
-printf 'call\n' >>"$work/yq.log"
-shift
-for f in "\$@"; do
-  if grep -q bad "\$f"; then printf 'Error: %s\n' "\$f" >&2; exit 1; fi
-done
-SH
-chmod +x "$work/bin/yq"
-printf 'a: 1\n' >one.yml
-printf 'b: 2\n' >'two words.yaml'
-printf 'bad\n' | tee first.yml >second.yaml
-
-run_script standards-yaml-parse.sh one.yml 'two words.yaml' notes.txt missing.yml
-assert_exit 'yaml-parse passes on valid files' 0 "$rc"
-assert_eq 'yaml-parse reads all valid files in one yq call' 1 "$(wc -l <"$work/yq.log" | tr -d ' ')"
-run_script standards-yaml-parse.sh first.yml one.yml second.yaml
-assert_exit 'yaml-parse fails on an invalid file' 1 "$rc"
-assert_eq 'yaml-parse reports every invalid file' $'Error: first.yml\nError: second.yaml' "$out"
-: >"$work/yq.log"
-run_script standards-yaml-parse.sh notes.txt missing.yml
-assert_exit 'yaml-parse passes when no YAML file is left' 0 "$rc"
-assert_eq 'yaml-parse skips yq when no YAML file is left' '' "$(cat "$work/yq.log")"
-
 sc_log="$work/shellcheck.log"
 cat >"$work/bin/shellcheck" <<SH
 #!/bin/sh
