@@ -114,7 +114,7 @@ else
   skip_case 'go test -race requires cgo and the configured C compiler'
 fi
 
-lint_module() { (cd "$1" && golangci-lint run --config "$config" ./... 2>&1); }
+lint_module() { (cd "$1" && golangci-lint run --config "${2:-$config}" ./... 2>&1); }
 
 lint_module "$good" >/dev/null
 rc=$?
@@ -154,11 +154,11 @@ rc=$?
 assert_exit 'golangci-lint accepts the complexity/depguard v2 config' 0 "$rc"
 assert_silent 'complexity config verification has no diagnostics' "$out"
 
-(cd "$good" && golangci-lint run --config "$complexity_config" ./... >/dev/null 2>&1)
+lint_module "$good" "$complexity_config" >/dev/null
 rc=$?
 assert_exit 'golangci-lint complexity config: good fixture passes' 0 "$rc"
 
-out="$(cd "$bad_complexity" && golangci-lint run --config "$complexity_config" ./... 2>&1)"
+out="$(lint_module "$bad_complexity" "$complexity_config")"
 rc=$?
 assert_nonzero 'golangci-lint complexity config: gocyclo and depguard violations fail' "$rc"
 assert_contains 'golangci-lint complexity config: gocyclo diagnostic is visible' "$out" '(gocyclo)'

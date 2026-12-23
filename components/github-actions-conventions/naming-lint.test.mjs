@@ -91,6 +91,16 @@ const runAnalyzer = (analyzer, args) =>
     );
   });
 
+const enforce = (root, options = {}) =>
+  lintRepository({ root, vocabulary, mode: "enforcing", ...options });
+
+const oneJobDoc = (
+  name,
+  onBlock,
+  { jobId = "claude", jobName = "Claude", stepName = "Run it" } = {},
+) =>
+  `${name === undefined ? "" : `name: ${name}\n`}${onBlock}permissions: {}\njobs:\n  ${jobId}:\n    name: ${jobName}\n    runs-on: ubuntu-24.04\n    steps:\n      - name: ${stepName}\n        run: "true"\n`;
+
 const summary = (findings) => findings.map(({ level, rule, file }) => `${level} ${rule} ${file}`);
 
 test("a repository that follows the conventions has no findings in enforcing mode", async () => {
@@ -116,7 +126,7 @@ test("a repository that follows the conventions has no findings in enforcing mod
       "shellcheck",
     ],
   });
-  assert.deepEqual(await lintRepository({ root, vocabulary, mode: "enforcing" }), []);
+  assert.deepEqual(await enforce(root), []);
 });
 
 test("each convention breach is reported under its own rule", async () => {
@@ -141,7 +151,7 @@ test("each convention breach is reported under its own rule", async () => {
       "pr-require-checks/check-contract/extra",
     ],
   });
-  const findings = await lintRepository({ root, vocabulary, mode: "enforcing" });
+  const findings = await enforce(root);
   assert.deepEqual(summary(findings).sort(), [
     "error action-directory .github/actions/Check_Thing/action.yml",
     "error action-directory .github/actions/ci-status/aggregate-results/action.yml",
@@ -198,12 +208,7 @@ const NAME_EXEMPTION = {
   reason: "Test fixture: a recorded workflow-name exception.",
 };
 const lintExempting = (root, repository = "melodic-software/github-iac") =>
-  lintRepository({
-    root,
-    vocabulary: { ...vocabulary, exemptions: [NAME_EXEMPTION] },
-    mode: "enforcing",
-    repository,
-  });
+  enforce(root, { vocabulary: { ...vocabulary, exemptions: [NAME_EXEMPTION] }, repository });
 
 test("a recorded workflow-name exception applies only in its repository", async () => {
   const root = await repository({
@@ -265,7 +270,7 @@ test("a workflow name is the stem's Title Case form, and nothing else", async ()
       "pr-review-security.yml": workflow({ raw: "PR Review Security" }, ["pr-review-security"]),
     },
   });
-  assert.deepEqual(await lintRepository({ root: passing, vocabulary, mode: "enforcing" }), []);
+  assert.deepEqual(await enforce(passing), []);
   for (const name of [
     "pr-review-security",
     "Pr Review Security",
@@ -276,7 +281,7 @@ test("a workflow name is the stem's Title Case form, and nothing else", async ()
     const root = await repository({
       workflows: { "pr-review-security.yml": workflow({ raw: name }, ["pr-review-security"]) },
     });
-    const findings = await lintRepository({ root, vocabulary, mode: "enforcing" });
+    const findings = await enforce(root);
     assert.deepEqual(
       summary(findings),
       ["error workflow-name .github/workflows/pr-review-security.yml"],
@@ -376,10 +381,8 @@ test("display-name findings report at displayNameLevel; action names are errors"
     },
   });
   for (const level of ["warning", "error"]) {
-    const findings = await lintRepository({
-      root,
+    const findings = await enforce(root, {
       vocabulary: { ...vocabulary, displayNameLevel: level },
-      mode: "enforcing",
     });
     assert.deepEqual(summary(findings), [
       "error action-name .github/actions/check-links/action.yml",
@@ -560,7 +563,7 @@ jobs:
 `,
     },
   });
-  const findings = await lintRepository({ root, vocabulary, mode: "enforcing" });
+  const findings = await enforce(root);
   assert.deepEqual(
     findings.map(({ rule, line }) => ({ rule, line })),
     [
@@ -573,39 +576,24 @@ jobs:
 test("utility capabilities pass workflow_call enforcing lint while deleted legacy stage prefixes fail", async () => {
   const root = await repository({
     workflows: {
-      "check-links-online.yml": `name: Check Links Online
-on: workflow_call
-permissions: {}
-jobs:
-  check-links:
-    name: Check Links
-    runs-on: ubuntu-24.04
-    steps:
-      - name: Run check
-        run: "true"
-`,
-      "sync-standards.yml": `name: Sync Standards
-on: workflow_call
-permissions: {}
-jobs:
-  sync-standards:
-    name: Sync Standards
-    runs-on: ubuntu-24.04
-    steps:
-      - name: Run sync
-        run: "true"
-`,
+      "check-links-online.yml": oneJobDoc("Check Links Online", "on: workflow_call\n", {
+        jobId: "check-links",
+        jobName: "Check Links",
+        stepName: "Run check",
+      }),
+      "sync-standards.yml": oneJobDoc("Sync Standards", "on: workflow_call\n", {
+        jobId: "sync-standards",
+        jobName: "Sync Standards",
+        stepName: "Run sync",
+      }),
       "unknown-checks.yml": workflow("unknown-checks", ["check-links"]),
     },
   });
-  const findings = await lintRepository({ root, vocabulary, mode: "enforcing" });
+  const findings = await enforce(root);
   assert.deepEqual(summary(findings), [
     "error workflow-filename .github/workflows/unknown-checks.yml",
   ]);
 });
-
-const privateDoc = (name, onBlock) =>
-  `${name === undefined ? "" : `name: ${name}\n`}${onBlock}permissions: {}\njobs:\n  claude:\n    name: Claude\n    runs-on: ubuntu-24.04\n    steps:\n      - name: Run it\n        run: "true"\n`;
 
 test("private nested reusable workflows pass with Title Case or _Title Case and workflow_call only", async () => {
   const root = await repository({
@@ -626,68 +614,48 @@ jobs:
       - name: Run the leg
         run: "true"
 `,
-      "_run-scalar.yml": privateDoc("Run Scalar", "on: workflow_call\n"),
-      "_pr-helper.yml": privateDoc("PR Helper", "on:\n  - workflow_call\n"),
-      "_pr-language-checks.yml": privateDoc("_PR Language Checks", "on: workflow_call\n"),
-      "_test-macos-gh.yml": privateDoc("_Test macOS GH", "on: workflow_call\n"),
-      "_check-macos-gh.yml": privateDoc("Check macOS GH", "on: workflow_call\n"),
+      "_run-scalar.yml": oneJobDoc("Run Scalar", "on: workflow_call\n"),
+      "_pr-helper.yml": oneJobDoc("PR Helper", "on:\n  - workflow_call\n"),
+      "_pr-language-checks.yml": oneJobDoc("_PR Language Checks", "on: workflow_call\n"),
+      "_test-macos-gh.yml": oneJobDoc("_Test macOS GH", "on: workflow_call\n"),
+      "_check-macos-gh.yml": oneJobDoc("Check macOS GH", "on: workflow_call\n"),
     },
   });
-  assert.deepEqual(await lintRepository({ root, vocabulary, mode: "enforcing" }), []);
+  assert.deepEqual(await enforce(root), []);
 });
 
 test("private workflows reject invalid filenames, names, and non-workflow_call triggers", async () => {
   const root = await repository({
     workflows: {
-      "_.yml": privateDoc("", "on: workflow_call\n"),
-      "__double.yml": privateDoc("Double", "on: workflow_call\n"),
-      "_Execute-Agent.yml": privateDoc("Execute Agent", "on: workflow_call\n"),
-      "_execute_agent.yml": privateDoc("Execute_agent", "on: workflow_call\n"),
-      "_1-leg.yml": privateDoc("1 Leg", "on: workflow_call\n"),
-      "_bad-name.yml": privateDoc("Wrong Name", "on: workflow_call\n"),
-      "_double-prefix.yml": privateDoc("__Double Prefix", "on: workflow_call\n"),
-      "_bad-case.yml": privateDoc("_bad case", "on: workflow_call\n"),
-      "_missing-name.yml": privateDoc(undefined, "on: workflow_call\n"),
-      "_trigger-scalar.yml": privateDoc("Trigger Scalar", "on: pull_request\n"),
-      "_trigger-seq.yml": privateDoc(
+      "_.yml": oneJobDoc("", "on: workflow_call\n"),
+      "__double.yml": oneJobDoc("Double", "on: workflow_call\n"),
+      "_Execute-Agent.yml": oneJobDoc("Execute Agent", "on: workflow_call\n"),
+      "_execute_agent.yml": oneJobDoc("Execute_agent", "on: workflow_call\n"),
+      "_1-leg.yml": oneJobDoc("1 Leg", "on: workflow_call\n"),
+      "_bad-name.yml": oneJobDoc("Wrong Name", "on: workflow_call\n"),
+      "_double-prefix.yml": oneJobDoc("__Double Prefix", "on: workflow_call\n"),
+      "_bad-case.yml": oneJobDoc("_bad case", "on: workflow_call\n"),
+      "_missing-name.yml": oneJobDoc(undefined, "on: workflow_call\n"),
+      "_trigger-scalar.yml": oneJobDoc("Trigger Scalar", "on: pull_request\n"),
+      "_trigger-seq.yml": oneJobDoc(
         "Trigger Seq",
         "on:\n  - workflow_call\n  - workflow_dispatch\n",
       ),
-      "_trigger-map.yml": privateDoc("Trigger Map", "on:\n  workflow_call: {}\n  push: {}\n"),
-      "_trigger-missing.yml": privateDoc("Trigger Missing", ""),
-      "_trigger-empty.yml": privateDoc("Trigger Empty", "on: []\n"),
-      "_trigger-dup.yml": privateDoc("Trigger Dup", "on: workflow_call\non: workflow_dispatch\n"),
-      "_trigger-merge.yml": `name: Trigger Merge
-x-triggers: &t
-  workflow_dispatch: {}
-on:
-  <<: *t
-  workflow_call: {}
-permissions: {}
-jobs:
-  claude:
-    name: Claude
-    runs-on: ubuntu-24.04
-    steps:
-      - name: Run it
-        run: "true"
-`,
-      "_trigger-alias.yml": `name: Trigger Alias
-x-triggers: &t
-  workflow_call: {}
-on: *t
-permissions: {}
-jobs:
-  claude:
-    name: Claude
-    runs-on: ubuntu-24.04
-    steps:
-      - name: Run it
-        run: "true"
-`,
+      "_trigger-map.yml": oneJobDoc("Trigger Map", "on:\n  workflow_call: {}\n  push: {}\n"),
+      "_trigger-missing.yml": oneJobDoc("Trigger Missing", ""),
+      "_trigger-empty.yml": oneJobDoc("Trigger Empty", "on: []\n"),
+      "_trigger-dup.yml": oneJobDoc("Trigger Dup", "on: workflow_call\non: workflow_dispatch\n"),
+      "_trigger-merge.yml": oneJobDoc(
+        "Trigger Merge",
+        "x-triggers: &t\n  workflow_dispatch: {}\non:\n  <<: *t\n  workflow_call: {}\n",
+      ),
+      "_trigger-alias.yml": oneJobDoc(
+        "Trigger Alias",
+        "x-triggers: &t\n  workflow_call: {}\non: *t\n",
+      ),
     },
   });
-  const findings = await lintRepository({ root, vocabulary, mode: "enforcing" });
+  const findings = await enforce(root);
   assert.deepEqual(summary(findings).sort(), [
     "error workflow-filename .github/workflows/_.yml",
     "error workflow-filename .github/workflows/_1-leg.yml",
@@ -721,11 +689,7 @@ jobs:
 });
 
 test("pr-require-checks enforces ci-status.needs completeness, duplicates, unknown ids, and aggregation", async () => {
-  const makeGate = ({
-    needsBlock,
-    stepBlock,
-    ifBlock = `    if: \${{ !cancelled() }}\n`,
-  }) => `name: PR Require Checks
+  const makeGate = (needsBlock, stepBlock) => `name: PR Require Checks
 on: pull_request
 permissions: {}
 jobs:
@@ -743,95 +707,64 @@ jobs:
         run: "true"
   ci-status:
     name: CI Status
-${ifBlock}    runs-on: ubuntu-24.04
+    if: \${{ !cancelled() }}
+    runs-on: ubuntu-24.04
 ${needsBlock}    steps:
 ${stepBlock}`;
 
+  const lintGate = async (stepBlock, needsBlock = "    needs: [check-lint, check-test]\n") =>
+    enforce(
+      await repository({ workflows: { "pr-require-checks.yml": makeGate(needsBlock, stepBlock) } }),
+    );
+
   const defaultStep = `      - name: Aggregate results\n        run: echo "\${{ join(needs.*.result, ' ') }}"\n`;
 
-  const goodFlow = await repository({
-    workflows: {
-      "pr-require-checks.yml": makeGate({
-        needsBlock: "    needs: [check-lint, check-test]\n",
-        stepBlock: defaultStep,
-      }),
-    },
-  });
-  assert.deepEqual(await lintRepository({ root: goodFlow, vocabulary, mode: "enforcing" }), []);
+  assert.deepEqual(await lintGate(defaultStep), []);
 
-  const goodBlock = await repository({
-    workflows: {
-      "pr-require-checks.yml": makeGate({
-        needsBlock: "    needs:\n      - check-lint\n      - check-test\n",
-        stepBlock: `      - name: Check bare expression\n        if: contains(needs.*.result, 'failure')\n        run: "true"\n`,
-      }),
-    },
-  });
-  assert.deepEqual(await lintRepository({ root: goodBlock, vocabulary, mode: "enforcing" }), []);
+  assert.deepEqual(
+    await lintGate(
+      `      - name: Check bare expression\n        if: contains(needs.*.result, 'failure')\n        run: "true"\n`,
+      "    needs:\n      - check-lint\n      - check-test\n",
+    ),
+    [],
+  );
 
-  const goodToJson = await repository({
-    workflows: {
-      "pr-require-checks.yml": makeGate({
-        needsBlock: "    needs: [check-lint, check-test]\n",
-        stepBlock: `      - name: Inspect needs\n        env:\n          LANES: \${{ toJSON(needs) }}\n        run: echo "$LANES"\n`,
-      }),
-    },
-  });
-  assert.deepEqual(await lintRepository({ root: goodToJson, vocabulary, mode: "enforcing" }), []);
+  assert.deepEqual(
+    await lintGate(
+      `      - name: Inspect needs\n        env:\n          LANES: \${{ toJSON(needs) }}\n        run: echo "$LANES"\n`,
+    ),
+    [],
+  );
 
-  const goodExplicit = await repository({
-    workflows: {
-      "pr-require-checks.yml": makeGate({
-        needsBlock: "    needs: [check-lint, check-test]\n",
-        stepBlock: `      - name: Report results\n        env:\n          RESULTS: \${{ needs.check-lint.result }} \${{ needs['check-test'].result }}\n        run: echo "$RESULTS"\n`,
-      }),
-    },
-  });
-  assert.deepEqual(await lintRepository({ root: goodExplicit, vocabulary, mode: "enforcing" }), []);
+  assert.deepEqual(
+    await lintGate(
+      `      - name: Report results\n        env:\n          RESULTS: \${{ needs.check-lint.result }} \${{ needs['check-test'].result }}\n        run: echo "$RESULTS"\n`,
+    ),
+    [],
+  );
 
-  const badPartialExplicit = await repository({
-    workflows: {
-      "pr-require-checks.yml": makeGate({
-        needsBlock: "    needs: [check-lint, check-test]\n",
-        stepBlock: `      - name: Partial results\n        env:\n          RESULTS: \${{ needs.check-lint.result }}\n        run: echo "$RESULTS"\n`,
-      }),
-    },
-  });
-  const partialFindings = await lintRepository({
-    root: badPartialExplicit,
-    vocabulary,
-    mode: "enforcing",
-  });
+  const partialFindings = await lintGate(
+    `      - name: Partial results\n        env:\n          RESULTS: \${{ needs.check-lint.result }}\n        run: echo "$RESULTS"\n`,
+  );
   assert.deepEqual(
     partialFindings.map((item) => item.rule),
     ["gate-ci-status-aggregation"],
   );
   assert.match(partialFindings[0].message, /`check-test`/);
 
-  const badFakeLiterals = await repository({
-    workflows: {
-      "pr-require-checks.yml": makeGate({
-        needsBlock: "    needs: [check-lint, check-test]\n",
-        stepBlock: `      - name: Fake literal\n        run: echo "\${{ 'toJSON(needs) needs.check-lint.result needs.check-test.result' }}"\n`,
-      }),
-    },
-  });
   assert.deepEqual(
-    (await lintRepository({ root: badFakeLiterals, vocabulary, mode: "enforcing" })).map(
-      (item) => item.rule,
-    ),
+    (
+      await lintGate(
+        `      - name: Fake literal\n        run: echo "\${{ 'toJSON(needs) needs.check-lint.result needs.check-test.result' }}"\n`,
+      )
+    ).map((item) => item.rule),
     ["gate-ci-status-aggregation"],
   );
 
-  const badAll = await repository({
-    workflows: {
-      "pr-require-checks.yml": makeGate({
-        needsBlock: "    needs: [check-lint, check-lint, ghost-job]\n",
-        stepBlock: `      - name: Fake literal\n        run: echo "\${{ 'needs.*.result' }}"\n`,
-      }),
-    },
-  });
-  const findings = await lintRepository({ root: badAll, vocabulary, mode: "enforcing" });
+  const findings = await lintGate(
+    `      - name: Fake literal\n        run: echo "\${{ 'needs.*.result' }}"\n`,
+    "    needs: [check-lint, check-lint, ghost-job]\n",
+  );
   assert.deepEqual(
     findings.map((item) => item.rule).sort((a, b) => a.localeCompare(b)),
     [
@@ -877,7 +810,7 @@ jobs:
       advisoryJobs: [{ jobId: "check-advisory", reason: "Observation-only rollout" }],
     }),
   );
-  assert.deepEqual(await lintRepository({ root, vocabulary, mode: "enforcing" }), []);
+  assert.deepEqual(await enforce(root), []);
 
   await writeFile(
     path.join(root, ".github", "naming-lint.json"),
@@ -889,7 +822,7 @@ jobs:
       ],
     }),
   );
-  const driftFindings = await lintRepository({ root, vocabulary, mode: "enforcing" });
+  const driftFindings = await enforce(root);
   assert.deepEqual(
     driftFindings.map((item) => item.rule).sort((a, b) => a.localeCompare(b)),
     [
@@ -930,39 +863,22 @@ jobs:
 });
 
 test("claude-code-plugins bespoke stage-free workflows pass only in claude-code-plugins", async () => {
-  const bespokeDoc = (name, onBlock, jobId, jobName) =>
-    `name: ${name}\n${onBlock}permissions: {}\njobs:\n  ${jobId}:\n    name: ${jobName}\n    runs-on: ubuntu-24.04\n    steps:\n      - name: Run check\n        run: "true"\n`;
   const root = await repository({
     workflows: {
-      "measure-skill-edit.yml": bespokeDoc(
-        "Measure Skill Edit",
-        "on: workflow_dispatch\n",
-        "measure-skill-edit",
-        "Measure Skill Edit",
-      ),
-      "file-demotion-issues.yml": bespokeDoc(
+      "measure-skill-edit.yml": oneJobDoc("Measure Skill Edit", "on: workflow_dispatch\n", {
+        jobId: "measure-skill-edit",
+        jobName: "Measure Skill Edit",
+        stepName: "Run check",
+      }),
+      "file-demotion-issues.yml": oneJobDoc(
         "File Demotion Issues",
         "on: [workflow_run, workflow_dispatch]\n",
-        "file-demotion-issues",
-        "File Demotion Issues",
+        { jobId: "file-demotion-issues", jobName: "File Demotion Issues", stepName: "Run check" },
       ),
     },
   });
-  assert.deepEqual(
-    await lintRepository({
-      root,
-      repository: "melodic-software/claude-code-plugins",
-      vocabulary,
-      mode: "enforcing",
-    }),
-    [],
-  );
-  const nonCcpFindings = await lintRepository({
-    root,
-    repository: "melodic-software/standards",
-    vocabulary,
-    mode: "enforcing",
-  });
+  assert.deepEqual(await enforce(root, { repository: "melodic-software/claude-code-plugins" }), []);
+  const nonCcpFindings = await enforce(root, { repository: "melodic-software/standards" });
   assert.deepEqual(summary(nonCcpFindings).sort(), [
     "error workflow-filename .github/workflows/file-demotion-issues.yml",
     "error workflow-filename .github/workflows/measure-skill-edit.yml",
