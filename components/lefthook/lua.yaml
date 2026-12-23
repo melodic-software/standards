@@ -1,0 +1,24 @@
+# No top-level settings or skip: https://lefthook.dev/configuration/remotes/
+pre-commit:
+  jobs:
+    - name: standards-pipeline
+      group:
+        piped: true
+        jobs:
+          - name: standards-format
+            group:
+              parallel: true
+              jobs:
+                - name: standards-lua
+                  tags:
+                    - format
+                    - lint
+                    - lua
+                  script: standards-lua.sh
+                  runner: sh
+                  args: "{staged_files}"
+                  glob:
+                    - "*.lua"
+                    - "**/*.lua"
+                  stage_fixed: true
+                  fail_text: "Do what the standards-lua line above says, at each file:line above it, or install the missing tool. Then stage the files and commit again. Not a fix: excluding the file, a stylua: ignore comment, or a selene: allow comment other than the one in components/lua/README.md of melodic-software/standards."
