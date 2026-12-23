@@ -156,7 +156,9 @@ expect "personal pattern under the organization convention: a subject only it al
 rm "$REPO/.gitignore"
 expect "a personal file that git does not ignore: the organization convention still applies" 1 "$(msg "$REPO" "ABC-1: fine")"
 mkdir -p "$WORK/no-org/hooks"
-cp "$CHECK" "$HERE/resolve-convention-pattern.sh" "$HERE/../lib/yaml-subset.awk" "$HERE/../lib/standards-checkout.sh" "$WORK/no-org/hooks"
+cp "$CHECK" "$HERE/resolve-convention-pattern.sh" "$HERE/../lib/yaml-subset.awk" \
+  "$HERE/../lib/standards-checkout.sh" "$HERE/../lib/automation-conventions.sh" \
+  "$HERE/../lib/automation-conventions-query.mjs" "$WORK/no-org/hooks"
 NO_ORG_CHECK="$WORK/no-org/hooks/commit-msg-convention.sh"
 new_repo ""
 expect "no organization convention beside the hook, no pattern: nothing is enforced" 0 "$(msg "$REPO" "junk subject" "$NO_ORG_CHECK")"
@@ -253,6 +255,63 @@ stub 0 "" "^[A-Z]+-[0-9]+: .+" "junk subject"
 expect "a resolved convention still rejects a non-matching subject" 1 "$STUB_EXIT"
 stub 0 "" "^[A-Z]+-[0-9]+: .+" "ABC-1: fine"
 expect "a resolved convention still passes a matching subject" "0|" "$STUB_EXIT|$STUB_STDERR"
+
+new_repo "$TICKET"
+cat >"$REPO/automation.json" <<'JSON'
+{
+  "schemaVersion": 1,
+  "conventions": {
+    "sourceControl": {
+      "subjectPattern": "^AUTO-[0-9]+: .+",
+      "prTitlePattern": "^PR-[0-9]+: .+"
+    }
+  }
+}
+JSON
+expect "untracked automation.json is ignored; tracked source-control.yaml still applies" 0 "$(msg "$REPO" "ABC-1: from yaml")"
+git -C "$REPO" add automation.json
+expect "tracked automation.json subjectPattern wins over source-control.yaml" 0 "$(msg "$REPO" "AUTO-7: from json")"
+expect "tracked automation.json rejects subjects that only source-control.yaml allowed" 1 "$(msg "$REPO" "ABC-1: from yaml")"
+expect "automation.json --layer returns automation.json" "automation.json" \
+  "$(sh "$HERE/resolve-convention-pattern.sh" --layer "$REPO" subject_pattern)"
+expect "automation.json prTitlePattern wins over source-control.yaml" "^PR-[0-9]+: .+" \
+  "$(sh "$HERE/resolve-convention-pattern.sh" "$REPO" pr_title_pattern)"
+err="$(refusal "$REPO")"
+expect "automation.json refusal names conventions.sourceControl.subjectPattern in automation.json" yes \
+  "$(says "$err" 'conventions.sourceControl.subjectPattern in automation.json')"
+
+new_repo "$TICKET"
+printf '{"schemaVersion":1}\n' >"$REPO/automation.json"
+git -C "$REPO" add automation.json
+expect "automation.json without conventions falls back to docs/conventions/source-control.yaml" 0 "$(msg "$REPO" "ABC-1: fallback")"
+expect "fallback --layer names docs/conventions/source-control.yaml" "docs/conventions/source-control.yaml" \
+  "$(sh "$HERE/resolve-convention-pattern.sh" --layer "$REPO" subject_pattern)"
+
+new_repo ""
+printf '{"schemaVersion":1}\n' >"$REPO/automation.json"
+git -C "$REPO" add automation.json
+personal "$REPO"
+expect "personal .local.yaml still applies when automation.json lacks conventions and no org pattern exists" 0 \
+  "$(msg "$REPO" "ABC-1: personal" "$NO_ORG_CHECK")"
+expect "personal .local.yaml still rejects non-matching subjects" 1 \
+  "$(msg "$REPO" "junk subject" "$NO_ORG_CHECK")"
+
+new_repo ""
+printf '{"schemaVersion":1,"conventions":{"standardsRepository":"acme/rules"}}\n' >"$REPO/automation.json"
+git -C "$REPO" add automation.json
+git init -q "$REPO/.git/info/lefthook-remotes/rules-main"
+git -C "$REPO/.git/info/lefthook-remotes/rules-main" remote add origin https://github.com/acme/rules
+org_convention "$REPO/.git/info/lefthook-remotes/rules-main" "subject_pattern: '^AUTOSTD-[0-9]+: .+'"
+named_resolve "$REPO" subject_pattern
+expect "automation.json conventions.standardsRepository resolves named standards checkout" "0|^AUTOSTD-[0-9]+: .+" \
+  "$NAMED_RC|$NAMED_OUT"
+
+new_repo "$TICKET"
+printf '{broken-json\n' >"$REPO/automation.json"
+git -C "$REPO" add automation.json
+err="$(sh "$HERE/resolve-convention-pattern.sh" "$REPO" subject_pattern 2>&1 >/dev/null)"
+expect "malformed automation.json disables enforcement with diagnostic" "1|yes" \
+  "$?|$(says "$err" 'automation.json does not parse')"
 
 expect "the sentinel marker stays on line 2 of the source" yes \
   "$(grep -q 'guardrails-commit-msg-convention' < <(sed -n 2p "$CHECK") && echo yes)"

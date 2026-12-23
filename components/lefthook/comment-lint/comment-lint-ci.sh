@@ -18,8 +18,9 @@ point its worktree commands back at the caller's branch, index and files, so
 it finds the clone from the working directory. It adds a detached worktree at the
 merge base of <head> and <base> without checking files out, and takes the files the
 lint's settings come from as the merge base holds them, checked out under the merge
-base's .gitattributes: AGENTS.md and CLAUDE.md (the convention-home pointer), then
-each file comment-settings.sh --files names, in the home the merge base names.
+base's .gitattributes: AGENTS.md and CLAUDE.md (the convention-home pointer),
+automation.json (when present at the repository root), then each file
+comment-settings.sh --files names, in the home the merge base names.
 So the level, posture and allow list are the base's, and a branch cannot lower
 its own level. It then stages <head>'s files over the merge base, so the change is
 the staged diff, runs comment-lint.sh from beside this script there, removes the
@@ -105,6 +106,7 @@ from_base() {
 
 from_base AGENTS.md
 from_base CLAUDE.md
+from_base automation.json
 home="$("$BASH" "$resolver" --root "$tree" --ref "$base" 2>/dev/null)" || home=""
 if [[ -z "$home" || "$home" == /* || "$home" == *..* ]]; then
   home=docs/conventions

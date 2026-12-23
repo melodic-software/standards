@@ -560,7 +560,7 @@ for repo in "${repo_list[@]}"; do
   fi
   phase_add fetch "$t0"
   base="$(lane_repo_base "$repo")" || base=''
-  if [[ -n "$base" ]] && grep -qw down < <(git -C "$repo" show "$base:docs/conventions/workspace-environment.md" 2>/dev/null); then
+  if [[ -n "$base" ]] && lane_workspace_environment_down "$repo" "$base"; then
     printf '  skip repo: declares a Workspace environment down command\n'
     repo_keep "$repo" workspace-down
     continue
