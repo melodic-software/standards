@@ -39,11 +39,12 @@
     },
     "platform": {
       "cooldownDays": 0,
-      "autoMergeUpdates": ["patch", "minor", "zero-minor"],
+      "autoMergeUpdates": ["patch", "minor"],
+      "nonMajorGate": "ai-review",
       "majorGate": "ai-review",
       "skipAiReview": true,
-      "reviewed": "2026-12-20",
-      "basis": "First-party platform vendors (GitHub, Microsoft/Azure, Anthropic, Google, OpenAI, React, and official OS/runtime container images) already sit inside the organization's runtime trust boundary.",
+      "reviewed": "2026-12-23",
+      "basis": "First-party platform vendors (GitHub, Microsoft/Azure, Anthropic, Google, OpenAI, React, and official OS/runtime container images) already sit inside the organization's runtime trust boundary. Owner decision 2026-12-23: a minor update below 1.0 needs an AI review, because Semantic Versioning promises no compatibility there (https://semver.org/#spec-item-4).",
       "ecosystems": {
         "github-actions": [
           "actions/*",
@@ -94,11 +95,12 @@
       }
     },
     "ecosystem": {
-      "autoMergeUpdates": ["patch", "minor", "zero-minor"],
+      "autoMergeUpdates": ["patch", "minor"],
+      "nonMajorGate": "ai-review",
       "majorGate": "ai-review",
       "skipAiReview": true,
       "reviewed": "2026-12-23",
-      "basis": "Major infrastructure, toolchain, and foundation packages take the cooldownDays soak and then auto-merge non-major updates once CI Status passes unless explicitly listed in autoMerge.reviewOnly.",
+      "basis": "Major infrastructure, toolchain, and foundation packages take the cooldownDays soak and then auto-merge non-major updates once CI Status passes unless explicitly listed in autoMerge.reviewOnly. Owner decision 2026-12-23: a minor update below 1.0 needs an AI review, because Semantic Versioning promises no compatibility there (https://semver.org/#spec-item-4).",
       "ecosystems": {
         "github-actions": ["astral-sh/*", "docker/*", "pulumi/*", "tailscale/*"],
         "npm": [
