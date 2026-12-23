@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import path from "node:path";
 import process from "node:process";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 
 import {
   commitFiles,
@@ -12,7 +12,7 @@ import {
   writeFiles,
 } from "../../policy-ratchets/test-repository.mjs";
 
-const COMMAND = path.join(import.meta.dirname, "ast-grep-staged.mjs");
+const COMMAND = fileURLToPath(import.meta.resolve("./ast-grep-staged.mjs"));
 const FILE = "src/flags.ts";
 const comparisons = (...names) =>
   names.map((name) => `export const ${name}Off = ${name} === false;\n`).join("");

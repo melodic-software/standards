@@ -35,11 +35,8 @@ jobs:
           package-lock.json
           lefthook.yml
           .lefthook/**
-          .yamllint.yaml
-          components/ast-grep/**
           components/lefthook/**
           components/lefthook-*/**
-          components/policy-ratchets/**
           components/lua/**
           components/psscriptanalyzer/**
           PSScriptAnalyzerSettings.psd1
@@ -114,11 +111,8 @@ jobs:
           package-lock.json
           lefthook.yml
           .lefthook/**
-          .yamllint.yaml
-          components/ast-grep/**
           components/lefthook/**
           components/lefthook-*/**
-          components/policy-ratchets/**
           PSScriptAnalyzerSettings.psd1
           .shellcheckrc
           ruff.toml

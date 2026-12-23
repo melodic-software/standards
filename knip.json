@@ -1,12 +1,11 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "entry": [
-    "components/lefthook/lib/ast-grep-staged.mjs",
     "components/lefthook/lib/automation-conventions-query.mjs",
     "components/policy-ratchets/lib/{code-scanners,evaluator,workflow-scanners}.mjs",
     "distribution/{control-char-equivalence,sync-manifest,validate-sync-manifest}.mjs"
   ],
   "project": ["**/*.{js,cjs,mjs,ts,cts,mts}", "!components/*/fixtures/**"],
-  "ignoreDependencies": ["@biomejs/biome", "jsonc-parser"],
+  "ignoreDependencies": ["@ast-grep/cli", "@biomejs/biome", "jsonc-parser"],
   "ignoreBinaries": ["gawk", "go", "golangci-lint", "sha256sum", "tsc"]
 }

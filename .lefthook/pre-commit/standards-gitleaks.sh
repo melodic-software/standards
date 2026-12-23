@@ -6,7 +6,7 @@ case "$src" in
   *) exit 0 ;;
 esac
 command -v gitleaks >/dev/null 2>&1 || {
-  echo 'standards-gitleaks: gitleaks is not on PATH. Install it: https://github.com/gitleaks/gitleaks#installing Then commit again. Not a fix: skipping the secret scan.' >&2
+  echo 'standards-gitleaks: gitleaks is not on PATH. Install it: https://github.com/gitleaks/gitleaks#installing, then commit again. Not a fix: skipping the secret scan.' >&2
   exit 1
 }
 standards_root=${src%/.lefthook/pre-commit/*}

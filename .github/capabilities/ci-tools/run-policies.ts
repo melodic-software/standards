@@ -139,7 +139,6 @@ async function runPolicySuites(): Promise<void> {
     "test:no-magic-ids",
     "lint:no-magic-ids",
     "test:biome-complexity",
-    "test:ast-grep-staged",
     "test:context-budget",
     "lint:context-budget",
     "test:literal-ban-policy",
@@ -294,6 +293,7 @@ function runLefthookLane(): void {
   const env = { PATH: `${localBin}:${process.env.PATH || ""}` };
   run("node", [".github/capabilities/ci-tools/install-tool.ts", "shellcheck"], env);
   run("lefthook", ["validate"], env);
+  run("node", ["--test", "components/lefthook/lib/ast-grep-staged.test.mjs"], env);
   run(
     "bash",
     [
