@@ -4,9 +4,10 @@ case "$0" in
   */*) here="${0%/*}" ;;
   *) here=. ;;
 esac
-lib="$here/check-lib.sh"
 # shellcheck disable=SC2292 # still POSIX sh: no [[ ]]
-[ -f "$lib" ] || lib="$here/../lib/check-lib.sh"
+for lib in "$here/check-lib.sh" "$here/../lib/check-lib.sh" "$here/../lib/git-hooks/check-lib.sh"; do
+  [ ! -f "$lib" ] || break
+done
 # shellcheck source=../lib/check-lib.sh
 . "$lib" || exit 1
 set -uo pipefail
@@ -64,10 +65,7 @@ fi
 
 commit_ranges() {
   local c=$1 p r first="" k=0
-  local -a ids=() parents=()
-  read -r -a ids < <(git rev-list --parents -n 1 "$c" -- 2>/dev/null)
-  ((${#ids[@]} > 1)) && parents=("${ids[@]:1}")
-  ((${#parents[@]})) || parents=("$CHECKS_EMPTY_TREE")
+  local -a parents=("${@:2}")
   for p in "${parents[@]}"; do
     printf '%s %s\n' "$p" "$c" >"$CHECKS_TMP/push-ranges"
     : >"$CHECKS_TMP/ranges"
@@ -110,16 +108,17 @@ while read -r base tip <&3; do
     checks_tool_failed git "$rc" "listing the commits pushed to $tip"
     continue
   fi
-  while read -r c _ merged <&4; do
+  while read -r -a ids <&4; do
+    c="${ids[0]}"
     [[ "$seen" != *" $c "* ]] || continue
     seen+="$c "
-    if [[ -z "$merged" ]]; then
+    if ((${#ids[@]} < 3)); then
       run+=("$c")
       ((${#run[@]} < 100)) || scan_run
       continue
     fi
     scan_run
-    commit_ranges "$c"
+    commit_ranges "${ids[@]}"
     scan_commit="$c"
     content_scan "$CHECKS_TMP/commit-findings"
     scan_commit=""
