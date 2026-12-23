@@ -66,13 +66,13 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
-          cache: npm
       - parallel:
           - name: Set up uv
             if: ${{ !cancelled() && inputs.run-python }}
             uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
             with:
               python-version: "3.14"
+              save-cache: ${{ github.ref == 'refs/heads/main' }}
           - name: Set up .NET
             if: ${{ !cancelled() && inputs.run-dotnet }}
             uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
