@@ -18,10 +18,19 @@ const SHELL_QUOTES = [
   quote('"', { isMultiline: true, codeStart: "$(", codeEnd: ")", quotedStart: "'$('" }),
   quote("'", { escapeMark: "", isMultiline: true }),
 ];
-const C_BLOCK_COMMENT = ["/*", "*/"];
+const fixedMarks = (open, close) => (line, at) =>
+  line.startsWith(open, at) ? { open, close } : null;
+const C_BLOCK_COMMENT = fixedMarks("/*", "*/");
+const LUA_BLOCK_OPEN = /--\[(=*)\[/uy;
 const SLASH = { mark: "//", separator: /(?<=\S)\s+\/\//u };
 const HASH = { mark: "#", separator: /#+/u };
 const SPACED_HASH = { ...HASH, precededBy: /\s/u };
+
+function luaBlockMarks(line, at) {
+  LUA_BLOCK_OPEN.lastIndex = at;
+  const [open, level] = LUA_BLOCK_OPEN.exec(line) ?? [];
+  return open ? { open, close: `]${level}]` } : null;
+}
 
 const LANGUAGES = {
   js: {
@@ -52,7 +61,7 @@ const LANGUAGES = {
       quote("'", { escapeMark: "", isMultiline: true }),
     ],
     comments: [HASH],
-    block: ["<#", "#>"],
+    block: fixedMarks("<#", "#>"),
     codeEscape: "`",
   },
   ruby: {
@@ -63,7 +72,7 @@ const LANGUAGES = {
   lua: {
     quotes: [DOUBLE, SINGLE],
     comments: [{ mark: "--", separator: /(?<=\S)\s+--/u }],
-    block: ["--[[", "]]"],
+    block: luaBlockMarks,
   },
   yaml: { quotes: [DOUBLE, RAW_SINGLE], comments: [SPACED_HASH], quotesStartScalars: true },
   toml: { quotes: [...TRIPLE_QUOTES, DOUBLE, RAW_SINGLE], comments: [HASH] },
@@ -77,7 +86,7 @@ const SCALAR_STARTERS = new Set(["", ":", "-", "[", "{", ","]);
 const REGEX_CONTEXT_LENGTH = 32;
 const HEREDOC_RE = /(?<!<)<<(-?)[ \t]*(["'\\]?)([A-Za-z_]\w*)/gu;
 const FENCE_RE = /^\s*(`{3,}|~{3,})/u;
-const MARKDOWN_COMMENT = ["<!--", "-->"];
+const MARKDOWN_COMMENT = fixedMarks("<!--", "-->");
 
 function startsCode(line, at, { codeStart, quotedStart }) {
   if (!codeStart || !line.startsWith(codeStart, at)) return false;
@@ -131,8 +140,9 @@ function resumeOpenToken(cursor) {
 }
 
 function startBlockComment(cursor, block) {
-  if (!block || !cursor.line.startsWith(block[0], cursor.at)) return false;
-  readBlockComment(cursor, block[1], cursor.at + block[0].length);
+  const marks = block?.(cursor.line, cursor.at);
+  if (!marks) return false;
+  readBlockComment(cursor, marks.close, cursor.at + marks.open.length);
   return true;
 }
 

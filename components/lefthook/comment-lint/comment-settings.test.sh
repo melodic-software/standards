@@ -530,6 +530,65 @@ check 'a declined home reads docs/conventions' \
 check 'outside a git working tree the layers do not apply' \
   "comment_posture${TAB}unset${TAB}not in a git working tree" "$(lines_for "$plain" comment_posture)"
 
+repo="$(policy_repo - - $'comment_posture: explanatory\ncomment_lint: report\nclass_c_max_lines: 9\ndoc_scope: all\ndoc_max_lines: 10\ncomment_lint_allow:\n  - "^yaml-only"\n' $'comment_posture: none\n')" || exit 2
+cat >"$repo/automation.json" <<'JSON'
+{
+  "schemaVersion": 1,
+  "conventions": {
+    "standardsRepository": "melodic-software/standards",
+    "commentPolicy": {
+      "posture": "necessary",
+      "lint": "block",
+      "classCMaxLines": 4,
+      "docScope": "public",
+      "docMaxLines": 3,
+      "keepList": "default",
+      "adrDir": "docs/adr",
+      "allow": ["^auto-allow$"],
+      "exclude": ["gen/**"],
+      "keepOpening": ["scripts/banner.sh"]
+    }
+  }
+}
+JSON
+check 'automation.json commentPolicy.lint wins over comment-policy.yaml' \
+  "comment_lint${TAB}block${TAB}automation.json" "$(lines_for "$repo" comment_lint)"
+check 'automation.json commentPolicy.classCMaxLines wins over comment-policy.yaml' \
+  "class_c_max_lines${TAB}4${TAB}automation.json" "$(lines_for "$repo" class_c_max_lines)"
+check 'automation.json commentPolicy.docMaxLines tightens org baseline and wins' \
+  "doc_max_lines${TAB}3${TAB}automation.json" "$(lines_for "$repo" doc_max_lines)"
+check 'automation.json commentPolicy.adrDir wins' \
+  "comment_adr_dir${TAB}docs/adr${TAB}automation.json" "$(lines_for "$repo" comment_adr_dir)"
+check 'personal comment-policy.local.yaml still overrides automation.json posture' \
+  "comment_posture${TAB}none${TAB}$POLICY_PERSONAL" "$(lines_for "$repo" comment_posture)"
+check 'automation.json commentPolicy.exclude supplies exclude list' \
+  'gen/**' "$(bash "$SUT" --list comment_lint_exclude "$repo")"
+check 'automation.json commentPolicy.keepOpening supplies keepOpening list' \
+  'scripts/banner.sh' "$(bash "$SUT" --list comment_lint_keep_opening "$repo")"
+check 'automation.json standardsRepository opts into org baseline plus automation.json allow list' \
+  '1' "$(bash "$SUT" --list comment_lint_allow "$repo" | grep -c '^\^auto-allow\$')"
+
+cat >"$repo/automation.json" <<'JSON'
+{
+  "schemaVersion": 1,
+  "conventions": {
+    "standardsRepository": "melodic-software/standards",
+    "commentPolicy": {
+      "lint": "off"
+    }
+  }
+}
+JSON
+check 'automation.json cannot loosen org baseline comment_lint' \
+  "comment_lint${TAB}block${TAB}melodic-software/standards:components/comment-policy/comment-policy.org.yaml" \
+  "$(lines_for "$repo" comment_lint)"
+
+printf '{"schemaVersion":1}\n' >"$repo/automation.json"
+check 'automation.json without conventions falls back to comment-policy.yaml' \
+  "comment_lint${TAB}report${TAB}$POLICY" "$(lines_for "$repo" comment_lint)"
+check 'automation.json without conventions falls back to comment-policy.yaml allow list' \
+  '^yaml-only' "$(bash "$SUT" --list comment_lint_allow "$repo")"
+
 if ((fails > 0)); then
   printf '%d check(s) failed\n' "$fails" >&2
   exit 1

@@ -259,6 +259,34 @@ expect "a secret in a listed file still blocks, its machine path still exempt" \
 $HINT" "$(check "$REPO")"
 
 new_repo
+mkdir -p "$REPO/docs/conventions" "$REPO/vendor/copies"
+printf '# path<TAB>reason\nlegacy.md\tlegacy\n' >"$REPO/docs/conventions/guardrails-content-exempt.tsv"
+printf '{"schemaVersion":1,"conventions":{"sourceControl":{"contentScanExempt":["vendor/copies/","auto.md"]}}}\n' >"$REPO/automation.json"
+printf 'see %s\n' "$FAKE_LINUX" >"$REPO/vendor/copies/tool.sh"
+printf 'see %s\n' "$FAKE_LINUX" >"$REPO/auto.md"
+printf 'see %s\n' "$FAKE_LINUX" >"$REPO/legacy.md"
+git -C "$REPO" add automation.json docs vendor auto.md legacy.md
+expect "automation.json contentScanExempt not yet on origin/HEAD exempts nothing" "1|3" \
+  "$(
+    c="$(check "$REPO")"
+    printf '%s|%s' "${c%%|*}" "$(grep -c ':1: machine-specific path' <<<"$c")"
+  )"
+git -C "$REPO" commit -q -m auto-exempt --no-verify -- automation.json docs
+git -C "$REPO" update-ref refs/remotes/origin/main HEAD
+git -C "$REPO" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
+expect "automation.json contentScanExempt wins over legacy tsv on origin/HEAD" \
+  "1|legacy.md:1: machine-specific path (Linux user path detected)
+$HINT" "$(check "$REPO")"
+printf '{"schemaVersion":1}\n' >"$REPO/automation.json"
+git -C "$REPO" commit -q -m no-conventions --no-verify -- automation.json
+git -C "$REPO" update-ref refs/remotes/origin/main HEAD
+expect "automation.json without conventions falls back to legacy tsv" "1|2" \
+  "$(
+    c="$(check "$REPO")"
+    printf '%s|%s' "${c%%|*}" "$(grep -c ':1: machine-specific path' <<<"$c")"
+  )"
+
+new_repo
 printf '.env\n' >"$REPO/.gitignore"
 printf 'token=%s\n' "$FAKE_GHP" >"$REPO/.env"
 git -C "$REPO" add .gitignore

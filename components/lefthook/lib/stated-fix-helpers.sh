@@ -8,7 +8,7 @@ new_hook_consumer() {
   consumer="$directory/consumer"
   mkdir -p "$remote/components" "$remote/.github"
   cp -R "$root/.lefthook" "$remote/"
-  for component in biome lefthook max-file-lines; do
+  for component in biome lefthook lua max-file-lines; do
     cp -R "$root/components/$component" "$remote/components/"
   done
   cp "$root"/{.editorconfig-checker.json,.markdownlint-cli2.jsonc,.shellcheckrc,_typos.toml,package.json,ruff.toml} "$remote/"
@@ -23,7 +23,7 @@ stated_text() {
   awk -v job="$1" '
     $1 == "-" && $2 == "name:" { name = $3 }
     name == job && sub(/^ *fail_text: "/, "") { sub(/"$/, ""); print; exit }
-  ' "$root/components/lefthook/pipeline.yaml"
+  ' "$root"/components/lefthook/{pipeline,lua}.yaml
 }
 
 run_job() {

@@ -34,7 +34,7 @@ export function isMapping(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-export function jsonPointerLocation(location, instancePath) {
+function jsonPointerLocation(location, instancePath) {
   return `${location}${instancePath
     .split("/")
     .slice(1)
@@ -50,8 +50,8 @@ export function validateAgainstSchema(value, validator, location) {
   let errorLocation = jsonPointerLocation(location, error.instancePath);
   if (error.keyword === "additionalProperties") {
     errorLocation += `.${error.params.additionalProperty}`;
-  } else if (error.keyword === "propertyNames") {
-    errorLocation += `.${error.params.propertyName}`;
+  } else if (error.propertyName !== undefined) {
+    errorLocation += `.${error.propertyName}`;
   }
   throw new ConfigurationError(`${errorLocation} ${error.message}`);
 }

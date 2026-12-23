@@ -13,6 +13,7 @@ REQUIRED_KEYS=" comment_lint comment_posture "
 TIGHTEN_KEYS="${REQUIRED_KEYS}doc_scope doc_max_lines "
 ORG_FILE=comment-policy.org.yaml
 SHIPPED_ORG="components/comment-policy/$ORG_FILE"
+AUTOMATION_FILE=automation.json
 OPT_IN_FILE=source-control.yaml
 OPT_IN_RE="^("$'\xef\xbb\xbf'")?[\"']?standards_repository[\"']?[[:space:]]*:[[:space:]]*[\"']?([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)[\"']?([[:space:]]+#.*|[[:space:]]*)\$"
 POLICY_FILE=comment-policy.yaml
@@ -192,9 +193,70 @@ POLICY_PERSONAL="$conventions/$POLICY_PERSONAL_FILE"
 ORG="$conventions/$ORG_FILE"
 ORG_PATH="$root/$ORG"
 OPT_IN="$conventions/$OPT_IN_FILE"
+OPT_IN_SRC="$OPT_IN"
 ORG_MISSING=""
 ORG_REQUIRED=""
 UNREAD_ORG=""
+
+AUTOMATION_ACTIVE=0
+AUTOMATION_HAS_POLICY=0
+if [[ -f "$LIB/automation-conventions.sh" && -f "$root/$AUTOMATION_FILE" && ! -L "$root/$AUTOMATION_FILE" ]] && inside_root "$root/$AUTOMATION_FILE"; then
+  # shellcheck source=../lib/automation-conventions.sh
+  . "$LIB/automation-conventions.sh"
+  AUTOMATION_ACTIVE=1
+  grep -q '"commentPolicy"' "$root/$AUTOMATION_FILE" 2>/dev/null && AUTOMATION_HAS_POLICY=1
+fi
+
+declare -A AUTO_CACHE_VAL=()
+declare -A AUTO_CACHE_RC=()
+
+auto_policy_path() {
+  case "$1" in
+    comment_posture) auto_path="conventions.commentPolicy.posture" ;;
+    comment_lint) auto_path="conventions.commentPolicy.lint" ;;
+    comment_keep_list) auto_path="conventions.commentPolicy.keepList" ;;
+    class_c_max_lines) auto_path="conventions.commentPolicy.classCMaxLines" ;;
+    comment_adr_dir) auto_path="conventions.commentPolicy.adrDir" ;;
+    doc_scope) auto_path="conventions.commentPolicy.docScope" ;;
+    doc_max_lines) auto_path="conventions.commentPolicy.docMaxLines" ;;
+    comment_lint_allow) auto_path="conventions.commentPolicy.allow" ;;
+    comment_lint_exclude) auto_path="conventions.commentPolicy.exclude" ;;
+    comment_lint_keep_opening) auto_path="conventions.commentPolicy.keepOpening" ;;
+    *) auto_path="" ;;
+  esac
+}
+
+auto_query_key() {
+  local key="$1" out rc=0
+  if [[ -n "${AUTO_CACHE_RC[$key]+x}" ]]; then
+    return "${AUTO_CACHE_RC[$key]}"
+  fi
+  if ((AUTOMATION_HAS_POLICY == 0)); then
+    AUTO_CACHE_RC["$key"]=1
+    AUTO_CACHE_VAL["$key"]=""
+    return 1
+  fi
+  auto_policy_path "$key"
+  if [[ -z "$auto_path" ]]; then
+    AUTO_CACHE_RC["$key"]=1
+    AUTO_CACHE_VAL["$key"]=""
+    return 1
+  fi
+  if [[ "$LIST_KEYS" == *" $key "* ]]; then
+    out="$(automation_conventions_list "$root/$AUTOMATION_FILE" "$auto_path")" || rc=$?
+  else
+    out="$(automation_conventions_get "$root/$AUTOMATION_FILE" "$auto_path")" || rc=$?
+  fi
+  AUTO_CACHE_RC["$key"]="$rc"
+  AUTO_CACHE_VAL["$key"]="$out"
+  return "$rc"
+}
+
+auto_sets_key() {
+  local rc=0
+  auto_query_key "$1" || rc=$?
+  ((rc == 0 || rc == 2))
+}
 
 SKIP_RE='^[[:space:]]*(#|$)|^(---|\.\.\.)'
 INDENT_RE='^( *)'
@@ -204,13 +266,21 @@ FILE_STATE=()
 FILE_ROOT_KEY_LINES=()
 FILE_RECORDS=()
 resolve_named_org() {
-  local line repo="" dir
-  [[ -f "$root/$OPT_IN" ]] || return 0
-  while IFS= read -r line || [[ -n "$line" ]]; do
-    [[ "$line" =~ $OPT_IN_RE ]] || continue
-    repo="${BASH_REMATCH[2]}"
-    break
-  done <"$root/$OPT_IN"
+  local line repo="" dir auto_repo auto_rc=0
+  if ((AUTOMATION_ACTIVE)) && grep -q '"standardsRepository"' "$root/$AUTOMATION_FILE" 2>/dev/null; then
+    auto_repo="$(automation_conventions_get "$root/$AUTOMATION_FILE" conventions.standardsRepository)" || auto_rc=$?
+    if ((auto_rc == 0)) && [[ "$auto_repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
+      repo="$auto_repo"
+      OPT_IN_SRC="$AUTOMATION_FILE"
+    fi
+  fi
+  if [[ -z "$repo" && -f "$root/$OPT_IN" ]]; then
+    while IFS= read -r line || [[ -n "$line" ]]; do
+      [[ "$line" =~ $OPT_IN_RE ]] || continue
+      repo="${BASH_REMATCH[2]}"
+      break
+    done <"$root/$OPT_IN"
+  fi
   [[ -n "$repo" ]] || return 0
   shopt -s nocasematch
   if [[ "$repo" == melodic-software/standards && "$HERE" == */components/lefthook/comment-lint ]]; then
@@ -230,7 +300,7 @@ resolve_named_org() {
   fi
   if [[ -z "$list_key" && -f "$ORG_PATH" ]] &&
     ! cmp -s <(tr -d '\r' <"$ORG_PATH") <(tr -d '\r' <"$dir/$SHIPPED_ORG" 2>/dev/null); then
-    UNREAD_ORG="$ORG is not read, since $OPT_IN takes the organization policy from $repo"
+    UNREAD_ORG="$ORG is not read, since $OPT_IN_SRC takes the organization policy from $repo"
   fi
   ORG="$repo:$SHIPPED_ORG"
   ORG_PATH="$dir/$SHIPPED_ORG"
@@ -283,7 +353,9 @@ sets_key() {
 }
 
 layer_for() {
-  if sets_key "$1" "$2"; then
+  if [[ "$1" == "$POLICY" ]] && auto_sets_key "$2"; then
+    layer="$AUTOMATION_FILE"
+  elif sets_key "$1" "$2"; then
     layer="$1"
   elif [[ "$1" == "$POLICY" ]]; then
     layer="$TEAM"
@@ -293,10 +365,29 @@ layer_for() {
 }
 
 list_items() {
-  local file rec path seen=$'\n'
+  local file rec path seen=$'\n' auto_rc=0
   local -a values
   layer_for "$POLICY" "$1"
   for file in "$ORG" "$layer"; do
+    if [[ "$file" == "$AUTOMATION_FILE" ]]; then
+      auto_rc=0
+      auto_query_key "$1" || auto_rc=$?
+      if ((auto_rc == 2)); then
+        printf 'comment-settings: %s does not parse; %s read as empty\n' "$file" "$1" >&2
+        continue
+      fi
+      values=()
+      while IFS= read -r rec; do
+        rec="${rec%/}"
+        [[ -z "$rec" ]] || values+=("$rec")
+      done <<<"${AUTO_CACHE_VAL[$1]}"
+      for rec in ${values[@]+"${values[@]}"}; do
+        [[ "$seen" == *$'\n'"$rec"$'\n'* ]] && continue
+        seen+="$rec"$'\n'
+        printf '%s%s\n' "$2" "$rec"
+      done
+      continue
+    fi
     load "$file"
     case "${FILE_STATE[slot]}" in
       absent)
@@ -318,7 +409,7 @@ list_items() {
       rec="${rec%/}"
       [[ -z "$rec" ]] || values+=("$rec")
     done <<<"${FILE_RECORDS[slot]}"
-    ((${#values[@]})) || values=("")
+    ((${#values[@]})) || continue
     for rec in "${values[@]}"; do
       [[ "$seen" == *$'\n'"$rec"$'\n'* ]] && continue
       seen+="$rec"$'\n'
@@ -328,9 +419,26 @@ list_items() {
 }
 
 read_layer() {
-  local records value
+  local records value auto_rc=0
   val=""
   bad=""
+  if [[ "$1" == "$AUTOMATION_FILE" ]]; then
+    auto_query_key "$2" || auto_rc=$?
+    if ((auto_rc == 2)); then
+      bad="does not parse"
+      return 0
+    fi
+    ((auto_rc == 0)) || return 0
+    value="${AUTO_CACHE_VAL[$2]}"
+    value="${value%/}"
+    [[ -z "$value" ]] && return 0
+    if valid "$2" "$value"; then
+      val="$value"
+    else
+      bad="$value"
+    fi
+    return 0
+  fi
   if [[ -n "$ORG_MISSING" && "$1" == "$ORG" && "$REQUIRED_KEYS" == *" $2 "* ]]; then
     bad="$ORG_MISSING"
     return 0
@@ -367,7 +475,7 @@ if [[ -n "$ORG_REQUIRED" ]]; then
         printf -v bad '%s is missing, unreadable, does not parse or sets no valid %s. Fix: check out components/comment-policy of melodic-software/standards again. Not a fix: removing standards_repository, or adding a local %s.' \
           "$ORG_PATH" "$key" "$ORG_FILE"
       fi
-      printf 'comment-settings: %s takes the comment policy from %s, so no setting was read: %s\n' "$OPT_IN" "$ORG" "$bad" >&2
+      printf 'comment-settings: %s takes the comment policy from %s, so no setting was read: %s\n' "$OPT_IN_SRC" "$ORG" "$bad" >&2
       exit 3
     fi
   done

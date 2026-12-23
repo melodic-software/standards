@@ -1,4 +1,5 @@
 #!/bin/sh
+# shellcheck shell=bash
 case "$0" in
   */*) here="${0%/*}" ;;
   *) here=. ;;
@@ -7,7 +8,7 @@ esac
 for lib in "$here/check-lib.sh" "$here/../lib/check-lib.sh" "$here/../lib/git-hooks/check-lib.sh"; do
   [ ! -f "$lib" ] || break
 done
-# shellcheck shell=bash source=../lib/check-lib.sh
+# shellcheck source=../lib/check-lib.sh
 . "$lib" || exit 1
 set -uo pipefail
 

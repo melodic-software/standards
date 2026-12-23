@@ -262,6 +262,7 @@ function runShellLane(): void {
   run("bash", [
     "harness/shell/run-tests.sh",
     "components/worktree-reap/lib/worktree-facts.test.sh",
+    "components/worktree-reap/lib/worktree-verdicts.test.sh",
     "components/worktree-reap/worktree-in-use-decide.test.sh",
     "components/worktree-reap/worktree-recovery.test.sh",
     "components/worktree-reap/worktree-reap-race.test.sh",
@@ -296,6 +297,7 @@ function runLefthookLane(): void {
     [
       "harness/shell/run-tests.sh",
       "components/lefthook/lefthook-srp.test.sh",
+      "components/lefthook/lua-slice.test.sh",
       "components/lefthook/missing-tool.test.sh",
       "components/lefthook/shell-files.test.sh",
       "components/lefthook/stated-fix.test.sh",

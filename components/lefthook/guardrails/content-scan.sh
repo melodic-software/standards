@@ -57,6 +57,7 @@ sed() { scan_tool sed "$@"; }
 sort() { scan_tool sort "$@"; }
 cut() { scan_tool cut "$@"; }
 
+AUTOMATION_JSON=automation.json
 EXEMPT_LIST=docs/conventions/guardrails-content-exempt.tsv
 repo_exempt=()
 
@@ -100,13 +101,29 @@ secret_exempt() {
 
 content_scan_init() {
   scan_error="$CHECKS_TMP/scan-error"
-  local row
+  local row auto_out auto_rc=1 auto_lib
   repo_exempt=()
-  while IFS= read -r row || [[ -n "$row" ]]; do
-    row="${row%$'\r'}"
-    row="${row%%$'\t'*}"
-    [[ -n "$row" && "$row" != '#'* ]] && repo_exempt+=("$row")
-  done < <(git show "refs/remotes/origin/HEAD:$EXEMPT_LIST" 2>/dev/null)
+  auto_lib="$here/automation-conventions.sh"
+  [[ -f "$auto_lib" ]] || auto_lib="$here/../lib/automation-conventions.sh"
+  if [[ -f "$auto_lib" ]]; then
+    # shellcheck source=../lib/automation-conventions.sh
+    . "$auto_lib"
+    auto_out="$(git show "refs/remotes/origin/HEAD:$AUTOMATION_JSON" 2>/dev/null |
+      automation_conventions_list - conventions.sourceControl.contentScanExempt)"
+    auto_rc=$?
+  fi
+  if ((auto_rc == 0)); then
+    while IFS= read -r row || [[ -n "$row" ]]; do
+      row="${row%$'\r'}"
+      [[ -n "$row" ]] && repo_exempt+=("$row")
+    done <<<"$auto_out"
+  else
+    while IFS= read -r row || [[ -n "$row" ]]; do
+      row="${row%$'\r'}"
+      row="${row%%$'\t'*}"
+      [[ -n "$row" && "$row" != '#'* ]] && repo_exempt+=("$row")
+    done < <(git show "refs/remotes/origin/HEAD:$EXEMPT_LIST" 2>/dev/null)
+  fi
   scan_root="$PWD"
   local home="${HOME:-${USERPROFILE:-}}"
   home="${home%/}"

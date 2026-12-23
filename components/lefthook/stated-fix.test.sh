@@ -27,7 +27,7 @@ add_stand_in shfmt 'bash -n "${@: -1}"'
 add_stand_in gofmt '! grep -Hn "^func {" "${@: -1}"'
 
 check_exec_bit() {
-  local job=standards-exec-bit text command
+  local job=standards-exec-bit text command directive
   text="$(stated_text standards-exec-bit)"
   assert_contains "$job says to run the command that it prints" "$text" 'Run the git command above for each file.'
   printf '#!/bin/sh\n' >"$consumer/run me.sh"
@@ -37,11 +37,12 @@ check_exec_bit() {
   out="$(cd "$consumer" && sh "$remote/.lefthook/pre-commit/$job.sh" 'run me.sh' 2>&1)"
   assert_exit "$job passes after the command that it prints" 0 "$?"
 
-  assert_contains "$job says what to do with a sourced file" "$text" 'only source the file, remove its shebang line and stage it'
+  directive="$(sed -n "s/.*only source the file, replace its shebang line with '\([^']*\)'.* and stage it instead.*/\1/p" <<<"$text")"
   printf '#!/bin/sh\nx=1\n' >"$consumer/sourced.sh"
   expect_job_fails 'a sourced file' 'sourced.sh: ' "$job" sourced.sh
-  printf 'x=1\n' >"$consumer/sourced.sh"
-  expect_stated_fix_passes 'no shebang line' "$job" sourced.sh
+  printf '%s\nx=1\necho "$x"\n' "$directive" >"$consumer/sourced.sh"
+  expect_stated_fix_passes "$directive in place of the shebang" "$job" sourced.sh
+  expect_stated_fix_passes "$directive in place of the shebang" standards-lint-shell sourced.sh
 }
 check_exec_bit
 
@@ -75,7 +76,7 @@ check_yaml_parse() {
 check_yaml_parse
 
 check_lint_shell() {
-  local job=standards-lint-shell text dialect directive first_command
+  local job=standards-lint-shell text bash_shebang directive first_command sh_directive
   text="$(stated_text standards-lint-shell)"
   assert_eq 'both ShellCheck jobs state the same fix' "$text" "$(stated_text standards-lint-shell-extensionless)"
   assert_contains "$job says to fix the code" "$text" 'Fix the code at each file:line above'
@@ -99,11 +100,33 @@ check_lint_shell() {
   printf '#!/usr/bin/env bash\necho "$1"\n' >"$consumer/say.sh"
   expect_stated_fix_passes 'a quoted variable' "$job" say.sh
 
+  printf '#!/bin/sh\nif [[ $1 == a ]]; then\n  echo a\nfi\n' >"$consumer/posix"
+  expect_job_fails '[[ ]] in an sh script' 'posix:2:' "$job-extensionless" posix
+  assert_contains "$job reports it as an SC3<number> finding" "$out" 'SC3010'
+  bash_shebang="$(sed -n "s/.* change the shebang to '\([^']*\)' and delete any .*/\1/p" <<<"$text")"
+  sh_directive="$(sed -n "s/.* delete any '\([^']*\)' line\..*/\1/p" <<<"$text")"
+  printf '%s\nif [[ $1 == a ]]; then\n  echo a\nfi\n' "$bash_shebang" >"$consumer/posix"
+  expect_stated_fix_passes "the shebang $bash_shebang" "$job-extensionless" posix
+  insert_line "$consumer/posix" 2 "$sh_directive"
+  expect_job_fails "$sh_directive left below that shebang" 'posix:3:' "$job-extensionless" posix
   printf '#!/bin/sh\nif [ "$1" = a ]; then\n  echo a\nfi\n' >"$consumer/posix"
-  expect_job_fails '[ ] in an sh script' 'posix:2:' "$job-extensionless" posix
-  dialect="$(sed -n "s/.*first add '\([^']*\)' below its shebang.*/\1/p" <<<"$text")"
-  insert_line "$consumer/posix" 2 "$dialect"
-  expect_stated_fix_passes "$dialect" "$job-extensionless" posix
+  expect_stated_fix_passes '[ ], which sh has' "$job-extensionless" posix
+
+  directive="$(sed -n "s/.* only source needs '\([^']*\)' on line 1.*/\1/p" <<<"$text")"
+  printf 'x=1\necho "$x"\n' >"$consumer/sourced.sh"
+  expect_job_fails 'a sourced file without a dialect' 'sourced.sh:1:' "$job" sourced.sh
+  insert_line "$consumer/sourced.sh" 1 "$directive"
+  expect_stated_fix_passes "$directive on line 1" "$job" sourced.sh
+
+  {
+    echo shell=bash
+    cat "$root/.shellcheckrc"
+  } >"$consumer/.shellcheckrc"
+  expect_job_fails '[ ] in an sh script where the repository forces Bash' 'SC2292' "$job-extensionless" posix
+  directive="$(sed -n "s/.* and put '\([^']*\)' below the shebang.*/\1/p" <<<"$text")"
+  insert_line "$consumer/posix" 2 "$directive"
+  expect_stated_fix_passes "$directive below the shebang" "$job-extensionless" posix
+  rm "$consumer/.shellcheckrc"
 }
 check_lint_shell
 
@@ -178,14 +201,14 @@ check_formatter standards-format-go main.go 'package main\n\nfunc {\n' 'package 
 check_formatter standards-format-js broken.js 'const = 1;\n' 'const one = 1;\n' \
   "$(stated_text standards-format-js)"
 
-jobs_with_text="$(awk '$2 == "name:" { name = $3 } $1 == "fail_text:" { print name }' "$root/components/lefthook/pipeline.yaml")"
+jobs_with_text="$(awk '$2 == "name:" { name = $3 } $1 == "fail_text:" { print name }' "$root"/components/lefthook/{pipeline,lua}.yaml)"
 assert_contains 'the job list is read' "$jobs_with_text" 'standards-lint-shell'
 while read -r job; do
   if grep -rqF --include='*.test.sh' "stated_text $job)" "$root/components"; then
     pass "a test applies the fix that $job states"
   else
     fail "a test applies the fix that $job states" \
-      "components/lefthook/pipeline.yaml: no test applies the fail_text of $job. Fix: in the test of its tool, plant a violation, do what \$(stated_text $job) says, and expect the job to pass. Not a fix: a test that only looks for words in the text"
+      "components/lefthook/{pipeline,lua}.yaml: no test applies the fail_text of $job. Fix: in the test of its tool, plant a violation, do what \$(stated_text $job) says, and expect the job to pass. Not a fix: a test that only looks for words in the text"
   fi
 done <<<"$jobs_with_text"
 

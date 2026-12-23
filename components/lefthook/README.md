@@ -30,6 +30,8 @@ pre-commit:
 
 `pipeline.yaml` runs all format jobs side by side, then all lint jobs side by side, so a linter reads formatted files. The order is inside one job, `standards-pipeline`, so it also holds under `parallel: true`. When a format job fails, the lint jobs do not run. Lefthook stages the formatted files once, after every `pre-commit` job has finished ([`guard.go`](https://github.com/evilmartians/lefthook/blob/v2.3.3/internal/run/controller/guard.go)), not when the format group ends.
 
+`lua.yaml` is opt-in, so `default.yaml` leaves it out. A repository with Lua lists `components/lefthook/lua.yaml` beside `default.yaml`. Its one job, `standards-lua`, runs StyLua and then selene with the [shared Lua settings](../lua/README.md), because selene must read the formatted file. Excluding any of its tags skips both tools. It joins the group `standards-format`, so the lint jobs read the formatted file too. It skips the files that `.gitattributes` marks `linguist-vendored` or `linguist-generated`, as CI does.
+
 `format.yaml`, `format-grouped.yaml`, `lint.yaml` and `lint-grouped.yaml` are the old names for the same jobs. They will be removed when no repository lists them, so do not list them in a new one. Until then, `lefthook-srp.test.sh` fails when a job differs between them and `pipeline.yaml`.
 
 ## Setup on a fresh clone
@@ -57,7 +59,7 @@ To keep a normal commit within 3 seconds, `standards-lint-shell` checks the stag
   `lefthook.yml` settings remain authoritative.
 - Every job carries a stable `name:` and granular `tags:` (`security`, `format`, `lint`,
   `comments`, `comment-lint`, `guardrails`, `commit-msg`, `content-scan`, `commit-identity`,
-  `shell`, `go`, `js`, `python`,
+  `shell`, `go`, `js`, `python`, `lua`,
   `markdown`, `actions`, `yaml`, `spelling`, `editorconfig`, `exec-bit`, `max-file-lines`, and tool names).
 - `exclude_tags` under the hook (`pre-commit: { exclude_tags: [typos] }`; at the top level it does nothing), in the repository's `lefthook.yml` or in an untracked `lefthook-local.yml`, skips jobs by tag or by job name, also inside the groups. A list in `lefthook-local.yml` replaces the one in `lefthook.yml`, so repeat the entries that must stay skipped.
 - To change one job of `pipeline.yaml`, repeat the names of the groups around it, because Lefthook merges jobs by name level by level. A job listed directly under `jobs` does not reach the shared one, and the commit fails because that job has no script:

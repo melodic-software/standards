@@ -5,6 +5,7 @@ set -u
 readonly CC_ERE='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\(.+\))?!?: .+'
 readonly PR_DEFERRAL='Same as `subject_pattern`.'
 
+readonly AUTOMATION_JSON_REL="automation.json"
 readonly TEAM_YAML_REL="docs/conventions/source-control.yaml"
 readonly PERSONAL_YAML_REL="docs/conventions/source-control.local.yaml"
 readonly WELL_KNOWN_NEUTRAL="docs/conventions/source-control/commit-convention.yml"
@@ -57,6 +58,12 @@ esac
 HELPERS="$self_dir"
 [ -f "$HELPERS/yaml-subset.awk" ] || HELPERS="$self_dir/../lib"
 readonly YAML_PARSER="$HELPERS/yaml-subset.awk"
+AUTOMATION_HELPER=0
+if [ -f "$HELPERS/automation-conventions.sh" ]; then
+  # shellcheck source=../lib/automation-conventions.sh
+  . "$HELPERS/automation-conventions.sh"
+  AUTOMATION_HELPER=1
+fi
 
 nl='
 '
@@ -149,6 +156,39 @@ load_yaml() {
   fi
 }
 
+AUTOMATION_ACTIVE=0
+if [ "$AUTOMATION_HELPER" -eq 1 ] && tracked_file "$AUTOMATION_JSON_REL"; then
+  in_repo_or_exit "$AUTOMATION_JSON_REL" "the automation file"
+  AUTOMATION_ACTIVE=1
+fi
+
+automation_key_path() {
+  case "$1" in
+    subject_pattern) AK_PATH="conventions.sourceControl.subjectPattern" ;;
+    pr_title_pattern) AK_PATH="conventions.sourceControl.prTitlePattern" ;;
+    standards_repository) AK_PATH="conventions.standardsRepository" ;;
+    *) AK_PATH="" ;;
+  esac
+}
+
+automation_lookup() {
+  HAS=0
+  VAL=""
+  [ "$AUTOMATION_ACTIVE" -eq 1 ] || return 0
+  automation_key_path "$1"
+  [ -n "$AK_PATH" ] || return 0
+  al_rc=0
+  VAL="$(automation_conventions_get "$repo_root/$AUTOMATION_JSON_REL" "$AK_PATH")" || al_rc=$?
+  case "$al_rc" in
+    0) HAS=1 ;;
+    1)
+      VAL=""
+      HAS=0
+      ;;
+    *) disable "$AUTOMATION_JSON_REL does not parse; enforcement disabled." ;;
+  esac
+}
+
 if tracked_file "$TEAM_YAML_REL"; then
   load_yaml "$TEAM_YAML_REL" "the team file"
 fi
@@ -226,8 +266,12 @@ check_neutral_key() {
 }
 
 team_value() {
-  lookup "$YAML_RECORDS" "$1"
-  TV_LAYER="$TEAM_YAML_REL"
+  automation_lookup "$1"
+  TV_LAYER="$AUTOMATION_JSON_REL"
+  if [ "$HAS" -eq 0 ]; then
+    lookup "$YAML_RECORDS" "$1"
+    TV_LAYER="$TEAM_YAML_REL"
+  fi
   if [ "$HAS" -eq 0 ]; then
     lookup "$NEUTRAL_RECORDS" "$1"
     TV_LAYER="$NEUTRAL_REL"
@@ -242,20 +286,28 @@ is_non_ere() {
   esac
 }
 
-check_yaml_key "$key"
-lookup "$YAML_RECORDS" "$key"
-key_in_yaml="$HAS"
-subject_in_yaml=1
-if [ "$key" = "pr_title_pattern" ] &&
-  { [ "$HAS" -eq 0 ] || [ "$VAL" = "$PR_DEFERRAL" ]; }; then
-  check_yaml_key subject_pattern
-  lookup "$YAML_RECORDS" subject_pattern
-  subject_in_yaml="$HAS"
+automation_lookup "$key"
+key_in_team="$HAS"
+if [ "$key_in_team" -eq 0 ]; then
+  check_yaml_key "$key"
+  lookup "$YAML_RECORDS" "$key"
+  key_in_team="$HAS"
 fi
-if [ "$key_in_yaml" -eq 0 ] || [ "$subject_in_yaml" -eq 0 ]; then
+subject_in_team=1
+if [ "$key" = "pr_title_pattern" ] &&
+  { [ "$key_in_team" -eq 0 ] || [ "$VAL" = "$PR_DEFERRAL" ]; }; then
+  automation_lookup subject_pattern
+  subject_in_team="$HAS"
+  if [ "$subject_in_team" -eq 0 ]; then
+    check_yaml_key subject_pattern
+    lookup "$YAML_RECORDS" subject_pattern
+    subject_in_team="$HAS"
+  fi
+fi
+if [ "$key_in_team" -eq 0 ] || [ "$subject_in_team" -eq 0 ]; then
   resolve_neutral
-  [ "$key_in_yaml" -eq 1 ] || check_neutral_key "$key"
-  [ "$subject_in_yaml" -eq 1 ] || check_neutral_key subject_pattern
+  [ "$key_in_team" -eq 1 ] || check_neutral_key "$key"
+  [ "$subject_in_team" -eq 1 ] || check_neutral_key subject_pattern
 fi
 
 resolve_value() {
@@ -302,7 +354,12 @@ read_shipped() {
 
 NO_CHECKOUT=""
 read_named() {
-  lookup "$YAML_RECORDS" standards_repository
+  named_src="$AUTOMATION_JSON_REL"
+  automation_lookup standards_repository
+  if [ "$HAS" -eq 0 ]; then
+    named_src="$TEAM_YAML_REL"
+    lookup "$YAML_RECORDS" standards_repository
+  fi
   case "$VAL" in
     ?*/?*) ;;
     *) return 0 ;;
@@ -315,7 +372,7 @@ read_named() {
   if find_standards_checkout "$repo_root" "$VAL" "$SHIPPED_NEUTRAL"; then
     read_shipped "$STANDARDS_CHECKOUT/$SHIPPED_NEUTRAL" "$STANDARDS_REPOSITORY"
   else
-    NO_CHECKOUT="$key comes from $VAL ($TEAM_YAML_REL), and enforcement is disabled: $STANDARDS_PROBLEM"
+    NO_CHECKOUT="$key comes from $VAL ($named_src), and enforcement is disabled: $STANDARDS_PROBLEM"
   fi
 }
 [ -n "$value" ] || read_shipped "$self_dir/../../${SHIPPED_NEUTRAL#components/}" melodic-software/standards
