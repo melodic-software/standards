@@ -25,7 +25,7 @@ pre-commit:
 | `security.yaml` | Secret scan (`gitleaks --staged --redact`) | No |
 | `pipeline.yaml`, group `standards-format` | `shfmt`, `gofmt`, `biome check --write` without lint rules, `ruff format`, `markdownlint-cli2 --fix` | Yes: rewrites staged files and stages them again |
 | `pipeline.yaml`, group `standards-lint` | `editorconfig-checker`, `typos`, `exec-bit`, [`max-file-lines`](../max-file-lines/README.md), `yaml-parse`, `actionlint`, `shellcheck`, `biome lint`, `ruff check` | No |
-| `comment-lint.yaml` | Comment policy on changed lines; reads `<conventions>/comment-policy.yaml` and `.org.yaml` | No |
+| `comment-lint.yaml` | Comment policy on changed lines; reads [the organization policy](../comment-policy/README.md#how-a-repository-takes-it) and `<conventions>/comment-policy.yaml` | No |
 | `guardrails.yaml` | Commit subject convention (`commit-msg`), secret and machine-path content scans (`pre-commit`, `pre-push`), and author-identity/commit-signature guard (`pre-push`) | No |
 
 `pipeline.yaml` runs all format jobs side by side, then all lint jobs side by side, so a linter reads formatted files. The order is inside one job, `standards-pipeline`, so it also holds under `parallel: true`. When a format job fails, the lint jobs do not run. Lefthook stages the formatted files after the last job.
