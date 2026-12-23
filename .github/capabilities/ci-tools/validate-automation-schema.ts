@@ -22,6 +22,7 @@ export interface ValidateAutomationDocumentInput {
   readonly automationDoc: unknown;
   readonly remoteSchema: Record<string, unknown>;
   readonly localRatchetSchema: Record<string, unknown>;
+  readonly referencedSchemas?: ReadonlyMap<string, Record<string, unknown>>;
 }
 
 export interface ValidateRepoAutomationSchemaOptions {
@@ -76,6 +77,7 @@ function composeAutomationSchema(
   readonly ratchetSchema: Record<string, unknown>;
 } {
   const composedSchema = structuredClone(remoteSchema);
+  composedSchema.$id ??= DEFAULT_REMOTE_AUTOMATION_SCHEMA_URL;
   const rootProps = composedSchema.properties;
   if (!isPlainObject(rootProps) || !isPlainObject(rootProps.checks)) {
     throw new Error("Remote automation schema is missing properties.checks");
@@ -100,6 +102,36 @@ function composeAutomationSchema(
   return { composedSchema, ratchetSchema };
 }
 
+function relativeSchemaUrls(node: unknown, baseUrl: string): string[] {
+  if (Array.isArray(node)) {
+    return node.flatMap((item) => relativeSchemaUrls(item, baseUrl));
+  }
+  if (!isPlainObject(node)) {
+    return [];
+  }
+  return Object.entries(node).flatMap(([key, value]) =>
+    key === "$ref" && typeof value === "string" && /^\.{1,2}\//u.test(value)
+      ? [new URL(value.replace(/#.*$/u, ""), baseUrl).href]
+      : relativeSchemaUrls(value, baseUrl),
+  );
+}
+
+async function fetchReferencedSchemas(
+  schema: Record<string, unknown>,
+  fetchSchema: (url: string) => Promise<Record<string, unknown>>,
+): Promise<ReadonlyMap<string, Record<string, unknown>>> {
+  const schemas = new Map<string, Record<string, unknown>>();
+  const pending = relativeSchemaUrls(schema, String(schema.$id));
+  for (let url = pending.pop(); url !== undefined; url = pending.pop()) {
+    if (!schemas.has(url)) {
+      const referenced = await fetchSchema(url);
+      schemas.set(url, referenced);
+      pending.push(...relativeSchemaUrls(referenced, url));
+    }
+  }
+  return schemas;
+}
+
 export function validateAutomationDocument(
   input: ValidateAutomationDocumentInput,
 ): AutomationSchemaValidationResult {
@@ -109,6 +141,9 @@ export function validateAutomationDocument(
   );
   const ajv = new Ajv2020({ allErrors: true, strict: true, validateFormats: false });
   ajv.addSchema(ratchetSchema);
+  for (const [url, schema] of input.referencedSchemas ?? []) {
+    ajv.addSchema(schema, url);
+  }
   const validate = ajv.compile(composedSchema);
   const valid = validate(input.automationDoc);
   if (valid) {
@@ -183,9 +218,15 @@ export async function validateRepoAutomationSchema(
       options.retryDelayMs,
     ));
 
+  const { composedSchema } = composeAutomationSchema(remoteSchema, localRatchetRaw);
+  const referencedSchemas = await fetchReferencedSchemas(composedSchema, (url) =>
+    fetchRemoteAutomationSchema(url, options.fetchImpl, options.retryDelayMs),
+  );
+
   return validateAutomationDocument({
     automationDoc,
     remoteSchema,
     localRatchetSchema: localRatchetRaw,
+    referencedSchemas,
   });
 }

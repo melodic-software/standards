@@ -7,6 +7,7 @@ import process from "node:process";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { GITHUB_CLOSING_KEYWORDS } from "./lockstep-behavior.mjs";
 import {
   ConfigurationError,
   parseArguments,
@@ -140,6 +141,13 @@ ${FULL_SECTIONS.replace("- standards#171", "")}`;
 
   const missingKeyword = FULL_SECTIONS;
   assert.deepEqual(rules(validateBody(missingKeyword, POLICY)), ["body:closing-keyword-missing"]);
+});
+
+test("body validation accepts every GitHub closing keyword and no near miss", () => {
+  const accepted = ["close", "fix", "resolve"]
+    .flatMap((verb) => ["", "e", "s", "d", "es", "ed"].map((ending) => verb + ending))
+    .filter((word) => validateBody(`${word} #173\n\n${FULL_SECTIONS}`, POLICY).length === 0);
+  assert.deepEqual(accepted, GITHUB_CLOSING_KEYWORDS);
 });
 
 test("body validation ignores instructional text inside rendered HTML comments", () => {

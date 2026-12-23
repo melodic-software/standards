@@ -272,8 +272,11 @@ function buildNoIssuePattern(markers) {
 function buildClosingKeywordPattern(keywords) {
   const alternatives = keywords.map((keyword) => {
     const lower = keyword.toLowerCase();
+    if (lower.endsWith("xes")) {
+      return `${escapeRegExp(lower.slice(0, -2))}(?:e[sd])?`;
+    }
     if (lower.endsWith("es")) {
-      return `${escapeRegExp(lower.slice(0, -2))}(?:e[sd]?|es)`;
+      return `${escapeRegExp(lower.slice(0, -2))}e[sd]?`;
     }
     if (lower.endsWith("s")) {
       return `${escapeRegExp(lower.slice(0, -1))}[sd]?`;

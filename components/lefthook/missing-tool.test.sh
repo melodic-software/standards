@@ -16,7 +16,7 @@ export GIT_CONFIG_GLOBAL="$work/gitconfig" GIT_CONFIG_NOSYSTEM=1
 remote="$work/info/lefthook-remotes/standards-main"
 mkdir -p "$remote/components"
 cp -R "$root/.lefthook" "$remote/"
-cp -R "$root/components/lefthook" "$root/components/path-detection" "$root/components/biome" "$remote/components/"
+cp -R "$root/components/lefthook" "$root/components/path-detection" "$root/components/biome" "$root/components/lua" "$remote/components/"
 
 add_tools() {
   local directory="$1" tool
@@ -43,7 +43,7 @@ make_repo "$plain"
 make_repo "$enforced"
 printf '{}\n' | tee "$plain/biome.json" >"$enforced/biome.json"
 printf '{ "checks": {} }\n' >"$enforced/automation.json"
-for name in ci.yml main.go app.js notes.md app.py run.sh; do
+for name in ci.yml main.go app.js notes.md app.py run.sh app.lua; do
   printf 'text\n' | tee "$plain/$name" >"$enforced/$name"
 done
 
@@ -113,6 +113,12 @@ check_missing lint-js node app.js "$enforced" "$basics:$with_jq:$with_biome"
 check_missing lint-js node app.js "$plain" "$basics:$with_biome" 'the complexity check'
 check_missing lint-python ruff app.py
 check_missing lint-shell shellcheck run.sh
+with_stylua="$work/with-stylua"
+mkdir -p "$with_stylua"
+printf '#!/bin/sh\nexit 0\n' >"$with_stylua/stylua"
+chmod +x "$with_stylua/stylua"
+check_missing lua stylua app.lua
+check_missing lua selene app.lua "$plain" "$basics:$with_stylua"
 check_missing max-file-lines node notes.md
 check_missing typos typos notes.md
 check_missing yaml-parse yq ci.yml

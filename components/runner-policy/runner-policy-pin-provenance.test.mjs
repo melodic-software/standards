@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { createTestHarness } from "./test-helpers.mjs";
+import { createTestHarness, HOSTED_WORKFLOW } from "./test-helpers.mjs";
 
 const { audit, repository } = createTestHarness(test);
 
@@ -15,6 +15,22 @@ test("duplicate YAML keys fail closed", async () => {
   assert.deepEqual(
     (await audit(root)).map(({ rule }) => rule),
     ["workflow-parse"],
+  );
+});
+
+test("a workflow nested too deeply to parse is a finding and the other files are still audited", async () => {
+  const root = await repository({
+    workflows: {
+      "ci.yml": pinnedStepWorkflow("99ac2f8 2026-07-11"),
+      "deep.yml": `deep:\n  ${"- ".repeat(20_000)}end\n${HOSTED_WORKFLOW}`,
+    },
+  });
+  assert.deepEqual(
+    (await audit(root)).map(({ file, rule }) => [file, rule]),
+    [
+      [".github/workflows/ci.yml", "pin-provenance-drift"],
+      [".github/workflows/deep.yml", "workflow-parse"],
+    ],
   );
 });
 
