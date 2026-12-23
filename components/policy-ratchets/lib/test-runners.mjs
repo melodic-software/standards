@@ -183,7 +183,7 @@ class RunnerReach {
   }
 
   #readRunner(path, { mayList }) {
-    if (this.#followed.get(path) === true || this.#followed.get(path) === mayList) return;
+    if (this.#followed.get(path) || (this.#followed.has(path) && !mayList)) return;
     this.#followed.set(path, mayList);
     if (!WORKFLOW_FILE_RE.test(path)) {
       this.#readWholeFile(path, { mayList });
