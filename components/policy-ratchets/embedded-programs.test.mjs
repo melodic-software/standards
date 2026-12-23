@@ -26,6 +26,9 @@ function blocked(base, head, options) {
 }
 
 const PROGRAM = linesOf(30);
+const DATA = PROGRAM.join("\n");
+const HALVES = [linesOf(18, "first"), linesOf(18, "second")].map((lines) => lines.join("\n"));
+const cased = (lines) => ["case x in", "x) y=1 ;;", "esac", awk(lines)].join("\n");
 for (const [name, script, line] of [
   ["awk", awk(PROGRAM), 1],
   ["gawk with options", `gawk -F '\\t' -v name="$1" -- ${awk(PROGRAM).slice(4)}`, 1],
@@ -60,15 +63,53 @@ for (const [name, script, line] of [
     `case "$1" in\nlist) total=$(\n${awk(PROGRAM)}) ;;\nesac\n`,
     3,
   ],
+  ["gawk with long options", `gawk --assign a=1 --field-separator , ${awk(PROGRAM).slice(4)}`, 1],
+  ["gawk with an included library", `gawk --include inplace ${awk(PROGRAM).slice(4)}`, 1],
+  ["node with a separate input type", heredoc("node --input-type module -", PROGRAM), 2],
+  ["a process substitution on standard input", `python3 - < <(${heredoc("cat", PROGRAM)})\n`, 2],
+  ["a heredoc with tabs before its end", `python3 - <<-EOF\n${DATA}\n\tEOF\necho "$1"\n`, 2],
+  ["a program inside backticks", `total=\`${awk(PROGRAM)}\`\n`, 1],
+  ["a program after a case in a substitution", `total="$(${cased(PROGRAM)})"\n`, 4],
+  ["an interpreter behind a function", `with_timeout 5 python3 -c '${DATA}'\n`, 1],
+  ["an interpreter variable behind a wrapper", `env -i "$NODE_BIN" -e '${DATA}'\n`, 1],
+  ["two variables", `a='${HALVES[0]}'\nb='${HALVES[1]}'\nawk "$a$b" "$1"\n`, 1],
+  ["a variable that grows", `p='${HALVES[0]}'\np+='${HALVES[1]}'\nawk "$p" "$1"\n`, 1],
+  ["a variable that repeats itself", `p='${HALVES[0]}'\np="$p"'${HALVES[1]}'\nawk "$p"\n`, 19],
+  ["repeated -e options", `gawk -e '${HALVES[0]}' -e '${HALVES[1]}' "$1"\n`, 1],
+  ["several printed parts", `printf '%s\\n' '${HALVES[0]}' '${HALVES[1]}' | python3 -\n`, 1],
+  ["several PowerShell arguments", `pwsh -Command '${HALVES[0]}' '${HALVES[1]}'\n`, 1],
+  [
+    "variables in a heredoc",
+    `a='${HALVES[0]}'\nb='${HALVES[1]}'\npython3 - <<EOF\n$a\n$b\nEOF\n`,
+    1,
+  ],
+  ["an argument array", `args=(-F: '${DATA}')\nawk "\${args[@]}" "$1"\n`, 1],
+  [
+    "an argument array that grows",
+    `args=()\nargs+=(--arg a b '${DATA}')\njq "\${args[@]+"\${args[@]}"}" "$1"\n`,
+    2,
+  ],
+  ["the first of two values", `if a; then p='${DATA}'; else p=1; fi\nawk "$p" "$1"\n`, 1],
+  [
+    "the first of two argument arrays",
+    `if a; then args=('${DATA}'); else args=(1); fi\nawk "\${args[@]}"\n`,
+    1,
+  ],
+  ["a sourced interpreter array", `PY=()\nfind_python\n"\${PY[@]}" -c '${DATA}'\n`, 3],
+  ["printf -v", `printf -v P '%s' '${DATA}'\nawk "$P" "$1"\n`, 1],
+  ["mapfile", `${heredoc("mapfile -t P", PROGRAM)}awk "\${P[*]}" "$1"\n`, 2],
 ]) {
   test(`a new program over the cap blocks at its own line: ${name}`, () => {
     assert.deepEqual(blocked({}, { "a.sh": script }), [`a.sh:${String(line)}`]);
   });
 }
 
-const DATA = PROGRAM.join("\n");
 for (const [name, script] of [
   ["a program at the cap", `${awk([...linesOf(25), "", "  "])}`],
+  [
+    "a program at the cap whose heredoc end has a tab",
+    `python3 - <<-EOF\n${linesOf(25).join("\n")}\n\tEOF\necho done\n`,
+  ],
   ["a heredoc that is only written to a file", heredoc("cat >report.py", PROGRAM)],
   ["a heredoc that a script file reads", heredoc("python3 report.py", PROGRAM)],
   ["a heredoc that a module reads", heredoc("python3 -m json.tool", PROGRAM)],
@@ -78,6 +119,16 @@ for (const [name, script] of [
   ["a value of --arg", `jq -n --arg text '${DATA}' '$text'\n`],
   ["an argument after the program", `awk 'NR == 1' '${DATA}'\n`],
   ["a string of another command", `git commit -m 'awk\n${DATA}'\n`],
+  ["data for a variable that names no interpreter", heredoc('"$HOOK_PY"', PROGRAM)],
+  ["data for a script with an interpreter in its name", heredoc('bash "$NODE_HOOK"', PROGRAM)],
+  ["data for a remote host", heredoc('ssh "$NODE"', PROGRAM)],
+  ["a value beside the name of a tool", `assert_eq awk '${DATA}'\n`],
+  ["a value after an option that names a tool", `gh issue create --label jq --body '${DATA}'\n`],
+  [
+    "a local variable of another function",
+    `a() { local d='{ print }'; awk "$d"; }\nb() {\n  local d='${DATA}'\n  post "$d"\n}\n`,
+  ],
+  ["input that read stores without a name", heredoc("\\read", PROGRAM)],
   ["a program in a comment", `# awk '\n#${PROGRAM.join("\n#")}\n`],
   ["a program in a heredoc that is data", heredoc("cat >b.sh", [awk(PROGRAM)])],
 ]) {
@@ -87,7 +138,7 @@ for (const [name, script] of [
 }
 
 test("quotes, arithmetic and parameter operations before a program do not hide it", () => {
-  const before = String.raw`size=$((1 << 4)); (( size << 2 ))
+  const before = String.raw`size=$((1 << 4)); (( size << 2 )); echo $((1 << 4))
 name="\${1//\'/}" other="\${2:-'}'}" word=\${3#"(" } last="\`echo \"a\"\`"
 for ((i = 0; i < 3; i++)); do echo "a # b" $'it\'s' \${#name}; done # it's
 if [[ "$1" =~ ^(a|b)$ ]]; then echo "$(case "$1" in a) echo ")" ;; esac)"; fi
@@ -96,7 +147,7 @@ case x in (x) echo 1 ;; *) echo \' ;; esac
   assert.deepEqual(blocked({}, { "a.sh": `${before}${python(PROGRAM)}` }), ["a.sh:7"]);
 });
 
-test("a run of unclosed parentheses is read in linear time", () => {
+test("a run of unclosed parentheses is read in linear time", { timeout: 20_000 }, () => {
   assert.deepEqual(blocked({}, { "a.sh": `${"$((".repeat(200)}\n${python(PROGRAM)}` }), ["a.sh:3"]);
 });
 
@@ -143,6 +194,86 @@ test("an old program that shrinks does not pay for a new one, and a small new on
   assert.deepEqual(blocked(base, { "a.sh": awk([program[5]]) + edited }), []);
 });
 
+test("a program that moves to another file is old from half of its lines on", () => {
+  const program = linesOf(40);
+  const base = { "a.sh": awk(program) };
+  const keep = (count) => ({
+    "a.sh": "",
+    "b.sh": awk([...program.slice(0, count), ...linesOf(40 - count, "other")]),
+  });
+  assert.deepEqual(blocked(base, keep(20)), []);
+  assert.deepEqual(blocked(base, keep(19)), ["b.sh:1"]);
+});
+
+test("a copy with Windows line ends is the same program", () => {
+  const script = awk(linesOf(40));
+  assert.deepEqual(blocked({ "a.sh": script.replaceAll("\n", "\r\n") }, { "a.sh": script }), []);
+  const continued = `awk -v a=1 \\\r\n  '${DATA}' "$1"\r\n`;
+  assert.deepEqual(blocked({}, { "a.sh": continued }), ["a.sh:2"]);
+});
+
+test("an exact move comes before a similar program", () => {
+  const program = linesOf(40);
+  const similar = [...program, "extra = 1"];
+  const base = { "a.sh": awk(similar) + awk(program) };
+  assert.deepEqual(
+    blocked(base, { "b.sh": awk(program), "c.sh": awk([...program, "extra = 2"]) }),
+    [],
+  );
+  const twice = { "a.sh": awk(program), "b.sh": awk(program) };
+  assert.deepEqual(blocked(twice, { ...twice, "a.sh": awk(linesOf(40, "sum")) }), []);
+});
+
+test("an old program that grows by an added part blocks", () => {
+  const program = linesOf(40).join("\n");
+  const base = { "a.sh": `awk '${program}' "$1"\n` };
+  const more = `more='${linesOf(20, "more").join("\n")}'\nawk '${program}'"$more" "$1"\n`;
+  assert.deepEqual(blocked(base, { "a.sh": more }), ["a.sh:1"]);
+  const option = `awk -e '${program}' -e 'END { print }' "$1"\n`;
+  assert.deepEqual(blocked(base, { "a.sh": option }), ["a.sh:40"]);
+});
+
+test("the parts of a program that is cut in several are old, and a copy of a part is new", () => {
+  const program = linesOf(80);
+  const [first, second] = [program.slice(0, 40), program.slice(40)];
+  const base = { "a.sh": awk(program) };
+  const cut = awk([...first, "print a"]) + awk(["BEGIN { a = 1 }", ...second]);
+  assert.deepEqual(blocked(base, { "a.sh": cut }), []);
+  assert.deepEqual(blocked(base, { "a.sh": cut + awk(first) }), ["a.sh:87"]);
+  const extend = (count) => awk(first) + awk([...second, ...linesOf(count, "more")]);
+  assert.deepEqual(blocked(base, { "a.sh": extend(25) }), []);
+  assert.deepEqual(blocked(base, { "a.sh": extend(26) }), ["a.sh:43"]);
+});
+
+const share = (common, ...tails) =>
+  [
+    `common='${common.join("\n")}'`,
+    ...tails.map((tail) => `awk "$common"'\n${tail.join("\n")}' "$1"\n`),
+  ].join("\n");
+
+test("text that several programs share counts once", () => {
+  const common = linesOf(40);
+  const [one, two] = [linesOf(40, "one"), linesOf(43, "two")];
+  const separate = { "a.sh": awk([...common, ...one]) + awk([...common, ...two]) };
+  const start = "BEGIN { a = 1 }";
+  assert.deepEqual(
+    blocked(separate, { "a.sh": share(common, [start, ...one], [start, ...two]) }),
+    [],
+  );
+
+  const base = { "a.sh": share(common, one) };
+  assert.deepEqual(blocked(base, { "a.sh": share(common, one, ["END { print }"]) }), []);
+  assert.deepEqual(blocked(base, { "a.sh": share(common, ["END { print }"], one) }), []);
+  assert.deepEqual(blocked(base, { "a.sh": share(common, one, linesOf(26, "new")) }), ["a.sh:83"]);
+  const both = { "a.sh": share(common, one, two) };
+  assert.deepEqual(blocked(both, { "a.sh": share([...common, "b = 1"], one, two) }), ["a.sh:1"]);
+  assert.deepEqual(blocked(both, { "a.sh": share(common, one) }), []);
+
+  const short = { "a.sh": share(linesOf(24), ["{ print 1 }"]) };
+  const used = { "a.sh": share(linesOf(24), ["{ print 1 }"], ["{ print 2 }", "END { print 3 }"]) };
+  assert.deepEqual(blocked(short, used), []);
+});
+
 test("splitting a script passes, and blocks when a program also grows", (t) => {
   const report = linesOf(40, "report");
   const summary = linesOf(30, "summary");
@@ -168,6 +299,9 @@ test("the message names the sizes and a fix that clears the finding", () => {
   assert.match(created.message, /\. Fix: \S.*\(awk -f <name>\.awk\).*\. Not a fix: \S.*\.$/u);
   const base = { "a.sh": awk(linesOf(28)) };
   const [grown] = evaluate(base, { "a.sh": awk(PROGRAM) }).blockingFindings;
+  const unrelated = { "a.sh": awk(["{ print }"]) };
+  const [replaced] = evaluate(unrelated, { "a.sh": awk(PROGRAM) }).blockingFindings;
+  assert.match(replaced.message, /embeds a new awk program of 30 /u);
   assert.match(grown.message, /^the embedded awk program grew from 28 to 30 .*\(max 25\)\. Fix: /u);
   const fixed = { "a.sh": `awk -f "\${0%/*}/a.awk" "$1"\n`, "a.awk": DATA };
   assert.deepEqual(blocked({}, fixed), []);

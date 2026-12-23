@@ -3,14 +3,16 @@ const WORD_END_RE = /[ \t\n;&|<>()]/u;
 const REDIRECTION_RE = /&>>?|<<<|<<-|<<|<>|<&|<|>>|>&|>\||>/uy;
 const DESCRIPTOR_RE = /^(?:\d+|\{\w+\})$/u;
 const REFERENCE_RE = /\$(?:([A-Za-z_]\w*)|\{([A-Za-z_]\w*)[^}]*\})/uy;
+const HEREDOC_REFERENCE_RE = /(?<!\\)\$\{?([A-Za-z_]\w*)/gu;
 const RESERVED_WORDS = new Set("if then elif else do while until time { !".split(" "));
 const CASE_DEPTH_CHANGES = new Map([
   ["case", 1],
   ["esac", -1],
 ]);
 const ARRAY_START_RE = /^\w+(?:\[[^\]]*\])?\+?=$/u;
+const FILE_SCOPE = -1;
 const DOUBLE_QUOTE_ESCAPES = '$`"\\';
-const SUBSTITUTION_OPENERS = ["$(", "<(", ">("];
+const PROCESS_SUBSTITUTION_OPENERS = ["<(", ">("];
 
 function matchAt(pattern, { text }, at) {
   pattern.lastIndex = at;
@@ -24,8 +26,9 @@ function indexOrEnd(reader, mark, from) {
   return found < 0 ? reader.end : Math.min(found, reader.end);
 }
 
-function createWord(reader) {
-  return { start: reader.at, raw: "", text: "", variables: [], substitutions: [] };
+function createWord({ at, scopes }) {
+  const scope = scopes.at(-1);
+  return { start: at, scope, raw: "", text: "", variables: [], substitutions: [], elements: null };
 }
 
 function readEscape(reader, word) {
@@ -93,6 +96,7 @@ function readParameter(reader, word) {
     if (!readQuotesOrExpansion(reader, inner)) reader.at += 1;
   }
   reader.at += 1;
+  word.variables.push(...inner.variables);
   word.substitutions.push(...inner.substitutions);
 }
 
@@ -153,7 +157,7 @@ function readQuotesOrExpansion(reader, word) {
 
 function readWord(reader) {
   const word = createWord(reader);
-  if (SUBSTITUTION_OPENERS.some((opener) => startsWith(reader, opener))) {
+  if (PROCESS_SUBSTITUTION_OPENERS.some((opener) => startsWith(reader, opener))) {
     readSubstitution(reader, word);
   }
   while (reader.at < reader.end && !WORD_END_RE.test(reader.text[reader.at])) {
@@ -185,19 +189,21 @@ function readRedirection(reader, { command }) {
   reader.at += operator.length;
   skipBlanks(reader);
   const target = readWord(reader);
-  if (operator === "<<<") command.inputs.push({ descriptor, word: target });
+  const isProcess = operator === "<" && target.raw.startsWith("<(");
+  if (operator === "<<<" || isProcess) command.inputs.push({ descriptor, word: target });
   if (operator !== "<<" && operator !== "<<-") return;
   reader.pendingHeredocs.push({
     command,
     descriptor,
     delimiter: target.text,
+    isQuoted: target.raw !== target.text,
     isIndented: operator === "<<-",
   });
 }
 
-function readHeredoc(reader, { command, descriptor, delimiter, isIndented }) {
-  const start = reader.at;
-  let bodyEnd = start;
+function readHeredoc(reader, { command, descriptor, delimiter, isQuoted, isIndented }) {
+  const word = createWord(reader);
+  let bodyEnd = reader.at;
   while (reader.at < reader.end) {
     const lineEnd = indexOrEnd(reader, "\n", reader.at);
     const line = reader.text.slice(reader.at, lineEnd);
@@ -206,11 +212,11 @@ function readHeredoc(reader, { command, descriptor, delimiter, isIndented }) {
     if ((isIndented ? line.replace(/^\t+/u, "") : line) === delimiter) break;
     bodyEnd = reader.at;
   }
-  const text = reader.text.slice(start, bodyEnd);
-  command.inputs.push({
-    descriptor,
-    word: { start, raw: text, text, variables: [], substitutions: [] },
-  });
+  const text = reader.text.slice(word.start, bodyEnd);
+  const variables = isQuoted
+    ? []
+    : Array.from(text.matchAll(HEREDOC_REFERENCE_RE), ([, name]) => name);
+  command.inputs.push({ descriptor, word: { ...word, raw: text, text, variables } });
 }
 
 function readNewline(reader) {
@@ -224,6 +230,7 @@ const isCommandStart = ({ words }) => words.every(({ raw }) => RESERVED_WORDS.ha
 function finishCommand(reader, frame, pipedFrom) {
   const { command } = frame;
   if (command.words.length > 0 || command.inputs.length > 0) {
+    command.scope = reader.scopes.at(-1);
     reader.commands.push(command);
     frame.commands.push(command);
   }
@@ -247,14 +254,19 @@ function readClose(reader, frame) {
 
 function readParenthesis(reader, frame) {
   const { command } = frame;
-  const last = command.words.at(-1)?.raw ?? "";
+  const lastWord = command.words.at(-1);
+  const last = lastWord?.raw ?? "";
   const canBeArithmetic = isCommandStart(command) || last === "for";
   const isArithmetic = canBeArithmetic && startsWith(reader, "((");
   if (isArithmetic && readArithmetic(reader, createWord(reader))) return;
   const isArray = ARRAY_START_RE.test(last);
   if (!isArray) finishCommand(reader, frame);
+  const { at: start } = reader;
   reader.at += 1;
-  readCommands(reader, { closer: ")", isArray });
+  const commands = readCommands(reader, { closer: ")", isArray });
+  if (isArray) lastWord.elements = commands.flatMap(({ words }) => words);
+  reader.isFunctionNext =
+    Boolean(lastWord) && !isArray && reader.text.slice(start + 1, reader.at - 1).trim() === "";
 }
 
 function readPipe(reader, frame) {
@@ -278,6 +290,14 @@ function readArgument(reader, frame) {
   const word = readWord(reader);
   frame.command.words.push(word);
   if (canBeKeyword) frame.caseDepth += CASE_DEPTH_CHANGES.get(word.raw) ?? 0;
+  const isFunctionKeyword = frame.command.words[0].raw === "function";
+  if (word.raw === "{" && (canBeKeyword || isFunctionKeyword)) {
+    const isFunction = isFunctionKeyword || reader.isFunctionNext;
+    reader.scopes.push(isFunction ? word.start : reader.scopes.at(-1));
+    if (isFunctionKeyword) finishCommand(reader, frame);
+  }
+  if (word.raw === "}" && canBeKeyword && reader.scopes.length > 1) reader.scopes.pop();
+  reader.isFunctionNext = false;
 }
 
 const TOKEN_READERS = [
@@ -317,6 +337,8 @@ export function parseShellCommands(text) {
     commands: [],
     pendingHeredocs: [],
     notArithmetic: new Set(),
+    scopes: [FILE_SCOPE],
+    isFunctionNext: false,
   };
   readCommands(reader);
   return reader.commands;
