@@ -98,7 +98,7 @@ Checks:
   reads them only from `.automation-context/glossary.md`. Without a glossary,
   or when the word has another meaning, report nothing. Report each word once,
   with the word to use instead, as a Suggestion (in CI a `warning` in the
-  category `maintainability`). It never blocks.
+  category `maintainability`). Never tag it `blocking`.
 - Deduplicate findings at the pattern level: report a recurring pattern once
   with representative locations rather than repeating per-instance comments
   across the diff (`standards/review/policy-defaults.md#finding-signal-discipline`).
