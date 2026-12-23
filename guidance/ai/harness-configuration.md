@@ -2,7 +2,7 @@
 
 ## Design
 
-- Sessions run on the harness's own default model and effort rather than pinned choices that fall behind, letting callers override; subagent and workflow role routing follows ai.agent-design and delegates dynamic tier resolution (and the zero-Haiku rubric) to the upstream SSOT in `melodic-software/claude-code-plugins` ([`capability-tiers.md`](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/loop-lane/capability-tiers.md)) rather than hardcoding static model families in harness configs. A silent fallback to a weaker model when usage runs out degrades work, so make it visible or stop instead.
+- Sessions run on the harness's own default model and effort rather than pinned choices that fall behind, letting callers override; subagent and workflow role routing follows ai.agent-design, and a harness config takes the model of each level from [`levels.json`](https://github.com/melodic-software/standards/blob/main/components/model-routing/levels.json) rather than hardcoding a model version. A silent fallback to a weaker model when usage runs out degrades work, so make it visible or stop instead.
 
 ## Design and review
 
