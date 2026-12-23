@@ -32,8 +32,9 @@ assert_exit 'scansion lower fixture exits 2' 2 "$rc"
 assert_contains 'scansion lower still corrected' "$lower_out" 'should be'
 assert_contains 'scansion lower names the fixture token' "$lower_out" "$lower_token"
 
-parent_config="$(mktemp)"
-trap 'rm -f "$parent_config"' EXIT
+work="$(mktemp -d)"
+trap 'rm -rf -- "$work"' EXIT
+parent_config="$work/parent.toml"
 sed '/^DUM = "DUM"$/d' "$config" >"$parent_config"
 typos --isolated --config "$parent_config" components/typos/fixtures/good/Scansion.txt >/dev/null 2>&1
 rc=$?
@@ -47,5 +48,21 @@ for british_token in $(grep -v '^#' "$british_fixture" | tr -d '\r'); do
   assert_contains "british variant $british_token still corrected" \
     "$british_out" "\`$british_token\` should be"
 done
+
+clone="$work/clone"
+mkdir -p "$clone/.github" "$clone/.git" "$clone/linked-worktree"
+cp components/typos/fixtures/bad/Violations.txt "$clone/.github/planted.txt"
+cp components/typos/fixtures/bad/Violations.txt "$clone/.git/COMMIT_EDITMSG"
+cp components/typos/fixtures/bad/Violations.txt "$clone/linked-worktree/.git"
+scanned="$(typos --isolated --config "$config" --files "$clone")"
+assert_eq 'the scan reads hidden folders and no git data' "$clone/.github/planted.txt" "$scanned"
+typos --isolated --config "$config" "$clone" >/dev/null 2>&1
+rc=$?
+assert_exit 'a misspelling in a hidden folder exits 2' 2 "$rc"
+
+printf '/[Uu]ser[Ss]ettings/\n' >"$work/unity.gitignore"
+typos --isolated --config "$config" "$work/unity.gitignore" >/dev/null 2>&1
+rc=$?
+assert_exit 'a word with case classes in an ignore pattern exits 0' 0 "$rc"
 
 [[ $FAILED -eq 0 ]] || exit 1
