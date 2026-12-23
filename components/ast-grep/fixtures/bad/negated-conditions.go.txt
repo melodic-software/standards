@@ -1,0 +1,41 @@
+package main
+
+func run() {
+    if !ready { // finding
+        wait()
+    } else {
+        start()
+    }
+    if left != right { // finding
+        wait()
+    } else {
+        start()
+    }
+    if options != nil { // finding
+        wait()
+    } else {
+        start()
+    }
+    if stopped {
+        stop()
+    } else if !ready { // finding
+        wait()
+    } else {
+        start()
+    }
+    if err := start(); err != nil { // error-check
+        stop()
+    } else {
+        wait()
+    }
+    if result.err != nil { // error-check
+        stop()
+    } else {
+        wait()
+    }
+    if stopErr != nil { // error-check
+        stop()
+    } else {
+        wait()
+    }
+}

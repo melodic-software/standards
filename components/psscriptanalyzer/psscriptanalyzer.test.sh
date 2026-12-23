@@ -37,4 +37,24 @@ assert_exit 'bad fixture has findings' 1 "$rc"
 assert_contains 'bad fixture flags the alias rule' "$out" 'PSAvoidUsingCmdletAliases'
 assert_contains 'bad fixture flags the params-kind rule behind the 1.25.0 floor' "$out" 'PSUseConsistentParametersKind'
 
+rule="$root/components/psscriptanalyzer/rules/PositiveConditionFirst.psm1"
+
+run_rule() {
+  PSSA_FILE="$(to_native "$1")" PSSA_RULE="$(to_native "$rule")" \
+    pwsh -NoProfile -NonInteractive -Command '
+      Invoke-ScriptAnalyzer -Path $env:PSSA_FILE -CustomRulePath $env:PSSA_RULE -ErrorAction Stop |
+        ForEach-Object { "$($_.Line) $($_.RuleName)" }
+    '
+}
+
+for kind in good bad; do
+  fixture="$root/components/psscriptanalyzer/fixtures/$kind/NegatedConditions.ps1.txt"
+  cp "$fixture" "$tmp/$kind.ps1"
+  expected="$(awk '/# finding$/ { print NR " PositiveConditionFirst" }' "$fixture")"
+  out="$(run_rule "$tmp/$kind.ps1")"
+  rc=$?
+  assert_exit "$kind examples of a negated condition are analyzed" 0 "$rc"
+  assert_eq "$kind examples give a PositiveConditionFirst finding on each marked line only" "$expected" "$out"
+done
+
 [[ $FAILED -eq 0 ]] || exit 1

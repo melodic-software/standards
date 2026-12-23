@@ -1,0 +1,20 @@
+id: positive-condition-first-csharp
+language: CSharp
+severity: error
+message: >-
+  The condition is negated and has an else branch. Remove the negation and swap the branches.
+  Not a fix: a double negation, or an `ast-grep-ignore` comment.
+utils:
+  negated:
+    any:
+      - all: [{ kind: prefix_unary_expression }, { regex: '^!' }, { not: { regex: '^!!' } }]
+      - all: [{ kind: binary_expression }, { has: { field: operator, regex: '^!=$' } }]
+      - all: [{ kind: is_pattern_expression }, { has: { field: pattern, kind: negated_pattern } }]
+rule:
+  any:
+    - kind: if_statement
+      all:
+        - has: { field: condition, matches: negated }
+        - has: { field: alternative, not: { kind: if_statement } }
+    - kind: conditional_expression
+      has: { field: condition, matches: negated }

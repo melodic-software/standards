@@ -1,0 +1,27 @@
+id: positive-condition-first-shell
+language: Bash
+severity: error
+message: >-
+  The condition is negated and has an else branch. Remove the negation and swap the branches,
+  unless a branch reads `$?`: then save the status first.
+  Not a fix: a double negation, or an `ast-grep-ignore` comment.
+utils:
+  negated:
+    any:
+      - kind: negated_command
+      - kind: test_command
+        has:
+          any:
+            - all: [{ kind: unary_expression }, { regex: '^!' }]
+            - all: [{ kind: binary_expression }, { has: { field: operator, regex: '^(!=|-ne)$' } }]
+rule:
+  any:
+    - kind: if_statement
+      all:
+        - has: { field: condition, matches: negated }
+        - has: { kind: else_clause }
+        - not: { has: { kind: elif_clause } }
+    - kind: elif_clause
+      all:
+        - has: { nthChild: 1, matches: negated }
+        - precedes: { kind: else_clause }

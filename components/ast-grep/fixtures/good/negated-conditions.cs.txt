@@ -1,0 +1,12 @@
+class Sample
+{
+    void Run()
+    {
+        if (ready) { Start(); } else { Wait(); }
+        if (!ready) { Wait(); }
+        if (!ready) { Wait(); } else if (stopped) { Stop(); } else { Start(); }
+        if (!ready && stopped) { Stop(); } else { Start(); }
+        if (value is null) { Wait(); } else { Start(); }
+        var other = ready ? !stopped : stopped;
+    }
+}

@@ -1,0 +1,6 @@
+if ($ready) { Start-Task } else { Wait-Task }
+if (-not $ready) { Wait-Task }
+if (-not $ready) { Wait-Task } elseif ($stopped) { Stop-Task } else { Start-Task }
+if (-not $ready -and $stopped) { Stop-Task } else { Start-Task }
+if (-not (-not $ready)) { Start-Task } else { Wait-Task }
+$label = $ready ? 'start' : 'wait'
