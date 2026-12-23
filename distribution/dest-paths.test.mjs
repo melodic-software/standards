@@ -59,7 +59,9 @@ test("malformed dest-paths.json fails closed", async () => {
 const readRepoYaml = (file) => parseYaml(readFileSync(path.join(ROOT, file), "utf8"));
 const fleetWorkflow = readRepoYaml(".github/workflows/pr-automerge-dependabot-fleet.yml");
 
-async function selectRepositories(input) {
+const SANDBOX = "melodic-software/pr-pipeline-sandbox";
+
+async function selectRepositories({ input = "", reportOnly = false, mergeList } = {}) {
   const directory = await mkdtemp(path.join(tmpdir(), "dependabot-fleet-"));
   try {
     const output = path.join(directory, "output");
@@ -67,30 +69,65 @@ async function selectRepositories(input) {
     const { status, stderr } = spawnSync("bash", ["-c", step.run], {
       cwd: ROOT,
       encoding: "utf8",
-      env: { ...process.env, GITHUB_OUTPUT: output, INPUT_REPOSITORIES: input },
+      env: {
+        ...process.env,
+        GITHUB_OUTPUT: output,
+        INPUT_REPOSITORIES: input,
+        MERGE_REPOSITORIES: mergeList ?? step.env.MERGE_REPOSITORIES,
+        REPORT_ONLY: String(reportOnly),
+      },
     });
     assert.equal(status, 0, stderr);
-    return readFileSync(output, "utf8")
-      .trim()
-      .replace(/^repositories=/u, "");
+    const lines = readFileSync(output, "utf8").trim().split("\n");
+    return Object.fromEntries(
+      lines.map((line) => {
+        const [name, value] = line.split("=");
+        return [name, value.split(",").filter(Boolean)];
+      }),
+    );
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
 }
 
-test("the Dependabot fleet run covers exactly the targets that manage the auto-merge caller", async () => {
-  const { targets } = readRepoYaml("distribution/sync-manifest.yml");
-  const expected = Object.entries(targets)
-    .filter(([, { managed }]) => managed.some((name) => name.startsWith("dependabot-automerge-")))
-    .map(([target]) => target);
-
-  assert.ok(expected.length > 0);
-  assert.deepEqual((await selectRepositories("")).split(",").sort(), expected.sort());
-  assert.equal(await selectRepositories("melodic-software/one"), "melodic-software/one");
+test("the Dependabot fleet run merges in every listed repository", async () => {
+  const { merge, report } = await selectRepositories();
+  assert.equal(merge.length, 13);
+  assert.equal(new Set(merge).size, merge.length);
+  assert.ok(merge.includes(SANDBOX));
+  assert.deepEqual(report, []);
 });
 
-test("a scheduled Dependabot fleet run only reports", () => {
-  const { with: inputs } = fleetWorkflow.jobs["pr-automerge-dependabot-fleet"];
-  assert.match(inputs["dry-run"], /github\.event_name == 'schedule' \|\| inputs\.dry-run/u);
+test("a repository outside the list never merges for real", async () => {
+  const outside = "melodic-software/azure-iac";
+  assert.deepEqual(await selectRepositories({ input: `${outside}, ${SANDBOX}` }), {
+    merge: [SANDBOX],
+    report: [outside],
+  });
+});
+
+test("an empty merge list stops every real merge without failing the run", async () => {
+  assert.deepEqual(await selectRepositories({ mergeList: "" }), { merge: [], report: [] });
+  assert.deepEqual(await selectRepositories({ mergeList: "", input: SANDBOX }), {
+    merge: [],
+    report: [SANDBOX],
+  });
+});
+
+test("a manual Dependabot fleet run only reports unless dry-run is turned off", async () => {
+  assert.deepEqual(await selectRepositories({ input: SANDBOX, reportOnly: true }), {
+    merge: [],
+    report: [SANDBOX],
+  });
   assert.equal(fleetWorkflow.on.workflow_dispatch.inputs["dry-run"].default, true);
+  const step = fleetWorkflow.jobs["select-repositories"].steps.find(({ id }) => id === "select");
+  assert.match(step.env.REPORT_ONLY, /github\.event_name != 'schedule' && inputs\.dry-run/u);
+});
+
+test("the Dependabot fleet jobs merge one list and report the other", () => {
+  const { "automerge-dependabot-prs": merge, "report-dependabot-prs": report } = fleetWorkflow.jobs;
+  assert.equal(merge.with["dry-run"], false);
+  assert.match(merge.with.repositories, /outputs\.merge /u);
+  assert.equal(report.with["dry-run"], true);
+  assert.match(report.with.repositories, /outputs\.report /u);
 });
