@@ -25,15 +25,23 @@ comment_lint_exclude (path globs of files the lint skips, each skip named on std
 (path globs, same syntax, of files whose opening comment block passes: the contiguous
 comment lines after an optional shebang and any blank or set - lines) and
 comment_adr_dir (the decision-record folder, default docs/adr).
+doc_scope (all, the default, public or none) and doc_max_lines (default: no limit) say
+which doc comments pass and with how many lines of text at most. Under public, a doc comment
+passes only where code outside the repository can read it: C# on a public or protected member
+of public types, JavaScript and TypeScript on an export, Python on a public name, PowerShell
+help on an exported function, Go on an exported name of an exported type plus one package doc
+per package; test code has none. Always passing: a Python docstring that __doc__ or click
+prints, help on an entry script, and JSDoc type tags where checkJs or @ts-check makes a type
+checker read them.
 comment_posture and class_c_max_lines (the most lines a linked comment paragraph may
 run, default 2) come from the team file and the personal override
 <home>/comment-policy.local.yaml; a userConfig value never reaches a git hook.
 A key a comment-policy file does not set is read from the same layer's
 code-tidying.yaml or code-tidying.local.yaml, named on stderr as a key to move.
 The org baseline <home>/comment-policy.org.yaml sits below the team file: its lists
-join the team's, and the team file may tighten its comment_lint and comment_posture,
-never loosen them (a looser team value is named on stderr). Without that file, a
-<home>/source-control.yaml that sets standards_repository: melodic-software/standards
+join the team's, and the team file may tighten its comment_lint, comment_posture,
+doc_scope and doc_max_lines, never loosen them (a looser team value is named on stderr).
+Without that file, a <home>/source-control.yaml that sets standards_repository: melodic-software/standards
 takes the baseline shipped in components/comment-policy beside this lint, and fails when
 that baseline cannot be read.
 explanatory (and strict, balanced, conservative) runs nothing; auto and aggressive
@@ -213,16 +221,16 @@ done < <(checks_files)
 records="$CHECKS_TMP/records"
 adr_dir="$(setting comment_adr_dir)"
 [[ -n "$adr_dir" && "$adr_dir" != unset ]] || adr_dir=docs/adr
-adr_records() {
+repository_files() {
   local l
   if [[ "$CHECKS_MODE" == pre-push ]]; then
     while read -r _ l; do
-      git ls-tree -r -z --name-only "$l" -- ":(literal)$adr_dir" 2>/dev/null
+      git ls-tree -r -z --name-only "$l" -- "$@" 2>/dev/null
     done <"$CHECKS_TMP/push-ranges"
   elif [[ "$CHECKS_MODE" == worktree ]]; then
-    git ls-files -co --exclude-standard -z -- ":(literal)$adr_dir"
+    git ls-files -co --exclude-standard -z -- "$@"
   else
-    git ls-files -z -- ":(literal)$adr_dir"
+    git ls-files -z -- "$@"
   fi
 }
 record_files=()
@@ -234,7 +242,7 @@ while IFS= read -r -d '' f; do
   dir="$records/${f%/*}"
   [[ "$dir" == "$made" ]] || record_dirs+=("$dir")
   made="$dir"
-done < <(adr_records)
+done < <(repository_files ":(literal)$adr_dir")
 if ((${#record_dirs[@]})); then
   mkdir -p "${record_dirs[@]}"
   for f in "${record_files[@]}"; do
@@ -246,12 +254,50 @@ budget=()
 max_lines="$(setting class_c_max_lines)"
 [[ "$max_lines" =~ ^[0-9]+$ ]] && budget=(--class-c-max-lines "$max_lines")
 
+docs=()
+doc_scope="$(setting doc_scope)"
+[[ -z "$doc_scope" || "$doc_scope" == unset ]] || docs+=(--doc-scope "$doc_scope")
+doc_max_lines="$(setting doc_max_lines)"
+[[ "$doc_max_lines" =~ ^[0-9]+$ ]] && docs+=(--doc-max-lines "$doc_max_lines")
+
+write_doc_context() {
+  local f folder kinds="" folders=$'\n/\n'
+  while IFS= read -r -d '' f; do
+    case "${f%.tmpl}" in
+      *.js | *.jsx | *.mjs | *.cjs) kinds+=" config" ;;
+      *.ps1 | *.psm1) kinds+=" module" ;;
+      *.go) kinds+=" package" ;;
+      *) continue ;;
+    esac
+    folder="/$f"
+    while folder="${folder%/*}" && [[ -n "$folder" && "$folders" != *$'\n'"$folder/"$'\n'* ]]; do
+      folders+="$folder/"$'\n'
+    done
+  done <"$CHECKS_TMP/paths"
+  [[ -n "$kinds" ]] || return 0
+  while IFS= read -r -d '' f; do
+    folder="/$f"
+    folder="${folder%/*}/"
+    case "$kinds:${f##*/}" in
+      *config*:tsconfig*.json | *config*:jsconfig*.json) ;;
+      *module*:*.psm1 | *module*:*.psd1 | *package*:*.go)
+        [[ "$f" != *_test.go && "$folders" == *$'\n'"$folder"$'\n'* ]] || continue
+        ;;
+      *) continue ;;
+    esac
+    [[ ! -e "$texts/$f" ]] || continue
+    mkdir -p "$texts$folder"
+    checks_file_text "$f" >"$texts/$f" || rm -f "$texts/$f"
+  done < <(repository_files)
+}
+((${#docs[@]} == 0)) || write_doc_context
+
 checks_changed_lines --skip-reindent
 checks_diff -U0 --text --diff-filter=ACMR --src-prefix=a/ --dst-prefix=b/ --inter-hunk-context=0 >"$CHECKS_TMP/diff" 2>/dev/null ||
   : >"$CHECKS_TMP/diff"
 orphans=()
 [[ -n "$(checks_merge_heads)" ]] || orphans=(--orphans)
-python3 "$judge" ${orphans[@]+"${orphans[@]}"} --posture "$posture" --root "$texts" --records "$records" --adr-dir "$adr_dir" ${budget[@]+"${budget[@]}"} --ranges "$CHECKS_TMP/ranges" --diff "$CHECKS_TMP/diff" --allow "$CHECKS_TMP/comment_lint_allow" --keep-opening "$CHECKS_TMP/keep-opening" \
+python3 "$judge" ${orphans[@]+"${orphans[@]}"} --posture "$posture" --root "$texts" --records "$records" --adr-dir "$adr_dir" ${budget[@]+"${budget[@]}"} ${docs[@]+"${docs[@]}"} --ranges "$CHECKS_TMP/ranges" --diff "$CHECKS_TMP/diff" --allow "$CHECKS_TMP/comment_lint_allow" --keep-opening "$CHECKS_TMP/keep-opening" \
   <"$CHECKS_TMP/paths" >"$CHECKS_TMP/findings" 2>"$CHECKS_TMP/judge.err"
 rc=$?
 ((rc == 3)) && pygments_missing
@@ -266,6 +312,9 @@ if [[ -s "$CHECKS_TMP/findings" ]]; then
   unstated=""
   [[ "$posture" == none ]] || unstated=" that does not state the constraint"
   printf 'Not a fix: a link%s, a reworded comment, an ignore marker, or a comment_lint_allow or comment_lint_exclude entry.\n' "$unstated" >&2
+  if grep -qE '^[^:]*:[0-9]+: doc comment' "$CHECKS_TMP/findings"; then
+    printf 'Not a fix for a doc comment: making the code public or exported, an ordinary comment in its place, longer lines, or a higher doc_max_lines.\n' >&2
+  fi
 fi
 [[ "$level" == block ]] || exit 0
 if ((rc == 5)); then

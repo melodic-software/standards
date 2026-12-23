@@ -5,7 +5,7 @@ The org comment policy, as one file:
 component in [`distribution/sync-manifest.yml`](../../distribution/sync-manifest.yml)
 materializes it to `docs/conventions/comment-policy.org.yaml` in every sync
 target. It holds what every repository shares: `comment_posture: necessary`,
-`comment_lint: block`, and the `comment_lint_allow` patterns for markers that
+`comment_lint: block`, the [doc-comment rule](#doc-comments), and the `comment_lint_allow` patterns for markers that
 more than one repository uses, each with its reader's link.
 
 ## What reads it
@@ -18,8 +18,8 @@ read it as the `org` layer, below the repository's own
 `docs/conventions/comment-policy.yaml`. The comment-lint hook and CI step, and
 `/code-tidying:remove-comments`, take their posture and lint level from that
 resolution. List keys are the union of both files, org entries first; a
-repository file may tighten `comment_lint` or `comment_posture`, never loosen
-them. Keys and value types:
+repository file may tighten `comment_lint`, `comment_posture`, `doc_scope` or
+`doc_max_lines`, never loosen them. Keys and value types:
 [`comment-policy.schema.json`](https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/code-tidying/schemas/comment-policy.schema.json).
 
 ## A repository outside the sync
@@ -42,6 +42,42 @@ Check out `components/comment-policy` together with `components/lefthook`: in su
 repository the lint fails when the org file gives no valid level and posture.
 [`comment-lint-ci.sh`](../lefthook/comment-lint/comment-lint-ci.sh) reads the line at the merge
 base, so a pull request cannot opt itself out.
+
+## Doc comments
+
+A doc comment stays only if code outside the repository relies on it, or a tool turns
+it into docs or help. Two keys set this:
+
+- `doc_scope`: which doc comments may stay. `all`: every one. `public`: only those in the
+  table below. `none`: none but the text a program reads.
+- `doc_max_lines`: how many lines of text one doc comment may hold. A line with only
+  markers, XML tags or a help keyword such as `.SYNOPSIS` is not a line of text.
+
+A file that sets neither key keeps every doc comment.
+
+| Language | Stays under `public` |
+| --- | --- |
+| C# | XML docs on a `public` or `protected` member whose containing types are all `public` or `protected` |
+| JavaScript, TypeScript | JSDoc on an export, or on a member of one that is not private |
+| Python | A docstring on a name with no leading underscore, in public classes and modules; `__all__` decides when the module sets it |
+| PowerShell | Comment-based help on a function that `Export-ModuleMember` or the manifest's `FunctionsToExport` names, or on any function of a `.psm1` file when neither is set |
+| Go | Docs on an exported name of an exported type, and one package doc per package |
+
+Code in a test file or a `tests` folder has no readers outside the repository, so its doc
+comments do not stay. In another language, the lint cannot tell what is public, so only
+`doc_max_lines` applies.
+
+Text a program reads always stays, at any length:
+
+- a Python docstring that the file prints through `__doc__`, or that click, Typer or Cyclopts
+  shows as help
+- comment-based help on a PowerShell script a person runs, which `Get-Help` shows
+- JSDoc type tags in a JavaScript file that a type checker reads: the file has `@ts-check`,
+  or a `tsconfig` or `jsconfig` above it sets `checkJs` and does not exclude it
+
+A doc comment that fails prints one finding. To clear it, delete the comment, move the fact
+to the document that owns it, or shorten it. [`doc_comments.py`](../lefthook/comment-lint/doc_comments.py)
+holds the rule.
 
 ## Lua doc comments
 
