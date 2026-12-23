@@ -7,8 +7,8 @@ correctness.
 
 - [`stylua.toml`](stylua.toml): the format.
 - [`selene.toml`](selene.toml): the lints.
-- [`standards-lua.yml`](standards-lua.yml): the globals every repository may use.
-- [`selene-std.yml`](selene-std.yml): the default for a repository that adds no
+- [`standards-lua.yaml`](standards-lua.yaml): the globals every repository may use.
+- [`selene-std.yaml`](selene-std.yaml): the default for a repository that adds no
   globals. It only names `standards-lua` as its base.
 
 These files are not synced. Execution and the tool version pins belong to the
@@ -48,12 +48,12 @@ the lint and still hides a misspelling.
 | Mode | What the repository commits | Result |
 | --- | --- | --- |
 | Default | nothing | these files alone |
-| Extension | root `selene-std.yml` with `base: standards-lua` and its own `globals` | the shared globals plus its own |
+| Extension | root `selene-std.yaml` with `base: standards-lua` and its own `globals` | the shared globals plus its own |
 | Override | not supported | with `--config-path` and `--config` set to these files, a local `stylua.toml`, `.editorconfig` or `selene.toml` has no effect |
 
 selene looks for every globals file in the repository's root first. Never commit
 a root `standards-lua.*` or `lua51.*`: it silently replaces the shared file. Put
-its globals in `selene-std.yml`.
+its globals in `selene-std.yaml`.
 
 A repository whose host adds globals declares each one with its real shape:
 
