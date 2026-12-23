@@ -1,0 +1,208 @@
+# No top-level settings or skip: https://lefthook.dev/configuration/remotes/
+pre-commit:
+  jobs:
+    - name: standards-pipeline
+      group:
+        piped: true
+        jobs:
+          - name: standards-format
+            tags:
+              - format
+            group:
+              parallel: true
+              jobs:
+                - name: standards-format-shell
+                  tags:
+                    - format
+                    - shell
+                    - shfmt
+                  script: standards-format-shell.sh
+                  runner: sh
+                  args: "{staged_files}"
+                  glob:
+                    - "*.{sh,bash}"
+                    - "**/*.{sh,bash}"
+                  stage_fixed: true
+                  fail_text: "shfmt could not format the file. Fix the error above, then stage the file and commit again. Not a fix: excluding the file or turning the formatter off."
+                - name: standards-format-shell-extensionless
+                  tags:
+                    - format
+                    - shell
+                    - shfmt
+                  script: standards-format-shell.sh
+                  runner: sh
+                  args: "{staged_files}"
+                  exclude:
+                    - "*.*"
+                    - "**/*.*"
+                  stage_fixed: true
+                  fail_text: "shfmt could not format the file. Fix the error above, then stage the file and commit again. Not a fix: excluding the file or turning the formatter off."
+                - name: standards-format-go
+                  tags:
+                    - format
+                    - go
+                    - gofmt
+                  script: standards-format-go.sh
+                  runner: sh
+                  args: "{staged_files}"
+                  glob:
+                    - "*.go"
+                    - "**/*.go"
+                  stage_fixed: true
+                  fail_text: "Go formatting failed. Check gofmt output above."
+                - name: standards-format-js
+                  tags:
+                    - format
+                    - js
+                    - biome
+                  script: standards-format-js.sh
+                  runner: sh
+                  args: "{staged_files}"
+                  glob:
+                    - "*.{ts,tsx,js,jsx,mjs,cjs,mts,cts,css,json,jsonc}"
+                    - "**/*.{ts,tsx,js,jsx,mjs,cjs,mts,cts,css,json,jsonc}"
+                  exclude:
+                    - "**/packages.lock.json"
+                    - "**/package-lock.json"
+                  stage_fixed: true
+                  fail_text: "Biome could not format the file. Fix the error above, then stage the file and commit again. Not a fix: excluding the file or turning the formatter off."
+                - name: standards-format-python
+                  tags:
+                    - format
+                    - python
+                    - ruff
+                  script: standards-format-python.sh
+                  runner: sh
+                  args: "{staged_files}"
+                  glob:
+                    - "*.{py,pyi}"
+                    - "**/*.{py,pyi}"
+                  stage_fixed: true
+                  fail_text: "Python formatting failed. Check ruff format output above."
+                - name: standards-format-markdown
+                  tags:
+                    - format
+                    - markdown
+                    - markdownlint
+                  script: standards-format-markdown.sh
+                  runner: sh
+                  args: "{staged_files}"
+                  glob:
+                    - "*.{md,markdown}"
+                    - "**/*.{md,markdown}"
+                  stage_fixed: true
+                  fail_text: "Markdown lint/format findings remain. Fix the violations reported above."
+          - name: standards-lint
+            tags:
+              - lint
+            group:
+              parallel: true
+              jobs:
+                - name: standards-editorconfig
+                  tags:
+                    - lint
+                    - editorconfig
+                  script: standards-editorconfig.sh
+                  runner: sh
+                  args: "{staged_files}"
+                  fail_text: "EditorConfig violation. Align with .editorconfig (most editors auto-fix on save)."
+                - name: standards-typos
+                  tags:
+                    - lint
+                    - spelling
+                    - typos
+                  script: standards-typos.sh
+                  runner: sh
+                  args: "{staged_files}"
+                  fail_text: "Spelling issues. Fix them, or allowlist verified terms in _typos.toml."
+                - name: standards-exec-bit
+                  tags:
+                    - lint
+                    - shell
+                    - exec-bit
+                  script: standards-exec-bit.sh
+                  runner: sh
+                  args: "{staged_files}"
+                  fail_text: "Shebang file is mode 100644 in the index. Run: git update-index --chmod=+x -- <path>"
+                - name: standards-max-file-lines
+                  tags:
+                    - lint
+                    - max-file-lines
+                  script: standards-max-file-lines.sh
+                  runner: sh
+                  args: "{staged_files}"
+                  fail_text: "Follow the max-file-lines messages above."
+                - name: standards-yaml-parse
+                  tags:
+                    - lint
+                    - yaml
+                  script: standards-yaml-parse.sh
+                  runner: sh
+                  args: "{staged_files}"
+                  glob:
+                    - "*.{yml,yaml}"
+                    - "**/*.{yml,yaml}"
+                  fail_text: "Invalid YAML syntax in staged file."
+                - name: standards-actionlint
+                  tags:
+                    - lint
+                    - actions
+                    - actionlint
+                  script: standards-actionlint.sh
+                  runner: sh
+                  args: "{staged_files}"
+                  glob:
+                    - ".github/workflows/*.{yml,yaml}"
+                    - "**/.github/workflows/*.{yml,yaml}"
+                  fail_text: "GitHub Actions workflow findings. Fix the actionlint errors reported above."
+                - name: standards-lint-shell
+                  tags:
+                    - lint
+                    - shell
+                    - shellcheck
+                  script: standards-lint-shell.sh
+                  runner: sh
+                  args: "{staged_files}"
+                  glob:
+                    - "*.{sh,bash}"
+                    - "**/*.{sh,bash}"
+                  fail_text: "ShellCheck findings. Fix the code at each file:line above. If the script runs under sh or dash, first add '# shellcheck shell=sh' below its shebang, and keep [ ]: sh has no [[ ]]. Not a fix: a disable directive."
+                - name: standards-lint-shell-extensionless
+                  tags:
+                    - lint
+                    - shell
+                    - shellcheck
+                  script: standards-lint-shell.sh
+                  runner: sh
+                  args: "{staged_files}"
+                  exclude:
+                    - "*.*"
+                    - "**/*.*"
+                  fail_text: "ShellCheck findings. Fix the code at each file:line above. If the script runs under sh or dash, first add '# shellcheck shell=sh' below its shebang, and keep [ ]: sh has no [[ ]]. Not a fix: a disable directive."
+                - name: standards-lint-js
+                  tags:
+                    - lint
+                    - js
+                    - biome
+                  script: standards-lint-js.sh
+                  runner: sh
+                  args: "{staged_files}"
+                  glob:
+                    - "*.{ts,tsx,js,jsx,mjs,cjs,mts,cts,css,json,jsonc}"
+                    - "**/*.{ts,tsx,js,jsx,mjs,cjs,mts,cts,css,json,jsonc}"
+                  exclude:
+                    - "**/packages.lock.json"
+                    - "**/package-lock.json"
+                  fail_text: "Biome lint findings. Fix them before committing."
+                - name: standards-lint-python
+                  tags:
+                    - lint
+                    - python
+                    - ruff
+                  script: standards-lint-python.sh
+                  runner: sh
+                  args: "{staged_files}"
+                  glob:
+                    - "*.{py,pyi}"
+                    - "**/*.{py,pyi}"
+                  fail_text: "Ruff lint findings. Fix them before committing."

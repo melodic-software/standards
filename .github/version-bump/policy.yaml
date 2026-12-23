@@ -176,18 +176,6 @@ tools:
       - path: {regex: '^  yq: "([0-9a-f]{64})",$'}
         digest: {assetFile: yq_linux_arm64}
 
-  biome:
-    class: third-party
-    trustTier: ecosystem
-    line: major
-    file: .github/workflows/_pr-policy-checks.yml
-    version: .jobs["check-core-languages"].env.BIOME_VERSION
-    source: {type: npm, package: '@biomejs/biome'}
-    fields:
-      - file: .github/capabilities/ci-tools/run-typescript-matrix.ts
-        path: {regex: '^const BIOME_VERSION = process\.env\.BIOME_VERSION \|\| "([0-9]+\.[0-9]+\.[0-9]+)";$'}
-        template: '{version}'
-
   typescript:
     class: third-party
     trustTier: platform
