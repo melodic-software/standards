@@ -199,7 +199,8 @@ targets:
     managed:
       - consumer
     locally-owned:
-      - base
+      base:
+        reason: Keeps its own policy.
     dest-overrides:
       base:
         policy.txt: dot_policy
@@ -269,7 +270,8 @@ targets:
     managed:
       - consumer
     locally-owned:
-      - base
+      base:
+        reason: Keeps its own policy.
     dest-overrides:
       consumer:
         consumer.txt: ${override_dest}

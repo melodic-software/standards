@@ -105,7 +105,7 @@ fleet_targets=()
 locally_owned_targets=()
 for target in "${all_targets[@]}"; do
   mapfile -t managed < <(yq -r ".targets.\"$target\".managed // [] | .[]" "$manifest")
-  mapfile -t owned < <(yq -r ".targets.\"$target\".\"locally-owned\" // [] | .[]" "$manifest")
+  mapfile -t owned < <(yq -r ".targets.\"$target\".\"locally-owned\" // {} | keys | .[]" "$manifest")
   has_hosted=0 has_fleet=0 owns_caller=0
   for c in "${managed[@]}"; do
     [[ "$c" == "$hosted_component" ]] && has_hosted=1

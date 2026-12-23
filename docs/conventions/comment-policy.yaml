@@ -2,5 +2,3 @@
 comment_lint_exclude:
   # reader: comment-hygiene.test.sh reads these fixtures whole as its good and bad inputs: https://github.com/melodic-software/standards/blob/main/components/comment-hygiene/comment-hygiene.test.sh
   - components/comment-hygiene/fixtures/**
-  # owner-keep: each locally-owned opt-out's reason is a comment at its manifest entry: https://github.com/melodic-software/standards/blob/main/docs/adr/0001-federated-component-distribution.md
-  - distribution/sync-manifest.yml

@@ -5,11 +5,6 @@ components:
     files:
       components/biome/biome-complexity.json: .github/standards/biome/biome-complexity.json
       components/biome/biome.json: .github/standards/biome/biome.json
-  # Nightly activity-delta and budget-gated CodeQL Advanced Setup caller for
-  # public repositories (private repositories stay unenrolled under $0 billing).
-  # Languages are resolved from each repo's default-branch automation.json.
-  # - ci-workflows: `locally-owned` — hosts the maintenance-scan-codeql.yml
-  #   reusable itself and runs its self-caller at maintenance-scan-codeql-caller.yml.
   codeql-scan:
     files:
       components/codeql-scan/maintenance-scan-codeql.yml: .github/workflows/maintenance-scan-codeql.yml
@@ -22,12 +17,6 @@ components:
   commit-convention:
     files:
       components/commit-convention/commit-convention.yml: docs/conventions/source-control/commit-convention.yml
-  # The reusable reads the Dependabot policy from this repository's `main`
-  # (components/dependabot-policy/policy.json), never a synced copy, so neither
-  # requires another component. Deliberate exclusions:
-  # - ci-workflows: `locally-owned` — hosts the reusable itself at
-  #   .github/workflows/pr-automerge-dependabot.yml and uses a queue workflow.
-  # - azure-iac: `locally-owned` — turns package auto-merge off.
   dependabot-automerge-caller:
     files:
       components/dependabot-automerge/dependabot-automerge.yml: .github/workflows/pr-automerge-dependabot-hosted.yml
@@ -103,10 +92,6 @@ components:
   policy-ratchets-schema:
     files:
       components/policy-ratchets/ratchet-overrides.schema.json: schemas/v1/ratchet-overrides.schema.json
-  # Config-driven PR contract check callers (reads checks.prContract from
-  # base-branch automation.json). Fleet and canary targets override destination
-  # to .github/workflows/pr-check-contract.yml.
-  # - ci-workflows: `locally-owned` — invokes its local action via `./`.
   pr-check-contract-caller:
     files:
       components/pr-check-contract/pr-check-contract.yml: .github/workflows/pr-check-contract.yml
@@ -116,13 +101,6 @@ components:
   pr-check-contract-fleet-caller:
     files:
       components/pr-check-contract/pr-check-contract-fleet.yml: .github/workflows/pr-check-contract-fleet.yml
-  # PR review lane callers (verify-trigger -> resolve-review-trigger ->
-  # review-pull-request, with optional downstream pr-automerge-version-bump).
-  # Fleet, version-bump, and canary targets override destination to
-  # .github/workflows/on-pull-request-review.yml.
-  # - ci-workflows: `locally-owned` — invokes local reusables via `$/`.
-  # - dotfiles: `locally-owned` — keeps repo-local `resolve-dispatch` job id,
-  #   `cache-mode: none`, and broker-free `options-json` pinned by tests.
   pr-review-caller:
     files:
       components/pr-review/on-pull-request-review.yml: .github/workflows/on-pull-request-review.yml
@@ -141,11 +119,6 @@ components:
   pr-template:
     files:
       components/pr-convention-policy/PULL_REQUEST_TEMPLATE.md: .github/PULL_REQUEST_TEMPLATE.md
-  # Automated pull-request unblocking callers (hosted and canary, all @main).
-  # - ci-workflows: `locally-owned` — hosts verify-trigger.yml and
-  #   unblock-pull-request.yml itself and calls them via `$/`.
-  # - claude-code-plugins: `locally-owned` — carries specialized On Review
-  #   Signal trigger and repo-local resolve-unblock.sh / merge-queue escalation.
   pr-unblock-caller:
     files:
       components/pr-unblock/on-pull-request-unblock.yml: .github/workflows/on-pull-request-unblock.yml
@@ -159,10 +132,6 @@ components:
       components/psscriptanalyzer/psscriptanalyzer-target.ps1: .lefthook/psscriptanalyzer-target.ps1
     previous-destinations:
       - .lefthook/powershell.yml
-  # Automated red-main culprit attribution, demotion tracking, and signed
-  # auto-revert PR callers. Fleet and canary targets override destination to
-  # .github/workflows/on-red-main-recovery.yml.
-  # - ci-workflows: `locally-owned` — hosts recover-red-main.yml itself.
   red-main-recovery-caller:
     files:
       components/red-main-recovery/on-red-main-recovery.yml: .github/workflows/on-red-main-recovery.yml
@@ -185,11 +154,6 @@ components:
   security-scan-caller:
     files:
       components/security-scan/maintenance-scan-secrets-and-code-fleet.yml: .github/workflows/maintenance-scan-secrets-and-code.yml
-  # Post-merge silent-revert canary callers. Fleet and canary targets override
-  # destination to .github/workflows/post-merge-detect-silent-revert.yml.
-  # - ci-workflows: `locally-owned` — hosts post-merge-detect-silent-revert.yml itself.
-  # - claude-code-plugins: `locally-owned` — passes repo-local test-script-path
-  #   and enables recorded incident replay and restoration checks.
   silent-revert-canary-caller:
     files:
       components/silent-revert-canary/post-merge-detect-silent-revert.yml: .github/workflows/post-merge-detect-silent-revert.yml
@@ -199,9 +163,6 @@ components:
   silent-revert-canary-main-caller:
     files:
       components/silent-revert-canary/post-merge-detect-silent-revert-canary.yml: .github/workflows/post-merge-detect-silent-revert-canary.yml
-  # Scheduled zero-LLM telemetry analysis callers. Fleet and canary targets
-  # override destination to .github/workflows/on-telemetry-schedule.yml.
-  # - ci-workflows: `locally-owned` — hosts analyze-telemetry.yml itself.
   telemetry-schedule-caller:
     files:
       components/telemetry-schedule/on-telemetry-schedule.yml: .github/workflows/on-telemetry-schedule.yml
@@ -214,12 +175,6 @@ components:
   tsconfig:
     files:
       components/tsconfig/tsconfig.json: .github/standards/tsconfig/tsconfig.json
-  # Public-only opt-in caller for autonomous issue implementation. Private
-  # repositories stay unenrolled under the $0 GitHub-hosted billing policy.
-  # - ci-workflows: `locally-owned` — hosts verify-trigger.yml and
-  #   implement-work-item.yml itself and calls them via `$/`.
-  # - claude-code-plugins: `locally-owned` — triggers on On Pull Request Merge
-  #   with field_added-only issues and passes AUTOMATIONS_CLAUDE_API_KEY.
   work-implement-caller:
     files:
       components/work-implement/on-work-implement.yml: .github/workflows/on-work-implement.yml
@@ -292,9 +247,10 @@ targets:
       telemetry-schedule-fleet-caller:
         components/telemetry-schedule/on-telemetry-schedule-fleet.yml: .github/workflows/on-telemetry-schedule.yml
     locally-owned:
-      # A merge there can lead to a deploy, so its pr-automerge-dependabot.yml
-      # turns package auto-merge off.
-      - dependabot-automerge-fleet-caller
+      dependabot-automerge-fleet-caller:
+        reason: >-
+          A merge there can lead to a deploy, so its own pr-automerge-dependabot.yml turns package
+          auto-merge off.
   melodic-software/ci-runner:
     managed:
       - codeql-scan
@@ -331,32 +287,37 @@ targets:
       path-detection:
         components/path-detection/machine-path-patterns.sh: .github/actions/check-machine-paths/machine-path-patterns.sh
     locally-owned:
-      # ci-workflows hosts maintenance-scan-codeql.yml itself and runs its
-      # self-caller at maintenance-scan-codeql-caller.yml via `$/`.
-      - codeql-scan
-      # ci-workflows hosts the pr-automerge-dependabot.yml reusable itself
-      # (and uses pr-automerge-dependabot-queue.yml for merge queue automerge),
-      # so thin callers never overwrite the reusable paths.
-      - dependabot-automerge-caller
-      # ci-workflows invokes its local check-pr-contract action via `./`.
-      - pr-check-contract-caller
-      # ci-workflows hosts verify-trigger.yml, review-pull-request.yml, and
-      # pr-automerge-version-bump.yml itself and calls them via `$/`.
-      - pr-review-caller
-      # ci-workflows hosts verify-trigger.yml and unblock-pull-request.yml
-      # itself and calls them via `$/`.
-      - pr-unblock-caller
-      # ci-workflows hosts verify-trigger.yml and recover-red-main.yml itself
-      # and calls them via `$/`.
-      - red-main-recovery-caller
-      # ci-workflows hosts post-merge-detect-silent-revert.yml itself.
-      - silent-revert-canary-caller
-      # ci-workflows hosts verify-trigger.yml and analyze-telemetry.yml itself
-      # and calls them via `$/`.
-      - telemetry-schedule-caller
-      # ci-workflows hosts verify-trigger.yml and implement-work-item.yml
-      # itself and calls them via `$/`.
-      - work-implement-caller
+      codeql-scan:
+        reason: >-
+          Hosts the maintenance-scan-codeql.yml reusable itself and calls it with `$/` from
+          maintenance-scan-codeql-caller.yml.
+      dependabot-automerge-caller:
+        reason: >-
+          Hosts the pr-automerge-dependabot.yml reusable itself, at a path that a thin caller would
+          overwrite, and merges through pr-automerge-dependabot-queue.yml.
+      pr-check-contract-caller:
+        reason: >-
+          Hosts the check-pr-contract action itself and calls it with `$/`.
+      pr-review-caller:
+        reason: >-
+          Hosts verify-trigger.yml, review-pull-request.yml and pr-automerge-version-bump.yml itself
+          and calls them with `$/`.
+      pr-unblock-caller:
+        reason: >-
+          Hosts verify-trigger.yml and unblock-pull-request.yml itself and calls them with `$/`.
+      red-main-recovery-caller:
+        reason: >-
+          Hosts verify-trigger.yml and recover-red-main.yml itself and calls them with `$/`.
+      silent-revert-canary-caller:
+        reason: >-
+          Hosts the post-merge-detect-silent-revert.yml reusable itself, at the path that the caller
+          would overwrite.
+      telemetry-schedule-caller:
+        reason: >-
+          Hosts verify-trigger.yml and analyze-telemetry.yml itself and calls them with `$/`.
+      work-implement-caller:
+        reason: >-
+          Hosts verify-trigger.yml and implement-work-item.yml itself and calls them with `$/`.
   melodic-software/claude-code-account-rotation:
     managed:
       - codeql-scan
@@ -398,32 +359,28 @@ targets:
         components/red-main-recovery/on-red-main-recovery-canary.yml: .github/workflows/on-red-main-recovery.yml
       telemetry-schedule-canary-caller:
         components/telemetry-schedule/on-telemetry-schedule-canary.yml: .github/workflows/on-telemetry-schedule.yml
-    # `ruff`: the repo owns a `ruff.toml` selecting `F`, `E`, `W`, `ASYNC`,
-    # `TID`, `LOG`, `G`, and `FIX` with repo-specific `extend-exclude`
-    # (`residue-snippet.py` eval fixture) and per-file `TID` ignores while
-    # migrating toward the canonical rule set (`S`, `ERA`, `PTH`, `ARG`,
-    # `RET`, etc.). Recorded here rather than left absent so the override is
-    # explicit. Removal trigger: once `claude-code-plugins` migrates to
-    # canonical `ruff.toml` — moving this to `managed` restores the canonical
-    # payload.
     locally-owned:
-      # The repository carries the convention in
-      # `docs/conventions/source-control.yaml`,
-      # which the guardrails resolver reads first (claude-code-plugins#10134), so the folder-form
-      # file is deleted there and a sync would restore a second, unread copy.
-      # Removal trigger: the guardrails resolver dropping its folder-form
-      # fallback, after which the component can retire fleet-wide.
-      - commit-convention
-      # Carries specialized On Review Signal trigger and repo-local
-      # resolve-unblock.sh / merge-queue escalation jobs; keep repo-owned.
-      - pr-unblock-caller
-      - ruff
-      # Passes repo-local test-script-path and enables known-incident replay
-      # and restoration verification; keep repo-owned.
-      - silent-revert-canary-caller
-      # Triggers on On Pull Request Merge (field_added only) and passes
-      # AUTOMATIONS_CLAUDE_API_KEY; keep repo-owned until converged.
-      - work-implement-caller
+      commit-convention:
+        reason: >-
+          Carries the convention in docs/conventions/source-control.yaml, which the guardrails
+          resolver reads first (claude-code-plugins#10134), so a synced copy would never be read.
+          Ends when that resolver drops its folder-form fallback and the component can retire.
+      pr-unblock-caller:
+        reason: >-
+          Its caller also starts on On Review Signal and carries its own resolve-unblock.sh and
+          merge-queue escalation jobs.
+      ruff:
+        reason: >-
+          Its ruff.toml sets its own target-version, selects the C901 and PLR0913 complexity rules
+          for the whole repository, excludes one eval fixture and ignores S101 in its test layout.
+      silent-revert-canary-caller:
+        reason: >-
+          Its caller passes a test-script-path of its own and turns on the known-incident replay and
+          the restoration check.
+      work-implement-caller:
+        reason: >-
+          Its caller starts on On Pull Request Merge and on field_added issues only. Ends when those
+          triggers match the shared caller.
   melodic-software/claude-code-proxy:
     managed:
       - comment-policy
@@ -449,10 +406,11 @@ targets:
         components/silent-revert-canary/post-merge-detect-silent-revert-fleet.yml: .github/workflows/post-merge-detect-silent-revert.yml
       telemetry-schedule-fleet-caller:
         components/telemetry-schedule/on-telemetry-schedule-fleet.yml: .github/workflows/on-telemetry-schedule.yml
-    # ruff stays repo-owned per the plan's Phase 4 line (ccproxy: ruff
-    # locally-owned) — same shape as claude-code-plugins' entry above.
     locally-owned:
-      - ruff
+      ruff:
+        reason: >-
+          Its ruff.toml adds a target-version, the PT rules and a format exclusion for the quoted
+          sources in docs/research/ to the organization rules.
   melodic-software/control-hub:
     managed:
       - comment-policy
@@ -490,11 +448,11 @@ targets:
       telemetry-schedule-fleet-caller:
         components/telemetry-schedule/on-telemetry-schedule-fleet.yml: .github/workflows/on-telemetry-schedule.yml
     locally-owned:
-      # dotfiles carries its own on-pull-request-review.yml with
-      # `resolve-dispatch`, `cache-mode: none`, and broker-free `options-json`
-      # pinned by tests/test_ci_workflow.py. Move to `managed` once those
-      # contract tests converge on the shared caller.
-      - pr-review-fleet-version-bump-caller
+      pr-review-fleet-version-bump-caller:
+        reason: >-
+          Its on-pull-request-review.yml has a resolve-dispatch job, `cache-mode: none` and
+          broker-free options-json, which tests/test_ci_workflow.py pins. Ends when those tests
+          accept the shared caller.
   melodic-software/games:
     managed:
       - biome
@@ -504,16 +462,12 @@ targets:
       - node-runtime
       - pr-check-contract-caller
       - tsconfig
-    # The review, unblock, red-main, silent-revert and telemetry callers stay
-    # out: github-iac declares no AUTOMATION_LANES_REPO_ENABLED for games, so
-    # their jobs would never start. dependabot-automerge-caller waits until
-    # github-iac requires CI there, because auto-merge needs a required check
-    # to wait for.
+    # Why the automation callers are not enrolled: https://github.com/melodic-software/standards/pull/1472
     locally-owned:
-      # games generates part of its .editorconfig and .gitattributes from its
-      # engine files, so the canonical copies would drop the art, sound and
-      # engine rules.
-      - repository-text
+      repository-text:
+        reason: >-
+          Generates part of its .editorconfig and .gitattributes from its engine files, so the
+          canonical copies would drop the art, sound and engine rules.
   melodic-software/github-iac:
     managed:
       - comment-policy
