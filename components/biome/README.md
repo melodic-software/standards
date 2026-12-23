@@ -22,6 +22,21 @@ from the shared file. The ruleset needs Biome 2.6.11 or later within major
 version 2. `fixtures/` and `biome.test.sh` prove named non-default rules fire
 through a relative-path extends.
 
+The commit hooks ([`components/lefthook`](../lefthook/README.md)) need no
+`extends`: they load `biome.json`, then the repository's own `biome.json` or
+`biome.jsonc`, then `biome-complexity.json`. The later file wins, so a
+repository's file holds only its includes and overrides. What
+`automation.json` says decides the rest:
+
+| `automation.json` | Hooks |
+| --- | --- |
+| Biome mode `enforcing` or `auto`, or no mode | the three layers |
+| `checks.runChecks.biome` is `false`, or there is no `automation.json` | only the repository's own file; skipped without one |
+| Biome mode `advisory` or `off`, or `enabled` is `false` | skipped |
+
+The Biome mode is `checks.staticAnalysis.tools.biome.mode`, otherwise
+`checks.staticAnalysis.mode`.
+
 For new packages and diff-ratcheted modules that enforce function complexity and
 parameter arity (`noExcessiveCognitiveComplexity` max 15, `useMaxParams` max 5)
 without breaking legacy baselines on existing synced consumers, layer

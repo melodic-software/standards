@@ -307,10 +307,12 @@ check_biome_gate() {
 }
 
 check_biome_gate 'the languages leave out javascript' \
-  '{ "languages": ["shell"], "staticAnalysis": { "mode": "enforcing" } }' skips
+  '{ "languages": ["shell"], "staticAnalysis": { "mode": "enforcing" } }' runs
 check_biome_gate 'static analysis is advisory' \
   '{ "languages": ["javascript"], "staticAnalysis": { "mode": "advisory" } }' skips
-check_biome_gate 'static analysis has no mode' '{ "languages": ["javascript"] }' skips
+check_biome_gate 'static analysis has no mode' '{ "languages": ["javascript"] }' runs
+check_biome_gate 'the shared Biome check is off' \
+  '{ "staticAnalysis": { "mode": "enforcing" }, "runChecks": { "biome": false } }' skips
 check_biome_gate 'Biome is turned off' \
   '{ "languages": ["javascript"], "staticAnalysis": { "mode": "enforcing", "tools": { "biome": { "enabled": false } } } }' skips
 check_biome_gate 'Biome is advisory' \
@@ -332,10 +334,13 @@ check_missing_hook_tools() {
     assert_contains "$job names jq as the missing tool" "$hook_out" "$job: jq is not on PATH"
   done
 
-  printf '#!/bin/sh\nexec "%s" "$@"\n' "$(command -v jq)" >"$tools/jq"
-  printf '#!/bin/sh\nexec "%s" "$@"\n' "$(command -v grep)" >"$tools/grep"
+  local tool
+  for tool in cat git grep jq mktemp rm; do
+    printf '#!/bin/sh\nexec "%s" "$@"\n' "$(command -v "$tool")" >"$tools/$tool"
+    chmod +x "$tools/$tool"
+  done
   printf '#!/bin/sh\nexit 0\n' >"$tools/biome"
-  chmod +x "$tools/jq" "$tools/grep" "$tools/biome"
+  chmod +x "$tools/biome"
   hook_out="$(cd "$enforcing_repo" && PATH="$tools" "$BASH" "$cached_hooks/standards-lint-js.sh" gate.js 2>&1)"
   assert_exit 'standards-lint-js skips only complexity when node is missing' 0 "$?"
   assert_contains 'standards-lint-js names node as the missing tool' "$hook_out" 'standards-lint-js: node is not on PATH'
@@ -566,53 +571,135 @@ assert_contains 'standards-max-file-lines says it did not run without node' "$ca
 cap_output="$(cd "$cap_repo" && env CLAUDECODE=1 PATH="$no_node_path" "$no_node_path/bash" "$cap_script" old.txt 2>&1)"
 assert_exit 'standards-max-file-lines fails an agent commit without node' 1 "$?"
 
-biome_shims="$work/biome-shims"
-mkdir -p "$biome_shims"
-cat >"$biome_shims/biome" <<SH
-#!/usr/bin/env bash
-printf '%s\n' "\$@" >"$work/biome-format.log"
+layered_repo="$work/layered"
+layered_worktree="$layered_repo/.claude/worktrees/linked"
+make_repo "$layered_repo"
+cp "$enforcing_repo/lefthook.yml" "$layered_repo/"
+printf 'export async function load() {\n  return 1;\n}\n' >"$layered_repo/loader.ts"
+git -C "$layered_repo" add lefthook.yml loader.ts
+git -C "$layered_repo" commit -q -m seed
+git -C "$layered_repo" worktree add -q -b linked "$layered_worktree"
+printf '.claude/\n' >>"$layered_repo/.git/info/exclude"
+(cd "$layered_repo" && lefthook install >/dev/null 2>&1)
+assert_exit 'lefthook install fetches the slices for the layered repository' 0 "$?"
+
+run_biome_job() {
+  local dir="$1" job="$2"
+  shift 2
+  git -C "$dir" add -A
+  (cd "$dir" && lefthook run pre-commit --job "$job" "$@" 2>&1)
+}
+
+check_layered_biome_config() {
+  local label="$1" dir="$2" hook_out git_dir
+  local enforcing='{ "checks": { "staticAnalysis": { "mode": "enforcing" } } }'
+  local console_call='console.log("debug");'
+  printf '{ "root": true }\n' >"$layered_worktree/biome.json"
+  printf '%s\n' "$enforcing" >"$dir/automation.json"
+
+  printf '{ "files": { "includes": ["**", "!generated.js"] } }\n' >"$dir/biome.json"
+  printf '%s\n' "$console_call" >"$dir/generated.js"
+  hook_out="$(run_biome_job "$dir" standards-lint-js)"
+  assert_exit "$label: a repository Biome file keeps its own excludes" 0 "$?"
+  printf '%s\n' "$console_call" >"$dir/app.js"
+  hook_out="$(run_biome_job "$dir" standards-lint-js)"
+  assert_exit "$label: the org rules apply under a repository Biome file" 1 "$?"
+  assert_contains "$label: the org rule is named" "$hook_out" 'app.js:1:1 lint/suspicious/noConsole'
+  assert_not_contains "$label: the excluded file is not reported" "$hook_out" 'generated.js'
+
+  printf '{ "linter": { "rules": { "suspicious": { "noConsole": "off" } } } }\n' >"$dir/biome.json"
+  hook_out="$(run_biome_job "$dir" standards-lint-js)"
+  assert_exit "$label: the repository file overrides an org rule" 0 "$?"
+  printf 'import { load } from "./loader.ts";\n\nload();\n' >"$dir/floating.ts"
+  hook_out="$(run_biome_job "$dir" standards-lint-js)"
+  assert_exit "$label: the other org rules stay on" 1 "$?"
+  assert_contains "$label: a rule that follows imports works" "$hook_out" 'lint/nursery/noFloatingPromises'
+  git -C "$dir" rm -qf floating.ts
+
+  printf 'a {\n  colr: red;\n}\n' >"$dir/page.css"
+  hook_out="$(run_biome_job "$dir" standards-lint-js)"
+  assert_exit "$label: a css finding blocks" 1 "$?"
+  assert_contains "$label: the css rule is named" "$hook_out" 'lint/correctness/noUnknownProperty'
+  git -C "$dir" rm -qf page.css
+
+  printf "import { z } from 'z';\nimport { a } from 'a';\n\nconsole.log(a, z);\n" >"$dir/imports.js"
+  run_biome_job "$dir" standards-format-js >/dev/null
+  assert_exit "$label: standards-format-js succeeds with a repository Biome file" 0 "$?"
+  assert_eq "$label: standards-format-js sorts imports and uses the org quote style" \
+    $'import { a } from "a";\nimport { z } from "z";\n\nconsole.log(a, z);' "$(cat "$dir/imports.js")"
+
+  git_dir="$(git -C "$dir" rev-parse --absolute-git-dir)"
+  assert_eq "$label: no layered config is left behind" '' "$(find "$git_dir" -maxdepth 1 -name 'biome-hook.*')"
+}
+check_layered_biome_config 'main clone' "$layered_repo"
+check_layered_biome_config 'linked worktree' "$layered_worktree"
+
+check_unenforced_biome_file() {
+  local hook_out
+  git -C "$layered_repo" reset -q --hard
+  printf '{}\n' >"$layered_repo/biome.json"
+  printf 'console.log("debug");\n' >"$layered_repo/app.js"
+
+  printf '{ "checks": { "runChecks": { "biome": false } } }\n' >"$layered_repo/automation.json"
+  hook_out="$(run_biome_job "$layered_repo" standards-lint-js)"
+  assert_exit 'standards-lint-js leaves the org rules out when the shared Biome check is off' 0 "$?"
+  printf 'debugger;\n' >>"$layered_repo/app.js"
+  hook_out="$(run_biome_job "$layered_repo" standards-lint-js)"
+  assert_exit 'standards-lint-js still applies the repository Biome file when the shared Biome check is off' 1 "$?"
+  assert_contains 'standards-lint-js names the rule of the repository Biome file' "$hook_out" 'lint/suspicious/noDebugger'
+
+  printf '{ "checks": { "staticAnalysis": { "tools": { "biome": { "mode": "advisory" } } } } }\n' >"$layered_repo/automation.json"
+  for job in standards-lint-js standards-format-js; do
+    hook_out="$(run_biome_job "$layered_repo" "$job")"
+    assert_exit "$job does not block an advisory repository that has a Biome file" 0 "$?"
+    assert_contains "$job says that it skips an advisory repository" "$hook_out" "$job: skipped"
+  done
+}
+check_unenforced_biome_file
+
+check_disabled_formatter() {
+  local unformatted='const x=1;'
+  git -C "$layered_repo" reset -q --hard
+  printf '{ "checks": {} }\n' >"$layered_repo/automation.json"
+  printf '{\n  // comment\n  "formatter": { "enabled": false, },\n}\n' >"$layered_repo/biome.jsonc"
+  printf '%s\n' "$unformatted" >"$layered_repo/spacing.js"
+  run_biome_job "$layered_repo" standards-format-js >/dev/null
+  assert_exit 'standards-format-js exits 0 when biome.jsonc turns the formatter off' 0 "$?"
+  assert_eq 'standards-format-js leaves the file alone when biome.jsonc turns the formatter off' \
+    "$unformatted" "$(cat "$layered_repo/spacing.js")"
+}
+check_disabled_formatter
+
+check_biome_config_error() {
+  local installed="$1" pinned="$2" job hook_out
+  git -C "$layered_repo" reset -q --hard
+  mkdir -p "$layered_repo/node_modules/.bin"
+  cat >"$layered_repo/node_modules/.bin/biome" <<SH
+#!/bin/sh
+if [ "\$1" = --version ]; then
+  echo 'Version: $installed'
+  exit 0
+fi
+echo '  × Biome exited because the configuration resulted in errors. Please fix them.' >&2
+exit 1
 SH
-chmod +x "$biome_shims/biome"
-
-fmt_disabled_repo="$work/fmt-disabled"
-make_repo "$fmt_disabled_repo"
-cat >"$fmt_disabled_repo/lefthook.yml" <<YAML
-min_version: "2.0.5"
-remotes:
-  - git_url: $remote_repo
-    configs:
-      - components/lefthook/format.yaml
-YAML
-cat >"$fmt_disabled_repo/biome.jsonc" <<'JSONC'
-{
-  // Comment and trailing comma matching dotfiles/standards JSONC configs
-  "formatter": {
-    "enabled": false,
-  },
+  chmod +x "$layered_repo/node_modules/.bin/biome"
+  printf 'node_modules/\n' >"$layered_repo/.gitignore"
+  printf '{ "checks": {} }\n' >"$layered_repo/automation.json"
+  printf '{ "devDependencies": { "@biomejs/biome": "%s" } }\n' "$pinned" >"$layered_repo/package.json"
+  for job in standards-lint-js standards-format-js; do
+    hook_out="$(run_biome_job "$layered_repo" "$job")"
+    assert_exit "$job fails when Biome $installed rejects its configuration" 1 "$?"
+    assert_contains "$job names the installed Biome $installed" "$hook_out" "Biome $installed"
+    if [[ "$installed" == "$pinned" ]]; then
+      assert_not_contains "$job gives no npm ci advice when the versions match" "$hook_out" 'npm ci'
+    else
+      assert_contains "$job names the pinned version and the fix" "$hook_out" "package.json pins $pinned. Run: npm ci"
+    fi
+  done
+  rm -r "$layered_repo/node_modules"
 }
-JSONC
-printf 'const x=1;\n' >"$fmt_disabled_repo/app.js"
-git -C "$fmt_disabled_repo" add biome.jsonc app.js
-(cd "$fmt_disabled_repo" && lefthook install >/dev/null 2>&1)
-rm -f "$work/biome-format.log"
-hook_out="$(cd "$fmt_disabled_repo" && PATH="$biome_shims:$PATH" lefthook run pre-commit --job standards-format-js 2>&1)"
-assert_exit 'standards-format-js exits 0 when JSONC biome.jsonc sets formatter.enabled false' 0 "$?"
-assert_contains 'standards-format-js says that formatter.enabled false skipped it' "$hook_out" 'biome.jsonc turns the Biome formatter off'
-assert_file_absent 'standards-format-js skips biome invocation when formatter.enabled is false' "$work/biome-format.log"
-
-cat >"$fmt_disabled_repo/biome.jsonc" <<'JSONC'
-{
-  // Comment + trailing comma, formatter left enabled (default)
-  "root": true,
-  "files": {
-    "includes": ["**", "!**/packages.lock.json",],
-  },
-}
-JSONC
-git -C "$fmt_disabled_repo" add biome.jsonc app.js
-rm -f "$work/biome-format.log"
-(cd "$fmt_disabled_repo" && PATH="$biome_shims:$PATH" lefthook run pre-commit --job standards-format-js >/dev/null 2>&1)
-assert_exit 'standards-format-js exits 0 when JSONC biome.jsonc leaves formatter enabled' 0 "$?"
-assert_file_exists 'standards-format-js invokes biome when formatter is enabled in JSONC' "$work/biome-format.log"
+check_biome_config_error 2.5.13 2.6.11
+check_biome_config_error 2.6.11 2.6.11
 
 [[ $FAILED -eq 0 ]] || exit 1

@@ -14,7 +14,7 @@
     "statusField": "Work status"
   },
   "checks": {
-    "languages": ["shell", "javascript", "markdown", "yaml"],
+    "languages": ["shell", "javascript", "typescript", "python", "powershell", "markdown", "yaml"],
     "codeql": {
       "languages": ["actions", "javascript-typescript", "python"]
     },
