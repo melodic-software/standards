@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import importlib.util
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -18,9 +19,14 @@ lint = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(lint)
 lint._CENSUS._ShellComments.STRICT = True
 
-MESSAGE = (
-    "comment outside the {} posture: delete it, move the reason into the code or the commit "
-    "message, or link the outside constraint; /code-tidying:remove-comments fixes it"
+NECESSARY = (
+    "comment outside the necessary posture: delete it, move the reason into the code or the "
+    "commit message, or state the outside constraint with its link in at most 2 comment lines; "
+    "/code-tidying:remove-comments fixes it"
+)
+NONE = (
+    "comment outside the none posture: delete it, or move the reason into the code or the "
+    "commit message; /code-tidying:remove-comments fixes it"
 )
 SHA = "3d3c42e5aac5ba805825da76410c181273ba90b1"
 
@@ -42,23 +48,23 @@ HOOK_DIFF = (
 
 def flagged(path, text, posture="necessary", added=None, allow=()):
     lines = text.count("\n") + 1
-    got = lint.findings(path, text, added or [(1, lines)], posture, list(allow))
+    got = lint.findings(
+        path, text, added or [(1, lines)], posture, lint.LintOptions(allow=list(allow))
+    )
     return [int(f.split(":")[1]) for f in got]
 
 
 class FindingLine(unittest.TestCase):
     def test_necessary_line_is_the_design_text(self):
-        got = lint.findings("src/a.sh", "x=1\n# a note\n", [(1, 2)], "necessary", [])
-        self.assertEqual(got, ["src/a.sh:2: " + MESSAGE.format("necessary")])
+        got = lint.findings("src/a.sh", "x=1\n# a note\n", [(1, 2)], "necessary")
+        self.assertEqual(got, ["src/a.sh:2: " + NECESSARY])
 
     def test_none_line_names_none(self):
-        got = lint.findings("a.py", "x = 1  # a note\n", [(1, 1)], "none", [])
-        self.assertEqual(got, ["a.py:1: " + MESSAGE.format("none")])
+        got = lint.findings("a.py", "x = 1  # a note\n", [(1, 1)], "none")
+        self.assertEqual(got, ["a.py:1: " + NONE])
 
     def test_no_lexer_returns_none(self):
-        self.assertIsNone(
-            lint.findings("a.zzzunknown", "# x\n", [(1, 1)], "necessary", [])
-        )
+        self.assertIsNone(lint.findings("a.zzzunknown", "# x\n", [(1, 1)], "necessary"))
 
 
 class GitDiff:
@@ -71,10 +77,9 @@ class GitDiff:
         self.git("config", "user.email", "t@example.invalid")
 
     def git(self, *args):
-        return subprocess.run(  # noqa: S603
-            ["git", "-C", str(self.repo), *args],  # noqa: S607
-            check=True,
-            capture_output=True,
+        git_bin = shutil.which("git") or "git"
+        return subprocess.run(  # noqa: S603  # test invokes git against temp repo
+            [git_bin, "-C", str(self.repo), *args], check=True, capture_output=True
         ).stdout
 
     def commit(self, files):
@@ -106,9 +111,31 @@ class GitDiff:
 
     def lint(self, path, text, hunks):
         got = lint.findings(
-            path, text, [(1, text.count("\n"))], "necessary", [], hunks=hunks
+            path,
+            text,
+            [(1, text.count("\n"))],
+            "necessary",
+            lint.LintOptions(hunks=hunks),
         )
         return [int(f.split(":")[1]) for f in got]
+
+    def rewritten(self, path, base, new, **options):
+        hunks = self.hunks(self.staged({path: base}, {path: new}))[path]
+        added = [(c, c + d - 1) for _, _, c, d in hunks if d]
+        options = {"orphans": True, **options}
+
+        def judged(pairing):
+            got = lint.findings(
+                path,
+                new,
+                added,
+                "necessary",
+                lint.LintOptions(hunks=pairing, **options),
+            )
+            return [int(f.split(":")[1]) for f in got]
+
+        self.unpaired = judged(None)
+        return judged(hunks)
 
 
 class UnchangedTrailingComment(GitDiff, unittest.TestCase):
@@ -168,15 +195,7 @@ class RewordedComment(GitDiff, unittest.TestCase):
     BASE = "x = 1\n# The step runs even after a failure\n# so the verdict is still read.\ny = 2\n"
 
     def check(self, new, base=BASE):
-        hunks = self.hunks(self.staged({"a.py": base}, {"a.py": new}))["a.py"]
-        added = [(c, c + d - 1) for _, _, c, d in hunks if d]
-
-        def judged(pairing):
-            got = lint.findings("a.py", new, added, "necessary", [], hunks=pairing)
-            return [int(f.split(":")[1]) for f in got]
-
-        self.unpaired = judged(None)
-        return judged(hunks)
+        return self.rewritten("a.py", base, new)
 
     def test_multi_line_reword_passes(self):
         new = "x = 1\n# The step runs unless the run was cancelled\n# so chunk 1's verdict is read.\ny = 2\n"
@@ -461,9 +480,16 @@ class Shape8LinkOrRfc(unittest.TestCase):
         for text, budget, want in ((five, 5, []), (two, 1, [1, 2])):
             with self.subTest(budget=budget):
                 got = lint.findings(
-                    "a.sh", text, [(1, 6)], "necessary", [], max_lines=budget
+                    "a.sh",
+                    text,
+                    [(1, 6)],
+                    "necessary",
+                    lint.LintOptions(max_lines=budget),
                 )
                 self.assertEqual([int(f.split(":")[1]) for f in got], want)
+                self.assertTrue(
+                    all(f"at most {budget} comment lines" in f for f in got), got
+                )
 
     def test_punctuation_line_below_a_linked_paragraph_fails(self):
         cases = [
@@ -514,7 +540,9 @@ class AdrPointer(unittest.TestCase):
 
     def lines(self, text, path="src/deep/a.py", posture="necessary"):
         count = text.count("\n") + 1
-        got = lint.findings(path, text, [(1, count)], posture, [], self.repo)
+        got = lint.findings(
+            path, text, [(1, count)], posture, lint.LintOptions(repo=self.repo)
+        )
         return [int(f.split(":")[1]) for f in got]
 
     def test_existing_id_passes(self):
@@ -568,21 +596,23 @@ class AdrPointer(unittest.TestCase):
             "# ADR-0007\nx = 1\n# See docs/decisions/0007\ny = 1\n# ADR-0042\nz = 1\n"
         )
         got = lint.findings(
-            "a.py", text, [(1, 6)], "necessary", [], self.repo, "docs/decisions"
+            "a.py",
+            text,
+            [(1, 6)],
+            "necessary",
+            lint.LintOptions(repo=self.repo, adr_dir="docs/decisions"),
         )
         self.assertEqual([int(f.split(":")[1]) for f in got], [5])
 
     def test_folder_outside_the_repository_falls_back_to_the_default(self):
-        for adr_dir in ("../elsewhere", "/tmp", "."):  # noqa: S108
+        for adr_dir in ("../elsewhere", "/outside/repo", "."):
             with self.subTest(adr_dir=adr_dir):
                 got = lint.findings(
                     "a.py",
                     "# ADR-0042\nx = 1\n",
                     [(1, 2)],
                     "necessary",
-                    [],
-                    self.repo,
-                    adr_dir,
+                    lint.LintOptions(repo=self.repo, adr_dir=adr_dir),
                 )
                 self.assertEqual(got, [])
 
@@ -603,10 +633,10 @@ class Shape9FloorRest(unittest.TestCase):
             flagged("a.sh", "# remove-comments-ignore\n# kept\n# not kept\n"), [3]
         )
 
-    def test_fixme_with_issue_passes(self):
+    def test_fixme_fails_with_or_without_an_issue(self):
         self.assertEqual(
             flagged("a.py", "x = 1  # FIXME(#9): wrong rounding\ny = 2  # FIXME: z\n"),
-            [2],
+            [1, 2],
         )
 
     def test_requires_and_signature_block_pass(self):
@@ -695,7 +725,11 @@ SCAFFOLD = (
 
 def kept(text, path="a.sh", keep=True):
     got = lint.findings(
-        path, text, [(1, text.count("\n") + 1)], "necessary", [], keep_opening=keep
+        path,
+        text,
+        [(1, text.count("\n") + 1)],
+        "necessary",
+        lint.LintOptions(keep_opening=keep),
     )
     return [int(f.split(":")[1]) for f in got]
 
@@ -752,7 +786,7 @@ class Cli(unittest.TestCase):
             ranges.write_text("sub/a.sh\t1\t2\nb.zzzunknown\t1\t1\n", encoding="utf-8")
             allow = Path(tmp, "allow")
             allow.write_text("", encoding="utf-8")
-            proc = subprocess.run(  # noqa: S603
+            proc = subprocess.run(  # noqa: S603  # test invokes local comment-lint.py CLI
                 [
                     sys.executable,
                     str(SCRIPT),
@@ -771,9 +805,7 @@ class Cli(unittest.TestCase):
                 env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
             )
         self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertEqual(
-            proc.stdout.decode(), "sub/a.sh:2: " + MESSAGE.format("necessary") + "\n"
-        )
+        self.assertEqual(proc.stdout.decode(), "sub/a.sh:2: " + NECESSARY + "\n")
         self.assertEqual(
             proc.stderr.decode(),
             "comment-lint: b.zzzunknown: no pygments lexer for this name, skipped\n",
@@ -789,7 +821,7 @@ class Cli(unittest.TestCase):
                 "kept.sh\t1\t2\njudged.sh\t1\t2\n", encoding="utf-8"
             )
             Path(tmp, "keep").write_bytes(b"kept.sh\0")
-            proc = subprocess.run(  # noqa: S603
+            proc = subprocess.run(  # noqa: S603  # test invokes local comment-lint.py CLI
                 [
                     sys.executable,
                     str(SCRIPT),
@@ -807,9 +839,7 @@ class Cli(unittest.TestCase):
                 check=False,
             )
         self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertEqual(
-            proc.stdout.decode(), "judged.sh:1: " + MESSAGE.format("necessary") + "\n"
-        )
+        self.assertEqual(proc.stdout.decode(), "judged.sh:1: " + NECESSARY + "\n")
 
     def test_cli_rejects_bad_allow_pattern(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -818,7 +848,7 @@ class Cli(unittest.TestCase):
             (root / "a.sh").write_text("# note\n", encoding="utf-8")
             Path(tmp, "ranges").write_text("a.sh\t1\t1\n", encoding="utf-8")
             Path(tmp, "allow").write_text("a[\n", encoding="utf-8")
-            proc = subprocess.run(  # noqa: S603
+            proc = subprocess.run(  # noqa: S603  # test invokes local comment-lint.py CLI
                 [
                     sys.executable,
                     str(SCRIPT),
@@ -864,7 +894,11 @@ class MoreDirectives(unittest.TestCase):
         cases = [
             ("d.c", "// clang-format off\nint x;\n// clang-format on\n"),
             ("d.c", "// cppcheck-suppress nullPointer\nint x;\n"),
+            ("d.sh", "# shellcheck extended-analysis=false\nx=1\n"),
+            ("d.sh", "# shellcheck source-path=SCRIPTDIR/..\nx=1\n"),
             ("d.lua", "-- luacheck: ignore 212\nlocal x = 1\n"),
+            ("d.lua", "--# selene: allow(global_usage)\nx = 1\n"),
+            ("d.lua", "-- selene: deny(unused_variable)\nlocal x = 1\n"),
             ("d.lua", "-- stylua: ignore\nlocal x = 1\n"),
             ("d.lua", "---@diagnostic disable-next-line: undefined-global\nx = 1\n"),
             ("d.py", 'KEY = "x"  # pragma: allowlist secret\n'),

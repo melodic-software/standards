@@ -1,0 +1,4 @@
+# PLANTED the gateway closes idle sockets early
+keepalive=45
+# read the verdict even after a failure
+verdict=1
