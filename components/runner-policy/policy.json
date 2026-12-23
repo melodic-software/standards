@@ -347,6 +347,7 @@
     "melodic-software/ci-workflows/.github/actions/check-jsonschema": {
       "allowedInputs": ["builtin-schema", "files", "options-json", "schemafile"]
     },
+    "melodic-software/ci-workflows/.github/actions/check-lua": { "allowedInputs": ["config-dir"] },
     "melodic-software/ci-workflows/.github/actions/check-machine-paths": {
       "allowedInputs": ["exclude"]
     },
