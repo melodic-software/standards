@@ -22,6 +22,12 @@ from the shared file. The ruleset needs Biome 2.6.11 or later within major
 version 2. `fixtures/` and `biome.test.sh` prove named non-default rules fire
 through a relative-path extends.
 
+`noUnnecessaryConditions` is left off on purpose. Of its 405 findings in
+automation-console and ci-workflows (Biome 2.6.11), only 15 proved real. The others
+flag fallbacks that the code needs: on index access, which
+`noUncheckedIndexedAccess` requires, on data cast from an outside source, and on
+variables that a callback changes. A repository may turn it on in its own file.
+
 The commit hooks ([`components/lefthook`](../lefthook/README.md)) need no
 `extends`: they load `biome.json`, then the repository's own `biome.json` or
 `biome.jsonc`, then `biome-complexity.json`. The later file wins. CI does not load

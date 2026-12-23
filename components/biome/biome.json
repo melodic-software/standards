@@ -22,7 +22,6 @@
       "suspicious": {
         "noConsole": "error",
         "noSkippedTests": "error",
-        "noUnnecessaryConditions": "error",
         "useArraySortCompare": "error"
       }
     }
