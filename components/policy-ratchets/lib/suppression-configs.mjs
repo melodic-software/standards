@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-import { nameOneRule, WHOLE_FILE } from "./suppression-directives.mjs";
+import { isSwitchedOff, nameOneRule, WHOLE_FILE } from "./suppression-directives.mjs";
 import { commentRunAbove, lexLines } from "./suppression-lexer.mjs";
 import { hasCategoryAndReason } from "./suppression-scanner.mjs";
 
@@ -189,7 +189,7 @@ function selectPyproject({ path: [root, tool, ...keys], value }) {
 const STANDARD_BIOME_CONFIG = path.resolve(import.meta.dirname, "../../biome/biome.json");
 const LANGUAGES_OFF_BY_STANDARD = new Set(
   Object.entries(JSON.parse(readFileSync(STANDARD_BIOME_CONFIG, "utf8")))
-    .filter(([, settings]) => settings?.linter?.enabled === false)
+    .filter(([, settings]) => isSwitchedOff(settings?.linter?.enabled))
     .map(([language]) => language),
 );
 

@@ -1,5 +1,9 @@
 export const WHOLE_FILE = "the whole file";
 
+export function isSwitchedOff(value) {
+  return typeof value === "boolean" && !value;
+}
+
 export const REASON_HOMES = Object.freeze({
   anywhere: "on the same line or in the comment directly above it",
   ownComment: "in the comment directly above it",

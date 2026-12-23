@@ -1,4 +1,4 @@
-import { DIRECTIVES, nameOneRule, WHOLE_FILE } from "./suppression-directives.mjs";
+import { DIRECTIVES, isSwitchedOff, nameOneRule, WHOLE_FILE } from "./suppression-directives.mjs";
 import { commentRunAbove, lexLines } from "./suppression-lexer.mjs";
 
 const KIND_BY_EXTENSION = new Map(
@@ -180,7 +180,7 @@ function readPragma({ kind, line, index, lastRestore }) {
 function readRulesOff(json) {
   try {
     return Object.entries(JSON.parse(json))
-      .filter(([, value]) => value === false || value?.enabled === false)
+      .filter(([, value]) => isSwitchedOff(value) || isSwitchedOff(value?.enabled))
       .map(([rule]) => rule);
   } catch {
     return [];
