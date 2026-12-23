@@ -179,12 +179,11 @@ test("the shared dangerous-triggers ignores name exactly the workflow_run caller
 });
 
 test("computeStandardsAuditHash follows the ci-workflows merge script and stops when it is missing", (t) => {
-  const checkout = fs.mkdtempSync(path.join(os.tmpdir(), "audit-fleet-ci-workflows-"));
+  const checkout = makeTemp(t, "audit-fleet-ci-workflows-");
   const previousCheckout = process.env.CI_WORKFLOWS_DIR;
   t.after(() => {
     if (previousCheckout === undefined) delete process.env.CI_WORKFLOWS_DIR;
     else process.env.CI_WORKFLOWS_DIR = previousCheckout;
-    fs.rmSync(checkout, { recursive: true, force: true });
   });
   process.env.CI_WORKFLOWS_DIR = checkout;
   assert.throws(
