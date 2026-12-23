@@ -4,7 +4,7 @@ import test from "node:test";
 import { evaluatePolicyRatchets } from "./lib/evaluator.mjs";
 
 const PAGE = "docs/page.md";
-const OLD = "Opus 10.1 reviews the change.\n";
+const OLD = "Opus 9.1 reviews the change.\n";
 
 function evaluate(head, base, { file = PAGE, mode = "enforcing" } = {}) {
   return evaluatePolicyRatchets({
@@ -17,9 +17,9 @@ function evaluate(head, base, { file = PAGE, mode = "enforcing" } = {}) {
 const blockedLines = (result) => result.blockingFindings.map(({ rule, line }) => [rule, line]);
 
 for (const [name, head, base, lines] of [
-  ["a name in a changed line of clean text", "Use Opus 10.\n", "Use opus.\n", [1]],
-  ["a newer version in an old line", "Opus 10.2 reviews the change.\n", OLD, [1]],
-  ["one more use of an old name", `Ask Opus 10.1.\n${OLD}`, OLD, [1]],
+  ["a name in a changed line of clean text", "Use Opus 9.\n", "Use opus.\n", [1]],
+  ["a newer version in an old line", "Opus 9.2 reviews the change.\n", OLD, [1]],
+  ["one more use of an old name", `Ask Opus 9.1.\n${OLD}`, OLD, [1]],
 ]) {
   test(`blocks ${name}`, () => {
     const result = evaluate(head, base);
@@ -33,7 +33,7 @@ for (const [name, head, base, lines] of [
 
 for (const [name, head, base] of [
   ["an unchanged file with old names", OLD, OLD],
-  ["an edit of an old line that keeps its name", "Opus 10.1 reviews each change.\n", OLD],
+  ["an edit of an old line that keeps its name", "Opus 9.1 reviews each change.\n", OLD],
   ["an old line that moves", `Intro.\n\n${OLD}`, OLD],
   ["a name without a version", `Use opus.\n${OLD}`, OLD],
 ]) {
