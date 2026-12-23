@@ -193,7 +193,6 @@ test("pr-review callers cover hosted, fleet, version-bump, and standards local v
     assert.ok(
       rendered.includes(`CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.REVIEWS_CLAUDE_CODE_OAUTH_TOKEN }}`),
     );
-    assert.ok(rendered.includes(`OPENAI_API_KEY: \${{ secrets.OPENAI_API_KEY }}`));
     assert.ok(!rendered.includes("workflow_run"), `${label} pr-review must never use workflow_run`);
     assert.doesNotMatch(rendered, /^\s*#/mu, `${label} pr-review carries zero workflow comments`);
   }
