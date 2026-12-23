@@ -38,7 +38,8 @@ Edit [`commit-convention.yml`](commit-convention.yml) and copy it byte for
 byte to this repository's `docs/conventions/source-control/commit-convention.yml`;
 standards is the manifest source, not a sync target, so that copy is what its
 own hook reads. A type change also changes `policy.json` in the same pull
-request, and on merge it changes the title gate of every repository.
+request, and on merge it changes the title gate of every repository that sets
+no types or pattern of its own.
 [`commit-convention.test.sh`](commit-convention.test.sh) fails when the two
 disagree, when the copy differs, when the resolver does not print the pattern
 from a tracked file, or when the hook accepts or rejects the wrong subjects.
@@ -48,7 +49,8 @@ A repository that needs a different convention moves the component to
 [Escape hatches](../../distribution/ESCAPE-HATCHES.md#opting-a-repository-out-of-a-managed-component),
 and tracks its own convention,
 either at the same path or in `docs/conventions/source-control.yaml`, which the
-guardrails resolver reads first. claude-code-plugins does the latter.
+guardrails resolver reads first. The pull-request title gate reads only the
+latter. claude-code-plugins does the latter.
 
 Rollback: remove the component from the targets and the manifest. Deselecting
 a component never deletes its file
