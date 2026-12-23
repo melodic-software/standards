@@ -26,3 +26,11 @@ pre-push:
       script: standards-pre-push-content.sh
       runner: sh
       use_stdin: true
+    - name: standards-pre-push-identity
+      tags:
+        - guardrails
+        - security
+        - commit-identity
+      script: standards-pre-push-identity.sh
+      runner: sh
+      use_stdin: true
