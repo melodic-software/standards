@@ -70,10 +70,46 @@ test("the workflow line cap ignores the final newline", () => {
   assert.match(overCap.blockingFindings[0].message, /501 lines \(max 500\)/u);
 });
 
-test("one finding is reported once when base and head set different limits", () => {
-  const files = [{ path: "AGENTS.md", content: "one\ntwo\nthree\nfour\n" }];
-  const evaluateWithMaxLines = (maxLines) =>
-    evaluatePolicyRatchets({ files, ratchets: { contextBudgets: { "AGENTS.md": { maxLines } } } });
-  const merged = mergeEvaluations(evaluateWithMaxLines(2), evaluateWithMaxLines(3));
-  assert.equal(merged.blockingFindings.length, 1);
+const TWO_LIMITS = [
+  {
+    file: { path: "AGENTS.md", content: "one\ntwo\nthree\nfour\n" },
+    settings: [2, 3].map((maxLines) => ({ contextBudgets: { "AGENTS.md": { maxLines } } })),
+  },
+  {
+    file: { path: "AGENTS.md", content: "one\ntwo\nthree\nfour\n" },
+    settings: [2, 3].map((maxBytes) => ({ contextBudgets: { "AGENTS.md": { maxBytes } } })),
+  },
+  {
+    file: { path: "AGENTS.md", content: "x".repeat(9_000) },
+    settings: [1, 2].map((budget) => ({ contextBudgetsKb: { "AGENTS.md": budget } })),
+  },
+  {
+    file: { path: "src/a.js", content: "export function a(p, q, r, s) {}\n" },
+    settings: [2, 3].map((maxParams) => ({ maxParams })),
+  },
+  {
+    file: { path: WORKFLOW, content: workflowOfLines(20) },
+    settings: [10, 11].map((maxWorkflowLines) => ({ maxWorkflowLines })),
+  },
+];
+
+for (const { file, settings } of TWO_LIMITS) {
+  test(`one finding is reported once under ${settings.map((s) => JSON.stringify(s)).join(" and ")}`, () => {
+    const [base, head] = settings.map((ratchets) =>
+      evaluatePolicyRatchets({ files: [file], ratchets }),
+    );
+    assert.notEqual(base.blockingFindings[0].message, head.blockingFindings[0].message);
+    assert.deepEqual(mergeEvaluations(base, head).blockingFindings, base.blockingFindings);
+  });
+}
+
+test("a merge keeps findings that share a line and drops advisories that the other side blocks", () => {
+  const files = [{ path: "src/a.js", content: "const text = '\u202e and \u202e';\n" }];
+  const advisory = evaluatePolicyRatchets({ files, mode: "advisory" });
+  const enforcing = evaluatePolicyRatchets({ files });
+  assert.equal(advisory.advisoryFindings.length, 2);
+  const merged = mergeEvaluations(advisory, enforcing);
+  assert.equal(merged.ok, false);
+  assert.deepEqual(merged.advisoryFindings, []);
+  assert.deepEqual(merged.blockingFindings, enforcing.blockingFindings);
 });
