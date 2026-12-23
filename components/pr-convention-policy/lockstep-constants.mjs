@@ -26,7 +26,6 @@ export const CONSUMER_REPOSITORIES = [
   "dotfiles",
   "github-iac",
   "knowledge-corpus",
-  "medley",
   "provisioning",
   "songwriting",
   "standards",

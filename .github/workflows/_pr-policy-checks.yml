@@ -198,9 +198,9 @@ jobs:
             uses: melodic-software/ci-workflows/.github/actions/biome@main
             with:
               config: biome.jsonc
-          - name: Run TypeScript and Biome contract matrix
+          - name: Run Biome contract test
             if: ${{ !cancelled() }}
-            run: node .github/capabilities/ci-tools/run-typescript-matrix.ts
+            run: node .github/capabilities/ci-tools/run-biome-contract.ts
       - name: Run repo hygiene contract tests
         if: ${{ !cancelled() }}
         run: node .github/capabilities/ci-tools/run-policies.ts repo-hygiene

@@ -705,18 +705,6 @@ export const CALLER_SPECS = [
   },
   {
     template: "pr-unblock",
-    variant: "fleet",
-    workflowName: "On Pull Request Unblock",
-    sourcePath: "components/pr-unblock/on-pull-request-unblock-fleet.yml",
-    componentName: "pr-unblock-fleet-caller",
-    verifyRunner: FLEET_CONTROL_RUNNER,
-    agentRunner: FLEET_RUNNER,
-    controlRunner: FLEET_CONTROL_RUNNER,
-    cacheMode: "none",
-    ref: DEFAULT_CI_WORKFLOWS_REF,
-  },
-  {
-    template: "pr-unblock",
     variant: "standards",
     workflowName: "On Pull Request Unblock",
     sourcePath: ".github/workflows/on-pull-request-unblock.yml",

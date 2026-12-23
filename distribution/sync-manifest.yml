@@ -28,7 +28,6 @@ components:
   # - ci-workflows: `locally-owned` — hosts the reusable itself at
   #   .github/workflows/pr-automerge-dependabot.yml and uses a queue workflow.
   # - azure-iac: `locally-owned` — turns package auto-merge off.
-  # - medley: `locally-owned` — carries a repo-local second `automerge` job.
   dependabot-automerge-caller:
     files:
       components/dependabot-automerge/dependabot-automerge.yml: .github/workflows/pr-automerge-dependabot-hosted.yml
@@ -143,8 +142,7 @@ components:
   pr-template:
     files:
       components/pr-convention-policy/PULL_REQUEST_TEMPLATE.md: .github/PULL_REQUEST_TEMPLATE.md
-  # Automated pull-request unblocking callers (hosted, canary, all @main,
-  # and fleet routed to self-hosted melodic-ubuntu-24.04-x64).
+  # Automated pull-request unblocking callers (hosted and canary, all @main).
   # - ci-workflows: `locally-owned` — hosts verify-trigger.yml and
   #   unblock-pull-request.yml itself and calls them via `$/`.
   # - claude-code-plugins: `locally-owned` — carries specialized On Review
@@ -155,9 +153,6 @@ components:
   pr-unblock-canary-caller:
     files:
       components/pr-unblock/on-pull-request-unblock-canary.yml: .github/workflows/on-pull-request-unblock-canary.yml
-  pr-unblock-fleet-caller:
-    files:
-      components/pr-unblock/on-pull-request-unblock-fleet.yml: .github/workflows/on-pull-request-unblock-fleet.yml
   psscriptanalyzer:
     files:
       PSScriptAnalyzerSettings.psd1: PSScriptAnalyzerSettings.psd1
@@ -217,9 +212,6 @@ components:
   telemetry-schedule-fleet-caller:
     files:
       components/telemetry-schedule/on-telemetry-schedule-fleet.yml: .github/workflows/on-telemetry-schedule-fleet.yml
-  tsconfig:
-    files:
-      components/tsconfig/tsconfig.json: .github/standards/tsconfig/tsconfig.json
   # Public-only opt-in caller for autonomous issue implementation. Private
   # repositories stay unenrolled under the $0 GitHub-hosted billing policy.
   # - ci-workflows: `locally-owned` — hosts verify-trigger.yml and
@@ -533,60 +525,6 @@ targets:
     dest-overrides:
       pr-check-contract-fleet-caller:
         components/pr-check-contract/pr-check-contract-fleet.yml: .github/workflows/pr-check-contract.yml
-  melodic-software/medley:
-    managed:
-      - biome
-      - comment-hygiene
-      - comment-policy
-      - commit-convention
-      - node-runtime
-      - path-detection
-      - pr-check-contract-fleet-caller
-      - pr-review-fleet-caller
-      - pr-unblock-fleet-caller
-      - red-main-recovery-fleet-caller
-      - security-scan-caller
-      - silent-revert-canary-fleet-caller
-      - telemetry-schedule-fleet-caller
-      - tsconfig
-    dest-overrides:
-      pr-check-contract-fleet-caller:
-        components/pr-check-contract/pr-check-contract-fleet.yml: .github/workflows/pr-check-contract.yml
-      pr-review-fleet-caller:
-        components/pr-review/on-pull-request-review-fleet.yml: .github/workflows/on-pull-request-review.yml
-      pr-unblock-fleet-caller:
-        components/pr-unblock/on-pull-request-unblock-fleet.yml: .github/workflows/on-pull-request-unblock.yml
-      red-main-recovery-fleet-caller:
-        components/red-main-recovery/on-red-main-recovery-fleet.yml: .github/workflows/on-red-main-recovery.yml
-      silent-revert-canary-fleet-caller:
-        components/silent-revert-canary/post-merge-detect-silent-revert-fleet.yml: .github/workflows/post-merge-detect-silent-revert.yml
-      telemetry-schedule-fleet-caller:
-        components/telemetry-schedule/on-telemetry-schedule-fleet.yml: .github/workflows/on-telemetry-schedule.yml
-    locally-owned:
-      # Medley's pr-automerge-dependabot.yml carries an extra repo-local
-      # `automerge` job beside the reusable call.
-      - dependabot-automerge-fleet-caller
-      # The canonical payload lands under eng/dotnet-analysis/ — no collision
-      # with medley's monorepo-tuned root .NET analyzer config is possible.
-      # Locally owned because medley does not consume that destination:
-      # adopting would land unused payloads beside its own tuned config.
-      # Revisit if medley moves to the canonical destination layout.
-      - dotnet-analysis
-      # Slightly stale local copy at the canonical destination
-      # (PSScriptAnalyzerSettings.psd1, 138 lines vs 141 — the one counterpart
-      # SMALLER than canonical). Recorded 2026-08-16 (audit); nearest-parity
-      # adoption candidate among them.
-      - psscriptanalyzer
-      # Substantially diverged local copies of both payload files at the
-      # canonical destinations (.editorconfig 204 lines vs 67, .gitattributes
-      # 290 vs 61 — monorepo expansion). Recorded 2026-08-16 (audit); the
-      # heaviest divergence of medley's counterpart files.
-      - repository-text
-      # The ONLY true root-file overwrite among medley's analyzer exclusions:
-      # canonical ruff.toml at the repo root would clobber medley's tuned
-      # `target-version`, `include`, and per-tree scope. Revisit when medley
-      # adopts the dotfiles extend pattern.
-      - ruff
   melodic-software/pr-pipeline-sandbox:
     managed:
       - codeql-scan
