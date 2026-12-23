@@ -596,6 +596,11 @@ test("live canonical workflow contracts admit expected callers and reject missin
         ...caller,
         with: withoutRunner,
       });
+    } else {
+      await expectContractFailure(`${caller.name} with a runner input fails closed`, {
+        ...caller,
+        with: { ...caller.with, runner: "ubuntu-24.04" },
+      });
     }
     await expectContractFailure(`${caller.name} with unexpected input fails closed`, {
       ...caller,
