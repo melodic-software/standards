@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ctypes
 import errno
+import functools
 import importlib.util
 import json
 import os
@@ -12,7 +13,10 @@ import sqlite3
 import sys
 import urllib.parse
 from pathlib import Path
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
+
+if TYPE_CHECKING:
+    from collections.abc import Collection, Iterable
 
 _PROC_SPEC = importlib.util.spec_from_file_location(
     "worktree_in_use_proc", Path(__file__).resolve().parent / "worktree_in_use_proc.py"
@@ -65,6 +69,7 @@ def _norm_match(raw: str, is_win: bool = False) -> str:
     return p
 
 
+@functools.cache
 def norm_path(raw: str) -> str:
     p = raw.strip().strip("\r\n")
     if not p:
@@ -410,7 +415,6 @@ def _record_agy_summary_row(
         return
     cid = row_map.get("conversation_id")
     if isinstance(cid, str) and cid:
-        add_path(paths, str(wt_base / cid))
         add_path(conv_roots, str(wt_base / cid))
     _add_workspace_uris(row_map.get("workspace_uris"), paths)
 
@@ -458,7 +462,6 @@ def _scan_agy_conversations(
     conv_dir: Path,
     wt_base: Path,
     cutoff: int,
-    paths: set[str],
     conv_roots: set[str],
 ) -> str | None:
     if not conv_dir.exists():
@@ -470,7 +473,6 @@ def _scan_agy_conversations(
         if err is not None:
             return err
         if mtime is not None and mtime >= cutoff:
-            add_path(paths, str(wt_base / entry.stem))
             add_path(conv_roots, str(wt_base / entry.stem))
     return None
 
@@ -491,7 +493,6 @@ def _scan_agy_brain_child(
         return f"unreadable brain dir {child}: {exc}"
     if st.st_mtime < cutoff:
         return None
-    add_path(paths, str(wt_base / child.name))
     add_path(conv_roots, str(wt_base / child.name))
     meta_file = child / "active_workspaces.json"
     if not meta_file.is_file():
@@ -550,9 +551,7 @@ def scan_antigravity(
     )
     if err:
         return _source_err(err), []
-    err = _scan_agy_conversations(
-        base / "conversations", wt_base, cutoff, paths, conv_roots
-    )
+    err = _scan_agy_conversations(base / "conversations", wt_base, cutoff, conv_roots)
     if err:
         return _source_err(err), []
     err = _scan_agy_brain(
@@ -560,7 +559,7 @@ def scan_antigravity(
     )
     if err:
         return _source_err(err), []
-    return _source_ok(paths), sorted(conv_roots)
+    return _source_ok(paths | conv_roots), sorted(conv_roots)
 
 
 def is_user_manager(proc_base: str, pid: int, uid: int, allow_pam: bool = True) -> bool:
@@ -736,18 +735,10 @@ def _target_candidates(
     return cands, dev_ino, real_path, dev_pair
 
 
-def _paths_match(plist: list[str], cands: set[str]) -> bool:
+def _paths_match(plist: Iterable[str], cands: Collection[str]) -> bool:
     for p in plist:
         for c in cands:
             if p == c or p.startswith(c + "/"):
-                return True
-    return False
-
-
-def _ancestors_match(roots: list[str], cands: set[str]) -> bool:
-    for r in roots:
-        for c in cands:
-            if c == r or c.startswith(r + "/"):
                 return True
     return False
 
@@ -773,7 +764,7 @@ def _match_one_target(
     for name, plist in source_paths:
         if _paths_match(plist, cands):
             return name
-    if _ancestors_match(agy_conv_roots, cands):
+    if _paths_match(cands, agy_conv_roots):
         return "antigravity"
     if _paths_match(extra_in_use, cands):
         return "in-use"
