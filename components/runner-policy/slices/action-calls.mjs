@@ -18,7 +18,7 @@ function outputsRead(scope, id) {
   }
   const name = RegExp.escape(id);
   const read = new RegExp(
-    `\\bsteps(?:\\.${name}|\\['${name}'\\])\\.outputs(?:\\.|\\[')([\\w-]+)`,
+    `\\bsteps(?:\\.${name}|\\['${name}'\\])(?:\\.outputs|\\['outputs'\\])(?:\\.|\\[')([\\w-]+)`,
     "giu",
   );
   return [...new Set([...JSON.stringify(scope).matchAll(read)].map(([, output]) => output))];

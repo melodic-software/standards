@@ -57,6 +57,24 @@ test("an unlisted action, input or output is named, in a job and in the reposito
   }
 });
 
+test("an output read with an index is named like one read with a dot", async () => {
+  for (const read of [
+    "steps.greet.outputs['size']",
+    "steps['greet'].outputs.size",
+    "steps.greet['outputs']['size']",
+  ]) {
+    const steps = step().replace("steps.greet.outputs.text", read);
+    assert.deepEqual(await findingsFor({ "ci.yml": workflow(steps) }), [
+      [
+        ".github/workflows/ci.yml",
+        "check",
+        "action-contract",
+        `${GREET}: allowedOutputs lacks 'size'`,
+      ],
+    ]);
+  }
+});
+
 test("a call inside a parallel block is read, and every problem of a job is in its one finding", async () => {
   const steps = `- parallel:\n${indent(step({ input: "age" }), 4)}${step({ uses: `${GREET}-new@main` }).replaceAll("greet\n", "other\n")}`;
   assert.deepEqual(
