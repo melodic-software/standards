@@ -7,7 +7,6 @@ Which machine a job may name is a separate rule with a separate owner: `check-ru
 - [`policy.json`](policy.json) / [`policy.schema.json`](policy.schema.json): the reviewed contract of each reusable workflow and shared action.
 - [`policy-input.mjs`](policy-input.mjs): shared strict JSON/Ajv helpers (also imported by `concurrency-policy`, `dependabot-policy`, and the fleet audit in `.github/capabilities/fleet-audit`).
 - [`THREAT-MODEL.md`](THREAT-MODEL.md): trust boundaries, fail-closed guarantees, and security review triggers.
-- [`repository-policy.schema.json`](repository-policy.schema.json): unused here. Another repository still downloads it; delete it once that stops.
 
 ## Usage
 
@@ -16,7 +15,7 @@ npm ci --prefix "$STANDARDS_PATH/components/runner-policy"
 node "$STANDARDS_PATH/components/runner-policy/runner-policy.mjs" --root .
 ```
 
-`--json` prints `{ findings, ok }`. The exit code is 0 for no findings, 1 for findings and 2 for a broken policy. `--repository-visibility` is accepted and has no effect: every repository gets the same rules. A leftover `.github/runner-policy.json` is ignored.
+`--json` prints `{ findings, ok }`. The exit code is 0 for no findings, 1 for findings and 2 for a broken policy. `--repository-visibility` is accepted and has no effect: every repository gets the same rules.
 
 ## Reusable workflow contracts
 

@@ -8,8 +8,6 @@ control plane, the reusable workflows in `ci-workflows`, and the runners are ext
 
 Which runner a job may name, and which credentials a job may hold on it, is
 outside this model. `check-runner-roles` in `ci-workflows` owns that rule.
-[`repository-policy.schema.json`](repository-policy.schema.json) is not read by
-this analyzer.
 
 The model follows the [component threat-model contract](../../docs/component-lifecycle.md#threat-model).
 

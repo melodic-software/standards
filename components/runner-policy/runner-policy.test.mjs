@@ -12,10 +12,6 @@ test("duplicate JSON object members fail closed with their policy or schema path
   for (const [location, source] of [
     ["central policy at /tmp/policy.json", '{"schemaVersion":1,"schemaVersion":1}'],
     ["policy schema at /tmp/policy.schema.json", '{"properties":{"a":{},"a":{}}}'],
-    [
-      "repository policy schema at /tmp/repository-policy.schema.json",
-      '{"$defs":{"exception":{"type":"object","type":"array"}}}',
-    ],
   ]) {
     assert.throws(
       () => parseUniqueJson(source, location),
