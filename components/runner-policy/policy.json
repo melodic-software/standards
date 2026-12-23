@@ -402,6 +402,7 @@
       "allowedInputs": [],
       "allowedOutputs": ["cli-path"]
     },
+    "melodic-software/ci-workflows/.github/actions/install-lychee": { "allowedInputs": [] },
     "melodic-software/ci-workflows/.github/actions/install-subprocess-isolation": {
       "allowedInputs": ["install-bwrap", "remove-sudo"]
     },
