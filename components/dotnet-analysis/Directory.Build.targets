@@ -3,8 +3,14 @@
     <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
   </PropertyGroup>
 
-  <ItemGroup Condition="'$(IsTestProject)' == 'true'">
-    <GlobalAnalyzerConfigFiles Include="$(MSBuildThisFileDirectory)dotnet.tests.globalconfig" />
+  <PropertyGroup>
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);S3776</WarningsNotAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(IsTestProject)' == 'true' OR '$(IsTestingPlatformApplication)' == 'true'">
+    <!-- The compiler SDK copies GlobalAnalyzerConfigFiles to EditorConfigFiles before it imports this file:
+         https://github.com/dotnet/roslyn/blob/main/src/Compilers/Core/MSBuildTask/Microsoft.Managed.Core.targets -->
+    <EditorConfigFiles Include="$(MSBuildThisFileDirectory)dotnet.tests.globalconfig" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(MSBuildProjectExtension)' != '.dcproj' AND '$(EnableStandardsAnalyzers)' != 'false' AND '$(ManagePackageVersionsCentrally)' == 'true'">
