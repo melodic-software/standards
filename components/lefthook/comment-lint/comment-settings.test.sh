@@ -42,7 +42,7 @@ lines_for() { bash "$SUT" "$1" 2>/dev/null | grep "^$2${TAB}"; }
 repo="$(repo_with - -)"
 check 'no files leaves the posture unset' \
   "comment_posture${TAB}unset${TAB}no valid value in $EVERY" "$(lines_for "$repo" comment_posture)"
-check 'every key gets a line' '8' "$(bash "$SUT" "$repo" | wc -l | tr -d ' ')"
+check 'every key gets a line' '10' "$(bash "$SUT" "$repo" | wc -l | tr -d ' ')"
 check 'an unset lint level names the team file only' \
   "comment_lint${TAB}unset${TAB}no valid value in $TEAM_ONLY" "$(lines_for "$repo" comment_lint)"
 check 'an unset allow list prints nothing' '' "$(bash "$SUT" --list comment_lint_allow "$repo")"
@@ -259,7 +259,7 @@ repo="$(policy_repo $'comment_posture: necessary\ncomment_lint: block\ncomment_e
 check 'each code-tidying file that sets a policy key is named on stderr, read or shadowed' \
   "comment-settings: $TEAM sets comment_posture, comment_lint; move them to $POLICY"$'\n'"comment-settings: $PERSONAL sets class_c_max_lines; move them to $POLICY_PERSONAL" \
   "$(stderr_for "$repo")"
-check 'the warning leaves the key lines unchanged' '8' "$(bash "$SUT" "$repo" 2>/dev/null | wc -l | tr -d ' ')"
+check 'the warning leaves the key lines unchanged' '10' "$(bash "$SUT" "$repo" 2>/dev/null | wc -l | tr -d ' ')"
 check 'a list read prints no warning' '' "$(stderr_for --list comment_lint_allow "$repo")"
 repo="$(policy_repo $'comment_edit_scope: files\n' - $'comment_lint: block\n' -)"
 check 'a code-tidying file with no policy key prints no warning' '' "$(stderr_for "$repo")"
@@ -323,6 +323,22 @@ check 'a deprecated posture is ranked by the posture it reads as' \
 repo="$(org_repo $'comment_posture: necessary\n' - $'comment_posture: auto\n')"
 check 'a team posture as strict as the org one is read' "comment_posture${TAB}auto${TAB}$POLICY" "$(lines_for "$repo" comment_posture)"
 
+repo="$(org_repo $'doc_scope: public\ndoc_max_lines: 5\n' - $'doc_scope: none\ndoc_max_lines: 3\n')"
+check 'a team file may tighten the org doc scope' "doc_scope${TAB}none${TAB}$POLICY" "$(lines_for "$repo" doc_scope)"
+check 'a team file may lower the org doc limit' "doc_max_lines${TAB}3${TAB}$POLICY" "$(lines_for "$repo" doc_max_lines)"
+repo="$(org_repo $'doc_scope: public\ndoc_max_lines: 5\n' - $'doc_scope: all\ndoc_max_lines: 10\n')"
+check 'a looser team doc scope leaves the org value' "doc_scope${TAB}public${TAB}$ORG" "$(lines_for "$repo" doc_scope)"
+check 'a higher team doc limit leaves the org value' "doc_max_lines${TAB}5${TAB}$ORG" "$(lines_for "$repo" doc_max_lines)"
+check 'each looser team doc value is named on stderr' \
+  "comment-settings: $POLICY sets doc_scope: all, looser than public in $ORG; public stands"$'\n'"comment-settings: $POLICY sets doc_max_lines: 10, looser than 5 in $ORG; 5 stands" \
+  "$(stderr_for "$repo")"
+printf 'doc_scope: all\ndoc_max_lines: 40\n' >"$repo/$POLICY_PERSONAL"
+check 'no personal file changes the org doc scope' "doc_scope${TAB}public${TAB}$ORG" "$(lines_for "$repo" doc_scope)"
+check 'no personal file changes the org doc limit' "doc_max_lines${TAB}5${TAB}$ORG" "$(lines_for "$repo" doc_max_lines)"
+repo="$(org_repo $'doc_scope: some\ndoc_max_lines: 0\n' - -)"
+check 'an unknown doc scope is invalid' "doc_scope${TAB}invalid${TAB}$ORG: some" "$(lines_for "$repo" doc_scope | head -n 1)"
+check 'a doc limit of zero is invalid' "doc_max_lines${TAB}invalid${TAB}$ORG: 0" "$(lines_for "$repo" doc_max_lines | head -n 1)"
+
 repo="$(org_repo $'comment_posture: none\ncomment_lint: block\n' $'comment_lint: off\n' -)"
 printf 'comment_posture: explanatory\ncomment_lint: off\n' >"$repo/$POLICY_PERSONAL"
 check 'a personal posture still beats the org posture' \
@@ -369,9 +385,24 @@ check 'a team value looser than the shipped baseline is named and the baseline s
 cp "$repo/$POLICY" "$synced/$POLICY"
 check "the team file's lists join the shipped baseline as they join a synced copy" \
   "$(bash "$SUT" --list comment_lint_exclude "$synced")" "$(bash "$SUT" --list comment_lint_exclude "$repo")"
-printf 'comment_lint: report\n' >"$repo/$ORG"
-check "a repository's own org file wins over the shipped baseline" \
-  "comment_lint${TAB}report${TAB}$ORG" "$(lines_for "$repo" comment_lint)"
+cp "$synced/$ORG" "$repo/$ORG"
+rm "$repo/$POLICY"
+check 'an org file equal to the shipped baseline prints no warning' '' "$(stderr_for "$repo")"
+sed 's/$/\r/' "$synced/$ORG" >"$repo/$ORG"
+check 'an org file that differs from the shipped baseline in line endings only prints no warning' '' "$(stderr_for "$repo")"
+printf 'comment_lint: report\ncomment_lint_allow:\n  - "^stray"\n' >"$repo/$ORG"
+check "a repository that names standards does not read its own org file's level" \
+  "comment_lint${TAB}block${TAB}$SHIPPED" "$(lines_for "$repo" comment_lint)"
+check "a repository that names standards does not read its own org file's lists" \
+  "$(bash "$SUT" --list comment_lint_allow "$synced")" "$(bash "$SUT" --list comment_lint_allow "$repo")"
+unread="comment-settings: $ORG is not read, since $OPT_IN takes the organization policy from melodic-software/standards. Fix: move this repository's own entries to $POLICY and delete $ORG"
+check 'an org file that is not read is named with the fix' "$unread" "$(stderr_for "$repo")"
+check '--lint names an org file that is not read' "$unread" "$(stderr_for --lint "$repo")"
+printf 'comment_posture: none\ncomment_lint_allow:\n  - "^own"\n' >"$repo/$POLICY"
+check "the repository's own policy file still tightens the shipped baseline" \
+  "comment_posture${TAB}none${TAB}$POLICY" "$(lines_for "$repo" comment_posture)"
+check "the repository's own policy file still adds to the shipped lists" \
+  "$(bash "$SUT" --list comment_lint_allow "$synced")"$'\n^own' "$(bash "$SUT" --list comment_lint_allow "$repo")"
 
 for line in 'standards_repository: acme/standards' 'standards_repository: melodic-software/standards-fork' \
   '# standards_repository: melodic-software/standards' 'other:

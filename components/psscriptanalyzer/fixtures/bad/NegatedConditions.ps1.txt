@@ -1,0 +1,9 @@
+if (-not $ready) { Wait-Task } else { Start-Task } # finding
+if (!$ready) { Wait-Task } else { Start-Task } # finding
+if ($left -ne $right) { Wait-Task } else { Start-Task } # finding
+if ($value -isnot [string]) { Wait-Task } else { Start-Task } # finding
+if (($value -notin $allowed)) { Wait-Task } else { Start-Task } # finding
+if ($stopped) { Stop-Task } elseif (-not $ready) { Wait-Task } else { Start-Task } # finding
+$label = (-not $ready) ? 'wait' : 'start' # finding
+function Invoke-Task { if (-not (Test-Path $file)) { Wait-Task } else { Start-Task } } # finding
+& { if (-not $ready) { Wait-Task } else { Start-Task } } # finding

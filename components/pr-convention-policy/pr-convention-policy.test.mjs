@@ -238,12 +238,26 @@ test("title validation follows policy-authored allowed types", () => {
   ]);
 });
 
-test("canonical policy declares briefing posture and optional conditional sections", () => {
+test("canonical policy declares briefing posture, optional conditional sections, and lifecycle rules", () => {
   assert.equal(POLICY.body.briefingMaxLines, 40);
   assert.deepEqual(POLICY.body.optionalSections, ["Loosened checks", "Follow-ups", "Not verified"]);
+  assert.equal(POLICY.lifecycle.holdAtCreation.preferDraft, true);
+  assert.deepEqual(POLICY.lifecycle.holdAtCreation.fallbackHoldLabels, [
+    "needs-human",
+    "do-not-merge",
+  ]);
+  assert.equal(POLICY.lifecycle.mergeQueuePushGuard.field, "isInMergeQueue");
   assert.throws(
     () => validatePolicy({ ...POLICY, body: { ...POLICY.body, briefingMaxLines: 0 } }),
     /briefingMaxLines must be >= 1/,
+  );
+  assert.throws(
+    () =>
+      validatePolicy({
+        ...POLICY,
+        lifecycle: { ...POLICY.lifecycle, holdAtCreation: { preferDraft: true } },
+      }),
+    /holdAtCreation must have required property/,
   );
 });
 

@@ -1,3 +1,9 @@
+import { die } from "./sync-manifest-git.mjs";
+
+export function pathsOverlap(a, b) {
+  return a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
+}
+
 export function parseTargetDestOverrides({
   target,
   overridesNode,
@@ -8,12 +14,11 @@ export function parseTargetDestOverrides({
 }) {
   const {
     assertSortedUnique,
-    controlRe,
     deref,
-    die,
     isMapShaped,
     isSafeRepoPath,
     mapKeyValues,
+    sourceDestinationRows,
     tagOf,
   } = helpers;
 
@@ -56,30 +61,10 @@ export function parseTargetDestOverrides({
       );
     }
 
-    const entryNodes = filesNode.items.map((entry) => [deref(entry.key), deref(entry.value)]);
-    if (!entryNodes.every(([k, v]) => tagOf(k) === "!!str" && tagOf(v) === "!!str")) {
-      die(
-        `target '${target}' dest-overrides component '${component}' sources and destinations must be strings`,
-      );
-    }
-    if (!entryNodes.every(([k, v]) => !controlRe.test(k.value) && !controlRe.test(v.value))) {
-      die(
-        `target '${target}' dest-overrides component '${component}' paths may not contain control characters`,
-      );
-    }
-
-    const rows = entryNodes.map(([k, v]) => [k.value, v.value]);
-    const sources = rows.map(([source]) => source);
-    for (const source of sources) {
-      if (!source) {
-        die(
-          `target '${target}' dest-overrides component '${component}' has unsafe source path '${source}'`,
-        );
-      }
-    }
-    assertSortedUnique(
-      `target '${target}' dest-overrides component '${component}' sources`,
-      sources,
+    const rows = sourceDestinationRows(
+      `target '${target}' dest-overrides component '${component}'`,
+      "",
+      filesNode,
     );
 
     const defaults = new Map(filesByComponent.get(component));
@@ -122,11 +107,10 @@ export function resolveComponentFiles(target, component, filesByComponent, destO
 export function validateTargetEffectiveDestinations({
   target,
   managedComponents,
-  locallyOwnedComponents = [],
+  locallyOwnedComponents,
   filesByComponent,
   previousByComponent,
   destOverridesByTarget,
-  die,
 }) {
   const ownerByDest = new Map();
   for (const component of locallyOwnedComponents) {
@@ -153,7 +137,7 @@ export function validateTargetEffectiveDestinations({
         );
       }
       for (const [existing, owner] of ownerByDest) {
-        if (destination.startsWith(`${existing}/`) || existing.startsWith(`${destination}/`)) {
+        if (pathsOverlap(destination, existing)) {
           const ownerLabel = owner.locallyOwned
             ? `locally-owned '${owner.component}'`
             : `'${owner.component}'`;
@@ -167,13 +151,9 @@ export function validateTargetEffectiveDestinations({
   }
 
   for (const component of managedComponents) {
-    for (const previousPath of previousByComponent.get(component) ?? []) {
+    for (const previousPath of previousByComponent.get(component)) {
       for (const [destination, owner] of ownerByDest) {
-        if (
-          destination === previousPath ||
-          destination.startsWith(`${previousPath}/`) ||
-          previousPath.startsWith(`${destination}/`)
-        ) {
+        if (pathsOverlap(destination, previousPath)) {
           die(
             `target '${target}' previous destination '${previousPath}' in '${component}' overlaps effective destination '${destination}' in '${owner.component}'`,
           );

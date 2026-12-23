@@ -202,6 +202,27 @@ test("push editing only one target entry in sync-manifest.yml scopes sync to tha
   );
 });
 
+test("push that only reorders keys in sync-manifest.yml selects no target", () => {
+  const reversed = (value) => Object.fromEntries(Object.entries(value).reverse());
+  assert.deepEqual(
+    computeImpactedTargets({
+      eventName: "push",
+      changedFiles: ["distribution/sync-manifest.yml"],
+      beforeManifest: {
+        ...MANIFEST,
+        components: {
+          ...MANIFEST.components,
+          launcher: reversed(MANIFEST.components.launcher),
+        },
+        targets: reversed(MANIFEST.targets),
+      },
+      afterManifest: MANIFEST,
+      privateTargets: PRIVATE_TARGETS,
+    }),
+    { run: false, targets: "", reason: "no-impacted-targets" },
+  );
+});
+
 test("push editing a component definition in sync-manifest.yml scopes sync to targets managing it", () => {
   const after = structuredClone(MANIFEST);
   after.components.go.files[".golangci.yml"] = ".github/standards/.golangci.yml";
@@ -387,7 +408,7 @@ test("the private repository inventory names every target with a private caller,
   const { targets } = readRepoYaml("distribution/sync-manifest.yml");
   const withPrivateCaller = Object.entries(targets)
     .filter(([, { managed, "locally-owned": owned = {} }]) =>
-      [...managed, ...Object.keys(owned)].some((component) => component.endsWith("-fleet-caller")),
+      [...managed, ...Object.keys(owned)].includes("security-scan-caller"),
     )
     .map(([target]) => target);
 

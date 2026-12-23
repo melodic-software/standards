@@ -20,7 +20,7 @@ Read from the manifest which repository receives or owns a component.
 
 Root files in `standards` (`README.md`, `REVIEW.md`) carry no ownership labels here because `standards` is the canonical source. Review lanes read root `REVIEW.md` from `main`.
 
-Native adoption remains authoritative for package/`extends` refs, `github-iac` governance, live GitHub App access, and consumer workflow callers—except the synced thin-caller families below ([online link-check](#online-link-check-caller-components), [codeql-scan](#codeql-scan-caller-component), [security-scan](#security-scan-caller-component), [dependabot-automerge](#dependabot-automerge-caller-components), [pr-check-contract](#pr-check-contract-caller-components), [pr-review](#pr-review-caller-components), [pr-unblock](#pr-unblock-caller-component)). Managed-file enforcement runs inline inside `ci-workflows/.github/workflows/run-checks.yml@main` ([managed-files-guard](../components/managed-files-guard/README.md)).
+Native adoption remains authoritative for package/`extends` refs, `github-iac` governance, live GitHub App access, and consumer workflow callers—except the synced thin-caller families ([online link-check](#online-link-check-caller-components), [codeql-scan](#codeql-scan-caller-component), [security-scan](#security-scan-caller-component), [pr-check-contract](#pr-check-contract-caller-component), [pr-review](#pr-review-caller-components), [pr-unblock](#pr-unblock-caller-component), [red-main-recovery](../components/red-main-recovery/README.md), [telemetry-schedule](../components/telemetry-schedule/README.md)).
 
 ## When a repository is synced
 
@@ -46,7 +46,7 @@ A sync also moves the target's `actions.lock` to the current `ci-workflows` and 
 | Update | Edit canonical source; sync proposes the delta. |
 | Customize / Opt out | Move `managed` -> `locally-owned` upstream first ([ESCAPE-HATCHES.md](ESCAPE-HATCHES.md#opting-a-repository-out-of-a-managed-component)); existing file stays intact. |
 | Re-adopt | Move `locally-owned` -> `managed`; sync restores canonical payload. |
-| Retire | Remove upstream ownership first, then delete downstream payload in a one-time PR. When the component stays on every target that has the file, list the file under its `previous-destinations` instead. Never list a workflow there: the lock step of the sync fails while the target's `actions.lock` still names the deleted file. |
+| Retire | Remove upstream ownership first, then delete downstream payload in a one-time PR. When the component stays on every target that has the file, list the file under its `previous-destinations` instead. |
 | Relocate | Change destination and list old path under `previous-destinations`; sync writes new path and deletes tracked regular old file atomically. Remove entry after convergence. |
 | Reconcile | Periodic drift check confirms canonical minimum content in diverged `locally-owned` files without auto-overwriting. |
 
@@ -66,7 +66,7 @@ distribution/sync-manifest.sh plan --source-root . --manifest distribution/sync-
 ## Adopting a new repository
 
 1. Separate shared policy from repo-specific policy; add only exact materializations to `sync-manifest.yml` (`locally-owned` only for deliberate exceptions).
-2. Add native packages, workflow callers, permissions, and the `CI Status` gateway in the consumer repo.
+2. Add native packages, workflow callers, permissions, and the `CI Status` gateway in the consumer repo. Name `standards_repository: melodic-software/standards` in its `docs/conventions/source-control.yaml`; [`managed-files-guard`](../components/managed-files-guard/README.md) then keeps that line.
 3. Grant the organization sync GitHub App selected-repository access to the target (recorded by an org owner). Every real sync attests the App's full paginated installation set against the unfiltered manifest before minting per-target tokens—missing targets fail their own job; excess repositories warn; trust-root selection or changing snapshots fail the whole run. Never hand-copy managed bytes around a failed access check.
 4. Review the generated materialization PR, verify CI, then enable required checks in `github-iac`.
 
@@ -77,7 +77,7 @@ distribution/sync-manifest.sh plan --source-root . --manifest distribution/sync-
 
 ## managed-files-guard
 
-Standalone synced `pr-check-managed-files*.yml` callers are retired. Consuming repositories enable `melodic-software/ci-workflows/.github/actions/check-managed-files` inline inside `run-checks.yml@main` via `options-json: '{"managed-files-guard":true}'`, which gates `CI Status` without spawning a second PR workflow runner. Full details live in [`components/managed-files-guard/README.md`](../components/managed-files-guard/README.md).
+Runs inline in `run-checks.yml@main` and gates `CI Status`. Details live in [`components/managed-files-guard/README.md`](../components/managed-files-guard/README.md).
 
 ## Online link-check caller components
 
@@ -85,26 +85,26 @@ Per-target `lychee-online-<repo>` components under `components/lychee-online/tar
 
 ## codeql-scan caller component
 
-`codeql-scan` (`.github/workflows/maintenance-scan-codeql.yml`, `ubuntu-24.04`, public targets) materializes a single config-driven thin caller for `ci-workflows`' `maintenance-scan-codeql.yml@main`, which resolves `checks.codeql.languages` (or derives from `checks.languages`) from each target's default-branch `automation.json`. Details live in [`components/codeql-scan/README.md`](../components/codeql-scan/README.md).
+`codeql-scan` (`.github/workflows/maintenance-scan-codeql.yml`, public targets) materializes a single config-driven thin caller for `ci-workflows`' `maintenance-scan-codeql.yml@main`, which resolves `checks.codeql.languages` (or derives from `checks.languages`) from each target's default-branch `automation.json`. Details live in [`components/codeql-scan/README.md`](../components/codeql-scan/README.md).
 
 ## security-scan caller component
 
-`security-scan-caller` (`.github/workflows/maintenance-scan-secrets-and-code.yml`, `PRIVATE_CI_RUNNER`, every private target) runs `ci-workflows`' `maintenance-scan-secrets-and-code.yml@main` once a week. Details live in [`components/security-scan/README.md`](../components/security-scan/README.md).
+`security-scan-caller` (`.github/workflows/maintenance-scan-secrets-and-code.yml`, every private target) runs `ci-workflows`' `maintenance-scan-secrets-and-code.yml@main` once a week. Details live in [`components/security-scan/README.md`](../components/security-scan/README.md).
 
-## dependabot-automerge caller components
+## Dependabot merges
 
-`dependabot-automerge-caller` (`.github/workflows/pr-automerge-dependabot-hosted.yml`, `ubuntu-slim`, public targets) and `dependabot-automerge-fleet-caller` (`.github/workflows/pr-automerge-dependabot.yml`, `PRIVATE_CI_CONTROL_RUNNER`, fleet-enrolled private targets) materialize thin callers for `ci-workflows`' `pr-automerge-dependabot.yml@main`, which reads `components/dependabot-policy/policy.json` from `standards@main`. Details live in [`components/dependabot-automerge/README.md`](../components/dependabot-automerge/README.md).
+[`pr-automerge-dependabot-fleet.yml`](../.github/workflows/pr-automerge-dependabot-fleet.yml) runs the merge policy of [`components/dependabot-policy`](../components/dependabot-policy/README.md) once an hour for every repository in its `MERGE_REPOSITORIES` list, with the sync App and one token per repository. No repository needs a workflow of its own for this. It merges or queues an update only when the default branch requires `CI Status` and GitHub reports the pull request ready. The label `do-not-merge` or `needs-human`, or a draft, holds an update; turning auto-merge off does not, because the next run arms it again. This log is public, so a private repository gets counts only. A repository outside the list only ever gets a report. To stop all real merges, empty the list or disable the workflow.
 
-Those callers use `GITHUB_TOKEN`, which cannot add a pull request to a merge queue. [`pr-automerge-dependabot-fleet.yml`](../.github/workflows/pr-automerge-dependabot-fleet.yml) here runs the same policy once an hour for every target that manages one of the two callers, with the sync App and one token per repository. It merges or queues an update only when the default branch requires `CI Status` and GitHub reports the pull request ready. This log is public, so a private repository gets counts only. Scheduled runs only report until a manual run with `dry-run` off has passed; then the callers can go.
+`azure-iac` is not in the list: a merge there can lead to a deploy, so its own `pr-automerge-dependabot.yml` turns package auto-merge off. `ci-workflows` merges through its `pr-automerge-dependabot-queue.yml`.
 
-## pr-check-contract caller components
+## pr-check-contract caller component
 
-`pr-check-contract-caller` (`ubuntu-slim`, public targets) and `pr-check-contract-fleet-caller` (`PRIVATE_CI_CONTROL_RUNNER`, fleet-enrolled private targets via `dest-overrides`) materialize `.github/workflows/pr-check-contract.yml` calling `ci-workflows`' `check-pr-contract@main`, which reads `checks.prContract` from base-branch `automation.json`. Details live in [`components/pr-check-contract/README.md`](../components/pr-check-contract/README.md).
+`pr-check-contract-caller` materializes `.github/workflows/pr-check-contract.yml` calling `ci-workflows`' `check-pr-contract@main`, which reads `checks.prContract` from base-branch `automation.json`. Details live in [`components/pr-check-contract/README.md`](../components/pr-check-contract/README.md).
 
 ## pr-review caller components
 
-`pr-review-caller` (`ubuntu-slim` / `ubuntu-24.04`, public targets), `pr-review-version-bump-caller` (same hosted runners plus downstream `pr-automerge-version-bump` for `melodic-ai` via `dest-overrides`), `pr-review-fleet-caller` (`PRIVATE_CI_CONTROL_RUNNER` / `PRIVATE_CI_REVIEW_RUNNER` + `ubuntu-slim` control runner, fleet-enrolled private targets without version-bump via `dest-overrides`), and `pr-review-fleet-version-bump-caller` (same fleet runners plus downstream `pr-automerge-version-bump` for `melodic-ai`) materialize `.github/workflows/on-pull-request-review.yml` calling `verify-trigger.yml@main`, `resolve-pr-review-trigger@main`, `review-pull-request.yml@main`, and optionally `pr-automerge-version-bump.yml@main`. Details live in [`components/pr-review/README.md`](../components/pr-review/README.md).
+`pr-review-caller` and `pr-review-version-bump-caller` (the same plus downstream `pr-automerge-version-bump` for `melodic-ai`, mapped via `dest-overrides`) materialize `.github/workflows/on-pull-request-review.yml` calling `verify-trigger.yml@main`, `resolve-pr-review-trigger@main`, `review-pull-request.yml@main`, and optionally `pr-automerge-version-bump.yml@main`. Details live in [`components/pr-review/README.md`](../components/pr-review/README.md).
 
 ## pr-unblock caller component
 
-`pr-unblock-caller` (`ubuntu-slim` / `ubuntu-24.04`, public targets) materializes `.github/workflows/on-pull-request-unblock.yml` calling `verify-trigger.yml@main` (on `workflow_dispatch`) and `unblock-pull-request.yml@main` (on `workflow_run` from `On Pull Request Review` / `PR Require Checks` or verified `workflow_dispatch`). Private repositories remain unenrolled under the `$0` hosted-billing policy. Details live in [`components/pr-unblock/README.md`](../components/pr-unblock/README.md).
+`pr-unblock-caller` (public targets) materializes `.github/workflows/on-pull-request-unblock.yml` calling `verify-trigger.yml@main` (on `workflow_dispatch`) and `unblock-pull-request.yml@main` (on `workflow_run` from `On Pull Request Review` / `PR Require Checks` or verified `workflow_dispatch`). Private repositories stay out because of the minutes it uses. Details live in [`components/pr-unblock/README.md`](../components/pr-unblock/README.md).

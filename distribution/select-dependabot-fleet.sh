@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-index="$(dirname -- "${BASH_SOURCE[0]}")/dest-paths.json"
-repositories="${INPUT_REPOSITORIES:-}"
-if [[ -z $repositories ]]; then
-  repositories="$(jq -er '
-    [.targets | to_entries[]
-      | select(any(.value[]; test("^\\.github/workflows/pr-automerge-dependabot(-hosted)?\\.yml$")))
-      | .key]
-    | select(length > 0) | join(",")
-  ' "$index")"
-fi
-printf 'repositories=%s\n' "$repositories" >>"${GITHUB_OUTPUT:?}"
+selected="${INPUT_REPOSITORIES:-${MERGE_REPOSITORIES-}}"
+merge=""
+report=""
+for repository in ${selected//,/ }; do
+  if [[ ${REPORT_ONLY:?} == false && " ${MERGE_REPOSITORIES-} " == *" $repository "* ]]; then
+    merge+="${merge:+,}$repository"
+  else
+    report+="${report:+,}$repository"
+  fi
+done
+printf 'merge=%s\nreport=%s\n' "$merge" "$report" >>"${GITHUB_OUTPUT:?}"

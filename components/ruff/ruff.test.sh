@@ -57,6 +57,17 @@ cp "$ruff_cfg" "$remote/ruff.toml"
 cp .lefthook/pre-commit/standards-lint-python.sh "$remote/.lefthook/pre-commit/"
 cp -R components/lefthook/lib "$remote/components/lefthook/"
 hook="$remote/.lefthook/pre-commit/standards-lint-python.sh"
+
+write_function_with_complexity 11 "$tmp/below_limit.py"
+write_function_with_complexity 13 "$tmp/above_limit.py"
+cp "$tmp/many_args.py" "$tmp/below_limit.py" "$tmp/above_limit.py" "$tmp/unconfigured/"
+call="$tmp/unconfigured/call.py"
+printf 'import subprocess\n\n\ndef call(argv: list[str]) -> None:\n    subprocess.run(argv, check=True)\n' >"$call"
+for copy in tests/call.py package/tests/call.py package/test_call.py test_call.py call_test.py; do
+  cp "$call" "$tmp/unconfigured/$copy"
+done
+sed 's/check=True)$/&  # noqa: S603/' "$call" >"$tmp/unconfigured/tests/marked.py"
+
 cp -R "$tmp/unconfigured" "$tmp/synced"
 cp "$ruff_cfg" "$tmp/synced/ruff.toml"
 cp -R "$tmp/unconfigured" "$tmp/extending"
@@ -65,17 +76,6 @@ printf 'extend = ".ruff-standards.toml"\ntarget-version = "py313"\n' >"$tmp/exte
 
 for consumer in unconfigured synced extending; do
   cd "$tmp/$consumer" || exit 1
-  cp "$tmp/many_args.py" .
-  write_function_with_complexity 11 below_limit.py
-  write_function_with_complexity 13 above_limit.py
-  printf 'import subprocess\n\n\ndef call(argv: list[str]) -> None:\n    subprocess.run(argv, check=True)\n' >call.py
-  cp call.py tests/call.py
-  cp call.py package/tests/call.py
-  cp call.py package/test_call.py
-  cp call.py test_call.py
-  cp call.py call_test.py
-  sed 's/check=True)$/&  # noqa: S603/' call.py >tests/marked.py
-
   RUFF_OUTPUT_FORMAT=json sh "$hook" below_limit.py >/dev/null 2>&1
   assert_exit "$consumer hook accepts complexity 11" 0 "$?"
   out="$(RUFF_OUTPUT_FORMAT=json sh "$hook" above_limit.py 2>/dev/null)"
@@ -101,8 +101,6 @@ for consumer in unconfigured synced extending; do
 done
 cd "$root" || exit 1
 
-write_function_with_complexity 11 "$tmp/below_limit.py"
-write_function_with_complexity 13 "$tmp/above_limit.py"
 ruff check --config "$complexity_cfg" "$tmp/below_limit.py" >/dev/null 2>&1
 assert_exit 'ruff-complexity preset accepts complexity 11' 0 "$?"
 out="$(ruff check --config "$complexity_cfg" --output-format json "$tmp/above_limit.py" 2>&1)"

@@ -29,7 +29,7 @@ jobs:
     environment:
       name: standards-sync
       deployment: false
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.RUNNER_ROLE_HOSTED_BUILD || 'ubuntu-24.04' }}
     timeout-minutes: 15
     env:
       HAS_APP_CREDENTIAL: >-

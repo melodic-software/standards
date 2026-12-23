@@ -88,6 +88,9 @@ function assertExactSections(actual, expected, location) {
 }
 
 function assertAllowedTypes(actual, expected, location) {
+  if (actual === null) {
+    return;
+  }
   const difference = setDifference(actual, expected);
   if (difference === "") {
     return;

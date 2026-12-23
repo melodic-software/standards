@@ -489,7 +489,9 @@ got="$(CHECK="$WORK/partial/components/lefthook/comment-lint/comment-lint.sh" ch
 expect "a missing shipped baseline fails instead of reading as off" "1|yes" \
   "${got%%|*}|$(grep -q 'components/comment-policy/comment-policy.org.yaml is missing' <<<"$got" && echo yes)"
 printf 'comment_lint: off\n' >"$REPO/docs/conventions/comment-policy.org.yaml"
-expect "a repository's own org file wins over the shipped baseline" "0|" "$(check "$REPO")"
+expect "a weaker org file in a repository that names standards is named and not read" \
+  "1|comment-settings: docs/conventions/comment-policy.org.yaml is not read, since docs/conventions/source-control.yaml takes the organization policy from melodic-software/standards. Fix: move this repository's own entries to docs/conventions/comment-policy.yaml and delete docs/conventions/comment-policy.org.yaml
+$(finding src/a.sh 3 necessary)" "$(check "$REPO")"
 printf 'standards_repository: acme/standards\n' >"$REPO/docs/conventions/source-control.yaml"
 rm "$REPO/docs/conventions/comment-policy.org.yaml"
 expect "a repository that names another standards repository keeps the lint off" "0|" "$(check "$REPO")"
@@ -604,6 +606,54 @@ new_repo 'comment_lint: block'
 stage_fixture shape6.sh.txt src/a.sh
 printf 'x=1 # keep this exact wording remove-comments-ignore\nz=0\ny=2\n' >"$REPO/src/a.sh"
 expect "partly staged: the staged comment is judged, not the work tree" "1|$(finding src/a.sh 3 necessary)" "$(check "$REPO")"
+
+hidden_doc() {
+  printf '/// <summary>A.</summary>\ninternal class A { }\n' >"$REPO/A.cs"
+  git -C "$REPO" add -A
+}
+NOT_A_DOC_FIX=$'\nNot a fix for a doc comment: making the code public or exported, an ordinary comment in its place, longer lines, or a higher doc_max_lines.'
+new_repo 'comment_lint: block'
+hidden_doc
+expect "without doc_scope every doc comment passes" "0|" "$(check "$REPO")"
+
+new_repo 'comment_lint: block' 'doc_scope: public'
+hidden_doc
+got="$(cd "$REPO" && bash "$CHECK" 2>&1 >/dev/null)"
+expect "doc_scope public: a doc comment on an internal class fails" "1" \
+  "$(grep -c '^A.cs:1: doc comment on "internal class A", outside doc_scope public' <<<"$got")"
+expect "doc_scope public: the output says what is not a fix" "$NOT_A_FIX$NOT_A_DOC_FIX" $'\n'"$(grep '^Not a fix' <<<"$got")"
+
+new_repo 'comment_lint: block' 'doc_max_lines: 1'
+printf '/// A.\n/// B.\npublic class A { }\n' >"$REPO/A.cs"
+git -C "$REPO" add -A
+expect "doc_max_lines: a longer doc comment fails with its count" "1" \
+  "$(cd "$REPO" && bash "$CHECK" 2>&1 | grep -c '^A.cs:1: doc comment on "public class A", 2 lines of text, over doc_max_lines 1')"
+
+doc_context_repo() {
+  new_repo 'comment_lint: block' 'doc_scope: public'
+  mkdir -p "$REPO/m" "$REPO/g" "$REPO/config" "$REPO/shared"
+  printf '{\n  "extends": [\n    "./config/base.json"\n  ]\n}\n' >"$REPO/tsconfig.json"
+  printf '{"extends": "../shared/js"}\n' >"$REPO/config/base.json"
+  printf '{"extends": "../tsconfig.json", "compilerOptions": {"checkJs": true}}\n' >"$REPO/shared/js.json"
+  printf "@{\n    FunctionsToExport = @('Set-It')\n}\n" >"$REPO/m/a.psd1"
+  printf '// Package g is.\npackage g\n' >"$REPO/g/doc.go"
+  git -C "$REPO" add -A
+  git -C "$REPO" commit -q -m context --no-verify
+  printf '/** @type {number} */\nlet a;\n' >"$REPO/a.js"
+  printf 'function Set-It {\n<#\n.SYNOPSIS\nSets it.\n#>\n}\n' >"$REPO/m/b.ps1"
+  printf '// Package g is.\npackage g\n' >"$REPO/g/a.go"
+}
+for mode in staged worktree; do
+  doc_context_repo
+  arguments=(--worktree)
+  if [[ "$mode" == staged ]]; then
+    git -C "$REPO" add -A
+    arguments=()
+  fi
+  got="$(cd "$REPO" && bash "$CHECK" ${arguments[@]+"${arguments[@]}"} 2>&1 | grep -v '^Not a fix')"
+  expect "$mode: unchanged type-checker, module and package files decide which doc comments pass" \
+    'g/a.go:1: doc comment on "package g", outside doc_scope public (doc.go already holds the package doc)' "${got%%: delete*}"
+done
 
 echo "comment-lint: $PASS passed, $FAIL failed"
 ((FAIL == 0))

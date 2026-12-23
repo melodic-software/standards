@@ -5,6 +5,7 @@ import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 
 import { decodeBidiCandidateBytes, isBinaryPath, isKnownTextPath } from "./lib/code-scanners.mjs";
 import { findOverrideProblems, isPlainObject } from "./lib/defaults.mjs";
@@ -16,6 +17,7 @@ import {
   strictestMode,
   strictestResult,
 } from "./lib/evaluator.mjs";
+import { SKIPPED_PATH_RE } from "./lib/test-files.mjs";
 
 export {
   DEFAULT_RATCHETS,
@@ -30,7 +32,6 @@ const MAX_FILE_BYTES = 2 * 1024 * 1024;
 const MAX_GIT_OUTPUT_BYTES = 128 * 1024 * 1024;
 const ABSENT_REVISION_STATUS = 1;
 const NO_COMMON_ANCESTOR_STATUS = 1;
-const SKIP_PATH_PATTERN = /(?:^|\/)(?:node_modules|vendor|fixtures|testdata|__snapshots__)\//u;
 const GITHUB_FIXTURES_PATTERN = /^\.github\/(?:workflows|actions)\/(?:.+\/)?fixtures\//u;
 const DEFAULT_CONFIG_PATH = "automation.json";
 const CONFIG_PROBE_ORDER = [DEFAULT_CONFIG_PATH, ".github/automation.json"];
@@ -206,13 +207,13 @@ function readScanEntry(rootDir, normalized) {
   return { path: normalized, content: decodeBidiCandidateBytes(bytes), bytes };
 }
 
-function collectPolicyScanFiles(rootDir, trackedFiles) {
+export function collectPolicyScanFiles(rootDir, trackedFiles) {
   const files = [];
   const bidiFiles = [];
   for (const normalized of trackedFiles) {
     if (isBinaryPath(normalized)) continue;
     const isGithubFixture = GITHUB_FIXTURES_PATTERN.test(normalized);
-    const isSkipped = SKIP_PATH_PATTERN.test(normalized);
+    const isSkipped = SKIPPED_PATH_RE.test(normalized);
     if (isSkipped && !isGithubFixture) continue;
     const entry = readScanEntry(rootDir, normalized);
     if (!entry) continue;
@@ -279,7 +280,7 @@ function isSubstitute(configPath, found) {
   return isExplicit(configPath) && found !== configPath;
 }
 
-function loadWorkingTreeConfig(rootDir, configPath) {
+export function loadWorkingTreeConfig(rootDir, configPath) {
   const found = configCandidates(configPath).find((c) => existsSync(path.join(rootDir, c)));
   if (!found) {
     return { ratchets: {}, source: "working tree (no config file; shipped defaults)" };
@@ -346,11 +347,80 @@ function collectBaseSnapshot(rootDir, comparisonCommit, headFiles) {
   return { baseFiles, changedFiles };
 }
 
+function readChangedPaths(rootDir, comparisonCommit) {
+  const args = ["diff", "--relative", "--find-renames", "--name-status", "-z"];
+  const fields = readGit(rootDir, [...args, comparisonCommit, "--"]).split("\0");
+  const changedPaths = [];
+  for (let at = 0; fields[at]; at += 2) {
+    const basePath = fields[at + 1];
+    if (fields[at].startsWith("R")) at += 1;
+    changedPaths.push({ basePath, headPath: fields[at + 1] });
+  }
+  return changedPaths;
+}
+
+function readBlobs(rootDir, oids) {
+  const args = ["cat-file", "--batch"];
+  const result = runGit(rootDir, args, `${oids.join("\n")}\n`);
+  if (result.status !== 0) throw gitReadError(rootDir, args, result);
+  let start = 0;
+  return oids.map((oid) => {
+    const headerEnd = result.stdout.indexOf("\n", start);
+    const size = Number(result.stdout.toString("utf8", start, headerEnd).split(" ")[2]);
+    if (Number.isNaN(size)) return readGit(rootDir, ["cat-file", "blob", oid]);
+    const contentStart = headerEnd + 1;
+    start = contentStart + size + 1;
+    return decodeBidiCandidateBytes(result.stdout.subarray(contentStart, contentStart + size));
+  });
+}
+
+export function collectChanges(rootDir, comparisonCommit, scannedPaths = []) {
+  const baseTree = listTree(rootDir, ["-r", comparisonCommit]);
+  const changedPaths = readChangedPaths(rootDir, comparisonCommit);
+  const isScanned = (filePath) => !isBinaryPath(filePath) && !SKIPPED_PATH_RE.test(filePath);
+  const headPaths = new Set([
+    ...changedPaths.map(({ headPath }) => headPath),
+    ...scannedPaths.filter((scannedPath) => !baseTree.has(scannedPath)),
+  ]);
+  const files = [...headPaths]
+    .filter(isScanned)
+    .map((headPath) => readScanEntry(rootDir, headPath));
+  const baseEntries = changedPaths.filter(
+    ({ basePath }) => isScanned(basePath) && baseTree.get(basePath)?.type === "blob",
+  );
+  const contents = readBlobs(
+    rootDir,
+    baseEntries.map(({ basePath }) => baseTree.get(basePath).oid),
+  );
+  return {
+    files: files.filter(Boolean),
+    baseFiles: baseEntries.map(({ basePath, headPath }, index) => ({
+      path: headPath,
+      basePath,
+      content: contents[index],
+    })),
+  };
+}
+
 function loadMutationReport(rootDir, reportPath) {
   if (!reportPath) return undefined;
   const full = path.isAbsolute(reportPath) ? reportPath : path.join(rootDir, reportPath);
   if (!existsSync(full)) return undefined;
   return parseJson(readFileSync(full, "utf8"), reportPath);
+}
+
+function collectWholeTree(rootDir, comparisonCommit) {
+  const { files } = collectPolicyScanFiles(rootDir, listTrackedFiles(rootDir));
+  if (!comparisonCommit) return { repositoryFiles: files };
+  const { baseFiles } = collectBaseSnapshot(rootDir, comparisonCommit, files);
+  return { repositoryFiles: files, baseRepositoryFiles: baseFiles };
+}
+
+function evaluateStrictest(settings, evaluateWith) {
+  const isFirst = (one, index) =>
+    settings.findIndex((other) => isDeepStrictEqual(other, one)) === index;
+  const evaluations = settings.filter(isFirst).map(evaluateWith);
+  return evaluations.reduce((merged, next) => mergeEvaluations(merged, next), evaluations[0]);
 }
 
 export function runPolicyRatchets(options = {}) {
@@ -366,13 +436,16 @@ export function runPolicyRatchets(options = {}) {
     (options.changedOnly ? listChangedTrackedFiles(rootDir, "HEAD") : listTrackedFiles(rootDir));
   const gitBinaryPaths = collectGitBinaryPaths(rootDir, trackedFiles, baseRef);
   const { files, bidiFiles } = collectPolicyScanFiles(rootDir, trackedFiles);
-  const baseSnapshot = baseRef
-    ? collectBaseSnapshot(
-        rootDir,
-        resolveComparisonCommit(rootDir, baseRef, options.pullRequestMergeCommit),
-        files,
-      )
+  const comparisonCommit =
+    baseRef && resolveComparisonCommit(rootDir, baseRef, options.pullRequestMergeCommit);
+  const baseSnapshot = comparisonCommit
+    ? {
+        ...collectBaseSnapshot(rootDir, comparisonCommit, files),
+        changes: collectChanges(rootDir, comparisonCommit, trackedFiles),
+      }
     : undefined;
+  const isPartialScan = explicitFiles !== null || options.changedOnly;
+  const wholeTree = isPartialScan ? collectWholeTree(rootDir, comparisonCommit) : {};
   const mutationReport = loadMutationReport(rootDir, options.mutationReportPath);
   const mode = VALID_MODES.has(options.mode) ? options.mode : "auto";
 
@@ -380,10 +453,9 @@ export function runPolicyRatchets(options = {}) {
     evaluatePolicyRatchets({
       files,
       bidiFiles,
+      ...wholeTree,
       gitBinaryPaths,
-      ...(baseSnapshot
-        ? { baseFiles: baseSnapshot.baseFiles, changedFiles: baseSnapshot.changedFiles }
-        : {}),
+      ...baseSnapshot,
       ...(mutationReport ? { mutationReport } : {}),
       ratchets,
       mode,
@@ -396,9 +468,7 @@ export function runPolicyRatchets(options = {}) {
     ...(baseSettings ? [headSettings.ratchets] : []),
     ...(needsDefaultsFloor ? [{ mode: authority.ratchets.mode }] : []),
   ];
-  const evaluation = enforcedRatchets
-    .map(evaluateWith)
-    .reduce((merged, next) => mergeEvaluations(merged, next));
+  const evaluation = evaluateStrictest(enforcedRatchets, evaluateWith);
   return {
     ...evaluation,
     configSource: authority.source,

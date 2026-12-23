@@ -1,22 +1,33 @@
-# PR check contract callers
+# PR check contract caller
 
-Sync-managed thin callers for `melodic-software/ci-workflows`'s `.github/actions/pr-require-checks/check-pr-contract` action, enforcing pull-request title, body, draft, and hold-label conventions across repositories. Every caller tracks `@main`.
+Sync-managed thin caller for `melodic-software/ci-workflows`'s `.github/actions/pr-require-checks/check-pr-contract` action, enforcing pull-request title, body, draft, and hold-label conventions across repositories.
 
 ## Ownership and delivery
 
-Three files rendered from one parameterized template in [`distribution/render-workflow-callers.mjs`](../../distribution/render-workflow-callers.mjs) (verified in CI by `npm run lint:workflow-callers`):
+Rendered from [`distribution/render-workflow-callers.mjs`](../../distribution/render-workflow-callers.mjs) (verified in CI by `npm run lint:workflow-callers`):
 
-| Manifest component | Source | Effective destination | `runs-on` | Ref |
-| --- | --- | --- | --- | --- |
-| `pr-check-contract-caller` | `pr-check-contract.yml` | `.github/workflows/pr-check-contract.yml` | `ubuntu-slim` | `@main` |
-| `pr-check-contract-fleet-caller` | `pr-check-contract-fleet.yml` | `.github/workflows/pr-check-contract.yml` (via `dest-overrides`) | `PRIVATE_CI_CONTROL_RUNNER` | `@main` |
-| *(repo-local)* | `.github/workflows/pr-check-contract.yml` | `melodic-software/standards` | `ubuntu-slim` | `@main` |
+| Manifest component | Source | Destination |
+| --- | --- | --- |
+| `pr-check-contract-caller` | `pr-check-contract.yml` | `.github/workflows/pr-check-contract.yml` |
 
-- `melodic-software/standards` renders its own `.github/workflows/pr-check-contract.yml` from the same template pinned to `@main`.
-- `melodic-software/ci-workflows` marks `pr-check-contract-caller` as `locally-owned` because it calls its local action via `./`.
-- The fleet caller reads the private runner variables (`PRIVATE_CI_*`).
-- Fleet targets map `pr-check-contract-fleet-caller` to `.github/workflows/pr-check-contract.yml` via `dest-overrides`.
+- `melodic-software/standards` carries the byte-exact copy at the same destination.
+- The `locally-owned` entries for `pr-check-contract-caller` in [`distribution/sync-manifest.yml`](../../distribution/sync-manifest.yml) name the repositories that opt out, each with its `reason`.
 
 ## Configuration
 
-Static inputs (`draft`, `exempt-authors`, `enforce-hold-label`, `options-json`) are omitted from the callers. `check-pr-contract` reads `checks.prContract` from the base branch's `automation.json` over the GitHub Contents API, keeping every repository's workflow file identical.
+Static inputs (`draft`, `exempt-authors`, `enforce-hold-label`, `options-json`) are omitted from the caller. `check-pr-contract` reads `checks.prContract` from the base branch's `automation.json` over the GitHub Contents API, keeping every repository's workflow file identical.
+
+## Wave 1 reusable-workflow thin-caller template
+
+Once `melodic-software/ci-workflows/.github/workflows/pr-check-contract-reusable.yml` is live on the target channel (`@main` canary in `pr-pipeline-sandbox`, then `@v1` / `@stable`), the caller collapses to a single `jobs.<id>.uses` call so its `.github/workflows/actions.lock` entry becomes `[]` while preserving all `pull_request` activity types:
+
+```yaml
+jobs:
+  pr-check-contract:
+    name: PR Check Contract
+    permissions:
+      contents: read
+      pull-requests: write
+    cache-mode: none
+    uses: melodic-software/ci-workflows/.github/workflows/pr-check-contract-reusable.yml@v1
+```

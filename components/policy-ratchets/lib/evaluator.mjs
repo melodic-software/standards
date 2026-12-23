@@ -7,6 +7,9 @@ import {
   evaluateFunctionParams,
 } from "./code-scanners.mjs";
 import { DEFAULT_RATCHETS } from "./defaults.mjs";
+import { evaluateAddedModelVersions } from "./model-versions.mjs";
+import { evaluateSuppressionGrowth } from "./suppression-growth.mjs";
+import { evaluateUnwiredTests } from "./unwired-tests.mjs";
 import {
   evaluateActionShaPins,
   evaluateEnvScripts,
@@ -139,8 +142,20 @@ export function classifyDirectFindings({
   }
 }
 
-function collectMonotonicPairs(files, baseFiles, ratchets) {
+function restoreBaseTree(baseFiles, changes) {
+  const removed = (changes?.baseFiles ?? []).map(({ path, basePath = path, content }) => ({
+    path: basePath,
+    content,
+  }));
+  return [...new Map([...removed, ...baseFiles].map((file) => [file.path, file])).values()];
+}
+
+function collectMonotonicPairs(sources, ratchets) {
+  const { files, baseFiles, repositoryFiles, baseRepositoryFiles, changes } = sources;
   const run = (fn) => [fn(files), baseFiles ? fn(baseFiles) : null];
+  const scannedPaths = new Set(files.map((file) => file.path));
+  const isScanned = (finding) => scannedPaths.has(finding.file);
+  const unwiredTests = evaluateUnwiredTests(repositoryFiles, ratchets).filter(isScanned);
   return [
     run((f) => evaluateInlineRunLines(f, ratchets.maxInlineRunLines)),
     run((f) => evaluateInlineScriptLines(f, ratchets.maxInlineScriptLines)),
@@ -167,6 +182,13 @@ function collectMonotonicPairs(files, baseFiles, ratchets) {
       }),
     ),
     run((f) => evaluateLegacyGithubJs(f, ratchets.banLegacyGithubJs)),
+    [evaluateSuppressionGrowth(changes, ratchets.noSuppressionGrowth).filter(isScanned), []],
+    [
+      unwiredTests,
+      unwiredTests.length > 0 && baseRepositoryFiles
+        ? evaluateUnwiredTests(restoreBaseTree(baseRepositoryFiles, changes), ratchets)
+        : null,
+    ],
   ];
 }
 
@@ -214,10 +236,25 @@ export function evaluatePolicyRatchets(input) {
     buckets,
   });
 
-  for (const [headItems, baseItems] of collectMonotonicPairs(input.files, baseFiles, ratchets)) {
+  const sources = {
+    files: input.files,
+    baseFiles,
+    repositoryFiles: input.repositoryFiles ?? input.files,
+    baseRepositoryFiles: input.baseRepositoryFiles ?? baseFiles,
+    changes: input.changes,
+  };
+  for (const [headItems, baseItems] of collectMonotonicPairs(sources, ratchets)) {
     classifyMonotonicFindings({ items: headItems, baseItems, mode, buckets });
   }
   buckets.advisoryFindings.push(...mutationReport.findings);
+  const addedModelVersions = evaluateAddedModelVersions(input.files, baseFiles);
+  if (mode === "advisory") {
+    buckets.advisoryFindings.push(
+      ...addedModelVersions.map((finding) => ({ ...finding, severity: "warning" })),
+    );
+  } else {
+    buckets.blockingFindings.push(...addedModelVersions);
+  }
 
   return {
     ok: buckets.blockingFindings.length === 0,

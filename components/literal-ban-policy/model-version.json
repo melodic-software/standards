@@ -4,21 +4,31 @@
     {
       "id": "model-version",
       "target": "content",
-      "pattern": "(?<!https?:\\/\\/\\S*)\\b(?:opus|sonnet|haiku|fable|mythos)[- ]?\\d{1,2}\\b(?!%)",
+      "pattern": "\\b(?:opus|sonnet|haiku|fable|mythos)(?<!https?:\\/\\/[^\\s\"]*)[- ]?[1-9]\\b(?!-7-5)(?![\\d.]*%)",
       "flags": "i",
       "pathGlobs": ["**"],
       "excludeGlobs": [
         "**/CHANGELOG.md",
+        ".changes/**",
+        "courses/**",
+        "sources/**",
         "**/adr/**",
         "**/*.jsonl",
         "**/vendor/**",
         "**/*.test.*",
+        "**/*_test.go",
+        "**/test_*.py",
         "**/tests/**",
         "**/fixtures/**",
-        "**/evals/**"
+        "evals/**",
+        "plugins/*/evals/**",
+        "**/skills/*/evals/**",
+        "plugins/evals/long-tasks/tasks/**",
+        "**/behavior-probes/cases/rule-matching/agent-model-*-id-*/**",
+        "**/records.md"
       ],
       "message": "Model name with a version outside a link.",
-      "fixGuidance": "Name the model level, or the alias of its class without a version where the file accepts no level, per standards/engineering/reference-dont-duplicate.md. Link to the page that owns a fact about one version.",
+      "fixGuidance": "Name the model level, or the alias of its class without a version where the file accepts no level, per standards/engineering/reference-dont-duplicate.md. Link to the page that owns a fact about one version. If a line must name the version, put `literal-ban: allow model-version <reason>` on it or directly above it.",
       "sourceStandard": "standards/engineering/reference-dont-duplicate.md"
     }
   ]

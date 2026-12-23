@@ -141,5 +141,16 @@ export function validatePolicy(value) {
     });
   }
 
-  return { ...value, approvedReusableWorkflowContracts };
+  const names = (list = []) => new Set(list.map((name) => name.toLowerCase()));
+  const approvedActionContracts = new Map(
+    Object.entries(value.approvedActionContracts).map(([reference, contract]) => [
+      reference,
+      {
+        allowedInputs: names(contract.allowedInputs),
+        allowedOutputs: names(contract.allowedOutputs),
+      },
+    ]),
+  );
+
+  return { ...value, approvedReusableWorkflowContracts, approvedActionContracts };
 }

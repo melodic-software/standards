@@ -3,6 +3,7 @@ import test from "node:test";
 
 import { checkCompositeBehavior, checkHookBehavior, linkageMatrix } from "./lockstep-behavior.mjs";
 import {
+  checkCopies,
   checkPinnedComposite,
   DriftError,
   parseCallerPin,
@@ -18,6 +19,7 @@ import {
 import {
   GOOD_COMPOSITE_ACTION,
   GOOD_COMPOSITE_RUN,
+  goodTexts,
   LOCATION,
   mutate,
   POLICY,
@@ -352,6 +354,14 @@ test("unparsable sources throw DriftError, never pass silently", () => {
   assert.throws(() => parseCompositeNonClosing("#!/usr/bin/env bash\n", "composite"), DriftError);
   assert.throws(() => parseCompositeNegation("#!/usr/bin/env bash\n", "composite"), DriftError);
   assert.throws(() => parseValidatorNegation("echo hi", "validator"), DriftError);
+});
+
+test("a composite that reads the commit convention at run time has no types to compare", () => {
+  const texts = goodTexts();
+  texts.gateAction = "name: Check Contract\ninputs:\n  require-scope:\n    default: false\n";
+  assert.match(checkCopies(POLICY, texts).join("\n"), /`TYPES` default is declared/);
+  texts.gateRun += `\nsource "\${BASH_SOURCE[0]%/*}/title-rule.sh"\n`;
+  assert.deepEqual(checkCopies(POLICY, texts), []);
 });
 
 test("composite input defaults fall back to run.sh only when action.yml declares none", () => {

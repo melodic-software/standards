@@ -14,18 +14,6 @@ components:
   comment-hygiene:
     files:
       components/comment-hygiene/comment-hygiene-patterns.sh: tools/shared/comment-hygiene/comment-hygiene-patterns.sh
-  comment-policy:
-    files:
-      components/comment-policy/comment-policy.org.yaml: docs/conventions/comment-policy.org.yaml
-  commit-convention:
-    files:
-      components/commit-convention/commit-convention.yml: docs/conventions/source-control/commit-convention.yml
-  dependabot-automerge-caller:
-    files:
-      components/dependabot-automerge/dependabot-automerge.yml: .github/workflows/pr-automerge-dependabot-hosted.yml
-  dependabot-automerge-fleet-caller:
-    files:
-      components/dependabot-automerge/dependabot-automerge-fleet.yml: .github/workflows/pr-automerge-dependabot.yml
   dotnet-analysis:
     files:
       components/dotnet-analysis/BannedSymbols.txt: eng/dotnet-analysis/BannedSymbols.txt
@@ -83,18 +71,9 @@ components:
   pr-check-contract-caller:
     files:
       components/pr-check-contract/pr-check-contract.yml: .github/workflows/pr-check-contract.yml
-  pr-check-contract-fleet-caller:
-    files:
-      components/pr-check-contract/pr-check-contract-fleet.yml: .github/workflows/pr-check-contract-fleet.yml
   pr-review-caller:
     files:
       components/pr-review/on-pull-request-review.yml: .github/workflows/on-pull-request-review.yml
-  pr-review-fleet-caller:
-    files:
-      components/pr-review/on-pull-request-review-fleet.yml: .github/workflows/on-pull-request-review-fleet.yml
-  pr-review-fleet-version-bump-caller:
-    files:
-      components/pr-review/on-pull-request-review-fleet-version-bump.yml: .github/workflows/on-pull-request-review-fleet-version-bump.yml
   pr-review-version-bump-caller:
     files:
       components/pr-review/on-pull-request-review-version-bump.yml: .github/workflows/on-pull-request-review-version-bump.yml
@@ -104,9 +83,6 @@ components:
   pr-unblock-caller:
     files:
       components/pr-unblock/on-pull-request-unblock.yml: .github/workflows/on-pull-request-unblock.yml
-  pr-unblock-canary-caller:
-    files:
-      components/pr-unblock/on-pull-request-unblock-canary.yml: .github/workflows/on-pull-request-unblock-canary.yml
   psscriptanalyzer:
     files:
       PSScriptAnalyzerSettings.psd1: PSScriptAnalyzerSettings.psd1
@@ -119,12 +95,6 @@ components:
   red-main-recovery-caller:
     files:
       components/red-main-recovery/on-red-main-recovery.yml: .github/workflows/on-red-main-recovery.yml
-  red-main-recovery-canary-caller:
-    files:
-      components/red-main-recovery/on-red-main-recovery-canary.yml: .github/workflows/on-red-main-recovery-canary.yml
-  red-main-recovery-fleet-caller:
-    files:
-      components/red-main-recovery/on-red-main-recovery-fleet.yml: .github/workflows/on-red-main-recovery-fleet.yml
   repository-text:
     files:
       .editorconfig: .editorconfig
@@ -136,16 +106,10 @@ components:
       - .github/standards/ruff/ruff-complexity.toml
   security-scan-caller:
     files:
-      components/security-scan/maintenance-scan-secrets-and-code-fleet.yml: .github/workflows/maintenance-scan-secrets-and-code.yml
+      components/security-scan/maintenance-scan-secrets-and-code.yml: .github/workflows/maintenance-scan-secrets-and-code.yml
   telemetry-schedule-caller:
     files:
       components/telemetry-schedule/on-telemetry-schedule.yml: .github/workflows/on-telemetry-schedule.yml
-  telemetry-schedule-canary-caller:
-    files:
-      components/telemetry-schedule/on-telemetry-schedule-canary.yml: .github/workflows/on-telemetry-schedule-canary.yml
-  telemetry-schedule-fleet-caller:
-    files:
-      components/telemetry-schedule/on-telemetry-schedule-fleet.yml: .github/workflows/on-telemetry-schedule-fleet.yml
   trusted-actors:
     files:
       components/trusted-actors/trusted-actors.json: .github/scripts/lib/fixtures/standards/components/trusted-actors/trusted-actors.json
@@ -157,9 +121,6 @@ targets:
   melodic-software/.github:
     managed:
       - codeql-scan
-      - comment-policy
-      - commit-convention
-      - dependabot-automerge-caller
       - issue-forms
       - pr-check-contract-caller
       - pr-review-caller
@@ -171,8 +132,6 @@ targets:
   melodic-software/agent-prompts:
     managed:
       - codeql-scan
-      - comment-policy
-      - dependabot-automerge-caller
       - pr-check-contract-caller
       - pr-review-caller
       - pr-unblock-caller
@@ -184,8 +143,6 @@ targets:
     managed:
       - biome
       - codeql-scan
-      - comment-policy
-      - dependabot-automerge-caller
       - node-runtime
       - pr-check-contract-caller
       - pr-review-caller
@@ -197,35 +154,17 @@ targets:
   melodic-software/azure-iac:
     managed:
       - biome
-      - comment-policy
       - dotnet-analysis
       - node-runtime
-      - pr-check-contract-fleet-caller
-      - pr-review-fleet-caller
-      - red-main-recovery-fleet-caller
+      - pr-check-contract-caller
+      - pr-review-caller
+      - red-main-recovery-caller
       - repository-text
       - security-scan-caller
-      - telemetry-schedule-fleet-caller
-    dest-overrides:
-      pr-check-contract-fleet-caller:
-        components/pr-check-contract/pr-check-contract-fleet.yml: .github/workflows/pr-check-contract.yml
-      pr-review-fleet-caller:
-        components/pr-review/on-pull-request-review-fleet.yml: .github/workflows/on-pull-request-review.yml
-      red-main-recovery-fleet-caller:
-        components/red-main-recovery/on-red-main-recovery-fleet.yml: .github/workflows/on-red-main-recovery.yml
-      telemetry-schedule-fleet-caller:
-        components/telemetry-schedule/on-telemetry-schedule-fleet.yml: .github/workflows/on-telemetry-schedule.yml
-    locally-owned:
-      dependabot-automerge-fleet-caller:
-        reason: >-
-          A merge there can lead to a deploy, so its own pr-automerge-dependabot.yml turns package
-          auto-merge off.
+      - telemetry-schedule-caller
   melodic-software/ci-runner:
     managed:
       - codeql-scan
-      - comment-policy
-      - commit-convention
-      - dependabot-automerge-caller
       - go-analysis
       - pr-check-contract-caller
       - pr-review-version-bump-caller
@@ -240,8 +179,6 @@ targets:
     managed:
       - check-defaults
       - comment-hygiene
-      - comment-policy
-      - commit-convention
       - model-levels
       - node-runtime
       - path-detection
@@ -260,10 +197,6 @@ targets:
         reason: >-
           Hosts the maintenance-scan-codeql.yml reusable itself and calls it with `$/` from
           maintenance-scan-codeql-caller.yml.
-      dependabot-automerge-caller:
-        reason: >-
-          Hosts the pr-automerge-dependabot.yml reusable itself, at a path that a thin caller would
-          overwrite, and merges through pr-automerge-dependabot-queue.yml.
       pr-check-contract-caller:
         reason: >-
           Hosts the check-pr-contract action itself and calls it with `$/`.
@@ -283,9 +216,6 @@ targets:
   melodic-software/claude-code-account-rotation:
     managed:
       - codeql-scan
-      - comment-policy
-      - commit-convention
-      - dependabot-automerge-caller
       - dotnet-analysis
       - node-runtime
       - pr-check-contract-caller
@@ -298,7 +228,6 @@ targets:
     managed:
       - biome
       - codeql-scan
-      - comment-policy
       - issue-body-contract-bugs
       - issue-body-contract-work-items
       - lychee-online-claude-code-plugins
@@ -306,101 +235,64 @@ targets:
       - path-detection
       - pr-check-contract-caller
       - pr-review-caller
-      - red-main-recovery-canary-caller
+      - red-main-recovery-caller
       - repository-text
       - ruff
-      - telemetry-schedule-canary-caller
+      - telemetry-schedule-caller
       - trusted-actors
+      - tsconfig
     dest-overrides:
       path-detection:
         components/path-detection/machine-path-patterns.sh: plugins/guardrails/lib/path-detection/machine-path-patterns.sh
-      red-main-recovery-canary-caller:
-        components/red-main-recovery/on-red-main-recovery-canary.yml: .github/workflows/on-red-main-recovery.yml
       ruff:
         ruff.toml: .ruff-standards.toml
-      telemetry-schedule-canary-caller:
-        components/telemetry-schedule/on-telemetry-schedule-canary.yml: .github/workflows/on-telemetry-schedule.yml
     locally-owned:
-      commit-convention:
-        reason: >-
-          Carries the convention in docs/conventions/source-control.yaml, which the guardrails
-          resolver reads first (claude-code-plugins#10134), so a synced copy would never be read.
-          Ends when that resolver drops its folder-form fallback and the component can retire.
       pr-unblock-caller:
         reason: >-
           Its caller also starts on On Review Signal and carries its own resolve-unblock.sh and
           merge-queue escalation jobs.
   melodic-software/claude-code-proxy:
     managed:
-      - comment-policy
-      - commit-convention
-      - dependabot-automerge-fleet-caller
-      - pr-check-contract-fleet-caller
-      - pr-review-fleet-caller
+      - pr-check-contract-caller
+      - pr-review-caller
       - psscriptanalyzer
       - psscriptanalyzer-staged
-      - red-main-recovery-fleet-caller
+      - red-main-recovery-caller
       - repository-text
       - ruff
       - security-scan-caller
-      - telemetry-schedule-fleet-caller
+      - telemetry-schedule-caller
     dest-overrides:
-      pr-check-contract-fleet-caller:
-        components/pr-check-contract/pr-check-contract-fleet.yml: .github/workflows/pr-check-contract.yml
-      pr-review-fleet-caller:
-        components/pr-review/on-pull-request-review-fleet.yml: .github/workflows/on-pull-request-review.yml
-      red-main-recovery-fleet-caller:
-        components/red-main-recovery/on-red-main-recovery-fleet.yml: .github/workflows/on-red-main-recovery.yml
       ruff:
         ruff.toml: .ruff-standards.toml
-      telemetry-schedule-fleet-caller:
-        components/telemetry-schedule/on-telemetry-schedule-fleet.yml: .github/workflows/on-telemetry-schedule.yml
   melodic-software/control-hub:
     managed:
-      - comment-policy
-      - dependabot-automerge-fleet-caller
-      - pr-check-contract-fleet-caller
-      - pr-review-fleet-caller
-      - red-main-recovery-fleet-caller
+      - pr-check-contract-caller
+      - pr-review-caller
+      - red-main-recovery-caller
       - security-scan-caller
-      - telemetry-schedule-fleet-caller
-    dest-overrides:
-      pr-check-contract-fleet-caller:
-        components/pr-check-contract/pr-check-contract-fleet.yml: .github/workflows/pr-check-contract.yml
-      pr-review-fleet-caller:
-        components/pr-review/on-pull-request-review-fleet.yml: .github/workflows/on-pull-request-review.yml
-      red-main-recovery-fleet-caller:
-        components/red-main-recovery/on-red-main-recovery-fleet.yml: .github/workflows/on-red-main-recovery.yml
-      telemetry-schedule-fleet-caller:
-        components/telemetry-schedule/on-telemetry-schedule-fleet.yml: .github/workflows/on-telemetry-schedule.yml
+      - telemetry-schedule-caller
   melodic-software/dotfiles:
     managed:
       - biome
-      - comment-policy
-      - commit-convention
-      - dependabot-automerge-fleet-caller
       - go-analysis
       - markdownlint-home
       - node-runtime
       - pages-publish
       - psscriptanalyzer
       - psscriptanalyzer-staged
-      - red-main-recovery-fleet-caller
+      - red-main-recovery-caller
       - repository-text
       - ruff
       - security-scan-caller
-      - telemetry-schedule-fleet-caller
+      - telemetry-schedule-caller
     dest-overrides:
       markdownlint-home:
         components/markdownlint/home/.markdownlint-cli2.jsonc: dot_markdownlint-cli2.jsonc
       pages-publish:
         components/cloud-environment/pages-publish: dot_local/bin/executable_pages-publish
-      red-main-recovery-fleet-caller:
-        components/red-main-recovery/on-red-main-recovery-fleet.yml: .github/workflows/on-red-main-recovery.yml
-      telemetry-schedule-fleet-caller:
-        components/telemetry-schedule/on-telemetry-schedule-fleet.yml: .github/workflows/on-telemetry-schedule.yml
     locally-owned:
-      pr-review-fleet-version-bump-caller:
+      pr-review-version-bump-caller:
         reason: >-
           Its on-pull-request-review.yml has a resolve-dispatch job, `cache-mode: none` and
           broker-free options-json, which tests/test_ci_workflow.py pins. Ends when those tests
@@ -409,8 +301,6 @@ targets:
     managed:
       - biome
       - codeql-scan
-      - comment-policy
-      - commit-convention
       - node-runtime
       - pr-check-contract-caller
       - tsconfig
@@ -422,99 +312,62 @@ targets:
           canonical copies would drop the art, sound and engine rules.
   melodic-software/github-iac:
     managed:
-      - comment-policy
-      - commit-convention
-      - dependabot-automerge-fleet-caller
       - dotnet-analysis
       - node-runtime
-      - pr-check-contract-fleet-caller
-      - pr-review-fleet-version-bump-caller
-      - red-main-recovery-fleet-caller
+      - pr-check-contract-caller
+      - pr-review-version-bump-caller
+      - red-main-recovery-caller
       - repository-text
       - security-scan-caller
-      - telemetry-schedule-fleet-caller
+      - telemetry-schedule-caller
     dest-overrides:
-      pr-check-contract-fleet-caller:
-        components/pr-check-contract/pr-check-contract-fleet.yml: .github/workflows/pr-check-contract.yml
-      pr-review-fleet-version-bump-caller:
-        components/pr-review/on-pull-request-review-fleet-version-bump.yml: .github/workflows/on-pull-request-review.yml
-      red-main-recovery-fleet-caller:
-        components/red-main-recovery/on-red-main-recovery-fleet.yml: .github/workflows/on-red-main-recovery.yml
-      telemetry-schedule-fleet-caller:
-        components/telemetry-schedule/on-telemetry-schedule-fleet.yml: .github/workflows/on-telemetry-schedule.yml
+      pr-review-version-bump-caller:
+        components/pr-review/on-pull-request-review-version-bump.yml: .github/workflows/on-pull-request-review.yml
   melodic-software/knowledge-corpus:
     managed:
-      - comment-policy
-      - dependabot-automerge-fleet-caller
-      - pr-check-contract-fleet-caller
-      - pr-review-fleet-caller
-      - red-main-recovery-fleet-caller
+      - pr-check-contract-caller
+      - pr-review-caller
+      - red-main-recovery-caller
       - security-scan-caller
-      - telemetry-schedule-fleet-caller
-    dest-overrides:
-      pr-check-contract-fleet-caller:
-        components/pr-check-contract/pr-check-contract-fleet.yml: .github/workflows/pr-check-contract.yml
-      pr-review-fleet-caller:
-        components/pr-review/on-pull-request-review-fleet.yml: .github/workflows/on-pull-request-review.yml
-      red-main-recovery-fleet-caller:
-        components/red-main-recovery/on-red-main-recovery-fleet.yml: .github/workflows/on-red-main-recovery.yml
-      telemetry-schedule-fleet-caller:
-        components/telemetry-schedule/on-telemetry-schedule-fleet.yml: .github/workflows/on-telemetry-schedule.yml
+      - telemetry-schedule-caller
+  melodic-software/mcp-servers:
+    managed:
+      - biome
+      - codeql-scan
+      - node-runtime
+      - pr-check-contract-caller
+      - pr-review-caller
+      - pr-unblock-caller
+      - red-main-recovery-caller
+      - repository-text
+      - telemetry-schedule-caller
+      - tsconfig
   melodic-software/pr-pipeline-sandbox:
     managed:
       - codeql-scan
-      - comment-policy
-      - dependabot-automerge-caller
       - pr-check-contract-caller
       - pr-review-caller
-      - pr-unblock-canary-caller
-      - red-main-recovery-canary-caller
-      - telemetry-schedule-canary-caller
-    dest-overrides:
-      pr-unblock-canary-caller:
-        components/pr-unblock/on-pull-request-unblock-canary.yml: .github/workflows/on-pull-request-unblock.yml
-      red-main-recovery-canary-caller:
-        components/red-main-recovery/on-red-main-recovery-canary.yml: .github/workflows/on-red-main-recovery.yml
-      telemetry-schedule-canary-caller:
-        components/telemetry-schedule/on-telemetry-schedule-canary.yml: .github/workflows/on-telemetry-schedule.yml
+      - pr-unblock-caller
+      - red-main-recovery-caller
+      - telemetry-schedule-caller
   melodic-software/provisioning:
     managed:
-      - comment-policy
-      - commit-convention
-      - dependabot-automerge-fleet-caller
       - node-runtime
-      - pr-check-contract-fleet-caller
-      - pr-review-fleet-version-bump-caller
+      - pr-check-contract-caller
+      - pr-review-version-bump-caller
       - psscriptanalyzer
       - psscriptanalyzer-staged
-      - red-main-recovery-fleet-caller
+      - red-main-recovery-caller
       - repository-text
       - security-scan-caller
-      - telemetry-schedule-fleet-caller
+      - telemetry-schedule-caller
     dest-overrides:
-      pr-check-contract-fleet-caller:
-        components/pr-check-contract/pr-check-contract-fleet.yml: .github/workflows/pr-check-contract.yml
-      pr-review-fleet-version-bump-caller:
-        components/pr-review/on-pull-request-review-fleet-version-bump.yml: .github/workflows/on-pull-request-review.yml
-      red-main-recovery-fleet-caller:
-        components/red-main-recovery/on-red-main-recovery-fleet.yml: .github/workflows/on-red-main-recovery.yml
-      telemetry-schedule-fleet-caller:
-        components/telemetry-schedule/on-telemetry-schedule-fleet.yml: .github/workflows/on-telemetry-schedule.yml
+      pr-review-version-bump-caller:
+        components/pr-review/on-pull-request-review-version-bump.yml: .github/workflows/on-pull-request-review.yml
   melodic-software/songwriting:
     managed:
-      - comment-policy
-      - dependabot-automerge-fleet-caller
-      - pr-check-contract-fleet-caller
-      - pr-review-fleet-caller
-      - red-main-recovery-fleet-caller
+      - pr-check-contract-caller
+      - pr-review-caller
+      - red-main-recovery-caller
       - security-scan-caller
-      - telemetry-schedule-fleet-caller
-    dest-overrides:
-      pr-check-contract-fleet-caller:
-        components/pr-check-contract/pr-check-contract-fleet.yml: .github/workflows/pr-check-contract.yml
-      pr-review-fleet-caller:
-        components/pr-review/on-pull-request-review-fleet.yml: .github/workflows/on-pull-request-review.yml
-      red-main-recovery-fleet-caller:
-        components/red-main-recovery/on-red-main-recovery-fleet.yml: .github/workflows/on-red-main-recovery.yml
-      telemetry-schedule-fleet-caller:
-        components/telemetry-schedule/on-telemetry-schedule-fleet.yml: .github/workflows/on-telemetry-schedule.yml
+      - telemetry-schedule-caller

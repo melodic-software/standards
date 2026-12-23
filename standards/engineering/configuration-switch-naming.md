@@ -12,18 +12,17 @@ owns names in general; this file owns only on/off switches.
   Unset or empty means the default: on. No caller needs a `|| 'true'` fallback,
   and a missing variable never turns the behavior off by accident. Stage opt-outs
   (`PR_REVIEW_DISABLED`, `SECURITY_REVIEW_DISABLED`) and per-provider circuit
-  breakers (`ANTHROPIC_PROVIDER_DISABLED`, `OPENAI_PROVIDER_DISABLED`,
-  `GOOGLE_PROVIDER_DISABLED`) follow this rule. The one exception is
+  breakers (`ANTHROPIC_PROVIDER_DISABLED`, `OPENAI_PROVIDER_DISABLED`) follow
+  this rule. The one exception is
   `CLAUDE_EVALS_DISABLED` in `claude-code-plugins`: its eval workflows run only
   while it is `"false"`, so unset means evals are stopped.
 - **A switch that turns on a default-off or fail-closed behavior is named `<THING>_ENABLED`.**
   Unset, empty, or any value other than `"true"` means off, so the name and
   fail-closed `$0`-spend defaults agree. The organization safety brake
-  (`AUTOMATION_LANES_ENABLED`), metered API key cost gates
+  (`AUTOMATION_LANES_ENABLED`) and metered API key cost gates
   (`METERED_API_KEYS_ENABLED` — fail-closed `$0` default spend across all paid
-  provider API keys; never use `_DISABLED` for pay-per-token API credits), and
-  local runner opt-ins (`LOCAL_CODEX_RUNNER_ENABLED`,
-  `LOCAL_GEMINI_RUNNER_ENABLED`) follow this rule.
+  provider API keys; never use `_DISABLED` for pay-per-token API credits)
+  follow this rule.
 - **`AUTOMATION_LANES_REPO_ENABLED` always needs an explicit value.** Set it to
   `"true"` to enroll a repository. To stop one, set it to `"false"`; deleting it
   isn't enough.
@@ -75,13 +74,10 @@ trusted reviewer leaves open feedback, need to be started again by a person).
 | `AUTOMATION_LANES_ENABLED` | Organization | Safety brake (fail-closed) | Off (halted unless `"true"`) |
 | `AUTOMATION_LANES_REPO_ENABLED` | Repository | Safety brake | None to rely on (`"true"` enrolls; to stop, set it to `"false"`) |
 | `METERED_API_KEYS_ENABLED` | Organization | Cost gate (fail-closed) | Off (`$0` API spend unless `"true"`) |
-| `LOCAL_CODEX_RUNNER_ENABLED` | Repository | Runner opt-in (fail-closed) | Off (no Codex self-hosted routing unless `"true"`) |
-| `LOCAL_GEMINI_RUNNER_ENABLED` | Repository | Runner opt-in (fail-closed) | Off (no Gemini self-hosted routing unless `"true"`) |
 | `PR_REVIEW_DISABLED` | Repository | Stage opt-out | On (code review enabled) |
 | `SECURITY_REVIEW_DISABLED` | Repository | Stage opt-out | On (security review enabled) |
 | `ANTHROPIC_PROVIDER_DISABLED` | Organization | Provider circuit breaker | On (Anthropic enabled) |
 | `OPENAI_PROVIDER_DISABLED` | Organization | Provider circuit breaker | On (OpenAI enabled) |
-| `GOOGLE_PROVIDER_DISABLED` | Organization | Provider circuit breaker | On (Google enabled) |
 
 The Dependabot and agent auto-merge workflows (`pr-automerge-*.yml`) aren't lanes
 and read none of these switches.

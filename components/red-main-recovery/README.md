@@ -1,21 +1,17 @@
-# Red-main recovery callers
+# Red-main recovery caller
 
-Sync-managed thin callers (`.github/workflows/on-red-main-recovery.yml`) rendered from `renderRedMainRecovery` in [`distribution/render-workflow-callers.mjs`](../../distribution/render-workflow-callers.mjs) and distributed via `distribution/sync-manifest.yml` to invoke `melodic-software/ci-workflows/.github/workflows/recover-red-main.yml`.
+Sync-managed thin caller (`.github/workflows/on-red-main-recovery.yml`) rendered from `renderRedMainRecovery` in [`distribution/render-workflow-callers.mjs`](../../distribution/render-workflow-callers.mjs) and distributed via `distribution/sync-manifest.yml` to invoke `melodic-software/ci-workflows/.github/workflows/recover-red-main.yml`.
 
 ## Ownership and delivery
 
-| Manifest component | Source | Effective destination | Runners (`verify` / `recover`) | Ref |
-| --- | --- | --- | --- | --- |
-| `red-main-recovery-caller` | `components/red-main-recovery/on-red-main-recovery.yml` | `.github/workflows/on-red-main-recovery.yml` | `ubuntu-slim` / `ubuntu-24.04` | `@main` |
-| `red-main-recovery-canary-caller` | `components/red-main-recovery/on-red-main-recovery-canary.yml` | `.github/workflows/on-red-main-recovery.yml` (via `dest-overrides`) | `ubuntu-slim` / `ubuntu-24.04` | `@main` |
-| `red-main-recovery-fleet-caller` | `components/red-main-recovery/on-red-main-recovery-fleet.yml` | `.github/workflows/on-red-main-recovery.yml` (via `dest-overrides`) | `PRIVATE_CI_CONTROL_RUNNER` / `PRIVATE_CI_RUNNER` | `@main` |
+| Manifest component | Source | Destination |
+| --- | --- | --- |
+| `red-main-recovery-caller` | `components/red-main-recovery/on-red-main-recovery.yml` | `.github/workflows/on-red-main-recovery.yml` |
 
-- Public non-canary repositories manage `red-main-recovery-caller` (`@main`); canary repositories (`claude-code-plugins`, `pr-pipeline-sandbox`) manage `red-main-recovery-canary-caller` (`@main`).
-- Private active repositories manage `red-main-recovery-fleet-caller` (`@main`) routed entirely by the private runner variables (`PRIVATE_CI_*`) (zero hosted exceptions needed).
-- `melodic-software/ci-workflows` marks `red-main-recovery-caller` as `locally-owned` because it hosts `recover-red-main.yml` itself and calls it via `$/`.
+- The `locally-owned` entries for `red-main-recovery-caller` in [`distribution/sync-manifest.yml`](../../distribution/sync-manifest.yml) name the repositories that opt out, each with its `reason`.
 
 ## Contract
 
 - Triggers on `workflow_run` (`workflows: [PR Require Checks]`, `branches: [main]`, `types: [completed]`) and `workflow_dispatch` (`run-id`, `head-sha`, `workflow-name`, `close-cleared`).
-- Gates `workflow_dispatch` through `verify-trigger.yml` on the default branch and gates `workflow_run` on `AUTOMATION_LANES_ENABLED`, `AUTOMATION_LANES_REPO_ENABLED`, and `github.event.workflow_run.event == 'push'` so external fork pull requests and feature branches never invoke `recover-red-main.yml`.
+- Gates `workflow_dispatch` through `verify-trigger.yml` on the default branch and gates `workflow_run` on `AUTOMATION_LANES_ENABLED`, `AUTOMATION_LANES_REPO_ENABLED`, and `contains(',push,schedule,', format(',{0},', github.event.workflow_run.event))` so external fork pull requests and feature branches never invoke `recover-red-main.yml`, while both push-triggered and scheduled merge-queue `main` runs trigger recovery.
 - Zero LLM secrets (`allowedSecrets: {}`); uses exact caller permissions (`actions: read`, `checks: read`, `contents: read`, `id-token: write`, `issues: write`, `pull-requests: write`) and broker OIDC variables for signed revert PRs and demotion issue tracking.

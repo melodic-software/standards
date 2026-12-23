@@ -79,10 +79,19 @@ async function repository({ config, workflows = {} } = {}) {
   return root;
 }
 
-async function auditCi(concurrencyYaml, onYaml = "on: pull_request") {
-  const root = await repository({ workflows: { "ci.yml": workflow(onYaml, concurrencyYaml) } });
-  return auditRepository({ root });
+async function auditWorkflow(file, source, config) {
+  return auditRepository({ root: await repository({ config, workflows: { [file]: source } }) });
 }
+
+const auditCi = (concurrencyYaml, onYaml = "on: pull_request") =>
+  auditWorkflow("ci.yml", workflow(onYaml, concurrencyYaml));
+
+const delegatedException = (file, justification) => ({
+  schemaVersion: 1,
+  exceptions: {
+    [`.github/workflows/${file}`]: { reason: "delegated-job-level", justification },
+  },
+});
 
 function rules(findings) {
   return findings
@@ -298,10 +307,7 @@ ${concurrencyYaml}    uses: melodic-software/ci-workflows/.github/workflows/revi
 `;
 }
 
-async function auditReview(source, { file = "on-pull-request-review.yml", config } = {}) {
-  const root = await repository({ config, workflows: { [file]: source } });
-  return auditRepository({ root });
-}
+const auditReview = (source, file = "on-pull-request-review.yml") => auditWorkflow(file, source);
 
 test("the review workflow passes with the shared concurrency on its review job", async () => {
   assert.deepEqual(rules(await auditReview(reviewWorkflow(REVIEW_CONCURRENCY))), []);
@@ -369,7 +375,7 @@ test("any other job-level concurrency on the review workflow is flagged", async 
 });
 
 test("job-level concurrency does not replace the top-level block in another workflow", async () => {
-  const findings = await auditReview(reviewWorkflow(REVIEW_CONCURRENCY), { file: "ci.yml" });
+  const findings = await auditReview(reviewWorkflow(REVIEW_CONCURRENCY), "ci.yml");
   assert.deepEqual(rules(findings), [".github/workflows/ci.yml:concurrency-missing"]);
 });
 
@@ -409,12 +415,10 @@ test("required-check workflows accept explicit cancel-in-progress: false with ca
     "pr-require-checks.yml",
     "pr-verify-branch-origin.yml",
   ]) {
-    const root = await repository({
-      workflows: {
-        [name]: workflow("on: pull_request", `${CANONICAL_GROUP}  cancel-in-progress: false\n`),
-      },
-    });
-    const findings = await auditRepository({ root });
+    const findings = await auditWorkflow(
+      name,
+      workflow("on: pull_request", `${CANONICAL_GROUP}  cancel-in-progress: false\n`),
+    );
     assert.deepEqual(rules(findings), []);
     assert.deepEqual(fallbacks(findings), [
       `.github/workflows/${name}:concurrency-group-fallback:github.run_id`,
@@ -451,10 +455,8 @@ test("required-check workflows still reject omitted cancel-in-progress, shorthan
     ],
   ];
   for (const [name, concurrencyYaml, expected] of cases) {
-    const root = await repository({
-      workflows: { [name]: workflow("on: pull_request", concurrencyYaml) },
-    });
-    assert.deepEqual(rules(await auditRepository({ root })), expected);
+    const findings = await auditWorkflow(name, workflow("on: pull_request", concurrencyYaml));
+    assert.deepEqual(rules(findings), expected);
   }
 });
 
@@ -493,19 +495,15 @@ test("an extra key on the canonical block is flagged", async () => {
 });
 
 test("a delegated-job-level exception waives the missing top-level block", async () => {
-  const root = await repository({
-    config: {
-      schemaVersion: 1,
-      exceptions: {
-        ".github/workflows/claude-review.yml": {
-          reason: "delegated-job-level",
-          justification: "Concurrency is enforced at job level in the reusable it calls.",
-        },
-      },
-    },
-    workflows: { "claude-review.yml": workflow("on: pull_request") },
-  });
-  assert.deepEqual(await auditRepository({ root }), []);
+  const findings = await auditWorkflow(
+    "claude-review.yml",
+    workflow("on: pull_request"),
+    delegatedException(
+      "claude-review.yml",
+      "Concurrency is enforced at job level in the reusable it calls.",
+    ),
+  );
+  assert.deepEqual(findings, []);
 });
 
 test("an exception with an invalid workflow path names that path", async () => {
@@ -525,37 +523,24 @@ test("an exception with an invalid workflow path names that path", async () => {
 });
 
 test("an exception on an already-conformant workflow is unconsumed drift", async () => {
-  const root = await repository({
-    config: {
-      schemaVersion: 1,
-      exceptions: {
-        ".github/workflows/ci.yml": {
-          reason: "delegated-job-level",
-          justification: "Unnecessary because the workflow already conforms.",
-        },
-      },
-    },
-    workflows: { "ci.yml": workflow("on: pull_request", CANONICAL) },
-  });
-  assert.deepEqual(rules(await auditRepository({ root })), [
-    ".github/workflows/ci.yml:exception-inventory-drift",
-  ]);
+  const findings = await auditWorkflow(
+    "ci.yml",
+    workflow("on: pull_request", CANONICAL),
+    delegatedException("ci.yml", "Unnecessary because the workflow already conforms."),
+  );
+  assert.deepEqual(rules(findings), [".github/workflows/ci.yml:exception-inventory-drift"]);
 });
 
 test("an exception does not license a present non-canonical block", async () => {
-  const root = await repository({
-    config: {
-      schemaVersion: 1,
-      exceptions: {
-        ".github/workflows/claude-review.yml": {
-          reason: "delegated-job-level",
-          justification: "Delegates to a reusable but also carries a stray top-level block.",
-        },
-      },
-    },
-    workflows: { "claude-review.yml": workflow("on: pull_request", REF_BLOCK) },
-  });
-  assert.deepEqual(rules(await auditRepository({ root })), [
+  const findings = await auditWorkflow(
+    "claude-review.yml",
+    workflow("on: pull_request", REF_BLOCK),
+    delegatedException(
+      "claude-review.yml",
+      "Delegates to a reusable but also carries a stray top-level block.",
+    ),
+  );
+  assert.deepEqual(rules(findings), [
     ".github/workflows/claude-review.yml:concurrency-group-drift",
     ".github/workflows/claude-review.yml:exception-inventory-drift",
   ]);
@@ -563,41 +548,24 @@ test("an exception does not license a present non-canonical block", async () => 
 
 test("an exception on a missing or non-pull-request workflow is drift", async () => {
   const missing = await repository({
-    config: {
-      schemaVersion: 1,
-      exceptions: {
-        ".github/workflows/ghost.yml": {
-          reason: "delegated-job-level",
-          justification: "No such workflow.",
-        },
-      },
-    },
+    config: delegatedException("ghost.yml", "No such workflow."),
   });
   assert.deepEqual(rules(await auditRepository({ root: missing })), [
     ".github/workflows/ghost.yml:exception-inventory-drift",
   ]);
-  const nonPr = await repository({
-    config: {
-      schemaVersion: 1,
-      exceptions: {
-        ".github/workflows/release.yml": {
-          reason: "delegated-job-level",
-          justification: "Not pull-request-triggered.",
-        },
-      },
-    },
-    workflows: { "release.yml": workflow("on:\n  push:\n    tags: ['v*']") },
-  });
-  assert.deepEqual(rules(await auditRepository({ root: nonPr })), [
+  const nonPrFindings = await auditWorkflow(
+    "release.yml",
+    workflow("on:\n  push:\n    tags: ['v*']"),
+    delegatedException("release.yml", "Not pull-request-triggered."),
+  );
+  assert.deepEqual(rules(nonPrFindings), [
     ".github/workflows/release.yml:exception-inventory-drift",
   ]);
 });
 
 test("an unparsable workflow fails closed", async () => {
-  const root = await repository({ workflows: { "ci.yml": "on: pull_request\nfoo: 1\nfoo: 2\n" } });
-  assert.deepEqual(rules(await auditRepository({ root })), [
-    ".github/workflows/ci.yml:workflow-unparsable",
-  ]);
+  const findings = await auditWorkflow("ci.yml", "on: pull_request\nfoo: 1\nfoo: 2\n");
+  assert.deepEqual(rules(findings), [".github/workflows/ci.yml:workflow-unparsable"]);
 });
 
 function supportsSymlinks() {

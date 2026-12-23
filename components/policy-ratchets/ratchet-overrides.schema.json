@@ -34,6 +34,14 @@
     "requireShaPins": { "$ref": "#/$defs/ratchetToggle" },
     "requireShaPinsStrict": { "type": "boolean" },
     "banLegacyGithubJs": { "$ref": "#/$defs/ratchetToggle" },
+    "noSuppressionGrowth": { "$ref": "#/$defs/ratchetToggle" },
+    "unwiredTests": { "$ref": "#/$defs/ratchetToggle" },
+    "testRunnerFiles": { "$ref": "#/$defs/pathGlobs" },
+    "testFileGlobs": { "$ref": "#/$defs/pathGlobs" },
+    "unwiredTestExceptions": {
+      "type": "object",
+      "additionalProperties": { "type": "string", "minLength": 1 }
+    },
     "contextBudgetsKb": {
       "type": "object",
       "additionalProperties": { "type": "integer", "minimum": 1, "maximum": 512 }
@@ -45,6 +53,11 @@
   },
   "$defs": {
     "ratchetToggle": { "enum": ["off", "warn", "error", true, false] },
+    "pathGlobs": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1 }
+    },
     "exactContextBudget": {
       "type": "object",
       "additionalProperties": false,

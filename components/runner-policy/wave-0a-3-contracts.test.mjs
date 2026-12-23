@@ -55,12 +55,9 @@ const oauthSecrets = (prefix) => ({
   FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}`,
 });
 
-const multiMeteredSecrets = (prefix) => ({
+const meteredSecrets = (prefix) => ({
   CLAUDE_API_KEY: `\${{ secrets.${prefix}_CLAUDE_API_KEY }}`,
   ...oauthSecrets(prefix),
-  CUSTOM_AGENT_TOKEN: `\${{ secrets.CUSTOM_AGENT_TOKEN }}`,
-  GEMINI_API_KEY: `\${{ secrets.GEMINI_API_KEY }}`,
-  OPENAI_API_KEY: `\${{ secrets.OPENAI_API_KEY }}`,
 });
 
 function capabilityWorkflow({ name, permissions, inputs, secrets }) {
@@ -222,7 +219,7 @@ test("all 10 AI capabilities admit role OAuth+fallback and AGENT_CREDENTIAL via 
     for (const secrets of [
       { AGENT_CREDENTIAL: `\${{ secrets.AGENT_CREDENTIAL }}` },
       oauthSecrets(spec.prefix),
-      multiMeteredSecrets(spec.prefix),
+      meteredSecrets(spec.prefix),
     ]) {
       assert.deepEqual(
         await auditLiveCaller({
@@ -246,6 +243,14 @@ test("all 10 AI capabilities admit role OAuth+fallback and AGENT_CREDENTIAL via 
         },
         inputs: baseInputs,
         label: "missing fallback",
+      },
+      {
+        secrets: {
+          ...oauthSecrets(spec.prefix),
+          OPENAI_API_KEY: `\${{ secrets.OPENAI_API_KEY }}`,
+        },
+        inputs: baseInputs,
+        label: "key of another provider",
       },
       {
         secrets: oauthSecrets(spec.prefix),

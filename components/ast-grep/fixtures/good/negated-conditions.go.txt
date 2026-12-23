@@ -1,0 +1,29 @@
+package main
+
+func run() {
+    if ready {
+        start()
+    } else {
+        wait()
+    }
+    if err == nil {
+        start()
+    } else {
+        stop()
+    }
+    if err != nil {
+        stop()
+    }
+    if !ready {
+        wait()
+    } else if stopped {
+        stop()
+    } else {
+        start()
+    }
+    if !ready && stopped {
+        stop()
+    } else {
+        start()
+    }
+}

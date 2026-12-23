@@ -25,17 +25,20 @@ comment_lint_exclude (path globs of files the lint skips, each skip named on std
 (path globs, same syntax, of files whose opening comment block passes: the contiguous
 comment lines after an optional shebang and any blank or set - lines) and
 comment_adr_dir (the decision-record folder, default docs/adr).
+doc_scope (all, the default, public or none) and doc_max_lines (default: no limit) say
+which doc comments pass and with how many lines of text at most. What each language keeps:
+https://github.com/melodic-software/standards/blob/main/components/comment-policy/README.md#doc-comments
 comment_posture and class_c_max_lines (the most lines a linked comment paragraph may
 run, default 2) come from the team file and the personal override
 <home>/comment-policy.local.yaml; a userConfig value never reaches a git hook.
 A key a comment-policy file does not set is read from the same layer's
 code-tidying.yaml or code-tidying.local.yaml, named on stderr as a key to move.
 The org baseline <home>/comment-policy.org.yaml sits below the team file: its lists
-join the team's, and the team file may tighten its comment_lint and comment_posture,
-never loosen them (a looser team value is named on stderr). Without that file, a
-<home>/source-control.yaml that sets standards_repository: melodic-software/standards
-takes the baseline shipped in components/comment-policy beside this lint, and fails when
-that baseline cannot be read.
+join the team's, and the team file may tighten its comment_lint, comment_posture,
+doc_scope and doc_max_lines, never loosen them (a looser team value is named on stderr).
+Where <home>/source-control.yaml sets standards_repository: melodic-software/standards, the
+baseline shipped in components/comment-policy beside this lint is read instead of that file,
+and the lint fails when that baseline cannot be read.
 explanatory (and strict, balanced, conservative) runs nothing; auto and aggressive
 read as necessary.
 
@@ -44,12 +47,13 @@ extensionless files whose first line is a code-shebang.ere line (an sh, bash, da
 zsh, node or python3 shebang), except one whose first 10 lines hold a comment or docstring line
 matching a generated-marker.ere line (sync-managed, @generated, or a whole-file
 "do not edit" notice; each skip is named on stderr), through the pygments lexer for
-the file's name or shebang (.jsonc read as JSON, .psd1 as PowerShell, .csproj, .props
-and .targets as XML; a .tmpl file as the file it renders to, chezmoi source prefixes
-mapped, with its {{ }} actions blanked and its first non-blank line, and the first
-line of each block branch that can open the render, read as a first line, when the
-rule above admits that file), or POSIX and
-Bash token rules for a shell script. Findings print as
+the file's name or shebang (NAME_LEXERS and OWN_LEXERS in comment-census.py hold the
+lexers that pygments does not choose by itself), or POSIX and
+Bash token rules for a shell script. When that rule admits the file a .tmpl file renders to,
+the template is read as that file: chezmoi source prefixes mapped, {{ }} actions blanked, and
+its first non-blank line, and the first line of each block branch that can open the render,
+read as a first line. A template comment over more than one line is judged whatever the
+template renders to. Findings print as
 <path>:<line>: <message> on stderr, then one line naming what is not a fix; block exits 1,
 report exits 0. A file the comment
 reader fails on is named on stderr while the other files are still judged, and blocks
@@ -213,16 +217,16 @@ done < <(checks_files)
 records="$CHECKS_TMP/records"
 adr_dir="$(setting comment_adr_dir)"
 [[ -n "$adr_dir" && "$adr_dir" != unset ]] || adr_dir=docs/adr
-adr_records() {
+repository_files() {
   local l
   if [[ "$CHECKS_MODE" == pre-push ]]; then
     while read -r _ l; do
-      git ls-tree -r -z --name-only "$l" -- ":(literal)$adr_dir" 2>/dev/null
+      git ls-tree -r -z --name-only "$l" -- "$@" 2>/dev/null
     done <"$CHECKS_TMP/push-ranges"
   elif [[ "$CHECKS_MODE" == worktree ]]; then
-    git ls-files -co --exclude-standard -z -- ":(literal)$adr_dir"
+    git ls-files -co --exclude-standard -z -- "$@"
   else
-    git ls-files -z -- ":(literal)$adr_dir"
+    git ls-files -z -- "$@"
   fi
 }
 record_files=()
@@ -234,7 +238,7 @@ while IFS= read -r -d '' f; do
   dir="$records/${f%/*}"
   [[ "$dir" == "$made" ]] || record_dirs+=("$dir")
   made="$dir"
-done < <(adr_records)
+done < <(repository_files ":(literal)$adr_dir")
 if ((${#record_dirs[@]})); then
   mkdir -p "${record_dirs[@]}"
   for f in "${record_files[@]}"; do
@@ -246,12 +250,78 @@ budget=()
 max_lines="$(setting class_c_max_lines)"
 [[ "$max_lines" =~ ^[0-9]+$ ]] && budget=(--class-c-max-lines "$max_lines")
 
+docs=()
+doc_scope="$(setting doc_scope)"
+[[ -z "$doc_scope" || "$doc_scope" == unset ]] || docs+=(--doc-scope "$doc_scope")
+doc_max_lines="$(setting doc_max_lines)"
+[[ "$doc_max_lines" =~ ^[0-9]+$ ]] && docs+=(--doc-max-lines "$doc_max_lines")
+
+write_context_file() {
+  [[ ! -e "$texts/$1" ]] || return 1
+  [[ "$1" != */* ]] || mkdir -p "$texts/${1%/*}"
+  checks_file_text "$1" >"$texts/$1" && return 0
+  rm -f "$texts/$1"
+  return 1
+}
+extended_configs() {
+  tr -d '\r\n' <"$texts/$1" |
+    grep -oE '"extends"[[:space:]]*:[[:space:]]*("[^"]*"|\[[^]]*\])' |
+    grep -oE '"\.\.?/[^"]*"' | tr -d '"'
+}
+write_configs() {
+  local config folder base found
+  while (($#)); do
+    config="$1"
+    shift
+    write_context_file "$config" || continue
+    folder=.
+    [[ "$config" != */* ]] || folder="${config%/*}"
+    while IFS= read -r base; do
+      while IFS= read -r -d '' found; do
+        case "$found" in
+          *"/${base##*/}" | *"/${base##*/}.json" | "${base##*/}" | "${base##*/}.json") set -- "$@" "$found" ;;
+          *) ;;
+        esac
+      done < <(repository_files ":(literal)$folder/$base" ":(literal)$folder/$base.json" 2>/dev/null)
+    done < <(extended_configs "$config")
+  done
+}
+write_doc_context() {
+  local f folder folders=$'\n/\n'
+  local -a configs=() modules=() packages=()
+  while IFS= read -r -d '' f; do
+    case "${f%.tmpl}" in
+      *.js | *.jsx | *.mjs | *.cjs) configs=(':(glob)**/tsconfig*.json' ':(glob)**/jsconfig*.json') ;;
+      *.ps1 | *.psm1) modules=(':(glob)**/*.psm1' ':(glob)**/*.psd1') ;;
+      *.go) packages=(':(glob)**/*.go') ;;
+      *) continue ;;
+    esac
+    folder="/$f"
+    while folder="${folder%/*}" && [[ -n "$folder" && "$folders" != *$'\n'"$folder/"$'\n'* ]]; do
+      folders+="$folder/"$'\n'
+    done
+  done <"$CHECKS_TMP/paths"
+  set -- ${configs[@]+"${configs[@]}"} ${modules[@]+"${modules[@]}"} ${packages[@]+"${packages[@]}"}
+  (($#)) || return 0
+  while IFS= read -r -d '' f; do
+    folder="/$f"
+    folder="${folder%/*}/"
+    [[ "$folders" == *$'\n'"$folder"$'\n'* ]] || continue
+    case "$f" in
+      *.json) write_configs "$f" ;;
+      *_test.go) ;;
+      *) write_context_file "$f" ;;
+    esac
+  done < <(repository_files "$@")
+}
+((${#docs[@]} == 0)) || write_doc_context
+
 checks_changed_lines --skip-reindent
 checks_diff -U0 --text --diff-filter=ACMR --src-prefix=a/ --dst-prefix=b/ --inter-hunk-context=0 >"$CHECKS_TMP/diff" 2>/dev/null ||
   : >"$CHECKS_TMP/diff"
 orphans=()
 [[ -n "$(checks_merge_heads)" ]] || orphans=(--orphans)
-python3 "$judge" ${orphans[@]+"${orphans[@]}"} --posture "$posture" --root "$texts" --records "$records" --adr-dir "$adr_dir" ${budget[@]+"${budget[@]}"} --ranges "$CHECKS_TMP/ranges" --diff "$CHECKS_TMP/diff" --allow "$CHECKS_TMP/comment_lint_allow" --keep-opening "$CHECKS_TMP/keep-opening" \
+python3 "$judge" ${orphans[@]+"${orphans[@]}"} --posture "$posture" --root "$texts" --records "$records" --adr-dir "$adr_dir" ${budget[@]+"${budget[@]}"} ${docs[@]+"${docs[@]}"} --ranges "$CHECKS_TMP/ranges" --diff "$CHECKS_TMP/diff" --allow "$CHECKS_TMP/comment_lint_allow" --keep-opening "$CHECKS_TMP/keep-opening" \
   <"$CHECKS_TMP/paths" >"$CHECKS_TMP/findings" 2>"$CHECKS_TMP/judge.err"
 rc=$?
 ((rc == 3)) && pygments_missing
@@ -266,6 +336,9 @@ if [[ -s "$CHECKS_TMP/findings" ]]; then
   unstated=""
   [[ "$posture" == none ]] || unstated=" that does not state the constraint"
   printf 'Not a fix: a link%s, a reworded comment, an ignore marker, or a comment_lint_allow or comment_lint_exclude entry.\n' "$unstated" >&2
+  if grep -qE '^[^:]*:[0-9]+: doc comment' "$CHECKS_TMP/findings"; then
+    printf 'Not a fix for a doc comment: making the code public or exported, an ordinary comment in its place, longer lines, or a higher doc_max_lines.\n' >&2
+  fi
 fi
 [[ "$level" == block ]] || exit 0
 if ((rc == 5)); then

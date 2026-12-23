@@ -129,27 +129,15 @@ export async function readActionsLock(root) {
   }
 }
 
-export async function repositoryWorkflowIndex(root) {
-  const directory = path.join(root, ".github", "workflows");
-  let entries;
-  try {
-    entries = await readdir(directory, { withFileTypes: true });
-  } catch (error) {
-    if (error.code === "ENOENT") {
-      return new Map();
-    }
-    throw error;
-  }
+async function indexFiles(root, entries, documentKey, parse) {
   const records = new Map();
-  for (const entry of entries
-    .filter((candidate) => /\.ya?ml$/i.test(candidate.name))
-    .sort((left, right) => left.name.localeCompare(right.name))) {
-    const file = `.github/workflows/${entry.name}`;
-    const absoluteFile = path.join(directory, entry.name);
+  for (const { entry, file } of entries.sort((left, right) =>
+    left.file.localeCompare(right.file),
+  )) {
     if (entry.isSymbolicLink()) {
       records.set(file, {
         file,
-        error: `${file} must be a regular file; workflow symlinks are forbidden`,
+        error: `${file} must be a regular file; ${documentKey} symlinks are forbidden`,
       });
       continue;
     }
@@ -158,11 +146,51 @@ export async function repositoryWorkflowIndex(root) {
     }
     let source;
     try {
-      source = await readFile(absoluteFile, "utf8");
-      records.set(file, { file, source, ...parseWorkflow(source, file) });
+      source = await readFile(path.join(root, file), "utf8");
+      records.set(file, { file, source, ...parse(source, file) });
     } catch (error) {
       records.set(file, { file, source, error: error.message });
     }
   }
   return records;
+}
+
+async function listDirectory(root, directory, options = {}) {
+  try {
+    const entries = await readdir(path.join(root, directory), { withFileTypes: true, ...options });
+    return entries.map((entry) => ({
+      entry,
+      file: path.relative(root, path.join(entry.parentPath, entry.name)).split(path.sep).join("/"),
+    }));
+  } catch (error) {
+    if (error.code === "ENOENT") {
+      return [];
+    }
+    throw error;
+  }
+}
+
+export async function repositoryWorkflowIndex(root) {
+  const entries = await listDirectory(root, ".github/workflows");
+  return indexFiles(
+    root,
+    entries.filter(({ entry }) => /\.ya?ml$/i.test(entry.name)),
+    "workflow",
+    parseWorkflow,
+  );
+}
+
+/** The repository's own `action.yml` files. A linked folder would hide one, so every symlink is an error. */
+export async function repositoryActionIndex(root) {
+  const entries = await listDirectory(root, ".github/actions", { recursive: true });
+  return indexFiles(
+    root,
+    entries.filter(
+      ({ entry, file }) =>
+        !file.includes("/node_modules/") &&
+        (entry.isSymbolicLink() || /^action\.ya?ml$/u.test(entry.name)),
+    ),
+    "action",
+    (source, file) => ({ action: parseYamlMapping(source, file, "action").value }),
+  );
 }

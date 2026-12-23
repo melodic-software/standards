@@ -5,11 +5,12 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LIB="$HERE"
 [[ -f "$LIB/yaml-subset.awk" ]] || LIB="$HERE/../lib"
 PARSER="$LIB/yaml-subset.awk"
-KEYS=(comment_posture comment_keep_list comment_edit_scope encode_constraints_unattended class_c_max_lines apply_local_renames comment_lint comment_adr_dir)
-TEAM_ONLY_KEYS=" comment_lint comment_adr_dir "
+KEYS=(comment_posture comment_keep_list comment_edit_scope encode_constraints_unattended class_c_max_lines apply_local_renames comment_lint comment_adr_dir doc_scope doc_max_lines)
+TEAM_ONLY_KEYS=" comment_lint comment_adr_dir doc_scope doc_max_lines "
 LIST_KEYS=" comment_lint_allow comment_lint_exclude comment_lint_keep_opening "
-POLICY_KEYS=" comment_posture comment_keep_list class_c_max_lines comment_lint comment_adr_dir comment_lint_allow comment_lint_exclude comment_lint_keep_opening "
-TIGHTEN_KEYS=" comment_lint comment_posture "
+POLICY_KEYS=" comment_posture comment_keep_list class_c_max_lines comment_lint comment_adr_dir doc_scope doc_max_lines comment_lint_allow comment_lint_exclude comment_lint_keep_opening "
+REQUIRED_KEYS=" comment_lint comment_posture "
+TIGHTEN_KEYS="${REQUIRED_KEYS}doc_scope doc_max_lines "
 ORG_FILE=comment-policy.org.yaml
 SHIPPED_ORG="melodic-software/standards:components/comment-policy/$ORG_FILE"
 SHIPPED_ORG_PATH="${HERE%/*/*}/comment-policy/$ORG_FILE"
@@ -28,24 +29,25 @@ by key. <home> is the bound convention home (reference/config.md), docs/conventi
 when none is bound or it was declined.
 
 The comment policy keys (comment_posture, comment_keep_list, class_c_max_lines,
-comment_lint, comment_adr_dir, comment_lint_allow, comment_lint_exclude and
-comment_lint_keep_opening) are read from <home>/comment-policy.yaml and its personal
+comment_lint, comment_adr_dir, doc_scope, doc_max_lines, comment_lint_allow,
+comment_lint_exclude and comment_lint_keep_opening) are read from <home>/comment-policy.yaml and its personal
 override <home>/comment-policy.local.yaml. When a layer's comment-policy file does not
 set a policy key, that layer's code-tidying file is read for it instead, and each
 code-tidying file that sets a policy key is named on stderr with the keys to move.
-comment_lint, comment_adr_dir and the three lists are read from the team layer only;
+comment_lint, comment_adr_dir, doc_scope, doc_max_lines and the three lists are read from the team layer only;
 code-tidying.local.yaml is named with any of them it sets as keys to delete.
 
 <home>/comment-policy.org.yaml is the org baseline, below the team layer, written by
 a sync and never edited in place; only policy keys are read from it. A list holds
 the org items, then the team items, each item once. The team layer may tighten
-comment_lint (off < report < block) and comment_posture (explanatory < necessary <
-none) from the org value, never loosen it: a looser team value is named on stderr
-and the org value stands. For the other policy keys the team value wins.
-A repository without that file whose <home>/source-control.yaml sets
+comment_lint (off < report < block), comment_posture (explanatory < necessary < none),
+doc_scope (all < public < none) and doc_max_lines (a lower number) from the org value,
+never loosen it: a looser team value is named on stderr and the org value stands. For the other policy keys the team value wins.
+A repository whose <home>/source-control.yaml sets
 standards_repository: melodic-software/standards takes the baseline that repository
 ships beside this script, components/comment-policy/comment-policy.org.yaml, as its org
-layer, named as <file> in the output.
+layer, named as <file> in the output. Its own <home>/comment-policy.org.yaml is then not
+read, and one that differs from the shipped baseline is named on stderr.
 The other keys are read from <home>/code-tidying.yaml and
 <home>/code-tidying.local.yaml.
 
@@ -124,7 +126,8 @@ valid() {
     comment_lint:off | comment_lint:report | comment_lint:block) return 0 ;;
     encode_constraints_unattended:true | encode_constraints_unattended:false) return 0 ;;
     apply_local_renames:true | apply_local_renames:false) return 0 ;;
-    class_c_max_lines:*) [[ "$2" =~ ^[0-9]+$ ]] && (($2 >= 1 && $2 <= 40)) ;;
+    doc_scope:all | doc_scope:public | doc_scope:none) return 0 ;;
+    class_c_max_lines:* | doc_max_lines:*) [[ "$2" =~ ^[0-9]+$ ]] && (($2 >= 1 && $2 <= 40)) ;;
     comment_keep_list:default) return 0 ;;
     comment_keep_list:/* | comment_keep_list:..) return 1 ;;
     comment_keep_list:../* | comment_keep_list:*/.. | comment_keep_list:*/../*) return 1 ;;
@@ -307,9 +310,10 @@ read_layer() {
 }
 
 OPT_IN="$conventions/$OPT_IN_FILE"
-if [[ ! -f "$root/$ORG" && -f "$root/$OPT_IN" ]] && LC_ALL=C grep -qiE "$OPT_IN_RE" "$root/$OPT_IN"; then
+if [[ -f "$root/$OPT_IN" ]] && LC_ALL=C grep -qiE "$OPT_IN_RE" "$root/$OPT_IN"; then
+  own_org="$ORG"
   ORG="$SHIPPED_ORG"
-  for key in $TIGHTEN_KEYS; do
+  for key in $REQUIRED_KEYS; do
     read_layer "$ORG" "$key"
     if [[ -z "$val" ]]; then
       printf 'comment-settings: %s is missing, unreadable, does not parse or sets no valid %s, and %s takes the comment policy from it, so no setting was read. Fix: restore components/comment-policy from melodic-software/standards beside the components/lefthook that holds this script. Not a fix: removing standards_repository, or adding a local %s.\n' \
@@ -317,6 +321,11 @@ if [[ ! -f "$root/$ORG" && -f "$root/$OPT_IN" ]] && LC_ALL=C grep -qiE "$OPT_IN_
       exit 3
     fi
   done
+  if [[ -z "$list_key" && -f "$root/$own_org" ]] &&
+    ! cmp -s <(tr -d '\r' <"$root/$own_org") <(tr -d '\r' <"$SHIPPED_ORG_PATH"); then
+    printf "comment-settings: %s is not read, since %s takes the organization policy from melodic-software/standards. Fix: move this repository's own entries to %s and delete %s\n" \
+      "$own_org" "$OPT_IN" "$POLICY" "$own_org" >&2
+  fi
 fi
 
 if [[ -n "$list_key" ]]; then
@@ -342,14 +351,18 @@ warn_moved "$PERSONAL" "$POLICY_PERSONAL"
 
 rank() {
   case "$1" in
-    off | explanatory | strict | balanced | conservative) return 0 ;;
-    report | auto | necessary | aggressive) return 1 ;;
+    off | explanatory | strict | balanced | conservative | all) return 0 ;;
+    report | auto | necessary | aggressive | public) return 1 ;;
     *) return 2 ;;
   esac
 }
 
 looser() {
   local a
+  if [[ "$1" =~ ^[0-9]+$ ]]; then
+    (($1 > $2))
+    return
+  fi
   rank "$1"
   a=$?
   rank "$2"

@@ -7,7 +7,7 @@ message: >-
   `typeof value === "boolean" && value` for `=== true` and
   `typeof value === "boolean" && !value` for `=== false`, and negate that whole test for `!==`.
   Not a fix: an `ast-grep-ignore` comment.
-note: Paired with Biome style/noNegationElse, Ruff E712, Go S1002, and .NET review guidance (IDE0100).
+note: The same rule is Ruff E712 in Python, staticcheck S1002 in Go, and IDE0100 in .NET review.
 rule:
   any:
     - pattern: $EXPR === false
@@ -28,7 +28,7 @@ message: >-
   `typeof value === "boolean" && value` for `=== true` and
   `typeof value === "boolean" && !value` for `=== false`, and negate that whole test for `!==`.
   Not a fix: an `ast-grep-ignore` comment.
-note: Paired with Biome style/noNegationElse, Ruff E712, Go S1002, and .NET review guidance (IDE0100).
+note: The same rule is Ruff E712 in Python, staticcheck S1002 in Go, and IDE0100 in .NET review.
 rule:
   any:
     - pattern: $EXPR === false
@@ -49,7 +49,7 @@ message: >-
   `typeof value === "boolean" && value` for `=== true` and
   `typeof value === "boolean" && !value` for `=== false`, and negate that whole test for `!==`.
   Not a fix: an `ast-grep-ignore` comment.
-note: Paired with Biome style/noNegationElse, Ruff E712, Go S1002, and .NET review guidance (IDE0100).
+note: The same rule is Ruff E712 in Python, staticcheck S1002 in Go, and IDE0100 in .NET review.
 rule:
   any:
     - pattern: $EXPR === false

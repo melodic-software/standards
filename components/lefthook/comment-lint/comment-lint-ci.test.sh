@@ -68,6 +68,7 @@ out="$(run_gate "$clone")"
 check 'a planted comment fails the change' '1' "$?"
 check 'the finding names the file, the line and the fix' '1' \
   "$(grep -c '^src/app.py:2: comment outside the necessary posture: delete it' <<<"$out")"
+check 'the run leaves the folder it removes' '0' "$(grep -c 'getcwd' <<<"$out")"
 check 'the worktree is removed' '1' "$(git -C "$clone" worktree list | wc -l | tr -d ' ')"
 check 'the clone'"'"'s own checkout is untouched' 'feature' "$(git -C "$clone" branch --show-current)"
 
@@ -102,7 +103,7 @@ mkdir "$flat"
 cp "$HERE/comment-lint.sh" "$HERE/comment-lint-ci.sh" "$PLUGIN/lib/check-lib.sh" \
   "$PLUGIN/lib/missing-tool.sh" \
   "$PLUGIN/lib/yaml-subset.awk" "$HERE/comment-lint.py" "$HERE/comment-census.py" "$HERE/shell_comments.py" \
-  "$HERE/comment_regions.py" "$HERE/comment-settings.sh" "$HERE/code-extensions.txt" "$HERE/code-shebang.ere" \
+  "$HERE/comment_regions.py" "$HERE/doc_comments.py" "$HERE/comment-settings.sh" "$HERE/code-extensions.txt" "$HERE/code-shebang.ere" \
   "$HERE/generated-marker.ere" "$HERE/resolve-convention-home.sh" "$flat/"
 run_gate "$clone" "$flat/comment-lint-ci.sh" >/dev/null
 check 'a flat copy beside the installed hook assets runs the same lint' '1' "$?"
@@ -212,6 +213,19 @@ commit_all "$clone" 'the opt-in removed'
 out="$(run_gate "$clone")"
 check 'a branch cannot remove the opt-in its base has' '1|1' \
   "$?|$(grep -c '^src/app.py:2: comment outside' <<<"$out")"
+
+weaker="$(opted_clone opted-weaker melodic-software/standards)"
+printf 'comment_lint: off\n' >"$TMP/origin.opted-weaker/$ORG"
+commit_all "$TMP/origin.opted-weaker" 'the base holds a weaker org file of its own'
+git -C "$weaker" fetch -q origin
+git -C "$weaker" checkout -q -f -B feature origin/main
+planted >>"$weaker/src/app.py"
+commit_all "$weaker" planted
+out="$(run_gate "$weaker")"
+check 'a weaker org file already in the base does not lower the shipped level' '1|1' \
+  "$?|$(grep -c "^comment-settings: $ORG is not read" <<<"$out")"
+check '--level prints the shipped level over a weaker org file in the base' 'block' \
+  "$(cd "$weaker" && bash "$SUT" --level HEAD origin/main 2>/dev/null)"
 
 mkdir -p "$TMP/partial/components"
 cp -R "$PLUGIN" "$TMP/partial/components/lefthook"

@@ -32,7 +32,7 @@ jobs:
     if: ${{ inputs.run-shell }}
     permissions:
       contents: read
-    runs-on: ubuntu-24.04-arm
+    runs-on: ${{ vars.RUNNER_ROLE_BUILD || 'ubuntu-24.04' }}
     timeout-minutes: 10
     steps:
       - name: Check out
@@ -49,7 +49,7 @@ jobs:
     if: ${{ inputs.run-lefthook || inputs.run-python || inputs.run-dotnet || inputs.run-go }}
     permissions:
       contents: read
-    runs-on: ubuntu-24.04-arm
+    runs-on: ${{ vars.RUNNER_ROLE_BUILD || 'ubuntu-24.04' }}
     timeout-minutes: 20
     env:
       DOTNET_INSTALL_DIR: ~/.dotnet
@@ -98,11 +98,6 @@ jobs:
           - name: Run Lefthook contract lane
             if: ${{ !cancelled() && inputs.run-lefthook }}
             run: node .github/capabilities/ci-tools/run-policies.ts lefthook
-          - name: Lint and format-check Python
-            if: ${{ !cancelled() && inputs.run-python }}
-            uses: melodic-software/ci-workflows/.github/actions/ruff@main
-            with:
-              config: ruff.toml
           - name: Run Python contract lane
             if: ${{ !cancelled() && inputs.run-python }}
             env:

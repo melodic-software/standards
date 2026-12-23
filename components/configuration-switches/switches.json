@@ -33,26 +33,6 @@
       "description": "Organization fail-closed pay-per-token API key opt-in ($0 default spend); unset blocks metered API keys across all providers and keeps subscription/OAuth-only execution."
     },
     {
-      "name": "LOCAL_CODEX_RUNNER_ENABLED",
-      "scope": "repository",
-      "kind": "capability-opt-in",
-      "polarity": "enabled",
-      "failClosed": true,
-      "unsetState": "disabled",
-      "activationValue": "true",
-      "description": "Enables routing Codex legs to a self-hosted melodic-codex-ubuntu-24.04-x64 runner for subscription execution."
-    },
-    {
-      "name": "LOCAL_GEMINI_RUNNER_ENABLED",
-      "scope": "repository",
-      "kind": "capability-opt-in",
-      "polarity": "enabled",
-      "failClosed": true,
-      "unsetState": "disabled",
-      "activationValue": "true",
-      "description": "Enables routing Gemini legs to a self-hosted melodic-gemini-ubuntu-24.04-x64 runner for subscription execution."
-    },
-    {
       "name": "PR_REVIEW_DISABLED",
       "scope": "repository",
       "overrideScopes": ["organization"],
@@ -95,17 +75,6 @@
       "unsetState": "enabled",
       "activationValue": "true",
       "description": "Circuit breaker disabling the OpenAI provider across automation runs; unset keeps OpenAI enabled."
-    },
-    {
-      "name": "GOOGLE_PROVIDER_DISABLED",
-      "scope": "organization",
-      "overrideScopes": ["repository"],
-      "kind": "circuit-breaker",
-      "polarity": "disabled",
-      "failClosed": false,
-      "unsetState": "enabled",
-      "activationValue": "true",
-      "description": "Circuit breaker disabling the Google provider across automation runs; unset keeps Google enabled."
     }
   ]
 }
