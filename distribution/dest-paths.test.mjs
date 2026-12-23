@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+
+import { parse as parseYaml } from "yaml";
 
 import {
   buildDestPathsIndex,
@@ -50,4 +54,43 @@ test("malformed dest-paths.json fails closed", async () => {
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+const readRepoYaml = (file) => parseYaml(readFileSync(path.join(ROOT, file), "utf8"));
+const fleetWorkflow = readRepoYaml(".github/workflows/pr-automerge-dependabot-fleet.yml");
+
+async function selectRepositories(input) {
+  const directory = await mkdtemp(path.join(tmpdir(), "dependabot-fleet-"));
+  try {
+    const output = path.join(directory, "output");
+    const step = fleetWorkflow.jobs["select-repositories"].steps.find(({ id }) => id === "select");
+    const { status, stderr } = spawnSync("bash", ["-c", step.run], {
+      cwd: ROOT,
+      encoding: "utf8",
+      env: { ...process.env, GITHUB_OUTPUT: output, INPUT_REPOSITORIES: input },
+    });
+    assert.equal(status, 0, stderr);
+    return readFileSync(output, "utf8")
+      .trim()
+      .replace(/^repositories=/u, "");
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}
+
+test("the Dependabot fleet run covers exactly the targets that manage the auto-merge caller", async () => {
+  const { targets } = readRepoYaml("distribution/sync-manifest.yml");
+  const expected = Object.entries(targets)
+    .filter(([, { managed }]) => managed.some((name) => name.startsWith("dependabot-automerge-")))
+    .map(([target]) => target);
+
+  assert.ok(expected.length > 0);
+  assert.deepEqual((await selectRepositories("")).split(",").sort(), expected.sort());
+  assert.equal(await selectRepositories("melodic-software/one"), "melodic-software/one");
+});
+
+test("a scheduled Dependabot fleet run only reports", () => {
+  const { with: inputs } = fleetWorkflow.jobs["pr-automerge-dependabot-fleet"];
+  assert.match(inputs["dry-run"], /github\.event_name == 'schedule' \|\| inputs\.dry-run/u);
+  assert.equal(fleetWorkflow.on.workflow_dispatch.inputs["dry-run"].default, true);
 });
