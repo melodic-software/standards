@@ -196,6 +196,7 @@ def scc_available() -> bool:
     return shutil.which("scc") is not None
 
 
+@functools.cache
 def is_comment_token(tok) -> bool:
     """True for pygments tokens the census counts as comment burden.
 

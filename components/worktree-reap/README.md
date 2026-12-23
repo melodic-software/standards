@@ -22,8 +22,31 @@ Neutral environment variables take precedence, with fallback to legacy
 - `WORKTREE_HELD_RELEASE_DAYS` (fallback `CLAUDE_PLUGIN_OPTION_WORKTREE_HELD_RELEASE_DAYS`, defaults to `WORKTREE_STALE_DAYS`)
 - `WORKTREE_RECOVERY_MAX_ARCHIVE_MIB` (fallback `CLAUDE_PLUGIN_OPTION_WORKTREE_RECOVERY_MAX_ARCHIVE_MIB`, default `1024`)
 - `WORKTREE_RECOVERY_MIN_FREE_PERCENT` (fallback `CLAUDE_PLUGIN_OPTION_WORKTREE_RECOVERY_MIN_FREE_PERCENT`, default `10`)
+- `WORKTREE_ARCHIVED_REGENERABLE` (default empty): names of ignored folders, separated by spaces, that do not hold a worktree but still go into its archive
+- `WORKTREE_REAP_EXTENSION` (default empty): the [extension script](#extension-script)
 
 Idle window is configured via CLI flag `--idle-minutes N` (default `120`).
+
+## Extension script
+
+`WORKTREE_REAP_EXTENSION` names one bash script that adds behavior this component does not
+own. The reaper calls it with one of these argument lists:
+
+- `check <worktree>`, once every other check allows the removal. Exit 0 allows it, and
+  standard output becomes a note in the dry run. Exit 1 with `<reason><TAB><detail>` on standard
+  output keeps the worktree. Any other exit status keeps it too, as `extension-failed`.
+- `removed <worktree> <removed|husk>`, after a removal. `husk` means that the folder is still there.
+- `finish [--dry-run] <root>...`, once at the end. A failure makes the run fail.
+
+The script can keep a worktree, but it cannot get one removed that the reaper keeps. When the
+variable names no file, the reaper exits 2 and removes nothing.
+
+## Copies
+
+The source-control plugin in
+[claude-code-plugins](https://github.com/melodic-software/claude-code-plugins) ships copies of
+these files, so change them here. Behavior that only the plugin needs belongs in its own
+extension script. Every script finds its helpers relative to its own folder.
 
 ## Self-contained layout
 

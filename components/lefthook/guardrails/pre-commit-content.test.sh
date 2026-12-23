@@ -897,5 +897,47 @@ expect "without gitleaks: GUARDRAILS_BUILTIN_EXEMPTIONS=off scans the exempt fil
 expect "an unknown GUARDRAILS_BUILTIN_EXEMPTIONS value scans the exempt files" "$want" "$(GUARDRAILS_BUILTIN_EXEMPTIONS=OFF check "$REPO")"
 expect "an empty GUARDRAILS_BUILTIN_EXEMPTIONS value scans the exempt files" "$want" "$(GUARDRAILS_BUILTIN_EXEMPTIONS='' check "$REPO")"
 
+COPY="$WORK/plugin"
+mkdir -p "$COPY"/{git-hooks,hooks,lib/git-hooks/shared,lib/secret-detection,lib/path-detection}
+cp "$HERE"/{pre-commit-content,pre-push-content,content-scan,gitleaks-scan}.sh "$HERE/gitleaks-content.toml" "$COPY/git-hooks"
+cp "$HERE"/hook-{json,stdin,git,path}.sh "$COPY/hooks"
+cp "$HERE/secret-patterns.sh" "$COPY/lib/secret-detection"
+cp "$HERE/hardcoded-path-patterns.sh" "$PLUGIN/../path-detection/machine-path-patterns.sh" "$COPY/lib/path-detection"
+cp "$PLUGIN"/lib/{check-lib,missing-tool}.sh "$COPY/lib/git-hooks/shared"
+cat >"$COPY/lib/git-hooks/check-lib.sh" <<'EOF'
+lib="${lib%/*}/shared/check-lib.sh"
+. "$lib" || exit 1
+printf 'wrapper of %s\n' "${0##*/}" >&2
+EOF
+new_repo
+printf 'token=%s\nsee %s here\n' "$FAKE_GHP" "$FAKE_LINUX" >"$REPO/notes.md"
+git -C "$REPO" add notes.md
+want="1|wrapper of pre-commit-content.sh
+notes.md:1: secret or credential pattern: GitHub PAT
+notes.md:2: machine-specific path (Linux user path detected)
+$HINT"
+expect "the plugin folder layout: each file finds its siblings, and check-lib.sh can be a wrapper" "$want" \
+  "$(CHECK="$COPY/git-hooks/pre-commit-content.sh" check "$REPO")"
+expect "the plugin folder layout without gitleaks finds the same" "$want" \
+  "$(CHECK="$COPY/git-hooks/pre-commit-content.sh" check_without_gitleaks "$REPO")"
+expect "the plugin folder layout: the pre-push scan loads through the wrapper" "0|wrapper of pre-push-content.sh" \
+  "$(CHECK="$COPY/git-hooks/pre-push-content.sh" check "$REPO" </dev/null)"
+
+# shellcheck source=hook-json.sh
+source "$HERE/hook-json.sh"
+content_fields() {
+  local rc=0 body
+  hook::_fast_fields "$1" .tool_name .tool_input.content || rc=$?
+  hook::jq_fields "$1" .tool_name .tool_input.content || return
+  body="${HOOK_JQ_FIELDS[1]//$'\n'/}"
+  printf '%s|%s|%s' "$rc" "${HOOK_JQ_FIELDS[0]}" "${#body}"
+}
+write_event() { printf '{"tool_name":"Write","tool_input":{"content":"%s"}}' "$1"; }
+printf -v LONG_TEXT '%*s' 5000 ''
+printf -v ESCAPES '\\n%.0s' {1..33}
+expect "hook-json: a short event is read without jq" "0|Write|1" "$(content_fields "$(write_event "${ESCAPES:2}x")")"
+expect "hook-json: an event over 4096 characters is left to jq" "2|Write|5000" "$(content_fields "$(write_event "$LONG_TEXT")")"
+expect "hook-json: a value with more than 32 escapes is left to jq" "2|Write|1" "$(content_fields "$(write_event "${ESCAPES}x")")"
+
 echo "pre-commit-content: $PASS passed, $FAIL failed"
 ((FAIL == 0))
