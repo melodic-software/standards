@@ -132,6 +132,7 @@ GO_MEMBER = re.compile(r"^\s+[A-Z]")
 GO_HIDDEN_TYPE = re.compile(r"func\s+\((?:\w+\s+)?\*?[a-z_]\w*[)\[]|\s*type\s+[a-z_]")
 GO_PACKAGE = re.compile(r"package\s+(\w+)")
 GO_COMMENT = re.compile(r"\s*(//[^\n]*|/\*.*?\*/)", re.DOTALL)
+GO_INTERNAL_FOLDER = re.compile(r"(?:^|/)internal/")
 
 CLI_LIBRARIES = {"click", "typer", "rich_click", "asyncclick", "cyclopts"}
 CLI_DECORATORS = {"command", "group", "callback", "default"}
@@ -708,17 +709,20 @@ def _ps_exports(text: str, keyword: str) -> list[list[str]]:
 def _go(file: DocFile) -> list[_Block]:
     blocks = []
     runs = {run[0]: run for run in file.run_of.values()}
+    package, _ = _go_package_doc("\n".join(file.source), file)
     for start in sorted(runs):
         run = runs[start]
         if file.lines[start].code or run[-1] >= len(file.source):
             continue
         member = file.source[run[-1]]
         owner = _go_owner(run, file.source)
-        why = _test_reason(file.path)
+        why = _test_reason(file.path) or _go_internal_reason(file.path)
         if GO_PACKAGE.match(member):
             why = why or _go_kept_package_doc(file)
         elif owner is None:
             continue
+        elif package == "main":
+            why = why or "no repository can import package main"
         blocks.append(
             _Block(
                 run,
@@ -728,6 +732,12 @@ def _go(file: DocFile) -> list[_Block]:
             )
         )
     return blocks
+
+
+def _go_internal_reason(path: str) -> str:
+    if GO_INTERNAL_FOLDER.search(path):
+        return "no other repository can import a package under internal/"
+    return ""
 
 
 def _go_owner(run: list[int], source: list[str]) -> str | None:

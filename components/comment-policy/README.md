@@ -5,6 +5,8 @@ The org comment policy, as one file:
 It holds what every repository shares: `comment_posture: necessary`,
 `comment_lint: block`, the [doc-comment rule](#doc-comments), and the `comment_lint_allow` patterns for markers that
 more than one repository uses, each with its reader's link.
+Which comments `necessary` keeps, and what replaces the others, is the
+[comment rule](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/comment-keep-list/README.md).
 
 ## What reads it
 
@@ -60,7 +62,7 @@ A file that sets neither key keeps every doc comment.
 | JavaScript, TypeScript | JSDoc on an export, or on a member of one that is not private |
 | Python | A docstring on a name with no leading underscore, in public classes and modules; `__all__` decides when the module sets it |
 | PowerShell | Comment-based help on a function that `Export-ModuleMember` or the manifest's `FunctionsToExport` names, or on any function of a `.psm1` file when neither is set |
-| Go | Docs on an exported name of an exported type, and one package doc per package: the one in `doc.go`, else in the first file by name |
+| Go | Docs on an exported name of an exported type, and one package doc per package: the one in `doc.go`, else in the first file by name. Nothing in a package under [`internal/`](https://pkg.go.dev/cmd/go#hdr-Internal_packages), and only the package doc in [`package main`](https://go.dev/ref/spec#Program_execution) |
 
 Code in a test file, or in a folder named `test`, `tests`, `__tests__` or `<name>Tests`, has no readers outside the repository, so its doc
 comments do not stay. In another language, the lint cannot tell what is public, so only

@@ -573,6 +573,26 @@ class GoDocs(DocCase):
             ],
         )
 
+    def test_docs_no_other_repository_can_import_fail(self):
+        exported = "package {}\n\n// A is.\nfunc A() {{}}\n"
+        field = "package a\n\ntype A struct {\n\t// B is.\n\tB int\n}\n"
+        for path, text, expected in (
+            ("internal/a/a.go", exported.format("a"), [3]),
+            ("cmd/tool/internal/a.go", exported.format("a"), [3]),
+            ("internal/a/a.go", field, [4]),
+            ("internal/a/doc.go", "// Package a is.\npackage a\n", [1]),
+            ("cmd/tool/main.go", exported.format("main"), [3]),
+            ("cmd/tool/main.go", "// Tool does.\npackage main\n", []),
+            ("internals/a/a.go", exported.format("a"), []),
+            ("a/internal.go", exported.format("a"), []),
+        ):
+            with self.subTest(path=path, text=text):
+                self.assertEqual(flagged(path, text), expected)
+
+    def test_a_cited_source_on_an_internal_name_passes(self):
+        text = "package a\n\n// See https://example.com/limit\nfunc A() {}\n"
+        self.assertEqual(flagged("internal/a/a.go", text), [])
+
     def test_test_functions_are_no_exported_docs(self):
         for name in ("TestA", "BenchmarkA", "FuzzA", "ExampleA"):
             text = f"package a\n\n// {name} is.\nfunc {name}() {{}}\n"

@@ -66,13 +66,13 @@ Exit: 0 judged; 2 usage; 3 pygments is not importable; 4 grep -E rejected an all
 
 MESSAGES = {
     "necessary": (
-        "comment outside the necessary posture: delete it, move the reason into the code or the "
-        "commit message, or state the outside constraint with its link in at most {max_lines} "
-        "comment lines; /code-tidying:remove-comments fixes it"
+        "comment outside the necessary posture: delete it and hold its rule in a name, a type or "
+        "a test, or cite the outside source that forces this code in at most {max_lines} comment "
+        "lines; /code-tidying:remove-comments fixes it"
     ),
     "none": (
-        "comment outside the none posture: delete it, or move the reason into the code or the "
-        "commit message; /code-tidying:remove-comments fixes it"
+        "comment outside the none posture: delete it and hold its rule in a name, a type or a "
+        "test; /code-tidying:remove-comments fixes it"
     ),
 }
 
