@@ -97,7 +97,7 @@ node components/github-actions-conventions/naming-lint.mjs --root . --mode enfor
 | `--root` | current directory | Repository to check |
 | `--mode` | `advisory` | `advisory` warns and exits 0; `enforcing` exits 1 on errors |
 | `--format` | `github` if `GITHUB_ACTIONS=true`, else `text` | `github` annotations, `text`, or `json` (`{ mode, ok, findings }`) |
-| `--repository` | `$GITHUB_REPOSITORY` | `owner/name` for repo-scoped exemptions |
+| `--repository` | `$GITHUB_REPOSITORY`, else the `origin` remote of `--root` | `owner/name` for repo-scoped exemptions |
 | `--vocabulary` | bundled `vocabulary.json` | Vocabulary path |
 | `--config` | `.github/naming-lint.json` (if present) | Repository config declaring `advisoryJobs` |
 
