@@ -385,9 +385,24 @@ check 'a team value looser than the shipped baseline is named and the baseline s
 cp "$repo/$POLICY" "$synced/$POLICY"
 check "the team file's lists join the shipped baseline as they join a synced copy" \
   "$(bash "$SUT" --list comment_lint_exclude "$synced")" "$(bash "$SUT" --list comment_lint_exclude "$repo")"
-printf 'comment_lint: report\n' >"$repo/$ORG"
-check "a repository's own org file wins over the shipped baseline" \
-  "comment_lint${TAB}report${TAB}$ORG" "$(lines_for "$repo" comment_lint)"
+cp "$synced/$ORG" "$repo/$ORG"
+rm "$repo/$POLICY"
+check 'an org file equal to the shipped baseline prints no warning' '' "$(stderr_for "$repo")"
+sed 's/$/\r/' "$synced/$ORG" >"$repo/$ORG"
+check 'an org file that differs from the shipped baseline in line endings only prints no warning' '' "$(stderr_for "$repo")"
+printf 'comment_lint: report\ncomment_lint_allow:\n  - "^stray"\n' >"$repo/$ORG"
+check "a repository that names standards does not read its own org file's level" \
+  "comment_lint${TAB}block${TAB}$SHIPPED" "$(lines_for "$repo" comment_lint)"
+check "a repository that names standards does not read its own org file's lists" \
+  "$(bash "$SUT" --list comment_lint_allow "$synced")" "$(bash "$SUT" --list comment_lint_allow "$repo")"
+unread="comment-settings: $ORG is not read, since $OPT_IN takes the organization policy from melodic-software/standards. Fix: move this repository's own entries to $POLICY and delete $ORG"
+check 'an org file that is not read is named with the fix' "$unread" "$(stderr_for "$repo")"
+check '--lint names an org file that is not read' "$unread" "$(stderr_for --lint "$repo")"
+printf 'comment_posture: none\ncomment_lint_allow:\n  - "^own"\n' >"$repo/$POLICY"
+check "the repository's own policy file still tightens the shipped baseline" \
+  "comment_posture${TAB}none${TAB}$POLICY" "$(lines_for "$repo" comment_posture)"
+check "the repository's own policy file still adds to the shipped lists" \
+  "$(bash "$SUT" --list comment_lint_allow "$synced")"$'\n^own' "$(bash "$SUT" --list comment_lint_allow "$repo")"
 
 for line in 'standards_repository: acme/standards' 'standards_repository: melodic-software/standards-fork' \
   '# standards_repository: melodic-software/standards' 'other:

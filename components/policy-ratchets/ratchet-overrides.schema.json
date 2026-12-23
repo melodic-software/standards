@@ -34,6 +34,7 @@
     "requireShaPins": { "$ref": "#/$defs/ratchetToggle" },
     "requireShaPinsStrict": { "type": "boolean" },
     "banLegacyGithubJs": { "$ref": "#/$defs/ratchetToggle" },
+    "noSuppressionGrowth": { "$ref": "#/$defs/ratchetToggle" },
     "contextBudgetsKb": {
       "type": "object",
       "additionalProperties": { "type": "integer", "minimum": 1, "maximum": 512 }

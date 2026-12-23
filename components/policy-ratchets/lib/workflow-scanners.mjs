@@ -93,7 +93,7 @@ function isWorkflowFile(filePath) {
   return WORKFLOW_FILE_RE.test(filePath);
 }
 
-function isWorkflowOrAction(filePath) {
+export function isWorkflowOrAction(filePath) {
   return WORKFLOW_FILE_RE.test(filePath) || ACTION_FILE_RE.test(filePath);
 }
 
