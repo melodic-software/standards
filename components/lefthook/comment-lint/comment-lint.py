@@ -166,6 +166,10 @@ CODE_WAIVER = re.compile(
 WARNING_RESTORE = re.compile(r"#\s*pragma\s+warning\s+restore\b")
 
 
+class PatternError(ValueError):
+    pass
+
+
 def _census():
     here = Path(__file__).resolve().parent
     for candidate in (
@@ -416,8 +420,19 @@ def _file_layout(path: str, text: str, lexer, options: LintOptions) -> _FileLayo
     for n in shebangs:
         lines[n].shebang = lines[n].comment.startswith("#!")
     regions = _pair_regions(lines)
+    _DOCS.mark(lexer.name, source, lines)
     run_of = _runs(lines)
-    file = _DOCS.DocFile(path, lexer.name, tokens, source, lines, run_of, options.tree)
+    file = _DOCS.DocFile(
+        path=path,
+        language=lexer.name,
+        tokens=tokens,
+        source=source,
+        lines=lines,
+        run_of=run_of,
+        tree=options.tree,
+        license=LICENSE,
+        directive=DIRECTIVE,
+    )
     return _FileLayout(
         path=path,
         lexer_name=lexer.name,
@@ -599,7 +614,7 @@ def _allowed(texts: list[str], allow: list[str] | tuple[str, ...]) -> set[int]:
         args, input="\n".join(texts) + "\n", capture_output=True, text=True, check=False
     )
     if proc.returncode > 1:
-        raise ValueError(
+        raise PatternError(
             proc.stderr.strip() or "grep -E exited " + str(proc.returncode)
         )
     return {int(row.split(":", 1)[0]) - 1 for row in proc.stdout.splitlines() if row}
@@ -938,7 +953,7 @@ def main(argv: list[str]) -> int:
                     tree=args.root,
                 ),
             )
-        except ValueError as err:
+        except PatternError as err:
             print(
                 f"comment-lint: grep -E rejected a comment_lint_allow pattern: {err}",
                 file=sys.stderr,

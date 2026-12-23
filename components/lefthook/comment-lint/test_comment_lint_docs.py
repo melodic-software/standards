@@ -98,10 +98,35 @@ class CSharpDocs(DocCase):
             ],
         )
 
+    def test_prose_in_angle_brackets_counts(self):
+        text = "/// <note a whole line of prose>\n" * 6 + "public class A { }\n"
+        self.assertEqual(flagged("A.cs", text), [1])
+        tags = '/// <see cref="A.B(int, string)"/>\n' * 6 + "public class A { }\n"
+        self.assertEqual(flagged("A.cs", tags), [])
+
+    def test_a_partial_type_without_an_access_word_may_be_public_elsewhere(self):
+        text = "partial {} A {{\n  /// <summary>B.</summary>\n  {} int B;\n}}\n"
+        self.check(
+            "A.cs",
+            [
+                (text.format("class", "public"), []),
+                (text.format("class", "private"), [2]),
+                ("internal " + text.format("class", "public"), [2]),
+            ],
+        )
+
     def test_public_test_class_fails(self):
-        text = "/// <summary>A.</summary>\npublic class ATests { }\n"
-        self.assertEqual(flagged("ATests.cs", text), [1])
-        self.assertEqual(flagged("tests/A.cs", text), [1])
+        text = "/// <summary>A.</summary>\npublic class A { }\n"
+        for path in (
+            "ATests.cs",
+            "tests/A.cs",
+            "Tests/A.cs",
+            "src/X.Tests/A.cs",
+            "src/X.IntegrationTests/A.cs",
+        ):
+            with self.subTest(path=path):
+                self.assertEqual(flagged(path, text), [1])
+        self.assertEqual(flagged("contests/A.cs", text), [])
 
 
 class JavaScriptDocs(DocCase):
@@ -133,6 +158,39 @@ class JavaScriptDocs(DocCase):
             ],
         )
         self.check("a.d.ts", [("/** A. */\ndeclare function a(): void;\n", [])])
+
+    def test_docs_inside_an_exported_type_or_signature_pass(self):
+        inner = "{{\n  /** B. */\n  b: string;\n}}"
+        self.check(
+            "a.ts",
+            [
+                (text.replace("BODY", inner.format()), [])
+                for text in (
+                    "export type A = Readonly<BODY>;\n",
+                    "export type A =\n  | { type: 'x' }\n  | BODY;\n",
+                    "export type A = Map<{ a: 1 }, BODY>;\n",
+                    "export type A = () => BODY;\n",
+                    "export type A = B extends BODY ? 1 : 2;\n",
+                    "export interface A {\n  a: Array<BODY>;\n}\n",
+                    "export function a(opts: BODY) {}\n",
+                    "export function a(o: { a: 1 }, opts: BODY) {}\n",
+                    "export declare function a(): Promise<BODY>;\n",
+                )
+            ],
+        )
+
+    def test_docs_in_a_body_after_an_exported_type_or_signature_fail(self):
+        inner = "{\n  /** B. */\n  const b = 1;\n}\n"
+        for head in (
+            "export function a(o: { a: 1 }) ",
+            "export function a(): { a: 1 } ",
+            "export const a = (o: { a: 1 }): Promise<{ a: 1 }> => ",
+            "export class A {}\nfor (;;) ",
+            "export class A {}\nf(() => ",
+            "export type A = string\nif (a) ",
+        ):
+            with self.subTest(head=head):
+                self.assertEqual(len(flagged("a.ts", head + inner)), 1)
 
     def test_docs_on_unexported_code_fail(self):
         self.check(
@@ -183,6 +241,43 @@ class JavaScriptDocs(DocCase):
         kept = self.TYPED.replace(" * Adds.\n", "")
         self.assertEqual(flagged("a.js", "// @ts-check\n" + kept), [])
 
+    def test_prose_beside_a_type_tag_is_judged(self):
+        prose = " * words\n" * 6
+        for lines, first in (
+            (" * @param {string} a the opening { mark\n" + prose, 4),
+            (" * @param {string\n" + prose, 4),
+            (" * @private because of long reasons\n", 2),
+            (" * @template T because of long reasons\n", 2),
+            (" * @import words and words from 'a'\n", 2),
+        ):
+            text = "// @ts-check\n/**\n" + lines + " */\nfunction a() {}\n"
+            with self.subTest(lines=lines):
+                self.assertEqual(flagged("a.js", text), [first])
+
+    def test_type_tags_without_braces_pass(self):
+        for tag in (
+            "@private",
+            "@private @readonly",
+            "@template T, U",
+            "@template [T=string]",
+            "@callback Done",
+            "@typedef Options",
+            "@import { A, B } from './a.js'",
+            "@import {\n *   A,\n * } from './a.js'",
+            "@import { A }\n *   from './a.js'",
+            "@import * as a from '@scope/a'",
+        ):
+            for doc in (f"/** {tag} */\n", f"/**\n * {tag}\n */\n"):
+                text = "// @ts-check\n" + doc + "let a;\n"
+                with self.subTest(text=text):
+                    self.assertEqual(flagged("a.js", text), [])
+
+    def test_ts_check_counts_only_before_the_first_code(self):
+        types = "/** @type {number} */\nlet a;\n"
+        self.assertEqual(flagged("a.js", "// A\n\n// @ts-check\n" + types), [1])
+        late = "function f() {\n  // @ts-check\n}\n" + types
+        self.assertEqual(flagged("a.js", late), [4])
+
     def test_type_tags_do_not_count_toward_the_limit(self):
         tags = "/**\n * Adds.\n" + " * @param {number} a\n" * 8 + " */\n"
         text = tags + "export function add(a) {}\n"
@@ -211,6 +306,21 @@ class JavaScriptDocs(DocCase):
         self.write(tsconfig_dot_json='{"compilerOptions": {"allowJs": true}}')
         text = "/** @type {number} */\nlet a;\n"
         self.assertEqual(flagged("a.js", text, tree=self.tree), [1])
+
+    def test_an_unusual_config_is_read_as_far_as_it_goes(self):
+        text = "/** @type {number} */\nlet a;\n"
+        checked = '{"compilerOptions": {"checkJs": true}, "exclude": [1, {}]}'
+        for data, expected in (
+            (checked.encode("utf-16"), []),
+            (checked.encode("utf-8-sig"), []),
+            (b"\xff\xfe\xff", [1]),
+            (b"", [1]),
+            (b"[]", [1]),
+            (b'{"extends": [{}], "compilerOptions": 1}', [1]),
+        ):
+            with self.subTest(data=data), tempfile.TemporaryDirectory() as folder:
+                Path(folder, "tsconfig.json").write_bytes(data)
+                self.assertEqual(flagged("a.js", text, tree=Path(folder)), expected)
 
 
 class PythonDocs(DocCase):
@@ -243,6 +353,26 @@ class PythonDocs(DocCase):
         )
         self.assertEqual(flagged("_a.py", '"""A."""\n'), [1])
         self.assertEqual(flagged("test_a.py", 'def a():\n    """A."""\n'), [2])
+
+    def test_the_quotes_of_a_docstring_do_not_matter(self):
+        for doc in (
+            '"A."',
+            "'A.'",
+            "('A.')",
+            "(\n        'A.'\n        'B.'\n    )",
+            "'A.'  # b",
+            "'\u00e9'; a = 1",
+        ):
+            text = f"def _a():\n    {doc}\n"
+            with self.subTest(text=text):
+                self.assertEqual(flagged("a.py", text)[:1], [2])
+        self.assertEqual(flagged("a.py", "def _a(): 'A.'\n"), [1])
+        self.assertEqual(flagged("a.py", "a = 1\n'prose here'\n"), [2])
+        self.assertEqual(flagged("a.py", "def a():\n    'A.'\n"), [])
+        self.assertEqual(flagged("a.py", "def _a():\n    return 'A.'\n"), [])
+        long = "def a():\n    (\n" + "        'b'\n" * 6 + "    )\n"
+        self.assertIn("6 lines of text", rows("a.py", long)[0][1])
+        self.assertEqual(flagged("a.py", long, lint._DOCS.DocRule()), [])
 
     def test_long_public_docstring_fails(self):
         text = 'def a():\n    """A.\n\n' + "    b\n" * 5 + '    """\n'
@@ -293,6 +423,35 @@ class PowerShellDocs(DocCase):
             ],
         )
 
+    def test_help_on_a_library_that_only_defines_things_fails(self):
+        library = HELP + "\n\n{}\nfunction Set-It {{\n}}\n{}\n"
+        for before, after in (
+            ("$script:K = 1", ""),
+            ("$script:K = @{\n  A = 1\n  B = @(\n    2\n  )\n}", ""),
+            ("[string]$K = 'a' +\n  'b'", "$K['a'] = 1; $K.B = 2"),
+            ('. "$PSScriptRoot/b.ps1"', ""),
+            ("Set-StrictMode -Version Latest", ""),
+            ("using namespace System", "$null"),
+            ("Import-Module A", "class B {\n  [int]$C\n}"),
+        ):
+            with self.subTest(before=before, after=after):
+                self.assertEqual(flagged("a.ps1", library.format(before, after)), [1])
+
+    def test_help_on_a_script_that_does_work_passes(self):
+        script = HELP + "\n\n{}\nfunction Set-It {{\n}}\n{}\n"
+        for before, after in (
+            ("param(\n  $A\n)", ""),
+            ("[CmdletBinding()]\nparam()", ""),
+            ("$A = 1", "Set-It"),
+            ("$A = 1", "& $A"),
+            ("$A = 1", "$A.Run()"),
+            ("$A = 1", "$A | Set-It"),
+            ("", "if ($MyInvocation.InvocationName -ne '.') { Set-It }"),
+        ):
+            with self.subTest(before=before, after=after):
+                self.assertEqual(flagged("a.ps1", script.format(before, after)), [])
+        self.assertEqual(flagged("a.ps1", HELP + "\n\n$A = 1\n"), [])
+
     def test_help_no_reader_can_open_fails(self):
         function = "function Set-It {\n" + HELP + "param()\n}\n"
         self.check(
@@ -339,6 +498,52 @@ class PowerShellDocs(DocCase):
         self.write(o__a_dot_psd1=manifest.format("Get-It"))
         self.assertEqual(flagged("o/b.ps1", text, tree=self.tree), [2])
 
+    def test_an_export_list_is_read_to_its_end(self):
+        text = "function Set-It {\n" + HELP + "param()\n}\n"
+        for export, expected in (
+            ("Export-ModuleMember -Function Get-It,\n    Set-It", []),
+            ("Export-ModuleMember -Function Get-It, `\n    Set-It", []),
+            ("Export-ModuleMember -Function `\n    'Set-It'", []),
+            ("Export-ModuleMember -Alias A,\n  B -Function Set-It", []),
+            ("Export-ModuleMember -Function $names", []),
+            ("Export-ModuleMember @names", []),
+            ("Export-ModuleMember -Function (Get-Names)", []),
+            ("Export-ModuleMember -Function 'Get-It' # not Set-It", [2]),
+            ("Export-ModuleMember -Function @('Get-It' <# Set-It #>)", [2]),
+            ("Export-ModuleMember -Function Get-It\nSet-It", [2]),
+            ("Export-ModuleMember -Function @()", [2]),
+            ("Export-ModuleMember -Variable A", [2]),
+        ):
+            with self.subTest(export=export):
+                self.assertEqual(flagged("a.psm1", text + export + "\n")[:1], expected)
+
+    def test_a_manifest_list_is_read_as_new_module_manifest_writes_it(self):
+        text = "function Set-It8 {\n" + HELP + "param()\n}\n"
+        written = (
+            "@{\n\n# Functions to export from this module\n"
+            "FunctionsToExport = 'Set-It1', 'Set-It2', \n"
+            "               'Set-It7', 'Set-It8'\n\n"
+            "# Cmdlets to export\nCmdletsToExport = @()\n\n}\n"
+        )
+        for manifest, expected in (
+            (written, []),
+            (written.replace("'Set-It8'", "'Set-It9'"), [2]),
+            ("@{\n  FunctionsToExport = @()\n}\n", [2]),
+            ("@{ FunctionsToExport = 'Set-It8' }\n", []),
+            ("@{\n  # FunctionsToExport = @()\n}\n", []),
+        ):
+            with self.subTest(manifest=manifest):
+                self.write(m__a_dot_psd1=manifest)
+                lint._DOCS._ps_module_exports.cache_clear()
+                self.assertEqual(flagged("m/a.psm1", text, tree=self.tree), expected)
+
+    def test_text_on_a_keyword_line_counts(self):
+        help_line = "<#\n" + ".NOTES a line of prose\n" * 6 + "#>\n"
+        text = "function Set-It {{\n{}}}\n"
+        self.assertEqual(flagged("a.psm1", text.format(help_line)), [2])
+        names = "<#\n.SYNOPSIS\n" + ".PARAMETER A\n" * 6 + "#>\n"
+        self.assertEqual(flagged("a.psm1", text.format(names)), [])
+
     def test_long_function_help_fails_with_its_count(self):
         body = ".SYNOPSIS\nA.\n.PARAMETER B\n" + "b\n" * 5
         text = f"function Set-It {{\n<#\n{body}#>\n}}\n"
@@ -374,16 +579,42 @@ class GoDocs(DocCase):
             with self.subTest(name=name):
                 self.assertEqual(flagged("a_test.go", text), [3])
 
-    def test_one_package_doc_passes(self):
-        text = "// Package a is.\npackage a\n"
-        self.assertEqual(flagged("p/a.go", text, tree=self.tree), [])
-        self.write(p__b_dot_go="// b is.\npackage a\n", p__a_test_dot_go=text)
-        self.assertEqual(flagged("p/a.go", text, tree=self.tree), [])
-        self.write(p__doc_dot_go=text)
-        got = rows("p/a.go", text, tree=self.tree)
-        self.assertEqual([where for where, _ in got], ["p/a.go:1"])
-        self.assertIn("doc.go already holds the package doc", got[0][1])
-        self.assertEqual(flagged("p/doc.go", text, tree=self.tree), [])
+    def package_docs(self, **files):
+        self.write(**{f"p__{name}_dot_go": text for name, text in files.items()})
+        return {
+            name: [message for _, message in rows(f"p/{name}.go", text, tree=self.tree)]
+            for name, text in files.items()
+        }
+
+    def test_one_file_keeps_the_package_doc(self):
+        doc = "// Package a is.\npackage a\n"
+        for kept, files in (
+            ("a", {"a": doc, "b": doc}),
+            ("doc", {"a": doc, "b": doc, "doc": doc}),
+            ("b", {"b": "// The b file.\n// More.\npackage a\n", "c": doc}),
+            ("b", {"b": "/*\nThe b file.\n*/\npackage a\n", "c": doc}),
+            ("a", {"a": "// Command a does.\npackage main\n"}),
+        ):
+            with self.subTest(files=files):
+                self.setUp()
+                got = self.package_docs(**files)
+                self.assertEqual(got.pop(kept), [])
+                for messages in got.values():
+                    self.assertEqual(len(messages), 1)
+                    self.assertIn(f"{kept}.go already holds the package", messages[0])
+
+    def test_what_is_no_package_doc_takes_no_place(self):
+        doc = "// Package a is.\npackage a\n"
+        for other in (
+            "package a\n",
+            "// A file.\n\npackage a\n",
+            "//go:build linux\npackage a\n",
+            "// Copyright 2026 A\npackage a\n",
+            "// Package main is.\npackage main\n",
+        ):
+            with self.subTest(other=other):
+                self.write(p__a_dot_go=other, p__a_test_dot_go=doc)
+                self.assertEqual(flagged("p/b.go", doc, tree=self.tree), [])
 
     def test_long_doc_fails(self):
         text = "package a\n\n" + "// A is.\n" * 6 + "func A() {}\n"
@@ -456,8 +687,7 @@ class Messages(unittest.TestCase):
                     "A.cs:1",
                     'doc comment on "internal class A", outside doc_scope public (only a public or '
                     "protected member of a public type has readers outside the repository): delete "
-                    "it, or move the fact to the document that owns it; "
-                    "/code-tidying:remove-comments fixes it",
+                    "it, or move the fact to the document that owns it",
                 ]
             ],
         )

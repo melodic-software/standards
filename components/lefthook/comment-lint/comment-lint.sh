@@ -26,13 +26,8 @@ comment_lint_exclude (path globs of files the lint skips, each skip named on std
 comment lines after an optional shebang and any blank or set - lines) and
 comment_adr_dir (the decision-record folder, default docs/adr).
 doc_scope (all, the default, public or none) and doc_max_lines (default: no limit) say
-which doc comments pass and with how many lines of text at most. Under public, a doc comment
-passes only where code outside the repository can read it: C# on a public or protected member
-of public types, JavaScript and TypeScript on an export, Python on a public name, PowerShell
-help on an exported function, Go on an exported name of an exported type plus one package doc
-per package; test code has none. Always passing: a Python docstring that __doc__ or click
-prints, help on an entry script, and JSDoc type tags where checkJs or @ts-check makes a type
-checker read them.
+which doc comments pass and with how many lines of text at most. What each language keeps:
+https://github.com/melodic-software/standards/blob/main/components/comment-policy/README.md#doc-comments
 comment_posture and class_c_max_lines (the most lines a linked comment paragraph may
 run, default 2) come from the team file and the personal override
 <home>/comment-policy.local.yaml; a userConfig value never reaches a git hook.
@@ -52,12 +47,13 @@ extensionless files whose first line is a code-shebang.ere line (an sh, bash, da
 zsh, node or python3 shebang), except one whose first 10 lines hold a comment or docstring line
 matching a generated-marker.ere line (sync-managed, @generated, or a whole-file
 "do not edit" notice; each skip is named on stderr), through the pygments lexer for
-the file's name or shebang (.jsonc read as JSON, .psd1 as PowerShell, .csproj, .props
-and .targets as XML; a .tmpl file as the file it renders to, chezmoi source prefixes
-mapped, with its {{ }} actions blanked and its first non-blank line, and the first
-line of each block branch that can open the render, read as a first line, when the
-rule above admits that file), or POSIX and
-Bash token rules for a shell script. Findings print as
+the file's name or shebang (NAME_LEXERS and OWN_LEXERS in comment-census.py hold the
+lexers that pygments does not choose by itself), or POSIX and
+Bash token rules for a shell script. When that rule admits the file a .tmpl file renders to,
+the template is read as that file: chezmoi source prefixes mapped, {{ }} actions blanked, and
+its first non-blank line, and the first line of each block branch that can open the render,
+read as a first line. A template comment over more than one line is judged whatever the
+template renders to. Findings print as
 <path>:<line>: <message> on stderr, then one line naming what is not a fix; block exits 1,
 report exits 0. A file the comment
 reader fails on is named on stderr while the other files are still judged, and blocks
@@ -261,12 +257,13 @@ doc_max_lines="$(setting doc_max_lines)"
 [[ "$doc_max_lines" =~ ^[0-9]+$ ]] && docs+=(--doc-max-lines "$doc_max_lines")
 
 write_doc_context() {
-  local f folder kinds="" folders=$'\n/\n'
+  local f folder folders=$'\n/\n'
+  local -a configs=() modules=() packages=()
   while IFS= read -r -d '' f; do
     case "${f%.tmpl}" in
-      *.js | *.jsx | *.mjs | *.cjs) kinds+=" config" ;;
-      *.ps1 | *.psm1) kinds+=" module" ;;
-      *.go) kinds+=" package" ;;
+      *.js | *.jsx | *.mjs | *.cjs) configs=(':(glob)**/tsconfig*.json' ':(glob)**/jsconfig*.json') ;;
+      *.ps1 | *.psm1) modules=(':(glob)**/*.psm1' ':(glob)**/*.psd1') ;;
+      *.go) packages=(':(glob)**/*.go') ;;
       *) continue ;;
     esac
     folder="/$f"
@@ -274,21 +271,20 @@ write_doc_context() {
       folders+="$folder/"$'\n'
     done
   done <"$CHECKS_TMP/paths"
-  [[ -n "$kinds" ]] || return 0
+  set -- ${configs[@]+"${configs[@]}"} ${modules[@]+"${modules[@]}"} ${packages[@]+"${packages[@]}"}
+  (($#)) || return 0
   while IFS= read -r -d '' f; do
     folder="/$f"
     folder="${folder%/*}/"
-    case "$kinds:${f##*/}" in
-      *config*:tsconfig*.json | *config*:jsconfig*.json) ;;
-      *module*:*.psm1 | *module*:*.psd1 | *package*:*.go)
-        [[ "$f" != *_test.go && "$folders" == *$'\n'"$folder"$'\n'* ]] || continue
-        ;;
-      *) continue ;;
+    case "$f" in
+      *.json) ;;
+      *_test.go) continue ;;
+      *) [[ "$folders" == *$'\n'"$folder"$'\n'* ]] || continue ;;
     esac
     [[ ! -e "$texts/$f" ]] || continue
     mkdir -p "$texts$folder"
     checks_file_text "$f" >"$texts/$f" || rm -f "$texts/$f"
-  done < <(repository_files)
+  done < <(repository_files "$@")
 }
 ((${#docs[@]} == 0)) || write_doc_context
 

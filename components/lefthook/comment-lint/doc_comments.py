@@ -3,16 +3,15 @@ from __future__ import annotations
 import ast
 import fnmatch
 import functools
+import itertools
 import json
 import re
 import warnings
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any, NamedTuple
 
-DELETE = (
-    "delete it, or move the fact to the document that owns it; "
-    "/code-tidying:remove-comments fixes it"
-)
+DELETE = "delete it, or move the fact to the document that owns it"
 SHORTEN = (
     "shorten it to what a caller needs, or move the detail to the document that owns it"
 )
@@ -20,24 +19,27 @@ WHY = {
     "C#": "only a public or protected member of a public type has readers outside the repository",
     "JavaScript": "only an export has readers outside the repository",
     "Python": "only a public name has readers outside the repository",
-    "PowerShell": "Get-Help shows only entry scripts and exported functions",
+    "PowerShell": "only a script that runs commands or an exported function has help readers",
     "Go": "go doc shows only exported names of exported types",
 }
 JAVASCRIPT = ("JavaScript", "JSX", "TypeScript", "TSX")
 WHY |= dict.fromkeys(JAVASCRIPT, WHY["JavaScript"])
 TEST_CODE = re.compile(
-    r"(?:^|/)(?:tests?|__tests__|[^/]+\.Tests)/"
+    r"(?:^|/)(?:(?i:tests?|__tests__)|[^/]*Tests)/"
     r"|(?:^|/)(?:test_[^/]*|[^/]*_test|conftest)\.pyi?$|_test\.go$"
     r"|\.(?:test|spec)\.[cm]?[jt]sx?$|Tests?\.cs$|\.Tests\.ps1$"
 )
 WORD = re.compile(r"\w")
-XML_TAG = re.compile(r"</?[A-Za-z][^>]*>")
+XML_TAG = re.compile(
+    r"""</?[A-Za-z][\w:.-]*(?:\s+[\w:.-]+\s*=\s*(?:"[^"]*"|'[^']*'))*\s*/?>"""
+)
 SUBJECT_LENGTH = 60
 FILE_OPENING = re.compile(r"\s*(?:import|using)\b")
 
 CSHARP_DOC = re.compile(r"///(?!/)|/\*\*(?![*/])")
 CSHARP_TYPE = re.compile(r"\b(?:class|struct|interface|record|enum)\b")
 CSHARP_TRANSPARENT = re.compile(r"^\s*(?:namespace|extension)\b")
+CSHARP_PARTIAL_TYPE = re.compile(r"\bpartial\s+(?:class|struct|interface|record)\b")
 CSHARP_ACCESS = re.compile(r"\b(?:public|protected|private|internal)\b")
 
 JS_DOC = re.compile(r"/\*\*(?![*/])")
@@ -53,8 +55,10 @@ JS_NAMED = re.compile(
 JS_TYPE_BODY = re.compile(
     r"(?:(?:export|default|declare|abstract|const)\s+)*(?:class|interface|enum|namespace|module)\b"
 )
-JS_VALUE_BODY = re.compile(r"(?:[=&|(\[]|\bdefault)\s*$")
-JS_NESTED_BODY = re.compile(r"[:=&|(\[,]\s*$")
+JS_TYPE_ALIAS = re.compile(r"(?:(?:export|declare)\s+)*type\s+[\w$]")
+JS_ALIAS_BODY = re.compile(r"(?:[:=&|(\[,<?]|=>|\b(?:extends|readonly))\s*$")
+JS_VALUE_BODY = re.compile(r"(?:[:=&|(\[,<]|\bdefault)\s*$")
+JS_CONTINUED = re.compile(r"\s*[|&>,)\]]")
 JS_PRIVATE = re.compile(r"private\b|#")
 JS_EXPORT_LIST = re.compile(
     r"\bexport\s+(?:type\s+)?\{([^}]*)\}|\bmodule\.exports\s*=\s*\{([^}]*)\}"
@@ -64,10 +68,16 @@ JS_EXPORT_NAME = re.compile(
     r"|\bexports(?:\.[\w$]+)?\s*=\s*([\w$]+)\s*(?:;|$)",
     re.MULTILINE,
 )
-JS_TYPE_TAG = re.compile(
-    r"@(?:(?:type|param|arg|argument|returns?|property|prop|typedef|satisfies|implements|extends"
-    r"|augments|this|enum)\s*\{|(?:template|callback|import|overload|readonly|private|protected"
-    r"|override|class|constructor)\b)"
+JS_BRACED_TAG = re.compile(
+    r"@(?:type|param|arg|argument|returns?|property|prop|typedef|satisfies|implements|extends"
+    r"|augments|this|enum|template)\s*\{"
+)
+JS_BARE_TAG = re.compile(
+    r"(?m)^[ \t]*(?:/\*\*|\*(?!/))?[ \t]*(?:@(?:overload|readonly|private|protected|override|class"
+    r"|constructor|(?:callback|typedef)[ \t]+[\w$.]+"
+    r"|template[ \t]+(?:[\w$]+|\[[^\]\n]*\])(?:[ \t]*,[ \t]*[\w$]+)*"
+    r"|import\s+(?:[\w$]+|\*\s*as\s+[\w$]+)?[\s,]*(?:\{[\w$\s,*]*\}[\s*]*)?\s*from\s*(?:'[^'\n]*'|\"[^\"\n]*\"))"
+    r"[ \t]*)+(?:\*/)?[ \t]*$"
 )
 JS_CHECKABLE = re.compile(r"\.[cm]?jsx?(?:\.tmpl)?$")
 TS_CHECK = re.compile(r"^\s*//+\s*@ts-check\b")
@@ -82,14 +92,36 @@ PS_HELP = re.compile(
     r"|ROLE|FUNCTIONALITY|FORWARDHELPTARGETNAME|FORWARDHELPCATEGORY|REMOTEHELPRUNSPACE|EXTERNALHELP)\b",
     re.IGNORECASE,
 )
+PS_NAMED_HELP = re.compile(
+    r"^\s*(?:#\s*)?\.(?:PARAMETER|FORWARDHELPTARGETNAME|FORWARDHELPCATEGORY|REMOTEHELPRUNSPACE"
+    r"|EXTERNALHELP)\s+\S+\s*$",
+    re.IGNORECASE,
+)
 PS_FUNCTION = r"(?:function|filter)\s+(?:\w+:)?([\w-]+)\s*(?:\([^)]*\))?\s*"
 PS_FUNCTION_HEAD = re.compile(PS_FUNCTION + r"\{", re.IGNORECASE)
 PS_FUNCTION_BODY = re.compile(r"\b" + PS_FUNCTION + r"$", re.IGNORECASE)
+PS_BOUNDARY = re.compile(r"[({\[)}\];\n]")
+PS_CONTINUED = re.compile(r"[`|,=]\s*$")
+PS_TYPE = re.compile(r"\s*(?:class|enum)\s", re.IGNORECASE)
+PS_DEFINES = re.compile(
+    r"\s*(?:\.\s|[\d.]+\s*$|(?:Set-StrictMode|Import-Module|Add-Type|using|class|enum)\b"
+    r"|(?:\[[^\n]*?\]\s*)?\$[\w:]+(?:\.\w+|\[[^\]]*\])*\s*(?:[-+*/%]?=|$))",
+    re.IGNORECASE,
+)
+PS_STRING_OR_COMMENT = re.compile(
+    r"""(@'\n.*?\n'@|@"\n.*?\n"@|'[^']*'|"(?:`.|[^"`])*")|<#.*?#>|(?<!\w)#[^\n]*""",
+    re.DOTALL,
+)
 PS_EXPORTS = re.compile(
-    r"^[ \t]*(FunctionsToExport\s*=|Export-ModuleMember\b)((?:[^\n(]|\([^)]*\))*)",
+    r"(?:^|[;{])[ \t]*(FunctionsToExport\s*=\s*|Export-ModuleMember\b)"
+    r"((?:[,`]\s*\n|\([^)]*\)|[^\n(;])*)",
     re.IGNORECASE | re.MULTILINE,
 )
-PS_OTHER_EXPORTS = re.compile(r"-(?:Alias|Cmdlet|Variable)\b.*", re.IGNORECASE)
+PS_OTHER_EXPORTS = re.compile(
+    r"-(?:Alias|Cmdlet|Variable)\b.*?(?=\s-(?:Function|Alias|Cmdlet|Variable)\b|\Z)",
+    re.IGNORECASE | re.DOTALL,
+)
+PS_COMPUTED = re.compile(r"\$|@\w|(?<!@)\(")
 PS_PATTERN = re.compile(r"[\w*?-]+")
 
 GO_EXPORTED = re.compile(r"^(?:func\s+(?:\([^)]*\)\s*)?|type\s+|var\s+|const\s+)[A-Z]")
@@ -98,10 +130,8 @@ GO_GROUP = re.compile(
 )
 GO_MEMBER = re.compile(r"^\s+[A-Z]")
 GO_HIDDEN_TYPE = re.compile(r"func\s+\((?:\w+\s+)?\*?[a-z_]\w*[)\[]|\s*type\s+[a-z_]")
-GO_PACKAGE = re.compile(r"^package\s+\w")
-GO_PACKAGE_DOC = re.compile(
-    r"^(?://|/\*)\s*Package\s.*?^package\s", re.DOTALL | re.MULTILINE
-)
+GO_PACKAGE = re.compile(r"package\s+(\w+)")
+GO_COMMENT = re.compile(r"\s*(//[^\n]*|/\*.*?\*/)", re.DOTALL)
 
 CLI_LIBRARIES = {"click", "typer", "rich_click", "asyncclick", "cyclopts"}
 CLI_DECORATORS = {"command", "group", "callback", "default"}
@@ -120,6 +150,8 @@ class DocFile(NamedTuple):
     lines: list
     run_of: dict[int, list[int]]
     tree: Path | None
+    license: re.Pattern
+    directive: re.Pattern
 
 
 class DocFinding(NamedTuple):
@@ -208,8 +240,8 @@ def _has_text(n: int, file: DocFile) -> bool:
     text = file.lines[n].comment
     if file.language == "C#":
         text = XML_TAG.sub("", text)
-    if file.language == "PowerShell" and PS_HELP.match(text):
-        return False
+    if file.language == "PowerShell":
+        text = "" if PS_NAMED_HELP.match(text) else PS_HELP.sub("", text)
     return bool(WORD.search(text))
 
 
@@ -254,7 +286,8 @@ def _code(file: DocFile) -> _Code:
         line += text.count("\n")
         at += len(text)
     code = "".join(out)
-    return _Code(code, comments, _scopes(code))
+    continued = JS_CONTINUED if file.language in JAVASCRIPT else None
+    return _Code(code, comments, _scopes(code, continued))
 
 
 def _step_template(template: list[str], text: str) -> None:
@@ -265,15 +298,22 @@ def _step_template(template: list[str], text: str) -> None:
         template.append(text)
 
 
-def _scopes(code: str) -> list[tuple[int, tuple[str, ...]]]:
+def _scopes(
+    code: str, continued: re.Pattern | None
+) -> list[tuple[int, tuple[str, ...]]]:
     scopes: list[tuple[int, tuple[str, ...]]] = []
     stack: tuple[str, ...] = ()
-    start = 0
+    start, head = 0, ""
     for mark in re.finditer(r"[{};]", code):
         if mark.group() == "{":
-            stack = (*stack, code[start : mark.start()])
+            stack = (*stack, head + code[start : mark.start()])
+            head = ""
         elif mark.group() == "}":
+            goes_on = stack and continued and continued.match(code, mark.end())
+            head = stack[-1] + "{}" if goes_on else ""
             stack = stack[:-1]
+        else:
+            head = ""
         start = mark.end()
         scopes.append((start, stack))
     return scopes
@@ -337,7 +377,10 @@ def _csharp_visible(member: str, enclosing: tuple[str, ...]) -> bool:
     head = re.split(r"[({=;,}]", member, maxsplit=1)[0]
     access = set(CSHARP_ACCESS.findall(head))
     if not access:
-        return bool(re.search(r"\b(?:interface|enum)\b", container))
+        return bool(
+            CSHARP_PARTIAL_TYPE.search(head)
+            or re.search(r"\b(?:interface|enum)\b", container)
+        )
     return "public" in access or ("protected" in access and "private" not in access)
 
 
@@ -388,14 +431,11 @@ def _js_visible(
         return _js_exported(member, names, ambient)
     starts = [m.end() for m in JS_STATEMENT.finditer(enclosing[0])]
     outer = enclosing[0][starts[-1] :] if starts else ""
-    return (
-        _js_exported(outer, names, ambient)
-        and bool(JS_TYPE_BODY.match(outer) or JS_VALUE_BODY.search(outer))
-        and all(
-            JS_TYPE_BODY.search(head) or JS_NESTED_BODY.search(head)
-            for head in enclosing[1:]
-        )
-        and not JS_PRIVATE.match(member)
+    if not _js_exported(outer, names, ambient) or JS_PRIVATE.match(member):
+        return False
+    body = JS_ALIAS_BODY if JS_TYPE_ALIAS.match(outer) else JS_VALUE_BODY
+    return bool(JS_TYPE_BODY.match(outer) or body.search(outer)) and all(
+        JS_TYPE_BODY.search(head) or body.search(head) for head in enclosing[1:]
     )
 
 
@@ -407,23 +447,40 @@ def _js_exported(statement: str, names: set[str], ambient: bool) -> bool:
 
 
 def _js_type_lines(span: _Span) -> frozenset[int]:
+    text = span.text
     read: set[int] = set()
-    plain: set[int] = set()
-    depth = 0
-    for n, line in enumerate(span.text.split("\n"), span.first):
-        tag = JS_TYPE_TAG.search(line)
-        if tag or depth > 0:
-            depth += line.count("{") - line.count("}")
-            read.add(n)
-        elif not WORD.search(line):
-            plain.add(n)
+    for tag in JS_BRACED_TAG.finditer(text):
+        end = _closing_brace(text, tag.end())
+        read.update(_lines_between(span, tag.start(), end or tag.end()))
+    for tag in JS_BARE_TAG.finditer(text):
+        read.update(_lines_between(span, tag.start(), tag.end()))
+    plain = {
+        n
+        for n, line in enumerate(text.split("\n"), span.first)
+        if not WORD.search(line)
+    }
     return frozenset(read | plain if read else ())
+
+
+def _closing_brace(text: str, at: int) -> int:
+    depth = 1
+    for mark in re.compile(r"[{}]").finditer(text, at):
+        depth += 1 if mark.group() == "{" else -1
+        if not depth:
+            return mark.end()
+    return 0
+
+
+def _lines_between(span: _Span, start: int, end: int) -> range:
+    first = span.first + span.text.count("\n", 0, start)
+    return range(first, first + span.text.count("\n", start, end) + 1)
 
 
 def _type_checked(file: DocFile) -> bool:
     if not JS_CHECKABLE.search(file.path):
         return False
-    comments = [line.comment for line in file.lines if line.comment]
+    opening = itertools.takewhile(lambda line: not line.code, file.lines)
+    comments = [line.comment for line in opening if line.comment]
     if any(TS_NOCHECK.match(text) for text in comments):
         return False
     if any(TS_CHECK.match(text) for text in comments):
@@ -443,9 +500,9 @@ def _folders(file: DocFile) -> list[Path]:
 
 @functools.cache
 def _config(path: Path) -> dict[str, Any]:
-    text = JSON_STRING_OR_COMMENT.sub(
-        lambda m: m.group(1) or " ", path.read_text(encoding="utf-8-sig")
-    )
+    data = path.read_bytes()
+    text = data.decode(json.detect_encoding(data), errors="replace")
+    text = JSON_STRING_OR_COMMENT.sub(lambda m: m.group(1) or " ", text)
     text = JSON_STRING_OR_LAST_COMMA.sub(lambda m: m.group(1) or "", text)
     try:
         loaded = json.loads(text)
@@ -454,17 +511,21 @@ def _config(path: Path) -> dict[str, Any]:
     return loaded if isinstance(loaded, dict) else {}
 
 
+def _strings(value: Any) -> list[str]:
+    listed = value if isinstance(value, list) else [value]
+    return [item for item in listed if isinstance(item, str)]
+
+
 def _checks_js(path: Path, seen: tuple[Path, ...] = ()) -> bool:
     if path in seen or not path.is_file():
         return False
     config = _config(path)
-    options = config.get("compilerOptions") or {}
-    if "checkJs" in options:
+    options = config.get("compilerOptions")
+    if isinstance(options, dict) and "checkJs" in options:
         return options["checkJs"] is True
-    bases = config.get("extends") or []
     return any(
         _checks_js((path.parent / name).resolve(), (*seen, path))
-        for base in ([bases] if isinstance(bases, str) else bases)
+        for base in _strings(config.get("extends"))
         if base.startswith(".")
         for name in (base, base + ".json")
     )
@@ -474,7 +535,7 @@ def _excludes(config: Path, folder: Path, file: DocFile) -> bool:
     path = (file.tree or folder).joinpath(file.path).relative_to(folder).as_posix()
     return any(
         re.match(_config_glob(pattern), path)
-        for pattern in _config(config).get("exclude") or []
+        for pattern in _strings(_config(config).get("exclude"))
     )
 
 
@@ -563,7 +624,26 @@ def _entry_help(path: str, code: _Code, at: tuple[int, int]) -> bool:
     if path.lower().endswith(".tests.ps1"):
         return False
     edge = not code.text[: at[0]].strip() or not code.text[at[1] :].strip()
-    return edge and bool(_outside_functions(code.text).strip())
+    return edge and _runs_commands(code.text)
+
+
+def _runs_commands(code: str) -> bool:
+    outside = _outside_functions(code)
+    statements = [text for text in _ps_statements(outside) if text.strip()]
+    if outside == code and not any(PS_TYPE.match(text) for text in statements):
+        return bool(statements)
+    return not all(PS_DEFINES.match(text) for text in statements)
+
+
+def _ps_statements(code: str) -> Iterator[str]:
+    depth = start = 0
+    for mark in PS_BOUNDARY.finditer(code):
+        depth += (mark.group() in "({[") - (mark.group() in ")}]")
+        text = code[start : mark.start()]
+        if mark.group() in ";\n" and depth <= 0 and not PS_CONTINUED.search(text):
+            yield text
+            start = mark.end()
+    yield code[start:]
 
 
 def _outside_functions(code: str) -> str:
@@ -580,42 +660,49 @@ def _outside_functions(code: str) -> str:
 
 
 def _ps_exported(name: str, file: DocFile) -> bool:
-    own = "\n".join(file.source) if file.path.lower().endswith(".psm1") else ""
-    members: list[str] = _ps_patterns(own, "export-modulemember")
-    manifests: list[str] = []
+    is_module = file.path.lower().endswith(".psm1")
+    own = "\n".join(file.source) if is_module else ""
+    members = _ps_exports(own, "export-modulemember")
+    manifests: list[list[str]] = []
     for folder in _folders(file):
-        beside, declared = _ps_module_patterns(folder)
+        beside, declared = _ps_module_exports(folder)
         members += beside
         manifests += declared
     if members:
-        manifests = [pattern for pattern in manifests if pattern != "*"]
-    patterns = members + manifests
-    if not patterns:
-        return bool(own)
-    return any(fnmatch.fnmatchcase(name.lower(), pattern) for pattern in patterns)
+        manifests = [names for names in manifests if names != ["*"]]
+    exports = members + manifests
+    if not exports:
+        return is_module
+    return any(
+        fnmatch.fnmatchcase(name.lower(), pattern)
+        for names in exports
+        for pattern in names
+    )
 
 
 @functools.cache
-def _ps_module_patterns(folder: Path) -> tuple[list[str], list[str]]:
+def _ps_module_exports(folder: Path) -> tuple[list[list[str]], list[list[str]]]:
     text = "\n".join(
         module.read_text(encoding="utf-8", errors="replace")
         for module in sorted(folder.glob("*.ps[md]1"))
     )
     return (
-        _ps_patterns(text, "export-modulemember"),
-        _ps_patterns(text, "functionstoexport"),
+        _ps_exports(text, "export-modulemember"),
+        _ps_exports(text, "functionstoexport"),
     )
 
 
-def _ps_patterns(text: str, keyword: str) -> list[str]:
-    patterns: list[str] = []
-    for found, value in PS_EXPORTS.findall(text):
+def _ps_exports(text: str, keyword: str) -> list[list[str]]:
+    code = PS_STRING_OR_COMMENT.sub(lambda m: m.group(1) or "", text)
+    exports: list[list[str]] = []
+    for found, value in PS_EXPORTS.findall(code):
         if not found.lower().startswith(keyword):
             continue
         value = PS_OTHER_EXPORTS.sub("", value)
-        value = "*" if "$" in value else re.sub(r"(?i)-Function\b", " ", value)
-        patterns += PS_PATTERN.findall(value.lower())
-    return patterns
+        value = re.sub(r"(?i)-Function\b", " ", value)
+        computed = PS_COMPUTED.search(value)
+        exports.append(["*"] if computed else PS_PATTERN.findall(value.lower()))
+    return exports
 
 
 def _go(file: DocFile) -> list[_Block]:
@@ -629,7 +716,7 @@ def _go(file: DocFile) -> list[_Block]:
         owner = _go_owner(run, file.source)
         why = _test_reason(file.path)
         if GO_PACKAGE.match(member):
-            why = why or _go_other_package_doc(file)
+            why = why or _go_kept_package_doc(file)
         elif owner is None:
             continue
         blocks.append(
@@ -657,24 +744,77 @@ def _go_owner(run: list[int], source: list[str]) -> str | None:
     return None
 
 
-def _go_other_package_doc(file: DocFile) -> str:
+def _go_kept_package_doc(file: DocFile) -> str:
+    own = Path(file.path).name
+    package, _ = _go_package_doc("\n".join(file.source), file)
+    holders = {own}
     for folder in _folders(file)[:1]:
-        for other in sorted(folder.glob("*.go")):
-            if other.name == Path(file.path).name or TEST_CODE.search(other.name):
-                continue
+        for other in folder.glob("*.go"):
             text = other.read_text(encoding="utf-8", errors="replace")
-            if GO_PACKAGE_DOC.search(text):
-                return f"{other.name} already holds the package doc"
-    return ""
+            documented = _go_package_doc(text, file) == (package, True)
+            if documented and not TEST_CODE.search(other.name):
+                holders.add(other.name)
+    kept = min(holders, key=lambda name: (name != "doc.go", name))
+    return "" if kept == own else f"{kept} already holds the package doc"
+
+
+def _go_package_doc(text: str, file: DocFile) -> tuple[str, bool]:
+    at, doc = 0, []
+    while comment := GO_COMMENT.match(text, at):
+        if text.count("\n", at, comment.start(1)) > 1:
+            doc = []
+        doc.append(comment.group(1))
+        at = comment.end()
+    code = text[at:].lstrip()
+    if text.count("\n", at, len(text) - len(code)) > 1:
+        doc = []
+    package = GO_PACKAGE.match(code)
+    prose = [c for c in doc if WORD.search(c) and not file.directive.search(c)]
+    licensed = any(file.license.search(comment) for comment in doc)
+    return package.group(1) if package else "", bool(prose) and not licensed
+
+
+def mark(language: str, source: list[str], lines: list) -> None:
+    tree = _python_tree("\n".join(source)) if language == "Python" else None
+    for node in ast.walk(tree) if tree else ():
+        if not _is_string(node):
+            continue
+        for n in _node_lines(node):
+            if not lines[n].doc:
+                _mark_string(lines[n], *_split_at(node, n, source[n - 1]))
+
+
+def _split_at(node: Any, n: int, text: str) -> tuple[str, str]:
+    raw = text.encode()
+    start = node.col_offset if n == node.lineno else 0
+    end = node.end_col_offset if n == node.end_lineno else len(raw)
+    around = raw[:start] + raw[end:]
+    return raw[start:end].decode(), around.decode()
+
+
+def _mark_string(line: Any, text: str, around: str) -> None:
+    if line.comment:
+        text = text.partition(line.comment)[0]
+        around = around.partition(line.comment)[0]
+    line.comment = f"{text.strip()} {line.comment}".strip()
+    line.code = bool(around.strip())
+    line.covered = line.doc = True
+
+
+@functools.lru_cache(maxsize=2)
+def _python_tree(text: str) -> ast.Module | None:
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            return ast.parse(text)
+    except (SyntaxError, ValueError):
+        return None
 
 
 def _python(file: DocFile) -> list[_Block]:
     marked = {n for n in range(1, len(file.lines)) if file.lines[n].doc}
-    try:
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
-            tree = ast.parse("\n".join(file.source))
-    except (SyntaxError, ValueError):
+    tree = _python_tree("\n".join(file.source))
+    if tree is None:
         return [_Block([n], "", public=True) for n in marked]
     blocks = _PythonDocs(tree, file.path).blocks
     judged = {n for block in blocks for n in block.lines}

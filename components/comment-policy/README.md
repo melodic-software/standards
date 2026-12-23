@@ -61,9 +61,9 @@ A file that sets neither key keeps every doc comment.
 | JavaScript, TypeScript | JSDoc on an export, or on a member of one that is not private |
 | Python | A docstring on a name with no leading underscore, in public classes and modules; `__all__` decides when the module sets it |
 | PowerShell | Comment-based help on a function that `Export-ModuleMember` or the manifest's `FunctionsToExport` names, or on any function of a `.psm1` file when neither is set |
-| Go | Docs on an exported name of an exported type, and one package doc per package |
+| Go | Docs on an exported name of an exported type, and one package doc per package: the one in `doc.go`, else in the first file by name |
 
-Code in a test file or a `tests` folder has no readers outside the repository, so its doc
+Code in a test file, or in a folder named `test`, `tests`, `__tests__` or `<name>Tests`, has no readers outside the repository, so its doc
 comments do not stay. In another language, the lint cannot tell what is public, so only
 `doc_max_lines` applies.
 
@@ -71,9 +71,10 @@ Text a program reads always stays, at any length:
 
 - a Python docstring that the file prints through `__doc__`, or that click, Typer or Cyclopts
   shows as help
-- comment-based help on a PowerShell script a person runs, which `Get-Help` shows
-- JSDoc type tags in a JavaScript file that a type checker reads: the file has `@ts-check`,
-  or a `tsconfig` or `jsconfig` above it sets `checkJs` and does not exclude it
+- comment-based help on a PowerShell script that runs commands; a file that only defines
+  functions, classes and variables is a library, and its file help does not stay
+- JSDoc type tags in a JavaScript file that a type checker reads: the file starts with
+  `// @ts-check`, or a `tsconfig` or `jsconfig` above it sets `checkJs` and does not exclude it
 
 A doc comment that fails prints one finding. To clear it, delete the comment, move the fact
 to the document that owns it, or shorten it. [`doc_comments.py`](../lefthook/comment-lint/doc_comments.py)
@@ -81,8 +82,8 @@ holds the rule.
 
 ## Lua doc comments
 
-The lint judges a Lua `---` comment as an ordinary comment, unlike the doc-comment forms
-that [`comment-lint.py`](../lefthook/comment-lint/comment-lint.py) passes, such as `/**`.
+The lint judges a Lua `---` comment as an ordinary comment, so the
+[doc-comment rule](#doc-comments) does not apply to it.
 A `---` line that is a tool directive, such as `---@diagnostic`, still passes.
 
 ## What goes where
