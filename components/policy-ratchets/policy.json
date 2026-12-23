@@ -4,6 +4,7 @@
   "mode": "enforcing",
   "maxInlineRunLines": 3,
   "maxInlineScriptLines": 3,
+  "maxEmbeddedProgramLines": 25,
   "maxParams": 5,
   "bidiUnicode": "error",
   "bidiUnicodeExclude": [],

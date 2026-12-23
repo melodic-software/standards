@@ -30,7 +30,9 @@ root-cause-fixing `desc` messages naming the owning replacement API) without
 breaking existing synced baselines, the shared static-analysis check in
 `ci-workflows` reads [`golangci-complexity.yml`](golangci-complexity.yml) from its
 own checkout of this repository. It is not synced, so a pull request cannot
-weaken the preset that judges it. Fix `gocyclo` findings by extracting cohesive
+weaken the preset that judges it. That check puts this preset before a repository's
+`.golangci.yml`, so the preset may differ from `.golangci.yml` only by added
+linters and their settings; `go-analysis.test.sh` compares the two. Fix `gocyclo` findings by extracting cohesive
 helper functions rather than adding `//nolint`; extend `depguard.rules` with
 package-layer deny entries naming the owning boundary API.
 

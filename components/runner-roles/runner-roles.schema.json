@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://standards.melodic.software/runner-roles/runner-roles.schema.json",
+  "title": "Canonical runner roles",
+  "description": "Single-source registry mapping GitHub Actions runner roles to organization variables, default runner labels, spillover eligibility, and credential posture.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "roles"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "schemaVersion": { "const": 1 },
+    "roles": {
+      "type": "array",
+      "minItems": 5,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "role",
+          "variable",
+          "defaultRunner",
+          "spilloverEligible",
+          "credentialsAllowed",
+          "description"
+        ],
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": ["LIGHT", "BUILD", "AGENT", "HOSTED_LIGHT", "HOSTED_BUILD"]
+          },
+          "variable": {
+            "type": "string",
+            "pattern": "^RUNNER_ROLE_[A-Z][A-Z0-9_]*$"
+          },
+          "defaultRunner": {
+            "type": "string",
+            "pattern": "^(?!.*-latest$)[a-z0-9][a-z0-9.-]*$"
+          },
+          "spilloverEligible": { "type": "boolean" },
+          "credentialsAllowed": { "type": "boolean" },
+          "description": {
+            "type": "string",
+            "pattern": "\\S"
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "type": "object",
+              "required": ["role"],
+              "properties": {
+                "role": { "type": "string", "pattern": "^HOSTED_" }
+              }
+            },
+            "then": {
+              "type": "object",
+              "properties": {
+                "variable": {
+                  "type": "string",
+                  "pattern": "^RUNNER_ROLE_HOSTED_[A-Z0-9_]+$"
+                },
+                "spilloverEligible": { "const": false },
+                "credentialsAllowed": { "const": true }
+              }
+            },
+            "else": {
+              "type": "object",
+              "properties": {
+                "variable": {
+                  "type": "string",
+                  "pattern": "^RUNNER_ROLE_(?!HOSTED_)[A-Z0-9_]+$"
+                },
+                "spilloverEligible": { "const": true },
+                "credentialsAllowed": { "const": false }
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

@@ -21,6 +21,7 @@ components:
       components/dotnet-analysis/Directory.Build.targets: eng/dotnet-analysis/Directory.Build.targets
       components/dotnet-analysis/dotnet.globalconfig: eng/dotnet-analysis/dotnet.globalconfig
       components/dotnet-analysis/dotnet.tests.globalconfig: eng/dotnet-analysis/dotnet.tests.globalconfig
+      components/dotnet-analysis/nuget.config: nuget.config
     previous-destinations:
       - eng/dotnet-analysis/nuget.config
   go-analysis:
@@ -60,14 +61,11 @@ components:
   path-detection:
     files:
       components/path-detection/machine-path-patterns.sh: tools/shared/path-detection/machine-path-patterns.sh
-  policy-ratchets-engine:
-    requires:
-      - policy-ratchets-schema
-    files:
-      components/policy-ratchets/policy.json: packages/automation-core/src/capabilities/repository-checks/standards/components/policy-ratchets/policy.json
   policy-ratchets-schema:
     files:
       components/policy-ratchets/ratchet-overrides.schema.json: schemas/v1/ratchet-overrides.schema.json
+    previous-destinations:
+      - packages/automation-core/src/capabilities/repository-checks/standards/components/policy-ratchets/policy.json
   pr-check-contract-caller:
     files:
       components/pr-check-contract/pr-check-contract.yml: .github/workflows/pr-check-contract.yml
@@ -182,7 +180,6 @@ targets:
       - model-levels
       - node-runtime
       - path-detection
-      - policy-ratchets-engine
       - policy-ratchets-schema
       - psscriptanalyzer
       - repository-text

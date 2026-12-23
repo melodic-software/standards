@@ -375,6 +375,7 @@ async function runGoLane(): Promise<void> {
   const expectedLint =
     process.env.GOLANGCI_LINT_VERSION || resolveToolSpec("golangci-lint").version;
   run("node", [".github/capabilities/ci-tools/install-tool.ts", "golangci-lint"]);
+  run("node", [".github/capabilities/ci-tools/install-tool.ts", "yq"]);
   const goVersion = execFileSync("go", ["env", "GOVERSION"], { encoding: "utf8" }).trim();
   if (goVersion !== `go${expectedGo}`) {
     throw new Error(`Expected go${expectedGo}, got '${goVersion}'`);

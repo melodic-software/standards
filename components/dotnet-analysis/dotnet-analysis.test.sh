@@ -8,18 +8,42 @@ cd "$root" || exit 1
 
 good='components/dotnet-analysis/fixtures/good/good.csproj'
 bad='components/dotnet-analysis/fixtures/bad/bad.csproj'
+xunit_v3='components/dotnet-analysis/fixtures/xunit-v3/xunit-v3.csproj'
 
 command -v dotnet >/dev/null 2>&1 || skip_suite 'dotnet sdk not installed'
 
-dotnet build "$good" --configuration Release --nologo >/dev/null 2>&1
+out="$(dotnet build "$good" --configuration Release --nologo --no-incremental -p:RestoreLockedMode=true 2>&1)"
 assert_exit 'dotnet build: good fixture builds clean' 0 "$?"
+assert_not_contains 'dotnet build: a method of cognitive complexity 15 is allowed (S3776)' "$out" 'S3776'
 
 out="$(dotnet build "$bad" --configuration Release --nologo 2>&1)"
 assert_nonzero 'dotnet build: bad fixture exits non-zero' "$?"
 assert_contains 'dotnet build: bad fixture enforces code-style (IDE0161)' "$out" 'IDE0161'
 assert_contains 'dotnet build: bad fixture enforces code-quality (CA1051)' "$out" 'CA1051'
 assert_contains 'dotnet build: bad fixture enforces Sonar rules (S1104)' "$out" 'S1104'
+assert_contains 'dotnet build: bad fixture enforces banned APIs (RS0030)' "$out" 'error RS0030'
+assert_contains 'dotnet build: bad fixture enforces threading rules (VSTHRD100)' "$out" 'error VSTHRD100'
+assert_contains 'dotnet build: a method of cognitive complexity 16 is a warning (S3776)' "$out" \
+  'warning S3776: Refactor this method to reduce its Cognitive Complexity from 16 to the 15 allowed.'
+assert_not_contains 'dotnet build: cognitive complexity fails no build (S3776)' "$out" 'error S3776'
 assert_not_contains 'dotnet build: bad fixture allows a constant URI (S1075)' "$out" 'S1075'
+
+out="$(dotnet build "$xunit_v3" --configuration Release --nologo -p:RestoreLockedMode=true 2>&1)"
+assert_exit 'dotnet build: an xunit v3 project gets the test relaxations' 0 "$?"
+assert_not_contains 'dotnet build: an xunit v3 project may use underscores in test names (CA1707)' "$out" 'CA1707'
+
+compiler_configs() {
+  dotnet msbuild "$good" -nologo -getItem:EditorConfigFiles "$@" 2>&1
+}
+assert_contains 'the compiler gets the test relaxations when IsTestProject is true' \
+  "$(compiler_configs -p:IsTestProject=true)" 'dotnet.tests.globalconfig'
+assert_not_contains 'the compiler gets no test relaxations in another project' \
+  "$(compiler_configs)" 'dotnet.tests.globalconfig'
+
+assert_eq 'an xunit v3 project is a test project, so CI sets no ContinuousIntegrationBuild' '' \
+  "$(CI=true dotnet msbuild "$xunit_v3" -nologo -getProperty:ContinuousIntegrationBuild 2>&1)"
+assert_eq 'CI sets ContinuousIntegrationBuild in another project' 'true' \
+  "$(CI=true dotnet msbuild "$good" -nologo -getProperty:ContinuousIntegrationBuild 2>&1)"
 
 dotnet format whitespace "$good" --verify-no-changes >/dev/null 2>&1
 assert_exit 'dotnet format: good fixture is already formatted' 0 "$?"
@@ -32,6 +56,36 @@ assert_exit 'dotnet format style: good fixture imports are organized' 0 "$?"
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
+
+mkdir -p "$work/machine/repository"
+cat >"$work/machine/nuget.config" <<'XML'
+<?xml version="1.0" encoding="utf-8"?>
+<configuration>
+  <packageSources>
+    <add key="other" value="https://packages.example.com/v3/index.json" />
+  </packageSources>
+  <auditSources>
+    <add key="other" value="https://packages.example.com/v3/index.json" />
+  </auditSources>
+  <packageSourceMapping>
+    <packageSource key="other">
+      <package pattern="*" />
+    </packageSource>
+  </packageSourceMapping>
+  <disabledPackageSources>
+    <add key="nuget.org" value="true" />
+  </disabledPackageSources>
+</configuration>
+XML
+cp components/dotnet-analysis/nuget.config "$work/machine/repository/"
+assert_eq 'nuget.config at the repository root leaves nuget.org as the only source' \
+  'E https://api.nuget.org/v3/index.json' \
+  "$(cd "$work/machine/repository" && dotnet nuget list source --format short)"
+assert_contains 'the machine configuration of this test has its own source mapping' \
+  "$(cd "$work/machine" && dotnet nuget config get all 2>&1)" 'packageSource key="other"'
+assert_not_contains 'nuget.config at the repository root drops the audit sources and source mapping of the machine' \
+  "$(cd "$work/machine/repository" && dotnet nuget config get all 2>&1)" '"other"'
+
 cat >"$work/scratch.csproj" <<XML
 <Project Sdk="Microsoft.NET.Sdk">
   <Import Project="$root/components/dotnet-analysis/Directory.Build.props" />

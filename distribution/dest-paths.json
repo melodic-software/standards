@@ -56,7 +56,8 @@
       "eng/dotnet-analysis/Directory.Build.props",
       "eng/dotnet-analysis/Directory.Build.targets",
       "eng/dotnet-analysis/dotnet.globalconfig",
-      "eng/dotnet-analysis/dotnet.tests.globalconfig"
+      "eng/dotnet-analysis/dotnet.tests.globalconfig",
+      "nuget.config"
     ],
     "melodic-software/ci-runner": [
       ".editorconfig",
@@ -79,7 +80,6 @@
       ".github/standards/tsconfig/tsconfig.json",
       ".node-version",
       "PSScriptAnalyzerSettings.psd1",
-      "packages/automation-core/src/capabilities/repository-checks/standards/components/policy-ratchets/policy.json",
       "schemas/v1/ratchet-overrides.schema.json"
     ],
     "melodic-software/claude-code-account-rotation": [
@@ -96,7 +96,8 @@
       "eng/dotnet-analysis/Directory.Build.props",
       "eng/dotnet-analysis/Directory.Build.targets",
       "eng/dotnet-analysis/dotnet.globalconfig",
-      "eng/dotnet-analysis/dotnet.tests.globalconfig"
+      "eng/dotnet-analysis/dotnet.tests.globalconfig",
+      "nuget.config"
     ],
     "melodic-software/claude-code-plugins": [
       ".editorconfig",
@@ -175,7 +176,8 @@
       "eng/dotnet-analysis/Directory.Build.props",
       "eng/dotnet-analysis/Directory.Build.targets",
       "eng/dotnet-analysis/dotnet.globalconfig",
-      "eng/dotnet-analysis/dotnet.tests.globalconfig"
+      "eng/dotnet-analysis/dotnet.tests.globalconfig",
+      "nuget.config"
     ],
     "melodic-software/knowledge-corpus": [
       ".github/workflows/maintenance-scan-secrets-and-code.yml",

@@ -4,7 +4,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { ConfigurationError } from "./policy-input.mjs";
-import { auditRepository } from "./runner-policy.mjs";
+import { auditRepository, validatePolicy } from "./runner-policy.mjs";
 import { BASE_POLICY, createTestHarness } from "./test-helpers.mjs";
 
 const { audit, consumer, repository } = createTestHarness(test);
@@ -38,17 +38,23 @@ function makeMultiRoleContract() {
   };
 }
 
-async function auditMultiRoleCaller(spec) {
+async function auditMultiRoleCaller(caller) {
   const root = await repository({
-    policyOverrides: {
-      approvedReusableWorkflowContracts: {
-        [MULTI_ROLE_STAGE_PATH]: makeMultiRoleContract(),
-      },
+    contracts: {
+      [MULTI_ROLE_STAGE_PATH]: makeMultiRoleContract(),
     },
-    workflows: { "caller.yml": capabilityWorkflow(spec) },
+    workflows: {
+      "caller.yml": capabilityWorkflow({
+        name: MULTI_ROLE_STAGE_NAME,
+        permissions: MULTI_ROLE_STAGE_PERMS,
+        ...caller,
+      }),
+    },
   });
   return audit(root);
 }
+
+const prefixOf = (role) => role.toUpperCase().replaceAll("-", "_");
 
 const oauthSecrets = (prefix) => ({
   CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.${prefix}_CLAUDE_CODE_OAUTH_TOKEN }}`,
@@ -93,7 +99,6 @@ const SINGLE_ROLE_AI_CAPABILITIES = [
   {
     name: "explore.yml",
     role: "automations",
-    prefix: "AUTOMATIONS",
     permissions: { contents: "read", "id-token": "write", issues: "write" },
     inputs: {
       "issue-number": "1",
@@ -108,7 +113,6 @@ const SINGLE_ROLE_AI_CAPABILITIES = [
   {
     name: "research.yml",
     role: "automations",
-    prefix: "AUTOMATIONS",
     permissions: { contents: "read", "id-token": "write", issues: "write" },
     inputs: {
       "issue-number": "2",
@@ -119,7 +123,6 @@ const SINGLE_ROLE_AI_CAPABILITIES = [
   {
     name: "implement-work-item.yml",
     role: "automations",
-    prefix: "AUTOMATIONS",
     permissions: { contents: "read", "id-token": "write" },
     inputs: {
       "issue-number": "3",
@@ -130,7 +133,6 @@ const SINGLE_ROLE_AI_CAPABILITIES = [
   {
     name: "unblock-pull-request.yml",
     role: "automations",
-    prefix: "AUTOMATIONS",
     permissions: { actions: "read", checks: "read", contents: "read", "id-token": "write" },
     inputs: {
       "pr-number": "99",
@@ -141,7 +143,6 @@ const SINGLE_ROLE_AI_CAPABILITIES = [
   {
     name: "simplify-code.yml",
     role: "automations",
-    prefix: "AUTOMATIONS",
     permissions: { contents: "read", "id-token": "write" },
     inputs: {
       "base-branch": "main",
@@ -152,7 +153,6 @@ const SINGLE_ROLE_AI_CAPABILITIES = [
   {
     name: "tidy-code.yml",
     role: "automations",
-    prefix: "AUTOMATIONS",
     permissions: { contents: "read", "id-token": "write" },
     inputs: {
       "base-branch": "main",
@@ -163,7 +163,6 @@ const SINGLE_ROLE_AI_CAPABILITIES = [
   {
     name: "scan-architecture.yml",
     role: "automations",
-    prefix: "AUTOMATIONS",
     permissions: { contents: "read", "id-token": "write", issues: "write" },
     inputs: { "options-json": JSON.stringify({ partition: "0" }) },
     tightenedFromWrite: true,
@@ -171,7 +170,6 @@ const SINGLE_ROLE_AI_CAPABILITIES = [
   {
     name: "run-mutation-tests.yml",
     role: "automations",
-    prefix: "AUTOMATIONS",
     permissions: { contents: "read", "id-token": "write", issues: "write" },
     inputs: {
       "head-sha": "b".repeat(40),
@@ -182,7 +180,6 @@ const SINGLE_ROLE_AI_CAPABILITIES = [
   {
     name: "triage-work-item.yml",
     role: "issue-lane",
-    prefix: "ISSUE_LANE",
     permissions: { contents: "read", "id-token": "write", issues: "write" },
     inputs: {
       "work-item-id": "wi-4",
@@ -193,7 +190,6 @@ const SINGLE_ROLE_AI_CAPABILITIES = [
   {
     name: "review-pull-request.yml",
     role: "reviews",
-    prefix: "REVIEWS",
     permissions: {
       contents: "read",
       "id-token": "write",
@@ -215,55 +211,42 @@ const SINGLE_ROLE_AI_CAPABILITIES = [
 
 test("all 10 AI capabilities admit role OAuth+fallback and AGENT_CREDENTIAL via alternatives, reject wrong roles, and enforce tightened permissions", async () => {
   for (const spec of SINGLE_ROLE_AI_CAPABILITIES) {
-    const baseInputs = spec.inputs;
+    const prefix = prefixOf(spec.role);
     for (const secrets of [
       { AGENT_CREDENTIAL: `\${{ secrets.AGENT_CREDENTIAL }}` },
-      oauthSecrets(spec.prefix),
-      meteredSecrets(spec.prefix),
+      oauthSecrets(prefix),
+      meteredSecrets(prefix),
     ]) {
       assert.deepEqual(
-        await auditLiveCaller({
-          name: spec.name,
-          permissions: spec.permissions,
-          inputs: baseInputs,
-          secrets,
-        }),
+        await auditLiveCaller({ ...spec, secrets }),
         [],
         `${spec.name} should accept ${Object.keys(secrets).join(",")}`,
       );
     }
 
-    const wrongPrefix = spec.prefix === "REVIEWS" ? "AUTOMATIONS" : "REVIEWS";
     const wrongRole = spec.role === "reviews" ? "automations" : "reviews";
     for (const badCase of [
-      { secrets: oauthSecrets(wrongPrefix), inputs: baseInputs, label: "wrong-role secret" },
+      { secrets: oauthSecrets(prefixOf(wrongRole)), label: "wrong-role secret" },
       {
         secrets: {
-          CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.${spec.prefix}_CLAUDE_CODE_OAUTH_TOKEN }}`,
+          CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.${prefix}_CLAUDE_CODE_OAUTH_TOKEN }}`,
         },
-        inputs: baseInputs,
         label: "missing fallback",
       },
       {
         secrets: {
-          ...oauthSecrets(spec.prefix),
+          ...oauthSecrets(prefix),
           OPENAI_API_KEY: `\${{ secrets.OPENAI_API_KEY }}`,
         },
-        inputs: baseInputs,
         label: "key of another provider",
       },
       {
-        secrets: oauthSecrets(spec.prefix),
-        inputs: { ...baseInputs, role: wrongRole },
+        secrets: oauthSecrets(prefix),
+        inputs: { ...spec.inputs, role: wrongRole },
         label: "wrong role input",
       },
     ]) {
-      const findings = await auditLiveCaller({
-        name: spec.name,
-        permissions: spec.permissions,
-        inputs: badCase.inputs,
-        secrets: badCase.secrets,
-      });
+      const findings = await auditLiveCaller({ ...spec, ...badCase });
       assert.ok(
         findings.some(({ rule }) => rule === "runner-target-contract"),
         `${spec.name} must reject ${badCase.label}`,
@@ -272,15 +255,14 @@ test("all 10 AI capabilities admit role OAuth+fallback and AGENT_CREDENTIAL via 
 
     if (spec.tightenedFromWrite) {
       const staleWriteFindings = await auditLiveCaller({
-        name: spec.name,
+        ...spec,
         permissions: {
           ...spec.permissions,
           contents: "write",
           issues: "write",
           "pull-requests": "write",
         },
-        inputs: baseInputs,
-        secrets: oauthSecrets(spec.prefix),
+        secrets: oauthSecrets(prefix),
       });
       assert.ok(
         staleWriteFindings.some(({ rule }) => rule === "runner-target-contract"),
@@ -289,16 +271,9 @@ test("all 10 AI capabilities admit role OAuth+fallback and AGENT_CREDENTIAL via 
     }
   }
 
-  for (const [role, prefix] of [
-    ["automations", "AUTOMATIONS"],
-    ["evals", "EVALS"],
-    ["issue-lane", "ISSUE_LANE"],
-    ["reviews", "REVIEWS"],
-  ]) {
+  for (const role of ["automations", "evals", "issue-lane", "reviews"]) {
     assert.deepEqual(
       await auditMultiRoleCaller({
-        name: MULTI_ROLE_STAGE_NAME,
-        permissions: MULTI_ROLE_STAGE_PERMS,
         inputs: {
           stage: "implement",
           role,
@@ -309,7 +284,7 @@ test("all 10 AI capabilities admit role OAuth+fallback and AGENT_CREDENTIAL via 
             "config-path": "automation.json",
           }),
         },
-        secrets: oauthSecrets(prefix),
+        secrets: oauthSecrets(prefixOf(role)),
       }),
       [],
     );
@@ -321,8 +296,6 @@ test("all 10 AI capabilities admit role OAuth+fallback and AGENT_CREDENTIAL via 
   ]) {
     assert.deepEqual(
       await auditMultiRoleCaller({
-        name: MULTI_ROLE_STAGE_NAME,
-        permissions: MULTI_ROLE_STAGE_PERMS,
         inputs: {
           stage: "evals",
           role: "evals",
@@ -376,8 +349,6 @@ test("all 10 AI capabilities admit role OAuth+fallback and AGENT_CREDENTIAL via 
     },
   ]) {
     const findings = await auditMultiRoleCaller({
-      name: MULTI_ROLE_STAGE_NAME,
-      permissions: MULTI_ROLE_STAGE_PERMS,
       inputs: {
         stage: "review",
         ...badStageCase.inputs,
@@ -406,54 +377,42 @@ test("all 10 AI capabilities admit role OAuth+fallback and AGENT_CREDENTIAL via 
 });
 
 test("allowedSecretsMode alternatives stays permanent past 2027 while switchover deadlines and role guards still enforce", async () => {
-  const { validatePolicy } = await import("./runner-policy.mjs");
-
-  const withDeadline = structuredClone(BASE_POLICY);
-  withDeadline.approvedReusableWorkflowContracts[
-    "melodic-software/ci-workflows/.github/workflows/explore.yml"
-  ].allowedSecretsUntil = "2026-12-31";
-  assert.throws(
-    () => validatePolicy(withDeadline),
-    /forbidden when allowedSecretsMode is "alternatives"/u,
-  );
-
-  const singleAlternative = structuredClone(BASE_POLICY);
-  singleAlternative.approvedReusableWorkflowContracts[
-    "melodic-software/ci-workflows/.github/workflows/explore.yml"
-  ].allowedSecrets = [{ AGENT_CREDENTIAL: `\${{ secrets.AGENT_CREDENTIAL }}` }];
-  assert.throws(
-    () => validatePolicy(singleAlternative),
-    /requires allowedSecrets to list at least two maps/u,
-  );
-
-  const unknownPreset = structuredClone(BASE_POLICY);
-  unknownPreset.approvedReusableWorkflowContracts[
-    "melodic-software/ci-workflows/.github/workflows/explore.yml"
-  ].allowedSecrets = { $preset: "nonexistent-preset" };
-  assert.throws(() => validatePolicy(unknownPreset), /unknown secretPreset "nonexistent-preset"/u);
-
-  const bothRoleAndRoles = structuredClone(BASE_POLICY);
-  bothRoleAndRoles.approvedReusableWorkflowContracts[MULTI_ROLE_STAGE_PATH] = {
-    ...makeMultiRoleContract(),
-    role: "automations",
+  const explorePath = "melodic-software/ci-workflows/.github/workflows/explore.yml";
+  const assertPolicyRejected = (mutate, expected) => {
+    const policy = structuredClone(BASE_POLICY);
+    mutate(policy.approvedReusableWorkflowContracts);
+    assert.throws(() => validatePolicy(policy), expected);
   };
-  assert.throws(() => validatePolicy(bothRoleAndRoles), /must not declare both role and roles/u);
+  const isMixedRolesError = (error) =>
+    error instanceof ConfigurationError &&
+    /must not mix secrets from multiple roles/u.test(error.message);
 
-  const mixedSecretsEntry = {
+  assertPolicyRejected((contracts) => {
+    contracts[explorePath].allowedSecretsUntil = "2026-12-31";
+  }, /forbidden when allowedSecretsMode is "alternatives"/u);
+
+  assertPolicyRejected((contracts) => {
+    contracts[explorePath].allowedSecrets = [
+      { AGENT_CREDENTIAL: `\${{ secrets.AGENT_CREDENTIAL }}` },
+    ];
+  }, /requires allowedSecrets to list at least two maps/u);
+
+  assertPolicyRejected((contracts) => {
+    contracts[explorePath].allowedSecrets = { $preset: "nonexistent-preset" };
+  }, /unknown secretPreset "nonexistent-preset"/u);
+
+  assertPolicyRejected((contracts) => {
+    contracts[MULTI_ROLE_STAGE_PATH] = { ...makeMultiRoleContract(), role: "automations" };
+  }, /must not declare both role and roles/u);
+
+  const mixedSecretsContract = makeMultiRoleContract();
+  mixedSecretsContract.allowedSecrets[1] = {
     CLAUDE_API_KEY: `\${{ secrets.REVIEWS_CLAUDE_API_KEY }}`,
-    CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}`,
-    FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}`,
+    ...oauthSecrets("AUTOMATIONS"),
   };
-  const mixedMap = structuredClone(BASE_POLICY);
-  mixedMap.approvedReusableWorkflowContracts[MULTI_ROLE_STAGE_PATH] = makeMultiRoleContract();
-  mixedMap.approvedReusableWorkflowContracts[MULTI_ROLE_STAGE_PATH].allowedSecrets[1] =
-    mixedSecretsEntry;
-  assert.throws(
-    () => validatePolicy(mixedMap),
-    (error) =>
-      error instanceof ConfigurationError &&
-      /must not mix secrets from multiple roles/u.test(error.message),
-  );
+  assertPolicyRejected((contracts) => {
+    contracts[MULTI_ROLE_STAGE_PATH] = mixedSecretsContract;
+  }, isMixedRolesError);
 
   const policyRoot = await repository();
   assert.deepEqual(
@@ -464,18 +423,13 @@ test("allowedSecretsMode alternatives stays permanent past 2027 while switchover
     [],
   );
 
-  const noPermsRolesPolicy = structuredClone(BASE_POLICY);
-  const stageContract = makeMultiRoleContract();
-  delete stageContract.allowedCallerPermissions;
-  stageContract.minimumCallerPermissions = { contents: "read" };
-  stageContract.allowedSecrets[1] = mixedSecretsEntry;
-  noPermsRolesPolicy.approvedReusableWorkflowContracts[MULTI_ROLE_STAGE_PATH] = stageContract;
-  assert.throws(
-    () => validatePolicy(noPermsRolesPolicy),
-    (error) =>
-      error instanceof ConfigurationError &&
-      /must not mix secrets from multiple roles/u.test(error.message),
-  );
+  const { allowedCallerPermissions: _, ...withoutCallerPermissions } = mixedSecretsContract;
+  assertPolicyRejected((contracts) => {
+    contracts[MULTI_ROLE_STAGE_PATH] = {
+      ...withoutCallerPermissions,
+      minimumCallerPermissions: { contents: "read" },
+    };
+  }, isMixedRolesError);
 
   const repoRoot = path.resolve(import.meta.dirname, "../..");
   const [policyText, maxLinesRaw] = await Promise.all([
@@ -504,7 +458,7 @@ test("review-pull-request.yml callers can no longer pass the removed block-outsi
   const caller = {
     name: review.name,
     permissions: review.permissions,
-    secrets: oauthSecrets(review.prefix),
+    secrets: oauthSecrets(prefixOf(review.role)),
   };
   const inputs = {
     ...review.inputs,
