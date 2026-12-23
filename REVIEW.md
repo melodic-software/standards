@@ -62,11 +62,10 @@ repo-local paths resolve against the reviewed repository's root, not the
 This lane owns every review dimension except security: correctness,
 design, conventions, error handling, observability, tests, and
 documentation. In automated CI (`ci-workflows` `review-pull-request.yml`),
-the `code-review` stage never widens into security: when
-`SECURITY_REVIEW_DISABLED` is `true`, no automated CI lane reports security
-findings until the security lane is re-enabled, and when deterministic
-`merge-risk` skips `security-review` on low-risk non-security diffs, that
-skip is intentional.
+the `code-review` stage also applies the security lane scope below when
+`security-review` does not run on the current head, whether it is disabled,
+skipped as low-risk, or carried forward from an earlier pass. Its
+`manifest.json` then has `security_reviewed_separately: false`.
 
 Checks:
 
