@@ -20,7 +20,7 @@ Read from the manifest which repository receives or owns a component.
 
 Root files in `standards` (`README.md`, `REVIEW.md`) carry no ownership labels here because `standards` is the canonical source. Review lanes read root `REVIEW.md` from `main`.
 
-Native adoption remains authoritative for package/`extends` refs, `github-iac` governance, live GitHub App access, and consumer workflow callers—except the synced thin-caller families below ([online link-check](#online-link-check-caller-components), [codeql-scan](#codeql-scan-caller-component), [security-scan](#security-scan-caller-component), [dependabot-automerge](#dependabot-automerge-caller-component), [pr-check-contract](#pr-check-contract-caller-component), [pr-review](#pr-review-caller-components), [pr-unblock](#pr-unblock-caller-component)). Managed-file enforcement runs inline inside `ci-workflows/.github/workflows/run-checks.yml@main` ([managed-files-guard](../components/managed-files-guard/README.md)).
+Native adoption remains authoritative for package/`extends` refs, `github-iac` governance, live GitHub App access, and consumer workflow callers—except the synced thin-caller families below ([online link-check](#online-link-check-caller-components), [codeql-scan](#codeql-scan-caller-component), [security-scan](#security-scan-caller-component), [pr-check-contract](#pr-check-contract-caller-component), [pr-review](#pr-review-caller-components), [pr-unblock](#pr-unblock-caller-component)). Managed-file enforcement runs inline inside `ci-workflows/.github/workflows/run-checks.yml@main` ([managed-files-guard](../components/managed-files-guard/README.md)).
 
 ## When a repository is synced
 
@@ -91,11 +91,11 @@ Per-target `lychee-online-<repo>` components under `components/lychee-online/tar
 
 `security-scan-caller` (`.github/workflows/maintenance-scan-secrets-and-code.yml`, every private target) runs `ci-workflows`' `maintenance-scan-secrets-and-code.yml@main` once a week. Details live in [`components/security-scan/README.md`](../components/security-scan/README.md).
 
-## dependabot-automerge caller component
+## Dependabot merges
 
-`dependabot-automerge-caller` (`.github/workflows/pr-automerge-dependabot.yml`) materializes a thin caller for `ci-workflows`' `pr-automerge-dependabot.yml@main`, which reads `components/dependabot-policy/policy.json` from `standards@main`. Details live in [`components/dependabot-automerge/README.md`](../components/dependabot-automerge/README.md).
+[`pr-automerge-dependabot-fleet.yml`](../.github/workflows/pr-automerge-dependabot-fleet.yml) runs the merge policy of [`components/dependabot-policy`](../components/dependabot-policy/README.md) once an hour for every repository in its `MERGE_REPOSITORIES` list, with the sync App and one token per repository. No repository needs a workflow of its own for this. It merges or queues an update only when the default branch requires `CI Status` and GitHub reports the pull request ready. The label `do-not-merge` or `needs-human`, or a draft, holds an update; turning auto-merge off does not, because the next run arms it again. This log is public, so a private repository gets counts only. A repository outside the list only ever gets a report. To stop all real merges, empty the list or disable the workflow.
 
-That caller uses `GITHUB_TOKEN`, which cannot add a pull request to a merge queue. [`pr-automerge-dependabot-fleet.yml`](../.github/workflows/pr-automerge-dependabot-fleet.yml) here runs the same policy once an hour for every target that manages the caller, with the sync App and one token per repository. It merges or queues an update only when the default branch requires `CI Status` and GitHub reports the pull request ready. The label `do-not-merge` or `needs-human`, or a draft, holds an update; turning auto-merge off does not, because the next run arms it again. This log is public, so a private repository gets counts only. Only the repositories in the `MERGE_REPOSITORIES` list of the workflow merge for real, and the others report. To stop real merges, empty the list or disable the workflow. When the list holds every target, the caller can go.
+`azure-iac` is not in the list: a merge there can lead to a deploy, so its own `pr-automerge-dependabot.yml` turns package auto-merge off. `ci-workflows` merges through its `pr-automerge-dependabot-queue.yml`.
 
 ## pr-check-contract caller component
 

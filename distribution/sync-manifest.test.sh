@@ -595,15 +595,6 @@ for target in azure-iac claude-code-account-rotation github-iac; do
     "$("$engine" retired-paths --source-root "$root" --target "melodic-software/$target")" \
     'eng/dotnet-analysis/nuget.config'
 done
-dependabot_targets="$(managing_targets dependabot-automerge-caller | yq -p json '.[]')"
-assert_contains 'a public repository gets the synced Dependabot caller' \
-  "$dependabot_targets" 'melodic-software/ci-runner'
-for target in $dependabot_targets; do
-  assert_contains "the sync deletes the old Dependabot caller name in $target" \
-    "$("$engine" retired-paths --source-root "$root" --target "$target")" \
-    '.github/workflows/pr-automerge-dependabot-hosted.yml'
-done
-
 assert_contains 'the sync deletes the issue-body contract copy that no plugin ships' \
   "$("$engine" retired-paths --source-root "$root" --target melodic-software/claude-code-plugins)" \
   'docs/contracts/issue-body/contract.json'
