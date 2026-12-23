@@ -27,10 +27,8 @@ requirements close that gap:
   its copy against the current canonical source and surfaces the result: a
   scheduled workflow, a recurring task, or an equivalent recurring review. The
   check's cadence is the adopting repository's choice, but its owner and
-  trigger must be named at the copy site, the same recheck-trigger discipline
-  [`../standards/engineering/documentation-and-citations.md`](../standards/engineering/documentation-and-citations.md)
-  already requires for a time-bound external claim: a copy with no recheck
-  trigger is drift waiting to happen.
+  trigger must be named at the copy site: a copy with no recheck trigger is
+  drift waiting to happen.
 
 This is deliberately distinct from a `managed` component under
 [`sync-manifest.yml`](sync-manifest.yml): a managed component already

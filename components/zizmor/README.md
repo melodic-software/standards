@@ -74,11 +74,13 @@ none of its own. zizmor loads only one config file when `--config` is passed
 | Mode | What the repository commits | Result |
 | --- | --- | --- |
 | Default | nothing | this file |
-| Extension | `# zizmor: ignore[<audit>] <reason>` comments on the flagged lines ([ignoring results](https://docs.zizmor.sh/usage/#ignoring-results)); CI rejects an ignore without a reason ([rule](https://github.com/melodic-software/ci-workflows/blob/main/README.md#actions), the `zizmor` action) | this file, minus those findings; the only way to ignore a composite-action finding |
 | Overlay | a `.github/zizmor.yaml` (or `.yml`, or root `zizmor.yaml`/`.yml`) that sets only `ignore` lists under `dangerous-triggers` or `github-app` | this file plus those ignores, merged by the `ci-workflows` [`merge-config.mjs`](https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/resolve-zizmor-config/merge-config.mjs) before zizmor runs; on a pull request the reusable reads it from the base commit |
 | Complete override | the same file, declaring `unpinned-uses` or `dependabot-cooldown` | in the reusable, that file alone, so it restates every block above; with a `.github/zizmor-local.yaml` overlay beside it, this file plus that overlay instead; on a pull request the reusable reads it from the base commit |
 
-Any other single-rule change still needs a complete override.
+Any other single-rule change still needs a complete override. Do not use a
+`# zizmor: ignore[<audit>]` comment: the `zero-workflow-comments`
+[ratchet](../policy-ratchets/README.md#rules) rejects it in workflow and action
+files.
 
 The local check-cmd takes this file from the standards checkout
 (`STANDARDS_DIR`, else

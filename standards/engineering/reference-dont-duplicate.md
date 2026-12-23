@@ -18,7 +18,7 @@ When two passages look duplicated, copy-count thresholds are not the decision. T
 3. **T3: Change-together acid test.** One fact forcing edits in multiple places or formats (including code+docs pairs) is true knowledge duplication: consolidate now, even at two copies; count is irrelevant ([Hunt/Thomas](https://media.pragprog.com/titles/tpp20/dry.pdf)).
 4. **T4: Abstraction namable and stable?** Both must hold to consolidate at two copies. Cannot name it, or the shape is still changing → the [Rule-of-Three brake](https://blog.jbrains.ca/permalink/clarifying-the-rule-of-three-in-refactoring/) applies ([wrong-abstraction avoidance](https://sandimetz.com/blog/2016/1/20/the-wrong-abstraction)); namable **and** stable → two copies suffice.
 5. **T5: Reversibility.** Cheap to inline back → early consolidation is low-risk; load-bearing/hard-to-unwind abstraction → demand the third occurrence as evidence ([Rainsberger](https://blog.jbrains.ca/permalink/clarifying-the-rule-of-three-in-refactoring/)).
-6. **T6: Churn/friction.** High co-change frequency multiplies drift cost → consolidate earlier; static content tolerates copies longer ([DITA single-sourcing](https://docs.oasis-open.org/dita/dita/v1.3/errata02/os/complete/part1-base/archSpec/base/single-sourcing.html); [Write the Docs reuse caveats](https://www.writethedocs.org/conf/portland/2022/speakers/#speaker-anna-gasparyan-don-t-shoot-yourself-in-the-foot-with-content-reuse-anna-gasparyan)).
+6. **T6: Churn/friction.** High co-change frequency multiplies drift cost → consolidate earlier; static content you own tolerates copies longer ([DITA single-sourcing](https://docs.oasis-open.org/dita/dita/v1.3/errata02/os/complete/part1-base/archSpec/base/single-sourcing.html); [Write the Docs reuse caveats](https://www.writethedocs.org/conf/portland/2022/speakers/#speaker-anna-gasparyan-don-t-shoot-yourself-in-the-foot-with-content-reuse-anna-gasparyan)).
 
 **Prose overlay:** knowledge-bearing docs content (values, procedures, policy) consolidates when T3–T6 say so. DITA single-sourcing is the mechanism for many deliverables from one source, not a first-reuse timing rule; audience-, context-, or SEO-sensitive prose is legitimately duplicated (Write the Docs reuse caveats); reuse-eligibility alone never justifies consolidation.
 
@@ -36,11 +36,11 @@ Each file plays one of three roles toward a given fact:
 
 - **Describe**: the file *is* the source of truth and owns the value or concept. Keep the body here.
 - **Use**: the file consumes the fact as a load-bearing reference (rules, conventions, internal docs). It must cite the source by a stable anchor rather than restate the content.
-- **Expose**: the file surfaces the fact to humans for onboarding clarity (a README install command, an error message, a baseline snapshot). It *may* restate when onboarding clarity outweighs maintenance cost, and only when adjacent prose points back to the source so a future maintainer finds every copy.
+- **Expose**: the file surfaces the fact to humans for onboarding clarity (a README install command, an error message, a baseline snapshot). It *may* restate a fact you own when onboarding clarity outweighs maintenance cost, and only when adjacent prose points back to the source so a future maintainer finds every copy.
 
 ## What stays inline versus what must be cited
 
-**Stays inline (it is the contract surface, not duplication):** public names the source defines, such as severity tier names, label slugs, action verbs, command names, type identifiers. Naming a contract token is not copying it.
+**Stays inline (it is the contract surface, not duplication):** public names the source defines, such as severity tier names, label slugs, action verbs, command names, type identifiers. Naming a contract token is not copying it. A model name is not such a token: name the [model level](https://github.com/melodic-software/standards/blob/main/docs/adr/0011-choose-models-by-level-and-store-no-version.md).
 
 **Must be cited, never recapped:** definitions, criteria, "when to use" descriptions, mapping tables, examples, threshold numbers, and exception clauses, meaning anything specific and subject to change. A one-line recap drifts when the source updates; the citation alone is sufficient.
 

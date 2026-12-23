@@ -80,11 +80,7 @@ require more in its own settings.
 
 What a source is worth depends on when it was read. A source read in an earlier
 session is worth no more than memory: its content now comes from recall, and the
-upstream may have moved. Re-read it before relying on it. This governs a
-source's standing as evidence;
-[`documentation-and-citations.md#time-bound-external-claims-need-a-recheck-trigger`](https://github.com/melodic-software/standards/blob/main/standards/engineering/documentation-and-citations.md#time-bound-external-claims-need-a-recheck-trigger)
-governs the separate obligation attached to a time-bound fact once it is written
-into durable content.
+upstream may have moved. Re-read it before relying on it.
 
 ## Grounding a recommendation
 
