@@ -60,4 +60,9 @@ typos --isolated --config "$config" "$clone" >/dev/null 2>&1
 rc=$?
 assert_exit 'a misspelling in a hidden folder exits 2' 2 "$rc"
 
+printf '/[Uu]ser[Ss]ettings/\n' >"$work/unity.gitignore"
+typos --isolated --config "$config" "$work/unity.gitignore" >/dev/null 2>&1
+rc=$?
+assert_exit 'a word with case classes in an ignore pattern exits 0' 0 "$rc"
+
 [[ $FAILED -eq 0 ]] || exit 1
