@@ -69,6 +69,11 @@ GCFG="$TEST_TMPDIR/gitconfig"
   printf '[includeIf "gitdir:%s/"]\n\tpath = %s\n' "$REPO2" "$INC_FILE"
 } >"$GCFG"
 
+printf '[worktreeroot]\n\tpath = rel-root\n' >"$TEST_TMPDIR/rel.inc"
+printf '[includeIf "gitdir:%s/"]\n\tpath = rel.inc\n' "$REPO2" >"$TEST_TMPDIR/rel.gitconfig"
+assert_eq "a relative root resolves beside the included file" "$(physical_dir "$TEST_TMPDIR")/rel-root" \
+  "$(GIT_CONFIG_GLOBAL="$TEST_TMPDIR/rel.gitconfig" GIT_CONFIG_NOSYSTEM=1 bash "$SCRIPT_DIR/worktree-root-resolve.sh" --all)"
+
 WT1_PHYS="$(physical_dir "$ROOT1/wt-notrack-1")"
 
 WRAP_SCRIPTS="$TEST_TMPDIR/wrap-scripts"

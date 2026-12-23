@@ -4,6 +4,9 @@ import path from "node:path";
 import process from "node:process";
 
 const NUL = String.fromCharCode(0);
+export const CONTROL_RE = new RegExp(
+  `[${NUL}-${String.fromCharCode(31)}${String.fromCharCode(127)}]`,
+);
 const SPAWN_OPTS = { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 };
 
 export function die(message) {
@@ -40,7 +43,7 @@ export function lstatOrNull(p) {
 }
 
 export function realPath(p) {
-  return fs.realpathSync.native ? fs.realpathSync.native(p) : fs.realpathSync(p);
+  return fs.realpathSync.native(p);
 }
 
 export function gitToplevel(dir) {
@@ -63,20 +66,13 @@ export function canonicalGitRoot(requested) {
 
 let indexCacheRoot = "";
 let indexEntryCache = new Map();
-let indexEntryLoaded = new Set();
 let worktreeHashCache = new Map();
-
-export function resetIndexCache() {
-  indexCacheRoot = "";
-  indexEntryCache = new Map();
-  indexEntryLoaded = new Set();
-  worktreeHashCache = new Map();
-}
 
 function useIndexCacheRoot(root) {
   if (indexCacheRoot === root) return;
-  resetIndexCache();
   indexCacheRoot = root;
+  indexEntryCache = new Map();
+  worktreeHashCache = new Map();
 }
 
 // A directory pathspec also selects its descendants, so only exact path matches are attributed.
@@ -84,11 +80,8 @@ function useIndexCacheRoot(root) {
 export function prefetchIndexEntries(root, paths) {
   if (paths.length === 0) return true;
   useIndexCacheRoot(root);
-  const toFetch = [...new Set(paths)].filter((p) => !indexEntryLoaded.has(p));
-  for (const p of toFetch) {
-    indexEntryLoaded.add(p);
-    indexEntryCache.set(p, []);
-  }
+  const toFetch = [...new Set(paths)].filter((p) => !indexEntryCache.has(p));
+  for (const p of toFetch) indexEntryCache.set(p, []);
   if (toFetch.length === 0) return true;
   const want = new Set(toFetch);
   const result = runGit([
@@ -116,12 +109,10 @@ export function prefetchIndexEntries(root, paths) {
 }
 
 export function readExactIndexEntries(root, p) {
-  if (indexCacheRoot !== root || !indexEntryLoaded.has(p)) {
-    if (!prefetchIndexEntries(root, [p])) {
-      die(`could not inspect Git index path: ${p}`);
-    }
+  if (!prefetchIndexEntries(root, [p])) {
+    die(`could not inspect Git index path: ${p}`);
   }
-  return indexEntryCache.get(p) ?? [];
+  return indexEntryCache.get(p);
 }
 
 export function prefetchWorktreeHashes(root, paths) {
@@ -139,6 +130,10 @@ export function prefetchWorktreeHashes(root, paths) {
   return true;
 }
 
+export function isRegularMode(mode) {
+  return mode === "100644" || mode === "100755";
+}
+
 function assertTrackedRegularShape(root, p, purpose) {
   const entries = readExactIndexEntries(root, p);
   if (entries.length !== 1) {
@@ -146,7 +141,7 @@ function assertTrackedRegularShape(root, p, purpose) {
   }
   const [mode, object, stage] = entries[0];
   if (stage !== "0") die(`${purpose} is unmerged in the Git index: ${p}`);
-  if (mode !== "100644" && mode !== "100755") {
+  if (!isRegularMode(mode)) {
     die(`${purpose} must be a regular Git file (mode is ${mode}): ${p}`);
   }
   if (/^0+$/.test(object)) die(`${purpose} has no indexed object yet: ${p}`);
@@ -159,7 +154,7 @@ function assertTrackedRegularShape(root, p, purpose) {
 
 export function trackedRegularMode(root, p, purpose) {
   const [mode, object] = assertTrackedRegularShape(root, p, purpose);
-  if (!worktreeHashCache.has(p)) prefetchWorktreeHashes(root, [p]);
+  prefetchWorktreeHashes(root, [p]);
   const worktreeObject = worktreeHashCache.get(p);
   if (worktreeObject === undefined) {
     die(`could not hash ${purpose} worktree file: ${p}`);
