@@ -61,6 +61,9 @@ const DIRECTIVES = [
   ["a.lua", "-- stylua: ignore", "stylua -"],
   ["a.lua", "--[[ stylua: ignore ]]", "stylua -"],
   ["a.lua", "-- stylua: ignore start", "stylua - in the whole file"],
+  ["a.lua", "--[=[ stylua: ignore ]=]", "stylua -"],
+  ["a.lua", "--[==[ stylua: ignore start ]==]", "stylua - in the whole file"],
+  ["a.lua", "--[=[ selene: allow(unused_variable) ]=]", "selene unused_variable"],
   ["a.md", "<!-- markdownlint-disable-next-line MD013 -->", "markdownlint MD013"],
   ["a.md", "<!-- MARKDOWNLINT-DISABLE MD034 -->", "markdownlint MD034 in the whole file"],
   ["a.yml", "a: b # yamllint disable-line rule:line-length", "yamllint line-length"],
@@ -187,6 +190,12 @@ const NOT_A_DIRECTIVE = {
   "a Markdown fence": ["a.md", "```html", "<!-- markdownlint-disable MD013 -->", "```"],
   "prose about a directive": ["a.sh", "# a shellcheck disable=SC2086 would hide this"],
   "a spaced nolint, which golangci-lint ignores": ["a.go", "f() // nolint:errcheck"],
+  "a Lua comment that a lower level does not close": [
+    "a.lua",
+    "--[=[ a ]]",
+    "-- stylua: ignore",
+    "]=]",
+  ],
   "the end of a StyLua range": ["a.lua", "-- stylua: ignore end"],
   "words after a StyLua directive, which StyLua ignores": ["a.lua", "-- stylua: ignore this table"],
 };
