@@ -302,13 +302,6 @@ export function auditWorkflowJob({
     const hasHostedControlTarget = secondaryTargets.some((item) => item.kind === "hosted-literal");
     const fixedRunsOn = reusable.approved ? reusable.contract.fixedRunsOn : undefined;
     if (!fixedRunsOn && !hasHostedControlTarget) {
-      if (
-        exception?.reason === "privileged-control-plane" &&
-        reusable.approved &&
-        reusable.contract.controlRunnerInput
-      ) {
-        consumedExceptions.add(key);
-      }
       return findings;
     }
     if (!hostedRequirement) {
