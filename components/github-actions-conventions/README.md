@@ -23,19 +23,6 @@ Canonical naming and structure rules for Melodic Software GitHub Actions workflo
 | `upstream` | Track and take in changes from upstream sources. |
 <!-- stages:end -->
 
-## Ubiquitous CI/CD vocabulary
-
-Workflows across `melodic-software` share six non-overlapping terms (also codified in [`automation-glossary.md`](../../standards/process/automation-glossary.md)):
-
-| Term | Canonical meaning | Boundary |
-| --- | --- | --- |
-| **Stage** | Workflow lifecycle phase (`intake`, `plan`, `work`, `pr`, `post-merge`, `release`, `maintenance`, `upstream`). | Leading workflow filename prefix in `vocabulary.json`. |
-| **Lane** | Top-level CI job or automation workflow (`Test Bash`, `Test Python`, `Test Node`, `Lint Repo`, `On Pull Request Review`). | One job id in workflow YAML; aggregated by `CI Status`. |
-| **Partition** | Semantically named, non-overlapping execution slice inside a matrix lane (lowercase kebab-case slug `[a-z0-9-]+`, `<= 32` chars, never purely numeric). | Uses `matrix.partition` (compact `{ id, runner, toolchains }` or slug) and displays `${{ matrix.partition }}` or `${{ matrix.partition.id }}` in `name:`. |
-| **Leg** | Credential or execution fallback attempt (`primary`, `fallback`, `api-key`, `subscription`). | Reserved strictly for credential fallback; never used for test partitions. |
-| **Suite** | Individual executable test file or test package mapped by an affected-test planner. | Scheduled inside a `Partition`. |
-| **Shard** | Mechanical `I/N` index slicing (`--shard 1/4`) in manual sweeps. | Never used as a CI matrix key for domain-grouped `test` / `test-*` jobs. |
-
 ## Jobs and check names
 
 GitHub displays checks as `<caller job name or id> / <called job name or id>`:

@@ -13,5 +13,4 @@ Normative organization language versions, automation runtimes, and consumed nati
 
 ## Related
 
-- [`automation-glossary.md`](https://github.com/melodic-software/standards/blob/main/standards/process/automation-glossary.md): canonical automation terminology across workflows, [control plane](https://github.com/melodic-software/standards/blob/main/standards/process/automation-glossary.md#control-plane), and capabilities.
 - [`configuration-switch-naming.md`](https://github.com/melodic-software/standards/blob/main/standards/engineering/configuration-switch-naming.md): canonical environment and Actions variable switch names.
