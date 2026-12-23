@@ -9,8 +9,9 @@ trap 'rm -rf "$work"' EXIT
 export GIT_CONFIG_GLOBAL="$work/gitconfig" GIT_CONFIG_NOSYSTEM=1
 
 remote="$work/info/lefthook-remotes/standards clone"
-mkdir -p "$remote/.lefthook" "$work/bin"
+mkdir -p "$remote/.lefthook" "$remote/components/lefthook" "$work/bin"
 cp -R "$root/.lefthook/pre-commit" "$remote/.lefthook/"
+cp -R "$root/components/lefthook/lib" "$remote/components/lefthook/"
 
 repo="$work/repo"
 make_repo "$repo"
@@ -66,8 +67,8 @@ assert_eq 'yaml-parse skips yq when no YAML file is left' '' "$(cat "$work/yq.lo
 
 cat >"$work/bin/shellcheck" <<'SH'
 #!/bin/sh
-printf '<%s>' "$@"
-echo
+# One write per call: parallel batches share the output pipe, so two writes can interleave.
+printf '%s\n' "$(printf '<%s>' "$@")"
 SH
 chmod +x "$work/bin/shellcheck"
 shared="<--rcfile><$remote/.lefthook/pre-commit/../../.shellcheckrc>"

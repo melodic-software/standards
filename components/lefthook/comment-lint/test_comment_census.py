@@ -156,10 +156,46 @@ class Layers(CensusFolder):
     def test_scc_supplies_lines_and_complexity(self):
         self.write({"a.sh": HEREDOC_SH, "-o=evil.py": MOD_PY})
         sources = self.report(layer="scc")["sources"]
-        self.assertEqual((sources["lines"], sources["complexity"]), ("scc", "scc"))
+        self.assertEqual(
+            sources,
+            {
+                "comment_lines": "scc",
+                "lines": "scc",
+                "bytes": None,
+                "complexity": "scc",
+            },
+        )
         self.assertIn("complexity", self.record("a.sh", layer="scc"))
         self.assertIn("complexity", self.record("-o=evil.py", layer="scc"))
         self.assertFalse(Path("evil.py").exists())
+
+    @unittest.skipUnless(shutil.which("scc"), "scc not on PATH")
+    def test_comment_lines_come_from_the_lexer_and_the_rest_from_scc(self):
+        glob = 'const a = "node --test tests/*.test.mjs";\nconst b = 1;\n'
+        self.write({"a.sh": HEREDOC_SH, "a.mjs": glob, "m.py": MOD_PY})
+        for name, want in (("a.sh", 2), ("a.mjs", 0), ("m.py", 1)):
+            with self.subTest(name=name):
+                record = self.record(name, layer="auto")
+                self.assertEqual(record["comment_lines"], want)
+                self.assertIn("code_lines", record)
+        text = self.cli(".")[1]
+        self.assertIn(
+            "layers: comment_lines=pygments lines=scc bytes=pygments complexity=scc\n",
+            text,
+        )
+
+    @unittest.skipUnless(shutil.which("scc"), "scc not on PATH")
+    def test_each_layer_that_read_some_of_the_files_is_named(self):
+        self.write({"m.py": MOD_PY, "a.winget": "# a\na: 1\n", "x.md.tmpl": "x\n"})
+        sources = self.report(layer="auto")["sources"]
+        self.assertEqual(sources["lines"], "scc+pygments")
+
+    @unittest.skipUnless(shutil.which("scc"), "scc not on PATH")
+    def test_a_path_with_a_parent_step_keeps_its_scc_counts(self):
+        self.write({"sub/m.py": MOD_PY})
+        self.assertIsNotNone(census.scc_counts([Path("sub/../sub/m.py")]))
+        records, _ = census.census([Path("sub/../sub/m.py")], "auto")
+        self.assertIn("complexity", records[0])
 
     def test_no_layer_exits_with_the_install_hint(self):
         for files in ({"m.py": MOD_PY}, {"README.md": "no code\n"}):

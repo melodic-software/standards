@@ -25,7 +25,7 @@ concurrency:
 jobs:
   select-repositories:
     name: Select Repositories
-    runs-on: ubuntu-slim
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 5
     cache-mode: none
     permissions:
@@ -51,7 +51,6 @@ jobs:
     permissions: {}
     uses: melodic-software/ci-workflows/.github/workflows/pr-automerge-dependabot-fleet.yml@main
     with:
-      runner: ubuntu-slim
       repositories: ${{ needs.select-repositories.outputs.repositories }}
       dry-run: ${{ github.event_name == 'schedule' || inputs.dry-run }}
     secrets:

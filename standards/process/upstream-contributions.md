@@ -7,9 +7,10 @@ breaks the rule; filing agent-written text there costs the human their standing 
 ## Check the policy before filing
 
 Before filing anything upstream, read the target project's contribution policy: `CONTRIBUTING.md`
-and `CODE_OF_CONDUCT.md` in the repository root, `docs/`, or `.github/` (GitHub accepts contribution
-guidelines in any of the three), and the issue and pull-request templates, which can carry the rule
-in a comment. A root-only check misses policies kept under `.github/`.
+and `CODE_OF_CONDUCT.md` in every
+[folder that GitHub reads them from](https://docs.github.com/en/communities/setting-up-your-project-for-healthy-contributions/setting-guidelines-for-repository-contributors),
+and the issue and pull-request templates, which can carry the rule in a comment.
+A root-only check misses policies kept under `.github/`.
 
 ## When the project bans AI-generated contributions
 
@@ -23,25 +24,13 @@ in a comment. A root-only check misses policies kept under `.github/`.
   AI-assisted research as well is honored as written.
 - **When the policy is ambiguous**, treat it as a ban.
 
-## Example
+## Examples
 
-chezmoi bans LLM contributions in its
-[`CONTRIBUTING.md`](https://github.com/twpayne/chezmoi/blob/593166436bf621259efb33d12ebeecd7bae17329/.github/CONTRIBUTING.md)
-("If you use an LLM ... to make any kind of contribution then you will immediately be banned
-without recourse"), its
-[`CODE_OF_CONDUCT.md`](https://github.com/twpayne/chezmoi/blob/593166436bf621259efb33d12ebeecd7bae17329/.github/CODE_OF_CONDUCT.md),
-and a comment at the top of its
-[bug report template](https://github.com/twpayne/chezmoi/blob/593166436bf621259efb33d12ebeecd7bae17329/.github/ISSUE_TEMPLATE/03_bug_report.md).
-All three live under `.github/`. Gentoo's council has forbidden contributing content created with
-the assistance of natural-language-processing AI tools since 2024-04-14
-([AI policy](https://wiki.gentoo.org/wiki/Project:Council/AI_policy)).
+Two projects with such a ban:
 
-## Sources
-
-Checked 2026-09. The chezmoi links are pinned to the commit read; recheck the live files before
-relying on the quoted wording.
-
-- chezmoi: `.github/CONTRIBUTING.md`, `.github/CODE_OF_CONDUCT.md`, and
-  `.github/ISSUE_TEMPLATE/03_bug_report.md`, linked above
-- Gentoo: [Project:Council/AI policy](https://wiki.gentoo.org/wiki/Project:Council/AI_policy)
-- GitHub Docs: [Setting guidelines for repository contributors](https://docs.github.com/en/communities/setting-up-your-project-for-healthy-contributions/setting-guidelines-for-repository-contributors)
+- chezmoi keeps its rule in [`CONTRIBUTING.md`](https://github.com/twpayne/chezmoi/blob/HEAD/.github/CONTRIBUTING.md),
+  [`CODE_OF_CONDUCT.md`](https://github.com/twpayne/chezmoi/blob/HEAD/.github/CODE_OF_CONDUCT.md) and the
+  [bug report template](https://github.com/twpayne/chezmoi/blob/HEAD/.github/ISSUE_TEMPLATE/03_bug_report.md), all under
+  `.github/`.
+- Gentoo keeps its rule on its wiki, outside the repository:
+  [AI policy](https://wiki.gentoo.org/wiki/Project:Council/AI_policy).

@@ -90,6 +90,15 @@ Checks:
   change that adds an action from a community publisher says why no vendor
   action or `gh` or script step serves
   (`components/dependabot-policy/README.md#merge-tiers-for-dependabot-pull-requests`).
+- A new or renamed type, key, label, command or file does not use a word that
+  a glossary rejects for that meaning: an `Avoid` line of the entry with that
+  meaning lists the word, or the word's own definition rules the meaning out.
+  The glossaries are the shared one (`standards/process/automation-glossary.md`)
+  and the reviewed repository's `GLOSSARY.md` or `docs/glossary.md`; a CI review
+  reads them only from `.automation-context/glossary.md`. Without a glossary,
+  or when the word has another meaning, report nothing. Report each word once,
+  with the word to use instead, as a Suggestion (in CI a `warning` in the
+  category `maintainability`). Never tag it `blocking`.
 - Deduplicate findings at the pattern level: report a recurring pattern once
   with representative locations rather than repeating per-instance comments
   across the diff (`standards/review/policy-defaults.md#finding-signal-discipline`).

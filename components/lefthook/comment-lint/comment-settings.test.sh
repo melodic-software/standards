@@ -42,7 +42,7 @@ lines_for() { bash "$SUT" "$1" 2>/dev/null | grep "^$2${TAB}"; }
 repo="$(repo_with - -)"
 check 'no files leaves the posture unset' \
   "comment_posture${TAB}unset${TAB}no valid value in $EVERY" "$(lines_for "$repo" comment_posture)"
-check 'every key gets a line' '8' "$(bash "$SUT" "$repo" | wc -l | tr -d ' ')"
+check 'every key gets a line' '10' "$(bash "$SUT" "$repo" | wc -l | tr -d ' ')"
 check 'an unset lint level names the team file only' \
   "comment_lint${TAB}unset${TAB}no valid value in $TEAM_ONLY" "$(lines_for "$repo" comment_lint)"
 check 'an unset allow list prints nothing' '' "$(bash "$SUT" --list comment_lint_allow "$repo")"
@@ -259,7 +259,7 @@ repo="$(policy_repo $'comment_posture: necessary\ncomment_lint: block\ncomment_e
 check 'each code-tidying file that sets a policy key is named on stderr, read or shadowed' \
   "comment-settings: $TEAM sets comment_posture, comment_lint; move them to $POLICY"$'\n'"comment-settings: $PERSONAL sets class_c_max_lines; move them to $POLICY_PERSONAL" \
   "$(stderr_for "$repo")"
-check 'the warning leaves the key lines unchanged' '8' "$(bash "$SUT" "$repo" 2>/dev/null | wc -l | tr -d ' ')"
+check 'the warning leaves the key lines unchanged' '10' "$(bash "$SUT" "$repo" 2>/dev/null | wc -l | tr -d ' ')"
 check 'a list read prints no warning' '' "$(stderr_for --list comment_lint_allow "$repo")"
 repo="$(policy_repo $'comment_edit_scope: files\n' - $'comment_lint: block\n' -)"
 check 'a code-tidying file with no policy key prints no warning' '' "$(stderr_for "$repo")"
@@ -322,6 +322,22 @@ check 'a deprecated posture is ranked by the posture it reads as' \
   "comment_posture${TAB}none${TAB}$ORG" "$(lines_for "$repo" comment_posture)"
 repo="$(org_repo $'comment_posture: necessary\n' - $'comment_posture: auto\n')"
 check 'a team posture as strict as the org one is read' "comment_posture${TAB}auto${TAB}$POLICY" "$(lines_for "$repo" comment_posture)"
+
+repo="$(org_repo $'doc_scope: public\ndoc_max_lines: 5\n' - $'doc_scope: none\ndoc_max_lines: 3\n')"
+check 'a team file may tighten the org doc scope' "doc_scope${TAB}none${TAB}$POLICY" "$(lines_for "$repo" doc_scope)"
+check 'a team file may lower the org doc limit' "doc_max_lines${TAB}3${TAB}$POLICY" "$(lines_for "$repo" doc_max_lines)"
+repo="$(org_repo $'doc_scope: public\ndoc_max_lines: 5\n' - $'doc_scope: all\ndoc_max_lines: 10\n')"
+check 'a looser team doc scope leaves the org value' "doc_scope${TAB}public${TAB}$ORG" "$(lines_for "$repo" doc_scope)"
+check 'a higher team doc limit leaves the org value' "doc_max_lines${TAB}5${TAB}$ORG" "$(lines_for "$repo" doc_max_lines)"
+check 'each looser team doc value is named on stderr' \
+  "comment-settings: $POLICY sets doc_scope: all, looser than public in $ORG; public stands"$'\n'"comment-settings: $POLICY sets doc_max_lines: 10, looser than 5 in $ORG; 5 stands" \
+  "$(stderr_for "$repo")"
+printf 'doc_scope: all\ndoc_max_lines: 40\n' >"$repo/$POLICY_PERSONAL"
+check 'no personal file changes the org doc scope' "doc_scope${TAB}public${TAB}$ORG" "$(lines_for "$repo" doc_scope)"
+check 'no personal file changes the org doc limit' "doc_max_lines${TAB}5${TAB}$ORG" "$(lines_for "$repo" doc_max_lines)"
+repo="$(org_repo $'doc_scope: some\ndoc_max_lines: 0\n' - -)"
+check 'an unknown doc scope is invalid' "doc_scope${TAB}invalid${TAB}$ORG: some" "$(lines_for "$repo" doc_scope | head -n 1)"
+check 'a doc limit of zero is invalid' "doc_max_lines${TAB}invalid${TAB}$ORG: 0" "$(lines_for "$repo" doc_max_lines | head -n 1)"
 
 repo="$(org_repo $'comment_posture: none\ncomment_lint: block\n' $'comment_lint: off\n' -)"
 printf 'comment_posture: explanatory\ncomment_lint: off\n' >"$repo/$POLICY_PERSONAL"

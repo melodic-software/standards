@@ -6,7 +6,7 @@ repositories="${INPUT_REPOSITORIES:-}"
 if [[ -z $repositories ]]; then
   repositories="$(jq -er '
     [.targets | to_entries[]
-      | select(any(.value[]; test("^\\.github/workflows/pr-automerge-dependabot(-hosted)?\\.yml$")))
+      | select(.value | index(".github/workflows/pr-automerge-dependabot.yml"))
       | .key]
     | select(length > 0) | join(",")
   ' "$index")"

@@ -50,7 +50,7 @@ max-args = 5
 [lint.per-file-ignores]
 # pytest asserts with plain `assert`, which S101 flags:
 # https://docs.astral.sh/ruff/rules/assert/
-"tests/**" = ["S101", "S603"]
+"**/tests/**" = ["S101", "S603"]
 "test_*.py" = ["S101", "S603"]
 "*_test.py" = ["S101", "S603"]
 

@@ -8,14 +8,19 @@ node components/dependabot-policy/dependabot-policy.mjs --root .
 
 ## Readers
 
-Not synced downstream: every consumer reads `components/dependabot-policy/policy.json` from `standards@main` (when `docs/conventions/source-control.yaml` sets `standards_repository: melodic-software/standards`) and fails closed if unreadable:
+Not synced downstream. Every reader takes [`policy.json`](policy.json) from a `standards` checkout, `main` by default. A reader that cannot read it merges nothing, routes the pull request to AI review, or stops with an error. The automerge, review and `bump-versions` readers accept it only in a repository whose `docs/conventions/source-control.yaml` sets `standards_repository: melodic-software/standards`:
 
-- `ci-workflows` `pr-automerge-dependabot.yml` and `pr-automerge-dependabot-queue.yml`: read `trustTiers`, `fastTrack`, `autoMerge.ecosystems`, and `autoMerge.reviewOnly` directly as SSOT.
+- `ci-workflows` `pr-automerge-dependabot.yml`, `pr-automerge-dependabot-queue.yml` and `pr-automerge-dependabot-fleet.yml`: read `trustTiers`, `autoMerge.ecosystems` and `autoMerge.reviewOnly` to decide what merges.
+- `ci-workflows` `review-pull-request.yml`: reads the same keys to decide which Dependabot pull requests skip AI review.
 - `ci-workflows` `bump-versions`: reads default `cooldownDays` when `.github/version-bump/policy.yaml` sets none.
-- `ci-workflows` `check-dependabot-policy`: runs this analyzer in consumer CI.
-- `claude-code-plugins` `on-pull-request-merge.yml` and `pr-require-checks.yml` (`.github/scripts/pr-pipeline/dependabot-policy.mjs`): route `autoMerge.reviewOnly` dependencies to AI review (failing closed to review if unreadable).
+- `ci-workflows` `repin-actions-lock`, which `sync-standards.yml` runs: reads `autoMerge.publishers`, `cooldownDays` and `fastTrack` to decide which official action releases a lockfile takes, and when.
+- `ci-workflows` `check-managed-files`: passes it to the same lockfile code to check the lock changes of a standards sync pull request.
+- `claude-code-plugins` `on-pull-request-merge.yml` and `pr-require-checks.yml` (`.github/scripts/pr-pipeline/dependabot-policy.mjs`): read `trustTiers`, `autoMerge` and `fastTrack` to decide which Dependabot pull requests need an AI review.
+- `claude-code-plugins` skill `/source-control:babysit-prs`: reads it from the repository that `standards_repository` names, to decide which Dependabot pull requests it may merge.
 
-Delete any legacy synced `.github/standards/dependabot-policy/policy.json` in consumer repos. Validate edits here with `npm run test:dependabot-policy` and `npm run lint:dependabot-policy`.
+This analyzer runs only from this repository: `lint:dependabot-policy` checks `standards` itself in CI, and [`maintenance-audit-fleet`](../../.github/workflows/maintenance-audit-fleet.yml) checks the default branch of every active repository. No other repository runs it on a pull request.
+
+Validate edits here with `npm run test:dependabot-policy` and `npm run lint:dependabot-policy`.
 
 ## The standard
 
@@ -26,7 +31,7 @@ Each `updates` entry in `.github/dependabot.yml` must:
 - Declare a `groups` block covering version updates.
 - Keep `open-pull-requests-limit <= 5` (omitted uses GitHub's default of 5).
 
-Under [zizmor `unpinned-uses`](../zizmor/README.md), first-party actions float on `@main`, official-vendor actions float on the vendor's major tag, and third-party actions pin full 40-hex SHAs. Repos onboarded to `.github/workflows/actions.lock` ([workflow authoring standard](../../standards/engineering/github-actions-workflows.md)) receive native lockfile SHA bumps in Dependabot `github-actions` PRs; private repos granting a major-tagged credential action in `.github/runner-policy.json` ([runner-policy](../runner-policy/README.md)) may add it to `autoMerge.reviewOnly`.
+Under [zizmor `unpinned-uses`](../zizmor/README.md), first-party actions float on `@main`, official-vendor actions float on the vendor's major tag, and third-party actions pin full 40-hex SHAs. Repos onboarded to `.github/workflows/actions.lock` ([workflow authoring standard](../../standards/engineering/github-actions-workflows.md)) receive native lockfile SHA bumps in Dependabot `github-actions` PRs.
 
 ### Cooldown by change class
 
@@ -36,7 +41,6 @@ Under [zizmor `unpinned-uses`](../zizmor/README.md), first-party actions float o
 
 `fastTrack` exempts specific updates from cooldown soak (repos list them in `cooldown.exclude`), while keeping all merge-tier rules, `CI Status`, and `reviewOnly` gates intact:
 
-- `npm`: `@anthropic-ai/claude-code`
 - `github-actions`: `anthropics/*`
 - `own`: `melodic-software/*` in any ecosystem
 

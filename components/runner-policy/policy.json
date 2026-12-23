@@ -1,17 +1,13 @@
 {
   "$schema": "./policy.schema.json",
-  "schemaVersion": 6,
+  "schemaVersion": 7,
   "approvedReusableWorkflowContracts": {
     "melodic-software/ci-workflows/.github/workflows/admit-work-items.yml": {
-      "routing": "runner-input",
-      "runnerInput": "runner",
       "allowedInputs": ["runner", "issue-number", "work-item-id", "options-json"],
       "allowedSecrets": {},
       "allowedCallerPermissions": { "contents": "read", "id-token": "write", "issues": "write" }
     },
     "melodic-software/ci-workflows/.github/workflows/analyze-telemetry.yml": {
-      "routing": "runner-input",
-      "runnerInput": "runner",
       "allowedInputs": [
         "runner",
         "lookback-days",
@@ -29,8 +25,6 @@
       }
     },
     "melodic-software/ci-workflows/.github/workflows/bump-pinned-versions.yml": {
-      "routing": "runner-input",
-      "runnerInput": "runner",
       "allowedInputs": ["runner", "options-json"],
       "allowedSecrets": {
         "MELODIC_PRIVATE_KEY": "${{ secrets.MELODIC_PRIVATE_KEY }}"
@@ -42,8 +36,6 @@
       }
     },
     "melodic-software/ci-workflows/.github/workflows/check-links-online.yml": {
-      "routing": "runner-input",
-      "runnerInput": "runner",
       "allowedInputs": [
         "runner",
         "timeout-minutes",
@@ -56,9 +48,6 @@
       "minimumCallerPermissions": { "contents": "read" }
     },
     "melodic-software/ci-workflows/.github/workflows/explore.yml": {
-      "routing": "runner-input",
-      "runnerInput": "agent-runner",
-      "controlRunnerInput": "control-runner",
       "role": "automations",
       "roleDefault": true,
       "allowedInputs": ["agent-runner", "control-runner", "issue-number", "role", "options-json"],
@@ -67,9 +56,6 @@
       "allowedCallerPermissions": { "contents": "read", "id-token": "write", "issues": "write" }
     },
     "melodic-software/ci-workflows/.github/workflows/implement-work-item.yml": {
-      "routing": "runner-input",
-      "runnerInput": "agent-runner",
-      "controlRunnerInput": "control-runner",
       "role": "automations",
       "roleDefault": true,
       "allowedInputs": ["agent-runner", "control-runner", "issue-number", "role", "options-json"],
@@ -78,8 +64,6 @@
       "allowedCallerPermissions": { "contents": "read", "id-token": "write" }
     },
     "melodic-software/ci-workflows/.github/workflows/intake-label-outside-actor-activity.yml": {
-      "routing": "runner-input",
-      "runnerInput": "runner",
       "allowedInputs": ["runner", "label-name", "needs-human-label", "standards-ref"],
       "allowedSecrets": {},
       "allowedCallerPermissions": {
@@ -89,8 +73,6 @@
       }
     },
     "melodic-software/ci-workflows/.github/workflows/maintenance-delete-stale-branches.yml": {
-      "routing": "runner-input",
-      "runnerInput": "runner",
       "allowedInputs": [
         "runner",
         "dry-run",
@@ -102,8 +84,6 @@
       "allowedCallerPermissions": { "contents": "write", "issues": "read", "pull-requests": "read" }
     },
     "melodic-software/ci-workflows/.github/workflows/maintenance-file-dead-links.yml": {
-      "routing": "runner-input",
-      "runnerInput": "runner",
       "allowedInputs": [
         "runner",
         "workflow-run-id",
@@ -116,15 +96,11 @@
       "allowedCallerPermissions": { "actions": "read", "issues": "write" }
     },
     "melodic-software/ci-workflows/.github/workflows/maintenance-file-recurring-issues.yml": {
-      "routing": "runner-input",
-      "runnerInput": "runner",
       "allowedInputs": ["runner", "schedule-path", "call-budget", "checkout-ref"],
       "allowedSecrets": {},
       "allowedCallerPermissions": { "contents": "read", "issues": "write" }
     },
     "melodic-software/ci-workflows/.github/workflows/maintenance-scan-codeql.yml": {
-      "routing": "runner-input",
-      "runnerInput": "runner",
       "allowedInputs": ["runner", "languages", "force", "min-rate-limit-remaining", "max-age-days"],
       "allowedSecrets": {},
       "allowedCallerPermissions": {
@@ -134,22 +110,16 @@
       }
     },
     "melodic-software/ci-workflows/.github/workflows/maintenance-scan-secrets-and-code.yml": {
-      "routing": "runner-input",
-      "runnerInput": "runner",
       "allowedInputs": ["runner"],
       "allowedSecrets": {},
       "minimumCallerPermissions": { "contents": "read" }
     },
     "melodic-software/ci-workflows/.github/workflows/merge-pull-request.yml": {
-      "routing": "runner-input",
-      "runnerInput": "runner",
       "allowedInputs": ["runner", "pr-number", "head-sha", "pipeline-outcome", "options-json"],
       "allowedSecrets": {},
       "allowedCallerPermissions": { "contents": "read", "id-token": "write" }
     },
     "melodic-software/ci-workflows/.github/workflows/post-merge-detect-silent-revert.yml": {
-      "routing": "runner-input",
-      "runnerInput": "runner",
       "allowedInputs": [
         "runner",
         "event-before",
@@ -163,8 +133,6 @@
       "minimumCallerPermissions": { "contents": "read" }
     },
     "melodic-software/ci-workflows/.github/workflows/pr-audit-workflows.yml": {
-      "routing": "runner-input",
-      "runnerInput": "runner",
       "allowedInputs": [
         "runner",
         "paths",
@@ -176,8 +144,6 @@
       "minimumCallerPermissions": { "contents": "read" }
     },
     "melodic-software/ci-workflows/.github/workflows/pr-automerge-dependabot.yml": {
-      "routing": "runner-input",
-      "runnerInput": "runner",
       "allowedInputs": [
         "runner",
         "package-auto-merge",
@@ -192,8 +158,6 @@
       }
     },
     "melodic-software/ci-workflows/.github/workflows/pr-automerge-dependabot-fleet.yml": {
-      "routing": "runner-input",
-      "runnerInput": "runner",
       "allowedInputs": ["runner", "repositories", "dry-run", "environment"],
       "allowedSecrets": {
         "STANDARDS_SYNC_APP_CLIENT_ID": "${{ secrets.STANDARDS_SYNC_APP_CLIENT_ID }}",
@@ -201,8 +165,6 @@
       }
     },
     "melodic-software/ci-workflows/.github/workflows/pr-automerge-version-bump.yml": {
-      "routing": "runner-input",
-      "runnerInput": "runner",
       "allowedInputs": ["runner", "pr-number", "app-slug"],
       "allowedSecrets": {},
       "allowedCallerPermissions": {
@@ -212,8 +174,6 @@
       }
     },
     "melodic-software/ci-workflows/.github/workflows/pr-run-checks-dotnet-mutation.yml": {
-      "routing": "runner-input",
-      "runnerInput": "runner",
       "allowedInputs": [
         "runner",
         "working-directory",
@@ -227,28 +187,20 @@
       "minimumCallerPermissions": { "contents": "read" }
     },
     "melodic-software/ci-workflows/.github/workflows/pr-run-checks-go.yml": {
-      "routing": "hosted-only",
       "allowedInputs": ["config", "working-directory", "go-version-file"],
       "allowedSecrets": {},
-      "minimumCallerPermissions": { "contents": "read" },
-      "fixedRunsOn": ["ubuntu-24.04", "windows-2025"]
+      "minimumCallerPermissions": { "contents": "read" }
     },
     "melodic-software/ci-workflows/.github/workflows/pr-run-checks-lua.yml": {
-      "routing": "hosted-only",
       "allowedInputs": ["lint-mode"],
-      "allowedSecrets": {},
-      "fixedRunsOn": ["ubuntu-24.04"]
+      "allowedSecrets": {}
     },
     "melodic-software/ci-workflows/.github/workflows/pr-scan-dependencies.yml": {
-      "routing": "runner-input",
-      "runnerInput": "runner",
       "allowedInputs": ["runner", "fail-on-vuln", "scan-args", "allow-no-lockfiles"],
       "allowedSecrets": {},
       "minimumCallerPermissions": { "contents": "read" }
     },
     "melodic-software/ci-workflows/.github/workflows/recover-red-main.yml": {
-      "routing": "runner-input",
-      "runnerInput": "runner",
       "allowedInputs": [
         "runner",
         "run-id",
@@ -268,9 +220,6 @@
       }
     },
     "melodic-software/ci-workflows/.github/workflows/research.yml": {
-      "routing": "runner-input",
-      "runnerInput": "agent-runner",
-      "controlRunnerInput": "control-runner",
       "role": "automations",
       "roleDefault": true,
       "allowedInputs": ["agent-runner", "control-runner", "issue-number", "role", "options-json"],
@@ -279,9 +228,6 @@
       "allowedCallerPermissions": { "contents": "read", "id-token": "write", "issues": "write" }
     },
     "melodic-software/ci-workflows/.github/workflows/review-pull-request.yml": {
-      "routing": "runner-input",
-      "runnerInput": "agent-runner",
-      "controlRunnerInput": "control-runner",
       "role": "reviews",
       "roleDefault": true,
       "allowedInputs": [
@@ -304,24 +250,9 @@
           "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"
         },
         {
-          "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.REVIEWS_CLAUDE_CODE_OAUTH_TOKEN }}",
-          "CUSTOM_AGENT_TOKEN": "${{ secrets.CUSTOM_AGENT_TOKEN }}",
-          "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}",
-          "GEMINI_API_KEY": "${{ secrets.GEMINI_API_KEY }}",
-          "OPENAI_API_KEY": "${{ secrets.OPENAI_API_KEY }}"
-        },
-        {
           "CLAUDE_API_KEY": "${{ secrets.REVIEWS_CLAUDE_API_KEY }}",
           "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.REVIEWS_CLAUDE_CODE_OAUTH_TOKEN }}",
           "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"
-        },
-        {
-          "CLAUDE_API_KEY": "${{ secrets.REVIEWS_CLAUDE_API_KEY }}",
-          "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.REVIEWS_CLAUDE_CODE_OAUTH_TOKEN }}",
-          "CUSTOM_AGENT_TOKEN": "${{ secrets.CUSTOM_AGENT_TOKEN }}",
-          "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}",
-          "GEMINI_API_KEY": "${{ secrets.GEMINI_API_KEY }}",
-          "OPENAI_API_KEY": "${{ secrets.OPENAI_API_KEY }}"
         }
       ],
       "allowedCallerPermissions": {
@@ -332,10 +263,9 @@
       }
     },
     "melodic-software/ci-workflows/.github/workflows/run-checks.yml": {
-      "routing": "runner-input",
-      "runnerInput": "runner",
       "allowedInputs": [
         "runner",
+        "runner-role",
         "filters",
         "detect-changes",
         "options-json",
@@ -346,9 +276,6 @@
       "minimumCallerPermissions": { "contents": "read", "pull-requests": "read" }
     },
     "melodic-software/ci-workflows/.github/workflows/run-mutation-tests.yml": {
-      "routing": "runner-input",
-      "runnerInput": "agent-runner",
-      "controlRunnerInput": "control-runner",
       "role": "automations",
       "roleDefault": true,
       "allowedInputs": ["agent-runner", "control-runner", "head-sha", "role", "options-json"],
@@ -357,9 +284,6 @@
       "allowedCallerPermissions": { "contents": "read", "id-token": "write", "issues": "write" }
     },
     "melodic-software/ci-workflows/.github/workflows/scan-architecture.yml": {
-      "routing": "runner-input",
-      "runnerInput": "agent-runner",
-      "controlRunnerInput": "control-runner",
       "role": "automations",
       "roleDefault": true,
       "allowedInputs": ["agent-runner", "control-runner", "role", "options-json"],
@@ -368,9 +292,6 @@
       "allowedCallerPermissions": { "contents": "read", "id-token": "write", "issues": "write" }
     },
     "melodic-software/ci-workflows/.github/workflows/simplify-code.yml": {
-      "routing": "runner-input",
-      "runnerInput": "agent-runner",
-      "controlRunnerInput": "control-runner",
       "role": "automations",
       "roleDefault": true,
       "allowedInputs": [
@@ -386,8 +307,6 @@
       "allowedCallerPermissions": { "contents": "read", "id-token": "write" }
     },
     "melodic-software/ci-workflows/.github/workflows/sync-standards.yml": {
-      "routing": "runner-input",
-      "runnerInput": "runner",
       "allowedInputs": [
         "runner",
         "manifest",
@@ -403,9 +322,6 @@
       }
     },
     "melodic-software/ci-workflows/.github/workflows/tidy-code.yml": {
-      "routing": "runner-input",
-      "runnerInput": "agent-runner",
-      "controlRunnerInput": "control-runner",
       "role": "automations",
       "roleDefault": true,
       "allowedInputs": ["agent-runner", "control-runner", "base-branch", "role", "options-json"],
@@ -414,9 +330,6 @@
       "allowedCallerPermissions": { "contents": "read", "id-token": "write" }
     },
     "melodic-software/ci-workflows/.github/workflows/triage-work-item.yml": {
-      "routing": "runner-input",
-      "runnerInput": "agent-runner",
-      "controlRunnerInput": "control-runner",
       "role": "issue-lane",
       "roleDefault": true,
       "allowedInputs": [
@@ -435,32 +348,14 @@
           "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"
         },
         {
-          "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN }}",
-          "CUSTOM_AGENT_TOKEN": "${{ secrets.CUSTOM_AGENT_TOKEN }}",
-          "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}",
-          "GEMINI_API_KEY": "${{ secrets.GEMINI_API_KEY }}",
-          "OPENAI_API_KEY": "${{ secrets.OPENAI_API_KEY }}"
-        },
-        {
           "CLAUDE_API_KEY": "${{ secrets.ISSUE_LANE_CLAUDE_API_KEY }}",
           "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN }}",
           "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"
-        },
-        {
-          "CLAUDE_API_KEY": "${{ secrets.ISSUE_LANE_CLAUDE_API_KEY }}",
-          "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN }}",
-          "CUSTOM_AGENT_TOKEN": "${{ secrets.CUSTOM_AGENT_TOKEN }}",
-          "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}",
-          "GEMINI_API_KEY": "${{ secrets.GEMINI_API_KEY }}",
-          "OPENAI_API_KEY": "${{ secrets.OPENAI_API_KEY }}"
         }
       ],
       "allowedCallerPermissions": { "contents": "read", "id-token": "write", "issues": "write" }
     },
     "melodic-software/ci-workflows/.github/workflows/unblock-pull-request.yml": {
-      "routing": "runner-input",
-      "runnerInput": "agent-runner",
-      "controlRunnerInput": "control-runner",
       "role": "automations",
       "roleDefault": true,
       "allowedInputs": ["agent-runner", "control-runner", "pr-number", "role", "options-json"],
@@ -474,63 +369,11 @@
       }
     },
     "melodic-software/ci-workflows/.github/workflows/verify-trigger.yml": {
-      "routing": "runner-input",
-      "runnerInput": "runner",
       "allowedInputs": ["runner", "allow-schedule", "options-json"],
       "allowedSecrets": {},
       "minimumCallerPermissions": { "actions": "read", "contents": "read", "issues": "read" }
     }
   },
-  "approvedHostedRunnerLabels": [
-    "ubuntu-24.04",
-    "ubuntu-24.04-arm",
-    "ubuntu-slim",
-    "windows-2025",
-    "macos-26"
-  ],
-  "hostedMatrixExpressions": [
-    "${{ matrix.os }}",
-    "${{ matrix.runner }}",
-    "${{ matrix.partition.runner }}"
-  ],
-  "governedReusableRunnerInput": {
-    "name": "runner",
-    "expression": "${{ inputs.runner }}",
-    "default": "ubuntu-24.04",
-    "failureSentinel": "ubuntu-24.04",
-    "failureSentinelMarker": "ci-runner-selection-failed"
-  },
-  "fallbackLabelAllowlist": [
-    "ubuntu-24.04",
-    "ubuntu-24.04-arm",
-    "ubuntu-slim",
-    "melodic-ubuntu-24.04-x64"
-  ],
-  "forbiddenHostedRunnerLabels": ["macos-latest", "ubuntu-latest", "windows-latest"],
-  "managedLabelPatterns": [
-    "(?:^|[^a-z0-9-])(?:melodic|kyle)-(?:[a-z0-9]+-)*ubuntu-24\\.04-x64(?:-[a-z0-9-]+)?(?:$|[^a-z0-9-])"
-  ],
-  "approvedManagedRunnerLabels": [
-    "melodic-ubuntu-24.04-x64",
-    "melodic-review-ubuntu-24.04-x64",
-    "melodic-codex-ubuntu-24.04-x64",
-    "melodic-gemini-ubuntu-24.04-x64"
-  ],
-  "approvedManagedRunnerExpressions": [
-    "${{ vars.PRIVATE_CI_RUNNER || 'melodic-ubuntu-24.04-x64' }}",
-    "${{ vars.PRIVATE_CI_CONTROL_RUNNER || 'melodic-ubuntu-24.04-x64' }}",
-    "${{ vars.PRIVATE_CI_REVIEW_RUNNER || 'melodic-review-ubuntu-24.04-x64' }}"
-  ],
-  "hostedExceptionReasons": [
-    "dependabot",
-    "docker-socket",
-    "job-container",
-    "privileged-control-plane",
-    "publication",
-    "service-container",
-    "windows"
-  ],
-  "localCredentialActions": ["actions/create-github-app-token"],
   "secretPresets": {
     "automations-alternatives": [
       { "AGENT_CREDENTIAL": "${{ secrets.AGENT_CREDENTIAL }}" },
@@ -539,24 +382,9 @@
         "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"
       },
       {
-        "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
-        "CUSTOM_AGENT_TOKEN": "${{ secrets.CUSTOM_AGENT_TOKEN }}",
-        "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}",
-        "GEMINI_API_KEY": "${{ secrets.GEMINI_API_KEY }}",
-        "OPENAI_API_KEY": "${{ secrets.OPENAI_API_KEY }}"
-      },
-      {
         "CLAUDE_API_KEY": "${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}",
         "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
         "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"
-      },
-      {
-        "CLAUDE_API_KEY": "${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}",
-        "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
-        "CUSTOM_AGENT_TOKEN": "${{ secrets.CUSTOM_AGENT_TOKEN }}",
-        "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}",
-        "GEMINI_API_KEY": "${{ secrets.GEMINI_API_KEY }}",
-        "OPENAI_API_KEY": "${{ secrets.OPENAI_API_KEY }}"
       }
     ]
   }

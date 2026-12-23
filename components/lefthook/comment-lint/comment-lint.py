@@ -9,7 +9,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 USAGE = """\
 Judge the comments a change adds against a comment posture.
@@ -22,13 +22,21 @@ added line, passes when it is one of the
 allowed shapes or an extended regular expression in <allow> (one per line, matched with
 grep -E) matches its text; every other one prints
   <path>:<line>: comment outside the <posture> posture: ...
-on stdout. A path with no lexer is skipped with one notice on stderr. Under necessary, a URL
+on stdout. A path with no lexer is skipped with one notice on stderr. In a .tmpl file a
+{{/* */}} comment over more than one line is judged too. A region or endregion comment is an
+allowed shape only as one of a nested pair. When the installed pygments is not the version
+requirements.txt beside this script pins, one notice on stderr names both. Under necessary, a URL
 or RFC passes its own paragraph (comment lines with a word character, bounded by any other
 line and by a line that passes by its own shape, such as a directive) when that paragraph is at
 most <class-c-max-lines> lines (default 2), and a blank comment line (only comment markers)
 of the same comment passes with it. A one-line ADR pointer (ADR-0042, or a path into <adr-dir>) passes only when the record exists
 under <adr-dir> (default docs/adr; one outside <records> falls back to it) of <records>, the
 repository as the change holds it; with no <records> it fails.
+
+A doc comment passes by its own rule (doc_comments.py): one that a program prints or a type
+checker reads always passes; any other passes when <doc-scope> covers it (all, the default;
+public: code outside the repository can reach what it documents; none) and it has at most
+<doc-max-lines> lines of text (default: no limit). One that fails prints one finding.
 
 With <diff> (git diff -U0 output with a/ and b/ prefixes), a comment on an added code line is
 not judged when the base line it replaces carried the same comment text on a code line: paired in
@@ -67,6 +75,8 @@ MESSAGES = {
         "commit message; /code-tidying:remove-comments fixes it"
     ),
 }
+
+REGION_FIX = "; a real region marker passes once each one has its partner"
 
 SUPPRESSION_SHAPES = r"""
     \bnoqa\b | \btype:\s*ignore\b | \bpylint:\s*(?:disable|skip-file)
@@ -107,7 +117,7 @@ OTHER_DIRECTIVE_SHAPES = r"""
     | \btypos:\s*on | \byamllint\s+enable
     | \bdotnet_diagnostic | \bReSharper\s+restore\b | \b@formatter:on\b
     | ^\s*//go:\w | ^\s*//\s*\+build\b | ^\s*//line\s | ^\s*///\s*<reference\b
-    | ^\s*(?:\#|//|--|/\*)\s*\#?(?:end)?region\b | <editor-fold\b | </editor-fold> | \{\{\{\d*\s*$ | \}\}\}\d*\s*$
+    | <editor-fold\b | </editor-fold> | \{\{\{\d*\s*$ | \}\}\}\d*\s*$
     | (?:^|\s)(?:vim?|ex):\s*(?:set?\s|[a-z]+=) | -\*-.*-\*- | \bLocal\s+Variables:
     | \byaml-language-server:\s*\$schema= | \bfrozen_string_literal:\s*(?:true|false) | ^\s*\#\s*syntax=
 """
@@ -133,6 +143,8 @@ LINK = re.compile(r"https?://\S|\bRFC[\s-]?\d+", re.IGNORECASE)
 PROSE = re.compile(r"\w")
 BLANK = re.compile(r"^\s*(?:#+|//+|/\*+|\*|--|;+|%+|<!--)?\s*(?:\*/|-->)?\s*$")
 CLASS_C_MAX_LINES = 2
+PINS = Path(__file__).resolve().with_name("requirements.txt")
+PYGMENTS_PIN = re.compile(r"^pygments==([^\s;\\]+)", re.IGNORECASE | re.MULTILINE)
 ADR_DIR = "docs/adr"
 ADR_POINTER = re.compile(
     r"^[#/*;!%\s-]*(?:see\s+)?(?:adr[\s-]?(\d+)|([\w.-]*/[\w./-]+))[\s*/]*$",
@@ -145,23 +157,17 @@ EXIT_HEADING = re.compile(
 EXIT_ENTRY = re.compile(r"^#+\s+\d+\b[^\w\n]*\w")
 HASH_INDENT = re.compile(r"^#+(\s*)")
 SET_LINE = re.compile(r"^\s*set\s+-")
-PS_HELP = re.compile(
-    r"^\s*(?:#\s*)?\.(?:SYNOPSIS|DESCRIPTION|PARAMETER|EXAMPLE|INPUTS|OUTPUTS|NOTES|LINK|COMPONENT"
-    r"|ROLE|FUNCTIONALITY|FORWARDHELPTARGETNAME|FORWARDHELPCATEGORY|REMOTEHELPRUNSPACE|EXTERNALHELP)\b",
-    re.IGNORECASE,
-)
 PS_REQUIRES = re.compile(r"^\s*#Requires\s+-", re.IGNORECASE)
 PS_SIGNATURE = re.compile(r"^\s*# SIG # ")
-GO_EXPORTED = re.compile(r"^(?:func\s+(?:\([^)]*\)\s*)?|type\s+|var\s+|const\s+)[A-Z]")
-GO_GROUP = re.compile(
-    r"^\s*(?:type\s+\w+(?:\[[^\]]*\])?\s+(?:struct|interface)\s*\{|(?:const|var|type)\s*\()\s*$"
-)
-GO_MEMBER = re.compile(r"^\s+[A-Z]")
 CODE_WAIVER = re.compile(
     r"@SuppressWarnings\b|@Suppress\(|\bSuppressMessage(?:Attribute)?\b|#\s*pragma\s+warning\b"
     r"|\[Diagnostics\.CodeAnalysis\.|\bExcludeFromCodeCoverage\b"
 )
 WARNING_RESTORE = re.compile(r"#\s*pragma\s+warning\s+restore\b")
+
+
+class PatternError(ValueError):
+    pass
 
 
 def _census():
@@ -183,6 +189,8 @@ def _census():
 
 
 _CENSUS = _census()
+_REGIONS = _CENSUS._sibling("comment_regions")
+_DOCS = _CENSUS._sibling("doc_comments")
 
 
 def _is_comment(tok) -> bool:
@@ -196,13 +204,23 @@ def _is_comment(tok) -> bool:
 
 
 class _Line:
-    __slots__ = ("closes", "code", "comment", "covered", "doc", "opens", "shebang")
+    __slots__ = (
+        "closes",
+        "code",
+        "comment",
+        "covered",
+        "doc",
+        "opens",
+        "paired_region",
+        "shebang",
+    )
 
     def __init__(self):
         self.comment = ""
         self.code = False
         self.covered = False
         self.doc = False
+        self.paired_region = False
         self.shebang = False
         self.opens = False
         self.closes = False
@@ -217,7 +235,9 @@ def _layout(tokens, count: int) -> list[_Line]:
         parts = text.split("\n")
         comment = _is_comment(tok)
         doc = tok in String.Doc or (
-            comment and text.lstrip().startswith(("/**", "///", "//!"))
+            comment
+            and tok not in Comment.Template
+            and text.lstrip().startswith(("/**", "///", "//!"))
         )
         for i, part in enumerate(parts):
             n = line + i
@@ -236,6 +256,13 @@ def _layout(tokens, count: int) -> list[_Line]:
                 lines[n].code = True
         line += len(parts) - 1
     return lines
+
+
+def _pair_regions(lines: list[_Line], base=None):
+    regions = _REGIONS.pair((line.comment for line in lines), base)
+    for n in regions.markers:
+        lines[n].paired_region = n in regions.paired
+    return regions
 
 
 def _runs(lines: list[_Line]) -> dict[int, list[int]]:
@@ -279,6 +306,7 @@ def _own_shape(n: int, line: _Line) -> bool:
     text = line.comment
     return (
         line.shebang
+        or line.paired_region
         or (n <= 2 and bool(COOKIE.match(text)))
         or bool(DIRECTIVE.search(text) or TRACKED.search(text))
         or IGNORE in text
@@ -353,6 +381,8 @@ class _FileLayout(NamedTuple):
     run_of: dict[int, list[int]]
     block_of: dict[int, list[int]]
     shebangs: list[int]
+    regions: Any
+    docs: Any
 
     def bodies(self) -> list[int]:
         return [n + 1 for n in self.shebangs] or [1]
@@ -366,6 +396,8 @@ class LintOptions(NamedTuple):
     hunks: list | None = None
     keep_opening: bool = False
     orphans: bool = False
+    docs: Any = _DOCS.DocRule()
+    tree: Path | None = None
 
 
 class _Policy(NamedTuple):
@@ -379,14 +411,28 @@ class _BaseDiff(NamedTuple):
     origin: dict[int, int]
 
 
-def _file_layout(path: str, text: str, lexer) -> _FileLayout:
+def _file_layout(path: str, text: str, lexer, options: LintOptions) -> _FileLayout:
     template = lexer.options.get("template", False)
-    source = (_CENSUS.blank_actions(text) if template else text).split("\n")
-    lines = _layout(_CENSUS.tokens(text, lexer), len(source))
+    source = (_CENSUS.template_text(text) if template else text).split("\n")
+    tokens = list(_CENSUS.tokens(text, lexer))
+    lines = _layout(tokens, len(source))
     shebangs = [n for n in _shebangs(text, template) if n < len(lines)]
     for n in shebangs:
         lines[n].shebang = lines[n].comment.startswith("#!")
+    regions = _pair_regions(lines)
+    _DOCS.mark(lexer.name, source, lines)
     run_of = _runs(lines)
+    file = _DOCS.DocFile(
+        path=path,
+        language=lexer.name,
+        tokens=tokens,
+        source=source,
+        lines=lines,
+        run_of=run_of,
+        tree=options.tree,
+        license=LICENSE,
+        directive=DIRECTIVE,
+    )
     return _FileLayout(
         path=path,
         lexer_name=lexer.name,
@@ -395,32 +441,16 @@ def _file_layout(path: str, text: str, lexer) -> _FileLayout:
         run_of=run_of,
         block_of=_paragraphs(lines, run_of),
         shebangs=shebangs,
+        regions=regions,
+        docs=_DOCS.judge(file, options.docs),
     )
-
-
-def _is_powershell_help(n: int, run: list[int], lines: list[_Line]) -> bool:
-    if lines[n].closes and lines[n].comment.partition("#>")[2].strip():
-        return False
-    low = high = run.index(n)
-    while low > 0 and not (lines[run[low]].opens or lines[run[low - 1]].closes):
-        low -= 1
-    while high < len(run) - 1 and not (
-        lines[run[high]].closes or lines[run[high + 1]].opens
-    ):
-        high += 1
-    return any(PS_HELP.match(lines[m].comment) for m in run[low : high + 1])
 
 
 def _passes_language(n: int, run: list[int], layout: _FileLayout) -> bool:
     lines = layout.lines
-    if layout.lexer_name == "PowerShell":
-        return (
-            bool(PS_REQUIRES.match(lines[n].comment))
-            or any(PS_SIGNATURE.match(lines[m].comment) for m in run)
-            or _is_powershell_help(n, run, lines)
-        )
-    return (
-        layout.lexer_name == "Go" and not lines[n].code and _go_doc(run, layout.source)
+    return layout.lexer_name == "PowerShell" and (
+        bool(PS_REQUIRES.match(lines[n].comment))
+        or any(PS_SIGNATURE.match(lines[m].comment) for m in run)
     )
 
 
@@ -448,7 +478,8 @@ def _passes_self_or_run(n: int, run: list[int], src: str, layout: _FileLayout) -
     text = ln.comment
     if (
         ln.shebang
-        or ln.doc
+        or ln.paired_region
+        or n in layout.docs.passing
         or (n <= 2 and COOKIE.match(text))
         or DIRECTIVE.search(text)
         or IGNORE in text
@@ -568,23 +599,6 @@ def _permission_reason(n: int, source: list[str], comment: str, path: str) -> bo
     return False
 
 
-def _go_doc(run: list[int], source: list[str]) -> bool:
-    after = run[-1]
-    if after >= len(source):
-        return False
-    member = source[after]
-    if GO_EXPORTED.match(member):
-        return True
-    if not GO_MEMBER.match(member):
-        return False
-    indent = len(member) - len(member.lstrip())
-    for m in range(run[0] - 2, -1, -1):
-        line = source[m]
-        if line.strip() and len(line) - len(line.lstrip()) < indent:
-            return bool(GO_GROUP.match(line))
-    return False
-
-
 def _inside_word(src: str, comment: str) -> bool:
     at = src.find(comment)
     return at > 0 and not src[at - 1].isspace()
@@ -600,7 +614,7 @@ def _allowed(texts: list[str], allow: list[str] | tuple[str, ...]) -> set[int]:
         args, input="\n".join(texts) + "\n", capture_output=True, text=True, check=False
     )
     if proc.returncode > 1:
-        raise ValueError(
+        raise PatternError(
             proc.stderr.strip() or "grep -E exited " + str(proc.returncode)
         )
     return {int(row.split(":", 1)[0]) - 1 for row in proc.stdout.splitlines() if row}
@@ -674,12 +688,15 @@ def _base(
     return old, span_of, origin
 
 
-def _base_diff(layout: _FileLayout, text: str, hunks: list, lexer) -> _BaseDiff | None:
-    found = _base(text.split("\n"), hunks)
+def _base_diff(
+    layout: _FileLayout, text: str, lexer, options: LintOptions
+) -> _BaseDiff | None:
+    found = _base(text.split("\n"), options.hunks or [])
     if found is None:
         return None
     old, span_of, origin = found
-    base = _file_layout(layout.path, "\n".join(old), lexer)
+    base = _file_layout(layout.path, "\n".join(old), lexer, options)
+    _pair_regions(layout.lines, _REGIONS.Base(base.regions, origin))
     return _BaseDiff(base, span_of, origin)
 
 
@@ -816,9 +833,10 @@ def findings(
     if lexer is None:
         return None
     policy = _Policy(posture, options or LintOptions())
-    layout = _file_layout(path, text, lexer)
-    hunks = policy.options.hunks
-    diff = _base_diff(layout, text, hunks, lexer) if hunks else None
+    layout = _file_layout(path, text, lexer, policy.options)
+    diff = None
+    if policy.options.hunks:
+        diff = _base_diff(layout, text, lexer, policy.options)
     last_line = len(layout.lines) - 1
     numbers = sorted(
         {
@@ -835,8 +853,24 @@ def findings(
     failing = _failing(sorted({*numbers, *kept}), layout, policy)
     if diff and failing:
         failing = _new_failures(failing, kept, layout, diff, policy)
-    message = MESSAGES[posture].format(max_lines=policy.options.max_lines)
-    return [f"{path}:{n}: {message}" for n in failing]
+    return [f"{path}:{n}: {text}" for n, text in _messages(failing, layout, policy)]
+
+
+def _messages(
+    failing: list[int], layout: _FileLayout, policy: _Policy
+) -> list[tuple[int, str]]:
+    ordinary = MESSAGES[policy.posture].format(max_lines=policy.options.max_lines)
+    rows: list[tuple[int, str]] = []
+    blocks: set[int] = set()
+    for n in failing:
+        doc = layout.docs.findings.get(n)
+        if doc is None:
+            fix = REGION_FIX if n in layout.regions.markers else ""
+            rows.append((n, ordinary + fix))
+        elif doc.first not in blocks:
+            blocks.add(doc.first)
+            rows.append((n, doc.text))
+    return rows
 
 
 def _ranges(path: Path) -> dict[str, list[tuple[int, int]]]:
@@ -852,6 +886,17 @@ def _paths(raw: bytes) -> list[str]:
     return [p for p in raw.decode("utf-8", "surrogateescape").split("\0") if p]
 
 
+def _pygments_pin_notice(installed: str) -> str:
+    pin = PINS.is_file() and PYGMENTS_PIN.search(PINS.read_text(encoding="utf-8"))
+    if not pin or pin.group(1) == installed:
+        return ""
+    return (
+        f"comment-lint: pygments {installed} is installed and {PINS} pins {pin.group(1)}, so CI "
+        "can judge a comment differently. Install the pinned version: uv pip install "
+        f"--python '{sys.executable}' --break-system-packages --require-hashes -r '{PINS}'\n"
+    )
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(
         prog="comment-lint.py",
@@ -865,18 +910,21 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--records", type=Path)
     parser.add_argument("--adr-dir", default=ADR_DIR)
     parser.add_argument("--class-c-max-lines", type=int, default=CLASS_C_MAX_LINES)
+    parser.add_argument("--doc-scope", choices=("all", "public", "none"), default="all")
+    parser.add_argument("--doc-max-lines", type=int)
     parser.add_argument("--diff", type=Path)
     parser.add_argument("--keep-opening", type=Path)
     parser.add_argument("--orphans", action="store_true")
     args = parser.parse_args(argv)
     try:
-        importlib.import_module("pygments")
+        pygments = importlib.import_module("pygments")
     except ImportError:
         print(
             "comment-lint: pygments is not importable by " + sys.executable,
             file=sys.stderr,
         )
         return 3
+    sys.stderr.write(_pygments_pin_notice(pygments.__version__))
     allow = []
     if args.allow:
         allow = [p for p in args.allow.read_text(encoding="utf-8").splitlines() if p]
@@ -901,9 +949,11 @@ def main(argv: list[str]) -> int:
                     hunks=hunks.get(path),
                     keep_opening=path in keep,
                     orphans=args.orphans,
+                    docs=_DOCS.DocRule(args.doc_scope, args.doc_max_lines),
+                    tree=args.root,
                 ),
             )
-        except ValueError as err:
+        except PatternError as err:
             print(
                 f"comment-lint: grep -E rejected a comment_lint_allow pattern: {err}",
                 file=sys.stderr,

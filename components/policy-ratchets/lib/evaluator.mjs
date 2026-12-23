@@ -7,6 +7,7 @@ import {
   evaluateFunctionParams,
 } from "./code-scanners.mjs";
 import { DEFAULT_RATCHETS } from "./defaults.mjs";
+import { evaluateAddedModelVersions } from "./model-versions.mjs";
 import {
   evaluateActionShaPins,
   evaluateEnvScripts,
@@ -218,6 +219,14 @@ export function evaluatePolicyRatchets(input) {
     classifyMonotonicFindings({ items: headItems, baseItems, mode, buckets });
   }
   buckets.advisoryFindings.push(...mutationReport.findings);
+  const addedModelVersions = evaluateAddedModelVersions(input.files, baseFiles);
+  if (mode === "advisory") {
+    buckets.advisoryFindings.push(
+      ...addedModelVersions.map((finding) => ({ ...finding, severity: "warning" })),
+    );
+  } else {
+    buckets.blockingFindings.push(...addedModelVersions);
+  }
 
   return {
     ok: buckets.blockingFindings.length === 0,

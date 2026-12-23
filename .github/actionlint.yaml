@@ -2,5 +2,3 @@ self-hosted-runner:
   labels:
     - melodic-ubuntu-24.04-x64
     - melodic-review-ubuntu-24.04-x64
-    - melodic-codex-ubuntu-24.04-x64
-    - melodic-gemini-ubuntu-24.04-x64

@@ -9,17 +9,16 @@ between them. Vendor-specific procedures belong in the consuming repository, not
 
 ## Rotate on a cadence, and at once on exposure
 
-- **Default cadence: 90 days.** This number is a judgment, not a sourced requirement. Microsoft
-  Learn gives "60-90 days" as an example of a shorter rotation interval that reduces exposure risk;
-  OWASP says only to rotate "regularly" and to create secrets that "expire after a defined time
-  where possible". 90 days is the top of Microsoft's example range and is proportionate for
-  single-owner developer keys. A consumer may set a shorter interval for a more sensitive key.
+- **Default cadence: 90 days.** This number is a judgment, not a sourced requirement: it is
+  proportionate for single-owner developer keys. For the general advice, read
+  [OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html#27-secret-lifecycle)
+  and [Microsoft](https://learn.microsoft.com/en-us/azure/key-vault/secrets/secure-secrets#secrets-rotation).
+  A consumer may set a shorter interval for a more sensitive key.
 - **Revoke immediately on exposure.** A secret found outside its store, on a lost or retired
   device, in a log or transcript, or under any doubt, is rotated and the old value revoked now,
-  whatever the calendar says. OWASP requires revoking potentially compromised secrets, and NIST
-  SP 800-63B requires a forced change on evidence of compromise. NIST's companion rule against
-  forced *periodic* changes covers memorized passwords a person chooses, not issued machine keys,
-  so it does not conflict with the cadence above.
+  whatever the calendar says. The
+  [NIST password rules](https://pages.nist.gov/800-63-4/sp800-63b.html#passwordver) do not conflict
+  with the cadence above: they are about passwords a person chooses, not issued machine keys.
 
 ## Enforce expiry where the issuer enforces it
 
@@ -59,16 +58,3 @@ The dotfiles repository applies this policy to workstation secrets:
 [ADR 0005](https://github.com/melodic-software/dotfiles/blob/main/docs/adr/0005-adopt-vault-exec-as-the-secret-resolver.md)
 resolves each secret from a vault at launch, into the one command that needs it, instead of
 persisting it.
-
-## Sources
-
-Checked 2026-09-23. Recheck the cited pages by 2027-03-23, and before changing the default
-cadence.
-
-- OWASP: [Secrets Management Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html),
-  sections 2.7.2 Rotation, 2.7.3 Revocation, and 2.7.4 Expiration
-- Microsoft Learn: [Secure your Azure Key Vault secrets](https://learn.microsoft.com/en-us/azure/key-vault/secrets/secure-secrets)
-  (rotation interval example, tags for rotation metadata),
-  [About Azure Key Vault secrets](https://learn.microsoft.com/en-us/azure/key-vault/secrets/about-secrets)
-  (`exp` informational, `enabled`, `get` on expired secrets)
-- NIST: [SP 800-63B, Password Verifiers](https://pages.nist.gov/800-63-4/sp800-63b.html#passwordver)

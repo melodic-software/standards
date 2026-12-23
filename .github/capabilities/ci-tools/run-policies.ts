@@ -242,6 +242,7 @@ function runDistributionLane(): void {
   run("node", ["--test", "distribution/compute-sync-targets.test.mjs"]);
   run("bash", ["harness/shell/run-tests.sh", "components/comment-policy/comment-policy.test.sh"]);
   run("node", ["--test", "components/trusted-actors/trusted-actors.test.mjs"]);
+  run("node", ["--test", "components/check-defaults/check-defaults.test.mjs"]);
   run("bash", ["distribution/sync-manifest.sh", "validate"]);
   run("npm", ["run", "test:dest-paths"]);
   run("npm", ["run", "lint:dest-paths"]);
@@ -292,6 +293,8 @@ function runLefthookLane(): void {
     [
       "harness/shell/run-tests.sh",
       "components/lefthook/lefthook-srp.test.sh",
+      "components/lefthook/missing-tool.test.sh",
+      "components/lefthook/shell-files.test.sh",
       "components/lefthook/guardrails/commit-msg-convention.test.sh",
       "components/lefthook/guardrails/pre-commit-content.test.sh",
       "components/lefthook/guardrails/pre-push-content.test.sh",
@@ -367,9 +370,10 @@ function runDotnetLane(): void {
 }
 
 async function runGoLane(): Promise<void> {
-  const { TOOL_SPECS } = await import("./install-tool.ts");
+  const { resolveToolSpec } = await import("./install-tool.ts");
   const expectedGo = process.env.GO_VERSION || "1.27.5";
-  const expectedLint = process.env.GOLANGCI_LINT_VERSION || TOOL_SPECS["golangci-lint"].version;
+  const expectedLint =
+    process.env.GOLANGCI_LINT_VERSION || resolveToolSpec("golangci-lint").version;
   run("node", [".github/capabilities/ci-tools/install-tool.ts", "golangci-lint"]);
   const goVersion = execFileSync("go", ["env", "GOVERSION"], { encoding: "utf8" }).trim();
   if (goVersion !== `go${expectedGo}`) {

@@ -582,17 +582,31 @@ assert_eq 'psscriptanalyzer-staged materializes the isolated staged runner' \
 assert_eq 'the staged runner goes only to repositories whose check command calls it' \
   '["melodic-software/claude-code-proxy","melodic-software/dotfiles","melodic-software/provisioning"]' \
   "$(managing_targets psscriptanalyzer-staged)"
-assert_eq 'the TypeScript base goes only to a repository that extends it' \
-  '["melodic-software/games"]' "$(managing_targets tsconfig)"
+assert_eq 'the TypeScript base goes only to repositories with a tsconfig of their own' \
+  '["melodic-software/agent-prompts","melodic-software/automation-console","melodic-software/ci-workflows","melodic-software/games"]' \
+  "$(managing_targets tsconfig)"
+assert_eq 'the trusted accounts go only to the repository that tests against a copy' \
+  '["melodic-software/claude-code-plugins"]' "$(managing_targets trusted-actors)"
+assert_eq 'the check defaults go only to the repository that resolves the check options' \
+  '["melodic-software/ci-workflows"]' "$(managing_targets check-defaults)"
 
 for target in azure-iac claude-code-account-rotation github-iac; do
-  assert_eq "the sync deletes the unread NuGet config in $target" 'eng/dotnet-analysis/nuget.config' \
-    "$("$engine" retired-paths --source-root "$root" --target "melodic-software/$target")"
+  assert_contains "the sync deletes the unread NuGet config in $target" \
+    "$("$engine" retired-paths --source-root "$root" --target "melodic-software/$target")" \
+    'eng/dotnet-analysis/nuget.config'
+done
+dependabot_targets="$(managing_targets dependabot-automerge-caller | yq -p json '.[]')"
+assert_contains 'a public repository gets the synced Dependabot caller' \
+  "$dependabot_targets" 'melodic-software/ci-runner'
+for target in $dependabot_targets; do
+  assert_contains "the sync deletes the old Dependabot caller name in $target" \
+    "$("$engine" retired-paths --source-root "$root" --target "$target")" \
+    '.github/workflows/pr-automerge-dependabot-hosted.yml'
 done
 
-assert_eq 'the sync deletes the issue-body contract copy that no plugin ships' \
-  'docs/contracts/issue-body/contract.json' \
-  "$("$engine" retired-paths --source-root "$root" --target melodic-software/claude-code-plugins)"
+assert_contains 'the sync deletes the issue-body contract copy that no plugin ships' \
+  "$("$engine" retired-paths --source-root "$root" --target melodic-software/claude-code-plugins)" \
+  'docs/contracts/issue-body/contract.json'
 
 assert_eq 'Ruff materializes at its root-canonical discovery path' \
   'ruff.toml' \
@@ -616,16 +630,17 @@ assert_eq 'dotfiles enrolls the managed Go analyzer policy exactly once' '1' \
 assert_eq 'Go analysis covers exactly the ci-runner and dotfiles targets' \
   '["melodic-software/ci-runner","melodic-software/dotfiles"]' "$(managing_targets go-analysis)"
 
-assert_eq 'the sync deletes the Go complexity preset copy in ci-runner' \
-  '.github/standards/go-analysis/golangci-complexity.yml' \
-  "$("$engine" retired-paths --source-root "$root" --target melodic-software/ci-runner)"
+assert_contains 'the sync deletes the Go complexity preset copy in ci-runner' \
+  "$("$engine" retired-paths --source-root "$root" --target melodic-software/ci-runner)" \
+  '.github/standards/go-analysis/golangci-complexity.yml'
 dotfiles_retired="$("$engine" retired-paths --source-root "$root" --target melodic-software/dotfiles)"
 for preset in go-analysis/golangci-complexity.yml ruff/ruff-complexity.toml; do
   assert_contains "the sync deletes the complexity preset copy in dotfiles: $preset" \
     "$dotfiles_retired" ".github/standards/$preset"
 done
-assert_eq 'the Biome files go only to repositories that read them by path' \
-  '["melodic-software/automation-console","melodic-software/games"]' "$(managing_targets biome)"
+assert_eq 'the Biome base goes only to repositories with a Biome config of their own' \
+  '["melodic-software/automation-console","melodic-software/azure-iac","melodic-software/claude-code-plugins","melodic-software/dotfiles","melodic-software/games"]' \
+  "$(managing_targets biome)"
 
 for component in agent-orientation engineering-standards filing-guide review-instructions \
   actionlint editorconfig-checker gitleaks lefthook-base lefthook-powershell lefthook-python \

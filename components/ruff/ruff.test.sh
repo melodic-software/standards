@@ -52,20 +52,26 @@ write_function_with_complexity() {
 }
 
 remote="$tmp/info/lefthook-remotes/standards"
-mkdir -p "$remote/.lefthook/pre-commit" "$tmp/unconfigured/tests"
+mkdir -p "$remote/.lefthook/pre-commit" "$remote/components/lefthook" "$tmp/unconfigured/tests" "$tmp/unconfigured/package/tests"
 cp "$ruff_cfg" "$remote/ruff.toml"
 cp .lefthook/pre-commit/standards-lint-python.sh "$remote/.lefthook/pre-commit/"
+cp -R components/lefthook/lib "$remote/components/lefthook/"
 hook="$remote/.lefthook/pre-commit/standards-lint-python.sh"
 cp -R "$tmp/unconfigured" "$tmp/synced"
 cp "$ruff_cfg" "$tmp/synced/ruff.toml"
+cp -R "$tmp/unconfigured" "$tmp/extending"
+cp "$ruff_cfg" "$tmp/extending/.ruff-standards.toml"
+printf 'extend = ".ruff-standards.toml"\ntarget-version = "py313"\n' >"$tmp/extending/ruff.toml"
 
-for consumer in unconfigured synced; do
+for consumer in unconfigured synced extending; do
   cd "$tmp/$consumer" || exit 1
   cp "$tmp/many_args.py" .
   write_function_with_complexity 11 below_limit.py
   write_function_with_complexity 13 above_limit.py
   printf 'import subprocess\n\n\ndef call(argv: list[str]) -> None:\n    subprocess.run(argv, check=True)\n' >call.py
   cp call.py tests/call.py
+  cp call.py package/tests/call.py
+  cp call.py package/test_call.py
   cp call.py test_call.py
   cp call.py call_test.py
   sed 's/check=True)$/&  # noqa: S603/' call.py >tests/marked.py
@@ -88,7 +94,7 @@ for consumer in unconfigured synced; do
   sed "s/check=True)\$/&  $stated_fix/" call.py >reasoned.py
   sh "$hook" reasoned.py >/dev/null 2>&1
   assert_exit "$consumer hook accepts the S603 fix that it states" 0 "$?"
-  sh "$hook" tests/call.py test_call.py call_test.py >/dev/null 2>&1
+  sh "$hook" tests/call.py package/tests/call.py package/test_call.py test_call.py call_test.py >/dev/null 2>&1
   assert_exit "$consumer hook allows S603 in test files" 0 "$?"
   sh "$hook" tests/marked.py >/dev/null 2>&1
   assert_exit "$consumer hook keeps an unneeded S603 noqa valid (RUF100)" 0 "$?"

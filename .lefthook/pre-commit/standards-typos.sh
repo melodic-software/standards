@@ -6,9 +6,9 @@ case "$src" in
   *) exit 0 ;;
 esac
 [ "$#" -gt 0 ] || exit 0
-command -v typos >/dev/null 2>&1 || {
-  echo 'standards-typos: typos is not on PATH. Install it: https://github.com/crate-ci/typos#install' >&2
-  exit 1
-}
+standards_root=${src%/.lefthook/pre-commit/*}
+# shellcheck source=../../components/lefthook/lib/missing-tool.sh
+. "$standards_root/components/lefthook/lib/missing-tool.sh" || exit 1
+checks_require_tool typos 'cargo install typos-cli --locked, or https://github.com/crate-ci/typos#install'
 std_cfg="${src%/*}/../../_typos.toml"
 exec typos --force-exclude --config "$std_cfg" "$@"

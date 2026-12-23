@@ -1,12 +1,13 @@
 # shellcheck shell=sh
 
+require_node() {
+  checks_require_tool node 'https://nodejs.org/en/download' "$1"
+}
+
 read_biome_policy() {
   biome_policy=unmanaged
   [ -f automation.json ] || return 0
-  command -v jq >/dev/null 2>&1 || {
-    echo "$hook: jq is not on PATH to read automation.json, so the organization's Biome rules were not applied. Install it: https://jqlang.org/download/" >&2
-    return 0
-  }
+  checks_require_tool jq 'https://jqlang.org/download/'
   biome_policy=$(jq -r '
     .checks.staticAnalysis as $analysis
     | ($analysis.tools.biome.mode // $analysis.mode // "enforcing") as $mode
@@ -42,8 +43,7 @@ find_biome() {
   elif command -v biome >/dev/null 2>&1; then
     biome_bin=biome
   else
-    echo "$hook: biome is not installed (node_modules/.bin/biome or PATH). Install it: https://biomejs.dev/guides/getting-started/" >&2
-    exit 1
+    checks_missing_tool biome 'npm ci if package.json lists @biomejs/biome, otherwise https://biomejs.dev/guides/getting-started/'
   fi
 }
 
@@ -73,10 +73,7 @@ layer_biome_config() {
   scanned_paths='"**", '
   if [ -n "$repository_biome_file" ]; then
     repository_layer=", \"$repository_root/$repository_biome_file\""
-    command -v node >/dev/null 2>&1 || {
-      echo "$hook: node is not on PATH to read $repository_biome_file, so Biome was not run. Install it: https://nodejs.org/en/download. Not a fix: bypassing the hook." >&2
-      exit 1
-    }
+    require_node 'this check'
     scanned_paths=$(node "$standards_root/components/lefthook/lib/biome-includes.mjs" "$repository_biome_file") || exit 1
   fi
   cat >"$layered_config" <<JSON || exit 1

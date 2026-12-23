@@ -106,3 +106,19 @@ test("yaml-platform-boundary skips linked worktrees and nothing else under .clau
     "yaml-platform-boundary tools/.claude/worktrees/config.yml",
   ]);
 });
+
+test("yaml-platform-boundary accepts the two chezmoi sources of the GitHub CLI config.yml and no other", async (t) => {
+  const root = await temporaryDirectory(t, {
+    "dot_config/gh/modify_config.yml": "key: value\n",
+    "AppData/Roaming/GitHub CLI/modify_config.yml": "key: value\n",
+    "dot_config/gh/modify_hosts.yml": "key: value\n",
+    "dot_config/other/modify_config.yml": "key: value\n",
+    "home/dot_config/gh/modify_config.yml": "key: value\n",
+  });
+  const findings = await lintRepository({ root, vocabulary, mode: "enforcing" });
+  assert.deepEqual(findings.map((item) => `${item.rule} ${item.file}`).sort(), [
+    "yaml-platform-boundary dot_config/gh/modify_hosts.yml",
+    "yaml-platform-boundary dot_config/other/modify_config.yml",
+    "yaml-platform-boundary home/dot_config/gh/modify_config.yml",
+  ]);
+});

@@ -5,19 +5,11 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
-import { ConfigurationError, parseUniqueJson } from "./policy-input.mjs";
-import { readJson, readRepositoryConfig, resolveRepositoryOwner } from "./slices/config-io.mjs";
-import {
-  ACTIONS_LOCK_PATH,
-  DEFAULT_CONFIG_PATH,
-  finding,
-  utcDay,
-  VALID_REPOSITORY_VISIBILITIES,
-} from "./slices/constants.mjs";
-import { auditWorkflowJob, inventoryDriftFindings } from "./slices/job-auditor.mjs";
-import { parseLocalReusableWorkflowReference } from "./slices/local-reusable.mjs";
+import { ConfigurationError, parseUniqueJson, readJson } from "./policy-input.mjs";
+import { ACTIONS_LOCK_PATH, finding, utcDay } from "./slices/constants.mjs";
+import { auditWorkflowJob } from "./slices/job-auditor.mjs";
 import { switchoverFindings } from "./slices/maps-and-permissions.mjs";
-import { validatePolicy, validateRepositoryConfig } from "./slices/policy-validation.mjs";
+import { validatePolicy } from "./slices/policy-validation.mjs";
 import {
   pinProvenanceFindings,
   readActionsLock,
@@ -26,48 +18,22 @@ import {
 
 export { ConfigurationError, parseUniqueJson, validatePolicy };
 
-const MODULE_DIRECTORY = import.meta.dirname;
-const DEFAULT_POLICY_PATH = path.join(MODULE_DIRECTORY, "policy.json");
+const DEFAULT_POLICY_PATH = path.join(import.meta.dirname, "policy.json");
 
 export async function auditRepository({
   root = process.cwd(),
-  configPath = DEFAULT_CONFIG_PATH,
   policyPath = DEFAULT_POLICY_PATH,
-  repositoryVisibility,
-  githubRepository,
   today = new Date().toISOString().slice(0, 10),
 } = {}) {
   if (utcDay(today) === undefined) {
     throw new ConfigurationError("today must be a real calendar date (YYYY-MM-DD)");
   }
   const resolvedRoot = path.resolve(root);
-  const resolvedConfig = path.isAbsolute(configPath)
-    ? configPath
-    : path.join(resolvedRoot, configPath);
   const resolvedPolicy = path.isAbsolute(policyPath)
     ? policyPath
     : path.join(resolvedRoot, policyPath);
-  const basePolicy = validatePolicy(await readJson(resolvedPolicy, "runner policy"));
-  if (repositoryVisibility && !VALID_REPOSITORY_VISIBILITIES.has(repositoryVisibility)) {
-    throw new ConfigurationError(
-      'repository visibility evidence must be "public", "private", or "internal"',
-    );
-  }
-  const config = validateRepositoryConfig(
-    await readRepositoryConfig(resolvedConfig, { configPath, repositoryVisibility }),
-    basePolicy,
-  );
-  if (repositoryVisibility && repositoryVisibility !== config.visibility) {
-    throw new ConfigurationError(
-      `repository visibility evidence is ${repositoryVisibility}, but .github/runner-policy.json declares ${config.visibility}`,
-    );
-  }
-  const repositoryOwner = resolveRepositoryOwner(config, githubRepository);
-  const policy = { ...basePolicy, repositoryOwner };
+  const policy = validatePolicy(await readJson(resolvedPolicy, "runner policy"));
   const findings = [];
-  const consumedExceptions = new Set();
-  const consumedLocalRoutingGrants = new Set();
-  const consumedRequiredReusableCallInputs = new Set();
   const workflowIndex = await repositoryWorkflowIndex(resolvedRoot);
   const actionsLock = await readActionsLock(resolvedRoot);
   if (actionsLock.error) {
@@ -75,57 +41,19 @@ export async function auditRepository({
   }
   const policyFile = path.relative(resolvedRoot, resolvedPolicy) || path.basename(resolvedPolicy);
   findings.push(...switchoverFindings(policy.approvedReusableWorkflowContracts, today, policyFile));
-  const localPermissionVisits = new Set();
-  const localIncomingFiles = new Set();
-  for (const record of workflowIndex.values()) {
-    if (!record.workflow) {
-      continue;
-    }
-    for (const job of Object.values(record.workflow.jobs)) {
-      const reference = parseLocalReusableWorkflowReference(job?.uses);
-      if (reference.file) {
-        localIncomingFiles.add(reference.file);
-      }
-    }
-  }
 
-  for (const record of workflowIndex.values()) {
-    const { file, workflow } = record;
-    if (record.source) {
-      findings.push(...pinProvenanceFindings(record.source, file, workflow));
+  for (const { file, workflow, source, error } of workflowIndex.values()) {
+    if (source) {
+      findings.push(...pinProvenanceFindings(source, file, workflow));
     }
     if (!workflow) {
-      findings.push(finding("workflow-parse", file, undefined, record.error));
+      findings.push(finding("workflow-parse", file, undefined, error));
       continue;
     }
     for (const [jobId, job] of Object.entries(workflow.jobs)) {
-      findings.push(
-        ...auditWorkflowJob({
-          file,
-          workflow,
-          jobId,
-          job,
-          policy,
-          config,
-          workflowIndex,
-          actionsLock,
-          localIncomingFiles,
-          localPermissionVisits,
-          consumedExceptions,
-          consumedLocalRoutingGrants,
-          consumedRequiredReusableCallInputs,
-        }),
-      );
+      findings.push(...auditWorkflowJob({ file, workflow, jobId, job, policy, workflowIndex }));
     }
   }
-
-  findings.push(
-    ...inventoryDriftFindings(config, {
-      consumedExceptions,
-      consumedLocalRoutingGrants,
-      consumedRequiredReusableCallInputs,
-    }),
-  );
 
   const uniqueFindings = new Map();
   for (const item of findings) {
@@ -141,13 +69,12 @@ export async function auditRepository({
   );
 }
 
-export function parseArguments(argv, environment = process.env) {
+export function parseArguments(argv) {
   try {
     const { values } = parseArgs({
       args: argv,
       allowPositionals: false,
       options: {
-        config: { default: DEFAULT_CONFIG_PATH, type: "string" },
         json: { default: false, type: "boolean" },
         policy: { default: DEFAULT_POLICY_PATH, type: "string" },
         "repository-visibility": { type: "string" },
@@ -157,10 +84,7 @@ export function parseArguments(argv, environment = process.env) {
     });
     return {
       root: values.root,
-      configPath: values.config,
       policyPath: values.policy,
-      repositoryVisibility: values["repository-visibility"] ?? environment.CI_REPOSITORY_VISIBILITY,
-      githubRepository: environment.GITHUB_REPOSITORY,
       json: values.json,
     };
   } catch (error) {

@@ -3,17 +3,22 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { test } from "node:test";
+import { type TestContext, test } from "node:test";
 
 import {
+  auditPrivateRepositories,
   auditScheduledWorkflows,
   code,
   type GhApi,
+  listPrivateRepositories,
   twoCyclesAgo,
 } from "./audit-scheduled-workflows.ts";
 
 const NOW = new Date("2026-12-23T15:47:00Z");
 const MARKER = "<!-- melodic-software/standards maintenance-audit-scheduled-workflows -->";
+const PRIVATE_MARKER =
+  "<!-- melodic-software/standards maintenance-audit-scheduled-workflows private -->";
+const SCRIPT = path.join(import.meta.dirname, "audit-scheduled-workflows.ts");
 const RUN_URL = "https://github.com/melodic-software/standards/actions/runs/1";
 const DAILY = "on: { schedule: [{ cron: '17 7 * * *' }] }";
 
@@ -30,7 +35,7 @@ interface FakeWorkflow {
   state?: string;
   updatedAt?: string;
   earlierText?: string | null;
-  isTruncated?: boolean;
+  isTruncated?: boolean | null;
 }
 
 interface FakeIssue {
@@ -43,8 +48,10 @@ interface FakeIssue {
 interface FakeGitHub {
   workflows: FakeWorkflow[];
   issues?: FakeIssue[];
+  issueAuthor?: string;
   extraRepositories?: object[];
   failOn?: RegExp;
+  failWith?: string;
 }
 
 const HEALTHY: FakeWorkflow = {
@@ -69,10 +76,9 @@ function fakeGh(github: FakeGitHub) {
     const [revision, file = ""] = field("expression").split(":");
     const blob = (text: string) => ({ text, isTruncated: false });
     if (revision === "HEAD") {
-      const entries = inRepository(field("name")).map((item) => ({
-        name: item.file,
-        object: { ...blob(item.text), isTruncated: item.isTruncated ?? false },
-      }));
+      const entries = inRepository(field("name")).map(
+        ({ file: name, text, isTruncated = false }) => ({ name, object: { text, isTruncated } }),
+      );
       return { entries: [...entries, { name: "actions.lock", object: blob("version: 1") }] };
     }
     const item = inRepository(field("name")).find(({ file: name }) => file.endsWith(`/${name}`));
@@ -82,9 +88,12 @@ function fakeGh(github: FakeGitHub) {
   const readRuns = (repo: string, id: string, query: URLSearchParams) => {
     assert.equal(query.get("event"), "schedule");
     const created = query.get("created")?.replace(">=", "");
+    const status = query.get("status");
+    const hasStatus = ({ conclusion }: FakeRun) =>
+      status === "completed" ? conclusion !== null : !status || conclusion === status;
     const runs = (registered(repo, id)?.runs ?? [])
       .filter((run) => !created || new Date(run.at) >= new Date(created))
-      .filter((run) => !query.has("status") || run.conclusion === query.get("status"))
+      .filter(hasStatus)
       .slice(0, Number(query.get("per_page")))
       .map((run, index) => ({
         created_at: run.at,
@@ -120,7 +129,7 @@ function fakeGh(github: FakeGitHub) {
     const [owner, , repo = "", ...rest] = url.pathname.slice(1).split("/");
     if (owner === "orgs") return [listRepositories()];
     if (rest[0] === "issues") {
-      assert.equal(url.searchParams.get("creator"), "github-actions[bot]");
+      assert.equal(url.searchParams.get("creator"), github.issueAuthor ?? "github-actions[bot]");
       assert.equal(url.searchParams.get("state"), "all");
       return [github.issues ?? []];
     }
@@ -130,7 +139,7 @@ function fakeGh(github: FakeGitHub) {
   };
 
   const gh: GhApi = (args, body) => {
-    if (github.failOn?.test(args.join(" "))) throw new Error("HTTP 502");
+    if (github.failOn?.test(args.join(" "))) throw new Error(github.failWith ?? "HTTP 502");
     if (!body) return read(args);
     writes.push({ args: args.join(" "), body });
     return {};
@@ -326,6 +335,7 @@ test("only repositories the API calls public and active are read", () => {
       { ...secret, private: false, visibility: "internal" },
       { ...secret, visibility: "public" },
       { name: "secret-repo", archived: false },
+      { ...publicRepository("secret-repo"), private: undefined },
       { ...publicRepository("secret-repo"), archived: true },
     ],
     failOn: /secret-repo/u,
@@ -349,10 +359,12 @@ test("a failed or incomplete read stops the audit before any write", () => {
     () => audit({ ...github, workflows: [{ ...HEALTHY, repo: "plugins" }] }),
     /no scheduled workflow found in melodic-software\/standards/u,
   );
-  assert.throws(
-    () => auditOne({ isTruncated: true }),
-    /plugins\/job\.yml: Error: GitHub did not return the whole file/u,
-  );
+  for (const isTruncated of [true, null]) {
+    assert.throws(
+      () => auditOne({ isTruncated }),
+      /plugins\/job\.yml: Error: GitHub did not return the whole file/u,
+    );
+  }
 });
 
 test("text from other repositories cannot leave its code span or its link", () => {
@@ -370,8 +382,7 @@ test("the command retries a failed read and exits non-zero without reporting", (
     `#!/bin/sh\necho call >>"${calls}"\necho "HTTP 502" >&2\nexit 1\n`,
     { mode: 0o755 },
   );
-  const script = path.join(import.meta.dirname, "audit-scheduled-workflows.ts");
-  const result = spawnSync(process.execPath, [script], {
+  const result = spawnSync(process.execPath, [SCRIPT], {
     encoding: "utf8",
     env: { ...process.env, PATH: `${scratch}:${process.env.PATH ?? ""}` },
   });
@@ -379,4 +390,252 @@ test("the command retries a failed read and exits non-zero without reporting", (
   assert.equal(result.stdout, "");
   assert.match(result.stderr, /failed: HTTP 502/u);
   assert.equal(fs.readFileSync(calls, "utf8"), "call\n".repeat(3));
+});
+
+const APP_AUTHOR = "melodic-standards-sync[bot]";
+const FAILED = { at: "2026-12-23T07:20:00Z", conclusion: "failure" };
+const EARLIER_SUCCESS = { at: "2026-12-22T07:20:00Z", conclusion: "success" };
+
+function privateWorkflow(workflow: Partial<FakeWorkflow>): FakeWorkflow {
+  return { repo: "secret-app", file: "secret-job.yml", text: DAILY, ...workflow };
+}
+
+function auditPrivate(github: FakeGitHub, repositories = ["secret-app"]) {
+  const { gh, writes } = fakeGh({ issueAuthor: APP_AUTHOR, ...github });
+  const options = { repositories, issueAuthor: APP_AUTHOR, runUrl: RUN_URL };
+  return { ...auditPrivateRepositories(gh, options), writes };
+}
+
+test("one failed or timed-out scheduled run opens an issue in the private repository itself", () => {
+  for (const conclusion of ["failure", "timed_out", "startup_failure"]) {
+    const { writes, summary, errors } = auditPrivate({
+      workflows: [privateWorkflow({ runs: [{ ...FAILED, conclusion }, EARLIER_SUCCESS] })],
+    });
+    assert.deepEqual(errors, []);
+    assert.deepEqual(
+      writes.map(({ args }) => args),
+      ["--method POST repos/melodic-software/secret-app/issues"],
+    );
+    const body = String(writes[0]?.body.body);
+    assert.ok(body.startsWith(`${PRIVATE_MARKER}\n`));
+    assert.ok(body.includes("secret-job.yml"));
+    assert.ok(body.includes(`| 2026-12-22 | [\`${conclusion}\`](`), body);
+    assert.match(summary, /audited: 1 of 1\n- scheduled workflows: 1\n- failing: 1\n/u);
+    assert.doesNotMatch(summary, /secret/u);
+  }
+});
+
+const RECORDED_TIMEOUTS: FakeRun[] = [
+  { at: "2026-12-14T05:37:04Z", conclusion: "cancelled" },
+  { at: "2026-12-13T05:32:58Z", conclusion: "cancelled" },
+  { at: "2026-12-12T05:34:03Z", conclusion: "cancelled" },
+  { at: "2026-12-11T05:34:49Z", conclusion: "cancelled" },
+  { at: "2026-12-10T05:35:18Z", conclusion: "cancelled" },
+  { at: "2026-12-09T05:35:04Z", conclusion: "success" },
+];
+
+test("scheduled runs that GitHub cancels again and again for running out of time are a failure", () => {
+  const { writes, summary } = auditPrivate({
+    workflows: [privateWorkflow({ runs: RECORDED_TIMEOUTS })],
+  });
+  assert.equal(writes.length, 1);
+  assert.match(
+    String(writes[0]?.body.body),
+    /\| 2026-12-09 \| \[`cancelled`\]\(\S+\) 2026-12-14 \|/u,
+  );
+  assert.match(summary, /failing: 1/u);
+
+  const neverSucceeded = auditPrivate({
+    workflows: [privateWorkflow({ runs: RECORDED_TIMEOUTS.slice(0, 2) })],
+  });
+  assert.equal(neverSucceeded.writes.length, 1);
+
+  const recovered = auditPrivate({
+    workflows: [privateWorkflow({ runs: [EARLIER_SUCCESS, ...RECORDED_TIMEOUTS] })],
+  });
+  assert.deepEqual(recovered.writes, []);
+});
+
+test("a running, skipped or single superseded run neither fails a private workflow nor hides its failure", () => {
+  const running = { at: "2026-12-23T10:00:00Z", conclusion: null };
+  const cancelled = { at: "2026-12-23T09:00:00Z", conclusion: "cancelled" };
+  const skipped = { at: "2026-12-23T08:00:00Z", conclusion: "skipped" };
+  const failing = auditPrivate({
+    workflows: [privateWorkflow({ runs: [running, cancelled, skipped, FAILED] })],
+  });
+  assert.equal(failing.writes.length, 1);
+  const healthy = auditPrivate({
+    workflows: [privateWorkflow({ runs: [cancelled, skipped, EARLIER_SUCCESS] })],
+  });
+  assert.deepEqual(healthy.writes, []);
+});
+
+test("a disabled, never-run or no longer scheduled private workflow is not a failure", () => {
+  const { writes, summary } = auditPrivate({
+    workflows: [
+      privateWorkflow({ file: "off.yml", state: "disabled_manually", runs: [FAILED] }),
+      privateWorkflow({ file: "new.yml" }),
+      privateWorkflow({ file: "manual.yml", text: "on: workflow_dispatch", runs: [FAILED] }),
+    ],
+  });
+  assert.deepEqual(writes, []);
+  assert.match(summary, /scheduled workflows: 1\n- failing: 0/u);
+});
+
+test("the private issue is rewritten while a workflow fails and closed once all have recovered", () => {
+  const issues = [
+    { number: 3, state: "open", body: `${MARKER}\nthe public list` },
+    { number: 4, state: "open", body: `${PRIVATE_MARKER}\nold` },
+  ];
+  const recovered = privateWorkflow({ runs: [{ ...FAILED, conclusion: "success" }, FAILED] });
+  const target = "repos/melodic-software/secret-app/issues/4";
+  const partly = auditPrivate({
+    workflows: [recovered, privateWorkflow({ file: "other.yml", runs: [FAILED] })],
+    issues,
+  });
+  assert.deepEqual(
+    partly.writes.map(({ args }) => args),
+    [`--method PATCH ${target}`],
+  );
+  assert.doesNotMatch(String(partly.writes[0]?.body.body), /secret-job\.yml/u);
+  const all = auditPrivate({ workflows: [recovered], issues });
+  assert.deepEqual(
+    all.writes.map(({ args }) => args),
+    [`--method POST ${target}/comments`, `--method PATCH ${target}`],
+  );
+  assert.equal(all.writes[1]?.body.state, "closed");
+});
+
+test("a refused private read is skipped in one line and the other repositories are still audited", () => {
+  for (const failWith of [
+    "gh: Resource not accessible by integration (HTTP 403)",
+    "gh: Resource not accessible by integration",
+  ]) {
+    const { summary, errors, writes } = auditPrivate(
+      {
+        workflows: [
+          privateWorkflow({ runs: [FAILED] }),
+          privateWorkflow({ repo: "other-secret", runs: [FAILED] }),
+        ],
+        failOn: /secret-app\/actions/u,
+        failWith,
+      },
+      ["secret-app", "other-secret"],
+    );
+    assert.deepEqual(errors, []);
+    assert.equal(writes.length, 1);
+    assert.match(summary, /audited: 1 of 2/u);
+    const skipped = summary.split("\n").filter((line) => line.includes("actions: read"));
+    assert.equal(skipped.length, 1);
+    assert.match(skipped[0] ?? "", /^- skipped: 1\. /u);
+    assert.doesNotMatch(summary, /secret/u);
+  }
+});
+
+test("any other private failure is counted without a name and leaves the open issue alone", () => {
+  const workflows = [privateWorkflow({ runs: [FAILED] })];
+  const issues = [{ number: 4, state: "open", body: `${PRIVATE_MARKER}\nold` }];
+  const broken: Partial<FakeGitHub>[] = [
+    { failOn: /runs\?/u },
+    { failOn: /runs\?/u, failWith: "gh: API rate limit exceeded (HTTP 403)" },
+    { workflows: [privateWorkflow({ text: "on: {" })] },
+  ];
+  for (const fault of broken) {
+    const { summary, errors, writes } = auditPrivate({ workflows, issues, ...fault });
+    assert.equal(errors.length, 1);
+    assert.deepEqual(writes, []);
+    assert.match(summary, /audited: 0 of 1/u);
+    assert.match(summary, /not audited: 1\. Fix: /u);
+    assert.doesNotMatch(summary, /secret|actions: read/u);
+  }
+});
+
+test("a refused issue write is counted apart from the reads, with its status and without a name", () => {
+  const { summary, errors, writes } = auditPrivate({
+    workflows: [privateWorkflow({ runs: [FAILED] })],
+    failOn: /issues/u,
+    failWith: "gh: Resource not accessible by integration (HTTP 403)",
+  });
+  assert.equal(errors.length, 1);
+  assert.deepEqual(writes, []);
+  assert.match(summary, /audited: 1 of 1\n/u);
+  assert.match(summary, /issue not updated: 1 \(HTTP 403\)\. Fix: /u);
+  assert.doesNotMatch(summary, /secret|not audited|preview-private|actions: read/u);
+});
+
+test("a sync target that GitHub does not list as public is private", () => {
+  const { gh } = fakeGh({
+    workflows: [HEALTHY],
+    extraRepositories: [{ ...publicRepository("old"), archived: true }],
+  });
+  const targets = ["standards", "old", "secret-app"].map((name) => `melodic-software/${name}`);
+  assert.deepEqual(listPrivateRepositories(gh, targets), ["secret-app"]);
+  assert.throws(
+    () => listPrivateRepositories(gh, targets.slice(0, 2)),
+    /no private repository found/u,
+  );
+});
+
+function runCommand(t: TestContext, command: string, ghLines: string[], env: NodeJS.ProcessEnv) {
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "audit-scheduled-workflows-"));
+  t.after(() => fs.rmSync(scratch, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(scratch, "gh"), ["#!/bin/sh", ...ghLines, ""].join("\n"), {
+    mode: 0o755,
+  });
+  const output = path.join(scratch, "output");
+  const result = spawnSync(process.execPath, [SCRIPT, command], {
+    cwd: path.resolve(import.meta.dirname, "../../.."),
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      PATH: `${scratch}:${process.env.PATH ?? ""}`,
+      GITHUB_OUTPUT: output,
+      GITHUB_STEP_SUMMARY: "",
+      ...env,
+    },
+  });
+  return { result, output: fs.existsSync(output) ? fs.readFileSync(output, "utf8") : "" };
+}
+
+test("without an App token the private audit prints one line and stays green", (t) => {
+  const { result } = runCommand(t, "private", ["exit 1"], { GH_TOKEN: "" });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(
+    result.stdout,
+    /^Private repositories were skipped, .+ step "(.+)" .+actions: read.+\n$/u,
+  );
+  const step = /step "(.+?)"/u.exec(result.stdout)?.[1] ?? "";
+  const workflow = fs.readFileSync(
+    path.join(import.meta.dirname, "../../workflows/maintenance-audit-scheduled-workflows.yml"),
+    "utf8",
+  );
+  assert.ok(workflow.includes(`- name: ${step}\n        id: app-token\n`), step);
+});
+
+test("the private audit fails without a name when a repository cannot be read", (t) => {
+  const { result } = runCommand(t, "private", ['echo "HTTP 502 for $*" >&2', "exit 1"], {
+    GH_TOKEN: "token",
+    PRIVATE_REPOSITORIES: "secret-app",
+    ISSUE_AUTHOR: APP_AUTHOR,
+  });
+  assert.equal(result.status, 1);
+  assert.match(result.stdout, /not audited: 1/u);
+  assert.doesNotMatch(result.stdout + result.stderr, /secret-app/u);
+});
+
+test("the selected private names are masked before they become an output", (t) => {
+  const { result, output } = runCommand(t, "select-private", ["echo '[[]]'"], {});
+  assert.equal(result.status, 0, result.stderr);
+  const names = output.trim().replace("repositories=", "").split(",");
+  assert.ok(names.length > 1);
+  assert.deepEqual(
+    result.stdout.trim().split("\n"),
+    names.map((name) => `::add-mask::${name}`),
+  );
+});
+
+test("the preview refuses to print private names in a workflow log", (t) => {
+  const { result } = runCommand(t, "preview-private", ["exit 1"], { GITHUB_ACTIONS: "true" });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /only on a local machine/u);
 });

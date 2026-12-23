@@ -5,4 +5,5 @@ case "$src" in
   */info/lefthook-remotes/*) ;;
   *) exit 0 ;;
 esac
+export CHECKS_UNSKIPPABLE=1
 exec sh "${src%/*}/../../components/lefthook/guardrails/pre-push-content.sh" "$@"

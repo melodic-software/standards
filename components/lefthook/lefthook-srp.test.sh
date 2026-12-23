@@ -10,7 +10,7 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 export GIT_CONFIG_GLOBAL="$work/gitconfig" GIT_CONFIG_NOSYSTEM=1
 
-for slice in security format format-grouped lint lint-grouped comment-lint guardrails; do
+for slice in security format format-grouped lint lint-grouped pipeline comment-lint guardrails default; do
   file="$root/components/lefthook/$slice.yaml"
   assert_file_exists "components/lefthook/$slice.yaml exists" "$file"
   assert_eq "components/lefthook/$slice.yaml declares no skip" \
@@ -20,9 +20,8 @@ for slice in security format format-grouped lint lint-grouped comment-lint guard
 
   repo="$work/validate-$slice"
   make_repo "$repo"
-  mkdir -p "$repo/.lefthook"
-  cp "$file" "$repo/.lefthook/$slice.yaml"
-  printf 'extends:\n  - .lefthook/%s.yaml\n' "$slice" >"$repo/lefthook.yml"
+  cp "$root"/components/lefthook/*.yaml "$repo/"
+  printf 'extends:\n  - %s.yaml\n' "$slice" >"$repo/lefthook.yml"
   (cd "$repo" && lefthook validate >/dev/null 2>&1)
   assert_exit "lefthook validate accepts components/lefthook/$slice.yaml" 0 "$?"
 done
@@ -68,6 +67,45 @@ assert_contains 'format-grouped.yaml declares standards-format group' \
 assert_contains 'lint-grouped.yaml declares standards-lint group' \
   "$(cat "$root/components/lefthook/lint-grouped.yaml")" 'name: standards-lint'
 
+slice_jobs() {
+  local slice="$1" group="${2:-}"
+  (cd "$work/validate-$slice" && lefthook dump --format json) | jq -r --arg group "$group" '
+    def tree: recurse(.group.jobs[]?);
+    del(.extends)[].jobs[] | if $group == "" then . else tree | select(.name == $group) end
+    | tree | select(.group | not) | "\(.name)\t\(tojson)"' | sort
+}
+
+slice_groups() {
+  (cd "$work/validate-$1" && lefthook dump --format json) | jq -r '
+    del(.extends)[].jobs[] | recurse(.group.jobs[]?) | select(.group) | del(.group.jobs) | "\(.name)\t\(tojson)"' | sort
+}
+
+differing_names() {
+  comm -3 <(printf '%s\n' "$1") <(printf '%s\n' "$2") | tr -s '\t' '\n' | grep '^standards-' | sort -u
+}
+
+check_same_jobs_as_pipeline() {
+  local slice="$1" group="$2" jobs
+  jobs="$(slice_jobs "$slice")"
+  assert_contains "$slice.yaml holds jobs" "$jobs" 'standards-'
+  assert_eq "$slice.yaml and the group $group of pipeline.yaml define each job the same way. Fix: give the jobs named here one body in both files. Not a fix: dropping a job from one file" \
+    '' "$(differing_names "$jobs" "$(slice_jobs pipeline "$group")")"
+}
+for slice in format format-grouped; do check_same_jobs_as_pipeline "$slice" standards-format; done
+for slice in lint lint-grouped; do check_same_jobs_as_pipeline "$slice" standards-lint; done
+grouped_settings="$(
+  printf '%s\t%s\n' standards-pipeline '{"name":"standards-pipeline","group":{"piped":true}}'
+  slice_groups format-grouped
+  slice_groups lint-grouped
+)"
+for slice in pipeline default; do
+  assert_eq "$slice.yaml keeps the group settings: standards-pipeline is only piped, and standards-format and standards-lint are set as in format-grouped.yaml and lint-grouped.yaml. Fix: in pipeline.yaml, remove the extra key from the group named here, or restore the missing one. Not a fix: an exclude or a glob on a group, which switches off every check in it" \
+    '' "$(differing_names "$(sort <<<"$grouped_settings")" "$(slice_groups "$slice")")"
+done
+five_slices="$(for slice in security format lint comment-lint guardrails; do slice_jobs "$slice"; done | sort)"
+assert_eq 'components/lefthook/default.yaml defines each job of the slices security, format, lint, comment-lint and guardrails once. Fix: list the slice that owns the job named here under extends in default.yaml, and name a new slice in this test too. Not a fix: dropping a job or a slice' \
+  '' "$(differing_names "$five_slices" "$(slice_jobs default)")"
+
 remote_repo="$work/remote"
 make_repo "$remote_repo"
 mkdir -p "$remote_repo/components/lefthook" "$remote_repo/components/biome" "$remote_repo/components/path-detection" "$remote_repo/.github"
@@ -76,7 +114,7 @@ cp -R "$root/components/max-file-lines" "$remote_repo/components/"
 cp -R "$root/components/lefthook/lib" "$root/components/lefthook/comment-lint" \
   "$root/components/lefthook/guardrails" \
   "$remote_repo/components/lefthook/"
-cp "$root"/components/lefthook/{security,format,format-grouped,lint,lint-grouped,comment-lint,guardrails}.yaml "$remote_repo/components/lefthook/"
+cp "$root"/components/lefthook/*.yaml "$remote_repo/components/lefthook/"
 cp "$root/components/path-detection/machine-path-patterns.sh" "$remote_repo/components/path-detection/"
 cp "$root/.gitleaks.toml" "$root/.editorconfig-checker.json" "$root/_typos.toml" \
   "$root/.markdownlint-cli2.jsonc" "$root/.shellcheckrc" "$root/ruff.toml" "$root/biome.jsonc" \
@@ -324,31 +362,6 @@ check_biome_gate 'Biome alone is enforcing' \
 check_biome_gate 'Biome is in auto mode' \
   '{ "languages": ["javascript"], "staticAnalysis": { "mode": "enforcing", "tools": { "biome": { "mode": "auto" } } } }' runs
 
-check_missing_hook_tools() {
-  local tools="$work/few-tools" cached_hooks job hook_out
-  cached_hooks="$(find "$enforcing_repo/.git/info/lefthook-remotes" -type d -path '*/.lefthook/pre-commit')"
-  mkdir -p "$tools"
-  printf '#!/bin/sh\nexec "%s" "$@"\n' "$(command -v tr)" >"$tools/tr"
-  chmod +x "$tools/tr"
-  for job in standards-lint-js standards-format-js; do
-    hook_out="$(cd "$enforcing_repo" && PATH="$tools" "$BASH" "$cached_hooks/$job.sh" gate.js 2>&1)"
-    assert_exit "$job skips when jq is missing" 0 "$?"
-    assert_contains "$job names jq as the missing tool" "$hook_out" "$job: jq is not on PATH"
-  done
-
-  local tool
-  for tool in cat git grep jq mktemp rm; do
-    printf '#!/bin/sh\nexec "%s" "$@"\n' "$(command -v "$tool")" >"$tools/$tool"
-    chmod +x "$tools/$tool"
-  done
-  printf '#!/bin/sh\nexit 0\n' >"$tools/biome"
-  chmod +x "$tools/biome"
-  hook_out="$(cd "$enforcing_repo" && PATH="$tools" "$BASH" "$cached_hooks/standards-lint-js.sh" gate.js 2>&1)"
-  assert_exit 'standards-lint-js skips only complexity when node is missing' 0 "$?"
-  assert_contains 'standards-lint-js names node as the missing tool' "$hook_out" 'standards-lint-js: node is not on PATH'
-}
-check_missing_hook_tools
-
 printf '{ "checks": \n' >"$enforcing_repo/automation.json"
 hook_out="$(cd "$enforcing_repo" && lefthook run pre-commit --job standards-lint-js 2>&1)"
 assert_exit 'standards-lint-js fails when automation.json cannot be read' 1 "$?"
@@ -505,6 +518,54 @@ else
   fail 'standards-lint-shell propagated exit 0 despite failing parallel batch'
 fi
 
+extensionless_repo="$work/extensionless"
+make_repo "$extensionless_repo"
+mkdir -p "$extensionless_repo/evals/fixtures.d"
+printf '#!/bin/sh\necho sh\n' | tee "$extensionless_repo/sh-tool" "$extensionless_repo/evals/fixtures.d/deep-tool" >"$extensionless_repo/template.tmpl"
+cp "$extensionless_repo/sh-tool" "$extensionless_repo/evals/run.sh"
+printf '#!/usr/bin/env bash\necho bash\n' >"$extensionless_repo/bash-tool"
+printf '#!/usr/bin/env python3\nprint(1)\n' >"$extensionless_repo/python-tool"
+ln -s sh-tool "$extensionless_repo/linked-tool"
+extensionless_tools="$work/extensionless-tools"
+mkdir -p "$extensionless_tools"
+for tool in shellcheck shfmt; do
+  cat >"$extensionless_tools/$tool" <<SH
+#!/bin/sh
+printf '%s\n' "\$@" >>"$work/$tool-extensionless.log"
+SH
+  chmod +x "$extensionless_tools/$tool"
+done
+
+check_extensionless_jobs() {
+  local format_slice="$1" lint_slice="$2" pair slice job tool log
+  cat >"$extensionless_repo/lefthook.yml" <<YAML
+min_version: "2.0.5"
+glob_matcher: doublestar
+remotes:
+  - git_url: $remote_repo
+    configs:
+      - components/lefthook/$format_slice.yaml
+      - components/lefthook/$lint_slice.yaml
+YAML
+  git -C "$extensionless_repo" add .
+  (cd "$extensionless_repo" && lefthook install >/dev/null 2>&1)
+  for pair in "$format_slice:format-shell:shfmt" "$lint_slice:lint-shell:shellcheck"; do
+    IFS=: read -r slice job tool <<<"$pair"
+    log="$work/$tool-extensionless.log"
+    rm -f "$log"
+    (cd "$extensionless_repo" && PATH="$extensionless_tools:$PATH" lefthook run pre-commit --job "standards-$job-extensionless" >/dev/null 2>&1)
+    assert_exit "$slice.yaml: standards-$job-extensionless succeeds" 0 "$?"
+    assert_eq "$slice.yaml: standards-$job-extensionless checks only the sh and bash scripts" \
+      $'bash-tool\nevals/fixtures.d/deep-tool\nsh-tool' "$(sed '1,/^--$/d' "$log")"
+    rm -f "$log"
+    (cd "$extensionless_repo" && PATH="$extensionless_tools:$PATH" lefthook run pre-commit --tag "$tool" --file evals/run.sh --file template.tmpl >/dev/null 2>&1)
+    assert_exit "$slice.yaml: the $tool jobs succeed without an extensionless file" 0 "$?"
+    assert_eq "$slice.yaml: the $tool jobs start once, for the .sh file" 'evals/run.sh' "$(sed '/^-/d; /^gcc$/d; /shellcheckrc$/d' "$log")"
+  done
+}
+check_extensionless_jobs format lint
+check_extensionless_jobs format-grouped lint-grouped
+
 grouped_repo="$work/grouped-piped"
 make_repo "$grouped_repo"
 cat >"$grouped_repo/lefthook.yml" <<YAML
@@ -531,6 +592,83 @@ rm -f "$work/gitleaks.log" "$work/editorconfig-checker.log"
 assert_exit 'lefthook run pre-commit succeeds with piped grouped remotes' 0 "$?"
 assert_file_exists 'grouped piped run executed gitleaks' "$work/gitleaks.log"
 assert_file_exists 'grouped piped run executed editorconfig-checker' "$work/editorconfig-checker.log"
+
+default_repo="$work/default"
+default_tools="$work/default-tools"
+make_repo "$default_repo"
+mkdir -p "$default_repo/repos" "$default_repo/captured" "$default_tools"
+cat >"$default_tools/shfmt" <<'SH'
+#!/usr/bin/env bash
+sleep 0.3
+sed -i.orig 's/\t/  /' "${@: -1}"
+rm "${@: -1}.orig"
+SH
+cat >"$default_tools/shellcheck" <<'SH'
+#!/usr/bin/env bash
+! grep $'\t' "${@: -1}"
+SH
+cat >"$default_tools/markdownlint-cli2" <<SH
+#!/usr/bin/env bash
+printf '%s\n' "\$@" >"$work/markdownlint.log"
+SH
+chmod +x "$default_tools"/*
+
+default_commit() {
+  local excluded="$1" log
+  cat >"$default_repo/lefthook.yml" <<YAML
+min_version: "2.0.5"
+glob_matcher: doublestar
+remotes:
+  - git_url: $remote_repo
+    configs:
+      - components/lefthook/default.yaml
+pre-commit:
+  parallel: true
+  exclude_tags: [$excluded]
+  exclude: ["captured/**"]
+  jobs:
+    - name: standards-pipeline
+      group:
+        jobs:
+          - name: standards-format
+            group:
+              jobs:
+                - name: standards-format-markdown
+                  exclude:
+                    - "repos/*.md"
+                - name: standards-format-js
+                  exclude:
+                    - "generated/**"
+YAML
+  rm -f "$work"/{markdownlint,typos,gitleaks}.log
+  printf 'line\n' | tee -a "$default_repo/notes.md" "$default_repo/captured/page.md" >>"$default_repo/repos/map.md"
+  printf '#!/usr/bin/env bash\nif true; then\n\techo %s\nfi\n' "$RANDOM" >"$default_repo/tabs.sh"
+  chmod +x "$default_repo/tabs.sh"
+  git -C "$default_repo" add .
+  (cd "$default_repo" && lefthook install >/dev/null 2>&1)
+  log="$(PATH="$default_tools:$shims:$PATH" git -C "$default_repo" commit -m 'test: commit a script' 2>&1)"
+  log="exit $?: $log"
+  assert_contains "default.yaml formats before it lints under parallel: true, excluding [$excluded]" "$log" 'exit 0: '
+  assert_eq "default.yaml commits the formatted script, excluding [$excluded]" \
+    '  echo' "$(git -C "$default_repo" show HEAD:tabs.sh | grep -o '^[[:space:]]*echo')"
+}
+
+default_commit ''
+js_exclude='.. | objects | select(.name? == "standards-format-js") | .exclude'
+assert_eq 'a nested exclude leaves the job once, with its own body' \
+  '["standards-format-markdown.sh",["repos/*.md"]]' \
+  "$(cd "$default_repo" && lefthook dump --format json | jq -c '[.. | objects | select(.name? == "standards-format-markdown") | .script, .exclude]')"
+assert_eq 'Lefthook keeps the shared exclude when lefthook.yml sets one for the same job, as the README says' \
+  "$(cd "$work/validate-pipeline" && lefthook dump --format json | jq -c "$js_exclude")" \
+  "$(cd "$default_repo" && lefthook dump --format json | jq -c "$js_exclude")"
+assert_contains 'the markdown job reads a file outside the nested exclude' "$(cat "$work/markdownlint.log")" 'notes.md'
+assert_not_contains 'the nested exclude skips a file' "$(cat "$work/markdownlint.log")" 'repos/map.md'
+assert_not_contains 'a hook-level exclude reaches the nested jobs' "$(cat "$work/markdownlint.log" "$work/typos.log")" 'captured/page.md'
+assert_file_exists 'the secret scan runs beside a hook-level exclude' "$work/gitleaks.log"
+assert_file_exists 'the pipeline lint group runs typos' "$work/typos.log"
+default_commit 'markdown, standards-typos'
+assert_file_absent 'exclude_tags skips a nested job by tag' "$work/markdownlint.log"
+assert_file_absent 'exclude_tags skips a nested job by name' "$work/typos.log"
 
 write_lines() {
   seq "$2" >"$1"

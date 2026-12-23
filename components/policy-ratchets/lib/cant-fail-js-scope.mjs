@@ -184,3 +184,190 @@ export function advanceFnScope(masked, isHeaderLine, state, language) {
   }
   return next;
 }
+
+const JS_WORD_RE = /[\p{ID_Continue}$]+/uy;
+const LABELED_JUMP_RE = /(?:break|continue)[ \t]+[\p{ID_Start}$_]/uy;
+const LOOP_WORDS = new Set(["do", "for", "while"]);
+const HEADER_WORDS = new Set(["catch", "for", "if", "switch", "while", "with"]);
+const BLOCK_WORDS = new Set([...HEADER_WORDS, "do", "else", "finally", "try"]);
+const CONDITIONAL_WORDS = new Set(["catch", "else", "finally", "if"]);
+const FUNCTION_BODY = "function body";
+const PLAIN_NAME = "name";
+const JOINED_TOKENS = new Set(["=>", "process."]);
+
+function newLevel(bracket, opener) {
+  return { bracket, opener, jumpTarget: "", awaitsFunctionBody: false };
+}
+
+function newUnbracedIf() {
+  return {
+    phase: "inside",
+    openLiteral: "",
+    previous: "",
+    openDoLoops: 0,
+    levels: [newLevel("", "")],
+  };
+}
+
+function matchesAt(re, line, col) {
+  re.lastIndex = col;
+  return re.exec(line)?.[0] ?? "";
+}
+
+function skipOpenLiteral(line, startCol, state) {
+  if (state.openLiteral === "/*") {
+    const end = line.indexOf("*/", startCol);
+    if (end === -1) return line.length;
+    state.openLiteral = "";
+    return end + 1;
+  }
+  for (let col = startCol; col < line.length; col += 1) {
+    if (line[col] === "\\") col += 1;
+    else if (line[col] === "`") {
+      state.openLiteral = "";
+      state.previous = PLAIN_NAME;
+      return col;
+    } else if (line.startsWith("${", col)) {
+      state.openLiteral = "";
+      state.previous = "{";
+      state.levels.push(newLevel("${", ""));
+      return col + 1;
+    }
+  }
+  return line.length;
+}
+
+function startsRegex(line, col, previous) {
+  if (line[col] !== "/") return false;
+  return previous === "=>" || BLOCK_WORDS.has(previous) || isRegexStart(line, col);
+}
+
+function skipLiteralStart(line, col, state) {
+  const ch = line[col] ?? "";
+  if (line.startsWith("//", col)) return line.length;
+  if (line.startsWith("/*", col)) {
+    state.openLiteral = "/*";
+    return col + 1;
+  }
+  if (ch === "`") {
+    state.openLiteral = ch;
+    return col;
+  }
+  if (ch === "'" || ch === '"') {
+    state.previous = PLAIN_NAME;
+    return readQuotedLiteral(line, col, ch).endIndex;
+  }
+  if (startsRegex(line, col, state.previous)) {
+    const end = skipJsRegexLiteral(line, col);
+    if (end === col) return null;
+    state.previous = PLAIN_NAME;
+    return end;
+  }
+  return null;
+}
+
+function leavesEnclosingBlock(word, line, col, { levels, previous }) {
+  if (levels.some(({ opener }) => opener === FUNCTION_BODY)) return false;
+  if (previous.endsWith(".")) return word === "exit" && previous === "process.";
+  if (word === "return") return true;
+  if (word !== "break" && word !== "continue") return false;
+  const staysInside = levels.some(
+    ({ jumpTarget }) => LOOP_WORDS.has(jumpTarget) || (word === "break" && jumpTarget === "switch"),
+  );
+  return !staysInside || matchesAt(LABELED_JUMP_RE, line, col) !== "";
+}
+
+function phaseAfterEnd(word, state) {
+  if (word === "while" && state.openDoLoops > 0) {
+    state.openDoLoops -= 1;
+    return "inside";
+  }
+  return CONDITIONAL_WORDS.has(word) ? "inside" : "outside";
+}
+
+function stepIfWord(word, line, col, state) {
+  if (state.phase === "ended") state.phase = phaseAfterEnd(word, state);
+  if (state.phase === "outside") return;
+  if (leavesEnclosingBlock(word, line, col, state)) state.phase = "block left";
+  if (state.previous.endsWith(".")) {
+    state.previous = PLAIN_NAME;
+    return;
+  }
+  const level = state.levels.at(-1);
+  if (word === "do" && state.levels.length === 1) state.openDoLoops += 1;
+  if (LOOP_WORDS.has(word) || (word === "switch" && level.jumpTarget === "")) {
+    level.jumpTarget = word;
+  }
+  level.awaitsFunctionBody ||= word === "function";
+  if (word !== "await" || state.previous !== "for") state.previous = word;
+}
+
+function endStatement(state) {
+  state.levels.at(-1).jumpTarget = "";
+  if (state.levels.length === 1 && state.phase === "inside") state.phase = "ended";
+}
+
+function openBracket(bracket, state) {
+  const level = state.levels.at(-1);
+  const opensFunction =
+    bracket === "{" && (level.awaitsFunctionBody || ["=>", ")"].includes(state.previous));
+  if (opensFunction) level.awaitsFunctionBody = false;
+  state.levels.push(newLevel(bracket, opensFunction ? FUNCTION_BODY : state.previous));
+}
+
+function closeBracket(bracket, state) {
+  if (state.levels.length === 1) {
+    state.phase = state.phase === "block left" ? "ended" : "outside";
+    return;
+  }
+  const { bracket: opened, opener } = state.levels.pop();
+  if (opened === "${") state.openLiteral = "`";
+  state.previous = bracket === ")" && HEADER_WORDS.has(opener) ? opener : bracket;
+  if (bracket === "}" && BLOCK_WORDS.has(opener)) endStatement(state);
+}
+
+function stepIfPunctuation(ch, state) {
+  if (")]}".includes(ch)) {
+    closeBracket(ch, state);
+    return;
+  }
+  if (state.phase === "ended") state.phase = "outside";
+  if ("([{".includes(ch)) openBracket(ch, state);
+  if (ch === ";") endStatement(state);
+  const joined = state.previous + ch;
+  state.previous = JOINED_TOKENS.has(joined) ? joined : ch;
+}
+
+function stepIfToken(line, col, state) {
+  if (state.openLiteral !== "") return skipOpenLiteral(line, col, state);
+  if (/\s/u.test(line[col] ?? "")) return col;
+  const word = matchesAt(JS_WORD_RE, line, col);
+  if (word !== "") {
+    stepIfWord(word, line, col, state);
+    return col + word.length - 1;
+  }
+  const literalEnd = skipLiteralStart(line, col, state);
+  if (literalEnd !== null) return literalEnd;
+  stepIfPunctuation(line[col] ?? "", state);
+  return col;
+}
+
+function resultAtLineEnd(state, insideConditional) {
+  if (state.phase === "block left") {
+    const openBlocks = state.levels.filter(({ bracket }) => bracket === "{").length;
+    return { insideConditional: true, depth: 1 + openBlocks, unbracedIf: null };
+  }
+  const isInside = insideConditional || state.phase === "inside";
+  return { insideConditional: isInside, depth: 0, unbracedIf: state };
+}
+
+export function advanceUnbracedIf(line, previous) {
+  const state = previous ?? newUnbracedIf();
+  let insideConditional = false;
+  for (let col = 0; col < line.length; col += 1) {
+    col = stepIfToken(line, col, state);
+    if (state.phase === "outside") return { insideConditional, depth: 0, unbracedIf: null };
+    insideConditional ||= state.phase !== "ended";
+  }
+  return resultAtLineEnd(state, insideConditional);
+}

@@ -7,7 +7,6 @@ import { parse } from "yaml";
 import { auditRepository } from "./runner-policy.mjs";
 import {
   createTestHarness,
-  FLEET_LABEL,
   HISTORICAL_CONTRACTS,
   pathOf,
   REPINE_LANE_SHA_V0_22_0,
@@ -15,7 +14,7 @@ import {
   REPINE_LANE_SHA_V0_22_2,
 } from "./test-helpers.mjs";
 
-const { audit, consumerCarrying, repository } = createTestHarness(test);
+const { audit, consumer, repository } = createTestHarness(test);
 
 const TARGET_VISIBILITY = new Map([
   ["melodic-software/.github", "public"],
@@ -63,7 +62,6 @@ jobs:
       issues: write
     uses: ${reference}
     with:
-      runner: ${FLEET_LABEL}
       label: needs-triage
 `,
     },
@@ -79,8 +77,6 @@ jobs:
     permissions:
 ${permissions}
     uses: ${reference}
-    with:
-      runner: ${FLEET_LABEL}
 `;
   const policyOverrides = {
     approvedReusableWorkflowContracts: {
@@ -116,7 +112,6 @@ jobs:
 ${permissions}
     uses: ${reference}
     with:
-      runner: ${FLEET_LABEL}
       paths: .
       fail-on-severity: high
 `;
@@ -135,11 +130,10 @@ ${permissions}
     workflows: { "ci.yml": workflow("      contents: read") },
   });
   const findings = await audit(ungranted);
-  assert.deepEqual(findings.map((finding) => finding.rule).sort(), [
-    "hosted-exception-required",
-    "raw-self-hosted-label",
-    "runner-target-contract",
-  ]);
+  assert.deepEqual(
+    findings.map((finding) => finding.rule),
+    ["runner-target-contract"],
+  );
   assert.ok(
     findings.some(
       (finding) =>
@@ -203,8 +197,6 @@ jobs:
     permissions:
 ${block(permissions, "      ")}
     uses: ${reference}
-    with:
-      runner: ${FLEET_LABEL}
 ${secrets.length > 0 ? `    secrets:\n${block(secrets, "      ")}\n` : ""}`,
       },
     });
@@ -232,8 +224,6 @@ jobs:
     permissions:
 ${block(permissions, "      ")}
     uses: ${reference}
-    with:
-      runner: ${FLEET_LABEL}
 ${secrets.length > 0 ? `    secrets:\n${block(secrets, "      ")}\n` : ""}`,
       },
     });
@@ -243,503 +233,76 @@ ${secrets.length > 0 ? `    secrets:\n${block(secrets, "      ")}\n` : ""}`,
   assert.equal(asserted, 6);
 });
 
-async function syncedWorkflowCaller(component) {
-  const manifest = parse(
-    await readFile(new URL("../../distribution/sync-manifest.yml", import.meta.url), "utf8"),
-  );
-  const sources = Object.keys(manifest.components[component]?.files ?? {});
-  assert.equal(sources.length, 1, `expected ${component} to ship exactly one file`);
-  const body = await readFile(new URL(`../../${sources[0]}`, import.meta.url), "utf8");
-  return { component, source: sources[0], body, manifest };
+const readStandards = (file) => readFile(new URL(`../../${file}`, import.meta.url), "utf8");
+const manifest = parse(await readStandards("distribution/sync-manifest.yml"));
+
+function targetsManaging(component) {
+  return Object.entries(manifest.targets)
+    .filter(([, definition]) => (definition.managed ?? []).includes(component))
+    .map(([target]) => target);
 }
 
-test("every online link-check caller audits clean on every target that manages it", async () => {
-  const manifest = parse(
-    await readFile(new URL("../../distribution/sync-manifest.yml", import.meta.url), "utf8"),
-  );
+const WORKFLOW_CALLERS = Object.entries(manifest.components).flatMap(([component, { files }]) =>
+  Object.entries(files ?? {})
+    .filter(([, destination]) => destination.startsWith(".github/workflows/"))
+    .map(([source, destination]) => ({ component, source, destination })),
+);
+
+test("every synced workflow caller audits clean", async () => {
+  assert.ok(WORKFLOW_CALLERS.length > 0, "expected at least one synced workflow caller");
+  for (const { source, destination } of WORKFLOW_CALLERS) {
+    const root = await consumer({
+      [destination.slice(destination.lastIndexOf("/") + 1)]: await readStandards(source),
+    });
+    assert.deepEqual(await auditRepository({ root }), [], source);
+  }
+});
+
+test("every online link-check caller is managed for exactly the repository it names", () => {
   const components = Object.keys(manifest.components).filter((name) =>
     name.startsWith("lychee-online-"),
   );
   assert.ok(components.length > 0, "expected at least one lychee-online-<repo> component");
   for (const component of components) {
-    const sources = Object.keys(manifest.components[component].files);
-    assert.equal(sources.length, 1, `expected ${component} to ship exactly one file`);
-    const body = await readFile(new URL(`../../${sources[0]}`, import.meta.url), "utf8");
-    const managedTargets = Object.entries(manifest.targets)
-      .filter(([, definition]) => (definition.managed ?? []).includes(component))
-      .map(([target]) => target);
-    assert.deepEqual(
-      managedTargets,
-      [`melodic-software/${component.slice("lychee-online-".length)}`],
-      `${component} must be managed for exactly the repository it names`,
-    );
-    for (const target of managedTargets) {
-      const visibility = isPublicTarget(target) ? "public" : "private";
-      const root = await consumerCarrying({ body, visibility, selfHostedCi: false });
-      assert.deepEqual(
-        await auditRepository({ root, githubRepository: target }),
-        [],
-        `${sources[0]} is managed for ${target} (${visibility}) but does not audit clean there`,
-      );
-    }
+    assert.deepEqual(targetsManaging(component), [
+      `melodic-software/${component.slice("lychee-online-".length)}`,
+    ]);
   }
 });
 
-test("the hosted dependabot-automerge caller audits clean on every public target and is rejected on an enrolled private consumer", async () => {
-  const { component, source, body, manifest } = await syncedWorkflowCaller(
-    "dependabot-automerge-caller",
-  );
-  const managedTargets = Object.entries(manifest.targets)
-    .filter(([, definition]) => (definition.managed ?? []).includes(component))
-    .map(([target]) => target);
-  assert.ok(managedTargets.length > 0, `expected at least one target to manage ${component}`);
-  for (const target of managedTargets) {
-    assert.ok(isPublicTarget(target), `${source} is managed for ${target}, which is private`);
-    const root = await consumerCarrying({ body, visibility: "public", selfHostedCi: false });
-    assert.deepEqual(
-      await auditRepository({ root, githubRepository: target }),
-      [],
-      `${source} is managed for ${target} (public) but does not audit clean there`,
-    );
-  }
-  const privateRoot = await consumerCarrying({ body, visibility: "private", selfHostedCi: true });
-  const findings = await auditRepository({
-    root: privateRoot,
-    githubRepository: "melodic-software/dotfiles",
-  });
-  assert.ok(
-    findings.length > 0,
-    `${source} must not audit clean without an exception on an enrolled private consumer`,
-  );
+test("only paid scanning features split callers by visibility", () => {
+  const visibilities = (component) =>
+    new Set(targetsManaging(component).map((target) => isPublicTarget(target)));
+  assert.deepEqual(visibilities("codeql-scan"), new Set([true]));
+  assert.deepEqual(visibilities("security-scan-caller"), new Set([false]));
 });
 
-test("the fleet-routed dependabot-automerge caller audits clean on every private target and is rejected on a public consumer", async () => {
-  const { component, source, body, manifest } = await syncedWorkflowCaller(
-    "dependabot-automerge-fleet-caller",
-  );
-  const managedTargets = Object.entries(manifest.targets)
-    .filter(([, definition]) => (definition.managed ?? []).includes(component))
-    .map(([target]) => target);
-  assert.ok(managedTargets.length > 0, `expected at least one target to manage ${component}`);
-  for (const target of managedTargets) {
-    assert.ok(!isPublicTarget(target), `${source} is managed for ${target}, which is public`);
-    const root = await consumerCarrying({ body, visibility: "private", selfHostedCi: true });
-    assert.deepEqual(
-      await auditRepository({ root, githubRepository: target }),
-      [],
-      `${source} is managed for ${target} (private, enrolled) but does not audit clean there`,
-    );
-  }
-  const publicRoot = await consumerCarrying({ body, visibility: "public", selfHostedCi: false });
-  const rules = new Set(
-    (
-      await auditRepository({
-        root: publicRoot,
-        githubRepository: "melodic-software/claude-code-account-rotation",
-      })
-    ).map(({ rule }) => rule),
-  );
-  assert.ok(rules.has("public-self-hosted-routing"), `${source} is expected to be private-only`);
-});
-
-test("the generic codeql-scan caller audits clean on every public target, matches standards' local copy, and is rejected on private repos", async () => {
-  const { component, source, body, manifest } = await syncedWorkflowCaller("codeql-scan");
-  const legacyPerTarget = Object.keys(manifest.components).filter((name) =>
-    name.startsWith("codeql-scan-"),
-  );
-  assert.deepEqual(legacyPerTarget, [], "per-repo codeql-scan-* components must stay retired");
-  const managedTargets = Object.entries(manifest.targets)
-    .filter(([, definition]) => (definition.managed ?? []).includes(component))
-    .map(([target]) => target);
-  assert.equal(managedTargets.length, 8);
-  for (const target of managedTargets) {
-    assert.ok(isPublicTarget(target), `${source} is managed for ${target}, which is private`);
-    const root = await consumerCarrying({ body, visibility: "public", selfHostedCi: false });
-    assert.deepEqual(
-      await auditRepository({ root, githubRepository: target }),
-      [],
-      `${source} is managed for ${target} (public) but does not audit clean there`,
-    );
-  }
-  const standardsLocal = await readFile(
-    new URL("../../.github/workflows/maintenance-scan-codeql.yml", import.meta.url),
-    "utf8",
-  );
-  assert.equal(
-    standardsLocal,
-    body,
-    "standards/.github/workflows/maintenance-scan-codeql.yml must match components/codeql-scan/maintenance-scan-codeql.yml",
-  );
-  const standardsRoot = await consumerCarrying({
-    body,
-    visibility: "public",
-    selfHostedCi: false,
-  });
+test("the code scan that needs no paid feature goes to every private target", () => {
   assert.deepEqual(
-    await auditRepository({ root: standardsRoot, githubRepository: "melodic-software/standards" }),
-    [],
-    `${source} must audit clean on melodic-software/standards`,
-  );
-  const privateRoot = await consumerCarrying({
-    body,
-    visibility: "private",
-    selfHostedCi: true,
-  });
-  const privateFindings = await auditRepository({
-    root: privateRoot,
-    githubRepository: "melodic-software/provisioning",
-  });
-  assert.ok(
-    privateFindings.some(({ rule }) => rule === "hosted-exception-required"),
-    "codeql-scan caller must fail closed with hosted-exception-required on private repos under $0 billing policy",
+    targetsManaging("security-scan-caller"),
+    Object.keys(manifest.targets).filter((target) => !isPublicTarget(target)),
   );
 });
 
-test("the security-scan caller goes to every private target and audits clean there", async () => {
-  const { component, source, body, manifest } = await syncedWorkflowCaller("security-scan-caller");
-  const targets = Object.entries(manifest.targets);
-  const privateTargets = targets.map(([target]) => target).filter((name) => !isPublicTarget(name));
-  assert.deepEqual(
-    targets
-      .filter(([, definition]) => (definition.managed ?? []).includes(component))
-      .map(([target]) => target),
-    privateTargets,
-  );
-  for (const target of privateTargets) {
-    const root = await consumerCarrying({ body, visibility: "private", selfHostedCi: true });
-    assert.deepEqual(
-      await auditRepository({ root, githubRepository: target }),
-      [],
-      `${source} does not audit clean on ${target}`,
-    );
-  }
-});
-
-test("the hosted pr-check-contract caller audits clean on every public target, matches standards' local copy, and is rejected on private repos", async () => {
-  for (const [componentName, expectedCount] of [["pr-check-contract-caller", 8]]) {
-    const { component, source, body, manifest } = await syncedWorkflowCaller(componentName);
-    const managedTargets = Object.entries(manifest.targets)
-      .filter(([, definition]) => (definition.managed ?? []).includes(component))
-      .map(([target]) => target);
-    assert.equal(managedTargets.length, expectedCount, componentName);
-    for (const target of managedTargets) {
-      assert.ok(isPublicTarget(target), `${source} is managed for ${target}, which is private`);
-      const root = await consumerCarrying({
-        body,
-        visibility: "public",
-        selfHostedCi: false,
-        filename: "pr-check-contract.yml",
-      });
-      assert.deepEqual(
-        await auditRepository({ root, githubRepository: target }),
-        [],
-        `${source} is managed for ${target} (public) but does not audit clean there`,
-      );
-    }
-    const privateRoot = await consumerCarrying({
-      body,
-      visibility: "private",
-      selfHostedCi: true,
-      filename: "pr-check-contract.yml",
-    });
-    const privateFindings = await auditRepository({
-      root: privateRoot,
-      githubRepository: "melodic-software/provisioning",
-    });
-    assert.ok(
-      privateFindings.some(({ rule }) => rule === "hosted-exception-required"),
-      `${source} must fail closed on enrolled private repos`,
-    );
-  }
-  const hosted = await syncedWorkflowCaller("pr-check-contract-caller");
-  const standardsLocal = await readFile(
-    new URL("../../.github/workflows/pr-check-contract.yml", import.meta.url),
-    "utf8",
-  );
-  assert.equal(
-    standardsLocal,
-    hosted.body,
-    "standards/.github/workflows/pr-check-contract.yml must match components/pr-check-contract/pr-check-contract.yml",
-  );
-});
-
-test("the fleet pr-check-contract caller audits clean on every private target with its local-routing grant and is rejected on public repos", async () => {
-  const { component, source, body, manifest } = await syncedWorkflowCaller(
-    "pr-check-contract-fleet-caller",
-  );
-  const managedTargets = Object.entries(manifest.targets)
-    .filter(([, definition]) => (definition.managed ?? []).includes(component))
-    .map(([target]) => target);
-  assert.equal(managedTargets.length, 7);
-  const localRoutingGrants = {
-    ".github/workflows/pr-check-contract.yml#pr-check-contract": {
-      justification: "PR contract check posts status comment on fleet runner.",
-      permissions: { contents: "read", "pull-requests": "write" },
-    },
-  };
-  for (const target of managedTargets) {
-    assert.ok(!isPublicTarget(target), `${source} is managed for ${target}, which is public`);
-    const root = await consumerCarrying({
-      body,
-      visibility: "private",
-      selfHostedCi: true,
-      filename: "pr-check-contract.yml",
-      localRoutingGrants,
-    });
-    assert.deepEqual(
-      await auditRepository({ root, githubRepository: target }),
-      [],
-      `${source} is managed for ${target} (private, enrolled) but does not audit clean with its local-routing grant`,
-    );
-  }
-  const publicRoot = await consumerCarrying({
-    body,
-    visibility: "public",
-    selfHostedCi: false,
-    filename: "pr-check-contract.yml",
-  });
-  const rules = new Set(
-    (
-      await auditRepository({
-        root: publicRoot,
-        githubRepository: "melodic-software/claude-code-plugins",
-      })
-    ).map(({ rule }) => rule),
-  );
-  assert.ok(rules.has("public-self-hosted-routing"), `${source} must be private-only`);
-});
-
-test("the hosted pr-review callers audit clean on every public target and are rejected on private repos", async () => {
-  for (const [componentName, expectedCount] of [
-    ["pr-review-caller", 6],
-    ["pr-review-version-bump-caller", 1],
+test("standards' own copies of the synced callers match their sources", async () => {
+  for (const [source, local] of [
+    ["codeql-scan/maintenance-scan-codeql.yml", "maintenance-scan-codeql.yml"],
+    ["pr-check-contract/pr-check-contract.yml", "pr-check-contract.yml"],
+    ["pr-unblock/on-pull-request-unblock.yml", "on-pull-request-unblock.yml"],
   ]) {
-    const { component, source, body, manifest } = await syncedWorkflowCaller(componentName);
-    const managedTargets = Object.entries(manifest.targets)
-      .filter(([, definition]) => (definition.managed ?? []).includes(component))
-      .map(([target]) => target);
     assert.equal(
-      managedTargets.length,
-      expectedCount,
-      `expected ${componentName} to manage ${expectedCount} targets, got ${JSON.stringify(managedTargets)}`,
-    );
-    for (const target of managedTargets) {
-      assert.ok(isPublicTarget(target), `${source} is managed for ${target}, which is private`);
-      const root = await consumerCarrying({
-        body,
-        visibility: "public",
-        selfHostedCi: false,
-        filename: "on-pull-request-review.yml",
-      });
-      assert.deepEqual(
-        await auditRepository({ root, githubRepository: target }),
-        [],
-        `${source} is managed for ${target} (public) but does not audit clean there`,
-      );
-    }
-    const privateRoot = await consumerCarrying({
-      body,
-      visibility: "private",
-      selfHostedCi: true,
-      filename: "on-pull-request-review.yml",
-    });
-    const privateFindings = await auditRepository({
-      root: privateRoot,
-      githubRepository: "melodic-software/provisioning",
-    });
-    assert.ok(
-      privateFindings.some(({ rule }) => rule === "hosted-exception-required"),
-      `${source} must fail closed on enrolled private repos`,
-    );
-  }
-  const standardsLocal = await readFile(
-    new URL("../../.github/workflows/on-pull-request-review.yml", import.meta.url),
-    "utf8",
-  );
-  const standardsRoot = await consumerCarrying({
-    body: standardsLocal,
-    visibility: "public",
-    selfHostedCi: false,
-    filename: "on-pull-request-review.yml",
-  });
-  assert.deepEqual(
-    await auditRepository({ root: standardsRoot, githubRepository: "melodic-software/standards" }),
-    [],
-    "standards/.github/workflows/on-pull-request-review.yml must audit clean on melodic-software/standards",
-  );
-});
-
-test("the fleet pr-review callers audit clean on every private target, with no exception and are rejected on public repos", async () => {
-  for (const [componentName, expectedCount] of [
-    ["pr-review-fleet-caller", 5],
-    ["pr-review-fleet-version-bump-caller", 2],
-  ]) {
-    const { component, source, body, manifest } = await syncedWorkflowCaller(componentName);
-    const managedTargets = Object.entries(manifest.targets)
-      .filter(([, definition]) => (definition.managed ?? []).includes(component))
-      .map(([target]) => target);
-    assert.equal(
-      managedTargets.length,
-      expectedCount,
-      `expected ${componentName} to manage ${expectedCount} targets, got ${JSON.stringify(managedTargets)}`,
-    );
-    for (const target of managedTargets) {
-      assert.ok(!isPublicTarget(target), `${source} is managed for ${target}, which is public`);
-      const root = await consumerCarrying({
-        body,
-        visibility: "private",
-        selfHostedCi: true,
-        filename: "on-pull-request-review.yml",
-      });
-      assert.deepEqual(
-        await auditRepository({ root, githubRepository: target }),
-        [],
-        `${source} is managed for ${target} (private, enrolled) but does not audit clean with zero exceptions`,
-      );
-    }
-    const publicRoot = await consumerCarrying({
-      body,
-      visibility: "public",
-      selfHostedCi: false,
-      filename: "on-pull-request-review.yml",
-    });
-    const rules = new Set(
-      (
-        await auditRepository({
-          root: publicRoot,
-          githubRepository: "melodic-software/claude-code-plugins",
-        })
-      ).map(({ rule }) => rule),
-    );
-    assert.ok(rules.has("public-self-hosted-routing"), `${source} must be private-only`);
-  }
-});
-
-test("the hosted and canary pr-unblock callers audit clean on enrolled targets and are rejected on private repos", async () => {
-  for (const [componentName, expectedCount] of [
-    ["pr-unblock-caller", 5],
-    ["pr-unblock-canary-caller", 1],
-  ]) {
-    const { component, source, body, manifest } = await syncedWorkflowCaller(componentName);
-    const managedTargets = Object.entries(manifest.targets)
-      .filter(([, definition]) => (definition.managed ?? []).includes(component))
-      .map(([target]) => target);
-    assert.equal(managedTargets.length, expectedCount, componentName);
-    for (const target of managedTargets) {
-      assert.ok(isPublicTarget(target), `${source} is managed for ${target}, which is private`);
-      const publicRoot = await consumerCarrying({
-        body,
-        visibility: "public",
-        selfHostedCi: false,
-        filename: "on-pull-request-unblock.yml",
-      });
-      assert.deepEqual(
-        await auditRepository({ root: publicRoot, githubRepository: target }),
-        [],
-        `${source} is managed for ${target} (public) but does not audit clean there`,
-      );
-    }
-    const privateHostedRoot = await consumerCarrying({
-      body,
-      visibility: "private",
-      selfHostedCi: true,
-      filename: "on-pull-request-unblock.yml",
-    });
-    const privateFindings = await auditRepository({
-      root: privateHostedRoot,
-      githubRepository: "melodic-software/provisioning",
-    });
-    assert.ok(
-      privateFindings.some(({ rule }) => rule === "hosted-exception-required"),
-      `${source} must fail closed with hosted-exception-required on private repos under $0 billing policy`,
-    );
-  }
-  const canary = await syncedWorkflowCaller("pr-unblock-canary-caller");
-  const standardsLocal = await readFile(
-    new URL("../../.github/workflows/on-pull-request-unblock.yml", import.meta.url),
-    "utf8",
-  );
-  assert.equal(
-    standardsLocal,
-    canary.body,
-    "standards/.github/workflows/on-pull-request-unblock.yml must match components/pr-unblock/on-pull-request-unblock-canary.yml",
-  );
-  const standardsRoot = await consumerCarrying({
-    body: standardsLocal,
-    visibility: "public",
-    selfHostedCi: false,
-    filename: "on-pull-request-unblock.yml",
-  });
-  assert.deepEqual(
-    await auditRepository({ root: standardsRoot, githubRepository: "melodic-software/standards" }),
-    [],
-    "standards/.github/workflows/on-pull-request-unblock.yml must audit clean on melodic-software/standards",
-  );
-});
-
-test("telemetry-schedule and red-main-recovery callers audit clean across all enrolled public, canary, and private targets", async () => {
-  for (const [componentName, filename, visibility, expectedCount] of [
-    ["telemetry-schedule-caller", "on-telemetry-schedule.yml", "public", 5],
-    ["telemetry-schedule-canary-caller", "on-telemetry-schedule.yml", "public", 2],
-    ["telemetry-schedule-fleet-caller", "on-telemetry-schedule.yml", "private", 8],
-    ["red-main-recovery-caller", "on-red-main-recovery.yml", "public", 5],
-    ["red-main-recovery-canary-caller", "on-red-main-recovery.yml", "public", 2],
-    ["red-main-recovery-fleet-caller", "on-red-main-recovery.yml", "private", 8],
-  ]) {
-    const { component, source, body, manifest } = await syncedWorkflowCaller(componentName);
-    const managedTargets = Object.entries(manifest.targets)
-      .filter(([, definition]) => (definition.managed ?? []).includes(component))
-      .map(([target]) => target);
-    assert.equal(managedTargets.length, expectedCount, componentName);
-    for (const target of managedTargets) {
-      assert.equal(
-        isPublicTarget(target),
-        visibility === "public",
-        `${source} target ${target} visibility mismatch`,
-      );
-      const root = await consumerCarrying({
-        body,
-        visibility,
-        selfHostedCi: visibility === "private",
-        filename,
-      });
-      assert.deepEqual(
-        await auditRepository({ root, githubRepository: target }),
-        [],
-        `${source} must audit clean on ${target} (${visibility})`,
-      );
-    }
-    const oppositeVisibility = visibility === "public" ? "private" : "public";
-    const oppositeRoot = await consumerCarrying({
-      body,
-      visibility: oppositeVisibility,
-      selfHostedCi: oppositeVisibility === "private",
-      filename,
-    });
-    const findings = await auditRepository({
-      root: oppositeRoot,
-      githubRepository:
-        oppositeVisibility === "private"
-          ? "melodic-software/provisioning"
-          : "melodic-software/claude-code-plugins",
-    });
-    const expectedRule =
-      oppositeVisibility === "private" ? "hosted-exception-required" : "public-self-hosted-routing";
-    assert.ok(
-      findings.some(({ rule }) => rule === expectedRule),
-      `${source} must fail closed with ${expectedRule} on ${oppositeVisibility} repos`,
+      await readStandards(`.github/workflows/${local}`),
+      await readStandards(`components/${source}`),
+      local,
     );
   }
 });
 
 test("every private target carries the shared AI automation callers", async () => {
-  const manifest = parse(
-    await readFile(new URL("../../distribution/sync-manifest.yml", import.meta.url), "utf8"),
-  );
   const automations = [
-    ["pr-review-fleet-caller", "pr-review-fleet-version-bump-caller"],
-    ["red-main-recovery-fleet-caller"],
-    ["telemetry-schedule-fleet-caller"],
+    ["pr-review-caller", "pr-review-version-bump-caller"],
+    ["red-main-recovery-caller"],
+    ["telemetry-schedule-caller"],
   ];
   const privateTargets = Object.entries(manifest.targets).filter(
     ([target]) => !isPublicTarget(target),

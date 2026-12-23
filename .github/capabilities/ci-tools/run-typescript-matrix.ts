@@ -1,8 +1,8 @@
 import { execFileSync } from "node:child_process";
+import path from "node:path";
 import process from "node:process";
 
 const TS_VERSIONS = ["5.9.3", "6.0.3", "7.1.2"] as const;
-const BIOME_VERSION = process.env.BIOME_VERSION || "2.6.11";
 
 function run(cmd: string, args: readonly string[]): void {
   execFileSync(cmd, [...args], { stdio: "inherit" });
@@ -17,6 +17,6 @@ for (const version of TS_VERSIONS) {
   run("bash", ["harness/shell/run-tests.sh", "components/tsconfig/tsconfig.test.sh"]);
 }
 
-run("npm", ["install", "--global", `@biomejs/biome@${BIOME_VERSION}`]);
+process.env.PATH = `${path.resolve("node_modules/.bin")}${path.delimiter}${process.env.PATH ?? ""}`;
 run("biome", ["--version"]);
 run("bash", ["harness/shell/run-tests.sh", "components/biome/biome.test.sh"]);

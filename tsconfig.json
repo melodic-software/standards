@@ -1,0 +1,17 @@
+{
+  "extends": "./components/tsconfig/tsconfig.json",
+  "compilerOptions": {
+    "target": "ES2024",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "noEmit": true,
+    // outside-limit: Biome's recommended useLiteralKeys asks for the dot access that this option forbids:
+    // https://biomejs.dev/linter/rules/use-literal-keys/
+    "noPropertyAccessFromIndexSignature": false,
+    "skipLibCheck": true,
+    "types": ["node"]
+  },
+  "include": [".github/capabilities"]
+}

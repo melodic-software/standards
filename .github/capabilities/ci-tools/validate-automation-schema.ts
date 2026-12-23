@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
 
-import Ajv2020 from "ajv/dist/2020.js";
+import { Ajv2020 } from "ajv/dist/2020.js";
 
 const DEFAULT_REMOTE_AUTOMATION_SCHEMA_URL =
   "https://raw.githubusercontent.com/melodic-software/ci-workflows/main/schemas/v1/automation.schema.json";

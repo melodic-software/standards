@@ -23,7 +23,7 @@ Bot status reports belong in workflow job summaries; file issues only for incide
 
 ## The type axis
 
-Org repos use native GitHub Issue Types (`Bug`, `Feature`, `Task`), never parallel type labels. GitHub does not enforce type on creation and search has no `no:type` qualifier (it returns unfiltered totals), so find untyped issues via `type == null` or count diffs. Always pass `--type` at creation; no scheduled job backfills types. Personal repos retain a labeled type axis ([label-taxonomy.md](https://github.com/melodic-software/standards/blob/main/standards/process/label-taxonomy.md#definitions-live-in-infrastructure-as-code)).
+Org repos use native GitHub Issue Types (`Bug`, `Feature`, `Task`), never parallel type labels. Always pass `--type` at creation; no scheduled job backfills types. Find untyped issues by `type == null` in API output, not by a search. Personal repos retain a labeled type axis ([label-taxonomy.md](https://github.com/melodic-software/standards/blob/main/standards/process/label-taxonomy.md#definitions-live-in-infrastructure-as-code)).
 
 ## Which mechanism does which job
 
@@ -55,11 +55,12 @@ Prefer native mechanisms over status labels. Issue status splits into two orthog
 
 ### Axis 1: Universal work lifecycle (native GitHub Issue Status)
 
-Enrolled repos use native Issue Statuses (`GET /repos/{owner}/{repo}/planning-statuses`):
+Enrolled repos use native Issue Statuses. GitHub's pages own how they behave:
 
-- **Progression & PR sync:** `Backlog` -> `Todo` -> `In progress` -> `In review` -> `Done` / `Not planned` / `Duplicate`. Draft PR with `Closes #n` moves `Todo` -> `In progress`; marking ready moves `In progress` -> `In review`; unmerged close reverts `In review` -> `In progress`.
-- **Repository Boards:** Configured via web-UI Saved Views (`View options` -> Board); no public REST/GraphQL layout API exists in preview (checked 2026-11-27).
-- **API & triggers:** Write via `PATCH /repos/{owner}/{repo}/issues/{number}` with string `status: "<Name>"` (integers return HTTP 422) or GraphQL `setIssueStatus`; query with `status:...`; treat `status: null` on pre-enrollment issues as unset. Unfiltered `on: issues` workflows fire on `status_changed` (explicit `types:` workflows do not).
+- **Statuses, and the moves that a linked pull request makes:** [About issue statuses](https://docs.github.com/en/issues/tracking-your-work-with-issues/learning-about-issues/about-issue-statuses).
+- **Reading and writing:** [list the statuses of a repository](https://docs.github.com/en/rest/repos/planning-statuses), [update an issue](https://docs.github.com/en/rest/issues/issues#update-an-issue) and [search by status](https://docs.github.com/en/search-github/searching-on-github/searching-issues-and-pull-requests#search-by-issue-status).
+- **Workflows:** [run on a status change](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/issue-status-webhooks-and-workflows#running-a-workflow-when-a-status-changes). Treat a `null` status as unset.
+- **Repository Boards:** a person sets them up in the web UI as Saved Views.
 
 ### Axis 2: Trusted lane admission and holds (`Work status`)
 
@@ -77,7 +78,7 @@ Keep org issue field `Work status` strictly separate from native Issue Status:
 
 ### Issue Artifacts
 
-Use native Issue Artifacts (`gh issue artifact {create,edit,list,view,download,delete}`) as additive companion attachments alongside existing issue comments (e.g., `planning:plan v1`) for versioned Markdown (`generic`) and HTML (`embedded_html`) specs. Workaround (`gh 2.105.0`): `gh issue artifact view` rejects combining `--version` with `--json`; use `--json versions` for metadata and `download --version <n> --output -` for revision content.
+Use native [Issue Artifacts](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/using-artifacts-with-issues) ([`gh issue artifact`](https://cli.github.com/manual/gh_issue_artifact)) as additive companion attachments alongside existing issue comments (e.g., `planning:plan v1`) for versioned Markdown (`generic`) and HTML (`embedded_html`) specs. Read the metadata of the revisions with `view --json versions`, and the content of one with `download --version <n> --output -`.
 
 ### Triage floor: an unset `Work status`
 
@@ -85,11 +86,11 @@ Unset `Work status` (or `needs-triage`) is the triage floor with no label. Prior
 
 ### Recurring and rolling items
 
-GitHub's `in:title` search is containment-only, so never reconcile recurring items by title. Identify them by a bare marker label (e.g., `recurring`, an intentional exception to [label-taxonomy.md](https://github.com/melodic-software/standards/blob/main/standards/process/label-taxonomy.md#naming-grammar)) **plus** a hidden HTML-comment body marker carrying stable identity.
+Never reconcile recurring items by title, because a [title search](https://docs.github.com/en/search-github/searching-on-github/searching-issues-and-pull-requests#search-by-the-title-body-or-comments) also finds other issues. Identify them by a bare marker label (e.g., `recurring`, an intentional exception to [label-taxonomy.md](https://github.com/melodic-software/standards/blob/main/standards/process/label-taxonomy.md#naming-grammar)) **plus** a hidden HTML-comment body marker carrying stable identity.
 
 ## Closing pull requests
 
-Use GitHub's native closing keywords (`Closes #n`, `Fixes #n`, `Resolves #n`) for PRs that resolve issues; plain text ("see #123") does not auto-close, and surrounding negation does not stop GitHub's parser. Full PR/issue body rules live in `components/pr-convention-policy/policy.json` and the generated [filing guide](https://github.com/melodic-software/standards/blob/main/standards/process/filing-prs-and-issues.md) (checked advisory by `ci-workflows`' `check-contract` composite inside `CI Status`).
+Use GitHub's native [closing keywords](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/linking-a-pull-request-to-an-issue) (`Closes #n`, `Fixes #n`, `Resolves #n`) for PRs that resolve issues; plain text ("see #123") does not auto-close, and surrounding negation does not stop GitHub's parser. Full PR/issue body rules live in `components/pr-convention-policy/policy.json` and the generated [filing guide](https://github.com/melodic-software/standards/blob/main/standards/process/filing-prs-and-issues.md) (checked advisory by `ci-workflows`' `check-contract` composite inside `CI Status`).
 
 ## Optional conventions
 
