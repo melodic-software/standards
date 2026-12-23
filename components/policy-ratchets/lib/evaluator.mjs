@@ -8,16 +8,16 @@ import {
 } from "./code-scanners.mjs";
 import { DEFAULT_RATCHETS, isPlainObject } from "./defaults.mjs";
 import { evaluateEmbeddedPrograms } from "./embedded-programs.mjs";
+import { evaluateJobTimeouts } from "./job-timeouts.mjs";
 import { evaluateAddedModelVersions } from "./model-versions.mjs";
+import { evaluateActionShaPins } from "./sha-pins.mjs";
 import { evaluateSuppressionGrowth } from "./suppression-growth.mjs";
 import { evaluateUnwiredTests } from "./unwired-tests.mjs";
 import {
-  evaluateActionShaPins,
   evaluateEnvScripts,
   evaluateIfFormatPacking,
   evaluateInlineRunLines,
   evaluateInlineScriptLines,
-  evaluateJobTimeouts,
   evaluateLegacyGithubJs,
   evaluateNegatedCompoundIf,
   evaluateWorkflowAndActionInputs,

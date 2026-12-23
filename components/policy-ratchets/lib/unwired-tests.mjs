@@ -3,7 +3,7 @@ import { posix } from "node:path";
 import { DEFAULT_RATCHETS } from "./defaults.mjs";
 import { SKIPPED_PATH_RE, TEST_FILE_PATTERNS } from "./test-files.mjs";
 import { findRunTests } from "./test-runners.mjs";
-import { isWorkflowOrAction } from "./workflow-scanners.mjs";
+import { isWorkflowOrAction } from "./workflow-yaml.mjs";
 
 const RULE = "unwired-test";
 const WORKFLOW_PREFIX = ".github/workflows/";

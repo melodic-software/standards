@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { evaluatePolicyRatchets } from "./lib/evaluator.mjs";
+import { evaluateJobTimeouts } from "./lib/job-timeouts.mjs";
+import { evaluateActionShaPins } from "./lib/sha-pins.mjs";
 import {
-  evaluateActionShaPins,
   evaluateEnvScripts,
   evaluateIfFormatPacking,
-  evaluateJobTimeouts,
   evaluateLegacyGithubJs,
   evaluateWorkflowAndActionInputs,
   evaluateWorkflowComments,

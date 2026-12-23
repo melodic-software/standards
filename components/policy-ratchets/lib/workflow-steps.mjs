@@ -1,6 +1,6 @@
 import { stripYamlCommentsFromLines } from "./if-format-packing.mjs";
 import { removeComments } from "./suppression-scanner.mjs";
-import { readScalar } from "./workflow-scanners.mjs";
+import { readScalar } from "./workflow-yaml.mjs";
 
 const ENTRY_RE = /^((?:\s|-\s)*)(["']?)([\w.-]+)\2\s*:(?:\s+((?:\S.*)?))?$/u;
 const LIST_ITEM_RE = /^(\s*)-\s+((?:\S.*)?)$/u;
