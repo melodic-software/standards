@@ -691,6 +691,26 @@ check_disabled_formatter() {
 }
 check_disabled_formatter
 
+check_neighboring_worktrees() {
+  local bare_worktree="$layered_repo/.claude/worktrees/bare" hook_out
+  git -C "$layered_repo" reset -q --hard
+  git -C "$layered_repo" worktree add -q -b bare "$bare_worktree"
+  printf '{ "root": true }\n' | tee "$layered_repo/biome.json" >"$layered_worktree/biome.json"
+  printf '{ "checks": {} }\n' >"$bare_worktree/automation.json"
+  printf 'const answer = 42;\n\nconsole.log(answer);\n' >"$bare_worktree/app.js"
+  hook_out="$(run_biome_job "$bare_worktree" standards-lint-js)"
+  assert_exit 'standards-lint-js checks a worktree whose neighbors have a Biome file' 1 "$?"
+  assert_contains 'standards-lint-js reports the finding of that worktree' "$hook_out" 'app.js:3:1 lint/suspicious/noConsole'
+  printf 'export const answer=42;\n' >"$bare_worktree/app.js"
+  run_biome_job "$bare_worktree" standards-lint-js >/dev/null
+  assert_exit 'standards-lint-js passes a clean worktree whose neighbors have a Biome file' 0 "$?"
+  run_biome_job "$bare_worktree" standards-format-js >/dev/null
+  assert_exit 'standards-format-js succeeds in that worktree' 0 "$?"
+  assert_eq 'standards-format-js formats the file of that worktree' 'export const answer = 42;' "$(cat "$bare_worktree/app.js")"
+  rm "$layered_repo/biome.json"
+}
+check_neighboring_worktrees
+
 check_biome_config_error() {
   local installed="$1" pinned="$2" advice="$3" job hook_out
   git -C "$layered_repo" reset -q --hard

@@ -47,6 +47,19 @@ find_biome() {
   fi
 }
 
+neighboring_worktrees() {
+  git worktree list --porcelain | sed -n 's/^worktree //p' | {
+    read -r main_worktree || return 0
+    while read -r worktree; do
+      relative_path=${worktree#"$main_worktree"/}
+      case $repository_root/ in
+        "$worktree"/*) ;;
+        *) [ "$relative_path" = "$worktree" ] || printf ', "!!**/%s"' "$relative_path" ;;
+      esac
+    done
+  }
+}
+
 layer_biome_config() {
   repository_root=$(git rev-parse --show-toplevel) || exit 1
   relative_git_dir=$(git rev-parse --path-format=relative --git-dir) || exit 1
@@ -71,7 +84,7 @@ layer_biome_config() {
   "root": true,
   "extends": ["$standards_root/components/biome/biome.json"$repository_layer],
   "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
-  "files": { "includes": [$scanned_paths"!!.claude/worktrees"] }
+  "files": { "includes": [$scanned_paths"!!.claude/worktrees"$(neighboring_worktrees)] }
 }
 JSON
 }
