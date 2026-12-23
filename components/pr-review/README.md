@@ -1,15 +1,14 @@
 # PR review callers
 
-Sync-managed thin callers for automated pull-request review lanes targeting `melodic-software/ci-workflows`'s `verify-trigger.yml`, `resolve-pr-review-trigger`, `review-pull-request.yml`, and (for version-bump-enabled variants) `pr-automerge-version-bump.yml`. Non-canary consumers track `@main`; canary repositories (`claude-code-plugins`, `pr-pipeline-sandbox`) and `standards`'s local caller track `@main`.
+Sync-managed thin callers for automated pull-request review lanes targeting `melodic-software/ci-workflows`'s `verify-trigger.yml`, `resolve-pr-review-trigger`, `review-pull-request.yml`, and (for version-bump-enabled variants) `pr-automerge-version-bump.yml`. Every caller tracks `@main`.
 
 ## Ownership and delivery
 
-Six files rendered from one parameterized `renderPrReview` template in [`distribution/render-workflow-callers.mjs`](../../distribution/render-workflow-callers.mjs) (verified in CI by `npm run lint:workflow-callers`):
+Five files rendered from one parameterized `renderPrReview` template in [`distribution/render-workflow-callers.mjs`](../../distribution/render-workflow-callers.mjs) (verified in CI by `npm run lint:workflow-callers`):
 
 | Manifest component | Source | Effective destination | Runners (`verify` / `resolve` / `agent` / `control`) | Ref | Version-bump automerge |
 | --- | --- | --- | --- | --- | --- |
 | `pr-review-caller` | `components/pr-review/on-pull-request-review.yml` | `.github/workflows/on-pull-request-review.yml` | `ubuntu-slim` / `ubuntu-slim` / `ubuntu-24.04` / `ubuntu-slim` | `@main` | none |
-| `pr-review-canary-caller` | `components/pr-review/on-pull-request-review-canary.yml` | `.github/workflows/on-pull-request-review.yml` (via `dest-overrides`) | `ubuntu-slim` / `ubuntu-slim` / `ubuntu-24.04` / `ubuntu-slim` | `@main` | none |
 | `pr-review-version-bump-caller` | `components/pr-review/on-pull-request-review-version-bump.yml` | `.github/workflows/on-pull-request-review.yml` (via `dest-overrides`) | `ubuntu-slim` / `ubuntu-slim` / `ubuntu-24.04` / `ubuntu-slim` | `@main` | `melodic-ai` on `ubuntu-slim` |
 | `pr-review-fleet-caller` | `components/pr-review/on-pull-request-review-fleet.yml` | `.github/workflows/on-pull-request-review.yml` (via `dest-overrides`) | `PRIVATE_CI_CONTROL_RUNNER` / `PRIVATE_CI_CONTROL_RUNNER` / `PRIVATE_CI_REVIEW_RUNNER` / `PRIVATE_CI_CONTROL_RUNNER` | `@main` | none |
 | `pr-review-fleet-version-bump-caller` | `components/pr-review/on-pull-request-review-fleet-version-bump.yml` | `.github/workflows/on-pull-request-review.yml` (via `dest-overrides`) | `PRIVATE_CI_CONTROL_RUNNER` / `PRIVATE_CI_CONTROL_RUNNER` / `PRIVATE_CI_REVIEW_RUNNER` / `PRIVATE_CI_CONTROL_RUNNER` | `@main` | `melodic-ai` on `PRIVATE_CI_CONTROL_RUNNER` |

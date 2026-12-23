@@ -14,7 +14,6 @@
       ".github/workflows/on-pull-request-unblock.yml",
       ".github/workflows/on-red-main-recovery.yml",
       ".github/workflows/on-telemetry-schedule.yml",
-      ".github/workflows/post-merge-detect-silent-revert.yml",
       ".github/workflows/pr-automerge-dependabot-hosted.yml",
       ".github/workflows/pr-check-contract.yml",
       "docs/conventions/comment-policy.org.yaml",
@@ -23,13 +22,11 @@
     "melodic-software/agent-prompts": [
       ".editorconfig",
       ".gitattributes",
-      ".github/standards/tsconfig/tsconfig.json",
       ".github/workflows/maintenance-scan-codeql.yml",
       ".github/workflows/on-pull-request-review.yml",
       ".github/workflows/on-pull-request-unblock.yml",
       ".github/workflows/on-red-main-recovery.yml",
       ".github/workflows/on-telemetry-schedule.yml",
-      ".github/workflows/post-merge-detect-silent-revert.yml",
       ".github/workflows/pr-automerge-dependabot-hosted.yml",
       ".github/workflows/pr-check-contract.yml",
       "docs/conventions/comment-policy.org.yaml"
@@ -39,13 +36,11 @@
       ".gitattributes",
       ".github/standards/biome/biome-complexity.json",
       ".github/standards/biome/biome.json",
-      ".github/standards/tsconfig/tsconfig.json",
       ".github/workflows/maintenance-scan-codeql.yml",
       ".github/workflows/on-pull-request-review.yml",
       ".github/workflows/on-pull-request-unblock.yml",
       ".github/workflows/on-red-main-recovery.yml",
       ".github/workflows/on-telemetry-schedule.yml",
-      ".github/workflows/post-merge-detect-silent-revert.yml",
       ".github/workflows/pr-automerge-dependabot-hosted.yml",
       ".github/workflows/pr-check-contract.yml",
       ".node-version",
@@ -58,7 +53,6 @@
       ".github/workflows/on-pull-request-review.yml",
       ".github/workflows/on-red-main-recovery.yml",
       ".github/workflows/on-telemetry-schedule.yml",
-      ".github/workflows/post-merge-detect-silent-revert.yml",
       ".github/workflows/pr-check-contract.yml",
       ".node-version",
       "docs/conventions/comment-policy.org.yaml",
@@ -66,8 +60,7 @@
       "eng/dotnet-analysis/Directory.Build.props",
       "eng/dotnet-analysis/Directory.Build.targets",
       "eng/dotnet-analysis/dotnet.globalconfig",
-      "eng/dotnet-analysis/dotnet.tests.globalconfig",
-      "eng/dotnet-analysis/nuget.config"
+      "eng/dotnet-analysis/dotnet.tests.globalconfig"
     ],
     "melodic-software/ci-runner": [
       ".editorconfig",
@@ -78,7 +71,6 @@
       ".github/workflows/on-pull-request-unblock.yml",
       ".github/workflows/on-red-main-recovery.yml",
       ".github/workflows/on-telemetry-schedule.yml",
-      ".github/workflows/post-merge-detect-silent-revert.yml",
       ".github/workflows/pr-automerge-dependabot-hosted.yml",
       ".github/workflows/pr-check-contract.yml",
       ".golangci.yml",
@@ -90,9 +82,6 @@
       ".gitattributes",
       ".github/actions/check-comment-markers/comment-hygiene-patterns.sh",
       ".github/actions/check-machine-paths/machine-path-patterns.sh",
-      ".github/standards/tsconfig/tsconfig.json",
-      ".lefthook/psscriptanalyzer-staged.ps1",
-      ".lefthook/psscriptanalyzer-target.ps1",
       ".node-version",
       "PSScriptAnalyzerSettings.psd1",
       "docs/conventions/comment-policy.org.yaml",
@@ -125,7 +114,6 @@
       ".github/workflows/on-pull-request-unblock.yml",
       ".github/workflows/on-red-main-recovery.yml",
       ".github/workflows/on-telemetry-schedule.yml",
-      ".github/workflows/post-merge-detect-silent-revert.yml",
       ".github/workflows/pr-automerge-dependabot-hosted.yml",
       ".github/workflows/pr-check-contract.yml",
       ".node-version",
@@ -135,8 +123,7 @@
       "eng/dotnet-analysis/Directory.Build.props",
       "eng/dotnet-analysis/Directory.Build.targets",
       "eng/dotnet-analysis/dotnet.globalconfig",
-      "eng/dotnet-analysis/dotnet.tests.globalconfig",
-      "eng/dotnet-analysis/nuget.config"
+      "eng/dotnet-analysis/dotnet.tests.globalconfig"
     ],
     "melodic-software/claude-code-plugins": [
       ".editorconfig",
@@ -161,12 +148,10 @@
       ".github/workflows/on-pull-request-review.yml",
       ".github/workflows/on-red-main-recovery.yml",
       ".github/workflows/on-telemetry-schedule.yml",
-      ".github/workflows/post-merge-detect-silent-revert.yml",
       ".github/workflows/pr-automerge-dependabot.yml",
       ".github/workflows/pr-check-contract.yml",
       ".lefthook/psscriptanalyzer-staged.ps1",
       ".lefthook/psscriptanalyzer-target.ps1",
-      ".node-version",
       "PSScriptAnalyzerSettings.psd1",
       "docs/conventions/comment-policy.org.yaml",
       "docs/conventions/source-control/commit-convention.yml"
@@ -185,7 +170,6 @@
       ".github/workflows/maintenance-scan-secrets-and-code.yml",
       ".github/workflows/on-red-main-recovery.yml",
       ".github/workflows/on-telemetry-schedule.yml",
-      ".github/workflows/post-merge-detect-silent-revert.yml",
       ".github/workflows/pr-automerge-dependabot.yml",
       ".golangci.yml",
       ".lefthook/psscriptanalyzer-staged.ps1",
@@ -215,7 +199,6 @@
       ".github/workflows/on-pull-request-review.yml",
       ".github/workflows/on-red-main-recovery.yml",
       ".github/workflows/on-telemetry-schedule.yml",
-      ".github/workflows/post-merge-detect-silent-revert.yml",
       ".github/workflows/pr-automerge-dependabot.yml",
       ".github/workflows/pr-check-contract.yml",
       ".node-version",
@@ -225,8 +208,7 @@
       "eng/dotnet-analysis/Directory.Build.props",
       "eng/dotnet-analysis/Directory.Build.targets",
       "eng/dotnet-analysis/dotnet.globalconfig",
-      "eng/dotnet-analysis/dotnet.tests.globalconfig",
-      "eng/dotnet-analysis/nuget.config"
+      "eng/dotnet-analysis/dotnet.tests.globalconfig"
     ],
     "melodic-software/knowledge-corpus": [
       ".github/standards/biome/biome-complexity.json",
@@ -242,7 +224,6 @@
       ".github/workflows/on-pull-request-unblock.yml",
       ".github/workflows/on-red-main-recovery.yml",
       ".github/workflows/on-telemetry-schedule.yml",
-      ".github/workflows/post-merge-detect-silent-revert.yml",
       ".github/workflows/pr-automerge-dependabot-hosted.yml",
       ".github/workflows/pr-check-contract.yml",
       "docs/conventions/comment-policy.org.yaml"
@@ -254,7 +235,6 @@
       ".github/workflows/on-pull-request-review.yml",
       ".github/workflows/on-red-main-recovery.yml",
       ".github/workflows/on-telemetry-schedule.yml",
-      ".github/workflows/post-merge-detect-silent-revert.yml",
       ".github/workflows/pr-automerge-dependabot.yml",
       ".github/workflows/pr-check-contract.yml",
       ".lefthook/psscriptanalyzer-staged.ps1",
@@ -269,7 +249,6 @@
       ".github/workflows/on-pull-request-review.yml",
       ".github/workflows/on-red-main-recovery.yml",
       ".github/workflows/on-telemetry-schedule.yml",
-      ".github/workflows/post-merge-detect-silent-revert.yml",
       ".github/workflows/pr-automerge-dependabot.yml",
       ".github/workflows/pr-check-contract.yml",
       "docs/conventions/comment-policy.org.yaml"

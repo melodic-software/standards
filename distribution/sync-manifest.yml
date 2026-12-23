@@ -30,7 +30,8 @@ components:
       components/dotnet-analysis/Directory.Build.targets: eng/dotnet-analysis/Directory.Build.targets
       components/dotnet-analysis/dotnet.globalconfig: eng/dotnet-analysis/dotnet.globalconfig
       components/dotnet-analysis/dotnet.tests.globalconfig: eng/dotnet-analysis/dotnet.tests.globalconfig
-      components/dotnet-analysis/nuget.config: eng/dotnet-analysis/nuget.config
+    previous-destinations:
+      - eng/dotnet-analysis/nuget.config
   go-analysis:
     files:
       .golangci.yml: .golangci.yml
@@ -95,18 +96,12 @@ components:
   pr-check-contract-caller:
     files:
       components/pr-check-contract/pr-check-contract.yml: .github/workflows/pr-check-contract.yml
-  pr-check-contract-canary-caller:
-    files:
-      components/pr-check-contract/pr-check-contract-canary.yml: .github/workflows/pr-check-contract-canary.yml
   pr-check-contract-fleet-caller:
     files:
       components/pr-check-contract/pr-check-contract-fleet.yml: .github/workflows/pr-check-contract-fleet.yml
   pr-review-caller:
     files:
       components/pr-review/on-pull-request-review.yml: .github/workflows/on-pull-request-review.yml
-  pr-review-canary-caller:
-    files:
-      components/pr-review/on-pull-request-review-canary.yml: .github/workflows/on-pull-request-review-canary.yml
   pr-review-fleet-caller:
     files:
       components/pr-review/on-pull-request-review-fleet.yml: .github/workflows/on-pull-request-review-fleet.yml
@@ -128,10 +123,12 @@ components:
   psscriptanalyzer:
     files:
       PSScriptAnalyzerSettings.psd1: PSScriptAnalyzerSettings.psd1
-      components/psscriptanalyzer/psscriptanalyzer-staged.ps1: .lefthook/psscriptanalyzer-staged.ps1
-      components/psscriptanalyzer/psscriptanalyzer-target.ps1: .lefthook/psscriptanalyzer-target.ps1
     previous-destinations:
       - .lefthook/powershell.yml
+  psscriptanalyzer-staged:
+    files:
+      components/psscriptanalyzer/psscriptanalyzer-staged.ps1: .lefthook/psscriptanalyzer-staged.ps1
+      components/psscriptanalyzer/psscriptanalyzer-target.ps1: .lefthook/psscriptanalyzer-target.ps1
   red-main-recovery-caller:
     files:
       components/red-main-recovery/on-red-main-recovery.yml: .github/workflows/on-red-main-recovery.yml
@@ -154,15 +151,6 @@ components:
   security-scan-caller:
     files:
       components/security-scan/maintenance-scan-secrets-and-code-fleet.yml: .github/workflows/maintenance-scan-secrets-and-code.yml
-  silent-revert-canary-caller:
-    files:
-      components/silent-revert-canary/post-merge-detect-silent-revert.yml: .github/workflows/post-merge-detect-silent-revert.yml
-  silent-revert-canary-fleet-caller:
-    files:
-      components/silent-revert-canary/post-merge-detect-silent-revert-fleet.yml: .github/workflows/post-merge-detect-silent-revert-fleet.yml
-  silent-revert-canary-main-caller:
-    files:
-      components/silent-revert-canary/post-merge-detect-silent-revert-canary.yml: .github/workflows/post-merge-detect-silent-revert-canary.yml
   telemetry-schedule-caller:
     files:
       components/telemetry-schedule/on-telemetry-schedule.yml: .github/workflows/on-telemetry-schedule.yml
@@ -175,9 +163,6 @@ components:
   tsconfig:
     files:
       components/tsconfig/tsconfig.json: .github/standards/tsconfig/tsconfig.json
-  work-implement-caller:
-    files:
-      components/work-implement/on-work-implement.yml: .github/workflows/on-work-implement.yml
 
 targets:
   melodic-software/.github:
@@ -193,7 +178,6 @@ targets:
       - pr-unblock-caller
       - red-main-recovery-caller
       - repository-text
-      - silent-revert-canary-caller
       - telemetry-schedule-caller
   melodic-software/agent-prompts:
     managed:
@@ -205,9 +189,7 @@ targets:
       - pr-unblock-caller
       - red-main-recovery-caller
       - repository-text
-      - silent-revert-canary-caller
       - telemetry-schedule-caller
-      - tsconfig
   melodic-software/automation-console:
     managed:
       - biome
@@ -220,9 +202,7 @@ targets:
       - pr-unblock-caller
       - red-main-recovery-caller
       - repository-text
-      - silent-revert-canary-caller
       - telemetry-schedule-caller
-      - tsconfig
   melodic-software/azure-iac:
     managed:
       - comment-policy
@@ -233,7 +213,6 @@ targets:
       - red-main-recovery-fleet-caller
       - repository-text
       - security-scan-caller
-      - silent-revert-canary-fleet-caller
       - telemetry-schedule-fleet-caller
     dest-overrides:
       pr-check-contract-fleet-caller:
@@ -242,8 +221,6 @@ targets:
         components/pr-review/on-pull-request-review-fleet.yml: .github/workflows/on-pull-request-review.yml
       red-main-recovery-fleet-caller:
         components/red-main-recovery/on-red-main-recovery-fleet.yml: .github/workflows/on-red-main-recovery.yml
-      silent-revert-canary-fleet-caller:
-        components/silent-revert-canary/post-merge-detect-silent-revert-fleet.yml: .github/workflows/post-merge-detect-silent-revert.yml
       telemetry-schedule-fleet-caller:
         components/telemetry-schedule/on-telemetry-schedule-fleet.yml: .github/workflows/on-telemetry-schedule.yml
     locally-owned:
@@ -263,7 +240,6 @@ targets:
       - pr-unblock-caller
       - red-main-recovery-caller
       - repository-text
-      - silent-revert-canary-caller
       - telemetry-schedule-caller
     dest-overrides:
       pr-review-version-bump-caller:
@@ -280,7 +256,6 @@ targets:
       - policy-ratchets-schema
       - psscriptanalyzer
       - repository-text
-      - tsconfig
     dest-overrides:
       comment-hygiene:
         components/comment-hygiene/comment-hygiene-patterns.sh: .github/actions/check-comment-markers/comment-hygiene-patterns.sh
@@ -308,16 +283,9 @@ targets:
       red-main-recovery-caller:
         reason: >-
           Hosts the recover-red-main.yml reusable itself and has no workflow that calls it.
-      silent-revert-canary-caller:
-        reason: >-
-          Hosts the post-merge-detect-silent-revert.yml reusable itself, at the path that the caller
-          would overwrite.
       telemetry-schedule-caller:
         reason: >-
           Hosts the analyze-telemetry.yml reusable itself and has no workflow that calls it.
-      work-implement-caller:
-        reason: >-
-          Hosts verify-trigger.yml and implement-work-item.yml itself and calls them with `$/`.
   melodic-software/claude-code-account-rotation:
     managed:
       - codeql-scan
@@ -331,7 +299,6 @@ targets:
       - pr-unblock-caller
       - red-main-recovery-caller
       - repository-text
-      - silent-revert-canary-caller
       - telemetry-schedule-caller
   melodic-software/claude-code-plugins:
     managed:
@@ -343,18 +310,14 @@ targets:
       - lychee-online-claude-code-plugins
       - node-runtime
       - path-detection
-      - pr-check-contract-canary-caller
-      - pr-review-canary-caller
+      - pr-check-contract-caller
+      - pr-review-caller
       - red-main-recovery-canary-caller
       - repository-text
       - telemetry-schedule-canary-caller
     dest-overrides:
       path-detection:
         components/path-detection/machine-path-patterns.sh: plugins/guardrails/lib/path-detection/machine-path-patterns.sh
-      pr-check-contract-canary-caller:
-        components/pr-check-contract/pr-check-contract-canary.yml: .github/workflows/pr-check-contract.yml
-      pr-review-canary-caller:
-        components/pr-review/on-pull-request-review-canary.yml: .github/workflows/on-pull-request-review.yml
       red-main-recovery-canary-caller:
         components/red-main-recovery/on-red-main-recovery-canary.yml: .github/workflows/on-red-main-recovery.yml
       telemetry-schedule-canary-caller:
@@ -373,27 +336,18 @@ targets:
         reason: >-
           Its ruff.toml sets its own target-version, selects the C901 and PLR0913 complexity rules
           for the whole repository, excludes one eval fixture and ignores S101 in its test layout.
-      silent-revert-canary-caller:
-        reason: >-
-          Its caller passes a test-script-path of its own and turns on the known-incident replay and
-          the restoration check.
-      work-implement-caller:
-        reason: >-
-          Its caller starts on On Pull Request Merge and on field_added issues only. Ends when those
-          triggers match the shared caller.
   melodic-software/claude-code-proxy:
     managed:
       - comment-policy
       - commit-convention
       - dependabot-automerge-fleet-caller
-      - node-runtime
       - pr-check-contract-fleet-caller
       - pr-review-fleet-caller
       - psscriptanalyzer
+      - psscriptanalyzer-staged
       - red-main-recovery-fleet-caller
       - repository-text
       - security-scan-caller
-      - silent-revert-canary-fleet-caller
       - telemetry-schedule-fleet-caller
     dest-overrides:
       pr-check-contract-fleet-caller:
@@ -402,8 +356,6 @@ targets:
         components/pr-review/on-pull-request-review-fleet.yml: .github/workflows/on-pull-request-review.yml
       red-main-recovery-fleet-caller:
         components/red-main-recovery/on-red-main-recovery-fleet.yml: .github/workflows/on-red-main-recovery.yml
-      silent-revert-canary-fleet-caller:
-        components/silent-revert-canary/post-merge-detect-silent-revert-fleet.yml: .github/workflows/post-merge-detect-silent-revert.yml
       telemetry-schedule-fleet-caller:
         components/telemetry-schedule/on-telemetry-schedule-fleet.yml: .github/workflows/on-telemetry-schedule.yml
     locally-owned:
@@ -430,11 +382,11 @@ targets:
       - node-runtime
       - pages-publish
       - psscriptanalyzer
+      - psscriptanalyzer-staged
       - red-main-recovery-fleet-caller
       - repository-text
       - ruff
       - security-scan-caller
-      - silent-revert-canary-fleet-caller
       - telemetry-schedule-fleet-caller
     dest-overrides:
       markdownlint-home:
@@ -443,8 +395,6 @@ targets:
         components/cloud-environment/pages-publish: dot_local/bin/executable_pages-publish
       red-main-recovery-fleet-caller:
         components/red-main-recovery/on-red-main-recovery-fleet.yml: .github/workflows/on-red-main-recovery.yml
-      silent-revert-canary-fleet-caller:
-        components/silent-revert-canary/post-merge-detect-silent-revert-fleet.yml: .github/workflows/post-merge-detect-silent-revert.yml
       telemetry-schedule-fleet-caller:
         components/telemetry-schedule/on-telemetry-schedule-fleet.yml: .github/workflows/on-telemetry-schedule.yml
     locally-owned:
@@ -480,7 +430,6 @@ targets:
       - red-main-recovery-fleet-caller
       - repository-text
       - security-scan-caller
-      - silent-revert-canary-fleet-caller
       - telemetry-schedule-fleet-caller
     dest-overrides:
       pr-check-contract-fleet-caller:
@@ -489,8 +438,6 @@ targets:
         components/pr-review/on-pull-request-review-fleet-version-bump.yml: .github/workflows/on-pull-request-review.yml
       red-main-recovery-fleet-caller:
         components/red-main-recovery/on-red-main-recovery-fleet.yml: .github/workflows/on-red-main-recovery.yml
-      silent-revert-canary-fleet-caller:
-        components/silent-revert-canary/post-merge-detect-silent-revert-fleet.yml: .github/workflows/post-merge-detect-silent-revert.yml
       telemetry-schedule-fleet-caller:
         components/telemetry-schedule/on-telemetry-schedule-fleet.yml: .github/workflows/on-telemetry-schedule.yml
   melodic-software/knowledge-corpus:
@@ -508,23 +455,16 @@ targets:
       - codeql-scan
       - comment-policy
       - dependabot-automerge-caller
-      - pr-check-contract-canary-caller
-      - pr-review-canary-caller
+      - pr-check-contract-caller
+      - pr-review-caller
       - pr-unblock-canary-caller
       - red-main-recovery-canary-caller
-      - silent-revert-canary-main-caller
       - telemetry-schedule-canary-caller
     dest-overrides:
-      pr-check-contract-canary-caller:
-        components/pr-check-contract/pr-check-contract-canary.yml: .github/workflows/pr-check-contract.yml
-      pr-review-canary-caller:
-        components/pr-review/on-pull-request-review-canary.yml: .github/workflows/on-pull-request-review.yml
       pr-unblock-canary-caller:
         components/pr-unblock/on-pull-request-unblock-canary.yml: .github/workflows/on-pull-request-unblock.yml
       red-main-recovery-canary-caller:
         components/red-main-recovery/on-red-main-recovery-canary.yml: .github/workflows/on-red-main-recovery.yml
-      silent-revert-canary-main-caller:
-        components/silent-revert-canary/post-merge-detect-silent-revert-canary.yml: .github/workflows/post-merge-detect-silent-revert.yml
       telemetry-schedule-canary-caller:
         components/telemetry-schedule/on-telemetry-schedule-canary.yml: .github/workflows/on-telemetry-schedule.yml
   melodic-software/provisioning:
@@ -536,10 +476,10 @@ targets:
       - pr-check-contract-fleet-caller
       - pr-review-fleet-version-bump-caller
       - psscriptanalyzer
+      - psscriptanalyzer-staged
       - red-main-recovery-fleet-caller
       - repository-text
       - security-scan-caller
-      - silent-revert-canary-fleet-caller
       - telemetry-schedule-fleet-caller
     dest-overrides:
       pr-check-contract-fleet-caller:
@@ -548,8 +488,6 @@ targets:
         components/pr-review/on-pull-request-review-fleet-version-bump.yml: .github/workflows/on-pull-request-review.yml
       red-main-recovery-fleet-caller:
         components/red-main-recovery/on-red-main-recovery-fleet.yml: .github/workflows/on-red-main-recovery.yml
-      silent-revert-canary-fleet-caller:
-        components/silent-revert-canary/post-merge-detect-silent-revert-fleet.yml: .github/workflows/post-merge-detect-silent-revert.yml
       telemetry-schedule-fleet-caller:
         components/telemetry-schedule/on-telemetry-schedule-fleet.yml: .github/workflows/on-telemetry-schedule.yml
   melodic-software/songwriting:
@@ -560,7 +498,6 @@ targets:
       - pr-review-fleet-caller
       - red-main-recovery-fleet-caller
       - security-scan-caller
-      - silent-revert-canary-fleet-caller
       - telemetry-schedule-fleet-caller
     dest-overrides:
       pr-check-contract-fleet-caller:
@@ -569,7 +506,5 @@ targets:
         components/pr-review/on-pull-request-review-fleet.yml: .github/workflows/on-pull-request-review.yml
       red-main-recovery-fleet-caller:
         components/red-main-recovery/on-red-main-recovery-fleet.yml: .github/workflows/on-red-main-recovery.yml
-      silent-revert-canary-fleet-caller:
-        components/silent-revert-canary/post-merge-detect-silent-revert-fleet.yml: .github/workflows/post-merge-detect-silent-revert.yml
       telemetry-schedule-fleet-caller:
         components/telemetry-schedule/on-telemetry-schedule-fleet.yml: .github/workflows/on-telemetry-schedule.yml

@@ -23,8 +23,7 @@ Strict first-party .NET analysis delivered as a shared `eng/dotnet-analysis/` co
   address that is part of the program's identity, not a machine path or a setting.
 - `dotnet.tests.globalconfig` (`global_level = 150`) layers test-project
   relaxations cleanly above `dotnet.globalconfig`.
-- `BannedSymbols.txt` and `nuget.config` provide shared banned-API defaults and
-  NuGet package source mapping.
+- `BannedSymbols.txt` provides shared banned-API defaults.
 
 Consumers import `eng/dotnet-analysis/Directory.Build.props` from their root
 `Directory.Build.props`, import `eng/dotnet-analysis/Directory.Build.targets`
