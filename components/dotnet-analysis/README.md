@@ -18,7 +18,9 @@ Strict first-party .NET analysis delivered as a shared `eng/dotnet-analysis/` co
   `Microsoft.VisualStudio.Threading.Analyzers`) plus `BannedSymbols.txt` (and
   any repo-local `BannedSymbols.txt`), avoiding duplicates if already declared.
 - `dotnet.globalconfig` (`global_level = 50`) owns analyzer and code-style
-  severities while leaving whitespace to `dotnet format`.
+  severities while leaving whitespace to `dotnet format`. It turns off `S1075`
+  (hard-coded URI): every use found in the consuming repositories was a public
+  address that is part of the program's identity, not a machine path or a setting.
 - `dotnet.tests.globalconfig` (`global_level = 150`) layers test-project
   relaxations cleanly above `dotnet.globalconfig`.
 - `BannedSymbols.txt` and `nuget.config` provide shared banned-API defaults and
