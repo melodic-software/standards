@@ -316,7 +316,7 @@ jobs:
             {
               "needs-status": ${{ toJSON(needs) }},
               "scope-job": "pr-run-checks",
-              "scope-outputs": ${{ needs.pr-run-checks.outputs.results }},
+              "scope-outputs": ${{ needs.pr-run-checks.outputs.results || '{}' }},
               "scope-map": {
                 "check-languages": "languages",
                 "check-policies": "policies",
