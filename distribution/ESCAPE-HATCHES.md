@@ -45,14 +45,16 @@ filters at all. The filters below narrow which targets a run then acts on:
   target the command operates on. `apply` additionally verifies the checkout's
   `origin` URL actually identifies that repository before writing anything.
 - `--target-root DIR`, for `apply` only: the local, disposable target checkout
-  that receives the materialization. `apply` never commits, pushes, merges, or
-  deletes files; a wrong result is discarded with the checkout.
+  that receives the materialization. `apply` never commits, pushes, or merges,
+  and deletes only tracked files listed under `previous-destinations`; a wrong
+  result is discarded with the checkout.
 
 ## Skipping Lefthook lanes
 
 - **Durable, per-repository:** override an inherited lane with Lefthook's
-  native `skip: true` in the repository's own `lefthook.yml`, the opt-out the
-  components/lefthook/ README documents. Durable exceptions belong in the
+  native `skip: true` in the repository's own `lefthook.yml`, or
+  skip jobs by tag or name with `exclude_tags`
+  ([lefthook README](../components/lefthook/README.md#extensibility-and-overrides)). Durable exceptions belong in the
   committed config where review sees them.
 - **One-off, human-only:** the `LEFTHOOK=0` environment variable skips every
   hook for a single command: `LEFTHOOK=0 git commit …` in a POSIX shell. In

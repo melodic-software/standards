@@ -14,7 +14,6 @@
       ".github/workflows/on-pull-request-unblock.yml",
       ".github/workflows/on-red-main-recovery.yml",
       ".github/workflows/on-telemetry-schedule.yml",
-      ".github/workflows/pr-automerge-dependabot.yml",
       ".github/workflows/pr-check-contract.yml",
       "docs/conventions/comment-policy.org.yaml",
       "docs/conventions/source-control/commit-convention.yml"
@@ -28,7 +27,6 @@
       ".github/workflows/on-pull-request-unblock.yml",
       ".github/workflows/on-red-main-recovery.yml",
       ".github/workflows/on-telemetry-schedule.yml",
-      ".github/workflows/pr-automerge-dependabot.yml",
       ".github/workflows/pr-check-contract.yml",
       "docs/conventions/comment-policy.org.yaml"
     ],
@@ -43,7 +41,6 @@
       ".github/workflows/on-pull-request-unblock.yml",
       ".github/workflows/on-red-main-recovery.yml",
       ".github/workflows/on-telemetry-schedule.yml",
-      ".github/workflows/pr-automerge-dependabot.yml",
       ".github/workflows/pr-check-contract.yml",
       ".node-version",
       "docs/conventions/comment-policy.org.yaml"
@@ -74,7 +71,6 @@
       ".github/workflows/on-pull-request-unblock.yml",
       ".github/workflows/on-red-main-recovery.yml",
       ".github/workflows/on-telemetry-schedule.yml",
-      ".github/workflows/pr-automerge-dependabot.yml",
       ".github/workflows/pr-check-contract.yml",
       ".golangci.yml",
       "docs/conventions/comment-policy.org.yaml",
@@ -103,7 +99,6 @@
       ".github/workflows/on-pull-request-unblock.yml",
       ".github/workflows/on-red-main-recovery.yml",
       ".github/workflows/on-telemetry-schedule.yml",
-      ".github/workflows/pr-automerge-dependabot.yml",
       ".github/workflows/pr-check-contract.yml",
       ".node-version",
       "docs/conventions/comment-policy.org.yaml",
@@ -140,7 +135,6 @@
       ".github/workflows/on-pull-request-review.yml",
       ".github/workflows/on-red-main-recovery.yml",
       ".github/workflows/on-telemetry-schedule.yml",
-      ".github/workflows/pr-automerge-dependabot.yml",
       ".github/workflows/pr-check-contract.yml",
       ".lefthook/psscriptanalyzer-staged.ps1",
       ".lefthook/psscriptanalyzer-target.ps1",
@@ -154,7 +148,6 @@
       ".github/workflows/on-pull-request-review.yml",
       ".github/workflows/on-red-main-recovery.yml",
       ".github/workflows/on-telemetry-schedule.yml",
-      ".github/workflows/pr-automerge-dependabot.yml",
       ".github/workflows/pr-check-contract.yml",
       "docs/conventions/comment-policy.org.yaml"
     ],
@@ -166,7 +159,6 @@
       ".github/workflows/maintenance-scan-secrets-and-code.yml",
       ".github/workflows/on-red-main-recovery.yml",
       ".github/workflows/on-telemetry-schedule.yml",
-      ".github/workflows/pr-automerge-dependabot.yml",
       ".golangci.yml",
       ".lefthook/psscriptanalyzer-staged.ps1",
       ".lefthook/psscriptanalyzer-target.ps1",
@@ -195,7 +187,6 @@
       ".github/workflows/on-pull-request-review.yml",
       ".github/workflows/on-red-main-recovery.yml",
       ".github/workflows/on-telemetry-schedule.yml",
-      ".github/workflows/pr-automerge-dependabot.yml",
       ".github/workflows/pr-check-contract.yml",
       ".node-version",
       "docs/conventions/comment-policy.org.yaml",
@@ -211,8 +202,22 @@
       ".github/workflows/on-pull-request-review.yml",
       ".github/workflows/on-red-main-recovery.yml",
       ".github/workflows/on-telemetry-schedule.yml",
-      ".github/workflows/pr-automerge-dependabot.yml",
       ".github/workflows/pr-check-contract.yml",
+      "docs/conventions/comment-policy.org.yaml"
+    ],
+    "melodic-software/mcp-servers": [
+      ".editorconfig",
+      ".gitattributes",
+      ".github/standards/biome/biome-complexity.json",
+      ".github/standards/biome/biome.json",
+      ".github/standards/tsconfig/tsconfig.json",
+      ".github/workflows/maintenance-scan-codeql.yml",
+      ".github/workflows/on-pull-request-review.yml",
+      ".github/workflows/on-pull-request-unblock.yml",
+      ".github/workflows/on-red-main-recovery.yml",
+      ".github/workflows/on-telemetry-schedule.yml",
+      ".github/workflows/pr-check-contract.yml",
+      ".node-version",
       "docs/conventions/comment-policy.org.yaml"
     ],
     "melodic-software/pr-pipeline-sandbox": [
@@ -221,7 +226,6 @@
       ".github/workflows/on-pull-request-unblock.yml",
       ".github/workflows/on-red-main-recovery.yml",
       ".github/workflows/on-telemetry-schedule.yml",
-      ".github/workflows/pr-automerge-dependabot.yml",
       ".github/workflows/pr-check-contract.yml",
       "docs/conventions/comment-policy.org.yaml"
     ],
@@ -232,7 +236,6 @@
       ".github/workflows/on-pull-request-review.yml",
       ".github/workflows/on-red-main-recovery.yml",
       ".github/workflows/on-telemetry-schedule.yml",
-      ".github/workflows/pr-automerge-dependabot.yml",
       ".github/workflows/pr-check-contract.yml",
       ".lefthook/psscriptanalyzer-staged.ps1",
       ".lefthook/psscriptanalyzer-target.ps1",
@@ -246,7 +249,6 @@
       ".github/workflows/on-pull-request-review.yml",
       ".github/workflows/on-red-main-recovery.yml",
       ".github/workflows/on-telemetry-schedule.yml",
-      ".github/workflows/pr-automerge-dependabot.yml",
       ".github/workflows/pr-check-contract.yml",
       "docs/conventions/comment-policy.org.yaml"
     ]

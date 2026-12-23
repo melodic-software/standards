@@ -50,9 +50,9 @@ test("every caller job keeps the cache closed, starts from no permissions and ru
   }
 });
 
-test("only the Dependabot caller carries comments", () => {
+test("no caller carries comments", () => {
   for (const { source, text } of callers) {
-    assert.equal(/^\s*#/mu.test(text), source.includes("dependabot-automerge"), source);
+    assert.doesNotMatch(text, /^\s*#/mu, source);
   }
 });
 
@@ -72,14 +72,6 @@ test("the security-scan caller scans weekly with read-only access", () => {
   );
   assert.match(on.schedule[0].cron, /^\d+ \d+ \* \* 0$/u);
   assert.deepEqual(jobs["maintenance-scan-secrets-and-code"].permissions, { contents: "read" });
-});
-
-test("the Dependabot caller runs for dependabot[bot] only", () => {
-  const jobs = jobsOf("components/dependabot-automerge/dependabot-automerge.yml");
-  assert.equal(
-    jobs["pr-automerge-dependabot"].if,
-    "github.event.pull_request.user.login == 'dependabot[bot]'",
-  );
 });
 
 test("the contract check is one short job with no options", () => {
