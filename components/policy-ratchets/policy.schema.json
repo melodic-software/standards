@@ -9,6 +9,7 @@
     "mode",
     "maxInlineRunLines",
     "maxInlineScriptLines",
+    "maxEmbeddedProgramLines",
     "maxParams",
     "bidiUnicode",
     "bidiUnicodeExclude",
@@ -40,6 +41,7 @@
     "mode": { "enum": ["auto", "enforcing", "advisory"] },
     "maxInlineRunLines": { "type": "integer", "minimum": 0 },
     "maxInlineScriptLines": { "type": "integer", "minimum": 0 },
+    "maxEmbeddedProgramLines": { "type": "integer", "minimum": 0 },
     "maxParams": { "type": "integer", "minimum": 1 },
     "bidiUnicode": { "$ref": "#/$defs/ratchetMode" },
     "bidiUnicodeExclude": {
