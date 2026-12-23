@@ -45,4 +45,58 @@ out="$(ruff check --config "$complexity_cfg" --output-format json "$tmp/many_arg
 assert_exit 'six-argument function fails synced ruff-complexity preset' 1 "$?"
 assert_contains 'synced ruff-complexity preset reports too-many-arguments (PLR0913)' "$out" 'PLR0913'
 
+write_function_with_complexity() {
+  local complexity="$1" file="$2" branch
+  printf 'def grade(value: int) -> int:\n' >"$file"
+  for ((branch = 1; branch < complexity; branch++)); do
+    printf '    if value == %s:\n        value += 1\n' "$branch" >>"$file"
+  done
+  printf '    return value\n' >>"$file"
+}
+
+remote="$tmp/info/lefthook-remotes/standards"
+mkdir -p "$remote/.lefthook/pre-commit" "$tmp/unconfigured/tests"
+cp "$ruff_cfg" "$remote/ruff.toml"
+cp .lefthook/pre-commit/standards-lint-python.sh "$remote/.lefthook/pre-commit/"
+hook="$remote/.lefthook/pre-commit/standards-lint-python.sh"
+cp -R "$tmp/unconfigured" "$tmp/synced"
+cp "$ruff_cfg" "$tmp/synced/ruff.toml"
+
+for consumer in unconfigured synced; do
+  cd "$tmp/$consumer" || exit 1
+  cp "$tmp/many_args.py" .
+  write_function_with_complexity 11 below_limit.py
+  write_function_with_complexity 13 above_limit.py
+  printf 'import subprocess\n\n\ndef call(argv: list[str]) -> None:\n    subprocess.run(argv, check=True)\n' >call.py
+  cp call.py tests/call.py
+  cp call.py test_call.py
+  cp call.py call_test.py
+  sed 's/check=True)$/&  # noqa: S603/' call.py >tests/marked.py
+
+  RUFF_OUTPUT_FORMAT=json sh "$hook" below_limit.py >/dev/null 2>&1
+  assert_exit "$consumer hook accepts complexity 11" 0 "$?"
+  out="$(RUFF_OUTPUT_FORMAT=json sh "$hook" above_limit.py 2>/dev/null)"
+  assert_exit "$consumer hook rejects complexity 13" 1 "$?"
+  assert_contains "$consumer hook reports complexity (C901)" "$out" '"C901"'
+  out="$(RUFF_OUTPUT_FORMAT=json sh "$hook" many_args.py 2>/dev/null)"
+  assert_contains "$consumer hook reports too many arguments (PLR0913)" "$out" '"PLR0913"'
+  assert_contains "$consumer hook says what is not a fix" \
+    "$(sh "$hook" above_limit.py 2>&1)" 'is not a fix'
+
+  out="$(RUFF_OUTPUT_FORMAT=json sh "$hook" call.py 2>/dev/null)"
+  assert_contains "$consumer hook reports S603 outside tests" "$out" '"S603"'
+  sh "$hook" tests/call.py test_call.py call_test.py >/dev/null 2>&1
+  assert_exit "$consumer hook allows S603 in test files" 0 "$?"
+  sh "$hook" tests/marked.py >/dev/null 2>&1
+  assert_exit "$consumer hook keeps an unneeded S603 noqa valid (RUF100)" 0 "$?"
+done
+cd "$root" || exit 1
+
+write_function_with_complexity 11 "$tmp/below_limit.py"
+write_function_with_complexity 13 "$tmp/above_limit.py"
+ruff check --config "$complexity_cfg" "$tmp/below_limit.py" >/dev/null 2>&1
+assert_exit 'synced ruff-complexity preset accepts complexity 11' 0 "$?"
+out="$(ruff check --config "$complexity_cfg" --output-format json "$tmp/above_limit.py" 2>&1)"
+assert_contains 'synced ruff-complexity preset reports complexity 13 (C901)' "$out" '"C901"'
+
 [[ $FAILED -eq 0 ]] || exit 1
