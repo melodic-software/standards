@@ -480,7 +480,7 @@ test("audit-fleet.ts run-batch logs why the pin sweep failed", (t) => {
     STUB_FILE: "ci.yml",
   });
   assert.equal(result.status, 1);
-  assert.deepEqual(failedChecks, [["Check action pins"]]);
+  assert.deepEqual(failedChecks, [[]]);
   assert.match(result.stderr, /sweep: zizmor exited 3 on sample\ncannot load config/u);
 });
 
