@@ -14,7 +14,7 @@
     "statusField": "Work status"
   },
   "checks": {
-    "languages": ["shell", "javascript", "markdown", "yaml"],
+    "languages": ["shell", "javascript", "typescript", "python", "powershell", "markdown", "yaml"],
     "codeql": {
       "languages": ["actions", "javascript-typescript", "python"]
     },
@@ -29,6 +29,18 @@
         "osv-scanner": {
           "enabled": true,
           "mode": "auto"
+        },
+        "biome": {
+          "mode": "auto"
+        },
+        "ruff": {
+          "mode": "auto"
+        },
+        "knip": {
+          "mode": "auto"
+        },
+        "ast-grep": {
+          "mode": "auto"
         }
       }
     },
@@ -39,6 +51,7 @@
       "markdown": false,
       "shellcheck": false,
       "actionlint": false,
+      "psscriptanalyzer": false,
       "execBit": true,
       "machineSpecificPaths": true,
       "machineSpecificPathsExclude": ":(exclude)components/path-detection/**",
@@ -54,12 +67,7 @@
       "policyRatchets": true,
       "osvScanner": true,
       "osvScannerMode": "auto",
-      "biome": false,
-      "ruff": false,
       "golangci": false,
-      "knip": false,
-      "vulture": false,
-      "astGrep": false,
       "yamllint": true,
       "yamllintMode": "enforcing"
     },

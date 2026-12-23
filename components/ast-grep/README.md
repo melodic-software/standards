@@ -24,7 +24,7 @@ ast-grep scan --config components/ast-grep/sgconfig.yaml
 - **Live consumer:** `melodic-software/standards` (`npm run test:ast-grep`) and the `ci-workflows` `check-static-analysis` action that `run-checks.yml` runs.
 - **Owner and outcome:** Owned by `melodic-software/standards`. Enforces idiomatic boolean conditions without redundant `=== true` / `=== false` / `!== true` / `!== false` noise alongside existing Biome `style/noNegationElse`. Rollback removes `components/ast-grep/`.
 - **Delivery boundary:** Config and rules live in `standards`; workflow invocation lives in `ci-workflows`.
-- **Alternatives and overlap:** `components/biome/biome.json` enforces `style/noNegationElse`, `suspicious/noDoubleEquals`, and `suspicious/noUnnecessaryConditions` but has no built-in rule for strict boolean literal equality/inequality; `ast-grep` fills that narrow AST gap without custom JS plugins.
+- **Alternatives and overlap:** `components/biome/biome.json` enforces `style/noNegationElse` and `suspicious/noDoubleEquals` but has no built-in rule for strict boolean literal equality/inequality; `ast-grep` fills that narrow AST gap without custom JS plugins.
 - **Operational fit:** Fast structural YAML rules, read-only, zero network calls.
 - **Upstream health & legal/security fit:** Consumes standard upstream `ast-grep` configuration schema (`ruleDirs`, `id`, `language`, `rule`).
 - **Update path:** Maintained in-repo alongside linter presets.

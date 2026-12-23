@@ -4,7 +4,7 @@ import process from "node:process";
 
 import Ajv2020 from "ajv/dist/2020.js";
 
-export const DEFAULT_REMOTE_AUTOMATION_SCHEMA_URL =
+const DEFAULT_REMOTE_AUTOMATION_SCHEMA_URL =
   "https://raw.githubusercontent.com/melodic-software/ci-workflows/main/schemas/v1/automation.schema.json";
 
 const FALLBACK_RATCHET_SCHEMA_ID =
@@ -68,7 +68,7 @@ function formatAjvError(error: {
   return `${basePath}: ${error.message ?? "schema validation error"}`;
 }
 
-export function composeAutomationSchema(
+function composeAutomationSchema(
   remoteSchema: Record<string, unknown>,
   localRatchetSchema: Record<string, unknown>,
 ): {

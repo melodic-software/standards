@@ -7,7 +7,7 @@ case "$src" in
 esac
 [ "$#" -gt 0 ] || exit 0
 command -v actionlint >/dev/null 2>&1 || {
-  echo 'standards-actionlint: actionlint is not on PATH. Install it: https://github.com/rhysd/actionlint#installation' >&2
+  echo 'standards-actionlint: actionlint is not on PATH. Install it: https://github.com/kjanat/actionlint/releases (rhysd/actionlint rejects syntax that our workflows use)' >&2
   exit 1
 }
 # https://github.com/rhysd/actionlint/issues/763

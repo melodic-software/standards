@@ -223,6 +223,8 @@ function runGitHubActionsLane(): number {
   ]);
   run("npm", ["run", "test:workflow-callers"]);
   run("npm", ["run", "lint:workflow-callers"]);
+  run("npm", ["run", "test:distributed-workflows"]);
+  run("npm", ["run", "lint:distributed-workflows"]);
   run("bash", [
     "harness/shell/run-tests.sh",
     "components/dependabot-automerge/dependabot-automerge.test.sh",
@@ -301,8 +303,21 @@ function runLefthookLane(): void {
   run("pwsh", ["-File", "./components/psscriptanalyzer/psscriptanalyzer-staged.test.ps1"], env);
 }
 
+const VERSION_INPUT_DEFAULT = /^ {2}version:\n(?: {4}.*\n)*? {4}default: (\d+\.\d+\.\d+)$/mu;
+
+export function readRuffVersion(ciWorkflowsDirectory: string): string {
+  const action = path.join(ciWorkflowsDirectory, ".github/actions/ruff/action.yml");
+  if (ciWorkflowsDirectory && fs.existsSync(action)) {
+    const version = VERSION_INPUT_DEFAULT.exec(fs.readFileSync(action, "utf8"))?.[1];
+    if (version) return version;
+  }
+  throw new Error(
+    `The Ruff version comes from inputs.version.default in ${action}, which could not be read. Fix: set CI_WORKFLOWS_DIR to a melodic-software/ci-workflows checkout at main. Not a fix: a version written in this repository.`,
+  );
+}
+
 function runPythonLane(): void {
-  const ruffVersion = process.env.RUFF_VERSION || "0.15.22";
+  const ruffVersion = readRuffVersion(process.env.CI_WORKFLOWS_DIR ?? "");
   const homeBin = path.join(os.homedir(), ".local", "bin");
   run("uv", ["tool", "install", "--force", `ruff==${ruffVersion}`]);
   run(path.join(homeBin, "ruff"), ["--version"]);

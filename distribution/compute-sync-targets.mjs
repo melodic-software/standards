@@ -245,10 +245,9 @@ function readSelectionInputs(cwd) {
   const changedFiles = readGitChangedFiles(cwd, beforeSha, afterSha);
   return {
     changedFiles,
-    beforeManifest:
-      changedFiles?.includes(manifestPath) === true
-        ? readGitManifest(cwd, beforeSha, manifestPath)
-        : null,
+    beforeManifest: changedFiles?.includes(manifestPath)
+      ? readGitManifest(cwd, beforeSha, manifestPath)
+      : null,
     afterManifest: parseYaml(readFileSync(path.join(cwd, manifestPath), "utf8")),
     privateTargets: readPrivateTargets(cwd),
     manifestPath,

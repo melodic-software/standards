@@ -176,18 +176,6 @@ tools:
       - path: {regex: '^  yq: "([0-9a-f]{64})",$'}
         digest: {assetFile: yq_linux_arm64}
 
-  ruff:
-    class: third-party
-    trustTier: ecosystem
-    line: major
-    file: .github/workflows/_pr-language-checks.yml
-    version: .jobs["check-toolchains"].env.RUFF_VERSION
-    source: {type: pypi, package: ruff}
-    fields:
-      - file: .github/capabilities/ci-tools/run-policies.ts
-        path: {regex: '^  const ruffVersion = process\.env\.RUFF_VERSION \|\| "([0-9]+\.[0-9]+\.[0-9]+)";$'}
-        template: '{version}'
-
   biome:
     class: third-party
     trustTier: ecosystem
