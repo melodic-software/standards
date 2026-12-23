@@ -52,6 +52,11 @@
       "repo": "kyle-sexton/tauracle",
       "globs": ["data/overrides/*.json"],
       "reason": "Machine-written every night; JSON cannot carry a generated-file header."
+    },
+    {
+      "repo": "melodic-software/github-iac",
+      "globs": [".github/governance-verify/governance-manifest.json"],
+      "reason": "Exported by GovernanceManifestExporter.cs and never edited by hand; JSON cannot carry a generated-file header."
     }
   ]
 }
