@@ -9,8 +9,9 @@ trap 'rm -rf "$work"' EXIT
 export GIT_CONFIG_GLOBAL="$work/gitconfig" GIT_CONFIG_NOSYSTEM=1
 
 remote="$work/info/lefthook-remotes/standards clone"
-mkdir -p "$remote/.lefthook" "$work/bin"
+mkdir -p "$remote/.lefthook" "$remote/components/lefthook" "$work/bin"
 cp -R "$root/.lefthook/pre-commit" "$remote/.lefthook/"
+cp -R "$root/components/lefthook/lib" "$remote/components/lefthook/"
 
 repo="$work/repo"
 make_repo "$repo"

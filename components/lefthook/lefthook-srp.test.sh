@@ -323,31 +323,6 @@ check_biome_gate 'Biome alone is enforcing' \
 check_biome_gate 'Biome is in auto mode' \
   '{ "languages": ["javascript"], "staticAnalysis": { "mode": "enforcing", "tools": { "biome": { "mode": "auto" } } } }' runs
 
-check_missing_hook_tools() {
-  local tools="$work/few-tools" cached_hooks job hook_out
-  cached_hooks="$(find "$enforcing_repo/.git/info/lefthook-remotes" -type d -path '*/.lefthook/pre-commit')"
-  mkdir -p "$tools"
-  printf '#!/bin/sh\nexec "%s" "$@"\n' "$(command -v tr)" >"$tools/tr"
-  chmod +x "$tools/tr"
-  for job in standards-lint-js standards-format-js; do
-    hook_out="$(cd "$enforcing_repo" && PATH="$tools" "$BASH" "$cached_hooks/$job.sh" gate.js 2>&1)"
-    assert_exit "$job skips when jq is missing" 0 "$?"
-    assert_contains "$job names jq as the missing tool" "$hook_out" "$job: jq is not on PATH"
-  done
-
-  local tool
-  for tool in cat git grep jq mktemp rm; do
-    printf '#!/bin/sh\nexec "%s" "$@"\n' "$(command -v "$tool")" >"$tools/$tool"
-    chmod +x "$tools/$tool"
-  done
-  printf '#!/bin/sh\nexit 0\n' >"$tools/biome"
-  chmod +x "$tools/biome"
-  hook_out="$(cd "$enforcing_repo" && PATH="$tools" "$BASH" "$cached_hooks/standards-lint-js.sh" gate.js 2>&1)"
-  assert_exit 'standards-lint-js skips only complexity when node is missing' 0 "$?"
-  assert_contains 'standards-lint-js names node as the missing tool' "$hook_out" 'standards-lint-js: node is not on PATH'
-}
-check_missing_hook_tools
-
 printf '{ "checks": \n' >"$enforcing_repo/automation.json"
 hook_out="$(cd "$enforcing_repo" && lefthook run pre-commit --job standards-lint-js 2>&1)"
 assert_exit 'standards-lint-js fails when automation.json cannot be read' 1 "$?"
@@ -490,6 +465,54 @@ if [[ "$fail_rc" -ne 0 ]]; then
 else
   fail 'standards-lint-shell propagated exit 0 despite failing parallel batch'
 fi
+
+extensionless_repo="$work/extensionless"
+make_repo "$extensionless_repo"
+mkdir -p "$extensionless_repo/evals/fixtures.d"
+printf '#!/bin/sh\necho sh\n' | tee "$extensionless_repo/sh-tool" "$extensionless_repo/evals/fixtures.d/deep-tool" >"$extensionless_repo/template.tmpl"
+cp "$extensionless_repo/sh-tool" "$extensionless_repo/evals/run.sh"
+printf '#!/usr/bin/env bash\necho bash\n' >"$extensionless_repo/bash-tool"
+printf '#!/usr/bin/env python3\nprint(1)\n' >"$extensionless_repo/python-tool"
+ln -s sh-tool "$extensionless_repo/linked-tool"
+extensionless_tools="$work/extensionless-tools"
+mkdir -p "$extensionless_tools"
+for tool in shellcheck shfmt; do
+  cat >"$extensionless_tools/$tool" <<SH
+#!/bin/sh
+printf '%s\n' "\$@" >>"$work/$tool-extensionless.log"
+SH
+  chmod +x "$extensionless_tools/$tool"
+done
+
+check_extensionless_jobs() {
+  local format_slice="$1" lint_slice="$2" pair slice job tool log
+  cat >"$extensionless_repo/lefthook.yml" <<YAML
+min_version: "2.0.5"
+glob_matcher: doublestar
+remotes:
+  - git_url: $remote_repo
+    configs:
+      - components/lefthook/$format_slice.yaml
+      - components/lefthook/$lint_slice.yaml
+YAML
+  git -C "$extensionless_repo" add .
+  (cd "$extensionless_repo" && lefthook install >/dev/null 2>&1)
+  for pair in "$format_slice:format-shell:shfmt" "$lint_slice:lint-shell:shellcheck"; do
+    IFS=: read -r slice job tool <<<"$pair"
+    log="$work/$tool-extensionless.log"
+    rm -f "$log"
+    (cd "$extensionless_repo" && PATH="$extensionless_tools:$PATH" lefthook run pre-commit --job "standards-$job-extensionless" >/dev/null 2>&1)
+    assert_exit "$slice.yaml: standards-$job-extensionless succeeds" 0 "$?"
+    assert_eq "$slice.yaml: standards-$job-extensionless checks only the sh and bash scripts" \
+      $'bash-tool\nevals/fixtures.d/deep-tool\nsh-tool' "$(sed '1,/^--$/d' "$log")"
+    rm -f "$log"
+    (cd "$extensionless_repo" && PATH="$extensionless_tools:$PATH" lefthook run pre-commit --tag "$tool" --file evals/run.sh --file template.tmpl >/dev/null 2>&1)
+    assert_exit "$slice.yaml: the $tool jobs succeed without an extensionless file" 0 "$?"
+    assert_eq "$slice.yaml: the $tool jobs start once, for the .sh file" 'evals/run.sh' "$(sed '/^-/d; /^gcc$/d; /shellcheckrc$/d' "$log")"
+  done
+}
+check_extensionless_jobs format lint
+check_extensionless_jobs format-grouped lint-grouped
 
 grouped_repo="$work/grouped-piped"
 make_repo "$grouped_repo"

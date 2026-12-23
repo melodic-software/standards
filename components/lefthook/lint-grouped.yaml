@@ -76,6 +76,18 @@ pre-commit:
               - "*.{sh,bash}"
               - "**/*.{sh,bash}"
             fail_text: "ShellCheck findings. Fix them, or annotate a justified exception with a shellcheck directive."
+          - name: standards-lint-shell-extensionless
+            tags:
+              - lint
+              - shell
+              - shellcheck
+            script: standards-lint-shell.sh
+            runner: sh
+            args: "{staged_files}"
+            exclude:
+              - "*.*"
+              - "**/*.*"
+            fail_text: "ShellCheck findings. Fix them, or annotate a justified exception with a shellcheck directive."
           - name: standards-lint-js
             tags:
               - lint

@@ -14,6 +14,19 @@ pre-commit:
         - "**/*.{sh,bash}"
       stage_fixed: true
       fail_text: "Shell formatting failed. Check shfmt output above."
+    - name: standards-format-shell-extensionless
+      tags:
+        - format
+        - shell
+        - shfmt
+      script: standards-format-shell.sh
+      runner: sh
+      args: "{staged_files}"
+      exclude:
+        - "*.*"
+        - "**/*.*"
+      stage_fixed: true
+      fail_text: "Shell formatting failed. Check shfmt output above."
     - name: standards-format-go
       tags:
         - format

@@ -6,10 +6,10 @@ case "$src" in
   *) exit 0 ;;
 esac
 [ "$#" -gt 0 ] || exit 0
-command -v ruff >/dev/null 2>&1 || {
-  echo 'standards-lint-python: ruff is not on PATH. Install it: https://docs.astral.sh/ruff/installation/' >&2
-  exit 1
-}
+standards_root=${src%/.lefthook/pre-commit/*}
+# shellcheck source=../../components/lefthook/lib/missing-tool.sh
+. "$standards_root/components/lefthook/lib/missing-tool.sh" || exit 1
+checks_require_tool ruff 'uv tool install ruff, or https://docs.astral.sh/ruff/installation/'
 if [ ! -f ruff.toml ] && [ ! -f .ruff.toml ] && { [ ! -f pyproject.toml ] || ! grep -qE '^\[tool\.ruff(\]|\.)' pyproject.toml; }; then
   set -- --config "${src%/*}/../../ruff.toml" "$@"
 fi
