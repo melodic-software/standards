@@ -132,6 +132,17 @@ test("multiple conformant entries including the directories plural form pass", a
   assert.deepEqual(await auditRepository({ root }), []);
 });
 
+test("an entry with directories is held to the cooldown and groups rules", async () => {
+  const entry = CONFORMANT.replace("directory: /", "directories: [/, /tools]")
+    .replace("default-days: 3", "default-days: 1")
+    .replace(/ {4}groups:\n[\s\S]*$/u, "");
+  const root = await repository({ dependabotYaml: dependabot(entry) });
+  assert.deepEqual(rules(await auditRepository({ root })), [
+    "npm:/,/tools:cooldown-below-minimum",
+    "npm:/,/tools:groups-missing",
+  ]);
+});
+
 test("a longer cooldown than the floor passes", async () => {
   const entry = CONFORMANT.replace("default-days: 3", "default-days: 14");
   const root = await repository({ dependabotYaml: dependabot(entry) });
@@ -171,16 +182,7 @@ test("the shipped policy rejects a daily github-actions schedule", async () => {
 });
 
 test("a missing cooldown is flagged", async () => {
-  const entry = `  - package-ecosystem: npm
-    directory: /
-    schedule:
-      interval: weekly
-    groups:
-      npm-minor-patch:
-        update-types:
-          - minor
-          - patch
-`;
+  const entry = CONFORMANT.replace(COOLDOWN, "");
   const root = await repository({ dependabotYaml: dependabot(entry) });
   assert.deepEqual(rules(await auditRepository({ root })), ["npm:/:cooldown-below-minimum"]);
 });
