@@ -18,8 +18,8 @@ CodeQL Advanced Setup scanning, targeting `melodic-software/ci-workflows`'s
   it hosts the reusable workflow at `.github/workflows/maintenance-scan-codeql.yml`
   and runs its own self-caller at
   `.github/workflows/maintenance-scan-codeql-caller.yml` via `$/`.
-- Private repositories remain unenrolled under the `$0` GitHub-hosted Actions
-  and Code Security policy and fail closed in `components/runner-policy/`.
+- Public repositories only: on a private repository, code scanning is a paid
+  feature. Private repositories run [`security-scan`](../security-scan/README.md).
 
 ## Schedule and language resolution
 

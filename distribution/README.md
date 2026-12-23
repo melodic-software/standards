@@ -72,7 +72,7 @@ distribution/sync-manifest.sh plan --source-root . --manifest distribution/sync-
 
 ## Non-synced and handoff consumers
 
-- **Runner policy:** Not synced. `run-checks.yml@main` runs `components/runner-policy/` from `standards@main` next to zizmor, and some repositories also run it in a step of their own. Full routing, `.github/runner-policy.json`, exception, and grant contracts live in [`components/runner-policy/README.md`](../components/runner-policy/README.md). Verify repo visibility triggers in [`REVIEW-CREDENTIAL.md`](REVIEW-CREDENTIAL.md#review-triggers).
+- **Runner policy:** Not synced. `run-checks.yml@main` runs `components/runner-policy/` from `standards@main` next to zizmor, and some repositories also run it in a step of their own. The contracts of the shared workflows live in [`components/runner-policy/README.md`](../components/runner-policy/README.md). Verify repo visibility triggers in [`REVIEW-CREDENTIAL.md`](REVIEW-CREDENTIAL.md#review-triggers).
 - **Go analysis:** `go-analysis` materializes `.golangci.yml` byte-exact; workflow execution and tool pins live in `ci-workflows`.
 
 ## managed-files-guard

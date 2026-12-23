@@ -10,7 +10,7 @@ the reusable reads from this repository's `main`
 `docs/conventions/source-control.yaml` names `melodic-software/standards` as its
 `standards_repository`.
 
-Two files, one per `runner-policy` inventory, rendered from one unified
+Two files, one per repository visibility, rendered from one unified
 parameterized template in
 [`distribution/render-workflow-callers.mjs`](../../distribution/render-workflow-callers.mjs)
 so they stay identical except for
@@ -24,7 +24,7 @@ and their headers:
 | `dependabot-automerge-fleet-caller` | `dependabot-automerge-fleet.yml` | `.github/workflows/pr-automerge-dependabot.yml` | `PRIVATE_CI_CONTROL_RUNNER` |
 
 The fleet caller reads the
-[private runner variables](../runner-policy/README.md#naming-the-managed-fleet-label-directly).
+private runner variables (`PRIVATE_CI_*`).
 
 Neither requires another component: the policy (`fastTrack.own`,
 `autoMerge.ecosystems`, `autoMerge.reviewOnly`) comes from standards, never from
@@ -66,9 +66,8 @@ Per [component lifecycle](../../docs/component-lifecycle.md#admission-evidence):
   stays in `ci-workflows` via `@main`; policy data stays in
   `dependabot-policy`.
 - **Alternatives and overlap**: hand-maintained callers drifted across 9
-  variants; a single caller across both visibilities is blocked because one
-  `with.runner` value cannot satisfy both public hosted-only and private
-  fleet-enrolled `runner-policy` rules. No other component owns
+  variants; two callers remain only until the shared workflow's own runner role
+  replaces their `with.runner` values. No other component owns
   `.github/workflows/pr-automerge-dependabot*.yml`.
 - **Operational fit**: all 14 targets already execute this exact reusable
   workflow on every pull request under the same permissions (`contents: write`,
@@ -88,6 +87,6 @@ Per [component lifecycle](../../docs/component-lifecycle.md#admission-evidence):
   changes land in one PR here and fan out via `standards-sync`.
 - **Verification**: `dependabot-automerge.test.sh` checks parsed YAML shape,
   sibling parity, manifest wiring, the absence of any `requires` edge, and
-  materialization + `actionlint`; `runner-policy.test.mjs` proves hosted and
-  fleet callers audit clean on every managing target and fail on the opposite
-  visibility/enrollment.
+  materialization + `actionlint`; `runner-policy-distribution-callers.test.mjs`
+  proves both callers keep the contract and go only to targets of their own
+  visibility.

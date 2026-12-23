@@ -4,10 +4,19 @@ Organization-wide conventions for authoring GitHub Actions workflows that toolin
 
 ## Runner selection
 
-Look up live vCPU/RAM/OS specs, `ubuntu-slim`, `*-arm`, and retiring labels dynamically in the [GitHub-hosted runners reference](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) instead of copying runner tables into repository docs:
+A job names a role, never a machine. The text is the same in public and private repositories:
 
-- **Public repositories:** Use `ubuntu-slim` for `<=15m` control-plane, gate, API, or Pages-deploy jobs; `ubuntu-24.04-arm` for ARM64-clean CPU-bound Linux jobs; `ubuntu-24.04` for x64-only Docker, Chrome, or CodeQL jobs; and `windows-2025` or `macos-26` only for OS-specific checks.
-- **Non-public (`private` and `internal`) repositories:** Name the [`runner-policy` expression](https://github.com/melodic-software/standards/blob/main/components/runner-policy/README.md#naming-the-managed-fleet-label-directly) for the job class. An organization variable then selects GitHub-hosted runners, and without it the job runs on the managed self-hosted fleet (`melodic-ubuntu-24.04-x64`). Reviewed hosted exceptions ([`runner-policy` README](https://github.com/melodic-software/standards/blob/main/components/runner-policy/README.md)) use `ubuntu-slim`, `ubuntu-24.04`, or `ubuntu-24.04-arm`, and never `macos-*`.
+```yaml
+runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
+timeout-minutes: 5
+```
+
+- **Pick the role by the work:** `LIGHT`, `BUILD`, `AGENT`, `HOSTED_LIGHT` or `HOSTED_BUILD`. The [role table](https://github.com/melodic-software/ci-workflows/blob/main/docs/automation-policy.md#4-kill-switches-runners-and-secrets) says what each one may do. A job that holds a credential uses a `HOSTED_` role.
+- **The machine behind a role** is one organization variable per role, set in `melodic-software/github-iac`. Only private repositories can read it. Public repositories and pull requests from forks use the fallback, which is free for public repositories.
+- **Callers of a shared workflow pass no runner.** Each job in the shared workflow already names its role. Only `run-checks.yml` takes an optional `runner-role`, because its size depends on the repository.
+- **Platform checks** in public repositories may name `ubuntu-24.04-arm`, `windows-2025` or `macos-26`. Private repositories may not.
+
+`check-runner-roles` enforces this in every repository's Core Checks. For machine sizes and retiring labels, see the [GitHub-hosted runners reference](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
 
 ## Workflow dependency lockfile (`.github/workflows/actions.lock`)
 
@@ -17,7 +26,7 @@ Use GitHub's native workflow dependency lockfile (`.github/workflows/actions.loc
 - **Verify lockfile freshness in CI.** Fully onboarded repositories verify the lockfile with `gh actions-lock --verify`; partially onboarded repositories pass `gh actions-lock --verify --no-onboard`.
 - **Respect the lockfile's scope boundary.** `actions.lock` pins step-level `uses:` references (including transitive composite actions), not cross-repository reusable workflow calls (`jobs.<job_id>.uses`). Onboarding a workflow calling first-party step-level composite actions at `@main` freezes those step refs in `actions.lock`. The standards sync (`melodic-software/ci-workflows/.github/workflows/sync-standards.yml`) advances that entry to the current `ci-workflows` `main` in each target repository's sync pull request.
 - **Known `gh actions-lock` caveats.** `gh actions-lock` ignores `.github/dependabot.yml` `cooldown.exclude` filters and emits `local-action` warnings for runtime-staged checkout paths such as `./.base/*`.
-- **Private-repository credential actions.** On private repositories enrolled in local fleet routing and onboarded to `.github/workflows/actions.lock`, a non-SHA `credentialActions` grant in `.github/runner-policy.json` requires a matching full-SHA entry in `.github/workflows/actions.lock` ([`runner-policy` README](https://github.com/melodic-software/standards/blob/main/components/runner-policy/README.md#naming-the-managed-fleet-label-directly)). Dependabot updates `.github/workflows/actions.lock` natively without churning `.github/runner-policy.json`.
+- **A credential action belongs in a `HOSTED_` job.** The lockfile pins its commit; [Runner selection](#runner-selection) decides where it runs. No repository file grants an exception.
 
 ## Same-repository references (`uses: $/...`)
 
@@ -47,7 +56,8 @@ These components own the enforceable rules for workflows; cite them rather than 
 
 | Concern | Owner |
 | --- | --- |
-| Runner labels, reusable workflow contracts, `localRoutingGrants`, `actions.lock` credential-action binding, and `pin-provenance-drift` | [`components/runner-policy/README.md`](https://github.com/melodic-software/standards/blob/main/components/runner-policy/README.md) |
+| The runner role of every job (`check-runner-roles`) | [`ci-workflows` automation policy](https://github.com/melodic-software/ci-workflows/blob/main/docs/automation-policy.md#4-kill-switches-runners-and-secrets) |
+| Reusable workflow contracts and `pin-provenance-drift` | [`components/runner-policy/README.md`](https://github.com/melodic-software/standards/blob/main/components/runner-policy/README.md) |
 | Workflow security audit (`unpinned-uses`, `dependabot-cooldown`, `actions.lock` and `parallel:` awareness) | [`components/zizmor/README.md`](https://github.com/melodic-software/standards/blob/main/components/zizmor/README.md) |
 | Workflow YAML formatting (`google/yamlfmt` via `check-yaml-format` / `.yamlfmt.yaml`) | [`components/yamlfmt/.yamlfmt.yaml`](https://github.com/melodic-software/standards/blob/main/components/yamlfmt/.yamlfmt.yaml) |
 | Workflow syntax and fleet runner-label lint (`kjanat/actionlint` supporting `$/` and `parallel:`) | [`components/actionlint/README.md`](https://github.com/melodic-software/standards/blob/main/components/actionlint/README.md) |

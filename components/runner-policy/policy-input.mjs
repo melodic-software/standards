@@ -56,6 +56,14 @@ export function validateAgainstSchema(value, validator, location) {
   throw new ConfigurationError(`${errorLocation} ${error.message}`);
 }
 
+export async function readJson(filePath, location) {
+  const value = await readOptionalJson(filePath, location);
+  if (value === undefined) {
+    throw new ConfigurationError(`${location} could not be read at ${filePath}: no such file`);
+  }
+  return value;
+}
+
 export async function readOptionalJson(filePath, location) {
   let source;
   try {

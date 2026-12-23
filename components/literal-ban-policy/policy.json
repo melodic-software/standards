@@ -143,8 +143,8 @@
       "flags": "",
       "pathGlobs": [".github/workflows/*.yml", ".github/workflows/*.yaml"],
       "message": "Floating `*-latest` runner label used.",
-      "fixGuidance": "Pin an explicit versioned runner label (`ubuntu-24.04`, `windows-2025`, `macos-26`) per components/runner-policy/README.md.",
-      "sourceStandard": "components/runner-policy/README.md"
+      "fixGuidance": "Name a runner role, or a versioned label for a platform check, per standards/engineering/github-actions-workflows.md.",
+      "sourceStandard": "standards/engineering/github-actions-workflows.md"
     },
     {
       "id": "internal-version-qualifier",
