@@ -211,3 +211,33 @@ test("validatePolicy rejects malformed excludeGlobs entries", () => {
     /invalid rule entry/,
   );
 });
+
+test("model-version flags a model name with a version, but not a link, an alias, a percentage, or an excluded path", async () => {
+  const policyPath = path.join(import.meta.dirname, "model-version.json");
+  const policy = validatePolicy(JSON.parse(await readFile(policyPath, "utf8")));
+  const root = await mkdtemp(path.join(tmpdir(), "literal-ban-model-"));
+  try {
+    await mkdir(path.join(root, "docs", "adr"), { recursive: true });
+    await writeFile(
+      path.join(root, "docs", "page.md"),
+      `Use Opus 10 here.
+"model": "claude-sonnet-10-1"
+haiku10 is small.
+[The guide](https://example.com/prompting-claude-opus-10) owns this.
+Use opus for review, and best for security.
+Sonnet 50% of the time.
+Opus 10 beats [this page](https://example.com/opus-10).
+`,
+    );
+    for (const rel of ["CHANGELOG.md", "docs/adr/0001-models.md", "models.test.mjs"]) {
+      await writeFile(path.join(root, rel), "Opus 10\n");
+    }
+    const { findings } = await scanRepository({ root, policy, useGit: false });
+    assert.deepEqual(
+      findings.map((item) => `${item.file}:${item.line}:${item.rule}`),
+      [1, 2, 3, 7].map((line) => `docs/page.md:${line}:model-version`),
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

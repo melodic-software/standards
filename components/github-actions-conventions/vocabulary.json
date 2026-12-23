@@ -141,11 +141,6 @@
       { "name": "monitor-signals", "status": "in-use" },
       { "name": "reconcile-lost-runs", "status": "in-use" },
       { "name": "reconcile-pr-creation-policy", "status": "in-use" },
-      {
-        "name": "refresh-model-catalog",
-        "status": "in-use",
-        "purpose": "Validate components/model-routing/catalog.json integrity, switch linkage, and readiness summary on a schedule."
-      },
       { "name": "repin-account-rotation", "status": "in-use" },
       { "name": "run-mutation-dotnet", "status": "in-use" },
       { "name": "run-review-evals", "status": "in-use" },
@@ -470,12 +465,6 @@
   "partitionNamingLevel": "error",
   "jobNameExceptions": [],
   "exemptions": [
-    {
-      "path": ".github/workflows/refresh-model-catalog.yml",
-      "repository": "melodic-software/standards",
-      "rules": ["workflow-filename"],
-      "reason": "Scheduled catalog freshness validation workflow kept as direct workflow-filename exemption in standards."
-    },
     {
       "path": ".github/workflows/measure-skill-edit.yml",
       "repository": "melodic-software/claude-code-plugins",

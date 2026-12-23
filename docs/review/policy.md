@@ -1,6 +1,6 @@
 # Review policy
 
-Repository-specific review policy for `melodic-software/standards` (the normative organization SSOT for repository-quality policy, synced workflow callers, model-routing catalogs, Dependabot tiers, trusted-actor lists, and runner policy). Inherits the organization four-axis baseline and owner stop contract in [`standards/review/policy-defaults.md`](../../standards/review/policy-defaults.md).
+Repository-specific review policy for `melodic-software/standards` (the normative organization SSOT for repository-quality policy, synced workflow callers, model levels, Dependabot tiers, trusted-actor lists, and runner policy). Inherits the organization four-axis baseline and owner stop contract in [`standards/review/policy-defaults.md`](../../standards/review/policy-defaults.md).
 
 ## Risk
 
@@ -15,7 +15,7 @@ Repository-specific review policy for `melodic-software/standards` (the normativ
 
 ## Decisions
 
-- Escalate changes to org-wide autonomy boundaries, the owner stop contract, model-routing tier/provider policy, canary vs `@stable` channel assignments, or new mandatory org-wide sync components.
+- Escalate changes to org-wide autonomy boundaries, the owner stop contract, the model that a level stands for, canary vs `@stable` channel assignments, or new mandatory org-wide sync components.
 - Routine fixture additions, contract-test hardening, documentation fixes, and synced-caller updates aligned with an approved plan proceed autonomously.
 
 ## Break-glass
