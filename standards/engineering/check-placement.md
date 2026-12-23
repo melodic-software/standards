@@ -33,8 +33,8 @@ cover, what it costs, and what its output does to the person or agent reading it
    commit with a missing tool fails with the install command. `SKIP_PLUGIN_GIT_HOOKS` is the one
    environment variable that skips formatter and lint entries installed by a Claude Code plugin
    ([named bypass](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/check-placement/adopting-git-hooks.md#named-bypass-without---no-verify)).
-   It never skips the guardrails content scans, agents are blocked from setting it, and the lefthook
-   remotes do not read it.
+   It never skips the guardrails content scans, agents are blocked from setting it, and the jobs
+   of the standards lefthook remotes do not read it.
 
 ## Implementation
 
