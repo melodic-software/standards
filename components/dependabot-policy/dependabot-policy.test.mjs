@@ -209,12 +209,6 @@ test("a cooldown include restricts the soak and is flagged", async () => {
   assert.deepEqual(rules(await auditRepository({ root })), ["npm:/:cooldown-soak-bypassed"]);
 });
 
-test("a fast-track cooldown exclude passes for its ecosystem", async () => {
-  const entry = withCooldown('      exclude:\n        - "@anthropic-ai/claude-code"\n');
-  const root = await repository({ dependabotYaml: dependabot(entry) });
-  assert.deepEqual(await auditRepository({ root }), []);
-});
-
 test("a cooldown exclude outside the ecosystem fast track is flagged", async () => {
   const entry = withCooldown('      exclude:\n        - "lodash"\n');
   const root = await repository({ dependabotYaml: dependabot(entry) });
@@ -632,7 +626,6 @@ function updateClasses() {
     fastTrack: {
       reviewed: "2026-11-11",
       basis: "test",
-      npm: ["@anthropic-ai/claude-code"],
       "github-actions": ["anthropics/*"],
       own: ["melodic-software/*"],
     },
@@ -713,7 +706,6 @@ test("the shipped policy records v3 trustTiers, expanded ecosystems, and updated
   assert.equal(policy.schemaVersion, 3);
   assert.deepEqual(policy.cooldownDays, { own: 0, patch: 3, minor: 3, major: 7 });
   assert.equal(policy.cooldownMinimumDays, 3, "the analyzer floor stays the patch class");
-  assert.deepEqual(policy.fastTrack.npm, ["@anthropic-ai/claude-code"]);
   assert.deepEqual(policy.fastTrack["github-actions"], ["anthropics/*"]);
   assert.deepEqual(policy.fastTrack.own, ["melodic-software/*"]);
   assert.deepEqual(Object.keys(policy.trustTiers), ["own", "platform", "ecosystem", "community"]);
@@ -936,7 +928,6 @@ test("a malformed cooldown class or fast-track block fails closed", async () => 
     ["negative own days", (policy) => (policy.cooldownDays.own = -1)],
     ["zero major days", (policy) => (policy.cooldownDays.major = 0)],
     ["unknown class", (policy) => (policy.cooldownDays.prerelease = 3)],
-    ["npm name with a space", (policy) => (policy.fastTrack.npm = ["bad name"])],
     [
       "action that is not a publisher glob",
       (policy) => (policy.fastTrack["github-actions"] = ["anthropics/claude-code-action"]),

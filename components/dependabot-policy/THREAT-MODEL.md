@@ -95,10 +95,6 @@ are trusted only at their reviewed Git revision.
   `docker`) that outlasts its tier's cooldown, passes `CI Status`, and is not in
   `autoMerge.reviewOnly` merges with no AI review, and its install script runs
   wherever CI installs it.
-- Accepted risk: `@anthropic-ai/claude-code` in `claude-code-plugins` is not in
-  `autoMerge.reviewOnly`; its non-major updates merge with no review, and its
-  install script runs in the `pr-run-plugin-evals` job that holds the lane's
-  OAuth token.
 - Accepted risk: every `fastTrack` entry and zero-cooldown `trustTiers`
   (`own`, `platform`) pattern takes no cooldown when excluded in
   `dependabot.yml`. A compromised release that passes `CI Status` merges with no
