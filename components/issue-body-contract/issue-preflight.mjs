@@ -6,8 +6,6 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
-import { stripRenderedHtmlComments } from "../pr-convention-policy/pr-convention-policy.mjs";
-
 export const DEFAULT_CONTRACT_PATH = path.join(import.meta.dirname, "contract.json");
 
 const HELP_TEXT = `Usage: issue-preflight.mjs --type <type> [--title <title>] [--body <body> | --body-file <path> | --stdin] [--contract <path>] [--json]
@@ -53,22 +51,133 @@ export function loadIssueContract(contractPath = DEFAULT_CONTRACT_PATH) {
   return parsed;
 }
 
-function extractIssueSection(renderedBody, heading, headingLevels = [2, 3]) {
+function hasClosingTickRun(lines, startLine, startColumn, ticks) {
+  for (let lineIndex = startLine; lineIndex < lines.length; lineIndex += 1) {
+    const candidate = lines[lineIndex];
+    if (lineIndex > startLine && candidate.trim() === "") return false;
+    const slice = lineIndex === startLine ? candidate.slice(startColumn) : candidate;
+    const runs = slice.match(/`+/gu) ?? [];
+    if (runs.some((run) => run.length === ticks)) return true;
+  }
+  return false;
+}
+
+function matchFenceOpen(line) {
+  const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/u.exec(line);
+  if (marker === null) return null;
+  if (marker[1][0] === "`" && marker[2].includes("`")) return null;
+  return { char: marker[1][0], length: marker[1].length };
+}
+
+function isFenceClose(line, fence) {
+  const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/u.exec(line);
+  return (
+    marker !== null &&
+    marker[1][0] === fence.char &&
+    marker[1].length >= fence.length &&
+    /^\s*$/u.test(marker[2])
+  );
+}
+
+function consumeTickRun(line, index, lines, lineIndex, state) {
+  let end = index + 1;
+  while (line[end] === "`") end += 1;
+  const ticks = end - index;
+  if (state.inlineTicks === null && hasClosingTickRun(lines, lineIndex, end, ticks)) {
+    state.inlineTicks = ticks;
+  } else if (state.inlineTicks === ticks) {
+    state.inlineTicks = null;
+  }
+  return { chunk: line.slice(index, end), nextIndex: end };
+}
+
+function stripCommentsFromLine(line, lines, lineIndex, state) {
+  let rendered = "";
+  let index = 0;
+  while (index < line.length) {
+    if (state.commentOpen) {
+      const close = line.indexOf("-->", index);
+      if (close === -1) return rendered;
+      state.commentOpen = false;
+      index = close + 3;
+      continue;
+    }
+    if (line[index] === "`") {
+      const consumed = consumeTickRun(line, index, lines, lineIndex, state);
+      rendered += consumed.chunk;
+      index = consumed.nextIndex;
+      continue;
+    }
+    if (state.inlineTicks === null && line.startsWith("<!--", index)) {
+      state.commentOpen = true;
+      index += 4;
+      continue;
+    }
+    rendered += line[index];
+    index += 1;
+  }
+  return rendered;
+}
+
+function parseIssueLines(text) {
+  const lines = text.split(/\r?\n/u);
+  const parsed = [];
+  const state = { commentOpen: false, fence: null, inlineTicks: null };
+
+  for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
+    const line = lines[lineIndex];
+    if (state.fence !== null) {
+      parsed.push({ text: line, inFence: true });
+      if (isFenceClose(line, state.fence)) state.fence = null;
+      continue;
+    }
+    if (!state.commentOpen && state.inlineTicks === null) {
+      const opened = matchFenceOpen(line);
+      if (opened !== null) {
+        state.fence = opened;
+        parsed.push({ text: line, inFence: true });
+        continue;
+      }
+      if (/^(?: {4}|\t)/u.test(line)) {
+        parsed.push({ text: line, inFence: false });
+        continue;
+      }
+    }
+    parsed.push({
+      text: stripCommentsFromLine(line, lines, lineIndex, state),
+      inFence: false,
+    });
+  }
+
+  return parsed;
+}
+
+function extractIssueSection(parsedLines, heading, headingLevels = [2, 3]) {
   const levels = new Set(headingLevels);
-  const lines = renderedBody.split(/\r?\n/u);
   const target = heading.trim().toLowerCase();
-  const start = lines.findIndex((line) => {
-    const match = /^(#{1,6})\s+(.+?)\s*#*\s*$/u.exec(line.trim());
-    return (
-      match !== null && levels.has(match[1].length) && match[2].trim().toLowerCase() === target
-    );
-  });
+  let start = -1;
+  let matchedDepth = 2;
+  for (let index = 0; index < parsedLines.length; index += 1) {
+    const entry = parsedLines[index];
+    if (entry.inFence) continue;
+    const match = /^ {0,3}(#{1,6})\s+(.+?)\s*#*\s*$/u.exec(entry.text);
+    if (match !== null && levels.has(match[1].length) && match[2].trim().toLowerCase() === target) {
+      start = index;
+      matchedDepth = match[1].length;
+      break;
+    }
+  }
   if (start === -1) return null;
-  const rest = lines.slice(start + 1);
-  const maxHeading = Math.max(...headingLevels, 2);
-  const boundaryRe = new RegExp(`^#{1,${String(maxHeading)}}\\s+\\S`, "u");
-  const end = rest.findIndex((line) => boundaryRe.test(line.trim()));
-  return (end === -1 ? rest : rest.slice(0, end)).join("\n").trim();
+  const rest = parsedLines.slice(start + 1);
+  const end = rest.findIndex((entry) => {
+    if (entry.inFence) return false;
+    const boundary = /^ {0,3}(#{1,6})\s+\S/u.exec(entry.text);
+    return boundary !== null && boundary[1].length <= matchedDepth;
+  });
+  return (end === -1 ? rest : rest.slice(0, end))
+    .map((entry) => entry.text)
+    .join("\n")
+    .trim();
 }
 
 function isBlankOrNoResponse(content, emptyAnswer = "_No response_") {
@@ -133,7 +242,7 @@ export function validateIssueBody({ type, title, body = "" }, contract) {
     });
   }
 
-  const rendered = stripRenderedHtmlComments(body ?? "");
+  const rendered = parseIssueLines(body ?? "");
   const headingLevels = Array.isArray(contract.headingLevels) ? contract.headingLevels : [2, 3];
   const emptyAnswer = contract.emptyAnswer ?? "_No response_";
   for (const field of typeSpec.fields ?? []) {

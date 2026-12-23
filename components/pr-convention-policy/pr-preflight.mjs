@@ -48,7 +48,13 @@ function escapeRegExp(value) {
 function buildClosingMatcher(keywords) {
   const alternatives = keywords.map((keyword) => {
     const lower = keyword.toLowerCase();
-    if (lower.endsWith("es")) return `${escapeRegExp(lower.slice(0, -2))}(?:e[sd]?|es)`;
+    if (lower.endsWith("es")) {
+      const stem = lower.slice(0, -2);
+      if (/(?:x|ch|sh|ss|zz)$/u.test(stem)) {
+        return `${escapeRegExp(stem)}(?:e[sd])?`;
+      }
+      return `${escapeRegExp(stem)}e[sd]?`;
+    }
     if (lower.endsWith("s")) return `${escapeRegExp(lower.slice(0, -1))}[sd]?`;
     return `${escapeRegExp(lower)}(?:e[sd]?|s)?`;
   });
