@@ -92,15 +92,19 @@ defaults, which flag every first-party `@main` ref.
 
 Each repository's `CI Status` audits its own pull requests. The scheduled
 [`maintenance-audit-fleet`](../../.github/workflows/maintenance-audit-fleet.yml)
-workflow also audits every non-archived `melodic-software` repository's default
-branch against this file, which catches a ref that merged without that check
-and re-runs the online-only audits (`impostor-commit`,
-`known-vulnerable-actions`, `ref-confusion`) on a pull request that merged
-while the GitHub API was out.
+workflow also runs three checks on every non-archived `melodic-software`
+repository's default branch: zizmor and action pins against this file, and
+`.github/dependabot.yml` against the
+[Dependabot policy](../dependabot-policy/README.md). This catches a ref that
+merged without that check and re-runs the online-only audits
+(`impostor-commit`, `known-vulnerable-actions`, `ref-confusion`) on a pull
+request that merged while the GitHub API was out.
 
 A scheduled run skips each repository that passed at its current head. A manual
-dispatch, a Sunday (UTC) run, and the first run after `.github/zizmor.yaml`,
-`sweep.sh` or the `ci-workflows` `merge-config.mjs` changes audit all of them.
+dispatch, a Sunday (UTC) run, and the first run after a file in
+`AUDIT_CONFIG_FILES` in
+[`audit-fleet.ts`](../../.github/capabilities/fleet-audit/audit-fleet.ts) or the
+`ci-workflows` `merge-config.mjs` changes audit all of them.
 The selected repositories run in at most two public and two private `Audit`
 batches; a private batch clones with an App token scoped to its own
 repositories. Each clone has depth 1 with only the root files and `.github`.
@@ -121,14 +125,15 @@ per ref. Composite actions outside `.github` and the repository root are not
 read. Private repositories outside the standards-sync App installation are
 visible to neither token. `sweep.test.sh` covers the script.
 
-When either check reports a finding for a repository, the `File Issues` job runs
+When any check reports a finding for a repository, the `File Issues` job runs
 [`file-issues.sh`](file-issues.sh) to open
 one issue in that repository, or reopen and update the one it opened before
 (found by its leading hidden body marker), linking the failing job. Its App
 token holds `issues: write` on the flagged repositories only. A clone, token,
-or tool error (`zizmor` or `sweep.sh` fails without reporting a finding) fails
-the run without an issue, and a flagged repository outside the App installation
-gets an error line instead.
+or tool error (`zizmor` or `sweep.sh` fails without reporting a finding, or the
+Dependabot analyzer also fails on `standards` itself) fails the run without an
+issue, and a flagged repository outside the App installation gets an error line
+instead.
 
 ## Verification
 

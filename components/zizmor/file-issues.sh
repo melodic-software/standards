@@ -3,8 +3,9 @@ set -euo pipefail
 
 : "${FLAGGED:?FLAGGED JSON array is required}"
 
-title='Daily zizmor sweep fails on the default branch'
+title='Daily fleet audit fails on the default branch'
 marker='<!-- melodic-software/standards maintenance-audit-action-pins -->'
+docs='https://github.com/melodic-software/standards/blob/main/components'
 
 render_issue_body() {
   local repository="${1:?repository is required}"
@@ -15,18 +16,28 @@ ${marker}
 
 ## Steps to reproduce
 
-1. Run the daily [zizmor sweep](https://github.com/melodic-software/standards/blob/main/components/zizmor/README.md#fleet-sweep) against the default branch of \`${repository}\`.
-2. Inspect the failing job log at ${url}.
+1. Run the daily [fleet audit](${docs}/zizmor/README.md#fleet-sweep) against the default branch of \`${repository}\`.
+2. Open the failing job log at ${url} and expand the group \`Audit ${repository#*/}\`. Each finding is an error line there.
 
 ## Expected behavior
 
-The default branch of \`${repository}\` passes the fleet zizmor and action-pin checks with zero findings.
+The default branch of \`${repository}\` passes all three checks with zero findings:
+
+- **Audit with zizmor**: the workflows and actions pass [zizmor](${docs}/zizmor/README.md).
+- **Check action pins**: every \`uses:\` ref is pinned as the \`unpinned-uses\` rule of the [same policy](${docs}/zizmor/README.md) requires.
+- **Check Dependabot policy**: \`.github/dependabot.yml\` meets the [Dependabot policy](${docs}/dependabot-policy/README.md).
 
 ## Actual behavior
 
-The daily [zizmor sweep](https://github.com/melodic-software/standards/blob/main/components/zizmor/README.md#fleet-sweep) failed on the default branch at: ${failed}.
+The daily fleet audit failed on the default branch at: ${failed}.
 
 Latest failing job: ${url}
+
+## Fix
+
+Correct every finding of the checks named above in \`${repository}\` and merge the change to the default branch. For a Dependabot finding, the log also prints the command that shows it in full. Close this issue once the next daily audit passes; the audit does not close it.
+
+Not a fix: a \`# zizmor: ignore\` comment, deleting \`.github/dependabot.yml\` or one of its \`updates\` entries, a Dependabot exception whose reason is not true, or closing this issue while a check still fails, because the next audit reopens it.
 
 ## Severity
 
@@ -34,7 +45,7 @@ medium
 
 ## Severity justification
 
-Default-branch workflow audit findings leave workflow security or action-pinning policy regressions unaddressed until remediated.
+Until they are fixed, findings on the default branch leave a gap in workflow security, action pinning or dependency updates.
 EOF
 }
 
@@ -57,7 +68,7 @@ file_issue() {
   if [[ "$state" == closed ]]; then
     gh issue reopen "$number" -R "$repository" || return
   fi
-  gh issue edit "$number" -R "$repository" --body "$body" || return
+  gh issue edit "$number" -R "$repository" --title "$title" --body "$body" || return
   echo "Updated $repository#$number"
 }
 
