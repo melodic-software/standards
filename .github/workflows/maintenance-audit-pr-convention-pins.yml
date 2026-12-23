@@ -10,6 +10,9 @@ on:
       - "!components/pr-convention-policy/**/*.md"
       - "!components/pr-convention-policy/**/*.test.mjs"
       - "!components/pr-convention-policy/fixtures/**"
+      - components/runner-policy/package-lock.json
+      - components/runner-policy/package.json
+      - components/runner-policy/policy-input.mjs
   workflow_dispatch:
   schedule:
     - cron: "29 7 * * 3"
@@ -46,10 +49,14 @@ jobs:
         with:
           node-version-file: .node-version
           cache: npm
-          cache-dependency-path: components/pr-convention-policy/package-lock.json
+          cache-dependency-path: |
+            components/pr-convention-policy/package-lock.json
+            components/runner-policy/package-lock.json
 
       - name: Install pr-convention-policy dependencies
-        run: npm ci --prefix components/pr-convention-policy --ignore-scripts
+        run: |
+          npm ci --prefix components/pr-convention-policy --ignore-scripts
+          npm ci --prefix components/runner-policy --ignore-scripts
 
       - name: Ensure gawk for the sandboxed analyzer run
         run: node .github/capabilities/ci-tools/install-tool.ts gawk
