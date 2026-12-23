@@ -30,7 +30,7 @@ run_job() {
   local job="$1"
   shift
   git -C "$consumer" add -A
-  out="$(cd "$consumer" && CLAUDECODE=1 sh "$remote/.lefthook/pre-commit/${job%-extensionless}.sh" "$@" 2>&1)"
+  out="$(cd "$consumer" && env -u GITHUB_ACTIONS CLAUDECODE=1 sh "$remote/.lefthook/pre-commit/${job%-extensionless}.sh" "$@" 2>&1)"
   rc=$?
 }
 
