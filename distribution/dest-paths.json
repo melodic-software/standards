@@ -104,6 +104,7 @@
       ".github/scripts/lib/fixtures/standards/components/trusted-actors/trusted-actors.json",
       ".github/standards/biome/biome-complexity.json",
       ".github/standards/biome/biome.json",
+      ".github/standards/tsconfig/tsconfig.json",
       ".github/workflows/maintenance-check-links-online.yml",
       ".github/workflows/maintenance-scan-codeql.yml",
       ".github/workflows/on-pull-request-review.yml",

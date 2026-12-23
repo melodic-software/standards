@@ -18,18 +18,23 @@ cover, what it costs, and what its output does to the person or agent reading it
 4. **Choose the git hook by measured duration.** Measure each check; never guess. A check that fits
    the commit budget runs at `pre-commit`; a slower one at `pre-push`; one too slow for that runs in
    CI only. The budgets and measured durations live with the implementation, below.
-5. **Block on what the change touched.** A local hook blocks only on findings in changed lines, so
-   an old finding never stops an unrelated commit.
+5. **Block on what the change touched.** A check that can judge lines blocks only on findings in
+   changed lines, so an old finding never stops an unrelated commit. A linter that can only judge
+   whole files judges each staged file.
 6. **Run each report-only check in one local place.** Formatters are the exception: they may
-   rewrite in the session and are checked again at `pre-commit`. Whether a git hook may rewrite and
-   re-stage is the hook manager's contract; the org's
+   rewrite in the session and run again at `pre-commit`. In a git hook, only a format job rewrites
+   and re-stages files. The lint, comment-lint, security and guardrails jobs of the org's
    [lefthook SRP remotes](https://github.com/melodic-software/standards/blob/main/components/lefthook/README.md)
-   is check-only.
+   only check.
 7. **CI never trusts a local pass.** A hook can be missing, skipped or stale on any machine, so CI
    re-runs every check on the change, and a scheduled full-tree run catches what change scoping
    misses.
 8. **A skipped check says so.** A local skip names the check on stderr and relies on CI; an agent
-   commit with a missing tool fails with the install command.
+   commit with a missing tool fails with the install command. `SKIP_PLUGIN_GIT_HOOKS` is the one
+   environment variable that skips formatter and lint entries installed by a Claude Code plugin
+   ([named bypass](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/check-placement/adopting-git-hooks.md#named-bypass-without---no-verify)).
+   It never skips the guardrails content scans, agents are blocked from setting it, and the jobs
+   of the standards lefthook remotes do not read it.
 
 ## Implementation
 
