@@ -2,8 +2,8 @@ import { stripYamlCommentsFromLines } from "./if-format-packing.mjs";
 import { removeComments } from "./suppression-scanner.mjs";
 import { readScalar } from "./workflow-scanners.mjs";
 
-const ENTRY_RE = /^((?:\s|-\s)*)(["']?)([\w.-]+)\2\s*:(?:\s+(.*))?$/u;
-const LIST_ITEM_RE = /^(\s*)-\s+(.*)$/u;
+const ENTRY_RE = /^((?:\s|-\s)*)(["']?)([\w.-]+)\2\s*:(?:\s+((?:\S.*)?))?$/u;
+const LIST_ITEM_RE = /^(\s*)-\s+((?:\S.*)?)$/u;
 const NESTED_ENTRY_RE = /^(?:-\s+)*(["']?)[\w.-]+\1\s*:(?:\s|$)/u;
 const BLOCK_SCALAR_RE = /^(?:[&!]\S*\s+)*[|>]/u;
 const FILE_CHOICE_INPUT_RE = /^(?:paths?|filters?|sparse-checkout|.*(?:exclude|ignore).*)$/iu;
