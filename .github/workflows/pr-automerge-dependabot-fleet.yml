@@ -42,18 +42,7 @@ jobs:
         id: select
         env:
           INPUT_REPOSITORIES: ${{ inputs.repositories }}
-        run: |
-          set -euo pipefail
-          repositories="$INPUT_REPOSITORIES"
-          if [[ -z "$repositories" ]]; then
-            repositories="$(jq -er '
-              [.targets | to_entries[]
-                | select(any(.value[]; test("^\\.github/workflows/pr-automerge-dependabot(-hosted)?\\.yml$")))
-                | .key]
-              | select(length > 0) | join(",")
-            ' distribution/dest-paths.json)"
-          fi
-          printf 'repositories=%s\n' "$repositories" >>"$GITHUB_OUTPUT"
+        run: bash distribution/select-dependabot-fleet.sh
 
   pr-automerge-dependabot-fleet:
     name: PR Automerge Dependabot Fleet
