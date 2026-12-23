@@ -69,7 +69,7 @@ pre-commit:
       glob:
         - "*.{sh,bash}"
         - "**/*.{sh,bash}"
-      fail_text: "ShellCheck findings. Fix them, or annotate a justified exception with a shellcheck directive."
+      fail_text: "ShellCheck findings. Fix the code at each file:line above. If the script runs under sh or dash, first add '# shellcheck shell=sh' below its shebang, and keep [ ]: sh has no [[ ]]. Not a fix: a disable directive."
     - name: standards-lint-shell-extensionless
       tags:
         - lint
@@ -81,7 +81,7 @@ pre-commit:
       exclude:
         - "*.*"
         - "**/*.*"
-      fail_text: "ShellCheck findings. Fix them, or annotate a justified exception with a shellcheck directive."
+      fail_text: "ShellCheck findings. Fix the code at each file:line above. If the script runs under sh or dash, first add '# shellcheck shell=sh' below its shebang, and keep [ ]: sh has no [[ ]]. Not a fix: a disable directive."
     - name: standards-lint-js
       tags:
         - lint

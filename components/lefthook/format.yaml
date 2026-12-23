@@ -13,7 +13,7 @@ pre-commit:
         - "*.{sh,bash}"
         - "**/*.{sh,bash}"
       stage_fixed: true
-      fail_text: "Shell formatting failed. Check shfmt output above."
+      fail_text: "shfmt could not format the file. Fix the error above, then stage the file and commit again. Not a fix: excluding the file or turning the formatter off."
     - name: standards-format-shell-extensionless
       tags:
         - format
@@ -26,7 +26,7 @@ pre-commit:
         - "*.*"
         - "**/*.*"
       stage_fixed: true
-      fail_text: "Shell formatting failed. Check shfmt output above."
+      fail_text: "shfmt could not format the file. Fix the error above, then stage the file and commit again. Not a fix: excluding the file or turning the formatter off."
     - name: standards-format-go
       tags:
         - format
