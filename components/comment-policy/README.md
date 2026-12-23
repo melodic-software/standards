@@ -1,10 +1,8 @@
 # Comment policy
 
 The org comment policy, as one file:
-[`comment-policy.org.yaml`](comment-policy.org.yaml). The `comment-policy`
-component in [`distribution/sync-manifest.yml`](../../distribution/sync-manifest.yml)
-materializes it to `docs/conventions/comment-policy.org.yaml` in the sync
-targets that manage it. It holds what every repository shares: `comment_posture: necessary`,
+[`comment-policy.org.yaml`](comment-policy.org.yaml). No other repository holds a copy.
+It holds what every repository shares: `comment_posture: necessary`,
 `comment_lint: block`, the [doc-comment rule](#doc-comments), and the `comment_lint_allow` patterns for markers that
 more than one repository uses, each with its reader's link.
 
@@ -98,17 +96,14 @@ A `---` line that is a tool directive, such as `---@diagnostic`, still passes.
 ## Changing it
 
 Edit [`comment-policy.org.yaml`](comment-policy.org.yaml) and copy it byte for
-byte to this repository's `docs/conventions/comment-policy.org.yaml`; standards
-is the manifest source, not a sync target, so that copy is what its own lint
-reads. Every reason above an allow entry is at most 2 comment lines and ends in
+byte to this repository's `docs/conventions/comment-policy.org.yaml`, which its
+own lint reads. Every reason above an allow entry is at most 2 comment lines and ends in
 a link to the marker's reader or generator, the shape the lint accepts under
 `necessary`. [`comment-policy.test.sh`](comment-policy.test.sh) fails when the
 file holds a repository-specific key, a pattern misses its marker or matches an
 ordinary comment, a reason breaks that shape, or the copy differs.
 
 Rollback: change the value in the org file, the copy and the pins in
-[`comment-policy.test.sh`](comment-policy.test.sh). The next sync carries it to the
-synced copies, and repositories outside the sync read it from here. Neither removing
-the component from a target nor deleting the target's copy turns the policy off: a
-repository whose `source-control.yaml` names `melodic-software/standards` then reads the
-org file from this folder. Keep this folder while any repository names it.
+[`comment-policy.test.sh`](comment-policy.test.sh). CI reads the new value with its next run, a
+clone with its next Lefthook fetch. Keep this folder while the `source-control.yaml` of any
+repository names `melodic-software/standards`.
