@@ -40,7 +40,7 @@ Each file plays one of three roles toward a given fact:
 
 ## What stays inline versus what must be cited
 
-**Stays inline (it is the contract surface, not duplication):** public names the source defines, such as severity tier names, label slugs, action verbs, command names, type identifiers. Naming a contract token is not copying it. A model name is not such a token: name the [model level](https://github.com/melodic-software/standards/blob/main/docs/adr/0011-choose-models-by-level-and-store-no-version.md).
+**Stays inline (it is the contract surface, not duplication):** public names the source defines, such as severity tier names, label slugs, action verbs, command names, type identifiers. Naming a contract token is not copying it. A model name is not such a token: name the [model level](https://github.com/melodic-software/standards/blob/main/docs/adr/0011-choose-models-by-level-and-store-no-version.md), or the alias of its class, without a version, where the file accepts no level.
 
 **Must be cited, never recapped:** definitions, criteria, "when to use" descriptions, mapping tables, examples, threshold numbers, and exception clauses, meaning anything specific and subject to change. A one-line recap drifts when the source updates; the citation alone is sufficient.
 
