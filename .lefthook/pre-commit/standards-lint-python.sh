@@ -24,7 +24,9 @@ Ruff can repair each finding marked [*]: $fix_command <file>
 EOT
   cat >&2 <<'EOT'
 Too complex (C901): move one cohesive step into its own function. Too many arguments (PLR0913): group arguments that travel together into one type.
-For C901 and PLR0913, raising a limit, adding an exclusion or adding a noqa comment is not a fix.
+Too many branches (PLR0912): move a group of branches into its own function, or replace a chain of equal tests with a lookup table. Too deep nesting (PLR1702): return early, or move the inner block into its own function.
+For C901, PLR0912, PLR0913 and PLR1702, raising a limit, adding an exclusion or adding a noqa comment is not a fix.
+TODO without its issue (TD002, TD003): do the work now, or write the number of its issue in the brackets, such as TODO(#12). A name in the brackets, a web link or a noqa comment is not a fix.
 Subprocess call (S603): use a fixed command, or check outside input before the call. Ruff cannot see that check, so once the call is safe, on the reported line add "# noqa: S603  # false-positive: <why the command is safe>".
 Any other rule: change the code. Only where the rule is wrong about the reported line, add there "# noqa: <code>  # false-positive: <why>".
 A noqa comment without a true reason, or an exclusion, is not a fix.
