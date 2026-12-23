@@ -110,7 +110,7 @@ function resolveSeverity(mode) {
   return mode === "warn" ? "warning" : "error";
 }
 
-function readScalar({ lines, index, keyIndent, tail }) {
+export function readScalar({ lines, index, keyIndent, tail }) {
   const { blockLines, nextIndex } = collectBlockScalar(lines, index + 1, keyIndent);
   const body = blockLines.filter((line) => line !== "");
   if (BLOCK_SCALAR_INDICATOR_RE.test(tail)) return { valueLines: body, nextIndex };
