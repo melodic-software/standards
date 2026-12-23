@@ -37,6 +37,7 @@ const IGNORED_SEGMENTS = new Set([
   ".engineering-guidance",
   ".playwright-cli",
 ]);
+const MIXED_EXTENSION_CONTEXTS = [".github/ISSUE_TEMPLATE", ".github/workflows"];
 const LINKED_WORKTREES = ".claude/worktrees";
 
 async function collectYamlFiles(root, relativeDir, results) {
@@ -108,37 +109,6 @@ function isAcceptedYml(file, syncedPlatformSources) {
   );
 }
 
-function contextKeyFor(file) {
-  if (file.startsWith(".github/workflows/")) {
-    return ".github/workflows";
-  }
-  if (file.startsWith(".github/ISSUE_TEMPLATE/")) {
-    return ".github/ISSUE_TEMPLATE";
-  }
-  if (file === "action.yml" || file === "action.yaml") {
-    return "action-platform-root";
-  }
-  if (file.startsWith(".github/actions/")) {
-    const dir = path.posix.dirname(file);
-    return isPlatformYaml(file) ? `action-platform:${dir}` : dir;
-  }
-  if (file === ".github/dependabot.yml" || file === ".github/dependabot.yaml") {
-    return ".github-platform-root";
-  }
-  if (file.startsWith(".github/")) {
-    const dir = path.posix.dirname(file);
-    return dir === ".github" ? ".github-nonplatform-root" : dir;
-  }
-  if (file.startsWith("config/")) {
-    return "config";
-  }
-  if (file.startsWith("docs/conventions/")) {
-    return "docs/conventions";
-  }
-  const dir = path.posix.dirname(file);
-  return dir === "." ? "repo-root" : dir;
-}
-
 function crossRepoPrefix(usesText) {
   if (typeof usesText !== "string") {
     return undefined;
@@ -171,15 +141,15 @@ function boundaryFinding(file, message) {
   return { level: "error", rule: "yaml-platform-boundary", file, line: 1, message };
 }
 
-function extensionBoundaryFinding(file, ext) {
+function extensionBoundaryFinding(file) {
   const platform = isPlatformYaml(file);
-  if (platform && ext !== ".yml") {
+  if (platform && !file.endsWith(".yml")) {
     return boundaryFinding(
       file,
       `GitHub platform file \`${file}\` must use \`.yml\` (RFC 9512 clean platform boundary)`,
     );
   }
-  if (!platform && ext !== ".yaml") {
+  if (!platform && !file.endsWith(".yaml")) {
     return boundaryFinding(
       file,
       `non-platform YAML file \`${file}\` must use \`.yaml\` (RFC 9512 clean platform boundary)`,
@@ -188,24 +158,19 @@ function extensionBoundaryFinding(file, ext) {
   return undefined;
 }
 
-function collectMixedExtensionFindings(contextExtensions, existingFindings) {
+function collectMixedExtensionFindings(files, existingFindings) {
   const flaggedFiles = new Set(existingFindings.map((item) => item.file));
-  const mixed = [];
-  for (const [contextKey, seen] of contextExtensions.entries()) {
-    if (seen.yml.length === 0 || seen.yaml.length === 0) {
-      continue;
+  return MIXED_EXTENSION_CONTEXTS.flatMap((context) => {
+    const members = files.filter((file) => file.startsWith(`${context}/`));
+    if (!members.some((file) => file.endsWith(".yml") && isPlatformYaml(file))) {
+      return [];
     }
-    const flagged = isPlatformYaml(seen.yml[0]) ? seen.yaml : seen.yml;
-    for (const file of flagged) {
-      if (flaggedFiles.has(file)) {
-        continue;
-      }
-      mixed.push(
-        boundaryFinding(file, `context \`${contextKey}\` mixes \`.yml\` and \`.yaml\` extensions`),
+    return members
+      .filter((file) => file.endsWith(".yaml") && !flaggedFiles.has(file))
+      .map((file) =>
+        boundaryFinding(file, `context \`${context}\` mixes \`.yml\` and \`.yaml\` extensions`),
       );
-    }
-  }
-  return mixed;
+  });
 }
 
 export async function platformBoundaryFindings(root, isWaived) {
@@ -215,23 +180,10 @@ export async function platformBoundaryFindings(root, isWaived) {
     collectYamlFiles(root, "", files),
   ]);
   files.sort((left, right) => left.localeCompare(right));
-  const findings = [];
-  const contextExtensions = new Map();
-
-  for (const file of files) {
-    if (isWaived(file, "yaml-platform-boundary") || isAcceptedYml(file, syncedPlatformSources)) {
-      continue;
-    }
-    const ext = file.endsWith(".yml") ? ".yml" : ".yaml";
-    const finding = extensionBoundaryFinding(file, ext);
-    if (finding !== undefined) {
-      findings.push(finding);
-    }
-    const contextKey = contextKeyFor(file);
-    const seen = contextExtensions.get(contextKey) ?? { yml: [], yaml: [] };
-    seen[ext === ".yml" ? "yml" : "yaml"].push(file);
-    contextExtensions.set(contextKey, seen);
-  }
-
-  return [...findings, ...collectMixedExtensionFindings(contextExtensions, findings)];
+  const checkedFiles = files.filter(
+    (file) =>
+      !isWaived(file, "yaml-platform-boundary") && !isAcceptedYml(file, syncedPlatformSources),
+  );
+  const findings = checkedFiles.map(extensionBoundaryFinding).filter((item) => item !== undefined);
+  return [...findings, ...collectMixedExtensionFindings(checkedFiles, findings)];
 }
