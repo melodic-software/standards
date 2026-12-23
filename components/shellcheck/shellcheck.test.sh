@@ -21,5 +21,10 @@ rc=$?
 assert_exit 'bad fixture exits 1' 1 "$rc"
 assert_contains 'bad fixture reports a default finding' "$out" 'SC2086'
 assert_contains 'bad fixture reports an rcfile-enabled finding' "$out" 'SC2292'
+assert_contains 'bad fixture reports the variable that single quotes leave unused' "$out" 'SC2034'
+assert_not_contains 'rcfile turns SC2016 off' "$out" 'SC2016'
+
+out="$(shellcheck --norc components/shellcheck/fixtures/bad/Violations.sh 2>&1)"
+assert_contains 'bad fixture triggers SC2016 without the rcfile' "$out" 'SC2016'
 
 [[ $FAILED -eq 0 ]] || exit 1

@@ -5,13 +5,11 @@ LANE_RELEASE_DAYS=30
 resolve_option() {
   local key="$1" neutral_env="${1^^}" legacy_env="CLAUDE_PLUGIN_OPTION_${1^^}" val
   val="${!neutral_env:-}"
-  # shellcheck disable=SC2016
   if [[ -n "$val" && "$val" != *'${'* && "$val" =~ ^[1-9][0-9]*$ ]]; then
     printf '%s' "$val"
     return 0
   fi
   val="${!legacy_env:-}"
-  # shellcheck disable=SC2016
   if [[ -n "$val" && "$val" != *'${'* && "$val" =~ ^[1-9][0-9]*$ ]]; then
     printf '%s' "$val"
     return 0
@@ -61,11 +59,9 @@ resolve_held_release_days() {
 resolve_owner_list() {
   local key="$1" neutral_env="${1^^}" legacy_env="CLAUDE_PLUGIN_OPTION_${1^^}" raw="" settings tok out=""
   raw="${!neutral_env:-}"
-  # shellcheck disable=SC2016
   [[ "$raw" == *'${'* ]] && raw=""
   if [[ -z "$raw" ]]; then
     raw="${!legacy_env:-}"
-    # shellcheck disable=SC2016
     [[ "$raw" == *'${'* ]] && raw=""
   fi
   settings="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json"

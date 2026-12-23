@@ -384,7 +384,6 @@ expect "an ADR path pointer finds its record in its own subfolder only" "1|$(fin
 
 SHIM="$WORK/mkdir-shim"
 mkdir -p "$SHIM"
-# shellcheck disable=SC2016 # the shim's own expansions run when it runs
 printf '%s\n' '#!/bin/sh' 'printf "%s\n" "$*" >>"$MKDIR_LOG"' "exec \"$(type -P mkdir)\""' "$@"' >"$SHIM/mkdir"
 chmod +x "$SHIM/mkdir"
 new_repo 'comment_lint: block'

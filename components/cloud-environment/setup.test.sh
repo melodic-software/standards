@@ -54,7 +54,6 @@ grep -q 'git rev-parse --show-toplevel' "$script"
 rc=$?
 assert_exit 'setup.sh resolves the repo root explicitly (git rev-parse)' 0 "$rc"
 
-# shellcheck disable=SC2016 # the $ is a literal in the grep pattern
 grep -q '>"\$STAMP_FALLBACK"' "$script"
 rc=$?
 assert_exit 'setup.sh falls back when the primary stamp write fails' 0 "$rc"
@@ -77,7 +76,6 @@ gh_pin="$decl"
 
 declared GH_SHA256 '[0-9a-f]\{64\}' 'setup.sh declares a 64-hex gh asset checksum (GH_SHA256)' '<64 hex chars>'
 
-# shellcheck disable=SC2016 # the ${GH_VERSION} is literal text being searched for
 assert_contains 'setup.sh fetches gh from the pinned upstream release asset' \
   "$script_text" 'https://github.com/cli/cli/releases/download/v${GH_VERSION}/'
 assert_contains 'setup.sh verifies the gh asset before installing it' \
@@ -88,10 +86,8 @@ assert_contains 'README documents the gh version the script installs' \
 declared SHFMT_VERSION '[0-9][0-9.]*' "setup.sh declares a shfmt pin (SHFMT_VERSION='<version>')" '<version>'
 shfmt_pin="$decl"
 declared SHFMT_SHA256 '[0-9a-f]\{64\}' 'setup.sh declares a 64-hex shfmt asset checksum (SHFMT_SHA256)' '<64 hex chars>'
-# shellcheck disable=SC2016 # the ${SHFMT_VERSION} is literal text being searched for
 assert_contains 'setup.sh fetches shfmt from the pinned upstream release asset' \
   "$script_text" 'https://github.com/mvdan/sh/releases/download/v${SHFMT_VERSION}/'
-# shellcheck disable=SC2016 # the $ is a literal in the needle
 assert_contains 'setup.sh verifies the shfmt asset before installing it' \
   "$script_text" 'printf '"'"'%s  %s\n'"'"' "$SHFMT_SHA256" "$SHFMT_ASSET"'
 assert_contains 'README documents the shfmt version the script installs' \
@@ -114,7 +110,6 @@ vault_marker="$(setup_value VAULT_EXEC_MARKER)"
 grep -qxF "$vault_marker" "$vault_exec_src"
 rc=$?
 assert_exit 'vault-exec carries the marker setup.sh installs by' 0 "$rc"
-# shellcheck disable=SC2016 # the $ is a literal in the needle
 assert_contains 'setup.sh installs vault-exec under the user home' \
   "$script_text" 'vault_exec_dest="$HOME/.local/bin/vault-exec"'
 # shellcheck disable=SC2088 # the ~ is literal README text
@@ -165,10 +160,8 @@ pp_marker="$(setup_value PAGES_PUBLISH_MARKER)"
 grep -qxF "$pp_marker" "$pp_src"
 rc=$?
 assert_exit 'pages-publish carries the marker setup.sh installs by' 0 "$rc"
-# shellcheck disable=SC2016 # the $ is a literal in the needle
 assert_contains 'setup.sh installs pages-publish under the user home' \
   "$script_text" 'pages_publish_dest="$HOME/.local/bin/pages-publish"'
-# shellcheck disable=SC2016 # the $ is a literal in the needle
 assert_contains 'setup.sh names a foreign pages-publish in its WARN' \
   "$script_text" 'WARN pages-publish: $pages_publish_dest is not ours; left untouched'
 

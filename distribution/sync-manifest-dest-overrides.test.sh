@@ -120,10 +120,8 @@ assert_eq 'dest-paths emits default paths for target without overrides' \
   $'.policy\nconsumer.txt\ntools/check.sh' "$out"
 
 out="$(run_engine "$valid_src" mappings --target alpha/one 2>&1)"
-# shellcheck disable=SC2016 # literal Markdown backticks, not command substitution
 assert_contains 'mappings emits overridden policy path' "$out" \
   '- **base**: `policy.txt` → `dot_policy` (mode `100644`)'
-# shellcheck disable=SC2016 # literal Markdown backticks, not command substitution
 assert_contains 'mappings emits overridden executable path' "$out" \
   '- **base**: `scripts/check.sh` → `dot_local/bin/executable_check.sh` (mode `100755`)'
 

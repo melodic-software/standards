@@ -6,3 +6,6 @@ if [ "$1" = "x" ]; then
 fi
 
 cat notes.txt | grep foo
+
+name=World
+echo 'Hello $name'
