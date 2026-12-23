@@ -380,6 +380,34 @@ git -C "$clone" fetch -q origin
 git -C "$clone" checkout -q -B feature origin/main
 check '--level prints off when the base has no settings file' 'off' "$(level_of "$clone")"
 
+clone="$(new_clone auto-policy off)"
+git -C "$TMP/origin.auto-policy" rm -q "$TEAM"
+printf '{"schemaVersion":1,"conventions":{"commentPolicy":{"posture":"necessary","lint":"block"}}}\n' \
+  >"$TMP/origin.auto-policy/automation.json"
+commit_all "$TMP/origin.auto-policy" 'the base sets comment policy in automation.json'
+git -C "$clone" fetch -q origin
+git -C "$clone" checkout -q -B feature origin/main
+planted >>"$clone/src/app.py"
+printf '{"schemaVersion":1,"conventions":{"commentPolicy":{"posture":"necessary","lint":"off"}}}\n' \
+  >"$clone/automation.json"
+commit_all "$clone" 'planted comment and branch lowers automation.json lint'
+check '--level reads base automation.json conventions.commentPolicy.lint' 'block' "$(level_of "$clone")"
+run_gate "$clone" >/dev/null
+check 'CI gate blocks using base automation.json even when branch lowers it' '1' "$?"
+
+clone="$(new_clone auto-opt-in off)"
+git -C "$TMP/origin.auto-opt-in" rm -q "$TEAM"
+printf '{"schemaVersion":1,"conventions":{"standardsRepository":"melodic-software/standards"}}\n' \
+  >"$TMP/origin.auto-opt-in/automation.json"
+commit_all "$TMP/origin.auto-opt-in" 'the base opts into standards via automation.json'
+git -C "$clone" fetch -q origin
+git -C "$clone" checkout -q -B feature origin/main
+planted >>"$clone/src/app.py"
+commit_all "$clone" 'planted comment under automation.json standardsRepository'
+check '--level reads base automation.json conventions.standardsRepository' 'block' "$(level_of "$clone")"
+run_gate "$clone" >/dev/null
+check 'CI gate blocks using shipped baseline when base automation.json sets standardsRepository' '1' "$?"
+
 usage_exit() {
   (cd "$clone" && bash "$SUT" "$@" >/dev/null 2>&1)
   echo "$?"
