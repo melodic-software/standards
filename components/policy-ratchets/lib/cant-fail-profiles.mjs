@@ -1,3 +1,5 @@
+import { advanceUnbracedIf } from "./cant-fail-js-scope.mjs";
+
 const SHARED_SELF_COMPARE_RES = Object.freeze([
   /\bassert\s*\.\s*(?:deepStrictEqual|strictEqual|deepEqual|equal)\s*\(\s*([A-Za-z_$][A-Za-z0-9_$.]*)\s*,\s*\1\s*(?:,|\))/u,
   /\bexpect\s*\(\s*([A-Za-z_$][A-Za-z0-9_$.]*)\s*\)\s*\.\s*(?:toBe|toEqual|toStrictEqual)\s*\(\s*\1\s*\)/u,
@@ -155,12 +157,18 @@ export function trackConditionalState({
   startRe,
   currentDepth,
   startIndent,
+  unbracedIf = null,
 }) {
   if (language === "python" || language === "bash") {
     return trackIndentedConditional({ raw, language, startRe, currentDepth, startIndent });
   }
+  if (unbracedIf !== null) {
+    const next = advanceUnbracedIf(raw, unbracedIf);
+    if (next.insideConditional || next.unbracedIf !== null) return next;
+  }
   const { delta, sawBrace } = countBraceDelta(masked);
   if (currentDepth === 0 && startRe.test(raw)) {
+    if (language === "js-ts" && !sawBrace) return advanceUnbracedIf(raw, null);
     const nextDepth = sawBrace ? Math.max(0, delta) : 1;
     return { insideConditional: nextDepth > 0, depth: nextDepth, startIndent: -1 };
   }

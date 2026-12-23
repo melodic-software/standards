@@ -209,6 +209,20 @@ const REMEDIES = [
   },
   {
     rule: "cant-fail-test",
+    name: "conditional-assertion without braces",
+    violation: jsTest(
+      "  for await (const item of items)",
+      "    if (item.id === 1) assert.equal(item.total, 42);",
+    ),
+    fixed: jsTest(
+      "  const found = [];",
+      "  for await (const item of items)",
+      "    if (item.id === 1) found.push(item.total);",
+      "  assert.deepEqual(found, [42]);",
+    ),
+  },
+  {
+    rule: "cant-fail-test",
     name: "zero-assertion",
     violation: jsTest("  total(items);"),
     fixed: jsTest("  assert.equal(total(items), 42);"),
