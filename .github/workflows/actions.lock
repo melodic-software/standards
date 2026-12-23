@@ -41,6 +41,8 @@ workflows:
         - 'melodic-software/ci-workflows@main'
     '.github/workflows/on-pull-request-unblock.yml': []
     '.github/workflows/on-work-implement.yml': []
+    '.github/workflows/pr-automerge-dependabot-fleet.yml':
+        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
     '.github/workflows/pr-automerge-dependabot.yml': []
     '.github/workflows/pr-check-contract.yml':
         - 'melodic-software/ci-workflows@main'
