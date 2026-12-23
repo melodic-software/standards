@@ -52,15 +52,12 @@ test("committed switches.json validates and declares canonical vendor-neutral an
   assert.equal(meteredKeys.unsetState, "disabled");
   assert.equal(meteredKeys.overrideScopes, undefined);
 
-  assert.equal(byName.get("LOCAL_CODEX_RUNNER_ENABLED").scope, "repository");
-  assert.equal(byName.get("LOCAL_GEMINI_RUNNER_ENABLED").scope, "repository");
   assert.equal(byName.get("PR_REVIEW_DISABLED").scope, "repository");
   assert.equal(byName.get("PR_REVIEW_DISABLED").unsetState, "enabled");
   assert.equal(byName.get("SECURITY_REVIEW_DISABLED").scope, "repository");
 
   assert.equal(byName.get("ANTHROPIC_PROVIDER_DISABLED").scope, "organization");
   assert.equal(byName.get("OPENAI_PROVIDER_DISABLED").scope, "organization");
-  assert.equal(byName.get("GOOGLE_PROVIDER_DISABLED").scope, "organization");
 });
 
 test("committed switches.json conforms to switches.schema.json with domain-enums and schema enforces invariants", async () => {
@@ -157,7 +154,7 @@ test("validateSwitchesManifest enforces polarity, unsetState invariants, canonic
 test("switches.mjs CLI supports --root and fails cleanly on missing option arguments", () => {
   const rootRun = spawnSync(process.execPath, [CLI_PATH, "--root", ROOT], { encoding: "utf8" });
   assert.equal(rootRun.status, 0, rootRun.stderr || rootRun.stdout);
-  assert.match(rootRun.stdout, /10 switch\(es\) valid/u);
+  assert.match(rootRun.stdout, /7 switch\(es\) valid/u);
 
   const missingArg = spawnSync(process.execPath, [CLI_PATH, "--manifest"], { encoding: "utf8" });
   assert.notEqual(missingArg.status, 0);
