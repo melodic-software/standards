@@ -17,7 +17,15 @@ test("an unnamed ID passes once it is named as the message says, in every scanne
     ["gate.py", `    set_field(${FIELD_ID})`, `STATUS_FIELD_ID = ${FIELD_ID}  # Work status`],
     ["gate.sh", `set_field ${FIELD_ID}`, `readonly STATUS_FIELD_ID=${FIELD_ID}`],
     ["gate.ps1", `Set-Field ${FIELD_ID}`, `$StatusFieldId = ${FIELD_ID}`],
+    ["gate.ts", `setField(${FIELD_ID});`, `export const STATUS_FIELD_ID = ${FIELD_ID} as const;`],
+    ["gate.sh", `set_field ${FIELD_ID}`, `declare -r STATUS_FIELD_ID=${FIELD_ID}`],
+    ["gate.ps1", `Set-Field ${FIELD_ID}`, `[long]$StatusFieldId = ${FIELD_ID}`],
     ["gate.go", `\tsetField(${FIELD_ID})`, `const statusFieldID int64 = ${FIELD_ID}`],
+    [
+      "gate.go",
+      `\tsetField(${FIELD_ID})`,
+      `const (\n\tfirst = 1\n\n\tstatusFieldID = ${FIELD_ID} // Work status\n)`,
+    ],
     [
       "Gate.cs",
       `    SetField("${FIELD_ID}");`,
@@ -32,7 +40,7 @@ test("an unnamed ID passes once it is named as the message says, in every scanne
     assert.equal(finding.value, FIELD_ID);
     assert.match(
       finding.message,
-      /Fix: put it alone in a top-level constant, or in a YAML key, whose name ends in _ID or Id/u,
+      /Fix: on its own line, assign only this number to a top-level constant \(in C#, a const member\) or a YAML key whose name ends in _ID or Id/u,
     );
     assert.deepEqual(scanText(named, file), [], named);
   }
@@ -49,6 +57,10 @@ test("only a declaration that names the ID and holds nothing else is accepted", 
     ["gate.mjs", `const STATUS_FIELD_ID = isTest ? 0 : ${FIELD_ID};`],
     ["gate.mjs", `const STATUS_FIELD_ID = ${FIELD_ID}; setField(${FIELD_ID});`],
     ["gate.mjs", `statusFieldId: ${FIELD_ID}`],
+    ["gate.go", `\tstatusFieldID = ${FIELD_ID}`],
+    ["gate.go", `const (\n\tfirst = 1\n)\n\nfunc set() {\n\tstatusFieldID = ${FIELD_ID}\n}`],
+    ["gate.go", `const (\n\tstatusField = ${FIELD_ID}\n)`],
+    ["Gate.cs", `StatusFieldId = ${FIELD_ID};`],
     ["gate.yaml", `statusField: ${FIELD_ID}`],
     ["gate.yaml", `statusFieldId: [${FIELD_ID}]`],
   ];

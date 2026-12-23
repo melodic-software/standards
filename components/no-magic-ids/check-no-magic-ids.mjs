@@ -22,9 +22,14 @@ const BARE_ID_RE = /(?<![A-Za-z0-9_./:-])(\d{7,})(?![A-Za-z0-9_.-])/g;
 const ID_NAME = String.raw`[A-Za-z_]\w*(?:_ID|[a-z0-9]I[Dd])`;
 const ONLY_A_NUMBER = String.raw`\s*(["']?)\d{7,}\1\s*`;
 const TYPE_NAME = String.raw`[\w.[\]]+`;
+const TYPED_ID_NAME = String.raw`${ID_NAME}(?:(?::\s*|\s+)${TYPE_NAME})?`;
 const END_OF_STATEMENT = String.raw`;?\s*(?:(?:#|\/\/).*)?$`;
 const TOP_LEVEL_ID_RE = new RegExp(
-  String.raw`^(?:export\s+)?(?:(?:const|readonly)\s+|\$)?${ID_NAME}(?:(?::\s*|\s+)${TYPE_NAME})?\s*=${ONLY_A_NUMBER}${END_OF_STATEMENT}`,
+  String.raw`^(?:export\s+)?(?:(?:const|readonly|declare\s+-r)\s+|(?:\[${TYPE_NAME}\]\s*)?\$)?${TYPED_ID_NAME}\s*=${ONLY_A_NUMBER}(?:as\s+const\s*)?${END_OF_STATEMENT}`,
+);
+const GO_CONST_BLOCK_EDGE_RE = /^(?:const\s*\(\s*(?:\/\/.*)?$|\))/;
+const GO_CONST_MEMBER_ID_RE = new RegExp(
+  String.raw`^\s+${TYPED_ID_NAME}\s*=${ONLY_A_NUMBER}${END_OF_STATEMENT}`,
 );
 const CSHARP_CONST_ID_RE = new RegExp(
   String.raw`^\s*(?:(?:public|protected|internal|private)\s+)*const\s+${TYPE_NAME}\s+${ID_NAME}\s*=${ONLY_A_NUMBER}${END_OF_STATEMENT}`,
@@ -75,21 +80,38 @@ function isAllowedByNeighbor(lines, index) {
   return index > 0 && ALLOW_MARKER_RE.test(lines[index - 1]);
 }
 
-function declaresId(line, file) {
-  if (/\.ya?ml$/.test(file)) {
-    return YAML_KEY_ID_RE.test(line);
+function markGoConstBlocks(lines) {
+  let isInside = false;
+  return lines.map((line) => {
+    if (GO_CONST_BLOCK_EDGE_RE.test(line)) {
+      isInside = line.startsWith("const");
+    }
+    return isInside;
+  });
+}
+
+function declaresId(line, file, isInGoConstBlock) {
+  switch (path.extname(file)) {
+    case ".yml":
+    case ".yaml":
+      return YAML_KEY_ID_RE.test(line);
+    case ".cs":
+      return CSHARP_CONST_ID_RE.test(line);
+    case ".go":
+      return TOP_LEVEL_ID_RE.test(line) || (isInGoConstBlock && GO_CONST_MEMBER_ID_RE.test(line));
+    default:
+      return TOP_LEVEL_ID_RE.test(line);
   }
-  return TOP_LEVEL_ID_RE.test(line) || (file.endsWith(".cs") && CSHARP_CONST_ID_RE.test(line));
 }
 
 function describeBareId(value) {
   return TRUSTED_ACTOR_IDS.has(value)
     ? `"${value}" is the ID of a GitHub account that components/trusted-actors/trusted-actors.json in melodic-software/standards owns. Fix: read it from that file at run time, or take it as an input. Not a fix: a named constant, which copies the ID.`
-    : `"${value}" looks like an ID without a name. Fix: put it alone in a top-level constant, or in a YAML key, whose name ends in _ID or Id, such as REVIEW_BOT_ID or reviewBotId, and use that name here. A setting belongs in automation.json. Only for a number that is not an ID, write "magic-id: allow <reason>" in a comment on this line or the line above.`;
+    : `"${value}" looks like an ID without a name. Fix: on its own line, assign only this number to a top-level constant (in C#, a const member) or a YAML key whose name ends in _ID or Id, such as REVIEW_BOT_ID or reviewBotId, and use that name here. A setting belongs in automation.json. Only for a number that is not an ID, write "magic-id: allow <reason>" in a comment on this line or the line above.`;
 }
 
-function findBareIds(line, file) {
-  const isNamed = declaresId(line, file);
+function findBareIds(line, file, isInGoConstBlock) {
+  const isNamed = declaresId(line, file, isInGoConstBlock);
   return [...line.matchAll(BARE_ID_RE)]
     .map(([, value]) => value)
     .filter((value) => !isBenignNumericLiteral(value))
@@ -109,14 +131,16 @@ function findForbiddenLiterals(line, forbidLiterals) {
 
 export function scanText(text, file, { forbidLiterals = [] } = {}) {
   const lines = text.split(/\r?\n/);
+  const goConstBlocks = file.endsWith(".go") ? markGoConstBlocks(lines) : [];
   return lines.flatMap((rawLine, index) => {
     if (COMMENT_LINE_RE.test(rawLine) || isAllowedByNeighbor(lines, index)) {
       return [];
     }
     const line = stripIgnoredSpans(rawLine);
-    return [...findBareIds(line, file), ...findForbiddenLiterals(line, forbidLiterals)].map(
-      ({ rule, value, message }) => ({ rule, file, line: index + 1, value, message }),
-    );
+    return [
+      ...findBareIds(line, file, goConstBlocks[index]),
+      ...findForbiddenLiterals(line, forbidLiterals),
+    ].map(({ rule, value, message }) => ({ rule, file, line: index + 1, value, message }));
   });
 }
 
