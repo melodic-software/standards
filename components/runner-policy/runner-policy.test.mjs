@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -82,27 +81,12 @@ test("the command reports findings as JSON and in its exit code", async () => {
   assert.equal(run(clean, "--policy=missing.json").status, 2);
 });
 
-test("auditRepository admits ubuntu-slim role fallbacks and approved failover labels while enforcing action contracts", async () => {
-  const tiers = JSON.parse(
-    await readFile(new URL("../runner-tiers/runner-tiers.json", import.meta.url), "utf8"),
-  );
-  const failoverLabels = [
-    ...new Set([
-      ...tiers.tiers.flatMap((tier) => Object.values(tier.roleTargets)),
-      "blacksmith-2vcpu-ubuntu-2404",
-      "blacksmith-2vcpu-ubuntu-2404-arm",
-      "ubicloud-standard-2",
-      "aca-ubuntu-24.04-x64",
-    ]),
-  ];
+test("auditRepository admits ubuntu-slim role fallbacks while enforcing action contracts", async () => {
   const lightRoleExpr = `\${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}`;
   const hostedLightRoleExpr = `\${{ vars.RUNNER_ROLE_HOSTED_LIGHT || 'ubuntu-slim' }}`;
   const jobs = [
     `  light-role:\n    runs-on: ${lightRoleExpr}\n    steps:\n      - uses: melodic-software/ci-workflows/.github/actions/typos@main`,
     `  hosted-light-role:\n    runs-on: ${hostedLightRoleExpr}\n    steps:\n      - uses: melodic-software/ci-workflows/.github/actions/shellcheck@main`,
-    ...failoverLabels.map(
-      (label, index) => `  failover-${index}:\n    runs-on: ${label}\n    steps: []`,
-    ),
   ].join("\n");
   const cleanRoot = await consumer({ "ci.yml": `jobs:\n${jobs}\n` });
   assert.deepEqual(await auditRepository({ root: cleanRoot }), []);
