@@ -10,7 +10,10 @@ import { parseArgs } from "node:util";
 
 import { parse as parseYaml } from "yaml";
 
-const ALLOWED_ISSUE_FILING_MAINTENANCE_WORKFLOWS = new Set(["maintenance-audit-fleet.yml"]);
+const ALLOWED_ISSUE_FILING_MAINTENANCE_WORKFLOWS = new Set([
+  "maintenance-audit-fleet.yml",
+  "maintenance-audit-scheduled-workflows.yml",
+]);
 const ADR_FILENAME_PATTERN = /^(\d{4})-[a-z0-9]+(?:-[a-z0-9]+)*\.md$/;
 const ISSUE_WRITE_PATTERN = /^\s*issues\s*:\s*write\b/m;
 const ISSUE_CREATE_PATTERN = /\bgh\s+issue\s+create\b|\/repos\/[^/\s]+\/[^/\s]+\/issues\b/;
@@ -57,7 +60,7 @@ export async function checkMaintenanceWorkflowIssuePolicy(root) {
       findings.push({
         rule: "maintenance-no-issue-filing",
         file: rel,
-        message: `${rel} must fail on drift without filing GitHub issues (only maintenance-audit-fleet.yml may file issues).`,
+        message: `${rel} must fail on drift without filing GitHub issues (only ${[...ALLOWED_ISSUE_FILING_MAINTENANCE_WORKFLOWS].join(" and ")} may file issues).`,
       });
     }
   }

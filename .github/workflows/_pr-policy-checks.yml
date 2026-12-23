@@ -74,9 +74,9 @@ jobs:
               CI_REPOSITORY_VISIBILITY: ${{ github.event.repository.visibility }}
               GITHUB_TOKEN: ${{ github.token }}
             run: node .github/capabilities/ci-tools/run-policies.ts run-suites
-          - name: Test CI tools and the fleet audit
+          - name: Test CI tools and the fleet audits
             if: ${{ !cancelled() }}
-            run: node --test .github/capabilities/ci-tools/ci-tools.test.ts .github/capabilities/fleet-audit/audit-fleet.test.ts
+            run: node --test .github/capabilities/ci-tools/ci-tools.test.ts .github/capabilities/fleet-audit/audit-fleet.test.ts .github/capabilities/scheduled-workflows/audit-scheduled-workflows.test.ts
           - name: Test and enforce max-file-lines policy
             if: ${{ !cancelled() }}
             env:

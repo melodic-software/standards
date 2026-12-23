@@ -53,14 +53,16 @@ async function withTempRepo(fn) {
   }
 }
 
-test("maintenance workflow issue-filing policy allows fleet sweep and rejects other maintenance workflows", async () => {
+test("maintenance workflow issue-filing policy allows the two audits and rejects other maintenance workflows", async () => {
   await withTempRepo(async (dir) => {
     const wfDir = path.join(dir, ".github/workflows");
     await mkdir(wfDir, { recursive: true });
-    await writeFile(
-      path.join(wfDir, "maintenance-audit-fleet.yml"),
-      "permissions:\n  issues: write\n",
-    );
+    for (const name of ["audit-fleet", "audit-scheduled-workflows"]) {
+      await writeFile(
+        path.join(wfDir, `maintenance-${name}.yml`),
+        "permissions:\n  issues: write\n",
+      );
+    }
     await writeFile(
       path.join(wfDir, "maintenance-sync-standards.yml"),
       "permissions:\n  contents: read\n",
