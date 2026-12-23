@@ -78,7 +78,8 @@ cp -R "$root/components/lefthook/lib" "$root/components/lefthook/comment-lint" \
 cp "$root"/components/lefthook/{security,format,format-grouped,lint,lint-grouped,comment-lint,guardrails}.yaml "$remote_repo/components/lefthook/"
 cp "$root/components/path-detection/machine-path-patterns.sh" "$remote_repo/components/path-detection/"
 cp "$root/.gitleaks.toml" "$root/.editorconfig-checker.json" "$root/_typos.toml" \
-  "$root/.markdownlint-cli2.jsonc" "$root/.shellcheckrc" "$root/ruff.toml" "$root/biome.jsonc" "$remote_repo/"
+  "$root/.markdownlint-cli2.jsonc" "$root/.shellcheckrc" "$root/ruff.toml" "$root/biome.jsonc" \
+  "$root/package.json" "$remote_repo/"
 cp "$root/.github/actionlint.yaml" "$remote_repo/.github/"
 cp "$root"/components/biome/{biome,biome-complexity}.json "$remote_repo/components/biome/"
 git -C "$remote_repo" add -A
@@ -634,6 +635,26 @@ check_layered_biome_config() {
 check_layered_biome_config 'main clone' "$layered_repo"
 check_layered_biome_config 'linked worktree' "$layered_worktree"
 
+check_declared_includes() {
+  local label="$1" config="$2" reported="$3" ignored="$4" hook_out
+  git -C "$layered_repo" reset -q --hard
+  printf '{ "checks": {} }\n' >"$layered_repo/automation.json"
+  mkdir -p "$layered_repo/src" "$layered_repo/other"
+  printf 'console.log("debug");\n' | tee "$layered_repo/src/a.js" >"$layered_repo/other/b.js"
+  printf '{ "files": { "includes": ["src/**"] } }\n' >"$layered_repo/shared.json"
+  printf '%s\n' "$config" >"$layered_repo/biome.jsonc"
+  hook_out="$(run_biome_job "$layered_repo" standards-lint-js)"
+  assert_exit "$label: standards-lint-js reports the finding" 1 "$?"
+  assert_contains "$label: $reported is checked" "$hook_out" "$reported:1:1 lint/suspicious/noConsole"
+  [[ -z "$ignored" ]] || assert_not_contains "$label: $ignored is left out" "$hook_out" "$ignored"
+}
+check_declared_includes 'an includes list in a comment' \
+  $'{\n  // "files": { "includes": ["src/**"] },\n  "root": true\n}' other/b.js ''
+check_declared_includes 'an includes list after a brace in a comment' \
+  '{ "files": { "maxSize": 100000 /* {x} */, "includes": ["**", "!other/**"] } }' src/a.js other/b.js
+check_declared_includes 'an includes list from an extended file' \
+  '{ "extends": ["./shared.json"] }' src/a.js other/b.js
+
 check_unenforced_biome_file() {
   local hook_out
   git -C "$layered_repo" reset -q --hard
@@ -671,7 +692,7 @@ check_disabled_formatter() {
 check_disabled_formatter
 
 check_biome_config_error() {
-  local installed="$1" pinned="$2" job hook_out
+  local installed="$1" pinned="$2" advice="$3" job hook_out
   git -C "$layered_repo" reset -q --hard
   mkdir -p "$layered_repo/node_modules/.bin"
   cat >"$layered_repo/node_modules/.bin/biome" <<SH
@@ -686,20 +707,21 @@ SH
   chmod +x "$layered_repo/node_modules/.bin/biome"
   printf 'node_modules/\n' >"$layered_repo/.gitignore"
   printf '{ "checks": {} }\n' >"$layered_repo/automation.json"
-  printf '{ "devDependencies": { "@biomejs/biome": "%s" } }\n' "$pinned" >"$layered_repo/package.json"
+  [[ -z "$pinned" ]] ||
+    printf '{ "devDependencies": { "@biomejs/biome": "%s" } }\n' "$pinned" >"$layered_repo/package.json"
   for job in standards-lint-js standards-format-js; do
     hook_out="$(run_biome_job "$layered_repo" "$job")"
     assert_exit "$job fails when Biome $installed rejects its configuration" 1 "$?"
     assert_contains "$job names the installed Biome $installed" "$hook_out" "Biome $installed"
-    if [[ "$installed" == "$pinned" ]]; then
-      assert_not_contains "$job gives no npm ci advice when the versions match" "$hook_out" 'npm ci'
-    else
-      assert_contains "$job names the pinned version and the fix" "$hook_out" "package.json pins $pinned. Run: npm ci"
-    fi
+    assert_contains "$job says how to fix it when package.json pins '$pinned'" "$hook_out" "$advice"
+    assert_contains "$job says what is not a fix when package.json pins '$pinned'" "$hook_out" 'Not a fix:'
   done
   rm -r "$layered_repo/node_modules"
 }
-check_biome_config_error 2.5.13 2.6.11
-check_biome_config_error 2.6.11 2.6.11
+organization_biome="$(jq -r '.devDependencies["@biomejs/biome"]' "$root/package.json")"
+check_biome_config_error 2.5.13 "$organization_biome" "package.json pins $organization_biome. Run: npm ci"
+check_biome_config_error 2.5.13 '' "Fix: install Biome $organization_biome"
+check_biome_config_error 2.5.13 2.5.13 "Fix: pin @biomejs/biome $organization_biome in package.json"
+check_biome_config_error "$organization_biome" "$organization_biome" 'Fix: correct the configuration file'
 
 [[ $FAILED -eq 0 ]] || exit 1

@@ -60,7 +60,11 @@ layer_biome_config() {
   scanned_paths='"**", '
   if [ -n "$repository_biome_file" ]; then
     repository_layer=", \"$repository_root/$repository_biome_file\""
-    ! tr -d '[:space:]' <"$repository_biome_file" | grep -q '"files":{[^}]*"includes":' || scanned_paths=""
+    command -v node >/dev/null 2>&1 || {
+      echo "$hook: node is not on PATH to read $repository_biome_file, so Biome was not run. Install it: https://nodejs.org/en/download. Not a fix: bypassing the hook." >&2
+      exit 1
+    }
+    scanned_paths=$(node "$standards_root/components/lefthook/lib/biome-includes.mjs" "$repository_biome_file") || exit 1
   fi
   cat >"$layered_config" <<JSON || exit 1
 {
@@ -92,15 +96,20 @@ explain_biome_config_error() {
   "$biome_bin" format ${layered_config:+"--config-path=$layered_config"} --stdin-file-path=probe.json </dev/null 2>&1 |
     grep -q 'configuration resulted in errors' || return 0
   installed_biome=$("$biome_bin" --version | sed 's/^Version: *//')
-  pinned_biome=""
-  if [ -f package.json ] && command -v jq >/dev/null 2>&1; then
-    pinned_biome=$(jq -r '(.devDependencies["@biomejs/biome"] // .dependencies["@biomejs/biome"] // "") | ltrimstr("^") | ltrimstr("~")' package.json)
-  fi
+  pinned_biome=$(read_biome_pin package.json)
+  organization_biome=$(read_biome_pin "$standards_root/package.json")
   if [ -n "$pinned_biome" ] && [ "$pinned_biome" != "$installed_biome" ]; then
     echo "$hook: this clone runs Biome $installed_biome, but package.json pins $pinned_biome. Run: npm ci. Not a fix: editing biome.json or bypassing the hook." >&2
+  elif [ -n "$layered_config" ] && [ -n "$organization_biome" ] && [ "$organization_biome" != "$installed_biome" ]; then
+    echo "$hook: this is Biome $installed_biome ($biome_bin), but the organization's rules need $organization_biome. Fix: ${pinned_biome:+pin @biomejs/biome $organization_biome in package.json, then }install Biome $organization_biome (https://biomejs.dev/guides/getting-started/). Not a fix: editing biome.json or bypassing the hook." >&2
   else
-    echo "$hook: Biome $installed_biome ($biome_bin) rejects its configuration; its error is above." >&2
+    echo "$hook: Biome $installed_biome ($biome_bin) rejects its configuration; its error is above. Fix: correct the configuration file that it names. Not a fix: deleting that file or bypassing the hook." >&2
   fi
+}
+
+read_biome_pin() {
+  [ -f "$1" ] && command -v jq >/dev/null 2>&1 || return 0
+  jq -r '(.devDependencies["@biomejs/biome"] // .dependencies["@biomejs/biome"] // "") | ltrimstr("^") | ltrimstr("~")' "$1"
 }
 
 run_biome() {

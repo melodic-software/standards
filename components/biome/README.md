@@ -24,9 +24,10 @@ through a relative-path extends.
 
 The commit hooks ([`components/lefthook`](../lefthook/README.md)) need no
 `extends`: they load `biome.json`, then the repository's own `biome.json` or
-`biome.jsonc`, then `biome-complexity.json`. The later file wins, so a
-repository's file holds only its includes and overrides. What
-`automation.json` says decides the rest:
+`biome.jsonc`, then `biome-complexity.json`. The later file wins. CI does not load
+`biome.json` under a repository's own file yet, so that file still restates the
+rules and the `lineWidth` it relies on. What `automation.json` says decides the
+rest:
 
 | `automation.json` | Hooks |
 | --- | --- |

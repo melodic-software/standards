@@ -48,7 +48,7 @@ pre-commit:
               - "**/packages.lock.json"
               - "**/package-lock.json"
             stage_fixed: true
-            fail_text: "Biome could not format the file. Fix the error above, then stage the file and commit again."
+            fail_text: "Biome could not format the file. Fix the error above, then stage the file and commit again. Not a fix: excluding the file or turning the formatter off."
           - name: standards-format-python
             tags:
               - format
