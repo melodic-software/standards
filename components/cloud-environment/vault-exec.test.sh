@@ -77,6 +77,28 @@ out="$(STUB_STATUS=200 STUB_BODY="$ok_body" PYTHONPATH="$tmp/planted" \
   bash -c 'printf "%s" "$TOKEN"' </dev/null 2>/dev/null)"
 assert_eq 'a planted json.py never forges the value' "$value" "$out"
 
+for name in value name secret secrets names results status url body resp failed optional vault i; do
+  # shellcheck disable=SC2016 # $1 and $LAST expand in the child shell
+  run 200 "$ok_body" '' --env "$name=first" --env LAST=second -- \
+    sh -c 'printf "%s=%s LAST=%s" "$1" "$(printenv "$1")" "$LAST"' sh "$name"
+  assert_eq "the command sees a secret named like a script variable ($name)" "$name=$value LAST=$value" "$out"
+  assert_contains "the next secret is still read ($name)" "$(cat "$STUB_CURL_LOG")" \
+    'https://kv-melo-devtools-prod.vault.azure.net/secrets/second?api-version=7.4'
+done
+
+url=from-caller value=from-caller run 200 "$ok_body" '' --env TOKEN=my-secret -- printenv url value
+assert_eq "the caller's own variables reach the command unchanged" $'from-caller\nfrom-caller' "$out"
+
+# shellcheck disable=SC2016 # $failed and $TOKEN expand in the child shell
+STUB_SEQ='404 200' run 200 "$ok_body" '' --optional --env failed=first --env TOKEN=second -- \
+  bash -c 'echo "${failed-unset} ${TOKEN:+set}"'
+assert_eq '--optional unsets a failed name and keeps the next one' 'unset set' "$out"
+
+run 200 "$ok_body" '' --env UID=my-secret -- touch "$tmp/ran"
+assert_exit 'a name that cannot be set exits 1' 1 "$rc"
+assert_file_absent 'a name that cannot be set never runs the command' "$tmp/ran"
+assert_not_contains 'the failure never holds the value' "$err" "$value"
+
 run 200 "$ok_body" '' --env TOKEN=my-secret -- true
 assert_eq 'stdout carries nothing of its own' '' "$out"
 assert_eq 'stderr is silent on success' '' "$err"

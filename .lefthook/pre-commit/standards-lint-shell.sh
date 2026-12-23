@@ -12,6 +12,8 @@ command -v shellcheck >/dev/null 2>&1 || {
 }
 BATCH_SIZE=8
 DEFAULT_JOBS=4
+rcfile=${src%/*}/../../.shellcheckrc
+if [ -f .shellcheckrc ] || [ -f shellcheckrc ]; then rcfile=; fi
 
 run_parallel_shellcheck() {
   jobs=$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || printf '%s\n' "$DEFAULT_JOBS")
@@ -19,11 +21,7 @@ run_parallel_shellcheck() {
     '' | *[!0-9]* | 0) jobs=$DEFAULT_JOBS ;;
     *) ;;
   esac
-  if [ -f .shellcheckrc ] || [ -f shellcheckrc ]; then
-    xargs -0 -P "$jobs" -n "$BATCH_SIZE" shellcheck -x -f gcc --
-  else
-    xargs -0 -P "$jobs" -n "$BATCH_SIZE" shellcheck -x -f gcc --rcfile "${src%/*}/../../.shellcheckrc" --
-  fi
+  xargs -0 -P "$jobs" -n "$BATCH_SIZE" shellcheck -x -f gcc ${rcfile:+--rcfile "$rcfile"} --
 }
 
 if git rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then
@@ -38,7 +36,4 @@ if [ "$#" -gt "$BATCH_SIZE" ]; then
   printf '%s\0' "$@" | run_parallel_shellcheck
   exit "$?"
 fi
-if [ -f .shellcheckrc ] || [ -f shellcheckrc ]; then
-  exec shellcheck -x -f gcc -- "$@"
-fi
-exec shellcheck -x -f gcc --rcfile "${src%/*}/../../.shellcheckrc" -- "$@"
+exec shellcheck -x -f gcc ${rcfile:+--rcfile "$rcfile"} -- "$@"
