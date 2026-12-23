@@ -28,22 +28,19 @@ assert_exit 'bad fixture exits 1' 1 "$?"
 assert_contains 'bad fixture reports banned-api (TID251)' "$out" 'TID251'
 assert_contains 'bad fixture reports naive datetime (DTZ005)' "$out" 'DTZ005'
 
-mkdir -p "$tmp/.github/standards/ruff"
-cp "$ruff_cfg" "$tmp/ruff.toml"
-cp components/ruff/ruff-complexity.toml "$tmp/.github/standards/ruff/ruff-complexity.toml"
-complexity_cfg="$tmp/.github/standards/ruff/ruff-complexity.toml"
+complexity_cfg='components/ruff/ruff-complexity.toml'
 ruff check --config "$complexity_cfg" "$good" >/dev/null 2>&1
-assert_exit 'good fixture passes synced ruff-complexity preset' 0 "$?"
+assert_exit 'good fixture passes ruff-complexity preset' 0 "$?"
 out="$(ruff check --config "$complexity_cfg" --output-format json "$bad" 2>&1)"
-assert_exit 'bad fixture inherits base rules through synced ruff-complexity preset' 1 "$?"
-assert_contains 'synced ruff-complexity preset still reports banned-api (TID251)' "$out" 'TID251'
+assert_exit 'bad fixture inherits base rules through ruff-complexity preset' 1 "$?"
+assert_contains 'ruff-complexity preset still reports banned-api (TID251)' "$out" 'TID251'
 cat >"$tmp/many_args.py" <<'EOF'
 def compute(a: int, b: int, c: int, d: int, e: int, f: int) -> int:
     return a + b + c + d + e + f
 EOF
 out="$(ruff check --config "$complexity_cfg" --output-format json "$tmp/many_args.py" 2>&1)"
-assert_exit 'six-argument function fails synced ruff-complexity preset' 1 "$?"
-assert_contains 'synced ruff-complexity preset reports too-many-arguments (PLR0913)' "$out" 'PLR0913'
+assert_exit 'six-argument function fails ruff-complexity preset' 1 "$?"
+assert_contains 'ruff-complexity preset reports too-many-arguments (PLR0913)' "$out" 'PLR0913'
 
 write_function_with_complexity() {
   local complexity="$1" file="$2" branch
@@ -101,8 +98,8 @@ cd "$root" || exit 1
 write_function_with_complexity 11 "$tmp/below_limit.py"
 write_function_with_complexity 13 "$tmp/above_limit.py"
 ruff check --config "$complexity_cfg" "$tmp/below_limit.py" >/dev/null 2>&1
-assert_exit 'synced ruff-complexity preset accepts complexity 11' 0 "$?"
+assert_exit 'ruff-complexity preset accepts complexity 11' 0 "$?"
 out="$(ruff check --config "$complexity_cfg" --output-format json "$tmp/above_limit.py" 2>&1)"
-assert_contains 'synced ruff-complexity preset reports complexity 13 (C901)' "$out" '"C901"'
+assert_contains 'ruff-complexity preset reports complexity 13 (C901)' "$out" '"C901"'
 
 [[ $FAILED -eq 0 ]] || exit 1
