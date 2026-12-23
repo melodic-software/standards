@@ -89,12 +89,9 @@
   },
   "execution": {
     "defaultHarness": "claude-code",
-    "policy": {
-      "blockedCapabilityTiers": ["fast"]
-    },
     "stages": {
       "work-implementation": {
-        "profile": { "workType": "coding", "capabilityTier": "frontier" },
+        "profile": { "workType": "coding" },
         "effort": "high",
         "maxTurns": 100,
         "prePushSimplify": false
@@ -105,7 +102,7 @@
         "maxTurns": 50
       },
       "security-review": {
-        "profile": { "workType": "security", "capabilityTier": "frontier" },
+        "profile": { "workType": "security" },
         "effort": "high",
         "maxTurns": 50
       }
