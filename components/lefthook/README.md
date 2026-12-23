@@ -1,19 +1,6 @@
 # Lefthook v2 SRP Remotes
 
-Composable, zero-copy Lefthook v2 [remotes](https://lefthook.dev/configuration/remotes/)
-split by single responsibility so consumers pick only the slices they need:
-
-| Slice | Concern | Behavior |
-| --- | --- | --- |
-| `components/lefthook/security.yaml` | Secret scanning (`gitleaks --staged --redact`) | Strictly check-only; never skipped by remote config. |
-| `components/lefthook/format.yaml` | Pure cosmetic auto-formatting (`shfmt`, `gofmt`, `biome format`, `ruff format`, `markdownlint-cli2 --fix`) | Flat jobs mutating whitespace/style only with `stage_fixed: true` (kept flat for consumers with `parallel: true`). |
-| `components/lefthook/format-grouped.yaml` | Parallel `standards-format` group for `piped: true` consumers | Runs the same disjoint formatters in parallel inside one group before subsequent lint groups (note Lefthook defers `stage_fixed` until group completion). |
-| `components/lefthook/lint.yaml` | Deterministic local linting (`editorconfig-checker`, `typos`, `exec-bit`, [`max-file-lines`](../max-file-lines/README.md), `yaml-parse`, `actionlint`, `shellcheck`, `biome lint`, `ruff check`) | Flat check-only jobs. |
-| `components/lefthook/lint-grouped.yaml` | Parallel `standards-lint` group for `piped: true` consumers | Runs the same check-only linters in parallel inside one group after formatting finishes. |
-| `components/lefthook/comment-lint.yaml` | Policy-gated comment hygiene on changed lines (`comment-lint.sh`) | Check-only; reads `<conventions>/comment-policy.yaml` and `.org.yaml`. |
-| `components/lefthook/guardrails.yaml` | Commit subject convention (`commit-msg`) plus secret and machine-path content scans (`pre-commit`, `pre-push`) | Strictly check-only. |
-
-## Usage
+Zero-copy Lefthook v2 [remotes](https://lefthook.dev/configuration/remotes/). List `default.yaml` to get every shared hook:
 
 ```yaml
 min_version: "2.0.5"
@@ -24,12 +11,26 @@ remotes:
     ref: main
     refetch_frequency: 24h
     configs:
-      - components/lefthook/security.yaml
-      - components/lefthook/format.yaml
-      - components/lefthook/lint.yaml
-      - components/lefthook/comment-lint.yaml
-      - components/lefthook/guardrails.yaml
+      - components/lefthook/default.yaml
+pre-commit:
+  parallel: true
 ```
+
+`parallel: true` runs the secret scan, the content scan and the comment lint beside the format and lint jobs. Without it they run one after another, and a commit takes about twice as long.
+
+`default.yaml` holds no jobs. It extends one slice per concern:
+
+| Slice | Jobs | Changes files |
+| --- | --- | --- |
+| `security.yaml` | Secret scan (`gitleaks --staged --redact`) | No |
+| `pipeline.yaml`, group `standards-format` | `shfmt`, `gofmt`, `biome check --write` without lint rules, `ruff format`, `markdownlint-cli2 --fix` | Yes: rewrites staged files and stages them again |
+| `pipeline.yaml`, group `standards-lint` | `editorconfig-checker`, `typos`, `exec-bit`, [`max-file-lines`](../max-file-lines/README.md), `yaml-parse`, `actionlint`, `shellcheck`, `biome lint`, `ruff check` | No |
+| `comment-lint.yaml` | Comment policy on changed lines; reads `<conventions>/comment-policy.yaml` and `.org.yaml` | No |
+| `guardrails.yaml` | Commit subject convention (`commit-msg`), secret and machine-path content scans (`pre-commit`, `pre-push`) | No |
+
+`pipeline.yaml` runs all format jobs side by side, then all lint jobs side by side, so a linter reads formatted files. The order is inside one job, `standards-pipeline`, so it also holds under `parallel: true`. When a format job fails, the lint jobs do not run. Lefthook stages the formatted files after the last job.
+
+`format.yaml`, `format-grouped.yaml`, `lint.yaml` and `lint-grouped.yaml` are the old names for the same jobs. They will be removed when no repository lists them, so do not list them in a new one. Until then, `lefthook-srp.test.sh` fails when a job differs between them and `pipeline.yaml`.
 
 ## Setup on a fresh clone
 
@@ -56,7 +57,23 @@ The shell jobs check `*.sh`, `*.bash`, and files with no extension whose first l
   `comments`, `comment-lint`, `guardrails`, `commit-msg`, `content-scan`,
   `shell`, `go`, `js`, `python`,
   `markdown`, `actions`, `yaml`, `spelling`, `editorconfig`, `exec-bit`, `max-file-lines`, and tool names).
-  Consumers opt out via `exclude_tags` or an untracked `lefthook-local.yml`.
+- `exclude_tags` in the repository's `lefthook.yml`, or in an untracked `lefthook-local.yml`, skips jobs by tag or by job name, also inside the groups.
+- To change one job of `pipeline.yaml`, repeat the names of the groups around it, because Lefthook merges jobs by name level by level. A job listed directly under `jobs` does not reach the shared one, and the commit fails because that job has no script:
+
+  ```yaml
+  pre-commit:
+    jobs:
+      - name: standards-pipeline
+        group:
+          jobs:
+            - name: standards-format
+              group:
+                jobs:
+                  - name: standards-format-markdown
+                    exclude:
+                      - "repos/*.md"
+  ```
+
 - Scripts read the consumer's own root config when present (or layer via repeated
   `--config` for `markdownlint-cli2` and `typos`) and fall back to this repository's
   canonical configs in the fetched remote.
