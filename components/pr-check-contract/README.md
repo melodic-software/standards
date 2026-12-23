@@ -10,11 +10,12 @@ Four files rendered from one parameterized template in [`distribution/render-wor
 | --- | --- | --- | --- | --- |
 | `pr-check-contract-caller` | `pr-check-contract.yml` | `.github/workflows/pr-check-contract.yml` | `ubuntu-slim` | `@main` |
 | `pr-check-contract-canary-caller` | `pr-check-contract-canary.yml` | `.github/workflows/pr-check-contract.yml` (via `dest-overrides`) | `ubuntu-slim` | `@main` |
-| `pr-check-contract-fleet-caller` | `pr-check-contract-fleet.yml` | `.github/workflows/pr-check-contract.yml` (via `dest-overrides`) | `melodic-ubuntu-24.04-x64` | `@main` |
+| `pr-check-contract-fleet-caller` | `pr-check-contract-fleet.yml` | `.github/workflows/pr-check-contract.yml` (via `dest-overrides`) | `PRIVATE_CI_CONTROL_RUNNER` | `@main` |
 | *(repo-local)* | `.github/workflows/pr-check-contract.yml` | `melodic-software/standards` | `ubuntu-slim` | `@main` |
 
 - `melodic-software/standards` renders its own `.github/workflows/pr-check-contract.yml` from the same template pinned to `@main`.
 - `melodic-software/ci-workflows` marks `pr-check-contract-caller` as `locally-owned` because it calls its local action via `./`.
+- The fleet caller reads the [private runner variables](../runner-policy/README.md#naming-the-managed-fleet-label-directly).
 - Fleet targets map `pr-check-contract-fleet-caller` to `.github/workflows/pr-check-contract.yml` via `dest-overrides` and declare a matching `localRoutingGrants` entry (`contents: read`, `pull-requests: write`) in `.github/runner-policy.json`.
 
 ## Configuration

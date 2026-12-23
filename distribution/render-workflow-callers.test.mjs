@@ -13,6 +13,10 @@ import {
   renderAllCallers,
 } from "./render-workflow-callers.mjs";
 
+const FLEET_RUNNER = `\${{ vars.PRIVATE_CI_RUNNER || 'melodic-ubuntu-24.04-x64' }}`;
+const FLEET_CONTROL_RUNNER = `\${{ vars.PRIVATE_CI_CONTROL_RUNNER || 'melodic-ubuntu-24.04-x64' }}`;
+const FLEET_REVIEW_RUNNER = `\${{ vars.PRIVATE_CI_REVIEW_RUNNER || 'melodic-review-ubuntu-24.04-x64' }}`;
+
 test("eight parameterized templates cover all twenty-six caller files", () => {
   const templates = new Set(CALLER_SPECS.map((spec) => spec.template));
   assert.deepEqual(
@@ -84,8 +88,8 @@ test("dependabot-automerge callers guard on dependabot[bot] and route hosted cal
     "hosted dependabot-automerge caller must use ubuntu-slim",
   );
   assert.ok(
-    fleet.includes("runner: melodic-ubuntu-24.04-x64"),
-    "fleet dependabot-automerge caller must keep managed fleet runner",
+    fleet.includes(`runner: ${FLEET_CONTROL_RUNNER}\n`),
+    "fleet dependabot-automerge caller must use the control runner variable",
   );
 });
 
@@ -124,7 +128,7 @@ test("pr-check-contract callers cover hosted, canary, fleet, and standards local
     assert.ok(rendered.includes("    runs-on: ubuntu-slim\n"));
     assert.ok(rendered.includes("    cache-mode: none\n"));
   }
-  assert.ok(fleet.includes("    runs-on: melodic-ubuntu-24.04-x64\n"));
+  assert.ok(fleet.includes(`    runs-on: ${FLEET_CONTROL_RUNNER}\n`));
   assert.ok(!fleet.includes("cache-mode:"), "fleet pr-check-contract must omit cache-mode");
 
   const standardsLocal = await readFile(
@@ -201,10 +205,10 @@ test("pr-review callers cover hosted, canary, fleet, version-bump, and standards
     ["fleet", fleet],
     ["fleet-version-bump", fleetVersionBump],
   ]) {
-    assert.ok(rendered.includes("      runner: melodic-ubuntu-24.04-x64\n"), `${label} runner`);
-    assert.ok(rendered.includes("    runs-on: melodic-ubuntu-24.04-x64\n"), `${label} runs-on`);
+    assert.ok(rendered.includes(`      runner: ${FLEET_CONTROL_RUNNER}\n`), `${label} runner`);
+    assert.ok(rendered.includes(`    runs-on: ${FLEET_CONTROL_RUNNER}\n`), `${label} runs-on`);
     assert.ok(
-      rendered.includes("      agent-runner: melodic-review-ubuntu-24.04-x64\n"),
+      rendered.includes(`      agent-runner: ${FLEET_REVIEW_RUNNER}\n`),
       `${label} agent-runner`,
     );
     assert.ok(rendered.includes("      control-runner: ubuntu-slim\n"), `${label} control-runner`);
@@ -217,7 +221,7 @@ test("pr-review callers cover hosted, canary, fleet, version-bump, and standards
 
   for (const [label, rendered, runner, appSlug, ref] of [
     ["hosted-version-bump", hostedVersionBump, "ubuntu-slim", "melodic-ai", "main"],
-    ["fleet-version-bump", fleetVersionBump, "melodic-ubuntu-24.04-x64", "melodic-ai", "main"],
+    ["fleet-version-bump", fleetVersionBump, FLEET_CONTROL_RUNNER, "melodic-ai", "main"],
     ["standards", standards, "ubuntu-slim", "melodic-standards-sync", "main"],
   ]) {
     assert.ok(rendered.includes("  pr-automerge-version-bump:\n"), `${label} automerge job`);
@@ -314,9 +318,9 @@ test("pr-unblock callers cover hosted, canary, fleet, and standards local varian
     assert.ok(rendered.includes("      agent-runner: ubuntu-24.04\n"));
     assert.ok(rendered.includes("      control-runner: ubuntu-slim\n"));
   }
-  assert.ok(fleet.includes("      runner: melodic-ubuntu-24.04-x64\n"));
-  assert.ok(fleet.includes("      agent-runner: melodic-ubuntu-24.04-x64\n"));
-  assert.ok(fleet.includes("      control-runner: melodic-ubuntu-24.04-x64\n"));
+  assert.ok(fleet.includes(`      runner: ${FLEET_CONTROL_RUNNER}\n`));
+  assert.ok(fleet.includes(`      agent-runner: ${FLEET_RUNNER}\n`));
+  assert.ok(fleet.includes(`      control-runner: ${FLEET_CONTROL_RUNNER}\n`));
 
   const standardsLocal = await readFile(
     path.join(ROOT, ".github/workflows/on-pull-request-unblock.yml"),
@@ -348,7 +352,7 @@ test("telemetry-schedule, red-main-recovery, and silent-revert-canary callers co
       "telemetry-fleet",
       outputs["components/telemetry-schedule/on-telemetry-schedule-fleet.yml"],
       "main",
-      "melodic-ubuntu-24.04-x64",
+      FLEET_CONTROL_RUNNER,
       false,
     ],
   ]) {
@@ -384,8 +388,8 @@ test("telemetry-schedule, red-main-recovery, and silent-revert-canary callers co
       "red-main-fleet",
       outputs["components/red-main-recovery/on-red-main-recovery-fleet.yml"],
       "main",
-      "melodic-ubuntu-24.04-x64",
-      "melodic-ubuntu-24.04-x64",
+      FLEET_CONTROL_RUNNER,
+      FLEET_RUNNER,
     ],
   ]) {
     assert.ok(rendered.includes("name: On Red Main Recovery\n"), label);
@@ -429,7 +433,7 @@ test("telemetry-schedule, red-main-recovery, and silent-revert-canary callers co
       "silent-revert-fleet",
       outputs["components/silent-revert-canary/post-merge-detect-silent-revert-fleet.yml"],
       "main",
-      "melodic-ubuntu-24.04-x64",
+      FLEET_RUNNER,
       false,
     ],
   ]) {
@@ -446,6 +450,24 @@ test("telemetry-schedule, red-main-recovery, and silent-revert-canary callers co
     assert.ok(!rendered.includes("secrets:"), `${label} must be zero-secret`);
     assert.doesNotMatch(rendered, /^\s*#/mu, `${label} carries zero comments`);
   }
+});
+
+test("every fleet caller reaches the fleet only through an approved runner expression", async () => {
+  const policy = JSON.parse(
+    await readFile(path.join(ROOT, "components/runner-policy/policy.json"), "utf8"),
+  );
+  const approved = new Set(policy.approvedManagedRunnerExpressions);
+  let fleetCallers = 0;
+  for (const [source, rendered] of Object.entries(renderAllCallers())) {
+    const targets = rendered.split("\n").filter((line) => line.includes("-ubuntu-24.04-x64"));
+    assert.equal(targets.length > 0, source.includes("-fleet"), source);
+    for (const line of targets) {
+      const [, target] = /^ +(?:runs-on|(?:[a-z]+-)?runner): (.*)$/u.exec(line);
+      assert.ok(approved.has(target), `${source}: ${line}`);
+    }
+    fleetCallers += targets.length > 0 ? 1 : 0;
+  }
+  assert.equal(fleetCallers, 8);
 });
 
 test("diffCallers reports edited and missing caller files", async () => {

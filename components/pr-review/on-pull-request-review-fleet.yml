@@ -37,7 +37,7 @@ jobs:
       issues: read
     uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
     with:
-      runner: melodic-ubuntu-24.04-x64
+      runner: ${{ vars.PRIVATE_CI_CONTROL_RUNNER || 'melodic-ubuntu-24.04-x64' }}
 
   resolve-review-trigger:
     name: Resolve Review Trigger
@@ -48,7 +48,7 @@ jobs:
       && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
       && (github.event_name == 'pull_request'
         || needs.verify-trigger.outputs.proceed == 'true') }}
-    runs-on: melodic-ubuntu-24.04-x64
+    runs-on: ${{ vars.PRIVATE_CI_CONTROL_RUNNER || 'melodic-ubuntu-24.04-x64' }}
     timeout-minutes: 5
     permissions:
       pull-requests: read
@@ -81,7 +81,7 @@ jobs:
       pull-requests: write
     uses: melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main
     with:
-      agent-runner: melodic-review-ubuntu-24.04-x64
+      agent-runner: ${{ vars.PRIVATE_CI_REVIEW_RUNNER || 'melodic-review-ubuntu-24.04-x64' }}
       control-runner: ubuntu-slim
       pr-number: ${{ needs.resolve-review-trigger.outputs.pr-number }}
       head-sha: ${{ needs.resolve-review-trigger.outputs.head-sha }}

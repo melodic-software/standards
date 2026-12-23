@@ -8,10 +8,10 @@ Sync-managed thin callers (`.github/workflows/on-red-main-recovery.yml`) rendere
 | --- | --- | --- | --- | --- |
 | `red-main-recovery-caller` | `components/red-main-recovery/on-red-main-recovery.yml` | `.github/workflows/on-red-main-recovery.yml` | `ubuntu-slim` / `ubuntu-24.04` | `@main` |
 | `red-main-recovery-canary-caller` | `components/red-main-recovery/on-red-main-recovery-canary.yml` | `.github/workflows/on-red-main-recovery.yml` (via `dest-overrides`) | `ubuntu-slim` / `ubuntu-24.04` | `@main` |
-| `red-main-recovery-fleet-caller` | `components/red-main-recovery/on-red-main-recovery-fleet.yml` | `.github/workflows/on-red-main-recovery.yml` (via `dest-overrides`) | `melodic-ubuntu-24.04-x64` / `melodic-ubuntu-24.04-x64` | `@main` |
+| `red-main-recovery-fleet-caller` | `components/red-main-recovery/on-red-main-recovery-fleet.yml` | `.github/workflows/on-red-main-recovery.yml` (via `dest-overrides`) | `PRIVATE_CI_CONTROL_RUNNER` / `PRIVATE_CI_RUNNER` | `@main` |
 
 - Public non-canary repositories manage `red-main-recovery-caller` (`@main`); canary repositories (`claude-code-plugins`, `pr-pipeline-sandbox`) manage `red-main-recovery-canary-caller` (`@main`).
-- Private active repositories manage `red-main-recovery-fleet-caller` (`@main`) routed entirely to `melodic-ubuntu-24.04-x64` under the `$0` private GitHub-hosted billing policy (zero hosted exceptions needed).
+- Private active repositories manage `red-main-recovery-fleet-caller` (`@main`) routed entirely by the [private runner variables](../runner-policy/README.md#naming-the-managed-fleet-label-directly) (zero hosted exceptions needed).
 - `melodic-software/ci-workflows` marks `red-main-recovery-caller` as `locally-owned` because it hosts `recover-red-main.yml` itself and calls it via `$/`.
 - `control-hub` and `knowledge-corpus` stay unenrolled.
 

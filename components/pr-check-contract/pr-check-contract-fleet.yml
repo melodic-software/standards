@@ -15,7 +15,7 @@ concurrency:
 jobs:
   pr-check-contract:
     name: PR Check Contract
-    runs-on: melodic-ubuntu-24.04-x64
+    runs-on: ${{ vars.PRIVATE_CI_CONTROL_RUNNER || 'melodic-ubuntu-24.04-x64' }}
     timeout-minutes: 5
     permissions:
       contents: read

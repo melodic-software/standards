@@ -21,7 +21,10 @@ and their headers:
 | Manifest component | Source | Destination | `with.runner` |
 | --- | --- | --- | --- |
 | `dependabot-automerge-caller` | `dependabot-automerge.yml` | `.github/workflows/pr-automerge-dependabot-hosted.yml` | `ubuntu-slim` |
-| `dependabot-automerge-fleet-caller` | `dependabot-automerge-fleet.yml` | `.github/workflows/pr-automerge-dependabot.yml` | `melodic-ubuntu-24.04-x64` |
+| `dependabot-automerge-fleet-caller` | `dependabot-automerge-fleet.yml` | `.github/workflows/pr-automerge-dependabot.yml` | `PRIVATE_CI_CONTROL_RUNNER` |
+
+The fleet caller reads the
+[private runner variables](../runner-policy/README.md#naming-the-managed-fleet-label-directly).
 
 Neither requires another component: the policy (`fastTrack.own`,
 `autoMerge.ecosystems`, `autoMerge.reviewOnly`) comes from standards, never from
@@ -64,7 +67,7 @@ Per [component lifecycle](../../docs/component-lifecycle.md#admission-evidence):
   `dependabot-policy`.
 - **Alternatives and overlap**: hand-maintained callers drifted across 9
   variants; a single caller across both visibilities is blocked because one
-  literal `with.runner` cannot satisfy both public hosted-only and private
+  `with.runner` value cannot satisfy both public hosted-only and private
   fleet-enrolled `runner-policy` rules. No other component owns
   `.github/workflows/pr-automerge-dependabot*.yml`.
 - **Operational fit**: all 14 targets already execute this exact reusable

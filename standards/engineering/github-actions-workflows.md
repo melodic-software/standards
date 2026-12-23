@@ -7,7 +7,7 @@ Organization-wide conventions for authoring GitHub Actions workflows that toolin
 Look up live vCPU/RAM/OS specs, `ubuntu-slim`, `*-arm`, and retiring labels dynamically in the [GitHub-hosted runners reference](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) instead of copying runner tables into repository docs:
 
 - **Public repositories:** Use `ubuntu-slim` for `<=15m` control-plane, gate, API, or Pages-deploy jobs; `ubuntu-24.04-arm` for ARM64-clean CPU-bound Linux jobs; `ubuntu-24.04` for x64-only Docker, Chrome, or CodeQL jobs; and `windows-2025` or `macos-26` only for OS-specific checks.
-- **Non-public (`private` and `internal`) repositories:** Default to the managed self-hosted fleet (`melodic-ubuntu-24.04-x64`). Reviewed hosted exceptions ([`runner-policy` README](https://github.com/melodic-software/standards/blob/main/components/runner-policy/README.md)) use `ubuntu-slim`, `ubuntu-24.04`, or `ubuntu-24.04-arm`, and never `macos-*`.
+- **Non-public (`private` and `internal`) repositories:** Name the [`runner-policy` expression](https://github.com/melodic-software/standards/blob/main/components/runner-policy/README.md#naming-the-managed-fleet-label-directly) for the job class. An organization variable then selects GitHub-hosted runners, and without it the job runs on the managed self-hosted fleet (`melodic-ubuntu-24.04-x64`). Reviewed hosted exceptions ([`runner-policy` README](https://github.com/melodic-software/standards/blob/main/components/runner-policy/README.md)) use `ubuntu-slim`, `ubuntu-24.04`, or `ubuntu-24.04-arm`, and never `macos-*`.
 
 ## Workflow dependency lockfile (`.github/workflows/actions.lock`)
 

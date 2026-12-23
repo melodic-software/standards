@@ -73,13 +73,13 @@ check_shape() {
     "$reusable_ref" "$(q "$job.uses")"
   assert_eq "$p the job passes runner and nothing else" 'runner' \
     "$(q "$job"'.with | keys | join(",")')"
-  assert_eq "$p the job passes the expected literal runner" "$runner" \
+  assert_eq "$p the job passes the expected runner" "$runner" \
     "$(q "$job"'.with.runner')"
   assert_eq "$p no secrets block is forwarded" 'null' "$(q "$job.secrets")"
 }
 
 check_shape "$hosted_source" "$hosted_component" 'ubuntu-slim' "$hosted_destination"
-check_shape "$fleet_source" "$fleet_component" 'melodic-ubuntu-24.04-x64' "$fleet_destination"
+check_shape "$fleet_source" "$fleet_component" "\${{ vars.PRIVATE_CI_CONTROL_RUNNER || 'melodic-ubuntu-24.04-x64' }}" "$fleet_destination"
 
 strip() { grep -vE '^([[:space:]]*(#|runner:)|name:)' "$1"; }
 if diff <(strip "$hosted_source") <(strip "$fleet_source") >/dev/null; then
