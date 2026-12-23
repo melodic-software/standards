@@ -58,6 +58,9 @@ components:
   node-runtime:
     files:
       .node-version: .node-version
+  npm-config:
+    files:
+      .npmrc: .npmrc
   pages-publish:
     files:
       components/cloud-environment/pages-publish: .local/bin/pages-publish
@@ -137,6 +140,7 @@ targets:
       - codeql-scan
       - editorconfig
       - node-runtime
+      - npm-config
       - pr-check-contract-caller
       - pr-review-caller
       - pr-unblock-caller
@@ -157,6 +161,12 @@ targets:
       - repository-text
       - telemetry-schedule-caller
       - tsconfig
+    locally-owned:
+      npm-config:
+        reason: >-
+          Its npm test type-checks the browser client in a pretest script, which ignore-scripts turns
+          off, and no other CI step does that check. Ends when the test script calls typecheck:client
+          itself.
   melodic-software/azure-iac:
     managed:
       - biome
@@ -190,6 +200,7 @@ targets:
       - editorconfig
       - model-levels
       - node-runtime
+      - npm-config
       - path-detection
       - policy-ratchets-schema
       - psscriptanalyzer
@@ -290,6 +301,7 @@ targets:
       - go-analysis
       - markdownlint-home
       - node-runtime
+      - npm-config
       - pages-publish
       - psscriptanalyzer
       - psscriptanalyzer-staged
@@ -331,6 +343,7 @@ targets:
       - dotnet-analysis
       - editorconfig
       - node-runtime
+      - npm-config
       - pr-check-contract-caller
       - pr-review-version-bump-caller
       - red-main-recovery-caller
@@ -374,6 +387,7 @@ targets:
     managed:
       - editorconfig
       - node-runtime
+      - npm-config
       - pr-check-contract-caller
       - pr-review-version-bump-caller
       - psscriptanalyzer
@@ -387,6 +401,7 @@ targets:
         components/pr-review/on-pull-request-review-version-bump.yml: .github/workflows/on-pull-request-review.yml
   melodic-software/songwriting:
     managed:
+      - npm-config
       - pr-check-contract-caller
       - pr-review-caller
       - red-main-recovery-caller

@@ -9,6 +9,7 @@ on:
       - .github/workflows/maintenance-sync-standards.yml
       - .golangci.yml
       - .node-version
+      - .npmrc
       - PSScriptAnalyzerSettings.psd1
       - components/**
       - distribution/compute-sync-targets.mjs
