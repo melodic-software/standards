@@ -36,7 +36,6 @@ Under [zizmor `unpinned-uses`](../zizmor/README.md), first-party actions float o
 
 `fastTrack` exempts specific updates from cooldown soak (repos list them in `cooldown.exclude`), while keeping all merge-tier rules, `CI Status`, and `reviewOnly` gates intact:
 
-- `npm`: `@anthropic-ai/claude-code`
 - `github-actions`: `anthropics/*`
 - `own`: `melodic-software/*` in any ecosystem
 
