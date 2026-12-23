@@ -14,6 +14,8 @@ HERE = Path(__file__).parent
 _spec = importlib.util.spec_from_file_location(
     "comment_census_cli", HERE / "comment-census.py"
 )
+if _spec is None or _spec.loader is None:
+    raise RuntimeError("cannot load comment-census.py")
 census = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(census)
 
