@@ -585,6 +585,8 @@ assert_eq 'the staged runner goes only to repositories whose check command calls
 assert_eq 'the TypeScript base goes only to repositories with a tsconfig of their own' \
   '["melodic-software/agent-prompts","melodic-software/automation-console","melodic-software/ci-workflows","melodic-software/games"]' \
   "$(managing_targets tsconfig)"
+assert_eq 'the trusted accounts go only to the repository that tests against a copy' \
+  '["melodic-software/claude-code-plugins"]' "$(managing_targets trusted-actors)"
 
 for target in azure-iac claude-code-account-rotation github-iac; do
   assert_eq "the sync deletes the unread NuGet config in $target" 'eng/dotnet-analysis/nuget.config' \

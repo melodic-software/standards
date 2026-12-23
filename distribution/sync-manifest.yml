@@ -143,6 +143,9 @@ components:
   telemetry-schedule-fleet-caller:
     files:
       components/telemetry-schedule/on-telemetry-schedule-fleet.yml: .github/workflows/on-telemetry-schedule-fleet.yml
+  trusted-actors:
+    files:
+      components/trusted-actors/trusted-actors.json: .github/scripts/lib/fixtures/standards/components/trusted-actors/trusted-actors.json
   tsconfig:
     files:
       components/tsconfig/tsconfig.json: .github/standards/tsconfig/tsconfig.json
@@ -303,6 +306,7 @@ targets:
       - repository-text
       - ruff
       - telemetry-schedule-canary-caller
+      - trusted-actors
     dest-overrides:
       path-detection:
         components/path-detection/machine-path-patterns.sh: plugins/guardrails/lib/path-detection/machine-path-patterns.sh
