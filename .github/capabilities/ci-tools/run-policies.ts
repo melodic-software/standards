@@ -152,46 +152,19 @@ async function runPolicySuites(): Promise<void> {
   );
 }
 
-function fetchBaseRef(): void {
-  const baseRef = (process.env.BASE_REF || "").trim();
-  if (!baseRef) return;
-  run("git", [
-    "fetch",
-    "--no-tags",
-    "--depth=1",
-    "origin",
-    `refs/heads/${baseRef}:refs/remotes/origin/${baseRef}`,
-  ]);
+export function baseRefArguments(baseRef: string): string[] {
+  const branch = baseRef.trim().replace(/^refs\/heads\//u, "");
+  return branch === "" ? [] : ["--", "--base-ref", `origin/${branch}`];
 }
 
 function runMaxFileLines(): void {
   run("npm", ["run", "test:max-file-lines"]);
-  const baseRef = (process.env.BASE_REF || "").trim();
-  if (baseRef) {
-    const hasOriginRef =
-      spawnSync("git", ["rev-parse", "--verify", "--quiet", `origin/${baseRef}`], {
-        stdio: "ignore",
-      }).status === 0;
-    if (!hasOriginRef) fetchBaseRef();
-    run("npm", ["run", "lint:max-file-lines", "--", "--base-ref", `origin/${baseRef}`]);
-  } else {
-    run("npm", ["run", "lint:max-file-lines"]);
-  }
+  run("npm", ["run", "lint:max-file-lines", ...baseRefArguments(process.env.BASE_REF ?? "")]);
 }
 
 function runPolicyRatchets(): void {
   run("npm", ["run", "test:policy-ratchets"]);
-  const baseRef = (process.env.BASE_REF || "").trim();
-  if (baseRef) {
-    const hasOriginRef =
-      spawnSync("git", ["rev-parse", "--verify", "--quiet", `origin/${baseRef}`], {
-        stdio: "ignore",
-      }).status === 0;
-    if (!hasOriginRef) fetchBaseRef();
-    run("npm", ["run", "lint:policy-ratchets", "--", "--base-ref", `origin/${baseRef}`]);
-  } else {
-    run("npm", ["run", "lint:policy-ratchets"]);
-  }
+  run("npm", ["run", "lint:policy-ratchets", ...baseRefArguments(process.env.BASE_REF ?? "")]);
 }
 
 function runNamingLintSummary(): number {
@@ -416,8 +389,6 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     await runValidateAutomationSchema();
   } else if (subcommand === "run-suites") {
     await runPolicySuites();
-  } else if (subcommand === "fetch-base-ref") {
-    fetchBaseRef();
   } else if (subcommand === "max-file-lines") {
     runMaxFileLines();
   } else if (subcommand === "policy-ratchets") {

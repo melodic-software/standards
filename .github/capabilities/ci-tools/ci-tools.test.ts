@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { parse as parseYaml } from "yaml";
 
 import { normalizeArch, resolveToolSpec, SUPPORTED_ARCHES, TOOL_SPECS } from "./install-tool.ts";
-import { runCommandsParallel } from "./run-policies.ts";
+import { baseRefArguments, runCommandsParallel } from "./run-policies.ts";
 import {
   fetchRemoteAutomationSchema,
   validateAutomationDocument,
@@ -442,4 +442,29 @@ test("fetchRemoteAutomationSchema rethrows the last error once its retries run o
     { message: "network down 3" },
   );
   assert.equal(attempts, 3);
+});
+
+test("policy lints compare with the base branch of a pull request and of the merge queue", () => {
+  const compareWithMain = ["--", "--base-ref", "origin/main"];
+  assert.deepEqual(baseRefArguments("main"), compareWithMain);
+  assert.deepEqual(baseRefArguments("refs/heads/main"), compareWithMain);
+  assert.deepEqual(baseRefArguments("refs/heads/release/v1"), [
+    "--",
+    "--base-ref",
+    "origin/release/v1",
+  ]);
+  assert.deepEqual(baseRefArguments(""), []);
+});
+
+test("the policy job gives the lints a base branch in the merge queue and the history to compare with it", () => {
+  const workflow = fs.readFileSync(
+    path.join(import.meta.dirname, "../../workflows/_pr-policy-checks.yml"),
+    "utf8",
+  );
+  const baseRefs = [...workflow.matchAll(/^ +BASE_REF: \$\{\{ (.*) \}\}$/gmu)].map(
+    (match) => match[1],
+  );
+  const pullRequestOrQueue = "github.base_ref || github.event.merge_group.base_ref";
+  assert.deepEqual(baseRefs, [pullRequestOrQueue, pullRequestOrQueue]);
+  assert.match(workflow, /- name: Check out\n(?: {8,}.*\n)*? +fetch-depth: 0\n/u);
 });
