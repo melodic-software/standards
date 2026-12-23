@@ -1,4 +1,4 @@
-import { parseShellCommands } from "./shell-commands.mjs";
+import { FILE_SCOPE, parseShellCommands } from "./shell-commands.mjs";
 import { kindOf } from "./suppression-scanner.mjs";
 
 const LANGUAGES = [
@@ -89,6 +89,7 @@ const WRAPPERS = new Set(
   ),
 );
 
+const localKeyOf = (scope, name) => `${String(scope)}\0${name}`;
 const nameOf = ({ text }) => text.slice(text.lastIndexOf("/") + 1).replace(/\.exe$/iu, "");
 
 function languageOfName(word) {
@@ -211,20 +212,30 @@ function readAssignedValues({ words }) {
   const end = candidates.findIndex(
     ({ raw }) => !ASSIGNMENT_RE.test(raw) && !DECLARATION_RE.test(raw),
   );
-  const isLocal = LOCAL_DECLARATION_RE.test(candidates[0]?.raw);
   return candidates.slice(0, end < 0 ? undefined : end).flatMap((word) => {
     const [, name, append] = ASSIGNMENT_RE.exec(word.raw) ?? [];
     const { start: at, elements } = word;
     const isAppend = append === "+";
-    return name ? [{ name, start: at, words: elements ?? [word], isAppend, isLocal }] : [];
+    return name ? [{ name, start: at, words: elements ?? [word], isAppend }] : [];
   });
 }
 
+function readLocalNames({ words, scope }) {
+  const [first, ...rest] = listCommandWords(words);
+  if (!LOCAL_DECLARATION_RE.test(first?.raw)) return [];
+  const isGlobal = scope === FILE_SCOPE || rest.some(({ raw }) => /^-\w*g/u.test(raw));
+  if (first.raw !== "local" && isGlobal) return [];
+  return rest.flatMap(({ raw }) => /^\w+/u.exec(raw) ?? []).map((name) => localKeyOf(scope, name));
+}
+
 function readAssignments(commands) {
+  const localKeys = new Set(commands.flatMap(readLocalNames));
   const values = commands.flatMap((command) =>
     [...readAssignedValues(command), ...readStoredValues(command)].map((value) => ({
       ...value,
       scope: command.scope,
+      block: command.block,
+      isLocal: localKeys.has(localKeyOf(command.scope, value.name)),
     })),
   );
   return Map.groupBy(
@@ -233,72 +244,58 @@ function readAssignments(commands) {
   );
 }
 
+function listBlocks({ block }) {
+  const blocks = [];
+  for (let next = block; next; next = next.parent) blocks.push(next);
+  return blocks;
+}
+
+function canReach(value, latest, use) {
+  if (value.scope !== use.scope || latest.scope !== use.scope) return true;
+  const blocks = listBlocks(use);
+  const isReplaced = blocks.includes(latest.block);
+  if (value.start < use.start) return !isReplaced;
+  const isInLoop = (loop) => listBlocks(value).includes(loop);
+  const isReplacedInLoop = (loop) => isReplaced && listBlocks(latest).includes(loop);
+  return blocks.some((block) => block.isLoop && isInLoop(block) && !isReplacedInLoop(block));
+}
+
 function listValues(assignments, name, { scope }) {
   const all = assignments.get(name) ?? [];
-  const isAssignedHere = all.some((assigned) => assigned.scope === scope);
+  const isLocalHere = all.some((assigned) => assigned.isLocal && assigned.scope === scope);
   const values = [];
-  for (const { start, words, isAppend, ...assigned } of all) {
-    if (isAssignedHere && assigned.isLocal && assigned.scope !== scope) continue;
-    if (isAppend && values.length > 0) values.at(-1).words.push(...words);
-    else values.push({ start, words: [...words] });
+  for (const assigned of all) {
+    if (assigned.scope !== scope && (assigned.isLocal || isLocalHere)) continue;
+    const latest = values.at(-1);
+    if (assigned.isAppend && latest) {
+      const extended = values.filter(
+        (value) => value === latest || canReach(value, latest, assigned),
+      );
+      for (const { words } of extended) words.push(...assigned.words);
+    } else values.push({ ...assigned, words: [...assigned.words] });
   }
   return values;
 }
 
 function resolveVariable(assignments, name, use) {
   const values = listValues(assignments, name, use);
-  const reaching = values.findLast(({ start }) => start < use.start) ?? values.at(-1);
-  return {
-    isAssigned: Boolean(reaching),
-    words: reaching?.words ?? [],
-    alternatives: values.filter((value) => value !== reaching).map(({ words }) => words),
-  };
+  const latest = values.findLast(({ start }) => start < use.start) ?? values.at(-1);
+  const others = values.filter((value) => value !== latest && canReach(value, latest, use));
+  return latest ? [latest, ...others] : [];
 }
 
 function expandArrays(words, assignments) {
   const alternatives = [];
   const expanded = words.map((word) => {
     const [, name] = ARRAY_REFERENCE_RE.exec(word.raw) ?? [];
-    const value = name && resolveVariable(assignments, name, word);
-    if (!value?.isAssigned || languageOfVariable(word)) return [word];
-    alternatives.push(...value.alternatives.map((other) => ({ word, other })));
+    const [value, ...others] = name ? resolveVariable(assignments, name, word) : [];
+    if (!value || languageOfVariable(word)) return [word];
+    alternatives.push(...others.map((other) => ({ word, other: other.words })));
     return value.words;
   });
   const replace = ({ word, other }) =>
     expanded.flatMap((value, at) => (words[at] === word ? other : value));
   return [expanded.flat(), ...alternatives.map(replace)];
-}
-
-function collectParts(words, assignments) {
-  const parts = new Map();
-  const alternatives = [];
-  const collect = (word) => {
-    if (parts.has(word.start)) return;
-    parts.set(word.start, word);
-    for (const name of word.variables) {
-      const value = resolveVariable(assignments, name, word);
-      alternatives.push(...value.alternatives);
-      value.words.forEach(collect);
-    }
-    printedWords(word).forEach(collect);
-  };
-  words.forEach(collect);
-  return { parts: [...parts.values()], alternatives };
-}
-
-function listProgramParts(words, assignments) {
-  const queue = [words];
-  const seen = new Set();
-  const programs = [];
-  for (const program of queue) {
-    const key = program.map(({ start }) => start).join();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const { parts, alternatives } = collectParts(program, assignments);
-    programs.push(parts);
-    queue.push(...alternatives);
-  }
-  return programs;
 }
 
 function listLines({ text, variables, substitutions }) {
@@ -309,6 +306,58 @@ function listLines({ text, variables, substitutions }) {
     .split("\n")
     .map((line) => line.trim())
     .filter((line) => line && !(hasReferences && REFERENCES_ONLY_RE.test(line)));
+}
+
+function createLongestFinder(assignments) {
+  const sizes = new Map();
+  const measure = (words) => words.reduce((total, word) => total + measureWord(word), 0);
+  const findLongest = (values) =>
+    values.reduce((a, b) => (measure(b.words) > measure(a.words) ? b : a), values[0]);
+  const measureWord = (word) => {
+    if (!sizes.has(word.start)) {
+      sizes.set(word.start, 0);
+      const values = word.variables.map((name) => resolveVariable(assignments, name, word));
+      const used = values.flatMap((options) => findLongest(options)?.words ?? []);
+      const size = listLines(word).length + measure([...used, ...printedWords(word)]);
+      sizes.set(word.start, size);
+    }
+    return sizes.get(word.start);
+  };
+  return findLongest;
+}
+
+function collectParts(words, choices, { assignments, findLongest }) {
+  const parts = new Map();
+  const alternatives = [];
+  const collect = (word) => {
+    if (parts.has(word.start)) return;
+    parts.set(word.start, word);
+    for (const name of word.variables) {
+      const values = resolveVariable(assignments, name, word);
+      const chosen = values.find(({ start }) => choices.includes(start));
+      const value = chosen ?? findLongest(values);
+      if (!chosen) alternatives.push(...values.filter((other) => other !== value));
+      value?.words.forEach(collect);
+    }
+    printedWords(word).forEach(collect);
+  };
+  words.forEach(collect);
+  return { parts: [...parts.values()], alternatives };
+}
+
+function listProgramParts(words, values) {
+  const queue = [[]];
+  const seen = new Set();
+  const programs = [];
+  for (const choices of queue) {
+    const { parts, alternatives } = collectParts(words, choices, values);
+    programs.push(parts);
+    for (const { start } of alternatives.filter((value) => !seen.has(value.start))) {
+      seen.add(start);
+      queue.push([...choices, start]);
+    }
+  }
+  return programs;
 }
 
 function listCalls(command, assignments) {
@@ -338,11 +387,12 @@ export function readPrograms({ path: file, content }) {
   const text = content.replaceAll("\r\n", "\n");
   const commands = parseShellCommands(text);
   const assignments = readAssignments(commands);
+  const values = { assignments, findLongest: createLongestFinder(assignments) };
   const programs = new Map();
   for (const { language, words } of commands.flatMap((command) =>
     listCalls(command, assignments),
   )) {
-    for (const parts of listProgramParts(words, assignments)) {
+    for (const parts of listProgramParts(words, values)) {
       const program = createProgram({ file, text, language, words: parts });
       if (program) programs.set(program.parts.map(({ start }) => start).join(), program);
     }

@@ -9,8 +9,20 @@ const CASE_DEPTH_CHANGES = new Map([
   ["case", 1],
   ["esac", -1],
 ]);
+const BLOCK_CHANGES = new Map([
+  ["if", openBlock],
+  ["then", replaceBlock],
+  ["elif", replaceBlock],
+  ["else", replaceBlock],
+  ["fi", closeBlock],
+  ["do", (reader) => openBlock(reader, { isLoop: true })],
+  ["done", closeBlock],
+  ["case", openBlock],
+  ["esac", closeBlock],
+  ["}", closeBlock],
+]);
 const ARRAY_START_RE = /^\w+(?:\[[^\]]*\])?\+?=$/u;
-const FILE_SCOPE = -1;
+export const FILE_SCOPE = -1;
 const DOUBLE_QUOTE_ESCAPES = '$`"\\';
 const PROCESS_SUBSTITUTION_OPENERS = ["<(", ">("];
 
@@ -26,9 +38,22 @@ function indexOrEnd(reader, mark, from) {
   return found < 0 ? reader.end : Math.min(found, reader.end);
 }
 
-function createWord({ at, scopes }) {
-  const scope = scopes.at(-1);
-  return { start: at, scope, raw: "", text: "", variables: [], substitutions: [], elements: null };
+function openBlock(reader, { isLoop = false } = {}) {
+  reader.block = { parent: reader.block, isLoop };
+}
+
+function closeBlock(reader) {
+  reader.block = reader.block.parent ?? reader.block;
+}
+
+function replaceBlock(reader) {
+  closeBlock(reader);
+  openBlock(reader);
+}
+
+function createWord({ at, scopes, block }) {
+  const position = { start: at, scope: scopes.at(-1), block };
+  return { ...position, raw: "", text: "", variables: [], substitutions: [], elements: null };
 }
 
 function readEscape(reader, word) {
@@ -231,6 +256,8 @@ function finishCommand(reader, frame, pipedFrom) {
   const { command } = frame;
   if (command.words.length > 0 || command.inputs.length > 0) {
     command.scope = reader.scopes.at(-1);
+    command.block = frame.isConditional ? { parent: reader.block } : reader.block;
+    frame.isConditional = false;
     reader.commands.push(command);
     frame.commands.push(command);
   }
@@ -282,18 +309,24 @@ function readPipe(reader, frame) {
 
 function readSeparator(reader, frame) {
   finishCommand(reader, frame);
-  reader.at += startsWith(reader, "||") ? 2 : 1;
+  if (startsWith(reader, ";;")) replaceBlock(reader);
+  frame.isConditional = startsWith(reader, "||") || startsWith(reader, "&&");
+  reader.at += frame.isConditional ? 2 : 1;
 }
 
 function readArgument(reader, frame) {
   const canBeKeyword = isCommandStart(frame.command);
   const word = readWord(reader);
   frame.command.words.push(word);
-  if (canBeKeyword) frame.caseDepth += CASE_DEPTH_CHANGES.get(word.raw) ?? 0;
+  if (canBeKeyword) {
+    frame.caseDepth += CASE_DEPTH_CHANGES.get(word.raw) ?? 0;
+    BLOCK_CHANGES.get(word.raw)?.(reader);
+  }
   const isFunctionKeyword = frame.command.words[0].raw === "function";
   if (word.raw === "{" && (canBeKeyword || isFunctionKeyword)) {
     const isFunction = isFunctionKeyword || reader.isFunctionNext;
     reader.scopes.push(isFunction ? word.start : reader.scopes.at(-1));
+    openBlock(reader);
     if (isFunctionKeyword) finishCommand(reader, frame);
   }
   if (word.raw === "}" && canBeKeyword && reader.scopes.length > 1) reader.scopes.pop();
@@ -318,7 +351,9 @@ const TOKEN_READERS = [
 ];
 
 function readCommands(reader, { closer = "", isArray = false } = {}) {
+  const { block } = reader;
   const frame = { command: createCommand(), commands: [], caseDepth: 0, closer, isArray };
+  openBlock(reader);
   skipBlanks(reader);
   while (reader.at < reader.end && !frame.isClosed) {
     const [, readToken] = TOKEN_READERS.find(([mark]) => startsWith(reader, mark));
@@ -326,6 +361,7 @@ function readCommands(reader, { closer = "", isArray = false } = {}) {
     if (!frame.isClosed) skipBlanks(reader);
   }
   finishCommand(reader, frame);
+  reader.block = block;
   return frame.commands;
 }
 

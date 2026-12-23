@@ -28,6 +28,9 @@ function blocked(base, head, options) {
 const PROGRAM = linesOf(30);
 const DATA = PROGRAM.join("\n");
 const HALVES = [linesOf(18, "first"), linesOf(18, "second")].map((lines) => lines.join("\n"));
+const [LONG, REST] = [linesOf(20, "long"), linesOf(10, "rest")].map((lines) => lines.join("\n"));
+const oneOf = (name, first, second) =>
+  `if a; then ${name}='${first}'; else ${name}='${second}'; fi\n`;
 const cased = (lines) => ["case x in", "x) y=1 ;;", "esac", awk(lines)].join("\n");
 for (const [name, script, line] of [
   ["awk", awk(PROGRAM), 1],
@@ -95,6 +98,57 @@ for (const [name, script, line] of [
     `if a; then args=('${DATA}'); else args=(1); fi\nawk "\${args[@]}"\n`,
     1,
   ],
+  ["the first of two values beside other text", `${oneOf("p", LONG, 1)}awk "$p"'${REST}'\n`, 1],
+  ["the last of two values beside other text", `${oneOf("p", 1, LONG)}awk "$p"'${REST}'\n`, 1],
+  [
+    "a value that takes one of two values",
+    `${oneOf("a", LONG, 1)}p="$a"'${REST}'\nawk "$p" "$1"\n`,
+    1,
+  ],
+  [
+    "the longest values of two variables",
+    `${oneOf("a", HALVES[0], 1)}${oneOf("b", HALVES[1], 1)}awk "$a$b" "$1"\n`,
+    1,
+  ],
+  ["a value that grows after a branch", `${oneOf("p", LONG, 1)}p+='${REST}'\nawk "$p" "$1"\n`, 1],
+  [
+    "a value from a case branch",
+    `case "$1" in\na) p='${LONG}' ;;\n*) p=1 ;;\nesac\nawk "$p"'${REST}'\n`,
+    2,
+  ],
+  [
+    "a value that one command may replace",
+    `p='${LONG}'\n[[ "$1" ]] && p=1\nawk "$p"'${REST}'\n`,
+    1,
+  ],
+  [
+    "a value that a group of commands may replace",
+    `p='${LONG}'\n[[ "$1" ]] || { echo a; p=1; }\nawk "$p"'${REST}'\n`,
+    1,
+  ],
+  [
+    "a value that another case branch replaces",
+    `p='${LONG}'\ncase "$1" in\na) p=1 ;;\n*) awk "$p"'${REST}' ;;\nesac\n`,
+    1,
+  ],
+  [
+    "a value that the other branch replaces",
+    `p='${LONG}'\nif a; then p=1; else awk "$p"'${REST}'; fi\n`,
+    1,
+  ],
+  ["a value that a subshell replaces", `p='${LONG}'\n(p=1)\nawk "$p"'${REST}'\n`, 1],
+  [
+    "a variable that both branches extend",
+    `if a; then p="$p ${DATA}"; else p="$p x"; fi\nawk "$p"\n`,
+    1,
+  ],
+  [
+    "a value for the next round of a loop",
+    `p=1\nwhile a; do\nawk "$p"'${REST}'\np='${LONG}'\ndone\n`,
+    13,
+  ],
+  ["a global value that a function declares", `a() { declare -g p='${DATA}'; }\nawk "$p"\n`, 1],
+  ["a declared value that a function reads", `declare p='${DATA}'\na() { awk "$p"; }\n`, 1],
   ["a sourced interpreter array", `PY=()\nfind_python\n"\${PY[@]}" -c '${DATA}'\n`, 3],
   ["printf -v", `printf -v P '%s' '${DATA}'\nawk "$P" "$1"\n`, 1],
   ["mapfile", `${heredoc("mapfile -t P", PROGRAM)}awk "\${P[*]}" "$1"\n`, 2],
@@ -128,6 +182,29 @@ for (const [name, script] of [
     "a local variable of another function",
     `a() { local d='{ print }'; awk "$d"; }\nb() {\n  local d='${DATA}'\n  post "$d"\n}\n`,
   ],
+  [
+    "a local variable of another function beside a global one",
+    `d='{ print }'\na() { awk "$d"; }\nb() {\n  local d='${DATA}'\n  post "$d"\n}\n`,
+  ],
+  [
+    "a variable that another function declares before it is set",
+    `d='{ print }'\na() { awk "$d"; }\nb() {\n  local c d\n  d='${DATA}'\n  post "$d"\n}\n`,
+  ],
+  [
+    "a global variable that a local one hides",
+    `d='${DATA}'\npost "$d"\na() { local d='{ print }'; awk "$d"; }\n`,
+  ],
+  ["two short values of one variable", `${oneOf("p", LONG, REST)}awk "$p" "$1"\n`],
+  ["a value that is replaced", `p='${LONG}'\nawk "$p"\np=1\nawk "$p"'${REST}'\n`],
+  [
+    "a value that a function replaces",
+    `function a {\n  p='${LONG}'\n  awk "$p"\n  p=1\n  awk "$p"'${REST}'\n}\n`,
+  ],
+  [
+    "a value that each round of a loop replaces",
+    `while a; do\n  p=1\n  awk "$p"'${REST}'\n  p='${LONG}'\n  awk "$p"\ndone\n`,
+  ],
+  ["a value that comes later", `${oneOf("p", 1, 2)}awk "$p"'${REST}'\np='${LONG}'\nawk "$p"\n`],
   ["input that read stores without a name", heredoc("\\read", PROGRAM)],
   ["a program in a comment", `# awk '\n#${PROGRAM.join("\n#")}\n`],
   ["a program in a heredoc that is data", heredoc("cat >b.sh", [awk(PROGRAM)])],
@@ -168,6 +245,30 @@ test("an old program stays silent, and blocks again when it grows", () => {
   assert.deepEqual(blocked(old, { "a.sh": awk(linesOf(700)) }), []);
   assert.deepEqual(blocked(old, { "a.sh": awk(linesOf(721)) }), ["a.sh:1"]);
   assert.deepEqual(blocked({ "a.sh": awk(linesOf(25)) }, { "a.sh": awk(linesOf(26)) }), ["a.sh:1"]);
+});
+
+test("an old program with one of two values is old, and blocks when either value grows", () => {
+  const values = (first, second) => [linesOf(first), linesOf(second, "sum")];
+  const script = (first, second) => {
+    const [a, b] = values(first, second).map((lines) => lines.join("\n"));
+    return `${oneOf("p", a, b)}awk "$p"'${REST}'\n`;
+  };
+  const base = { "a.sh": script(30, 20) };
+  assert.deepEqual(blocked(base, { "a.sh": `echo start\n${script(30, 20)}` }), []);
+  assert.deepEqual(blocked(base, { "a.sh": "", "b.sh": script(30, 20) }), []);
+  assert.deepEqual(blocked(base, { "a.sh": script(30, 15) }), []);
+  assert.deepEqual(blocked(base, { "a.sh": script(31, 20) }), ["a.sh:1"]);
+  assert.deepEqual(blocked(base, { "a.sh": script(30, 21) }), ["a.sh:30"]);
+});
+
+test("many variables with two values are read in linear time", { timeout: 20_000 }, () => {
+  const names = Array.from({ length: 60 }, (_, index) => `p${String(index)}`);
+  const values = names.map((name, at) => {
+    const previous = at > 0 ? `$${names[at - 1]}$${names[at - 1]}` : "";
+    return `if a; then ${name}="x = 1${previous}"; else ${name}="${previous}\ny = 1"; fi\n`;
+  });
+  const call = `awk "${names.map((name) => `$${name}`).join("")}" "$1"\n`;
+  assert.deepEqual(blocked({}, { "a.sh": values.join("") + call }), ["a.sh:1"]);
 });
 
 test("a program that only moves is old, and a second copy of it is new", () => {
