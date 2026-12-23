@@ -1,16 +1,19 @@
 import { isRegexStart, skipJsRegexLiteral } from "./cant-fail-js-scope.mjs";
 
-const quote = (open, { close = open, escapeMark = "\\", isMultiline = false } = {}) => ({
+const quote = (open, options = {}) => ({
   open,
-  close,
-  escapeMark,
-  isMultiline,
+  close: open,
+  escapeMark: "\\",
+  isMultiline: false,
+  holdsCode: false,
+  ...options,
 });
 const DOUBLE = quote('"');
 const SINGLE = quote("'");
 const RAW_SINGLE = quote("'", { escapeMark: "" });
 const TRIPLE_QUOTES = ['"""', "'''"].map((mark) => quote(mark, { isMultiline: true }));
-const TEMPLATE = quote("`", { isMultiline: true });
+const TEMPLATE = quote("`", { isMultiline: true, holdsCode: true });
+const TEMPLATE_CODE = "${";
 const C_BLOCK_COMMENT = ["/*", "*/"];
 const SLASH = { mark: "//", separator: /(?<=\S)\s+\/\//u };
 const HASH = { mark: "#", separator: /#+/u };
@@ -71,9 +74,9 @@ const HEREDOC_RE = /(?<!<)<<(-?)[ \t]*(["'\\]?)([A-Za-z_]\w*)/gu;
 const FENCE_RE = /^\s*(`{3,}|~{3,})/u;
 const MARKDOWN_COMMENT = ["<!--", "-->"];
 
-function findClose(line, from, { close, escapeMark }) {
+function findClose(line, from, { close, escapeMark, holdsCode }) {
   for (let at = from; at < line.length; at += 1) {
-    if (line.startsWith(close, at)) return at;
+    if (line.startsWith(close, at) || (holdsCode && line.startsWith(TEMPLATE_CODE, at))) return at;
     if (escapeMark && line[at] === escapeMark) at += 1;
   }
   return -1;
@@ -82,8 +85,11 @@ function findClose(line, from, { close, escapeMark }) {
 function readString(cursor, openQuote, from) {
   const end = findClose(cursor.line, from, openQuote);
   if (end >= 0) {
-    cursor.code += " ".repeat(end - from) + openQuote.close;
-    cursor.at = end + openQuote.close.length;
+    const isClosed = cursor.line.startsWith(openQuote.close, end);
+    const mark = isClosed ? openQuote.close : TEMPLATE_CODE;
+    if (!isClosed) cursor.state.braceDepths.push(0);
+    cursor.code += " ".repeat(end - from) + mark;
+    cursor.at = end + mark.length;
     return;
   }
   cursor.at = cursor.line.length;
@@ -155,8 +161,21 @@ function skipEscape(cursor, { codeEscape }) {
   return true;
 }
 
+function resumeTemplate(cursor) {
+  const { braceDepths } = cursor.state;
+  const character = cursor.line[cursor.at];
+  if (braceDepths.length === 0 || !/[{}]/u.test(character)) return false;
+  cursor.code += character;
+  cursor.at += 1;
+  const depth = braceDepths.pop() + (character === "{" ? 1 : -1);
+  if (depth < 0) readString(cursor, TEMPLATE, cursor.at);
+  else braceDepths.push(depth);
+  return true;
+}
+
 function readToken(cursor, language) {
   const isRead =
+    resumeTemplate(cursor) ||
     skipEscape(cursor, language) ||
     startBlockComment(cursor, language.block) ||
     startLineComment(cursor, language) ||
@@ -224,7 +243,7 @@ function readMarkdownLine(line, state) {
 
 export function lexLines(text, kind) {
   const rawLines = text.split(/\r?\n/u);
-  const state = { openString: null, openBlock: "", fence: "" };
+  const state = { openString: null, openBlock: "", fence: "", braceDepths: [] };
   if (kind === "markdown") return rawLines.map((line) => readMarkdownLine(line, state));
   const language = LANGUAGES[kind];
   const lines = [];

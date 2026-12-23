@@ -1,3 +1,7 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
+import { nameOneRule, WHOLE_FILE } from "./suppression-directives.mjs";
 import { commentRunAbove, lexLines } from "./suppression-lexer.mjs";
 import { hasCategoryAndReason } from "./suppression-scanner.mjs";
 
@@ -59,6 +63,7 @@ function readKey(cursor, first) {
 }
 
 function readMembers(cursor, path, close) {
+  let position = 0;
   for (let token = nextToken(cursor); token && token.text !== close; token = nextToken(cursor)) {
     if (token.text === ",") continue;
     if (close === "}") {
@@ -66,7 +71,8 @@ function readMembers(cursor, path, close) {
       continue;
     }
     cursor.at -= 1;
-    readValue(cursor, [...path, ANY_ITEM]);
+    readValue(cursor, [...path, position]);
+    position += 1;
   }
 }
 
@@ -157,47 +163,96 @@ const READERS = {
 const PATH_EXCLUDE = "excluded paths";
 
 function selectZizmor({ path: [root, rule, setting], value }) {
-  if (root !== "rules") return null;
-  const isSuppression = setting === "ignore" || (setting === "disable" && value === "true");
-  return isSuppression ? ["zizmor config", rule] : null;
+  if (root !== "rules") return [];
+  const tool = "zizmor config";
+  if (setting === "disable" && value === "true") return [{ tool, rule, scope: "every workflow" }];
+  if (setting !== "ignore") return [];
+  return [{ tool, rule, scope: /:\d/u.test(value) ? "" : WHOLE_FILE }];
 }
 
-function selectRuff({ path, value }) {
-  const [setting] = path[0] === "lint" ? path.slice(1) : path;
-  if (/^(?:extend-)?per-file-ignores$/u.test(setting)) return ["ruff per-file-ignores", value];
-  if (/^(?:extend-)?ignore$/u.test(setting)) return ["ruff ignore", value];
-  return /^(?:extend-)?exclude$/u.test(setting) ? ["ruff", PATH_EXCLUDE] : null;
-}
+const scopeOfPattern = (pattern) => (/[!*?[{]/u.test(pattern) ? pattern : "");
 
-function selectPyproject({ path: [root, tool, ...path], value }) {
-  return root === "tool" && tool === "ruff" ? selectRuff({ path, value }) : null;
-}
-
-function selectBiome({ path, value }) {
-  const tool = path[0] === "overrides" ? "biome override" : "biome config";
-  if (/^(?:overrides\.\*\.)?linter\.enabled$/u.test(path.join("."))) {
-    return value === "false" ? [tool, "linter"] : null;
+function selectRuff({ path: keys, value }) {
+  const [setting, pattern] = keys[0] === "lint" ? keys.slice(1) : keys;
+  if (/^(?:extend-)?per-file-ignores$/u.test(setting)) {
+    return [{ tool: "ruff per-file-ignores", rule: value, scope: scopeOfPattern(pattern) }];
   }
-  const isIncluded = path.at(-2) === "includes" && /^(?:files|linter)$/u.test(path.at(-3));
-  if (isIncluded) return value.startsWith("!") ? ["biome", PATH_EXCLUDE] : null;
-  const rules = path.indexOf("rules");
-  if (rules < 0 || value !== "off" || path.includes("options")) return null;
-  const rule = path.slice(rules + 1).filter((name) => name !== "level");
-  return [tool, rule.join("/")];
+  if (/^(?:extend-)?ignore$/u.test(setting)) return [{ tool: "ruff ignore", rule: value }];
+  const isExclude = /^(?:extend-)?exclude$/u.test(setting);
+  return isExclude ? [{ tool: "ruff", rule: PATH_EXCLUDE, scope: value }] : [];
 }
 
-function selectMarkdownlint({ path, value }) {
-  if (path.includes("ignores")) return ["markdownlint", PATH_EXCLUDE];
-  const isRuleOff = path.at(-2) === "config" && value === "false";
-  return isRuleOff ? ["markdownlint config", path.at(-1)] : null;
+function selectPyproject({ path: [root, tool, ...keys], value }) {
+  return root === "tool" && tool === "ruff" ? selectRuff({ path: keys, value }) : [];
 }
 
-function selectMarkdownlintRules({ path, value }) {
-  return path.length === 1 && value === "false" ? ["markdownlint config", path[0]] : null;
+const STANDARD_BIOME_CONFIG = path.resolve(import.meta.dirname, "../../biome/biome.json");
+const LANGUAGES_OFF_BY_STANDARD = new Set(
+  Object.entries(JSON.parse(readFileSync(STANDARD_BIOME_CONFIG, "utf8")))
+    .filter(([, settings]) => settings?.linter?.enabled === false)
+    .map(([language]) => language),
+);
+
+function readBiomeSwitch(keys, value) {
+  if (keys.at(-1) === "enabled" && keys.at(-2) === "linter" && value === "false") {
+    const language = keys.at(-3);
+    if (LANGUAGES_OFF_BY_STANDARD.has(language)) return "";
+    return language ? `${language} linter` : "linter";
+  }
+  if (keys[0] !== "linter" || keys[1] !== "rules" || keys.includes("options")) return "";
+  const names = keys.slice(2).filter((name) => name !== "level");
+  const isPresetOff =
+    (names.at(-1) === "recommended" && value === "false") ||
+    (names.at(-1) === "preset" && value === "none");
+  return value === "off" || isPresetOff ? names.join("/") : "";
+}
+
+function readOverrideScopes(position, entries) {
+  const patterns = entries
+    .filter(({ path: keys }) => keys[1] === position && keys[2] === "includes")
+    .map(({ value }) => value)
+    .filter((pattern) => !pattern.startsWith("!"));
+  return patterns.length > 0 ? patterns.map(scopeOfPattern) : ["**"];
+}
+
+function selectBiome({ path: keys, value }, entries) {
+  if (/^(?:files|linter)\.includes\.\d+$/u.test(keys.join("."))) {
+    return value.startsWith("!") ? [{ tool: "biome", rule: PATH_EXCLUDE, scope: value }] : [];
+  }
+  const isOverride = keys[0] === "overrides";
+  const rule = readBiomeSwitch(isOverride ? keys.slice(2) : keys, value);
+  if (!rule) return [];
+  if (!isOverride) return [{ tool: "biome config", rule }];
+  return readOverrideScopes(keys[1], entries).map((scope) => ({
+    tool: "biome override",
+    rule,
+    scope,
+  }));
+}
+
+function selectMarkdownlintRules({ path: keys, value }) {
+  const isRuleOff = value === "false" && (keys.length === 1 || keys[1] === "enabled");
+  return isRuleOff ? [{ tool: "markdownlint config", rule: keys[0] }] : [];
+}
+
+function selectMarkdownlint({ path: [setting, ...keys], value }) {
+  if (setting === "ignores") {
+    return [{ tool: "markdownlint", rule: PATH_EXCLUDE, scope: value }];
+  }
+  return setting === "config" ? selectMarkdownlintRules({ path: keys, value }) : [];
 }
 
 function selectGitleaks({ value }) {
-  return ["gitleaks", value.split(":").at(-2) ?? ""];
+  return [
+    {
+      tool: "gitleaks",
+      rule:
+        value
+          .replace(/\s+#.*$/u, "")
+          .split(":")
+          .at(-2) ?? "",
+    },
+  ];
 }
 
 const CONFIGS = [
@@ -212,25 +267,37 @@ const CONFIGS = [
   { name: /^\.markdownlint\.ya?ml$/u, syntax: "yaml", select: selectMarkdownlintRules },
 ];
 
-function explainGroup(lines, entries, { tool, rule, line }) {
+const isReason = (text) => hasCategoryAndReason(text, { needsLink: true });
+
+function findReason({ lines, entries, syntax }, { tool, rule, line }) {
+  const ownText = lines[line - 1].comments.join(" ");
+  if (syntax !== "list" && isReason(ownText)) return { text: ownText, line };
   const isSameRule = (entry) => entry.tool === tool && entry.rule === rule;
   const groupLines = new Set(entries.filter(isSameRule).map((entry) => entry.line));
   let first = line;
   while (groupLines.has(first - 1)) first -= 1;
-  return `${lines[line - 1].comments.join(NEWLINE)}${NEWLINE}${commentRunAbove(lines, first - 1)}`;
+  const text = commentRunAbove(lines, first - 1);
+  return isReason(text) ? { text, line: first - 1 } : null;
 }
 
 export function scanConfigSuppressions(filePath, content) {
   const fileName = filePath.slice(filePath.lastIndexOf("/") + 1);
   const config = CONFIGS.find(({ name }) => name.test(fileName));
   if (!config) return [];
-  const lines = lexLines(content, config.syntax);
-  const entries = READERS[config.syntax](content).flatMap((entry) => {
-    const [tool, rule] = config.select(entry) ?? [];
-    return tool ? [{ tool, rule, line: entry.line }] : [];
+  const { syntax, select } = config;
+  const lines = lexLines(content, syntax);
+  const settings = READERS[syntax](content);
+  const entries = settings.flatMap((setting) =>
+    select(setting, settings).map(({ tool, rule, scope = "" }) => ({
+      tool,
+      rule: nameOneRule(rule),
+      scope,
+      line: setting.line,
+    })),
+  );
+  return entries.map((entry) => {
+    const mustNameRule = entry.rule === "";
+    const reason = mustNameRule ? null : findReason({ lines, entries, syntax }, entry);
+    return { ...entry, reason, mustNameRule, isExplained: reason !== null, isConfig: true };
   });
-  return entries.map((entry) => ({
-    ...entry,
-    isExplained: hasCategoryAndReason(explainGroup(lines, entries, entry)),
-  }));
 }

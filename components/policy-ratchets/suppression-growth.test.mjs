@@ -15,6 +15,8 @@ import {
 
 const RULE = "no-suppression-growth";
 const SPLIT_WORDS = "# shellcheck disable=SC2086";
+const ALLOW = ["gitleaks", "allow"].join(":");
+const LINK = "https://example.com/issues/1";
 const shell = (name, ...suppressions) =>
   [`run_${name}() {`, ...suppressions.map((line) => `  ${line}\n  ls $${name}`), "}", ""].join(
     "\n",
@@ -192,9 +194,9 @@ test("a UTF-16 file is read the same way on both sides", (t) => {
   const encode = (text) => Buffer.from(`\uFEFF${text}`, "utf16le");
   const rootDir = usePullRequest(t, { base: { "a.ps1": "" }, head: {} });
   const file = path.join(rootDir, "a.ps1");
-  fs.writeFileSync(file, encode("# gitleaks:allow\n"));
+  fs.writeFileSync(file, encode(`# ${ALLOW}\n`));
   const before = commitFiles(rootDir, {});
-  fs.writeFileSync(file, encode("# gitleaks:allow\nWrite-Output 1\n"));
+  fs.writeFileSync(file, encode(`# ${ALLOW}\nWrite-Output 1\n`));
   commitFiles(rootDir, {});
   assert.deepEqual(places(check(rootDir, { baseRef: before }).blocking), []);
   assert.deepEqual(places(check(rootDir).blocking), ["a.ps1:1"]);
@@ -246,9 +248,12 @@ for (const [name, [file, violation, fixed]] of Object.entries(REMEDIES)) {
 
 test("the message for biome.json names the file that can hold the reason", () => {
   const off = '{ "linter": { "rules": { "style": { "useConst": "off" } } } }';
-  const explained = off.replace("{", "{\n// outside-limit: the host rewrites these lines\n");
+  const explained = off.replace(
+    "{",
+    `{\n// outside-limit: the host rewrites these lines: ${LINK}\n`,
+  );
   const [finding] = growthOf("biome.json", "{}", off);
-  assert.match(finding.message, /rename biome\.json to biome\.jsonc first/u);
+  assert.match(finding.message, /rename biome\.json to biome\.jsonc and update every reference/u);
   assert.deepEqual(growthOf("biome.jsonc", "{}", explained), []);
 });
 
@@ -263,3 +268,114 @@ test("a move that the message rules out stays blocked", () => {
   });
   assert.deepEqual(places(blockingFindings), ["ruff.toml:2"]);
 });
+
+const placesOf = (file, base, head) => places(growthOf(file, base, head));
+
+const WIDER = {
+  "a line to the rest of a file": [
+    "a.js",
+    "x();\n// eslint-disable-next-line no-eval\ny();\n",
+    "/* eslint-disable no-eval */\nx();\ny();\n",
+    1,
+  ],
+  "a line to a whole file for Biome": [
+    "a.js",
+    "x();\n// biome-ignore lint/style/noX: y\ny();\n",
+    "// biome-ignore-all lint/style/noX: y\nx();\ny();\n",
+    1,
+  ],
+  "a line to a whole file for ShellCheck": [
+    "a.sh",
+    `true\n${SPLIT_WORDS}\nls $a\n`,
+    `${SPLIT_WORDS}\ntrue\nls $a\n`,
+    1,
+  ],
+  "one file to every file": [
+    "ruff.toml",
+    '[lint.per-file-ignores]\n"a.py" = ["S603"]\n',
+    '[lint.per-file-ignores]\n"**" = ["S603"]\n',
+    2,
+  ],
+  "one file to a list in a Biome override": [
+    "biome.json",
+    '{ "overrides": [{ "includes": ["a.js"], "linter": { "enabled": false } }] }',
+    '{ "overrides": [{ "includes": ["a.js", "b.js"], "linter": { "enabled": false } }] }',
+    1,
+  ],
+  "one line of a workflow to all of it": [
+    "zizmor.yml",
+    "rules:\n  x:\n    ignore:\n      - a.yml:4\n",
+    "rules:\n  x:\n    ignore:\n      - a.yml\n",
+    4,
+  ],
+};
+for (const [name, [file, narrow, wide, line]] of Object.entries(WIDER)) {
+  test(`from ${name} blocks, and the way back passes`, () => {
+    assert.deepEqual(placesOf(file, narrow, wide), [`${file}:${String(line)}`]);
+    assert.deepEqual(placesOf(file, wide, narrow), []);
+  });
+}
+
+test("a dropped file-wide suppression pays for one narrow suppression, not for two", () => {
+  const head = `true\n${SPLIT_WORDS}\nls $a\n${SPLIT_WORDS}\nls $b\n`;
+  assert.equal(placesOf("a.sh", `${SPLIT_WORDS}\ntrue\n`, head).length, 1);
+});
+
+const REASON = `# false-positive: a documented sample value: ${LINK}`;
+test("a new entry cannot borrow the reason of the entries above it", () => {
+  const base = `${REASON}\nfixtures.md:generic-api-key:1\n`;
+  const entry = "src/prod.js:generic-api-key:9\n";
+  const [finding] = growthOf(".gitleaksignore", base, `${base}${entry}`);
+  assert.equal(finding.line, 3);
+  assert.match(finding.message, /write its own "<category>: <why>: <link to the evidence>"/u);
+  const own = `# false-positive: a public identifier: ${LINK}\n${entry}`;
+  assert.deepEqual(growthOf(".gitleaksignore", base, `${base}${own}`), []);
+  assert.deepEqual(growthOf(".gitleaksignore", base, `${base}${REASON}\n${entry}`), []);
+});
+
+test("a new rule cannot borrow the reason on its line", () => {
+  const ignoring = (rules) => `[lint.per-file-ignores]\n"tests/**" = [${rules}] ${REASON}\n`;
+  assert.deepEqual(placesOf("ruff.toml", ignoring('"S101"'), ignoring('"S101", "S105"')), [
+    "ruff.toml:2",
+  ]);
+  assert.deepEqual(placesOf("ruff.toml", "[lint]\n", ignoring('"S101", "S105"')), []);
+});
+
+const WORKFLOW_PATH = ".github/workflows/a.yml";
+test("the message for a workflow leads to an entry that clears every rule", () => {
+  const workflow = (comment) =>
+    `on: push\njobs:\n  a:\n    timeout-minutes: 5\n    steps:\n      - uses: ./a${comment}\n`;
+  const evaluate = (comment, config) => {
+    const filesWith = (workflowComment, configText) => [
+      { path: WORKFLOW_PATH, content: workflow(workflowComment) },
+      { path: ".github/zizmor.yaml", content: configText },
+    ];
+    const files = filesWith(comment, config);
+    const baseFiles = filesWith("", "rules:\n");
+    return evaluatePolicyRatchets({ files, baseFiles, changes: { files, baseFiles } })
+      .blockingFindings;
+  };
+  const findings = evaluate(" # zizmor: ignore[github-app]", "rules:\n");
+  assert.deepEqual(
+    new Set(findings.map(({ rule }) => rule)),
+    new Set([RULE, "zero-workflow-comments"]),
+  );
+  const { message } = findings.find(({ rule }) => rule === RULE);
+  assert.match(message, /put an entry for this one place in the config file of the tool/u);
+  assert.doesNotMatch(message, /an entry in a config file instead/u);
+  const entry = `rules:\n  github-app:\n    ignore:\n      ${REASON}\n      - a.yml:6\n`;
+  assert.deepEqual(evaluate("", entry), []);
+});
+
+const HOME_IN_MESSAGE = {
+  "a.sh": [`true\n${SPLIT_WORDS}`, /in a second comment on the same line or/u],
+  "a.md": ["<!-- markdownlint-disable MD013 -->", /with no other words in the directive/u],
+  "a.py": ["x = 1  # noqa: E501", /on the same line or in the comment directly above/u],
+  ".gitleaksignore": ["a.py:jwt:1", /" in the comment directly above it\./u],
+};
+for (const [file, [content, expected]] of Object.entries(HOME_IN_MESSAGE)) {
+  test(`the message for ${file} names a place where the tool still reads the directive`, () => {
+    const [finding] = growthOf(file, "", `${content}\n`);
+    assert.match(finding.message, expected);
+  });
+}
