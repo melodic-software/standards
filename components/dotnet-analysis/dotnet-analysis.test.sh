@@ -12,7 +12,7 @@ xunit_v3='components/dotnet-analysis/fixtures/xunit-v3/xunit-v3.csproj'
 
 command -v dotnet >/dev/null 2>&1 || skip_suite 'dotnet sdk not installed'
 
-out="$(dotnet build "$good" --configuration Release --nologo -p:RestoreLockedMode=true 2>&1)"
+out="$(dotnet build "$good" --configuration Release --nologo --no-incremental -p:RestoreLockedMode=true 2>&1)"
 assert_exit 'dotnet build: good fixture builds clean' 0 "$?"
 assert_not_contains 'dotnet build: a method of cognitive complexity 15 is allowed (S3776)' "$out" 'S3776'
 
@@ -40,6 +40,11 @@ assert_contains 'the compiler gets the test relaxations when IsTestProject is tr
 assert_not_contains 'the compiler gets no test relaxations in another project' \
   "$(compiler_configs)" 'dotnet.tests.globalconfig'
 
+assert_eq 'an xunit v3 project is a test project, so CI sets no ContinuousIntegrationBuild' '' \
+  "$(CI=true dotnet msbuild "$xunit_v3" -nologo -getProperty:ContinuousIntegrationBuild 2>&1)"
+assert_eq 'CI sets ContinuousIntegrationBuild in another project' 'true' \
+  "$(CI=true dotnet msbuild "$good" -nologo -getProperty:ContinuousIntegrationBuild 2>&1)"
+
 dotnet format whitespace "$good" --verify-no-changes >/dev/null 2>&1
 assert_exit 'dotnet format: good fixture is already formatted' 0 "$?"
 
@@ -59,6 +64,14 @@ cat >"$work/machine/nuget.config" <<'XML'
   <packageSources>
     <add key="other" value="https://packages.example.com/v3/index.json" />
   </packageSources>
+  <auditSources>
+    <add key="other" value="https://packages.example.com/v3/index.json" />
+  </auditSources>
+  <packageSourceMapping>
+    <packageSource key="other">
+      <package pattern="*" />
+    </packageSource>
+  </packageSourceMapping>
   <disabledPackageSources>
     <add key="nuget.org" value="true" />
   </disabledPackageSources>
@@ -68,6 +81,10 @@ cp components/dotnet-analysis/nuget.config "$work/machine/repository/"
 assert_eq 'nuget.config at the repository root leaves nuget.org as the only source' \
   'E https://api.nuget.org/v3/index.json' \
   "$(cd "$work/machine/repository" && dotnet nuget list source --format short)"
+assert_contains 'the machine configuration of this test has its own source mapping' \
+  "$(cd "$work/machine" && dotnet nuget config get all 2>&1)" 'packageSource key="other"'
+assert_not_contains 'nuget.config at the repository root drops the audit sources and source mapping of the machine' \
+  "$(cd "$work/machine/repository" && dotnet nuget config get all 2>&1)" '"other"'
 
 cat >"$work/scratch.csproj" <<XML
 <Project Sdk="Microsoft.NET.Sdk">

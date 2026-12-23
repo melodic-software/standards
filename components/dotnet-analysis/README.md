@@ -8,9 +8,10 @@ Strict first-party .NET analysis, delivered to `eng/dotnet-analysis/` and one
   `NuGetAuditMode=all`, and NuGet lock files. `AnalysisMode=All` does not enable
   the code-metrics rules (`CA1502`, `CA1505`, `CA1506`), so no build enforces
   them.
-- `Directory.Build.targets` sets `ContinuousIntegrationBuild` for non-test CI
-  builds and gives the compiler `dotnet.tests.globalconfig` when `IsTestProject`
-  or `IsTestingPlatformApplication` is `true`; xunit v3 sets only the second.
+- `Directory.Build.targets` counts a project as a test project when
+  `IsTestProject` or `IsTestingPlatformApplication` is `true`; xunit v3 sets only
+  the second. It gives the compiler `dotnet.tests.globalconfig` in test projects
+  and sets `ContinuousIntegrationBuild` in CI for all others.
   When `ManagePackageVersionsCentrally=true`, it adds the analyzer packages
   (`SonarAnalyzer.CSharp`, `Microsoft.CodeAnalysis.BannedApiAnalyzers`,
   `Microsoft.VisualStudio.Threading.Analyzers`) without a version, plus
@@ -29,7 +30,7 @@ Strict first-party .NET analysis, delivered to `eng/dotnet-analysis/` and one
 
 ## Complexity
 
-[`S3776`](https://rules.sonarsource.com/csharp/RSPEC-3776/) reports a method whose
+[`S3776`](https://github.com/SonarSource/sonar-dotnet/blob/master/analyzers/rspec/cs/S3776.html) reports a method whose
 cognitive complexity is over 15, the default limit of the rule. It is a warning
 that does not fail the build, because consuming repositories still have methods
 over the limit. To fix one, extract a well-named method, return early, or replace
