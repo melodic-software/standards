@@ -79,17 +79,14 @@ assert_eq "$component retires the public file name" "$previous_destination" \
 assert_eq "$component requires no component (the reusable reads standards main)" '0' \
   "$(yq -r ".components.\"$component\".requires // [] | length" "$manifest")"
 
-mapfile -t all_targets < <(yq -r '.targets | keys[]' "$manifest")
-
-managing_targets=()
-locally_owned_targets=()
-for target in "${all_targets[@]}"; do
-  if [[ "$(yq -r ".targets.\"$target\".managed // [] | contains([\"$component\"])" "$manifest")" == true ]]; then
-    managing_targets+=("$target")
-  elif [[ "$(yq -r ".targets.\"$target\".\"locally-owned\" // {} | has(\"$component\")" "$manifest")" == true ]]; then
-    locally_owned_targets+=("$target")
-  fi
-done
+is_managed=".value.managed // [] | contains([\"$component\"])"
+is_locally_owned=".value.\"locally-owned\" // {} | has(\"$component\")"
+mapfile -t managing_targets < <(
+  yq -r ".targets | to_entries | .[] | select($is_managed) | .key" "$manifest"
+)
+mapfile -t locally_owned_targets < <(
+  yq -r ".targets | to_entries | .[] | select(($is_managed | not) and ($is_locally_owned)) | .key" "$manifest"
+)
 
 assert_nonzero 'at least one target manages the caller' "${#managing_targets[@]}"
 assert_eq 'azure-iac and ci-workflows own dependabot-automerge locally' \

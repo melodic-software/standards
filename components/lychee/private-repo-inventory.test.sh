@@ -15,13 +15,14 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 write_config() {
+  local org="${4:-melodic-software}"
   cat >"$1" <<EOF
 include_fragments = "full"
 exclude = [
   '^https?://localhost',
   # PRIVATE GitHub repos.
-  '^https?://github\\.com/melodic-software/($2)(\\.git)?([/#?]|\$)',
-  '^https?://raw\\.githubusercontent\\.com/melodic-software/($3)/',
+  '^https?://github\\.com/$org/($2)(\\.git)?([/#?]|\$)',
+  '^https?://raw\\.githubusercontent\\.com/$org/($3)/',
 ]
 EOF
 }
@@ -165,9 +166,10 @@ fi
 printf '%s' "$json" | jq --argjson n "$limit" '.[:$n]' | jq -r "$jq_expr"
 STUB
 chmod +x "$work/bin/gh"
+live() { PATH="$work/bin:$PATH" bash "$script" "$@"; }
 
 write_config "$work/live.toml" 'alpha|internal-one' 'alpha|internal-one'
-out="$(PATH="$work/bin:$PATH" bash "$script" generate --config "$work/live.toml" --org melodic-software 2>&1)"
+out="$(live generate --config "$work/live.toml" --org melodic-software 2>&1)"
 assert_exit 'live generate via gh repo list succeeds' 0 $?
 assert_contains 'live generate includes both private and internal repos' "$out" \
   "'^https?://github\\.com/melodic-software/(alpha|internal-one)(\\.git)?([/#?]|\$)',"
@@ -175,51 +177,35 @@ assert_not_contains 'live generate excludes public repos' "$out" 'public-one'
 
 live_before="$(<"$work/live.toml")"
 for visibility in private internal; do
-  out="$(STUB_FAIL_VISIBILITY="$visibility" PATH="$work/bin:$PATH" \
-    bash "$script" generate --config "$work/live.toml" --org melodic-software --write 2>&1)"
+  out="$(STUB_FAIL_VISIBILITY="$visibility" live generate --config "$work/live.toml" --org melodic-software --write 2>&1)"
   assert_exit "generate stops when the $visibility query fails" 2 $?
   assert_contains "the failed $visibility query is named" "$out" "could not list $visibility repositories"
   assert_eq "a failed $visibility query leaves the config untouched" "$live_before" "$(<"$work/live.toml")"
 done
 
-cat >"$work/large-mixed.toml" <<'EOF'
-exclude = [
-  '^https?://github\.com/large-mixed-org/(alpha|internal-one)(\.git)?([/#?]|$)',
-  '^https?://raw\.githubusercontent\.com/large-mixed-org/(alpha|internal-one)/',
-]
-EOF
-out="$(PATH="$work/bin:$PATH" bash "$script" generate --config "$work/large-mixed.toml" --org large-mixed-org 2>&1)"
+write_config "$work/large-mixed.toml" 'alpha|internal-one' 'alpha|internal-one' large-mixed-org
+out="$(live generate --config "$work/large-mixed.toml" --org large-mixed-org 2>&1)"
 assert_exit 'live generate preserves private and internal repos when >1000 public repos exist' 0 $?
 assert_contains 'large mixed-visibility org keeps both private and internal repos' "$out" \
   "'^https?://github\\.com/large-mixed-org/(alpha|internal-one)(\\.git)?([/#?]|\$)',"
 
-cat >"$work/truncated.toml" <<'EOF'
-exclude = [
-  '^https?://github\.com/truncated-org/(priv-0)(\.git)?([/#?]|$)',
-  '^https?://raw\.githubusercontent\.com/truncated-org/(priv-0)/',
-]
-EOF
-out="$(PATH="$work/bin:$PATH" bash "$script" generate --config "$work/truncated.toml" --org truncated-org 2>&1)"
+write_config "$work/truncated.toml" 'priv-0' 'priv-0' truncated-org
+out="$(live generate --config "$work/truncated.toml" --org truncated-org 2>&1)"
 assert_exit 'live generate refuses a truncated visibility query hitting --limit' 2 $?
 assert_contains 'truncation error is explicit' "$out" 'refusing truncated'
 assert_not_contains 'a truncated query renders no entries' "$out" '^https?://'
 
-out="$(PATH="$work/bin:$PATH" bash "$script" check --config "$work/live.toml" --org melodic-software 2>&1)"
+out="$(live check --config "$work/live.toml" --org melodic-software 2>&1)"
 assert_exit 'live check via gh repo list --visibility public passes for org' 0 $?
 assert_contains 'live check reports agreement for org' "$out" 'OK:'
 
 write_config "$work/live-wrong.toml" 'alpha|public-one' 'alpha|public-one'
-out="$(PATH="$work/bin:$PATH" bash "$script" check --config "$work/live-wrong.toml" --org melodic-software 2>&1)"
+out="$(live check --config "$work/live-wrong.toml" --org melodic-software 2>&1)"
 assert_exit 'live check flags a public repo wrongly excluded' 1 $?
 assert_contains 'live check names the public repo' "$out" 'public-one is public but excluded as private'
 
-cat >"$work/personal.toml" <<'EOF'
-exclude = [
-  '^https?://github\.com/personal-user/(secret-personal)(\.git)?([/#?]|$)',
-  '^https?://raw\.githubusercontent\.com/personal-user/(secret-personal)/',
-]
-EOF
-out="$(PATH="$work/bin:$PATH" bash "$script" check --config "$work/personal.toml" --org personal-user 2>&1)"
+write_config "$work/personal.toml" 'secret-personal' 'secret-personal' personal-user
+out="$(live check --config "$work/personal.toml" --org personal-user 2>&1)"
 assert_exit 'live check via gh repo list --visibility public works for personal accounts' 0 $?
 assert_contains 'live check reports agreement for personal account' "$out" 'OK:'
 

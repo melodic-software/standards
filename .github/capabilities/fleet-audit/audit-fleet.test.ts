@@ -19,6 +19,30 @@ import {
 } from "./audit-fleet.ts";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
+const SCRIPT = path.join(import.meta.dirname, "audit-fleet.ts");
+
+function makeTemp(t: TestContext, prefix: string): string {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
+  return temp;
+}
+
+function resolveZizmorConfig(temp: string, targetDir: string, env: NodeJS.ProcessEnv = {}) {
+  const outputFile = path.join(temp, "github-output.txt");
+  const result = spawnSync(process.execPath, [SCRIPT, "resolve-zizmor-config"], {
+    cwd: REPO_ROOT,
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      TARGET_DIR: targetDir,
+      RUNNER_TEMP: temp,
+      GITHUB_OUTPUT: outputFile,
+      ...env,
+    },
+  });
+  assert.equal(result.status, 0, result.stderr);
+  return { stderr: result.stderr, outputLine: fs.readFileSync(outputFile, "utf8").trim() };
+}
 
 interface SyncTarget {
   managed: string[];
@@ -26,8 +50,7 @@ interface SyncTarget {
 }
 
 test("audit-fleet.ts rejects unknown subcommands with a diagnostic error", () => {
-  const scriptPath = path.join(import.meta.dirname, "audit-fleet.ts");
-  const result = spawnSync(process.execPath, [scriptPath, "nonexistent"], {
+  const result = spawnSync(process.execPath, [SCRIPT, "nonexistent"], {
     encoding: "utf8",
   });
   assert.notEqual(result.status, 0);
@@ -35,32 +58,18 @@ test("audit-fleet.ts rejects unknown subcommands with a diagnostic error", () =>
 });
 
 test("audit-fleet.ts resolve-zizmor-config falls back to repo base config when target has no overlay", (t) => {
-  const scriptPath = path.join(import.meta.dirname, "audit-fleet.ts");
-  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "audit-fleet-test-"));
-  t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
-  const outputFile = path.join(temp, "github-output.txt");
-  const result = spawnSync(process.execPath, [scriptPath, "resolve-zizmor-config"], {
-    encoding: "utf8",
-    env: {
-      ...process.env,
-      TARGET_DIR: temp,
-      GITHUB_OUTPUT: outputFile,
-    },
-  });
-  assert.equal(result.status, 0, result.stderr);
-  assert.equal(fs.readFileSync(outputFile, "utf8").trim(), "config=.github/zizmor.yaml");
-  assert.doesNotMatch(result.stderr, /MODULE_TYPELESS_PACKAGE_JSON/u);
+  const temp = makeTemp(t, "audit-fleet-test-");
+  const { stderr, outputLine } = resolveZizmorConfig(temp, temp);
+  assert.equal(outputLine, "config=.github/zizmor.yaml");
+  assert.doesNotMatch(stderr, /MODULE_TYPELESS_PACKAGE_JSON/u);
 });
 
 test("audit-fleet.ts resolve-zizmor-config merges .github/zizmor-local.yaml when target holds the base config", (t) => {
-  const repoRoot = path.resolve(import.meta.dirname, "../../..");
-  const scriptPath = path.join(import.meta.dirname, "audit-fleet.ts");
-  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "audit-fleet-local-"));
-  t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
+  const temp = makeTemp(t, "audit-fleet-local-");
   const targetDir = path.join(temp, "target");
   fs.mkdirSync(path.join(targetDir, ".github"), { recursive: true });
   fs.copyFileSync(
-    path.join(repoRoot, ".github", "zizmor.yaml"),
+    path.join(REPO_ROOT, ".github", "zizmor.yaml"),
     path.join(targetDir, ".github", "zizmor.yaml"),
   );
   fs.writeFileSync(
@@ -77,20 +86,8 @@ test("audit-fleet.ts resolve-zizmor-config merges .github/zizmor-local.yaml when
     ].join("\n"),
     "utf8",
   );
-  const outputFile = path.join(temp, "github-output.txt");
-  const result = spawnSync(process.execPath, [scriptPath, "resolve-zizmor-config"], {
-    cwd: repoRoot,
-    encoding: "utf8",
-    env: {
-      ...process.env,
-      TARGET_DIR: targetDir,
-      RUNNER_TEMP: temp,
-      GITHUB_OUTPUT: outputFile,
-    },
-  });
-  assert.equal(result.status, 0, result.stderr);
-  assert.doesNotMatch(result.stderr, /MODULE_TYPELESS_PACKAGE_JSON/u);
-  const outputLine = fs.readFileSync(outputFile, "utf8").trim();
+  const { stderr, outputLine } = resolveZizmorConfig(temp, targetDir);
+  assert.doesNotMatch(stderr, /MODULE_TYPELESS_PACKAGE_JSON/u);
   assert.ok(outputLine.startsWith("config="));
   const mergedPath = outputLine.slice("config=".length);
   const mergedText = fs.readFileSync(mergedPath, "utf8");
@@ -100,10 +97,7 @@ test("audit-fleet.ts resolve-zizmor-config merges .github/zizmor-local.yaml when
 });
 
 test("audit-fleet.ts resolve-zizmor-config merges consumer .github/zizmor.yaml overlay", (t) => {
-  const repoRoot = path.resolve(import.meta.dirname, "../../..");
-  const scriptPath = path.join(import.meta.dirname, "audit-fleet.ts");
-  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "audit-fleet-consumer-"));
-  t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
+  const temp = makeTemp(t, "audit-fleet-consumer-");
   const targetDir = path.join(temp, "target");
   fs.mkdirSync(path.join(targetDir, ".github"), { recursive: true });
   fs.writeFileSync(
@@ -111,19 +105,8 @@ test("audit-fleet.ts resolve-zizmor-config merges consumer .github/zizmor.yaml o
     ["rules:", "  dangerous-triggers:", "    ignore:", "      - on-pr.yml", ""].join("\n"),
     "utf8",
   );
-  const outputFile = path.join(temp, "github-output.txt");
-  const result = spawnSync(process.execPath, [scriptPath, "resolve-zizmor-config"], {
-    cwd: repoRoot,
-    encoding: "utf8",
-    env: {
-      ...process.env,
-      TARGET_DIR: targetDir,
-      RUNNER_TEMP: temp,
-      GITHUB_OUTPUT: outputFile,
-    },
-  });
-  assert.equal(result.status, 0, result.stderr);
-  const mergedPath = fs.readFileSync(outputFile, "utf8").trim().slice("config=".length);
+  const { outputLine } = resolveZizmorConfig(temp, targetDir);
+  const mergedPath = outputLine.slice("config=".length);
   const mergedText = fs.readFileSync(mergedPath, "utf8");
   assert.match(mergedText, /unpinned-uses:/u);
   assert.match(mergedText, /on-pr\.yml/u);
@@ -141,27 +124,13 @@ function mergeTriggerOverlay(temp: string, ignores: string[], env: NodeJS.Proces
     stringifyYaml({ rules: { "dangerous-triggers": { ignore: ignores } } }),
     "utf8",
   );
-  const outputFile = path.join(temp, "github-output.txt");
-  const scriptPath = path.join(import.meta.dirname, "audit-fleet.ts");
-  const result = spawnSync(process.execPath, [scriptPath, "resolve-zizmor-config"], {
-    cwd: REPO_ROOT,
-    encoding: "utf8",
-    env: {
-      ...process.env,
-      TARGET_DIR: targetDir,
-      RUNNER_TEMP: temp,
-      GITHUB_OUTPUT: outputFile,
-      ...env,
-    },
-  });
-  assert.equal(result.status, 0, result.stderr);
-  const mergedPath = fs.readFileSync(outputFile, "utf8").trim().slice("config=".length);
+  const { outputLine } = resolveZizmorConfig(temp, targetDir, env);
+  const mergedPath = outputLine.slice("config=".length);
   return parseYaml(fs.readFileSync(mergedPath, "utf8")).rules;
 }
 
 test("audit-fleet.ts resolve-zizmor-config joins an overlay that repeats the shared ignores without duplicates", (t) => {
-  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "audit-fleet-shared-"));
-  t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
+  const temp = makeTemp(t, "audit-fleet-shared-");
   const sharedRules = readSharedZizmorRules();
   const expected = [...sharedRules["dangerous-triggers"].ignore, "on-command-label.yml"];
   assert.deepEqual(mergeTriggerOverlay(temp, expected), {
@@ -171,8 +140,7 @@ test("audit-fleet.ts resolve-zizmor-config joins an overlay that repeats the sha
 });
 
 test("audit-fleet.ts resolve-zizmor-config merges through a symlinked ci-workflows checkout", (t) => {
-  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "audit-fleet-symlink-"));
-  t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
+  const temp = makeTemp(t, "audit-fleet-symlink-");
   const checkout = path.join(temp, "ci-workflows");
   fs.symlinkSync(resolveCiWorkflowsCheckout(REPO_ROOT), checkout, "dir");
   const merged = mergeTriggerOverlay(temp, ["on-command-label.yml"], {
@@ -240,8 +208,7 @@ test("computeStandardsAuditHash follows the ci-workflows merge script and stops 
 });
 
 test("computeStandardsAuditHash follows the Dependabot policy, its analyzer and the zizmor inputs", (t) => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "audit-fleet-hash-"));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const root = makeTemp(t, "audit-fleet-hash-");
   for (const source of [
     ".github/zizmor.yaml",
     "components/zizmor",
@@ -277,42 +244,16 @@ test("shouldRunFullSweep forces full sweep on workflow_dispatch, Sundays, or sta
   const wednesday = new Date("2026-12-16T08:53:00Z");
   const sunday = new Date("2026-12-20T08:53:00Z");
 
-  assert.equal(
-    shouldRunFullSweep({
-      eventName: "schedule",
-      now: wednesday,
-      priorState: prior,
-      standardsConfigHash: "hash-a",
-    }),
-    false,
-  );
-  assert.equal(
-    shouldRunFullSweep({
-      eventName: "workflow_dispatch",
-      now: wednesday,
-      priorState: prior,
-      standardsConfigHash: "hash-a",
-    }),
-    true,
-  );
-  assert.equal(
-    shouldRunFullSweep({
-      eventName: "schedule",
-      now: sunday,
-      priorState: prior,
-      standardsConfigHash: "hash-a",
-    }),
-    true,
-  );
-  assert.equal(
-    shouldRunFullSweep({
-      eventName: "schedule",
-      now: wednesday,
-      priorState: prior,
-      standardsConfigHash: "hash-b",
-    }),
-    true,
-  );
+  const quiet = {
+    eventName: "schedule",
+    now: wednesday,
+    priorState: prior,
+    standardsConfigHash: "hash-a",
+  };
+  assert.equal(shouldRunFullSweep(quiet), false);
+  assert.equal(shouldRunFullSweep({ ...quiet, eventName: "workflow_dispatch" }), true);
+  assert.equal(shouldRunFullSweep({ ...quiet, now: sunday }), true);
+  assert.equal(shouldRunFullSweep({ ...quiet, standardsConfigHash: "hash-b" }), true);
 });
 
 test("selectDeltaRepositories skips unchanged passing repos and partitionBatches bounds VMs to 1-4", () => {
@@ -449,35 +390,41 @@ const CLONE_STUB = [
   'printf "%s" "$STUB_TEXT" >"$4/.github/$STUB_DIR/$STUB_FILE"',
 ];
 
-function runSampleBatch(temp: string, env: NodeJS.ProcessEnv) {
-  const result = spawnSync(
-    process.execPath,
-    [path.join(import.meta.dirname, "audit-fleet.ts"), "run-batch"],
-    {
-      cwd: REPO_ROOT,
-      encoding: "utf8",
-      env: {
-        ...process.env,
-        PATH: `${path.join(temp, "bin")}:${process.env.PATH ?? ""}`,
-        RUNNER_TEMP: temp,
-        BATCH_ID: "sample",
-        BATCH_REPOSITORIES: JSON.stringify([{ repository: "sample" }]),
-        GITHUB_OUTPUT: "",
-        GITHUB_STEP_SUMMARY: "",
-        ZIZMOR: path.join(temp, "bin", "zizmor"),
-        ...env,
-      },
+function spawnRunBatch(
+  temp: string,
+  batchId: string,
+  repositories: readonly object[],
+  env: NodeJS.ProcessEnv,
+) {
+  const binDir = path.join(temp, "bin");
+  const result = spawnSync(process.execPath, [SCRIPT, "run-batch"], {
+    cwd: REPO_ROOT,
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      PATH: `${binDir}:${process.env.PATH ?? ""}`,
+      RUNNER_TEMP: temp,
+      BATCH_ID: batchId,
+      BATCH_REPOSITORIES: JSON.stringify(repositories),
+      GITHUB_OUTPUT: "",
+      GITHUB_STEP_SUMMARY: "",
+      ZIZMOR: path.join(binDir, "zizmor"),
+      ...env,
     },
+  });
+  const report: BatchAuditReport = JSON.parse(
+    fs.readFileSync(path.join(temp, "fleet-audit-reports", `batch-${batchId}.json`), "utf8"),
   );
-  const report = JSON.parse(
-    fs.readFileSync(path.join(temp, "fleet-audit-reports", "batch-sample.json"), "utf8"),
-  ) as { results: { failedChecks: string[] }[] };
+  return { result, report };
+}
+
+function runSampleBatch(temp: string, env: NodeJS.ProcessEnv) {
+  const { result, report } = spawnRunBatch(temp, "sample", [{ repository: "sample" }], env);
   return { result, failedChecks: report.results.map((item) => item.failedChecks) };
 }
 
 test("audit-fleet.ts run-batch audits .github only when it holds zizmor inputs", (t) => {
-  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "audit-fleet-test-"));
-  t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
+  const temp = makeTemp(t, "audit-fleet-test-");
   const binDir = path.join(temp, "bin");
   const auditLog = path.join(temp, "audited.log");
   writeStub(binDir, "gh", CLONE_STUB);
@@ -510,8 +457,7 @@ test("audit-fleet.ts run-batch audits .github only when it holds zizmor inputs",
 });
 
 test("audit-fleet.ts run-batch logs why the pin sweep failed", (t) => {
-  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "audit-fleet-test-"));
-  t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
+  const temp = makeTemp(t, "audit-fleet-test-");
   const binDir = path.join(temp, "bin");
   writeStub(binDir, "gh", CLONE_STUB);
   writeStub(binDir, "zizmor", [
@@ -530,9 +476,7 @@ test("audit-fleet.ts run-batch logs why the pin sweep failed", (t) => {
 });
 
 test("audit-fleet.ts finalize reads nested batch reports and links job URLs", (t) => {
-  const scriptPath = path.join(import.meta.dirname, "audit-fleet.ts");
-  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "audit-fleet-test-"));
-  t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
+  const temp = makeTemp(t, "audit-fleet-test-");
   const binDir = path.join(temp, "bin");
   writeStub(binDir, "gh", [
     `printf '%s\\r\\n\\n%s\\n' '{"name":"Audit (a)","html_url":"https://example.invalid/jobs/a"}' '{"name":"Collect","html_url":"https://example.invalid/jobs/c"}'`,
@@ -560,7 +504,7 @@ test("audit-fleet.ts finalize reads nested batch reports and links job URLs", (t
     );
   }
 
-  const result = spawnSync(process.execPath, [scriptPath, "finalize"], {
+  const result = spawnSync(process.execPath, [SCRIPT, "finalize"], {
     encoding: "utf8",
     env: {
       ...process.env,
@@ -608,8 +552,7 @@ function runBatchWithStubs(
     nodeOptions?: string;
   },
 ) {
-  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "audit-fleet-batch-"));
-  t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
+  const temp = makeTemp(t, "audit-fleet-batch-");
   const binDir = path.join(temp, "bin");
   writeStub(binDir, "gh", [
     'mkdir -p "$4/.github/workflows"',
@@ -622,41 +565,27 @@ function runBatchWithStubs(
     "exit 0 ;; esac",
     ...stubs.pins,
   ]);
-  const outcome = spawnSync(
-    process.execPath,
-    [path.join(import.meta.dirname, "audit-fleet.ts"), "run-batch"],
-    {
-      cwd: REPO_ROOT,
-      encoding: "utf8",
-      env: {
-        ...process.env,
-        PATH: `${binDir}:${process.env.PATH ?? ""}`,
-        RUNNER_TEMP: temp,
-        ZIZMOR: path.join(binDir, "zizmor"),
-        NODE_OPTIONS: stubs.nodeOptions ?? "",
-        DEPENDABOT_TEXT: stubs.dependabot ?? COMPLIANT_DEPENDABOT,
-        BATCH_ID: "public-1",
-        BATCH_REPOSITORIES: JSON.stringify([
-          {
-            repository: "sample",
-            private: stubs.isPrivate ?? false,
-            sandbox: false,
-            installed: true,
-            headSha: "sha-1",
-          },
-        ]),
-        GITHUB_OUTPUT: "",
-        GITHUB_STEP_SUMMARY: "",
+  const { result, report } = spawnRunBatch(
+    temp,
+    "public-1",
+    [
+      {
+        repository: "sample",
+        private: stubs.isPrivate ?? false,
+        sandbox: false,
+        installed: true,
+        headSha: "sha-1",
       },
+    ],
+    {
+      NODE_OPTIONS: stubs.nodeOptions ?? "",
+      DEPENDABOT_TEXT: stubs.dependabot ?? COMPLIANT_DEPENDABOT,
     },
   );
-  const report: BatchAuditReport = JSON.parse(
-    fs.readFileSync(path.join(temp, "fleet-audit-reports", "batch-public-1.json"), "utf8"),
-  );
   return {
-    exitCode: outcome.status,
-    stdout: outcome.stdout,
-    stderr: outcome.stderr,
+    exitCode: result.status,
+    stdout: result.stdout,
+    stderr: result.stderr,
     failedChecks: report.results[0]?.failedChecks,
     flagged: buildFlaggedEntries([report], new Map(), "https://example.invalid/runs/1").flagged.map(
       (item) => item.repository,

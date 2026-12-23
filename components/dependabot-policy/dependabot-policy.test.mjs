@@ -28,6 +28,23 @@ const CONFORMANT = `  - package-ecosystem: npm
           - patch
 `;
 
+const ACTIONS_ENTRY = `  - package-ecosystem: github-actions
+    directory: /
+    open-pull-requests-limit: 5
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 3
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+`;
+
+function actionsEntry(interval) {
+  return ACTIONS_ENTRY.replace("interval: weekly", `interval: ${interval}`);
+}
+
 function dependabot(entries) {
   return `version: 2\nupdates:\n${entries}`;
 }
@@ -48,22 +65,35 @@ async function repository({ config, dependabotYaml } = {}) {
   return root;
 }
 
+async function auditEntries(entries, config) {
+  return auditRepository({
+    root: await repository({ dependabotYaml: dependabot(entries), config }),
+  });
+}
+
+const exception = (entry, waiver) => ({ schemaVersion: 1, exceptions: { [entry]: waiver } });
+
 function rules(findings) {
   return findings.map((item) => `${item.entry ?? item.file}:${item.rule}`).sort();
 }
 
 const COOLDOWN = "    cooldown:\n      default-days: 3\n";
 
-function withCooldown(extra) {
-  return CONFORMANT.replace(COOLDOWN, `${COOLDOWN}${extra}`);
+function withCooldown(extra, entry = CONFORMANT) {
+  return entry.replace(COOLDOWN, `${COOLDOWN}${extra}`);
 }
 
 function withGroups(groups) {
   return CONFORMANT.replace(/ {4}groups:\n[\s\S]*$/u, `    groups:\n${groups}`);
 }
 
+const configurationError =
+  (text = "") =>
+  (error) =>
+    error instanceof ConfigurationError && error.message.includes(text);
+
 function rejectsConfiguration(promise, message) {
-  return assert.rejects(promise, (error) => error instanceof ConfigurationError, message);
+  return assert.rejects(promise, configurationError(), message);
 }
 
 test.after(async () => {
@@ -109,8 +139,7 @@ test("command-line parsing preserves defaults and follows strict Node syntax", (
 });
 
 test("a fully conformant config passes", async () => {
-  const root = await repository({ dependabotYaml: dependabot(CONFORMANT) });
-  assert.deepEqual(await auditRepository({ root }), []);
+  assert.deepEqual(await auditEntries(CONFORMANT), []);
 });
 
 test("multiple conformant entries including the directories plural form pass", async () => {
@@ -128,16 +157,14 @@ test("multiple conformant entries including the directories plural form pass", a
         patterns:
           - "*"
 `;
-  const root = await repository({ dependabotYaml: dependabot(entries) });
-  assert.deepEqual(await auditRepository({ root }), []);
+  assert.deepEqual(await auditEntries(entries), []);
 });
 
 test("an entry with directories is held to the cooldown and groups rules", async () => {
   const entry = CONFORMANT.replace("directory: /", "directories: [/, /tools]")
     .replace("default-days: 3", "default-days: 1")
     .replace(/ {4}groups:\n[\s\S]*$/u, "");
-  const root = await repository({ dependabotYaml: dependabot(entry) });
-  assert.deepEqual(rules(await auditRepository({ root })), [
+  assert.deepEqual(rules(await auditEntries(entry)), [
     "npm:/,/tools:cooldown-below-minimum",
     "npm:/,/tools:groups-missing",
   ]);
@@ -145,8 +172,7 @@ test("an entry with directories is held to the cooldown and groups rules", async
 
 test("a longer cooldown than the floor passes", async () => {
   const entry = CONFORMANT.replace("default-days: 3", "default-days: 14");
-  const root = await repository({ dependabotYaml: dependabot(entry) });
-  assert.deepEqual(await auditRepository({ root }), []);
+  assert.deepEqual(await auditEntries(entry), []);
 });
 
 test("a missing dependabot config is flagged at the path that was read", async () => {
@@ -159,45 +185,27 @@ test("a missing dependabot config is flagged at the path that was read", async (
 
 test("a non-weekly schedule is flagged", async () => {
   const entry = CONFORMANT.replace("interval: weekly", "interval: daily");
-  const root = await repository({ dependabotYaml: dependabot(entry) });
-  assert.deepEqual(rules(await auditRepository({ root })), ["npm:/:schedule-not-standard"]);
+  assert.deepEqual(rules(await auditEntries(entry)), ["npm:/:schedule-not-standard"]);
 });
 
 test("the shipped policy rejects a daily github-actions schedule", async () => {
-  const entry = `  - package-ecosystem: github-actions
-    directory: /
-    open-pull-requests-limit: 5
-    schedule:
-      interval: daily
-    cooldown:
-      default-days: 3
-    groups:
-      github-actions:
-        patterns:
-          - "*"
-`;
-  const root = await repository({ dependabotYaml: dependabot(entry) });
-  assert.deepEqual(rules(await auditRepository({ root })), [
-    "github-actions:/:schedule-not-standard",
-  ]);
+  const entry = actionsEntry("daily");
+  assert.deepEqual(rules(await auditEntries(entry)), ["github-actions:/:schedule-not-standard"]);
 });
 
 test("a missing cooldown is flagged", async () => {
   const entry = CONFORMANT.replace(COOLDOWN, "");
-  const root = await repository({ dependabotYaml: dependabot(entry) });
-  assert.deepEqual(rules(await auditRepository({ root })), ["npm:/:cooldown-below-minimum"]);
+  assert.deepEqual(rules(await auditEntries(entry)), ["npm:/:cooldown-below-minimum"]);
 });
 
 test("a cooldown below the floor is flagged", async () => {
   const entry = CONFORMANT.replace("default-days: 3", "default-days: 2");
-  const root = await repository({ dependabotYaml: dependabot(entry) });
-  assert.deepEqual(rules(await auditRepository({ root })), ["npm:/:cooldown-below-minimum"]);
+  assert.deepEqual(rules(await auditEntries(entry)), ["npm:/:cooldown-below-minimum"]);
 });
 
 test("a match-all cooldown exclude bypasses the soak and is flagged", async () => {
   const entry = withCooldown('      exclude:\n        - "*"\n');
-  const root = await repository({ dependabotYaml: dependabot(entry) });
-  assert.deepEqual(rules(await auditRepository({ root })), [
+  assert.deepEqual(rules(await auditEntries(entry)), [
     "npm:/:cooldown-exclude-outside-fast-track",
     "npm:/:cooldown-soak-bypassed",
   ]);
@@ -205,55 +213,26 @@ test("a match-all cooldown exclude bypasses the soak and is flagged", async () =
 
 test("a cooldown include restricts the soak and is flagged", async () => {
   const entry = withCooldown('      include:\n        - "some-dep"\n');
-  const root = await repository({ dependabotYaml: dependabot(entry) });
-  assert.deepEqual(rules(await auditRepository({ root })), ["npm:/:cooldown-soak-bypassed"]);
+  assert.deepEqual(rules(await auditEntries(entry)), ["npm:/:cooldown-soak-bypassed"]);
 });
 
 test("a cooldown exclude outside the ecosystem fast track is flagged", async () => {
   const entry = withCooldown('      exclude:\n        - "lodash"\n');
-  const root = await repository({ dependabotYaml: dependabot(entry) });
-  assert.deepEqual(rules(await auditRepository({ root })), [
-    "npm:/:cooldown-exclude-outside-fast-track",
-  ]);
+  assert.deepEqual(rules(await auditEntries(entry)), ["npm:/:cooldown-exclude-outside-fast-track"]);
 });
 
 test("a github-actions cooldown exclude allows anthropics/* and own fast-track entries", async () => {
-  const entry = `  - package-ecosystem: github-actions
-    directory: /
-    open-pull-requests-limit: 5
-    schedule:
-      interval: weekly
-    cooldown:
-      default-days: 3
-      exclude:
-        - "anthropics/*"
-        - "melodic-software/*"
-    groups:
-      github-actions:
-        patterns:
-          - "*"
-`;
-  const root = await repository({ dependabotYaml: dependabot(entry) });
-  assert.deepEqual(await auditRepository({ root }), []);
+  const entry = withCooldown(
+    '      exclude:\n        - "anthropics/*"\n        - "melodic-software/*"\n',
+    ACTIONS_ENTRY,
+  );
+  assert.deepEqual(await auditEntries(entry), []);
 });
 
 test("semver-*-days cooldown keys are rejected on github-actions and cannot be waived", async () => {
   for (const key of ["semver-major-days", "semver-minor-days", "semver-patch-days"]) {
-    const entry = `  - package-ecosystem: github-actions
-    directory: /
-    open-pull-requests-limit: 5
-    schedule:
-      interval: weekly
-    cooldown:
-      default-days: 3
-      ${key}: 7
-    groups:
-      github-actions:
-        patterns:
-          - "*"
-`;
-    const root = await repository({ dependabotYaml: dependabot(entry) });
-    const findings = await auditRepository({ root });
+    const entry = withCooldown(`      ${key}: 7\n`, ACTIONS_ENTRY);
+    const findings = await auditEntries(entry);
     assert.deepEqual(
       rules(findings),
       ["github-actions:/:cooldown-semver-days-unsupported"],
@@ -262,42 +241,23 @@ test("semver-*-days cooldown keys are rejected on github-actions and cannot be w
     assert.ok(findings[0].message.includes(key));
   }
 
-  const belowFloorEntry = `  - package-ecosystem: github-actions
-    directory: /
-    open-pull-requests-limit: 5
-    schedule:
-      interval: weekly
-    cooldown:
-      default-days: 3
-      semver-major-days: 5
-      semver-patch-days: 0
-    groups:
-      github-actions:
-        patterns:
-          - "*"
-`;
-  const belowFloorRoot = await repository({ dependabotYaml: dependabot(belowFloorEntry) });
-  const belowFloorFindings = await auditRepository({ root: belowFloorRoot });
+  const belowFloorEntry = withCooldown(
+    "      semver-major-days: 5\n      semver-patch-days: 0\n",
+    ACTIONS_ENTRY,
+  );
+  const belowFloorFindings = await auditEntries(belowFloorEntry);
   assert.deepEqual(rules(belowFloorFindings), [
     "github-actions:/:cooldown-semver-days-unsupported",
   ]);
   assert.ok(belowFloorFindings[0].message.includes("semver-major-days"));
   assert.ok(belowFloorFindings[0].message.includes("semver-patch-days"));
 
-  const waivedRoot = await repository({
-    dependabotYaml: dependabot(belowFloorEntry),
-    config: {
-      schemaVersion: 1,
-      exceptions: {
-        "github-actions:/": {
-          reason: "tracks-upstream-release",
-          justification: "Schema errors cannot be waived.",
-          waives: ["cooldown"],
-        },
-      },
-    },
+  const waived = exception("github-actions:/", {
+    reason: "tracks-upstream-release",
+    justification: "Schema errors cannot be waived.",
+    waives: ["cooldown"],
   });
-  assert.deepEqual(rules(await auditRepository({ root: waivedRoot })), [
+  assert.deepEqual(rules(await auditEntries(belowFloorEntry, waived)), [
     "github-actions:/:cooldown-semver-days-unsupported",
     "github-actions:/:exception-inventory-drift",
   ]);
@@ -307,34 +267,22 @@ test("semver-*-days cooldown keys remain accepted on SemVer ecosystems", async (
   const entry = withCooldown(
     "      semver-major-days: 7\n      semver-minor-days: 3\n      semver-patch-days: 3\n",
   );
-  const root = await repository({ dependabotYaml: dependabot(entry) });
-  assert.deepEqual(await auditRepository({ root }), []);
+  assert.deepEqual(await auditEntries(entry), []);
 });
 
 test("a semver-major-days below the major class is flagged", async () => {
   const entry = withCooldown("      semver-major-days: 5\n");
-  const root = await repository({ dependabotYaml: dependabot(entry) });
-  assert.deepEqual(rules(await auditRepository({ root })), [
-    "npm:/:cooldown-major-below-major-class",
-  ]);
+  assert.deepEqual(rules(await auditEntries(entry)), ["npm:/:cooldown-major-below-major-class"]);
 });
 
 test("a cooldown waiver also suppresses a bypassed soak", async () => {
   const entry = withCooldown('      exclude:\n        - "*"\n');
-  const root = await repository({
-    dependabotYaml: dependabot(entry),
-    config: {
-      schemaVersion: 1,
-      exceptions: {
-        "npm:/": {
-          reason: "tracks-upstream-release",
-          justification: "This root intentionally opts out of the soak.",
-          waives: ["cooldown"],
-        },
-      },
-    },
+  const config = exception("npm:/", {
+    reason: "tracks-upstream-release",
+    justification: "This root intentionally opts out of the soak.",
+    waives: ["cooldown"],
   });
-  assert.deepEqual(await auditRepository({ root }), []);
+  assert.deepEqual(await auditEntries(entry, config), []);
 });
 
 test("a version 2 config with no updates entries fails closed", async () => {
@@ -356,20 +304,17 @@ test("a missing groups block is flagged", async () => {
     cooldown:
       default-days: 3
 `;
-  const root = await repository({ dependabotYaml: dependabot(entry) });
-  assert.deepEqual(rules(await auditRepository({ root })), ["npm:/:groups-missing"]);
+  assert.deepEqual(rules(await auditEntries(entry)), ["npm:/:groups-missing"]);
 });
 
 test("an open-pull-requests-limit above the maximum is flagged", async () => {
   const entry = CONFORMANT.replace("open-pull-requests-limit: 5", "open-pull-requests-limit: 10");
-  const root = await repository({ dependabotYaml: dependabot(entry) });
-  assert.deepEqual(rules(await auditRepository({ root })), ["npm:/:pr-limit-too-high"]);
+  assert.deepEqual(rules(await auditEntries(entry)), ["npm:/:pr-limit-too-high"]);
 });
 
 test("a zero open-pull-requests-limit disables updates and is flagged", async () => {
   const entry = CONFORMANT.replace("open-pull-requests-limit: 5", "open-pull-requests-limit: 0");
-  const root = await repository({ dependabotYaml: dependabot(entry) });
-  assert.deepEqual(rules(await auditRepository({ root })), ["npm:/:pr-limit-disables-updates"]);
+  assert.deepEqual(rules(await auditEntries(entry)), ["npm:/:pr-limit-disables-updates"]);
 });
 
 test("a groups block that only applies to security updates is flagged", async () => {
@@ -378,8 +323,7 @@ test("a groups block that only applies to security updates is flagged", async ()
         patterns:
           - "*"
 `);
-  const root = await repository({ dependabotYaml: dependabot(entry) });
-  assert.deepEqual(rules(await auditRepository({ root })), ["npm:/:groups-missing"]);
+  assert.deepEqual(rules(await auditEntries(entry)), ["npm:/:groups-missing"]);
 });
 
 test("a groups block that explicitly applies to version updates passes", async () => {
@@ -388,8 +332,7 @@ test("a groups block that explicitly applies to version updates passes", async (
         patterns:
           - "*"
 `);
-  const root = await repository({ dependabotYaml: dependabot(entry) });
-  assert.deepEqual(await auditRepository({ root }), []);
+  assert.deepEqual(await auditEntries(entry), []);
 });
 
 test("a version group that excludes every pattern is flagged", async () => {
@@ -399,26 +342,22 @@ test("a version group that excludes every pattern is flagged", async () => {
         exclude-patterns:
           - "*"
 `);
-  const root = await repository({ dependabotYaml: dependabot(entry) });
-  assert.deepEqual(rules(await auditRepository({ root })), ["npm:/:groups-missing"]);
+  assert.deepEqual(rules(await auditEntries(entry)), ["npm:/:groups-missing"]);
 });
 
 test("a match-all ignore rule disables updates and is flagged", async () => {
   const entry = `${CONFORMANT}    ignore:\n      - dependency-name: "*"\n`;
-  const root = await repository({ dependabotYaml: dependabot(entry) });
-  assert.deepEqual(rules(await auditRepository({ root })), ["npm:/:ignore-disables-updates"]);
+  assert.deepEqual(rules(await auditEntries(entry)), ["npm:/:ignore-disables-updates"]);
 });
 
 test("a narrow ignore rule still passes", async () => {
   const entry = `${CONFORMANT}    ignore:\n      - dependency-name: "melodic-software/ci-workflows/*"\n`;
-  const root = await repository({ dependabotYaml: dependabot(entry) });
-  assert.deepEqual(await auditRepository({ root }), []);
+  assert.deepEqual(await auditEntries(entry), []);
 });
 
 test("an omitted open-pull-requests-limit is accepted (GitHub default is the maximum)", async () => {
   const entry = CONFORMANT.replace("    open-pull-requests-limit: 5\n", "");
-  const root = await repository({ dependabotYaml: dependabot(entry) });
-  assert.deepEqual(await auditRepository({ root }), []);
+  assert.deepEqual(await auditEntries(entry), []);
 });
 
 test("an unsupported version is flagged", async () => {
@@ -429,31 +368,13 @@ test("an unsupported version is flagged", async () => {
 });
 
 test("tracks-upstream-release waives schedule and cooldown for a fast-tracked entry", async () => {
-  const entry = `  - package-ecosystem: npm
-    directory: /
-    open-pull-requests-limit: 5
-    schedule:
-      interval: daily
-    groups:
-      npm-minor-patch:
-        update-types:
-          - minor
-          - patch
-`;
-  const root = await repository({
-    dependabotYaml: dependabot(entry),
-    config: {
-      schemaVersion: 1,
-      exceptions: {
-        "npm:/": {
-          reason: "tracks-upstream-release",
-          justification: "This root tracks the latest upstream release deliberately.",
-          waives: ["schedule", "cooldown"],
-        },
-      },
-    },
+  const entry = CONFORMANT.replace("interval: weekly", "interval: daily").replace(COOLDOWN, "");
+  const config = exception("npm:/", {
+    reason: "tracks-upstream-release",
+    justification: "This root tracks the latest upstream release deliberately.",
+    waives: ["schedule", "cooldown"],
   });
-  assert.deepEqual(await auditRepository({ root }), []);
+  assert.deepEqual(await auditEntries(entry, config), []);
 });
 
 test("single-tool-ecosystem waives the groups requirement", async () => {
@@ -464,91 +385,59 @@ test("single-tool-ecosystem waives the groups requirement", async () => {
     cooldown:
       default-days: 3
 `;
-  const root = await repository({
-    dependabotYaml: dependabot(entry),
-    config: {
-      schemaVersion: 1,
-      exceptions: {
-        "pip:/.github": {
-          reason: "single-tool-ecosystem",
-          justification: "One pinned tool; grouping is a no-op.",
-          waives: ["groups"],
-        },
-      },
-    },
+  const config = exception("pip:/.github", {
+    reason: "single-tool-ecosystem",
+    justification: "One pinned tool; grouping is a no-op.",
+    waives: ["groups"],
   });
-  assert.deepEqual(await auditRepository({ root }), []);
+  assert.deepEqual(await auditEntries(entry, config), []);
 });
 
 test("an exception on a non-existent entry is drift", async () => {
-  const root = await repository({
-    dependabotYaml: dependabot(CONFORMANT),
-    config: {
-      schemaVersion: 1,
-      exceptions: {
-        "gomod:/": {
-          reason: "single-tool-ecosystem",
-          justification: "No such entry.",
-          waives: ["groups"],
-        },
-      },
-    },
+  const config = exception("gomod:/", {
+    reason: "single-tool-ecosystem",
+    justification: "No such entry.",
+    waives: ["groups"],
   });
-  assert.deepEqual(rules(await auditRepository({ root })), ["gomod:/:exception-inventory-drift"]);
+  assert.deepEqual(rules(await auditEntries(CONFORMANT, config)), [
+    "gomod:/:exception-inventory-drift",
+  ]);
 });
 
 test("a waiver for an already-satisfied rule is drift", async () => {
-  const root = await repository({
-    dependabotYaml: dependabot(CONFORMANT),
-    config: {
-      schemaVersion: 1,
-      exceptions: {
-        "npm:/": {
-          reason: "single-tool-ecosystem",
-          justification: "Groups are actually present, so this waiver is unused.",
-          waives: ["groups"],
-        },
-      },
-    },
+  const config = exception("npm:/", {
+    reason: "single-tool-ecosystem",
+    justification: "Groups are actually present, so this waiver is unused.",
+    waives: ["groups"],
   });
-  assert.deepEqual(rules(await auditRepository({ root })), ["npm:/:exception-inventory-drift"]);
+  assert.deepEqual(rules(await auditEntries(CONFORMANT, config)), [
+    "npm:/:exception-inventory-drift",
+  ]);
 });
 
 test("an unknown reason, unknown waiver, or missing justification fails closed", async () => {
-  const badReason = await repository({
-    dependabotYaml: dependabot(CONFORMANT),
-    config: {
-      schemaVersion: 1,
-      exceptions: { "npm:/": { reason: "because", justification: "x", waives: ["groups"] } },
-    },
+  const badReason = exception("npm:/", {
+    reason: "because",
+    justification: "x",
+    waives: ["groups"],
   });
-  await rejectsConfiguration(auditRepository({ root: badReason }));
-  const badWaive = await repository({
-    dependabotYaml: dependabot(CONFORMANT),
-    config: {
-      schemaVersion: 1,
-      exceptions: {
-        "npm:/": { reason: "single-tool-ecosystem", justification: "x", waives: ["limit"] },
-      },
-    },
+  await rejectsConfiguration(auditEntries(CONFORMANT, badReason));
+  const badWaive = exception("npm:/", {
+    reason: "single-tool-ecosystem",
+    justification: "x",
+    waives: ["limit"],
   });
-  await rejectsConfiguration(auditRepository({ root: badWaive }));
-  const noJustification = await repository({
-    dependabotYaml: dependabot(CONFORMANT),
-    config: {
-      schemaVersion: 1,
-      exceptions: { "npm:/": { reason: "single-tool-ecosystem", waives: ["groups"] } },
-    },
+  await rejectsConfiguration(auditEntries(CONFORMANT, badWaive));
+  const noJustification = exception("npm:/", {
+    reason: "single-tool-ecosystem",
+    waives: ["groups"],
   });
-  await rejectsConfiguration(auditRepository({ root: noJustification }));
+  await rejectsConfiguration(auditEntries(CONFORMANT, noJustification));
 });
 
 test("an unknown config key fails closed", async () => {
-  const root = await repository({
-    dependabotYaml: dependabot(CONFORMANT),
-    config: { schemaVersion: 1, exceptions: {}, extra: true },
-  });
-  await rejectsConfiguration(auditRepository({ root }));
+  const config = { schemaVersion: 1, exceptions: {}, extra: true };
+  await rejectsConfiguration(auditEntries(CONFORMANT, config));
 });
 
 test("a malformed dependabot.yml fails closed", async () => {
@@ -586,37 +475,28 @@ test("an update entry missing identity keys is flagged", async () => {
 
 test("a semver-specific cooldown below the floor is flagged", async () => {
   const entry = withCooldown("      semver-patch-days: 0\n");
-  const root = await repository({ dependabotYaml: dependabot(entry) });
-  assert.deepEqual(rules(await auditRepository({ root })), ["npm:/:cooldown-below-minimum"]);
+  assert.deepEqual(rules(await auditEntries(entry)), ["npm:/:cooldown-below-minimum"]);
 });
 
 test("a waiver outside the reason's scope fails closed", async () => {
-  const single = await repository({
-    dependabotYaml: dependabot(CONFORMANT),
-    config: {
-      schemaVersion: 1,
-      exceptions: {
-        "npm:/": { reason: "single-tool-ecosystem", justification: "x", waives: ["cooldown"] },
-      },
-    },
+  const single = exception("npm:/", {
+    reason: "single-tool-ecosystem",
+    justification: "x",
+    waives: ["cooldown"],
   });
-  await rejectsConfiguration(auditRepository({ root: single }));
-  const tracks = await repository({
-    dependabotYaml: dependabot(CONFORMANT),
-    config: {
-      schemaVersion: 1,
-      exceptions: {
-        "npm:/": { reason: "tracks-upstream-release", justification: "x", waives: ["groups"] },
-      },
-    },
+  await rejectsConfiguration(auditEntries(CONFORMANT, single));
+  const tracks = exception("npm:/", {
+    reason: "tracks-upstream-release",
+    justification: "x",
+    waives: ["groups"],
   });
-  await rejectsConfiguration(auditRepository({ root: tracks }));
+  await rejectsConfiguration(auditEntries(CONFORMANT, tracks));
 });
 
 test("duplicate JSON members in the config fail closed", () => {
   assert.throws(
     () => parseUniqueJson('{"schemaVersion":1,"schemaVersion":1}', "config at /tmp/c.json"),
-    (error) => error instanceof ConfigurationError && error.message.includes("duplicate"),
+    configurationError("duplicate"),
   );
 });
 
@@ -801,32 +681,13 @@ test("shipped policy accepts Microsoft gomod platform excludes and rejects ecosy
           - minor
           - patch
 `;
-  const gomodRoot = await repository({ dependabotYaml: dependabot(gomodEntry) });
-  assert.deepEqual(await auditRepository({ root: gomodRoot }), []);
+  assert.deepEqual(await auditEntries(gomodEntry), []);
 
   const axeEntry = withCooldown('      exclude:\n        - "@axe-core/*"\n');
-  const axeRoot = await repository({ dependabotYaml: dependabot(axeEntry) });
-  assert.deepEqual(rules(await auditRepository({ root: axeRoot })), [
+  assert.deepEqual(rules(await auditEntries(axeEntry)), [
     "npm:/:cooldown-exclude-outside-fast-track",
   ]);
 });
-
-const ACTIONS_ENTRY = `  - package-ecosystem: github-actions
-    directory: /
-    open-pull-requests-limit: 5
-    schedule:
-      interval: weekly
-    cooldown:
-      default-days: 3
-    groups:
-      github-actions:
-        patterns:
-          - "*"
-`;
-
-function actionsEntry(interval) {
-  return ACTIONS_ENTRY.replace("interval: weekly", `interval: ${interval}`);
-}
 
 function dailyActionsPolicy() {
   return {
@@ -882,16 +743,15 @@ test("a policy with no interval overrides holds github-actions to the standard i
 });
 
 test("a schedule waiver on an entry its accepted intervals already cover is drift", async () => {
-  const findings = await auditWithPolicy(dailyActionsPolicy(), actionsEntry("daily"), {
-    schemaVersion: 1,
-    exceptions: {
-      "github-actions:/": {
-        reason: "tracks-upstream-release",
-        justification: "Daily is already accepted for this ecosystem.",
-        waives: ["schedule"],
-      },
-    },
-  });
+  const findings = await auditWithPolicy(
+    dailyActionsPolicy(),
+    actionsEntry("daily"),
+    exception("github-actions:/", {
+      reason: "tracks-upstream-release",
+      justification: "Daily is already accepted for this ecosystem.",
+      waives: ["schedule"],
+    }),
+  );
   assert.deepEqual(rules(findings), ["github-actions:/:exception-inventory-drift"]);
 });
 
@@ -915,9 +775,7 @@ test("a floor that differs from the patch class fails closed", async () => {
   policy.cooldownMinimumDays = 4;
   await assert.rejects(
     auditWithPolicy(policy),
-    (error) =>
-      error instanceof ConfigurationError &&
-      error.message.includes("must equal policy.cooldownDays.patch"),
+    configurationError("must equal policy.cooldownDays.patch"),
   );
 });
 
@@ -957,10 +815,7 @@ test("an auto-merge publisher key that is not a whole publisher fails closed", a
     { "actions/*": { ...review, tier: "unknown" } },
   ]) {
     policy.autoMerge.publishers = publishers;
-    await assert.rejects(
-      auditWithPolicy(policy),
-      (error) => error instanceof ConfigurationError && error.message.includes("publishers"),
-    );
+    await assert.rejects(auditWithPolicy(policy), configurationError("publishers"));
   }
   policy.autoMerge.publishers = { "actions/*": review };
   assert.deepEqual(await auditWithPolicy(policy), []);

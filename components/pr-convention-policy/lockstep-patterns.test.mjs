@@ -7,7 +7,7 @@ import {
   DriftError,
   parseValidatorPatterns,
 } from "./lockstep-drift.mjs";
-import { GOOD_GATE, GOOD_VALIDATOR, goodTexts, POLICY } from "./lockstep-fixtures.mjs";
+import { GOOD_GATE, GOOD_VALIDATOR, goodTexts, mutate, POLICY } from "./lockstep-fixtures.mjs";
 
 test("stale reusable pin enforcing an older contract is reported", () => {
   const oldReusable = `
@@ -55,34 +55,29 @@ test("validator CLOSING_ERE is read from its own declaration, not NON_CLOSING_ER
 test("validator that matches its EREs against un-lowercased text is drift", () => {
   const mutations = [
     // biome-ignore lint/suspicious/noTemplateCurlyInString: a bash parameter expansion, not a JS placeholder
-    ['    lower="${line,,}"', '    lower="$line"', "CLOSING_ERE", true],
+    ['    lower="${line,,}"', '    lower="$line"', "CLOSING_ERE"],
     [
       // biome-ignore lint/suspicious/noTemplateCurlyInString: a bash parameter expansion, not a JS placeholder
       'while chunk="${lower:off}" && [[ "$chunk" =~ $CLOSING_ERE ]]; do',
       // biome-ignore lint/suspicious/noTemplateCurlyInString: a bash parameter expansion, not a JS placeholder
       'while raw="${line:off}" && [[ "$raw" =~ $CLOSING_ERE ]]; do\n      chunk="$raw"',
       "CLOSING_ERE",
-      true,
     ],
     // biome-ignore lint/suspicious/noTemplateCurlyInString: a bash parameter expansion, not a JS placeholder
-    ['chunk="${lower:off}"', 'chunk="${line:off}"', "CLOSING_ERE", true],
-    ['"$lower" =~ $NO_ISSUE_ERE', '"$1" =~ $NO_ISSUE_ERE', "NO_ISSUE_ERE", true],
+    ['chunk="${lower:off}"', 'chunk="${line:off}"', "CLOSING_ERE"],
+    ['"$lower" =~ $NO_ISSUE_ERE', '"$1" =~ $NO_ISSUE_ERE', "NO_ISSUE_ERE"],
     // biome-ignore lint/suspicious/noTemplateCurlyInString: a bash parameter expansion, not a JS placeholder
-    ["${1,,}", "$1", "NO_ISSUE_ERE", true],
+    ["${1,,}", "$1", "NO_ISSUE_ERE"],
   ];
-  for (const [from, to, name, behaves] of mutations) {
-    const texts = goodTexts();
-    texts.hookValidator = texts.hookValidator.replace(from, to);
-    assert.notEqual(texts.hookValidator, GOOD_VALIDATOR, from);
-    const errors = checkCopies(POLICY, texts);
+  for (const [from, to, name] of mutations) {
+    const errors = mutate("hookValidator", from, to);
     assert.ok(
       errors.every((error) => error.startsWith("hook validator")),
       errors.join("; "),
     );
     assert.match(errors[0], new RegExp(`^hook validator: .*no longer matches ${name} `), from);
-    assert.equal(
+    assert.ok(
       errors.some((error) => error.startsWith("hook validator (behavior): ")),
-      behaves,
       `${from}: ${errors.join("; ")}`,
     );
   }
