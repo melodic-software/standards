@@ -122,6 +122,7 @@ class GitDiff:
     def rewritten(self, path, base, new, **options):
         hunks = self.hunks(self.staged({path: base}, {path: new}))[path]
         added = [(c, c + d - 1) for _, _, c, d in hunks if d]
+        options = {"orphans": True, **options}
 
         def judged(pairing):
             got = lint.findings(

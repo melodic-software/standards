@@ -46,6 +46,8 @@ jobs:
           ruff.toml
           .gitignore
           .gitattributes
+          components/lefthook/comment-lint/**
+          components/lefthook/lib/**
           components/ruff/**
           **/*.py
           **/*.pyi

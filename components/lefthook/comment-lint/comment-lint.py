@@ -42,6 +42,9 @@ the added lines one run, and the added lines hold no more lines, and no more fai
 their run than the removed lines hold of the base run. A path that appears in
 more than one diff, or whose hunks do not fit its text, pairs no line.
 
+With <diff> and <orphans>, a comment line the change left in place is judged too, and reported
+when it passed in the base and fails now, such as one whose link or directive was removed.
+
 With <keep-opening> (NUL-separated paths), each of those paths' opening comment block is not
 judged: the comment lines with no code after an optional shebang (comment-census.py's
 shebang_lines: line 1, or each line a template branch can render first) and any blank
@@ -67,20 +70,21 @@ MESSAGES = {
 
 SUPPRESSION_SHAPES = r"""
     \bnoqa\b | \btype:\s*ignore\b | \bpylint:\s*(?:disable|skip-file)
-    | \bpyright:\s*(?:ignore\b | .*=\s*(?:false|none)\b)
-    | \bmypy:\s*(?:allow|disable|ignore|no)\b
+    | \bpyright:\s*(?:ignore\b | .*=\s*(?:false|none|information)\b)
+    | \bmypy:\s*(?:(?:allow|disable|ignore|no)\b | .*=\s*(?:False|false)\b)
     | \bpragma:\s*no\s*(?:cover|branch) | \bfmt:\s*(?:off|skip)\b | \bisort:\s*(?:off|skip)
     | \bnosec\b | \bnosemgrep\b | \bgitleaks:allow\b
-    | \bportability-ok: | \bshellcheck\s+(?:[\w-]+=\S+\s+)*disable=
+    | \bportability-ok: | \bshellcheck\s+(?:[\w-]+=\S+\s+)*(?:disable=|extended-analysis=false\b)
     | \beslint-disable(?:-next-line|-line)?\b(?=[\s:*]|$)
-    | \bclang-format\s+off\b | \bcppcheck-suppress\b | \bluacheck:\s*(?:ignore|no)\b
-    | \bselene:\s*allow\b | \bstylua:\s*ignore | ---@diagnostic\s+disable
+    | /\*\s*eslint\s[^*{]*:\s*\[?\s*["']?(?:off|0)\b
+    | \bclang-format\s+off\b | \bcppcheck-suppress\b | \bluacheck:\s*(?:ignore|no|only|std|(?:new\s+)?(?:read\s+)?globals)\b
+    | ^\s*--\#?\s*selene:\s*allow\( | \bstylua:\s*ignore | ---@diagnostic\s+disable
     | \bpragma:\s*allowlist\s+secret\b | \bpyre-(?:ignore|fixme)\b
     | @ts-(?:ignore|expect-error|nocheck)\b | \bprettier-ignore\b | \bbiome-ignore\b
     | \b(?:istanbul|c8|v8)\s+ignore\b | \bdeno-lint-ignore | \bNOLINT | //\s*nolint\b | \bnolint:
     | \brubocop:(?:disable|todo)\b | \bStryker\s+disable\b | \bNOSONAR\b
     | \bstylelint-disable(?:-next-line|-line)?\b | \bmarkdownlint-disable
-    | \bspellchecker:\s*(?:off|disable|ignore-next-line) | \bcspell:\s*(?:disable|ignore)
+    | \bspellchecker:\s*(?:off|disable|ignore-next-line) | \bc[sS]pell:\s*(?:disable|ignore)
     | \btypos:\s*(?:off|ignore) | \bcodespell:\s*ignore | \bzizmor:\s*ignore
     | \bactionlint[:-]ignore(?:-next-line)?(?=\s|$)
     | \bhadolint\s+ignore= | \byamllint\s+disable | \bcheckov:skip= | \btfsec:ignore
@@ -88,16 +92,19 @@ SUPPRESSION_SHAPES = r"""
     | \b@formatter:off\b | \blgtm\b | \bcoverage:\s*ignore
 """
 OTHER_DIRECTIVE_SHAPES = r"""
-    \bpyright:\s*\w | \bpylint:\s*enable | \bmypy:\s*\w | \bfmt:\s*on\b | \bisort:\s*\w
+    \bpyright:\s*\w+\s*(?:[=,]|$) | \bpylint:\s*enable | \bmypy:\s*[\w-]+\s*(?:[=,]|$)
+    | \bfmt:\s*on\b | \bisort:\s*[\w-]+\s*(?::|$)
     | \bruff:\s*isort | ^\s*\#\s*portability-scope:
     | \bshellcheck\s+(?:enable|shell|source(?:-path)?|external-sources|extended-analysis)=
-    | \beslint(?:-enable)?(?:-next-line|-line)?\b(?=[\s:*]|$) | /\*\s*globals?\s[^*]*\*/
-    | \bclang-format\s+on\b | \bluacheck:\s*\w | \bselene:\s*\w | ---@diagnostic\b
+    | \beslint-enable(?:-next-line|-line)?\b(?=[\s:*]|$) | /\*\s*eslint(?:-env)?\s | /\*\s*globals?\s[^*]*\*/
+    | \bclang-format\s+on\b | \bluacheck:\s*(?:push|pop|enable|not|max|allow|compat|module|unused|redefined|global|self)\b
+    | ^\s*--\#?\s*selene:\s*(?:deny|warn)\( | ---@diagnostic\b
     | ^\s*\#\s*typed:\s*\w | ^\s*\#:schema\s | @ts-check\b
     | \brubocop:enable\b | \bStryker\s+restore\b
     | \bstylelint-enable(?:-next-line|-line)?\b | [#@]\s*source(?:Mapping)?URL=
     | \bmarkdownlint-(?:enable|capture|restore) | \bspellchecker:\s*on
-    | \bcspell:\s*\w | \btypos:\s*on | \byamllint\s+enable
+    | \bc[sS]pell:\s*(?:enable|words?\b|language\b|locale\b|dictionary\b|dictionaries\b|includeRegExp|flagWords|(?:no)?[cC]aseSensitive)
+    | \btypos:\s*on | \byamllint\s+enable
     | \bdotnet_diagnostic | \bReSharper\s+restore\b | \b@formatter:on\b
     | ^\s*//go:\w | ^\s*//\s*\+build\b | ^\s*//line\s | ^\s*///\s*<reference\b
     | ^\s*(?:\#|//|--|/\*)\s*\#?(?:end)?region\b | <editor-fold\b | </editor-fold> | \{\{\{\d*\s*$ | \}\}\}\d*\s*$
@@ -358,6 +365,7 @@ class LintOptions(NamedTuple):
     max_lines: int = CLASS_C_MAX_LINES
     hunks: list | None = None
     keep_opening: bool = False
+    orphans: bool = False
 
 
 class _Policy(NamedTuple):
@@ -368,6 +376,7 @@ class _Policy(NamedTuple):
 class _BaseDiff(NamedTuple):
     layout: _FileLayout
     span_of: dict[int, tuple[int, int, int, int]]
+    origin: dict[int, int]
 
 
 def _file_layout(path: str, text: str, lexer) -> _FileLayout:
@@ -635,15 +644,17 @@ def _hunks(diff: Path | None) -> dict[str, list | None]:
 
 def _base(
     source: list[str], hunks: list
-) -> tuple[list[str], dict[int, tuple[int, int, int, int]]] | None:
-    """The base text the hunks were taken from, and each added line's hunk as (new start, added, old start, removed); None when the hunks do not fit."""
+) -> tuple[list[str], dict[int, tuple[int, int, int, int]], dict[int, int]] | None:
+    """The base text the hunks were taken from, each added line's hunk as (new start, added, old start, removed), and each other line's base line; None when the hunks do not fit."""
     old: list[str] = []
     span_of: dict[int, tuple[int, int, int, int]] = {}
+    origin: dict[int, int] = {}
     at = 1
     for a, removed, c, d in hunks:
         stop = c if d == 0 else c - 1
         if stop < at - 1 or stop > len(source):
             return None
+        origin.update((n, n - at + len(old) + 1) for n in range(at, stop + 1))
         old.extend(source[at - 1 : stop])
         if removed and len(old) + 1 != a:
             return None
@@ -651,16 +662,35 @@ def _base(
         span_of.update((c + i, span) for i in range(d))
         old.extend(removed)
         at = stop + 1 + d
+    origin.update((n, n - at + len(old) + 1) for n in range(at, len(source) + 1))
     old.extend(source[at - 1 :])
-    return old, span_of
+    return old, span_of, origin
 
 
 def _base_diff(layout: _FileLayout, text: str, hunks: list, lexer) -> _BaseDiff | None:
     found = _base(text.split("\n"), hunks)
     if found is None:
         return None
-    old, span_of = found
-    return _BaseDiff(_file_layout(layout.path, "\n".join(old), lexer), span_of)
+    old, span_of, origin = found
+    base = _file_layout(layout.path, "\n".join(old), lexer)
+    return _BaseDiff(base, span_of, origin)
+
+
+def _comments_left_in_place(
+    added: list[int], layout: _FileLayout, diff: _BaseDiff
+) -> dict[int, int]:
+    lines, base = layout.lines, diff.layout.lines
+    kept = {
+        n: m
+        for n, m in diff.origin.items()
+        if lines[n].comment and lines[n].comment == base[m].comment
+    }
+    for n in diff.span_of.keys() - set(added):
+        _, _, a, k = diff.span_of[n]
+        twins = [m for m in range(a, a + k) if base[m].comment == lines[n].comment]
+        if lines[n].comment and twins:
+            kept[n] = twins[0]
+    return kept
 
 
 def _same_trailing(n: int, lines: list[_Line], diff: _BaseDiff) -> bool:
@@ -746,14 +776,24 @@ def _failing(numbers: list[int], layout: _FileLayout, policy: _Policy) -> list[i
 
 
 def _new_failures(
-    failing: list[int], layout: _FileLayout, diff: _BaseDiff, policy: _Policy
+    failing: list[int],
+    kept: dict[int, int],
+    layout: _FileLayout,
+    diff: _BaseDiff,
+    policy: _Policy,
 ) -> list[int]:
-    removed = {m for _, _, a, k in diff.span_of.values() for m in range(a, a + k)}
-    base_failing = set(_failing(sorted(removed), diff.layout, policy))
+    judged = {m for _, _, a, k in diff.span_of.values() for m in range(a, a + k)}
+    judged.update(kept[n] for n in failing if n in kept)
+    base_failing = set(_failing(sorted(judged), diff.layout, policy))
+    added = {n for n in failing if n not in kept}
     return [
         n
         for n in failing
-        if not _rewrites_failing_comment(n, layout, set(failing), diff, base_failing)
+        if (
+            kept[n] not in base_failing
+            if n in kept
+            else not _rewrites_failing_comment(n, layout, added, diff, base_failing)
+        )
     ]
 
 
@@ -780,11 +820,14 @@ def findings(
             for n in range(max(first, 1), min(last, last_line) + 1)
         }
     )
+    kept: dict[int, int] = {}
     if diff:
+        if policy.options.orphans:
+            kept = _comments_left_in_place(numbers, layout, diff)
         numbers = [n for n in numbers if not _same_trailing(n, layout.lines, diff)]
-    failing = _failing(numbers, layout, policy)
+    failing = _failing(sorted({*numbers, *kept}), layout, policy)
     if diff and failing:
-        failing = _new_failures(failing, layout, diff, policy)
+        failing = _new_failures(failing, kept, layout, diff, policy)
     message = MESSAGES[posture].format(max_lines=policy.options.max_lines)
     return [f"{path}:{n}: {message}" for n in failing]
 
@@ -817,6 +860,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--class-c-max-lines", type=int, default=CLASS_C_MAX_LINES)
     parser.add_argument("--diff", type=Path)
     parser.add_argument("--keep-opening", type=Path)
+    parser.add_argument("--orphans", action="store_true")
     args = parser.parse_args(argv)
     try:
         importlib.import_module("pygments")
@@ -849,6 +893,7 @@ def main(argv: list[str]) -> int:
                     max_lines=args.class_c_max_lines,
                     hunks=hunks.get(path),
                     keep_opening=path in keep,
+                    orphans=args.orphans,
                 ),
             )
         except ValueError as err:

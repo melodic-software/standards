@@ -34,6 +34,7 @@ finding() {
   fi
   printf '/code-tidying:remove-comments fixes it'
 }
+NOT_A_FIX_NONE=$'\nNot a fix: a link, a reworded comment, an ignore marker, or a comment_lint_allow or comment_lint_exclude entry.'
 NOT_A_FIX=$'\nNot a fix: a link that does not state the constraint, a reworded comment, an ignore marker, or a comment_lint_allow or comment_lint_exclude entry.'
 
 PYDIR="$WORK/py"
@@ -65,7 +66,8 @@ check() {
   shift
   err="$(cd "$repo" && bash "$CHECK" "$@" 2>&1 >/dev/null </dev/null)"
   rc=$?
-  printf '%s|%s' "$rc" "${err%"$NOT_A_FIX"}"
+  err="${err%"$NOT_A_FIX"}"
+  printf '%s|%s' "$rc" "${err%"$NOT_A_FIX_NONE"}"
 }
 
 stage_fixture() {
@@ -167,6 +169,24 @@ git -C "$REPO" commit -q -m base --no-verify
 stage_fixture reworded.sh.txt src/reworded.sh
 expect "a reworded comment that lost its link fails, a reworded comment that already failed passes" \
   "1|$(planted src/reworded.sh necessary)" "$(check "$REPO")"
+
+linked_block() {
+  printf 'a=%s\nb=1\nc=1\n# The gateway closes idle sockets at 60s,\n%skeepalive=45\n' "$1" "$2" >"$REPO/a.sh"
+  git -C "$REPO" add a.sh
+}
+LINK_LINE=$'# https://example.com/docs/idle-timeout\n'
+new_repo 'comment_lint: block'
+linked_block 1 "$LINK_LINE"
+git -C "$REPO" commit -q -m base --no-verify
+linked_block 1 ''
+expect "deleting only the link line fails the comment it leaves" "1|$(finding a.sh 4 necessary)" "$(check "$REPO")"
+git -C "$REPO" commit -q -m unlink --no-verify
+git -C "$REPO" switch -q -c topic HEAD~1
+linked_block 2 "$LINK_LINE"
+git -C "$REPO" commit -q -m topic --no-verify
+git -C "$REPO" merge -q --no-commit --no-ff - >/dev/null 2>&1
+expect "a merge does not answer for the link the other branch deleted" "0||" \
+  "$(check "$REPO")|$(git -C "$REPO" show :a.sh | grep example)"
 
 new_repo 'comment_lint: block'
 stage_fixture permissions.yml.txt .github/workflows/permissions.yml
@@ -330,6 +350,9 @@ expect "posture none: the linked run that necessary passes fails too" \
   "1|$(finding src/a.sh 1 none)
 $(finding src/a.sh 2 none)
 $(finding src/a.sh 4 none)" "$(check "$REPO")"
+expect "posture none: no link is offered as a fix" \
+  "$(finding src/a.sh 1 none)"$'\n'"$(finding src/a.sh 2 none)"$'\n'"$(finding src/a.sh 4 none)$NOT_A_FIX_NONE" \
+  "$(cd "$REPO" && bash "$CHECK" 2>&1 >/dev/null </dev/null)"
 
 new_repo 'comment_lint: block'
 printf '# a\n# b\n# https://example.com/x\nx=1\n' >"$REPO/src.sh"
