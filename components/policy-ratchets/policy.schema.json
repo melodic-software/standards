@@ -26,6 +26,7 @@
     "requireShaPins",
     "requireShaPinsStrict",
     "banLegacyGithubJs",
+    "noSuppressionGrowth",
     "contextBudgetsKb",
     "contextBudgets"
   ],
@@ -59,6 +60,7 @@
     "requireShaPins": { "$ref": "#/$defs/ratchetMode" },
     "requireShaPinsStrict": { "type": "boolean" },
     "banLegacyGithubJs": { "$ref": "#/$defs/ratchetMode" },
+    "noSuppressionGrowth": { "$ref": "#/$defs/ratchetMode" },
     "contextBudgetsKb": {
       "type": "object",
       "additionalProperties": { "type": "integer", "minimum": 1 }
