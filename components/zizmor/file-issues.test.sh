@@ -6,7 +6,7 @@ source "$root/harness/shell/lib.sh"
 
 script="$root/components/zizmor/file-issues.sh"
 marker='<!-- melodic-software/standards maintenance-audit-action-pins -->'
-scratch="$(mktemp -d)"
+scratch="$(mktemp -d)" || exit 2
 trap 'rm -rf "$scratch"' EXIT
 
 bin_dir="$scratch/bin"
