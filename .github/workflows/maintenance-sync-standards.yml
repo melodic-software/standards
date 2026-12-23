@@ -35,7 +35,7 @@ on:
         type: string
         default: ""
   schedule:
-    - cron: "17 6 * * 1"
+    - cron: "17 6 * * *"
 
 permissions:
   contents: read
@@ -43,6 +43,7 @@ permissions:
 concurrency:
   group: ${{ github.workflow }}-${{ inputs.dry-run && 'dry-run' || 'apply' }}-${{ inputs.targets || 'all' }}
   cancel-in-progress: false
+  queue: max
 
 jobs:
   select-targets:
@@ -56,32 +57,33 @@ jobs:
       targets: ${{ steps.select.outputs.targets || steps.passthrough.outputs.targets }}
     steps:
       - name: Check out
-        if: github.event_name == 'push'
+        if: github.event_name != 'workflow_dispatch'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
       - name: Set up Node
-        if: github.event_name == 'push'
+        if: github.event_name != 'workflow_dispatch'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           cache: npm
           cache-dependency-path: distribution/package-lock.json
       - name: Install distribution dependencies
-        if: github.event_name == 'push'
+        if: github.event_name != 'workflow_dispatch'
         run: npm ci --prefix distribution --omit=dev --ignore-scripts --no-audit --no-fund
       - name: Compute impacted sync targets
         id: select
-        if: github.event_name == 'push'
+        if: github.event_name != 'workflow_dispatch'
         env:
           EVENT_NAME: ${{ github.event_name }}
           BEFORE_SHA: ${{ github.event.before }}
           AFTER_SHA: ${{ github.sha }}
+          GH_TOKEN: ${{ github.token }}
         run: node distribution/compute-sync-targets.mjs
-      - name: Pass through non-push sync targets
+      - name: Pass through manual sync targets
         id: passthrough
-        if: github.event_name != 'push'
+        if: github.event_name == 'workflow_dispatch'
         env:
           INPUT_TARGETS: ${{ inputs.targets }}
         run: |

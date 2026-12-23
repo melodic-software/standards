@@ -10,6 +10,13 @@ import { parse as parseYaml } from "yaml";
 
 const ZERO_SHA = /^0+$/u;
 const HEX_SHA = /^[0-9a-f]{40}$/iu;
+const OWNER = "melodic-software";
+const SYNC_BRANCH = "chore/standards-sync";
+const PRIVATE_INVENTORY_SCRIPT = path.join(
+  import.meta.dirname,
+  "../components/lychee/private-repo-inventory.sh",
+);
+const NOT_FAILING = new Set([null, "success", "neutral", "skipped"]);
 
 export const FULL_SWEEP_PATHS = new Set([
   ".github/workflows/maintenance-sync-standards.yml",
@@ -37,15 +44,20 @@ function canonicalJson(value) {
   return `{${entries.join(",")}}`;
 }
 
+function selectTargets(targets, reason) {
+  return { run: targets.length > 0, targets: targets.join(","), reason };
+}
+
 export function computeImpactedTargets({
   eventName,
   inputTargets = "",
   changedFiles,
   beforeManifest,
   afterManifest,
+  privateTargets,
   manifestPath = "distribution/sync-manifest.yml",
 }) {
-  if (eventName !== "push") {
+  if (eventName !== "push" && eventName !== "schedule") {
     return {
       run: true,
       targets: inputTargets.trim(),
@@ -53,13 +65,23 @@ export function computeImpactedTargets({
     };
   }
   if (!afterManifest?.components || !afterManifest?.targets) {
-    return { run: true, targets: "", reason: "missing-after-manifest" };
+    throw new Error(`${manifestPath} must declare components and targets`);
   }
+  const allTargets = Object.keys(afterManifest.targets).sort((left, right) =>
+    left.localeCompare(right),
+  );
+  if (eventName === "schedule") {
+    return selectTargets(
+      allTargets.filter((target) => privateTargets.includes(target)),
+      "nightly-private-targets",
+    );
+  }
+  const publicTargets = allTargets.filter((target) => !privateTargets.includes(target));
   if (!Array.isArray(changedFiles)) {
-    return { run: true, targets: "", reason: "diff-unavailable" };
+    return selectTargets(publicTargets, "diff-unavailable");
   }
   if (changedFiles.some((filePath) => FULL_SWEEP_PATHS.has(filePath))) {
-    return { run: true, targets: "", reason: "engine-or-workflow-changed" };
+    return selectTargets(publicTargets, "engine-or-workflow-changed");
   }
 
   const changedSet = new Set(changedFiles);
@@ -68,7 +90,7 @@ export function computeImpactedTargets({
 
   if (changedSet.has(manifestPath)) {
     if (!beforeManifest?.components || !beforeManifest?.targets) {
-      return { run: true, targets: "", reason: "before-manifest-unavailable" };
+      return selectTargets(publicTargets, "before-manifest-unavailable");
     }
     const allComponentNames = new Set([
       ...Object.keys(beforeManifest.components),
@@ -113,9 +135,6 @@ export function computeImpactedTargets({
     }
   }
 
-  const allTargets = Object.keys(afterManifest.targets).sort((left, right) =>
-    left.localeCompare(right),
-  );
   for (const target of allTargets) {
     const managed = afterManifest.targets[target]?.managed ?? [];
     if (managed.some((component) => impactedComponents.has(component))) {
@@ -124,17 +143,57 @@ export function computeImpactedTargets({
   }
 
   if (impactedTargets.size === 0) {
-    return { run: false, targets: "", reason: "no-impacted-targets" };
+    return selectTargets([], "no-impacted-targets");
   }
-  if (impactedTargets.size === allTargets.length) {
-    return { run: true, targets: "", reason: "all-targets-impacted" };
+  const selected = publicTargets.filter((target) => impactedTargets.has(target));
+  if (selected.length === 0) {
+    return selectTargets([], "only-private-targets-impacted");
   }
-  const sorted = [...impactedTargets].sort((left, right) => left.localeCompare(right));
-  return {
-    run: true,
-    targets: sorted.join(","),
-    reason: `delta:${sorted.length}/${allTargets.length}`,
-  };
+  if (selected.length === publicTargets.length) {
+    return selectTargets(selected, "all-public-targets-impacted");
+  }
+  return selectTargets(selected, `delta:${selected.length}/${publicTargets.length}`);
+}
+
+export function hasFailingWorkflow(runs) {
+  const newest = new Map();
+  for (const run of runs) {
+    const known = newest.get(run.workflow_id);
+    if (known === undefined || run.run_number > known.run_number) newest.set(run.workflow_id, run);
+  }
+  return [...newest.values()].some(({ conclusion }) => !NOT_FAILING.has(conclusion));
+}
+
+function readPrivateTargets(cwd) {
+  const names = execFileSync(
+    "bash",
+    [PRIVATE_INVENTORY_SCRIPT, "list", "--config", path.join(cwd, "lychee.toml")],
+    { encoding: "utf8" },
+  );
+  return names
+    .trim()
+    .split("\n")
+    .map((name) => `${OWNER}/${name}`);
+}
+
+function readGitHub(endpoint) {
+  return JSON.parse(
+    execFileSync("gh", ["api", endpoint], {
+      encoding: "utf8",
+      maxBuffer: Number.POSITIVE_INFINITY,
+    }),
+  );
+}
+
+function readFailingSyncPullRequests(targets) {
+  return targets.flatMap((target) =>
+    readGitHub(`repos/${target}/pulls?state=open&head=${OWNER}:${SYNC_BRANCH}`)
+      .filter(({ head }) => {
+        const runs = readGitHub(`repos/${target}/actions/runs?head_sha=${head.sha}&per_page=100`);
+        return hasFailingWorkflow(runs.workflow_runs);
+      })
+      .map(({ html_url: url }) => url),
+  );
 }
 
 function readGitChangedFiles(cwd, beforeSha, afterSha) {
@@ -179,36 +238,48 @@ function writeOutput(key, value) {
   }
 }
 
-function main() {
-  const cwd = process.cwd();
-  const eventName = process.env.EVENT_NAME || "";
-  const inputTargets = process.env.INPUT_TARGETS || "";
+function readSelectionInputs(cwd) {
   const beforeSha = (process.env.BEFORE_SHA || "").trim();
   const afterSha = (process.env.AFTER_SHA || "HEAD").trim() || "HEAD";
   const manifestPath = process.env.MANIFEST_PATH || "distribution/sync-manifest.yml";
-
-  let result;
-  if (eventName === "push") {
-    const afterManifest = parseYaml(readFileSync(path.join(cwd, manifestPath), "utf8"));
-    const changedFiles = readGitChangedFiles(cwd, beforeSha, afterSha);
-    const beforeManifest =
+  const changedFiles = readGitChangedFiles(cwd, beforeSha, afterSha);
+  return {
+    changedFiles,
+    beforeManifest:
       changedFiles?.includes(manifestPath) === true
         ? readGitManifest(cwd, beforeSha, manifestPath)
-        : null;
-    result = computeImpactedTargets({
-      eventName,
-      inputTargets,
-      changedFiles,
-      beforeManifest,
-      afterManifest,
-      manifestPath,
-    });
-  } else {
-    result = computeImpactedTargets({ eventName, inputTargets });
+        : null,
+    afterManifest: parseYaml(readFileSync(path.join(cwd, manifestPath), "utf8")),
+    privateTargets: readPrivateTargets(cwd),
+    manifestPath,
+  };
+}
+
+function reportFailingSyncPullRequests({ afterManifest, privateTargets }) {
+  const failing = readFailingSyncPullRequests(
+    Object.keys(afterManifest.targets).filter((target) => !privateTargets.includes(target)),
+  );
+  for (const url of failing) {
+    process.stdout.write(
+      `::error::No private repository was synced, because this public sync pull request fails: ${url}. Fix the cause in standards, let that pull request pass, then rerun this job. For an urgent fix, start this workflow by hand and name the targets.\n`,
+    );
   }
+  return failing.length > 0;
+}
+
+function main() {
+  const eventName = process.env.EVENT_NAME || "";
+  const inputTargets = process.env.INPUT_TARGETS || "";
+  const inputs =
+    eventName === "push" || eventName === "schedule" ? readSelectionInputs(process.cwd()) : {};
+  if (eventName === "schedule" && reportFailingSyncPullRequests(inputs)) {
+    process.exitCode = 1;
+    return;
+  }
+  const result = computeImpactedTargets({ eventName, inputTargets, ...inputs });
 
   process.stderr.write(
-    `compute-sync-targets: run=${String(result.run)} targets=${result.targets || "<all>"} (${result.reason})\n`,
+    `compute-sync-targets: run=${String(result.run)} targets=${result.targets || (result.run ? "<all>" : "<none>")} (${result.reason})\n`,
   );
   writeOutput("run", String(result.run));
   writeOutput("targets", result.targets);

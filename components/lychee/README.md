@@ -53,7 +53,9 @@ when an excluded repository went public and holds the two alternations sorted
 and identical. A private repository missing from the list has no check: it
 shows up as a 404 in the next online run, which names the repository. Run
 `generate --write` when the org gains a private repository, or when an online
-run reports one. Fix it at this source. Public siblings and stale pre-transfer owner
+run reports one. Fix it at this source. The standards sync also reads the list,
+to choose [which targets wait for its nightly run](../../distribution/README.md#when-a-repository-is-synced),
+and a test there fails when a private sync target is missing. Public siblings and stale pre-transfer owner
 URLs remain checked. Public bot-blocking
 exceptions are scoped to the exact URL, not the host: every other URL on
 those hosts remains checked. The specific exceptions are inventoried alongside

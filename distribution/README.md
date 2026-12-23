@@ -20,6 +20,20 @@ Root files in `standards` (`README.md`, `REVIEW.md`) carry no ownership labels h
 
 Native adoption remains authoritative for package/`extends` refs, `github-iac` governance, live GitHub App access, and consumer workflow callers—except the synced thin-caller families below ([online link-check](#online-link-check-caller-components), [codeql-scan](#codeql-scan-caller-component), [dependabot-automerge](#dependabot-automerge-caller-components), [pr-check-contract](#pr-check-contract-caller-components), [pr-review](#pr-review-caller-components), [pr-unblock](#pr-unblock-caller-component)). Managed-file enforcement runs inline inside `ci-workflows/.github/workflows/run-checks.yml@main` ([managed-files-guard](../components/managed-files-guard/README.md)).
 
+## When a repository is synced
+
+[`maintenance-sync-standards.yml`](../.github/workflows/maintenance-sync-standards.yml) picks the targets with [`compute-sync-targets.mjs`](compute-sync-targets.mjs):
+
+| Start | Targets |
+| --- | --- |
+| Push to `main` that changes a synced file | The public targets it affects. |
+| Every night, 06:17 UTC | Every private target. Private repositories pay for their CI, so they get a shared update up to a day later than public ones, in one sync pull request a night. |
+| Manual start | The repositories named in `targets`, private ones included, or all of them when it is empty. Use it for an urgent fix, with `dry-run` off. |
+
+The nightly run fails and syncs nothing while the newest run of any workflow on an open public sync pull request has failed. Its error names the pull request. A target is private when the [private repository inventory](../components/lychee/README.md#defaults-extensions-and-overrides) in `lychee.toml` lists it.
+
+No scheduled run repeats a public sync, so [`queue: max`](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#concurrency) keeps a newer push from cancelling one that waits. If one fails, rerun it or start the workflow by hand.
+
 ## Lifecycle
 
 | Change | Required order |
