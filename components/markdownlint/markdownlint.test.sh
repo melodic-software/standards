@@ -19,7 +19,7 @@ ml --config "$config" components/markdownlint/fixtures/good/Clean.md >/dev/null 
 rc=$?
 assert_exit 'good fixture exits 0' 0 "$rc"
 
-tmp="$(mktemp -d)"
+tmp="$(mktemp -d)" || exit 2
 trap 'rm -rf "$tmp"' EXIT
 cp components/markdownlint/fixtures/bad/Violations.md.txt "$tmp/Violations.md"
 

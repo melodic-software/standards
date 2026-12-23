@@ -9,6 +9,7 @@ on:
       - .github/workflows/maintenance-sync-standards.yml
       - .golangci.yml
       - .node-version
+      - .npmrc
       - PSScriptAnalyzerSettings.psd1
       - components/**
       - distribution/compute-sync-targets.mjs
@@ -48,7 +49,7 @@ concurrency:
 jobs:
   select-targets:
     name: Select Targets
-    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}
     timeout-minutes: 5
     permissions:
       contents: read

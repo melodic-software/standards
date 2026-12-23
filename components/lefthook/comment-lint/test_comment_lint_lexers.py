@@ -587,6 +587,21 @@ class ShellTruncationSweep(unittest.TestCase):
         self.assertGreater(cuts, 1000)
 
 
+class PlainRuns(unittest.TestCase):
+    def test_a_run_of_plain_characters_is_read_in_one_step(self):
+        scanner = lint._CENSUS._ShellComments
+        for text in ("x" * 5000, f'"{"x" * 5000}"', f"${{a:-{'x' * 5000}}}"):
+            with (
+                self.subTest(text=text[:5]),
+                mock.patch.object(
+                    scanner, "_word_part", autospec=True, side_effect=scanner._word_part
+                ) as steps,
+            ):
+                spans = scanner(f"{text} # c").spans_sorted()
+                self.assertEqual(len(spans), 1)
+                self.assertLess(steps.call_count, 10)
+
+
 class ScannerFailure(unittest.TestCase):
     def test_strict_scan_is_on_under_test(self):
         self.assertTrue(lint._CENSUS._ShellComments.STRICT)

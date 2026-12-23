@@ -395,10 +395,14 @@
     "melodic-software/ci-workflows/.github/actions/gitleaks": {
       "allowedInputs": ["install-only", "options-json"]
     },
+    "melodic-software/ci-workflows/.github/actions/govulncheck": {
+      "allowedInputs": ["exit-code", "sarif", "version"]
+    },
     "melodic-software/ci-workflows/.github/actions/install-claude-code": {
       "allowedInputs": [],
       "allowedOutputs": ["cli-path"]
     },
+    "melodic-software/ci-workflows/.github/actions/install-lychee": { "allowedInputs": [] },
     "melodic-software/ci-workflows/.github/actions/install-subprocess-isolation": {
       "allowedInputs": ["install-bwrap", "remove-sudo"]
     },
@@ -448,6 +452,9 @@
     "melodic-software/ci-workflows/.github/actions/report-failure-issue": {
       "allowedInputs": ["body", "failed", "key", "labels", "marker", "title"]
     },
+    "melodic-software/ci-workflows/.github/actions/report-step-outcomes": {
+      "allowedInputs": ["outcomes"]
+    },
     "melodic-software/ci-workflows/.github/actions/request-lane-token": {
       "allowedInputs": [
         "activity",
@@ -491,6 +498,10 @@
         "log-file"
       ]
     },
+    "melodic-software/ci-workflows/.github/actions/run-govulncheck": {
+      "allowedInputs": ["working-directory"],
+      "allowedOutputs": ["exit-code", "sarif", "version"]
+    },
     "melodic-software/ci-workflows/.github/actions/scan-upload": {
       "allowedInputs": ["gate-path", "path"],
       "allowedOutputs": ["clean"]
@@ -516,7 +527,7 @@
       "allowedInputs": ["allow-preinstalled", "node-version-file"]
     },
     "melodic-software/ci-workflows/.github/actions/shellcheck": {
-      "allowedInputs": ["options-json"]
+      "allowedInputs": ["install-only", "options-json"]
     },
     "melodic-software/ci-workflows/.github/actions/shfmt": { "allowedInputs": ["install-only"] },
     "melodic-software/ci-workflows/.github/actions/typos": { "allowedInputs": ["options-json"] },

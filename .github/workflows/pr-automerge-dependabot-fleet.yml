@@ -27,7 +27,7 @@ concurrency:
 jobs:
   select-repositories:
     name: Select Repositories
-    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}
     timeout-minutes: 5
     cache-mode: none
     permissions:

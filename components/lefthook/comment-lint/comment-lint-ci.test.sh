@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -uo pipefail
-unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_CONFIG CLAUDECODE AI_AGENT
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_CONFIG CLAUDECODE AI_AGENT STANDARDS_DIR
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -8,7 +8,7 @@ PLUGIN="$(cd "$HERE/.." && pwd)"
 SUT="$HERE/comment-lint-ci.sh"
 TEAM=docs/conventions/comment-policy.yaml
 
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 
 real_py=""
@@ -231,7 +231,7 @@ mkdir -p "$TMP/partial/components"
 cp -R "$PLUGIN" "$TMP/partial/components/lefthook"
 partial="$TMP/partial/components/lefthook/comment-lint/comment-lint-ci.sh"
 out="$(run_gate "$clone" "$partial")"
-check 'a missing shipped baseline fails and is named' '1|1' \
+check 'a missing shipped baseline fails and is named' '2|1' \
   "$?|$(grep -c 'components/comment-policy/comment-policy.org.yaml is missing' <<<"$out")"
 out="$(cd "$clone" && bash "$partial" --level HEAD origin/main 2>&1)"
 check '--level fails and names a missing shipped baseline instead of printing off' '3|1|0' \
@@ -261,6 +261,21 @@ printf 'standards_repository: melodic-software/standards\n' >"$clone/$OPT_IN"
 commit_all "$clone" 'the opt-in added'
 run_gate "$clone" >/dev/null
 check 'an opt-in the branch adds takes effect only once merged' '0' "$?"
+
+clone="$(opted_clone named-org acme/rules)"
+git -C "$clone" rm -q "$OPT_IN"
+commit_all "$clone" 'the named standards repository removed'
+out="$(run_gate "$clone")"
+check 'a named standards repository without a checkout passes and is reported' '0|1' \
+  "$?|$(grep -c 'comment_lint acme/rules:.*did not run$' <<<"$out")"
+
+clone="$(opted_clone copied melodic-software/standards)"
+commit_all "$clone" planted
+mkdir -p "$clone/rel/components/comment-policy"
+printf 'comment_posture: necessary\ncomment_lint: block\n' >"$clone/rel/components/comment-policy/comment-policy.org.yaml"
+cp -R "$PLUGIN" "$TMP/copied"
+STANDARDS_DIR=rel run_gate "$clone" "$TMP/copied/comment-lint/comment-lint-ci.sh" >/dev/null
+check 'a relative STANDARDS_DIR is read from the directory the gate runs in' '1' "$?"
 
 clone="$(new_clone personal block)"
 planted >>"$clone/src/app.py"

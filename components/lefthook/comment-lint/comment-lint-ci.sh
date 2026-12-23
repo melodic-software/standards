@@ -24,7 +24,7 @@ So the level, posture and allow list are the base's, and a branch cannot lower
 its own level. It then stages <head>'s files over the merge base, so the change is
 the staged diff, runs comment-lint.sh from beside this script there, removes the
 worktree, and exits with the lint's status: 0 clean or report-only, 1 a finding
-under block.
+under block, 2 a tool failure under either.
 
 --level prints the comment_lint level those merge-base settings give (off,
 report or block; off when no layer sets a valid one, the invalid value named on
@@ -76,6 +76,11 @@ git -C "$repo" rev-parse --verify --quiet --end-of-options "$2^{commit}" >/dev/n
   fail_usage "<base> '$2' names no commit in this clone; fetch it first"
 base="$(git -C "$repo" merge-base --end-of-options "$2" "$head")" ||
   fail_usage "'$1' and '$2' share no merge base in this clone; fetch more history"
+
+if [[ -d "${STANDARDS_DIR:-}" ]]; then
+  STANDARDS_DIR="$(cd "$STANDARDS_DIR" >/dev/null && pwd)"
+  export STANDARDS_DIR
+fi
 
 scratch="$(mktemp -d)"
 tree="$scratch/head"

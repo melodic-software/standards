@@ -23,9 +23,9 @@ Three files rendered from `renderPrReview` in [`distribution/render-workflow-cal
 - Passes `options-json` with `toJSON(... || '')` escaping so unset repository variables serialize as `""`, and forwards `CLAUDE_CODE_OAUTH_TOKEN` and `FALLBACK_CLAUDE_CODE_OAUTH_TOKEN`.
 - The version-bump variant appends a downstream `pr-automerge-version-bump` job gated on `needs.review-pull-request.outputs.pipeline-outcome == 'pass'`, `github.event.pull_request.user.login == '<app>[bot]'`, and `startsWith(github.event.pull_request.head.ref, 'version-bump/')` (no `workflow_run` trigger, Zizmor-clean).
 
-## Wave 1 reusable-workflow thin-caller template
+## Reusable-workflow thin-caller template
 
-Once `melodic-software/ci-workflows/.github/workflows/pr-review-resolve-trigger.yml` is live on the target channel (`@main` canary in `pr-pipeline-sandbox`, then `@v1` / `@stable`), the `resolve-review-trigger` job switches from step-level `resolve-pr-review-trigger` to a `workflow_call` job so `on-pull-request-review.yml` carries `actions.lock: []` while preserving all `pull_request` activity types:
+When the caller moves to `melodic-software/ci-workflows/.github/workflows/pr-review-resolve-trigger.yml`, the `resolve-review-trigger` job switches from step-level `resolve-pr-review-trigger` to a `workflow_call` job so `on-pull-request-review.yml` carries `actions.lock: []` while preserving all `pull_request` activity types:
 
 ```yaml
   resolve-review-trigger:
@@ -41,7 +41,7 @@ Once `melodic-software/ci-workflows/.github/workflows/pr-review-resolve-trigger.
       contents: read
       pull-requests: read
     cache-mode: none
-    uses: melodic-software/ci-workflows/.github/workflows/pr-review-resolve-trigger.yml@v1
+    uses: melodic-software/ci-workflows/.github/workflows/pr-review-resolve-trigger.yml@main
     with:
       event-name: ${{ github.event_name }}
       verify-proceed: ${{ needs.verify-trigger.outputs.proceed }}

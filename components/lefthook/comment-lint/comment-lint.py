@@ -8,6 +8,7 @@ import re
 import shutil
 import subprocess
 import sys
+from collections import Counter
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -405,9 +406,12 @@ class _Policy(NamedTuple):
     options: LintOptions
 
 
+Span = tuple[int, int, int, int]
+
+
 class _BaseDiff(NamedTuple):
     layout: _FileLayout
-    span_of: dict[int, tuple[int, int, int, int]]
+    span_of: dict[int, Span]
     origin: dict[int, int]
 
 
@@ -665,10 +669,10 @@ def _hunks(diff: Path | None) -> dict[str, list | None]:
 
 def _base(
     source: list[str], hunks: list
-) -> tuple[list[str], dict[int, tuple[int, int, int, int]], dict[int, int]] | None:
+) -> tuple[list[str], dict[int, Span], dict[int, int]] | None:
     """The base text the hunks were taken from, each added line's hunk as (new start, added, old start, removed), and each other line's base line; None when the hunks do not fit."""
     old: list[str] = []
-    span_of: dict[int, tuple[int, int, int, int]] = {}
+    span_of: dict[int, Span] = {}
     origin: dict[int, int] = {}
     at = 1
     for a, removed, c, d in hunks:
@@ -717,57 +721,67 @@ def _comments_left_in_place(
     return kept
 
 
-def _same_trailing(n: int, lines: list[_Line], diff: _BaseDiff) -> bool:
-    """Whether line n's trailing comment is the one its base line already carried (pairing: USAGE)."""
-    span = diff.span_of.get(n)
-    if span is None or not lines[n].code:
-        return False
-    c, d, a, k = span
-    base, text = diff.layout.lines, lines[n].comment
-    if k == d:
+def _same_trailing(lines: list[_Line], diff: _BaseDiff) -> set[int]:
+    """The lines whose trailing comment is the one their base line already carried (pairing: USAGE)."""
+    base = diff.layout.lines
+    coded = {
+        n: span for n, span in diff.span_of.items() if n < len(lines) and lines[n].code
+    }
+    news = Counter((span, lines[n].comment) for n, span in coded.items())
+    olds = Counter(
+        ((c, d, a, k), base[m].comment)
+        for c, d, a, k in set(coded.values())
+        for m in range(a, min(a + k, len(base)))
+        if base[m].code
+    )
+
+    def same(n: int, span: Span) -> bool:
+        c, d, a, k = span
+        text = lines[n].comment
+        if k != d:
+            return olds[span, text] == news[span, text] == 1
         m = a + n - c
         return m < len(base) and base[m].code and base[m].comment == text
-    olds = [
-        m
-        for m in range(a, min(a + k, len(base)))
-        if base[m].code and base[m].comment == text
-    ]
-    news = [
-        x
-        for x in range(c, min(c + d, len(lines)))
-        if lines[x].code and lines[x].comment == text
-    ]
-    return len(olds) == 1 and news == [n]
+
+    return {n for n, span in coded.items() if same(n, span)}
 
 
 def _comment_runs(layout: _FileLayout, first: int, stop: int) -> list[list[int]]:
-    runs: list[list[int]] = []
-    for m in range(first, min(stop, len(layout.lines))):
-        run = layout.run_of.get(m)
-        if run is not None and not layout.lines[m].code and run not in runs:
-            runs.append(run)
-    return runs
+    lines = range(first, min(stop, len(layout.lines)))
+    runs = [layout.run_of.get(m) for m in lines if not layout.lines[m].code]
+    return list({id(run): run for run in runs if run is not None}.values())
 
 
 def _rewrites_failing_comment(
     n: int,
     layout: _FileLayout,
-    failing: set[int],
     diff: _BaseDiff,
     base_failing: set[int],
+    rewritten: dict[Span, bool],
 ) -> bool:
     if n not in diff.span_of or layout.lines[n].code:
         return False
     c, d, a, k = diff.span_of[n]
     base = diff.layout
-    if k == d:
-        m = a + n - c
-        return (
-            m in base_failing
-            and not base.lines[m].code
-            and len(layout.run_of[n]) <= len(base.run_of[m])
-        )
-    olds = _comment_runs(base, a, a + k)
+    if k != d:
+        return rewritten[c, d, a, k]
+    m = a + n - c
+    return (
+        m in base_failing
+        and not base.lines[m].code
+        and len(layout.run_of[n]) <= len(base.run_of[m])
+    )
+
+
+def _rewrites_failing_run(
+    span: Span,
+    layout: _FileLayout,
+    failing: set[int],
+    diff: _BaseDiff,
+    base_failing: set[int],
+) -> bool:
+    c, d, a, k = span
+    olds = _comment_runs(diff.layout, a, a + k)
     news = _comment_runs(layout, c, c + d)
     if len(olds) != 1 or len(news) != 1:
         return False
@@ -810,13 +824,17 @@ def _new_failures(
     judged.update(kept[n] for n in failing if n in kept)
     base_failing = set(_failing(sorted(judged), diff.layout, policy))
     added = {n for n in failing if n not in kept}
+    rewritten = {
+        span: _rewrites_failing_run(span, layout, added, diff, base_failing)
+        for span in {diff.span_of[n] for n in added & diff.span_of.keys()}
+    }
     return [
         n
         for n in failing
         if (
             kept[n] not in base_failing
             if n in kept
-            else not _rewrites_failing_comment(n, layout, added, diff, base_failing)
+            else not _rewrites_failing_comment(n, layout, diff, base_failing, rewritten)
         )
     ]
 
@@ -849,7 +867,7 @@ def findings(
     if diff:
         if policy.options.orphans:
             kept = _comments_left_in_place(numbers, layout, diff)
-        numbers = [n for n in numbers if not _same_trailing(n, layout.lines, diff)]
+        numbers = sorted({*numbers} - _same_trailing(layout.lines, diff))
     failing = _failing(sorted({*numbers, *kept}), layout, policy)
     if diff and failing:
         failing = _new_failures(failing, kept, layout, diff, policy)

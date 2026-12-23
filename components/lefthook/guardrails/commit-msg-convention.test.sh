@@ -13,7 +13,7 @@ else
   echo "note: dash is not on PATH, so the hook runs under sh"
 fi
 
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORK"' EXIT
 export GIT_CONFIG_GLOBAL="$WORK/no-global" GIT_CONFIG_NOSYSTEM=1
 
@@ -156,7 +156,7 @@ expect "personal pattern under the organization convention: a subject only it al
 rm "$REPO/.gitignore"
 expect "a personal file that git does not ignore: the organization convention still applies" 1 "$(msg "$REPO" "ABC-1: fine")"
 mkdir -p "$WORK/no-org/hooks"
-cp "$CHECK" "$HERE/resolve-convention-pattern.sh" "$HERE/../lib/yaml-subset.awk" "$WORK/no-org/hooks"
+cp "$CHECK" "$HERE/resolve-convention-pattern.sh" "$HERE/../lib/yaml-subset.awk" "$HERE/../lib/standards-checkout.sh" "$WORK/no-org/hooks"
 NO_ORG_CHECK="$WORK/no-org/hooks/commit-msg-convention.sh"
 new_repo ""
 expect "no organization convention beside the hook, no pattern: nothing is enforced" 0 "$(msg "$REPO" "junk subject" "$NO_ORG_CHECK")"
@@ -170,6 +170,43 @@ new_repo "$CC"
 personal "$REPO"
 expect "personal pattern under a team pattern: a subject the team allows passes" 0 "$(msg "$REPO" "feat: add thing")"
 expect "personal pattern under a team pattern: a subject only it allows fails" 1 "$(msg "$REPO" "ABC-1: fine")"
+
+org_convention() {
+  mkdir -p "$1/components/commit-convention"
+  printf 'dialect: %s\n%s\n' "${3:-posix-ere}" "$2" >"$1/components/commit-convention/commit-convention.yml"
+}
+named_resolve() {
+  NAMED_OUT="$(sh "$WORK/no-org/hooks/resolve-convention-pattern.sh" "$@" 2>"$WORK/named.err")"
+  NAMED_RC=$?
+}
+new_repo "standards_repository: acme/rules"
+named_resolve "$REPO" subject_pattern
+expect "a named standards repository without a checkout enforces nothing and says how to fetch it" "1||yes" \
+  "$NAMED_RC|$NAMED_OUT|$(head -c 300 "$WORK/named.err" | grep -q 'no checkout of acme/rules.*lefthook install' && echo yes)"
+git init -q "$REPO/.git/info/lefthook-remotes/rules-main"
+git -C "$REPO/.git/info/lefthook-remotes/rules-main" remote add origin https://github.com/acme/rules
+named_resolve "$REPO" subject_pattern
+expect "a named checkout without the convention file is reported" "1||yes" \
+  "$NAMED_RC|$NAMED_OUT|$(head -c 300 "$WORK/named.err" | grep -q 'the checkout of acme/rules holds no .*lefthook install' && echo yes)"
+org_convention "$REPO/.git/info/lefthook-remotes/rules-main" "subject_pattern: '^STD-[0-9]+: .+'"
+named_resolve "$REPO" subject_pattern
+expect "the lefthook checkout of the named standards repository supplies the subject" "0|^STD-[0-9]+: .+" "$NAMED_RC|$NAMED_OUT"
+named_resolve "$REPO" pr_title_pattern
+expect "a named convention without a title pattern enforces none" "1|" "$NAMED_RC|$NAMED_OUT"
+named_resolve --layer "$REPO" subject_pattern
+expect "--layer names the standards repository that supplied the pattern" \
+  "components/commit-convention/commit-convention.yml of acme/rules" "$NAMED_OUT"
+org_convention "$WORK/other-checkout" "subject_pattern: '^ENV: .+'"
+STANDARDS_DIR="$WORK/other-checkout" named_resolve "$REPO" subject_pattern
+expect "STANDARDS_DIR, a checkout of melodic-software/standards, does not stand in for another repository" \
+  "0|^STD-[0-9]+: .+" "$NAMED_RC|$NAMED_OUT"
+org_convention "$REPO/.git/info/lefthook-remotes/rules-main" "subject_pattern: '^ENV: .+'" pcre
+named_resolve "$REPO" subject_pattern
+expect "a named convention in another dialect is reported, not enforced" "1||yes" \
+  "$NAMED_RC|$NAMED_OUT|$(grep -q "of acme/rules declares dialect 'pcre'" "$WORK/named.err" && echo yes)"
+STANDARDS_DIR="$WORK/other-checkout" sh "$HERE/resolve-convention-pattern.sh" --layer "$REPO" subject_pattern >"$WORK/named.out"
+expect "the convention this library ships with wins over a named one" \
+  "components/commit-convention/commit-convention.yml of melodic-software/standards" "$(<"$WORK/named.out")"
 
 mkdir -p "$WORK/lone"
 cp "$CHECK" "$WORK/lone/commit-msg-convention.sh"

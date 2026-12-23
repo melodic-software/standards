@@ -1,6 +1,6 @@
 # Issue-tracker playbook
 
-House style for GitHub issue titles, native mechanisms vs labels, status axes, and PR linkage across Melodic Software repositories. Label definitions and naming grammar live in [label-taxonomy.md](https://github.com/melodic-software/standards/blob/main/standards/process/label-taxonomy.md). Read before filing issues or changing issue fields/milestones.
+House style for GitHub issue titles, native mechanisms vs labels, status axes, and PR linkage across Melodic Software repositories. Label definitions and naming grammar live in `melodic-software/github-iac` (`Labels.cs` and `tests/MelodicSoftware.GithubIac.Tests/LabelsGrammarTests.cs`). Read before filing issues or changing issue fields/milestones.
 
 ## Issue titles
 
@@ -23,7 +23,7 @@ Bot status reports belong in workflow job summaries; file issues only for incide
 
 ## The type axis
 
-Org repos use native GitHub Issue Types (`Bug`, `Feature`, `Task`), never parallel type labels. Always pass `--type` at creation; no scheduled job backfills types. Find untyped issues by `type == null` in API output, not by a search. Personal repos retain a labeled type axis ([label-taxonomy.md](https://github.com/melodic-software/standards/blob/main/standards/process/label-taxonomy.md#definitions-live-in-infrastructure-as-code)).
+Org repos use native GitHub Issue Types (`Bug`, `Feature`, `Task`), never parallel type labels. Always pass `--type` at creation; no scheduled job backfills types. Find untyped issues by `type == null` in API output, not by a search. Personal repos retain a labeled type axis defined in their account's `github-iac` program.
 
 ## Which mechanism does which job
 
@@ -86,7 +86,7 @@ Unset `Work status` (or `needs-triage`) is the triage floor with no label. Prior
 
 ### Recurring and rolling items
 
-Never reconcile recurring items by title, because a [title search](https://docs.github.com/en/search-github/searching-on-github/searching-issues-and-pull-requests#search-by-the-title-body-or-comments) also finds other issues. Identify them by a bare marker label (e.g., `recurring`, an intentional exception to [label-taxonomy.md](https://github.com/melodic-software/standards/blob/main/standards/process/label-taxonomy.md#naming-grammar)) **plus** a hidden HTML-comment body marker carrying stable identity.
+Never reconcile recurring items by title, because a [title search](https://docs.github.com/en/search-github/searching-on-github/searching-issues-and-pull-requests#search-by-the-title-body-or-comments) also finds other issues. Identify them by a bare marker label (e.g., `recurring`, defined in `melodic-software/github-iac` `Labels.cs` and validated by `LabelsGrammarTests.cs`) **plus** a hidden HTML-comment body marker carrying stable identity.
 
 ## Closing pull requests
 
@@ -100,4 +100,4 @@ Use GitHub's native [closing keywords](https://docs.github.com/en/issues/trackin
 
 ## Related
 
-- [`label-taxonomy.md`](https://github.com/melodic-software/standards/blob/main/standards/process/label-taxonomy.md): label definitions, naming grammar, and change process.
+- `melodic-software/github-iac` (`Labels.cs`, `tests/MelodicSoftware.GithubIac.Tests/LabelsGrammarTests.cs`, and `README.md` "Labels"): authoritative label set, naming grammar, and change process.
