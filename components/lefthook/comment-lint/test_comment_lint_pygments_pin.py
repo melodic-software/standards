@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-import pygments  # type: ignore
+import pygments
 from test_comment_lint import lint
 
 

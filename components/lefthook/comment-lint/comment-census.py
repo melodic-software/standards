@@ -204,7 +204,7 @@ def is_comment_token(tok) -> bool:
     String.Single tokens are data. rank-comment-targets.comment_line_numbers
     uses this same predicate so drift extraction cannot drift from the census.
     """
-    from pygments.token import Comment, String  # type: ignore
+    from pygments.token import Comment, String
 
     if tok in Comment and tok not in (Comment.Hashbang, Comment.Preproc):
         return True
@@ -231,7 +231,7 @@ def tokens(text: str, lexer) -> list:
 
 
 def _template_tokens(text: str, lexer) -> list:
-    from pygments.token import Comment  # type: ignore
+    from pygments.token import Comment
 
     out, at, blank = [], 0, blank_actions(text)
     for start, line in shebang_lines(text, True):
@@ -242,7 +242,7 @@ def _template_tokens(text: str, lexer) -> list:
 
 
 def _with_comments(stream: list, text: str, spans: list[tuple[int, int]]) -> list:
-    from pygments.token import Comment  # type: ignore
+    from pygments.token import Comment
 
     out, at, waiting = [], 0, iter(spans)
     span = next(waiting, None)
@@ -266,7 +266,7 @@ def _lexed(text: str, lexer, ensurenl: bool = True) -> list:
     if lexer.name == "Bash":
         reader = _SHELL.ZshComments if lexer.options.get("zsh") else _ShellComments
         return reader(text).tokens()
-    from pygments import lex  # type: ignore
+    from pygments import lex
 
     base = type(lexer)
     corrected = _corrected(base)
@@ -277,7 +277,8 @@ def _lexed(text: str, lexer, ensurenl: bool = True) -> list:
 
 @functools.cache
 def _corrected(base: type) -> type:
-    from pygments.lexers import CSharpLexer, JavascriptLexer  # type: ignore
+    from pygments.lexers.dotnet import CSharpLexer
+    from pygments.lexers.javascript import JavascriptLexer
 
     if issubclass(base, JavascriptLexer):
         return _regex_after_arrow(base)
@@ -287,7 +288,7 @@ def _corrected(base: type) -> type:
 
 
 def _regex_after_arrow(base: type) -> type:
-    from pygments import lexer, token  # type: ignore
+    from pygments import lexer, token
 
     after_arrow = (r"=>", token.Punctuation, "slashstartsregex")
     root = [after_arrow, lexer.inherit]
@@ -295,7 +296,7 @@ def _regex_after_arrow(base: type) -> type:
 
 
 def _collections_and_raw_strings(base) -> type:
-    from pygments import lexer, token  # type: ignore
+    from pygments import lexer, token
 
     raw_string = (r'\$*("{3,})[\s\S]*?\1', token.String)
     bracket = (r"^(\s*)(\[)", lexer.bygroups(token.Whitespace, token.Punctuation))
@@ -480,15 +481,15 @@ def lexer_for(name: str, text: str):
         and name.lower().endswith(TEMPLATE_SUFFIX)
         and long_template_comments(text)
     ):
-        from pygments.lexers import TextLexer  # type: ignore
+        from pygments.lexers.special import TextLexer
 
         return TextLexer(stripnl=False, template=True)
     return lexer
 
 
 def _file_lexer(name: str, text: str):
-    from pygments.lexers import get_lexer_by_name, get_lexer_for_filename  # type: ignore
-    from pygments.util import ClassNotFound  # type: ignore
+    from pygments.lexers import get_lexer_by_name, get_lexer_for_filename
+    from pygments.util import ClassNotFound
 
     base = name.replace("\\", "/").rsplit("/", 1)[-1]
     template = base.lower().endswith(TEMPLATE_SUFFIX)
