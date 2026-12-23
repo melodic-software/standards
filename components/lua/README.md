@@ -57,7 +57,8 @@ selene looks for every globals file in the repository's root first. Never commit
 a root `selene-std.toml`, `standards-lua.*` or `lua51.*`: it silently replaces the
 shared file. Put its globals in `selene-std.yaml`. `selene-std.yml` works too, but
 only one of the two may exist, because selene reads only the `.yml` file then. The
-CI action and the commit hook refuse both cases.
+CI action refuses both cases, and so does the commit hook when a Lua file is
+staged.
 
 A repository whose host adds globals declares each one with its real shape:
 

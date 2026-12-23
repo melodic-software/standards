@@ -188,6 +188,11 @@ check_tool_failures() {
     assert_contains "selene that runs '$broken' has not checked anything" "$out" \
       'selene failed (exit '
   done
+  fake_tool selene 'printf "Results:\n0 errors\n0 warnings\n1 parse errors\n"; exit 1'
+  run_slice
+  assert_nonzero 'a file that only selene cannot parse fails' "$rc"
+  assert_contains 'the message for it asks for Lua 5.1 syntax' "$out" \
+    'selene cannot parse the files named above. Fix: correct the syntax there.'
   fake_tool selene "$no_findings"
   for broken in 'exit 1' 'echo "thread panicked" >&2; exit 101'; do
     fake_tool stylua "$broken"

@@ -14,8 +14,6 @@ pre-commit:
                     - format
                     - lint
                     - lua
-                    - stylua
-                    - selene
                   script: standards-lua.sh
                   runner: sh
                   args: "{staged_files}"
