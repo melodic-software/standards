@@ -242,6 +242,7 @@ function runDistributionLane(): void {
   run("node", ["--test", "distribution/compute-sync-targets.test.mjs"]);
   run("bash", ["harness/shell/run-tests.sh", "components/comment-policy/comment-policy.test.sh"]);
   run("node", ["--test", "components/trusted-actors/trusted-actors.test.mjs"]);
+  run("node", ["--test", "components/check-defaults/check-defaults.test.mjs"]);
   run("bash", ["distribution/sync-manifest.sh", "validate"]);
   run("npm", ["run", "test:dest-paths"]);
   run("npm", ["run", "lint:dest-paths"]);
