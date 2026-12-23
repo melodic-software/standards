@@ -34,7 +34,10 @@ const ABSENT_REVISION_STATUS = 1;
 const NO_COMMON_ANCESTOR_STATUS = 1;
 const GITHUB_FIXTURES_PATTERN = /^\.github\/(?:workflows|actions)\/(?:.+\/)?fixtures\//u;
 const DEFAULT_CONFIG_PATH = "automation.json";
+const COMPARE_INDEX = "--cached";
 const CONFIG_PROBE_ORDER = [DEFAULT_CONFIG_PATH, ".github/automation.json"];
+const ABSENT_MODE = "000000";
+const SUBMODULE_MODE = "160000";
 const REGULAR_FILE_MODES = new Set(["100644", "100755"]);
 const PULL_REQUEST_MERGE_REF_PATTERN = /^refs\/pull\/\d+\/merge$/u;
 const VALID_MODES = new Set(["auto", "enforcing", "advisory"]);
@@ -137,10 +140,33 @@ function listTrackedFiles(rootDir) {
   return parsePathList(readGit(rootDir, ["ls-files", "-z"]));
 }
 
-function listChangedTrackedFiles(rootDir, revision) {
+function listChangedTrackedFiles(rootDir, ...revision) {
   return parsePathList(
-    readGit(rootDir, ["diff", "--relative", "--name-only", "-z", revision, "--"]),
+    readGit(rootDir, ["diff", "--relative", "--name-only", "-z", ...revision, "--"]),
   );
+}
+
+function findStagedConfig(rootDir, filePath) {
+  const record = readGit(rootDir, ["ls-files", "--stage", "-z", "--", filePath]);
+  const [mode, oid] = record.split(" ");
+  return REGULAR_FILE_MODES.has(mode) ? oid : "";
+}
+
+function readStagedDiff(rootDir, revision) {
+  const args = ["diff", COMPARE_INDEX, "--raw", "--no-abbrev", "--no-renames", "--relative", "-z"];
+  const fields = readGit(rootDir, [...args, ...[revision].filter(Boolean), "--"]).split("\0");
+  const index = new Map();
+  const baseTree = new Map();
+  for (let at = 0; fields[at]; at += 2) {
+    const [baseMode, mode, baseOid, oid] = fields[at].slice(1).split(" ");
+    const filePath = fields[at + 1];
+    if (mode !== ABSENT_MODE) index.set(filePath, { mode, oid });
+    if (baseMode !== ABSENT_MODE) {
+      const type = baseMode === SUBMODULE_MODE ? "commit" : "blob";
+      baseTree.set(filePath, { mode: baseMode, type, oid: baseOid });
+    }
+  }
+  return { index, baseTree };
 }
 
 function listTree(rootDir, args) {
@@ -202,12 +228,46 @@ function readScanEntry(rootDir, normalized) {
   if (!existsSync(full)) return null;
   const stat = lstatSync(full);
   if (!stat.isFile() || stat.isSymbolicLink() || stat.size > MAX_FILE_BYTES) return null;
-  const raw = readFileSync(full);
-  const bytes = new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength);
-  return { path: normalized, content: decodeBidiCandidateBytes(bytes), bytes };
+  return toScanEntry(normalized, readFileSync(full));
 }
 
-export function collectPolicyScanFiles(rootDir, trackedFiles) {
+function toScanEntry(filePath, raw) {
+  const bytes = new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength);
+  return { path: filePath, content: decodeBidiCandidateBytes(bytes), bytes };
+}
+
+function openWorkingTree(rootDir, comparisonCommit) {
+  return {
+    diffFlags: [],
+    readEntry: (filePath) => readScanEntry(rootDir, filePath),
+    baseTree: comparisonCommit ? listTree(rootDir, ["-r", comparisonCommit]) : new Map(),
+  };
+}
+
+function openIndex(rootDir, comparisonCommit) {
+  const { index, baseTree } = readStagedDiff(rootDir, comparisonCommit);
+  const regularFiles = [...index].filter(([, { mode }]) => REGULAR_FILE_MODES.has(mode));
+  const contents = readBlobs(
+    rootDir,
+    regularFiles.map(([, { oid }]) => oid),
+  );
+  const entries = regularFiles
+    .map(([filePath], at) => toScanEntry(filePath, contents[at]))
+    .filter(({ bytes }) => bytes.byteLength <= MAX_FILE_BYTES);
+  const entryByPath = new Map(entries.map((entry) => [entry.path, entry]));
+  return {
+    diffFlags: [COMPARE_INDEX],
+    readEntry: (filePath) => entryByPath.get(filePath) ?? null,
+    baseTree,
+    stagedFiles: [...entryByPath.keys()],
+  };
+}
+
+export function collectPolicyScanFiles(
+  rootDir,
+  trackedFiles,
+  { readEntry } = openWorkingTree(rootDir),
+) {
   const files = [];
   const bidiFiles = [];
   for (const normalized of trackedFiles) {
@@ -215,7 +275,7 @@ export function collectPolicyScanFiles(rootDir, trackedFiles) {
     const isGithubFixture = GITHUB_FIXTURES_PATTERN.test(normalized);
     const isSkipped = SKIPPED_PATH_RE.test(normalized);
     if (isSkipped && !isGithubFixture) continue;
-    const entry = readScanEntry(rootDir, normalized);
+    const entry = readEntry(normalized);
     if (!entry) continue;
     bidiFiles.push(entry);
     if (!isSkipped) files.push(entry);
@@ -292,6 +352,17 @@ export function loadWorkingTreeConfig(rootDir, configPath) {
   };
 }
 
+function loadStagedConfig(rootDir, configPath) {
+  for (const candidate of configCandidates(configPath)) {
+    const oid = findStagedConfig(rootDir, candidate);
+    if (!oid) continue;
+    const source = `index:${candidate}`;
+    const ratchets = readRatchets(readGit(rootDir, ["cat-file", "blob", oid]), source);
+    return { ratchets, source, isSubstituted: isSubstitute(configPath, candidate) };
+  }
+  return { ratchets: {}, source: "index (no config file; shipped defaults)" };
+}
+
 function findConfigBlob(rootDir, baseRef, filePath) {
   const entry = listTree(rootDir, [baseRef, "--", filePath]).get(filePath);
   if (!entry) return "";
@@ -334,22 +405,32 @@ function resolveComparisonCommit(rootDir, baseRef, pullRequestMergeCommit) {
   return (isPullRequestMerge && resolveCommit(rootDir, "HEAD^1")) || baseRef;
 }
 
-function collectBaseSnapshot(rootDir, comparisonCommit, headFiles) {
-  const changedFiles = listChangedTrackedFiles(rootDir, comparisonCommit);
+function collectBaseSnapshot(rootDir, comparisonCommit, headFiles, { diffFlags, baseTree }) {
+  const changedFiles = listChangedTrackedFiles(rootDir, ...diffFlags, comparisonCommit);
   const changedSet = new Set(changedFiles);
-  const baseTree = listTree(rootDir, ["-r", comparisonCommit]);
-  const baseFiles = headFiles.flatMap(({ path: filePath, content }) => {
-    const entry = baseTree.get(filePath);
-    if (entry?.type !== "blob") return [];
-    if (!changedSet.has(filePath)) return [{ path: filePath, content }];
-    return [{ path: filePath, content: readGit(rootDir, ["cat-file", "blob", entry.oid]) }];
-  });
+  const knownFiles = headFiles.filter(
+    ({ path: filePath }) => baseTree.get(filePath)?.type === "blob",
+  );
+  const changedPaths = knownFiles
+    .map(({ path: filePath }) => filePath)
+    .filter((filePath) => changedSet.has(filePath));
+  const contents = readBlobs(
+    rootDir,
+    changedPaths.map((filePath) => baseTree.get(filePath).oid),
+  );
+  const baseContents = new Map(
+    changedPaths.map((filePath, at) => [filePath, decodeBidiCandidateBytes(contents[at])]),
+  );
+  const baseFiles = knownFiles.map(({ path: filePath, content }) => ({
+    path: filePath,
+    content: baseContents.get(filePath) ?? content,
+  }));
   return { baseFiles, changedFiles };
 }
 
-function readChangedPaths(rootDir, comparisonCommit) {
+function readChangedPaths(rootDir, ...revision) {
   const args = ["diff", "--relative", "--find-renames", "--name-status", "-z"];
-  const fields = readGit(rootDir, [...args, comparisonCommit, "--"]).split("\0");
+  const fields = readGit(rootDir, [...args, ...revision, "--"]).split("\0");
   const changedPaths = [];
   for (let at = 0; fields[at]; at += 2) {
     const basePath = fields[at + 1];
@@ -367,24 +448,26 @@ function readBlobs(rootDir, oids) {
   return oids.map((oid) => {
     const headerEnd = result.stdout.indexOf("\n", start);
     const size = Number(result.stdout.toString("utf8", start, headerEnd).split(" ")[2]);
-    if (Number.isNaN(size)) return readGit(rootDir, ["cat-file", "blob", oid]);
+    if (Number.isNaN(size)) return Buffer.from(readGit(rootDir, ["cat-file", "blob", oid]));
     const contentStart = headerEnd + 1;
     start = contentStart + size + 1;
-    return decodeBidiCandidateBytes(result.stdout.subarray(contentStart, contentStart + size));
+    return result.stdout.subarray(contentStart, contentStart + size);
   });
 }
 
-export function collectChanges(rootDir, comparisonCommit, scannedPaths = []) {
-  const baseTree = listTree(rootDir, ["-r", comparisonCommit]);
-  const changedPaths = readChangedPaths(rootDir, comparisonCommit);
+export function collectChanges(
+  rootDir,
+  comparisonCommit,
+  scannedPaths = [],
+  { diffFlags, readEntry, baseTree } = openWorkingTree(rootDir, comparisonCommit),
+) {
+  const changedPaths = readChangedPaths(rootDir, ...diffFlags, comparisonCommit);
   const isScanned = (filePath) => !isBinaryPath(filePath) && !SKIPPED_PATH_RE.test(filePath);
   const headPaths = new Set([
     ...changedPaths.map(({ headPath }) => headPath),
     ...scannedPaths.filter((scannedPath) => !baseTree.has(scannedPath)),
   ]);
-  const files = [...headPaths]
-    .filter(isScanned)
-    .map((headPath) => readScanEntry(rootDir, headPath));
+  const files = [...headPaths].filter(isScanned).map((headPath) => readEntry(headPath));
   const baseEntries = changedPaths.filter(
     ({ basePath }) => isScanned(basePath) && baseTree.get(basePath)?.type === "blob",
   );
@@ -397,7 +480,7 @@ export function collectChanges(rootDir, comparisonCommit, scannedPaths = []) {
     baseFiles: baseEntries.map(({ basePath, headPath }, index) => ({
       path: headPath,
       basePath,
-      content: contents[index],
+      content: decodeBidiCandidateBytes(contents[index]),
     })),
   };
 }
@@ -409,10 +492,10 @@ function loadMutationReport(rootDir, reportPath) {
   return parseJson(readFileSync(full, "utf8"), reportPath);
 }
 
-function collectWholeTree(rootDir, comparisonCommit) {
-  const { files } = collectPolicyScanFiles(rootDir, listTrackedFiles(rootDir));
+function collectWholeTree(rootDir, comparisonCommit, source) {
+  const { files } = collectPolicyScanFiles(rootDir, listTrackedFiles(rootDir), source);
   if (!comparisonCommit) return { repositoryFiles: files };
-  const { baseFiles } = collectBaseSnapshot(rootDir, comparisonCommit, files);
+  const { baseFiles } = collectBaseSnapshot(rootDir, comparisonCommit, files, source);
   return { repositoryFiles: files, baseRepositoryFiles: baseFiles };
 }
 
@@ -423,29 +506,52 @@ function evaluateStrictest(settings, evaluateWith) {
   return evaluations.reduce((merged, next) => mergeEvaluations(merged, next), evaluations[0]);
 }
 
+function selectStagedFiles(rootDir, comparisonCommit) {
+  const source = openIndex(rootDir, comparisonCommit);
+  const mergeHead = resolveCommit(rootDir, "MERGE_HEAD");
+  const changedInMerge = new Set(
+    mergeHead ? listChangedTrackedFiles(rootDir, COMPARE_INDEX, mergeHead) : source.stagedFiles,
+  );
+  const trackedFiles = source.stagedFiles.filter((filePath) => changedInMerge.has(filePath));
+  return { trackedFiles, source, wholeTree: { repositoryFiles: [] } };
+}
+
+function selectWorkingTreeFiles(rootDir, comparisonCommit, { files, changedOnly }) {
+  const source = openWorkingTree(rootDir, comparisonCommit);
+  const explicitFiles = resolveExplicitFiles(rootDir, files);
+  if (explicitFiles === null && !changedOnly) {
+    return { trackedFiles: listTrackedFiles(rootDir), source, wholeTree: {} };
+  }
+  return {
+    trackedFiles: explicitFiles ?? listChangedTrackedFiles(rootDir, "HEAD"),
+    source,
+    wholeTree: collectWholeTree(rootDir, comparisonCommit, source),
+  };
+}
+
 export function runPolicyRatchets(options = {}) {
   const rootDir = path.resolve(options.rootDir ?? process.cwd());
-  const baseRef = resolveBaseRef(rootDir, options.baseRef);
+  const stagedBaseRef = options.staged && resolveCommit(rootDir, "HEAD") ? "HEAD" : "";
+  const baseRef = resolveBaseRef(rootDir, options.baseRef || stagedBaseRef);
   const configPath = normalizeConfigPath(options.configPath);
-  const headSettings = loadWorkingTreeConfig(rootDir, configPath);
+  const headSettings = options.staged
+    ? loadStagedConfig(rootDir, configPath)
+    : loadWorkingTreeConfig(rootDir, configPath);
   const baseSettings = baseRef ? loadBaseConfig(rootDir, baseRef, configPath) : null;
 
-  const explicitFiles = resolveExplicitFiles(rootDir, options.files);
-  const trackedFiles =
-    explicitFiles ??
-    (options.changedOnly ? listChangedTrackedFiles(rootDir, "HEAD") : listTrackedFiles(rootDir));
-  const gitBinaryPaths = collectGitBinaryPaths(rootDir, trackedFiles, baseRef);
-  const { files, bidiFiles } = collectPolicyScanFiles(rootDir, trackedFiles);
   const comparisonCommit =
     baseRef && resolveComparisonCommit(rootDir, baseRef, options.pullRequestMergeCommit);
+  const { trackedFiles, source, wholeTree } = options.staged
+    ? selectStagedFiles(rootDir, comparisonCommit)
+    : selectWorkingTreeFiles(rootDir, comparisonCommit, options);
+  const gitBinaryPaths = collectGitBinaryPaths(rootDir, trackedFiles, baseRef);
+  const { files, bidiFiles } = collectPolicyScanFiles(rootDir, trackedFiles, source);
   const baseSnapshot = comparisonCommit
     ? {
-        ...collectBaseSnapshot(rootDir, comparisonCommit, files),
-        changes: collectChanges(rootDir, comparisonCommit, trackedFiles),
+        ...collectBaseSnapshot(rootDir, comparisonCommit, files, source),
+        changes: collectChanges(rootDir, comparisonCommit, trackedFiles, source),
       }
     : undefined;
-  const isPartialScan = explicitFiles !== null || options.changedOnly;
-  const wholeTree = isPartialScan ? collectWholeTree(rootDir, comparisonCommit) : {};
   const mutationReport = loadMutationReport(rootDir, options.mutationReportPath);
   const mode = VALID_MODES.has(options.mode) ? options.mode : "auto";
 
@@ -494,12 +600,24 @@ const VALUE_FLAG_KEYS = new Map([
   ["--mutation-report", "mutationReportPath"],
 ]);
 
-const KNOWN_FLAGS = [...VALUE_FLAG_KEYS.keys(), "--mode", "--files", "--changed", "--json"];
+const KNOWN_FLAGS = [
+  ...VALUE_FLAG_KEYS.keys(),
+  "--mode",
+  "--files",
+  "--changed",
+  "--staged",
+  "--json",
+];
 
 function applyArgToken(argv, index, state) {
   const arg = argv[index];
   if (arg === "--changed") {
     state.changedOnly = true;
+    state.collectingFiles = false;
+    return index;
+  }
+  if (arg === "--staged") {
+    state.staged = true;
     state.collectingFiles = false;
     return index;
   }
@@ -555,6 +673,7 @@ export function parseArguments(argv, env = process.env) {
       : "",
     files: [],
     changedOnly: argv.includes("--changed"),
+    staged: false,
     json: argv.includes("--json"),
     collectingFiles: false,
   };

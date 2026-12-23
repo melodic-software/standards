@@ -8,6 +8,7 @@ Zero-dependency Node ESM CLI enforcing repository `checks.ratchets` rules across
 node components/policy-ratchets/check-policy-ratchets.mjs --root .
 node components/policy-ratchets/check-policy-ratchets.mjs --root . --base-ref origin/main --json
 node components/policy-ratchets/check-policy-ratchets.mjs --root . --changed
+node components/policy-ratchets/check-policy-ratchets.mjs --root . --staged
 node components/policy-ratchets/check-policy-ratchets.mjs --root . --files .github/workflows/pr-require-checks.yml
 ```
 
@@ -21,6 +22,7 @@ node components/policy-ratchets/check-policy-ratchets.mjs --root . --files .gith
 | `--mode <mode>` | `auto` | `enforcing` or `advisory` replaces the configured mode; `auto` uses the configured mode |
 | `--files <path...>` | all tracked files | Explicit repository-relative file list to evaluate |
 | `--changed` | `false` | Scan only files changed relative to `HEAD` |
+| `--staged` | `false` | Scan the staged content of the staged files, with the staged settings, and compare it with `HEAD` unless `--base-ref` names another base. In a merge, files that equal the other side are left out. `--files` and `--changed` have no effect, and `unwired-test` does not run |
 | `--json` | `false` | Emit structured JSON (`{ ok, mode, configSource, configWarning?, filesScanned, blockingFindings, advisoryFindings, mutationReport }`) |
 
 Exit codes: `0` when zero blocking findings occur (or in `advisory` mode), `1` on blocking ratchet violations, `2` on invalid CLI arguments, an invalid `checks.ratchets` setting in the working tree, or a failed git read. With `--base-ref`, files are compared with the merge base. When a shallow checkout holds none, the base ref itself is used, except at the merge commit of a pull request (`GITHUB_REF` is `refs/pull/<n>/merge` and `GITHUB_SHA` is `HEAD`), which is compared with its first parent. Invalid settings at the base ref give a warning, and the shipped defaults plus the working-tree settings apply.
