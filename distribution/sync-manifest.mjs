@@ -250,6 +250,28 @@ function checkRecordShell(kind, name, valueNode) {
   return { node, keys: mapKeyValues(`${kind} '${name}' keys`, node) };
 }
 
+function locallyOwnedComponents(target, mapNode) {
+  const label = `target '${target}' locally-owned`;
+  const node = deref(mapNode);
+  if (!isMapShaped(node) || node.items.length === 0) {
+    die(`${label} must be a non-empty mapping when present`);
+  }
+  const components = mapKeyValues(`${label} components`, node);
+  assertSortedUnique(`${label} components`, components);
+  for (const component of components) {
+    const entry = checkRecordShell(`${label} component`, component, findMapValue(node, component));
+    const entryLabel = `${label} component '${component}'`;
+    validateRecordKeys(entryLabel, "reason", [], entry.keys);
+    const reason = deref(findMapValue(entry.node, "reason"));
+    if (tagOf(reason) !== "!!str" || !/\S/u.test(reason.value) || CONTROL_RE.test(reason.value)) {
+      die(
+        `${entryLabel} needs a reason in words, on one line or as a folded (>-) block. Fix: say why the repository keeps its own copy, or move the component to managed. Not a fix: a placeholder.`,
+      );
+    }
+  }
+  return components;
+}
+
 function validateManifest(sourceRoot, manifest, manifestAbs) {
   const shape = lstatOrNull(manifestAbs);
   if (!shape?.isFile() || shape.isSymbolicLink()) {
@@ -485,12 +507,7 @@ function validateManifest(sourceRoot, manifest, manifestAbs) {
 
     let locallyOwned = [];
     if (keys.includes("locally-owned")) {
-      locallyOwned = stringSeq(
-        findMapValue(node, "locally-owned"),
-        `target '${target}' locally-owned must be a non-empty sequence when present`,
-        `target '${target}' locally-owned entries`,
-        `target '${target}' locally-owned components`,
-      );
+      locallyOwned = locallyOwnedComponents(target, findMapValue(node, "locally-owned"));
     }
 
     let automergeValue = "true";

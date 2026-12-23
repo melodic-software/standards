@@ -9,7 +9,7 @@ slice `/work-items:decompose` publishes. Everything that writes or checks an iss
 
 | Consumer | How it gets the contract |
 | --- | --- |
-| Org issue forms in `melodic-software/.github` `.github/ISSUE_TEMPLATE/` | [`issue-forms.mjs`](issue-forms.mjs) generates [`forms/`](forms/) from the contract; the sync (`issue-forms` component) materializes them byte-exact, with the contract beside them at `.github/standards/issue-body-contract/contract.json` for that repository's own drift check |
+| Org issue forms in `melodic-software/.github` `.github/ISSUE_TEMPLATE/` | [`issue-forms.mjs`](issue-forms.mjs) generates [`forms/`](forms/) from the contract; the sync (`issue-forms` component) materializes them byte-exact, and the [managed-files guard](../managed-files-guard/README.md) there fails a pull request that edits one by hand |
 | The filing guide, read from `main` through the org [standards index](../../standards/README.md#standards-index) | [`contract-docs.mjs`](../pr-convention-policy/contract-docs.mjs) generates the fields per type and the triage-floor rule into [`filing-prs-and-issues.md`](../../standards/process/filing-prs-and-issues.md); `npm run lint:contract-docs` fails CI when it lags the contract |
 | The `bugs` and `work-items` plugins in `claude-code-plugins` | the sync writes each plugin's `reference/issue-body-contract.json` in `claude-code-plugins` (`issue-body-contract-bugs`, `issue-body-contract-work-items`), beside the repository copy at `docs/contracts/issue-body/contract.json` (`issue-body-contract-plugins`). The sync owns all three: a sync pull request can neither regenerate an in-repository copy nor add the changelog fragment a copy change requires there |
 

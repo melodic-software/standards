@@ -28,6 +28,19 @@
         "issues": "write"
       }
     },
+    "melodic-software/ci-workflows/.github/workflows/bump-pinned-versions.yml": {
+      "routing": "runner-input",
+      "runnerInput": "runner",
+      "allowedInputs": ["runner", "options-json"],
+      "allowedSecrets": {
+        "MELODIC_PRIVATE_KEY": "${{ secrets.MELODIC_PRIVATE_KEY }}"
+      },
+      "allowedCallerPermissions": {
+        "contents": "read",
+        "issues": "write",
+        "pull-requests": "read"
+      }
+    },
     "melodic-software/ci-workflows/.github/workflows/check-links-online.yml": {
       "routing": "runner-input",
       "runnerInput": "runner",

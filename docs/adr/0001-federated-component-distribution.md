@@ -1,6 +1,6 @@
 # Give each shared concern one owning repository and never patch its copies
 
-Quality policy used to be copied between repositories; the copies drifted, and it was unclear which repository owned a change. Each concern now has one owner, listed under [Ownership boundaries](../../README.md#ownership-boundaries), so a change is made in one place and reaches every repository that has not opted out. Consumers read the owner's files by reference or at run time where their tools allow; otherwise the sync copies them byte for byte. There is no partial layer: a managed file is either fully synced or fully locally owned. A consumer that needs different content changes the source or owns the whole component, with the reason written as a comment at its [sync-manifest](../../distribution/sync-manifest.yml) entry.
+Quality policy used to be copied between repositories; the copies drifted, and it was unclear which repository owned a change. Each concern now has one owner, listed under [Ownership boundaries](../../README.md#ownership-boundaries), so a change is made in one place and reaches every repository that has not opted out. Consumers read the owner's files by reference or at run time where their tools allow; otherwise the sync copies them byte for byte. There is no partial layer: a managed file is either fully synced or fully locally owned. A consumer that needs different content changes the source or owns the whole component, with the reason in the `reason` field of its [sync-manifest](../../distribution/sync-manifest.yml) entry.
 
 ## Considered options
 

@@ -49,7 +49,8 @@ targets:
     managed:
       - consumer
     locally-owned:
-      - base
+      base:
+        reason: Keeps its own policy.
 YAML
 }
 
@@ -428,7 +429,7 @@ invalid_case 'unreferenced component' "$bad" \
 
 good="$(printf '%s\n' "$manifest" |
   sed '/^targets:$/i\  extra-dep:\n    files:\n      policy.txt: .extra-dep\n  helper:\n    files:\n      consumer.txt: .helper\n    requires:\n      - extra-dep\n' |
-  sed '$a\      - helper')"
+  sed '$a\      helper:\n        reason: Keeps its own helper.')"
 valid_case 'dependency-closure reachability' "$good"
 
 source_repo="$tmp_root/untracked-source"
@@ -637,7 +638,8 @@ invalid_case 'unknown target key' "$bad" "target 'alpha/one' contains unknown ke
 
 component_block='  consumer:'$'\n''    files:'$'\n''      consumer.txt: consumer.txt'$'\n''    requires:'$'\n''      - base'
 requires_block='    requires:'$'\n''      - base'
-target_block='  beta/two:'$'\n''    managed:'$'\n''      - consumer'$'\n''    locally-owned:'$'\n''      - base'
+owned_block='    locally-owned:'$'\n''      base:'$'\n''        reason: Keeps its own policy.'
+target_block='  beta/two:'$'\n''    managed:'$'\n''      - consumer'$'\n'"$owned_block"
 
 bad="${manifest/"$component_block"/'  consumer: "oops"'}"
 invalid_case 'component is a scalar string' "$bad" "component 'consumer' must be a mapping"
@@ -690,13 +692,31 @@ bad="${manifest/'    managed:'$'\n''      - consumer'/'    managed:'$'\n''      
 invalid_case 'target managed entry is not a string' "$bad" \
   "target 'beta/two' managed entries must be strings"
 
-bad="${manifest/'    locally-owned:'$'\n''      - base'/'    locally-owned: "oops"'}"
+bad="${manifest/"$owned_block"/'    locally-owned: "oops"'}"
 invalid_case 'target locally-owned is a scalar string' "$bad" \
-  "target 'beta/two' locally-owned must be a non-empty sequence when present"
+  "target 'beta/two' locally-owned must be a non-empty mapping when present"
 
-bad="${manifest/'    locally-owned:'$'\n''      - base'/'    locally-owned:'$'\n''      - 42'}"
-invalid_case 'target locally-owned entry is not a string' "$bad" \
-  "target 'beta/two' locally-owned entries must be strings"
+bad="${manifest/"$owned_block"/'    locally-owned:'$'\n''      42:'$'\n''        reason: Keeps its own policy.'}"
+invalid_case 'target locally-owned component is not a string' "$bad" \
+  "target 'beta/two' locally-owned components must be strings" engine-only
+
+bad="${manifest/"$owned_block"/'    locally-owned:'$'\n''      - base'}"
+invalid_case 'target locally-owned is a list without reasons' "$bad" \
+  "target 'beta/two' locally-owned must be a non-empty mapping when present"
+
+bad="${manifest/"$owned_block"/'    locally-owned:'$'\n''      base:'}"
+invalid_case 'target locally-owned component has no value' "$bad" \
+  "target 'beta/two' locally-owned component 'base' must be a mapping"
+
+bad="${manifest/"$owned_block"/'    locally-owned:'$'\n''      base: {}'}"
+invalid_case 'target locally-owned component has no reason' "$bad" \
+  "target 'beta/two' locally-owned component 'base' is missing required key 'reason'"
+
+for empty_reason in '""' '" "' 'null' '42'; do
+  bad="${manifest/'reason: Keeps its own policy.'/"reason: $empty_reason"}"
+  invalid_case "target locally-owned reason is $empty_reason" "$bad" \
+    "target 'beta/two' locally-owned component 'base' needs a reason in words"
+done
 
 absent_optional_dir="$tmp_root/absent-optional-keys"
 make_source "$absent_optional_dir" "$manifest"
@@ -706,7 +726,7 @@ assert_exit 'component without requires validates' 0 "$rc"
 assert_not_contains 'absent requires is never reported as an empty sequence' \
   "$out" 'requires must be a non-empty sequence'
 assert_not_contains 'absent locally-owned is never reported as an empty sequence' \
-  "$out" 'locally-owned must be a non-empty sequence'
+  "$out" 'locally-owned must be a non-empty mapping'
 
 bad="${manifest/policy.txt: .policy/policy.txt: \"\"}"
 invalid_case 'file destination is the empty string' "$bad" \
@@ -732,15 +752,15 @@ bad="${manifest/'    managed:'$'\n''      - consumer'/'    managed:'$'\n''      
 invalid_case 'target managed entry is the empty string' "$bad" \
   "target 'beta/two' managed components contains an empty element"
 
-bad="${manifest/'    locally-owned:'$'\n''      - base'/'    locally-owned:'$'\n''      - ""'}"
-invalid_case 'target locally-owned entry is the empty string' "$bad" \
+bad="${manifest/"$owned_block"/'    locally-owned:'$'\n''      "":'$'\n''        reason: Keeps its own policy.'}"
+invalid_case 'target locally-owned component is the empty string' "$bad" \
   "target 'beta/two' locally-owned components contains an empty element"
 
 bad="${manifest/"$requires_block"/'    "x\nctag\t\tboom": 1'}"
 invalid_case 'component key forges a row with an empty record name' "$bad" \
   "component 'consumer' keys may not contain control characters"
 
-bad="${manifest/'    locally-owned:'$'\n''      - base'/'    "y\nttag\t\tboom": 1'}"
+bad="${manifest/"$owned_block"/'    "y\nttag\t\tboom": 1'}"
 invalid_case 'target key forges a row with an empty record name' "$bad" \
   "target 'beta/two' keys may not contain control characters"
 
@@ -748,7 +768,7 @@ bad="${manifest/"$requires_block"/'    "x\nctag\tconsumer\tboom": 1'}"
 invalid_case 'component key forges a row naming a real record' "$bad" \
   "component 'consumer' keys may not contain control characters"
 
-bad="${manifest/'    locally-owned:'$'\n''      - base'/'    "y\nttag\tbeta/two\tboom": 1'}"
+bad="${manifest/"$owned_block"/'    "y\nttag\tbeta/two\tboom": 1'}"
 invalid_case 'target key forges a row naming a real record' "$bad" \
   "target 'beta/two' keys may not contain control characters"
 
@@ -756,7 +776,7 @@ bad="${manifest/"$requires_block"/'    7: 1'}"
 invalid_case 'component key is an integer' "$bad" \
   "component 'consumer' keys must be strings"
 
-bad="${manifest/'    locally-owned:'$'\n''      - base'/'    true: 1'}"
+bad="${manifest/"$owned_block"/'    true: 1'}"
 invalid_case 'target key is a boolean' "$bad" \
   "target 'beta/two' keys must be strings"
 
@@ -764,7 +784,7 @@ bad="${manifest/"$requires_block"/'    1.5: 1'}"
 invalid_case 'component key is a float' "$bad" \
   "component 'consumer' keys must be strings"
 
-bad="${manifest/'    locally-owned:'$'\n''      - base'/'    null: 1'}"
+bad="${manifest/"$owned_block"/'    null: 1'}"
 invalid_case 'target key is null' "$bad" \
   "target 'beta/two' keys must be strings"
 
@@ -772,7 +792,7 @@ bad="${manifest/"$requires_block"/'    ? [a, b]'$'\n''    : 1'}"
 invalid_case 'component key is a sequence' "$bad" \
   "component 'consumer' keys must be strings"
 
-bad="${manifest/'    locally-owned:'$'\n''      - base'/'    ? {p: q}'$'\n''    : 1'}"
+bad="${manifest/"$owned_block"/'    ? {p: q}'$'\n''    : 1'}"
 invalid_case 'target key is a mapping' "$bad" \
   "target 'beta/two' keys must be strings"
 
@@ -780,7 +800,7 @@ bad="${manifest/"$requires_block"/'    <<: &defaults'$'\n''      extra: true'}"
 invalid_case 'component merge key is not supported' "$bad" \
   "component 'consumer' merge keys are not supported" engine-only
 
-bad="${manifest/'    locally-owned:'$'\n''      - base'/'    <<: &defaults'$'\n''      extra: true'}"
+bad="${manifest/"$owned_block"/'    <<: &defaults'$'\n''      extra: true'}"
 invalid_case 'target merge key is not supported' "$bad" \
   "target 'beta/two' merge keys are not supported" engine-only
 
@@ -830,7 +850,8 @@ targets:
     managed:
       - consumer
     locally-owned:
-      - base
+      base:
+        reason: Keeps its own policy.
 YAML
 }
 manifest="$(retired_manifest)"

@@ -7,10 +7,21 @@ inherits Gitleaks' maintained default ruleset and adds one rule for GitHub App
 installation tokens in the classic and stateless formats, but no repo-specific
 allowlist.
 
-Use an inline `gitleaks:allow` pragma for a reviewed one-line false positive or
-a repository-owned `.gitleaksignore` fingerprint for an intentional finding. A
-broadly valid policy change goes upstream; a genuinely different policy is the
-complete override below.
+## Two layers
+
+Two scans look for secrets, each with its own rules. An exception for one does
+nothing for the other.
+
+| | Gitleaks scan | Guardrails content scan |
+| --- | --- | --- |
+| Rules | [`.gitleaks.toml`](../../.gitleaks.toml) | [`gitleaks-content.toml`](../lefthook/guardrails/gitleaks-content.toml), with the same secret patterns in [`secret-patterns.sh`](../lefthook/guardrails/secret-patterns.sh) for the content it scans without Gitleaks |
+| Git hook | `standards-gitleaks` at pre-commit ([`security.yaml`](../lefthook/security.yaml)) | `standards-pre-commit-content` and `standards-pre-push-content` ([`guardrails.yaml`](../lefthook/guardrails.yaml)) |
+| CI | the ci-workflows `gitleaks` action | the ci-workflows `publish-verified-commit` action, on an agent's patch before it is committed |
+| `gitleaks:allow` and `.gitleaksignore` | clear a finding | ignored |
+| Verified false positive | a `gitleaks:allow` pragma with the reason on that line, or a `.gitleaksignore` fingerprint | [change the text](../lefthook/guardrails/README.md#clearing-a-content-scan-finding) |
+
+A broadly valid policy change goes upstream; a genuinely different Gitleaks
+policy is the complete override below, which the content scan does not read.
 
 ## Defaults, extensions and overrides
 

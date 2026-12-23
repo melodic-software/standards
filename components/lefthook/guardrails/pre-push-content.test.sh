@@ -308,13 +308,13 @@ $HINT" "$(new_push)"
 
 new_repo
 commit_text notes.md $'line one\nline two\ntoken='"$FAKE_GHP"$'\n' "plant"
-git -C "$REPO" config checks.guardrails.pre-push-content.declined true
-expect "a declined entry checks nothing" "0|" "$(new_push)"
-git -C "$REPO" config --unset checks.guardrails.pre-push-content.declined
-git -C "$REPO" config checks.git-hooks.declined true
-expect "the master decline key declines it too" "0|" "$(new_push)"
-git -C "$REPO" config checks.guardrails.pre-push-content.declined false
-expect "the entry's own key beats the master key" 1 "$(new_push | head -c 1)"
+blocked="1|notes.md:3: secret or credential pattern: GitHub PAT (commit $(short HEAD))
+$HINT"
+for key in checks.guardrails.pre-push-content.declined checks.git-hooks.declined; do
+  git -C "$REPO" config "$key" true
+  expect "$key does not switch the scan off" "$blocked" "$(new_push)"
+  git -C "$REPO" config --unset "$key"
+done
 
 new_repo
 base_sha="$(git -C "$REPO" rev-parse HEAD)"

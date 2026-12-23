@@ -628,7 +628,7 @@ test("the opt-in work-implement caller audits clean on public targets, matches s
     .filter(
       ([, definition]) =>
         (definition.managed ?? []).includes(component) ||
-        (definition["locally-owned"] ?? []).includes(component),
+        Object.hasOwn(definition["locally-owned"] ?? {}, component),
     )
     .map(([target]) => target);
   assert.ok(referencedTargets.length > 0, `expected at least one target to reference ${component}`);

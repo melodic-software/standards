@@ -11,10 +11,6 @@ lib="$here/check-lib.sh"
 . "$lib" || exit 1
 set -uo pipefail
 
-declined="$(git config --type=bool --get checks.guardrails.pre-push-content.declined 2>/dev/null)"
-[[ $? -eq 1 ]] && declined="$(git config --type=bool --get checks.git-hooks.declined 2>/dev/null)"
-[[ "$declined" == true ]] && exit 0
-
 # shellcheck source=content-scan.sh
 . "$here/content-scan.sh" || exit 1
 

@@ -190,6 +190,7 @@ function runRepoHygieneTests(): void {
     "harness/shell/run-tests.sh",
     "components/editorconfig-checker/editorconfig-checker.test.sh",
     "components/gitleaks/gitleaks.test.sh",
+    "components/lefthook/security.test.sh",
     "components/typos/typos.test.sh",
     "components/path-detection/machine-path-patterns.test.sh",
     "components/comment-hygiene/comment-hygiene.test.sh",
@@ -292,6 +293,7 @@ function runLefthookLane(): void {
       "components/lefthook/guardrails/commit-msg-convention.test.sh",
       "components/lefthook/guardrails/pre-commit-content.test.sh",
       "components/lefthook/guardrails/pre-push-content.test.sh",
+      "components/lefthook/guardrails/secret-patterns.test.sh",
     ],
     env,
   );

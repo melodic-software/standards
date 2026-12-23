@@ -52,14 +52,24 @@ CC='subject_pattern: Conventional Commits'
 PCRE=$'subject_pattern: \047^(?:feat|fix): .+\047'
 
 new_repo ""
-expect "no tracked pattern: any subject passes" 0 "$(msg "$REPO" "whatever subject")"
+expect "no repository pattern: a subject the organization convention allows passes" 0 "$(msg "$REPO" "security: rotate the key")"
+expect "no repository pattern: another subject fails" 1 "$(msg "$REPO" "whatever subject")"
+err="$( (cd "$REPO" && "$SH" "$CHECK" "$WORK/msg") 2>&1 >/dev/null)"
+expect "the failure names the organization convention file" yes \
+  "$(grep -qF 'subject_pattern in components/commit-convention/commit-convention.yml of melodic-software/standards' <<<"$err" && echo yes || echo no)"
+new_repo "pr_title_pattern: '^[A-Z]+-[0-9]+: .+'"
+expect "a repository file without subject_pattern still gets the organization convention" 1 "$(msg "$REPO" "ABC-1: whatever")"
+title_pattern() { sh "$HERE/resolve-convention-pattern.sh" "$REPO" pr_title_pattern; }
+expect "that file's pr_title_pattern still wins" '^[A-Z]+-[0-9]+: .+' "$(title_pattern)"
+new_repo "subject_pattern: '^[A-Z]+-[0-9]+: .+'"
+expect "the organization pr_title_pattern defers to the repository's subject_pattern" '^[A-Z]+-[0-9]+: .+' "$(title_pattern)"
 new_repo "$PCRE"
 expect "a PCRE-only pattern is not enforced" 0 "$(msg "$REPO" "whatever subject")"
 new_repo ""
 mkdir -p "$REPO/.claude"
 printf '%s\n' $'## subject_pattern\n^[A-Z]+-[0-9]+: .+' >"$REPO/.claude/source-control.md"
 git -C "$REPO" add .claude/source-control.md
-expect "a tracked .claude/source-control.md pattern is not enforced" 0 "$(msg "$REPO" "whatever subject")"
+expect "a tracked .claude/source-control.md pattern is not enforced" 0 "$(msg "$REPO" "feat: add thing")"
 
 new_repo "$TICKET"
 expect "ticket pattern: a matching subject passes" 0 "$(msg "$REPO" $'ABC-123: do the thing\n\nBody.')"
@@ -118,9 +128,18 @@ personal() {
 }
 new_repo ""
 personal "$REPO"
-expect "personal pattern, no team pattern: a matching subject passes" 0 "$(msg "$REPO" "ABC-1: fine")"
-expect "personal pattern, no team pattern: another subject fails" 1 "$(msg "$REPO" "junk subject")"
-err="$( (cd "$REPO" && printf 'junk subject\n' >"$WORK/msg" && "$SH" "$CHECK" "$WORK/msg") 2>&1 >/dev/null)"
+expect "personal pattern under the organization convention: a subject only it allows fails" 1 "$(msg "$REPO" "ABC-1: fine")"
+rm "$REPO/.gitignore"
+expect "a personal file that git does not ignore: the organization convention still applies" 1 "$(msg "$REPO" "ABC-1: fine")"
+mkdir -p "$WORK/no-org/hooks"
+cp "$CHECK" "$HERE/resolve-convention-pattern.sh" "$HERE/../lib/yaml-subset.awk" "$WORK/no-org/hooks"
+NO_ORG_CHECK="$WORK/no-org/hooks/commit-msg-convention.sh"
+new_repo ""
+expect "no organization convention beside the hook, no pattern: nothing is enforced" 0 "$(msg "$REPO" "junk subject" "$NO_ORG_CHECK")"
+personal "$REPO"
+expect "personal pattern, no team pattern: a matching subject passes" 0 "$(msg "$REPO" "ABC-1: fine" "$NO_ORG_CHECK")"
+expect "personal pattern, no team pattern: another subject fails" 1 "$(msg "$REPO" "junk subject" "$NO_ORG_CHECK")"
+err="$( (cd "$REPO" && printf 'junk subject\n' >"$WORK/msg" && "$SH" "$NO_ORG_CHECK" "$WORK/msg") 2>&1 >/dev/null)"
 expect "the failure names the personal file and asks for no pull request" "yes|no" \
   "$(grep -q 'subject_pattern in docs/conventions/source-control.local.yaml' <<<"$err" && echo yes || echo no)|$(grep -q 'pull request' <<<"$err" && echo yes || echo no)"
 new_repo "$CC"

@@ -8,6 +8,7 @@ readonly PR_DEFERRAL='Same as `subject_pattern`.'
 readonly TEAM_YAML_REL="docs/conventions/source-control.yaml"
 readonly PERSONAL_YAML_REL="docs/conventions/source-control.local.yaml"
 readonly WELL_KNOWN_NEUTRAL="docs/conventions/source-control/commit-convention.yml"
+readonly ORG_DEFAULT="components/commit-convention/commit-convention.yml"
 
 case "${1:-}" in
   --help | -h)
@@ -15,7 +16,8 @@ case "${1:-}" in
 Resolve the enforcement pattern for a source-control convention key to a POSIX ERE.
 Usage: resolve-convention-pattern.sh [--layer] <repo_root> <subject_pattern|pr_title_pattern>
   --layer  print the repo-relative file that supplied the key's value instead of the pattern
-           (an absolute path when a linked worktree reads the main checkout's personal file)
+           (an absolute path when a linked worktree reads the main checkout's personal file;
+           "<path> of melodic-software/standards" when no repository file sets the key)
 Exit status:
   0  a pattern was emitted (enforce it)
   1  no enforcement (unresolved, or not expressible in ERE; stdout empty)
@@ -319,13 +321,27 @@ if [ "$key_in_yaml" -eq 0 ] || [ "$subject_in_yaml" -eq 0 ]; then
   [ "$subject_in_yaml" -eq 1 ] || check_neutral_key subject_pattern
 fi
 
-raw_value "$key"
-value="$RV"
-layer="$RV_LAYER"
-
-if [ "$key" = "pr_title_pattern" ] && [ "$TV" = "$PR_DEFERRAL" ]; then
-  raw_value "subject_pattern"
+resolve_value() {
+  raw_value "$key"
   value="$RV"
+  layer="$RV_LAYER"
+  if [ "$key" = "pr_title_pattern" ] && [ "$TV" = "$PR_DEFERRAL" ]; then
+    raw_value "subject_pattern"
+    value="$RV"
+  fi
+}
+resolve_value
+
+resolve_org_default() {
+  NEUTRAL_FILE="$self_dir/../../${ORG_DEFAULT#components/}"
+  [ -f "$NEUTRAL_FILE" ] || return 0
+  NEUTRAL_REL="$ORG_DEFAULT of melodic-software/standards"
+  NEUTRAL_READY=1
+  read_neutral
+  resolve_value
+}
+if [ -z "$value" ]; then
+  resolve_org_default
 fi
 
 rcp_git_clean() {
