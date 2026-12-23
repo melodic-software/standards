@@ -583,6 +583,10 @@ for mapping in \
     "$(SOURCE_PATH="${mapping%%=*}" yq -r '.components.psscriptanalyzer.files[strenv(SOURCE_PATH)]' "$actual_manifest")"
 done
 
+assert_eq 'the sync deletes the issue-body contract copy that no plugin ships' \
+  'docs/contracts/issue-body/contract.json' \
+  "$("$engine" retired-paths --source-root "$root" --target melodic-software/claude-code-plugins)"
+
 assert_eq 'Ruff materializes at its root-canonical discovery path' \
   'ruff.toml' \
   "$(yq -r '.components.ruff.files."ruff.toml"' "$actual_manifest")"
