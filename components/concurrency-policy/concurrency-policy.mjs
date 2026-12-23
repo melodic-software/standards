@@ -73,11 +73,15 @@ const BRANCHED_GROUP_PATTERNS_BY_FALLBACK = new Map(
 );
 const BRANCHED_GROUP_TEXT = `\${{ (<contract-only predicate>) && format('ci-contract-{0}-{1}', github.event.pull_request.number, github.run_id) || format('{0}-{1}', github.workflow, github.event.pull_request.number || <${FALLBACK_TERMS.join(" or ")}>) }}`;
 const ALLOWED_CONCURRENCY_KEYS = new Set(["group", "cancel-in-progress"]);
+// GitHub says a ruleset workflow must not use `cancel-in-progress`, hence pr-verify-branch-origin:
+// https://docs.github.com/en/enterprise-cloud@latest/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/troubleshooting-rules
 const NON_CANCELING_REQUIRED_CHECK_WORKFLOWS = new Set([
   ".github/workflows/pr-check-contract.yml",
   ".github/workflows/pr-check-contract.yaml",
   ".github/workflows/pr-require-checks.yml",
   ".github/workflows/pr-require-checks.yaml",
+  ".github/workflows/pr-verify-branch-origin.yml",
+  ".github/workflows/pr-verify-branch-origin.yaml",
 ]);
 
 function finding(rule, file, message, extra = {}) {
