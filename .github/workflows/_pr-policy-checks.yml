@@ -177,7 +177,6 @@ jobs:
             if: ${{ !cancelled() }}
             uses: melodic-software/ci-workflows/.github/actions/editorconfig-checker@main
             with:
-              config: .editorconfig-checker.json
               exclude: "components/[^/]+/fixtures/bad/"
           - name: Scan repository for secrets
             if: ${{ !cancelled() }}

@@ -391,7 +391,7 @@
       "allowedOutputs": ["path", "sha"]
     },
     "melodic-software/ci-workflows/.github/actions/editorconfig-checker": {
-      "allowedInputs": ["config", "exclude", "paths", "standards-ref"]
+      "allowedInputs": ["exclude", "install-only", "paths", "standards-ref"]
     },
     "melodic-software/ci-workflows/.github/actions/gitleaks": {
       "allowedInputs": ["install-only", "options-json"]
