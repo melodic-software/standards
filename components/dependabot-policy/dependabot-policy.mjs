@@ -54,8 +54,7 @@ const SEMVER_COOLDOWN_KEYS = ["semver-major-days", "semver-minor-days", "semver-
 const UNSUPPORTED_SEMVER_COOLDOWN_ECOSYSTEMS = new Set(["github-actions"]);
 
 function finding(rule, entry, message) {
-  const file = DEFAULT_DEPENDABOT_PATH;
-  return entry === undefined ? { rule, file, message } : { rule, file, entry, message };
+  return entry === undefined ? { rule, message } : { rule, entry, message };
 }
 
 async function readDependabot(filePath) {
@@ -323,10 +322,10 @@ export async function auditRepository({
       finding(
         "dependabot-config-missing",
         undefined,
-        "the repository declares no .github/dependabot.yml, so no dependency-update policy is enforced",
+        `the repository declares no ${dependabotPath}, so no dependency-update policy is enforced`,
       ),
     );
-    return sortFindings(findings);
+    return sortFindings(findings, dependabotPath);
   }
 
   if (dependabot.version !== 2) {
@@ -412,15 +411,15 @@ export async function auditRepository({
     }
   }
 
-  return sortFindings(findings);
+  return sortFindings(findings, dependabotPath);
 }
 
-function sortFindings(findings) {
+function sortFindings(findings, file) {
   const unique = new Map();
-  for (const item of findings) {
-    const key = [item.file, item.entry ?? "", item.rule, item.message].join("\0");
+  for (const { rule, ...details } of findings) {
+    const key = [details.entry ?? "", rule, details.message].join("\0");
     if (!unique.has(key)) {
-      unique.set(key, item);
+      unique.set(key, { rule, file, ...details });
     }
   }
   return [...unique].sort(([left], [right]) => left.localeCompare(right)).map(([, item]) => item);

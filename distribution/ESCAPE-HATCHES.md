@@ -8,9 +8,10 @@ manifest moves and cites it.
 ## Opting a repository out of a managed component
 
 Any file this manifest marks `managed` for a repository is replaced on the
-next sync, so a local edit to such a file is silently lost. When a managed
-copy is wrong, fix the cause upstream in `melodic-software/standards` and let
-the sync carry the correction back. Never patch the materialized copy
+next sync, and a pull request there that edits one by hand fails `CI Status`
+([managed-files-guard](../components/managed-files-guard/README.md)). When a
+managed copy is wrong, fix the cause upstream in `melodic-software/standards`
+and let the sync carry the correction back. Never patch the materialized copy
 downstream.
 
 To opt a repository out of a managed component, or to customize its copy,

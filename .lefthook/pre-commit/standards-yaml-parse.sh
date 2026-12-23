@@ -10,13 +10,18 @@ if ! command -v yq >/dev/null 2>&1; then
   echo 'standards-yaml-parse: yq is not on PATH, so staged YAML was not parsed.' >&2
   exit 0
 fi
-status=0
 for f in "$@"; do
+  shift
   case "$f" in
     *.yml | *.yaml) ;;
     *) continue ;;
   esac
-  [ -f "$f" ] || continue
+  if [ -f "$f" ]; then set -- "$@" "$f"; fi
+done
+[ "$#" -gt 0 ] || exit 0
+yq '.' "$@" >/dev/null 2>&1 && exit 0
+status=0
+for f in "$@"; do
   if ! out=$(yq '.' "$f" 2>&1 >/dev/null); then
     printf '%s\n' "$out" >&2
     status=1

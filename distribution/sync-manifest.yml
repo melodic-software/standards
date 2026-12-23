@@ -368,10 +368,19 @@ targets:
       - comment-policy
       - dependabot-automerge-fleet-caller
       - pr-check-contract-fleet-caller
+      - pr-review-fleet-caller
+      - red-main-recovery-fleet-caller
       - security-scan-caller
+      - telemetry-schedule-fleet-caller
     dest-overrides:
       pr-check-contract-fleet-caller:
         components/pr-check-contract/pr-check-contract-fleet.yml: .github/workflows/pr-check-contract.yml
+      pr-review-fleet-caller:
+        components/pr-review/on-pull-request-review-fleet.yml: .github/workflows/on-pull-request-review.yml
+      red-main-recovery-fleet-caller:
+        components/red-main-recovery/on-red-main-recovery-fleet.yml: .github/workflows/on-red-main-recovery.yml
+      telemetry-schedule-fleet-caller:
+        components/telemetry-schedule/on-telemetry-schedule-fleet.yml: .github/workflows/on-telemetry-schedule.yml
   melodic-software/dotfiles:
     managed:
       - comment-policy
@@ -446,10 +455,19 @@ targets:
       - comment-policy
       - dependabot-automerge-fleet-caller
       - pr-check-contract-fleet-caller
+      - pr-review-fleet-caller
+      - red-main-recovery-fleet-caller
       - security-scan-caller
+      - telemetry-schedule-fleet-caller
     dest-overrides:
       pr-check-contract-fleet-caller:
         components/pr-check-contract/pr-check-contract-fleet.yml: .github/workflows/pr-check-contract.yml
+      pr-review-fleet-caller:
+        components/pr-review/on-pull-request-review-fleet.yml: .github/workflows/on-pull-request-review.yml
+      red-main-recovery-fleet-caller:
+        components/red-main-recovery/on-red-main-recovery-fleet.yml: .github/workflows/on-red-main-recovery.yml
+      telemetry-schedule-fleet-caller:
+        components/telemetry-schedule/on-telemetry-schedule-fleet.yml: .github/workflows/on-telemetry-schedule.yml
   melodic-software/pr-pipeline-sandbox:
     managed:
       - codeql-scan
