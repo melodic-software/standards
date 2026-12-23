@@ -64,7 +64,9 @@ export function createTestHarness(test) {
     const directory = path.join(root, ".github", "workflows");
     await mkdir(directory, { recursive: true });
     for (const [name, source] of Object.entries(workflows)) {
-      await writeFile(path.join(directory, name), source);
+      const file = path.join(directory, name);
+      await mkdir(path.dirname(file), { recursive: true });
+      await writeFile(file, source);
     }
     if (actionsLock !== undefined) {
       await writeFile(path.join(directory, "actions.lock"), actionsLock);
@@ -73,10 +75,11 @@ export function createTestHarness(test) {
   }
 
   /** The same repository beside a policy whose contracts the test chooses. */
-  async function repository({ contracts, workflows, actionsLock } = {}) {
+  async function repository({ contracts, policyOverrides = {}, workflows, actionsLock } = {}) {
     const root = await consumer(workflows, actionsLock);
     const policy = {
       ...BASE_POLICY,
+      ...policyOverrides,
       approvedReusableWorkflowContracts: contracts
         ? withFixtureShas(contracts)
         : {

@@ -28,38 +28,6 @@ const VERIFY_TRIGGER_JOB = `  verify-trigger:
     cache-mode: none
     uses: ${ciUses(".github/workflows/verify-trigger.yml")}`;
 
-function renderDependabotAutomerge() {
-  return `name: PR Automerge Dependabot
-
-# SYNC-MANAGED FILE: DO NOT EDIT IN THE CONSUMING REPOSITORY.
-# Source of truth: melodic-software/standards,
-# components/dependabot-automerge/dependabot-automerge.yml (the \`dependabot-automerge-caller\`
-# component in distribution/sync-manifest.yml). Downstream edits are
-# overwritten by the next sync PR; change the component upstream, or move the
-# component to \`locally-owned\` in the manifest to customize.
-
-on:
-  pull_request:
-
-permissions: {}
-
-concurrency:
-  group: \${{ github.workflow }}-\${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: true
-
-jobs:
-  pr-automerge-dependabot:
-    name: PR Automerge Dependabot
-    if: github.event.pull_request.user.login == 'dependabot[bot]'
-    permissions:
-      contents: write # enablePullRequestAutoMerge requires it.
-      issues: read # pr-automerge-dependabot reusable workflow requires it.
-      pull-requests: write # Arm or disarm auto-merge; list the PR's commits.
-    cache-mode: none
-    uses: ${ciUses(".github/workflows/pr-automerge-dependabot.yml")}
-`;
-}
-
 function renderCodeqlScan() {
   return `name: Maintenance Scan CodeQL
 
@@ -391,7 +359,7 @@ ${VERIFY_TRIGGER_JOB}
       && (needs.verify-trigger.outputs.proceed == 'true'
         || (vars.AUTOMATION_LANES_ENABLED == 'true'
           && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
-          && github.event.workflow_run.event == 'push')) }}
+          && contains(',push,schedule,', format(',{0},', github.event.workflow_run.event)))) }}
     concurrency:
       group: \${{ github.workflow }}-\${{ github.event.repository.default_branch }}
       cancel-in-progress: false
@@ -421,7 +389,6 @@ export function renderAllCallers() {
   return {
     "components/codeql-scan/maintenance-scan-codeql.yml": codeqlScan,
     ".github/workflows/maintenance-scan-codeql.yml": codeqlScan,
-    "components/dependabot-automerge/dependabot-automerge.yml": renderDependabotAutomerge(),
     "components/pr-check-contract/pr-check-contract.yml": prCheckContract,
     ".github/workflows/pr-check-contract.yml": prCheckContract,
     "components/pr-review/on-pull-request-review.yml": renderPrReview(),

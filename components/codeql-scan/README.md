@@ -14,10 +14,9 @@ CodeQL Advanced Setup scanning, targeting `melodic-software/ci-workflows`'s
   `.github/workflows/maintenance-scan-codeql.yml` with zero `dest-overrides`.
 - `melodic-software/standards` carries the byte-exact copy at
   `.github/workflows/maintenance-scan-codeql.yml`.
-- `melodic-software/ci-workflows` marks `codeql-scan` as `locally-owned` because
-  it hosts the reusable workflow at `.github/workflows/maintenance-scan-codeql.yml`
-  and runs its own self-caller at
-  `.github/workflows/maintenance-scan-codeql-caller.yml` via `$/`.
+- The `locally-owned` entries for `codeql-scan` in
+  [`distribution/sync-manifest.yml`](../../distribution/sync-manifest.yml) name
+  the repositories that opt out, each with its `reason`.
 - Public repositories only: on a private repository, code scanning is a paid
   feature. Private repositories run [`security-scan`](../security-scan/README.md).
 

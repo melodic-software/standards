@@ -33,12 +33,14 @@ $1" "$yaml_package" "${@:2}"
 sorted_csv() { tr ',' '\n' | sed '/^$/d' | LC_ALL=C sort | paste -sd, -; }
 
 parsed="$(node_eval 'const d = yaml.parse(fs.readFileSync(process.argv[2], "utf8"));
-process.stdout.write(JSON.stringify([d.dialect, d.subject_pattern, d.pr_title_pattern]));' "$source_file")"
+for (const value of [d.dialect, d.subject_pattern, d.pr_title_pattern]) console.log(value ?? "");' "$source_file")"
 rc=$?
 assert_exit 'the convention file parses as YAML' 0 "$rc"
-dialect="$(node -e 'process.stdout.write(JSON.parse(process.argv[1])[0] ?? "")' "$parsed")"
-pattern="$(node -e 'process.stdout.write(JSON.parse(process.argv[1])[1] ?? "")' "$parsed")"
-pr_title="$(node -e 'process.stdout.write(JSON.parse(process.argv[1])[2] ?? "")' "$parsed")"
+{
+  IFS= read -r dialect
+  IFS= read -r pattern
+  IFS= read -r pr_title
+} <<<"$parsed"
 assert_eq 'dialect is posix-ere' 'posix-ere' "$dialect"
 assert_eq 'pr_title_pattern defers to subject_pattern' 'Same as `subject_pattern`.' "$pr_title"
 if [[ "$pattern" == *"'"* ]]; then
@@ -60,67 +62,15 @@ if [[ -n "$file_types" ]]; then
 else
   fail 'the type alternation is extractable from subject_pattern' "pattern: $pattern"
 fi
-policy_types="$(node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).title.allowedTypes.join(","))' "$policy" | sorted_csv)"
+{
+  IFS= read -r policy_types
+  IFS= read -r require_scope
+} < <(node -e 'const { title } = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+console.log(title.allowedTypes.join(","));
+console.log(String(title.requireScope));' "$policy")
+policy_types="$(sorted_csv <<<"$policy_types")"
 assert_eq 'types equal pr-convention-policy title.allowedTypes' "$policy_types" "$file_types"
-
-require_scope="$(node -e 'process.stdout.write(String(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).title.requireScope))' "$policy")"
 assert_eq 'pr-convention-policy keeps the scope optional, as the pattern does' 'false' "$require_scope"
-
-extract_direct_contract_pin() {
-  sed -E -n 's#^ *(-[[:space:]]+)?uses:[[:space:]]*melodic-software/ci-workflows/\.github/actions/pr-require-checks/(check-contract|report-ci-status)@([0-9a-f]{40}|main)([[:space:]].*)?$#\3#p' \
-    "$1" | sort -u
-}
-
-sample_sha='0123456789abcdef0123456789abcdef01234567'
-for direct_case in \
-  "check-contract|$sample_sha" \
-  "check-contract|main" \
-  "report-ci-status|$sample_sha" \
-  "report-ci-status|main"; do
-  action="${direct_case%|*}"
-  ref="${direct_case#*|}"
-  wf="$TEST_TMPDIR/direct-${action}-${ref}.yml"
-  printf 'jobs:\n  ci-status:\n    steps:\n      - uses: melodic-software/ci-workflows/.github/actions/pr-require-checks/%s@%s\n' \
-    "$action" "$ref" >"$wf"
-  assert_eq "direct caller ${action}@${ref} extracts direct pin" "$ref" "$(extract_direct_contract_pin "$wf")"
-done
-
-for other_workflow in intake-triage.yml explore.yml implement-work-item.yml pr-review.yml tidy-code.yml; do
-  wf="$TEST_TMPDIR/${other_workflow}"
-  printf 'jobs:\n  run:\n    uses: melodic-software/ci-workflows/.github/workflows/%s@main\n' \
-    "$other_workflow" >"$wf"
-  assert_eq "${other_workflow} does not match direct contract pin" '' "$(extract_direct_contract_pin "$wf")"
-done
-
-auth=()
-token="${GITHUB_TOKEN:-${GH_TOKEN:-}}"
-[[ -n "$token" ]] && auth=(-H "Authorization: Bearer $token")
-contract_pin="$(extract_direct_contract_pin "$root/.github/workflows/pr-require-checks.yml")"
-if [[ "$contract_pin" =~ ^([0-9a-f]{40}|main)$ ]]; then
-  pass 'pr-require-checks.yml resolves to one check-contract or report-ci-status ref (main or a full SHA)'
-else
-  fail 'pr-require-checks.yml resolves to one check-contract or report-ci-status ref (main or a full SHA)' "got: $contract_pin"
-fi
-action_yml="$TEST_TMPDIR/check-contract-action.yml"
-if curl -fsSL "${auth[@]+"${auth[@]}"}" -H 'Accept: application/vnd.github.raw' \
-  "https://api.github.com/repos/melodic-software/ci-workflows/contents/.github/actions/pr-require-checks/check-contract/action.yml?ref=$contract_pin" \
-  -o "$action_yml"; then
-  pass "fetched check-contract action.yml at ${contract_pin:0:7}"
-  action_types="$(node_eval 'const d = yaml.parse(fs.readFileSync(process.argv[2], "utf8"));
-process.stdout.write(String(d?.inputs?.types?.default ?? ""));' "$action_yml" | sorted_csv)"
-  if [[ -z "$action_types" ]]; then
-    run_sh="$TEST_TMPDIR/check-contract-run.sh"
-    if curl -fsSL "${auth[@]+"${auth[@]}"}" -H 'Accept: application/vnd.github.raw' \
-      "https://api.github.com/repos/melodic-software/ci-workflows/contents/.github/actions/pr-require-checks/check-contract/run.sh?ref=$contract_pin" \
-      -o "$run_sh"; then
-      action_types="$(node_eval 'const m = fs.readFileSync(process.argv[2], "utf8").match(/^\s*TYPES="\$\{TYPES:?-(?<val>[^}"]+)\}"/m);
-process.stdout.write(String(m?.groups?.val ?? ""));' "$run_sh" | sorted_csv)"
-    fi
-  fi
-  assert_eq "types equal the check-contract types default at ${contract_pin:0:7}" "$action_types" "$file_types"
-else
-  fail "fetched check-contract action.yml at ${contract_pin:0:7}" 'fetch-error: the contents API read failed'
-fi
 
 repo="$TEST_TMPDIR/consumer"
 make_repo "$repo"

@@ -129,6 +129,38 @@
           }
         }
       }
+    },
+    "lifecycle": {
+      "description": "Pull request lifecycle rules rendered into the filing guide: GitHub-enforced holds at creation time and merge-queue push checks.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["holdAtCreation", "mergeQueuePushGuard"],
+      "properties": {
+        "holdAtCreation": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["preferDraft", "fallbackHoldLabels", "guidance"],
+          "properties": {
+            "preferDraft": { "type": "boolean" },
+            "fallbackHoldLabels": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "type": "string", "minLength": 1 }
+            },
+            "guidance": { "type": "string", "minLength": 1 }
+          }
+        },
+        "mergeQueuePushGuard": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["field", "guidance"],
+          "properties": {
+            "field": { "type": "string", "minLength": 1 },
+            "guidance": { "type": "string", "minLength": 1 }
+          }
+        }
+      }
     }
   }
 }

@@ -1,0 +1,24 @@
+if not ready:  # finding
+    wait()
+else:
+    start()
+if (left != right):  # finding
+    wait()
+else:
+    start()
+if value is not None:  # finding
+    wait()
+else:
+    start()
+if value not in allowed:  # finding
+    wait()
+else:
+    start()
+label = "wait" if not ready else "start"  # finding
+label = value if value is not None else "start"  # finding
+if stopped:
+    stop()
+elif not ready:  # finding
+    wait()
+else:
+    start()

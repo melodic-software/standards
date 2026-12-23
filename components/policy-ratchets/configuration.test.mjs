@@ -253,7 +253,7 @@ test("settings are accepted exactly when the published schema accepts them", () 
     ...["", "off", "warn", "error", "auto", "advisory", "bogus"],
     ...[[], ["a"], ["a", "b"], ["a", "a"], [""], [1]],
     ...[{}, { a: 1 }, { a: 0 }, { a: 1.5 }, { a: {} }, { a: { maxBytes: 1, maxLines: 1 } }],
-    ...[{ a: { maxBytes: 0 } }, { a: { other: 1 } }, { a: null }],
+    ...[{ a: { maxBytes: 0 } }, { a: { other: 1 } }, { a: null }, { a: "" }, { a: "why" }],
     ...[{ ".github/workflows/a.yml": 1 }, { ".github/workflows/a.yml": 51 }],
   ];
   const keys = [...Object.keys(OVERRIDES_SCHEMA.properties), "unknown", "constructor"];

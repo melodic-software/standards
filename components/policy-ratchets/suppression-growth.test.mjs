@@ -1,0 +1,381 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import test from "node:test";
+
+import { evaluatePolicyRatchets, runPolicyRatchets } from "./check-policy-ratchets.mjs";
+import {
+  automation,
+  commitFiles,
+  git,
+  removeObject,
+  usePullRequest,
+  writeFiles,
+} from "./test-repository.mjs";
+
+const RULE = "no-suppression-growth";
+const SPLIT_WORDS = "# shellcheck disable=SC2086";
+const ALLOW = ["gitleaks", "allow"].join(":");
+const LINK = "https://example.com/issues/1";
+const shell = (name, ...suppressions) =>
+  [`run_${name}() {`, ...suppressions.map((line) => `  ${line}\n  ls $${name}`), "}", ""].join(
+    "\n",
+  );
+const longShell = (...names) =>
+  names.map((name) => shell(name, `${SPLIT_WORDS} # ${name}`)).join("\n");
+
+function check(rootDir, options = {}) {
+  const result = runPolicyRatchets({ rootDir, baseRef: "main", ...options });
+  const isOurs = (finding) => finding.rule === RULE;
+  return {
+    blocking: result.blockingFindings.filter(isOurs),
+    advisory: result.advisoryFindings.filter(isOurs),
+  };
+}
+
+const places = (findings) => findings.map(({ file, line }) => `${file}:${String(line)}`);
+
+function blockedPlaces(t, change) {
+  return places(check(usePullRequest(t, change)).blocking);
+}
+
+test("a new suppression without a category and a reason blocks at its own line", (t) => {
+  const base = { "a.sh": shell("a", SPLIT_WORDS) };
+  const head = { "a.sh": shell("a", "# shellcheck disable=SC2086 # why", SPLIT_WORDS) };
+  assert.deepEqual(blockedPlaces(t, { base, head }), ["a.sh:2"]);
+});
+
+test("a new suppression with a category and a reason passes", (t) => {
+  const explained = `${SPLIT_WORDS} # false-positive: the words are split on purpose`;
+  assert.deepEqual(
+    blockedPlaces(t, { base: { "a.sh": shell("a") }, head: { "a.sh": shell("a", explained) } }),
+    [],
+  );
+});
+
+test("a suppression that loses its reason counts as new", (t) => {
+  const explained = `${SPLIT_WORDS} # false-positive: the words are split on purpose`;
+  const base = { "a.sh": shell("a", explained) };
+  assert.deepEqual(blockedPlaces(t, { base, head: { "a.sh": shell("a", SPLIT_WORDS) } }), [
+    "a.sh:2",
+  ]);
+});
+
+test("an old suppression stays silent when its file changes around it or drops one", (t) => {
+  const base = { "a.sh": shell("a", SPLIT_WORDS, SPLIT_WORDS), "b.sh": shell("b", SPLIT_WORDS) };
+  const head = {
+    "a.sh": `# moved down\n\n${shell("a", SPLIT_WORDS)}`,
+    "b.sh": `${base["b.sh"]}\n`,
+  };
+  assert.deepEqual(blockedPlaces(t, { base, head }), []);
+});
+
+test("one rule in exchange for another blocks", (t) => {
+  const base = { "a.sh": shell("a", SPLIT_WORDS) };
+  const head = { "a.sh": shell("a", "# shellcheck disable=SC2046") };
+  assert.deepEqual(blockedPlaces(t, { base, head }), ["a.sh:2"]);
+});
+
+test("a suppression that moves to another file passes", (t) => {
+  const base = { "a.sh": longShell("one", "two"), "b.sh": longShell("three") };
+  const head = { "a.sh": longShell("one"), "b.sh": longShell("three", "two") };
+  assert.deepEqual(blockedPlaces(t, { base, head }), []);
+});
+
+test("an edited old suppression is not blamed for a new one in another file", (t) => {
+  const base = { "a.sh": longShell("one"), "b.sh": shell("b") };
+  const head = { "a.sh": longShell("one").replace("# one", "# 1"), "b.sh": longShell("two") };
+  assert.deepEqual(blockedPlaces(t, { base, head }), ["b.sh:2"]);
+});
+
+function useRename(t, content) {
+  const rootDir = usePullRequest(t, { base: { "old.sh": longShell("one", "two") }, head: {} });
+  git(rootDir, "mv", "old.sh", "new.sh");
+  commitFiles(rootDir, { "new.sh": content });
+  return rootDir;
+}
+
+test("a renamed file keeps its suppressions, and only a new one in it blocks", (t) => {
+  const kept = longShell("one", "two");
+  assert.deepEqual(places(check(useRename(t, kept)).blocking), []);
+  const grown = `${kept}${shell("three", SPLIT_WORDS)}`;
+  assert.deepEqual(places(check(useRename(t, grown)).blocking), ["new.sh:11"]);
+});
+
+function useSplit(t, secondHalf) {
+  const rootDir = usePullRequest(t, {
+    base: { "whole.sh": longShell("one", "two", "three", "four") },
+    head: {},
+  });
+  git(rootDir, "rm", "-q", "whole.sh");
+  commitFiles(rootDir, { "first.sh": longShell("one", "two"), "second.sh": secondHalf });
+  return rootDir;
+}
+
+test("a file split into two with no new suppression passes", (t) => {
+  assert.deepEqual(places(check(useSplit(t, longShell("three", "four"))).blocking), []);
+});
+
+test("the same split plus one new suppression blocks only the new one", (t) => {
+  const secondHalf = `${longShell("three", "four")}${shell("five", SPLIT_WORDS)}`;
+  assert.deepEqual(places(check(useSplit(t, secondHalf)).blocking), ["second.sh:11"]);
+});
+
+test("new config entries block, also when they replace inline suppressions", (t) => {
+  const base = {
+    ".github/zizmor.yaml": "rules:\n  github-app:\n    ignore:\n      - a.yml\n",
+    "a.py": "import os  # noqa: F401\nimport re  # noqa: F401\n",
+    "ruff.toml": "[lint]\n",
+  };
+  const head = {
+    ".github/zizmor.yaml": `${base[".github/zizmor.yaml"]}      - b.yml\n`,
+    ".gitleaksignore": "a.py:generic-api-key:1\n",
+    "a.py": "import os\nimport re\n",
+    "ruff.toml": '[lint.per-file-ignores]\n"a.py" = ["F401"]\n',
+  };
+  assert.deepEqual(blockedPlaces(t, { base, head }).toSorted(), [
+    ".github/zizmor.yaml:5",
+    ".gitleaksignore:1",
+    "ruff.toml:2",
+  ]);
+});
+
+test("fixtures and vendored files are not counted, and moving one into the source is growth", (t) => {
+  const rootDir = usePullRequest(t, {
+    base: { "fixtures/a.sh": longShell("one", "two") },
+    head: { "vendor/b.sh": shell("b", SPLIT_WORDS) },
+  });
+  assert.deepEqual(places(check(rootDir).blocking), []);
+  git(rootDir, "mv", "fixtures/a.sh", "a.sh");
+  assert.deepEqual(places(check(rootDir).blocking), ["a.sh:2", "a.sh:7"]);
+});
+
+test("without a base ref nothing is counted", (t) => {
+  const rootDir = usePullRequest(t, { base: {}, head: { "a.sh": shell("a", SPLIT_WORDS) } });
+  assert.deepEqual(check(rootDir, { baseRef: "" }), { blocking: [], advisory: [] });
+});
+
+test("only the files a run names are reported, tracked or not", (t) => {
+  const rootDir = usePullRequest(t, { base: {}, head: { "a.sh": shell("a", SPLIT_WORDS) } });
+  writeFiles(rootDir, { "new.sh": shell("b", SPLIT_WORDS) });
+  assert.deepEqual(places(check(rootDir, { files: ["new.sh"] }).blocking), ["new.sh:2"]);
+});
+
+const LEVELS = [
+  [{ mode: "auto" }, { blocking: 1, advisory: 0 }],
+  [{ mode: "enforcing" }, { blocking: 1, advisory: 0 }],
+  [{ mode: "advisory" }, { blocking: 0, advisory: 1 }],
+  [{ noSuppressionGrowth: "warn" }, { blocking: 0, advisory: 1 }],
+  [{ noSuppressionGrowth: false }, { blocking: 0, advisory: 0 }],
+];
+for (const [ratchets, expected] of LEVELS) {
+  test(`${JSON.stringify(ratchets)} reports growth as ${JSON.stringify(expected)}`, (t) => {
+    const rootDir = usePullRequest(t, {
+      base: { "automation.json": automation(ratchets) },
+      head: { "a.sh": shell("a", SPLIT_WORDS) },
+    });
+    const { blocking, advisory } = check(rootDir);
+    assert.deepEqual({ blocking: blocking.length, advisory: advisory.length }, expected);
+  });
+}
+
+test("a pull request cannot switch the rule off for itself", (t) => {
+  const rootDir = usePullRequest(t, {
+    base: { "automation.json": automation({}) },
+    head: {
+      "automation.json": automation({ noSuppressionGrowth: "off" }),
+      "a.sh": shell("a", SPLIT_WORDS),
+    },
+  });
+  assert.deepEqual(places(check(rootDir).blocking), ["a.sh:2"]);
+});
+
+test("a UTF-16 file is read the same way on both sides", (t) => {
+  const encode = (text) => Buffer.from(`\uFEFF${text}`, "utf16le");
+  const rootDir = usePullRequest(t, { base: { "a.ps1": "" }, head: {} });
+  const file = path.join(rootDir, "a.ps1");
+  fs.writeFileSync(file, encode(`# ${ALLOW}\n`));
+  const before = commitFiles(rootDir, {});
+  fs.writeFileSync(file, encode(`# ${ALLOW}\nWrite-Output 1\n`));
+  commitFiles(rootDir, {});
+  assert.deepEqual(places(check(rootDir, { baseRef: before }).blocking), []);
+  assert.deepEqual(places(check(rootDir).blocking), ["a.ps1:1"]);
+});
+
+test("a deleted base file that git cannot read fails the check", (t) => {
+  const rootDir = usePullRequest(t, { base: { "a.sh": shell("a", SPLIT_WORDS) }, head: {} });
+  git(rootDir, "rm", "-q", "a.sh");
+  removeObject(rootDir, "main:a.sh");
+  assert.throws(() => check(rootDir), /^Error: git cat-file blob [0-9a-f]{40} failed in /u);
+});
+
+const growthOf = (file, base, head) =>
+  evaluatePolicyRatchets({
+    files: [{ path: file, content: head }],
+    changes: {
+      baseFiles: [{ path: file, content: base }],
+      files: [{ path: file, content: head }],
+    },
+  }).blockingFindings;
+
+const REMEDIES = {
+  "deleting the suppression": ["a.sh", shell("a", SPLIT_WORDS), 'run_a() {\n  ls "$a"\n}\n'],
+  "a category and reason on the same line": [
+    "a.sh",
+    shell("a", SPLIT_WORDS),
+    shell("a", `${SPLIT_WORDS} # false-positive: the words are split on purpose`),
+  ],
+  "a category and reason in the comment above": [
+    "a.sh",
+    shell("a", SPLIT_WORDS),
+    shell("a", `# owner-keep: https://example.com/issues/1\n  ${SPLIT_WORDS}`),
+  ],
+  "the exact rule with a category and reason": [
+    "a.py",
+    "x = f()  # noqa\n",
+    "x = f()  # noqa: E501  # false-positive: a URL cannot wrap\n",
+  ],
+};
+for (const [name, [file, violation, fixed]] of Object.entries(REMEDIES)) {
+  test(`following the message with ${name} clears the finding`, () => {
+    const [finding, ...rest] = growthOf(file, "", violation);
+    assert.equal(finding?.rule, RULE);
+    assert.deepEqual(rest, []);
+    assert.match(finding.message, /\. Fix: \S.*\. Not a fix: \S.*\.$/u);
+    assert.deepEqual(growthOf(file, "", fixed), []);
+  });
+}
+
+test("the message for biome.json names the file that can hold the reason", () => {
+  const off = '{ "linter": { "rules": { "style": { "useConst": "off" } } } }';
+  const explained = off.replace(
+    "{",
+    `{\n// outside-limit: the host rewrites these lines: ${LINK}\n`,
+  );
+  const [finding] = growthOf("biome.json", "{}", off);
+  assert.match(finding.message, /rename biome\.json to biome\.jsonc and update every reference/u);
+  assert.deepEqual(growthOf("biome.jsonc", "{}", explained), []);
+});
+
+test("a move that the message rules out stays blocked", () => {
+  const files = (content) => [{ path: "ruff.toml", content }];
+  const { blockingFindings } = evaluatePolicyRatchets({
+    files: files("[lint]"),
+    changes: {
+      baseFiles: files("[lint]\n"),
+      files: files('[lint]\nignore = ["S603"]\n'),
+    },
+  });
+  assert.deepEqual(places(blockingFindings), ["ruff.toml:2"]);
+});
+
+const placesOf = (file, base, head) => places(growthOf(file, base, head));
+
+const WIDER = {
+  "a line to the rest of a file": [
+    "a.js",
+    "x();\n// eslint-disable-next-line no-eval\ny();\n",
+    "/* eslint-disable no-eval */\nx();\ny();\n",
+    1,
+  ],
+  "a line to a whole file for Biome": [
+    "a.js",
+    "x();\n// biome-ignore lint/style/noX: y\ny();\n",
+    "// biome-ignore-all lint/style/noX: y\nx();\ny();\n",
+    1,
+  ],
+  "a line to a whole file for ShellCheck": [
+    "a.sh",
+    `true\n${SPLIT_WORDS}\nls $a\n`,
+    `${SPLIT_WORDS}\ntrue\nls $a\n`,
+    1,
+  ],
+  "one file to every file": [
+    "ruff.toml",
+    '[lint.per-file-ignores]\n"a.py" = ["S603"]\n',
+    '[lint.per-file-ignores]\n"**" = ["S603"]\n',
+    2,
+  ],
+  "one file to a list in a Biome override": [
+    "biome.json",
+    '{ "overrides": [{ "includes": ["a.js"], "linter": { "enabled": false } }] }',
+    '{ "overrides": [{ "includes": ["a.js", "b.js"], "linter": { "enabled": false } }] }',
+    1,
+  ],
+  "one line of a workflow to all of it": [
+    "zizmor.yml",
+    "rules:\n  x:\n    ignore:\n      - a.yml:4\n",
+    "rules:\n  x:\n    ignore:\n      - a.yml\n",
+    4,
+  ],
+};
+for (const [name, [file, narrow, wide, line]] of Object.entries(WIDER)) {
+  test(`from ${name} blocks, and the way back passes`, () => {
+    assert.deepEqual(placesOf(file, narrow, wide), [`${file}:${String(line)}`]);
+    assert.deepEqual(placesOf(file, wide, narrow), []);
+  });
+}
+
+test("a dropped file-wide suppression pays for one narrow suppression, not for two", () => {
+  const head = `true\n${SPLIT_WORDS}\nls $a\n${SPLIT_WORDS}\nls $b\n`;
+  assert.equal(placesOf("a.sh", `${SPLIT_WORDS}\ntrue\n`, head).length, 1);
+});
+
+const REASON = `# false-positive: a documented sample value: ${LINK}`;
+test("a new entry cannot borrow the reason of the entries above it", () => {
+  const base = `${REASON}\nfixtures.md:generic-api-key:1\n`;
+  const entry = "src/prod.js:generic-api-key:9\n";
+  const [finding] = growthOf(".gitleaksignore", base, `${base}${entry}`);
+  assert.equal(finding.line, 3);
+  assert.match(finding.message, /write its own "<category>: <why>: <link to the evidence>"/u);
+  const own = `# false-positive: a public identifier: ${LINK}\n${entry}`;
+  assert.deepEqual(growthOf(".gitleaksignore", base, `${base}${own}`), []);
+  assert.deepEqual(growthOf(".gitleaksignore", base, `${base}${REASON}\n${entry}`), []);
+});
+
+test("a new rule cannot borrow the reason on its line", () => {
+  const ignoring = (rules) => `[lint.per-file-ignores]\n"tests/**" = [${rules}] ${REASON}\n`;
+  assert.deepEqual(placesOf("ruff.toml", ignoring('"S101"'), ignoring('"S101", "S105"')), [
+    "ruff.toml:2",
+  ]);
+  assert.deepEqual(placesOf("ruff.toml", "[lint]\n", ignoring('"S101", "S105"')), []);
+});
+
+const WORKFLOW_PATH = ".github/workflows/a.yml";
+test("the message for a workflow leads to an entry that clears every rule", () => {
+  const workflow = (comment) =>
+    `on: push\njobs:\n  a:\n    timeout-minutes: 5\n    steps:\n      - uses: ./a${comment}\n`;
+  const evaluate = (comment, config) => {
+    const filesWith = (workflowComment, configText) => [
+      { path: WORKFLOW_PATH, content: workflow(workflowComment) },
+      { path: ".github/zizmor.yaml", content: configText },
+    ];
+    const files = filesWith(comment, config);
+    const baseFiles = filesWith("", "rules:\n");
+    return evaluatePolicyRatchets({ files, baseFiles, changes: { files, baseFiles } })
+      .blockingFindings;
+  };
+  const findings = evaluate(" # zizmor: ignore[github-app]", "rules:\n");
+  assert.deepEqual(
+    new Set(findings.map(({ rule }) => rule)),
+    new Set([RULE, "zero-workflow-comments"]),
+  );
+  const { message } = findings.find(({ rule }) => rule === RULE);
+  assert.match(message, /put an entry for this one place in the config file of the tool/u);
+  assert.doesNotMatch(message, /an entry in a config file instead/u);
+  const entry = `rules:\n  github-app:\n    ignore:\n      ${REASON}\n      - a.yml:6\n`;
+  assert.deepEqual(evaluate("", entry), []);
+});
+
+const HOME_IN_MESSAGE = {
+  "a.sh": [`true\n${SPLIT_WORDS}`, /in a second comment on the same line or/u],
+  "a.md": ["<!-- markdownlint-disable MD013 -->", /with no other words in the directive/u],
+  "a.py": ["x = 1  # noqa: E501", /on the same line or in the comment directly above/u],
+  ".gitleaksignore": ["a.py:jwt:1", /" in the comment directly above it\./u],
+};
+for (const [file, [content, expected]] of Object.entries(HOME_IN_MESSAGE)) {
+  test(`the message for ${file} names a place where the tool still reads the directive`, () => {
+    const [finding] = growthOf(file, "", `${content}\n`);
+    assert.match(finding.message, expected);
+  });
+}

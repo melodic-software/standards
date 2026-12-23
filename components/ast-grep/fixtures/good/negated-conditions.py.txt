@@ -1,0 +1,25 @@
+if ready:
+    start()
+else:
+    wait()
+if not ready:
+    wait()
+if not ready:
+    wait()
+elif stopped:
+    stop()
+else:
+    start()
+if not ready and stopped:
+    stop()
+else:
+    start()
+if first == second != third:
+    stop()
+else:
+    start()
+if not not ready:
+    start()
+else:
+    wait()
+label = "start" if ready else not stopped

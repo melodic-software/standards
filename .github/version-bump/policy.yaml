@@ -9,13 +9,11 @@ cooldownDays:
   major: 7
 
 prNotes:
-  - Merged changes take effect on the next Claude Code cloud environment snapshot rebuild (~7-day expiry or any edit to the setup script field).
+  - Merged changes take effect on the next Claude Code cloud environment snapshot rebuild, when the cache expires or the setup script field changes (https://code.claude.com/docs/en/cloud-environments#environment-caching).
 
 exceptions:
   - tool: dotnet-fallback
     reason: DOTNET_FALLBACK_VERSIONS tracks global.json across repos; repo checkouts read their own global.json directly.
-  - tool: node-fallback
-    reason: NODE_FALLBACK_VERSION is lockstep-tested against .node-version by components/cloud-environment/setup.test.sh.
 
 tools:
   gh:
@@ -211,4 +209,16 @@ tools:
     fields:
       - file: .github/capabilities/ci-tools/run-policies.ts
         path: {regex: '^  const expectedGo = process\.env\.GO_VERSION \|\| "([0-9]+\.[0-9]+\.[0-9]+)";$'}
+        template: '{version}'
+
+  node:
+    class: third-party
+    trustTier: platform
+    line: major
+    file: .node-version
+    version: {regex: '^([0-9]+\.[0-9]+\.[0-9]+)$'}
+    source: {type: nodejs-dist}
+    fields:
+      - file: components/cloud-environment/setup.sh
+        path: {regex: '^NODE_FALLBACK_VERSION=''([0-9]+\.[0-9]+\.[0-9]+)''$'}
         template: '{version}'

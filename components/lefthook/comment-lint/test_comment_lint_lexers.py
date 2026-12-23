@@ -293,7 +293,7 @@ class AddedTypes(unittest.TestCase):
                 self.assertEqual(
                     flagged(
                         path,
-                        "x\n# a note\n" if path != "A.CSS" else "a { }\n/* a note */\n",
+                        "a { }\n/* a note */\n" if path == "A.CSS" else "x\n# a note\n",
                     ),
                     [2],
                 )

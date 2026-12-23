@@ -27,8 +27,10 @@ the reason, and what would end the exception where that is known, in the
 
 ```yaml
 locally-owned:
-  ruff:
-    reason: Its ruff.toml sets its own target-version.
+  codeql-scan:
+    reason: >-
+      Hosts the maintenance-scan-codeql.yml reusable itself and calls it with `$/` from
+      maintenance-scan-codeql-caller.yml.
 ```
 
 ## Scoping an engine run to specific targets
@@ -45,15 +47,17 @@ filters at all. The filters below narrow which targets a run then acts on:
   target the command operates on. `apply` additionally verifies the checkout's
   `origin` URL actually identifies that repository before writing anything.
 - `--target-root DIR`, for `apply` only: the local, disposable target checkout
-  that receives the materialization. `apply` never commits, pushes, merges, or
-  deletes files; a wrong result is discarded with the checkout.
+  that receives the materialization. `apply` never commits, pushes, or merges,
+  and deletes only tracked files listed under `previous-destinations`; a wrong
+  result is discarded with the checkout.
 
 ## Skipping Lefthook lanes
 
-- **Durable, per-repository:** override an inherited lane with Lefthook's
-  native `skip: true` in the repository's own `lefthook.yml`, the opt-out the
-  components/lefthook/ README documents. Durable exceptions belong in the
-  committed config where review sees them.
+- **Durable, per-repository:** list the job's tag or name under `exclude_tags`
+  in the repository's own `lefthook.yml`, as the
+  [lefthook README](../components/lefthook/README.md#extensibility-and-overrides)
+  describes. Durable exceptions belong in the committed config where review
+  sees them.
 - **One-off, human-only:** the `LEFTHOOK=0` environment variable skips every
   hook for a single command: `LEFTHOOK=0 git commit …` in a POSIX shell. In
   PowerShell the assignment is session-scoped, not command-scoped, so unset it
