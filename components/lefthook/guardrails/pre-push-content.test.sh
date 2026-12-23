@@ -21,7 +21,7 @@ FAKE_GHP="ghp_$(printf 'A%.0s' {1..36})"
 FAKE_LINUX="${SL}home${SL}alice${SL}projects${SL}demo${SL}src${SL}main.sh"
 BRANCH="dossier/GH-7579-pre-push-secrets"
 ZERO=0000000000000000000000000000000000000000
-HINT='guardrails: remove the secrets or machine-specific paths above from the commits that add them (use a placeholder, an environment variable or a portable path, and rewrite each named commit: a later commit that deletes the text still publishes it), then push again.'
+HINT='guardrails: remove the secrets or machine-specific paths above from the commits that add them (use a placeholder, an environment variable or a portable path, and rewrite each named commit: a later commit that deletes the text still publishes it), then push again. Not a fix: an allow marker, moving a secret to an exempt folder, or skipping the hook.'
 
 n=0
 new_repo() {
@@ -79,14 +79,94 @@ expect "a new branch whose commits add nothing to find passes" "0|" "$(trace_pus
 expect "a clean push starts no findings sorts" "" "$(<"$WORK/sorts")"
 
 new_repo
+big_lines() { head -c 1200000 /dev/zero | tr '\0' 'a' | fold -w 99; }
 {
   printf 'token=%s\n' "$FAKE_GHP"
-  head -c 1048577 /dev/zero | tr '\0' 'a'
+  big_lines
 } >"$REPO/big.log"
 git -C "$REPO" add big.log
 git -C "$REPO" commit -q -m big --no-verify
-expect "a pushed file over the cap passes unread and says so, naming the commit" \
-  "0|guardrails: big.log (commit $(short HEAD)) is over 1048576 bytes, so the content scan did not read it; check it for secrets and machine-specific paths yourself." "$(new_push)"
+expect "a pushed file that adds more than the cap passes unread and says so, naming the commit" \
+  "0|guardrails: big.log (commit $(short HEAD)) is over 1048576 bytes in its added lines, so the content scan did not read it; check it for secrets and machine-specific paths yourself." "$(new_push)"
+git -C "$REPO" push -q --no-verify origin "$BRANCH" 2>/dev/null
+last="$(($(wc -l <"$REPO/big.log") + 1))"
+printf 'token=%s\n' "$FAKE_GHP" >>"$REPO/big.log"
+git -C "$REPO" commit -q -am "big token" --no-verify
+expect "a token a pushed commit adds to a file over the cap blocks, naming only that line" \
+  "1|big.log:$last: secret or credential pattern: GitHub PAT (commit $(short HEAD))
+$HINT" "$(new_push)"
+
+HELD_FILE='[a file whose name contains a secret; rename it]'
+name_finding() { printf '%s: secret or credential pattern in the path: GitHub PAT (commit %s)' "$1" "$2"; }
+new_repo
+commit_text clean.md $'clean\n' "clean"
+commit_text "a/x-$FAKE_GHP.md" $'clean\n' "secret name"
+first="$(short HEAD)"
+git -C "$REPO" mv "a/x-$FAKE_GHP.md" x.md
+git -C "$REPO" commit -q -m "clean name" --no-verify
+commit_text "b/x-$FAKE_GHP.md" $'clean\n' "second secret name"
+expect "tokens in file names block though a later commit renames one, each naming its own commit" \
+  "1|$(name_finding "a/$HELD_FILE" "$first")
+$(name_finding "b/$HELD_FILE" "$(short HEAD)")
+$HINT" "$(new_push)"
+
+new_repo
+{
+  printf 'clean\n'
+  big_lines
+} >"$REPO/x-$FAKE_GHP.log"
+git -C "$REPO" add -A
+git -C "$REPO" commit -q -m "big secret name" --no-verify
+expect "the notice for an unread pushed file whose name holds a token withholds the name, naming the commit" yes \
+  "$([[ "$(new_push)" == "1|guardrails: $HELD_FILE (commit $(short HEAD)) is over "* ]] && echo yes)"
+
+new_repo
+git -C "$REPO" switch -q -c side
+commit_text side.md $'side\n' "side"
+git -C "$REPO" switch -q "$BRANCH"
+commit_text branch.md $'clean\n' "branch"
+git -C "$REPO" merge -q --no-commit --no-ff side >/dev/null 2>&1
+printf 'clean\n' >"$REPO/x-$FAKE_GHP.md"
+git -C "$REPO" add -A
+git -C "$REPO" commit -q --no-edit --no-verify
+expect "a token in a file name a merge itself adds blocks" \
+  "1|$(name_finding "$HELD_FILE" "$(short HEAD)")
+$HINT" "$(new_push)"
+
+new_repo
+git -C "$REPO" remote add fork "$WORK/fork$n.git"
+git init -q --bare "$WORK/fork$n.git"
+commit_text notes.md $'line one\nline two\ntoken='"$FAKE_GHP"$'\n' "plant"
+blocked="1|notes.md:3: secret or credential pattern: GitHub PAT (commit $(short HEAD))
+$HINT"
+push_to() {
+  local err rc
+  err="$(cd "$REPO" && printf 'refs/heads/%s %s refs/heads/%s %s\n' "$BRANCH" "$(git rev-parse HEAD)" "$BRANCH" "$ZERO" |
+    bash "$CHECK" "$1" "$1" 2>&1 >/dev/null)"
+  rc=$?
+  printf '%s|%s' "$rc" "$err"
+}
+expect "a push to the URL of a configured remote is scanned" "$blocked" "$(push_to "$WORK/r$n.git")"
+expect "a push to a URL no remote has is scanned against origin" "$blocked" "$(push_to "$WORK/elsewhere.git")"
+expect "a push to a remote this clone never fetched is scanned against origin" "$blocked" "$(push_to fork)"
+expect "a push to the URL of a remote this clone never fetched is scanned against origin" "$blocked" "$(push_to "$WORK/fork$n.git")"
+git -C "$REPO" update-ref refs/remotes/fork/main main
+git -C "$REPO" symbolic-ref refs/remotes/fork/HEAD refs/remotes/fork/main
+git -C "$REPO" update-ref "refs/remotes/origin/$BRANCH" HEAD
+expect "a push to a second remote's URL is scanned against that remote, not origin" "$blocked" "$(push_to "$WORK/fork$n.git")"
+expect "a push to origin's URL does not judge a commit origin holds again" "0|" "$(push_to "$WORK/r$n.git")"
+git -C "$REPO" update-ref -d "refs/remotes/origin/$BRANCH"
+mkdir "$WORK/hooks$n"
+printf '#!/bin/sh\nexec bash "%s" "$@"\n' "$CHECK" >"$WORK/hooks$n/pre-push"
+chmod +x "$WORK/hooks$n/pre-push"
+pushed="$(git -C "$REPO" -c core.hooksPath="$WORK/hooks$n" push -q "file://$WORK/r$n.git" "$BRANCH" 2>&1)"
+expect "git push to a URL runs the scan and is refused" "1|${blocked#1|}" "$?|$(grep -v '^error: failed to push' <<<"$pushed")"
+git -C "$REPO" remote rename fork upstream
+git -C "$REPO" symbolic-ref -d refs/remotes/origin/HEAD
+git -C "$REPO" remote set-url origin "$WORK/none.git"
+expect "a push to a URL no remote has is scanned against another remote when origin has no known default branch" "$blocked" "$(push_to "$WORK/elsewhere.git")"
+git -C "$REPO" remote remove origin
+expect "a push to a URL no remote has is scanned when the only remote is not named origin" "$blocked" "$(push_to "$WORK/elsewhere.git")"
 
 new_repo
 commit_text notes.md $'line one\nline two\ntoken='"$FAKE_GHP"$'\n' "plant"
