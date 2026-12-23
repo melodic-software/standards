@@ -12,7 +12,7 @@ synced_path='.github/standards/biome/biome.json'
 
 command -v biome >/dev/null 2>&1 || skip_suite 'biome not installed'
 
-consumer="$(mktemp -d)"
+consumer="$(mktemp -d)" || exit 2
 trap 'rm -rf "$consumer"' EXIT
 mkdir -p "$consumer/$(dirname "$synced_path")"
 cp components/biome/biome.json "$consumer/$synced_path"

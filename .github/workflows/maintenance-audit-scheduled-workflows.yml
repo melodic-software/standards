@@ -18,7 +18,7 @@ jobs:
       actions: read
       contents: read
       issues: write
-    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}
     timeout-minutes: 10
     cache-mode: read
     steps:
@@ -31,7 +31,6 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
-          cache: npm
 
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
@@ -48,7 +47,7 @@ jobs:
     environment:
       name: standards-sync
       deployment: false
-    runs-on: ${{ vars.RUNNER_ROLE_HOSTED_LIGHT || 'ubuntu-24.04' }}
+    runs-on: ${{ vars.RUNNER_ROLE_HOSTED_LIGHT || 'ubuntu-slim' }}
     timeout-minutes: 10
     cache-mode: read
     env:
@@ -71,7 +70,6 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
-          cache: npm
 
       - name: Install dependencies
         run: npm ci --ignore-scripts --no-audit --no-fund

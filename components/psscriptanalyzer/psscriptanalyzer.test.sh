@@ -27,7 +27,7 @@ run_pssa "$root/components/psscriptanalyzer/fixtures/good/Clean.ps1" >/dev/null
 rc=$?
 assert_exit 'good fixture has no findings' 0 "$rc"
 
-tmp="$(mktemp -d)"
+tmp="$(mktemp -d)" || exit 2
 trap 'rm -rf "$tmp"' EXIT
 cp "$root/components/psscriptanalyzer/fixtures/bad/Violations.ps1.txt" "$tmp/Violations.ps1"
 

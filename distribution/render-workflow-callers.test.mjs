@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -9,7 +9,11 @@ import { parse } from "yaml";
 import { diffCallers, renderAllCallers } from "./render-workflow-callers.mjs";
 
 const CI_WORKFLOWS = "melodic-software/ci-workflows/.github";
-const LIGHT = `\${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}`;
+const RUNNER_ROLES = JSON.parse(
+  await readFile(new URL("../components/runner-roles/runner-roles.json", import.meta.url), "utf8"),
+);
+const LIGHT_ROLE = RUNNER_ROLES.roles.find((entry) => entry.role === "LIGHT");
+const LIGHT = `\${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}`;
 const outputs = renderAllCallers();
 const callers = Object.entries(outputs).map(([source, text]) => ({
   source,
@@ -20,6 +24,11 @@ const jobsOf = (source) => parse(outputs[source]).jobs;
 
 test("committed caller files match their templates", async () => {
   assert.deepEqual(await diffCallers(outputs), []);
+});
+
+test("light runner fallback matches canonical runner-roles.json SSOT", () => {
+  assert.equal(LIGHT_ROLE?.defaultRunner, "ubuntu-slim");
+  assert.equal(LIGHT, `\${{ vars.${LIGHT_ROLE.variable} || '${LIGHT_ROLE.defaultRunner}' }}`);
 });
 
 test("no caller names a machine or passes a runner", () => {

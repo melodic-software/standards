@@ -140,12 +140,6 @@ def _scan_proc_fds(
     if not fd_dir.is_dir():
         return None
     pid = int(entry.name)
-    if not os.access(fd_dir, os.R_OK | os.X_OK):
-        if _ignore_live_fd_race(entry, proc_root, my_uid):
-            return None
-        if owned or proc_root != "/proc":
-            return f"unreadable fd dir for pid {pid}"
-        return None
     try:
         return _scan_fd_links(entry, ctx, owned, paths)
     except OSError as exc:
@@ -153,7 +147,7 @@ def _scan_proc_fds(
             entry, proc_root, my_uid
         ):
             return None
-        if owned:
+        if owned or proc_root != "/proc":
             return f"unreadable fd dir for pid {pid}"
     return None
 
@@ -183,8 +177,7 @@ def _scan_proc_cmdline(
         for q1, q2 in QUOTED_PATH_RE.findall(s):
             add_path(paths, q1 or q2)
         for m in PATH_RE.findall(s):
-            if "/" in m or "\\" in m:
-                add_path(paths, m)
+            add_path(paths, m)
 
 
 def _scan_proc_inotify(entry: Path, inotify_inodes: set[str]) -> None:

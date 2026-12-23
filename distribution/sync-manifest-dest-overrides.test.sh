@@ -6,7 +6,7 @@ root="$(git rev-parse --show-toplevel)"
 source "$root/harness/shell/lib.sh"
 
 engine="$root/distribution/sync-manifest.sh"
-tmp_root="$(mktemp -d)"
+tmp_root="$(mktemp -d)" || exit 2
 trap 'rm -rf "$tmp_root"' EXIT
 
 command -v yq >/dev/null 2>&1 || skip_suite 'Mike Farah yq v4 is not installed'

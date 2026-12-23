@@ -12,7 +12,7 @@ synced_path='.github/standards/tsconfig/tsconfig.json'
 command -v tsc >/dev/null 2>&1 || skip_suite 'tsc not installed'
 command -v node >/dev/null 2>&1 || skip_suite 'node not installed'
 
-consumer="$(mktemp -d)"
+consumer="$(mktemp -d)" || exit 2
 trap 'rm -rf "$consumer"' EXIT
 mkdir -p "$consumer/$(dirname "$synced_path")" "$consumer/good" "$consumer/bad"
 cp components/tsconfig/tsconfig.json "$consumer/$synced_path"

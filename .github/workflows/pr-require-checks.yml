@@ -37,6 +37,7 @@ jobs:
           .lefthook/**
           components/lefthook/**
           components/lefthook-*/**
+          components/lua/**
           components/psscriptanalyzer/**
           PSScriptAnalyzerSettings.psd1
           .shellcheckrc
@@ -79,6 +80,15 @@ jobs:
           go.work
           go.work.sum
           components/go-analysis/**
+        lua:
+          .github/workflows/pr-require-checks.yml
+          .github/workflows/_pr-language-checks.yml
+          harness/shell/**
+          .gitattributes
+          .lefthook/pre-commit/standards-lua.sh
+          components/lefthook/lib/**
+          components/lefthook/lua.yaml
+          components/lua/**
         shell:
           .github/workflows/pr-require-checks.yml
           .github/workflows/_pr-language-checks.yml
@@ -125,6 +135,10 @@ jobs:
           go.work
           go.work.sum
           components/go-analysis/**
+          .lefthook/pre-commit/standards-lua.sh
+          components/lefthook/lib/**
+          components/lefthook/lua.yaml
+          components/lua/**
           .github/capabilities/ci-tools/**
           components/psscriptanalyzer/**
           .lefthook/pre-commit/standards-lint-python.sh
@@ -268,6 +282,7 @@ jobs:
       run-dotnet: ${{ !contains(needs.pr-run-checks.outputs.results, '"dotnet":"false"') }}
       run-go: ${{ !contains(needs.pr-run-checks.outputs.results, '"go":"false"') }}
       run-shell: ${{ !contains(needs.pr-run-checks.outputs.results, '"shell":"false"') }}
+      run-lua: ${{ !contains(needs.pr-run-checks.outputs.results, '"lua":"false"') }}
 
   check-policies:
     name: Check Policies
@@ -304,7 +319,7 @@ jobs:
       - check-languages
       - check-policies
       - pr-audit-workflows
-    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}
     timeout-minutes: 8
     cache-mode: none
     steps:

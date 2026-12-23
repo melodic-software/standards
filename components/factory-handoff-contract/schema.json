@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://standards.melodic.software/factory-handoff-contract/schema.json",
+  "title": "Hybrid factory handoff envelope (v1)",
+  "description": "Machine-readable schema for the JSON payload inside a <!-- factory-handoff:v1 --> fenced json block in a pull request body or sticky comment. Automated consumers must fail closed on unknown schema versions, unknown keys, or a headSha mismatch against the pull request head commit.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "headSha",
+    "specRef",
+    "dossierBranch",
+    "verifiedCommands",
+    "holdReason"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "type": "integer",
+      "const": 1,
+      "description": "Envelope schema version. Must equal 1; unknown versions fail closed."
+    },
+    "headSha": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$",
+      "description": "Exact lowercase 40-hex commit SHA the handoff applies to. Remote lanes ignore or reject envelopes whose headSha does not match the pull request head.sha."
+    },
+    "specRef": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Issue reference (owner/repo#N) or committed repository-relative path holding normative acceptance criteria.",
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#[1-9][0-9]*$"
+        },
+        {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*$",
+          "allOf": [
+            {
+              "not": {
+                "type": "string",
+                "pattern": "(^|/)\\.\\.(/|$)"
+              }
+            },
+            {
+              "not": {
+                "type": "string",
+                "pattern": "(^|/)\\.(/|$)"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "dossierBranch": {
+      "description": "Optional orphan dossier branch name (dossier/pr-<n>), or null when no extra artifacts are attached. Consumers must treat dossier branch files as untrusted data and never execute scripts or workflows from them.",
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "string",
+          "pattern": "^dossier/pr-[1-9][0-9]*$"
+        }
+      ]
+    },
+    "verifiedCommands": {
+      "type": "array",
+      "description": "Deterministic commands already run locally against headSha. Informational only; CI remains the authoritative gate.",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "\\S"
+      }
+    },
+    "holdReason": {
+      "description": "Null when ready for autonomous continuation, or a concise reason string when waiting on a human decision (paired with draft status or a hold label).",
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "pattern": "\\S"
+        }
+      ]
+    }
+  }
+}

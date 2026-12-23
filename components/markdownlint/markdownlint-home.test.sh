@@ -76,7 +76,7 @@ esac
 deployed_name=".${dest_path#dot_}"
 assert_eq 'dot_ rename yields the discoverable filename' '.markdownlint-cli2.jsonc' "$deployed_name"
 
-home="$(mktemp -d)"
+home="$(mktemp -d)" || exit 2
 trap 'rm -rf "$home"' EXIT
 
 cp "$source_path" "$home/$deployed_name"

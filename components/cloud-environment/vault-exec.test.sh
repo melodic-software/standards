@@ -7,7 +7,7 @@ source "$root/harness/shell/lib.sh"
 script="$root/components/cloud-environment/vault-exec"
 value='s3cr3t-VALUE-9f2'
 
-tmp="$(mktemp -d)"
+tmp="$(mktemp -d)" || exit 2
 mkdir -p "$tmp/bin" "$tmp/realbin" "$tmp/home"
 real_curl="$(command -v curl)"
 ln -s "$real_curl" "$tmp/realbin/curl"

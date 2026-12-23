@@ -16,9 +16,13 @@ out="$(dotnet build "$good" --configuration Release --nologo --no-incremental -p
 assert_exit 'dotnet build: good fixture builds clean' 0 "$?"
 assert_not_contains 'dotnet build: a method of cognitive complexity 15 is allowed (S3776)' "$out" 'S3776'
 
+assert_contains 'dotnet.globalconfig enables IDE0100 as warning' \
+  "$(cat components/dotnet-analysis/dotnet.globalconfig)" 'dotnet_diagnostic.IDE0100.severity = warning'
+
 out="$(dotnet build "$bad" --configuration Release --nologo 2>&1)"
 assert_nonzero 'dotnet build: bad fixture exits non-zero' "$?"
 assert_contains 'dotnet build: bad fixture enforces code-style (IDE0161)' "$out" 'IDE0161'
+assert_contains 'dotnet build: bad fixture enforces redundant boolean comparison removal (IDE0100)' "$out" 'error IDE0100'
 assert_contains 'dotnet build: bad fixture enforces code-quality (CA1051)' "$out" 'CA1051'
 assert_contains 'dotnet build: bad fixture enforces Sonar rules (S1104)' "$out" 'S1104'
 assert_contains 'dotnet build: bad fixture enforces banned APIs (RS0030)' "$out" 'error RS0030'
@@ -54,7 +58,7 @@ assert_command_fails 'dotnet format: bad fixture needs formatting' \
 dotnet format style "$good" --diagnostics IDE0055 --verify-no-changes >/dev/null 2>&1
 assert_exit 'dotnet format style: good fixture imports are organized' 0 "$?"
 
-work="$(mktemp -d)"
+work="$(mktemp -d)" || exit 2
 trap 'rm -rf "$work"' EXIT
 
 mkdir -p "$work/machine/repository"
