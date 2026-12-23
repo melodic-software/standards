@@ -22,6 +22,11 @@ const LEGACY_NON_PLATFORM_YML = [
   /^components\/lefthook-(?:base|powershell|python|shellcheck|typescript)\/lefthook(?:-remote)?\.yml$/u,
   /^components\/lychee-online\/targets\/[^/]+\.yml$/u,
 ];
+// chezmoi names the target config.yml after these sources: https://www.chezmoi.io/reference/source-state-attributes/
+const CHEZMOI_GITHUB_CLI_CONFIG = new Set([
+  "dot_config/gh/modify_config.yml",
+  "AppData/Roaming/GitHub CLI/modify_config.yml",
+]);
 const IGNORED_SEGMENTS = new Set([
   "node_modules",
   "fixtures",
@@ -95,9 +100,11 @@ async function loadSyncedPlatformSources(root) {
   return sources;
 }
 
-function isTemporaryLegacyYml(file, syncedPlatformSources) {
+function isAcceptedYml(file, syncedPlatformSources) {
   return (
-    syncedPlatformSources.has(file) || LEGACY_NON_PLATFORM_YML.some((pattern) => pattern.test(file))
+    CHEZMOI_GITHUB_CLI_CONFIG.has(file) ||
+    syncedPlatformSources.has(file) ||
+    LEGACY_NON_PLATFORM_YML.some((pattern) => pattern.test(file))
   );
 }
 
@@ -209,10 +216,7 @@ export async function platformBoundaryFindings(root, isWaived) {
   const contextExtensions = new Map();
 
   for (const file of files) {
-    if (
-      isWaived(file, "yaml-platform-boundary") ||
-      isTemporaryLegacyYml(file, syncedPlatformSources)
-    ) {
+    if (isWaived(file, "yaml-platform-boundary") || isAcceptedYml(file, syncedPlatformSources)) {
       continue;
     }
     const ext = file.endsWith(".yml") ? ".yml" : ".yaml";
