@@ -22,6 +22,12 @@ checkout clean "$fixtures/good/first-party-float.yml" "$fixtures/sweep/other-fin
 checkout dirty "$fixtures/bad/third-party-tag.yml"
 checkout ignored "$fixtures/sweep/ignored-tag.yml"
 mkdir -p "$scratch/empty/.github"
+for ignore_file in .gitignore .github/.gitignore; do
+  clone="gitignored-by-${ignore_file//[.\/]/}"
+  checkout "$clone" "$fixtures/bad/third-party-tag.yml"
+  mkdir "$scratch/$clone/.git"
+  printf 'third-party-tag.yml\n' >"$scratch/$clone/$ignore_file"
+done
 
 out="$(bash "$sweep" --config "$config" "$scratch/clean" "$scratch/empty" 2>&1)"
 rc=$?
@@ -38,6 +44,12 @@ assert_contains 'the finding names repository, path and line' "$out" \
 assert_contains 'an ignore comment does not hide the finding' "$out" \
   'UNPINNED: ignored: .github/workflows/ignored-tag.yml:8: docker/setup-buildx-action@v3'
 assert_contains 'the clean checkout stays clean beside them' "$out" 'CLEAN: clean'
+
+out="$(bash "$sweep" --config "$config" "$scratch"/gitignored-by-* 2>&1)"
+rc=$?
+assert_exit 'a .gitignore that names a tracked workflow does not hide it' 1 "$rc"
+assert_contains 'the root .gitignore hides nothing' "$out" 'UNPINNED: gitignored-by-gitignore: '
+assert_contains 'the .github/.gitignore hides nothing' "$out" 'UNPINNED: gitignored-by-githubgitignore: '
 
 out="$(bash "$sweep" --config "$config" "$scratch/missing" 2>&1)"
 rc=$?

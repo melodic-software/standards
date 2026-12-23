@@ -14,6 +14,7 @@ const ALLOWED_ISSUE_FILING_MAINTENANCE_WORKFLOWS = new Set([
   "maintenance-audit-fleet.yml",
   "maintenance-audit-scheduled-workflows.yml",
 ]);
+const FILES_REVIEWS_READ_FROM_MAIN = ["REVIEW.md", "standards/review/policy-defaults.md"];
 const ADR_FILENAME_PATTERN = /^(\d{4})-[a-z0-9]+(?:-[a-z0-9]+)*\.md$/;
 const ISSUE_WRITE_PATTERN = /^\s*issues\s*:\s*write\b/m;
 const ISSUE_CREATE_PATTERN = /\bgh\s+issue\s+create\b|\/repos\/[^/\s]+\/[^/\s]+\/issues\b/;
@@ -61,6 +62,24 @@ export async function checkMaintenanceWorkflowIssuePolicy(root) {
         rule: "maintenance-no-issue-filing",
         file: rel,
         message: `${rel} must fail on drift without filing GitHub issues (only ${[...ALLOWED_ISSUE_FILING_MAINTENANCE_WORKFLOWS].join(" and ")} may file issues).`,
+      });
+    }
+  }
+  return findings;
+}
+
+async function isMissingOrEmpty(file) {
+  return !existsSync(file) || (await readFile(file, "utf8")).trim() === "";
+}
+
+export async function checkFilesReviewsRead(root) {
+  const findings = [];
+  for (const file of FILES_REVIEWS_READ_FROM_MAIN) {
+    if (await isMissingOrEmpty(path.join(root, file))) {
+      findings.push({
+        rule: "review-file-missing-or-empty",
+        file,
+        message: `${file} is missing or empty. The review jobs of ci-workflows read it from standards main, so reviews stop in every repository whose docs/conventions/source-control.yaml sets standards_repository to melodic-software/standards. Fix: restore the file with its content. To move or retire it, first change its readers in ci-workflows (.github/actions/collect-review-standards and packages/automation-core/src/capabilities/policy-cascade), then this check. A placeholder text is not a fix.`,
       });
     }
   }
@@ -417,6 +436,7 @@ export async function checkTestWiring(root, { useGit = true } = {}) {
 export async function scanRepoContracts({ root, useGit = true }) {
   const groups = await Promise.all([
     checkMaintenanceWorkflowIssuePolicy(root),
+    checkFilesReviewsRead(root),
     checkStandardsIndexContract(root),
     checkAdrFormatContract(root),
     checkDependabotLockfileCoverage(root, { useGit }),

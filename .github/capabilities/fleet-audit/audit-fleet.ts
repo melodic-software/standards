@@ -42,7 +42,17 @@ export interface BatchAuditReport {
   results: RepoAuditResult[];
 }
 
-const AUDIT_CONFIG_FILES = [".github/zizmor.yaml", "components/zizmor/sweep.sh"] as const;
+const DEPENDABOT_ANALYZER = "components/dependabot-policy/dependabot-policy.mjs";
+const DEPENDABOT_COMMAND = `node ${DEPENDABOT_ANALYZER} --root <clone of the repository>`;
+const AUDIT_CONFIG_FILES = [
+  ".github/zizmor.yaml",
+  "components/zizmor/sweep.sh",
+  DEPENDABOT_ANALYZER,
+  "components/dependabot-policy/dependabot-policy.schema.json",
+  "components/dependabot-policy/policy.json",
+  "components/dependabot-policy/policy.schema.json",
+  "components/runner-policy/policy-input.mjs",
+] as const;
 const DEFAULT_CI_WORKFLOWS_DIR = ".work/ci-workflows";
 const MERGE_CONFIG_SCRIPT = ".github/actions/resolve-zizmor-config/merge-config.mjs";
 
@@ -57,6 +67,8 @@ type CheckOutcome = "pass" | "findings" | "error";
 
 const ZIZMOR_CHECK = "Audit with zizmor";
 const PINS_CHECK = "Check action pins";
+const DEPENDABOT_CHECK = "Check Dependabot policy";
+const ISSUE_CHECKS: readonly string[] = [ZIZMOR_CHECK, PINS_CHECK, DEPENDABOT_CHECK];
 const BASE_RULE_PATTERN = /^ {2}(?:unpinned-uses|dependabot-cooldown):/mu;
 const MAX_BATCHES_PER_VISIBILITY = 2;
 const TARGET_REPOS_PER_BATCH = 5;
@@ -227,9 +239,7 @@ export function buildFlaggedEntries(
   for (const batch of batchReports) {
     const url = jobUrlByBatchId.get(batch.batchId) || fallbackRunUrl;
     for (const result of batch.results) {
-      const issueChecks = result.failedChecks.filter(
-        (name) => name === ZIZMOR_CHECK || name === PINS_CHECK,
-      );
+      const issueChecks = result.failedChecks.filter((name) => ISSUE_CHECKS.includes(name));
       if (issueChecks.length === 0) continue;
       if (!result.installed) {
         uninstalled.push({ repository: result.repository, url });
@@ -495,7 +505,13 @@ function runZizmorOnTarget(
 ): CheckOutcome {
   const res = spawnSync(
     zizmorBin,
-    ["--config", configPath, "--format", "json-v1", "--persona", "regular", ...paths],
+    [
+      "--collect=all",
+      ...["--config", configPath],
+      ...["--format", "json-v1"],
+      ...["--persona", "regular"],
+      ...paths,
+    ],
     {
       encoding: "utf8",
       maxBuffer: 64 * 1024 * 1024,
@@ -556,6 +572,44 @@ function runPinSweepForDir(dir: string, zizmorBin: string): { rc: number; outcom
   return { rc, outcome: "error" };
 }
 
+function analyzeDependabot(root: string) {
+  const res = spawnSync(process.execPath, [DEPENDABOT_ANALYZER, "--root", root, "--json"], {
+    encoding: "utf8",
+  });
+  return { ...res, hasVerdict: (res.status === 0 || res.status === 1) && res.stdout !== "" };
+}
+
+function runDependabotPolicy(dir: string, isPrivate: boolean): CheckOutcome {
+  const res = analyzeDependabot(dir);
+  if (res.stderr && !isPrivate) process.stderr.write(res.stderr);
+  if (!res.hasVerdict && analyzeDependabot(process.cwd()).hasVerdict) {
+    process.stdout.write(
+      `::error::.github/dependabot.yml or .github/dependabot-policy.json: unreadable-settings: the Dependabot policy check cannot read the repository's settings. Fix: run \`${DEPENDABOT_COMMAND}\` in standards after \`npm run install:deps\`, then correct the file that its error names. Deleting .github/dependabot.yml is not a fix.\n`,
+    );
+    return "findings";
+  }
+  if (!res.hasVerdict) {
+    process.stdout.write(
+      `::error::the Dependabot policy check exited ${String(res.status)} without a verdict, also on standards itself. Fix: run \`${DEPENDABOT_COMMAND}\` in standards after \`npm run install:deps\`, then correct the analyzer or policy file that its error names. Leaving the repository out of the audit is not a fix.\n`,
+    );
+    return "error";
+  }
+  if (res.status === 0) return "pass";
+  const { findings } = JSON.parse(res.stdout) as {
+    findings: { file: string; rule: string; entry?: string; message: string }[];
+  };
+  for (const { file, rule, entry, message } of findings) {
+    const location = entry === undefined ? file : `${file}#${entry}`;
+    process.stdout.write(
+      isPrivate ? `::error::${file}: ${rule}\n` : `::error::${location}: ${rule}: ${message}\n`,
+    );
+  }
+  process.stdout.write(
+    `Fix: add or correct .github/dependabot.yml so that it meets components/dependabot-policy/README.md, then run \`${DEPENDABOT_COMMAND}\` in standards after \`npm run install:deps\`; it prints every finding in full. Deleting an updates entry, or adding an exception whose reason is not true, is not a fix.\n`,
+  );
+  return "findings";
+}
+
 function runBatch(): number {
   const batchId = process.env.BATCH_ID || "batch";
   const repos = JSON.parse(process.env.BATCH_REPOSITORIES || "[]") as RepoRecord[];
@@ -584,6 +638,7 @@ function runBatch(): number {
         record(ZIZMOR_CHECK, runZizmorOnTarget(zizmorBin, configPath, paths, zizmorToken));
       }
       record(PINS_CHECK, runPinSweepForDir(dir, zizmorBin).outcome);
+      record(DEPENDABOT_CHECK, runDependabotPolicy(dir, repo.private));
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       process.stdout.write(`::error::${repo.repository}: audit execution failed: ${message}\n`);

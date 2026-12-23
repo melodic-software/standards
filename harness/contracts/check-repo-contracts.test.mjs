@@ -11,6 +11,7 @@ import {
   checkAdrFormatContract,
   checkComponentStructureAndPins,
   checkDependabotLockfileCoverage,
+  checkFilesReviewsRead,
   checkMaintenanceWorkflowIssuePolicy,
   checkStandardsIndexContract,
   checkTestWiring,
@@ -89,6 +90,29 @@ test("maintenance workflow issue-filing policy allows the two audits and rejects
     assert.equal(findings.length, 1);
     assert.equal(findings[0].rule, "maintenance-no-issue-filing");
     assert.equal(findings[0].file, ".github/workflows/maintenance-audit-other.yml");
+  });
+});
+
+test("the files that every review reads from main must exist and hold text", async () => {
+  await withTempRepo(async (dir) => {
+    const criteria = path.join(dir, "REVIEW.md");
+    const defaults = path.join(dir, "standards/review/policy-defaults.md");
+    await mkdir(path.dirname(defaults), { recursive: true });
+    await writeFile(criteria, "# Review\n");
+    await writeFile(defaults, "# Defaults\n");
+    assert.deepEqual(await checkFilesReviewsRead(dir), []);
+
+    await writeFile(criteria, " \n");
+    await rm(defaults);
+    const findings = await checkFilesReviewsRead(dir);
+    assert.deepEqual(
+      findings.map(({ rule, file }) => [rule, file]),
+      [
+        ["review-file-missing-or-empty", "REVIEW.md"],
+        ["review-file-missing-or-empty", "standards/review/policy-defaults.md"],
+      ],
+    );
+    assert.match(findings[0].message, /ci-workflows read it .+Fix: .+is not a fix\.$/);
   });
 });
 

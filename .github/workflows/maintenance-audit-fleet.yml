@@ -107,6 +107,15 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
+          cache: npm
+          cache-dependency-path: |
+            components/dependabot-policy/package-lock.json
+            components/runner-policy/package-lock.json
+
+      - name: Install the Dependabot policy analyzer's dependencies
+        run: |
+          npm ci --prefix components/dependabot-policy --ignore-scripts --no-audit --no-fund
+          npm ci --prefix components/runner-policy --ignore-scripts --no-audit --no-fund
 
       - name: Mint a read-only App token for this batch
         id: app-token
