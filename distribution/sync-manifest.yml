@@ -35,7 +35,8 @@ components:
   go-analysis:
     files:
       .golangci.yml: .golangci.yml
-      components/go-analysis/golangci-complexity.yml: .github/standards/go-analysis/golangci-complexity.yml
+    previous-destinations:
+      - .github/standards/go-analysis/golangci-complexity.yml
   issue-body-contract-bugs:
     files:
       components/issue-body-contract/contract.json: plugins/bugs/reference/issue-body-contract.json
@@ -127,9 +128,9 @@ components:
       .gitattributes: .gitattributes
   ruff:
     files:
-      components/ruff/ruff-complexity.toml: .github/standards/ruff/ruff-complexity.toml
       ruff.toml: ruff.toml
     previous-destinations:
+      - .github/standards/ruff/ruff-complexity.toml
       - .lefthook/python.yml
   security-scan-caller:
     files:
@@ -433,7 +434,6 @@ targets:
         components/telemetry-schedule/on-telemetry-schedule-fleet.yml: .github/workflows/on-telemetry-schedule.yml
   melodic-software/knowledge-corpus:
     managed:
-      - biome
       - comment-policy
       - dependabot-automerge-fleet-caller
       - pr-check-contract-fleet-caller

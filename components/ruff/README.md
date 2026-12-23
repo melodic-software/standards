@@ -30,12 +30,12 @@ distributed.
 but does not select the two rules, so a plain `ruff check` ignores them. The
 shared static-analysis check in `ci-workflows` and the
 `standards-lint-python` hook select them; the hook reads whole staged files, so
-it also reports older findings. The `ruff` component also delivers
-[`ruff-complexity.toml`](ruff-complexity.toml), a preset that extends
-the synced root `ruff.toml` and selects both rules, to
-`.github/standards/ruff/ruff-complexity.toml`. Fix a `C901` finding by moving a
-cohesive step into its own function or returning early; fix `PLR0913` by grouping
-arguments that travel together into a typed dataclass or parameter object per
+it also reports older findings. The check looks for
+[`ruff-complexity.toml`](ruff-complexity.toml), a preset that selects both rules,
+in its own checkout of this repository, so the preset is not synced. Fix a `C901`
+finding by moving a cohesive step into its own function or returning early; fix
+`PLR0913` by grouping arguments that travel together into a typed dataclass or
+parameter object per
 [`standards/review/code-quality.md`](../../standards/review/code-quality.md#parameter-and-model-shape).
 Raising a limit or adding `# noqa` is not a fix.
 
