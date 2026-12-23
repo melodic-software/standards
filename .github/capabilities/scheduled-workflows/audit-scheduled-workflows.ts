@@ -187,7 +187,13 @@ function listPublicRepositories(gh: GhApi): string[] {
   ]) as Repository[][];
   return pages
     .flat()
-    .filter((repo) => repo.private === false && repo.visibility === "public" && !repo.archived)
+    .filter(
+      (repo) =>
+        typeof repo.private === "boolean" &&
+        !repo.private &&
+        repo.visibility === "public" &&
+        !repo.archived,
+    )
     .map((repo) => repo.name)
     .sort((left, right) => left.localeCompare(right));
 }
@@ -204,7 +210,8 @@ function readGitObject(gh: GhApi, repository: string, expression: string): GitOb
 }
 
 function parseSchedule(blob: Blob | null): ScheduleEntry[] {
-  if (typeof blob?.text !== "string" || blob.isTruncated !== false) {
+  const isWhole = typeof blob?.isTruncated === "boolean" && !blob.isTruncated;
+  if (typeof blob?.text !== "string" || !isWhole) {
     throw new Error("GitHub did not return the whole file");
   }
   const workflow = parseYaml(blob.text) as { on?: { schedule?: ScheduleEntry[] } } | null;
@@ -336,7 +343,7 @@ function syncIssue(gh: GhApi, rows: readonly string[], { repository, runUrl }: A
   ]) as { number: number; state: string; body: string | null; pull_request?: unknown }[][];
   const tracked = pages
     .flat()
-    .filter((issue) => !issue.pull_request && issue.body?.startsWith(MARKER) === true);
+    .filter((issue) => !issue.pull_request && issue.body?.startsWith(MARKER));
   const issue = tracked.find(({ state }) => state === "open") ?? tracked[0];
   if (rows.length === 0) {
     if (issue?.state !== "open") return;

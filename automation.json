@@ -38,9 +38,6 @@
         },
         "knip": {
           "mode": "auto"
-        },
-        "ast-grep": {
-          "mode": "auto"
         }
       }
     },
