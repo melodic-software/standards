@@ -1,3 +1,4 @@
+import time
 import unittest
 
 from test_comment_lint import GitDiff, flagged, lint
@@ -320,6 +321,38 @@ class CommentLeftWithoutWhatItPassedBy(GitDiff, unittest.TestCase):
         base = "x=1\n" + LINKED + "y=1\n"
         new = base.replace("# https://example.com/docs/idle\n", "")
         self.assertEqual(self.rewritten("a.sh", base, new, orphans=False), [])
+
+
+class LargeNewFile(unittest.TestCase):
+    def options(self, count):
+        return lint.LintOptions(hunks=[(0, [], 1, count)], orphans=True)
+
+    def test_whole_line_comments_are_judged_in_seconds(self):
+        count = 3000
+        text = "x=1\n# a note\n" * (count // 2)
+        start = time.process_time()
+        found = lint.findings(
+            "a.sh", text, [(1, count)], "necessary", self.options(count)
+        )
+        self.assertEqual(len(found), count // 2)
+        self.assertLess(time.process_time() - start, 20)
+
+    def test_trailing_comments_are_paired_in_linear_reads(self):
+        class Reads(list):
+            count = 0
+
+            def __getitem__(self, at):
+                Reads.count += 1
+                return super().__getitem__(at)
+
+        count = 2000
+        text = "x=1 # a note\n" * count
+        lexer = lint._CENSUS.lexer_for("a.sh", text)
+        options = self.options(count)
+        layout = lint._file_layout("a.sh", text, lexer, options)
+        diff = lint._base_diff(layout, text, lexer, options)
+        self.assertEqual(lint._same_trailing(Reads(layout.lines), diff), set())
+        self.assertLess(Reads.count, 10 * count)
 
 
 if __name__ == "__main__":
