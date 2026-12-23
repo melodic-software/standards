@@ -13,49 +13,25 @@ import {
 const PERMISSION_ACCESS_RANK = { none: 0, read: 1, write: 2 };
 
 export function permissionCapability(workflow, job, inherited = "may-write") {
-  const declaration = Object.hasOwn(job, "permissions")
-    ? job.permissions
-    : Object.hasOwn(workflow, "permissions")
-      ? workflow.permissions
-      : undefined;
-  if (declaration === undefined) {
+  if (effectivePermissions(workflow, job) === undefined) {
     return inherited;
   }
-  const requestsOnlyRead =
-    declaration === "read-all" ||
-    (isMapping(declaration) &&
-      Object.values(declaration).every((access) => access === "read" || access === "none"));
-  if (requestsOnlyRead || inherited === "read-only") {
-    return "read-only";
-  }
-  return "may-write";
+  return inherited === "read-only" || hasStaticallyReadOnlyPermissions(workflow, job)
+    ? "read-only"
+    : "may-write";
 }
 
-function canonicalExpectation(expected) {
-  return Array.isArray(expected)
-    ? `one of ${JSON.stringify(expected)}`
-    : `exactly ${JSON.stringify(expected)}`;
-}
-
-export function exactCanonicalMap(actual, required, optional, allowedNames, location) {
+export function exactCanonicalMap(actual, expected, location) {
   if (!isMapping(actual)) {
     return `${location} must be an explicit mapping`;
   }
-  const actualNames = Object.keys(actual);
-  const unexpected = actualNames.filter((name) => !allowedNames.has(name));
+  const unexpected = Object.keys(actual).filter((name) => !Object.hasOwn(expected, name));
   if (unexpected.length > 0) {
     return `${location} has unapproved properties: ${unexpected.join(", ")}`;
   }
-  for (const [name, expected] of Object.entries(required)) {
-    const allowed = Array.isArray(expected) ? expected : [expected];
-    if (!allowed.includes(actual[name])) {
-      return `${location}.${name} must be ${canonicalExpectation(expected)}`;
-    }
-  }
-  for (const [name, expected] of Object.entries(optional)) {
-    const allowed = Array.isArray(expected) ? expected : [expected];
-    if (Object.hasOwn(actual, name) && !allowed.includes(actual[name])) {
-      return `${location}.${name} must be ${canonicalExpectation(expected)}`;
+  for (const [name, value] of Object.entries(expected)) {
+    if (actual[name] !== value) {
+      return `${location}.${name} must be exactly ${JSON.stringify(value)}`;
     }
   }
   return undefined;
@@ -72,9 +48,7 @@ export function exactMapEntries(allowed, location) {
 }
 
 export function exactMapsError(actual, allowedMaps, location) {
-  const errors = allowedMaps.map((map) =>
-    exactCanonicalMap(actual, map, {}, new Set(Object.keys(map)), location),
-  );
+  const errors = allowedMaps.map((map) => exactCanonicalMap(actual, map, location));
   if (errors.includes(undefined)) {
     return undefined;
   }

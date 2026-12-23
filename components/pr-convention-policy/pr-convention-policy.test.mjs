@@ -11,6 +11,7 @@ import {
   ConfigurationError,
   parseArguments,
   parseUniqueJson,
+  stripRenderedHtmlComments,
   validateBody,
   validatePolicy,
   validatePullRequest,
@@ -148,6 +149,25 @@ No linked issue
 
 ${FULL_SECTIONS.replace("- standards#171", "- standards#173")}`;
   assert.deepEqual(rules(validateBody(body, POLICY)), []);
+});
+
+test("a code span closes only on an equal backtick run in the same paragraph", () => {
+  assert.equal(stripRenderedHtmlComments("a ``b ` c\nd`` e"), "a \n e");
+  assert.equal(stripRenderedHtmlComments("a `b `` c\nd"), "a `b `` c\nd");
+  assert.equal(stripRenderedHtmlComments("a `b\n\nc` d"), "a `b\n\nc` d");
+});
+
+test("a deeper heading stays inside a section and a peer or parent heading ends it", () => {
+  const withRelated = (related) => `Closes #173
+
+${FULL_SECTIONS.replace("- standards#171", related)}`;
+  assert.deepEqual(rules(validateBody(withRelated("### Detail"), POLICY)), []);
+  assert.deepEqual(rules(validateBody(withRelated("## Extra\ntext"), POLICY)), [
+    "body:section-empty",
+  ]);
+  assert.deepEqual(rules(validateBody(withRelated("# Extra\ntext"), POLICY)), [
+    "body:section-empty",
+  ]);
 });
 
 test("validatePullRequest aggregates title and body findings", () => {

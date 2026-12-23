@@ -674,6 +674,27 @@ test("a drifted quoted pin is still audited", async () => {
   assert.equal((await audit(root)).filter(({ rule }) => rule === "pin-provenance-drift").length, 1);
 });
 
+test("pin provenance drift reports the line of the uses entry for LF and CRLF files", async () => {
+  const source =
+    "jobs:\n  test:\n    runs-on: ubuntu-24.04\n    steps:\n" +
+    '      - run: |\n          echo one\n\n          echo two\n      - name: "folded\n          name"\n' +
+    "        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # 99ac2f8 2026-07-11\n";
+  const root = await repository({
+    visibility: "public",
+    selfHostedCi: false,
+    workflows: { "crlf.yml": source.replaceAll("\n", "\r\n"), "lf.yml": source },
+  });
+  assert.deepEqual(
+    (await audit(root))
+      .filter(({ rule }) => rule === "pin-provenance-drift")
+      .map(({ file, message }) => [file, message.split(":", 1)[0]]),
+    [
+      [".github/workflows/crlf.yml", "line 11"],
+      [".github/workflows/lf.yml", "line 11"],
+    ],
+  );
+});
+
 test("an example uses line inside a run block scalar is not audited", async () => {
   const root = await repository({
     visibility: "public",

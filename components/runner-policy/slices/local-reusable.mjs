@@ -6,7 +6,6 @@ import {
   governedRunnerInputNameForExpression,
   hostedMatrixStatus,
   reusableWorkflowContract,
-  reusableWorkflowStatus,
 } from "./external-reusable.mjs";
 
 export function parseLocalReusableWorkflowReference(value) {
@@ -52,6 +51,18 @@ export function isWorkflowCallExclusive(workflow) {
   );
 }
 
+function missingRequiredNames(declared, supplied) {
+  return Object.entries(declared)
+    .filter(
+      ([name, declaration]) =>
+        isMapping(declaration) &&
+        typeof declaration.required === "boolean" &&
+        declaration.required &&
+        !Object.hasOwn(supplied, name),
+    )
+    .map(([name]) => name);
+}
+
 function validateLocalCallMapping(job, calledWorkflow) {
   const declaration = workflowCallDeclaration(calledWorkflow);
   if (declaration === undefined) {
@@ -70,15 +81,7 @@ function validateLocalCallMapping(job, calledWorkflow) {
   if (extraInputs.length > 0) {
     return `the repository-local reusable workflow call has undeclared inputs: ${extraInputs.join(", ")}`;
   }
-  const missingInputs = Object.entries(declaredInputs)
-    .filter(
-      ([name, input]) =>
-        isMapping(input) &&
-        typeof input.required === "boolean" &&
-        input.required &&
-        !Object.hasOwn(inputs, name),
-    )
-    .map(([name]) => name);
+  const missingInputs = missingRequiredNames(declaredInputs, inputs);
   if (missingInputs.length > 0) {
     return `the repository-local reusable workflow call omits required inputs: ${missingInputs.join(", ")}`;
   }
@@ -98,15 +101,7 @@ function validateLocalCallMapping(job, calledWorkflow) {
   if (extraSecrets.length > 0) {
     return `the repository-local reusable workflow call has undeclared secrets: ${extraSecrets.join(", ")}`;
   }
-  const missingSecrets = Object.entries(declaredSecrets)
-    .filter(
-      ([name, secret]) =>
-        isMapping(secret) &&
-        typeof secret.required === "boolean" &&
-        secret.required &&
-        !Object.hasOwn(secrets, name),
-    )
-    .map(([name]) => name);
+  const missingSecrets = missingRequiredNames(declaredSecrets, secrets);
   if (missingSecrets.length > 0) {
     return `the repository-local reusable workflow call omits required secrets: ${missingSecrets.join(", ")}`;
   }
@@ -139,10 +134,7 @@ function workflowDeclaredRunnerInputs(workflow, policy) {
   if (!isMapping(inputs)) {
     return [];
   }
-  const candidates = [
-    policy.governedReusableRunnerInput.name,
-    ...GOVERNED_FORWARDED_RUNNER_INPUTS.keys(),
-  ];
+  const candidates = [policy.governedReusableRunnerInput.name, ...GOVERNED_FORWARDED_RUNNER_INPUTS];
   return candidates.filter((name) => Object.hasOwn(inputs, name));
 }
 
@@ -189,48 +181,41 @@ function localWorkflowRoutingMode(record, policy, workflowIndex, visited = new S
   return internalRouting ? "internal-routing" : "hosted";
 }
 
+function refusedLocalCall(reason) {
+  return { isLocal: true, approved: false, reason };
+}
+
 export function localReusableWorkflowStatus(callerFile, job, policy, workflowIndex) {
   const reference = parseLocalReusableWorkflowReference(job?.uses);
   if (!reference.attempted) {
     return { isLocal: false, approved: false };
   }
   if (!reference.file) {
-    return { isLocal: true, approved: false, reason: reference.reason };
+    return refusedLocalCall(reference.reason);
   }
   const record = workflowIndex.get(reference.file);
   if (!record) {
-    return {
-      isLocal: true,
-      approved: false,
-      reason: `repository-local reusable workflow ${reference.file} does not exist`,
-    };
+    return refusedLocalCall(`repository-local reusable workflow ${reference.file} does not exist`);
   }
   if (!record.workflow) {
-    return {
-      isLocal: true,
-      approved: false,
-      reason: `repository-local reusable workflow ${reference.file} is not a parsed regular workflow file`,
-    };
+    return refusedLocalCall(
+      `repository-local reusable workflow ${reference.file} is not a parsed regular workflow file`,
+    );
   }
   if (localCallReaches(reference.file, callerFile, workflowIndex)) {
-    return {
-      isLocal: true,
-      approved: false,
-      reason: `repository-local reusable workflow call creates a recursion cycle through ${reference.file}`,
-    };
+    return refusedLocalCall(
+      `repository-local reusable workflow call creates a recursion cycle through ${reference.file}`,
+    );
   }
   const mappingError = validateLocalCallMapping(job, record.workflow);
   if (mappingError) {
-    return { isLocal: true, approved: false, reason: mappingError };
+    return refusedLocalCall(mappingError);
   }
   const routing = localWorkflowRoutingMode(record, policy, workflowIndex);
   if (routing === "invalid-runner-input") {
-    return {
-      isLocal: true,
-      approved: false,
-      reason:
-        "repository-local runner-input workflows must use workflow_call exclusively and declare either the governed optional runner default or a required runner with no default",
-    };
+    return refusedLocalCall(
+      "repository-local runner-input workflows must use workflow_call exclusively and declare either the governed optional runner default or a required runner with no default",
+    );
   }
   return {
     isLocal: true,
@@ -348,61 +333,41 @@ export function secondaryRunnerTargetStatuses(job, workflow, policy, localCall, 
   return [evaluateResolvedRunnerInput(resolved, inputName, job, workflow, policy)];
 }
 
-function resolvePrimaryTargetValue(job, local, reusable, policy, inputs) {
-  if (local.approved) {
-    const [primaryInputName] = workflowDeclaredRunnerInputs(local.record.workflow, policy);
-    const inputName = primaryInputName ?? policy.governedReusableRunnerInput.name;
-    const resolved = resolveDeclaredInputTarget({
-      inputs,
-      declaredInputs: local.record.workflow.on?.workflow_call?.inputs,
-      inputName,
-    });
-    return {
-      isLocalInput: true,
-      inputName,
-      resolved,
-    };
+export function runnerTargetStatus(job, workflow, policy, localCall, reusable) {
+  const inputs = isMapping(job.with) ? job.with : {};
+  if (localCall.isLocal) {
+    if (!localCall.approved) {
+      return { approved: false, kind: "invalid", reason: localCall.reason };
+    }
+    if (localCall.routing === "hosted") {
+      return { approved: true, kind: "hosted-local-reusable" };
+    }
+    if (localCall.routing === "internal-routing") {
+      return { approved: true, kind: "transparent-local-reusable" };
+    }
+    const [inputName] = workflowDeclaredRunnerInputs(localCall.record.workflow, policy);
+    const declaredInputs = localCall.record.workflow.on.workflow_call.inputs;
+    const resolved = resolveDeclaredInputTarget({ inputs, declaredInputs, inputName });
+    return evaluateResolvedRunnerInput(resolved, inputName, job, workflow, policy);
   }
-  const value = reusable.approved
-    ? Object.hasOwn(inputs, reusable.contract.runnerInput)
-      ? inputs[reusable.contract.runnerInput]
-      : reusable.contract.runnerInputDefault
-    : job?.["runs-on"];
-  return { isLocalInput: false, value };
-}
-
-export function runnerTargetStatus(job, workflow, policy, file, workflowIndex) {
-  const local = localReusableWorkflowStatus(file, job, policy, workflowIndex);
-  if (local.isLocal && !local.approved) {
-    return { approved: false, kind: "invalid", reason: local.reason };
+  if (!reusable.isReusable) {
+    return evaluateRunnerTargetValue(job["runs-on"], job, workflow, policy, { allowMatrix: true });
   }
-  if (local.approved && local.routing === "hosted") {
-    return { approved: true, kind: "hosted-local-reusable" };
-  }
-  if (local.approved && local.routing === "internal-routing") {
-    return { approved: true, kind: "transparent-local-reusable" };
-  }
-  const reusable = reusableWorkflowStatus(job, policy, workflow);
-  if (!local.approved && reusable.isReusable && !reusable.approved) {
+  if (!reusable.approved) {
     return { approved: false, kind: "invalid", reason: reusable.reason };
   }
-  if (!local.approved && reusable.approved && reusable.contract.routing === "hosted-only") {
+  if (reusable.contract.routing === "hosted-only") {
     return { approved: true, kind: "hosted-reusable" };
   }
-  const inputs = isMapping(job.with) ? job.with : {};
-  const primary = resolvePrimaryTargetValue(job, local, reusable, policy, inputs);
-  if (primary.isLocalInput) {
-    return evaluateResolvedRunnerInput(primary.resolved, primary.inputName, job, workflow, policy);
-  }
-  return evaluateRunnerTargetValue(primary.value, job, workflow, policy, {
-    allowMatrix: !reusable.approved,
-  });
+  const { runnerInput: inputName, runnerInputDefault: defaultValue } = reusable.contract;
+  const resolved = resolveDeclaredInputTarget({ inputs, defaultValue, inputName });
+  return evaluateResolvedRunnerInput(resolved, inputName, job, workflow, policy);
 }
 
-export function rawRunnerStrings(job, includeReusableInputs) {
+export function rawRunnerStrings(job) {
   return stringsIn({
     matrix: job?.strategy?.matrix,
-    reusableInputs: includeReusableInputs ? job?.with : undefined,
+    reusableInputs: job?.with,
     runsOn: job?.["runs-on"],
   });
 }

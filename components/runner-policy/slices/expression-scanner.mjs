@@ -1,18 +1,13 @@
 import { stringsIn } from "./constants.mjs";
 
-function isExpressionWordCharacter(codeUnit) {
-  return (
-    (codeUnit >= 48 && codeUnit <= 57) ||
-    (codeUnit >= 65 && codeUnit <= 90) ||
-    codeUnit === 95 ||
-    (codeUnit >= 97 && codeUnit <= 122)
-  );
-}
-
 function isExpressionPropertyNameStart(codeUnit) {
   return (
     (codeUnit >= 65 && codeUnit <= 90) || codeUnit === 95 || (codeUnit >= 97 && codeUnit <= 122)
   );
+}
+
+function isExpressionWordCharacter(codeUnit) {
+  return (codeUnit >= 48 && codeUnit <= 57) || isExpressionPropertyNameStart(codeUnit);
 }
 
 function skipExpressionWhitespace(value, cursor, end) {
@@ -23,23 +18,10 @@ function skipExpressionWhitespace(value, cursor, end) {
 }
 
 function findExpressionEnd(value, cursor) {
-  let quote;
   while (cursor < value.length) {
     const character = value[cursor];
-    if (quote !== undefined) {
-      if (character === quote) {
-        if (value[cursor + 1] === quote) {
-          cursor += 2;
-          continue;
-        }
-        quote = undefined;
-      }
-      cursor += 1;
-      continue;
-    }
     if (character === "'" || character === '"') {
-      quote = character;
-      cursor += 1;
+      cursor = skipExpressionQuotedLiteral(value, cursor, value.length);
       continue;
     }
     if (character === "}" && value[cursor + 1] === "}") {
@@ -89,6 +71,15 @@ function staticExpressionIndex(value, cursor, end) {
   return undefined;
 }
 
+function contextNameEnd(value, cursor, end, name) {
+  const nameEnd = cursor + name.length;
+  return nameEnd <= end &&
+    value.startsWith(name, cursor) &&
+    (nameEnd === end || !isExpressionWordCharacter(value.charCodeAt(nameEnd)))
+    ? nameEnd
+    : undefined;
+}
+
 function expressionContainsCredentialReference(value, cursor, end) {
   let previousSignificant;
   while (cursor < end) {
@@ -103,29 +94,16 @@ function expressionContainsCredentialReference(value, cursor, end) {
       continue;
     }
 
-    const previousIsWord =
-      previousSignificant !== undefined &&
-      isExpressionWordCharacter(previousSignificant.charCodeAt(0));
-    const previousIsPropertyDereference = previousSignificant === ".";
-    const secretsEnd = cursor + "secrets".length;
-    if (
-      !previousIsWord &&
-      !previousIsPropertyDereference &&
-      secretsEnd <= end &&
-      value.startsWith("secrets", cursor) &&
-      (secretsEnd === end || !isExpressionWordCharacter(value.charCodeAt(secretsEnd)))
-    ) {
+    const startsName =
+      previousSignificant === undefined ||
+      (previousSignificant !== "." &&
+        !isExpressionWordCharacter(previousSignificant.charCodeAt(0)));
+    if (startsName && contextNameEnd(value, cursor, end, "secrets") !== undefined) {
       return true;
     }
 
-    const githubEnd = cursor + "github".length;
-    if (
-      !previousIsWord &&
-      !previousIsPropertyDereference &&
-      githubEnd <= end &&
-      value.startsWith("github", cursor) &&
-      (githubEnd === end || !isExpressionWordCharacter(value.charCodeAt(githubEnd)))
-    ) {
+    const githubEnd = startsName ? contextNameEnd(value, cursor, end, "github") : undefined;
+    if (githubEnd !== undefined) {
       let property = skipExpressionWhitespace(value, githubEnd, end);
       if (property < end && value[property] === ".") {
         property = skipExpressionWhitespace(value, property + 1, end);
@@ -139,7 +117,7 @@ function expressionContainsCredentialReference(value, cursor, end) {
         ) {
           property += 1;
         }
-        if (property === propertyStart || value.slice(propertyStart, property) === "token") {
+        if (value.slice(propertyStart, property) === "token") {
           return true;
         }
       } else if (property < end && value[property] === "[") {

@@ -17,6 +17,7 @@ import {
 } from "./local-reusable.mjs";
 import { permissionCapability } from "./maps-and-permissions.mjs";
 import {
+  governingHostedRequirement,
   privilegedHostedRequirement,
   structuralHostedRequirement,
 } from "./privileged-requirements.mjs";
@@ -82,7 +83,7 @@ export function auditWorkflowJob({
   const requiredCallInputs = config.requiredReusableCallInputs.get(key);
   const localCall = localReusableWorkflowStatus(file, job, policy, workflowIndex);
   const reusable = reusableWorkflowStatus(job, policy, workflow);
-  const target = runnerTargetStatus(job, workflow, policy, file, workflowIndex);
+  const target = runnerTargetStatus(job, workflow, policy, localCall, reusable);
   const secondaryTargets = secondaryRunnerTargetStatuses(
     job,
     workflow,
@@ -91,7 +92,7 @@ export function auditWorkflowJob({
     reusable,
   );
   const allTargets = [target, ...secondaryTargets];
-  const runnerStrings = rawRunnerStrings(job, true);
+  const runnerStrings = rawRunnerStrings(job);
   const routingEnabled = isMeteredVisibility(config.visibility) && config.selfHostedCi;
   const approvedManagedCallerTargets = new Set(
     routingEnabled
@@ -130,10 +131,7 @@ export function auditWorkflowJob({
       })
     : undefined;
   const structuralHosted = structuralHostedRequirement(job);
-  const hostedRequirement =
-    privilegedHosted?.reason === "publication"
-      ? (structuralHosted ?? privilegedHosted)
-      : (privilegedHosted ?? structuralHosted);
+  const hostedRequirement = governingHostedRequirement(privilegedHosted, structuralHosted);
   const hasLocallyRoutedTarget = allTargets.some((item) => locallyRoutedTarget(item));
   if (
     grant &&
@@ -192,7 +190,7 @@ export function auditWorkflowJob({
   }
 
   for (const runner of runnerStrings) {
-    if (routingEnabled && approvedManagedCallerTargets.has(runner)) {
+    if (approvedManagedCallerTargets.has(runner)) {
       continue;
     }
     if (rawManagedLabel(runner, policy)) {
@@ -283,7 +281,7 @@ export function auditWorkflowJob({
   }
 
   if (!routingEnabled) {
-    if (allTargets.some((item) => locallyRoutedTarget(item))) {
+    if (hasLocallyRoutedTarget) {
       findings.push(
         finding(
           config.visibility === "public"
@@ -325,10 +323,7 @@ export function auditWorkflowJob({
         { kind: "hosted-reusable" },
         policy,
       );
-      const requiredReason =
-        hostedCall?.reason === "publication"
-          ? (structuralHosted ?? hostedCall).reason
-          : (hostedCall ?? structuralHosted)?.reason;
+      const requiredReason = governingHostedRequirement(hostedCall, structuralHosted)?.reason;
       if (requiredReason && exception.reason !== requiredReason) {
         findings.push(
           finding(

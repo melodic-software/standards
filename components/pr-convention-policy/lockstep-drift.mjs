@@ -5,14 +5,7 @@ import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
-import { parseCompositeSections } from "./lockstep-behavior.mjs";
-import {
-  checkCopies,
-  checkFleet,
-  checkGeneratedTemplate,
-  checkPinnedComposite,
-  checkPinnedReusable,
-} from "./lockstep-checks.mjs";
+import { checkCopies, checkFleet, checkGeneratedTemplate } from "./lockstep-checks.mjs";
 import {
   COMPOSITE_DIRECTORY,
   CONSUMER_REPOSITORIES,
@@ -21,7 +14,6 @@ import {
   DriftError,
   FetchError,
   MODES,
-  REPORT_DIRECTORY,
   REUSABLE_PATH,
 } from "./lockstep-constants.mjs";
 import {
@@ -33,8 +25,16 @@ import {
   requirePinScanToken,
   resolveConsumerArtifact,
 } from "./lockstep-github.mjs";
-import { maskCode } from "./lockstep-markdown.mjs";
-import {
+import { parseUniqueJson } from "./pr-convention-policy.mjs";
+
+const MODULE_DIRECTORY = import.meta.dirname;
+const POLICY_PATH = path.join(MODULE_DIRECTORY, "policy.json");
+
+export { parseCompositeSections } from "./lockstep-behavior.mjs";
+export { checkPinnedComposite, checkPinnedReusable } from "./lockstep-checks.mjs";
+export { REPORT_DIRECTORY } from "./lockstep-constants.mjs";
+export { maskCode } from "./lockstep-markdown.mjs";
+export {
   assertCompositeIssueRefDefault,
   assertCompositeVerdictReads,
   detectArtifactPin,
@@ -52,42 +52,16 @@ import {
   parseValidatorPatterns,
   parseValidatorSections,
 } from "./lockstep-parsers.mjs";
-import { parseUniqueJson } from "./pr-convention-policy.mjs";
-
-const MODULE_DIRECTORY = import.meta.dirname;
-const POLICY_PATH = path.join(MODULE_DIRECTORY, "policy.json");
-
 export {
-  assertCompositeIssueRefDefault,
-  assertCompositeVerdictReads,
   COMPOSITE_DIRECTORY,
   CONSUMER_REPOSITORIES,
   COPY_SOURCES,
   checkCopies,
   checkFleet,
   checkGeneratedTemplate,
-  checkPinnedComposite,
-  checkPinnedReusable,
   DriftError,
-  detectArtifactPin,
   FetchError,
   MODES,
-  maskCode,
-  parseCallerPin,
-  parseCompositeNegation,
-  parseCompositeNonClosing,
-  parseCompositePatterns,
-  parseCompositeRequireScope,
-  parseCompositeSections,
-  parseCompositeTypes,
-  parseGatePatterns,
-  parseGateSections,
-  parseMarkdownHeadings,
-  parseValidatorNegation,
-  parseValidatorNonClosing,
-  parseValidatorPatterns,
-  parseValidatorSections,
-  REPORT_DIRECTORY,
   readGateComposite,
   requirePinScanToken,
   resolveConsumerArtifact,

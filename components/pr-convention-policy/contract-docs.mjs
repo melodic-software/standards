@@ -29,20 +29,18 @@ export function validateInputs(policy) {
       `policy.json body.sectionGuidance keys [${guidance.join(", ")}] must equal body.requiredSections [${body.requiredSections.join(", ")}] in order`,
     );
   }
-  if (body.optionalSections !== undefined || body.optionalSectionGuidance !== undefined) {
-    const optionalSections = body.optionalSections ?? [];
-    const optionalGuidance = Object.keys(body.optionalSectionGuidance ?? {});
-    if (JSON.stringify(optionalGuidance) !== JSON.stringify(optionalSections)) {
-      errors.push(
-        `policy.json body.optionalSectionGuidance keys [${optionalGuidance.join(", ")}] must equal body.optionalSections [${optionalSections.join(", ")}] in order`,
-      );
-    }
-    const overlap = optionalSections.filter((section) => body.requiredSections.includes(section));
-    if (overlap.length > 0) {
-      errors.push(
-        `policy.json body.optionalSections overlaps body.requiredSections: [${overlap.join(", ")}]`,
-      );
-    }
+  const optionalSections = body.optionalSections ?? [];
+  const optionalGuidance = Object.keys(body.optionalSectionGuidance ?? {});
+  if (JSON.stringify(optionalGuidance) !== JSON.stringify(optionalSections)) {
+    errors.push(
+      `policy.json body.optionalSectionGuidance keys [${optionalGuidance.join(", ")}] must equal body.optionalSections [${optionalSections.join(", ")}] in order`,
+    );
+  }
+  const overlap = optionalSections.filter((section) => body.requiredSections.includes(section));
+  if (overlap.length > 0) {
+    errors.push(
+      `policy.json body.optionalSections overlaps body.requiredSections: [${overlap.join(", ")}]`,
+    );
   }
   if (!body.noIssueMarkers.includes(NO_ISSUE_MARKER)) {
     errors.push(`policy.json body.noIssueMarkers no longer accepts "${NO_ISSUE_MARKER}"`);
@@ -175,7 +173,7 @@ of a failed check, but it is expected. Draft from the repository's PR template, 
 
 ## Issues
 
-Title an issue per [issue-tracker.md](https://github.com/melodic-software/standards/blob/main/standards/process/issue-tracker.md#issue-titles).
+Title an issue per [issue-tracker.md](${STANDARDS_BLOB}/standards/process/issue-tracker.md#issue-titles).
 Set the Issue Type at filing: \`gh issue create --type <Type>\`.
 
 | Kind | \`gh issue create\` | Issue form |
