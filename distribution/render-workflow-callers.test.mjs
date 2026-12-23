@@ -17,7 +17,7 @@ const FLEET_RUNNER = `\${{ vars.PRIVATE_CI_RUNNER || 'melodic-ubuntu-24.04-x64' 
 const FLEET_CONTROL_RUNNER = `\${{ vars.PRIVATE_CI_CONTROL_RUNNER || 'melodic-ubuntu-24.04-x64' }}`;
 const FLEET_REVIEW_RUNNER = `\${{ vars.PRIVATE_CI_REVIEW_RUNNER || 'melodic-review-ubuntu-24.04-x64' }}`;
 
-test("eight parameterized templates cover all twenty-six caller files", () => {
+test("nine parameterized templates cover all twenty-seven caller files", () => {
   const templates = new Set(CALLER_SPECS.map((spec) => spec.template));
   assert.deepEqual(
     [...templates].sort((a, b) => a.localeCompare(b)),
@@ -28,11 +28,12 @@ test("eight parameterized templates cover all twenty-six caller files", () => {
       "pr-review",
       "pr-unblock",
       "red-main-recovery",
+      "security-scan",
       "silent-revert-canary",
       "telemetry-schedule",
     ],
   );
-  assert.equal(CALLER_SPECS.length, 26);
+  assert.equal(CALLER_SPECS.length, 27);
   assert.equal(DEFAULT_CI_WORKFLOWS_REF, "main");
   assert.equal(CANARY_CI_WORKFLOWS_REF, "main");
 });
@@ -68,6 +69,20 @@ test("codeql-scan caller is generic, config-driven, least-privilege, and matches
     "utf8",
   );
   assert.equal(standardsLocal, outputs["components/codeql-scan/maintenance-scan-codeql.yml"]);
+});
+
+test("the security-scan caller scans weekly with read-only access on the private runner", () => {
+  const rendered =
+    renderAllCallers()["components/security-scan/maintenance-scan-secrets-and-code-fleet.yml"];
+  assert.match(rendered, /^ {4}- cron: "\d+ \d+ \* \* 0"$/mu);
+  assert.match(rendered, /^permissions: \{\}$/mu);
+  assert.match(rendered, /^ {4}permissions:\n {6}contents: read\n {4}uses: /mu);
+  assert.ok(
+    rendered.includes(
+      "    uses: melodic-software/ci-workflows/.github/workflows/maintenance-scan-secrets-and-code.yml@main\n",
+    ),
+  );
+  assert.ok(rendered.includes(`      runner: ${FLEET_RUNNER}\n`));
 });
 
 test("dependabot-automerge callers guard on dependabot[bot] and route hosted callers to ubuntu-slim", () => {
@@ -470,7 +485,7 @@ test("every fleet caller reaches the fleet only through an approved runner expre
     }
     fleetCallers += targets.length > 0 ? 1 : 0;
   }
-  assert.equal(fleetCallers, 8);
+  assert.equal(fleetCallers, 9);
 });
 
 test("diffCallers reports edited and missing caller files", async () => {

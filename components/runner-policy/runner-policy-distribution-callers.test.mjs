@@ -395,6 +395,26 @@ test("the generic codeql-scan caller audits clean on every public target, matche
   );
 });
 
+test("the security-scan caller goes to every private target and audits clean there", async () => {
+  const { component, source, body, manifest } = await syncedWorkflowCaller("security-scan-caller");
+  const targets = Object.entries(manifest.targets);
+  const privateTargets = targets.map(([target]) => target).filter((name) => !isPublicTarget(name));
+  assert.deepEqual(
+    targets
+      .filter(([, definition]) => (definition.managed ?? []).includes(component))
+      .map(([target]) => target),
+    privateTargets,
+  );
+  for (const target of privateTargets) {
+    const root = await consumerCarrying({ body, visibility: "private", selfHostedCi: true });
+    assert.deepEqual(
+      await auditRepository({ root, githubRepository: target }),
+      [],
+      `${source} does not audit clean on ${target}`,
+    );
+  }
+});
+
 test("the hosted pr-check-contract callers audit clean on every public target, match standards' local canary copy, and are rejected on private repos", async () => {
   for (const [componentName, expectedCount] of [
     ["pr-check-contract-caller", 5],
