@@ -43,7 +43,7 @@ Neither ignored caller lets code from outside the repository run:
 | Workflow | What stops outside code |
 | --- | --- |
 | [`on-pull-request-unblock.yml`](../pr-unblock/README.md#contract) | The caller skips a run that carries no pull request, as a fork's does. The called [`unblock-pull-request.yml`](https://github.com/melodic-software/ci-workflows/blob/main/.github/workflows/unblock-pull-request.yml) starts on the default branch and [refuses a cross-repository pull request](https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/run-automation-core/commands/unblock.ts) before any job checks out its head. |
-| [`on-red-main-recovery.yml`](../red-main-recovery/README.md#contract) | The caller accepts only a `push` run on `main`, which a pull request cannot start. The called [`recover-red-main.yml`](https://github.com/melodic-software/ci-workflows/blob/main/.github/workflows/recover-red-main.yml) checks out only the default branch. |
+| [`on-red-main-recovery.yml`](../red-main-recovery/README.md#contract) | The caller accepts only a `push` or `schedule` run on `main`, which a pull request cannot start. The called [`recover-red-main.yml`](https://github.com/melodic-software/ci-workflows/blob/main/.github/workflows/recover-red-main.yml) checks out only the default branch. |
 
 `unblock-pull-request.yml` does check out the head of a same-repository pull
 request, whose author can already push here, and an agent may run commands on it.
