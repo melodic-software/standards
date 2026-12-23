@@ -11,10 +11,12 @@ import { parseDocument } from "yaml";
 
 import {
   ConfigurationError,
+  isMapping,
   parseUniqueJson,
   readOptionalJson,
   validateAgainstSchema,
 } from "../runner-policy/policy-input.mjs";
+import { YAML_PARSE_OPTIONS } from "../runner-policy/slices/constants.mjs";
 
 export { ConfigurationError, parseUniqueJson };
 
@@ -50,10 +52,6 @@ const ACCEPTED_CONTRACT_ONLY_CANCELS = new Set(
 
 const FALLBACK_TERMS = ["github.ref", "github.run_id"];
 
-function literalPattern(text) {
-  return text.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`);
-}
-
 // GitHub cancels a pending run in the same group even with `cancel-in-progress: false`, hence the branched group:
 // https://docs.github.com/en/actions/writing-workflows/workflow-syntax-for-github-actions#concurrency
 const BRANCHED_GROUP_PATTERNS_BY_FALLBACK = new Map(
@@ -62,9 +60,9 @@ const BRANCHED_GROUP_PATTERNS_BY_FALLBACK = new Map(
     CONTRACT_ONLY_PREDICATES.map(
       (predicate) =>
         new RegExp(
-          `^\\$\\{\\{\\s*\\(${literalPattern(predicate)}\\)` +
-            `\\s+&&\\s+${literalPattern("format('ci-contract-{0}-{1}', github.event.pull_request.number, github.run_id)")}` +
-            `\\s+\\|\\|\\s+${literalPattern(`format('{0}-{1}', github.workflow, github.event.pull_request.number || ${term})`)}` +
+          `^\\$\\{\\{\\s*\\(${RegExp.escape(predicate)}\\)` +
+            `\\s+&&\\s+${RegExp.escape("format('ci-contract-{0}-{1}', github.event.pull_request.number, github.run_id)")}` +
+            `\\s+\\|\\|\\s+${RegExp.escape(`format('{0}-{1}', github.workflow, github.event.pull_request.number || ${term})`)}` +
             `\\s*\\}\\}$`,
           "u",
         ),
@@ -104,18 +102,12 @@ export function hasBlockingFindings(findings) {
 }
 
 function parseWorkflow(source) {
-  const document = parseDocument(source, {
-    maxAliasCount: 0,
-    merge: false,
-    prettyErrors: true,
-    strict: true,
-    uniqueKeys: true,
-  });
+  const document = parseDocument(source, YAML_PARSE_OPTIONS);
   if (document.errors.length > 0) {
     throw new Error(document.errors.map((error) => error.message).join("; "));
   }
   const workflow = document.toJS({ maxAliasCount: 0 });
-  if (workflow === null || typeof workflow !== "object" || Array.isArray(workflow)) {
+  if (!isMapping(workflow)) {
     throw new Error("workflow must be a mapping");
   }
   return workflow;
@@ -128,7 +120,7 @@ function triggerNames(on) {
   if (Array.isArray(on)) {
     return new Set(on.filter((event) => typeof event === "string"));
   }
-  if (on !== null && typeof on === "object") {
+  if (isMapping(on)) {
     return new Set(Object.keys(on));
   }
   return new Set();
@@ -153,7 +145,7 @@ function topLevelConcurrency(workflow) {
       keys: [],
     };
   }
-  if (concurrency !== null && typeof concurrency === "object" && !Array.isArray(concurrency)) {
+  if (isMapping(concurrency)) {
     return {
       present: true,
       malformed: false,
@@ -320,18 +312,17 @@ export async function auditRepository({
     }
     if (Object.hasOwn(exceptions, record.file)) {
       consumedExceptions.add(record.file);
-      if (topLevelConcurrency(record.workflow).present) {
-        findings.push(
-          finding(
-            "exception-inventory-drift",
-            record.file,
-            "declares a concurrency-policy exception but carries a top-level concurrency " +
-              "block; remove the exception or the block",
-          ),
-        );
-        findings.push(...concurrencyFindings(record.file, record.workflow));
+      if (!topLevelConcurrency(record.workflow).present) {
+        continue;
       }
-      continue;
+      findings.push(
+        finding(
+          "exception-inventory-drift",
+          record.file,
+          "declares a concurrency-policy exception but carries a top-level concurrency " +
+            "block; remove the exception or the block",
+        ),
+      );
     }
     findings.push(...concurrencyFindings(record.file, record.workflow));
   }
@@ -361,16 +352,8 @@ export async function auditRepository({
     }
   }
 
-  const uniqueFindings = new Map();
-  for (const item of findings) {
-    const key = [item.file, item.rule, item.message].join("\0");
-    if (!uniqueFindings.has(key)) {
-      uniqueFindings.set(key, item);
-    }
-  }
-  return [...uniqueFindings]
-    .sort(([left], [right]) => left.localeCompare(right))
-    .map(([, item]) => item);
+  const sortKey = (item) => [item.file, item.rule, item.message].join("\0");
+  return findings.sort((left, right) => sortKey(left).localeCompare(sortKey(right)));
 }
 
 export function parseArguments(argv) {

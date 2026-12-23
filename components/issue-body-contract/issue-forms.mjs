@@ -2,11 +2,11 @@
 
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { pathToFileURL } from "node:url";
 
 import { stringify } from "yaml";
 
-const HERE = path.dirname(fileURLToPath(import.meta.url));
+const HERE = import.meta.dirname;
 export const CONTRACT_PATH = path.join(HERE, "contract.json");
 export const FORMS_DIR = path.join(HERE, "forms");
 const KINDS = new Set(["textarea", "input", "dropdown"]);
@@ -124,8 +124,8 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     for (const error of errors) say(process.stderr, `contract.json: ${error}`);
     process.exit(1);
   }
-  const forms = renderAll(contract);
   if (mode === "write") {
+    const forms = renderAll(contract);
     for (const [name, text] of Object.entries(forms)) {
       await writeFile(path.join(FORMS_DIR, name), text);
     }

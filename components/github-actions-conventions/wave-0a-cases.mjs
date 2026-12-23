@@ -378,6 +378,45 @@ jobs:
   ]);
 });
 
+test("yaml-platform-boundary names the platform directory whose nested files mix extensions", async () => {
+  const root = await makeTempRepo({
+    ".github/ISSUE_TEMPLATE/bug.yml": "name: Bug\n",
+    ".github/ISSUE_TEMPLATE/nested/extra.yaml": "key: value\n",
+    ".github/workflows/nested/helper.yaml": "key: value\n",
+    ".github/workflows/on-pull-request.yml": `name: On Pull Request
+on: pull_request
+permissions: {}
+jobs:
+  run-checks:
+    name: Run Checks
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Run it
+        run: "true"
+`,
+    ".github/actions/run-checks/nested/config.yaml": "key: value\n",
+    "docs/conventions/policy.yaml": "key: value\n",
+  });
+  const findings = await lintRepository({ root, vocabulary, mode: "enforcing" });
+  assert.deepEqual(
+    findings.map(({ rule, file, line, message }) => ({ rule, file, line, message })),
+    [
+      {
+        rule: "yaml-platform-boundary",
+        file: ".github/ISSUE_TEMPLATE/nested/extra.yaml",
+        line: 1,
+        message: "context `.github/ISSUE_TEMPLATE` mixes `.yml` and `.yaml` extensions",
+      },
+      {
+        rule: "yaml-platform-boundary",
+        file: ".github/workflows/nested/helper.yaml",
+        line: 1,
+        message: "context `.github/workflows` mixes `.yml` and `.yaml` extensions",
+      },
+    ],
+  );
+});
+
 test("vocabulary.json scrubs legacy dossier and post-merge sweep phrasing on capabilities", () => {
   const byName = new Map(vocabulary.capabilities.map((entry) => [entry.name, entry]));
   for (const name of ["explore", "research", "tidy-code", "run-mutation-tests"]) {
@@ -492,6 +531,50 @@ ${ifBlock}    runs-on: ubuntu-24.04
       ifBlock || "<missing if>",
     );
   }
+});
+
+test("ci-status aggregation reads references around quoted literals and inside parallel steps", async () => {
+  const makeGate = (needs, steps) => `name: PR Require Checks
+on: pull_request
+permissions: {}
+jobs:
+  check-lint:
+    name: Check Lint
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Run lint
+        run: "true"
+  ci-status:
+    name: CI Status
+    if: always()
+    runs-on: ubuntu-24.04
+${needs}    steps:
+${steps}`;
+  const rules = async (needs, steps) => {
+    const root = await makeTempRepo({
+      ".github/workflows/pr-require-checks.yml": makeGate(needs, steps),
+    });
+    const findings = await lintRepository({ root, vocabulary, mode: "enforcing" });
+    return findings.map((item) => item.rule);
+  };
+  const needs = "    needs: check-lint\n";
+  const step = (expression) =>
+    `      - name: Report results\n        run: echo "\${{ ${expression} }}"\n`;
+
+  assert.deepEqual(await rules(needs, step("format('it''s {0}', needs['check-lint'].result)")), []);
+  assert.deepEqual(
+    await rules(
+      needs,
+      `      - parallel:\n          - name: Report results\n            run: echo "\${{ needs['check-lint'].result }}"\n`,
+    ),
+    [],
+  );
+  assert.deepEqual(await rules(needs, step("'it''s needs.check-lint.result'")), [
+    "gate-ci-status-aggregation",
+  ]);
+  assert.deepEqual(await rules("    needs: {}\n", step("toJSON(needs)")), [
+    "gate-ci-status-needs-invalid",
+  ]);
 });
 
 test("maintenance vocabulary accepts discover-gh-extensions, run-mutation-dotnet, and sync-config-resolver", async () => {
