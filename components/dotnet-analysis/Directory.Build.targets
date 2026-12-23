@@ -9,15 +9,7 @@
 
   <ItemGroup Condition="'$(MSBuildProjectExtension)' != '.dcproj' AND '$(EnableStandardsAnalyzers)' != 'false' AND '$(ManagePackageVersionsCentrally)' == 'true'">
     <PackageReference Remove="SonarAnalyzer.CSharp;Microsoft.CodeAnalysis.BannedApiAnalyzers;Microsoft.VisualStudio.Threading.Analyzers" />
-    <PackageReference Include="SonarAnalyzer.CSharp">
-      <PrivateAssets>all</PrivateAssets>
-      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-    </PackageReference>
-    <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers">
-      <PrivateAssets>all</PrivateAssets>
-      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-    </PackageReference>
-    <PackageReference Include="Microsoft.VisualStudio.Threading.Analyzers">
+    <PackageReference Include="SonarAnalyzer.CSharp;Microsoft.CodeAnalysis.BannedApiAnalyzers;Microsoft.VisualStudio.Threading.Analyzers">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
