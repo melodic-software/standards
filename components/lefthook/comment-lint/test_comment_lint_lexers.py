@@ -559,7 +559,7 @@ class ShellTruncationSweep(unittest.TestCase):
     """Cut every shell text at every offset: the scan always finishes, and a comment added after the cut is found."""
 
     def test_every_prefix_scans_and_a_comment_after_it_is_found(self):
-        from pygments.lexers import get_lexer_by_name
+        from pygments.lexers import get_lexer_by_name  # type: ignore
 
         lexer = get_lexer_by_name("bash", stripnl=False)
         cuts = 0

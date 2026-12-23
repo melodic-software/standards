@@ -186,7 +186,7 @@ _CENSUS = _census()
 
 
 def _is_comment(tok) -> bool:
-    from pygments.token import Comment
+    from pygments.token import Comment  # type: ignore
 
     return (
         _CENSUS.is_comment_token(tok)
@@ -209,7 +209,7 @@ class _Line:
 
 
 def _layout(tokens, count: int) -> list[_Line]:
-    from pygments.token import Comment, String
+    from pygments.token import Comment, String  # type: ignore
 
     lines = [_Line() for _ in range(count + 2)]
     line = 1

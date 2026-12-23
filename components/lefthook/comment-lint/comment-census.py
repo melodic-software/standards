@@ -202,7 +202,7 @@ def is_comment_token(tok) -> bool:
     String.Single tokens are data. rank-comment-targets.comment_line_numbers
     uses this same predicate so drift extraction cannot drift from the census.
     """
-    from pygments.token import Comment, String
+    from pygments.token import Comment, String  # type: ignore
 
     if tok in Comment and tok not in (Comment.Hashbang, Comment.Preproc):
         return True
@@ -221,7 +221,7 @@ def tokens(text: str, lexer) -> list:
     """
     if not lexer.options.get("template"):
         return _lexed(text, lexer)
-    from pygments.token import Comment
+    from pygments.token import Comment  # type: ignore
 
     out, at, blank = [], 0, blank_actions(text)
     for start, line in shebang_lines(text, True):
@@ -234,7 +234,7 @@ def tokens(text: str, lexer) -> list:
 def _lexed(text: str, lexer, ensurenl: bool = True) -> list:
     if lexer.name == "Bash":
         return _ShellComments(text).tokens()
-    from pygments import lex
+    from pygments import lex  # type: ignore
 
     base = type(lexer)
     corrected = _corrected(base)
@@ -245,8 +245,7 @@ def _lexed(text: str, lexer, ensurenl: bool = True) -> list:
 
 @functools.cache
 def _corrected(base: type) -> type:
-    from pygments.lexers.dotnet import CSharpLexer
-    from pygments.lexers.javascript import JavascriptLexer
+    from pygments.lexers import CSharpLexer, JavascriptLexer  # type: ignore
 
     if issubclass(base, JavascriptLexer):
         return _regex_after_arrow(base)
@@ -256,19 +255,18 @@ def _corrected(base: type) -> type:
 
 
 def _regex_after_arrow(base: type) -> type:
-    from pygments.lexer import inherit
-    from pygments.token import Punctuation
+    from pygments import lexer, token  # type: ignore
 
-    after_arrow = (r"=>", Punctuation, "slashstartsregex")
-    return type(base.__name__, (base,), {"tokens": {"root": [after_arrow, inherit]}})
+    after_arrow = (r"=>", token.Punctuation, "slashstartsregex")
+    root = [after_arrow, lexer.inherit]
+    return type(base.__name__, (base,), {"tokens": {"root": root}})
 
 
 def _collections_and_raw_strings(base) -> type:
-    from pygments.lexer import bygroups
-    from pygments.token import Punctuation, String, Whitespace
+    from pygments import lexer, token  # type: ignore
 
-    raw_string = (r'\$*("{3,})[\s\S]*?\1', String)
-    bracket = (r"^(\s*)(\[)", bygroups(Whitespace, Punctuation))
+    raw_string = (r'\$*("{3,})[\s\S]*?\1', token.String)
+    bracket = (r"^(\s*)(\[)", lexer.bygroups(token.Whitespace, token.Punctuation))
     levels = {
         level: {**states, "root": [raw_string, bracket, *states["root"]]}
         for level, states in base.tokens.items()
@@ -418,11 +416,8 @@ def lexer_for(name: str, text: str):
     aside), or it has no dot and its first shebang_lines entry is a code-shebang.ere line;
     otherwise None. A modify_ template is a script, read by its shebang alone; a symlink_
     template holds a link target and gets None."""
-    from pygments.lexers import (
-        get_lexer_by_name,
-        get_lexer_for_filename,
-    )
-    from pygments.util import ClassNotFound
+    from pygments.lexers import get_lexer_by_name, get_lexer_for_filename  # type: ignore
+    from pygments.util import ClassNotFound  # type: ignore
 
     base = name.replace("\\", "/").rsplit("/", 1)[-1]
     template = base.lower().endswith(TEMPLATE_SUFFIX)
