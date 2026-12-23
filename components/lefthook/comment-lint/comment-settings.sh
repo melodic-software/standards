@@ -14,7 +14,7 @@ ORG_FILE=comment-policy.org.yaml
 SHIPPED_ORG="melodic-software/standards:components/comment-policy/$ORG_FILE"
 SHIPPED_ORG_PATH="${HERE%/*/*}/comment-policy/$ORG_FILE"
 OPT_IN_FILE=source-control.yaml
-OPT_IN_RE="^standards_repository:[[:space:]]*[\"']?melodic-software/standards[\"']?([[:space:]]+#.*|[[:space:]]*)\$"
+OPT_IN_RE="^("$'\xef\xbb\xbf'")?[\"']?standards_repository[\"']?[[:space:]]*:[[:space:]]*[\"']?melodic-software/standards[\"']?([[:space:]]+#.*|[[:space:]]*)\$"
 POLICY_FILE=comment-policy.yaml
 POLICY_PERSONAL_FILE=comment-policy.local.yaml
 TEAM_FILE=code-tidying.yaml
@@ -76,7 +76,7 @@ and, before a key's line, one line per layer that holds an invalid value:
 A layer that does not apply (no git working tree, a root that is $HOME or an
 ancestor of it, a broken pointer) prints every key as unset with that reason. The
 caller resolves userConfig and the defaults. Exit 2 on a usage error, 3 when the
-shipped baseline applies and is missing, unreadable or does not parse.
+shipped baseline applies and gives no valid comment_lint and comment_posture.
 EOF
 }
 
@@ -224,17 +224,6 @@ load() {
   fi
 }
 
-OPT_IN="$conventions/$OPT_IN_FILE"
-if [[ ! -f "$root/$ORG" && -f "$root/$OPT_IN" ]] && grep -qiE "$OPT_IN_RE" "$root/$OPT_IN"; then
-  ORG="$SHIPPED_ORG"
-  load "$ORG"
-  if [[ "${FILE_STATE[slot]}" != parsed ]]; then
-    printf 'comment-settings: %s is missing, unreadable or does not parse, and %s takes the comment policy from it, so no setting was read. Fix: restore components/comment-policy from melodic-software/standards beside the components/lefthook that holds this script. Not a fix: removing standards_repository, or adding a local %s.\n' \
-      "$SHIPPED_ORG_PATH" "$OPT_IN" "$ORG_FILE" >&2
-    exit 3
-  fi
-fi
-
 key_count() {
   local all="${FILE_ROOT_KEY_LINES[$1]}" rest
   rest="${all//"<$2>"/}"
@@ -289,27 +278,6 @@ list_items() {
   done
 }
 
-if [[ -n "$list_key" ]]; then
-  list_items "$list_key" ""
-  exit 0
-fi
-
-warn_moved() {
-  local key keys="" dead=""
-  for key in $POLICY_KEYS; do
-    sets_key "$1" "$key" || continue
-    if [[ "$1" == "$PERSONAL" && "$TEAM_ONLY_KEYS$LIST_KEYS" == *" $key "* ]]; then
-      dead+="${dead:+, }$key"
-    else
-      keys+="${keys:+, }$key"
-    fi
-  done
-  [[ -z "$keys" ]] || printf 'comment-settings: %s sets %s; move them to %s\n' "$1" "$keys" "$2" >&2
-  [[ -z "$dead" ]] || printf 'comment-settings: %s sets %s, read from the team layer only; delete them\n' "$1" "$dead" >&2
-}
-warn_moved "$TEAM" "$POLICY"
-warn_moved "$PERSONAL" "$POLICY_PERSONAL"
-
 read_layer() {
   local records value
   val=""
@@ -337,6 +305,40 @@ read_layer() {
     bad="$value"
   fi
 }
+
+OPT_IN="$conventions/$OPT_IN_FILE"
+if [[ ! -f "$root/$ORG" && -f "$root/$OPT_IN" ]] && LC_ALL=C grep -qiE "$OPT_IN_RE" "$root/$OPT_IN"; then
+  ORG="$SHIPPED_ORG"
+  for key in $TIGHTEN_KEYS; do
+    read_layer "$ORG" "$key"
+    if [[ -z "$val" ]]; then
+      printf 'comment-settings: %s is missing, unreadable, does not parse or sets no valid %s, and %s takes the comment policy from it, so no setting was read. Fix: restore components/comment-policy from melodic-software/standards beside the components/lefthook that holds this script. Not a fix: removing standards_repository, or adding a local %s.\n' \
+        "$SHIPPED_ORG_PATH" "$key" "$OPT_IN" "$ORG_FILE" >&2
+      exit 3
+    fi
+  done
+fi
+
+if [[ -n "$list_key" ]]; then
+  list_items "$list_key" ""
+  exit 0
+fi
+
+warn_moved() {
+  local key keys="" dead=""
+  for key in $POLICY_KEYS; do
+    sets_key "$1" "$key" || continue
+    if [[ "$1" == "$PERSONAL" && "$TEAM_ONLY_KEYS$LIST_KEYS" == *" $key "* ]]; then
+      dead+="${dead:+, }$key"
+    else
+      keys+="${keys:+, }$key"
+    fi
+  done
+  [[ -z "$keys" ]] || printf 'comment-settings: %s sets %s; move them to %s\n' "$1" "$keys" "$2" >&2
+  [[ -z "$dead" ]] || printf 'comment-settings: %s sets %s, read from the team layer only; delete them\n' "$1" "$dead" >&2
+}
+warn_moved "$TEAM" "$POLICY"
+warn_moved "$PERSONAL" "$POLICY_PERSONAL"
 
 rank() {
   case "$1" in

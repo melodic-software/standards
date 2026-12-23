@@ -349,10 +349,13 @@ check '--lint outside a git working tree prints the unset key lines and no list 
 
 SHIPPED=melodic-software/standards:components/comment-policy/comment-policy.org.yaml
 OPT_IN=docs/conventions/source-control.yaml
-for value in melodic-software/standards '"Melodic-Software/Standards" # the org' "'melodic-software/standards'" $'melodic-software/standards\r'; do
+for line in 'standards_repository: melodic-software/standards' $'standards_repository: melodic-software/standards\r' \
+  'standards_repository: "Melodic-Software/Standards" # the org' "standards_repository: 'melodic-software/standards'" \
+  'standards_repository : melodic-software/standards' '"standards_repository": melodic-software/standards' \
+  $'\xef\xbb\xbfstandards_repository: melodic-software/standards'; do
   repo="$(repo_with - -)"
-  printf 'babysit_loop_tier: worker\nstandards_repository: %s\n' "$value" >"$repo/$OPT_IN"
-  check "standards_repository: ${value%$'\r'} without an org file reads the shipped baseline, named as the source" \
+  printf '%s\nbabysit_loop_tier: worker\n' "$line" >"$repo/$OPT_IN"
+  check "$(printf %q "$line") without an org file reads the shipped baseline, named as the source" \
     "comment_posture${TAB}necessary${TAB}$SHIPPED"$'\n'"comment_lint${TAB}block${TAB}$SHIPPED" \
     "$(bash "$SUT" "$repo" | grep -E '^comment_(posture|lint)'"$TAB")"
 done
@@ -393,14 +396,18 @@ read_broken() {
   check "an opted-in repository exits 3 and names the file: $label" '3|1|1' \
     "$rc|$(wc -l <<<"$out" | tr -d ' ')|$(grep -cF "$broken" <<<"$out")"
 }
-for state in missing unparsable; do
-  if [[ "$state" == unparsable ]]; then
-    mkdir -p "${broken%/*}"
-    printf 'comment_lint: block\ncomment_lint: block\n' >"$broken"
-  fi
-  read_broken "a $state baseline, key lines" "$repo"
-  read_broken "a $state baseline, --lint" --lint "$repo"
-  read_broken "a $state baseline, --list" --list comment_lint_allow "$repo"
+mkdir -p "${broken%/*}"
+for state in missing unparsable empty 'without a posture' 'with an invalid level'; do
+  case "$state" in
+    unparsable) printf 'comment_lint: block\ncomment_lint: block\n' >"$broken" ;;
+    empty) : >"$broken" ;;
+    'without a posture') printf 'comment_lint: block\n' >"$broken" ;;
+    'with an invalid level') printf 'comment_posture: necessary\ncomment_lint: strict\n' >"$broken" ;;
+    *) ;;
+  esac
+  read_broken "baseline $state, key lines" "$repo"
+  read_broken "baseline $state, --lint" --lint "$repo"
+  read_broken "baseline $state, --list" --list comment_lint_allow "$repo"
 done
 
 bound_repo() {

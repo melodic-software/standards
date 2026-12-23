@@ -222,6 +222,22 @@ out="$(cd "$clone" && bash "$partial" --level HEAD origin/main 2>&1)"
 check '--level fails and names a missing shipped baseline instead of printing off' '3|1|0' \
   "$?|$(grep -c 'components/comment-policy/comment-policy.org.yaml is missing' <<<"$out")|$(grep -cx off <<<"$out")"
 
+for name in opted-encoded org-encoded; do
+  case "$name" in
+    opted-*) clone="$(opted_clone "$name" melodic-software/standards)" ;;
+    *)
+      clone="$(org_clone "$name")"
+      planted >>"$clone/src/app.py"
+      ;;
+  esac
+  printf 'docs/conventions/* working-tree-encoding=UTF-16LE-BOM\n' >"$clone/.gitattributes"
+  git -C "$clone" add .gitattributes src/app.py
+  git -C "$clone" -c user.name=t -c user.email=t@example.invalid commit -q --no-verify -m 'planted, the policy files re-encoded' 2>/dev/null
+  out="$(run_gate "$clone")"
+  check "a branch cannot re-encode the policy files its base has: $name" '1|1' \
+    "$?|$(grep -c '^src/app.py:2: comment outside' <<<"$out")"
+done
+
 clone="$(opted_clone other-org acme/standards)"
 commit_all "$clone" planted
 run_gate "$clone" >/dev/null

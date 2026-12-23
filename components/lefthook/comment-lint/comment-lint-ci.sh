@@ -15,15 +15,16 @@ base fetched. It first clears the repository-local GIT_* variables (GIT_DIR,
 GIT_WORK_TREE, GIT_INDEX_FILE and the rest git rev-parse --local-env-vars
 lists, keeping the git -c settings), which a git hook exports and which would
 point its worktree commands back at the caller's branch, index and files, so
-it finds the clone from the working directory. It adds a detached worktree at <head> without checking files out,
-soft-resets it to the merge base of <head> and <base> so the change is the
-staged diff, and takes the files the lint's settings come from as the merge
-base holds them: AGENTS.md and CLAUDE.md (the convention-home pointer), then
+it finds the clone from the working directory. It adds a detached worktree at the
+merge base of <head> and <base> without checking files out, and takes the files the
+lint's settings come from as the merge base holds them, checked out under the merge
+base's .gitattributes: AGENTS.md and CLAUDE.md (the convention-home pointer), then
 each file comment-settings.sh --files names, in the home the merge base names.
 So the level, posture and allow list are the base's, and a branch cannot lower
-its own level. It runs comment-lint.sh from beside this script there, removes
-the worktree, and exits with the lint's status: 0 clean or report-only, 1 a
-finding under block.
+its own level. It then stages <head>'s files over the merge base, so the change is
+the staged diff, runs comment-lint.sh from beside this script there, removes the
+worktree, and exits with the lint's status: 0 clean or report-only, 1 a finding
+under block.
 
 --level prints the comment_lint level those merge-base settings give (off,
 report or block; off when no layer sets a valid one, the invalid value named on
@@ -87,9 +88,8 @@ cleanup() {
 }
 trap cleanup EXIT
 
-git -C "$repo" worktree add --quiet --no-checkout --detach "$tree" "$head"
-git -C "$tree" read-tree "$head"
-git -C "$tree" reset --quiet --soft "$base"
+git -C "$repo" worktree add --quiet --no-checkout --detach "$tree" "$base"
+git -C "$tree" read-tree "$base"
 
 from_base() {
   if git -C "$repo" cat-file -e "$base:$1" 2>/dev/null; then
@@ -123,4 +123,5 @@ if [[ -n "$level_only" ]]; then
 fi
 
 cd "$tree"
+git read-tree "$head"
 AI_AGENT=ci sh "$entry"
