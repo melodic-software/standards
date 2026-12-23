@@ -10,12 +10,10 @@ command -v yq >/dev/null 2>&1 || skip_suite 'Mike Farah yq v4 is not installed'
 [[ "$(yq --version 2>/dev/null)" =~ version[[:space:]]+v?4\. ]] ||
   skip_suite 'Mike Farah yq v4 is required'
 
-hosted_component='dependabot-automerge-caller'
-hosted_source='components/dependabot-automerge/dependabot-automerge.yml'
-hosted_destination='.github/workflows/pr-automerge-dependabot-hosted.yml'
-fleet_component='dependabot-automerge-fleet-caller'
-fleet_source='components/dependabot-automerge/dependabot-automerge-fleet.yml'
-fleet_destination='.github/workflows/pr-automerge-dependabot.yml'
+component='dependabot-automerge-caller'
+source='components/dependabot-automerge/dependabot-automerge.yml'
+destination='.github/workflows/pr-automerge-dependabot.yml'
+previous_destination='.github/workflows/pr-automerge-dependabot-hosted.yml'
 manifest='distribution/sync-manifest.yml'
 actionlint_config='.github/actionlint.yaml'
 reusable_ref='melodic-software/ci-workflows/.github/workflows/pr-automerge-dependabot.yml@main'
@@ -37,96 +35,63 @@ title_case() {
   printf '%s' "$title"
 }
 
-check_shape() {
-  local source="$1" component="$2" runner="$3" destination="$4" p="$1:" stem header
-  local job='.jobs["pr-automerge-dependabot"]'
-  q() { yq -r "$1" "$source"; }
+job='.jobs["pr-automerge-dependabot"]'
+q() { yq -r "$1" "$source"; }
 
-  assert_file_exists "$p the caller component exists" "$source"
-  header="$(head -n 12 "$source")"
-  assert_contains "$p header marks the file sync-managed" "$header" 'SYNC-MANAGED FILE'
-  assert_contains "$p header names the standards source path" "$header" "$source"
-  assert_contains "$p header names the manifest component" "$header" "$component"
+assert_file_exists "the caller component exists" "$source"
+header="$(head -n 12 "$source")"
+assert_contains "header marks the file sync-managed" "$header" 'SYNC-MANAGED FILE'
+assert_contains "header names the standards source path" "$header" "$source"
+assert_contains "header names the manifest component" "$header" "$component"
 
-  stem="${destination##*/}"
-  assert_eq "$p workflow name is the destination stem in Title Case" "$(title_case "${stem%.yml}")" "$(q '.name')"
-  assert_eq "$p triggers on pull_request only" 'pull_request' "$(q '.on | keys | join(",")')"
-  assert_eq "$p workflow permissions is deny-all" '{}' "$(q '.permissions')"
+stem="${destination##*/}"
+assert_eq "workflow name is the destination stem in Title Case" "$(title_case "${stem%.yml}")" "$(q '.name')"
+assert_eq "triggers on pull_request only" 'pull_request' "$(q '.on | keys | join(",")')"
+assert_eq "workflow permissions is deny-all" '{}' "$(q '.permissions')"
 
-  assert_eq "$p concurrency group is the canonical concurrency-policy expression" \
-    "$canonical_group" "$(q '.concurrency.group')"
-  assert_eq "$p concurrency cancels in-progress runs" 'true' "$(q '.concurrency["cancel-in-progress"]')"
-  assert_eq "$p concurrency block carries exactly the two canonical keys" 'cancel-in-progress,group' \
-    "$(q '.concurrency | keys | sort | join(",")')"
+assert_eq "concurrency group is the canonical concurrency-policy expression" \
+  "$canonical_group" "$(q '.concurrency.group')"
+assert_eq "concurrency cancels in-progress runs" 'true' "$(q '.concurrency["cancel-in-progress"]')"
+assert_eq "concurrency block carries exactly the two canonical keys" 'cancel-in-progress,group' \
+  "$(q '.concurrency | keys | sort | join(",")')"
 
-  assert_eq "$p exactly one job" '1' "$(q '.jobs | length')"
-  assert_eq "$p the job is named pr-automerge-dependabot" 'pr-automerge-dependabot' "$(q '.jobs | keys | .[0]')"
-  assert_eq "$p the job display name is PR Automerge Dependabot" \
-    'PR Automerge Dependabot' "$(q "$job.name")"
-  assert_eq "$p the job guards on dependabot[bot]" \
-    "github.event.pull_request.user.login == 'dependabot[bot]'" "$(q "$job.if")"
-  assert_eq "$p job permissions are contents: write, issues: read, and pull-requests: write only" \
-    'contents=write,issues=read,pull-requests=write' \
-    "$(q "$job"'.permissions | to_entries | sort_by(.key) | map(.key + "=" + .value) | join(",")')"
-  assert_eq "$p the job calls the ci-workflows reusable at @main" \
-    "$reusable_ref" "$(q "$job.uses")"
-  assert_eq "$p the job passes runner and nothing else" 'runner' \
-    "$(q "$job"'.with | keys | join(",")')"
-  assert_eq "$p the job passes the expected runner" "$runner" \
-    "$(q "$job"'.with.runner')"
-  assert_eq "$p no secrets block is forwarded" 'null' "$(q "$job.secrets")"
-}
+assert_eq "exactly one job" '1' "$(q '.jobs | length')"
+assert_eq "the job is named pr-automerge-dependabot" 'pr-automerge-dependabot' "$(q '.jobs | keys | .[0]')"
+assert_eq "the job display name is PR Automerge Dependabot" \
+  'PR Automerge Dependabot' "$(q "$job.name")"
+assert_eq "the job guards on dependabot[bot]" \
+  "github.event.pull_request.user.login == 'dependabot[bot]'" "$(q "$job.if")"
+assert_eq "job permissions are contents: write, issues: read, and pull-requests: write only" \
+  'contents=write,issues=read,pull-requests=write' \
+  "$(q "$job"'.permissions | to_entries | sort_by(.key) | map(.key + "=" + .value) | join(",")')"
+assert_eq "the job calls the ci-workflows reusable at @main" \
+  "$reusable_ref" "$(q "$job.uses")"
+assert_eq "the job passes no inputs" 'null' "$(q "$job.with")"
+assert_eq "the job opens no cache" 'none' "$(q "${job}[\"cache-mode\"]")"
+assert_eq "no secrets block is forwarded" 'null' "$(q "$job.secrets")"
 
-check_shape "$hosted_source" "$hosted_component" 'ubuntu-slim' "$hosted_destination"
-check_shape "$fleet_source" "$fleet_component" "\${{ vars.PRIVATE_CI_CONTROL_RUNNER || 'melodic-ubuntu-24.04-x64' }}" "$fleet_destination"
-
-strip() { grep -vE '^([[:space:]]*(#|runner:)|name:)' "$1"; }
-if diff <(strip "$hosted_source") <(strip "$fleet_source") >/dev/null; then
-  pass 'the fleet sibling equals the hosted caller apart from comments, the workflow name and runner'
-else
-  fail 'the fleet sibling equals the hosted caller apart from comments, the workflow name and runner' \
-    "$(diff <(strip "$hosted_source") <(strip "$fleet_source"))"
-fi
-
-for pair in "$hosted_component:$hosted_source:$hosted_destination" \
-  "$fleet_component:$fleet_source:$fleet_destination"; do
-  IFS=: read -r c s d <<<"$pair"
-  assert_eq "manifest maps $c to its locked destination" "$d" \
-    "$(yq -r ".components.\"$c\".files.\"$s\"" "$manifest")"
-  assert_eq "$c ships exactly one file" '1' "$(yq -r ".components.\"$c\".files | length" "$manifest")"
-  assert_eq "$c requires no component (the reusable reads standards main)" '0' \
-    "$(yq -r ".components.\"$c\".requires // [] | length" "$manifest")"
-done
+assert_eq "manifest maps $component to its locked destination" "$destination" \
+  "$(yq -r ".components.\"$component\".files.\"$source\"" "$manifest")"
+assert_eq "$component ships exactly one file" '1' \
+  "$(yq -r ".components.\"$component\".files | length" "$manifest")"
+assert_eq "$component retires the public file name" "$previous_destination" \
+  "$(yq -r ".components.\"$component\".\"previous-destinations\" | join(\",\")" "$manifest")"
+assert_eq "$component requires no component (the reusable reads standards main)" '0' \
+  "$(yq -r ".components.\"$component\".requires // [] | length" "$manifest")"
 
 mapfile -t all_targets < <(yq -r '.targets | keys[]' "$manifest")
 
-hosted_targets=()
-fleet_targets=()
+managing_targets=()
 locally_owned_targets=()
 for target in "${all_targets[@]}"; do
-  mapfile -t managed < <(yq -r ".targets.\"$target\".managed // [] | .[]" "$manifest")
-  mapfile -t owned < <(yq -r ".targets.\"$target\".\"locally-owned\" // {} | keys | .[]" "$manifest")
-  has_hosted=0 has_fleet=0 owns_caller=0
-  for c in "${managed[@]}"; do
-    [[ "$c" == "$hosted_component" ]] && has_hosted=1
-    [[ "$c" == "$fleet_component" ]] && has_fleet=1
-  done
-  for c in "${owned[@]}"; do
-    [[ "$c" == "$hosted_component" || "$c" == "$fleet_component" ]] && owns_caller=1
-  done
-  [[ "$has_hosted" -eq 1 && "$has_fleet" -eq 1 ]] &&
-    fail "$target manages at most one dependabot-automerge caller" 'manages both the hosted and the fleet-routed caller'
-  if [[ "$has_hosted" -eq 1 ]]; then
-    hosted_targets+=("$target")
-  elif [[ "$has_fleet" -eq 1 ]]; then
-    fleet_targets+=("$target")
-  elif [[ "$owns_caller" -eq 1 ]]; then
+  if [[ "$(yq -r ".targets.\"$target\".managed // [] | contains([\"$component\"])" "$manifest")" == true ]]; then
+    managing_targets+=("$target")
+  elif [[ "$(yq -r ".targets.\"$target\".\"locally-owned\" // {} | has(\"$component\")" "$manifest")" == true ]]; then
     locally_owned_targets+=("$target")
   fi
 done
 
-assert_nonzero 'at least one target manages the hosted caller' "${#hosted_targets[@]}"
-assert_nonzero 'at least one target manages the fleet-routed caller' "${#fleet_targets[@]}"
+assert_nonzero 'at least one target manages the caller' "${#managing_targets[@]}"
 assert_eq 'azure-iac and ci-workflows own dependabot-automerge locally' \
   'melodic-software/azure-iac,melodic-software/ci-workflows' \
   "$(printf '%s\n' "${locally_owned_targets[@]}" | sort | paste -sd, -)"
@@ -138,15 +103,20 @@ else
   skip_case 'actionlint not installed; the materialized callers are not linted'
 fi
 
-materialize() {
-  local target="$1" source="$2" destination="$3" absent="$4" consumer out rc
+for target in "${managing_targets[@]}" "${locally_owned_targets[@]}"; do
   consumer="$scratch/${target##*/}"
   make_repo "$consumer"
   git -C "$consumer" remote add origin "https://github.com/$target.git"
   bash distribution/sync-manifest.sh apply --target "$target" --target-root "$consumer" >/dev/null
   assert_exit "$target materializes" 0 "$?"
-  assert_file_absent "$target receives no $absent" "$consumer/$absent"
-  [[ -n "$source" ]] || return 0
+done
+
+for target in "${locally_owned_targets[@]}"; do
+  assert_file_absent "$target (locally-owned) receives no caller" "$scratch/${target##*/}/$destination"
+done
+
+for target in "${managing_targets[@]}"; do
+  consumer="$scratch/${target##*/}"
   assert_file_exists "$target receives $destination" "$consumer/$destination"
   if cmp -s "$source" "$consumer/$destination"; then
     pass "$target receives the component bytes unchanged"
@@ -160,18 +130,6 @@ materialize() {
     assert_exit "$target lints clean after sync" 0 "$rc"
     assert_silent "$target sync emits no findings" "$out"
   fi
-}
-
-for target in "${hosted_targets[@]}"; do
-  materialize "$target" "$hosted_source" "$hosted_destination" "$fleet_destination"
-done
-for target in "${fleet_targets[@]}"; do
-  materialize "$target" "$fleet_source" "$fleet_destination" "$hosted_destination"
-done
-for target in "${locally_owned_targets[@]}"; do
-  materialize "$target" '' '' "$hosted_destination"
-  assert_file_absent "$target (locally-owned) receives no fleet caller" \
-    "$scratch/${target##*/}/$fleet_destination"
 done
 
 [[ $FAILED -eq 0 ]] || exit 1

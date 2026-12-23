@@ -270,13 +270,11 @@ test("every online link-check caller is managed for exactly the repository it na
   }
 });
 
-test("callers that name a runner go only to repositories of the visibility they were written for", () => {
-  for (const { component } of WORKFLOW_CALLERS) {
-    const privateOnly = component.includes("-fleet-") || component === "security-scan-caller";
-    for (const target of targetsManaging(component)) {
-      assert.equal(isPublicTarget(target), !privateOnly, `${component} on ${target}`);
-    }
-  }
+test("only paid scanning features split callers by visibility", () => {
+  const visibilities = (component) =>
+    new Set(targetsManaging(component).map((target) => isPublicTarget(target)));
+  assert.deepEqual(visibilities("codeql-scan"), new Set([true]));
+  assert.deepEqual(visibilities("security-scan-caller"), new Set([false]));
 });
 
 test("the code scan that needs no paid feature goes to every private target", () => {
@@ -290,7 +288,7 @@ test("standards' own copies of the synced callers match their sources", async ()
   for (const [source, local] of [
     ["codeql-scan/maintenance-scan-codeql.yml", "maintenance-scan-codeql.yml"],
     ["pr-check-contract/pr-check-contract.yml", "pr-check-contract.yml"],
-    ["pr-unblock/on-pull-request-unblock-canary.yml", "on-pull-request-unblock.yml"],
+    ["pr-unblock/on-pull-request-unblock.yml", "on-pull-request-unblock.yml"],
   ]) {
     assert.equal(
       await readStandards(`.github/workflows/${local}`),
@@ -302,9 +300,9 @@ test("standards' own copies of the synced callers match their sources", async ()
 
 test("every private target carries the shared AI automation callers", async () => {
   const automations = [
-    ["pr-review-fleet-caller", "pr-review-fleet-version-bump-caller"],
-    ["red-main-recovery-fleet-caller"],
-    ["telemetry-schedule-fleet-caller"],
+    ["pr-review-caller", "pr-review-version-bump-caller"],
+    ["red-main-recovery-caller"],
+    ["telemetry-schedule-caller"],
   ];
   const privateTargets = Object.entries(manifest.targets).filter(
     ([target]) => !isPublicTarget(target),
