@@ -75,7 +75,7 @@ class ShellComments:
         return sorted(self.spans, key=lambda span: span[1])
 
     def tokens(self) -> list:
-        from pygments.token import Comment, String, Text  # type: ignore
+        from pygments.token import Comment, String, Text
 
         kinds = {
             "hashbang": Comment.Hashbang,

@@ -103,7 +103,6 @@ test("all 16 capability contracts, policy metadata, sorted keys, and run-checks 
   assert.deepEqual(
     [...runChecksInputs],
     [
-      "runner",
       "runner-role",
       "filters",
       "detect-changes",
@@ -231,7 +230,6 @@ test("analyze-telemetry.yml is strictly zero-LLM deterministic and rejects AGENT
     ];
   assert.deepEqual(telemetryContract.allowedSecrets, {});
   assert.deepEqual(telemetryContract.allowedInputs, [
-    "runner",
     "lookback-days",
     "broker-url",
     "broker-audience",

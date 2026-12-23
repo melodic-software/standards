@@ -1,32 +1,34 @@
-from typing import ClassVar
+from pygments.lexer import RegexLexer, include, inherit
+from pygments.lexers.data import YamlLexer
+from pygments.token import Comment, String, Text
 
-from pygments.lexer import RegexLexer, include, inherit  # type: ignore
-from pygments.lexers import YamlLexer  # type: ignore
-from pygments.token import Comment, String, Text  # type: ignore
+JQ_STATES = {
+    "root": [
+        (r"#(?:\\[\s\S]|[^\\\n])*", Comment.Single),
+        (r'"', String, "string"),
+        (r'[^#"()]+', Text),
+        (r"[()]", Text),
+    ],
+    "string": [
+        (r"\\\(", String.Interpol, "interpolation"),
+        (r"\\[\s\S]", String.Escape),
+        (r'"', String, "#pop"),
+        (r'[^"\\]+', String),
+    ],
+    "interpolation": [
+        (r"\(", Text, "#push"),
+        (r"\)", Text, "#pop"),
+        include("root"),
+    ],
+}
+
+CLOUD_CONFIG_STATES = {"root": [(r"\A#cloud-config[ \t]*$", Comment.Preproc), inherit]}
 
 
 class JqLexer(RegexLexer):
     name = "jq"
-    tokens: ClassVar = {
-        "root": [
-            (r"#(?:\\[\s\S]|[^\\\n])*", Comment.Single),
-            (r'"', String, "string"),
-            (r'[^#"()]+', Text),
-            (r"[()]", Text),
-        ],
-        "string": [
-            (r"\\\(", String.Interpol, "interpolation"),
-            (r"\\[\s\S]", String.Escape),
-            (r'"', String, "#pop"),
-            (r'[^"\\]+', String),
-        ],
-        "interpolation": [
-            (r"\(", Text, "#push"),
-            (r"\)", Text, "#pop"),
-            include("root"),
-        ],
-    }
+    tokens = JQ_STATES
 
 
 class CloudConfigLexer(YamlLexer):
-    tokens: ClassVar = {"root": [(r"\A#cloud-config[ \t]*$", Comment.Preproc), inherit]}
+    tokens = CLOUD_CONFIG_STATES
