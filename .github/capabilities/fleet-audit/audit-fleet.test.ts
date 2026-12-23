@@ -3,11 +3,12 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { test } from "node:test";
+import { type TestContext, test } from "node:test";
 
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 
 import {
+  type BatchAuditReport,
   buildFlaggedEntries,
   computeStandardsAuditHash,
   mergeAuditState,
@@ -503,4 +504,109 @@ test("audit-fleet.ts finalize reads nested batch reports and links job URLs", (t
     ],
   );
   assert.equal(lines[3], "repositories=in-a,in-b");
+});
+
+function runBatchWithStubs(
+  t: TestContext,
+  stubs: { audit: readonly string[]; pins: readonly string[] },
+) {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "audit-fleet-batch-"));
+  t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
+  const binDir = path.join(temp, "bin");
+  writeStub(binDir, "gh", ['mkdir -p "$4/.github/workflows"', ': >"$4/.github/workflows/ci.yml"']);
+  writeStub(binDir, "zizmor", [
+    'case " $* " in *" --offline "*) ;; *)',
+    ...stubs.audit,
+    "exit 0 ;; esac",
+    ...stubs.pins,
+  ]);
+  const outcome = spawnSync(
+    process.execPath,
+    [path.join(import.meta.dirname, "audit-fleet.ts"), "run-batch"],
+    {
+      cwd: REPO_ROOT,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        PATH: `${binDir}:${process.env.PATH ?? ""}`,
+        RUNNER_TEMP: temp,
+        ZIZMOR: path.join(binDir, "zizmor"),
+        BATCH_ID: "public-1",
+        BATCH_REPOSITORIES: JSON.stringify([
+          {
+            repository: "sample",
+            private: false,
+            sandbox: false,
+            installed: true,
+            headSha: "sha-1",
+          },
+        ]),
+        GITHUB_OUTPUT: "",
+        GITHUB_STEP_SUMMARY: "",
+      },
+    },
+  );
+  const report: BatchAuditReport = JSON.parse(
+    fs.readFileSync(path.join(temp, "fleet-audit-reports", "batch-public-1.json"), "utf8"),
+  );
+  return {
+    exitCode: outcome.status,
+    stderr: outcome.stderr,
+    failedChecks: report.results[0]?.failedChecks,
+    flagged: buildFlaggedEntries([report], new Map(), "https://example.invalid/runs/1").flagged.map(
+      (item) => item.repository,
+    ),
+  };
+}
+
+const CLEAN_STUB = ["printf '[]'", "exit 0"];
+const AUDIT_FINDING_STUB = [
+  `printf '[{"ident":"artipacked","desc":"finding","locations":[]}]'`,
+  "exit 13",
+];
+const PIN_FINDING_STUB = [
+  `printf '[{"ident":"unpinned-uses","locations":[{"symbolic":{"kind":"Primary","key":{"Local":{"verbatim_path":"ci.yml"}}},"concrete":{"location":{"start_point":{"row":0}},"feature":"a/b@v1"}}]}]'`,
+  "exit 14",
+];
+
+test("audit-fleet.ts run-batch passes a repository that both checks find clean", (t) => {
+  const run = runBatchWithStubs(t, { audit: CLEAN_STUB, pins: CLEAN_STUB });
+  assert.equal(run.exitCode, 0, run.stderr);
+  assert.deepEqual(run.failedChecks, []);
+});
+
+test("audit-fleet.ts run-batch flags a repository for each check that reports findings", (t) => {
+  const run = runBatchWithStubs(t, { audit: AUDIT_FINDING_STUB, pins: PIN_FINDING_STUB });
+  assert.equal(run.exitCode, 1, run.stderr);
+  assert.deepEqual(run.failedChecks, ["Audit with zizmor", "Check action pins"]);
+  assert.deepEqual(run.flagged, ["sample"]);
+});
+
+test("audit-fleet.ts run-batch fails without flagging a repository when zizmor itself fails", (t) => {
+  const run = runBatchWithStubs(t, {
+    audit: ["echo 'audit tool error' >&2", "exit 1"],
+    pins: ["echo 'pin tool error' >&2", "exit 1"],
+  });
+  assert.equal(run.exitCode, 1);
+  assert.deepEqual(run.failedChecks, []);
+  assert.deepEqual(run.flagged, []);
+  assert.match(run.stderr, /audit tool error/u);
+  assert.match(run.stderr, /pin tool error/u);
+});
+
+test("audit-fleet.ts run-batch fails without flagging a repository when zizmor output is unreadable", (t) => {
+  const run = runBatchWithStubs(t, {
+    audit: ["printf '[{'", "exit 14"],
+    pins: ["printf '[{'", "exit 14"],
+  });
+  assert.equal(run.exitCode, 1);
+  assert.deepEqual(run.failedChecks, []);
+  assert.deepEqual(run.flagged, []);
+});
+
+test("audit-fleet.ts run-batch still flags pin findings when the online audit fails", (t) => {
+  const run = runBatchWithStubs(t, { audit: ["exit 1"], pins: PIN_FINDING_STUB });
+  assert.equal(run.exitCode, 1);
+  assert.deepEqual(run.failedChecks, ["Check action pins"]);
+  assert.deepEqual(run.flagged, ["sample"]);
 });

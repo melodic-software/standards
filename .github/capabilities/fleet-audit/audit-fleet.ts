@@ -53,6 +53,8 @@ const ZIZMOR_OVERLAY_CANDIDATES = [
   "zizmor.yml",
 ] as const;
 
+type CheckOutcome = "pass" | "findings" | "error";
+
 const ZIZMOR_CHECK = "Audit with zizmor";
 const PINS_CHECK = "Check action pins";
 const BASE_RULE_PATTERN = /^ {2}(?:unpinned-uses|dependabot-cooldown):/mu;
@@ -498,43 +500,42 @@ function runZizmorOnTarget(
   configPath: string,
   paths: string[],
   token: string,
-): boolean {
-  if (paths.length === 0) return true;
+): CheckOutcome {
   const res = spawnSync(
     zizmorBin,
     ["--config", configPath, "--format", "json-v1", "--persona", "regular", ...paths],
     {
       encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
       env: { ...process.env, GH_TOKEN: token },
     },
   );
   if (res.stderr) process.stderr.write(res.stderr);
-  const raw = (res.stdout ?? "").trim();
-  let findingsCount = 0;
-  if (raw.startsWith("[")) {
-    try {
-      const parsed = JSON.parse(raw) as { ident?: string; desc?: string; locations?: unknown[] }[];
-      findingsCount = parsed.length;
-      for (const item of parsed) {
-        process.stdout.write(`::error::zizmor: ${item.ident ?? "finding"}: ${item.desc ?? ""}\n`);
-      }
-    } catch {
-      process.stdout.write(
-        `::error::zizmor emitted unparsable output (exit ${String(res.status)})\n`,
-      );
-      return false;
-    }
+  const exit = String(res.status);
+  let findings: { ident?: string; desc?: string }[];
+  try {
+    findings = JSON.parse(res.stdout ?? "") as { ident?: string; desc?: string }[];
+  } catch {
+    process.stdout.write(`::error::zizmor emitted unparsable output (exit ${exit})\n`);
+    return "error";
   }
-  if (res.status !== 0 || findingsCount > 0) {
+  for (const item of findings) {
+    process.stdout.write(`::error::zizmor: ${item.ident ?? "finding"}: ${item.desc ?? ""}\n`);
+  }
+  if (findings.length > 0) {
     process.stdout.write(
-      `::error::zizmor reported ${String(findingsCount)} finding(s) or exited ${String(res.status)}\n`,
+      `::error::zizmor reported ${String(findings.length)} finding(s) (exit ${exit})\n`,
     );
-    return false;
+    return "findings";
   }
-  return true;
+  if (res.status !== 0) {
+    process.stdout.write(`::error::zizmor exited ${exit} without reporting a finding\n`);
+    return "error";
+  }
+  return "pass";
 }
 
-function runPinSweepForDir(dir: string, zizmorBin: string): number {
+function runPinSweepForDir(dir: string, zizmorBin: string): { rc: number; outcome: CheckOutcome } {
   const res = spawnSync(
     "bash",
     ["components/zizmor/sweep.sh", "--config", ".github/zizmor.yaml", dir],
@@ -543,18 +544,23 @@ function runPinSweepForDir(dir: string, zizmorBin: string): number {
       env: { ...process.env, ZIZMOR: zizmorBin },
     },
   );
+  if (res.stderr) process.stderr.write(res.stderr);
   const output = res.stdout ?? "";
   process.stdout.write(output);
   const rc = res.status ?? 2;
-  for (const line of output.split(/\r?\n/u).filter((l) => l.startsWith("UNPINNED: "))) {
+  const unpinned = output.split(/\r?\n/u).filter((line) => line.startsWith("UNPINNED: "));
+  for (const line of unpinned) {
     process.stdout.write(`::error::${line} (see components/zizmor/README.md)\n`);
   }
-  return rc;
+  if (unpinned.length > 0) return { rc, outcome: "findings" };
+  if (rc === 0) return { rc, outcome: "pass" };
+  process.stdout.write(`::error::pin sweep exited ${String(rc)} without reporting a finding\n`);
+  return { rc, outcome: "error" };
 }
 
 function runPinSweep(): number {
   const dir = process.env.DIR || "";
-  const rc = runPinSweepForDir(dir, process.env.ZIZMOR || "");
+  const { rc } = runPinSweepForDir(dir, process.env.ZIZMOR || "");
   writeOutput("status", String(rc));
   return rc;
 }
@@ -575,20 +581,18 @@ function runBatch(): number {
     const failedChecks: string[] = [];
     let executionFailed = false;
     let clonedDir = "";
+    const record = (check: string, outcome: CheckOutcome): void => {
+      if (outcome === "findings") failedChecks.push(check);
+      if (outcome === "error") executionFailed = true;
+    };
     try {
       const { dir, paths } = cloneRepository(repo.repository, cloneToken);
       clonedDir = dir;
       if (paths.length > 0) {
         const configPath = resolveZizmorConfigPath(dir, `zizmor-${repo.repository}`);
-        const zizmorOk = runZizmorOnTarget(zizmorBin, configPath, paths, zizmorToken);
-        if (!zizmorOk) {
-          failedChecks.push(ZIZMOR_CHECK);
-        }
+        record(ZIZMOR_CHECK, runZizmorOnTarget(zizmorBin, configPath, paths, zizmorToken));
       }
-      const pinRc = runPinSweepForDir(dir, zizmorBin);
-      if (pinRc !== 0) {
-        failedChecks.push(PINS_CHECK);
-      }
+      record(PINS_CHECK, runPinSweepForDir(dir, zizmorBin).outcome);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       process.stdout.write(`::error::${repo.repository}: audit execution failed: ${message}\n`);
