@@ -3,13 +3,12 @@
   "schemaVersion": 7,
   "approvedReusableWorkflowContracts": {
     "melodic-software/ci-workflows/.github/workflows/admit-work-items.yml": {
-      "allowedInputs": ["runner", "issue-number", "work-item-id", "options-json"],
+      "allowedInputs": ["issue-number", "work-item-id", "options-json"],
       "allowedSecrets": {},
       "allowedCallerPermissions": { "contents": "read", "id-token": "write", "issues": "write" }
     },
     "melodic-software/ci-workflows/.github/workflows/analyze-telemetry.yml": {
       "allowedInputs": [
-        "runner",
         "lookback-days",
         "broker-url",
         "broker-audience",
@@ -25,7 +24,7 @@
       }
     },
     "melodic-software/ci-workflows/.github/workflows/bump-pinned-versions.yml": {
-      "allowedInputs": ["runner", "options-json"],
+      "allowedInputs": ["options-json"],
       "allowedSecrets": {
         "MELODIC_PRIVATE_KEY": "${{ secrets.MELODIC_PRIVATE_KEY }}"
       },
@@ -36,21 +35,14 @@
       }
     },
     "melodic-software/ci-workflows/.github/workflows/check-links-online.yml": {
-      "allowedInputs": [
-        "runner",
-        "timeout-minutes",
-        "opt-in-property",
-        "config",
-        "extra-args",
-        "globs"
-      ],
+      "allowedInputs": ["timeout-minutes", "opt-in-property", "config", "extra-args", "globs"],
       "allowedSecrets": {},
       "minimumCallerPermissions": { "contents": "read" }
     },
     "melodic-software/ci-workflows/.github/workflows/explore.yml": {
       "role": "automations",
       "roleDefault": true,
-      "allowedInputs": ["agent-runner", "control-runner", "issue-number", "role", "options-json"],
+      "allowedInputs": ["issue-number", "role", "options-json"],
       "allowedSecretsMode": "alternatives",
       "allowedSecrets": { "$preset": "automations-alternatives" },
       "allowedCallerPermissions": { "contents": "read", "id-token": "write", "issues": "write" }
@@ -58,13 +50,13 @@
     "melodic-software/ci-workflows/.github/workflows/implement-work-item.yml": {
       "role": "automations",
       "roleDefault": true,
-      "allowedInputs": ["agent-runner", "control-runner", "issue-number", "role", "options-json"],
+      "allowedInputs": ["issue-number", "role", "options-json"],
       "allowedSecretsMode": "alternatives",
       "allowedSecrets": { "$preset": "automations-alternatives" },
       "allowedCallerPermissions": { "contents": "read", "id-token": "write" }
     },
     "melodic-software/ci-workflows/.github/workflows/intake-label-outside-actor-activity.yml": {
-      "allowedInputs": ["runner", "label-name", "needs-human-label", "standards-ref"],
+      "allowedInputs": ["label-name", "needs-human-label", "standards-ref"],
       "allowedSecrets": {},
       "allowedCallerPermissions": {
         "contents": "read",
@@ -73,19 +65,12 @@
       }
     },
     "melodic-software/ci-workflows/.github/workflows/maintenance-delete-stale-branches.yml": {
-      "allowedInputs": [
-        "runner",
-        "dry-run",
-        "call-budget",
-        "max-deletes-per-run",
-        "ledger-retention-days"
-      ],
+      "allowedInputs": ["dry-run", "call-budget", "max-deletes-per-run", "ledger-retention-days"],
       "allowedSecrets": {},
       "allowedCallerPermissions": { "contents": "write", "issues": "read", "pull-requests": "read" }
     },
     "melodic-software/ci-workflows/.github/workflows/maintenance-file-dead-links.yml": {
       "allowedInputs": [
-        "runner",
         "workflow-run-id",
         "workflow-run-url",
         "workflow-run-conclusion",
@@ -96,12 +81,12 @@
       "allowedCallerPermissions": { "actions": "read", "issues": "write" }
     },
     "melodic-software/ci-workflows/.github/workflows/maintenance-file-recurring-issues.yml": {
-      "allowedInputs": ["runner", "schedule-path", "call-budget", "checkout-ref"],
+      "allowedInputs": ["schedule-path", "call-budget", "checkout-ref"],
       "allowedSecrets": {},
       "allowedCallerPermissions": { "contents": "read", "issues": "write" }
     },
     "melodic-software/ci-workflows/.github/workflows/maintenance-scan-codeql.yml": {
-      "allowedInputs": ["runner", "languages", "force", "min-rate-limit-remaining", "max-age-days"],
+      "allowedInputs": ["languages", "force", "min-rate-limit-remaining", "max-age-days"],
       "allowedSecrets": {},
       "allowedCallerPermissions": {
         "actions": "read",
@@ -110,18 +95,17 @@
       }
     },
     "melodic-software/ci-workflows/.github/workflows/maintenance-scan-secrets-and-code.yml": {
-      "allowedInputs": ["runner"],
+      "allowedInputs": [],
       "allowedSecrets": {},
       "minimumCallerPermissions": { "contents": "read" }
     },
     "melodic-software/ci-workflows/.github/workflows/merge-pull-request.yml": {
-      "allowedInputs": ["runner", "pr-number", "head-sha", "pipeline-outcome", "options-json"],
+      "allowedInputs": ["pr-number", "head-sha", "pipeline-outcome", "options-json"],
       "allowedSecrets": {},
       "allowedCallerPermissions": { "contents": "read", "id-token": "write" }
     },
     "melodic-software/ci-workflows/.github/workflows/post-merge-detect-silent-revert.yml": {
       "allowedInputs": [
-        "runner",
         "event-before",
         "event-after",
         "script-path",
@@ -134,7 +118,6 @@
     },
     "melodic-software/ci-workflows/.github/workflows/pr-audit-workflows.yml": {
       "allowedInputs": [
-        "runner",
         "paths",
         "fail-on-severity",
         "validate-workflow-schemas",
@@ -144,12 +127,7 @@
       "minimumCallerPermissions": { "contents": "read" }
     },
     "melodic-software/ci-workflows/.github/workflows/pr-automerge-dependabot.yml": {
-      "allowedInputs": [
-        "runner",
-        "package-auto-merge",
-        "review-only-dependencies",
-        "publisher-allowlist"
-      ],
+      "allowedInputs": ["package-auto-merge", "review-only-dependencies", "publisher-allowlist"],
       "allowedSecrets": {},
       "allowedCallerPermissions": {
         "contents": "write",
@@ -158,14 +136,14 @@
       }
     },
     "melodic-software/ci-workflows/.github/workflows/pr-automerge-dependabot-fleet.yml": {
-      "allowedInputs": ["runner", "repositories", "dry-run", "environment"],
+      "allowedInputs": ["repositories", "dry-run", "environment"],
       "allowedSecrets": {
         "STANDARDS_SYNC_APP_CLIENT_ID": "${{ secrets.STANDARDS_SYNC_APP_CLIENT_ID }}",
         "STANDARDS_SYNC_APP_PRIVATE_KEY": "${{ secrets.STANDARDS_SYNC_APP_PRIVATE_KEY }}"
       }
     },
     "melodic-software/ci-workflows/.github/workflows/pr-automerge-version-bump.yml": {
-      "allowedInputs": ["runner", "pr-number", "app-slug"],
+      "allowedInputs": ["pr-number", "app-slug"],
       "allowedSecrets": {},
       "allowedCallerPermissions": {
         "contents": "write",
@@ -175,7 +153,6 @@
     },
     "melodic-software/ci-workflows/.github/workflows/pr-run-checks-dotnet-mutation.yml": {
       "allowedInputs": [
-        "runner",
         "working-directory",
         "solution",
         "project",
@@ -196,19 +173,12 @@
       "allowedSecrets": {}
     },
     "melodic-software/ci-workflows/.github/workflows/pr-scan-dependencies.yml": {
-      "allowedInputs": ["runner", "fail-on-vuln", "scan-args", "allow-no-lockfiles"],
+      "allowedInputs": ["fail-on-vuln", "scan-args", "allow-no-lockfiles"],
       "allowedSecrets": {},
       "minimumCallerPermissions": { "contents": "read" }
     },
     "melodic-software/ci-workflows/.github/workflows/recover-red-main.yml": {
-      "allowedInputs": [
-        "runner",
-        "run-id",
-        "head-sha",
-        "workflow-name",
-        "close-cleared",
-        "options-json"
-      ],
+      "allowedInputs": ["run-id", "head-sha", "workflow-name", "close-cleared", "options-json"],
       "allowedSecrets": {},
       "allowedCallerPermissions": {
         "actions": "read",
@@ -222,7 +192,7 @@
     "melodic-software/ci-workflows/.github/workflows/research.yml": {
       "role": "automations",
       "roleDefault": true,
-      "allowedInputs": ["agent-runner", "control-runner", "issue-number", "role", "options-json"],
+      "allowedInputs": ["issue-number", "role", "options-json"],
       "allowedSecretsMode": "alternatives",
       "allowedSecrets": { "$preset": "automations-alternatives" },
       "allowedCallerPermissions": { "contents": "read", "id-token": "write", "issues": "write" }
@@ -231,8 +201,6 @@
       "role": "reviews",
       "roleDefault": true,
       "allowedInputs": [
-        "agent-runner",
-        "control-runner",
         "pr-number",
         "head-sha",
         "stage",
@@ -264,7 +232,6 @@
     },
     "melodic-software/ci-workflows/.github/workflows/run-checks.yml": {
       "allowedInputs": [
-        "runner",
         "runner-role",
         "filters",
         "detect-changes",
@@ -278,7 +245,7 @@
     "melodic-software/ci-workflows/.github/workflows/run-mutation-tests.yml": {
       "role": "automations",
       "roleDefault": true,
-      "allowedInputs": ["agent-runner", "control-runner", "head-sha", "role", "options-json"],
+      "allowedInputs": ["head-sha", "role", "options-json"],
       "allowedSecretsMode": "alternatives",
       "allowedSecrets": { "$preset": "automations-alternatives" },
       "allowedCallerPermissions": { "contents": "read", "id-token": "write", "issues": "write" }
@@ -286,7 +253,7 @@
     "melodic-software/ci-workflows/.github/workflows/scan-architecture.yml": {
       "role": "automations",
       "roleDefault": true,
-      "allowedInputs": ["agent-runner", "control-runner", "role", "options-json"],
+      "allowedInputs": ["role", "options-json"],
       "allowedSecretsMode": "alternatives",
       "allowedSecrets": { "$preset": "automations-alternatives" },
       "allowedCallerPermissions": { "contents": "read", "id-token": "write", "issues": "write" }
@@ -294,28 +261,13 @@
     "melodic-software/ci-workflows/.github/workflows/simplify-code.yml": {
       "role": "automations",
       "roleDefault": true,
-      "allowedInputs": [
-        "agent-runner",
-        "control-runner",
-        "pr-number",
-        "base-branch",
-        "role",
-        "options-json"
-      ],
+      "allowedInputs": ["pr-number", "base-branch", "role", "options-json"],
       "allowedSecretsMode": "alternatives",
       "allowedSecrets": { "$preset": "automations-alternatives" },
       "allowedCallerPermissions": { "contents": "read", "id-token": "write" }
     },
     "melodic-software/ci-workflows/.github/workflows/sync-standards.yml": {
-      "allowedInputs": [
-        "runner",
-        "manifest",
-        "standards-ref",
-        "dry-run",
-        "targets",
-        "environment",
-        "refs"
-      ],
+      "allowedInputs": ["manifest", "standards-ref", "dry-run", "targets", "environment", "refs"],
       "allowedSecrets": {
         "STANDARDS_SYNC_APP_CLIENT_ID": "${{ secrets.STANDARDS_SYNC_APP_CLIENT_ID }}",
         "STANDARDS_SYNC_APP_PRIVATE_KEY": "${{ secrets.STANDARDS_SYNC_APP_PRIVATE_KEY }}"
@@ -324,7 +276,7 @@
     "melodic-software/ci-workflows/.github/workflows/tidy-code.yml": {
       "role": "automations",
       "roleDefault": true,
-      "allowedInputs": ["agent-runner", "control-runner", "base-branch", "role", "options-json"],
+      "allowedInputs": ["base-branch", "role", "options-json"],
       "allowedSecretsMode": "alternatives",
       "allowedSecrets": { "$preset": "automations-alternatives" },
       "allowedCallerPermissions": { "contents": "read", "id-token": "write" }
@@ -332,14 +284,7 @@
     "melodic-software/ci-workflows/.github/workflows/triage-work-item.yml": {
       "role": "issue-lane",
       "roleDefault": true,
-      "allowedInputs": [
-        "agent-runner",
-        "control-runner",
-        "issue-number",
-        "work-item-id",
-        "role",
-        "options-json"
-      ],
+      "allowedInputs": ["issue-number", "work-item-id", "role", "options-json"],
       "allowedSecretsMode": "alternatives",
       "allowedSecrets": [
         { "AGENT_CREDENTIAL": "${{ secrets.AGENT_CREDENTIAL }}" },
@@ -358,7 +303,7 @@
     "melodic-software/ci-workflows/.github/workflows/unblock-pull-request.yml": {
       "role": "automations",
       "roleDefault": true,
-      "allowedInputs": ["agent-runner", "control-runner", "pr-number", "role", "options-json"],
+      "allowedInputs": ["pr-number", "role", "options-json"],
       "allowedSecretsMode": "alternatives",
       "allowedSecrets": { "$preset": "automations-alternatives" },
       "allowedCallerPermissions": {
@@ -369,7 +314,7 @@
       }
     },
     "melodic-software/ci-workflows/.github/workflows/verify-trigger.yml": {
-      "allowedInputs": ["runner", "allow-schedule", "options-json"],
+      "allowedInputs": ["allow-schedule", "options-json"],
       "allowedSecrets": {},
       "minimumCallerPermissions": { "actions": "read", "contents": "read", "issues": "read" }
     }
