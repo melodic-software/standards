@@ -1,7 +1,12 @@
 id: no-boolean-literal-equality-ts
 language: TypeScript
 severity: error
-message: Avoid comparing booleans against `true` or `false`; use the boolean expression or a positive antonym directly.
+message: >-
+  Do not compare with `true` or `false`. If the value is always a boolean, use it directly
+  (`value`, `!value`) or name a positive antonym. If it may be missing or not a boolean, write
+  `typeof value === "boolean" && value` for `=== true` and
+  `typeof value === "boolean" && !value` for `=== false`, and negate that whole test for `!==`.
+  Not a fix: an `ast-grep-ignore` comment.
 note: Paired with Biome style/noNegationElse, Ruff E712, Go S1002, and .NET review guidance (IDE0100).
 rule:
   any:
@@ -17,7 +22,12 @@ rule:
 id: no-boolean-literal-equality-tsx
 language: Tsx
 severity: error
-message: Avoid comparing booleans against `true` or `false`; use the boolean expression or a positive antonym directly.
+message: >-
+  Do not compare with `true` or `false`. If the value is always a boolean, use it directly
+  (`value`, `!value`) or name a positive antonym. If it may be missing or not a boolean, write
+  `typeof value === "boolean" && value` for `=== true` and
+  `typeof value === "boolean" && !value` for `=== false`, and negate that whole test for `!==`.
+  Not a fix: an `ast-grep-ignore` comment.
 note: Paired with Biome style/noNegationElse, Ruff E712, Go S1002, and .NET review guidance (IDE0100).
 rule:
   any:
@@ -33,7 +43,12 @@ rule:
 id: no-boolean-literal-equality-js
 language: JavaScript
 severity: error
-message: Avoid comparing booleans against `true` or `false`; use the boolean expression or a positive antonym directly.
+message: >-
+  Do not compare with `true` or `false`. If the value is always a boolean, use it directly
+  (`value`, `!value`) or name a positive antonym. If it may be missing or not a boolean, write
+  `typeof value === "boolean" && value` for `=== true` and
+  `typeof value === "boolean" && !value` for `=== false`, and negate that whole test for `!==`.
+  Not a fix: an `ast-grep-ignore` comment.
 note: Paired with Biome style/noNegationElse, Ruff E712, Go S1002, and .NET review guidance (IDE0100).
 rule:
   any:

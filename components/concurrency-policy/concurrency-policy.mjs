@@ -84,6 +84,11 @@ const NON_CANCELING_REQUIRED_CHECK_WORKFLOWS = new Set([
   ".github/workflows/pr-verify-branch-origin.yaml",
 ]);
 
+const REVIEW_WORKFLOW = ".github/workflows/on-pull-request-review.yml";
+const REVIEW_JOB = "review-pull-request";
+const REVIEW_TRIGGER_JOB = "resolve-review-trigger";
+const REVIEW_GROUP_TEXT = `\${{ github.workflow }}-\${{ needs.${REVIEW_TRIGGER_JOB}.outputs.pr-number || github.event.pull_request.number || github.run_id }}`;
+
 function finding(rule, file, message, extra = {}) {
   return { level: "error", rule, file, message, ...extra };
 }
@@ -137,8 +142,8 @@ function isPullRequestTriggered(workflow) {
   return triggers.has("pull_request") || triggers.has("pull_request_target");
 }
 
-function topLevelConcurrency(workflow) {
-  const concurrency = workflow.concurrency;
+function concurrencyOf(owner) {
+  const concurrency = owner?.concurrency;
   if (concurrency === undefined) {
     return { present: false, malformed: false, keys: [] };
   }
@@ -163,6 +168,78 @@ function topLevelConcurrency(workflow) {
   return { present: true, malformed: true, keys: [] };
 }
 
+function hasReviewJobConcurrency(workflow) {
+  const job = workflow.jobs?.[REVIEW_JOB];
+  const { group, cancelInProgress, keys } = concurrencyOf(job);
+  return (
+    needsOf(job).includes(REVIEW_TRIGGER_JOB) &&
+    group === REVIEW_GROUP_TEXT &&
+    typeof cancelInProgress === "boolean" &&
+    cancelInProgress &&
+    keys.every((key) => ALLOWED_CONCURRENCY_KEYS.has(key))
+  );
+}
+
+function needsOf(job) {
+  return [job?.needs].flat().filter((need) => typeof need === "string");
+}
+
+function waitsFor(jobs, name, target) {
+  const pending = needsOf(jobs[name]);
+  const seen = new Set();
+  while (pending.length > 0) {
+    const need = pending.pop();
+    if (need === target) {
+      return true;
+    }
+    if (!seen.has(need)) {
+      seen.add(need);
+      pending.push(...needsOf(jobs[need]));
+    }
+  }
+  return false;
+}
+
+function jobsOutsideReview(jobs) {
+  return Object.keys(jobs).filter(
+    (name) =>
+      name !== REVIEW_JOB && !waitsFor(jobs, name, REVIEW_JOB) && !waitsFor(jobs, REVIEW_JOB, name),
+  );
+}
+
+function concurrencyBlockText(group) {
+  return `\`concurrency: { group: "${group}", cancel-in-progress: true }\``;
+}
+
+function missingConcurrencyFindings(file, workflow) {
+  const missing = (message) => finding("concurrency-missing", file, message);
+  if (file !== REVIEW_WORKFLOW) {
+    return [
+      missing(
+        "pull-request-triggered workflow declares no top-level concurrency block; " +
+          `add ${concurrencyBlockText(CANONICAL_GROUP_TEXT)}`,
+      ),
+    ];
+  }
+  if (!hasReviewJobConcurrency(workflow)) {
+    return [
+      missing(
+        `job \`${REVIEW_JOB}\` must need \`${REVIEW_TRIGGER_JOB}\` and declare exactly ` +
+          `${concurrencyBlockText(REVIEW_GROUP_TEXT)}. ` +
+          `Not a fix: an exception in ${DEFAULT_CONFIG_PATH}`,
+      ),
+    ];
+  }
+  return jobsOutsideReview(workflow.jobs).map((name) =>
+    missing(
+      `job \`${name}\` runs apart from \`${REVIEW_JOB}\`, so a newer push never cancels it; ` +
+        `move it to its own workflow with a top-level concurrency block, or, if it uses the ` +
+        `review's result, add \`${REVIEW_JOB}\` to its needs. ` +
+        `Not a fix: an exception in ${DEFAULT_CONFIG_PATH}`,
+    ),
+  );
+}
+
 function cancelInProgressFinding(file, cancelInProgress) {
   const allowsNonCanceling = NON_CANCELING_REQUIRED_CHECK_WORKFLOWS.has(file);
   const acceptedValues = allowsNonCanceling ? REQUIRED_CHECK_CANCEL_VALUES : CANCELING_VALUES;
@@ -182,16 +259,9 @@ function cancelInProgressFinding(file, cancelInProgress) {
 }
 
 function concurrencyFindings(file, workflow) {
-  const concurrency = topLevelConcurrency(workflow);
+  const concurrency = concurrencyOf(workflow);
   if (!concurrency.present) {
-    return [
-      finding(
-        "concurrency-missing",
-        file,
-        `pull-request-triggered workflow declares no top-level concurrency block; ` +
-          `add \`concurrency: { group: ${CANONICAL_GROUP_TEXT}, cancel-in-progress: true }\``,
-      ),
-    ];
+    return missingConcurrencyFindings(file, workflow);
   }
   if (concurrency.malformed) {
     return [
@@ -315,7 +385,7 @@ export async function auditRepository({
     }
     if (Object.hasOwn(exceptions, record.file)) {
       consumedExceptions.add(record.file);
-      if (!topLevelConcurrency(record.workflow).present) {
+      if (!concurrencyOf(record.workflow).present) {
         continue;
       }
       findings.push(

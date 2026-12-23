@@ -5,11 +5,11 @@ Answers the question a comment-removal pass has to be able to answer before
 and after it runs: how many comment lines and bytes are here, what is that in
 tokens, and did the last pass move the number.
 
-Two reading layers, each named in the output so a reader knows how the count
-was made:
+Two reading layers. The output names the layer behind each number (scc+pygments
+when some files were read by one and some by the other):
 
-  scc       per-file comment and code LINES plus a complexity estimate, in one
-            pass over 300+ languages. No byte counts.
+  scc       per-file comment, code and total LINES plus a complexity estimate,
+            in one pass over 300+ languages. No byte counts.
   pygments  per-file comment BYTES and lines from the token stream, so the
             token estimate is real text, not a line-count multiplied by a
             guess. Correct on trailing comments, block comments, and
@@ -19,8 +19,9 @@ was made:
             Bash lexer, so here-document bodies and a quoted or mid-word '#'
             are not comments.
 
-Both present: lines and complexity from scc, bytes from pygments. Neither
-present: exit 3 naming what to install. A line-prefix grep is never used,
+Both present: comment lines and bytes from pygments, code lines, total lines
+and complexity from scc; scc also gives the comment lines of a file pygments has
+no lexer for. Neither present: exit 3 naming what to install. A line-prefix grep is never used,
 because it counts heredoc bodies and string data as comments.
 
 Byte-identical files count once in the deduplicated totals: a vendored copy
@@ -74,7 +75,8 @@ def _sibling(name: str):
     return module
 
 
-_ShellComments = _sibling("shell_comments").ShellComments
+_SHELL = _sibling("shell_comments")
+_ShellComments = _SHELL.ShellComments
 
 
 def code_extensions() -> set[str]:
@@ -217,10 +219,18 @@ def tokens(text: str, lexer) -> list:
     takes a '#' inside a word for a comment; each mistake can flip its quote
     state for the rest of the file. Shell files are read by _ShellComments. A template is
     read with its actions blanked, each of its shebang_lines a Comment.Hashbang token and the
-    text between them lexed apart.
+    text between them lexed apart; each of its long_template_comments is one
+    Comment.Template token.
     """
     if not lexer.options.get("template"):
         return _lexed(text, lexer)
+    text = text.removeprefix("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
+    return _with_comments(
+        _template_tokens(text, lexer), text, long_template_comments(text)
+    )
+
+
+def _template_tokens(text: str, lexer) -> list:
     from pygments.token import Comment  # type: ignore
 
     out, at, blank = [], 0, blank_actions(text)
@@ -231,9 +241,31 @@ def tokens(text: str, lexer) -> list:
     return out + _lexed(blank[at:], lexer)
 
 
+def _with_comments(stream: list, text: str, spans: list[tuple[int, int]]) -> list:
+    from pygments.token import Comment  # type: ignore
+
+    out, at, waiting = [], 0, iter(spans)
+    span = next(waiting, None)
+    for tok, value in stream:
+        done, stop = at, at + len(value)
+        while span and done < stop and span[0] < stop:
+            start, end = span
+            if start >= done:
+                out += [(tok, value[done - at : start - at])] if start > done else []
+                out.append((Comment.Template, text[start:end]))
+            done = min(stop, end)
+            if end <= stop:
+                span = next(waiting, None)
+        if done < stop:
+            out.append((tok, value[done - at :]))
+        at = stop
+    return out
+
+
 def _lexed(text: str, lexer, ensurenl: bool = True) -> list:
     if lexer.name == "Bash":
-        return _ShellComments(text).tokens()
+        reader = _SHELL.ZshComments if lexer.options.get("zsh") else _ShellComments
+        return reader(text).tokens()
     from pygments import lex  # type: ignore
 
     base = type(lexer)
@@ -282,7 +314,16 @@ NAME_LEXERS = {
     ".csproj": "xml",
     ".props": "xml",
     ".targets": "xml",
+    ".globalconfig": "ini",
+    ".winget": "yaml",
+    ".fragments": "yaml",
+    ".hujson": "json",
+    ".zshenv": "bash",
+    ".zprofile": "bash",
 }
+ZSH_SUFFIXES = {".zsh", ".zshrc", ".zshenv", ".zprofile"}
+ZSH_SHEBANG = re.compile(r"#!(?:.*[/\s])?zsh(?:\s|$)")
+OWN_LEXERS = {".jq": "JqLexer", ".user-data": "CloudConfigLexer"}
 
 TEMPLATE_SUFFIX = ".tmpl"
 CHEZMOI_DROPPED_PREFIXES = (
@@ -304,6 +345,7 @@ ACTION_PART = re.compile(
     r'"(?:\\.|[^"\\])*"|`[^`]*`|\'(?:\\.|[^\'\\])*\'|/\*.*?\*/|\}\}', re.DOTALL
 )
 BLOCK_ACTION = re.compile(r"\{\{-?\s*(else|end|if|with|range|block|define)\b")
+TEMPLATE_COMMENT = re.compile(r"\{\{-?\s*(/\*.*?\*/)", re.DOTALL)
 SILENT_ACTION = re.compile(
     r"\{\{-?\s*(?:(?:else|end|if|with|range|block|define|break|continue)\b|/\*|\$\w*\s*:?=)"
 )
@@ -347,6 +389,20 @@ def blank_actions(text: str) -> str:
         out += [text[at:start], blank]
         at = end
     return "".join(out) + text[at:]
+
+
+def long_template_comments(text: str) -> list[tuple[int, int]]:
+    """The span of each {{/* */}} comment of <text> that runs over more than one line."""
+    found = (TEMPLATE_COMMENT.match(text, *span) for span in _action_spans(text))
+    return [m.span(1) for m in found if m and "\n" in m.group(1)]
+
+
+def template_text(text: str) -> str:
+    """blank_actions(<text>) with its long_template_comments kept."""
+    out = blank_actions(text)
+    for start, end in long_template_comments(text):
+        out = out[:start] + text[start:end] + out[end:]
+    return out
 
 
 def _action_spans(text: str):
@@ -408,14 +464,29 @@ def shebang_lines(text: str, template: bool) -> list[tuple[int, str]]:
 
 
 def lexer_for(name: str, text: str):
-    """The pygments lexer for a file: by its name, then its name in lower case, then the
-    lexer NAME_LEXERS names for its suffix, then, for a name with no dot, its shebang
+    """The pygments lexer for a file: the OWN_LEXERS class for its suffix (comment_lexers.py),
+    else by its name, then its name in lower case, then the lexer NAME_LEXERS names for its
+    suffix, then, for a name with no dot, its shebang
     (shebang_lexer); None when none applies. A .tmpl file is read as the file it renders
     to (template_target), with its actions blanked (blank_actions), when that file is one
     the lint judges by the selectors' rule: its extension is in code-extensions.txt (.tmpl
     aside), or it has no dot and its first shebang_lines entry is a code-shebang.ere line;
     otherwise None. A modify_ template is a script, read by its shebang alone; a symlink_
-    template holds a link target and gets None."""
+    template holds a link target and gets None. A template that gets None and has
+    long_template_comments is read for those alone, as plain text."""
+    lexer = _file_lexer(name, text)
+    if (
+        lexer is None
+        and name.lower().endswith(TEMPLATE_SUFFIX)
+        and long_template_comments(text)
+    ):
+        from pygments.lexers import TextLexer  # type: ignore
+
+        return TextLexer(stripnl=False, template=True)
+    return lexer
+
+
+def _file_lexer(name: str, text: str):
     from pygments.lexers import get_lexer_by_name, get_lexer_for_filename  # type: ignore
     from pygments.util import ClassNotFound  # type: ignore
 
@@ -429,6 +500,9 @@ def lexer_for(name: str, text: str):
     if "symlink_" in prefixes:
         return None
     first_line = next(iter(shebang_lines(text, template)), (0, ""))[1]
+    options["zsh"] = _suffix(base) in ZSH_SUFFIXES or bool(
+        ZSH_SHEBANG.match(first_line)
+    )
     if "modify_" in prefixes:
         script = shebang_lexer(first_line)
         return None if script is None else get_lexer_by_name(script, **options)
@@ -438,6 +512,9 @@ def lexer_for(name: str, text: str):
         and ("." in base or shebang_lexer(first_line) is None)
     ):
         return None
+    own = OWN_LEXERS.get(_suffix(base))
+    if own:
+        return getattr(_sibling("comment_lexers"), own)(**options)
     for candidate in dict.fromkeys((name, name.lower())):
         with contextlib.suppress(ClassNotFound):
             return get_lexer_for_filename(candidate, **options)
@@ -508,7 +585,9 @@ def census(files: list[Path], layer: str) -> tuple[list[dict], dict]:
     scc = scc_counts(files) if use_scc else None
     use_pygments = layer in ("auto", "pygments")
     records = []
-    sources: dict[str, str | None] = {"lines": None, "bytes": None, "complexity": None}
+    used: dict[str, set[str]] = {
+        field: set() for field in ("comment_lines", "lines", "bytes", "complexity")
+    }
     for p in files:
         rec = {"path": str(p), "sha256": sha256_of(p), "size": p.stat().st_size}
         s = scc.get(p.resolve()) if scc else None
@@ -523,15 +602,19 @@ def census(files: list[Path], layer: str) -> tuple[list[dict], dict]:
                 lines=s["lines"],
                 complexity=s["complexity"],
             )
-            sources["lines"] = sources["lines"] or "scc"
-            sources["complexity"] = "scc"
+            used["lines"].add("scc")
+            used["complexity"].add("scc")
         if g and g.get("lexed"):
             rec.setdefault("language", g["language"])
-            rec.setdefault("comment_lines", g["comment_lines"])
             rec.setdefault("lines", g["lines"])
+            rec["comment_lines"] = g["comment_lines"]
             rec["comment_bytes"] = g["comment_bytes"]
-            sources["bytes"] = "pygments"
-            sources["lines"] = sources["lines"] or "pygments"
+            used["comment_lines"].add("pygments")
+            used["bytes"].add("pygments")
+            if not s:
+                used["lines"].add("pygments")
+        elif s:
+            used["comment_lines"].add("scc")
         if "comment_lines" not in rec:
             rec.update(
                 language=(g or {}).get("language", "?"),
@@ -543,11 +626,15 @@ def census(files: list[Path], layer: str) -> tuple[list[dict], dict]:
     have_layer = (use_scc and scc_available()) or (
         use_pygments and pygments_available()
     )
-    if sources["lines"] is None and not have_layer:
+    if not used["lines"] and not have_layer:
         return [], {
             "error": "neither scc nor pygments is available (install scc, or pip install pygments)"
         }
-    return records, sources
+    return records, {
+        field: "+".join(layer for layer in ("scc", "pygments") if layer in layers)
+        or None
+        for field, layers in used.items()
+    }
 
 
 def totals(records: list[dict], dedupe: bool) -> dict:

@@ -9,7 +9,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 USAGE = """\
 Judge the comments a change adds against a comment posture.
@@ -22,7 +22,10 @@ added line, passes when it is one of the
 allowed shapes or an extended regular expression in <allow> (one per line, matched with
 grep -E) matches its text; every other one prints
   <path>:<line>: comment outside the <posture> posture: ...
-on stdout. A path with no lexer is skipped with one notice on stderr. Under necessary, a URL
+on stdout. A path with no lexer is skipped with one notice on stderr. In a .tmpl file a
+{{/* */}} comment over more than one line is judged too. A region or endregion comment is an
+allowed shape only as one of a nested pair. When the installed pygments is not the version
+requirements.txt beside this script pins, one notice on stderr names both. Under necessary, a URL
 or RFC passes its own paragraph (comment lines with a word character, bounded by any other
 line and by a line that passes by its own shape, such as a directive) when that paragraph is at
 most <class-c-max-lines> lines (default 2), and a blank comment line (only comment markers)
@@ -68,6 +71,8 @@ MESSAGES = {
     ),
 }
 
+REGION_FIX = "; a real region marker passes once each one has its partner"
+
 SUPPRESSION_SHAPES = r"""
     \bnoqa\b | \btype:\s*ignore\b | \bpylint:\s*(?:disable|skip-file)
     | \bpyright:\s*(?:ignore\b | .*=\s*(?:false|none|information)\b)
@@ -107,7 +112,7 @@ OTHER_DIRECTIVE_SHAPES = r"""
     | \btypos:\s*on | \byamllint\s+enable
     | \bdotnet_diagnostic | \bReSharper\s+restore\b | \b@formatter:on\b
     | ^\s*//go:\w | ^\s*//\s*\+build\b | ^\s*//line\s | ^\s*///\s*<reference\b
-    | ^\s*(?:\#|//|--|/\*)\s*\#?(?:end)?region\b | <editor-fold\b | </editor-fold> | \{\{\{\d*\s*$ | \}\}\}\d*\s*$
+    | <editor-fold\b | </editor-fold> | \{\{\{\d*\s*$ | \}\}\}\d*\s*$
     | (?:^|\s)(?:vim?|ex):\s*(?:set?\s|[a-z]+=) | -\*-.*-\*- | \bLocal\s+Variables:
     | \byaml-language-server:\s*\$schema= | \bfrozen_string_literal:\s*(?:true|false) | ^\s*\#\s*syntax=
 """
@@ -133,6 +138,8 @@ LINK = re.compile(r"https?://\S|\bRFC[\s-]?\d+", re.IGNORECASE)
 PROSE = re.compile(r"\w")
 BLANK = re.compile(r"^\s*(?:#+|//+|/\*+|\*|--|;+|%+|<!--)?\s*(?:\*/|-->)?\s*$")
 CLASS_C_MAX_LINES = 2
+PINS = Path(__file__).resolve().with_name("requirements.txt")
+PYGMENTS_PIN = re.compile(r"^pygments==([^\s;\\]+)", re.IGNORECASE | re.MULTILINE)
 ADR_DIR = "docs/adr"
 ADR_POINTER = re.compile(
     r"^[#/*;!%\s-]*(?:see\s+)?(?:adr[\s-]?(\d+)|([\w.-]*/[\w./-]+))[\s*/]*$",
@@ -183,6 +190,7 @@ def _census():
 
 
 _CENSUS = _census()
+_REGIONS = _CENSUS._sibling("comment_regions")
 
 
 def _is_comment(tok) -> bool:
@@ -196,13 +204,23 @@ def _is_comment(tok) -> bool:
 
 
 class _Line:
-    __slots__ = ("closes", "code", "comment", "covered", "doc", "opens", "shebang")
+    __slots__ = (
+        "closes",
+        "code",
+        "comment",
+        "covered",
+        "doc",
+        "opens",
+        "paired_region",
+        "shebang",
+    )
 
     def __init__(self):
         self.comment = ""
         self.code = False
         self.covered = False
         self.doc = False
+        self.paired_region = False
         self.shebang = False
         self.opens = False
         self.closes = False
@@ -217,7 +235,9 @@ def _layout(tokens, count: int) -> list[_Line]:
         parts = text.split("\n")
         comment = _is_comment(tok)
         doc = tok in String.Doc or (
-            comment and text.lstrip().startswith(("/**", "///", "//!"))
+            comment
+            and tok not in Comment.Template
+            and text.lstrip().startswith(("/**", "///", "//!"))
         )
         for i, part in enumerate(parts):
             n = line + i
@@ -236,6 +256,13 @@ def _layout(tokens, count: int) -> list[_Line]:
                 lines[n].code = True
         line += len(parts) - 1
     return lines
+
+
+def _pair_regions(lines: list[_Line], base=None):
+    regions = _REGIONS.pair((line.comment for line in lines), base)
+    for n in regions.markers:
+        lines[n].paired_region = n in regions.paired
+    return regions
 
 
 def _runs(lines: list[_Line]) -> dict[int, list[int]]:
@@ -279,6 +306,7 @@ def _own_shape(n: int, line: _Line) -> bool:
     text = line.comment
     return (
         line.shebang
+        or line.paired_region
         or (n <= 2 and bool(COOKIE.match(text)))
         or bool(DIRECTIVE.search(text) or TRACKED.search(text))
         or IGNORE in text
@@ -353,6 +381,7 @@ class _FileLayout(NamedTuple):
     run_of: dict[int, list[int]]
     block_of: dict[int, list[int]]
     shebangs: list[int]
+    regions: Any
 
     def bodies(self) -> list[int]:
         return [n + 1 for n in self.shebangs] or [1]
@@ -381,11 +410,12 @@ class _BaseDiff(NamedTuple):
 
 def _file_layout(path: str, text: str, lexer) -> _FileLayout:
     template = lexer.options.get("template", False)
-    source = (_CENSUS.blank_actions(text) if template else text).split("\n")
+    source = (_CENSUS.template_text(text) if template else text).split("\n")
     lines = _layout(_CENSUS.tokens(text, lexer), len(source))
     shebangs = [n for n in _shebangs(text, template) if n < len(lines)]
     for n in shebangs:
         lines[n].shebang = lines[n].comment.startswith("#!")
+    regions = _pair_regions(lines)
     run_of = _runs(lines)
     return _FileLayout(
         path=path,
@@ -395,6 +425,7 @@ def _file_layout(path: str, text: str, lexer) -> _FileLayout:
         run_of=run_of,
         block_of=_paragraphs(lines, run_of),
         shebangs=shebangs,
+        regions=regions,
     )
 
 
@@ -448,6 +479,7 @@ def _passes_self_or_run(n: int, run: list[int], src: str, layout: _FileLayout) -
     text = ln.comment
     if (
         ln.shebang
+        or ln.paired_region
         or ln.doc
         or (n <= 2 and COOKIE.match(text))
         or DIRECTIVE.search(text)
@@ -680,6 +712,7 @@ def _base_diff(layout: _FileLayout, text: str, hunks: list, lexer) -> _BaseDiff 
         return None
     old, span_of, origin = found
     base = _file_layout(layout.path, "\n".join(old), lexer)
+    _pair_regions(layout.lines, _REGIONS.Base(base.regions, origin))
     return _BaseDiff(base, span_of, origin)
 
 
@@ -836,7 +869,10 @@ def findings(
     if diff and failing:
         failing = _new_failures(failing, kept, layout, diff, policy)
     message = MESSAGES[posture].format(max_lines=policy.options.max_lines)
-    return [f"{path}:{n}: {message}" for n in failing]
+    return [
+        f"{path}:{n}: {message}{REGION_FIX if n in layout.regions.markers else ''}"
+        for n in failing
+    ]
 
 
 def _ranges(path: Path) -> dict[str, list[tuple[int, int]]]:
@@ -850,6 +886,17 @@ def _ranges(path: Path) -> dict[str, list[tuple[int, int]]]:
 
 def _paths(raw: bytes) -> list[str]:
     return [p for p in raw.decode("utf-8", "surrogateescape").split("\0") if p]
+
+
+def _pygments_pin_notice(installed: str) -> str:
+    pin = PINS.is_file() and PYGMENTS_PIN.search(PINS.read_text(encoding="utf-8"))
+    if not pin or pin.group(1) == installed:
+        return ""
+    return (
+        f"comment-lint: pygments {installed} is installed and {PINS} pins {pin.group(1)}, so CI "
+        "can judge a comment differently. Install the pinned version: uv pip install "
+        f"--python '{sys.executable}' --break-system-packages --require-hashes -r '{PINS}'\n"
+    )
 
 
 def main(argv: list[str]) -> int:
@@ -870,13 +917,14 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--orphans", action="store_true")
     args = parser.parse_args(argv)
     try:
-        importlib.import_module("pygments")
+        pygments = importlib.import_module("pygments")
     except ImportError:
         print(
             "comment-lint: pygments is not importable by " + sys.executable,
             file=sys.stderr,
         )
         return 3
+    sys.stderr.write(_pygments_pin_notice(pygments.__version__))
     allow = []
     if args.allow:
         allow = [p for p in args.allow.read_text(encoding="utf-8").splitlines() if p]
