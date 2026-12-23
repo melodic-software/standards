@@ -15,21 +15,19 @@ import {
 const { audit, repository } = createTestHarness(test);
 
 const MIGRATION_OLD_MAP = { contents: "read", "pull-requests": "write" };
-const MIGRATION_NEW_MAP = { contents: "read", "pull-requests": "write", "id-token": "write" };
+const MIGRATION_NEW_MAP = { ...MIGRATION_OLD_MAP, "id-token": "write" };
 
 const switchoverDate = (field, maps) =>
   Array.isArray(maps) && maps.length > 1 ? { [`${field}Until`]: SWITCHOVER_UNTIL } : {};
 
 async function callerPermissionRepository(allowedCallerPermissions, permissions) {
   return repository({
-    policyOverrides: {
-      approvedReusableWorkflowContracts: {
-        [pathOf(FLEET_CLAUDE_REVIEW_REFERENCE)]: {
-          allowedInputs: [],
-          allowedSecrets: {},
-          allowedCallerPermissions,
-          ...switchoverDate("allowedCallerPermissions", allowedCallerPermissions),
-        },
+    contracts: {
+      [pathOf(FLEET_CLAUDE_REVIEW_REFERENCE)]: {
+        allowedInputs: [],
+        allowedSecrets: {},
+        allowedCallerPermissions,
+        ...switchoverDate("allowedCallerPermissions", allowedCallerPermissions),
       },
     },
     workflows: {
@@ -144,13 +142,9 @@ test("every listed caller permission map must authorize a write scope", async ()
   );
 });
 
-const SECRET_MIGRATION_OLD_MAP = {
-  "app-client-id": `\${{ secrets.STANDARDS_SYNC_APP_CLIENT_ID }}`,
-  "app-private-key": `\${{ secrets.STANDARDS_SYNC_APP_PRIVATE_KEY }}`,
-};
+const SECRET_MIGRATION_OLD_MAP = SYNC_RUNNER_INPUT_CONTRACT.allowedSecrets;
 const SECRET_MIGRATION_NEW_MAP = {
-  "app-client-id": `\${{ secrets.STANDARDS_SYNC_APP_CLIENT_ID }}`,
-  "app-private-key": `\${{ secrets.STANDARDS_SYNC_APP_PRIVATE_KEY }}`,
+  ...SECRET_MIGRATION_OLD_MAP,
   "fallback-private-key": `\${{ secrets.STANDARDS_SYNC_FALLBACK_PRIVATE_KEY }}`,
 };
 const OLD_SECRET_LINES = `      app-client-id: \${{ secrets.STANDARDS_SYNC_APP_CLIENT_ID }}
@@ -164,13 +158,11 @@ const MISMATCHED_SECRET_LINES = `      app-client-id: \${{ secrets.STANDARDS_SYN
 
 async function callerSecretRepository(allowedSecrets, secretLines) {
   return repository({
-    policyOverrides: {
-      approvedReusableWorkflowContracts: {
-        [pathOf(SYNC_RUNNER_INPUT_REFERENCE)]: {
-          ...SYNC_RUNNER_INPUT_CONTRACT,
-          allowedSecrets,
-          ...switchoverDate("allowedSecrets", allowedSecrets),
-        },
+    contracts: {
+      [pathOf(SYNC_RUNNER_INPUT_REFERENCE)]: {
+        ...SYNC_RUNNER_INPUT_CONTRACT,
+        allowedSecrets,
+        ...switchoverDate("allowedSecrets", allowedSecrets),
       },
     },
     workflows: {
@@ -295,17 +287,15 @@ test("every listed secret map must hold exact whole named-secret expressions", a
 
 test("every listed secret map of a privileged contract must map each secret to its own name", async () => {
   const root = await repository({
-    policyOverrides: {
-      approvedReusableWorkflowContracts: {
-        [pathOf(FLEET_CLAUDE_REVIEW_REFERENCE)]: {
-          allowedInputs: [],
-          allowedSecrets: [
-            { CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}` },
-            { CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.OTHER_TOKEN }}` },
-          ],
-          allowedSecretsUntil: SWITCHOVER_UNTIL,
-          allowedCallerPermissions: { contents: "write" },
-        },
+    contracts: {
+      [pathOf(FLEET_CLAUDE_REVIEW_REFERENCE)]: {
+        allowedInputs: [],
+        allowedSecrets: [
+          { CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}` },
+          { CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.OTHER_TOKEN }}` },
+        ],
+        allowedSecretsUntil: SWITCHOVER_UNTIL,
+        allowedCallerPermissions: { contents: "write" },
       },
     },
   });
@@ -318,13 +308,11 @@ test("every listed secret map of a privileged contract must map each secret to i
 test("a contract without caller permissions accepts either listed secret map and refuses any other", async () => {
   const hostedSecretRepository = (secretLines) =>
     repository({
-      policyOverrides: {
-        approvedReusableWorkflowContracts: {
-          [pathOf(REUSABLE_REFERENCE)]: {
-            allowedInputs: [],
-            allowedSecrets: [SECRET_MIGRATION_OLD_MAP, SECRET_MIGRATION_NEW_MAP],
-            allowedSecretsUntil: SWITCHOVER_UNTIL,
-          },
+      contracts: {
+        [pathOf(REUSABLE_REFERENCE)]: {
+          allowedInputs: [],
+          allowedSecrets: [SECRET_MIGRATION_OLD_MAP, SECRET_MIGRATION_NEW_MAP],
+          allowedSecretsUntil: SWITCHOVER_UNTIL,
         },
       },
       workflows: {
@@ -373,19 +361,19 @@ const SWITCHOVER_FIELDS = [
   },
 ];
 
-function switchoverRepository({ path: contractPath, contract }, fields) {
-  return repository({
-    policyOverrides: {
-      approvedReusableWorkflowContracts: { [contractPath]: contract(fields) },
-    },
-  });
+function switchoverContracts(scenario, until, maps = [scenario.oldMap, scenario.newMap]) {
+  const { field, path: contractPath, contract } = scenario;
+  return { [contractPath]: contract({ [field]: maps, [`${field}Until`]: until }) };
 }
+
+const switchoverRepository = (...fields) =>
+  repository({ contracts: switchoverContracts(...fields) });
 
 test("a list of more than one map requires its switchover date", async () => {
   for (const scenario of SWITCHOVER_FIELDS) {
-    const { field, path: contractPath, oldMap, newMap } = scenario;
+    const { field, path: contractPath } = scenario;
     await assert.rejects(
-      async () => audit(await switchoverRepository(scenario, { [field]: [oldMap, newMap] })),
+      async () => audit(await switchoverRepository(scenario)),
       (error) =>
         error instanceof ConfigurationError &&
         error.message.includes(
@@ -404,13 +392,7 @@ test("a switchover date on a single map or one-entry list is rejected", async ()
       ["one-entry list", [newMap]],
     ]) {
       await assert.rejects(
-        async () =>
-          audit(
-            await switchoverRepository(scenario, {
-              [field]: value,
-              [`${field}Until`]: SWITCHOVER_UNTIL,
-            }),
-          ),
+        async () => audit(await switchoverRepository(scenario, SWITCHOVER_UNTIL, value)),
         (error) =>
           error instanceof ConfigurationError &&
           error.message.includes(
@@ -424,11 +406,8 @@ test("a switchover date on a single map or one-entry list is rejected", async ()
 
 test("a switchover fails the day after its date and passes on it", async () => {
   for (const scenario of SWITCHOVER_FIELDS) {
-    const { field, path: contractPath, oldMap, newMap } = scenario;
-    const root = await switchoverRepository(scenario, {
-      [field]: [oldMap, newMap],
-      [`${field}Until`]: "2026-12-08",
-    });
+    const { field, path: contractPath } = scenario;
+    const root = await switchoverRepository(scenario, "2026-12-08");
     assert.deepEqual(await audit(root, { today: "2026-12-08" }), [], `${field} on its date`);
     assert.deepEqual(
       await audit(root, { today: "2026-12-09" }),
@@ -446,16 +425,10 @@ test("a switchover fails the day after its date and passes on it", async () => {
 
 test("a switchover date may be at most 90 days after today", async () => {
   for (const scenario of SWITCHOVER_FIELDS) {
-    const { field, path: contractPath, oldMap, newMap } = scenario;
-    const atCap = await switchoverRepository(scenario, {
-      [field]: [oldMap, newMap],
-      [`${field}Until`]: "2027-02-06",
-    });
+    const { field, path: contractPath } = scenario;
+    const atCap = await switchoverRepository(scenario, "2027-02-06");
     assert.deepEqual(await audit(atCap, { today: "2026-11-08" }), [], `${field} at 90 days`);
-    const pastCap = await switchoverRepository(scenario, {
-      [field]: [oldMap, newMap],
-      [`${field}Until`]: "2027-02-07",
-    });
+    const pastCap = await switchoverRepository(scenario, "2027-02-07");
     assert.deepEqual(
       await audit(pastCap, { today: "2026-11-08" }),
       [
@@ -472,14 +445,10 @@ test("a switchover date may be at most 90 days after today", async () => {
 
 test("every expired switchover is named in one finding", async () => {
   const root = await repository({
-    policyOverrides: {
-      approvedReusableWorkflowContracts: Object.fromEntries(
-        SWITCHOVER_FIELDS.map(({ field, path: contractPath, contract, oldMap, newMap }) => [
-          contractPath,
-          contract({ [field]: [oldMap, newMap], [`${field}Until`]: "2026-12-08" }),
-        ]),
-      ),
-    },
+    contracts: Object.assign(
+      {},
+      ...SWITCHOVER_FIELDS.map((scenario) => switchoverContracts(scenario, "2026-12-08")),
+    ),
   });
   const findings = await audit(root, { today: "2027-01-01" });
   assert.equal(findings.length, 1, JSON.stringify(findings));
@@ -494,19 +463,12 @@ test("every expired switchover is named in one finding", async () => {
 
 test("a switchover date must be a real calendar date", async () => {
   const [scenario] = SWITCHOVER_FIELDS;
-  const { field, oldMap, newMap } = scenario;
   for (const [date, expected] of [
     ["2026-02-30", "allowedSecretsUntil must be a real calendar date (YYYY-MM-DD)"],
     ["2026-2-3", "allowedSecretsUntil"],
   ]) {
     await assert.rejects(
-      async () =>
-        audit(
-          await switchoverRepository(scenario, {
-            [field]: [oldMap, newMap],
-            [`${field}Until`]: date,
-          }),
-        ),
+      async () => audit(await switchoverRepository(scenario, date)),
       (error) => error instanceof ConfigurationError && error.message.includes(expected),
       date,
     );

@@ -76,51 +76,52 @@ test("the live policy floats first-party ci-workflows contracts on @main with no
   }
 });
 
-test("the live run-checks contract admits detect-changes and options-json and rejects retired comment-lint input", async () => {
-  const validRoot = await repository({
-    policyOverrides: {
-      approvedReusableWorkflowContracts: BASE_POLICY.approvedReusableWorkflowContracts,
-    },
-    workflows: {
-      "ci.yml": `permissions:\n  contents: read\n  pull-requests: read\njobs:\n  checks:\n    uses: melodic-software/ci-workflows/.github/workflows/run-checks.yml@main\n    with:\n      detect-changes: '{"workflows":"true"}'\n      options-json: '{"comment-lint":false,"managed-files-guard":true,"zizmor":true}'\n`,
-    },
+async function auditLive(workflow) {
+  const root = await repository({
+    contracts: BASE_POLICY.approvedReusableWorkflowContracts,
+    workflows: { "ci.yml": workflow },
   });
-  assert.deepEqual(await audit(validRoot), []);
+  return audit(root);
+}
 
-  const legacyRoot = await repository({
-    policyOverrides: {
-      approvedReusableWorkflowContracts: BASE_POLICY.approvedReusableWorkflowContracts,
-    },
-    workflows: {
-      "ci.yml": `permissions:\n  contents: read\n  pull-requests: read\njobs:\n  checks:\n    uses: melodic-software/ci-workflows/.github/workflows/run-checks.yml@main\n    with:\n      comment-lint: false\n`,
-    },
-  });
+const runChecksCaller = (inputLines) => `permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  checks:
+    uses: melodic-software/ci-workflows/.github/workflows/run-checks.yml@main
+    with:
+${inputLines}`;
+
+test("the live run-checks contract admits detect-changes and options-json and rejects retired comment-lint input", async () => {
+  const valid = runChecksCaller(`      detect-changes: '{"workflows":"true"}'
+      options-json: '{"comment-lint":false,"managed-files-guard":true,"zizmor":true}'
+`);
+  assert.deepEqual(await auditLive(valid), []);
+
+  const legacy = runChecksCaller("      comment-lint: false\n");
   assert.deepEqual(
-    (await audit(legacyRoot)).map(({ rule }) => rule),
+    (await auditLive(legacy)).map(({ rule }) => rule),
     ["runner-target-contract"],
   );
 });
 
 test("live pr-audit-workflows and run-checks contracts accept new schema/lockfile and managed-files/zizmor inputs", async () => {
-  const auditWorkflowsRoot = await repository({
-    policyOverrides: {
-      approvedReusableWorkflowContracts: BASE_POLICY.approvedReusableWorkflowContracts,
-    },
-    workflows: {
-      "ci.yml": `permissions:\n  contents: read\njobs:\n  audit:\n    uses: melodic-software/ci-workflows/.github/workflows/pr-audit-workflows.yml@main\n    with:\n      validate-workflow-schemas: true\n      require-lockfile: true\n`,
-    },
-  });
-  assert.deepEqual(await audit(auditWorkflowsRoot), []);
+  const auditWorkflows = `permissions:
+  contents: read
+jobs:
+  audit:
+    uses: melodic-software/ci-workflows/.github/workflows/pr-audit-workflows.yml@main
+    with:
+      validate-workflow-schemas: true
+      require-lockfile: true
+`;
+  assert.deepEqual(await auditLive(auditWorkflows), []);
 
-  const runChecksRoot = await repository({
-    policyOverrides: {
-      approvedReusableWorkflowContracts: BASE_POLICY.approvedReusableWorkflowContracts,
-    },
-    workflows: {
-      "ci.yml": `permissions:\n  contents: read\n  pull-requests: read\njobs:\n  checks:\n    uses: melodic-software/ci-workflows/.github/workflows/run-checks.yml@main\n    with:\n      run-managed-files-guard: true\n      run-zizmor: true\n`,
-    },
-  });
-  assert.deepEqual(await audit(runChecksRoot), []);
+  const runChecks = runChecksCaller(`      run-managed-files-guard: true
+      run-zizmor: true
+`);
+  assert.deepEqual(await auditLive(runChecks), []);
 });
 
 test("a reusable call at a tag or another branch is not approved", async () => {
@@ -141,66 +142,39 @@ test("a reusable call at a tag or another branch is not approved", async () => {
   }
 });
 
-test("a third-party reusable call must pin an approved commit SHA, never @main", async () => {
-  const thirdParty = "other-owner/workflows/.github/workflows/scan.yml";
-  const policyOverrides = {
-    approvedReusableWorkflowContracts: {
-      [thirdParty]: {
-        allowedInputs: [],
-        allowedSecrets: {},
-        approvedShas: [SHA],
-      },
-    },
+async function assertRequiresApprovedSha(workflowPath) {
+  const contracts = {
+    [workflowPath]: { allowedInputs: [], allowedSecrets: {}, approvedShas: [SHA] },
   };
   const pinned = await repository({
-    policyOverrides,
-    workflows: { "ci.yml": reusableCaller(`${thirdParty}@${SHA}`) },
+    contracts,
+    workflows: { "ci.yml": reusableCaller(`${workflowPath}@${SHA}`) },
   });
   assert.deepEqual(await audit(pinned), []);
   const floating = await repository({
-    policyOverrides,
-    workflows: { "ci.yml": reusableCaller(`${thirdParty}@main`) },
+    contracts,
+    workflows: { "ci.yml": reusableCaller(`${workflowPath}@main`) },
   });
   assert.deepEqual(
     (await audit(floating)).map(({ message }) => message),
     ["the reusable workflow ref @main is not approved; use an approved full commit SHA"],
   );
+}
+
+test("a third-party reusable call must pin an approved commit SHA, never @main", async () => {
+  await assertRequiresApprovedSha("other-owner/workflows/.github/workflows/scan.yml");
 });
 
 test("only ci-workflows reusables float on @main; another melodic-software repository must pin an approved SHA", async () => {
-  const otherRepo = "melodic-software/other-repo/.github/workflows/scan.yml";
-  const policyOverrides = {
-    approvedReusableWorkflowContracts: {
-      [otherRepo]: {
-        allowedInputs: [],
-        allowedSecrets: {},
-        approvedShas: [SHA],
-      },
-    },
-  };
-  const pinned = await repository({
-    policyOverrides,
-    workflows: { "ci.yml": reusableCaller(`${otherRepo}@${SHA}`) },
-  });
-  assert.deepEqual(await audit(pinned), []);
-  const floating = await repository({
-    policyOverrides,
-    workflows: { "ci.yml": reusableCaller(`${otherRepo}@main`) },
-  });
-  assert.deepEqual(
-    (await audit(floating)).map(({ message }) => message),
-    ["the reusable workflow ref @main is not approved; use an approved full commit SHA"],
-  );
+  await assertRequiresApprovedSha("melodic-software/other-repo/.github/workflows/scan.yml");
 });
 
 test("a policy contract key carrying an @ref is rejected", async () => {
   const root = await repository({
-    policyOverrides: {
-      approvedReusableWorkflowContracts: {
-        [`${REUSABLE_PATH}@${SHA}`]: {
-          allowedInputs: [],
-          allowedSecrets: {},
-        },
+    contracts: {
+      [`${REUSABLE_PATH}@${SHA}`]: {
+        allowedInputs: [],
+        allowedSecrets: {},
       },
     },
   });
@@ -238,11 +212,9 @@ test("a call outside its reviewed contract is refused", async () => {
     ],
   ]) {
     const root = await repository({
-      policyOverrides: {
-        approvedReusableWorkflowContracts: {
-          [pathOf(REUSABLE_REFERENCE)]: { allowedInputs: [], allowedSecrets: {} },
-          [pathOf(SECRET_REUSABLE_REFERENCE)]: HISTORICAL_CONTRACTS[SECRET_REUSABLE_REFERENCE],
-        },
+      contracts: {
+        [pathOf(REUSABLE_REFERENCE)]: { allowedInputs: [], allowedSecrets: {} },
+        [pathOf(SECRET_REUSABLE_REFERENCE)]: HISTORICAL_CONTRACTS[SECRET_REUSABLE_REFERENCE],
       },
       workflows: { "ci.yml": `jobs:\n  call:\n    uses: ${uses}\n    ${body}\n` },
     });

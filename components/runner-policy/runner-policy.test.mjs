@@ -58,7 +58,8 @@ test("the command reports findings as JSON and in its exit code", async () => {
     spawnSync(process.execPath, [cliPath, "--root", root, ...options], { encoding: "utf8" });
 
   const clean = await consumer({ "ci.yml": HOSTED_WORKFLOW });
-  assert.deepEqual([run(clean).status, run(clean).stdout], [0, "Runner policy passed.\n"]);
+  const { status, stdout } = run(clean);
+  assert.deepEqual([status, stdout], [0, "Runner policy passed.\n"]);
 
   const refused = await consumer({
     "ci.yml": "jobs:\n  call:\n    uses: other/repository/.github/workflows/x.yml@main\n",
