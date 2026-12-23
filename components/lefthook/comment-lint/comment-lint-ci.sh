@@ -28,7 +28,8 @@ finding under block.
 --level prints the comment_lint level those merge-base settings give (off,
 report or block; off when no layer sets a valid one, the invalid value named on
 stderr) and runs no lint, so a CI step can skip installing the lint's
-dependencies when it prints off. It needs no python3.
+dependencies when it prints off. It needs no python3. When comment-settings.sh fails,
+--level prints its message on stderr, no level, and exits with its status.
 
 Needs python3 with pygments importable on PATH.
 Exit 2 on a usage error: a missing argument, a revision that names no commit,
@@ -108,11 +109,16 @@ while IFS= read -r file; do
 done <<<"$files"
 
 if [[ -n "$level_only" ]]; then
-  "$BASH" "$settings" "$tree" 2>/dev/null | awk -F '\t' '
+  "$BASH" "$settings" "$tree" >"$scratch/settings" 2>"$scratch/settings.err" || {
+    status=$?
+    cat "$scratch/settings.err" >&2
+    exit "$status"
+  }
+  awk -F '\t' '
     $1 != "comment_lint" { next }
     $2 == "invalid" { print "comment-lint-ci: comment_lint " $3 > "/dev/stderr"; next }
     { level = $2 }
-    END { print (level == "report" || level == "block") ? level : "off" }'
+    END { print (level == "report" || level == "block") ? level : "off" }' "$scratch/settings"
   exit 0
 fi
 

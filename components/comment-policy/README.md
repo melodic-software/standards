@@ -10,15 +10,44 @@ more than one repository uses, each with its reader's link.
 
 ## What reads it
 
-The code-tidying plugin's resolver (`plugins/code-tidying/scripts/comment-settings.sh`
-in [claude-code-plugins](https://github.com/melodic-software/claude-code-plugins))
-reads it as the `org` layer, below the repository's own
-`docs/conventions/comment-policy.yaml`. Its comment-lint hook and CI step, and
+The comment lint's resolver,
+[`comment-settings.sh`](../lefthook/comment-lint/comment-settings.sh), and the code-tidying
+plugin's copy of it (`plugins/code-tidying/scripts/comment-settings.sh` in
+[claude-code-plugins](https://github.com/melodic-software/claude-code-plugins))
+read it as the `org` layer, below the repository's own
+`docs/conventions/comment-policy.yaml`. The comment-lint hook and CI step, and
 `/code-tidying:remove-comments`, take their posture and lint level from that
 resolution. List keys are the union of both files, org entries first; a
 repository file may tighten `comment_lint` or `comment_posture`, never loosen
 them. Keys and value types:
 [`comment-policy.schema.json`](https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/code-tidying/schemas/comment-policy.schema.json).
+
+## A repository outside the sync
+
+A repository that the sync cannot reach opts in with one line in its
+`docs/conventions/source-control.yaml`:
+
+```yaml
+standards_repository: melodic-software/standards
+```
+
+When that repository has no `comment-policy.org.yaml`, the
+[lint in this repository](../lefthook/comment-lint/comment-lint.sh) reads the org file from this
+folder as its `org` layer and prints
+`melodic-software/standards:components/comment-policy/comment-policy.org.yaml` as
+the source of its values. The repository then keeps only its own entries in
+`docs/conventions/comment-policy.yaml`. Without the line, nothing here applies to it.
+
+Check out `components/comment-policy` together with `components/lefthook`: in such a
+repository the lint fails when the org file is missing or does not parse.
+[`comment-lint-ci.sh`](../lefthook/comment-lint/comment-lint-ci.sh) reads the line at the merge
+base, so a pull request cannot opt itself out.
+
+## Lua doc comments
+
+The lint judges a Lua `---` comment as an ordinary comment. The doc-comment forms it
+passes are `/**`, `///`, `//!`, Python docstrings and Go doc comments on exported names.
+A `---` line that is a tool directive, such as `---@diagnostic`, still passes.
 
 ## What goes where
 
