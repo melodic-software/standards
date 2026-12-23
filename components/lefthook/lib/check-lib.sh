@@ -1,6 +1,10 @@
 #!/bin/sh
 # shellcheck shell=bash
 
+: "${lib:?set lib to the path of check-lib.sh before sourcing it}"
+# shellcheck source=missing-tool.sh
+. "${lib%/*}/missing-tool.sh" || exit 1
+
 # shellcheck disable=SC2292 # POSIX sh until bash runs it: no [[ ]]
 {
   checks_as=""
@@ -40,27 +44,7 @@
       export CHECKS_REEXEC
       exec "$checks_bash" "$0" "$@"
     fi
-    checks_skip=$(git config --get checks.skipmissing 2>/dev/null) || checks_skip=""
-    IFS=,
-    set -f
-    for checks_item in $checks_skip; do
-      checks_item="${checks_item#"${checks_item%%[![:space:]]*}"}"
-      checks_item="${checks_item%"${checks_item##*[![:space:]]}"}"
-      if [ "$checks_item" = bash ]; then
-        echo 'SKIPPED: bash (missing)' >&2
-        exit 0
-      fi
-    done
-    set +f
-    IFS=$checks_ifs
-    checks_install='bash from the system package manager (on Windows, Git for Windows); System32 bash is the WSL launcher and is never used'
-    if [ "${CLAUDECODE:-}" = 1 ] || [ -n "${AI_AGENT:-}" ]; then
-      printf 'FAIL: bash missing. Install: %s\n' "$checks_install" >&2
-      echo 'To skip only while bash is missing: git -c checks.skipmissing=bash commit ... (or push ...)' >&2
-      exit 1
-    fi
-    printf 'NOTICE: bash missing, so this check did not run. Install: %s\n' "$checks_install" >&2
-    exit 0
+    checks_missing_tool bash 'bash from the system package manager (on Windows, Git for Windows); System32 bash is the WSL launcher and is never used'
   fi
   unset CHECKS_REEXEC
   if [ "$checks_as" = posix ]; then
@@ -124,51 +108,12 @@ checks_tool_failed() {
   : >>"$CHECKS_TMP/tool-failed"
 }
 
-checks_is_agent() {
-  [[ "${CLAUDECODE:-}" == 1 || -n "${AI_AGENT:-}" ]]
-}
-
 checks_bash_run() {
   if [[ -n "$CHECKS_CHILD_BASH" ]]; then
     "$CHECKS_CHILD_BASH" "$@"
     return
   fi
   "$BASH" -c 'set +o posix; shopt -u sourcepath; . "$0" "$@"' "$@"
-}
-
-checks_skip_listed() {
-  local list item
-  list="$(git config --get checks.skipmissing 2>/dev/null || true)"
-  local IFS=,
-  for item in $list; do
-    item="${item#"${item%%[![:space:]]*}"}"
-    item="${item%"${item##*[![:space:]]}"}"
-    [[ "$item" == "$1" ]] && return 0
-  done
-  return 1
-}
-
-checks_git_verb() {
-  case "$CHECKS_EVENT" in
-    pre-push) printf 'push' ;;
-    *) printf 'commit' ;;
-  esac
-}
-
-checks_require_tool() {
-  local tool="$1" install="$2"
-  command -v "$tool" >/dev/null 2>&1 && return 0
-  if checks_skip_listed "$tool"; then
-    printf 'SKIPPED: %s (missing)\n' "$tool" >&2
-    exit 0
-  fi
-  if checks_is_agent; then
-    printf 'FAIL: %s missing. Install: %s\n' "$tool" "$install" >&2
-    printf 'To skip only while %s is missing: git -c checks.skipmissing=%s %s ...\n' "$tool" "$tool" "$(checks_git_verb)" >&2
-    exit 1
-  fi
-  printf 'NOTICE: %s missing, so this check did not run. Install: %s\n' "$tool" "$install" >&2
-  exit 0
 }
 
 checks_remote_head() {

@@ -6,8 +6,8 @@ case "$src" in
   *) exit 0 ;;
 esac
 [ "$#" -gt 0 ] || exit 0
-command -v gofmt >/dev/null 2>&1 || {
-  echo 'standards-format-go: gofmt is not on PATH. Install Go: https://go.dev/dl/' >&2
-  exit 1
-}
+standards_root=${src%/.lefthook/pre-commit/*}
+# shellcheck source=../../components/lefthook/lib/missing-tool.sh
+. "$standards_root/components/lefthook/lib/missing-tool.sh" || exit 1
+checks_require_tool gofmt 'Go from https://go.dev/dl/'
 exec gofmt -w "$@"

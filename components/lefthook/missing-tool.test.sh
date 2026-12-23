@@ -1,0 +1,143 @@
+#!/usr/bin/env bash
+set -uo pipefail
+root="$(git rev-parse --show-toplevel)"
+# shellcheck source=harness/shell/lib.sh
+source "$root/harness/shell/lib.sh"
+# shellcheck source=components/lefthook/lib/real-tool.sh
+source "$root/components/lefthook/lib/real-tool.sh"
+unset CLAUDECODE AI_AGENT
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+export GIT_CONFIG_GLOBAL="$work/gitconfig" GIT_CONFIG_NOSYSTEM=1
+
+remote="$work/info/lefthook-remotes/standards-main"
+mkdir -p "$remote/components"
+cp -R "$root/.lefthook" "$remote/"
+cp -R "$root/components/lefthook" "$root/components/path-detection" "$root/components/biome" "$remote/components/"
+
+add_tools() {
+  local directory="$1" tool
+  shift
+  mkdir -p "$directory"
+  for tool in "$@"; do
+    printf '#!/bin/sh\nexec "%s" "$@"\n' "$(real_tool::path "$tool")" >"$directory/$tool"
+    chmod +x "$directory/$tool"
+  done
+}
+
+basics="$work/basics"
+add_tools "$basics" cat git grep head mktemp rm sed sh tr
+with_jq="$work/with-jq"
+add_tools "$with_jq" jq
+with_biome="$work/with-biome"
+mkdir -p "$with_biome"
+printf '#!/bin/sh\nexit 0\n' >"$with_biome/biome"
+chmod +x "$with_biome/biome"
+
+plain="$work/plain"
+enforced="$work/enforced"
+make_repo "$plain"
+make_repo "$enforced"
+printf '{}\n' | tee "$plain/biome.json" >"$enforced/biome.json"
+printf '{ "checks": {} }\n' >"$enforced/automation.json"
+for name in ci.yml main.go app.js notes.md app.py run.sh; do
+  printf 'text\n' | tee "$plain/$name" >"$enforced/$name"
+done
+
+run_hook() {
+  local event="$1" script="$2" repo="$3" path="$4"
+  shift 4
+  out="$(cd "$repo" && env "$@" PATH="$path" /bin/sh "$remote/.lefthook/$event/standards-$script.sh" "${files[@]}" 2>&1)"
+  rc=$?
+}
+
+skip_tool() {
+  skip_setting=(GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=checks.skipmissing "GIT_CONFIG_VALUE_0=other, $1")
+}
+
+check_missing() {
+  local script="$1" tool="$2" file="$3" repo="${4:-$plain}" path="${5:-$basics}" check="${6:-this check}"
+  local label="standards-$script without $tool"
+  local -a files=("$file") skip_setting
+  covered+=" $script "
+
+  run_hook pre-commit "$script" "$repo" "$path" CLAUDECODE=1
+  assert_exit "$label fails an agent" 1 "$rc"
+  assert_contains "$label tells an agent what to install" "$out" "FAIL: $tool missing. Install: "
+  assert_contains "$label tells an agent what did not run" "$out" "Not run: $check. Not a fix: bypassing the hook."
+  assert_contains "$label gives an agent the skip setting" "$out" "git -c checks.skipmissing=$tool commit"
+  run_hook pre-commit "$script" "$repo" "$path" AI_AGENT=other
+  assert_exit "$label fails any other agent" 1 "$rc"
+
+  run_hook pre-commit "$script" "$repo" "$path"
+  assert_exit "$label passes for a person" 0 "$rc"
+  assert_contains "$label tells a person that it did not run" "$out" "NOTICE: $tool missing, so $check did not run. Install: "
+  assert_eq "$label tells a person in one line" 1 "$(grep -c . <<<"$out")"
+
+  skip_tool "$tool"
+  run_hook pre-commit "$script" "$repo" "$path" "${skip_setting[@]}" CLAUDECODE=1
+  assert_exit "$label honors checks.skipmissing" 0 "$rc"
+  assert_eq "$label says that it was skipped" "SKIPPED: $tool (missing)" "$out"
+  skip_tool "$tool-other"
+  run_hook pre-commit "$script" "$repo" "$path" "${skip_setting[@]}" CLAUDECODE=1
+  assert_exit "$label matches whole names in checks.skipmissing" 1 "$rc"
+}
+
+covered=' '
+check_missing actionlint actionlint ci.yml
+check_missing editorconfig editorconfig-checker notes.md
+check_missing format-go gofmt main.go
+check_missing format-js biome app.js
+check_missing format-js jq app.js "$enforced"
+check_missing format-js node app.js "$enforced" "$basics:$with_jq:$with_biome"
+check_missing format-markdown markdownlint-cli2 notes.md
+check_missing format-python ruff app.py
+check_missing format-shell shfmt run.sh
+check_missing lint-js biome app.js
+check_missing lint-js jq app.js "$enforced"
+check_missing lint-js node app.js "$enforced" "$basics:$with_jq:$with_biome"
+check_missing lint-js node app.js "$plain" "$basics:$with_biome" 'the complexity check'
+check_missing lint-python ruff app.py
+check_missing lint-shell shellcheck run.sh
+check_missing max-file-lines node notes.md
+check_missing typos typos notes.md
+check_missing yaml-parse yq ci.yml
+
+check_missing_gitleaks() {
+  local label="$1"
+  shift
+  local -a files=()
+  run_hook pre-commit gitleaks "$plain" "$basics" "$@"
+  assert_exit "standards-gitleaks without gitleaks fails $label" 1 "$rc"
+  assert_contains "standards-gitleaks names gitleaks for $label" "$out" 'gitleaks is not on PATH. Install it: '
+}
+skip_tool gitleaks
+check_missing_gitleaks 'a person'
+check_missing_gitleaks 'an agent' CLAUDECODE=1
+check_missing_gitleaks 'a person who sets checks.skipmissing' "${skip_setting[@]}"
+check_missing_gitleaks 'an agent that sets checks.skipmissing' "${skip_setting[@]}" CLAUDECODE=1
+
+check_content_scan_without_bash() {
+  local event="$1" script="$1-content"
+  local -a files=()
+  skip_tool bash
+  run_hook "$event" "$script" "$plain" "$basics" "${skip_setting[@]}" CLAUDECODE=1
+  assert_exit "standards-$script without bash ignores checks.skipmissing" 1 "$rc"
+  assert_contains "standards-$script names bash" "$out" 'FAIL: bash missing. Install: '
+  assert_not_contains "standards-$script offers no skip" "$out" 'checks.skipmissing'
+}
+if [[ "$(readlink -f /bin/sh)" == *bash* ]]; then
+  skip_case '/bin/sh is bash, so bash cannot be missing'
+else
+  check_content_scan_without_bash pre-commit
+  check_content_scan_without_bash pre-push
+fi
+
+tested_elsewhere=' comment-lint exec-bit gitleaks pre-commit-content '
+for script in "$root"/.lefthook/pre-commit/standards-*.sh; do
+  name="${script##*/standards-}"
+  assert_contains "the missing-tool cases cover ${script##*/}" "$covered$tested_elsewhere" " ${name%.sh} "
+done
+
+[[ $FAILED -eq 0 ]] || exit 1

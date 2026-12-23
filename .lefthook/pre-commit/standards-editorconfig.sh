@@ -5,6 +5,9 @@ case "$src" in
   */info/lefthook-remotes/*) ;;
   *) exit 0 ;;
 esac
+standards_root=${src%/.lefthook/pre-commit/*}
+# shellcheck source=../../components/lefthook/lib/missing-tool.sh
+. "$standards_root/components/lefthook/lib/missing-tool.sh" || exit 1
 ec_bin=""
 for candidate in editorconfig-checker ec ec-windows-amd64; do
   if command -v "$candidate" >/dev/null 2>&1; then
@@ -12,10 +15,7 @@ for candidate in editorconfig-checker ec ec-windows-amd64; do
     break
   fi
 done
-[ -n "$ec_bin" ] || {
-  echo 'standards-editorconfig: editorconfig-checker (or ec / ec-windows-amd64) is not on PATH. Install it: https://github.com/editorconfig-checker/editorconfig-checker#installation' >&2
-  exit 1
-}
+[ -n "$ec_bin" ] || checks_missing_tool editorconfig-checker 'https://github.com/editorconfig-checker/editorconfig-checker#installation'
 # editorconfig-checker reads one config: the repository's own replaces this one whole.
 # https://github.com/editorconfig-checker/editorconfig-checker#configuration
 if [ -f .editorconfig-checker.json ]; then

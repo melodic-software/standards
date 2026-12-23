@@ -100,6 +100,7 @@ done
 flat="$TMP/flat"
 mkdir "$flat"
 cp "$HERE/comment-lint.sh" "$HERE/comment-lint-ci.sh" "$PLUGIN/lib/check-lib.sh" \
+  "$PLUGIN/lib/missing-tool.sh" \
   "$PLUGIN/lib/yaml-subset.awk" "$HERE/comment-lint.py" "$HERE/comment-census.py" "$HERE/shell_comments.py" \
   "$HERE/comment_regions.py" "$HERE/comment-settings.sh" "$HERE/code-extensions.txt" "$HERE/code-shebang.ere" \
   "$HERE/generated-marker.ere" "$HERE/resolve-convention-home.sh" "$flat/"
