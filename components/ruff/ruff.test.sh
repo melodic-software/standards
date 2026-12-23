@@ -109,14 +109,15 @@ out="$(ruff check --config "$complexity_cfg" --output-format json "$tmp/above_li
 assert_contains 'ruff-complexity preset reports complexity 13 (C901)' "$out" '"C901"'
 
 check_stated_lint_fix() {
-  local job=standards-lint-python command code directive
+  local job=standards-lint-python command rule code directive
   assert_contains "$job points to the lines that it prints" "$(stated_text standards-lint-python)" \
     'the standards-lint-python lines above give the command and the exceptions'
   printf 'import os\n\nprint("ready")\n' >"$consumer/app.py"
   expect_job_fails 'an unused import' 'app.py:1:8' "$job" app.py
 
   command="$(sed -n 's/^Ruff can repair each finding marked \[\*\]: //p' <<<"$out")"
-  code="$(ruff rule unused-import | sed -n '1s/.*(\(.*\))$/\1/p')"
+  rule="$(grep -oE 'unused-import|F401' <<<"$out" | head -n 1)"
+  code="$(ruff rule "$rule" | sed -n '1s/.*(\(.*\))$/\1/p')"
   directive="$(sed -n 's/.*Only where the rule is wrong .* add there "\(.*\)"\.$/\1/p' <<<"$out")"
   directive="${directive/<code>/$code}"
   directive="${directive/<why>/the import has a side effect}"

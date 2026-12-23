@@ -19,7 +19,7 @@ ruff check --extend-select C901,PLR0913 "$@"
 status=$?
 if [ "$status" -eq 1 ]; then
   cat >&2 <<EOT
-standards-lint-python: fix the code at each file, line and rule above. "ruff rule <name>" explains a rule and gives its code, such as F401.
+standards-lint-python: fix the code at each file, line and rule above. "ruff rule <rule>", with the rule as printed above, explains it and gives its code, such as F401.
 Ruff can repair each finding marked [*]: $fix_command <file>
 EOT
   cat >&2 <<'EOT'
