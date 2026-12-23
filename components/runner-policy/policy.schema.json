@@ -225,6 +225,7 @@
         },
         "allowedSecretsUntil": { "$ref": "#/$defs/switchoverDate" },
         "allowedUntil": { "$ref": "#/$defs/switchoverDate" },
+        "minimumCallerPermissions": { "$ref": "#/$defs/githubMinimumPermissionMap" },
         "fixedRunsOn": { "$ref": "#/$defs/nonEmptyUniqueStringArray" },
         "approvedShas": { "$ref": "#/$defs/approvedShas" },
         "autoApproved": { "$ref": "#/$defs/autoApprovalProvenance" }

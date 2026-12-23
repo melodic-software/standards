@@ -205,19 +205,11 @@
       "minimumCallerPermissions": { "contents": "read" }
     },
     "melodic-software/ci-workflows/.github/workflows/pr-run-checks-go.yml": {
-      "routing": "runner-input",
-      "runnerInput": "runner",
-      "fixedRunsOn": ["ubuntu-24.04", "windows-2025"],
-      "allowedInputs": [
-        "config",
-        "working-directory",
-        "go-version-file",
-        "runner",
-        "windows-runner",
-        "options-json"
-      ],
+      "routing": "hosted-only",
+      "allowedInputs": ["config", "working-directory", "go-version-file"],
       "allowedSecrets": {},
-      "minimumCallerPermissions": { "contents": "read" }
+      "minimumCallerPermissions": { "contents": "read" },
+      "fixedRunsOn": ["ubuntu-24.04", "windows-2025"]
     },
     "melodic-software/ci-workflows/.github/workflows/pr-run-checks-lua.yml": {
       "routing": "hosted-only",
