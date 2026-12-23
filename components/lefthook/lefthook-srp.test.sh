@@ -43,7 +43,8 @@ done < <(grep -hE '^\s*script:\s*' "$root"/components/lefthook/{security,format,
 for pair in \
   "commit-msg/standards-commit-msg-convention.sh" \
   "pre-commit/standards-pre-commit-content.sh" \
-  "pre-push/standards-pre-push-content.sh"; do
+  "pre-push/standards-pre-push-content.sh" \
+  "pre-push/standards-pre-push-identity.sh"; do
   target="$root/.lefthook/$pair"
   assert_file_exists ".lefthook/$pair exists" "$target"
   if [[ -x "$target" ]]; then
@@ -374,6 +375,19 @@ assert_exit 'lefthook install fetches all 5 SRP remotes cleanly' 0 "$?"
 assert_exit 'standards-pre-commit-content passes on clean staged file' 0 "$?"
 (cd "$all_five" && lefthook run pre-commit --job standards-comment-lint >/dev/null 2>&1)
 assert_exit 'standards-comment-lint passes when comment_lint is off' 0 "$?"
+
+git -C "$all_five" commit -q -m "feat: placeholder commit" --no-verify
+id_out="$(cd "$all_five" && printf 'refs/heads/main %s refs/heads/main 0000000000000000000000000000000000000000\n' "$(git rev-parse HEAD)" |
+  lefthook run pre-push --job standards-pre-push-identity 2>&1)"
+assert_nonzero 'standards-pre-push-identity blocks placeholder make_repo identity' "$?"
+assert_contains 'standards-pre-push-identity names the placeholder email' "$id_out" 't@example.local'
+git -C "$all_five" config user.name "Jane Doe"
+git -C "$all_five" config user.email "jane@melodic.software"
+git -C "$all_five" commit -q --amend --reset-author --no-edit --no-verify
+base_id="$(git -C "$all_five" rev-parse HEAD~1)"
+(cd "$all_five" && printf 'refs/heads/main %s refs/heads/main %s\n' "$(git rev-parse HEAD)" "$base_id" |
+  lefthook run pre-push --job standards-pre-push-identity >/dev/null 2>&1)
+assert_exit 'standards-pre-push-identity passes a real author identity' 0 "$?"
 
 sc_shims="$work/sc-shims"
 mkdir -p "$sc_shims"

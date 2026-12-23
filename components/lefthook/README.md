@@ -11,7 +11,7 @@ split by single responsibility so consumers pick only the slices they need:
 | `components/lefthook/lint.yaml` | Deterministic local linting (`editorconfig-checker`, `typos`, `exec-bit`, [`max-file-lines`](../max-file-lines/README.md), `yaml-parse`, `actionlint`, `shellcheck`, `biome lint`, `ruff check`) | Flat check-only jobs. |
 | `components/lefthook/lint-grouped.yaml` | Parallel `standards-lint` group for `piped: true` consumers | Runs the same check-only linters in parallel inside one group after formatting finishes. |
 | `components/lefthook/comment-lint.yaml` | Policy-gated comment hygiene on changed lines (`comment-lint.sh`) | Check-only; reads `<conventions>/comment-policy.yaml` and `.org.yaml`. |
-| `components/lefthook/guardrails.yaml` | Commit subject convention (`commit-msg`) plus secret and machine-path content scans (`pre-commit`, `pre-push`) | Strictly check-only. |
+| `components/lefthook/guardrails.yaml` | Commit subject convention (`commit-msg`), secret and machine-path content scans (`pre-commit`, `pre-push`), and author-identity/commit-signature guard (`pre-push`) | Strictly check-only. |
 
 ## Usage
 
@@ -35,7 +35,7 @@ remotes:
 - Every slice declares **zero top-level keys** and **zero `skip:`** rules so consumer
   `lefthook.yml` settings remain authoritative.
 - Every job carries a stable `name:` and granular `tags:` (`security`, `format`, `lint`,
-  `comments`, `comment-lint`, `guardrails`, `commit-msg`, `content-scan`,
+  `comments`, `comment-lint`, `guardrails`, `commit-msg`, `content-scan`, `commit-identity`,
   `shell`, `go`, `js`, `python`,
   `markdown`, `actions`, `yaml`, `spelling`, `editorconfig`, `exec-bit`, `max-file-lines`, and tool names).
   Consumers opt out via `exclude_tags` or an untracked `lefthook-local.yml`.

@@ -102,12 +102,15 @@ test("rendered template keeps conditional sections inside HTML comments so requi
   assert.deepEqual(headings, policy.body.requiredSections);
 });
 
-test("rendered guide documents briefing posture, conditional sections, and bot-filed issue headings", () => {
+test("rendered guide documents briefing posture, conditional sections, lifecycle holds, and bot-filed issue headings", () => {
   const text = renderGuide(policy, contract);
   assert.match(text, /target `<=40` lines/);
   assert.match(text, /- `## Loosened checks`:/);
   assert.match(text, /- `## Follow-ups`:/);
   assert.match(text, /- `## Not verified`:/);
+  assert.match(text, /^## Pull request lifecycle$/m);
+  assert.match(text, /Hold at creation time:.*`--draft`.*`needs-human`.*`do-not-merge`/);
+  assert.match(text, /Check merge queue before pushing:.*`isInMergeQueue`/);
   assert.match(text, /never open a 0-heading issue body/);
   assert.doesNotMatch(text, /—/);
 });

@@ -63,6 +63,11 @@ The body contract is advisory: a miss draws a comment and the `needs-issue-linka
 of a failed check, but it is expected. Draft from the repository's PR template, else the
 `melodic-software/.github` default; `gh pr create --body` skips the template.
 
+## Pull request lifecycle
+
+- **Hold at creation time:** Enforce holds on GitHub at creation time rather than in local-only hold files: open as `--draft` where permitted (`prContract.draft` is not `"refuse"`), or apply `needs-human` (owner decision required) or `do-not-merge` (hard merge block) at creation time when drafts are refused.
+- **Check merge queue before pushing:** Before pushing new commits to an open PR, check `isInMergeQueue` (`gh pr view <n> --json isInMergeQueue`): if `true`, wait for the merge queue run to finish or leave the queue before pushing so in-flight queue checks are not invalidated.
+
 ## Issues
 
 Title an issue per [issue-tracker.md](https://github.com/melodic-software/standards/blob/main/standards/process/issue-tracker.md#issue-titles).

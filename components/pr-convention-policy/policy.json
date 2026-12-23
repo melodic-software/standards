@@ -41,5 +41,16 @@
       "affirmativePhrases": ["not only"],
       "wordWindow": 5
     }
+  },
+  "lifecycle": {
+    "holdAtCreation": {
+      "preferDraft": true,
+      "fallbackHoldLabels": ["needs-human", "do-not-merge"],
+      "guidance": "Enforce holds on GitHub at creation time rather than in local-only hold files: open as `--draft` where permitted (`prContract.draft` is not `\"refuse\"`), or apply `needs-human` (owner decision required) or `do-not-merge` (hard merge block) at creation time when drafts are refused."
+    },
+    "mergeQueuePushGuard": {
+      "field": "isInMergeQueue",
+      "guidance": "Before pushing new commits to an open PR, check `isInMergeQueue` (`gh pr view <n> --json isInMergeQueue`): if `true`, wait for the merge queue run to finish or leave the queue before pushing so in-flight queue checks are not invalidated."
+    }
   }
 }
