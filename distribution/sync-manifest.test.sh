@@ -583,7 +583,7 @@ assert_eq 'the staged runner goes only to repositories whose check command calls
   '["melodic-software/claude-code-proxy","melodic-software/dotfiles","melodic-software/provisioning"]' \
   "$(managing_targets psscriptanalyzer-staged)"
 assert_eq 'the TypeScript base goes only to repositories with a tsconfig of their own' \
-  '["melodic-software/agent-prompts","melodic-software/automation-console","melodic-software/ci-workflows","melodic-software/games","melodic-software/mcp-servers"]' \
+  '["melodic-software/agent-prompts","melodic-software/automation-console","melodic-software/ci-workflows","melodic-software/claude-code-plugins","melodic-software/games","melodic-software/mcp-servers"]' \
   "$(managing_targets tsconfig)"
 assert_eq 'the trusted accounts go only to the repository that tests against a copy' \
   '["melodic-software/claude-code-plugins"]' "$(managing_targets trusted-actors)"

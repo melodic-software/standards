@@ -240,6 +240,7 @@ targets:
       - ruff
       - telemetry-schedule-caller
       - trusted-actors
+      - tsconfig
     dest-overrides:
       path-detection:
         components/path-detection/machine-path-patterns.sh: plugins/guardrails/lib/path-detection/machine-path-patterns.sh
