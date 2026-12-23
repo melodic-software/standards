@@ -85,6 +85,7 @@ function fakeGh(github: FakeGitHub) {
     const runs = (registered(repo, id)?.runs ?? [])
       .filter((run) => !created || new Date(run.at) >= new Date(created))
       .filter((run) => !query.has("status") || run.conclusion === query.get("status"))
+      .slice(0, Number(query.get("per_page")))
       .map((run, index) => ({
         created_at: run.at,
         status: run.conclusion === null ? "in_progress" : "completed",
@@ -237,6 +238,28 @@ test("two failed cycles are listed even when the workflow file has just changed"
     conclusion: "failure",
   }));
   assert.equal(auditOne({ runs, earlierText: null }).writes.length, 1);
+});
+
+const everyFiveMinutes = (count: number) =>
+  Array.from({ length: count }, (_, index) => ({
+    at: new Date(NOW.getTime() - (index + 1) * 5 * 60_000).toISOString(),
+    conclusion: "failure",
+  }));
+
+test("a success older than the newest 100 runs but inside the window still counts", () => {
+  const success = { at: "2026-12-22T20:00:00Z", conclusion: "success" };
+  const text = "on: { schedule: [{ cron: '*/5 * * * *' }] }";
+  const { writes, summary } = auditOne({ text, runs: [...everyFiveMinutes(150), success] });
+  assert.deepEqual(writes, []);
+  assert.match(summary, /succeeding: 2/u);
+});
+
+test("a frequent schedule is too new until it has failed for a day", () => {
+  const text = "on: { schedule: [{ cron: '*/5 * * * *' }] }";
+  const added = auditOne({ text, runs: everyFiveMinutes(2), earlierText: null });
+  assert.deepEqual(added.writes, []);
+  assert.match(added.summary, /too-new: 1/u);
+  assert.equal(auditOne({ text, runs: everyFiveMinutes(150) }).writes.length, 1);
 });
 
 test("a workflow that never started is listed only once its schedule is two cycles old", () => {

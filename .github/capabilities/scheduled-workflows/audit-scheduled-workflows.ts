@@ -160,13 +160,19 @@ export function twoCyclesAgo(schedule: readonly ScheduleEntry[], now: Date): Dat
 
 function judgeRuns(
   runs: readonly ScheduledRun[],
+  now: Date,
   wasScheduledForTwoCycles: () => boolean,
 ): Verdict {
   if (runs.some((run) => run.conclusion === "success")) return "succeeding";
   const attempted = runs.filter((run) => run.conclusion !== "skipped");
   if (runs.length > 0 && attempted.length === 0) return "skipped-only";
   const unsuccessful = attempted.filter((run) => run.conclusion !== null);
-  return unsuccessful.length >= 2 || wasScheduledForTwoCycles() ? "failing" : "too-new";
+  const failedForADay = unsuccessful.some(
+    (run) => new Date(run.created_at).getTime() <= now.getTime() - MIN_WINDOW_MS,
+  );
+  return (unsuccessful.length >= 2 && failedForADay) || wasScheduledForTwoCycles()
+    ? "failing"
+    : "too-new";
 }
 
 export function code(text: string): string {
@@ -247,14 +253,13 @@ function wasScheduledAt(gh: GhApi, workflow: ScheduledWorkflow, at: Date): boole
 }
 
 function describeFailure(
-  gh: GhApi,
   workflow: ScheduledWorkflow,
   runs: readonly ScheduledRun[],
   since: Date,
+  lastSuccess: ScheduledRun | undefined,
 ): string {
   const { repository, file, schedule } = workflow;
   const day = (value: string): string => new Date(value).toISOString().slice(0, 10);
-  const [lastSuccess] = listRuns(gh, workflow, "status=success&per_page=1");
   const newest = runs.find((run) => run.conclusion !== "skipped");
   const pageUrl = `https://github.com/${OWNER}/${repository}/actions/workflows/${encodeURIComponent(file)}?query=event%3Aschedule`;
   const cells = [
@@ -267,6 +272,21 @@ function describeFailure(
       : `did not start since ${day(since.toISOString())}`,
   ];
   return `| ${cells.join(" | ")} |`;
+}
+
+function judgeWorkflow(
+  gh: GhApi,
+  workflow: ScheduledWorkflow,
+  now: Date,
+): { outcome: Verdict; row?: string } {
+  const since = twoCyclesAgo(workflow.schedule, now);
+  const created = encodeURIComponent(`>=${since.toISOString()}`);
+  const runs = listRuns(gh, workflow, `created=${created}&per_page=100`);
+  const outcome = judgeRuns(runs, now, () => wasScheduledAt(gh, workflow, since));
+  if (outcome !== "failing") return { outcome };
+  const [lastSuccess] = listRuns(gh, workflow, "status=success&per_page=1");
+  if (lastSuccess && new Date(lastSuccess.created_at) >= since) return { outcome: "succeeding" };
+  return { outcome, row: describeFailure(workflow, runs, since, lastSuccess) };
 }
 
 function renderTable(rows: readonly string[]): string {
@@ -349,14 +369,12 @@ export function auditScheduledWorkflows(gh: GhApi, options: AuditOptions): strin
   const outcomes = new Map<string, string[]>();
   for (const workflow of scheduled) {
     const name = `${workflow.repository}/${workflow.file}`;
-    let outcome = workflow.registration?.state ?? "active";
-    if (outcome === "active") {
-      const since = withContext(name, () => twoCyclesAgo(workflow.schedule, options.now));
-      const created = encodeURIComponent(`>=${since.toISOString()}`);
-      const runs = listRuns(gh, workflow, `created=${created}&per_page=100`);
-      outcome = judgeRuns(runs, () => wasScheduledAt(gh, workflow, since));
-      if (outcome === "failing") rows.push(describeFailure(gh, workflow, runs, since));
-    }
+    const state = workflow.registration?.state ?? "active";
+    const { outcome, row } =
+      state === "active"
+        ? withContext(name, () => judgeWorkflow(gh, workflow, options.now))
+        : { outcome: state };
+    if (row) rows.push(row);
     outcomes.set(outcome, [...(outcomes.get(outcome) ?? []), name]);
   }
   syncIssue(gh, rows, options);
