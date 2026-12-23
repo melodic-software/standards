@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    {
+      "id": "model-version",
+      "target": "content",
+      "pattern": "(?<!https?:\\/\\/\\S*)\\b(?:opus|sonnet|haiku|fable|mythos)[- ]?\\d{1,2}\\b(?!%)",
+      "flags": "i",
+      "pathGlobs": ["**"],
+      "excludeGlobs": [
+        "**/CHANGELOG.md",
+        "**/adr/**",
+        "**/*.jsonl",
+        "**/vendor/**",
+        "**/*.test.*",
+        "**/tests/**",
+        "**/fixtures/**",
+        "**/evals/**"
+      ],
+      "message": "Model name with a version outside a link.",
+      "fixGuidance": "Name the model level, or the alias of its class without a version where the file accepts no level, per standards/engineering/reference-dont-duplicate.md. Link to the page that owns a fact about one version.",
+      "sourceStandard": "standards/engineering/reference-dont-duplicate.md"
+    }
+  ]
+}

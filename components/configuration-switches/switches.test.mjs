@@ -172,3 +172,47 @@ test("switches.mjs CLI supports --root and fails cleanly on missing option argum
   const unknownArg = spawnSync(process.execPath, [CLI_PATH, "--unknown"], { encoding: "utf8" });
   assert.notEqual(unknownArg.status, 0);
 });
+
+test("cross-manifest domain-enums references resolve and remove inline enum duplication", async () => {
+  const domainEnums = JSON.parse(await readFile(DOMAIN_ENUMS_PATH, "utf8"));
+  const schemaPaths = [
+    SCHEMA_PATH,
+    path.join(ROOT, "components/github-actions-conventions/vocabulary.schema.json"),
+  ];
+  const prefix = `${domainEnums.$id}#/$defs/`;
+
+  function collectRefs(node, refs = []) {
+    if (Array.isArray(node)) {
+      for (const item of node) {
+        collectRefs(item, refs);
+      }
+      return refs;
+    }
+    if (node !== null && typeof node === "object") {
+      if (typeof node.$ref === "string" && node.$ref.startsWith(prefix)) {
+        refs.push(node.$ref.slice(prefix.length));
+      }
+      for (const value of Object.values(node)) {
+        collectRefs(value, refs);
+      }
+    }
+    return refs;
+  }
+
+  for (const schemaPath of schemaPaths) {
+    const schema = JSON.parse(await readFile(schemaPath, "utf8"));
+    const refs = collectRefs(schema);
+    assert.ok(refs.length > 0, `${path.basename(schemaPath)} must $ref domain-enums.schema.json`);
+    for (const defName of refs) {
+      assert.ok(
+        Object.hasOwn(domainEnums.$defs, defName),
+        `${path.basename(schemaPath)} references missing $defs.${defName}`,
+      );
+    }
+    assert.equal(
+      schema.$defs?.kebab,
+      undefined,
+      `${path.basename(schemaPath)} keeps legacy kebab $def`,
+    );
+  }
+});

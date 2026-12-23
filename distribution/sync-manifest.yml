@@ -57,9 +57,9 @@ components:
   markdownlint-home:
     files:
       components/markdownlint/home/.markdownlint-cli2.jsonc: .markdownlint-cli2.jsonc
-  model-routing-ts:
+  model-levels:
     files:
-      components/model-routing/catalog-data.ts: packages/automation-core/src/shared/configuration/catalog-data.ts
+      components/model-routing/levels.json: .github/actions/run-automation-core/levels.json
   node-runtime:
     files:
       .node-version: .node-version
@@ -233,7 +233,7 @@ targets:
       - comment-hygiene
       - comment-policy
       - commit-convention
-      - model-routing-ts
+      - model-levels
       - node-runtime
       - path-detection
       - policy-ratchets-engine

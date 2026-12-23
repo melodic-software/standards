@@ -1,7 +1,6 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "entry": [
-    "components/model-routing/catalog-data.ts",
     "components/policy-ratchets/lib/{code-scanners,evaluator,workflow-scanners}.mjs",
     "distribution/{control-char-equivalence,sync-manifest,validate-sync-manifest}.mjs"
   ],

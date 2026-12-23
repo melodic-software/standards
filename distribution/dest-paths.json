@@ -81,12 +81,12 @@
       ".gitattributes",
       ".github/actions/check-comment-markers/comment-hygiene-patterns.sh",
       ".github/actions/check-machine-paths/machine-path-patterns.sh",
+      ".github/actions/run-automation-core/levels.json",
       ".node-version",
       "PSScriptAnalyzerSettings.psd1",
       "docs/conventions/comment-policy.org.yaml",
       "docs/conventions/source-control/commit-convention.yml",
       "packages/automation-core/src/capabilities/repository-checks/standards/components/policy-ratchets/policy.json",
-      "packages/automation-core/src/shared/configuration/catalog-data.ts",
       "schemas/v1/ratchet-overrides.schema.json"
     ],
     "melodic-software/claude-code-account-rotation": [
