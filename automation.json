@@ -88,7 +88,7 @@
         "prePushSimplify": false
       },
       "code-review": {
-        "profile": { "workType": "review", "capabilityTier": "frontier" },
+        "profile": { "workType": "review" },
         "effort": "medium",
         "maxTurns": 50
       },
