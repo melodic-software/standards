@@ -11,7 +11,7 @@ Sync-managed thin callers (`.github/workflows/on-telemetry-schedule.yml`) render
 | `telemetry-schedule-fleet-caller` | `components/telemetry-schedule/on-telemetry-schedule-fleet.yml` | `.github/workflows/on-telemetry-schedule.yml` (via `dest-overrides`) | `PRIVATE_CI_CONTROL_RUNNER` / `PRIVATE_CI_CONTROL_RUNNER` | `@main` |
 
 - Public non-canary repositories manage `telemetry-schedule-caller` (`@main`); canary repositories (`claude-code-plugins`, `pr-pipeline-sandbox`) manage `telemetry-schedule-canary-caller` (`@main`).
-- Private active repositories manage `telemetry-schedule-fleet-caller` (`@main`) routed entirely by the [private runner variables](../runner-policy/README.md#naming-the-managed-fleet-label-directly) (zero hosted exceptions needed).
+- Private active repositories manage `telemetry-schedule-fleet-caller` (`@main`) routed entirely by the private runner variables (`PRIVATE_CI_*`) (zero hosted exceptions needed).
 - `melodic-software/ci-workflows` marks `telemetry-schedule-caller` as `locally-owned` because it hosts `analyze-telemetry.yml` itself and calls it via `$/`.
 
 ## Contract

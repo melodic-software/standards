@@ -9,7 +9,6 @@ Standalone synced `.github/workflows/pr-check-managed-files*.yml` caller workflo
 ```yaml
 uses: melodic-software/ci-workflows/.github/workflows/run-checks.yml@main
 with:
-  runner: ubuntu-24.04 # or melodic-ubuntu-24.04-x64 for private fleet repos
   options-json: '{"managed-files-guard":true}'
 ```
 

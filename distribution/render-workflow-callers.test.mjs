@@ -418,18 +418,15 @@ test("telemetry-schedule and red-main-recovery callers cover hosted, canary, and
   }
 });
 
-test("every fleet caller reaches the fleet only through an approved runner expression", async () => {
-  const policy = JSON.parse(
-    await readFile(path.join(ROOT, "components/runner-policy/policy.json"), "utf8"),
-  );
-  const approved = new Set(policy.approvedManagedRunnerExpressions);
+test("every fleet caller reaches the fleet only through a private runner variable", () => {
+  const approved = /^\$\{\{ vars\.PRIVATE_CI_(?:(?:CONTROL|REVIEW)_)?RUNNER \|\| '[^']+' \}\}$/u;
   let fleetCallers = 0;
   for (const [source, rendered] of Object.entries(renderAllCallers())) {
     const targets = rendered.split("\n").filter((line) => line.includes("-ubuntu-24.04-x64"));
     assert.equal(targets.length > 0, source.includes("-fleet"), source);
     for (const line of targets) {
       const [, target] = /^ +(?:runs-on|(?:[a-z]+-)?runner): (.*)$/u.exec(line);
-      assert.ok(approved.has(target), `${source}: ${line}`);
+      assert.match(target, approved, `${source}: ${line}`);
     }
     fleetCallers += targets.length > 0 ? 1 : 0;
   }

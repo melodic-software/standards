@@ -14,8 +14,8 @@ Three files rendered from one parameterized template in [`distribution/render-wo
 
 - `melodic-software/standards` renders its own `.github/workflows/pr-check-contract.yml` from the same template pinned to `@main`.
 - `melodic-software/ci-workflows` marks `pr-check-contract-caller` as `locally-owned` because it calls its local action via `./`.
-- The fleet caller reads the [private runner variables](../runner-policy/README.md#naming-the-managed-fleet-label-directly).
-- Fleet targets map `pr-check-contract-fleet-caller` to `.github/workflows/pr-check-contract.yml` via `dest-overrides` and declare a matching `localRoutingGrants` entry (`contents: read`, `pull-requests: write`) in `.github/runner-policy.json`.
+- The fleet caller reads the private runner variables (`PRIVATE_CI_*`).
+- Fleet targets map `pr-check-contract-fleet-caller` to `.github/workflows/pr-check-contract.yml` via `dest-overrides`.
 
 ## Configuration
 

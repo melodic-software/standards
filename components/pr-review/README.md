@@ -17,7 +17,7 @@ Five files rendered from one parameterized `renderPrReview` template in [`distri
 - `melodic-software/standards` renders its own `.github/workflows/on-pull-request-review.yml` from the same `renderPrReview` template with `versionBumpAutomerge` enabled for `melodic-standards-sync` on `ubuntu-slim`.
 - `melodic-software/ci-workflows` marks `pr-review-caller` as `locally-owned` because it hosts the reusable workflows and invokes them via `$/`.
 - `melodic-software/dotfiles` marks `pr-review-fleet-version-bump-caller` as `locally-owned` while its repo-local workflow tests pin `resolve-dispatch`, `cache-mode: none`, and broker-free `options-json`.
-- The fleet callers read the [private runner variables](../runner-policy/README.md#naming-the-managed-fleet-label-directly) for every job.
+- The fleet callers read the private runner variables (`PRIVATE_CI_*`) for every job.
 - Fleet targets (including `melodic-software/azure-iac`) map `pr-review-fleet-caller` or `pr-review-fleet-version-bump-caller` to `.github/workflows/on-pull-request-review.yml` via `dest-overrides` and need no runner-policy exception.
 
 ## Contract

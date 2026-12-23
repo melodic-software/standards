@@ -65,7 +65,8 @@ Update all coupled sites in the same rollout:
 | Rule | Owner |
 | --- | --- |
 | Runner selection, workflow lockfiles (`actions.lock`), `uses: $/...`, `parallel:` steps, and artifact/cache conventions | [github-actions-workflows.md](../../standards/engineering/github-actions-workflows.md) |
-| Runner labels and reusable workflow approval by path | [runner-policy](../runner-policy/README.md) |
+| Runner role of a job | [Runner selection](../../standards/engineering/github-actions-workflows.md#runner-selection) |
+| Reusable workflow approval by path | [runner-policy](../runner-policy/README.md) |
 | The top-level `concurrency` block of pull-request workflows | [concurrency-policy](../concurrency-policy/README.md) |
 | Dependabot configuration for Actions and package roots | [dependabot-policy](../dependabot-policy/README.md) |
 | Blocking hand edits to sync-managed files | [managed-files-guard](../managed-files-guard/README.md) |

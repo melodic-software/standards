@@ -9,7 +9,7 @@ import {
   jsonPointerLocation,
   parseUniqueJson,
 } from "../policy-input.mjs";
-import { MANAGED_RUNNER_EXPRESSION, MATRIX_OUTPUT, utcDay } from "./constants.mjs";
+import { utcDay } from "./constants.mjs";
 import {
   exactMapEntries,
   minimumPermissionShortfall,
@@ -19,17 +19,9 @@ import {
 
 const COMPONENT_DIRECTORY = path.resolve(import.meta.dirname, "..");
 const POLICY_SCHEMA_PATH = path.join(COMPONENT_DIRECTORY, "policy.schema.json");
-const REPOSITORY_POLICY_SCHEMA_PATH = path.join(
-  COMPONENT_DIRECTORY,
-  "repository-policy.schema.json",
-);
 const POLICY_SCHEMA = parseUniqueJson(
   await readFile(POLICY_SCHEMA_PATH, "utf8"),
   `policy schema at ${POLICY_SCHEMA_PATH}`,
-);
-const REPOSITORY_POLICY_SCHEMA = parseUniqueJson(
-  await readFile(REPOSITORY_POLICY_SCHEMA_PATH, "utf8"),
-  `repository policy schema at ${REPOSITORY_POLICY_SCHEMA_PATH}`,
 );
 const SCHEMA_VALIDATOR = new Ajv2020({
   allErrors: false,
@@ -37,7 +29,6 @@ const SCHEMA_VALIDATOR = new Ajv2020({
   validateFormats: false,
 });
 const validatePolicyStructure = SCHEMA_VALIDATOR.compile(POLICY_SCHEMA);
-const validateRepositoryPolicyStructure = SCHEMA_VALIDATOR.compile(REPOSITORY_POLICY_SCHEMA);
 
 function validateStructure(value, validator, location) {
   if (validator(value)) {
@@ -65,7 +56,7 @@ function validateMinimumCallerPermissions(contract, reference, callerPermissionM
     .sort((left, right) => left.localeCompare(right));
   if (writeScopes.length > 0) {
     throw new ConfigurationError(
-      `reusable workflow contract ${reference}.minimumCallerPermissions must require read access only (${writeScopes.join(", ")}); GitHub downgrades caller write grants on forked and Dependabot pull requests, so a write floor cannot be proven from the caller's declaration — use allowedCallerPermissions on a runner-input contract for a write obligation`,
+      `reusable workflow contract ${reference}.minimumCallerPermissions must require read access only (${writeScopes.join(", ")}); GitHub downgrades caller write grants on forked and Dependabot pull requests, so a write floor cannot be proven from the caller's declaration — use allowedCallerPermissions for a write obligation`,
     );
   }
   for (const { map: permissions, location } of callerPermissionMaps) {
@@ -82,53 +73,6 @@ function validateMinimumCallerPermissions(contract, reference, callerPermissionM
 
 export function validatePolicy(value) {
   validateStructure(value, validatePolicyStructure, "policy");
-
-  const approvedHostedRunnerLabels = new Set(value.approvedHostedRunnerLabels);
-  const forbiddenHostedRunnerLabels = new Set(
-    value.forbiddenHostedRunnerLabels.map((label) => label.toLowerCase()),
-  );
-  const knownGitHubHostedRunnerLabels = new Set([
-    ...value.approvedHostedRunnerLabels.map((label) => label.toLowerCase()),
-    ...forbiddenHostedRunnerLabels,
-  ]);
-
-  const managedLabelRegexes = value.managedLabelPatterns.map((pattern, index) => {
-    try {
-      return new RegExp(pattern, "i");
-    } catch (error) {
-      throw new ConfigurationError(
-        `policy.managedLabelPatterns[${index}] is not a valid regular expression: ${error.message}`,
-      );
-    }
-  });
-
-  const approvedManagedRunnerLabels = new Set(value.approvedManagedRunnerLabels);
-  for (const label of approvedManagedRunnerLabels) {
-    if (label !== label.trim()) {
-      throw new ConfigurationError(
-        `policy.approvedManagedRunnerLabels entry ${JSON.stringify(label)} must not carry surrounding whitespace`,
-      );
-    }
-    if (knownGitHubHostedRunnerLabels.has(label.toLowerCase())) {
-      throw new ConfigurationError(
-        `policy.approvedManagedRunnerLabels entry ${JSON.stringify(label)} is a GitHub-hosted runner label`,
-      );
-    }
-    if (!managedLabelRegexes.some((pattern) => pattern.test(label))) {
-      throw new ConfigurationError(
-        `policy.approvedManagedRunnerLabels entry ${JSON.stringify(label)} must match a managed label pattern`,
-      );
-    }
-  }
-
-  const approvedManagedRunnerExpressions = new Set(value.approvedManagedRunnerExpressions);
-  for (const expression of approvedManagedRunnerExpressions) {
-    if (!approvedManagedRunnerLabels.has(MANAGED_RUNNER_EXPRESSION.exec(expression)[1])) {
-      throw new ConfigurationError(
-        `policy.approvedManagedRunnerExpressions entry ${JSON.stringify(expression)} must fall back to a label in policy.approvedManagedRunnerLabels`,
-      );
-    }
-  }
 
   const approvedReusableWorkflowContracts = new Map();
   for (const [reference, contract] of Object.entries(value.approvedReusableWorkflowContracts)) {
@@ -179,65 +123,14 @@ export function validatePolicy(value) {
         }),
       );
     }
-    if (contract.routing === "runner-input") {
-      if (!contract.allowedInputs.includes(contract.runnerInput)) {
-        throw new ConfigurationError(
-          `reusable workflow contract ${reference}.allowedInputs must include ${contract.runnerInput}`,
-        );
+    for (const { map: permissions, location } of callerPermissionMaps) {
+      if (!Object.values(permissions).includes("write")) {
+        throw new ConfigurationError(`${location} must include at least one write permission`);
       }
-      if (
-        Object.hasOwn(contract, "runnerInputDefault") &&
-        !approvedHostedRunnerLabels.has(contract.runnerInputDefault)
-      ) {
-        throw new ConfigurationError(
-          `reusable workflow contract ${reference}.runnerInputDefault must be an approved hosted runner label`,
-        );
-      }
-      if (
-        contract.controlRunnerInput &&
-        !contract.allowedInputs.includes(contract.controlRunnerInput)
-      ) {
-        throw new ConfigurationError(
-          `reusable workflow contract ${reference}.allowedInputs must include ${contract.controlRunnerInput}`,
-        );
-      }
-      if (Object.hasOwn(contract, "controlRunnerInputDefault") && !contract.controlRunnerInput) {
-        throw new ConfigurationError(
-          `reusable workflow contract ${reference}.controlRunnerInputDefault requires controlRunnerInput to be declared`,
-        );
-      }
-      if (
-        Object.hasOwn(contract, "controlRunnerInputDefault") &&
-        !approvedHostedRunnerLabels.has(contract.controlRunnerInputDefault)
-      ) {
-        throw new ConfigurationError(
-          `reusable workflow contract ${reference}.controlRunnerInputDefault must be an approved hosted runner label`,
-        );
-      }
-      for (const { map: permissions, location } of callerPermissionMaps) {
-        if (!Object.values(permissions).includes("write")) {
-          throw new ConfigurationError(`${location} must include at least one write permission`);
-        }
-      }
-      validateContractRoleAndSecrets(contract, reference, secretMaps);
     }
+    validateContractRoleAndSecrets(contract, reference, secretMaps);
     validateMinimumCallerPermissions(contract, reference, callerPermissionMaps);
-    const unknownLabel = contract.fixedRunsOn?.find(
-      (label) => !knownGitHubHostedRunnerLabels.has(label.toLowerCase()),
-    );
-    if (unknownLabel) {
-      throw new ConfigurationError(
-        `${contract.routing} reusable workflow contract ${reference}.fixedRunsOn contains unrecognized GitHub-hosted label ${unknownLabel}`,
-      );
-    }
     approvedReusableWorkflowContracts.set(reference, {
-      routing: contract.routing,
-      ...(contract.runnerInput ? { runnerInput: contract.runnerInput } : {}),
-      ...(contract.runnerInputDefault ? { runnerInputDefault: contract.runnerInputDefault } : {}),
-      ...(contract.controlRunnerInput ? { controlRunnerInput: contract.controlRunnerInput } : {}),
-      ...(contract.controlRunnerInputDefault
-        ? { controlRunnerInputDefault: contract.controlRunnerInputDefault }
-        : {}),
       ...(contract.role ? { role: contract.role } : {}),
       ...(contract.roles ? { roles: new Set(contract.roles) } : {}),
       ...(contract.roleDefault ? { roleDefault: true } : {}),
@@ -257,126 +150,10 @@ export function validatePolicy(value) {
             }),
           }
         : {}),
-      ...(contract.fixedRunsOn ? { fixedRunsOn: new Set(contract.fixedRunsOn) } : {}),
       approvedShas: new Set(contract.approvedShas ?? []),
       switchovers: Object.freeze(switchovers),
     });
   }
 
-  if (!approvedHostedRunnerLabels.has(value.governedReusableRunnerInput.default)) {
-    throw new ConfigurationError(
-      "policy.governedReusableRunnerInput.default must be an approved hosted runner label",
-    );
-  }
-  const fallbackLabelAllowlist = new Set(value.fallbackLabelAllowlist);
-  if (!fallbackLabelAllowlist.has(value.governedReusableRunnerInput.default)) {
-    throw new ConfigurationError(
-      "policy.governedReusableRunnerInput.default must be in policy.fallbackLabelAllowlist",
-    );
-  }
-  for (const label of fallbackLabelAllowlist) {
-    if (
-      !approvedHostedRunnerLabels.has(label) &&
-      !managedLabelRegexes.some((pattern) => pattern.test(label))
-    ) {
-      throw new ConfigurationError(
-        `policy.fallbackLabelAllowlist entry ${JSON.stringify(label)} must be an approved hosted runner label or match a managed label pattern`,
-      );
-    }
-  }
-  if (!approvedHostedRunnerLabels.has(value.governedReusableRunnerInput.failureSentinel)) {
-    throw new ConfigurationError(
-      "policy.governedReusableRunnerInput.failureSentinel must be an approved hosted runner label",
-    );
-  }
-  if (
-    approvedHostedRunnerLabels.has(value.governedReusableRunnerInput.failureSentinelMarker) ||
-    forbiddenHostedRunnerLabels.has(
-      value.governedReusableRunnerInput.failureSentinelMarker.toLowerCase(),
-    ) ||
-    managedLabelRegexes.some((pattern) =>
-      pattern.test(value.governedReusableRunnerInput.failureSentinelMarker),
-    )
-  ) {
-    throw new ConfigurationError(
-      "policy.governedReusableRunnerInput.failureSentinelMarker must remain outside every hosted and managed runner label set",
-    );
-  }
-  const hostedMatrixAxes = new Set(
-    value.hostedMatrixExpressions.map((expression) => MATRIX_OUTPUT.exec(expression)[1]),
-  );
-
-  return {
-    ...value,
-    approvedReusableWorkflowContracts,
-    approvedHostedRunnerLabels,
-    fallbackLabelAllowlist,
-    hostedMatrixAxes,
-    forbiddenHostedRunnerLabels,
-    hostedExceptionReasons: new Set(value.hostedExceptionReasons),
-    localCredentialActions: new Set(value.localCredentialActions),
-    managedLabelRegexes,
-    approvedManagedRunnerLabels,
-    approvedManagedRunnerExpressions,
-  };
-}
-
-export function validateRepositoryConfig(value, policy) {
-  validateStructure(value, validateRepositoryPolicyStructure, "repository config");
-
-  const exceptions = new Map();
-  for (const [key, exception] of Object.entries(value.exceptions)) {
-    if (!policy.hostedExceptionReasons.has(exception.reason)) {
-      throw new ConfigurationError(
-        `exception ${key} reason must be one of: ${[...policy.hostedExceptionReasons].join(", ")}`,
-      );
-    }
-    exceptions.set(key, exception);
-  }
-
-  const localRoutingGrants = new Map();
-  for (const [key, grant] of Object.entries(value.localRoutingGrants ?? {})) {
-    if (exceptions.has(key)) {
-      throw new ConfigurationError(
-        `${key} cannot declare both a hosted exception and a local-routing grant; granted fleet routing and excepted hosted execution are mutually exclusive`,
-      );
-    }
-    const admitsAnything =
-      Object.values(grant.permissions).includes("write") ||
-      Object.hasOwn(grant, "environment") ||
-      Object.hasOwn(grant, "secrets") ||
-      Object.hasOwn(grant, "credentialActions");
-    if (!admitsAnything) {
-      throw new ConfigurationError(
-        `local-routing grant ${key} admits nothing beyond the ordinary read-only local boundary; declare a write permission, environment, secret, or credential action, or remove the grant`,
-      );
-    }
-    if (Object.hasOwn(grant, "environment") && grant.environment.includes("${{")) {
-      throw new ConfigurationError(
-        `local-routing grant ${key} must name one literal deployment environment, not an expression`,
-      );
-    }
-    for (const name of grant.secrets ?? []) {
-      if (name.toUpperCase() === "GITHUB_TOKEN") {
-        throw new ConfigurationError(
-          `local-routing grant ${key} must not name GITHUB_TOKEN as a secret; the GitHub-provided token is admitted by the grant's exact permissions mapping`,
-        );
-      }
-    }
-    for (const reference of grant.credentialActions ?? []) {
-      const action = reference.split("@", 1)[0];
-      if (!policy.localCredentialActions.has(action)) {
-        throw new ConfigurationError(
-          `local-routing grant ${key} names credential action ${action}, which is not in policy.localCredentialActions`,
-        );
-      }
-    }
-    localRoutingGrants.set(key, grant);
-  }
-
-  const requiredReusableCallInputs = new Map(
-    Object.entries(value.requiredReusableCallInputs ?? {}),
-  );
-
-  return { ...value, exceptions, localRoutingGrants, requiredReusableCallInputs };
+  return { ...value, approvedReusableWorkflowContracts };
 }

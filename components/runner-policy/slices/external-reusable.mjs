@@ -4,12 +4,11 @@ import {
   effectivePermissions,
   FULL_SHA,
   MAIN_FLOAT_PREFIX,
-  MATRIX_OUTPUT,
   secretRolesForMap,
 } from "./constants.mjs";
 import { exactMapsError, minimumPermissionShortfall } from "./maps-and-permissions.mjs";
 
-export function parseReusableWorkflowReference(value) {
+function parseReusableWorkflowReference(value) {
   if (typeof value !== "string") {
     return undefined;
   }
@@ -22,11 +21,11 @@ export function parseReusableWorkflowReference(value) {
 
 // An unlisted SHA is refused because GitHub serves a commit pushed to any fork under the parent repository path.
 // https://docs.github.com/en/pull-requests/reference/forks
-export function reusableWorkflowContract(uses, policy) {
+function reusableWorkflowContract(uses, policy) {
   const parsed = parseReusableWorkflowReference(uses);
   const contract = parsed && policy.approvedReusableWorkflowContracts.get(parsed.workflow);
   if (!contract) {
-    return { reason: "the reusable workflow path has no reviewed runner-input contract" };
+    return { reason: "the reusable workflow path has no reviewed contract" };
   }
   const floats = parsed.workflow.startsWith(MAIN_FLOAT_PREFIX);
   if (floats && ALLOWED_FIRST_PARTY_FLOAT_REFS.has(parsed.revision)) {
@@ -56,6 +55,17 @@ function callerPermissionShortfall(workflow, job, contract) {
   );
 }
 
+/** The write access a caller grants, in words, or undefined when it grants none. */
+function grantedWrites(permissions) {
+  if (permissions === "write-all") {
+    return "write-all";
+  }
+  const scopes = Object.entries(isMapping(permissions) ? permissions : {})
+    .filter(([, access]) => access === "write")
+    .map(([scope]) => `${scope}: write`);
+  return scopes.length > 0 ? scopes.join(", ") : undefined;
+}
+
 function reviewedCallError(job, contract, workflow) {
   if (job.secrets === "inherit") {
     return "reviewed reusable workflows must not use secrets: inherit";
@@ -72,19 +82,6 @@ function reviewedCallError(job, contract, workflow) {
   const unexpected = Object.keys(inputs).filter((name) => !contract.allowedInputs.has(name));
   if (unexpected.length > 0) {
     return `the reusable workflow call has inputs absent from its reviewed contract: ${unexpected.join(", ")}`;
-  }
-  if (contract.routing === "hosted-only") {
-    return callerPermissionShortfall(workflow, job, contract);
-  }
-  if (!Object.hasOwn(inputs, contract.runnerInput) && !contract.runnerInputDefault) {
-    return `the reviewed reusable workflow must receive its ${contract.runnerInput} input explicitly`;
-  }
-  if (
-    contract.controlRunnerInput &&
-    !Object.hasOwn(inputs, contract.controlRunnerInput) &&
-    !contract.controlRunnerInputDefault
-  ) {
-    return `the reviewed reusable workflow must receive its ${contract.controlRunnerInput} input explicitly`;
   }
   if (
     contract.role &&
@@ -115,132 +112,17 @@ function reviewedCallError(job, contract, workflow) {
     if (permissionError) {
       return permissionError;
     }
+  } else {
+    const writes = grantedWrites(effectivePermissions(workflow, job));
+    if (writes) {
+      return `the reviewed contract lists no write permission, so the caller must not grant ${writes}`;
+    }
   }
   return callerPermissionShortfall(workflow, job, contract);
 }
 
-export function reusableWorkflowStatus(job, policy, workflow) {
-  if (typeof job?.uses !== "string") {
-    return { isReusable: false, approved: false };
-  }
+/** Why a call to another repository's reusable workflow breaks its reviewed contract, if it does. */
+export function externalCallError(job, policy, workflow) {
   const { contract, reason } = reusableWorkflowContract(job.uses, policy);
-  const refusal = contract ? reviewedCallError(job, contract, workflow) : reason;
-  return refusal === undefined
-    ? { isReusable: true, approved: true, contract }
-    : { isReusable: true, approved: false, reason: refusal };
-}
-
-export const GOVERNED_FORWARDED_RUNNER_INPUTS = ["agent-runner", "control-runner"];
-
-function inputExpression(name) {
-  return `\${{ inputs.${name} }}`;
-}
-
-export function governedRunnerInputNameForExpression(expression, policy) {
-  if (expression === policy.governedReusableRunnerInput.expression) {
-    return policy.governedReusableRunnerInput.name;
-  }
-  return GOVERNED_FORWARDED_RUNNER_INPUTS.find((name) => expression === inputExpression(name));
-}
-
-export function governedReusableRunnerStatus(
-  workflow,
-  policy,
-  inputName = policy.governedReusableRunnerInput.name,
-) {
-  const contract = policy.governedReusableRunnerInput;
-  const expression = inputName === contract.name ? contract.expression : inputExpression(inputName);
-  if (
-    !isMapping(workflow.on) ||
-    Object.keys(workflow.on).length !== 1 ||
-    !Object.hasOwn(workflow.on, "workflow_call")
-  ) {
-    return {
-      approved: false,
-      reason: `${expression} is allowed only when workflow_call is the exclusive trigger`,
-    };
-  }
-  const workflowCall = workflow.on.workflow_call;
-  const declaration = workflowCall?.inputs?.[inputName];
-  if (!isMapping(declaration)) {
-    return {
-      approved: false,
-      reason: `${expression} requires on.workflow_call.inputs.${inputName}`,
-    };
-  }
-  const allowedDefaults = new Set([contract.default]);
-  for (const label of policy.fallbackLabelAllowlist) {
-    if (policy.approvedHostedRunnerLabels.has(label)) {
-      allowedDefaults.add(label);
-    }
-  }
-  const optionalDefault =
-    declaration.type === "string" &&
-    typeof declaration.default === "string" &&
-    allowedDefaults.has(declaration.default) &&
-    (declaration.required === undefined ||
-      (typeof declaration.required === "boolean" && !declaration.required));
-  const requiredNoDefault =
-    declaration.type === "string" &&
-    typeof declaration.required === "boolean" &&
-    declaration.required &&
-    !Object.hasOwn(declaration, "default");
-  if (!optionalDefault && !requiredNoDefault) {
-    return {
-      approved: false,
-      reason: `on.workflow_call.inputs.${inputName} must be either an optional string defaulting to ${[...allowedDefaults].join(" or ")} or a required string with no default`,
-    };
-  }
-  return { approved: true, mode: requiredNoDefault ? "required" : "optional-default" };
-}
-
-function resolveMatrixEntryValue(entry, propertyPath) {
-  let current = entry;
-  for (const segment of propertyPath) {
-    if (!isMapping(current) || !Object.hasOwn(current, segment)) {
-      return undefined;
-    }
-    current = current[segment];
-  }
-  return current;
-}
-
-export function hostedMatrixStatus(job, target, policy) {
-  const match = MATRIX_OUTPUT.exec(target);
-  if (!match) {
-    return undefined;
-  }
-  const axis = match[1];
-  if (!policy.hostedMatrixAxes.has(axis)) {
-    return {
-      approved: false,
-      reason: `${target} is not an approved hosted-runner matrix expression`,
-    };
-  }
-  const matrix = job.strategy?.matrix;
-  if (!isMapping(matrix)) {
-    return { approved: false, reason: `${target} requires a static strategy.matrix mapping` };
-  }
-  if (Object.hasOwn(matrix, "include") || Object.hasOwn(matrix, "exclude")) {
-    return {
-      approved: false,
-      reason: `${target} cannot be proven hosted when matrix include/exclude is present`,
-    };
-  }
-  const [rootAxis, ...propertyPath] = axis.split(".");
-  const entries = matrix[rootAxis];
-  if (
-    !Array.isArray(entries) ||
-    entries.length === 0 ||
-    entries.some((entry) => {
-      const value = resolveMatrixEntryValue(entry, propertyPath);
-      return typeof value !== "string" || !policy.approvedHostedRunnerLabels.has(value);
-    })
-  ) {
-    return {
-      approved: false,
-      reason: `${target} must resolve only from the approved hosted-runner label allowlist`,
-    };
-  }
-  return { approved: true };
+  return contract ? reviewedCallError(job, contract, workflow) : reason;
 }
