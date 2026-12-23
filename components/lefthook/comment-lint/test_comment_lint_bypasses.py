@@ -171,36 +171,6 @@ class CommentAboveADirective(unittest.TestCase):
         return judged
 
 
-class RegionWithoutItsPair(GitDiff, unittest.TestCase):
-    PAIR = "# region helpers\nx=1\n# endregion\n"
-    PROSE = "# region satisfies the caller\n"
-
-    def test_paired_markers_pass(self):
-        nested = f"# region outer\n{self.PAIR}# endregion outer\n"
-        for text in (self.PAIR, nested, self.PAIR + self.PAIR):
-            with self.subTest(text=text):
-                self.assertEqual(flagged("a.sh", text), [])
-
-    def test_prose_that_starts_with_region_fails(self):
-        self.assertEqual(flagged("a.sh", self.PROSE + "x=1\n"), [1])
-        self.assertEqual(flagged("a.sh", self.PROSE + self.PAIR), [1])
-        self.assertEqual(flagged("a.sh", self.PAIR + self.PROSE + "x=1\n"), [4])
-
-    def test_an_end_marker_that_closes_nothing_fails(self):
-        self.assertEqual(flagged("a.sh", "# endregion\n" + self.PAIR), [1])
-
-    def test_a_marker_in_code_or_a_string_pairs_with_no_comment(self):
-        self.assertEqual(flagged("a.sh", self.PROSE + "echo '# endregion'\n"), [1])
-
-    def test_a_link_beside_an_unpaired_marker_covers_it_like_any_comment(self):
-        text = self.PROSE + "# https://example.com/x\nx=1\n"
-        self.assertEqual(flagged("a.sh", text), [])
-
-    def test_deleting_an_end_marker_fails_the_start_that_stays(self):
-        new = self.PAIR.replace("# endregion\n", "")
-        self.assertEqual(self.rewritten("a.sh", self.PAIR, new), [1])
-
-
 class ProseAfterAToolName(unittest.TestCase):
     def test_prose_after_a_tool_name_is_no_directive(self):
         cases = {

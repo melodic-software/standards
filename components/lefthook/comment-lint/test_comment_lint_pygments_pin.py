@@ -1,5 +1,6 @@
 import contextlib
 import io
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -42,7 +43,8 @@ class PygmentsPin(unittest.TestCase):
             self.run_lint(),
             f"comment-lint: pygments {pygments.__version__} is installed and {self.pins} "
             "pins 0.0.1, so CI can judge a comment differently. Install the pinned version: "
-            f"python3 -m pip install --require-hashes -r '{self.pins}'\n",
+            f"uv pip install --python '{sys.executable}' --break-system-packages "
+            f"--require-hashes -r '{self.pins}'\n",
         )
 
     def test_the_pinned_version_or_no_pin_prints_nothing(self):

@@ -9,7 +9,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 USAGE = """\
 Judge the comments a change adds against a comment posture.
@@ -71,6 +71,8 @@ MESSAGES = {
     ),
 }
 
+REGION_FIX = "; a real region marker passes once each one has its partner"
+
 SUPPRESSION_SHAPES = r"""
     \bnoqa\b | \btype:\s*ignore\b | \bpylint:\s*(?:disable|skip-file)
     | \bpyright:\s*(?:ignore\b | .*=\s*(?:false|none|information)\b)
@@ -116,7 +118,6 @@ OTHER_DIRECTIVE_SHAPES = r"""
 """
 SUPPRESSION = re.compile(SUPPRESSION_SHAPES, re.VERBOSE)
 DIRECTIVE = re.compile(f"{SUPPRESSION_SHAPES} | {OTHER_DIRECTIVE_SHAPES}", re.VERBOSE)
-REGION = re.compile(r"^\s*(?:#|//|--|/\*)\s*#?(end)?region\b")
 COOKIE = re.compile(r"^[ \t\f]*#.*?coding[:=][ \t]*[-\w.]+")
 LICENSE = re.compile(
     r"\bcopyright\b|\bSPDX-License-Identifier\b|\blicen[sc]ed\s+under\b|\ball\s+rights\s+reserved\b|©"
@@ -189,6 +190,7 @@ def _census():
 
 
 _CENSUS = _census()
+_REGIONS = _CENSUS._sibling("comment_regions")
 
 
 def _is_comment(tok) -> bool:
@@ -256,14 +258,11 @@ def _layout(tokens, count: int) -> list[_Line]:
     return lines
 
 
-def _pair_regions(lines: list[_Line]) -> None:
-    unclosed: list[_Line] = []
-    for line in lines:
-        marker = REGION.match(line.comment)
-        if marker and not marker.group(1):
-            unclosed.append(line)
-        elif marker and unclosed:
-            line.paired_region = unclosed.pop().paired_region = True
+def _pair_regions(lines: list[_Line], base=None):
+    regions = _REGIONS.pair((line.comment for line in lines), base)
+    for n in regions.markers:
+        lines[n].paired_region = n in regions.paired
+    return regions
 
 
 def _runs(lines: list[_Line]) -> dict[int, list[int]]:
@@ -382,6 +381,7 @@ class _FileLayout(NamedTuple):
     run_of: dict[int, list[int]]
     block_of: dict[int, list[int]]
     shebangs: list[int]
+    regions: Any
 
     def bodies(self) -> list[int]:
         return [n + 1 for n in self.shebangs] or [1]
@@ -415,7 +415,7 @@ def _file_layout(path: str, text: str, lexer) -> _FileLayout:
     shebangs = [n for n in _shebangs(text, template) if n < len(lines)]
     for n in shebangs:
         lines[n].shebang = lines[n].comment.startswith("#!")
-    _pair_regions(lines)
+    regions = _pair_regions(lines)
     run_of = _runs(lines)
     return _FileLayout(
         path=path,
@@ -425,6 +425,7 @@ def _file_layout(path: str, text: str, lexer) -> _FileLayout:
         run_of=run_of,
         block_of=_paragraphs(lines, run_of),
         shebangs=shebangs,
+        regions=regions,
     )
 
 
@@ -711,6 +712,7 @@ def _base_diff(layout: _FileLayout, text: str, hunks: list, lexer) -> _BaseDiff 
         return None
     old, span_of, origin = found
     base = _file_layout(layout.path, "\n".join(old), lexer)
+    _pair_regions(layout.lines, _REGIONS.Base(base.regions, origin))
     return _BaseDiff(base, span_of, origin)
 
 
@@ -867,7 +869,10 @@ def findings(
     if diff and failing:
         failing = _new_failures(failing, kept, layout, diff, policy)
     message = MESSAGES[posture].format(max_lines=policy.options.max_lines)
-    return [f"{path}:{n}: {message}" for n in failing]
+    return [
+        f"{path}:{n}: {message}{REGION_FIX if n in layout.regions.markers else ''}"
+        for n in failing
+    ]
 
 
 def _ranges(path: Path) -> dict[str, list[tuple[int, int]]]:
@@ -889,8 +894,8 @@ def _pygments_pin_notice(installed: str) -> str:
         return ""
     return (
         f"comment-lint: pygments {installed} is installed and {PINS} pins {pin.group(1)}, so CI "
-        "can judge a comment differently. Install the pinned version: "
-        f"python3 -m pip install --require-hashes -r '{PINS}'\n"
+        "can judge a comment differently. Install the pinned version: uv pip install "
+        f"--python '{sys.executable}' --break-system-packages --require-hashes -r '{PINS}'\n"
     )
 
 

@@ -75,7 +75,8 @@ def _sibling(name: str):
     return module
 
 
-_ShellComments = _sibling("shell_comments").ShellComments
+_SHELL = _sibling("shell_comments")
+_ShellComments = _SHELL.ShellComments
 
 
 def code_extensions() -> set[str]:
@@ -263,7 +264,8 @@ def _with_comments(stream: list, text: str, spans: list[tuple[int, int]]) -> lis
 
 def _lexed(text: str, lexer, ensurenl: bool = True) -> list:
     if lexer.name == "Bash":
-        return _ShellComments(text).tokens()
+        reader = _SHELL.ZshComments if lexer.options.get("zsh") else _ShellComments
+        return reader(text).tokens()
     from pygments import lex  # type: ignore
 
     base = type(lexer)
@@ -319,6 +321,8 @@ NAME_LEXERS = {
     ".zshenv": "bash",
     ".zprofile": "bash",
 }
+ZSH_SUFFIXES = {".zsh", ".zshrc", ".zshenv", ".zprofile"}
+ZSH_SHEBANG = re.compile(r"#!(?:.*[/\s])?zsh(?:\s|$)")
 OWN_LEXERS = {".jq": "JqLexer", ".user-data": "CloudConfigLexer"}
 
 TEMPLATE_SUFFIX = ".tmpl"
@@ -496,6 +500,9 @@ def _file_lexer(name: str, text: str):
     if "symlink_" in prefixes:
         return None
     first_line = next(iter(shebang_lines(text, template)), (0, ""))[1]
+    options["zsh"] = _suffix(base) in ZSH_SUFFIXES or bool(
+        ZSH_SHEBANG.match(first_line)
+    )
     if "modify_" in prefixes:
         script = shebang_lexer(first_line)
         return None if script is None else get_lexer_by_name(script, **options)

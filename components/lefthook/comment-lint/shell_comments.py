@@ -357,3 +357,18 @@ class ShellComments:
                 return
             self.spans.append(("heredoc", start, self.i))
         self.pending = []
+
+
+class ZshComments(ShellComments):
+    # https://zsh.sourceforge.io/Doc/Release/Expansion.html#Globbing-Flags
+    GLOB_FLAG = re.compile(
+        r"\(#(?:q[^\s()]*|[se]|(?:[ilIbBmMU]|a\d+)+|c\d*(?:,\d*)?)\)"
+    )
+
+    def _step_redirect_or_op(self, c: str, state: _CmdState) -> bool:
+        flag = self.GLOB_FLAG.match(self.s, self.i)
+        if flag is None:
+            return super()._step_redirect_or_op(c, state)
+        self.i = flag.end()
+        state.in_word, state.at_command = True, False
+        return True

@@ -54,6 +54,28 @@ class ConfigurationTypes(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertEqual(flagged(path, text), [])
 
+    def test_a_zsh_glob_flag_is_no_comment(self):
+        cases = {
+            "[[ $x == (#i)linux* ]] && y=1\n": [],
+            "print *(#qN) **/*(#q.om[1,3])\n": [],
+            "[[ $x == ((#s)|/)a(#c2,3)b(#a1)((#e)|/) ]]\n": [],
+            "case $x in\n  (#i)linux) y=1 ;; # a note\nesac\n": [2],
+            "x=(# a note\n1)\n(# a note\nprint a)\n": [1, 3],
+            "print a (#i because it retries)\n": [1],
+        }
+        for text, want in cases.items():
+            for path, first in (
+                ("a.zsh", ""),
+                ("dot_zshrc.tmpl", ""),
+                ("a", "#!/usr/bin/env zsh\n"),
+            ):
+                with self.subTest(path=path, text=text):
+                    lines = [n - first.count("\n") for n in flagged(path, first + text)]
+                    self.assertEqual(lines, want)
+
+    def test_bash_has_no_glob_flag(self):
+        self.assertEqual(flagged("a.sh", "x=(#i)\n1)\n"), [1])
+
     def test_each_type_is_in_the_list_the_hook_selects_by(self):
         types = "globalconfig jq service timer winget fragments hujson user-data zsh"
         shells = "zshrc zshenv zprofile"
