@@ -762,8 +762,7 @@ P1_EXTRA_REASON=()
 for ((idx = 0; idx < ${#T_PATH[@]}; idx++)); do
   notgit="" bare="" unpushed="" landed="" method="" base="" inprog="" staged="" unstaged="" conflicted="" untracked=""
   head="" branch="" reason="" need_p2="" base_sha="" mb="" repo_common=""
-  # shellcheck disable=SC1090
-  if [[ -s "$WORKDIR/w.$idx/p1.env" ]] && source "$WORKDIR/w.$idx/p1.env" 2>/dev/null; then
+  if load_kv "$WORKDIR/w.$idx/p1.env"; then
     :
   else
     notgit="no"
@@ -824,8 +823,7 @@ if ((${#P2_IDXS[@]} > 0)); then
   run_bounded_jobs "$JOBS" phase2_worker "${P2_IDXS[@]}"
   for idx in "${P2_IDXS[@]}"; do
     landed="" method="" base="" l_reason=""
-    # shellcheck disable=SC1090
-    if [[ -s "$WORKDIR/w.$idx/p2.env" ]] && source "$WORKDIR/w.$idx/p2.env" 2>/dev/null; then
+    if load_kv "$WORKDIR/w.$idx/p2.env"; then
       L_STATE="$landed"
       L_METHOD="$method"
       L_BASE="$base"

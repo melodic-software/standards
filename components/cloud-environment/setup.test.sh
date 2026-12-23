@@ -96,9 +96,7 @@ assert_contains 'README bootstrap URL matches the component path' \
   "$readme_text" \
   'raw.githubusercontent.com/melodic-software/standards/main/components/cloud-environment/setup.sh'
 
-# Do not `shellcheck source=` this: LIBONLY returns immediately, and following
-# it marks the test bodies below unreachable (SC2317).
-# shellcheck disable=SC1090
+# shellcheck source=/dev/null # following setup.sh marks the test bodies below unreachable (SC2317)
 MELODIC_SETUP_LIBONLY=1 source "$script"
 
 vault_exec_rel='components/cloud-environment/vault-exec'
@@ -112,9 +110,8 @@ rc=$?
 assert_exit 'vault-exec carries the marker setup.sh installs by' 0 "$rc"
 assert_contains 'setup.sh installs vault-exec under the user home' \
   "$script_text" 'vault_exec_dest="$HOME/.local/bin/vault-exec"'
-# shellcheck disable=SC2088 # the ~ is literal README text
 assert_contains 'README documents the vault-exec install path' \
-  "$readme_text" '~/.local/bin/vault-exec'
+  "$readme_text" 'to `~/.local/bin/vault-exec`'
 
 ve_tmp="$(mktemp -d "$TEST_TMPDIR/ve_tmp.XXXXXX")"
 ve_dest="$ve_tmp/home/.local/bin/vault-exec"

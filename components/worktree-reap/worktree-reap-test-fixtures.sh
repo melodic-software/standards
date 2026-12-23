@@ -1,16 +1,13 @@
 # shellcheck shell=bash
-# Shared setup for the worktree-reap test suites; sourced, never run.
-# shellcheck disable=SC2034
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REAP="$SCRIPT_DIR/worktree-reap.sh"
 
 FAILED=0
-# shellcheck disable=SC2034
-CASE_NUM=0
 # shellcheck source=test-helpers.sh
 source "$SCRIPT_DIR/test-helpers.sh"
 
 is_windows=false
+# shellcheck disable=SC2034 # worktree-reap.test.sh reads is_windows
 case "$(uname -s 2>/dev/null || true)" in
   MINGW* | MSYS* | CYGWIN*)
     is_windows=true
