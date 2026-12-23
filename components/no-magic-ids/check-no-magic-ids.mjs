@@ -7,6 +7,9 @@ import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
 import { listTrackedFiles } from "../literal-ban-policy/check-literal-bans.mjs";
+import trustedActors from "../trusted-actors/trusted-actors.json" with { type: "json" };
+
+const TRUSTED_ACTOR_IDS = new Set(trustedActors.actors.map(({ id }) => String(id)));
 
 const CODE_AND_WORKFLOW_EXT_RE = /\.(?:mjs|cjs|js|ts|tsx|py|sh|ps1|go|cs|ya?ml)$/;
 const SKIP_PATH_RE =
@@ -16,6 +19,19 @@ const TEST_PATH_RE =
 const ALLOW_MARKER_RE = /magic-id:[ \t]*allow[ \t]+(\S[^\n]*)/i;
 const COMMENT_LINE_RE = /^\s*(?:#|\/\/|\/\*|\*)/;
 const BARE_ID_RE = /(?<![A-Za-z0-9_./:-])(\d{7,})(?![A-Za-z0-9_.-])/g;
+const ID_NAME = String.raw`[A-Za-z_]\w*(?:_ID|[a-z0-9]I[Dd])`;
+const ONLY_A_NUMBER = String.raw`\s*(["']?)\d{7,}\1\s*`;
+const TYPE_NAME = String.raw`[\w.[\]]+`;
+const END_OF_STATEMENT = String.raw`;?\s*(?:(?:#|\/\/).*)?$`;
+const TOP_LEVEL_ID_RE = new RegExp(
+  String.raw`^(?:export\s+)?(?:(?:const|readonly)\s+|\$)?${ID_NAME}(?:(?::\s*|\s+)${TYPE_NAME})?\s*=${ONLY_A_NUMBER}${END_OF_STATEMENT}`,
+);
+const CSHARP_CONST_ID_RE = new RegExp(
+  String.raw`^\s*(?:(?:public|protected|internal|private)\s+)*const\s+${TYPE_NAME}\s+${ID_NAME}\s*=${ONLY_A_NUMBER}${END_OF_STATEMENT}`,
+);
+const YAML_KEY_ID_RE = new RegExp(
+  String.raw`^\s*(?:-\s+)?${ID_NAME}\s*:\s${ONLY_A_NUMBER}(?:#.*)?$`,
+);
 const COMPACT_DATE_RE = /^(?:19|20)\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])$/;
 const URL_RE = /https?:\/\/\S+/g;
 const HEX_SHA_RE = /\b[0-9a-f]{32,64}\b/gi;
@@ -59,45 +75,49 @@ function isAllowedByNeighbor(lines, index) {
   return index > 0 && ALLOW_MARKER_RE.test(lines[index - 1]);
 }
 
-export function scanText(text, file, { forbidLiterals = [] } = {}) {
-  const findings = [];
-  const lines = text.split(/\r?\n/);
-
-  for (let index = 0; index < lines.length; index += 1) {
-    const rawLine = lines[index];
-    if (COMMENT_LINE_RE.test(rawLine) || isAllowedByNeighbor(lines, index)) {
-      continue;
-    }
-    const cleaned = stripIgnoredSpans(rawLine);
-
-    for (const match of cleaned.matchAll(BARE_ID_RE)) {
-      const value = match[1];
-      if (isBenignNumericLiteral(value)) {
-        continue;
-      }
-      findings.push({
-        rule: "no-magic-id",
-        file,
-        line: index + 1,
-        value,
-        message: `Bare numeric ID "${value}" found. Move actor, repository, or field IDs to a named constant, components/trusted-actors/, or declarative config (automation.json) per standards/review/code-quality.md#local-design and standards/engineering/shareable-artifact-design.md (or justify with "magic-id: allow <reason>").`,
-      });
-    }
-
-    for (const literal of forbidLiterals) {
-      if (literal.length > 0 && cleaned.includes(literal)) {
-        findings.push({
-          rule: "no-forbidden-literal",
-          file,
-          line: index + 1,
-          value: literal,
-          message: `Hardcoded consumer literal "${literal}" found. Parameterize this value via config or workflow input per standards/engineering/shareable-artifact-design.md (or justify with "magic-id: allow <reason>").`,
-        });
-      }
-    }
+function declaresId(line, file) {
+  if (/\.ya?ml$/.test(file)) {
+    return YAML_KEY_ID_RE.test(line);
   }
+  return TOP_LEVEL_ID_RE.test(line) || (file.endsWith(".cs") && CSHARP_CONST_ID_RE.test(line));
+}
 
-  return findings;
+function describeBareId(value) {
+  return TRUSTED_ACTOR_IDS.has(value)
+    ? `"${value}" is the ID of a GitHub account that components/trusted-actors/trusted-actors.json in melodic-software/standards owns. Fix: read it from that file at run time, or take it as an input. Not a fix: a named constant, which copies the ID.`
+    : `"${value}" looks like an ID without a name. Fix: put it alone in a top-level constant, or in a YAML key, whose name ends in _ID or Id, such as REVIEW_BOT_ID or reviewBotId, and use that name here. A setting belongs in automation.json. Only for a number that is not an ID, write "magic-id: allow <reason>" in a comment on this line or the line above.`;
+}
+
+function findBareIds(line, file) {
+  const isNamed = declaresId(line, file);
+  return [...line.matchAll(BARE_ID_RE)]
+    .map(([, value]) => value)
+    .filter((value) => !isBenignNumericLiteral(value))
+    .filter((value) => !isNamed || TRUSTED_ACTOR_IDS.has(value))
+    .map((value) => ({ rule: "no-magic-id", value, message: describeBareId(value) }));
+}
+
+function findForbiddenLiterals(line, forbidLiterals) {
+  return forbidLiterals
+    .filter((literal) => literal.length > 0 && line.includes(literal))
+    .map((literal) => ({
+      rule: "no-forbidden-literal",
+      value: literal,
+      message: `"${literal}" names one consumer in code that every consumer shares. Fix: take the value as an input, or read it from the consumer's configuration.`,
+    }));
+}
+
+export function scanText(text, file, { forbidLiterals = [] } = {}) {
+  const lines = text.split(/\r?\n/);
+  return lines.flatMap((rawLine, index) => {
+    if (COMMENT_LINE_RE.test(rawLine) || isAllowedByNeighbor(lines, index)) {
+      return [];
+    }
+    const line = stripIgnoredSpans(rawLine);
+    return [...findBareIds(line, file), ...findForbiddenLiterals(line, forbidLiterals)].map(
+      ({ rule, value, message }) => ({ rule, file, line: index + 1, value, message }),
+    );
+  });
 }
 
 function shouldScanPath(rel, includeTests) {

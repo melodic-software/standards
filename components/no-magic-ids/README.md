@@ -15,7 +15,9 @@ Options:
 - `--mode enforcing|advisory`: exit `1` on findings (`enforcing`, default) or report without failing (`advisory`).
 - `--json`: emit structured JSON output.
 
-Skips hex SHAs, URLs, compact `YYYYMMDD` dates, round multiples of 1,000,000, exact MiB multiples up to 4 GiB (including powers of two), standard millisecond durations (`3600000`, `86400000`, `604800000`), 32-bit integer bounds (`2147483647`, `4294967295`, `4294967296`), minified/IIFE JS bundles (`*.min.*`, `*.iife.*`), lockfiles, fixtures, `components/trusted-actors/`, and lines justified with `magic-id: allow <reason>` (non-empty reason required).
+Skips hex SHAs, URLs, compact `YYYYMMDD` dates, round multiples of 1,000,000, exact MiB multiples up to 4 GiB (including powers of two), standard millisecond durations (`3600000`, `86400000`, `604800000`), 32-bit integer bounds (`2147483647`, `4294967295`, `4294967296`), minified/IIFE JS bundles (`*.min.*`, `*.iife.*`), lockfiles, fixtures, `components/trusted-actors/`, and lines justified with `magic-id: allow <reason>` (non-empty reason required), which is only for a number that is not an ID.
+
+A declaration that names the ID passes: a top-level constant (in C#, a `const` member) or a YAML key whose name ends in `_ID` or `Id` and whose value is only that number. The IDs in [`trusted-actors.json`](../trusted-actors/trusted-actors.json) stay flagged there, because a constant would copy a value that this file owns. The check does not report one ID that is declared in two files.
 
 ## Admission evidence
 
