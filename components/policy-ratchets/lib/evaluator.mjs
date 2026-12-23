@@ -7,6 +7,7 @@ import {
   evaluateFunctionParams,
 } from "./code-scanners.mjs";
 import { DEFAULT_RATCHETS } from "./defaults.mjs";
+import { evaluateEmbeddedPrograms } from "./embedded-programs.mjs";
 import { evaluateAddedModelVersions } from "./model-versions.mjs";
 import { evaluateSuppressionGrowth } from "./suppression-growth.mjs";
 import { evaluateUnwiredTests } from "./unwired-tests.mjs";
@@ -189,6 +190,7 @@ function collectMonotonicPairs(sources, ratchets) {
         ? evaluateUnwiredTests(restoreBaseTree(baseRepositoryFiles, changes), ratchets)
         : null,
     ],
+    [evaluateEmbeddedPrograms(changes, ratchets.maxEmbeddedProgramLines).filter(isScanned), []],
   ];
 }
 
