@@ -1,12 +1,7 @@
 import { lstat, readFile } from "node:fs/promises";
 
 import { ConfigurationError, parseUniqueJson } from "../policy-input.mjs";
-import {
-  DEFAULT_CONFIG_PATH,
-  DEFAULT_PUBLIC_REPOSITORY_CONFIG,
-  GITHUB_REPOSITORY,
-  isMeteredVisibility,
-} from "./constants.mjs";
+import { DEFAULT_CONFIG_PATH, defaultRepositoryConfig, GITHUB_REPOSITORY } from "./constants.mjs";
 
 export async function readJson(filePath, location) {
   let source;
@@ -30,15 +25,11 @@ export async function readRepositoryConfig(filePath, { configPath, repositoryVis
         existsAsLink = true;
       } catch {}
       if (!existsAsLink) {
-        if (repositoryVisibility === "public") {
-          return DEFAULT_PUBLIC_REPOSITORY_CONFIG;
+        if (repositoryVisibility) {
+          return defaultRepositoryConfig(repositoryVisibility);
         }
-        const requirement =
-          repositoryVisibility && isMeteredVisibility(repositoryVisibility)
-            ? `${repositoryVisibility} repositories must declare .github/runner-policy.json`
-            : '.github/runner-policy.json may be omitted only when CI_REPOSITORY_VISIBILITY or --repository-visibility is "public"';
         throw new ConfigurationError(
-          `repository runner config could not be read at ${filePath}: ${error.message} (${requirement})`,
+          `repository runner config could not be read at ${filePath}: ${error.message} (.github/runner-policy.json may be omitted only when CI_REPOSITORY_VISIBILITY or --repository-visibility is set)`,
         );
       }
     }

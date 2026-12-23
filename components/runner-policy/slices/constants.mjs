@@ -10,15 +10,18 @@ export const YAML_PARSE_OPTIONS = {
 
 export const DEFAULT_CONFIG_PATH = ".github/runner-policy.json";
 export const VALID_REPOSITORY_VISIBILITIES = new Set(["public", "private", "internal"]);
-export const DEFAULT_PUBLIC_REPOSITORY_CONFIG = Object.freeze({
-  schemaVersion: 1,
-  visibility: "public",
-  selfHostedCi: false,
-  exceptions: Object.freeze({}),
-});
 
 export function isMeteredVisibility(visibility) {
   return visibility !== "public";
+}
+
+export function defaultRepositoryConfig(visibility) {
+  return Object.freeze({
+    schemaVersion: 1,
+    visibility,
+    selfHostedCi: isMeteredVisibility(visibility),
+    exceptions: Object.freeze({}),
+  });
 }
 
 export const MATRIX_OUTPUT = /^\$\{\{ matrix\.([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*) }}$/;

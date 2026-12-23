@@ -48,32 +48,63 @@ test("missing .github/runner-policy.json defaults to public hosted-only when vis
   assert.ok(rules.has("raw-self-hosted-label"));
 });
 
-test("missing .github/runner-policy.json fails closed without public visibility evidence, on private or internal repos, or on explicit --config", async () => {
+test("missing .github/runner-policy.json on a private or internal repo means every job runs on the fleet, with no exception", async () => {
+  const workflow = (runner, permission) => `name: Example
+on: [pull_request]
+permissions: {}
+jobs:
+  build:
+    runs-on: ${runner}
+    timeout-minutes: 5
+    permissions:
+      contents: ${permission}
+    steps:
+      - run: echo hi
+`;
+  for (const repositoryVisibility of ["private", "internal"]) {
+    for (const [name, content, expected] of [
+      ["a read-only fleet job", workflow(FLEET_LABEL, "read"), []],
+      ["a hosted job", workflow("ubuntu-24.04", "read"), ["hosted-exception-required"]],
+      [
+        "a fleet job that can write",
+        workflow(FLEET_LABEL, "write"),
+        ["hosted-exception-required", "privileged-hosted-only"],
+      ],
+    ]) {
+      const root = await mkdtemp(path.join(tmpdir(), "runner-policy-private-default-"));
+      temporaryRoots.push(root);
+      await mkdir(path.join(root, ".github", "workflows"), { recursive: true });
+      await writeFile(path.join(root, ".github", "workflows", "ci.yml"), content);
+      const findings = await auditRepository({
+        root,
+        repositoryVisibility,
+        githubRepository: "melodic-software/example",
+      });
+      assert.deepEqual(
+        findings.map(({ rule }) => rule),
+        expected,
+        `${name} in a ${repositoryVisibility} repository`,
+      );
+    }
+  }
+});
+
+test("missing .github/runner-policy.json fails closed without visibility evidence or on explicit --config", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "runner-policy-missing-fail-closed-"));
   temporaryRoots.push(root);
   await mkdir(path.join(root, ".github", "workflows"), { recursive: true });
   await writeFile(path.join(root, ".github", "workflows", "ci.yml"), HOSTED_WORKFLOW);
 
-  await assert.rejects(
-    () => auditRepository({ root }),
-    (error) =>
-      error instanceof ConfigurationError &&
-      /may be omitted only when CI_REPOSITORY_VISIBILITY or --repository-visibility is "public"/u.test(
-        error.message,
-      ),
-  );
-  await assert.rejects(
-    () => auditRepository({ root, repositoryVisibility: "private" }),
-    (error) =>
-      error instanceof ConfigurationError &&
-      /private repositories must declare \.github\/runner-policy\.json/u.test(error.message),
-  );
-  await assert.rejects(
-    () => auditRepository({ root, repositoryVisibility: "internal" }),
-    (error) =>
-      error instanceof ConfigurationError &&
-      /internal repositories must declare \.github\/runner-policy\.json/u.test(error.message),
-  );
+  for (const repositoryVisibility of [undefined, ""]) {
+    await assert.rejects(
+      () => auditRepository({ root, repositoryVisibility }),
+      (error) =>
+        error instanceof ConfigurationError &&
+        /may be omitted only when CI_REPOSITORY_VISIBILITY or --repository-visibility is set/u.test(
+          error.message,
+        ),
+    );
+  }
   await assert.rejects(
     () => auditRepository({ root, repositoryVisibility: "unlisted" }),
     (error) =>
