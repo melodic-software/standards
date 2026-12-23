@@ -4,7 +4,7 @@
   "title": "Runner policy",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schemaVersion", "approvedReusableWorkflowContracts"],
+  "required": ["schemaVersion", "approvedReusableWorkflowContracts", "approvedActionContracts"],
   "properties": {
     "$schema": { "type": "string" },
     "schemaVersion": { "const": 7 },
@@ -12,6 +12,11 @@
       "type": "object",
       "propertyNames": { "$ref": "#/$defs/reusableWorkflowReference" },
       "additionalProperties": { "$ref": "#/$defs/reusableWorkflowContract" }
+    },
+    "approvedActionContracts": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/sharedActionReference" },
+      "additionalProperties": { "$ref": "#/$defs/sharedActionContract" }
     },
     "secretPresets": {
       "type": "object",
@@ -27,6 +32,19 @@
     "reusableWorkflowReference": {
       "type": "string",
       "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/\\.github/workflows/[A-Za-z0-9.-][A-Za-z0-9_.-]*\\.ya?ml$"
+    },
+    "sharedActionReference": {
+      "type": "string",
+      "pattern": "^melodic-software/ci-workflows/\\.github/actions(/[A-Za-z0-9_.-]+)+$"
+    },
+    "sharedActionContract": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["allowedInputs"],
+      "properties": {
+        "allowedInputs": { "$ref": "#/$defs/uniqueStringArray" },
+        "allowedOutputs": { "$ref": "#/$defs/uniqueStringArray" }
+      }
     },
     "roleName": {
       "type": "string",

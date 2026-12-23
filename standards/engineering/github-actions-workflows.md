@@ -65,7 +65,7 @@ These components own the enforceable rules for workflows; cite them rather than 
 | Concern | Owner |
 | --- | --- |
 | The runner role of every job (`check-runner-roles`) | [`ci-workflows` automation policy](https://github.com/melodic-software/ci-workflows/blob/main/docs/automation-policy.md#4-kill-switches-runners-and-secrets) |
-| Reusable workflow contracts and `pin-provenance-drift` | [`components/runner-policy/README.md`](https://github.com/melodic-software/standards/blob/main/components/runner-policy/README.md) |
+| Reusable workflow and shared action contracts, and `pin-provenance-drift` | [`components/runner-policy/README.md`](https://github.com/melodic-software/standards/blob/main/components/runner-policy/README.md) |
 | Workflow security audit (`unpinned-uses`, `dependabot-cooldown`, `actions.lock` and `parallel:` awareness) | [`components/zizmor/README.md`](https://github.com/melodic-software/standards/blob/main/components/zizmor/README.md) |
 | Workflow YAML formatting (`google/yamlfmt` via `check-yaml-format` / `.yamlfmt.yaml`) | [`components/yamlfmt/.yamlfmt.yaml`](https://github.com/melodic-software/standards/blob/main/components/yamlfmt/.yamlfmt.yaml) |
 | Workflow syntax and fleet runner-label lint (`kjanat/actionlint` supporting `$/` and `parallel:`) | [`components/actionlint/README.md`](https://github.com/melodic-software/standards/blob/main/components/actionlint/README.md) |
