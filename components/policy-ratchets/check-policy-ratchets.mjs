@@ -346,6 +346,60 @@ function collectBaseSnapshot(rootDir, comparisonCommit, headFiles) {
   return { baseFiles, changedFiles };
 }
 
+function readChangedPaths(rootDir, comparisonCommit) {
+  const args = ["diff", "--relative", "--find-renames", "--name-status", "-z"];
+  const fields = readGit(rootDir, [...args, comparisonCommit, "--"]).split("\0");
+  const changedPaths = [];
+  for (let at = 0; fields[at]; at += 2) {
+    const basePath = fields[at + 1];
+    if (fields[at].startsWith("R")) at += 1;
+    changedPaths.push({ basePath, headPath: fields[at + 1] });
+  }
+  return changedPaths;
+}
+
+function readBlobs(rootDir, oids) {
+  const args = ["cat-file", "--batch"];
+  const result = runGit(rootDir, args, `${oids.join("\n")}\n`);
+  if (result.status !== 0) throw gitReadError(rootDir, args, result);
+  let start = 0;
+  return oids.map((oid) => {
+    const headerEnd = result.stdout.indexOf("\n", start);
+    const size = Number(result.stdout.toString("utf8", start, headerEnd).split(" ")[2]);
+    if (Number.isNaN(size)) return readGit(rootDir, ["cat-file", "blob", oid]);
+    const contentStart = headerEnd + 1;
+    start = contentStart + size + 1;
+    return decodeBidiCandidateBytes(result.stdout.subarray(contentStart, contentStart + size));
+  });
+}
+
+export function collectChanges(rootDir, comparisonCommit, scannedPaths = []) {
+  const baseTree = listTree(rootDir, ["-r", comparisonCommit]);
+  const changedPaths = readChangedPaths(rootDir, comparisonCommit);
+  const isScanned = (filePath) => !isBinaryPath(filePath) && !SKIP_PATH_PATTERN.test(filePath);
+  const headPaths = new Set([
+    ...changedPaths.map(({ headPath }) => headPath),
+    ...scannedPaths.filter((scannedPath) => !baseTree.has(scannedPath)),
+  ]);
+  const files = [...headPaths]
+    .filter(isScanned)
+    .map((headPath) => readScanEntry(rootDir, headPath));
+  const baseEntries = changedPaths.filter(
+    ({ basePath }) => isScanned(basePath) && baseTree.get(basePath)?.type === "blob",
+  );
+  const contents = readBlobs(
+    rootDir,
+    baseEntries.map(({ basePath }) => baseTree.get(basePath).oid),
+  );
+  return {
+    files: files.filter(Boolean),
+    baseFiles: baseEntries.map(({ headPath }, index) => ({
+      path: headPath,
+      content: contents[index],
+    })),
+  };
+}
+
 function loadMutationReport(rootDir, reportPath) {
   if (!reportPath) return undefined;
   const full = path.isAbsolute(reportPath) ? reportPath : path.join(rootDir, reportPath);
@@ -366,12 +420,13 @@ export function runPolicyRatchets(options = {}) {
     (options.changedOnly ? listChangedTrackedFiles(rootDir, "HEAD") : listTrackedFiles(rootDir));
   const gitBinaryPaths = collectGitBinaryPaths(rootDir, trackedFiles, baseRef);
   const { files, bidiFiles } = collectPolicyScanFiles(rootDir, trackedFiles);
-  const baseSnapshot = baseRef
-    ? collectBaseSnapshot(
-        rootDir,
-        resolveComparisonCommit(rootDir, baseRef, options.pullRequestMergeCommit),
-        files,
-      )
+  const comparisonCommit =
+    baseRef && resolveComparisonCommit(rootDir, baseRef, options.pullRequestMergeCommit);
+  const baseSnapshot = comparisonCommit
+    ? {
+        ...collectBaseSnapshot(rootDir, comparisonCommit, files),
+        changes: collectChanges(rootDir, comparisonCommit, trackedFiles),
+      }
     : undefined;
   const mutationReport = loadMutationReport(rootDir, options.mutationReportPath);
   const mode = VALID_MODES.has(options.mode) ? options.mode : "auto";
@@ -381,9 +436,7 @@ export function runPolicyRatchets(options = {}) {
       files,
       bidiFiles,
       gitBinaryPaths,
-      ...(baseSnapshot
-        ? { baseFiles: baseSnapshot.baseFiles, changedFiles: baseSnapshot.changedFiles }
-        : {}),
+      ...baseSnapshot,
       ...(mutationReport ? { mutationReport } : {}),
       ratchets,
       mode,

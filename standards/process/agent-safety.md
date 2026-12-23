@@ -33,3 +33,21 @@ change what the permission checks see. Report a denied action; never reshape and
 Several repositories are public, and a private one can be made public or forked, so anything
 committed, commented or logged counts as published. Check a diff for secrets and machine-specific
 data before its first push, and every comment before posting it.
+
+## Never execute unpinned remote code
+
+Never run `npx` without `--no-install` and never pipe an unpinned remote script into a shell
+(`curl ... | sh`, `wget ... | sh`, or PowerShell `irm ... | iex`). Use pinned project dependencies
+or a checksum-verified installer.
+
+## Never dump secrets or recursive registry trees
+
+Never run unfiltered recursive registry queries (`reg query ... /s`) or dump raw secret values,
+environment variables, or token payloads to stdout or logs. Inspect only the specific key or
+non-secret metadata needed so credentials never enter session transcripts.
+
+## Verify live runtime state directly
+
+Static configuration files, manifests, and templates declare desired state, not live runtime state.
+Before acting on an assumption about a running service, host setting, branch protection, or
+deployed environment, inspect the live runtime state directly.

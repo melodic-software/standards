@@ -62,3 +62,28 @@ test("advisory mode warns, and excluded paths stay out", () => {
     assert.deepEqual(evaluate(OLD, "", { file }).blockingFindings, []);
   }
 });
+
+test("the live files of a plugin named evals are read, and eval cases, ID probes and records are not", () => {
+  const added = (file) => blockedLines(evaluate("claude-opus-9-1\n", "", { file })).length;
+  for (const file of [
+    "plugins/evals/long-tasks/arms/opus-high.json",
+    "plugins/evals/skills/plugin-eval/SKILL.md",
+    "plugins/evals/.claude-plugin/plugin.json",
+    "plugins/a/skills/evals/SKILL.md",
+    "plugins/a/skills/behavior-probes/cases/rule-matching/other/settings.json",
+  ]) {
+    assert.equal(added(file), 1, file);
+  }
+  for (const file of [
+    "evals/a.json",
+    "plugins/a/evals/b/case.yaml",
+    "plugins/evals/evals/b/case.yaml",
+    "plugins/evals/skills/plugin-eval/evals/evals.json",
+    "scripts/skills/a/evals/evals.json",
+    "plugins/evals/long-tasks/tasks/b/fixture/settings.json",
+    "plugins/a/skills/behavior-probes/cases/rule-matching/agent-model-haiku-id-denied/expect.json",
+    "plugins/a/skills/b/reference/records.md",
+  ]) {
+    assert.equal(added(file), 0, file);
+  }
+});

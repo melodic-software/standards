@@ -3,8 +3,8 @@
 The org comment policy, as one file:
 [`comment-policy.org.yaml`](comment-policy.org.yaml). The `comment-policy`
 component in [`distribution/sync-manifest.yml`](../../distribution/sync-manifest.yml)
-materializes it to `docs/conventions/comment-policy.org.yaml` in every sync
-target. It holds what every repository shares: `comment_posture: necessary`,
+materializes it to `docs/conventions/comment-policy.org.yaml` in the sync
+targets that manage it. It holds what every repository shares: `comment_posture: necessary`,
 `comment_lint: block`, the [doc-comment rule](#doc-comments), and the `comment_lint_allow` patterns for markers that
 more than one repository uses, each with its reader's link.
 
@@ -22,24 +22,25 @@ repository file may tighten `comment_lint`, `comment_posture`, `doc_scope` or
 `doc_max_lines`, never loosen them. Keys and value types:
 [`comment-policy.schema.json`](https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/code-tidying/schemas/comment-policy.schema.json).
 
-## A repository outside the sync
+## How a repository takes it
 
-A repository that the sync cannot reach opts in with one line in its
-`docs/conventions/source-control.yaml`:
+A repository takes this policy with one line in its `docs/conventions/source-control.yaml`:
 
 ```yaml
 standards_repository: melodic-software/standards
 ```
 
-When that repository has no `comment-policy.org.yaml`, the
-[lint in this repository](../lefthook/comment-lint/comment-lint.sh) reads the org file from this
-folder as its `org` layer and prints
+The [lint in this repository](../lefthook/comment-lint/comment-lint.sh) then reads the org file from
+this folder as its `org` layer and prints
 `melodic-software/standards:components/comment-policy/comment-policy.org.yaml` as
-the source of its values. The repository then keeps only its own entries in
-`docs/conventions/comment-policy.yaml`. Without the line, nothing here applies to it.
+the source of its values. The repository keeps its own additions and its own stricter values in
+`docs/conventions/comment-policy.yaml`. A `comment-policy.org.yaml` in that repository is not
+read, and the lint names one that differs from this folder's file.
 
-Check out `components/comment-policy` together with `components/lefthook`: in such a
-repository the lint fails when the org file gives no valid level and posture.
+Without the line, a repository takes the policy only from a `comment-policy.org.yaml` of its own.
+
+Check out `components/comment-policy` together with `components/lefthook`: in a repository with
+the line, the lint fails when the org file gives no valid level and posture.
 [`comment-lint-ci.sh`](../lefthook/comment-lint/comment-lint-ci.sh) reads the line at the merge
 base, so a pull request cannot opt itself out.
 
@@ -103,8 +104,7 @@ reads. Every reason above an allow entry is at most 2 comment lines and ends in
 a link to the marker's reader or generator, the shape the lint accepts under
 `necessary`. [`comment-policy.test.sh`](comment-policy.test.sh) fails when the
 file holds a repository-specific key, a pattern misses its marker or matches an
-ordinary comment, a reason breaks that shape, a sync target does not manage
-the component, or the copy differs.
+ordinary comment, a reason breaks that shape, or the copy differs.
 
 Rollback: change the value in the org file, the copy and the pins in
 [`comment-policy.test.sh`](comment-policy.test.sh). The next sync carries it to the
