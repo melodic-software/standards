@@ -9,10 +9,15 @@
       "pathGlobs": ["**"],
       "excludeGlobs": [
         "**/CHANGELOG.md",
+        ".changes/**",
+        "courses/**",
+        "sources/**",
         "**/adr/**",
         "**/*.jsonl",
         "**/vendor/**",
         "**/*.test.*",
+        "**/*_test.go",
+        "**/test_*.py",
         "**/tests/**",
         "**/fixtures/**",
         "**/evals/**"
