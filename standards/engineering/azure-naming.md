@@ -94,8 +94,7 @@ is a promise the estate never keeps. Judgment.
 Put in the name only what will never change about the resource, and put everything else in a tag, as
 Microsoft's [naming guidance](https://learn.microsoft.com/en-us/azure/cloud-adoption-framework/ready/azure-best-practices/resource-naming)
 advises. This is the affirmative reason a single-region estate keeps the region in the `region` tag
-rather than in the name, and it matters because most of these types
-[cannot be renamed](https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/frequently-asked-questions).
+rather than in the name, and it matters because, as that page says, most names cannot change later.
 A service principal's display name can change, so bind callers and role assignments to its
 [application ID or object ID](https://learn.microsoft.com/en-us/graph/api/resources/application),
 never to the name. Before reusing the name of a deleted key vault, read how
