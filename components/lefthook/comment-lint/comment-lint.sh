@@ -36,9 +36,9 @@ code-tidying.yaml or code-tidying.local.yaml, named on stderr as a key to move.
 The org baseline <home>/comment-policy.org.yaml sits below the team file: its lists
 join the team's, and the team file may tighten its comment_lint, comment_posture,
 doc_scope and doc_max_lines, never loosen them (a looser team value is named on stderr).
-Without that file, a <home>/source-control.yaml that sets standards_repository: melodic-software/standards
-takes the baseline shipped in components/comment-policy beside this lint, and fails when
-that baseline cannot be read.
+Where <home>/source-control.yaml sets standards_repository: melodic-software/standards, the
+baseline shipped in components/comment-policy beside this lint is read instead of that file,
+and the lint fails when that baseline cannot be read.
 explanatory (and strict, balanced, conservative) runs nothing; auto and aggressive
 read as necessary.
 
