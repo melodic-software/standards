@@ -289,9 +289,11 @@ targets:
         ruff.toml: .ruff-standards.toml
   melodic-software/control-hub:
     managed:
+      - editorconfig
       - pr-check-contract-caller
       - pr-review-caller
       - red-main-recovery-caller
+      - repository-text
       - security-scan-caller
       - telemetry-schedule-caller
   melodic-software/dotfiles:
@@ -355,11 +357,17 @@ targets:
         components/pr-review/on-pull-request-review-version-bump.yml: .github/workflows/on-pull-request-review.yml
   melodic-software/knowledge-corpus:
     managed:
+      - editorconfig
       - pr-check-contract-caller
       - pr-review-caller
       - red-main-recovery-caller
       - security-scan-caller
       - telemetry-schedule-caller
+    locally-owned:
+      repository-text:
+        reason: >-
+          Its .gitattributes stores media in Git LFS and keeps captured sources byte for byte. The
+          canonical copy would drop those rules.
   melodic-software/mcp-servers:
     managed:
       - biome
@@ -401,9 +409,11 @@ targets:
         components/pr-review/on-pull-request-review-version-bump.yml: .github/workflows/on-pull-request-review.yml
   melodic-software/songwriting:
     managed:
+      - editorconfig
       - npm-config
       - pr-check-contract-caller
       - pr-review-caller
       - red-main-recovery-caller
+      - repository-text
       - security-scan-caller
       - telemetry-schedule-caller

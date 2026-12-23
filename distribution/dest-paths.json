@@ -135,6 +135,8 @@
       "PSScriptAnalyzerSettings.psd1"
     ],
     "melodic-software/control-hub": [
+      ".editorconfig",
+      ".gitattributes",
       ".github/workflows/maintenance-scan-secrets-and-code.yml",
       ".github/workflows/on-pull-request-review.yml",
       ".github/workflows/on-red-main-recovery.yml",
@@ -185,6 +187,7 @@
       "nuget.config"
     ],
     "melodic-software/knowledge-corpus": [
+      ".editorconfig",
       ".github/workflows/maintenance-scan-secrets-and-code.yml",
       ".github/workflows/on-pull-request-review.yml",
       ".github/workflows/on-red-main-recovery.yml",
@@ -230,6 +233,8 @@
       "PSScriptAnalyzerSettings.psd1"
     ],
     "melodic-software/songwriting": [
+      ".editorconfig",
+      ".gitattributes",
       ".github/workflows/maintenance-scan-secrets-and-code.yml",
       ".github/workflows/on-pull-request-review.yml",
       ".github/workflows/on-red-main-recovery.yml",
