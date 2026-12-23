@@ -85,4 +85,9 @@ Individual component shell tests skip cleanly when their external engine is abse
 
 This repository is public, so `pr-require-checks.yml` jobs run on `ubuntu-24.04` and aggregate into the single required `CI Status` check (reasoning recorded in `melodic-software/github-iac` [ADR 0008](https://github.com/melodic-software/github-iac/blob/main/docs/adr/0008-zero-hosted-actions-billing-posture.md) and [ADR 0014](https://github.com/melodic-software/github-iac/blob/main/docs/adr/0014-fleet-first-ci-for-private-repositories.md)).
 
-Scheduled maintenance workflows fail on drift without opening issues—except `maintenance-audit-fleet.yml`, which opens one zizmor issue per failing repository ([fleet sweep](components/zizmor/README.md#fleet-sweep)). [`harness/contracts/check-repo-contracts.mjs`](harness/contracts/check-repo-contracts.mjs) enforces this boundary mechanically. Link checks in CI are offline-only (`lychee.toml`).
+Scheduled maintenance workflows fail on drift without opening issues, with two exceptions:
+
+- `maintenance-audit-fleet.yml` opens one zizmor issue per failing repository ([fleet sweep](components/zizmor/README.md#fleet-sweep)).
+- `maintenance-audit-scheduled-workflows.yml` keeps one issue in this repository. The issue lists each scheduled workflow in a public repository that has not succeeded, or has not started, for two cycles and at least 24 hours. It closes once they have all recovered.
+
+[`harness/contracts/check-repo-contracts.mjs`](harness/contracts/check-repo-contracts.mjs) enforces this boundary mechanically. Link checks in CI are offline-only (`lychee.toml`).
