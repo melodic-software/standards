@@ -6,7 +6,7 @@ source "$root/harness/shell/lib.sh"
 
 script="$root/components/cloud-environment/pages-publish"
 
-tmp="$(mktemp -d)"
+tmp="$(mktemp -d)" || exit 2
 mkdir -p "$tmp/bin" "$tmp/calls" "$tmp/home" "$tmp/scratch" "$tmp/other"
 pages="$(realpath "$tmp/scratch")"
 

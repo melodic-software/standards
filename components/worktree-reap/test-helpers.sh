@@ -19,7 +19,7 @@ unset GHX_BIN
 
 native_mktemp_dir() {
   local d
-  d="$(mktemp -d)"
+  d="$(mktemp -d)" || exit 2
   if command -v cygpath >/dev/null 2>&1; then cygpath -m "$d"; else printf '%s' "$d"; fi
 }
 
@@ -31,7 +31,7 @@ physical_dir() {
 
 mkrepo() {
   local repo
-  repo="$(mktemp -d "${TEST_TMPDIR:?}/repoXXXXXX")"
+  repo="$(mktemp -d "${TEST_TMPDIR:?}/repoXXXXXX")" || exit 2
   git -C "$repo" init -q -b main >/dev/null 2>&1
   git -C "$repo" config user.email t@t.t
   git -C "$repo" config user.name t

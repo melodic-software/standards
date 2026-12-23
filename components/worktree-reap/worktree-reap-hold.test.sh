@@ -5,7 +5,7 @@ unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 # shellcheck source=worktree-reap-test-fixtures.sh
 source "$(dirname "${BASH_SOURCE[0]}")/worktree-reap-test-fixtures.sh"
 
-IFS=$'\t' read -r REPO_HOLD _ORIGIN_HOLD <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO_HOLD _ORIGIN_HOLD < <(mkrepo_with_origin) || exit 2
 printf '.work/\nnode_modules/\n__pycache__/\ndist/\nscratch/\n*.local\n.claude/settings.local.json\n' >"$REPO_HOLD/.gitignore"
 mkdir -p "$REPO_HOLD/docs/conventions"
 printf 'worktree_regenerable_folders:\n  - scratch\n  - "*"\n' >"$REPO_HOLD/docs/conventions/source-control.yaml"
@@ -114,7 +114,7 @@ assert_eq "hold: a file written between the check and the removal keeps the work
 assert_dir_exists "hold: the rechecked worktree stays on disk" "$ROOT_HOLD/wt-recheck"
 assert_dir_exists "hold: a held worktree stays on disk" "$ROOT_HOLD/wt-plan"
 
-IFS=$'\t' read -r REPO_NM _ORIGIN_NM <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO_NM _ORIGIN_NM < <(mkrepo_with_origin) || exit 2
 printf '*.env\n.work/\n' >"$REPO_NM/.gitignore"
 printf '*.env' >"$REPO_NM/.worktreeinclude"
 git -C "$REPO_NM" add .gitignore .worktreeinclude
@@ -252,7 +252,7 @@ assert_eq "recovery: branches that slug alike get separate archives" "feat/coll|
 assert_eq "recovery: the run line counts refs, archives and expiries" "7 7 true" \
   "$(tail -n 1 "$RUN_AGE" | jq -r '.recovery | "\(.refs) \(.archives) \(.expired_refs >= 1 and .expired_archives >= 1)"')"
 
-IFS=$'\t' read -r REPO_REL _ORIGIN_REL <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO_REL _ORIGIN_REL < <(mkrepo_with_origin) || exit 2
 printf '.work/\n' >"$REPO_REL/.gitignore"
 git -C "$REPO_REL" add .gitignore
 GIT_AUTHOR_DATE="@$OLD_TS +0000" GIT_COMMITTER_DATE="@$OLD_TS +0000" git -C "$REPO_REL" commit -qm ignore
@@ -362,7 +362,7 @@ assert_dir_exists "release: the worktree whose verdict became keep mid-run stays
 assert_eq "release: the revoke stub ran at the removal-time recheck" "0 keep" \
   "$(cat "$XDG_STATE_HOME"/worktree-reap/verdicts/*.json | jq -rs '"\([.[] | select(.path | endswith("/wt-gone"))] | length) \(.[] | select(.path | endswith("/wt-revoked")) | .verdict)"')"
 
-IFS=$'\t' read -r REPO_CAR _ORIGIN_CAR <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO_CAR _ORIGIN_CAR < <(mkrepo_with_origin) || exit 2
 printf '*.env\n.work/\n' >"$REPO_CAR/.gitignore"
 printf '*.env' >"$REPO_CAR/.worktreeinclude"
 git -C "$REPO_CAR" add .gitignore .worktreeinclude

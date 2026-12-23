@@ -9,7 +9,7 @@ source "$root/components/lefthook/lib/real-tool.sh"
 source "$root/components/lefthook/lib/stated-fix-helpers.sh"
 unset CLAUDECODE AI_AGENT
 
-work="$(mktemp -d)"
+work="$(mktemp -d)" || exit 2
 trap 'rm -rf "$work"' EXIT
 export GIT_CONFIG_GLOBAL="$work/gitconfig" GIT_CONFIG_NOSYSTEM=1
 

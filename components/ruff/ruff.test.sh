@@ -14,7 +14,7 @@ bad_src='components/ruff/fixtures/bad/violations.py.txt'
 
 command -v ruff >/dev/null 2>&1 || skip_suite 'ruff not installed'
 
-tmp="$(mktemp -d)"
+tmp="$(mktemp -d)" || exit 2
 trap 'rm -rf "$tmp"' EXIT
 cp "$bad_src" "$tmp/violations.py"
 bad="$tmp/violations.py"

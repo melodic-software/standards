@@ -13,7 +13,7 @@ if [[ -n "${SYNC_ENGINE_PATH:-}" ]]; then
 else
   engine="$root/distribution/sync-manifest.sh"
 fi
-tmp_root="$(mktemp -d)"
+tmp_root="$(mktemp -d)" || exit 2
 trap 'rm -rf "$tmp_root"' EXIT
 
 command -v yq >/dev/null 2>&1 || skip_suite 'Mike Farah yq v4 is not installed'
