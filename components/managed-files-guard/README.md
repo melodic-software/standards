@@ -16,5 +16,6 @@ with:
 
 - **Enforced via `CI Status`:** Inline guard failures fail `run-checks`, which fails `CI Status`. `melodic-standards-sync[bot]` PRs carrying the `standards-sync` label and `dependabot[bot]`-only PRs are exempted by the action.
 - **Coverage:** A `melodic-software` repository that `distribution/sync-manifest.yml` does not list fails the check. This repository passes as the source. For other owners the check does nothing.
+- **Link to the shared policy:** Every sync target names `standards_repository: melodic-software/standards` in the `source-control.yaml` of its convention home (`docs/conventions` by default). That line makes the shared comment policy and commit convention apply. A pull request that removes or changes it, or that points the convention home at a folder without it, fails. To leave the shared policy, first remove the repository from `targets` in the sync manifest.
 - **Fast path:** Unrelated PRs resolve managed paths via the zero-dependency [`distribution/dest-paths.json`](../../distribution/dest-paths.json) / [`distribution/dest-paths.mjs`](../../distribution/dest-paths.mjs) index.
 - **Permissions:** Requires only `contents: read` and `pull-requests: read` on the `run-checks` caller job.

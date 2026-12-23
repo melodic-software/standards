@@ -66,7 +66,7 @@ distribution/sync-manifest.sh plan --source-root . --manifest distribution/sync-
 ## Adopting a new repository
 
 1. Separate shared policy from repo-specific policy; add only exact materializations to `sync-manifest.yml` (`locally-owned` only for deliberate exceptions).
-2. Add native packages, workflow callers, permissions, and the `CI Status` gateway in the consumer repo.
+2. Add native packages, workflow callers, permissions, and the `CI Status` gateway in the consumer repo. Name `standards_repository: melodic-software/standards` in its `docs/conventions/source-control.yaml`; [`managed-files-guard`](../components/managed-files-guard/README.md) then keeps that line.
 3. Grant the organization sync GitHub App selected-repository access to the target (recorded by an org owner). Every real sync attests the App's full paginated installation set against the unfiltered manifest before minting per-target tokens—missing targets fail their own job; excess repositories warn; trust-root selection or changing snapshots fail the whole run. Never hand-copy managed bytes around a failed access check.
 4. Review the generated materialization PR, verify CI, then enable required checks in `github-iac`.
 
