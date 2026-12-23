@@ -120,6 +120,13 @@
         "security-events": "write"
       }
     },
+    "melodic-software/ci-workflows/.github/workflows/maintenance-scan-secrets-and-code.yml": {
+      "routing": "runner-input",
+      "runnerInput": "runner",
+      "allowedInputs": ["runner"],
+      "allowedSecrets": {},
+      "minimumCallerPermissions": { "contents": "read" }
+    },
     "melodic-software/ci-workflows/.github/workflows/merge-pull-request.yml": {
       "routing": "runner-input",
       "runnerInput": "runner",

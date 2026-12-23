@@ -18,7 +18,7 @@ Each component maps fixed source files to default destinations (one owner per de
 
 Root files in `standards` (`README.md`, `REVIEW.md`) carry no ownership labels here because `standards` is the canonical source. Review lanes read root `REVIEW.md` from `main`.
 
-Native adoption remains authoritative for package/`extends` refs, `github-iac` governance, live GitHub App access, and consumer workflow callers—except the synced thin-caller families below ([online link-check](#online-link-check-caller-components), [codeql-scan](#codeql-scan-caller-component), [dependabot-automerge](#dependabot-automerge-caller-components), [pr-check-contract](#pr-check-contract-caller-components), [pr-review](#pr-review-caller-components), [pr-unblock](#pr-unblock-caller-component)). Managed-file enforcement runs inline inside `ci-workflows/.github/workflows/run-checks.yml@main` ([managed-files-guard](../components/managed-files-guard/README.md)).
+Native adoption remains authoritative for package/`extends` refs, `github-iac` governance, live GitHub App access, and consumer workflow callers—except the synced thin-caller families below ([online link-check](#online-link-check-caller-components), [codeql-scan](#codeql-scan-caller-component), [security-scan](#security-scan-caller-component), [dependabot-automerge](#dependabot-automerge-caller-components), [pr-check-contract](#pr-check-contract-caller-components), [pr-review](#pr-review-caller-components), [pr-unblock](#pr-unblock-caller-component)). Managed-file enforcement runs inline inside `ci-workflows/.github/workflows/run-checks.yml@main` ([managed-files-guard](../components/managed-files-guard/README.md)).
 
 ## When a repository is synced
 
@@ -84,6 +84,10 @@ Per-target `lychee-online-<repo>` components under `components/lychee-online/tar
 ## codeql-scan caller component
 
 `codeql-scan` (`.github/workflows/maintenance-scan-codeql.yml`, `ubuntu-24.04`, public targets) materializes a single config-driven thin caller for `ci-workflows`' `maintenance-scan-codeql.yml@main`, which resolves `checks.codeql.languages` (or derives from `checks.languages`) from each target's default-branch `automation.json`. `ci-workflows` stays `locally-owned`. Details live in [`components/codeql-scan/README.md`](../components/codeql-scan/README.md).
+
+## security-scan caller component
+
+`security-scan-caller` (`.github/workflows/maintenance-scan-secrets-and-code.yml`, `PRIVATE_CI_RUNNER`, every private target) runs `ci-workflows`' `maintenance-scan-secrets-and-code.yml@main` once a week. Details live in [`components/security-scan/README.md`](../components/security-scan/README.md).
 
 ## dependabot-automerge caller components
 
