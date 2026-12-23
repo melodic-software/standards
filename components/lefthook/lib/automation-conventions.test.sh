@@ -5,6 +5,7 @@ root="$(git rev-parse --show-toplevel)"
 source "$root/harness/shell/lib.sh"
 
 helper="$root/components/lefthook/lib/automation-conventions.sh"
+helper_dir="$root/components/lefthook/lib"
 
 work="$(mktemp -d)" || exit 2
 trap 'rm -rf "$work"' EXIT
@@ -57,10 +58,10 @@ ln -s "$node_bin" "$node_only_dir/node"
 run_case() {
   local shell_bin="$1" path_env="$2" fn="$3" src="$4" key="$5" stdin_file="${6:-}"
   if [[ -n "$stdin_file" ]]; then
-    out="$(PATH="$path_env" "$shell_bin" -c '. "$1" && shift && "$@"' _ "$helper" "$fn" "$src" "$key" <"$stdin_file" 2>&1)"
+    out="$(AUTOMATION_CONVENTIONS_DIR="$helper_dir" PATH="$path_env" "$shell_bin" -c '. "$1" && shift && "$@"' _ "$helper" "$fn" "$src" "$key" <"$stdin_file" 2>&1)"
     rc=$?
   else
-    out="$(PATH="$path_env" "$shell_bin" -c '. "$1" && shift && "$@"' _ "$helper" "$fn" "$src" "$key" </dev/null 2>&1)"
+    out="$(AUTOMATION_CONVENTIONS_DIR="$helper_dir" PATH="$path_env" "$shell_bin" -c '. "$1" && shift && "$@"' _ "$helper" "$fn" "$src" "$key" </dev/null 2>&1)"
     rc=$?
   fi
 }
@@ -202,5 +203,21 @@ assert_silent "no jq or node has empty stdout" "$out"
 out="$(sh -c '. "$1" && automation_conventions_get "$2"' _ "$helper" "$work/automation.json" 2>&1)"
 assert_exit "missing key argument exits 2" 2 "$?"
 assert_silent "missing key argument has empty stdout" "$out"
+
+caller_script="$work/caller.sh"
+cat >"$caller_script" <<'SH'
+#!/bin/sh
+. "$1"
+automation_conventions_get "$2" "$3"
+SH
+chmod +x "$caller_script"
+mkdir -p "$work/layout/components/lefthook/lib" "$work/layout/components/lefthook/guardrails"
+cp "$helper" "$helper_dir/automation-conventions-query.mjs" "$work/layout/components/lefthook/lib/"
+cp "$caller_script" "$work/layout/components/lefthook/guardrails/caller.sh"
+out="$(PATH="$node_only_dir" "$sh_path" "$work/layout/components/lefthook/guardrails/caller.sh" \
+  "$work/layout/components/lefthook/lib/automation-conventions.sh" \
+  "$work/automation.json" conventions.standardsRepository 2>&1)"
+assert_exit "node fallback resolves sibling query script via relative caller path" 0 "$?"
+assert_eq "node fallback relative caller returns value" "melodic-software/standards" "$out"
 
 [[ $FAILED -eq 0 ]] || exit 1

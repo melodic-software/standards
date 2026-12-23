@@ -34,55 +34,35 @@ _ac_run_jq() {
   esac
 }
 
+_ac_find_query_script() {
+  _ac_query_script=""
+  if [ -n "${AUTOMATION_CONVENTIONS_DIR:-}" ] && [ -f "$AUTOMATION_CONVENTIONS_DIR/automation-conventions-query.mjs" ]; then
+    _ac_query_script="$AUTOMATION_CONVENTIONS_DIR/automation-conventions-query.mjs"
+    return 0
+  fi
+  case "$0" in
+    */*) _ac_self_dir="${0%/*}" ;;
+    *) _ac_self_dir=. ;;
+  esac
+  for _ac_cand in \
+    "$_ac_self_dir/automation-conventions-query.mjs" \
+    "$_ac_self_dir/../lib/automation-conventions-query.mjs" \
+    "$_ac_self_dir/../lefthook/lib/automation-conventions-query.mjs" \
+    "$_ac_self_dir/../../lefthook/lib/automation-conventions-query.mjs"; do
+    if [ -f "$_ac_cand" ]; then
+      _ac_query_script="$_ac_cand"
+      return 0
+    fi
+  done
+  return 1
+}
+
 _ac_run_node() {
   _ac_node_file="$1"
   _ac_node_path="$2"
   _ac_node_mode="$3"
-  node -e '
-const fs = require("node:fs");
-const [file, keyPath, mode] = process.argv.slice(1);
-let raw;
-try {
-  raw = fs.readFileSync(file === "-" ? 0 : file, "utf8");
-} catch {
-  process.exit(1);
-}
-if (raw.trim() === "") process.exit(1);
-let cur;
-try {
-  cur = JSON.parse(raw);
-} catch {
-  process.exit(2);
-}
-if (cur === null || typeof cur !== "object" || Array.isArray(cur)) process.exit(1);
-for (const seg of keyPath.split(".")) {
-  if (cur === null || typeof cur !== "object" || Array.isArray(cur) || !Object.hasOwn(cur, seg)) {
-    process.exit(1);
-  }
-  cur = cur[seg];
-}
-if (mode === "get") {
-  if (typeof cur === "string" && cur.length > 0) {
-    process.stdout.write(cur + "\n");
-    process.exit(0);
-  }
-  if (typeof cur === "number" || typeof cur === "boolean") {
-    process.stdout.write(String(cur) + "\n");
-    process.exit(0);
-  }
-  process.exit(1);
-}
-if (!Array.isArray(cur)) process.exit(1);
-const out = [];
-for (const item of cur) {
-  if (typeof item !== "string" && typeof item !== "number" && typeof item !== "boolean") {
-    process.exit(2);
-  }
-  const s = String(item);
-  if (s.length > 0) out.push(s);
-}
-if (out.length > 0) process.stdout.write(out.join("\n") + "\n");
-' "$_ac_node_file" "$_ac_node_path" "$_ac_node_mode" 2>/dev/null
+  _ac_find_query_script || return 2
+  node "$_ac_query_script" "$_ac_node_file" "$_ac_node_path" "$_ac_node_mode" 2>/dev/null
 }
 
 automation_conventions_get() {
