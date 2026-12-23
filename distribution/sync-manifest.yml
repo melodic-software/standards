@@ -307,14 +307,14 @@ targets:
           Hosts verify-trigger.yml and unblock-pull-request.yml itself and calls them with `$/`.
       red-main-recovery-caller:
         reason: >-
-          Hosts verify-trigger.yml and recover-red-main.yml itself and calls them with `$/`.
+          Hosts the recover-red-main.yml reusable itself and has no workflow that calls it.
       silent-revert-canary-caller:
         reason: >-
           Hosts the post-merge-detect-silent-revert.yml reusable itself, at the path that the caller
           would overwrite.
       telemetry-schedule-caller:
         reason: >-
-          Hosts verify-trigger.yml and analyze-telemetry.yml itself and calls them with `$/`.
+          Hosts the analyze-telemetry.yml reusable itself and has no workflow that calls it.
       work-implement-caller:
         reason: >-
           Hosts verify-trigger.yml and implement-work-item.yml itself and calls them with `$/`.
