@@ -23,7 +23,7 @@ pre-commit:
                     - "*.{sh,bash}"
                     - "**/*.{sh,bash}"
                   stage_fixed: true
-                  fail_text: "shfmt could not format the file. Fix the error above, then stage the file and commit again. Not a fix: excluding the file or turning the formatter off."
+                  fail_text: "shfmt did not format every file. Fix the cause above: correct the syntax at each file:line, or install the missing tool. Then stage the file and commit again. Not a fix: excluding the file or turning the formatter off."
                 - name: standards-format-shell-extensionless
                   tags:
                     - format
@@ -36,7 +36,7 @@ pre-commit:
                     - "*.*"
                     - "**/*.*"
                   stage_fixed: true
-                  fail_text: "shfmt could not format the file. Fix the error above, then stage the file and commit again. Not a fix: excluding the file or turning the formatter off."
+                  fail_text: "shfmt did not format every file. Fix the cause above: correct the syntax at each file:line, or install the missing tool. Then stage the file and commit again. Not a fix: excluding the file or turning the formatter off."
                 - name: standards-format-go
                   tags:
                     - format
@@ -49,7 +49,7 @@ pre-commit:
                     - "*.go"
                     - "**/*.go"
                   stage_fixed: true
-                  fail_text: "Go formatting failed. Check gofmt output above."
+                  fail_text: "gofmt did not format every file. Fix the cause above: correct the syntax at each file:line, or install the missing tool. Then stage the file and commit again. Not a fix: excluding the file or turning the formatter off."
                 - name: standards-format-js
                   tags:
                     - format
@@ -65,7 +65,7 @@ pre-commit:
                     - "**/packages.lock.json"
                     - "**/package-lock.json"
                   stage_fixed: true
-                  fail_text: "Biome could not format the file. Fix the error above, then stage the file and commit again. Not a fix: excluding the file or turning the formatter off."
+                  fail_text: "Biome did not format every file. Fix the cause above: correct the syntax at each file:line, correct the configuration, or install the missing tool. Then stage the file and commit again. Not a fix: excluding the file, formatWithErrors, or turning the formatter off."
                 - name: standards-format-python
                   tags:
                     - format
@@ -78,7 +78,7 @@ pre-commit:
                     - "*.{py,pyi}"
                     - "**/*.{py,pyi}"
                   stage_fixed: true
-                  fail_text: "Python formatting failed. Check ruff format output above."
+                  fail_text: "ruff format did not format every file. Fix the cause above: correct the syntax at each file:line, or install the missing tool. Then stage the file and commit again. Not a fix: excluding the file or turning the formatter off."
                 - name: standards-format-markdown
                   tags:
                     - format
@@ -91,7 +91,7 @@ pre-commit:
                     - "*.{md,markdown}"
                     - "**/*.{md,markdown}"
                   stage_fixed: true
-                  fail_text: "Markdown lint/format findings remain. Fix the violations reported above."
+                  fail_text: "Correct the Markdown at each file:line above, which markdownlint could not repair, or install the missing tool. Then stage the file and commit again. https://github.com/DavidAnson/markdownlint/blob/main/doc/Rules.md explains each rule. Not a fix: a markdownlint-disable comment without a true reason, or turning the rule off."
           - name: standards-lint
             tags:
               - lint
@@ -105,7 +105,7 @@ pre-commit:
                   script: standards-editorconfig.sh
                   runner: sh
                   args: "{staged_files}"
-                  fail_text: "EditorConfig violation. Align with .editorconfig (most editors auto-fix on save)."
+                  fail_text: "Correct what each line above names (whitespace, indentation, final newline or character set) so that the file matches .editorconfig. Not a fix: a looser .editorconfig or an exclusion."
                 - name: standards-typos
                   tags:
                     - lint
@@ -114,7 +114,7 @@ pre-commit:
                   script: standards-typos.sh
                   runner: sh
                   args: "{staged_files}"
-                  fail_text: "Spelling issues. Fix them, or allowlist verified terms in _typos.toml."
+                  fail_text: "Correct the spelling at each place above; a file name counts too. Only for a real name or term of this repository, add each whole identifier (letters, digits and _) that contains it to _typos.toml under [default.extend-identifiers] as identifier = 'identifier'. Not a fix: adding a misspelled word there."
                 - name: standards-exec-bit
                   tags:
                     - lint
@@ -123,7 +123,7 @@ pre-commit:
                   script: standards-exec-bit.sh
                   runner: sh
                   args: "{staged_files}"
-                  fail_text: "Shebang file is mode 100644 in the index. Run: git update-index --chmod=+x -- <path>"
+                  fail_text: "Run the git command above for each file. If other scripts only source the file, remove its shebang line and stage it instead. Not a fix: removing the shebang of a script that is run directly."
                 - name: standards-max-file-lines
                   tags:
                     - lint
@@ -131,7 +131,7 @@ pre-commit:
                   script: standards-max-file-lines.sh
                   runner: sh
                   args: "{staged_files}"
-                  fail_text: "Follow the max-file-lines messages above."
+                  fail_text: "Move one cohesive part of each file above into its own new file, as the lines above say. Then stage the files and commit again. Not a fix: a raised limit or an exclusion."
                 - name: standards-yaml-parse
                   tags:
                     - lint
@@ -142,7 +142,7 @@ pre-commit:
                   glob:
                     - "*.{yml,yaml}"
                     - "**/*.{yml,yaml}"
-                  fail_text: "Invalid YAML syntax in staged file."
+                  fail_text: "Correct the YAML syntax at the file and position above (L is the line, C the column). A text value that contains ': ' or starts with a character such as [, {, *, &, @ or % needs quotes. Not a fix: excluding or renaming the file."
                 - name: standards-actionlint
                   tags:
                     - lint
@@ -154,7 +154,7 @@ pre-commit:
                   glob:
                     - ".github/workflows/*.{yml,yaml}"
                     - "**/.github/workflows/*.{yml,yaml}"
-                  fail_text: "GitHub Actions workflow findings. Fix the actionlint errors reported above."
+                  fail_text: "Correct the workflow at each file:line:column above. The name in [brackets] is the check, and https://github.com/rhysd/actionlint/blob/main/docs/checks.md explains it. Not a fix: an ignore pattern in .github/actionlint.yaml."
                 - name: standards-lint-shell
                   tags:
                     - lint
@@ -166,7 +166,7 @@ pre-commit:
                   glob:
                     - "*.{sh,bash}"
                     - "**/*.{sh,bash}"
-                  fail_text: "ShellCheck findings. Fix the code at each file:line above. If the script runs under sh or dash, first add '# shellcheck shell=sh' below its shebang, and keep [ ]: sh has no [[ ]]. Not a fix: a disable directive."
+                  fail_text: "Fix the code at each file:line above; https://www.shellcheck.net/wiki/SC<number> explains the rule. If the script runs under sh or dash, first add '# shellcheck shell=sh' below its shebang, and keep [ ]: sh has no [[ ]]. Only where the rule is wrong about a line, put '# shellcheck disable=SC<number> # false-positive: <why>' above it. Not a fix: a directive without a true reason."
                 - name: standards-lint-shell-extensionless
                   tags:
                     - lint
@@ -178,7 +178,7 @@ pre-commit:
                   exclude:
                     - "*.*"
                     - "**/*.*"
-                  fail_text: "ShellCheck findings. Fix the code at each file:line above. If the script runs under sh or dash, first add '# shellcheck shell=sh' below its shebang, and keep [ ]: sh has no [[ ]]. Not a fix: a disable directive."
+                  fail_text: "Fix the code at each file:line above; https://www.shellcheck.net/wiki/SC<number> explains the rule. If the script runs under sh or dash, first add '# shellcheck shell=sh' below its shebang, and keep [ ]: sh has no [[ ]]. Only where the rule is wrong about a line, put '# shellcheck disable=SC<number> # false-positive: <why>' above it. Not a fix: a directive without a true reason."
                 - name: standards-lint-js
                   tags:
                     - lint
@@ -193,7 +193,7 @@ pre-commit:
                   exclude:
                     - "**/packages.lock.json"
                     - "**/package-lock.json"
-                  fail_text: "Biome lint findings. Fix them before committing."
+                  fail_text: "Fix the code at each file:line above; 'biome explain noConsole' explains the rule noConsole. Then stage the file and check it again: lefthook run pre-commit --job standards-lint-js. Only where the rule is wrong about a line, put above it '// biome-ignore lint/<group>/<rule>: false-positive: <why>'. Not a fix: an ignore without a true reason, or turning the rule off."
                 - name: standards-lint-python
                   tags:
                     - lint
@@ -205,4 +205,4 @@ pre-commit:
                   glob:
                     - "*.{py,pyi}"
                     - "**/*.{py,pyi}"
-                  fail_text: "Ruff lint findings. Fix them before committing."
+                  fail_text: "Fix the code at each file:line above; the standards-lint-python lines above give the command and the exceptions. Then stage the file and commit again. Not a fix: a noqa comment without a true reason, or an exclusion."

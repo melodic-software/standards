@@ -3,6 +3,8 @@ set -uo pipefail
 root="$(git rev-parse --show-toplevel)"
 # shellcheck source=harness/shell/lib.sh
 source "$root/harness/shell/lib.sh"
+# shellcheck source=components/lefthook/lib/stated-fix-helpers.sh
+source "$root/components/lefthook/lib/stated-fix-helpers.sh"
 
 cd "$root" || exit 1
 config='.github/actionlint.yaml'
@@ -13,8 +15,9 @@ fi
 
 # actionlint resolves the config and workflows from the project root, so the fixtures run in a
 # scratch repo: https://github.com/rhysd/actionlint/blob/main/docs/config.md
-project="$(mktemp -d)"
-trap 'rm -rf -- "$project"' EXIT
+work="$(mktemp -d)" || exit 2
+trap 'rm -rf -- "$work"' EXIT
+project="$work/project"
 make_repo "$project"
 mkdir -p "$project/.github/workflows"
 cp "$config" "$project/.github/"
@@ -78,5 +81,20 @@ rc=$?
 assert_nonzero 'fleet-label workflow fails without the config (removal tripwire)' "$rc"
 assert_contains 'control run reports the build fleet label' "$out" "$fleet_message"
 assert_contains 'control run reports the review fleet label' "$out" "$review_message"
+
+check_stated_fix() {
+  local job=standards-actionlint file=.github/workflows/greet.yml planted
+  planted=$'name: Greet\non: push\njobs:\n  greet:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo "${{ github.no_such_name }}"'
+  assert_contains "$job says to correct the workflow" "$(stated_text standards-actionlint)" \
+    'Correct the workflow at each file:line:column above. The name in [brackets] is the check'
+  new_hook_consumer "$work"
+  mkdir -p "$consumer/.github/workflows"
+  printf '%s\n' "$planted" >"$consumer/$file"
+  expect_job_fails 'an unknown property' "$file:7:" "$job" "$file"
+  assert_contains "$job names the check in brackets" "$out" '[expression]'
+  printf '%s\n' "${planted/no_such_name/event_name}" >"$consumer/$file"
+  expect_stated_fix_passes 'the right property' "$job" "$file"
+}
+check_stated_fix
 
 [[ $FAILED -eq 0 ]] || exit 1

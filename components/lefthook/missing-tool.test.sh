@@ -5,6 +5,8 @@ root="$(git rev-parse --show-toplevel)"
 source "$root/harness/shell/lib.sh"
 # shellcheck source=components/lefthook/lib/real-tool.sh
 source "$root/components/lefthook/lib/real-tool.sh"
+# shellcheck source=components/lefthook/lib/stated-fix-helpers.sh
+source "$root/components/lefthook/lib/stated-fix-helpers.sh"
 unset CLAUDECODE AI_AGENT
 
 work="$(mktemp -d)"
@@ -84,6 +86,17 @@ check_missing() {
   assert_exit "$label matches whole names in checks.skipmissing" 1 "$rc"
 }
 
+check_stated_install() {
+  local script="$1" tool="$2" file="$3" text="$4"
+  local -a files=("$file")
+  assert_contains "standards-$script says to install a missing tool" "$text" 'install the missing tool'
+  mkdir -p "$work/with-$tool"
+  printf '#!/bin/sh\nexit 0\n' >"$work/with-$tool/$tool"
+  chmod +x "$work/with-$tool/$tool"
+  run_hook pre-commit "$script" "$plain" "$basics:$work/with-$tool" CLAUDECODE=1
+  assert_exit "standards-$script passes an agent once $tool is installed" 0 "$rc"
+}
+
 covered=' '
 check_missing actionlint actionlint ci.yml
 check_missing editorconfig editorconfig-checker notes.md
@@ -103,6 +116,12 @@ check_missing lint-shell shellcheck run.sh
 check_missing max-file-lines node notes.md
 check_missing typos typos notes.md
 check_missing yaml-parse yq ci.yml
+
+check_stated_install format-go gofmt main.go "$(stated_text standards-format-go)"
+check_stated_install format-js biome app.js "$(stated_text standards-format-js)"
+check_stated_install format-markdown markdownlint-cli2 notes.md "$(stated_text standards-format-markdown)"
+check_stated_install format-python ruff app.py "$(stated_text standards-format-python)"
+check_stated_install format-shell shfmt run.sh "$(stated_text standards-format-shell)"
 
 check_missing_gitleaks() {
   local label="$1"

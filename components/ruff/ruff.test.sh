@@ -3,6 +3,8 @@ set -uo pipefail
 root="$(git rev-parse --show-toplevel)"
 # shellcheck source=harness/shell/lib.sh
 source "$root/harness/shell/lib.sh"
+# shellcheck source=components/lefthook/lib/stated-fix-helpers.sh
+source "$root/components/lefthook/lib/stated-fix-helpers.sh"
 
 cd "$root" || exit 1
 
@@ -105,5 +107,43 @@ ruff check --config "$complexity_cfg" "$tmp/below_limit.py" >/dev/null 2>&1
 assert_exit 'ruff-complexity preset accepts complexity 11' 0 "$?"
 out="$(ruff check --config "$complexity_cfg" --output-format json "$tmp/above_limit.py" 2>&1)"
 assert_contains 'ruff-complexity preset reports complexity 13 (C901)' "$out" '"C901"'
+
+check_stated_lint_fix() {
+  local job=standards-lint-python command code directive
+  assert_contains "$job points to the lines that it prints" "$(stated_text standards-lint-python)" \
+    'the standards-lint-python lines above give the command and the exceptions'
+  printf 'import os\n\nprint("ready")\n' >"$consumer/app.py"
+  expect_job_fails 'an unused import' 'app.py:1:8' "$job" app.py
+
+  command="$(sed -n 's/^Ruff can repair each finding marked \[\*\]: //p' <<<"$out")"
+  code="$(ruff rule unused-import | sed -n '1s/.*(\(.*\))$/\1/p')"
+  directive="$(sed -n 's/.*Only where the rule is wrong .* add there "\(.*\)"\.$/\1/p' <<<"$out")"
+  directive="${directive/<code>/$code}"
+  directive="${directive/<why>/the import has a side effect}"
+  sed "1s/\$/  $directive/" "$consumer/app.py" >"$consumer/kept.py"
+  expect_stated_fix_passes "the exception, $directive" "$job" kept.py
+
+  (cd "$consumer" && eval "${command/<file>/app.py}") >/dev/null 2>&1
+  assert_exit "$job prints a command that repairs the finding" 0 "$?"
+  expect_stated_fix_passes 'the command that it prints' "$job" app.py
+}
+
+check_stated_format_fix() {
+  local job=standards-format-python
+  assert_contains "$job says to correct the syntax" "$(stated_text standards-format-python)" \
+    'correct the syntax at each file:line'
+  printf 'def start(:\n    pass\n' >"$consumer/start.py"
+  expect_job_fails 'a syntax error' 'start.py:1:' "$job" start.py
+  printf 'def start():\n    pass\n' >"$consumer/start.py"
+  expect_stated_fix_passes 'correct syntax' "$job" start.py
+}
+
+for config in shared own; do
+  mkdir -p "$tmp/two words/$config"
+  new_hook_consumer "$tmp/two words/$config"
+  [[ "$config" == shared ]] || cp "$ruff_cfg" "$consumer/"
+  check_stated_lint_fix
+  check_stated_format_fix
+done
 
 [[ $FAILED -eq 0 ]] || exit 1
