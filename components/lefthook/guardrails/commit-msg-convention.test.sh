@@ -76,14 +76,6 @@ expect "that fix clears the failure" 0 "$(msg "$REPO" "whatever subject")"
 expect "a repository with its own pattern is not told to set one" no "$(says "$(refusal "$REPO")" "$own_pattern_fix")"
 
 new_repo ""
-folder "$REPO" "$(<"$HERE/../../commit-convention/commit-convention.yml")"
-err="$(refusal "$REPO")"
-expect "a synced copy: the failure sends the change to the organization file" yes \
-  "$(says "$err" 'change it in components/commit-convention/commit-convention.yml of melodic-software/standards through a pull request')"
-expect "a synced copy: the failure says how a repository sets its own pattern" yes "$(says "$err" "$own_pattern_fix")"
-set_own_pattern "$REPO"
-expect "a synced copy: that fix clears the failure" 0 "$(msg "$REPO" "whatever subject")"
-new_repo ""
 folder "$REPO" "$TICKET"
 err="$(refusal "$REPO")"
 expect "a folder-form file of the repository's own: the failure sends the change to that file" yes \

@@ -84,16 +84,8 @@ case "$layer" in
   *)
     [ -n "$layer" ] || layer="the team convention file"
     owner="the team convention"
-    org_convention="components/commit-convention/commit-convention.yml of melodic-software/standards"
-    pattern_source="$layer"
-    copy_note=""
-    if [ "$layer" = docs/conventions/source-control/commit-convention.yml ] &&
-      grep -q '^# SYNC-MANAGED FILE' "$repo_root/$layer"; then
-      pattern_source="$org_convention"
-      copy_note="; $layer is a synced copy"
-    fi
-    fix="change it in $pattern_source through a pull request$copy_note"
-    [ "$pattern_source" != "$org_convention" ] ||
+    fix="change it in $layer through a pull request"
+    [ "$layer" != "components/commit-convention/commit-convention.yml of melodic-software/standards" ] ||
       own_pattern="If only this repository needs another pattern, set subject_pattern in docs/conventions/source-control.yaml through a pull request."
     ;;
 esac
