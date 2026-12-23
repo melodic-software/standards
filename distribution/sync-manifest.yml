@@ -136,6 +136,7 @@ targets:
     managed:
       - codeql-scan
       - editorconfig
+      - node-runtime
       - pr-check-contract-caller
       - pr-review-caller
       - pr-unblock-caller

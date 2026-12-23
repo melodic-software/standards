@@ -25,7 +25,8 @@
       ".github/workflows/on-pull-request-unblock.yml",
       ".github/workflows/on-red-main-recovery.yml",
       ".github/workflows/on-telemetry-schedule.yml",
-      ".github/workflows/pr-check-contract.yml"
+      ".github/workflows/pr-check-contract.yml",
+      ".node-version"
     ],
     "melodic-software/automation-console": [
       ".editorconfig",
