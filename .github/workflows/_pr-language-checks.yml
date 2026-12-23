@@ -23,6 +23,10 @@ on:
         description: Lint every shell script.
         type: boolean
         default: true
+      run-lua:
+        description: Test the Lua settings and the Lua hook.
+        type: boolean
+        default: true
 
 permissions: {}
 
@@ -43,6 +47,25 @@ jobs:
         uses: melodic-software/ci-workflows/.github/actions/shellcheck@main
         with:
           options-json: '{"rcfile":".shellcheckrc","exclude":"components/shellcheck/fixtures/bad"}'
+
+  check-lua:
+    name: Check Lua
+    if: ${{ inputs.run-lua }}
+    permissions:
+      contents: read
+    runs-on: ${{ vars.RUNNER_ROLE_BUILD || 'ubuntu-24.04' }}
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check Lua and install its tools
+        uses: melodic-software/ci-workflows/.github/actions/check-lua@main
+        with:
+          config-dir: components/lua
+      - name: Test the Lua settings
+        run: bash harness/shell/run-tests.sh components/lua/lua.test.sh
 
   check-toolchains:
     name: Check Toolchains
