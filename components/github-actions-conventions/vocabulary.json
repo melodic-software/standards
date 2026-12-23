@@ -180,6 +180,11 @@
       "purpose": "Analyze automation run telemetry and publish reliability findings."
     },
     {
+      "name": "bump-pinned-versions",
+      "status": "reserved",
+      "purpose": "Resolve, verify and publish the version bumps of the pinned tools of a repository."
+    },
+    {
       "name": "check-links-online",
       "status": "reserved",
       "purpose": "Run the weekly online link checker across repository Markdown."
