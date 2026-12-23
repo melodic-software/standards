@@ -80,7 +80,7 @@ Shell tests skip locally when their tool is not installed. CI installs every too
 
 ### CI posture
 
-This repository is public, so `pr-require-checks.yml` jobs run on `ubuntu-24.04` and aggregate into the single required `CI Status` check (reasoning recorded in `melodic-software/github-iac` [ADR 0008](https://github.com/melodic-software/github-iac/blob/main/docs/adr/0008-zero-hosted-actions-billing-posture.md) and [ADR 0014](https://github.com/melodic-software/github-iac/blob/main/docs/adr/0014-fleet-first-ci-for-private-repositories.md)).
+This repository is public, so `pr-require-checks.yml` jobs run on `ubuntu-24.04` and aggregate into the single required `CI Status` check (reasoning recorded in `melodic-software/github-iac` [ADR 0008](https://github.com/melodic-software/github-iac/blob/main/docs/adr/0008-zero-hosted-actions-billing-posture.md)).
 
 Scheduled maintenance workflows fail on drift without opening issues, with two exceptions:
 
