@@ -955,6 +955,23 @@ bad="${manifest/'    files:'$'\n''      consumer.txt: consumer.txt'/$'    files:
 invalid_case 'previous destination listed by two components' "$bad" \
   "previous destination 'legacy/policy' is listed by both 'base' and 'consumer'" engine
 
+option_case() {
+  local needle="$1" output status
+  shift
+  output="$(run_engine "$source_repo" "$@" 2>&1)"
+  status=$?
+  assert_exit "options rejected: $*" 1 "$status"
+  assert_eq "options diagnostic: $*" "error: $needle" "$output"
+}
+option_case 'validate does not accept --targets, --target, or --target-root' validate --target alpha/one
+option_case 'plan does not accept --target or --target-root' plan --target-root "$target_repo"
+option_case 'mappings does not accept --targets or --target-root' mappings --targets alpha/one
+option_case 'retired-paths requires --target OWNER/REPO' retired-paths
+option_case 'apply does not accept --targets' apply --targets alpha/one
+option_case 'apply requires --target OWNER/REPO' apply --target-root "$target_repo"
+option_case 'apply requires --target-root DIR' apply --target alpha/one
+option_case "unknown manifest target 'no/such'" mappings --target no/such
+
 node "$root/distribution/control-char-equivalence.mjs" ||
   {
     echo 'control-character equivalence test failed' >&2
