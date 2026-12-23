@@ -30,9 +30,16 @@ audit() { (cd "$project" && zizmor --offline --no-progress --color=never -- "$@"
 for input in . .github .github/workflows; do
   out="$(audit "$input")"
   rc=$?
-  assert_exit "first-party and vendor refs and a 3-day cooldown audit clean (input $input)" 0 "$rc"
+  assert_exit "first-party and vendor refs and a 7-day cooldown audit clean (input $input)" 0 "$rc"
   assert_not_contains "no unpinned-uses finding (input $input)" "$out" 'unpinned-uses'
 done
+
+sed 's/default-days: 7/default-days: 3/' "$fixtures/good/dependabot.yml" >"$project/.github/dependabot.yml"
+out="$(audit .)"
+rc=$?
+assert_nonzero 'a 3-day cooldown fails with the config' "$rc"
+assert_contains 'dependabot-cooldown flags the 3-day cooldown' "$out" 'dependabot-cooldown'
+cp "$fixtures/good/dependabot.yml" "$project/.github/"
 
 cp "$fixtures/bad/third-party-tag.yml" "$project/.github/workflows/"
 out="$(audit .)"
@@ -95,7 +102,6 @@ rc=$?
 assert_nonzero 'first-party @main refs fail without the config (removal tripwire)' "$rc"
 assert_contains 'control run flags first-party refs' "$out" 'first-party-float.yml:'
 assert_contains 'control run flags vendor tags' "$out" 'vendor-float.yml:'
-assert_contains 'control run flags the 3-day cooldown' "$out" 'dependabot-cooldown'
 triggers="$(flagged_triggers "$out")"
 for caller in "${callers[@]}"; do
   assert_contains "control run flags the trigger of ${caller##*/}" "$triggers" "${caller##*/}:"

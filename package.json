@@ -55,7 +55,7 @@
     "test:configuration-switches": "node --test components/configuration-switches/switches.test.mjs",
     "test:context-budget": "node --test components/context-budget/check-context-budget.test.mjs",
     "test:contract-docs": "node --test components/pr-convention-policy/contract-docs.test.mjs",
-    "test:dependabot-policy": "node --test components/dependabot-policy/dependabot-policy.test.mjs components/dependabot-policy/automerge-lockstep.test.mjs",
+    "test:dependabot-policy": "node --test components/dependabot-policy/dependabot-policy.test.mjs components/dependabot-policy/cooldown.test.mjs components/dependabot-policy/automerge-lockstep.test.mjs",
     "test:dest-paths": "node --test distribution/dest-paths.test.mjs",
     "test:distributed-workflows": "node --test distribution/audit-distributed-workflows.test.mjs",
     "test:github-actions-conventions": "node --test components/github-actions-conventions/naming-lint.test.mjs",
