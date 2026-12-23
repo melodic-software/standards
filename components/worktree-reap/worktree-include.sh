@@ -28,6 +28,18 @@ die() {
   exit "${2:-2}"
 }
 
+TEMP_FILES=()
+remove_temp_files() {
+  ((${#TEMP_FILES[@]} == 0)) || rm -f -- "${TEMP_FILES[@]}"
+}
+trap remove_temp_files EXIT
+
+new_temp_file_to() {
+  local -n __path="$1"
+  __path="$(mktemp)" || die "$cmd: cannot create temp file" 3
+  TEMP_FILES+=("$__path")
+}
+
 canon_dir() {
   local d="$1"
   [[ -d "$d" && -r "$d" ]] || return 1
@@ -286,13 +298,8 @@ do_copy() {
   fi
 
   local list_file carried_file
-  list_file="$(mktemp)" || die "copy: cannot create temp file" 3
-  carried_file="$(mktemp)" || {
-    rm -f "$list_file"
-    die "copy: cannot create temp file" 3
-  }
-  # shellcheck disable=SC2064
-  trap "rm -f '$list_file' '$carried_file'" RETURN
+  new_temp_file_to list_file
+  new_temp_file_to carried_file
   collect_included "$main_root" "$inc" "$list_file" || die "copy: failed to enumerate .worktreeinclude files in $main_root" 3
 
   local rel src dest copied=0 failed=0
@@ -376,13 +383,8 @@ do_diff() {
   fi
 
   local wt_list main_list
-  wt_list="$(mktemp)" || die "diff: cannot create temp file" 3
-  main_list="$(mktemp)" || {
-    rm -f "$wt_list"
-    die "diff: cannot create temp file" 3
-  }
-  # shellcheck disable=SC2064
-  trap "rm -f '$wt_list' '$main_list'" RETURN
+  new_temp_file_to wt_list
+  new_temp_file_to main_list
 
   collect_included "$wt_top" "$inc" "$wt_list" || die "diff: failed to inspect worktree $wt_top" 3
   if ((worktree_only == 0)); then
@@ -518,13 +520,8 @@ do_sync_back() {
   fi
 
   local wt_list main_list
-  wt_list="$(mktemp)" || die "sync-back: cannot create temp file" 3
-  main_list="$(mktemp)" || {
-    rm -f "$wt_list"
-    die "sync-back: cannot create temp file" 3
-  }
-  # shellcheck disable=SC2064
-  trap "rm -f '$wt_list' '$main_list'" RETURN
+  new_temp_file_to wt_list
+  new_temp_file_to main_list
 
   collect_included "$wt_top" "$inc" "$wt_list" || die "sync-back: failed to inspect worktree $wt_top" 3
   collect_included "$main_root" "$inc" "$main_list" || die "sync-back: failed to inspect main root $main_root" 3

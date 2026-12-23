@@ -396,4 +396,14 @@ assert_contains "recovery: the report names the recovery refs and archives" "$(b
 assert_eq "recovery: a run with nothing to remove still counts the stored recovery" "7 7" \
   "$(tail -n 1 "$(reap_age --dry-run)" | jq -r '.recovery | "\(.refs) \(.archives)"')"
 
+INCLUDE_TMP="$TEST_TMPDIR/include's tmp"
+mkdir -p "$INCLUDE_TMP"
+TMPDIR="$INCLUDE_TMP" bash "$SCRIPT_DIR/worktree-include.sh" diff "$ROOT_CAR/wt-edited" --main-root "$REPO_CAR" >/dev/null
+assert_eq "include: diff reports the edited carried file" 1 "$?"
+assert_eq "include: a finished diff leaves no temp file" "" "$(ls -A "$INCLUDE_TMP")"
+TMPDIR="$INCLUDE_TMP" bash "$SCRIPT_DIR/worktree-include.sh" sync-back "$ROOT_CAR/wt-edited" --main-root "$REPO_CAR" \
+  --copy not-carried.txt 2>/dev/null
+assert_eq "include: sync-back refuses a path outside .worktreeinclude" 2 "$?"
+assert_eq "include: a refused sync-back leaves no temp file" "" "$(ls -A "$INCLUDE_TMP")"
+
 [[ $FAILED -eq 0 ]] || exit 1
