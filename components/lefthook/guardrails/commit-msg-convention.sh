@@ -75,6 +75,7 @@ grep -Eq -- "$subject_ere" <<EOF && exit 0
 $subject
 EOF
 layer="$(sh "$resolver" --layer "$repo_root" subject_pattern 2>/dev/null)" || layer=""
+own_pattern=""
 case "$layer" in
   docs/conventions/source-control.local.yaml | */docs/conventions/source-control.local.yaml)
     owner="your personal convention"
@@ -84,6 +85,12 @@ case "$layer" in
     [ -n "$layer" ] || layer="the team convention file"
     owner="the team convention"
     fix="change it in $layer through a pull request"
+    case "$layer" in
+      *" of melodic-software/standards")
+        own_pattern="If only this repository needs another pattern, set subject_pattern in docs/conventions/source-control.yaml through a pull request."
+        ;;
+      *) ;;
+    esac
     ;;
 esac
 {
@@ -92,5 +99,6 @@ esac
   printf '  pattern: %s   (subject_pattern in %s)\n' "$subject_ere" "$layer"
   echo "Rewrite the subject to match the pattern and commit again. If the pattern"
   printf 'itself is wrong, %s.\n' "$fix"
+  [ -z "$own_pattern" ] || printf '%s\n' "$own_pattern"
 } >&2
 exit 1

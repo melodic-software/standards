@@ -57,6 +57,16 @@ expect "no repository pattern: another subject fails" 1 "$(msg "$REPO" "whatever
 err="$( (cd "$REPO" && "$SH" "$CHECK" "$WORK/msg") 2>&1 >/dev/null)"
 expect "the failure names the organization convention file" yes \
   "$(grep -qF 'subject_pattern in components/commit-convention/commit-convention.yml of melodic-software/standards' <<<"$err" && echo yes || echo no)"
+own_pattern_fix='set subject_pattern in docs/conventions/source-control.yaml through a pull request'
+expect "the failure says how a repository sets its own pattern" yes \
+  "$(grep -qF "$own_pattern_fix" <<<"$err" && echo yes || echo no)"
+mkdir -p "$REPO/docs/conventions"
+printf '%s\n' "subject_pattern: '^whatever .+'" >"$REPO/docs/conventions/source-control.yaml"
+git -C "$REPO" add docs/conventions/source-control.yaml
+expect "that fix clears the failure" 0 "$(msg "$REPO" "whatever subject")"
+err="$( (cd "$REPO" && printf 'junk subject\n' >"$WORK/msg" && "$SH" "$CHECK" "$WORK/msg") 2>&1 >/dev/null)"
+expect "a repository with its own pattern is not told to set one" no \
+  "$(grep -qF "$own_pattern_fix" <<<"$err" && echo yes || echo no)"
 new_repo "pr_title_pattern: '^[A-Z]+-[0-9]+: .+'"
 expect "a repository file without subject_pattern still gets the organization convention" 1 "$(msg "$REPO" "ABC-1: whatever")"
 title_pattern() { sh "$HERE/resolve-convention-pattern.sh" "$REPO" pr_title_pattern; }
