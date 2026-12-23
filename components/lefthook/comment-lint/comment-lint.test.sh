@@ -461,6 +461,22 @@ expect "a team level looser than the org one is named and the org level runs" \
   "1|comment-settings: docs/conventions/comment-policy.yaml sets comment_lint: off, looser than block in docs/conventions/comment-policy.org.yaml; block stands
 $(finding src/a.sh 3 necessary)" "$(check "$REPO")"
 
+new_repo
+stage_fixture shape6.sh.txt src/a.sh
+printf 'standards_repository: melodic-software/standards\n' >"$REPO/docs/conventions/source-control.yaml"
+expect "a repository that names standards and has no org file blocks under the shipped baseline" \
+  "1|$(finding src/a.sh 3 necessary)" "$(check "$REPO")"
+mkdir -p "$WORK/partial/components"
+cp -R "$PLUGIN" "$WORK/partial/components/lefthook"
+got="$(CHECK="$WORK/partial/components/lefthook/comment-lint/comment-lint.sh" check "$REPO")"
+expect "a missing shipped baseline fails instead of reading as off" "1|yes" \
+  "${got%%|*}|$(grep -q 'components/comment-policy/comment-policy.org.yaml is missing' <<<"$got" && echo yes)"
+printf 'comment_lint: off\n' >"$REPO/docs/conventions/comment-policy.org.yaml"
+expect "a repository's own org file wins over the shipped baseline" "0|" "$(check "$REPO")"
+printf 'standards_repository: acme/standards\n' >"$REPO/docs/conventions/source-control.yaml"
+rm "$REPO/docs/conventions/comment-policy.org.yaml"
+expect "a repository that names another standards repository keeps the lint off" "0|" "$(check "$REPO")"
+
 new_repo 'comment_lint_exclude:' '  - "own/**"'
 printf 'comment_lint: block\ncomment_lint_exclude:\n  - "org/**"\n' >"$REPO/docs/conventions/comment-policy.org.yaml"
 stage_fixture shape6.sh.txt org/a.sh
