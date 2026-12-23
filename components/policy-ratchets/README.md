@@ -17,13 +17,13 @@ node components/policy-ratchets/check-policy-ratchets.mjs --root . --files .gith
 | --- | --- | --- |
 | `--root <dir>` | current directory | Repository root to scan |
 | `--config <path>` | auto-probe `automation.json`, `.github/automation.json` | Repository-relative automation config path; where that file is absent the probe applies, and the shipped defaults are enforced on top of what it finds |
-| `--base-ref <ref>` | unset | Base git ref for monotonic diff-ratcheting, trusted `.gitattributes` (`--source=<ref>`), and anti-tampering config merge; a branch name means the fetched `origin` branch before a local branch or tag |
+| `--base-ref <ref>` | unset | Base git ref for monotonic diff-ratcheting, trusted `.gitattributes` (`--source=<ref>`), and anti-tampering config merge; a branch name means the fetched `origin` branch before a local branch or tag, and any other revision, such as `HEAD~1`, means what git makes of it |
 | `--mode <mode>` | `auto` | `enforcing` or `advisory` replaces the configured mode; `auto` uses the configured mode |
 | `--files <path...>` | all tracked files | Explicit repository-relative file list to evaluate |
 | `--changed` | `false` | Scan only files changed relative to `HEAD` |
 | `--json` | `false` | Emit structured JSON (`{ ok, mode, configSource, configWarning?, filesScanned, blockingFindings, advisoryFindings, mutationReport }`) |
 
-Exit codes: `0` when zero blocking findings occur (or in `advisory` mode), `1` on blocking ratchet violations, `2` on invalid CLI arguments, an invalid `checks.ratchets` setting in the working tree, or a failed git read. Invalid settings at the base ref give a warning, and the shipped defaults plus the working-tree settings apply.
+Exit codes: `0` when zero blocking findings occur (or in `advisory` mode), `1` on blocking ratchet violations, `2` on invalid CLI arguments, an invalid `checks.ratchets` setting in the working tree, or a failed git read. With `--base-ref`, files are compared with the merge base. When a shallow checkout holds none, the base ref itself is used, except at the merge commit of a pull request (`GITHUB_REF` is `refs/pull/<n>/merge` and `GITHUB_SHA` is `HEAD`), which is compared with its first parent. Invalid settings at the base ref give a warning, and the shipped defaults plus the working-tree settings apply.
 
 ## Rules
 

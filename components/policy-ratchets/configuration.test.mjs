@@ -14,6 +14,7 @@ import {
   commitFiles,
   functionOf,
   git,
+  removeObject,
   usePullRequest,
   useRepository,
 } from "./test-repository.mjs";
@@ -75,13 +76,22 @@ for (const { key, value, checks } of INVALID_MODES) {
   });
 }
 
-for (const baseRef of ["trunk", "origin/trunk"]) {
+for (const baseRef of [
+  "trunk",
+  "origin/trunk",
+  "refs/remotes/origin/trunk",
+  "refs/tags/v1",
+  "refs/pull/1/head",
+]) {
   test(`the stated fetch makes ${baseRef} resolve in a single-branch clone`, (t) => {
     const { parent, rootDir } = useRepository(t);
     commitConfig(rootDir, {});
-    git(rootDir, "branch", "trunk");
+    git(rootDir, "checkout", "-q", "-b", "trunk");
+    const unmerged = commitFiles(rootDir, { "src/trunk.js": functionOf(1) });
+    git(rootDir, "update-ref", "refs/tags/v1", unmerged);
+    git(rootDir, "update-ref", "refs/pull/1/head", unmerged);
     const clone = path.join(parent, "clone");
-    git(parent, "clone", "-q", "--single-branch", "--branch", "main", rootDir, clone);
+    git(parent, "clone", "-q", "--no-tags", "--single-branch", "--branch", "main", rootDir, clone);
 
     const message = configurationErrorOf({ rootDir: clone, baseRef });
     const command = /Fix: run git (fetch \S+ \S+), then run again\./u.exec(message);
@@ -89,6 +99,89 @@ for (const baseRef of ["trunk", "origin/trunk"]) {
     assert.equal(runPolicyRatchets({ rootDir: clone, baseRef }).ok, true);
   });
 }
+
+test("a relative base ref beyond a shallow clone resolves after the stated fetch", (t) => {
+  const { parent, rootDir } = useRepository(t);
+  commitConfig(rootDir, {});
+  commitFiles(rootDir, { [SAMPLE]: functionOf(1) });
+  const clone = path.join(parent, "clone");
+  git(parent, "clone", "-q", "--depth=1", `file://${rootDir}`, clone);
+
+  const message = configurationErrorOf({ rootDir: clone, baseRef: "HEAD~1" });
+  const command = /run git (fetch --unshallow origin) first\./u.exec(message);
+  git(clone, ...command[1].split(" "));
+  assert.equal(runPolicyRatchets({ rootDir: clone, baseRef: "HEAD~1" }).ok, true);
+});
+
+function runCli(cliPath, ...args) {
+  return spawnSync(process.execPath, [cliPath, ...args], { encoding: "utf8" });
+}
+
+const UNCHECKABLE = [
+  {
+    title: "an invalid head config",
+    head: { "automation.json": "{ not json" },
+    problem: /^policy-ratchets: automation\.json is not valid JSON /u,
+  },
+  {
+    title: "a base ref that does not resolve",
+    args: ["--base-ref", "trunk"],
+    problem: /^policy-ratchets: base ref trunk does not resolve in /u,
+  },
+  {
+    title: "an unreadable base object",
+    args: ["--base-ref", "main"],
+    removedObjects: ["main:automation.json"],
+    problem: /^policy-ratchets: git cat-file blob [0-9a-f]{40} failed in /u,
+  },
+  {
+    title: "a mutation report that is not JSON",
+    head: { "mutation.json": "{ not json" },
+    args: ["--mutation-report", "mutation.json"],
+    problem: /^policy-ratchets: mutation\.json is not valid JSON /u,
+  },
+  {
+    title: "an unknown option",
+    args: ["--bogus"],
+    problem: /^policy-ratchets: Unknown option: --bogus\. Fix: use one of --root, .*--json\./u,
+  },
+  {
+    title: "a path without --files",
+    args: [SAMPLE],
+    problem: /^policy-ratchets: Unexpected positional argument: src\/a\.js\./u,
+  },
+  {
+    title: "an unknown mode",
+    args: ["--mode", "strict"],
+    problem: /^policy-ratchets: --mode must be auto, enforcing, or advisory, got strict\./u,
+  },
+  {
+    title: "an option without its value",
+    args: ["--config"],
+    problem: /^policy-ratchets: --config requires a value\./u,
+  },
+];
+
+for (const { title, head = {}, args = [], removedObjects = [], problem } of UNCHECKABLE) {
+  test(`the CLI exits 2 with nothing on stdout for ${title}`, (t) => {
+    const rootDir = usePullRequest(t, { base: { "automation.json": "{}" }, head });
+    for (const revision of removedObjects) removeObject(rootDir, revision);
+    const run = runCli(CLI_PATH, "--root", rootDir, "--json", ...args);
+    assert.equal(run.status, 2);
+    assert.equal(run.stdout, "");
+    assert.match(run.stderr, problem);
+    assert.match(run.stderr, /\. Fix: \S.*\. Not a fix: \S.*\.\n$/u);
+  });
+}
+
+test("a CLI started through a symbolic link still checks", (t) => {
+  const rootDir = usePullRequest(t, { base: {}, head: { [SAMPLE]: OVER_SHARED_LIMIT } });
+  const link = path.join(path.dirname(rootDir), "engine");
+  fs.symlinkSync(import.meta.dirname, link);
+  const run = runCli(path.join(link, "check-policy-ratchets.mjs"), "--root", rootDir);
+  assert.equal(run.status, 1, run.stderr);
+  assert.match(run.stderr, /\[max-params\]/u);
+});
 
 const INVALID_CONFIGS = [
   { text: "{ not json", problem: "automation.json is not valid JSON" },
@@ -300,11 +393,7 @@ test("--json reports every field that a caller needs for its outputs and summary
     base: { "automation.json": "{ not json" },
     head: { "automation.json": "{}", [SAMPLE]: OVER_SHARED_LIMIT },
   });
-  const run = spawnSync(
-    process.execPath,
-    [CLI_PATH, "--root", rootDir, "--base-ref", "main", "--json"],
-    { encoding: "utf8" },
-  );
+  const run = runCli(CLI_PATH, "--root", rootDir, "--base-ref", "main", "--json");
   assert.equal(run.status, 1, run.stderr);
   const { blockingFindings, configWarning, mutationReport, ...rest } = JSON.parse(run.stdout);
   assert.deepEqual(rulesOf(blockingFindings), ["max-params"]);

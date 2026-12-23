@@ -33,6 +33,15 @@ for (const header of [
   });
 }
 
+test("an anchored run block counts only its content", () => {
+  const atLimit = inSteps("      - run: &greet |", ...FOUR_LINES.slice(1));
+  assert.deepEqual(blockingRules(...atLimit), []);
+  assert.deepEqual(blockingRules(...atLimit, "          # greet"), [
+    "max-inline-run-lines",
+    "zero-workflow-comments",
+  ]);
+});
+
 for (const header of ["script: |2", '"script": |', "script: await start();"]) {
   test(`an inline script over the cap is blocked when written as ${header}`, () => {
     const lines = inSteps("      - with:", `          ${header}`);
@@ -84,14 +93,52 @@ test("a comment in a quoted run block is blocked", () => {
   );
 });
 
-test("a script in an env block with an indentation indicator is blocked", () => {
-  assert.deepEqual(
-    blockingRules(
-      ...inSteps("      - env:", "          REPORT: |2", "            #!/usr/bin/env bash"),
-    ),
-    ["ban-env-scripts"],
-  );
+for (const [envKey, name] of [
+  ["env:", "REPORT: |2"],
+  ["env: &shared", "REPORT: |"],
+  ['"env":', "REPORT: |"],
+  ["env:", "'REPORT': |"],
+  ["env:", "report: &text |"],
+]) {
+  test(`a script in an env block is blocked when written as ${envKey} ${name}`, () => {
+    assert.deepEqual(
+      blockingRules(
+        ...inSteps(`      - ${envKey}`, `          ${name}`, "            #!/usr/bin/env bash"),
+      ),
+      ["ban-env-scripts"],
+    );
+  });
+}
+
+for (const [value, rule] of [
+  ["a && b && c && d && e && f", "max-if-operators"],
+  ["format('{0}{1}', a, b) == 'xy'", "ban-if-format-packing"],
+]) {
+  test(`${rule} blocks a quoted if key`, () => {
+    for (const key of ["if", "'if'", '"if"']) {
+      assert.deepEqual(blockingRules(...inSteps(`      - ${key}: ${value}`)), [rule], key);
+    }
+  });
+}
+
+test("too many operators under a quoted key are blocked", () => {
+  const line = `  "group": \${{ a && b && c && d && e && f }}`;
+  assert.deepEqual(blockingRules("concurrency:", line), ["max-if-operators"]);
 });
+
+for (const [call, inputs, quote] of [
+  ["workflow_call:", "inputs:", ""],
+  ["workflow_call:", "inputs:", '"'],
+  ['"workflow_call":', "inputs:", ""],
+  ["workflow_call: &call", "'inputs':", "'"],
+]) {
+  test(`too many inputs are blocked under ${call} ${inputs} with ${quote || "no"} quotes`, () => {
+    const names = Array.from({ length: 8 }, (_, index) => `      ${quote}in-${index}${quote}: {}`);
+    assert.deepEqual(blockingRules("on:", `  ${call}`, `    ${inputs}`, ...names), [
+      "max-workflow-inputs",
+    ]);
+  });
+}
 
 for (const lines of [
   ['  "build":', "    steps: []"],
@@ -99,7 +146,11 @@ for (const lines of [
   ["  build: &build", "    steps: []"],
   ["  build:", "    timeout-minutes:", "    steps: []"],
   ["  build:", "    timeout-minutes: 0", "    steps: []"],
-  ["  build:", '    timeout-minutes: "0"', "    steps: []"],
+  ...["0.0", '"0"', "-1", "''", '""', "~", "null", "false", "0x0", "!!int 0", "&t 0", "*t"].map(
+    (value) => ["  build:", `    timeout-minutes: ${value}`, "    steps: []"],
+  ),
+  ["  build:", "    timeout-minutes:", "      0", "    steps: []"],
+  ["  build: { runs-on: ubuntu-24.04, steps: [] }"],
 ]) {
   test(`a job without a positive timeout is blocked when written as ${lines.join(" ")}`, () => {
     assert.deepEqual(blockingRules("jobs:", ...lines), ["require-job-timeout"]);
@@ -107,7 +158,20 @@ for (const lines of [
 }
 
 for (const lines of [
+  ["jobs: &jobs", "  build:", "    steps: []"],
+  ["jobs: { build: { steps: [] } }"],
+]) {
+  test(`a missing timeout is blocked under ${lines[0]}`, () => {
+    assert.deepEqual(blockingRules(...lines), ["require-job-timeout"]);
+  });
+}
+
+for (const lines of [
   ["    timeout-minutes: 0.5"],
+  ["    timeout-minutes: '10'"],
+  ["    timeout-minutes: &limit 10"],
+  ["    timeout-minutes:", "      10"],
+  ["    timeout-minutes: >-", `      \${{ inputs.timeout }}`],
   [`    timeout-minutes: \${{ inputs.timeout }}`],
   ['    "timeout-minutes": 10'],
   ['    "uses": ./.github/workflows/reusable.yml'],
@@ -123,6 +187,11 @@ for (const lines of [
   ["      - uses:", "          third-party/action@v1"],
   ["      - {uses: third-party/action@v1}"],
   ["      - { name: Sample, uses: third-party/action@v1 }"],
+  ["      - { name: 'a # b', uses: third-party/action@v1 }"],
+  ["      - { name: it's, 'uses': 'third-party/action@v1' }"],
+  ["      - {", "          name: Sample, uses: third-party/action@v1", "        }"],
+  ["      - uses: &pin third-party/action@v1"],
+  ["      []", "    parallel: [{ uses: third-party/action@v1 }]"],
 ]) {
   test(`an unpinned action is blocked when written as ${lines.join(" ").trim()}`, () => {
     assert.deepEqual(blockingRules(...inSteps(...lines)), ["require-sha-pins"]);

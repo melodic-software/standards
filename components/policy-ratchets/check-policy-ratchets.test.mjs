@@ -16,23 +16,15 @@ import {
   runPolicyRatchets,
 } from "./check-policy-ratchets.mjs";
 import { evaluateIfFormatPacking } from "./lib/workflow-scanners.mjs";
+import { GIT_ENV } from "./test-repository.mjs";
 
 const HERE = import.meta.dirname;
 const CLI_PATH = path.join(HERE, "check-policy-ratchets.mjs");
 
 function makeGitRepo() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "policy-ratchets-test-"));
-  const env = {
-    ...process.env,
-    GIT_CONFIG_GLOBAL: "/dev/null",
-    GIT_CONFIG_NOSYSTEM: "1",
-    GIT_AUTHOR_NAME: "Test",
-    GIT_AUTHOR_EMAIL: "test@example.com",
-    GIT_COMMITTER_NAME: "Test",
-    GIT_COMMITTER_EMAIL: "test@example.com",
-  };
-  execFileSync("git", ["init", "-q", "-b", "main"], { cwd: dir, env });
-  return { dir, env };
+  execFileSync("git", ["init", "-q", "-b", "main"], { cwd: dir, env: GIT_ENV });
+  return { dir, env: GIT_ENV };
 }
 
 function commitAll(dir, env, message) {

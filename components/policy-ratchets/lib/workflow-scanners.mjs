@@ -8,21 +8,31 @@ const RUN_KEY_RE = /^(\s*(?:-\s+)?)(["']?)run\2\s*:\s*(.*)$/u;
 const SCRIPT_KEY_RE = /^(\s*(?:-\s+)?)(["']?)script\2\s*:\s*(.*)$/u;
 const JOB_KEY_RE = /^(["']?)([A-Za-z0-9_-]+)\1\s*:\s*(?:&\S+\s*)?(?:#.*)?$/u;
 const MAPPING_ENTRY_RE = /^(["']?)[\w.-]+\1\s*:(?:\s|$)/u;
-const ENV_KEY_BLOCK_RE =
-  /^([ \t]+)([A-Z0-9_]+)[ \t]*:[ \t]*[|>](?:[1-9][-+]?|[-+]?[1-9]?)[ \t]*(?:#.*)?$/u;
-const IF_LINE_RE = /^([ \t]*(?:-[ \t]+)?)if[ \t]*:([^\r\n]*)$/u;
-const KEY_VALUE_LINE_RE = /^([ \t]*(?:-[ \t]+)?)([A-Za-z0-9_.-]+)[ \t]*:([^\r\n]*)$/u;
-const USES_KEY_RE = /^(\s*(?:-\s+)?)(?:\{(?:[^#]*,)?\s*)?(["']?)uses\2\s*:\s*(.*)$/u;
+const FLOW_JOB_RE = /^(["']?)([A-Za-z0-9_-]+)\1\s*:\s*(?:&\S+\s*)?\{(?!\s*\})/u;
+const NODE_PROPERTIES_RE = /^(?:[&!]\S*(?:\s+|$))+/u;
+const BLOCK_SCALAR_INDICATOR = String.raw`(?:[&!]\S*\s+)*[|>](?:[1-9][-+]?|[-+]?[1-9]?)?\s*(?:#.*)?`;
+const BLOCK_SCALAR_INDICATOR_RE = new RegExp(`^${BLOCK_SCALAR_INDICATOR}$`, "u");
+const RUN_OR_SCRIPT_BLOCK_RE = new RegExp(
+  String.raw`^(?:-\s+)?(["']?)(?:run|script)\1\s*:\s*${BLOCK_SCALAR_INDICATOR}$`,
+  "u",
+);
+const ENV_KEY_BLOCK_RE = new RegExp(
+  String.raw`^(\s+)(["']?)(\w+)\2\s*:\s*${BLOCK_SCALAR_INDICATOR}$`,
+  "u",
+);
+const IF_LINE_RE = /^([ \t]*(?:-[ \t]+)?)(["']?)if\2[ \t]*:([^\r\n]*)$/u;
+const KEY_VALUE_LINE_RE = /^([ \t]*(?:-[ \t]+)?)(["']?)([A-Za-z0-9_.-]+)\2[ \t]*:([^\r\n]*)$/u;
+const USES_KEY_RE = /^(\s*(?:-\s+)?)(["']?)uses\2\s*:\s*(.*)$/u;
 const USES_VALUE_RE = /^["']?([^'"\s#,}]+)/u;
-const POSITIVE_TIMEOUT_RE =
-  /^(["']?)timeout-minutes\1\s*:\s*(?!["']?0+(?:\.0*)?["']?\s*(?:#|$))[^\s#]/u;
+const FLOW_START_RE = /^(?:-\s+)*(?:(["']?)[\w.-]+\1\s*:\s+)?(?:[&!]\S*\s+)*[[{]/u;
+const FLOW_QUOTED_SCALAR_RE = /(?<=^|[\s,:{[])(?:"((?:[^"\\]|\\.)*)"|'((?:[^']|'')*)')/gu;
+const FLOW_USES_RE = /[{,]\s*uses\s*:\s*([^\s,{}[\]]+)/gu;
+const TIMEOUT_KEY_RE = /^(\s*)(["']?)timeout-minutes\2\s*:\s*(.*)$/u;
+const POSITIVE_TIMEOUT_RE = /^(["']?)(?:(?=[\d.]*[1-9])\d+(?:\.\d+)?|\$\{\{.+\}\})\1(?:\s+#.*)?$/u;
 const HEX_40_RE = /^[0-9a-f]{40}$/u;
 const DOCKER_DIGEST_RE = /@sha256:[0-9a-f]{64}$/iu;
-const BLOCK_SCALAR_INDICATOR_RE = /^[|>](?:[1-9][-+]?|[-+]?[1-9]?)?(?:\s*(?:#.*)?)?$/u;
 const VERSION_TAG_RE = /^v\d+(?:\.\d+)*$/u;
 const SHA_PIN_COMMENT_RE = /@[0-9a-f]{40}["']?[ \t]+#[ \t]*v?[0-9][A-Za-z0-9._-]*[ \t]*$/u;
-const RUN_OR_SCRIPT_BLOCK_RE =
-  /^(?:-\s+)?(["']?)(?:run|script)\1\s*:\s*[|>](?:[1-9][-+]?|[-+]?[1-9]?)?(?:\s*(?:#.*)?)?$/u;
 const HEREDOC_START_RE = /<<-?\s*['"]?([A-Za-z_][A-Za-z0-9_]*)['"]?/u;
 const LOGICAL_OP_RE = /&&|\|\|/gu;
 const FROM_JSON_RE = /\bfromJSON\s*\(/u;
@@ -66,6 +76,15 @@ const PLATFORM_ACTION_OWNERS = new Set([
   "google-github-actions",
 ]);
 
+function parentKeyPattern(name) {
+  return new RegExp(String.raw`^(?:-\s+)?(["']?)${name}\1\s*:\s*(?:&\S+\s*)?(?:#.*)?$`, "u");
+}
+
+const JOBS_KEY_RE = parentKeyPattern("jobs");
+const ENV_KEY_RE = parentKeyPattern("env");
+const INPUTS_KEY_RE = parentKeyPattern("inputs");
+const WORKFLOW_CALL_KEY_RE = parentKeyPattern("workflow_call");
+
 function normalizePath(filePath) {
   return filePath.replaceAll("\\", "/").replace(/^\.\//u, "");
 }
@@ -95,7 +114,8 @@ function readScalar({ lines, index, keyIndent, tail }) {
   const { blockLines, nextIndex } = collectBlockScalar(lines, index + 1, keyIndent);
   const body = blockLines.filter((line) => line !== "");
   if (BLOCK_SCALAR_INDICATOR_RE.test(tail)) return { valueLines: body, nextIndex };
-  if (isNonCommentLine(tail)) return { valueLines: [tail, ...body], nextIndex };
+  const value = tail.replace(NODE_PROPERTIES_RE, "");
+  if (isNonCommentLine(value)) return { valueLines: [value, ...body], nextIndex };
   const isMapping = body.length === 0 || MAPPING_ENTRY_RE.test(body[0]);
   return isMapping ? null : { valueLines: body, nextIndex };
 }
@@ -223,7 +243,7 @@ function scanFileEnvScripts(normalized, lines, severity, findings) {
     if (!isNonCommentLine(trimmed)) continue;
     const indent = indentOf(line);
     if (inEnvIndent >= 0 && indent <= inEnvIndent) inEnvIndent = -1;
-    if (/^(?:-\s+)?env\s*:\s*(?:#.*)?$/u.test(trimmed)) {
+    if (ENV_KEY_RE.test(trimmed)) {
       inEnvIndent = indent;
       continue;
     }
@@ -233,7 +253,7 @@ function scanFileEnvScripts(normalized, lines, severity, findings) {
     recordEnvBlockFinding({
       normalized,
       lineNo: i + 1,
-      envKey: match[2] ?? "ENV",
+      envKey: match[3] ?? "ENV",
       blockLines,
       severity,
       findings,
@@ -304,7 +324,7 @@ function recordExpressionFindings({
 }
 
 function collectExpressionValue(lines, index, keyIndent, tail) {
-  const isBlockScalar = /^[|>][-+]?(?:\s+#.*)?$/u.test(tail);
+  const isBlockScalar = BLOCK_SCALAR_INDICATOR_RE.test(tail);
   const collected = collectBlockScalar(lines, index + 1, keyIndent);
   if (isBlockScalar) {
     return { value: collected.blockLines.join(" "), nextIndex: collected.nextIndex };
@@ -320,9 +340,9 @@ function collectExpressionValue(lines, index, keyIndent, tail) {
 
 function scanKvExpressionLine({ normalized, lines, index, kvMatch, maxIfOperators, findings }) {
   const keyIndent = kvMatch[1]?.length ?? 0;
-  const keyName = kvMatch[2] ?? "";
-  const tail = (kvMatch[3] ?? "").trim();
-  const isBlockScalar = /^[|>][-+]?(?:\s+#.*)?$/u.test(tail);
+  const keyName = kvMatch[3] ?? "";
+  const tail = (kvMatch[4] ?? "").trim();
+  const isBlockScalar = BLOCK_SCALAR_INDICATOR_RE.test(tail);
   if (SKIPPED_EXPRESSION_KEYS.has(keyName)) {
     return isBlockScalar ? collectBlockScalar(lines, index + 1, keyIndent).nextIndex - 1 : index;
   }
@@ -346,7 +366,7 @@ function scanIfDirectiveLine({ normalized, lines, index, ifMatch, maxIfOperators
     lines,
     index,
     ifMatch[1]?.length ?? 0,
-    (ifMatch[2] ?? "").trim(),
+    (ifMatch[3] ?? "").trim(),
   );
   recordExpressionFindings({
     normalized,
@@ -374,7 +394,7 @@ function scanWorkflowIfLines(normalized, lines, maxIfOperators, findings) {
     }
     const kvMatch = KEY_VALUE_LINE_RE.exec(line);
     if (!kvMatch) continue;
-    if (kvMatch[2] === "matrix") {
+    if (kvMatch[3] === "matrix") {
       matrixIndent = indent;
     } else if (matrixIndent < 0) {
       i = scanKvExpressionLine({ normalized, lines, index: i, kvMatch, maxIfOperators, findings });
@@ -412,7 +432,7 @@ function scanIfFormatPackingDirective({ normalized, lines, index, ifMatch, sever
     lines,
     index,
     ifMatch[1]?.length ?? 0,
-    (ifMatch[2] ?? "").trim(),
+    (ifMatch[3] ?? "").trim(),
   );
   const packed = countPackedFormatPlaceholders(value);
   if (packed >= 2) {
@@ -477,7 +497,7 @@ function countChildKeysAtIndent(lines, startIndex, parentIndent) {
     const indent = indentOf(line);
     if (indent <= parentIndent) break;
     if (childIndent < 0) childIndent = indent;
-    if (indent === childIndent && /^[A-Za-z0-9_-]+\s*:/u.test(trimmed)) count += 1;
+    if (indent === childIndent && /^(["']?)[A-Za-z0-9_-]+\1\s*:/u.test(trimmed)) count += 1;
   }
   return count;
 }
@@ -500,7 +520,7 @@ function isNonCommentLine(trimmed) {
 }
 
 function isWorkflowCallKey(indent, trimmed) {
-  return indent > 0 && /^workflow_call\s*:\s*(?:#.*)?$/u.test(trimmed);
+  return indent > 0 && WORKFLOW_CALL_KEY_RE.test(trimmed);
 }
 
 function scanWorkflowCallInputs(file, lines, limit) {
@@ -513,7 +533,7 @@ function scanWorkflowCallInputs(file, lines, limit) {
     if (inCallIndent >= 0 && indent <= inCallIndent) inCallIndent = -1;
     if (isWorkflowCallKey(indent, trimmed)) {
       inCallIndent = indent;
-    } else if (inCallIndent >= 0 && /^inputs\s*:\s*(?:#.*)?$/u.test(trimmed)) {
+    } else if (inCallIndent >= 0 && INPUTS_KEY_RE.test(trimmed)) {
       const count = countChildKeysAtIndent(lines, i + 1, indent);
       return count > limit ? makeWorkflowInputFinding(file, i + 1, count, limit) : null;
     }
@@ -524,7 +544,7 @@ function scanWorkflowCallInputs(file, lines, limit) {
 function scanActionInputs(file, lines, limit) {
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i] ?? "";
-    if (indentOf(line) !== 0 || !/^inputs\s*:\s*(?:#.*)?$/u.test(line.trim())) continue;
+    if (indentOf(line) !== 0 || !INPUTS_KEY_RE.test(line.trim())) continue;
     const count = countChildKeysAtIndent(lines, i + 1, 0);
     if (count <= limit) return null;
     return {
@@ -751,6 +771,13 @@ function advanceNestedBlock(subLine, subIndent, nestedBlockIndent) {
   return { skip: false, nestedBlockIndent: nextBlock === null ? -1 : nextBlock };
 }
 
+function isPositiveTimeout(lines, index) {
+  const match = TIMEOUT_KEY_RE.exec(lines[index] ?? "");
+  if (!match) return false;
+  const scalar = readScalar({ lines, index, keyIndent: match[1].length, tail: match[3] });
+  return POSITIVE_TIMEOUT_RE.test(scalar?.valueLines.join(" ") ?? "");
+}
+
 function inspectJobProps(lines, startIndex, endIndex, jobIndent) {
   let hasUses = false;
   let hasTimeout = false;
@@ -767,7 +794,7 @@ function inspectJobProps(lines, startIndex, endIndex, jobIndent) {
     if (propIndent < 0 && subIndent > jobIndent) propIndent = subIndent;
     if (subIndent !== propIndent) continue;
     hasUses ||= /^(["']?)uses\1\s*:/u.test(subTrimmed);
-    hasTimeout ||= POSITIVE_TIMEOUT_RE.test(subTrimmed);
+    hasTimeout ||= isPositiveTimeout(lines, j);
   }
   return { hasUses, hasTimeout };
 }
@@ -775,7 +802,10 @@ function inspectJobProps(lines, startIndex, endIndex, jobIndent) {
 function tryParseJobAtLine(lines, index, indent, state, jobs) {
   const trimmed = (lines[index] ?? "").trim();
   if (state.jobIndent < 0) state.jobIndent = indent;
-  const jobMatch = indent === state.jobIndent ? JOB_KEY_RE.exec(trimmed) : null;
+  if (indent !== state.jobIndent) return index;
+  const flowName = FLOW_JOB_RE.exec(trimmed)?.[2];
+  if (flowName) jobs.push({ name: flowName, line: index + 1, isFlow: true });
+  const jobMatch = JOB_KEY_RE.exec(trimmed);
   if (!jobMatch) return index;
   const endIndex = findBlockEnd(lines, index + 1, indent);
   jobs.push({
@@ -800,7 +830,10 @@ function collectJobsInWorkflow(content) {
     if (blockState.skip) continue;
     state.blockIndent = blockState.nestedBlockIndent;
     if (indent === 0) {
-      inJobs = /^(["']?)jobs\1\s*:\s*(?:#.*)?$/u.test(trimmed);
+      inJobs = JOBS_KEY_RE.test(trimmed);
+      if (FLOW_JOB_RE.exec(trimmed)?.[2] === "jobs") {
+        jobs.push({ name: "jobs", line: i + 1, isFlow: true });
+      }
       state.jobIndent = -1;
       continue;
     }
@@ -809,6 +842,13 @@ function collectJobsInWorkflow(content) {
     i = tryParseJobAtLine(lines, i, indent, state, jobs);
   }
   return jobs;
+}
+
+function describeMissingTimeout(job) {
+  if (job.isFlow) {
+    return `'${job.name}' is written in { } form, which hides job timeouts from this check. Fix: write one key per line, indented, without braces. Not a fix: spreading the braces over more lines.`;
+  }
+  return `job '${job.name}' sets no positive timeout-minutes. Fix: set it to a number a little above the job's normal run time. Not a fix: 360, which is the GitHub default.`;
 }
 
 export function evaluateJobTimeouts(files, mode = DEFAULT_RATCHETS.requireJobTimeout) {
@@ -828,7 +868,7 @@ export function evaluateJobTimeouts(files, mode = DEFAULT_RATCHETS.requireJobTim
         actual: 1,
         limit: 0,
         name: job.name,
-        message: `job '${job.name}' sets no positive timeout-minutes. Fix: set it a little above the job's normal run time. Not a fix: 360, which is the GitHub default.`,
+        message: describeMissingTimeout(job),
       });
     }
   }
@@ -861,34 +901,63 @@ function describeUnpinnedUses(usesTarget) {
   return `action reference '${usesTarget}' is not pinned to a full commit SHA. Fix: end it with @<40-character SHA> # <version>. Not a fix: a tag, a branch or a short SHA.`;
 }
 
-function readUsesTarget(lines, index) {
+function normalizeFlowLine(line) {
+  return line
+    .replace(FLOW_QUOTED_SCALAR_RE, (_match, double, single) => {
+      const value = double ?? single;
+      return /^[^\s#,{}[\]]+$/u.test(value) ? value : "_";
+    })
+    .replace(/(?:^|\s)#.*$/u, "");
+}
+
+function readFlowCollection(lines, startIndex) {
+  const parts = [];
+  let depth = 0;
+  let nextIndex = startIndex;
+  do {
+    const part = normalizeFlowLine(lines[nextIndex] ?? "");
+    parts.push(part);
+    depth += part.replace(/[^[{]/gu, "").length - part.replace(/[^\]}]/gu, "").length;
+    nextIndex += 1;
+  } while (depth > 0 && nextIndex < lines.length);
+  return { text: parts.join(" "), nextIndex };
+}
+
+function readUsesTargets(lines, index) {
+  if (FLOW_START_RE.test((lines[index] ?? "").trim())) {
+    const { text, nextIndex } = readFlowCollection(lines, index);
+    return { targets: [...text.matchAll(FLOW_USES_RE)].map((match) => match[1]), nextIndex };
+  }
   const match = USES_KEY_RE.exec(lines[index] ?? "");
-  if (!match) return null;
+  if (!match) return { targets: [], nextIndex: index + 1 };
   const scalar = readScalar({ lines, index, keyIndent: match[1].length, tail: match[3] });
-  return USES_VALUE_RE.exec(scalar?.valueLines[0] ?? "")?.[1] ?? null;
+  const target = USES_VALUE_RE.exec(scalar?.valueLines[0] ?? "")?.[1];
+  return { targets: target ? [target] : [], nextIndex: index + 1 };
 }
 
 function scanFileShaPins(normalized, lines, strict, severity, findings) {
   let blockIndent = -1;
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i] ?? "";
-    const trimmed = line.trim();
-    if (trimmed.length === 0 || trimmed.startsWith("#")) continue;
+    if (!isNonCommentLine(line.trim())) continue;
     const blockState = advanceNestedBlock(line, indentOf(line), blockIndent);
     blockIndent = blockState.nestedBlockIndent;
     if (blockState.skip) continue;
-    const usesTarget = readUsesTarget(lines, i);
-    if (usesTarget === null || isExemptUsesRef(usesTarget, strict)) continue;
-    findings.push({
-      rule: "require-sha-pins",
-      severity,
-      file: normalized,
-      line: i + 1,
-      actual: 1,
-      limit: 0,
-      name: usesTarget,
-      message: describeUnpinnedUses(usesTarget),
-    });
+    const { targets, nextIndex } = readUsesTargets(lines, i);
+    for (const target of targets) {
+      if (isExemptUsesRef(target, strict)) continue;
+      findings.push({
+        rule: "require-sha-pins",
+        severity,
+        file: normalized,
+        line: i + 1,
+        actual: 1,
+        limit: 0,
+        name: target,
+        message: describeUnpinnedUses(target),
+      });
+    }
+    i = nextIndex - 1;
   }
 }
 

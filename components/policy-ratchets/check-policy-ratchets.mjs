@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, readFileSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
@@ -28,12 +28,14 @@ export {
 
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
 const MAX_GIT_OUTPUT_BYTES = 128 * 1024 * 1024;
+const ABSENT_REVISION_STATUS = 1;
 const NO_COMMON_ANCESTOR_STATUS = 1;
 const SKIP_PATH_PATTERN = /(?:^|\/)(?:node_modules|vendor|fixtures|testdata|__snapshots__)\//u;
 const GITHUB_FIXTURES_PATTERN = /^\.github\/(?:workflows|actions)\/(?:.+\/)?fixtures\//u;
 const DEFAULT_CONFIG_PATH = "automation.json";
 const CONFIG_PROBE_ORDER = [DEFAULT_CONFIG_PATH, ".github/automation.json"];
 const REGULAR_FILE_MODES = new Set(["100644", "100755"]);
+const PULL_REQUEST_MERGE_REF_PATTERN = /^refs\/pull\/\d+\/merge$/u;
 const VALID_MODES = new Set(["auto", "enforcing", "advisory"]);
 
 export class ConfigurationError extends Error {
@@ -81,13 +83,34 @@ function readGit(rootDir, args, input) {
 function resolveCommit(rootDir, revision) {
   const args = ["rev-parse", "--verify", "--quiet", "--end-of-options", `${revision}^{commit}`];
   const result = runGit(rootDir, args);
-  return result.status === 0 ? result.stdout.toString("utf8").trim() : "";
+  if (result.status === 0) return result.stdout.toString("utf8").trim();
+  if (result.status === ABSENT_REVISION_STATUS && result.stderr.length === 0) return "";
+  throw gitReadError(rootDir, args, result);
 }
 
-function baseRefCandidates(revision) {
-  if (revision === "HEAD" || revision.startsWith("refs/")) return [revision];
+function isBranchName(rootDir, revision) {
+  return (
+    !revision.startsWith("refs/") &&
+    runGit(rootDir, ["check-ref-format", "--branch", revision]).status === 0
+  );
+}
+
+function baseRefCandidates(rootDir, revision) {
+  if (!isBranchName(rootDir, revision)) return [revision];
   const namespaces = ["refs/remotes/origin/", "refs/remotes/", "refs/heads/", ""];
   return namespaces.map((namespace) => `${namespace}${revision}`);
+}
+
+function describeBaseRefFix(rootDir, revision) {
+  const [, remote = "origin", branch = revision] =
+    /^(?:refs\/remotes\/([^/]+)|origin)\/(.+)$/u.exec(revision) ?? [];
+  if (isBranchName(rootDir, branch)) {
+    return `run git fetch ${remote} ${branch}:refs/remotes/${remote}/${branch}, then run again`;
+  }
+  if (revision.startsWith("refs/")) {
+    return `run git fetch origin ${revision}:${revision}, then run again`;
+  }
+  return "pass a commit that exists; in a shallow clone, run git fetch --unshallow origin first";
 }
 
 function resolveBaseRef(rootDir, rawBaseRef) {
@@ -95,11 +118,10 @@ function resolveBaseRef(rootDir, rawBaseRef) {
     .trim()
     .replace(/^refs\/heads\//u, "");
   if (!revision) return "";
-  const found = baseRefCandidates(revision).find((ref) => resolveCommit(rootDir, ref));
+  const found = baseRefCandidates(rootDir, revision).find((ref) => resolveCommit(rootDir, ref));
   if (found) return found;
-  const branch = revision.replace(/^(?:refs\/remotes\/)?origin\//u, "");
   throw new ConfigurationError(
-    `base ref ${revision} does not resolve in ${rootDir}. Fix: run git fetch origin ${branch}:refs/remotes/origin/${branch}, then run again. Not a fix: running without --base-ref.`,
+    `base ref ${revision} does not resolve in ${rootDir}. Fix: ${describeBaseRefFix(rootDir, revision)}. Not a fix: running without --base-ref.`,
   );
 }
 
@@ -207,12 +229,12 @@ function requireValidMode(source, key, mode) {
   );
 }
 
-function parseConfig(jsonText, source) {
+function parseJson(jsonText, source) {
   try {
     return JSON.parse(jsonText);
   } catch (error) {
     throw new ConfigurationError(
-      `${source} is not valid JSON (${error.message}). Fix: correct the syntax. Not a fix: deleting the file.`,
+      `${source} is not valid JSON (${error.message}). Fix: correct the syntax, or run the tool that writes the file again. Not a fix: deleting the file.`,
     );
   }
 }
@@ -235,7 +257,7 @@ function requireNoProblems(source, problems) {
 }
 
 function readRatchets(jsonText, source) {
-  const document = parseConfig(jsonText, source);
+  const document = parseJson(jsonText, source);
   requireNoProblems(source, findShapeProblems(document));
   const { ratchets = {}, runChecks } = document.checks ?? {};
   const modeOverride = runChecks?.policyRatchetsMode;
@@ -302,24 +324,23 @@ function loadBaseConfig(rootDir, baseRef, configPath) {
   return { ratchets: {}, source: `${baseRef} (no config file; shipped defaults)` };
 }
 
-function resolveComparisonCommit(rootDir, baseRef) {
+function resolveComparisonCommit(rootDir, baseRef, pullRequestMergeCommit) {
   const args = ["merge-base", baseRef, "HEAD"];
   const result = runGit(rootDir, args);
   if (result.status === 0) return result.stdout.toString("utf8").trim();
   if (result.status !== NO_COMMON_ANCESTOR_STATUS) throw gitReadError(rootDir, args, result);
-  const isMergeCommit = resolveCommit(rootDir, "HEAD^2") !== "";
-  return (isMergeCommit && resolveCommit(rootDir, "HEAD^1")) || baseRef;
+  const isPullRequestMerge = resolveCommit(rootDir, "HEAD") === pullRequestMergeCommit;
+  return (isPullRequestMerge && resolveCommit(rootDir, "HEAD^1")) || baseRef;
 }
 
-function collectBaseSnapshot(rootDir, baseRef, headFiles) {
-  const comparisonCommit = resolveComparisonCommit(rootDir, baseRef);
+function collectBaseSnapshot(rootDir, comparisonCommit, headFiles) {
   const changedFiles = listChangedTrackedFiles(rootDir, comparisonCommit);
   const changedSet = new Set(changedFiles);
   const baseTree = listTree(rootDir, ["-r", comparisonCommit]);
   const baseFiles = headFiles.flatMap(({ path: filePath, content }) => {
-    if (!changedSet.has(filePath)) return [{ path: filePath, content }];
     const entry = baseTree.get(filePath);
     if (entry?.type !== "blob") return [];
+    if (!changedSet.has(filePath)) return [{ path: filePath, content }];
     return [{ path: filePath, content: readGit(rootDir, ["cat-file", "blob", entry.oid]) }];
   });
   return { baseFiles, changedFiles };
@@ -329,7 +350,7 @@ function loadMutationReport(rootDir, reportPath) {
   if (!reportPath) return undefined;
   const full = path.isAbsolute(reportPath) ? reportPath : path.join(rootDir, reportPath);
   if (!existsSync(full)) return undefined;
-  return JSON.parse(readFileSync(full, "utf8"));
+  return parseJson(readFileSync(full, "utf8"), reportPath);
 }
 
 export function runPolicyRatchets(options = {}) {
@@ -345,7 +366,13 @@ export function runPolicyRatchets(options = {}) {
     (options.changedOnly ? listChangedTrackedFiles(rootDir, "HEAD") : listTrackedFiles(rootDir));
   const gitBinaryPaths = collectGitBinaryPaths(rootDir, trackedFiles, baseRef);
   const { files, bidiFiles } = collectPolicyScanFiles(rootDir, trackedFiles);
-  const baseSnapshot = baseRef ? collectBaseSnapshot(rootDir, baseRef, files) : undefined;
+  const baseSnapshot = baseRef
+    ? collectBaseSnapshot(
+        rootDir,
+        resolveComparisonCommit(rootDir, baseRef, options.pullRequestMergeCommit),
+        files,
+      )
+    : undefined;
   const mutationReport = loadMutationReport(rootDir, options.mutationReportPath);
   const mode = VALID_MODES.has(options.mode) ? options.mode : "auto";
 
@@ -383,7 +410,9 @@ export function runPolicyRatchets(options = {}) {
 function consumeOptionValue(argv, index, flag) {
   const value = argv[index + 1];
   if (value === undefined || value.startsWith("--")) {
-    throw new ConfigurationError(`${flag} requires a value`);
+    throw new ConfigurationError(
+      `${flag} requires a value. Fix: write the value after ${flag}. Not a fix: leaving ${flag} out.`,
+    );
   }
   return value;
 }
@@ -394,6 +423,8 @@ const VALUE_FLAG_KEYS = new Map([
   ["--base-ref", "baseRef"],
   ["--mutation-report", "mutationReportPath"],
 ]);
+
+const KNOWN_FLAGS = [...VALUE_FLAG_KEYS.keys(), "--mode", "--files", "--changed", "--json"];
 
 function applyArgToken(argv, index, state) {
   const arg = argv[index];
@@ -414,7 +445,9 @@ function applyArgToken(argv, index, state) {
   if (arg === "--mode") {
     const value = consumeOptionValue(argv, index, "--mode");
     if (!VALID_MODES.has(value)) {
-      throw new ConfigurationError(`--mode must be auto, enforcing, or advisory, got ${value}`);
+      throw new ConfigurationError(
+        `--mode must be auto, enforcing, or advisory, got ${value}. Fix: leave --mode out to use the configured mode, or pass enforcing. Not a fix: advisory, which lets findings through.`,
+      );
     }
     state.mode = value;
     state.collectingFiles = false;
@@ -426,12 +459,18 @@ function applyArgToken(argv, index, state) {
     state.collectingFiles = false;
     return index + 1;
   }
-  if (arg.startsWith("--")) throw new ConfigurationError(`Unknown option: ${arg}`);
+  if (arg.startsWith("--")) {
+    throw new ConfigurationError(
+      `Unknown option: ${arg}. Fix: use one of ${KNOWN_FLAGS.join(", ")}. Not a fix: dropping the check from the command.`,
+    );
+  }
   if (state.collectingFiles) {
     state.files.push(arg);
     return index;
   }
-  throw new ConfigurationError(`Unexpected positional argument: ${arg}`);
+  throw new ConfigurationError(
+    `Unexpected positional argument: ${arg}. Fix: put --files before the paths to scan. Not a fix: leaving a changed file out.`,
+  );
 }
 
 export function parseArguments(argv, env = process.env) {
@@ -441,6 +480,9 @@ export function parseArguments(argv, env = process.env) {
     baseRef: env.BASE_REF || "",
     mode: VALID_MODES.has(env.POLICY_RATCHETS_MODE) ? env.POLICY_RATCHETS_MODE : "auto",
     mutationReportPath: env.MUTATION_REPORT_PATH || "",
+    pullRequestMergeCommit: PULL_REQUEST_MERGE_REF_PATTERN.test(env.GITHUB_REF ?? "")
+      ? env.GITHUB_SHA
+      : "",
     files: [],
     changedOnly: argv.includes("--changed"),
     json: argv.includes("--json"),
@@ -484,6 +526,6 @@ function main() {
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   main();
 }

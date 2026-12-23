@@ -4,7 +4,12 @@ import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 
-const GIT_ENV = {
+const localGitVariables = execFileSync("git", ["rev-parse", "--local-env-vars"], {
+  encoding: "utf8",
+});
+for (const name of localGitVariables.trim().split("\n")) delete process.env[name];
+
+export const GIT_ENV = {
   ...process.env,
   GIT_CONFIG_GLOBAL: "/dev/null",
   GIT_CONFIG_NOSYSTEM: "1",
@@ -32,6 +37,11 @@ export function commitFiles(rootDir, files) {
   git(rootDir, "add", "-A");
   git(rootDir, "commit", "-q", "--allow-empty", "-m", "change files");
   return git(rootDir, "rev-parse", "HEAD");
+}
+
+export function removeObject(rootDir, revision) {
+  const oid = git(rootDir, "rev-parse", revision);
+  fs.rmSync(path.join(rootDir, ".git", "objects", oid.slice(0, 2), oid.slice(2)));
 }
 
 export function useDirectory(t) {

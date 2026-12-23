@@ -1,14 +1,18 @@
 import assert from "node:assert/strict";
-import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
-import { runPolicyRatchets } from "./check-policy-ratchets.mjs";
+import {
+  collectGitBinaryPaths,
+  parseArguments,
+  runPolicyRatchets,
+} from "./check-policy-ratchets.mjs";
 import {
   automation,
   commitFiles,
   functionOf,
   git,
+  removeObject,
   useDirectory,
   usePullRequest,
   useRepository,
@@ -29,11 +33,6 @@ function messageOf(run) {
     return error.message;
   }
   return "";
-}
-
-function removeObject(rootDir, revision) {
-  const oid = git(rootDir, "rev-parse", revision);
-  fs.rmSync(path.join(rootDir, ".git", "objects", oid.slice(0, 2), oid.slice(2)));
 }
 
 for (const file of ["automation.json", "src/a.js"]) {
@@ -163,9 +162,65 @@ test("a shallow checkout of a pull request merge compares with its first parent"
   git(rootDir, "checkout", "-q", "--detach", "FETCH_HEAD");
   git(rootDir, "fetch", "-q", "--depth=1", "origin", "+main:refs/remotes/origin/main");
 
-  assert.deepEqual(blockingPairs(runPolicyRatchets({ rootDir, baseRef: "main" })), []);
+  const run = (env) =>
+    blockingPairs(
+      runPolicyRatchets({ ...parseArguments(["--root", rootDir, "--base-ref", "main"], env) }),
+    );
+  const mergeEnv = {
+    GITHUB_REF: "refs/pull/1/merge",
+    GITHUB_SHA: git(rootDir, "rev-parse", "HEAD"),
+  };
+  assert.deepEqual(run(mergeEnv), []);
+  const movedBaseFinding = [["max-params", "src/untouched.js"]];
+  assert.deepEqual(run({ ...mergeEnv, GITHUB_REF: "refs/heads/feature" }), movedBaseFinding);
+  assert.deepEqual(run({ ...mergeEnv, GITHUB_SHA: oldBase }), movedBaseFinding);
   writeFiles(rootDir, { "src/changed.js": functionOf(4) });
-  assert.deepEqual(blockingPairs(runPolicyRatchets({ rootDir, baseRef: "main" })), [
-    ["max-params", "src/changed.js"],
-  ]);
+  assert.deepEqual(run(mergeEnv), [["max-params", "src/changed.js"]]);
+});
+
+for (const baseRef of ["HEAD", "HEAD~1", "HEAD^", "@~1", "feature~1"]) {
+  test(`base ref ${baseRef} is read as git reads it, not as a branch on origin`, (t) => {
+    const { parent, rootDir: upstream } = useRepository(t);
+    commitFiles(upstream, { "automation.json": autoWithMaxParams(3), "src/a.js": functionOf(4) });
+    commitFiles(upstream, {});
+    const rootDir = path.join(parent, "clone");
+    git(parent, "clone", "-q", upstream, rootDir);
+    git(rootDir, "rev-parse", "--verify", "refs/remotes/origin/HEAD");
+    git(rootDir, "checkout", "-q", "-b", "feature");
+    commitFiles(rootDir, { "src/a.js": functionOf(1) });
+    if (baseRef === "HEAD") writeFiles(rootDir, { "src/a.js": functionOf(4) });
+    else commitFiles(rootDir, { "src/a.js": functionOf(4) });
+
+    const result = runPolicyRatchets({ rootDir, baseRef });
+    assert.equal(result.configSource, `${baseRef}:automation.json`);
+    assert.deepEqual(blockingPairs(result), [["max-params", "src/a.js"]]);
+  });
+}
+
+test("a file that git does not track yet has no baseline", (t) => {
+  const rootDir = usePullRequest(t, {
+    base: { "automation.json": autoWithMaxParams(3) },
+    head: {},
+  });
+  writeFiles(rootDir, { "src/new.js": functionOf(4) });
+  const result = runPolicyRatchets({ rootDir, baseRef: "main", files: ["src/new.js"] });
+  assert.deepEqual(blockingPairs(result), [["max-params", "src/new.js"]]);
+});
+
+test("a history that git cannot walk fails the check", (t) => {
+  const rootDir = usePullRequest(t, { base: { "automation.json": "{}" }, head: {} });
+  commitFiles(rootDir, { "src/a.js": functionOf(1) });
+  removeObject(rootDir, "HEAD~1");
+  assert.match(
+    messageOf(() => runPolicyRatchets({ rootDir, baseRef: "main" })),
+    /^git merge-base refs\/remotes\/origin\/main HEAD failed in /u,
+  );
+});
+
+test("attributes that git cannot read fail the check", (t) => {
+  const rootDir = usePullRequest(t, { base: { "notes.unknown": "text\n" }, head: {} });
+  assert.match(
+    messageOf(() => collectGitBinaryPaths(rootDir, ["notes.unknown", "../notes.unknown"], "main")),
+    /^git check-attr --source=main --stdin -z binary text failed in .*outside repository/u,
+  );
 });
