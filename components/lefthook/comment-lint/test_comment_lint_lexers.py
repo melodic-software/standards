@@ -610,7 +610,7 @@ class ScannerFailure(unittest.TestCase):
 
         def boom(path, *args):
             if path == "bad.sh":
-                raise RuntimeError("boom")
+                raise ValueError("boom")
             return real(path, *args)
 
         with tempfile.TemporaryDirectory() as tmp:
