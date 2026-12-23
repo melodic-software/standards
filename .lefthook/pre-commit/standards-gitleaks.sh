@@ -9,7 +9,9 @@ command -v gitleaks >/dev/null 2>&1 || {
   echo 'standards-gitleaks: gitleaks is not on PATH. Install it: https://github.com/gitleaks/gitleaks#installing' >&2
   exit 1
 }
-if [ -f .gitleaks.toml ]; then
-  exec gitleaks git --pre-commit --staged --no-banner --redact --config .gitleaks.toml
-fi
-exec gitleaks git --pre-commit --staged --no-banner --redact --config "${src%/*}/../../.gitleaks.toml"
+standards_root=${src%/.lefthook/pre-commit/*}
+config="$standards_root/.gitleaks.toml"
+if [ -f .gitleaks.toml ]; then config=.gitleaks.toml; fi
+exec gitleaks git --pre-commit --staged --no-banner --redact --config "$config" \
+  --report-path - --report-format template \
+  --report-template "$standards_root/components/gitleaks/findings.tmpl"

@@ -8,9 +8,7 @@ pre-commit:
       script: standards-gitleaks.sh
       runner: sh
       fail_text: |-
-        standards-gitleaks found a possible secret in the staged changes.
-        To see its file, line, rule and fingerprint, run this from the repository root (without --config if the repository has its own .gitleaks.toml):
-        gitleaks git --pre-commit --staged --redact --verbose --config "$(git rev-parse --git-common-dir)/info/lefthook-remotes/standards-main/.gitleaks.toml"
+        standards-gitleaks: each finding above is a possible secret in the staged changes, with its file, line, rule and fingerprint.
         Fix: delete the secret, and rotate it if it was ever pushed or shared.
         Verified false positive: put gitleaks:allow and the reason in a comment on that line, or add the fingerprint to .gitleaksignore.
         Both clear only standards-gitleaks. The guardrails content scan ignores both, so if it also reports the line, change the text.
