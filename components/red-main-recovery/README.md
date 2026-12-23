@@ -1,17 +1,13 @@
-# Red-main recovery callers
+# Red-main recovery caller
 
-Sync-managed thin callers (`.github/workflows/on-red-main-recovery.yml`) rendered from `renderRedMainRecovery` in [`distribution/render-workflow-callers.mjs`](../../distribution/render-workflow-callers.mjs) and distributed via `distribution/sync-manifest.yml` to invoke `melodic-software/ci-workflows/.github/workflows/recover-red-main.yml`.
+Sync-managed thin caller (`.github/workflows/on-red-main-recovery.yml`) rendered from `renderRedMainRecovery` in [`distribution/render-workflow-callers.mjs`](../../distribution/render-workflow-callers.mjs) and distributed via `distribution/sync-manifest.yml` to invoke `melodic-software/ci-workflows/.github/workflows/recover-red-main.yml`.
 
 ## Ownership and delivery
 
-| Manifest component | Source | Effective destination | Runners (`verify` / `recover`) | Ref |
-| --- | --- | --- | --- | --- |
-| `red-main-recovery-caller` | `components/red-main-recovery/on-red-main-recovery.yml` | `.github/workflows/on-red-main-recovery.yml` | `ubuntu-slim` / `ubuntu-24.04` | `@main` |
-| `red-main-recovery-canary-caller` | `components/red-main-recovery/on-red-main-recovery-canary.yml` | `.github/workflows/on-red-main-recovery.yml` (via `dest-overrides`) | `ubuntu-slim` / `ubuntu-24.04` | `@main` |
-| `red-main-recovery-fleet-caller` | `components/red-main-recovery/on-red-main-recovery-fleet.yml` | `.github/workflows/on-red-main-recovery.yml` (via `dest-overrides`) | `PRIVATE_CI_CONTROL_RUNNER` / `PRIVATE_CI_RUNNER` | `@main` |
+| Manifest component | Source | Destination |
+| --- | --- | --- |
+| `red-main-recovery-caller` | `components/red-main-recovery/on-red-main-recovery.yml` | `.github/workflows/on-red-main-recovery.yml` |
 
-- Public non-canary repositories manage `red-main-recovery-caller` (`@main`); canary repositories (`claude-code-plugins`, `pr-pipeline-sandbox`) manage `red-main-recovery-canary-caller` (`@main`).
-- Private active repositories manage `red-main-recovery-fleet-caller` (`@main`) routed entirely by the [private runner variables](../runner-policy/README.md#naming-the-managed-fleet-label-directly) (zero hosted exceptions needed).
 - `melodic-software/ci-workflows` marks `red-main-recovery-caller` as `locally-owned` because it hosts `recover-red-main.yml` itself and calls it via `$/`.
 
 ## Contract

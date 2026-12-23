@@ -52,9 +52,10 @@ write_function_with_complexity() {
 }
 
 remote="$tmp/info/lefthook-remotes/standards"
-mkdir -p "$remote/.lefthook/pre-commit" "$tmp/unconfigured/tests" "$tmp/unconfigured/package/tests"
+mkdir -p "$remote/.lefthook/pre-commit" "$remote/components/lefthook" "$tmp/unconfigured/tests" "$tmp/unconfigured/package/tests"
 cp "$ruff_cfg" "$remote/ruff.toml"
 cp .lefthook/pre-commit/standards-lint-python.sh "$remote/.lefthook/pre-commit/"
+cp -R components/lefthook/lib "$remote/components/lefthook/"
 hook="$remote/.lefthook/pre-commit/standards-lint-python.sh"
 cp -R "$tmp/unconfigured" "$tmp/synced"
 cp "$ruff_cfg" "$tmp/synced/ruff.toml"

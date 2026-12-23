@@ -58,7 +58,8 @@ their reviewed Git revision.
    symlinks, and parses with aliases and merge keys disabled, strict parsing,
    and unique keys required.
 4. For each pull-request-triggered workflow it checks the top-level concurrency
-   group and cancellation flag, and it confirms every declared exception is
+   group and cancellation flag, or for the review workflow those of its review
+   job, and it confirms every declared exception is
    consumed by a workflow that actually needs it.
 5. Findings and the process exit status cross back to CI. No workflow file,
    GitHub setting, or run is changed.
@@ -68,6 +69,7 @@ their reviewed Git revision.
 | Threat | Control | Executable evidence |
 | --- | --- | --- |
 | A superseded pull-request run keeps a runner slot while a newer push queues behind it. | Pull-request-triggered workflows must carry the canonical group and `cancel-in-progress: true`; a missing block, drifted group, or absent cancellation is a finding. | Missing, group-drift, cancel-missing, and shorthand cases in [`concurrency-policy.test.mjs`](concurrency-policy.test.mjs). |
+| Accepting job-level concurrency hides a pull-request workflow that never cancels a superseded run. | Only `on-pull-request-review.yml` may use it, only on the job `review-pull-request`, and only with the exact group, `cancel-in-progress: true`, no other key, and `resolve-review-trigger` in `needs`. Every other job there must be linked to the review job through `needs`. The jobs before it are not cancelled themselves. | The review-workflow accept, missing, drift, unlinked-job, and other-workflow cases in [`concurrency-policy.test.mjs`](concurrency-policy.test.mjs). |
 | A group keyed on `github.ref` cancels a default-branch or scheduled run where the repository did not decide to allow it. | `github.ref` is admitted only as the fallback term of an otherwise conforming group, never as the whole key: the canonical form falls back to the unique `github.run_id`, and the branched form's fallback is restricted to those two terms. `${{ github.workflow }}-${{ github.ref }}` remains drift, and the term actually in force is reported as an informational finding so a fleet check can list it. | The `github.ref` drift case over a push-and-pull-request workflow, the rejected-fallback-term cases, and the reported fallback in the branched accept cases, in [`concurrency-policy.test.mjs`](concurrency-policy.test.mjs). |
 | A contract-only run is evicted while pending, so its check suite never receives the required check run and the pull request stops reporting. | The branched group puts every contract-only run in a group of its own keyed on `github.run_id`; a contract branch that omits `github.run_id`, or whose predicate does not match the composite's `contract-only` default byte for byte, is drift. | The contract-branch-without-`github.run_id` and one-byte-predicate-drift cases in [`concurrency-policy.test.mjs`](concurrency-policy.test.mjs). |
 | An informational finding is mistaken for a passing gate, or a blocking finding is silently downgraded. | Findings carry an explicit `level`; only `concurrency-group-fallback` is `info`. The exit status and the `--json` `ok` field are computed from the presence of any non-`info` finding, so a new info rule cannot mask a blocking one. | The command-line exit-status case in [`concurrency-policy.test.mjs`](concurrency-policy.test.mjs). |

@@ -7,7 +7,7 @@ case "$src" in
 esac
 [ "$#" -gt 0 ] || exit 0
 standards_root=${src%/.lefthook/pre-commit/*}
-# shellcheck source=components/lefthook/lib/check-lib.sh
-. "$standards_root/components/lefthook/lib/check-lib.sh" || exit 1
-checks_require_tool node "Node.js from https://nodejs.org/en/download or the system package manager"
+# shellcheck source=../../components/lefthook/lib/missing-tool.sh
+. "$standards_root/components/lefthook/lib/missing-tool.sh" || exit 1
+checks_require_tool node 'https://nodejs.org/en/download'
 exec node "$standards_root/components/max-file-lines/check-max-file-lines.mjs" --files -- "$@"

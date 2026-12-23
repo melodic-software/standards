@@ -6,10 +6,17 @@ case "$src" in
   *) exit 0 ;;
 esac
 [ "$#" -gt 0 ] || exit 0
-command -v shellcheck >/dev/null 2>&1 || {
-  echo 'standards-lint-shell: shellcheck is not on PATH. Install it: https://github.com/koalaman/shellcheck#installing' >&2
-  exit 1
-}
+standards_root=${src%/.lefthook/pre-commit/*}
+# shellcheck source=../../components/lefthook/lib/missing-tool.sh
+. "$standards_root/components/lefthook/lib/missing-tool.sh" || exit 1
+# shellcheck source=../../components/lefthook/lib/shell-files.sh
+. "$standards_root/components/lefthook/lib/shell-files.sh" || exit 1
+for f in "$@"; do
+  shift
+  if is_shell_file "$f"; then set -- "$@" "$f"; fi
+done
+[ "$#" -gt 0 ] || exit 0
+checks_require_tool shellcheck 'https://github.com/koalaman/shellcheck#installing'
 BATCH_SIZE=8
 DEFAULT_JOBS=4
 rcfile=${src%/*}/../../.shellcheckrc

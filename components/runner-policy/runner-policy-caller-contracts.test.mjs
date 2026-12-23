@@ -5,7 +5,6 @@ import { auditRepository, ConfigurationError } from "./runner-policy.mjs";
 import {
   createTestHarness,
   FLEET_CLAUDE_REVIEW_REFERENCE,
-  FLEET_LABEL,
   pathOf,
   REUSABLE_REFERENCE,
   SYNC_RUNNER_INPUT_CONTRACT,
@@ -14,64 +13,48 @@ import {
 
 const { audit, repository } = createTestHarness(test);
 
-test("reviewed caller permissions do not authorize other credential surfaces", async () => {
-  for (const scenario of [
-    {
-      label: "write-all",
-      allowedInputs: ["runner", "skip-actors"],
-      condition: "",
-      permissions: "    permissions: write-all\n",
-      input: "",
-    },
-    {
-      label: "secret-bearing input",
-      allowedInputs: ["runner", "skip-actors", "prompt"],
-      condition: "",
-      permissions:
-        "    permissions:\n      contents: read\n      pull-requests: write\n      id-token: write\n",
-      input: `      prompt: \${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}\n`,
-    },
-    {
-      label: "credential condition",
-      allowedInputs: ["runner", "skip-actors"],
-      condition: `    if: \${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}\n`,
-      permissions:
-        "    permissions:\n      contents: read\n      pull-requests: write\n      id-token: write\n",
-      input: "",
-    },
+const REVIEW_CONTRACT = {
+  allowedInputs: ["skip-actors"],
+  allowedSecrets: { CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}` },
+  allowedCallerPermissions: { contents: "read", "pull-requests": "write", "id-token": "write" },
+};
+
+test("a caller must grant exactly the reviewed permission map", async () => {
+  const exact = "{ contents: read, pull-requests: write, id-token: write }";
+  for (const [permissions, expected] of [
+    [exact, []],
+    ["write-all", ["runner-target-contract"]],
+    ["{ contents: read, pull-requests: write }", ["runner-target-contract"]],
+    [
+      "{ contents: read, pull-requests: write, id-token: write, issues: write }",
+      ["runner-target-contract"],
+    ],
+    [exact.replace("contents: read", "contents: write"), ["runner-target-contract"]],
   ]) {
     const root = await repository({
       policyOverrides: {
         approvedReusableWorkflowContracts: {
-          [pathOf(FLEET_CLAUDE_REVIEW_REFERENCE)]: {
-            routing: "runner-input",
-            runnerInput: "runner",
-            allowedInputs: scenario.allowedInputs,
-            allowedSecrets: {
-              CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}`,
-            },
-            allowedCallerPermissions: {
-              contents: "read",
-              "pull-requests": "write",
-              "id-token": "write",
-            },
-          },
+          [pathOf(FLEET_CLAUDE_REVIEW_REFERENCE)]: REVIEW_CONTRACT,
         },
       },
       workflows: {
         "claude-review.yml": `permissions: read-all
 jobs:
   review:
-${scenario.condition}${scenario.permissions}    uses: ${FLEET_CLAUDE_REVIEW_REFERENCE}
+    permissions: ${permissions}
+    uses: ${FLEET_CLAUDE_REVIEW_REFERENCE}
     with:
-      runner: ${FLEET_LABEL}
       skip-actors: dependabot[bot]
-${scenario.input}    secrets:
+    secrets:
       CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
 `,
       },
     });
-    assert.notDeepEqual(await audit(root), [], scenario.label);
+    assert.deepEqual(
+      (await audit(root)).map(({ rule }) => rule),
+      expected,
+      permissions,
+    );
   }
 });
 
@@ -80,9 +63,7 @@ test("reviewed caller secret mapping remains exact", async () => {
     policyOverrides: {
       approvedReusableWorkflowContracts: {
         [pathOf(FLEET_CLAUDE_REVIEW_REFERENCE)]: {
-          routing: "runner-input",
-          runnerInput: "runner",
-          allowedInputs: ["runner"],
+          allowedInputs: [],
           allowedSecrets: {
             CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}`,
           },
@@ -103,8 +84,6 @@ jobs:
       pull-requests: write
       id-token: write
     uses: ${FLEET_CLAUDE_REVIEW_REFERENCE}
-    with:
-      runner: ${FLEET_LABEL}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}-suffix
 `,
@@ -129,9 +108,7 @@ test("privileged reusable contracts accept only direct same-name secret mappings
       policyOverrides: {
         approvedReusableWorkflowContracts: {
           [pathOf(FLEET_CLAUDE_REVIEW_REFERENCE)]: {
-            routing: "runner-input",
-            runnerInput: "runner",
-            allowedInputs: ["runner"],
+            allowedInputs: [],
             allowedSecrets: { CLAUDE_CODE_OAUTH_TOKEN: expression },
             allowedCallerPermissions: { contents: "write" },
           },
@@ -148,10 +125,8 @@ test("privileged reusable contracts accept only direct same-name secret mappings
 
 function roleContract(overrides = {}) {
   return {
-    routing: "runner-input",
-    runnerInput: "runner",
     role: "automations",
-    allowedInputs: ["runner", "role"],
+    allowedInputs: ["role"],
     allowedSecrets: {
       CLAUDE_API_KEY: `\${{ secrets.AUTOMATIONS_CLAUDE_API_KEY }}`,
     },
@@ -169,7 +144,6 @@ jobs:
       issues: write
     uses: ${FLEET_CLAUDE_REVIEW_REFERENCE}
     with:
-      runner: ${FLEET_LABEL}
       role: ${role}
     secrets:
       CLAUDE_API_KEY: \${{ secrets.${secret} }}
@@ -193,7 +167,7 @@ test("a role-prefixed secret is refused for another role or with no declared rol
     roleContract({
       allowedSecrets: { CLAUDE_API_KEY: `\${{ secrets.REVIEWS_CLAUDE_API_KEY }}` },
     }),
-    roleContract({ role: undefined, allowedInputs: ["runner"] }),
+    roleContract({ role: undefined, allowedInputs: [] }),
   ]) {
     const root = await repository({
       policyOverrides: {
@@ -208,7 +182,7 @@ test("a contract that declares a role must allow the role input", async () => {
   const root = await repository({
     policyOverrides: {
       approvedReusableWorkflowContracts: {
-        [pathOf(FLEET_CLAUDE_REVIEW_REFERENCE)]: roleContract({ allowedInputs: ["runner"] }),
+        [pathOf(FLEET_CLAUDE_REVIEW_REFERENCE)]: roleContract({ allowedInputs: [] }),
       },
     },
   });
@@ -232,7 +206,7 @@ test("a caller must pass the contract's role as a literal", async () => {
   );
 });
 
-test("every runner-input contract accepts only whole named-secret mapping values", async () => {
+test("every contract accepts only whole named-secret mapping values", async () => {
   for (const expression of [
     `\${{ toJSON(secrets) }}`,
     `\${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}-suffix`,
@@ -242,9 +216,7 @@ test("every runner-input contract accepts only whole named-secret mapping values
       policyOverrides: {
         approvedReusableWorkflowContracts: {
           [pathOf(FLEET_CLAUDE_REVIEW_REFERENCE)]: {
-            routing: "runner-input",
-            runnerInput: "runner",
-            allowedInputs: ["runner"],
+            allowedInputs: [],
             allowedSecrets: { CLAUDE_CODE_OAUTH_TOKEN: expression },
           },
         },
@@ -269,9 +241,7 @@ test("privileged reusable contracts use only official permission scope access va
       policyOverrides: {
         approvedReusableWorkflowContracts: {
           [pathOf(FLEET_CLAUDE_REVIEW_REFERENCE)]: {
-            routing: "runner-input",
-            runnerInput: "runner",
-            allowedInputs: ["runner"],
+            allowedInputs: [],
             allowedSecrets: {},
             allowedCallerPermissions,
           },
@@ -292,9 +262,7 @@ test("local permission contract must authorize at least one exact write scope", 
     policyOverrides: {
       approvedReusableWorkflowContracts: {
         [pathOf(FLEET_CLAUDE_REVIEW_REFERENCE)]: {
-          routing: "runner-input",
-          runnerInput: "runner",
-          allowedInputs: ["runner"],
+          allowedInputs: [],
           allowedSecrets: {},
           allowedCallerPermissions: { contents: "read" },
         },
@@ -308,9 +276,7 @@ test("local permission contract must authorize at least one exact write scope", 
 });
 
 const MINIMUM_PERMISSION_CONTRACT = (minimumCallerPermissions, overrides = {}) => ({
-  routing: "runner-input",
-  runnerInput: "runner",
-  allowedInputs: ["runner"],
+  allowedInputs: [],
   allowedSecrets: {},
   minimumCallerPermissions,
   ...overrides,
@@ -320,8 +286,6 @@ function minimumPermissionCaller(jobPermissions, { workflowPermissions = "read-a
   return `${workflowPermissions === null ? "" : `permissions: ${workflowPermissions}\n`}jobs:
   gate:
 ${jobPermissions}    uses: ${REUSABLE_REFERENCE}
-    with:
-      runner: ${FLEET_LABEL}
 `;
 }
 
@@ -397,63 +361,51 @@ test("a caller granting less than the minimum is rejected", async () => {
   }
 });
 
-test("a hosted-only workflow enforces its caller permission minimum", async () => {
-  const contract = {
-    routing: "hosted-only",
-    allowedInputs: [],
-    allowedSecrets: {},
-    fixedRunsOn: ["ubuntu-24.04"],
-    minimumCallerPermissions: { contents: "read" },
-  };
-  const caller = (grant) =>
-    `permissions: {}\njobs:\n  gate:\n    permissions: ${grant}\n    uses: ${REUSABLE_REFERENCE}\n`;
-  const findings = async (grant) =>
-    audit(
-      await repository({
-        policyOverrides: {
-          approvedReusableWorkflowContracts: { [pathOf(REUSABLE_REFERENCE)]: contract },
-        },
-        workflows: { "ci.yml": caller(grant) },
-      }),
-    );
-  const shortfall = 'permissions.contents must grant at least "read"; the grant is "none"';
-  assert.ok((await findings("{}")).some(({ message }) => message.includes(shortfall)));
-  assert.ok(
-    !(await findings("{ contents: read }")).some(({ message }) => message.includes("permissions")),
-  );
-});
-
-test("a hosted-only caller permission minimum cannot require write access", async () => {
-  const root = await repository({
-    policyOverrides: {
-      approvedReusableWorkflowContracts: {
-        [pathOf(REUSABLE_REFERENCE)]: {
-          routing: "hosted-only",
-          allowedInputs: [],
-          allowedSecrets: {},
-          fixedRunsOn: ["ubuntu-24.04"],
-          minimumCallerPermissions: { contents: "write" },
-        },
-      },
-    },
-  });
-  await assert.rejects(() => audit(root), /minimumCallerPermissions must require read access only/);
-});
-
-test("read-all and write-all callers both clear a read floor", async () => {
-  const readAllRoot = await minimumPermissionRepository(
+test("a read-all caller clears a read floor", async () => {
+  const root = await minimumPermissionRepository(
     { "pull-requests": "read", actions: "read" },
     minimumPermissionCaller("    permissions: read-all\n"),
   );
-  assert.deepEqual(await audit(readAllRoot), []);
+  assert.deepEqual(await audit(root), []);
+});
 
-  const writeAllRoot = await minimumPermissionRepository(
-    { actions: "read" },
-    minimumPermissionCaller("    permissions: write-all\n"),
-  );
-  const writeAllFindings = await audit(writeAllRoot);
-  assert.ok(!writeAllFindings.some(({ message }) => message.includes("must grant at least")));
-  assert.ok(writeAllFindings.some(({ message }) => message.includes("write-all")));
+test("a caller must not grant a write that the contract does not list", async () => {
+  const minimum = { minimumCallerPermissions: { actions: "read" } };
+  for (const [contract, permissions, granted] of [
+    [minimum, "write-all", "write-all"],
+    [minimum, "{ actions: read, contents: write }", "contents: write"],
+    [
+      minimum,
+      "{ actions: write, id-token: write, issues: read }",
+      "actions: write, id-token: write",
+    ],
+    [{}, "write-all", "write-all"],
+    [{}, "{ contents: write }", "contents: write"],
+  ]) {
+    for (const [workflowPermissions, jobPermissions] of [
+      ["{}", `    permissions: ${permissions}\n`],
+      [permissions, ""],
+    ]) {
+      const root = await repository({
+        policyOverrides: {
+          approvedReusableWorkflowContracts: {
+            [pathOf(REUSABLE_REFERENCE)]: { allowedInputs: [], allowedSecrets: {}, ...contract },
+          },
+        },
+        workflows: { "ci.yml": minimumPermissionCaller(jobPermissions, { workflowPermissions }) },
+      });
+      assert.deepEqual(
+        (await audit(root)).map(({ rule, message }) => [rule, message]),
+        [
+          [
+            "runner-target-contract",
+            `the reviewed contract lists no write permission, so the caller must not grant ${granted}`,
+          ],
+        ],
+        permissions,
+      );
+    }
+  }
 });
 
 test("a caller with no explicit permissions cannot prove a minimum", async () => {
@@ -466,9 +418,27 @@ test("a caller with no explicit permissions cannot prove a minimum", async () =>
       ({ rule, message }) =>
         rule === "runner-target-contract" &&
         message.includes(
-          `reusable workflow caller permissions must be an explicit mapping, read-all, or write-all to prove the reviewed minimum {"actions":"read"}`,
+          `reusable workflow caller permissions must be an explicit mapping or read-all to prove the reviewed minimum {"actions":"read"}`,
         ),
     ),
+  );
+});
+
+test("a caller without its own permissions inherits the workflow's, and its own replace them", async () => {
+  const inherited = await minimumPermissionRepository(
+    { actions: "read" },
+    minimumPermissionCaller("", { workflowPermissions: "{ actions: read }" }),
+  );
+  assert.deepEqual(await audit(inherited), []);
+  const replaced = await minimumPermissionRepository(
+    { actions: "read" },
+    minimumPermissionCaller("    permissions: { contents: read }\n", {
+      workflowPermissions: "{ actions: read }",
+    }),
+  );
+  assert.deepEqual(
+    (await audit(replaced)).map(({ rule }) => rule),
+    ["runner-target-contract"],
   );
 });
 
@@ -521,7 +491,7 @@ test("a contract naming both caller-permission terms must be satisfiable", async
   );
 });
 
-test("a secret-capable runner-input contract admits a statically read-only fleet-routed caller", async () => {
+test("a secret-capable contract admits a read-only caller with the exact secret mapping", async () => {
   const root = await repository({
     policyOverrides: {
       approvedReusableWorkflowContracts: {
@@ -535,7 +505,6 @@ jobs:
   sync:
     uses: ${SYNC_RUNNER_INPUT_REFERENCE}
     with:
-      runner: ${FLEET_LABEL}
       dry-run: false
     secrets:
       app-client-id: \${{ secrets.STANDARDS_SYNC_APP_CLIENT_ID }}
@@ -546,7 +515,7 @@ jobs:
   assert.deepEqual(await audit(root), []);
 });
 
-test("a secret-capable runner-input caller must pass the exact reviewed secret mapping", async () => {
+test("a secret-capable caller must pass the exact reviewed secret mapping", async () => {
   const root = await repository({
     policyOverrides: {
       approvedReusableWorkflowContracts: {
@@ -559,8 +528,6 @@ test("a secret-capable runner-input caller must pass the exact reviewed secret m
 jobs:
   sync:
     uses: ${SYNC_RUNNER_INPUT_REFERENCE}
-    with:
-      runner: ${FLEET_LABEL}
     secrets:
       app-client-id: \${{ secrets.STANDARDS_SYNC_APP_CLIENT_ID }}
       app-private-key: \${{ secrets.OTHER_PRIVATE_KEY }}
@@ -570,12 +537,7 @@ jobs:
   const findings = await audit(root);
   assert.deepEqual(
     findings.map(({ rule }) => rule),
-    [
-      "hosted-exception-required",
-      "privileged-hosted-only",
-      "raw-self-hosted-label",
-      "runner-target-contract",
-    ],
+    ["runner-target-contract"],
   );
   assert.ok(
     findings.some(({ message }) =>
@@ -584,85 +546,9 @@ jobs:
   );
 });
 
-test("a secret-capable runner-input contract does not waive caller write permissions", async () => {
-  const root = await repository({
-    policyOverrides: {
-      approvedReusableWorkflowContracts: {
-        [pathOf(SYNC_RUNNER_INPUT_REFERENCE)]: SYNC_RUNNER_INPUT_CONTRACT,
-      },
-    },
-    workflows: {
-      "sync.yml": `permissions:
-  contents: read
-jobs:
-  sync:
-    permissions:
-      contents: read
-      issues: write
-    uses: ${SYNC_RUNNER_INPUT_REFERENCE}
-    with:
-      runner: ${FLEET_LABEL}
-    secrets:
-      app-client-id: \${{ secrets.STANDARDS_SYNC_APP_CLIENT_ID }}
-      app-private-key: \${{ secrets.STANDARDS_SYNC_APP_PRIVATE_KEY }}
-`,
-    },
-  });
-  assert.deepEqual(
-    (await audit(root)).map(({ rule }) => rule),
-    ["hosted-exception-required", "privileged-hosted-only"],
-  );
-});
-
-test("a secret-capable contract keeps its privileged hosted boundary on a fixed hosted caller", async () => {
-  const workflows = {
-    "sync.yml": `permissions:
-  contents: read
-jobs:
-  sync:
-    uses: ${SYNC_RUNNER_INPUT_REFERENCE}
-    with:
-      runner: ubuntu-24.04
-    secrets:
-      app-client-id: \${{ secrets.STANDARDS_SYNC_APP_CLIENT_ID }}
-      app-private-key: \${{ secrets.STANDARDS_SYNC_APP_PRIVATE_KEY }}
-`,
-  };
-  const policyOverrides = {
-    approvedReusableWorkflowContracts: {
-      [pathOf(SYNC_RUNNER_INPUT_REFERENCE)]: SYNC_RUNNER_INPUT_CONTRACT,
-    },
-  };
-
-  const withoutException = await repository({ policyOverrides, workflows });
-  assert.deepEqual(
-    (await audit(withoutException)).map(({ rule }) => rule),
-    ["hosted-exception-required"],
-    "a fixed hosted secret-forwarding caller still demands its privileged exception",
-  );
-
-  const withException = await repository({
-    policyOverrides,
-    workflows,
-    exceptions: {
-      ".github/workflows/sync.yml#sync": {
-        reason: "privileged-control-plane",
-        justification: "The fixed hosted sync caller forwards GitHub App credentials.",
-      },
-    },
-  });
-  assert.deepEqual(
-    await audit(withException),
-    [],
-    "the exact privileged-control-plane category must clear the fixed hosted caller",
-  );
-});
-
 test("committed policy admits pr-automerge-version-bump callers with exact inputs and permissions and rejects drift", async () => {
   const reference =
     "melodic-software/ci-workflows/.github/workflows/pr-automerge-version-bump.yml@main";
-  const auditCommitted = (root) =>
-    auditRepository({ root, githubRepository: "melodic-software/dotfiles" });
 
   const valid = await repository({
     workflows: {
@@ -675,13 +561,12 @@ jobs:
       pull-requests: write
     uses: ${reference}
     with:
-      runner: ${FLEET_LABEL}
       pr-number: "2505"
       app-slug: melodic-ai
 `,
     },
   });
-  assert.deepEqual(await auditCommitted(valid), []);
+  assert.deepEqual(await auditRepository({ root: valid }), []);
 
   const unexpectedInput = await repository({
     workflows: {
@@ -694,7 +579,6 @@ jobs:
       pull-requests: write
     uses: ${reference}
     with:
-      runner: ${FLEET_LABEL}
       pr-number: "2505"
       app-slug: melodic-ai
       extra-input: nope
@@ -702,7 +586,7 @@ jobs:
     },
   });
   assert.ok(
-    (await auditCommitted(unexpectedInput)).some(
+    (await auditRepository({ root: unexpectedInput })).some(
       ({ rule, message }) => rule === "runner-target-contract" && message.includes("extra-input"),
     ),
   );
@@ -718,7 +602,6 @@ jobs:
       pull-requests: write
     uses: ${reference}
     with:
-      runner: ${FLEET_LABEL}
       pr-number: "2505"
       app-slug: melodic-ai
     secrets:
@@ -727,6 +610,8 @@ jobs:
     },
   });
   assert.ok(
-    (await auditCommitted(unexpectedSecret)).some(({ rule }) => rule === "runner-target-contract"),
+    (await auditRepository({ root: unexpectedSecret })).some(
+      ({ rule }) => rule === "runner-target-contract",
+    ),
   );
 });

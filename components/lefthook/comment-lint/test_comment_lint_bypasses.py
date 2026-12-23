@@ -136,7 +136,7 @@ class CommentAboveADirective(unittest.TestCase):
                 "# mypy: disallow-untyped-defs=True",
                 "# pylint: enable=invalid-name",
                 "# pyright: strict",
-                "# region helpers",
+                "# region helpers\n# endregion",
             ],
             "a.ts": [
                 "// @ts-check",

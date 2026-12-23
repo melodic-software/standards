@@ -270,7 +270,7 @@ for marker in 'sync-managed: from lib/x.sh' '@generated' 'DO NOT EDIT' 'Code gen
     "0|code-tidying: comment lint skipped gen.sh (a generated or sync-managed marker in its first 10 lines)" "$(check "$REPO")"
 done
 
-for marker in 'do not edit the order below' 'Do not edit historical entries; add a new one instead.'; do
+for marker in 'that pair is sync-managed and read-only' 'do not edit the order below' 'Do not edit historical entries; add a new one instead.'; do
   new_repo 'comment_lint: block'
   {
     printf '#!/bin/sh\n# %s PLANTED\n' "$marker"
@@ -295,6 +295,23 @@ for text in 'description: counts a finding in an @generated file' 'x: "// Code g
   git -C "$REPO" add case.yaml
   expect "a marker outside a comment line skips nothing: '$text'" "1|$(planted case.yaml necessary)" "$(check "$REPO")"
 done
+
+new_repo 'comment_lint: block'
+types=(fragments globalconfig hujson jq service timer user-data winget zsh)
+want=()
+for type in "${types[@]}"; do
+  mark='#'
+  [[ "$type" == hujson ]] && mark='//'
+  printf '%s a note\n' "$mark" >"$REPO/a.$type"
+  want+=("$(finding "a.$type" 1 necessary)")
+done
+printf '#cloud-config\nusers: []\n' >"$REPO/clean.user-data"
+printf '# Title\n{{- /* renders\nthe title */ -}}\n' >"$REPO/z.md.tmpl"
+git -C "$REPO" add -A
+expect "each configuration type and a template comment over several lines is judged" \
+  "1|$(printf '%s\n' "${want[@]}")
+$(finding z.md.tmpl 2 necessary)
+$(finding z.md.tmpl 3 necessary)" "$(check "$REPO")"
 
 new_repo 'comment_lint: block'
 mkdir -p "$REPO/bin"
@@ -587,6 +604,54 @@ new_repo 'comment_lint: block'
 stage_fixture shape6.sh.txt src/a.sh
 printf 'x=1 # keep this exact wording remove-comments-ignore\nz=0\ny=2\n' >"$REPO/src/a.sh"
 expect "partly staged: the staged comment is judged, not the work tree" "1|$(finding src/a.sh 3 necessary)" "$(check "$REPO")"
+
+hidden_doc() {
+  printf '/// <summary>A.</summary>\ninternal class A { }\n' >"$REPO/A.cs"
+  git -C "$REPO" add -A
+}
+NOT_A_DOC_FIX=$'\nNot a fix for a doc comment: making the code public or exported, an ordinary comment in its place, longer lines, or a higher doc_max_lines.'
+new_repo 'comment_lint: block'
+hidden_doc
+expect "without doc_scope every doc comment passes" "0|" "$(check "$REPO")"
+
+new_repo 'comment_lint: block' 'doc_scope: public'
+hidden_doc
+got="$(cd "$REPO" && bash "$CHECK" 2>&1 >/dev/null)"
+expect "doc_scope public: a doc comment on an internal class fails" "1" \
+  "$(grep -c '^A.cs:1: doc comment on "internal class A", outside doc_scope public' <<<"$got")"
+expect "doc_scope public: the output says what is not a fix" "$NOT_A_FIX$NOT_A_DOC_FIX" $'\n'"$(grep '^Not a fix' <<<"$got")"
+
+new_repo 'comment_lint: block' 'doc_max_lines: 1'
+printf '/// A.\n/// B.\npublic class A { }\n' >"$REPO/A.cs"
+git -C "$REPO" add -A
+expect "doc_max_lines: a longer doc comment fails with its count" "1" \
+  "$(cd "$REPO" && bash "$CHECK" 2>&1 | grep -c '^A.cs:1: doc comment on "public class A", 2 lines of text, over doc_max_lines 1')"
+
+doc_context_repo() {
+  new_repo 'comment_lint: block' 'doc_scope: public'
+  mkdir -p "$REPO/m" "$REPO/g" "$REPO/config" "$REPO/shared"
+  printf '{\n  "extends": [\n    "./config/base.json"\n  ]\n}\n' >"$REPO/tsconfig.json"
+  printf '{"extends": "../shared/js"}\n' >"$REPO/config/base.json"
+  printf '{"extends": "../tsconfig.json", "compilerOptions": {"checkJs": true}}\n' >"$REPO/shared/js.json"
+  printf "@{\n    FunctionsToExport = @('Set-It')\n}\n" >"$REPO/m/a.psd1"
+  printf '// Package g is.\npackage g\n' >"$REPO/g/doc.go"
+  git -C "$REPO" add -A
+  git -C "$REPO" commit -q -m context --no-verify
+  printf '/** @type {number} */\nlet a;\n' >"$REPO/a.js"
+  printf 'function Set-It {\n<#\n.SYNOPSIS\nSets it.\n#>\n}\n' >"$REPO/m/b.ps1"
+  printf '// Package g is.\npackage g\n' >"$REPO/g/a.go"
+}
+for mode in staged worktree; do
+  doc_context_repo
+  arguments=(--worktree)
+  if [[ "$mode" == staged ]]; then
+    git -C "$REPO" add -A
+    arguments=()
+  fi
+  got="$(cd "$REPO" && bash "$CHECK" ${arguments[@]+"${arguments[@]}"} 2>&1 | grep -v '^Not a fix')"
+  expect "$mode: unchanged type-checker, module and package files decide which doc comments pass" \
+    'g/a.go:1: doc comment on "package g", outside doc_scope public (doc.go already holds the package doc)' "${got%%: delete*}"
+done
 
 echo "comment-lint: $PASS passed, $FAIL failed"
 ((FAIL == 0))

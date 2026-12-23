@@ -18,6 +18,7 @@ split by single responsibility so consumers pick only the slices they need:
 ```yaml
 min_version: "2.0.5"
 assert_lefthook_installed: true
+glob_matcher: doublestar
 remotes:
   - git_url: https://github.com/melodic-software/standards
     ref: main
@@ -29,6 +30,23 @@ remotes:
       - components/lefthook/comment-lint.yaml
       - components/lefthook/guardrails.yaml
 ```
+
+## Setup on a fresh clone
+
+Where `package.json` has a `prepare` script, run `npm ci && npm run prepare`: `ignore-scripts=true` in `.npmrc` stops `npm ci` from installing the hooks. Everywhere else, run `lefthook install`. `repos-sync` from `melodic-software/dotfiles` runs `lefthook install` in the clones under the ghq root.
+
+## Missing tools
+
+Every job except `standards-gitleaks` follows [`lib/missing-tool.sh`](lib/missing-tool.sh). An agent session (`CLAUDECODE=1` or `AI_AGENT` set) fails with what to install. A person gets one notice and the job passes, because CI runs the same check. `git -c checks.skipmissing=<tool>[,<tool>] commit` skips the jobs of a tool that is missing.
+
+The secret scans are stricter:
+
+- `standards-gitleaks` fails for everyone without `gitleaks`, whatever `checks.skipmissing` says.
+- The guardrails content scan falls back to its own patterns without `gitleaks`, and an agent cannot skip it when `bash` is missing.
+
+## Shell files
+
+The shell jobs check `*.sh`, `*.bash`, and files with no extension whose first line is an `sh`, `bash` or `dash` shebang. [`lib/shell-files.sh`](lib/shell-files.sh) holds that rule. It matches the one of the ci-workflows `shellcheck` and `shfmt` actions, so change both together. The `-extensionless` jobs need `glob_matcher: doublestar` to reach a folder with a dot in its name.
 
 ## Extensibility and Overrides
 

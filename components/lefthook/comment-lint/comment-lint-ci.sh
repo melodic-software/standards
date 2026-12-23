@@ -81,6 +81,7 @@ scratch="$(mktemp -d)"
 tree="$scratch/head"
 cleanup() {
   status=$?
+  cd "$repo"
   git -C "$repo" worktree remove --force "$tree" 2>/dev/null || true
   rm -rf "${scratch:?}"
   git -C "$repo" worktree prune || true

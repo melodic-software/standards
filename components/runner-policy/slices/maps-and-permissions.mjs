@@ -1,9 +1,7 @@
 import { ConfigurationError, isMapping } from "../policy-input.mjs";
 import {
   EXACT_NAMED_SECRET_EXPRESSION,
-  effectivePermissions,
   finding,
-  hasStaticallyReadOnlyPermissions,
   roleSecretPrefix,
   SWITCHOVER_MAX_DAYS,
   secretRolesForMap,
@@ -12,16 +10,7 @@ import {
 
 const PERMISSION_ACCESS_RANK = { none: 0, read: 1, write: 2 };
 
-export function permissionCapability(workflow, job, inherited = "may-write") {
-  if (effectivePermissions(workflow, job) === undefined) {
-    return inherited;
-  }
-  return inherited === "read-only" || hasStaticallyReadOnlyPermissions(workflow, job)
-    ? "read-only"
-    : "may-write";
-}
-
-export function exactCanonicalMap(actual, expected, location) {
+function exactCanonicalMap(actual, expected, location) {
   if (!isMapping(actual)) {
     return `${location} must be an explicit mapping`;
   }
@@ -143,9 +132,6 @@ export function switchoverFindings(contracts, today, policyFile) {
 }
 
 function grantedPermissionAccess(permissions, scope) {
-  if (permissions === "write-all") {
-    return "write";
-  }
   if (permissions === "read-all") {
     return "read";
   }
@@ -156,8 +142,8 @@ function grantedPermissionAccess(permissions, scope) {
 // A called workflow can only narrow the caller's token; omitted permissions resolve to unreadable defaults and fail closed.
 // https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows
 export function minimumPermissionShortfall(permissions, minimum, location) {
-  if (permissions !== "read-all" && permissions !== "write-all" && !isMapping(permissions)) {
-    return `${location} must be an explicit mapping, read-all, or write-all to prove the reviewed minimum ${JSON.stringify(minimum)}`;
+  if (permissions !== "read-all" && !isMapping(permissions)) {
+    return `${location} must be an explicit mapping or read-all to prove the reviewed minimum ${JSON.stringify(minimum)}`;
   }
   for (const scope of Object.keys(minimum).sort((left, right) => left.localeCompare(right))) {
     const granted = grantedPermissionAccess(permissions, scope);
@@ -166,52 +152,6 @@ export function minimumPermissionShortfall(permissions, minimum, location) {
     }
   }
   return undefined;
-}
-
-export function privilegedControlPlane(description) {
-  return { reason: "privileged-control-plane", description, rule: "privileged-hosted-only" };
-}
-
-export function permissionHostedRequirement(
-  workflow,
-  job,
-  { requireExplicitReadOnly = false } = {},
-) {
-  const permissions = effectivePermissions(workflow, job);
-  if (permissions === "write-all") {
-    return privilegedControlPlane("write-all GITHUB_TOKEN permissions");
-  }
-  if (permissions === "read-all") {
-    return undefined;
-  }
-  if (!isMapping(permissions)) {
-    if (requireExplicitReadOnly) {
-      return privilegedControlPlane(
-        permissions === undefined
-          ? "omitted GITHUB_TOKEN permissions with repository/organization-defined defaults"
-          : "GITHUB_TOKEN permissions that are not explicitly read-only",
-      );
-    }
-    return undefined;
-  }
-  const writable = Object.entries(permissions)
-    .filter(([, access]) => access === "write")
-    .map(([scope]) => scope)
-    .sort((left, right) => left.localeCompare(right));
-  if (writable.length === 0) {
-    if (requireExplicitReadOnly && !hasStaticallyReadOnlyPermissions(workflow, job)) {
-      return privilegedControlPlane("GITHUB_TOKEN permissions that are not explicitly read-only");
-    }
-    return undefined;
-  }
-  if (writable.length === 1 && writable[0] === "packages") {
-    return {
-      reason: "publication",
-      description: "write GITHUB_TOKEN permissions (packages)",
-      rule: "privileged-hosted-only",
-    };
-  }
-  return privilegedControlPlane(`write GITHUB_TOKEN permissions (${writable.join(", ")})`);
 }
 
 function validateRoleScopedSecretMap(secrets, location, prefixes) {

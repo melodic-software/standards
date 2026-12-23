@@ -31,7 +31,7 @@ Each `updates` entry in `.github/dependabot.yml` must:
 - Declare a `groups` block covering version updates.
 - Keep `open-pull-requests-limit <= 5` (omitted uses GitHub's default of 5).
 
-Under [zizmor `unpinned-uses`](../zizmor/README.md), first-party actions float on `@main`, official-vendor actions float on the vendor's major tag, and third-party actions pin full 40-hex SHAs. Repos onboarded to `.github/workflows/actions.lock` ([workflow authoring standard](../../standards/engineering/github-actions-workflows.md)) receive native lockfile SHA bumps in Dependabot `github-actions` PRs; private repos granting a major-tagged credential action in `.github/runner-policy.json` ([runner-policy](../runner-policy/README.md)) may add it to `autoMerge.reviewOnly`.
+Under [zizmor `unpinned-uses`](../zizmor/README.md), first-party actions float on `@main`, official-vendor actions float on the vendor's major tag, and third-party actions pin full 40-hex SHAs. Repos onboarded to `.github/workflows/actions.lock` ([workflow authoring standard](../../standards/engineering/github-actions-workflows.md)) receive native lockfile SHA bumps in Dependabot `github-actions` PRs.
 
 ### Cooldown by change class
 
