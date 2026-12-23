@@ -129,6 +129,9 @@ function contextKeyFor(file) {
     const dir = path.posix.dirname(file);
     return dir === ".github" ? ".github-nonplatform-root" : dir;
   }
+  if (file.startsWith("config/")) {
+    return "config";
+  }
   if (file.startsWith("docs/conventions/")) {
     return "docs/conventions";
   }
