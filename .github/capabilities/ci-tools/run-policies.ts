@@ -225,10 +225,6 @@ function runGitHubActionsLane(): number {
   run("npm", ["run", "lint:workflow-callers"]);
   run("npm", ["run", "test:distributed-workflows"]);
   run("npm", ["run", "lint:distributed-workflows"]);
-  run("bash", [
-    "harness/shell/run-tests.sh",
-    "components/dependabot-automerge/dependabot-automerge.test.sh",
-  ]);
   run("npm", ["run", "test:github-actions-conventions"]);
   return runNamingLintSummary();
 }
