@@ -151,11 +151,10 @@ test("a longer cooldown than the floor passes", async () => {
 
 test("a missing dependabot config is flagged at the path that was read", async () => {
   const root = await repository({});
-  assert.deepEqual(rules(await auditRepository({ root })), [
-    ".github/dependabot.yml:dependabot-config-missing",
-  ]);
-  const custom = await auditRepository({ root, dependabotPath: "custom.yml" });
-  assert.deepEqual(rules(custom), ["custom.yml:dependabot-config-missing"]);
+  const missing = rules(await auditRepository({ root }));
+  assert.deepEqual(missing, [".github/dependabot.yml:dependabot-config-missing"]);
+  const custom = rules(await auditRepository({ root, dependabotPath: "custom.yml" }));
+  assert.deepEqual(custom, ["custom.yml:dependabot-config-missing"]);
 });
 
 test("a non-weekly schedule is flagged", async () => {
