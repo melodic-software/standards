@@ -155,6 +155,46 @@
       "message": "Internal file carries a `v2` or `phase-N` version qualifier.",
       "fixGuidance": "Replace the canonical file in place instead of appending version qualifiers per standards/review/code-quality.md#authoring-hygiene.",
       "sourceStandard": "standards/review/code-quality.md#authoring-hygiene"
+    },
+    {
+      "id": "org-var-vendor-leak",
+      "target": "content",
+      "pattern": "\\bvars\\.(?!(?:ANTHROPIC|OPENAI|GOOGLE)_PROVIDER_DISABLED\\b|CLAUDE_EVALS_DISABLED\\b)(?:CLAUDE|ANTHROPIC|OPENAI|GOOGLE|GEMINI|CODEX)_[A-Z0-9_]+",
+      "flags": "",
+      "pathGlobs": [
+        ".github/workflows/*.yml",
+        ".github/workflows/*.yaml",
+        ".github/actions/**/action.yml",
+        ".github/actions/**/action.yaml",
+        "scripts/**",
+        ".github/scripts/**",
+        "**/*.cs",
+        "**/*.bicep",
+        "**/*.tf"
+      ],
+      "message": "Vendor-prefixed Actions variable (`vars.<VENDOR>_*`) referenced outside canonical `*_PROVIDER_DISABLED` circuit breakers.",
+      "fixGuidance": "Use vendor-neutral canonical switches from components/configuration-switches/switches.json (`AUTOMATION_LANES_ENABLED`, `METERED_API_KEYS_ENABLED`, or `*_PROVIDER_DISABLED` circuit breakers) per standards/engineering/configuration-switch-naming.md.",
+      "sourceStandard": "standards/engineering/configuration-switch-naming.md"
+    },
+    {
+      "id": "legacy-switch-alias",
+      "target": "content",
+      "pattern": "\\bSCAN_SEAL_PUBLIC_KEY\\b",
+      "flags": "",
+      "pathGlobs": [
+        ".github/workflows/*.yml",
+        ".github/workflows/*.yaml",
+        ".github/actions/**/action.yml",
+        ".github/actions/**/action.yaml",
+        "scripts/**",
+        ".github/scripts/**",
+        "**/*.cs",
+        "**/*.bicep",
+        "**/*.tf"
+      ],
+      "message": "Legacy switch alias `SCAN_SEAL_PUBLIC_KEY` referenced.",
+      "fixGuidance": "Replace `SCAN_SEAL_PUBLIC_KEY` with the canonical `LANE_TRANSCRIPT_PUBLIC_KEY` variable per standards/engineering/configuration-switch-naming.md.",
+      "sourceStandard": "standards/engineering/configuration-switch-naming.md"
     }
   ]
 }

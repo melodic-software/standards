@@ -29,7 +29,9 @@
     "lint:hooks": "lefthook validate",
     "lint:concurrency-policy": "node components/concurrency-policy/concurrency-policy.mjs --root .",
     "lint:configuration-switches": "node components/configuration-switches/switches.mjs",
-    "lint:catalogs": "npm run lint:configuration-switches",
+    "lint:runner-roles": "node components/runner-roles/runner-roles.mjs",
+    "lint:runner-tiers": "node components/runner-tiers/runner-tiers.mjs",
+    "lint:catalogs": "npm run lint:configuration-switches && npm run lint:runner-roles && npm run lint:runner-tiers",
     "lint:contract-docs": "node components/pr-convention-policy/contract-docs.mjs check",
     "lint:dependabot-automerge-lockstep": "node components/dependabot-policy/automerge-lockstep.mjs",
     "lint:dependabot-policy": "node components/dependabot-policy/dependabot-policy.mjs --root .",
@@ -49,7 +51,7 @@
     "lint:workflow-callers": "node distribution/render-workflow-callers.mjs check",
     "test:ast-grep": "node --test components/ast-grep/ast-grep.test.mjs",
     "test:biome-complexity": "node --test components/lefthook/biome-complexity-staged.test.mjs",
-    "test:catalogs": "npm run test:ast-grep && npm run test:configuration-switches",
+    "test:catalogs": "npm run test:ast-grep && npm run test:configuration-switches && npm run test:runner-roles && npm run test:runner-tiers",
     "test:bidi-unicode": "node --test components/bidi-unicode/check-bidi-unicode.test.mjs",
     "test:concurrency-policy": "node --test components/concurrency-policy/concurrency-policy.test.mjs",
     "test:configuration-switches": "node --test components/configuration-switches/switches.test.mjs",
@@ -70,6 +72,8 @@
     "test:pr-preflight": "node --test components/pr-convention-policy/pr-preflight.test.mjs",
     "test:repo-contracts": "node --test harness/contracts/check-repo-contracts.test.mjs",
     "test:runner-policy": "node --test \"components/runner-policy/*.test.mjs\"",
+    "test:runner-roles": "node --test components/runner-roles/runner-roles.test.mjs",
+    "test:runner-tiers": "node --test components/runner-tiers/runner-tiers.test.mjs",
     "test:workflow-callers": "node --test distribution/render-workflow-callers.test.mjs"
   },
   "overrides": {

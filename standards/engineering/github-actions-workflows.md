@@ -65,6 +65,8 @@ These components own the enforceable rules for workflows; cite them rather than 
 | Concern | Owner |
 | --- | --- |
 | The runner role of every job (`check-runner-roles`) | [`ci-workflows` automation policy](https://github.com/melodic-software/ci-workflows/blob/main/docs/automation-policy.md#4-kill-switches-runners-and-secrets) |
+| Canonical runner role defaults and spillover eligibility (`runner-roles.json`) | [`components/runner-roles/README.md`](https://github.com/melodic-software/standards/blob/main/components/runner-roles/README.md) |
+| Deterministic multi-tier CI budget failover ladder (`runner-tiers.json`) | [`components/runner-tiers/README.md`](https://github.com/melodic-software/standards/blob/main/components/runner-tiers/README.md) |
 | Reusable workflow and shared action contracts, and `pin-provenance-drift` | [`components/runner-policy/README.md`](https://github.com/melodic-software/standards/blob/main/components/runner-policy/README.md) |
 | Workflow security audit (`unpinned-uses`, `dependabot-cooldown`, `actions.lock` and `parallel:` awareness) | [`components/zizmor/README.md`](https://github.com/melodic-software/standards/blob/main/components/zizmor/README.md) |
 | Workflow YAML formatting (`google/yamlfmt` via `check-yaml-format` / `.yamlfmt.yaml`) | [`components/yamlfmt/.yamlfmt.yaml`](https://github.com/melodic-software/standards/blob/main/components/yamlfmt/.yamlfmt.yaml) |
@@ -74,5 +76,5 @@ These components own the enforceable rules for workflows; cite them rather than 
 | Pull-request workflow concurrency blocks | [`components/concurrency-policy/README.md`](https://github.com/melodic-software/standards/blob/main/components/concurrency-policy/README.md) |
 | Inline `run:` script line budget (`checks.ratchets.maxInlineRunLines` / `max-inline-run-lines`) | [`components/policy-ratchets/README.md`](https://github.com/melodic-software/standards/blob/main/components/policy-ratchets/README.md) |
 | Workflow file size and instruction context budgets | [`components/context-budget/README.md`](https://github.com/melodic-software/standards/blob/main/components/context-budget/README.md) |
-| 12 literal-ban operational rules (switches, `sleep`, `actions/cache`, `gh label create`, raw `--force`, floating `*-latest`) | [`components/literal-ban-policy/README.md`](https://github.com/melodic-software/standards/blob/main/components/literal-ban-policy/README.md) |
+| 14 literal-ban operational rules (switches, vendor-leaked org vars, legacy aliases, `sleep`, `actions/cache`, `gh label create`, raw `--force`, floating `*-latest`) | [`components/literal-ban-policy/README.md`](https://github.com/melodic-software/standards/blob/main/components/literal-ban-policy/README.md) |
 | Dependency vulnerability scanning (`osv-scanner` via `pr-scan-dependencies.yml`) | [`standards/engineering/container-supply-chain.md`](https://github.com/melodic-software/standards/blob/main/standards/engineering/container-supply-chain.md) |
