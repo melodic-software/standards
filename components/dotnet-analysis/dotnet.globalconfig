@@ -7,6 +7,7 @@ dotnet_diagnostic.IDE0055.severity = none
 dotnet_sort_system_directives_first = true
 
 dotnet_diagnostic.IDE0079.severity = warning
+dotnet_diagnostic.IDE0100.severity = warning
 dotnet_diagnostic.S1075.severity = none
 dotnet_diagnostic.S3776.severity = warning
 

@@ -8,8 +8,8 @@ import { DEFAULT_POLICY_PATH, scanRepository, validatePolicy } from "./check-lit
 
 const POLICY = validatePolicy(JSON.parse(await readFile(DEFAULT_POLICY_PATH, "utf8")));
 
-test("canonical literal-ban policy declares all 14 rules with valid regexes", () => {
-  assert.equal(POLICY.rules.length, 14);
+test("canonical literal-ban policy declares all 15 rules with valid regexes", () => {
+  assert.equal(POLICY.rules.length, 15);
   for (const rule of POLICY.rules) {
     assert.ok(rule.fixGuidance.length > 0);
     assert.ok(rule.sourceStandard.length > 0);
@@ -27,12 +27,13 @@ async function scanFixture(t, files, policy = POLICY) {
   return (await scanRepository({ root, policy, useGit: false })).findings;
 }
 
-test("all 14 literal-ban rules trigger on matching violations with root-cause guidance", async (t) => {
+test("all 15 literal-ban rules trigger on matching violations with root-cause guidance", async (t) => {
   const findings = await scanFixture(t, {
     ".github/workflows/bad.yml": `name: Bad
 on: pull_request
 jobs:
   check:
+    if: \${{ vars.PR_REVIEW_DISABLED == 'false' }}
     runs-on: ubuntu-latest
     env:
       VENDOR_FLAG: \${{ vars.CLAUDE_LANES_ENABLED }}
@@ -253,5 +254,70 @@ jobs:
   assert.deepEqual(
     aliasFindings.map((item) => `${item.file}:${item.line}`).sort((a, b) => a.localeCompare(b)),
     [".github/workflows/scan.yml:8", "infra/Secrets.cs:1", "scripts/seal.sh:2"],
+  );
+});
+
+test("switch-inverted-polarity catches false comparisons on *_DISABLED and *_ENABLED while allowing affirmative forms and CLAUDE_EVALS_DISABLED baseline", async (t) => {
+  const findings = await scanFixture(t, {
+    ".github/workflows/switches.yml": `name: Switches
+on: workflow_dispatch
+jobs:
+  ok-enabled:
+    if: \${{ vars.AUTOMATION_LANES_ENABLED == 'true' && vars.AUTOMATION_LANES_REPO_ENABLED == 'true' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo ok
+  ok-disabled:
+    if: \${{ vars.PR_REVIEW_DISABLED != 'true' && vars.ANTHROPIC_PROVIDER_DISABLED == 'true' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo ok
+  ok-baseline:
+    if: \${{ vars.CLAUDE_EVALS_DISABLED == 'false' && vars.CLAUDE_EVALS_DISABLED != 'false' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo ok
+  bad-disabled-eq:
+    if: \${{ vars.PR_REVIEW_DISABLED == 'false' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo bad
+  bad-disabled-neq:
+    if: \${{ vars.SECURITY_REVIEW_DISABLED != 'false' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo bad
+  bad-enabled-eq:
+    if: \${{ vars.AUTOMATION_LANES_ENABLED == 'false' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo bad
+  bad-non-baseline-suffix:
+    if: \${{ vars.OTHER_CLAUDE_EVALS_DISABLED == 'false' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo bad
+`,
+    ".github/workflows/switches.yaml": `name: Switches YAML
+on: workflow_dispatch
+jobs:
+  bad-yaml:
+    if: \${{ vars.METERED_API_KEYS_ENABLED == 'false' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo bad
+`,
+  });
+
+  const polarityFindings = findings.filter((item) => item.rule === "switch-inverted-polarity");
+  assert.deepEqual(
+    polarityFindings.map((item) => `${item.file}:${item.line}`).sort((a, b) => a.localeCompare(b)),
+    [
+      ".github/workflows/switches.yaml:5",
+      ".github/workflows/switches.yml:20",
+      ".github/workflows/switches.yml:25",
+      ".github/workflows/switches.yml:30",
+      ".github/workflows/switches.yml:35",
+    ],
   );
 });
