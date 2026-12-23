@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-selected="${INPUT_REPOSITORIES:-${MERGE_REPOSITORIES:?}}"
+selected="${INPUT_REPOSITORIES:-${MERGE_REPOSITORIES-}}"
 merge=""
 report=""
 for repository in ${selected//,/ }; do
-  if [[ ${REPORT_ONLY:?} == false && " $MERGE_REPOSITORIES " == *" $repository "* ]]; then
+  if [[ ${REPORT_ONLY:?} == false && " ${MERGE_REPOSITORIES-} " == *" $repository "* ]]; then
     merge+="${merge:+,}$repository"
   else
     report+="${report:+,}$repository"

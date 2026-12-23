@@ -61,7 +61,7 @@ const fleetWorkflow = readRepoYaml(".github/workflows/pr-automerge-dependabot-fl
 
 const SANDBOX = "melodic-software/pr-pipeline-sandbox";
 
-async function selectRepositories({ input = "", reportOnly = false } = {}) {
+async function selectRepositories({ input = "", reportOnly = false, mergeList } = {}) {
   const directory = await mkdtemp(path.join(tmpdir(), "dependabot-fleet-"));
   try {
     const output = path.join(directory, "output");
@@ -73,7 +73,7 @@ async function selectRepositories({ input = "", reportOnly = false } = {}) {
         ...process.env,
         GITHUB_OUTPUT: output,
         INPUT_REPOSITORIES: input,
-        MERGE_REPOSITORIES: step.env.MERGE_REPOSITORIES,
+        MERGE_REPOSITORIES: mergeList ?? step.env.MERGE_REPOSITORIES,
         REPORT_ONLY: String(reportOnly),
       },
     });
@@ -103,6 +103,14 @@ test("a repository outside the list never merges for real", async () => {
   assert.deepEqual(await selectRepositories({ input: `${outside}, ${SANDBOX}` }), {
     merge: [SANDBOX],
     report: [outside],
+  });
+});
+
+test("an empty merge list stops every real merge without failing the run", async () => {
+  assert.deepEqual(await selectRepositories({ mergeList: "" }), { merge: [], report: [] });
+  assert.deepEqual(await selectRepositories({ mergeList: "", input: SANDBOX }), {
+    merge: [],
+    report: [SANDBOX],
   });
 });
 
