@@ -56,9 +56,9 @@ Per [component lifecycle](../../docs/component-lifecycle.md#admission-evidence):
 - **Alternatives and overlap**: hand-maintained callers drifted across 9
   variants. No other component owns
   `.github/workflows/pr-automerge-dependabot*.yml`.
-- **Operational fit**: all 14 targets already execute this exact reusable
+- **Operational fit**: every managing target already executes this exact reusable
   workflow on every pull request under the same permissions (`contents: write`,
-  `pull-requests: write`), with zero secrets forwarded and a 10-minute
+  `issues: read`, `pull-requests: write`), with zero secrets forwarded and a 10-minute
   callee timeout. Failure behavior: the reusable fails closed on unreadable
   metadata or policy and disarms any previously armed non-qualifying pull
   request.

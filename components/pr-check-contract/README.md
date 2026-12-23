@@ -11,7 +11,7 @@ Rendered from [`distribution/render-workflow-callers.mjs`](../../distribution/re
 | `pr-check-contract-caller` | `pr-check-contract.yml` | `.github/workflows/pr-check-contract.yml` |
 
 - `melodic-software/standards` carries the byte-exact copy at the same destination.
-- `melodic-software/ci-workflows` marks `pr-check-contract-caller` as `locally-owned` because it calls its local action via `./`.
+- `melodic-software/ci-workflows` marks `pr-check-contract-caller` as `locally-owned` because it calls its local action via `$/`.
 
 ## Configuration
 
