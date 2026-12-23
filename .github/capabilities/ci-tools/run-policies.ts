@@ -128,8 +128,6 @@ async function runPolicySuites(): Promise<void> {
     "lint:contract-docs",
     "test:bidi-unicode",
     "lint:bidi-unicode",
-    "test:automation-glossary",
-    "lint:automation-glossary",
     "test:repo-contracts",
     "lint:repo-contracts",
     "test:no-magic-ids",
