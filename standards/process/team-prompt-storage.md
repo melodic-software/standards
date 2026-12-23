@@ -25,7 +25,7 @@ Where a prompt is authored follows who it is for and how broadly it applies:
 | Reach | Location | Notes |
 |---|---|---|
 | Repo-specific | That repository's `docs/` or `runbooks/` | Default for prompts and procedures tied to one codebase or its workflows; readable by any person or agent harness without tool-specific wiring. |
-| Org-wide reusable | [`melodic-software/agent-prompts`](https://github.com/melodic-software/agent-prompts) (`prompts/`, `starters/`, `tasks/`) | Default for portable cross-repository operating prompts, starter templates, and saved task prompts; optional single-harness adapters stay separated under `adapters/` and `harnesses/`. |
+| Org-wide reusable | [`melodic-software/agent-prompts`](https://github.com/melodic-software/agent-prompts) (`prompts/`, `starters/`, `tasks/`) | Default for portable cross-repository operating prompts, starter templates, and saved task prompts; optional single-harness overlays stay separated under `tasks/<slug>/harnesses/`. |
 | Org-authoritative policy | `melodic-software/standards` (`standards/`) | Reasoning-only engineering, review, and process conventions referenced by repositories and agents, not a general prompt catalog. |
 | Marketplace plugin skills | `melodic-software/claude-code-plugins` | Opt-in packaging for consumers of the Claude Code plugin marketplace under its normal migration gate, not a default storage tier for org repositories or personal dotfiles. |
 
@@ -50,7 +50,7 @@ making org repositories depend on them:
 
 ## Related
 
-- [`melodic-software/agent-prompts`](https://github.com/melodic-software/agent-prompts): vendor-agnostic operating prompts, starters, saved task prompts, and optional harness adapters.
+- [`melodic-software/agent-prompts`](https://github.com/melodic-software/agent-prompts): vendor-agnostic operating prompts, starters, and saved task prompts with optional harness overlays.
 - [`../engineering/shareable-artifact-design.md`](../engineering/shareable-artifact-design.md): consumer tiers and explicit adoption for artifacts built to be shared.
 - [`../engineering/reference-dont-duplicate.md`](../engineering/reference-dont-duplicate.md): why this playbook cites upstream docs and fleet locations instead of restating them.
 - [`../engineering/deterministic-artifact-scaffolding.md`](../engineering/deterministic-artifact-scaffolding.md): harness scaffolds remain product behavior; no org-wide skeleton catalog here.
