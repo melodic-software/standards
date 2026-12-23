@@ -17,8 +17,8 @@ CI_REPOSITORY_VISIBILITY=public GITHUB_REPOSITORY=owner/repository \
 
 Pass `CI_REPOSITORY_VISIBILITY: ${{ github.event.repository.visibility }}` in CI so checked-in inventory cannot forge repository visibility; GitHub's `GITHUB_REPOSITORY` serves as the trusted owner-mismatch tripwire.
 
-- **Public hosted-only repos** may omit `.github/runner-policy.json` when `CI_REPOSITORY_VISIBILITY=public` (defaults to `{ visibility: "public", selfHostedCi: false, exceptions: {} }`).
-- **Non-public (`private` and `internal`) or explicit `--config` repos** fail closed if `.github/runner-policy.json` is absent. Enrolled non-public repos set `visibility: "private"` or `"internal"`, `selfHostedCi: true`, and declare exact `exceptions` / `localRoutingGrants` / `requiredReusableCallInputs`. Hosted-only repos set `selfHostedCi: false` and `exceptions: {}` (any unconsumed entry fails as `exception-inventory-drift`).
+- **A repo with nothing to declare** may omit `.github/runner-policy.json` when `CI_REPOSITORY_VISIBILITY` is set. A public repo then counts as `{ visibility: "public", selfHostedCi: false, exceptions: {} }`. A `private` or `internal` repo counts as `selfHostedCi: true` with no exception and no grant, the strictest case: every job runs on the fleet with read-only permissions. Without visibility evidence, or with an explicit `--config`, an absent file fails closed.
+- **Non-public (`private` and `internal`) repos that need an entry** keep the file. Enrolled non-public repos set `visibility: "private"` or `"internal"`, `selfHostedCi: true`, and declare exact `exceptions` / `localRoutingGrants` / `requiredReusableCallInputs`. Hosted-only repos set `selfHostedCi: false` and `exceptions: {}` (any unconsumed entry fails as `exception-inventory-drift`).
 - **macOS labels** are public-only (`private-macos-runner` on non-public `private` and `internal` repos regardless of exceptions).
 - **`ubuntu-latest`**, raw `self-hosted`, unreviewed managed labels, unknown literals, and unapproved expression/variable indirection are forbidden.
 
