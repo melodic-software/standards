@@ -637,7 +637,8 @@ for component in agent-orientation engineering-standards filing-guide review-ins
   actionlint editorconfig-checker gitleaks lefthook-base lefthook-powershell lefthook-python \
   lefthook-shellcheck markdownlint shellcheck typos pyright dependabot-policy pr-body-contract-rule \
   pr-check-contract-canary-caller pr-review-canary-caller silent-revert-canary-caller \
-  silent-revert-canary-fleet-caller silent-revert-canary-main-caller work-implement-caller; do
+  silent-revert-canary-fleet-caller silent-revert-canary-main-caller work-implement-caller \
+  comment-policy commit-convention; do
   assert_eq "no component named $component exists (retired)" '0' \
     "$(COMPONENT="$component" yq -r '[.components | keys[] | select(. == strenv(COMPONENT))] | length' \
       "$actual_manifest")"
