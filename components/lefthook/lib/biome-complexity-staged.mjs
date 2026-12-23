@@ -15,6 +15,8 @@ import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
+import { readRepoIncludes } from "./biome-includes.mjs";
+
 const JS_TS_RE = /\.(?:[cm]?[jt]s|[jt]sx)$/u;
 const COMPLEXITY_RULES = new Set([
   "lint/complexity/noExcessiveCognitiveComplexity",
@@ -40,7 +42,7 @@ function gitOutput(args, cwd) {
   return res.status === 0 ? res.stdout : null;
 }
 
-export function resolveComplexityConfig(rootDir) {
+function resolveComplexityConfig(rootDir) {
   const localSynced = path.join(rootDir, ".github", "standards", "biome", "biome-complexity.json");
   if (fs.existsSync(localSynced)) return localSynced;
 
@@ -60,7 +62,7 @@ export function resolveComplexityConfig(rootDir) {
   return fs.existsSync(cached) ? cached : "";
 }
 
-export function extractComplexityDiagnostics(jsonText) {
+function extractComplexityDiagnostics(jsonText) {
   const trimmed = String(jsonText || "").trim();
   if (!trimmed) {
     throw new Error("biome produced empty JSON output");
@@ -86,19 +88,6 @@ export function extractComplexityDiagnostics(jsonText) {
     .filter((item) => item.file !== "");
 }
 
-const JSONC_COMMENT_RE = /"(?:\\.|[^"\\])*"|\/\/[^\r\n]*|\/\*[\s\S]*?\*\//gu;
-const JSONC_TRAILING_COMMA_RE = /"(?:\\.|[^"\\])*"|,(\s*[}\]])/gu;
-
-export function parseJsonc(source) {
-  const withoutComments = source.replace(JSONC_COMMENT_RE, (match) =>
-    match.startsWith('"') ? match : "",
-  );
-  const cleaned = withoutComments.replace(JSONC_TRAILING_COMMA_RE, (match, closing) =>
-    closing ? closing : match,
-  );
-  return JSON.parse(cleaned);
-}
-
 function findRepoBiomeConfig(rootDir) {
   for (const name of ["biome.json", "biome.jsonc"]) {
     const candidate = path.join(rootDir, name);
@@ -107,24 +96,11 @@ function findRepoBiomeConfig(rootDir) {
   return "";
 }
 
-function readRepoIncludes(baseConfig) {
-  if (!baseConfig) return null;
-  try {
-    const parsed = parseJsonc(fs.readFileSync(baseConfig, "utf8"));
-    if (Array.isArray(parsed?.files?.includes)) {
-      return parsed.files.includes.filter((item) => typeof item === "string");
-    }
-  } catch {
-    return null;
-  }
-  return null;
-}
-
-export function buildLayeredConfig(rootDir, complexityPath) {
+function buildLayeredConfig(rootDir, complexityPath) {
   const baseConfig = findRepoBiomeConfig(rootDir);
   const extendsList = baseConfig ? [baseConfig, complexityPath] : [complexityPath];
   const repoIncludes = readRepoIncludes(baseConfig);
-  const includes = repoIncludes && repoIncludes.length > 0 ? [...repoIncludes] : ["**"];
+  const includes = repoIncludes.length > 0 ? repoIncludes : ["**"];
   for (const pattern of FORCE_IGNORES) {
     if (!includes.includes(pattern)) {
       includes.push(pattern);
@@ -351,7 +327,7 @@ function countBaseFindings({ rootDir, files, complexityPath, biomeCmd }) {
   }
 }
 
-export function evaluateComplexityRatchet({ headDiagnostics, baseCounts, rootDir }) {
+function evaluateComplexityRatchet({ headDiagnostics, baseCounts, rootDir }) {
   const headCounts = countByFile(headDiagnostics, rootDir);
   const regressions = [];
   for (const [relPath, headCount] of headCounts.entries()) {

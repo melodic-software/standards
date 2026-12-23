@@ -1,0 +1,140 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://standards.melodic.software/check-defaults/check-defaults.schema.json",
+  "title": "Check defaults",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["staticAnalysis", "runChecks"],
+  "properties": {
+    "staticAnalysis": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode"],
+      "properties": {
+        "mode": {
+          "enum": ["auto", "enforcing", "advisory"]
+        }
+      }
+    },
+    "runChecks": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "commentLint",
+        "typos",
+        "gitleaks",
+        "editorconfig",
+        "markdown",
+        "shellcheck",
+        "actionlint",
+        "execBit",
+        "machineSpecificPaths",
+        "eolRenormalize",
+        "commentHygiene",
+        "lycheeOffline",
+        "maxFileLines",
+        "policyRatchets",
+        "managedFilesGuard",
+        "zizmor",
+        "osvScanner",
+        "biome",
+        "biomeIncludePlugins",
+        "ruff",
+        "golangci",
+        "knip",
+        "vulture",
+        "astGrep",
+        "ty",
+        "hadolint",
+        "yamllint",
+        "tombi"
+      ],
+      "properties": {
+        "commentLint": {
+          "type": "boolean"
+        },
+        "typos": {
+          "type": "boolean"
+        },
+        "gitleaks": {
+          "type": "boolean"
+        },
+        "editorconfig": {
+          "type": "boolean"
+        },
+        "markdown": {
+          "type": "boolean"
+        },
+        "shellcheck": {
+          "type": "boolean"
+        },
+        "actionlint": {
+          "type": "boolean"
+        },
+        "execBit": {
+          "type": "boolean"
+        },
+        "machineSpecificPaths": {
+          "type": "boolean"
+        },
+        "eolRenormalize": {
+          "type": "boolean"
+        },
+        "commentHygiene": {
+          "type": "boolean"
+        },
+        "lycheeOffline": {
+          "type": "boolean"
+        },
+        "maxFileLines": {
+          "type": "boolean"
+        },
+        "policyRatchets": {
+          "type": "boolean"
+        },
+        "managedFilesGuard": {
+          "type": "boolean"
+        },
+        "zizmor": {
+          "type": "boolean"
+        },
+        "osvScanner": {
+          "type": "boolean"
+        },
+        "biome": {
+          "type": "boolean"
+        },
+        "biomeIncludePlugins": {
+          "type": "boolean"
+        },
+        "ruff": {
+          "type": "boolean"
+        },
+        "golangci": {
+          "type": "boolean"
+        },
+        "knip": {
+          "type": "boolean"
+        },
+        "vulture": {
+          "type": "boolean"
+        },
+        "astGrep": {
+          "type": "boolean"
+        },
+        "ty": {
+          "type": "boolean"
+        },
+        "hadolint": {
+          "type": "boolean"
+        },
+        "yamllint": {
+          "type": "boolean"
+        },
+        "tombi": {
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

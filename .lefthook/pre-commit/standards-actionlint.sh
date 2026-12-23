@@ -6,10 +6,10 @@ case "$src" in
   *) exit 0 ;;
 esac
 [ "$#" -gt 0 ] || exit 0
-command -v actionlint >/dev/null 2>&1 || {
-  echo 'standards-actionlint: actionlint is not on PATH. Install it: https://github.com/rhysd/actionlint#installation' >&2
-  exit 1
-}
+standards_root=${src%/.lefthook/pre-commit/*}
+# shellcheck source=../../components/lefthook/lib/missing-tool.sh
+. "$standards_root/components/lefthook/lib/missing-tool.sh" || exit 1
+checks_require_tool actionlint 'https://github.com/kjanat/actionlint/releases (rhysd/actionlint rejects syntax that our workflows use)'
 # https://github.com/rhysd/actionlint/issues/763
 if [ -f .github/actionlint.yaml ] || [ -f .github/actionlint.yml ]; then
   exec actionlint -oneline -shellcheck= -pyflakes= -- "$@"

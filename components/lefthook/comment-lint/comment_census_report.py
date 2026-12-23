@@ -73,7 +73,8 @@ def render(report: dict, top: int) -> str:
     out = []
     src = report["sources"]
     out.append(
-        f"layers: lines={src.get('lines') or 'n/a'} bytes={src.get('bytes') or 'n/a (pip install pygments)'} "
+        f"layers: comment_lines={src.get('comment_lines') or 'n/a'} "
+        f"lines={src.get('lines') or 'n/a'} bytes={src.get('bytes') or 'n/a (pip install pygments)'} "
         f"complexity={src.get('complexity') or 'n/a (install scc)'}"
     )
     for key, label in (("raw", "raw   "), ("deduped", "deduped")):

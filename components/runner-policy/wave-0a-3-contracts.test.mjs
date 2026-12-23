@@ -7,7 +7,7 @@ import { ConfigurationError } from "./policy-input.mjs";
 import { auditRepository } from "./runner-policy.mjs";
 import { BASE_POLICY, createTestHarness } from "./test-helpers.mjs";
 
-const { audit, consumerCarrying, repository } = createTestHarness(test);
+const { audit, consumer, repository } = createTestHarness(test);
 
 const MULTI_ROLE_STAGE_NAME = "multi-role-stage.yml";
 const MULTI_ROLE_STAGE_PATH = `melodic-software/ci-workflows/.github/workflows/${MULTI_ROLE_STAGE_NAME}`;
@@ -22,11 +22,8 @@ const MULTI_ROLE_STAGE_PERMS = {
 
 function makeMultiRoleContract() {
   return {
-    routing: "runner-input",
-    runnerInput: "agent-runner",
-    controlRunnerInput: "control-runner",
     roles: ["automations", "evals", "issue-lane", "reviews"],
-    allowedInputs: ["agent-runner", "control-runner", "stage", "role", "options-json"],
+    allowedInputs: ["stage", "role", "options-json"],
     allowedSecretsMode: "alternatives",
     allowedSecrets: [
       { AGENT_CREDENTIAL: `\${{ secrets.AGENT_CREDENTIAL }}` },
@@ -43,8 +40,6 @@ function makeMultiRoleContract() {
 
 async function auditMultiRoleCaller(spec) {
   const root = await repository({
-    visibility: "private",
-    selfHostedCi: true,
     policyOverrides: {
       approvedReusableWorkflowContracts: {
         [MULTI_ROLE_STAGE_PATH]: makeMultiRoleContract(),
@@ -52,10 +47,7 @@ async function auditMultiRoleCaller(spec) {
     },
     workflows: { "caller.yml": capabilityWorkflow(spec) },
   });
-  return audit(root, {
-    githubRepository: "melodic-software/standards",
-    repositoryVisibility: "private",
-  });
+  return audit(root);
 }
 
 const oauthSecrets = (prefix) => ({
@@ -63,12 +55,9 @@ const oauthSecrets = (prefix) => ({
   FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}`,
 });
 
-const multiMeteredSecrets = (prefix) => ({
+const meteredSecrets = (prefix) => ({
   CLAUDE_API_KEY: `\${{ secrets.${prefix}_CLAUDE_API_KEY }}`,
   ...oauthSecrets(prefix),
-  CUSTOM_AGENT_TOKEN: `\${{ secrets.CUSTOM_AGENT_TOKEN }}`,
-  GEMINI_API_KEY: `\${{ secrets.GEMINI_API_KEY }}`,
-  OPENAI_API_KEY: `\${{ secrets.OPENAI_API_KEY }}`,
 });
 
 function capabilityWorkflow({ name, permissions, inputs, secrets }) {
@@ -97,16 +86,7 @@ ${inputLines}${secretBlock}
 }
 
 async function auditLiveCaller(spec) {
-  const root = await consumerCarrying({
-    body: capabilityWorkflow(spec),
-    visibility: "private",
-    selfHostedCi: true,
-  });
-  return auditRepository({
-    root,
-    githubRepository: "melodic-software/standards",
-    repositoryVisibility: "private",
-  });
+  return auditRepository({ root: await consumer({ "caller.yml": capabilityWorkflow(spec) }) });
 }
 
 const SINGLE_ROLE_AI_CAPABILITIES = [
@@ -235,15 +215,11 @@ const SINGLE_ROLE_AI_CAPABILITIES = [
 
 test("all 10 AI capabilities admit role OAuth+fallback and AGENT_CREDENTIAL via alternatives, reject wrong roles, and enforce tightened permissions", async () => {
   for (const spec of SINGLE_ROLE_AI_CAPABILITIES) {
-    const baseInputs = {
-      "agent-runner": "melodic-codex-ubuntu-24.04-x64",
-      "control-runner": "melodic-ubuntu-24.04-x64",
-      ...spec.inputs,
-    };
+    const baseInputs = spec.inputs;
     for (const secrets of [
       { AGENT_CREDENTIAL: `\${{ secrets.AGENT_CREDENTIAL }}` },
       oauthSecrets(spec.prefix),
-      multiMeteredSecrets(spec.prefix),
+      meteredSecrets(spec.prefix),
     ]) {
       assert.deepEqual(
         await auditLiveCaller({
@@ -267,6 +243,14 @@ test("all 10 AI capabilities admit role OAuth+fallback and AGENT_CREDENTIAL via 
         },
         inputs: baseInputs,
         label: "missing fallback",
+      },
+      {
+        secrets: {
+          ...oauthSecrets(spec.prefix),
+          OPENAI_API_KEY: `\${{ secrets.OPENAI_API_KEY }}`,
+        },
+        inputs: baseInputs,
+        label: "key of another provider",
       },
       {
         secrets: oauthSecrets(spec.prefix),
@@ -316,8 +300,6 @@ test("all 10 AI capabilities admit role OAuth+fallback and AGENT_CREDENTIAL via 
         name: MULTI_ROLE_STAGE_NAME,
         permissions: MULTI_ROLE_STAGE_PERMS,
         inputs: {
-          "agent-runner": "melodic-codex-ubuntu-24.04-x64",
-          "control-runner": "melodic-ubuntu-24.04-x64",
           stage: "implement",
           role,
           "options-json": JSON.stringify({
@@ -342,8 +324,6 @@ test("all 10 AI capabilities admit role OAuth+fallback and AGENT_CREDENTIAL via 
         name: MULTI_ROLE_STAGE_NAME,
         permissions: MULTI_ROLE_STAGE_PERMS,
         inputs: {
-          "agent-runner": "melodic-codex-ubuntu-24.04-x64",
-          "control-runner": "melodic-ubuntu-24.04-x64",
           stage: "evals",
           role: "evals",
           "options-json": JSON.stringify({
@@ -363,7 +343,6 @@ test("all 10 AI capabilities admit role OAuth+fallback and AGENT_CREDENTIAL via 
       name: "verify-trigger.yml",
       permissions: { actions: "read", contents: "read", issues: "read" },
       inputs: {
-        runner: "melodic-ubuntu-24.04-x64",
         "allow-schedule": true,
         "options-json": JSON.stringify({
           "trusted-workflow-run-conclusions": "failure timed_out",
@@ -400,8 +379,6 @@ test("all 10 AI capabilities admit role OAuth+fallback and AGENT_CREDENTIAL via 
       name: MULTI_ROLE_STAGE_NAME,
       permissions: MULTI_ROLE_STAGE_PERMS,
       inputs: {
-        "agent-runner": "melodic-codex-ubuntu-24.04-x64",
-        "control-runner": "melodic-ubuntu-24.04-x64",
         stage: "review",
         ...badStageCase.inputs,
       },
@@ -417,8 +394,6 @@ test("all 10 AI capabilities admit role OAuth+fallback and AGENT_CREDENTIAL via 
     name: "run-agent-stage.yml",
     permissions: MULTI_ROLE_STAGE_PERMS,
     inputs: {
-      "agent-runner": "melodic-codex-ubuntu-24.04-x64",
-      "control-runner": "melodic-ubuntu-24.04-x64",
       stage: "implement",
       role: "automations",
     },
@@ -480,12 +455,10 @@ test("allowedSecretsMode alternatives stays permanent past 2027 while switchover
       /must not mix secrets from multiple roles/u.test(error.message),
   );
 
-  const policyRoot = await repository({ visibility: "public", selfHostedCi: false });
+  const policyRoot = await repository();
   assert.deepEqual(
     await auditRepository({
       root: policyRoot,
-      githubRepository: "melodic-software/standards",
-      repositoryVisibility: "public",
       today: "2027-01-01",
     }),
     [],
@@ -534,8 +507,6 @@ test("review-pull-request.yml callers can no longer pass the removed block-outsi
     secrets: oauthSecrets(review.prefix),
   };
   const inputs = {
-    "agent-runner": "melodic-codex-ubuntu-24.04-x64",
-    "control-runner": "melodic-ubuntu-24.04-x64",
     ...review.inputs,
     role: review.role,
   };

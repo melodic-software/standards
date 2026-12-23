@@ -23,7 +23,7 @@ export function requireCommand(name) {
   if (probe.error) die(`required command not found: ${name}`);
 }
 
-export function isDirectory(p) {
+function isDirectory(p) {
   try {
     return fs.statSync(p).isDirectory();
   } catch {

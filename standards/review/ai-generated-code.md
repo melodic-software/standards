@@ -35,7 +35,7 @@ Each figure carries its source and date; these decay, so re-verify against curre
 
 ## Hygiene
 
-- **Unstated changes under an ownership grant (Claude Fable 5.2)**: where a repository's agent instructions (`AGENTS.md`, `CLAUDE.md`, or a rules file) grant the agent ownership of the code base and the change was authored by Claude Fable 5.2, watch for unrequested edits (consolidations, new tests or docs) omitted from the closing summary; where enforced broadly across models, put the diff-vs-PR-body check in deterministic `pr-check-contract` rather than an AI review prompt. Source: [Prompting Claude Fable 5.2, Say who owns the code](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2#say-who-owns-the-code).
+- **Unstated changes under an ownership grant**: where a repository's agent instructions (`AGENTS.md`, `CLAUDE.md`, or a rules file) grant the agent ownership of the code base, watch for unrequested edits (consolidations, new tests or docs) omitted from the closing summary; where enforced broadly, put the diff-vs-PR-body check in deterministic `pr-check-contract` rather than an AI review prompt. Source: [Say who owns the code](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2#say-who-owns-the-code).
 - **Ephemeral-artifact cleanup**: agents leave session debris in the tree: temporary test directories, stray snippets, orphaned sandboxes. The naming tells (temp prefixes, process-id suffixes) and wrong placement are the signal. Delete by default before handoff; stage deliverables with a selective add, never a blanket one. Heuristic detection, human verdict.
 
 ## Sources

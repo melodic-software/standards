@@ -2,28 +2,13 @@
 
 Declarative organization policy (`policy.json`) and zero-dependency scanner promoting 12 recurring prose-only operational rules into deterministic checks with root-cause-fixing messages ([enforceability tiers](../../standards/engineering/enforceability-tiers.md)).
 
-## Enforced rules (`policy.json`)
-
-| Rule ID | Target | Standard |
-| --- | --- | --- |
-| `switch-numeric-boolean` | Workflows & scripts | [`configuration-switch-naming.md`](../../standards/engineering/configuration-switch-naming.md) |
-| `workflow-shell-sleep` | Workflows | [`engineering-philosophy.md`](../../standards/engineering/engineering-philosophy.md) |
-| `issue-form-agent-ready` | Issue forms | [`issue-tracker.md`](../../standards/process/issue-tracker.md) |
-| `issue-empty-sentinel` | Issue forms & prompts | [`issue-body-contract`](../issue-body-contract/README.md) |
-| `actions-lock-narrow` | Workflows & scripts | [`github-actions-workflows.md`](../../standards/engineering/github-actions-workflows.md) |
-| `actions-cache-downgrade` | Workflows & actions | [`github-actions-workflows.md`](../../standards/engineering/github-actions-workflows.md) |
-| `issue-title-bracket-prefix` | Workflows & scripts | [`issue-tracker.md`](../../standards/process/issue-tracker.md#issue-titles) |
-| `adhoc-gh-label-create` | Workflows & scripts | [`issue-tracker.md`](../../standards/process/issue-tracker.md) |
-| `single-value-eval-run-label` | Workflows | [`issue-tracker.md`](../../standards/process/issue-tracker.md) |
-| `raw-git-push-force` | Workflows & scripts | [`agent-safety.md`](../../standards/process/agent-safety.md) |
-| `floating-runner-latest` | Workflows | [`runner-policy`](../runner-policy/README.md) |
-| `internal-version-qualifier` | Workflow & script paths | [`code-quality.md`](../../standards/review/code-quality.md#authoring-hygiene) |
-
 ## Usage
 
 ```sh
 node components/literal-ban-policy/check-literal-bans.mjs --root .
 ```
+
+[`model-version.json`](model-version.json) holds one more rule in a policy of its own, for model names with a version. `npm run lint:literal-ban-policy` runs both. The rule is not in `policy.json`, because `melodic-software/claude-code-plugins` runs that file from `main` over all lines and still has such names. [`policy-ratchets`](../policy-ratchets/README.md) applies the same rule to the names that a change adds, in every repository that runs it.
 
 Place `literal-ban: allow <rule-id> <reason>` on or directly above a line to justify a narrow, rule-scoped exception.
 

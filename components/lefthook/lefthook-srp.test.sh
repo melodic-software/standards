@@ -10,7 +10,7 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 export GIT_CONFIG_GLOBAL="$work/gitconfig" GIT_CONFIG_NOSYSTEM=1
 
-for slice in security format format-grouped lint lint-grouped comment-lint guardrails; do
+for slice in security format format-grouped lint lint-grouped pipeline comment-lint guardrails default; do
   file="$root/components/lefthook/$slice.yaml"
   assert_file_exists "components/lefthook/$slice.yaml exists" "$file"
   assert_eq "components/lefthook/$slice.yaml declares no skip" \
@@ -20,9 +20,8 @@ for slice in security format format-grouped lint lint-grouped comment-lint guard
 
   repo="$work/validate-$slice"
   make_repo "$repo"
-  mkdir -p "$repo/.lefthook"
-  cp "$file" "$repo/.lefthook/$slice.yaml"
-  printf 'extends:\n  - .lefthook/%s.yaml\n' "$slice" >"$repo/lefthook.yml"
+  cp "$root"/components/lefthook/*.yaml "$repo/"
+  printf 'extends:\n  - %s.yaml\n' "$slice" >"$repo/lefthook.yml"
   (cd "$repo" && lefthook validate >/dev/null 2>&1)
   assert_exit "lefthook validate accepts components/lefthook/$slice.yaml" 0 "$?"
 done
@@ -67,6 +66,45 @@ assert_contains 'format-grouped.yaml declares standards-format group' \
 assert_contains 'lint-grouped.yaml declares standards-lint group' \
   "$(cat "$root/components/lefthook/lint-grouped.yaml")" 'name: standards-lint'
 
+slice_jobs() {
+  local slice="$1" group="${2:-}"
+  (cd "$work/validate-$slice" && lefthook dump --format json) | jq -r --arg group "$group" '
+    def tree: recurse(.group.jobs[]?);
+    del(.extends)[].jobs[] | if $group == "" then . else tree | select(.name == $group) end
+    | tree | select(.group | not) | "\(.name)\t\(tojson)"' | sort
+}
+
+slice_groups() {
+  (cd "$work/validate-$1" && lefthook dump --format json) | jq -r '
+    del(.extends)[].jobs[] | recurse(.group.jobs[]?) | select(.group) | del(.group.jobs) | "\(.name)\t\(tojson)"' | sort
+}
+
+differing_names() {
+  comm -3 <(printf '%s\n' "$1") <(printf '%s\n' "$2") | tr -s '\t' '\n' | grep '^standards-' | sort -u
+}
+
+check_same_jobs_as_pipeline() {
+  local slice="$1" group="$2" jobs
+  jobs="$(slice_jobs "$slice")"
+  assert_contains "$slice.yaml holds jobs" "$jobs" 'standards-'
+  assert_eq "$slice.yaml and the group $group of pipeline.yaml define each job the same way. Fix: give the jobs named here one body in both files. Not a fix: dropping a job from one file" \
+    '' "$(differing_names "$jobs" "$(slice_jobs pipeline "$group")")"
+}
+for slice in format format-grouped; do check_same_jobs_as_pipeline "$slice" standards-format; done
+for slice in lint lint-grouped; do check_same_jobs_as_pipeline "$slice" standards-lint; done
+grouped_settings="$(
+  printf '%s\t%s\n' standards-pipeline '{"name":"standards-pipeline","group":{"piped":true}}'
+  slice_groups format-grouped
+  slice_groups lint-grouped
+)"
+for slice in pipeline default; do
+  assert_eq "$slice.yaml keeps the group settings: standards-pipeline is only piped, and standards-format and standards-lint are set as in format-grouped.yaml and lint-grouped.yaml. Fix: in pipeline.yaml, remove the extra key from the group named here, or restore the missing one. Not a fix: an exclude or a glob on a group, which switches off every check in it" \
+    '' "$(differing_names "$(sort <<<"$grouped_settings")" "$(slice_groups "$slice")")"
+done
+five_slices="$(for slice in security format lint comment-lint guardrails; do slice_jobs "$slice"; done | sort)"
+assert_eq 'components/lefthook/default.yaml defines each job of the slices security, format, lint, comment-lint and guardrails once. Fix: list the slice that owns the job named here under extends in default.yaml, and name a new slice in this test too. Not a fix: dropping a job or a slice' \
+  '' "$(differing_names "$five_slices" "$(slice_jobs default)")"
+
 remote_repo="$work/remote"
 make_repo "$remote_repo"
 mkdir -p "$remote_repo/components/lefthook" "$remote_repo/components/biome" "$remote_repo/components/path-detection" "$remote_repo/.github"
@@ -75,10 +113,11 @@ cp -R "$root/components/max-file-lines" "$remote_repo/components/"
 cp -R "$root/components/lefthook/lib" "$root/components/lefthook/comment-lint" \
   "$root/components/lefthook/guardrails" \
   "$remote_repo/components/lefthook/"
-cp "$root"/components/lefthook/{security,format,format-grouped,lint,lint-grouped,comment-lint,guardrails}.yaml "$remote_repo/components/lefthook/"
+cp "$root"/components/lefthook/*.yaml "$remote_repo/components/lefthook/"
 cp "$root/components/path-detection/machine-path-patterns.sh" "$remote_repo/components/path-detection/"
 cp "$root/.gitleaks.toml" "$root/.editorconfig-checker.json" "$root/_typos.toml" \
-  "$root/.markdownlint-cli2.jsonc" "$root/.shellcheckrc" "$root/ruff.toml" "$root/biome.jsonc" "$remote_repo/"
+  "$root/.markdownlint-cli2.jsonc" "$root/.shellcheckrc" "$root/ruff.toml" "$root/biome.jsonc" \
+  "$root/package.json" "$remote_repo/"
 cp "$root/.github/actionlint.yaml" "$remote_repo/.github/"
 cp "$root"/components/biome/{biome,biome-complexity}.json "$remote_repo/components/biome/"
 git -C "$remote_repo" add -A
@@ -307,10 +346,12 @@ check_biome_gate() {
 }
 
 check_biome_gate 'the languages leave out javascript' \
-  '{ "languages": ["shell"], "staticAnalysis": { "mode": "enforcing" } }' skips
+  '{ "languages": ["shell"], "staticAnalysis": { "mode": "enforcing" } }' runs
 check_biome_gate 'static analysis is advisory' \
   '{ "languages": ["javascript"], "staticAnalysis": { "mode": "advisory" } }' skips
-check_biome_gate 'static analysis has no mode' '{ "languages": ["javascript"] }' skips
+check_biome_gate 'static analysis has no mode' '{ "languages": ["javascript"] }' runs
+check_biome_gate 'the shared Biome check is off' \
+  '{ "staticAnalysis": { "mode": "enforcing" }, "runChecks": { "biome": false } }' skips
 check_biome_gate 'Biome is turned off' \
   '{ "languages": ["javascript"], "staticAnalysis": { "mode": "enforcing", "tools": { "biome": { "enabled": false } } } }' skips
 check_biome_gate 'Biome is advisory' \
@@ -319,28 +360,6 @@ check_biome_gate 'Biome alone is enforcing' \
   '{ "languages": ["javascript"], "staticAnalysis": { "mode": "advisory", "tools": { "biome": { "mode": "enforcing" } } } }' runs
 check_biome_gate 'Biome is in auto mode' \
   '{ "languages": ["javascript"], "staticAnalysis": { "mode": "enforcing", "tools": { "biome": { "mode": "auto" } } } }' runs
-
-check_missing_hook_tools() {
-  local tools="$work/few-tools" cached_hooks job hook_out
-  cached_hooks="$(find "$enforcing_repo/.git/info/lefthook-remotes" -type d -path '*/.lefthook/pre-commit')"
-  mkdir -p "$tools"
-  printf '#!/bin/sh\nexec "%s" "$@"\n' "$(command -v tr)" >"$tools/tr"
-  chmod +x "$tools/tr"
-  for job in standards-lint-js standards-format-js; do
-    hook_out="$(cd "$enforcing_repo" && PATH="$tools" "$BASH" "$cached_hooks/$job.sh" gate.js 2>&1)"
-    assert_exit "$job skips when jq is missing" 0 "$?"
-    assert_contains "$job names jq as the missing tool" "$hook_out" "$job: jq is not on PATH"
-  done
-
-  printf '#!/bin/sh\nexec "%s" "$@"\n' "$(command -v jq)" >"$tools/jq"
-  printf '#!/bin/sh\nexec "%s" "$@"\n' "$(command -v grep)" >"$tools/grep"
-  printf '#!/bin/sh\nexit 0\n' >"$tools/biome"
-  chmod +x "$tools/jq" "$tools/grep" "$tools/biome"
-  hook_out="$(cd "$enforcing_repo" && PATH="$tools" "$BASH" "$cached_hooks/standards-lint-js.sh" gate.js 2>&1)"
-  assert_exit 'standards-lint-js skips only complexity when node is missing' 0 "$?"
-  assert_contains 'standards-lint-js names node as the missing tool' "$hook_out" 'standards-lint-js: node is not on PATH'
-}
-check_missing_hook_tools
 
 printf '{ "checks": \n' >"$enforcing_repo/automation.json"
 hook_out="$(cd "$enforcing_repo" && lefthook run pre-commit --job standards-lint-js 2>&1)"
@@ -485,6 +504,54 @@ else
   fail 'standards-lint-shell propagated exit 0 despite failing parallel batch'
 fi
 
+extensionless_repo="$work/extensionless"
+make_repo "$extensionless_repo"
+mkdir -p "$extensionless_repo/evals/fixtures.d"
+printf '#!/bin/sh\necho sh\n' | tee "$extensionless_repo/sh-tool" "$extensionless_repo/evals/fixtures.d/deep-tool" >"$extensionless_repo/template.tmpl"
+cp "$extensionless_repo/sh-tool" "$extensionless_repo/evals/run.sh"
+printf '#!/usr/bin/env bash\necho bash\n' >"$extensionless_repo/bash-tool"
+printf '#!/usr/bin/env python3\nprint(1)\n' >"$extensionless_repo/python-tool"
+ln -s sh-tool "$extensionless_repo/linked-tool"
+extensionless_tools="$work/extensionless-tools"
+mkdir -p "$extensionless_tools"
+for tool in shellcheck shfmt; do
+  cat >"$extensionless_tools/$tool" <<SH
+#!/bin/sh
+printf '%s\n' "\$@" >>"$work/$tool-extensionless.log"
+SH
+  chmod +x "$extensionless_tools/$tool"
+done
+
+check_extensionless_jobs() {
+  local format_slice="$1" lint_slice="$2" pair slice job tool log
+  cat >"$extensionless_repo/lefthook.yml" <<YAML
+min_version: "2.0.5"
+glob_matcher: doublestar
+remotes:
+  - git_url: $remote_repo
+    configs:
+      - components/lefthook/$format_slice.yaml
+      - components/lefthook/$lint_slice.yaml
+YAML
+  git -C "$extensionless_repo" add .
+  (cd "$extensionless_repo" && lefthook install >/dev/null 2>&1)
+  for pair in "$format_slice:format-shell:shfmt" "$lint_slice:lint-shell:shellcheck"; do
+    IFS=: read -r slice job tool <<<"$pair"
+    log="$work/$tool-extensionless.log"
+    rm -f "$log"
+    (cd "$extensionless_repo" && PATH="$extensionless_tools:$PATH" lefthook run pre-commit --job "standards-$job-extensionless" >/dev/null 2>&1)
+    assert_exit "$slice.yaml: standards-$job-extensionless succeeds" 0 "$?"
+    assert_eq "$slice.yaml: standards-$job-extensionless checks only the sh and bash scripts" \
+      $'bash-tool\nevals/fixtures.d/deep-tool\nsh-tool' "$(sed '1,/^--$/d' "$log")"
+    rm -f "$log"
+    (cd "$extensionless_repo" && PATH="$extensionless_tools:$PATH" lefthook run pre-commit --tag "$tool" --file evals/run.sh --file template.tmpl >/dev/null 2>&1)
+    assert_exit "$slice.yaml: the $tool jobs succeed without an extensionless file" 0 "$?"
+    assert_eq "$slice.yaml: the $tool jobs start once, for the .sh file" 'evals/run.sh' "$(sed '/^-/d; /^gcc$/d; /shellcheckrc$/d' "$log")"
+  done
+}
+check_extensionless_jobs format lint
+check_extensionless_jobs format-grouped lint-grouped
+
 grouped_repo="$work/grouped-piped"
 make_repo "$grouped_repo"
 cat >"$grouped_repo/lefthook.yml" <<YAML
@@ -511,6 +578,83 @@ rm -f "$work/gitleaks.log" "$work/editorconfig-checker.log"
 assert_exit 'lefthook run pre-commit succeeds with piped grouped remotes' 0 "$?"
 assert_file_exists 'grouped piped run executed gitleaks' "$work/gitleaks.log"
 assert_file_exists 'grouped piped run executed editorconfig-checker' "$work/editorconfig-checker.log"
+
+default_repo="$work/default"
+default_tools="$work/default-tools"
+make_repo "$default_repo"
+mkdir -p "$default_repo/repos" "$default_repo/captured" "$default_tools"
+cat >"$default_tools/shfmt" <<'SH'
+#!/usr/bin/env bash
+sleep 0.3
+sed -i.orig 's/\t/  /' "${@: -1}"
+rm "${@: -1}.orig"
+SH
+cat >"$default_tools/shellcheck" <<'SH'
+#!/usr/bin/env bash
+! grep $'\t' "${@: -1}"
+SH
+cat >"$default_tools/markdownlint-cli2" <<SH
+#!/usr/bin/env bash
+printf '%s\n' "\$@" >"$work/markdownlint.log"
+SH
+chmod +x "$default_tools"/*
+
+default_commit() {
+  local excluded="$1" log
+  cat >"$default_repo/lefthook.yml" <<YAML
+min_version: "2.0.5"
+glob_matcher: doublestar
+remotes:
+  - git_url: $remote_repo
+    configs:
+      - components/lefthook/default.yaml
+pre-commit:
+  parallel: true
+  exclude_tags: [$excluded]
+  exclude: ["captured/**"]
+  jobs:
+    - name: standards-pipeline
+      group:
+        jobs:
+          - name: standards-format
+            group:
+              jobs:
+                - name: standards-format-markdown
+                  exclude:
+                    - "repos/*.md"
+                - name: standards-format-js
+                  exclude:
+                    - "generated/**"
+YAML
+  rm -f "$work"/{markdownlint,typos,gitleaks}.log
+  printf 'line\n' | tee -a "$default_repo/notes.md" "$default_repo/captured/page.md" >>"$default_repo/repos/map.md"
+  printf '#!/usr/bin/env bash\nif true; then\n\techo %s\nfi\n' "$RANDOM" >"$default_repo/tabs.sh"
+  chmod +x "$default_repo/tabs.sh"
+  git -C "$default_repo" add .
+  (cd "$default_repo" && lefthook install >/dev/null 2>&1)
+  log="$(PATH="$default_tools:$shims:$PATH" git -C "$default_repo" commit -m 'test: commit a script' 2>&1)"
+  log="exit $?: $log"
+  assert_contains "default.yaml formats before it lints under parallel: true, excluding [$excluded]" "$log" 'exit 0: '
+  assert_eq "default.yaml commits the formatted script, excluding [$excluded]" \
+    '  echo' "$(git -C "$default_repo" show HEAD:tabs.sh | grep -o '^[[:space:]]*echo')"
+}
+
+default_commit ''
+js_exclude='.. | objects | select(.name? == "standards-format-js") | .exclude'
+assert_eq 'a nested exclude leaves the job once, with its own body' \
+  '["standards-format-markdown.sh",["repos/*.md"]]' \
+  "$(cd "$default_repo" && lefthook dump --format json | jq -c '[.. | objects | select(.name? == "standards-format-markdown") | .script, .exclude]')"
+assert_eq 'Lefthook keeps the shared exclude when lefthook.yml sets one for the same job, as the README says' \
+  "$(cd "$work/validate-pipeline" && lefthook dump --format json | jq -c "$js_exclude")" \
+  "$(cd "$default_repo" && lefthook dump --format json | jq -c "$js_exclude")"
+assert_contains 'the markdown job reads a file outside the nested exclude' "$(cat "$work/markdownlint.log")" 'notes.md'
+assert_not_contains 'the nested exclude skips a file' "$(cat "$work/markdownlint.log")" 'repos/map.md'
+assert_not_contains 'a hook-level exclude reaches the nested jobs' "$(cat "$work/markdownlint.log" "$work/typos.log")" 'captured/page.md'
+assert_file_exists 'the secret scan runs beside a hook-level exclude' "$work/gitleaks.log"
+assert_file_exists 'the pipeline lint group runs typos' "$work/typos.log"
+default_commit 'markdown, standards-typos'
+assert_file_absent 'exclude_tags skips a nested job by tag' "$work/markdownlint.log"
+assert_file_absent 'exclude_tags skips a nested job by name' "$work/typos.log"
 
 write_lines() {
   seq "$2" >"$1"
@@ -566,53 +710,176 @@ assert_contains 'standards-max-file-lines says it did not run without node' "$ca
 cap_output="$(cd "$cap_repo" && env CLAUDECODE=1 PATH="$no_node_path" "$no_node_path/bash" "$cap_script" old.txt 2>&1)"
 assert_exit 'standards-max-file-lines fails an agent commit without node' 1 "$?"
 
-biome_shims="$work/biome-shims"
-mkdir -p "$biome_shims"
-cat >"$biome_shims/biome" <<SH
-#!/usr/bin/env bash
-printf '%s\n' "\$@" >"$work/biome-format.log"
+layered_repo="$work/layered"
+layered_worktree="$layered_repo/.claude/worktrees/linked"
+make_repo "$layered_repo"
+cp "$enforcing_repo/lefthook.yml" "$layered_repo/"
+printf 'export async function load() {\n  return 1;\n}\n' >"$layered_repo/loader.ts"
+git -C "$layered_repo" add lefthook.yml loader.ts
+git -C "$layered_repo" commit -q -m seed
+git -C "$layered_repo" worktree add -q -b linked "$layered_worktree"
+printf '.claude/\n' >>"$layered_repo/.git/info/exclude"
+(cd "$layered_repo" && lefthook install >/dev/null 2>&1)
+assert_exit 'lefthook install fetches the slices for the layered repository' 0 "$?"
+
+run_biome_job() {
+  local dir="$1" job="$2"
+  shift 2
+  git -C "$dir" add -A
+  (cd "$dir" && lefthook run pre-commit --job "$job" "$@" 2>&1)
+}
+
+check_layered_biome_config() {
+  local label="$1" dir="$2" hook_out git_dir
+  local enforcing='{ "checks": { "staticAnalysis": { "mode": "enforcing" } } }'
+  local console_call='console.log("debug");'
+  printf '{ "root": true }\n' >"$layered_worktree/biome.json"
+  printf '%s\n' "$enforcing" >"$dir/automation.json"
+
+  printf '{ "files": { "includes": ["**", "!generated.js"] } }\n' >"$dir/biome.json"
+  printf '%s\n' "$console_call" >"$dir/generated.js"
+  hook_out="$(run_biome_job "$dir" standards-lint-js)"
+  assert_exit "$label: a repository Biome file keeps its own excludes" 0 "$?"
+  printf '%s\n' "$console_call" >"$dir/app.js"
+  hook_out="$(run_biome_job "$dir" standards-lint-js)"
+  assert_exit "$label: the org rules apply under a repository Biome file" 1 "$?"
+  assert_contains "$label: the org rule is named" "$hook_out" 'app.js:1:1 lint/suspicious/noConsole'
+  assert_not_contains "$label: the excluded file is not reported" "$hook_out" 'generated.js'
+
+  printf '{ "linter": { "rules": { "suspicious": { "noConsole": "off" } } } }\n' >"$dir/biome.json"
+  hook_out="$(run_biome_job "$dir" standards-lint-js)"
+  assert_exit "$label: the repository file overrides an org rule" 0 "$?"
+  printf 'import { load } from "./loader.ts";\n\nload();\n' >"$dir/floating.ts"
+  hook_out="$(run_biome_job "$dir" standards-lint-js)"
+  assert_exit "$label: the other org rules stay on" 1 "$?"
+  assert_contains "$label: a rule that follows imports works" "$hook_out" 'lint/nursery/noFloatingPromises'
+  git -C "$dir" rm -qf floating.ts
+
+  printf 'a {\n  colr: red;\n}\n' >"$dir/page.css"
+  hook_out="$(run_biome_job "$dir" standards-lint-js)"
+  assert_exit "$label: a css finding blocks" 1 "$?"
+  assert_contains "$label: the css rule is named" "$hook_out" 'lint/correctness/noUnknownProperty'
+  git -C "$dir" rm -qf page.css
+
+  printf "import { z } from 'z';\nimport { a } from 'a';\n\nconsole.log(a, z);\n" >"$dir/imports.js"
+  run_biome_job "$dir" standards-format-js >/dev/null
+  assert_exit "$label: standards-format-js succeeds with a repository Biome file" 0 "$?"
+  assert_eq "$label: standards-format-js sorts imports and uses the org quote style" \
+    $'import { a } from "a";\nimport { z } from "z";\n\nconsole.log(a, z);' "$(cat "$dir/imports.js")"
+
+  git_dir="$(git -C "$dir" rev-parse --absolute-git-dir)"
+  assert_eq "$label: no layered config is left behind" '' "$(find "$git_dir" -maxdepth 1 -name 'biome-hook.*')"
+}
+check_layered_biome_config 'main clone' "$layered_repo"
+check_layered_biome_config 'linked worktree' "$layered_worktree"
+
+check_declared_includes() {
+  local label="$1" config="$2" reported="$3" ignored="$4" hook_out
+  git -C "$layered_repo" reset -q --hard
+  printf '{ "checks": {} }\n' >"$layered_repo/automation.json"
+  mkdir -p "$layered_repo/src" "$layered_repo/other"
+  printf 'console.log("debug");\n' | tee "$layered_repo/src/a.js" >"$layered_repo/other/b.js"
+  printf '{ "files": { "includes": ["src/**"] } }\n' >"$layered_repo/shared.json"
+  printf '%s\n' "$config" >"$layered_repo/biome.jsonc"
+  hook_out="$(run_biome_job "$layered_repo" standards-lint-js)"
+  assert_exit "$label: standards-lint-js reports the finding" 1 "$?"
+  assert_contains "$label: $reported is checked" "$hook_out" "$reported:1:1 lint/suspicious/noConsole"
+  [[ -z "$ignored" ]] || assert_not_contains "$label: $ignored is left out" "$hook_out" "$ignored"
+}
+check_declared_includes 'an includes list in a comment' \
+  $'{\n  // "files": { "includes": ["src/**"] },\n  "root": true\n}' other/b.js ''
+check_declared_includes 'an includes list after a brace in a comment' \
+  '{ "files": { "maxSize": 100000 /* {x} */, "includes": ["**", "!other/**"] } }' src/a.js other/b.js
+check_declared_includes 'an includes list from an extended file' \
+  '{ "extends": ["./shared.json"] }' src/a.js other/b.js
+
+check_unenforced_biome_file() {
+  local hook_out
+  git -C "$layered_repo" reset -q --hard
+  printf '{}\n' >"$layered_repo/biome.json"
+  printf 'console.log("debug");\n' >"$layered_repo/app.js"
+
+  printf '{ "checks": { "runChecks": { "biome": false } } }\n' >"$layered_repo/automation.json"
+  hook_out="$(run_biome_job "$layered_repo" standards-lint-js)"
+  assert_exit 'standards-lint-js leaves the org rules out when the shared Biome check is off' 0 "$?"
+  printf 'debugger;\n' >>"$layered_repo/app.js"
+  hook_out="$(run_biome_job "$layered_repo" standards-lint-js)"
+  assert_exit 'standards-lint-js still applies the repository Biome file when the shared Biome check is off' 1 "$?"
+  assert_contains 'standards-lint-js names the rule of the repository Biome file' "$hook_out" 'lint/suspicious/noDebugger'
+
+  printf '{ "checks": { "staticAnalysis": { "tools": { "biome": { "mode": "advisory" } } } } }\n' >"$layered_repo/automation.json"
+  for job in standards-lint-js standards-format-js; do
+    hook_out="$(run_biome_job "$layered_repo" "$job")"
+    assert_exit "$job does not block an advisory repository that has a Biome file" 0 "$?"
+    assert_contains "$job says that it skips an advisory repository" "$hook_out" "$job: skipped"
+  done
+}
+check_unenforced_biome_file
+
+check_disabled_formatter() {
+  local unformatted='const x=1;'
+  git -C "$layered_repo" reset -q --hard
+  printf '{ "checks": {} }\n' >"$layered_repo/automation.json"
+  printf '{\n  // comment\n  "formatter": { "enabled": false, },\n}\n' >"$layered_repo/biome.jsonc"
+  printf '%s\n' "$unformatted" >"$layered_repo/spacing.js"
+  run_biome_job "$layered_repo" standards-format-js >/dev/null
+  assert_exit 'standards-format-js exits 0 when biome.jsonc turns the formatter off' 0 "$?"
+  assert_eq 'standards-format-js leaves the file alone when biome.jsonc turns the formatter off' \
+    "$unformatted" "$(cat "$layered_repo/spacing.js")"
+}
+check_disabled_formatter
+
+check_neighboring_worktrees() {
+  local bare_worktree="$layered_repo/.claude/worktrees/bare" hook_out
+  git -C "$layered_repo" reset -q --hard
+  git -C "$layered_repo" worktree add -q -b bare "$bare_worktree"
+  printf '{ "root": true }\n' | tee "$layered_repo/biome.json" >"$layered_worktree/biome.json"
+  printf '{ "checks": {} }\n' >"$bare_worktree/automation.json"
+  printf 'const answer = 42;\n\nconsole.log(answer);\n' >"$bare_worktree/app.js"
+  hook_out="$(run_biome_job "$bare_worktree" standards-lint-js)"
+  assert_exit 'standards-lint-js checks a worktree whose neighbors have a Biome file' 1 "$?"
+  assert_contains 'standards-lint-js reports the finding of that worktree' "$hook_out" 'app.js:3:1 lint/suspicious/noConsole'
+  printf 'export const answer=42;\n' >"$bare_worktree/app.js"
+  run_biome_job "$bare_worktree" standards-lint-js >/dev/null
+  assert_exit 'standards-lint-js passes a clean worktree whose neighbors have a Biome file' 0 "$?"
+  run_biome_job "$bare_worktree" standards-format-js >/dev/null
+  assert_exit 'standards-format-js succeeds in that worktree' 0 "$?"
+  assert_eq 'standards-format-js formats the file of that worktree' 'export const answer = 42;' "$(cat "$bare_worktree/app.js")"
+  rm "$layered_repo/biome.json"
+}
+check_neighboring_worktrees
+
+check_biome_config_error() {
+  local installed="$1" pinned="$2" advice="$3" job hook_out
+  git -C "$layered_repo" reset -q --hard
+  mkdir -p "$layered_repo/node_modules/.bin"
+  cat >"$layered_repo/node_modules/.bin/biome" <<SH
+#!/bin/sh
+if [ "\$1" = --version ]; then
+  echo 'Version: $installed'
+  exit 0
+fi
+echo '  × Biome exited because the configuration resulted in errors. Please fix them.' >&2
+exit 1
 SH
-chmod +x "$biome_shims/biome"
-
-fmt_disabled_repo="$work/fmt-disabled"
-make_repo "$fmt_disabled_repo"
-cat >"$fmt_disabled_repo/lefthook.yml" <<YAML
-min_version: "2.0.5"
-remotes:
-  - git_url: $remote_repo
-    configs:
-      - components/lefthook/format.yaml
-YAML
-cat >"$fmt_disabled_repo/biome.jsonc" <<'JSONC'
-{
-  // Comment and trailing comma matching dotfiles/standards JSONC configs
-  "formatter": {
-    "enabled": false,
-  },
+  chmod +x "$layered_repo/node_modules/.bin/biome"
+  printf 'node_modules/\n' >"$layered_repo/.gitignore"
+  printf '{ "checks": {} }\n' >"$layered_repo/automation.json"
+  [[ -z "$pinned" ]] ||
+    printf '{ "devDependencies": { "@biomejs/biome": "%s" } }\n' "$pinned" >"$layered_repo/package.json"
+  for job in standards-lint-js standards-format-js; do
+    hook_out="$(run_biome_job "$layered_repo" "$job")"
+    assert_exit "$job fails when Biome $installed rejects its configuration" 1 "$?"
+    assert_contains "$job names the installed Biome $installed" "$hook_out" "Biome $installed"
+    assert_contains "$job says how to fix it when package.json pins '$pinned'" "$hook_out" "$advice"
+    assert_contains "$job says what is not a fix when package.json pins '$pinned'" "$hook_out" 'Not a fix:'
+  done
+  rm -r "$layered_repo/node_modules"
 }
-JSONC
-printf 'const x=1;\n' >"$fmt_disabled_repo/app.js"
-git -C "$fmt_disabled_repo" add biome.jsonc app.js
-(cd "$fmt_disabled_repo" && lefthook install >/dev/null 2>&1)
-rm -f "$work/biome-format.log"
-hook_out="$(cd "$fmt_disabled_repo" && PATH="$biome_shims:$PATH" lefthook run pre-commit --job standards-format-js 2>&1)"
-assert_exit 'standards-format-js exits 0 when JSONC biome.jsonc sets formatter.enabled false' 0 "$?"
-assert_contains 'standards-format-js says that formatter.enabled false skipped it' "$hook_out" 'biome.jsonc turns the Biome formatter off'
-assert_file_absent 'standards-format-js skips biome invocation when formatter.enabled is false' "$work/biome-format.log"
-
-cat >"$fmt_disabled_repo/biome.jsonc" <<'JSONC'
-{
-  // Comment + trailing comma, formatter left enabled (default)
-  "root": true,
-  "files": {
-    "includes": ["**", "!**/packages.lock.json",],
-  },
-}
-JSONC
-git -C "$fmt_disabled_repo" add biome.jsonc app.js
-rm -f "$work/biome-format.log"
-(cd "$fmt_disabled_repo" && PATH="$biome_shims:$PATH" lefthook run pre-commit --job standards-format-js >/dev/null 2>&1)
-assert_exit 'standards-format-js exits 0 when JSONC biome.jsonc leaves formatter enabled' 0 "$?"
-assert_file_exists 'standards-format-js invokes biome when formatter is enabled in JSONC' "$work/biome-format.log"
+organization_biome="$(jq -r '.devDependencies["@biomejs/biome"]' "$root/package.json")"
+check_biome_config_error 2.5.13 "$organization_biome" "package.json pins $organization_biome. Run: npm ci"
+check_biome_config_error 2.5.13 '' "Fix: install Biome $organization_biome"
+check_biome_config_error 2.5.13 2.5.13 "Fix: pin @biomejs/biome $organization_biome in package.json"
+check_biome_config_error "$organization_biome" "$organization_biome" 'Fix: correct the configuration file'
 
 [[ $FAILED -eq 0 ]] || exit 1

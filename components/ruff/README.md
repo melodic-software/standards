@@ -15,10 +15,28 @@ declare that floor in the root
 then selects the minimum supported version. Without that declaration, Ruff's
 documented fallback applies instead of repository policy.
 
-Managed consumers do not edit `ruff.toml`. A nested Python project may use
+Managed consumers do not edit the synced file. A nested Python project may use
 Ruff's native `extend` plus `extend-select` and
-`extend-per-file-ignores` for additive policy. A repository requiring a
-different root policy
+`extend-per-file-ignores` for additive policy. A repository that needs root
+settings of its own receives the shared file as `.ruff-standards.toml` (a
+`dest-overrides` entry in the
+[sync manifest](../../distribution/sync-manifest.yml)) and extends it from its
+own `ruff.toml`:
+
+```toml
+extend = ".ruff-standards.toml"
+target-version = "py313"
+
+[lint]
+extend-select = ["PT"]
+```
+
+That `ruff.toml` holds only `target-version`, more rules in `extend-select`, and
+excludes. The shared file must sit at the repository root: Ruff resolves a
+`per-file-ignores` pattern against the folder of the file that declares it, so
+from a subfolder `**/tests/**` does not match the repository's tests.
+
+A repository requiring a different root policy
 [opts out](../../distribution/ESCAPE-HATCHES.md#opting-a-repository-out-of-a-managed-component)
 and owns the whole component locally.
 
@@ -30,12 +48,12 @@ distributed.
 but does not select the two rules, so a plain `ruff check` ignores them. The
 shared static-analysis check in `ci-workflows` and the
 `standards-lint-python` hook select them; the hook reads whole staged files, so
-it also reports older findings. The `ruff` component also delivers
-[`ruff-complexity.toml`](ruff-complexity.toml), a preset that extends
-the synced root `ruff.toml` and selects both rules, to
-`.github/standards/ruff/ruff-complexity.toml`. Fix a `C901` finding by moving a
-cohesive step into its own function or returning early; fix `PLR0913` by grouping
-arguments that travel together into a typed dataclass or parameter object per
+it also reports older findings. The check looks for
+[`ruff-complexity.toml`](ruff-complexity.toml), a preset that selects both rules,
+in its own checkout of this repository, so the preset is not synced. Fix a `C901`
+finding by moving a cohesive step into its own function or returning early; fix
+`PLR0913` by grouping arguments that travel together into a typed dataclass or
+parameter object per
 [`standards/review/code-quality.md`](../../standards/review/code-quality.md#parameter-and-model-shape).
 Raising a limit or adding `# noqa` is not a fix.
 

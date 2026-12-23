@@ -573,15 +573,40 @@ assert_eq 'source Dependabot covers the runner-policy dependency root exactly on
       "$root/.github/dependabot.yml"
   )"
 
-assert_eq 'psscriptanalyzer materializes its settings and isolated staged runner' '3' \
-  "$(yq -r '.components.psscriptanalyzer.files | length' "$actual_manifest")"
-for mapping in \
-  'PSScriptAnalyzerSettings.psd1=PSScriptAnalyzerSettings.psd1' \
-  'components/psscriptanalyzer/psscriptanalyzer-staged.ps1=.lefthook/psscriptanalyzer-staged.ps1' \
-  'components/psscriptanalyzer/psscriptanalyzer-target.ps1=.lefthook/psscriptanalyzer-target.ps1'; do
-  assert_eq "psscriptanalyzer mapping is exact: ${mapping%%=*}" "${mapping#*=}" \
-    "$(SOURCE_PATH="${mapping%%=*}" yq -r '.components.psscriptanalyzer.files[strenv(SOURCE_PATH)]' "$actual_manifest")"
+assert_eq 'psscriptanalyzer materializes only its settings' \
+  '{"PSScriptAnalyzerSettings.psd1":"PSScriptAnalyzerSettings.psd1"}' \
+  "$(yq -o=json -I=0 '.components.psscriptanalyzer.files' "$actual_manifest")"
+assert_eq 'psscriptanalyzer-staged materializes the isolated staged runner' \
+  '{"components/psscriptanalyzer/psscriptanalyzer-staged.ps1":".lefthook/psscriptanalyzer-staged.ps1","components/psscriptanalyzer/psscriptanalyzer-target.ps1":".lefthook/psscriptanalyzer-target.ps1"}' \
+  "$(yq -o=json -I=0 '.components.psscriptanalyzer-staged.files' "$actual_manifest")"
+assert_eq 'the staged runner goes only to repositories whose check command calls it' \
+  '["melodic-software/claude-code-proxy","melodic-software/dotfiles","melodic-software/provisioning"]' \
+  "$(managing_targets psscriptanalyzer-staged)"
+assert_eq 'the TypeScript base goes only to repositories with a tsconfig of their own' \
+  '["melodic-software/agent-prompts","melodic-software/automation-console","melodic-software/ci-workflows","melodic-software/games"]' \
+  "$(managing_targets tsconfig)"
+assert_eq 'the trusted accounts go only to the repository that tests against a copy' \
+  '["melodic-software/claude-code-plugins"]' "$(managing_targets trusted-actors)"
+assert_eq 'the check defaults go only to the repository that resolves the check options' \
+  '["melodic-software/ci-workflows"]' "$(managing_targets check-defaults)"
+
+for target in azure-iac claude-code-account-rotation github-iac; do
+  assert_contains "the sync deletes the unread NuGet config in $target" \
+    "$("$engine" retired-paths --source-root "$root" --target "melodic-software/$target")" \
+    'eng/dotnet-analysis/nuget.config'
 done
+dependabot_targets="$(managing_targets dependabot-automerge-caller | yq -p json '.[]')"
+assert_contains 'a public repository gets the synced Dependabot caller' \
+  "$dependabot_targets" 'melodic-software/ci-runner'
+for target in $dependabot_targets; do
+  assert_contains "the sync deletes the old Dependabot caller name in $target" \
+    "$("$engine" retired-paths --source-root "$root" --target "$target")" \
+    '.github/workflows/pr-automerge-dependabot-hosted.yml'
+done
+
+assert_contains 'the sync deletes the issue-body contract copy that no plugin ships' \
+  "$("$engine" retired-paths --source-root "$root" --target melodic-software/claude-code-plugins)" \
+  'docs/contracts/issue-body/contract.json'
 
 assert_eq 'Ruff materializes at its root-canonical discovery path' \
   'ruff.toml' \
@@ -605,9 +630,23 @@ assert_eq 'dotfiles enrolls the managed Go analyzer policy exactly once' '1' \
 assert_eq 'Go analysis covers exactly the ci-runner and dotfiles targets' \
   '["melodic-software/ci-runner","melodic-software/dotfiles"]' "$(managing_targets go-analysis)"
 
+assert_contains 'the sync deletes the Go complexity preset copy in ci-runner' \
+  "$("$engine" retired-paths --source-root "$root" --target melodic-software/ci-runner)" \
+  '.github/standards/go-analysis/golangci-complexity.yml'
+dotfiles_retired="$("$engine" retired-paths --source-root "$root" --target melodic-software/dotfiles)"
+for preset in go-analysis/golangci-complexity.yml ruff/ruff-complexity.toml; do
+  assert_contains "the sync deletes the complexity preset copy in dotfiles: $preset" \
+    "$dotfiles_retired" ".github/standards/$preset"
+done
+assert_eq 'the Biome base goes only to repositories with a Biome config of their own' \
+  '["melodic-software/automation-console","melodic-software/azure-iac","melodic-software/claude-code-plugins","melodic-software/dotfiles","melodic-software/games"]' \
+  "$(managing_targets biome)"
+
 for component in agent-orientation engineering-standards filing-guide review-instructions \
   actionlint editorconfig-checker gitleaks lefthook-base lefthook-powershell lefthook-python \
-  lefthook-shellcheck markdownlint shellcheck typos pyright dependabot-policy pr-body-contract-rule; do
+  lefthook-shellcheck markdownlint shellcheck typos pyright dependabot-policy pr-body-contract-rule \
+  pr-check-contract-canary-caller pr-review-canary-caller silent-revert-canary-caller \
+  silent-revert-canary-fleet-caller silent-revert-canary-main-caller work-implement-caller; do
   assert_eq "no component named $component exists (retired)" '0' \
     "$(COMPONENT="$component" yq -r '[.components | keys[] | select(. == strenv(COMPONENT))] | length' \
       "$actual_manifest")"

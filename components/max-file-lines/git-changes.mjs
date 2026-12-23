@@ -68,7 +68,7 @@ export function readFileAt(root, ref, file) {
   return gitOrNull(root, ["show", `${ref}:./${file}`])?.toString("utf8") ?? null;
 }
 
-export function parseRawDiff(stdout) {
+function parseRawDiff(stdout) {
   const tokens = stdout.split("\0");
   const changes = [];
   let index = 0;

@@ -19,19 +19,39 @@ on:
         description: Run the Go contract lane.
         type: boolean
         default: true
+      run-shell:
+        description: Lint every shell script.
+        type: boolean
+        default: true
 
 permissions: {}
 
 jobs:
+  check-shell:
+    name: Check Shell
+    if: ${{ inputs.run-shell }}
+    permissions:
+      contents: read
+    runs-on: ${{ vars.RUNNER_ROLE_BUILD || 'ubuntu-24.04' }}
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Lint shell
+        uses: melodic-software/ci-workflows/.github/actions/shellcheck@main
+        with:
+          options-json: '{"rcfile":".shellcheckrc","exclude":"components/shellcheck/fixtures/bad"}'
+
   check-toolchains:
     name: Check Toolchains
     if: ${{ inputs.run-lefthook || inputs.run-python || inputs.run-dotnet || inputs.run-go }}
     permissions:
       contents: read
-    runs-on: ubuntu-24.04-arm
+    runs-on: ${{ vars.RUNNER_ROLE_BUILD || 'ubuntu-24.04' }}
     timeout-minutes: 20
     env:
-      RUFF_VERSION: 0.15.22
       DOTNET_INSTALL_DIR: ~/.dotnet
       DOTNET_VERSION: 11.0.101
       GO_VERSION: 1.27.5
@@ -64,17 +84,24 @@ jobs:
             with:
               go-version: ${{ env.GO_VERSION }}
               cache: false
+          - name: Check out the ci-workflows Ruff action
+            if: ${{ !cancelled() && inputs.run-python }}
+            uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+            with:
+              repository: melodic-software/ci-workflows
+              ref: main
+              path: .work/ci-workflows
+              sparse-checkout: .github/actions/ruff
+              sparse-checkout-cone-mode: false
+              persist-credentials: false
       - parallel:
           - name: Run Lefthook contract lane
             if: ${{ !cancelled() && inputs.run-lefthook }}
             run: node .github/capabilities/ci-tools/run-policies.ts lefthook
-          - name: Lint and format-check Python
-            if: ${{ !cancelled() && inputs.run-python }}
-            uses: melodic-software/ci-workflows/.github/actions/ruff@main
-            with:
-              config: ruff.toml
           - name: Run Python contract lane
             if: ${{ !cancelled() && inputs.run-python }}
+            env:
+              CI_WORKFLOWS_DIR: ${{ github.workspace }}/.work/ci-workflows
             run: node .github/capabilities/ci-tools/run-policies.ts python
           - name: Run .NET contract tests
             if: ${{ !cancelled() && inputs.run-dotnet }}

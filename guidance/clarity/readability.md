@@ -8,7 +8,7 @@
 
 ## Build and review
 
-- Keep only the comments that are needed, apply that rule across the whole codebase, and have linting enforce it. Read "no comments" by meaning, not as a literal zero: keep comments that generate public API documentation, even under the strictest setting.
+- Keep only the comments that are needed, apply that rule across the whole codebase, and have linting enforce it. Read "no comments" by meaning, not as a literal zero: keep comments that generate public API documentation, even under the strictest setting. The [doc-comment rule](../../components/comment-policy/README.md#doc-comments) says which ones those are.
 
 ## Build and operate
 

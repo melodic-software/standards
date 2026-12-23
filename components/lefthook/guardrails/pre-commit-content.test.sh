@@ -41,13 +41,21 @@ check() {
   printf '%s|%s' "$rc" "$err"
 }
 
+check_without_gitleaks() {
+  local repo="$1" err rc
+  shift
+  err="$(cd "$repo" && PATH="$NO_GL" "$BASH" "$CHECK" "$@" 2>&1 >/dev/null)"
+  rc=$?
+  printf '%s|%s' "$rc" "$err"
+}
+
 rc_of() {
   local got
   got="$(check "$@")"
   printf '%s' "${got%%|*}"
 }
 
-HINT='guardrails: remove the secrets or machine-specific paths above from the change (use a placeholder, an environment variable or a portable path), then commit again.'
+HINT='guardrails: remove the secrets or machine-specific paths above from the change (use a placeholder, an environment variable or a portable path), then commit again. Not a fix: an allow marker, moving a secret to an exempt folder, or skipping the hook.'
 
 new_repo
 printf 'line one\nline two\nclean addition\n' >"$REPO/notes.md"
@@ -340,7 +348,7 @@ expect "files judged together keep each file's findings" "$want
 $HINT" "$(check "$REPO")"
 
 new_repo
-for n in 1 2 3 4; do printf 'p%s %s\n' "$n" "$FAKE_LINUX"; done >"$REPO/x.md"
+for line in 1 2 3 4; do printf 'p%s %s\n' "$line" "$FAKE_LINUX"; done >"$REPO/x.md"
 printf 'ci %shome%srunner%swork\nsee %s\n' "$SL" "$SL" "$SL" "$FAKE_LINUX" >"$REPO/y.md"
 git -C "$REPO" add -A
 expect "files judged in one batch each keep their first three path lines and their own exemptions" \
@@ -694,16 +702,200 @@ fb_par_rc=$?
 expect "gitleaks and fallback paths report identical findings across secret and machine-path rules" \
   "$fb_par_rc|$fb_par_err" "$gl_par"
 
-OVER='is over 1048576 bytes, so the content scan did not read it; check it for secrets and machine-specific paths yourself.'
+OVER='is over 1048576 bytes in its added lines, so the content scan did not read it; check it for secrets and machine-specific paths yourself.'
+big_lines() { head -c 1200000 /dev/zero | tr '\0' 'a' | fold -w 99; }
 big_file() { {
   printf 'token=%s\n' "$FAKE_GHP"
-  head -c 1048577 /dev/zero | tr '\0' 'a'
+  big_lines
 } >"$1"; }
 new_repo
 big_file "$REPO/big.log"
 git -C "$REPO" add big.log
-expect "a staged file over the cap passes unread and says so" "0|guardrails: big.log $OVER" "$(check "$REPO")"
-expect "--worktree: a file over the cap passes unread and says so" "0|guardrails: big.log $OVER" "$(check "$REPO" --worktree)"
+expect "a staged file that adds more than the cap passes unread and says so" "0|guardrails: big.log $OVER" "$(check "$REPO")"
+expect "--worktree: a file that adds more than the cap passes unread and says so" "0|guardrails: big.log $OVER" "$(check "$REPO" --worktree)"
+
+new_repo
+big_file "$REPO/big.log"
+printf 'MZ\0token=%s\n' "$FAKE_GHP" >"$REPO/big.bin"
+big_lines >>"$REPO/big.bin"
+git -C "$REPO" add big.log big.bin
+git -C "$REPO" commit -q -m big --no-verify
+printf 'clean addition\n' >>"$REPO/big.log"
+git -C "$REPO" add big.log
+expect "a clean line added to a file over the cap passes without a notice" "0|" "$(check "$REPO")"
+expect "without gitleaks: a clean line added to a file over the cap passes without a notice" "0|" "$(check_without_gitleaks "$REPO")"
+last="$(($(wc -l <"$REPO/big.log") + 1))"
+printf 'token=%s see %s\n' "$FAKE_GHP" "$FAKE_LINUX" >>"$REPO/big.log"
+want="1|big.log:$last: machine-specific path (Linux user path detected)
+big.log:$last: secret or credential pattern: GitHub PAT
+$HINT"
+expect "--worktree: a token and a home path added to a file over the cap block, naming only that line" "$want" "$(check "$REPO" --worktree)"
+git -C "$REPO" add big.log
+expect "a token and a home path added to a file over the cap block, naming only that line" "$want" "$(check "$REPO")"
+expect "without gitleaks: a token and a home path added to a file over the cap block, naming only that line" "$want" "$(check_without_gitleaks "$REPO")"
+git -C "$REPO" reset -q --hard
+printf 'x' >>"$REPO/big.bin"
+git -C "$REPO" add big.bin
+want="0|guardrails: big.bin is over 1048576 bytes and not text, so the content scan did not read it; check it for secrets and machine-specific paths yourself."
+expect "a changed binary file over the cap passes unread and says so" "$want" "$(check "$REPO")"
+expect "without gitleaks: a changed binary file over the cap passes unread and says so" "$want" "$(check_without_gitleaks "$REPO")"
+expect "--worktree: a changed binary file over the cap passes unread and says so" "$want" "$(check "$REPO" --worktree)"
+
+new_repo
+big_lines >"$REPO/a\"b.log"
+git -C "$REPO" add -A
+git -C "$REPO" commit -q -m big --no-verify
+printf 'token=%s\n' "$FAKE_GHP" >>"$REPO/a\"b.log"
+git -C "$REPO" add -A
+want="0|guardrails: a\"b.log is over 1048576 bytes and has a quote, a backslash or a control character in its name, so the content scan did not read it; check it for secrets and machine-specific paths yourself."
+expect "without gitleaks: a file over the cap with a quote in its name passes unread and says so" "$want" "$(check_without_gitleaks "$REPO")"
+expect "--worktree: a file over the cap with a quote in its name passes unread and says so" "$want" "$(check "$REPO" --worktree)"
+
+new_repo
+big_lines >"$REPO/big.log"
+git -C "$REPO" add big.log
+git -C "$REPO" commit -q -m big --no-verify
+git -C "$REPO" switch -q -c side
+printf 'side %s\n' "$FAKE_LINUX" >>"$REPO/big.log"
+git -C "$REPO" commit -q -am side --no-verify
+git -C "$REPO" switch -q main
+printf 'main\n' >>"$REPO/notes.md"
+git -C "$REPO" commit -q -am main --no-verify
+git -C "$REPO" merge -q --no-commit --no-ff side >/dev/null 2>&1
+printf 'token=%s\n' "$FAKE_GHP" >>"$REPO/big.log"
+git -C "$REPO" add big.log
+want="1|big.log:$(wc -l <"$REPO/big.log" | tr -d ' '): secret or credential pattern: GitHub PAT
+$HINT"
+expect "a merge that adds a token to a file over the cap blocks, naming only that line" "$want" "$(check "$REPO")"
+expect "without gitleaks: a merge that adds a token to a file over the cap blocks, naming only that line" "$want" "$(check_without_gitleaks "$REPO")"
+
+new_repo
+big_lines >"$REPO/big.log"
+git -C "$REPO" add big.log
+git -C "$REPO" commit -q -m big --no-verify
+{
+  printf 'token=%s\n' "$FAKE_GHP"
+  big_lines | tr a b
+} >"$REPO/big.log"
+git -C "$REPO" add big.log
+expect "a file over the cap that is rewritten by more than the cap passes unread and says so" "0|guardrails: big.log $OVER" "$(check "$REPO")"
+
+HELD_FILE='[a file whose name contains a secret; rename it]'
+HELD_FOLDER='[a folder whose name contains a secret; rename it]'
+name_finding() { printf '%s: secret or credential pattern in the path: %s' "$1" "${2:-GitHub PAT}"; }
+new_repo
+mkdir "$REPO/docs"
+printf 'clean\n' >"$REPO/docs/x-$FAKE_GHP.md"
+expect "--worktree: a token in an untracked file's name blocks" "1|$(name_finding "docs/$HELD_FILE")
+$HINT" "$(check "$REPO" --worktree)"
+mkdir "$REPO/docs/$FAKE_GHP"
+printf 'clean\n' >"$REPO/docs/$FAKE_GHP/notes.md"
+git -C "$REPO" add "docs/$FAKE_GHP"
+expect "a token in a folder name blocks without printing the token" "1|$(name_finding "docs/$HELD_FOLDER/notes.md")
+$HINT" "$(check "$REPO")"
+git -C "$REPO" rm -rqf "docs/$FAKE_GHP"
+git -C "$REPO" add docs
+want="1|$(name_finding "docs/$HELD_FILE")
+$HINT"
+expect "a token only in a new file's name blocks without printing the token" "$want" "$(check "$REPO")"
+expect "without gitleaks: a token only in a new file's name blocks" "$want" "$(check_without_gitleaks "$REPO")"
+git -C "$REPO" commit -q -m named --no-verify
+printf 'more\n' >>"$REPO/docs/x-$FAKE_GHP.md"
+git -C "$REPO" add docs
+expect "a change to a file whose committed name holds a token passes" "0|" "$(check "$REPO")"
+git -C "$REPO" mv "docs/x-$FAKE_GHP.md" docs/x.md
+expect "renaming the file to a clean name clears the finding" "0|" "$(check "$REPO")"
+git -C "$REPO" commit -q -m renamed --no-verify
+git -C "$REPO" mv docs/x.md "docs/y-$FAKE_GHP.md"
+expect "a rename to a name that holds a token blocks" "1|$(name_finding "docs/$HELD_FILE")
+$HINT" "$(check "$REPO")"
+
+new_repo
+{
+  printf 'see %s\n' "$FAKE_LINUX"
+  big_lines
+} >"$REPO/over-$FAKE_GHP.log"
+mkdir "$REPO/in-$FAKE_GHP"
+printf 'see %s\n' "$FAKE_LINUX" | tee "$REPO/x-$FAKE_GHP.md" >"$REPO/in-$FAKE_GHP/a.md"
+git -C "$REPO" add -A
+got="$(check "$REPO")"
+expect "a content finding in a file whose name holds a token withholds the name" yes \
+  "$(grep -qxF "$HELD_FILE:1: machine-specific path (Linux user path detected)" <<<"$got" && echo yes)"
+expect "a content finding under a folder whose name holds a token withholds the folder" yes \
+  "$(grep -qF "$HELD_FOLDER/a.md:1: machine-specific path (Linux user path detected)" <<<"$got" && echo yes)"
+expect "the notice for an unread file whose name holds a token withholds the name" yes \
+  "$(grep -qF "guardrails: $HELD_FILE $OVER" <<<"$got" && echo yes)"
+expect "no line of a report prints a token from a file name" "" "$(grep -F "$FAKE_GHP" <<<"$got")"
+
+digits=123456789012
+jwt="$(printf '{"alg":"RS256","typ":"JWT"}' | base64 | tr -d '=\n')"
+for c in \
+  "Slack Bot Token|xoxb-$digits-$digits-Fake" \
+  "Slack User/App Token|xoxp-$digits-$digits-$digits-Fake" \
+  "GitHub App Token|ghs_$jwt.eyJpc3MiOiJmYWtlIn0.Fake" \
+  "GitLab PAT|glpat-$(printf 'A%.0s' {1..20})Fake.01.fake" \
+  "Stripe Key|sk_live_$(printf 'A%.0s' {1..99})Fake"; do
+  new_repo
+  mkdir "$REPO/logs"
+  printf 'clean\n' >"$REPO/logs/x-${c#*|}.txt"
+  git -C "$REPO" add logs
+  expect "no part of a token in a file name is printed: ${c%%|*}" "1|$(name_finding "logs/$HELD_FILE" "${c%%|*}")
+$HINT" "$(check "$REPO")"
+done
+
+mkdir "$WORK/trace"
+printf '#!/bin/sh\nprintf "grep\\n" >>"$GREP_LOG"\nexec %q "$@"\n' "$(command -v grep)" >"$WORK/trace/grep"
+chmod +x "$WORK/trace/grep"
+greps=()
+for w in 2 20; do
+  new_repo
+  for ((i = 1; i <= w; i++)); do printf 'clean\n' >"$REPO/$i-$FAKE_GHP.md"; done
+  git -C "$REPO" add -A
+  : >"$WORK/greps"
+  got="$(GREP_LOG="$WORK/greps" PATH="$WORK/trace:$PATH" check "$REPO")"
+  expect "each of $w files whose names hold a token is reported" "$w" "$(grep -cxF "$(name_finding "$HELD_FILE")" <<<"${got#1|}")"
+  greps+=("$(wc -l <"$WORK/greps" | tr -d ' ')")
+done
+expect "the scan of file names starts as many greps for 20 secret names as for 2" "${greps[0]}" "${greps[1]}"
+
+new_repo
+ln -s notes.md "$REPO/link-$FAKE_GHP"
+git -C "$REPO" add -A
+expect "a token in a symbolic link's name blocks" "1|$(name_finding "$HELD_FILE")
+$HINT" "$(check "$REPO")"
+
+new_repo
+git -C "$REPO" switch -q -c side
+printf 'clean\n' >"$REPO/x-$FAKE_GHP.md"
+git -C "$REPO" add -A
+git -C "$REPO" commit -q -m side --no-verify
+git -C "$REPO" switch -q main
+git -C "$REPO" merge -q --no-commit --no-ff side >/dev/null 2>&1
+expect "a merge: a file name the merged branch already holds passes" "0|" "$(check "$REPO")"
+printf 'clean\n' >"$REPO/z-$FAKE_GHP.md"
+git -C "$REPO" add -A
+expect "a merge: a file name the merge adds blocks" "1|$(name_finding "$HELD_FILE")
+$HINT" "$(check "$REPO")"
+
+new_repo
+exempt_files=(.claude/hooks/a.sh .env.example node_modules/b.js tests/fixtures/c.txt)
+want="1|"
+for f in "${exempt_files[@]}"; do
+  mkdir -p "$(dirname "$REPO/$f")"
+  printf 'token=%s\n' "$FAKE_GHP" >"$REPO/$f"
+  want+="$f:1: secret or credential pattern: GitHub PAT"$'\n'
+done
+want+="$HINT"
+printf 'clean\n' >"$REPO/tests/fixtures/x-$FAKE_GHP.txt"
+git -C "$REPO" add -Af
+expect "the built-in exemptions cover file contents and names" "0|" "$(check "$REPO")"
+expect "without gitleaks: the built-in exemptions cover file contents and names" "0|" "$(check_without_gitleaks "$REPO")"
+expect "GUARDRAILS_BUILTIN_EXEMPTIONS=on keeps the built-in exemptions" "0|" "$(GUARDRAILS_BUILTIN_EXEMPTIONS=on check "$REPO")"
+git -C "$REPO" rm -q --cached "tests/fixtures/x-$FAKE_GHP.txt"
+expect "GUARDRAILS_BUILTIN_EXEMPTIONS=off scans the exempt files" "$want" "$(GUARDRAILS_BUILTIN_EXEMPTIONS=off check "$REPO")"
+expect "without gitleaks: GUARDRAILS_BUILTIN_EXEMPTIONS=off scans the exempt files" "$want" "$(GUARDRAILS_BUILTIN_EXEMPTIONS=off check_without_gitleaks "$REPO")"
+expect "an unknown GUARDRAILS_BUILTIN_EXEMPTIONS value scans the exempt files" "$want" "$(GUARDRAILS_BUILTIN_EXEMPTIONS=OFF check "$REPO")"
+expect "an empty GUARDRAILS_BUILTIN_EXEMPTIONS value scans the exempt files" "$want" "$(GUARDRAILS_BUILTIN_EXEMPTIONS='' check "$REPO")"
 
 echo "pre-commit-content: $PASS passed, $FAIL failed"
 ((FAIL == 0))

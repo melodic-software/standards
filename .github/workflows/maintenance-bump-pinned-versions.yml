@@ -24,7 +24,7 @@ jobs:
   bump:
     name: Bump
     if: ${{ github.ref == 'refs/heads/main' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ vars.RUNNER_ROLE_HOSTED_BUILD || 'ubuntu-24.04' }}
     timeout-minutes: 30
     cache-mode: none
     environment:
@@ -33,8 +33,6 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-    env:
-      OUT: .work/version-bump
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -46,11 +44,11 @@ jobs:
         uses: melodic-software/ci-workflows/.github/actions/bump-versions@main
         with:
           command: prepare
-          options-json: ${{ format('{{"policy":".github/version-bump/policy.yaml","out":{0},"only":{1},"dry-run":{2}}}', toJSON(env.OUT), toJSON(inputs.tools), toJSON(inputs.dry-run)) }}
+          options-json: ${{ format('{{"only":{0},"dry-run":{1}}}', toJSON(inputs.tools), toJSON(inputs.dry-run)) }}
       - name: Mint the standards-sync App token
         id: app-token
-        if: ${{ !inputs.dry-run && steps.prepare.outputs.prepared-count != '' && steps.prepare.outputs.prepared-count != '0' }}
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        if: ${{ steps.prepare.outputs.prepared-count > 0 }}
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ secrets.STANDARDS_SYNC_APP_CLIENT_ID }}
           private-key: ${{ secrets.STANDARDS_SYNC_APP_PRIVATE_KEY }}
@@ -59,23 +57,10 @@ jobs:
           permission-contents: write
           permission-pull-requests: write
           permission-workflows: write
-      - name: Commit, open the pull requests and arm auto-merge
-        if: ${{ !inputs.dry-run && steps.prepare.outputs.prepared-count != '' && steps.prepare.outputs.prepared-count != '0' }}
+      - name: Publish the bumps and report the run
+        if: ${{ !cancelled() }}
         uses: melodic-software/ci-workflows/.github/actions/bump-versions@main
         with:
-          command: publish
+          command: finish
           token: ${{ steps.app-token.outputs.token }}
-          options-json: ${{ format('{{"out":{0},"app-slug":{1}}}', toJSON(env.OUT), toJSON(steps.app-token.outputs.app-slug)) }}
-      - name: Write the job summary
-        if: ${{ !cancelled() && hashFiles('.work/version-bump/results.json') != '' }}
-        uses: melodic-software/ci-workflows/.github/actions/bump-versions@main
-        with:
-          command: summary
-          options-json: ${{ format('{{"out":{0}}}', toJSON(env.OUT)) }}
-      - name: Upload the measurement
-        if: ${{ !cancelled() && hashFiles('.work/version-bump/results.json') != '' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: version-bump-results
-          path: .work/version-bump/results.json
-          retention-days: 30
+          options-json: ${{ format('{{"app-slug":{0}}}', toJSON(steps.app-token.outputs.app-slug)) }}

@@ -8,6 +8,8 @@ subject check at commit-msg.
 
 - **Secret:** delete it, read it from the environment or a secret store, and
   rotate it if it was ever pushed or shared.
+- **Secret in a path:** rename the file or folder. The scan judges the paths of
+  new and renamed files, and its report withholds the name that holds the secret.
 - **Text that only looks like a secret:** use a placeholder the pattern does not
   match. Nothing exempts one line: `gitleaks:allow` and `.gitleaksignore` work
   only in the [other scan](../../gitleaks/README.md#two-layers).
@@ -15,6 +17,17 @@ subject check at commit-msg.
   file that must hold such paths can be listed, as `<path><TAB><reason>`, in the
   repository's `docs/conventions/guardrails-content-exempt.tsv`. The scan reads
   that list from the default branch, and it never exempts a secret.
+
+## What the scan leaves out
+
+- **Built-in exemptions:** `builtin_exempt` and `secret_exempt` in
+  [`content-scan.sh`](content-scan.sh) list the paths, such as `tests/fixtures/`
+  and `*.env.example`, whose findings are dropped. Set
+  `GUARDRAILS_BUILTIN_EXEMPTIONS=off` to scan them too, as a scan of an agent's
+  patch must. Any value except `on` turns them off; without the variable they
+  apply. The repository's own list of machine-specific paths applies either way.
+- **Large files:** the scan reads a file over 1 MiB only when it is text and its
+  added lines are at most 1 MiB. It names each file that it did not read.
 
 ## Changing a secret pattern
 

@@ -9,10 +9,11 @@ never on `login`: a login can be renamed or re-registered, a user id cannot.
 `trusted-actors.schema.json` is the structural contract.
 
 Lanes read the list from this repository's `main` (a standards checkout, or the
-token broker); it is not synced. The lanes never read a repository's own copy, so
-no repository can add an account to the list for its own lanes. A copy under
-`.github/standards/trusted-actors/` that an earlier sync left in a repository is
-no longer updated. How the lanes use the list is in the
+token broker). The sync delivers it only to a test fixture in
+`claude-code-plugins`, which no lane reads. The lanes never read a repository's
+own copy, so no repository can add an account to the list for its own lanes. A
+copy under `.github/standards/trusted-actors/` that an earlier sync left in a
+repository is no longer updated. How the lanes use the list is in the
 [pr-pipeline convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/pr-pipeline/README.md).
 
 ## Changing the list

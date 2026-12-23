@@ -1,17 +1,15 @@
-# PR unblock callers
+# PR unblock caller
 
-Sync-managed thin caller workflows (`.github/workflows/on-pull-request-unblock.yml`) rendered from `renderPrUnblock` in [`distribution/render-workflow-callers.mjs`](../../distribution/render-workflow-callers.mjs) (verified in CI by `npm run lint:workflow-callers`) and distributed via `distribution/sync-manifest.yml` to the repositories enrolled in automated pull-request unblocking.
+Sync-managed thin caller workflow (`.github/workflows/on-pull-request-unblock.yml`) rendered from `renderPrUnblock` in [`distribution/render-workflow-callers.mjs`](../../distribution/render-workflow-callers.mjs) (verified in CI by `npm run lint:workflow-callers`) and distributed via `distribution/sync-manifest.yml` to the repositories enrolled in automated pull-request unblocking.
 
 ## Ownership and delivery
 
-| Manifest component | Source | Effective destination | Runners (`verify` / `agent` / `control`) | Ref |
-| --- | --- | --- | --- | --- |
-| `pr-unblock-caller` | `components/pr-unblock/on-pull-request-unblock.yml` | `.github/workflows/on-pull-request-unblock.yml` | `ubuntu-slim` / `ubuntu-24.04` / `ubuntu-slim` | `@main` |
-| `pr-unblock-canary-caller` | `components/pr-unblock/on-pull-request-unblock-canary.yml` | `.github/workflows/on-pull-request-unblock.yml` (via `dest-overrides`) | `ubuntu-slim` / `ubuntu-24.04` / `ubuntu-slim` | `@main` |
-| *(repo-local)* | `.github/workflows/on-pull-request-unblock.yml` | `melodic-software/standards` | `ubuntu-slim` / `ubuntu-24.04` / `ubuntu-slim` | `@main` |
+| Manifest component | Source | Destination |
+| --- | --- | --- |
+| `pr-unblock-caller` | `components/pr-unblock/on-pull-request-unblock.yml` | `.github/workflows/on-pull-request-unblock.yml` |
 
-- Public non-canary targets manage `pr-unblock-caller` (`@main`); `pr-pipeline-sandbox` manages `pr-unblock-canary-caller` (`@main`).
-- Private repositories have no caller: the workflow starts at least two jobs after every completed PR check and review run, which is more than the private runners can take. Add a private caller once the workflow starts jobs only for a blocked pull request.
+- `melodic-software/standards` carries the byte-exact copy at the same destination.
+- Private repositories have no caller: the workflow starts at least two jobs after every completed PR check and review run, which costs too many of their included Actions minutes. Add a private caller once the workflow starts jobs only for a blocked pull request.
 - `melodic-software/ci-workflows` marks `pr-unblock-caller` as `locally-owned` because it hosts `verify-trigger.yml` and `unblock-pull-request.yml` itself and invokes them via `$/`.
 - `melodic-software/claude-code-plugins` marks `pr-unblock-caller` as `locally-owned` because it carries a specialized `On Review Signal` trigger and repo-local `resolve-unblock.sh` / merge-queue escalation jobs.
 
@@ -19,4 +17,4 @@ Sync-managed thin caller workflows (`.github/workflows/on-pull-request-unblock.y
 
 - Triggers on `workflow_run` (`workflows: [On Pull Request Review, PR Require Checks]`, `types: [completed]`) and `workflow_dispatch` (`pr-number` required).
 - Gates `workflow_dispatch` through `verify-trigger.yml` on the default branch, and gates `workflow_run` on `AUTOMATION_LANES_ENABLED`, `AUTOMATION_LANES_REPO_ENABLED`, and a non-null `github.event.workflow_run.pull_requests[0].number` so non-PR runs (`main` pushes, schedules, dispatches) and cross-repo forks skip cleanly.
-- Calls `melodic-software/ci-workflows/.github/workflows/unblock-pull-request.yml` (`@main` for every consumer) with job-level non-canceling per-PR concurrency, least-privilege permissions (`actions: read`, `checks: read`, `contents: read`, `id-token: write`), `toJSON(...)`-escaped `options-json`, and the 5-secret `automations` OAuth/BYO preset (zero metered `CLAUDE_API_KEY` pass-through).
+- Calls `melodic-software/ci-workflows/.github/workflows/unblock-pull-request.yml` (`@main` for every consumer) with job-level non-canceling per-PR concurrency, least-privilege permissions (`actions: read`, `checks: read`, `contents: read`, `id-token: write`), `toJSON(...)`-escaped `options-json`, and the two `automations` OAuth secrets (zero metered `CLAUDE_API_KEY` pass-through).

@@ -11,7 +11,7 @@ slice `/work-items:decompose` publishes. Everything that writes or checks an iss
 | --- | --- |
 | Org issue forms in `melodic-software/.github` `.github/ISSUE_TEMPLATE/` | [`issue-forms.mjs`](issue-forms.mjs) generates [`forms/`](forms/) from the contract; the sync (`issue-forms` component) materializes them byte-exact, and the [managed-files guard](../managed-files-guard/README.md) there fails a pull request that edits one by hand |
 | The filing guide, read from `main` through the org [standards index](../../standards/README.md#standards-index) | [`contract-docs.mjs`](../pr-convention-policy/contract-docs.mjs) generates the fields per type and the triage-floor rule into [`filing-prs-and-issues.md`](../../standards/process/filing-prs-and-issues.md); `npm run lint:contract-docs` fails CI when it lags the contract |
-| The `bugs` and `work-items` plugins in `claude-code-plugins` | the sync writes each plugin's `reference/issue-body-contract.json` in `claude-code-plugins` (`issue-body-contract-bugs`, `issue-body-contract-work-items`), beside the repository copy at `docs/contracts/issue-body/contract.json` (`issue-body-contract-plugins`). The sync owns all three: a sync pull request can neither regenerate an in-repository copy nor add the changelog fragment a copy change requires there |
+| The `bugs` and `work-items` plugins in `claude-code-plugins` | the sync writes each plugin's `reference/issue-body-contract.json` in `claude-code-plugins` (`issue-body-contract-bugs`, `issue-body-contract-work-items`). The sync owns both: a sync pull request can neither regenerate an in-repository copy nor add the changelog fragment a copy change requires there |
 
 `config.yml` (blank issues off, the `SUPPORT.md` contact link) stays owned by
 `melodic-software/.github`; the sync never touches it.
@@ -33,15 +33,11 @@ file name changes, list the old destination under the component's `previous-dest
   `Work status` is the triage floor, and `agent-ready` is set at triage, never by a public form.
 - **One form without a native type.** The agent-ready work item sets `nativeType: null`: triage
   picks Bug, Feature or Task. It is also what keeps the community profile counting the org's
-  issue templates, which it stopped doing for every public repository once all three forms set
-  `type:`. The generator refuses a contract in which every type sets one.
-  - Pointer: the community page at `https://github.com/<owner>/<repo>/community` ("Issue
-    templates" row), compared across public repositories whose forms all set `type:` and ones
-    with at least one form or Markdown template that does not; the documented requirement is
+  issue templates. The generator refuses a contract in which every type sets one.
+  - Measured 2026-11-11 on the "Issue templates" row of `https://github.com/<owner>/<repo>/community`:
+    it did not show as added in any public repository whose forms all set `type:`, and it did where
+    at least one form or Markdown template sets none. GitHub's own requirement is in
     [About community profiles for public repositories](https://docs.github.com/en/communities/setting-up-your-project-for-healthy-contributions/about-community-profiles-for-public-repositories#using-the-community-profile-checklist-as-a-repository-maintainer).
-  - As of: 2026-11-11.
-  - Recheck trigger: a public org repository's community page shows "Issue templates" added
-    while every form sets `type:`, or that docs section changes.
 
 ## Ownership
 

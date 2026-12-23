@@ -9,25 +9,18 @@ esac
 
 hook=standards-lint-js
 standards_root=${src%/.lefthook/pre-commit/*}
+# shellcheck source=../../components/lefthook/lib/missing-tool.sh
+. "$standards_root/components/lefthook/lib/missing-tool.sh" || exit 1
 # shellcheck source=../../components/lefthook/lib/biome-hook.sh
-. "$standards_root/components/lefthook/lib/biome-hook.sh"
+. "$standards_root/components/lefthook/lib/biome-hook.sh" || exit 1
 
-fallback_config=""
-if [ ! -f biome.json ] && [ ! -f biome.jsonc ]; then
-  exit_unless_biome_enforced "$hook"
-  fallback_config="$standards_root/biome.jsonc"
-fi
-bin=$(find_biome "$hook") || exit 1
-
-"$bin" lint ${fallback_config:+"--config-path=$fallback_config"} --no-errors-on-unmatched "$@" || exit $?
+prepare_biome "$hook" "$standards_root"
+run_biome lint "$@" || exit $?
 if [ "${HOOK_BIOME_COMPLEXITY_ENABLED:-true}" != "true" ] || grep -qs 'biome-complexity\.json' biome.json biome.jsonc; then
   exit 0
 fi
-command -v node >/dev/null 2>&1 || {
-  echo "$hook: node is not on PATH, so complexity was not checked. Install it: https://nodejs.org/en/download" >&2
-  exit 0
-}
+require_node 'the complexity check'
 complexity_config="$PWD/.github/standards/biome/biome-complexity.json"
 [ -f "$complexity_config" ] || complexity_config="$standards_root/components/biome/biome-complexity.json"
-BIOME_BIN="$bin" BIOME_COMPLEXITY_CONFIG="$complexity_config" \
-  exec node "$standards_root/components/lefthook/lib/biome-complexity-staged.mjs" "$@"
+BIOME_BIN="$biome_bin" BIOME_COMPLEXITY_CONFIG="$complexity_config" \
+  node "$standards_root/components/lefthook/lib/biome-complexity-staged.mjs" "$@"

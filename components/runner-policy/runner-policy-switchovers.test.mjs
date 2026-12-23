@@ -5,7 +5,6 @@ import { ConfigurationError } from "./runner-policy.mjs";
 import {
   createTestHarness,
   FLEET_CLAUDE_REVIEW_REFERENCE,
-  FLEET_LABEL,
   pathOf,
   REUSABLE_REFERENCE,
   SWITCHOVER_UNTIL,
@@ -26,9 +25,7 @@ async function callerPermissionRepository(allowedCallerPermissions, permissions)
     policyOverrides: {
       approvedReusableWorkflowContracts: {
         [pathOf(FLEET_CLAUDE_REVIEW_REFERENCE)]: {
-          routing: "runner-input",
-          runnerInput: "runner",
-          allowedInputs: ["runner"],
+          allowedInputs: [],
           allowedSecrets: {},
           allowedCallerPermissions,
           ...switchoverDate("allowedCallerPermissions", allowedCallerPermissions),
@@ -42,8 +39,6 @@ jobs:
     permissions:
       ${permissions}
     uses: ${FLEET_CLAUDE_REVIEW_REFERENCE}
-    with:
-      runner: ${FLEET_LABEL}
 `,
     },
   });
@@ -184,8 +179,6 @@ async function callerSecretRepository(allowedSecrets, secretLines) {
 jobs:
   sync:
     uses: ${SYNC_RUNNER_INPUT_REFERENCE}
-    with:
-      runner: ${FLEET_LABEL}
     secrets:
 ${secretLines}`,
     },
@@ -305,9 +298,7 @@ test("every listed secret map of a privileged contract must map each secret to i
     policyOverrides: {
       approvedReusableWorkflowContracts: {
         [pathOf(FLEET_CLAUDE_REVIEW_REFERENCE)]: {
-          routing: "runner-input",
-          runnerInput: "runner",
-          allowedInputs: ["runner"],
+          allowedInputs: [],
           allowedSecrets: [
             { CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}` },
             { CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.OTHER_TOKEN }}` },
@@ -324,18 +315,15 @@ test("every listed secret map of a privileged contract must map each secret to i
   );
 });
 
-test("a hosted-only contract accepts either listed secret map and refuses any other", async () => {
+test("a contract without caller permissions accepts either listed secret map and refuses any other", async () => {
   const hostedSecretRepository = (secretLines) =>
     repository({
-      selfHostedCi: false,
       policyOverrides: {
         approvedReusableWorkflowContracts: {
           [pathOf(REUSABLE_REFERENCE)]: {
-            routing: "hosted-only",
             allowedInputs: [],
             allowedSecrets: [SECRET_MIGRATION_OLD_MAP, SECRET_MIGRATION_NEW_MAP],
             allowedSecretsUntil: SWITCHOVER_UNTIL,
-            fixedRunsOn: ["ubuntu-24.04"],
           },
         },
       },
@@ -376,9 +364,7 @@ const SWITCHOVER_FIELDS = [
     field: "allowedCallerPermissions",
     path: pathOf(FLEET_CLAUDE_REVIEW_REFERENCE),
     contract: (fields) => ({
-      routing: "runner-input",
-      runnerInput: "runner",
-      allowedInputs: ["runner"],
+      allowedInputs: [],
       allowedSecrets: {},
       ...fields,
     }),

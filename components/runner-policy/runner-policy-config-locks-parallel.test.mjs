@@ -1,264 +1,21 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, symlinkSync } from "node:fs";
-import { mkdir, mkdtemp, symlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 
-import { auditRepository, ConfigurationError } from "./runner-policy.mjs";
-import {
-  BASE_POLICY,
-  createTestHarness,
-  FLEET_LABEL,
-  HOSTED_WORKFLOW,
-  SHA,
-} from "./test-helpers.mjs";
+import { auditRepository } from "./runner-policy.mjs";
+import { BASE_POLICY, createTestHarness, HOSTED_WORKFLOW, SHA } from "./test-helpers.mjs";
 
-const { audit, consumerCarrying, repository, temporaryRoots } = createTestHarness(test);
+const { audit, consumer, repository } = createTestHarness(test);
 
-test("missing .github/runner-policy.json defaults to public hosted-only when visibility evidence is public", async () => {
-  const root = await mkdtemp(path.join(tmpdir(), "runner-policy-public-default-"));
-  temporaryRoots.push(root);
-  await mkdir(path.join(root, ".github", "workflows"), { recursive: true });
-  await writeFile(path.join(root, ".github", "workflows", "ci.yml"), HOSTED_WORKFLOW);
-
-  assert.deepEqual(
-    await auditRepository({
-      root,
-      repositoryVisibility: "public",
-      githubRepository: "melodic-software/standards",
-    }),
-    [],
-  );
-
-  await writeFile(
-    path.join(root, ".github", "workflows", "fleet.yml"),
-    `name: Fleet\non: [pull_request]\npermissions: {}\njobs:\n  build:\n    runs-on: melodic-ubuntu-24.04-x64\n    permissions:\n      contents: read\n    steps:\n      - run: echo hi\n`,
-  );
-  const rules = new Set(
-    (
-      await auditRepository({
-        root,
-        repositoryVisibility: "public",
-        githubRepository: "melodic-software/standards",
-      })
-    ).map(({ rule }) => rule),
-  );
-  assert.ok(rules.has("public-self-hosted-routing"));
-  assert.ok(rules.has("raw-self-hosted-label"));
+test("a leftover .github/runner-policy.json is ignored", async () => {
+  const root = await consumer({ "ci.yml": HOSTED_WORKFLOW });
+  await writeFile(path.join(root, ".github", "runner-policy.json"), "not JSON\n");
+  assert.deepEqual(await auditRepository({ root }), []);
 });
 
-test("missing .github/runner-policy.json fails closed without public visibility evidence, on private or internal repos, or on explicit --config", async () => {
-  const root = await mkdtemp(path.join(tmpdir(), "runner-policy-missing-fail-closed-"));
-  temporaryRoots.push(root);
-  await mkdir(path.join(root, ".github", "workflows"), { recursive: true });
-  await writeFile(path.join(root, ".github", "workflows", "ci.yml"), HOSTED_WORKFLOW);
-
-  await assert.rejects(
-    () => auditRepository({ root }),
-    (error) =>
-      error instanceof ConfigurationError &&
-      /may be omitted only when CI_REPOSITORY_VISIBILITY or --repository-visibility is "public"/u.test(
-        error.message,
-      ),
-  );
-  await assert.rejects(
-    () => auditRepository({ root, repositoryVisibility: "private" }),
-    (error) =>
-      error instanceof ConfigurationError &&
-      /private repositories must declare \.github\/runner-policy\.json/u.test(error.message),
-  );
-  await assert.rejects(
-    () => auditRepository({ root, repositoryVisibility: "internal" }),
-    (error) =>
-      error instanceof ConfigurationError &&
-      /internal repositories must declare \.github\/runner-policy\.json/u.test(error.message),
-  );
-  await assert.rejects(
-    () => auditRepository({ root, repositoryVisibility: "unlisted" }),
-    (error) =>
-      error instanceof ConfigurationError &&
-      /repository visibility evidence must be "public", "private", or "internal"/u.test(
-        error.message,
-      ),
-  );
-  await assert.rejects(
-    () =>
-      auditRepository({
-        root,
-        configPath: ".github/custom-runner-policy.json",
-        repositoryVisibility: "public",
-      }),
-    (error) =>
-      error instanceof ConfigurationError &&
-      /repository runner config could not be read/u.test(error.message),
-  );
-});
-
-function supportsSymlinks() {
-  const probe = mkdtempSync(path.join(tmpdir(), "symlink-probe-"));
-  try {
-    symlinkSync("target", path.join(probe, "link"), "file");
-    return true;
-  } catch {
-    return false;
-  } finally {
-    rmSync(probe, { recursive: true, force: true });
-  }
-}
-
-if (supportsSymlinks()) {
-  test("dangling .github/runner-policy.json symlink fails closed even with public visibility evidence", async () => {
-    const root = await mkdtemp(path.join(tmpdir(), "runner-policy-dangling-symlink-"));
-    temporaryRoots.push(root);
-    await mkdir(path.join(root, ".github", "workflows"), { recursive: true });
-    await writeFile(path.join(root, ".github", "workflows", "ci.yml"), HOSTED_WORKFLOW);
-    await symlink(
-      path.join(root, ".github", "does-not-exist.json"),
-      path.join(root, ".github", "runner-policy.json"),
-      "file",
-    );
-    await assert.rejects(
-      () => auditRepository({ root, repositoryVisibility: "public" }),
-      (error) =>
-        error instanceof ConfigurationError &&
-        /repository runner config could not be read/u.test(error.message),
-    );
-  });
-}
-
-test("parallel step blocks are recursively inspected for credentials, credential actions, and pin provenance", async () => {
-  const cleanReadOnly = await repository({
-    workflows: {
-      "ci.yml": `permissions: read-all
-jobs:
-  check:
-    runs-on: ${FLEET_LABEL}
-    steps:
-      - parallel:
-          - name: Read-only token step
-            run: ./check.sh
-            env:
-              GH_TOKEN: \${{ secrets.GITHUB_TOKEN }}
-          - parallel:
-              - name: Nested clean step
-                run: ./verify.sh
-                env:
-                  GH_TOKEN: \${{ github.token }}
-`,
-    },
-  });
-  assert.deepEqual(
-    await audit(cleanReadOnly),
-    [],
-    "legitimate read-only GITHUB_TOKEN in nested parallel step env stays admitted",
-  );
-
-  for (const scenario of [
-    {
-      label: "secret in parallel step env",
-      steps: `      - parallel:
-          - name: Sneaky secret
-            run: ./check.sh
-            env:
-              TOKEN: \${{ secrets.DEPLOY_KEY }}`,
-    },
-    {
-      label: "secret in deeply nested parallel step run",
-      steps: `      - parallel:
-          - parallel:
-              - name: Deep run interpolation
-                run: echo \${{ secrets.DEPLOY_KEY }}`,
-    },
-    {
-      label: "secret in nested parallel step condition",
-      steps: `      - parallel:
-          - name: Secret condition
-            if: secrets.DEPLOY_KEY != ''
-            run: ./check.sh`,
-    },
-    {
-      label: "secret in parallel wrapper condition",
-      steps: `      - if: secrets.DEPLOY_KEY != ''
-        parallel:
-          - run: ./check.sh`,
-    },
-    {
-      label: "malformed non-array parallel field carrying secret",
-      steps: `      - parallel: \${{ secrets.DEPLOY_KEY }}
-        run: ./check.sh`,
-    },
-    {
-      label: "malformed non-mapping element inside parallel array carrying secret",
-      steps: `      - parallel:
-          - \${{ secrets.DEPLOY_KEY }}`,
-    },
-    {
-      label: "credential-minting action hidden inside parallel block",
-      steps: `      - parallel:
-          - uses: actions/create-github-app-token@${SHA}`,
-    },
-    {
-      label: "credential-minting action hidden inside deeply nested parallel block",
-      steps: `      - parallel:
-          - parallel:
-              - uses: actions/create-github-app-token@${SHA}`,
-    },
-  ]) {
-    const root = await repository({
-      workflows: {
-        "ci.yml": `permissions: read-all
-jobs:
-  check:
-    runs-on: ${FLEET_LABEL}
-    steps:
-${scenario.steps}
-`,
-      },
-    });
-    assert.deepEqual(
-      (await audit(root)).map(({ rule }) => rule),
-      ["hosted-exception-required", "privileged-hosted-only"],
-      scenario.label,
-    );
-  }
-
-  const grantedInsideParallel = await repository({
-    localRoutingGrants: {
-      ".github/workflows/deploy.yml#apply": {
-        permissions: { contents: "read", "id-token": "write" },
-        secrets: ["APP_PRIVATE_KEY"],
-        credentialActions: [`actions/create-github-app-token@${SHA}`],
-        justification: "Verifies grant consumption inside nested parallel steps.",
-      },
-    },
-    workflows: {
-      "deploy.yml": `permissions: read-all
-jobs:
-  apply:
-    permissions:
-      contents: read
-      id-token: write
-    runs-on: ${FLEET_LABEL}
-    steps:
-      - parallel:
-          - id: app-token
-            uses: actions/create-github-app-token@${SHA}
-            with:
-              private-key: \${{ secrets.APP_PRIVATE_KEY }}
-          - run: ./other.sh
-`,
-    },
-  });
-  assert.deepEqual(
-    await audit(grantedInsideParallel),
-    [],
-    "granted secret and credential action inside parallel block are recognized and consumed",
-  );
-
-  const provenanceDrift = await repository({
-    visibility: "public",
-    selfHostedCi: false,
+test("pin provenance is checked inside parallel step blocks", async () => {
+  const root = await repository({
     workflows: {
       "ci.yml": `permissions: read-all
 jobs:
@@ -271,206 +28,58 @@ jobs:
     },
   });
   assert.deepEqual(
-    (await audit(provenanceDrift)).map(({ rule }) => rule),
+    (await audit(root)).map(({ rule }) => rule),
     ["pin-provenance-drift"],
-    "pin-provenance-drift catches mismatched SHA comments inside parallel blocks",
   );
 });
 
-test("when .github/workflows/actions.lock is present, non-SHA credentialActions grants require a matching full-SHA lock entry", async () => {
-  const workflowSource = `permissions: read-all
-jobs:
-  apply:
-    permissions:
-      contents: read
-      pull-requests: read
-    runs-on: ${FLEET_LABEL}
-    steps:
-      - id: app-token
-        uses: actions/create-github-app-token@v3
-        with:
-          private-key: \${{ secrets.MELODIC_PRIVATE_KEY }}
-`;
-  const grant = {
-    ".github/workflows/bump.yml#apply": {
-      permissions: { contents: "read", "pull-requests": "read" },
-      secrets: ["MELODIC_PRIVATE_KEY"],
-      credentialActions: ["actions/create-github-app-token@v3"],
-      justification: "Verifies actions.lock binding for tag-pinned credential actions.",
-    },
-  };
-
-  const withoutLock = await repository({
-    localRoutingGrants: grant,
-    workflows: { "bump.yml": workflowSource },
-  });
-  assert.deepEqual(
-    await audit(withoutLock),
-    [],
-    "absent actions.lock preserves existing tag-grant behavior before lockfile onboarding",
+test("a symlinked or ambiguous actions.lock fails closed", async () => {
+  const symlinked = await repository({ workflows: { "ci.yml": HOSTED_WORKFLOW } });
+  await writeFile(path.join(symlinked, "external.lock"), "version: 'v0.0.3'\n");
+  await symlink(
+    path.join(symlinked, "external.lock"),
+    path.join(symlinked, ".github", "workflows", "actions.lock"),
   );
-
-  const validLock = await repository({
-    localRoutingGrants: grant,
-    workflows: { "bump.yml": workflowSource },
-    actionsLock: `version: 'v0.0.3'
-workflows:
-  '.github/workflows/bump.yml':
-    - 'actions/create-github-app-token@v3'
-dependencies:
-  'actions/create-github-app-token@v3':
-    ref: 'v3'
-    commit: 'sha1-${SHA}'
-    owner_id: 44036562
-    repo_id: 622677611
-`,
+  const duplicateKeys = await repository({
+    workflows: { "ci.yml": HOSTED_WORKFLOW },
+    actionsLock: "version: 'v0.0.3'\nversion: 'v0.0.3'\n",
   });
-  assert.deepEqual(
-    await audit(validLock),
-    [],
-    "matching full-SHA actions.lock entry admits tag-pinned credential action",
-  );
-
-  for (const scenario of [
-    {
-      label: "actions.lock omitting the workflow fails closed",
-      actionsLock: `version: 'v0.0.3'
-workflows:
-  '.github/workflows/other.yml':
-    - 'actions/create-github-app-token@v3'
-dependencies:
-  'actions/create-github-app-token@v3':
-    ref: 'v3'
-    commit: 'sha1-${SHA}'
-`,
-    },
-    {
-      label: "actions.lock missing dependencies entry fails closed",
-      actionsLock: `version: 'v0.0.3'
-workflows:
-  '.github/workflows/bump.yml':
-    - 'actions/create-github-app-token@v3'
-dependencies: {}
-`,
-    },
-    {
-      label: "actions.lock with non-SHA commit value fails closed",
-      actionsLock: `version: 'v0.0.3'
-workflows:
-  '.github/workflows/bump.yml':
-    - 'actions/create-github-app-token@v3'
-dependencies:
-  'actions/create-github-app-token@v3':
-    ref: 'v3'
-    commit: 'v3.4.0'
-`,
-    },
-    {
-      label: "actions.lock with mismatched ref fails closed",
-      actionsLock: `version: 'v0.0.3'
-workflows:
-  '.github/workflows/bump.yml':
-    - 'actions/create-github-app-token@v3'
-dependencies:
-  'actions/create-github-app-token@v3':
-    ref: 'main'
-    commit: 'sha1-${SHA}'
-`,
-    },
+  const valid = await repository({
+    workflows: { "ci.yml": HOSTED_WORKFLOW },
+    actionsLock: "version: 'v0.0.3'\n",
+  });
+  for (const [root, expected] of [
+    [symlinked, ["actions-lock-parse"]],
+    [duplicateKeys, ["actions-lock-parse"]],
+    [valid, []],
   ]) {
-    const root = await repository({
-      localRoutingGrants: grant,
-      workflows: { "bump.yml": workflowSource },
-      actionsLock: scenario.actionsLock,
-    });
-    const findings = await audit(root);
     assert.deepEqual(
-      findings.map(({ rule }) => rule),
-      ["hosted-exception-required", "local-routing-grant-drift", "privileged-hosted-only"],
-      scenario.label,
-    );
-    assert.ok(
-      findings.some(({ message }) => message.includes(".github/workflows/actions.lock")),
-      `${scenario.label}: expected finding to name .github/workflows/actions.lock`,
+      (await audit(root)).map(({ rule }) => rule),
+      expected,
     );
   }
-
-  const symlinkRoot = await repository({
-    visibility: "public",
-    selfHostedCi: false,
-    workflows: { "ci.yml": HOSTED_WORKFLOW },
-  });
-  await writeFile(path.join(symlinkRoot, "external.lock"), "version: 'v0.0.3'\n");
-  await symlink(
-    path.join(symlinkRoot, "external.lock"),
-    path.join(symlinkRoot, ".github", "workflows", "actions.lock"),
-  );
-  assert.deepEqual(
-    (await audit(symlinkRoot)).map(({ rule }) => rule),
-    ["actions-lock-parse"],
-    "symlinked actions.lock fails closed",
-  );
-
-  const duplicateKeyRoot = await repository({
-    visibility: "public",
-    selfHostedCi: false,
-    workflows: { "ci.yml": HOSTED_WORKFLOW },
-    actionsLock: `version: 'v0.0.3'
-version: 'v0.0.3'
-`,
-  });
-  assert.deepEqual(
-    (await audit(duplicateKeyRoot)).map(({ rule }) => rule),
-    ["actions-lock-parse"],
-    "duplicate keys in actions.lock fail closed",
-  );
 });
 
-test("repository-local reusable workflows using $/ syntax are audited identically to ./", async () => {
-  const validRoot = await repository({
-    workflows: {
-      "caller.yml": `permissions: read-all
-jobs:
-  call:
-    uses: $/.github/workflows/helper.yml
-    with:
-      runner: ${FLEET_LABEL}
-`,
-      "helper.yml": `on:
-  workflow_call:
-    inputs:
-      runner:
-        type: string
-        required: true
-permissions: read-all
-jobs:
-  work:
-    runs-on: \${{ inputs.runner }}
-    steps: []
-`,
-    },
-  });
-  assert.deepEqual(await audit(validRoot), [], "$/ local reusable workflow passes");
-
-  const traversalRoot = await repository({
-    visibility: "public",
-    selfHostedCi: false,
-    workflows: {
-      "caller.yml": `permissions: read-all
-jobs:
-  call:
-    uses: $/.github/workflows/../evil.yml
-`,
-    },
-  });
-  assert.deepEqual(
-    (await audit(traversalRoot)).map(({ rule }) => rule),
-    ["runner-target-contract"],
-    "$/ traversal fails closed",
-  );
+test("a repository-local call may use $/ in place of ./", async () => {
+  for (const [reference, expected] of [
+    ["$/.github/workflows/helper.yml", []],
+    ["$/.github/workflows/../evil.yml", ["runner-target-contract"]],
+  ]) {
+    const root = await repository({
+      workflows: {
+        "caller.yml": `jobs:\n  call:\n    uses: ${reference}\n`,
+        "helper.yml": `on:\n  workflow_call:\n${HOSTED_WORKFLOW}`,
+      },
+    });
+    assert.deepEqual(
+      (await audit(root)).map(({ rule }) => rule),
+      expected,
+      reference,
+    );
+  }
 });
 
-test("live canonical workflow contracts admit expected callers and reject missing runner, extra inputs, wrong/empty secrets, or permission/role drift", async () => {
+test("live canonical workflow contracts admit callers that name no runner and reject extra inputs, wrong or empty secrets, and permission or role drift", async () => {
   const resolveAllowedSecrets = (contract) => {
     let raw = contract.allowedSecrets ?? {};
     if (
@@ -496,12 +105,6 @@ test("live canonical workflow contracts admit expected callers and reject missin
           : { contents: "read" };
     const secrets = { ...resolveAllowedSecrets(contract) };
     const withMap = {};
-    if (contract.runnerInput) {
-      withMap[contract.runnerInput] = "ubuntu-24.04";
-    }
-    if (contract.controlRunnerInput) {
-      withMap[contract.controlRunnerInput] = "ubuntu-24.04";
-    }
     if (contract.role && (!contract.roleDefault || contract.allowedInputs.includes("role"))) {
       withMap.role = contract.role;
     } else if (contract.roles?.length) {
@@ -514,9 +117,8 @@ test("live canonical workflow contracts admit expected callers and reject missin
     }
     return {
       caller: { name, permissions, with: withMap, secrets },
-      runnerInputKey: contract.runnerInput,
-      extraSecretName: contract.controlRunnerInput ? "UNAPPROVED_MERGE_TOKEN" : "EXTRA_TOKEN",
-      checkRoleAndExtraPerm: Boolean(contract.controlRunnerInput),
+      hasRole: Boolean(contract.role || contract.roles),
+      exactPermissions: Boolean(contract.allowedCallerPermissions),
     };
   };
 
@@ -531,8 +133,7 @@ test("live canonical workflow contracts admit expected callers and reject missin
     return found.caller;
   };
 
-  const renderCaller = ({ name, ifCondition, permissions, with: withMap, secrets }) => {
-    const ifLine = ifCondition ? `    if: ${ifCondition}\n` : "";
+  const renderCaller = ({ name, permissions, with: withMap, secrets }) => {
     const permsLines = Object.entries(permissions)
       .map(([k, v]) => `      ${k}: ${v}`)
       .join("\n");
@@ -548,7 +149,7 @@ test("live canonical workflow contracts admit expected callers and reject missin
             .map(([k, v]) => `      ${k}: ${v}`)
             .join("\n")}\n`
         : "";
-    return `permissions:\n  contents: read\njobs:\n  call:\n${ifLine}    permissions:\n${permsLines}\n    uses: melodic-software/ci-workflows/.github/workflows/${name}@main\n${withBlock}${secretsBlock}`;
+    return `permissions:\n  contents: read\njobs:\n  call:\n    permissions:\n${permsLines}\n    uses: melodic-software/ci-workflows/.github/workflows/${name}@main\n${withBlock}${secretsBlock}`;
   };
 
   const wrongSecretMap = (secrets) => {
@@ -557,58 +158,25 @@ test("live canonical workflow contracts admit expected callers and reject missin
   };
 
   const expectContractFailure = async (label, caller) => {
-    const root = await consumerCarrying({
-      body: renderCaller(caller),
-      visibility: "public",
-      selfHostedCi: false,
-    });
-    const findings = await auditRepository({
-      root,
-      githubRepository: "melodic-software/claude-code-plugins",
-      repositoryVisibility: "public",
-    });
+    const root = await consumer({ "caller.yml": renderCaller(caller) });
     assert.deepEqual(
-      findings.map(({ rule }) => rule),
+      (await auditRepository({ root })).map(({ rule }) => rule),
       ["runner-target-contract"],
       label,
     );
   };
 
-  for (const { caller, runnerInputKey, extraSecretName, checkRoleAndExtraPerm } of callerSuites) {
-    const validRoot = await consumerCarrying({
-      body: renderCaller(caller),
-      visibility: "public",
-      selfHostedCi: false,
-    });
-    assert.deepEqual(
-      await auditRepository({
-        root: validRoot,
-        githubRepository: "melodic-software/claude-code-plugins",
-        repositoryVisibility: "public",
-      }),
-      [],
-      `${caller.name} caller audits clean`,
-    );
+  for (const { caller, hasRole, exactPermissions } of callerSuites) {
+    const root = await consumer({ "caller.yml": renderCaller(caller) });
+    assert.deepEqual(await auditRepository({ root }), [], `${caller.name} caller audits clean`);
 
-    if (runnerInputKey) {
-      const { [runnerInputKey]: _omittedRunner, ...withoutRunner } = caller.with;
-      await expectContractFailure(`${caller.name} without ${runnerInputKey} fails closed`, {
-        ...caller,
-        with: withoutRunner,
-      });
-    } else {
-      await expectContractFailure(`${caller.name} with a runner input fails closed`, {
-        ...caller,
-        with: { ...caller.with, runner: "ubuntu-24.04" },
-      });
-    }
     await expectContractFailure(`${caller.name} with unexpected input fails closed`, {
       ...caller,
       with: { ...caller.with, unexpected: "value" },
     });
-    await expectContractFailure(`${caller.name} with unapproved ${extraSecretName} fails closed`, {
+    await expectContractFailure(`${caller.name} with an unapproved secret fails closed`, {
       ...caller,
-      secrets: { ...caller.secrets, [extraSecretName]: `\${{ secrets.${extraSecretName} }}` },
+      secrets: { ...caller.secrets, EXTRA_TOKEN: `\${{ secrets.EXTRA_TOKEN }}` },
     });
     if (Object.keys(caller.secrets).length > 0) {
       await expectContractFailure(`${caller.name} with empty secrets fails closed`, {
@@ -620,11 +188,13 @@ test("live canonical workflow contracts admit expected callers and reject missin
         secrets: wrongSecretMap(caller.secrets),
       });
     }
-    if (checkRoleAndExtraPerm) {
+    if (exactPermissions) {
       await expectContractFailure(`${caller.name} with extra caller permission fails closed`, {
         ...caller,
         permissions: { ...caller.permissions, deployments: "write" },
       });
+    }
+    if (hasRole) {
       await expectContractFailure(`${caller.name} with wrong role fails closed`, {
         ...caller,
         with: { ...caller.with, role: "unexpected-role" },
@@ -633,31 +203,6 @@ test("live canonical workflow contracts admit expected callers and reject missin
   }
 
   const reviewCaller = callerByName("review-pull-request.yml");
-  const canonicalCondition =
-    "github.event.pull_request.head.repo.full_name == github.repository && !github.event.pull_request.draft && vars.AUTOMATION_LANES_ENABLED == 'true' && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'";
-  for (const [label, runner, visibility, selfHostedCi] of [
-    ["public hosted with canonical guard", "ubuntu-24.04", "public", false],
-    ["private fleet with canonical guard", FLEET_LABEL, "private", true],
-  ]) {
-    const guardedRoot = await consumerCarrying({
-      body: renderCaller({
-        ...reviewCaller,
-        ifCondition: canonicalCondition,
-        with: { ...reviewCaller.with, "agent-runner": runner, "control-runner": runner },
-      }),
-      visibility,
-      selfHostedCi,
-    });
-    assert.deepEqual(
-      await auditRepository({
-        root: guardedRoot,
-        githubRepository: "melodic-software/claude-code-plugins",
-        repositoryVisibility: visibility,
-      }),
-      [],
-      label,
-    );
-  }
   await expectContractFailure("review-pull-request.yml with contents write fails closed", {
     ...reviewCaller,
     permissions: {
@@ -695,31 +240,5 @@ test("live canonical workflow contracts admit expected callers and reject missin
     ["missing issues:read", { actions: "read", contents: "read" }],
   ]) {
     await expectContractFailure(`verify-trigger.yml ${label}`, { ...verifyCaller, permissions });
-  }
-  for (const [label, permissions] of [
-    [
-      "private fleet contents:write fails closed",
-      { actions: "read", contents: "write", issues: "read" },
-    ],
-    [
-      "private fleet issues:write fails closed",
-      { actions: "read", contents: "read", issues: "write" },
-    ],
-  ]) {
-    const privateRoot = await consumerCarrying({
-      body: renderCaller({
-        ...verifyCaller,
-        permissions,
-        with: { ...verifyCaller.with, runner: FLEET_LABEL },
-      }),
-      visibility: "private",
-      selfHostedCi: true,
-    });
-    const findings = await auditRepository({
-      root: privateRoot,
-      githubRepository: "melodic-software/standards",
-      repositoryVisibility: "private",
-    });
-    assert.ok(findings.length > 0, `verify-trigger.yml ${label}`);
   }
 });

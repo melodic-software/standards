@@ -132,3 +132,44 @@ test("ast-grep scan accepts clean fixtures and rejects all === and !== boolean l
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("the form each message gives for a value that may not be a boolean clears the finding", async () => {
+  const ruleRaw = await readFile(
+    path.join(HERE, "rules", "no-boolean-literal-equality.yaml"),
+    "utf8",
+  );
+  const messages = parseAllDocuments(ruleRaw).map((doc) => doc.toJSON().message);
+  assert.equal(new Set(messages).size, 1);
+  const [whenTrue, whenFalse] = ["&& value", "&& !value"].map(
+    (end) => `typeof value === "boolean" ${end}`,
+  );
+  assert.ok(messages[0].includes(`\`${whenTrue}\` for \`=== true\``), messages[0]);
+  assert.ok(messages[0].includes(`\`${whenFalse}\` for \`=== false\``), messages[0]);
+
+  const replacements = {
+    "value === true": whenTrue,
+    "value === false": whenFalse,
+    "value !== true": `!(${whenTrue})`,
+    "value !== false": `!(${whenFalse})`,
+  };
+  const configPath = path.join(HERE, "sgconfig.yaml");
+  const dir = await mkdtemp(path.join(tmpdir(), "ast-grep-message-"));
+  const scan = async (extension, expressions) => {
+    const file = path.join(dir, `probe.${extension}`);
+    await writeFile(file, expressions.map((text) => `probe((value) => ${text});\n`).join(""));
+    const run = spawnSync(
+      resolveAstGrepBin(),
+      ["scan", "--config", configPath, "--json=compact", file],
+      { encoding: "utf8" },
+    );
+    return JSON.parse(run.stdout).length;
+  };
+  try {
+    for (const extension of ["ts", "tsx", "js"]) {
+      assert.equal(await scan(extension, Object.keys(replacements)), 4, extension);
+      assert.equal(await scan(extension, Object.values(replacements)), 0, extension);
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

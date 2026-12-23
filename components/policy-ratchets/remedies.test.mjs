@@ -124,6 +124,12 @@ const REMEDIES = [
     fixed: workflow(`      - uses: docker://alpine:3.20@sha256:${DIGEST}`),
   },
   {
+    rule: "require-sha-pins",
+    name: "shared action require-sha-pins",
+    violation: workflow("      - uses: melodic-software/ci-workflows/.github/actions/setup@v1"),
+    fixed: workflow("      - uses: melodic-software/ci-workflows/.github/actions/setup@main"),
+  },
+  {
     rule: "ban-legacy-github-js",
     violation: { path: ".github/scripts/report.mjs", content: "export {};\n" },
     fixed: { path: ".github/scripts/report.ts", content: "export {};\n" },
@@ -206,6 +212,20 @@ const REMEDIES = [
     name: "conditional-assertion",
     violation: jsTest("  if (items) {", "    assert.equal(total(items), 42);", "  }"),
     fixed: jsTest("  assert.ok(items);", "  assert.equal(total(items), 42);"),
+  },
+  {
+    rule: "cant-fail-test",
+    name: "conditional-assertion without braces",
+    violation: jsTest(
+      "  for await (const item of items)",
+      "    if (item.id === 1) assert.equal(item.total, 42);",
+    ),
+    fixed: jsTest(
+      "  const found = [];",
+      "  for await (const item of items)",
+      "    if (item.id === 1) found.push(item.total);",
+      "  assert.deepEqual(found, [42]);",
+    ),
   },
   {
     rule: "cant-fail-test",
@@ -296,6 +316,23 @@ for (const { rule, name = rule, violation, fixed, contextBudgets } of REMEDIES) 
     assert.deepEqual(findingsFor(fixed, contextBudgets), []);
   });
 }
+
+test("every reference the require-sha-pins message rules out stays reported", () => {
+  const ruledOut = [
+    `actions/checkout@${SHA.slice(0, 7)}`,
+    "actions/checkout@develop",
+    "melodic-software/ci-workflows/.github/actions/setup@develop",
+    "third-party/action@v1",
+  ];
+  for (const reference of ruledOut) {
+    const [finding] = findingsFor(workflow(`      - uses: ${reference}`));
+    assert.equal(finding?.rule, "require-sha-pins");
+    assert.match(
+      finding.message,
+      /Not a fix: a short SHA, a branch other than main, or a tag of a third-party action\.$/u,
+    );
+  }
+});
 
 test("following the surviving mutant message clears the finding", () => {
   const reportFor = (status) =>

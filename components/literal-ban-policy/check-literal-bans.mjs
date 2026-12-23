@@ -82,6 +82,7 @@ function toFinding(rule, file, line) {
 export function scanFileContent(text, rel, compiledRules) {
   const findings = [];
   const lines = text.split(/\r?\n/);
+  const hasCommentLines = !rel.endsWith(".md");
 
   for (const rule of compiledRules) {
     if (rule.target !== "content") {
@@ -89,7 +90,7 @@ export function scanFileContent(text, rel, compiledRules) {
     }
     for (let index = 0; index < lines.length; index += 1) {
       const line = lines[index];
-      if (COMMENT_LINE_RE.test(line) || isRuleAllowed(lines, index, rule.id)) {
+      if ((hasCommentLines && COMMENT_LINE_RE.test(line)) || isRuleAllowed(lines, index, rule.id)) {
         continue;
       }
       if (rule.regex.test(line)) {

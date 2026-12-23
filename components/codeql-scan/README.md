@@ -18,14 +18,13 @@ CodeQL Advanced Setup scanning, targeting `melodic-software/ci-workflows`'s
   it hosts the reusable workflow at `.github/workflows/maintenance-scan-codeql.yml`
   and runs its own self-caller at
   `.github/workflows/maintenance-scan-codeql-caller.yml` via `$/`.
-- Private repositories remain unenrolled under the `$0` GitHub-hosted Actions
-  and Code Security policy and fail closed in `components/runner-policy/`.
+- Public repositories only: on a private repository, code scanning is a paid
+  feature. Private repositories run [`security-scan`](../security-scan/README.md).
 
 ## Schedule and language resolution
 
-The caller runs nightly off-peak (`17 7 * * *` UTC) on `ubuntu-24.04` (free for
-public repositories) with a `workflow_dispatch` `force` boolean input
-(`default: false`) and non-canceling workflow concurrency
+The caller runs nightly off-peak (`17 7 * * *` UTC) with a `workflow_dispatch`
+`force` boolean input (`default: false`) and non-canceling workflow concurrency
 (`cancel-in-progress: false`).
 
 `languages` is intentionally omitted from `with:`: the reusable workflow
@@ -37,6 +36,5 @@ branch.
 
 `components/runner-policy/policy.json` registers
 `melodic-software/ci-workflows/.github/workflows/maintenance-scan-codeql.yml`
-under `approvedReusableWorkflowContracts` with inputs `runner`, `languages`,
-`force`, `min-rate-limit-remaining`, and `max-age-days`, empty secrets, and
+under `approvedReusableWorkflowContracts` with its inputs, empty secrets, and
 caller permissions `{ "actions": "read", "contents": "read", "security-events": "write" }`.

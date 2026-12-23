@@ -8,26 +8,13 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT = path.join(HERE, "..");
 
-export const DEFAULT_CI_WORKFLOWS_REF = "main";
-export const CANARY_CI_WORKFLOWS_REF = "main";
+const LIGHT_RUNNER = `\${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}`;
 
-const CI_WORKFLOWS_REPO = "melodic-software/ci-workflows";
-const HOSTED_CONTROL_RUNNER = "ubuntu-slim";
-const HOSTED_AGENT_RUNNER = "ubuntu-24.04";
-const FLEET_RUNNER = `\${{ vars.PRIVATE_CI_RUNNER || 'melodic-ubuntu-24.04-x64' }}`;
-const FLEET_CONTROL_RUNNER = `\${{ vars.PRIVATE_CI_CONTROL_RUNNER || 'melodic-ubuntu-24.04-x64' }}`;
-const FLEET_REVIEW_AGENT_RUNNER = `\${{ vars.PRIVATE_CI_REVIEW_RUNNER || 'melodic-review-ubuntu-24.04-x64' }}`;
-
-function ciUses(relativePath, ref = DEFAULT_CI_WORKFLOWS_REF) {
-  return `${CI_WORKFLOWS_REPO}/${relativePath}@${ref}`;
+function ciUses(relativePath) {
+  return `melodic-software/ci-workflows/${relativePath}@main`;
 }
 
-function formatCacheModeLine(cacheMode) {
-  return cacheMode ? `    cache-mode: ${cacheMode}\n` : "";
-}
-
-function renderVerifyTriggerJob({ verifyRunner, cacheModeLine, ref }) {
-  return `  verify-trigger:
+const VERIFY_TRIGGER_JOB = `  verify-trigger:
     name: Verify Trigger
     if: >-
       github.event_name == 'workflow_dispatch'
@@ -38,23 +25,15 @@ function renderVerifyTriggerJob({ verifyRunner, cacheModeLine, ref }) {
       actions: read
       contents: read
       issues: read
-${cacheModeLine}    uses: ${ciUses(".github/workflows/verify-trigger.yml", ref)}
-    with:
-      runner: ${verifyRunner}`;
-}
+    cache-mode: none
+    uses: ${ciUses(".github/workflows/verify-trigger.yml")}`;
 
-function renderDependabotAutomerge({
-  workflowName,
-  sourcePath,
-  componentName,
-  runner,
-  ref = CANARY_CI_WORKFLOWS_REF,
-}) {
-  return `name: ${workflowName}
+function renderDependabotAutomerge() {
+  return `name: PR Automerge Dependabot
 
 # SYNC-MANAGED FILE: DO NOT EDIT IN THE CONSUMING REPOSITORY.
 # Source of truth: melodic-software/standards,
-# ${sourcePath} (the \`${componentName}\`
+# components/dependabot-automerge/dependabot-automerge.yml (the \`dependabot-automerge-caller\`
 # component in distribution/sync-manifest.yml). Downstream edits are
 # overwritten by the next sync PR; change the component upstream, or move the
 # component to \`locally-owned\` in the manifest to customize.
@@ -76,18 +55,17 @@ jobs:
       contents: write # enablePullRequestAutoMerge requires it.
       issues: read # pr-automerge-dependabot reusable workflow requires it.
       pull-requests: write # Arm or disarm auto-merge; list the PR's commits.
-    uses: ${ciUses(".github/workflows/pr-automerge-dependabot.yml", ref)}
-    with:
-      runner: ${runner}
+    cache-mode: none
+    uses: ${ciUses(".github/workflows/pr-automerge-dependabot.yml")}
 `;
 }
 
-function renderCodeqlScan({ workflowName, cron, runner, ref = CANARY_CI_WORKFLOWS_REF }) {
-  return `name: ${workflowName}
+function renderCodeqlScan() {
+  return `name: Maintenance Scan CodeQL
 
 on:
   schedule:
-    - cron: "${cron}"
+    - cron: "17 7 * * *"
   workflow_dispatch:
     inputs:
       force:
@@ -104,24 +82,24 @@ concurrency:
 
 jobs:
   maintenance-scan-codeql:
-    name: ${workflowName}
+    name: Maintenance Scan CodeQL
     permissions:
       actions: read
       contents: read
       security-events: write
-    uses: ${ciUses(".github/workflows/maintenance-scan-codeql.yml", ref)}
+    cache-mode: none
+    uses: ${ciUses(".github/workflows/maintenance-scan-codeql.yml")}
     with:
-      runner: ${runner}
       force: \${{ inputs.force || false }}
 `;
 }
 
-function renderSecurityScan({ workflowName, cron, runner, ref = DEFAULT_CI_WORKFLOWS_REF }) {
-  return `name: ${workflowName}
+function renderSecurityScan() {
+  return `name: Maintenance Scan Secrets And Code
 
 on:
   schedule:
-    - cron: "${cron}"
+    - cron: "37 8 * * 0"
   workflow_dispatch:
 
 permissions: {}
@@ -132,23 +110,16 @@ concurrency:
 
 jobs:
   maintenance-scan-secrets-and-code:
-    name: ${workflowName}
+    name: Maintenance Scan Secrets And Code
     permissions:
       contents: read
-    uses: ${ciUses(".github/workflows/maintenance-scan-secrets-and-code.yml", ref)}
-    with:
-      runner: ${runner}
+    cache-mode: none
+    uses: ${ciUses(".github/workflows/maintenance-scan-secrets-and-code.yml")}
 `;
 }
 
-function renderPrCheckContract({
-  workflowName,
-  runner,
-  cacheMode,
-  ref = DEFAULT_CI_WORKFLOWS_REF,
-}) {
-  const cacheModeLine = formatCacheModeLine(cacheMode);
-  return `name: ${workflowName}
+function renderPrCheckContract() {
+  return `name: PR Check Contract
 
 on:
   pull_request:
@@ -164,19 +135,20 @@ concurrency:
 
 jobs:
   pr-check-contract:
-    name: ${workflowName}
-    runs-on: ${runner}
+    name: PR Check Contract
+    runs-on: ${LIGHT_RUNNER}
     timeout-minutes: 5
-${cacheModeLine}    permissions:
+    cache-mode: none
+    permissions:
       contents: read
       pull-requests: write
     steps:
       - name: Check pull-request contract
-        uses: ${ciUses(".github/actions/pr-require-checks/check-pr-contract", ref)}
+        uses: ${ciUses(".github/actions/pr-require-checks/check-pr-contract")}
 `;
 }
 
-function renderVersionBumpAutomerge({ runner, appSlug }, cacheModeLine, ref) {
+function renderVersionBumpAutomerge(appSlug) {
   return `
   pr-automerge-version-bump:
     name: PR Automerge Version Bump
@@ -190,25 +162,16 @@ function renderVersionBumpAutomerge({ runner, appSlug }, cacheModeLine, ref) {
       contents: write
       issues: read
       pull-requests: write
-${cacheModeLine}    uses: ${ciUses(".github/workflows/pr-automerge-version-bump.yml", ref)}
+    cache-mode: none
+    uses: ${ciUses(".github/workflows/pr-automerge-version-bump.yml")}
     with:
-      runner: ${runner}
       pr-number: \${{ needs.resolve-review-trigger.outputs.pr-number }}
       app-slug: ${appSlug}
 `;
 }
 
-function renderPrUnblock({
-  workflowName,
-  verifyRunner,
-  agentRunner,
-  controlRunner,
-  cacheMode,
-  ref = DEFAULT_CI_WORKFLOWS_REF,
-}) {
-  const cacheModeLine = formatCacheModeLine(cacheMode);
-  const verifyJob = renderVerifyTriggerJob({ verifyRunner, cacheModeLine, ref });
-  return `name: ${workflowName}
+function renderPrUnblock() {
+  return `name: On Pull Request Unblock
 
 on:
   workflow_run:
@@ -224,7 +187,7 @@ on:
 permissions: {}
 
 jobs:
-${verifyJob}
+${VERIFY_TRIGGER_JOB}
 
   unblock-pull-request:
     name: Unblock Pull Request
@@ -238,42 +201,24 @@ ${verifyJob}
     concurrency:
       group: \${{ github.workflow }}-\${{ inputs['pr-number'] || github.event.workflow_run.pull_requests[0].number || github.run_id }}
       cancel-in-progress: false
-${cacheModeLine}    permissions:
+    cache-mode: none
+    permissions:
       actions: read
       checks: read
       contents: read
       id-token: write
-    uses: ${ciUses(".github/workflows/unblock-pull-request.yml", ref)}
+    uses: ${ciUses(".github/workflows/unblock-pull-request.yml")}
     with:
-      agent-runner: ${agentRunner}
-      control-runner: ${controlRunner}
       pr-number: \${{ format('{0}', inputs['pr-number'] || github.event.workflow_run.pull_requests[0].number) }}
       options-json: \${{ format('{{"config-path":"automation.json","broker-url":{0},"broker-audience":{1},"traceparent":{2},"trigger-event":{3},"failed-run-id":{4},"failed-head-sha":{5}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.verify-trigger.outputs.traceparent), toJSON(github.event.workflow_run.event || github.event_name), toJSON(format('{0}', github.event.workflow_run.id)), toJSON(github.event.workflow_run.head_sha)) }}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
-      CUSTOM_AGENT_TOKEN: \${{ secrets.CUSTOM_AGENT_TOKEN }}
-      GEMINI_API_KEY: \${{ secrets.GEMINI_API_KEY }}
-      OPENAI_API_KEY: \${{ secrets.OPENAI_API_KEY }}
 `;
 }
 
-function renderPrReview({
-  workflowName,
-  verifyRunner,
-  resolveRunner,
-  agentRunner,
-  controlRunner,
-  cacheMode,
-  versionBumpAutomerge,
-  ref = DEFAULT_CI_WORKFLOWS_REF,
-}) {
-  const cacheModeLine = formatCacheModeLine(cacheMode);
-  const verifyJob = renderVerifyTriggerJob({ verifyRunner, cacheModeLine, ref });
-  const automergeJob = versionBumpAutomerge
-    ? renderVersionBumpAutomerge(versionBumpAutomerge, cacheModeLine, ref)
-    : "";
-  return `name: ${workflowName}
+function renderPrReview({ versionBumpApp } = {}) {
+  return `name: On Pull Request Review
 
 on:
   pull_request:
@@ -299,7 +244,7 @@ on:
 permissions: {}
 
 jobs:
-${verifyJob}
+${VERIFY_TRIGGER_JOB}
 
   resolve-review-trigger:
     name: Resolve Review Trigger
@@ -310,9 +255,10 @@ ${verifyJob}
       && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
       && (github.event_name == 'pull_request'
         || needs.verify-trigger.outputs.proceed == 'true') }}
-    runs-on: ${resolveRunner}
+    runs-on: ${LIGHT_RUNNER}
     timeout-minutes: 5
-${cacheModeLine}    permissions:
+    cache-mode: none
+    permissions:
       pull-requests: read
     outputs:
       proceed: \${{ steps.resolve.outputs.proceed }}
@@ -321,7 +267,7 @@ ${cacheModeLine}    permissions:
     steps:
       - name: Evaluate review trigger and resolve head SHA
         id: resolve
-        uses: ${ciUses(".github/actions/resolve-pr-review-trigger", ref)}
+        uses: ${ciUses(".github/actions/resolve-pr-review-trigger")}
         with:
           event-name: \${{ github.event_name }}
           verify-proceed: \${{ needs.verify-trigger.outputs.proceed }}
@@ -336,42 +282,29 @@ ${cacheModeLine}    permissions:
       group: \${{ github.workflow }}-\${{ needs.resolve-review-trigger.outputs.pr-number || github.event.pull_request.number || github.run_id }}
       cancel-in-progress: true
     if: \${{ !cancelled() && needs.resolve-review-trigger.outputs.proceed == 'true' }}
-${cacheModeLine}    permissions:
+    cache-mode: none
+    permissions:
       contents: read
       id-token: write
       issues: write
       pull-requests: write
-    uses: ${ciUses(".github/workflows/review-pull-request.yml", ref)}
+    uses: ${ciUses(".github/workflows/review-pull-request.yml")}
     with:
-      agent-runner: ${agentRunner}
-      control-runner: ${controlRunner}
       pr-number: \${{ needs.resolve-review-trigger.outputs.pr-number }}
       head-sha: \${{ needs.resolve-review-trigger.outputs.head-sha }}
       options-json: \${{ format('{{"stage":{0},"role":"reviews","config-path":"automation.json","broker-url":{1},"broker-audience":{2},"traceparent":{3}}}', toJSON(inputs.stage || 'all'), toJSON(vars.LANES_BROKER_URL || ''), toJSON(vars.LANES_BROKER_AUDIENCE || ''), toJSON(needs.verify-trigger.outputs.traceparent || '')) }}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.REVIEWS_CLAUDE_CODE_OAUTH_TOKEN }}
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
-      CUSTOM_AGENT_TOKEN: \${{ secrets.CUSTOM_AGENT_TOKEN }}
-      GEMINI_API_KEY: \${{ secrets.GEMINI_API_KEY }}
-      OPENAI_API_KEY: \${{ secrets.OPENAI_API_KEY }}
-${automergeJob}`;
+${versionBumpApp ? renderVersionBumpAutomerge(versionBumpApp) : ""}`;
 }
 
-function renderTelemetrySchedule({
-  workflowName,
-  cron,
-  verifyRunner,
-  runner,
-  cacheMode,
-  ref = DEFAULT_CI_WORKFLOWS_REF,
-}) {
-  const cacheModeLine = formatCacheModeLine(cacheMode);
-  const verifyJob = renderVerifyTriggerJob({ verifyRunner, cacheModeLine, ref });
-  return `name: ${workflowName}
+function renderTelemetrySchedule() {
+  return `name: On Telemetry Schedule
 
 on:
   schedule:
-    - cron: "${cron}"
+    - cron: "13 5 * * *"
   workflow_dispatch:
     inputs:
       lookback-days:
@@ -387,7 +320,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-${verifyJob}
+${VERIFY_TRIGGER_JOB}
 
   analyze-telemetry:
     name: Analyze Telemetry
@@ -398,14 +331,14 @@ ${verifyJob}
       && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
       && (github.event_name == 'schedule'
         || needs.verify-trigger.outputs.proceed == 'true') }}
-${cacheModeLine}    permissions:
+    cache-mode: none
+    permissions:
       actions: read
       contents: read
       id-token: write
       issues: write
-    uses: ${ciUses(".github/workflows/analyze-telemetry.yml", ref)}
+    uses: ${ciUses(".github/workflows/analyze-telemetry.yml")}
     with:
-      runner: ${runner}
       lookback-days: \${{ inputs['lookback-days'] || '14' }}
       config-path: automation.json
       broker-url: \${{ vars.LANES_BROKER_URL }}
@@ -414,16 +347,8 @@ ${cacheModeLine}    permissions:
 `;
 }
 
-function renderRedMainRecovery({
-  workflowName,
-  verifyRunner,
-  runner,
-  cacheMode,
-  ref = DEFAULT_CI_WORKFLOWS_REF,
-}) {
-  const cacheModeLine = formatCacheModeLine(cacheMode);
-  const verifyJob = renderVerifyTriggerJob({ verifyRunner, cacheModeLine, ref });
-  return `name: ${workflowName}
+function renderRedMainRecovery() {
+  return `name: On Red Main Recovery
 
 on:
   workflow_run:
@@ -456,7 +381,7 @@ on:
 permissions: {}
 
 jobs:
-${verifyJob}
+${VERIFY_TRIGGER_JOB}
 
   recover-red-main:
     name: Recover Red Main
@@ -470,16 +395,16 @@ ${verifyJob}
     concurrency:
       group: \${{ github.workflow }}-\${{ github.event.repository.default_branch }}
       cancel-in-progress: false
-${cacheModeLine}    permissions:
+    cache-mode: none
+    permissions:
       actions: read
       checks: read
       contents: read
       id-token: write
       issues: write
       pull-requests: write
-    uses: ${ciUses(".github/workflows/recover-red-main.yml", ref)}
+    uses: ${ciUses(".github/workflows/recover-red-main.yml")}
     with:
-      runner: ${runner}
       run-id: \${{ format('{0}', inputs['run-id'] || github.event.workflow_run.id || '') }}
       head-sha: \${{ inputs['head-sha'] || github.event.workflow_run.head_sha || '' }}
       workflow-name: \${{ inputs['workflow-name'] || github.event.workflow_run.name || 'PR Require Checks' }}
@@ -488,362 +413,30 @@ ${cacheModeLine}    permissions:
 `;
 }
 
-function renderSilentRevertCanary({
-  workflowName,
-  runner,
-  cacheMode,
-  ref = DEFAULT_CI_WORKFLOWS_REF,
-}) {
-  const cacheModeLine = formatCacheModeLine(cacheMode);
-  return `name: ${workflowName}
-
-on:
-  push:
-    branches: [main]
-  workflow_dispatch:
-
-permissions: {}
-
-concurrency:
-  group: \${{ github.workflow }}-\${{ github.ref_name }}
-  cancel-in-progress: false
-
-jobs:
-  detect-silent-revert:
-    name: Detect Silent Revert
-    if: >-
-      \${{ vars.AUTOMATION_LANES_ENABLED == 'true'
-      && vars.AUTOMATION_LANES_REPO_ENABLED == 'true' }}
-${cacheModeLine}    permissions:
-      contents: read
-    uses: ${ciUses(".github/workflows/post-merge-detect-silent-revert.yml", ref)}
-    with:
-      runner: ${runner}
-      event-before: \${{ github.event.before }}
-      event-after: \${{ github.event.after }}
-      verify-known-incidents: false
-      verify-restoration: false
-`;
-}
-
-export const CALLER_SPECS = [
-  {
-    template: "codeql-scan",
-    workflowName: "Maintenance Scan CodeQL",
-    sourcePath: "components/codeql-scan/maintenance-scan-codeql.yml",
-    componentName: "codeql-scan",
-    cron: "17 7 * * *",
-    runner: HOSTED_AGENT_RUNNER,
-    ref: CANARY_CI_WORKFLOWS_REF,
-  },
-  {
-    template: "dependabot-automerge",
-    variant: "hosted",
-    workflowName: "PR Automerge Dependabot Hosted",
-    sourcePath: "components/dependabot-automerge/dependabot-automerge.yml",
-    componentName: "dependabot-automerge-caller",
-    runner: HOSTED_CONTROL_RUNNER,
-    ref: CANARY_CI_WORKFLOWS_REF,
-  },
-  {
-    template: "dependabot-automerge",
-    variant: "fleet",
-    workflowName: "PR Automerge Dependabot",
-    sourcePath: "components/dependabot-automerge/dependabot-automerge-fleet.yml",
-    componentName: "dependabot-automerge-fleet-caller",
-    runner: FLEET_CONTROL_RUNNER,
-    ref: CANARY_CI_WORKFLOWS_REF,
-  },
-  {
-    template: "pr-check-contract",
-    variant: "hosted",
-    workflowName: "PR Check Contract",
-    sourcePath: "components/pr-check-contract/pr-check-contract.yml",
-    componentName: "pr-check-contract-caller",
-    runner: HOSTED_CONTROL_RUNNER,
-    cacheMode: "none",
-    ref: DEFAULT_CI_WORKFLOWS_REF,
-  },
-  {
-    template: "pr-check-contract",
-    variant: "canary",
-    workflowName: "PR Check Contract",
-    sourcePath: "components/pr-check-contract/pr-check-contract-canary.yml",
-    componentName: "pr-check-contract-canary-caller",
-    runner: HOSTED_CONTROL_RUNNER,
-    cacheMode: "none",
-    ref: CANARY_CI_WORKFLOWS_REF,
-  },
-  {
-    template: "pr-check-contract",
-    variant: "fleet",
-    workflowName: "PR Check Contract",
-    sourcePath: "components/pr-check-contract/pr-check-contract-fleet.yml",
-    componentName: "pr-check-contract-fleet-caller",
-    runner: FLEET_CONTROL_RUNNER,
-    ref: DEFAULT_CI_WORKFLOWS_REF,
-  },
-  {
-    template: "pr-check-contract",
-    variant: "standards",
-    workflowName: "PR Check Contract",
-    sourcePath: ".github/workflows/pr-check-contract.yml",
-    runner: HOSTED_CONTROL_RUNNER,
-    cacheMode: "none",
-    ref: CANARY_CI_WORKFLOWS_REF,
-  },
-  {
-    template: "pr-review",
-    variant: "hosted",
-    workflowName: "On Pull Request Review",
-    sourcePath: "components/pr-review/on-pull-request-review.yml",
-    componentName: "pr-review-caller",
-    verifyRunner: HOSTED_CONTROL_RUNNER,
-    resolveRunner: HOSTED_CONTROL_RUNNER,
-    agentRunner: HOSTED_AGENT_RUNNER,
-    controlRunner: HOSTED_CONTROL_RUNNER,
-    cacheMode: "none",
-    ref: DEFAULT_CI_WORKFLOWS_REF,
-  },
-  {
-    template: "pr-review",
-    variant: "canary",
-    workflowName: "On Pull Request Review",
-    sourcePath: "components/pr-review/on-pull-request-review-canary.yml",
-    componentName: "pr-review-canary-caller",
-    verifyRunner: HOSTED_CONTROL_RUNNER,
-    resolveRunner: HOSTED_CONTROL_RUNNER,
-    agentRunner: HOSTED_AGENT_RUNNER,
-    controlRunner: HOSTED_CONTROL_RUNNER,
-    cacheMode: "none",
-    ref: CANARY_CI_WORKFLOWS_REF,
-  },
-  {
-    template: "pr-review",
-    variant: "fleet",
-    workflowName: "On Pull Request Review",
-    sourcePath: "components/pr-review/on-pull-request-review-fleet.yml",
-    componentName: "pr-review-fleet-caller",
-    verifyRunner: FLEET_CONTROL_RUNNER,
-    resolveRunner: FLEET_CONTROL_RUNNER,
-    agentRunner: FLEET_REVIEW_AGENT_RUNNER,
-    controlRunner: FLEET_CONTROL_RUNNER,
-    ref: DEFAULT_CI_WORKFLOWS_REF,
-  },
-  {
-    template: "pr-review",
-    variant: "fleet-version-bump",
-    workflowName: "On Pull Request Review",
-    sourcePath: "components/pr-review/on-pull-request-review-fleet-version-bump.yml",
-    componentName: "pr-review-fleet-version-bump-caller",
-    verifyRunner: FLEET_CONTROL_RUNNER,
-    resolveRunner: FLEET_CONTROL_RUNNER,
-    agentRunner: FLEET_REVIEW_AGENT_RUNNER,
-    controlRunner: FLEET_CONTROL_RUNNER,
-    ref: DEFAULT_CI_WORKFLOWS_REF,
-    versionBumpAutomerge: {
-      runner: FLEET_CONTROL_RUNNER,
-      appSlug: "melodic-ai",
-    },
-  },
-  {
-    template: "pr-review",
-    variant: "hosted-version-bump",
-    workflowName: "On Pull Request Review",
-    sourcePath: "components/pr-review/on-pull-request-review-version-bump.yml",
-    componentName: "pr-review-version-bump-caller",
-    verifyRunner: HOSTED_CONTROL_RUNNER,
-    resolveRunner: HOSTED_CONTROL_RUNNER,
-    agentRunner: HOSTED_AGENT_RUNNER,
-    controlRunner: HOSTED_CONTROL_RUNNER,
-    cacheMode: "none",
-    ref: DEFAULT_CI_WORKFLOWS_REF,
-    versionBumpAutomerge: {
-      runner: HOSTED_CONTROL_RUNNER,
-      appSlug: "melodic-ai",
-    },
-  },
-  {
-    template: "pr-review",
-    variant: "standards",
-    workflowName: "On Pull Request Review",
-    sourcePath: ".github/workflows/on-pull-request-review.yml",
-    verifyRunner: HOSTED_CONTROL_RUNNER,
-    resolveRunner: HOSTED_CONTROL_RUNNER,
-    agentRunner: HOSTED_AGENT_RUNNER,
-    controlRunner: HOSTED_CONTROL_RUNNER,
-    cacheMode: "none",
-    ref: CANARY_CI_WORKFLOWS_REF,
-    versionBumpAutomerge: {
-      runner: HOSTED_CONTROL_RUNNER,
-      appSlug: "melodic-standards-sync",
-    },
-  },
-  {
-    template: "pr-unblock",
-    variant: "hosted",
-    workflowName: "On Pull Request Unblock",
-    sourcePath: "components/pr-unblock/on-pull-request-unblock.yml",
-    componentName: "pr-unblock-caller",
-    verifyRunner: HOSTED_CONTROL_RUNNER,
-    agentRunner: HOSTED_AGENT_RUNNER,
-    controlRunner: HOSTED_CONTROL_RUNNER,
-    cacheMode: "none",
-    ref: DEFAULT_CI_WORKFLOWS_REF,
-  },
-  {
-    template: "pr-unblock",
-    variant: "canary",
-    workflowName: "On Pull Request Unblock",
-    sourcePath: "components/pr-unblock/on-pull-request-unblock-canary.yml",
-    componentName: "pr-unblock-canary-caller",
-    verifyRunner: HOSTED_CONTROL_RUNNER,
-    agentRunner: HOSTED_AGENT_RUNNER,
-    controlRunner: HOSTED_CONTROL_RUNNER,
-    cacheMode: "none",
-    ref: CANARY_CI_WORKFLOWS_REF,
-  },
-  {
-    template: "pr-unblock",
-    variant: "standards",
-    workflowName: "On Pull Request Unblock",
-    sourcePath: ".github/workflows/on-pull-request-unblock.yml",
-    verifyRunner: HOSTED_CONTROL_RUNNER,
-    agentRunner: HOSTED_AGENT_RUNNER,
-    controlRunner: HOSTED_CONTROL_RUNNER,
-    cacheMode: "none",
-    ref: CANARY_CI_WORKFLOWS_REF,
-  },
-  {
-    template: "telemetry-schedule",
-    variant: "hosted",
-    workflowName: "On Telemetry Schedule",
-    sourcePath: "components/telemetry-schedule/on-telemetry-schedule.yml",
-    componentName: "telemetry-schedule-caller",
-    cron: "13 5 * * *",
-    verifyRunner: HOSTED_CONTROL_RUNNER,
-    runner: HOSTED_CONTROL_RUNNER,
-    cacheMode: "none",
-    ref: DEFAULT_CI_WORKFLOWS_REF,
-  },
-  {
-    template: "telemetry-schedule",
-    variant: "canary",
-    workflowName: "On Telemetry Schedule",
-    sourcePath: "components/telemetry-schedule/on-telemetry-schedule-canary.yml",
-    componentName: "telemetry-schedule-canary-caller",
-    cron: "13 5 * * *",
-    verifyRunner: HOSTED_CONTROL_RUNNER,
-    runner: HOSTED_CONTROL_RUNNER,
-    cacheMode: "none",
-    ref: CANARY_CI_WORKFLOWS_REF,
-  },
-  {
-    template: "telemetry-schedule",
-    variant: "fleet",
-    workflowName: "On Telemetry Schedule",
-    sourcePath: "components/telemetry-schedule/on-telemetry-schedule-fleet.yml",
-    componentName: "telemetry-schedule-fleet-caller",
-    cron: "13 5 * * *",
-    verifyRunner: FLEET_CONTROL_RUNNER,
-    runner: FLEET_CONTROL_RUNNER,
-    ref: DEFAULT_CI_WORKFLOWS_REF,
-  },
-  {
-    template: "red-main-recovery",
-    variant: "hosted",
-    workflowName: "On Red Main Recovery",
-    sourcePath: "components/red-main-recovery/on-red-main-recovery.yml",
-    componentName: "red-main-recovery-caller",
-    verifyRunner: HOSTED_CONTROL_RUNNER,
-    runner: HOSTED_AGENT_RUNNER,
-    cacheMode: "none",
-    ref: DEFAULT_CI_WORKFLOWS_REF,
-  },
-  {
-    template: "red-main-recovery",
-    variant: "canary",
-    workflowName: "On Red Main Recovery",
-    sourcePath: "components/red-main-recovery/on-red-main-recovery-canary.yml",
-    componentName: "red-main-recovery-canary-caller",
-    verifyRunner: HOSTED_CONTROL_RUNNER,
-    runner: HOSTED_AGENT_RUNNER,
-    cacheMode: "none",
-    ref: CANARY_CI_WORKFLOWS_REF,
-  },
-  {
-    template: "red-main-recovery",
-    variant: "fleet",
-    workflowName: "On Red Main Recovery",
-    sourcePath: "components/red-main-recovery/on-red-main-recovery-fleet.yml",
-    componentName: "red-main-recovery-fleet-caller",
-    verifyRunner: FLEET_CONTROL_RUNNER,
-    runner: FLEET_RUNNER,
-    cacheMode: "none",
-    ref: DEFAULT_CI_WORKFLOWS_REF,
-  },
-  {
-    template: "security-scan",
-    workflowName: "Maintenance Scan Secrets And Code",
-    sourcePath: "components/security-scan/maintenance-scan-secrets-and-code-fleet.yml",
-    componentName: "security-scan-caller",
-    cron: "37 8 * * 0",
-    runner: FLEET_RUNNER,
-    ref: DEFAULT_CI_WORKFLOWS_REF,
-  },
-  {
-    template: "silent-revert-canary",
-    variant: "hosted",
-    workflowName: "Post Merge Detect Silent Revert",
-    sourcePath: "components/silent-revert-canary/post-merge-detect-silent-revert.yml",
-    componentName: "silent-revert-canary-caller",
-    runner: HOSTED_AGENT_RUNNER,
-    cacheMode: "none",
-    ref: DEFAULT_CI_WORKFLOWS_REF,
-  },
-  {
-    template: "silent-revert-canary",
-    variant: "canary",
-    workflowName: "Post Merge Detect Silent Revert",
-    sourcePath: "components/silent-revert-canary/post-merge-detect-silent-revert-canary.yml",
-    componentName: "silent-revert-canary-main-caller",
-    runner: HOSTED_AGENT_RUNNER,
-    cacheMode: "none",
-    ref: CANARY_CI_WORKFLOWS_REF,
-  },
-  {
-    template: "silent-revert-canary",
-    variant: "fleet",
-    workflowName: "Post Merge Detect Silent Revert",
-    sourcePath: "components/silent-revert-canary/post-merge-detect-silent-revert-fleet.yml",
-    componentName: "silent-revert-canary-fleet-caller",
-    runner: FLEET_RUNNER,
-    ref: DEFAULT_CI_WORKFLOWS_REF,
-  },
-];
-
-const RENDERERS = {
-  "codeql-scan": renderCodeqlScan,
-  "dependabot-automerge": renderDependabotAutomerge,
-  "pr-check-contract": renderPrCheckContract,
-  "pr-review": renderPrReview,
-  "pr-unblock": renderPrUnblock,
-  "red-main-recovery": renderRedMainRecovery,
-  "security-scan": renderSecurityScan,
-  "silent-revert-canary": renderSilentRevertCanary,
-  "telemetry-schedule": renderTelemetrySchedule,
-};
-
-export function renderAllCallers(specs = CALLER_SPECS) {
-  return Object.fromEntries(
-    specs.map((spec) => {
-      const render = RENDERERS[spec.template];
-      if (!render) {
-        throw new Error(`Unknown workflow caller template: ${spec.template}`);
-      }
-      return [spec.sourcePath, render(spec)];
+/** Every rendered file: the synced component first, then standards' own copy where it has one. */
+export function renderAllCallers() {
+  const prCheckContract = renderPrCheckContract();
+  const prUnblock = renderPrUnblock();
+  const codeqlScan = renderCodeqlScan();
+  return {
+    "components/codeql-scan/maintenance-scan-codeql.yml": codeqlScan,
+    ".github/workflows/maintenance-scan-codeql.yml": codeqlScan,
+    "components/dependabot-automerge/dependabot-automerge.yml": renderDependabotAutomerge(),
+    "components/pr-check-contract/pr-check-contract.yml": prCheckContract,
+    ".github/workflows/pr-check-contract.yml": prCheckContract,
+    "components/pr-review/on-pull-request-review.yml": renderPrReview(),
+    "components/pr-review/on-pull-request-review-version-bump.yml": renderPrReview({
+      versionBumpApp: "melodic-ai",
     }),
-  );
+    ".github/workflows/on-pull-request-review.yml": renderPrReview({
+      versionBumpApp: "melodic-standards-sync",
+    }),
+    "components/pr-unblock/on-pull-request-unblock.yml": prUnblock,
+    ".github/workflows/on-pull-request-unblock.yml": prUnblock,
+    "components/red-main-recovery/on-red-main-recovery.yml": renderRedMainRecovery(),
+    "components/security-scan/maintenance-scan-secrets-and-code.yml": renderSecurityScan(),
+    "components/telemetry-schedule/on-telemetry-schedule.yml": renderTelemetrySchedule(),
+  };
 }
 
 export async function diffCallers(expected, root = ROOT) {
@@ -858,7 +451,7 @@ export async function diffCallers(expected, root = ROOT) {
       continue;
     }
     if (committed !== text) {
-      drift.push(`${relative}: differs from parameterized template`);
+      drift.push(`${relative}: differs from its template`);
     }
   }
   return drift;
@@ -884,7 +477,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
       process.exit(1);
     }
     process.stdout.write(
-      `workflow-callers: all ${Object.keys(outputs).length} callers match their parameterized templates\n`,
+      `workflow-callers: all ${Object.keys(outputs).length} callers match their templates\n`,
     );
   } else {
     process.stderr.write(`usage: render-workflow-callers.mjs [check|write], got ${mode}\n`);

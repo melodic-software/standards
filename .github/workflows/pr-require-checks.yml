@@ -24,11 +24,11 @@ jobs:
       pull-requests: read
     uses: melodic-software/ci-workflows/.github/workflows/run-checks.yml@main
     with:
-      runner: ubuntu-24.04-arm
       filters: |
         lefthook:
           .github/workflows/pr-require-checks.yml
           .github/workflows/_pr-language-checks.yml
+          .github/capabilities/ci-tools/**
           harness/shell/**
           .node-version
           package.json
@@ -37,13 +37,16 @@ jobs:
           .lefthook/**
           components/lefthook/**
           components/lefthook-*/**
+          components/psscriptanalyzer/**
           PSScriptAnalyzerSettings.psd1
           .shellcheckrc
         python:
           .github/workflows/pr-require-checks.yml
           .github/workflows/_pr-language-checks.yml
+          .github/capabilities/ci-tools/**
           harness/shell/**
           ruff.toml
+          .lefthook/pre-commit/standards-lint-python.sh
           .gitignore
           .gitattributes
           components/lefthook/**
@@ -55,6 +58,7 @@ jobs:
         dotnet:
           .github/workflows/pr-require-checks.yml
           .github/workflows/_pr-language-checks.yml
+          .github/capabilities/ci-tools/**
           harness/shell/**
           .editorconfig
           .gitattributes
@@ -68,12 +72,26 @@ jobs:
         go:
           .github/workflows/pr-require-checks.yml
           .github/workflows/_pr-language-checks.yml
+          .github/capabilities/ci-tools/**
           harness/shell/**
           .golangci.yml
           .gitattributes
           go.work
           go.work.sum
           components/go-analysis/**
+        shell:
+          .github/workflows/pr-require-checks.yml
+          .github/workflows/_pr-language-checks.yml
+          .github/workflows/_pr-policy-checks.yml
+          .github/capabilities/ci-tools/**
+          harness/shell/**
+          .shellcheckrc
+          components/cloud-environment/pages-publish
+          components/cloud-environment/vault-exec
+          components/shellcheck/**
+          components/worktree-reap/**
+          **/*.sh
+          **/*.bash
         languages:
           .github/workflows/pr-require-checks.yml
           .github/workflows/_pr-language-checks.yml
@@ -107,6 +125,82 @@ jobs:
           go.work
           go.work.sum
           components/go-analysis/**
+          .github/capabilities/ci-tools/**
+          components/psscriptanalyzer/**
+          .lefthook/pre-commit/standards-lint-python.sh
+          .github/workflows/_pr-policy-checks.yml
+          components/cloud-environment/pages-publish
+          components/cloud-environment/vault-exec
+          components/shellcheck/**
+          components/worktree-reap/**
+          **/*.sh
+          **/*.bash
+        powershell:
+          .github/workflows/pr-require-checks.yml
+          .github/workflows/_pr-policy-checks.yml
+          .github/capabilities/ci-tools/**
+          harness/shell/**
+          PSScriptAnalyzerSettings.psd1
+          components/psscriptanalyzer/**
+          **/*.ps1
+          **/*.psm1
+          **/*.psd1
+        typescript:
+          .github/workflows/pr-require-checks.yml
+          .github/workflows/_pr-policy-checks.yml
+          .github/capabilities/ci-tools/**
+          harness/shell/**
+          .node-version
+          package.json
+          package-lock.json
+          biome.jsonc
+          components/biome/**
+          components/tsconfig/**
+          **/*.js
+          **/*.jsx
+          **/*.mjs
+          **/*.cjs
+          **/*.ts
+          **/*.tsx
+          **/*.mts
+          **/*.cts
+          **/*.css
+          **/*.json
+          **/*.jsonc
+        markdown:
+          .github/workflows/pr-require-checks.yml
+          .github/workflows/_pr-policy-checks.yml
+          .github/capabilities/ci-tools/**
+          harness/shell/**
+          .markdownlint-cli2.jsonc
+          lychee.toml
+          package.json
+          package-lock.json
+          components/lychee/**
+          components/markdownlint/**
+          **/*.md
+        policy:
+          .github/**
+          .lefthook/**
+          components/**
+          distribution/**
+          docs/conventions/**
+          harness/**
+          schemas/**
+          .editorconfig
+          .gitattributes
+          .gitignore
+          .node-version
+          .npmrc
+          .shellcheckrc
+          PSScriptAnalyzerSettings.psd1
+          automation.json
+          lychee.toml
+          package.json
+          package-lock.json
+          ruff.toml
+          **/*.yml
+          **/*.yaml
         policies:
           .github/**
           .lefthook/**
@@ -150,20 +244,16 @@ jobs:
           **/*.jsonc
           **/*.yml
           **/*.yaml
+          ruff.toml
+          **/*.bash
+          **/*.css
+          **/*.jsx
+          **/*.tsx
+          **/*.mts
+          **/*.cts
         workflows:
           .github/**
-          components/codeql-scan/maintenance-scan-codeql.yml
-          components/dependabot-automerge/dependabot-automerge.yml
-          components/dependabot-automerge/dependabot-automerge-fleet.yml
-          components/pr-check-contract/pr-check-contract.yml
-          components/pr-check-contract/pr-check-contract-fleet.yml
-          components/pr-review/on-pull-request-review.yml
-          components/pr-review/on-pull-request-review-fleet.yml
-          components/pr-review/on-pull-request-review-fleet-version-bump.yml
-          components/pr-review/on-pull-request-review-version-bump.yml
-          components/pr-unblock/on-pull-request-unblock.yml
-          components/security-scan/maintenance-scan-secrets-and-code-fleet.yml
-          components/zizmor/**
+          components/**
 
   check-languages:
     name: Check Languages
@@ -177,6 +267,7 @@ jobs:
       run-python: ${{ !contains(needs.pr-run-checks.outputs.results, '"python":"false"') }}
       run-dotnet: ${{ !contains(needs.pr-run-checks.outputs.results, '"dotnet":"false"') }}
       run-go: ${{ !contains(needs.pr-run-checks.outputs.results, '"go":"false"') }}
+      run-shell: ${{ !contains(needs.pr-run-checks.outputs.results, '"shell":"false"') }}
 
   check-policies:
     name: Check Policies
@@ -185,6 +276,12 @@ jobs:
     permissions:
       contents: read
     uses: $/.github/workflows/_pr-policy-checks.yml
+    with:
+      run-shell: ${{ !contains(needs.pr-run-checks.outputs.results, '"shell":"false"') }}
+      run-powershell: ${{ !contains(needs.pr-run-checks.outputs.results, '"powershell":"false"') }}
+      run-typescript: ${{ !contains(needs.pr-run-checks.outputs.results, '"typescript":"false"') }}
+      run-markdown: ${{ !contains(needs.pr-run-checks.outputs.results, '"markdown":"false"') }}
+      run-policy: ${{ !contains(needs.pr-run-checks.outputs.results, '"policy":"false"') }}
 
   pr-audit-workflows:
     name: PR Audit Workflows
@@ -194,8 +291,7 @@ jobs:
       contents: read
     uses: melodic-software/ci-workflows/.github/workflows/pr-audit-workflows.yml@main
     with:
-      runner: ubuntu-24.04-arm
-      paths: . components/codeql-scan/maintenance-scan-codeql.yml components/dependabot-automerge/dependabot-automerge.yml components/dependabot-automerge/dependabot-automerge-fleet.yml components/pr-check-contract/pr-check-contract.yml components/pr-check-contract/pr-check-contract-fleet.yml components/pr-review/on-pull-request-review.yml components/pr-review/on-pull-request-review-fleet.yml components/pr-review/on-pull-request-review-fleet-version-bump.yml components/pr-review/on-pull-request-review-version-bump.yml components/pr-unblock/on-pull-request-unblock.yml components/security-scan/maintenance-scan-secrets-and-code-fleet.yml
+      paths: .
       fail-on-severity: low
 
   ci-status:
@@ -208,7 +304,7 @@ jobs:
       - check-languages
       - check-policies
       - pr-audit-workflows
-    runs-on: ubuntu-slim
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 8
     cache-mode: none
     steps:

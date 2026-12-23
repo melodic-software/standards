@@ -69,7 +69,19 @@ pre-commit:
       glob:
         - "*.{sh,bash}"
         - "**/*.{sh,bash}"
-      fail_text: "ShellCheck findings. Fix them, or annotate a justified exception with a shellcheck directive."
+      fail_text: "ShellCheck findings. Fix the code at each file:line above. If the script runs under sh or dash, first add '# shellcheck shell=sh' below its shebang, and keep [ ]: sh has no [[ ]]. Not a fix: a disable directive."
+    - name: standards-lint-shell-extensionless
+      tags:
+        - lint
+        - shell
+        - shellcheck
+      script: standards-lint-shell.sh
+      runner: sh
+      args: "{staged_files}"
+      exclude:
+        - "*.*"
+        - "**/*.*"
+      fail_text: "ShellCheck findings. Fix the code at each file:line above. If the script runs under sh or dash, first add '# shellcheck shell=sh' below its shebang, and keep [ ]: sh has no [[ ]]. Not a fix: a disable directive."
     - name: standards-lint-js
       tags:
         - lint
@@ -79,8 +91,8 @@ pre-commit:
       runner: sh
       args: "{staged_files}"
       glob:
-        - "*.{ts,tsx,js,jsx,mjs,cjs,mts,cts,json,jsonc}"
-        - "**/*.{ts,tsx,js,jsx,mjs,cjs,mts,cts,json,jsonc}"
+        - "*.{ts,tsx,js,jsx,mjs,cjs,mts,cts,css,json,jsonc}"
+        - "**/*.{ts,tsx,js,jsx,mjs,cjs,mts,cts,css,json,jsonc}"
       exclude:
         - "**/packages.lock.json"
         - "**/package-lock.json"
