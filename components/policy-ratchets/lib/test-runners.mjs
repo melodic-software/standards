@@ -28,6 +28,8 @@ const ALL_WORKSPACES_RE =
 const SCRIPT_HOOK_RE = /^(?:pre|post)/u;
 const PYTEST_CONFIGS = ["pyproject.toml", "pytest.ini"];
 const PYTEST_PATHS_RE = /^testpaths\s*=\s*(\[[^\]]*\]|.*)$/mu;
+const COMMAND_END_RE = /&&|[;|]/u;
+const CHANGE_FOLDER_RE = /\b(?:cd|pushd|Set-Location|Push-Location)\b/u;
 const FILE_LISTING_RE = /\b(?:find|ls-files|r?glob|globSync|discover|Get-ChildItem)\b|-Filter\b/u;
 
 const commandNamed = (name) =>
@@ -182,11 +184,20 @@ class RunnerReach {
     }
   }
 
-  #readRunner(path, { mayList }) {
-    if (this.#followed.get(path) || (this.#followed.has(path) && !mayList)) return;
-    this.#followed.set(path, mayList);
+  #isFollowed(path, { mayList, callerStarts }) {
+    const seen = this.#followed.get(path) ?? new Map();
+    this.#followed.set(path, seen);
+    const unseen = [ROOT, ...callerStarts].filter(
+      (start) => !(seen.get(start) || (seen.has(start) && !mayList)),
+    );
+    for (const start of unseen) seen.set(start, mayList);
+    return unseen.length === 0;
+  }
+
+  #readRunner(path, { mayList, callerStarts = [] }) {
+    if (this.#isFollowed(path, { mayList, callerStarts })) return;
     if (!WORKFLOW_FILE_RE.test(path)) {
-      this.#readWholeFile(path, { mayList });
+      this.#readWholeFile(path, { mayList, callerStarts });
       return;
     }
     const base = posix.dirname(path);
@@ -196,11 +207,11 @@ class RunnerReach {
     }
   }
 
-  #readWholeFile(path, { mayList }) {
+  #readWholeFile(path, { mayList, callerStarts = [] }) {
     const base = posix.dirname(path);
-    const starts = this.#isRunner(path) ? [ROOT, base] : [base];
+    const starts = this.#isRunner(path) ? [...new Set([ROOT, base, ...callerStarts])] : [base];
     const content = removeComments(path, this.#contents.get(path));
-    this.#pendingTexts.push({ content, base, starts, mayList });
+    this.#pendingTexts.push({ content, base, starts, callerStarts, mayList });
   }
 
   #readStart({ context, directory, base }) {
@@ -223,29 +234,31 @@ class RunnerReach {
 
   #readText({ content, context = "", ...text }) {
     const from = new Set(text.starts);
-    const readReferences = (line) => {
-      const isListing = FILE_LISTING_RE.test(line);
-      return readTokens(line).flatMap((token) => {
+    const readCommand = (command, isListing) =>
+      readTokens(command).flatMap((token) => {
         const references = this.#resolve(token, { ...text, from, isListing });
         for (const directory of references.flatMap(({ directories }) => directories)) {
           from.add(directory);
         }
         return references;
       });
+    const readStatement = (line) => {
+      const isListing = FILE_LISTING_RE.test(line);
+      const commands = line
+        .split(COMMAND_END_RE)
+        .map((command) => ({ command, references: readCommand(command, isListing) }));
+      return { line, commands, references: commands.flatMap(({ references }) => references) };
     };
-    const contextReferences = readStatements(context).flatMap(readReferences);
-    const statements = readStatements(content).map((line) => ({
-      line,
-      references: readReferences(line),
-    }));
+    const contextStatements = readStatements(context).map(readStatement);
+    const statements = readStatements(content).map(readStatement);
     const references = statements.flatMap((statement) => statement.references);
-    this.#followReferences(contextReferences);
-    this.#followReferences(references);
+    const { starts, callerStarts = starts } = text;
+    this.#followCommands([...contextStatements, ...statements], callerStarts);
     const directories = references.flatMap((reference) => reference.directories);
     this.#runPackageScripts(content, { ...text, directories });
     if (!text.mayList) return;
     for (const statement of statements) {
-      this.#runDiscovery(statement, { directories, starts: text.starts });
+      this.#runDiscovery(statement, { directories, starts });
     }
   }
 
@@ -303,13 +316,22 @@ class RunnerReach {
     return this.#testsByGlob.get(glob);
   }
 
-  #followReferences(references) {
+  #followCommands(statements, starts) {
+    const commands = statements.flatMap((statement) => statement.commands);
+    const entered = commands
+      .filter(({ command }) => CHANGE_FOLDER_RE.test(command))
+      .flatMap(({ references }) => references.flatMap(({ directories }) => directories));
+    const callerStarts = [...new Set([...starts, ...entered])];
+    for (const { references } of commands) this.#followReferences(references, callerStarts);
+  }
+
+  #followReferences(references, callerStarts) {
     for (const [index, { tests, files, directories }] of references.entries()) {
       this.#markRun(tests);
       const next = references[index + 1];
       const mayList = next === undefined || !isReference(next);
       for (const file of files.filter((path) => this.#isRunner(path))) {
-        this.#readRunner(file, { mayList });
+        this.#readRunner(file, { mayList, callerStarts });
       }
       const actions = directories.flatMap((directory) =>
         ["action.yml", "action.yaml"].map((name) => `${directory}/${name}`),

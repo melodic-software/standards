@@ -234,6 +234,29 @@ const cases = [
     unwired: ["web/a.test.sh", "src/a.test.mjs"],
   },
   {
+    name: "a shared script finds from the folder of its callers",
+    contents: {
+      [WORKFLOW]: workflow(
+        "      - run: bash ci/run.sh",
+        "      - working-directory: web",
+        "        run: bash ../ci/run.sh",
+        "      - run: cd api && bash ../ci/run.sh",
+      ),
+      "ci/run.sh": "bash tests/*.test.sh\n",
+    },
+    run: ["tests/a.test.sh", "web/tests/a.test.sh", "api/tests/a.test.sh"],
+    unwired: ["docs/tests/a.test.sh"],
+  },
+  ...[
+    "bash ci/run.sh && bash a/one.test.sh",
+    "|\n          bash ci/run.sh\n          bash a/one.test.sh",
+  ].map((command) => ({
+    name: `a script discovers when ${JSON.stringify(command)} runs a test after it`,
+    contents: { ...runs(command), "ci/run.sh": "node --test\n" },
+    run: ["a/one.test.sh", "a/two.test.mjs"],
+    unwired: ["a/three.test.sh"],
+  })),
+  {
     name: "a composite action finds beside itself",
     contents: {
       ...runs("echo ok"),
