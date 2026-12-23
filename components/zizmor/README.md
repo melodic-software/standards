@@ -119,13 +119,14 @@ per ref. Composite actions outside `.github` and the repository root are not
 read. Private repositories outside the standards-sync App installation are
 visible to neither token. `sweep.test.sh` covers the script.
 
-When either check fails for a repository, the `File Issues` job runs
+When either check reports a finding for a repository, the `File Issues` job runs
 [`file-issues.sh`](file-issues.sh) to open
 one issue in that repository, or reopen and update the one it opened before
 (found by its leading hidden body marker), linking the failing job. Its App
-token holds `issues: write` on the flagged repositories only. A clone or token
-error fails the run without an issue, and a flagged repository outside the App
-installation gets an error line instead.
+token holds `issues: write` on the flagged repositories only. A clone, token,
+or tool error (`zizmor` or `sweep.sh` fails without reporting a finding) fails
+the run without an issue, and a flagged repository outside the App installation
+gets an error line instead.
 
 ## Verification
 
