@@ -9,12 +9,12 @@ export const YAML_PARSE_OPTIONS = {
 export const FULL_SHA = /^[0-9a-f]{40}$/i;
 export const ACTIONS_LOCK_PATH = ".github/workflows/actions.lock";
 export const MAIN_FLOAT_PREFIX = "melodic-software/ci-workflows/";
-export const ALLOWED_FIRST_PARTY_FLOAT_REFS = new Set(["main", "stable"]);
+export const FIRST_PARTY_FLOAT_REF = "main";
 export const LOCAL_REUSABLE_WORKFLOW = /^(?:\.|\$)\/\.github\/workflows\/([A-Za-z0-9_.-]+\.ya?ml)$/;
 export const EXACT_NAMED_SECRET_EXPRESSION = /^\$\{\{ secrets\.([A-Za-z_][A-Za-z0-9_]*) \}\}$/;
 
 export const SWITCHOVER_MAX_DAYS = 90;
-export const DAY_MILLISECONDS = 86_400_000;
+const DAY_MILLISECONDS = 86_400_000;
 
 export function finding(rule, file, job, message) {
   return { rule, file, ...(job ? { job } : {}), message };

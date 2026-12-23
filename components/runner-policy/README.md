@@ -20,7 +20,7 @@ node "$STANDARDS_PATH/components/runner-policy/runner-policy.mjs" --root .
 
 ## Reusable workflow contracts
 
-Every cross-repository reusable workflow requires an entry in `policy.json#approvedReusableWorkflowContracts` keyed by bare path (`owner/repo/.github/workflows/<file>.yml`). First-party `melodic-software/ci-workflows/` paths match at `@main`, `@stable`, or an `approvedShas` 40-hex SHA; all other repos require an `approvedShas` 40-hex SHA. A call that breaks its contract fails as `runner-target-contract`.
+Every cross-repository reusable workflow requires an entry in `policy.json#approvedReusableWorkflowContracts` keyed by bare path (`owner/repo/.github/workflows/<file>.yml`). First-party `melodic-software/ci-workflows/` paths match at `@main` or an `approvedShas` 40-hex SHA; all other repos require an `approvedShas` 40-hex SHA. A call that breaks its contract fails as `runner-target-contract`.
 
 - **`allowedInputs`:** the only inputs a caller may pass. A caller may omit any of them; the workflow itself says which are required.
 - **`allowedSecrets`:** the exact map, or a list of maps. `secrets: inherit`, a missing or extra secret, and any other expression fail. Two maps are temporary (`allowedSecretsMode: "switchover"`, the default, with `allowedSecretsUntil`) or permanent (`"alternatives"`, for example OAuth or a bring-your-own `AGENT_CREDENTIAL`, with no date).
