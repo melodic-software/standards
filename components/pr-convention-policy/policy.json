@@ -50,7 +50,7 @@
     },
     "mergeQueuePushGuard": {
       "field": "isInMergeQueue",
-      "guidance": "Before pushing new commits to an open PR, check `isInMergeQueue` (`gh pr view <n> --json isInMergeQueue`): if `true`, wait for the merge queue run to finish or leave the queue before pushing so in-flight queue checks are not invalidated."
+      "guidance": "Before pushing new commits to an open PR, query `isInMergeQueue` via `gh api graphql` (`repository(owner: \"<owner>\", name: \"<repo>\") { pullRequest(number: <n>) { isInMergeQueue } }`): if `true`, wait for the merge queue run to finish or leave the queue before pushing so in-flight queue checks are not invalidated."
     }
   }
 }
