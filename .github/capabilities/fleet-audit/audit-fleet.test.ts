@@ -400,10 +400,20 @@ function writeStub(binDir: string, name: string, lines: readonly string[]): void
   });
 }
 
+const COMPLIANT_DEPENDABOT = `version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly }
+    cooldown: { default-days: 3 }
+    groups: { all: { patterns: ["*"] } }
+`;
+const DEPENDABOT_CHECK = "Check Dependabot policy";
+
 const CLONE_STUB = [
   'mkdir -p "$4/.github/$STUB_DIR"',
   `mkdir "$4/.github/$(printf 'z\\351')"`,
-  ': >"$4/.github/$STUB_DIR/$STUB_FILE"',
+  'printf "%s" "$STUB_TEXT" >"$4/.github/$STUB_DIR/$STUB_FILE"',
 ];
 
 function runSampleBatch(temp: string, env: NodeJS.ProcessEnv) {
@@ -447,12 +457,14 @@ test("audit-fleet.ts run-batch audits .github only when it holds zizmor inputs",
 
   const auditedPaths = (dir: string, file: string): string => {
     fs.writeFileSync(auditLog, "");
-    const { result } = runSampleBatch(temp, {
+    const { result, failedChecks } = runSampleBatch(temp, {
       AUDIT_LOG: auditLog,
       STUB_DIR: dir,
       STUB_FILE: file,
+      STUB_TEXT: COMPLIANT_DEPENDABOT,
     });
-    assert.equal(result.status, 0, result.stderr);
+    const expected = file === "dependabot.yml" ? [] : [DEPENDABOT_CHECK];
+    assert.deepEqual(failedChecks, [expected], result.stderr);
     return fs.readFileSync(auditLog, "utf8");
   };
 
@@ -480,7 +492,7 @@ test("audit-fleet.ts run-batch logs why the pin sweep failed", (t) => {
     STUB_FILE: "ci.yml",
   });
   assert.equal(result.status, 1);
-  assert.deepEqual(failedChecks, [[]]);
+  assert.deepEqual(failedChecks, [[DEPENDABOT_CHECK]]);
   assert.match(result.stderr, /sweep: zizmor exited 3 on sample\ncannot load config/u);
 });
 
@@ -555,12 +567,21 @@ test("audit-fleet.ts finalize reads nested batch reports and links job URLs", (t
 
 function runBatchWithStubs(
   t: TestContext,
-  stubs: { audit: readonly string[]; pins: readonly string[] },
+  stubs: {
+    audit: readonly string[];
+    pins: readonly string[];
+    dependabot?: string;
+    isPrivate?: boolean;
+  },
 ) {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), "audit-fleet-batch-"));
   t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
   const binDir = path.join(temp, "bin");
-  writeStub(binDir, "gh", ['mkdir -p "$4/.github/workflows"', ': >"$4/.github/workflows/ci.yml"']);
+  writeStub(binDir, "gh", [
+    'mkdir -p "$4/.github/workflows"',
+    ': >"$4/.github/workflows/ci.yml"',
+    'printf "%s" "$DEPENDABOT_TEXT" >"$4/.github/dependabot.yml"',
+  ]);
   writeStub(binDir, "zizmor", [
     'case " $* " in *" --offline "*) ;; *)',
     ...stubs.audit,
@@ -578,11 +599,12 @@ function runBatchWithStubs(
         PATH: `${binDir}:${process.env.PATH ?? ""}`,
         RUNNER_TEMP: temp,
         ZIZMOR: path.join(binDir, "zizmor"),
+        DEPENDABOT_TEXT: stubs.dependabot ?? COMPLIANT_DEPENDABOT,
         BATCH_ID: "public-1",
         BATCH_REPOSITORIES: JSON.stringify([
           {
             repository: "sample",
-            private: false,
+            private: stubs.isPrivate ?? false,
             sandbox: false,
             installed: true,
             headSha: "sha-1",
@@ -598,6 +620,7 @@ function runBatchWithStubs(
   );
   return {
     exitCode: outcome.status,
+    stdout: outcome.stdout,
     stderr: outcome.stderr,
     failedChecks: report.results[0]?.failedChecks,
     flagged: buildFlaggedEntries([report], new Map(), "https://example.invalid/runs/1").flagged.map(
@@ -616,7 +639,7 @@ const PIN_FINDING_STUB = [
   "exit 14",
 ];
 
-test("audit-fleet.ts run-batch passes a repository that both checks find clean", (t) => {
+test("audit-fleet.ts run-batch passes a repository that every check finds clean", (t) => {
   const run = runBatchWithStubs(t, { audit: CLEAN_STUB, pins: CLEAN_STUB });
   assert.equal(run.exitCode, 0, run.stderr);
   assert.deepEqual(run.failedChecks, []);
@@ -664,5 +687,48 @@ test("audit-fleet.ts run-batch still runs the pin sweep when the audit report ha
     assert.equal(run.exitCode, 1, report);
     assert.deepEqual(run.failedChecks, ["Check action pins"], report);
     assert.deepEqual(run.flagged, ["sample"], report);
+  }
+});
+
+const UNGROUPED_DEPENDABOT = COMPLIANT_DEPENDABOT.replace(/^ {4}groups:.*\n/mu, "");
+
+test("audit-fleet.ts run-batch flags a repository whose Dependabot settings break the policy", (t) => {
+  const run = runBatchWithStubs(t, {
+    audit: CLEAN_STUB,
+    pins: CLEAN_STUB,
+    dependabot: UNGROUPED_DEPENDABOT,
+  });
+  assert.equal(run.exitCode, 1, run.stderr);
+  assert.deepEqual(run.failedChecks, [DEPENDABOT_CHECK]);
+  assert.deepEqual(run.flagged, ["sample"]);
+  assert.match(run.stdout, /::error::\.github\/dependabot\.yml#npm:\/: groups-missing: a groups/u);
+  assert.match(run.stdout, /Fix: .+--root .+is not a fix\./u);
+});
+
+test("audit-fleet.ts run-batch names only the broken rule of a private repository's Dependabot settings", (t) => {
+  const run = runBatchWithStubs(t, {
+    audit: CLEAN_STUB,
+    pins: CLEAN_STUB,
+    dependabot: UNGROUPED_DEPENDABOT,
+    isPrivate: true,
+  });
+  assert.deepEqual(run.failedChecks, [DEPENDABOT_CHECK]);
+  assert.match(run.stdout, /::error::\.github\/dependabot\.yml: groups-missing\n/u);
+  assert.doesNotMatch(run.stdout, /npm:\//u);
+});
+
+test("audit-fleet.ts run-batch fails without flagging a repository when the Dependabot settings are unreadable", (t) => {
+  for (const isPrivate of [false, true]) {
+    const run = runBatchWithStubs(t, {
+      audit: CLEAN_STUB,
+      pins: CLEAN_STUB,
+      dependabot: "private-value: [",
+      isPrivate,
+    });
+    assert.equal(run.exitCode, 1);
+    assert.deepEqual(run.failedChecks, []);
+    assert.deepEqual(run.flagged, []);
+    assert.match(run.stdout, /::error::the Dependabot policy check exited 2 without a verdict/u);
+    assert.equal(/not valid YAML/u.test(run.stderr), !isPrivate);
   }
 });

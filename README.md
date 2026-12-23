@@ -84,7 +84,7 @@ This repository is public, so `pr-require-checks.yml` jobs run on GitHub-hosted 
 
 Scheduled maintenance workflows fail on drift without opening issues, with two exceptions:
 
-- `maintenance-audit-fleet.yml` opens one zizmor issue per failing repository ([fleet sweep](components/zizmor/README.md#fleet-sweep)).
+- `maintenance-audit-fleet.yml` opens one issue per repository that fails its zizmor, action-pin ([fleet sweep](components/zizmor/README.md#fleet-sweep)) or [Dependabot policy](components/dependabot-policy/README.md) check.
 - `maintenance-audit-scheduled-workflows.yml` keeps one issue in this repository. The issue lists each scheduled workflow in a public repository that has not succeeded, or has not started, for two cycles and at least 24 hours. It closes once they have all recovered.
 
 [`harness/contracts/check-repo-contracts.mjs`](harness/contracts/check-repo-contracts.mjs) enforces this boundary mechanically. Link checks in CI are offline-only (`lychee.toml`).
