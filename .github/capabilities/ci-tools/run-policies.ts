@@ -299,6 +299,7 @@ function runLefthookLane(): void {
       "components/lefthook/missing-tool.test.sh",
       "components/lefthook/shell-files.test.sh",
       "components/lefthook/stated-fix.test.sh",
+      "components/lefthook/lib/automation-conventions.test.sh",
       "components/lefthook/guardrails/commit-msg-convention.test.sh",
       "components/lefthook/guardrails/pre-commit-content.test.sh",
       "components/lefthook/guardrails/pre-push-content.test.sh",
