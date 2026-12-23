@@ -38,6 +38,15 @@ test("a composite with one report loop and a case per kind passes", () => {
   assert.deepEqual(checkCopies(POLICY, { ...goodTexts(), gateRun: SINGLE_LOOP_COMPOSITE_RUN }), []);
 });
 
+test("a single-loop composite that adds guidance to the empty-section error passes", () => {
+  const guided = SINGLE_LOOP_COMPOSITE_RUN.replace(
+    'section is empty.") ;;',
+    'section is empty. $(section_guidance "$text")") ;;',
+  );
+  assert.notEqual(guided, SINGLE_LOOP_COMPOSITE_RUN);
+  assert.deepEqual(checkCopies(POLICY, { ...goodTexts(), gateRun: guided }), []);
+});
+
 test("a single-loop composite that stops acting on the report is drift", () => {
   for (const [from, to, expected] of [
     [
