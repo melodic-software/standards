@@ -17,7 +17,6 @@ for f in "$@"; do
 done
 [ "$#" -gt 0 ] || exit 0
 checks_require_tool shellcheck 'https://github.com/koalaman/shellcheck#installing'
-BATCH_SIZE=8
 DEFAULT_JOBS=4
 rcfile=${src%/*}/../../.shellcheckrc
 if [ -f .shellcheckrc ] || [ -f shellcheckrc ]; then rcfile=; fi
@@ -28,7 +27,9 @@ run_parallel_shellcheck() {
     '' | *[!0-9]* | 0) jobs=$DEFAULT_JOBS ;;
     *) ;;
   esac
-  xargs -0 -P "$jobs" -n "$BATCH_SIZE" shellcheck -x -f gcc ${rcfile:+--rcfile "$rcfile"} --
+  xargs -0 -P "$jobs" -n 1 sh -c '
+    shellcheck --extended-analysis=false "$@" >/dev/null 2>&1 || exec shellcheck "$@"
+  ' sh -x -f gcc ${rcfile:+--rcfile "$rcfile"} --
 }
 
 if git rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then
@@ -39,8 +40,4 @@ if git rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then
   run_parallel_shellcheck <"$tmp"
   exit "$?"
 fi
-if [ "$#" -gt "$BATCH_SIZE" ]; then
-  printf '%s\0' "$@" | run_parallel_shellcheck
-  exit "$?"
-fi
-exec shellcheck -x -f gcc ${rcfile:+--rcfile "$rcfile"} -- "$@"
+printf '%s\0' "$@" | run_parallel_shellcheck

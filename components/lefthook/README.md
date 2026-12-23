@@ -49,6 +49,8 @@ The secret scans are stricter:
 
 The shell jobs check `*.sh`, `*.bash`, and files with no extension whose first line is an `sh`, `bash` or `dash` shebang. [`lib/shell-files.sh`](lib/shell-files.sh) holds that rule. It matches the one of the ci-workflows `shellcheck` and `shfmt` actions, so change both together. The `-extensionless` jobs need `glob_matcher: doublestar` to reach a folder with a dot in its name.
 
+To keep a normal commit within 3 seconds, `standards-lint-shell` checks the staged scripts in parallel and turns off ShellCheck's [dataflow analysis](https://github.com/koalaman/shellcheck/blob/master/shellcheck.1.md) (`--extended-analysis=false`), which about halves its CPU time. A script that fails this quick check is checked again with the full analysis, and only that result counts. CI runs the full analysis on every script, so a finding such as SC2317 (unreachable command) can show first there.
+
 ## Extensibility and Overrides
 
 - Every slice declares **zero top-level keys** and **zero `skip:`** rules so consumer
