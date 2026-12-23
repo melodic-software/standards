@@ -30,6 +30,7 @@ interface FakeWorkflow {
   state?: string;
   updatedAt?: string;
   earlierText?: string | null;
+  isTruncated?: boolean;
 }
 
 interface FakeIssue {
@@ -70,7 +71,7 @@ function fakeGh(github: FakeGitHub) {
     if (revision === "HEAD") {
       const entries = inRepository(field("name")).map((item) => ({
         name: item.file,
-        object: blob(item.text),
+        object: { ...blob(item.text), isTruncated: item.isTruncated ?? false },
       }));
       return { entries: [...entries, { name: "actions.lock", object: blob("version: 1") }] };
     }
@@ -117,7 +118,11 @@ function fakeGh(github: FakeGitHub) {
     const url = new URL(args.at(-1) ?? "", "https://api.github.com");
     const [owner, , repo = "", ...rest] = url.pathname.slice(1).split("/");
     if (owner === "orgs") return [listRepositories()];
-    if (rest[0] === "issues") return [github.issues ?? []];
+    if (rest[0] === "issues") {
+      assert.equal(url.searchParams.get("creator"), "github-actions[bot]");
+      assert.equal(url.searchParams.get("state"), "all");
+      return [github.issues ?? []];
+    }
     if (rest[0] === "commits") return listCommits(repo, url.searchParams);
     if (rest.length === 4) return readRuns(repo, rest[2] ?? "", url.searchParams);
     return [{ workflows: listWorkflows(repo) }];
@@ -164,6 +169,11 @@ test("two cycles end at the second due time older than the late-start allowance"
     "2026-12-22T11:00",
   );
   assert.equal(
+    since("2026-11-02T15:47:00Z", { cron: "0 6 * * 1", timezone: "America/New_York" }),
+    "2026-10-26T10:00",
+    "the earlier due time is before the clocks changed",
+  );
+  assert.equal(
     since("2026-12-23T15:47:00Z", { cron: "0 6 * * 1" }, { cron: "0 6 * * 2" }),
     "2026-12-21T06:00",
   );
@@ -202,7 +212,7 @@ test("a workflow without a success in two cycles opens one issue", () => {
   assert.deepEqual(writes[0]?.body.labels, ["recurring"]);
   assert.ok(issueBody.startsWith(`${MARKER}\n`));
   const row =
-    "| `plugins` | [`job.yml`](https://github.com/melodic-software/plugins/actions/workflows/job.yml?query=event%3Aschedule) | `17 7 * * *` | 2026-12-20 | [`cancelled`](https://github.com/melodic-software/plugins/actions/runs/1) 2026-12-23 |";
+    "| `plugins` | [`job.yml`](<https://github.com/melodic-software/plugins/actions/workflows/job.yml?query=event%3Aschedule>) | `17 7 * * *` | 2026-12-20 | [`cancelled`](https://github.com/melodic-software/plugins/actions/runs/1) 2026-12-23 |";
   assert.ok(issueBody.includes(row), issueBody);
   assert.doesNotMatch(issueBody, /healthy\.yml/u);
   assert.match(summary, /- failing: 1 \(`plugins\/job\.yml`\)\n- succeeding: 1\n/u);
@@ -217,6 +227,8 @@ test("one failed cycle, or a success inside two cycles, opens nothing", () => {
   const added = auditOne({ runs: [failure], earlierText: null });
   assert.deepEqual(added.writes, []);
   assert.match(added.summary, /too-new: 1/u);
+  const running = { at: "2026-12-23T15:40:00Z", conclusion: null };
+  assert.deepEqual(auditOne({ runs: [running, failure], earlierText: null }).writes, []);
 });
 
 test("two failed cycles are listed even when the workflow file has just changed", () => {
@@ -314,11 +326,16 @@ test("a failed or incomplete read stops the audit before any write", () => {
     () => audit({ ...github, workflows: [{ ...HEALTHY, repo: "plugins" }] }),
     /no scheduled workflow found in melodic-software\/standards/u,
   );
+  assert.throws(
+    () => auditOne({ isTruncated: true }),
+    /plugins\/job\.yml: Error: GitHub did not return the whole file/u,
+  );
 });
 
-test("text from other repositories cannot leave its code span", () => {
+test("text from other repositories cannot leave its code span or its link", () => {
   assert.equal(code("0 7 * * 1-5"), "`0 7 * * 1-5`");
   assert.equal(code("a`|\n<b>[x](y)@me.yml"), "`a????b??x??y?@me.yml`");
+  assert.ok(auditOne({ file: "a)b.yml" }).issueBody.includes("/a)b.yml?query=event%3Aschedule>)"));
 });
 
 test("the command retries a failed read and exits non-zero without reporting", (t) => {

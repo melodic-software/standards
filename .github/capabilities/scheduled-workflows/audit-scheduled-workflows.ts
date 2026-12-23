@@ -133,20 +133,25 @@ function cronMatcher(cron: string): (wallClock: Date) => boolean {
   };
 }
 
-function zoneOffset(at: number, timeZone = "UTC"): number {
-  const wallClock = new Date(at).toLocaleString("en-US", { timeZone, hourCycle: "h23" });
-  return Date.parse(`${wallClock} UTC`) - at;
+function wallClockIn(timeZone = "UTC"): (at: number) => Date {
+  const format = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    hourCycle: "h23",
+    dateStyle: "medium",
+    timeStyle: "medium",
+  });
+  return (at) => new Date(`${format.format(at)} UTC`);
 }
 
 export function twoCyclesAgo(schedule: readonly ScheduleEntry[], now: Date): Date {
   const latest = Math.floor((now.getTime() - LATE_START_MS) / MINUTE_MS) * MINUTE_MS;
   const entries = schedule.map(({ cron, timezone }) => ({
     matches: cronMatcher(cron),
-    offset: zoneOffset(latest, timezone),
+    wallClock: wallClockIn(timezone),
   }));
   let dueTimes = 0;
   for (let at = latest; at > latest - CRON_SEARCH_MS; at -= MINUTE_MS) {
-    if (!entries.some(({ matches, offset }) => matches(new Date(at + offset)))) continue;
+    if (!entries.some(({ matches, wallClock }) => matches(wallClock(at)))) continue;
     dueTimes += 1;
     if (dueTimes === 2) return new Date(Math.min(at, now.getTime() - MIN_WINDOW_MS));
   }
@@ -254,7 +259,7 @@ function describeFailure(
   const pageUrl = `https://github.com/${OWNER}/${repository}/actions/workflows/${encodeURIComponent(file)}?query=event%3Aschedule`;
   const cells = [
     code(repository),
-    `[${code(file)}](${pageUrl})`,
+    `[${code(file)}](<${pageUrl}>)`,
     schedule.map(({ cron, timezone }) => code([cron, timezone].join(" ").trim())).join("<br>"),
     lastSuccess ? day(lastSuccess.created_at) : "never",
     newest
