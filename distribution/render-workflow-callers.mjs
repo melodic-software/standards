@@ -602,7 +602,7 @@ export const CALLER_SPECS = [
     verifyRunner: FLEET_CONTROL_RUNNER,
     resolveRunner: FLEET_CONTROL_RUNNER,
     agentRunner: FLEET_REVIEW_AGENT_RUNNER,
-    controlRunner: HOSTED_CONTROL_RUNNER,
+    controlRunner: FLEET_CONTROL_RUNNER,
     ref: DEFAULT_CI_WORKFLOWS_REF,
   },
   {
@@ -614,7 +614,7 @@ export const CALLER_SPECS = [
     verifyRunner: FLEET_CONTROL_RUNNER,
     resolveRunner: FLEET_CONTROL_RUNNER,
     agentRunner: FLEET_REVIEW_AGENT_RUNNER,
-    controlRunner: HOSTED_CONTROL_RUNNER,
+    controlRunner: FLEET_CONTROL_RUNNER,
     ref: DEFAULT_CI_WORKFLOWS_REF,
     versionBumpAutomerge: {
       runner: FLEET_CONTROL_RUNNER,

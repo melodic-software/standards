@@ -82,7 +82,7 @@ jobs:
     uses: melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main
     with:
       agent-runner: ${{ vars.PRIVATE_CI_REVIEW_RUNNER || 'melodic-review-ubuntu-24.04-x64' }}
-      control-runner: ubuntu-slim
+      control-runner: ${{ vars.PRIVATE_CI_CONTROL_RUNNER || 'melodic-ubuntu-24.04-x64' }}
       pr-number: ${{ needs.resolve-review-trigger.outputs.pr-number }}
       head-sha: ${{ needs.resolve-review-trigger.outputs.head-sha }}
       options-json: ${{ format('{{"stage":{0},"role":"reviews","config-path":"automation.json","broker-url":{1},"broker-audience":{2},"traceparent":{3}}}', toJSON(inputs.stage || 'all'), toJSON(vars.LANES_BROKER_URL || ''), toJSON(vars.LANES_BROKER_AUDIENCE || ''), toJSON(needs.verify-trigger.outputs.traceparent || '')) }}

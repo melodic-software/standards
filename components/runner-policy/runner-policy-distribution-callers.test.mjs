@@ -553,8 +553,8 @@ test("the hosted pr-review callers audit clean on every public target and are re
   );
 });
 
-test("the fleet pr-review callers audit clean on every private target with only the control-plane exception and are rejected on public repos", async () => {
-  const exceptions = {
+test("the fleet pr-review callers audit clean on every private target, with or without the retired control-plane exception, and are rejected on public repos", async () => {
+  const retiredException = {
     ".github/workflows/on-pull-request-review.yml#review-pull-request": {
       reason: "privileged-control-plane",
       justification: "Short control-plane coordination runs on ubuntu-slim.",
@@ -575,18 +575,20 @@ test("the fleet pr-review callers audit clean on every private target with only 
     );
     for (const target of managedTargets) {
       assert.ok(!isPublicTarget(target), `${source} is managed for ${target}, which is public`);
-      const root = await consumerCarrying({
-        body,
-        visibility: "private",
-        selfHostedCi: true,
-        filename: "on-pull-request-review.yml",
-        exceptions,
-      });
-      assert.deepEqual(
-        await auditRepository({ root, githubRepository: target }),
-        [],
-        `${source} is managed for ${target} (private, enrolled) but does not audit clean with its control-plane exception`,
-      );
+      for (const exceptions of [{}, retiredException]) {
+        const root = await consumerCarrying({
+          body,
+          visibility: "private",
+          selfHostedCi: true,
+          filename: "on-pull-request-review.yml",
+          exceptions,
+        });
+        assert.deepEqual(
+          await auditRepository({ root, githubRepository: target }),
+          [],
+          `${source} is managed for ${target} (private, enrolled) but does not audit clean with exceptions ${JSON.stringify(exceptions)}`,
+        );
+      }
     }
     const publicRoot = await consumerCarrying({
       body,

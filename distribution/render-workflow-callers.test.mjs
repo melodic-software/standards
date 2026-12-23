@@ -211,7 +211,10 @@ test("pr-review callers cover hosted, canary, fleet, version-bump, and standards
       rendered.includes(`      agent-runner: ${FLEET_REVIEW_RUNNER}\n`),
       `${label} agent-runner`,
     );
-    assert.ok(rendered.includes("      control-runner: ubuntu-slim\n"), `${label} control-runner`);
+    assert.ok(
+      rendered.includes(`      control-runner: ${FLEET_CONTROL_RUNNER}\n`),
+      `${label} control-runner`,
+    );
     assert.ok(!rendered.includes("cache-mode:"), `${label} pr-review must omit cache-mode`);
   }
 
