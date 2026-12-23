@@ -268,7 +268,7 @@ def _marked(file: DocFile) -> list[_Block]:
 
 
 def _code(file: DocFile) -> _Code:
-    from pygments.token import Comment, String  # type: ignore
+    from pygments.token import Comment, String
 
     out: list[str] = []
     comments: list[_Span] = []
