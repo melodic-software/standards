@@ -126,7 +126,7 @@ function appendConditionalSummary({
         name: block.name,
         kind: "conditional-assertion",
         language,
-        message: `test "${block.name}" can return early before reaching its first assertion. Fix: replace the early return with an assertion on its condition. Not a fix: skipping the test, or an exemption comment.`,
+        message: `test "${block.name}" can return early before reaching its first assertion. Fix: replace the early return with an assertion on its condition, or, if the test cannot run on this platform, with the test runner's conditional skip. Not a fix: an unconditional skip, or an exemption comment.`,
       }),
     );
   } else if (allAssertionsConditional) {

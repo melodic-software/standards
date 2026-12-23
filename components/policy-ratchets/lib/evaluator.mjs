@@ -24,11 +24,12 @@ import {
 export { DEFAULT_RATCHETS };
 
 const MODE_STRICTNESS = ["advisory", "auto", "enforcing"];
+const RULE_LEVELS = new Set(["off", "warn", "error"]);
 
 const { $schema: _schema, schemaVersion: _version, ...ORG_SETTINGS } = DEFAULT_RATCHETS;
 
 function resolveSetting(orgValue, override) {
-  if (typeof orgValue === "string" && typeof override === "boolean") {
+  if (RULE_LEVELS.has(orgValue) && typeof override === "boolean") {
     return override ? "error" : "off";
   }
   if (typeof orgValue === "object" && !Array.isArray(orgValue)) {

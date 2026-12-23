@@ -114,6 +114,12 @@ const REMEDIES = [
   },
   {
     rule: "require-sha-pins",
+    name: "quoted require-sha-pins",
+    violation: workflow('      - uses: "third-party/action@v1"'),
+    fixed: workflow(`      - uses: "third-party/action@${SHA}" # v1.2.3`),
+  },
+  {
+    rule: "require-sha-pins",
     violation: workflow("      - uses: docker://alpine:3.20"),
     fixed: workflow(`      - uses: docker://alpine:3.20@sha256:${DIGEST}`),
   },
@@ -179,6 +185,21 @@ const REMEDIES = [
     name: "early return",
     violation: jsTest("  if (!ready) {", "    return;", "  }", "  assert.equal(total(items), 42);"),
     fixed: jsTest("  assert.ok(ready);", "  assert.equal(total(items), 42);"),
+  },
+  {
+    rule: "cant-fail-test",
+    name: "early return on a platform",
+    violation: jsTest(
+      '  if (process.platform === "win32") {',
+      "    return;",
+      "  }",
+      "  assert.equal(total(items), 42);",
+    ),
+    fixed: {
+      path: "src/sample.test.js",
+      content:
+        'test("sample", { skip: process.platform === "win32" }, () => {\n  assert.equal(total(items), 42);\n});\n',
+    },
   },
   {
     rule: "cant-fail-test",
@@ -258,11 +279,12 @@ const REMEDIES = [
 ];
 
 function findingsFor(file, contextBudgets) {
-  const result = evaluatePolicyRatchets({
+  const { blockingFindings, advisoryFindings } = evaluatePolicyRatchets({
     files: [file],
     ratchets: { banLegacyGithubJs: "error", contextBudgets },
   });
-  return [...result.blockingFindings, ...result.advisoryFindings];
+  assert.deepEqual(advisoryFindings, []);
+  return blockingFindings;
 }
 
 for (const { rule, name = rule, violation, fixed, contextBudgets } of REMEDIES) {

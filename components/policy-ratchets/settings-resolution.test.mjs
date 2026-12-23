@@ -55,18 +55,13 @@ test("an unset mode takes the policy.json mode, and an explicit mode wins", () =
 });
 
 test("the workflow line cap ignores the final newline", () => {
-  const ratchets = { maxWorkflowLines: 500 };
   const atCap = workflowOfLines(500);
   assert.equal(atCap.split("\n").length, 501);
-  assert.deepEqual(blockingRules({ files: [{ path: WORKFLOW, content: atCap }], ratchets }), []);
-  assert.deepEqual(
-    blockingRules({ files: [{ path: WORKFLOW, content: atCap.trimEnd() }], ratchets }),
-    [],
-  );
+  assert.deepEqual(blockingRules({ files: [{ path: WORKFLOW, content: atCap }] }), []);
+  assert.deepEqual(blockingRules({ files: [{ path: WORKFLOW, content: atCap.trimEnd() }] }), []);
 
   const overCap = evaluatePolicyRatchets({
     files: [{ path: WORKFLOW, content: workflowOfLines(501) }],
-    ratchets,
   });
   assert.deepEqual(
     overCap.blockingFindings.map((finding) => finding.rule),

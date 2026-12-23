@@ -84,8 +84,9 @@ function resolveBaseRef(rootDir, rawBaseRef) {
   if (gitTreeExists(rootDir, trimmed)) return trimmed;
   const remoteRef = `refs/remotes/origin/${trimmed}`;
   if (gitTreeExists(rootDir, remoteRef)) return remoteRef;
+  const branch = trimmed.replace(/^(?:refs\/remotes\/)?origin\//u, "");
   throw new ConfigurationError(
-    `policy-ratchets: base ref ${trimmed} does not resolve in ${rootDir}. Fix: fetch it from origin and run again. Not a fix: running without --base-ref.`,
+    `base ref ${trimmed} does not resolve in ${rootDir}. Fix: run git fetch origin ${branch}:refs/remotes/origin/${branch}, then run again. Not a fix: running without --base-ref.`,
   );
 }
 
@@ -190,9 +191,18 @@ function collectPolicyScanFiles(rootDir, trackedFiles) {
   return { files, bidiFiles };
 }
 
-function extractRatchetsFromAutomationJson(parsed) {
+function requireValidMode(source, key, mode) {
+  if (mode === undefined || VALID_MODES.has(mode)) return;
+  throw new ConfigurationError(
+    `${source}: ${key} is ${JSON.stringify(mode)}. Fix: delete the key to use the shared mode, or set it to enforcing. Not a fix: advisory or auto, which let findings through.`,
+  );
+}
+
+function extractRatchetsFromAutomationJson(parsed, source) {
   const ratchets = parsed?.checks?.ratchets ?? {};
   const modeOverride = parsed?.checks?.runChecks?.policyRatchetsMode;
+  requireValidMode(source, "checks.ratchets.mode", ratchets.mode);
+  requireValidMode(source, "checks.runChecks.policyRatchetsMode", modeOverride);
   return modeOverride === undefined ? ratchets : { ...ratchets, mode: modeOverride };
 }
 
@@ -209,7 +219,7 @@ function loadWorkingTreeConfig(rootDir, explicitPath) {
   }
   const parsed = JSON.parse(readFileSync(path.join(rootDir, found), "utf8"));
   return {
-    ratchets: extractRatchetsFromAutomationJson(parsed),
+    ratchets: extractRatchetsFromAutomationJson(parsed, found),
     source: `working tree:${found}`,
   };
 }
@@ -240,7 +250,7 @@ function loadBaseConfig(rootDir, baseRef, explicitPath) {
     if (raw === null) continue;
     try {
       return {
-        ratchets: extractRatchetsFromAutomationJson(JSON.parse(raw)),
+        ratchets: extractRatchetsFromAutomationJson(JSON.parse(raw), candidate),
         source: `${baseRef}:${candidate}`,
       };
     } catch (error) {

@@ -4,19 +4,25 @@ import { countPackedFormatPlaceholders, stripYamlCommentsFromLines } from "./if-
 const WORKFLOW_FILE_RE = /^\.github\/workflows\/[^/]+\.ya?ml$/u;
 const ACTION_FILE_RE = /^\.github\/actions\/.+\/action\.ya?ml$/u;
 const LEGACY_GITHUB_JS_RE = /^\.github\/.+\.(?:[cm]?js)$/u;
-const RUN_BLOCK_RE = /^(\s*)(?:-\s+)?run:\s*[|>][+-]?\s*(?:#.*)?$/u;
-const SCRIPT_BLOCK_RE = /^(\s*)(?:-\s+)?script:\s*[|>][+-]?\s*(?:#.*)?$/u;
-const ENV_KEY_BLOCK_RE = /^([ \t]+)([A-Z0-9_]+)[ \t]*:[ \t]*([|>][-+]?)[ \t]*(?:#.*)?$/u;
+const RUN_KEY_RE = /^(\s*(?:-\s+)?)(["']?)run\2\s*:\s*(.*)$/u;
+const SCRIPT_KEY_RE = /^(\s*(?:-\s+)?)(["']?)script\2\s*:\s*(.*)$/u;
+const JOB_KEY_RE = /^(["']?)([A-Za-z0-9_-]+)\1\s*:\s*(?:&\S+\s*)?(?:#.*)?$/u;
+const MAPPING_ENTRY_RE = /^(["']?)[\w.-]+\1\s*:(?:\s|$)/u;
+const ENV_KEY_BLOCK_RE =
+  /^([ \t]+)([A-Z0-9_]+)[ \t]*:[ \t]*[|>](?:[1-9][-+]?|[-+]?[1-9]?)[ \t]*(?:#.*)?$/u;
 const IF_LINE_RE = /^([ \t]*(?:-[ \t]+)?)if[ \t]*:([^\r\n]*)$/u;
 const KEY_VALUE_LINE_RE = /^([ \t]*(?:-[ \t]+)?)([A-Za-z0-9_.-]+)[ \t]*:([^\r\n]*)$/u;
-const USES_LINE_RE = /^(\s*)(?:-\s+)?uses\s*:\s*['"]?([^'"\s#]+)['"]?/u;
+const USES_KEY_RE = /^(\s*(?:-\s+)?)(?:\{(?:[^#]*,)?\s*)?(["']?)uses\2\s*:\s*(.*)$/u;
+const USES_VALUE_RE = /^["']?([^'"\s#,}]+)/u;
+const POSITIVE_TIMEOUT_RE =
+  /^(["']?)timeout-minutes\1\s*:\s*(?!["']?0+(?:\.0*)?["']?\s*(?:#|$))[^\s#]/u;
 const HEX_40_RE = /^[0-9a-f]{40}$/u;
 const DOCKER_DIGEST_RE = /@sha256:[0-9a-f]{64}$/iu;
 const BLOCK_SCALAR_INDICATOR_RE = /^[|>](?:[1-9][-+]?|[-+]?[1-9]?)?(?:\s*(?:#.*)?)?$/u;
 const VERSION_TAG_RE = /^v\d+(?:\.\d+)*$/u;
-const SHA_PIN_COMMENT_RE = /@[0-9a-f]{40}[ \t]+#[ \t]*v?[0-9][A-Za-z0-9._-]*[ \t]*$/u;
+const SHA_PIN_COMMENT_RE = /@[0-9a-f]{40}["']?[ \t]+#[ \t]*v?[0-9][A-Za-z0-9._-]*[ \t]*$/u;
 const RUN_OR_SCRIPT_BLOCK_RE =
-  /^(?:-\s+)?(?:run|script)\s*:\s*[|>](?:[1-9][-+]?|[-+]?[1-9]?)?(?:\s*(?:#.*)?)?$/u;
+  /^(?:-\s+)?(["']?)(?:run|script)\1\s*:\s*[|>](?:[1-9][-+]?|[-+]?[1-9]?)?(?:\s*(?:#.*)?)?$/u;
 const HEREDOC_START_RE = /<<-?\s*['"]?([A-Za-z_][A-Za-z0-9_]*)['"]?/u;
 const LOGICAL_OP_RE = /&&|\|\|/gu;
 const FROM_JSON_RE = /\bfromJSON\s*\(/u;
@@ -85,23 +91,16 @@ function resolveSeverity(mode) {
   return mode === "warn" ? "warning" : "error";
 }
 
-function measureYamlLiteralBlock(lines, startIndex, keyIndent) {
-  let blockIndent = -1;
-  let nonEmptyLines = 0;
-  let j = startIndex + 1;
-  for (; j < lines.length; j += 1) {
-    const body = lines[j] ?? "";
-    if (body.trim() === "") continue;
-    const indent = indentOf(body);
-    if (indent <= keyIndent) break;
-    if (blockIndent === -1) blockIndent = indent;
-    if (indent < blockIndent) break;
-    nonEmptyLines += 1;
-  }
-  return { nonEmptyLines, endIndex: j - 1 };
+function readScalar({ lines, index, keyIndent, tail }) {
+  const { blockLines, nextIndex } = collectBlockScalar(lines, index + 1, keyIndent);
+  const body = blockLines.filter((line) => line !== "");
+  if (BLOCK_SCALAR_INDICATOR_RE.test(tail)) return { valueLines: body, nextIndex };
+  if (isNonCommentLine(tail)) return { valueLines: [tail, ...body], nextIndex };
+  const isMapping = body.length === 0 || MAPPING_ENTRY_RE.test(body[0]);
+  return isMapping ? null : { valueLines: body, nextIndex };
 }
 
-function scanWorkflowLiteralBlocks({ files, keyPattern, limit, onExceed }) {
+function scanInlineCode({ files, keyPattern, limit, onExceed }) {
   for (const file of files) {
     const normalized = normalizePath(file.path);
     if (!isWorkflowOrAction(normalized)) continue;
@@ -109,11 +108,11 @@ function scanWorkflowLiteralBlocks({ files, keyPattern, limit, onExceed }) {
     for (let i = 0; i < lines.length; i += 1) {
       const match = keyPattern.exec(lines[i] ?? "");
       if (!match) continue;
-      const measured = measureYamlLiteralBlock(lines, i, (match[1] ?? "").length);
-      if (measured.nonEmptyLines > limit) {
-        onExceed({ file: normalized, line: i + 1, actual: measured.nonEmptyLines, limit });
-      }
-      i = measured.endIndex;
+      const scalar = readScalar({ lines, index: i, keyIndent: match[1].length, tail: match[3] });
+      if (!scalar) continue;
+      const actual = scalar.valueLines.length;
+      if (actual > limit) onExceed({ file: normalized, line: i + 1, actual, limit });
+      i = scalar.nextIndex - 1;
     }
   }
 }
@@ -124,9 +123,9 @@ export function evaluateInlineRunLines(
 ) {
   if (maxInlineRunLines <= 0) return [];
   const findings = [];
-  scanWorkflowLiteralBlocks({
+  scanInlineCode({
     files,
-    keyPattern: RUN_BLOCK_RE,
+    keyPattern: RUN_KEY_RE,
     limit: maxInlineRunLines,
     onExceed: (m) => {
       findings.push({
@@ -148,9 +147,9 @@ export function evaluateInlineScriptLines(
 ) {
   if (maxInlineScriptLines <= 0) return [];
   const findings = [];
-  scanWorkflowLiteralBlocks({
+  scanInlineCode({
     files,
-    keyPattern: SCRIPT_BLOCK_RE,
+    keyPattern: SCRIPT_KEY_RE,
     limit: maxInlineScriptLines,
     onExceed: (m) => {
       findings.push({
@@ -767,8 +766,8 @@ function inspectJobProps(lines, startIndex, endIndex, jobIndent) {
     if (blockState.skip) continue;
     if (propIndent < 0 && subIndent > jobIndent) propIndent = subIndent;
     if (subIndent !== propIndent) continue;
-    hasUses ||= /^uses\s*:/u.test(subTrimmed);
-    hasTimeout ||= /^timeout-minutes\s*:/u.test(subTrimmed);
+    hasUses ||= /^(["']?)uses\1\s*:/u.test(subTrimmed);
+    hasTimeout ||= POSITIVE_TIMEOUT_RE.test(subTrimmed);
   }
   return { hasUses, hasTimeout };
 }
@@ -776,12 +775,11 @@ function inspectJobProps(lines, startIndex, endIndex, jobIndent) {
 function tryParseJobAtLine(lines, index, indent, state, jobs) {
   const trimmed = (lines[index] ?? "").trim();
   if (state.jobIndent < 0) state.jobIndent = indent;
-  const jobMatch =
-    indent === state.jobIndent ? /^([A-Za-z0-9_-]+)\s*:\s*(?:#.*)?$/u.exec(trimmed) : null;
+  const jobMatch = indent === state.jobIndent ? JOB_KEY_RE.exec(trimmed) : null;
   if (!jobMatch) return index;
   const endIndex = findBlockEnd(lines, index + 1, indent);
   jobs.push({
-    name: jobMatch[1] ?? "job",
+    name: jobMatch[2] ?? "job",
     line: index + 1,
     ...inspectJobProps(lines, index + 1, endIndex, indent),
   });
@@ -802,7 +800,7 @@ function collectJobsInWorkflow(content) {
     if (blockState.skip) continue;
     state.blockIndent = blockState.nestedBlockIndent;
     if (indent === 0) {
-      inJobs = /^jobs\s*:\s*(?:#.*)?$/u.test(trimmed);
+      inJobs = /^(["']?)jobs\1\s*:\s*(?:#.*)?$/u.test(trimmed);
       state.jobIndent = -1;
       continue;
     }
@@ -830,7 +828,7 @@ export function evaluateJobTimeouts(files, mode = DEFAULT_RATCHETS.requireJobTim
         actual: 1,
         limit: 0,
         name: job.name,
-        message: `job '${job.name}' has no timeout-minutes. Fix: set it a little above the job's normal run time. Not a fix: 360, which is the GitHub default.`,
+        message: `job '${job.name}' sets no positive timeout-minutes. Fix: set it a little above the job's normal run time. Not a fix: 360, which is the GitHub default.`,
       });
     }
   }
@@ -863,6 +861,13 @@ function describeUnpinnedUses(usesTarget) {
   return `action reference '${usesTarget}' is not pinned to a full commit SHA. Fix: end it with @<40-character SHA> # <version>. Not a fix: a tag, a branch or a short SHA.`;
 }
 
+function readUsesTarget(lines, index) {
+  const match = USES_KEY_RE.exec(lines[index] ?? "");
+  if (!match) return null;
+  const scalar = readScalar({ lines, index, keyIndent: match[1].length, tail: match[3] });
+  return USES_VALUE_RE.exec(scalar?.valueLines[0] ?? "")?.[1] ?? null;
+}
+
 function scanFileShaPins(normalized, lines, strict, severity, findings) {
   let blockIndent = -1;
   for (let i = 0; i < lines.length; i += 1) {
@@ -871,11 +876,9 @@ function scanFileShaPins(normalized, lines, strict, severity, findings) {
     if (trimmed.length === 0 || trimmed.startsWith("#")) continue;
     const blockState = advanceNestedBlock(line, indentOf(line), blockIndent);
     blockIndent = blockState.nestedBlockIndent;
-    if (blockState.skip || blockIndent >= 0) continue;
-    const match = USES_LINE_RE.exec(line);
-    if (!match) continue;
-    const usesTarget = match[2] ?? "";
-    if (isExemptUsesRef(usesTarget, strict)) continue;
+    if (blockState.skip) continue;
+    const usesTarget = readUsesTarget(lines, i);
+    if (usesTarget === null || isExemptUsesRef(usesTarget, strict)) continue;
     findings.push({
       rule: "require-sha-pins",
       severity,
