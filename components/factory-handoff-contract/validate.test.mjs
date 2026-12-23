@@ -60,7 +60,7 @@ test("schema.json compiles cleanly under Ajv Draft 2020-12 strict mode and match
       specRef: "README.md",
       dossierBranch: "dossier/pr-1",
       verifiedCommands: ["dotnet test --nologo", "npm run lint:repo-contracts"],
-      holdReason: null,
+      holdReason: `${"a".repeat(400)}${"😀".repeat(60)}`,
     }),
   ];
 
@@ -100,6 +100,10 @@ test("schema.json compiles cleanly under Ajv Draft 2020-12 strict mode and match
     ["empty holdReason", makeValidEnvelope({ holdReason: "" })],
     ["whitespace holdReason", makeValidEnvelope({ holdReason: "   \t" })],
     ["overlong holdReason", makeValidEnvelope({ holdReason: "x".repeat(501) })],
+    [
+      "overlong supplementary-Unicode holdReason",
+      makeValidEnvelope({ holdReason: `${"a".repeat(400)}${"😀".repeat(101)}` }),
+    ],
     ["numeric holdReason", makeValidEnvelope({ holdReason: 123 })],
   ];
 

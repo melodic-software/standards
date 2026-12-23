@@ -298,13 +298,13 @@ function validateHoldReason(holdReason, errors) {
   if (
     typeof holdReason !== "string" ||
     !NON_WHITESPACE_RE.test(holdReason) ||
-    holdReason.length > MAX_HOLD_REASON_LENGTH
+    Array.from(holdReason).length > MAX_HOLD_REASON_LENGTH
   ) {
     errors.push(
       makeError(
         "invalid-hold-reason",
         "holdReason",
-        `holdReason must be null or a non-empty string of at most ${String(MAX_HOLD_REASON_LENGTH)} characters.`,
+        `holdReason must be null or a non-empty string of at most ${String(MAX_HOLD_REASON_LENGTH)} Unicode characters.`,
       ),
     );
   }
