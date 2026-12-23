@@ -2,10 +2,13 @@
 
 `trusted-actors.json` is the one list of GitHub accounts that may start an
 automation run and whose text an automation lane may read. We trust organization
-members and our own apps and bots. An outside third party is on the list only
-when the owner approved it. Add every organization member on the day they join,
-because a workflow token cannot look up private membership. Lanes match on `id`,
-never on `login`: a login can be renamed or re-registered, a user id cannot.
+members and our own apps and bots. Several lanes also trust an account that
+GitHub shows as the repository's owner or as a member of the organization,
+without an entry here. To stop a person, remove the membership too. An outside
+third party is on the list only when the owner approved it. Add every
+organization member on the day they join, because a workflow token cannot look
+up private membership. Lanes match on `id`, never on `login`: a login can be
+renamed or re-registered, a user id cannot.
 `trusted-actors.schema.json` is the structural contract.
 
 Lanes read the list from this repository's `main` (a standards checkout, or the
@@ -36,6 +39,11 @@ identities.
 
 Keep `github-actions[bot]` off the list: every workflow can post as that account,
 also one that copies an outsider's text.
+
+`dependabot[bot]` is listed although its pull requests quote release notes from
+outsiders. The agent job that reads them has no write token
+([automation policy, section 1](https://github.com/melodic-software/ci-workflows/blob/main/docs/automation-policy.md#1-what-a-run-may-write));
+only other jobs of the lane hold one.
 
 `chatgpt-codex-connector[bot]` (id 199175422) is absent because a stranger might
 make it post text they chose. The unblock lane works its review threads only when

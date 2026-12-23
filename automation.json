@@ -83,7 +83,6 @@
     "stages": {
       "work-implementation": {
         "profile": { "workType": "coding" },
-        "effort": "high",
         "maxTurns": 100,
         "prePushSimplify": false
       },
