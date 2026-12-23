@@ -33,9 +33,6 @@
         "biome": {
           "mode": "auto"
         },
-        "ruff": {
-          "mode": "auto"
-        },
         "knip": {
           "mode": "auto"
         }

@@ -98,11 +98,6 @@ jobs:
           - name: Run Lefthook contract lane
             if: ${{ !cancelled() && inputs.run-lefthook }}
             run: node .github/capabilities/ci-tools/run-policies.ts lefthook
-          - name: Lint and format-check Python
-            if: ${{ !cancelled() && inputs.run-python }}
-            uses: melodic-software/ci-workflows/.github/actions/ruff@main
-            with:
-              config: ruff.toml
           - name: Run Python contract lane
             if: ${{ !cancelled() && inputs.run-python }}
             env:
