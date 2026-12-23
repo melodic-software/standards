@@ -16,7 +16,7 @@ node components/pr-convention-policy/pr-convention-policy.mjs \
 - **No always-loaded rule:** a synced `.claude/rules/` file once repeated the body contract. It was retired because it used context in every Claude Code session, reached no other tool, and pull requests in repositories that had it still missed the rules. A rules file cannot load only when a pull request is opened, because nothing in that layer fires on `gh pr create`. So a session without the `source-control` plugin that uses `gh pr create --body` sees no body rules first. This is accepted: a miss is advisory by default, and the gate comments right after the pull request opens.
 - **Lockstep checks:**
   - `npm run lint:pr-convention-copies` (on PRs): verifies live lockstep between `policy.json`, `ci-workflows`' `check-contract`, the `claude-code-plugins` `source-control` hook validator, and `melodic-software/.github`'s PR template.
-  - `npm run audit:pr-convention-pins` (on `main` / weekly via `maintenance-audit-pr-convention-pins.yml`): audits the pins of the repositories listed in [`lockstep-constants.mjs`](lockstep-constants.mjs) (fails closed without a token).
+  - `npm run audit:pr-convention-pins` (on `main`, weekly, and on dispatch via `maintenance-audit-pr-convention-pins.yml`): audits the pins of the repositories listed in [`lockstep-constants.mjs`](lockstep-constants.mjs) (fails closed without a token).
 
 ### Generated copies
 
@@ -39,4 +39,4 @@ Known edge divergences excluded from the shared matrix until aligned:
 
 #### Rollout
 
-Behavioral copy comparisons block pull requests (`npm run lint:pr-convention-copies`). Consumer pin comparisons run on `main`, weekly, and on dispatch in `maintenance-audit-pr-convention-pins.yml`, because reading the private callers needs an App token that pull request runs cannot get. Both enforce deterministic policy parity with no report-only path.
+Both [lockstep checks](#the-standard) block. The pin audit does not run on pull requests, because reading the private callers needs an App token that pull request runs cannot get.

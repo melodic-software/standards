@@ -90,10 +90,9 @@ half: what happens to the *prose bullet itself*, in `REVIEW.md` or a
 actually exists downstream.
 
 Retiring the prose line is a **self-review checklist item the author
-performs when landing the mechanization**, not a bespoke CI job: the same
-shape as the cross-doc reconciliation check above, and for the same
-underlying reason: `required_approving_review_count` is `0` here, so nothing
-else backstops it. Before removing a criterion bullet because a linter,
+performs when landing the mechanization**, not a bespoke CI job, for the reason
+given under [Ownership](#cross-doc-reconciliation-before-a-normative-doc-change-merges)
+above. Before removing a criterion bullet because a linter,
 analyzer, or hook now covers it, the author confirms in the pull request
 that the automated check:
 
@@ -109,10 +108,7 @@ automated component has propagated to every consumer that still reads the
 prose line: for a `managed` sync-manifest component that means the
 materialization PR is merged in each enrolled target, not merely opened; for
 a native-reference criterion it means the mechanized check is live in the
-consuming repo's own CI. Retiring the prose line first, and trusting the
-automation to catch up, creates exactly the propagation-lag window this
-checklist item exists to close: a period where a consumer has neither the
-reasoning-only bar nor its mechanical replacement.
+consuming repo's own CI.
 
 **Not yet automatable.** A currency check (is a graduated criterion's
 mechanization still enforcing what the retired prose described) and a

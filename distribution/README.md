@@ -20,7 +20,7 @@ Read from the manifest which repository receives or owns a component.
 
 Root files in `standards` (`README.md`, `REVIEW.md`) carry no ownership labels here because `standards` is the canonical source. Review lanes read root `REVIEW.md` from `main`.
 
-Native adoption remains authoritative for package/`extends` refs, `github-iac` governance, live GitHub App access, and consumer workflow callers—except the synced thin-caller families below ([online link-check](#online-link-check-caller-components), [codeql-scan](#codeql-scan-caller-component), [security-scan](#security-scan-caller-component), [pr-check-contract](#pr-check-contract-caller-component), [pr-review](#pr-review-caller-components), [pr-unblock](#pr-unblock-caller-component)). Managed-file enforcement runs inline inside `ci-workflows/.github/workflows/run-checks.yml@main` ([managed-files-guard](../components/managed-files-guard/README.md)).
+Native adoption remains authoritative for package/`extends` refs, `github-iac` governance, live GitHub App access, and consumer workflow callers—except the synced thin-caller families ([online link-check](#online-link-check-caller-components), [codeql-scan](#codeql-scan-caller-component), [security-scan](#security-scan-caller-component), [pr-check-contract](#pr-check-contract-caller-component), [pr-review](#pr-review-caller-components), [pr-unblock](#pr-unblock-caller-component), [red-main-recovery](../components/red-main-recovery/README.md), [telemetry-schedule](../components/telemetry-schedule/README.md)).
 
 ## When a repository is synced
 
@@ -77,7 +77,7 @@ distribution/sync-manifest.sh plan --source-root . --manifest distribution/sync-
 
 ## managed-files-guard
 
-Standalone synced `pr-check-managed-files*.yml` callers are retired. Consuming repositories enable `melodic-software/ci-workflows/.github/actions/check-managed-files` inline inside `run-checks.yml@main` via `options-json: '{"managed-files-guard":true}'`, which gates `CI Status` without spawning a second PR workflow runner. Full details live in [`components/managed-files-guard/README.md`](../components/managed-files-guard/README.md).
+Runs inline in `run-checks.yml@main` and gates `CI Status`. Details live in [`components/managed-files-guard/README.md`](../components/managed-files-guard/README.md).
 
 ## Online link-check caller components
 

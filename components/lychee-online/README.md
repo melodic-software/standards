@@ -25,21 +25,19 @@ Two switches, each with one job:
   [stem in Title Case](../github-actions-conventions/README.md#workflow-files)
   is the workflow `name:`. A destination has one owning component
   ([ownership model](../../distribution/README.md#ownership-model)), so a
-  second target cannot ship that path: opting
-  one in needs another way to vary the cron first.
+  second component declares a different default destination and its target
+  maps it to that path with `dest-overrides`.
 - **Schedule**: the org custom property `link-check-online` (`true_false`, no
   default; unset means off). The reusable reads it on a `schedule` run and
   skips unless it is `true`. A `workflow_dispatch` run always checks.
 
-Only `claude-code-plugins` can opt in today, because of the one-path limit
-under Delivery. Once a dispatched run passes (or fails only on `man7.org`), set
+Once a dispatched run passes (or fails only on `man7.org`), set
 the `link-check-online` property to `true`. A repository whose property is unset gets no scheduled
 online run even if it carries a caller.
 
 ## Cron slots
 
-One target holds a slot today. Once a second target can ship a caller, each
-picks a minute and a weekday no other target uses, so targets do not hit the
+Each target picks a minute and a weekday no other target uses, so targets do not hit the
 same hosts at once.
 
 | Target | Cron (UTC) | Source |

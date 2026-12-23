@@ -53,7 +53,7 @@ The central policy and schema are trusted only at their reviewed Git revision.
    with aliases and merge keys disabled, strict parsing, and unique keys
    required.
 4. Each cross-repository reusable call is matched to the contract keyed by its
-   workflow path. The ref must be `main` or `stable` for a
+   workflow path. The ref must be `main` for a
    `melodic-software/ci-workflows` workflow, or a full 40-character commit SHA
    listed in that contract's `approvedShas`; any other ref, an unlisted SHA
    included, is refused. The analyzer performs no network access.
