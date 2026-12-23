@@ -10,7 +10,7 @@ work="$(mktemp -d)" || exit 2
 trap 'rm -rf "$work"' EXIT
 export GIT_CONFIG_GLOBAL="$work/gitconfig" GIT_CONFIG_NOSYSTEM=1
 
-for slice in security format format-grouped lint lint-grouped pipeline comment-lint guardrails default; do
+for slice in security format format-grouped lint lint-grouped pipeline comment-lint guardrails default lua; do
   file="$root/components/lefthook/$slice.yaml"
   assert_file_exists "components/lefthook/$slice.yaml exists" "$file"
   assert_eq "components/lefthook/$slice.yaml declares no skip" \
@@ -37,7 +37,7 @@ while IFS= read -r script; do
   else
     fail ".lefthook/pre-commit/$script is not executable"
   fi
-done < <(grep -hE '^\s*script:\s*' "$root"/components/lefthook/{security,format,format-grouped,lint,lint-grouped,comment-lint}.yaml | awk '{print $2}' | sort -u)
+done < <(grep -hE '^\s*script:\s*' "$root"/components/lefthook/{security,format,format-grouped,lint,lint-grouped,comment-lint,lua}.yaml | awk '{print $2}' | sort -u)
 
 for pair in \
   "commit-msg/standards-commit-msg-convention.sh" \
