@@ -107,13 +107,35 @@ def _ignore_live_fd_race(entry: Path, proc_root: str, my_uid: int) -> bool:
     )
 
 
-def _scan_proc_fds(
+def _scan_fd_links(
     entry: Path,
     ctx: tuple[str, int, bool, Callable[[set[str], str], None]],
     owned: bool,
     paths: set[str],
 ) -> str | None:
     proc_root, my_uid, _on_win, add_path = ctx
+    for fd_entry in (entry / "fd").iterdir():
+        if not fd_entry.name.isdigit():
+            continue
+        try:
+            add_path(paths, str(fd_entry.readlink()))
+        except OSError as exc:
+            if exc.errno in (errno.ENOENT, errno.ESRCH):
+                continue
+            if _ignore_live_fd_race(entry, proc_root, my_uid):
+                return None
+            if owned:
+                return f"unreadable fd for pid {int(entry.name)}"
+    return None
+
+
+def _scan_proc_fds(
+    entry: Path,
+    ctx: tuple[str, int, bool, Callable[[set[str], str], None]],
+    owned: bool,
+    paths: set[str],
+) -> str | None:
+    proc_root, my_uid, _on_win, _add_path = ctx
     fd_dir = entry / "fd"
     if not fd_dir.is_dir():
         return None
@@ -125,18 +147,7 @@ def _scan_proc_fds(
             return f"unreadable fd dir for pid {pid}"
         return None
     try:
-        for fd_entry in fd_dir.iterdir():
-            if not fd_entry.name.isdigit():
-                continue
-            try:
-                add_path(paths, str(fd_entry.readlink()))
-            except OSError as exc:
-                if exc.errno in (errno.ENOENT, errno.ESRCH):
-                    continue
-                if _ignore_live_fd_race(entry, proc_root, my_uid):
-                    return None
-                if owned:
-                    return f"unreadable fd for pid {pid}"
+        return _scan_fd_links(entry, ctx, owned, paths)
     except OSError as exc:
         if exc.errno in (errno.ENOENT, errno.ESRCH) or _ignore_live_fd_race(
             entry, proc_root, my_uid

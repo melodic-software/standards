@@ -16,7 +16,7 @@ Diff-time checks for local design, parameter and model shape, style, and authori
 
 ## Parameter and model shape
 
-Review owns parameter shape: where a stack toolchain enforces an arity or complexity ceiling ([`components/biome/biome-complexity.json`](../../components/biome/README.md), [`components/ruff/ruff-complexity.toml`](../../components/ruff/README.md), [`components/go-analysis/golangci-complexity.yml`](../../components/go-analysis/README.md), [`components/dotnet-analysis/`](../../components/dotnet-analysis/README.md)), the universal tiers below apply well below it, and they apply in full where no such ceiling exists.
+Review owns parameter shape: where a stack toolchain enforces an arity or complexity ceiling ([`components/biome/biome-complexity.json`](../../components/biome/README.md), [`ruff.toml`](../../components/ruff/README.md), [`components/go-analysis/golangci-complexity.yml`](../../components/go-analysis/README.md), [`components/dotnet-analysis/`](../../components/dotnet-analysis/README.md)), the universal tiers below apply well below it, and they apply in full where no such ceiling exists.
 
 - **Parameter-object default**: when a method or type takes two or more inputs describing one operation, start with a single named input object rather than a growing flat list, even below the linter's arity limit. Name it by role.
 - **Flat arity tiers**: zero to three independent parameters are unremarkable; two to three *co-traveling related* primitives are a data clump worth grouping even at low arity; four to six flat unrelated parameters are Important (introduce a parameter object, or apply Fowler's preceding refactors first); seven or more is Important at minimum, Critical at a public boundary.

@@ -4,6 +4,7 @@ namespace Sample.Bad
 {
     public class widget
     {
+        public const string ProductUrl = "https://www.example.com/product";
         public Int32 Count;
 
         void Tally()

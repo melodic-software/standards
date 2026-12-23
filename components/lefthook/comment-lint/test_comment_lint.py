@@ -78,7 +78,7 @@ class GitDiff:
 
     def git(self, *args):
         git_bin = shutil.which("git") or "git"
-        return subprocess.run(  # noqa: S603  # test invokes git against temp repo
+        return subprocess.run(
             [git_bin, "-C", str(self.repo), *args], check=True, capture_output=True
         ).stdout
 
@@ -786,7 +786,7 @@ class Cli(unittest.TestCase):
             ranges.write_text("sub/a.sh\t1\t2\nb.zzzunknown\t1\t1\n", encoding="utf-8")
             allow = Path(tmp, "allow")
             allow.write_text("", encoding="utf-8")
-            proc = subprocess.run(  # noqa: S603  # test invokes local comment-lint.py CLI
+            proc = subprocess.run(
                 [
                     sys.executable,
                     str(SCRIPT),
@@ -821,7 +821,7 @@ class Cli(unittest.TestCase):
                 "kept.sh\t1\t2\njudged.sh\t1\t2\n", encoding="utf-8"
             )
             Path(tmp, "keep").write_bytes(b"kept.sh\0")
-            proc = subprocess.run(  # noqa: S603  # test invokes local comment-lint.py CLI
+            proc = subprocess.run(
                 [
                     sys.executable,
                     str(SCRIPT),
@@ -848,7 +848,7 @@ class Cli(unittest.TestCase):
             (root / "a.sh").write_text("# note\n", encoding="utf-8")
             Path(tmp, "ranges").write_text("a.sh\t1\t1\n", encoding="utf-8")
             Path(tmp, "allow").write_text("a[\n", encoding="utf-8")
-            proc = subprocess.run(  # noqa: S603  # test invokes local comment-lint.py CLI
+            proc = subprocess.run(
                 [
                     sys.executable,
                     str(SCRIPT),

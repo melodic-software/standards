@@ -2,6 +2,7 @@ import contextlib
 import importlib.util
 import io
 import json
+import os
 import shutil
 import tempfile
 import unittest
@@ -39,12 +40,17 @@ def fire():
 '''
 
 
+def enter_directory(case, directory):
+    case.addCleanup(os.chdir, Path.cwd())
+    os.chdir(directory)
+
+
 class CensusFolder(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.tmp = Path(tmp.name).resolve()
-        self.enterContext(contextlib.chdir(self.tmp))
+        enter_directory(self, self.tmp)
 
     def write(self, files):
         for name, text in files.items():
@@ -213,7 +219,7 @@ class FileSelection(CensusFolder):
 
 class TrackedSubdirectory(GitDiff, unittest.TestCase):
     def test_only_the_named_folder_is_listed(self):
-        self.enterContext(contextlib.chdir(self.repo))
+        enter_directory(self, self.repo)
         Path("sub").mkdir()
         self.commit({"sub/m.py": MOD_PY, "top.py": MOD_PY})
         (self.repo / "sub/untracked.py").write_text(MOD_PY, encoding="utf-8")

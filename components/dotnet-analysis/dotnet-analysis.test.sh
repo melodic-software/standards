@@ -18,6 +18,8 @@ out="$(dotnet build "$bad" --configuration Release --nologo 2>&1)"
 assert_nonzero 'dotnet build: bad fixture exits non-zero' "$?"
 assert_contains 'dotnet build: bad fixture enforces code-style (IDE0161)' "$out" 'IDE0161'
 assert_contains 'dotnet build: bad fixture enforces code-quality (CA1051)' "$out" 'CA1051'
+assert_contains 'dotnet build: bad fixture enforces Sonar rules (S1104)' "$out" 'S1104'
+assert_not_contains 'dotnet build: bad fixture allows a constant URI (S1075)' "$out" 'S1075'
 
 dotnet format whitespace "$good" --verify-no-changes >/dev/null 2>&1
 assert_exit 'dotnet format: good fixture is already formatted' 0 "$?"

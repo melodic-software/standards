@@ -21,85 +21,14 @@ updates:
         patterns:
           - "*"
   - package-ecosystem: npm
-    directory: /
-    labels: ["dependencies"]
-    open-pull-requests-limit: 5
-    schedule:
-      interval: weekly
-    cooldown:
-      default-days: 3
-    groups:
-      npm-minor-patch:
-        update-types:
-          - "minor"
-          - "patch"
-  - package-ecosystem: npm
-    directory: /components/runner-policy
-    labels: ["dependencies"]
-    open-pull-requests-limit: 5
-    schedule:
-      interval: weekly
-    cooldown:
-      default-days: 3
-    groups:
-      npm-minor-patch:
-        update-types:
-          - "minor"
-          - "patch"
-  - package-ecosystem: npm
-    directory: /components/concurrency-policy
-    labels: ["dependencies"]
-    open-pull-requests-limit: 5
-    schedule:
-      interval: weekly
-    cooldown:
-      default-days: 3
-    groups:
-      npm-minor-patch:
-        update-types:
-          - "minor"
-          - "patch"
-  - package-ecosystem: npm
-    directory: /components/github-actions-conventions
-    labels: ["dependencies"]
-    open-pull-requests-limit: 5
-    schedule:
-      interval: weekly
-    cooldown:
-      default-days: 3
-    groups:
-      npm-minor-patch:
-        update-types:
-          - "minor"
-          - "patch"
-  - package-ecosystem: npm
-    directory: /components/pr-convention-policy
-    labels: ["dependencies"]
-    open-pull-requests-limit: 5
-    schedule:
-      interval: weekly
-    cooldown:
-      default-days: 3
-    groups:
-      npm-minor-patch:
-        update-types:
-          - "minor"
-          - "patch"
-  - package-ecosystem: npm
-    directory: /components/dependabot-policy
-    labels: ["dependencies"]
-    open-pull-requests-limit: 5
-    schedule:
-      interval: weekly
-    cooldown:
-      default-days: 3
-    groups:
-      npm-minor-patch:
-        update-types:
-          - "minor"
-          - "patch"
-  - package-ecosystem: npm
-    directory: /distribution
+    directories:
+      - /
+      - /components/runner-policy
+      - /components/concurrency-policy
+      - /components/github-actions-conventions
+      - /components/pr-convention-policy
+      - /components/dependabot-policy
+      - /distribution
     labels: ["dependencies"]
     open-pull-requests-limit: 5
     schedule:
