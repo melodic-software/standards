@@ -425,7 +425,38 @@ test("one failed or timed-out scheduled run opens an issue in the private reposi
   }
 });
 
-test("a running, cancelled or skipped run neither fails a private workflow nor hides its failure", () => {
+const RECORDED_TIMEOUTS: FakeRun[] = [
+  { at: "2026-12-14T05:37:04Z", conclusion: "cancelled" },
+  { at: "2026-12-13T05:32:58Z", conclusion: "cancelled" },
+  { at: "2026-12-12T05:34:03Z", conclusion: "cancelled" },
+  { at: "2026-12-11T05:34:49Z", conclusion: "cancelled" },
+  { at: "2026-12-10T05:35:18Z", conclusion: "cancelled" },
+  { at: "2026-12-09T05:35:04Z", conclusion: "success" },
+];
+
+test("scheduled runs that GitHub cancels again and again for running out of time are a failure", () => {
+  const { writes, summary } = auditPrivate({
+    workflows: [privateWorkflow({ runs: RECORDED_TIMEOUTS })],
+  });
+  assert.equal(writes.length, 1);
+  assert.match(
+    String(writes[0]?.body.body),
+    /\| 2026-12-09 \| \[`cancelled`\]\(\S+\) 2026-12-14 \|/u,
+  );
+  assert.match(summary, /failing: 1/u);
+
+  const neverSucceeded = auditPrivate({
+    workflows: [privateWorkflow({ runs: RECORDED_TIMEOUTS.slice(0, 2) })],
+  });
+  assert.equal(neverSucceeded.writes.length, 1);
+
+  const recovered = auditPrivate({
+    workflows: [privateWorkflow({ runs: [EARLIER_SUCCESS, ...RECORDED_TIMEOUTS] })],
+  });
+  assert.deepEqual(recovered.writes, []);
+});
+
+test("a running, skipped or single superseded run neither fails a private workflow nor hides its failure", () => {
   const running = { at: "2026-12-23T10:00:00Z", conclusion: null };
   const cancelled = { at: "2026-12-23T09:00:00Z", conclusion: "cancelled" };
   const skipped = { at: "2026-12-23T08:00:00Z", conclusion: "skipped" };
@@ -507,7 +538,6 @@ test("any other private failure is counted without a name and leaves the open is
   const broken: Partial<FakeGitHub>[] = [
     { failOn: /runs\?/u },
     { failOn: /runs\?/u, failWith: "gh: API rate limit exceeded (HTTP 403)" },
-    { failOn: /issues/u, failWith: "gh: Resource not accessible by integration (HTTP 403)" },
     { workflows: [privateWorkflow({ text: "on: {" })] },
   ];
   for (const fault of broken) {
@@ -518,6 +548,19 @@ test("any other private failure is counted without a name and leaves the open is
     assert.match(summary, /not audited: 1\. Fix: /u);
     assert.doesNotMatch(summary, /secret|actions: read/u);
   }
+});
+
+test("a refused issue write is counted apart from the reads, with its status and without a name", () => {
+  const { summary, errors, writes } = auditPrivate({
+    workflows: [privateWorkflow({ runs: [FAILED] })],
+    failOn: /issues/u,
+    failWith: "gh: Resource not accessible by integration (HTTP 403)",
+  });
+  assert.equal(errors.length, 1);
+  assert.deepEqual(writes, []);
+  assert.match(summary, /audited: 1 of 1\n/u);
+  assert.match(summary, /issue not updated: 1 \(HTTP 403\)\. Fix: /u);
+  assert.doesNotMatch(summary, /secret|not audited|preview-private|actions: read/u);
 });
 
 test("a sync target that GitHub does not list as public is private", () => {
@@ -557,7 +600,16 @@ function runCommand(t: TestContext, command: string, ghLines: string[], env: Nod
 test("without an App token the private audit prints one line and stays green", (t) => {
   const { result } = runCommand(t, "private", ["exit 1"], { GH_TOKEN: "" });
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /^Private repositories were skipped\. .+actions: read.+\n$/u);
+  assert.match(
+    result.stdout,
+    /^Private repositories were skipped, .+ step "(.+)" .+actions: read.+\n$/u,
+  );
+  const step = /step "(.+?)"/u.exec(result.stdout)?.[1] ?? "";
+  const workflow = fs.readFileSync(
+    path.join(import.meta.dirname, "../../workflows/maintenance-audit-scheduled-workflows.yml"),
+    "utf8",
+  );
+  assert.ok(workflow.includes(`- name: ${step}\n        id: app-token\n`), step);
 });
 
 test("the private audit fails without a name when a repository cannot be read", (t) => {

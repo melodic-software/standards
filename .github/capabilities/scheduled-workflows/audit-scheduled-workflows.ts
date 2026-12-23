@@ -74,7 +74,10 @@ const OWNER = "melodic-software";
 const MARKER = "<!-- melodic-software/standards maintenance-audit-scheduled-workflows -->";
 const PRIVATE_MARKER =
   "<!-- melodic-software/standards maintenance-audit-scheduled-workflows private -->";
-const FAILED_CONCLUSIONS: readonly string[] = ["failure", "startup_failure", "timed_out"];
+const FAILED_CONCLUSIONS: readonly (string | null)[] = ["failure", "startup_failure", "timed_out"];
+const CONCLUSIVE: readonly (string | null)[] = ["success", "cancelled", ...FAILED_CONCLUSIONS];
+const CANCELLED_RUNS_THAT_FAIL = 2;
+const MINT_STEP = "Mint an App token that reads workflow runs";
 const ISSUE_TITLE = "Fix scheduled workflows that stopped succeeding";
 const MISSING_GRANT =
   "The App melodic-standards-sync has no actions: read permission for private repositories. Fix: an organization owner grants it in the App settings and accepts it on the installation; the next run then checks them.";
@@ -372,13 +375,13 @@ The newest scheduled run of every workflow in this repository succeeds.
 
 ## Actual behavior
 
-[This check](${runUrl}) found scheduled workflows whose newest scheduled run failed or timed out:
+[This check](${runUrl}) found scheduled workflows whose newest scheduled run failed, or whose newest ${String(CANCELLED_RUNS_THAT_FAIL)} scheduled runs were cancelled. GitHub usually reports a job that ran out of time as cancelled:
 
 ${renderTable(rows)}
 
-Fix: correct what made the run fail, then re-run it or wait for the next scheduled run. Disabling the workflow, removing its schedule or ignoring the failed step is not a fix.
+Fix: correct what made the run fail or run out of time, then re-run it or wait for the next scheduled run. Disabling the workflow, removing its schedule, ignoring the failed step or only raising \`timeout-minutes\` is not a fix.
 
-The daily check rewrites this list, and closes this issue once every workflow has recovered. A scheduled run that passes when it is re-run counts. A manual, cancelled or skipped run does not.
+The daily check rewrites this list, and closes this issue once every workflow has recovered. A scheduled run that passes when it is re-run counts. A manual or skipped run does not.
 
 ## Severity
 
@@ -471,17 +474,24 @@ export function listPrivateRepositories(gh: GhApi, syncTargets: readonly string[
   return names;
 }
 
+function findFailingRun(runs: readonly ScheduledRun[]): ScheduledRun | undefined {
+  const conclusive = runs.filter(({ conclusion }) => CONCLUSIVE.includes(conclusion));
+  const decided = conclusive.findIndex(({ conclusion }) => conclusion !== "cancelled");
+  const cancelledRuns = decided === -1 ? conclusive.length : decided;
+  if (cancelledRuns >= CANCELLED_RUNS_THAT_FAIL) return conclusive[0];
+  const newest = conclusive[cancelledRuns];
+  return newest && FAILED_CONCLUSIONS.includes(newest.conclusion) ? newest : undefined;
+}
+
 function listFailingRows(gh: GhApi, repository: string): { checked: number; rows: string[] } {
   const active = listScheduledWorkflows(gh, repository).filter(
     ({ registration }) => registration?.state === "active",
   );
   const rows = active.flatMap((workflow) => {
-    const [newest] = listRuns(gh, workflow, "status=completed&per_page=100").filter(
-      ({ conclusion }) => conclusion === "success" || FAILED_CONCLUSIONS.includes(conclusion ?? ""),
-    );
-    if (!newest || newest.conclusion === "success") return [];
+    const failingRun = findFailingRun(listRuns(gh, workflow, "status=completed&per_page=100"));
+    if (!failingRun) return [];
     const [lastSuccess] = listRuns(gh, workflow, "status=success&per_page=1");
-    return [describeFailure(workflow, describeRun(newest), lastSuccess)];
+    return [describeFailure(workflow, describeRun(failingRun), lastSuccess)];
   });
   return { checked: active.length, rows };
 }
@@ -491,11 +501,19 @@ function isPermissionRefusal(error: unknown): boolean {
   return /HTTP 403|not accessible by integration/u.test(text) && !/rate limit/iu.test(text);
 }
 
+function describeStatuses(errors: readonly unknown[]): string {
+  const statuses = errors.map(
+    (error) => /\bHTTP \d{3}\b/u.exec(String(error))?.[0] ?? "no HTTP status",
+  );
+  return [...new Set(statuses)].join(", ");
+}
+
 export function auditPrivateRepositories(
   gh: GhApi,
   { repositories, issueAuthor, runUrl }: PrivateAuditOptions,
 ): { summary: string; errors: unknown[] } {
-  const errors: unknown[] = [];
+  const readErrors: unknown[] = [];
+  const issueErrors: unknown[] = [];
   let refused = 0;
   let checked = 0;
   let failing = 0;
@@ -505,7 +523,7 @@ export function auditPrivateRepositories(
       result = listFailingRows(gh, name);
     } catch (error) {
       if (isPermissionRefusal(error)) refused += 1;
-      else errors.push(error);
+      else readErrors.push(error);
       continue;
     }
     checked += result.checked;
@@ -519,10 +537,10 @@ export function auditPrivateRepositories(
         runUrl,
       );
     } catch (error) {
-      errors.push(error);
+      issueErrors.push(error);
     }
   }
-  const audited = repositories.length - refused - errors.length;
+  const audited = repositories.length - refused - readErrors.length;
   const lines = [
     "## Scheduled workflows in private repositories",
     "",
@@ -530,13 +548,18 @@ export function auditPrivateRepositories(
     `- scheduled workflows: ${String(checked)}`,
     `- failing: ${String(failing)}`,
     ...(refused > 0 ? [`- skipped: ${String(refused)}. ${MISSING_GRANT}`] : []),
-    ...(errors.length > 0
+    ...(readErrors.length > 0
       ? [
-          `- not audited: ${String(errors.length)}. Fix: re-run this job. If it repeats, run \`node .github/capabilities/scheduled-workflows/audit-scheduled-workflows.ts preview-private\` in a clone of standards; it writes nothing and prints each error in full. Leaving the repository out is not a fix.`,
+          `- not audited: ${String(readErrors.length)}. Fix: re-run this job. If it repeats, run \`node .github/capabilities/scheduled-workflows/audit-scheduled-workflows.ts preview-private\` in a clone of standards; it writes nothing and prints each error in full. Leaving the repository out is not a fix.`,
+        ]
+      : []),
+    ...(issueErrors.length > 0
+      ? [
+          `- issue not updated: ${String(issueErrors.length)} (${describeStatuses(issueErrors)}). Fix: re-run this job. If it repeats, check that every private sync target in distribution/dest-paths.json has issues enabled and is not archived. Leaving the repository out is not a fix.`,
         ]
       : []),
   ];
-  return { summary: `${lines.join("\n")}\n`, errors };
+  return { summary: `${lines.join("\n")}\n`, errors: [...readErrors, ...issueErrors] };
 }
 
 function callGhApi(args: readonly string[], body?: Record<string, unknown>): unknown {
@@ -603,7 +626,9 @@ function runPublicAudit(runUrl: string): void {
 function runPrivateAudit(runUrl: string): void {
   const { GH_TOKEN, PRIVATE_REPOSITORIES = "", ISSUE_AUTHOR: issueAuthor = "" } = process.env;
   if (!GH_TOKEN) {
-    report(`Private repositories were skipped. ${MISSING_GRANT}\n`);
+    report(
+      `Private repositories were skipped, because GitHub refused the App token. The log of the step "${MINT_STEP}" shows the reason. The usual reason: ${MISSING_GRANT}\n`,
+    );
     return;
   }
   const repositories = PRIVATE_REPOSITORIES.split(",");

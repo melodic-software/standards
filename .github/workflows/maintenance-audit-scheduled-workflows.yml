@@ -51,7 +51,17 @@ jobs:
     runs-on: ubuntu-slim
     timeout-minutes: 10
     cache-mode: read
+    env:
+      HAS_APP_CREDENTIAL: >-
+        ${{ secrets.STANDARDS_SYNC_APP_CLIENT_ID != ''
+            && secrets.STANDARDS_SYNC_APP_PRIVATE_KEY != '' }}
     steps:
+      - name: Report the missing App credential
+        if: env.HAS_APP_CREDENTIAL != 'true'
+        run: |
+          echo "::error::STANDARDS_SYNC_APP_CLIENT_ID or STANDARDS_SYNC_APP_PRIVATE_KEY is empty in the standards-sync environment, so no private repository was checked. Fix: an organization owner sets both secrets there. Removing this step is not a fix."
+          exit 1
+
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
