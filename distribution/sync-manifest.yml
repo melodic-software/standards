@@ -5,6 +5,9 @@ components:
     files:
       components/biome/biome-complexity.json: .github/standards/biome/biome-complexity.json
       components/biome/biome.json: .github/standards/biome/biome.json
+  check-defaults:
+    files:
+      components/check-defaults/check-defaults.json: .github/actions/resolve-run-checks-options/check-defaults.json
   codeql-scan:
     files:
       components/codeql-scan/maintenance-scan-codeql.yml: .github/workflows/maintenance-scan-codeql.yml
@@ -235,6 +238,7 @@ targets:
         components/pr-review/on-pull-request-review-version-bump.yml: .github/workflows/on-pull-request-review.yml
   melodic-software/ci-workflows:
     managed:
+      - check-defaults
       - comment-hygiene
       - comment-policy
       - commit-convention

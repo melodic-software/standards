@@ -587,6 +587,8 @@ assert_eq 'the TypeScript base goes only to repositories with a tsconfig of thei
   "$(managing_targets tsconfig)"
 assert_eq 'the trusted accounts go only to the repository that tests against a copy' \
   '["melodic-software/claude-code-plugins"]' "$(managing_targets trusted-actors)"
+assert_eq 'the check defaults go only to the repository that resolves the check options' \
+  '["melodic-software/ci-workflows"]' "$(managing_targets check-defaults)"
 
 for target in azure-iac claude-code-account-rotation github-iac; do
   assert_eq "the sync deletes the unread NuGet config in $target" 'eng/dotnet-analysis/nuget.config' \
