@@ -41,7 +41,8 @@
       ".github/workflows/on-red-main-recovery.yml",
       ".github/workflows/on-telemetry-schedule.yml",
       ".github/workflows/pr-check-contract.yml",
-      ".node-version"
+      ".node-version",
+      ".npmrc"
     ],
     "melodic-software/azure-iac": [
       ".editorconfig",
@@ -168,7 +169,8 @@
       ".github/standards/tsconfig/tsconfig.json",
       ".github/workflows/maintenance-scan-codeql.yml",
       ".github/workflows/pr-check-contract.yml",
-      ".node-version"
+      ".node-version",
+      ".npmrc"
     ],
     "melodic-software/github-iac": [
       ".editorconfig",
@@ -208,7 +210,8 @@
       ".github/workflows/on-red-main-recovery.yml",
       ".github/workflows/on-telemetry-schedule.yml",
       ".github/workflows/pr-check-contract.yml",
-      ".node-version"
+      ".node-version",
+      ".npmrc"
     ],
     "melodic-software/pr-pipeline-sandbox": [
       ".editorconfig",

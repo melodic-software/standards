@@ -157,6 +157,7 @@ targets:
       - codeql-scan
       - editorconfig
       - node-runtime
+      - npm-config
       - pr-check-contract-caller
       - pr-review-caller
       - pr-unblock-caller
@@ -164,12 +165,6 @@ targets:
       - repository-text
       - telemetry-schedule-caller
       - tsconfig
-    locally-owned:
-      npm-config:
-        reason: >-
-          Its npm test type-checks the browser client in a pretest script, which ignore-scripts turns
-          off, and no other CI step does that check. Ends when the test script calls typecheck:client
-          itself.
   melodic-software/azure-iac:
     managed:
       - biome
@@ -281,6 +276,10 @@ targets:
       ruff:
         ruff.toml: .ruff-standards.toml
     locally-owned:
+      npm-config:
+        reason: >-
+          Its scripts/plan-test-lanes.sh maps .npmrc to no test, so a sync that changes only this file
+          would merge without a test run. Ends when .npmrc starts the same lanes as .node-version.
       pr-unblock-caller:
         reason: >-
           Its caller also starts on On Review Signal and carries its own resolve-unblock.sh and
@@ -341,6 +340,7 @@ targets:
       - biome
       - codeql-scan
       - node-runtime
+      - npm-config
       - pr-check-contract-caller
       - tsconfig
     # Why the automation callers are not enrolled: https://github.com/melodic-software/standards/pull/1472
@@ -390,6 +390,7 @@ targets:
       - codeql-scan
       - editorconfig
       - node-runtime
+      - npm-config
       - pr-check-contract-caller
       - pr-review-caller
       - pr-unblock-caller
