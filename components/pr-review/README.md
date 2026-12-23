@@ -26,5 +26,5 @@ Six files rendered from one parameterized `renderPrReview` template in [`distrib
 
 - Triggers on `pull_request` (`opened`, `synchronize`, `ready_for_review`, `reopened`, `unlabeled`) and `workflow_dispatch` (`pr-number` required, `head-sha` optional defaulting to `""`, `stage` choice defaulting to `all`).
 - Keeps job-level concurrency on `review-pull-request` after trigger filtering so unrelated events never cancel active reviews.
-- Passes `options-json` with `toJSON(... || '')` escaping so unset repository variables serialize as `""`, and forwards the 5-secret review preset (`CLAUDE_CODE_OAUTH_TOKEN`, `FALLBACK_CLAUDE_CODE_OAUTH_TOKEN`, `CUSTOM_AGENT_TOKEN`, `GEMINI_API_KEY`, `OPENAI_API_KEY`).
+- Passes `options-json` with `toJSON(... || '')` escaping so unset repository variables serialize as `""`, and forwards `CLAUDE_CODE_OAUTH_TOKEN` and `FALLBACK_CLAUDE_CODE_OAUTH_TOKEN`.
 - When `versionBumpAutomerge` is configured, appends a downstream `pr-automerge-version-bump` job gated on `needs.review-pull-request.outputs.pipeline-outcome == 'pass'`, `github.event.pull_request.user.login == '<appSlug>[bot]'`, and `startsWith(github.event.pull_request.head.ref, 'version-bump/')` (no `workflow_run` trigger, Zizmor-clean).

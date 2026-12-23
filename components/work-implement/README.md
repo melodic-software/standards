@@ -10,7 +10,7 @@ autonomous issue implementation.
   before `melodic-software/ci-workflows/.github/workflows/implement-work-item.yml@main`
   (`agent-runner: ubuntu-24.04`, `control-runner: ubuntu-slim`).
 - Uses `toJSON(...)` escaping for broker and trace context fields inside `options-json`.
-- Passes OAuth and BYO provider secrets only (zero metered `CLAUDE_API_KEY` pass-through) and
+- Passes the two OAuth secrets only (zero metered `CLAUDE_API_KEY` pass-through) and
   keeps `cache-mode: none` with least-privilege permissions (`contents: read`, `id-token: write`).
 - Public repositories only: private repositories stay unenrolled under the `$0` GitHub-hosted
   billing policy and fail closed in `components/runner-policy/`.
