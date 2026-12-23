@@ -375,6 +375,12 @@ assert_nonzero 'standards-max-file-lines fails a file that crosses the cap' "$?"
 assert_contains 'standards-max-file-lines locates the crossing file' "$cap_output" 'near cap.txt:1001: max-file-lines-exceeded: grew from 990 to 1010 lines'
 assert_not_contains 'standards-max-file-lines leaves the old oversize file alone' "$cap_output" 'old.txt:'
 
+sed 's/lint\.yaml/lint-grouped.yaml/' "$cap_repo/lefthook.yml" >"$cap_repo/lefthook-grouped.yml"
+mv "$cap_repo/lefthook-grouped.yml" "$cap_repo/lefthook.yml"
+cap_output="$(run_line_cap)"
+assert_nonzero 'standards-max-file-lines fails a crossing file from the grouped slice' "$?"
+assert_contains 'the grouped slice locates the crossing file' "$cap_output" 'near cap.txt:1001: max-file-lines-exceeded:'
+
 no_node_path="$work/no-node"
 mkdir -p "$no_node_path"
 for tool in bash git printf tr sed; do

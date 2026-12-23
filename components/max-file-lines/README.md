@@ -10,17 +10,18 @@ Organization-wide file-length policy ([`policy.json`](policy.json)), JSON schema
 | Crosses the cap | Fails |
 | Already over the cap and grew | Fails |
 | Already over the cap, same size or smaller | Passes |
-| Existed and passes only because the change adds an exclusion, raises or removes an override, raises the repository default, or adds a generated-file header | Fails |
+| Passes only because the change raises or removes an override, raises the repository default, or (for an existing file) adds a generated-file header, moves it to an excluded path or makes it read as binary | Fails |
 
-A renamed file (`git diff --find-renames`) keeps its base size. A new file may arrive together with its exclusion.
+An exclusion that the change adds to `.github/max-file-lines.json` fails by itself and excuses no file. A renamed file (`git diff --find-renames`) keeps its base size.
 
 ## Policy contract (`policy.json`)
 
 - **Default cap:** `defaultMaxLines`, for every tracked text file that is not excluded.
-- **Exclusions:** `excludeGlobs`, `excludeExtensions`, `generatedHeaderPatterns` (matched in the first 5 lines), and files with a NUL byte near the start.
+- **Exclusions:** `excludeGlobs`, `excludeExtensions`, `generatedHeaderPatterns` (matched in the first 5 lines), and files with a NUL byte near the start, except UTF-16 text with a byte order mark.
+- **Exclusions for one repository:** `repositoryExclusions`, each with a reason. Only for content that nobody edits by hand and that cannot carry a generated-file header.
 - **Overrides:** `overrides` lower the cap for specific paths, optionally for one repository with `repo: "owner/repo"`. The lowest matching `maxLines` wins.
 
-A repository may add `.github/max-file-lines.json` to lower `defaultMaxLines`, add lower `overrides`, or add `excludeGlobs` with a reason. It cannot raise a cap above the org default. `ratchets` entries are still accepted but have no effect: delete them.
+A repository may add `.github/max-file-lines.json` to lower `defaultMaxLines` or add lower `overrides`. It cannot raise a cap above the org default. `excludeGlobs` entries that the base already has keep working; a new one belongs in `repositoryExclusions`. `ratchets` entries are still accepted but have no effect: delete them.
 
 ## Usage
 
@@ -29,10 +30,10 @@ node components/max-file-lines/check-max-file-lines.mjs --root . --base-ref orig
 node components/max-file-lines/check-max-file-lines.mjs --files -- path/to/staged-file
 ```
 
-- `--base-ref <ref>` compares the working tree with the merge base of `<ref>` and `HEAD`, or with the tip of `<ref>` when the clone has no merge base.
+- `--base-ref <ref>` compares the working tree with the merge base of `<ref>` and `HEAD`, or with the tip of `<ref>` when the clone has no merge base (the run then says so).
 - `--files` compares the staged content of the named files with `HEAD`. The `standards-max-file-lines` job in the [Lefthook lint slices](../lefthook/README.md) runs it. During a merge, a file fails only if it fails against both parents.
 - With neither, the checker lists every file over its cap and exits 0.
-- `--mode advisory` always reports without failing, `--repo owner/repo` applies repo-scoped org overrides, and `--json` prints structured output.
+- `--mode advisory` always reports without failing, `--repo owner/repo` names the repository for repo-scoped org overrides and exclusions (default: the `origin` remote), and `--json` prints structured output.
 
 Every run ends with its effective mode, its base, and the finding count.
 

@@ -1,32 +1,32 @@
 #!/usr/bin/env node
 
-import { lstatSync, readFileSync } from "node:fs";
+import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
-import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
+import { BINARY, decodeText, UNLIMITED } from "./file-content.mjs";
 import {
   listChanges,
   listTrackedFiles,
   readBlobs,
   readFileAt,
+  readRepositoryName,
   resolveBase,
   resolveCommit,
 } from "./git-changes.mjs";
-import { GENERATED_HEADER, GUIDANCE, judgeFile } from "./judge-file.mjs";
+import { GENERATED_HEADER, GUIDANCE, judgeAddedExclusion, judgeFile } from "./judge-file.mjs";
 
 const MODULE_DIRECTORY = import.meta.dirname;
 export const DEFAULT_POLICY_PATH = path.join(MODULE_DIRECTORY, "policy.json");
 export const DEFAULT_CONFIG_REL = ".github/max-file-lines.json";
-const BINARY_SAMPLE_BYTES = 8192;
 const GENERATED_HEADER_LINES = 5;
 const EXTENSION_PATTERN = /^\.[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const OVERRIDE_ID_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
 const REPO_NAME_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const REPO_RELATIVE_PATH_PATTERN = /^(?!\/)(?!.*(?:^|\/)\.\.(?:\/|$)).+$/;
-const UNLIMITED = Number.POSITIVE_INFINITY;
+const GIT_INDEX = "";
 const EMPTY_CONFIG = { schemaVersion: 1, overrides: [], excludeGlobs: [], ratchets: {} };
 
 export function globToRegExp(glob) {
@@ -64,6 +64,34 @@ function assertAllowedKeys(obj, allowed, location) {
   }
 }
 
+function assertGlobs(globs, location) {
+  if (!Array.isArray(globs) || globs.length === 0 || !globs.every(isNonEmptyString)) {
+    throw new Error(`${location}.globs must be a non-empty array of strings`);
+  }
+}
+
+function assertRepositoryName(repo, location) {
+  if (typeof repo !== "string" || !REPO_NAME_PATTERN.test(repo)) {
+    throw new Error(`${location}.repo must be owner/repo`);
+  }
+}
+
+function assertReason(reason, location) {
+  if (!isNonEmptyString(reason)) {
+    throw new Error(`${location}.reason must be a non-empty string`);
+  }
+}
+
+function validateRepositoryExclusion(entry, location) {
+  if (entry === null || typeof entry !== "object" || Array.isArray(entry)) {
+    throw new Error(`${location} must be an object`);
+  }
+  assertAllowedKeys(entry, new Set(["repo", "globs", "reason"]), location);
+  assertRepositoryName(entry.repo, location);
+  assertGlobs(entry.globs, location);
+  assertReason(entry.reason, location);
+}
+
 function validateOverrideEntry(entry, location, { allowRepo = false, ceiling = null } = {}) {
   if (entry === null || typeof entry !== "object" || Array.isArray(entry)) {
     throw new Error(`${location} must be an object`);
@@ -76,20 +104,10 @@ function validateOverrideEntry(entry, location, { allowRepo = false, ceiling = n
   if (typeof entry.id !== "string" || !OVERRIDE_ID_PATTERN.test(entry.id)) {
     throw new Error(`${location}.id must match ${OVERRIDE_ID_PATTERN}`);
   }
-  if (
-    allowRepo &&
-    entry.repo !== undefined &&
-    (typeof entry.repo !== "string" || !REPO_NAME_PATTERN.test(entry.repo))
-  ) {
-    throw new Error(`${location}.repo must be owner/repo`);
+  if (allowRepo && entry.repo !== undefined) {
+    assertRepositoryName(entry.repo, location);
   }
-  if (
-    !Array.isArray(entry.globs) ||
-    entry.globs.length === 0 ||
-    !entry.globs.every(isNonEmptyString)
-  ) {
-    throw new Error(`${location}.globs must be a non-empty array of strings`);
-  }
+  assertGlobs(entry.globs, location);
   if (!isPositiveInteger(entry.maxLines)) {
     throw new Error(`${location}.maxLines must be a positive integer`);
   }
@@ -98,9 +116,7 @@ function validateOverrideEntry(entry, location, { allowRepo = false, ceiling = n
       `${location}.maxLines (${entry.maxLines}) cannot exceed effective defaultMaxLines (${ceiling})`,
     );
   }
-  if (!isNonEmptyString(entry.reason)) {
-    throw new Error(`${location}.reason must be a non-empty string`);
-  }
+  assertReason(entry.reason, location);
 }
 
 export function validatePolicy(policy, location = "policy") {
@@ -117,6 +133,7 @@ export function validatePolicy(policy, location = "policy") {
       "excludeExtensions",
       "generatedHeaderPatterns",
       "overrides",
+      "repositoryExclusions",
     ]),
     location,
   );
@@ -149,6 +166,12 @@ export function validatePolicy(policy, location = "policy") {
   }
   policy.overrides.forEach((entry, index) => {
     validateOverrideEntry(entry, `${location}.overrides[${index}]`, { allowRepo: true });
+  });
+  if (!Array.isArray(policy.repositoryExclusions)) {
+    throw new Error(`${location}.repositoryExclusions must be an array`);
+  }
+  policy.repositoryExclusions.forEach((entry, index) => {
+    validateRepositoryExclusion(entry, `${location}.repositoryExclusions[${index}]`);
   });
   return policy;
 }
@@ -236,16 +259,6 @@ export function validateConfig(config, { location = "config", policy = null } = 
   };
 }
 
-export function isBinaryBuffer(buffer) {
-  const sampleLength = Math.min(buffer.byteLength, BINARY_SAMPLE_BYTES);
-  for (let i = 0; i < sampleLength; i += 1) {
-    if (buffer[i] === 0) {
-      return true;
-    }
-  }
-  return false;
-}
-
 function hasGeneratedHeader(text, headerMatchers) {
   const lines = text.replace(/\r\n/g, "\n").split("\n", GENERATED_HEADER_LINES);
   return lines.some((line) => headerMatchers.some((re) => re.test(line)));
@@ -283,26 +296,39 @@ function resolveEffectiveCap(rel, defaultCap, compiledOverrides) {
   return { limit, source };
 }
 
+function isForRepository(entry, repo) {
+  return entry.repo.toLowerCase() === repo?.toLowerCase();
+}
+
 export function compileRules({ policy, config, repo = null, configRel = DEFAULT_CONFIG_REL }) {
   const defaultCap = config.defaultMaxLines ?? policy.defaultMaxLines;
   const excludeExtensions = new Set(policy.excludeExtensions.map((ext) => ext.toLowerCase()));
   const headerMatchers = policy.generatedHeaderPatterns.map((pattern) => new RegExp(pattern, "i"));
+  const orgExcludes = [
+    ...policy.excludeGlobs,
+    ...policy.repositoryExclusions
+      .filter((entry) => isForRepository(entry, repo))
+      .flatMap(({ globs }) => globs),
+  ];
   const excludes = [
-    ...policy.excludeGlobs.map((glob) => ({ glob, owner: "the org policy" })),
+    ...orgExcludes.map((glob) => ({ glob, owner: "the org policy" })),
     ...config.excludeGlobs.map(({ glob }) => ({ glob, owner: configRel })),
   ].map(({ glob, owner }) => ({
     matcher: globToRegExp(glob),
-    source: `excludeGlobs "${glob}" in ${owner}`,
+    source: `the exclusion "${glob}" in ${owner}`,
   }));
   const overrides = [
-    ...policy.overrides.filter((entry) => !entry.repo || entry.repo === repo),
+    ...policy.overrides.filter((entry) => !entry.repo || isForRepository(entry, repo)),
     ...config.overrides,
   ].map((entry) => ({ ...entry, matchers: entry.globs.map(globToRegExp) }));
 
   function capFor(file) {
     const extension = path.extname(file).toLowerCase();
     if (excludeExtensions.has(extension)) {
-      return { limit: UNLIMITED, source: `excludeExtensions "${extension}" in the org policy` };
+      return {
+        limit: UNLIMITED,
+        source: `the excluded extension "${extension}" in the org policy`,
+      };
     }
     const exclude = excludes.find(({ matcher }) => matcher.test(file));
     return exclude
@@ -317,31 +343,29 @@ export function compileRules({ policy, config, repo = null, configRel = DEFAULT_
   };
 }
 
-function decodeText(raw) {
-  return isBinaryBuffer(raw) ? null : raw.toString("utf8");
-}
-
-function readWorktreeText(root, file) {
+function readWorktreeContent(root, file) {
   const full = path.join(root, file);
   return lstatSync(full, { throwIfNoEntry: false })?.isFile()
     ? decodeText(readFileSync(full))
     : null;
 }
 
-function readBlobText(root, blob) {
-  return blob === null ? null : readBlobs(root, [blob]).get(blob).toString("utf8");
+function readBlobContent(root, blob) {
+  return blob === null ? null : decodeText(readBlobs(root, [blob]).get(blob));
 }
 
 function judgeCandidates({ candidates, rules, baseRules, configRel }) {
   const result = { filesChecked: 0, filesExcluded: 0, findings: [] };
-  for (const { file, readText, readBaseText } of candidates) {
-    const text = isExempt(file, rules, baseRules) ? null : readText();
-    if (text === null) {
+  for (const { file, baseFile = file, readContent, readBaseContent } of candidates) {
+    const content = isExempt({ file, baseFile }, rules, baseRules) ? null : readContent();
+    if (content === null) {
       result.filesExcluded += 1;
       continue;
     }
-    result[rules.capOf(file, text).limit === UNLIMITED ? "filesExcluded" : "filesChecked"] += 1;
-    const finding = judgeFile({ file, text, rules, baseRules, readBaseText, configRel });
+    const isCounted = content !== BINARY && rules.capOf(file, content).limit !== UNLIMITED;
+    result[isCounted ? "filesChecked" : "filesExcluded"] += 1;
+    const change = { file, baseFile, content, readBaseContent };
+    const finding = judgeFile({ ...change, rules, baseRules, configRel });
     if (finding !== null) {
       result.findings.push(finding);
     }
@@ -349,15 +373,38 @@ function judgeCandidates({ candidates, rules, baseRules, configRel }) {
   return result;
 }
 
-function isExempt(file, ...ruleSets) {
-  return ruleSets.every((rules) => rules.capFor(file).limit === UNLIMITED);
+function isExempt({ file, baseFile }, rules, baseRules) {
+  return rules.capFor(file).limit === UNLIMITED && baseRules.capFor(baseFile).limit === UNLIMITED;
 }
 
-function loadBaseConfig({ root, configRel }, ref) {
+function loadBase(context, ref) {
+  const { root, configRel } = context;
   const raw = readFileAt(root, ref, configRel);
-  return raw === null
-    ? EMPTY_CONFIG
-    : validateConfig(JSON.parse(raw), { location: `${ref}:${configRel}` });
+  let config = EMPTY_CONFIG;
+  const notes = [];
+  if (raw !== null) {
+    try {
+      config = validateConfig(JSON.parse(raw));
+    } catch (error) {
+      notes.push(
+        `${configRel} at the base is not valid (${error.message}), so every exclusion in this change counts as added. If this change only repairs the file, ask the repository owner to merge it.`,
+      );
+    }
+  }
+  return { config, notes, baseRules: compileRules({ ...context, config }) };
+}
+
+function rejectAddedExclusions(context, bases) {
+  const { config, configText, configRel } = context;
+  const known = new Set(bases.flatMap((base) => base.config.excludeGlobs.map(({ glob }) => glob)));
+  const isKnown = ({ glob }) => known.has(glob);
+  const accepted = { ...config, excludeGlobs: config.excludeGlobs.filter(isKnown) };
+  return {
+    rules: compileRules({ ...context, config: accepted }),
+    exclusionFindings: config.excludeGlobs
+      .filter((entry) => !isKnown(entry))
+      .map(({ glob }) => judgeAddedExclusion({ glob, configText, configRel })),
+  };
 }
 
 function listUnchangedButLoosened({ root, rules, baseRules, changes }) {
@@ -368,37 +415,44 @@ function listUnchangedButLoosened({ root, rules, baseRules, changes }) {
 }
 
 function scanAgainstBase(context, baseRef) {
-  const { root, config, rules, configRel } = context;
-  const base = resolveBase(root, baseRef);
-  const baseConfig = loadBaseConfig(context, base.ref);
-  const baseRules = compileRules({ ...context, config: baseConfig });
-  const changes = listChanges(root, base.ref);
-  const candidates = changes.map(({ file, baseBlob }) => ({
+  const { root, configRel } = context;
+  const { ref, label, notes } = resolveBase(root, baseRef);
+  const base = loadBase(context, ref);
+  const { baseRules } = base;
+  const { rules, exclusionFindings } = rejectAddedExclusions(context, [base]);
+  const changes = listChanges(root, ref);
+  const candidates = changes.map(({ file, baseFile, baseBlob }) => ({
     file,
-    readText: () => readWorktreeText(root, file),
-    readBaseText: () => readBlobText(root, baseBlob),
+    baseFile,
+    readContent: () => readWorktreeContent(root, file),
+    readBaseContent: () => readBlobContent(root, baseBlob),
   }));
-  if (JSON.stringify(config) !== JSON.stringify(baseConfig)) {
+  if (JSON.stringify(context.config) !== JSON.stringify(base.config)) {
     for (const file of listUnchangedButLoosened({ root, rules, baseRules, changes })) {
-      const readText = () => readWorktreeText(root, file);
-      candidates.push({ file, readText, readBaseText: readText });
+      const readContent = () => readWorktreeContent(root, file);
+      candidates.push({ file, readContent, readBaseContent: readContent });
     }
   }
-  return { base: base.label, ...judgeCandidates({ candidates, rules, baseRules, configRel }) };
+  const judged = judgeCandidates({ candidates, rules, baseRules, configRel });
+  return {
+    base: label,
+    notes: [...notes, ...base.notes],
+    ...judged,
+    findings: [...exclusionFindings, ...judged.findings],
+  };
 }
 
-function judgeStagedAgainst(context, { ref, diffRef }, isWanted) {
-  const { root, rules, configRel } = context;
-  const baseRules = compileRules({ ...context, config: loadBaseConfig(context, ref) });
+function judgeStagedAgainst({ root, configRel, rules }, { diffRef, baseRules }, isWanted) {
   const changes = listChanges(root, diffRef, { staged: true }).filter(({ file }) => isWanted(file));
   const contents = readBlobs(
     root,
-    changes.filter(({ file }) => !isExempt(file, rules, baseRules)).map(({ blob }) => blob),
+    changes.filter((change) => !isExempt(change, rules, baseRules)).map(({ blob }) => blob),
   );
-  const candidates = changes.map(({ file, blob, baseBlob }) => ({
+  const candidates = changes.map(({ file, baseFile, blob, baseBlob }) => ({
     file,
-    readText: () => decodeText(contents.get(blob)),
-    readBaseText: () => readBlobText(root, baseBlob),
+    baseFile,
+    readContent: () => decodeText(contents.get(blob)),
+    readBaseContent: () => readBlobContent(root, baseBlob),
   }));
   return judgeCandidates({ candidates, rules, baseRules, configRel });
 }
@@ -414,40 +468,49 @@ function scanStaged(context, stagedFiles) {
   if (resolveCommit(root, "MERGE_HEAD") !== null) {
     parents.push({ ref: "MERGE_HEAD", diffRef: "MERGE_HEAD" });
   }
-  const [own, ...merged] = parents.map((parent) =>
-    judgeStagedAgainst(context, parent, (file) => wanted.has(file)),
+  const bases = parents.map((parent) => ({ ...parent, ...loadBase(context, parent.ref) }));
+  const { rules, exclusionFindings } = rejectAddedExclusions(context, bases);
+  const [own, ...merged] = bases.map((base) =>
+    judgeStagedAgainst({ ...context, rules }, base, (file) => wanted.has(file)),
   );
   const failsEveryParent = ({ file }) =>
     merged.every(({ findings }) => findings.some((finding) => finding.file === file));
   return {
     base: parents.map(({ ref }) => ref).join(" and "),
+    notes: bases.flatMap(({ notes }) => notes),
     ...own,
-    findings: own.findings.filter(failsEveryParent),
+    findings: [...exclusionFindings, ...own.findings.filter(failsEveryParent)],
   };
 }
 
-async function reportWithoutBase({ root, rules, configRel }, useGit) {
+async function reportWithoutBase(context, useGit) {
+  const { root, configRel } = context;
+  const rules = compileRules(context);
   const files = (useGit ? listTrackedFiles(root) : null) ?? (await walkFiles(root));
   const candidates = files.map((file) => ({
     file,
-    readText: () => readWorktreeText(root, file),
-    readBaseText: () => undefined,
+    readContent: () => readWorktreeContent(root, file),
+    readBaseContent: () => undefined,
   }));
-  return { base: null, ...judgeCandidates({ candidates, rules, baseRules: rules, configRel }) };
+  return {
+    base: null,
+    notes: [],
+    ...judgeCandidates({ candidates, rules, baseRules: rules, configRel }),
+  };
 }
 
 export async function scanRepository({
   root,
   policy,
   config = EMPTY_CONFIG,
+  configText = "",
   repo = null,
   baseRef = null,
   stagedFiles = null,
   configRel = DEFAULT_CONFIG_REL,
   useGit = true,
 }) {
-  const rules = compileRules({ policy, config, repo, configRel });
-  const context = { root, policy, config, repo, configRel, rules };
+  const context = { root, policy, config, configText, repo, configRel };
   if (stagedFiles !== null) {
     return scanStaged(context, stagedFiles);
   }
@@ -491,21 +554,34 @@ export function parseArguments(argv) {
   };
 }
 
-async function readOptionalConfig(root, explicitPath, policy) {
-  const target = explicitPath ?? path.join(root, DEFAULT_CONFIG_REL);
-  let text;
+function parseValidated(text, { location, schema, validate }) {
   try {
-    text = await readFile(target, "utf8");
+    return validate(JSON.parse(text));
   } catch (error) {
-    if (error.code === "ENOENT" && explicitPath === null) {
-      return EMPTY_CONFIG;
+    throw new Error(
+      `${location}: ${error.message}. Fix: correct that entry to match components/max-file-lines/${schema} in melodic-software/standards. Not a fix: raising a limit or adding an exclusion.`,
+    );
+  }
+}
+
+async function readConfigText({ root, configPath, stagedFiles }, configRel) {
+  if (stagedFiles !== null) {
+    return readFileAt(root, GIT_INDEX, configRel);
+  }
+  try {
+    return await readFile(configPath ?? path.join(root, DEFAULT_CONFIG_REL), "utf8");
+  } catch (error) {
+    if (error.code === "ENOENT" && configPath === null) {
+      return null;
     }
     throw error;
   }
-  return validateConfig(JSON.parse(text), { location: target, policy });
 }
 
-function writeTextReport({ mode, base, filesChecked, filesExcluded, findings }) {
+function writeTextReport({ mode, base, notes, filesChecked, filesExcluded, findings }) {
+  for (const note of notes) {
+    process.stderr.write(`max-file-lines: ${note}\n`);
+  }
   for (const { file, line, rule, message } of findings) {
     process.stderr.write(`${file}:${line}: ${rule}: ${message}\n`);
   }
@@ -520,18 +596,29 @@ function writeTextReport({ mode, base, filesChecked, filesExcluded, findings }) 
 async function main() {
   try {
     const args = parseArguments(process.argv.slice(2));
-    const policy = validatePolicy(
-      JSON.parse(await readFile(args.policyPath, "utf8")),
-      args.policyPath,
-    );
+    const policy = parseValidated(await readFile(args.policyPath, "utf8"), {
+      location: args.policyPath,
+      schema: "policy.schema.json",
+      validate: (value) => validatePolicy(value),
+    });
     const configRel = args.configPath
       ? path.relative(args.root, args.configPath).split(path.sep).join("/")
       : DEFAULT_CONFIG_REL;
+    const configText = await readConfigText(args, configRel);
+    const config =
+      configText === null
+        ? EMPTY_CONFIG
+        : parseValidated(configText, {
+            location: configRel,
+            schema: "repository-config.schema.json",
+            validate: (value) => validateConfig(value, { policy }),
+          });
     const result = await scanRepository({
       root: args.root,
       policy,
-      config: await readOptionalConfig(args.root, args.configPath, policy),
-      repo: args.repo,
+      config,
+      configText: configText ?? "",
+      repo: args.repo ?? readRepositoryName(args.root),
       baseRef: args.baseRef,
       stagedFiles: args.stagedFiles,
       configRel,
@@ -551,6 +638,7 @@ async function main() {
   }
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+const entryPoint = process.argv[1];
+if (entryPoint && realpathSync(entryPoint) === realpathSync(import.meta.filename)) {
   await main();
 }

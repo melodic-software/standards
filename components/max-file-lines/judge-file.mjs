@@ -1,5 +1,7 @@
+import { BINARY, countLines, UNLIMITED } from "./file-content.mjs";
+
 export const GENERATED_HEADER = {
-  limit: Number.POSITIVE_INFINITY,
+  limit: UNLIMITED,
   source: "generated-file header",
 };
 
@@ -8,25 +10,15 @@ const MOVE_A_PART =
 
 export const GUIDANCE = [
   "How to split. Code: one responsibility, with its tests, into a module the original imports. Tests: one behavior's group into its own test file. Documents: one section into its own page, linked from the original. Data and configuration: one key or area into its own file, read through an include, import or folder.",
-  "Not a fix: joining or shortening lines, deleting blank lines or tests, parts named by number (name-2), moving text to an excluded path, adding a generated-file header, raising a limit, or adding an exclusion, override or ratchet entry.",
-  "No clean split? Stop and ask the repository owner.",
+  "Not a fix: joining or shortening lines, deleting blank lines or tests, parts named by number (name-2), moving the file to an excluded path, adding a generated-file header, raising a limit, or adding an exclusion, override or ratchet entry.",
+  "No clean split, or a generated or captured file that nobody edits by hand? Stop and ask the repository owner. Only components/max-file-lines/policy.json in melodic-software/standards may exclude a file.",
 ];
 
-export function countLines(text) {
-  if (text.length === 0) {
-    return 0;
-  }
-  const normalized = text.replace(/\r\n/g, "\n").replace(/\n$/, "");
-  return normalized.length === 0 ? 0 : normalized.split("\n").length;
-}
-
 function describeGrowth(lines, baseLines) {
-  if (baseLines === undefined) {
-    return `${lines} lines`;
+  if (typeof baseLines === "number") {
+    return `grew from ${baseLines} to ${lines} lines`;
   }
-  return baseLines === null
-    ? `new file with ${lines} lines`
-    : `grew from ${baseLines} to ${lines} lines`;
+  return baseLines === null ? `new file with ${lines} lines` : `${lines} lines`;
 }
 
 function exceeded({ file, lines, baseLines, cap }) {
@@ -43,16 +35,16 @@ function exceeded({ file, lines, baseLines, cap }) {
   };
 }
 
-function describeLoosening(cap, configRel) {
+function describeLoosening({ file, baseFile, cap, configRel }) {
   if (cap === GENERATED_HEADER) {
     return "adds a generated-file header to it";
   }
-  return cap.limit === Number.POSITIVE_INFINITY
-    ? `excludes it with ${cap.source}`
+  return cap.limit === UNLIMITED
+    ? `moves it from ${baseFile} to ${file}, which matches ${cap.source}`
     : `raises its cap to ${cap.limit} (${cap.source}) in ${configRel}`;
 }
 
-function loosened({ file, lines, cap, baseCap, configRel }) {
+function loosened({ file, lines, baseCap, loosening }) {
   return {
     rule: "max-file-lines-loosened",
     file,
@@ -60,22 +52,50 @@ function loosened({ file, lines, cap, baseCap, configRel }) {
     actual: lines,
     limit: baseCap.limit,
     source: baseCap.source,
-    message: `${lines} lines, cap ${baseCap.limit} (${baseCap.source}), and this change ${describeLoosening(cap, configRel)}. Fix: undo that; if the file then still fails, ${MOVE_A_PART}.`,
+    message: `${lines} lines, cap ${baseCap.limit} (${baseCap.source}), and this change ${loosening}. Fix: undo that; if the file then still fails, ${MOVE_A_PART}.`,
   };
 }
 
-export function judgeFile({ file, text, rules, baseRules, readBaseText, configRel }) {
-  const lines = countLines(text);
-  const cap = rules.capOf(file, text);
-  if (lines <= Math.min(cap.limit, baseRules.capFor(file).limit)) {
+export function judgeAddedExclusion({ glob, configText, configRel }) {
+  const line = configText.split("\n").findIndex((text) => text.includes(JSON.stringify(glob))) + 1;
+  return {
+    rule: "max-file-lines-exclusion",
+    file: configRel,
+    line: Math.max(line, 1),
+    message: `this change adds the exclusion "${glob}", which has no effect. Fix: remove it; if a file then fails, ${MOVE_A_PART}.`,
+  };
+}
+
+function judgeBinary({ file, baseFile, baseRules, readBaseContent }) {
+  const baseText = readBaseContent();
+  if (typeof baseText !== "string") {
     return null;
   }
-  const baseText = readBaseText();
-  if (lines <= cap.limit) {
-    const baseCap = typeof baseText === "string" ? baseRules.capOf(file, baseText) : cap;
-    return lines > baseCap.limit ? loosened({ file, lines, cap, baseCap, configRel }) : null;
+  const lines = countLines(baseText);
+  const baseCap = baseRules.capOf(baseFile, baseText);
+  const loosening = "adds a NUL byte near its start, so that it reads as binary";
+  return lines > baseCap.limit ? loosened({ file, lines, baseCap, loosening }) : null;
+}
+
+export function judgeFile(change) {
+  const { file, content, rules, baseRules, readBaseContent, configRel } = change;
+  if (content === BINARY) {
+    return judgeBinary(change);
   }
-  const baseLines = typeof baseText === "string" ? countLines(baseText) : baseText;
-  const staysOver = typeof baseLines === "number" && baseLines > cap.limit && lines <= baseLines;
+  const lines = countLines(content);
+  const cap = rules.capOf(file, content);
+  const baseFile = cap.limit === UNLIMITED ? change.baseFile : file;
+  if (lines <= Math.min(cap.limit, baseRules.capFor(baseFile).limit)) {
+    return null;
+  }
+  const baseContent = readBaseContent();
+  const isBaseText = typeof baseContent === "string";
+  if (lines <= cap.limit) {
+    const baseCap = baseRules.capOf(baseFile, isBaseText ? baseContent : content);
+    const loosening = describeLoosening({ file, baseFile, cap, configRel });
+    return lines > baseCap.limit ? loosened({ file, lines, baseCap, loosening }) : null;
+  }
+  const baseLines = isBaseText ? countLines(baseContent) : baseContent;
+  const staysOver = isBaseText && baseLines > cap.limit && lines <= baseLines;
   return staysOver ? null : exceeded({ file, lines, baseLines, cap });
 }

@@ -40,7 +40,7 @@ pre-commit:
             script: standards-max-file-lines.sh
             runner: sh
             args: "{staged_files}"
-            fail_text: "A staged file is over its line cap. Fix: move one cohesive part into its own new file, as the lines above say. Not a fix: shortening lines, or an exclusion in .github/max-file-lines.json."
+            fail_text: "Follow the max-file-lines messages above."
           - name: standards-yaml-parse
             tags:
               - lint

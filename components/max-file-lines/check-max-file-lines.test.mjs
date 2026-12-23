@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import process from "node:process";
@@ -14,7 +14,7 @@ import {
   validateConfig,
   validatePolicy,
 } from "./check-max-file-lines.mjs";
-import { countLines } from "./judge-file.mjs";
+import { countLines } from "./file-content.mjs";
 
 const MODULE_DIRECTORY = import.meta.dirname;
 const REPO_ROOT = path.resolve(MODULE_DIRECTORY, "..", "..");
@@ -54,6 +54,7 @@ test("countLines handles empty, LF, CRLF, and trailing newline consistently", ()
   assert.equal(countLines("a\n"), 1);
   assert.equal(countLines("a\r\nb\r\n"), 2);
   assert.equal(countLines("a\nb\nc"), 3);
+  assert.equal(countLines("a\rb\rc\r"), 3);
 });
 
 test("without a base, the scan reports each file over 1000 lines", async () => {
@@ -250,7 +251,9 @@ async function makeRepository(t, baseFiles = {}) {
       await mkdir(path.dirname(full), { recursive: true });
       await writeFile(
         full,
-        typeof content === "object" ? JSON.stringify({ schemaVersion: 1, ...content }) : content,
+        typeof content === "object" && !Buffer.isBuffer(content)
+          ? JSON.stringify({ schemaVersion: 1, ...content })
+          : content,
       );
     }
     git("add", "-A");
@@ -331,12 +334,24 @@ test("the merge base, not the moving branch tip, sets the base size", async (t) 
   assert.deepEqual(failures(...BASE), []);
 });
 
+test("the merge base, not the branch tip, sets the base configuration", async (t) => {
+  const { git, commit, write, failures } = await makeRepository(t);
+  const config = { excludeGlobs: [{ glob: "data/**", reason: "Generated JSON." }] };
+  await commit("edit", { "src/other.mjs": makeLines(10) });
+  git("checkout", "-q", "main");
+  await commit("exclude on main", { [DEFAULT_CONFIG_REL]: config });
+  git("checkout", "-q", "change");
+  await write({ [DEFAULT_CONFIG_REL]: config });
+  assert.deepEqual(failures(...BASE), [`exclusion ${DEFAULT_CONFIG_REL}`]);
+});
+
 test("without a merge base, the branch tip sets the base size", async (t) => {
   const { git, commit, check } = await makeRepository(t, { "src/big.mjs": makeLines(1500) });
   git("checkout", "-q", "--orphan", "unrelated");
   await commit("unrelated", { "src/big.mjs": makeLines(1501) });
   const report = check(...BASE);
   assert.match(report.base, /^tip of main, .*no merge base/);
+  assert.match(report.notes[0], /did not change .*git fetch --unshallow origin/);
   assert.deepEqual(
     report.findings.map(({ rule }) => rule),
     ["max-file-lines-grew"],
@@ -347,7 +362,72 @@ test("an unresolvable base ref is an error, not a report", async (t) => {
   const { root } = await makeRepository(t);
   await assert.rejects(
     scanRepository({ root, policy: POLICY, baseRef: "refs/heads/missing" }),
-    /does not resolve to a commit/,
+    /does not resolve to a commit .* Fix: fetch that branch/,
+  );
+});
+
+test("a base file that is missing from the clone is an error, not a new file", async (t) => {
+  const { root, git, write } = await makeRepository(t, { "src/big.mjs": makeLines(1500) });
+  const blob = git("rev-parse", "main:src/big.mjs");
+  await write({ "src/big.mjs": makeLines(1501) });
+  await rm(path.join(root, ".git/objects", blob.slice(0, 2), blob.slice(2)), { force: true });
+  await assert.rejects(
+    scanRepository({ root, policy: POLICY, baseRef: "main" }),
+    /git object .* is missing from this clone; fetch it/,
+  );
+});
+
+test("an invalid base configuration excuses nothing and does not block its repair", async (t) => {
+  const { write, check } = await makeRepository(t, {
+    [DEFAULT_CONFIG_REL]: { junk: true },
+    "src/near.mjs": makeLines(990),
+  });
+  await write({ [DEFAULT_CONFIG_REL]: {}, "src/near.mjs": makeLines(1001) });
+  const { findings, notes } = check(...BASE);
+  assert.deepEqual(
+    findings.map(({ file }) => file),
+    ["src/near.mjs"],
+  );
+  assert.match(notes[0], /at the base is not valid \(.*"junk"\)/);
+  await write({ "src/near.mjs": makeLines(990) });
+  assert.equal(check(...BASE).ok, true);
+});
+
+test("an unreadable configuration names its file and its fix", async (t) => {
+  const { root, write } = await makeRepository(t);
+  const run = (...args) =>
+    spawnSync(process.execPath, [CHECKER, "--root", root, ...args], { encoding: "utf8" });
+  await write({ [DEFAULT_CONFIG_REL]: "{ not json" });
+  for (const args of [BASE, ["--files", "README.md"], []]) {
+    const { status, stderr } = run(...args);
+    assert.equal(status, 2);
+    assert.match(stderr, /^max-file-lines: \.github\/max-file-lines\.json: .*JSON.* Fix: correct/);
+  }
+});
+
+test("the checker runs when it is started through a symbolic link", async (t) => {
+  const { root } = await makeRepository(t);
+  const link = path.join(root, "linked-checker");
+  await symlink(MODULE_DIRECTORY, link);
+  const { stdout } = spawnSync(
+    process.execPath,
+    [path.join(link, path.basename(CHECKER)), "--root", root, ...BASE],
+    { encoding: "utf8" },
+  );
+  assert.match(stdout, /0 finding\(s\)\.$/m);
+});
+
+test("a --root below the repository root checks the files under it", async (t) => {
+  const { root, write } = await makeRepository(t, { "package/near.mjs": makeLines(990) });
+  await write({ "package/near.mjs": makeLines(1001), "outside.mjs": makeLines(1001) });
+  const { findings } = await scanRepository({
+    root: path.join(root, "package"),
+    policy: POLICY,
+    baseRef: "main",
+  });
+  assert.deepEqual(
+    findings.map(({ file, message }) => `${file} ${message.split(",")[0]}`),
+    ["near.mjs grew from 990 to 1001 lines"],
   );
 });
 
@@ -363,34 +443,155 @@ test("stored ratchets are read but the base size decides", async (t) => {
   assert.deepEqual(failures(...BASE), []);
 });
 
-test("loosening the configuration does not let an existing file pass", async (t) => {
-  const tight = {
-    overrides: [{ id: "core", globs: ["core/**"], maxLines: 400, reason: "Focused modules." }],
-  };
-  const excluding = (glob) => ({ ...tight, excludeGlobs: [{ glob, reason: "Pending split." }] });
-  const { write, check, failures } = await makeRepository(t, {
-    [DEFAULT_CONFIG_REL]: tight,
-    "core/engine.mjs": makeLines(600),
+test("an added exclusion fails and excuses neither new nor existing files", async (t) => {
+  const { root, write, check, failures } = await makeRepository(t, {
     "src/big.mjs": makeLines(1500),
+    "src/near.mjs": makeLines(990),
   });
+  const config = { excludeGlobs: [{ glob: "src/**", reason: "Pending split." }] };
+  await write({ [DEFAULT_CONFIG_REL]: config });
+  assert.deepEqual(failures(...BASE), [`exclusion ${DEFAULT_CONFIG_REL}`]);
+  assert.deepEqual(failures("--files", DEFAULT_CONFIG_REL), [`exclusion ${DEFAULT_CONFIG_REL}`]);
 
-  await write({ [DEFAULT_CONFIG_REL]: excluding("src/**") });
-  assert.deepEqual(failures(...BASE), ["loosened src/big.mjs"]);
-  assert.match(check(...BASE).findings[0].message, /excludeGlobs "src\/\*\*" in \.github/);
+  const pretty = JSON.stringify({ schemaVersion: 1, ...config }, null, 2);
+  await write({ [DEFAULT_CONFIG_REL]: pretty, "src/new.mjs": makeLines(1500) });
+  assert.deepEqual(failures(...BASE), [`exclusion ${DEFAULT_CONFIG_REL}`, "exceeded src/new.mjs"]);
+  const [{ line, message }] = check(...BASE).findings;
+  assert.equal(pretty.split("\n")[line - 1].trim(), '"glob": "src/**",');
+  assert.match(message, /adds the exclusion "src\/\*\*".* Fix: remove it;/);
 
-  await write({ [DEFAULT_CONFIG_REL]: {} });
-  assert.deepEqual(failures(...BASE), ["loosened core/engine.mjs"]);
-
-  await write({ [DEFAULT_CONFIG_REL]: excluding("data/**"), "data/new.json": makeLines(1500) });
+  await rm(path.join(root, DEFAULT_CONFIG_REL));
+  await write({ "src/new.mjs": makeLines(1000) });
   assert.deepEqual(failures(...BASE), []);
 });
 
-test("a first configuration cannot exempt a file that already exists", async (t) => {
-  const { write, failures } = await makeRepository(t, { "src/big.mjs": makeLines(1500) });
-  await write({
-    [DEFAULT_CONFIG_REL]: { excludeGlobs: [{ glob: "src/**", reason: "Pending split." }] },
+test("an exclusion that the base already has keeps working, and removing it fails nothing", async (t) => {
+  const config = { excludeGlobs: [{ glob: "data/**", reason: "Generated JSON." }] };
+  const { write, failures } = await makeRepository(t, {
+    [DEFAULT_CONFIG_REL]: config,
+    "data/old.json": makeLines(1500),
   });
-  assert.deepEqual(failures(...BASE), ["loosened src/big.mjs"]);
+  await write({ "data/old.json": makeLines(1600), "data/new.json": makeLines(1500) });
+  assert.deepEqual(failures(...BASE), []);
+  await write({
+    "data/old.json": makeLines(1500),
+    "data/new.json": "{}\n",
+    [DEFAULT_CONFIG_REL]: {},
+  });
+  assert.deepEqual(failures(...BASE), []);
+});
+
+test("--files accepts an exclusion that either side of a merge already has", async (t) => {
+  const excluding = (glob) => ({ excludeGlobs: [{ glob, reason: "Generated JSON." }] });
+  const both = { excludeGlobs: ["a/**", "b/**"].map((glob) => ({ glob, reason: "Generated." })) };
+  const { git, commit, write, failures } = await makeRepository(t);
+  await commit("ours", { [DEFAULT_CONFIG_REL]: excluding("a/**") });
+  git("checkout", "-q", "main");
+  await commit("theirs", {
+    [DEFAULT_CONFIG_REL]: excluding("b/**"),
+    "b/data.json": makeLines(1500),
+  });
+  git("checkout", "-q", "change");
+  assert.throws(() => git("merge", "-q", "--no-commit", "main"));
+  await write({ [DEFAULT_CONFIG_REL]: both });
+  assert.deepEqual(failures("--files", DEFAULT_CONFIG_REL, "b/data.json"), []);
+});
+
+test("removing or raising an override does not let a file pass", async (t) => {
+  const { write, failures } = await makeRepository(t, {
+    [DEFAULT_CONFIG_REL]: {
+      overrides: [{ id: "core", globs: ["core/**"], maxLines: 400, reason: "Focused modules." }],
+    },
+    "core/engine.mjs": makeLines(600),
+  });
+  await write({ [DEFAULT_CONFIG_REL]: {}, "core/new.mjs": makeLines(600) });
+  assert.deepEqual(failures(...BASE), ["loosened core/new.mjs", "loosened core/engine.mjs"]);
+});
+
+test("moving a counted file to an excluded path does not let it pass", async (t) => {
+  for (const target of ["fixtures/big.ts", "big.generated.ts", "big.svg"]) {
+    const { root, git, write, check, failures } = await makeRepository(t, {
+      "big.ts": makeLines(1500),
+      "vendor/dep.js": makeLines(1500, "vendored"),
+    });
+    await mkdir(path.join(root, "fixtures"));
+    git("mv", "big.ts", target);
+    git("mv", "vendor/dep.js", "fixtures/dep.js");
+    await write({ [target]: makeLines(1700) });
+    assert.deepEqual(failures(...BASE), [`loosened ${target}`]);
+    assert.deepEqual(failures("--files", target, "fixtures/dep.js"), [`loosened ${target}`]);
+    assert.match(check(...BASE).findings[0].message, /moves it from big\.ts to .* Fix: undo that;/);
+    git("reset", "-q", "--hard");
+    assert.deepEqual(failures(...BASE), []);
+  }
+});
+
+test("moving a file between counted folders applies the cap of its new folder", async (t) => {
+  const { git, failures } = await makeRepository(t, {
+    [DEFAULT_CONFIG_REL]: {
+      overrides: [{ id: "core", globs: ["core/**"], maxLines: 400, reason: "Focused modules." }],
+    },
+    "core/engine.mjs": makeLines(600),
+  });
+  git("mv", "core", "src");
+  assert.deepEqual(failures(...BASE), []);
+});
+
+test("changing the encoding of an oversize file does not let it pass", async (t) => {
+  const { write, failures } = await makeRepository(t, {
+    "nul.ts": makeLines(1500),
+    "utf16.ts": makeLines(1500),
+    "photo.dat": "pointer\n",
+  });
+  await write({
+    "nul.ts": `\0${makeLines(4000)}`,
+    "utf16.ts": Buffer.from(`\uFEFF${makeLines(4000)}`, "utf16le"),
+    "carriage-returns.js": makeLines(1200).replaceAll("\n", "\r"),
+    "photo.dat": `\0${makeLines(4000)}`,
+  });
+  assert.deepEqual(failures(...BASE), [
+    "exceeded carriage-returns.js",
+    "loosened nul.ts",
+    "grew utf16.ts",
+  ]);
+});
+
+test("a symbolic link replaced by an oversize file is a new file, and an excluded extension passes", async (t) => {
+  const { root, git, commit, write, failures } = await makeRepository(t);
+  await symlink("README.md", path.join(root, "linked.md"));
+  await commit("link");
+  git("branch", "-f", "main");
+  await rm(path.join(root, "linked.md"));
+  await write({ "linked.md": makeLines(1001), "drawing.svg": makeLines(1500) });
+  assert.deepEqual(failures(...BASE), ["exceeded linked.md"]);
+});
+
+test("a submodule replaced by an oversize file is a new file", async (t) => {
+  const { root, git, write, check } = await makeRepository(t);
+  git("update-index", "--add", "--cacheinfo", `160000,${"1".repeat(40)},library`);
+  git("commit", "-q", "-m", "submodule");
+  git("branch", "-f", "main");
+  await rm(path.join(root, "library"), { recursive: true, force: true });
+  await write({ library: makeLines(1200) });
+  assert.match(check(...BASE).findings[0].message, /^new file with 1200 lines/);
+});
+
+test("the org policy excludes captured sources only in the repository that it names", async (t) => {
+  const { git, write, failures } = await makeRepository(t);
+  const [{ repo, globs }] = POLICY.repositoryExclusions;
+  const captured = globs[0].replace("**", "a/transcript.vtt");
+  await write({ [captured]: makeLines(3000) });
+  assert.deepEqual(failures("--files", captured), [`exceeded ${captured}`]);
+  assert.deepEqual(failures(...BASE, "--repo", repo), []);
+  for (const url of [`https://github.com/${repo}.git`, `git@github.com:${repo}`]) {
+    git("remote", "add", "origin", url);
+    assert.deepEqual(failures("--files", captured), []);
+    git("remote", "remove", "origin");
+  }
+  assert.throws(
+    () => validatePolicy({ ...POLICY, repositoryExclusions: [{ repo, globs }] }),
+    /reason must be a non-empty string/,
+  );
 });
 
 test("tightening a cap does not fail files that are already over it", async (t) => {
