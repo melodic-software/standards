@@ -1,0 +1,59 @@
+name: PR Automerge Dependabot Fleet
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: Report only; nothing is merged, queued or disarmed.
+        type: boolean
+        default: true
+      repositories:
+        description: >-
+          Comma-separated repositories (owner/name); empty means every sync
+          target that has the Dependabot auto-merge caller.
+        type: string
+        default: ""
+  schedule:
+    - cron: "37 * * * *"
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  select-repositories:
+    name: Select Repositories
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    cache-mode: none
+    permissions:
+      contents: read
+    outputs:
+      repositories: ${{ steps.select.outputs.repositories }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Select repositories from the sync manifest index
+        id: select
+        env:
+          INPUT_REPOSITORIES: ${{ inputs.repositories }}
+        run: bash distribution/select-dependabot-fleet.sh
+
+  pr-automerge-dependabot-fleet:
+    name: PR Automerge Dependabot Fleet
+    needs: select-repositories
+    cache-mode: none
+    permissions: {}
+    uses: melodic-software/ci-workflows/.github/workflows/pr-automerge-dependabot-fleet.yml@main
+    with:
+      runner: ubuntu-slim
+      repositories: ${{ needs.select-repositories.outputs.repositories }}
+      dry-run: ${{ github.event_name == 'schedule' || inputs.dry-run }}
+    secrets:
+      STANDARDS_SYNC_APP_CLIENT_ID: ${{ secrets.STANDARDS_SYNC_APP_CLIENT_ID }}
+      STANDARDS_SYNC_APP_PRIVATE_KEY: ${{ secrets.STANDARDS_SYNC_APP_PRIVATE_KEY }}

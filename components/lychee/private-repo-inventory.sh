@@ -150,13 +150,6 @@ query_visibility() {
   fi
 }
 
-query_private() {
-  local priv internal
-  priv="$(query_visibility private ' (needs a credential that can read them)')"
-  internal="$(query_visibility internal ' (needs a credential that can read them)')"
-  sorted_set "$priv"$'\n'"$internal"
-}
-
 render() {
   printf "  %s%s)(\\\\.git)?([/#?]|\$)',\n" "$github_prefix" "$1"
   printf "  %s%s)/',\n" "$raw_prefix" "$1"
@@ -166,7 +159,10 @@ if [[ "$command" == generate ]]; then
   if [[ -n "$private_list" ]]; then
     private_lines="$(read_list "$private_list")"
   else
-    private_lines="$(query_private)"
+    needs=' (needs a credential that can read them)'
+    private_repos="$(query_visibility private "$needs")"
+    internal_repos="$(query_visibility internal "$needs")"
+    private_lines="$(sorted_set "$private_repos"$'\n'"$internal_repos")"
   fi
   [[ -n "$private_lines" ]] || die 'refusing to generate an empty inventory'
   new_group="$(printf '%s\n' "$private_lines" | lines_to_group)"
@@ -175,6 +171,7 @@ if [[ "$command" == generate ]]; then
     exit 0
   fi
   tmp="$(mktemp)"
+  trap 'rm -f -- "$tmp"' EXIT
   # Environment, not `-v`: awk processes escapes in -v values, turning `\.` into `.`:
   # https://www.gnu.org/software/gawk/manual/html_node/Assignment-Options.html
   GP="$github_prefix" RP="$raw_prefix" NG="$new_group" awk '
@@ -189,7 +186,7 @@ if [[ "$command" == generate ]]; then
     }
     { if (!rewrite(gp)) { rewrite(rp) }; print }
   ' "$config" >"$tmp"
-  mv "$tmp" "$config"
+  cat "$tmp" >"$config"
   printf 'private-repo-inventory: rewrote %s (%s)\n' "$config" "$(printf '%s' "$new_group" | tr '|' ' ')"
   exit 0
 fi

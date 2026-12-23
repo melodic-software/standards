@@ -52,8 +52,7 @@ function delegatesToSsotPolicy(workflow) {
   );
 }
 
-export function extractPublisherAllowlist(workflowText) {
-  const workflow = parseWorkflow(workflowText);
+function readPublisherAllowlist(workflow) {
   const input = workflow?.on?.workflow_call?.inputs?.[INPUT];
   if (input === undefined) {
     return null;
@@ -75,9 +74,13 @@ export function extractPublisherAllowlist(workflowText) {
   }
 }
 
+export function extractPublisherAllowlist(workflowText) {
+  return readPublisherAllowlist(parseWorkflow(workflowText));
+}
+
 export function checkLockstep(dependabotPolicy, workflowText) {
   const workflow = parseWorkflow(workflowText);
-  const actual = extractPublisherAllowlist(workflowText);
+  const actual = readPublisherAllowlist(workflow);
   if (actual === null) {
     if (!delegatesToSsotPolicy(workflow)) {
       throw new LockstepError(

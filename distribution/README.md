@@ -44,7 +44,7 @@ A sync also moves the target's `actions.lock` to the current `ci-workflows` and 
 | Update | Edit canonical source; sync proposes the delta. |
 | Customize / Opt out | Move `managed` -> `locally-owned` upstream first ([ESCAPE-HATCHES.md](ESCAPE-HATCHES.md#opting-a-repository-out-of-a-managed-component)); existing file stays intact. |
 | Re-adopt | Move `locally-owned` -> `managed`; sync restores canonical payload. |
-| Retire | Remove upstream ownership first, then delete downstream payload in a one-time PR. |
+| Retire | Remove upstream ownership first, then delete downstream payload in a one-time PR. When the component stays on every target that has the file, list the file under its `previous-destinations` instead. Never list a workflow there: the lock step of the sync fails while the target's `actions.lock` still names the deleted file. |
 | Relocate | Change destination and list old path under `previous-destinations`; sync writes new path and deletes tracked regular old file atomically. Remove entry after convergence. |
 | Reconcile | Periodic drift check confirms canonical minimum content in diverged `locally-owned` files without auto-overwriting. |
 
@@ -92,6 +92,8 @@ Per-target `lychee-online-<repo>` components under `components/lychee-online/tar
 ## dependabot-automerge caller components
 
 `dependabot-automerge-caller` (`.github/workflows/pr-automerge-dependabot-hosted.yml`, `ubuntu-slim`, public targets) and `dependabot-automerge-fleet-caller` (`.github/workflows/pr-automerge-dependabot.yml`, `PRIVATE_CI_CONTROL_RUNNER`, fleet-enrolled private targets) materialize thin callers for `ci-workflows`' `pr-automerge-dependabot.yml@main`, which reads `components/dependabot-policy/policy.json` from `standards@main`. `ci-workflows` and `azure-iac` stay `locally-owned`. Details live in [`components/dependabot-automerge/README.md`](../components/dependabot-automerge/README.md).
+
+Those callers use `GITHUB_TOKEN`, which cannot add a pull request to a merge queue. [`pr-automerge-dependabot-fleet.yml`](../.github/workflows/pr-automerge-dependabot-fleet.yml) here runs the same policy once an hour for every target that manages one of the two callers, with the sync App and one token per repository. It merges or queues an update only when the default branch requires `CI Status` and GitHub reports the pull request ready. This log is public, so a private repository gets counts only. Scheduled runs only report until a manual run with `dry-run` off has passed; then the callers can go.
 
 ## pr-check-contract caller components
 

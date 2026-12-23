@@ -17,7 +17,7 @@ const FLEET_RUNNER = `\${{ vars.PRIVATE_CI_RUNNER || 'melodic-ubuntu-24.04-x64' 
 const FLEET_CONTROL_RUNNER = `\${{ vars.PRIVATE_CI_CONTROL_RUNNER || 'melodic-ubuntu-24.04-x64' }}`;
 const FLEET_REVIEW_RUNNER = `\${{ vars.PRIVATE_CI_REVIEW_RUNNER || 'melodic-review-ubuntu-24.04-x64' }}`;
 
-test("nine parameterized templates cover all twenty-six caller files", () => {
+test("eight parameterized templates cover all twenty-one caller files", () => {
   const templates = new Set(CALLER_SPECS.map((spec) => spec.template));
   assert.deepEqual(
     [...templates].sort((a, b) => a.localeCompare(b)),
@@ -29,11 +29,10 @@ test("nine parameterized templates cover all twenty-six caller files", () => {
       "pr-unblock",
       "red-main-recovery",
       "security-scan",
-      "silent-revert-canary",
       "telemetry-schedule",
     ],
   );
-  assert.equal(CALLER_SPECS.length, 26);
+  assert.equal(CALLER_SPECS.length, 21);
   assert.equal(DEFAULT_CI_WORKFLOWS_REF, "main");
   assert.equal(CANARY_CI_WORKFLOWS_REF, "main");
 });
@@ -108,16 +107,14 @@ test("dependabot-automerge callers guard on dependabot[bot] and route hosted cal
   );
 });
 
-test("pr-check-contract callers cover hosted, canary, fleet, and standards local cleanly", async () => {
+test("pr-check-contract callers cover hosted, fleet, and standards local cleanly", async () => {
   const outputs = renderAllCallers();
   const hosted = outputs["components/pr-check-contract/pr-check-contract.yml"];
-  const canary = outputs["components/pr-check-contract/pr-check-contract-canary.yml"];
   const fleet = outputs["components/pr-check-contract/pr-check-contract-fleet.yml"];
   const standards = outputs[".github/workflows/pr-check-contract.yml"];
 
   for (const [label, rendered, ref] of [
     ["hosted", hosted, "main"],
-    ["canary", canary, "main"],
     ["fleet", fleet, "main"],
     ["standards", standards, "main"],
   ]) {
@@ -139,7 +136,7 @@ test("pr-check-contract callers cover hosted, canary, fleet, and standards local
     assert.doesNotMatch(rendered, /^\s*#/mu, `${label} pr-check-contract carries zero comments`);
   }
 
-  for (const rendered of [hosted, canary, standards]) {
+  for (const rendered of [hosted, standards]) {
     assert.ok(rendered.includes("    runs-on: ubuntu-slim\n"));
     assert.ok(rendered.includes("    cache-mode: none\n"));
   }
@@ -151,13 +148,12 @@ test("pr-check-contract callers cover hosted, canary, fleet, and standards local
     "utf8",
   );
   assert.equal(standardsLocal, standards);
-  assert.equal(standardsLocal, canary);
+  assert.equal(standardsLocal, hosted);
 });
 
-test("pr-review callers cover hosted, canary, fleet, version-bump, and standards local variants cleanly", async () => {
+test("pr-review callers cover hosted, fleet, version-bump, and standards local variants cleanly", async () => {
   const outputs = renderAllCallers();
   const hosted = outputs["components/pr-review/on-pull-request-review.yml"];
-  const canary = outputs["components/pr-review/on-pull-request-review-canary.yml"];
   const hostedVersionBump = outputs["components/pr-review/on-pull-request-review-version-bump.yml"];
   const fleet = outputs["components/pr-review/on-pull-request-review-fleet.yml"];
   const fleetVersionBump =
@@ -166,7 +162,6 @@ test("pr-review callers cover hosted, canary, fleet, version-bump, and standards
 
   for (const [label, rendered, ref] of [
     ["hosted", hosted, "main"],
-    ["canary", canary, "main"],
     ["hosted-version-bump", hostedVersionBump, "main"],
     ["fleet", fleet, "main"],
     ["fleet-version-bump", fleetVersionBump, "main"],
@@ -204,7 +199,6 @@ test("pr-review callers cover hosted, canary, fleet, version-bump, and standards
 
   for (const [label, rendered] of [
     ["hosted", hosted],
-    ["canary", canary],
     ["hosted-version-bump", hostedVersionBump],
     ["standards", standards],
   ]) {
@@ -233,7 +227,6 @@ test("pr-review callers cover hosted, canary, fleet, version-bump, and standards
   }
 
   assert.ok(!hosted.includes("pr-automerge-version-bump"));
-  assert.ok(!canary.includes("pr-automerge-version-bump"));
   assert.ok(!fleet.includes("pr-automerge-version-bump"));
 
   for (const [label, rendered, runner, appSlug, ref] of [
@@ -340,7 +333,7 @@ test("pr-unblock callers cover hosted, canary, and standards local variants clea
   assert.equal(standardsLocal, canary);
 });
 
-test("telemetry-schedule, red-main-recovery, and silent-revert-canary callers cover hosted, canary, and fleet variants cleanly", () => {
+test("telemetry-schedule and red-main-recovery callers cover hosted, canary, and fleet variants cleanly", () => {
   const outputs = renderAllCallers();
 
   for (const [label, rendered, ref, runner, hasCacheMode] of [
@@ -423,43 +416,6 @@ test("telemetry-schedule, red-main-recovery, and silent-revert-canary callers co
     assert.ok(!rendered.includes("secrets:"), `${label} must be zero-LLM / zero-secret`);
     assert.doesNotMatch(rendered, /^\s*#/mu, `${label} carries zero comments`);
   }
-
-  for (const [label, rendered, ref, runner, hasCacheMode] of [
-    [
-      "silent-revert-hosted",
-      outputs["components/silent-revert-canary/post-merge-detect-silent-revert.yml"],
-      "main",
-      "ubuntu-24.04",
-      true,
-    ],
-    [
-      "silent-revert-canary",
-      outputs["components/silent-revert-canary/post-merge-detect-silent-revert-canary.yml"],
-      "main",
-      "ubuntu-24.04",
-      true,
-    ],
-    [
-      "silent-revert-fleet",
-      outputs["components/silent-revert-canary/post-merge-detect-silent-revert-fleet.yml"],
-      "main",
-      FLEET_RUNNER,
-      false,
-    ],
-  ]) {
-    assert.ok(rendered.includes("name: Post Merge Detect Silent Revert\n"), label);
-    assert.ok(
-      rendered.includes(
-        `    uses: melodic-software/ci-workflows/.github/workflows/post-merge-detect-silent-revert.yml@${ref}\n`,
-      ),
-      label,
-    );
-    assert.ok(rendered.includes(`      runner: ${runner}\n`), label);
-    assert.ok(rendered.includes("      contents: read\n"), label);
-    assert.equal(rendered.includes("cache-mode: none"), hasCacheMode, label);
-    assert.ok(!rendered.includes("secrets:"), `${label} must be zero-secret`);
-    assert.doesNotMatch(rendered, /^\s*#/mu, `${label} carries zero comments`);
-  }
 });
 
 test("every fleet caller reaches the fleet only through an approved runner expression", async () => {
@@ -477,7 +433,7 @@ test("every fleet caller reaches the fleet only through an approved runner expre
     }
     fleetCallers += targets.length > 0 ? 1 : 0;
   }
-  assert.equal(fleetCallers, 8);
+  assert.equal(fleetCallers, 7);
 });
 
 test("diffCallers reports edited and missing caller files", async () => {

@@ -482,44 +482,6 @@ ${cacheModeLine}    permissions:
 `;
 }
 
-function renderSilentRevertCanary({
-  workflowName,
-  runner,
-  cacheMode,
-  ref = DEFAULT_CI_WORKFLOWS_REF,
-}) {
-  const cacheModeLine = formatCacheModeLine(cacheMode);
-  return `name: ${workflowName}
-
-on:
-  push:
-    branches: [main]
-  workflow_dispatch:
-
-permissions: {}
-
-concurrency:
-  group: \${{ github.workflow }}-\${{ github.ref_name }}
-  cancel-in-progress: false
-
-jobs:
-  detect-silent-revert:
-    name: Detect Silent Revert
-    if: >-
-      \${{ vars.AUTOMATION_LANES_ENABLED == 'true'
-      && vars.AUTOMATION_LANES_REPO_ENABLED == 'true' }}
-${cacheModeLine}    permissions:
-      contents: read
-    uses: ${ciUses(".github/workflows/post-merge-detect-silent-revert.yml", ref)}
-    with:
-      runner: ${runner}
-      event-before: \${{ github.event.before }}
-      event-after: \${{ github.event.after }}
-      verify-known-incidents: false
-      verify-restoration: false
-`;
-}
-
 export const CALLER_SPECS = [
   {
     template: "codeql-scan",
@@ -560,16 +522,6 @@ export const CALLER_SPECS = [
   },
   {
     template: "pr-check-contract",
-    variant: "canary",
-    workflowName: "PR Check Contract",
-    sourcePath: "components/pr-check-contract/pr-check-contract-canary.yml",
-    componentName: "pr-check-contract-canary-caller",
-    runner: HOSTED_CONTROL_RUNNER,
-    cacheMode: "none",
-    ref: CANARY_CI_WORKFLOWS_REF,
-  },
-  {
-    template: "pr-check-contract",
     variant: "fleet",
     workflowName: "PR Check Contract",
     sourcePath: "components/pr-check-contract/pr-check-contract-fleet.yml",
@@ -598,19 +550,6 @@ export const CALLER_SPECS = [
     controlRunner: HOSTED_CONTROL_RUNNER,
     cacheMode: "none",
     ref: DEFAULT_CI_WORKFLOWS_REF,
-  },
-  {
-    template: "pr-review",
-    variant: "canary",
-    workflowName: "On Pull Request Review",
-    sourcePath: "components/pr-review/on-pull-request-review-canary.yml",
-    componentName: "pr-review-canary-caller",
-    verifyRunner: HOSTED_CONTROL_RUNNER,
-    resolveRunner: HOSTED_CONTROL_RUNNER,
-    agentRunner: HOSTED_AGENT_RUNNER,
-    controlRunner: HOSTED_CONTROL_RUNNER,
-    cacheMode: "none",
-    ref: CANARY_CI_WORKFLOWS_REF,
   },
   {
     template: "pr-review",
@@ -785,35 +724,6 @@ export const CALLER_SPECS = [
     runner: FLEET_RUNNER,
     ref: DEFAULT_CI_WORKFLOWS_REF,
   },
-  {
-    template: "silent-revert-canary",
-    variant: "hosted",
-    workflowName: "Post Merge Detect Silent Revert",
-    sourcePath: "components/silent-revert-canary/post-merge-detect-silent-revert.yml",
-    componentName: "silent-revert-canary-caller",
-    runner: HOSTED_AGENT_RUNNER,
-    cacheMode: "none",
-    ref: DEFAULT_CI_WORKFLOWS_REF,
-  },
-  {
-    template: "silent-revert-canary",
-    variant: "canary",
-    workflowName: "Post Merge Detect Silent Revert",
-    sourcePath: "components/silent-revert-canary/post-merge-detect-silent-revert-canary.yml",
-    componentName: "silent-revert-canary-main-caller",
-    runner: HOSTED_AGENT_RUNNER,
-    cacheMode: "none",
-    ref: CANARY_CI_WORKFLOWS_REF,
-  },
-  {
-    template: "silent-revert-canary",
-    variant: "fleet",
-    workflowName: "Post Merge Detect Silent Revert",
-    sourcePath: "components/silent-revert-canary/post-merge-detect-silent-revert-fleet.yml",
-    componentName: "silent-revert-canary-fleet-caller",
-    runner: FLEET_RUNNER,
-    ref: DEFAULT_CI_WORKFLOWS_REF,
-  },
 ];
 
 const RENDERERS = {
@@ -824,7 +734,6 @@ const RENDERERS = {
   "pr-unblock": renderPrUnblock,
   "red-main-recovery": renderRedMainRecovery,
   "security-scan": renderSecurityScan,
-  "silent-revert-canary": renderSilentRevertCanary,
   "telemetry-schedule": renderTelemetrySchedule,
 };
 

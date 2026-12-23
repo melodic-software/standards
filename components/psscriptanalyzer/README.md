@@ -6,8 +6,9 @@ payload is the root-canonical
 [`PSScriptAnalyzerSettings.psd1`](../../PSScriptAnalyzerSettings.psd1), where
 the analyzer and editor integration discover it.
 
-Execution lives in `ci-workflows`. The staged runner (`psscriptanalyzer-staged.ps1` / `psscriptanalyzer-target.ps1`)
-ships the per-file runner that repository check commands call; it runs no Git
+Execution lives in `ci-workflows`. The `psscriptanalyzer-staged` component
+(`psscriptanalyzer-staged.ps1` / `psscriptanalyzer-target.ps1`) ships the
+per-file runner to the repositories whose check command calls it; it runs no Git
 hook. `fixtures/` and
 `psscriptanalyzer.test.sh` prove the settings load and flag a named rule. CI
 installs and imports exactly PSScriptAnalyzer 1.25.0; the local contract test
