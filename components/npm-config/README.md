@@ -14,3 +14,5 @@ check that it does not rely on them:
   them from the `<name>` script itself.
 - A dependency that needs its install script stays unbuilt. The lockfile marks
   each one with `hasInstallScript`.
+- If its CI selects jobs by changed path, the filter of each npm job must list
+  `.npmrc`. Otherwise a sync that changes only this file skips those jobs.
