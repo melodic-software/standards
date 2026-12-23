@@ -32,9 +32,6 @@
         },
         "biome": {
           "mode": "auto"
-        },
-        "knip": {
-          "mode": "auto"
         }
       }
     },
