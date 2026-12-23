@@ -86,10 +86,10 @@ export function parseCompositeRequireScope(actionYmlText, location, runShText = 
     input: "require-scope",
     runShPattern: /^\s*REQUIRE_SCOPE="\$\{REQUIRE_SCOPE:?-(?<val>true|false)\}"/m,
   });
-  if (declared === "true" || declared === true) {
+  if (declared === "true" || (typeof declared === "boolean" && declared)) {
     return true;
   }
-  if (declared === "false" || declared === false) {
+  if (declared === "false" || (typeof declared === "boolean" && !declared)) {
     return false;
   }
   if (declared === undefined) {

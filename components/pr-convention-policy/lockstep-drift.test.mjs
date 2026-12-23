@@ -171,21 +171,20 @@ test("a composite that flips require-scope away from policy is reported", () => 
 });
 
 test("require-scope accepts either YAML spelling and refuses a non-boolean", () => {
-  assert.equal(
+  const parseDefault = (value) =>
     parseCompositeRequireScope(
-      GOOD_COMPOSITE_ACTION.replace("default: 'false'", "default: false"),
+      GOOD_COMPOSITE_ACTION.replace("default: 'false'", `default: ${value}`),
       "composite",
-    ),
-    false,
-  );
-  assert.throws(
-    () =>
-      parseCompositeRequireScope(
-        GOOD_COMPOSITE_ACTION.replace("default: 'false'", "default: maybe"),
-        "composite",
-      ),
-    DriftError,
-  );
+    );
+  for (const spelling of ["true", "'true'"]) {
+    assert.equal(parseDefault(spelling), true);
+  }
+  for (const spelling of ["false", "'false'"]) {
+    assert.equal(parseDefault(spelling), false);
+  }
+  for (const other of ["maybe", "1", "0", "''"]) {
+    assert.throws(() => parseDefault(other), DriftError);
+  }
   assert.throws(
     () => parseCompositeRequireScope("name: Check Contract\ninputs:\n  types:\n", "composite"),
     DriftError,

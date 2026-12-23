@@ -30,7 +30,7 @@ interface FakeWorkflow {
   state?: string;
   updatedAt?: string;
   earlierText?: string | null;
-  isTruncated?: boolean;
+  isTruncated?: boolean | null;
 }
 
 interface FakeIssue {
@@ -69,10 +69,9 @@ function fakeGh(github: FakeGitHub) {
     const [revision, file = ""] = field("expression").split(":");
     const blob = (text: string) => ({ text, isTruncated: false });
     if (revision === "HEAD") {
-      const entries = inRepository(field("name")).map((item) => ({
-        name: item.file,
-        object: { ...blob(item.text), isTruncated: item.isTruncated ?? false },
-      }));
+      const entries = inRepository(field("name")).map(
+        ({ file: name, text, isTruncated = false }) => ({ name, object: { text, isTruncated } }),
+      );
       return { entries: [...entries, { name: "actions.lock", object: blob("version: 1") }] };
     }
     const item = inRepository(field("name")).find(({ file: name }) => file.endsWith(`/${name}`));
@@ -326,6 +325,7 @@ test("only repositories the API calls public and active are read", () => {
       { ...secret, private: false, visibility: "internal" },
       { ...secret, visibility: "public" },
       { name: "secret-repo", archived: false },
+      { ...publicRepository("secret-repo"), private: undefined },
       { ...publicRepository("secret-repo"), archived: true },
     ],
     failOn: /secret-repo/u,
@@ -349,10 +349,12 @@ test("a failed or incomplete read stops the audit before any write", () => {
     () => audit({ ...github, workflows: [{ ...HEALTHY, repo: "plugins" }] }),
     /no scheduled workflow found in melodic-software\/standards/u,
   );
-  assert.throws(
-    () => auditOne({ isTruncated: true }),
-    /plugins\/job\.yml: Error: GitHub did not return the whole file/u,
-  );
+  for (const isTruncated of [true, null]) {
+    assert.throws(
+      () => auditOne({ isTruncated }),
+      /plugins\/job\.yml: Error: GitHub did not return the whole file/u,
+    );
+  }
 });
 
 test("text from other repositories cannot leave its code span or its link", () => {
