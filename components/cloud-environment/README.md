@@ -58,6 +58,6 @@ Prints `{"id":..., "visibility":..., "url":...}` on upload. Exit codes: `0` succ
 
 ## Update lifecycle
 
-- `.NET` (`global.json`) and `Node` (`.node-version`) read the checkout's own manifests (Node fallback is lockstep-tested in `setup.test.sh`); `gh`, core `gh` extensions, and `shfmt` pins are updated automatically via `.github/workflows/maintenance-bump-pinned-versions.yml` and `.github/version-bump/policy.yaml`.
-- Merged changes take effect on the next snapshot rebuild (~7-day expiry or any trivial edit to the environment's setup script field).
+- `.NET` (`global.json`) and `Node` (`.node-version`) read the checkout's own manifests; `.node-version` with the Node fallback in `setup.sh` (lockstep-tested in `setup.test.sh`), `gh`, core `gh` extensions, and `shfmt` pins are updated automatically via `.github/workflows/maintenance-bump-pinned-versions.yml` and `.github/version-bump/policy.yaml`.
+- Merged changes take effect on the next snapshot rebuild (when the [environment cache](https://code.claude.com/docs/en/cloud-environments#environment-caching) expires, after roughly two days, or on any trivial edit to the environment's setup script field).
 - Rollback: revert and force a rebuild, or temporarily pin a commit SHA in the bootstrap URL.

@@ -374,6 +374,219 @@
       "minimumCallerPermissions": { "actions": "read", "contents": "read", "issues": "read" }
     }
   },
+  "approvedActionContracts": {
+    "melodic-software/ci-workflows/.github/actions/actionlint": {
+      "allowedInputs": ["options-json"]
+    },
+    "melodic-software/ci-workflows/.github/actions/apply-claude-managed-settings": {
+      "allowedInputs": ["drop-in-file", "drop-in-name"]
+    },
+    "melodic-software/ci-workflows/.github/actions/biome": { "allowedInputs": ["config"] },
+    "melodic-software/ci-workflows/.github/actions/build-sync-prepared-tree": {
+      "allowedInputs": ["working-directory"],
+      "allowedOutputs": ["base-sha", "base-tree", "tree"]
+    },
+    "melodic-software/ci-workflows/.github/actions/bump-versions": {
+      "allowedInputs": ["command", "options-json", "token"],
+      "allowedOutputs": ["prepared-count"]
+    },
+    "melodic-software/ci-workflows/.github/actions/check-comment-markers": {
+      "allowedInputs": ["exclude"]
+    },
+    "melodic-software/ci-workflows/.github/actions/check-filter-coverage": {
+      "allowedInputs": ["documentation-roots"]
+    },
+    "melodic-software/ci-workflows/.github/actions/check-graphql-operations": {
+      "allowedInputs": ["allowlist", "paths"]
+    },
+    "melodic-software/ci-workflows/.github/actions/check-jsonschema": {
+      "allowedInputs": ["builtin-schema", "files", "options-json", "schemafile"]
+    },
+    "melodic-software/ci-workflows/.github/actions/check-machine-paths": {
+      "allowedInputs": ["exclude"]
+    },
+    "melodic-software/ci-workflows/.github/actions/check-managed-files": { "allowedInputs": [] },
+    "melodic-software/ci-workflows/.github/actions/check-static-analysis": {
+      "allowedInputs": ["mode", "options-json", "tool"]
+    },
+    "melodic-software/ci-workflows/.github/actions/check-sync-merge-queue": {
+      "allowedInputs": ["branch", "owner", "repo", "token"],
+      "allowedOutputs": ["queued"]
+    },
+    "melodic-software/ci-workflows/.github/actions/check-trusted-trigger": {
+      "allowedInputs": ["options-json", "standards-path"],
+      "allowedOutputs": ["proceed", "reason"]
+    },
+    "melodic-software/ci-workflows/.github/actions/check-upstream-status": {
+      "allowedInputs": [],
+      "allowedOutputs": ["degraded", "reason"]
+    },
+    "melodic-software/ci-workflows/.github/actions/check-workflow-naming": {
+      "allowedInputs": ["mode"]
+    },
+    "melodic-software/ci-workflows/.github/actions/clean-merge-group-zombies": {
+      "allowedInputs": ["target-workflow"]
+    },
+    "melodic-software/ci-workflows/.github/actions/detect-changes": {
+      "allowedInputs": ["filters"],
+      "allowedOutputs": ["results", "skipped"]
+    },
+    "melodic-software/ci-workflows/.github/actions/dotnet-build": {
+      "allowedInputs": ["cache", "dotnet-version", "project"]
+    },
+    "melodic-software/ci-workflows/.github/actions/dotnet-format": {
+      "allowedInputs": ["dotnet-version", "project"]
+    },
+    "melodic-software/ci-workflows/.github/actions/download-full-history": {
+      "allowedInputs": ["full-blobs"]
+    },
+    "melodic-software/ci-workflows/.github/actions/download-standards": {
+      "allowedInputs": ["checkout", "ref"],
+      "allowedOutputs": ["path", "sha"]
+    },
+    "melodic-software/ci-workflows/.github/actions/editorconfig-checker": {
+      "allowedInputs": ["config", "exclude", "paths", "standards-ref"]
+    },
+    "melodic-software/ci-workflows/.github/actions/gitleaks": {
+      "allowedInputs": ["install-only", "options-json"]
+    },
+    "melodic-software/ci-workflows/.github/actions/install-claude-code": {
+      "allowedInputs": [],
+      "allowedOutputs": ["cli-path"]
+    },
+    "melodic-software/ci-workflows/.github/actions/install-subprocess-isolation": {
+      "allowedInputs": ["install-bwrap", "remove-sudo"]
+    },
+    "melodic-software/ci-workflows/.github/actions/lychee-offline": {
+      "allowedInputs": ["config", "exclude", "standards-ref"]
+    },
+    "melodic-software/ci-workflows/.github/actions/markdownlint": {
+      "allowedInputs": ["config", "globs"]
+    },
+    "melodic-software/ci-workflows/.github/actions/pr-require-checks/check-pr-contract": {
+      "allowedInputs": ["draft", "options-json"]
+    },
+    "melodic-software/ci-workflows/.github/actions/pr-require-checks/check-queue-holds": {
+      "allowedInputs": ["hold-labels", "options-json"],
+      "allowedOutputs": ["checked-prs"]
+    },
+    "melodic-software/ci-workflows/.github/actions/pr-require-checks/report-ci-status": {
+      "allowedInputs": ["draft", "options-json", "results"]
+    },
+    "melodic-software/ci-workflows/.github/actions/pr-require-checks/require-review-verdict": {
+      "allowedInputs": ["options-json"]
+    },
+    "melodic-software/ci-workflows/.github/actions/psscriptanalyzer": {
+      "allowedInputs": ["settings"]
+    },
+    "melodic-software/ci-workflows/.github/actions/publish-stage-telemetry": {
+      "allowedInputs": ["options-json"]
+    },
+    "melodic-software/ci-workflows/.github/actions/publish-sync-pr": {
+      "allowedInputs": [
+        "base-sha",
+        "base-tree",
+        "commit-message",
+        "options-json",
+        "prepared-tree",
+        "repository",
+        "token"
+      ]
+    },
+    "melodic-software/ci-workflows/.github/actions/repin-actions-lock": {
+      "allowedInputs": ["advance-own", "official-policy", "path", "token"],
+      "allowedOutputs": ["changed"]
+    },
+    "melodic-software/ci-workflows/.github/actions/report-api-budget": {
+      "allowedInputs": ["tokens"]
+    },
+    "melodic-software/ci-workflows/.github/actions/report-failure-issue": {
+      "allowedInputs": ["body", "failed", "key", "labels", "marker", "title"]
+    },
+    "melodic-software/ci-workflows/.github/actions/request-lane-token": {
+      "allowedInputs": [
+        "activity",
+        "allow-kill-switch-skip",
+        "broker-audience",
+        "broker-url",
+        "lane",
+        "options-json"
+      ],
+      "allowedOutputs": ["skip-reason", "token"]
+    },
+    "melodic-software/ci-workflows/.github/actions/resolve-branch-tip": {
+      "allowedInputs": ["branch"],
+      "allowedOutputs": ["sha"]
+    },
+    "melodic-software/ci-workflows/.github/actions/resolve-diff-base": {
+      "allowedInputs": [],
+      "allowedOutputs": ["ref"]
+    },
+    "melodic-software/ci-workflows/.github/actions/resolve-pr-review-trigger": {
+      "allowedInputs": ["event-name", "head-sha", "pr-number", "token", "verify-proceed"],
+      "allowedOutputs": ["head-sha", "pr-number", "proceed"]
+    },
+    "melodic-software/ci-workflows/.github/actions/resolve-triage-investigation-handoff": {
+      "allowedInputs": ["run-conclusion", "run-id"],
+      "allowedOutputs": ["command-label", "issue-number", "should-invoke", "traceparent"]
+    },
+    "melodic-software/ci-workflows/.github/actions/resolve-zizmor-config": {
+      "allowedInputs": ["repository", "standards-checkout", "token"],
+      "allowedOutputs": ["config"]
+    },
+    "melodic-software/ci-workflows/.github/actions/run-claude-cli": {
+      "allowedInputs": ["api-key", "fallback-token", "options-json", "subscription-token"],
+      "allowedOutputs": [
+        "cli-version",
+        "credential",
+        "execution-file",
+        "handoff",
+        "handoff-reason",
+        "lane-class",
+        "log-file"
+      ]
+    },
+    "melodic-software/ci-workflows/.github/actions/scan-upload": {
+      "allowedInputs": ["gate-path", "path"],
+      "allowedOutputs": ["clean"]
+    },
+    "melodic-software/ci-workflows/.github/actions/select-model-credential": {
+      "allowedInputs": ["options-json"],
+      "allowedOutputs": [
+        "fallback-ready",
+        "fallback-reason",
+        "marker",
+        "next-leg",
+        "next-reason",
+        "origin-run",
+        "present",
+        "state"
+      ]
+    },
+    "melodic-software/ci-workflows/.github/actions/setup-api-budget": {
+      "allowedInputs": ["mode", "outside", "tokens"],
+      "allowedOutputs": ["calls", "costs"]
+    },
+    "melodic-software/ci-workflows/.github/actions/setup-pinned-node": {
+      "allowedInputs": ["allow-preinstalled", "node-version-file"]
+    },
+    "melodic-software/ci-workflows/.github/actions/shellcheck": {
+      "allowedInputs": ["options-json"]
+    },
+    "melodic-software/ci-workflows/.github/actions/shfmt": { "allowedInputs": ["install-only"] },
+    "melodic-software/ci-workflows/.github/actions/typos": { "allowedInputs": ["options-json"] },
+    "melodic-software/ci-workflows/.github/actions/upload-lane-transcript": {
+      "allowedInputs": ["execution-file", "gate-path", "hide-trace-ids", "job-id", "public-key"]
+    },
+    "melodic-software/ci-workflows/.github/actions/verify-pulumi-deploy-policy": {
+      "allowedInputs": ["operational-resource-urns-json", "policy-contract", "stack-name"],
+      "allowedOutputs": ["existing-count", "existing-targets", "missing-count", "missing-urns-json"]
+    },
+    "melodic-software/ci-workflows/.github/actions/zizmor": {
+      "allowedInputs": ["options-json", "paths", "token"],
+      "allowedOutputs": ["zizmor-path"]
+    }
+  },
   "secretPresets": {
     "automations-alternatives": [
       { "AGENT_CREDENTIAL": "${{ secrets.AGENT_CREDENTIAL }}" },

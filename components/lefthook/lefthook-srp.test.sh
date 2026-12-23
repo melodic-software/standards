@@ -42,7 +42,8 @@ done < <(grep -hE '^\s*script:\s*' "$root"/components/lefthook/{security,format,
 for pair in \
   "commit-msg/standards-commit-msg-convention.sh" \
   "pre-commit/standards-pre-commit-content.sh" \
-  "pre-push/standards-pre-push-content.sh"; do
+  "pre-push/standards-pre-push-content.sh" \
+  "pre-push/standards-pre-push-identity.sh"; do
   target="$root/.lefthook/$pair"
   assert_file_exists ".lefthook/$pair exists" "$target"
   if [[ -x "$target" ]]; then
@@ -388,11 +389,24 @@ assert_exit 'standards-pre-commit-content passes on clean staged file' 0 "$?"
 (cd "$all_five" && lefthook run pre-commit --job standards-comment-lint >/dev/null 2>&1)
 assert_exit 'standards-comment-lint passes when comment_lint is off' 0 "$?"
 
+git -C "$all_five" commit -q -m "feat: placeholder commit" --no-verify
+id_out="$(cd "$all_five" && printf 'refs/heads/main %s refs/heads/main 0000000000000000000000000000000000000000\n' "$(git rev-parse HEAD)" |
+  lefthook run pre-push --job standards-pre-push-identity 2>&1)"
+assert_nonzero 'standards-pre-push-identity blocks placeholder make_repo identity' "$?"
+assert_contains 'standards-pre-push-identity names the placeholder email' "$id_out" 't@example.local'
+git -C "$all_five" config user.name "Jane Doe"
+git -C "$all_five" config user.email "jane@melodic.software"
+git -C "$all_five" commit -q --amend --reset-author --no-edit --no-verify
+base_id="$(git -C "$all_five" rev-parse HEAD~1)"
+(cd "$all_five" && printf 'refs/heads/main %s refs/heads/main %s\n' "$(git rev-parse HEAD)" "$base_id" |
+  lefthook run pre-push --job standards-pre-push-identity >/dev/null 2>&1)
+assert_exit 'standards-pre-push-identity passes a real author identity' 0 "$?"
+
 sc_shims="$work/sc-shims"
 mkdir -p "$sc_shims"
 cat >"$sc_shims/shellcheck" <<SH
 #!/usr/bin/env bash
-printf '%s\n' "\$@" >"$work/shellcheck.log"
+printf '%s\n' "\$@" >>"$work/shellcheck.log"
 SH
 chmod +x "$sc_shims/shellcheck"
 
@@ -484,24 +498,24 @@ printf '#!/usr/bin/env bash\necho space\n' >"$batch_repo/with space.sh"
 printf '#!/usr/bin/env bash\necho quote\n' >"$batch_repo/has\"quote.sh"
 git -C "$batch_repo" add script-*.sh 'with space.sh' 'has"quote.sh'
 (cd "$batch_repo" && PATH="$sc_batch_shims:$PATH" lefthook run pre-commit --job standards-lint-shell >/dev/null 2>&1)
-assert_exit 'standards-lint-shell succeeds across parallel batches (>8 files)' 0 "$?"
+assert_exit 'standards-lint-shell succeeds across parallel processes' 0 "$?"
 batch_count="$(find "$batch_dir" -maxdepth 1 -name 'batch.*' | wc -l | tr -d ' ')"
-assert_eq 'standards-lint-shell split 10 files into 2 parallel batches' '2' "$batch_count"
+assert_eq 'standards-lint-shell starts one process for each of 10 files' '10' "$batch_count"
 combined_batches="$work/sc-combined.log"
 cat "$batch_dir"/batch.* >"$combined_batches"
-assert_eq 'parallel batches linted file with spaces once' '1' "$(grep -Fxc 'with space.sh' "$combined_batches" || true)"
-assert_eq 'parallel batches linted file with double quote once' '1' "$(grep -Fxc 'has"quote.sh' "$combined_batches" || true)"
-assert_eq 'parallel batches linted all 10 staged scripts' '10' "$(grep -Ec '^(script-[1-8]|with space|has"quote)\.sh$' "$combined_batches" || true)"
+assert_eq 'parallel processes linted file with spaces once' '1' "$(grep -Fxc 'with space.sh' "$combined_batches" || true)"
+assert_eq 'parallel processes linted file with double quote once' '1' "$(grep -Fxc 'has"quote.sh' "$combined_batches" || true)"
+assert_eq 'parallel processes linted all 10 staged scripts' '10' "$(grep -Ec '^(script-[1-8]|with space|has"quote)\.sh$' "$combined_batches" || true)"
 
 rm -f "$batch_dir"/batch.*
 printf '#!/usr/bin/env bash\necho fail\n' >"$batch_repo/fail target.sh"
 git -C "$batch_repo" add 'fail target.sh'
 (cd "$batch_repo" && PATH="$sc_batch_shims:$PATH" lefthook run pre-commit --job standards-lint-shell >/dev/null 2>&1)
 fail_rc="$?"
-if [[ "$fail_rc" -ne 0 ]]; then
-  pass 'standards-lint-shell propagates non-zero exit from parallel batch'
+if [[ "$fail_rc" -eq 0 ]]; then
+  fail 'standards-lint-shell propagated exit 0 despite a failing parallel process'
 else
-  fail 'standards-lint-shell propagated exit 0 despite failing parallel batch'
+  pass 'standards-lint-shell propagates non-zero exit from a parallel process'
 fi
 
 extensionless_repo="$work/extensionless"
@@ -542,7 +556,7 @@ YAML
     (cd "$extensionless_repo" && PATH="$extensionless_tools:$PATH" lefthook run pre-commit --job "standards-$job-extensionless" >/dev/null 2>&1)
     assert_exit "$slice.yaml: standards-$job-extensionless succeeds" 0 "$?"
     assert_eq "$slice.yaml: standards-$job-extensionless checks only the sh and bash scripts" \
-      $'bash-tool\nevals/fixtures.d/deep-tool\nsh-tool' "$(sed '1,/^--$/d' "$log")"
+      $'bash-tool\nevals/fixtures.d/deep-tool\nsh-tool' "$(awk '/^-/ { files = $0 == "--"; next } files' "$log" | LC_ALL=C sort)"
     rm -f "$log"
     (cd "$extensionless_repo" && PATH="$extensionless_tools:$PATH" lefthook run pre-commit --tag "$tool" --file evals/run.sh --file template.tmpl >/dev/null 2>&1)
     assert_exit "$slice.yaml: the $tool jobs succeed without an extensionless file" 0 "$?"

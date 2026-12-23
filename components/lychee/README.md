@@ -48,8 +48,8 @@ a 404. The inventory itself lives in the two `melodic-software/` alternations in
 from a copy here. It is generated, not hand-edited:
 [`private-repo-inventory.sh`](private-repo-inventory.sh) derives it from actual
 repository visibility (`generate --write`, using the maintainer's `gh`
-credential). `check`, in the `pr-require-checks` markdown-and-links job, fails
-when an excluded repository went public and holds the two alternations sorted
+credential). `check`, in the `Run Markdown and link contract tests` step of the
+`Check Core Languages` job, fails when an excluded repository went public and holds the two alternations sorted
 and identical. A private repository missing from the list has no check: it
 shows up as a 404 in the next online run, which names the repository. Run
 `generate --write` when the org gains a private repository, or when an online

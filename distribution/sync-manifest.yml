@@ -14,17 +14,6 @@ components:
   comment-hygiene:
     files:
       components/comment-hygiene/comment-hygiene-patterns.sh: tools/shared/comment-hygiene/comment-hygiene-patterns.sh
-  comment-policy:
-    files:
-      components/comment-policy/comment-policy.org.yaml: docs/conventions/comment-policy.org.yaml
-  commit-convention:
-    files:
-      components/commit-convention/commit-convention.yml: docs/conventions/source-control/commit-convention.yml
-  dependabot-automerge-caller:
-    files:
-      components/dependabot-automerge/dependabot-automerge.yml: .github/workflows/pr-automerge-dependabot.yml
-    previous-destinations:
-      - .github/workflows/pr-automerge-dependabot-hosted.yml
   dotnet-analysis:
     files:
       components/dotnet-analysis/BannedSymbols.txt: eng/dotnet-analysis/BannedSymbols.txt
@@ -132,9 +121,6 @@ targets:
   melodic-software/.github:
     managed:
       - codeql-scan
-      - comment-policy
-      - commit-convention
-      - dependabot-automerge-caller
       - issue-forms
       - pr-check-contract-caller
       - pr-review-caller
@@ -146,8 +132,6 @@ targets:
   melodic-software/agent-prompts:
     managed:
       - codeql-scan
-      - comment-policy
-      - dependabot-automerge-caller
       - pr-check-contract-caller
       - pr-review-caller
       - pr-unblock-caller
@@ -159,8 +143,6 @@ targets:
     managed:
       - biome
       - codeql-scan
-      - comment-policy
-      - dependabot-automerge-caller
       - node-runtime
       - pr-check-contract-caller
       - pr-review-caller
@@ -172,7 +154,6 @@ targets:
   melodic-software/azure-iac:
     managed:
       - biome
-      - comment-policy
       - dotnet-analysis
       - node-runtime
       - pr-check-contract-caller
@@ -181,17 +162,9 @@ targets:
       - repository-text
       - security-scan-caller
       - telemetry-schedule-caller
-    locally-owned:
-      dependabot-automerge-caller:
-        reason: >-
-          A merge there can lead to a deploy, so its own pr-automerge-dependabot.yml turns package
-          auto-merge off.
   melodic-software/ci-runner:
     managed:
       - codeql-scan
-      - comment-policy
-      - commit-convention
-      - dependabot-automerge-caller
       - go-analysis
       - pr-check-contract-caller
       - pr-review-version-bump-caller
@@ -206,8 +179,6 @@ targets:
     managed:
       - check-defaults
       - comment-hygiene
-      - comment-policy
-      - commit-convention
       - model-levels
       - node-runtime
       - path-detection
@@ -226,10 +197,6 @@ targets:
         reason: >-
           Hosts the maintenance-scan-codeql.yml reusable itself and calls it with `$/` from
           maintenance-scan-codeql-caller.yml.
-      dependabot-automerge-caller:
-        reason: >-
-          Hosts the pr-automerge-dependabot.yml reusable itself, at a path that a thin caller would
-          overwrite, and merges through pr-automerge-dependabot-queue.yml.
       pr-check-contract-caller:
         reason: >-
           Hosts the check-pr-contract action itself and calls it with `$/`.
@@ -249,9 +216,6 @@ targets:
   melodic-software/claude-code-account-rotation:
     managed:
       - codeql-scan
-      - comment-policy
-      - commit-convention
-      - dependabot-automerge-caller
       - dotnet-analysis
       - node-runtime
       - pr-check-contract-caller
@@ -264,7 +228,6 @@ targets:
     managed:
       - biome
       - codeql-scan
-      - comment-policy
       - issue-body-contract-bugs
       - issue-body-contract-work-items
       - lychee-online-claude-code-plugins
@@ -277,26 +240,19 @@ targets:
       - ruff
       - telemetry-schedule-caller
       - trusted-actors
+      - tsconfig
     dest-overrides:
       path-detection:
         components/path-detection/machine-path-patterns.sh: plugins/guardrails/lib/path-detection/machine-path-patterns.sh
       ruff:
         ruff.toml: .ruff-standards.toml
     locally-owned:
-      commit-convention:
-        reason: >-
-          Carries the convention in docs/conventions/source-control.yaml, which the guardrails
-          resolver reads first (claude-code-plugins#10134), so a synced copy would never be read.
-          Ends when that resolver drops its folder-form fallback and the component can retire.
       pr-unblock-caller:
         reason: >-
           Its caller also starts on On Review Signal and carries its own resolve-unblock.sh and
           merge-queue escalation jobs.
   melodic-software/claude-code-proxy:
     managed:
-      - comment-policy
-      - commit-convention
-      - dependabot-automerge-caller
       - pr-check-contract-caller
       - pr-review-caller
       - psscriptanalyzer
@@ -311,8 +267,6 @@ targets:
         ruff.toml: .ruff-standards.toml
   melodic-software/control-hub:
     managed:
-      - comment-policy
-      - dependabot-automerge-caller
       - pr-check-contract-caller
       - pr-review-caller
       - red-main-recovery-caller
@@ -321,9 +275,6 @@ targets:
   melodic-software/dotfiles:
     managed:
       - biome
-      - comment-policy
-      - commit-convention
-      - dependabot-automerge-caller
       - go-analysis
       - markdownlint-home
       - node-runtime
@@ -350,8 +301,6 @@ targets:
     managed:
       - biome
       - codeql-scan
-      - comment-policy
-      - commit-convention
       - node-runtime
       - pr-check-contract-caller
       - tsconfig
@@ -363,9 +312,6 @@ targets:
           canonical copies would drop the art, sound and engine rules.
   melodic-software/github-iac:
     managed:
-      - comment-policy
-      - commit-convention
-      - dependabot-automerge-caller
       - dotnet-analysis
       - node-runtime
       - pr-check-contract-caller
@@ -379,18 +325,26 @@ targets:
         components/pr-review/on-pull-request-review-version-bump.yml: .github/workflows/on-pull-request-review.yml
   melodic-software/knowledge-corpus:
     managed:
-      - comment-policy
-      - dependabot-automerge-caller
       - pr-check-contract-caller
       - pr-review-caller
       - red-main-recovery-caller
       - security-scan-caller
       - telemetry-schedule-caller
+  melodic-software/mcp-servers:
+    managed:
+      - biome
+      - codeql-scan
+      - node-runtime
+      - pr-check-contract-caller
+      - pr-review-caller
+      - pr-unblock-caller
+      - red-main-recovery-caller
+      - repository-text
+      - telemetry-schedule-caller
+      - tsconfig
   melodic-software/pr-pipeline-sandbox:
     managed:
       - codeql-scan
-      - comment-policy
-      - dependabot-automerge-caller
       - pr-check-contract-caller
       - pr-review-caller
       - pr-unblock-caller
@@ -398,9 +352,6 @@ targets:
       - telemetry-schedule-caller
   melodic-software/provisioning:
     managed:
-      - comment-policy
-      - commit-convention
-      - dependabot-automerge-caller
       - node-runtime
       - pr-check-contract-caller
       - pr-review-version-bump-caller
@@ -415,8 +366,6 @@ targets:
         components/pr-review/on-pull-request-review-version-bump.yml: .github/workflows/on-pull-request-review.yml
   melodic-software/songwriting:
     managed:
-      - comment-policy
-      - dependabot-automerge-caller
       - pr-check-contract-caller
       - pr-review-caller
       - red-main-recovery-caller

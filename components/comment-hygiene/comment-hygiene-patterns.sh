@@ -78,14 +78,12 @@ chp::scan_text() {
   fi
 
   local comment_re='^[[:space:]]*(//|#|/\*|\*|<!--)'
-  if [[ "$content" != *$'\n'* ]]; then
-    if [[ "$content" =~ $comment_re ]]; then
-      chp::_scan_comment_line "1:$content"
-    fi
-  else
+  if [[ "$content" == *$'\n'* ]]; then
     while IFS= read -r entry; do
       chp::_scan_comment_line "$entry"
     done < <(awk '/^[[:space:]]*(\/\/|#|\/\*|\*|<!--)/ { print NR ":" $0 }' <<<"$content")
+  elif [[ "$content" =~ $comment_re ]]; then
+    chp::_scan_comment_line "1:$content"
   fi
 
   if [[ $nocase_was -eq 0 ]]; then

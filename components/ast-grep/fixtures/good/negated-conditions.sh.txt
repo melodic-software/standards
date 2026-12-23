@@ -1,0 +1,8 @@
+if ready; then start; else wait_for; fi
+if ! ready; then wait_for; fi
+if ! ready; then wait_for; elif stopped; then stop; else start; fi
+if ! ready && stopped; then stop; else start; fi
+if ! ready; stopped; then stop; else start; fi
+if ready; then start; elif ! stopped; ready; then stop; else start; fi
+if [[ ! -f "$file" && -f "$other" ]]; then stop; else start; fi
+if ready; then ! stop; else start; fi

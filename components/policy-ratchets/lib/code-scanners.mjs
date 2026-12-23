@@ -13,6 +13,7 @@ import {
 } from "../../bidi-unicode/check-bidi-unicode.mjs";
 import { evaluateCantFailTests, maskJsLiterals } from "./cant-fail-scanners.mjs";
 import { DEFAULT_RATCHETS } from "./defaults.mjs";
+import { SKIPPED_PATH_RE } from "./test-files.mjs";
 import {
   countPhysicalLines,
   evaluateInlineRunLines,
@@ -64,7 +65,6 @@ const OPEN_NEST = new Set(["(", "[", "{"]);
 const CLOSE_NEST = new Set([")", "]", "}"]);
 const DEEP_PARENT_TRAVERSAL_RE = /(?:\.\.[\\/]){3,}/gu;
 const SOURCE_OR_CONFIG_EXT_RE = /\.(?:[cm]?js|[cm]?ts|py|go|sh|bash|ps1|ya?ml|json)$/u;
-const SKIP_SCAN_PATH_RE = /(?:^|\/)(?:node_modules|vendor|fixtures|testdata|__snapshots__)\//u;
 const SKIP_SCAN_FILE_RE =
   /(?:^|\/)(?:package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|packages\.lock\.json)$/u;
 const CAPABILITY_SPOKE_RE = /^packages\/automation-core\/src\/capabilities\/[^/]+\/README\.md$/u;
@@ -538,7 +538,7 @@ function selectFunctionPattern(normalizedPath) {
 
 function scanFileFunctionParams(file, maxParams, findings) {
   const normalized = normalizePath(file.path);
-  if (SKIP_SCAN_PATH_RE.test(normalized)) return;
+  if (SKIPPED_PATH_RE.test(normalized)) return;
   const target = selectFunctionPattern(normalized);
   if (!target) return;
   const lines = file.content.split(/\r?\n/u);
@@ -580,7 +580,7 @@ export function evaluateDeepParentTraversals(files, mode = DEFAULT_RATCHETS.noDe
   for (const file of files) {
     const normalized = normalizePath(file.path);
     if (
-      SKIP_SCAN_PATH_RE.test(normalized) ||
+      SKIPPED_PATH_RE.test(normalized) ||
       SKIP_SCAN_FILE_RE.test(normalized) ||
       !SOURCE_OR_CONFIG_EXT_RE.test(normalized)
     ) {

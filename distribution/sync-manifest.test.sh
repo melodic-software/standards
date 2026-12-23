@@ -583,7 +583,7 @@ assert_eq 'the staged runner goes only to repositories whose check command calls
   '["melodic-software/claude-code-proxy","melodic-software/dotfiles","melodic-software/provisioning"]' \
   "$(managing_targets psscriptanalyzer-staged)"
 assert_eq 'the TypeScript base goes only to repositories with a tsconfig of their own' \
-  '["melodic-software/agent-prompts","melodic-software/automation-console","melodic-software/ci-workflows","melodic-software/games"]' \
+  '["melodic-software/agent-prompts","melodic-software/automation-console","melodic-software/ci-workflows","melodic-software/claude-code-plugins","melodic-software/games","melodic-software/mcp-servers"]' \
   "$(managing_targets tsconfig)"
 assert_eq 'the trusted accounts go only to the repository that tests against a copy' \
   '["melodic-software/claude-code-plugins"]' "$(managing_targets trusted-actors)"
@@ -595,15 +595,6 @@ for target in azure-iac claude-code-account-rotation github-iac; do
     "$("$engine" retired-paths --source-root "$root" --target "melodic-software/$target")" \
     'eng/dotnet-analysis/nuget.config'
 done
-dependabot_targets="$(managing_targets dependabot-automerge-caller | yq -p json '.[]')"
-assert_contains 'a public repository gets the synced Dependabot caller' \
-  "$dependabot_targets" 'melodic-software/ci-runner'
-for target in $dependabot_targets; do
-  assert_contains "the sync deletes the old Dependabot caller name in $target" \
-    "$("$engine" retired-paths --source-root "$root" --target "$target")" \
-    '.github/workflows/pr-automerge-dependabot-hosted.yml'
-done
-
 assert_contains 'the sync deletes the issue-body contract copy that no plugin ships' \
   "$("$engine" retired-paths --source-root "$root" --target melodic-software/claude-code-plugins)" \
   'docs/contracts/issue-body/contract.json'
@@ -639,14 +630,15 @@ for preset in go-analysis/golangci-complexity.yml ruff/ruff-complexity.toml; do
     "$dotfiles_retired" ".github/standards/$preset"
 done
 assert_eq 'the Biome base goes only to repositories with a Biome config of their own' \
-  '["melodic-software/automation-console","melodic-software/azure-iac","melodic-software/claude-code-plugins","melodic-software/dotfiles","melodic-software/games"]' \
+  '["melodic-software/automation-console","melodic-software/azure-iac","melodic-software/claude-code-plugins","melodic-software/dotfiles","melodic-software/games","melodic-software/mcp-servers"]' \
   "$(managing_targets biome)"
 
 for component in agent-orientation engineering-standards filing-guide review-instructions \
   actionlint editorconfig-checker gitleaks lefthook-base lefthook-powershell lefthook-python \
   lefthook-shellcheck markdownlint shellcheck typos pyright dependabot-policy pr-body-contract-rule \
   pr-check-contract-canary-caller pr-review-canary-caller silent-revert-canary-caller \
-  silent-revert-canary-fleet-caller silent-revert-canary-main-caller work-implement-caller; do
+  silent-revert-canary-fleet-caller silent-revert-canary-main-caller work-implement-caller \
+  comment-policy commit-convention; do
   assert_eq "no component named $component exists (retired)" '0' \
     "$(COMPONENT="$component" yq -r '[.components | keys[] | select(. == strenv(COMPONENT))] | length' \
       "$actual_manifest")"
@@ -963,6 +955,23 @@ invalid_case 'unsorted previous destinations' "$bad" \
 bad="${manifest/'    files:'$'\n''      consumer.txt: consumer.txt'/$'    files:\n      consumer.txt: consumer.txt\n    previous-destinations:\n      - legacy/policy'}"
 invalid_case 'previous destination listed by two components' "$bad" \
   "previous destination 'legacy/policy' is listed by both 'base' and 'consumer'" engine
+
+option_case() {
+  local needle="$1" output status
+  shift
+  output="$(run_engine "$source_repo" "$@" 2>&1)"
+  status=$?
+  assert_exit "options rejected: $*" 1 "$status"
+  assert_eq "options diagnostic: $*" "error: $needle" "$output"
+}
+option_case 'validate does not accept --targets, --target, or --target-root' validate --target alpha/one
+option_case 'plan does not accept --target or --target-root' plan --target-root "$target_repo"
+option_case 'mappings does not accept --targets or --target-root' mappings --targets alpha/one
+option_case 'retired-paths requires --target OWNER/REPO' retired-paths
+option_case 'apply does not accept --targets' apply --targets alpha/one
+option_case 'apply requires --target OWNER/REPO' apply --target-root "$target_repo"
+option_case 'apply requires --target-root DIR' apply --target alpha/one
+option_case "unknown manifest target 'no/such'" mappings --target no/such
 
 node "$root/distribution/control-char-equivalence.mjs" ||
   {

@@ -64,7 +64,9 @@ export function createTestHarness(test) {
     const directory = path.join(root, ".github", "workflows");
     await mkdir(directory, { recursive: true });
     for (const [name, source] of Object.entries(workflows)) {
-      await writeFile(path.join(directory, name), source);
+      const file = path.join(directory, name);
+      await mkdir(path.dirname(file), { recursive: true });
+      await writeFile(file, source);
     }
     if (actionsLock !== undefined) {
       await writeFile(path.join(directory, "actions.lock"), actionsLock);

@@ -8,10 +8,10 @@ Sync-managed thin caller (`.github/workflows/on-red-main-recovery.yml`) rendered
 | --- | --- | --- |
 | `red-main-recovery-caller` | `components/red-main-recovery/on-red-main-recovery.yml` | `.github/workflows/on-red-main-recovery.yml` |
 
-- `melodic-software/ci-workflows` marks `red-main-recovery-caller` as `locally-owned` because it hosts `recover-red-main.yml` itself and calls it via `$/`.
+- The `locally-owned` entries for `red-main-recovery-caller` in [`distribution/sync-manifest.yml`](../../distribution/sync-manifest.yml) name the repositories that opt out, each with its `reason`.
 
 ## Contract
 
 - Triggers on `workflow_run` (`workflows: [PR Require Checks]`, `branches: [main]`, `types: [completed]`) and `workflow_dispatch` (`run-id`, `head-sha`, `workflow-name`, `close-cleared`).
-- Gates `workflow_dispatch` through `verify-trigger.yml` on the default branch and gates `workflow_run` on `AUTOMATION_LANES_ENABLED`, `AUTOMATION_LANES_REPO_ENABLED`, and `github.event.workflow_run.event == 'push'` so external fork pull requests and feature branches never invoke `recover-red-main.yml`.
+- Gates `workflow_dispatch` through `verify-trigger.yml` on the default branch and gates `workflow_run` on `AUTOMATION_LANES_ENABLED`, `AUTOMATION_LANES_REPO_ENABLED`, and `contains(',push,schedule,', format(',{0},', github.event.workflow_run.event))` so external fork pull requests and feature branches never invoke `recover-red-main.yml`, while both push-triggered and scheduled merge-queue `main` runs trigger recovery.
 - Zero LLM secrets (`allowedSecrets: {}`); uses exact caller permissions (`actions: read`, `checks: read`, `contents: read`, `id-token: write`, `issues: write`, `pull-requests: write`) and broker OIDC variables for signed revert PRs and demotion issue tracking.

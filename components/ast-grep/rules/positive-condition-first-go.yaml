@@ -1,0 +1,45 @@
+id: positive-condition-first-go
+language: Go
+severity: error
+message: >-
+  The condition is negated and has an else branch. Remove the negation and swap the branches.
+  Not a fix: a double negation, or an `ast-grep-ignore` comment.
+utils:
+  error-is-set:
+    kind: binary_expression
+    all:
+      - has: { field: left, regex: '(^|\.)err$|Err$' }
+      - has: { field: operator, regex: '^!=$' }
+      - has: { field: right, kind: nil }
+rule:
+  kind: if_statement
+  all:
+    - has:
+        field: condition
+        any:
+          - all: [{ kind: unary_expression }, { regex: '^!' }, { not: { regex: '^!!' } }]
+          - all: [{ kind: binary_expression }, { has: { field: operator, regex: '^!=$' } }]
+        not: { matches: error-is-set }
+    - has: { field: alternative, kind: block }
+---
+id: positive-condition-first-go-error-check
+language: Go
+severity: error
+message: >-
+  The error case comes first and has an else branch. Test `== nil` and swap the branches, or return
+  early from the error case and drop the else.
+  Not a fix: a double negation, or an `ast-grep-ignore` comment.
+utils:
+  error-is-set:
+    kind: binary_expression
+    all:
+      - has: { field: left, regex: '(^|\.)err$|Err$' }
+      - has: { field: operator, regex: '^!=$' }
+      - has: { field: right, kind: nil }
+rule:
+  kind: if_statement
+  all:
+    - has:
+        field: condition
+        matches: error-is-set
+    - has: { field: alternative, kind: block }

@@ -1,0 +1,14 @@
+class Sample
+{
+    void Run()
+    {
+        if (!ready) { Wait(); } else { Start(); } // finding
+        if (left != right) { Wait(); } else { Start(); } // finding
+        if (value is not null) { Wait(); } else { Start(); } // finding
+        var label = !ready ? 1 : 2; // finding
+        label = value is not null ? 1 : 2; // finding
+        label = (value is not null) ? 1 : 2; // finding
+        if (value is not (Red or Blue)) { Wait(); } else { Start(); } // finding
+        if (stopped) { Stop(); } else if (!ready) { Wait(); } else { Start(); } // finding
+    }
+}

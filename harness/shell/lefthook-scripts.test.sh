@@ -65,24 +65,42 @@ run_script standards-yaml-parse.sh notes.txt missing.yml
 assert_exit 'yaml-parse passes when no YAML file is left' 0 "$rc"
 assert_eq 'yaml-parse skips yq when no YAML file is left' '' "$(cat "$work/yq.log")"
 
-cat >"$work/bin/shellcheck" <<'SH'
+sc_log="$work/shellcheck.log"
+cat >"$work/bin/shellcheck" <<SH
 #!/bin/sh
-# One write per call: parallel batches share the output pipe, so two writes can interleave.
-printf '%s\n' "$(printf '<%s>' "$@")"
+printf '%s\n' "\$(printf '<%s>' "\$@")" >>"$sc_log"
+case "\$*" in
+  *broken.sh | *extended-analysis=false*unproven.sh) echo "finding: \$*"; exit 1 ;;
+esac
 SH
 chmod +x "$work/bin/shellcheck"
 shared="<--rcfile><$remote/.lefthook/pre-commit/../../.shellcheckrc>"
-nine=(1.sh 2.sh 3.sh 4.sh 5.sh 6.sh 7.sh 8.sh 9.sh)
+quick='<--extended-analysis=false>'
 
-run_script standards-lint-shell.sh 'my file.sh'
-assert_eq 'lint-shell uses the shared rcfile without a local one' \
-  "<-x><-f><gcc>$shared<--><my file.sh>" "$out"
-run_script standards-lint-shell.sh "${nine[@]}"
-assert_eq 'every lint-shell batch uses the shared rcfile' 2 "$(grep -cF "$shared" <<<"$out")"
+lint_shell() {
+  : >"$sc_log"
+  run_script standards-lint-shell.sh "$@"
+  calls="$(sort "$sc_log")"
+}
+
+lint_shell 'my file.sh'
+assert_exit 'lint-shell passes a clean script' 0 "$rc"
+assert_eq 'lint-shell checks a clean script once, without dataflow analysis' \
+  "$quick<-x><-f><gcc>$shared<--><my file.sh>" "$calls"
+lint_shell 1.sh 'my file.sh' 3.sh
+assert_eq 'lint-shell starts one process for each script' 3 "$(wc -l <<<"$calls" | tr -d ' ')"
+assert_eq 'every lint-shell process uses the shared rcfile' 3 "$(grep -cF "$shared" <<<"$calls")"
+lint_shell unproven.sh clean.sh
+assert_exit 'lint-shell passes a script that the full analysis accepts' 0 "$rc"
+assert_silent 'lint-shell hides a finding that the full analysis rejects' "$out"
+assert_eq 'lint-shell runs the full analysis only on the script that failed' \
+  "<-x><-f><gcc>$shared<--><unproven.sh>" "$(grep -vF "$quick" <<<"$calls")"
+lint_shell clean.sh broken.sh
+assert_exit 'lint-shell fails when the full analysis finds something' 123 "$rc"
+assert_contains 'lint-shell prints the finding of the full analysis' "$out" 'finding: -x -f gcc'
+assert_eq 'lint-shell prints each finding once' 1 "$(grep -c '^finding' <<<"$out")"
 : >.shellcheckrc
-run_script standards-lint-shell.sh 'my file.sh'
-assert_eq 'lint-shell leaves a local rcfile to shellcheck' '<-x><-f><gcc><--><my file.sh>' "$out"
-run_script standards-lint-shell.sh "${nine[@]}"
-assert_not_contains 'no lint-shell batch overrides a local rcfile' "$out" '--rcfile'
+lint_shell 'my file.sh' unproven.sh
+assert_not_contains 'lint-shell leaves a local rcfile to shellcheck' "$calls" '--rcfile'
 
 [[ $FAILED -eq 0 ]] || exit 1

@@ -69,40 +69,46 @@ export function lookupDestPaths(index, target) {
   return paths;
 }
 
-export function buildDestPathsIndex(sourceRoot = ROOT) {
-  const rawTargets = execFileSync(
+function runSyncManifest(sourceRoot, command) {
+  return execFileSync(
     process.execPath,
     [
       path.join(sourceRoot, "distribution", "sync-manifest.mjs"),
-      "matrix",
+      command,
       "--source-root",
       sourceRoot,
     ],
     { encoding: "utf8" },
   );
-  const matrix = JSON.parse(rawTargets);
+}
+
+function destinationsFromPlan(plan) {
+  const byTarget = new Map();
+  let destinations;
+  for (const line of plan.split("\n")) {
+    if (line.startsWith("## ")) {
+      destinations = new Set();
+      byTarget.set(line.slice("## ".length), destinations);
+      continue;
+    }
+    const mapping = /^ {4}\d{6} \S+ -> (\S+)$/.exec(line);
+    if (mapping) destinations.add(mapping[1]);
+  }
+  return byTarget;
+}
+
+export function buildDestPathsIndex(sourceRoot = ROOT) {
+  const matrix = JSON.parse(runSyncManifest(sourceRoot, "matrix"));
+  const destinationsByTarget = destinationsFromPlan(runSyncManifest(sourceRoot, "plan"));
   const targets = {};
   for (const entry of matrix.include ?? []) {
     const slug = entry.repo;
     if (typeof slug !== "string" || slug.length === 0) {
       throw new Error(`unexpected matrix entry without repo slug: ${JSON.stringify(entry)}`);
     }
-    const stdout = execFileSync(
-      process.execPath,
-      [
-        path.join(sourceRoot, "distribution", "sync-manifest.mjs"),
-        "dest-paths",
-        "--source-root",
-        sourceRoot,
-        "--target",
-        slug,
-      ],
-      { encoding: "utf8" },
-    );
-    targets[slug] = stdout
-      .split(/\r?\n/)
-      .map((line) => line.trim())
-      .filter(Boolean);
+    const destinations = destinationsByTarget.get(slug);
+    if (!destinations?.size) throw new Error(`sync-manifest plan lists no files for ${slug}`);
+    targets[slug] = [...destinations].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   }
   return { schemaVersion: 1, targets };
 }
@@ -123,14 +129,14 @@ export function formatDestPathsIndex(index) {
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   try {
-    const [first, ...rest] = process.argv.slice(2);
-    if (first === "write") {
+    const argv = process.argv.slice(2);
+    if (argv[0] === "write") {
       const index = buildDestPathsIndex(ROOT);
       fs.writeFileSync(path.join(ROOT, INDEX_RELATIVE_PATH), formatDestPathsIndex(index));
       process.stdout.write(
         `dest-paths: wrote ${Object.keys(index.targets).length} targets to ${INDEX_RELATIVE_PATH}\n`,
       );
-    } else if (first === "check") {
+    } else if (argv[0] === "check") {
       const expected = formatDestPathsIndex(buildDestPathsIndex(ROOT));
       const actual = fs.readFileSync(path.join(ROOT, INDEX_RELATIVE_PATH), "utf8");
       if (actual !== expected) {
@@ -142,9 +148,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
       }
       process.stdout.write(`dest-paths: ${INDEX_RELATIVE_PATH} matches sync-manifest.yml\n`);
     } else {
-      const { sourceRoot, target } = parseDestPathsArgs(
-        [first, ...rest].filter((v) => v !== undefined),
-      );
+      const { sourceRoot, target } = parseDestPathsArgs(argv);
       const paths = lookupDestPaths(readDestPathsIndex(sourceRoot), target);
       if (paths.length > 0) {
         process.stdout.write(`${paths.join("\n")}\n`);

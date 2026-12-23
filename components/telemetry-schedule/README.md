@@ -8,7 +8,7 @@ Sync-managed thin caller (`.github/workflows/on-telemetry-schedule.yml`) rendere
 | --- | --- | --- |
 | `telemetry-schedule-caller` | `components/telemetry-schedule/on-telemetry-schedule.yml` | `.github/workflows/on-telemetry-schedule.yml` |
 
-- `melodic-software/ci-workflows` marks `telemetry-schedule-caller` as `locally-owned` because it hosts `analyze-telemetry.yml` itself and calls it via `$/`.
+- The `locally-owned` entries for `telemetry-schedule-caller` in [`distribution/sync-manifest.yml`](../../distribution/sync-manifest.yml) name the repositories that opt out, each with its `reason`.
 
 ## Contract
 

@@ -268,7 +268,7 @@ worktree_root_collect_all() {
   WORKTREE_ROOT_ALL=()
   _WORKTREE_ROOT_CANON_MEMO=()
   local -A seen=()
-  local val f norm dir stream
+  local val f norm stream
 
   _wt_add_root() {
     local p="${1//\\//}"
@@ -299,11 +299,7 @@ worktree_root_collect_all() {
     inspected["$f"]=1
     _wt_root_value "$f"
     [[ -n "$val" ]] || continue
-    worktree_root_expand_tilde_to norm "$val"
-    if [[ "$norm" != /* && ! "$norm" =~ ^[A-Za-z]:/ ]]; then
-      _worktree_root_dirname_to dir "$f"
-      norm="$dir/$norm"
-    fi
+    _worktree_root_include_path_to norm "$val" "$f"
     _wt_add_root "$norm"
   done
   return 0

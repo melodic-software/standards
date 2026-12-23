@@ -50,9 +50,9 @@ test("every caller job keeps the cache closed, starts from no permissions and ru
   }
 });
 
-test("only the Dependabot caller carries comments", () => {
+test("no caller carries comments", () => {
   for (const { source, text } of callers) {
-    assert.equal(/^\s*#/mu.test(text), source.includes("dependabot-automerge"), source);
+    assert.doesNotMatch(text, /^\s*#/mu, source);
   }
 });
 
@@ -72,14 +72,6 @@ test("the security-scan caller scans weekly with read-only access", () => {
   );
   assert.match(on.schedule[0].cron, /^\d+ \d+ \* \* 0$/u);
   assert.deepEqual(jobs["maintenance-scan-secrets-and-code"].permissions, { contents: "read" });
-});
-
-test("the Dependabot caller runs for dependabot[bot] only", () => {
-  const jobs = jobsOf("components/dependabot-automerge/dependabot-automerge.yml");
-  assert.equal(
-    jobs["pr-automerge-dependabot"].if,
-    "github.event.pull_request.user.login == 'dependabot[bot]'",
-  );
 });
 
 test("the contract check is one short job with no options", () => {
@@ -107,6 +99,12 @@ test("the review callers never start on workflow_run and use the reviews role's 
     assert.deepEqual(Object.keys(on), ["pull_request", "workflow_dispatch"], source);
     assert.equal(on.workflow_dispatch.inputs["head-sha"].default, "", source);
     const review = jobs["review-pull-request"];
+    assert.deepEqual(review.needs, ["verify-trigger", "resolve-review-trigger"], source);
+    assert.equal(
+      review.if,
+      `\${{ !cancelled() && needs.resolve-review-trigger.outputs.proceed == 'true' }}`,
+      source,
+    );
     assert.equal(
       review.secrets.CLAUDE_CODE_OAUTH_TOKEN,
       `\${{ secrets.REVIEWS_CLAUDE_CODE_OAUTH_TOKEN }}`,
@@ -175,10 +173,14 @@ test("the unblock caller reacts to finished checks with the automations role's s
   );
 });
 
-test("red-main recovery starts from a push to main", () => {
+test("red-main recovery starts from a push or scheduled run on main", () => {
   const { on, jobs } = parse(outputs["components/red-main-recovery/on-red-main-recovery.yml"]);
   assert.deepEqual(on.workflow_run.branches, ["main"]);
-  assert.ok(jobs["recover-red-main"].if.includes("github.event.workflow_run.event == 'push'"));
+  assert.ok(
+    jobs["recover-red-main"].if.includes(
+      "contains(',push,schedule,', format(',{0},', github.event.workflow_run.event))",
+    ),
+  );
   assert.deepEqual(jobs["recover-red-main"].permissions, {
     actions: "read",
     checks: "read",

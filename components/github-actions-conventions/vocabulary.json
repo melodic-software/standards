@@ -132,15 +132,15 @@
       { "name": "file-dead-links", "status": "in-use" },
       { "name": "file-recurring-issues", "status": "in-use" },
       { "name": "file-upstream-drift-issues", "status": "in-use" },
-      {
-        "name": "measure-skill-edit",
-        "status": "in-use",
-        "purpose": "Measure one proposed skill edit against the merged skill on a person's dispatch, and open a draft pull request when it wins."
-      },
       { "name": "monitor-signals", "status": "in-use" },
       { "name": "reconcile-lost-runs", "status": "in-use" },
       { "name": "reconcile-pr-creation-policy", "status": "in-use" },
       { "name": "repin-account-rotation", "status": "in-use" },
+      {
+        "name": "repin-actions-lock",
+        "status": "in-use",
+        "purpose": "Advance .github/workflows/actions.lock on a weekly schedule so pinned first-party and official action commits do not freeze stale."
+      },
       { "name": "run-mutation-dotnet", "status": "in-use" },
       { "name": "run-review-evals", "status": "in-use" },
       {
@@ -464,12 +464,6 @@
   "partitionNamingLevel": "error",
   "jobNameExceptions": [],
   "exemptions": [
-    {
-      "path": ".github/workflows/measure-skill-edit.yml",
-      "repository": "melodic-software/claude-code-plugins",
-      "rules": ["workflow-filename"],
-      "reason": "Bespoke stage-free workflow_dispatch workflow in claude-code-plugins whose verb-first name states its action cleanly."
-    },
     {
       "path": ".github/workflows/file-demotion-issues.yml",
       "repository": "melodic-software/claude-code-plugins",

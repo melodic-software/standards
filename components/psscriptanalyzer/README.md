@@ -29,3 +29,17 @@ starts the exact historical six-file no-profile hook contract, followed by the
 current staged set, against pinned PSScriptAnalyzer 1.25.0. This covers both the
 `PSUseCorrectCasing` exclusion for issue #1708 and the intermittent CommandInfo
 race (issue #1867), which a per-target worker contains but does not prevent.
+
+## Custom rule
+
+[`rules/PositiveConditionFirst.psm1`](rules/PositiveConditionFirst.psm1) reports a
+negated condition that has an else branch, as
+[`standards/review/code-quality.md`](../../standards/review/code-quality.md#style)
+describes. PSScriptAnalyzer has no such rule, and ast-grep does not read
+PowerShell. The shared settings do not load it and `ci-workflows` does not pass it
+yet, so it blocks nothing. Run it beside the shared settings with:
+
+```powershell
+Invoke-ScriptAnalyzer -Path . -Recurse -Settings PSScriptAnalyzerSettings.psd1 `
+    -CustomRulePath components/psscriptanalyzer/rules/PositiveConditionFirst.psm1 -IncludeDefaultRules
+```

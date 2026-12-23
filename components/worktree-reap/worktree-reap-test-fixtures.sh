@@ -52,10 +52,10 @@ assert_dir_exists() {
 
 assert_dir_absent() {
   local label="$1" path="$2"
-  if [[ ! -e "$path" ]]; then
-    pass "$label"
-  else
+  if [[ -e "$path" ]]; then
     _fail_with "$label" "expected absent, found $path"
+  else
+    pass "$label"
   fi
 }
 

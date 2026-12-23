@@ -24,4 +24,3 @@ Product-intent holds (`needs-human` / `needs-owner-decision`) are distinct from 
 
 - [`agent-safety.md`](https://github.com/melodic-software/standards/blob/main/standards/process/agent-safety.md): action-level safety rules, pinned force-push leases, and escalation boundaries.
 - [`automation-glossary.md`](https://github.com/melodic-software/standards/blob/main/standards/process/automation-glossary.md): what lane, stage, leg and capability mean.
-- [`autonomy-binding.md`](https://github.com/melodic-software/standards/blob/main/standards/process/autonomy-binding.md): repository binding instance mapping contract roles.

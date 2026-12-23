@@ -28,11 +28,12 @@ flag fallbacks that the code needs: on index access, which
 `noUncheckedIndexedAccess` requires, on data cast from an outside source, and on
 variables that a callback changes. A repository may turn it on in its own file.
 
-The commit hooks ([`components/lefthook`](../lefthook/README.md)) need no
-`extends`: they load `biome.json`, then the repository's own `biome.json` or
-`biome.jsonc`, then `biome-complexity.json`. The later file wins. CI does not load
-`biome.json` under a repository's own file yet, so that file still restates the
-rules and the `lineWidth` it relies on. What `automation.json` says decides the
+The commit hooks ([`components/lefthook`](../lefthook/README.md)) and CI
+(`check-static-analysis` in ci-workflows) need no `extends`: they load
+`biome.json`, then the repository's own `biome.json` or `biome.jsonc`, then
+`biome-complexity.json`. The later file wins, so the repository's own file needs
+only its scope and the rules it changes. An editor or a direct `biome` run reads
+only that file and what it extends. For the hooks, `automation.json` decides the
 rest:
 
 | `automation.json` | Hooks |

@@ -1,0 +1,143 @@
+import { DEFAULT_RATCHETS } from "./defaults.mjs";
+import { scanConfigSuppressions } from "./suppression-configs.mjs";
+import { REASON_HOMES } from "./suppression-directives.mjs";
+import { SUPPRESSION_CATEGORIES, scanInlineSuppressions } from "./suppression-scanner.mjs";
+import { isWorkflowOrAction } from "./workflow-scanners.mjs";
+
+const CATEGORY_LIST = Object.entries(SUPPRESSION_CATEGORIES)
+  .map(([name, meaning]) => `${name} (${meaning})`)
+  .join(", ");
+const BIOME_JSON_RE = /(?:^|\/)\.?biome\.json$/u;
+
+function readSuppressions(files) {
+  return files.flatMap(({ path: file, content }) => {
+    const rawLines = content.split(/\r?\n/u);
+    return [...scanInlineSuppressions(file, content), ...scanConfigSuppressions(file, content)].map(
+      (suppression) => ({ ...suppression, file, text: rawLines[suppression.line - 1].trim() }),
+    );
+  });
+}
+
+function takeUnmatched(items, baseItems, identify) {
+  const available = Map.groupBy(baseItems, identify);
+  const unmatched = items.filter((item) => !available.get(identify(item))?.pop());
+  return { unmatched, remainingBase: [...available.values()].flat() };
+}
+
+function findNewItems(headItems, baseItems) {
+  const inPlace = takeUnmatched(headItems, baseItems, ({ file, text }) => `${file}\0${text}`);
+  const { unmatched } = takeUnmatched(inPlace.unmatched, inPlace.remainingBase, ({ text }) => text);
+  return new Set(unmatched);
+}
+
+function pickGrowth(headItems, baseItems, credit = 0) {
+  const allowed = baseItems.length + credit;
+  if (headItems.length <= allowed) return [];
+  const newItems = findNewItems(headItems, baseItems);
+  const headByFile = Map.groupBy(headItems, ({ file }) => file);
+  const baseByFile = Map.groupBy(baseItems, ({ file }) => file);
+  const hasGrown = ({ file }) => headByFile.get(file).length > (baseByFile.get(file)?.length ?? 0);
+  const likelihood = (item) => (newItems.has(item) ? 2 : 0) + (hasGrown(item) ? 1 : 0);
+  return headItems
+    .toSorted((a, b) => likelihood(b) - likelihood(a))
+    .slice(0, headItems.length - allowed)
+    .map((item) => ({ ...item, headCount: headItems.length, baseCount: allowed }));
+}
+
+function pickGrowthByScope(headItems, baseItems) {
+  const headByScope = Map.groupBy(headItems, ({ scope }) => scope);
+  const baseByScope = Map.groupBy(baseItems, ({ scope }) => scope);
+  const wideScopes = [...new Set([...headByScope.keys(), ...baseByScope.keys()])].filter(Boolean);
+  const sidesOf = (scope) => [headByScope.get(scope) ?? [], baseByScope.get(scope) ?? []];
+  const droppedWide = wideScopes.map((scope) => {
+    const [head, base] = sidesOf(scope);
+    return Math.max(base.length - head.length, 0);
+  });
+  return [
+    ...wideScopes.flatMap((scope) => pickGrowth(...sidesOf(scope))),
+    ...pickGrowth(
+      ...sidesOf(""),
+      droppedWide.reduce((sum, count) => sum + count, 0),
+    ),
+  ];
+}
+
+function pickUnexplainedGrowth(headItems, baseItems) {
+  const ruleOf = ({ tool, rule }) => `${tool}\0${rule}`;
+  const isUnexplained = ({ isExplained }) => !isExplained;
+  const baseByRule = Map.groupBy(baseItems.filter(isUnexplained), ruleOf);
+  const headByRule = Map.groupBy(headItems.filter(isUnexplained), ruleOf);
+  return [...headByRule].flatMap(([key, items]) =>
+    pickGrowthByScope(items, baseByRule.get(key) ?? []),
+  );
+}
+
+function pickBorrowedReasons(headItems, baseItems) {
+  const byReason = (items) =>
+    Map.groupBy(
+      items.filter(({ reason }) => reason),
+      ({ tool, reason }) => `${tool}\0${reason.text}`,
+    );
+  const countReasons = (items) =>
+    new Set(items.map(({ file, reason }) => `${file}\0${String(reason.line)}`)).size;
+  const targetOf = ({ rule, scope }) => `${rule}\0${scope}`;
+  const baseByReason = byReason(baseItems);
+  return [...byReason(headItems)].flatMap(([key, items]) => {
+    const baseGroup = baseByReason.get(key);
+    if (!baseGroup || countReasons(items) > countReasons(baseGroup)) return [];
+    const baseByTarget = Map.groupBy(baseGroup, targetOf);
+    return [...Map.groupBy(items, targetOf)]
+      .flatMap(([target, targetItems]) => pickGrowth(targetItems, baseByTarget.get(target) ?? []))
+      .map((item) => ({ ...item, isBorrowed: true }));
+  });
+}
+
+function describeTarget({ rule, scope, mustNameRule }) {
+  const everyRule = mustNameRule ? " of every rule" : "";
+  return `${rule ? ` of ${rule}` : everyRule}${scope ? ` for ${scope}` : ""}`;
+}
+
+function describeProblem(item) {
+  const subject = `new ${item.tool} suppression${describeTarget(item)}`;
+  if (item.isBorrowed) return `${subject} under a reason that was written for other entries.`;
+  return `${subject} without a category and a reason: the changed files hold ${String(item.headCount)}, up from ${String(item.baseCount)} at the merge base.`;
+}
+
+function describeException({ file, isConfig, isBorrowed, reasonHome }) {
+  if (!isConfig && isWorkflowOrAction(file)) {
+    return 'put an entry for this one place in the config file of the tool, with "<category>: <why>: <link to the evidence>" in the comment directly above the entry';
+  }
+  if (!isConfig) return `write "<category>: <why>" ${REASON_HOMES[reasonHome]}`;
+  const own = isBorrowed ? "its own " : "";
+  const commentHome = BIOME_JSON_RE.test(file)
+    ? " (first rename biome.json to biome.jsonc and update every reference to it: only that file can hold comments)"
+    : "";
+  return `write ${own}"<category>: <why>: <link to the evidence>" in the comment directly above it${commentHome}`;
+}
+
+function describeRemedy(item) {
+  const nameRule = item.mustNameRule
+    ? "name the exact rule, since a suppression of every rule stays blocked, and "
+    : "";
+  const configMove =
+    item.isConfig || isWorkflowOrAction(item.file) ? "" : " an entry in a config file instead,";
+  return `Fix: correct the code until the check passes without this suppression, then delete the suppression. Only when a category applies, ${nameRule}${describeException(item)}. The categories are ${CATEGORY_LIST}. Not a fix: a wider ignore or exclude,${configMove} a lower severity, or a reason that is not true.`;
+}
+
+export function evaluateSuppressionGrowth(changes, mode = DEFAULT_RATCHETS.noSuppressionGrowth) {
+  if (!changes || mode === "off") return [];
+  const severity = mode === "warn" ? "warning" : "error";
+  const baseItems = readSuppressions(changes.baseFiles);
+  const headItems = readSuppressions(changes.files);
+  return [
+    ...pickUnexplainedGrowth(headItems, baseItems),
+    ...pickBorrowedReasons(headItems, baseItems),
+  ].map((item) => ({
+    rule: "no-suppression-growth",
+    severity,
+    file: item.file,
+    line: item.line,
+    actual: 1,
+    message: `${describeProblem(item)} ${describeRemedy(item)}`,
+  }));
+}

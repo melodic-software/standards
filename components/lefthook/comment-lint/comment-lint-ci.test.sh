@@ -214,6 +214,19 @@ out="$(run_gate "$clone")"
 check 'a branch cannot remove the opt-in its base has' '1|1' \
   "$?|$(grep -c '^src/app.py:2: comment outside' <<<"$out")"
 
+weaker="$(opted_clone opted-weaker melodic-software/standards)"
+printf 'comment_lint: off\n' >"$TMP/origin.opted-weaker/$ORG"
+commit_all "$TMP/origin.opted-weaker" 'the base holds a weaker org file of its own'
+git -C "$weaker" fetch -q origin
+git -C "$weaker" checkout -q -f -B feature origin/main
+planted >>"$weaker/src/app.py"
+commit_all "$weaker" planted
+out="$(run_gate "$weaker")"
+check 'a weaker org file already in the base does not lower the shipped level' '1|1' \
+  "$?|$(grep -c "^comment-settings: $ORG is not read" <<<"$out")"
+check '--level prints the shipped level over a weaker org file in the base' 'block' \
+  "$(cd "$weaker" && bash "$SUT" --level HEAD origin/main 2>/dev/null)"
+
 mkdir -p "$TMP/partial/components"
 cp -R "$PLUGIN" "$TMP/partial/components/lefthook"
 partial="$TMP/partial/components/lefthook/comment-lint/comment-lint-ci.sh"
