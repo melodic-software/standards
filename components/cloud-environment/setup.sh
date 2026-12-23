@@ -253,7 +253,7 @@ track_c_log="$(scratch_file env-track-c)"
   LOG="$track_c_log"
   export NVM_DIR="${NVM_DIR:-/opt/nvm}"
   if [[ -s "$NVM_DIR/nvm.sh" ]]; then
-    # nvm can fail on an unset variable under set -u: https://github.com/nvm-sh/nvm/issues/3402
+    # The VM image picks the nvm version, and nvm releases fail under set -u: https://github.com/nvm-sh/nvm/pull/3975
     set +u
     # shellcheck source=/dev/null # nvm comes with the VM image, not this repository
     if . "$NVM_DIR/nvm.sh" &&

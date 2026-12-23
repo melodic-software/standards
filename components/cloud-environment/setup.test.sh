@@ -96,9 +96,7 @@ assert_contains 'README bootstrap URL matches the component path' \
   "$readme_text" \
   'raw.githubusercontent.com/melodic-software/standards/main/components/cloud-environment/setup.sh'
 
-# Do not `shellcheck source=` this: LIBONLY returns immediately, and following
-# it marks the test bodies below unreachable (SC2317).
-# shellcheck disable=SC1090
+# shellcheck source=/dev/null # following setup.sh marks the test bodies below unreachable (SC2317)
 MELODIC_SETUP_LIBONLY=1 source "$script"
 
 vault_exec_rel='components/cloud-environment/vault-exec'
