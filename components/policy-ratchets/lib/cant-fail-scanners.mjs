@@ -14,18 +14,9 @@ import {
   readPythonLayout,
 } from "./cant-fail-python.mjs";
 import { DEFAULT_RATCHETS } from "./defaults.mjs";
+import { SKIPPED_PATH_RE, TEST_FILE_PATTERNS } from "./test-files.mjs";
 
 export { maskJsLiterals };
-
-const SKIP_SCAN_PATH_RE = /(?:^|\/)(?:node_modules|vendor|fixtures|testdata|__snapshots__)\//u;
-
-const JS_TS_TEST_FILE_RE = /(?:^|\/)[^/]+\.(?:test|spec)\.[cm]?[jt]sx?$/u;
-const PY_TEST_FILE_RE = /(?:^|\/)(?:test_[^/]+|[^/]+_test)\.py$/u;
-const CS_TEST_FILE_RE = /(?:^|\/)(?:[^/]*Tests?|Test[^/]*)\.cs$/u;
-const GO_TEST_FILE_RE = /(?:^|\/)[^/]+_test\.go$/u;
-const BASH_TEST_FILE_RE =
-  /(?:^|\/)(?:[^/]+\.bats|test_[^/]+\.sh|[^/]+_test\.sh|tests\/[^/]+\.sh)$/u;
-const PS_TEST_FILE_RE = /(?:^|\/)[^/]+\.Tests\.ps1$/iu;
 
 const JS_TEST_HEADER_RE =
   /^\s*(?:test|it)(?:\.(?:skip|only|concurrent))?\s*\(\s*(['"`])(.+?)\1\s*,/u;
@@ -462,10 +453,10 @@ function scanPythonFile(file, lines, severity) {
 }
 
 const BRACE_LANGUAGE_SCANNERS = [
-  [CS_TEST_FILE_RE, "csharp", matchCsharpTestHeader],
-  [GO_TEST_FILE_RE, "go", matchGoTestHeader],
-  [BASH_TEST_FILE_RE, "bash", matchBashTestHeader],
-  [PS_TEST_FILE_RE, "powershell", matchPowerShellTestHeader],
+  [TEST_FILE_PATTERNS.csharp, "csharp", matchCsharpTestHeader],
+  [TEST_FILE_PATTERNS.go, "go", matchGoTestHeader],
+  [TEST_FILE_PATTERNS.bash, "bash", matchBashTestHeader],
+  [TEST_FILE_PATTERNS.powershell, "powershell", matchPowerShellTestHeader],
 ];
 
 function scanFileByLanguage(file, content, severity) {
@@ -473,7 +464,7 @@ function scanFileByLanguage(file, content, severity) {
   if (configFindings.length > 0) return configFindings;
 
   const lines = content.split(/\r?\n/u);
-  if (JS_TS_TEST_FILE_RE.test(file)) {
+  if (TEST_FILE_PATTERNS.js.test(file)) {
     const profile = getLanguageProfile("js-ts");
     const helperRe = collectJsHelperNames(lines, profile.assertionSignalRe);
     const blockFindings = scanBraceLanguageBlocks({
@@ -486,7 +477,7 @@ function scanFileByLanguage(file, content, severity) {
     });
     return Object.freeze([...blockFindings, ...scanFocusedJsTests(file, lines, severity)]);
   }
-  if (PY_TEST_FILE_RE.test(file)) return scanPythonFile(file, lines, severity);
+  if (TEST_FILE_PATTERNS.python.test(file)) return scanPythonFile(file, lines, severity);
   const braceMatch = BRACE_LANGUAGE_SCANNERS.find(([re]) => re.test(file));
   if (braceMatch) {
     const [, language, headerMatcher] = braceMatch;
@@ -508,7 +499,7 @@ export function evaluateCantFailTests(files, mode = DEFAULT_RATCHETS.cantFailTes
   const findings = [];
   for (const file of files) {
     const normalized = normalizePath(file.path);
-    if (SKIP_SCAN_PATH_RE.test(normalized)) continue;
+    if (SKIPPED_PATH_RE.test(normalized)) continue;
     findings.push(...scanFileByLanguage(normalized, file.content, severity));
   }
   return Object.freeze(findings);

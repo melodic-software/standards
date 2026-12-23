@@ -79,7 +79,7 @@ export function hasCategoryAndReason(text, { needsLink = false } = {}) {
   return /https?:\/\/\S/u.test(text) || !(needsLink || category === "owner-keep");
 }
 
-function kindOf(filePath, content) {
+export function kindOf(filePath, content) {
   const name = filePath.slice(filePath.lastIndexOf("/") + 1);
   if (KIND_BY_NAME.has(name)) return KIND_BY_NAME.get(name);
   if (name.startsWith("Dockerfile.")) return "dockerfile";
@@ -87,6 +87,14 @@ function kindOf(filePath, content) {
   if (dot > 0) return KIND_BY_EXTENSION.get(name.slice(dot + 1).toLowerCase());
   const [shebang] = /^#![^\r\n]*/u.exec(content) ?? [];
   return shebang && KIND_BY_SHEBANG.find(([pattern]) => pattern.test(shebang))?.[1];
+}
+
+export function removeComments(filePath, content) {
+  const kind = kindOf(filePath, content) ?? "list";
+  if (kind === "markdown") return content;
+  return lexLines(content, kind)
+    .map(({ uncommented }) => uncommented)
+    .join("\n");
 }
 
 function suppressionsIn({ rules, explanation, ...reading }) {

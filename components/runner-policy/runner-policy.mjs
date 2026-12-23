@@ -6,6 +6,7 @@ import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
 import { ConfigurationError, parseUniqueJson, readJson } from "./policy-input.mjs";
+import { actionCallFindings } from "./slices/action-calls.mjs";
 import { ACTIONS_LOCK_PATH, finding, utcDay } from "./slices/constants.mjs";
 import { auditWorkflowJob } from "./slices/job-auditor.mjs";
 import { switchoverFindings } from "./slices/maps-and-permissions.mjs";
@@ -13,12 +14,22 @@ import { validatePolicy } from "./slices/policy-validation.mjs";
 import {
   pinProvenanceFindings,
   readActionsLock,
+  repositoryActionIndex,
   repositoryWorkflowIndex,
 } from "./slices/workflow-io.mjs";
 
 export { ConfigurationError, parseUniqueJson, validatePolicy };
 
 const DEFAULT_POLICY_PATH = path.join(import.meta.dirname, "policy.json");
+
+async function repositoryActionFindings(root, { approvedActionContracts: contracts }) {
+  const index = await repositoryActionIndex(root);
+  return [...index.values()].flatMap(({ file, action, error }) =>
+    action
+      ? actionCallFindings({ file, scope: action, steps: action.runs?.steps, contracts })
+      : finding("action-parse", file, undefined, error),
+  );
+}
 
 export async function auditRepository({
   root = process.cwd(),
@@ -54,6 +65,7 @@ export async function auditRepository({
       findings.push(...auditWorkflowJob({ file, workflow, jobId, job, policy, workflowIndex }));
     }
   }
+  findings.push(...(await repositoryActionFindings(resolvedRoot, policy)));
 
   const uniqueFindings = new Map();
   for (const item of findings) {

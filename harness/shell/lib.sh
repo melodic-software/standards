@@ -68,10 +68,10 @@ assert_contains() {
 
 assert_not_contains() {
   local label="$1" haystack="$2" needle="$3"
-  if [[ "$haystack" != *"$needle"* ]]; then
-    pass "$label"
-  else
+  if [[ "$haystack" == *"$needle"* ]]; then
     fail "$label" "forbidden $(printf '%q' "$needle") present in: $haystack"
+  else
+    pass "$label"
   fi
 }
 
@@ -95,10 +95,10 @@ assert_exit() {
 
 assert_nonzero() {
   local label="$1" rc="$2"
-  if [[ "$rc" -ne 0 ]]; then
-    pass "$label"
-  else
+  if [[ "$rc" -eq 0 ]]; then
     fail "$label" "expected non-zero exit, got 0"
+  else
+    pass "$label"
   fi
 }
 
@@ -113,10 +113,10 @@ assert_file_exists() {
 
 assert_file_absent() {
   local label="$1" path="$2"
-  if [[ ! -f "$path" ]]; then
-    pass "$label"
-  else
+  if [[ -f "$path" ]]; then
     fail "$label" "expected absent, found $path"
+  else
+    pass "$label"
   fi
 }
 

@@ -14,8 +14,7 @@ Three files rendered from `renderPrReview` in [`distribution/render-workflow-cal
 
 - Every file lands at `.github/workflows/on-pull-request-review.yml`. A destination has one owner, so targets of the version-bump variant map it there via `dest-overrides`.
 - The version-bump variant is separate because it grants `contents: write`. Give it only to a repository that receives version-bump pull requests.
-- `melodic-software/ci-workflows` marks `pr-review-caller` as `locally-owned` because it hosts the reusable workflows and invokes them via `$/`.
-- `melodic-software/dotfiles` marks `pr-review-version-bump-caller` as `locally-owned` while its repo-local workflow tests pin `resolve-dispatch`, `cache-mode: none`, and broker-free `options-json`.
+- The `locally-owned` entries for `pr-review-caller` and `pr-review-version-bump-caller` in [`distribution/sync-manifest.yml`](../../distribution/sync-manifest.yml) name the repositories that opt out, each with its `reason`.
 
 ## Contract
 

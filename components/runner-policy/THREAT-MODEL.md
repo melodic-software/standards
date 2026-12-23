@@ -3,13 +3,11 @@
 This model covers the read-only analyzer in
 [`runner-policy.mjs`](runner-policy.mjs), the strict JSON input helpers it
 imports from [`policy-input.mjs`](policy-input.mjs), its central policy and
-schema, and the workflow files it evaluates. The GitHub Actions control plane,
-the reusable workflows in `ci-workflows`, and the runners are external systems.
+schema, and the workflow and action files it evaluates. The GitHub Actions
+control plane, the reusable workflows in `ci-workflows`, and the runners are external systems.
 
 Which runner a job may name, and which credentials a job may hold on it, is
 outside this model. `check-runner-roles` in `ci-workflows` owns that rule.
-[`repository-policy.schema.json`](repository-policy.schema.json) is not read by
-this analyzer.
 
 The model follows the [component threat-model contract](../../docs/component-lifecycle.md#threat-model).
 
@@ -37,8 +35,9 @@ availability.
   workflows that callers at `@main` run on their next event. That repository's
   review and branch protection, not this analyzer, govern what main contains.
 
-Checked-in `.github/workflows/*.yml` files are untrusted subjects of the audit.
-The central policy and schema are trusted only at their reviewed Git revision.
+Checked-in `.github/workflows/*.yml` and `.github/actions/**/action.yml` files
+are untrusted subjects of the audit. The central policy and schema are trusted
+only at their reviewed Git revision.
 
 ## Data flow
 
@@ -49,9 +48,9 @@ The central policy and schema are trusted only at their reviewed Git revision.
    2020-12 schema, and the runtime validates cross-record invariants that schema
    cannot express.
 3. The analyzer indexes regular top-level workflow YAML files (and, when
-   present, `.github/workflows/actions.lock`), rejects symlinks, and parses
-   with aliases and merge keys disabled, strict parsing, and unique keys
-   required.
+   present, `.github/workflows/actions.lock`) and the repository's own action
+   files, rejects symlinks, and parses with aliases and merge keys disabled,
+   strict parsing, and unique keys required.
 4. Each cross-repository reusable call is matched to the contract keyed by its
    workflow path. The ref must be `main` for a
    `melodic-software/ci-workflows` workflow, or a full 40-character commit SHA
@@ -59,7 +58,11 @@ The central policy and schema are trusted only at their reviewed Git revision.
    included, is refused. The analyzer performs no network access.
 5. Each repository-local call is matched to the inputs and secrets that the
    called file declares.
-6. Findings and the process exit status cross back to CI. No repository file,
+6. Each call of a shared `ci-workflows` action at `@main` is matched to the
+   inputs and outputs that `approvedActionContracts` lists. This keeps the list
+   that `ci-workflows` compares its changes with complete; it admits no secret
+   and no permission.
+7. Findings and the process exit status cross back to CI. No repository file,
    GitHub setting, runner, or remote workflow is changed.
 
 ## Threats, controls, and evidence
@@ -94,14 +97,15 @@ not duplicate those changing inventories.
 - First-party composite actions a caller names directly float on `@main` too
   (owner decision), with the same residual
   risk: a ci-workflows action change reaches every caller with no standards
-  review.
+  review. An action contract covers names only, not what the action does.
 - An approved SHA is judged against its path's current contract, not the one it
   was first reviewed under.
 - A caller that drops an input which narrows a reusable workflow gets the
   workflow's default. No rule here reports the missing line; review of the
   caller is the control.
-- The analyzer reads only calls to reusable workflows. It does not judge the
-  permissions, secrets or steps of a job that a repository runs itself.
+- The analyzer reads only calls to reusable workflows and shared actions. It
+  does not judge the permissions, secrets or steps of a job that a repository
+  runs itself.
 - A pull request can change the analyzer, policy, and tests together. Required
   review, branch governance, pinned CI dependencies, and review of reduced
   negative coverage are repository controls outside the analyzer itself.

@@ -9,6 +9,7 @@
     "mode",
     "maxInlineRunLines",
     "maxInlineScriptLines",
+    "maxEmbeddedProgramLines",
     "maxParams",
     "bidiUnicode",
     "bidiUnicodeExclude",
@@ -27,6 +28,10 @@
     "requireShaPinsStrict",
     "banLegacyGithubJs",
     "noSuppressionGrowth",
+    "unwiredTests",
+    "testRunnerFiles",
+    "testFileGlobs",
+    "unwiredTestExceptions",
     "contextBudgetsKb",
     "contextBudgets"
   ],
@@ -36,6 +41,7 @@
     "mode": { "enum": ["auto", "enforcing", "advisory"] },
     "maxInlineRunLines": { "type": "integer", "minimum": 0 },
     "maxInlineScriptLines": { "type": "integer", "minimum": 0 },
+    "maxEmbeddedProgramLines": { "type": "integer", "minimum": 0 },
     "maxParams": { "type": "integer", "minimum": 1 },
     "bidiUnicode": { "$ref": "#/$defs/ratchetMode" },
     "bidiUnicodeExclude": {
@@ -61,6 +67,13 @@
     "requireShaPinsStrict": { "type": "boolean" },
     "banLegacyGithubJs": { "$ref": "#/$defs/ratchetMode" },
     "noSuppressionGrowth": { "$ref": "#/$defs/ratchetMode" },
+    "unwiredTests": { "$ref": "#/$defs/ratchetMode" },
+    "testRunnerFiles": { "$ref": "#/$defs/pathGlobs" },
+    "testFileGlobs": { "$ref": "#/$defs/pathGlobs" },
+    "unwiredTestExceptions": {
+      "type": "object",
+      "additionalProperties": { "type": "string", "minLength": 1 }
+    },
     "contextBudgetsKb": {
       "type": "object",
       "additionalProperties": { "type": "integer", "minimum": 1 }
@@ -72,6 +85,11 @@
   },
   "$defs": {
     "ratchetMode": { "enum": ["off", "warn", "error"] },
+    "pathGlobs": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1 }
+    },
     "exactContextBudget": {
       "type": "object",
       "additionalProperties": false,

@@ -55,6 +55,9 @@ function declaredInputDefault({ actionYmlText, location, runShText, input, runSh
   return declared === undefined ? runShText.match(runShPattern)?.groups.val : declared;
 }
 
+const readsCommitConvention = (runShText) =>
+  /^source "\$\{BASH_SOURCE\[0\]%\/\*\}\/title-rule\.sh"$/m.test(runShText);
+
 export function parseCompositeTypes(actionYmlText, location, runShText = "") {
   const declared = declaredInputDefault({
     actionYmlText,
@@ -63,6 +66,9 @@ export function parseCompositeTypes(actionYmlText, location, runShText = "") {
     input: "types",
     runShPattern: /^\s*TYPES="\$\{TYPES:?-(?<val>[^}"]+)\}"/m,
   });
+  if (declared === undefined && readsCommitConvention(runShText)) {
+    return null;
+  }
   if (typeof declared !== "string") {
     throw new DriftError(
       `${location}: neither action.yml \`inputs.types.default\` nor run.sh \`TYPES\` default is declared`,

@@ -75,7 +75,7 @@ class ShellComments:
         return sorted(self.spans, key=lambda span: span[1])
 
     def tokens(self) -> list:
-        from pygments.token import Comment, String, Text  # type: ignore
+        from pygments.token import Comment, String, Text
 
         kinds = {
             "hashbang": Comment.Hashbang,
@@ -152,7 +152,7 @@ class ShellComments:
         s = self.s
         if not state.in_word:
             matched = self.WORD.match(s, self.i)
-            end = matched.end() if matched is not None else self.i
+            end = self.i if matched is None else matched.end()
             word = (
                 s[self.i : end] if end >= self.n or s[end] in self.KEYWORD_END else None
             )

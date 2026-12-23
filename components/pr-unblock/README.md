@@ -10,8 +10,7 @@ Sync-managed thin caller workflow (`.github/workflows/on-pull-request-unblock.ym
 
 - `melodic-software/standards` carries the byte-exact copy at the same destination.
 - Private repositories have no caller: the workflow starts at least two jobs after every completed PR check and review run, which costs too many of their included Actions minutes. Add a private caller once the workflow starts jobs only for a blocked pull request.
-- `melodic-software/ci-workflows` marks `pr-unblock-caller` as `locally-owned` because it hosts `verify-trigger.yml` and `unblock-pull-request.yml` itself and invokes them via `$/`.
-- `melodic-software/claude-code-plugins` marks `pr-unblock-caller` as `locally-owned` because it carries a specialized `On Review Signal` trigger and repo-local `resolve-unblock.sh` / merge-queue escalation jobs.
+- The `locally-owned` entries for `pr-unblock-caller` in [`distribution/sync-manifest.yml`](../../distribution/sync-manifest.yml) name the repositories that opt out, each with its `reason`.
 
 ## Contract
 

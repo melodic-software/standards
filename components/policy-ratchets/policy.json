@@ -4,6 +4,7 @@
   "mode": "enforcing",
   "maxInlineRunLines": 3,
   "maxInlineScriptLines": 3,
+  "maxEmbeddedProgramLines": 25,
   "maxParams": 5,
   "bidiUnicode": "error",
   "bidiUnicodeExclude": [],
@@ -22,6 +23,10 @@
   "requireShaPinsStrict": false,
   "banLegacyGithubJs": "off",
   "noSuppressionGrowth": "error",
+  "unwiredTests": "warn",
+  "testRunnerFiles": [],
+  "testFileGlobs": [],
+  "unwiredTestExceptions": {},
   "contextBudgetsKb": {
     "AGENTS.md": 8,
     "prompts": 3,

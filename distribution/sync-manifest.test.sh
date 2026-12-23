@@ -583,7 +583,7 @@ assert_eq 'the staged runner goes only to repositories whose check command calls
   '["melodic-software/claude-code-proxy","melodic-software/dotfiles","melodic-software/provisioning"]' \
   "$(managing_targets psscriptanalyzer-staged)"
 assert_eq 'the TypeScript base goes only to repositories with a tsconfig of their own' \
-  '["melodic-software/agent-prompts","melodic-software/automation-console","melodic-software/ci-workflows","melodic-software/games","melodic-software/mcp-servers"]' \
+  '["melodic-software/agent-prompts","melodic-software/automation-console","melodic-software/ci-workflows","melodic-software/claude-code-plugins","melodic-software/games","melodic-software/mcp-servers"]' \
   "$(managing_targets tsconfig)"
 assert_eq 'the trusted accounts go only to the repository that tests against a copy' \
   '["melodic-software/claude-code-plugins"]' "$(managing_targets trusted-actors)"
@@ -637,7 +637,8 @@ for component in agent-orientation engineering-standards filing-guide review-ins
   actionlint editorconfig-checker gitleaks lefthook-base lefthook-powershell lefthook-python \
   lefthook-shellcheck markdownlint shellcheck typos pyright dependabot-policy pr-body-contract-rule \
   pr-check-contract-canary-caller pr-review-canary-caller silent-revert-canary-caller \
-  silent-revert-canary-fleet-caller silent-revert-canary-main-caller work-implement-caller; do
+  silent-revert-canary-fleet-caller silent-revert-canary-main-caller work-implement-caller \
+  comment-policy commit-convention; do
   assert_eq "no component named $component exists (retired)" '0' \
     "$(COMPONENT="$component" yq -r '[.components | keys[] | select(. == strenv(COMPONENT))] | length' \
       "$actual_manifest")"

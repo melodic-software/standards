@@ -1,0 +1,49 @@
+import { posix } from "node:path";
+
+import { DEFAULT_RATCHETS } from "./defaults.mjs";
+import { SKIPPED_PATH_RE, TEST_FILE_PATTERNS } from "./test-files.mjs";
+import { findRunTests } from "./test-runners.mjs";
+import { isWorkflowOrAction } from "./workflow-scanners.mjs";
+
+const RULE = "unwired-test";
+const WORKFLOW_PREFIX = ".github/workflows/";
+const LEFTHOOK_FILES = new Set(["lefthook.yml", "lefthook.yaml"]);
+const SCRIPT_TEST_RE = /(?:^|\/)[^/]+\.test\.(?:sh|bash|ps1|py)$/u;
+const TEST_FILE_RES = [...Object.values(TEST_FILE_PATTERNS), SCRIPT_TEST_RE];
+
+function matchesAny(path, globs) {
+  return globs.some((glob) => posix.matchesGlob(path, glob));
+}
+
+export function evaluateUnwiredTests(files, settings = {}) {
+  const {
+    unwiredTests: level,
+    testRunnerFiles,
+    testFileGlobs,
+    unwiredTestExceptions: exceptions,
+  } = { ...DEFAULT_RATCHETS, ...settings };
+  const paths = files.map((file) => file.path);
+  if (level === "off" || !paths.some((path) => path.startsWith(WORKFLOW_PREFIX))) return [];
+
+  const isTest = (path) =>
+    !SKIPPED_PATH_RE.test(path) &&
+    (TEST_FILE_RES.some((pattern) => pattern.test(path)) || matchesAny(path, testFileGlobs));
+  const tests = paths.filter(isTest);
+  const run = findRunTests({
+    files,
+    tests,
+    runners: paths.filter((path) => isWorkflowOrAction(path) || LEFTHOOK_FILES.has(path)),
+    listedRunners: paths.filter((path) => matchesAny(path, testRunnerFiles)),
+  });
+  return tests
+    .filter((test) => !run.has(test) && !Object.hasOwn(exceptions, test))
+    .map((file) => ({
+      rule: RULE,
+      severity: level === "warn" ? "warning" : "error",
+      file,
+      actual: 1,
+      limit: 0,
+      message:
+        "no workflow, composite action or Lefthook job runs this test, directly or through a script or test that one of them runs. Fix: name the file, or a glob that matches it, in a workflow step or in a script that a step runs. If a runner already finds it in a way that this check cannot read, keep the test and name it or its glob in the code of that runner. Delete it only if nothing needs it. Not a fix: a comment that names the file, a file name that no longer counts as a test, or an entry in unwiredTestExceptions.",
+    }));
+}

@@ -1,13 +1,12 @@
 # GitHub Actions runner policy
 
-Checks what a workflow passes to a reusable workflow: inputs, secrets, permissions and the ref it pins. Not synced: consumers run it from a checkout of `standards` (`STANDARDS_PATH`).
+Checks what a workflow passes to a reusable workflow (inputs, secrets, permissions and the ref it pins) and which inputs and outputs of the shared `ci-workflows` actions it uses. Not synced: consumers run it from a checkout of `standards` (`STANDARDS_PATH`).
 
 Which machine a job may name is a separate rule with a separate owner: `check-runner-roles` in `ci-workflows`, which runs in every repository's Core Checks. See [Runner selection](../../standards/engineering/github-actions-workflows.md#runner-selection).
 
-- [`policy.json`](policy.json) / [`policy.schema.json`](policy.schema.json): the reviewed contract of each reusable workflow.
+- [`policy.json`](policy.json) / [`policy.schema.json`](policy.schema.json): the reviewed contract of each reusable workflow and shared action.
 - [`policy-input.mjs`](policy-input.mjs): shared strict JSON/Ajv helpers (also imported by `concurrency-policy`, `dependabot-policy`, and the fleet audit in `.github/capabilities/fleet-audit`).
 - [`THREAT-MODEL.md`](THREAT-MODEL.md): trust boundaries, fail-closed guarantees, and security review triggers.
-- [`repository-policy.schema.json`](repository-policy.schema.json): unused here. Another repository still downloads it; delete it once that stops.
 
 ## Usage
 
@@ -16,7 +15,7 @@ npm ci --prefix "$STANDARDS_PATH/components/runner-policy"
 node "$STANDARDS_PATH/components/runner-policy/runner-policy.mjs" --root .
 ```
 
-`--json` prints `{ findings, ok }`. The exit code is 0 for no findings, 1 for findings and 2 for a broken policy. `--repository-visibility` is accepted and has no effect: every repository gets the same rules. A leftover `.github/runner-policy.json` is ignored.
+`--json` prints `{ findings, ok }`. The exit code is 0 for no findings, 1 for findings and 2 for a broken policy. `--repository-visibility` is accepted and has no effect: every repository gets the same rules.
 
 ## Reusable workflow contracts
 
@@ -30,6 +29,14 @@ Every cross-repository reusable workflow requires an entry in `policy.json#appro
 - **Repository-local calls (`./.github/workflows/<file>.yml` or `$/.github/workflows/<file>.yml`):** the called file must exist as a regular file, declare every input and secret it is given, and get every one it requires. Path traversal, symlinks and call cycles fail.
 - **`pin-provenance-drift`:** a trailing comment on a 40-hex `uses:` pin (including nested `parallel:` steps) that looks like a short or full SHA must match a prefix of the pinned SHA.
 
+## Shared action contracts
+
+`policy.json#approvedActionContracts` lists each `ci-workflows` action that some repository calls at `@main`, with the inputs its callers pass (`allowedInputs`) and the outputs they read (`allowedOutputs`). `ci-workflows` cannot read private callers, so it treats this list as one more caller and refuses a change that would break it. A call that the list does not cover fails as `action-contract`, in a workflow and in the repository's own `.github/actions/**/action.yml`.
+
+- The list is public: write no repository name in it. An entry says only that some repository uses that name.
+- Whether an input is required stays in the action. A call pinned to a commit is not checked, because a change on main does not reach it.
+- An action file that cannot be parsed, or a symlink under `.github/actions`, fails as `action-parse`.
+
 > [!WARNING]
 > `sync-standards` (invoked by `maintenance-sync-standards.yml`) mints a per-target App token that can write `.github/workflows/` and arms auto-merge when `automerge: true`. Review any new `.github/workflows/` sync-manifest mapping carefully (`ci-workflows` is itself a target).
 
@@ -40,7 +47,9 @@ Changes inside `ci-workflows` that preserve caller inputs, secrets, and permissi
 1. **New input:** Add to `policy.json` first before callers pass it.
 2. **Removed/renamed input:** Remove from all callers (verified via org-wide search) -> remove from `policy.json` -> remove from reusable.
 3. **Secrets or `allowedCallerPermissions` change:** For temporary cutovers, list both maps in `policy.json` with a UTC `YYYY-MM-DD` `allowedSecretsUntil` / `allowedCallerPermissionsUntil` deadline (<=90 days; fails closed after expiry; forbidden on single-entry lists), migrate all callers, then remove the old map and date. Permanent multi-mode secret contracts use `"allowedSecretsMode": "alternatives"` and forbid `allowedSecretsUntil`. Dropping a write waiver entirely is a direct cutover.
-4. **New reusable path:** Add contract entry before first caller lands.
+4. **New reusable path or shared action:** Add contract entry before first caller lands.
+
+Steps 1, 2 and 4 hold for shared actions and their outputs too.
 
 References: GitHub Docs on [reusable workflows][1], [reusable permissions][2], [reusable inputs and secrets][3], [secure use][4], and [JSON Schema Draft 2020-12][5].
 

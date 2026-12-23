@@ -512,10 +512,10 @@ printf '#!/usr/bin/env bash\necho fail\n' >"$batch_repo/fail target.sh"
 git -C "$batch_repo" add 'fail target.sh'
 (cd "$batch_repo" && PATH="$sc_batch_shims:$PATH" lefthook run pre-commit --job standards-lint-shell >/dev/null 2>&1)
 fail_rc="$?"
-if [[ "$fail_rc" -ne 0 ]]; then
-  pass 'standards-lint-shell propagates non-zero exit from a parallel process'
-else
+if [[ "$fail_rc" -eq 0 ]]; then
   fail 'standards-lint-shell propagated exit 0 despite a failing parallel process'
+else
+  pass 'standards-lint-shell propagates non-zero exit from a parallel process'
 fi
 
 extensionless_repo="$work/extensionless"

@@ -8,6 +8,11 @@ import test from "node:test";
 import { parse as parseYaml } from "yaml";
 
 import {
+  automation,
+  commitFiles,
+  useRepository,
+} from "../../components/policy-ratchets/test-repository.mjs";
+import {
   checkAdrFormatContract,
   checkComponentStructureAndPins,
   checkDependabotLockfileCoverage,
@@ -283,7 +288,7 @@ test("test wiring flags a test file that no workflow command reaches", async () 
     });
 
     const findings = await checkTestWiring(dir, { useGit: false });
-    assert.deepEqual([...new Set(findings.map((f) => f.rule))], ["test-file-not-run"]);
+    assert.deepEqual([...new Set(findings.map((f) => f.rule))], ["unwired-test"]);
     assert.deepEqual(
       findings.map((f) => f.file).sort((a, b) => a.localeCompare(b)),
       [
@@ -295,6 +300,29 @@ test("test wiring flags a test file that no workflow command reaches", async () 
       ],
     );
   });
+});
+
+test("test wiring reads the settings of the repository and passes a linked folder", async (t) => {
+  const { rootDir } = useRepository(t);
+  const ratchets = {
+    testRunnerFiles: ["tools/lanes.json"],
+    unwiredTestExceptions: { "a/manual.test.sh": "started by hand on a machine with a phone" },
+  };
+  commitFiles(rootDir, {
+    ".github/workflows/checks.yml": "jobs: {}\n",
+    "automation.json": automation(ratchets),
+    "tools/lanes.json": JSON.stringify(["a/listed.test.sh"]),
+    "a/listed.test.sh": "",
+    "a/lost.test.sh": "",
+    "a/manual.test.sh": "",
+    linked: { symlink: "a" },
+  });
+
+  const findings = await checkTestWiring(rootDir);
+  assert.deepEqual(
+    findings.map(({ file }) => file),
+    ["a/lost.test.sh"],
+  );
 });
 
 test("CI Status passes a skipped job only when the scopes that its gate reads are false", async () => {

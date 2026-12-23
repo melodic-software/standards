@@ -97,11 +97,11 @@ assert_contains() {
 
 assert_not_contains() {
   local label="$1" haystack="$2" needle="$3" detail
-  if [[ "$haystack" != *"$needle"* ]]; then
-    pass "$label"
-  else
+  if [[ "$haystack" == *"$needle"* ]]; then
     printf -v detail 'forbidden %q present in: %s' "$needle" "$haystack"
     _fail_with "$label" "$detail"
+  else
+    pass "$label"
   fi
 }
 
@@ -138,10 +138,10 @@ assert_file_exists() {
 
 assert_file_absent() {
   local label="$1" path="$2"
-  if [[ ! -f "$path" ]]; then
-    pass "$label"
-  else
+  if [[ -f "$path" ]]; then
     _fail_with "$label" "expected absent, found $path"
+  else
+    pass "$label"
   fi
 }
 

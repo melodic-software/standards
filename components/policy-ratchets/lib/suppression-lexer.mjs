@@ -106,10 +106,16 @@ function readString(cursor, openQuote, from) {
   if (openQuote.isMultiline) cursor.state.openString = openQuote;
 }
 
+function leaveOut(cursor, end) {
+  cursor.uncommented += `${cursor.line.slice(cursor.codeFrom, cursor.at)} `;
+  cursor.at = end;
+  cursor.codeFrom = end;
+}
+
 function readBlockComment(cursor, close, from) {
   const end = cursor.line.indexOf(close, from);
   cursor.comments.push(cursor.line.slice(from, end < 0 ? undefined : end));
-  cursor.at = end < 0 ? cursor.line.length : end + close.length;
+  leaveOut(cursor, end < 0 ? cursor.line.length : end + close.length);
   cursor.state.openBlock = end < 0 ? close : "";
 }
 
@@ -138,7 +144,7 @@ function startLineComment(cursor, { comments }) {
   if (!comment) return false;
   const parts = line.slice(at + comment.mark.length).split(comment.separator);
   cursor.comments.push(...parts);
-  cursor.at = line.length;
+  leaveOut(cursor, line.length);
   return true;
 }
 
@@ -200,10 +206,14 @@ function readToken(cursor, language) {
 }
 
 function readCodeLine(line, language, state) {
-  const cursor = { line, state, at: 0, code: "", comments: [] };
+  const cursor = { line, state, at: 0, code: "", comments: [], codeFrom: 0, uncommented: "" };
   resumeOpenToken(cursor);
   while (cursor.at < line.length) readToken(cursor, language);
-  return { code: cursor.code, comments: cursor.comments };
+  return {
+    code: cursor.code,
+    comments: cursor.comments,
+    uncommented: cursor.uncommented + line.slice(cursor.codeFrom),
+  };
 }
 
 function findHeredocs(line, code) {
@@ -266,7 +276,10 @@ export function lexLines(text, kind) {
     lines.push(line);
     if (!language.hasHeredocs) continue;
     const last = skipHeredocs(rawLines, index, line.code);
-    while (lines.length <= last) lines.push({ code: rawLines[lines.length], comments: [] });
+    while (lines.length <= last) {
+      const rawLine = rawLines[lines.length];
+      lines.push({ code: rawLine, comments: [], uncommented: rawLine });
+    }
   }
   return lines;
 }

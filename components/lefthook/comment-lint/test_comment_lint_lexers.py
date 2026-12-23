@@ -293,7 +293,7 @@ class AddedTypes(unittest.TestCase):
                 self.assertEqual(
                     flagged(
                         path,
-                        "x\n# a note\n" if path != "A.CSS" else "a { }\n/* a note */\n",
+                        "a { }\n/* a note */\n" if path == "A.CSS" else "x\n# a note\n",
                     ),
                     [2],
                 )
@@ -565,7 +565,7 @@ class ShellTruncationSweep(unittest.TestCase):
     """Cut every shell text at every offset: the scan always finishes, and a comment added after the cut is found."""
 
     def test_every_prefix_scans_and_a_comment_after_it_is_found(self):
-        from pygments.lexers import get_lexer_by_name  # type: ignore
+        from pygments.lexers import get_lexer_by_name
 
         lexer = get_lexer_by_name("bash", stripnl=False)
         cuts = 0
