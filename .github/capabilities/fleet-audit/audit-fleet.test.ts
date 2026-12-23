@@ -253,6 +253,8 @@ test("computeStandardsAuditHash follows the Dependabot policy, its analyzer and 
       filter: (file) => path.basename(file) !== "node_modules",
     });
   }
+  fs.mkdirSync(path.join(root, ".work"));
+  fs.symlinkSync(resolveCiWorkflowsCheckout(REPO_ROOT), path.join(root, ".work/ci-workflows"));
   let before = computeStandardsAuditHash(root);
   for (const input of [
     ".github/zizmor.yaml",
