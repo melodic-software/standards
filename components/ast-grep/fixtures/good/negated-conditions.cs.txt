@@ -8,6 +8,8 @@ class Sample
         if (!ready && stopped) { Stop(); } else { Start(); }
         if (value is not null && stopped) { Stop(); } else { Start(); }
         if (value is not null || stopped) { Stop(); } else { Start(); }
+        if (value is not Red and not Blue) { Stop(); } else { Start(); }
+        if (value is not Red or Blue) { Stop(); } else { Start(); }
         var both = value is not null && stopped ? 1 : 2;
         if (value is null) { Wait(); } else { Start(); }
         var other = ready ? !stopped : stopped;

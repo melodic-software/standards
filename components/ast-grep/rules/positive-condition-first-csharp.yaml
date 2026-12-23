@@ -13,7 +13,10 @@ utils:
       - all: [{ kind: binary_expression }, { has: { field: operator, regex: '^!=$' } }]
       - kind: is_pattern_expression
         not: { matches: pattern-holding-second-part }
-        has: { field: pattern, kind: negated_pattern }
+        has:
+          field: pattern
+          kind: negated_pattern
+          not: { has: { any: [{ kind: and_pattern }, { kind: or_pattern }] } }
 rule:
   any:
     - kind: if_statement
@@ -21,4 +24,9 @@ rule:
         - has: { field: condition, matches: negated }
         - has: { field: alternative, not: { kind: if_statement } }
     - kind: conditional_expression
-      has: { field: condition, matches: negated }
+      has:
+        field: condition
+        any:
+          - matches: negated
+          - kind: parenthesized_expression
+            has: { matches: negated }

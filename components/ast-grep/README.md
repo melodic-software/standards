@@ -9,7 +9,7 @@ Organization structural lint configuration ([`sgconfig.yaml`](sgconfig.yaml)) an
 
 The rule and the name that each tool gives it are in [`standards/review/code-quality.md`](../../standards/review/code-quality.md#style). The rules only report: a swap can change behavior, for example when a shell branch reads `$?`, so a person or an agent makes it.
 
-**Go, error case first.** `if err != nil { … } else { … }` has a rule of its own, `positive-condition-first-go-error-check`, so that one setting decides it: `severity` in [`rules/positive-condition-first-go.yaml`](rules/positive-condition-first-go.yaml). It is `error`, which reports it; `off` allows it everywhere. One run can allow it with `ast-grep scan --off=positive-condition-first-go-error-check`. An error is a name that is or ends in `err` or `Err`.
+**Go, error case first.** `if err != nil { … } else { … }` has a rule of its own, `positive-condition-first-go-error-check`, so that one setting decides it: `severity` in [`rules/positive-condition-first-go.yaml`](rules/positive-condition-first-go.yaml). It is `error`, which reports it; `off` allows it everywhere. One run can allow it with `ast-grep scan --off=positive-condition-first-go-error-check`. An error is a name that is `err` or ends in `Err`.
 
 ## Boolean comparisons in other tools
 

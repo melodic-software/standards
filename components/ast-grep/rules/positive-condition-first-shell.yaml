@@ -14,14 +14,18 @@ utils:
           any:
             - all: [{ kind: unary_expression }, { regex: '^!' }]
             - all: [{ kind: binary_expression }, { has: { field: operator, regex: '^(!=|-ne)$' } }]
+  followed-by-another-command:
+    precedes:
+      stopBy: { regex: '^then$' }
+      not: { regex: '^(then|[;\s]*)$' }
 rule:
   any:
     - kind: if_statement
       all:
-        - has: { field: condition, matches: negated }
+        - has: { field: condition, matches: negated, not: { matches: followed-by-another-command } }
         - has: { kind: else_clause }
         - not: { has: { kind: elif_clause } }
     - kind: elif_clause
       all:
-        - has: { nthChild: 1, matches: negated }
+        - has: { nthChild: 1, matches: negated, not: { matches: followed-by-another-command } }
         - precedes: { kind: else_clause }
