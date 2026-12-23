@@ -6,6 +6,8 @@ case "$src" in
   *) exit 0 ;;
 esac
 [ "$#" -gt 0 ] || exit 0
+git --literal-pathspecs grep --cached -q -a -G -e '^#!' -- "$@"
+[ "$?" -ne 1 ] || exit 0
 failed=0
 for f in "$@"; do
   [ -f "$f" ] || continue

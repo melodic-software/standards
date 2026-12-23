@@ -33,6 +33,6 @@ Keep research provenance separate from product documentation:
 
 Durable decision records, design proposals, security or trust-boundary recommendations, and disputed or non-obvious defaults or limits carry a `Basis:` label that names where the claim came from: a `file:line`, a tool's output, a URL retrieved in the current session, or `judgment` when no source stands behind it. The label lets a reader check load-bearing claims without re-deriving them and shows which ones rest on the author alone.
 
-Routine conversational replies and obvious or uncontested inline values need not carry per-item `Basis:` tags; existing tracked prose need not be relabeled, and a convention document rests on its sources footer.
+Routine conversational replies and obvious or uncontested inline values need not carry per-item `Basis:` tags; existing tracked prose need not be relabeled, and a convention document rests on its sources footer. An architecture decision record carries no `Basis:` label; [architecture-decision-records.md](https://github.com/melodic-software/standards/blob/main/standards/engineering/architecture-decision-records.md) owns its content.
 
 `judgment` alone is not enough for a decision that bears on security, a secret or a trust boundary, or that cannot be undone. When research cannot settle such a decision, present it as an open question that names the evidence that would settle it, not as a recommendation. Who decides any other judgment-only call is set by the consuming repository's or operator's own instructions.

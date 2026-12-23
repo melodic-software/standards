@@ -13,7 +13,6 @@ Sync-managed thin callers (`.github/workflows/on-red-main-recovery.yml`) rendere
 - Public non-canary repositories manage `red-main-recovery-caller` (`@main`); canary repositories (`claude-code-plugins`, `pr-pipeline-sandbox`) manage `red-main-recovery-canary-caller` (`@main`).
 - Private active repositories manage `red-main-recovery-fleet-caller` (`@main`) routed entirely by the [private runner variables](../runner-policy/README.md#naming-the-managed-fleet-label-directly) (zero hosted exceptions needed).
 - `melodic-software/ci-workflows` marks `red-main-recovery-caller` as `locally-owned` because it hosts `recover-red-main.yml` itself and calls it via `$/`.
-- `control-hub` and `knowledge-corpus` stay unenrolled.
 
 ## Contract
 

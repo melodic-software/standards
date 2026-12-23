@@ -415,11 +415,8 @@ test("the security-scan caller goes to every private target and audits clean the
   }
 });
 
-test("the hosted pr-check-contract callers audit clean on every public target, match standards' local canary copy, and are rejected on private repos", async () => {
-  for (const [componentName, expectedCount] of [
-    ["pr-check-contract-caller", 6],
-    ["pr-check-contract-canary-caller", 2],
-  ]) {
+test("the hosted pr-check-contract caller audits clean on every public target, matches standards' local copy, and is rejected on private repos", async () => {
+  for (const [componentName, expectedCount] of [["pr-check-contract-caller", 8]]) {
     const { component, source, body, manifest } = await syncedWorkflowCaller(componentName);
     const managedTargets = Object.entries(manifest.targets)
       .filter(([, definition]) => (definition.managed ?? []).includes(component))
@@ -454,15 +451,15 @@ test("the hosted pr-check-contract callers audit clean on every public target, m
       `${source} must fail closed on enrolled private repos`,
     );
   }
-  const canary = await syncedWorkflowCaller("pr-check-contract-canary-caller");
+  const hosted = await syncedWorkflowCaller("pr-check-contract-caller");
   const standardsLocal = await readFile(
     new URL("../../.github/workflows/pr-check-contract.yml", import.meta.url),
     "utf8",
   );
   assert.equal(
     standardsLocal,
-    canary.body,
-    "standards/.github/workflows/pr-check-contract.yml must match components/pr-check-contract/pr-check-contract-canary.yml",
+    hosted.body,
+    "standards/.github/workflows/pr-check-contract.yml must match components/pr-check-contract/pr-check-contract.yml",
   );
 });
 
@@ -514,8 +511,7 @@ test("the fleet pr-check-contract caller audits clean on every private target wi
 
 test("the hosted pr-review callers audit clean on every public target and are rejected on private repos", async () => {
   for (const [componentName, expectedCount] of [
-    ["pr-review-caller", 4],
-    ["pr-review-canary-caller", 2],
+    ["pr-review-caller", 6],
     ["pr-review-version-bump-caller", 1],
   ]) {
     const { component, source, body, manifest } = await syncedWorkflowCaller(componentName);
@@ -575,7 +571,7 @@ test("the hosted pr-review callers audit clean on every public target and are re
 
 test("the fleet pr-review callers audit clean on every private target, with no exception and are rejected on public repos", async () => {
   for (const [componentName, expectedCount] of [
-    ["pr-review-fleet-caller", 3],
+    ["pr-review-fleet-caller", 5],
     ["pr-review-fleet-version-bump-caller", 2],
   ]) {
     const { component, source, body, manifest } = await syncedWorkflowCaller(componentName);
@@ -617,61 +613,6 @@ test("the fleet pr-review callers audit clean on every private target, with no e
     );
     assert.ok(rules.has("public-self-hosted-routing"), `${source} must be private-only`);
   }
-});
-
-test("the opt-in work-implement caller audits clean on public targets, matches standards' local copy, and is rejected on private repos", async () => {
-  const { component, source, body, manifest } = await syncedWorkflowCaller("work-implement-caller");
-  const managedTargets = Object.entries(manifest.targets)
-    .filter(([, definition]) => (definition.managed ?? []).includes(component))
-    .map(([target]) => target);
-  const referencedTargets = Object.entries(manifest.targets)
-    .filter(
-      ([, definition]) =>
-        (definition.managed ?? []).includes(component) ||
-        Object.hasOwn(definition["locally-owned"] ?? {}, component),
-    )
-    .map(([target]) => target);
-  assert.ok(referencedTargets.length > 0, `expected at least one target to reference ${component}`);
-  for (const target of managedTargets) {
-    assert.ok(isPublicTarget(target), `${source} is managed for ${target}, which is private`);
-    const publicRoot = await consumerCarrying({ body, visibility: "public", selfHostedCi: false });
-    assert.deepEqual(
-      await auditRepository({ root: publicRoot, githubRepository: target }),
-      [],
-      `${source} does not audit clean on public ${target}`,
-    );
-  }
-  const standardsLocal = await readFile(
-    new URL("../../.github/workflows/on-work-implement.yml", import.meta.url),
-    "utf8",
-  );
-  assert.equal(
-    standardsLocal,
-    body,
-    "standards/.github/workflows/on-work-implement.yml must match components/work-implement/on-work-implement.yml",
-  );
-  for (const target of ["melodic-software/standards", "melodic-software/ci-runner"]) {
-    assert.ok(isPublicTarget(target));
-    const publicRoot = await consumerCarrying({ body, visibility: "public", selfHostedCi: false });
-    assert.deepEqual(
-      await auditRepository({ root: publicRoot, githubRepository: target }),
-      [],
-      `${source} is expected to audit clean when opted into public ${target}`,
-    );
-  }
-  const privateHostedRoot = await consumerCarrying({
-    body,
-    visibility: "private",
-    selfHostedCi: true,
-  });
-  const privateFindings = await auditRepository({
-    root: privateHostedRoot,
-    githubRepository: "melodic-software/provisioning",
-  });
-  assert.ok(
-    privateFindings.some(({ rule }) => rule === "hosted-exception-required"),
-    `${source} must fail closed with hosted-exception-required on private repos under $0 billing policy`,
-  );
 });
 
 test("the hosted and canary pr-unblock callers audit clean on enrolled targets and are rejected on private repos", async () => {
@@ -736,25 +677,20 @@ test("the hosted and canary pr-unblock callers audit clean on enrolled targets a
   );
 });
 
-test("telemetry-schedule, red-main-recovery, and silent-revert-canary callers audit clean across all enrolled public, canary, and private targets", async () => {
+test("telemetry-schedule and red-main-recovery callers audit clean across all enrolled public, canary, and private targets", async () => {
   for (const [componentName, filename, visibility, expectedCount] of [
     ["telemetry-schedule-caller", "on-telemetry-schedule.yml", "public", 5],
     ["telemetry-schedule-canary-caller", "on-telemetry-schedule.yml", "public", 2],
-    ["telemetry-schedule-fleet-caller", "on-telemetry-schedule.yml", "private", 6],
+    ["telemetry-schedule-fleet-caller", "on-telemetry-schedule.yml", "private", 8],
     ["red-main-recovery-caller", "on-red-main-recovery.yml", "public", 5],
     ["red-main-recovery-canary-caller", "on-red-main-recovery.yml", "public", 2],
-    ["red-main-recovery-fleet-caller", "on-red-main-recovery.yml", "private", 6],
-    ["silent-revert-canary-caller", "post-merge-detect-silent-revert.yml", "public", 5],
-    ["silent-revert-canary-main-caller", "post-merge-detect-silent-revert.yml", "public", 1],
-    ["silent-revert-canary-fleet-caller", "post-merge-detect-silent-revert.yml", "private", 6],
+    ["red-main-recovery-fleet-caller", "on-red-main-recovery.yml", "private", 8],
   ]) {
     const { component, source, body, manifest } = await syncedWorkflowCaller(componentName);
     const managedTargets = Object.entries(manifest.targets)
       .filter(([, definition]) => (definition.managed ?? []).includes(component))
       .map(([target]) => target);
     assert.equal(managedTargets.length, expectedCount, componentName);
-    assert.ok(!managedTargets.includes("melodic-software/control-hub"), componentName);
-    assert.ok(!managedTargets.includes("melodic-software/knowledge-corpus"), componentName);
     for (const target of managedTargets) {
       assert.equal(
         isPublicTarget(target),
@@ -793,5 +729,32 @@ test("telemetry-schedule, red-main-recovery, and silent-revert-canary callers au
       findings.some(({ rule }) => rule === expectedRule),
       `${source} must fail closed with ${expectedRule} on ${oppositeVisibility} repos`,
     );
+  }
+});
+
+test("every private target carries the shared AI automation callers", async () => {
+  const manifest = parse(
+    await readFile(new URL("../../distribution/sync-manifest.yml", import.meta.url), "utf8"),
+  );
+  const automations = [
+    ["pr-review-fleet-caller", "pr-review-fleet-version-bump-caller"],
+    ["red-main-recovery-fleet-caller"],
+    ["telemetry-schedule-fleet-caller"],
+  ];
+  const privateTargets = Object.entries(manifest.targets).filter(
+    ([target]) => !isPublicTarget(target),
+  );
+  assert.ok(privateTargets.length > 0, "expected at least one private target");
+  for (const [target, definition] of privateTargets) {
+    const referenced = [
+      ...(definition.managed ?? []),
+      ...Object.keys(definition["locally-owned"] ?? {}),
+    ];
+    for (const alternatives of automations) {
+      assert.ok(
+        alternatives.some((component) => referenced.includes(component)),
+        `${target} must manage or own one of ${alternatives.join(", ")}`,
+      );
+    }
   }
 });

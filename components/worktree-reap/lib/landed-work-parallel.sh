@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2034,SC2154,SC2329 # sourced by landed-work.sh which owns target arrays, WORKDIR, and helpers
+# shellcheck disable=SC2034,SC2154 # sourced by landed-work.sh which owns target arrays, WORKDIR, and helpers
 
 write_kv() {
   local out="$1"
@@ -9,6 +9,11 @@ write_kv() {
     printf '%s=%q\n' "$1" "$2" >>"$out"
     shift 2
   done
+}
+
+load_kv() {
+  # shellcheck source=/dev/null # write_kv writes this file during the run
+  [[ -s "$1" ]] && source "$1" 2>/dev/null
 }
 
 run_bounded_jobs() {

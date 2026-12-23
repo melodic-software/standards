@@ -47,6 +47,11 @@
       "repo": "melodic-software/knowledge-corpus",
       "globs": ["courses/**", "sources/**"],
       "reason": "Captured transcripts, pages and course material are stored as fetched and never edited."
+    },
+    {
+      "repo": "kyle-sexton/tauracle",
+      "globs": ["data/overrides/*.json"],
+      "reason": "Machine-written every night; JSON cannot carry a generated-file header."
     }
   ]
 }

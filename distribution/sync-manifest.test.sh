@@ -573,14 +573,21 @@ assert_eq 'source Dependabot covers the runner-policy dependency root exactly on
       "$root/.github/dependabot.yml"
   )"
 
-assert_eq 'psscriptanalyzer materializes its settings and isolated staged runner' '3' \
-  "$(yq -r '.components.psscriptanalyzer.files | length' "$actual_manifest")"
-for mapping in \
-  'PSScriptAnalyzerSettings.psd1=PSScriptAnalyzerSettings.psd1' \
-  'components/psscriptanalyzer/psscriptanalyzer-staged.ps1=.lefthook/psscriptanalyzer-staged.ps1' \
-  'components/psscriptanalyzer/psscriptanalyzer-target.ps1=.lefthook/psscriptanalyzer-target.ps1'; do
-  assert_eq "psscriptanalyzer mapping is exact: ${mapping%%=*}" "${mapping#*=}" \
-    "$(SOURCE_PATH="${mapping%%=*}" yq -r '.components.psscriptanalyzer.files[strenv(SOURCE_PATH)]' "$actual_manifest")"
+assert_eq 'psscriptanalyzer materializes only its settings' \
+  '{"PSScriptAnalyzerSettings.psd1":"PSScriptAnalyzerSettings.psd1"}' \
+  "$(yq -o=json -I=0 '.components.psscriptanalyzer.files' "$actual_manifest")"
+assert_eq 'psscriptanalyzer-staged materializes the isolated staged runner' \
+  '{"components/psscriptanalyzer/psscriptanalyzer-staged.ps1":".lefthook/psscriptanalyzer-staged.ps1","components/psscriptanalyzer/psscriptanalyzer-target.ps1":".lefthook/psscriptanalyzer-target.ps1"}' \
+  "$(yq -o=json -I=0 '.components.psscriptanalyzer-staged.files' "$actual_manifest")"
+assert_eq 'the staged runner goes only to repositories whose check command calls it' \
+  '["melodic-software/claude-code-proxy","melodic-software/dotfiles","melodic-software/provisioning"]' \
+  "$(managing_targets psscriptanalyzer-staged)"
+assert_eq 'the TypeScript base goes only to a repository that extends it' \
+  '["melodic-software/games"]' "$(managing_targets tsconfig)"
+
+for target in azure-iac claude-code-account-rotation github-iac; do
+  assert_eq "the sync deletes the unread NuGet config in $target" 'eng/dotnet-analysis/nuget.config' \
+    "$("$engine" retired-paths --source-root "$root" --target "melodic-software/$target")"
 done
 
 assert_eq 'Ruff materializes at its root-canonical discovery path' \
@@ -607,7 +614,9 @@ assert_eq 'Go analysis covers exactly the ci-runner and dotfiles targets' \
 
 for component in agent-orientation engineering-standards filing-guide review-instructions \
   actionlint editorconfig-checker gitleaks lefthook-base lefthook-powershell lefthook-python \
-  lefthook-shellcheck markdownlint shellcheck typos pyright dependabot-policy pr-body-contract-rule; do
+  lefthook-shellcheck markdownlint shellcheck typos pyright dependabot-policy pr-body-contract-rule \
+  pr-check-contract-canary-caller pr-review-canary-caller silent-revert-canary-caller \
+  silent-revert-canary-fleet-caller silent-revert-canary-main-caller work-implement-caller; do
   assert_eq "no component named $component exists (retired)" '0' \
     "$(COMPONENT="$component" yq -r '[.components | keys[] | select(. == strenv(COMPONENT))] | length' \
       "$actual_manifest")"

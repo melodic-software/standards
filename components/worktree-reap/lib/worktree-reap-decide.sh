@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2034,SC2154 # sourced by worktree-reap.sh and worktree-cleanup.sh which own FACT, DECISION, and guard state
+# shellcheck disable=SC2034,SC2154 # sourced by worktree-reap.sh which owns FACT, DECISION, and guard state
 _wt_decide_gh_sh="${BASH_SOURCE[0]%/*}/gh.sh"
 if [[ -f "$_wt_decide_gh_sh" ]] && ! declare -F gh >/dev/null 2>&1; then
   # shellcheck source=gh.sh

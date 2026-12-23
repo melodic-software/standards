@@ -229,6 +229,14 @@ test("every tool and field in version-bump policy.yaml resolves cleanly against 
   }
 });
 
+test("a golangci-lint bump edits _pr-language-checks.yml, which selects the Go contract lane", () => {
+  const policy = parseYaml(
+    fs.readFileSync(path.resolve(import.meta.dirname, "../../version-bump/policy.yaml"), "utf8"),
+  ) as { tools: { "golangci-lint": { fields: Array<{ file?: string }> } } };
+  const bumpedFiles = policy.tools["golangci-lint"].fields.map((field) => field.file);
+  assert.ok(bumpedFiles.includes(".github/workflows/_pr-language-checks.yml"));
+});
+
 test("runCommandsParallel preserves order and reports passing and failing tasks cleanly", async () => {
   const results = await runCommandsParallel(
     [
