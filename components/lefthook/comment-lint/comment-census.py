@@ -251,7 +251,7 @@ def _corrected(base: type) -> type:
     if issubclass(base, JavascriptLexer):
         return _regex_after_arrow(base)
     if issubclass(base, CSharpLexer):
-        return _bracket_at_line_start_is_punctuation(base)
+        return _collections_and_raw_strings(base)
     return base
 
 
@@ -263,13 +263,14 @@ def _regex_after_arrow(base: type) -> type:
     return type(base.__name__, (base,), {"tokens": {"root": [after_arrow, inherit]}})
 
 
-def _bracket_at_line_start_is_punctuation(base) -> type:
+def _collections_and_raw_strings(base) -> type:
     from pygments.lexer import bygroups
-    from pygments.token import Punctuation, Whitespace
+    from pygments.token import Punctuation, String, Whitespace
 
+    raw_string = (r'\$*("{3,})[\s\S]*?\1', String)
     bracket = (r"^(\s*)(\[)", bygroups(Whitespace, Punctuation))
     levels = {
-        level: {**states, "root": [bracket, *states["root"]]}
+        level: {**states, "root": [raw_string, bracket, *states["root"]]}
         for level, states in base.tokens.items()
     }
     return type(base.__name__, (base,), {"tokens": levels})

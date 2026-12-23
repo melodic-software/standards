@@ -55,6 +55,16 @@ class CommentInsideCSharpBrackets(unittest.TestCase):
             with self.subTest(attribute=attribute):
                 self.assertEqual(flagged("a.cs", attribute + "\nvoid F() {}\n"), [])
 
+    def test_slashes_in_a_raw_string_are_no_comment(self):
+        for literal in (
+            '"""\n    // raw text\n    """',
+            '$$"""\n    // {{x}} text\n    """',
+            '""""\n    // a """ quote\n    """"',
+        ):
+            with self.subTest(literal=literal):
+                text = f"var a = {literal};\nvar b = 1; // a note\n"
+                self.assertEqual(flagged("a.cs", text), [4])
+
 
 class CommentAboveADirective(unittest.TestCase):
     def test_reason_above_a_directive_that_suppresses_a_finding_passes(self):
