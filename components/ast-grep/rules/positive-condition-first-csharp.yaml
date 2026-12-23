@@ -5,11 +5,15 @@ message: >-
   The condition is negated and has an else branch. Remove the negation and swap the branches.
   Not a fix: a double negation, or an `ast-grep-ignore` comment.
 utils:
+  pattern-holding-second-part:
+    has: { stopBy: end, kind: binary_expression, has: { field: operator, regex: '^(&&|\|\|)$' } }
   negated:
     any:
       - all: [{ kind: prefix_unary_expression }, { regex: '^!' }, { not: { regex: '^!!' } }]
       - all: [{ kind: binary_expression }, { has: { field: operator, regex: '^!=$' } }]
-      - all: [{ kind: is_pattern_expression }, { has: { field: pattern, kind: negated_pattern } }]
+      - kind: is_pattern_expression
+        not: { matches: pattern-holding-second-part }
+        has: { field: pattern, kind: negated_pattern }
 rule:
   any:
     - kind: if_statement
