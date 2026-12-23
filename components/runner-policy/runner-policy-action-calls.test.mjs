@@ -75,6 +75,25 @@ test("an output read with an index is named like one read with a dot", async () 
   }
 });
 
+test("only text that GitHub evaluates counts as an output read", async () => {
+  const problems = async (line) =>
+    (await findingsFor({ "ci.yml": workflow(`${step()}- ${line}\n`) })).map((row) => row[3]);
+  for (const line of [
+    "run: echo 'steps.greet.outputs.size'",
+    "run: echo ${{ github.sha }} steps.greet.outputs.size ${{ github.ref }}",
+  ]) {
+    assert.deepEqual(await problems(line), [], line);
+  }
+  for (const line of [
+    "if: steps.greet.outputs.size\n  run: x",
+    "run: echo ${{ format('{0}}}', steps.greet.outputs.size) }}",
+    "run: |\n    echo ${{\n    steps.greet.outputs.size }}",
+    "run: x\n  env:\n    A: ${{ steps.greet.outputs.size }}",
+  ]) {
+    assert.deepEqual(await problems(line), [`${GREET}: allowedOutputs lacks 'size'`], line);
+  }
+});
+
 test("a call inside a parallel block is read, and every problem of a job is in its one finding", async () => {
   const steps = `- parallel:\n${indent(step({ input: "age" }), 4)}${step({ uses: `${GREET}-new@main` }).replaceAll("greet\n", "other\n")}`;
   assert.deepEqual(

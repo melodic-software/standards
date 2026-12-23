@@ -12,6 +12,17 @@ function flatSteps(steps) {
 
 const listed = (names) => names.map((name) => `'${name}'`).join(", ");
 
+const EXPRESSION_WITH_QUOTED_BRACES = /\$\{\{(?:[^'}]|'[^']*'|\}(?!\}))*\}\}/gu;
+
+function evaluatedText(value, key) {
+  if (typeof value === "string") {
+    return key === "if" ? [value] : (value.match(EXPRESSION_WITH_QUOTED_BRACES) ?? []);
+  }
+  return value !== null && typeof value === "object"
+    ? Object.entries(value).flatMap(([name, item]) => evaluatedText(item, name))
+    : [];
+}
+
 function outputsRead(scope, id) {
   if (typeof id !== "string") {
     return [];
@@ -21,7 +32,11 @@ function outputsRead(scope, id) {
     `\\bsteps(?:\\.${name}|\\['${name}'\\])(?:\\.outputs|\\['outputs'\\])(?:\\.|\\[')([\\w-]+)`,
     "giu",
   );
-  return [...new Set([...JSON.stringify(scope).matchAll(read)].map(([, output]) => output))];
+  return [
+    ...new Set(
+      evaluatedText(scope).flatMap((text) => [...text.matchAll(read)].map(([, output]) => output)),
+    ),
+  ];
 }
 
 function actionCallError(scope, step, contracts) {
