@@ -39,9 +39,8 @@ components:
   issue-body-contract-bugs:
     files:
       components/issue-body-contract/contract.json: plugins/bugs/reference/issue-body-contract.json
-  issue-body-contract-plugins:
-    files:
-      components/issue-body-contract/contract.json: docs/contracts/issue-body/contract.json
+    previous-destinations:
+      - docs/contracts/issue-body/contract.json
   issue-body-contract-work-items:
     files:
       components/issue-body-contract/contract.json: plugins/work-items/reference/issue-body-contract.json
@@ -305,7 +304,6 @@ targets:
       - codeql-scan
       - comment-policy
       - issue-body-contract-bugs
-      - issue-body-contract-plugins
       - issue-body-contract-work-items
       - lychee-online-claude-code-plugins
       - node-runtime

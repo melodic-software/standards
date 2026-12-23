@@ -135,7 +135,6 @@
       ".github/workflows/on-telemetry-schedule.yml",
       ".github/workflows/pr-check-contract.yml",
       ".node-version",
-      "docs/contracts/issue-body/contract.json",
       "docs/conventions/comment-policy.org.yaml",
       "plugins/bugs/reference/issue-body-contract.json",
       "plugins/guardrails/lib/path-detection/machine-path-patterns.sh",
