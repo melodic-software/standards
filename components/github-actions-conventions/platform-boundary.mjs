@@ -32,6 +32,7 @@ const IGNORED_SEGMENTS = new Set([
   ".engineering-guidance",
   ".playwright-cli",
 ]);
+const LINKED_WORKTREES = ".claude/worktrees";
 
 async function collectYamlFiles(root, relativeDir, results) {
   let entries;
@@ -44,10 +45,10 @@ async function collectYamlFiles(root, relativeDir, results) {
     throw error;
   }
   for (const entry of entries) {
-    if (IGNORED_SEGMENTS.has(entry.name)) {
+    const nextRel = relativeDir === "" ? entry.name : `${relativeDir}/${entry.name}`;
+    if (IGNORED_SEGMENTS.has(entry.name) || nextRel === LINKED_WORKTREES) {
       continue;
     }
-    const nextRel = relativeDir === "" ? entry.name : `${relativeDir}/${entry.name}`;
     if (entry.isDirectory()) {
       await collectYamlFiles(root, nextRel, results);
     } else if (entry.isFile() && YAML_EXTENSION.test(entry.name)) {

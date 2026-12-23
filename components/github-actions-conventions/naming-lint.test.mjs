@@ -506,6 +506,7 @@ test("a missing vocabulary schema exits 2, not 1", async () => {
   for (const name of [
     "naming-lint.mjs",
     "ci-status-needs.mjs",
+    "origin-repository.mjs",
     "platform-boundary.mjs",
     "vocabulary-validation.mjs",
     "workflow-guardrails.mjs",
@@ -968,6 +969,7 @@ test("claude-code-plugins bespoke stage-free workflows pass only in claude-code-
   ]);
 });
 
+await import("./local-clone-cases.mjs");
 await import("./partition-naming-cases.mjs");
 await import("./wave-0a-cases.mjs");
 await import("./workflow-guardrails-cases.mjs");

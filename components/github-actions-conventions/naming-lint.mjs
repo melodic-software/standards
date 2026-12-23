@@ -9,6 +9,7 @@ import { parseArgs } from "node:util";
 import { isMap, isScalar, isSeq, LineCounter, parseDocument } from "yaml";
 
 import { checkCiStatusNeeds } from "./ci-status-needs.mjs";
+import { originRepository } from "./origin-repository.mjs";
 import { crossRepoPrivateWorkflowTarget, platformBoundaryFindings } from "./platform-boundary.mjs";
 import {
   ConfigurationError,
@@ -900,7 +901,8 @@ async function main() {
   try {
     const options = parseArguments(process.argv.slice(2));
     const vocabulary = await loadVocabulary(options.vocabulary);
-    const findings = await lintRepository({ ...options, vocabulary });
+    const repository = options.repository || originRepository(options.root);
+    const findings = await lintRepository({ ...options, repository, vocabulary });
     const errors = findings.filter((item) => item.level === "error").length;
     if (options.format === "json") {
       process.stdout.write(
