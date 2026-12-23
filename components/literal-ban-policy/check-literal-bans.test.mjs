@@ -8,8 +8,8 @@ import { DEFAULT_POLICY_PATH, scanRepository, validatePolicy } from "./check-lit
 
 const POLICY = validatePolicy(JSON.parse(await readFile(DEFAULT_POLICY_PATH, "utf8")));
 
-test("canonical literal-ban policy declares all 12 rules with valid regexes", () => {
-  assert.equal(POLICY.rules.length, 12);
+test("canonical literal-ban policy declares all 14 rules with valid regexes", () => {
+  assert.equal(POLICY.rules.length, 14);
   for (const rule of POLICY.rules) {
     assert.ok(rule.fixGuidance.length > 0);
     assert.ok(rule.sourceStandard.length > 0);
@@ -27,13 +27,16 @@ async function scanFixture(t, files, policy = POLICY) {
   return (await scanRepository({ root, policy, useGit: false })).findings;
 }
 
-test("all 12 literal-ban rules trigger on matching violations with root-cause guidance", async (t) => {
+test("all 14 literal-ban rules trigger on matching violations with root-cause guidance", async (t) => {
   const findings = await scanFixture(t, {
     ".github/workflows/bad.yml": `name: Bad
 on: pull_request
 jobs:
   check:
     runs-on: ubuntu-latest
+    env:
+      VENDOR_FLAG: \${{ vars.CLAUDE_LANES_ENABLED }}
+      SEAL_KEY: \${{ vars.SCAN_SEAL_PUBLIC_KEY }}
     steps:
       - uses: actions/cache@v4
       - run: |
@@ -184,5 +187,71 @@ Opus 9 beats [this page](https://example.com/opus-9).
   assert.deepEqual(
     findings.map((item) => `${item.file}:${item.line}:${item.rule}`),
     [1, 2, 3, 7, 8, 9, 10].map((line) => `docs/page.md:${line}:model-version`),
+  );
+});
+
+test("org-var-vendor-leak catches vendor-prefixed vars across workflows and IaC while permitting canonical provider circuit breakers and CLAUDE_EVALS_DISABLED baseline", async (t) => {
+  const findings = await scanFixture(t, {
+    ".github/workflows/vendor-vars.yml": `name: Vendor Vars
+on: workflow_dispatch
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    env:
+      OK_ANTHROPIC: \${{ vars.ANTHROPIC_PROVIDER_DISABLED }}
+      OK_OPENAI: \${{ vars.OPENAI_PROVIDER_DISABLED }}
+      OK_GOOGLE: \${{ vars.GOOGLE_PROVIDER_DISABLED }}
+      OK_BASELINE: \${{ vars.CLAUDE_EVALS_DISABLED }}
+      OK_NEUTRAL: \${{ vars.AUTOMATION_LANES_ENABLED }}
+      BAD_CLAUDE: \${{ vars.CLAUDE_API_KEYS_DISABLED }}
+      BAD_ANTHROPIC: \${{ vars.ANTHROPIC_MODEL_DEFAULT }}
+      BAD_OPENAI: \${{ vars.OPENAI_API_KEYS_ENABLED }}
+      BAD_GOOGLE: \${{ vars.GOOGLE_MODEL_TIER }}
+      BAD_GEMINI: \${{ vars.GEMINI_RUNNER_ENABLED }}
+      BAD_CODEX: \${{ vars.CODEX_RUNNER_ENABLED }}
+      BAD_CLAUDE_PROVIDER: \${{ vars.CLAUDE_PROVIDER_DISABLED }}
+`,
+    "infra/Routing.cs": `const string expr = "\${{ vars.CODEX_ORG_MODE }}";\n`,
+    "infra/main.bicep": `var bad = 'vars.GEMINI_TIER'\n`,
+    "infra/main.tf": `locals { bad = "vars.OPENAI_CUSTOM_LIMIT" }\n`,
+  });
+
+  const vendorFindings = findings.filter((item) => item.rule === "org-var-vendor-leak");
+  assert.deepEqual(
+    vendorFindings.map((item) => `${item.file}:${item.line}`).sort((a, b) => a.localeCompare(b)),
+    [
+      ".github/workflows/vendor-vars.yml:12",
+      ".github/workflows/vendor-vars.yml:13",
+      ".github/workflows/vendor-vars.yml:14",
+      ".github/workflows/vendor-vars.yml:15",
+      ".github/workflows/vendor-vars.yml:16",
+      ".github/workflows/vendor-vars.yml:17",
+      ".github/workflows/vendor-vars.yml:18",
+      "infra/main.bicep:1",
+      "infra/main.tf:1",
+      "infra/Routing.cs:1",
+    ],
+  );
+});
+
+test("legacy-switch-alias bans SCAN_SEAL_PUBLIC_KEY in workflows, scripts, and IaC while allowing LANE_TRANSCRIPT_PUBLIC_KEY", async (t) => {
+  const findings = await scanFixture(t, {
+    ".github/workflows/scan.yml": `name: Scan
+on: workflow_dispatch
+jobs:
+  scan:
+    runs-on: ubuntu-24.04
+    env:
+      CANONICAL: \${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}
+      LEGACY: \${{ vars.SCAN_SEAL_PUBLIC_KEY }}
+`,
+    "scripts/seal.sh": `#!/usr/bin/env bash\necho "$SCAN_SEAL_PUBLIC_KEY"\n`,
+    "infra/Secrets.cs": `const string key = "SCAN_SEAL_PUBLIC_KEY";\n`,
+  });
+
+  const aliasFindings = findings.filter((item) => item.rule === "legacy-switch-alias");
+  assert.deepEqual(
+    aliasFindings.map((item) => `${item.file}:${item.line}`).sort((a, b) => a.localeCompare(b)),
+    [".github/workflows/scan.yml:8", "infra/Secrets.cs:1", "scripts/seal.sh:2"],
   );
 });

@@ -1,0 +1,161 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://standards.melodic.software/runner-tiers/runner-tiers.schema.json",
+  "title": "CI Budget Failover Runner Tiers Policy",
+  "description": "Declarative single source of truth for deterministic multi-tier CI runner budget failover.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "billingLagNoticeHours",
+    "extrapolationDays",
+    "maxRequeuesPerRunKey",
+    "protectedRoles",
+    "spilloverRoles",
+    "tiers"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "schemaVersion": {
+      "const": 1
+    },
+    "billingLagNoticeHours": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["min", "max"],
+      "properties": {
+        "min": { "type": "number", "minimum": 0 },
+        "max": { "type": "number", "minimum": 0 }
+      }
+    },
+    "extrapolationDays": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 31
+    },
+    "maxRequeuesPerRunKey": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 5
+    },
+    "protectedRoles": {
+      "type": "array",
+      "minItems": 2,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": ["RUNNER_ROLE_HOSTED_LIGHT", "RUNNER_ROLE_HOSTED_BUILD"]
+      }
+    },
+    "spilloverRoles": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": ["RUNNER_ROLE_LIGHT", "RUNNER_ROLE_BUILD", "RUNNER_ROLE_AGENT"]
+      }
+    },
+    "tiers": {
+      "type": "array",
+      "minItems": 2,
+      "items": {
+        "oneOf": [
+          { "$ref": "#/$defs/primaryBudgetTier" },
+          { "$ref": "#/$defs/freeMinutesTier" },
+          { "$ref": "#/$defs/paidMeteredTier" },
+          { "$ref": "#/$defs/pauseTier" }
+        ]
+      }
+    }
+  },
+  "$defs": {
+    "roleTargets": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["RUNNER_ROLE_LIGHT", "RUNNER_ROLE_BUILD", "RUNNER_ROLE_AGENT"],
+      "properties": {
+        "RUNNER_ROLE_LIGHT": { "type": "string", "minLength": 1 },
+        "RUNNER_ROLE_BUILD": { "type": "string", "minLength": 1 },
+        "RUNNER_ROLE_AGENT": { "type": "string", "minLength": 1 }
+      }
+    },
+    "tierId": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+    },
+    "primaryBudgetTier": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "displayName",
+        "kind",
+        "monthlyBudgetUsd",
+        "tripPercent",
+        "hardAlertPercent",
+        "protectedReservePercent",
+        "roleTargets"
+      ],
+      "properties": {
+        "id": { "$ref": "#/$defs/tierId" },
+        "displayName": { "type": "string", "minLength": 1 },
+        "kind": { "const": "primary-budget" },
+        "monthlyBudgetUsd": { "type": "number", "exclusiveMinimum": 0 },
+        "tripPercent": { "type": "number", "exclusiveMinimum": 0, "maximum": 100 },
+        "hardAlertPercent": { "type": "number", "exclusiveMinimum": 0, "maximum": 100 },
+        "protectedReservePercent": { "type": "number", "minimum": 0, "maximum": 100 },
+        "roleTargets": { "$ref": "#/$defs/roleTargets" }
+      }
+    },
+    "freeMinutesTier": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "displayName", "kind", "freeMinutesCap", "tripMinutes", "roleTargets"],
+      "properties": {
+        "id": { "$ref": "#/$defs/tierId" },
+        "displayName": { "type": "string", "minLength": 1 },
+        "kind": { "const": "free-minutes" },
+        "freeMinutesCap": { "type": "number", "exclusiveMinimum": 0 },
+        "tripMinutes": { "type": "number", "exclusiveMinimum": 0 },
+        "roleTargets": { "$ref": "#/$defs/roleTargets" }
+      }
+    },
+    "paidMeteredTier": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "displayName",
+        "kind",
+        "ratePerMinuteUsd",
+        "softAlertUsd",
+        "hardStopUsd",
+        "roleTargets"
+      ],
+      "properties": {
+        "id": { "$ref": "#/$defs/tierId" },
+        "displayName": { "type": "string", "minLength": 1 },
+        "kind": { "const": "paid-metered" },
+        "ratePerMinuteUsd": { "type": "number", "exclusiveMinimum": 0 },
+        "softAlertUsd": { "type": "number", "exclusiveMinimum": 0 },
+        "hardStopUsd": { "type": "number", "exclusiveMinimum": 0 },
+        "roleTargets": { "$ref": "#/$defs/roleTargets" }
+      }
+    },
+    "pauseTier": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "displayName", "kind", "roleTargets"],
+      "properties": {
+        "id": { "$ref": "#/$defs/tierId" },
+        "displayName": { "type": "string", "minLength": 1 },
+        "kind": { "const": "pause" },
+        "roleTargets": { "$ref": "#/$defs/roleTargets" }
+      }
+    }
+  }
+}
