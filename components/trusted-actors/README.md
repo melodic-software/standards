@@ -13,8 +13,7 @@ token broker). The sync delivers it only to a test fixture in
 `claude-code-plugins`, which no lane reads. The lanes never read a repository's
 own copy, so no repository can add an account to the list for its own lanes. A
 copy under `.github/standards/trusted-actors/` that an earlier sync left in a
-repository is no longer updated. How the lanes use the list is in the
-[pr-pipeline convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/pr-pipeline/README.md).
+repository is no longer updated.
 
 ## Changing the list
 
@@ -35,9 +34,10 @@ is a `User` account listed as `bot`), and `human` for a person. A lane that gran
 extra power to listed humans, such as `pr-run-plugin-evals`, so excludes agent
 identities.
 
-`github-actions[bot]` is absent on purpose: a canary test posts as that account
-to prove untrusted text is dropped. Keep it off the list.
+Keep `github-actions[bot]` off the list: every workflow can post as that account,
+also one that copies an outsider's text.
 
 `chatgpt-codex-connector[bot]` (id 199175422) is absent because a stranger might
 make it post text they chose. The unblock lane works its review threads only when
-an organization member or one of our own bots asked for the review.
+an organization member, a person on the list or one of our own bots asked for the
+review.
