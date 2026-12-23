@@ -45,13 +45,12 @@ ${cacheMode}    uses: ${uses}
 `;
 }
 
-function audit(t, { caller, destination = "on-red-main-recovery.yml" }) {
+function audit(t, { caller, destination = "on-red-main-recovery.yml", ciWorkflowsUrl }) {
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "distributed-workflows-test-"));
   t.after(() => fs.rmSync(scratch, { recursive: true, force: true }));
   const ciWorkflows = path.join(scratch, "ci-workflows");
   writeFile(ciWorkflows, ".github/workflows/recover.yml", "on: workflow_call\n");
   git(ciWorkflows, "init", "--quiet", "--initial-branch=main");
-  git(ciWorkflows, "remote", "add", "origin", ciWorkflows);
   git(ciWorkflows, "add", ".");
   git(
     ciWorkflows,
@@ -81,7 +80,7 @@ targets:
     locally-owned: [recovery]
 `,
   );
-  return auditDistributedWorkflows({ root, ciWorkflowsDirectory: ciWorkflows });
+  return auditDistributedWorkflows({ root, ciWorkflowsUrl: ciWorkflowsUrl ?? ciWorkflows });
 }
 
 test("a caller is audited under the name that a repository receives", OPTIONS, (t) => {
@@ -105,6 +104,27 @@ test("a workflow_run caller that the shared zizmor config does not name fails", 
   const { findings } = audit(t, { caller: renderCaller(), destination: "on-new-event.yml" });
   assert.equal(findings.length, 1);
   assert.match(findings[0], /dangerous-triggers/u);
+  assert.match(findings[0], /add its delivered file name to \.github\/zizmor\.yaml/u);
+});
+
+test("an inline ignore fails, with or without a reason", OPTIONS, (t) => {
+  for (const reason of ["", " runs no outside code"]) {
+    const caller = renderCaller().replace(
+      "on:\n",
+      `on: # zizmor: ignore[dangerous-triggers]${reason}\n`,
+    );
+    const { findings } = audit(t, { caller, destination: "on-new-event.yml" });
+    assert.equal(findings.length, 1);
+    assert.match(findings[0], /caller-fleet\.yml:2: an inline zizmor ignore/u);
+  }
+});
+
+test("a repository that cannot be read stops the audit with git's own error", OPTIONS, (t) => {
+  const ciWorkflowsUrl = path.join(os.tmpdir(), "no-such-repository.git");
+  assert.throws(
+    () => audit(t, { caller: renderCaller(), ciWorkflowsUrl }),
+    /could not read main from .*no workflow reference was checked.*git says: .*no-such-repository/su,
+  );
 });
 
 test("a caller that names a missing ref, workflow or action fails", OPTIONS, (t) => {
@@ -118,7 +138,14 @@ test("a caller that names a missing ref, workflow or action fails", OPTIONS, (t)
     assert.match(findings[0], problem);
   }
 
-  const step = `name: Recover
+  const action = "melodic-software/ci-workflows/.github/actions/gone@main";
+  const steps = {
+    alone: `      - name: Recover\n        uses: ${action}\n`,
+    parallel: `      - parallel:\n          - name: Recover\n            uses: ${action}\n`,
+  };
+  for (const step of Object.values(steps)) {
+    const { findings } = audit(t, {
+      caller: `name: Recover
 on: push
 permissions: {}
 jobs:
@@ -127,10 +154,9 @@ jobs:
     runs-on: ubuntu-slim
     timeout-minutes: 5
     steps:
-      - name: Recover
-        uses: melodic-software/ci-workflows/.github/actions/gone@main
-`;
-  const { findings } = audit(t, { caller: step });
-  assert.equal(findings.length, 1);
-  assert.match(findings[0], /\.github\/actions\/gone does not exist at main/u);
+${step}`,
+    });
+    assert.equal(findings.length, 1);
+    assert.match(findings[0], /\.github\/actions\/gone does not exist at main/u);
+  }
 });

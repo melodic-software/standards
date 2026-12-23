@@ -83,7 +83,7 @@ Per [component lifecycle](../../docs/component-lifecycle.md#admission-evidence):
   covered by `components/runner-policy/policy.json`'s reviewed
   `approvedReusableWorkflowContracts` entry for
   `melodic-software/ci-workflows/.github/workflows/pr-automerge-dependabot.yml`
-  and audited by zizmor in `pr-audit-workflows`.
+  and audited by zizmor through `npm run lint:distributed-workflows`.
 - **Update path**: the reusable floats on `@main` per org policy; caller-shape
   changes land in one PR here and fan out via `standards-sync`.
 - **Verification**: `dependabot-automerge.test.sh` checks parsed YAML shape,
