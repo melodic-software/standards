@@ -415,6 +415,13 @@ test("the sync workflow runs once a night and hands every event but a manual sta
   );
 });
 
+test("every sync that writes waits in one queue, whatever its targets", () => {
+  const { concurrency } = readRepoYaml(".github/workflows/maintenance-sync-standards.yml");
+
+  assert.doesNotMatch(concurrency.group, /targets/u);
+  assert.equal(concurrency.queue, "max");
+});
+
 test("the sync workflow triggers on every file the manifest distributes", () => {
   const { components } = readRepoYaml("distribution/sync-manifest.yml");
   const { paths } = readRepoYaml(".github/workflows/maintenance-sync-standards.yml").on.push;

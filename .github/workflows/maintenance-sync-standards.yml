@@ -41,7 +41,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ inputs.dry-run && 'dry-run' || 'apply' }}-${{ inputs.targets || 'all' }}
+  group: ${{ github.workflow }}-${{ inputs.dry-run && 'dry-run' || 'apply' }}
   cancel-in-progress: false
   queue: max
 
