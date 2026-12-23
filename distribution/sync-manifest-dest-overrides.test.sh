@@ -168,12 +168,6 @@ prod_plugins="$("$engine" dest-paths --source-root "$root" --target melodic-soft
 assert_contains 'claude-code-plugins resolves path-detection override' "$prod_plugins" \
   'plugins/guardrails/lib/path-detection/machine-path-patterns.sh'
 
-prod_medley="$("$engine" dest-paths --source-root "$root" --target melodic-software/medley 2>&1)"
-assert_contains 'medley resolves default comment-hygiene path' "$prod_medley" \
-  'tools/shared/comment-hygiene/comment-hygiene-patterns.sh'
-assert_contains 'medley resolves default path-detection path' "$prod_medley" \
-  'tools/shared/path-detection/machine-path-patterns.sh'
-
 bad="${manifest/'    dest-overrides:'$'\n''      base:'$'\n''        policy.txt: dot_policy'$'\n''        scripts/check.sh: dot_local/bin/executable_check.sh'/'    dest-overrides: {}'}"
 invalid_case 'empty dest-overrides mapping' "$bad" \
   "target 'alpha/one' dest-overrides must be a non-empty mapping"

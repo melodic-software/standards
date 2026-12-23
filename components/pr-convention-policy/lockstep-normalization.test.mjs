@@ -278,15 +278,21 @@ test("a composite pin without the non-closing or negation rules is drift at that
   );
   const errors = checkPinnedComposite(
     POLICY,
-    "medley",
+    "provisioning",
     "f".repeat(40),
     stale,
     GOOD_COMPOSITE_ACTION,
   );
   assert.equal(errors.length, 3, errors.join("; "));
-  assert.match(errors[0], /^caller medley pin fffffff: non-closing markers missing relates to/);
-  assert.match(errors[1], /^caller medley pin fffffff: negated-closer rule .*missing deliberately/);
-  assert.match(errors[2], /^caller medley pin fffffff \(behavior\): /);
+  assert.match(
+    errors[0],
+    /^caller provisioning pin fffffff: non-closing markers missing relates to/,
+  );
+  assert.match(
+    errors[1],
+    /^caller provisioning pin fffffff: negated-closer rule .*missing deliberately/,
+  );
+  assert.match(errors[2], /^caller provisioning pin fffffff \(behavior\): /);
 });
 
 test("code the behavioral layer cannot run is drift, never a pass", () => {

@@ -212,7 +212,7 @@ test("a recorded workflow-name exception applies only in its repository", async 
     },
   });
   assert.deepEqual(await lintExempting(root), []);
-  const elsewhere = await lintExempting(root, "melodic-software/medley");
+  const elsewhere = await lintExempting(root, "melodic-software/provisioning");
   assert.deepEqual(summary(elsewhere), [
     "error workflow-name .github/workflows/release-deploy-oidc-negative-test.yml",
   ]);

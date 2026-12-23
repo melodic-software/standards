@@ -21,10 +21,9 @@ path that does not exist.
 pattern bodies and nothing else. Scan drivers own everything around them:
 boundary prefixes, exclusion stages, exemptions, and exit-code mapping. The
 known drivers are the `machine-specific-paths` composite action in
-`ci-workflows`, the `guardrails` plugin's session-time hook lib in
-`claude-code-plugins`, and `medley`'s commit/verification tooling (examples,
-not a fixed list: the manifest's target assignments are the authoritative
-consumer record).
+`ci-workflows` and the `guardrails` plugin's session-time hook lib in
+`claude-code-plugins` (examples, not a fixed list: the manifest's target
+assignments are the authoritative consumer record).
 
 Before this component existed, each of those drivers carried its own
 hand-synced copy of the bodies; the 8.3 short-name widening (`ALICE~1`) had to

@@ -35,7 +35,6 @@ const TARGET_VISIBILITY = new Map([
   ["melodic-software/control-hub", "private"],
   ["melodic-software/dotfiles", "private"],
   ["melodic-software/github-iac", "private"],
-  ["melodic-software/medley", "private"],
   ["melodic-software/provisioning", "private"],
 ]);
 
@@ -388,7 +387,7 @@ test("the generic codeql-scan caller audits clean on every public target, matche
   });
   const privateFindings = await auditRepository({
     root: privateRoot,
-    githubRepository: "melodic-software/medley",
+    githubRepository: "melodic-software/provisioning",
   });
   assert.ok(
     privateFindings.some(({ rule }) => rule === "hosted-exception-required"),
@@ -448,7 +447,7 @@ test("the hosted pr-check-contract callers audit clean on every public target, m
     });
     const privateFindings = await auditRepository({
       root: privateRoot,
-      githubRepository: "melodic-software/medley",
+      githubRepository: "melodic-software/provisioning",
     });
     assert.ok(
       privateFindings.some(({ rule }) => rule === "hosted-exception-required"),
@@ -474,7 +473,7 @@ test("the fleet pr-check-contract caller audits clean on every private target wi
   const managedTargets = Object.entries(manifest.targets)
     .filter(([, definition]) => (definition.managed ?? []).includes(component))
     .map(([target]) => target);
-  assert.equal(managedTargets.length, 8);
+  assert.equal(managedTargets.length, 7);
   const localRoutingGrants = {
     ".github/workflows/pr-check-contract.yml#pr-check-contract": {
       justification: "PR contract check posts status comment on fleet runner.",
@@ -550,7 +549,7 @@ test("the hosted pr-review callers audit clean on every public target and are re
     });
     const privateFindings = await auditRepository({
       root: privateRoot,
-      githubRepository: "melodic-software/medley",
+      githubRepository: "melodic-software/provisioning",
     });
     assert.ok(
       privateFindings.some(({ rule }) => rule === "hosted-exception-required"),
@@ -576,7 +575,7 @@ test("the hosted pr-review callers audit clean on every public target and are re
 
 test("the fleet pr-review callers audit clean on every private target, with no exception and are rejected on public repos", async () => {
   for (const [componentName, expectedCount] of [
-    ["pr-review-fleet-caller", 4],
+    ["pr-review-fleet-caller", 3],
     ["pr-review-fleet-version-bump-caller", 2],
   ]) {
     const { component, source, body, manifest } = await syncedWorkflowCaller(componentName);
@@ -667,7 +666,7 @@ test("the opt-in work-implement caller audits clean on public targets, matches s
   });
   const privateFindings = await auditRepository({
     root: privateHostedRoot,
-    githubRepository: "melodic-software/medley",
+    githubRepository: "melodic-software/provisioning",
   });
   assert.ok(
     privateFindings.some(({ rule }) => rule === "hosted-exception-required"),
@@ -675,7 +674,7 @@ test("the opt-in work-implement caller audits clean on public targets, matches s
   );
 });
 
-test("the hosted, canary, and fleet pr-unblock callers audit clean on enrolled targets and reject wrong visibility", async () => {
+test("the hosted and canary pr-unblock callers audit clean on enrolled targets and are rejected on private repos", async () => {
   for (const [componentName, expectedCount] of [
     ["pr-unblock-caller", 5],
     ["pr-unblock-canary-caller", 1],
@@ -707,7 +706,7 @@ test("the hosted, canary, and fleet pr-unblock callers audit clean on enrolled t
     });
     const privateFindings = await auditRepository({
       root: privateHostedRoot,
-      githubRepository: "melodic-software/medley",
+      githubRepository: "melodic-software/provisioning",
     });
     assert.ok(
       privateFindings.some(({ rule }) => rule === "hosted-exception-required"),
@@ -735,54 +734,19 @@ test("the hosted, canary, and fleet pr-unblock callers audit clean on enrolled t
     [],
     "standards/.github/workflows/on-pull-request-unblock.yml must audit clean on melodic-software/standards",
   );
-
-  const fleet = await syncedWorkflowCaller("pr-unblock-fleet-caller");
-  const fleetTargets = Object.entries(fleet.manifest.targets)
-    .filter(([, definition]) => (definition.managed ?? []).includes(fleet.component))
-    .map(([target]) => target);
-  assert.deepEqual(fleetTargets, ["melodic-software/medley"]);
-  for (const target of fleetTargets) {
-    assert.ok(!isPublicTarget(target), `${fleet.source} is managed for ${target}, which is public`);
-    const root = await consumerCarrying({
-      body: fleet.body,
-      visibility: "private",
-      selfHostedCi: true,
-      filename: "on-pull-request-unblock.yml",
-    });
-    assert.deepEqual(
-      await auditRepository({ root, githubRepository: target }),
-      [],
-      `${fleet.source} is managed for ${target} (private, enrolled) but does not audit clean with zero exceptions`,
-    );
-  }
-  const publicRoot = await consumerCarrying({
-    body: fleet.body,
-    visibility: "public",
-    selfHostedCi: false,
-    filename: "on-pull-request-unblock.yml",
-  });
-  const rules = new Set(
-    (
-      await auditRepository({
-        root: publicRoot,
-        githubRepository: "melodic-software/claude-code-plugins",
-      })
-    ).map(({ rule }) => rule),
-  );
-  assert.ok(rules.has("public-self-hosted-routing"), `${fleet.source} must be private-only`);
 });
 
 test("telemetry-schedule, red-main-recovery, and silent-revert-canary callers audit clean across all enrolled public, canary, and private targets", async () => {
   for (const [componentName, filename, visibility, expectedCount] of [
     ["telemetry-schedule-caller", "on-telemetry-schedule.yml", "public", 5],
     ["telemetry-schedule-canary-caller", "on-telemetry-schedule.yml", "public", 2],
-    ["telemetry-schedule-fleet-caller", "on-telemetry-schedule.yml", "private", 7],
+    ["telemetry-schedule-fleet-caller", "on-telemetry-schedule.yml", "private", 6],
     ["red-main-recovery-caller", "on-red-main-recovery.yml", "public", 5],
     ["red-main-recovery-canary-caller", "on-red-main-recovery.yml", "public", 2],
-    ["red-main-recovery-fleet-caller", "on-red-main-recovery.yml", "private", 7],
+    ["red-main-recovery-fleet-caller", "on-red-main-recovery.yml", "private", 6],
     ["silent-revert-canary-caller", "post-merge-detect-silent-revert.yml", "public", 5],
     ["silent-revert-canary-main-caller", "post-merge-detect-silent-revert.yml", "public", 1],
-    ["silent-revert-canary-fleet-caller", "post-merge-detect-silent-revert.yml", "private", 7],
+    ["silent-revert-canary-fleet-caller", "post-merge-detect-silent-revert.yml", "private", 6],
   ]) {
     const { component, source, body, manifest } = await syncedWorkflowCaller(componentName);
     const managedTargets = Object.entries(manifest.targets)
@@ -820,7 +784,7 @@ test("telemetry-schedule, red-main-recovery, and silent-revert-canary callers au
       root: oppositeRoot,
       githubRepository:
         oppositeVisibility === "private"
-          ? "melodic-software/medley"
+          ? "melodic-software/provisioning"
           : "melodic-software/claude-code-plugins",
     });
     const expectedRule =

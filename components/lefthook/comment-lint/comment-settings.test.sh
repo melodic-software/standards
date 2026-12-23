@@ -270,8 +270,8 @@ check 'a team-only key in code-tidying.local.yaml is named to delete, not to mov
 check 'the lint level a personal file sets is not read' \
   "comment_lint${TAB}report${TAB}$POLICY" "$(lines_for "$repo" comment_lint)"
 
-check '--files names the policy layer files in read order' \
-  $'comment-policy.org.yaml\ncomment-policy.yaml\ncode-tidying.yaml\ncomment-policy.local.yaml\ncode-tidying.local.yaml' "$(bash "$SUT" --files)"
+check '--files names the opt-in file, then the policy layer files, in read order' \
+  $'source-control.yaml\ncomment-policy.org.yaml\ncomment-policy.yaml\ncode-tidying.yaml\ncomment-policy.local.yaml\ncode-tidying.local.yaml' "$(bash "$SUT" --files)"
 bash "$SUT" --files "$repo" >/dev/null 2>&1
 check '--files with a directory is a usage error' '2' "$?"
 
@@ -346,6 +346,69 @@ check '--lint names an org file that does not parse once per list, after the mov
   "$(stderr_for --lint "$repo")"
 check '--lint outside a git working tree prints the unset key lines and no list line' \
   "$(bash "$SUT" "$(mktemp -d "$TMP/plain.XXXXXX")")" "$(bash "$SUT" --lint "$(mktemp -d "$TMP/plain.XXXXXX")")"
+
+SHIPPED=melodic-software/standards:components/comment-policy/comment-policy.org.yaml
+OPT_IN=docs/conventions/source-control.yaml
+for line in 'standards_repository: melodic-software/standards' $'standards_repository: melodic-software/standards\r' \
+  'standards_repository: "Melodic-Software/Standards" # the org' "standards_repository: 'melodic-software/standards'" \
+  'standards_repository : melodic-software/standards' '"standards_repository": melodic-software/standards' \
+  $'\xef\xbb\xbfstandards_repository: melodic-software/standards'; do
+  repo="$(repo_with - -)"
+  printf '%s\nbabysit_loop_tier: worker\n' "$line" >"$repo/$OPT_IN"
+  check "$(printf %q "$line") without an org file reads the shipped baseline, named as the source" \
+    "comment_posture${TAB}necessary${TAB}$SHIPPED"$'\n'"comment_lint${TAB}block${TAB}$SHIPPED" \
+    "$(bash "$SUT" "$repo" | grep -E '^comment_(posture|lint)'"$TAB")"
+done
+synced="$(repo_with - -)"
+cp "$HERE/../../comment-policy/comment-policy.org.yaml" "$synced/$ORG"
+check 'the shipped baseline supplies the allow list a synced copy would' \
+  "$(bash "$SUT" --list comment_lint_allow "$synced")" "$(bash "$SUT" --list comment_lint_allow "$repo")"
+printf 'comment_lint: off\ncomment_lint_exclude:\n  - "own/**"\n' >"$repo/$POLICY"
+check 'a team value looser than the shipped baseline is named and the baseline stands' \
+  "comment-settings: $POLICY sets comment_lint: off, looser than block in $SHIPPED; block stands" "$(stderr_for "$repo")"
+cp "$repo/$POLICY" "$synced/$POLICY"
+check "the team file's lists join the shipped baseline as they join a synced copy" \
+  "$(bash "$SUT" --list comment_lint_exclude "$synced")" "$(bash "$SUT" --list comment_lint_exclude "$repo")"
+printf 'comment_lint: report\n' >"$repo/$ORG"
+check "a repository's own org file wins over the shipped baseline" \
+  "comment_lint${TAB}report${TAB}$ORG" "$(lines_for "$repo" comment_lint)"
+
+for line in 'standards_repository: acme/standards' 'standards_repository: melodic-software/standards-fork' \
+  '# standards_repository: melodic-software/standards' 'other:
+  standards_repository: melodic-software/standards'; do
+  repo="$(repo_with - -)"
+  plain="$(bash "$SUT" --lint "$repo" 2>&1)"
+  printf '%s\n' "$line" >"$repo/$OPT_IN"
+  check "no opt-in, no change: $line" "$plain" "$(bash "$SUT" --lint "$repo" 2>&1)"
+done
+
+engine="$TMP/partial/components/lefthook"
+mkdir -p "$TMP/partial/components"
+cp -R "$HERE/.." "$engine"
+broken="$TMP/partial/components/comment-policy/comment-policy.org.yaml"
+repo="$(repo_with $'comment_lint: report\n' -)"
+printf 'standards_repository: melodic-software/standards\n' >"$repo/$OPT_IN"
+read_broken() {
+  local label="$1" out rc
+  shift
+  out="$(bash "$engine/comment-lint/comment-settings.sh" "$@" 2>&1)"
+  rc=$?
+  check "an opted-in repository exits 3 and names the file: $label" '3|1|1' \
+    "$rc|$(wc -l <<<"$out" | tr -d ' ')|$(grep -cF "$broken" <<<"$out")"
+}
+mkdir -p "${broken%/*}"
+for state in missing unparsable empty 'without a posture' 'with an invalid level'; do
+  case "$state" in
+    unparsable) printf 'comment_lint: block\ncomment_lint: block\n' >"$broken" ;;
+    empty) : >"$broken" ;;
+    'without a posture') printf 'comment_lint: block\n' >"$broken" ;;
+    'with an invalid level') printf 'comment_posture: necessary\ncomment_lint: strict\n' >"$broken" ;;
+    *) ;;
+  esac
+  read_broken "baseline $state, key lines" "$repo"
+  read_broken "baseline $state, --lint" --lint "$repo"
+  read_broken "baseline $state, --list" --list comment_lint_allow "$repo"
+done
 
 bound_repo() {
   local d
