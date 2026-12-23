@@ -6,7 +6,7 @@ source "$root/harness/shell/lib.sh"
 
 command -v lefthook >/dev/null 2>&1 || skip_suite 'lefthook not installed'
 
-work="$(mktemp -d)"
+work="$(mktemp -d)" || exit 2
 trap 'rm -rf "$work"' EXIT
 export GIT_CONFIG_GLOBAL="$work/gitconfig" GIT_CONFIG_NOSYSTEM=1
 

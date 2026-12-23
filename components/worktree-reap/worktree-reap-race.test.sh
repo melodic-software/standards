@@ -53,7 +53,7 @@ if command -v perl >/dev/null 2>&1 && ((EUID != 0)); then
   assert_exit "an unreadable process with no environ still voids the snapshot" 1 "$?"
 fi
 
-IFS=$'\t' read -r repo _ <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r repo _ < <(mkrepo_with_origin) || exit 2
 printf '*.env\n.work/\n' >"$repo/.gitignore"
 printf '*.env\n' >"$repo/.worktreeinclude"
 git -C "$repo" add .gitignore .worktreeinclude

@@ -3,7 +3,7 @@ set -uo pipefail
 root="$(git rev-parse --show-toplevel)"
 # shellcheck source=harness/shell/lib.sh
 source "$root/harness/shell/lib.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 trap 'exit 129' HUP
 trap 'exit 130' INT
@@ -86,7 +86,7 @@ emu_ref="$(printf '%s\n' '// see mona-cat_octo/scratch#12')"
 chp::scan_text "$emu_ref" >/dev/null
 assert_exit 'EMU owner with underscore in owner/repo#N is still flagged' 1 "$?"
 
-awk_dir="$(mktemp -d "$TEST_TMPDIR/awk_dir.XXXXXX")"
+awk_dir="$(mktemp -d "$TEST_TMPDIR/awk_dir.XXXXXX")" || exit 2
 mkdir -p "$awk_dir/bin"
 echo 0 >"$awk_dir/awk"
 real_awk="$(command -p -v awk)"

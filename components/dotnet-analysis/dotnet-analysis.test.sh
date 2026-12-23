@@ -54,7 +54,7 @@ assert_command_fails 'dotnet format: bad fixture needs formatting' \
 dotnet format style "$good" --diagnostics IDE0055 --verify-no-changes >/dev/null 2>&1
 assert_exit 'dotnet format style: good fixture imports are organized' 0 "$?"
 
-work="$(mktemp -d)"
+work="$(mktemp -d)" || exit 2
 trap 'rm -rf "$work"' EXIT
 
 mkdir -p "$work/machine/repository"

@@ -8,7 +8,7 @@ PLUGIN="$(cd "$HERE/.." && pwd)"
 SUT="$HERE/comment-lint-ci.sh"
 TEAM=docs/conventions/comment-policy.yaml
 
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 
 real_py=""

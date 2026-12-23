@@ -11,7 +11,7 @@ if ! command -v gitleaks >/dev/null 2>&1; then
   skip_suite 'gitleaks not installed'
 fi
 
-tmp="$(mktemp -d)"
+tmp="$(mktemp -d)" || exit 2
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/bad" "$tmp/allow" "$tmp/reports" "$tmp/stateless" "$tmp/words"
 

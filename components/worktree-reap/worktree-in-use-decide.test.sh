@@ -138,7 +138,7 @@ cat >"$FACTS_SCRIPTS/lib/worktree-facts.sh" <<EOF
 printf 'call\n' >>"$FACTS_LOG"
 exec bash "$SCRIPT_DIR/lib/worktree-facts.sh" "\$@"
 EOF
-IFS=$'\t' read -r REPO_PIPE _ORIGIN_PIPE <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO_PIPE _ORIGIN_PIPE < <(mkrepo_with_origin) || exit 2
 ROOT_PIPE="$TEST_TMPDIR/root-pipe"
 mkdir -p "$ROOT_PIPE"
 for i in 1 2 3 4 5 6; do
@@ -171,7 +171,7 @@ AGE_CHECK_OUT="$(
 assert_eq "age cutoff: recent reflog/commit skips file scan while stale cutoff still scans files" \
   "set|none|set" "$AGE_CHECK_OUT"
 
-IFS=$'\t' read -r REPO_PARTIAL _ORIGIN_PARTIAL <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO_PARTIAL _ORIGIN_PARTIAL < <(mkrepo_with_origin) || exit 2
 ROOT_PARTIAL="$TEST_TMPDIR/root-partial"
 mkdir -p "$ROOT_PARTIAL"
 OLD_PARTIAL_TS=$((NOW_BASE - 72 * 3600))

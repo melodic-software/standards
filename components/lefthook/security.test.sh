@@ -6,7 +6,7 @@ source "$root/harness/shell/lib.sh"
 
 command -v gitleaks >/dev/null 2>&1 || skip_suite 'gitleaks not installed'
 
-work="$(mktemp -d)"
+work="$(mktemp -d)" || exit 2
 trap 'rm -rf "$work"' EXIT
 
 app_token='ghs_'"1234567_eyJhbGciOiJSUzI1NiJ9.eyJleHAiOjE3NjAwMDAwMDB9.c2lnbmF0dXJlLXBsYWNlaG9sZGVy"

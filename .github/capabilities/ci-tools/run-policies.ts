@@ -287,6 +287,7 @@ function runLefthookLane(): void {
   const localBin = path.join(process.cwd(), "node_modules", ".bin");
   const env = { PATH: `${localBin}:${process.env.PATH || ""}` };
   run("node", [".github/capabilities/ci-tools/install-tool.ts", "shellcheck"], env);
+  run("node", [".github/capabilities/ci-tools/install-tool.ts", "yq"], env);
   run("lefthook", ["validate"], env);
   run(
     "bash",
@@ -295,6 +296,7 @@ function runLefthookLane(): void {
       "components/lefthook/lefthook-srp.test.sh",
       "components/lefthook/missing-tool.test.sh",
       "components/lefthook/shell-files.test.sh",
+      "components/lefthook/stated-fix.test.sh",
       "components/lefthook/guardrails/commit-msg-convention.test.sh",
       "components/lefthook/guardrails/pre-commit-content.test.sh",
       "components/lefthook/guardrails/pre-push-content.test.sh",
