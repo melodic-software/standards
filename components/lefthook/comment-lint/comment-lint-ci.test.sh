@@ -68,6 +68,7 @@ out="$(run_gate "$clone")"
 check 'a planted comment fails the change' '1' "$?"
 check 'the finding names the file, the line and the fix' '1' \
   "$(grep -c '^src/app.py:2: comment outside the necessary posture: delete it' <<<"$out")"
+check 'the run leaves the folder it removes' '0' "$(grep -c 'getcwd' <<<"$out")"
 check 'the worktree is removed' '1' "$(git -C "$clone" worktree list | wc -l | tr -d ' ')"
 check 'the clone'"'"'s own checkout is untouched' 'feature' "$(git -C "$clone" branch --show-current)"
 
