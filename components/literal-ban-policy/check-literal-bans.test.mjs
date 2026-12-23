@@ -225,7 +225,7 @@ test("model-version flags a model name with a version, but not a link, an alias,
 haiku10 is small.
 [The guide](https://example.com/prompting-claude-opus-10) owns this.
 Use opus for review, and best for security.
-Sonnet 50% of the time.
+Sonnet 50% of the time, Haiku 49.5%.
 Opus 10 beats [this page](https://example.com/opus-10).
 # Opus 10 in a heading
 * Opus 10 in a list

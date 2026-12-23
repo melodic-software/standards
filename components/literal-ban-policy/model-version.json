@@ -4,7 +4,7 @@
     {
       "id": "model-version",
       "target": "content",
-      "pattern": "(?<!https?:\\/\\/\\S*)\\b(?:opus|sonnet|haiku|fable|mythos)[- ]?\\d{1,2}\\b(?!%)",
+      "pattern": "\\b(?:opus|sonnet|haiku|fable|mythos)(?<!https?:\\/\\/\\S*)[- ]?\\d{1,2}\\b(?![\\d.]*%)",
       "flags": "i",
       "pathGlobs": ["**"],
       "excludeGlobs": [
