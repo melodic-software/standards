@@ -24,6 +24,9 @@ components:
       components/dotnet-analysis/nuget.config: nuget.config
     previous-destinations:
       - eng/dotnet-analysis/nuget.config
+  editorconfig:
+    files:
+      .editorconfig: .editorconfig
   go-analysis:
     files:
       .golangci.yml: .golangci.yml
@@ -55,6 +58,9 @@ components:
   node-runtime:
     files:
       .node-version: .node-version
+  npm-config:
+    files:
+      .npmrc: .npmrc
   pages-publish:
     files:
       components/cloud-environment/pages-publish: .local/bin/pages-publish
@@ -94,8 +100,9 @@ components:
     files:
       components/red-main-recovery/on-red-main-recovery.yml: .github/workflows/on-red-main-recovery.yml
   repository-text:
+    requires:
+      - editorconfig
     files:
-      .editorconfig: .editorconfig
       .gitattributes: .gitattributes
   ruff:
     files:
@@ -119,6 +126,7 @@ targets:
   melodic-software/.github:
     managed:
       - codeql-scan
+      - editorconfig
       - issue-forms
       - pr-check-contract-caller
       - pr-review-caller
@@ -130,6 +138,9 @@ targets:
   melodic-software/agent-prompts:
     managed:
       - codeql-scan
+      - editorconfig
+      - node-runtime
+      - npm-config
       - pr-check-contract-caller
       - pr-review-caller
       - pr-unblock-caller
@@ -141,6 +152,7 @@ targets:
     managed:
       - biome
       - codeql-scan
+      - editorconfig
       - node-runtime
       - pr-check-contract-caller
       - pr-review-caller
@@ -149,10 +161,17 @@ targets:
       - repository-text
       - telemetry-schedule-caller
       - tsconfig
+    locally-owned:
+      npm-config:
+        reason: >-
+          Its npm test type-checks the browser client in a pretest script, which ignore-scripts turns
+          off, and no other CI step does that check. Ends when the test script calls typecheck:client
+          itself.
   melodic-software/azure-iac:
     managed:
       - biome
       - dotnet-analysis
+      - editorconfig
       - node-runtime
       - pr-check-contract-caller
       - pr-review-caller
@@ -163,6 +182,7 @@ targets:
   melodic-software/ci-runner:
     managed:
       - codeql-scan
+      - editorconfig
       - go-analysis
       - pr-check-contract-caller
       - pr-review-version-bump-caller
@@ -177,8 +197,10 @@ targets:
     managed:
       - check-defaults
       - comment-hygiene
+      - editorconfig
       - model-levels
       - node-runtime
+      - npm-config
       - path-detection
       - policy-ratchets-schema
       - psscriptanalyzer
@@ -214,6 +236,7 @@ targets:
     managed:
       - codeql-scan
       - dotnet-analysis
+      - editorconfig
       - node-runtime
       - pr-check-contract-caller
       - pr-review-caller
@@ -225,6 +248,7 @@ targets:
     managed:
       - biome
       - codeql-scan
+      - editorconfig
       - issue-body-contract-bugs
       - issue-body-contract-work-items
       - lychee-online-claude-code-plugins
@@ -250,6 +274,7 @@ targets:
           merge-queue escalation jobs.
   melodic-software/claude-code-proxy:
     managed:
+      - editorconfig
       - pr-check-contract-caller
       - pr-review-caller
       - psscriptanalyzer
@@ -264,17 +289,21 @@ targets:
         ruff.toml: .ruff-standards.toml
   melodic-software/control-hub:
     managed:
+      - editorconfig
       - pr-check-contract-caller
       - pr-review-caller
       - red-main-recovery-caller
+      - repository-text
       - security-scan-caller
       - telemetry-schedule-caller
   melodic-software/dotfiles:
     managed:
       - biome
+      - editorconfig
       - go-analysis
       - markdownlint-home
       - node-runtime
+      - npm-config
       - pages-publish
       - psscriptanalyzer
       - psscriptanalyzer-staged
@@ -303,14 +332,20 @@ targets:
       - tsconfig
     # Why the automation callers are not enrolled: https://github.com/melodic-software/standards/pull/1472
     locally-owned:
+      editorconfig:
+        reason: >-
+          Generates part of its .editorconfig from its engine files, so the canonical copy would
+          drop the engine rules.
       repository-text:
         reason: >-
-          Generates part of its .editorconfig and .gitattributes from its engine files, so the
-          canonical copies would drop the art, sound and engine rules.
+          Generates part of its .gitattributes from its engine files, so the canonical copy would
+          drop the art, sound and engine rules.
   melodic-software/github-iac:
     managed:
       - dotnet-analysis
+      - editorconfig
       - node-runtime
+      - npm-config
       - pr-check-contract-caller
       - pr-review-version-bump-caller
       - red-main-recovery-caller
@@ -322,15 +357,22 @@ targets:
         components/pr-review/on-pull-request-review-version-bump.yml: .github/workflows/on-pull-request-review.yml
   melodic-software/knowledge-corpus:
     managed:
+      - editorconfig
       - pr-check-contract-caller
       - pr-review-caller
       - red-main-recovery-caller
       - security-scan-caller
       - telemetry-schedule-caller
+    locally-owned:
+      repository-text:
+        reason: >-
+          Its .gitattributes stores media in Git LFS and keeps captured sources byte for byte. The
+          canonical copy would drop those rules.
   melodic-software/mcp-servers:
     managed:
       - biome
       - codeql-scan
+      - editorconfig
       - node-runtime
       - pr-check-contract-caller
       - pr-review-caller
@@ -342,14 +384,18 @@ targets:
   melodic-software/pr-pipeline-sandbox:
     managed:
       - codeql-scan
+      - editorconfig
       - pr-check-contract-caller
       - pr-review-caller
       - pr-unblock-caller
       - red-main-recovery-caller
+      - repository-text
       - telemetry-schedule-caller
   melodic-software/provisioning:
     managed:
+      - editorconfig
       - node-runtime
+      - npm-config
       - pr-check-contract-caller
       - pr-review-version-bump-caller
       - psscriptanalyzer
@@ -363,8 +409,11 @@ targets:
         components/pr-review/on-pull-request-review-version-bump.yml: .github/workflows/on-pull-request-review.yml
   melodic-software/songwriting:
     managed:
+      - editorconfig
+      - npm-config
       - pr-check-contract-caller
       - pr-review-caller
       - red-main-recovery-caller
+      - repository-text
       - security-scan-caller
       - telemetry-schedule-caller
