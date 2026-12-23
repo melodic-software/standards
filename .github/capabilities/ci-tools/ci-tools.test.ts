@@ -461,8 +461,10 @@ test("the policy job gives the lints a base branch in the merge queue and the hi
     path.join(import.meta.dirname, "../../workflows/_pr-policy-checks.yml"),
     "utf8",
   );
-  const baseRefs = [...workflow.matchAll(/^ +BASE_REF: (.*)$/gmu)].map((match) => match[1]);
-  const pullRequestOrQueue = "${{ github.base_ref || github.event.merge_group.base_ref }}";
+  const baseRefs = [...workflow.matchAll(/^ +BASE_REF: \$\{\{ (.*) \}\}$/gmu)].map(
+    (match) => match[1],
+  );
+  const pullRequestOrQueue = "github.base_ref || github.event.merge_group.base_ref";
   assert.deepEqual(baseRefs, [pullRequestOrQueue, pullRequestOrQueue]);
   assert.match(workflow, /- name: Check out\n(?: {8,}.*\n)*? +fetch-depth: 0\n/u);
 });
