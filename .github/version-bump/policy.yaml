@@ -127,6 +127,9 @@ tools:
         digest: {asset: 'golangci-lint-{version}-linux-amd64.tar.gz'}
       - path: {regex: '^  "golangci-lint": "([0-9a-f]{64})",$'}
         digest: {asset: 'golangci-lint-{version}-linux-arm64.tar.gz'}
+      - file: .github/workflows/_pr-language-checks.yml
+        path: .jobs["check-toolchains"].env.GOLANGCI_LINT_VERSION
+        template: '{version}'
 
   shellcheck:
     class: third-party
