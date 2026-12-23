@@ -13,8 +13,10 @@ Owns standards files that must physically exist in downstream repositories rathe
 Each component maps fixed source files to default destinations (one owner per destination; `validate` rejects collisions and nesting). Targets may set `dest-overrides.<component>.<source>` for repo-specific paths (e.g., chezmoi `dot_` names or action-local paths) and `automerge: false` (default `true`) to opt out of sync PR auto-merge.
 
 - `managed`: byte-exact and mode-exact copy from this repo. No templates, transforms, or apply-time merges; per-target differences require separate source files (e.g., `components/lychee-online/targets/<repo>.yml`).
-- `locally-owned`: deliberate repo-specific implementation or opt-out; untouched by sync.
+- `locally-owned`: deliberate repo-specific implementation or opt-out; untouched by sync. Its `reason` says why.
 - Omitted: irrelevant or unclassified.
+
+Read from the manifest which repository receives or owns a component.
 
 Root files in `standards` (`README.md`, `REVIEW.md`) carry no ownership labels here because `standards` is the canonical source. Review lanes read root `REVIEW.md` from `main`.
 
@@ -70,8 +72,8 @@ distribution/sync-manifest.sh plan --source-root . --manifest distribution/sync-
 
 ## Non-synced and handoff consumers
 
-- **Runner policy:** Not synced; enrolled repos (`claude-code-account-rotation`, `claude-code-plugins`, `dotfiles`, `github-iac`, `provisioning`; `ci-workflows` reads `policy.json` directly) run `components/runner-policy/` from `standards@main` via `download-standards`. Full routing, `.github/runner-policy.json`, exception, and grant contracts live in [`components/runner-policy/README.md`](../components/runner-policy/README.md). Verify repo visibility triggers in [`REVIEW-CREDENTIAL.md`](REVIEW-CREDENTIAL.md#review-triggers).
-- **Go analysis:** `go-analysis` materializes `.golangci.yml` byte-exact (`melodic-software/ci-runner`); workflow execution and tool pins live in `ci-workflows`.
+- **Runner policy:** Not synced. `run-checks.yml@main` runs `components/runner-policy/` from `standards@main` next to zizmor, and some repositories also run it in a step of their own. Full routing, `.github/runner-policy.json`, exception, and grant contracts live in [`components/runner-policy/README.md`](../components/runner-policy/README.md). Verify repo visibility triggers in [`REVIEW-CREDENTIAL.md`](REVIEW-CREDENTIAL.md#review-triggers).
+- **Go analysis:** `go-analysis` materializes `.golangci.yml` byte-exact; workflow execution and tool pins live in `ci-workflows`.
 
 ## managed-files-guard
 
@@ -83,7 +85,7 @@ Per-target `lychee-online-<repo>` components under `components/lychee-online/tar
 
 ## codeql-scan caller component
 
-`codeql-scan` (`.github/workflows/maintenance-scan-codeql.yml`, `ubuntu-24.04`, public targets) materializes a single config-driven thin caller for `ci-workflows`' `maintenance-scan-codeql.yml@main`, which resolves `checks.codeql.languages` (or derives from `checks.languages`) from each target's default-branch `automation.json`. `ci-workflows` stays `locally-owned`. Details live in [`components/codeql-scan/README.md`](../components/codeql-scan/README.md).
+`codeql-scan` (`.github/workflows/maintenance-scan-codeql.yml`, `ubuntu-24.04`, public targets) materializes a single config-driven thin caller for `ci-workflows`' `maintenance-scan-codeql.yml@main`, which resolves `checks.codeql.languages` (or derives from `checks.languages`) from each target's default-branch `automation.json`. Details live in [`components/codeql-scan/README.md`](../components/codeql-scan/README.md).
 
 ## security-scan caller component
 
@@ -91,18 +93,18 @@ Per-target `lychee-online-<repo>` components under `components/lychee-online/tar
 
 ## dependabot-automerge caller components
 
-`dependabot-automerge-caller` (`.github/workflows/pr-automerge-dependabot-hosted.yml`, `ubuntu-slim`, public targets) and `dependabot-automerge-fleet-caller` (`.github/workflows/pr-automerge-dependabot.yml`, `PRIVATE_CI_CONTROL_RUNNER`, fleet-enrolled private targets) materialize thin callers for `ci-workflows`' `pr-automerge-dependabot.yml@main`, which reads `components/dependabot-policy/policy.json` from `standards@main`. `ci-workflows` and `azure-iac` stay `locally-owned`. Details live in [`components/dependabot-automerge/README.md`](../components/dependabot-automerge/README.md).
+`dependabot-automerge-caller` (`.github/workflows/pr-automerge-dependabot-hosted.yml`, `ubuntu-slim`, public targets) and `dependabot-automerge-fleet-caller` (`.github/workflows/pr-automerge-dependabot.yml`, `PRIVATE_CI_CONTROL_RUNNER`, fleet-enrolled private targets) materialize thin callers for `ci-workflows`' `pr-automerge-dependabot.yml@main`, which reads `components/dependabot-policy/policy.json` from `standards@main`. Details live in [`components/dependabot-automerge/README.md`](../components/dependabot-automerge/README.md).
 
 Those callers use `GITHUB_TOKEN`, which cannot add a pull request to a merge queue. [`pr-automerge-dependabot-fleet.yml`](../.github/workflows/pr-automerge-dependabot-fleet.yml) here runs the same policy once an hour for every target that manages one of the two callers, with the sync App and one token per repository. It merges or queues an update only when the default branch requires `CI Status` and GitHub reports the pull request ready. This log is public, so a private repository gets counts only. Scheduled runs only report until a manual run with `dry-run` off has passed; then the callers can go.
 
 ## pr-check-contract caller components
 
-`pr-check-contract-caller` (`ubuntu-slim`, public targets) and `pr-check-contract-fleet-caller` (`PRIVATE_CI_CONTROL_RUNNER`, fleet-enrolled private targets via `dest-overrides`) materialize `.github/workflows/pr-check-contract.yml` calling `ci-workflows`' `check-pr-contract@main`, which reads `checks.prContract` from base-branch `automation.json`. `ci-workflows` stays `locally-owned`. Details live in [`components/pr-check-contract/README.md`](../components/pr-check-contract/README.md).
+`pr-check-contract-caller` (`ubuntu-slim`, public targets) and `pr-check-contract-fleet-caller` (`PRIVATE_CI_CONTROL_RUNNER`, fleet-enrolled private targets via `dest-overrides`) materialize `.github/workflows/pr-check-contract.yml` calling `ci-workflows`' `check-pr-contract@main`, which reads `checks.prContract` from base-branch `automation.json`. Details live in [`components/pr-check-contract/README.md`](../components/pr-check-contract/README.md).
 
 ## pr-review caller components
 
-`pr-review-caller` (`ubuntu-slim` / `ubuntu-24.04`, public targets), `pr-review-version-bump-caller` (same hosted runners plus downstream `pr-automerge-version-bump` for `melodic-ai` via `dest-overrides`), `pr-review-fleet-caller` (`PRIVATE_CI_CONTROL_RUNNER` / `PRIVATE_CI_REVIEW_RUNNER` + `ubuntu-slim` control runner, fleet-enrolled private targets without version-bump via `dest-overrides`), and `pr-review-fleet-version-bump-caller` (same fleet runners plus downstream `pr-automerge-version-bump` for `melodic-ai`) materialize `.github/workflows/on-pull-request-review.yml` calling `verify-trigger.yml@main`, `resolve-pr-review-trigger@main`, `review-pull-request.yml@main`, and optionally `pr-automerge-version-bump.yml@main`. `ci-workflows` and `dotfiles` stay `locally-owned`. Details live in [`components/pr-review/README.md`](../components/pr-review/README.md).
+`pr-review-caller` (`ubuntu-slim` / `ubuntu-24.04`, public targets), `pr-review-version-bump-caller` (same hosted runners plus downstream `pr-automerge-version-bump` for `melodic-ai` via `dest-overrides`), `pr-review-fleet-caller` (`PRIVATE_CI_CONTROL_RUNNER` / `PRIVATE_CI_REVIEW_RUNNER` + `ubuntu-slim` control runner, fleet-enrolled private targets without version-bump via `dest-overrides`), and `pr-review-fleet-version-bump-caller` (same fleet runners plus downstream `pr-automerge-version-bump` for `melodic-ai`) materialize `.github/workflows/on-pull-request-review.yml` calling `verify-trigger.yml@main`, `resolve-pr-review-trigger@main`, `review-pull-request.yml@main`, and optionally `pr-automerge-version-bump.yml@main`. Details live in [`components/pr-review/README.md`](../components/pr-review/README.md).
 
 ## pr-unblock caller component
 
-`pr-unblock-caller` (`ubuntu-slim` / `ubuntu-24.04`, public targets) materializes `.github/workflows/on-pull-request-unblock.yml` calling `verify-trigger.yml@main` (on `workflow_dispatch`) and `unblock-pull-request.yml@main` (on `workflow_run` from `On Pull Request Review` / `PR Require Checks` or verified `workflow_dispatch`). `ci-workflows` and `claude-code-plugins` stay `locally-owned`, and private repositories remain unenrolled under the `$0` hosted-billing policy. Details live in [`components/pr-unblock/README.md`](../components/pr-unblock/README.md).
+`pr-unblock-caller` (`ubuntu-slim` / `ubuntu-24.04`, public targets) materializes `.github/workflows/on-pull-request-unblock.yml` calling `verify-trigger.yml@main` (on `workflow_dispatch`) and `unblock-pull-request.yml@main` (on `workflow_run` from `On Pull Request Review` / `PR Require Checks` or verified `workflow_dispatch`). Private repositories remain unenrolled under the `$0` hosted-billing policy. Details live in [`components/pr-unblock/README.md`](../components/pr-unblock/README.md).
