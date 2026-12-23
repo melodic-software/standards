@@ -764,13 +764,13 @@ test("telemetry-schedule, red-main-recovery, and silent-revert-canary callers au
   for (const [componentName, filename, visibility, expectedCount] of [
     ["telemetry-schedule-caller", "on-telemetry-schedule.yml", "public", 5],
     ["telemetry-schedule-canary-caller", "on-telemetry-schedule.yml", "public", 2],
-    ["telemetry-schedule-fleet-caller", "on-telemetry-schedule.yml", "private", 6],
+    ["telemetry-schedule-fleet-caller", "on-telemetry-schedule.yml", "private", 7],
     ["red-main-recovery-caller", "on-red-main-recovery.yml", "public", 5],
     ["red-main-recovery-canary-caller", "on-red-main-recovery.yml", "public", 2],
-    ["red-main-recovery-fleet-caller", "on-red-main-recovery.yml", "private", 6],
+    ["red-main-recovery-fleet-caller", "on-red-main-recovery.yml", "private", 7],
     ["silent-revert-canary-caller", "post-merge-detect-silent-revert.yml", "public", 5],
     ["silent-revert-canary-main-caller", "post-merge-detect-silent-revert.yml", "public", 1],
-    ["silent-revert-canary-fleet-caller", "post-merge-detect-silent-revert.yml", "private", 6],
+    ["silent-revert-canary-fleet-caller", "post-merge-detect-silent-revert.yml", "private", 7],
   ]) {
     const { component, source, body, manifest } = await syncedWorkflowCaller(componentName);
     const managedTargets = Object.entries(manifest.targets)
