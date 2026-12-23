@@ -1,10 +1,11 @@
 import { isMap, isScalar, isSeq } from "yaml";
 
+import { flattenSteps, lineOf } from "./workflow-guardrails.mjs";
+
 const NEEDS_RESULT_WILDCARD = /(?<![.\w])needs\s*\.\s*\*\s*\.\s*result\b/u;
 const NEEDS_TO_JSON = /(?<![.\w])toJSON\s*\(\s*needs\s*\)/iu;
 const NEEDS_DOT_RESULT = /(?<![.\w])needs\s*\.\s*([A-Za-z_][A-Za-z0-9_-]*)\s*\.\s*result\b/gu;
-const NEEDS_BRACKET_PREFIX = /(?<![.\w])needs\s*\[\s*$/u;
-const NEEDS_BRACKET_SUFFIX = /^\s*\]\s*\.\s*result\b/u;
+const NEEDS_BRACKET_RESULT = /((?<![.\w])needs\s*\[\s*)''\s*\]\s*\.\s*result\b/gu;
 const VALID_JOB_ID = /^[A-Za-z_][A-Za-z0-9_-]*$/u;
 const ALWAYS_CALL = /(?<![.\w])always\s*\(\s*\)/giu;
 const CANCELLED_CALL = /(?<![.\w])cancelled\s*\(\s*\)/giu;
@@ -14,13 +15,6 @@ function scalarText(node) {
     return undefined;
   }
   return typeof node.value === "string" ? node.value : String(node.value);
-}
-
-function lineOf(lineCounter, node) {
-  if (!node?.range) {
-    return 1;
-  }
-  return lineCounter.linePos(node.range[0]).line;
 }
 
 function extractExpressions(text) {
@@ -67,41 +61,37 @@ function extractExpressions(text) {
   return expressions;
 }
 
-function scanExpression(expression, state) {
+function quotedLiteralEnd(expression, start) {
+  let end = expression.indexOf("'", start);
+  while (end !== -1 && expression[end + 1] === "'") {
+    end = expression.indexOf("'", end + 2);
+  }
+  return end === -1 ? expression.length : end;
+}
+
+function maskQuotedLiterals(expression) {
+  const literalsByOffset = new Map();
   let unquoted = "";
-  let index = 0;
-  while (index < expression.length) {
-    const ch = expression[index];
-    if (ch !== "'") {
-      unquoted += ch;
-      index += 1;
-      continue;
-    }
-    const literalStart = index + 1;
-    index += 1;
-    let literal = "";
-    while (index < expression.length) {
-      if (expression[index] === "'") {
-        if (expression[index + 1] === "'") {
-          literal += "'";
-          index += 2;
-          continue;
-        }
-        index += 1;
-        break;
-      }
-      literal += expression[index];
-      index += 1;
-    }
-    if (
-      literalStart <= expression.length &&
-      NEEDS_BRACKET_PREFIX.test(unquoted) &&
-      VALID_JOB_ID.test(literal) &&
-      NEEDS_BRACKET_SUFFIX.test(expression.slice(index))
-    ) {
+  let cursor = 0;
+  let open = expression.indexOf("'");
+  while (open !== -1) {
+    const end = quotedLiteralEnd(expression, open + 1);
+    unquoted += expression.slice(cursor, open);
+    literalsByOffset.set(unquoted.length, expression.slice(open + 1, end));
+    unquoted += "''";
+    cursor = end + 1;
+    open = expression.indexOf("'", cursor);
+  }
+  return { literalsByOffset, unquoted: unquoted + expression.slice(cursor) };
+}
+
+function scanExpression(expression, state) {
+  const { literalsByOffset, unquoted } = maskQuotedLiterals(expression);
+  for (const match of unquoted.matchAll(NEEDS_BRACKET_RESULT)) {
+    const literal = literalsByOffset.get(match.index + match[1].length);
+    if (VALID_JOB_ID.test(literal)) {
       state.referencedJobs.add(literal);
     }
-    unquoted += "''";
   }
   if (NEEDS_RESULT_WILDCARD.test(unquoted) || NEEDS_TO_JSON.test(unquoted)) {
     state.bulkCount += 1;
@@ -129,104 +119,36 @@ function scanMappingValues(node, state) {
     return;
   }
   for (const pair of node.items) {
-    const value = scalarText(pair.value);
-    if (value !== undefined) {
-      scanTextForNeeds(value, state);
-    }
-  }
-}
-
-function scanStepsForNeeds(stepsNode, state) {
-  if (!isSeq(stepsNode)) {
-    return;
-  }
-  for (const step of stepsNode.items) {
-    if (!isMap(step)) {
-      continue;
-    }
-    const parallelBlock = step.get("parallel", true);
-    if (isSeq(parallelBlock)) {
-      scanStepsForNeeds(parallelBlock, state);
-    }
-    const ifText = scalarText(step.get("if", true));
-    if (ifText !== undefined) {
-      scanTextForNeeds(ifText, state, { allowBareExpression: true });
-    }
-    const runText = scalarText(step.get("run", true));
-    if (runText !== undefined) {
-      scanTextForNeeds(runText, state);
-    }
-    scanMappingValues(step.get("with", true), state);
-    scanMappingValues(step.get("env", true), state);
+    scanTextForNeeds(scalarText(pair.value), state);
   }
 }
 
 function collectJobNeedsAggregation(jobNode) {
   const state = { bulkCount: 0, referencedJobs: new Set() };
-  if (!isMap(jobNode)) {
-    return { hasBulkAggregation: false, referencedJobs: state.referencedJobs };
-  }
-  const ifText = scalarText(jobNode.get("if", true));
-  if (ifText !== undefined) {
-    scanTextForNeeds(ifText, state, { allowBareExpression: true });
-  }
+  scanTextForNeeds(scalarText(jobNode.get("if", true)), state, { allowBareExpression: true });
   scanMappingValues(jobNode.get("env", true), state);
   scanMappingValues(jobNode.get("outputs", true), state);
   scanMappingValues(jobNode.get("with", true), state);
-  scanStepsForNeeds(jobNode.get("steps", true), state);
+  for (const step of flattenSteps(jobNode.get("steps", true))) {
+    scanTextForNeeds(scalarText(step.get("if", true)), state, { allowBareExpression: true });
+    scanTextForNeeds(scalarText(step.get("run", true)), state);
+    scanMappingValues(step.get("with", true), state);
+    scanMappingValues(step.get("env", true), state);
+  }
   return { hasBulkAggregation: state.bulkCount > 0, referencedJobs: state.referencedJobs };
 }
 
 function extractNeedsEntries(needsNode, lineCounter) {
   if (needsNode === undefined || needsNode === null) {
-    return { valid: true, entries: [] };
+    return [];
   }
-  if (isScalar(needsNode)) {
-    const text = scalarText(needsNode);
-    if (text === undefined || text.trim() === "") {
-      return { valid: false, entries: [] };
-    }
-    return { valid: true, entries: [{ id: text, line: lineOf(lineCounter, needsNode) }] };
+  if (!isScalar(needsNode) && !isSeq(needsNode)) {
+    return undefined;
   }
-  if (isSeq(needsNode)) {
-    const entries = [];
-    for (const item of needsNode.items) {
-      const text = scalarText(item);
-      if (text === undefined || text.trim() === "") {
-        return { valid: false, entries: [] };
-      }
-      entries.push({ id: text, line: lineOf(lineCounter, item) });
-    }
-    return { valid: true, entries };
-  }
-  return { valid: false, entries: [] };
-}
-
-function stripSingleQuotedLiterals(expression) {
-  let unquoted = "";
-  let index = 0;
-  while (index < expression.length) {
-    const ch = expression[index];
-    if (ch !== "'") {
-      unquoted += ch;
-      index += 1;
-      continue;
-    }
-    index += 1;
-    while (index < expression.length) {
-      if (expression[index] === "'") {
-        if (expression[index + 1] === "'") {
-          index += 2;
-          continue;
-        }
-        index += 1;
-        break;
-      }
-      index += 1;
-    }
-    unquoted += "''";
-  }
-  return unquoted;
+  const nodes = isSeq(needsNode) ? needsNode.items : [needsNode];
+  const entries = nodes.map((node) => ({ id: scalarText(node), line: lineOf(lineCounter, node) }));
+  const isValid = entries.every(({ id }) => id !== undefined && id.trim() !== "");
+  return isValid ? entries : undefined;
 }
 
 function enclosingNegationParity(expression, matchStart, matchEnd) {
@@ -272,7 +194,7 @@ function enclosingNegationParity(expression, matchStart, matchEnd) {
 }
 
 function expressionHasGateStatusCheck(expression) {
-  const unquoted = stripSingleQuotedLiterals(expression);
+  const { unquoted } = maskQuotedLiterals(expression);
   for (const match of unquoted.matchAll(ALWAYS_CALL)) {
     const matchEnd = match.index + match[0].length;
     if (enclosingNegationParity(unquoted, match.index, matchEnd) === 0) {
@@ -307,14 +229,14 @@ export function checkCiStatusNeeds({
   if (!isMap(jobsNode)) {
     return [];
   }
-  const jobsById = new Map();
+  const jobIds = new Set();
   let ciStatusPair;
   for (const pair of jobsNode.items) {
     const id = scalarText(pair.key);
     if (id === undefined) {
       continue;
     }
-    jobsById.set(id, { keyNode: pair.key, jobNode: pair.value });
+    jobIds.add(id);
     if (id === reservedJobId) {
       ciStatusPair = pair;
     }
@@ -337,13 +259,21 @@ export function checkCiStatusNeeds({
     });
   }
   const advisorySet = new Set(advisoryJobs.map((entry) => entry.jobId));
-  const siblingIds = [...jobsById.keys()].filter((id) => id !== reservedJobId);
+  const requiredSiblings = [...jobIds].filter((id) => id !== reservedJobId && !advisorySet.has(id));
   const needsNode = ciStatusJob.get("needs", true);
-  const parsedNeeds = extractNeedsEntries(needsNode, lineCounter);
+  const needsEntries = extractNeedsEntries(needsNode, lineCounter);
 
   const declaredNeeds = new Set();
-  if (parsedNeeds.valid) {
-    for (const entry of parsedNeeds.entries) {
+  if (needsEntries === undefined) {
+    findings.push({
+      level: "error",
+      rule: "gate-ci-status-needs-invalid",
+      file,
+      line: lineOf(lineCounter, needsNode ?? ciStatusPair.key),
+      message: `\`${reservedJobId}.needs\` must be a job id string or list of job id strings`,
+    });
+  } else {
+    for (const entry of needsEntries) {
       if (declaredNeeds.has(entry.id)) {
         findings.push({
           level: "error",
@@ -355,7 +285,7 @@ export function checkCiStatusNeeds({
         continue;
       }
       declaredNeeds.add(entry.id);
-      if (entry.id === reservedJobId || !jobsById.has(entry.id)) {
+      if (entry.id === reservedJobId || !jobIds.has(entry.id)) {
         findings.push({
           level: "error",
           rule: "gate-ci-status-needs-unknown",
@@ -365,18 +295,6 @@ export function checkCiStatusNeeds({
         });
       }
     }
-  } else {
-    findings.push({
-      level: "error",
-      rule: "gate-ci-status-needs-invalid",
-      file,
-      line: lineOf(lineCounter, needsNode ?? ciStatusPair.key),
-      message: `\`${reservedJobId}.needs\` must be a job id string or list of job id strings`,
-    });
-  }
-
-  const requiredSiblings = siblingIds.filter((id) => !advisorySet.has(id));
-  if (parsedNeeds.valid) {
     for (const id of requiredSiblings) {
       if (!declaredNeeds.has(id)) {
         findings.push({
@@ -391,7 +309,7 @@ export function checkCiStatusNeeds({
   }
 
   for (const entry of advisoryJobs) {
-    if (!jobsById.has(entry.jobId)) {
+    if (!jobIds.has(entry.jobId)) {
       findings.push({
         level: "error",
         rule: "gate-ci-status-advisory-drift",

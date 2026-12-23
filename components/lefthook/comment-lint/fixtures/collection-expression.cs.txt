@@ -1,0 +1,13 @@
+class Limits
+{
+    [Obsolete("use // Ceilings")] // PLANTED beside an attribute
+    int[] Floors =
+    [
+        // PLANTED inside a collection expression
+        1, // PLANTED beside an element
+        2,
+    ];
+
+    [Pattern("[a-z]//")]
+    string Name = "x";
+}

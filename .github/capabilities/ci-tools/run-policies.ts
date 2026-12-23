@@ -334,7 +334,16 @@ function runPythonLane(): void {
   run("uv", ["tool", "install", "--force", `ruff==${ruffVersion}`]);
   run(path.join(homeBin, "ruff"), ["--version"]);
   run("uv", ["venv", "/tmp/pygments-venv"]);
-  run("uv", ["pip", "install", "--python", "/tmp/pygments-venv/bin/python", "pygments"]);
+  run("uv", [
+    "pip",
+    "install",
+    "--python",
+    "/tmp/pygments-venv/bin/python",
+    "--only-binary=:all:",
+    "--require-hashes",
+    "--requirement",
+    "components/lefthook/comment-lint/requirements.txt",
+  ]);
   const env = { PATH: `/tmp/pygments-venv/bin:${homeBin}:${process.env.PATH || ""}` };
   run(
     "python3",
@@ -357,6 +366,7 @@ function runPythonLane(): void {
       "components/ruff/ruff.test.sh",
       "components/lefthook/comment-lint/comment-lint.test.sh",
       "components/lefthook/comment-lint/comment-lint-ci.test.sh",
+      "components/lefthook/comment-lint/comment-settings.test.sh",
     ],
     env,
   );

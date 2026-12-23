@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import argparse
+import importlib
 import importlib.util
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -32,12 +34,16 @@ With <diff> (git diff -U0 output with a/ and b/ prefixes), a comment on an added
 not judged when the base line it replaces carried the same comment text on a code line: paired in
 order in a hunk that adds as many lines as it removes, else with the one removed code line of the
 hunk holding that comment, when no other added code line of the hunk holds it too. A full-line
-comment on an added line is not judged when it rewrites a base comment run without adding comment
-lines. In a hunk that adds as many lines as it removes, its run (consecutive comment lines with no
-code) has no more lines than the base run on the removed line at the same place. In any other
-hunk, the removed lines touch one base run and the added lines one run, and the added lines hold
-no more lines of their run than the removed lines hold of the base run. A path that appears in
+comment on an added line that fails is not reported when it rewrites, without adding comment
+lines, a base comment that fails too. In a hunk that adds as many lines as it removes, the base
+comment line at the same place fails, and the run (consecutive comment lines with no code) has no
+more lines than the base run there. In any other hunk, the removed lines touch one base run and
+the added lines one run, and the added lines hold no more lines, and no more failing lines, of
+their run than the removed lines hold of the base run. A path that appears in
 more than one diff, or whose hunks do not fit its text, pairs no line.
+
+With <diff> and <orphans>, a comment line the change left in place is judged too, and reported
+when it passed in the base and fails now, such as one whose link or directive was removed.
 
 With <keep-opening> (NUL-separated paths), each of those paths' opening comment block is not
 judged: the comment lines with no code after an optional shebang (comment-census.py's
@@ -50,39 +56,63 @@ Exit: 0 judged; 2 usage; 3 pygments is not importable; 4 grep -E rejected an all
 5 every other path judged, findings printed, but at least one path not judged.
 """
 
-MESSAGE = (
-    "comment outside the {} posture: delete it, move the reason into the code or the commit "
-    "message, or link the outside constraint; /code-tidying:remove-comments fixes it"
-)
+MESSAGES = {
+    "necessary": (
+        "comment outside the necessary posture: delete it, move the reason into the code or the "
+        "commit message, or state the outside constraint with its link in at most {max_lines} "
+        "comment lines; /code-tidying:remove-comments fixes it"
+    ),
+    "none": (
+        "comment outside the none posture: delete it, or move the reason into the code or the "
+        "commit message; /code-tidying:remove-comments fixes it"
+    ),
+}
 
-DIRECTIVE = re.compile(
-    r"""
-    \bnoqa\b | \btype:\s*ignore\b | \bpyright:\s*\w | \bpylint:\s*(?:disable|enable|skip-file)
-    | \bmypy:\s*\w | \bpragma:\s*no\s*(?:cover|branch) | \bfmt:\s*(?:off|on|skip)\b | \bisort:\s*\w
-    | \bruff:\s*(?:noqa|isort) | \bnosec\b | \bnosemgrep\b | \bgitleaks:allow\b
-    | \bportability-ok: | ^\s*\#\s*portability-scope:
-    | \bshellcheck\s+(?:disable|enable|source|shell|external-sources)=
-    | \beslint(?:-disable|-enable)?(?:-next-line|-line)?\b(?=[\s:*]|$) | /\*\s*globals?\s[^*]*\*/
-    | \bclang-format\s+(?:off|on)\b | \bcppcheck-suppress\b | \bluacheck:\s*\w | \bstylua:\s*ignore
-    | ---@diagnostic\b | \bpragma:\s*allowlist\s+secret\b | \bpyre-(?:ignore|fixme)\b
-    | ^\s*\#\s*typed:\s*\w | ^\s*\#:schema\s
-    | @ts-(?:ignore|expect-error|nocheck|check)\b | \bprettier-ignore\b | \bbiome-ignore\b
+SUPPRESSION_SHAPES = r"""
+    \bnoqa\b | \btype:\s*ignore\b | \bpylint:\s*(?:disable|skip-file)
+    | \bpyright:\s*(?:ignore\b | .*=\s*(?:false|none|information)\b)
+    | \bmypy:\s*(?:(?:allow|disable|ignore|no)\b | .*=\s*(?:False|false)\b)
+    | \bpragma:\s*no\s*(?:cover|branch) | \bfmt:\s*(?:off|skip)\b | \bisort:\s*(?:off|skip)
+    | \bnosec\b | \bnosemgrep\b | \bgitleaks:allow\b
+    | \bportability-ok: | \bshellcheck\s+(?:[\w-]+=\S+\s+)*(?:disable=|extended-analysis=false\b)
+    | \beslint-disable(?:-next-line|-line)?\b(?=[\s:*]|$)
+    | /\*\s*eslint\s[^*{]*:\s*\[?\s*["']?(?:off|0)\b
+    | \bclang-format\s+off\b | \bcppcheck-suppress\b | \bluacheck:\s*(?:ignore|no|only|std|(?:new\s+)?(?:read\s+)?globals)\b
+    | ^\s*--\#?\s*selene:\s*allow\( | \bstylua:\s*ignore | ---@diagnostic\s+disable
+    | \bpragma:\s*allowlist\s+secret\b | \bpyre-(?:ignore|fixme)\b
+    | @ts-(?:ignore|expect-error|nocheck)\b | \bprettier-ignore\b | \bbiome-ignore\b
     | \b(?:istanbul|c8|v8)\s+ignore\b | \bdeno-lint-ignore | \bNOLINT | //\s*nolint\b | \bnolint:
-    | \brubocop:(?:disable|enable|todo)\b | \bStryker\s+(?:disable|restore)\b | \bNOSONAR\b
-    | \bstylelint-(?:disable|enable)(?:-next-line|-line)?\b | [#@]\s*source(?:Mapping)?URL=
-    | \bmarkdownlint-(?:disable|enable|capture|restore) | \bspellchecker:\s*(?:on|off|disable|ignore-next-line)
-    | \bcspell:\s*\w | \btypos:\s*(?:on|off|ignore) | \bcodespell:\s*ignore | \bzizmor:\s*ignore
+    | \brubocop:(?:disable|todo)\b | \bStryker\s+disable\b | \bNOSONAR\b
+    | \bstylelint-disable(?:-next-line|-line)?\b | \bmarkdownlint-disable
+    | \bspellchecker:\s*(?:off|disable|ignore-next-line) | \bc[sS]pell:\s*(?:disable|ignore)
+    | \btypos:\s*(?:off|ignore) | \bcodespell:\s*ignore | \bzizmor:\s*ignore
     | \bactionlint[:-]ignore(?:-next-line)?(?=\s|$)
-    | \bhadolint\s+ignore= | \byamllint\s+(?:disable|enable) | \bcheckov:skip= | \btfsec:ignore
-    | \btrivy:ignore | \bdotnet_diagnostic | \bReSharper\s+(?:disable|restore)\b | \bnoinspection\b
-    | \b@formatter:(?:off|on)\b | \blgtm\b | \bcoverage:\s*ignore
+    | \bhadolint\s+ignore= | \byamllint\s+disable | \bcheckov:skip= | \btfsec:ignore
+    | \btrivy:ignore | \bReSharper\s+disable\b | \bnoinspection\b
+    | \b@formatter:off\b | \blgtm\b | \bcoverage:\s*ignore
+"""
+OTHER_DIRECTIVE_SHAPES = r"""
+    \bpyright:\s*\w+\s*(?:[=,]|$) | \bpylint:\s*enable | \bmypy:\s*[\w-]+\s*(?:[=,]|$)
+    | \bfmt:\s*on\b | \bisort:\s*[\w-]+\s*(?::|$)
+    | \bruff:\s*isort | ^\s*\#\s*portability-scope:
+    | \bshellcheck\s+(?:enable|shell|source(?:-path)?|external-sources|extended-analysis)=
+    | \beslint-enable(?:-next-line|-line)?\b(?=[\s:*]|$) | /\*\s*eslint(?:-env)?\s | /\*\s*globals?\s[^*]*\*/
+    | \bclang-format\s+on\b | \bluacheck:\s*(?:push|pop|enable|not|max|allow|compat|module|unused|redefined|global|self)\b
+    | ^\s*--\#?\s*selene:\s*(?:deny|warn)\( | ---@diagnostic\b
+    | ^\s*\#\s*typed:\s*\w | ^\s*\#:schema\s | @ts-check\b
+    | \brubocop:enable\b | \bStryker\s+restore\b
+    | \bstylelint-enable(?:-next-line|-line)?\b | [#@]\s*source(?:Mapping)?URL=
+    | \bmarkdownlint-(?:enable|capture|restore) | \bspellchecker:\s*on
+    | \bc[sS]pell:\s*(?:enable|words?\b|language\b|locale\b|dictionary\b|dictionaries\b|includeRegExp|flagWords|(?:no)?[cC]aseSensitive)
+    | \btypos:\s*on | \byamllint\s+enable
+    | \bdotnet_diagnostic | \bReSharper\s+restore\b | \b@formatter:on\b
     | ^\s*//go:\w | ^\s*//\s*\+build\b | ^\s*//line\s | ^\s*///\s*<reference\b
     | ^\s*(?:\#|//|--|/\*)\s*\#?(?:end)?region\b | <editor-fold\b | </editor-fold> | \{\{\{\d*\s*$ | \}\}\}\d*\s*$
     | (?:^|\s)(?:vim?|ex):\s*(?:set?\s|[a-z]+=) | -\*-.*-\*- | \bLocal\s+Variables:
     | \byaml-language-server:\s*\$schema= | \bfrozen_string_literal:\s*(?:true|false) | ^\s*\#\s*syntax=
-    """,
-    re.VERBOSE,
-)
+"""
+SUPPRESSION = re.compile(SUPPRESSION_SHAPES, re.VERBOSE)
+DIRECTIVE = re.compile(f"{SUPPRESSION_SHAPES} | {OTHER_DIRECTIVE_SHAPES}", re.VERBOSE)
 COOKIE = re.compile(r"^[ \t\f]*#.*?coding[:=][ \t]*[-\w.]+")
 LICENSE = re.compile(
     r"\bcopyright\b|\bSPDX-License-Identifier\b|\blicen[sc]ed\s+under\b|\ball\s+rights\s+reserved\b|©"
@@ -90,9 +120,7 @@ LICENSE = re.compile(
     r"|\b(?:GNU\s+(?:Lesser\s+|Affero\s+)?General\s+Public|Apache|MIT|BSD|Mozilla\s+Public)\s+License\b",
     re.IGNORECASE,
 )
-TRACKED = re.compile(r"\b(?:TODO|FIXME)\((?:[\w.-]+/[\w.-]+)?#\d+\)")
-TODO = re.compile(r"\bTODO\((?:[\w.-]+/[\w.-]+)?#\d+\)")
-FIXME = re.compile(r"\bFIXME\((?:[\w.-]+/[\w.-]+)?#\d+\)")
+TRACKED = re.compile(r"\bTODO\((?:[\w.-]+/[\w.-]+)?#\d+\)")
 PINNED_SHA = re.compile(
     r"^\s*(?:-\s+)?(?:uses:\s*[\"']?[^\s\"'#]+@|ref:\s*[\"']?)[0-9a-fA-F]{40}[\"']?\s*$"
 )
@@ -133,6 +161,7 @@ CODE_WAIVER = re.compile(
     r"@SuppressWarnings\b|@Suppress\(|\bSuppressMessage(?:Attribute)?\b|#\s*pragma\s+warning\b"
     r"|\[Diagnostics\.CodeAnalysis\.|\bExcludeFromCodeCoverage\b"
 )
+WARNING_RESTORE = re.compile(r"#\s*pragma\s+warning\s+restore\b")
 
 
 def _census():
@@ -166,15 +195,8 @@ def _is_comment(tok) -> bool:
     )
 
 
-def _lex(path: str, text: str):
-    lexer = _CENSUS.lexer_for(path, text)
-    if lexer is None:
-        return None, None
-    return lexer, _CENSUS.tokens(text, lexer)
-
-
 class _Line:
-    __slots__ = ("code", "comment", "covered", "doc", "shebang")
+    __slots__ = ("closes", "code", "comment", "covered", "doc", "opens", "shebang")
 
     def __init__(self):
         self.comment = ""
@@ -182,10 +204,12 @@ class _Line:
         self.covered = False
         self.doc = False
         self.shebang = False
+        self.opens = False
+        self.closes = False
 
 
 def _layout(tokens, count: int) -> list[_Line]:
-    from pygments.token import String  # type: ignore
+    from pygments.token import Comment, String  # type: ignore
 
     lines = [_Line() for _ in range(count + 2)]
     line = 1
@@ -204,6 +228,8 @@ def _layout(tokens, count: int) -> list[_Line]:
             if comment:
                 lines[n].covered = True
                 lines[n].doc |= doc
+                lines[n].opens |= tok in Comment.Multiline and text == "<#"
+                lines[n].closes |= tok in Comment.Multiline and text == "#>"
                 if part.strip():
                     lines[n].comment = (lines[n].comment + " " + part.strip()).strip()
             elif part.strip():
@@ -319,78 +345,148 @@ def _adr_pointer(text: str, path: str, repo: Path | None, adr_dir: str) -> bool:
     return False
 
 
-class _PassCtx(NamedTuple):
+class _FileLayout(NamedTuple):
+    path: str
+    lexer_name: str
+    source: list[str]
     lines: list[_Line]
     run_of: dict[int, list[int]]
     block_of: dict[int, list[int]]
-    source: list[str]
-    posture: str
-    lexer_name: str
-    path: str = ""
+    shebangs: list[int]
+
+    def bodies(self) -> list[int]:
+        return [n + 1 for n in self.shebangs] or [1]
+
+
+class LintOptions(NamedTuple):
+    allow: list[str] | tuple[str, ...] = ()
     repo: Path | None = None
     adr_dir: str = ADR_DIR
     max_lines: int = CLASS_C_MAX_LINES
-    bodies: tuple[int, ...] = (1,)
+    hunks: list | None = None
+    keep_opening: bool = False
+    orphans: bool = False
 
 
-def _passes(n: int, ctx: _PassCtx) -> bool:
-    lines, run_of, block_of, source = ctx.lines, ctx.run_of, ctx.block_of, ctx.source
-    posture, lexer_name, path = ctx.posture, ctx.lexer_name, ctx.path
-    repo, adr_dir, max_lines, bodies = ctx.repo, ctx.adr_dir, ctx.max_lines, ctx.bodies
-    ln = lines[n]
-    text = ln.comment
-    run = run_of.get(n, [n])
-    run_text = [lines[m].comment for m in run]
-    if any(LICENSE.search(lines[m].comment) for m in block_of.get(n, [])):
-        return True
-    src = source[n - 1] if n - 1 < len(source) else ""
-    nxt = source[n] if n < len(source) else ""
+class _Policy(NamedTuple):
+    posture: str
+    options: LintOptions
 
-    if ln.shebang:
+
+class _BaseDiff(NamedTuple):
+    layout: _FileLayout
+    span_of: dict[int, tuple[int, int, int, int]]
+    origin: dict[int, int]
+
+
+def _file_layout(path: str, text: str, lexer) -> _FileLayout:
+    template = lexer.options.get("template", False)
+    source = (_CENSUS.blank_actions(text) if template else text).split("\n")
+    lines = _layout(_CENSUS.tokens(text, lexer), len(source))
+    shebangs = [n for n in _shebangs(text, template) if n < len(lines)]
+    for n in shebangs:
+        lines[n].shebang = lines[n].comment.startswith("#!")
+    run_of = _runs(lines)
+    return _FileLayout(
+        path=path,
+        lexer_name=lexer.name,
+        source=source,
+        lines=lines,
+        run_of=run_of,
+        block_of=_paragraphs(lines, run_of),
+        shebangs=shebangs,
+    )
+
+
+def _is_powershell_help(n: int, run: list[int], lines: list[_Line]) -> bool:
+    if lines[n].closes and lines[n].comment.partition("#>")[2].strip():
+        return False
+    low = high = run.index(n)
+    while low > 0 and not (lines[run[low]].opens or lines[run[low - 1]].closes):
+        low -= 1
+    while high < len(run) - 1 and not (
+        lines[run[high]].closes or lines[run[high + 1]].opens
+    ):
+        high += 1
+    return any(PS_HELP.match(lines[m].comment) for m in run[low : high + 1])
+
+
+def _passes_language(n: int, run: list[int], layout: _FileLayout) -> bool:
+    lines = layout.lines
+    if layout.lexer_name == "PowerShell":
+        return (
+            bool(PS_REQUIRES.match(lines[n].comment))
+            or any(PS_SIGNATURE.match(lines[m].comment) for m in run)
+            or _is_powershell_help(n, run, lines)
+        )
+    return (
+        layout.lexer_name == "Go" and not lines[n].code and _go_doc(run, layout.source)
+    )
+
+
+def _passes_necessary(
+    n: int, run: list[int], layout: _FileLayout, policy: _Policy
+) -> bool:
+    if policy.posture != "necessary":
+        return False
+    lines, options = layout.lines, policy.options
+    if _linked(n, run, lines, options.max_lines):
         return True
-    if n <= 2 and COOKIE.match(text):
-        return True
-    if DIRECTIVE.search(text):
-        return True
-    if any(LICENSE.search(t) for t in run_text):
-        return True
-    if TRACKED.search(text) or (TRACKED.search(run_text[0]) and not ln.code):
-        return True
-    if ln.code and PINNED_SHA.match(_code_part(src, text)):
-        return True
-    if ln.code and _permission_reason(n, source, text, path):
-        return True
-    if IGNORE in text or DISSOLVE in text:
-        return True
-    if ln.doc:
-        return True
-    if lexer_name == "PowerShell" and any(PS_HELP.match(t) for t in run_text):
-        return True
-    if lexer_name == "Go" and not ln.code and _go_doc(run, source):
-        return True
-    if posture == "necessary" and _linked(n, run, lines, max_lines):
-        return True
-    if (
-        posture == "necessary"
-        and [m for m in run if _has_prose(lines[m])] == [n]
-        and _adr_pointer(text, path, repo, adr_dir)
+    if [m for m in run if _has_prose(lines[m])] == [n] and _adr_pointer(
+        lines[n].comment, layout.path, options.repo, options.adr_dir
     ):
         return True
-    if posture == "necessary" and any(
-        n in _exit_doc(_header(lines, run_of, source, body), lines) for body in bodies
+    return any(
+        n in _exit_doc(_header(lines, layout.run_of, layout.source, body), lines)
+        for body in layout.bodies()
+    )
+
+
+def _passes_self_or_run(n: int, run: list[int], src: str, layout: _FileLayout) -> bool:
+    lines = layout.lines
+    ln = lines[n]
+    text = ln.comment
+    if (
+        ln.shebang
+        or ln.doc
+        or (n <= 2 and COOKIE.match(text))
+        or DIRECTIVE.search(text)
+        or IGNORE in text
+        or DISSOLVE in text
+        or any(LICENSE.search(lines[m].comment) for m in run)
+        or TRACKED.search(text)
+        or (TRACKED.search(lines[run[0]].comment) and not ln.code)
+    ):
+        return True
+    return bool(
+        ln.code
+        and (
+            PINNED_SHA.match(_code_part(src, text))
+            or _permission_reason(n, layout.source, text, layout.path)
+            or CODE_WAIVER.search(src)
+        )
+    )
+
+
+def _passes(n: int, layout: _FileLayout, policy: _Policy) -> bool:
+    lines, source = layout.lines, layout.source
+    run = layout.run_of.get(n, [n])
+    if any(LICENSE.search(lines[m].comment) for m in layout.block_of.get(n, [])):
+        return True
+    src = source[n - 1] if n - 1 < len(source) else ""
+    if (
+        _passes_self_or_run(n, run, src, layout)
+        or _passes_language(n, run, layout)
+        or _passes_necessary(n, run, layout, policy)
     ):
         return True
     prev = lines[n - 1].comment if n > 1 else ""
     if IGNORE in prev or DISSOLVE in prev:
         return True
-    if lexer_name == "PowerShell" and (
-        PS_REQUIRES.match(text) or any(PS_SIGNATURE.match(t) for t in run_text)
-    ):
-        return True
-    if ln.code and CODE_WAIVER.search(src):
-        return True
     following = lines[n + 1].comment if n + 1 < len(lines) else ""
-    return bool(DIRECTIVE.search(following) or CODE_WAIVER.search(nxt))
+    nxt = source[n] if n < len(source) else ""
+    waived = CODE_WAIVER.search(nxt) and not WARNING_RESTORE.search(nxt)
+    return bool(SUPPRESSION.search(following) or waived)
 
 
 def _header(
@@ -494,13 +590,13 @@ def _inside_word(src: str, comment: str) -> bool:
     return at > 0 and not src[at - 1].isspace()
 
 
-def _allowed(texts: list[str], allow: list[str]) -> set[int]:
+def _allowed(texts: list[str], allow: list[str] | tuple[str, ...]) -> set[int]:
     if not allow or not texts:
         return set()
-    args = ["grep", "-E", "-n"]
+    args = [shutil.which("grep") or "grep", "-E", "-n"]
     for pattern in allow:
         args += ["-e", pattern]
-    proc = subprocess.run(  # noqa: S603
+    proc = subprocess.run(  # noqa: S603  # false-positive: grep's own path, no shell, patterns behind -e
         args, input="\n".join(texts) + "\n", capture_output=True, text=True, check=False
     )
     if proc.returncode > 1:
@@ -555,15 +651,17 @@ def _hunks(diff: Path | None) -> dict[str, list | None]:
 
 def _base(
     source: list[str], hunks: list
-) -> tuple[list[str], dict[int, tuple[int, int, int, int]]] | None:
-    """The base text the hunks were taken from, and each added line's hunk as (new start, added, old start, removed); None when the hunks do not fit."""
+) -> tuple[list[str], dict[int, tuple[int, int, int, int]], dict[int, int]] | None:
+    """The base text the hunks were taken from, each added line's hunk as (new start, added, old start, removed), and each other line's base line; None when the hunks do not fit."""
     old: list[str] = []
     span_of: dict[int, tuple[int, int, int, int]] = {}
+    origin: dict[int, int] = {}
     at = 1
     for a, removed, c, d in hunks:
         stop = c if d == 0 else c - 1
         if stop < at - 1 or stop > len(source):
             return None
+        origin.update((n, n - at + len(old) + 1) for n in range(at, stop + 1))
         old.extend(source[at - 1 : stop])
         if removed and len(old) + 1 != a:
             return None
@@ -571,19 +669,44 @@ def _base(
         span_of.update((c + i, span) for i in range(d))
         old.extend(removed)
         at = stop + 1 + d
+    origin.update((n, n - at + len(old) + 1) for n in range(at, len(source) + 1))
     old.extend(source[at - 1 :])
-    return old, span_of
+    return old, span_of, origin
 
 
-def _same_trailing(
-    n: int, lines: list[_Line], span_of: dict, base: list[_Line]
-) -> bool:
+def _base_diff(layout: _FileLayout, text: str, hunks: list, lexer) -> _BaseDiff | None:
+    found = _base(text.split("\n"), hunks)
+    if found is None:
+        return None
+    old, span_of, origin = found
+    base = _file_layout(layout.path, "\n".join(old), lexer)
+    return _BaseDiff(base, span_of, origin)
+
+
+def _comments_left_in_place(
+    added: list[int], layout: _FileLayout, diff: _BaseDiff
+) -> dict[int, int]:
+    lines, base = layout.lines, diff.layout.lines
+    kept = {
+        n: m
+        for n, m in diff.origin.items()
+        if lines[n].comment and lines[n].comment == base[m].comment
+    }
+    for n in diff.span_of.keys() - set(added):
+        _, _, a, k = diff.span_of[n]
+        twins = [m for m in range(a, a + k) if base[m].comment == lines[n].comment]
+        if lines[n].comment and twins:
+            kept[n] = twins[0]
+    return kept
+
+
+def _same_trailing(n: int, lines: list[_Line], diff: _BaseDiff) -> bool:
     """Whether line n's trailing comment is the one its base line already carried (pairing: USAGE)."""
-    span = span_of.get(n)
+    span = diff.span_of.get(n)
     if span is None or not lines[n].code:
         return False
     c, d, a, k = span
-    text = lines[n].comment
+    base, text = diff.layout.lines, lines[n].comment
     if k == d:
         m = a + n - c
         return m < len(base) and base[m].code and base[m].comment == text
@@ -600,107 +723,120 @@ def _same_trailing(
     return len(olds) == 1 and news == [n]
 
 
-def _comment_runs(
-    lines: list[_Line], run_of: dict[int, list[int]], first: int, stop: int
-) -> list[list[int]]:
+def _comment_runs(layout: _FileLayout, first: int, stop: int) -> list[list[int]]:
     runs: list[list[int]] = []
-    for m in range(first, min(stop, len(lines))):
-        run = run_of.get(m)
-        if run is not None and not lines[m].code and run not in runs:
+    for m in range(first, min(stop, len(layout.lines))):
+        run = layout.run_of.get(m)
+        if run is not None and not layout.lines[m].code and run not in runs:
             runs.append(run)
     return runs
 
 
-def _reworded(
+def _rewrites_failing_comment(
     n: int,
-    current: tuple[list[_Line], dict],
-    prev: tuple[dict, list[_Line], dict],
+    layout: _FileLayout,
+    failing: set[int],
+    diff: _BaseDiff,
+    base_failing: set[int],
 ) -> bool:
-    """Whether line n's full-line comment run rewrites one base comment run of its hunk without growing (pairing: USAGE)."""
-    lines, run_of = current
-    span_of, base, base_runs = prev
-    span = span_of.get(n)
-    if span is None or lines[n].code:
+    if n not in diff.span_of or layout.lines[n].code:
         return False
-    c, d, a, k = span
+    c, d, a, k = diff.span_of[n]
+    base = diff.layout
     if k == d:
-        olds = _comment_runs(base, base_runs, a + n - c, a + n - c + 1)
-        return len(olds) == 1 and len(run_of[n]) <= len(olds[0])
-    olds = _comment_runs(base, base_runs, a, a + k)
-    news = _comment_runs(lines, run_of, c, c + d)
+        m = a + n - c
+        return (
+            m in base_failing
+            and not base.lines[m].code
+            and len(layout.run_of[n]) <= len(base.run_of[m])
+        )
+    olds = _comment_runs(base, a, a + k)
+    news = _comment_runs(layout, c, c + d)
     if len(olds) != 1 or len(news) != 1:
         return False
-    return sum(c <= x < c + d for x in news[0]) <= sum(a <= m < a + k for m in olds[0])
+    added = {x for x in news[0] if c <= x < c + d}
+    removed = {m for m in olds[0] if a <= m < a + k}
+    return len(added) <= len(removed) and len(added & failing) <= len(
+        removed & base_failing
+    )
 
 
-def findings(path: str, text: str, added, *args, **opts):
+def _failing(numbers: list[int], layout: _FileLayout, policy: _Policy) -> list[int]:
+    lines, source = layout.lines, layout.source
+    opening: set[int] = set()
+    if policy.options.keep_opening:
+        opening = opening.union(
+            *(_opening(lines, layout.run_of, source, body) for body in layout.bodies())
+        )
+
+    def judged(n: int) -> bool:
+        if not lines[n].comment or n in opening:
+            return False
+        src = source[n - 1] if n - 1 < len(source) else ""
+        return layout.lexer_name != "PowerShell" or not _inside_word(
+            src, lines[n].comment
+        )
+
+    failing = [n for n in numbers if judged(n) and not _passes(n, layout, policy)]
+    kept = _allowed([lines[n].comment for n in failing], policy.options.allow)
+    return [n for i, n in enumerate(failing) if i not in kept]
+
+
+def _new_failures(
+    failing: list[int],
+    kept: dict[int, int],
+    layout: _FileLayout,
+    diff: _BaseDiff,
+    policy: _Policy,
+) -> list[int]:
+    judged = {m for _, _, a, k in diff.span_of.values() for m in range(a, a + k)}
+    judged.update(kept[n] for n in failing if n in kept)
+    base_failing = set(_failing(sorted(judged), diff.layout, policy))
+    added = {n for n in failing if n not in kept}
+    return [
+        n
+        for n in failing
+        if (
+            kept[n] not in base_failing
+            if n in kept
+            else not _rewrites_failing_comment(n, layout, added, diff, base_failing)
+        )
+    ]
+
+
+def findings(
+    path: str,
+    text: str,
+    added: list[tuple[int, int]],
+    posture: str,
+    options: LintOptions | None = None,
+) -> list[str] | None:
     """The finding lines for the comments on <added> lines of <path>; None when no lexer reads it."""
-    posture = args[0] if len(args) > 0 else opts["posture"]
-    allow = args[1] if len(args) > 1 else opts["allow"]
-    repo = args[2] if len(args) > 2 else opts.get("repo")
-    adr_dir = args[3] if len(args) > 3 else opts.get("adr_dir", ADR_DIR)
-    max_lines = args[4] if len(args) > 4 else opts.get("max_lines", CLASS_C_MAX_LINES)
-    hunks = args[5] if len(args) > 5 else opts.get("hunks")
-    keep_opening = args[6] if len(args) > 6 else opts.get("keep_opening", False)
-    lexer, tokens = _lex(path, text)
+    lexer = _CENSUS.lexer_for(path, text)
     if lexer is None:
         return None
-    template = lexer.options.get("template", False)
-    source = (_CENSUS.blank_actions(text) if template else text).split("\n")
-    lines = _layout(tokens, len(source))
-    shebangs = [n for n in _shebangs(text, template) if n < len(lines)]
-    for n in shebangs:
-        lines[n].shebang = lines[n].comment.startswith("#!")
-    bodies = tuple(n + 1 for n in shebangs) or (1,)
-    run_of = _runs(lines)
-    block_of = _paragraphs(lines, run_of)
-    span_of, base, base_runs = {}, [], {}
-    found = _base(text.split("\n"), hunks) if hunks else None
-    if found:
-        old, span_of = found
-        base = _layout(_CENSUS.tokens("\n".join(old), lexer), len(old))
-        base_runs = _runs(base)
-    opening = (
-        set().union(*(_opening(lines, run_of, source, body) for body in bodies))
-        if keep_opening
-        else set()
+    policy = _Policy(posture, options or LintOptions())
+    layout = _file_layout(path, text, lexer)
+    hunks = policy.options.hunks
+    diff = _base_diff(layout, text, hunks, lexer) if hunks else None
+    last_line = len(layout.lines) - 1
+    numbers = sorted(
+        {
+            n
+            for first, last in added
+            for n in range(max(first, 1), min(last, last_line) + 1)
+        }
     )
-    pass_ctx = _PassCtx(
-        lines=lines,
-        run_of=run_of,
-        block_of=block_of,
-        source=source,
-        posture=posture,
-        lexer_name=lexer.name,
-        path=path,
-        repo=repo,
-        adr_dir=adr_dir,
-        max_lines=max_lines,
-        bodies=bodies,
-    )
-    candidates = []
-    for first, last in added:
-        for n in range(max(first, 1), min(last, len(lines) - 1) + 1):
-            if (
-                not lines[n].comment
-                or n in opening
-                or _same_trailing(n, lines, span_of, base)
-                or _reworded(n, (lines, run_of), (span_of, base, base_runs))
-            ):
-                continue
-            if lexer.name == "PowerShell" and _inside_word(
-                source[n - 1] if n - 1 < len(source) else "", lines[n].comment
-            ):
-                continue
-            if not _passes(n, pass_ctx):
-                candidates.append(n)
-    candidates = sorted(set(candidates))
-    kept = _allowed([lines[n].comment for n in candidates], allow)
-    return [
-        f"{path}:{n}: {MESSAGE.format(posture)}"
-        for i, n in enumerate(candidates)
-        if i not in kept
-    ]
+    kept: dict[int, int] = {}
+    if diff:
+        if policy.options.orphans:
+            kept = _comments_left_in_place(numbers, layout, diff)
+        numbers = [n for n in numbers if not _same_trailing(n, layout.lines, diff)]
+    failing = _failing(sorted({*numbers, *kept}), layout, policy)
+    if diff and failing:
+        failing = _new_failures(failing, kept, layout, diff, policy)
+    message = MESSAGES[posture].format(max_lines=policy.options.max_lines)
+    return [f"{path}:{n}: {message}" for n in failing]
 
 
 def _ranges(path: Path) -> dict[str, list[tuple[int, int]]]:
@@ -731,9 +867,10 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--class-c-max-lines", type=int, default=CLASS_C_MAX_LINES)
     parser.add_argument("--diff", type=Path)
     parser.add_argument("--keep-opening", type=Path)
+    parser.add_argument("--orphans", action="store_true")
     args = parser.parse_args(argv)
     try:
-        import pygments  # noqa: F401  # type: ignore
+        importlib.import_module("pygments")
     except ImportError:
         print(
             "comment-lint: pygments is not importable by " + sys.executable,
@@ -756,12 +893,15 @@ def main(argv: list[str]) -> int:
                 text,
                 ranges.get(path, []),
                 args.posture,
-                allow,
-                args.records,
-                args.adr_dir,
-                args.class_c_max_lines,
-                hunks.get(path),
-                path in keep,
+                LintOptions(
+                    allow=allow,
+                    repo=args.records,
+                    adr_dir=args.adr_dir,
+                    max_lines=args.class_c_max_lines,
+                    hunks=hunks.get(path),
+                    keep_opening=path in keep,
+                    orphans=args.orphans,
+                ),
             )
         except ValueError as err:
             print(

@@ -20,6 +20,8 @@ const COMPLEXITY_RULES = new Set([
   "lint/complexity/noExcessiveCognitiveComplexity",
   "lint/complexity/useMaxParams",
 ]);
+const REGRESSION_FIX =
+  "biome-complexity: For noExcessiveCognitiveComplexity, extract named functions or return early. For useMaxParams, group related arguments into one object. Not a fix: biome-ignore, raising the limit, excluding the file, turning the check off, or helpers that only hide the branches.\n";
 const FORCE_IGNORES = ["!!.git", "!!.work", "!!.claude/worktrees", "!!**/node_modules"];
 const TEMP_CFG_RE = /^\.lh-biome-cfg-(\d+)-[0-9a-f]+\.json$/u;
 const STALE_CFG_AGE_MS = 5 * 60 * 1000;
@@ -295,16 +297,31 @@ function readHeadFile(rootDir, relPath) {
   return gitOutput(["show", `HEAD:${relPath}`], rootDir);
 }
 
+function readRenamedPaths(rootDir) {
+  const output = gitOutput(
+    ["diff", "--cached", "--find-renames", "--diff-filter=R", "--name-status", "-z", "HEAD"],
+    rootDir,
+  );
+  const fields = (output ?? "").split("\0");
+  const oldPathByNewPath = new Map();
+  for (let index = 0; index + 2 < fields.length; index += 3) {
+    oldPathByNewPath.set(fields[index + 2], fields[index + 1]);
+  }
+  return oldPathByNewPath;
+}
+
 function countBaseFindings({ rootDir, files, complexityPath, biomeCmd }) {
   const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "lh-biome-base-"));
   const written = [];
   const pathMap = new Map();
+  const oldPathByNewPath = readRenamedPaths(rootDir);
   try {
     for (const relPath of files) {
       if (!relPath) continue;
-      const content = readHeadFile(rootDir, relPath);
+      const headPath = oldPathByNewPath.get(relPath) ?? relPath;
+      const content = readHeadFile(rootDir, headPath);
       if (content === null) continue;
-      const dest = path.join(tempRoot, relPath);
+      const dest = path.join(tempRoot, headPath);
       fs.mkdirSync(path.dirname(dest), { recursive: true });
       fs.writeFileSync(dest, content, "utf8");
       written.push(dest);
@@ -404,16 +421,25 @@ export function main(argv = process.argv.slice(2), env = process.env) {
     if (regressions.length === 0) return 0;
 
     const regressedFiles = regressions.map((item) => item.file);
+    const onlyComplexityRules = [...COMPLEXITY_RULES].map((rule) => `--only=${rule}`);
     spawnSync(
       biomeCmd,
-      ["lint", "--no-errors-on-unmatched", `--config-path=${cfgPath}`, ...regressedFiles],
+      [
+        "lint",
+        "--max-diagnostics=none",
+        "--no-errors-on-unmatched",
+        `--config-path=${cfgPath}`,
+        ...onlyComplexityRules,
+        ...regressedFiles,
+      ],
       { cwd: rootDir, stdio: "inherit" },
     );
     for (const reg of regressions) {
       process.stderr.write(
-        `biome-complexity: ${reg.file} complexity findings increased (${String(reg.baseCount)} -> ${String(reg.headCount)})\n`,
+        `biome-complexity: ${reg.file}: complexity findings rose ${String(reg.baseCount)} -> ${String(reg.headCount)}. Fix functions flagged above until the count is at most ${String(reg.baseCount)}.\n`,
       );
     }
+    process.stderr.write(REGRESSION_FIX);
     return 1;
   });
 }

@@ -46,6 +46,7 @@ jobs:
           ruff.toml
           .gitignore
           .gitattributes
+          components/lefthook/**
           components/ruff/**
           **/*.py
           **/*.pyi

@@ -3,7 +3,6 @@
 set -u
 
 readonly CC_ERE='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\(.+\))?!?: .+'
-# shellcheck disable=SC2016  # backticks are a literal part of the deferral marker, not a substitution
 readonly PR_DEFERRAL='Same as `subject_pattern`.'
 
 readonly TEAM_YAML_REL="docs/conventions/source-control.yaml"

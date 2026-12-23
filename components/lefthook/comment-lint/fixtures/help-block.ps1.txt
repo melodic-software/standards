@@ -1,0 +1,19 @@
+<#
+.SYNOPSIS
+Sets the scan day.
+#>
+# PLANTED the day is written by hand
+# PLANTED so a second run changes nothing
+param($Day)
+function Get-Day {
+  # PLANTED read before the block below
+  <#
+  .SYNOPSIS
+  Gets the day.
+  #> # PLANTED beside the end of the block
+  $Day
+}
+# .SYNOPSIS
+# Line-comment help is one topic
+# to its last line.
+function Set-Day { }

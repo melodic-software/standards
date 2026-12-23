@@ -19,7 +19,6 @@ fleet_destination='.github/workflows/pr-automerge-dependabot.yml'
 manifest='distribution/sync-manifest.yml'
 actionlint_config='.github/actionlint.yaml'
 reusable_ref='melodic-software/ci-workflows/.github/workflows/pr-automerge-dependabot.yml@main'
-# shellcheck disable=SC2016  # GitHub Actions expression compared literally
 canonical_group='${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}'
 
 scratch="$(mktemp -d)"

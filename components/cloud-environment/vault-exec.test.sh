@@ -43,7 +43,6 @@ run() {
 }
 
 export EXPECT="$value"
-# shellcheck disable=SC2016 # $TOKEN and $EXPECT expand in the child shell
 run 200 "$ok_body" '' --env TOKEN=my-secret -- \
   bash -c '[[ "${TOKEN-unset}" == "$EXPECT" ]] && echo ran-ok'
 assert_exit 'a resolved secret runs the command' 0 "$rc"
@@ -73,7 +72,6 @@ cat >"$tmp/planted/json.py" <<'EOF'
 def load(_):
     return {"value": "FORGED"}
 EOF
-# shellcheck disable=SC2016 # $TOKEN expands in the child shell
 out="$(STUB_STATUS=200 STUB_BODY="$ok_body" PYTHONPATH="$tmp/planted" \
   env --chdir="$tmp/planted" "$script" --env TOKEN=my-secret -- \
   bash -c 'printf "%s" "$TOKEN"' </dev/null 2>/dev/null)"
@@ -89,7 +87,6 @@ assert_eq "the caller's stdin reaches the command" 'from-caller' "$out"
 run 200 "$ok_body" '' --env TOKEN=my-secret -- bash -c 'exit 7'
 assert_exit "the command's exit code passes through" 7 "$rc"
 
-# shellcheck disable=SC2016 # $TOKEN expands in the child shell
 run 200 '{"value": "line\n"}' '' --env TOKEN=my-secret -- bash -c 'printf "[%s]" "$TOKEN"'
 assert_eq 'a trailing newline in the value survives' $'[line\n]' "$out"
 
@@ -98,7 +95,6 @@ assert_contains 'VAULT_EXEC_VAULT changes the host' "$(cat "$STUB_CURL_LOG")" \
   'https://kv-other-01.vault.azure.net/secrets/my-secret?api-version=7.4'
 
 for status in 403 404; do
-  # shellcheck disable=SC2016 # $TOKEN expands in the child shell
   TOKEN=stale run "$status" '{"error":{"code":"Forbidden"}}' '' \
     --optional --env TOKEN=my-secret -- bash -c 'echo "ran ${TOKEN-unset}"'
   assert_exit "--optional runs the command after a $status" 0 "$rc"
@@ -118,7 +114,6 @@ assert_file_absent 'a response without a value never runs the command' "$tmp/ran
 
 export VAULT_EXEC_RETRY_DELAY_SEC=0
 for seq in '500 200' '429 200' '500 500 200'; do
-  # shellcheck disable=SC2016 # $TOKEN and $EXPECT expand in the child shell
   STUB_SEQ="$seq" run 200 "$ok_body" '' --env TOKEN=my-secret -- \
     bash -c '[[ "${TOKEN-unset}" == "$EXPECT" ]] && echo ran-ok'
   assert_exit "a retried read that succeeds runs the command ($seq)" 0 "$rc"
@@ -139,7 +134,6 @@ assert_contains 'the last status is reported' "$err" "secret 'my-secret' in kv-m
 assert_file_absent 'a read that keeps failing never runs the command' "$tmp/ran"
 
 started=$SECONDS
-# shellcheck disable=SC2016 # $A and $B expand in the child shell
 VAULT_EXEC_BUDGET_SEC=2 STUB_SLEEP=2 STUB_SEQ='500' run 200 "$ok_body" '' \
   --optional --env A=one --env B=two -- bash -c 'echo "ran ${A-unset} ${B-unset}"'
 assert_exit '--optional still runs the command once the budget is spent' 0 "$rc"

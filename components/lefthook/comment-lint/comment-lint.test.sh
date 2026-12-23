@@ -25,10 +25,17 @@ expect() {
   fi
 }
 
-MSG='comment outside the %s posture: delete it, move the reason into the code or the commit message, or link the outside constraint; /code-tidying:remove-comments fixes it'
 finding() {
-  printf "%s:%s: $MSG" "$1" "$2" "$3"
+  printf '%s:%s: comment outside the %s posture: ' "$1" "$2" "$3"
+  if [[ "$3" == none ]]; then
+    printf 'delete it, or move the reason into the code or the commit message; '
+  else
+    printf 'delete it, move the reason into the code or the commit message, or state the outside constraint with its link in at most 2 comment lines; '
+  fi
+  printf '/code-tidying:remove-comments fixes it'
 }
+NOT_A_FIX_NONE=$'\nNot a fix: a link, a reworded comment, an ignore marker, or a comment_lint_allow or comment_lint_exclude entry.'
+NOT_A_FIX=$'\nNot a fix: a link that does not state the constraint, a reworded comment, an ignore marker, or a comment_lint_allow or comment_lint_exclude entry.'
 
 PYDIR="$WORK/py"
 mkdir -p "$PYDIR"
@@ -59,7 +66,8 @@ check() {
   shift
   err="$(cd "$repo" && bash "$CHECK" "$@" 2>&1 >/dev/null </dev/null)"
   rc=$?
-  printf '%s|%s' "$rc" "$err"
+  err="${err%"$NOT_A_FIX"}"
+  printf '%s|%s' "$rc" "${err%"$NOT_A_FIX_NONE"}"
 }
 
 stage_fixture() {
@@ -147,12 +155,38 @@ printf '#!/bin/sh\nexec %q "$@"\n' "$REAL_PY" >"$PYDIR/python3"
 chmod +x "$PYDIR/python3"
 export PATH="$PYDIR:$PATH"
 
-for fixture in shape1.py.txt shape2.sh.txt shape3.sh.txt shape4.py.txt shape5.yml.txt shape6.sh.txt shape7.py.txt shape8.sh.txt shape9.ps1.txt; do
+for fixture in shape1.py.txt shape2.sh.txt shape3.sh.txt shape4.py.txt shape5.yml.txt shape6.sh.txt shape7.py.txt shape8.sh.txt shape9.ps1.txt \
+  collection-expression.cs.txt directive-reason.sh.txt help-block.ps1.txt; do
   target="src/${fixture%.txt}"
   new_repo 'comment_lint: block'
   stage_fixture "$fixture" "$target"
   expect "block, $fixture: exactly the planted lines fail" "1|$(planted "$target" necessary)" "$(check "$REPO")"
 done
+
+new_repo 'comment_lint: block'
+stage_fixture reworded-base.sh.txt src/reworded.sh
+git -C "$REPO" commit -q -m base --no-verify
+stage_fixture reworded.sh.txt src/reworded.sh
+expect "a reworded comment that lost its link fails, a reworded comment that already failed passes" \
+  "1|$(planted src/reworded.sh necessary)" "$(check "$REPO")"
+
+linked_block() {
+  printf 'a=%s\nb=1\nc=1\n# The gateway closes idle sockets at 60s,\n%skeepalive=45\n' "$1" "$2" >"$REPO/a.sh"
+  git -C "$REPO" add a.sh
+}
+LINK_LINE=$'# https://example.com/docs/idle-timeout\n'
+new_repo 'comment_lint: block'
+linked_block 1 "$LINK_LINE"
+git -C "$REPO" commit -q -m base --no-verify
+linked_block 1 ''
+expect "deleting only the link line fails the comment it leaves" "1|$(finding a.sh 4 necessary)" "$(check "$REPO")"
+git -C "$REPO" commit -q -m unlink --no-verify
+git -C "$REPO" switch -q -c topic HEAD~1
+linked_block 2 "$LINK_LINE"
+git -C "$REPO" commit -q -m topic --no-verify
+git -C "$REPO" merge -q --no-commit --no-ff - >/dev/null 2>&1
+expect "a merge does not answer for the link the other branch deleted" "0||" \
+  "$(check "$REPO")|$(git -C "$REPO" show :a.sh | grep example)"
 
 new_repo 'comment_lint: block'
 stage_fixture permissions.yml.txt .github/workflows/permissions.yml
@@ -279,6 +313,13 @@ new_repo 'comment_lint: report'
 stage_fixture shape6.sh.txt src/a.sh
 expect "report: the finding prints and the commit is not blocked" "0|$(finding src/a.sh 3 necessary)" "$(check "$REPO")"
 
+new_repo 'comment_lint: block'
+stage_fixture shape6.sh.txt src/a.sh
+stage_fixture shape6.sh.txt src/b.sh
+expect "several findings are followed by one line naming what is not a fix" \
+  "$(finding src/a.sh 3 necessary)"$'\n'"$(finding src/b.sh 3 necessary)$NOT_A_FIX" \
+  "$(cd "$REPO" && bash "$CHECK" 2>&1 >/dev/null </dev/null)"
+
 for level in 'comment_lint: off' '' 'comment_lint: loud'; do
   new_repo "$level"
   stage_fixture shape6.sh.txt src/a.sh
@@ -309,6 +350,9 @@ expect "posture none: the linked run that necessary passes fails too" \
   "1|$(finding src/a.sh 1 none)
 $(finding src/a.sh 2 none)
 $(finding src/a.sh 4 none)" "$(check "$REPO")"
+expect "posture none: no link is offered as a fix" \
+  "$(finding src/a.sh 1 none)"$'\n'"$(finding src/a.sh 2 none)"$'\n'"$(finding src/a.sh 4 none)$NOT_A_FIX_NONE" \
+  "$(cd "$REPO" && bash "$CHECK" 2>&1 >/dev/null </dev/null)"
 
 new_repo 'comment_lint: block'
 printf '# a\n# b\n# https://example.com/x\nx=1\n' >"$REPO/src.sh"
@@ -340,7 +384,6 @@ expect "an ADR path pointer finds its record in its own subfolder only" "1|$(fin
 
 SHIM="$WORK/mkdir-shim"
 mkdir -p "$SHIM"
-# shellcheck disable=SC2016 # the shim's own expansions run when it runs
 printf '%s\n' '#!/bin/sh' 'printf "%s\n" "$*" >>"$MKDIR_LOG"' "exec \"$(type -P mkdir)\""' "$@"' >"$SHIM/mkdir"
 chmod +x "$SHIM/mkdir"
 new_repo 'comment_lint: block'

@@ -7,31 +7,14 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
+import { globToRegExp } from "../max-file-lines/check-max-file-lines.mjs";
+
 const MODULE_DIRECTORY = import.meta.dirname;
 export const DEFAULT_POLICY_PATH = path.join(MODULE_DIRECTORY, "policy.json");
 const DEFAULT_CONFIG_REL = ".github/context-budget.json";
 
-function globToRegExp(glob) {
-  const pattern = glob.replace(/\*\*\/|\*\*|\*|\?|[.+^${}()|[\]\\]/g, (token) => {
-    if (token === "**/") {
-      return "(?:.*/)?";
-    }
-    if (token === "**") {
-      return ".*";
-    }
-    if (token === "*") {
-      return "[^/]*";
-    }
-    if (token === "?") {
-      return "[^/]";
-    }
-    return `\\${token}`;
-  });
-  return new RegExp(`^${pattern}$`);
-}
-
 function isValidCeiling(value) {
-  return typeof value === "number" && Number.isInteger(value) && value >= 0;
+  return Number.isInteger(value) && value >= 0;
 }
 
 function validateCeilings(entry, location) {

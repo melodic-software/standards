@@ -19,6 +19,12 @@ export const CODEPOINT_RULES = Object.freeze([
   { start: 0xe0100, end: 0xe01ef, category: "variation-selector-supplement" },
 ]);
 
+const BLOCKED_CODE_POINT = new RegExp(
+  `[${CODEPOINT_RULES.map(({ start, end }) => `\\u{${start.toString(16)}}-\\u{${end.toString(16)}}`).join("")}]`,
+  "u",
+);
+const SCAN_BATCH_SIZE = 32;
+
 const UTF8_FATAL_DECODER = new TextDecoder("utf-8", { fatal: true });
 
 export const BINARY_EXTENSIONS = new Set([
@@ -358,28 +364,23 @@ export function isKnownTextPath(filePath) {
 }
 
 export function decodeBuffer(buffer) {
-  if (buffer.length >= 2 && buffer[0] === 0xff && buffer[1] === 0xfe) {
-    const evenLength = buffer.length - (buffer.length % 2);
-    return buffer.subarray(0, evenLength).toString("utf16le");
+  if (!hasUtf16Bom(buffer)) {
+    return buffer.toString("utf8");
   }
-  if (buffer.length >= 2 && buffer[0] === 0xfe && buffer[1] === 0xff) {
-    const evenLength = buffer.length - (buffer.length % 2);
-    const swapped = Buffer.from(buffer.subarray(0, evenLength));
-    swapped.swap16();
-    return swapped.toString("utf16le");
-  }
-  return buffer.toString("utf8");
+  const even = buffer.subarray(0, buffer.length - (buffer.length % 2));
+  const littleEndian = buffer[0] === 0xff ? even : Buffer.from(even).swap16();
+  return littleEndian.toString("utf16le");
 }
 
 export function scanText(text, filePath) {
+  if (!BLOCKED_CODE_POINT.test(text)) {
+    return [];
+  }
   const findings = [];
   let line = 1;
   let column = 1;
   for (const char of text) {
     const codePoint = char.codePointAt(0);
-    if (codePoint === undefined) {
-      continue;
-    }
     if (char === "\n") {
       line += 1;
       column = 1;
@@ -400,32 +401,46 @@ export function scanText(text, filePath) {
   return findings;
 }
 
+async function scanFile(root, relPath, gitBinaryPaths) {
+  if (BINARY_EXTENSIONS.has(path.extname(relPath).toLowerCase())) {
+    return [];
+  }
+  const knownText = isKnownTextPath(relPath);
+  if (!knownText && gitBinaryPaths.has(relPath)) {
+    return [];
+  }
+  const fullPath = path.resolve(root, relPath);
+  const stats = await lstat(fullPath);
+  if (!stats.isFile()) {
+    return [];
+  }
+  const buffer = await readFile(fullPath);
+  const findings = scanText(decodeBuffer(buffer), relPath);
+  if (!knownText && !hasUtf16Bom(buffer) && !isValidUtf8(buffer)) {
+    findings.push({
+      file: relPath,
+      line: 1,
+      column: 1,
+      codePoint: "non-UTF-8",
+      category: "unclassified-non-utf8",
+    });
+  }
+  return findings;
+}
+
 export async function scanFiles(root, relativePaths, options = {}) {
   const gitBinaryPaths = options.gitBinaryPaths ?? new Set();
   const findings = [];
-  for (const relPath of relativePaths) {
-    if (BINARY_EXTENSIONS.has(path.extname(relPath).toLowerCase())) {
-      continue;
-    }
-    const knownText = isKnownTextPath(relPath);
-    if (!knownText && gitBinaryPaths.has(relPath)) {
-      continue;
-    }
-    const fullPath = path.resolve(root, relPath);
-    const stats = await lstat(fullPath);
-    if (!stats.isFile()) {
-      continue;
-    }
-    const buffer = await readFile(fullPath);
-    findings.push(...scanText(decodeBuffer(buffer), relPath));
-    if (!knownText && !hasUtf16Bom(buffer) && !isValidUtf8(buffer)) {
-      findings.push({
-        file: relPath,
-        line: 1,
-        column: 1,
-        codePoint: "non-UTF-8",
-        category: "unclassified-non-utf8",
-      });
+  for (let start = 0; start < relativePaths.length; start += SCAN_BATCH_SIZE) {
+    const batch = relativePaths.slice(start, start + SCAN_BATCH_SIZE);
+    const results = await Promise.allSettled(
+      batch.map((relPath) => scanFile(root, relPath, gitBinaryPaths)),
+    );
+    for (const result of results) {
+      if (result.status === "rejected") {
+        throw result.reason;
+      }
+      findings.push(...result.value);
     }
   }
   return findings;

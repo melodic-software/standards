@@ -1,0 +1,8 @@
+# PLANTED dispatches the nightly run
+# shellcheck shell=bash
+# the glob must split here
+# shellcheck disable=SC2086
+ls $files
+# PLANTED loads the helpers
+# shellcheck source=/dev/null
+. ./helpers.sh

@@ -40,7 +40,6 @@ dialect="$(node -e 'process.stdout.write(JSON.parse(process.argv[1])[0] ?? "")' 
 pattern="$(node -e 'process.stdout.write(JSON.parse(process.argv[1])[1] ?? "")' "$parsed")"
 pr_title="$(node -e 'process.stdout.write(JSON.parse(process.argv[1])[2] ?? "")' "$parsed")"
 assert_eq 'dialect is posix-ere' 'posix-ere' "$dialect"
-# shellcheck disable=SC2016  # the backticks are literal: the resolver's deferral marker
 assert_eq 'pr_title_pattern defers to subject_pattern' 'Same as `subject_pattern`.' "$pr_title"
 if [[ "$pattern" == *"'"* ]]; then
   fail 'subject_pattern holds no single quote' 'the resolver strips one quote pair and does no escape processing'

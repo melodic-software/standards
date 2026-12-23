@@ -7,7 +7,6 @@ source "$root/harness/shell/lib.sh"
 settings="$root/PSScriptAnalyzerSettings.psd1"
 
 command -v pwsh >/dev/null 2>&1 || skip_suite 'pwsh not installed'
-# shellcheck disable=SC2016 # PowerShell $_ variable, not a bash expansion
 pwsh -NoProfile -NonInteractive -Command \
   'if (Get-Module -ListAvailable PSScriptAnalyzer | Where-Object { $_.Version -ge [version]"1.25.0" }) { exit 0 } else { exit 1 }' \
   >/dev/null 2>&1 || skip_suite 'PSScriptAnalyzer >= 1.25.0 not installed'
@@ -15,7 +14,6 @@ pwsh -NoProfile -NonInteractive -Command \
 to_native() { if command -v cygpath >/dev/null 2>&1; then cygpath -w "$1"; else printf '%s' "$1"; fi; }
 settings_n="$(to_native "$settings")"
 
-# shellcheck disable=SC2016
 run_pssa() {
   PSSA_FILE="$(to_native "$1")" PSSA_SETTINGS="$settings_n" \
     pwsh -NoProfile -NonInteractive -Command '

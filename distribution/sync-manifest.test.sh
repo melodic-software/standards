@@ -187,7 +187,6 @@ assert_eq 'dest-paths unknown target emits no paths' '' "$out"
 out="$(run_engine "$source_repo" mappings --target alpha/one 2>&1)"
 rc=$?
 assert_exit 'full mappings render succeeds' 0 "$rc"
-# shellcheck disable=SC2016 # the backticks are literal Markdown output bytes
 assert_eq 'mappings output is byte-exact' \
   '- **base**: `docs/guide/README.md` → `docs/guide/README.md` (mode `100644`)
 - **base**: `policy.txt` → `.policy` (mode `100644`)
