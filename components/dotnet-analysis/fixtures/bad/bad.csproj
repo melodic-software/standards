@@ -1,9 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <Import Project="../../Directory.Build.props" />
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
   </PropertyGroup>
-  <ItemGroup>
-    <PackageReference Include="SonarAnalyzer.CSharp" Version="10.38.0.16364" PrivateAssets="all" />
-  </ItemGroup>
 </Project>
