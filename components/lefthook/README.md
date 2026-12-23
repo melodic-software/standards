@@ -74,6 +74,8 @@ The shell jobs check `*.sh`, `*.bash`, and files with no extension whose first l
                       - "repos/*.md"
   ```
 
+  This can only add a key that the shared job does not set. When both set one, such as `exclude` on `standards-format-js` or `glob` on `standards-lint-shell`, Lefthook keeps the shared value and says nothing. To keep files out of such a job, use the tool's own configuration, which CI reads too, for example `files.includes` in `biome.json`. `pre-commit: exclude:` also works, but it takes the files out of every format and lint job.
+
 - Scripts read the consumer's own root config when present (or layer via repeated
   `--config` for `markdownlint-cli2` and `typos`) and fall back to this repository's
   canonical configs in the fetched remote.
