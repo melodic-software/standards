@@ -270,7 +270,7 @@ for marker in 'sync-managed: from lib/x.sh' '@generated' 'DO NOT EDIT' 'Code gen
     "0|code-tidying: comment lint skipped gen.sh (a generated or sync-managed marker in its first 10 lines)" "$(check "$REPO")"
 done
 
-for marker in 'do not edit the order below' 'Do not edit historical entries; add a new one instead.'; do
+for marker in 'that pair is sync-managed and read-only' 'do not edit the order below' 'Do not edit historical entries; add a new one instead.'; do
   new_repo 'comment_lint: block'
   {
     printf '#!/bin/sh\n# %s PLANTED\n' "$marker"
@@ -295,6 +295,23 @@ for text in 'description: counts a finding in an @generated file' 'x: "// Code g
   git -C "$REPO" add case.yaml
   expect "a marker outside a comment line skips nothing: '$text'" "1|$(planted case.yaml necessary)" "$(check "$REPO")"
 done
+
+new_repo 'comment_lint: block'
+types=(fragments globalconfig hujson jq service timer user-data winget zsh)
+want=()
+for type in "${types[@]}"; do
+  mark='#'
+  [[ "$type" == hujson ]] && mark='//'
+  printf '%s a note\n' "$mark" >"$REPO/a.$type"
+  want+=("$(finding "a.$type" 1 necessary)")
+done
+printf '#cloud-config\nusers: []\n' >"$REPO/clean.user-data"
+printf '# Title\n{{- /* renders\nthe title */ -}}\n' >"$REPO/z.md.tmpl"
+git -C "$REPO" add -A
+expect "each configuration type and a template comment over several lines is judged" \
+  "1|$(printf '%s\n' "${want[@]}")
+$(finding z.md.tmpl 2 necessary)
+$(finding z.md.tmpl 3 necessary)" "$(check "$REPO")"
 
 new_repo 'comment_lint: block'
 mkdir -p "$REPO/bin"
