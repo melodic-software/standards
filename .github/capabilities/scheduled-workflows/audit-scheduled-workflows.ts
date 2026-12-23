@@ -58,9 +58,26 @@ interface AuditOptions {
   now: Date;
 }
 
+interface PrivateAuditOptions {
+  repositories: readonly string[];
+  issueAuthor: string;
+  runUrl: string;
+}
+
+interface Tracker {
+  repository: string;
+  author: string;
+  marker: string;
+}
+
 const OWNER = "melodic-software";
 const MARKER = "<!-- melodic-software/standards maintenance-audit-scheduled-workflows -->";
+const PRIVATE_MARKER =
+  "<!-- melodic-software/standards maintenance-audit-scheduled-workflows private -->";
+const FAILED_CONCLUSIONS: readonly string[] = ["failure", "startup_failure", "timed_out"];
 const ISSUE_TITLE = "Fix scheduled workflows that stopped succeeding";
+const MISSING_GRANT =
+  "The App melodic-standards-sync has no actions: read permission for private repositories. Fix: an organization owner grants it in the App settings and accepts it on the installation; the next run then checks them.";
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
 const LATE_START_MS = 3 * HOUR_MS;
@@ -179,7 +196,7 @@ export function code(text: string): string {
   return `\`${text.replaceAll(/[^\w ./*,:@-]/gu, "?")}\``;
 }
 
-function listPublicRepositories(gh: GhApi): string[] {
+function readPublicRepositories(gh: GhApi): Repository[] {
   const pages = gh([
     "--paginate",
     "--slurp",
@@ -188,12 +205,13 @@ function listPublicRepositories(gh: GhApi): string[] {
   return pages
     .flat()
     .filter(
-      (repo) =>
-        typeof repo.private === "boolean" &&
-        !repo.private &&
-        repo.visibility === "public" &&
-        !repo.archived,
-    )
+      (repo) => typeof repo.private === "boolean" && !repo.private && repo.visibility === "public",
+    );
+}
+
+function listPublicRepositories(gh: GhApi): string[] {
+  return readPublicRepositories(gh)
+    .filter((repo) => !repo.archived)
     .map((repo) => repo.name)
     .sort((left, right) => left.localeCompare(right));
 }
@@ -259,24 +277,27 @@ function wasScheduledAt(gh: GhApi, workflow: ScheduledWorkflow, at: Date): boole
   return blob ? isDeepStrictEqual(parseSchedule(blob), schedule) : false;
 }
 
+function day(value: string): string {
+  return new Date(value).toISOString().slice(0, 10);
+}
+
+function describeRun(run: ScheduledRun): string {
+  return `[${code(run.conclusion ?? run.status)}](${run.html_url}) ${day(run.created_at)}`;
+}
+
 function describeFailure(
   workflow: ScheduledWorkflow,
-  runs: readonly ScheduledRun[],
-  since: Date,
+  newestRun: string,
   lastSuccess: ScheduledRun | undefined,
 ): string {
   const { repository, file, schedule } = workflow;
-  const day = (value: string): string => new Date(value).toISOString().slice(0, 10);
-  const newest = runs.find((run) => run.conclusion !== "skipped");
   const pageUrl = `https://github.com/${OWNER}/${repository}/actions/workflows/${encodeURIComponent(file)}?query=event%3Aschedule`;
   const cells = [
     code(repository),
     `[${code(file)}](<${pageUrl}>)`,
     schedule.map(({ cron, timezone }) => code([cron, timezone].join(" ").trim())).join("<br>"),
     lastSuccess ? day(lastSuccess.created_at) : "never",
-    newest
-      ? `[${code(newest.conclusion ?? newest.status)}](${newest.html_url}) ${day(newest.created_at)}`
-      : `did not start since ${day(since.toISOString())}`,
+    newestRun,
   ];
   return `| ${cells.join(" | ")} |`;
 }
@@ -293,7 +314,11 @@ function judgeWorkflow(
   if (outcome !== "failing") return { outcome };
   const [lastSuccess] = listRuns(gh, workflow, "status=success&per_page=1");
   if (lastSuccess && new Date(lastSuccess.created_at) >= since) return { outcome: "succeeding" };
-  return { outcome, row: describeFailure(workflow, runs, since, lastSuccess) };
+  const newest = runs.find((run) => run.conclusion !== "skipped");
+  const newestRun = newest
+    ? describeRun(newest)
+    : `did not start since ${day(since.toISOString())}`;
+  return { outcome, row: describeFailure(workflow, newestRun, lastSuccess) };
 }
 
 function renderTable(rows: readonly string[]): string {
@@ -334,18 +359,54 @@ A scheduled job runs with nobody watching, so its work stays undone until someon
 `;
 }
 
-function syncIssue(gh: GhApi, rows: readonly string[], { repository, runUrl }: AuditOptions) {
+function renderPrivateIssueBody(rows: readonly string[], runUrl: string): string {
+  return `${PRIVATE_MARKER}
+
+## Steps to reproduce
+
+Open the newest run of each workflow listed under Actual behavior.
+
+## Expected behavior
+
+The newest scheduled run of every workflow in this repository succeeds.
+
+## Actual behavior
+
+[This check](${runUrl}) found scheduled workflows whose newest scheduled run failed or timed out:
+
+${renderTable(rows)}
+
+Fix: correct what made the run fail, then re-run it or wait for the next scheduled run. Disabling the workflow, removing its schedule or ignoring the failed step is not a fix.
+
+The daily check rewrites this list, and closes this issue once every workflow has recovered. A scheduled run that passes when it is re-run counts. A manual, cancelled or skipped run does not.
+
+## Severity
+
+medium
+
+## Severity justification
+
+A scheduled job runs with nobody watching, so its work stays undone until someone acts on this list.
+`;
+}
+
+function syncIssue(
+  gh: GhApi,
+  { repository, author, marker }: Tracker,
+  body: string | undefined,
+  runUrl: string,
+) {
   const issues = `repos/${repository}/issues`;
   const pages = gh([
     "--paginate",
     "--slurp",
-    `${issues}?state=all&creator=github-actions%5Bbot%5D&per_page=100`,
+    `${issues}?state=all&creator=${encodeURIComponent(author)}&per_page=100`,
   ]) as { number: number; state: string; body: string | null; pull_request?: unknown }[][];
   const tracked = pages
     .flat()
-    .filter((issue) => !issue.pull_request && issue.body?.startsWith(MARKER));
+    .filter((issue) => !issue.pull_request && issue.body?.startsWith(marker));
   const issue = tracked.find(({ state }) => state === "open") ?? tracked[0];
-  if (rows.length === 0) {
+  if (body === undefined) {
     if (issue?.state !== "open") return;
     const target = `${issues}/${String(issue.number)}`;
     gh(["--method", "POST", `${target}/comments`], {
@@ -354,7 +415,6 @@ function syncIssue(gh: GhApi, rows: readonly string[], { repository, runUrl }: A
     gh(["--method", "PATCH", target], { state: "closed", state_reason: "completed" });
     return;
   }
-  const body = renderIssueBody(rows, runUrl);
   if (issue) {
     gh(["--method", "PATCH", `${issues}/${String(issue.number)}`], { state: "open", body });
   } else {
@@ -384,13 +444,99 @@ export function auditScheduledWorkflows(gh: GhApi, options: AuditOptions): strin
     if (row) rows.push(row);
     outcomes.set(outcome, [...(outcomes.get(outcome) ?? []), name]);
   }
-  syncIssue(gh, rows, options);
+  syncIssue(
+    gh,
+    { repository: options.repository, author: "github-actions[bot]", marker: MARKER },
+    rows.length > 0 ? renderIssueBody(rows, options.runUrl) : undefined,
+    options.runUrl,
+  );
   const counts = [...outcomes].map(([outcome, names]) =>
     outcome === "succeeding"
       ? `- ${outcome}: ${String(names.length)}`
       : `- ${outcome}: ${String(names.length)} (${names.map(code).join(", ")})`,
   );
   return `## Scheduled workflows in public repositories\n\n${counts.join("\n")}\n${rows.length > 0 ? `\n${renderTable(rows)}\n` : ""}`;
+}
+
+export function listPrivateRepositories(gh: GhApi, syncTargets: readonly string[]): string[] {
+  const publicNames = new Set(readPublicRepositories(gh).map((repo) => `${OWNER}/${repo.name}`));
+  const names = syncTargets
+    .filter((target) => !publicNames.has(target))
+    .map((target) => target.slice(OWNER.length + 1));
+  if (names.length === 0) {
+    throw new Error(
+      "no private repository found among the standards sync targets, so the read is broken",
+    );
+  }
+  return names;
+}
+
+function listFailingRows(gh: GhApi, repository: string): { checked: number; rows: string[] } {
+  const active = listScheduledWorkflows(gh, repository).filter(
+    ({ registration }) => registration?.state === "active",
+  );
+  const rows = active.flatMap((workflow) => {
+    const [newest] = listRuns(gh, workflow, "status=completed&per_page=100").filter(
+      ({ conclusion }) => conclusion === "success" || FAILED_CONCLUSIONS.includes(conclusion ?? ""),
+    );
+    if (!newest || newest.conclusion === "success") return [];
+    const [lastSuccess] = listRuns(gh, workflow, "status=success&per_page=1");
+    return [describeFailure(workflow, describeRun(newest), lastSuccess)];
+  });
+  return { checked: active.length, rows };
+}
+
+function isPermissionRefusal(error: unknown): boolean {
+  const text = String(error);
+  return /HTTP 403|not accessible by integration/u.test(text) && !/rate limit/iu.test(text);
+}
+
+export function auditPrivateRepositories(
+  gh: GhApi,
+  { repositories, issueAuthor, runUrl }: PrivateAuditOptions,
+): { summary: string; errors: unknown[] } {
+  const errors: unknown[] = [];
+  let refused = 0;
+  let checked = 0;
+  let failing = 0;
+  for (const name of repositories) {
+    let result: ReturnType<typeof listFailingRows>;
+    try {
+      result = listFailingRows(gh, name);
+    } catch (error) {
+      if (isPermissionRefusal(error)) refused += 1;
+      else errors.push(error);
+      continue;
+    }
+    checked += result.checked;
+    failing += result.rows.length;
+    const { rows } = result;
+    try {
+      syncIssue(
+        gh,
+        { repository: `${OWNER}/${name}`, author: issueAuthor, marker: PRIVATE_MARKER },
+        rows.length > 0 ? renderPrivateIssueBody(rows, runUrl) : undefined,
+        runUrl,
+      );
+    } catch (error) {
+      errors.push(error);
+    }
+  }
+  const audited = repositories.length - refused - errors.length;
+  const lines = [
+    "## Scheduled workflows in private repositories",
+    "",
+    `- repositories audited: ${String(audited)} of ${String(repositories.length)}`,
+    `- scheduled workflows: ${String(checked)}`,
+    `- failing: ${String(failing)}`,
+    ...(refused > 0 ? [`- skipped: ${String(refused)}. ${MISSING_GRANT}`] : []),
+    ...(errors.length > 0
+      ? [
+          `- not audited: ${String(errors.length)}. Fix: re-run this job. If it repeats, run \`node .github/capabilities/scheduled-workflows/audit-scheduled-workflows.ts preview-private\` in a clone of standards; it writes nothing and prints each error in full. Leaving the repository out is not a fix.`,
+        ]
+      : []),
+  ];
+  return { summary: `${lines.join("\n")}\n`, errors };
 }
 
 function callGhApi(args: readonly string[], body?: Record<string, unknown>): unknown {
@@ -410,13 +556,73 @@ function callGhApi(args: readonly string[], body?: Record<string, unknown>): unk
   }
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  const { GITHUB_REPOSITORY = "", GITHUB_RUN_ID = "", GITHUB_STEP_SUMMARY } = process.env;
-  const summary = auditScheduledWorkflows(callGhApi, {
-    repository: GITHUB_REPOSITORY,
-    runUrl: `https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}`,
-    now: new Date(),
-  });
+function report(summary: string): void {
   process.stdout.write(summary);
+  const { GITHUB_STEP_SUMMARY } = process.env;
   if (GITHUB_STEP_SUMMARY) fs.appendFileSync(GITHUB_STEP_SUMMARY, summary, "utf8");
+}
+
+function readSyncTargets(): string[] {
+  const index = JSON.parse(fs.readFileSync("distribution/dest-paths.json", "utf8")) as {
+    targets: Record<string, unknown>;
+  };
+  return Object.keys(index.targets);
+}
+
+function selectPrivateRepositories(): void {
+  const names = listPrivateRepositories(callGhApi, readSyncTargets());
+  process.stdout.write(names.map((name) => `::add-mask::${name}\n`).join(""));
+  fs.appendFileSync(process.env.GITHUB_OUTPUT ?? "", `repositories=${names.join(",")}\n`, "utf8");
+}
+
+function previewPrivateRepositories(): void {
+  if (process.env.GITHUB_ACTIONS === "true") {
+    throw new Error("preview-private prints private names, so it runs only on a local machine");
+  }
+  const { summary, errors } = auditPrivateRepositories(
+    (args, body) => {
+      if (!body) return callGhApi(args);
+      process.stdout.write(`would send ${args.join(" ")}\n${JSON.stringify(body, null, 2)}\n`);
+      return {};
+    },
+    {
+      repositories: listPrivateRepositories(callGhApi, readSyncTargets()),
+      issueAuthor: "melodic-standards-sync[bot]",
+      runUrl: "https://github.com/melodic-software/standards/actions",
+    },
+  );
+  process.stdout.write(summary);
+  for (const error of errors) process.stderr.write(`${String(error)}\n`);
+}
+
+function runPublicAudit(runUrl: string): void {
+  const { GITHUB_REPOSITORY: repository = "" } = process.env;
+  report(auditScheduledWorkflows(callGhApi, { repository, runUrl, now: new Date() }));
+}
+
+function runPrivateAudit(runUrl: string): void {
+  const { GH_TOKEN, PRIVATE_REPOSITORIES = "", ISSUE_AUTHOR: issueAuthor = "" } = process.env;
+  if (!GH_TOKEN) {
+    report(`Private repositories were skipped. ${MISSING_GRANT}\n`);
+    return;
+  }
+  const repositories = PRIVATE_REPOSITORIES.split(",");
+  const { summary, errors } = auditPrivateRepositories(callGhApi, {
+    repositories,
+    issueAuthor,
+    runUrl,
+  });
+  report(summary);
+  if (errors.length > 0) process.exitCode = 1;
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  const { GITHUB_REPOSITORY = "", GITHUB_RUN_ID = "" } = process.env;
+  const runUrl = `https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}`;
+  const command = process.argv[2] ?? "public";
+  if (command === "public") runPublicAudit(runUrl);
+  else if (command === "select-private") selectPrivateRepositories();
+  else if (command === "private") runPrivateAudit(runUrl);
+  else if (command === "preview-private") previewPrivateRepositories();
+  else throw new Error(`unknown command '${command}'`);
 }
