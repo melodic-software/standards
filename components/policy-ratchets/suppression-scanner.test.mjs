@@ -175,6 +175,8 @@ const NOT_A_DIRECTIVE = {
   "a template over two lines": ["a.js", "const s = `", "// @ts-ignore", "`;"],
   "a Python docstring": ["a.py", '"""', "# noqa: E501", '"""'],
   "a shell heredoc": ["a.sh", "cat <<'EOF'", "# shellcheck disable=SC2086", "EOF"],
+  "a double-quoted shell string over lines": ["a.sh", 'echo "', "# shellcheck disable=SC2086", '"'],
+  "a single-quoted shell string over lines": ["a.sh", "echo '", "# shellcheck disable=SC2086", "'"],
   "an indented shell heredoc": ["a.sh", "cat <<-EOF", "\t# shellcheck disable=SC2086", "\tEOF"],
   "a PowerShell here-string": ["a.ps1", '$s = @"', "# spellchecker:off", '"@'],
   "a PowerShell string": ["a.ps1", "Write-Output \"SuppressMessageAttribute('PSAvoidX', '')\""],
@@ -205,6 +207,19 @@ const AFTER_TRICKY_CODE = {
     "# shellcheck disable=SC2086",
   ],
   "a closed heredoc": ["a.sh", "cat <<EOF", "EOF", "# shellcheck disable=SC2086"],
+  "a command in a double-quoted shell string": [
+    "a.sh",
+    'x="$(',
+    "# shellcheck disable=SC2086",
+    'ls "$a" (b) )"',
+  ],
+  "a quoted command opener in a shell expansion": [
+    "a.sh",
+    `x="\${x%%'$('*}"`,
+    "# shellcheck disable=SC2086",
+  ],
+  "a closed shell string over lines": ["a.sh", 'echo "', 'x"', "# shellcheck disable=SC2086"],
+  "an escaped quote in a shell string": ["a.sh", "x=$'it\\'s'", "# shellcheck disable=SC2086"],
 };
 for (const [name, [file, ...lines]] of Object.entries(AFTER_TRICKY_CODE)) {
   test(`${name} does not hide the suppression below it`, () => {
@@ -439,7 +454,7 @@ test("Biome config counts rules that are off and paths that are left out", () =>
       "4 biome config style/useConst explained",
       "5 biome config style/noX",
       "9 biome override style/noY",
-      "10 biome override linter",
+      "10 biome override -",
     ],
   );
 });
@@ -466,8 +481,8 @@ test("markdownlint config counts rules that are off and paths that are left out"
 });
 
 const BIOME_SWITCHES = [
-  ['{ "linter": { "rules": { "preset": "none" } } }', "biome config preset"],
-  ['{ "linter": { "rules": { "recommended": false } } }', "biome config recommended"],
+  ['{ "linter": { "rules": { "preset": "none" } } }', "biome config -"],
+  ['{ "linter": { "rules": { "recommended": false } } }', "biome config -"],
   [
     '{ "linter": { "rules": { "style": { "recommended": false } } } }',
     "biome config style/recommended",

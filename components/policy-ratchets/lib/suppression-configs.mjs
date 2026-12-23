@@ -161,6 +161,7 @@ const READERS = {
 };
 
 const PATH_EXCLUDE = "excluded paths";
+const EVERY_RULE = "all";
 
 function selectZizmor({ path: [root, rule, setting], value }) {
   if (root !== "rules") return [];
@@ -197,13 +198,14 @@ function readBiomeSwitch(keys, value) {
   if (keys.at(-1) === "enabled" && keys.at(-2) === "linter" && value === "false") {
     const language = keys.at(-3);
     if (LANGUAGES_OFF_BY_STANDARD.has(language)) return "";
-    return language ? `${language} linter` : "linter";
+    return language ? `${language} linter` : EVERY_RULE;
   }
   if (keys[0] !== "linter" || keys[1] !== "rules" || keys.includes("options")) return "";
   const names = keys.slice(2).filter((name) => name !== "level");
   const isPresetOff =
     (names.at(-1) === "recommended" && value === "false") ||
     (names.at(-1) === "preset" && value === "none");
+  if (isPresetOff && names.length === 1) return EVERY_RULE;
   return value === "off" || isPresetOff ? names.join("/") : "";
 }
 

@@ -5,15 +5,19 @@ const quote = (open, options = {}) => ({
   close: open,
   escapeMark: "\\",
   isMultiline: false,
-  holdsCode: false,
+  codeStart: "",
   ...options,
 });
 const DOUBLE = quote('"');
 const SINGLE = quote("'");
 const RAW_SINGLE = quote("'", { escapeMark: "" });
 const TRIPLE_QUOTES = ['"""', "'''"].map((mark) => quote(mark, { isMultiline: true }));
-const TEMPLATE = quote("`", { isMultiline: true, holdsCode: true });
-const TEMPLATE_CODE = "${";
+const TEMPLATE = quote("`", { isMultiline: true, codeStart: "${", codeEnd: "}" });
+const SHELL_QUOTES = [
+  quote("$'", { close: "'", isMultiline: true }),
+  quote('"', { isMultiline: true, codeStart: "$(", codeEnd: ")", quotedStart: "'$('" }),
+  quote("'", { escapeMark: "", isMultiline: true }),
+];
 const C_BLOCK_COMMENT = ["/*", "*/"];
 const SLASH = { mark: "//", separator: /(?<=\S)\s+\/\//u };
 const HASH = { mark: "#", separator: /#+/u };
@@ -28,7 +32,7 @@ const LANGUAGES = {
   },
   python: { quotes: [...TRIPLE_QUOTES, DOUBLE, SINGLE], comments: [HASH] },
   shell: {
-    quotes: [DOUBLE, RAW_SINGLE],
+    quotes: SHELL_QUOTES,
     comments: [{ ...HASH, precededBy: /[\s;|&(]/u }],
     codeEscape: "\\",
     hasHeredocs: true,
@@ -74,9 +78,15 @@ const HEREDOC_RE = /(?<!<)<<(-?)[ \t]*(["'\\]?)([A-Za-z_]\w*)/gu;
 const FENCE_RE = /^\s*(`{3,}|~{3,})/u;
 const MARKDOWN_COMMENT = ["<!--", "-->"];
 
-function findClose(line, from, { close, escapeMark, holdsCode }) {
+function startsCode(line, at, { codeStart, quotedStart }) {
+  if (!codeStart || !line.startsWith(codeStart, at)) return false;
+  return !quotedStart || !line.startsWith(quotedStart, at - 1);
+}
+
+function findClose(line, from, openQuote) {
+  const { close, escapeMark } = openQuote;
   for (let at = from; at < line.length; at += 1) {
-    if (line.startsWith(close, at) || (holdsCode && line.startsWith(TEMPLATE_CODE, at))) return at;
+    if (line.startsWith(close, at) || startsCode(line, at, openQuote)) return at;
     if (escapeMark && line[at] === escapeMark) at += 1;
   }
   return -1;
@@ -86,8 +96,8 @@ function readString(cursor, openQuote, from) {
   const end = findClose(cursor.line, from, openQuote);
   if (end >= 0) {
     const isClosed = cursor.line.startsWith(openQuote.close, end);
-    const mark = isClosed ? openQuote.close : TEMPLATE_CODE;
-    if (!isClosed) cursor.state.braceDepths.push(0);
+    const mark = isClosed ? openQuote.close : openQuote.codeStart;
+    if (!isClosed) cursor.state.nestedCode.push({ openQuote, depth: 0 });
     cursor.code += " ".repeat(end - from) + mark;
     cursor.at = end + mark.length;
     return;
@@ -161,21 +171,24 @@ function skipEscape(cursor, { codeEscape }) {
   return true;
 }
 
-function resumeTemplate(cursor) {
-  const { braceDepths } = cursor.state;
+function leaveNestedCode(cursor) {
+  const nested = cursor.state.nestedCode.at(-1);
+  if (!nested) return false;
+  const { codeStart, codeEnd } = nested.openQuote;
   const character = cursor.line[cursor.at];
-  if (braceDepths.length === 0 || !/[{}]/u.test(character)) return false;
+  if (character !== codeStart.at(-1) && character !== codeEnd) return false;
   cursor.code += character;
   cursor.at += 1;
-  const depth = braceDepths.pop() + (character === "{" ? 1 : -1);
-  if (depth < 0) readString(cursor, TEMPLATE, cursor.at);
-  else braceDepths.push(depth);
+  nested.depth += character === codeEnd ? -1 : 1;
+  if (nested.depth >= 0) return true;
+  cursor.state.nestedCode.pop();
+  readString(cursor, nested.openQuote, cursor.at);
   return true;
 }
 
 function readToken(cursor, language) {
   const isRead =
-    resumeTemplate(cursor) ||
+    leaveNestedCode(cursor) ||
     skipEscape(cursor, language) ||
     startBlockComment(cursor, language.block) ||
     startLineComment(cursor, language) ||
@@ -243,7 +256,7 @@ function readMarkdownLine(line, state) {
 
 export function lexLines(text, kind) {
   const rawLines = text.split(/\r?\n/u);
-  const state = { openString: null, openBlock: "", fence: "", braceDepths: [] };
+  const state = { openString: null, openBlock: "", fence: "", nestedCode: [] };
   if (kind === "markdown") return rawLines.map((line) => readMarkdownLine(line, state));
   const language = LANGUAGES[kind];
   const lines = [];
