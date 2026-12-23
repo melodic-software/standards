@@ -3,6 +3,12 @@
 Canonical organization-wide configuration for Astral's [`ty`](https://docs.astral.sh/ty/)
 Python type checker.
 
+## Type checker choice
+
+`ty` is the default type checker for Python. Strict Pyright is an exception that
+stays only in `dotfiles` and `claude-code-plugins`, which already run it. Do not
+add Pyright to another repository.
+
 ## Consumption
 
 CI (`ci-workflows` `check-static-analysis`) and local tooling layer this file as
