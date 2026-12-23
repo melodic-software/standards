@@ -575,10 +575,10 @@ test("the private issue is rewritten while a workflow fails and closed once all 
 });
 
 test("a refused private read is an error in one line and the other repositories are still audited", () => {
-  for (const failWith of [
-    "gh: Resource not accessible by integration (HTTP 403)",
-    "gh: Resource not accessible by integration",
-  ]) {
+  for (const [failWith, status] of [
+    ["gh: Resource not accessible by integration (HTTP 403)", "HTTP 403"],
+    ["gh: Resource not accessible by integration", "no HTTP status"],
+  ] as const) {
     const { summary, errors, writes } = auditPrivate(
       {
         workflows: [
@@ -593,10 +593,8 @@ test("a refused private read is an error in one line and the other repositories 
     assert.equal(errors.length, 1);
     assert.equal(writes.length, 1);
     assert.match(summary, /audited: 1 of 2/u);
-    const refused = summary.split("\n").filter((line) => line.includes("actions: read"));
-    assert.equal(refused.length, 1);
-    assert.match(refused[0] ?? "", /^- refused: 1\. /u);
-    assert.doesNotMatch(summary, /secret/u);
+    assert.ok(summary.includes(`\n- not audited: 1 (${status}). Fix: `), summary);
+    assert.doesNotMatch(summary, /secret|actions: read/u);
   }
 });
 
@@ -613,7 +611,7 @@ test("any other private failure is counted without a name and leaves the open is
     assert.equal(errors.length, 1);
     assert.deepEqual(writes, []);
     assert.match(summary, /audited: 0 of 1/u);
-    assert.match(summary, /not audited: 1\. Fix: /u);
+    assert.match(summary, /not audited: 1 \(.+\)\. Fix: /u);
     assert.doesNotMatch(summary, /secret|actions: read/u);
   }
 });
@@ -694,7 +692,7 @@ test("the private audit fails without a name when GitHub refuses one repository"
   assert.equal(result.status, 1, result.stderr);
   assert.match(
     result.stdout,
-    /\n::error::The audit of 1 private repositories is incomplete\. refused: 1\. .+actions: read.+organization owner.+\n$/u,
+    /\n::error::The audit of 1 private repositories is incomplete\. not audited: 1 \(HTTP 403\)\. Fix: .+preview-private.+\n$/u,
   );
   assert.doesNotMatch(result.stdout + result.stderr, /secret-app/u);
 });

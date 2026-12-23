@@ -548,11 +548,6 @@ function listFailingRows(
   return { checked: active.length, rows };
 }
 
-function isPermissionRefusal(error: unknown): boolean {
-  const text = String(error);
-  return /HTTP 403|not accessible by integration/u.test(text) && !/rate limit/iu.test(text);
-}
-
 function describeStatuses(errors: readonly unknown[]): string {
   const statuses = errors.map(
     (error) => /\bHTTP \d{3}\b/u.exec(String(error))?.[0] ?? "no HTTP status",
@@ -564,7 +559,6 @@ export function auditPrivateRepositories(
   gh: GhApi,
   { repositories, issueAuthor, runUrl, now }: PrivateAuditOptions,
 ): { summary: string; problems: string[]; errors: unknown[] } {
-  const refusals: unknown[] = [];
   const readErrors: unknown[] = [];
   const issueErrors: unknown[] = [];
   let checked = 0;
@@ -574,7 +568,7 @@ export function auditPrivateRepositories(
     try {
       result = listFailingRows(gh, name, now);
     } catch (error) {
-      (isPermissionRefusal(error) ? refusals : readErrors).push(error);
+      readErrors.push(error);
       continue;
     }
     checked += result.checked;
@@ -591,12 +585,11 @@ export function auditPrivateRepositories(
       issueErrors.push(error);
     }
   }
-  const audited = repositories.length - refusals.length - readErrors.length;
+  const audited = repositories.length - readErrors.length;
   const problems = [
-    ...(refusals.length > 0 ? [`refused: ${String(refusals.length)}. ${MISSING_GRANT}`] : []),
     ...(readErrors.length > 0
       ? [
-          `not audited: ${String(readErrors.length)}. Fix: re-run this job. If it repeats, run \`node .github/capabilities/scheduled-workflows/audit-scheduled-workflows.ts preview-private\` in a clone of standards; it writes nothing and prints each error in full. Leaving the repository out is not a fix.`,
+          `not audited: ${String(readErrors.length)} (${describeStatuses(readErrors)}). Fix: re-run this job. If it repeats, run \`node .github/capabilities/scheduled-workflows/audit-scheduled-workflows.ts preview-private\` in a clone of standards; it writes nothing and prints each error in full. Leaving the repository out is not a fix.`,
         ]
       : []),
     ...(issueErrors.length > 0
@@ -616,7 +609,7 @@ export function auditPrivateRepositories(
   return {
     summary: `${lines.join("\n")}\n`,
     problems,
-    errors: [...refusals, ...readErrors, ...issueErrors],
+    errors: [...readErrors, ...issueErrors],
   };
 }
 
