@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import { ConfigurationError, isMapping } from "../policy-input.mjs";
 import {
   finding,
@@ -57,6 +59,16 @@ function selectPrivilegedHostedRequirement({
   return publicationRequirement;
 }
 
+function syncedCallerGrant(policy, key, source) {
+  const grant = policy.syncedCallerGrants.get(key);
+  if (grant === undefined || source === undefined) {
+    return undefined;
+  }
+  return grant.sha256.includes(createHash("sha256").update(source).digest("hex"))
+    ? grant
+    : undefined;
+}
+
 export function auditWorkflowJob({
   file,
   workflow,
@@ -79,7 +91,9 @@ export function auditWorkflowJob({
   }
   const key = `${file}#${jobId}`;
   const exception = config.exceptions.get(key);
-  const grant = config.localRoutingGrants.get(key);
+  const grant =
+    config.localRoutingGrants.get(key) ??
+    syncedCallerGrant(policy, key, workflowIndex.get(file)?.source);
   const requiredCallInputs = config.requiredReusableCallInputs.get(key);
   const localCall = localReusableWorkflowStatus(file, job, policy, workflowIndex);
   const reusable = reusableWorkflowStatus(job, policy, workflow);

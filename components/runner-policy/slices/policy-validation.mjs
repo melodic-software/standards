@@ -315,6 +315,7 @@ export function validatePolicy(value) {
     forbiddenHostedRunnerLabels,
     hostedExceptionReasons: new Set(value.hostedExceptionReasons),
     localCredentialActions: new Set(value.localCredentialActions),
+    syncedCallerGrants: new Map(Object.entries(value.syncedCallerGrants ?? {})),
     managedLabelRegexes,
     approvedManagedRunnerLabels,
     approvedManagedRunnerExpressions,

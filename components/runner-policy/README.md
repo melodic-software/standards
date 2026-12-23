@@ -76,6 +76,8 @@ Changes inside `ci-workflows` that preserve caller inputs, secrets, permissions,
   - `credentialActions` (optional): exact `owner/action@ref` entries from `localCredentialActions` (40-hex SHA, `@main` for `melodic-software`, or `vN`/`vN.N`/`vN.N.N` for official vendors). When `.github/workflows/actions.lock` exists, non-SHA refs must match a full-SHA lock entry (`sha1-`/`sha256-`) with matching `ref`.
   - Unconsumed grants or unexercised secret/credential allowances fail as `local-routing-grant-drift`; keys cannot carry both an exception and a grant.
 
+- **`policy.json#syncedCallerGrants`** (same key, plus `sha256`): the grant for a caller that `standards` itself distributes, so its consumers need no `localRoutingGrants` entry. It applies only while the whole workflow file has a listed `sha256`; an edited, renamed or extra workflow gets nothing. A repository's own entry for the same key wins. When the source changes, add the new hash and keep the old one until every private target has synced, because an unlisted copy fails there.
+
 References: GitHub Docs on [choosing runners][1], [GitHub-hosted runners][10], [reusable workflows][2], [self-hosted security][3], [token contexts][4], [reusable permissions][5], [status-check functions][6], [default token permissions][7], [reusable inputs/secrets][9], and [JSON Schema Draft 2020-12][8].
 
 [1]: https://docs.github.com/en/actions/how-tos/write-workflows/choose-where-workflows-run/choose-the-runner-for-a-job

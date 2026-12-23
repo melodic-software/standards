@@ -69,6 +69,27 @@
         "pattern": "^[a-z0-9_.-]+/[a-z0-9_.-]+$"
       }
     },
+    "syncedCallerGrants": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^\\.github/workflows/[^/#]+\\.ya?ml#[A-Za-z0-9_-]+$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["sha256", "permissions", "justification"],
+        "properties": {
+          "sha256": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+          },
+          "permissions": { "$ref": "#/$defs/githubPermissionMap" },
+          "justification": { "$ref": "#/$defs/nonWhitespaceString" }
+        }
+      }
+    },
     "secretPresets": {
       "type": "object",
       "propertyNames": { "$ref": "#/$defs/nonWhitespaceString" },

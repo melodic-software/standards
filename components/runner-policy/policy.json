@@ -531,6 +531,13 @@
     "windows"
   ],
   "localCredentialActions": ["actions/create-github-app-token"],
+  "syncedCallerGrants": {
+    ".github/workflows/pr-check-contract.yml#pr-check-contract": {
+      "sha256": ["0339b1bfce5e83e95fa4967ba851c06ad94ba409714746286c5f53afe3baf561"],
+      "permissions": { "contents": "read", "pull-requests": "write" },
+      "justification": "Under the $0 hosted-billing posture the PR Check Contract caller that standards distributes runs on the managed fleet. pull-requests write upserts the marker-deduped advisory comment and its label on the repository's own pull requests. The job checks out no code, mints no credential, declares no deployment environment and forwards no secret."
+    }
+  },
   "secretPresets": {
     "automations-alternatives": [
       { "AGENT_CREDENTIAL": "${{ secrets.AGENT_CREDENTIAL }}" },
