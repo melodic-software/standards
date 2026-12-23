@@ -85,6 +85,7 @@
       ".gitattributes",
       ".github/actions/check-comment-markers/comment-hygiene-patterns.sh",
       ".github/actions/check-machine-paths/machine-path-patterns.sh",
+      ".github/actions/resolve-run-checks-options/check-defaults.json",
       ".github/actions/run-automation-core/levels.json",
       ".github/standards/tsconfig/tsconfig.json",
       ".node-version",

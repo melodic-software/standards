@@ -1,0 +1,35 @@
+{
+  "staticAnalysis": {
+    "mode": "enforcing"
+  },
+  "runChecks": {
+    "commentLint": true,
+    "typos": true,
+    "gitleaks": true,
+    "editorconfig": true,
+    "markdown": true,
+    "shellcheck": true,
+    "actionlint": true,
+    "execBit": true,
+    "machineSpecificPaths": true,
+    "eolRenormalize": true,
+    "commentHygiene": true,
+    "lycheeOffline": true,
+    "maxFileLines": true,
+    "policyRatchets": true,
+    "managedFilesGuard": true,
+    "zizmor": false,
+    "osvScanner": true,
+    "biome": true,
+    "biomeIncludePlugins": true,
+    "ruff": true,
+    "golangci": true,
+    "knip": true,
+    "vulture": true,
+    "astGrep": true,
+    "ty": true,
+    "hadolint": true,
+    "yamllint": true,
+    "tombi": true
+  }
+}
