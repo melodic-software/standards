@@ -20,7 +20,11 @@
         "**/test_*.py",
         "**/tests/**",
         "**/fixtures/**",
-        "**/evals/**"
+        "evals/**",
+        "plugins/*/evals/**",
+        "**/skills/**/evals/**",
+        "**/behavior-probes/cases/rule-matching/agent-model-*-id-*/**",
+        "**/records.md"
       ],
       "message": "Model name with a version outside a link.",
       "fixGuidance": "Name the model level, or the alias of its class without a version where the file accepts no level, per standards/engineering/reference-dont-duplicate.md. Link to the page that owns a fact about one version. If a line must name the version, put `literal-ban: allow model-version <reason>` on it or directly above it.",
