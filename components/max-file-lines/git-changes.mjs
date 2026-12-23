@@ -50,9 +50,18 @@ export function readRepositoryName(root) {
   return REMOTE_REPOSITORY.exec(url)?.[1] ?? null;
 }
 
+function parseIndexEntry(entry) {
+  const pathStart = entry.indexOf("\t") + 1;
+  return { file: entry.slice(pathStart), blob: entry.split(" ")[1] };
+}
+
 export function listTrackedFiles(root) {
-  const stdout = gitOrNull(root, ["ls-files", "-z"]);
-  return stdout === null ? null : stdout.toString("utf8").split("\0").filter(Boolean);
+  const stdout = gitOrNull(root, ["ls-files", "--stage", "-z"]);
+  if (stdout === null) {
+    return null;
+  }
+  const entries = stdout.toString("utf8").split("\0");
+  return entries.filter((entry) => REGULAR_FILE_MODE.test(entry)).map(parseIndexEntry);
 }
 
 export function readFileAt(root, ref, file) {

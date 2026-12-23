@@ -603,12 +603,16 @@ test("tightening a cap does not fail files that are already over it", async (t) 
 });
 
 test("raising the repository default does not let an existing file pass", async (t) => {
-  const { write, failures } = await makeRepository(t, {
+  const { root, git, write, failures } = await makeRepository(t, {
     [DEFAULT_CONFIG_REL]: { defaultMaxLines: 800 },
     "src/medium.mjs": makeLines(900),
   });
+  await mkdir(path.join(root, "library"));
+  git("update-index", "--add", "--cacheinfo", `160000,${"1".repeat(40)},library`);
+  git("commit", "-q", "-m", "submodule");
   await write({ [DEFAULT_CONFIG_REL]: { defaultMaxLines: 950 } });
   assert.deepEqual(failures(...BASE), ["loosened src/medium.mjs"]);
+  assert.deepEqual(failures("--files", DEFAULT_CONFIG_REL), ["loosened src/medium.mjs"]);
 });
 
 test("a base configuration that breaks a tightened org cap does not block the change that fixes it", async (t) => {

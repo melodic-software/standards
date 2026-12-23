@@ -407,11 +407,14 @@ function rejectAddedExclusions(context, bases) {
   };
 }
 
-function listUnchangedButLoosened({ root, rules, baseRules, changes }) {
+function unchangedButLoosened({ root, config, rules }, base, changes) {
+  if (JSON.stringify(config) === JSON.stringify(base.config)) {
+    return [];
+  }
   const changed = new Set(changes.map(({ file }) => file));
-  return listTrackedFiles(root).filter(
-    (file) => !changed.has(file) && rules.capFor(file).limit > baseRules.capFor(file).limit,
-  );
+  return listTrackedFiles(root)
+    .filter(({ file }) => !changed.has(file))
+    .filter(({ file }) => rules.capFor(file).limit > base.baseRules.capFor(file).limit);
 }
 
 function scanAgainstBase(context, baseRef) {
@@ -427,11 +430,9 @@ function scanAgainstBase(context, baseRef) {
     readContent: () => readWorktreeContent(root, file),
     readBaseContent: () => readBlobContent(root, baseBlob),
   }));
-  if (JSON.stringify(context.config) !== JSON.stringify(base.config)) {
-    for (const file of listUnchangedButLoosened({ root, rules, baseRules, changes })) {
-      const readContent = () => readWorktreeContent(root, file);
-      candidates.push({ file, readContent, readBaseContent: readContent });
-    }
+  for (const { file } of unchangedButLoosened({ ...context, rules }, base, changes)) {
+    const readContent = () => readWorktreeContent(root, file);
+    candidates.push({ file, readContent, readBaseContent: readContent });
   }
   const judged = judgeCandidates({ candidates, rules, baseRules, configRel });
   return {
@@ -442,11 +443,16 @@ function scanAgainstBase(context, baseRef) {
   };
 }
 
-function judgeStagedAgainst({ root, configRel, rules }, { diffRef, baseRules }, isWanted) {
-  const changes = listChanges(root, diffRef, { staged: true }).filter(({ file }) => isWanted(file));
+function judgeStagedAgainst(context, base, isWanted) {
+  const { root, configRel, rules } = context;
+  const { diffRef, baseRules } = base;
+  const allChanges = listChanges(root, diffRef, { staged: true });
+  const changes = allChanges.filter(({ file }) => isWanted(file));
+  const counted = changes.filter((change) => !isExempt(change, rules, baseRules));
+  const loosenedFiles = unchangedButLoosened(context, base, allChanges);
   const contents = readBlobs(
     root,
-    changes.filter((change) => !isExempt(change, rules, baseRules)).map(({ blob }) => blob),
+    [...counted, ...loosenedFiles].map(({ blob }) => blob),
   );
   const candidates = changes.map(({ file, baseFile, blob, baseBlob }) => ({
     file,
@@ -454,6 +460,10 @@ function judgeStagedAgainst({ root, configRel, rules }, { diffRef, baseRules }, 
     readContent: () => decodeText(contents.get(blob)),
     readBaseContent: () => readBlobContent(root, baseBlob),
   }));
+  for (const { file, blob } of loosenedFiles) {
+    const readContent = () => decodeText(contents.get(blob));
+    candidates.push({ file, readContent, readBaseContent: readContent });
+  }
   return judgeCandidates({ candidates, rules, baseRules, configRel });
 }
 
@@ -486,7 +496,8 @@ function scanStaged(context, stagedFiles) {
 async function reportWithoutBase(context, useGit) {
   const { root, configRel } = context;
   const rules = compileRules(context);
-  const files = (useGit ? listTrackedFiles(root) : null) ?? (await walkFiles(root));
+  const tracked = useGit ? listTrackedFiles(root)?.map(({ file }) => file) : null;
+  const files = tracked ?? (await walkFiles(root));
   const candidates = files.map((file) => ({
     file,
     readContent: () => readWorktreeContent(root, file),
