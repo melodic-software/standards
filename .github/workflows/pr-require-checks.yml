@@ -24,7 +24,6 @@ jobs:
       pull-requests: read
     uses: melodic-software/ci-workflows/.github/workflows/run-checks.yml@main
     with:
-      runner: ubuntu-24.04-arm
       filters: |
         lefthook:
           .github/workflows/pr-require-checks.yml
@@ -292,7 +291,6 @@ jobs:
       contents: read
     uses: melodic-software/ci-workflows/.github/workflows/pr-audit-workflows.yml@main
     with:
-      runner: ubuntu-24.04-arm
       paths: .
       fail-on-severity: low
 
@@ -306,7 +304,7 @@ jobs:
       - check-languages
       - check-policies
       - pr-audit-workflows
-    runs-on: ubuntu-slim
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 8
     cache-mode: none
     steps:

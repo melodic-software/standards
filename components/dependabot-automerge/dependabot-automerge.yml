@@ -1,4 +1,4 @@
-name: PR Automerge Dependabot Hosted
+name: PR Automerge Dependabot
 
 # SYNC-MANAGED FILE: DO NOT EDIT IN THE CONSUMING REPOSITORY.
 # Source of truth: melodic-software/standards,
@@ -24,6 +24,5 @@ jobs:
       contents: write # enablePullRequestAutoMerge requires it.
       issues: read # pr-automerge-dependabot reusable workflow requires it.
       pull-requests: write # Arm or disarm auto-merge; list the PR's commits.
+    cache-mode: none
     uses: melodic-software/ci-workflows/.github/workflows/pr-automerge-dependabot.yml@main
-    with:
-      runner: ubuntu-slim

@@ -23,9 +23,8 @@ CodeQL Advanced Setup scanning, targeting `melodic-software/ci-workflows`'s
 
 ## Schedule and language resolution
 
-The caller runs nightly off-peak (`17 7 * * *` UTC) on `ubuntu-24.04` (free for
-public repositories) with a `workflow_dispatch` `force` boolean input
-(`default: false`) and non-canceling workflow concurrency
+The caller runs nightly off-peak (`17 7 * * *` UTC) with a `workflow_dispatch`
+`force` boolean input (`default: false`) and non-canceling workflow concurrency
 (`cancel-in-progress: false`).
 
 `languages` is intentionally omitted from `with:`: the reusable workflow
@@ -37,6 +36,5 @@ branch.
 
 `components/runner-policy/policy.json` registers
 `melodic-software/ci-workflows/.github/workflows/maintenance-scan-codeql.yml`
-under `approvedReusableWorkflowContracts` with inputs `runner`, `languages`,
-`force`, `min-rate-limit-remaining`, and `max-age-days`, empty secrets, and
+under `approvedReusableWorkflowContracts` with its inputs, empty secrets, and
 caller permissions `{ "actions": "read", "contents": "read", "security-events": "write" }`.

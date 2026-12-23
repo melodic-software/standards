@@ -48,7 +48,7 @@ concurrency:
 jobs:
   select-targets:
     name: Select Targets
-    runs-on: ubuntu-slim
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 5
     permissions:
       contents: read
@@ -97,7 +97,6 @@ jobs:
     cache-mode: none
     uses: melodic-software/ci-workflows/.github/workflows/sync-standards.yml@main
     with:
-      runner: ubuntu-24.04
       dry-run: ${{ inputs.dry-run || false }}
       targets: ${{ needs.select-targets.outputs.targets }}
     secrets:

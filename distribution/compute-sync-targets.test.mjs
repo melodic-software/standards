@@ -387,7 +387,7 @@ test("the private repository inventory names every target with a private caller,
   const { targets } = readRepoYaml("distribution/sync-manifest.yml");
   const withPrivateCaller = Object.entries(targets)
     .filter(([, { managed, "locally-owned": owned = {} }]) =>
-      [...managed, ...Object.keys(owned)].some((component) => component.endsWith("-fleet-caller")),
+      [...managed, ...Object.keys(owned)].includes("security-scan-caller"),
     )
     .map(([target]) => target);
 
