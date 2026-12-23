@@ -57,14 +57,19 @@ export const SWITCHOVER_UNTIL = "2026-12-08";
 export function createTestHarness(test) {
   const temporaryRoots = [];
 
-  /** A repository holding these workflow files, for an audit against the committed policy. */
+  /**
+   * A repository holding these files, for an audit against the committed policy.
+   * Each name is relative to the workflow folder.
+   */
   async function consumer(workflows = {}, actionsLock) {
     const root = await mkdtemp(path.join(tmpdir(), "runner-policy-"));
     temporaryRoots.push(root);
     const directory = path.join(root, ".github", "workflows");
     await mkdir(directory, { recursive: true });
     for (const [name, source] of Object.entries(workflows)) {
-      await writeFile(path.join(directory, name), source);
+      const file = path.join(directory, name);
+      await mkdir(path.dirname(file), { recursive: true });
+      await writeFile(file, source);
     }
     if (actionsLock !== undefined) {
       await writeFile(path.join(directory, "actions.lock"), actionsLock);
