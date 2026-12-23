@@ -1,9 +1,0 @@
-{
-  "schemaVersion": 1,
-  "exceptions": {
-    ".github/workflows/on-pull-request-review.yml": {
-      "reason": "delegated-job-level",
-      "justification": "Job-level concurrency on review-pull-request runs after resolve-review-trigger eligibility filtering so unrelated unlabeled events cannot cancel an active review."
-    }
-  }
-}

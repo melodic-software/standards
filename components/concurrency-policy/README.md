@@ -24,6 +24,16 @@ Uses `github.event.pull_request.number` (not fork-controllable `github.head_ref`
 
 Required-check workflows (`.github/workflows/pr-check-contract.yml`, `.github/workflows/pr-require-checks.yml` and `.github/workflows/pr-verify-branch-origin.yml`) may pair the canonical group with explicit `cancel-in-progress: false` so rapid concurrent pull-request events (such as `opened` followed immediately by a bot `labeled` event) never cancel an in-flight required check suite and deadlock mergeability through GitHub check-suite ID inversion. `pr-verify-branch-origin.yml` runs from an organization ruleset, where GitHub [says not to use `cancel-in-progress`](https://docs.github.com/en/enterprise-cloud@latest/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/troubleshooting-rules). Omitting `cancel-in-progress`, using string shorthand, or setting `cancel-in-progress: false` on any other pull-request workflow remains a blocking finding.
 
+### Review workflow
+
+`.github/workflows/on-pull-request-review.yml` declares its concurrency on the `review-pull-request` job, after `resolve-review-trigger` has decided that a review runs. A top-level block would let an event that starts no review, such as the removal of an unrelated label, cancel a running one. Only this form passes, and that job must list `resolve-review-trigger` in `needs`:
+
+```yaml
+concurrency:
+  group: ${{ github.workflow }}-${{ needs.resolve-review-trigger.outputs.pr-number || github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+```
+
 ### Branched contract-only group
 
 ```yaml
@@ -49,7 +59,7 @@ cancel-in-progress: ${{ !(github.event.pull_request.head.repo.full_name == githu
 
 Applies to pull-request-triggered workflows only (reusable `workflow_call` and non-PR workflows are out of scope; see [settings a called workflow does not inherit](../github-actions-conventions/README.md#settings-a-called-workflow-does-not-inherit)):
 
-- `concurrency-missing`: no top-level `concurrency` block.
+- `concurrency-missing`: no top-level `concurrency` block, or for the review workflow, no accepted block on its review job.
 - `concurrency-group-drift`: `group` is neither the canonical nor branched form, or uses an unapproved fallback.
 - `concurrency-group-fallback` (`info`, non-blocking): reports group form and fallback term.
 - `concurrency-cancel-missing`: `cancel-in-progress` is neither `true`, explicit `false` on a required-check workflow, nor the exact legacy contract-only expression.
@@ -58,4 +68,4 @@ Applies to pull-request-triggered workflows only (reusable `workflow_call` and n
 
 ## Exceptions
 
-Optional `.github/concurrency-policy.json` (`schemaVersion: 1`, keyed by `.github/workflows/<file>.yml`) supports only `reason: "delegated-job-level"` (where the called reusable enforces job-level concurrency and a caller-level group would deadlock) plus required `justification`. Unused, non-PR, or already-conforming entries fail as `exception-inventory-drift`.
+Optional `.github/concurrency-policy.json` (`schemaVersion: 1`, keyed by `.github/workflows/<file>.yml`) supports only `reason: "delegated-job-level"` (where the called reusable enforces job-level concurrency and a caller-level group would deadlock) plus required `justification`. An entry that is unused, or whose workflow is not pull-request-triggered or has a top-level block, fails as `exception-inventory-drift`.
