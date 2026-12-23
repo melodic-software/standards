@@ -40,5 +40,5 @@ arguments that travel together into a typed dataclass or parameter object per
 Raising a limit or adding `# noqa` is not a fix.
 
 `S603` is off in test files only, because tests run commands that they
-choose themselves. `external` keeps older `# noqa: S603` comments in tests valid until
-consumers have removed them.
+choose themselves. Until consumers have removed their older `# noqa: S603`
+comments, `external` stops `RUF100` from reporting unneeded ones in any file.

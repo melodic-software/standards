@@ -81,10 +81,16 @@ for consumer in unconfigured synced; do
   out="$(RUFF_OUTPUT_FORMAT=json sh "$hook" many_args.py 2>/dev/null)"
   assert_contains "$consumer hook reports too many arguments (PLR0913)" "$out" '"PLR0913"'
   assert_contains "$consumer hook says what is not a fix" \
-    "$(sh "$hook" above_limit.py 2>&1)" 'is not a fix'
+    "$(sh "$hook" above_limit.py 2>&1)" 'For C901 and PLR0913, raising a limit'
 
   out="$(RUFF_OUTPUT_FORMAT=json sh "$hook" call.py 2>/dev/null)"
   assert_contains "$consumer hook reports S603 outside tests" "$out" '"S603"'
+  stated_fix="$(sh "$hook" call.py 2>&1 | sed -n 's/.*add "\(# noqa: S603 .*\)"\.$/\1/p')"
+  assert_contains "$consumer hook states a reasoned noqa for a safe S603 call" \
+    "$stated_fix" '# false-positive:'
+  sed "s/check=True)\$/&  $stated_fix/" call.py >reasoned.py
+  sh "$hook" reasoned.py >/dev/null 2>&1
+  assert_exit "$consumer hook accepts the S603 fix that it states" 0 "$?"
   sh "$hook" tests/call.py test_call.py call_test.py >/dev/null 2>&1
   assert_exit "$consumer hook allows S603 in test files" 0 "$?"
   sh "$hook" tests/marked.py >/dev/null 2>&1
