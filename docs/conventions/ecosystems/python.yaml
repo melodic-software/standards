@@ -5,7 +5,5 @@ check-cmd: "ruff check --force-exclude <files> && ruff format --check --force-ex
 fix-cmd: "ruff format --force-exclude <files>"
 code-fix-cmd: "ruff check --fix --force-exclude <files>"
 opt-in: "ruff.toml at the repository root"
-install-hint: "uv tool install ruff==0.17.8 (the version CI pins)"
-tool-pin:
-  ruff: "0.17.8"
+install-hint: "ruff, at the version ci-workflows' ruff action pins: uv tool install ruff"
 notes: "A local run of the contract suite exits 0 with a skipped count when ruff is missing (harness/shell/lib.sh skip_suite): a skipped count is not a pass. With CI=true, harness/shell/run-tests.sh fails on it."
