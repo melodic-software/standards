@@ -33,6 +33,14 @@ pre-commit:
             runner: sh
             args: "{staged_files}"
             fail_text: "Shebang file is mode 100644 in the index. Run: git update-index --chmod=+x -- <path>"
+          - name: standards-max-file-lines
+            tags:
+              - lint
+              - max-file-lines
+            script: standards-max-file-lines.sh
+            runner: sh
+            args: "{staged_files}"
+            fail_text: "Follow the max-file-lines messages above."
           - name: standards-yaml-parse
             tags:
               - lint

@@ -30,6 +30,8 @@
       }
     },
     "ratchets": {
+      "description": "Has no effect: the merge base sets each file's size. Delete it.",
+      "deprecated": true,
       "type": "object",
       "propertyNames": {
         "$ref": "#/$defs/repoRelativePath"

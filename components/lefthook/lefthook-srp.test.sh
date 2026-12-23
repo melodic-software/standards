@@ -71,6 +71,7 @@ remote_repo="$work/remote"
 make_repo "$remote_repo"
 mkdir -p "$remote_repo/components/lefthook" "$remote_repo/components/biome" "$remote_repo/components/path-detection" "$remote_repo/.github"
 cp -R "$root/.lefthook" "$remote_repo/.lefthook"
+cp -R "$root/components/max-file-lines" "$remote_repo/components/"
 cp -R "$root/components/lefthook/lib" "$root/components/lefthook/comment-lint" \
   "$root/components/lefthook/guardrails" \
   "$remote_repo/components/lefthook/"
@@ -510,6 +511,60 @@ rm -f "$work/gitleaks.log" "$work/editorconfig-checker.log"
 assert_exit 'lefthook run pre-commit succeeds with piped grouped remotes' 0 "$?"
 assert_file_exists 'grouped piped run executed gitleaks' "$work/gitleaks.log"
 assert_file_exists 'grouped piped run executed editorconfig-checker' "$work/editorconfig-checker.log"
+
+write_lines() {
+  seq "$2" >"$1"
+}
+
+run_line_cap() {
+  (cd "$cap_repo" && lefthook run pre-commit --job standards-max-file-lines 2>&1)
+}
+
+cap_repo="$work/line-cap"
+make_repo "$cap_repo"
+cat >"$cap_repo/lefthook.yml" <<YAML
+min_version: "2.0.5"
+remotes:
+  - git_url: $remote_repo
+    configs:
+      - components/lefthook/lint.yaml
+YAML
+write_lines "$cap_repo/near cap.txt" 990
+write_lines "$cap_repo/old.txt" 1500
+git -C "$cap_repo" add lefthook.yml 'near cap.txt' old.txt
+git -C "$cap_repo" commit -q -m "base"
+(cd "$cap_repo" && lefthook install >/dev/null 2>&1)
+
+{ seq 1499 && echo edited; } >"$cap_repo/old.txt"
+git -C "$cap_repo" add old.txt
+cap_output="$(run_line_cap)"
+assert_exit 'standards-max-file-lines passes a same-size edit of an old oversize file' 0 "$?"
+assert_contains 'standards-max-file-lines names its base and count' "$cap_output" 'base: HEAD): 1 file(s) checked (0 excluded), 0 finding(s).'
+
+write_lines "$cap_repo/near cap.txt" 1010
+git -C "$cap_repo" add 'near cap.txt'
+cap_output="$(run_line_cap)"
+assert_nonzero 'standards-max-file-lines fails a file that crosses the cap' "$?"
+assert_contains 'standards-max-file-lines locates the crossing file' "$cap_output" 'near cap.txt:1001: max-file-lines-exceeded: grew from 990 to 1010 lines'
+assert_not_contains 'standards-max-file-lines leaves the old oversize file alone' "$cap_output" 'old.txt:'
+
+sed 's/lint\.yaml/lint-grouped.yaml/' "$cap_repo/lefthook.yml" >"$cap_repo/lefthook-grouped.yml"
+mv "$cap_repo/lefthook-grouped.yml" "$cap_repo/lefthook.yml"
+cap_output="$(run_line_cap)"
+assert_nonzero 'standards-max-file-lines fails a crossing file from the grouped slice' "$?"
+assert_contains 'the grouped slice locates the crossing file' "$cap_output" 'near cap.txt:1001: max-file-lines-exceeded:'
+
+no_node_path="$work/no-node"
+mkdir -p "$no_node_path"
+for tool in bash git printf tr sed; do
+  ln -s "$(type -P "$tool")" "$no_node_path/$tool"
+done
+cap_script="$(find "$cap_repo/.git/info/lefthook-remotes" -name 'standards-max-file-lines.sh' | head -n 1)"
+cap_output="$(cd "$cap_repo" && env -u AI_AGENT -u CLAUDECODE PATH="$no_node_path" "$no_node_path/bash" "$cap_script" old.txt 2>&1)"
+assert_exit 'standards-max-file-lines lets a person commit without node' 0 "$?"
+assert_contains 'standards-max-file-lines says it did not run without node' "$cap_output" 'NOTICE: node missing'
+cap_output="$(cd "$cap_repo" && env CLAUDECODE=1 PATH="$no_node_path" "$no_node_path/bash" "$cap_script" old.txt 2>&1)"
+assert_exit 'standards-max-file-lines fails an agent commit without node' 1 "$?"
 
 biome_shims="$work/biome-shims"
 mkdir -p "$biome_shims"

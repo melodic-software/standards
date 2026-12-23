@@ -15,6 +15,7 @@
     "**/*.pb.py",
     "**/*.pb.ts",
     "**/*.snap",
+    "**/CHANGELOG.md",
     "**/Cargo.lock",
     "**/Gemfile.lock",
     "**/__snapshots__/**",
@@ -40,5 +41,12 @@
     "^\\s*(?://|#|/\\*|<!--|--)\\s*Code generated\\b.*DO NOT EDIT",
     "^\\s*(?://|#|/\\*|<!--|--)\\s*@generated\\b"
   ],
-  "overrides": []
+  "overrides": [],
+  "repositoryExclusions": [
+    {
+      "repo": "melodic-software/knowledge-corpus",
+      "globs": ["courses/**", "sources/**"],
+      "reason": "Captured transcripts, pages and course material are stored as fetched and never edited."
+    }
+  ]
 }
