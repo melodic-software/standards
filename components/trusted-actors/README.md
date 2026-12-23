@@ -4,11 +4,12 @@
 automation run and whose text an automation lane may read. We trust organization
 members and our own apps and bots. Several lanes also trust an account that
 GitHub shows as the repository's owner or as a member of the organization,
-without an entry here. To stop a person, remove the membership too. An outside
-third party is on the list only when the owner approved it. Add every
-organization member on the day they join, because a workflow token cannot look
-up private membership. Lanes match on `id`, never on `login`: a login can be
-renamed or re-registered, a user id cannot.
+without an entry here. To stop a person, remove the membership too. The triage,
+investigation and work lanes also read an issue that an outsider opened, as
+GitHub shows it. An outside third party is on the list only when the owner
+approved it. Add every organization member on the day they join, because a
+workflow token cannot look up private membership. Lanes match on `id`, never on
+`login`: a login can be renamed or re-registered, a user id cannot.
 `trusted-actors.schema.json` is the structural contract.
 
 Lanes read the list from this repository's `main` (a standards checkout, or the
