@@ -514,7 +514,13 @@ function runZizmorOnTarget(
   const exit = String(res.status);
   let findings: { ident?: string; desc?: string }[];
   try {
-    findings = JSON.parse(res.stdout ?? "") as { ident?: string; desc?: string }[];
+    const report: unknown = JSON.parse(res.stdout ?? "");
+    if (
+      !Array.isArray(report) ||
+      !report.every((item) => item !== null && typeof item === "object")
+    )
+      throw new TypeError("not a list of findings");
+    findings = report;
   } catch {
     process.stdout.write(`::error::zizmor emitted unparsable output (exit ${exit})\n`);
     return "error";

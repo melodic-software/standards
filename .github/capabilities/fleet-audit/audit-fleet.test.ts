@@ -610,3 +610,12 @@ test("audit-fleet.ts run-batch still flags pin findings when the online audit fa
   assert.deepEqual(run.failedChecks, ["Check action pins"]);
   assert.deepEqual(run.flagged, ["sample"]);
 });
+
+test("audit-fleet.ts run-batch still runs the pin sweep when the audit report has the wrong shape", (t) => {
+  for (const report of ["null", "{}", "[null]"]) {
+    const run = runBatchWithStubs(t, { audit: [`printf '${report}'`], pins: PIN_FINDING_STUB });
+    assert.equal(run.exitCode, 1, report);
+    assert.deepEqual(run.failedChecks, ["Check action pins"], report);
+    assert.deepEqual(run.flagged, ["sample"], report);
+  }
+});
