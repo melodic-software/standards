@@ -57,7 +57,6 @@ components:
       components/issue-body-contract/contract.json: plugins/work-items/reference/issue-body-contract.json
   issue-forms:
     files:
-      components/issue-body-contract/contract.json: .github/standards/issue-body-contract/contract.json
       components/issue-body-contract/forms/agent-ready.yml: .github/ISSUE_TEMPLATE/agent-ready.yml
       components/issue-body-contract/forms/bug-report.yml: .github/ISSUE_TEMPLATE/bug-report.yml
       components/issue-body-contract/forms/feature-request.yml: .github/ISSUE_TEMPLATE/feature-request.yml

@@ -12,8 +12,8 @@ export const FORMS_DIR = path.join(HERE, "forms");
 const KINDS = new Set(["textarea", "input", "dropdown"]);
 const STATUS_LABELS = ["needs-triage", "agent-ready", "needs-human"];
 const HEADER =
-  "# Generated from melodic-software/standards components/issue-body-contract/contract.json.\n" +
-  "# Edit the contract and run `node components/issue-body-contract/issue-forms.mjs write`.\n";
+  "# DO NOT EDIT: generated from melodic-software/standards components/issue-body-contract/contract.json.\n" +
+  "# Edit the contract there and run `node components/issue-body-contract/issue-forms.mjs write`.\n";
 
 export function validateContract(contract) {
   const errors = [];

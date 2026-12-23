@@ -1,5 +1,5 @@
-# Generated from melodic-software/standards components/issue-body-contract/contract.json.
-# Edit the contract and run `node components/issue-body-contract/issue-forms.mjs write`.
+# DO NOT EDIT: generated from melodic-software/standards components/issue-body-contract/contract.json.
+# Edit the contract there and run `node components/issue-body-contract/issue-forms.mjs write`.
 name: Task
 description: A chore, maintenance task, audit, or other housekeeping item.
 type: Task

@@ -26,6 +26,15 @@ test("the committed forms match the contract", async () => {
   assert.deepEqual(await diffForms(contract), []);
 });
 
+test("each generated form opens with a do-not-edit header that names its source", () => {
+  for (const text of Object.values(renderAll(contract))) {
+    assert.match(
+      text,
+      /^# DO NOT EDIT: generated from \S+ components\/issue-body-contract\/contract\.json\.\n/u,
+    );
+  }
+});
+
 test("each generated form carries the contract's name, type, labels and fields", () => {
   for (const type of Object.values(contract.types).filter((t) => t.form !== null)) {
     const form = parse(renderForm(type));
