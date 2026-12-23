@@ -168,6 +168,13 @@ prod_plugins="$("$engine" dest-paths --source-root "$root" --target melodic-soft
 assert_contains 'claude-code-plugins resolves path-detection override' "$prod_plugins" \
   'plugins/guardrails/lib/path-detection/machine-path-patterns.sh'
 
+for target in claude-code-plugins claude-code-proxy; do
+  root_ruff_files="$("$engine" dest-paths --source-root "$root" --target "melodic-software/$target" 2>&1 |
+    grep -E '^[^/]*ruff[^/]*$')"
+  assert_eq "$target keeps its own ruff.toml and receives the shared rules beside it" \
+    '.ruff-standards.toml' "$root_ruff_files"
+done
+
 bad="${manifest/'    dest-overrides:'$'\n''      base:'$'\n''        policy.txt: dot_policy'$'\n''        scripts/check.sh: dot_local/bin/executable_check.sh'/'    dest-overrides: {}'}"
 invalid_case 'empty dest-overrides mapping' "$bad" \
   "target 'alpha/one' dest-overrides must be a non-empty mapping"

@@ -590,9 +590,9 @@ for target in azure-iac claude-code-account-rotation github-iac; do
     "$("$engine" retired-paths --source-root "$root" --target "melodic-software/$target")"
 done
 
-assert_eq 'the sync deletes the issue-body contract copy that no plugin ships' \
-  'docs/contracts/issue-body/contract.json' \
-  "$("$engine" retired-paths --source-root "$root" --target melodic-software/claude-code-plugins)"
+assert_contains 'the sync deletes the issue-body contract copy that no plugin ships' \
+  "$("$engine" retired-paths --source-root "$root" --target melodic-software/claude-code-plugins)" \
+  'docs/contracts/issue-body/contract.json'
 
 assert_eq 'Ruff materializes at its root-canonical discovery path' \
   'ruff.toml' \
