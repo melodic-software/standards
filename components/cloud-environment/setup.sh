@@ -253,8 +253,9 @@ track_c_log="$(scratch_file env-track-c)"
   LOG="$track_c_log"
   export NVM_DIR="${NVM_DIR:-/opt/nvm}"
   if [[ -s "$NVM_DIR/nvm.sh" ]]; then
-    set +u # nvm.sh reads unset vars; subshell-local, tracks A/B keep nounset
-    # shellcheck disable=SC1091
+    # nvm can fail on an unset variable under set -u: https://github.com/nvm-sh/nvm/issues/3402
+    set +u
+    # shellcheck source=/dev/null # nvm comes with the VM image, not this repository
     if . "$NVM_DIR/nvm.sh" &&
       nvm install "$node_version" >>"$LOG" 2>&1 &&
       nvm alias default "$node_version" >>"$LOG" 2>&1; then
