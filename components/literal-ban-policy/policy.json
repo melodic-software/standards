@@ -195,6 +195,16 @@
       "message": "Legacy switch alias `SCAN_SEAL_PUBLIC_KEY` referenced.",
       "fixGuidance": "Replace `SCAN_SEAL_PUBLIC_KEY` with the canonical `LANE_TRANSCRIPT_PUBLIC_KEY` variable per standards/engineering/configuration-switch-naming.md.",
       "sourceStandard": "standards/engineering/configuration-switch-naming.md"
+    },
+    {
+      "id": "switch-inverted-polarity",
+      "target": "content",
+      "pattern": "\\bvars\\.(?:(?!CLAUDE_EVALS_DISABLED\\b)[A-Z0-9_]+_DISABLED\\s*(?:==|!=)\\s*'false'|[A-Z0-9_]+_ENABLED\\s*==\\s*'false')",
+      "flags": "",
+      "pathGlobs": [".github/workflows/*.yml", ".github/workflows/*.yaml"],
+      "message": "Inverted boolean polarity comparison against `'false'` on a `*_DISABLED` or `*_ENABLED` Actions variable.",
+      "fixGuidance": "Use affirmative fail-closed checks (`== 'true'` for `*_ENABLED`, `!= 'true'` for `*_DISABLED` kill switches) per standards/engineering/configuration-switch-naming.md.",
+      "sourceStandard": "standards/engineering/configuration-switch-naming.md"
     }
   ]
 }
