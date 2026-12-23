@@ -1,11 +1,10 @@
 # Trusted actors
 
 `trusted-actors.json` is the one list of GitHub accounts whose text may reach
-the prompt of an automation lane, a GitHub Actions job that runs Claude Code with a write
-token. Each lane reads the list and drops every comment, review, and body
-written by an account not on it. Lanes match on
-`id`, never on `login`: a login can be renamed or re-registered, a user id
-cannot. `trusted-actors.schema.json` is the structural contract.
+the prompt of an automation lane that holds a write token. Each lane reads the
+list and drops every comment, review, and body written by an account not on it.
+Lanes match on `id`, never on `login`: a login can be renamed or re-registered,
+a user id cannot. `trusted-actors.schema.json` is the structural contract.
 
 Lanes read the list from this repository's `main` (a standards checkout, or the
 token broker); it is not synced. The lanes never read a repository's own copy, so
