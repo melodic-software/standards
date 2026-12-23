@@ -227,6 +227,8 @@ haiku10 is small.
 Use opus for review, and best for security.
 Sonnet 50% of the time.
 Opus 10 beats [this page](https://example.com/opus-10).
+# Opus 10 in a heading
+* Opus 10 in a list
 `,
     );
     for (const rel of ["CHANGELOG.md", "docs/adr/0001-models.md", "models.test.mjs"]) {
@@ -235,7 +237,7 @@ Opus 10 beats [this page](https://example.com/opus-10).
     const { findings } = await scanRepository({ root, policy, useGit: false });
     assert.deepEqual(
       findings.map((item) => `${item.file}:${item.line}:${item.rule}`),
-      [1, 2, 3, 7].map((line) => `docs/page.md:${line}:model-version`),
+      [1, 2, 3, 7, 8, 9].map((line) => `docs/page.md:${line}:model-version`),
     );
   } finally {
     await rm(root, { recursive: true, force: true });

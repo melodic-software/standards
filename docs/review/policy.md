@@ -15,7 +15,7 @@ Repository-specific review policy for `melodic-software/standards` (the normativ
 
 ## Decisions
 
-- Escalate changes to org-wide autonomy boundaries, the owner stop contract, the model that a level stands for, canary vs `@stable` channel assignments, or new mandatory org-wide sync components.
+- Escalate changes to org-wide autonomy boundaries, the owner stop contract, the model that a level stands for, the level or provider that a stage uses, canary vs `@stable` channel assignments, or new mandatory org-wide sync components.
 - Routine fixture additions, contract-test hardening, documentation fixes, and synced-caller updates aligned with an approved plan proceed autonomously.
 
 ## Break-glass
