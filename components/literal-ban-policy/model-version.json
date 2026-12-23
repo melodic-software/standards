@@ -4,7 +4,7 @@
     {
       "id": "model-version",
       "target": "content",
-      "pattern": "\\b(?:opus|sonnet|haiku|fable|mythos)(?<!https?:\\/\\/\\S*)[- ]?[1-9]\\b(?!-7-5)(?![\\d.]*%)",
+      "pattern": "\\b(?:opus|sonnet|haiku|fable|mythos)(?<!https?:\\/\\/[^\\s\"]*)[- ]?[1-9]\\b(?!-7-5)(?![\\d.]*%)",
       "flags": "i",
       "pathGlobs": ["**"],
       "excludeGlobs": [
@@ -22,7 +22,8 @@
         "**/fixtures/**",
         "evals/**",
         "plugins/*/evals/**",
-        "**/skills/**/evals/**",
+        "**/skills/*/evals/**",
+        "plugins/evals/long-tasks/tasks/**",
         "**/behavior-probes/cases/rule-matching/agent-model-*-id-*/**",
         "**/records.md"
       ],
