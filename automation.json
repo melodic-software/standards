@@ -29,6 +29,18 @@
         "osv-scanner": {
           "enabled": true,
           "mode": "auto"
+        },
+        "biome": {
+          "mode": "auto"
+        },
+        "ruff": {
+          "mode": "auto"
+        },
+        "knip": {
+          "mode": "auto"
+        },
+        "ast-grep": {
+          "mode": "auto"
         }
       }
     },
@@ -55,12 +67,7 @@
       "policyRatchets": true,
       "osvScanner": true,
       "osvScannerMode": "auto",
-      "biome": false,
-      "ruff": false,
       "golangci": false,
-      "knip": false,
-      "vulture": false,
-      "astGrep": false,
       "yamllint": true,
       "yamllintMode": "enforcing"
     },

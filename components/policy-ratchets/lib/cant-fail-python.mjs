@@ -188,7 +188,7 @@ function firstAtMost(values) {
   return (from, limit) => find(1, 0, size, { from, limit });
 }
 
-export function blockAssertionReader(layout, assertionRe) {
+function blockAssertionReader(layout, assertionRe) {
   const rows = layout.lines.length;
   const continued = [];
   const statementIndents = [];
@@ -230,5 +230,3 @@ export function collectPythonHelperNames(layout, assertionRe) {
   }
   return names.length > 0 ? new RegExp(`\\b(?:${names.join("|")})\\s*\\(`, "u") : null;
 }
-
-export { collectPythonHelperNames as collectPythonHelperPattern };

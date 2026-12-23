@@ -35,7 +35,7 @@ export function leadingStage(name, vocabulary) {
   return longestPrefix(stageNames(vocabulary), name);
 }
 
-export function parseJson(source, location) {
+function parseJson(source, location) {
   // uniqueKeys rejects duplicate keys, which JSON.parse silently resolves to the last
   // value: https://eemeli.org/yaml/#parse-options
   const document = parseDocument(source, { schema: "json", strict: true, uniqueKeys: true });

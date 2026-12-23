@@ -40,7 +40,7 @@ function gitOutput(args, cwd) {
   return res.status === 0 ? res.stdout : null;
 }
 
-export function resolveComplexityConfig(rootDir) {
+function resolveComplexityConfig(rootDir) {
   const localSynced = path.join(rootDir, ".github", "standards", "biome", "biome-complexity.json");
   if (fs.existsSync(localSynced)) return localSynced;
 
@@ -60,7 +60,7 @@ export function resolveComplexityConfig(rootDir) {
   return fs.existsSync(cached) ? cached : "";
 }
 
-export function extractComplexityDiagnostics(jsonText) {
+function extractComplexityDiagnostics(jsonText) {
   const trimmed = String(jsonText || "").trim();
   if (!trimmed) {
     throw new Error("biome produced empty JSON output");
@@ -89,7 +89,7 @@ export function extractComplexityDiagnostics(jsonText) {
 const JSONC_COMMENT_RE = /"(?:\\.|[^"\\])*"|\/\/[^\r\n]*|\/\*[\s\S]*?\*\//gu;
 const JSONC_TRAILING_COMMA_RE = /"(?:\\.|[^"\\])*"|,(\s*[}\]])/gu;
 
-export function parseJsonc(source) {
+function parseJsonc(source) {
   const withoutComments = source.replace(JSONC_COMMENT_RE, (match) =>
     match.startsWith('"') ? match : "",
   );
@@ -120,7 +120,7 @@ function readRepoIncludes(baseConfig) {
   return null;
 }
 
-export function buildLayeredConfig(rootDir, complexityPath) {
+function buildLayeredConfig(rootDir, complexityPath) {
   const baseConfig = findRepoBiomeConfig(rootDir);
   const extendsList = baseConfig ? [baseConfig, complexityPath] : [complexityPath];
   const repoIncludes = readRepoIncludes(baseConfig);
@@ -351,7 +351,7 @@ function countBaseFindings({ rootDir, files, complexityPath, biomeCmd }) {
   }
 }
 
-export function evaluateComplexityRatchet({ headDiagnostics, baseCounts, rootDir }) {
+function evaluateComplexityRatchet({ headDiagnostics, baseCounts, rootDir }) {
   const headCounts = countByFile(headDiagnostics, rootDir);
   const regressions = [];
   for (const [relPath, headCount] of headCounts.entries()) {

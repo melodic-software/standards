@@ -45,7 +45,7 @@ export const HOSTED_TARGET_KINDS = new Set([
 ]);
 
 export const SWITCHOVER_MAX_DAYS = 90;
-export const DAY_MILLISECONDS = 86_400_000;
+const DAY_MILLISECONDS = 86_400_000;
 
 export function finding(rule, file, job, message) {
   return { rule, file, ...(job ? { job } : {}), message };

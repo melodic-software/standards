@@ -5,7 +5,7 @@ import path from "node:path";
 
 import { DriftError } from "./lockstep-constants.mjs";
 
-export class BehaviorToolError extends Error {
+class BehaviorToolError extends Error {
   constructor(message) {
     super(message);
     this.name = "BehaviorToolError";
@@ -16,7 +16,7 @@ const SANDBOX_ENV = { PATH: "/usr/bin:/bin" };
 const TIMEOUT_MS = 30_000;
 export const CLAUSE_DELIMITERS = [".", "!", "?", ";", ","];
 export const NON_DELIMITERS = [":", "-", "(", ")", '"', "/", "[", "]", "*", "&"];
-export const SUFFIX_HOSTS = ["wo", "ca", "is", "should"];
+const SUFFIX_HOSTS = ["wo", "ca", "is", "should"];
 export const MASKINGS = [
   ["an HTML comment", (text) => `<!-- ${text} -->`],
   ["a multi-line HTML comment", (text) => `<!--\n${text}\n-->`],
@@ -66,7 +66,7 @@ function fillers(count) {
 const capitalize = (word) => `${word[0].toUpperCase()}${word.slice(1)}`;
 const capitalizeWords = (phrase) => phrase.split(" ").map(capitalize).join(" ");
 
-export function sectionsTail(requiredSections) {
+function sectionsTail(requiredSections) {
   const sections = requiredSections.map(
     (section) => `\n\n## ${section}\n${section[0].toLowerCase()}`,
   );
@@ -339,7 +339,7 @@ export function parseCompositeSections(runShText, location) {
   return awkNames;
 }
 
-export function extractCompositeAnalyzer(runShText, location) {
+function extractCompositeAnalyzer(runShText, location) {
   const match = runShText.match(/^analyze_body\(\) \{\n {2}awk '\n([\s\S]*?)\n'\n\}$/m);
   if (!match) {
     throw new DriftError(
@@ -366,7 +366,7 @@ export function parseCompositeIssueRef(runShText, location) {
   return declaration[1];
 }
 
-export function runCompositeAnalyzer(program, body, location, issueRef = null) {
+function runCompositeAnalyzer(program, body, location, issueRef = null) {
   const refEnv =
     issueRef === null ? {} : { ISSUE_REF_PATTERN: issueRef, DEFAULT_ISSUE_REF_PATTERN: issueRef };
   const result = run(

@@ -46,9 +46,11 @@ const CONTRACT_ONLY_PREDICATES = [
 ];
 
 const CONTRACT_ONLY_CANCEL_TEXT = `\${{ !(${CONTRACT_ONLY_PREDICATE_COMPACT_TEXT}) }}`;
-const ACCEPTED_CONTRACT_ONLY_CANCELS = new Set(
-  CONTRACT_ONLY_PREDICATES.map((predicate) => `\${{ !(${predicate}) }}`),
-);
+const CANCELING_VALUES = new Set([
+  true,
+  ...CONTRACT_ONLY_PREDICATES.map((predicate) => `\${{ !(${predicate}) }}`),
+]);
+const REQUIRED_CHECK_CANCEL_VALUES = new Set([...CANCELING_VALUES, false]);
 
 const FALLBACK_TERMS = ["github.ref", "github.run_id"];
 
@@ -159,11 +161,8 @@ function topLevelConcurrency(workflow) {
 
 function cancelInProgressFinding(file, cancelInProgress) {
   const allowsNonCanceling = NON_CANCELING_REQUIRED_CHECK_WORKFLOWS.has(file);
-  if (
-    cancelInProgress === true ||
-    (allowsNonCanceling && cancelInProgress === false) ||
-    ACCEPTED_CONTRACT_ONLY_CANCELS.has(cancelInProgress)
-  ) {
+  const acceptedValues = allowsNonCanceling ? REQUIRED_CHECK_CANCEL_VALUES : CANCELING_VALUES;
+  if (acceptedValues.has(cancelInProgress)) {
     return undefined;
   }
   const allowedValues = allowsNonCanceling
