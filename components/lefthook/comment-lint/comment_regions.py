@@ -59,7 +59,7 @@ def pair(comments: Iterable[str], base: Base | None = None) -> Regions:
     """The region markers among <comments>, one text per line, matched by nesting. A pair that
     <base> already had stays a pair. Beside a marker the change leaves without a partner, every
     marker that could trade places with it counts as unpaired too."""
-    found = ((n, REGION.match(text)) for n, text in enumerate(comments))
+    found = ((n, REGION.match(text)) for n, text in enumerate(comments) if text)
     markers = {n: bool(match.group(1)) for n, match in found if match}
     end_of = _pairs_left_in_place(markers, base) if base else {}
     held_ends = set(end_of.values())
