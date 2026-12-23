@@ -21,6 +21,7 @@
   "requireShaPins": "error",
   "requireShaPinsStrict": false,
   "banLegacyGithubJs": "off",
+  "noSuppressionGrowth": "error",
   "contextBudgetsKb": {
     "AGENTS.md": 8,
     "prompts": 3,

@@ -489,7 +489,9 @@ got="$(CHECK="$WORK/partial/components/lefthook/comment-lint/comment-lint.sh" ch
 expect "a missing shipped baseline fails instead of reading as off" "1|yes" \
   "${got%%|*}|$(grep -q 'components/comment-policy/comment-policy.org.yaml is missing' <<<"$got" && echo yes)"
 printf 'comment_lint: off\n' >"$REPO/docs/conventions/comment-policy.org.yaml"
-expect "a repository's own org file wins over the shipped baseline" "0|" "$(check "$REPO")"
+expect "a weaker org file in a repository that names standards is named and not read" \
+  "1|comment-settings: docs/conventions/comment-policy.org.yaml is not read, since docs/conventions/source-control.yaml takes the organization policy from melodic-software/standards. Fix: move this repository's own entries to docs/conventions/comment-policy.yaml and delete docs/conventions/comment-policy.org.yaml
+$(finding src/a.sh 3 necessary)" "$(check "$REPO")"
 printf 'standards_repository: acme/standards\n' >"$REPO/docs/conventions/source-control.yaml"
 rm "$REPO/docs/conventions/comment-policy.org.yaml"
 expect "a repository that names another standards repository keeps the lint off" "0|" "$(check "$REPO")"

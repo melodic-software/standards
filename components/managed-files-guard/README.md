@@ -15,5 +15,6 @@ with:
 ## Contract
 
 - **Enforced via `CI Status`:** Inline guard failures fail `run-checks`, which fails `CI Status`. `melodic-standards-sync[bot]` PRs carrying the `standards-sync` label and `dependabot[bot]`-only PRs are exempted by the action.
+- **Coverage:** A `melodic-software` repository that `distribution/sync-manifest.yml` does not list fails the check. This repository passes as the source. For other owners the check does nothing.
 - **Fast path:** Unrelated PRs resolve managed paths via the zero-dependency [`distribution/dest-paths.json`](../../distribution/dest-paths.json) / [`distribution/dest-paths.mjs`](../../distribution/dest-paths.mjs) index.
 - **Permissions:** Requires only `contents: read` and `pull-requests: read` on the `run-checks` caller job.

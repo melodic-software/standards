@@ -1,8 +1,8 @@
 # Guardrails git hooks
 
 The scripts behind [`guardrails.yaml`](../guardrails.yaml): a content scan for
-secrets and machine-specific paths at pre-commit and pre-push, and a commit
-subject check at commit-msg.
+secrets and machine-specific paths at pre-commit and pre-push, an author-identity
+and commit-signature guard at pre-push, and a commit subject check at commit-msg.
 
 ## Clearing a content scan finding
 
@@ -46,3 +46,13 @@ The repository's own `subject_pattern`, in `docs/conventions/source-control.yaml
 wins. With none, the hook uses the organization's
 [`commit-convention.yml`](../../commit-convention/commit-convention.yml). A
 personal `docs/conventions/source-control.local.yaml` changes neither.
+
+## Author identity and commit signature
+
+`pre-push-identity.sh` inspects only the raw commit headers of commits not yet
+on the remote (`git rev-list` + `git cat-file --batch`, no per-commit crypto
+subprocesses). It rejects empty, malformed, or placeholder author/committer
+names and emails (such as `t@t.t`, `example.com`, `.invalid`, or `.local`).
+When `git config --bool --get commit.gpgsign` is `true`, it also requires each
+pushed commit to carry a `gpgsig` header; when `commit.gpgsign` is unset or
+`false`, unsigned commits pass.

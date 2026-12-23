@@ -48,6 +48,17 @@ export function validateInputs(policy) {
   if (!body.nonClosingMarkers.includes(NON_CLOSING_MARKER)) {
     errors.push(`policy.json body.nonClosingMarkers no longer accepts "${NON_CLOSING_MARKER}"`);
   }
+  if (policy.lifecycle !== undefined) {
+    const { holdAtCreation, mergeQueuePushGuard } = policy.lifecycle;
+    if (!holdAtCreation?.guidance || !Array.isArray(holdAtCreation.fallbackHoldLabels)) {
+      errors.push(
+        "policy.json lifecycle.holdAtCreation must declare fallbackHoldLabels and guidance",
+      );
+    }
+    if (!mergeQueuePushGuard?.field || !mergeQueuePushGuard?.guidance) {
+      errors.push("policy.json lifecycle.mergeQueuePushGuard must declare field and guidance");
+    }
+  }
   return errors;
 }
 
@@ -105,6 +116,19 @@ function renderTypeRow(type) {
   if (type.form === null) flag = "set by its publisher";
   else if (type.nativeType === null) flag = "no `--type`: triage sets it";
   return `| ${type.name} | ${flag} | ${type.form === null ? "none" : `\`${type.form}\``} |`;
+}
+
+function renderLifecycleSection(policy) {
+  const { lifecycle } = policy;
+  if (lifecycle === undefined) {
+    return "";
+  }
+  return `
+## Pull request lifecycle
+
+- **Hold at creation time:** ${lifecycle.holdAtCreation.guidance}
+- **Check merge queue before pushing:** ${lifecycle.mergeQueuePushGuard.guidance}
+`;
 }
 
 export function renderGuide(policy, contract) {
@@ -170,7 +194,7 @@ ${sections}
 ${optionalSectionsBlock}The body contract is advisory: a miss draws a comment and the \`needs-issue-linkage\` label instead
 of a failed check, but it is expected. Draft from the repository's PR template, else the
 \`melodic-software/.github\` default; \`gh pr create --body\` skips the template.
-
+${renderLifecycleSection(policy)}
 ## Issues
 
 Title an issue per [issue-tracker.md](${STANDARDS_BLOB}/standards/process/issue-tracker.md#issue-titles).

@@ -43,10 +43,11 @@ the org items, then the team items, each item once. The team layer may tighten
 comment_lint (off < report < block), comment_posture (explanatory < necessary < none),
 doc_scope (all < public < none) and doc_max_lines (a lower number) from the org value,
 never loosen it: a looser team value is named on stderr and the org value stands. For the other policy keys the team value wins.
-A repository without that file whose <home>/source-control.yaml sets
+A repository whose <home>/source-control.yaml sets
 standards_repository: melodic-software/standards takes the baseline that repository
 ships beside this script, components/comment-policy/comment-policy.org.yaml, as its org
-layer, named as <file> in the output.
+layer, named as <file> in the output. Its own <home>/comment-policy.org.yaml is then not
+read, and one that differs from the shipped baseline is named on stderr.
 The other keys are read from <home>/code-tidying.yaml and
 <home>/code-tidying.local.yaml.
 
@@ -309,7 +310,8 @@ read_layer() {
 }
 
 OPT_IN="$conventions/$OPT_IN_FILE"
-if [[ ! -f "$root/$ORG" && -f "$root/$OPT_IN" ]] && LC_ALL=C grep -qiE "$OPT_IN_RE" "$root/$OPT_IN"; then
+if [[ -f "$root/$OPT_IN" ]] && LC_ALL=C grep -qiE "$OPT_IN_RE" "$root/$OPT_IN"; then
+  own_org="$ORG"
   ORG="$SHIPPED_ORG"
   for key in $REQUIRED_KEYS; do
     read_layer "$ORG" "$key"
@@ -319,6 +321,11 @@ if [[ ! -f "$root/$ORG" && -f "$root/$OPT_IN" ]] && LC_ALL=C grep -qiE "$OPT_IN_
       exit 3
     fi
   done
+  if [[ -z "$list_key" && -f "$root/$own_org" ]] &&
+    ! cmp -s <(tr -d '\r' <"$root/$own_org") <(tr -d '\r' <"$SHIPPED_ORG_PATH"); then
+    printf "comment-settings: %s is not read, since %s takes the organization policy from melodic-software/standards. Fix: move this repository's own entries to %s and delete %s\n" \
+      "$own_org" "$OPT_IN" "$POLICY" "$own_org" >&2
+  fi
 fi
 
 if [[ -n "$list_key" ]]; then

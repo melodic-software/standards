@@ -24,10 +24,12 @@ printf '%s\n' \
   "  \"extends\": [\"./$synced_path\"]" \
   '}' >"$consumer/biome.json"
 
-biome ci --config-path="$consumer/biome.json" --error-on-warnings "$consumer/good.ts" >/dev/null 2>&1
+lint() { biome ci --config-path="$consumer/$1" --error-on-warnings "$consumer/$2" 2>&1; }
+
+lint biome.json good.ts >/dev/null
 assert_exit 'good fixture lints and formats clean' 0 "$?"
 
-out="$(biome ci --config-path="$consumer/biome.json" --error-on-warnings "$consumer/bad.ts" 2>&1)"
+out="$(lint biome.json bad.ts)"
 assert_exit 'bad fixture exits 1' 1 "$?"
 assert_contains 'bad fixture reports console use (noConsole)' "$out" 'noConsole'
 assert_contains 'bad fixture reports floating promise (noFloatingPromises)' "$out" 'noFloatingPromises'
@@ -48,9 +50,9 @@ export function compute(a: number, b: number, c: number, d: number, e: number, f
   return a + b + c + d + e + f;
 }
 EOF
-out="$(biome ci --config-path="$consumer/biome-strict.json" --error-on-warnings "$consumer/good.ts" 2>&1)"
+lint biome-strict.json good.ts >/dev/null
 assert_exit 'good fixture passes biome-complexity preset' 0 "$?"
-out="$(biome ci --config-path="$consumer/biome-strict.json" --error-on-warnings "$consumer/many-params.ts" 2>&1)"
+out="$(lint biome-strict.json many-params.ts)"
 assert_exit 'six-parameter function fails biome-complexity preset' 1 "$?"
 assert_contains 'biome-complexity reports useMaxParams' "$out" 'useMaxParams'
 
