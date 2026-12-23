@@ -14,6 +14,7 @@ The only upstream facts you may store:
 - A value a program needs and cannot look up, kept once, in data, beside its link.
 - What you measured yourself, in the record of that measurement.
 - A minimal install or verify command for which no stable upstream source exists for your exact wiring. Point at the upstream for everything around it.
+- Source text that the repository owner decided to keep word for word because agents need the wording. The README beside it records that decision; do not shorten or summarize the text.
 
 A date or a recheck trigger does not make any other copy acceptable.
 
