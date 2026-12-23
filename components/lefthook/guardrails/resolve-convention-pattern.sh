@@ -412,11 +412,11 @@ read_personal() {
     personal_label="the main checkout's personal file"
   fi
   ignore_rc=0
-  if [ "$file_root" != "$repo_root" ]; then
+  if [ "$file_root" = "$repo_root" ]; then
+    rcp_git -C "$file_root" check-ignore -q -- "$PERSONAL_YAML_REL" >/dev/null 2>&1 || ignore_rc=$?
+  else
     rcp_git_clean -C "$file_root" --git-dir="$mc_common" --work-tree="$file_root" \
       check-ignore -q -- "$PERSONAL_YAML_REL" >/dev/null 2>&1 || ignore_rc=$?
-  else
-    rcp_git -C "$file_root" check-ignore -q -- "$PERSONAL_YAML_REL" >/dev/null 2>&1 || ignore_rc=$?
   fi
   if [ "$ignore_rc" -eq 1 ]; then
     printf '%s\n' "resolve-convention-pattern: $personal_layer is not ignored by git (it is tracked, or no .gitignore, .git/info/exclude or core.excludesFile rule matches it); the personal layer is read only while git ignores it — enforcement disabled." >&2

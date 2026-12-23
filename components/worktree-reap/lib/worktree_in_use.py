@@ -114,7 +114,7 @@ def _win_pid_alive(pid: int) -> bool:
         kernel32 = win_dll("kernel32", use_last_error=True)
     else:
         windll: Any = getattr(ctypes, "windll", None)
-        kernel32 = getattr(windll, "kernel32", None) if windll is not None else None
+        kernel32 = None if windll is None else getattr(windll, "kernel32", None)
     if kernel32 is None:
         return True
     process_query_limited_info = 0x1000

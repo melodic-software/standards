@@ -188,9 +188,7 @@ track_c_log="$(scratch_file env-track-c)"
     log "gh $GH_VERSION installed"
   fi
   rm -f "$GH_TARBALL" 2>/dev/null
-  if [[ "$arch" != 'x86_64' ]]; then
-    log "WARN gh extensions skipped: no pinned assets for $arch (amd64 only)"
-  else
+  if [[ "$arch" == 'x86_64' ]]; then
     for spec in "${GH_EXTENSION_PINS[@]}"; do
       IFS='|' read -r ext_repo ext_ver ext_asset ext_sha <<<"$spec"
       ext_tmp="/tmp/${ext_repo#*/}.bin"
@@ -203,6 +201,8 @@ track_c_log="$(scratch_file env-track-c)"
       fi
       rm -f "$ext_tmp" 2>/dev/null
     done
+  else
+    log "WARN gh extensions skipped: no pinned assets for $arch (amd64 only)"
   fi
   if [[ "$arch" != 'x86_64' ]]; then
     log "WARN shfmt install skipped: no pinned asset for $arch (amd64 only)"
@@ -296,15 +296,15 @@ else
 
   pages_publish_dest="$HOME/.local/bin/pages-publish"
   pages_publish_file="$(scratch_file pages-publish)"
-  if ! fetch_to "$PAGES_PUBLISH_URL" "$pages_publish_file"; then
-    log 'WARN pages-publish: fetch failed; not installed this build'
-  else
+  if fetch_to "$PAGES_PUBLISH_URL" "$pages_publish_file"; then
     install_pages_publish "$pages_publish_file" "$pages_publish_dest" >>"$LOG" 2>&1
     case $? in
       0) log "pages-publish installed to $pages_publish_dest" ;;
       2) log "WARN pages-publish: $pages_publish_dest is not ours; left untouched" ;;
       *) log 'WARN pages-publish: install refused (fetched file invalid or a failed write)' ;;
     esac
+  else
+    log 'WARN pages-publish: fetch failed; not installed this build'
   fi
   rm -f "$pages_publish_file" 2>/dev/null
 fi
