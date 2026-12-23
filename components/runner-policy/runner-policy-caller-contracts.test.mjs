@@ -397,6 +397,49 @@ test("a caller granting less than the minimum is rejected", async () => {
   }
 });
 
+test("a hosted-only workflow enforces its caller permission minimum", async () => {
+  const contract = {
+    routing: "hosted-only",
+    allowedInputs: [],
+    allowedSecrets: {},
+    fixedRunsOn: ["ubuntu-24.04"],
+    minimumCallerPermissions: { contents: "read" },
+  };
+  const caller = (grant) =>
+    `permissions: {}\njobs:\n  gate:\n    permissions: ${grant}\n    uses: ${REUSABLE_REFERENCE}\n`;
+  const findings = async (grant) =>
+    audit(
+      await repository({
+        policyOverrides: {
+          approvedReusableWorkflowContracts: { [pathOf(REUSABLE_REFERENCE)]: contract },
+        },
+        workflows: { "ci.yml": caller(grant) },
+      }),
+    );
+  const shortfall = 'permissions.contents must grant at least "read"; the grant is "none"';
+  assert.ok((await findings("{}")).some(({ message }) => message.includes(shortfall)));
+  assert.ok(
+    !(await findings("{ contents: read }")).some(({ message }) => message.includes("permissions")),
+  );
+});
+
+test("a hosted-only caller permission minimum cannot require write access", async () => {
+  const root = await repository({
+    policyOverrides: {
+      approvedReusableWorkflowContracts: {
+        [pathOf(REUSABLE_REFERENCE)]: {
+          routing: "hosted-only",
+          allowedInputs: [],
+          allowedSecrets: {},
+          fixedRunsOn: ["ubuntu-24.04"],
+          minimumCallerPermissions: { contents: "write" },
+        },
+      },
+    },
+  });
+  await assert.rejects(() => audit(root), /minimumCallerPermissions must require read access only/);
+});
+
 test("read-all and write-all callers both clear a read floor", async () => {
   const readAllRoot = await minimumPermissionRepository(
     { "pull-requests": "read", actions: "read" },

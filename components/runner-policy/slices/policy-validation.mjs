@@ -53,6 +53,33 @@ function validateStructure(value, validator, location) {
   throw new ConfigurationError(`${errorLocation} ${error.message}`);
 }
 
+function validateMinimumCallerPermissions(contract, reference, callerPermissionMaps) {
+  if (!contract.minimumCallerPermissions) {
+    return;
+  }
+  // A floor may only require read: GitHub downgrades write grants to read on forked pull requests.
+  // https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#permissions
+  const writeScopes = Object.entries(contract.minimumCallerPermissions)
+    .filter(([, access]) => access !== "read")
+    .map(([scope]) => scope)
+    .sort((left, right) => left.localeCompare(right));
+  if (writeScopes.length > 0) {
+    throw new ConfigurationError(
+      `reusable workflow contract ${reference}.minimumCallerPermissions must require read access only (${writeScopes.join(", ")}); GitHub downgrades caller write grants on forked and Dependabot pull requests, so a write floor cannot be proven from the caller's declaration — use allowedCallerPermissions on a runner-input contract for a write obligation`,
+    );
+  }
+  for (const { map: permissions, location } of callerPermissionMaps) {
+    const shortfall = minimumPermissionShortfall(
+      permissions,
+      contract.minimumCallerPermissions,
+      location,
+    );
+    if (shortfall) {
+      throw new ConfigurationError(`${shortfall}, which its own minimumCallerPermissions requires`);
+    }
+  }
+}
+
 export function validatePolicy(value) {
   validateStructure(value, validatePolicyStructure, "policy");
 
@@ -192,33 +219,9 @@ export function validatePolicy(value) {
           throw new ConfigurationError(`${location} must include at least one write permission`);
         }
       }
-      // A floor may only require read: GitHub downgrades write grants to read on forked pull requests.
-      // https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#permissions
-      if (Object.hasOwn(contract, "minimumCallerPermissions")) {
-        const writeScopes = Object.entries(contract.minimumCallerPermissions)
-          .filter(([, access]) => access !== "read")
-          .map(([scope]) => scope)
-          .sort((left, right) => left.localeCompare(right));
-        if (writeScopes.length > 0) {
-          throw new ConfigurationError(
-            `reusable workflow contract ${reference}.minimumCallerPermissions must require read access only (${writeScopes.join(", ")}); GitHub downgrades caller write grants on forked and Dependabot pull requests, so a write floor cannot be proven from the caller's declaration — use allowedCallerPermissions for a write obligation`,
-          );
-        }
-        for (const { map: permissions, location } of callerPermissionMaps) {
-          const shortfall = minimumPermissionShortfall(
-            permissions,
-            contract.minimumCallerPermissions,
-            location,
-          );
-          if (shortfall) {
-            throw new ConfigurationError(
-              `${shortfall}, which its own minimumCallerPermissions requires`,
-            );
-          }
-        }
-      }
       validateContractRoleAndSecrets(contract, reference, secretMaps);
     }
+    validateMinimumCallerPermissions(contract, reference, callerPermissionMaps);
     const unknownLabel = contract.fixedRunsOn?.find(
       (label) => !knownGitHubHostedRunnerLabels.has(label.toLowerCase()),
     );
