@@ -510,6 +510,20 @@ def _allowed(texts: list[str], allow: list[str]) -> set[int]:
     return {int(row.split(":", 1)[0]) - 1 for row in proc.stdout.splitlines() if row}
 
 
+def _read_hunk_row(
+    row: str, removed: list[str] | None, left: int, right: int
+) -> tuple[int, int]:
+    if row.startswith(" "):
+        return left - 1, right - 1
+    if row.startswith("-"):
+        if removed is not None:
+            removed.append(row[1:])
+        return left - 1, right
+    if row.startswith("+"):
+        return left, right - 1
+    return left, right
+
+
 def _hunks(diff: Path | None) -> dict[str, list | None]:
     """Each path's -U0 hunks as (old start, removed lines, new start, added count); None for a path in more than one diff."""
     out: dict[str, list | None] = {}
@@ -518,14 +532,7 @@ def _hunks(diff: Path | None) -> dict[str, list | None]:
     path, hunk, left, right = None, None, 0, 0
     for row in diff.read_text(encoding="utf-8", errors="replace").split("\n"):
         if left > 0 or right > 0:
-            if row.startswith(" "):
-                left, right = left - 1, right - 1
-            elif row.startswith("-"):
-                left -= 1
-                if hunk is not None:
-                    hunk[1].append(row[1:])
-            elif row.startswith("+"):
-                right -= 1
+            left, right = _read_hunk_row(row, hunk[1] if hunk else None, left, right)
             continue
         if row.startswith("+++ "):
             name = row[4:].removesuffix("\t")
