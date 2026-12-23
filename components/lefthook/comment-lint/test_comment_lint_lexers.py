@@ -383,7 +383,7 @@ class GeneratedMarker(unittest.TestCase):
 
     def matches(self, line):
         return (
-            subprocess.run(  # noqa: S603
+            subprocess.run(
                 ["grep", "-qiE", "-f", str(self.MARKER)],  # noqa: S607
                 input=line + "\n",
                 text=True,
@@ -417,7 +417,7 @@ class GeneratedMarker(unittest.TestCase):
         ):
             with self.subTest(text=text):
                 head = "".join(text.splitlines(keepends=True)[:10])
-                rc = subprocess.run(  # noqa: S603
+                rc = subprocess.run(
                     ["grep", "-qiE", "-f", str(marker)],  # noqa: S607
                     input=head,
                     text=True,
