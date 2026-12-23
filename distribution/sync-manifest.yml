@@ -498,6 +498,24 @@ targets:
       # pinned by tests/test_ci_workflow.py. Move to `managed` once those
       # contract tests converge on the shared caller.
       - pr-review-fleet-version-bump-caller
+  melodic-software/games:
+    managed:
+      - biome
+      - codeql-scan
+      - comment-policy
+      - commit-convention
+      - node-runtime
+      - pr-check-contract-caller
+    # The review, unblock, red-main, silent-revert and telemetry callers stay
+    # out: github-iac declares no AUTOMATION_LANES_REPO_ENABLED for games, so
+    # their jobs would never start. dependabot-automerge-caller waits until
+    # github-iac requires CI there, because auto-merge needs a required check
+    # to wait for.
+    locally-owned:
+      # games generates part of its .editorconfig and .gitattributes from its
+      # engine files, so the canonical copies would drop the art, sound and
+      # engine rules.
+      - repository-text
   melodic-software/github-iac:
     managed:
       - comment-policy

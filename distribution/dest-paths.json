@@ -196,6 +196,15 @@
       "dot_markdownlint-cli2.jsonc",
       "ruff.toml"
     ],
+    "melodic-software/games": [
+      ".github/standards/biome/biome-complexity.json",
+      ".github/standards/biome/biome.json",
+      ".github/workflows/maintenance-scan-codeql.yml",
+      ".github/workflows/pr-check-contract.yml",
+      ".node-version",
+      "docs/conventions/comment-policy.org.yaml",
+      "docs/conventions/source-control/commit-convention.yml"
+    ],
     "melodic-software/github-iac": [
       ".editorconfig",
       ".gitattributes",

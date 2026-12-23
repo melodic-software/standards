@@ -25,6 +25,7 @@ const TARGET_VISIBILITY = new Map([
   ["melodic-software/ci-workflows", "public"],
   ["melodic-software/claude-code-account-rotation", "public"],
   ["melodic-software/claude-code-plugins", "public"],
+  ["melodic-software/games", "public"],
   ["melodic-software/pr-pipeline-sandbox", "public"],
   ["melodic-software/standards", "public"],
   ["melodic-software/azure-iac", "private"],
@@ -351,7 +352,7 @@ test("the generic codeql-scan caller audits clean on every public target, matche
   const managedTargets = Object.entries(manifest.targets)
     .filter(([, definition]) => (definition.managed ?? []).includes(component))
     .map(([target]) => target);
-  assert.equal(managedTargets.length, 7);
+  assert.equal(managedTargets.length, 8);
   for (const target of managedTargets) {
     assert.ok(isPublicTarget(target), `${source} is managed for ${target}, which is private`);
     const root = await consumerCarrying({ body, visibility: "public", selfHostedCi: false });
@@ -417,7 +418,7 @@ test("the security-scan caller goes to every private target and audits clean the
 
 test("the hosted pr-check-contract callers audit clean on every public target, match standards' local canary copy, and are rejected on private repos", async () => {
   for (const [componentName, expectedCount] of [
-    ["pr-check-contract-caller", 5],
+    ["pr-check-contract-caller", 6],
     ["pr-check-contract-canary-caller", 2],
   ]) {
     const { component, source, body, manifest } = await syncedWorkflowCaller(componentName);
