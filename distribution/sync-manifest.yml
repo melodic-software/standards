@@ -362,6 +362,19 @@ targets:
       - red-main-recovery-caller
       - security-scan-caller
       - telemetry-schedule-caller
+  melodic-software/mcp-servers:
+    managed:
+      - biome
+      - codeql-scan
+      - comment-policy
+      - node-runtime
+      - pr-check-contract-caller
+      - pr-review-caller
+      - pr-unblock-caller
+      - red-main-recovery-caller
+      - repository-text
+      - telemetry-schedule-caller
+      - tsconfig
   melodic-software/pr-pipeline-sandbox:
     managed:
       - codeql-scan

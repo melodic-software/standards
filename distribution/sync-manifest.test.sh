@@ -583,7 +583,7 @@ assert_eq 'the staged runner goes only to repositories whose check command calls
   '["melodic-software/claude-code-proxy","melodic-software/dotfiles","melodic-software/provisioning"]' \
   "$(managing_targets psscriptanalyzer-staged)"
 assert_eq 'the TypeScript base goes only to repositories with a tsconfig of their own' \
-  '["melodic-software/agent-prompts","melodic-software/automation-console","melodic-software/ci-workflows","melodic-software/games"]' \
+  '["melodic-software/agent-prompts","melodic-software/automation-console","melodic-software/ci-workflows","melodic-software/games","melodic-software/mcp-servers"]' \
   "$(managing_targets tsconfig)"
 assert_eq 'the trusted accounts go only to the repository that tests against a copy' \
   '["melodic-software/claude-code-plugins"]' "$(managing_targets trusted-actors)"
@@ -630,7 +630,7 @@ for preset in go-analysis/golangci-complexity.yml ruff/ruff-complexity.toml; do
     "$dotfiles_retired" ".github/standards/$preset"
 done
 assert_eq 'the Biome base goes only to repositories with a Biome config of their own' \
-  '["melodic-software/automation-console","melodic-software/azure-iac","melodic-software/claude-code-plugins","melodic-software/dotfiles","melodic-software/games"]' \
+  '["melodic-software/automation-console","melodic-software/azure-iac","melodic-software/claude-code-plugins","melodic-software/dotfiles","melodic-software/games","melodic-software/mcp-servers"]' \
   "$(managing_targets biome)"
 
 for component in agent-orientation engineering-standards filing-guide review-instructions \
