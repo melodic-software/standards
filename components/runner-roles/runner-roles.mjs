@@ -58,14 +58,14 @@ function validateRolePosture(entry) {
 
   const isHosted = entry.role.startsWith("HOSTED_");
   if (isHosted) {
-    if (entry.spilloverEligible !== false || entry.credentialsAllowed !== true) {
+    if (entry.spilloverEligible || !entry.credentialsAllowed) {
       throw new Error(
         `Immutable hosted role ${entry.role} must declare spilloverEligible: false and credentialsAllowed: true`,
       );
     }
     return;
   }
-  if (entry.spilloverEligible !== true || entry.credentialsAllowed !== false) {
+  if (!entry.spilloverEligible || entry.credentialsAllowed) {
     throw new Error(
       `Spillover role ${entry.role} must declare spilloverEligible: true and credentialsAllowed: false`,
     );
