@@ -366,6 +366,11 @@ test("evaluateActionShaPins allows platform major tags by default, requires SHAs
       { rule: "require-sha-pins", name: "google-untrusted/action@v1", line: 19 },
       { rule: "require-sha-pins", name: "actions/checkout@main", line: 20 },
       { rule: "require-sha-pins", name: "astral-sh/setup-uv@v5", line: 21 },
+      {
+        rule: "require-sha-pins",
+        name: "melodic-software/ci-workflows/.github/actions/setup-pinned-node@stable",
+        line: 24,
+      },
     ],
   );
 
@@ -374,7 +379,7 @@ test("evaluateActionShaPins allows platform major tags by default, requires SHAs
     "error",
     { strict: true },
   );
-  assert.equal(strictFindings.length, 14);
+  assert.equal(strictFindings.length, 15);
   assert.ok(strictFindings.some((f) => f.name === "actions/checkout@v7"));
   assert.ok(
     strictFindings.some((f) => f.name === "melodic-software/standards/.github/actions/sync@main"),
@@ -393,7 +398,7 @@ test("evaluateActionShaPins allows platform major tags by default, requires SHAs
   assert.equal(ratchetResult.ok, false);
   assert.equal(
     ratchetResult.blockingFindings.filter((f) => f.rule === "require-sha-pins").length,
-    14,
+    15,
   );
 });
 
