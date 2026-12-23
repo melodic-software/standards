@@ -24,6 +24,9 @@ components:
       components/dotnet-analysis/nuget.config: nuget.config
     previous-destinations:
       - eng/dotnet-analysis/nuget.config
+  editorconfig:
+    files:
+      .editorconfig: .editorconfig
   go-analysis:
     files:
       .golangci.yml: .golangci.yml
@@ -94,8 +97,9 @@ components:
     files:
       components/red-main-recovery/on-red-main-recovery.yml: .github/workflows/on-red-main-recovery.yml
   repository-text:
+    requires:
+      - editorconfig
     files:
-      .editorconfig: .editorconfig
       .gitattributes: .gitattributes
   ruff:
     files:
@@ -119,6 +123,7 @@ targets:
   melodic-software/.github:
     managed:
       - codeql-scan
+      - editorconfig
       - issue-forms
       - pr-check-contract-caller
       - pr-review-caller
@@ -130,6 +135,7 @@ targets:
   melodic-software/agent-prompts:
     managed:
       - codeql-scan
+      - editorconfig
       - pr-check-contract-caller
       - pr-review-caller
       - pr-unblock-caller
@@ -141,6 +147,7 @@ targets:
     managed:
       - biome
       - codeql-scan
+      - editorconfig
       - node-runtime
       - pr-check-contract-caller
       - pr-review-caller
@@ -153,6 +160,7 @@ targets:
     managed:
       - biome
       - dotnet-analysis
+      - editorconfig
       - node-runtime
       - pr-check-contract-caller
       - pr-review-caller
@@ -163,6 +171,7 @@ targets:
   melodic-software/ci-runner:
     managed:
       - codeql-scan
+      - editorconfig
       - go-analysis
       - pr-check-contract-caller
       - pr-review-version-bump-caller
@@ -177,6 +186,7 @@ targets:
     managed:
       - check-defaults
       - comment-hygiene
+      - editorconfig
       - model-levels
       - node-runtime
       - path-detection
@@ -214,6 +224,7 @@ targets:
     managed:
       - codeql-scan
       - dotnet-analysis
+      - editorconfig
       - node-runtime
       - pr-check-contract-caller
       - pr-review-caller
@@ -225,6 +236,7 @@ targets:
     managed:
       - biome
       - codeql-scan
+      - editorconfig
       - issue-body-contract-bugs
       - issue-body-contract-work-items
       - lychee-online-claude-code-plugins
@@ -250,6 +262,7 @@ targets:
           merge-queue escalation jobs.
   melodic-software/claude-code-proxy:
     managed:
+      - editorconfig
       - pr-check-contract-caller
       - pr-review-caller
       - psscriptanalyzer
@@ -272,6 +285,7 @@ targets:
   melodic-software/dotfiles:
     managed:
       - biome
+      - editorconfig
       - go-analysis
       - markdownlint-home
       - node-runtime
@@ -303,13 +317,18 @@ targets:
       - tsconfig
     # Why the automation callers are not enrolled: https://github.com/melodic-software/standards/pull/1472
     locally-owned:
+      editorconfig:
+        reason: >-
+          Generates part of its .editorconfig from its engine files, so the canonical copy would
+          drop the engine rules.
       repository-text:
         reason: >-
-          Generates part of its .editorconfig and .gitattributes from its engine files, so the
-          canonical copies would drop the art, sound and engine rules.
+          Generates part of its .gitattributes from its engine files, so the canonical copy would
+          drop the art, sound and engine rules.
   melodic-software/github-iac:
     managed:
       - dotnet-analysis
+      - editorconfig
       - node-runtime
       - pr-check-contract-caller
       - pr-review-version-bump-caller
@@ -331,6 +350,7 @@ targets:
     managed:
       - biome
       - codeql-scan
+      - editorconfig
       - node-runtime
       - pr-check-contract-caller
       - pr-review-caller
@@ -349,6 +369,7 @@ targets:
       - telemetry-schedule-caller
   melodic-software/provisioning:
     managed:
+      - editorconfig
       - node-runtime
       - pr-check-contract-caller
       - pr-review-version-bump-caller
