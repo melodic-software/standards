@@ -898,7 +898,7 @@ function describeUnpinnedUses(usesTarget) {
   if (usesTarget.startsWith("docker://")) {
     return `image reference '${usesTarget}' is not pinned to a digest. Fix: end it with @sha256:<64-character digest>. Not a fix: a tag.`;
   }
-  return `action reference '${usesTarget}' is not pinned to a full commit SHA. Fix: end it with @<40-character SHA> # <version>, or with @${FIRST_PARTY_FLOAT_REF} for ${FIRST_PARTY_MAIN_PREFIX}. Not a fix: a tag, another branch or a short SHA.`;
+  return `action reference '${usesTarget}' is not pinned to a full commit SHA. Fix: end it with @<40-character SHA> # <version>, or with @${FIRST_PARTY_FLOAT_REF} for ${FIRST_PARTY_MAIN_PREFIX}. Not a fix: a short SHA, a branch other than ${FIRST_PARTY_FLOAT_REF}, or a tag of a third-party action.`;
 }
 
 function normalizeFlowLine(line) {

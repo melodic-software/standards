@@ -317,6 +317,23 @@ for (const { rule, name = rule, violation, fixed, contextBudgets } of REMEDIES) 
   });
 }
 
+test("every reference the require-sha-pins message rules out stays reported", () => {
+  const ruledOut = [
+    `actions/checkout@${SHA.slice(0, 7)}`,
+    "actions/checkout@develop",
+    "melodic-software/ci-workflows/.github/actions/setup@develop",
+    "third-party/action@v1",
+  ];
+  for (const reference of ruledOut) {
+    const [finding] = findingsFor(workflow(`      - uses: ${reference}`));
+    assert.equal(finding?.rule, "require-sha-pins");
+    assert.match(
+      finding.message,
+      /Not a fix: a short SHA, a branch other than main, or a tag of a third-party action\.$/u,
+    );
+  }
+});
+
 test("following the surviving mutant message clears the finding", () => {
   const reportFor = (status) =>
     evaluatePolicyRatchets({
