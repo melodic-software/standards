@@ -30,43 +30,34 @@ The example workloads are illustrative, not resources that exist.
 Before creating a resource, check the name against the type's current uniqueness scope, length and
 character set in Microsoft's
 [naming rules and restrictions](https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/resource-name-rules).
-Those limits are Azure's to change, so this file does not copy them. Length and character limits
-for a subscription display name are not published on any Microsoft page located, so treat a plain
-ASCII phrase as the safe shape (judgment).
+Those limits are Azure's to change, so this file does not copy them. For a subscription display
+name, use a plain ASCII phrase (judgment).
 
-The abbreviations `rg`, `kv`, `log`, `st` come from
-<https://learn.microsoft.com/en-us/azure/cloud-adoption-framework/ready/azure-best-practices/resource-abbreviations>.
+The abbreviations `rg`, `kv`, `log`, `st` come from Microsoft's
+[abbreviation list](https://learn.microsoft.com/en-us/azure/cloud-adoption-framework/ready/azure-best-practices/resource-abbreviations).
 They are bare tokens; the hyphen comes from the delimiter rule below, not from the abbreviation.
-That page carries no subscription, blob-container or service-principal row, so those three
-patterns are judgment. A service principal's display name need not be unique, so it carries no
-`melo` token.
+The patterns for a subscription, a blob container and a service principal are judgment. A service
+principal's display name need not be unique, so it carries no `melo` token.
 
 ### The hyphen rule
 
 Use a hyphen between naming components wherever the resource type permits one, and nothing where it
-does not. That is why a storage account name runs the components together: the type forbids
-hyphens outright. Microsoft states it directly: "To improve readability, use a hyphen `-` to
-separate naming components. However, not every resource in Azure allows you to use a delimiter."
-<https://learn.microsoft.com/en-us/azure/cloud-adoption-framework/ready/azure-best-practices/resource-naming>
+does not, as Microsoft's [naming guidance](https://learn.microsoft.com/en-us/azure/cloud-adoption-framework/ready/azure-best-practices/resource-naming)
+advises. That is why a storage account name runs the components together.
 
 ### The organization token
 
 `melo` appears only inside names that must be globally unique, which for these types means key
 vaults and storage accounts. Names scoped to the subscription or to a parent resource already have
-uniqueness and the token only spends characters. The globally unique types also carry the
-tightest length limits among these types, so the token budget is tightest exactly where it is needed
-(<https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/resource-name-rules>).
-That the token buys nothing on a subscription-scoped name is judgment.
+uniqueness and the token only spends characters. That the token buys nothing on a
+subscription-scoped name is judgment.
 
 ### No personal tokens
 
-No name carries a person's name or initials. Microsoft's ban covers names and tags alike: "Don't
-include any personal, sensitive, or confidential information in resource names (for example, table
-name, database name) and resource tags. Data you enter in these fields isn't considered customer
-data."
-(<https://learn.microsoft.com/en-us/azure/cloud-adoption-framework/ready/azure-best-practices/resource-naming>).
-Most of these types cannot be renamed (see name permanence below), so an initial outlives the
-person's involvement.
+No name carries a person's name or initials. Microsoft's
+[naming guidance](https://learn.microsoft.com/en-us/azure/cloud-adoption-framework/ready/azure-best-practices/resource-naming)
+asks the same for names and for tags. Most of these types cannot be renamed (see name permanence
+below), so an initial outlives the person's involvement.
 
 ### Environment tokens
 
@@ -75,21 +66,18 @@ environment it names is real. A `dev` token asserts a `prod` sibling; if no sibl
 token describes the estate falsely. A resource that production depends on is `prod`, whatever it
 was created as. Judgment.
 
-Storage account names omit the environment token: Microsoft's own storage example carries a
-workload, a data descriptor and an instance number with no environment component
-(<https://learn.microsoft.com/en-us/azure/cloud-adoption-framework/ready/azure-best-practices/resource-naming>).
+Storage account names omit the environment token, as Microsoft's own
+[storage example](https://learn.microsoft.com/en-us/azure/cloud-adoption-framework/ready/azure-best-practices/resource-naming#storage) does.
 Applying that exception rather than forcing consistency is judgment.
 
 ### Region tokens
 
 While the estate is single-region, no name carries a region token. When a second region arrives,
-take short names from the Azure Naming Tool's `resourcelocations.json`, the only Microsoft-hosted
-machine-readable set located: Central US is `usc` and East US 2 is `use2`
-(<https://github.com/Azure/AzureNamingTool/blob/main/src/repository/resourcelocations.json>,
-verified 2026-09-23; recheck when a commit touches that file). The common community family, which
-writes the same two regions `cus` and `eus2`, is rejected. Microsoft publishes no official region
-abbreviation list, so both families look obviously correct to different readers and the only
-defense is picking one in advance and writing down which. Judgment.
+take short names from the Azure Naming Tool's
+[`resourcelocations.json`](https://github.com/Azure/AzureNamingTool/blob/main/src/repository/resourcelocations.json),
+where the two region tokens in the table above come from. The common community family, which writes
+the same two regions `cus` and `eus2`, is rejected. Both families look obviously correct to
+different readers, so the only defense is picking one in advance and writing down which. Judgment.
 
 In a multi-region estate, a resource created in a second region appends `-<region>` after `<env>`
 (for example `rg-billing-prod-use2`), and only on types that permit a hyphen. Existing names stay
@@ -103,21 +91,15 @@ is a promise the estate never keeps. Judgment.
 
 ### Name permanence
 
-Put in the name only what will never change about the resource, and put everything else in a tag.
-Microsoft's rule: "include only information that remains constant in the name, use tags to capture
-other details"
-(<https://learn.microsoft.com/en-us/azure/cloud-adoption-framework/ready/azure-best-practices/resource-naming>).
-This is the affirmative reason a single-region estate keeps the region in the `region` tag rather
-than in the name, and it matters because most of these types cannot be renamed at all: resource
-groups, key vaults, storage accounts and blob containers are all immutable once created, and only a
-subscription display name can be changed in place
-(<https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/frequently-asked-questions>).
-A service principal is the exception on the identity side: its display name can be changed in place,
-while its application ID and object ID never change
-(<https://learn.microsoft.com/en-us/graph/api/resources/application>), so callers and role
-assignments bind to those IDs, not to the name.
-A deleted key vault's name stays blocked for the whole soft-delete retention period, up to 90 days
-(<https://learn.microsoft.com/en-us/azure/key-vault/general/soft-delete-overview>).
+Put in the name only what will never change about the resource, and put everything else in a tag, as
+Microsoft's [naming guidance](https://learn.microsoft.com/en-us/azure/cloud-adoption-framework/ready/azure-best-practices/resource-naming)
+advises. This is the affirmative reason a single-region estate keeps the region in the `region` tag
+rather than in the name, and it matters because, as that page says, most names cannot change later.
+A service principal's display name can change, so bind callers and role assignments to its
+[application ID or object ID](https://learn.microsoft.com/en-us/graph/api/resources/application),
+never to the name. Before reusing the name of a deleted key vault, read how
+[soft delete](https://learn.microsoft.com/en-us/azure/key-vault/general/soft-delete-overview) holds
+it.
 
 ## The isolation-class rule
 
@@ -125,12 +107,9 @@ A key vault's workload token names the **isolation class** of the secrets it hol
 and not the bare fact that it holds secrets: `kv-melo-<class>-<env>`, never
 `kv-melo-secrets-<env>`. A vault obviously holds secrets, so `secrets` as a token tells a reader
 nothing. An isolation class is a set of secrets that every reader granted the vault may see, so the
-vault is the access boundary Microsoft states:
-
-> consider what secrets a specific application should have access to, and then separate your key
-> vaults based on this delineation
-
-<https://learn.microsoft.com/en-us/azure/key-vault/general/secure-key-vault>
+vault is the access boundary that Microsoft's
+[key vault guidance](https://learn.microsoft.com/en-us/azure/key-vault/general/secure-key-vault)
+describes.
 
 - Readers get roles per vault, which is per class. A reader is granted a vault only when it may
   read every secret in it.
@@ -141,13 +120,13 @@ vault is the access boundary Microsoft states:
   permanence above), so a vault named for its first reader keeps that name, and its class is what
   that reader may see.
 
-Naming the class rather than the reader is judgment: the quoted guidance draws the boundary by what
+Naming the class rather than the reader is judgment: that guidance draws the boundary by what
 a reader may access, and a vault named for one reader misleads once a second reader with the same
 access shares it.
 
-Extra vaults carry no standing charge (same source, verified 2026-09-23; recheck against
-<https://azure.microsoft.com/en-us/pricing/details/key-vault/> before splitting a vault), so the
-split costs configuration effort rather than money.
+A split costs configuration effort. Whether it also costs money is on the
+[pricing page](https://azure.microsoft.com/en-us/pricing/details/key-vault/); read it before
+splitting a vault.
 
 The one documented exception is a resource group whose job is lifecycle co-location of several
 vaults. A resource group groups by shared lifecycle, not by classification, so such a group names
@@ -157,9 +136,8 @@ the plane it serves rather than any one class
 ## The nonsecret-placement rule
 
 A value's home is decided by who consumes it, not by how sensitive it feels. A nonsecret is
-information whose leak does not jeopardize the workload's security posture, and the guidance is
-explicit that you should not treat nonsecrets like secrets
-(<https://learn.microsoft.com/en-us/azure/well-architected/security/application-secrets>).
+information whose leak does not jeopardize the workload's security posture; do not treat it like a
+secret ([guidance](https://learn.microsoft.com/en-us/azure/well-architected/security/application-secrets)).
 
 | Value type | Home | Reason | Source |
 |---|---|---|---|
@@ -169,8 +147,7 @@ explicit that you should not treat nonsecrets like secrets
 | Runtime feature flag or runtime application setting | A configuration service, once a runtime reader exists | Every capability a configuration service charges for presumes an application reading settings at run time; without one it is a paid indirection with a manual write path | <https://learn.microsoft.com/en-us/azure/azure-app-configuration/overview> |
 | A true secret | Key vault, in the vault for its isolation class | The vault is the security boundary and the place access control is assigned | <https://learn.microsoft.com/en-us/azure/key-vault/general/secure-key-vault> |
 
-No located source prohibits parking a nonsecret in a vault, so moving one out is a tidiness
-decision rather than a compliance one. Judgment.
+Moving a nonsecret out of a vault is a tidiness decision rather than a compliance one. Judgment.
 
 ## The fleet rule
 
@@ -204,15 +181,13 @@ Sources and judgment calls:
 - The `region` tag: Microsoft recommends tags that indicate region, and the name-permanence rule
   above is why the region lives here rather than in the name
   (<https://learn.microsoft.com/en-us/azure/cloud-adoption-framework/ready/azure-best-practices/resource-naming>).
-- `repo` as a URL matches a published functional-tag example verbatim (same source).
 - `owner` as a role string is a deliberate deviation from common practice, which prescribes an
-  address. The personal-information ban quoted under [No personal tokens](#no-personal-tokens)
+  address. The personal-information ban under [No personal tokens](#no-personal-tokens)
   covers tags explicitly. That the ban overrides the practice is judgment, not a sourced claim.
 - `env` = `shared` keeps an environment-neutral resource from being tagged with an environment it
   does not belong to, the same reason the environment token appears only where the environment is
   real. Judgment.
-- No mandatory tag list is published, so this set is a floor chosen here rather than a standard.
-  Judgment.
+- This set is a floor chosen here rather than a published standard. Judgment.
 
 ## Adoption and change
 
