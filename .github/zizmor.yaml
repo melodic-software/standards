@@ -11,7 +11,7 @@ rules:
     ignore:
       - on-pull-request-unblock.yml
       - on-red-main-recovery.yml
-  # https://github.com/melodic-software/claude-code-plugins/blob/main/docs/adr/0129-reference-first-party-actions-at-main-and-vendor-actions-by-major-tag.md
+  # https://github.com/melodic-software/standards/blob/main/docs/adr/0010-let-our-own-and-official-vendor-actions-float-and-pin-the-rest.md
   unpinned-uses:
     config:
       policies:

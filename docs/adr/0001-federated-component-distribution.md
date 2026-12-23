@@ -1,51 +1,16 @@
-# Use federated component distribution
+# Give each shared concern one owning repository and never patch its copies
 
-- Status: accepted
-- Date: 2026-07-10
+Quality policy used to be copied between repositories; the copies drifted, and it was unclear which repository owned a change. Each concern now has one owner, listed under [Ownership boundaries](../../README.md#ownership-boundaries), so a change is made in one place and reaches every repository that has not opted out. Consumers read the owner's files by reference or at run time where their tools allow; otherwise the sync copies them byte for byte. There is no partial layer: a managed file is either fully synced or fully locally owned. A consumer that needs different content changes the source or owns the whole component, with the reason written as a comment at its [sync-manifest](../../distribution/sync-manifest.yml) entry.
 
-## Context
+## Considered options
 
-Repository-quality policy had been copied among repositories and grouped in a
-generic `modules/` hierarchy. Copies drifted, mixed unrelated capabilities, and
-made it unclear whether policy, CI execution, GitHub governance, or a consuming
-repository owned a change. A solution also had to work for local and cloud
-agents without adding synchronization receipts or custom bookkeeping to every
-consumer.
-
-## Decision
-
-Use a federated control plane with one normative owner per concern:
-
-- `melodic-software/standards` owns shared policy and conventions.
-- `melodic-software/ci-workflows` owns reusable GitHub Actions execution.
-- the relevant `github-iac` repository owns organization and repository
-  governance that the provider can express.
-- each consuming repository owns its product behavior, project scope, and
-  explicit local exceptions.
-
-In this repository, organize policy as flat `components/<capability>/` source
-slices. A component is the smallest capability adopted, updated, verified, and
-removed as one unit. Its source slice co-locates contract tests, fixtures,
-documentation, and package metadata; its exported payload contains only files a
-consumer needs. Tool-mandated root configs remain the sole canonical copy at the
-root and are documented and tested by their component slice.
-
-Prefer delivery mechanisms in this order: platform control plane, native
-package or reusable workflow/action, tool-native extension, then exact-file
-synchronization by reviewed pull request. A consumer needing incompatible
-policy opts out and owns the complete component locally. Managed payloads are
-not edited downstream; a generally useful change is proposed upstream and then
-propagated. Do not add receipts, lock files, generated headers, or a generic
-templating/patch system to consumers.
+- **Copies grouped in a generic `modules/` tree.** The earlier approach: copies drifted and unrelated capabilities were mixed.
+- **An append file merged at sync.** No consumer had shown an addition that was not better made at the source, and one source would become many partly merged copies that diverge silently. Reopen only for a consumer-only addition that cannot be a source change.
+- **Templates, receipts or lock files in consumers.** Every consumer would carry bookkeeping that the sync manifest already holds. A target that needs a variant gets its own source file.
+- **Keep Claude Code audit plugins here.** That imposes our policy on repositories we do not control, or makes each of them duplicate the rule. They ship from [`claude-code-plugins`](https://github.com/melodic-software/claude-code-plugins), with defaults that yield to the adopter's policy.
+- **Load shared git hooks from `claude-code-plugins`.** Also an earlier approach. They now live here so that they depend on no agent tool or plugin repository ([#1358](https://github.com/melodic-software/standards/pull/1358)).
 
 ## Consequences
 
-Ownership and update direction are explicit, heterogeneous multi-file payloads
-can move atomically, and component tests travel with the policy they prove.
-Native package/reference mechanisms avoid copies where tools support them;
-exact synchronization remains a simple fallback where they do not.
-
-Consumers may briefly drift until reconciliation opens a pull request, and a
-local exception sometimes requires whole-component ownership rather than a
-partial merge. Repository and application access remain live external state
-that adoption validation must query rather than duplicate in this catalog.
+- Run-time readers follow `main` by default, so a merge here reaches them without a consumer pull request.
+- A one-line edit to a managed copy fails the consumer's pull request. A repository may still add its own separate config file where the reader combines it with the shared one, as the synced comment policy and the run-time Lychee and typos configs allow.

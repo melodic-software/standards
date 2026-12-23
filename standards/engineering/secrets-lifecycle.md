@@ -56,10 +56,9 @@ placement defect to fix, not a convenience to keep.
 ## Consumer examples
 
 The dotfiles repository applies this policy to workstation secrets:
-[ADR 0004](https://github.com/melodic-software/dotfiles/blob/main/docs/adr/0004-seed-the-secret-resolver-seam.md)
-separates where a secret is stored from how a process receives it, and
 [ADR 0005](https://github.com/melodic-software/dotfiles/blob/main/docs/adr/0005-adopt-vault-exec-as-the-secret-resolver.md)
-resolves secrets from a vault at launch instead of persisting them.
+resolves each secret from a vault at launch, into the one command that needs it, instead of
+persisting it.
 
 ## Sources
 

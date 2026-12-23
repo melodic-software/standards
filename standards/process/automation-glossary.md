@@ -1,6 +1,6 @@
 # Automation glossary
 
-Canonical vocabulary for organization automation across `standards`, `ci-workflows`, infrastructure-as-code, and consuming repositories. Each term names one entity in one to two sentences without embedding business rules, and lists rejected synonyms beside `Avoid:`.
+Canonical vocabulary for organization automation across `standards`, `ci-workflows`, infrastructure-as-code, and consuming repositories. Each term names one entity in one to two sentences without embedding business rules, and lists rejected synonyms beside `Avoid:`. Other repositories that use one of these terms in this sense look it up here and do not define it again.
 
 ## Lookup
 
@@ -187,4 +187,4 @@ Canonical deterministic helper operations keep sensitive classification and sani
 
 - **`provenance:` vs. `source:` labels:** Both describe where an issue originated across repository label sets. Converge on one origin prefix in [`label-taxonomy.md`](https://github.com/melodic-software/standards/blob/main/standards/process/label-taxonomy.md) instead of keeping both active.
 - **`Acceptance criteria` vs. `Done when`:** Issue forms use `Acceptance criteria` and decomposed vertical slices use `Done when` ([`filing-prs-and-issues.md`](https://github.com/melodic-software/standards/blob/main/standards/process/filing-prs-and-issues.md)). Both name the verifiable pass/fail checks the **Verifier** evaluates; do not invent a third heading.
-- **`Work status` vs. `Issue Status` vs. `status:` vs. `CI Status`:** `Work status` is the organization custom issue field that drives automation routing, `Issue Status` is GitHub's native lifecycle status (`Backlog` through `Done`), separate from Open/Closed ([`issue-tracker.md`](https://github.com/melodic-software/standards/blob/main/standards/process/issue-tracker.md)), `status:` labels are retired ([ADR 0019](https://github.com/melodic-software/github-iac/blob/main/docs/adr/0019-native-github-metadata-and-label-grammar.md)), and `CI Status` is the single required pull-request status check context.
+- **`Work status` vs. `Issue Status` vs. `status:` vs. `CI Status`:** `Work status` is the organization custom issue field that drives automation routing, `Issue Status` is GitHub's native lifecycle status (`Backlog` through `Done`), separate from Open/Closed ([`issue-tracker.md`](https://github.com/melodic-software/standards/blob/main/standards/process/issue-tracker.md)), `status:` labels are retired, and `CI Status` is the single required pull-request status check context.
