@@ -80,7 +80,6 @@
       ".github/standards/tsconfig/tsconfig.json",
       ".node-version",
       "PSScriptAnalyzerSettings.psd1",
-      "packages/automation-core/src/capabilities/repository-checks/standards/components/policy-ratchets/policy.json",
       "schemas/v1/ratchet-overrides.schema.json"
     ],
     "melodic-software/claude-code-account-rotation": [
