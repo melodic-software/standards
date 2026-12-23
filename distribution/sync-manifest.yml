@@ -173,6 +173,7 @@ targets:
       - red-main-recovery-caller
       - repository-text
       - telemetry-schedule-caller
+      - tsconfig
   melodic-software/automation-console:
     managed:
       - biome
@@ -186,8 +187,10 @@ targets:
       - red-main-recovery-caller
       - repository-text
       - telemetry-schedule-caller
+      - tsconfig
   melodic-software/azure-iac:
     managed:
+      - biome
       - comment-policy
       - dotnet-analysis
       - node-runtime
@@ -239,6 +242,7 @@ targets:
       - policy-ratchets-schema
       - psscriptanalyzer
       - repository-text
+      - tsconfig
     dest-overrides:
       comment-hygiene:
         components/comment-hygiene/comment-hygiene-patterns.sh: .github/actions/check-comment-markers/comment-hygiene-patterns.sh
@@ -285,6 +289,7 @@ targets:
       - telemetry-schedule-caller
   melodic-software/claude-code-plugins:
     managed:
+      - biome
       - codeql-scan
       - comment-policy
       - issue-body-contract-bugs
@@ -362,6 +367,7 @@ targets:
         components/telemetry-schedule/on-telemetry-schedule-fleet.yml: .github/workflows/on-telemetry-schedule.yml
   melodic-software/dotfiles:
     managed:
+      - biome
       - comment-policy
       - commit-convention
       - dependabot-automerge-fleet-caller

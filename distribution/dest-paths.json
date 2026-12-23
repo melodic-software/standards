@@ -22,6 +22,7 @@
     "melodic-software/agent-prompts": [
       ".editorconfig",
       ".gitattributes",
+      ".github/standards/tsconfig/tsconfig.json",
       ".github/workflows/maintenance-scan-codeql.yml",
       ".github/workflows/on-pull-request-review.yml",
       ".github/workflows/on-pull-request-unblock.yml",
@@ -36,6 +37,7 @@
       ".gitattributes",
       ".github/standards/biome/biome-complexity.json",
       ".github/standards/biome/biome.json",
+      ".github/standards/tsconfig/tsconfig.json",
       ".github/workflows/maintenance-scan-codeql.yml",
       ".github/workflows/on-pull-request-review.yml",
       ".github/workflows/on-pull-request-unblock.yml",
@@ -49,6 +51,8 @@
     "melodic-software/azure-iac": [
       ".editorconfig",
       ".gitattributes",
+      ".github/standards/biome/biome-complexity.json",
+      ".github/standards/biome/biome.json",
       ".github/workflows/maintenance-scan-secrets-and-code.yml",
       ".github/workflows/on-pull-request-review.yml",
       ".github/workflows/on-red-main-recovery.yml",
@@ -82,6 +86,7 @@
       ".github/actions/check-comment-markers/comment-hygiene-patterns.sh",
       ".github/actions/check-machine-paths/machine-path-patterns.sh",
       ".github/actions/run-automation-core/levels.json",
+      ".github/standards/tsconfig/tsconfig.json",
       ".node-version",
       "PSScriptAnalyzerSettings.psd1",
       "docs/conventions/comment-policy.org.yaml",
@@ -111,6 +116,8 @@
     "melodic-software/claude-code-plugins": [
       ".editorconfig",
       ".gitattributes",
+      ".github/standards/biome/biome-complexity.json",
+      ".github/standards/biome/biome.json",
       ".github/workflows/maintenance-check-links-online.yml",
       ".github/workflows/maintenance-scan-codeql.yml",
       ".github/workflows/on-pull-request-review.yml",
@@ -152,6 +159,8 @@
     "melodic-software/dotfiles": [
       ".editorconfig",
       ".gitattributes",
+      ".github/standards/biome/biome-complexity.json",
+      ".github/standards/biome/biome.json",
       ".github/workflows/maintenance-scan-secrets-and-code.yml",
       ".github/workflows/on-red-main-recovery.yml",
       ".github/workflows/on-telemetry-schedule.yml",
