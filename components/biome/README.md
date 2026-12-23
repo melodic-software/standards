@@ -28,6 +28,30 @@ flag fallbacks that the code needs: on index access, which
 `noUncheckedIndexedAccess` requires, on data cast from an outside source, and on
 variables that a callback changes. A repository may turn it on in its own file.
 
+`noConsole` allows `console.error` and `console.warn`, which write to standard
+error in Node.js, and blocks the methods that write to standard output, such as
+`console.log` and `console.info`. A program writes its result with
+`process.stdout.write`. Code that runs in a browser, and an MCP server that bans
+`console` altogether, puts the strict form in its own root config. The empty list
+is required, because a plain `"error"` keeps the shared list:
+
+```json
+{
+  "overrides": [
+    {
+      "includes": ["src/client/**"],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noConsole": { "level": "error", "options": { "allow": [] } }
+          }
+        }
+      }
+    }
+  ]
+}
+```
+
 The commit hooks ([`components/lefthook`](../lefthook/README.md)) and CI
 (`check-static-analysis` in ci-workflows) need no `extends`: they load
 `biome.json`, then the repository's own `biome.json` or `biome.jsonc`, then
