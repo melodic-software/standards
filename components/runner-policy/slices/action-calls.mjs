@@ -1,11 +1,9 @@
 import { isMapping } from "../policy-input.mjs";
 import { finding } from "./constants.mjs";
 
-/** Only a call at main changes when ci-workflows changes; a pinned one keeps what it had. */
 const SHARED_ACTION_AT_MAIN =
   /^melodic-software\/ci-workflows\/(?<path>\.github\/actions\/.+)@main$/iu;
 
-/** Every step in a list, those in a `parallel:` block included. */
 function flatSteps(steps) {
   return (Array.isArray(steps) ? steps : [])
     .filter(isMapping)
@@ -14,7 +12,6 @@ function flatSteps(steps) {
 
 const listed = (names) => names.map((name) => `'${name}'`).join(", ");
 
-/** The outputs of step `id` that `scope` reads. */
 function outputsRead(scope, id) {
   if (typeof id !== "string") {
     return [];

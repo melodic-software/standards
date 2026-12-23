@@ -130,7 +130,6 @@ export async function readActionsLock(root) {
   }
 }
 
-/** The files among `entries`, by path from the root, each with its parsed document or the reason it has none. */
 async function indexFiles(root, entries, documentKey, parse) {
   const records = new Map();
   for (const { entry, file } of entries.sort((left, right) =>
