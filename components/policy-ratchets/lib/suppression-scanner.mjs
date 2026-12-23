@@ -89,6 +89,14 @@ function kindOf(filePath, content) {
   return shebang && KIND_BY_SHEBANG.find(([pattern]) => pattern.test(shebang))?.[1];
 }
 
+export function removeComments(filePath, content) {
+  const kind = kindOf(filePath, content) ?? "list";
+  if (kind === "markdown") return content;
+  return lexLines(content, kind)
+    .map(({ uncommented }) => uncommented)
+    .join("\n");
+}
+
 function suppressionsIn({ rules, explanation, ...reading }) {
   const mustNameOne = (rule) => rule === "" && reading.canNameRule;
   return [...new Set(rules.length > 0 ? rules.map(nameOneRule) : [""])].map((rule) => ({
