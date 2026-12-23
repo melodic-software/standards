@@ -7,7 +7,7 @@ Organization-wide conventions for authoring GitHub Actions workflows that toolin
 A job names a role, never a machine. The text is the same in public and private repositories:
 
 ```yaml
-runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
+runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}
 timeout-minutes: 5
 ```
 
