@@ -616,6 +616,17 @@ assert_eq 'dotfiles enrolls the managed Go analyzer policy exactly once' '1' \
 assert_eq 'Go analysis covers exactly the ci-runner and dotfiles targets' \
   '["melodic-software/ci-runner","melodic-software/dotfiles"]' "$(managing_targets go-analysis)"
 
+assert_eq 'the sync deletes the Go complexity preset copy in ci-runner' \
+  '.github/standards/go-analysis/golangci-complexity.yml' \
+  "$("$engine" retired-paths --source-root "$root" --target melodic-software/ci-runner)"
+dotfiles_retired="$("$engine" retired-paths --source-root "$root" --target melodic-software/dotfiles)"
+for preset in go-analysis/golangci-complexity.yml ruff/ruff-complexity.toml; do
+  assert_contains "the sync deletes the complexity preset copy in dotfiles: $preset" \
+    "$dotfiles_retired" ".github/standards/$preset"
+done
+assert_eq 'the Biome files go only to repositories that read them by path' \
+  '["melodic-software/automation-console","melodic-software/games"]' "$(managing_targets biome)"
+
 for component in agent-orientation engineering-standards filing-guide review-instructions \
   actionlint editorconfig-checker gitleaks lefthook-base lefthook-powershell lefthook-python \
   lefthook-shellcheck markdownlint shellcheck typos pyright dependabot-policy pr-body-contract-rule \
