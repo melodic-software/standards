@@ -80,8 +80,10 @@ assert_contains 'generate prints the raw entry' "$out" \
 assert_eq 'generate without --write leaves the config untouched' \
   "$(bash "$script" list --config "$config")" $'alpha\nbeta\ngamma'
 
+chmod 640 "$config"
 bash "$script" generate --config "$config" --private-list "$work/private-plus.txt" --write >/dev/null
 assert_exit 'generate --write succeeds' 0 $?
+assert_eq 'generate --write keeps the file mode of the config' "$config" "$(find "$config" -perm 640)"
 assert_eq 'generate --write rewrites both alternations' \
   $'alpha\nbeta\ndelta\ngamma' "$(bash "$script" list --config "$config")"
 out="$(bash "$script" check --config "$config" --public-list "$work/public.txt" --private-list "$work/private-plus.txt" 2>&1)"
@@ -136,6 +138,10 @@ while [[ $# -gt 0 ]]; do
       ;;
   esac
 done
+if [[ "$visibility" == "${STUB_FAIL_VISIBILITY:-}" ]]; then
+  printf 'HTTP 502\n' >&2
+  exit 1
+fi
 if [[ "$owner" == "personal-user" ]]; then
   json='[
     {"name":"public-personal","visibility":"PUBLIC"},
@@ -167,6 +173,15 @@ assert_contains 'live generate includes both private and internal repos' "$out" 
   "'^https?://github\\.com/melodic-software/(alpha|internal-one)(\\.git)?([/#?]|\$)',"
 assert_not_contains 'live generate excludes public repos' "$out" 'public-one'
 
+live_before="$(<"$work/live.toml")"
+for visibility in private internal; do
+  out="$(STUB_FAIL_VISIBILITY="$visibility" PATH="$work/bin:$PATH" \
+    bash "$script" generate --config "$work/live.toml" --org melodic-software --write 2>&1)"
+  assert_exit "generate stops when the $visibility query fails" 2 $?
+  assert_contains "the failed $visibility query is named" "$out" "could not list $visibility repositories"
+  assert_eq "a failed $visibility query leaves the config untouched" "$live_before" "$(<"$work/live.toml")"
+done
+
 cat >"$work/large-mixed.toml" <<'EOF'
 exclude = [
   '^https?://github\.com/large-mixed-org/(alpha|internal-one)(\.git)?([/#?]|$)',
@@ -187,6 +202,7 @@ EOF
 out="$(PATH="$work/bin:$PATH" bash "$script" generate --config "$work/truncated.toml" --org truncated-org 2>&1)"
 assert_exit 'live generate refuses a truncated visibility query hitting --limit' 2 $?
 assert_contains 'truncation error is explicit' "$out" 'refusing truncated'
+assert_not_contains 'a truncated query renders no entries' "$out" '^https?://'
 
 out="$(PATH="$work/bin:$PATH" bash "$script" check --config "$work/live.toml" --org melodic-software 2>&1)"
 assert_exit 'live check via gh repo list --visibility public passes for org' 0 $?

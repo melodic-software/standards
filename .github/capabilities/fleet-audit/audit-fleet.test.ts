@@ -400,41 +400,88 @@ function writeStub(binDir: string, name: string, lines: readonly string[]): void
   });
 }
 
-test("audit-fleet.ts clone-target reports .github only when it holds zizmor inputs", (t) => {
-  const scriptPath = path.join(import.meta.dirname, "audit-fleet.ts");
-  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "audit-fleet-test-"));
-  t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
-  const binDir = path.join(temp, "bin");
-  const nonUtf8DirName = "$(printf 'z\\351')";
-  writeStub(binDir, "gh", [
-    'mkdir -p "$4/.github/$STUB_DIR"',
-    `mkdir "$4/.github/${nonUtf8DirName}"`,
-    ': >"$4/.github/$STUB_DIR/$STUB_FILE"',
-  ]);
+const CLONE_STUB = [
+  'mkdir -p "$4/.github/$STUB_DIR"',
+  `mkdir "$4/.github/$(printf 'z\\351')"`,
+  ': >"$4/.github/$STUB_DIR/$STUB_FILE"',
+];
 
-  const clonedPaths = (dir: string, file: string): string => {
-    const result = spawnSync(process.execPath, [scriptPath, "clone-target"], {
+function runSampleBatch(temp: string, env: NodeJS.ProcessEnv) {
+  const result = spawnSync(
+    process.execPath,
+    [path.join(import.meta.dirname, "audit-fleet.ts"), "run-batch"],
+    {
+      cwd: REPO_ROOT,
       encoding: "utf8",
       env: {
         ...process.env,
-        PATH: `${binDir}:${process.env.PATH ?? ""}`,
+        PATH: `${path.join(temp, "bin")}:${process.env.PATH ?? ""}`,
         RUNNER_TEMP: temp,
-        REPOSITORY: "sample",
+        BATCH_ID: "sample",
+        BATCH_REPOSITORIES: JSON.stringify([{ repository: "sample" }]),
         GITHUB_OUTPUT: "",
-        STUB_DIR: dir,
-        STUB_FILE: file,
+        GITHUB_STEP_SUMMARY: "",
+        ZIZMOR: path.join(temp, "bin", "zizmor"),
+        ...env,
       },
+    },
+  );
+  const report = JSON.parse(
+    fs.readFileSync(path.join(temp, "fleet-audit-reports", "batch-sample.json"), "utf8"),
+  ) as { results: { failedChecks: string[] }[] };
+  return { result, failedChecks: report.results.map((item) => item.failedChecks) };
+}
+
+test("audit-fleet.ts run-batch audits .github only when it holds zizmor inputs", (t) => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "audit-fleet-test-"));
+  t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
+  const binDir = path.join(temp, "bin");
+  const auditLog = path.join(temp, "audited.log");
+  writeStub(binDir, "gh", CLONE_STUB);
+  writeStub(binDir, "zizmor", [
+    'case "$*" in',
+    '  *"--persona regular "*) shift 6; printf "%s" "$*" >"$AUDIT_LOG" ;;',
+    "esac",
+    "echo '[]'",
+  ]);
+
+  const auditedPaths = (dir: string, file: string): string => {
+    fs.writeFileSync(auditLog, "");
+    const { result } = runSampleBatch(temp, {
+      AUDIT_LOG: auditLog,
+      STUB_DIR: dir,
+      STUB_FILE: file,
     });
     assert.equal(result.status, 0, result.stderr);
-    return /^paths=(.*)$/mu.exec(result.stdout)?.[1] ?? "no paths line";
+    return fs.readFileSync(auditLog, "utf8");
   };
 
   const githubDir = path.join(temp, "repos", "sample", ".github");
-  assert.equal(clonedPaths("workflows", "ci.yml"), githubDir);
-  assert.equal(clonedPaths("actions/setup", "action.yaml"), githubDir);
-  assert.equal(clonedPaths(".", "dependabot.yml"), githubDir);
-  assert.equal(clonedPaths("ISSUE_TEMPLATE", "bug.yml"), "");
-  assert.equal(clonedPaths("workflows", "README.md"), "");
+  assert.equal(auditedPaths("workflows", "ci.yml"), githubDir);
+  assert.equal(auditedPaths("actions/setup", "action.yaml"), githubDir);
+  assert.equal(auditedPaths(".", "dependabot.yml"), githubDir);
+  assert.equal(auditedPaths("ISSUE_TEMPLATE", "bug.yml"), "");
+  assert.equal(auditedPaths("workflows", "README.md"), "");
+});
+
+test("audit-fleet.ts run-batch logs why the pin sweep failed", (t) => {
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "audit-fleet-test-"));
+  t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
+  const binDir = path.join(temp, "bin");
+  writeStub(binDir, "gh", CLONE_STUB);
+  writeStub(binDir, "zizmor", [
+    'case "$*" in',
+    '  *--offline*) echo "cannot load config" >&2; exit 3 ;;',
+    "esac",
+    "echo '[]'",
+  ]);
+  const { result, failedChecks } = runSampleBatch(temp, {
+    STUB_DIR: "workflows",
+    STUB_FILE: "ci.yml",
+  });
+  assert.equal(result.status, 1);
+  assert.deepEqual(failedChecks, [["Check action pins"]]);
+  assert.match(result.stderr, /sweep: zizmor exited 3 on sample\ncannot load config/u);
 });
 
 test("audit-fleet.ts finalize reads nested batch reports and links job URLs", (t) => {

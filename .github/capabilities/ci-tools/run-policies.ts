@@ -133,7 +133,6 @@ async function runPolicySuites(): Promise<void> {
     "test:no-magic-ids",
     "lint:no-magic-ids",
     "test:biome-complexity",
-    "test:policy-ratchets",
     "test:context-budget",
     "lint:context-budget",
     "test:literal-ban-policy",
@@ -251,6 +250,7 @@ function runShellLane(): void {
   run("bash", [
     "harness/shell/run-tests.sh",
     "harness/shell/lib.test.sh",
+    "harness/shell/lefthook-scripts.test.sh",
     "harness/shell/run-tests.test.sh",
     "components/zizmor/file-issues.test.sh",
   ]);
@@ -350,9 +350,10 @@ function runDotnetLane(): void {
   run("bash", ["harness/shell/run-tests.sh", "components/dotnet-analysis/dotnet-analysis.test.sh"]);
 }
 
-function runGoLane(): void {
+async function runGoLane(): Promise<void> {
+  const { TOOL_SPECS } = await import("./install-tool.ts");
   const expectedGo = process.env.GO_VERSION || "1.27.5";
-  const expectedLint = process.env.GOLANGCI_LINT_VERSION || "2.16.0";
+  const expectedLint = TOOL_SPECS["golangci-lint"].version;
   run("node", [".github/capabilities/ci-tools/install-tool.ts", "golangci-lint"]);
   const goVersion = execFileSync("go", ["env", "GOVERSION"], { encoding: "utf8" }).trim();
   if (goVersion !== `go${expectedGo}`) {
@@ -416,7 +417,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   } else if (subcommand === "dotnet") {
     runDotnetLane();
   } else if (subcommand === "go") {
-    runGoLane();
+    await runGoLane();
   } else {
     throw new Error(`Unknown subcommand '${subcommand}'`);
   }

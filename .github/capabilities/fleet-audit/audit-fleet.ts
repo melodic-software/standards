@@ -445,14 +445,6 @@ function cloneRepository(repo: string, token: string): { dir: string; paths: str
   return { dir: dest, paths };
 }
 
-function cloneTarget(): void {
-  const repo = process.env.REPOSITORY || "";
-  const token = process.env.GH_TOKEN || "";
-  const { dir, paths } = cloneRepository(repo, token);
-  writeOutput("dir", dir);
-  writeOutput("paths", paths.join(" "));
-}
-
 function findZizmorOverlay(targetDir: string): string | null {
   for (const rel of ZIZMOR_OVERLAY_CANDIDATES) {
     const candidate = path.join(targetDir, rel);
@@ -562,13 +554,6 @@ function runPinSweepForDir(dir: string, zizmorBin: string): { rc: number; outcom
   if (rc === 0) return { rc, outcome: "pass" };
   process.stdout.write(`::error::pin sweep exited ${String(rc)} without reporting a finding\n`);
   return { rc, outcome: "error" };
-}
-
-function runPinSweep(): number {
-  const dir = process.env.DIR || "";
-  const { rc } = runPinSweepForDir(dir, process.env.ZIZMOR || "");
-  writeOutput("status", String(rc));
-  return rc;
 }
 
 function runBatch(): number {
@@ -739,9 +724,7 @@ function finalizeAudit(): void {
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const cmd = process.argv[2] ?? "";
   if (cmd === "collect") collectRepositories();
-  else if (cmd === "clone-target") cloneTarget();
   else if (cmd === "resolve-zizmor-config") resolveZizmorConfig();
-  else if (cmd === "pin-sweep") process.exitCode = runPinSweep();
   else if (cmd === "run-batch") process.exitCode = runBatch();
   else if (cmd === "finalize") finalizeAudit();
   else throw new Error(`Unknown audit-fleet subcommand '${cmd}'`);
