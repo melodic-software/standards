@@ -149,9 +149,30 @@ function readYamlEntries(text) {
   });
 }
 
+const NO_WARN_RE =
+  /<(?:NoWarn|MSBuildWarningsAsMessages)\b[^>]*>(?<text>[^<]*)<|\bNoWarn\s*=\s*"(?<attribute>[^"]*)"/giu;
+
+function readNoWarnEntries(text) {
+  const code = lexLines(text, "xml")
+    .map(({ uncommented }) => uncommented)
+    .join(NEWLINE);
+  return [...code.matchAll(NO_WARN_RE)].flatMap((match) => {
+    const list = match.groups.text ?? match.groups.attribute;
+    const listStart = match.index + match[0].lastIndexOf(list);
+    return [...list.matchAll(/\$\([^)]*\)|[^\s;,]+/gu)]
+      .filter(([value]) => !value.startsWith("$("))
+      .map(({ 0: value, index }) => ({
+        path: [],
+        value,
+        line: code.slice(0, listStart + index).split(NEWLINE).length,
+      }));
+  });
+}
+
 const READERS = {
   js: (text) => readFlowEntries(text, SYNTAXES.js),
   toml: readTomlEntries,
+  xml: readNoWarnEntries,
   yaml: readYamlEntries,
   list: (text) =>
     text.split(/\r?\n/u).flatMap((rawLine, index) => {
@@ -257,7 +278,31 @@ function selectGitleaks({ value }) {
   ];
 }
 
+function selectShellcheck({ value }) {
+  const [, rules = ""] = /^disable\s*=\s*([^#]*)/u.exec(value) ?? [];
+  return rules
+    .split(/[\s,"']+/u)
+    .filter(Boolean)
+    .map((rule) => ({ tool: "shellcheckrc", rule }));
+}
+
+const ANALYZER_OFF_RE =
+  /^dotnet_(?:diagnostic\.(?<rule>[^.\s]+)|analyzer_diagnostic(?:\.(?<category>category-[^.\s]+))?)\.severity\s*=\s*(?:none|silent)\b/iu;
+
+function selectAnalyzerConfig({ value }) {
+  const { groups } = ANALYZER_OFF_RE.exec(value) ?? {};
+  if (!groups) return [];
+  return [{ tool: "analyzer config", rule: groups.rule ?? groups.category ?? EVERY_RULE }];
+}
+
 const CONFIGS = [
+  { name: /^\.editorconfig$|\.globalconfig$/u, syntax: "list", select: selectAnalyzerConfig },
+  {
+    name: /\.(?:csproj|fsproj|vbproj|props|targets)$/u,
+    syntax: "xml",
+    select: ({ value }) => [{ tool: "NoWarn", rule: value }],
+  },
+  { name: /^\.?shellcheckrc$/u, syntax: "list", select: selectShellcheck },
   { name: /^zizmor\.ya?ml$/u, syntax: "yaml", select: selectZizmor },
   { name: /^\.gitleaksignore$/u, syntax: "list", select: selectGitleaks },
   { name: /^\.?ruff\.toml$/u, syntax: "toml", select: selectRuff },

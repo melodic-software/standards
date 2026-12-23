@@ -24,8 +24,7 @@ block), comment_lint_allow (extended regular expressions a comment may match),
 comment_lint_exclude (path globs of files the lint skips, each skip named on stderr:
 * and ? stay within one path segment, ** spans segments), comment_lint_keep_opening
 (path globs, same syntax, of files whose opening comment block passes: the contiguous
-comment lines after an optional shebang and any blank or set - lines) and
-comment_adr_dir (the decision-record folder, default docs/adr).
+comment lines after an optional shebang and any blank or set - lines).
 doc_scope (all, the default, public or none) and doc_max_lines (default: no limit) say
 which doc comments pass and with how many lines of text at most. What each language keeps:
 https://github.com/melodic-software/standards/blob/main/components/comment-policy/README.md#doc-comments
@@ -58,8 +57,7 @@ read as a first line. A template comment over more than one line is judged whate
 template renders to. Findings print as
 <path>:<line>: <message> on stderr, then one line naming what is not a fix; block exits 1,
 report exits 0. A tool failure exits 2 under both: a file the comment reader fails on is named
-on stderr while the other files are still judged. An ADR pointer's record is looked up in comment_adr_dir where
-the file's text is read: the index, the work tree with --worktree, or the pushed tips.
+on stderr while the other files are still judged.
 A missing python3, or a python3 that cannot import pygments, follows
 checks.skipmissing (tool names python3 and pygments).
 EOF
@@ -203,9 +201,6 @@ while IFS= read -r -d '' f; do
 done < <(checks_files)
 [[ -s "$CHECKS_TMP/paths" ]] || exit 0
 
-records="$CHECKS_TMP/records"
-adr_dir="$(setting comment_adr_dir)"
-[[ -n "$adr_dir" && "$adr_dir" != unset ]] || adr_dir=docs/adr
 repository_files() {
   local l
   if [[ "$CHECKS_MODE" == pre-push ]]; then
@@ -218,22 +213,6 @@ repository_files() {
     git ls-files -z -- "$@"
   fi
 }
-record_files=()
-record_dirs=()
-made=""
-while IFS= read -r -d '' f; do
-  [[ "$CHECKS_MODE" != worktree || -f "$f" ]] || continue
-  record_files+=("$records/$f")
-  dir="$records/${f%/*}"
-  [[ "$dir" == "$made" ]] || record_dirs+=("$dir")
-  made="$dir"
-done < <(repository_files ":(literal)$adr_dir")
-if ((${#record_dirs[@]})); then
-  mkdir -p "${record_dirs[@]}"
-  for f in "${record_files[@]}"; do
-    [[ ! -d "${f%/*}" ]] || : >"$f"
-  done
-fi
 
 budget=()
 max_lines="$(setting class_c_max_lines)"
@@ -312,7 +291,7 @@ checks_diff -U0 --text --diff-filter=ACMR --src-prefix=a/ --dst-prefix=b/ --inte
 }
 orphans=()
 [[ -n "$(checks_merge_heads)" ]] || orphans=(--orphans)
-python3 "$judge" ${orphans[@]+"${orphans[@]}"} --posture "$posture" --root "$texts" --records "$records" --adr-dir "$adr_dir" ${budget[@]+"${budget[@]}"} ${docs[@]+"${docs[@]}"} --ranges "$CHECKS_TMP/ranges" --diff "$CHECKS_TMP/diff" --allow "$CHECKS_TMP/comment_lint_allow" --keep-opening "$CHECKS_TMP/keep-opening" \
+python3 "$judge" ${orphans[@]+"${orphans[@]}"} --posture "$posture" --root "$texts" ${budget[@]+"${budget[@]}"} ${docs[@]+"${docs[@]}"} --ranges "$CHECKS_TMP/ranges" --diff "$CHECKS_TMP/diff" --allow "$CHECKS_TMP/comment_lint_allow" --keep-opening "$CHECKS_TMP/keep-opening" \
   <"$CHECKS_TMP/paths" >"$CHECKS_TMP/findings" 2>"$CHECKS_TMP/judge.err"
 rc=$?
 ((rc != 3)) || checks_missing_tool pygments "python3 -m pip install pygments"

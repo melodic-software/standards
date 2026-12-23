@@ -70,6 +70,7 @@ const LANGUAGES = {
   hcl: { quotes: [DOUBLE], comments: [HASH, SLASH], block: C_BLOCK_COMMENT },
   dockerfile: { quotes: [DOUBLE, SINGLE], comments: [SPACED_HASH], quotesStartScalars: true },
   list: { quotes: [], comments: [SPACED_HASH] },
+  xml: { quotes: [], comments: [], block: ["<!--", "-->"] },
 };
 
 const SCALAR_STARTERS = new Set(["", ":", "-", "[", "{", ","]);

@@ -8,6 +8,7 @@ import { SUPPRESSION_CATEGORIES, scanInlineSuppressions } from "./lib/suppressio
 
 const ALLOW = ["gitleaks", "allow"].join(":");
 const LINK = "https://example.com/issues/1";
+const CONFIG_REASON = `outside-limit: another tool owns it: ${LINK}`;
 const summarize = ({ line, tool, rule, scope, isExplained }) =>
   `${String(line)} ${tool} ${rule || "-"}${scope ? ` in ${scope}` : ""}${isExplained ? " explained" : ""}`;
 const inline = (file, ...lines) =>
@@ -430,6 +431,68 @@ test("Ruff config counts per-file, whole-config and path entries", () => {
     ),
     ["4 ruff per-file-ignores S101", "4 ruff per-file-ignores S102"],
   );
+});
+
+test(".shellcheckrc counts each check that it switches off", () => {
+  assert.deepEqual(
+    config(
+      ".shellcheckrc",
+      "enable=deprecate-which",
+      `# ${CONFIG_REASON}`,
+      "disable=SC2016",
+      "disable=SC2034,SC1090 # words",
+      "disable=all",
+    ),
+    [
+      "3 shellcheckrc SC2016 explained",
+      "4 shellcheckrc SC2034",
+      "4 shellcheckrc SC1090",
+      "5 shellcheckrc -",
+    ],
+  );
+});
+
+test("a .NET analyzer config counts each rule, category or whole set that it hides", () => {
+  const off = [
+    `# ${CONFIG_REASON}`,
+    "dotnet_diagnostic.CA2007.severity = none",
+    "dotnet_diagnostic.CA1822.severity = silent",
+    "dotnet_diagnostic.CA1000.severity = suggestion",
+    "dotnet_analyzer_diagnostic.category-Style.severity = none",
+    "dotnet_analyzer_diagnostic.severity = none",
+  ];
+  const expected = [
+    "2 analyzer config CA2007 explained",
+    "3 analyzer config CA1822",
+    "5 analyzer config category-Style",
+    "6 analyzer config -",
+  ];
+  for (const file of [".editorconfig", ".globalconfig", "eng/dotnet.tests.globalconfig"]) {
+    assert.deepEqual(config(file, ...off), expected);
+  }
+});
+
+test("a project file counts each warning in NoWarn", () => {
+  assert.deepEqual(
+    config(
+      "src/App.csproj",
+      "<PropertyGroup>",
+      "  <!-- <NoWarn>CS0001</NoWarn> -->",
+      `  <!-- ${CONFIG_REASON} -->`,
+      "  <NoWarn>$(NoWarn);CS1591</NoWarn>",
+      "  <TreatWarningsAsErrors>true</TreatWarningsAsErrors>",
+      "  <NoWarn Condition=\"'$(CI)' == 'true'\">",
+      "    CA1707;",
+      "    CA1822",
+      "  </NoWarn>",
+      "</PropertyGroup>",
+      '<PackageReference Include="A" NoWarn="NU1701" />',
+    ),
+    ["4 NoWarn CS1591 explained", "7 NoWarn CA1707", "8 NoWarn CA1822", "11 NoWarn NU1701"],
+  );
+  for (const file of ["Directory.Build.props", "Directory.Build.targets"]) {
+    assert.deepEqual(config(file, "<NoWarn>$(NoWarn);CS1591</NoWarn>"), ["1 NoWarn CS1591"]);
+  }
 });
 
 test("Biome config counts rules that are off and paths that are left out", () => {
