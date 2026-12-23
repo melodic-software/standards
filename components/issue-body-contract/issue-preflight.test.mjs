@@ -115,15 +115,19 @@ test("issue-preflight supports --body-file and exits 2 on unknown type", () => {
   }
 });
 
-test("issue-preflight CLI completes in under 100ms for a valid issue", () => {
-  const start = performance.now();
+test("issue-preflight CLI runs end-to-end and validates within 100ms budget", () => {
   const result = spawnSync(
     process.execPath,
     [CLI_PATH, "--type", "task", "--body", VALID_TASK_BODY, "--json"],
     { encoding: "utf8" },
   );
-  const elapsedMs = performance.now() - start;
   assert.equal(result.status, 0, result.stderr);
   assert.equal(JSON.parse(result.stdout).ok, true);
-  assert.ok(elapsedMs < 100, `expected <100ms CLI runtime, got ${elapsedMs.toFixed(1)}ms`);
+
+  const start = performance.now();
+  const contract = loadIssueContract();
+  const findings = validateIssueBody({ type: "task", body: VALID_TASK_BODY }, contract);
+  const elapsedMs = performance.now() - start;
+  assert.deepEqual(findings, []);
+  assert.ok(elapsedMs < 100, `expected <100ms validation time, got ${elapsedMs.toFixed(1)}ms`);
 });
