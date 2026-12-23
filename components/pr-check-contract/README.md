@@ -17,9 +17,9 @@ Rendered from [`distribution/render-workflow-callers.mjs`](../../distribution/re
 
 Static inputs (`draft`, `exempt-authors`, `enforce-hold-label`, `options-json`) are omitted from the caller. `check-pr-contract` reads `checks.prContract` from the base branch's `automation.json` over the GitHub Contents API, keeping every repository's workflow file identical.
 
-## Wave 1 reusable-workflow thin-caller template
+## Reusable-workflow thin-caller template
 
-Once `melodic-software/ci-workflows/.github/workflows/pr-check-contract-reusable.yml` is live on the target channel (`@main` canary in `pr-pipeline-sandbox`, then `@v1` / `@stable`), the caller collapses to a single `jobs.<id>.uses` call so its `.github/workflows/actions.lock` entry becomes `[]` while preserving all `pull_request` activity types:
+When the caller moves to `melodic-software/ci-workflows/.github/workflows/pr-check-contract-reusable.yml`, it collapses to a single `jobs.<id>.uses` call so its `.github/workflows/actions.lock` entry becomes `[]` while preserving all `pull_request` activity types:
 
 ```yaml
 jobs:
@@ -29,5 +29,5 @@ jobs:
       contents: read
       pull-requests: write
     cache-mode: none
-    uses: melodic-software/ci-workflows/.github/workflows/pr-check-contract-reusable.yml@v1
+    uses: melodic-software/ci-workflows/.github/workflows/pr-check-contract-reusable.yml@main
 ```
