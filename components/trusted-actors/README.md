@@ -3,9 +3,9 @@
 `trusted-actors.json` is the one list of GitHub accounts that may start an
 automation run and whose text an automation lane may read. We trust organization
 members and our own apps and bots. An outside third party is on the list only
-when the owner approved it. Every organization member is on the list, because a
-workflow token cannot look up membership. Lanes match on `id`, never on `login`:
-a login can be renamed or re-registered, a user id cannot.
+when the owner approved it. Add every organization member on the day they join,
+because a workflow token cannot look up private membership. Lanes match on `id`,
+never on `login`: a login can be renamed or re-registered, a user id cannot.
 `trusted-actors.schema.json` is the structural contract.
 
 Lanes read the list from this repository's `main` (a standards checkout, or the
