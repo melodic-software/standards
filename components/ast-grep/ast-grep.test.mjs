@@ -157,3 +157,94 @@ test("the form each message gives for a value that may not be a boolean clears t
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+const NEGATED_CONDITION_LANGUAGES = {
+  cs: { rules: ["positive-condition-first-csharp"], language: "CSharp" },
+  go: {
+    rules: ["positive-condition-first-go", "positive-condition-first-go-error-check"],
+    language: "Go",
+  },
+  py: { rules: ["positive-condition-first-python"], language: "Python" },
+  sh: { rules: ["positive-condition-first-shell"], language: "Bash" },
+};
+const byText = (left, right) => left.localeCompare(right);
+const GO_ERROR_CHECK_RULE = "positive-condition-first-go-error-check";
+
+async function scanFixture(kind, extension, args = []) {
+  const dir = await mkdtemp(path.join(tmpdir(), "ast-grep-negated-"));
+  try {
+    const source = await readFile(
+      path.join(HERE, "fixtures", kind, `negated-conditions.${extension}.txt`),
+      "utf8",
+    );
+    const file = path.join(dir, `sample.${extension}`);
+    await writeFile(file, source);
+    const run = spawnSync(
+      resolveAstGrepBin(),
+      ["scan", "--config", path.join(HERE, "sgconfig.yaml"), "--json=compact", ...args, file],
+      { encoding: "utf8" },
+    );
+    const found = JSON.parse(run.stdout)
+      .map((item) => `${item.range.start.line + 1} ${item.ruleId}`)
+      .sort(byText);
+    return { source, found, status: run.status };
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+function markedLines(source, marker, rule) {
+  return source
+    .split("\n")
+    .flatMap((line, index) => (line.endsWith(` ${marker}`) ? [`${index + 1} ${rule}`] : []));
+}
+
+for (const [extension, { rules, language }] of Object.entries(NEGATED_CONDITION_LANGUAGES)) {
+  test(`positive-condition-first reports each marked ${language} line and no good example`, async () => {
+    const bad = await scanFixture("bad", extension);
+    const expected = [
+      ...markedLines(bad.source, "finding", rules[0]),
+      ...(rules[1] ? markedLines(bad.source, "error-check", rules[1]) : []),
+    ].sort(byText);
+    assert.ok(expected.length >= rules.length * 3);
+    assert.deepEqual(bad.found, expected);
+    assert.equal(bad.status, 1);
+
+    const good = await scanFixture("good", extension);
+    assert.deepEqual(good.found, []);
+    assert.equal(good.status, 0);
+  });
+}
+
+test("turning off the Go error-check rule allows the error case first and nothing else", async () => {
+  const { source, found } = await scanFixture("bad", "go", [`--off=${GO_ERROR_CHECK_RULE}`]);
+  assert.deepEqual(
+    found,
+    markedLines(source, "finding", "positive-condition-first-go").sort(byText),
+  );
+
+  const raw = await readFile(path.join(HERE, "rules", "positive-condition-first-go.yaml"), "utf8");
+  const rule = parseAllDocuments(raw)
+    .map((doc) => doc.toJSON())
+    .find((doc) => doc.id === GO_ERROR_CHECK_RULE);
+  assert.equal(rule.severity, "error");
+});
+
+test("the positive-condition-first rules report nothing in TypeScript or JavaScript", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "ast-grep-no-effect-"));
+  try {
+    const source =
+      "export const label = (ready) => {\n  if (!ready) {\n    return 1;\n  } else {\n    return 2;\n  }\n};\n";
+    const files = ["ts", "tsx", "js"].map((extension) => path.join(dir, `sample.${extension}`));
+    await Promise.all(files.map((file) => writeFile(file, source)));
+    const run = spawnSync(
+      resolveAstGrepBin(),
+      ["scan", "--config", path.join(HERE, "sgconfig.yaml"), "--json=compact", ...files],
+      { encoding: "utf8" },
+    );
+    assert.deepEqual(JSON.parse(run.stdout), []);
+    assert.equal(run.status, 0);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
