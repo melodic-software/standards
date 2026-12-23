@@ -501,12 +501,21 @@ targets:
       - node-runtime
       - pr-check-contract-fleet-caller
       - pr-review-fleet-version-bump-caller
+      - red-main-recovery-fleet-caller
       - repository-text
+      - silent-revert-canary-fleet-caller
+      - telemetry-schedule-fleet-caller
     dest-overrides:
       pr-check-contract-fleet-caller:
         components/pr-check-contract/pr-check-contract-fleet.yml: .github/workflows/pr-check-contract.yml
       pr-review-fleet-version-bump-caller:
         components/pr-review/on-pull-request-review-fleet-version-bump.yml: .github/workflows/on-pull-request-review.yml
+      red-main-recovery-fleet-caller:
+        components/red-main-recovery/on-red-main-recovery-fleet.yml: .github/workflows/on-red-main-recovery.yml
+      silent-revert-canary-fleet-caller:
+        components/silent-revert-canary/post-merge-detect-silent-revert-fleet.yml: .github/workflows/post-merge-detect-silent-revert.yml
+      telemetry-schedule-fleet-caller:
+        components/telemetry-schedule/on-telemetry-schedule-fleet.yml: .github/workflows/on-telemetry-schedule.yml
   melodic-software/knowledge-corpus:
     managed:
       - biome
