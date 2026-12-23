@@ -362,10 +362,12 @@ targets:
   melodic-software/pr-pipeline-sandbox:
     managed:
       - codeql-scan
+      - editorconfig
       - pr-check-contract-caller
       - pr-review-caller
       - pr-unblock-caller
       - red-main-recovery-caller
+      - repository-text
       - telemetry-schedule-caller
   melodic-software/provisioning:
     managed:

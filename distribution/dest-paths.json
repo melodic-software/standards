@@ -201,6 +201,8 @@
       ".node-version"
     ],
     "melodic-software/pr-pipeline-sandbox": [
+      ".editorconfig",
+      ".gitattributes",
       ".github/workflows/maintenance-scan-codeql.yml",
       ".github/workflows/on-pull-request-review.yml",
       ".github/workflows/on-pull-request-unblock.yml",
