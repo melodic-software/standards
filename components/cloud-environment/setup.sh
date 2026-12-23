@@ -122,7 +122,7 @@ else
 fi
 
 DOTNET_FALLBACK_VERSIONS='11.0.100'
-NODE_FALLBACK_VERSION='24.21.0'
+NODE_FALLBACK_VERSION='24.24.0'
 dotnet_versions="$DOTNET_FALLBACK_VERSIONS"
 if [[ -n "$REPO_ROOT" && -f "$REPO_ROOT/global.json" ]]; then
   if ! command -v jq >/dev/null 2>&1; then
@@ -247,7 +247,7 @@ track_c_log="$(scratch_file env-track-c)"
   fi
 ) &
 
-# The VM image ships Node 20/21/22 only, so this is always an install:
+# The VM image picks its own Node 22 and 24 patch releases, so the pin is always installed:
 # https://code.claude.com/docs/en/cloud-environments#installed-tools
 (
   LOG="$track_c_log"

@@ -256,6 +256,14 @@ bad="${manifest/'        policy.txt: dot_policy'/'        policy.txt: "bad\npath
 invalid_case 'dest-overrides control character in destination' "$bad" \
   "target 'alpha/one' dest-overrides component 'base' paths may not contain control characters"
 
+bad="${manifest/'        policy.txt: dot_policy'/'        policy.txt: 7'}"
+invalid_case 'dest-overrides non-string destination' "$bad" \
+  "target 'alpha/one' dest-overrides component 'base' sources and destinations must be strings"
+
+bad="${manifest/'        policy.txt: dot_policy'/'        "": dot_policy'}"
+invalid_case 'dest-overrides empty source' "$bad" \
+  "target 'alpha/one' dest-overrides component 'base' has unsafe source path ''"
+
 locally_owned_manifest() {
   local override_dest="$1"
   cat <<YAML

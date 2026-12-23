@@ -5,6 +5,7 @@ import { appendFileSync, readFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 
 import { parse as parseYaml } from "yaml";
 
@@ -30,19 +31,6 @@ export const FULL_SWEEP_PATHS = new Set([
   "distribution/sync-manifest.sh",
   "distribution/validate-sync-manifest.mjs",
 ]);
-
-function canonicalJson(value) {
-  if (value === null || typeof value !== "object") {
-    return JSON.stringify(value);
-  }
-  if (Array.isArray(value)) {
-    return `[${value.map((item) => canonicalJson(item)).join(",")}]`;
-  }
-  const entries = Object.keys(value)
-    .sort((left, right) => left.localeCompare(right))
-    .map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`);
-  return `{${entries.join(",")}}`;
-}
 
 function selectTargets(targets, reason) {
   return { run: targets.length > 0, targets: targets.join(","), reason };
@@ -98,18 +86,16 @@ export function computeImpactedTargets({
     ]);
     for (const component of allComponentNames) {
       if (
-        canonicalJson(beforeManifest.components[component] ?? null) !==
-        canonicalJson(afterManifest.components[component] ?? null)
+        !isDeepStrictEqual(
+          beforeManifest.components[component] ?? null,
+          afterManifest.components[component] ?? null,
+        )
       ) {
         impactedComponents.add(component);
       }
     }
     for (const [target, afterTarget] of Object.entries(afterManifest.targets)) {
-      const beforeTarget = beforeManifest.targets[target];
-      if (
-        beforeTarget === undefined ||
-        canonicalJson(beforeTarget) !== canonicalJson(afterTarget)
-      ) {
+      if (!isDeepStrictEqual(beforeManifest.targets[target], afterTarget)) {
         impactedTargets.add(target);
       }
     }
@@ -197,7 +183,7 @@ function readFailingSyncPullRequests(targets) {
 }
 
 function readGitChangedFiles(cwd, beforeSha, afterSha) {
-  if (!beforeSha || ZERO_SHA.test(beforeSha) || !HEX_SHA.test(beforeSha)) {
+  if (ZERO_SHA.test(beforeSha) || !HEX_SHA.test(beforeSha)) {
     return null;
   }
   try {
@@ -216,7 +202,6 @@ function readGitChangedFiles(cwd, beforeSha, afterSha) {
 }
 
 function readGitManifest(cwd, ref, manifestPath) {
-  if (!ref || ZERO_SHA.test(ref)) return null;
   try {
     const raw = execFileSync("git", ["show", `${ref}:${manifestPath}`], {
       cwd,

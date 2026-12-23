@@ -5,8 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
 
-const NUL = String.fromCharCode(0);
-const CONTROL_RE = new RegExp(`[${NUL}-${String.fromCharCode(31)}${String.fromCharCode(127)}]`);
+import { CONTROL_RE } from "./sync-manifest-git.mjs";
 
 const rootProbe = spawnSync("git", ["rev-parse", "--show-toplevel"], {
   encoding: "utf8",

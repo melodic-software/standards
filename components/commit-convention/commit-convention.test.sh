@@ -33,12 +33,14 @@ $1" "$yaml_package" "${@:2}"
 sorted_csv() { tr ',' '\n' | sed '/^$/d' | LC_ALL=C sort | paste -sd, -; }
 
 parsed="$(node_eval 'const d = yaml.parse(fs.readFileSync(process.argv[2], "utf8"));
-process.stdout.write(JSON.stringify([d.dialect, d.subject_pattern, d.pr_title_pattern]));' "$source_file")"
+for (const value of [d.dialect, d.subject_pattern, d.pr_title_pattern]) console.log(value ?? "");' "$source_file")"
 rc=$?
 assert_exit 'the convention file parses as YAML' 0 "$rc"
-dialect="$(node -e 'process.stdout.write(JSON.parse(process.argv[1])[0] ?? "")' "$parsed")"
-pattern="$(node -e 'process.stdout.write(JSON.parse(process.argv[1])[1] ?? "")' "$parsed")"
-pr_title="$(node -e 'process.stdout.write(JSON.parse(process.argv[1])[2] ?? "")' "$parsed")"
+{
+  IFS= read -r dialect
+  IFS= read -r pattern
+  IFS= read -r pr_title
+} <<<"$parsed"
 assert_eq 'dialect is posix-ere' 'posix-ere' "$dialect"
 assert_eq 'pr_title_pattern defers to subject_pattern' 'Same as `subject_pattern`.' "$pr_title"
 if [[ "$pattern" == *"'"* ]]; then
@@ -60,10 +62,14 @@ if [[ -n "$file_types" ]]; then
 else
   fail 'the type alternation is extractable from subject_pattern' "pattern: $pattern"
 fi
-policy_types="$(node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).title.allowedTypes.join(","))' "$policy" | sorted_csv)"
+{
+  IFS= read -r policy_types
+  IFS= read -r require_scope
+} < <(node -e 'const { title } = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+console.log(title.allowedTypes.join(","));
+console.log(String(title.requireScope));' "$policy")
+policy_types="$(sorted_csv <<<"$policy_types")"
 assert_eq 'types equal pr-convention-policy title.allowedTypes' "$policy_types" "$file_types"
-
-require_scope="$(node -e 'process.stdout.write(String(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).title.requireScope))' "$policy")"
 assert_eq 'pr-convention-policy keeps the scope optional, as the pattern does' 'false' "$require_scope"
 
 repo="$TEST_TMPDIR/consumer"

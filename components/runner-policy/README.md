@@ -5,7 +5,7 @@ Checks what a workflow passes to a reusable workflow: inputs, secrets, permissio
 Which machine a job may name is a separate rule with a separate owner: `check-runner-roles` in `ci-workflows`, which runs in every repository's Core Checks. See [Runner selection](../../standards/engineering/github-actions-workflows.md#runner-selection).
 
 - [`policy.json`](policy.json) / [`policy.schema.json`](policy.schema.json): the reviewed contract of each reusable workflow.
-- [`policy-input.mjs`](policy-input.mjs): shared strict JSON/Ajv helpers (also imported by `concurrency-policy`, `dependabot-policy`, and `pr-convention-policy`).
+- [`policy-input.mjs`](policy-input.mjs): shared strict JSON/Ajv helpers (also imported by `concurrency-policy`, `dependabot-policy`, and the fleet audit in `.github/capabilities/fleet-audit`).
 - [`THREAT-MODEL.md`](THREAT-MODEL.md): trust boundaries, fail-closed guarantees, and security review triggers.
 - [`repository-policy.schema.json`](repository-policy.schema.json): unused here. Another repository still downloads it; delete it once that stops.
 

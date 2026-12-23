@@ -1,21 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-index="$(dirname -- "${BASH_SOURCE[0]}")/dest-paths.json"
-selected="${INPUT_REPOSITORIES:-}"
-if [[ -z $selected ]]; then
-  selected="$(jq -er '
-    [.targets | to_entries[]
-      | select(.value | index(".github/workflows/pr-automerge-dependabot.yml"))
-      | .key]
-    | select(length > 0) | join(",")
-  ' "$index")"
-fi
-
+selected="${INPUT_REPOSITORIES:-${MERGE_REPOSITORIES-}}"
 merge=""
 report=""
 for repository in ${selected//,/ }; do
-  if [[ ${REPORT_ONLY:?} == false && " ${MERGE_REPOSITORIES:-} " == *" $repository "* ]]; then
+  if [[ ${REPORT_ONLY:?} == false && " ${MERGE_REPOSITORIES-} " == *" $repository "* ]]; then
     merge+="${merge:+,}$repository"
   else
     report+="${report:+,}$repository"

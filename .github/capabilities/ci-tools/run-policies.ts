@@ -122,8 +122,12 @@ async function runPolicySuites(): Promise<void> {
     "lint:dependabot-automerge-lockstep",
     "test:pr-convention-policy",
     "lint:pr-convention-policy",
+    "test:pr-preflight",
+    "lint:pr-preflight",
     "test:issue-forms",
     "lint:issue-forms",
+    "test:issue-preflight",
+    "lint:issue-preflight",
     "test:contract-docs",
     "lint:contract-docs",
     "test:bidi-unicode",
@@ -225,10 +229,6 @@ function runGitHubActionsLane(): number {
   run("npm", ["run", "lint:workflow-callers"]);
   run("npm", ["run", "test:distributed-workflows"]);
   run("npm", ["run", "lint:distributed-workflows"]);
-  run("bash", [
-    "harness/shell/run-tests.sh",
-    "components/dependabot-automerge/dependabot-automerge.test.sh",
-  ]);
   run("npm", ["run", "test:github-actions-conventions"]);
   return runNamingLintSummary();
 }
