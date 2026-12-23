@@ -1,0 +1,434 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { evaluateCantFailTests } from "./lib/cant-fail-scanners.mjs";
+
+function findingsFor(body) {
+  const content = [
+    'import assert from "node:assert/strict";',
+    'test("sample", async () => {',
+    ...body.map((line) => `  ${line}`),
+    "});",
+    "",
+  ].join("\n");
+  return evaluateCantFailTests([{ path: "src/sample.test.mjs", content }], "error").map(
+    ({ kind, line }) => ({ kind, line }),
+  );
+}
+
+const ASSERT_TOTAL = "assert.equal(total, 42);";
+const CONDITIONAL_TEST = [{ kind: "conditional-assertion", line: 2 }];
+
+const ALWAYS_ASSERTS = {
+  "after a braceless for await with a braceless if": [
+    "for await (const row of rows())",
+    "  if (row.id === 1) kept.push(...(row.items ?? []));",
+    ASSERT_TOTAL,
+  ],
+  "after a braceless if on one line": ["if (ready) start();", ASSERT_TOTAL],
+  "after a braceless if whose statement is on the next line": [
+    "if (ready)",
+    "  start();",
+    ASSERT_TOTAL,
+  ],
+  "after a braceless if whose statement spans lines": [
+    "if (ready)",
+    "  start(",
+    "    { port: 1 },",
+    "    () => {",
+    "      return 1;",
+    "    },",
+    "  );",
+    ASSERT_TOTAL,
+  ],
+  "after a braceless if and else": [
+    "if (ready) start();",
+    "else if (waiting) wait();",
+    "else stop();",
+    ASSERT_TOTAL,
+  ],
+  "after a braceless if around a loop block": [
+    "if (ready)",
+    "  for (const row of rows) {",
+    "    if (row.done) break;",
+    "    start(row);",
+    "  }",
+    ASSERT_TOTAL,
+  ],
+  "after a braceless if around a for await block": [
+    "if (ready)",
+    "  for await (const row of rows()) {",
+    "    if (row.done) break;",
+    "  }",
+    ASSERT_TOTAL,
+  ],
+  "after a braceless if with an escaped backtick in a template": [
+    "if (ready) log(`\\`(`);",
+    ASSERT_TOTAL,
+  ],
+  "after a braceless if with comments before its statement": [
+    "if (ready)",
+    "  // still open (",
+    "  /* and } not closed */",
+    "  start();",
+    ASSERT_TOTAL,
+  ],
+  "after a braceless if and a bare block": [
+    "if (ready) start();",
+    "{ if (waiting) wait(); }",
+    ASSERT_TOTAL,
+  ],
+  "after a block below a condition that spans lines with a typed function": [
+    "if (",
+    "  ready",
+    ") {",
+    "  function count(text: string): number {",
+    "    return text.length;",
+    "  }",
+    "}",
+    ASSERT_TOTAL,
+  ],
+  "after a braceless if that throws": ["if (!ready) throw error;", ASSERT_TOTAL],
+  "after an if whose condition spans lines": [
+    "if (",
+    "  ready &&",
+    "  /[)]/u.test(name)",
+    ") {",
+    "  start();",
+    "} else {",
+    "  stop();",
+    "}",
+    ASSERT_TOTAL,
+  ],
+  "after a loop whose braceless if tests a regex with a quote": [
+    "for (const row of rows) {",
+    '  if (/"/u.test(row)) continue;',
+    "  kept.push(row);",
+    "}",
+    ASSERT_TOTAL,
+  ],
+  "after a loop whose braceless if tests a regex with both quotes": [
+    "for (const row of rows) {",
+    "  if (/[\"']/u.test(row)) kept.push(row);",
+    "}",
+    ASSERT_TOTAL,
+  ],
+  "after a loop whose braceless if tests a regex with slashes": [
+    "for (const row of rows) {",
+    "  if (/https?:\\/\\//u.test(row)) continue;",
+    "  kept.push(row);",
+    "}",
+    ASSERT_TOTAL,
+  ],
+  "after a braceless if whose statement starts with a regex": [
+    "if (ready) /[(]/u.exec(name);",
+    ASSERT_TOTAL,
+  ],
+  "after a braceless if around an arrow function that tests a regex": [
+    "if (ready)",
+    "  kept.push(...rows.filter((row) => /[(]/u.test(row)));",
+    ASSERT_TOTAL,
+  ],
+  "after a braceless if around a template that spans lines": [
+    "if (ready) log(`first (",
+    `  \${rows.map((row) => \`\${row.id})\`)}`,
+    "  last {`);",
+    ASSERT_TOTAL,
+  ],
+  "after a braceless if around a loop without braces": [
+    "if (ready)",
+    "  for (const row of rows) if (row.done) break;",
+    ASSERT_TOTAL,
+  ],
+  "after a braceless if around a do loop": [
+    "if (ready)",
+    "  do {",
+    "    if (stop()) break;",
+    "  } while (waiting);",
+    ASSERT_TOTAL,
+  ],
+  "after a while loop that follows a braceless if around a do loop": [
+    "if (ready) do start(); while (waiting);",
+    "while (assert.equal(total, 42)) stop();",
+  ],
+  "after a while loop that follows a do loop below a condition that spans lines": [
+    "if (",
+    "  ready",
+    ") {",
+    "  do start(); while (waiting);",
+    "}",
+    "while (assert.equal(total, 42)) stop();",
+  ],
+  "after a braceless if around a switch with breaks": [
+    "if (ready)",
+    "  switch (kind) {",
+    "    case 1: {",
+    "      break;",
+    "    }",
+    "    default:",
+    "      start();",
+    "  }",
+    ASSERT_TOTAL,
+  ],
+  "after a braceless if around functions that return": [
+    "if (ready)",
+    "  handlers = {",
+    "    open() { return 1; },",
+    "    close: function () { return 2; },",
+    "    stop: () => { return process.exit(1); },",
+    "  };",
+    ASSERT_TOTAL,
+  ],
+  "after a braceless if that reads properties named like jumps": [
+    "if (ready) start(rows.return, rows.break, rows.exit, process.env.PORT);",
+    ASSERT_TOTAL,
+  ],
+  "after a braceless if around a try with a finally": [
+    "if (ready)",
+    "  try {",
+    "    start();",
+    "  } finally {",
+    "    stop();",
+    "  }",
+    ASSERT_TOTAL,
+  ],
+  "after a callback that returns early": [
+    "const kept = rows.filter((row) => {",
+    "  if (row.done) return false;",
+    "  return row.id > 1;",
+    "});",
+    ASSERT_TOTAL,
+  ],
+};
+
+const MAY_SKIP_ASSERTIONS = {
+  "inside a braceless if": ["if (ready) assert.equal(total, 42);"],
+  "inside a braceless if on the next line": ["if (ready)", `  ${ASSERT_TOTAL}`],
+  "inside a braceless if below a comment": ["if (ready)", "  // counted", `  ${ASSERT_TOTAL}`],
+  "inside a braceless if below a block comment on the same line": [
+    "if (ready) /* once; */",
+    `  ${ASSERT_TOTAL}`,
+  ],
+  "inside a braceless if below a block comment that spans lines": [
+    "if (ready)",
+    "  /*",
+    "   * Linux only; other hosts differ }",
+    "   */",
+    `  ${ASSERT_TOTAL}`,
+  ],
+  "inside a braceless if after a template that spans lines": [
+    "if (ready)",
+    "  log(`a",
+    "    b);",
+    "  `),",
+    `    ${ASSERT_TOTAL}`,
+  ],
+  "inside a braceless if after an object literal": [
+    "if (ready)",
+    "  options = { a: 1 },",
+    "    assert.equal(options.a, 1);",
+  ],
+  "inside a braceless if after an object literal and an operator": [
+    "if (ready)",
+    "  void { a: 1 }",
+    "    && assert.equal(total, 42);",
+  ],
+  "inside a braceless for await with a braceless if": [
+    "for await (const row of rows())",
+    "  if (row.id === 1)",
+    "    assert.equal(row.total, 42);",
+  ],
+  "inside a loop below a braceless if": [
+    "if (ready)",
+    "  for (const row of rows)",
+    "    assert.equal(row.total, 42);",
+  ],
+  "inside the condition of a do loop below a braceless if": [
+    "if (ready)",
+    "  do start();",
+    "  while (assert.equal(total, 42));",
+  ],
+  "inside the condition of a do block below a braceless if": [
+    "if (ready)",
+    "  do {",
+    "    start();",
+    "  } while (assert.equal(total, 42));",
+  ],
+  "inside the outer condition of nested do loops below a braceless if": [
+    "if (ready)",
+    "  do do start(); while (waiting);",
+    "  while (assert.equal(total, 42));",
+  ],
+  "inside the condition of a do loop around a while loop below a braceless if": [
+    "if (ready)",
+    "  do while (waiting) start();",
+    "  while (assert.equal(total, 42));",
+  ],
+  "inside a braceless else": ["if (ready) start();", "else", `  ${ASSERT_TOTAL}`],
+  "inside a braceless else if": ["if (ready) start();", "else if (waiting)", `  ${ASSERT_TOTAL}`],
+  "inside a block below a condition that spans lines": [
+    "if (",
+    "  ready &&",
+    "  waiting",
+    ") {",
+    `  ${ASSERT_TOTAL}`,
+    "}",
+  ],
+  "inside a catch below a braceless if": [
+    "if (ready)",
+    "  try {",
+    "    start();",
+    "  } catch (error) {",
+    '    assert.equal(error.code, "EBUSY");',
+    "  }",
+  ],
+  "inside a finally below a braceless if": [
+    "if (ready)",
+    "  try {",
+    "    start();",
+    "  } finally {",
+    `    ${ASSERT_TOTAL}`,
+    "  }",
+  ],
+  "inside a second braceless if": ["if (ready) start();", "if (waiting)", `  ${ASSERT_TOTAL}`],
+  "after a braceless return": ["if (!ready) return;", ASSERT_TOTAL],
+  "after a braceless return below two conditions": ["if (a) if (b) return;", ASSERT_TOTAL],
+  "after a braceless return with an else": ["if (!ready) return;", "else start();", ASSERT_TOTAL],
+  "after a braceless return without semicolons": ["if (!ready) return", "assert.equal(total, 42)"],
+  "after a return below a condition that spans lines": [
+    "if (",
+    "  !ready",
+    ") { return; }",
+    ASSERT_TOTAL,
+  ],
+  "after a return in a loop below a braceless if": [
+    "if (ready)",
+    "  for (const row of rows) {",
+    "    if (row.done) return;",
+    "  }",
+    ASSERT_TOTAL,
+  ],
+  "after a return in a for await loop below a braceless if": [
+    "if (ready)",
+    "  for await (const row of rows()) {",
+    "    if (row.done) return;",
+    "  }",
+    ASSERT_TOTAL,
+  ],
+  "after a return in a try block below a braceless if": [
+    "if (!ready)",
+    "  try { cleanup(); return; } finally { stop(); }",
+    ASSERT_TOTAL,
+  ],
+  "after a return in a try block that spans lines below a braceless if": [
+    "if (!ready)",
+    "  try {",
+    "    if (stop()) return;",
+    "  } finally {",
+    "    close();",
+    "  }",
+    ASSERT_TOTAL,
+  ],
+  "after a return in a switch below a braceless if": [
+    "if (ready)",
+    "  switch (kind) { case 1: return; }",
+    ASSERT_TOTAL,
+  ],
+  "after a nested return below a condition that spans lines": [
+    "if (",
+    "  ready &&",
+    "  waiting",
+    ") {",
+    "  if (late) { return; }",
+    "}",
+    ASSERT_TOTAL,
+  ],
+  "after a return below a function and a condition that spans lines": [
+    "if (",
+    "  ready",
+    ") {",
+    "  function count() {}",
+    "  if (count()) { return; }",
+    "}",
+    ASSERT_TOTAL,
+  ],
+  "after a braceless if that exits the process": ["if (!ready) process.exit(0);", ASSERT_TOTAL],
+  "after a braceless if that exits the process on a later line": [
+    "if (!ready)",
+    "  process",
+    "    .exit(0);",
+    ASSERT_TOTAL,
+  ],
+  "in the catch of a try block with a braceless return": [
+    "try {",
+    "  if (!ready) return;",
+    "} catch {",
+    `  ${ASSERT_TOTAL}`,
+    "}",
+  ],
+  "in the catch on the line of a braceless return": [
+    "try {",
+    "  if (",
+    "    !ready",
+    "  ) return; } catch {",
+    `  ${ASSERT_TOTAL}`,
+    "}",
+  ],
+  "after a return and an else block below a condition that spans lines": [
+    "if (",
+    "  !ready",
+    ") { return; } else {",
+    "  start();",
+    "}",
+    ASSERT_TOTAL,
+  ],
+  "after a braceless continue in the loop": [
+    "for (const row of rows) {",
+    "  if (row.done) continue;",
+    "  assert.equal(row.total, 42);",
+    "}",
+  ],
+  "after a braceless break in the loop": [
+    "for (const row of rows) {",
+    "  if (row.done) break;",
+    "  assert.equal(row.total, 42);",
+    "}",
+  ],
+  "after a break below an inner loop in the loop": [
+    "for (const row of rows) {",
+    "  if (",
+    "    row.done",
+    "  ) {",
+    "    for (const cell of row.cells) stop(cell);",
+    "    break;",
+    "  }",
+    "  assert.equal(row.total, 42);",
+    "}",
+  ],
+  "after a continue in a switch in the loop": [
+    "for (const row of rows) {",
+    "  if (row.done)",
+    "    switch (row.kind) { case 1: continue; }",
+    "  assert.equal(row.total, 42);",
+    "}",
+  ],
+  "after a jump to a label outside the inner loop": [
+    "outer: for (const row of rows) {",
+    "  if (row.done)",
+    "    for (const cell of row.cells) if (cell) continue outer;",
+    "  assert.equal(row.total, 42);",
+    "}",
+  ],
+};
+
+for (const [place, body] of Object.entries(ALWAYS_ASSERTS)) {
+  test(`accepts a JS test that asserts ${place}`, () => {
+    assert.deepEqual(findingsFor(body), []);
+  });
+}
+
+for (const [place, body] of Object.entries(MAY_SKIP_ASSERTIONS)) {
+  test(`reports a JS test whose only assertion is ${place}`, () => {
+    assert.deepEqual(findingsFor(body), CONDITIONAL_TEST);
+  });
+}

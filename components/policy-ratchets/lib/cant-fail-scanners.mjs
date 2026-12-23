@@ -212,6 +212,7 @@ function stepNonCsharpFlowLine({
       startRe: profile.conditionalStartRe,
       currentDepth: state.condState.depth,
       startIndent: state.condState.startIndent,
+      unbracedIf: state.condState.unbracedIf,
     });
   }
   if (lineAsserts) {
