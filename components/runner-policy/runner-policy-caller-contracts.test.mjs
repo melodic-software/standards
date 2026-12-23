@@ -423,6 +423,23 @@ test("a hosted-only workflow enforces its caller permission minimum", async () =
   );
 });
 
+test("a hosted-only caller permission minimum cannot require write access", async () => {
+  const root = await repository({
+    policyOverrides: {
+      approvedReusableWorkflowContracts: {
+        [pathOf(REUSABLE_REFERENCE)]: {
+          routing: "hosted-only",
+          allowedInputs: [],
+          allowedSecrets: {},
+          fixedRunsOn: ["ubuntu-24.04"],
+          minimumCallerPermissions: { contents: "write" },
+        },
+      },
+    },
+  });
+  await assert.rejects(() => audit(root), /minimumCallerPermissions must require read access only/);
+});
+
 test("read-all and write-all callers both clear a read floor", async () => {
   const readAllRoot = await minimumPermissionRepository(
     { "pull-requests": "read", actions: "read" },
