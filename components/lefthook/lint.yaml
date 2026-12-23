@@ -69,7 +69,7 @@ pre-commit:
       glob:
         - "*.{sh,bash}"
         - "**/*.{sh,bash}"
-      fail_text: "Fix the code at each file:line above, or install the missing tool. https://www.shellcheck.net/wiki/SC<number> explains the rule. If the script runs under sh or dash, first add '# shellcheck shell=sh' below its shebang, and keep [ ]: sh has no [[ ]]. Only where the rule is wrong about a line, put '# shellcheck disable=SC<number> # false-positive: <why>' above it. Above the first command of the script it covers the whole file, so there put the command ':' before it. Not a fix: a directive without a true reason."
+      fail_text: "Fix the code at each file:line above, or install the missing tool. https://www.shellcheck.net/wiki/SC<number> explains the rule. An SC3<number> finding is Bash syntax in an sh script: use syntax that sh has, or change the shebang to '#!/usr/bin/env bash' if Bash is on every machine that runs the script. Only where the rule is wrong about a line, put '# shellcheck disable=SC<number> # false-positive: <why>' above it. Above the first command of the script it covers the whole file, so there put the command ':' before it. Not a fix: a directive without a true reason, or 'shell=bash' for a script that runs under sh."
     - name: standards-lint-shell-extensionless
       tags:
         - lint
@@ -81,7 +81,7 @@ pre-commit:
       exclude:
         - "*.*"
         - "**/*.*"
-      fail_text: "Fix the code at each file:line above, or install the missing tool. https://www.shellcheck.net/wiki/SC<number> explains the rule. If the script runs under sh or dash, first add '# shellcheck shell=sh' below its shebang, and keep [ ]: sh has no [[ ]]. Only where the rule is wrong about a line, put '# shellcheck disable=SC<number> # false-positive: <why>' above it. Above the first command of the script it covers the whole file, so there put the command ':' before it. Not a fix: a directive without a true reason."
+      fail_text: "Fix the code at each file:line above, or install the missing tool. https://www.shellcheck.net/wiki/SC<number> explains the rule. An SC3<number> finding is Bash syntax in an sh script: use syntax that sh has, or change the shebang to '#!/usr/bin/env bash' if Bash is on every machine that runs the script. Only where the rule is wrong about a line, put '# shellcheck disable=SC<number> # false-positive: <why>' above it. Above the first command of the script it covers the whole file, so there put the command ':' before it. Not a fix: a directive without a true reason, or 'shell=bash' for a script that runs under sh."
     - name: standards-lint-js
       tags:
         - lint

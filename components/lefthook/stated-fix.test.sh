@@ -75,7 +75,7 @@ check_yaml_parse() {
 check_yaml_parse
 
 check_lint_shell() {
-  local job=standards-lint-shell text dialect directive first_command
+  local job=standards-lint-shell text bash_shebang directive first_command
   text="$(stated_text standards-lint-shell)"
   assert_eq 'both ShellCheck jobs state the same fix' "$text" "$(stated_text standards-lint-shell-extensionless)"
   assert_contains "$job says to fix the code" "$text" 'Fix the code at each file:line above'
@@ -99,11 +99,14 @@ check_lint_shell() {
   printf '#!/usr/bin/env bash\necho "$1"\n' >"$consumer/say.sh"
   expect_stated_fix_passes 'a quoted variable' "$job" say.sh
 
+  printf '#!/bin/sh\nif [[ $1 == a ]]; then\n  echo a\nfi\n' >"$consumer/posix"
+  expect_job_fails '[[ ]] in an sh script' 'posix:2:' "$job-extensionless" posix
+  assert_contains "$job reports it as an SC3<number> finding" "$out" 'SC3010'
+  bash_shebang="$(sed -n "s/.* change the shebang to '\([^']*\)' if .*/\1/p" <<<"$text")"
+  printf '%s\nif [[ $1 == a ]]; then\n  echo a\nfi\n' "$bash_shebang" >"$consumer/posix"
+  expect_stated_fix_passes "the shebang $bash_shebang" "$job-extensionless" posix
   printf '#!/bin/sh\nif [ "$1" = a ]; then\n  echo a\nfi\n' >"$consumer/posix"
-  expect_job_fails '[ ] in an sh script' 'posix:2:' "$job-extensionless" posix
-  dialect="$(sed -n "s/.*first add '\([^']*\)' below its shebang.*/\1/p" <<<"$text")"
-  insert_line "$consumer/posix" 2 "$dialect"
-  expect_stated_fix_passes "$dialect" "$job-extensionless" posix
+  expect_stated_fix_passes '[ ], which sh has' "$job-extensionless" posix
 }
 check_lint_shell
 

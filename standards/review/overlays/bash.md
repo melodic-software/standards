@@ -8,11 +8,13 @@ enforces more than stock ShellCheck: double-bracket tests, `command -v` over
 them. This overlay covers only reasoning-tier judgments ShellCheck does not make.
 Severity labels are defined in [../README.md](../README.md).
 
-Apply it to `.sh` and `.bash` files and to shell embedded where ShellCheck does
-not run: a Dockerfile `RUN`, a CI or Compose `run:` block, a heredoc. Embedded
-shell has no mechanical backstop, so every bar below carries full weight there;
-extracting it into a co-located script (`code-quality.md` owns that bar) is what
-brings it under ShellCheck.
+Apply it to `.sh` and `.bash` files and to embedded shell. A workflow `run:`
+block gets stock ShellCheck through actionlint, and so does one in a composite
+action of `ci-workflows` through its own check; neither reads the component's
+`.shellcheckrc`. A `run:` block in another repository's composite action, a
+Dockerfile `RUN`, a Compose block, and a heredoc have no mechanical backstop, so
+every bar below carries full weight there. Extracting embedded shell into a
+co-located script (`code-quality.md` owns that bar) brings it under the component.
 
 ## Failure handling
 
@@ -65,13 +67,12 @@ brings it under ShellCheck.
   attacker- or environment-influenced. See the [Google shell style guide][6] and
   [BashPitfalls][7].
 - **Right dialect for the shebang**: a script using bash-only features
-  (`[[ ]]`, arrays, `local`, `${var//}`) under a `#!/bin/sh` shebang breaks on
-  dash or ash. The component's `.shellcheckrc` sets `shell=bash`, which
-  *overrides* shebang-based detection entirely, so a `#!/bin/sh` shebang alone
-  does not make ShellCheck check it as POSIX sh. A genuinely POSIX script needs
-  an explicit `# shellcheck shell=sh` directive for the check to fire. That
-  directive is the review-relevant gap. `cross-platform.md` owns shell
-  portability. Important.
+  (`[[ ]]`, arrays, `${var//}`) under a `#!/bin/sh` shebang breaks on dash or
+  ash. ShellCheck takes the dialect from the shebang and reports them, but a
+  `# shellcheck shell=` directive above the first command wins over the shebang.
+  A sourced file without a shebang needs that directive. Flag a `shell=bash`
+  directive in a script that `sh` runs to its end: it hides the break.
+  `cross-platform.md` owns shell portability. Important.
 - **Past the shell threshold**: a script that has grown non-straightforward
   control flow, nested data structures, or heavy string or arithmetic parsing
   should be rewritten in a structured language, not extended. Suggestion,
