@@ -160,6 +160,11 @@ export const DIRECTIVES = [
     allowsLead: false,
     wholeFile: /^\s*#/u,
   }),
+  directive("stylua", ["lua"], String.raw`\s*stylua: ignore(?: start)?(?=\s*$)`, {
+    allowsLead: false,
+    wholeFile: /start$/u,
+    reasonHome: "aloneBelow",
+  }),
   directive("markdownlint", ["markdown"], "markdownlint-disable(?:-line|-next-line|-file)?", {
     rules: String.raw`\s+(?<rules>(?!--)[\w-]+(?![\w:-])(?:\s+(?!--)[\w-]+(?![\w:-]))*)`,
     flags: "iu",

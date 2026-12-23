@@ -3,7 +3,8 @@ import { isMap, isScalar, isSeq } from "yaml";
 const CACHE_RESTORE_ACTIONS = new Set(["actions/cache", "actions/cache/restore"]);
 const PURE_PASSTHROUGH_KEY =
   /^\$\{\{\s*(?:inputs\.[A-Za-z_][A-Za-z0-9_-]*|steps\.[A-Za-z_][A-Za-z0-9_-]*\.outputs\.[A-Za-z_][A-Za-z0-9_-]*|env\.[A-Za-z_][A-Za-z0-9_]*)\s*\}\}$/u;
-const RUNNER_ARCH_REF = /\brunner(?:\.arch\b|\['arch'\])/u;
+const QUOTED_LITERAL_OR_END = /'[^']*(?:'|$)|\}\}/gu;
+const QUOTED_LITERAL_OR_RUNNER_ARCH = /'[^']*'|\brunner(?:\.arch\b|\['arch'\])/gu;
 
 function scalarText(node) {
   return isScalar(node) && typeof node.value === "string" ? node.value : undefined;
@@ -46,23 +47,33 @@ function isPurePassthroughKey(keyText) {
   return PURE_PASSTHROUGH_KEY.test(keyText.trim());
 }
 
-function hasRunnerArchExpression(keyText) {
-  let cursor = 0;
-  while (cursor < keyText.length) {
-    const start = keyText.indexOf("${{", cursor);
-    if (start === -1) {
-      return false;
-    }
-    const end = keyText.indexOf("}}", start + 3);
-    if (end === -1) {
-      return false;
-    }
-    if (RUNNER_ARCH_REF.test(keyText.slice(start + 3, end))) {
-      return true;
-    }
-    cursor = end + 2;
+function expressionEnd(text, start) {
+  QUOTED_LITERAL_OR_END.lastIndex = start;
+  let token = QUOTED_LITERAL_OR_END.exec(text);
+  while (token !== null && token[0] !== "}}") {
+    token = QUOTED_LITERAL_OR_END.exec(text);
   }
-  return false;
+  return token?.index;
+}
+
+export function extractExpressions(text) {
+  const expressions = [];
+  let start = text.indexOf("${{");
+  while (start !== -1) {
+    const end = expressionEnd(text, start + 3);
+    if (end === undefined) {
+      break;
+    }
+    expressions.push(text.slice(start + 3, end));
+    start = text.indexOf("${{", end + 2);
+  }
+  return expressions;
+}
+
+function hasRunnerArchExpression(keyText) {
+  return extractExpressions(keyText)
+    .flatMap((expression) => expression.match(QUOTED_LITERAL_OR_RUNNER_ARCH) ?? [])
+    .some((match) => !match.startsWith("'"));
 }
 
 export function* flattenSteps(steps) {

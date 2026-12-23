@@ -57,6 +57,18 @@ parameter object per
 [`standards/review/code-quality.md`](../../standards/review/code-quality.md#parameter-and-model-shape).
 Raising a limit or adding `# noqa` is not a fix.
 
+`ruff.toml` does select the branch (`PLR0912`) and nesting (`PLR1702`) limits.
+Both are the highest value that any repository had when they were added
+(2026-12-23), not Ruff's lower defaults, so no code needed a suppression. Fix
+`PLR0912` by moving a group of branches into its own function or by a lookup
+table, and `PLR1702` by returning early or moving the inner block out. The
+statement limit (`PLR0915`) stays off: on that date 27 functions were over Ruff's
+default of 50, the longest with 163 statements.
+
+`FIX002` is off because it also blocks `TODO(#12)`, the form that names its issue.
+`TD002` and `TD003` block a `TODO` without brackets or without an issue. Ruff
+still accepts `TODO(name)` when the comment has a web link or a `#12` elsewhere.
+
 `S603` is off in test files only, because tests run commands that they
 choose themselves. Until consumers have removed their older `# noqa: S603`
 comments, `external` stops `RUF100` from reporting unneeded ones in any file.
