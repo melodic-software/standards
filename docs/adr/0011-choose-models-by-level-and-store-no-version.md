@@ -6,7 +6,7 @@ Automation asks for a level, not for a model. There are four levels, and each on
 
 - **A catalog of exact models with their prices and limits.** The earlier approach. It copies facts that the vendors own, and it needs a scheduled job, a generator and tests to stay right.
 - **Pin an exact version for each level.** A run is easier to repeat, but every release needs an edit.
-- **Use `fable` for `frontier`.** It [costs more](https://platform.claude.com/docs/en/about-claude/pricing), and the published scores we compared did not favor it overall.
+- **Use `fable` for `frontier`.** It [costs more](https://platform.claude.com/docs/en/about-claude/pricing), and on 2026-12-23 [independent scores](https://artificialanalysis.ai/leaderboards/models) put Opus first, although [Anthropic](https://platform.claude.com/docs/en/about-claude/models/choosing-a-model#model-selection-matrix) names Fable for the highest capability. Anthropic's [task table](https://claude.dev/blog/which-claude-model-should-you-build-with#pick-a-model-by-task), written for the Opus before the current one, also starts deep research and leading many subagents on Fable.
 
 ## Consequences
 
