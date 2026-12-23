@@ -1,0 +1,17 @@
+globs: ["*.md"]
+build-cmd: null
+test-cmd: null
+check-cmd: 'markdownlint-cli2 --config "${STANDARDS_DIR:-$(git config --path --get ghq.root || printf ''%s'' "$HOME/ghq")/github.com/melodic-software/standards}/.markdownlint-cli2.jsonc" <files>'
+fix-cmd: 'markdownlint-cli2 --config "${STANDARDS_DIR:-$(git config --path --get ghq.root || printf ''%s'' "$HOME/ghq")/github.com/melodic-software/standards}/.markdownlint-cli2.jsonc" --fix <files>'
+code-fix-cmd: null
+requires:
+  check-cmd:
+    - name: a melodic-software/standards checkout
+      probe: 'test -f "${STANDARDS_DIR:-$(git config --path --get ghq.root || printf ''%s'' "$HOME/ghq")/github.com/melodic-software/standards}/.markdownlint-cli2.jsonc"'
+      hint: "clone melodic-software/standards under the ghq root (ghq get melodic-software/standards), or set STANDARDS_DIR to a checkout"
+  fix-cmd:
+    - name: a melodic-software/standards checkout
+      probe: 'test -f "${STANDARDS_DIR:-$(git config --path --get ghq.root || printf ''%s'' "$HOME/ghq")/github.com/melodic-software/standards}/.markdownlint-cli2.jsonc"'
+      hint: "clone melodic-software/standards under the ghq root (ghq get melodic-software/standards), or set STANDARDS_DIR to a checkout"
+install-hint: "markdownlint-cli2: npm install -g markdownlint-cli2 at the version in melodic-software/standards package.json"
+notes: "markdownlint-cli2 adds a .markdownlint-cli2.jsonc of the repository to the shared file, and the repository's values win."

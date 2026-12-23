@@ -1,0 +1,10 @@
+globs: ["*.cs", "*.csproj", "*.slnx", "*.sln", "*.props", "*.targets"]
+anchor: "the solution file at the repository root (*.slnx or *.sln), else the only project file"
+build-cmd: "dotnet build <solution-or-project-file> --configuration Release --nologo -p:RestoreLockedMode=true"
+test-cmd: null
+check-cmd: 'rc=0; dotnet format whitespace <solution-or-project-file> --verify-no-changes || rc=1; dotnet format style <solution-or-project-file> --diagnostics IDE0055 --verify-no-changes || rc=1; test "$rc" -eq 0'
+fix-cmd: "dotnet format whitespace <solution-or-project-file> && dotnet format style <solution-or-project-file> --diagnostics IDE0055"
+code-fix-cmd: null
+opt-in: ".editorconfig at the repository root"
+install-hint: "dotnet: the .NET SDK that global.json names, which melodic-software/ci-workflows .github/actions/dotnet-format/action.yml reads too (https://dot.net)"
+notes: "Locked mode fails the restore when packages.lock.json does not match the project files. Restore without it, then commit the changed lock file. A repository with tests sets test-cmd in dotnet.yaml."

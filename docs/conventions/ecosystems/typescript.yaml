@@ -1,10 +1,4 @@
-globs: ["*.ts", "*.tsx", "*.mts", "*.cts", "*.js", "*.jsx", "*.mjs", "*.cjs"]
-project-discovery: []
-build-cmd: "npx --no-install tsc --noEmit"
-test-cmd: null
-check-cmd: "npx --no-install @biomejs/biome check --no-errors-on-unmatched <files>"
-fix-cmd: "npx --no-install @biomejs/biome format --write <files>"
-code-fix-cmd: "npx --no-install @biomejs/biome check --write <files>"
-opt-in: "biome.jsonc at the repository root"
-install-hint: "node 24; npm ci --ignore-scripts at the repository root installs the pinned Biome and TypeScript"
-notes: "The Biome version is the @biomejs/biome devDependency in the root package.json. The melodic-software/standards standards-format-js and standards-lint-js hooks also check *.css, *.json and *.jsonc; these globs leave them out because code-metrics reads the same key as its typescript lane, so a CSS- or JSON-only change does not select this ecosystem. build-cmd checks the types of the files that the root tsconfig.json includes; components/tsconfig is a ruleset whose contract test drives tsc itself. test-cmd is null: no package has a test script; the suites run through the root package.json test:<component> scripts, each after npm ci in its component (CI check-policies). Files under components/*/fixtures/bad/ break the rules on purpose; the root lefthook.yml excludes them, this record does not."
+check-cmd: 'rc=0; biome check --error-on-warnings --no-errors-on-unmatched --config-path=biome.jsonc -- <files> || rc=1; biome lint --diagnostic-level=error --no-errors-on-unmatched --config-path=components/biome/biome-complexity.json -- <files> || rc=1; test "$rc" -eq 0'
+requires:
+  check-cmd: null
+notes: "No test-cmd: run the test:<component> script of package.json for the component that changed, after npm ci in that component. *.css, *.json and *.jsonc files are not in globs, because code-metrics reads globs as its list of TypeScript files; the pre-commit hooks run Biome on them."

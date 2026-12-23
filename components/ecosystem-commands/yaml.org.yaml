@@ -1,0 +1,20 @@
+globs: ["*.yml", "*.yaml"]
+build-cmd: null
+test-cmd: null
+check-cmd: 'rc=0; std="${STANDARDS_DIR:-$(git config --path --get ghq.root || printf ''%s'' "$HOME/ghq")/github.com/melodic-software/standards}"; ciw="${CI_WORKFLOWS_DIR:-$(git config --path --get ghq.root || printf ''%s'' "$HOME/ghq")/github.com/melodic-software/ci-workflows}"; yamllint --strict --config-file "$std/.yamllint.yaml" -- <files> || rc=1; workflows=.github/actionlint.yaml; [ -f "$workflows" ] || workflows="$std/.github/actionlint.yaml"; actionlint -config-file "$workflows" || rc=1; check-jsonschema --builtin-schema vendor.dependabot .github/dependabot.yml || rc=1; check-jsonschema --builtin-schema vendor.github-workflows .github/workflows/*.yml || rc=1; audit="$(mktemp -d)"; node "$ciw/.github/actions/resolve-zizmor-config/merge-config.mjs" --base "$std/.github/zizmor.yaml" --overlay .github/zizmor.yaml --output "$audit/zizmor.yaml" || rc=1; zizmor --offline --strict-collection --persona=regular --no-progress --config="$audit/zizmor.yaml" -- . || rc=1; rm -rf -- "$audit"; test "$rc" -eq 0'
+fix-cmd: null
+code-fix-cmd: null
+opt-in: "GitHub Actions workflows present"
+requires:
+  check-cmd:
+    - name: a melodic-software/standards checkout
+      probe: 'test -f "${STANDARDS_DIR:-$(git config --path --get ghq.root || printf ''%s'' "$HOME/ghq")/github.com/melodic-software/standards}/.github/zizmor.yaml"'
+      hint: "clone melodic-software/standards under the ghq root (ghq get melodic-software/standards), or set STANDARDS_DIR to a checkout"
+    - name: a melodic-software/ci-workflows checkout
+      probe: 'test -f "${CI_WORKFLOWS_DIR:-$(git config --path --get ghq.root || printf ''%s'' "$HOME/ghq")/github.com/melodic-software/ci-workflows}/.github/actions/resolve-zizmor-config/merge-config.mjs"'
+      hint: "clone melodic-software/ci-workflows under the ghq root (ghq get melodic-software/ci-workflows), or set CI_WORKFLOWS_DIR to a checkout"
+    - name: actionlint (the kjanat/actionlint build that ci-workflows pins)
+      probe: 'sha="$(jq -er .sourceDigest "${CI_WORKFLOWS_DIR:-$(git config --path --get ghq.root || printf ''%s'' "$HOME/ghq")/github.com/melodic-software/ci-workflows}/.github/actions/actionlint/attestation.json")" && bin="$(command -v actionlint)" && grep -qaF "vcs.revision=$sha" "$bin" && grep -qaF "vcs.modified=false" "$bin"'
+      hint: "update the ci-workflows checkout, then install the kjanat/actionlint release at the version default of its .github/actions/actionlint/action.yml (https://github.com/kjanat/actionlint/releases); rhysd/actionlint rejects some references that work in GitHub Actions"
+install-hint: "yamllint: uv tool install yamllint==<PINNED_YAMLLINT_VERSION in melodic-software/ci-workflows .github/actions/check-static-analysis/tools/yamllint.mjs>\nactionlint: the kjanat/actionlint release at the version default of melodic-software/ci-workflows .github/actions/actionlint/action.yml (https://github.com/kjanat/actionlint/releases)\ncheck-jsonschema: uv tool install check-jsonschema==<the version default of melodic-software/ci-workflows .github/actions/check-jsonschema/action.yml>\nzizmor: uv tool install zizmor==<the version default of melodic-software/ci-workflows .github/actions/zizmor/action.yml>\nnode: at the version in .node-version; melodic-software/ci-workflows .github/actions/resolve-zizmor-config/resolve-effective-config.sh runs the merge script with it"
+notes: "Lint-only. Only yamllint takes the changed files; the other tools always check the whole repository. A .github/zizmor.yaml in the repository may hold only ignore entries, and the merge script adds them to the shared rules. --offline leaves out the zizmor audits that call GitHub, so a finding of those audits shows only in a pull request."

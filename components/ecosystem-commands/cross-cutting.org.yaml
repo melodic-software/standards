@@ -1,0 +1,13 @@
+globs: ["**"]
+build-cmd: null
+test-cmd: null
+check-cmd: 'rc=0; std="${STANDARDS_DIR:-$(git config --path --get ghq.root || printf ''%s'' "$HOME/ghq")/github.com/melodic-software/standards}"; typos --config "$std/_typos.toml" . || rc=1; secrets=.gitleaks.toml; [ -f "$secrets" ] || secrets="$std/.gitleaks.toml"; gitleaks dir . --config "$secrets" --no-banner --redact || rc=1; style=.editorconfig-checker.json; [ -f "$style" ] || style="$std/.editorconfig-checker.json"; "${EC_BIN:-editorconfig-checker}" -config "$style" || rc=1; set -- --config "$std/lychee.toml"; [ ! -f lychee.toml ] || set -- "$@" --config lychee.toml; lychee --offline --no-progress "$@" ''**/*.md'' || rc=1; test "$rc" -eq 0'
+fix-cmd: null
+code-fix-cmd: null
+requires:
+  check-cmd:
+    - name: a melodic-software/standards checkout
+      probe: 'test -f "${STANDARDS_DIR:-$(git config --path --get ghq.root || printf ''%s'' "$HOME/ghq")/github.com/melodic-software/standards}/_typos.toml"'
+      hint: "clone melodic-software/standards under the ghq root (ghq get melodic-software/standards), or set STANDARDS_DIR to a checkout"
+install-hint: "typos: at the version default of melodic-software/ci-workflows .github/actions/typos/action.yml (winget install Crate-CI.Typos | brew install typos-cli)\ngitleaks: at the version default of melodic-software/ci-workflows .github/actions/gitleaks/action.yml (winget install Gitleaks.Gitleaks | brew install gitleaks)\neditorconfig-checker: at the version default of melodic-software/ci-workflows .github/actions/editorconfig-checker/action.yml (winget install EditorConfig-Checker.EditorConfig-Checker | brew install editorconfig-checker)\nlychee: at the version default of melodic-software/ci-workflows .github/actions/install-lychee/action.yml (winget install lycheeverse.lychee | brew install lychee)"
+notes: "Lint-only. typos and lychee add the repository's own _typos.toml and lychee.toml to the shared files. gitleaks reads every file on disk, untracked and ignored ones too, and no Git history. The lychee run checks links to files and anchors, not to the web."

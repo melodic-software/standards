@@ -53,23 +53,28 @@ jobs:
             run: |
               node .github/capabilities/ci-tools/install-tool.ts yq
               node .github/capabilities/ci-tools/install-tool.ts gawk
-          - name: Check out the engineering-guidance plugin
+          - name: Check out the engineering-guidance plugin and the ecosystem-commands contract
             if: ${{ !cancelled() }}
             uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
             with:
               repository: melodic-software/claude-code-plugins
               ref: main
               path: .engineering-guidance
-              sparse-checkout: plugins/engineering-guidance
+              sparse-checkout: |
+                docs/contracts/ecosystem-commands
+                plugins/code-metrics/scripts
+                plugins/engineering-guidance
               persist-credentials: false
-          - name: Check out the ci-workflows zizmor config resolver
+          - name: Check out the ci-workflows actions
             if: ${{ !cancelled() }}
             uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
             with:
               repository: melodic-software/ci-workflows
               ref: main
               path: .work/ci-workflows
-              sparse-checkout: .github/actions/resolve-zizmor-config
+              sparse-checkout: |
+                .github/actions
+                .github/workflows
               sparse-checkout-cone-mode: false
               persist-credentials: false
       - parallel:
@@ -118,6 +123,12 @@ jobs:
           - name: Test distribution engine and manifest
             if: ${{ !cancelled() && inputs.run-policy }}
             run: node .github/capabilities/ci-tools/run-policies.ts distribution
+          - name: Test the ecosystem command records
+            if: ${{ !cancelled() && inputs.run-policy }}
+            env:
+              CI_WORKFLOWS_DIR: ${{ github.workspace }}/.work/ci-workflows
+              CLAUDE_CODE_PLUGINS_DIR: ${{ github.workspace }}/.engineering-guidance
+            run: node --test components/ecosystem-commands/ecosystem-commands.test.mjs
       - name: Test workflow conventions and callers
         if: ${{ !cancelled() && inputs.run-policy }}
         run: node .github/capabilities/ci-tools/run-policies.ts github-actions
