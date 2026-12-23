@@ -8,7 +8,7 @@ Sync-managed thin caller (`.github/workflows/on-red-main-recovery.yml`) rendered
 | --- | --- | --- |
 | `red-main-recovery-caller` | `components/red-main-recovery/on-red-main-recovery.yml` | `.github/workflows/on-red-main-recovery.yml` |
 
-- `melodic-software/ci-workflows` marks `red-main-recovery-caller` as `locally-owned` because it hosts `recover-red-main.yml` itself and has no workflow that calls it.
+- The `locally-owned` entries for `red-main-recovery-caller` in [`distribution/sync-manifest.yml`](../../distribution/sync-manifest.yml) name the repositories that opt out, each with its `reason`.
 
 ## Contract
 
