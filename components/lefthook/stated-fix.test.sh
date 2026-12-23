@@ -75,7 +75,7 @@ check_yaml_parse() {
 check_yaml_parse
 
 check_lint_shell() {
-  local job=standards-lint-shell text dialect directive
+  local job=standards-lint-shell text dialect directive first_command
   text="$(stated_text standards-lint-shell)"
   assert_eq 'both ShellCheck jobs state the same fix' "$text" "$(stated_text standards-lint-shell-extensionless)"
   assert_contains "$job says to fix the code" "$text" 'Fix the code at each file:line above'
@@ -85,8 +85,17 @@ check_lint_shell() {
   directive="$(sed -n "s/.* put '\(# shellcheck disable=[^']*\)' above it.*/\1/p" <<<"$text")"
   directive="${directive/<number>/2086}"
   directive="${directive/<why>/the words must split}"
-  insert_line "$consumer/say.sh" 2 "$directive"
+  printf '#!/usr/bin/env bash\necho start\necho $1\n' >"$consumer/say.sh"
+  insert_line "$consumer/say.sh" 3 "$directive"
   expect_stated_fix_passes "the exception, $directive" "$job" say.sh
+  printf 'echo $2\n' >>"$consumer/say.sh"
+  expect_job_fails 'the same finding below the excepted line' 'say.sh:5:' "$job" say.sh
+
+  first_command="$(sed -n "s/.* there put the command '\([^']*\)' before it.*/\1/p" <<<"$text")"
+  printf '#!/usr/bin/env bash\n%s\n%s\necho $1\n' "$first_command" "$directive" >"$consumer/say.sh"
+  expect_stated_fix_passes "the exception for the first command, after $first_command" "$job" say.sh
+  printf 'echo $2\n' >>"$consumer/say.sh"
+  expect_job_fails 'the same finding below the excepted first command' 'say.sh:5:' "$job" say.sh
   printf '#!/usr/bin/env bash\necho "$1"\n' >"$consumer/say.sh"
   expect_stated_fix_passes 'a quoted variable' "$job" say.sh
 
@@ -98,21 +107,46 @@ check_lint_shell() {
 }
 check_lint_shell
 
+expect_biome_exception_passes() {
+  local file="$1" number="$2" rule="$3" form="$4" directive
+  directive="$(sed -n "s/.* put '\(biome-ignore [^']*\)' in a comment above it.*/\1/p" <<<"$text")"
+  directive="${directive/<group>\/<rule>/$rule}"
+  directive="${directive/<why>/the rule is wrong here}"
+  assert_contains "$job gives the comment form for $file" "$text" "'$form' $5"
+  expect_job_fails "a finding in $file" "$file:$number:" "$job" "$file"
+  insert_line "$consumer/$file" "$number" "${form/.../"$directive"}"
+  expect_stated_fix_passes "the exception, ${form/.../"$directive"}" "$job" "$file"
+}
+
 check_lint_js() {
-  local job=standards-lint-js text explain directive planted='console.log("ready");'
+  local job=standards-lint-js text explain duplicate_key='{\n  "a": 1,\n  "a": 2\n}\n'
   text="$(stated_text standards-lint-js)"
   explain="$(sed -n "s/.*'\(biome explain noConsole\)' explains.*/\1/p" <<<"$text")"
   assert_contains "$explain explains the rule" "$($explain 2>&1)" 'lint/suspicious/noConsole'
 
-  printf '%s\n' "$planted" >"$consumer/app.js"
-  expect_job_fails 'an org rule' 'app.js:1:1 lint/suspicious/noConsole' "$job" app.js
-  directive="$(sed -n "s/.* put above it '\([^']*\)'.*/\1/p" <<<"$text")"
-  directive="${directive/<group>\/<rule>/suspicious/noConsole}"
-  directive="${directive/<why>/this line is the output of a command}"
-  insert_line "$consumer/app.js" 1 "$directive"
-  expect_stated_fix_passes "the exception, $directive" "$job" app.js
+  printf 'console.log("ready");\n' >"$consumer/app.js"
+  expect_biome_exception_passes app.js 1 suspicious/noConsole '// ...' 'in JavaScript, TypeScript and .jsonc'
   printf 'export const ready = true;\n' >"$consumer/app.js"
   expect_stated_fix_passes 'changed code' "$job" app.js
+
+  printf '%b' "$duplicate_key" >"$consumer/data.jsonc"
+  expect_biome_exception_passes data.jsonc 2 suspicious/noDuplicateObjectKeys '// ...' 'in JavaScript, TypeScript and .jsonc'
+  printf 'a {\n  colr: blue;\n}\n' >"$consumer/page.css"
+  expect_biome_exception_passes page.css 2 correctness/noUnknownProperty '/* ... */' 'in CSS'
+  printf 'export const View = () => (\n  <div>\n    <img src="a.png" />\n  </div>\n);\n' >"$consumer/View.tsx"
+  expect_biome_exception_passes View.tsx 3 a11y/useAltText '{/* ... */}' 'between JSX tags'
+
+  assert_contains "$job offers no comment for plain .json" "$text" 'plain .json allows none'
+  printf '%b' "$duplicate_key" >"$consumer/data.json"
+  insert_line "$consumer/data.json" 2 '// a comment'
+  expect_job_fails 'a comment in plain .json' 'data.json:2:' "$job" data.json
+
+  assert_contains "$job allows no ignore for the complexity rules" "$text" \
+    'Not a fix: an ignore for noExcessiveCognitiveComplexity or useMaxParams,'
+  printf 'export const add = (a, b, c, d, e, f) => a + b + c + d + e + f;\n' >"$consumer/add.js"
+  expect_job_fails 'too many parameters' 'lint/complexity/useMaxParams' "$job" add.js
+  printf 'export const add = ({ a, b, c, d, e, f }) => a + b + c + d + e + f;\n' >"$consumer/add.js"
+  expect_stated_fix_passes 'the arguments in one object' "$job" add.js
 }
 check_lint_js
 

@@ -73,7 +73,7 @@ check_stated_fix() {
   text="$(stated_text standards-typos)"
   new_hook_consumer "$work"
 
-  assert_contains "$job says to correct the spelling" "$text" 'Correct the spelling at each place above; a file name counts too.'
+  assert_contains "$job says to correct the spelling" "$text" 'Correct the spelling at each place above (a file name counts too), or install the missing tool.'
   printf '%s cat\n' "$misspelled" >"$consumer/notes.txt"
   expect_job_fails 'a misspelled word' 'notes.txt:1:1' "$job" notes.txt
   printf 'the cat\n' >"$consumer/notes.txt"

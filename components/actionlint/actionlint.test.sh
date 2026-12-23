@@ -86,7 +86,7 @@ check_stated_fix() {
   local job=standards-actionlint file=.github/workflows/greet.yml planted
   planted=$'name: Greet\non: push\njobs:\n  greet:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo "${{ github.no_such_name }}"'
   assert_contains "$job says to correct the workflow" "$(stated_text standards-actionlint)" \
-    'Correct the workflow at each file:line:column above. The name in [brackets] is the check'
+    'Correct the workflow at each file:line:column above, or install the missing tool. The name in [brackets] is the check'
   new_hook_consumer "$work"
   mkdir -p "$consumer/.github/workflows"
   printf '%s\n' "$planted" >"$consumer/$file"

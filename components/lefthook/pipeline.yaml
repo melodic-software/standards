@@ -105,7 +105,7 @@ pre-commit:
                   script: standards-editorconfig.sh
                   runner: sh
                   args: "{staged_files}"
-                  fail_text: "Correct what each line above names (whitespace, indentation, final newline or character set) so that the file matches .editorconfig. Not a fix: a looser .editorconfig or an exclusion."
+                  fail_text: "Correct what each line above names (whitespace, indentation, final newline or character set) so that the file matches .editorconfig, or install the missing tool. Not a fix: a looser .editorconfig or an exclusion."
                 - name: standards-typos
                   tags:
                     - lint
@@ -114,7 +114,7 @@ pre-commit:
                   script: standards-typos.sh
                   runner: sh
                   args: "{staged_files}"
-                  fail_text: "Correct the spelling at each place above; a file name counts too. Only for a real name or term of this repository, add each whole identifier (letters, digits and _) that contains it to _typos.toml under [default.extend-identifiers] as identifier = 'identifier'. Not a fix: adding a misspelled word there."
+                  fail_text: "Correct the spelling at each place above (a file name counts too), or install the missing tool. Only for a real name or term of this repository, add each whole identifier (letters, digits and _) that contains it to _typos.toml under [default.extend-identifiers] as identifier = 'identifier'. Not a fix: adding a misspelled word there."
                 - name: standards-exec-bit
                   tags:
                     - lint
@@ -131,7 +131,7 @@ pre-commit:
                   script: standards-max-file-lines.sh
                   runner: sh
                   args: "{staged_files}"
-                  fail_text: "Move one cohesive part of each file above into its own new file, as the lines above say. Then stage the files and commit again. Not a fix: a raised limit or an exclusion."
+                  fail_text: "Move one cohesive part of each file above into its own new file, as the lines above say, or install the missing tool. Then stage the files and commit again. Not a fix: a raised limit or an exclusion."
                 - name: standards-yaml-parse
                   tags:
                     - lint
@@ -142,7 +142,7 @@ pre-commit:
                   glob:
                     - "*.{yml,yaml}"
                     - "**/*.{yml,yaml}"
-                  fail_text: "Correct the YAML syntax at the file and position above (L is the line, C the column). A text value that contains ': ' or starts with a character such as [, {, *, &, @ or % needs quotes. Not a fix: excluding or renaming the file."
+                  fail_text: "Correct the YAML syntax at the file and position above (L is the line, C the column), or install the missing tool. A text value that contains ': ' or starts with a character such as [, {, *, &, @ or % needs quotes. Not a fix: excluding or renaming the file."
                 - name: standards-actionlint
                   tags:
                     - lint
@@ -154,7 +154,7 @@ pre-commit:
                   glob:
                     - ".github/workflows/*.{yml,yaml}"
                     - "**/.github/workflows/*.{yml,yaml}"
-                  fail_text: "Correct the workflow at each file:line:column above. The name in [brackets] is the check, and https://github.com/rhysd/actionlint/blob/main/docs/checks.md explains it. Not a fix: an ignore pattern in .github/actionlint.yaml."
+                  fail_text: "Correct the workflow at each file:line:column above, or install the missing tool. The name in [brackets] is the check, and https://github.com/rhysd/actionlint/blob/main/docs/checks.md explains it. Not a fix: an ignore pattern in .github/actionlint.yaml."
                 - name: standards-lint-shell
                   tags:
                     - lint
@@ -166,7 +166,7 @@ pre-commit:
                   glob:
                     - "*.{sh,bash}"
                     - "**/*.{sh,bash}"
-                  fail_text: "Fix the code at each file:line above; https://www.shellcheck.net/wiki/SC<number> explains the rule. If the script runs under sh or dash, first add '# shellcheck shell=sh' below its shebang, and keep [ ]: sh has no [[ ]]. Only where the rule is wrong about a line, put '# shellcheck disable=SC<number> # false-positive: <why>' above it. Not a fix: a directive without a true reason."
+                  fail_text: "Fix the code at each file:line above, or install the missing tool. https://www.shellcheck.net/wiki/SC<number> explains the rule. If the script runs under sh or dash, first add '# shellcheck shell=sh' below its shebang, and keep [ ]: sh has no [[ ]]. Only where the rule is wrong about a line, put '# shellcheck disable=SC<number> # false-positive: <why>' above it. Above the first command of the script it covers the whole file, so there put the command ':' before it. Not a fix: a directive without a true reason."
                 - name: standards-lint-shell-extensionless
                   tags:
                     - lint
@@ -178,7 +178,7 @@ pre-commit:
                   exclude:
                     - "*.*"
                     - "**/*.*"
-                  fail_text: "Fix the code at each file:line above; https://www.shellcheck.net/wiki/SC<number> explains the rule. If the script runs under sh or dash, first add '# shellcheck shell=sh' below its shebang, and keep [ ]: sh has no [[ ]]. Only where the rule is wrong about a line, put '# shellcheck disable=SC<number> # false-positive: <why>' above it. Not a fix: a directive without a true reason."
+                  fail_text: "Fix the code at each file:line above, or install the missing tool. https://www.shellcheck.net/wiki/SC<number> explains the rule. If the script runs under sh or dash, first add '# shellcheck shell=sh' below its shebang, and keep [ ]: sh has no [[ ]]. Only where the rule is wrong about a line, put '# shellcheck disable=SC<number> # false-positive: <why>' above it. Above the first command of the script it covers the whole file, so there put the command ':' before it. Not a fix: a directive without a true reason."
                 - name: standards-lint-js
                   tags:
                     - lint
@@ -193,7 +193,7 @@ pre-commit:
                   exclude:
                     - "**/packages.lock.json"
                     - "**/package-lock.json"
-                  fail_text: "Fix the code at each file:line above; 'biome explain noConsole' explains the rule noConsole. Then stage the file and check it again: lefthook run pre-commit --job standards-lint-js. Only where the rule is wrong about a line, put above it '// biome-ignore lint/<group>/<rule>: false-positive: <why>'. Not a fix: an ignore without a true reason, or turning the rule off."
+                  fail_text: "Fix the code at each file:line above, or install the missing tool. 'biome explain noConsole' explains the rule noConsole. Then stage the file and check it again: lefthook run pre-commit --job standards-lint-js. Only where the rule is wrong about a line, put 'biome-ignore lint/<group>/<rule>: false-positive: <why>' in a comment above it: '// ...' in JavaScript, TypeScript and .jsonc, '/* ... */' in CSS, '{/* ... */}' between JSX tags; plain .json allows none. Not a fix: an ignore for noExcessiveCognitiveComplexity or useMaxParams, an ignore without a true reason, or turning the rule off."
                 - name: standards-lint-python
                   tags:
                     - lint
@@ -205,4 +205,4 @@ pre-commit:
                   glob:
                     - "*.{py,pyi}"
                     - "**/*.{py,pyi}"
-                  fail_text: "Fix the code at each file:line above; the standards-lint-python lines above give the command and the exceptions. Then stage the file and commit again. Not a fix: a noqa comment without a true reason, or an exclusion."
+                  fail_text: "Fix the code at each file:line above, or install the missing tool; the standards-lint-python lines above give the command and the exceptions. Then stage the file and commit again. Not a fix: a noqa comment without a true reason, or an exclusion."
