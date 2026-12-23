@@ -43,7 +43,9 @@ cannot be read (its path is named on stderr).
 from __future__ import annotations
 
 import contextlib
+import functools
 import hashlib
+import importlib
 import importlib.util
 import json
 import os
@@ -52,7 +54,6 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-from types import MappingProxyType
 from typing import Any
 
 CODE_EXT_FILE = Path(__file__).with_name("code-extensions.txt")
@@ -61,6 +62,19 @@ SHEBANG_LEXERS = {"node": "javascript", "python3": "python"}
 EXIT_NO_LAYER = 3
 EXIT_USAGE = 2
 EXIT_NO_EXTENSION_LIST = 4
+
+
+def _sibling(name: str):
+    path = Path(__file__).resolve().with_name(f"{name}.py")
+    spec = importlib.util.spec_from_file_location(name, path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"cannot load {path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+_ShellComments = _sibling("shell_comments").ShellComments
 
 
 def code_extensions() -> set[str]:
@@ -135,7 +149,7 @@ def argv_safe(path: Path) -> str:
     return str(path) if path.is_absolute() else f".{os.sep}{path}"
 
 
-def scc_counts(files: list[Path]) -> dict[str, dict] | None:
+def scc_counts(files: list[Path]) -> dict[Path, dict] | None:
     exe = shutil.which("scc")
     if not exe or not files:
         return None
@@ -155,10 +169,10 @@ def scc_counts(files: list[Path]) -> dict[str, dict] | None:
     )
     if proc.returncode != 0:
         return None
-    by_path: dict[str, dict] = {}
+    by_path: dict[Path, dict] = {}
     for lang in json.loads(proc.stdout or "[]"):
         for f in lang.get("Files", []):
-            by_path[str(Path(f["Location"]))] = {
+            by_path[Path(f["Location"]).resolve()] = {
                 "language": lang.get("Name", f.get("Language", "?")),
                 "comment_lines": f.get("Comment", 0),
                 "code_lines": f.get("Code", 0),
@@ -170,7 +184,7 @@ def scc_counts(files: list[Path]) -> dict[str, dict] | None:
 
 def pygments_available() -> bool:
     try:
-        import pygments  # noqa: F401  # type: ignore
+        importlib.import_module("pygments")
     except ImportError:
         return False
     return True
@@ -188,7 +202,7 @@ def is_comment_token(tok) -> bool:
     String.Single tokens are data. rank-comment-targets.comment_line_numbers
     uses this same predicate so drift extraction cannot drift from the census.
     """
-    from pygments.token import Comment, String  # type: ignore
+    from pygments.token import Comment, String
 
     if tok in Comment and tok not in (Comment.Hashbang, Comment.Preproc):
         return True
@@ -207,7 +221,7 @@ def tokens(text: str, lexer) -> list:
     """
     if not lexer.options.get("template"):
         return _lexed(text, lexer)
-    from pygments.token import Comment  # type: ignore
+    from pygments.token import Comment
 
     out, at, blank = [], 0, blank_actions(text)
     for start, line in shebang_lines(text, True):
@@ -220,35 +234,45 @@ def tokens(text: str, lexer) -> list:
 def _lexed(text: str, lexer, ensurenl: bool = True) -> list:
     if lexer.name == "Bash":
         return _ShellComments(text).tokens()
-    from pygments import lex  # type: ignore
-    from pygments.lexers.javascript import (  # type: ignore
-        JavascriptLexer,
-    )
+    from pygments import lex
 
-    if isinstance(lexer, JavascriptLexer) or not ensurenl:
-        base = type(lexer)
-        if isinstance(lexer, JavascriptLexer):
-            base = _regex_after_arrow(base)
-        lexer = base(**{**lexer.options, "ensurenl": ensurenl})
+    base = type(lexer)
+    corrected = _corrected(base)
+    if corrected is not base or not ensurenl:
+        lexer = corrected(**{**lexer.options, "ensurenl": ensurenl})
     return list(lex(text, lexer))
 
 
-_ARROW_LEXERS: dict[type, type] = {}
+@functools.cache
+def _corrected(base: type) -> type:
+    from pygments.lexers.dotnet import CSharpLexer
+    from pygments.lexers.javascript import JavascriptLexer
+
+    if issubclass(base, JavascriptLexer):
+        return _regex_after_arrow(base)
+    if issubclass(base, CSharpLexer):
+        return _bracket_at_line_start_is_punctuation(base)
+    return base
 
 
 def _regex_after_arrow(base: type) -> type:
-    """<base> with a regular expression literal read after `=>`, where pygments' JavaScript
-    lexers read its slashes as division and its `//` as a comment."""
-    if base not in _ARROW_LEXERS:
-        from pygments.lexer import inherit  # type: ignore
-        from pygments.token import Punctuation  # type: ignore
+    from pygments.lexer import inherit
+    from pygments.token import Punctuation
 
-        _ARROW_LEXERS[base] = type(
-            base.__name__,
-            (base,),
-            {"tokens": {"root": [(r"=>", Punctuation, "slashstartsregex"), inherit]}},
-        )
-    return _ARROW_LEXERS[base]
+    after_arrow = (r"=>", Punctuation, "slashstartsregex")
+    return type(base.__name__, (base,), {"tokens": {"root": [after_arrow, inherit]}})
+
+
+def _bracket_at_line_start_is_punctuation(base) -> type:
+    from pygments.lexer import bygroups
+    from pygments.token import Punctuation, Whitespace
+
+    bracket = (r"^(\s*)(\[)", bygroups(Whitespace, Punctuation))
+    levels = {
+        level: {**states, "root": [bracket, *states["root"]]}
+        for level, states in base.tokens.items()
+    }
+    return type(base.__name__, (base,), {"tokens": levels})
 
 
 NAME_LEXERS = {
@@ -393,11 +417,11 @@ def lexer_for(name: str, text: str):
     aside), or it has no dot and its first shebang_lines entry is a code-shebang.ere line;
     otherwise None. A modify_ template is a script, read by its shebang alone; a symlink_
     template holds a link target and gets None."""
-    from pygments.lexers import (  # type: ignore
+    from pygments.lexers import (
         get_lexer_by_name,
         get_lexer_for_filename,
     )
-    from pygments.util import ClassNotFound  # type: ignore
+    from pygments.util import ClassNotFound
 
     base = name.replace("\\", "/").rsplit("/", 1)[-1]
     template = base.lower().endswith(TEMPLATE_SUFFIX)
@@ -425,394 +449,6 @@ def lexer_for(name: str, text: str):
     if fallback is None and "." not in base:
         fallback = shebang_lexer(first_line)
     return None if fallback is None else get_lexer_by_name(fallback, **options)
-
-
-class _ShellComments:
-    """Comments and here-document bodies of a shell script, by the shell's own rules.
-
-    POSIX Shell Command Language, 2.3 Token Recognition, 2.4 Reserved Words and
-    2.7.4 Here-Document
-    (https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html):
-    "If the previous character was part of a word, the current character shall
-    be appended to that word"; only otherwise does "a '#'" start a comment that
-    runs "up to, but excluding, the next <newline>". Quotes, $'...', parameter
-    expansion, command substitution and arithmetic expansion belong to the word
-    they sit in. A reserved word such as case, esac or [[ counts only as the
-    first word of a command. A here-document "begins after the next NEWLINE
-    token and continues until there is a line containing only the delimiter",
-    the delimiter being the word after quote removal, leading tabs stripped for
-    <<-, and several on one line are read in order. Bash additions, per the Bash
-    reference manual (https://www.gnu.org/software/bash/manual/bash.html): a
-    (( )) arithmetic command, whose << is a shift; [[ ]], where parentheses and
-    << belong to the expression; <( ) and >( ) process substitution; $"...";
-    and an ANSI-C quoted $'...' delimiter, read after its escapes.
-
-    A construct left open at the end of the text (a quote, an expansion, a
-    substitution, a here-document with no delimiter line) or an arithmetic
-    expression with an unmatched ')' is one this reader got wrong or the shell
-    rejects. It never hides the rest of the file: everything read from its start
-    is dropped and reading starts again on the next line (a here-document's on
-    its first body line), so the lines after it are read as code and a comment
-    there is still found. A reader that searches for a closing character does so
-    through _close, which loses the construct at the end of the text, and no
-    position passes the end. A scan that still stops short of the end with
-    nothing lost raises under STRICT (the tests); otherwise the rest of the text
-    from where that scan began is read as plain lines, a line whose first
-    non-blank character is '#' being a comment.
-    """
-
-    STRICT = False
-
-    OPERATOR = frozenset(";&|<>()")
-    COMMAND_BREAK = frozenset(";&|()")
-    BLANK = frozenset(" \t")
-    KEYWORD_END = frozenset(" \t\n;&|<>()")
-    PRE_COMMAND = frozenset(
-        ("!", "{", "do", "elif", "else", "if", "then", "time", "until", "while")
-    )
-    WORD = re.compile(r"[^\s;&|<>()\"'`$\\]*")
-    ASSIGNMENT = re.compile(r"[A-Za-z_]\w*\+?=")
-    DOUBLE_ESCAPE = re.compile(r'\\(["\\$`])')
-    ANSI_ESCAPE = re.compile(r"\\(x[0-9A-Fa-f]{1,2}|[0-7]{1,3}|.)", re.DOTALL)
-    ANSI_CHAR = MappingProxyType(
-        {
-            "a": "\a",
-            "b": "\b",
-            "e": "\x1b",
-            "E": "\x1b",
-            "f": "\f",
-            "n": "\n",
-            "r": "\r",
-            "t": "\t",
-            "v": "\v",
-            "\\": "\\",
-            "'": "'",
-            '"': '"',
-            "?": "?",
-        }
-    )
-
-    def __init__(self, text: str):
-        self.s = text
-        self.i = 0
-        self.n = len(text)
-        self.spans: list[tuple[str, int, int]] = []
-        self.pending: list[tuple[str, bool]] = []
-        self.lost: tuple[int, int] | None = None
-
-    def spans_sorted(self) -> list[tuple[str, int, int]]:
-        at = 0
-        if self.s.startswith("#!"):
-            at = self._line_end(0)
-            self.spans.append(("hashbang", 0, at))
-        while True:
-            self.i, self.pending, self.lost = at, [], None
-            self._command(None, at)
-            lost: tuple[int, int] | None = self.lost
-            if lost is None:
-                if self.i != self.n:
-                    if self.STRICT:
-                        raise RuntimeError(
-                            f"shell scanner stopped at {self.i} of {self.n} with nothing lost"
-                        )
-                    self._line_comments(at)
-                break
-            start, resume = lost
-            self.spans = [span for span in self.spans if span[1] < start]
-            at = resume if resume > at else min(self._line_end(at) + 1, self.n)
-        return sorted(self.spans, key=lambda span: span[1])
-
-    def tokens(self) -> list:
-        from pygments.token import (  # type: ignore
-            Comment,
-            String,
-            Text,
-        )
-
-        kinds = {
-            "hashbang": Comment.Hashbang,
-            "comment": Comment.Single,
-            "heredoc": String,
-        }
-        out, at = [], 0
-        for kind, start, end in self.spans_sorted():
-            if start > at:
-                out.append((Text, self.s[at:start]))
-            out.append((kinds[kind], self.s[start:end]))
-            at = end
-        if at < self.n:
-            out.append((Text, self.s[at:]))
-        return out
-
-    def _line_end(self, at: int) -> int:
-        end = self.s.find("\n", at)
-        return self.n if end < 0 else end
-
-    def _line_comments(self, at: int) -> None:
-        self.spans = [span for span in self.spans if span[1] < at]
-        while at < self.n:
-            end = self._line_end(at)
-            line = self.s[at:end]
-            if line.lstrip(" \t").startswith("#"):
-                self.spans.append(("comment", end - len(line.lstrip(" \t")), end))
-            at = end + 1
-
-    def _lose(self, start: int, resume: int | None = None) -> None:
-        if resume is None:
-            resume = self._line_end(start) + 1
-        resume = min(resume, self.n)
-        if self.lost is None or start < self.lost[0]:
-            self.lost = (start, resume)
-        self.i = self.n
-
-    def _close(self, start: int, at: int, char: str, escapes: bool) -> int | None:
-        """The offset past the first `char` from `at` (a backslash escaping the next
-        character when `escapes`); at the end of the text, the construct opened at
-        `start` is lost and None comes back."""
-        while at < self.n:
-            c = self.s[at]
-            if c == char:
-                return at + 1
-            at += 2 if escapes and c == "\\" else 1
-        self._lose(start)
-        return None
-
-    def _skip_escape(self) -> None:
-        self.i = min(self.i + 2, self.n)
-
-    def _command(self, close: str | None, start: int) -> None:
-        s, in_word, at_command, cond, depth, cases = self.s, False, True, False, 0, 0
-        pattern_next = False
-        while self.i < self.n:
-            c = s[self.i]
-            if pattern_next and c not in self.BLANK:
-                pattern_next = False
-                if c not in "\n#":
-                    self._pattern(self.i)
-                    in_word = True
-                    continue
-            if c == close and (close == "`" or (depth == 0 and cases == 0)):
-                self.i += 1
-                return
-            if c == "\n":
-                self.i += 1
-                in_word, at_command = False, True
-                self._bodies()
-            elif c in self.BLANK:
-                self.i += 1
-                in_word = False
-            elif c == "#" and not in_word:
-                end = self._line_end(self.i)
-                if close == "`":
-                    tick = s.find("`", self.i, end)
-                    end = end if tick < 0 else tick
-                self.spans.append(("comment", self.i, end))
-                self.i = end
-            elif c == "\\":
-                in_word = in_word or s[self.i + 1 : self.i + 2] != "\n"
-                self._skip_escape()
-            elif s.startswith("<<<", self.i):
-                self.i += 3
-                in_word = False
-            elif s.startswith(("<(", ">("), self.i):
-                self.i += 2
-                self._command(")", self.i - 2)
-                in_word, at_command = True, False
-            elif s.startswith("<<", self.i) and not cond:
-                self._heredoc()
-                in_word = False
-            elif s.startswith("((", self.i) and at_command and not in_word:
-                self.i += 2
-                self._arithmetic(self.i - 2)
-                at_command = False
-            elif c in self.OPERATOR:
-                if c == "(":
-                    depth += 1
-                elif c == ")" and depth:
-                    depth -= 1
-                self.i += 1
-                in_word = False
-                at_command = at_command or c in self.COMMAND_BREAK
-            else:
-                if not in_word:
-                    word_match = self.WORD.match(s, self.i)
-                    end = word_match.end() if word_match is not None else self.i
-                    word = (
-                        s[self.i : end]
-                        if end >= self.n or s[end] in self.KEYWORD_END
-                        else None
-                    )
-                    if at_command and word == "[[":
-                        cond = True
-                    elif cond and word == "]]":
-                        cond = False
-                    elif cond and word == "=~":
-                        self.i, pattern_next = end, True
-                        continue
-                    elif at_command and close == ")" and word == "case":
-                        cases += 1
-                    elif at_command and cases and word == "esac":
-                        cases -= 1
-                    at_command = at_command and (
-                        word in self.PRE_COMMAND
-                        or bool(self.ASSIGNMENT.match(s, self.i))
-                    )
-                self._word_part(quoted=False)
-                in_word = True
-        if close is not None:
-            self._lose(start)
-
-    def _pattern(self, start: int) -> None:
-        """The regular expression after =~ in [[ ]]: one word in which ( and | are word
-        characters and a parenthesized group, blanks included, runs to its matching )."""
-        depth = 0
-        while self.i < self.n:
-            c = self.s[self.i]
-            if depth == 0 and (c in self.BLANK or c in "\n;&<>"):
-                return
-            if c == "(":
-                depth += 1
-                self.i += 1
-            elif c == ")":
-                if depth == 0:
-                    return
-                depth -= 1
-                self.i += 1
-            else:
-                self._word_part(quoted=False)
-        if depth:
-            self._lose(start)
-
-    def _word_part(self, quoted: bool) -> None:
-        c, start = self.s[self.i], self.i
-        if c == "'" and not quoted:
-            end = self._close(start, self.i + 1, "'", escapes=False)
-            if end is not None:
-                self.i = end
-        elif c == '"':
-            self.i += 1
-            self._double(start)
-        elif c == "$":
-            self._dollar(quoted)
-        elif c == "`":
-            self.i += 1
-            self._command("`", start)
-        elif c == "\\":
-            self._skip_escape()
-        else:
-            self.i += 1
-
-    def _double(self, start: int) -> None:
-        while self.i < self.n:
-            if self.s[self.i] == '"':
-                self.i += 1
-                return
-            self._word_part(quoted=True)
-        self._lose(start)
-
-    def _dollar(self, quoted: bool) -> None:
-        s, start = self.s, self.i
-        if s.startswith("$((", start):
-            self.i += 3
-            self._arithmetic(start)
-        elif s.startswith("$(", start):
-            self.i += 2
-            self._command(")", start)
-        elif s.startswith("${", start):
-            self.i += 2
-            self._braces(start)
-        elif s.startswith("$'", start) and not quoted:
-            end = self._close(start, start + 2, "'", escapes=True)
-            if end is not None:
-                self.i = end
-        else:
-            self.i += 1
-
-    def _braces(self, start: int) -> None:
-        while self.i < self.n:
-            if self.s[self.i] == "}":
-                self.i += 1
-                return
-            self._word_part(quoted=False)
-        self._lose(start)
-
-    def _arithmetic(self, start: int) -> None:
-        depth = 0
-        while self.i < self.n:
-            if self.s.startswith("))", self.i) and depth == 0:
-                self.i += 2
-                return
-            c = self.s[self.i]
-            if c == ")" and depth == 0:
-                break
-            if c in "()":
-                depth += 1 if c == "(" else -1
-                self.i += 1
-            else:
-                self._word_part(quoted=False)
-        self._lose(start)
-
-    def _heredoc(self) -> None:
-        s, start = self.s, self.i
-        self.i += 2
-        strip = s.startswith("-", self.i)
-        self.i += strip
-        while self.i < self.n and s[self.i] in self.BLANK:
-            self.i += 1
-        word = []
-        while self.i < self.n and s[self.i] not in self.KEYWORD_END:
-            c = s[self.i]
-            if s.startswith('$"', self.i):
-                self.i += 1
-                continue
-            ansi = s.startswith("$'", self.i)
-            if ansi or c in "'\"":
-                opened = self.i + ansi + 1
-                end = self._close(start, opened, s[opened - 1], escapes=c != "'")
-                if end is None:
-                    return
-                body = s[opened : end - 1]
-                if ansi:
-                    body = self._ansi(body)
-                elif c == '"':
-                    body = self.DOUBLE_ESCAPE.sub(r"\1", body)
-                word.append(body)
-                self.i = end
-            elif c == "\\":
-                word.append(s[self.i + 1 : self.i + 2])
-                self._skip_escape()
-            else:
-                word.append(c)
-                self.i += 1
-        if word:
-            self.pending.append(("".join(word), strip))
-
-    def _ansi(self, body: str) -> str:
-        def one(match: re.Match) -> str:
-            code = match.group(1)
-            if code[0] == "x" and len(code) > 1:
-                return chr(int(code[1:], 16))
-            if "0" <= code[0] <= "7":
-                return chr(int(code, 8))
-            return self.ANSI_CHAR.get(code, "\\" + code)
-
-        return self.ANSI_ESCAPE.sub(one, body)
-
-    def _bodies(self) -> None:
-        for delimiter, strip in self.pending:
-            start = self.i
-            while self.i < self.n:
-                end = self._line_end(self.i)
-                line = self.s[self.i : end]
-                self.i = min(end + 1, self.n)
-                if (line.lstrip("\t") if strip else line) == delimiter:
-                    break
-            else:
-                self.pending = []
-                self._lose(start, start)
-                return
-            self.spans.append(("heredoc", start, self.i))
-        self.pending = []
 
 
 def pygments_counts(path: Path) -> dict | None:
@@ -879,7 +515,7 @@ def census(files: list[Path], layer: str) -> tuple[list[dict], dict]:
     sources: dict[str, str | None] = {"lines": None, "bytes": None, "complexity": None}
     for p in files:
         rec = {"path": str(p), "sha256": sha256_of(p), "size": p.stat().st_size}
-        s = scc.get(str(Path(str(p)))) if scc else None
+        s = scc.get(p.resolve()) if scc else None
         g = pygments_counts(p) if use_pygments else None
         if g is None and layer == "pygments":
             return [], {"error": "pygments is not installed (pip install pygments)"}
@@ -918,32 +554,20 @@ def census(files: list[Path], layer: str) -> tuple[list[dict], dict]:
     return records, sources
 
 
-def _report_module():
-    spec = importlib.util.spec_from_file_location(
-        "comment_census_report",
-        Path(__file__).resolve().parent / "comment_census_report.py",
-    )
-    if spec is None or spec.loader is None:
-        raise RuntimeError("comment_census_report.py is missing")
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
-
-
 def totals(records: list[dict], dedupe: bool) -> dict:
-    return _report_module().totals(records, dedupe)
+    return _sibling("comment_census_report").totals(records, dedupe)
 
 
 def by_language(records: list[dict]) -> list[dict]:
-    return _report_module().by_language(records)
+    return _sibling("comment_census_report").by_language(records)
 
 
 def render(report: dict, top: int) -> str:
-    return _report_module().render(report, top)
+    return _sibling("comment_census_report").render(report, top)
 
 
 def main(argv: list[str] | None = None) -> int:
-    mod = _report_module()
+    mod = _sibling("comment_census_report")
     return mod.run_cli(
         argv,
         mod.CliConfig(

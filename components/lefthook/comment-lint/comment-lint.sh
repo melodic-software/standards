@@ -46,7 +46,8 @@ mapped, with its {{ }} actions blanked and its first non-blank line, and the fir
 line of each block branch that can open the render, read as a first line, when the
 rule above admits that file), or POSIX and
 Bash token rules for a shell script. Findings print as
-<path>:<line>: <message> on stderr; block exits 1, report exits 0. A file the comment
+<path>:<line>: <message> on stderr, then one line naming what is not a fix; block exits 1,
+report exits 0. A file the comment
 reader fails on is named on stderr while the other files are still judged, and blocks
 like any tool failure. An ADR pointer's record is looked up in comment_adr_dir where
 the file's text is read: the index, the work tree with --worktree, or the pushed tips.
@@ -250,7 +251,10 @@ if ((rc != 0 && rc != 5)); then
   exit 1
 fi
 checks_filter_findings <"$CHECKS_TMP/findings" >"$CHECKS_TMP/blocking"
-[[ -s "$CHECKS_TMP/blocking" ]] && cat "$CHECKS_TMP/blocking" >&2
+if [[ -s "$CHECKS_TMP/blocking" ]]; then
+  cat "$CHECKS_TMP/blocking" >&2
+  printf 'Not a fix: a link that does not state the constraint, a reworded comment, an ignore marker, or a comment_lint_allow or comment_lint_exclude entry.\n' >&2
+fi
 [[ "$level" == block ]] || exit 0
 if ((rc == 5)); then
   checks_tool_failed comment-lint.py "$rc" 'reading the files named above'

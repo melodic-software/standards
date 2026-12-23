@@ -111,3 +111,16 @@ updates:
         update-types:
           - "minor"
           - "patch"
+  - package-ecosystem: pip
+    directory: /components/lefthook/comment-lint
+    labels: ["dependencies"]
+    open-pull-requests-limit: 5
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 3
+    groups:
+      pip-minor-patch:
+        update-types:
+          - "minor"
+          - "patch"
