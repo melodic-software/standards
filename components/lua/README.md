@@ -11,12 +11,14 @@ correctness.
 - [`selene-std.yaml`](selene-std.yaml): the default for a repository that adds no
   globals. It only names `standards-lua` as its base.
 
-These files are not synced. Execution and the tool version pins belong to the
+These files are not synced. The CI check and the tool version pins belong to the
 `ci-workflows` repository, and the [runner policy](../runner-policy/policy.json)
-lists the inputs its `pr-run-checks-lua.yml` may take.
+lists the inputs its `pr-run-checks-lua.yml` may take. The commit hook is the
+opt-in slice [`lua.yaml`](../lefthook/lua.yaml).
 
 One StyLua pass does not always settle: a second pass can still rewrite a nested
-call. After reformatting, repeat it until `stylua --check` passes.
+call. The hook repeats it. After reformatting by hand, repeat it until
+`stylua --check` passes.
 
 ## Lint choices
 
@@ -52,8 +54,10 @@ the lint and still hides a misspelling.
 | Override | not supported | with `--config-path` and `--config` set to these files, a local `stylua.toml`, `.editorconfig` or `selene.toml` has no effect |
 
 selene looks for every globals file in the repository's root first. Never commit
-a root `standards-lua.*` or `lua51.*`: it silently replaces the shared file. Put
-its globals in `selene-std.yaml`.
+a root `selene-std.toml`, `standards-lua.*` or `lua51.*`: it silently replaces the
+shared file. Put its globals in `selene-std.yaml`. `selene-std.yml` works too, but
+only one of the two may exist, because selene reads only the `.yml` file then. The
+CI action and the commit hook refuse both cases.
 
 A repository whose host adds globals declares each one with its real shape:
 
