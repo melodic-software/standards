@@ -10,7 +10,7 @@ export interface RepoRecord {
   private: boolean;
   sandbox: boolean;
   installed: boolean;
-  defaultBranch?: string;
+  defaultBranch?: string | undefined;
   headSha: string;
 }
 

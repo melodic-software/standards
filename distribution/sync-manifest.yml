@@ -131,7 +131,6 @@ components:
       ruff.toml: ruff.toml
     previous-destinations:
       - .github/standards/ruff/ruff-complexity.toml
-      - .lefthook/python.yml
   security-scan-caller:
     files:
       components/security-scan/maintenance-scan-secrets-and-code-fleet.yml: .github/workflows/maintenance-scan-secrets-and-code.yml
@@ -144,6 +143,9 @@ components:
   telemetry-schedule-fleet-caller:
     files:
       components/telemetry-schedule/on-telemetry-schedule-fleet.yml: .github/workflows/on-telemetry-schedule-fleet.yml
+  trusted-actors:
+    files:
+      components/trusted-actors/trusted-actors.json: .github/scripts/lib/fixtures/standards/components/trusted-actors/trusted-actors.json
   tsconfig:
     files:
       components/tsconfig/tsconfig.json: .github/standards/tsconfig/tsconfig.json
@@ -174,6 +176,7 @@ targets:
       - red-main-recovery-caller
       - repository-text
       - telemetry-schedule-caller
+      - tsconfig
   melodic-software/automation-console:
     managed:
       - biome
@@ -187,8 +190,10 @@ targets:
       - red-main-recovery-caller
       - repository-text
       - telemetry-schedule-caller
+      - tsconfig
   melodic-software/azure-iac:
     managed:
+      - biome
       - comment-policy
       - dotnet-analysis
       - node-runtime
@@ -240,6 +245,7 @@ targets:
       - policy-ratchets-schema
       - psscriptanalyzer
       - repository-text
+      - tsconfig
     dest-overrides:
       comment-hygiene:
         components/comment-hygiene/comment-hygiene-patterns.sh: .github/actions/check-comment-markers/comment-hygiene-patterns.sh
@@ -286,6 +292,7 @@ targets:
       - telemetry-schedule-caller
   melodic-software/claude-code-plugins:
     managed:
+      - biome
       - codeql-scan
       - comment-policy
       - issue-body-contract-bugs
@@ -297,12 +304,16 @@ targets:
       - pr-review-caller
       - red-main-recovery-canary-caller
       - repository-text
+      - ruff
       - telemetry-schedule-canary-caller
+      - trusted-actors
     dest-overrides:
       path-detection:
         components/path-detection/machine-path-patterns.sh: plugins/guardrails/lib/path-detection/machine-path-patterns.sh
       red-main-recovery-canary-caller:
         components/red-main-recovery/on-red-main-recovery-canary.yml: .github/workflows/on-red-main-recovery.yml
+      ruff:
+        ruff.toml: .ruff-standards.toml
       telemetry-schedule-canary-caller:
         components/telemetry-schedule/on-telemetry-schedule-canary.yml: .github/workflows/on-telemetry-schedule.yml
     locally-owned:
@@ -315,10 +326,6 @@ targets:
         reason: >-
           Its caller also starts on On Review Signal and carries its own resolve-unblock.sh and
           merge-queue escalation jobs.
-      ruff:
-        reason: >-
-          Its ruff.toml sets its own target-version, selects the C901 and PLR0913 complexity rules
-          for the whole repository, excludes one eval fixture and ignores S101 in its test layout.
   melodic-software/claude-code-proxy:
     managed:
       - comment-policy
@@ -330,6 +337,7 @@ targets:
       - psscriptanalyzer-staged
       - red-main-recovery-fleet-caller
       - repository-text
+      - ruff
       - security-scan-caller
       - telemetry-schedule-fleet-caller
     dest-overrides:
@@ -339,13 +347,10 @@ targets:
         components/pr-review/on-pull-request-review-fleet.yml: .github/workflows/on-pull-request-review.yml
       red-main-recovery-fleet-caller:
         components/red-main-recovery/on-red-main-recovery-fleet.yml: .github/workflows/on-red-main-recovery.yml
+      ruff:
+        ruff.toml: .ruff-standards.toml
       telemetry-schedule-fleet-caller:
         components/telemetry-schedule/on-telemetry-schedule-fleet.yml: .github/workflows/on-telemetry-schedule.yml
-    locally-owned:
-      ruff:
-        reason: >-
-          Its ruff.toml adds a target-version, the PT rules and a format exclusion for the quoted
-          sources in docs/research/ to the organization rules.
   melodic-software/control-hub:
     managed:
       - comment-policy
@@ -366,6 +371,7 @@ targets:
         components/telemetry-schedule/on-telemetry-schedule-fleet.yml: .github/workflows/on-telemetry-schedule.yml
   melodic-software/dotfiles:
     managed:
+      - biome
       - comment-policy
       - commit-convention
       - dependabot-automerge-fleet-caller

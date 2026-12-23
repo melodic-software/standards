@@ -366,9 +366,10 @@ function runDotnetLane(): void {
 }
 
 async function runGoLane(): Promise<void> {
-  const { TOOL_SPECS } = await import("./install-tool.ts");
+  const { resolveToolSpec } = await import("./install-tool.ts");
   const expectedGo = process.env.GO_VERSION || "1.27.5";
-  const expectedLint = process.env.GOLANGCI_LINT_VERSION || TOOL_SPECS["golangci-lint"].version;
+  const expectedLint =
+    process.env.GOLANGCI_LINT_VERSION || resolveToolSpec("golangci-lint").version;
   run("node", [".github/capabilities/ci-tools/install-tool.ts", "golangci-lint"]);
   const goVersion = execFileSync("go", ["env", "GOVERSION"], { encoding: "utf8" }).trim();
   if (goVersion !== `go${expectedGo}`) {
