@@ -156,13 +156,21 @@ gl_non_reindent_ranges() {
     END { flush() }'
   local -a st=("${PIPESTATUS[@]}")
   if ((st[0] != 0 && st[0] != 141)); then
-    checks_tool_failed git "${st[0]}" "checking reindented lines in $file"
-    printf 'guardrails: git exited %s while checking reindented lines in %s\n' "${st[0]}" "$file" >>"$scan_error"
+    checks_tool_failed git "${st[0]}" "checking reindented lines in $(shown_path "$file")"
+    printf 'guardrails: git exited %s while checking reindented lines in %s\n' "${st[0]}" "$(shown_path "$file")" >>"$scan_error"
   fi
   if ((st[1] != 0)); then
-    checks_tool_failed awk "${st[1]}" "checking reindented lines in $file"
-    printf 'guardrails: awk exited %s while checking reindented lines in %s\n' "${st[1]}" "$file" >>"$scan_error"
+    checks_tool_failed awk "${st[1]}" "checking reindented lines in $(shown_path "$file")"
+    printf 'guardrails: awk exited %s while checking reindented lines in %s\n' "${st[1]}" "$(shown_path "$file")" >>"$scan_error"
   fi
+}
+
+gl_finding_exempt() {
+  case "$1" in
+    secret-*) secret_exempt "$2" ;;
+    path-*) path_exempt "$2" ;;
+    *) return 1 ;;
+  esac
 }
 
 gl_line_in_ranges() {
@@ -181,7 +189,7 @@ gl_has_non_ascii() {
 
 gl_content_scan() {
   local result="$1"
-  local -a staged=() blobs=() sizes=() named=() commits=() tags=() fb_flags=() fb_keep_keys=() ren_keys=() ren_olds=()
+  local -a staged=() blobs=() old_blobs=() sizes=() commits=() tags=() fb_flags=() fb_keep_keys=() ren_keys=() ren_olds=()
   local rs=$'\x1e' us=$'\x1f' reg_ok_set=$'\x1e' fb_key_set=$'\x1e' skip_set=$'\x1e' commit_tags=" "
   local meta rest f old_f tag="" commit="$scan_commit" k=0 i s st_code has_gl_work=0 has_fb=0
 
@@ -224,12 +232,12 @@ gl_content_scan() {
         ;;
     esac
     rest="${rest#* }"
+    old_blobs+=("${rest%% *}")
     rest="${rest#* }"
     staged+=("$f")
     blobs+=("${rest%% *}")
     commits+=("$commit")
     tags+=("$tag")
-    named+=("$f${commit:+ (commit ${commit:0:12})}")
     if [[ -n "$old_f" ]]; then
       ren_keys+=("$commit$tab$f")
       ren_olds+=("$old_f")
@@ -253,8 +261,8 @@ gl_content_scan() {
     [[ "$s" =~ ^[0-9]+$ ]] || s=0
     f="${staged[i]}"
     commit="${commits[i]}"
-    if ((s > MAX_BYTES)); then
-      oversize_notice "${named[i]}"
+    if ((s > MAX_BYTES)) && ! oversize_readable "${old_blobs[i]}" "${blobs[i]}"; then
+      oversize_notice "$f" "$commit" "$OVERSIZE_REASON"
       skip_set+="$commit$tab$f$rs"
       continue
     fi
@@ -370,9 +378,10 @@ gl_content_scan() {
       local -a rc_keys=() rc_vals=()
       local gl_buckets="$CHECKS_TMP/gl-buckets"
       : >"$gl_buckets"
-      local rec gc grid gdesc gline gfile gkey gkind gtag rc_hit rc_i ren_old ren_i
+      local rec gc grid gdesc gline gfile gkey gkind gtag rc_hit rc_i ren_old ren_i exempt_head="" exempt_tail=""
       while IFS= read -r -d '' rec; do
         [[ -n "$rec" ]] || continue
+        [[ -z "$exempt_head" || "$rec" != "$exempt_head"*"$exempt_tail" ]] || continue
         gc="${rec%%"$us"*}"
         rec="${rec#*"$us"}"
         grid="${rec%%"$us"*}"
@@ -388,7 +397,7 @@ gl_content_scan() {
           if [[ "$commit_tags" != *" $gc="* ]]; then
             case "$grid" in
               secret-* | path-*)
-                printf 'guardrails: unattributable gitleaks finding for %s (%s)\n' "$gfile" "$grid" >>"$scan_error"
+                printf 'guardrails: unattributable gitleaks finding for %s (%s)\n' "$(shown_path "$gfile")" "$grid" >>"$scan_error"
                 ;;
               *) ;;
             esac
@@ -410,19 +419,21 @@ gl_content_scan() {
           ((fb_hit)) && continue
           case "$grid" in
             secret-* | path-*)
-              printf 'guardrails: unattributable gitleaks finding for %s (%s)\n' "$gfile" "$grid" >>"$scan_error"
+              printf 'guardrails: unattributable gitleaks finding for %s (%s)\n' "$(shown_path "$gfile")" "$grid" >>"$scan_error"
               ;;
             *) ;;
           esac
           continue
         fi
+        if gl_finding_exempt "$grid" "$gfile"; then
+          exempt_head="$gc$us$grid$us" exempt_tail="$us$gfile"
+          continue
+        fi
         case "$grid" in
           secret-*)
-            secret_exempt "$gfile" && continue
             gkind=0
             ;;
           path-*)
-            path_exempt "$gfile" && continue
             rc_hit=-1
             for ((rc_i = 0; rc_i < ${#rc_keys[@]}; rc_i++)); do
               if [[ "${rc_keys[rc_i]}" == "$gkey" ]]; then

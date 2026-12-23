@@ -14,6 +14,44 @@ set -uo pipefail
 # shellcheck source=content-scan.sh
 . "$here/content-scan.sh" || exit 1
 
+configured_remote() {
+  local remotes remote url
+  remotes="$(git remote 2>/dev/null)"
+  while IFS= read -r remote; do
+    if [[ "$remote" == "$1" ]]; then
+      printf '%s' "$remote"
+      return 0
+    fi
+  done <<<"$remotes"
+  while IFS= read -r remote; do
+    while IFS= read -r url; do
+      if [[ -n "$url" && ("$url" == "$1" || "$url" == "${2:-}") ]]; then
+        printf '%s' "$remote"
+        return 0
+      fi
+    done < <(
+      git remote get-url --all "$remote" 2>/dev/null
+      git remote get-url --push --all "$remote" 2>/dev/null
+    )
+  done <<<"$remotes"
+}
+
+scan_remote() {
+  local remote
+  while IFS= read -r remote; do
+    if [[ -n "$(checks_remote_head "$remote")" ]]; then
+      printf '%s' "$remote"
+      return 0
+    fi
+  done < <(printf '%s\norigin\n%s\n' "$(configured_remote "$@")" "$(git remote 2>/dev/null)" | awk 'NF && !seen[$0]++')
+  printf 'origin'
+}
+
+if [[ -n "${1:-}" && "$1" != --worktree ]]; then
+  pushed_to="$1"
+  shift
+  set -- "$(scan_remote "$pushed_to" "$@")" "$@"
+fi
 checks_init pre-push "$@" || exit 0
 content_scan_init
 blocking="$CHECKS_TMP/blocking"
