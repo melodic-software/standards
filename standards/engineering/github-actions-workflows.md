@@ -28,6 +28,14 @@ Use GitHub's native workflow dependency lockfile (`.github/workflows/actions.loc
 - **Known `gh actions-lock` caveats.** `gh actions-lock` ignores `.github/dependabot.yml` `cooldown.exclude` filters and emits `local-action` warnings for runtime-staged checkout paths such as `./.base/*`.
 - **A credential action belongs in a `HOSTED_` job.** The lockfile pins its commit; [Runner selection](#runner-selection) decides where it runs. No repository file grants an exception.
 
+## Reusable-workflow channels (`@v1` / `@stable`) and thin callers
+
+Cross-repository reusable workflow calls (`jobs.<job_id>.uses`) do not create step-level lockfile entries in `.github/workflows/actions.lock` (their workflow entry stays `[]`), eliminating fleet-wide relock churn when `ci-workflows` advances:
+
+- **Channel promotion (`@main` canary -> `@v1` / `@stable`):** `melodic-software/pr-pipeline-sandbox` tracks `@main` as the live canary repository. Once canary verification passes, `melodic-software/ci-workflows` advances the moving `@v1` / `@stable` channel tags so downstream repositories consume vetted workflow updates without daily lockfile PRs.
+- **Wave 1 reusable wrappers:** Prefer calling `ci-workflows`'s `workflow_call` wrappers (`pr-check-contract-reusable.yml`, `pr-review-resolve-trigger.yml`, `pr-require-checks-report-status.yml`) at job level over step-level composite action calls once available, while preserving every required `pull_request` activity type (`opened`, `synchronize`, `reopened`, `ready_for_review`, `edited`, `labeled`, `unlabeled`) on thin callers.
+- **Self-relock for `standards`:** Because `melodic-software/standards` is the sync source rather than a sync target, `.github/workflows/maintenance-repin-actions-lock.yml` runs weekly on Mondays UTC with `advance-own: true` so `standards/.github/workflows/actions.lock` never freezes stale.
+
 ## Same-repository references (`uses: $/...`)
 
 Prefer GitHub's self-repository `$/` syntax over workspace-relative `./` whenever a workflow calls an action or reusable workflow from the same repository at the running commit:
