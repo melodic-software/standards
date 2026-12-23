@@ -24,38 +24,27 @@ import {
 export { DEFAULT_RATCHETS };
 
 const MODE_STRICTNESS = ["advisory", "auto", "enforcing"];
+const RULE_LEVELS = new Set(["off", "warn", "error"]);
 
-const RATCHET_KEYS = [
-  "maxInlineRunLines",
-  "maxInlineScriptLines",
-  "maxParams",
-  "bidiUnicode",
-  "bidiUnicodeExclude",
-  "noDeepParentTraversal",
-  "cantFailTests",
-  "banEnvScripts",
-  "maxIfOperators",
-  "banIfFormatPacking",
-  "maxWorkflowInputs",
-  "maxWorkflowInputsByFile",
-  "maxActionInputs",
-  "zeroWorkflowComments",
-  "maxWorkflowLines",
-  "requireJobTimeout",
-  "requireShaPins",
-  "requireShaPinsStrict",
-  "banLegacyGithubJs",
-  "contextBudgetsKb",
-  "contextBudgets",
-];
+const { $schema: _schema, schemaVersion: _version, ...ORG_SETTINGS } = DEFAULT_RATCHETS;
 
-export function resolvePolicyRatchetSettings(overrides = {}) {
-  const safe = overrides ?? {};
-  const resolved = safe.mode === undefined ? {} : { mode: safe.mode };
-  for (const key of RATCHET_KEYS) {
-    resolved[key] = safe[key] ?? DEFAULT_RATCHETS[key];
+function resolveSetting(orgValue, override) {
+  if (RULE_LEVELS.has(orgValue) && typeof override === "boolean") {
+    return override ? "error" : "off";
   }
-  return resolved;
+  if (typeof orgValue === "object" && !Array.isArray(orgValue)) {
+    return { ...orgValue, ...override };
+  }
+  return override ?? orgValue;
+}
+
+export function resolvePolicyRatchetSettings(overrides) {
+  return Object.fromEntries(
+    Object.entries(ORG_SETTINGS).map(([key, orgValue]) => [
+      key,
+      resolveSetting(orgValue, overrides?.[key]),
+    ]),
+  );
 }
 
 function groupFindingsByFile(list) {
@@ -194,10 +183,7 @@ function buildBaseBudgetByFile(baseFindings) {
 
 export function evaluatePolicyRatchets(input) {
   const ratchets = resolvePolicyRatchetSettings(input.ratchets);
-  const mode =
-    input.mode === "enforcing" || input.mode === "advisory"
-      ? input.mode
-      : (ratchets.mode ?? "auto");
+  const mode = input.mode === "enforcing" || input.mode === "advisory" ? input.mode : ratchets.mode;
   const mutationReport = evaluateDiffMutationReport({
     mutationReport: input.mutationReport,
     changedFiles: input.changedFiles,
@@ -243,7 +229,7 @@ export function evaluatePolicyRatchets(input) {
 }
 
 function findingKey(f) {
-  const message = f.message.replace(/\(max \d+\)|> \d+ bytes(?: \(\d+ KB\))?/gu, "");
+  const message = f.message.replace(/\(max \d+\)|> \d+ (?:bytes(?: \(\d+ KB\))?|lines)/gu, "");
   return [f.rule, f.file, f.line ?? "", f.column ?? "", message].join("\0");
 }
 

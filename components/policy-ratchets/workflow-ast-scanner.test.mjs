@@ -408,10 +408,9 @@ test("evaluateLegacyGithubJs blocks new legacy JS files under .github/ monotonic
   );
 
   const autoResult = evaluatePolicyRatchets({
-    mode: "auto",
     files: [existing, added, tsFile],
     baseFiles: [existing],
-    ratchets: { banLegacyGithubJs: "error" },
+    ratchets: { mode: "auto", banLegacyGithubJs: "error" },
   });
   assert.equal(autoResult.ok, false);
   assert.deepEqual(
