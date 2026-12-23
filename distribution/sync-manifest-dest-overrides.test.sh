@@ -168,6 +168,14 @@ prod_plugins="$("$engine" dest-paths --source-root "$root" --target melodic-soft
 assert_contains 'claude-code-plugins resolves path-detection override' "$prod_plugins" \
   'plugins/guardrails/lib/path-detection/machine-path-patterns.sh'
 
+while read -r target path; do
+  assert_contains "$target receives the configuration switches where its code reads them" \
+    "$("$engine" dest-paths --source-root "$root" --target "melodic-software/$target" 2>&1)" "$path"
+done <<'TARGETS'
+claude-code-account-rotation src/ClaudeCodeAccountRotation.Core/Configuration/switches.json
+github-iac .github/governance-verify/switches.json
+TARGETS
+
 for target in claude-code-plugins claude-code-proxy; do
   root_ruff_files="$("$engine" dest-paths --source-root "$root" --target "melodic-software/$target" 2>&1 |
     grep -E '^[^/]*ruff[^/]*$')"

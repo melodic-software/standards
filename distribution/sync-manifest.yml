@@ -14,6 +14,9 @@ components:
   comment-hygiene:
     files:
       components/comment-hygiene/comment-hygiene-patterns.sh: tools/shared/comment-hygiene/comment-hygiene-patterns.sh
+  configuration-switches:
+    files:
+      components/configuration-switches/switches.json: .github/standards/configuration-switches/switches.json
   dotnet-analysis:
     files:
       components/dotnet-analysis/BannedSymbols.txt: eng/dotnet-analysis/BannedSymbols.txt
@@ -179,6 +182,12 @@ targets:
       - repository-text
       - security-scan-caller
       - telemetry-schedule-caller
+    locally-owned:
+      configuration-switches:
+        reason: >-
+          Its broker test compares src/lanes-token-broker/src/switches.json with the config resolver
+          vendored from ci-workflows. A changed value must land in both in one pull request, and a
+          sync pull request cannot do that. Ends when azure-iac can take either side first.
   melodic-software/ci-runner:
     managed:
       - codeql-scan
@@ -235,6 +244,7 @@ targets:
   melodic-software/claude-code-account-rotation:
     managed:
       - codeql-scan
+      - configuration-switches
       - dotnet-analysis
       - editorconfig
       - node-runtime
@@ -244,6 +254,9 @@ targets:
       - red-main-recovery-caller
       - repository-text
       - telemetry-schedule-caller
+    dest-overrides:
+      configuration-switches:
+        components/configuration-switches/switches.json: src/ClaudeCodeAccountRotation.Core/Configuration/switches.json
   melodic-software/claude-code-plugins:
     managed:
       - biome
@@ -342,6 +355,7 @@ targets:
           drop the art, sound and engine rules.
   melodic-software/github-iac:
     managed:
+      - configuration-switches
       - dotnet-analysis
       - editorconfig
       - node-runtime
@@ -353,6 +367,8 @@ targets:
       - security-scan-caller
       - telemetry-schedule-caller
     dest-overrides:
+      configuration-switches:
+        components/configuration-switches/switches.json: .github/governance-verify/switches.json
       pr-review-version-bump-caller:
         components/pr-review/on-pull-request-review-version-bump.yml: .github/workflows/on-pull-request-review.yml
   melodic-software/knowledge-corpus:

@@ -100,7 +100,8 @@
       "eng/dotnet-analysis/Directory.Build.targets",
       "eng/dotnet-analysis/dotnet.globalconfig",
       "eng/dotnet-analysis/dotnet.tests.globalconfig",
-      "nuget.config"
+      "nuget.config",
+      "src/ClaudeCodeAccountRotation.Core/Configuration/switches.json"
     ],
     "melodic-software/claude-code-plugins": [
       ".editorconfig",
@@ -172,6 +173,7 @@
     "melodic-software/github-iac": [
       ".editorconfig",
       ".gitattributes",
+      ".github/governance-verify/switches.json",
       ".github/workflows/maintenance-scan-secrets-and-code.yml",
       ".github/workflows/on-pull-request-review.yml",
       ".github/workflows/on-red-main-recovery.yml",
