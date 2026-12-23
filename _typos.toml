@@ -63,6 +63,8 @@ Win32_PnPEntity = "Win32_PnPEntity"
 xdescribe = "xdescribe"
 
 [files]
+ignore-hidden = false
 extend-exclude = [
+  ".git",
   "*.min.*",
 ]
