@@ -70,7 +70,7 @@ distribution/sync-manifest.sh plan --source-root . --manifest distribution/sync-
 
 ## Non-synced and handoff consumers
 
-- **Runner policy:** Not synced; enrolled repos (`claude-code-account-rotation`, `claude-code-plugins`, `dotfiles`, `github-iac`, `medley`, `provisioning`; `ci-workflows` reads `policy.json` directly) run `components/runner-policy/` from `standards@main` via `download-standards`. Full routing, `.github/runner-policy.json`, exception, and grant contracts live in [`components/runner-policy/README.md`](../components/runner-policy/README.md). Verify repo visibility triggers in [`REVIEW-CREDENTIAL.md`](REVIEW-CREDENTIAL.md#review-triggers).
+- **Runner policy:** Not synced; enrolled repos (`claude-code-account-rotation`, `claude-code-plugins`, `dotfiles`, `github-iac`, `provisioning`; `ci-workflows` reads `policy.json` directly) run `components/runner-policy/` from `standards@main` via `download-standards`. Full routing, `.github/runner-policy.json`, exception, and grant contracts live in [`components/runner-policy/README.md`](../components/runner-policy/README.md). Verify repo visibility triggers in [`REVIEW-CREDENTIAL.md`](REVIEW-CREDENTIAL.md#review-triggers).
 - **Go analysis:** `go-analysis` materializes `.golangci.yml` byte-exact (`melodic-software/ci-runner`); workflow execution and tool pins live in `ci-workflows`.
 
 ## managed-files-guard
@@ -91,7 +91,7 @@ Per-target `lychee-online-<repo>` components under `components/lychee-online/tar
 
 ## dependabot-automerge caller components
 
-`dependabot-automerge-caller` (`.github/workflows/pr-automerge-dependabot-hosted.yml`, `ubuntu-slim`, public targets) and `dependabot-automerge-fleet-caller` (`.github/workflows/pr-automerge-dependabot.yml`, `PRIVATE_CI_CONTROL_RUNNER`, fleet-enrolled private targets) materialize thin callers for `ci-workflows`' `pr-automerge-dependabot.yml@main`, which reads `components/dependabot-policy/policy.json` from `standards@main`. `ci-workflows`, `medley` and `azure-iac` stay `locally-owned`. Details live in [`components/dependabot-automerge/README.md`](../components/dependabot-automerge/README.md).
+`dependabot-automerge-caller` (`.github/workflows/pr-automerge-dependabot-hosted.yml`, `ubuntu-slim`, public targets) and `dependabot-automerge-fleet-caller` (`.github/workflows/pr-automerge-dependabot.yml`, `PRIVATE_CI_CONTROL_RUNNER`, fleet-enrolled private targets) materialize thin callers for `ci-workflows`' `pr-automerge-dependabot.yml@main`, which reads `components/dependabot-policy/policy.json` from `standards@main`. `ci-workflows` and `azure-iac` stay `locally-owned`. Details live in [`components/dependabot-automerge/README.md`](../components/dependabot-automerge/README.md).
 
 ## pr-check-contract caller components
 

@@ -188,6 +188,65 @@ check 'a base team file looser than the org file still blocks' '1' "$?"
 check 'a base team file looser than the org file is named' '1' \
   "$(grep -c "^comment-settings: $TEAM sets comment_lint: off, looser than block in $ORG; block stands$" <<<"$out")"
 
+OPT_IN=docs/conventions/source-control.yaml
+opted_clone() {
+  local clone
+  clone="$(new_clone "$1" off)"
+  git -C "$TMP/origin.$1" rm -q "$TEAM"
+  mkdir -p "$TMP/origin.$1/docs/conventions"
+  printf 'standards_repository: %s\n' "$2" >"$TMP/origin.$1/$OPT_IN"
+  commit_all "$TMP/origin.$1" 'the base names its standards repository and has no org file'
+  git -C "$clone" fetch -q origin
+  git -C "$clone" checkout -q -B feature origin/main
+  planted >>"$clone/src/app.py"
+  printf '%s\n' "$clone"
+}
+
+clone="$(opted_clone opted melodic-software/standards)"
+commit_all "$clone" planted
+run_gate "$clone" >/dev/null
+check 'a base that names standards and has no org file blocks under the shipped baseline' '1' "$?"
+rm "$clone/$OPT_IN"
+commit_all "$clone" 'the opt-in removed'
+out="$(run_gate "$clone")"
+check 'a branch cannot remove the opt-in its base has' '1|1' \
+  "$?|$(grep -c '^src/app.py:2: comment outside' <<<"$out")"
+
+mkdir -p "$TMP/partial/components"
+cp -R "$PLUGIN" "$TMP/partial/components/lefthook"
+partial="$TMP/partial/components/lefthook/comment-lint/comment-lint-ci.sh"
+out="$(run_gate "$clone" "$partial")"
+check 'a missing shipped baseline fails and is named' '1|1' \
+  "$?|$(grep -c 'components/comment-policy/comment-policy.org.yaml is missing' <<<"$out")"
+out="$(cd "$clone" && bash "$partial" --level HEAD origin/main 2>&1)"
+check '--level fails and names a missing shipped baseline instead of printing off' '3|1|0' \
+  "$?|$(grep -c 'components/comment-policy/comment-policy.org.yaml is missing' <<<"$out")|$(grep -cx off <<<"$out")"
+
+for name in opted-encoded org-encoded; do
+  case "$name" in
+    opted-*) clone="$(opted_clone "$name" melodic-software/standards)" ;;
+    *)
+      clone="$(org_clone "$name")"
+      planted >>"$clone/src/app.py"
+      ;;
+  esac
+  printf 'docs/conventions/* working-tree-encoding=UTF-16LE-BOM\n' >"$clone/.gitattributes"
+  git -C "$clone" add .gitattributes src/app.py
+  git -C "$clone" -c user.name=t -c user.email=t@example.invalid commit -q --no-verify -m 'planted, the policy files re-encoded' 2>/dev/null
+  out="$(run_gate "$clone")"
+  check "a branch cannot re-encode the policy files its base has: $name" '1|1' \
+    "$?|$(grep -c '^src/app.py:2: comment outside' <<<"$out")"
+done
+
+clone="$(opted_clone other-org acme/standards)"
+commit_all "$clone" planted
+run_gate "$clone" >/dev/null
+check 'a base that names another standards repository keeps the lint off' '0' "$?"
+printf 'standards_repository: melodic-software/standards\n' >"$clone/$OPT_IN"
+commit_all "$clone" 'the opt-in added'
+run_gate "$clone" >/dev/null
+check 'an opt-in the branch adds takes effect only once merged' '0' "$?"
+
 clone="$(new_clone personal block)"
 planted >>"$clone/src/app.py"
 printf 'comment_posture: explanatory\n' >"$clone/docs/conventions/comment-policy.local.yaml"

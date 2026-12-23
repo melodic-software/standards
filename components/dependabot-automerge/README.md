@@ -46,9 +46,9 @@ Per [component lifecycle](../../docs/component-lifecycle.md#admission-evidence):
   (`claude-code-proxy`, `control-hub`, `dotfiles`, `github-iac`,
   `knowledge-corpus`, `provisioning`, `songwriting`) for
   `dependabot-automerge-fleet-caller`.
-  `ci-workflows` (hosts the reusable itself), `medley` (carries an extra
-  repo-local `automerge` job) and `azure-iac` (turns package auto-merge off,
-  because a merge there can lead to a deploy) stay `locally-owned`.
+  `ci-workflows` (hosts the reusable itself) and `azure-iac` (turns package
+  auto-merge off, because a merge there can lead to a deploy) stay
+  `locally-owned`.
   `standards` is the manifest source, not a target, and keeps its repo-local
   caller with explicit
   `review-only-dependencies: '["yaml"]'`.

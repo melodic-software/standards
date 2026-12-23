@@ -13,6 +13,7 @@ import {
   extractIndentedPythonBlock,
   readPythonLayout,
 } from "./cant-fail-python.mjs";
+import { DEFAULT_RATCHETS } from "./defaults.mjs";
 
 export { maskJsLiterals };
 
@@ -83,7 +84,7 @@ function scanSingleBodyLine({ raw, lineNo, blockName, file, severity, profile, f
         name: blockName,
         kind: "recomputed-expectation",
         language: profile.language,
-        message: `test "${blockName}" compares output against an identically recomputed expression`,
+        message: `test "${blockName}" compares output against an identically recomputed expression. Fix: compare with a literal expected value. Not a fix: computing the same value in another place.`,
       }),
     );
   }
@@ -99,7 +100,7 @@ function scanSingleBodyLine({ raw, lineNo, blockName, file, severity, profile, f
         name: blockName,
         kind: "inert-assertion",
         language: profile.language,
-        message: `test "${blockName}" uses an inert constant or self-comparison assertion`,
+        message: `test "${blockName}" uses an inert constant or self-comparison assertion. Fix: compare the real result with a literal expected value. Not a fix: another check that is always true.`,
       }),
     );
   }
@@ -125,7 +126,7 @@ function appendConditionalSummary({
         name: block.name,
         kind: "conditional-assertion",
         language,
-        message: `test "${block.name}" can return early before reaching its first assertion`,
+        message: `test "${block.name}" can return early before reaching its first assertion. Fix: replace the early return with an assertion on its condition, or, if the test cannot run on this platform, with the test runner's conditional skip. Not a fix: an unconditional skip, or an exemption comment.`,
       }),
     );
   } else if (allAssertionsConditional) {
@@ -137,7 +138,7 @@ function appendConditionalSummary({
         name: block.name,
         kind: "conditional-assertion",
         language,
-        message: `test "${block.name}" only executes assertions inside conditional branches`,
+        message: `test "${block.name}" only executes assertions inside conditional branches. Fix: assert the condition, then assert the result outside the branch. Not a fix: an always-true assertion, or an exemption comment.`,
       }),
     );
   }
@@ -310,7 +311,7 @@ function evaluateExtractedTestBlock({ file, severity, block, profile, helperRe, 
         name: block.name,
         kind: "zero-assertion",
         language: profile.language,
-        message: `test "${block.name}" contains zero assertions`,
+        message: `test "${block.name}" contains zero assertions. Fix: compare the result with a literal expected value. Not a fix: an always-true assertion, deleting the test, or an exemption comment.`,
       }),
     ]);
   }
@@ -326,7 +327,7 @@ function evaluateExtractedTestBlock({ file, severity, block, profile, helperRe, 
         name: block.name,
         kind: "mock-only-oracle",
         language: profile.language,
-        message: `test "${block.name}" asserts only mock interactions with no state or output oracle`,
+        message: `test "${block.name}" asserts only mock interactions with no state or output oracle. Fix: also assert the returned value or the changed state. Not a fix: another assertion on the mock.`,
       }),
     );
   }
@@ -348,7 +349,8 @@ function scanFocusedJsTests(file, lines, severity) {
           name: "focused-test",
           kind: "only-not-forbidden",
           language: "js-ts",
-          message: "focused test modifier (`.only` / `fit` / `fdescribe`) committed in suite",
+          message:
+            "focused test modifier (`.only` / `fit` / `fdescribe`) committed in suite. Fix: remove the modifier. Not a fix: skipping the other tests.",
         }),
       );
     }
@@ -499,7 +501,7 @@ function scanFileByLanguage(file, content, severity) {
   return Object.freeze([]);
 }
 
-export function evaluateCantFailTests(files, mode = "error") {
+export function evaluateCantFailTests(files, mode = DEFAULT_RATCHETS.cantFailTests) {
   if (mode === "off") return Object.freeze([]);
   const severity = mode === "warn" ? "warning" : "error";
   const findings = [];

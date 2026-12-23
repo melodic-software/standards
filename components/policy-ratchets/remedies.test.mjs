@@ -1,0 +1,309 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { evaluatePolicyRatchets } from "./lib/evaluator.mjs";
+
+const SHA = "a".repeat(40);
+const DIGEST = "b".repeat(64);
+const WORKFLOW = ".github/workflows/sample.yml";
+const ACTION = ".github/actions/sample/action.yml";
+
+const workflow = (...steps) => ({
+  path: WORKFLOW,
+  content: ["jobs:", "  build:", "    timeout-minutes: 5", "    steps:", ...steps, ""].join("\n"),
+});
+const jsTest = (...body) => ({
+  path: "src/sample.test.js",
+  content: ['test("sample", () => {', ...body, "});", ""].join("\n"),
+});
+const playwright = (settings) => ({
+  path: "playwright.config.ts",
+  content: `export default {\n  ${settings.join(",\n  ")},\n};\n`,
+});
+const workflowInputs = (names) => ({
+  path: WORKFLOW,
+  content: [
+    "on:",
+    "  workflow_call:",
+    "    inputs:",
+    ...names.map((name) => `      ${name}: { type: string }`),
+    "",
+  ].join("\n"),
+});
+const actionInputs = (names) => ({
+  path: ACTION,
+  content: ["inputs:", ...names.map((name) => `  ${name}: { required: true }`), ""].join("\n"),
+});
+
+const REMEDIES = [
+  {
+    rule: "max-inline-run-lines",
+    violation: workflow(
+      "      - run: |",
+      ...["one", "two", "three", "four"].map((word) => `          echo ${word}`),
+    ),
+    fixed: workflow("      - run: bash scripts/report.sh"),
+  },
+  {
+    rule: "max-inline-script-lines",
+    violation: workflow(
+      "      - with:",
+      "          script: |",
+      ...["a", "b", "c", "d"].map((name) => `            core.info("${name}");`),
+    ),
+    fixed: workflow("      - with:", '          script: await import("./scripts/report.ts")'),
+  },
+  {
+    rule: "ban-env-scripts",
+    violation: workflow(
+      "      - env:",
+      "          REPORT: |",
+      "            #!/usr/bin/env bash",
+      "            echo report",
+      '        run: bash -c "$REPORT"',
+    ),
+    fixed: workflow("      - run: bash scripts/report.sh"),
+  },
+  {
+    rule: "max-if-operators",
+    violation: workflow("      - if: a && b && c && d && e && f", "        run: echo go"),
+    fixed: workflow("      - if: steps.gate.outputs.run == 'true'", "        run: echo go"),
+  },
+  {
+    rule: "ban-if-fromjson",
+    violation: workflow(
+      "      - if: fromJSON(needs.plan.outputs.json).run",
+      "        run: echo go",
+    ),
+    fixed: workflow("      - if: needs.plan.outputs.run == 'true'", "        run: echo go"),
+  },
+  {
+    rule: "ban-if-format-packing",
+    violation: workflow("      - if: format('{0}:{1}', a, b) == 'x:y'", "        run: echo go"),
+    fixed: workflow("      - if: steps.gate.outputs.run == 'true'", "        run: echo go"),
+  },
+  {
+    rule: "max-workflow-inputs",
+    violation: workflowInputs(["a", "b", "c", "d", "e", "f", "g", "h"]),
+    fixed: workflowInputs(["a", "options-json"]),
+  },
+  {
+    rule: "max-action-inputs",
+    violation: actionInputs(["a", "b", "c", "d", "e", "f", "g", "h"]),
+    fixed: actionInputs(["a", "payload-file"]),
+  },
+  {
+    rule: "zero-workflow-comments",
+    violation: workflow("      # prints a greeting", "      - run: echo hi"),
+    fixed: workflow("      - run: echo hi"),
+  },
+  {
+    rule: "max-workflow-lines",
+    violation: workflow(...Array.from({ length: 500 }, () => "      - run: echo hi")),
+    fixed: workflow("      - uses: ./.github/actions/greet"),
+  },
+  {
+    rule: "require-job-timeout",
+    violation: { path: WORKFLOW, content: "jobs:\n  build:\n    steps: []\n" },
+    fixed: { path: WORKFLOW, content: "jobs:\n  build:\n    timeout-minutes: 5\n    steps: []\n" },
+  },
+  {
+    rule: "require-sha-pins",
+    violation: workflow("      - uses: third-party/action@v1"),
+    fixed: workflow(`      - uses: third-party/action@${SHA} # v1.2.3`),
+  },
+  {
+    rule: "require-sha-pins",
+    name: "quoted require-sha-pins",
+    violation: workflow('      - uses: "third-party/action@v1"'),
+    fixed: workflow(`      - uses: "third-party/action@${SHA}" # v1.2.3`),
+  },
+  {
+    rule: "require-sha-pins",
+    violation: workflow("      - uses: docker://alpine:3.20"),
+    fixed: workflow(`      - uses: docker://alpine:3.20@sha256:${DIGEST}`),
+  },
+  {
+    rule: "ban-legacy-github-js",
+    violation: { path: ".github/scripts/report.mjs", content: "export {};\n" },
+    fixed: { path: ".github/scripts/report.ts", content: "export {};\n" },
+  },
+  {
+    rule: "max-params",
+    violation: {
+      path: "src/draw.js",
+      content: "function draw(x, y, width, height, color, label) {}\n",
+    },
+    fixed: { path: "src/draw.js", content: "function draw({ x, y, width, height }, style) {}\n" },
+  },
+  {
+    rule: "no-deep-parent-traversal",
+    violation: { path: "src/a.js", content: `import x from "${"../".repeat(3)}config.js";\n` },
+    fixed: { path: "src/a.js", content: 'import x from "#config";\n' },
+  },
+  {
+    rule: "context-budget",
+    violation: { path: "AGENTS.md", content: "rule\n".repeat(2_000) },
+    fixed: { path: "AGENTS.md", content: "See [the rules](docs/rules.md).\n" },
+  },
+  {
+    rule: "context-budget",
+    contextBudgets: { "AGENTS.md": { maxBytes: 40, maxLines: 2 } },
+    violation: { path: "AGENTS.md", content: "one\ntwo\nthree\n" },
+    fixed: { path: "AGENTS.md", content: "See [the rules](docs/rules.md).\n" },
+  },
+  {
+    rule: "context-budget",
+    contextBudgets: { "AGENTS.md": { maxBytes: 40, maxLines: 2 } },
+    violation: { path: "AGENTS.md", content: `${"long ".repeat(10)}\n` },
+    fixed: { path: "AGENTS.md", content: "See [the rules](docs/rules.md).\n" },
+  },
+  {
+    rule: "bidi-unicode",
+    violation: { path: "src/a.js", content: 'const mark = "\u202E";\n' },
+    fixed: { path: "src/a.js", content: 'const mark = "\\u202E";\n' },
+  },
+  {
+    rule: "bidi-unicode",
+    violation: { path: "notes.dat", content: "", bytes: new Uint8Array([0xc3, 0x28]) },
+    fixed: { path: "notes.dat", content: "", bytes: new Uint8Array([0xc3, 0xa9]) },
+  },
+  {
+    rule: "cant-fail-test",
+    name: "recomputed-expectation",
+    violation: jsTest("  expect(total(items)).toBe(total(items));"),
+    fixed: jsTest("  expect(total(items)).toBe(42);"),
+  },
+  {
+    rule: "cant-fail-test",
+    name: "inert-assertion",
+    violation: jsTest("  expect(true).toBe(true);"),
+    fixed: jsTest("  expect(total(items)).toBe(42);"),
+  },
+  {
+    rule: "cant-fail-test",
+    name: "early return",
+    violation: jsTest("  if (!ready) {", "    return;", "  }", "  assert.equal(total(items), 42);"),
+    fixed: jsTest("  assert.ok(ready);", "  assert.equal(total(items), 42);"),
+  },
+  {
+    rule: "cant-fail-test",
+    name: "early return on a platform",
+    violation: jsTest(
+      '  if (process.platform === "win32") {',
+      "    return;",
+      "  }",
+      "  assert.equal(total(items), 42);",
+    ),
+    fixed: {
+      path: "src/sample.test.js",
+      content:
+        'test("sample", { skip: process.platform === "win32" }, () => {\n  assert.equal(total(items), 42);\n});\n',
+    },
+  },
+  {
+    rule: "cant-fail-test",
+    name: "conditional-assertion",
+    violation: jsTest("  if (items) {", "    assert.equal(total(items), 42);", "  }"),
+    fixed: jsTest("  assert.ok(items);", "  assert.equal(total(items), 42);"),
+  },
+  {
+    rule: "cant-fail-test",
+    name: "zero-assertion",
+    violation: jsTest("  total(items);"),
+    fixed: jsTest("  assert.equal(total(items), 42);"),
+  },
+  {
+    rule: "cant-fail-test",
+    name: "mock-only-oracle",
+    violation: jsTest("  expect(send).toHaveBeenCalled();"),
+    fixed: jsTest("  expect(send).toHaveBeenCalled();", "  expect(outbox.length).toBe(1);"),
+  },
+  {
+    rule: "cant-fail-test",
+    name: "focused test",
+    violation: {
+      path: "src/sample.test.js",
+      content: 'it.only("sample", () => {\n  assert.equal(total(items), 42);\n});\n',
+    },
+    fixed: jsTest("  assert.equal(total(items), 42);"),
+  },
+  {
+    rule: "cant-fail-test",
+    name: "playwright.retries",
+    violation: playwright(["retries: 2", "forbidOnly: true", "failOnFlakyTests: true"]),
+    fixed: playwright(["retries: 0", "forbidOnly: true", "failOnFlakyTests: true"]),
+  },
+  {
+    rule: "cant-fail-test",
+    name: "playwright.forbidOnly disabled",
+    violation: playwright(["forbidOnly: false", "failOnFlakyTests: true"]),
+    fixed: playwright(["forbidOnly: true", "failOnFlakyTests: true"]),
+  },
+  {
+    rule: "cant-fail-test",
+    name: "playwright.forbidOnly omitted",
+    violation: playwright(["failOnFlakyTests: true"]),
+    fixed: playwright(["forbidOnly: true", "failOnFlakyTests: true"]),
+  },
+  {
+    rule: "cant-fail-test",
+    name: "playwright.failOnFlakyTests disabled",
+    violation: playwright(["forbidOnly: true", "failOnFlakyTests: false"]),
+    fixed: playwright(["forbidOnly: true", "failOnFlakyTests: true"]),
+  },
+  {
+    rule: "cant-fail-test",
+    name: "playwright.failOnFlakyTests omitted",
+    violation: playwright(["forbidOnly: true"]),
+    fixed: playwright(["forbidOnly: true", "failOnFlakyTests: true"]),
+  },
+  {
+    rule: "cant-fail-test",
+    name: "vitest.retry",
+    violation: { path: "vitest.config.ts", content: "export default { test: { retry: 2 } };\n" },
+    fixed: { path: "vitest.config.ts", content: "export default { test: {} };\n" },
+  },
+  {
+    rule: "cant-fail-test",
+    name: "jest.retryTimes",
+    violation: { path: "jest.setup.js", content: "jest.retryTimes(2);\n" },
+    fixed: { path: "jest.setup.js", content: "\n" },
+  },
+  {
+    rule: "cant-fail-test",
+    name: "pytest.reruns",
+    violation: { path: "pytest.ini", content: "[pytest]\naddopts = --reruns 2\n" },
+    fixed: { path: "pytest.ini", content: "[pytest]\naddopts = --strict-markers\n" },
+  },
+];
+
+function findingsFor(file, contextBudgets) {
+  const { blockingFindings, advisoryFindings } = evaluatePolicyRatchets({
+    files: [file],
+    ratchets: { banLegacyGithubJs: "error", contextBudgets },
+  });
+  assert.deepEqual(advisoryFindings, []);
+  return blockingFindings;
+}
+
+for (const { rule, name = rule, violation, fixed, contextBudgets } of REMEDIES) {
+  test(`following the ${name} message for ${violation.path} clears the finding`, () => {
+    const [finding, ...rest] = findingsFor(violation, contextBudgets);
+    assert.equal(finding?.rule, rule);
+    assert.deepEqual(rest, []);
+    assert.match(finding.message, /\. Fix: \S.*\. Not a fix: \S.*\.$/u);
+    assert.deepEqual(findingsFor(fixed, contextBudgets), []);
+  });
+}
+
+test("following the surviving mutant message clears the finding", () => {
+  const reportFor = (status) =>
+    evaluatePolicyRatchets({
+      files: [],
+      mutationReport: { mutants: [{ file: "src/total.js", line: 3, status }] },
+    }).advisoryFindings;
+  const [survivor] = reportFor("Survived");
+  assert.match(survivor.message, /\. Fix: \S.*\. Not a fix: \S.*\.$/u);
+  assert.deepEqual(reportFor("Killed"), []);
+});

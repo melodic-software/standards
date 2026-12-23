@@ -17,7 +17,7 @@ const FLEET_RUNNER = `\${{ vars.PRIVATE_CI_RUNNER || 'melodic-ubuntu-24.04-x64' 
 const FLEET_CONTROL_RUNNER = `\${{ vars.PRIVATE_CI_CONTROL_RUNNER || 'melodic-ubuntu-24.04-x64' }}`;
 const FLEET_REVIEW_RUNNER = `\${{ vars.PRIVATE_CI_REVIEW_RUNNER || 'melodic-review-ubuntu-24.04-x64' }}`;
 
-test("nine parameterized templates cover all twenty-seven caller files", () => {
+test("nine parameterized templates cover all twenty-six caller files", () => {
   const templates = new Set(CALLER_SPECS.map((spec) => spec.template));
   assert.deepEqual(
     [...templates].sort((a, b) => a.localeCompare(b)),
@@ -33,7 +33,7 @@ test("nine parameterized templates cover all twenty-seven caller files", () => {
       "telemetry-schedule",
     ],
   );
-  assert.equal(CALLER_SPECS.length, 27);
+  assert.equal(CALLER_SPECS.length, 26);
   assert.equal(DEFAULT_CI_WORKFLOWS_REF, "main");
   assert.equal(CANARY_CI_WORKFLOWS_REF, "main");
 });
@@ -282,17 +282,15 @@ test("pr-review callers cover hosted, canary, fleet, version-bump, and standards
   assert.equal(standardsLocal, standards);
 });
 
-test("pr-unblock callers cover hosted, canary, fleet, and standards local variants cleanly", async () => {
+test("pr-unblock callers cover hosted, canary, and standards local variants cleanly", async () => {
   const outputs = renderAllCallers();
   const hosted = outputs["components/pr-unblock/on-pull-request-unblock.yml"];
   const canary = outputs["components/pr-unblock/on-pull-request-unblock-canary.yml"];
-  const fleet = outputs["components/pr-unblock/on-pull-request-unblock-fleet.yml"];
   const standards = outputs[".github/workflows/on-pull-request-unblock.yml"];
 
   for (const [label, rendered, ref] of [
     ["hosted", hosted, "main"],
     ["canary", canary, "main"],
-    ["fleet", fleet, "main"],
     ["standards", standards, "main"],
   ]) {
     assert.ok(rendered.includes("name: On Pull Request Unblock\n"), label);
@@ -329,16 +327,11 @@ test("pr-unblock callers cover hosted, canary, fleet, and standards local varian
     assert.doesNotMatch(rendered, /^\s*#/mu, `${label} carries zero workflow comments`);
   }
 
-  for (const rendered of [hosted, canary, fleet, standards]) {
-    assert.equal(rendered.match(/^ {4}cache-mode: none$/gmu)?.length, 2);
-  }
   for (const rendered of [hosted, canary, standards]) {
+    assert.equal(rendered.match(/^ {4}cache-mode: none$/gmu)?.length, 2);
     assert.ok(rendered.includes("      agent-runner: ubuntu-24.04\n"));
     assert.ok(rendered.includes("      control-runner: ubuntu-slim\n"));
   }
-  assert.ok(fleet.includes(`      runner: ${FLEET_CONTROL_RUNNER}\n`));
-  assert.ok(fleet.includes(`      agent-runner: ${FLEET_RUNNER}\n`));
-  assert.ok(fleet.includes(`      control-runner: ${FLEET_CONTROL_RUNNER}\n`));
 
   const standardsLocal = await readFile(
     path.join(ROOT, ".github/workflows/on-pull-request-unblock.yml"),
@@ -485,7 +478,7 @@ test("every fleet caller reaches the fleet only through an approved runner expre
     }
     fleetCallers += targets.length > 0 ? 1 : 0;
   }
-  assert.equal(fleetCallers, 9);
+  assert.equal(fleetCallers, 8);
 });
 
 test("diffCallers reports edited and missing caller files", async () => {

@@ -45,6 +45,17 @@ export function reusableWorkflowContract(uses, policy) {
   };
 }
 
+function callerPermissionShortfall(workflow, job, contract) {
+  if (!contract.minimumCallerPermissions) {
+    return undefined;
+  }
+  return minimumPermissionShortfall(
+    effectivePermissions(workflow, job),
+    contract.minimumCallerPermissions,
+    "reusable workflow caller permissions",
+  );
+}
+
 function reviewedCallError(job, contract, workflow) {
   if (job.secrets === "inherit") {
     return "reviewed reusable workflows must not use secrets: inherit";
@@ -63,7 +74,7 @@ function reviewedCallError(job, contract, workflow) {
     return `the reusable workflow call has inputs absent from its reviewed contract: ${unexpected.join(", ")}`;
   }
   if (contract.routing === "hosted-only") {
-    return undefined;
+    return callerPermissionShortfall(workflow, job, contract);
   }
   if (!Object.hasOwn(inputs, contract.runnerInput) && !contract.runnerInputDefault) {
     return `the reviewed reusable workflow must receive its ${contract.runnerInput} input explicitly`;
@@ -105,17 +116,7 @@ function reviewedCallError(job, contract, workflow) {
       return permissionError;
     }
   }
-  if (contract.minimumCallerPermissions) {
-    const shortfall = minimumPermissionShortfall(
-      effectivePermissions(workflow, job),
-      contract.minimumCallerPermissions,
-      "reusable workflow caller permissions",
-    );
-    if (shortfall) {
-      return shortfall;
-    }
-  }
-  return undefined;
+  return callerPermissionShortfall(workflow, job, contract);
 }
 
 export function reusableWorkflowStatus(job, policy, workflow) {

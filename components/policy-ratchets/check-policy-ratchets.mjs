@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 
-import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, lstatSync, readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
 import { decodeBidiCandidateBytes, isBinaryPath, isKnownTextPath } from "./lib/code-scanners.mjs";
+import { findOverrideProblems, isPlainObject } from "./lib/defaults.mjs";
 import {
   DEFAULT_RATCHETS,
   evaluatePolicyRatchets,
@@ -26,10 +27,15 @@ export {
 };
 
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
+const MAX_GIT_OUTPUT_BYTES = 128 * 1024 * 1024;
+const ABSENT_REVISION_STATUS = 1;
+const NO_COMMON_ANCESTOR_STATUS = 1;
 const SKIP_PATH_PATTERN = /(?:^|\/)(?:node_modules|vendor|fixtures|testdata|__snapshots__)\//u;
 const GITHUB_FIXTURES_PATTERN = /^\.github\/(?:workflows|actions)\/(?:.+\/)?fixtures\//u;
-const CONFIG_PROBE_ORDER = ["automation.json", ".github/automation.json"];
+const DEFAULT_CONFIG_PATH = "automation.json";
+const CONFIG_PROBE_ORDER = [DEFAULT_CONFIG_PATH, ".github/automation.json"];
 const REGULAR_FILE_MODES = new Set(["100644", "100755"]);
+const PULL_REQUEST_MERGE_REF_PATTERN = /^refs\/pull\/\d+\/merge$/u;
 const VALID_MODES = new Set(["auto", "enforcing", "advisory"]);
 
 export class ConfigurationError extends Error {
@@ -51,69 +57,100 @@ function normalizeConfigPath(explicitPath) {
     path.posix.isAbsolute(normalized)
   ) {
     throw new ConfigurationError(
-      `policy-ratchets: --config ${raw} must be a repository-relative path to a file.`,
+      `config path ${raw} must be a repository-relative path to a file. Fix: write it from the repository root, as in .github/automation.json. Not a fix: copying the settings to another file.`,
     );
   }
   return normalized;
 }
 
-function gitOutput(rootDir, args) {
-  try {
-    return execFileSync("git", args, {
-      cwd: rootDir,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-      maxBuffer: 4 * 1024 * 1024,
-    });
-  } catch {
-    return null;
-  }
+function runGit(rootDir, args, input) {
+  return spawnSync("git", args, { cwd: rootDir, input, maxBuffer: MAX_GIT_OUTPUT_BYTES });
 }
 
-function gitTreeExists(rootDir, ref) {
-  if (!ref || ref.startsWith("-")) return false;
-  return gitOutput(rootDir, ["rev-parse", "--verify", "--quiet", `${ref}^{tree}`]) !== null;
-}
-
-function resolveBaseRef(rootDir, rawBaseRef) {
-  const trimmed = String(rawBaseRef ?? "").trim();
-  if (!trimmed) return "";
-  if (trimmed.startsWith("-")) {
-    throw new ConfigurationError(`policy-ratchets: invalid --base-ref ${trimmed}`);
-  }
-  if (gitTreeExists(rootDir, trimmed)) return trimmed;
-  const remoteRef = `refs/remotes/origin/${trimmed}`;
-  if (gitTreeExists(rootDir, remoteRef)) return remoteRef;
-  throw new ConfigurationError(
-    `policy-ratchets: base ref ${trimmed} does not resolve in ${rootDir}.`,
+function gitReadError(rootDir, args, result) {
+  const reason = (result.error?.message ?? result.stderr.toString("utf8")).trim();
+  return new Error(
+    `git ${args.join(" ")} failed in ${rootDir}: ${reason}. Fix: run that command there and correct what it reports; git fetch --refetch origin restores a missing object. Not a fix: running without --base-ref.`,
   );
 }
 
-function listTrackedFiles(rootDir) {
-  const out = execFileSync("git", ["ls-files", "-z"], {
-    cwd: rootDir,
-    encoding: "buffer",
-    maxBuffer: 64 * 1024 * 1024,
-  });
-  return out
-    .toString("utf8")
+function readGit(rootDir, args, input) {
+  const result = runGit(rootDir, args, input);
+  if (result.status !== 0) throw gitReadError(rootDir, args, result);
+  return result.stdout.toString("utf8");
+}
+
+function resolveCommit(rootDir, revision) {
+  const args = ["rev-parse", "--verify", "--quiet", "--end-of-options", `${revision}^{commit}`];
+  const result = runGit(rootDir, args);
+  if (result.status === 0) return result.stdout.toString("utf8").trim();
+  if (result.status === ABSENT_REVISION_STATUS && result.stderr.length === 0) return "";
+  throw gitReadError(rootDir, args, result);
+}
+
+function isBranchName(rootDir, revision) {
+  return (
+    !revision.startsWith("refs/") &&
+    runGit(rootDir, ["check-ref-format", "--branch", revision]).status === 0
+  );
+}
+
+function baseRefCandidates(rootDir, revision) {
+  if (!isBranchName(rootDir, revision)) return [revision];
+  const namespaces = ["refs/remotes/origin/", "refs/remotes/", "refs/heads/", ""];
+  return namespaces.map((namespace) => `${namespace}${revision}`);
+}
+
+function describeBaseRefFix(rootDir, revision) {
+  const [, remote = "origin", branch = revision] =
+    /^(?:refs\/remotes\/([^/]+)|origin)\/(.+)$/u.exec(revision) ?? [];
+  if (isBranchName(rootDir, branch)) {
+    return `run git fetch ${remote} ${branch}:refs/remotes/${remote}/${branch}, then run again`;
+  }
+  if (revision.startsWith("refs/")) {
+    return `run git fetch origin ${revision}:${revision}, then run again`;
+  }
+  return "pass a commit that exists; in a shallow clone, run git fetch --unshallow origin first";
+}
+
+function resolveBaseRef(rootDir, rawBaseRef) {
+  const revision = String(rawBaseRef ?? "")
+    .trim()
+    .replace(/^refs\/heads\//u, "");
+  if (!revision) return "";
+  const found = baseRefCandidates(rootDir, revision).find((ref) => resolveCommit(rootDir, ref));
+  if (found) return found;
+  throw new ConfigurationError(
+    `base ref ${revision} does not resolve in ${rootDir}. Fix: ${describeBaseRefFix(rootDir, revision)}. Not a fix: running without --base-ref.`,
+  );
+}
+
+function parsePathList(output) {
+  return output
     .split("\0")
     .filter((entry) => entry.length > 0)
     .map((entry) => entry.replaceAll("\\", "/"));
 }
 
-function listChangedTrackedFiles(rootDir, baseRef) {
-  const diffTarget = baseRef || "HEAD";
-  const out = execFileSync("git", ["diff", "--name-only", "-z", diffTarget], {
-    cwd: rootDir,
-    encoding: "buffer",
-    maxBuffer: 16 * 1024 * 1024,
-  });
-  return out
-    .toString("utf8")
-    .split("\0")
-    .filter((entry) => entry.length > 0)
-    .map((entry) => entry.replaceAll("\\", "/"));
+function listTrackedFiles(rootDir) {
+  return parsePathList(readGit(rootDir, ["ls-files", "-z"]));
+}
+
+function listChangedTrackedFiles(rootDir, revision) {
+  return parsePathList(
+    readGit(rootDir, ["diff", "--relative", "--name-only", "-z", revision, "--"]),
+  );
+}
+
+function listTree(rootDir, args) {
+  const entries = new Map();
+  for (const record of readGit(rootDir, ["ls-tree", "-z", ...args]).split("\0")) {
+    const tab = record.indexOf("\t");
+    if (tab < 0) continue;
+    const [mode, type, oid] = record.slice(0, tab).split(" ");
+    entries.set(record.slice(tab + 1), { mode, type, oid });
+  }
+  return entries;
 }
 
 function resolveExplicitFiles(rootDir, explicitFiles) {
@@ -123,7 +160,9 @@ function resolveExplicitFiles(rootDir, explicitFiles) {
     const abs = path.resolve(rootDir, raw);
     const rel = path.relative(rootDir, abs).replaceAll("\\", "/");
     if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) {
-      throw new ConfigurationError(`--files path escapes rootDir: ${raw}`);
+      throw new ConfigurationError(
+        `--files path escapes rootDir: ${raw}. Fix: pass files inside ${rootDir}, or set --root to the repository that holds them. Not a fix: a symbolic link to the file.`,
+      );
     }
     resolved.push(rel);
   }
@@ -131,13 +170,12 @@ function resolveExplicitFiles(rootDir, explicitFiles) {
 }
 
 function resolveAttrSource(rootDir, baseRef) {
-  if (baseRef && gitTreeExists(rootDir, baseRef)) return baseRef;
-  return gitTreeExists(rootDir, "origin/HEAD") ? "origin/HEAD" : "";
+  return [baseRef, "origin/HEAD"].find((ref) => ref && resolveCommit(rootDir, ref)) ?? "";
 }
 
 function parseGitAttrBinaryPaths(stdout) {
   const binarySet = new Set();
-  const tokens = stdout.toString("utf8").split("\0");
+  const tokens = stdout.split("\0");
   for (let i = 0; i + 2 < tokens.length; i += 3) {
     const file = tokens[i]?.replaceAll("\\", "/") ?? "";
     const attr = tokens[i + 1] ?? "";
@@ -155,13 +193,7 @@ export function collectGitBinaryPaths(rootDir, candidates, baseRef = "") {
   const args = attrSource
     ? ["check-attr", `--source=${attrSource}`, "--stdin", "-z", "binary", "text"]
     : ["check-attr", "--stdin", "-z", "binary", "text"];
-  const res = spawnSync("git", args, {
-    cwd: rootDir,
-    input: `${unknownPaths.join("\0")}\0`,
-    maxBuffer: 16 * 1024 * 1024,
-  });
-  if (res.status !== 0 || !res.stdout) return new Set();
-  return parseGitAttrBinaryPaths(res.stdout);
+  return parseGitAttrBinaryPaths(readGit(rootDir, args, `${unknownPaths.join("\0")}\0`));
 }
 
 function readScanEntry(rootDir, normalized) {
@@ -190,85 +222,127 @@ function collectPolicyScanFiles(rootDir, trackedFiles) {
   return { files, bidiFiles };
 }
 
-function extractRatchetsFromAutomationJson(parsed) {
-  const ratchets = parsed?.checks?.ratchets ?? {};
-  const modeOverride = parsed?.checks?.runChecks?.policyRatchetsMode;
+function requireValidMode(source, key, mode) {
+  if (mode === undefined || VALID_MODES.has(mode)) return;
+  throw new ConfigurationError(
+    `${source}: ${key} is ${JSON.stringify(mode)}. Fix: delete the key to use the shared mode, or set it to enforcing. Not a fix: advisory or auto, which let findings through.`,
+  );
+}
+
+function parseJson(jsonText, source) {
+  try {
+    return JSON.parse(jsonText);
+  } catch (error) {
+    throw new ConfigurationError(
+      `${source} is not valid JSON (${error.message}). Fix: correct the syntax, or run the tool that writes the file again. Not a fix: deleting the file.`,
+    );
+  }
+}
+
+function findShapeProblems(document) {
+  return Object.entries({
+    "the document": document,
+    checks: document?.checks,
+    "checks.runChecks": document?.checks?.runChecks,
+  })
+    .filter(([, value]) => value !== undefined && !isPlainObject(value))
+    .map(([location]) => `${location} is not an object`);
+}
+
+function requireNoProblems(source, problems) {
+  if (problems.length === 0) return;
+  throw new ConfigurationError(
+    `${source}: ${problems.join("; ")}. Fix: correct each value, or delete the key to use the shared one from components/policy-ratchets/policy.json in melodic-software/standards. Not a fix: pointing the check at another config file.`,
+  );
+}
+
+function readRatchets(jsonText, source) {
+  const document = parseJson(jsonText, source);
+  requireNoProblems(source, findShapeProblems(document));
+  const { ratchets = {}, runChecks } = document.checks ?? {};
+  const modeOverride = runChecks?.policyRatchetsMode;
+  requireValidMode(source, "checks.ratchets.mode", ratchets?.mode);
+  requireValidMode(source, "checks.runChecks.policyRatchetsMode", modeOverride);
+  requireNoProblems(source, findOverrideProblems(ratchets, "checks.ratchets"));
   return modeOverride === undefined ? ratchets : { ...ratchets, mode: modeOverride };
 }
 
-function configCandidates(normalized) {
-  if (!normalized || normalized === "automation.json") return CONFIG_PROBE_ORDER;
-  return [normalized, ...CONFIG_PROBE_ORDER.filter((c) => c !== normalized)];
+function isExplicit(configPath) {
+  return configPath !== "" && configPath !== DEFAULT_CONFIG_PATH;
 }
 
-function loadWorkingTreeConfig(rootDir, explicitPath) {
-  const normalized = normalizeConfigPath(explicitPath);
-  const found = configCandidates(normalized).find((c) => existsSync(path.join(rootDir, c)));
+function configCandidates(configPath) {
+  return isExplicit(configPath) ? [configPath, ...CONFIG_PROBE_ORDER] : CONFIG_PROBE_ORDER;
+}
+
+function isSubstitute(configPath, found) {
+  return isExplicit(configPath) && found !== configPath;
+}
+
+function loadWorkingTreeConfig(rootDir, configPath) {
+  const found = configCandidates(configPath).find((c) => existsSync(path.join(rootDir, c)));
   if (!found) {
     return { ratchets: {}, source: "working tree (no config file; shipped defaults)" };
   }
-  const parsed = JSON.parse(readFileSync(path.join(rootDir, found), "utf8"));
   return {
-    ratchets: extractRatchetsFromAutomationJson(parsed),
+    ratchets: readRatchets(readFileSync(path.join(rootDir, found), "utf8"), found),
     source: `working tree:${found}`,
+    isSubstituted: isSubstitute(configPath, found),
   };
 }
 
 function findConfigBlob(rootDir, baseRef, filePath) {
-  const listing = gitOutput(rootDir, ["ls-tree", "-z", baseRef, "--", filePath]);
-  if (!listing) return null;
-  for (const record of listing.split("\0")) {
-    const tab = record.indexOf("\t");
-    if (tab < 0 || record.slice(tab + 1) !== filePath) continue;
-    const [mode, , oid] = record.slice(0, tab).split(" ");
-    if (!REGULAR_FILE_MODES.has(mode ?? "")) {
-      throw new ConfigurationError(
-        `policy-ratchets: ${baseRef}:${filePath} has mode ${String(mode)}; base config must be a regular file.`,
-      );
-    }
-    return oid ?? null;
+  const entry = listTree(rootDir, [baseRef, "--", filePath]).get(filePath);
+  if (!entry) return "";
+  if (!REGULAR_FILE_MODES.has(entry.mode)) {
+    throw new ConfigurationError(
+      `${baseRef}:${filePath} has mode ${entry.mode}, but the config must be a regular file. Fix: commit the settings themselves at that path on the base branch. Not a fix: running without --base-ref.`,
+    );
   }
-  return null;
+  return entry.oid;
 }
 
-function loadBaseConfig(rootDir, baseRef, explicitPath) {
-  const normalized = normalizeConfigPath(explicitPath);
-  for (const candidate of configCandidates(normalized)) {
+function loadBaseConfig(rootDir, baseRef, configPath) {
+  for (const candidate of configCandidates(configPath)) {
     const oid = findConfigBlob(rootDir, baseRef, candidate);
     if (!oid) continue;
-    const raw = gitOutput(rootDir, ["cat-file", "blob", oid]);
-    if (raw === null) continue;
+    const source = `${baseRef}:${candidate}`;
+    const isSubstituted = isSubstitute(configPath, candidate);
+    const jsonText = readGit(rootDir, ["cat-file", "blob", oid]);
     try {
-      return {
-        ratchets: extractRatchetsFromAutomationJson(JSON.parse(raw)),
-        source: `${baseRef}:${candidate}`,
-      };
+      return { ratchets: readRatchets(jsonText, source), source, isSubstituted };
     } catch (error) {
+      if (!(error instanceof ConfigurationError)) throw error;
       return {
         ratchets: {},
-        source: `${baseRef}:${candidate} (invalid; shipped defaults)`,
-        warning: `policy-ratchets: ${baseRef}:${candidate} is invalid (${error.message}); using shipped defaults plus head settings.`,
+        source: `${source} (invalid; shipped defaults)`,
+        isSubstituted,
+        warning: `the shipped defaults and the head settings apply, because the base settings are invalid. ${error.message}`,
       };
     }
   }
   return { ratchets: {}, source: `${baseRef} (no config file; shipped defaults)` };
 }
 
-function collectBaseSnapshot(rootDir, baseRef, headFiles) {
-  const mergeBase = gitOutput(rootDir, ["merge-base", baseRef, "HEAD"])?.trim() || baseRef;
-  const changedFiles = listChangedTrackedFiles(rootDir, mergeBase);
+function resolveComparisonCommit(rootDir, baseRef, pullRequestMergeCommit) {
+  const args = ["merge-base", baseRef, "HEAD"];
+  const result = runGit(rootDir, args);
+  if (result.status === 0) return result.stdout.toString("utf8").trim();
+  if (result.status !== NO_COMMON_ANCESTOR_STATUS) throw gitReadError(rootDir, args, result);
+  const isPullRequestMerge = resolveCommit(rootDir, "HEAD") === pullRequestMergeCommit;
+  return (isPullRequestMerge && resolveCommit(rootDir, "HEAD^1")) || baseRef;
+}
+
+function collectBaseSnapshot(rootDir, comparisonCommit, headFiles) {
+  const changedFiles = listChangedTrackedFiles(rootDir, comparisonCommit);
   const changedSet = new Set(changedFiles);
-  const baseFiles = [];
-  for (const file of headFiles) {
-    if (!changedSet.has(file.path)) {
-      baseFiles.push({ path: file.path, content: file.content });
-      continue;
-    }
-    const content = gitOutput(rootDir, ["show", `${mergeBase}:${file.path}`]);
-    if (content !== null) {
-      baseFiles.push({ path: file.path, content });
-    }
-  }
+  const baseTree = listTree(rootDir, ["-r", comparisonCommit]);
+  const baseFiles = headFiles.flatMap(({ path: filePath, content }) => {
+    const entry = baseTree.get(filePath);
+    if (entry?.type !== "blob") return [];
+    if (!changedSet.has(filePath)) return [{ path: filePath, content }];
+    return [{ path: filePath, content: readGit(rootDir, ["cat-file", "blob", entry.oid]) }];
+  });
   return { baseFiles, changedFiles };
 }
 
@@ -276,26 +350,33 @@ function loadMutationReport(rootDir, reportPath) {
   if (!reportPath) return undefined;
   const full = path.isAbsolute(reportPath) ? reportPath : path.join(rootDir, reportPath);
   if (!existsSync(full)) return undefined;
-  return JSON.parse(readFileSync(full, "utf8"));
+  return parseJson(readFileSync(full, "utf8"), reportPath);
 }
 
 export function runPolicyRatchets(options = {}) {
   const rootDir = path.resolve(options.rootDir ?? process.cwd());
-  const baseRef = options.baseRef ? resolveBaseRef(rootDir, options.baseRef) : "";
-  const headSettings = loadWorkingTreeConfig(rootDir, options.configPath);
-  const baseSettings = baseRef ? loadBaseConfig(rootDir, baseRef, options.configPath) : null;
+  const baseRef = resolveBaseRef(rootDir, options.baseRef);
+  const configPath = normalizeConfigPath(options.configPath);
+  const headSettings = loadWorkingTreeConfig(rootDir, configPath);
+  const baseSettings = baseRef ? loadBaseConfig(rootDir, baseRef, configPath) : null;
 
   const explicitFiles = resolveExplicitFiles(rootDir, options.files);
   const trackedFiles =
     explicitFiles ??
-    (options.changedOnly ? listChangedTrackedFiles(rootDir, "") : listTrackedFiles(rootDir));
+    (options.changedOnly ? listChangedTrackedFiles(rootDir, "HEAD") : listTrackedFiles(rootDir));
   const gitBinaryPaths = collectGitBinaryPaths(rootDir, trackedFiles, baseRef);
   const { files, bidiFiles } = collectPolicyScanFiles(rootDir, trackedFiles);
-  const baseSnapshot = baseRef ? collectBaseSnapshot(rootDir, baseRef, files) : undefined;
+  const baseSnapshot = baseRef
+    ? collectBaseSnapshot(
+        rootDir,
+        resolveComparisonCommit(rootDir, baseRef, options.pullRequestMergeCommit),
+        files,
+      )
+    : undefined;
   const mutationReport = loadMutationReport(rootDir, options.mutationReportPath);
   const mode = VALID_MODES.has(options.mode) ? options.mode : "auto";
 
-  const evaluateWith = (settings) =>
+  const evaluateWith = (ratchets) =>
     evaluatePolicyRatchets({
       files,
       bidiFiles,
@@ -304,29 +385,34 @@ export function runPolicyRatchets(options = {}) {
         ? { baseFiles: baseSnapshot.baseFiles, changedFiles: baseSnapshot.changedFiles }
         : {}),
       ...(mutationReport ? { mutationReport } : {}),
-      ratchets: settings.ratchets,
+      ratchets,
       mode,
     });
 
-  if (!baseSettings) {
-    return {
-      ...evaluateWith(headSettings),
-      configSource: headSettings.source,
-    };
-  }
-  const baseEval = evaluateWith(baseSettings);
-  const headEval = evaluateWith(headSettings);
+  const authority = baseSettings ?? headSettings;
+  const needsDefaultsFloor = headSettings.isSubstituted || baseSettings?.isSubstituted;
+  const enforcedRatchets = [
+    authority.ratchets,
+    ...(baseSettings ? [headSettings.ratchets] : []),
+    ...(needsDefaultsFloor ? [{ mode: authority.ratchets.mode }] : []),
+  ];
+  const evaluation = enforcedRatchets
+    .map(evaluateWith)
+    .reduce((merged, next) => mergeEvaluations(merged, next));
   return {
-    ...mergeEvaluations(baseEval, headEval),
-    configSource: baseSettings.source,
-    ...(baseSettings.warning ? { configWarning: baseSettings.warning } : {}),
+    ...evaluation,
+    configSource: authority.source,
+    ...(authority.warning ? { configWarning: authority.warning } : {}),
+    filesScanned: files.length,
   };
 }
 
 function consumeOptionValue(argv, index, flag) {
   const value = argv[index + 1];
   if (value === undefined || value.startsWith("--")) {
-    throw new ConfigurationError(`${flag} requires a value`);
+    throw new ConfigurationError(
+      `${flag} requires a value. Fix: write the value after ${flag}. Not a fix: leaving ${flag} out.`,
+    );
   }
   return value;
 }
@@ -337,6 +423,8 @@ const VALUE_FLAG_KEYS = new Map([
   ["--base-ref", "baseRef"],
   ["--mutation-report", "mutationReportPath"],
 ]);
+
+const KNOWN_FLAGS = [...VALUE_FLAG_KEYS.keys(), "--mode", "--files", "--changed", "--json"];
 
 function applyArgToken(argv, index, state) {
   const arg = argv[index];
@@ -357,7 +445,9 @@ function applyArgToken(argv, index, state) {
   if (arg === "--mode") {
     const value = consumeOptionValue(argv, index, "--mode");
     if (!VALID_MODES.has(value)) {
-      throw new ConfigurationError(`--mode must be auto, enforcing, or advisory, got ${value}`);
+      throw new ConfigurationError(
+        `--mode must be auto, enforcing, or advisory, got ${value}. Fix: leave --mode out to use the configured mode, or pass enforcing. Not a fix: advisory, which lets findings through.`,
+      );
     }
     state.mode = value;
     state.collectingFiles = false;
@@ -369,12 +459,18 @@ function applyArgToken(argv, index, state) {
     state.collectingFiles = false;
     return index + 1;
   }
-  if (arg.startsWith("--")) throw new ConfigurationError(`Unknown option: ${arg}`);
+  if (arg.startsWith("--")) {
+    throw new ConfigurationError(
+      `Unknown option: ${arg}. Fix: use one of ${KNOWN_FLAGS.join(", ")}. Not a fix: dropping the check from the command.`,
+    );
+  }
   if (state.collectingFiles) {
     state.files.push(arg);
     return index;
   }
-  throw new ConfigurationError(`Unexpected positional argument: ${arg}`);
+  throw new ConfigurationError(
+    `Unexpected positional argument: ${arg}. Fix: put --files before the paths to scan. Not a fix: leaving a changed file out.`,
+  );
 }
 
 export function parseArguments(argv, env = process.env) {
@@ -384,6 +480,9 @@ export function parseArguments(argv, env = process.env) {
     baseRef: env.BASE_REF || "",
     mode: VALID_MODES.has(env.POLICY_RATCHETS_MODE) ? env.POLICY_RATCHETS_MODE : "auto",
     mutationReportPath: env.MUTATION_REPORT_PATH || "",
+    pullRequestMergeCommit: PULL_REQUEST_MERGE_REF_PATTERN.test(env.GITHUB_REF ?? "")
+      ? env.GITHUB_SHA
+      : "",
     files: [],
     changedOnly: argv.includes("--changed"),
     json: argv.includes("--json"),
@@ -427,6 +526,6 @@ function main() {
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   main();
 }

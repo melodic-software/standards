@@ -10,15 +10,44 @@ more than one repository uses, each with its reader's link.
 
 ## What reads it
 
-The code-tidying plugin's resolver (`plugins/code-tidying/scripts/comment-settings.sh`
-in [claude-code-plugins](https://github.com/melodic-software/claude-code-plugins))
-reads it as the `org` layer, below the repository's own
-`docs/conventions/comment-policy.yaml`. Its comment-lint hook and CI step, and
+The comment lint's resolver,
+[`comment-settings.sh`](../lefthook/comment-lint/comment-settings.sh), and the code-tidying
+plugin's copy of it (`plugins/code-tidying/scripts/comment-settings.sh` in
+[claude-code-plugins](https://github.com/melodic-software/claude-code-plugins))
+read it as the `org` layer, below the repository's own
+`docs/conventions/comment-policy.yaml`. The comment-lint hook and CI step, and
 `/code-tidying:remove-comments`, take their posture and lint level from that
 resolution. List keys are the union of both files, org entries first; a
 repository file may tighten `comment_lint` or `comment_posture`, never loosen
 them. Keys and value types:
 [`comment-policy.schema.json`](https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/code-tidying/schemas/comment-policy.schema.json).
+
+## A repository outside the sync
+
+A repository that the sync cannot reach opts in with one line in its
+`docs/conventions/source-control.yaml`:
+
+```yaml
+standards_repository: melodic-software/standards
+```
+
+When that repository has no `comment-policy.org.yaml`, the
+[lint in this repository](../lefthook/comment-lint/comment-lint.sh) reads the org file from this
+folder as its `org` layer and prints
+`melodic-software/standards:components/comment-policy/comment-policy.org.yaml` as
+the source of its values. The repository then keeps only its own entries in
+`docs/conventions/comment-policy.yaml`. Without the line, nothing here applies to it.
+
+Check out `components/comment-policy` together with `components/lefthook`: in such a
+repository the lint fails when the org file gives no valid level and posture.
+[`comment-lint-ci.sh`](../lefthook/comment-lint/comment-lint-ci.sh) reads the line at the merge
+base, so a pull request cannot opt itself out.
+
+## Lua doc comments
+
+The lint judges a Lua `---` comment as an ordinary comment, unlike the doc-comment forms
+that [`comment-lint.py`](../lefthook/comment-lint/comment-lint.py) passes, such as `/**`.
+A `---` line that is a tool directive, such as `---@diagnostic`, still passes.
 
 ## What goes where
 
@@ -40,7 +69,9 @@ file holds a repository-specific key, a pattern misses its marker or matches an
 ordinary comment, a reason breaks that shape, a sync target does not manage
 the component, or the copy differs.
 
-Rollback: remove the component from the targets and the manifest. Deselecting
-a component never deletes its file
-([lifecycle](../../distribution/README.md#lifecycle)), so each target then deletes its copy in a
-repository pull request.
+Rollback: change the value in the org file, the copy and the pins in
+[`comment-policy.test.sh`](comment-policy.test.sh). The next sync carries it to the
+synced copies, and repositories outside the sync read it from here. Neither removing
+the component from a target nor deleting the target's copy turns the policy off: a
+repository whose `source-control.yaml` names `melodic-software/standards` then reads the
+org file from this folder. Keep this folder while any repository names it.

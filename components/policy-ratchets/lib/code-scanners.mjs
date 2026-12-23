@@ -13,7 +13,11 @@ import {
 } from "../../bidi-unicode/check-bidi-unicode.mjs";
 import { evaluateCantFailTests, maskJsLiterals } from "./cant-fail-scanners.mjs";
 import { DEFAULT_RATCHETS } from "./defaults.mjs";
-import { evaluateInlineRunLines, evaluateInlineScriptLines } from "./workflow-scanners.mjs";
+import {
+  countPhysicalLines,
+  evaluateInlineRunLines,
+  evaluateInlineScriptLines,
+} from "./workflow-scanners.mjs";
 
 export {
   BINARY_EXTENSIONS,
@@ -52,6 +56,10 @@ export const BIDI_UNICODE_REGEX = new RegExp(
 );
 
 const BYTES_PER_KB = 1024;
+const BUDGET_REMEDY =
+  "Fix: move detail to a file that is read on demand and link to it in one line. Not a fix: cutting rules, terse shorthand, or raising the budget.";
+const MUTANT_REMEDY =
+  "Fix: add an assertion that fails when the code is changed this way. Not a fix: a test that runs the line without checking its result.";
 const OPEN_NEST = new Set(["(", "[", "{"]);
 const CLOSE_NEST = new Set([")", "]", "}"]);
 const DEEP_PARENT_TRAVERSAL_RE = /(?:\.\.[\\/]){3,}/gu;
@@ -91,12 +99,6 @@ function globToRegExp(glob) {
     return `\\${token}`;
   });
   return new RegExp(`^${pattern}$`, "u");
-}
-
-function countPhysicalLines(text) {
-  if (text.length === 0) return 0;
-  const normalized = text.replace(/\r\n/gu, "\n").replace(/\n$/u, "");
-  return normalized.length === 0 ? 0 : normalized.split("\n").length;
 }
 
 function resolveBudgetTarget(normalizedPath, budgetsKb) {
@@ -148,7 +150,7 @@ function evaluateExactBudget(normalized, content, actualBytes, exact) {
         file: normalized,
         actualBytes,
         maxBytes,
-        message: `${exact.category} budget exceeded: ${String(actualBytes)} bytes > ${String(maxBytes)} bytes`,
+        message: `${exact.category} budget exceeded: ${String(actualBytes)} bytes > ${String(maxBytes)} bytes. ${BUDGET_REMEDY}`,
       }),
     );
   }
@@ -163,7 +165,7 @@ function evaluateExactBudget(normalized, content, actualBytes, exact) {
           actualBytes,
           actualLines,
           maxLines,
-          message: `${exact.category} line budget exceeded: ${String(actualLines)} lines > ${String(maxLines)} lines`,
+          message: `${exact.category} line budget exceeded: ${String(actualLines)} lines > ${String(maxLines)} lines. ${BUDGET_REMEDY}`,
         }),
       );
     }
@@ -196,7 +198,7 @@ export function evaluateContextBudgets(
           file: normalized,
           actualBytes,
           maxBytes,
-          message: `${target.category} budget exceeded: ${String(actualBytes)} bytes > ${String(maxBytes)} bytes (${String(target.limitKb)} KB)`,
+          message: `${target.category} budget exceeded: ${String(actualBytes)} bytes > ${String(maxBytes)} bytes (${String(target.limitKb)} KB). ${BUDGET_REMEDY}`,
         }),
       );
     }
@@ -215,7 +217,7 @@ export function scanTextForBidiUnicode(text, filePath, severity = "error") {
       column: hit.column,
       codePoint: hit.codePoint,
       category: hit.category,
-      message: `${hit.category} (${hit.codePoint}) detected at line ${String(hit.line)}, column ${String(hit.column)}`,
+      message: `${hit.category} (${hit.codePoint}) detected at line ${String(hit.line)}, column ${String(hit.column)}. Fix: delete the character, or write it as an escape sequence if the code needs it. Not a fix: a bidiUnicodeExclude entry.`,
     }),
   );
   return Object.freeze(findings);
@@ -242,7 +244,8 @@ export function scanBytesForBidiUnicode(bytes, filePath, severity = "error", git
         column: 1,
         codePoint: "non-UTF-8",
         category: "unclassified-non-utf8",
-        message: "unclassified non-UTF-8 file bytes detected",
+        message:
+          "file is neither valid UTF-8 nor marked binary. Fix: save it as UTF-8; if it is binary, mark it binary in .gitattributes on the base branch first. Not a fix: a bidiUnicodeExclude entry.",
       }),
     );
   }
@@ -251,9 +254,9 @@ export function scanBytesForBidiUnicode(bytes, filePath, severity = "error", git
 
 export function scanRepositoryEntriesForBidiUnicode(
   entries,
-  mode = "error",
+  mode = DEFAULT_RATCHETS.bidiUnicode,
   gitBinaryPaths = new Set(),
-  excludePaths = [],
+  excludePaths = DEFAULT_RATCHETS.bidiUnicodeExclude,
 ) {
   if (mode === "off") {
     return Object.freeze({
@@ -301,9 +304,9 @@ export function scanRepositoryEntriesForBidiUnicode(
 
 export function evaluateBidiUnicode(
   files,
-  mode = "error",
+  mode = DEFAULT_RATCHETS.bidiUnicode,
   gitBinaryPaths = new Set(),
-  excludePaths = [],
+  excludePaths = DEFAULT_RATCHETS.bidiUnicodeExclude,
 ) {
   return scanRepositoryEntriesForBidiUnicode(files, mode, gitBinaryPaths, excludePaths).findings;
 }
@@ -555,7 +558,7 @@ function scanFileFunctionParams(file, maxParams, findings) {
           name: fnName,
           actual: count,
           limit: maxParams,
-          message: `function "${fnName}" declares ${String(count)} parameters (max ${String(maxParams)})`,
+          message: `function "${fnName}" declares ${String(count)} parameters (max ${String(maxParams)}). Fix: group parameters that travel together into one object, or split the function. Not a fix: a rest parameter, or raising maxParams.`,
         }),
       );
     }
@@ -563,14 +566,14 @@ function scanFileFunctionParams(file, maxParams, findings) {
   }
 }
 
-export function evaluateFunctionParams(files, maxParams = 5) {
+export function evaluateFunctionParams(files, maxParams = DEFAULT_RATCHETS.maxParams) {
   if (maxParams <= 0) return Object.freeze([]);
   const findings = [];
   for (const file of files) scanFileFunctionParams(file, maxParams, findings);
   return Object.freeze(findings);
 }
 
-export function evaluateDeepParentTraversals(files, mode = "error") {
+export function evaluateDeepParentTraversals(files, mode = DEFAULT_RATCHETS.noDeepParentTraversal) {
   if (mode === "off") return Object.freeze([]);
   const severity = mode === "warn" ? "warning" : "error";
   const findings = [];
@@ -595,7 +598,7 @@ export function evaluateDeepParentTraversals(files, mode = "error") {
             file: normalized,
             line: i + 1,
             actual: depth,
-            message: `cross-boundary parent traversal (${String(depth)} levels) detected; use package.json imports, marker lookup, or canonical URIs`,
+            message: `cross-boundary parent traversal (${String(depth)} levels). Fix: use a package import alias, search upward for a marker file, or use a full URL. Not a fix: building the same path from pieces.`,
           }),
         );
       }
@@ -618,8 +621,8 @@ function skippedMutationReport() {
 function formatMutantFinding(file, survivedCount, detail) {
   const mutatorPrefix = detail?.mutator ? `[${detail.mutator}] ` : "";
   const message = detail
-    ? `surviving diff mutant: ${mutatorPrefix}${detail.description ?? "mutant escaped changed-file tests"}`
-    : `${String(survivedCount)} surviving mutant(s) in changed file`;
+    ? `surviving diff mutant: ${mutatorPrefix}${detail.description ?? "mutant escaped changed-file tests"}. ${MUTANT_REMEDY}`
+    : `${String(survivedCount)} surviving mutant(s) in changed file. ${MUTANT_REMEDY}`;
   return Object.freeze({
     rule: "diff-surviving-mutants",
     severity: "warning",

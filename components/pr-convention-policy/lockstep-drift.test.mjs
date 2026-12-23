@@ -363,7 +363,7 @@ test("unrelated workflows return null and resolveConsumerArtifact prefers compos
   const reusableSha = "ebd0e3bed99ae1365fcb4ef47ce97cfa745fcf2f";
   assert.deepEqual(
     await resolveConsumerArtifact(
-      "medley",
+      "provisioning",
       async (url) => {
         if (url.includes("pr-linkage.yml")) {
           return `jobs:\n  linkage:\n    uses: melodic-software/standards/${REUSABLE_PATH}@${reusableSha}\n`;
@@ -376,7 +376,7 @@ test("unrelated workflows return null and resolveConsumerArtifact prefers compos
   );
   assert.deepEqual(
     await resolveConsumerArtifact(
-      "medley",
+      "provisioning",
       async () => "jobs:\n  lint:\n    runs-on: ubuntu-24.04\n",
       async () => ["ci.yml"],
     ),
@@ -524,9 +524,9 @@ test("types drift at one composite consumer fails the fleet", () => {
     GOOD_COMPOSITE_RUN,
     GOOD_COMPOSITE_ACTION.replace(",security", ""),
   );
-  const errors = checkFleet(POLICY, fleetResolutions({ medley: drifted }));
+  const errors = checkFleet(POLICY, fleetResolutions({ provisioning: drifted }));
   assert.equal(errors.length, 1);
-  assert.match(errors[0], /caller medley pin 6666666: allowed title types missing security/);
+  assert.match(errors[0], /caller provisioning pin 6666666: allowed title types missing security/);
 });
 
 test("require-scope drift at one composite consumer fails the fleet", () => {
@@ -566,8 +566,8 @@ test("a repository whose fetch already failed is not double-reported", () => {
   assert.deepEqual(errors, []);
 });
 
-test("consumer roster covers all fourteen gated repositories", () => {
-  assert.equal(CONSUMER_REPOSITORIES.length, 14);
+test("consumer roster covers all thirteen gated repositories", () => {
+  assert.equal(CONSUMER_REPOSITORIES.length, 13);
   for (const repo of [
     "azure-iac",
     "claude-code-account-rotation",
