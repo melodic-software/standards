@@ -20,7 +20,6 @@ Six files rendered from one parameterized `renderPrReview` template in [`distrib
 - `melodic-software/dotfiles` marks `pr-review-fleet-version-bump-caller` as `locally-owned` while its repo-local workflow tests pin `resolve-dispatch`, `cache-mode: none`, and broker-free `options-json`.
 - The fleet callers read the [private runner variables](../runner-policy/README.md#naming-the-managed-fleet-label-directly) for every job.
 - Fleet targets (including `melodic-software/azure-iac`) map `pr-review-fleet-caller` or `pr-review-fleet-version-bump-caller` to `.github/workflows/on-pull-request-review.yml` via `dest-overrides` and need no runner-policy exception.
-- `control-hub` and `knowledge-corpus` stay unenrolled.
 
 ## Contract
 
