@@ -124,6 +124,12 @@ const REMEDIES = [
     fixed: workflow(`      - uses: docker://alpine:3.20@sha256:${DIGEST}`),
   },
   {
+    rule: "require-sha-pins",
+    name: "shared action require-sha-pins",
+    violation: workflow("      - uses: melodic-software/ci-workflows/.github/actions/setup@v1"),
+    fixed: workflow("      - uses: melodic-software/ci-workflows/.github/actions/setup@main"),
+  },
+  {
     rule: "ban-legacy-github-js",
     violation: { path: ".github/scripts/report.mjs", content: "export {};\n" },
     fixed: { path: ".github/scripts/report.ts", content: "export {};\n" },
