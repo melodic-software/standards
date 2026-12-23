@@ -256,6 +256,36 @@ doc_scope="$(setting doc_scope)"
 doc_max_lines="$(setting doc_max_lines)"
 [[ "$doc_max_lines" =~ ^[0-9]+$ ]] && docs+=(--doc-max-lines "$doc_max_lines")
 
+write_context_file() {
+  [[ ! -e "$texts/$1" ]] || return 1
+  [[ "$1" != */* ]] || mkdir -p "$texts/${1%/*}"
+  checks_file_text "$1" >"$texts/$1" && return 0
+  rm -f "$texts/$1"
+  return 1
+}
+extended_configs() {
+  tr -d '\r\n' <"$texts/$1" |
+    grep -oE '"extends"[[:space:]]*:[[:space:]]*("[^"]*"|\[[^]]*\])' |
+    grep -oE '"\.\.?/[^"]*"' | tr -d '"'
+}
+write_configs() {
+  local config folder base found
+  while (($#)); do
+    config="$1"
+    shift
+    write_context_file "$config" || continue
+    folder=.
+    [[ "$config" != */* ]] || folder="${config%/*}"
+    while IFS= read -r base; do
+      while IFS= read -r -d '' found; do
+        case "$found" in
+          *"/${base##*/}" | *"/${base##*/}.json" | "${base##*/}" | "${base##*/}.json") set -- "$@" "$found" ;;
+          *) ;;
+        esac
+      done < <(repository_files ":(literal)$folder/$base" ":(literal)$folder/$base.json" 2>/dev/null)
+    done < <(extended_configs "$config")
+  done
+}
 write_doc_context() {
   local f folder folders=$'\n/\n'
   local -a configs=() modules=() packages=()
@@ -276,14 +306,12 @@ write_doc_context() {
   while IFS= read -r -d '' f; do
     folder="/$f"
     folder="${folder%/*}/"
+    [[ "$folders" == *$'\n'"$folder"$'\n'* ]] || continue
     case "$f" in
-      *.json) ;;
-      *_test.go) continue ;;
-      *) [[ "$folders" == *$'\n'"$folder"$'\n'* ]] || continue ;;
+      *.json) write_configs "$f" ;;
+      *_test.go) ;;
+      *) write_context_file "$f" ;;
     esac
-    [[ ! -e "$texts/$f" ]] || continue
-    mkdir -p "$texts$folder"
-    checks_file_text "$f" >"$texts/$f" || rm -f "$texts/$f"
   done < <(repository_files "$@")
 }
 ((${#docs[@]} == 0)) || write_doc_context

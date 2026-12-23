@@ -629,8 +629,10 @@ expect "doc_max_lines: a longer doc comment fails with its count" "1" \
 
 doc_context_repo() {
   new_repo 'comment_lint: block' 'doc_scope: public'
-  mkdir -p "$REPO/m" "$REPO/g"
-  printf '{"compilerOptions": {"checkJs": true}}\n' >"$REPO/tsconfig.json"
+  mkdir -p "$REPO/m" "$REPO/g" "$REPO/config" "$REPO/shared"
+  printf '{\n  "extends": [\n    "./config/base.json"\n  ]\n}\n' >"$REPO/tsconfig.json"
+  printf '{"extends": "../shared/js"}\n' >"$REPO/config/base.json"
+  printf '{"extends": "../tsconfig.json", "compilerOptions": {"checkJs": true}}\n' >"$REPO/shared/js.json"
   printf "@{\n    FunctionsToExport = @('Set-It')\n}\n" >"$REPO/m/a.psd1"
   printf '// Package g is.\npackage g\n' >"$REPO/g/doc.go"
   git -C "$REPO" add -A
