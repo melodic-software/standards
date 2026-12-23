@@ -39,6 +39,7 @@
       "markdown": false,
       "shellcheck": false,
       "actionlint": false,
+      "psscriptanalyzer": false,
       "execBit": true,
       "machineSpecificPaths": true,
       "machineSpecificPathsExclude": ":(exclude)components/path-detection/**",

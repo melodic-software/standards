@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -42,6 +43,17 @@ function readFilterGroups(filters) {
 
 function readScopes(text) {
   return [...String(text).matchAll(SCOPE_READ_PATTERN)].map((match) => match[1]);
+}
+
+function readInputs(expressions) {
+  const matches = [...expressions.join("\n").matchAll(/inputs\.([\w-]+)/g)];
+  return new Set(matches.map((match) => match[1]));
+}
+
+function coversPattern(wider, pattern) {
+  return (
+    wider === pattern || (wider.endsWith("/**") && pattern.startsWith(wider.slice(0, -"**".length)))
+  );
 }
 
 async function withTempRepo(fn) {
@@ -280,11 +292,46 @@ test("CI Status passes a skipped job only when the scopes that its gate reads ar
   const languagePatterns = readScopes(Object.values(languageInputs)).flatMap((id) => groups[id]);
   assert.deepEqual(new Set(groups.languages), new Set(languagePatterns));
 
-  assert.deepEqual(Object.keys(languageJobs), ["check-toolchains"]);
-  const jobInputs = languageJobs["check-toolchains"].if.matchAll(/inputs\.([\w-]+)/g);
+  assert.deepEqual(Object.keys(languageJobs), ["check-shell", "check-toolchains"]);
   assert.deepEqual(
-    new Set([...jobInputs].map((match) => match[1])),
+    readInputs(Object.values(languageJobs).map((job) => job.if)),
     new Set(Object.keys(languageInputs)),
+  );
+});
+
+test("a skipped policy step means that no path of its filter group changed", async () => {
+  const jobs = await readWorkflowJobs("pr-require-checks.yml");
+  const policyJobs = await readWorkflowJobs("_pr-policy-checks.yml");
+  const policyInputs = jobs["check-policies"].with;
+  const steps = Object.values(policyJobs)
+    .flatMap((job) => job.steps)
+    .flatMap((step) => step.parallel ?? [step]);
+  assert.deepEqual(readInputs(steps.map((step) => step.if)), new Set(Object.keys(policyInputs)));
+
+  const groups = readFilterGroups(jobs["pr-run-checks"].with.filters);
+  for (const [input, expression] of Object.entries(policyInputs)) {
+    const [group] = readScopes(expression);
+    assert.equal(input, `run-${group}`);
+    const uncovered = groups[group].filter(
+      (pattern) => !groups.policies.some((wider) => coversPattern(wider, pattern)),
+    );
+    assert.deepEqual(uncovered, [], `the policies group must cover every ${group} path`);
+  }
+});
+
+test("the shell filter group names every shell script that has no extension", async () => {
+  const jobs = await readWorkflowJobs("pr-require-checks.yml");
+  const { shell } = readFilterGroups(jobs["pr-run-checks"].with.filters);
+  const tracked = execFileSync("git", ["-C", REPO_ROOT, "ls-files", "-z"], { encoding: "utf8" });
+  const scripts = [];
+  for (const file of tracked.split("\0").filter((name) => name && !path.extname(name))) {
+    const content = await readFile(path.join(REPO_ROOT, file), "utf8");
+    if (/^#!.*\b(?:bash|dash|sh)\b/.test(content)) scripts.push(file);
+  }
+  assert.deepEqual(
+    scripts.filter((file) => !shell.some((pattern) => coversPattern(pattern, file))),
+    [],
+    "Add each file to the shell group in .github/workflows/pr-require-checks.yml, or a change to it skips ShellCheck.",
   );
 });
 

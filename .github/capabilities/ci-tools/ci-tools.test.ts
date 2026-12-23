@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 import { test } from "node:test";
@@ -7,7 +8,7 @@ import { test } from "node:test";
 import { parse as parseYaml } from "yaml";
 
 import { normalizeArch, resolveToolSpec, SUPPORTED_ARCHES, TOOL_SPECS } from "./install-tool.ts";
-import { baseRefArguments, runCommandsParallel } from "./run-policies.ts";
+import { baseRefArguments, readRuffVersion, runCommandsParallel } from "./run-policies.ts";
 import {
   fetchRemoteAutomationSchema,
   validateAutomationDocument,
@@ -475,4 +476,22 @@ test("the policy job gives the lints a base branch in the merge queue and the hi
   const pullRequestOrQueue = "github.base_ref || github.event.merge_group.base_ref";
   assert.deepEqual(baseRefs, [pullRequestOrQueue, pullRequestOrQueue]);
   assert.match(workflow, /- name: Check out\n(?: {8,}.*\n)*? +fetch-depth: 0\n/u);
+});
+
+test("the Python lane reads the Ruff version from the ci-workflows action and stops without it", (t) => {
+  const checkout = fs.mkdtempSync(path.join(os.tmpdir(), "ci-workflows-"));
+  t.after(() => fs.rmSync(checkout, { recursive: true, force: true }));
+  const reason = /Fix: set CI_WORKFLOWS_DIR to a melodic-software\/ci-workflows checkout at main/u;
+  assert.throws(() => readRuffVersion(""), reason);
+  assert.throws(() => readRuffVersion(checkout), reason);
+
+  const action = path.join(checkout, ".github/actions/ruff/action.yml");
+  fs.mkdirSync(path.dirname(action), { recursive: true });
+  fs.writeFileSync(action, "inputs:\n  paths:\n    default: '.'\n");
+  assert.throws(() => readRuffVersion(checkout), reason);
+  fs.writeFileSync(
+    action,
+    "inputs:\n  version:\n    description: Ruff version.\n    default: 0.17.8\n",
+  );
+  assert.equal(readRuffVersion(checkout), "0.17.8");
 });
