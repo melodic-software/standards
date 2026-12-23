@@ -140,6 +140,25 @@ const ALWAYS_ASSERTS = {
     "  for (const row of rows) if (row.done) break;",
     ASSERT_TOTAL,
   ],
+  "after a braceless if around a do loop": [
+    "if (ready)",
+    "  do {",
+    "    if (stop()) break;",
+    "  } while (waiting);",
+    ASSERT_TOTAL,
+  ],
+  "after a while loop that follows a braceless if around a do loop": [
+    "if (ready) do start(); while (waiting);",
+    "while (assert.equal(total, 42)) stop();",
+  ],
+  "after a while loop that follows a do loop below a condition that spans lines": [
+    "if (",
+    "  ready",
+    ") {",
+    "  do start(); while (waiting);",
+    "}",
+    "while (assert.equal(total, 42)) stop();",
+  ],
   "after a braceless if around a switch with breaks": [
     "if (ready)",
     "  switch (kind) {",
@@ -161,7 +180,7 @@ const ALWAYS_ASSERTS = {
     ASSERT_TOTAL,
   ],
   "after a braceless if that reads properties named like jumps": [
-    "if (ready) start(rows.return, rows.break, rows.process);",
+    "if (ready) start(rows.return, rows.break, rows.exit, process.env.PORT);",
     ASSERT_TOTAL,
   ],
   "after a braceless if around a try with a finally": [
@@ -223,6 +242,27 @@ const MAY_SKIP_ASSERTIONS = {
     "if (ready)",
     "  for (const row of rows)",
     "    assert.equal(row.total, 42);",
+  ],
+  "inside the condition of a do loop below a braceless if": [
+    "if (ready)",
+    "  do start();",
+    "  while (assert.equal(total, 42));",
+  ],
+  "inside the condition of a do block below a braceless if": [
+    "if (ready)",
+    "  do {",
+    "    start();",
+    "  } while (assert.equal(total, 42));",
+  ],
+  "inside the outer condition of nested do loops below a braceless if": [
+    "if (ready)",
+    "  do do start(); while (waiting);",
+    "  while (assert.equal(total, 42));",
+  ],
+  "inside the condition of a do loop around a while loop below a braceless if": [
+    "if (ready)",
+    "  do while (waiting) start();",
+    "  while (assert.equal(total, 42));",
   ],
   "inside a braceless else": ["if (ready) start();", "else", `  ${ASSERT_TOTAL}`],
   "inside a braceless else if": ["if (ready) start();", "else if (waiting)", `  ${ASSERT_TOTAL}`],
@@ -313,6 +353,12 @@ const MAY_SKIP_ASSERTIONS = {
     ASSERT_TOTAL,
   ],
   "after a braceless if that exits the process": ["if (!ready) process.exit(0);", ASSERT_TOTAL],
+  "after a braceless if that exits the process on a later line": [
+    "if (!ready)",
+    "  process",
+    "    .exit(0);",
+    ASSERT_TOTAL,
+  ],
   "in the catch of a try block with a braceless return": [
     "try {",
     "  if (!ready) return;",

@@ -187,20 +187,26 @@ export function advanceFnScope(masked, isHeaderLine, state, language) {
 
 const JS_WORD_RE = /[\p{ID_Continue}$]+/uy;
 const LABELED_JUMP_RE = /(?:break|continue)[ \t]+[\p{ID_Start}$_]/uy;
-const PROCESS_EXIT_RE = /process\s*\.\s*exit\b/uy;
 const LOOP_WORDS = new Set(["do", "for", "while"]);
 const HEADER_WORDS = new Set(["catch", "for", "if", "switch", "while", "with"]);
 const BLOCK_WORDS = new Set([...HEADER_WORDS, "do", "else", "finally", "try"]);
 const CONDITIONAL_WORDS = new Set(["catch", "else", "finally", "if"]);
 const FUNCTION_BODY = "function body";
 const PLAIN_NAME = "name";
+const JOINED_TOKENS = new Set(["=>", "process."]);
 
 function newLevel(bracket, opener) {
   return { bracket, opener, jumpTarget: "", awaitsFunctionBody: false };
 }
 
 function newUnbracedIf() {
-  return { phase: "inside", openLiteral: "", previous: "", levels: [newLevel("", "")] };
+  return {
+    phase: "inside",
+    openLiteral: "",
+    previous: "",
+    openDoLoops: 0,
+    levels: [newLevel("", "")],
+  };
 }
 
 function matchesAt(re, line, col) {
@@ -260,10 +266,10 @@ function skipLiteralStart(line, col, state) {
   return null;
 }
 
-function leavesEnclosingBlock(word, line, col, levels) {
+function leavesEnclosingBlock(word, line, col, { levels, previous }) {
   if (levels.some(({ opener }) => opener === FUNCTION_BODY)) return false;
+  if (previous.endsWith(".")) return word === "exit" && previous === "process.";
   if (word === "return") return true;
-  if (word === "process") return matchesAt(PROCESS_EXIT_RE, line, col) !== "";
   if (word !== "break" && word !== "continue") return false;
   const staysInside = levels.some(
     ({ jumpTarget }) => LOOP_WORDS.has(jumpTarget) || (word === "break" && jumpTarget === "switch"),
@@ -271,23 +277,27 @@ function leavesEnclosingBlock(word, line, col, levels) {
   return !staysInside || matchesAt(LABELED_JUMP_RE, line, col) !== "";
 }
 
-function stepIfWord(word, line, col, state) {
-  if (state.phase === "ended") {
-    if (!CONDITIONAL_WORDS.has(word)) {
-      state.phase = "outside";
-      return;
-    }
-    state.phase = "inside";
+function phaseAfterEnd(word, state) {
+  if (word === "while" && state.openDoLoops > 0) {
+    state.openDoLoops -= 1;
+    return "inside";
   }
-  if (state.previous === ".") {
+  return CONDITIONAL_WORDS.has(word) ? "inside" : "outside";
+}
+
+function stepIfWord(word, line, col, state) {
+  if (state.phase === "ended") state.phase = phaseAfterEnd(word, state);
+  if (state.phase === "outside") return;
+  if (leavesEnclosingBlock(word, line, col, state)) state.phase = "block left";
+  if (state.previous.endsWith(".")) {
     state.previous = PLAIN_NAME;
     return;
   }
   const level = state.levels.at(-1);
+  if (word === "do" && state.levels.length === 1) state.openDoLoops += 1;
   if (LOOP_WORDS.has(word) || (word === "switch" && level.jumpTarget === "")) {
     level.jumpTarget = word;
   }
-  if (leavesEnclosingBlock(word, line, col, state.levels)) state.phase = "block left";
   level.awaitsFunctionBody ||= word === "function";
   if (word !== "await" || state.previous !== "for") state.previous = word;
 }
@@ -324,7 +334,8 @@ function stepIfPunctuation(ch, state) {
   if (state.phase === "ended") state.phase = "outside";
   if ("([{".includes(ch)) openBracket(ch, state);
   if (ch === ";") endStatement(state);
-  state.previous = ch === ">" && state.previous === "=" ? "=>" : ch;
+  const joined = state.previous + ch;
+  state.previous = JOINED_TOKENS.has(joined) ? joined : ch;
 }
 
 function stepIfToken(line, col, state) {
