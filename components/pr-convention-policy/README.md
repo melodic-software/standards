@@ -1,6 +1,6 @@
 # PR convention policy
 
-Standards-internal machine-readable policy and validator for Conventional Commits PR titles, required body sections, and issue linkage ([`policy.json`](policy.json), [`policy.schema.json`](policy.schema.json), [`THREAT-MODEL.md`](THREAT-MODEL.md)). Not synced downstream ([ADR-0005](../../docs/adr/0005-retire-pr-convention-policy-distribution.md)); consumers enforce it via `ci-workflows`' `check-contract` composite (`.github/actions/pr-require-checks/check-contract`) inside `ci-status`.
+Standards-internal machine-readable policy and validator for Conventional Commits PR titles, required body sections, and issue linkage ([`policy.json`](policy.json), [`policy.schema.json`](policy.schema.json), [`THREAT-MODEL.md`](THREAT-MODEL.md)). Not synced downstream: five repositories once carried copies that nothing ran. Repositories enforce the rules through `ci-workflows`' `check-contract` composite (`.github/actions/pr-require-checks/check-contract`), which their `pr-check-contract.yml` workflow runs through `check-pr-contract`.
 
 ```sh
 node components/pr-convention-policy/pr-convention-policy.mjs \
@@ -12,9 +12,11 @@ node components/pr-convention-policy/pr-convention-policy.mjs \
 
 - **PR titles:** [Conventional Commits](https://www.conventionalcommits.org/) with allowed types in [`policy.json`](policy.json) (including non-release-impacting `security`).
 - **PR bodies:** Linkage markers, negated-closer triggers, required/optional sections, and briefing limits live in [`policy.json`](policy.json). In `check-contract`, only title and `do-not-merge` hard-fail by default; missing linkage/sections warn, comment, and apply `needs-issue-linkage` unless `linkage-mode: enforce` is set.
-- **Lockstep checks ([ADR-0008](../../docs/adr/0008-distribute-pr-body-contract-rule.md)):**
+- **The gate keeps its own copy:** `check-contract` has the title types and issue-link wording written into it instead of reading `policy.json` at run time, so a policy edit alone cannot change which titles or issue links pass in another repository. Body section names are the exception: the gate reads them from the pull request template, so they change when the generated template syncs. A missing section blocks a merge only under `linkage-mode: enforce`.
+- **No always-loaded rule:** a synced `.claude/rules/` file once repeated the body contract. It was retired because it used context in every Claude Code session, reached no other tool, and pull requests in repositories that had it still missed the rules. A rules file cannot load only when a pull request is opened, because nothing in that layer fires on `gh pr create`. So a session without the `source-control` plugin that uses `gh pr create --body` sees no body rules first. This is accepted: a miss is advisory by default, and the gate comments right after the pull request opens.
+- **Lockstep checks:**
   - `npm run lint:pr-convention-copies` (on PRs): verifies live lockstep between `policy.json`, `ci-workflows`' `check-contract`, the `claude-code-plugins` `source-control` hook validator, and `melodic-software/.github`'s PR template.
-  - `npm run audit:pr-convention-pins` (on `main` / weekly via `maintenance-audit-pr-convention-pins.yml`): audits every consumer pin (fails closed without a token).
+  - `npm run audit:pr-convention-pins` (on `main` / weekly via `maintenance-audit-pr-convention-pins.yml`): audits the pins of the repositories listed in [`lockstep-constants.mjs`](lockstep-constants.mjs) (fails closed without a token).
 
 ### Generated copies
 
@@ -37,4 +39,4 @@ Known edge divergences excluded from the shared matrix until aligned:
 
 #### Rollout
 
-Behavioral copy comparisons block pull requests in `check-pr-convention-copies`, while consumer pin comparisons run on `main`, weekly, and on dispatch in `maintenance-audit-pr-convention-pins.yml` ([ADR-0008](../../docs/adr/0008-distribute-pr-body-contract-rule.md)). Both enforce deterministic policy parity with no report-only path.
+Behavioral copy comparisons block pull requests (`npm run lint:pr-convention-copies`). Consumer pin comparisons run on `main`, weekly, and on dispatch in `maintenance-audit-pr-convention-pins.yml`, because reading the private callers needs an App token that pull request runs cannot get. Both enforce deterministic policy parity with no report-only path.

@@ -50,15 +50,19 @@ function parseActionYml(actionYmlText, location) {
   }
 }
 
+function declaredInputDefault({ actionYmlText, location, runShText, input, runShPattern }) {
+  const declared = parseActionYml(actionYmlText, location)?.inputs?.[input]?.default;
+  return declared === undefined ? runShText.match(runShPattern)?.groups.val : declared;
+}
+
 export function parseCompositeTypes(actionYmlText, location, runShText = "") {
-  const document = parseActionYml(actionYmlText, location);
-  let declared = document?.inputs?.types?.default;
-  if (declared === undefined && typeof runShText === "string" && runShText !== "") {
-    const match = runShText.match(/^\s*TYPES="\$\{TYPES:?-(?<val>[^}"]+)\}"/m);
-    if (match?.groups?.val !== undefined) {
-      declared = match.groups.val;
-    }
-  }
+  const declared = declaredInputDefault({
+    actionYmlText,
+    location,
+    runShText,
+    input: "types",
+    runShPattern: /^\s*TYPES="\$\{TYPES:?-(?<val>[^}"]+)\}"/m,
+  });
   if (typeof declared !== "string") {
     throw new DriftError(
       `${location}: neither action.yml \`inputs.types.default\` nor run.sh \`TYPES\` default is declared`,
@@ -75,18 +79,17 @@ export function parseCompositeTypes(actionYmlText, location, runShText = "") {
 }
 
 export function parseCompositeRequireScope(actionYmlText, location, runShText = "") {
-  const document = parseActionYml(actionYmlText, location);
-  let declared = document?.inputs?.["require-scope"]?.default;
-  if (declared === undefined && typeof runShText === "string" && runShText !== "") {
-    const match = runShText.match(/^\s*REQUIRE_SCOPE="\$\{REQUIRE_SCOPE:?-(?<val>true|false)\}"/m);
-    if (match?.groups?.val !== undefined) {
-      declared = match.groups.val;
-    }
-  }
-  if (declared === "true" || (typeof declared === "boolean" && declared)) {
+  const declared = declaredInputDefault({
+    actionYmlText,
+    location,
+    runShText,
+    input: "require-scope",
+    runShPattern: /^\s*REQUIRE_SCOPE="\$\{REQUIRE_SCOPE:?-(?<val>true|false)\}"/m,
+  });
+  if (declared === "true" || declared === true) {
     return true;
   }
-  if (declared === "false" || (typeof declared === "boolean" && !declared)) {
+  if (declared === "false" || declared === false) {
     return false;
   }
   if (declared === undefined) {

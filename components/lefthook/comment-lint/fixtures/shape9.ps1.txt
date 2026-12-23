@@ -1,7 +1,7 @@
 #Requires -Version 7
 # remove-comments-ignore
 # kept by the marker above
-$a = 1 # FIXME(#9): wrong rounding
+$a = 1 # FIXME(#9): PLANTED wrong rounding
 $b = 2 # FIXME: PLANTED wrong rounding
 Write-Output $a
 # SIG # Begin signature block

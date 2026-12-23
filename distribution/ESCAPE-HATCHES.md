@@ -20,7 +20,10 @@ propose a `melodic-software/standards` pull request moving the component from
 reads, changes, or deletes a `locally-owned` file, so after that change lands
 the repository may edit or delete its copy in an ordinary local pull request.
 The manifest PR is where the exception is recorded and reviewed: one visible
-decision upstream instead of a fight against the sync bot downstream.
+decision upstream instead of a fight against the sync bot downstream. Write
+the reason, and what would end the exception where that is known, as a comment
+at the `locally-owned` entry. The manifest schema has no field for it, so the
+comment lint skips the manifest.
 
 ## Scoping an engine run to specific targets
 

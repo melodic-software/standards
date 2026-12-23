@@ -9,6 +9,7 @@ import { parseArgs } from "node:util";
 import { isMap, isScalar, isSeq, LineCounter, parseDocument } from "yaml";
 
 import { checkCiStatusNeeds } from "./ci-status-needs.mjs";
+import { originRepository } from "./origin-repository.mjs";
 import { crossRepoPrivateWorkflowTarget, platformBoundaryFindings } from "./platform-boundary.mjs";
 import {
   ConfigurationError,
@@ -21,7 +22,12 @@ import {
   validateRepositoryConfig,
   validateVocabulary,
 } from "./vocabulary-validation.mjs";
-import { checkStepGuardrails, checkWorkflowGuardrails } from "./workflow-guardrails.mjs";
+import {
+  checkStepGuardrails,
+  checkWorkflowGuardrails,
+  flattenSteps,
+  lineOf,
+} from "./workflow-guardrails.mjs";
 
 export {
   ConfigurationError,
@@ -41,10 +47,6 @@ const MATRIX_PARTITION_EXPR = /\$\{\{[^}]*\bmatrix\.partition\b[^}]*\}\}/u;
 const GATE_STEM = "pr-require-checks";
 const MODES = ["advisory", "enforcing"];
 const FORMATS = ["text", "json", "github"];
-const NON_WILDCARD_RULES = new Set([
-  "workflow-private-cross-repo-call",
-  "workflow-private-trigger",
-]);
 
 function scalarText(node) {
   return isScalar(node) ? String(node.value) : undefined;
@@ -193,74 +195,56 @@ function exemptionsFor(file, repository, vocabulary) {
   });
 }
 
-function finding(level, rule, file, line, message) {
-  return { level, rule, file, line, message };
+function isWaived(exemptions, rule) {
+  return exemptions.some(
+    (exemption) => exemption.rules.includes("*") || exemption.rules.includes(rule),
+  );
 }
 
-function lineOf(lineCounter, node) {
-  return node?.range ? lineCounter.linePos(node.range[0]).line : 1;
+function finding(level, rule, file, line, message) {
+  return { level, rule, file, line, message };
 }
 
 function isPrivateWorkflowStem(stem, vocabulary) {
   return stem.startsWith(vocabulary.privateWorkflows.prefix);
 }
 
-function extractWorkflowTriggers(onNode) {
+function triggerNodes(onNode) {
   if (isScalar(onNode)) {
-    return typeof onNode.value === "string" && onNode.value.trim() !== ""
-      ? { ok: true, triggers: [onNode.value] }
-      : { ok: false, triggers: [] };
+    return [onNode];
   }
   if (isSeq(onNode)) {
-    const triggers = [];
-    for (const item of onNode.items) {
-      if (!isScalar(item) || typeof item.value !== "string" || item.value.trim() === "") {
-        return { ok: false, triggers: [] };
-      }
-      triggers.push(item.value);
-    }
-    return { ok: triggers.length > 0, triggers };
+    return onNode.items;
   }
-  if (isMap(onNode)) {
-    const triggers = [];
-    for (const pair of onNode.items) {
-      if (
-        !isScalar(pair.key) ||
-        typeof pair.key.value !== "string" ||
-        pair.key.value.trim() === ""
-      ) {
-        return { ok: false, triggers: [] };
-      }
-      triggers.push(pair.key.value);
-    }
-    return { ok: triggers.length > 0, triggers };
-  }
-  return { ok: false, triggers: [] };
+  return isMap(onNode) ? onNode.items.map((pair) => pair.key) : [];
 }
 
-function checkPrivateWorkflowTriggers(stem, document, lineCounter, vocabulary) {
-  const allowed = new Set(vocabulary.privateWorkflows.allowedTriggers);
-  const allowedText = vocabulary.privateWorkflows.allowedTriggers
-    .map((trigger) => `\`${trigger}\``)
-    .join(", ");
-  const onPair = document.contents.items.find((pair) => scalarText(pair.key) === "on");
-  if (onPair === undefined) {
+function extractWorkflowTriggers(onNode) {
+  const nodes = triggerNodes(onNode);
+  const ok =
+    nodes.length > 0 &&
+    nodes.every(
+      (node) => isScalar(node) && typeof node.value === "string" && node.value.trim() !== "",
+    );
+  return { ok, triggers: ok ? nodes.map((node) => node.value) : [] };
+}
+
+function checkPrivateWorkflowTriggers({ stem, onPair, triggerInfo, lineCounter, vocabulary }) {
+  const { allowedTriggers } = vocabulary.privateWorkflows;
+  const allowedText = allowedTriggers.map((trigger) => `\`${trigger}\``).join(", ");
+  const line = lineOf(lineCounter, onPair?.key);
+  if (!triggerInfo.ok) {
     return {
-      line: 1,
+      line,
       message: `private workflow \`${stem}\` must declare \`on:\` with ${allowedText} only`,
     };
   }
-  const parsed = extractWorkflowTriggers(onPair.value);
-  if (!parsed.ok) {
-    return {
-      line: lineOf(lineCounter, onPair.key),
-      message: `private workflow \`${stem}\` must declare \`on:\` with ${allowedText} only`,
-    };
-  }
-  const disallowed = [...new Set(parsed.triggers.filter((trigger) => !allowed.has(trigger)))];
+  const disallowed = [
+    ...new Set(triggerInfo.triggers.filter((trigger) => !allowedTriggers.includes(trigger))),
+  ];
   if (disallowed.length > 0) {
     return {
-      line: lineOf(lineCounter, onPair.key),
+      line,
       message:
         `private workflow \`${stem}\` may only declare ${allowedText} under \`on:\` ` +
         `(found ${disallowed.map((trigger) => `\`${trigger}\``).join(", ")})`,
@@ -374,66 +358,48 @@ function isTestJobId(id) {
   return id === "test" || id.startsWith("test-");
 }
 
+function partitionFinding({ file, level, lineCounter }, node, message) {
+  return finding(level, "test-matrix-partition", file, lineOf(lineCounter, node), message);
+}
+
 function partitionEntryFindings(item, context) {
-  const { file, id, level, lineCounter } = context;
-  if (isScalar(item)) {
-    const text = String(item.value);
-    if (!text.includes("${{") && !isValidPartitionSlug(text)) {
-      return [
-        finding(
-          level,
-          "test-matrix-partition",
-          file,
-          lineOf(lineCounter, item),
-          `job \`${id}\` partition \`${text}\` must be a non-numeric lowercase kebab-case slug (\`[a-z0-9-]+\`, <= ${PARTITION_MAX_LENGTH} chars)`,
-        ),
-      ];
-    }
+  const isObjectEntry = isMap(item);
+  const node = isObjectEntry ? item.get("id", true) : item;
+  const text = scalarText(node);
+  if (text === undefined) {
+    return isObjectEntry
+      ? [
+          partitionFinding(
+            context,
+            item,
+            `job \`${context.id}\` object entry in \`matrix.partition\` must declare a semantic kebab-case \`id\` slug`,
+          ),
+        ]
+      : [];
+  }
+  if (text.includes("${{") || isValidPartitionSlug(text)) {
     return [];
   }
-  if (!isMap(item)) {
-    return [];
-  }
-  const idNode = item.get("id", true);
-  const idText = scalarText(idNode);
-  if (idText === undefined) {
-    return [
-      finding(
-        level,
-        "test-matrix-partition",
-        file,
-        lineOf(lineCounter, item),
-        `job \`${id}\` object entry in \`matrix.partition\` must declare a semantic kebab-case \`id\` slug`,
-      ),
-    ];
-  }
-  if (!idText.includes("${{") && !isValidPartitionSlug(idText)) {
-    return [
-      finding(
-        level,
-        "test-matrix-partition",
-        file,
-        lineOf(lineCounter, idNode),
-        `job \`${id}\` partition id \`${idText}\` must be a non-numeric lowercase kebab-case slug (\`[a-z0-9-]+\`, <= ${PARTITION_MAX_LENGTH} chars)`,
-      ),
-    ];
-  }
-  return [];
+  return [
+    partitionFinding(
+      context,
+      node,
+      `job \`${context.id}\` ${isObjectEntry ? "partition id" : "partition"} \`${text}\` must be a non-numeric lowercase kebab-case slug (\`[a-z0-9-]+\`, <= ${PARTITION_MAX_LENGTH} chars)`,
+    ),
+  ];
 }
 
 function inspectMatrixPair(pair, context) {
-  const { file, id, level, lineCounter } = context;
+  const { id } = context;
   const key = scalarText(pair.key);
   if (DISALLOWED_TEST_MATRIX_KEYS.has(key)) {
     return {
       flaggedOverload: true,
       hasPartition: false,
       findings: [
-        finding(
-          level,
-          "test-matrix-partition",
-          file,
-          lineOf(lineCounter, pair.key),
+        partitionFinding(
+          context,
+          pair.key,
           `job \`${id}\` uses overloaded \`matrix.${key}\`; use semantic \`matrix.partition\` slugs (\`[a-z0-9-]+\`, <= ${PARTITION_MAX_LENGTH} chars) instead (\`leg\` is reserved for credential fallback and \`shard\` for mechanical \`I/N\` slicing)`,
         ),
       ],
@@ -456,11 +422,9 @@ function inspectMatrixPair(pair, context) {
         if (DISALLOWED_TEST_MATRIX_KEYS.has(entryKey)) {
           flaggedOverload = true;
           findings.push(
-            finding(
-              level,
-              "test-matrix-partition",
-              file,
-              lineOf(lineCounter, entryPair.key),
+            partitionFinding(
+              context,
+              entryPair.key,
               `job \`${id}\` uses overloaded \`matrix.${entryKey}\` in \`include\`; use semantic \`matrix.partition\` slugs instead`,
             ),
           );
@@ -503,11 +467,9 @@ function testMatrixPartitionFindings({
   }
   if (hasPartition && jobName !== undefined && !MATRIX_PARTITION_EXPR.test(jobName)) {
     findings.push(
-      finding(
-        level,
-        "test-matrix-partition",
-        file,
-        lineOf(lineCounter, jobNameNode ?? matrix),
+      partitionFinding(
+        context,
+        jobNameNode ?? matrix,
         `job \`${id}\` defines \`matrix.partition\` without displaying \`\${{ matrix.partition }}\` or \`\${{ matrix.partition.id }}\` in \`name:\``,
       ),
     );
@@ -516,11 +478,9 @@ function testMatrixPartitionFindings({
     const match = MATRIX_OVERLOAD_EXPR.exec(jobName);
     if (match !== null) {
       findings.push(
-        finding(
-          level,
-          "test-matrix-partition",
-          file,
-          lineOf(lineCounter, jobNameNode),
+        partitionFinding(
+          context,
+          jobNameNode,
           `job \`${id}\` name references overloaded \`matrix.${match[1]}\`; use semantic \`matrix.partition\` slugs (\`[a-z0-9-]+\`, <= ${PARTITION_MAX_LENGTH} chars) instead`,
         ),
       );
@@ -530,18 +490,8 @@ function testMatrixPartitionFindings({
 }
 
 function stepFindings(file, steps, lineCounter, vocabulary) {
-  if (!isSeq(steps)) {
-    return [];
-  }
   const findings = [];
-  for (const step of steps.items) {
-    if (!isMap(step)) {
-      continue;
-    }
-    const parallel = step.get("parallel", true);
-    if (isSeq(parallel)) {
-      findings.push(...stepFindings(file, parallel, lineCounter, vocabulary));
-    }
+  for (const step of flattenSteps(steps)) {
     const nameNode = step.get("name", true);
     if (!isScalar(nameNode)) {
       continue;
@@ -579,12 +529,6 @@ async function workflowFindings(root, repository, vocabulary, repositoryConfig) 
     .sort((left, right) => left.name.localeCompare(right.name))) {
     const file = `.github/workflows/${entry.name}`;
     const exemptions = exemptionsFor(file, repository, vocabulary);
-    const waived = (rule) =>
-      exemptions.find(
-        (exemption) =>
-          exemption.rules.includes(rule) ||
-          (!NON_WILDCARD_RULES.has(rule) && exemption.rules.includes("*")),
-      );
     const stem = entry.name.replace(/\.ya?ml$/u, "");
     const lineCounter = new LineCounter();
     const document = parseDocument(await readFile(path.join(directory, entry.name), "utf8"), {
@@ -594,13 +538,9 @@ async function workflowFindings(root, repository, vocabulary, repositoryConfig) 
     const onPair = parsedOk
       ? document.contents.items.find((pair) => scalarText(pair.key) === "on")
       : undefined;
-    const triggerInfo = parsedOk
-      ? onPair === undefined
-        ? { ok: false, triggers: [] }
-        : extractWorkflowTriggers(onPair.value)
-      : undefined;
+    const triggerInfo = parsedOk ? extractWorkflowTriggers(onPair?.value) : undefined;
     const filenameProblem = checkWorkflowFilename(stem, triggerInfo, vocabulary);
-    if (filenameProblem !== undefined && !waived("workflow-filename")) {
+    if (filenameProblem !== undefined && !isWaived(exemptions, "workflow-filename")) {
       findings.push(finding("error", "workflow-filename", file, 1, filenameProblem));
     }
     if (!parsedOk) {
@@ -616,8 +556,15 @@ async function workflowFindings(root, repository, vocabulary, repositoryConfig) 
       continue;
     }
 
-    if (isPrivateWorkflowStem(stem, vocabulary)) {
-      const triggerProblem = checkPrivateWorkflowTriggers(stem, document, lineCounter, vocabulary);
+    const isPrivate = isPrivateWorkflowStem(stem, vocabulary);
+    if (isPrivate) {
+      const triggerProblem = checkPrivateWorkflowTriggers({
+        stem,
+        onPair,
+        triggerInfo,
+        lineCounter,
+        vocabulary,
+      });
       if (triggerProblem !== undefined) {
         findings.push(
           finding(
@@ -634,23 +581,20 @@ async function workflowFindings(root, repository, vocabulary, repositoryConfig) 
     const nameNode = document.contents.get("name", true);
     const name = scalarText(nameNode);
     const nameExemption = exemptions.find((exemption) => exemption.rules.includes("workflow-name"));
-    const isPrivate = isPrivateWorkflowStem(stem, vocabulary);
     const privatePrefix = vocabulary.privateWorkflows.prefix;
     const displayStem = isPrivate ? stem.slice(privatePrefix.length) : stem;
     const titleCase = titleCaseName(displayStem, vocabulary.displayWords);
-    const prefixedTitleCase =
-      isPrivate && titleCase !== "" ? `${privatePrefix}${titleCase}` : undefined;
-    const allowedNames = nameExemption
-      ? [nameExemption.expectedName]
-      : prefixedTitleCase === undefined
-        ? [titleCase]
-        : [prefixedTitleCase, titleCase];
+    let allowedNames = [titleCase];
+    let target = `the Title Case form of the file stem, \`${titleCase}\``;
+    if (nameExemption) {
+      allowedNames = [nameExemption.expectedName];
+      target = `the recorded exception \`${nameExemption.expectedName}\``;
+    } else if (isPrivate && titleCase !== "") {
+      const prefixedTitleCase = `${privatePrefix}${titleCase}`;
+      allowedNames = [prefixedTitleCase, titleCase];
+      target = `the Title Case form of the file stem (\`${prefixedTitleCase}\` or \`${titleCase}\`)`;
+    }
     if (!allowedNames.includes(name)) {
-      const target = nameExemption
-        ? `the recorded exception \`${nameExemption.expectedName}\``
-        : prefixedTitleCase === undefined
-          ? `the Title Case form of the file stem, \`${titleCase}\``
-          : `the Title Case form of the file stem (\`${prefixedTitleCase}\` or \`${titleCase}\`)`;
       findings.push(
         finding(
           "error",
@@ -881,9 +825,7 @@ export async function lintRepository({
   const findings = [
     ...(await workflowFindings(resolvedRoot, repository, words, repositoryConfig)),
     ...(await platformBoundaryFindings(resolvedRoot, (file, rule) =>
-      exemptionsFor(file, repository, words).some(
-        (exemption) => exemption.rules.includes("*") || exemption.rules.includes(rule),
-      ),
+      isWaived(exemptionsFor(file, repository, words), rule),
     )),
   ];
   for (const { segments, metadata } of await actionDirectories(resolvedRoot)) {
@@ -959,7 +901,8 @@ async function main() {
   try {
     const options = parseArguments(process.argv.slice(2));
     const vocabulary = await loadVocabulary(options.vocabulary);
-    const findings = await lintRepository({ ...options, vocabulary });
+    const repository = options.repository || originRepository(options.root);
+    const findings = await lintRepository({ ...options, repository, vocabulary });
     const errors = findings.filter((item) => item.level === "error").length;
     if (options.format === "json") {
       process.stdout.write(

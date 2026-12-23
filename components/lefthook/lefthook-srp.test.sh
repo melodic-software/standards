@@ -78,9 +78,9 @@ cp -R "$root/components/lefthook/lib" "$root/components/lefthook/comment-lint" \
 cp "$root"/components/lefthook/{security,format,format-grouped,lint,lint-grouped,comment-lint,guardrails}.yaml "$remote_repo/components/lefthook/"
 cp "$root/components/path-detection/machine-path-patterns.sh" "$remote_repo/components/path-detection/"
 cp "$root/.gitleaks.toml" "$root/.editorconfig-checker.json" "$root/_typos.toml" \
-  "$root/.markdownlint-cli2.jsonc" "$root/.shellcheckrc" "$root/ruff.toml" "$remote_repo/"
+  "$root/.markdownlint-cli2.jsonc" "$root/.shellcheckrc" "$root/ruff.toml" "$root/biome.jsonc" "$remote_repo/"
 cp "$root/.github/actionlint.yaml" "$remote_repo/.github/"
-cp "$root/components/biome/biome.json" "$remote_repo/components/biome/"
+cp "$root"/components/biome/{biome,biome-complexity}.json "$remote_repo/components/biome/"
 git -C "$remote_repo" add -A
 git -C "$remote_repo" commit -q -m "seed remote"
 
@@ -170,9 +170,182 @@ YAML
 printf '{\n  "version": 1\n}\n' >"$no_biome_repo/sample.json"
 git -C "$no_biome_repo" add sample.json
 (cd "$no_biome_repo" && lefthook install >/dev/null 2>&1)
-(cd "$no_biome_repo" && lefthook run pre-commit --job standards-format-js >/dev/null 2>&1)
-assert_exit 'standards-format-js skips cleanly when repo has no biome.json' 0 "$?"
+for job in standards-format-js standards-lint-js; do
+  hook_out="$(cd "$no_biome_repo" && lefthook run pre-commit --job "$job" 2>&1)"
+  assert_exit "$job skips cleanly when repo has no biome.json" 0 "$?"
+  assert_contains "$job says that it skipped" "$hook_out" "$job: skipped"
+done
 assert_eq 'standards-format-js preserves 2-space JSON in non-Biome repo' '  "version": 1' "$(sed -n '2p' "$no_biome_repo/sample.json")"
+
+enforcing_repo="$work/enforcing-js"
+linked_worktree="$enforcing_repo/.claude/worktrees/linked"
+make_repo "$enforcing_repo"
+cat >"$enforcing_repo/lefthook.yml" <<YAML
+min_version: "2.0.5"
+remotes:
+  - git_url: $remote_repo
+    configs:
+      - components/lefthook/format.yaml
+      - components/lefthook/lint.yaml
+YAML
+cat >"$enforcing_repo/automation.json" <<'JSON'
+{
+  "checks": {
+    "languages": ["javascript"],
+    "staticAnalysis": { "mode": "enforcing" }
+  }
+}
+JSON
+cat >"$enforcing_repo/legacy.js" <<'JS'
+export function log(a, b, c, d, e, f) {
+  // biome-ignore lint/suspicious/noConsole: fixture proves the org rule is active
+  console.log(a, b, c, d, e, f);
+}
+JS
+printf 'export const legacy%s = (a, b, c, d, e, f) => a + b + c + d + e + f;\n' {1..25} >"$enforcing_repo/many.js"
+git -C "$enforcing_repo" add lefthook.yml automation.json legacy.js many.js
+git -C "$enforcing_repo" commit -q -m "legacy code"
+git -C "$enforcing_repo" worktree add -q -b linked "$linked_worktree"
+(cd "$enforcing_repo" && lefthook install >/dev/null 2>&1)
+assert_exit 'lefthook install fetches the Biome slices cleanly' 0 "$?"
+
+two_space_json='{
+  "version": 1
+}'
+
+check_enforced_biome_hooks() {
+  local label="$1" dir="$2" hook_out
+  printf '%s\n' "$two_space_json" >"$dir/two-space.json"
+  printf 'export const ready = true;\n' >>"$dir/legacy.js"
+  git -C "$dir" add two-space.json legacy.js
+  hook_out="$(cd "$dir" && lefthook run pre-commit --job standards-lint-js 2>&1)"
+  assert_exit "$label: standards-lint-js passes clean files and an unchanged legacy complexity count" 0 "$?"
+  assert_not_contains "$label: standards-lint-js applies the org rules" "$hook_out" 'suppressions/unused'
+
+  printf '{\n\t"version": 1\n}\n' >"$dir/tabs.json"
+  printf "export const quoted = 'single'\n" >"$dir/quotes.js"
+  git -C "$dir" add tabs.json quotes.js
+  (cd "$dir" && lefthook run pre-commit --job standards-format-js >/dev/null 2>&1)
+  assert_exit "$label: standards-format-js succeeds without a repository Biome config" 0 "$?"
+  assert_eq "$label: standards-format-js keeps 2-space JSON" "$two_space_json" "$(cat "$dir/two-space.json")"
+  assert_eq "$label: standards-format-js turns tabs into 2 spaces" "$two_space_json" "$(cat "$dir/tabs.json")"
+  assert_eq "$label: standards-format-js applies the org quote style" 'export const quoted = "single";' "$(cat "$dir/quotes.js")"
+
+  printf 'console.log("debug");\n' >"$dir/bad.js"
+  git -C "$dir" add bad.js
+  hook_out="$(cd "$dir" && lefthook run pre-commit --job standards-lint-js 2>&1)"
+  assert_exit "$label: standards-lint-js fails on an org rule violation" 1 "$?"
+  assert_contains "$label: standards-lint-js names the org rule" "$hook_out" 'lint/suspicious/noConsole'
+  git -C "$dir" rm -qf bad.js
+
+  printf 'export const total = (a, b, c, d, e, f) => a + b + c + d + e + f;\n' >>"$dir/legacy.js"
+  git -C "$dir" add legacy.js
+  hook_out="$(cd "$dir" && lefthook run pre-commit --job standards-lint-js 2>&1)"
+  assert_exit "$label: standards-lint-js fails when a legacy file gains a complexity finding" 1 "$?"
+  assert_contains "$label: the complexity failure names the rule" "$hook_out" 'lint/complexity/useMaxParams'
+  assert_contains "$label: the complexity failure names the file and counts" "$hook_out" 'legacy.js: complexity findings rose 1 -> 2'
+  assert_not_contains "$label: the complexity failure reports no unrelated findings" "$hook_out" 'suppressions/unused'
+}
+
+check_enforced_biome_hooks 'main clone' "$enforcing_repo"
+check_enforced_biome_hooks 'linked worktree' "$linked_worktree"
+
+check_two_finding_rise() {
+  local hook_out
+  printf '{}\n' >"$enforcing_repo/biome-complexity.json"
+  printf 'export const %s = (a, b, c, d, e, f) => a + b + c + d + e + f;\n' first second >"$enforcing_repo/two.js"
+  git -C "$enforcing_repo" add two.js
+  hook_out="$(cd "$enforcing_repo" && lefthook run pre-commit --job standards-lint-js 2>&1)"
+  assert_exit 'standards-lint-js ignores a biome-complexity.json in the repository root' 1 "$?"
+  assert_contains 'the complexity failure states the count that clears it' "$hook_out" \
+    'two.js: complexity findings rose 0 -> 2. Fix functions flagged above until the count is at most 0.'
+  assert_contains 'the complexity failure rules out exclusions and higher limits' "$hook_out" \
+    'Not a fix: biome-ignore, raising the limit, excluding the file, turning the check off'
+  rm "$enforcing_repo/biome-complexity.json"
+  git -C "$enforcing_repo" rm -qf two.js
+}
+check_two_finding_rise
+
+check_legacy_file_with_many_findings() {
+  local hook_out
+  git -C "$enforcing_repo" reset -q --hard
+  git -C "$enforcing_repo" mv many.js moved.js
+  hook_out="$(cd "$enforcing_repo" && lefthook run pre-commit --job standards-lint-js 2>&1)"
+  assert_exit 'standards-lint-js accepts a renamed file whose complexity count did not rise' 0 "$?"
+
+  printf 'export const brandNew = (a, b, c, d, e, f) => a + b + c + d + e + f;\n' >>"$enforcing_repo/moved.js"
+  git -C "$enforcing_repo" add moved.js
+  hook_out="$(cd "$enforcing_repo" && lefthook run pre-commit --job standards-lint-js 2>&1)"
+  assert_exit 'standards-lint-js fails when a renamed file gains a complexity finding' 1 "$?"
+  assert_contains 'the renamed file is compared with its old path' "$hook_out" 'moved.js: complexity findings rose 25 -> 26'
+  assert_contains 'the complexity failure shows every finding' "$hook_out" 'const brandNew'
+  git -C "$enforcing_repo" reset -q --hard
+}
+check_legacy_file_with_many_findings
+
+check_biome_gate() {
+  local label="$1" checks="$2" expected="$3" job hook_out hook_rc
+  local unformatted='console.log( "debug" )'
+  printf '{ "checks": %s }\n' "$checks" >"$enforcing_repo/automation.json"
+  printf '%s\n' "$unformatted" >"$enforcing_repo/gate.js"
+  git -C "$enforcing_repo" add gate.js
+  for job in standards-lint-js standards-format-js; do
+    hook_out="$(cd "$enforcing_repo" && lefthook run pre-commit --job "$job" 2>&1)"
+    hook_rc=$?
+    if [[ "$expected" == skips ]]; then
+      assert_exit "$job skips when $label" 0 "$hook_rc"
+      assert_contains "$job says that it skips when $label" "$hook_out" "$job: skipped"
+    else
+      assert_not_contains "$job runs when $label" "$hook_out" "$job: skipped"
+    fi
+  done
+  if [[ "$expected" == skips ]]; then
+    assert_eq "standards-format-js leaves files alone when $label" "$unformatted" "$(cat "$enforcing_repo/gate.js")"
+  else
+    assert_eq "standards-format-js formats when $label" 'console.log("debug");' "$(cat "$enforcing_repo/gate.js")"
+  fi
+}
+
+check_biome_gate 'the languages leave out javascript' \
+  '{ "languages": ["shell"], "staticAnalysis": { "mode": "enforcing" } }' skips
+check_biome_gate 'static analysis is advisory' \
+  '{ "languages": ["javascript"], "staticAnalysis": { "mode": "advisory" } }' skips
+check_biome_gate 'static analysis has no mode' '{ "languages": ["javascript"] }' skips
+check_biome_gate 'Biome is turned off' \
+  '{ "languages": ["javascript"], "staticAnalysis": { "mode": "enforcing", "tools": { "biome": { "enabled": false } } } }' skips
+check_biome_gate 'Biome is advisory' \
+  '{ "languages": ["javascript"], "staticAnalysis": { "mode": "enforcing", "tools": { "biome": { "mode": "advisory" } } } }' skips
+check_biome_gate 'Biome alone is enforcing' \
+  '{ "languages": ["javascript"], "staticAnalysis": { "mode": "advisory", "tools": { "biome": { "mode": "enforcing" } } } }' runs
+check_biome_gate 'Biome is in auto mode' \
+  '{ "languages": ["javascript"], "staticAnalysis": { "mode": "enforcing", "tools": { "biome": { "mode": "auto" } } } }' runs
+
+check_missing_hook_tools() {
+  local tools="$work/few-tools" cached_hooks job hook_out
+  cached_hooks="$(find "$enforcing_repo/.git/info/lefthook-remotes" -type d -path '*/.lefthook/pre-commit')"
+  mkdir -p "$tools"
+  printf '#!/bin/sh\nexec "%s" "$@"\n' "$(command -v tr)" >"$tools/tr"
+  chmod +x "$tools/tr"
+  for job in standards-lint-js standards-format-js; do
+    hook_out="$(cd "$enforcing_repo" && PATH="$tools" "$BASH" "$cached_hooks/$job.sh" gate.js 2>&1)"
+    assert_exit "$job skips when jq is missing" 0 "$?"
+    assert_contains "$job names jq as the missing tool" "$hook_out" "$job: jq is not on PATH"
+  done
+
+  printf '#!/bin/sh\nexec "%s" "$@"\n' "$(command -v jq)" >"$tools/jq"
+  printf '#!/bin/sh\nexec "%s" "$@"\n' "$(command -v grep)" >"$tools/grep"
+  printf '#!/bin/sh\nexit 0\n' >"$tools/biome"
+  chmod +x "$tools/jq" "$tools/grep" "$tools/biome"
+  hook_out="$(cd "$enforcing_repo" && PATH="$tools" "$BASH" "$cached_hooks/standards-lint-js.sh" gate.js 2>&1)"
+  assert_exit 'standards-lint-js skips only complexity when node is missing' 0 "$?"
+  assert_contains 'standards-lint-js names node as the missing tool' "$hook_out" 'standards-lint-js: node is not on PATH'
+}
+check_missing_hook_tools
+
+printf '{ "checks": \n' >"$enforcing_repo/automation.json"
+hook_out="$(cd "$enforcing_repo" && lefthook run pre-commit --job standards-lint-js 2>&1)"
+assert_exit 'standards-lint-js fails when automation.json cannot be read' 1 "$?"
+assert_contains 'standards-lint-js says how to fix an unreadable automation.json' "$hook_out" 'standards-lint-js: automation.json is empty, invalid JSON'
 
 all_five="$work/all-five"
 make_repo "$all_five"
@@ -422,8 +595,9 @@ printf 'const x=1;\n' >"$fmt_disabled_repo/app.js"
 git -C "$fmt_disabled_repo" add biome.jsonc app.js
 (cd "$fmt_disabled_repo" && lefthook install >/dev/null 2>&1)
 rm -f "$work/biome-format.log"
-(cd "$fmt_disabled_repo" && PATH="$biome_shims:$PATH" lefthook run pre-commit --job standards-format-js >/dev/null 2>&1)
+hook_out="$(cd "$fmt_disabled_repo" && PATH="$biome_shims:$PATH" lefthook run pre-commit --job standards-format-js 2>&1)"
 assert_exit 'standards-format-js exits 0 when JSONC biome.jsonc sets formatter.enabled false' 0 "$?"
+assert_contains 'standards-format-js says that formatter.enabled false skipped it' "$hook_out" 'biome.jsonc turns the Biome formatter off'
 assert_file_absent 'standards-format-js skips biome invocation when formatter.enabled is false' "$work/biome-format.log"
 
 cat >"$fmt_disabled_repo/biome.jsonc" <<'JSONC'

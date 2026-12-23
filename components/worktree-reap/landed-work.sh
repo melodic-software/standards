@@ -497,7 +497,6 @@ MP_ERRS=()
 MP_FILE=""
 MP_ERR=""
 
-# shellcheck disable=SC2016 # GraphQL variables, not shell expansions
 MERGED_PR_QUERY='query($owner: String!, $name: String!, $base: String!, $first: Int!, $after: String) {
   repository(owner: $owner, name: $name) {
     pullRequests(states: MERGED, baseRefName: $base, first: $first, after: $after,
@@ -507,7 +506,6 @@ MERGED_PR_QUERY='query($owner: String!, $name: String!, $base: String!, $first: 
     }
   }
 }'
-# shellcheck disable=SC2016 # GraphQL variables, not shell expansions
 MERGED_PR_BRANCH_QUERY='query($owner: String!, $name: String!, $base: String!, $head: String!) {
   repository(owner: $owner, name: $name) {
     pullRequests(states: MERGED, baseRefName: $base, headRefName: $head, first: 20,

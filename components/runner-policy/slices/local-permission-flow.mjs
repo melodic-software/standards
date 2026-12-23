@@ -1,5 +1,6 @@
 import { isMapping } from "../policy-input.mjs";
 import { finding, HOSTED_TARGET_KINDS, locallyRoutedTarget } from "./constants.mjs";
+import { reusableWorkflowStatus } from "./external-reusable.mjs";
 import { localReusableWorkflowStatus, runnerTargetStatus } from "./local-reusable.mjs";
 import { permissionCapability } from "./maps-and-permissions.mjs";
 import {
@@ -44,7 +45,13 @@ export function auditLocalPermissionFlow({
       continue;
     }
 
-    const target = runnerTargetStatus(job, record.workflow, policy, record.file, workflowIndex);
+    const target = runnerTargetStatus(
+      job,
+      record.workflow,
+      policy,
+      nested,
+      reusableWorkflowStatus(job, policy, record.workflow),
+    );
     const localExecution =
       locallyRoutedTarget(target) ||
       target.kind === "reusable-input" ||

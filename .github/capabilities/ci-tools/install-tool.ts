@@ -21,14 +21,11 @@ export interface MultiArchToolSpec {
   readonly assets: Readonly<Record<SupportedArch, ArchAssetSpec>>;
 }
 
-export interface ReleaseToolSpec {
+export interface ReleaseToolSpec extends ArchAssetSpec {
   readonly name: string;
   readonly version: string;
   readonly arch: SupportedArch;
-  readonly sha256: string;
-  readonly url: string;
   readonly archiveType: "tar.gz" | "raw";
-  readonly binarySubpath?: string;
 }
 
 const SHELLCHECK_VERSION = "0.11.0";
@@ -133,15 +130,12 @@ export function resolveToolSpec(toolName: string, arch: string = process.arch): 
     );
   }
   const resolvedArch = normalizeArch(arch);
-  const asset = tool.assets[resolvedArch];
   return {
     name: tool.name,
     version: tool.version,
     arch: resolvedArch,
-    sha256: asset.sha256,
-    url: asset.url,
     archiveType: tool.archiveType,
-    ...(asset.binarySubpath ? { binarySubpath: asset.binarySubpath } : {}),
+    ...tool.assets[resolvedArch],
   };
 }
 

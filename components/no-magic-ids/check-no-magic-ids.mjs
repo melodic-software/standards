@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 
-import { execFileSync } from "node:child_process";
-import { lstat, readdir, readFile } from "node:fs/promises";
+import { lstat, readFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+
+import { listTrackedFiles } from "../literal-ban-policy/check-literal-bans.mjs";
 
 const CODE_AND_WORKFLOW_EXT_RE = /\.(?:mjs|cjs|js|ts|tsx|py|sh|ps1|go|cs|ya?ml)$/;
 const SKIP_PATH_RE =
@@ -21,14 +22,12 @@ const HEX_SHA_RE = /\b[0-9a-f]{32,64}\b/gi;
 const ROUND_NUMBER_RE = /^[1-9]\d?0{6,}$/;
 const ONE_MIB = 2 ** 20;
 const MAX_MIB_MULTIPLE = 2 ** 32;
-const MAX_POWER_OF_TWO = 2 ** 30;
 const MS_PER_HALF_HOUR = 30 * 60 * 1000;
 const MS_PER_HOUR = 60 * 60 * 1000;
 const MS_PER_DAY = 24 * MS_PER_HOUR;
 const MS_PER_WEEK = 7 * MS_PER_DAY;
 const INT32_MAX = 2 ** 31 - 1;
 const UINT32_MAX = 2 ** 32 - 1;
-const UINT32_MODULUS = 2 ** 32;
 const BENIGN_NUMERIC_CONSTANTS = new Set([
   MS_PER_HALF_HOUR,
   MS_PER_HOUR,
@@ -36,7 +35,6 @@ const BENIGN_NUMERIC_CONSTANTS = new Set([
   MS_PER_WEEK,
   INT32_MAX,
   UINT32_MAX,
-  UINT32_MODULUS,
 ]);
 
 function isBenignNumericLiteral(value) {
@@ -47,16 +45,7 @@ function isBenignNumericLiteral(value) {
     return false;
   }
   const n = Number(value);
-  if (!Number.isSafeInteger(n) || n <= 0) {
-    return false;
-  }
-  if (BENIGN_NUMERIC_CONSTANTS.has(n)) {
-    return true;
-  }
-  if (n <= MAX_MIB_MULTIPLE && n % ONE_MIB === 0) {
-    return true;
-  }
-  return n <= MAX_POWER_OF_TWO && (n & (n - 1)) === 0;
+  return BENIGN_NUMERIC_CONSTANTS.has(n) || (n <= MAX_MIB_MULTIPLE && n % ONE_MIB === 0);
 }
 
 function stripIgnoredSpans(line) {
@@ -112,57 +101,11 @@ export function scanText(text, file, { forbidLiterals = [] } = {}) {
 }
 
 function shouldScanPath(rel, includeTests) {
-  if (!CODE_AND_WORKFLOW_EXT_RE.test(rel)) {
-    return false;
-  }
-  if (SKIP_PATH_RE.test(rel)) {
-    return false;
-  }
-  if (!includeTests && TEST_PATH_RE.test(rel)) {
-    return false;
-  }
-  return true;
-}
-
-async function listTargetFiles(root, { useGit = true, includeTests = false } = {}) {
-  if (useGit) {
-    try {
-      const stdout = execFileSync("git", ["-C", root, "ls-files", "-z"], {
-        encoding: "utf8",
-        maxBuffer: 64 * 1024 * 1024,
-      });
-      return stdout
-        .split("\0")
-        .filter((entry) => entry.length > 0 && shouldScanPath(entry, includeTests))
-        .sort((a, b) => a.localeCompare(b));
-    } catch {
-      return walkTargetFiles(root, includeTests);
-    }
-  }
-  return walkTargetFiles(root, includeTests);
-}
-
-async function walkTargetFiles(root, includeTests) {
-  const results = [];
-  async function walk(dir) {
-    const entries = await readdir(dir, { withFileTypes: true });
-    for (const entry of entries) {
-      if (entry.name === ".git" || entry.name === "node_modules") {
-        continue;
-      }
-      const full = path.join(dir, entry.name);
-      if (entry.isDirectory()) {
-        await walk(full);
-      } else if (entry.isFile()) {
-        const rel = path.relative(root, full).split(path.sep).join("/");
-        if (shouldScanPath(rel, includeTests)) {
-          results.push(rel);
-        }
-      }
-    }
-  }
-  await walk(root);
-  return results.sort((a, b) => a.localeCompare(b));
+  return (
+    CODE_AND_WORKFLOW_EXT_RE.test(rel) &&
+    !SKIP_PATH_RE.test(rel) &&
+    (includeTests || !TEST_PATH_RE.test(rel))
+  );
 }
 
 export async function scanRepository({
@@ -171,7 +114,8 @@ export async function scanRepository({
   includeTests = false,
   useGit = true,
 }) {
-  const files = await listTargetFiles(root, { useGit, includeTests });
+  const trackedFiles = await listTrackedFiles(root, { useGit });
+  const files = trackedFiles.filter((rel) => shouldScanPath(rel, includeTests));
   const findings = [];
   for (const rel of files) {
     const full = path.join(root, rel);

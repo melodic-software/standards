@@ -204,6 +204,27 @@ test("scanFiles skips directories and symlinks but fails closed on missing track
   }
 });
 
+test("scanFiles reports findings and the first missing file in input order across many files", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "bidi-unicode-order-"));
+  try {
+    const names = Array.from({ length: 70 }, (_, index) => `file-${index}.md`);
+    await Promise.all(
+      names.map((name) => writeFile(path.join(dir, name), "a\u200bb\n\u202e", "utf8")),
+    );
+    const findings = await scanFiles(dir, names);
+    assert.deepEqual(
+      findings.map(({ file, line, column }) => `${file}:${line}:${column}`),
+      names.flatMap((name) => [`${name}:1:2`, `${name}:2:1`]),
+    );
+    await assert.rejects(() => scanFiles(dir, [...names, "gone-b.md", "gone-a.md"]), {
+      code: "ENOENT",
+      path: path.join(dir, "gone-b.md"),
+    });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test("parseNullDelimitedPaths decodes UTF-8 paths and fails closed on non-UTF-8 filenames", () => {
   const valid = Buffer.from("AGENTS.md\0docs/guide.md\0", "utf8");
   assert.deepEqual(parseNullDelimitedPaths(valid), ["AGENTS.md", "docs/guide.md"]);

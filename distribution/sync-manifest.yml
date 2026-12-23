@@ -188,6 +188,9 @@ components:
       ruff.toml: ruff.toml
     previous-destinations:
       - .lefthook/python.yml
+  security-scan-caller:
+    files:
+      components/security-scan/maintenance-scan-secrets-and-code-fleet.yml: .github/workflows/maintenance-scan-secrets-and-code.yml
   # Post-merge silent-revert canary callers. Fleet and canary targets override
   # destination to .github/workflows/post-merge-detect-silent-revert.yml.
   # - ci-workflows: `locally-owned` — hosts post-merge-detect-silent-revert.yml itself.
@@ -278,6 +281,7 @@ targets:
       - pr-review-fleet-caller
       - red-main-recovery-fleet-caller
       - repository-text
+      - security-scan-caller
       - silent-revert-canary-fleet-caller
       - telemetry-schedule-fleet-caller
     dest-overrides:
@@ -407,8 +411,7 @@ targets:
     # payload.
     locally-owned:
       # The repository carries the convention in
-      # `docs/conventions/source-control.yaml`
-      # (https://github.com/melodic-software/claude-code-plugins/blob/main/docs/adr/0064-home-plugin-customization-in-docs-conventions-yaml.md),
+      # `docs/conventions/source-control.yaml`,
       # which the guardrails resolver reads first (claude-code-plugins#10134), so the folder-form
       # file is deleted there and a sync would restore a second, unread copy.
       # Removal trigger: the guardrails resolver dropping its folder-form
@@ -435,6 +438,7 @@ targets:
       - psscriptanalyzer
       - red-main-recovery-fleet-caller
       - repository-text
+      - security-scan-caller
       - silent-revert-canary-fleet-caller
       - telemetry-schedule-fleet-caller
     dest-overrides:
@@ -457,6 +461,7 @@ targets:
       - comment-policy
       - dependabot-automerge-fleet-caller
       - pr-check-contract-fleet-caller
+      - security-scan-caller
     dest-overrides:
       pr-check-contract-fleet-caller:
         components/pr-check-contract/pr-check-contract-fleet.yml: .github/workflows/pr-check-contract.yml
@@ -473,6 +478,7 @@ targets:
       - red-main-recovery-fleet-caller
       - repository-text
       - ruff
+      - security-scan-caller
       - silent-revert-canary-fleet-caller
       - telemetry-schedule-fleet-caller
     dest-overrides:
@@ -503,6 +509,7 @@ targets:
       - pr-review-fleet-version-bump-caller
       - red-main-recovery-fleet-caller
       - repository-text
+      - security-scan-caller
       - silent-revert-canary-fleet-caller
       - telemetry-schedule-fleet-caller
     dest-overrides:
@@ -522,6 +529,7 @@ targets:
       - comment-policy
       - dependabot-automerge-fleet-caller
       - pr-check-contract-fleet-caller
+      - security-scan-caller
     dest-overrides:
       pr-check-contract-fleet-caller:
         components/pr-check-contract/pr-check-contract-fleet.yml: .github/workflows/pr-check-contract.yml
@@ -537,6 +545,7 @@ targets:
       - pr-review-fleet-caller
       - pr-unblock-fleet-caller
       - red-main-recovery-fleet-caller
+      - security-scan-caller
       - silent-revert-canary-fleet-caller
       - telemetry-schedule-fleet-caller
       - tsconfig
@@ -613,6 +622,7 @@ targets:
       - psscriptanalyzer
       - red-main-recovery-fleet-caller
       - repository-text
+      - security-scan-caller
       - silent-revert-canary-fleet-caller
       - telemetry-schedule-fleet-caller
     dest-overrides:
@@ -633,6 +643,7 @@ targets:
       - pr-check-contract-fleet-caller
       - pr-review-fleet-caller
       - red-main-recovery-fleet-caller
+      - security-scan-caller
       - silent-revert-canary-fleet-caller
       - telemetry-schedule-fleet-caller
     dest-overrides:

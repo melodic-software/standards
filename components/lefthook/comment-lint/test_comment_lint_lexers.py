@@ -4,6 +4,7 @@ import contextlib
 import importlib.util
 import io
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -20,11 +21,6 @@ lint = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(lint)
 lint._CENSUS._ShellComments.STRICT = True
 
-MESSAGE = (
-    "comment outside the {} posture: delete it, move the reason into the code or the commit "
-    "message, or link the outside constraint; /code-tidying:remove-comments fixes it"
-)
-
 for _leaked_git_var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_CONFIG"):
     os.environ.pop(_leaked_git_var, None)
 os.environ["GIT_CONFIG_GLOBAL"] = os.devnull
@@ -33,7 +29,9 @@ os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 
 def flagged(path, text, posture="necessary", added=None, allow=()):
     lines = text.count("\n") + 1
-    got = lint.findings(path, text, added or [(1, lines)], posture, list(allow))
+    got = lint.findings(
+        path, text, added or [(1, lines)], posture, lint.LintOptions(allow=list(allow))
+    )
     return [int(f.split(":")[1]) for f in got]
 
 
@@ -242,7 +240,7 @@ class AddedTypes(unittest.TestCase):
             ("symlink_dot_x.sh.tmpl", "# a note\n"),
         ):
             with self.subTest(path=path):
-                self.assertIsNone(lint.findings(path, text, [(1, 1)], "necessary", []))
+                self.assertIsNone(lint.findings(path, text, [(1, 1)], "necessary"))
 
     def test_a_template_rendering_to_a_file_the_lint_never_judges_is_not_read(self):
         readme = "# Title\n\nText.\n\n```bash\nx=1 # a note\n```\n"
@@ -255,7 +253,7 @@ class AddedTypes(unittest.TestCase):
         ):
             with self.subTest(path=path):
                 lines = [(1, text.count("\n"))]
-                self.assertIsNone(lint.findings(path, text, lines, "necessary", []))
+                self.assertIsNone(lint.findings(path, text, lines, "necessary"))
                 self.assertIsNone(lint._CENSUS.lexer_for(path, text))
 
     def test_a_directive_in_each_added_type_passes(self):
@@ -326,7 +324,7 @@ class AddedTypes(unittest.TestCase):
         ):
             with self.subTest(text=text):
                 self.assertIsNone(
-                    lint.findings("bin/tool", text, [(1, 2)], "necessary", [])
+                    lint.findings("bin/tool", text, [(1, 2)], "necessary")
                 )
 
 
@@ -382,9 +380,10 @@ class GeneratedMarker(unittest.TestCase):
     MARKER = HERE / "generated-marker.ere"
 
     def matches(self, line):
+        grep_bin = shutil.which("grep") or "grep"
         return (
-            subprocess.run(  # noqa: S603
-                ["grep", "-qiE", "-f", str(self.MARKER)],  # noqa: S607
+            subprocess.run(  # noqa: S603  # test invokes grep against fixed marker regex file
+                [grep_bin, "-qiE", "-f", str(self.MARKER)],
                 input=line + "\n",
                 text=True,
                 check=False,
@@ -417,8 +416,9 @@ class GeneratedMarker(unittest.TestCase):
         ):
             with self.subTest(text=text):
                 head = "".join(text.splitlines(keepends=True)[:10])
-                rc = subprocess.run(  # noqa: S603
-                    ["grep", "-qiE", "-f", str(marker)],  # noqa: S607
+                grep_bin = shutil.which("grep") or "grep"
+                rc = subprocess.run(  # noqa: S603  # test invokes grep against fixed marker regex file
+                    [grep_bin, "-qiE", "-f", str(marker)],
                     input=head,
                     text=True,
                     check=False,
@@ -635,7 +635,8 @@ class ScannerFailure(unittest.TestCase):
                 )
         self.assertEqual(rc, 5)
         self.assertEqual(
-            out.getvalue(), "ok.sh:2: " + MESSAGE.format("necessary") + "\n"
+            out.getvalue().split(": ")[:2],
+            ["ok.sh:2", "comment outside the necessary posture"],
         )
         self.assertIn(
             "comment-lint: bad.sh: not judged, the comment reader failed: boom",

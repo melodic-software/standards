@@ -80,7 +80,6 @@ for i in "${!names[@]}"; do
     [[ $attempt -eq 3 ]] || sleep "$delay"
   done
   body="${resp%$'\n'*}"
-  value=''
   if [[ $curl_rc -eq 0 && "$status" == 200 ]]; then
     # The x sentinel survives the trailing-newline strip of $(...); -I keeps the cwd and
     # PYTHON* off sys.path: https://docs.python.org/3/using/cmdline.html#cmdoption-I
@@ -93,9 +92,7 @@ sys.stdout.write(v + "x")
 ' 2>/dev/null)"; then
       value="${value%x}"
     else
-      value=''
       status="$status, no string value in the response"
-      curl_rc=0
     fi
   fi
   unset resp body

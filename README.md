@@ -11,24 +11,21 @@ scope, and explicit local exceptions.
 - This repository owns lint, hygiene, analyzer, text, runtime-pin,
   hook-adapter, and review policy as **org policy choices**: rules binding
   Melodic Software repositories, which it would be wrong to impose on a
-  repository we do not control.
+  repository we do not control. It also owns the shared git hooks and scripts
+  that must work without an agent tool, such as `components/lefthook/` and
+  `components/worktree-reap/`.
 - [`melodic-software/claude-code-plugins`](https://github.com/melodic-software/claude-code-plugins)
-  owns **agnostic audit tooling**: surfaces any consumer could adopt
-  unchanged, whose defaults yield to that consumer's own declared policy where
-  one exists. It ships by marketplace version bump, not by sync PR.
-  [`standards/README.md`](standards/README.md) records how the `review`
-  plugin resolves this repository's criteria.
+  owns **Claude Code plugins any organization could adopt unchanged**, whose
+  defaults yield to that consumer's own declared policy where one exists. They
+  ship by marketplace version bump, not by sync PR.
 - [`melodic-software/ci-workflows`](https://github.com/melodic-software/ci-workflows)
   owns reusable GitHub Actions execution.
 - the relevant `github-iac` repository owns organization/repository governance
   expressible as infrastructure as code.
 - consumers compose these capabilities and own repository-specific behavior.
 
-The accepted architecture is recorded in
-[`docs/adr/0001-federated-component-distribution.md`](docs/adr/0001-federated-component-distribution.md),
-which establishes the federated control plane, and
-[`docs/adr/0002-agnostic-audit-tooling-ownership.md`](docs/adr/0002-agnostic-audit-tooling-ownership.md),
-which names the agnostic-audit-tooling owner.
+Why each concern has one owner, and why copies are never patched downstream:
+[`docs/adr/0001-federated-component-distribution.md`](docs/adr/0001-federated-component-distribution.md).
 
 ## Repository shape
 
@@ -79,10 +76,15 @@ npm run lint:md && npm run lint:hooks && npm run lint:context-budget
 bash harness/shell/run-tests.sh
 ```
 
-Individual component shell tests skip cleanly when their external engine is absent; CI installs pinned engines and runs the complete suite.
+Shell tests skip locally when their tool is not installed. CI installs every tool first, and with `CI=true` `run-tests.sh` fails on any skip. `lint:repo-contracts` fails on a test file that no workflow runs.
 
 ### CI posture
 
 This repository is public, so `pr-require-checks.yml` jobs run on `ubuntu-24.04` and aggregate into the single required `CI Status` check (reasoning recorded in `melodic-software/github-iac` [ADR 0008](https://github.com/melodic-software/github-iac/blob/main/docs/adr/0008-zero-hosted-actions-billing-posture.md) and [ADR 0014](https://github.com/melodic-software/github-iac/blob/main/docs/adr/0014-fleet-first-ci-for-private-repositories.md)).
 
-Scheduled maintenance workflows fail on drift without opening issues—except `maintenance-audit-fleet.yml`, which opens one zizmor issue per failing repository ([fleet sweep](components/zizmor/README.md#fleet-sweep)). [`harness/contracts/check-repo-contracts.mjs`](harness/contracts/check-repo-contracts.mjs) enforces this boundary mechanically. Link checks in CI are offline-only (`lychee.toml`).
+Scheduled maintenance workflows fail on drift without opening issues, with two exceptions:
+
+- `maintenance-audit-fleet.yml` opens one zizmor issue per failing repository ([fleet sweep](components/zizmor/README.md#fleet-sweep)).
+- `maintenance-audit-scheduled-workflows.yml` keeps one issue in this repository. The issue lists each scheduled workflow in a public repository that has not succeeded, or has not started, for two cycles and at least 24 hours. It closes once they have all recovered.
+
+[`harness/contracts/check-repo-contracts.mjs`](harness/contracts/check-repo-contracts.mjs) enforces this boundary mechanically. Link checks in CI are offline-only (`lychee.toml`).

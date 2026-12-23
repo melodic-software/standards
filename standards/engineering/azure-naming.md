@@ -1,6 +1,6 @@
 # Azure resource naming and tagging
 
-How Melodic Software names and tags Azure resources. Every rule below either cites its source or is labeled judgment. This file states the rule and the organization's token values; which resources exist and what they are called is recorded by the repository that governs them, in its own naming decision record, which links here and states any deviation.
+How Melodic Software names and tags Azure resources. Every rule below either cites its source or is labeled judgment. This file states the rule and the organization's token values; the code that declares the resources in each repository is the list of what exists and what it is called, and it states any deviation beside the name.
 
 ## Tokens
 
@@ -216,8 +216,8 @@ Sources and judgment calls:
 
 ## Adoption and change
 
-A repository that creates Azure resources links here from its own naming decision record, lists the
-names it binds there, and states any deviation there with its reason and revisit trigger. It does
+A repository that creates Azure resources links here from the code that declares them, and states
+any deviation beside the declared name with its reason and revisit trigger. It does
 not restate these rules ([reference-dont-duplicate.md](reference-dont-duplicate.md)). A change here
 applies to resources created after it and never obliges renaming an existing resource, since most
 of these types cannot be renamed.

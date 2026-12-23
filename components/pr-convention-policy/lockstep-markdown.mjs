@@ -7,18 +7,7 @@ function runLength(text, character) {
 }
 
 function hasClosingRun(line, start, ticks) {
-  let column = start;
-  while (column < line.length) {
-    if (line[column] !== "`") {
-      column += 1;
-      continue;
-    }
-    let stop = column + 1;
-    while (line[stop] === "`") stop += 1;
-    if (stop - column === ticks) return true;
-    column = stop;
-  }
-  return false;
+  return (line.slice(start).match(/`+/g) ?? []).some((run) => run.length === ticks);
 }
 
 export function maskCode(text) {

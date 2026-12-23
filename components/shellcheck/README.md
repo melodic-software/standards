@@ -6,6 +6,11 @@ Static analysis policy for Bash scripts with
 repository at run time; it is not synced. It selects high-value optional
 checks individually instead of enabling every subjective optional rule.
 
+The policy does not reach `run:` blocks in workflows and composite actions.
+[actionlint](https://github.com/rhysd/actionlint/blob/main/rule_shellcheck.go)
+and the `ci-workflows` composite-action check pass `--norc`, so SC2016 stays on
+there.
+
 Execution is owned by the ShellCheck action in `ci-workflows`; staged-file
 feedback comes from the melodic-software/standards lefthook remote
 (`components/lefthook/lint.yaml`). `fixtures/` and

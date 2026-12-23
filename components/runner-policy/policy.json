@@ -120,6 +120,13 @@
         "security-events": "write"
       }
     },
+    "melodic-software/ci-workflows/.github/workflows/maintenance-scan-secrets-and-code.yml": {
+      "routing": "runner-input",
+      "runnerInput": "runner",
+      "allowedInputs": ["runner"],
+      "allowedSecrets": {},
+      "minimumCallerPermissions": { "contents": "read" }
+    },
     "melodic-software/ci-workflows/.github/workflows/merge-pull-request.yml": {
       "routing": "runner-input",
       "runnerInput": "runner",
@@ -205,13 +212,18 @@
         "config",
         "working-directory",
         "go-version-file",
-        "comment-lint",
         "runner",
         "windows-runner",
         "options-json"
       ],
       "allowedSecrets": {},
       "minimumCallerPermissions": { "contents": "read" }
+    },
+    "melodic-software/ci-workflows/.github/workflows/pr-run-checks-lua.yml": {
+      "routing": "hosted-only",
+      "allowedInputs": ["lint-mode"],
+      "allowedSecrets": {},
+      "fixedRunsOn": ["ubuntu-24.04"]
     },
     "melodic-software/ci-workflows/.github/workflows/pr-scan-dependencies.yml": {
       "routing": "runner-input",

@@ -147,19 +147,16 @@ export async function fetchRemoteAutomationSchema(
   fetchImpl: typeof fetch = fetch,
   retryDelayMs = DEFAULT_RETRY_DELAY_MS,
 ): Promise<Record<string, unknown>> {
-  let lastError: unknown;
-  for (let attempt = 1; attempt <= DEFAULT_MAX_ATTEMPTS; attempt += 1) {
+  for (let attempt = 1; ; attempt += 1) {
     try {
       return await fetchSchemaOnce(url, fetchImpl);
     } catch (error) {
-      lastError = error;
       if (error instanceof NonRetryableSchemaError || attempt >= DEFAULT_MAX_ATTEMPTS) {
         throw error;
       }
       await sleep(retryDelayMs * attempt);
     }
   }
-  throw lastError instanceof Error ? lastError : new Error(String(lastError));
 }
 
 export async function validateRepoAutomationSchema(
@@ -181,9 +178,9 @@ export async function validateRepoAutomationSchema(
   const remoteSchema =
     options.remoteSchema ??
     (await fetchRemoteAutomationSchema(
-      options.remoteSchemaUrl ?? DEFAULT_REMOTE_AUTOMATION_SCHEMA_URL,
-      options.fetchImpl ?? fetch,
-      options.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS,
+      options.remoteSchemaUrl,
+      options.fetchImpl,
+      options.retryDelayMs,
     ));
 
   return validateAutomationDocument({

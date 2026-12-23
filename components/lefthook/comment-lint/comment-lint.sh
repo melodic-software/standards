@@ -12,7 +12,8 @@ set -uo pipefail
 
 if [[ "${1:-}" == -h || "${1:-}" == --help ]]; then
   cat <<'EOF'
-code-tidying comment-lint: fail a comment a change adds outside the comment posture.
+code-tidying comment-lint: fail a comment a change adds outside the comment posture, or
+one it leaves in place without the link or directive that let it pass (not in a merge).
 
   comment-lint.sh               the staged changes (git runs it as pre-commit)
   comment-lint.sh --worktree    the uncommitted changes against HEAD, untracked files included
@@ -46,7 +47,8 @@ mapped, with its {{ }} actions blanked and its first non-blank line, and the fir
 line of each block branch that can open the render, read as a first line, when the
 rule above admits that file), or POSIX and
 Bash token rules for a shell script. Findings print as
-<path>:<line>: <message> on stderr; block exits 1, report exits 0. A file the comment
+<path>:<line>: <message> on stderr, then one line naming what is not a fix; block exits 1,
+report exits 0. A file the comment
 reader fails on is named on stderr while the other files are still judged, and blocks
 like any tool failure. An ADR pointer's record is looked up in comment_adr_dir where
 the file's text is read: the index, the work tree with --worktree, or the pushed tips.
@@ -239,7 +241,9 @@ max_lines="$(setting class_c_max_lines)"
 checks_changed_lines --skip-reindent
 checks_diff -U0 --text --diff-filter=ACMR --src-prefix=a/ --dst-prefix=b/ --inter-hunk-context=0 >"$CHECKS_TMP/diff" 2>/dev/null ||
   : >"$CHECKS_TMP/diff"
-python3 "$judge" --posture "$posture" --root "$texts" --records "$records" --adr-dir "$adr_dir" ${budget[@]+"${budget[@]}"} --ranges "$CHECKS_TMP/ranges" --diff "$CHECKS_TMP/diff" --allow "$CHECKS_TMP/comment_lint_allow" --keep-opening "$CHECKS_TMP/keep-opening" \
+orphans=()
+[[ -n "$(checks_merge_heads)" ]] || orphans=(--orphans)
+python3 "$judge" ${orphans[@]+"${orphans[@]}"} --posture "$posture" --root "$texts" --records "$records" --adr-dir "$adr_dir" ${budget[@]+"${budget[@]}"} --ranges "$CHECKS_TMP/ranges" --diff "$CHECKS_TMP/diff" --allow "$CHECKS_TMP/comment_lint_allow" --keep-opening "$CHECKS_TMP/keep-opening" \
   <"$CHECKS_TMP/paths" >"$CHECKS_TMP/findings" 2>"$CHECKS_TMP/judge.err"
 rc=$?
 ((rc == 3)) && pygments_missing
@@ -249,12 +253,16 @@ if ((rc != 0 && rc != 5)); then
   checks_tool_failed comment-lint.py "$rc" 'judging the added comments'
   exit 1
 fi
-checks_filter_findings <"$CHECKS_TMP/findings" >"$CHECKS_TMP/blocking"
-[[ -s "$CHECKS_TMP/blocking" ]] && cat "$CHECKS_TMP/blocking" >&2
+if [[ -s "$CHECKS_TMP/findings" ]]; then
+  cat "$CHECKS_TMP/findings" >&2
+  unstated=""
+  [[ "$posture" == none ]] || unstated=" that does not state the constraint"
+  printf 'Not a fix: a link%s, a reworded comment, an ignore marker, or a comment_lint_allow or comment_lint_exclude entry.\n' "$unstated" >&2
+fi
 [[ "$level" == block ]] || exit 0
 if ((rc == 5)); then
   checks_tool_failed comment-lint.py "$rc" 'reading the files named above'
   exit 1
 fi
-[[ -s "$CHECKS_TMP/blocking" ]] || exit 0
+[[ -s "$CHECKS_TMP/findings" ]] || exit 0
 exit 1

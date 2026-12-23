@@ -14,7 +14,7 @@ import {
   conditionContainsCredentialReference,
   containsCredentialExpression,
 } from "./expression-scanner.mjs";
-import { reusableWorkflowStatus } from "./external-reusable.mjs";
+import { parseReusableWorkflowReference, reusableWorkflowStatus } from "./external-reusable.mjs";
 import {
   exactCanonicalMap,
   permissionHostedRequirement,
@@ -45,11 +45,10 @@ function isActionLockedInWorkflow(actionsLock, file, uses) {
     return false;
   }
   const target = uses.toLowerCase();
-  const separator = uses.lastIndexOf("@");
-  if (separator < 1) {
+  const expectedRef = parseReusableWorkflowReference(uses)?.revision;
+  if (expectedRef === undefined) {
     return false;
   }
-  const expectedRef = uses.slice(separator + 1);
   for (const entry of workflowEntries) {
     if (typeof entry !== "string" || entry.toLowerCase() !== target) {
       continue;
@@ -188,8 +187,6 @@ export function privilegedHostedRequirement(
     const permissionError = exactCanonicalMap(
       effectivePermissions(workflow, job),
       grant.permissions,
-      {},
-      new Set(Object.keys(grant.permissions)),
       "job permissions",
     );
     if (permissionError) {
@@ -272,10 +269,8 @@ export function privilegedHostedRequirement(
         `credential-minting action ${uses.split("@", 1)[0].toLowerCase()}`,
       );
     }
-    const separator = uses.lastIndexOf("@");
-    const refPart = separator === -1 ? "" : uses.slice(separator + 1);
     if (
-      !FULL_SHA.test(refPart) &&
+      !FULL_SHA.test(parseReusableWorkflowReference(uses)?.revision ?? "") &&
       actionsLock?.present &&
       !isActionLockedInWorkflow(actionsLock, file, uses)
     ) {
@@ -318,4 +313,10 @@ export function structuralHostedRequirement(job) {
     description: "services",
     rule: "structural-hosted-only",
   };
+}
+
+export function governingHostedRequirement(privileged, structural) {
+  return privileged?.reason === "publication"
+    ? (structural ?? privileged)
+    : (privileged ?? structural);
 }

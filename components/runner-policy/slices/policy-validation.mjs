@@ -3,7 +3,12 @@ import path from "node:path";
 
 import Ajv2020 from "ajv/dist/2020.js";
 
-import { ConfigurationError, jsonPointerLocation, parseUniqueJson } from "../policy-input.mjs";
+import {
+  ConfigurationError,
+  isMapping,
+  jsonPointerLocation,
+  parseUniqueJson,
+} from "../policy-input.mjs";
 import { MANAGED_RUNNER_EXPRESSION, MATRIX_OUTPUT, utcDay } from "./constants.mjs";
 import {
   exactMapEntries,
@@ -110,12 +115,7 @@ export function validatePolicy(value) {
       `reusable workflow contract ${reference}.allowedCallerPermissions`,
     );
     let resolvedSecrets = contract.allowedSecrets;
-    if (
-      resolvedSecrets !== null &&
-      typeof resolvedSecrets === "object" &&
-      !Array.isArray(resolvedSecrets) &&
-      Object.hasOwn(resolvedSecrets, "$preset")
-    ) {
+    if (isMapping(resolvedSecrets) && Object.hasOwn(resolvedSecrets, "$preset")) {
       const presetName = resolvedSecrets.$preset;
       if (
         !value.secretPresets ||
@@ -299,11 +299,8 @@ export function validatePolicy(value) {
       "policy.governedReusableRunnerInput.failureSentinelMarker must remain outside every hosted and managed runner label set",
     );
   }
-  const hostedMatrixAxes = new Map(
-    value.hostedMatrixExpressions.map((expression) => [
-      MATRIX_OUTPUT.exec(expression)[1],
-      expression,
-    ]),
+  const hostedMatrixAxes = new Set(
+    value.hostedMatrixExpressions.map((expression) => MATRIX_OUTPUT.exec(expression)[1]),
   );
 
   return {

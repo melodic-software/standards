@@ -116,6 +116,31 @@ jobs:
 `;
 }
 
+function renderSecurityScan({ workflowName, cron, runner, ref = DEFAULT_CI_WORKFLOWS_REF }) {
+  return `name: ${workflowName}
+
+on:
+  schedule:
+    - cron: "${cron}"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: \${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  maintenance-scan-secrets-and-code:
+    name: ${workflowName}
+    permissions:
+      contents: read
+    uses: ${ciUses(".github/workflows/maintenance-scan-secrets-and-code.yml", ref)}
+    with:
+      runner: ${runner}
+`;
+}
+
 function renderPrCheckContract({
   workflowName,
   runner,
@@ -602,7 +627,7 @@ export const CALLER_SPECS = [
     verifyRunner: FLEET_CONTROL_RUNNER,
     resolveRunner: FLEET_CONTROL_RUNNER,
     agentRunner: FLEET_REVIEW_AGENT_RUNNER,
-    controlRunner: HOSTED_CONTROL_RUNNER,
+    controlRunner: FLEET_CONTROL_RUNNER,
     ref: DEFAULT_CI_WORKFLOWS_REF,
   },
   {
@@ -614,7 +639,7 @@ export const CALLER_SPECS = [
     verifyRunner: FLEET_CONTROL_RUNNER,
     resolveRunner: FLEET_CONTROL_RUNNER,
     agentRunner: FLEET_REVIEW_AGENT_RUNNER,
-    controlRunner: HOSTED_CONTROL_RUNNER,
+    controlRunner: FLEET_CONTROL_RUNNER,
     ref: DEFAULT_CI_WORKFLOWS_REF,
     versionBumpAutomerge: {
       runner: FLEET_CONTROL_RUNNER,
@@ -770,6 +795,15 @@ export const CALLER_SPECS = [
     ref: DEFAULT_CI_WORKFLOWS_REF,
   },
   {
+    template: "security-scan",
+    workflowName: "Maintenance Scan Secrets And Code",
+    sourcePath: "components/security-scan/maintenance-scan-secrets-and-code-fleet.yml",
+    componentName: "security-scan-caller",
+    cron: "37 8 * * 0",
+    runner: FLEET_RUNNER,
+    ref: DEFAULT_CI_WORKFLOWS_REF,
+  },
+  {
     template: "silent-revert-canary",
     variant: "hosted",
     workflowName: "Post Merge Detect Silent Revert",
@@ -807,6 +841,7 @@ const RENDERERS = {
   "pr-review": renderPrReview,
   "pr-unblock": renderPrUnblock,
   "red-main-recovery": renderRedMainRecovery,
+  "security-scan": renderSecurityScan,
   "silent-revert-canary": renderSilentRevertCanary,
   "telemetry-schedule": renderTelemetrySchedule,
 };

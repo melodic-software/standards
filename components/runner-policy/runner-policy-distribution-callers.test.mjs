@@ -395,6 +395,26 @@ test("the generic codeql-scan caller audits clean on every public target, matche
   );
 });
 
+test("the security-scan caller goes to every private target and audits clean there", async () => {
+  const { component, source, body, manifest } = await syncedWorkflowCaller("security-scan-caller");
+  const targets = Object.entries(manifest.targets);
+  const privateTargets = targets.map(([target]) => target).filter((name) => !isPublicTarget(name));
+  assert.deepEqual(
+    targets
+      .filter(([, definition]) => (definition.managed ?? []).includes(component))
+      .map(([target]) => target),
+    privateTargets,
+  );
+  for (const target of privateTargets) {
+    const root = await consumerCarrying({ body, visibility: "private", selfHostedCi: true });
+    assert.deepEqual(
+      await auditRepository({ root, githubRepository: target }),
+      [],
+      `${source} does not audit clean on ${target}`,
+    );
+  }
+});
+
 test("the hosted pr-check-contract callers audit clean on every public target, match standards' local canary copy, and are rejected on private repos", async () => {
   for (const [componentName, expectedCount] of [
     ["pr-check-contract-caller", 5],
@@ -553,13 +573,7 @@ test("the hosted pr-review callers audit clean on every public target and are re
   );
 });
 
-test("the fleet pr-review callers audit clean on every private target with only the control-plane exception and are rejected on public repos", async () => {
-  const exceptions = {
-    ".github/workflows/on-pull-request-review.yml#review-pull-request": {
-      reason: "privileged-control-plane",
-      justification: "Short control-plane coordination runs on ubuntu-slim.",
-    },
-  };
+test("the fleet pr-review callers audit clean on every private target, with no exception and are rejected on public repos", async () => {
   for (const [componentName, expectedCount] of [
     ["pr-review-fleet-caller", 4],
     ["pr-review-fleet-version-bump-caller", 2],
@@ -580,12 +594,11 @@ test("the fleet pr-review callers audit clean on every private target with only 
         visibility: "private",
         selfHostedCi: true,
         filename: "on-pull-request-review.yml",
-        exceptions,
       });
       assert.deepEqual(
         await auditRepository({ root, githubRepository: target }),
         [],
-        `${source} is managed for ${target} (private, enrolled) but does not audit clean with its control-plane exception`,
+        `${source} is managed for ${target} (private, enrolled) but does not audit clean with zero exceptions`,
       );
     }
     const publicRoot = await consumerCarrying({

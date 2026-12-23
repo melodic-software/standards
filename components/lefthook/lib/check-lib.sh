@@ -133,7 +133,6 @@ checks_bash_run() {
     "$CHECKS_CHILD_BASH" "$@"
     return
   fi
-  # shellcheck disable=SC2016 # $0 and $@ are the child's
   "$BASH" -c 'set +o posix; shopt -u sourcepath; . "$0" "$@"' "$@"
 }
 

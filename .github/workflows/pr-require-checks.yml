@@ -46,6 +46,7 @@ jobs:
           ruff.toml
           .gitignore
           .gitattributes
+          components/lefthook/**
           components/ruff/**
           **/*.py
           **/*.pyi
@@ -70,6 +71,39 @@ jobs:
           harness/shell/**
           .golangci.yml
           .gitattributes
+          go.work
+          go.work.sum
+          components/go-analysis/**
+        languages:
+          .github/workflows/pr-require-checks.yml
+          .github/workflows/_pr-language-checks.yml
+          harness/shell/**
+          .node-version
+          package.json
+          package-lock.json
+          lefthook.yml
+          .lefthook/**
+          components/lefthook/**
+          components/lefthook-*/**
+          PSScriptAnalyzerSettings.psd1
+          .shellcheckrc
+          ruff.toml
+          .gitignore
+          .gitattributes
+          components/ruff/**
+          **/*.py
+          **/*.pyi
+          **/*.ipynb
+          **/pyproject.toml
+          .editorconfig
+          components/dotnet-analysis/**
+          Directory.Build.*
+          Directory.Packages.props
+          global.json
+          nuget.config
+          NuGet.config
+          NuGet.Config
+          .golangci.yml
           go.work
           go.work.sum
           components/go-analysis/**
@@ -128,6 +162,7 @@ jobs:
           components/pr-review/on-pull-request-review-fleet-version-bump.yml
           components/pr-review/on-pull-request-review-version-bump.yml
           components/pr-unblock/on-pull-request-unblock.yml
+          components/security-scan/maintenance-scan-secrets-and-code-fleet.yml
           components/zizmor/**
 
   check-languages:
@@ -160,7 +195,7 @@ jobs:
     uses: melodic-software/ci-workflows/.github/workflows/pr-audit-workflows.yml@main
     with:
       runner: ubuntu-24.04-arm
-      paths: . components/codeql-scan/maintenance-scan-codeql.yml components/dependabot-automerge/dependabot-automerge.yml components/dependabot-automerge/dependabot-automerge-fleet.yml components/pr-check-contract/pr-check-contract.yml components/pr-check-contract/pr-check-contract-fleet.yml components/pr-review/on-pull-request-review.yml components/pr-review/on-pull-request-review-fleet.yml components/pr-review/on-pull-request-review-fleet-version-bump.yml components/pr-review/on-pull-request-review-version-bump.yml components/pr-unblock/on-pull-request-unblock.yml
+      paths: . components/codeql-scan/maintenance-scan-codeql.yml components/dependabot-automerge/dependabot-automerge.yml components/dependabot-automerge/dependabot-automerge-fleet.yml components/pr-check-contract/pr-check-contract.yml components/pr-check-contract/pr-check-contract-fleet.yml components/pr-review/on-pull-request-review.yml components/pr-review/on-pull-request-review-fleet.yml components/pr-review/on-pull-request-review-fleet-version-bump.yml components/pr-review/on-pull-request-review-version-bump.yml components/pr-unblock/on-pull-request-unblock.yml components/security-scan/maintenance-scan-secrets-and-code-fleet.yml
       fail-on-severity: low
 
   ci-status:
@@ -181,5 +216,14 @@ jobs:
         id: report
         uses: melodic-software/ci-workflows/.github/actions/pr-require-checks/report-ci-status@main
         with:
-          results: ${{ join(needs.*.result, ' ') }}
-          options-json: '{"treat-skipped-as":"pass"}'
+          options-json: |
+            {
+              "needs-status": ${{ toJSON(needs) }},
+              "scope-job": "pr-run-checks",
+              "scope-outputs": ${{ needs.pr-run-checks.outputs.results }},
+              "scope-map": {
+                "check-languages": "languages",
+                "check-policies": "policies",
+                "pr-audit-workflows": "workflows"
+              }
+            }
