@@ -504,6 +504,7 @@ targets:
       - commit-convention
       - node-runtime
       - pr-check-contract-caller
+      - tsconfig
     # The review, unblock, red-main, silent-revert and telemetry callers stay
     # out: github-iac declares no AUTOMATION_LANES_REPO_ENABLED for games, so
     # their jobs would never start. dependabot-automerge-caller waits until

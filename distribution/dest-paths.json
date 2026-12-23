@@ -202,6 +202,7 @@
     "melodic-software/games": [
       ".github/standards/biome/biome-complexity.json",
       ".github/standards/biome/biome.json",
+      ".github/standards/tsconfig/tsconfig.json",
       ".github/workflows/maintenance-scan-codeql.yml",
       ".github/workflows/pr-check-contract.yml",
       ".node-version",
