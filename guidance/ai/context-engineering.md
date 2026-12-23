@@ -13,9 +13,9 @@
 
 ## Plan and operate
 
-- Keep a session under about 60 percent of its context window (80 at most), sizing tasks to fit and handing sizable side work to a separate session or subagent. At a phase boundary, choose between handing off and continuing by how much context remains.
+- Continue in one session by default. Hand off at a phase boundary when the next phase does not need this session's working state, or when measured quality or cost gets worse.
 
 ## Operate
 
-- Prefer a targeted save of state, split into always-load and load-later, over lossy compaction. A handoff carries and restarts the prior session's running loops, watchers and scripts, and the resuming session catches up on what happened since. Prove handoff flows before relying on them. No automatic handoff fires while a completion goal is active, and a manual one clears the goal.
+- Let compaction carry the same task on. When another session or machine takes over, save a targeted handoff instead, split into always-load and load-later. A handoff carries and restarts the prior session's running loops, watchers and scripts, and the resuming session catches up on what happened since. Prove handoff flows before relying on them. No automatic handoff fires while a completion goal is active, and a manual one clears the goal.
 - Before retrying a failed agent run, stop everything and clear stale files and context so they do not mislead the retry.

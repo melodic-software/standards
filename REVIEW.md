@@ -6,14 +6,15 @@ repository's review instructions. Its citations, the
 lines; "Depth" says which reviews follow them.
 
 Review in this organization splits into two mutually exclusive scopes, so a
-finding belongs to exactly one and is never reported twice. The **code-review lane**
-(Managed Code Review, and any other review that reads this file) applies the
-code-review scope below. The **security lane** (the `security-review` stage
-of `on-pull-request-review.yml`) runs from its own security-only prompt, not
-this file; the security scope below
-records the split for every surface that does read this file, so the
-code-review lane knows what to leave to the security lane, and a self-hosted
-or local review agent applies the right section.
+finding belongs to exactly one and is never reported twice. The **code-review
+lane** applies the code-review scope below. The **security lane** (the
+`security-review` stage of `on-pull-request-review.yml`) also receives this
+file and applies only the security scope below.
+
+A review running as a stage of `on-pull-request-review.yml` applies only the
+scope its stage prompt names. Any other review, such as Managed Code Review or
+a local review, applies both scopes unless it can see that `security-review`
+completed on the current head.
 
 ## Severity
 
@@ -65,13 +66,7 @@ the `code-review` stage never widens into security: when
 `SECURITY_REVIEW_DISABLED` is `true`, no automated CI lane reports security
 findings until the security lane is re-enabled, and when deterministic
 `merge-risk` skips `security-review` on low-risk non-security diffs, that
-skip is intentional. For interactive or local review agents and Managed Code
-Review reading this file directly, omit security findings (vulnerabilities,
-authorization or tenancy gaps, credential exposure, or injection) when the
-repository's automated `security-review` lane covers the pull request's
-current head, and apply the security-scope checks below only when no
-automated security lane governs the repository or the reviewer is explicitly
-invoked for a full-scope review.
+skip is intentional.
 
 Checks:
 
