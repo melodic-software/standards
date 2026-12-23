@@ -404,8 +404,10 @@ test("audit-fleet.ts clone-target reports .github only when it holds zizmor inpu
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), "audit-fleet-test-"));
   t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
   const binDir = path.join(temp, "bin");
+  const nonUtf8DirName = "$(printf 'z\\351')";
   writeStub(binDir, "gh", [
     'mkdir -p "$4/.github/$STUB_DIR"',
+    `mkdir "$4/.github/${nonUtf8DirName}"`,
     ': >"$4/.github/$STUB_DIR/$STUB_FILE"',
   ]);
 

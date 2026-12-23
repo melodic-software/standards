@@ -386,25 +386,21 @@ function collectRepositories(): void {
   writeOutput("full-sweep", String(fullSweep));
 }
 
-function* walkFiles(dir: string): Generator<{ full: string; entry: fs.Dirent }> {
-  if (!fs.existsSync(dir)) return;
+function hasZizmorInputs(dir: string): boolean {
   const stack = [dir];
-  for (let current = stack.pop(); current !== undefined; current = stack.pop()) {
+  while (stack.length > 0) {
+    const current = stack.pop();
+    if (!current || !fs.existsSync(current)) continue;
     for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
       const full = path.join(current, entry.name);
-      if (entry.isDirectory()) stack.push(full);
-      else yield { full, entry };
-    }
-  }
-}
-
-function hasZizmorInputs(dir: string): boolean {
-  for (const { full, entry } of walkFiles(dir)) {
-    if (
-      /^(?:action|dependabot)\.ya?ml$/u.test(entry.name) ||
-      (full.includes(`${path.sep}workflows${path.sep}`) && /\.ya?ml$/u.test(entry.name))
-    ) {
-      return true;
+      if (entry.isDirectory()) {
+        stack.push(full);
+      } else if (
+        /^(?:action|dependabot)\.ya?ml$/u.test(entry.name) ||
+        (full.includes(`${path.sep}workflows${path.sep}`) && /\.ya?ml$/u.test(entry.name))
+      ) {
+        return true;
+      }
     }
   }
   return false;
@@ -635,10 +631,19 @@ function runBatch(): number {
 }
 
 function collectBatchReports(dir: string): BatchAuditReport[] {
+  if (!dir || !fs.existsSync(dir)) return [];
   const reports: BatchAuditReport[] = [];
-  for (const { full, entry } of walkFiles(dir)) {
-    if (entry.isFile() && entry.name.endsWith(".json")) {
-      reports.push(JSON.parse(fs.readFileSync(full, "utf8")) as BatchAuditReport);
+  const stack = [dir];
+  while (stack.length > 0) {
+    const current = stack.pop();
+    if (!current) continue;
+    for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
+      const full = path.join(current, entry.name);
+      if (entry.isDirectory()) {
+        stack.push(full);
+      } else if (entry.isFile() && entry.name.endsWith(".json")) {
+        reports.push(JSON.parse(fs.readFileSync(full, "utf8")) as BatchAuditReport);
+      }
     }
   }
   return reports;
