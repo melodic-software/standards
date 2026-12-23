@@ -66,8 +66,8 @@ assert_eq 'yaml-parse skips yq when no YAML file is left' '' "$(cat "$work/yq.lo
 
 cat >"$work/bin/shellcheck" <<'SH'
 #!/bin/sh
-printf '<%s>' "$@"
-echo
+# One write per call: parallel batches share the output pipe, so two writes can interleave.
+printf '%s\n' "$(printf '<%s>' "$@")"
 SH
 chmod +x "$work/bin/shellcheck"
 shared="<--rcfile><$remote/.lefthook/pre-commit/../../.shellcheckrc>"

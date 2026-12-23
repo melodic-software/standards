@@ -299,7 +299,11 @@ test("cancel-in-progress as false or an expression is flagged, not crashed", asy
 });
 
 test("required-check workflows accept explicit cancel-in-progress: false with canonical group", async () => {
-  for (const name of ["pr-check-contract.yml", "pr-require-checks.yml"]) {
+  for (const name of [
+    "pr-check-contract.yml",
+    "pr-require-checks.yml",
+    "pr-verify-branch-origin.yml",
+  ]) {
     const root = await repository({
       workflows: {
         [name]: workflow("on: pull_request", `${CANONICAL_GROUP}  cancel-in-progress: false\n`),
@@ -329,6 +333,11 @@ test("required-check workflows still reject omitted cancel-in-progress, shorthan
       "pr-require-checks.yml",
       `${CANONICAL_GROUP}  cancel-in-progress: \${{ github.event_name == 'pull_request' }}\n`,
       [".github/workflows/pr-require-checks.yml:concurrency-cancel-missing"],
+    ],
+    [
+      "pr-verify-branch-origin.yml",
+      CANONICAL_GROUP,
+      [".github/workflows/pr-verify-branch-origin.yml:concurrency-cancel-missing"],
     ],
     [
       "pr-check-contract.yml",

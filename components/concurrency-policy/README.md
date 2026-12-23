@@ -22,7 +22,7 @@ Uses `github.event.pull_request.number` (not fork-controllable `github.head_ref`
 
 ### Non-canceling required-check workflows
 
-Required-check workflows (`.github/workflows/pr-check-contract.yml` and `.github/workflows/pr-require-checks.yml`) may pair the canonical group with explicit `cancel-in-progress: false` so rapid concurrent pull-request events (such as `opened` followed immediately by a bot `labeled` event) never cancel an in-flight required check suite and deadlock mergeability through GitHub check-suite ID inversion. Omitting `cancel-in-progress`, using string shorthand, or setting `cancel-in-progress: false` on any other pull-request workflow remains a blocking finding.
+Required-check workflows (`.github/workflows/pr-check-contract.yml`, `.github/workflows/pr-require-checks.yml` and `.github/workflows/pr-verify-branch-origin.yml`) may pair the canonical group with explicit `cancel-in-progress: false` so rapid concurrent pull-request events (such as `opened` followed immediately by a bot `labeled` event) never cancel an in-flight required check suite and deadlock mergeability through GitHub check-suite ID inversion. `pr-verify-branch-origin.yml` runs from an organization ruleset, where GitHub [says not to use `cancel-in-progress`](https://docs.github.com/en/enterprise-cloud@latest/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/troubleshooting-rules). Omitting `cancel-in-progress`, using string shorthand, or setting `cancel-in-progress: false` on any other pull-request workflow remains a blocking finding.
 
 ### Branched contract-only group
 
