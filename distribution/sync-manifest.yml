@@ -212,6 +212,9 @@ components:
   telemetry-schedule-fleet-caller:
     files:
       components/telemetry-schedule/on-telemetry-schedule-fleet.yml: .github/workflows/on-telemetry-schedule-fleet.yml
+  tsconfig:
+    files:
+      components/tsconfig/tsconfig.json: .github/standards/tsconfig/tsconfig.json
   # Public-only opt-in caller for autonomous issue implementation. Private
   # repositories stay unenrolled under the $0 GitHub-hosted billing policy.
   # - ci-workflows: `locally-owned` — hosts verify-trigger.yml and
@@ -250,6 +253,7 @@ targets:
       - repository-text
       - silent-revert-canary-caller
       - telemetry-schedule-caller
+      - tsconfig
   melodic-software/automation-console:
     managed:
       - biome
@@ -264,6 +268,7 @@ targets:
       - repository-text
       - silent-revert-canary-caller
       - telemetry-schedule-caller
+      - tsconfig
   melodic-software/azure-iac:
     managed:
       - comment-policy
@@ -320,6 +325,7 @@ targets:
       - policy-ratchets-schema
       - psscriptanalyzer
       - repository-text
+      - tsconfig
     dest-overrides:
       comment-hygiene:
         components/comment-hygiene/comment-hygiene-patterns.sh: .github/actions/check-comment-markers/comment-hygiene-patterns.sh

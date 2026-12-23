@@ -199,8 +199,20 @@ tools:
     version: .jobs["check-core-languages"].env.BIOME_VERSION
     source: {type: npm, package: '@biomejs/biome'}
     fields:
-      - file: .github/capabilities/ci-tools/run-biome-contract.ts
+      - file: .github/capabilities/ci-tools/run-typescript-matrix.ts
         path: {regex: '^const BIOME_VERSION = process\.env\.BIOME_VERSION \|\| "([0-9]+\.[0-9]+\.[0-9]+)";$'}
+        template: '{version}'
+
+  typescript:
+    class: third-party
+    trustTier: platform
+    line: major
+    file: .github/capabilities/ci-tools/run-typescript-matrix.ts
+    version: {regex: '^const TS_VERSIONS = \[.*, "([0-9]+\.[0-9]+\.[0-9]+)"\] as const;$'}
+    source: {type: npm, package: typescript}
+    fields:
+      - file: components/tsconfig/README.md
+        path: {regex: 'and ([0-9]+\.[0-9]+\.[0-9]+)\. See the official \[TypeScript 5\.0 release notes\]\[1\]\.$'}
         template: '{version}'
 
   dotnet:

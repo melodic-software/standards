@@ -24,6 +24,7 @@
     "melodic-software/agent-prompts": [
       ".editorconfig",
       ".gitattributes",
+      ".github/standards/tsconfig/tsconfig.json",
       ".github/workflows/maintenance-scan-codeql.yml",
       ".github/workflows/on-pull-request-review.yml",
       ".github/workflows/on-pull-request-unblock.yml",
@@ -39,6 +40,7 @@
       ".gitattributes",
       ".github/standards/biome/biome-complexity.json",
       ".github/standards/biome/biome.json",
+      ".github/standards/tsconfig/tsconfig.json",
       ".github/workflows/maintenance-scan-codeql.yml",
       ".github/workflows/on-pull-request-review.yml",
       ".github/workflows/on-pull-request-unblock.yml",
@@ -89,6 +91,7 @@
       ".gitattributes",
       ".github/actions/check-comment-markers/comment-hygiene-patterns.sh",
       ".github/actions/check-machine-paths/machine-path-patterns.sh",
+      ".github/standards/tsconfig/tsconfig.json",
       ".lefthook/psscriptanalyzer-staged.ps1",
       ".lefthook/psscriptanalyzer-target.ps1",
       ".node-version",
