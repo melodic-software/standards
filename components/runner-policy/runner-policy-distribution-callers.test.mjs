@@ -46,16 +46,19 @@ function isPublicTarget(target) {
   return visibility === "public";
 }
 
+async function auditHistorical(reference, workflow) {
+  const root = await repository({
+    contracts: { [pathOf(reference)]: HISTORICAL_CONTRACTS[reference] },
+    workflows: { "ci.yml": workflow },
+  });
+  return audit(root);
+}
+
 test("a governed caller of issue-triage-label at the wave tag is admitted", async () => {
   const reference = `melodic-software/ci-workflows/.github/workflows/issue-triage-label.yml@${REPINE_LANE_SHA_V0_22_0}`;
-  const root = await repository({
-    policyOverrides: {
-      approvedReusableWorkflowContracts: {
-        [pathOf(reference)]: HISTORICAL_CONTRACTS[reference],
-      },
-    },
-    workflows: {
-      "ci.yml": `permissions: read-all
+  const findings = await auditHistorical(
+    reference,
+    `permissions: read-all
 jobs:
   triage:
     permissions:
@@ -64,9 +67,8 @@ jobs:
     with:
       label: needs-triage
 `,
-    },
-  });
-  assert.deepEqual(await audit(root), []);
+  );
+  assert.deepEqual(findings, []);
 });
 
 test("a governed caller of osv-scanner at the wave tag is admitted only when it clears the contents floor", async () => {
@@ -78,21 +80,8 @@ jobs:
 ${permissions}
     uses: ${reference}
 `;
-  const policyOverrides = {
-    approvedReusableWorkflowContracts: {
-      [pathOf(reference)]: HISTORICAL_CONTRACTS[reference],
-    },
-  };
-  const granted = await repository({
-    policyOverrides,
-    workflows: { "ci.yml": workflow("      contents: read") },
-  });
-  assert.deepEqual(await audit(granted), []);
-  const ungranted = await repository({
-    policyOverrides,
-    workflows: { "ci.yml": workflow("      pull-requests: read") },
-  });
-  const findings = await audit(ungranted);
+  assert.deepEqual(await auditHistorical(reference, workflow("      contents: read")), []);
+  const findings = await auditHistorical(reference, workflow("      pull-requests: read"));
   assert.ok(
     findings.some(
       (finding) =>
@@ -115,21 +104,14 @@ ${permissions}
       paths: .
       fail-on-severity: high
 `;
-  const policyOverrides = {
-    approvedReusableWorkflowContracts: {
-      [pathOf(reference)]: HISTORICAL_CONTRACTS[reference],
-    },
-  };
-  const granted = await repository({
-    policyOverrides,
-    workflows: { "ci.yml": workflow("      contents: read\n      security-events: write") },
-  });
-  assert.deepEqual(await audit(granted), []);
-  const ungranted = await repository({
-    policyOverrides,
-    workflows: { "ci.yml": workflow("      contents: read") },
-  });
-  const findings = await audit(ungranted);
+  assert.deepEqual(
+    await auditHistorical(
+      reference,
+      workflow("      contents: read\n      security-events: write"),
+    ),
+    [],
+  );
+  const findings = await auditHistorical(reference, workflow("      contents: read"));
   assert.deepEqual(
     findings.map((finding) => finding.rule),
     ["runner-target-contract"],
@@ -179,59 +161,31 @@ const WAVE_PATCH_TAG_CALLERS = [
   },
 ];
 
-test("a governed caller of each reusable at the wave patch tag is admitted", async () => {
-  let asserted = 0;
-  for (const { reusable, job, permissions, secrets = [] } of WAVE_PATCH_TAG_CALLERS) {
-    const reference = `melodic-software/ci-workflows/.github/workflows/${reusable}.yml@${REPINE_LANE_SHA_V0_22_1}`;
-    const block = (keys, indent) => keys.map((key) => `${indent}${key}`).join("\n");
-    const root = await repository({
-      policyOverrides: {
-        approvedReusableWorkflowContracts: {
-          [pathOf(reference)]: HISTORICAL_CONTRACTS[reference],
-        },
-      },
-      workflows: {
-        "ci.yml": `permissions: read-all
+for (const [tag, sha] of [
+  ["wave patch", REPINE_LANE_SHA_V0_22_1],
+  ["convergence", REPINE_LANE_SHA_V0_22_2],
+]) {
+  test(`a governed caller of each reusable at the ${tag} tag is admitted`, async () => {
+    let asserted = 0;
+    for (const { reusable, job, permissions, secrets = [] } of WAVE_PATCH_TAG_CALLERS) {
+      const reference = `melodic-software/ci-workflows/.github/workflows/${reusable}.yml@${sha}`;
+      const block = (keys) => keys.map((key) => `      ${key}`).join("\n");
+      const findings = await auditHistorical(
+        reference,
+        `permissions: read-all
 jobs:
   ${job}:
     permissions:
-${block(permissions, "      ")}
+${block(permissions)}
     uses: ${reference}
-${secrets.length > 0 ? `    secrets:\n${block(secrets, "      ")}\n` : ""}`,
-      },
-    });
-    assert.deepEqual(await audit(root), [], `a governed caller of ${reusable} was not admitted`);
-    asserted += 1;
-  }
-  assert.equal(asserted, 6);
-});
-
-test("a governed caller of each reusable at the convergence tag is admitted", async () => {
-  let asserted = 0;
-  for (const { reusable, job, permissions, secrets = [] } of WAVE_PATCH_TAG_CALLERS) {
-    const reference = `melodic-software/ci-workflows/.github/workflows/${reusable}.yml@${REPINE_LANE_SHA_V0_22_2}`;
-    const block = (keys, indent) => keys.map((key) => `${indent}${key}`).join("\n");
-    const root = await repository({
-      policyOverrides: {
-        approvedReusableWorkflowContracts: {
-          [pathOf(reference)]: HISTORICAL_CONTRACTS[reference],
-        },
-      },
-      workflows: {
-        "ci.yml": `permissions: read-all
-jobs:
-  ${job}:
-    permissions:
-${block(permissions, "      ")}
-    uses: ${reference}
-${secrets.length > 0 ? `    secrets:\n${block(secrets, "      ")}\n` : ""}`,
-      },
-    });
-    assert.deepEqual(await audit(root), [], `a governed caller of ${reusable} was not admitted`);
-    asserted += 1;
-  }
-  assert.equal(asserted, 6);
-});
+${secrets.length > 0 ? `    secrets:\n${block(secrets)}\n` : ""}`,
+      );
+      assert.deepEqual(findings, [], `a governed caller of ${reusable} was not admitted`);
+      asserted += 1;
+    }
+    assert.equal(asserted, 6);
+  });
+}
 
 const readStandards = (file) => readFile(new URL(`../../${file}`, import.meta.url), "utf8");
 const manifest = parse(await readStandards("distribution/sync-manifest.yml"));

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { createTestHarness } from "./test-helpers.mjs";
+import { createTestHarness, HOSTED_WORKFLOW } from "./test-helpers.mjs";
 
 const { audit, repository } = createTestHarness(test);
 
@@ -62,13 +62,7 @@ test("repository-local reusable calls reject extra inputs and secrets", async ()
     uses: ./.github/workflows/called.yml
     ${extra}
 `,
-        "called.yml": `on:
-  workflow_call:
-jobs:
-  test:
-    runs-on: ubuntu-24.04
-    steps: []
-`,
+        "called.yml": `on:\n  workflow_call:\n${HOSTED_WORKFLOW}`,
       },
     });
     const findings = await audit(root);
@@ -118,13 +112,7 @@ if (supportsSymlinks()) {
   call:
     uses: ./.github/workflows/link.yml
 `,
-        "real.yml": `on:
-  workflow_call:
-jobs:
-  test:
-    runs-on: ubuntu-24.04
-    steps: []
-`,
+        "real.yml": `on:\n  workflow_call:\n${HOSTED_WORKFLOW}`,
       },
     });
     await symlink("real.yml", path.join(root, ".github", "workflows", "link.yml"), "file");

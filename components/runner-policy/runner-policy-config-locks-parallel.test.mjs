@@ -6,7 +6,7 @@ import test from "node:test";
 import { auditRepository } from "./runner-policy.mjs";
 import { BASE_POLICY, createTestHarness, HOSTED_WORKFLOW, SHA } from "./test-helpers.mjs";
 
-const { audit, consumer, repository } = createTestHarness(test);
+const { auditRules, consumer, repository } = createTestHarness(test);
 
 test("a leftover .github/runner-policy.json is ignored", async () => {
   const root = await consumer({ "ci.yml": HOSTED_WORKFLOW });
@@ -27,10 +27,7 @@ jobs:
 `,
     },
   });
-  assert.deepEqual(
-    (await audit(root)).map(({ rule }) => rule),
-    ["pin-provenance-drift"],
-  );
+  assert.deepEqual(await auditRules(root), ["pin-provenance-drift"]);
 });
 
 test("a symlinked or ambiguous actions.lock fails closed", async () => {
@@ -53,10 +50,7 @@ test("a symlinked or ambiguous actions.lock fails closed", async () => {
     [duplicateKeys, ["actions-lock-parse"]],
     [valid, []],
   ]) {
-    assert.deepEqual(
-      (await audit(root)).map(({ rule }) => rule),
-      expected,
-    );
+    assert.deepEqual(await auditRules(root), expected);
   }
 });
 
@@ -71,39 +65,24 @@ test("a repository-local call may use $/ in place of ./", async () => {
         "helper.yml": `on:\n  workflow_call:\n${HOSTED_WORKFLOW}`,
       },
     });
-    assert.deepEqual(
-      (await audit(root)).map(({ rule }) => rule),
-      expected,
-      reference,
-    );
+    assert.deepEqual(await auditRules(root), expected, reference);
   }
 });
 
 test("live canonical workflow contracts admit callers that name no runner and reject extra inputs, wrong or empty secrets, and permission or role drift", async () => {
-  const resolveAllowedSecrets = (contract) => {
-    let raw = contract.allowedSecrets ?? {};
-    if (
-      raw !== null &&
-      typeof raw === "object" &&
-      !Array.isArray(raw) &&
-      Object.hasOwn(raw, "$preset")
-    ) {
-      raw = BASE_POLICY.secretPresets[raw.$preset];
-    }
-    const candidates = Array.isArray(raw) ? raw : [raw];
-    return candidates.find((entry) => Object.keys(entry).length > 1) ?? candidates[0] ?? {};
+  const resolveAllowedSecrets = ({ allowedSecrets }) => {
+    const { $preset } = allowedSecrets;
+    const maps = [$preset ? BASE_POLICY.secretPresets[$preset] : allowedSecrets].flat();
+    return maps.find((map) => Object.keys(map).length > 1) ?? maps[0];
   };
 
   const deriveCaller = (reference, contract) => {
     const name = reference.slice(reference.lastIndexOf("/") + 1);
-    const permissions = Array.isArray(contract.allowedCallerPermissions)
-      ? { ...contract.allowedCallerPermissions[0] }
-      : contract.allowedCallerPermissions
-        ? { ...contract.allowedCallerPermissions }
-        : contract.minimumCallerPermissions
-          ? { ...contract.minimumCallerPermissions }
-          : { contents: "read" };
-    const secrets = { ...resolveAllowedSecrets(contract) };
+    const [permissions] = [
+      contract.allowedCallerPermissions ??
+        contract.minimumCallerPermissions ?? { contents: "read" },
+    ].flat();
+    const secrets = resolveAllowedSecrets(contract);
     const withMap = {};
     if (contract.role && (!contract.roleDefault || contract.allowedInputs.includes("role"))) {
       withMap.role = contract.role;
