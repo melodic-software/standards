@@ -202,14 +202,30 @@ if [[ $(uname -s) == Linux ]]; then
 fi
 
 MARKER_WT="$ROOT_PIPE/wt-1"
-MARKER_GITDIR="$(git -C "$MARKER_WT" rev-parse --absolute-git-dir)"
-for marker in rebase-merge/:rebase rebase-apply/:rebase MERGE_HEAD:merge CHERRY_PICK_HEAD:cherry-pick REVERT_HEAD:revert BISECT_LOG:bisect; do
-  marker_path="$MARKER_GITDIR/${marker%%:*}"
+assert_marker() {
+  local where="$1" tree="$2" marker="$3" marker_path
+  marker_path="$(git -C "$tree" rev-parse --absolute-git-dir)/${marker%%:*}"
   if [[ "$marker_path" == */ ]]; then mkdir "$marker_path"; else : >"$marker_path"; fi
-  assert_eq "landed-work: ${marker%%:*} is reported as ${marker#*:} in progress" "${marker#*:}" \
-    "$(bash "$SCRIPT_DIR/landed-work.sh" --worktree "$MARKER_WT" --no-peers 2>/dev/null | awk -F'\t' 'NR == 2 { print $8 }')"
+  assert_eq "landed-work: ${marker%%:*} in $where is reported as ${marker#*:} in progress" "${marker#*:}" \
+    "$(bash "$SCRIPT_DIR/landed-work.sh" --worktree "$tree" --no-peers 2>/dev/null | awk -F'\t' 'NR == 2 { print $8 }')"
   rm -rf -- "${marker_path%/}"
+}
+for marker in rebase-merge/:rebase rebase-apply/:rebase MERGE_HEAD:merge CHERRY_PICK_HEAD:cherry-pick REVERT_HEAD:revert BISECT_LOG:bisect; do
+  assert_marker "a worktree" "$MARKER_WT" "$marker"
 done
+assert_marker "the main checkout" "$REPO_PIPE" MERGE_HEAD:merge
+
+assert_eq "worktree-include: diff reads the worktree after --" \
+  "$(bash "$SCRIPT_DIR/worktree-include.sh" diff "$MARKER_WT" 2>&1)" \
+  "$(cd "$TEST_TMPDIR" && bash "$SCRIPT_DIR/worktree-include.sh" diff -- "$MARKER_WT" 2>&1)"
+bash "$SCRIPT_DIR/worktree-include.sh" diff -- "$MARKER_WT" "$REPO_PIPE" >/dev/null 2>&1
+assert_exit "worktree-include: diff refuses a second operand after --" 2 "$?"
+bash "$SCRIPT_DIR/worktree-claim.sh" claim --repo-dir "$REPO_PIPE" --session-id dashes -- "$MARKER_WT" >/dev/null 2>&1
+assert_contains "worktree-claim: claim reads the path after --" \
+  "$(git -C "$REPO_PIPE" worktree list --porcelain)" "session dashes"
+bash "$SCRIPT_DIR/worktree-claim.sh" claim --repo-dir "$REPO_PIPE" --session-id dashes -- "$MARKER_WT" extra >/dev/null 2>&1
+assert_exit "worktree-claim: a second operand after -- is refused" 2 "$?"
+git -C "$REPO_PIPE" worktree unlock "$MARKER_WT"
 
 gathered_age() {
   (

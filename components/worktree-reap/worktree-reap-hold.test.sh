@@ -166,10 +166,11 @@ assert_eq "age: with worktree_held_release_days unset, changing worktree_stale_d
   "remove aged would-remove" "$(row "$(CLAUDE_PLUGIN_OPTION_WORKTREE_STALE_DAYS=7 reap_age --dry-run)" /wt-recent)"
 printf 'recent plan, edited\n' >"$ROOT_AGE/wt-recent/.work/PLAN.md"
 AGE_NOW=$(($(date +%s) + 31 * 86400))
+AGE_REFS="$(git -C "$REPO_HOLD" for-each-ref refs/reaped/)"
 RUN_AGE_DRY="$(reap_age --dry-run)"
 assert_eq "age: held files all older than 14 days make the worktree a removal" \
   "remove aged would-remove" "$(row "$RUN_AGE_DRY" /wt-aged)"
-assert_eq "age: a dry run writes no recovery ref" "" "$(git -C "$REPO_HOLD" for-each-ref --format=x 'refs/reaped/2026*' 'refs/reaped/2027*')"
+assert_eq "age: a dry run writes no recovery ref" "$AGE_REFS" "$(git -C "$REPO_HOLD" for-each-ref refs/reaped/)"
 RUN_AGE="$(reap_age)"
 assert_eq "age: the aged worktree is removed" "remove aged removed" "$(row "$RUN_AGE" /wt-aged)"
 assert_dir_absent "age: the aged worktree is gone" "$ROOT_AGE/wt-aged"

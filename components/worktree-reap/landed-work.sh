@@ -210,7 +210,7 @@ is_worktree_root() {
 
 inprogress_of() {
   local p="$1" name prefix pair
-  prefix=$(git -C "$p" rev-parse --git-path rebase-merge 2>/dev/null) || {
+  prefix=$(git -C "$p" rev-parse --path-format=absolute --git-path rebase-merge 2>/dev/null) || {
     printf 'none'
     return 0
   }
