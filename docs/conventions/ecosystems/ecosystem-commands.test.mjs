@@ -29,7 +29,9 @@ const PERSONAL_SUFFIX = ".local.yaml";
 const RECORD_NAME = /^(?<ecosystem>[a-z\d-]+)(?<org>\.org)?\.yaml$/u;
 const OTHER_FILES = new Set(["README.md", path.basename(import.meta.filename)]);
 const SHELL_WORDS = new Set(
-  "[ bash dirname done echo fi for git mktemp printf rm sed set sh sort test".split(" "),
+  "[ bash cd cp dirname done echo fi for git mktemp printf pwd rm sed set sh sort tar test".split(
+    " ",
+  ),
 );
 
 const CHECKOUT = /\$\{(?:STANDARDS|CI_WORKFLOWS)_DIR:-\$\([^)]*\)\/github\.com\/[\w/-]+\}/gu;
@@ -141,7 +143,7 @@ const REPOSITORY_OF = { std: "standards", ciw: "ci-workflows" };
 const normalizeCheckouts = (text) =>
   text
     .replace(/\$\{(std|ciw)\}/gu, "$$$1")
-    .replace(/\bgit --git-dir="\$std\/\.git"/gu, "git")
+    .replace(/\bgit --git-dir="\$(?:std|clone)\/\.git"/gu, "git")
     .replace(/\\?"(?=\/)/gu, "");
 
 const findRepositoryPaths = (text) =>
@@ -287,6 +289,27 @@ const findEnabledProblems = (text) =>
         `does not hold "enabled: true", so "enabled: false" in a user-global file would turn the language off for that user. Fix: add the line "enabled: true". Not a fix: the key in <ecosystem>.yaml, which only one repository reads.`,
       ];
 
+const SHARED_START = `rc=0; clone="\${STANDARDS_DIR:-$(git config --path --get ghq.root || printf '%s' "$HOME/ghq")/github.com/melodic-software/standards}"; std="$clone"; merged="$(mktemp -d)"; if git --git-dir="$clone/.git" rev-parse -q --verify "refs/remotes/origin/HEAD^{commit}" >/dev/null 2>&1; then git --git-dir="$clone/.git" archive --output="$merged/standards.tar" refs/remotes/origin/HEAD && tar -xf "$merged/standards.tar" -C "$merged" && std="$(cd "$merged" && pwd -P)" || rc=1; fi; `;
+const SHARED_END = ' rm -rf -- "$merged"; test "$rc" -eq 0';
+
+const PACKAGES_IN_CLONE = '"$clone/components/$policy/node_modules"';
+const CLONE = /\$\{?(?:clone|STANDARDS_DIR)\b/u;
+
+const readsOnlyMergedFiles = (command) =>
+  command.startsWith(SHARED_START) &&
+  command.endsWith(SHARED_END) &&
+  !CLONE.test(
+    command.slice(SHARED_START.length, -SHARED_END.length).replaceAll(PACKAGES_IN_CLONE, ""),
+  );
+
+const findUnsharedReads = (record) =>
+  COMMAND_KEYS.filter((key) => record[key]?.includes("STANDARDS_DIR"))
+    .filter((key) => !readsOnlyMergedFiles(record[key]))
+    .map(
+      (key) =>
+        `${key} reads the standards clone in its own way, so it can use the rules of an old branch. Fix: start and end it as SHARED_START and SHARED_END in ${path.basename(import.meta.filename)} say, and read each file from "$std/<path>", never from "$clone". Not a fix: changing those two for one record.`,
+    );
+
 const locate = (file, problems) => problems.map((problem) => `${file}: ${problem}`);
 
 function findOrgProblems(file, text) {
@@ -299,6 +322,7 @@ function findOrgProblems(file, text) {
     ...findEnabledProblems(text),
     ...findDeadPaths(findRepositoryPaths(text)),
     ...findUnreadPaths(text),
+    ...findUnsharedReads(record),
     ...findExclusionProblems(text),
     ...findMissingCheck(record),
     ...findDroppedTools(record),
@@ -462,6 +486,18 @@ const FAULTS = [
     record: "markdown",
     change: ["HEAD:.markdownlint-cli2.jsonc", "HEAD:.markdownlint.jsonc"],
     problem: /melodic-software\/standards has no \.markdownlint\.jsonc/u,
+  },
+  {
+    name: "a command that reads the checked-out files",
+    record: "python",
+    change: [' && std="$(cd "$merged" && pwd -P)"', ""],
+    problem: /fix-cmd reads the standards clone in its own way.*Fix: /u,
+  },
+  {
+    name: "a command that reads one file from the clone",
+    record: "cross-cutting",
+    change: ['typos --config "$std/', 'typos --config "$clone/'],
+    problem: /check-cmd reads the standards clone in its own way.*never from "\$clone"/u,
   },
   {
     name: "a dead owner",
@@ -674,7 +710,12 @@ function listStartedCommands(ecosystem, workflow = "") {
   return execFileSync("sh", ["-c", record["check-cmd"].replace("<files>", "checks.yml")], {
     cwd: repository,
     encoding: "utf8",
-    env: { ...process.env, PATH: `${tools}${path.delimiter}${process.env.PATH}` },
+    env: {
+      ...process.env,
+      CI_WORKFLOWS_DIR: roots["ci-workflows"],
+      PATH: `${tools}${path.delimiter}${process.env.PATH}`,
+      STANDARDS_DIR: makeFolderWithoutRemote(),
+    },
   });
 }
 
@@ -706,15 +747,39 @@ test("the workflow-policies record blocks on a naming finding, as shared CI does
   );
 });
 
-const CONFIGS = {
+const POLICY_FILES = [
+  "components/runner-policy/runner-policy.mjs",
+  "components/concurrency-policy/concurrency-policy.mjs",
+  "components/github-actions-conventions/naming-lint.mjs",
+];
+const SHARED_FILES = {
   bash: [".shellcheckrc"],
   markdown: [".markdownlint-cli2.jsonc"],
   "cross-cutting": ["_typos.toml", ".gitleaks.toml", ".editorconfig-checker.json", "lychee.toml"],
+  yaml: [".yamllint.yaml", ".github/actionlint.yaml", ".github/zizmor.yaml"],
+  python: ["components/ruff/ruff.sh", "components/ty/ty.toml"],
+  typescript: ["components/biome/biome.sh"],
+  powershell: ["PSScriptAnalyzerSettings.psd1"],
+  "workflow-policies": POLICY_FILES,
 };
-const PRINT_CONFIGS = `#!/bin/sh
-for argument; do
-  file="\${argument#--rcfile=}"
-  [ ! -f "$file" ] || echo "$(basename "$file") $(cat "$file")"
+const STUBBED_TOOLS = [
+  ...STARTED_TOOLS,
+  "editorconfig-checker",
+  "gitleaks",
+  "lychee",
+  "markdownlint-cli2",
+  "pwsh",
+  "shellcheck",
+  "shfmt",
+  "ty",
+  "typos",
+];
+const PRINT_FILES = `#!/bin/sh
+for argument in "$@" "$XDG_CONFIG_HOME/ty/ty.toml"; do
+  file="\${argument#--*=}"
+  case "$file" in
+    "$STANDARDS_DIR"/* | "$TMPDIR"/*) [ ! -f "$file" ] || cat "$file" ;;
+  esac
 done
 `;
 
@@ -724,52 +789,57 @@ function git(folder, ...args) {
   execFileSync("git", ["-C", folder, ...settings, ...args], { stdio: "pipe" });
 }
 
-function writeConfigs(folder, text) {
-  for (const name of Object.values(CONFIGS).flat()) {
-    writeFileSync(path.join(folder, name), text);
+function writeSharedFiles(folder, text) {
+  for (const name of Object.values(SHARED_FILES).flat()) {
+    const line = `${name} ${text}`;
+    mkdirSync(path.join(folder, path.dirname(name)), { recursive: true });
+    writeFileSync(path.join(folder, name), name.endsWith(".sh") ? `echo "${line}"\n` : `${line}\n`);
+  }
+}
+
+function installPolicyPackages(folder) {
+  for (const file of POLICY_FILES) {
+    const installed = path.join(folder, path.dirname(file), "node_modules/fixture");
+    mkdirSync(installed, { recursive: true });
+    writeFileSync(path.join(installed, "index.js"), 'module.exports = "installed";\n');
   }
 }
 
 function makeFolderWithoutRemote() {
   const folder = mkdtempSync(path.join(scratch, "standards-"));
-  writeConfigs(folder, "checked out");
+  writeSharedFiles(folder, "checked out");
+  installPolicyPackages(folder);
   return folder;
 }
 
 function makeFolderInAnotherClone() {
   const folder = path.join(makeCloneOnOldBranch(), "standards");
   mkdirSync(folder);
-  writeConfigs(folder, "checked out");
+  writeSharedFiles(folder, "checked out");
+  installPolicyPackages(folder);
   return folder;
 }
 
-function makeCloneOnOldBranch() {
+function makeCloneOnOldBranch(writeFiles = writeSharedFiles) {
   const origin = mkdtempSync(path.join(scratch, "origin-"));
   const clone = path.join(mkdtempSync(path.join(scratch, "clone-")), "standards");
   git(origin, "init", "--quiet", "--initial-branch=main");
   git(origin, "commit", "--quiet", "--allow-empty", "--message=old");
   git(origin, "branch", "old");
-  writeConfigs(origin, "merged");
+  writeFiles(origin, "merged");
   git(origin, "add", "--all");
   git(origin, "commit", "--quiet", "--message=merged");
   git(origin, "clone", "--quiet", ".", clone);
   git(clone, "checkout", "--quiet", "old");
+  installPolicyPackages(clone);
   return clone;
 }
 
-function runWithStandards(command, standardsDir) {
+function runWithStandards(command, standardsDir, stubs = STUBBED_TOOLS) {
   const tools = mkdtempSync(path.join(scratch, "tools-"));
   const temporary = mkdtempSync(path.join(scratch, "temporary-"));
-  for (const tool of [
-    "editorconfig-checker",
-    "gitleaks",
-    "lychee",
-    "markdownlint-cli2",
-    "shellcheck",
-    "shfmt",
-    "typos",
-  ]) {
-    writeFileSync(path.join(tools, tool), PRINT_CONFIGS, { mode: 0o755 });
+  for (const tool of stubs) {
+    writeFileSync(path.join(tools, tool), PRINT_FILES, { mode: 0o755 });
   }
   const { status, stdout, stderr } = spawnSync(
     "sh",
@@ -779,33 +849,42 @@ function runWithStandards(command, standardsDir) {
       encoding: "utf8",
       env: {
         ...process.env,
+        CI_WORKFLOWS_DIR: roots["ci-workflows"],
         EC_BIN: "",
         PATH: `${tools}${path.delimiter}${process.env.PATH}`,
         STANDARDS_DIR: standardsDir,
         TMPDIR: temporary,
+        XDG_CONFIG_HOME: "",
       },
     },
   );
   return { status, read: stdout.trim().split("\n"), stderr, left: readdirSync(temporary) };
 }
 
-for (const [ecosystem, names] of Object.entries(CONFIGS)) {
-  const { record } = readRecord(readRoot(`${RECORDS}/${ecosystem}${ORG_SUFFIX}`), ORG_SCHEMA);
-  const commands = ["check-cmd", "fix-cmd"]
-    .map((key) => record[key])
-    .filter((command) => command?.includes("STANDARDS_DIR"));
-  const probes = Object.values(record.requires).flatMap((needs) => needs.map(({ probe }) => probe));
+const readOrgRecord = (ecosystem) =>
+  readRecord(readRoot(`${RECORDS}/${ecosystem}${ORG_SUFFIX}`), ORG_SCHEMA).record;
 
-  test(`the ${ecosystem} record reads the merged configuration, else the files of a folder without a remote`, () => {
+for (const [ecosystem, names] of Object.entries(SHARED_FILES)) {
+  const record = readOrgRecord(ecosystem);
+  const commands = COMMAND_KEYS.filter((key) => record[key]?.includes("STANDARDS_DIR"));
+  const probes = Object.values(record.requires)
+    .flatMap((needs) => needs.map(({ probe }) => probe))
+    .filter((probe) => probe.includes("refs/remotes/origin/HEAD:"));
+
+  test(`the ${ecosystem} record reads the merged files, else those of a folder without a remote`, () => {
     for (const [standardsDir, text] of [
       [makeCloneOnOldBranch(), "merged"],
       [makeFolderWithoutRemote(), "checked out"],
       [makeFolderInAnotherClone(), "checked out"],
     ]) {
-      const read = names.map((name) => `${name} ${text}`);
-      for (const command of commands) {
-        const { stderr, ...result } = runWithStandards(command, standardsDir);
-        assert.deepEqual(result, { status: 0, read, left: [] }, stderr);
+      for (const key of commands) {
+        const files = key === "check-cmd" ? names : names.slice(0, 1);
+        const { stderr, read, ...result } = runWithStandards(record[key], standardsDir);
+        assert.deepEqual(result, { status: 0, left: [] }, stderr);
+        assert.deepEqual(
+          [...new Set(read)],
+          files.map((name) => `${name} ${text}`),
+        );
       }
       for (const probe of probes) {
         assert.equal(runWithStandards(probe, standardsDir).status, 0, probe);
@@ -820,3 +899,22 @@ for (const [ecosystem, names] of Object.entries(CONFIGS)) {
     }
   });
 }
+
+test("the merged workflow policies find the npm packages that the clone has installed", () => {
+  const clone = makeCloneOnOldBranch((folder) => {
+    for (const file of POLICY_FILES) {
+      mkdirSync(path.join(folder, path.dirname(file)), { recursive: true });
+      writeFileSync(
+        path.join(folder, file),
+        `import text from "fixture";\nconsole.log("${file}", text);\n`,
+      );
+    }
+  });
+  const command = readOrgRecord("workflow-policies")["check-cmd"];
+  const { status, read, stderr } = runWithStandards(command, clone, []);
+  assert.equal(status, 0, stderr);
+  assert.deepEqual(
+    read,
+    POLICY_FILES.map((file) => `${file} installed`),
+  );
+});

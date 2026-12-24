@@ -2,7 +2,7 @@ enabled: true
 globs: ["*.sh", "*.bash"]
 build-cmd: null
 test-cmd: null
-check-cmd: 'rc=0; std="${STANDARDS_DIR:-$(git config --path --get ghq.root || printf ''%s'' "$HOME/ghq")/github.com/melodic-software/standards}"; merged="$(mktemp -d)"; if git --git-dir="$std/.git" rev-parse -q --verify "refs/remotes/origin/HEAD^{commit}" >/dev/null 2>&1; then git --git-dir="$std/.git" show "refs/remotes/origin/HEAD:.shellcheckrc" >"$merged/.shellcheckrc" || rc=1; std="$merged"; fi; rcfile=.shellcheckrc; [ -f "$rcfile" ] || rcfile="$std/.shellcheckrc"; shellcheck --rcfile="$rcfile" -- <files> || rc=1; shfmt -d -- <files> || rc=1; rm -rf -- "$merged"; test "$rc" -eq 0'
+check-cmd: 'rc=0; clone="${STANDARDS_DIR:-$(git config --path --get ghq.root || printf ''%s'' "$HOME/ghq")/github.com/melodic-software/standards}"; std="$clone"; merged="$(mktemp -d)"; if git --git-dir="$clone/.git" rev-parse -q --verify "refs/remotes/origin/HEAD^{commit}" >/dev/null 2>&1; then git --git-dir="$clone/.git" archive --output="$merged/standards.tar" refs/remotes/origin/HEAD && tar -xf "$merged/standards.tar" -C "$merged" && std="$(cd "$merged" && pwd -P)" || rc=1; fi; rcfile=.shellcheckrc; [ -f "$rcfile" ] || rcfile="$std/.shellcheckrc"; shellcheck --rcfile="$rcfile" -- <files> || rc=1; shfmt -d -- <files> || rc=1; rm -rf -- "$merged"; test "$rc" -eq 0'
 fix-cmd: "shfmt -w -- <files>"
 code-fix-cmd: null
 requires:
