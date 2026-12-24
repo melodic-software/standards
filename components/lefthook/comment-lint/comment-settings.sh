@@ -11,6 +11,7 @@ LIST_KEYS=" comment_lint_allow comment_lint_exclude comment_lint_keep_opening "
 POLICY_KEYS=" comment_posture comment_keep_list class_c_max_lines comment_lint doc_scope doc_max_lines comment_lint_allow comment_lint_exclude comment_lint_keep_opening "
 REQUIRED_KEYS=" comment_lint comment_posture "
 TIGHTEN_KEYS="${REQUIRED_KEYS}doc_scope doc_max_lines "
+LINT_KEYS="${TIGHTEN_KEYS}class_c_max_lines "
 ORG_FILE=comment-policy.org.yaml
 NAME_REPOSITORY="name the repository that holds the organization's comment policy, such as melodic-software/standards"
 SHIPPED_ORG="components/comment-policy/$ORG_FILE"
@@ -83,6 +84,8 @@ Usage: comment-settings.sh [<dir>]
   --lint       print the key lines, then the --list output of comment_lint_exclude,
                comment_lint_keep_opening and comment_lint_allow, each list line as
                <list key><TAB><item>: everything the comment lint reads, in one run.
+               A file that does not parse is named once on stderr with the fix, and
+               gets no invalid line but the one of comment_lint.
   --keep-list  check one comment_keep_list value from another layer (userConfig)
                against the current directory's repository, printing its key line
                with the layer userConfig, or its invalid line.
@@ -559,6 +562,14 @@ report_unread() {
   printf 'comment-settings: %s: %s\n' "$1" "$problem" >&2
 }
 
+UNPARSED_FILES=$'\n'
+report_unparsed() {
+  [[ "$UNPARSED_FILES" != *$'\n'"$1"$'\n'* ]] || return 0
+  UNPARSED_FILES+="$1"$'\n'
+  printf 'comment-settings: none of the settings in %s were read: it %s. Fix: %s. Not a fix: deleting the file or its entries\n' \
+    "$1" "${FILE_PARSE_PROBLEM[slot]}" "${FILE_PARSE_FIX[slot]}" >&2
+}
+
 REPORTED_PROBLEM=""
 list_items() {
   local file rec path seen=$'\n' auto_rc=0 cached="AUTO_CACHE_VAL_$1"
@@ -597,6 +608,10 @@ list_items() {
         continue
         ;;
       unparsed)
+        if [[ -n "$lint" ]]; then
+          report_unparsed "$file"
+          continue
+        fi
         report_unread "$1 read as empty" \
           "$file ${FILE_PARSE_PROBLEM[slot]}. Fix: ${FILE_PARSE_FIX[slot]}. Not a fix: deleting the file or its entries" \
           "$file ${FILE_PARSE_PROBLEM[slot]%% at line *}"
@@ -638,6 +653,7 @@ read_layer() {
   val=""
   bad=""
   level_problem=""
+  unparsed=""
   bad_file="$1"
   if [[ "$1" == "$AUTOMATION_FILE" ]]; then
     auto_query_key "$2" || auto_rc=$?
@@ -663,6 +679,7 @@ read_layer() {
   fi
   load "$1"
   [[ "${FILE_STATE[slot]}" != absent ]] || return 0
+  [[ "${FILE_STATE[slot]}" != unparsed ]] || unparsed=1
   key_count "$slot" "$2"
   if ((count > 1)); then
     bad="set $count times"
@@ -777,6 +794,10 @@ for key in "${KEYS[@]}"; do
   for i in "${!layers[@]}"; do
     layer="${layers[i]}"
     read_layer "$layer" "$key"
+    if [[ -n "$bad" && -n "$lint" && -n "$unparsed" ]]; then
+      [[ "$LINT_KEYS" != *" $key "* ]] || report_unparsed "$layer"
+      [[ "$key" == comment_lint ]] || continue
+    fi
     if [[ -n "$bad" ]]; then
       [[ "$bad_file: $bad" == "$problem" ]] || printf '%s\tinvalid\t%s: %s\n' "$key" "$bad_file" "$bad"
       problem="$bad_file: $bad"

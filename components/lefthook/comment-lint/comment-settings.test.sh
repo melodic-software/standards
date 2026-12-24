@@ -458,8 +458,8 @@ check '--lint prints the key lines, then the exclude, keep-opening and allow ite
   "$(bash "$SUT" --lint "$repo")"
 check '--lint reads the lint level from the team file' "comment_lint${TAB}block${TAB}$POLICY" "$(bash "$SUT" --lint "$repo" | grep "^comment_lint${TAB}")"
 repo="$(org_repo $'comment_lint_allow:\n  - a\ncomment_lint_allow:\n  - b\n' $'comment_lint: report\n' $'comment_lint_allow:\n  - "^team"\n')" || exit 2
-check '--lint names an org file that does not parse once per list, after the moved-key warning' \
-  "comment-settings: $TEAM sets comment_lint; move them to $POLICY"$'\n'"comment-settings: comment_lint_exclude read as empty: $ORG $DUPLICATE_ALLOW"$'\n'"comment-settings: comment_lint_keep_opening read as empty: $ORG does not parse"$'\n'"comment-settings: comment_lint_allow read as empty: $ORG does not parse" \
+check '--lint names an org file that does not parse once, after the moved-key warning' \
+  "comment-settings: $TEAM sets comment_lint; move them to $POLICY"$'\n'"comment-settings: none of the settings in $ORG were read: it $DUPLICATE_ALLOW" \
   "$(stderr_for --lint "$repo")"
 check '--lint outside a git working tree prints the unset key lines and no list line' \
   "$(bash "$SUT" "$plain")" "$(bash "$SUT" --lint "$plain")"

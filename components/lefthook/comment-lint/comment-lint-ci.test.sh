@@ -404,6 +404,17 @@ run_gate "$clone" >/dev/null
 check 'the gate fails on a change that adds an unknown level' '2' "$?"
 check 'a refused change leaves no worktree' '1' "$(git -C "$clone" worktree list | wc -l | tr -d ' ')"
 
+clone="$(new_clone level-unparsed off)"
+printf 'comment_posture: necessary\nno key here\n' >"$TMP/origin.level-unparsed/$TEAM"
+commit_all "$TMP/origin.level-unparsed" 'a policy that does not parse and names no level'
+git -C "$clone" fetch -q origin
+git -C "$clone" checkout -q -B feature origin/main
+printf 'comment_posture: necessary\ncomment_lint: block\n' >"$clone/$TEAM"
+commit_all "$clone" 'the policy corrected'
+out="$(run_gate "$clone")"
+check 'a change that corrects a base policy that does not parse and names no level passes' '0 1' \
+  "$? $(grep -c "^comment-settings: none of the settings in $TEAM were read: it does not parse at line 2: .* Fix: correct line 2, .* Not a fix: " <<<"$out")"
+
 clone="$(org_clone level-org-only $'comment_lint: loud\n')"
 git -C "$clone" rm -q "$TEAM"
 commit_all "$clone" 'the team level removed'

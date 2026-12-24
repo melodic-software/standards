@@ -521,6 +521,7 @@ git -C "$named_checkout" remote add origin https://github.com/acme/standards
 named_policy="$named_checkout/components/comment-policy"
 mkdir -p "$named_policy"
 printf 'comment_lint: block\ncomment_posture: necessary\n' >"$named_policy/comment-policy.org.yaml"
+git -C "$named_checkout" add components/comment-policy
 expect "another standards repository with a checkout blocks under its baseline" \
   "1|$(finding src/a.sh 3 necessary)" "$(check "$REPO")"
 
@@ -656,6 +657,24 @@ printf '/// A.\n/// B.\npublic class A { }\n' >"$REPO/A.cs"
 git -C "$REPO" add -A
 expect "doc_max_lines: a longer doc comment fails with its count" "1" \
   "$(cd "$REPO" && bash "$CHECK" 2>&1 | grep -c '^A.cs:1: doc comment on "public class A", 2 lines of text, over doc_max_lines 1')"
+
+for c in 'code-tidying.yaml|comment_edit_scope: diff' 'code-tidying.local.yaml|comment_edit_scope: diff' \
+  'comment-policy.local.yaml|comment_posture: necessary'; do
+  unparsed="${c%%|*}"
+  new_repo 'comment_lint: block'
+  printf 'x=1\n# a note\n' >"$REPO/seed.sh"
+  git -C "$REPO" add seed.sh
+  printf '%s\nno key here\n' "${c#*|}" >"$REPO/docs/conventions/$unparsed"
+  got="$(check "$REPO")"
+  expect "a $unparsed that does not parse is named once, with the line and the fix, and the lint still runs" "1|1|1|1" \
+    "${got%%|*}|$(grep -c "$unparsed" <<<"$got")|$(grep -c "none of the settings in docs/conventions/$unparsed were read: it does not parse at line 2: .* Fix: correct line 2, .* Not a fix: " <<<"$got")|$(grep -cxF "$(finding seed.sh 2 necessary)" <<<"$got")"
+  printf '%s\n' "${c#*|}" >"$REPO/docs/conventions/$unparsed"
+  expect "correcting that line of $unparsed clears it" "1|$(finding seed.sh 2 necessary)" "$(check "$REPO")"
+done
+new_repo 'comment_lint: block'
+printf 'comment_posture: necessary\nclass_c_max_lines: 2\n' >"$REPO/docs/conventions/comment-policy.local.yaml"
+printf 'no key here\n' >"$REPO/docs/conventions/code-tidying.local.yaml"
+expect "a file that does not parse and that the lint takes no setting from is not named" "0|" "$(check "$REPO")"
 
 doc_context_repo() {
   new_repo 'comment_lint: block' 'doc_scope: public'
