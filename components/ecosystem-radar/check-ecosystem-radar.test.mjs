@@ -8,6 +8,8 @@ import Ajv2020 from "ajv/dist/2020.js";
 
 import {
   DEFAULT_REGISTRY_PATH,
+  evaluateRuntimeCycles,
+  evaluateToolHealth,
   runEcosystemRadar,
   validateRegistry,
 } from "./check-ecosystem-radar.mjs";
@@ -236,4 +238,167 @@ test("runEcosystemRadar detects EOL-soon, new LTS, archived repo, stale repo, ma
   assert.match(report.summaryMarkdown, /`tool-archived`/u);
   assert.match(report.summaryMarkdown, /`tool-low-scorecard`/u);
   assert.match(report.summaryMarkdown, /`runtime-new-lts`/u);
+});
+
+const SIGNAL_THRESHOLDS = { eolWarningMonths: 6, staleRepoMonths: 18, minScorecardScore: 6.5 };
+const SIGNAL_NOW_MS = Date.parse("2026-12-23T00:00:00Z");
+
+test("evaluateRuntimeCycles serializes every runtime signal with its subject, label, and pinned cycle", () => {
+  const runtime = {
+    id: "node",
+    label: "Node.js",
+    product: "nodejs",
+    pinnedCycle: "22",
+    checkNewLts: true,
+  };
+  const evaluate = (cycles) =>
+    JSON.stringify(
+      evaluateRuntimeCycles({
+        runtime,
+        cycles,
+        thresholds: SIGNAL_THRESHOLDS,
+        nowMs: SIGNAL_NOW_MS,
+      }),
+    );
+  const serialized = (signal, severity, detail) =>
+    `[{"signal":"${signal}","severity":"${severity}","subject":"node","label":"Node.js","pinned":"22","detail":"${detail}"}]`;
+
+  assert.equal(
+    evaluate([]),
+    serialized(
+      "runtime-cycle-missing",
+      "warning",
+      "Node.js cycle 22 was not found in endoflife.date/nodejs; verify pinnedCycle label.",
+    ),
+  );
+  assert.equal(
+    evaluate([{ cycle: "22", eol: true }]),
+    serialized("runtime-eol", "error", "Node.js 22 has already reached end-of-life."),
+  );
+  assert.equal(
+    evaluate([{ cycle: "22", eol: "2026-10-01" }]),
+    serialized("runtime-eol", "error", "Node.js 22 reached EOL on 2026-10-01."),
+  );
+  assert.equal(
+    evaluate([{ cycle: "22", eol: "2027-04-30" }]),
+    serialized(
+      "runtime-eol-soon",
+      "warning",
+      "Node.js 22 reaches EOL on 2027-04-30 (4.2 months remaining; threshold 6m).",
+    ),
+  );
+  assert.equal(
+    evaluate([
+      { cycle: "24", lts: true, eol: false },
+      { cycle: "22", eol: false },
+    ]),
+    serialized("runtime-new-lts", "info", "Newer Node.js LTS cycle 24 is available (pinned: 22)."),
+  );
+  assert.equal(evaluate([{ cycle: "22", eol: false }]), "[]");
+  assert.equal(evaluate([{ cycle: "22" }]), "[]");
+});
+
+test("evaluateToolHealth serializes every tool signal with its subject, label, and pinned version", () => {
+  const findings = evaluateToolHealth({
+    tool: {
+      id: "old-tool",
+      label: "OldTool",
+      repo: "example/old-tool",
+      pinnedVersion: "1.4.0",
+      scorecardCheck: true,
+    },
+    repoInfo: { archived: true, pushed_at: "2024-01-01T00:00:00Z" },
+    latestRelease: { tag_name: "v2.0.0" },
+    scorecard: { score: 5.2 },
+    thresholds: SIGNAL_THRESHOLDS,
+    nowMs: SIGNAL_NOW_MS,
+    errors: [],
+  });
+  const serialized = (signal, severity, detail) =>
+    `{"signal":"${signal}","severity":"${severity}","subject":"old-tool","label":"OldTool","pinned":"1.4.0","detail":"${detail}"}`;
+
+  assert.deepEqual(
+    findings.map((finding) => JSON.stringify(finding)),
+    [
+      serialized(
+        "tool-archived",
+        "error",
+        "OldTool (example/old-tool) is archived on GitHub; plan replacement.",
+      ),
+      serialized(
+        "tool-stale",
+        "warning",
+        "OldTool (example/old-tool) has not received pushes for 35.7 months (last push 2024-01-01; threshold 18m).",
+      ),
+      serialized(
+        "tool-major-jump",
+        "warning",
+        "OldTool released major version v2.0.0 (pinned: 1.4.0).",
+      ),
+      serialized(
+        "tool-low-scorecard",
+        "warning",
+        "OldTool (example/old-tool) OpenSSF Scorecard is 5.2/10 (threshold >= 6.5).",
+      ),
+    ],
+  );
+});
+
+test("validateRegistry rejects empty lists and invalid or duplicate runtime and tool entries", () => {
+  const runtime = { id: "node", product: "nodejs", pinnedCycle: "24", checkNewLts: true };
+  const tool = {
+    id: "biome",
+    repo: "biomejs/biome",
+    pinnedVersion: "2.6.11",
+    tier: "third-party",
+    scorecardCheck: true,
+  };
+  const messageFor = (overrides) => {
+    try {
+      validateRegistry(
+        {
+          schemaVersion: 1,
+          thresholds: SIGNAL_THRESHOLDS,
+          runtimes: [runtime],
+          tools: [tool],
+          ...overrides,
+        },
+        "registry",
+      );
+    } catch (error) {
+      return error.message;
+    }
+    return null;
+  };
+
+  assert.equal(messageFor({}), null);
+  assert.equal(messageFor({ runtimes: [] }), "registry: runtimes must be a non-empty array");
+  assert.equal(messageFor({ tools: {} }), "registry: tools must be a non-empty array");
+  assert.equal(messageFor({ runtimes: [null] }), "registry: invalid runtime entry undefined");
+  assert.equal(messageFor({ tools: [null] }), "registry: invalid tool entry undefined");
+  assert.equal(
+    messageFor({ runtimes: [runtime, runtime] }),
+    'registry: invalid runtime entry "node"',
+  );
+  assert.equal(messageFor({ tools: [tool, tool] }), 'registry: invalid tool entry "biome"');
+  for (const broken of [{ id: 7 }, { product: 7 }, { pinnedCycle: "x" }, { checkNewLts: "yes" }]) {
+    const entry = { ...runtime, ...broken };
+    assert.equal(
+      messageFor({ runtimes: [entry] }),
+      `registry: invalid runtime entry ${JSON.stringify(entry.id)}`,
+    );
+  }
+  for (const broken of [
+    { id: 7 },
+    { repo: "x" },
+    { pinnedVersion: "x" },
+    { tier: "x" },
+    { scorecardCheck: 1 },
+  ]) {
+    const entry = { ...tool, ...broken };
+    assert.equal(
+      messageFor({ tools: [entry] }),
+      `registry: invalid tool entry ${JSON.stringify(entry.id)}`,
+    );
+  }
 });
