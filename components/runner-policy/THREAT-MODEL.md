@@ -94,10 +94,12 @@ not duplicate those changing inventories.
   contract already admits. ci-workflows review and branch protection are the
   control for that content, accepted by the owner's decision to float
   first-party reusable workflows.
-- First-party composite actions a caller names directly float on `@main` too
-  (owner decision), with the same residual
-  risk: a ci-workflows action change reaches every caller with no standards
-  review. An action contract covers names only, not what the action does.
+- First-party composite actions a caller names directly are written `@main`, but
+  the caller's `actions.lock` pins their commit. A ci-workflows action change
+  reaches a caller when a standards sync advances that lock, with no standards
+  review of the action (owner decision). Until then the caller runs the old
+  action, a security fix included. An action contract covers names only, not
+  what the action does.
 - An approved SHA is judged against its path's current contract, not the one it
   was first reviewed under.
 - A caller that drops an input which narrows a reusable workflow gets the

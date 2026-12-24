@@ -71,7 +71,9 @@ function makeGit(t, cwd) {
   return { git, commit, env };
 }
 
-function runSelection(t, eventName, responses, laterChange) {
+const DAILY_SCHEDULE = "17 6 * * 0,2-6";
+
+function runSelection(t, eventName, responses, { laterChange, schedule = "" } = {}) {
   const temp = makeTempDirectory(t);
   const { git, commit, env } = makeGit(t, temp);
   mkdirSync(path.join(temp, "distribution"));
@@ -122,6 +124,7 @@ targets:
     env: {
       ...env,
       EVENT_NAME: eventName,
+      SCHEDULE: schedule,
       BEFORE_SHA: eventName === "push" ? beforeSha : "",
       AFTER_SHA: afterSha,
       GH_RESPONSES: temp,
@@ -132,8 +135,9 @@ targets:
   return { ...result, output: readFileSync(outputFile, "utf8") };
 }
 
-const runNightly = (t, responses) => runSelection(t, "schedule", responses);
-const runPush = (t, responses, laterChange) => runSelection(t, "push", responses, laterChange);
+const runNightly = (t, responses, schedule = DAILY_SCHEDULE) =>
+  runSelection(t, "schedule", responses, { schedule });
+const runPush = (t, responses, laterChange) => runSelection(t, "push", responses, { laterChange });
 
 const ALPHA_PULLS =
   "repos/melodic-software/alpha/pulls?state=open&head=melodic-software:chore/standards-sync";
@@ -429,6 +433,16 @@ test("the nightly run leaves an up-to-date public target alone", (t) => {
   assert.equal(stillRunning.output, "run=true\ntargets=melodic-software/vault\n");
 });
 
+test("the Monday run syncs an up-to-date public target too, so that its lock advances", (t) => {
+  const monday = runNightly(
+    t,
+    { [ALPHA_PULLS]: [], [alphaTree("HEAD")]: CURRENT_TREE },
+    "17 6 * * 1",
+  );
+  assert.equal(monday.status, 0, monday.stderr);
+  assert.equal(monday.output, "run=true\ntargets=melodic-software/alpha,melodic-software/vault\n");
+});
+
 test("the nightly run syncs a public target again after a deferred sync", (t) => {
   const both = "run=true\ntargets=melodic-software/alpha,melodic-software/vault\n";
   const mergedOutdated = {
@@ -585,7 +599,9 @@ test("the sync workflow runs once a night and hands every event but a manual sta
   const { steps } = jobs["select-targets"];
   const select = steps.find(({ id }) => id === "select");
 
-  assert.deepEqual(on.schedule, [{ cron: "17 6 * * *" }]);
+  assert.deepEqual(on.schedule, [{ cron: "17 6 * * 1" }, { cron: DAILY_SCHEDULE }]);
+  assert.match(select.env.SCHEDULE, /github\.event\.schedule/u);
+  assert.equal(on.workflow_dispatch.inputs["advance-own"].default, false);
   assert.match(select.env.GH_TOKEN, /github\.token/u);
   assert.deepEqual(
     steps.map((step) => step.if),
