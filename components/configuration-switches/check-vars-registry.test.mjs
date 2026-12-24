@@ -8,6 +8,7 @@ import test from "node:test";
 import {
   extractVarReferences,
   scanVarsRegistry,
+  validateOrgVarsManifest,
   validateRepoVarsManifest,
 } from "./check-vars-registry.mjs";
 
@@ -140,4 +141,34 @@ test("scanVarsRegistry skips tracked workflow files deleted in the working tree"
   const result = await scanVarsRegistry({ root, useGit: true });
   assert.equal(result.filesScanned, 1);
   assert.deepEqual(result.findings, []);
+});
+
+test("extractVarReferences reports every reference on one line", () => {
+  const refs = extractVarReferences("if: vars.FIRST || vars.SECOND\nrun: vars.THIRD", "a.yml");
+  assert.deepEqual(refs, [
+    { name: "FIRST", file: "a.yml", line: 1 },
+    { name: "SECOND", file: "a.yml", line: 1 },
+    { name: "THIRD", file: "a.yml", line: 2 },
+  ]);
+});
+
+test("validateOrgVarsManifest returns the names and rejects malformed manifests", () => {
+  const validate = (manifest) => () => validateOrgVarsManifest(manifest, "org.json");
+  assert.deepEqual(
+    validateOrgVarsManifest({ schemaVersion: 1, variables: [{ name: "FOO" }, { name: "BAR" }] }),
+    { schemaVersion: 1, variables: ["FOO", "BAR"] },
+  );
+  assert.throws(validate([]), { message: "org.json must be a JSON object" });
+  assert.throws(validate({ schemaVersion: 2, variables: [] }), {
+    message: "org.json: unsupported schemaVersion 2",
+  });
+  assert.throws(validate({ schemaVersion: 1, vars: [] }), {
+    message: "org.json: variables must be an array",
+  });
+  assert.throws(validate({ schemaVersion: 1, variables: ["FOO"] }), {
+    message: "org.json: invalid variable name undefined",
+  });
+  assert.throws(validate({ schemaVersion: 1, variables: [{ name: "FOO" }, { name: "FOO" }] }), {
+    message: "org.json: duplicate variable name FOO",
+  });
 });

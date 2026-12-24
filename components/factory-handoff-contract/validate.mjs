@@ -94,32 +94,28 @@ function findMarkerIndices(lines) {
   return indices;
 }
 
+function extractionFailure(code, message, rawJson = null) {
+  return { ok: false, rawJson, envelope: null, errors: [makeError(code, "envelope", message)] };
+}
+
 function readFollowingJsonFence(lines, markerIndex) {
   let cursor = markerIndex + 1;
   while (cursor < lines.length && lines[cursor].trim() === "") {
     cursor += 1;
   }
   if (cursor >= lines.length) {
-    return {
-      ok: false,
-      error: makeError(
-        "missing-json-fence",
-        "envelope",
-        `${HANDOFF_MARKER} must be followed by a fenced json block.`,
-      ),
-    };
+    return extractionFailure(
+      "missing-json-fence",
+      `${HANDOFF_MARKER} must be followed by a fenced json block.`,
+    );
   }
   const fence = matchFenceOpen(lines[cursor]);
   const lang = fence?.info.split(/\s+/u)[0]?.toLowerCase() ?? "";
   if (fence === null || lang !== "json") {
-    return {
-      ok: false,
-      error: makeError(
-        "missing-json-fence",
-        "envelope",
-        `${HANDOFF_MARKER} must be immediately followed by a \`\`\`json code fence.`,
-      ),
-    };
+    return extractionFailure(
+      "missing-json-fence",
+      `${HANDOFF_MARKER} must be immediately followed by a \`\`\`json code fence.`,
+    );
   }
 
   const bodyLines = [];
@@ -129,80 +125,43 @@ function readFollowingJsonFence(lines, markerIndex) {
     }
     bodyLines.push(lines[index]);
   }
-  return {
-    ok: false,
-    error: makeError(
-      "unclosed-json-fence",
-      "envelope",
-      `Unclosed json code fence after ${HANDOFF_MARKER}.`,
-    ),
-  };
+  return extractionFailure(
+    "unclosed-json-fence",
+    `Unclosed json code fence after ${HANDOFF_MARKER}.`,
+  );
 }
 
 export function extractHandoffEnvelope(markdown) {
   if (typeof markdown !== "string") {
-    return {
-      ok: false,
-      rawJson: null,
-      envelope: null,
-      errors: [makeError("invalid-markdown", "envelope", "Markdown input must be a string.")],
-    };
+    return extractionFailure("invalid-markdown", "Markdown input must be a string.");
   }
 
   const lines = markdown.split(/\r?\n/u);
   const markerIndices = findMarkerIndices(lines);
 
   if (markerIndices.length === 0) {
-    return {
-      ok: false,
-      rawJson: null,
-      envelope: null,
-      errors: [
-        makeError(
-          "missing-marker",
-          "envelope",
-          `Missing ${HANDOFF_MARKER} marker on its own line.`,
-        ),
-      ],
-    };
+    return extractionFailure("missing-marker", `Missing ${HANDOFF_MARKER} marker on its own line.`);
   }
 
   if (markerIndices.length > 1) {
-    return {
-      ok: false,
-      rawJson: null,
-      envelope: null,
-      errors: [
-        makeError(
-          "duplicate-marker",
-          "envelope",
-          `Found ${String(markerIndices.length)} ${HANDOFF_MARKER} markers; expected exactly one.`,
-        ),
-      ],
-    };
+    return extractionFailure(
+      "duplicate-marker",
+      `Found ${String(markerIndices.length)} ${HANDOFF_MARKER} markers; expected exactly one.`,
+    );
   }
 
   const fenced = readFollowingJsonFence(lines, markerIndices[0]);
-  if (!fenced.ok) {
-    return { ok: false, rawJson: null, envelope: null, errors: [fenced.error] };
-  }
+  if (!fenced.ok) return fenced;
 
   try {
     const envelope = JSON.parse(fenced.rawJson);
     return { ok: true, rawJson: fenced.rawJson, envelope, errors: [] };
   } catch (error) {
-    return {
-      ok: false,
-      rawJson: fenced.rawJson,
-      envelope: null,
-      errors: [
-        makeError(
-          "invalid-json",
-          "envelope",
-          `Invalid JSON inside handoff block: ${error.message}`,
-        ),
-      ],
-    };
+    return extractionFailure(
+      "invalid-json",
+      `Invalid JSON inside handoff block: ${error.message}`,
+      fenced.rawJson,
+    );
   }
 }
 
@@ -430,8 +389,7 @@ function readInputText(options) {
 }
 
 function evaluateInput(text, options) {
-  const validationOptions =
-    options.expectedHeadSha === undefined ? {} : { expectedHeadSha: options.expectedHeadSha };
+  const validationOptions = { expectedHeadSha: options.expectedHeadSha };
 
   if (options.rawJson) {
     try {

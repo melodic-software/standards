@@ -1,39 +1,29 @@
 #!/usr/bin/env node
 
-import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { lstat, readdir, readFile } from "node:fs/promises";
+import { lstat, readFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
+import { listTrackedFiles } from "../literal-ban-policy/check-literal-bans.mjs";
+import { isWorkflowOrAction, normalizePath } from "../literal-ban-policy/lib/repository-paths.mjs";
 import {
   DEFAULT_RUNNER_ROLES_PATH,
   loadRunnerRolesManifest,
 } from "../runner-roles/runner-roles.mjs";
 import { DEFAULT_SWITCHES_PATH, loadSwitchesManifest } from "./switches.mjs";
 
-const GIT_MAX_BUFFER = 64 * 1024 * 1024;
 const MODULE_DIR = import.meta.dirname;
 export const DEFAULT_ORG_VARS_PATH = path.join(MODULE_DIR, "org-vars.json");
 const DEFAULT_REPO_VARS_REL = ".github/repo-vars.json";
-const WORKFLOW_FILE_RE = /^\.github\/workflows\/[^/]+\.ya?ml$/u;
-const ACTION_FILE_RE = /^\.github\/actions\/.+\/action\.ya?ml$/u;
 const VAR_NAME_RE = /^[A-Z][A-Z0-9_]*$/u;
 const VAR_REF_RE = /\bvars\.([A-Z][A-Z0-9_]*)\b/gu;
 const COMMENT_LINE_RE = /^\s*#/u;
 const ALLOW_MARKER_RE = /vars-registry:[ \t]*allow[ \t]+([A-Z][A-Z0-9_]*)[ \t]+(\S[^\n]*)/u;
 
-function isWorkflowOrAction(relPath) {
-  return WORKFLOW_FILE_RE.test(relPath) || ACTION_FILE_RE.test(relPath);
-}
-
-function normalizePath(filePath) {
-  return filePath.replaceAll("\\", "/").replace(/^\.\//u, "");
-}
-
-export function validateRepoVarsManifest(manifest, location = DEFAULT_REPO_VARS_REL) {
+function readVariableNames({ manifest, location, listKey, readName }) {
   if (manifest === null || typeof manifest !== "object" || Array.isArray(manifest)) {
     throw new Error(`${location} must be a JSON object`);
   }
@@ -42,12 +32,12 @@ export function validateRepoVarsManifest(manifest, location = DEFAULT_REPO_VARS_
       `${location}: unsupported schemaVersion ${JSON.stringify(manifest.schemaVersion)}`,
     );
   }
-  if (!Array.isArray(manifest.vars)) {
-    throw new Error(`${location}: vars must be an array`);
+  if (!Array.isArray(manifest[listKey])) {
+    throw new Error(`${location}: ${listKey} must be an array`);
   }
   const names = new Set();
-  for (const entry of manifest.vars) {
-    const name = typeof entry === "string" ? entry : entry?.name;
+  for (const entry of manifest[listKey]) {
+    const name = readName(entry);
     if (typeof name !== "string" || !VAR_NAME_RE.test(name)) {
       throw new Error(`${location}: invalid variable name ${JSON.stringify(name)}`);
     }
@@ -56,7 +46,13 @@ export function validateRepoVarsManifest(manifest, location = DEFAULT_REPO_VARS_
     }
     names.add(name);
   }
-  return { schemaVersion: 1, vars: [...names] };
+  return [...names];
+}
+
+export function validateRepoVarsManifest(manifest, location = DEFAULT_REPO_VARS_REL) {
+  const readName = (entry) => (typeof entry === "string" ? entry : entry?.name);
+  const vars = readVariableNames({ manifest, location, listKey: "vars", readName });
+  return { schemaVersion: 1, vars };
 }
 
 async function loadOptionalRepoVars(root, explicitPath) {
@@ -65,47 +61,11 @@ async function loadOptionalRepoVars(root, explicitPath) {
     if (explicitPath !== null) {
       throw new Error(`repo-vars file not found: ${target}`);
     }
-    return { present: false, path: null, vars: [] };
+    return { path: null, vars: [] };
   }
   const parsed = JSON.parse(await readFile(target, "utf8"));
   const validated = validateRepoVarsManifest(parsed, target);
-  return { present: true, path: target, vars: validated.vars };
-}
-
-async function listTrackedFiles(root, { useGit = true } = {}) {
-  if (useGit) {
-    try {
-      const stdout = execFileSync("git", ["-C", root, "ls-files", "-z"], {
-        encoding: "utf8",
-        maxBuffer: GIT_MAX_BUFFER,
-      });
-      return stdout
-        .split("\0")
-        .filter((entry) => entry.length > 0)
-        .sort((a, b) => a.localeCompare(b));
-    } catch {
-      return walkFiles(root);
-    }
-  }
-  return walkFiles(root);
-}
-
-async function walkFiles(root) {
-  const results = [];
-  async function walk(dir) {
-    const entries = await readdir(dir, { withFileTypes: true });
-    for (const entry of entries) {
-      if (entry.name === ".git" || entry.name === "node_modules") continue;
-      const full = path.join(dir, entry.name);
-      if (entry.isDirectory()) {
-        await walk(full);
-      } else if (entry.isFile()) {
-        results.push(path.relative(root, full).split(path.sep).join("/"));
-      }
-    }
-  }
-  await walk(root);
-  return results.sort((a, b) => a.localeCompare(b));
+  return { path: target, vars: validated.vars };
 }
 
 function isAllowedInline(lines, index, varName) {
@@ -120,45 +80,21 @@ export function extractVarReferences(text, relPath) {
   const refs = [];
   const lines = text.split(/\r?\n/u);
   for (let index = 0; index < lines.length; index += 1) {
-    const line = lines[index] ?? "";
+    const line = lines[index];
     if (COMMENT_LINE_RE.test(line)) continue;
-    VAR_REF_RE.lastIndex = 0;
-    let match = VAR_REF_RE.exec(line);
-    while (match !== null) {
-      const name = match[1];
+    for (const [, name] of line.matchAll(VAR_REF_RE)) {
       if (!isAllowedInline(lines, index, name)) {
         refs.push({ name, file: relPath, line: index + 1 });
       }
-      match = VAR_REF_RE.exec(line);
     }
   }
   return refs;
 }
 
 export function validateOrgVarsManifest(manifest, location = DEFAULT_ORG_VARS_PATH) {
-  if (manifest === null || typeof manifest !== "object" || Array.isArray(manifest)) {
-    throw new Error(`${location} must be a JSON object`);
-  }
-  if (manifest.schemaVersion !== 1) {
-    throw new Error(
-      `${location}: unsupported schemaVersion ${JSON.stringify(manifest.schemaVersion)}`,
-    );
-  }
-  if (!Array.isArray(manifest.variables)) {
-    throw new Error(`${location}: variables must be an array`);
-  }
-  const names = new Set();
-  for (const entry of manifest.variables) {
-    const name = entry?.name;
-    if (typeof name !== "string" || !VAR_NAME_RE.test(name)) {
-      throw new Error(`${location}: invalid variable name ${JSON.stringify(name)}`);
-    }
-    if (names.has(name)) {
-      throw new Error(`${location}: duplicate variable name ${name}`);
-    }
-    names.add(name);
-  }
-  return { schemaVersion: 1, variables: [...names] };
+  const readName = (entry) => entry?.name;
+  const variables = readVariableNames({ manifest, location, listKey: "variables", readName });
+  return { schemaVersion: 1, variables };
 }
 
 async function loadOptionalOrgVars(orgVarsPath) {
