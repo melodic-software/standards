@@ -8,6 +8,9 @@ export const GENERATED_HEADER = {
 const MOVE_A_PART =
   "move one cohesive part (a responsibility, test group, document section or data group) into its own new file named for what it holds";
 
+const UNTRACKED_FIX =
+  " If you do not mean to commit this untracked file, delete it or add it to .gitignore.";
+
 export const GUIDANCE = [
   "How to split. Code: one responsibility, with its tests, into a module the original imports. Tests: one behavior's group into its own test file. Documents: one section into its own page, linked from the original. Data and configuration: one key or area into its own file, read through an include, import or folder.",
   "Not a fix: joining or shortening lines, deleting blank lines or tests, parts named by number (name-2), moving the file to an excluded path, adding a generated-file header, raising a limit, or adding an exclusion, override or ratchet entry.",
@@ -21,9 +24,10 @@ function describeGrowth(lines, baseLines) {
   return baseLines === null ? `new file with ${lines} lines` : `${lines} lines`;
 }
 
-function exceeded({ file, lines, baseLines, cap }) {
+function exceeded({ file, lines, baseLines, cap, isUntracked }) {
   const wasOver = typeof baseLines === "number" && baseLines > cap.limit;
   const target = wasOver ? `; ${baseLines} lines or fewer passes` : "";
+  const isNewUntracked = isUntracked && baseLines === null;
   return {
     rule: wasOver ? "max-file-lines-grew" : "max-file-lines-exceeded",
     file,
@@ -31,7 +35,7 @@ function exceeded({ file, lines, baseLines, cap }) {
     actual: lines,
     limit: cap.limit,
     source: cap.source,
-    message: `${describeGrowth(lines, baseLines)}, cap ${cap.limit} (${cap.source}). Fix: ${MOVE_A_PART}${target}.`,
+    message: `${describeGrowth(lines, baseLines)}, cap ${cap.limit} (${cap.source}). Fix: ${MOVE_A_PART}${target}.${isNewUntracked ? UNTRACKED_FIX : ""}`,
   };
 }
 
@@ -78,7 +82,7 @@ function judgeBinary({ file, baseFile, baseRules, readBaseContent }) {
 }
 
 export function judgeFile(change) {
-  const { file, content, rules, baseRules, readBaseContent, configRel } = change;
+  const { file, content, rules, baseRules, readBaseContent, configRel, isUntracked } = change;
   if (content === BINARY) {
     return judgeBinary(change);
   }
@@ -97,5 +101,5 @@ export function judgeFile(change) {
   }
   const baseLines = isBaseText ? countLines(baseContent) : baseContent;
   const staysOver = isBaseText && baseLines > cap.limit && lines <= baseLines;
-  return staysOver ? null : exceeded({ file, lines, baseLines, cap });
+  return staysOver ? null : exceeded({ file, lines, baseLines, cap, isUntracked });
 }

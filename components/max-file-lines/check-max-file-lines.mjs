@@ -10,6 +10,7 @@ import { BINARY, decodeText, UNLIMITED } from "./file-content.mjs";
 import {
   listChanges,
   listTrackedFiles,
+  listWorktreeChanges,
   readBlobs,
   readFileAt,
   readRepositoryName,
@@ -356,7 +357,7 @@ function readBlobContent(root, blob) {
 
 function judgeCandidates({ candidates, rules, baseRules, configRel }) {
   const result = { filesChecked: 0, filesExcluded: 0, findings: [] };
-  for (const { file, baseFile = file, readContent, readBaseContent } of candidates) {
+  for (const { file, baseFile = file, isUntracked, readContent, readBaseContent } of candidates) {
     const content = isExempt({ file, baseFile }, rules, baseRules) ? null : readContent();
     if (content === null) {
       result.filesExcluded += 1;
@@ -364,7 +365,7 @@ function judgeCandidates({ candidates, rules, baseRules, configRel }) {
     }
     const isCounted = content !== BINARY && rules.capOf(file, content).limit !== UNLIMITED;
     result[isCounted ? "filesChecked" : "filesExcluded"] += 1;
-    const change = { file, baseFile, content, readBaseContent };
+    const change = { file, baseFile, isUntracked, content, readBaseContent };
     const finding = judgeFile({ ...change, rules, baseRules, configRel });
     if (finding !== null) {
       result.findings.push(finding);
@@ -423,10 +424,11 @@ function scanAgainstBase(context, baseRef) {
   const base = loadBase(context, ref);
   const { baseRules } = base;
   const { rules, exclusionFindings } = rejectAddedExclusions(context, [base]);
-  const changes = listChanges(root, ref);
-  const candidates = changes.map(({ file, baseFile, baseBlob }) => ({
+  const changes = listWorktreeChanges(root, ref);
+  const candidates = changes.map(({ file, baseFile, baseBlob, isUntracked }) => ({
     file,
     baseFile,
+    isUntracked,
     readContent: () => readWorktreeContent(root, file),
     readBaseContent: () => readBlobContent(root, baseBlob),
   }));
