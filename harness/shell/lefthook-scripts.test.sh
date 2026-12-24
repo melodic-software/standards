@@ -54,10 +54,17 @@ calls_for_two="$(wc -l <"$work/git.log" | tr -d ' ')"
 run_script standards-exec-bit.sh notes.txt late.txt run.sh fixed.sh 'odd [a] "name".sh' binary
 assert_eq 'exec-bit starts as many git processes for six files as for two' \
   "$calls_for_two" "$(wc -l <"$work/git.log" | tr -d ' ')"
-printf '#!/bin/sh\nexit 128\n' >"$work/bin/git"
-run_script standards-exec-bit.sh fixed.sh
-assert_exit 'exec-bit fails when git cannot read the staged files' 1 "$rc"
-assert_contains 'exec-bit says that no mode was checked' "$out" 'no file mode was checked'
+for command in grep ls-files; do
+  cat >"$work/bin/git" <<SH
+#!/bin/sh
+case " \$* " in *' $command '*) exit 128 ;; esac
+exec "$real_git" "\$@"
+SH
+  run_script standards-exec-bit.sh fixed.sh
+  assert_exit "exec-bit fails when git $command fails" 1 "$rc"
+  assert_contains "exec-bit says that no mode was checked when git $command fails" \
+    "$out" 'no file mode was checked'
+done
 rm "$work/bin/git"
 
 mkdir many

@@ -8,6 +8,10 @@ esac
 nl='
 '
 tab='	'
+git_failed() {
+  echo 'standards-exec-bit: git could not read the staged files, so no file mode was checked. Fix the git error above, then commit again. Not a fix: skipping this hook.' >&2
+  exit 1
+}
 shebangs=$nl$({
   git --literal-pathspecs grep --cached -z -n -a -G --no-color --no-column -e '^#!' -- "$@"
   echo "exit $?"
@@ -15,10 +19,7 @@ shebangs=$nl$({
 case "$shebangs" in
   *"${nl}exit 0") ;;
   *"${nl}exit 1") exit 0 ;;
-  *)
-    echo 'standards-exec-bit: git could not search the staged files, so no file mode was checked. Fix the git error above, then commit again. Not a fix: skipping this hook.' >&2
-    exit 1
-    ;;
+  *) git_failed ;;
 esac
 set --
 while IFS= read -r match; do
@@ -30,7 +31,14 @@ done <<EOF
 $shebangs
 EOF
 [ "$#" -gt 0 ] || exit 0
-entries=$(git --literal-pathspecs ls-files --stage -z -- "$@" | tr '\0' '\n')
+entries=$({
+  git --literal-pathspecs ls-files --stage -z -- "$@"
+  echo "exit $?"
+} | tr '\0' '\n')
+case "$entries" in
+  *"${nl}exit 0") ;;
+  *) git_failed ;;
+esac
 failed=0
 while IFS= read -r entry; do
   f=${entry#*"$tab"}
