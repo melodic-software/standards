@@ -69,10 +69,10 @@ Read the time through a
 that the caller passes in, so a test can set the clock. Where nothing passes one, use
 `TimeProvider.System`, so no clock ban needs an opt-out.
 
-To opt out for a narrow justified site (such as a composition-root test or
-standalone CLI without DI), prefer a targeted `#pragma warning disable RS0030`
-with a documented reason; set `<EnableStandardsAnalyzers>false</EnableStandardsAnalyzers>`
-only for projects that explicitly own their analyzer pipeline.
+To opt out of another ban for a narrow justified site, prefer a targeted
+`#pragma warning disable RS0030` with a documented reason; set
+`<EnableStandardsAnalyzers>false</EnableStandardsAnalyzers>` only for projects that
+explicitly own their analyzer pipeline.
 
 ## Vertical-slice architecture tests and test naming
 
