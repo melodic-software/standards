@@ -1,0 +1,251 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import process from "node:process";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+import {
+  commitFiles,
+  GIT_ENV,
+  git,
+  useRepository,
+  writeFiles,
+} from "../policy-ratchets/test-repository.mjs";
+
+const COMMAND = fileURLToPath(import.meta.resolve("./lib/biome-lint-staged.mjs"));
+const STANDARDS = path.resolve(import.meta.dirname, "../..");
+const FILE = "src/app.js";
+const log = (value) => `console.log(${value});\n`;
+const settings = (mode) => ({
+  "automation.json": JSON.stringify({
+    checks: { staticAnalysis: { mode: "enforcing", tools: { biome: { mode } } } },
+  }),
+});
+
+function useConsumer(t, files) {
+  const { rootDir } = useRepository(t);
+  const remote = path.join(rootDir, ".git/info/lefthook-remotes/standards-main");
+  fs.mkdirSync(path.dirname(remote), { recursive: true });
+  fs.symlinkSync(STANDARDS, remote);
+  commitFiles(rootDir, { ...settings("auto"), ...files });
+  return rootDir;
+}
+
+function commitHook(rootDir, files, { env = {}, targets = Object.keys(files) } = {}) {
+  writeFiles(rootDir, files);
+  git(rootDir, "add", "-A");
+  const hook =
+    ".git/info/lefthook-remotes/standards-main/.lefthook/pre-commit/standards-lint-js.sh";
+  return spawnSync("sh", [path.join(rootDir, hook), ...targets], {
+    cwd: rootDir,
+    encoding: "utf8",
+    env: { ...GIT_ENV, ...env },
+  });
+}
+
+const LEFT_OUT =
+  /^standards-lint-js: left out (\d+) error\(s\) that these files already had before this commit\./mu;
+
+function assertPasses({ status, stderr }, leftOut) {
+  assert.equal(status, 0, stderr);
+  assert.equal(LEFT_OUT.exec(stderr)?.[1], leftOut);
+}
+
+test("an old error passes, and the hook says that it was left out", (t) => {
+  const rootDir = useConsumer(t, { [FILE]: log(1) });
+  assertPasses(commitHook(rootDir, { [FILE]: `export const a = 1;\n${log(1)}` }), "1");
+});
+
+test("a file without errors passes without a message", (t) => {
+  const run = commitHook(useConsumer(t, {}), { [FILE]: "export const a = 1;\n" });
+  assert.deepEqual([run.status, run.stderr], [0, ""]);
+});
+
+test("a new error beside an old one is refused with its place, rule and remedy", (t) => {
+  const rootDir = useConsumer(t, { [FILE]: log(1) });
+  const { status, stderr } = commitHook(rootDir, { [FILE]: `${log(1)}debugger;\n` });
+  assert.equal(status, 1);
+  assert.match(
+    stderr,
+    /^src\/app\.js:2: \[lint\/suspicious\/noDebugger\] This is an unexpected use of the debugger/mu,
+  );
+  assert.match(stderr, /^src\/app\.js: \[lint\/suspicious\/noDebugger\] 0 before, 1 now\.$/mu);
+  assert.match(stderr, /^standards-lint-js: Fix .* Not a fix: /mu);
+  assert.doesNotMatch(stderr, /noConsole/u);
+  assert.equal(LEFT_OUT.exec(stderr)?.[1], "1");
+  assertPasses(commitHook(rootDir, { [FILE]: `${log(1)}export const a = 1;\n` }), "1");
+});
+
+test("only the new one of two errors of the same rule is listed", (t) => {
+  const rootDir = useConsumer(t, { [FILE]: log(1) });
+  const { status, stderr } = commitHook(rootDir, { [FILE]: log(2) + log(1) });
+  assert.equal(status, 1);
+  assert.match(stderr, /^src\/app\.js:1: \[lint\/suspicious\/noConsole\] /mu);
+  assert.doesNotMatch(stderr, /^src\/app\.js:2: /mu);
+  assert.match(stderr, / 1 before, 2 now\.$/mu);
+});
+
+test("a second copy of an old error is refused", (t) => {
+  const rootDir = useConsumer(t, { [FILE]: log(1) });
+  const { status, stderr } = commitHook(rootDir, { [FILE]: log(1) + log(1) });
+  assert.equal(status, 1);
+  assert.match(stderr, / 1 before, 2 now\.$/mu);
+});
+
+test("a renamed file with an old error passes, and one more error in it is refused", (t) => {
+  const old = `export const one = 1;\nexport const two = 2;\nexport const three = 3;\n${log(1)}`;
+  const rootDir = useConsumer(t, { [FILE]: old });
+  git(rootDir, "mv", FILE, "src/main.js");
+  assertPasses(commitHook(rootDir, { "src/main.js": old }), "1");
+  assert.equal(commitHook(rootDir, { "src/main.js": old + log(2) }).status, 1);
+});
+
+test("a new file with an error is refused", (t) => {
+  const { status, stderr } = commitHook(useConsumer(t, {}), { [FILE]: log(1) });
+  assert.equal(status, 1);
+  assert.match(stderr, / 0 before, 1 now\.$/mu);
+});
+
+const tooManyParameters = (name) =>
+  `export const ${name} = (a, b, c, d, e, f) => a + b + c + d + e + f;\n`;
+
+test("the complexity limits compare in the same way, unless they are switched off", (t) => {
+  const rootDir = useConsumer(t, { [FILE]: tooManyParameters("one") });
+  assertPasses(
+    commitHook(rootDir, { [FILE]: `${tooManyParameters("one")}export const a = 1;\n` }),
+    "1",
+  );
+  const more = { [FILE]: tooManyParameters("one") + tooManyParameters("two") };
+  const { status, stderr } = commitHook(rootDir, more);
+  assert.equal(status, 1);
+  assert.match(stderr, /For useMaxParams, group related arguments into one object\./u);
+  const env = { HOOK_BIOME_COMPLEXITY_DISABLED: "true" };
+  assertPasses(commitHook(rootDir, more, { env }), undefined);
+});
+
+test("an override of the repository applies to the old content too", (t) => {
+  const overrides = [
+    { includes: ["src/**"], linter: { rules: { suspicious: { noAlert: "error" } } } },
+  ];
+  const rootDir = useConsumer(t, {
+    "biome.json": JSON.stringify({ root: true, overrides }),
+    [FILE]: "alert(1);\n",
+  });
+  assertPasses(commitHook(rootDir, { [FILE]: "alert(1);\nexport const a = 1;\n" }), "1");
+});
+
+const FLOATING = "lint/nursery/noFloatingPromises";
+const ASYNC_GO =
+  "export async function go(n: number): Promise<number> {\n  return await Promise.resolve(n);\n}\n";
+const IMPORT_GO = 'import { go } from "./go.ts";\n';
+const callsTo = (first, second) =>
+  `${IMPORT_GO}export function sync(save: (n: number) => Promise<void>): void {\n  ${first}\n  ${second}\n}\n`;
+const useTyped = (t, content) => useConsumer(t, { "src/go.ts": ASYNC_GO, "src/use.ts": content });
+
+test("an edited old error that Biome sees only through another file is left to CI, without a count", (t) => {
+  const rootDir = useTyped(t, `${IMPORT_GO}go(1);\n`);
+  const run = commitHook(rootDir, { "src/use.ts": `${IMPORT_GO}go(2);\n` });
+  assertPasses(run, undefined);
+  assert.match(
+    run.stderr,
+    /^standards-lint-js: did not compare 1 error\(s\) .* CI compares them /mu,
+  );
+  assert.match(run.stderr, /^src\/use\.ts:2: \[lint\/nursery\/noFloatingPromises\] /mu);
+  assert.doesNotMatch(run.stderr, /before, \d+ now/u);
+});
+
+test("an error that Biome sees only through another file is refused in a new file", (t) => {
+  const rootDir = useConsumer(t, { "src/go.ts": ASYNC_GO });
+  const { status, stderr } = commitHook(rootDir, { "src/use.ts": `${IMPORT_GO}go(1);\n` });
+  assert.equal(status, 1);
+  assert.ok(stderr.includes(`src/use.ts: [${FLOATING}] 0 before, 1 now.`), stderr);
+});
+
+test("an old error of another file does not hide a new error of the same rule", (t) => {
+  const rootDir = useTyped(t, callsTo("go(1);", "save.name;"));
+  const { status, stderr } = commitHook(rootDir, { "src/use.ts": callsTo("go(1);", "save(1);") });
+  assert.equal(status, 1);
+  assert.ok(stderr.includes(`src/use.ts: [${FLOATING}] 0 before, 1 now.`), stderr);
+  assert.match(stderr, /^standards-lint-js: did not compare 1 error/mu);
+});
+
+test("an edited old error passes beside an old error of another file", (t) => {
+  const rootDir = useTyped(t, callsTo("go(1);", "save(1);"));
+  const run = commitHook(rootDir, { "src/use.ts": callsTo("go(1);", "save(2);") });
+  assertPasses(run, "1");
+});
+
+test("the settings of a folder apply to the old content too", (t) => {
+  const noConsole = { level: "error", options: { allow: ["log", "error"] } };
+  const rootDir = useConsumer(t, {
+    "pkg/biome.json": JSON.stringify({
+      extends: "//",
+      linter: { rules: { suspicious: { noConsole } } },
+    }),
+    "pkg/app.js": log(1) + log(2),
+  });
+  const { status, stderr } = commitHook(rootDir, {
+    "pkg/app.js": `${log(1)}${log(2)}console.info(3);\n`,
+  });
+  assert.equal(status, 1);
+  assert.match(stderr, / 0 before, 1 now\.$/mu);
+});
+
+test("the dependencies in package.json apply to the old content too", (t) => {
+  const effect = (value) =>
+    `import { useEffect } from "react";\nexport function useLog(name) {\n  useEffect(() => document.write(name + ${value}), []);\n}\n`;
+  const rootDir = useConsumer(t, {
+    "package.json": JSON.stringify({ dependencies: { react: "19.0.0" } }),
+    [FILE]: effect(1),
+  });
+  assertPasses(commitHook(rootDir, { [FILE]: effect(2) }), "1");
+});
+
+test("a merge does not blame this branch for what the other side already had", (t) => {
+  const rootDir = useConsumer(t, { [FILE]: "export const a = 1;\n", "notes.txt": "base\n" });
+  git(rootDir, "checkout", "-q", "-b", "feature");
+  commitFiles(rootDir, { "notes.txt": "feature\n" });
+  git(rootDir, "checkout", "-q", "main");
+  commitFiles(rootDir, { [FILE]: log(1), "notes.txt": "main\n" });
+  git(rootDir, "checkout", "-q", "feature");
+  assert.throws(() => git(rootDir, "merge", "main"));
+  assertPasses(commitHook(rootDir, { "notes.txt": "both\n" }, { targets: [FILE] }), "1");
+  assertPasses(commitHook(rootDir, { [FILE]: `${log(1)}export const b = 1;\n` }), "1");
+  assert.equal(commitHook(rootDir, { [FILE]: log(1) + log(2) }).status, 1);
+});
+
+test("enforcing mode still refuses an old error", (t) => {
+  const rootDir = useConsumer(t, { ...settings("enforcing"), [FILE]: log(1) });
+  const { status, stderr } = commitHook(rootDir, { [FILE]: `${log(1)}export const a = 1;\n` });
+  assert.equal(status, 1);
+  assert.doesNotMatch(stderr, LEFT_OUT);
+});
+
+test("a configuration that Biome rejects does not count as a clean file", (t) => {
+  const rootDir = useConsumer(t, { "biome.json": '{ "root": true, "nope": 1 }' });
+  const { status, stderr } = commitHook(rootDir, { [FILE]: "export const a = 1;\n" });
+  assert.equal(status, 2);
+  assert.match(stderr, /rejects its configuration; its error is above\. Fix: /u);
+});
+
+test("a comparison that cannot start does not count as a clean file", (t) => {
+  const rootDir = useConsumer(t, { [FILE]: log(1) });
+  const { status, stderr } = spawnSync(process.execPath, [COMMAND, FILE], {
+    cwd: rootDir,
+    encoding: "utf8",
+    env: { ...GIT_ENV, BIOME_CONFIG: "missing.json" },
+  });
+  assert.equal(status, 2);
+  assert.match(stderr, /^standards-lint-js: .*missing\.json/u);
+});
+
+test("nothing is left behind in the git directory", (t) => {
+  const rootDir = useConsumer(t, { [FILE]: log(1) });
+  commitHook(rootDir, { [FILE]: log(1) + log(2) });
+  const leftovers = fs
+    .readdirSync(path.join(rootDir, ".git"))
+    .filter((name) => /biome/u.test(name));
+  assert.deepEqual(leftovers, []);
+});

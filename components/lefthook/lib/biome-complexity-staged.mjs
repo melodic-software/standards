@@ -7,15 +7,16 @@ import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
+import { lintFiles, lintSnapshot, resolveBiome } from "./biome-findings.mjs";
 import { readRepoIncludes } from "./biome-includes.mjs";
 
 const JS_TS_RE = /\.(?:[cm]?[jt]s|[jt]sx)$/u;
-const COMPLEXITY_RULES = new Set([
+export const COMPLEXITY_RULES = new Set([
   "lint/complexity/noExcessiveCognitiveComplexity",
   "lint/complexity/useMaxParams",
 ]);
-const REGRESSION_FIX =
-  "biome-complexity: For noExcessiveCognitiveComplexity, extract named functions or return early. For useMaxParams, group related arguments into one object. Not a fix: biome-ignore, raising the limit, excluding the file, turning the check off, or helpers that only hide the branches.\n";
+export const COMPLEXITY_FIX =
+  "For noExcessiveCognitiveComplexity, extract named functions or return early. For useMaxParams, group related arguments into one object. Not a fix: biome-ignore, raising the limit, excluding the file, turning the check off, or helpers that only hide the branches.";
 const FORCE_IGNORES = ["!!.git", "!!.work", "!!.claude/worktrees", "!!**/node_modules"];
 const TEMP_CFG_RE = /^\.lh-biome-cfg-(\d+)-[0-9a-f]+\.json$/u;
 const STALE_CFG_AGE_MS = 5 * 60 * 1000;
@@ -52,32 +53,6 @@ function resolveComplexityConfig(rootDir) {
     "biome-complexity.json",
   );
   return fs.existsSync(cached) ? cached : "";
-}
-
-function extractComplexityDiagnostics(jsonText) {
-  const trimmed = String(jsonText || "").trim();
-  if (!trimmed) {
-    throw new Error("biome produced empty JSON output");
-  }
-  const parsed = JSON.parse(trimmed);
-  if (parsed === null || typeof parsed !== "object" || !Array.isArray(parsed.diagnostics)) {
-    throw new Error("biome JSON output missing diagnostics array");
-  }
-  return parsed.diagnostics
-    .filter((item) => COMPLEXITY_RULES.has(String(item?.category || "")))
-    .map((item) => {
-      const rawPath = item.location?.path;
-      const file = typeof rawPath === "string" ? rawPath : String(rawPath?.file || "");
-      const messageParts = Array.isArray(item.message)
-        ? item.message.map((part) => String(part?.content || "")).join("")
-        : "";
-      return {
-        rule: String(item.category || ""),
-        file,
-        message: String(item.description || messageParts || "").trim(),
-      };
-    })
-    .filter((item) => item.file !== "");
 }
 
 function findRepoBiomeConfig(rootDir) {
@@ -211,46 +186,7 @@ function withFlatTempConfig(rootDir, complexityPath, callback) {
   }
 }
 
-function parseBiomeCommandOutput(res) {
-  const stdout = String(res.stdout || "");
-  if (!stdout.trim()) {
-    if (res.status === 0) return [];
-    throw new Error(
-      `biome exited 1 without JSON diagnostics: ${(res.stderr || "").trim() || "no stderr"}`,
-    );
-  }
-  try {
-    return extractComplexityDiagnostics(stdout);
-  } catch (error) {
-    const detail = (res.stderr || "").trim();
-    const reason = error instanceof Error ? error.message : String(error);
-    throw new Error(`biome emitted invalid JSON (${reason})${detail ? `: ${detail}` : ""}`);
-  }
-}
-
-function runBiomeLint({ rootDir, configPath, targets, biomeCmd = "biome" }) {
-  if (targets.length === 0) return [];
-  const res = spawnSync(
-    biomeCmd,
-    [
-      "lint",
-      "--reporter=json",
-      "--no-errors-on-unmatched",
-      `--config-path=${configPath}`,
-      ...targets,
-    ],
-    {
-      cwd: rootDir,
-      encoding: "utf8",
-      maxBuffer: 16 * 1024 * 1024,
-    },
-  );
-  if (res.error) throw res.error;
-  if (res.status !== 0 && res.status !== 1) {
-    throw new Error(`biome exited ${String(res.status)}: ${(res.stderr || "").trim()}`);
-  }
-  return parseBiomeCommandOutput(res);
-}
+const isComplexityFinding = ({ file, rule }) => file !== "" && COMPLEXITY_RULES.has(rule);
 
 function countByFile(diagnostics, rootDir) {
   const counts = new Map();
@@ -279,44 +215,20 @@ function readRenamedPaths(rootDir) {
 }
 
 function countBaseFindings({ rootDir, files, complexityPath, biomeCmd }) {
-  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "lh-biome-base-"));
-  const written = [];
-  const pathMap = new Map();
   const oldPathByNewPath = readRenamedPaths(rootDir);
-  try {
-    for (const relPath of files) {
-      if (!relPath) continue;
-      const headPath = oldPathByNewPath.get(relPath) ?? relPath;
-      const content = readHeadFile(rootDir, headPath);
-      if (content === null) continue;
-      const dest = path.join(tempRoot, headPath);
-      fs.mkdirSync(path.dirname(dest), { recursive: true });
-      fs.writeFileSync(dest, content, "utf8");
-      written.push(dest);
-      pathMap.set(path.resolve(dest), relPath);
-    }
-    if (written.length === 0) return new Map();
-    const baseCfgPath = path.join(tempRoot, "biome.json");
-    fs.writeFileSync(
-      baseCfgPath,
-      JSON.stringify({ root: true, extends: [complexityPath] }),
-      "utf8",
-    );
-    const diags = runBiomeLint({
-      rootDir: tempRoot,
-      configPath: baseCfgPath,
-      targets: written,
-      biomeCmd,
-    });
-    const counts = new Map();
-    for (const item of diags) {
-      const rel = pathMap.get(path.resolve(tempRoot, item.file));
-      if (rel) counts.set(rel, (counts.get(rel) ?? 0) + 1);
-    }
-    return counts;
-  } finally {
-    fs.rmSync(tempRoot, { recursive: true, force: true });
-  }
+  const copies = files
+    .map((file) => {
+      const snapshotPath = oldPathByNewPath.get(file) ?? file;
+      return { file, snapshotPath, content: readHeadFile(rootDir, snapshotPath) };
+    })
+    .filter(({ content }) => content !== null);
+  const findings = lintSnapshot({
+    parentDir: os.tmpdir(),
+    config: { root: true, extends: [complexityPath] },
+    copies,
+    biomeCmd,
+  });
+  return countByFile(findings.filter(isComplexityFinding), rootDir);
 }
 
 function evaluateComplexityRatchet({ headDiagnostics, baseCounts, rootDir }) {
@@ -353,7 +265,7 @@ export function main(argv = process.argv.slice(2), env = process.env) {
   if (staged.length === 0) return 0;
 
   const rawBiomeCmd = env.BIOME_BIN || "biome";
-  const biomeCmd = /[/\\]/u.test(rawBiomeCmd) ? path.resolve(rootDir, rawBiomeCmd) : rawBiomeCmd;
+  const biomeCmd = resolveBiome(rootDir, rawBiomeCmd);
   if (!env.BIOME_BIN && !hasBiome(biomeCmd)) {
     process.stderr.write("biome-complexity: skipped — biome not on PATH (CI backstops)\n");
     return 0;
@@ -368,12 +280,12 @@ export function main(argv = process.argv.slice(2), env = process.env) {
   }
 
   return withFlatTempConfig(rootDir, complexityPath, (cfgPath) => {
-    const headDiagnostics = runBiomeLint({
+    const headDiagnostics = lintFiles({
       rootDir,
       configPath: cfgPath,
-      targets: staged,
+      files: staged,
       biomeCmd,
-    });
+    }).filter(isComplexityFinding);
     if (headDiagnostics.length === 0) return 0;
 
     const filesWithHits = [
@@ -413,7 +325,7 @@ export function main(argv = process.argv.slice(2), env = process.env) {
         `biome-complexity: ${reg.file}: complexity findings rose ${String(reg.baseCount)} -> ${String(reg.headCount)}. Fix functions flagged above until the count is at most ${String(reg.baseCount)}.\n`,
       );
     }
-    process.stderr.write(REGRESSION_FIX);
+    process.stderr.write(`biome-complexity: ${COMPLEXITY_FIX}\n`);
     return 1;
   });
 }
