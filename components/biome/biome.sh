@@ -13,7 +13,7 @@ checks_missing_tool() {
 }
 
 require_repository_root biome.sh 'a biome.json or automation.json'
-prepare_biome biome.sh "$standards_root"
+prepare_biome biome.sh "$standards_root" worktree
 if [ -n "$layered_config" ]; then
   hook_config=$repository_root/$layered_config
   layered_config=$layered_config_dir/with-complexity.json

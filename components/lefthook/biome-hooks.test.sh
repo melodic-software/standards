@@ -12,6 +12,14 @@ work="$(mktemp -d)" || exit 2
 trap 'rm -rf "$work"' EXIT
 export GIT_CONFIG_GLOBAL="$work/gitconfig" GIT_CONFIG_NOSYSTEM=1
 
+commit_settings() {
+  local dir="$1" settings="$2" file="${3:-automation.json}"
+  mkdir -p "$(dirname "$dir/$file")"
+  printf '%s\n' "$settings" >"$dir/$file"
+  git -C "$dir" add "$file"
+  git -C "$dir" -c core.hooksPath= commit -q -m settings "$file"
+}
+
 run_hook_job() {
   (cd "$1" && lefthook run pre-commit --job "$2" 2>&1)
 }
@@ -141,8 +149,10 @@ check_legacy_file_with_many_findings
 
 check_biome_gate() {
   local label="$1" checks="$2" expected="$3" job hook_out hook_rc
-  local unformatted='console.log( "debug" )'
-  printf '{ "checks": %s }\n' "$checks" >"$enforcing_repo/automation.json"
+  local settings_file="${4:-automation.json}" unformatted='console.log( "debug" )'
+  git -C "$enforcing_repo" rm -qf automation.json
+  git -C "$enforcing_repo" -c core.hooksPath= commit -q -m 'no settings'
+  commit_settings "$enforcing_repo" "{ \"checks\": $checks }" "$settings_file"
   printf '%s\n' "$unformatted" >"$enforcing_repo/gate.js"
   git -C "$enforcing_repo" add gate.js
   for job in standards-lint-js standards-format-js; do
@@ -160,7 +170,9 @@ check_biome_gate() {
   else
     assert_eq "standards-format-js formats when $label" 'console.log("debug");' "$(cat "$enforcing_repo/gate.js")"
   fi
+  git -C "$enforcing_repo" reset -q --hard "$legacy_commit"
 }
+legacy_commit="$(git -C "$enforcing_repo" rev-parse HEAD)"
 
 check_biome_gate 'the languages leave out javascript' \
   '{ "languages": ["shell"], "staticAnalysis": { "mode": "enforcing" } }' runs
@@ -169,6 +181,13 @@ check_biome_gate 'static analysis is advisory' \
 check_biome_gate 'static analysis has no mode' '{ "languages": ["javascript"] }' runs
 check_biome_gate 'the shared Biome check is off' \
   '{ "staticAnalysis": { "mode": "enforcing" }, "runChecks": { "biome": false } }' skips
+check_biome_gate 'the shared Biome check is off and says why' \
+  '{ "runChecks": { "biome": { "enabled": false, "reason": "fixture" } } }' skips
+check_biome_gate 'the shared Biome check is on over the switch of the tool' \
+  '{ "runChecks": { "biome": true }, "staticAnalysis": { "tools": { "biome": { "enabled": false } } } }' runs
+check_biome_gate '.github/automation.json leaves Biome on' '{}' runs .github/automation.json
+check_biome_gate '.github/automation.json turns Biome off' \
+  '{ "staticAnalysis": { "tools": { "biome": { "enabled": false } } } }' skips .github/automation.json
 check_biome_gate 'Biome is turned off' \
   '{ "languages": ["javascript"], "staticAnalysis": { "mode": "enforcing", "tools": { "biome": { "enabled": false } } } }' skips
 check_biome_gate 'Biome is advisory' \
@@ -180,10 +199,35 @@ check_biome_gate 'the shared Biome mode is advisory over the mode of the tool' \
 check_biome_gate 'Biome is in auto mode' \
   '{ "languages": ["javascript"], "staticAnalysis": { "mode": "enforcing", "tools": { "biome": { "mode": "auto" } } } }' runs
 
+check_biome_gate 'a section is null' '{ "runChecks": null, "staticAnalysis": null }' runs
+
+check_uncommitted_settings() {
+  local label="$1" settings="$2" job
+  git -C "$enforcing_repo" reset -q --hard "$legacy_commit"
+  printf 'console.log("debug");\n' >"$enforcing_repo/bad.js"
+  git -C "$enforcing_repo" add bad.js
+  printf '%s\n' "$settings" >"$enforcing_repo/automation.json"
+  run_hook_job "$enforcing_repo" standards-lint-js >/dev/null
+  assert_exit "settings that $label are not used before they are staged" 1 "$?"
+  git -C "$enforcing_repo" add automation.json
+  run_hook_job "$enforcing_repo" standards-lint-js >/dev/null
+  assert_exit "settings that $label do not hold for the commit that brings them" 1 "$?"
+  git -C "$enforcing_repo" rm -qf automation.json
+  run_hook_job "$enforcing_repo" standards-lint-js >/dev/null
+  assert_exit "removing the file does not help in the same commit as settings that $label" 1 "$?"
+  commit_settings "$enforcing_repo" "$settings"
+  for job in standards-lint-js standards-format-js; do
+    run_hook_job "$enforcing_repo" "$job" >/dev/null
+    assert_exit "$job follows settings that $label once they are committed" 0 "$?"
+  done
+  git -C "$enforcing_repo" reset -q --hard "$legacy_commit"
+}
+check_uncommitted_settings 'turn Biome off' '{ "checks": { "runChecks": { "biome": { "enabled": false } } } }'
+check_uncommitted_settings 'make Biome advisory' '{ "checks": { "staticAnalysis": { "mode": "advisory" } } }'
+
 check_shared_default_mode() {
   local hook_out
-  git -C "$enforcing_repo" reset -q --hard
-  printf '{ "checks": {} }\n' >"$enforcing_repo/automation.json"
+  commit_settings "$enforcing_repo" '{ "checks": {} }'
   printf 'export const touched = true;\n' >>"$enforcing_repo/old-error.js"
   git -C "$enforcing_repo" add old-error.js
   hook_out="$(run_hook_job "$enforcing_repo" standards-lint-js)"
@@ -196,7 +240,7 @@ check_shared_default_mode() {
   assert_exit 'without a Biome mode, standards-lint-js refuses a new error' 1 "$?"
   assert_contains 'without a Biome mode, standards-lint-js names the new error' "$hook_out" 'old-error.js:3: [lint/suspicious/noConsole]'
 
-  git -C "$enforcing_repo" reset -q --hard
+  git -C "$enforcing_repo" reset -q --hard "$legacy_commit"
   printf 'export const touched = true;\n' >>"$enforcing_repo/old-error.js"
   git -C "$enforcing_repo" add old-error.js
   run_hook_job "$enforcing_repo" standards-lint-js >/dev/null
@@ -206,8 +250,8 @@ check_shared_default_mode
 
 check_unusable_shared_default() {
   local label="$1" content="$2" hook_out standards_clone defaults_file stated_fix
-  git -C "$enforcing_repo" reset -q --hard
-  printf '{ "checks": {} }\n' >"$enforcing_repo/automation.json"
+  git -C "$enforcing_repo" reset -q --hard "$legacy_commit"
+  commit_settings "$enforcing_repo" '{ "checks": {} }'
   printf 'export const ready = true;\n' >"$enforcing_repo/ready.js"
   git -C "$enforcing_repo" add ready.js
   standards_clone="$(find "$enforcing_repo/.git/info/lefthook-remotes" -mindepth 1 -maxdepth 1)"
@@ -218,7 +262,7 @@ check_unusable_shared_default() {
   hook_out="$(run_hook_job "$enforcing_repo" standards-lint-js)"
   assert_exit "standards-lint-js fails when check-defaults.json is $label" 1 "$?"
   assert_contains "standards-lint-js names check-defaults.json when it is $label" "$hook_out" 'components/check-defaults/check-defaults.json is missing, invalid JSON'
-  assert_not_contains "standards-lint-js does not blame automation.json when check-defaults.json is $label" "$hook_out" 'automation.json is empty'
+  assert_not_contains "standards-lint-js does not blame automation.json when check-defaults.json is $label" "$hook_out" 'automation.json is not valid JSON'
 
   stated_fix="$(sed -n 's/.* Fix: \(git -C .*check-defaults\.json\)\. If .*/\1/p' <<<"$hook_out")"
   (cd "$enforcing_repo" && sh -c "${stated_fix:-false}")
@@ -230,9 +274,10 @@ check_unusable_shared_default truncated '{ "staticAnalysis": '
 check_unusable_shared_default 'without a mode' '{}'
 
 printf '{ "checks": \n' >"$enforcing_repo/automation.json"
+git -C "$enforcing_repo" add automation.json
 hook_out="$(run_hook_job "$enforcing_repo" standards-lint-js)"
 assert_exit 'standards-lint-js fails when automation.json cannot be read' 1 "$?"
-assert_contains 'standards-lint-js says how to fix an unreadable automation.json' "$hook_out" 'standards-lint-js: automation.json is empty, invalid JSON'
+assert_contains 'standards-lint-js says how to fix an unreadable automation.json' "$hook_out" 'standards-lint-js: automation.json is not valid JSON'
 
 layered_repo="$work/layered"
 layered_worktree="$layered_repo/.claude/worktrees/linked"
@@ -330,7 +375,7 @@ check_unenforced_biome_file() {
   printf '{}\n' >"$layered_repo/biome.json"
   printf 'console.log("debug");\n' >"$layered_repo/app.js"
 
-  printf '{ "checks": { "runChecks": { "biome": false } } }\n' >"$layered_repo/automation.json"
+  commit_settings "$layered_repo" '{ "checks": { "runChecks": { "biome": false } } }'
   hook_out="$(run_biome_job "$layered_repo" standards-lint-js)"
   assert_exit 'standards-lint-js leaves the org rules out when the shared Biome check is off' 0 "$?"
   printf 'debugger;\n' >>"$layered_repo/app.js"
@@ -344,7 +389,7 @@ check_unenforced_biome_file() {
   assert_exit 'standards-format-js passes no HTML option to the own Biome of a repository without the shared check' 0 "$?"
   rm -r "$layered_repo/node_modules"
 
-  printf '{ "checks": { "staticAnalysis": { "tools": { "biome": { "mode": "advisory" } } } } }\n' >"$layered_repo/automation.json"
+  commit_settings "$layered_repo" '{ "checks": { "staticAnalysis": { "tools": { "biome": { "mode": "advisory" } } } } }'
   for job in standards-lint-js standards-format-js; do
     hook_out="$(run_biome_job "$layered_repo" "$job")"
     assert_exit "$job does not block an advisory repository that has a Biome file" 0 "$?"

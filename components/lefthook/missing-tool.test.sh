@@ -34,8 +34,6 @@ add_tools() {
 
 basics="$work/basics"
 add_tools "$basics" cat git grep head mktemp rm sed sh tr xargs
-with_jq="$work/with-jq"
-add_tools "$with_jq" jq
 add_fake_tool() {
   mkdir -p "$1"
   printf '#!/bin/sh\nexit 0\n' >"$1/$2"
@@ -119,14 +117,12 @@ check_missing editorconfig editorconfig-checker notes.md
 check_missing editorconfig node notes.md "$enforced" "$basics:$with_editorconfig_checker"
 check_missing format-go gofmt main.go
 check_missing format-js biome app.js
-check_missing format-js jq app.js "$enforced"
-check_missing format-js node app.js "$enforced" "$basics:$with_jq:$with_biome"
+check_missing format-js node app.js "$enforced"
 check_missing format-markdown markdownlint-cli2 notes.md
 check_missing format-python ruff app.py
 check_missing format-shell shfmt run.sh
 check_missing lint-js biome app.js
-check_missing lint-js jq app.js "$enforced"
-check_missing lint-js node app.js "$enforced" "$basics:$with_jq:$with_biome"
+check_missing lint-js node app.js "$enforced"
 check_missing lint-js node app.js "$plain" "$basics:$with_biome" 'the complexity check'
 check_missing lint-python ruff app.py
 check_missing lint-shell shellcheck run.sh
