@@ -4,7 +4,8 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
-import { parseArgs } from "node:util";
+
+import { resolveManifestPath } from "../runner-roles/runner-roles.mjs";
 
 const MODULE_DIR = import.meta.dirname;
 export const DEFAULT_SWITCHES_PATH = path.join(MODULE_DIR, "switches.json");
@@ -117,34 +118,12 @@ export async function loadSwitchesManifest(file = DEFAULT_SWITCHES_PATH) {
   return validateSwitchesManifest(parsed);
 }
 
-function resolveManifestPath(argv) {
-  const { values } = parseArgs({
-    args: argv,
-    options: {
-      root: { type: "string" },
-      manifest: { type: "string" },
-    },
-    strict: true,
-    allowPositionals: false,
-  });
-  if (values.root !== undefined && values.root.trim() === "") {
-    throw new Error("--root requires a non-empty directory path");
-  }
-  if (values.manifest !== undefined) {
-    if (values.manifest.trim() === "") {
-      throw new Error("--manifest requires a non-empty file path");
-    }
-    const baseDir = values.root ? path.resolve(values.root) : process.cwd();
-    return path.resolve(baseDir, values.manifest);
-  }
-  if (values.root !== undefined) {
-    return path.resolve(values.root, "components/configuration-switches/switches.json");
-  }
-  return DEFAULT_SWITCHES_PATH;
-}
-
 async function main() {
-  const manifestPath = resolveManifestPath(process.argv.slice(2));
+  const manifestPath = resolveManifestPath(
+    process.argv.slice(2),
+    "components/configuration-switches/switches.json",
+    DEFAULT_SWITCHES_PATH,
+  );
   const manifest = await loadSwitchesManifest(manifestPath);
   process.stdout.write(`configuration-switches: ${manifest.switches.length} switch(es) valid.\n`);
 }

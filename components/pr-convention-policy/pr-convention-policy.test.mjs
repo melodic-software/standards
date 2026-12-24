@@ -103,10 +103,10 @@ node --test passes.
 ## Related
 - standards#171`;
 
-test("body validation requires every policy section and a closing keyword", () => {
-  const good = `Closes #173
+const closing = (rest) => `Closes #173\n\n${rest}`;
 
-${FULL_SECTIONS}`;
+test("body validation requires every policy section and a closing keyword", () => {
+  const good = closing(FULL_SECTIONS);
   assert.deepEqual(rules(validateBody(good, POLICY)), []);
 
   const noIssue = `No linked issue
@@ -122,21 +122,17 @@ ${FULL_SECTIONS}`;
     "body:section-missing",
   ]);
 
-  const missingRelated = `Closes #173
-
-## Summary
+  const missingRelated = closing(`## Summary
 Aligns the policy.
 
 ## Fix
 Update the list.
 
 ## Verification
-node --test passes.`;
+node --test passes.`);
   assert.deepEqual(rules(validateBody(missingRelated, POLICY)), ["body:section-missing"]);
 
-  const emptyRelated = `Closes #173
-
-${FULL_SECTIONS.replace("- standards#171", "")}`;
+  const emptyRelated = closing(FULL_SECTIONS.replace("- standards#171", ""));
   assert.deepEqual(rules(validateBody(emptyRelated, POLICY)), ["body:section-empty"]);
 
   const missingKeyword = FULL_SECTIONS;
@@ -172,9 +168,7 @@ test("a code span closes only on an equal backtick run in the same paragraph", (
 });
 
 test("a deeper heading stays inside a section and a peer or parent heading ends it", () => {
-  const withRelated = (related) => `Closes #173
-
-${FULL_SECTIONS.replace("- standards#171", related)}`;
+  const withRelated = (related) => closing(FULL_SECTIONS.replace("- standards#171", related));
   assert.deepEqual(rules(validateBody(withRelated("### Detail"), POLICY)), []);
   assert.deepEqual(rules(validateBody(withRelated("## Extra\ntext"), POLICY)), [
     "body:section-empty",
@@ -188,9 +182,9 @@ test("validatePullRequest aggregates title and body findings", () => {
   const findings = validatePullRequest(
     {
       title: "feat: land policy",
-      body: `Closes #173
-
-${FULL_SECTIONS.replace("- standards#171", "- ci-workflows thin-runner follow-on")}`,
+      body: closing(
+        FULL_SECTIONS.replace("- standards#171", "- ci-workflows thin-runner follow-on"),
+      ),
     },
     POLICY,
   );
@@ -272,9 +266,7 @@ test("canonical policy declares briefing posture, optional conditional sections,
 });
 
 test("optional sections may be omitted or filled, and fail when present but empty", () => {
-  const withOptional = `Closes #173
-
-${FULL_SECTIONS}
+  const withOptional = closing(`${FULL_SECTIONS}
 
 ## Loosened checks
 Widened allowlist for fixture testing; re-tighten after migration.
@@ -283,15 +275,13 @@ Widened allowlist for fixture testing; re-tighten after migration.
 - (advisory) Track follow-up in #174
 
 ## Not verified
-Windows runner skipped locally; verified in CI.`;
+Windows runner skipped locally; verified in CI.`);
   assert.deepEqual(rules(validateBody(withOptional, POLICY)), []);
 
-  const emptyOptional = `Closes #173
-
-${FULL_SECTIONS}
+  const emptyOptional = closing(`${FULL_SECTIONS}
 
 ## Loosened checks
-<!-- untouched comment -->`;
+<!-- untouched comment -->`);
   assert.deepEqual(rules(validateBody(emptyOptional, POLICY)), ["body:section-empty"]);
 });
 

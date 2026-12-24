@@ -189,7 +189,7 @@ export async function loadRunnerRolesManifest(file = DEFAULT_RUNNER_ROLES_PATH) 
   return validateRunnerRolesManifest(parsed);
 }
 
-function resolveManifestPath(argv) {
+export function resolveManifestPath(argv, rootRelativePath, defaultPath) {
   const { values } = parseArgs({
     args: argv,
     options: {
@@ -210,13 +210,17 @@ function resolveManifestPath(argv) {
     return path.resolve(baseDir, values.manifest);
   }
   if (values.root !== undefined) {
-    return path.resolve(values.root, "components/runner-roles/runner-roles.json");
+    return path.resolve(values.root, rootRelativePath);
   }
-  return DEFAULT_RUNNER_ROLES_PATH;
+  return defaultPath;
 }
 
 async function main() {
-  const manifestPath = resolveManifestPath(process.argv.slice(2));
+  const manifestPath = resolveManifestPath(
+    process.argv.slice(2),
+    "components/runner-roles/runner-roles.json",
+    DEFAULT_RUNNER_ROLES_PATH,
+  );
   const manifest = await loadRunnerRolesManifest(manifestPath);
   process.stdout.write(`runner-roles: ${manifest.roles.length} role(s) valid.\n`);
 }
