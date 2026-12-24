@@ -63,11 +63,7 @@ jobs:
 
       - name: Select the audited repositories
         id: roster
-        run: |
-          node --input-type=module >>"$GITHUB_OUTPUT" <<'JS'
-          import { CONSUMER_REPOSITORIES } from "./components/pr-convention-policy/lockstep-constants.mjs";
-          console.log(`repositories=${CONSUMER_REPOSITORIES}`);
-          JS
+        run: node components/pr-convention-policy/lockstep-roster.mjs >>"$GITHUB_OUTPUT"
 
       - name: Mint a contents-read App token for the audited repositories
         id: app-token
