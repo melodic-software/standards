@@ -24,6 +24,7 @@ jobs:
       pull-requests: read
     uses: melodic-software/ci-workflows/.github/workflows/run-checks.yml@main
     with:
+      run-zizmor: true
       filters: |
         lefthook:
           .github/workflows/pr-require-checks.yml
@@ -183,17 +184,13 @@ jobs:
           **/*.json
           **/*.jsonc
         markdown:
-          .github/workflows/pr-require-checks.yml
-          .github/workflows/_pr-policy-checks.yml
           .github/capabilities/ci-tools/**
           harness/shell/**
-          .markdownlint-cli2.jsonc
           lychee.toml
           package.json
           package-lock.json
           components/lychee/**
           components/markdownlint/**
-          **/*.md
         policy:
           .github/**
           .lefthook/**
@@ -266,9 +263,6 @@ jobs:
           **/*.tsx
           **/*.mts
           **/*.cts
-        workflows:
-          .github/**
-          components/**
 
   check-languages:
     name: Check Languages
@@ -299,17 +293,6 @@ jobs:
       run-markdown: ${{ !contains(needs.pr-run-checks.outputs.results, '"markdown":"false"') }}
       run-policy: ${{ !contains(needs.pr-run-checks.outputs.results, '"policy":"false"') }}
 
-  pr-audit-workflows:
-    name: PR Audit Workflows
-    needs: pr-run-checks
-    if: ${{ !cancelled() && needs.pr-run-checks.result != 'skipped' && !contains(needs.pr-run-checks.outputs.results, '"workflows":"false"') }}
-    permissions:
-      contents: read
-    uses: melodic-software/ci-workflows/.github/workflows/pr-audit-workflows.yml@main
-    with:
-      paths: .
-      fail-on-severity: low
-
   ci-status:
     name: CI Status
     if: ${{ !cancelled() }}
@@ -319,7 +302,6 @@ jobs:
       - pr-run-checks
       - check-languages
       - check-policies
-      - pr-audit-workflows
     runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}
     timeout-minutes: 8
     cache-mode: none
@@ -335,7 +317,6 @@ jobs:
               "scope-outputs": ${{ needs.pr-run-checks.outputs.results || '{}' }},
               "scope-map": {
                 "check-languages": "languages",
-                "check-policies": "policies",
-                "pr-audit-workflows": "workflows"
+                "check-policies": "policies"
               }
             }
