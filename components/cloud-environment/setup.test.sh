@@ -102,10 +102,13 @@ vault_exec_src="$root/$vault_exec_rel"
 assert_eq 'setup.sh fetches vault-exec from its published path' \
   "https://raw.githubusercontent.com/melodic-software/standards/main/$vault_exec_rel" \
   "$(setup_value VAULT_EXEC_URL)"
-vault_marker="$(setup_value VAULT_EXEC_MARKER)"
-grep -qxF "$vault_marker" "$vault_exec_src"
-rc=$?
-assert_exit 'vault-exec carries the marker setup.sh installs by' 0 "$rc"
+published_usage_line="  printf 'usage: vault-exec [--optional] --env NAME=secret-name [--env ...] -- <command> [args...]\n' >&2"
+if grep -qxF "$published_usage_line" "$vault_exec_src"; then
+  pass 'vault-exec carries the usage line setup.sh knows it by'
+else
+  fail 'vault-exec carries the usage line setup.sh knows it by' \
+    "$vault_exec_rel lacks the line that every published copy holds, so setup.sh cannot tell that the file is ours: $published_usage_line. Fix: restore that line and print new usage text on a line of its own. Not a fix: editing the line here or in VAULT_EXEC_MARKER, which leaves installed copies without updates."
+fi
 assert_contains 'setup.sh installs vault-exec under the user home' \
   "$script_text" 'vault_exec_dest="$HOME/.local/bin/vault-exec"'
 assert_contains 'README documents the vault-exec install path' \
@@ -124,13 +127,26 @@ if [[ -n "$(find "$ve_dest" -perm 0755 2>/dev/null)" ]]; then
 else
   fail 'the installed vault-exec has mode 0755' "$(ls -l "$ve_dest")"
 fi
-printf '%s\n%s\n' '#!/bin/bash' "$vault_marker" >"$ve_dest"
-install_vault_exec "$vault_exec_src" "$ve_dest"
-rc=$?
-assert_exit 'an older copy of ours is replaced' 0 "$rc"
-cmp -s "$vault_exec_src" "$ve_dest"
-rc=$?
-assert_exit 'the replaced copy is the component file' 0 "$rc"
+installed_copy_from_2026_10="#!/bin/bash
+# melodic-software/standards cloud-environment vault-exec
+usage() {
+$published_usage_line
+}"
+installed_copy_without_comment="#!/bin/bash
+usage() {
+$published_usage_line
+}"
+for installed_copy in "$installed_copy_from_2026_10" "$installed_copy_without_comment"; do
+  printf '%s\n' "$installed_copy" >"$ve_dest"
+  install_vault_exec "$vault_exec_src" "$ve_dest"
+  rc=$?
+  if [[ $rc -eq 0 ]] && cmp -s "$vault_exec_src" "$ve_dest"; then
+    pass 'an installed copy of ours is replaced'
+  else
+    fail 'an installed copy of ours is replaced' \
+      "install_vault_exec exited $rc for this installed copy, so machines that hold it get no update: $installed_copy. Fix: set VAULT_EXEC_MARKER in setup.sh to a line that every published vault-exec holds. Not a fix: editing this sample."
+  fi
+done
 printf '%s\n' '#!/bin/bash' 'echo someone else' >"$ve_dest"
 cp "$ve_dest" "$ve_tmp/foreign"
 install_vault_exec "$vault_exec_src" "$ve_dest"

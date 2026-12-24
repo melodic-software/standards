@@ -1,5 +1,4 @@
 #!/bin/bash
-# melodic-software/standards cloud-environment vault-exec
 set -u
 
 usage() {

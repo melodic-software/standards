@@ -26,7 +26,7 @@ Resolves the checkout via `git rev-parse --show-toplevel` (trusted only inside `
 
 ## Key Vault resolver
 
-[`vault-exec`](vault-exec) (installed mode `0755` to `~/.local/bin/vault-exec` when absent or carrying our marker):
+[`vault-exec`](vault-exec) (installed mode `0755` to `~/.local/bin/vault-exec` when absent or when the file there is ours, told by its usage line):
 
 ```text
 vault-exec [--optional] --env NAME=secret-name [--env ...] -- <command> [args...]
