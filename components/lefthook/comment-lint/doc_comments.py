@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import ast
+import bisect
 import fnmatch
 import functools
 import itertools
 import json
 import re
 import warnings
+from collections import deque
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -186,12 +188,8 @@ class _Code(NamedTuple):
     scopes: list[tuple[int, tuple[str, ...]]]
 
     def enclosing(self, at: int) -> tuple[str, ...]:
-        found: tuple[str, ...] = ()
-        for start, stack in self.scopes:
-            if start > at:
-                break
-            found = stack
-        return found
+        index = bisect.bisect_right(self.scopes, at, key=lambda scope: scope[0])
+        return self.scopes[index - 1][1] if index else ()
 
     def after(self, at: int) -> str:
         return self.text[at:].lstrip()
@@ -274,15 +272,22 @@ def _code(file: DocFile) -> _Code:
     comments: list[_Span] = []
     line, at = 1, 0
     template: list[str] = []
+    traits: dict[Any, tuple[bool, bool, bool]] = {}
     for kind, text in file.tokens:
-        if kind in Comment and kind not in Comment.Preproc:
+        if kind not in traits:
+            is_code = kind not in Comment and kind not in String
+            is_comment = kind in Comment and kind not in Comment.Preproc
+            is_quote = file.language in JAVASCRIPT and kind in String
+            traits[kind] = is_code, is_comment, is_quote
+        is_code, is_comment, is_quote = traits[kind]
+        if is_comment:
             body = text.rstrip("\n")
             last = line + body.count("\n")
             comments.append(_Span(line, last, at, at + len(body), body))
-        hidden = bool(template) or kind in Comment or kind in String
-        if file.language in JAVASCRIPT and kind in String:
+        shown = is_code and not template
+        if is_quote:
             _step_template(template, text)
-        out.append(re.sub(r"[^\n]", " ", text) if hidden else text)
+        out.append(text if shown else re.sub(r"[^\n]", " ", text))
         line += text.count("\n")
         at += len(text)
     code = "".join(out)
@@ -350,6 +355,8 @@ def _without_attributes(text: str, opening: str) -> str:
 
 
 def _csharp(file: DocFile) -> list[_Block]:
+    if not any(map(CSHARP_DOC.search, file.source)):
+        return []
     code, why, blocks = _code(file), _test_reason(file.path), []
     for span, attached in _doc_spans(code, CSHARP_DOC):
         member = _without_attributes(code.text[span.end :], r"\[") if attached else ""
@@ -393,6 +400,8 @@ def _test_reason(path: str) -> str:
 
 
 def _javascript(file: DocFile) -> list[_Block]:
+    if not any(map(JS_DOC.search, file.source)):
+        return []
     code, why, blocks = _code(file), _test_reason(file.path), []
     names = _js_exported_names(code.text)
     ambient = file.path.endswith((".d.ts", ".d.mts", ".d.cts"))
@@ -429,14 +438,24 @@ def _js_visible(
 ) -> bool:
     if not enclosing:
         return _js_exported(member, names, ambient)
-    starts = [m.end() for m in JS_STATEMENT.finditer(enclosing[0])]
-    outer = enclosing[0][starts[-1] :] if starts else ""
+    outer = _js_last_statement(enclosing[0])
     if not _js_exported(outer, names, ambient) or JS_PRIVATE.match(member):
         return False
     body = JS_ALIAS_BODY if JS_TYPE_ALIAS.match(outer) else JS_VALUE_BODY
     return bool(JS_TYPE_BODY.match(outer) or body.search(outer)) and all(
-        JS_TYPE_BODY.search(head) or body.search(head) for head in enclosing[1:]
+        _js_opens_body(head, body) for head in enclosing[1:]
     )
+
+
+@functools.lru_cache
+def _js_opens_body(head: str, body: re.Pattern) -> bool:
+    return bool(JS_TYPE_BODY.search(head) or body.search(head))
+
+
+@functools.lru_cache(maxsize=1)
+def _js_last_statement(code: str) -> str:
+    starts = [m.end() for m in JS_STATEMENT.finditer(code)]
+    return code[starts[-1] :] if starts else ""
 
 
 def _js_exported(statement: str, names: set[str], ambient: bool) -> bool:
@@ -546,15 +565,19 @@ def _config_glob(pattern: str) -> str:
 
 
 def _powershell(file: DocFile) -> list[_Block]:
+    help_blocks = _help_blocks(file)
+    if not help_blocks:
+        return []
     code = _code(file)
     starts = [0]
     for text in code.text.split("\n"):
         starts.append(starts[-1] + len(text) + 1)
+    opening = {span.first: span.start for span in reversed(code.comments)}
     helped = []
-    for run in _help_blocks(file):
-        first = min((s.start for s in code.comments if s.first == run[0]), default=0)
-        at = (first, starts[run[-1]])
+    for run in help_blocks:
+        at = (opening.get(run[0], 0), starts[run[-1]])
         helped.append((run, at, _helped_function(code, at)))
+    exported = _ps_exported_patterns(file) if any(name for *_, name in helped) else []
     blocks = []
     for index, (run, at, name) in enumerate(helped):
         entry = name is None and _entry_help(file.path, code, at)
@@ -565,7 +588,8 @@ def _powershell(file: DocFile) -> list[_Block]:
             _Block(
                 run,
                 _ps_subject(name),
-                entry or (bool(name) and not why and _ps_exported(name or "", file)),
+                entry
+                or (bool(name) and not why and _ps_exported(name or "", exported)),
                 why,
                 frozenset(run) if entry else frozenset(),
             )
@@ -627,6 +651,7 @@ def _entry_help(path: str, code: _Code, at: tuple[int, int]) -> bool:
     return edge and _runs_commands(code.text)
 
 
+@functools.lru_cache(maxsize=1)
 def _runs_commands(code: str) -> bool:
     outside = _outside_functions(code)
     statements = [text for text in _ps_statements(outside) if text.strip()]
@@ -659,7 +684,7 @@ def _outside_functions(code: str) -> str:
     return "".join(out) + code[at:]
 
 
-def _ps_exported(name: str, file: DocFile) -> bool:
+def _ps_exported_patterns(file: DocFile) -> list[str]:
     is_module = file.path.lower().endswith(".psm1")
     own = "\n".join(file.source) if is_module else ""
     members = _ps_exports(own, "export-modulemember")
@@ -672,12 +697,12 @@ def _ps_exported(name: str, file: DocFile) -> bool:
         manifests = [names for names in manifests if names != ["*"]]
     exports = members + manifests
     if not exports:
-        return is_module
-    return any(
-        fnmatch.fnmatchcase(name.lower(), pattern)
-        for names in exports
-        for pattern in names
-    )
+        return ["*"] if is_module else []
+    return [pattern for names in exports for pattern in names]
+
+
+def _ps_exported(name: str, patterns: list[str]) -> bool:
+    return any(fnmatch.fnmatchcase(name.lower(), pattern) for pattern in patterns)
 
 
 @functools.cache
@@ -708,12 +733,13 @@ def _ps_exports(text: str, keyword: str) -> list[list[str]]:
 def _go(file: DocFile) -> list[_Block]:
     blocks = []
     runs = {run[0]: run for run in file.run_of.values()}
+    enclosing = _EnclosingLines(file.source)
     for start in sorted(runs):
         run = runs[start]
         if file.lines[start].code or run[-1] >= len(file.source):
             continue
         member = file.source[run[-1]]
-        owner = _go_owner(run, file.source)
+        owner = _go_owner(member, enclosing, start)
         why = _test_reason(file.path)
         if GO_PACKAGE.match(member):
             why = why or _go_kept_package_doc(file)
@@ -730,18 +756,37 @@ def _go(file: DocFile) -> list[_Block]:
     return blocks
 
 
-def _go_owner(run: list[int], source: list[str]) -> str | None:
-    member = source[run[-1]]
+class _EnclosingLines:
+    def __init__(self, source: list[str]):
+        self.source = source
+        self.at = 0
+        self.open: list[tuple[int, str]] = []
+
+    def line_before(self, start: int, indent: int) -> str:
+        for line in self.source[self.at : start - 1]:
+            if line.strip():
+                self._close(_indent(line))
+                self.open.append((_indent(line), line))
+        self.at = start - 1
+        self._close(indent)
+        return self.open[-1][1] if self.open else ""
+
+    def _close(self, indent: int) -> None:
+        while self.open and self.open[-1][0] >= indent:
+            self.open.pop()
+
+
+def _indent(line: str) -> int:
+    return len(line) - len(line.lstrip())
+
+
+def _go_owner(member: str, enclosing: _EnclosingLines, start: int) -> str | None:
     if GO_EXPORTED.match(member):
         return member
     if not GO_MEMBER.match(member):
         return None
-    indent = len(member) - len(member.lstrip())
-    for m in range(run[0] - 2, -1, -1):
-        line = source[m]
-        if line.strip() and len(line) - len(line.lstrip()) < indent:
-            return line if GO_GROUP.match(line) else None
-    return None
+    line = enclosing.line_before(start, _indent(member))
+    return line if GO_GROUP.match(line) else None
 
 
 def _go_kept_package_doc(file: DocFile) -> str:
@@ -776,12 +821,26 @@ def _go_package_doc(text: str, file: DocFile) -> tuple[str, bool]:
 
 def mark(language: str, source: list[str], lines: list) -> None:
     tree = _python_tree("\n".join(source)) if language == "Python" else None
-    for node in ast.walk(tree) if tree else ():
+    for node in _statements(tree) if tree else ():
         if not _is_string(node):
             continue
         for n in _node_lines(node):
             if not lines[n].doc:
                 _mark_string(lines[n], *_split_at(node, n, source[n - 1]))
+
+
+def _statements(tree: ast.Module) -> Iterator[ast.AST]:
+    todo: deque[ast.AST] = deque([tree])
+    while todo:
+        node = todo.popleft()
+        yield node
+        todo.extend(_children(node))
+
+
+def _children(node: ast.AST) -> Iterator[ast.AST]:
+    return (
+        child for child in ast.iter_child_nodes(node) if not isinstance(child, ast.expr)
+    )
 
 
 def _split_at(node: Any, n: int, text: str) -> tuple[str, str]:
@@ -839,7 +898,7 @@ class _PythonDocs:
         self._visit(tree, "", public)
 
     def _visit(self, scope: ast.AST, prefix: str, public: bool) -> None:
-        for node in ast.iter_child_nodes(scope):
+        for node in _children(scope):
             if isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
                 shown = public and self._is_shown(node.name, prefix)
                 name = prefix + node.name

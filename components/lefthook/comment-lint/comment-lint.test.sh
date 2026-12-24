@@ -628,7 +628,7 @@ done
 COPY="$WORK/plugin"
 mkdir -p "$COPY"/{git-hooks,scripts,lib/git-hooks}
 cp "$HERE"/comment-lint.{sh,py} "$COPY/git-hooks"
-cp "$HERE"/{comment-census,comment_lexers,comment_regions,doc_comments,shell_comments}.py "$HERE/comment-settings.sh" \
+cp "$HERE"/{comment-census,comment_diff,comment_lexers,comment_regions,doc_comments,shell_comments,workflow_permissions}.py "$HERE/comment-settings.sh" \
   "$HERE/code-extensions.txt" "$HERE"/{code-shebang,generated-marker}.ere "$COPY/scripts"
 cp "$HERE/resolve-convention-home.sh" "$PLUGIN"/lib/{yaml-subset.awk,standards-checkout.sh} "$COPY/lib"
 cp "$PLUGIN"/lib/{check-lib,missing-tool}.sh "$COPY/lib/git-hooks"
