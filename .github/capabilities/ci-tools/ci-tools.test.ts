@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -159,17 +158,27 @@ test("every tool and field in version-bump policy.yaml resolves cleanly against 
   };
 
   const readYamlPath = (relFile: string, expr: string): string => {
-    const found = JSON.parse(
-      execFileSync("yq", ["--output-format=json", `[${expr}]`, path.join(REPO_ROOT, relFile)], {
-        encoding: "utf8",
-      }),
-    ) as unknown[];
-    const [value] = found;
+    const STEP =
+      /\[\] \| select\(\.(?<field>\w+) == "(?<wanted>[^"]+)"\) \| |\.?\["(?<quoted>[^"]+)"\]|\.(?<name>[A-Za-z_][\w-]*)/gu;
+    const fix = `Fix: point the path '${expr}' in .github/version-bump/policy.yaml at the pin. Not a fix: removing the entry.`;
+    assert.equal(expr.replaceAll(STEP, ""), "", `STEP does not match all of '${expr}'. ${fix}`);
+    let found: unknown = parseYaml(fs.readFileSync(path.join(REPO_ROOT, relFile), "utf8"));
+    for (const { groups = {} } of expr.matchAll(STEP)) {
+      const { field, wanted, quoted, name } = groups;
+      if (field === undefined) {
+        found = (found as Record<string, unknown> | undefined)?.[quoted ?? name ?? ""];
+        continue;
+      }
+      const items = found as Array<Record<string, unknown>> | undefined;
+      const matches = items?.filter((item) => item[field] === wanted) ?? [];
+      assert.equal(matches.length, 1, `${relFile} must hold one item '${wanted}'. ${fix}`);
+      [found] = matches;
+    }
     assert.ok(
-      found.length === 1 && (typeof value === "string" || typeof value === "number"),
-      `YAML pin path '${expr}' in ${relFile} must find one scalar, got ${JSON.stringify(found)}. Fix: point the path in .github/version-bump/policy.yaml at the pin. Not a fix: removing the entry.`,
+      typeof found === "string" || typeof found === "number",
+      `${relFile} has no pin there, got ${JSON.stringify(found)}. ${fix}`,
     );
-    return String(value);
+    return String(found);
   };
 
   const readPin = (relFile: string, address: PinAddress): string => {
