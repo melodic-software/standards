@@ -17,8 +17,8 @@ there.
 Execution is owned by the ShellCheck action in `ci-workflows`; staged-file
 feedback comes from the melodic-software/standards lefthook remote
 (`components/lefthook/lint.yaml`). `fixtures/` and
-`shellcheck.test.sh` prove both default and config-enabled diagnostics with
-ShellCheck 0.11.0+.
+`shellcheck.test.sh` prove both default and config-enabled diagnostics; the
+test sets the oldest ShellCheck version it runs with.
 
 ## Defaults, extensions and overrides
 

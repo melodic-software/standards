@@ -164,7 +164,7 @@ jobs:
           - name: Install pinned dependencies
             if: ${{ !cancelled() }}
             run: npm ci --no-audit --no-fund
-          - name: Install ShellCheck 0.11.0
+          - name: Install ShellCheck
             if: ${{ !cancelled() && inputs.run-shell }}
             run: node .github/capabilities/ci-tools/install-tool.ts shellcheck
           - name: Install lychee 0.24.2

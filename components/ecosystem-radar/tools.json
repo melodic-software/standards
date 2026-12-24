@@ -151,7 +151,7 @@
       "id": "shellcheck",
       "label": "ShellCheck",
       "repo": "koalaman/shellcheck",
-      "pinnedVersion": "0.11.0",
+      "pinnedVersion": "0.12.0",
       "tier": "third-party",
       "scorecardCheck": false
     },

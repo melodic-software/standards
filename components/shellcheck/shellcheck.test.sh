@@ -10,7 +10,7 @@ rcfile='.shellcheckrc'
 if ! command -v shellcheck >/dev/null 2>&1; then
   skip_suite 'shellcheck not installed'
 fi
-require_min_version shellcheck "$(shellcheck --version | awk '/^version:/ { print $2 }')" 0.11.0
+require_min_version shellcheck "$(shellcheck --version | awk '/^version:/ { print $2 }')" 0.12.0
 
 shellcheck --rcfile="$rcfile" components/shellcheck/fixtures/good/Clean.sh >/dev/null 2>&1
 rc=$?
