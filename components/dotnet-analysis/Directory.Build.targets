@@ -5,6 +5,9 @@
 
   <PropertyGroup Condition="'$(CI)' == 'true' AND '$(_ContainsTests)' != 'true'">
     <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
+    <!-- The compiler SDK derives this from ContinuousIntegrationBuild before it imports this file:
+         https://github.com/dotnet/roslyn/blob/main/src/Compilers/Core/MSBuildTask/Microsoft.Managed.Core.targets -->
+    <DeterministicSourcePaths>true</DeterministicSourcePaths>
   </PropertyGroup>
 
   <PropertyGroup>
