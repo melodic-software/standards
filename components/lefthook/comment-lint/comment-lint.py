@@ -192,6 +192,7 @@ _CENSUS = _census()
 _REGIONS = _CENSUS._sibling("comment_regions")
 _DOCS = _CENSUS._sibling("doc_comments")
 _DIFF = _CENSUS._sibling("comment_diff")
+_MARKS = _CENSUS._sibling("line_marks")
 _PERMISSIONS = _CENSUS._sibling("workflow_permissions")
 
 
@@ -472,10 +473,10 @@ def _file_layout(path: str, text: str, lexer, options: LintOptions) -> _FileLayo
     for n in shebangs:
         lines[n].shebang = lines[n].comment.startswith("#!")
     regions = _pair_regions(lines)
-    _DOCS.mark(lexer.name, source, lines)
+    _MARKS.mark_docstrings(_DOCS.docstrings(lexer.name, source), source, lines)
     run_of = _runs(lines)
     if lexer.name == "Go":
-        _DOCS.mark_cgo_exports(source, lines, run_of)
+        _MARKS.mark_cgo_exports(source, lines, run_of)
     file = _DOCS.DocFile(
         path=path,
         language=lexer.name,

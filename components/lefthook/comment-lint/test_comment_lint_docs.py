@@ -609,6 +609,14 @@ class GoDocs(DocCase):
                     self.assertEqual(flagged(path, text), expected)
         self.assertEqual(flagged("a.ts", "//export A\nfunc A() {}\n"), [1])
 
+    def test_the_cgo_directive_does_not_count_as_a_line_of_text(self):
+        head = 'package a\n\nimport "C"\n\n'
+        for size, expected in ((5, []), (6, [5])):
+            with self.subTest(size=size):
+                doc = "// A is.\n" * size
+                text = f"{head}{doc}//export A\nfunc A() {{}}\n"
+                self.assertEqual(flagged("a/a.go", text)[:1], expected)
+
     def test_a_cited_source_on_an_internal_name_passes(self):
         text = "package a\n\n// See https://example.com/limit\nfunc A() {}\n"
         self.assertEqual(flagged("internal/a/a.go", text), [])

@@ -134,8 +134,6 @@ GO_MEMBER = re.compile(r"^\s+[A-Z]")
 GO_HIDDEN_TYPE = re.compile(r"func\s+\((?:\w+\s+)?\*?[a-z_]\w*[)\[]|\s*type\s+[a-z_]")
 GO_PACKAGE = re.compile(r"package\s+(\w+)")
 GO_COMMENT = re.compile(r"\s*(//[^\n]*|/\*.*?\*/)", re.DOTALL)
-GO_CGO_EXPORT = re.compile(r"//export (\S+)$")
-GO_FUNCTION_NAME = re.compile(r"func\s+(?:\([^)]*\)\s*)?(\w+)")
 GO_INTERNAL_FOLDER = re.compile(r"(?:^|/)internal/")
 
 CLI_LIBRARIES = {"click", "typer", "rich_click", "asyncclick", "cyclopts"}
@@ -243,7 +241,7 @@ def _has_text(n: int, file: DocFile) -> bool:
         text = XML_TAG.sub("", text)
     if file.language == "PowerShell":
         text = "" if PS_NAMED_HELP.match(text) else PS_HELP.sub("", text)
-    return bool(WORD.search(text))
+    return bool(WORD.search(text)) and not file.lines[n].cgo_export
 
 
 def _subject(declaration: str) -> str:
@@ -762,17 +760,6 @@ def _go(file: DocFile) -> list[_Block]:
     return blocks
 
 
-def mark_cgo_exports(
-    source: list[str], lines: list, run_of: dict[int, list[int]]
-) -> None:
-    for n, run in run_of.items():
-        export = GO_CGO_EXPORT.match(lines[n].comment)
-        if not export or lines[n].code or run[-1] >= len(source):
-            continue
-        function = GO_FUNCTION_NAME.match(source[run[-1]])
-        lines[n].cgo_export = bool(function) and function[1] == export[1]
-
-
 def _go_internal_reason(path: str) -> str:
     if GO_INTERNAL_FOLDER.search(path):
         return "no other repository can import a package under internal/"
@@ -842,14 +829,9 @@ def _go_package_doc(text: str, file: DocFile) -> tuple[str, bool]:
     return package.group(1) if package else "", bool(prose) and not licensed
 
 
-def mark(language: str, source: list[str], lines: list) -> None:
+def docstrings(language: str, source: list[str]) -> list[Any]:
     tree = _python_tree("\n".join(source)) if language == "Python" else None
-    for node in _statements(tree) if tree else ():
-        if not _is_string(node):
-            continue
-        for n in _node_lines(node):
-            if not lines[n].doc:
-                _mark_string(lines[n], *_split_at(node, n, source[n - 1]))
+    return [node for node in _statements(tree) if _is_string(node)] if tree else []
 
 
 def _statements(tree: ast.Module) -> Iterator[ast.AST]:
@@ -864,23 +846,6 @@ def _children(node: ast.AST) -> Iterator[ast.AST]:
     return (
         child for child in ast.iter_child_nodes(node) if not isinstance(child, ast.expr)
     )
-
-
-def _split_at(node: Any, n: int, text: str) -> tuple[str, str]:
-    raw = text.encode()
-    start = node.col_offset if n == node.lineno else 0
-    end = node.end_col_offset if n == node.end_lineno else len(raw)
-    around = raw[:start] + raw[end:]
-    return raw[start:end].decode(), around.decode()
-
-
-def _mark_string(line: Any, text: str, around: str) -> None:
-    if line.comment:
-        text = text.partition(line.comment)[0]
-        around = around.partition(line.comment)[0]
-    line.comment = f"{text.strip()} {line.comment}".strip()
-    line.code = bool(around.strip())
-    line.covered = line.doc = True
 
 
 @functools.lru_cache(maxsize=2)
