@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
+import { hasCategoryAndReason } from "../../literal-ban-policy/lib/exceptions.mjs";
 import {
   isSwitchedOff,
   nameOneRule,
@@ -8,7 +9,6 @@ import {
   WHOLE_FILE,
 } from "./suppression-directives.mjs";
 import { commentRunAbove, lexLines } from "./suppression-lexer.mjs";
-import { hasCategoryAndReason } from "./suppression-scanner.mjs";
 import { stripTrailingComment } from "./trailing-comments.mjs";
 
 const NEWLINE = "\n";

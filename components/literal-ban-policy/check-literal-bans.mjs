@@ -9,14 +9,11 @@ import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
 import { globToRegExp } from "../max-file-lines/check-max-file-lines.mjs";
-import { CONFIG_PROBE_ORDER } from "../policy-ratchets/lib/config-paths.mjs";
-import { isWorkflowOrAction } from "../policy-ratchets/lib/workflow-yaml.mjs";
+import { ALLOW_MARKER_RE, DEFAULT_POLICY_PATH, findExceptionProblems } from "./lib/exceptions.mjs";
+import { CONFIG_PROBE_ORDER, isWorkflowOrAction } from "./lib/repository-paths.mjs";
 
 const GIT_MAX_BUFFER = 64 * 1024 * 1024;
-const MODULE_DIRECTORY = import.meta.dirname;
-export const DEFAULT_POLICY_PATH = path.join(MODULE_DIRECTORY, "policy.json");
 const COMMENT_LINE_RE = /^\s*(?:#|\/\/|\/\*|\*(?:[\s/]|$))/;
-const ALLOW_MARKER_RE = /literal-ban:[ \t]*allow[ \t]+([a-z0-9-]+)[ \t]+(\S[^\n]*)/i;
 
 export function validatePolicy(policy, location = "policy") {
   if (
@@ -57,7 +54,7 @@ export function validatePolicy(policy, location = "policy") {
 function isRuleAllowed({ text, lineAbove }, ruleId) {
   for (const candidate of [text, lineAbove]) {
     const match = ALLOW_MARKER_RE.exec(candidate ?? "");
-    if (match && match[1].toLowerCase() === ruleId.toLowerCase()) {
+    if (match?.groups.rules.toLowerCase() === ruleId.toLowerCase()) {
       return true;
     }
   }
@@ -230,21 +227,42 @@ function readWorkingFile(root, rel) {
   }
 }
 
-function readExceptions(readConfig) {
-  const configText = CONFIG_PROBE_ORDER.map(readConfig).find((text) => text !== null);
+function parseRatchets(configText) {
   try {
-    return JSON.parse(configText).checks.ratchets.bannedLiteralExceptions ?? {};
+    return JSON.parse(configText)?.checks?.ratchets ?? {};
   } catch {
     return {};
   }
 }
 
+function readExceptions(readConfig) {
+  const file = CONFIG_PROBE_ORDER.find((candidate) => readConfig(candidate) !== null);
+  if (file === undefined) return { exceptions: {}, problems: [] };
+  const ratchets = parseRatchets(readConfig(file));
+  return {
+    exceptions: ratchets.bannedLiteralExceptions ?? {},
+    problems: findExceptionProblems(ratchets, `${file}: checks.ratchets`),
+  };
+}
+
+function readWorkingExceptions(root) {
+  const { exceptions, problems } = readExceptions((rel) => readWorkingFile(root, rel));
+  if (problems.length === 0) return exceptions;
+  throw new Error(
+    `${problems.join("; ")}. Fix: correct each entry, or delete it and correct the finding that it hides. Not a fix: a reason that is not true.`,
+  );
+}
+
+function readBaseExceptions(root, base) {
+  const { exceptions, problems } = readExceptions((rel) => readFileAt(root, base, rel));
+  return problems.length === 0 ? exceptions : {};
+}
+
 function selectExceptions(root, bases) {
-  const readers =
+  const sources =
     bases.length === 0
-      ? [(rel) => readWorkingFile(root, rel)]
-      : bases.map((base) => (rel) => readFileAt(root, base, rel));
-  const sources = readers.map(readExceptions);
+      ? [readWorkingExceptions(root)]
+      : bases.map((base) => readBaseExceptions(root, base));
   return (rule, rel) => sources.some((exceptions) => Object.hasOwn(exceptions[rule.id] ?? {}, rel));
 }
 
@@ -344,9 +362,9 @@ export function parseArguments(argv) {
   };
 }
 
-async function main() {
+export async function main(argv) {
   try {
-    const { root, policyPath, mode, files, bases, json } = parseArguments(process.argv.slice(2));
+    const { root, policyPath, mode, files, bases, json } = parseArguments(argv);
     const policy = validatePolicy(JSON.parse(await readFile(policyPath, "utf8")), policyPath);
     const { filesScanned, findings } = await scanRepository({ root, policy, files, bases });
     if (json) {
@@ -372,5 +390,5 @@ async function main() {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  await main();
+  await main(process.argv.slice(2));
 }

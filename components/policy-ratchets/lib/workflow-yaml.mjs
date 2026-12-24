@@ -1,5 +1,3 @@
-const WORKFLOW_FILE_RE = /^\.github\/workflows\/[^/]+\.ya?ml$/u;
-export const ACTION_FILE_RE = /^\.github\/actions\/.+\/action\.ya?ml$/u;
 const MAPPING_ENTRY_RE = /^(["']?)[\w.-]+\1\s*:(?:\s|$)/u;
 const NODE_PROPERTIES_RE = /^(?:[&!]\S*(?:\s+|$))+/u;
 export const BLOCK_SCALAR_INDICATOR = String.raw`(?:[&!]\S*\s+)*[|>](?:[1-9][-+]?|[-+]?[1-9]?)?\s*(?:#.*)?`;
@@ -8,18 +6,6 @@ const NO_VALUE = String.raw`(?:&\S+(?:\s+(?:#.*)?)?|&\S[^\s#]*#.*|#.*)?`;
 
 export function parentKeyPattern(name, flags = "u") {
   return new RegExp(String.raw`^(?:-\s+)?(["']?)${name}\1\s*:\s*${NO_VALUE}$`, flags);
-}
-
-export function normalizePath(filePath) {
-  return filePath.replaceAll("\\", "/").replace(/^\.\//u, "");
-}
-
-export function isWorkflowFile(filePath) {
-  return WORKFLOW_FILE_RE.test(filePath);
-}
-
-export function isWorkflowOrAction(filePath) {
-  return WORKFLOW_FILE_RE.test(filePath) || ACTION_FILE_RE.test(filePath);
 }
 
 export function indentOf(line) {

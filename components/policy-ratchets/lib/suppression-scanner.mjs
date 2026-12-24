@@ -1,3 +1,5 @@
+import { ALLOW_MARKER_RE, hasCategoryAndReason } from "../../literal-ban-policy/lib/exceptions.mjs";
+import { isWorkflowOrAction } from "../../literal-ban-policy/lib/repository-paths.mjs";
 import { EXEMPTION_RE, isExemptible } from "./cant-fail-configs.mjs";
 import { DIRECTIVES, isSwitchedOff, nameOneRule, WHOLE_FILE } from "./suppression-directives.mjs";
 import { commentRunAbove, lexLines } from "./suppression-lexer.mjs";
@@ -38,6 +40,12 @@ const KIND_BY_SHEBANG = [
 const RAW_MARKERS = [
   { tool: "gitleaks", pattern: /gitleaks[:]allow/u, needsLink: false, isRead: () => true },
   { tool: "cant-fail-ok", pattern: EXEMPTION_RE, needsLink: true, isRead: isExemptible },
+  {
+    tool: "literal-ban",
+    pattern: ALLOW_MARKER_RE,
+    needsLink: false,
+    isRead: (filePath) => !isWorkflowOrAction(filePath),
+  },
 ];
 const PLAIN_COMMENT_RE = /^\s*(?:#|\/\/|<!--|;|--)/u;
 const COMMENT_LEAD_RE = /^\/?[\s*#]*/u;
@@ -67,31 +75,7 @@ const ATTRIBUTES = {
   },
 };
 const ANY_SUPPRESSION_RE =
-  /disable|ignore|code generated|cant-fail-ok|pyright|@ts-|noqa|pragma|nosec|nosemgrep|nolint|suppress|selene|skip|gitleaks|spellchecker:off|rubocop|configure-file/iu;
-
-export const SUPPRESSION_CATEGORIES = Object.freeze({
-  "outside-limit": "a tool or owner outside this file forces it",
-  "false-positive": "the rule matches text that is not its target",
-  "owner-keep": "an owner decision keeps it, with its link in the reason",
-});
-const REASON_RE = new RegExp(
-  String.raw`(?<![\w-])(${Object.keys(SUPPRESSION_CATEGORIES).join("|")}):([^\n]*)`,
-  "gu",
-);
-const PLACEHOLDER_RE = /<(?![ \t]*https?:)[ \t\d_*.)]*\p{L}(?:[^<>\n]|<[^<>\n]*>)*>/gu;
-
-function holdsWord(reason) {
-  const written = reason.replace(PLACEHOLDER_RE, " ");
-  const words = written === reason ? reason : written.replace(/https?:\/\/\S+/gu, " ");
-  return /\p{L}{2}/u.test(words);
-}
-
-export function hasCategoryAndReason(text, { needsLink = false } = {}) {
-  const [, category] =
-    [...text.matchAll(REASON_RE)].find(([, , reason]) => holdsWord(reason)) ?? [];
-  if (!category) return false;
-  return /https?:\/\/\S/u.test(text) || !(needsLink || category === "owner-keep");
-}
+  /disable|ignore|code generated|cant-fail-ok|pyright|@ts-|noqa|pragma|nosec|nosemgrep|nolint|suppress|selene|skip|gitleaks|literal-ban|spellchecker:off|rubocop|configure-file/iu;
 
 export function kindOf(filePath, content) {
   const name = filePath.slice(filePath.lastIndexOf("/") + 1);
@@ -235,16 +219,21 @@ function readMarkdownlintConfig({ kind, rawLines, index, line }) {
 }
 
 function readRawMarkers(rawLine, markers) {
-  return markers
-    .filter(({ pattern }) => pattern.test(rawLine))
-    .map(({ tool, pattern, needsLink }) => ({
-      tool,
-      canNameRule: false,
-      rules: [],
-      reasonHome: "anywhere",
-      needsLink,
-      explanation: rawLine.replace(pattern, "\n"),
-    }));
+  return markers.flatMap(({ tool, pattern, needsLink }) => {
+    const match = pattern.exec(rawLine);
+    if (!match) return [];
+    const rule = match.groups?.rules?.toLowerCase();
+    return [
+      {
+        tool,
+        canNameRule: rule !== undefined,
+        rules: rule ? [rule] : [],
+        reasonHome: "anywhere",
+        needsLink,
+        explanation: rawLine.replace(pattern, "\n"),
+      },
+    ];
+  });
 }
 
 const readPlainLine = (text) =>

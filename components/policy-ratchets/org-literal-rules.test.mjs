@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-import { DEFAULT_POLICY_PATH } from "../literal-ban-policy/check-literal-bans.mjs";
+import { DEFAULT_POLICY_PATH } from "../literal-ban-policy/lib/exceptions.mjs";
 import { runPolicyRatchets } from "./check-policy-ratchets.mjs";
 import { evaluatePolicyRatchets } from "./lib/evaluator.mjs";
 import { automation, usePullRequest } from "./test-repository.mjs";

@@ -7,12 +7,12 @@ import { test } from "node:test";
 
 import {
   compileRules,
-  DEFAULT_POLICY_PATH,
   parseArguments,
   scanFileContent,
   scanRepository,
   validatePolicy,
 } from "./check-literal-bans.mjs";
+import { DEFAULT_POLICY_PATH } from "./lib/exceptions.mjs";
 
 const POLICY = validatePolicy(JSON.parse(await readFile(DEFAULT_POLICY_PATH, "utf8")));
 
@@ -430,6 +430,62 @@ test("--base reports only findings that the file at that commit does not hold", 
   assert.throws(() => parseArguments(["--base", "HEAD"]), /--base needs --files/u);
 });
 
+const EXCEPTION_REASON = "outside-limit: the vendor asks for it: https://example.com/issues/1";
+const LABEL_WORKFLOW = { ".github/workflows/ci.yml": "steps:\n  - run: gh label create a\n" };
+const withExceptions = (bannedLiteralExceptions) => ({
+  ...LABEL_WORKFLOW,
+  "automation.json": JSON.stringify({ checks: { ratchets: { bannedLiteralExceptions } } }),
+});
+
+for (const [name, exceptions, problem] of [
+  [
+    "a reason without a category",
+    { "adhoc-gh-label-create": { ".github/workflows/ci.yml": "x" } },
+    /adhoc-gh-label-create\.\.github\/workflows\/ci\.yml is "x", not "<category>: <why>/u,
+  ],
+  [
+    "a reason that is no text",
+    { "adhoc-gh-label-create": { ".github/workflows/ci.yml": 1 } },
+    /ci\.yml is 1, not "<category>/u,
+  ],
+  ["paths that are no object", { "adhoc-gh-label-create": "x" }, /label-create is not an object/u],
+  ["no object at all", ["x"], /bannedLiteralExceptions is not an object/u],
+  ["an unknown rule", { "gh-label": {} }, /gh-label names no rule/u],
+  ["the model rule", { "model-version": {} }, /model-version names no rule/u],
+]) {
+  test(`an exception with ${name} is refused, as the policy ratchets refuse it`, async (t) => {
+    await assert.rejects(scanFixture(t, withExceptions(exceptions)), problem);
+  });
+}
+
+test("a refused exception clears nothing at the base, so that a change can repair it", async (t) => {
+  const root = await mkdtemp(path.join(tmpdir(), "literal-ban-refused-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const identity = ["-c", "user.name=T", "-c", "user.email=t@example.com"];
+  const git = (...args) =>
+    execFileSync("git", ["-C", root, ...identity, "-c", "commit.gpgsign=false", ...args], {
+      stdio: "pipe",
+    });
+  const file = ".github/workflows/ci.yml";
+  const refused = withExceptions({ "adhoc-gh-label-create": { [file]: "x" } });
+  git("init", "-q");
+  await writeFile(path.join(root, "automation.json"), refused["automation.json"]);
+  git("add", "automation.json");
+  git("commit", "-qm", "refused exception");
+  await mkdir(path.join(root, path.dirname(file)), { recursive: true });
+  await writeFile(path.join(root, file), refused[file]);
+  const { findings } = await scanRepository({
+    root,
+    policy: POLICY,
+    files: [file],
+    bases: ["HEAD"],
+  });
+  assert.deepEqual(
+    findings.map(({ rule }) => rule),
+    ["adhoc-gh-label-create"],
+  );
+});
+
 test("an exception in automation.json clears its rule in its file, with --base only once committed", async (t) => {
   const root = await mkdtemp(path.join(tmpdir(), "literal-ban-exception-"));
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -445,7 +501,7 @@ test("an exception in automation.json clears its rule in its file, with --base o
   };
   git("init", "-q");
   git("commit", "-qm", "base", "--allow-empty");
-  const bannedLiteralExceptions = { "floating-runner-latest": { [file]: "outside-limit: a: b" } };
+  const bannedLiteralExceptions = { "floating-runner-latest": { [file]: EXCEPTION_REASON } };
   await writeFile(
     path.join(root, "automation.json"),
     JSON.stringify({ checks: { ratchets: { bannedLiteralExceptions } } }),
