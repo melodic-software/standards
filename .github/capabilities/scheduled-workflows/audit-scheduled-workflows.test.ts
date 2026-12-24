@@ -10,6 +10,7 @@ import {
   auditScheduledWorkflows,
   code,
   type GhApi,
+  listAssigned,
   listPrivateRepositories,
   twoCyclesAgo,
 } from "./audit-scheduled-workflows.ts";
@@ -20,6 +21,7 @@ const PRIVATE_MARKER =
   "<!-- melodic-software/standards maintenance-audit-scheduled-workflows private -->";
 const SCRIPT = path.join(import.meta.dirname, "audit-scheduled-workflows.ts");
 const RUN_URL = "https://github.com/melodic-software/standards/actions/runs/1";
+const ASSIGNEE = "on-call";
 const DAILY = "on: { schedule: [{ cron: '17 7 * * *' }] }";
 
 interface FakeRun {
@@ -52,6 +54,7 @@ interface FakeGitHub {
   issueAuthor?: string;
   extraRepositories?: object[];
   failOn?: RegExp;
+  dropsAssignees?: boolean;
   failWith?: string;
 }
 
@@ -145,14 +148,19 @@ function fakeGh(github: FakeGitHub) {
     if (github.failOn?.test(args.join(" "))) throw new Error(github.failWith ?? "HTTP 502");
     if (!body) return read(args);
     writes.push({ args: args.join(" "), body });
-    return {};
+    return { assignees: github.dropsAssignees ? [] : listAssigned(body) };
   };
   return { gh, writes };
 }
 
 function audit(github: FakeGitHub) {
   const { gh, writes } = fakeGh(github);
-  const options = { repository: "melodic-software/standards", runUrl: RUN_URL, now: NOW };
+  const options = {
+    repository: "melodic-software/standards",
+    issueAssignee: ASSIGNEE,
+    runUrl: RUN_URL,
+    now: NOW,
+  };
   const summary = auditScheduledWorkflows(gh, options);
   return { summary, writes, issueBody: String(writes[0]?.body.body ?? "") };
 }
@@ -223,6 +231,7 @@ test("a workflow without a success in two cycles opens one issue", () => {
   assert.equal(writes[0]?.args, "--method POST repos/melodic-software/standards/issues");
   assert.equal(writes[0]?.body.type, "Bug");
   assert.deepEqual(writes[0]?.body.labels, ["recurring"]);
+  assert.deepEqual(writes[0]?.body.assignees, [ASSIGNEE]);
   assert.ok(issueBody.startsWith(`${MARKER}\n`));
   const row =
     "| `plugins` | [`job.yml`](<https://github.com/melodic-software/plugins/actions/workflows/job.yml?query=event%3Aschedule>) | `17 7 * * *` | 2026-12-20 | [`cancelled`](https://github.com/melodic-software/plugins/actions/runs/1) 2026-12-23 |";
@@ -364,10 +373,12 @@ test("the open issue is rewritten in place, a closed one is reopened, and recove
     open.writes.map(({ args }) => args),
     [`--method PATCH ${tracker}/5`],
   );
+  assert.ok(!("assignees" in (open.writes[0]?.body ?? {})), "a rewrite keeps the assignees");
   const reopened = audit({ workflows: failing, issues: [...others, issue(7, "closed")] });
   assert.equal(reopened.writes[0]?.args, `--method PATCH ${tracker}/7`);
   assert.equal(reopened.writes[0]?.body.state, "open");
   assert.equal(reopened.writes[0]?.body.title, "Fix scheduled and follow-up workflows that fail");
+  assert.deepEqual(reopened.writes[0]?.body.assignees, [ASSIGNEE]);
 
   const recovered = audit({ workflows: [HEALTHY], issues: [...others, issue(5, "open")] });
   assert.deepEqual(
@@ -376,6 +387,24 @@ test("the open issue is rewritten in place, a closed one is reopened, and recove
   );
   assert.deepEqual(recovered.writes[1]?.body, { state: "closed", state_reason: "completed" });
   assert.deepEqual(audit({ workflows: [HEALTHY], issues: [issue(7, "closed")] }).writes, []);
+});
+
+test("an issue that GitHub leaves without the assignee fails the audit, a rewrite does not", () => {
+  const github = { workflows: [HEALTHY, { ...HEALTHY, repo: "plugins", runs: [] }] };
+  const old = { number: 5, body: `${MARKER}\nold` };
+  const dropped = { ...github, dropsAssignees: true };
+  assert.throws(() => audit(dropped), /GitHub dropped its assignee\. Fix: /u);
+  assert.throws(
+    () => audit({ ...dropped, issues: [{ ...old, state: "closed" }] }),
+    /GitHub dropped its assignee/u,
+  );
+  assert.equal(audit({ ...dropped, issues: [{ ...old, state: "open" }] }).writes.length, 1);
+
+  const { problems } = auditPrivate({
+    workflows: [privateWorkflow({ runs: [FAILED] })],
+    dropsAssignees: true,
+  });
+  assert.match(problems.join(), /^issue not updated: 1 .*ISSUE_ASSIGNEE/u);
 });
 
 test("only repositories the API calls public and active are read", () => {
@@ -403,7 +432,12 @@ test("a failed or incomplete read stops the audit before any write", () => {
   };
   for (const failOn of [/^--paginate --slurp orgs/u, /graphql/u, /workflows\?/u, /runs\?/u]) {
     const { gh, writes } = fakeGh({ ...github, failOn });
-    const options = { repository: "melodic-software/standards", runUrl: RUN_URL, now: NOW };
+    const options = {
+      repository: "melodic-software/standards",
+      issueAssignee: ASSIGNEE,
+      runUrl: RUN_URL,
+      now: NOW,
+    };
     assert.throws(() => auditScheduledWorkflows(gh, options), /HTTP 502/u);
     assert.deepEqual(writes, []);
   }
@@ -436,7 +470,11 @@ test("the command retries a failed read and exits non-zero without reporting", (
   );
   const result = spawnSync(process.execPath, [SCRIPT], {
     encoding: "utf8",
-    env: { ...process.env, PATH: `${scratch}:${process.env.PATH ?? ""}` },
+    env: {
+      ...process.env,
+      PATH: `${scratch}:${process.env.PATH ?? ""}`,
+      ISSUE_ASSIGNEE: ASSIGNEE,
+    },
   });
   assert.notEqual(result.status, 0);
   assert.equal(result.stdout, "");
@@ -454,7 +492,13 @@ function privateWorkflow(workflow: Partial<FakeWorkflow>): FakeWorkflow {
 
 function auditPrivate(github: FakeGitHub, repositories = ["secret-app"]) {
   const { gh, writes } = fakeGh({ issueAuthor: APP_AUTHOR, ...github });
-  const options = { repositories, issueAuthor: APP_AUTHOR, runUrl: RUN_URL, now: NOW };
+  const options = {
+    repositories,
+    issueAuthor: APP_AUTHOR,
+    issueAssignee: ASSIGNEE,
+    runUrl: RUN_URL,
+    now: NOW,
+  };
   return { ...auditPrivateRepositories(gh, options), writes };
 }
 
@@ -468,6 +512,7 @@ test("one failed or timed-out scheduled run opens an issue in the private reposi
       writes.map(({ args }) => args),
       ["--method POST repos/melodic-software/secret-app/issues"],
     );
+    assert.deepEqual(writes[0]?.body.assignees, [ASSIGNEE]);
     const body = String(writes[0]?.body.body);
     assert.ok(body.startsWith(`${PRIVATE_MARKER}\n`));
     assert.ok(body.includes("secret-job.yml"));
@@ -657,6 +702,7 @@ function runCommand(t: TestContext, command: string, ghLines: string[], env: Nod
       PATH: `${scratch}:${process.env.PATH ?? ""}`,
       GITHUB_OUTPUT: output,
       GITHUB_STEP_SUMMARY: "",
+      ISSUE_ASSIGNEE: ASSIGNEE,
       ...env,
     },
   });
@@ -706,6 +752,17 @@ test("the private audit fails without a name when a repository cannot be read", 
   assert.equal(result.status, 1);
   assert.match(result.stdout, /not audited: 1/u);
   assert.doesNotMatch(result.stdout + result.stderr, /secret-app/u);
+});
+
+test("neither audit starts without an assignee", (t) => {
+  for (const command of ["public", "private"]) {
+    const { result } = runCommand(t, command, ["exit 1"], {
+      GH_TOKEN: "token",
+      ISSUE_ASSIGNEE: "",
+    });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /ISSUE_ASSIGNEE is empty/u);
+  }
 });
 
 test("the selected private names are masked before they become an output", (t) => {
