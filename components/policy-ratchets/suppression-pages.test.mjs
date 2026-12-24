@@ -65,6 +65,10 @@ const FOUND = {
     [`<style>${CSS_AFTER_ADDRESS}</style>`],
     ["1 biome lint/style/noX"],
   ],
+  "a comment after a script tag in a text field": [
+    ["<textarea><script></textarea><!-- biome-ignore lint/a11y/useAltText: x -->"],
+    ["1 biome lint/a11y/useAltText"],
+  ],
   "a comment in an element whose name starts with script": [
     ["<script-note><!-- biome-ignore lint/style/noX: x --></script-note>"],
     ["1 biome lint/style/noX"],
@@ -96,6 +100,8 @@ const NOT_A_DIRECTIVE = {
   "an attribute": '<p title="<!-- biome-ignore-all lint: x -->">a</p>',
   "an attribute over two lines": '<p title="\n<!-- biome-ignore-all lint: x -->">a</p>',
   "a script string": '<script>const a = "// biome-ignore-all lint: x";</script>',
+  "the text of a field": "<textarea><!-- biome-ignore-all lint: x --></textarea>",
+  "the title of the page": "<title><!-- biome-ignore-all lint: x --></title>",
   "the text of the page": "<p>// biome-ignore-all lint: x</p>",
 };
 for (const [name, text] of Object.entries(NOT_A_DIRECTIVE)) {

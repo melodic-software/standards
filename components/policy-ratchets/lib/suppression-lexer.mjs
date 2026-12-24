@@ -92,9 +92,10 @@ const REGEX_CONTEXT_LENGTH = 32;
 const HEREDOC_RE = /(?<!<)<<(-?)[ \t]*(["'\\]?)([A-Za-z_]\w*)/gu;
 const FENCE_RE = /^\s*(`{3,}|~{3,})/u;
 const TAG_REST = String.raw`(?:=\s*(?:"[^"]*(?:"|$)|'[^']*(?:'|$))|[^>])*(?:>|$)`;
+const KIND_BY_TAG = { script: "js", style: "css", textarea: "plainText", title: "plainText" };
 const SELF_CLOSED = String.raw`(?<=(?<!=\s*[^\s"'>]*)/\s*>)`;
 const PAGE_PART_RE = new RegExp(
-  String.raw`(?<comment><!--[^]*?(?:-->|$))|<(?<name>script|style)(?![\w-])${TAG_REST}(?:${SELF_CLOSED}|(?<program>[^]*?)(?=</\k<name>|$))|</?[a-z]${TAG_REST}`,
+  String.raw`(?<comment><!--[^]*?(?:-->|$))|<(?<name>${Object.keys(KIND_BY_TAG).join("|")})(?![\w-])${TAG_REST}(?:${SELF_CLOSED}|(?<content>[^]*?)(?=</\k<name>|$))|</?[a-z]${TAG_REST}`,
   "giu",
 );
 
@@ -287,14 +288,12 @@ function readMarkdownLine(line, state) {
   return { code: cursor.code, comments: cursor.comments };
 }
 
-const KIND_BY_TAG = { script: "js", style: "css" };
-
 function splitPage(text) {
   const parts = [];
   let from = 0;
   for (const { 0: match, index, groups } of text.matchAll(PAGE_PART_RE)) {
-    const { comment, name, program } = groups;
-    const part = comment ?? program;
+    const { comment, name, content } = groups;
+    const part = comment ?? content;
     if (!part) continue;
     const end = index + match.length;
     const start = end - part.length;

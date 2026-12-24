@@ -907,6 +907,12 @@ check_unenforced_biome_file() {
   hook_out="$(run_biome_job "$layered_repo" standards-lint-js)"
   assert_exit 'standards-lint-js still applies the repository Biome file when the shared Biome check is off' 1 "$?"
   assert_contains 'standards-lint-js names the rule of the repository Biome file' "$hook_out" 'lint/suspicious/noDebugger'
+  mkdir -p "$layered_repo/node_modules/.bin"
+  printf '#!/bin/sh\ncase "$*" in *--html-*) exit 1 ;; esac\n' >"$layered_repo/node_modules/.bin/biome"
+  chmod +x "$layered_repo/node_modules/.bin/biome"
+  run_biome_job "$layered_repo" standards-format-js >/dev/null
+  assert_exit 'standards-format-js passes no HTML option to the own Biome of a repository without the shared check' 0 "$?"
+  rm -r "$layered_repo/node_modules"
 
   printf '{ "checks": { "staticAnalysis": { "tools": { "biome": { "mode": "advisory" } } } } }\n' >"$layered_repo/automation.json"
   for job in standards-lint-js standards-format-js; do
