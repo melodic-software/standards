@@ -46,6 +46,12 @@ for method in log info debug; do
   assert_contains "console.$method is reported by noConsole" "$out" 'noConsole'
 done
 
+printf '{\n    "version": 1\n}' | tee "$consumer/packages.lock.json" >"$consumer/settings.json"
+lint biome.json packages.lock.json >/dev/null
+assert_exit 'the layout that NuGet restore writes passes' 0 "$?"
+lint biome.json settings.json >/dev/null
+assert_exit 'the same layout fails in any other JSON file' 1 "$?"
+
 mkdir -p "$consumer/src/client"
 cp "$consumer/diagnostics.ts" "$consumer/src/client/"
 awk '/^```json$/ { block = ""; next } /^```$/ { if (block ~ /"allow": \[\]/) print block; next } { block = block $0 "\n" }' \
