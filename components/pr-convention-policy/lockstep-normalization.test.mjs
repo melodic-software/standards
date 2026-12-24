@@ -6,13 +6,11 @@ import {
   checkCopies,
   checkPinnedComposite,
   DriftError,
-  parseCallerPin,
   parseCompositeNegation,
   parseCompositeNonClosing,
   parseCompositeRequireScope,
   parseCompositeSections,
   parseCompositeTypes,
-  parseGateSections,
   parseValidatorNegation,
   parseValidatorSections,
 } from "./lockstep-drift.mjs";
@@ -348,9 +346,7 @@ test("the hook runs with no inherited environment", () => {
 test("unparsable sources throw DriftError, never pass silently", () => {
   assert.throws(() => parseCompositeSections("#!/usr/bin/env bash\n", "composite"), DriftError);
   assert.throws(() => parseCompositeTypes("name: Check Contract\n", "composite"), DriftError);
-  assert.throws(() => parseGateSections("jobs: {}", "gate"), DriftError);
   assert.throws(() => parseValidatorSections("echo hi", "validator"), DriftError);
-  assert.throws(() => parseCallerPin("uses: something-else", "caller"), DriftError);
   assert.throws(() => parseCompositeNonClosing("#!/usr/bin/env bash\n", "composite"), DriftError);
   assert.throws(() => parseCompositeNegation("#!/usr/bin/env bash\n", "composite"), DriftError);
   assert.throws(() => parseValidatorNegation("echo hi", "validator"), DriftError);

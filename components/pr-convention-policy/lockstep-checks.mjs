@@ -14,8 +14,6 @@ import {
   parseCompositePatterns,
   parseCompositeRequireScope,
   parseCompositeTypes,
-  parseGatePatterns,
-  parseGateSections,
   parseMarkdownHeadings,
   parseValidatorNegation,
   parseValidatorNonClosing,
@@ -23,16 +21,15 @@ import {
   parseValidatorSections,
 } from "./lockstep-parsers.mjs";
 
-function assertPatternsEnforce(patterns, policy, location, { lowercaseProbe = false } = {}) {
-  const probe = (text) => (lowercaseProbe ? text.toLowerCase() : text);
+function assertPatternsEnforce(patterns, policy, location) {
   const missing = [];
   for (const keyword of policy.body.closingKeywords) {
-    if (!patterns.keyword.test(probe(` ${keyword} #12 `))) {
+    if (!patterns.keyword.test(` ${keyword.toLowerCase()} #12 `)) {
       missing.push(`closing keyword "${keyword}"`);
     }
   }
   for (const marker of policy.body.noIssueMarkers) {
-    if (!patterns.marker.test(probe(` ${marker}: none `))) {
+    if (!patterns.marker.test(` ${marker.toLowerCase()}: none `)) {
       missing.push(`no-issue marker "${marker}"`);
     }
   }
@@ -136,7 +133,6 @@ function compositeChecks(policy, runShText, actionYmlText, location, { labeled }
         parseCompositePatterns(runShText, location),
         policy,
         label("enforcement patterns"),
-        { lowercaseProbe: true },
       ),
     types: () =>
       assertAllowedTypes(
@@ -202,7 +198,6 @@ export function checkCopies(policy, texts) {
       parseValidatorPatterns(texts.hookValidator, "hook validator"),
       policy,
       "hook validator (enforcement patterns)",
-      { lowercaseProbe: true },
     ),
   );
   run(gate.nonClosing);
@@ -232,21 +227,6 @@ function pinLabel(sha) {
   return sha === "main" ? "at main" : `pin ${sha.slice(0, 7)}`;
 }
 
-export function checkPinnedReusable(policy, repo, sha, reusableText) {
-  const location = `caller ${repo} ${pinLabel(sha)}`;
-  const errors = [];
-  const run = (fn) => collect(errors, fn);
-  run(() =>
-    assertExactSections(
-      parseGateSections(reusableText, location),
-      policy.body.requiredSections,
-      location,
-    ),
-  );
-  run(() => assertPatternsEnforce(parseGatePatterns(reusableText, location), policy, location));
-  return errors;
-}
-
 export function checkPinnedComposite(policy, repo, sha, runShText, actionYmlText) {
   const location = `caller ${repo} ${pinLabel(sha)}`;
   const errors = [];
@@ -269,24 +249,12 @@ export function checkFleet(policy, resolutions) {
       continue;
     }
     if (resolution.kind === "none") {
-      errors.push(
-        `caller ${repo}: no check-contract composite step and no pr-issue-linkage caller`,
-      );
+      errors.push(`caller ${repo}: no check-contract composite step`);
       continue;
     }
-    if (resolution.kind === "composite") {
-      errors.push(
-        ...checkPinnedComposite(
-          policy,
-          repo,
-          resolution.sha,
-          resolution.runSh,
-          resolution.actionYml,
-        ),
-      );
-      continue;
-    }
-    errors.push(...checkPinnedReusable(policy, repo, resolution.sha, resolution.reusable));
+    errors.push(
+      ...checkPinnedComposite(policy, repo, resolution.sha, resolution.runSh, resolution.actionYml),
+    );
   }
   return errors;
 }

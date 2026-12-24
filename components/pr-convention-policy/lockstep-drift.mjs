@@ -14,7 +14,6 @@ import {
   DriftError,
   FetchError,
   MODES,
-  REUSABLE_PATH,
 } from "./lockstep-constants.mjs";
 import {
   cachedFetcher,
@@ -31,21 +30,18 @@ const MODULE_DIRECTORY = import.meta.dirname;
 const POLICY_PATH = path.join(MODULE_DIRECTORY, "policy.json");
 
 export { parseCompositeSections } from "./lockstep-behavior.mjs";
-export { checkPinnedComposite, checkPinnedReusable } from "./lockstep-checks.mjs";
+export { checkPinnedComposite } from "./lockstep-checks.mjs";
 export { REPORT_DIRECTORY } from "./lockstep-constants.mjs";
 export { maskCode } from "./lockstep-markdown.mjs";
 export {
   assertCompositeIssueRefDefault,
   assertCompositeVerdictReads,
   detectArtifactPin,
-  parseCallerPin,
   parseCompositeNegation,
   parseCompositeNonClosing,
   parseCompositePatterns,
   parseCompositeRequireScope,
   parseCompositeTypes,
-  parseGatePatterns,
-  parseGateSections,
   parseMarkdownHeadings,
   parseValidatorNegation,
   parseValidatorNonClosing,
@@ -106,23 +102,13 @@ export async function runPinScan(env = process.env) {
         resolutions.set(repo, found);
         continue;
       }
-      if (found.kind === "composite") {
-        const source = found.local ? repo : "ci-workflows";
-        const ref = found.sha;
-        resolutions.set(repo, {
-          kind: "composite",
-          sha: found.sha,
-          runSh: await cachedText(contentsUrl(source, ref, `${COMPOSITE_DIRECTORY}/run.sh`)),
-          actionYml: await cachedText(
-            contentsUrl(source, ref, `${COMPOSITE_DIRECTORY}/action.yml`),
-          ),
-        });
-        continue;
-      }
+      const source = found.local ? repo : "ci-workflows";
+      const ref = found.sha;
       resolutions.set(repo, {
-        kind: "reusable",
+        kind: "composite",
         sha: found.sha,
-        reusable: await cachedText(contentsUrl("ci-workflows", found.sha, REUSABLE_PATH)),
+        runSh: await cachedText(contentsUrl(source, ref, `${COMPOSITE_DIRECTORY}/run.sh`)),
+        actionYml: await cachedText(contentsUrl(source, ref, `${COMPOSITE_DIRECTORY}/action.yml`)),
       });
     } catch (error) {
       if (!(error instanceof FetchError) && !(error instanceof DriftError)) {

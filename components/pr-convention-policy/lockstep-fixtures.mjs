@@ -42,20 +42,6 @@ export const GOOD_COMPOSITE_ACTION = [
   "",
 ].join("\n");
 
-export const GOOD_GATE = `
-      - name: Validate
-        with:
-          script: |
-            const requiredSections = [
-              { name: "Summary", guidance: "s" },
-              { name: "Fix", guidance: "f" },
-              { name: "Verification", guidance: "v" },
-              { name: "Related", guidance: "r" },
-            ];
-            const CLOSING_KEYWORD =
-              /\\b(close[sd]?|fix(?:e[sd])?|resolve[sd]?)\\s*:?\\s*(?:[\\w.-]+\\/[\\w.-]+)?#\\d+\\b/i;
-            const NO_ISSUE_MARKER = /\\bno (?:linked|related) issue\\b/i;
-`;
 export const GOOD_TEMPLATE = [
   "<!--",
   "Linkage (first line, plain text, no backticks):",

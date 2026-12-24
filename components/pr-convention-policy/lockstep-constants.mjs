@@ -4,7 +4,6 @@ export const contentsUrl = (repo, ref, filePath) =>
 
 export const COMPOSITE_DIRECTORY = ".github/actions/pr-require-checks/check-contract";
 export const REPORT_DIRECTORY = ".github/actions/pr-require-checks/report-ci-status";
-export const REUSABLE_PATH = ".github/workflows/pr-issue-linkage.yml";
 
 export const COPY_SOURCES = {
   hookValidator: contentsUrl(

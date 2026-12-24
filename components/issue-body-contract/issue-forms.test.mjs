@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -107,8 +107,9 @@ test("a repeated heading, a bad kind and a dropdown without options are rejected
   assert.match(errors, /options is required for a dropdown/);
 });
 
-test("drift reports an edited, a missing and an extra form", async () => {
+test("drift reports an edited, a missing and an extra form", async (t) => {
   const dir = await mkdtemp(path.join(tmpdir(), "issue-forms-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
   const forms = renderAll(contract);
   const [first, second, ...rest] = Object.keys(forms);
   await writeFile(path.join(dir, first), `${forms[first]}# hand edit\n`);

@@ -23,7 +23,7 @@
 - Policy structure is validated against `policy.schema.json` before any PR
   content is checked.
 - HTML comments are stripped using the same rendered-comment model as
-  `pr-issue-linkage` so template instructional text cannot satisfy the gate.
+  `check-contract` so template instructional text cannot satisfy the gate.
 
 ## Residual risks
 
