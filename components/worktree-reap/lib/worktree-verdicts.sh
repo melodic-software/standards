@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2034 # callers read LANE_KEY, LANE_V_*, LANE_DOWN_WHY and REGEN_ARGS
 LANE_RELEASE_DAYS=30
 
 resolve_option() {
@@ -262,6 +261,7 @@ lane_verdict_get() {
   [[ -f "$1" ]] || return 1
   IFS= read -r line <"$1" || [[ -n "$line" ]] || return 1
   [[ "$line" =~ ^\{\"key\":\"([0-9a-f]{64})\",\"verdict\":\"(release|keep|publish)\",\"epoch\":([0-9]+), ]] || return 1
+  # shellcheck disable=SC2034 # outside-limit: only the scripts that source this file read LANE_V_HASH
   LANE_V_HASH="${BASH_REMATCH[1]}" LANE_V_VERDICT="${BASH_REMATCH[2]}" LANE_V_EPOCH="${BASH_REMATCH[3]}"
   days="$3"
   [[ "$LANE_V_VERDICT" == release ]] && days="$LANE_RELEASE_DAYS"

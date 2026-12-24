@@ -6,15 +6,13 @@ FAILED=0
 # shellcheck source=test-helpers.sh
 source "$SCRIPT_DIR/test-helpers.sh"
 
-is_windows=false
-# shellcheck disable=SC2034 # worktree-reap.test.sh reads is_windows
-case "$(uname -s 2>/dev/null || true)" in
-  MINGW* | MSYS* | CYGWIN*)
-    is_windows=true
-    export MSYS="winsymlinks:nativestrict${MSYS:+ $MSYS}"
-    ;;
-  *) ;;
-esac
+is_windows() {
+  case "$(uname -s 2>/dev/null || true)" in
+    MINGW* | MSYS* | CYGWIN*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+if is_windows; then export MSYS="winsymlinks:nativestrict${MSYS:+ $MSYS}"; fi
 
 command -v git >/dev/null 2>&1 || skip_suite "git not available"
 command -v jq >/dev/null 2>&1 || skip_suite "jq not installed"

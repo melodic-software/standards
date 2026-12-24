@@ -78,6 +78,109 @@ test("--staged compares with HEAD, so only an added suppression blocks", (t) => 
   assert.deepEqual(blockingPairs(rootDir), [["no-suppression-growth", "tool.py"]]);
 });
 
+const UNUSED_OS = "import os  # noqa: F401\n";
+const UNUSED_SYS = "import sys  # noqa: F401\n";
+
+function startBranch(rootDir, { base, feature }) {
+  commitFiles(rootDir, { ...LIMITS, ...base });
+  git(rootDir, "update-ref", "refs/remotes/origin/main", "HEAD");
+  git(rootDir, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main");
+  git(rootDir, "checkout", "-q", "-b", "feature");
+  commitFiles(rootDir, feature);
+}
+
+test("--staged lets a suppression of the merge base come back", (t) => {
+  const { rootDir } = useRepository(t);
+  startBranch(rootDir, {
+    base: { "tool.py": UNUSED_OS },
+    feature: { "tool.py": "VALUE = 1\n", "earlier.py": "ID = 1  # noqa: E501\n" },
+  });
+  stage(rootDir, { "tool.py": UNUSED_OS });
+  assert.deepEqual(blockingPairs(rootDir), []);
+
+  stage(rootDir, { ...OVER_LIMIT });
+  assert.deepEqual(blockingPairs(rootDir), FINDING);
+});
+
+test("--staged blocks a suppression that the merge base does not hold", (t) => {
+  const { rootDir } = useRepository(t);
+  startBranch(rootDir, { base: { "tool.py": UNUSED_OS }, feature: { "tool.py": "VALUE = 1\n" } });
+  stage(rootDir, { "tool.py": `${UNUSED_OS}${UNUSED_SYS}` });
+  const { blockingFindings } = runPolicyRatchets({ rootDir, staged: true });
+  assert.deepEqual(
+    blockingFindings.map(({ rule, line }) => [rule, line]),
+    [["no-suppression-growth", 2]],
+  );
+  assert.match(blockingFindings[0].message, /hold 2, up from 1 at the merge base/u);
+});
+
+test("--staged names the staged file where another file of the branch grew too", (t) => {
+  const { rootDir } = useRepository(t);
+  startBranch(rootDir, { base: { "tool.py": UNUSED_OS }, feature: { "tool.py": "VALUE = 1\n" } });
+  commitFiles(rootDir, { "earlier.py": UNUSED_SYS });
+  stage(rootDir, { "later.py": UNUSED_SYS });
+  assert.deepEqual(blockingPairs(rootDir), [["no-suppression-growth", "later.py"]]);
+
+  git(rootDir, "reset", "-q", "--hard");
+  stage(rootDir, { "tool.py": UNUSED_OS });
+  assert.deepEqual(blockingPairs(rootDir), [["no-suppression-growth", "tool.py"]]);
+});
+
+const RUFF_REASON =
+  "# outside-limit: the generator writes long lines: https://example.com/issues/1\n";
+const ignoring = (...rules) => `[lint]\n${RUFF_REASON}ignore = ${JSON.stringify(rules)}\n`;
+
+test("--staged blocks an entry under a reason that an earlier commit of the branch wrote", (t) => {
+  const { rootDir } = useRepository(t);
+  startBranch(rootDir, { base: {}, feature: { "ruff.toml": ignoring("E501") } });
+  stage(rootDir, { "ruff.toml": ignoring("E501", "F401") });
+  const { blockingFindings } = runPolicyRatchets({ rootDir, staged: true });
+  assert.equal(blockingFindings.length, 1);
+  assert.match(blockingFindings[0].message, /suppression of F401 under a reason/u);
+});
+
+test("--staged lets an entry of the merge base return under its reason", (t) => {
+  const { rootDir } = useRepository(t);
+  startBranch(rootDir, {
+    base: { "ruff.toml": ignoring("E501", "F401") },
+    feature: { "ruff.toml": ignoring("E501") },
+  });
+  stage(rootDir, { "ruff.toml": `line-length = 90\n${ignoring("E501", "F401")}` });
+  assert.deepEqual(blockingPairs(rootDir), []);
+});
+
+test("--staged judges a merge of the default branch against that branch", (t) => {
+  const { rootDir } = useRepository(t);
+  startBranch(rootDir, {
+    base: { "tool.py": UNUSED_OS, "notes.txt": "base\n" },
+    feature: { "tool.py": "VALUE = 1\n", "notes.txt": "feature\n" },
+  });
+  git(rootDir, "checkout", "-q", "main");
+  commitFiles(rootDir, { "tool.py": "VALUE = 3\n", "notes.txt": "main\n" });
+  git(rootDir, "update-ref", "refs/remotes/origin/main", "HEAD");
+  git(rootDir, "checkout", "-q", "feature");
+  assert.throws(() => git(rootDir, "merge", "main"));
+  stage(rootDir, { "tool.py": UNUSED_OS, "notes.txt": "both\n" });
+  assert.deepEqual(blockingPairs(rootDir), [["no-suppression-growth", "tool.py"]]);
+});
+
+test("--staged compares with HEAD where origin/HEAD names a branch that is gone", (t) => {
+  const { rootDir } = useRepository(t);
+  startBranch(rootDir, { base: { "tool.py": UNUSED_OS }, feature: { "tool.py": "VALUE = 1\n" } });
+  git(rootDir, "update-ref", "-d", "refs/remotes/origin/main");
+  stage(rootDir, { "tool.py": UNUSED_OS });
+  assert.deepEqual(blockingPairs(rootDir), [["no-suppression-growth", "tool.py"]]);
+});
+
+test("--staged compares with HEAD where no history is shared with the default branch", (t) => {
+  const { rootDir } = useRepository(t);
+  startBranch(rootDir, { base: { "tool.py": UNUSED_OS }, feature: {} });
+  git(rootDir, "checkout", "-q", "--orphan", "unrelated");
+  commitFiles(rootDir, { "tool.py": "VALUE = 1\n" });
+  stage(rootDir, { "tool.py": UNUSED_OS });
+  assert.deepEqual(blockingPairs(rootDir), [["no-suppression-growth", "tool.py"]]);
+});
+
 test("--staged reads a suppression from the index, not from the working tree", (t) => {
   const { rootDir } = useRepository(t);
   commitFiles(rootDir, { ...LIMITS, "tool.py": "VALUE = 1\n" });

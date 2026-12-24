@@ -103,6 +103,8 @@ Prints one line per key, tab-separated, and exits 0:
   <key><TAB>unset<TAB><reason>        no layer sets a valid value
 and, before a key's line, one line per layer that holds an invalid value:
   <key><TAB>invalid<TAB><file>: <what it holds>
+A comment-policy.yaml or comment-policy.local.yaml that does not parse and names no comment
+policy key gets no such line: stderr names it once, with the fix.
 A layer that does not apply (no git working tree, a root that is $HOME or an
 ancestor of it, a broken pointer) prints every key as unset with that reason. The
 caller resolves userConfig and the defaults. Exit 2 on a usage error, 3 when the
@@ -803,6 +805,7 @@ for key in "${KEYS[@]}"; do
       continue
     fi
     if [[ -n "$bad" ]]; then
+      [[ -z "$unparsed" ]] || UNPARSED_FILES+="$layer"$'\n'
       [[ "$bad_file: $bad" == "$problem" ]] || printf '%s\tinvalid\t%s: %s\n' "$key" "$bad_file" "$bad"
       problem="$bad_file: $bad"
     elif [[ -n "$val" ]]; then
@@ -821,6 +824,11 @@ for key in "${KEYS[@]}"; do
   else
     printf '%s\tunset\tno valid value in %s\n' "$key" "$where"
   fi
+done
+
+for file in "$POLICY" "$POLICY_PERSONAL"; do
+  load "$file"
+  [[ "${FILE_STATE[slot]}" != unparsed ]] || report_unparsed "$file"
 done
 
 if [[ -n "$lint" ]]; then

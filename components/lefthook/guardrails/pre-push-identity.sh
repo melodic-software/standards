@@ -23,13 +23,7 @@ nl='
 revisions=""
 seen_refs=0
 
-while IFS= read -r line || [ -n "$line" ]; do
-  line="${line%"$cr"}"
-  [ -n "$line" ] || continue
-  # shellcheck disable=SC2086 # pre-push stdin fields are space-separated SHAs and refs
-  set -- $line
-  lsha="${2:-}"
-  rsha="${4:-}"
+while IFS=" $cr" read -r _ lsha _ rsha _ || [ -n "$lsha" ]; do
   [ -n "$lsha" ] || continue
   seen_refs=1
   case "$lsha" in

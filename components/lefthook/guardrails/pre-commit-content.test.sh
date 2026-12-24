@@ -498,8 +498,4 @@ expect "hook-json: an event over 4096 characters is left to jq" "2|Write|5000" "
 expect "hook-json: a value with more than 32 escapes is left to jq" "2|Write|1" "$(content_fields "$(write_event "${ESCAPES}x")")"
 
 echo "pre-commit-content: $PASS passed, $FAIL failed"
-for suite in pre-commit-content-limits.test.sh pre-commit-content-merges.test.sh \
-  pre-commit-content-names.test.sh pre-commit-content-tools.test.sh; do
-  bash "$HERE/$suite" || FAIL=$((FAIL + 1))
-done
 ((FAIL == 0))

@@ -90,6 +90,7 @@ function classifySingleHeadItem({ item, baseSlotSize, baseMaxByName, hasBase, mo
     item.severity !== "warning" &&
     (mode === "enforcing" || (mode === "auto" && hasBase && (grewBySlot || grewByName)));
   const entry = { rule: item.rule, file: item.file, line: item.line, message: item.message };
+  if (item.suppression !== undefined) entry.suppression = item.suppression;
   if (isBlocking) {
     buckets.blockingFindings.push({ ...entry, severity: "error" });
     return;
