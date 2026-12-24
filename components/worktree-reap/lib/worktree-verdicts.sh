@@ -3,17 +3,14 @@
 LANE_RELEASE_DAYS=30
 
 resolve_option() {
-  local key="$1" neutral_env="${1^^}" legacy_env="CLAUDE_PLUGIN_OPTION_${1^^}" val
-  val="${!neutral_env:-}"
-  if [[ -n "$val" && "$val" != *'${'* && "$val" =~ ^[1-9][0-9]*$ ]]; then
-    printf '%s' "$val"
-    return 0
-  fi
-  val="${!legacy_env:-}"
-  if [[ -n "$val" && "$val" != *'${'* && "$val" =~ ^[1-9][0-9]*$ ]]; then
-    printf '%s' "$val"
-    return 0
-  fi
+  local key="$1" name val
+  for name in "${1^^}" "CLAUDE_PLUGIN_OPTION_${1^^}"; do
+    val="${!name:-}"
+    if [[ "$val" =~ ^[1-9][0-9]*$ ]]; then
+      printf '%s' "$val"
+      return 0
+    fi
+  done
   local settings="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json"
   if [[ -f "$settings" && -r "$settings" ]]; then
     val=""
@@ -51,9 +48,7 @@ resolve_stale_days() {
 }
 
 resolve_held_release_days() {
-  local stale
-  stale="$(resolve_stale_days)"
-  resolve_option worktree_held_release_days "$stale"
+  resolve_option worktree_held_release_days "${1:-$(resolve_stale_days)}"
 }
 
 resolve_owner_list() {
@@ -136,30 +131,32 @@ _lane_load_automation_helper() {
   return 1
 }
 
-lane_regen_args() {
-  local name auto_out auto_rc=1
-  REGEN_ARGS=()
-  [[ -n "$2" ]] || return 0
-  if _lane_load_automation_helper; then
-    auto_out="$(git -C "$1" show "$2:automation.json" 2>/dev/null |
-      automation_conventions_list - conventions.sourceControl.worktreeRegenerableFolders)"
-    auto_rc=$?
-  fi
-  if ((auto_rc == 0)); then
-    while IFS= read -r name; do
-      [[ "$name" =~ ^[A-Za-z0-9._-]+$ && "$name" != . && "$name" != .. ]] && REGEN_ARGS+=(--regenerable "$name")
-    done <<<"$auto_out"
-    return 0
-  fi
+_lane_read_automation() {
+  _lane_load_automation_helper || return 1
+  REPLY="$(git -C "$1" show "$2:automation.json" 2>/dev/null | "automation_conventions_$3" - "$4")"
+}
+
+_lane_add_regen_args() {
+  local name
   while IFS= read -r name; do
     [[ "$name" =~ ^[A-Za-z0-9._-]+$ && "$name" != . && "$name" != .. ]] && REGEN_ARGS+=(--regenerable "$name")
-  done < <(git -C "$1" show "$2:docs/conventions/source-control.yaml" 2>/dev/null |
+  done
+}
+
+lane_regen_args() {
+  REGEN_ARGS=()
+  [[ -n "$2" ]] || return 0
+  if _lane_read_automation "$1" "$2" list conventions.sourceControl.worktreeRegenerableFolders; then
+    _lane_add_regen_args <<<"$REPLY"
+    return 0
+  fi
+  _lane_add_regen_args < <(git -C "$1" show "$2:docs/conventions/source-control.yaml" 2>/dev/null |
     LC_ALL=C awk -v STRICT=1 -f "$3" 2>/dev/null |
     LC_ALL=C awk -F '\t' '$1 ~ /^worktree_regenerable_folders\.[0-9]+$/ { print substr($0, length($1) + 2) }')
 }
 
 lane_conventions_scalar() {
-  local auto_path="" auto_val auto_rc=1
+  local auto_path=""
   [[ -n "$2" ]] || return 0
   case "$4" in
     standards_repository) auto_path="conventions.standardsRepository" ;;
@@ -168,14 +165,9 @@ lane_conventions_scalar() {
     workspace_environment_down) auto_path="conventions.sourceControl.workspaceEnvironmentDown" ;;
     *) ;;
   esac
-  if [[ -n "$auto_path" ]] && _lane_load_automation_helper; then
-    auto_val="$(git -C "$1" show "$2:automation.json" 2>/dev/null |
-      automation_conventions_get - "$auto_path")"
-    auto_rc=$?
-    if ((auto_rc == 0)); then
-      printf '%s\n' "$auto_val"
-      return 0
-    fi
+  if [[ -n "$auto_path" ]] && _lane_read_automation "$1" "$2" get "$auto_path"; then
+    printf '%s\n' "$REPLY"
+    return 0
   fi
   git -C "$1" show "$2:docs/conventions/source-control.yaml" 2>/dev/null |
     LC_ALL=C awk -v STRICT=1 -f "$3" 2>/dev/null |
@@ -183,16 +175,10 @@ lane_conventions_scalar() {
 }
 
 lane_workspace_environment_down() {
-  local auto_val auto_rc=1
   [[ -n "$2" ]] || return 1
-  if _lane_load_automation_helper; then
-    auto_val="$(git -C "$1" show "$2:automation.json" 2>/dev/null |
-      automation_conventions_get - conventions.sourceControl.workspaceEnvironmentDown)"
-    auto_rc=$?
-    if ((auto_rc == 0)); then
-      [[ "$auto_val" == true ]]
-      return
-    fi
+  if _lane_read_automation "$1" "$2" get conventions.sourceControl.workspaceEnvironmentDown; then
+    [[ "$REPLY" == true ]]
+    return
   fi
   grep -qw down < <(git -C "$1" show "$2:docs/conventions/workspace-environment.md" 2>/dev/null)
 }
@@ -252,7 +238,7 @@ lane_verdict_get() {
 }
 
 lane_verdict_put() {
-  local file="$1" tmp line
+  local file="$1" tmp line key i=12
   tmp="$file.$$.tmp"
   line="{\"key\":\"$2\",\"verdict\":\"$3\",\"epoch\":$4"
   TZ=UTC0 printf -v REPLY '%(%Y-%m-%dT%H:%M:%SZ)T' "$4"
@@ -269,22 +255,13 @@ lane_verdict_put() {
   line+=",\"why\":$REPLY,\"evidence\":${10}"
   json_str "${11}"
   line+=",\"run\":$REPLY"
-  if [[ -n "${12:-}" ]]; then
-    json_str "${12}"
-    line+=",\"pr\":$REPLY"
-  fi
-  if [[ -n "${13:-}" ]]; then
-    json_str "${13}"
-    line+=",\"model\":$REPLY"
-  fi
-  if [[ -n "${14:-}" ]]; then
-    json_str "${14}"
-    line+=",\"effort\":$REPLY"
-  fi
-  if [[ -n "${15:-}" ]]; then
-    json_str "${15}"
-    line+=",\"cli_version\":$REPLY"
-  fi
+  for key in pr model effort cli_version; do
+    if [[ -n "${!i:-}" ]]; then
+      json_str "${!i}"
+      line+=",\"$key\":$REPLY"
+    fi
+    i=$((i + 1))
+  done
   line+="}"
   mkdir -p -- "${file%/*}" || return 1
   if ! printf '%s\n' "$line" >"$tmp" || ! mv -f -- "$tmp" "$file"; then

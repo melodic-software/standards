@@ -349,6 +349,12 @@ TMPDIR="$INCLUDE_TMP" bash "$SCRIPT_DIR/worktree-include.sh" sync-back "$ROOT_CA
   --copy not-carried.txt 2>/dev/null
 assert_eq "include: sync-back refuses a path outside .worktreeinclude" 2 "$?"
 assert_eq "include: a refused sync-back leaves no temp file" "" "$(ls -A "$INCLUDE_TMP")"
+printf 'main-only\n' >"$REPO_CAR/main-only.env"
+printf 'new-env\n' >"$ROOT_CAR/wt-edited/new.env"
+assert_eq "include: a unified diff shows modified, new and absent files against the main checkout" \
+  "-main-env|+worktree-env, edited again|+new-env|-main-only" \
+  "$(bash "$SCRIPT_DIR/worktree-include.sh" diff "$ROOT_CAR/wt-edited" --main-root "$REPO_CAR" --unified |
+    grep -E '^[-+][^-+]' | paste -sd '|')"
 mkdir -p "$TEST_TMPDIR/stopping-git"
 cat >"$TEST_TMPDIR/stopping-git/git" <<EOF
 #!/usr/bin/env bash
@@ -369,6 +375,21 @@ assert_eq "release: a failed held-file check gives no verdict key" "2|" "$?|$LAN
 lane_verdict_put "$TEST_TMPDIR/judged.json" key keep "$NOW_TS" /wt head stranded "" why '[]' run "" 'a "model"' high 1.2.3
 assert_eq "release: a verdict records the model, effort and CLI version that judged it" 'a "model" high 1.2.3' \
   "$(jq -r '"\(.model) \(.effort) \(.cli_version)"' "$TEST_TMPDIR/judged.json")"
+
+ROOT_DET="$TEST_TMPDIR/root-det"
+mkdir -p "$ROOT_DET"
+for n in clean dirty locked; do
+  git -C "$REPO_HOLD" worktree add -q --detach "$ROOT_DET/wt-$n" origin/main >/dev/null 2>&1
+  touch -d "@$OLD_TS" "$ROOT_DET/wt-$n/.git"
+done
+printf 'untracked\n' >"$ROOT_DET/wt-dirty/new.txt"
+git -C "$REPO_HOLD" worktree lock "$ROOT_DET/wt-locked"
+RUN_DET="$(ROOT_AGE="$ROOT_DET" reap_age --dry-run)"
+assert_eq "age: an aged clean detached worktree is a removal" "remove aged would-remove" "$(row "$RUN_DET" /wt-clean)"
+assert_eq "age: an aged dirty detached worktree is a forced removal" "remove aged-force would-remove" "$(row "$RUN_DET" /wt-dirty)"
+assert_eq "age: an aged detached worktree with a live lock is kept" "keep live-lock kept" "$(row "$RUN_DET" /wt-locked)"
+assert_eq "age: a detached row records its branch and lock facts" "yes yes" \
+  "$(jq -rs '.[] | select(.type == "worktree" and (.path | endswith("/wt-locked"))) | .facts["worktree-reap"] | "\(.branch_ok) \(.locked)"' "$RUN_DET")"
 
 ROOT_EXT="$TEST_TMPDIR/root-ext"
 mkdir -p "$ROOT_EXT"

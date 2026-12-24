@@ -24,7 +24,31 @@ none_rc=0
 IN_USE_LIB_DIR="$MATCH_STUB" in_use_match_source "$MATCH_STUB/report.json" "$MATCH_STUB" >/dev/null 2>&1 || none_rc=$?
 assert_eq "in-use matcher with no match: returns 1" "1" "$none_rc"
 
+MATCH_TARGET="$(physical_dir "$TEST_TMPDIR")/match-target"
+mkdir -p "$MATCH_TARGET/sub"
+printf '{"sources":{"processes":{"paths":["%s/sub"]},"claude_code":{"paths":["%s"]}}}\n' \
+  "$MATCH_TARGET" "$MATCH_TARGET" >"$TEST_TMPDIR/both.json"
+printf '{"sources":{"processes":{"paths":[]},"claude_code":{"paths":["%s"]}},"inotify_inodes":["%s"]}\n' "$MATCH_TARGET" \
+  "$(python3 -I -c 'import os, sys; s = os.stat(sys.argv[1]); print(f"{os.major(s.st_dev)}:{os.minor(s.st_dev)}:{s.st_ino}" if hasattr(os, "major") else "")' "$MATCH_TARGET/sub")" \
+  >"$TEST_TMPDIR/watched.json"
+printf '{"sources":{"claude_code":{"paths":["%s"]}}}\n' "$MATCH_TARGET" >"$TEST_TMPDIR/session.json"
+assert_eq "in-use matcher: a process path is named before a session path" "processes" \
+  "$(in_use_match_source "$TEST_TMPDIR/both.json" "$MATCH_TARGET")"
+assert_eq "in-use matcher: a session path alone names its source" "claude_code" \
+  "$(in_use_match_source "$TEST_TMPDIR/session.json" "$MATCH_TARGET")"
+
+AGY_BRAIN="$TEST_TMPDIR/agy-brain"
+mkdir -p "$AGY_BRAIN/brain/conv"
+printf '["%s", 5]\n' "$MATCH_TARGET" >"$AGY_BRAIN/brain/conv/active_workspaces.json"
+AGY_RPT="$TEST_TMPDIR/agy-report.json"
+WORKTREE_IN_USE_CLAUDE_DIR="$EMPTY_CODEX" WORKTREE_IN_USE_CODEX_DIR="$EMPTY_CODEX" WORKTREE_IN_USE_ANTIGRAVITY_DIR="$AGY_BRAIN" \
+  in_use_collect_report "$AGY_RPT" 120 "" "$PROC_OK" "$NOW_BASE"
+assert_eq "in-use collect: an active Antigravity workspace is in use" "antigravity" \
+  "$(in_use_match_source "$AGY_RPT" "$MATCH_TARGET")"
+
 if [[ $(uname -s) == Linux ]]; then
+  assert_eq "in-use matcher: a watched folder below the target reads as a process" "processes" \
+    "$(in_use_match_source "$TEST_TMPDIR/watched.json" "$MATCH_TARGET")"
   UNDUMP_DIR="$TEST_TMPDIR/non-dumpable"
   UNDUMP_ARG="$TEST_TMPDIR/non-dumpable-arg"
   mkdir -p "$UNDUMP_DIR" "$UNDUMP_ARG"
@@ -157,6 +181,25 @@ assert_eq "partial base-window: affected worktree fails closed as UNKNOWN" \
   "UNKNOWN" "$(printf '%s\n' "$PARTIAL_OUT" | awk -F'\t' '$1 ~ /\/wt-before$/ {print $14}')"
 assert_contains "partial base-window: affected worktree reports incomplete base patch-ids" \
   "$(printf '%s\n' "$PARTIAL_OUT" | awk -F'\t' '$1 ~ /\/wt-before$/ {print $15}')" "base-patchid-incomplete"
+
+if [[ $(uname -s) == Linux ]]; then
+  LANE_WT="$(physical_dir "$ROOT_PIPE/wt-2")"
+  LANE_CFG="$TEST_TMPDIR/lane-cfg"
+  mkdir -p "$LANE_CFG/sessions" "$LANE_CFG/projects"
+  git -C "$REPO_PIPE" worktree lock "$LANE_WT" \
+    --reason 'lane: lane active on test-host session owner since 2020-01-01T00:00:00Z; unlock when the owning lane is done'
+  read -r -a STAT_FIELDS < <(sed 's/.*) //' "/proc/$$/stat")
+  stale_note() {
+    printf '{"pid":%s,"sessionId":"other","procStart":"%s","cwd":"%s"}\n' "$$" "${STAT_FIELDS[19]}" "$1" >"$LANE_CFG/sessions/other.json"
+    CLAUDE_CONFIG_DIR="$LANE_CFG" HOSTNAME=test-host bash "$SCRIPT_DIR/worktree-claim.sh" stale "$LANE_WT" --repo-dir "$REPO_PIPE"
+  }
+  assert_contains "stale: another live session inside the worktree keeps the lock" "$(stale_note "$LANE_WT")" \
+    "live session other (process $$) works in $LANE_WT"
+  assert_contains "stale: another live session outside the worktree does not keep the lock" "$(stale_note "$REPO_PIPE")" \
+    "stale: session owner on test-host"
+  assert_contains "stale: a session directory that is not a POSIX path keeps the lock" "$(stale_note relative/dir)" \
+    "cannot resolve session other working directory"
+fi
 
 MARKER_WT="$ROOT_PIPE/wt-1"
 MARKER_GITDIR="$(git -C "$MARKER_WT" rev-parse --absolute-git-dir)"
