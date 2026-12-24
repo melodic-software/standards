@@ -70,9 +70,10 @@ it into docs or help. Two keys set this:
 
 - `doc_scope`: which doc comments may stay. `all`: every one. `public`: only those in the
   table below. `none`: none but the text a program reads.
-- `doc_max_lines`: how many lines of text one doc comment may hold. A line with only
-  markers, XML tags or a help keyword such as `.SYNOPSIS` is not a line of text. Lines
-  about a parameter, a result, an error or an example do not count either:
+- `doc_max_lines`: how many lines of text one doc comment may hold. The shared value is
+  our own judgment. A line with only markers, XML tags or a help keyword such as
+  `.SYNOPSIS` is not a line of text. Lines about a parameter, a result, an
+  error or an example do not count either:
   [.NET](https://learn.microsoft.com/dotnet/csharp/language-reference/xmldoc/recommended-tags)
   and [PEP 257](https://peps.python.org/pep-0257/) want every parameter described. The lint knows the
   C# elements, tags such as `@param`, the Google, NumPy and Sphinx sections of a Python

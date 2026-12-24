@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { evaluateCantFailTests } from "./lib/cant-fail-scanners.mjs";
+import { evaluatePolicyRatchets } from "./lib/evaluator.mjs";
 
 function findingsFor(body) {
   const content = [
@@ -190,6 +191,38 @@ const ALWAYS_ASSERTS = {
     "  } finally {",
     "    stop();",
     "  }",
+    ASSERT_TOTAL,
+  ],
+  "after a skip with a reason and a return": [
+    "if (!ready) {",
+    '  t.skip("needs a POSIX shell");',
+    "  return;",
+    "}",
+    ASSERT_TOTAL,
+  ],
+  "after a skip and a return without semicolons": [
+    "if (!ready) {",
+    "  ctx.skip('needs a POSIX shell')",
+    "  return",
+    "}",
+    "assert.equal(total, 42)",
+  ],
+  "after a skip that spans lines and a return": [
+    "if (!ready) {",
+    "  context.skip(",
+    '    reasonFor("POSIX shell"),',
+    "  );",
+    "  return;",
+    "}",
+    ASSERT_TOTAL,
+  ],
+  "after a skip and a return below a condition that spans lines": [
+    "if (",
+    "  !ready",
+    ") {",
+    '  t.skip("needs a POSIX shell");',
+    "  return;",
+    "}",
     ASSERT_TOTAL,
   ],
   "after a callback that returns early": [
@@ -432,3 +465,237 @@ for (const [place, body] of Object.entries(MAY_SKIP_ASSERTIONS)) {
     assert.deepEqual(findingsFor(body), CONDITIONAL_TEST);
   });
 }
+
+const RETURNS_WITHOUT_A_SKIP = {
+  "after a bare return in a block": ["if (!ready) {", "  return;", "}", ASSERT_TOTAL],
+  "after a skip below another condition and a return": [
+    "if (!ready) {",
+    '  if (late) t.skip("needs a POSIX shell");',
+    "  return;",
+    "}",
+    ASSERT_TOTAL,
+  ],
+  "after a skip, another statement and a return": [
+    "if (!ready) {",
+    '  t.skip("needs a POSIX shell");',
+    "  stop();",
+    "  return;",
+    "}",
+    ASSERT_TOTAL,
+  ],
+  "after a skip of something else and a return": [
+    "if (!ready) {",
+    "  reader.skip(4);",
+    "  return;",
+    "}",
+    ASSERT_TOTAL,
+  ],
+  "after a skip that only adds a skipped subtest and a return": [
+    "if (!ready) {",
+    '  it.skip("needs a POSIX shell");',
+    "  return;",
+    "}",
+    ASSERT_TOTAL,
+  ],
+  "after a skip and a return outside a condition": [
+    'stop(); t.skip("needs a POSIX shell");',
+    "return;",
+    ASSERT_TOTAL,
+  ],
+};
+
+for (const [place, body] of Object.entries(RETURNS_WITHOUT_A_SKIP)) {
+  test(`reports the return line of a JS test that asserts ${place}`, () => {
+    const line = 3 + body.findIndex((text) => text.trim() === "return;");
+    assert.deepEqual(findingsFor(body), [{ kind: "conditional-assertion", line }]);
+  });
+}
+
+const HELPER_PATH = "src/lib/helper.mjs";
+const ASSERTING_HELPER = [
+  "export async function verdictOf(total) {",
+  "  assert.equal(total, 42);",
+  "}",
+].join("\n");
+
+function testCalling(importLine, call = "verdictOf(total);") {
+  return {
+    path: "src/sample.test.mjs",
+    content: [importLine, 'test("sample", () => {', `  ${call}`, "});", ""].join("\n"),
+  };
+}
+
+function kindsWithHelper(testFile, helper) {
+  return evaluateCantFailTests([testFile], "error", [testFile, helper]).map(({ kind }) => kind);
+}
+
+const HELPER_IMPORTS = {
+  "a named import": testCalling('import { verdictOf } from "./lib/helper.mjs";'),
+  "a renamed import over several lines": testCalling(
+    'import helper, {\n  other, // unused\n  verdictOf as check,\n} from "./lib/helper.mjs";',
+    "check(total);",
+  ),
+  "a require call": testCalling(
+    'const { verdictOf: check } = require("./lib/helper.mjs");',
+    "check(1);",
+  ),
+};
+
+const HELPER_BODIES = {
+  "in a callback": "  rows.forEach((row) => {\n    assert.equal(row.total, 42);\n  });",
+  "in an arrow callback without braces": "  rows.forEach((row) => assert.equal(row.total, 42));",
+  "after a stored function":
+    "  const add = (row) => row.total + 1;\n  assert.equal(add(rows[0]), 42);",
+  "below a condition after a typed function":
+    "  function read(id: string): void {}\n  if (rows) {\n    assert.equal(rows[0], 42);\n  }",
+  "after a stored method":
+    "  const reader = {\n    read() {},\n  };\n  assert.equal(reader.read(), 42);",
+};
+
+for (const [place, body] of Object.entries(HELPER_BODIES)) {
+  test(`accepts a JS test whose imported helper asserts ${place}`, () => {
+    const helper = { path: HELPER_PATH, content: `export function verdictOf(rows) {\n${body}\n}` };
+    assert.deepEqual(kindsWithHelper(HELPER_IMPORTS["a named import"], helper), []);
+  });
+}
+
+for (const [shape, testFile] of Object.entries(HELPER_IMPORTS)) {
+  test(`accepts a JS test that asserts in a helper from ${shape}`, () => {
+    const helper = { path: HELPER_PATH, content: ASSERTING_HELPER };
+    assert.deepEqual(kindsWithHelper(testFile, helper), []);
+  });
+}
+
+test("reads the TypeScript source of a helper imported by its .js name", () => {
+  const testFile = testCalling('import { verdictOf } from "./lib/helper.js";');
+  const helper = { path: "src/lib/helper.ts", content: ASSERTING_HELPER };
+  assert.deepEqual(kindsWithHelper(testFile, helper), []);
+});
+
+function helperHolding(...body) {
+  return ["export function verdictOf(total) {", ...body, "}"].join("\n");
+}
+
+const HELPERS_WITHOUT_ASSERTION = {
+  "only stores a function that asserts": helperHolding(
+    "  const job = (id) => {",
+    "    assert.ok(id);",
+    "  };",
+    "  return { job };",
+  ),
+  "only returns a function that asserts": helperHolding(
+    "  return (id) => assert.equal(id, total);",
+  ),
+  "only returns a method that asserts": helperHolding(
+    "  return Object.freeze({",
+    "    job(id) {",
+    "      assert.ok(id);",
+    "    },",
+    "  });",
+  ),
+  "only returns a typed method that asserts": helperHolding(
+    "  return {",
+    "    job(id: string): Promise<void> {",
+    "      assert.ok(id);",
+    "    },",
+    "  };",
+  ),
+  "only returns a method with an object type that asserts": helperHolding(
+    "  return {",
+    "    job(id: string): { id: string } {",
+    "      assert.ok(id);",
+    "    },",
+    "  };",
+  ),
+  "only declares a function that asserts": helperHolding(
+    "  function job(id) {",
+    "    assert.ok(id);",
+    "  }",
+    "  return job;",
+  ),
+  "holds its assertion in a comment": helperHolding("  /* assert.equal(total, 42); */"),
+  "holds no assertion": "export function verdictOf(total) {\n  return total + 1;\n}",
+  "only throws on bad input":
+    'export function verdictOf(total) {\n  if (!total) throw new TypeError("total");\n}',
+  "stands beside an asserting function": `export function verdictOf() {}\n${ASSERTING_HELPER.replace("verdictOf", "other")}`,
+  "only passes on a helper of a third file": 'export { verdictOf } from "./third.mjs";',
+};
+
+for (const [reason, content] of Object.entries(HELPERS_WITHOUT_ASSERTION)) {
+  test(`reports a JS test whose imported helper ${reason}`, () => {
+    const testFile = HELPER_IMPORTS["a named import"];
+    assert.deepEqual(kindsWithHelper(testFile, { path: HELPER_PATH, content }), ["zero-assertion"]);
+  });
+}
+
+test("reports a JS test whose imported helper cannot be read", () => {
+  const testFile = HELPER_IMPORTS["a named import"];
+  assert.deepEqual(
+    kindsWithHelper(testFile, { path: "lib/helper.mjs", content: ASSERTING_HELPER }),
+    ["zero-assertion"],
+  );
+});
+
+const TESTS_WITHOUT_A_HELPER_CALL = {
+  "imports the helper in a comment": testCalling(
+    '/*\nimport { verdictOf } from "./lib/helper.mjs";\n*/',
+  ),
+  "calls a method with the name of the helper": testCalling(
+    'import { verdictOf } from "./lib/helper.mjs";',
+    "reader.verdictOf(total);",
+  ),
+};
+
+for (const [reason, testFile] of Object.entries(TESTS_WITHOUT_A_HELPER_CALL)) {
+  test(`reports a JS test that ${reason}`, () => {
+    const helper = { path: HELPER_PATH, content: ASSERTING_HELPER };
+    assert.deepEqual(kindsWithHelper(testFile, helper), ["zero-assertion"]);
+  });
+}
+
+test("accepts a JS test that spreads the result of an imported helper", () => {
+  const testFile = testCalling(
+    'import { verdictOf } from "./lib/helper.mjs";',
+    "render([...verdictOf(total)]);",
+  );
+  const helper = { path: HELPER_PATH, content: ASSERTING_HELPER };
+  assert.deepEqual(kindsWithHelper(testFile, helper), []);
+});
+
+test("reports a JS test that calls an imported helper only below a condition", () => {
+  const testFile = testCalling(
+    'import { verdictOf } from "./lib/helper.mjs";',
+    "if (ready) verdictOf(total);",
+  );
+  const helper = { path: HELPER_PATH, content: ASSERTING_HELPER };
+  assert.deepEqual(kindsWithHelper(testFile, helper), ["conditional-assertion"]);
+});
+
+function blockedRules(input) {
+  const { blockingFindings } = evaluatePolicyRatchets({ mode: "auto", ...input });
+  return blockingFindings.map(({ rule }) => rule);
+}
+
+test("reads an imported helper that is outside a partial scan", () => {
+  const testFile = HELPER_IMPORTS["a named import"];
+  const repositoryFiles = [testFile, { path: HELPER_PATH, content: ASSERTING_HELPER }];
+  const scan = { files: [testFile], repositoryFiles, baseFiles: [] };
+  assert.deepEqual(blockedRules(scan), []);
+});
+
+test("blocks a change that moves an imported helper and drops its assertion", () => {
+  const baseTest = testCalling('import { verdictOf } from "./lib/old.mjs";');
+  const headFiles = [
+    HELPER_IMPORTS["a named import"],
+    { path: HELPER_PATH, content: "export function verdictOf() {}" },
+  ];
+  const changes = {
+    files: headFiles,
+    baseFiles: [
+      baseTest,
+      { path: HELPER_PATH, basePath: "src/lib/old.mjs", content: ASSERTING_HELPER },
+    ],
+  };
+  const scan = { files: headFiles, baseFiles: [baseTest], changes };
+  assert.deepEqual(blockedRules(scan), ["cant-fail-test"]);
+});

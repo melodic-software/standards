@@ -196,7 +196,14 @@ const PLAIN_NAME = "name";
 const JOINED_TOKENS = new Set(["=>", "process."]);
 
 function newLevel(bracket, opener) {
-  return { bracket, opener, jumpTarget: "", awaitsFunctionBody: false };
+  return {
+    bracket,
+    opener,
+    jumpTarget: "",
+    awaitsFunctionBody: false,
+    storesArrow: false,
+    declaresReturnType: false,
+  };
 }
 
 function newUnbracedIf() {
@@ -370,4 +377,54 @@ export function advanceUnbracedIf(line, previous) {
     insideConditional ||= state.phase !== "ended";
   }
   return resultAtLineEnd(state, insideConditional);
+}
+
+function isStoredFunction({ opener, storesArrow }, index, levels) {
+  if (storesArrow) return true;
+  return index > 1 && opener === FUNCTION_BODY && levels[index - 1].bracket !== "(";
+}
+
+function trackStoredFunction(ch, { levels, previous }) {
+  const level = levels.at(-1);
+  if (ch === ";" || ch === ",") {
+    level.storesArrow = false;
+    level.declaresReturnType = false;
+  }
+  if (previous === "=>" && level.bracket !== "(" && !/[\s{]/u.test(ch)) level.storesArrow = true;
+  if (previous === ")" && ch === ":") level.declaresReturnType = true;
+}
+
+function openTypedFunctionBody(typeEnd, declaringLevel, { levels }) {
+  if (!declaringLevel.declaresReturnType || typeEnd === ":") return;
+  declaringLevel.declaresReturnType = false;
+  levels.at(-1).opener = FUNCTION_BODY;
+}
+
+function stepCodeToken(line, start, state) {
+  const ch = line[start] ?? "";
+  const { previous } = state;
+  const level = state.levels.at(-1);
+  trackStoredFunction(ch, state);
+  const end = stepIfToken(line, start, state);
+  if (ch === "{") openTypedFunctionBody(previous, level, state);
+  const runsOnCall = !state.levels.some(isStoredFunction);
+  return { end, code: runsOnCall ? line.slice(start, end + 1) : "" };
+}
+
+export function readCodeRunByCall(functionLines) {
+  const state = newUnbracedIf();
+  let codeRun = "";
+  for (const line of functionLines) {
+    for (let col = 0; col < line.length; col += 1) {
+      if (state.openLiteral !== "" || /["'`/]/u.test(line[col] ?? "")) {
+        col = stepIfToken(line, col, state);
+      } else {
+        const { end, code } = stepCodeToken(line, col, state);
+        codeRun += code;
+        col = end;
+      }
+    }
+    codeRun += "\n";
+  }
+  return codeRun;
 }

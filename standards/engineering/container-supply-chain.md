@@ -30,7 +30,7 @@ A new image lane may be report-only only for a bounded baseline-and-triage perio
 ## Artifact identity and lifecycle
 
 - Build from reviewed source and immutable base-image identities. A readable tag may accompany a digest, but does not replace it; Docker documents why [tags alone are mutable](https://docs.docker.com/build/building/best-practices/#pin-base-image-versions).
-- Generate and retain the platform-supported SBOM and provenance for a release image. Verification uses the image digest and provenance subject, not a mutable registry tag.
+- Generate and retain the platform-supported SBOM and provenance for a release image. Verification uses the image digest and provenance subject, not a mutable registry tag. Sign the provenance on the hosted build platform. Before publishing a tag or deploying, verify the signature, the builder identity, the source repository and commit, and the digest.
 - Publish and deploy the same scanned digest. Rebuilding after the scan produces a different artifact and requires a new scan.
 - Rebuild and redeploy when a base or included component needs remediation. Do not mutate a running container as a patch path.
 - Keep the builder, frontend, runtime, base image, and scanner on maintained release lines through reviewed automated updates. Re-audit the tool boundary when an upstream deprecates a mode, changes output/exit semantics, or ends support.
@@ -51,5 +51,6 @@ Runtime exceptions are deployment decisions, not Dockerfile-check suppressions. 
 - [OSV-Scanner usage](https://google.github.io/osv-scanner/usage/)
 - [OSV-Scanner image scanning](https://google.github.io/osv-scanner/usage/scan-image)
 - [OSV-Scanner output and return codes](https://google.github.io/osv-scanner/output/)
+- [SLSA, Verifying artifacts](https://slsa.dev/spec/v1.2/verifying-artifacts)
 - [NIST SP 800-190, Application Container Security Guide](https://doi.org/10.6028/NIST.SP.800-190)
 - [OWASP Docker Security Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Docker_Security_Cheat_Sheet.html)

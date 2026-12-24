@@ -20,6 +20,7 @@ const PROFILES = Object.freeze({
     language: "js-ts",
     assertionSignalRe:
       /\b(?:assert[A-Za-z0-9_.]*|expect[A-Za-z0-9_.]*|should|verify[A-Za-z0-9_]*|t\.assert|t\.test|fail)\b|\bthrow\s+new\s+/u,
+    importedAssertionRe: /\b(?:assert|expect)\b[A-Za-z0-9_.]*\s*\(/u,
     mockOnlyRe:
       /\bexpect\([^)]+\)\s*(?:\.\s*not\s*)?\.\s*toHaveBeenCalled(?:Times|With|LastCalledWith|NthCalledWith)?\s*\(/u,
     trivialAssertRe: Object.freeze([
@@ -31,6 +32,10 @@ const PROFILES = Object.freeze({
     selfCompareRe: SHARED_SELF_COMPARE_RES,
     conditionalStartRe: /^\s*if\s*\(/u,
     earlyReturnRe: /^\s*return\b/u,
+    skipExample:
+      " (`{ skip: condition }`, or `t.skip(reason)` in the branch with `return` on the next line)",
+    trailingSkipRe:
+      /[;{}]\s*(?:await\s+)?(?:context|ctx|t|this)\s*\.\s*skip\s*\([^()]*(?:\([^()]*\)[^()]*)*\)\s*;?\s*$/u,
     recomputedRe: RECOMPUTED_RES,
   },
   python: {
