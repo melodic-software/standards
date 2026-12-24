@@ -17,13 +17,15 @@ import test, { after } from "node:test";
 const ROOT = path.dirname(findPackageJSON(import.meta.url));
 const require = createRequire(path.join(ROOT, "distribution/package.json"));
 const Ajv2020 = require("ajv/dist/2020").default;
-const { parse } = require("yaml");
+const { isMap, parseDocument } = require("yaml");
 
 const RECORDS = "docs/conventions/ecosystems";
 const CONTRACT = "docs/contracts/ecosystem-commands";
 const SUBSET_READER = "plugins/code-metrics/scripts/yaml_subset.py";
 const ORG_SUFFIX = ".org.yaml";
-const COMMAND_KEYS = ["build-cmd", "test-cmd", "check-cmd", "fix-cmd", "code-fix-cmd"];
+const PERSONAL_SUFFIX = ".local.yaml";
+const RECORD_NAME = /^(?<ecosystem>[a-z\d-]+)(?<org>\.org)?\.yaml$/u;
+const OTHER_FILES = new Set(["README.md", path.basename(import.meta.filename)]);
 const SHELL_WORDS = new Set(
   "[ bash dirname done echo fi for git mktemp printf rm sed set sort test".split(" "),
 );
@@ -36,12 +38,13 @@ const CONFIG_FILE =
   /(?<=\s)--?(?:config(?:-file|-path)?|rcfile|base|overlay)[= ](?<file>\.?\w[\w./-]*)/gu;
 const CHECKOUT_WITHOUT_PATH = /\$(?<variable>std|ciw)\b(?!\/\.?\w)/gu;
 const ENABLED_LINE = /^enabled: true$/mu;
-const EXCLUSION = /\s--?exclude(?:-path)?\b/u;
+const EXCLUSION = /\s--?(?:extend-)?exclude(?:-path)?\b/u;
+const ACTION_FOLDER = /\.github\/actions\/(?<action>[\w-]+)\//gu;
 const VERSION = /\d+(?:\.\d+)+/u;
 
 const readRoot = (file) => readFileSync(path.join(ROOT, file), "utf8");
-const listYaml = (folder) =>
-  readdirSync(path.join(ROOT, folder)).filter((name) => name.endsWith(".yaml"));
+const holdsWord = (text, word) =>
+  new RegExp(`(?<![\\w-])${RegExp.escape(word)}(?![\\w-])`, "u").test(text);
 
 function findCheckout(repository, variable, needed) {
   const configured = process.env[variable];
@@ -79,13 +82,17 @@ after(() => rmSync(scratch, { recursive: true, force: true }));
 const ajv = new Ajv2020({ allErrors: true, strictTypes: false });
 const readSchema = (name) =>
   JSON.parse(readFileSync(path.join(plugins, CONTRACT, `${name}.schema.json`), "utf8"));
-const ORG_SCHEMA = { schema: "ecosystem", validate: ajv.compile(readSchema("ecosystem")) };
-const { $id: orgSchemaId } = readSchema("ecosystem");
+const orgSchema = readSchema("ecosystem");
+const ORG_SCHEMA = { schema: "ecosystem", validate: ajv.compile(orgSchema) };
+const COMMAND_KEYS = Object.keys(orgSchema.$defs.layer.properties).filter((key) =>
+  key.endsWith("-cmd"),
+);
+const CHECKING_KEYS = COMMAND_KEYS.filter((key) => !key.endsWith("fix-cmd"));
 const TEAM_SCHEMA = {
   schema: "ecosystem-override",
   validate: ajv.compile({
     ...readSchema("ecosystem-override"),
-    $id: new URL("ecosystem-override.schema.json", orgSchemaId).href,
+    $id: new URL("ecosystem-override.schema.json", orgSchema.$id).href,
   }),
 };
 
@@ -96,6 +103,22 @@ function findSchemaProblems(record, { validate, schema }) {
         ({ instancePath, message }) =>
           `${instancePath || "the record"} ${message}. Fix: use a key and value that ${CONTRACT}/${schema}.schema.json in melodic-software/claude-code-plugins allows. Not a fix: dropping the check that the key held.`,
       );
+}
+
+function readRecord(text, schema) {
+  const document = parseDocument(text);
+  const [error] = document.errors;
+  if (error || !isMap(document.contents)) {
+    const reason = error?.message.split("\n", 1)[0].replace(/:$/u, "") ?? "it holds no keys";
+    return {
+      problems: [
+        `is not a YAML mapping (${reason}). Fix: correct the YAML there, so that the file holds keys and values that ${CONTRACT}/${schema.schema}.schema.json in melodic-software/claude-code-plugins allows. Not a fix: deleting the file.`,
+      ],
+    };
+  }
+  const record = document.toJS();
+  const problems = findSchemaProblems(record, schema);
+  return problems.length > 0 ? { problems } : { record, problems };
 }
 
 function findSubsetProblems(text) {
@@ -169,13 +192,13 @@ function findTool(statement) {
 
 const isAssignment = (statement) => /^\s*[A-Za-z_]\w*=(?:"[^"]*"?|\S*)\s*$/u.test(statement);
 
-function listTools(record) {
-  const commands = [
-    ...COMMAND_KEYS.map((key) => record[key]),
-    ...(record.gates ?? []).map(({ cmd }) => cmd),
-  ];
+const listCommands = (record, keys) =>
+  [...keys.map((key) => record[key]), ...(record.gates ?? []).map(({ cmd }) => cmd)].filter(
+    (command) => typeof command === "string",
+  );
+
+function listTools(commands) {
   const tools = commands
-    .filter((command) => typeof command === "string")
     .flatMap((command) => simplify(command).split(/\n|&&|\|\||[|;]|\$\(/u))
     .filter((statement) => !isAssignment(statement))
     .map(findTool)
@@ -183,17 +206,42 @@ function listTools(record) {
   return new Set(tools);
 }
 
-function findOwnerProblems(record, findPaths = findRepositoryPaths) {
+function readHints(record) {
   const lines = (record["install-hint"] ?? "").split("\n").filter(Boolean);
-  const hints = new Map(lines.map((line) => [line.split(":", 1)[0], line]));
+  return new Map(lines.map((line) => [line.split(":", 1)[0], line]));
+}
+
+function findDroppedTools(record) {
+  const commands = listCommands(record, CHECKING_KEYS);
+  const actions = commands.flatMap((command) =>
+    [...command.matchAll(ACTION_FOLDER)].map(({ groups }) => groups.action),
+  );
+  const used = new Set([...listTools(commands), ...actions].map((name) => name.toLowerCase()));
+  return [...readHints(record).keys()]
+    .filter((tool) => !used.has(tool.toLowerCase()))
+    .map(
+      (tool) =>
+        `install-hint has a line for ${tool}, but none of its check commands runs ${tool}. Fix: run ${tool} again in check-cmd, or in the build-cmd, test-cmd or gate that ran it. If shared CI no longer runs ${tool}, delete the line. Not a fix: running ${tool} only in fix-cmd or code-fix-cmd, or deleting the line while shared CI still runs ${tool}.`,
+    );
+}
+
+const findMissingCheck = (record) =>
+  record["check-cmd"]
+    ? []
+    : [
+        "sets no check-cmd, so a local check passes on what shared CI rejects. Fix: set it to the commands that shared CI runs for this language. Not a fix: a command that checks nothing.",
+      ];
+
+function findOwnerProblems(record, findPaths = findRepositoryPaths) {
+  const hints = readHints(record);
   const isUsedBy =
     (tool) =>
     ({ repository, file }) => {
       const owner = path.join(roots[repository], file);
       const isFile = statSync(owner, { throwIfNoEntry: false })?.isFile() ?? false;
-      return isFile && readFileSync(owner, "utf8").includes(tool);
+      return isFile && holdsWord(readFileSync(owner, "utf8"), tool);
     };
-  const withoutHint = [...listTools(record)]
+  const withoutHint = [...listTools(listCommands(record, COMMAND_KEYS))]
     .filter((tool) => !hints.has(tool))
     .map(
       (tool) =>
@@ -235,14 +283,18 @@ const findEnabledProblems = (text) =>
 const locate = (file, problems) => problems.map((problem) => `${file}: ${problem}`);
 
 function findOrgProblems(file, text) {
-  const record = parse(text);
+  const { record, problems } = readRecord(text, ORG_SCHEMA);
+  if (!record) {
+    return locate(file, problems);
+  }
   return locate(file, [
     ...findSubsetProblems(text),
-    ...findSchemaProblems(record, ORG_SCHEMA),
     ...findEnabledProblems(text),
     ...findDeadPaths(findRepositoryPaths(text)),
     ...findUnreadPaths(text),
     ...findExclusionProblems(text),
+    ...findMissingCheck(record),
+    ...findDroppedTools(record),
     ...findOwnerProblems(record),
     ...findVersionProblems(record, text),
   ]);
@@ -250,28 +302,76 @@ function findOrgProblems(file, text) {
 
 const findTeamPaths = (text) => [...findRepositoryPaths(text), ...findOwnPaths(text)];
 
-function readSharedRecord(ecosystem) {
-  const file = `${RECORDS}/${ecosystem}${ORG_SUFFIX}`;
-  return existsSync(path.join(ROOT, file)) ? parse(readRoot(file)) : {};
-}
-
 function findTeamProblems(file, text) {
-  const record = parse(text);
-  const resolved = { ...readSharedRecord(path.posix.basename(file, ".yaml")), ...record };
+  const { record, problems } = readRecord(text, TEAM_SCHEMA);
+  if (!record) {
+    return locate(file, problems);
+  }
+  const sharedFile = `${RECORDS}/${path.posix.basename(file, ".yaml")}${ORG_SUFFIX}`;
+  const shared = readRecord(readRoot(sharedFile), ORG_SCHEMA);
+  if (!shared.record) {
+    return locate(sharedFile, shared.problems);
+  }
   return locate(file, [
     ...findSubsetProblems(text),
-    ...findSchemaProblems(record, TEAM_SCHEMA),
     ...findDeadPaths([...findTeamPaths(text), ...findConfigFiles(text)]),
     ...findUnreadPaths(text),
-    ...findOwnerProblems(resolved, findTeamPaths),
+    ...findOwnerProblems({ ...shared.record, ...record }, findTeamPaths),
     ...findVersionProblems(record, text),
   ]);
 }
 
-const orgRecords = listYaml(RECORDS).filter((name) => name.endsWith(ORG_SUFFIX));
+function findFolderProblems(names) {
+  const records = names
+    .filter((name) => !OTHER_FILES.has(name))
+    .map((name) => ({ name, groups: RECORD_NAME.exec(name)?.groups }));
+  const unread = records
+    .filter(({ groups }) => !groups)
+    .map(
+      ({ name }) =>
+        `${RECORDS}/${name}: no reader opens a file of this name. Fix: name an organization record <ecosystem>.org.yaml and this repository's own record <ecosystem>.yaml, and move any other file out of this folder. Not a fix: adding the name to this test.`,
+    );
+  const withoutOrg = records
+    .filter(({ groups }) => groups && !groups.org)
+    .map(({ groups }) => `${groups.ecosystem}${ORG_SUFFIX}`)
+    .filter((name) => !names.includes(name))
+    .map(
+      (name) =>
+        `${RECORDS}/${name}: is missing, so this language has no shared commands in any repository. Fix: restore it from Git, or write it for a new language. Not a fix: deleting this repository's own record.`,
+    );
+  return [...unread, ...withoutOrg];
+}
+
+const folder = readdirSync(path.join(ROOT, RECORDS)).filter(
+  (name) => !name.endsWith(PERSONAL_SUFFIX),
+);
+const orgRecords = folder.filter((name) => RECORD_NAME.exec(name)?.groups.org);
+const ownRecords = folder.filter((name) => RECORD_NAME.test(name) && !orgRecords.includes(name));
+
+test("the folder holds an org record for each language and nothing that no reader opens", () => {
+  const problems = findFolderProblems(folder);
+  assert.deepEqual(problems, [], problems.join("\n"));
+});
+
+for (const ecosystem of ["dotnet", "go"]) {
+  test(`rejects a deleted org record of ${ecosystem}`, () => {
+    const problems = findFolderProblems(folder.filter((name) => name !== `${ecosystem}.org.yaml`));
+    assert.match(
+      problems.join("\n"),
+      new RegExp(`${ecosystem}\\.org\\.yaml: is missing.*Fix: `, "u"),
+    );
+  });
+}
+
+test("rejects a renamed org record", () => {
+  const renamed = folder.map((name) => name.replace("powershell.org.yaml", "powershell.org.yml"));
+  assert.match(
+    findFolderProblems(renamed).join("\n"),
+    /powershell\.org\.yml: no reader opens a file of this name\. Fix: /u,
+  );
+});
 
 test("every org record follows its owners", () => {
-  assert.notEqual(orgRecords.length, 0);
   const problems = orgRecords.flatMap((name) =>
     findOrgProblems(`${RECORDS}/${name}`, readRoot(`${RECORDS}/${name}`)),
   );
@@ -279,10 +379,17 @@ test("every org record follows its owners", () => {
 });
 
 test("this repository's own records name only what exists", () => {
-  const problems = listYaml(RECORDS)
-    .filter((name) => !name.endsWith(ORG_SUFFIX))
+  const problems = ownRecords
+    .filter((name) => folder.includes(name.replace(".yaml", ORG_SUFFIX)))
     .flatMap((name) => findTeamProblems(`${RECORDS}/${name}`, readRoot(`${RECORDS}/${name}`)));
   assert.deepEqual(problems, [], problems.join("\n"));
+});
+
+test("rejects an empty org record", () => {
+  assert.match(
+    findOrgProblems("go.org.yaml", "").join("\n"),
+    /^go\.org\.yaml: is not a YAML mapping \(it holds no keys\)\. Fix: /u,
+  );
 });
 
 const FAULTS = [
@@ -341,6 +448,48 @@ const FAULTS = [
     problem: /no file that the install-hint line of shfmt names holds the word shfmt/u,
   },
   {
+    name: "an owner that holds the tool only inside other words",
+    record: "python",
+    change: [
+      ".github/actions/check-static-analysis/tools/ty.mjs",
+      ".github/actions/shfmt/action.yml",
+    ],
+    problem: /no file that the install-hint line of ty names holds the word ty\./u,
+  },
+  {
+    name: "a lint-cmd tool with no owner",
+    record: "bash",
+    change: ["\nfix-cmd:", '\nlint-cmd: "nosuchtool -- <files>"\nfix-cmd:'],
+    problem: /a command runs nosuchtool, but no install-hint line starts with "nosuchtool:"/u,
+  },
+  {
+    name: "a check that no longer runs a tool",
+    record: "cross-cutting",
+    change: [" lychee --offline --no-progress ", " : "],
+    problem: /has a line for lychee, but none of its check commands runs lychee\. Fix: /u,
+  },
+  {
+    name: "a check that no longer runs the script of a tool",
+    record: "powershell",
+    change: [
+      '/.github/actions/psscriptanalyzer/Invoke-Pssa.ps1" -Settings',
+      '/gone.ps1" -Settings',
+    ],
+    problem: /has a line for PSScriptAnalyzer, but none of its check commands runs/u,
+  },
+  {
+    name: "a tool that only a fix still runs",
+    record: "markdown",
+    change: ["\ncheck-cmd: ", "\ncheck-cmd: null # "],
+    problem: /has a line for markdownlint-cli2, but none of its check commands runs/u,
+  },
+  {
+    name: "a record with no check-cmd",
+    record: "dotnet",
+    change: ["\ncheck-cmd: ", "\ncheck-cmd: null # "],
+    problem: /sets no check-cmd.*Fix: /u,
+  },
+  {
     name: "an owner that is a folder",
     record: "bash",
     change: [".github/actions/shfmt/action.yml", ".github/actions/shfmt"],
@@ -351,6 +500,18 @@ const FAULTS = [
     record: "python",
     change: ["--min-confidence 80", "--min-confidence 80 --exclude .git,vendor"],
     problem: /a command excludes files, so it can pass on a file that shared CI reads\. Fix: /u,
+  },
+  {
+    name: "an exclusion that extends the shared one",
+    record: "python",
+    change: ["--extend-select C901", "--extend-exclude vendor --extend-select C901"],
+    problem: /a command excludes files, so it can pass on a file that shared CI reads\. Fix: /u,
+  },
+  {
+    name: "a record with a syntax error",
+    record: "go",
+    change: ["globs: [", "globs: x: ["],
+    problem: /go\.org\.yaml: is not a YAML mapping \(.*line 2.*\)\. Fix: /u,
   },
   {
     name: "a record that leaves out enabled",
@@ -385,6 +546,10 @@ const FAULTS = [
 ];
 
 function plant(file, [original, planted]) {
+  assert.ok(
+    existsSync(path.join(ROOT, file)),
+    `${file} is missing, so its commands reach no reader. Fix: restore it from Git. Not a fix: deleting the planted faults that use it.`,
+  );
   const text = readRoot(file);
   assert.ok(
     text.includes(original),

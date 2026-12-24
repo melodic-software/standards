@@ -124,7 +124,7 @@ jobs:
             if: ${{ !cancelled() && inputs.run-policy }}
             run: node .github/capabilities/ci-tools/run-policies.ts distribution
           - name: Test the ecosystem command records
-            if: ${{ !cancelled() && inputs.run-policy }}
+            if: ${{ !cancelled() }}
             env:
               CI_WORKFLOWS_DIR: ${{ github.workspace }}/.work/ci-workflows
               CLAUDE_CODE_PLUGINS_DIR: ${{ github.workspace }}/.engineering-guidance

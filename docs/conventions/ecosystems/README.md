@@ -30,12 +30,7 @@ Its `docs/conventions/ecosystems/<ecosystem>.yaml` holds only the keys that diff
 
 ## Not covered
 
-These checks of shared CI are in no record. A pull request still runs them.
-
-- `knip` and `tombi`, and the check of `automation.json` against its schema
-- the complexity preset for Go
-- the `zizmor` audits that call GitHub
-- the checks that compare a change with its base branch, such as file length and managed files
+The records cover only the tools that their `install-hint` lines name, and `notes` says what a command leaves out. Shared CI runs more checks, so a clean local run does not mean a green pull request: [`run-checks.yml`](https://github.com/melodic-software/ci-workflows/blob/main/.github/workflows/run-checks.yml) and the `pr-run-checks-*.yml` files beside it run the full shared set.
 
 In a pull request the static-analysis tools report only new findings. A local run reports old ones in the same files too.
 
@@ -46,4 +41,4 @@ npm ci --prefix distribution
 node --test docs/conventions/ecosystems/ecosystem-commands.test.mjs
 ```
 
-The test needs Python, and checkouts of `ci-workflows` and `claude-code-plugins`: `CI_WORKFLOWS_DIR` and `CLAUDE_CODE_PLUGINS_DIR`, else the clones under the `ghq` root. It fails when an organization record breaks the schema, cannot be read by `code-metrics`, names a path that does not exist, runs a tool whose owner does not use it, or holds a version. In this repository's own records it also checks the configuration files that the commands name.
+The test needs Python, and checkouts of `ci-workflows` and `claude-code-plugins`: `CI_WORKFLOWS_DIR` and `CLAUDE_CODE_PLUGINS_DIR`, else the clones under the `ghq` root. It fails when an organization record is missing, breaks the schema, cannot be read by `code-metrics`, names a path that does not exist, runs a tool whose owner does not use it, no longer checks with a tool that its `install-hint` names, excludes files, or holds a version. In this repository's own records it also checks the configuration files that the commands name.
