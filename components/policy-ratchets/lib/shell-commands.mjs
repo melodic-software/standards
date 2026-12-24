@@ -28,7 +28,7 @@ const NEVER = Number.POSITIVE_INFINITY;
 const DOUBLE_QUOTE_ESCAPES = '$`"\\';
 const PROCESS_SUBSTITUTION_OPENERS = ["<(", ">("];
 
-function runTask(task) {
+export function runTask(task) {
   const tasks = [task];
   let result;
   while (tasks.length > 0) {

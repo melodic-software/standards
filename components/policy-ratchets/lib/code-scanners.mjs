@@ -1,3 +1,5 @@
+import { posix } from "node:path";
+
 import {
   BINARY_EXTENSIONS,
   CODEPOINT_RULES,
@@ -7,7 +9,7 @@ import {
   isValidUtf8,
   scanText,
 } from "../../bidi-unicode/check-bidi-unicode.mjs";
-import { SKIPPED_PATH_RE } from "../../literal-ban-policy/lib/repository-paths.mjs";
+import { normalizePath, SKIPPED_PATH_RE } from "../../literal-ban-policy/lib/repository-paths.mjs";
 import { evaluateCantFailTests } from "./cant-fail-scanners.mjs";
 import { DEFAULT_RATCHETS } from "./defaults.mjs";
 import {
@@ -15,6 +17,7 @@ import {
   evaluateInlineRunLines,
   evaluateInlineScriptLines,
 } from "./workflow-scanners.mjs";
+import { resolveSeverity } from "./workflow-yaml.mjs";
 
 export {
   CODEPOINT_RULES,
@@ -40,20 +43,15 @@ const CI_PROMPT_RE = /^\.github\/prompts\/[^/]+\.md$/u;
 const CAPABILITY_SPOKE_RE = /^packages\/automation-core\/src\/capabilities\/[^/]+\/README\.md$/u;
 const CAPABILITY_DOC_RE = /^packages\/automation-core\/src\/capabilities\/[^/]+\/[^/]+\.md$/u;
 
-function normalizePath(filePath) {
-  return filePath.replaceAll("\\", "/").replace(/^\.\//u, "");
-}
-
-function fileExtensionLower(filePath) {
-  const normalized = normalizePath(filePath);
-  const slash = normalized.lastIndexOf("/");
-  const base = slash >= 0 ? normalized.slice(slash + 1) : normalized;
-  const dot = base.lastIndexOf(".");
-  return dot > 0 ? base.slice(dot).toLowerCase() : "";
-}
-
 export function isBinaryPath(filePath) {
-  return BINARY_EXTENSIONS.has(fileExtensionLower(filePath));
+  return BINARY_EXTENSIONS.has(posix.extname(normalizePath(filePath)).toLowerCase());
+}
+
+function isSkippedAsBinary(normalized, gitBinaryPaths) {
+  return (
+    isBinaryPath(normalized) ||
+    (!isKnownTextPath(normalized) && Boolean(gitBinaryPaths?.has(normalized)))
+  );
 }
 
 export function decodeBidiCandidateBytes(bytes) {
@@ -192,16 +190,12 @@ function scanTextForBidiUnicode(text, filePath, severity = "error") {
 
 export function scanBytesForBidiUnicode(bytes, filePath, severity = "error", gitBinaryPaths) {
   const normalized = normalizePath(filePath);
-  if (isBinaryPath(normalized)) {
-    return Object.freeze({ skipped: true, findings: Object.freeze([]) });
-  }
-  const knownText = isKnownTextPath(normalized);
-  if (!knownText && gitBinaryPaths?.has(normalized)) {
+  if (isSkippedAsBinary(normalized, gitBinaryPaths)) {
     return Object.freeze({ skipped: true, findings: Object.freeze([]) });
   }
   const decoded = decodeBidiCandidateBytes(bytes);
   const findings = [...scanTextForBidiUnicode(decoded, normalized, severity)];
-  if (!knownText && !hasUtf16Bom(bytes) && !isValidUtf8(bytes)) {
+  if (!isKnownTextPath(normalized) && !hasUtf16Bom(bytes) && !isValidUtf8(bytes)) {
     findings.push(
       Object.freeze({
         rule: "bidi-unicode",
@@ -232,7 +226,7 @@ export function scanRepositoryEntriesForBidiUnicode(
       skippedBinaryCount: 0,
     });
   }
-  const severity = mode === "warn" ? "warning" : "error";
+  const severity = resolveSeverity(mode);
   const excludeMatchers = excludePaths.map(globToRegExp);
   const findings = [];
   let scannedCount = 0;
@@ -251,10 +245,7 @@ export function scanRepositoryEntriesForBidiUnicode(
       }
       continue;
     }
-    if (
-      isBinaryPath(normalized) ||
-      (!isKnownTextPath(normalized) && gitBinaryPaths?.has(normalized))
-    ) {
+    if (isSkippedAsBinary(normalized, gitBinaryPaths)) {
       skippedBinaryCount += 1;
       continue;
     }
@@ -542,20 +533,20 @@ export function evaluateFunctionParams(files, maxParams = DEFAULT_RATCHETS.maxPa
 
 export function evaluateDeepParentTraversals(files, mode = DEFAULT_RATCHETS.noDeepParentTraversal) {
   if (mode === "off") return Object.freeze([]);
-  const severity = mode === "warn" ? "warning" : "error";
+  const severity = resolveSeverity(mode);
   const findings = [];
   for (const file of files) {
     const normalized = normalizePath(file.path);
     if (
       SKIPPED_PATH_RE.test(normalized) ||
       SKIP_SCAN_FILE_RE.test(normalized) ||
-      !SOURCE_OR_CONFIG_EXT_RE.test(normalized)
+      !SOURCE_OR_CONFIG_EXT_RE.test(normalized) ||
+      file.content.search(DEEP_PARENT_TRAVERSAL_RE) < 0
     ) {
       continue;
     }
     const lines = file.content.split(/\r?\n/u);
     for (let i = 0; i < lines.length; i += 1) {
-      DEEP_PARENT_TRAVERSAL_RE.lastIndex = 0;
       for (const match of (lines[i] ?? "").matchAll(DEEP_PARENT_TRAVERSAL_RE)) {
         const depth = Math.floor(match[0].length / 3);
         findings.push(
@@ -582,6 +573,18 @@ function skippedMutationReport() {
     total: 0,
     scopedFiles: Object.freeze([]),
     findings: Object.freeze([]),
+  });
+}
+
+function buildMutationReport({ detected, survived, total, scopedFiles, findings }) {
+  if (total <= 0) return skippedMutationReport();
+  return Object.freeze({
+    status: findings.length === 0 ? "clean" : "reported",
+    detected,
+    survived,
+    total,
+    scopedFiles: Object.freeze([...scopedFiles]),
+    findings: Object.freeze(findings),
   });
 }
 
@@ -621,15 +624,7 @@ function collectFromMutantRecords(mutants, changedSet) {
       findings.push(formatMutantFinding(norm, 1, record));
     }
   }
-  if (total === 0) return skippedMutationReport();
-  return Object.freeze({
-    status: findings.length === 0 ? "clean" : "reported",
-    detected,
-    survived,
-    total,
-    scopedFiles: Object.freeze([...scopedFiles]),
-    findings: Object.freeze(findings),
-  });
+  return buildMutationReport({ detected, survived, total, scopedFiles, findings });
 }
 
 function pushEntryMutantFindings(norm, entry, fileSurvived, findings) {
@@ -663,15 +658,7 @@ function evaluatePerFileMutationReport(files, changedSet) {
     total += fileTotal;
     pushEntryMutantFindings(norm, entry, fileSurvived, findings);
   }
-  if (total === 0) return skippedMutationReport();
-  return Object.freeze({
-    status: findings.length === 0 ? "clean" : "reported",
-    detected,
-    survived,
-    total,
-    scopedFiles: Object.freeze(scopedFiles),
-    findings: Object.freeze(findings),
-  });
+  return buildMutationReport({ detected, survived, total, scopedFiles, findings });
 }
 
 export function evaluateDiffMutationReport({ mutationReport, changedFiles } = {}) {
@@ -687,14 +674,6 @@ export function evaluateDiffMutationReport({ mutationReport, changedFiles } = {}
   const detected = (mutationReport.killed ?? 0) + (mutationReport.timeout ?? 0);
   const survived = (mutationReport.survived ?? 0) + (mutationReport.noCoverage ?? 0);
   const total = detected + survived;
-  if (total <= 0) return skippedMutationReport();
   const findings = survived > 0 ? [formatMutantFinding("mutation-report", survived)] : [];
-  return Object.freeze({
-    status: findings.length === 0 ? "clean" : "reported",
-    detected,
-    survived,
-    total,
-    scopedFiles: Object.freeze([]),
-    findings: Object.freeze(findings),
-  });
+  return buildMutationReport({ detected, survived, total, scopedFiles: [], findings });
 }

@@ -118,11 +118,10 @@ function joinAll(directories, target) {
   return [...directories].map((directory) => posix.join(directory, target));
 }
 
-function resolveFrom(base, target, { byName }) {
-  return (byName.get(posix.basename(target)) ?? []).filter((path) => {
-    if (path === target) return true;
-    return path.endsWith(`/${target}`) && `${base}/`.startsWith(path.slice(0, -target.length));
-  });
+function resolveFrom(base, target, index) {
+  return withSuffix(index, target).filter((path) =>
+    `${base}/`.startsWith(path.slice(0, -target.length)),
+  );
 }
 
 function isReference({ isTestGlob, tests }) {

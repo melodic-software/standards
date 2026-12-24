@@ -63,13 +63,7 @@ export function resolvePolicyRatchetSettings(overrides) {
 }
 
 function groupFindingsByFile(list) {
-  const grouped = new Map();
-  for (const item of list) {
-    const bucket = grouped.get(item.file) ?? [];
-    bucket.push(item);
-    grouped.set(item.file, bucket);
-  }
-  return grouped;
+  return Map.groupBy(list, (item) => item.file);
 }
 
 function buildBaseMaxByName(baseList) {
@@ -130,9 +124,7 @@ function classifyMonotonicFindings({ items, baseItems, mode, buckets }) {
     const baseSizes = baseList.map((b) => b.actual).sort((a, b) => b - a);
     const baseMaxByName = buildBaseMaxByName(baseList);
     const rankedHead = [...headList].sort((a, b) => b.actual - a.actual);
-    for (let idx = 0; idx < rankedHead.length; idx += 1) {
-      const item = rankedHead[idx];
-      if (!item) continue;
+    for (const [idx, item] of rankedHead.entries()) {
       classifySingleHeadItem({
         item,
         baseSlotSize: baseSizes[idx] ?? 0,
@@ -328,23 +320,25 @@ function findingKey(f) {
   return [f.rule, f.file, f.line ?? "", f.column ?? "", message].join("\0");
 }
 
+function takeUnseen(findings, seenKeys) {
+  return findings.filter((finding) => {
+    const key = findingKey(finding);
+    if (seenKeys.has(key)) return false;
+    seenKeys.add(key);
+    return true;
+  });
+}
+
 export function strictestResult(baseResult, headResult) {
-  const blockingKeys = new Set();
-  const blockingFindings = [];
-  for (const f of [...baseResult.blockingFindings, ...headResult.blockingFindings]) {
-    const key = findingKey(f);
-    if (blockingKeys.has(key)) continue;
-    blockingKeys.add(key);
-    blockingFindings.push(f);
-  }
-  const advisoryKeys = new Set();
-  const advisoryFindings = [];
-  for (const f of [...baseResult.advisoryFindings, ...headResult.advisoryFindings]) {
-    const key = findingKey(f);
-    if (blockingKeys.has(key) || advisoryKeys.has(key)) continue;
-    advisoryKeys.add(key);
-    advisoryFindings.push(f);
-  }
+  const seenKeys = new Set();
+  const blockingFindings = takeUnseen(
+    [...baseResult.blockingFindings, ...headResult.blockingFindings],
+    seenKeys,
+  );
+  const advisoryFindings = takeUnseen(
+    [...baseResult.advisoryFindings, ...headResult.advisoryFindings],
+    seenKeys,
+  );
   return {
     ok: blockingFindings.length === 0,
     blockingFindings,

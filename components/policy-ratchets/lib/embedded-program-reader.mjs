@@ -1,4 +1,4 @@
-import { FILE_SCOPE, parseShellCommands } from "./shell-commands.mjs";
+import { FILE_SCOPE, parseShellCommands, runTask } from "./shell-commands.mjs";
 import { kindOf } from "./suppression-scanner.mjs";
 
 const LANGUAGES = [
@@ -310,18 +310,6 @@ function listLines({ text, variables, substitutions }) {
     .filter((line) => line && !(hasReferences && REFERENCES_ONLY_RE.test(line)));
 }
 
-function runSteps(first) {
-  const pending = [first];
-  let result;
-  while (pending.length > 0) {
-    const { done, value } = pending.at(-1).next(result);
-    if (done) pending.pop();
-    else pending.push(value);
-    result = done ? value : undefined;
-  }
-  return result;
-}
-
 function createSizeComparison(assignments) {
   const sizes = new Map();
   function* measure(words) {
@@ -349,11 +337,11 @@ function createSizeComparison(assignments) {
     sizes.set(word.start, size);
     return size;
   }
-  const findLongest = (values) => runSteps(pickLongest(values));
+  const findLongest = (values) => runTask(pickLongest(values));
   const keepLongest = (values) => {
     if (values.length <= MAX_ALTERNATIVES) return values;
     return values
-      .map((value) => ({ value, size: runSteps(measure(value.words)) }))
+      .map((value) => ({ value, size: runTask(measure(value.words)) }))
       .sort((a, b) => b.size - a.size)
       .slice(0, MAX_ALTERNATIVES)
       .map(({ value }) => value);
@@ -376,7 +364,7 @@ function collectParts(words, choices, { assignments, findLongest, keepLongest })
     }
     for (const part of printedWords(word)) yield collect(part);
   }
-  for (const word of words) runSteps(collect(word));
+  for (const word of words) runTask(collect(word));
   return { parts: [...parts.values()], alternatives: keepLongest(alternatives.flat()) };
 }
 
