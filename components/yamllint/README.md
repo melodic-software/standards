@@ -14,9 +14,9 @@ which `ci-workflows` reads from this repository at run time (it is not synced).
 
 ## Defaults, extensions and overrides
 
-`ci-workflows` passes `.yamllint.yaml` at run time when a consuming repository
-has no `.yamllint` / `.yamllint.yaml` / `.yamllint.yml` of its own. A
-repository-local yamllint config replaces this policy whole.
+The `check-static-analysis` action in `ci-workflows` and the `standards-yamllint`
+commit hook always read this `.yamllint.yaml`. A yamllint config in the checked
+repository has no effect.
 
 ## Verification
 
