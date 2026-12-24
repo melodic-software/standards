@@ -47,3 +47,34 @@ for (const [name, [committed, staged, status, message]] of Object.entries(CASES)
     assert.match(run.stderr, message);
   });
 }
+
+const LITERAL_BAN = fileURLToPath(import.meta.resolve("./literal-ban-staged.mjs"));
+const SCRIPT = "scripts/label.sh";
+const REPORTERS = {
+  "without an automation.json": [{}, "literal-ban"],
+  "with an automation.json": [ON, "policy-ratchets"],
+  "with the policy ratchets off": [OFF, "literal-ban"],
+  "with a broken automation.json": [BROKEN, "literal-ban"],
+};
+for (const [name, [settings, reporter]] of Object.entries(REPORTERS)) {
+  test(`${name}, only the ${reporter} hook reports a banned literal`, (t) => {
+    const { rootDir } = useRepository(t);
+    commitFiles(rootDir, settings);
+    writeFiles(rootDir, { [SCRIPT]: "gh label create a\n" });
+    git(rootDir, "add", "-A");
+    const run = (program, ...args) =>
+      spawnSync(process.execPath, [program, ...args], {
+        cwd: rootDir,
+        encoding: "utf8",
+        env: GIT_ENV,
+      });
+    const reports = {
+      "policy-ratchets": Object.hasOwn(settings, "automation.json") ? run(COMMAND).stderr : "",
+      "literal-ban": run(LITERAL_BAN, "--base", "HEAD", "--files", SCRIPT).stderr,
+    };
+    const reporters = Object.keys(reports).filter((hook) =>
+      reports[hook].includes("adhoc-gh-label-create"),
+    );
+    assert.deepEqual(reporters, [reporter]);
+  });
+}

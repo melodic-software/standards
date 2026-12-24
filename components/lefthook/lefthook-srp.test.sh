@@ -129,6 +129,14 @@ remotes:
 YAML
 (cd "$default_repo" && lefthook install >/dev/null 2>&1)
 
+mkdir -p "$default_repo/.github/workflows"
+printf 'jobs:\n  a:\n    runs-on: ubuntu-latest\n' >"$default_repo/.github/workflows/ci.yml"
+git -C "$default_repo" add .github
+literal_out="$(cd "$default_repo" && lefthook run pre-commit --job standards-literal-ban 2>&1)"
+assert_nonzero 'standards-literal-ban runs from the copied standards repository' "$?"
+assert_contains 'standards-literal-ban names the banned label from there' "$literal_out" 'ci.yml:3: floating-runner-latest'
+git -C "$default_repo" rm -qrf .github
+
 check_default_refuses_secret() {
   local label="$1" file="$2" content="$3" fake_pat hook_out
   fake_pat="ghp_$(printf 'aB3%.0s' {1..12})"
