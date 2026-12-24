@@ -43,7 +43,11 @@ run_parallel_shellcheck() {
       for script do :; done
       mirrored_folder=$SOURCE_TREE/$(dirname -- "$script")
       mkdir -p -- "$mirrored_folder" || exit 1
-      set -- -P "$mirrored_folder" -P "$SOURCE_TREE" "$@"
+      set -- -P "$SOURCE_TREE" "$@"
+      set -f
+      for folder in $(grep -- "^[[:blank:]]*#[[:blank:]]*shellcheck[[:blank:]]" "$script" | grep -o "source-path=SCRIPTDIR/[^[:blank:]]*") .; do
+        set -- -P "$mirrored_folder/${folder#source-path=SCRIPTDIR/}" "$@"
+      done
     fi
     shellcheck --extended-analysis=false "$@" >/dev/null 2>&1 || exec shellcheck "$@"
   ' sh -x -f gcc ${rcfile:+--rcfile "$rcfile"} --
