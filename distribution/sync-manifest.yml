@@ -234,6 +234,7 @@ targets:
       - dotnet-analysis
       - editorconfig
       - node-runtime
+      - npm-config
       - pr-check-contract-caller
       - pr-review-caller
       - pr-unblock-caller

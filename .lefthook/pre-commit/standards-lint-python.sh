@@ -10,11 +10,12 @@ standards_root=${src%/.lefthook/pre-commit/*}
 # shellcheck source=../../components/lefthook/lib/missing-tool.sh
 . "$standards_root/components/lefthook/lib/missing-tool.sh" || exit 1
 checks_require_tool ruff 'uv tool install ruff, or https://docs.astral.sh/ruff/installation/'
-fix_command='ruff check --fix'
-if [ ! -f ruff.toml ] && [ ! -f .ruff.toml ] && { [ ! -f pyproject.toml ] || ! grep -qE '^\[tool\.ruff(\]|\.)' pyproject.toml; }; then
-  set -- --config "$standards_root/ruff.toml" "$@"
-  fix_command="$fix_command --config \"$standards_root/ruff.toml\""
-fi
+# shellcheck source=../../components/lefthook/lib/ruff-config.sh
+. "$standards_root/components/lefthook/lib/ruff-config.sh" || exit 1
+shared_config=$(shared_ruff_config "$standards_root")
+target_version=${shared_config:+$(requires_python_target_version)}
+set -- ${shared_config:+--config "$shared_config"} ${target_version:+--target-version "$target_version"} "$@"
+fix_command="ruff check --fix${shared_config:+ --config \"$shared_config\"}${target_version:+ --target-version $target_version}"
 ruff check --extend-select C901,PLR0913 "$@"
 status=$?
 if [ "$status" -eq 1 ]; then

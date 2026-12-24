@@ -16,3 +16,11 @@ the user-level base configuration (`$XDG_CONFIG_HOME/ty/ty.toml` on Unix,
 `%APPDATA%\ty\ty.toml` on Windows) so repository-local `[tool.ty]` in
 `pyproject.toml` or root `ty.toml` natively overrides individual rules without
 duplicating the baseline.
+
+## Python version
+
+`ty.toml` sets no `python-version`. ty
+[takes the lower bound](https://docs.astral.sh/ty/python-version/) of
+`project.requires-python` in the root `pyproject.toml`, the field that also sets
+[Ruff's target version](../ruff/README.md), so a repository declares its Python
+floor once.

@@ -101,6 +101,7 @@
       ".github/workflows/on-telemetry-schedule.yml",
       ".github/workflows/pr-check-contract.yml",
       ".node-version",
+      ".npmrc",
       "eng/dotnet-analysis/BannedSymbols.production.txt",
       "eng/dotnet-analysis/BannedSymbols.txt",
       "eng/dotnet-analysis/Directory.Build.props",

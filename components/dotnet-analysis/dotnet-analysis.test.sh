@@ -55,7 +55,10 @@ assert_contains 'dotnet build: bad fixture reports nesting depth cap (S134)' "$o
 assert_contains 'dotnet build: bad fixture enforces redundant boolean literal removal (S1125)' "$out" 'error S1125'
 assert_contains 'dotnet build: bad fixture reports parameter reassignment ban (S1226)' "$out" 'warning S1226'
 assert_contains 'dotnet build: bad fixture enforces inverted boolean comparison ban (S1940)' "$out" 'error S1940'
-assert_contains 'dotnet build: bad fixture enforces banned APIs (RS0030)' "$out" 'error RS0030'
+for clock in DateTime.Now DateTime.Today DateTime.UtcNow DateTimeOffset.Now DateTimeOffset.UtcNow; do
+  assert_contains "dotnet build: bad fixture may not read $clock (RS0030)" "$out" \
+    "error RS0030: The symbol '$clock' is banned in this project: Take a TimeProvider and call"
+done
 assert_contains 'dotnet build: bad fixture bans Assembly.GetTypes reflection scanning (RS0030)' "$out" 'Assembly.GetTypes()'
 assert_contains 'dotnet build: bad fixture enforces threading rules (VSTHRD100)' "$out" 'error VSTHRD100'
 assert_contains 'dotnet build: a method of cognitive complexity 16 is a warning (S3776)' "$out" \
