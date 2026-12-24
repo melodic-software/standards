@@ -11,7 +11,7 @@ repositories. It sets five rules:
   which equals zizmor's default.
 - `undocumented-permissions` is disabled.
 - `concurrency-limits` ignores `on-pull-request-review.yml`.
-- `dangerous-triggers` ignores the two synced `workflow_run` callers by file
+- `dangerous-triggers` ignores the three synced `workflow_run` callers by file
   name; see [Ignored callers](#ignored-callers). The rule stays on for every
   other workflow.
 - `unpinned-uses` lets first-party and official-vendor refs float on a branch
@@ -38,10 +38,11 @@ workflow authoring conventions live in
 
 `dangerous-triggers` flags every `workflow_run` trigger, because such a run holds
 the base repository's secrets while an outside pull request may have started it.
-Neither ignored caller lets code from outside the repository run:
+No ignored caller lets code from outside the repository run:
 
 | Workflow | What stops outside code |
 | --- | --- |
+| [`on-pull-request-review.yml`](../pr-review/README.md#contract) | The called [`resolve-pr-review-trigger`](https://github.com/melodic-software/ci-workflows/tree/main/.github/actions/resolve-pr-review-trigger) stops unless Dependabot started the run for the current head of its own open pull request in the same repository, and GitHub verified each commit. The caller has no checkout and no `run:` step, and the workflow and its actions come from default branches. The called [`review-pull-request.yml`](https://github.com/melodic-software/ci-workflows/blob/main/.github/workflows/review-pull-request.yml) checks out that commit to read it: its two review agents get only `Read`, `Grep` and `Glob`. Its spec check also gets `Bash`, but [the plan step turns that check off for Dependabot updates](https://github.com/melodic-software/ci-workflows/blob/main/.github/scripts/stage-pr-payloads.mjs). |
 | [`on-pull-request-unblock.yml`](../pr-unblock/README.md#contract) | The caller skips a run that carries no pull request, as a fork's does. The called [`unblock-pull-request.yml`](https://github.com/melodic-software/ci-workflows/blob/main/.github/workflows/unblock-pull-request.yml) starts on the default branch and [refuses a cross-repository pull request](https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/run-automation-core/commands/unblock.ts) before any job checks out its head. |
 | [`on-red-main-recovery.yml`](../red-main-recovery/README.md#contract) | The caller accepts only a `push` or `schedule` run on `main`, which a pull request cannot start. The called [`recover-red-main.yml`](https://github.com/melodic-software/ci-workflows/blob/main/.github/workflows/recover-red-main.yml) checks out only the default branch. |
 
@@ -50,6 +51,31 @@ request, whose author can already push here, and an agent may run commands on it
 That [agent job](https://github.com/melodic-software/ci-workflows/blob/main/.github/workflows/_execute-agent.yml)
 holds model credentials and a `contents: read` token; a separate job pushes the
 fix. The agent never takes a Dependabot pull request.
+
+Both sources argue against the trigger of `on-pull-request-review.yml`:
+
+- GitHub's [secure use reference](https://docs.github.com/en/actions/reference/security/secure-use):
+  "Avoid using the `pull_request_target` and `workflow_run` workflow triggers with
+  untrusted pull requests or code content."
+- zizmor's [`dangerous-triggers`](https://docs.zizmor.sh/audits/#dangerous-triggers):
+  "Many online resources suggest that `pull_request_target` and other dangerous
+  triggers can be used securely by ensuring that the PR's code is not executed, but
+  this is not true: an attacker can often find ways to execute code in the context
+  of the target repository". It first advises `workflow_call` in place of
+  `workflow_run`.
+
+The use is still accepted, for these reasons:
+
+- The review needs a secret, and [Dependabot's own `pull_request` runs get no Actions secrets](https://docs.github.com/en/code-security/reference/supply-chain-security/troubleshoot-dependabot/dependabot-on-actions).
+  A `workflow_call` runs inside that same run. For this separation GitHub's page
+  says that "`workflow_run` is a better trigger" than `pull_request_target`.
+- Nobody outside can supply the commit: it is Dependabot's own, verified by GitHub,
+  on a branch of the same repository.
+- No step of the caller reads the commit. The review reads it with agents that
+  cannot write or start a program, and the spec check, which could, is off.
+
+That this is enough is judgment. Text of an updated package can still mislead a
+review agent into a wrong pass.
 
 The ignore matches by file name, so it also covers the `on-pull-request-unblock.yml`
 that `ci-workflows` and `claude-code-plugins` own locally. Both call the same

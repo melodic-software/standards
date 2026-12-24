@@ -185,18 +185,20 @@ ${VERIFY_TRIGGER_JOB}
 `;
 }
 
-function renderPrReview({ versionBumpApp } = {}) {
+const DEPENDABOT_REVIEW_START = `  workflow_run:
+    workflows: [PR Require Checks]
+    types: [requested]
+    branches: ["dependabot/**"]
+`;
+
+function renderPrReview({ versionBumpApp, startsForDependabot = false } = {}) {
   return `name: On Pull Request Review
 run-name: \${{ github.event_name == 'workflow_run' && format('Dependabot review {0}', github.event.workflow_run.head_sha) || '' }}
 
 on:
   pull_request:
     types: [opened, synchronize, ready_for_review, reopened, unlabeled]
-  workflow_run:
-    workflows: [PR Require Checks]
-    types: [requested]
-    branches: ["dependabot/**"]
-  workflow_dispatch:
+${startsForDependabot ? DEPENDABOT_REVIEW_START : ""}  workflow_dispatch:
     inputs:
       pr-number:
         description: Positive integer pull request number to review.
@@ -398,12 +400,16 @@ export function renderAllCallers() {
     ".github/workflows/maintenance-scan-codeql.yml": codeqlScan,
     "components/pr-check-contract/pr-check-contract.yml": prCheckContract,
     ".github/workflows/pr-check-contract.yml": prCheckContract,
-    "components/pr-review/on-pull-request-review.yml": renderPrReview(),
+    "components/pr-review/on-pull-request-review.yml": renderPrReview({
+      startsForDependabot: true,
+    }),
     "components/pr-review/on-pull-request-review-version-bump.yml": renderPrReview({
       versionBumpApp: "melodic-ai",
+      startsForDependabot: true,
     }),
     ".github/workflows/on-pull-request-review.yml": renderPrReview({
       versionBumpApp: "melodic-standards-sync",
+      startsForDependabot: true,
     }),
     "components/pr-unblock/on-pull-request-unblock.yml": prUnblock,
     ".github/workflows/on-pull-request-unblock.yml": prUnblock,
