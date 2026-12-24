@@ -569,7 +569,7 @@ FAKE_MAC="${SL}Users${SL}alice${SL}projects${SL}demo"
 if ((HAS_GL)); then
   for c in \
     'the gitleaks scan|--staged|token=%s\n' \
-    'the reindent line filter|bare(s)|see '"$FAKE_LINUX"' here %.0s\n' \
+    'the reindent line filter|non-reindent-ranges.awk|see '"$FAKE_LINUX"' here %.0s\n' \
     'the findings sort|-k1,1|token=%s\n'; do
     IFS='|' read -r label marker body <<<"$c"
     new_repo
@@ -940,7 +940,7 @@ expect "an empty GUARDRAILS_BUILTIN_EXEMPTIONS value scans the exempt files" "$w
 
 COPY="$WORK/plugin"
 mkdir -p "$COPY"/{git-hooks,hooks,lib/git-hooks/shared,lib/secret-detection,lib/path-detection}
-cp "$HERE"/{pre-commit-content,pre-push-content,content-scan,gitleaks-scan}.sh "$HERE/gitleaks-content.toml" "$COPY/git-hooks"
+cp "$HERE"/{pre-commit-content,pre-push-content,push-destination,content-scan,gitleaks-scan}.sh "$HERE"/{commit-ranges,non-reindent-ranges}.awk "$HERE/gitleaks-content.toml" "$COPY/git-hooks"
 cp "$HERE"/hook-{json,stdin,git,path}.sh "$COPY/hooks"
 cp "$HERE/secret-patterns.sh" "$COPY/lib/secret-detection"
 cp "$HERE/hardcoded-path-patterns.sh" "$PLUGIN/../path-detection/machine-path-patterns.sh" "$COPY/lib/path-detection"
@@ -963,6 +963,14 @@ expect "the plugin folder layout without gitleaks finds the same" "$want" \
   "$(CHECK="$COPY/git-hooks/pre-commit-content.sh" check_without_gitleaks "$REPO")"
 expect "the plugin folder layout: the pre-push scan loads through the wrapper" "0|wrapper of pre-push-content.sh" \
   "$(CHECK="$COPY/git-hooks/pre-push-content.sh" check "$REPO" </dev/null)"
+for program in commit-ranges.awk non-reindent-ranges.awk; do
+  mv "$COPY/git-hooks/$program" "$WORK/$program"
+  got="$(CHECK="$COPY/git-hooks/pre-commit-content.sh" check "$REPO")"
+  expect "without $program the scan stops and names the fix" "1|yes" \
+    "${got%%|*}|$(grep -q "$program is missing in $COPY/git-hooks, .*Fix: copy it there" <<<"$got" && echo yes)"
+  cp "$HERE/$program" "$COPY/git-hooks"
+  expect "copying $program there clears that" "$want" "$(CHECK="$COPY/git-hooks/pre-commit-content.sh" check "$REPO")"
+done
 
 # shellcheck source=hook-json.sh
 source "$HERE/hook-json.sh"

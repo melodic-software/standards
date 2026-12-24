@@ -570,5 +570,16 @@ git -C "$REPO" update-ref -d refs/remotes/origin/main
 git -C "$REPO" remote set-url origin "$WORK/absent.git"
 expect "a push to a remote without a known default branch is checked the same way" "$unrelated_findings" "$(new_push)"
 
+mkdir -p "$WORK/copy/lefthook"
+cp -R "$HERE" "$PLUGIN/lib" "$WORK/copy/lefthook"
+cp -R "$PLUGIN/../path-detection" "$WORK/copy"
+partial="$WORK/copy/lefthook/${HERE##*/}"
+rm "$partial/push-destination.sh"
+out="$(CHECK="$partial/pre-push-content.sh" new_push)"
+expect "without push-destination.sh the scan stops and names the fix" "1|yes" \
+  "${out%%|*}|$(grep -q "push-destination.sh is missing in $partial, .*Fix: copy it there" <<<"$out" && echo yes)"
+cp "$HERE/push-destination.sh" "$partial"
+expect "copying push-destination.sh there clears that" "$unrelated_findings" "$(CHECK="$partial/pre-push-content.sh" new_push)"
+
 echo "pre-push-content: $PASS passed, $FAIL failed"
 ((FAIL == 0))

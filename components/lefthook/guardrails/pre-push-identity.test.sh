@@ -55,7 +55,7 @@ short() { git -C "$REPO" rev-parse --short=12 "$1"; }
 push_check() {
   local err rc
   err="$(cd "$REPO" && printf 'refs/heads/%s %s refs/heads/%s %s\n' "$BRANCH" "$1" "$BRANCH" "$2" |
-    "$SH" "$CHECK" origin "$WORK/r$n.git" 2>&1 >/dev/null)"
+    "$SH" "$CHECK" "${3:-origin}" "${4:-$WORK/r$n.git}" 2>&1 >/dev/null)"
   rc=$?
   printf '%s|%s' "$rc" "$err"
 }
@@ -115,6 +115,53 @@ old="$(git -C "$REPO" rev-parse HEAD)"
 commit_as "Jane Doe" "jane@melodic.software"
 expect "commits already on the remote are not judged again" "0|" \
   "$(push_check "$(git -C "$REPO" rev-parse HEAD)" "$old")"
+
+new_repo
+commit_as "t" "t@t.t"
+planted="$(git -C "$REPO" rev-parse HEAD)"
+git -C "$REPO" update-ref "refs/remotes/origin/$BRANCH" HEAD
+git init -q --bare "$WORK/other$n.git"
+refused_commit() { grep -c "^${planted:0:12}: author email" <<<"$1"; }
+out="$(push_check "$planted" "$ZERO" origin "$WORK/other$n.git")"
+expect "a push to a second URL of origin judges a commit that only origin's fetch URL holds" "1|1" \
+  "${out%%|*}|$(refused_commit "$out")"
+out="$(push_check "$planted" "$ZERO" "$WORK/other$n.git" "$WORK/other$n.git")"
+expect "a push to the URL of no remote judges a commit that origin holds" "1|1" "${out%%|*}|$(refused_commit "$out")"
+out="$(push_check "$planted" "$ZERO" origin "$WORK/elsewhere.git")"
+expect "a refused push to a destination that git cannot read says so" "1|1|yes" \
+  "${out%%|*}|$(refused_commit "$out")|$(grep -q 'git ls-remote could not read the push destination' <<<"$out" && echo yes)"
+git -C "$REPO" push -q --no-verify "$WORK/other$n.git" "HEAD:refs/heads/held" 2>/dev/null
+expect "a commit that the second URL of origin already holds is not judged again" "0|" \
+  "$(push_check "$planted" "$ZERO" origin "$WORK/other$n.git")"
+expect "a commit that origin holds is not judged again when the push names origin's URL" "0|" \
+  "$(push_check "$planted" "$ZERO" "$WORK/r$n.git")"
+
+git init -q --bare "$WORK/unfetched$n.git"
+git -C "$REPO" push -q --no-verify "$WORK/unfetched$n.git" "HEAD:refs/heads/held" 2>/dev/null
+git -C "$REPO" remote add unfetched "$WORK/unfetched$n.git"
+expect "a commit that a remote without tracking refs already holds is not judged again" "0|" \
+  "$(push_check "$planted" "$ZERO" unfetched "$WORK/unfetched$n.git")"
+
+new_repo
+commit_as "t" "t@t.t"
+planted="$(git -C "$REPO" rev-parse HEAD)"
+git -C "$REPO" push -q --no-verify origin HEAD:main 2>/dev/null
+git init -q --bare "$WORK/fork$n.git"
+commit_as "Jane Doe" "jane@melodic.software"
+out="$(push_check "$(git -C "$REPO" rev-parse HEAD)" "$ZERO" origin "$WORK/fork$n.git")"
+expect "a published commit that the fork lacks is refused, with the advice to update the fork" "1|1|yes" \
+  "${out%%|*}|$(refused_commit "$out")|$(grep -q 'bring the push destination up to date' <<<"$out" && echo yes)"
+git -C "$WORK/r$n.git" push -q "$WORK/fork$n.git" main 2>/dev/null
+expect "updating the fork clears that" "0|" \
+  "$(push_check "$(git -C "$REPO" rev-parse HEAD)" "$ZERO" origin "$WORK/fork$n.git")"
+
+mkdir "$WORK/partial"
+cp "$CHECK" "$WORK/partial"
+out="$(CHECK="$WORK/partial/pre-push-identity.sh" new_push)"
+expect "without push-destination.sh the guard stops and names the fix" "1|yes" \
+  "${out%%|*}|$(grep -q "push-destination.sh is missing in $WORK/partial, .*Fix: copy it there" <<<"$out" && echo yes)"
+cp "$HERE/push-destination.sh" "$WORK/partial"
+expect "copying push-destination.sh there clears that" "0|" "$(CHECK="$WORK/partial/pre-push-identity.sh" new_push)"
 
 expect "a branch deletion passes" "0|" "$(push_check "$ZERO" "$(git -C "$REPO" rev-parse HEAD)")"
 

@@ -17,6 +17,16 @@ gitleaks_cfg_base="$here/gitleaks-content.toml"
 [[ -f "$gitleaks_cfg_base" ]] || gitleaks_cfg_base="$here/../git-hooks/gitleaks-content.toml"
 gitleaks_scan="$here/gitleaks-scan.sh"
 [[ -f "$gitleaks_scan" ]] || gitleaks_scan="$here/../git-hooks/gitleaks-scan.sh"
+commit_ranges_awk="$here/commit-ranges.awk"
+[[ -f "$commit_ranges_awk" ]] || commit_ranges_awk="$here/../git-hooks/commit-ranges.awk"
+
+require_scan_program() {
+  [[ -f "$1" ]] && return 0
+  printf 'guardrails: %s is missing in %s, so the content scan did not run. Fix: copy it there from components/lefthook/guardrails of melodic-software/standards. Not a fix: skipping the hook.\n' \
+    "${1##*/}" "$here" >&2
+  return 1
+}
+require_scan_program "$commit_ranges_awk" || return 1
 # shellcheck source=hook-json.sh
 . "$hook_json" || return 1
 # shellcheck source=hook-stdin.sh
@@ -781,39 +791,8 @@ commits_ranges() {
   : >"$CHECKS_TMP/ranges"
   : >"$CHECKS_TMP/path-ranges"
   commits_log --format=%x01%H -p -U0 --text --src-prefix=a/ --dst-prefix=b/ --inter-hunk-context=0 |
-    LC_ALL=C awk -v ids="$CHECKS_TMP/scan-ids" -v all="$CHECKS_TMP/ranges" -v kept="$CHECKS_TMP/path-ranges" '
-      BEGIN { while ((got = (getline l < ids)) > 0) tag[l] = sprintf("%06d/", ++count); if (got < 0) exit 2 }
-      function bare(s) { s = substr(s, 2); sub(/^[[:space:]]+/, "", s); sub(/[[:space:]]+$/, "", s); return s }
-      function flush(i, lo, hi, klo, khi) {
-        for (i = 1; i <= na; i++) {
-          if (lo && at[i] == hi + 1) hi++
-          else { if (lo) printf "%s\t%d\t%d\n", path, lo, hi > all; lo = at[i]; hi = lo }
-          if (gone[key[i]] > 0) { gone[key[i]]--; continue }
-          if (klo && at[i] == khi + 1) { khi++; continue }
-          if (klo) printf "%s\t%d\t%d\n", path, klo, khi > kept
-          klo = at[i]; khi = klo
-        }
-        if (lo) printf "%s\t%d\t%d\n", path, lo, hi > all
-        if (klo) printf "%s\t%d\t%d\n", path, klo, khi > kept
-        na = 0; split("", gone)
-      }
-      left > 0 || right > 0 {
-        c = substr($0, 1, 1)
-        if (c == " ") { left--; right--; line++; next }
-        if (c == "-") { left--; gone[bare($0)]++; next }
-        if (c == "+") { right--; if (path != "") { na++; at[na] = line; key[na] = bare($0) } line++; next }
-        if (c == "\\") next
-      }
-      substr($0, 1, 1) == "\001" { flush(); path = ""; pre = tag[substr($0, 2)]; next }
-      /^\+\+\+ / { flush(); path = substr($0, 5); sub(/\t$/, "", path); if (path ~ /^b\//) path = pre substr(path, 3); else path = ""; next }
-      /^@@ / {
-        split($2, o, ",")
-        left = (o[2] == "") ? 1 : o[2] + 0
-        split($3, n, ",")
-        line = substr(n[1], 2) + 0
-        right = (n[2] == "") ? 1 : n[2] + 0
-      }
-      END { flush() }'
+    LC_ALL=C awk -v ids="$CHECKS_TMP/scan-ids" -v all="$CHECKS_TMP/ranges" -v kept="$CHECKS_TMP/path-ranges" \
+      -f "$commit_ranges_awk"
   local -a st=("${PIPESTATUS[@]}")
   ((st[0] == 0 || st[0] == 141)) || checks_tool_failed git "${st[0]}" 'listing the changed lines'
   ((st[1] == 0)) || checks_tool_failed awk "${st[1]}" 'listing the changed lines'
