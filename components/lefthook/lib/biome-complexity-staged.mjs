@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 
 import { lintFiles, lintSnapshot, resolveBiome } from "./biome-findings.mjs";
 import { readRepoIncludes } from "./biome-includes.mjs";
+import { spawnTool } from "./spawn-tool.mjs";
 
 const JS_TS_RE = /\.(?:[cm]?[jt]s|[jt]sx)$/u;
 export const COMPLEXITY_RULES = new Set([
@@ -244,7 +245,7 @@ function evaluateComplexityRatchet({ headDiagnostics, baseCounts, rootDir }) {
 }
 
 function hasBiome(biomeCmd) {
-  const res = spawnSync(biomeCmd, ["--version"], { encoding: "utf8" });
+  const res = spawnTool(biomeCmd, ["--version"], { encoding: "utf8" });
   return res.status === 0;
 }
 
@@ -308,7 +309,7 @@ export function main(argv = process.argv.slice(2), env = process.env) {
 
     const regressedFiles = regressions.map((item) => item.file);
     const onlyComplexityRules = [...COMPLEXITY_RULES].map((rule) => `--only=${rule}`);
-    spawnSync(
+    spawnTool(
       biomeCmd,
       [
         "lint",

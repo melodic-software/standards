@@ -1,7 +1,8 @@
-import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
+
+import { spawnTool } from "./spawn-tool.mjs";
 
 const FINDINGS_STATUS = 1;
 const SNAPSHOT_CONFIG = ".biome-hook.json";
@@ -36,7 +37,7 @@ function parseFindings({ status, stdout, stderr }) {
 
 export function lintFiles({ rootDir, configPath, files, biomeCmd = "biome" }) {
   if (files.length === 0) return [];
-  const run = spawnSync(
+  const run = spawnTool(
     biomeCmd,
     [
       "lint",
