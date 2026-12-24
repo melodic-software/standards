@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rename, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import process from "node:process";
@@ -362,6 +362,29 @@ test("against the base, an untracked file counts unless Git ignores it", async (
   await rm(path.join(root, "package/dropped.mjs"));
   await writeFile(path.join(root, ".gitignore"), "output/\n*new*\n");
   assert.deepEqual(failures(...BASE), []);
+});
+
+test("an untracked file does not hide an edit of equal size and time", async (t) => {
+  const { root, git, failures } = await makeRepository(t, {
+    "src/edited.mjs": `${"x".repeat(2999)}\n`,
+  });
+  const edited = path.join(root, "src/edited.mjs");
+  const time = new Date("2026-01-01T00:00:00Z");
+  git("config", "core.trustctime", "false");
+  await utimes(edited, time, time);
+  git("update-index", "--refresh");
+  await utimes(path.join(root, ".git/index"), time, time);
+  await writeFile(edited, "x\n".repeat(1500));
+  await utimes(edited, time, time);
+  await writeFile(path.join(root, "small.txt"), "small\n");
+  assert.deepEqual(failures(...BASE), ["exceeded src/edited.mjs"]);
+});
+
+test("without an index, untracked files still count", async (t) => {
+  const { root, failures } = await makeRepository(t, { "src/old.mjs": makeLines(1500) });
+  await rm(path.join(root, ".git/index"));
+  await writeFile(path.join(root, "src/new.mjs"), makeLines(1001, "new"));
+  assert.deepEqual(failures(...BASE), ["exceeded src/new.mjs"]);
 });
 
 test("the merge base, not the moving branch tip, sets the base size", async (t) => {

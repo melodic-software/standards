@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
+import { copyFileSync, mkdtempSync, rmSync, statSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import process from "node:process";
@@ -122,6 +122,14 @@ function listUntrackedFiles(root) {
   return stdout.toString("utf8").split("\0").filter(isFile);
 }
 
+function copyIndexIfPresent(index, copy) {
+  const times = statSync(index, { throwIfNoEntry: false });
+  if (times !== undefined) {
+    copyFileSync(index, copy);
+    utimesSync(copy, times.atime, times.mtime);
+  }
+}
+
 export function listWorktreeChanges(root, ref) {
   const untracked = new Set(listUntrackedFiles(root));
   if (untracked.size === 0) {
@@ -134,7 +142,8 @@ export function listWorktreeChanges(root, ref) {
   const scratch = mkdtempSync(path.join(tmpdir(), "max-file-lines-index-"));
   try {
     const env = { ...process.env, GIT_INDEX_FILE: path.join(scratch, "index") };
-    copyFileSync(path.resolve(root, read("rev-parse", "--git-path", "index")), env.GIT_INDEX_FILE);
+    const index = path.resolve(root, read("rev-parse", "--git-path", "index"));
+    copyIndexIfPresent(index, env.GIT_INDEX_FILE);
     git(root, ["update-index", "-z", "--index-info"], { env, input: entries.join("") });
     return listChanges(root, ref, { env }).map((change) => ({
       ...change,
