@@ -49,45 +49,35 @@ function validateThresholds(thresholds, location) {
   }
 }
 
-function validateRuntimeList(runtimes, location) {
-  if (!Array.isArray(runtimes) || runtimes.length === 0) {
-    throw new Error(`${location}: runtimes must be a non-empty array`);
+function validateEntries(entries, { noun, location, isValid }) {
+  if (!Array.isArray(entries) || entries.length === 0) {
+    throw new Error(`${location}: ${noun}s must be a non-empty array`);
   }
   const seen = new Set();
-  for (const rt of runtimes) {
-    const valid =
-      rt &&
-      typeof rt.id === "string" &&
-      !seen.has(rt.id) &&
-      typeof rt.product === "string" &&
-      CYCLE_RE.test(rt.pinnedCycle ?? "") &&
-      typeof rt.checkNewLts === "boolean";
+  for (const entry of entries) {
+    const valid = entry && typeof entry.id === "string" && !seen.has(entry.id) && isValid(entry);
     if (!valid) {
-      throw new Error(`${location}: invalid runtime entry ${JSON.stringify(rt?.id)}`);
+      throw new Error(`${location}: invalid ${noun} entry ${JSON.stringify(entry?.id)}`);
     }
-    seen.add(rt.id);
+    seen.add(entry.id);
   }
 }
 
-function validateToolList(tools, location) {
-  if (!Array.isArray(tools) || tools.length === 0) {
-    throw new Error(`${location}: tools must be a non-empty array`);
-  }
-  const seen = new Set();
-  for (const tool of tools) {
-    const valid =
-      tool &&
-      typeof tool.id === "string" &&
-      !seen.has(tool.id) &&
-      REPO_RE.test(tool.repo ?? "") &&
-      Boolean(parseVersionTuple(tool.pinnedVersion)) &&
-      ["platform", "third-party"].includes(tool.tier) &&
-      typeof tool.scorecardCheck === "boolean";
-    if (!valid) {
-      throw new Error(`${location}: invalid tool entry ${JSON.stringify(tool?.id)}`);
-    }
-    seen.add(tool.id);
-  }
+function isValidRuntime(runtime) {
+  return (
+    typeof runtime.product === "string" &&
+    CYCLE_RE.test(runtime.pinnedCycle ?? "") &&
+    typeof runtime.checkNewLts === "boolean"
+  );
+}
+
+function isValidTool(tool) {
+  return (
+    REPO_RE.test(tool.repo ?? "") &&
+    Boolean(parseVersionTuple(tool.pinnedVersion)) &&
+    ["platform", "third-party"].includes(tool.tier) &&
+    typeof tool.scorecardCheck === "boolean"
+  );
 }
 
 export function validateRegistry(registry, location = DEFAULT_REGISTRY_PATH) {
@@ -100,8 +90,8 @@ export function validateRegistry(registry, location = DEFAULT_REGISTRY_PATH) {
     );
   }
   validateThresholds(registry.thresholds, location);
-  validateRuntimeList(registry.runtimes, location);
-  validateToolList(registry.tools, location);
+  validateEntries(registry.runtimes, { noun: "runtime", location, isValid: isValidRuntime });
+  validateEntries(registry.tools, { noun: "tool", location, isValid: isValidTool });
   return registry;
 }
 
@@ -130,19 +120,22 @@ function isEolPassed(eolValue, nowMs) {
   return Number.isFinite(parsed) && parsed <= nowMs;
 }
 
-function makeFinding({ signal, severity, subject, label, pinned, detail }) {
+function runtimeFinding(runtime, { signal, severity, detail }) {
+  const { id: subject, label, pinnedCycle: pinned } = runtime;
+  return { signal, severity, subject, label, pinned, detail };
+}
+
+function toolFinding(tool, { signal, severity, detail }) {
+  const { id: subject, label, pinnedVersion: pinned } = tool;
   return { signal, severity, subject, label, pinned, detail };
 }
 
 function evaluateCurrentCycleEol(runtime, current, thresholds, nowMs) {
   if (!current) {
     return [
-      makeFinding({
+      runtimeFinding(runtime, {
         signal: "runtime-cycle-missing",
         severity: "warning",
-        subject: runtime.id,
-        label: runtime.label,
-        pinned: runtime.pinnedCycle,
         detail: `${runtime.label} cycle ${runtime.pinnedCycle} was not found in endoflife.date/${runtime.product}; verify pinnedCycle label.`,
       }),
     ];
@@ -150,12 +143,9 @@ function evaluateCurrentCycleEol(runtime, current, thresholds, nowMs) {
   if (typeof current.eol === "boolean") {
     if (!current.eol) return [];
     return [
-      makeFinding({
+      runtimeFinding(runtime, {
         signal: "runtime-eol",
         severity: "error",
-        subject: runtime.id,
-        label: runtime.label,
-        pinned: runtime.pinnedCycle,
         detail: `${runtime.label} ${runtime.pinnedCycle} has already reached end-of-life.`,
       }),
     ];
@@ -166,24 +156,18 @@ function evaluateCurrentCycleEol(runtime, current, thresholds, nowMs) {
   const remainingMonths = monthsBetween(nowMs, eolMs);
   if (remainingMonths <= 0) {
     return [
-      makeFinding({
+      runtimeFinding(runtime, {
         signal: "runtime-eol",
         severity: "error",
-        subject: runtime.id,
-        label: runtime.label,
-        pinned: runtime.pinnedCycle,
         detail: `${runtime.label} ${runtime.pinnedCycle} reached EOL on ${current.eol}.`,
       }),
     ];
   }
   if (remainingMonths <= thresholds.eolWarningMonths) {
     return [
-      makeFinding({
+      runtimeFinding(runtime, {
         signal: "runtime-eol-soon",
         severity: "warning",
-        subject: runtime.id,
-        label: runtime.label,
-        pinned: runtime.pinnedCycle,
         detail: `${runtime.label} ${runtime.pinnedCycle} reaches EOL on ${current.eol} (${remainingMonths.toFixed(1)} months remaining; threshold ${String(thresholds.eolWarningMonths)}m).`,
       }),
     ];
@@ -202,12 +186,9 @@ function evaluateNewLtsCycle(runtime, cycles, nowMs) {
   if (newerLts.length === 0) return [];
   const newest = newerLts[0].entry;
   return [
-    makeFinding({
+    runtimeFinding(runtime, {
       signal: "runtime-new-lts",
       severity: "info",
-      subject: runtime.id,
-      label: runtime.label,
-      pinned: runtime.pinnedCycle,
       detail: `Newer ${runtime.label} LTS cycle ${String(newest.cycle)} is available (pinned: ${runtime.pinnedCycle}).`,
     }),
   ];
@@ -227,12 +208,9 @@ function evaluateRepoMaintenance(tool, repoInfo, thresholds, nowMs) {
   const findings = [];
   if (typeof repoInfo.archived === "boolean" && repoInfo.archived) {
     findings.push(
-      makeFinding({
+      toolFinding(tool, {
         signal: "tool-archived",
         severity: "error",
-        subject: tool.id,
-        label: tool.label,
-        pinned: tool.pinnedVersion,
         detail: `${tool.label} (${tool.repo}) is archived on GitHub; plan replacement.`,
       }),
     );
@@ -243,12 +221,9 @@ function evaluateRepoMaintenance(tool, repoInfo, thresholds, nowMs) {
       const ageMonths = monthsBetween(pushedMs, nowMs);
       if (ageMonths > thresholds.staleRepoMonths) {
         findings.push(
-          makeFinding({
+          toolFinding(tool, {
             signal: "tool-stale",
             severity: "warning",
-            subject: tool.id,
-            label: tool.label,
-            pinned: tool.pinnedVersion,
             detail: `${tool.label} (${tool.repo}) has not received pushes for ${ageMonths.toFixed(1)} months (last push ${repoInfo.pushed_at.slice(0, 10)}; threshold ${String(thresholds.staleRepoMonths)}m).`,
           }),
         );
@@ -272,12 +247,9 @@ function evaluateMajorVersionJump(tool, latestRelease, errors) {
   }
   if (!pinnedTuple || latestTuple[0] <= pinnedTuple[0]) return [];
   return [
-    makeFinding({
+    toolFinding(tool, {
       signal: "tool-major-jump",
       severity: "warning",
-      subject: tool.id,
-      label: tool.label,
-      pinned: tool.pinnedVersion,
       detail: `${tool.label} released major version ${String(latestRelease.tag_name)} (pinned: ${tool.pinnedVersion}).`,
     }),
   ];
@@ -287,12 +259,9 @@ function evaluateScorecard(tool, scorecard, thresholds) {
   if (!tool.scorecardCheck || !scorecard || typeof scorecard.score !== "number") return [];
   if (scorecard.score >= thresholds.minScorecardScore) return [];
   return [
-    makeFinding({
+    toolFinding(tool, {
       signal: "tool-low-scorecard",
       severity: "warning",
-      subject: tool.id,
-      label: tool.label,
-      pinned: tool.pinnedVersion,
       detail: `${tool.label} (${tool.repo}) OpenSSF Scorecard is ${scorecard.score.toFixed(1)}/10 (threshold >= ${String(thresholds.minScorecardScore)}).`,
     }),
   ];
