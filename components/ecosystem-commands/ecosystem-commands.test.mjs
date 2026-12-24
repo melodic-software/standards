@@ -101,7 +101,9 @@ function findSubsetProblems(text) {
   const { error, status, stderr } = spawnSync("python3", ["-I", subsetReader, file], {
     encoding: "utf8",
   });
-  if (error) throw error;
+  if (error) {
+    throw error;
+  }
   return status === 0
     ? []
     : [
