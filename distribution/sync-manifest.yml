@@ -166,11 +166,13 @@ components:
       components/worktree-reap/lib/worktree-reap-extension.sh: plugins/source-control/scripts/lib/worktree-reap-extension.sh
       components/worktree-reap/lib/worktree-reap-log.sh: plugins/source-control/scripts/lib/worktree-reap-log.sh
       components/worktree-reap/lib/worktree-reap-remove.sh: plugins/source-control/scripts/lib/worktree-reap-remove.sh
+      components/worktree-reap/lib/worktree-reap-report.jq: plugins/source-control/scripts/lib/worktree-reap-report.jq
       components/worktree-reap/lib/worktree-reap-report.sh: plugins/source-control/scripts/lib/worktree-reap-report.sh
       components/worktree-reap/lib/worktree-recovery.sh: plugins/source-control/scripts/lib/worktree-recovery.sh
       components/worktree-reap/lib/worktree-verdicts.sh: plugins/source-control/scripts/lib/worktree-verdicts.sh
       components/worktree-reap/lib/worktree_in_use.py: plugins/source-control/scripts/lib/worktree_in_use.py
       components/worktree-reap/lib/worktree_in_use_proc.py: plugins/source-control/scripts/lib/worktree_in_use_proc.py
+      components/worktree-reap/lib/worktree_reap_report.py: plugins/source-control/scripts/lib/worktree_reap_report.py
       components/worktree-reap/worktree-claim.sh: plugins/source-control/scripts/worktree-claim.sh
       components/worktree-reap/worktree-held-files.sh: plugins/source-control/scripts/worktree-held-files.sh
       components/worktree-reap/worktree-include.sh: plugins/source-control/scripts/worktree-include.sh

@@ -461,6 +461,9 @@ assert_eq "record: report verdict counts equal the record's" \
   "verdicts: $(jq -rs '[.[] | select(.type == "worktree")] | group_by(.verdict) | map("\(.[0].verdict)=\(length)") | join(" ")' "$RUN_DRY")" \
   "$(printf '%s\n' "$REPORT_OUT" | head -n 1)"
 assert_contains "record: report keeps the closing total wording" "$REPORT_OUT" "would remove 4 worktrees"
+path_without "$TEST_TMPDIR/path-no-jq" jq
+assert_eq "record: without jq, python3 prints the same report" "$REPORT_OUT" \
+  "$(PATH="$TEST_TMPDIR/path-no-jq" bash "$REAP" --report "$RUN_DRY" 2>&1)"
 
 mkdir -p "$REPO_MISS/.work/old-item" "$REPO_MISS/.work/fresh-item"
 printf 'old\n' >"$REPO_MISS/.work/old-item/notes.md"
@@ -681,8 +684,8 @@ assert_exit "a reap without its lib/ directory beside it refuses with exit 2" 2 
 assert_contains "the refusal names the first missing library" "$LONE_ERR" "lib/worktree-verdicts.sh not found"
 assert_dir_exists "the refused reap leaves the held worktree" "$ROOT_PROC/wt-held"
 mkdir -p "$TEST_TMPDIR/lone-reap/lib"
-for missing in worktree-holders.sh worktree-live-targets.pl; do
-  for f in "$SCRIPT_DIR"/lib/*.{sh,pl}; do [[ "$f" == *.test.sh ]] || cp -p "$f" "$TEST_TMPDIR/lone-reap/lib/"; done
+for missing in worktree-holders.sh worktree-live-targets.pl worktree-reap-report.jq worktree_reap_report.py; do
+  for f in "$SCRIPT_DIR"/lib/*.{sh,pl,jq,py}; do [[ "$f" == *.test.sh ]] || cp -p "$f" "$TEST_TMPDIR/lone-reap/lib/"; done
   rm -f "$TEST_TMPDIR/lone-reap/lib/$missing"
   LONE_ERR="$(reap_env env WORKTREE_REAP_SCRIPTS="$SCRIPT_DIR" WORKTREE_REAP_PROC_ROOT="$PROC_HELD" \
     bash "$TEST_TMPDIR/lone-reap/worktree-reap.sh" --root "$ROOT_PROC" --no-log --no-pr-proof 2>&1 >/dev/null)"
