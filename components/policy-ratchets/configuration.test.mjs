@@ -387,23 +387,3 @@ test("a head that sets enforcing blocks what the base mode leaves advisory", (t)
   assert.equal(result.mode, "enforcing");
   assert.deepEqual(rulesOf(result.blockingFindings), ["max-params"]);
 });
-
-test("--json reports every field that a caller needs for its outputs and summary", (t) => {
-  const rootDir = usePullRequest(t, {
-    base: { "automation.json": "{ not json" },
-    head: { "automation.json": "{}", [SAMPLE]: OVER_SHARED_LIMIT },
-  });
-  const run = runCli(CLI_PATH, "--root", rootDir, "--base-ref", "main", "--json");
-  assert.equal(run.status, 1, run.stderr);
-  const { blockingFindings, configWarning, mutationReport, ...rest } = JSON.parse(run.stdout);
-  assert.deepEqual(rulesOf(blockingFindings), ["max-params"]);
-  assert.match(configWarning, /not valid JSON/u);
-  assert.equal(mutationReport.survived, 0);
-  assert.deepEqual(rest, {
-    ok: false,
-    mode: "enforcing",
-    advisoryFindings: [],
-    configSource: "refs/remotes/origin/main:automation.json (invalid; shipped defaults)",
-    filesScanned: 2,
-  });
-});

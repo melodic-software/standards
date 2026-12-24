@@ -3,7 +3,12 @@ import { spawnSync } from "node:child_process";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { ConfigurationError, parseArguments, parseUniqueJson } from "./runner-policy.mjs";
+import {
+  auditRepository,
+  ConfigurationError,
+  parseArguments,
+  parseUniqueJson,
+} from "./runner-policy.mjs";
 import { createTestHarness, HOSTED_WORKFLOW } from "./test-helpers.mjs";
 
 const { consumer } = createTestHarness(test);
@@ -74,4 +79,31 @@ test("the command reports findings as JSON and in its exit code", async () => {
   );
 
   assert.equal(run(clean, "--policy=missing.json").status, 2);
+});
+
+test("auditRepository admits ubuntu-slim role fallbacks while enforcing action contracts", async () => {
+  const lightRoleExpr = `\${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}`;
+  const hostedLightRoleExpr = `\${{ vars.RUNNER_ROLE_HOSTED_LIGHT || 'ubuntu-slim' }}`;
+  const jobs = [
+    `  light-role:\n    runs-on: ${lightRoleExpr}\n    steps:\n      - uses: melodic-software/ci-workflows/.github/actions/typos@main`,
+    `  hosted-light-role:\n    runs-on: ${hostedLightRoleExpr}\n    steps:\n      - uses: melodic-software/ci-workflows/.github/actions/shellcheck@main`,
+  ].join("\n");
+  const cleanRoot = await consumer({ "ci.yml": `jobs:\n${jobs}\n` });
+  assert.deepEqual(await auditRepository({ root: cleanRoot }), []);
+
+  const unapprovedActionRoot = await consumer({
+    "ci.yml": [
+      "jobs:",
+      "  light-role:",
+      `    runs-on: ${lightRoleExpr}`,
+      "    steps:",
+      "      - uses: melodic-software/ci-workflows/.github/actions/unlisted-action@main",
+      "",
+    ].join("\n"),
+  });
+  const findings = await auditRepository({ root: unapprovedActionRoot });
+  assert.deepEqual(
+    findings.map(({ job, rule }) => [job, rule]),
+    [["light-role", "action-contract"]],
+  );
 });

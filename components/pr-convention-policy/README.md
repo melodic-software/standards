@@ -35,7 +35,6 @@ Known edge divergences excluded from the shared matrix until aligned:
 
 - `<!--` inside fenced/inline code and text following `-->` on a 4-space-indented line (composite masks comments and code in one pass; hook strips comments first).
 - Unicode spaces (hook normalizes them to ASCII spaces; composite matches space/tab only).
-- Inflected closing stems in the reference `pr-convention-policy.mjs` (both live copies accept GitHub's 9 standard forms).
 
 #### Rollout
 

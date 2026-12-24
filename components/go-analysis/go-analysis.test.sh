@@ -7,6 +7,7 @@ source "$root/harness/shell/lib.sh"
 command -v go >/dev/null 2>&1 || skip_suite 'Go toolchain not installed'
 command -v gofmt >/dev/null 2>&1 || skip_suite 'gofmt not installed'
 command -v golangci-lint >/dev/null 2>&1 || skip_suite 'golangci-lint not installed'
+command -v yq >/dev/null 2>&1 || skip_suite 'yq not installed'
 
 go_version="$(go env GOVERSION)"
 require_min_version Go "${go_version#go}" 1.23
@@ -67,7 +68,7 @@ bad_suppression_blanket="$root/components/go-analysis/fixtures/bad/suppression-b
 bad_suppression_reason="$root/components/go-analysis/fixtures/bad/suppression-reason"
 bad_suppression_unused="$root/components/go-analysis/fixtures/bad/suppression-unused"
 
-tmp="$(mktemp -d)"
+tmp="$(mktemp -d)" || exit 2
 trap 'rm -rf "$tmp"' EXIT
 cp "$bad_format_src" "$tmp/violations.go"
 bad_format="$tmp/violations.go"
@@ -153,6 +154,22 @@ out="$(golangci-lint config verify --config "$complexity_config" 2>&1)"
 rc=$?
 assert_exit 'golangci-lint accepts the complexity/depguard v2 config' 0 "$rc"
 assert_silent 'complexity config verification has no diagnostics' "$out"
+
+without_added_linters="$(BASE="$config" yq '
+  load(strenv(BASE)).linters.enable as $base
+  | .linters.enable -= (.linters.enable - $base)
+  | .linters.enable |= sort
+  | .linters.settings |= pick($base)
+  | sort_keys(..)
+' "$complexity_config")"
+base_rules="$(yq '.linters.enable |= sort | sort_keys(..)' "$config")"
+if differences="$(diff <(printf '%s\n' "$without_added_linters") <(printf '%s\n' "$base_rules"))"; then
+  pass 'the complexity config differs from .golangci.yml only by added linters and their settings'
+else
+  fail 'the complexity config differs from .golangci.yml only by added linters and their settings' \
+    "The shared static-analysis check reads components/go-analysis/golangci-complexity.yml instead of .golangci.yml, so any other difference changes a base rule there. Fix: in golangci-complexity.yml, delete the lines marked < and add the lines marked >. Not a fix: changing .golangci.yml to match.
+$differences"
+fi
 
 lint_module "$good" "$complexity_config" >/dev/null
 rc=$?

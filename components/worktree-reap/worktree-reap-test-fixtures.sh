@@ -19,7 +19,7 @@ esac
 command -v git >/dev/null 2>&1 || skip_suite "git not available"
 command -v jq >/dev/null 2>&1 || skip_suite "jq not installed"
 
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 export XDG_STATE_HOME="$TEST_TMPDIR/state"
 RUNS="$XDG_STATE_HOME/worktree-reap/runs"
@@ -61,8 +61,8 @@ assert_dir_absent() {
 
 mkrepo_with_origin() {
   local origin work
-  origin="$(mktemp -d "$TEST_TMPDIR/originXXXXXX")"
-  work="$(mktemp -d "$TEST_TMPDIR/workXXXXXX")"
+  origin="$(mktemp -d "$TEST_TMPDIR/originXXXXXX")" || exit 2
+  work="$(mktemp -d "$TEST_TMPDIR/workXXXXXX")" || exit 2
   {
     git init -q --bare -b main "$origin"
     git init -q -b main "$work"
@@ -77,7 +77,7 @@ mkrepo_with_origin() {
     git -C "$work" push -q -u origin main
     git -C "$work" remote set-head origin main
   } >/dev/null 2>&1
-  printf '%s\t%s' "$work" "$origin"
+  printf '%s\t%s\n' "$work" "$origin"
 }
 
 commit_at() {

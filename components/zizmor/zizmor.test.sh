@@ -16,7 +16,7 @@ require_min_version zizmor "${version_output##* }" 1.33.1
 
 # zizmor discovers .github/zizmor.yaml (or .yml) from the Git root, so fixtures run in a
 # scratch repo: https://docs.zizmor.sh/configuration/
-project="$(mktemp -d)"
+project="$(mktemp -d)" || exit 2
 trap 'rm -rf -- "$project"' EXIT
 make_repo "$project"
 mkdir -p "$project/.github/workflows"

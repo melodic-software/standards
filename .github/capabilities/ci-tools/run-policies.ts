@@ -128,6 +128,8 @@ async function runPolicySuites(): Promise<void> {
     "lint:issue-forms",
     "test:issue-preflight",
     "lint:issue-preflight",
+    "test:factory-handoff-contract",
+    "lint:factory-handoff-contract",
     "test:contract-docs",
     "lint:contract-docs",
     "test:bidi-unicode",
@@ -260,6 +262,7 @@ function runShellLane(): void {
   run("bash", [
     "harness/shell/run-tests.sh",
     "components/worktree-reap/lib/worktree-facts.test.sh",
+    "components/worktree-reap/lib/worktree-verdicts.test.sh",
     "components/worktree-reap/worktree-in-use-decide.test.sh",
     "components/worktree-reap/worktree-recovery.test.sh",
     "components/worktree-reap/worktree-reap-race.test.sh",
@@ -287,14 +290,18 @@ function runLefthookLane(): void {
   const localBin = path.join(process.cwd(), "node_modules", ".bin");
   const env = { PATH: `${localBin}:${process.env.PATH || ""}` };
   run("node", [".github/capabilities/ci-tools/install-tool.ts", "shellcheck"], env);
+  run("node", [".github/capabilities/ci-tools/install-tool.ts", "yq"], env);
   run("lefthook", ["validate"], env);
   run(
     "bash",
     [
       "harness/shell/run-tests.sh",
       "components/lefthook/lefthook-srp.test.sh",
+      "components/lefthook/lua-slice.test.sh",
       "components/lefthook/missing-tool.test.sh",
       "components/lefthook/shell-files.test.sh",
+      "components/lefthook/stated-fix.test.sh",
+      "components/lefthook/lib/automation-conventions.test.sh",
       "components/lefthook/guardrails/commit-msg-convention.test.sh",
       "components/lefthook/guardrails/pre-commit-content.test.sh",
       "components/lefthook/guardrails/pre-push-content.test.sh",
@@ -375,6 +382,7 @@ async function runGoLane(): Promise<void> {
   const expectedLint =
     process.env.GOLANGCI_LINT_VERSION || resolveToolSpec("golangci-lint").version;
   run("node", [".github/capabilities/ci-tools/install-tool.ts", "golangci-lint"]);
+  run("node", [".github/capabilities/ci-tools/install-tool.ts", "yq"]);
   const goVersion = execFileSync("go", ["env", "GOVERSION"], { encoding: "utf8" }).trim();
   if (goVersion !== `go${expectedGo}`) {
     throw new Error(`Expected go${expectedGo}, got '${goVersion}'`);

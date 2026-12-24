@@ -5,7 +5,7 @@ unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 # shellcheck source=worktree-reap-test-fixtures.sh
 source "$(dirname "${BASH_SOURCE[0]}")/worktree-reap-test-fixtures.sh"
 
-IFS=$'\t' read -r REPO_HOLD _ORIGIN_HOLD <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO_HOLD _ORIGIN_HOLD < <(mkrepo_with_origin) || exit 2
 printf '.work/\nnode_modules/\n__pycache__/\ndist/\nscratch/\n*.local\n.claude/settings.local.json\n' >"$REPO_HOLD/.gitignore"
 mkdir -p "$REPO_HOLD/docs/conventions"
 printf 'worktree_regenerable_folders:\n  - scratch\n  - "*"\n' >"$REPO_HOLD/docs/conventions/source-control.yaml"
@@ -114,7 +114,7 @@ assert_eq "hold: a file written between the check and the removal keeps the work
 assert_dir_exists "hold: the rechecked worktree stays on disk" "$ROOT_HOLD/wt-recheck"
 assert_dir_exists "hold: a held worktree stays on disk" "$ROOT_HOLD/wt-plan"
 
-IFS=$'\t' read -r REPO_NM _ORIGIN_NM <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO_NM _ORIGIN_NM < <(mkrepo_with_origin) || exit 2
 printf '*.env\n.work/\n' >"$REPO_NM/.gitignore"
 printf '*.env' >"$REPO_NM/.worktreeinclude"
 git -C "$REPO_NM" add .gitignore .worktreeinclude
@@ -252,7 +252,7 @@ assert_eq "recovery: branches that slug alike get separate archives" "feat/coll|
 assert_eq "recovery: the run line counts refs, archives and expiries" "7 7 true" \
   "$(tail -n 1 "$RUN_AGE" | jq -r '.recovery | "\(.refs) \(.archives) \(.expired_refs >= 1 and .expired_archives >= 1)"')"
 
-IFS=$'\t' read -r REPO_REL _ORIGIN_REL <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO_REL _ORIGIN_REL < <(mkrepo_with_origin) || exit 2
 printf '.work/\n' >"$REPO_REL/.gitignore"
 git -C "$REPO_REL" add .gitignore
 GIT_AUTHOR_DATE="@$OLD_TS +0000" GIT_COMMITTER_DATE="@$OLD_TS +0000" git -C "$REPO_REL" commit -qm ignore
@@ -270,15 +270,11 @@ REL_HEAD="$(git -C "$ROOT_REL/wt-rel" rev-parse HEAD)"
 # shellcheck source=lib/worktree-verdicts.sh
 source "$SCRIPT_DIR/lib/worktree-verdicts.sh"
 write_release_verdicts() {
-  local run_file="$1" wt repo base held_list carried_list head vfile
+  local run_file="$1" wt repo head vfile
   while IFS=$'\t' read -r wt repo; do
     [[ -n "$wt" ]] || continue
-    base="$(lane_repo_base "$repo")" || base=""
-    lane_regen_args "$repo" "$base" "$SCRIPT_DIR/lib/yaml-subset.awk"
-    held_list="$(bash "$SCRIPT_DIR/worktree-held-files.sh" "$wt" --main-root "$repo" "${REGEN_ARGS[@]}" 2>/dev/null || true)"
-    carried_list="$(bash "$SCRIPT_DIR/worktree-include.sh" diff "$wt" --main-root "$repo" --worktree-only 2>/dev/null || true)"
     head="$(git -C "$wt" rev-parse -q --verify HEAD)"
-    lane_verdict_key "$wt" "stranded" "$held_list" "$carried_list"
+    lane_current_key "$SCRIPT_DIR" "$repo" "$wt" stranded "$SCRIPT_DIR/lib/yaml-subset.awk"
     vfile="$(lane_verdict_file "$XDG_STATE_HOME/worktree-reap" "$wt")"
     lane_verdict_put "$vfile" "$LANE_KEY" release "$NOW_TS" "$wt" "$head" stranded "" "test release" '[]' "$run_file"
   done < <(jq -rs '.[] | select(.type == "worktree" and .verdict == "review" and .reason == "stranded") | "\(.path)\t\(.repo)"' "$run_file")
@@ -362,7 +358,7 @@ assert_dir_exists "release: the worktree whose verdict became keep mid-run stays
 assert_eq "release: the revoke stub ran at the removal-time recheck" "0 keep" \
   "$(cat "$XDG_STATE_HOME"/worktree-reap/verdicts/*.json | jq -rs '"\([.[] | select(.path | endswith("/wt-gone"))] | length) \(.[] | select(.path | endswith("/wt-revoked")) | .verdict)"')"
 
-IFS=$'\t' read -r REPO_CAR _ORIGIN_CAR <<<"$(mkrepo_with_origin)"
+IFS=$'\t' read -r REPO_CAR _ORIGIN_CAR < <(mkrepo_with_origin) || exit 2
 printf '*.env\n.work/\n' >"$REPO_CAR/.gitignore"
 printf '*.env' >"$REPO_CAR/.worktreeinclude"
 git -C "$REPO_CAR" add .gitignore .worktreeinclude
@@ -416,5 +412,86 @@ PATH="$TEST_TMPDIR/stopping-git:$PATH" TMPDIR="$INCLUDE_TMP" \
   bash "$SCRIPT_DIR/worktree-include.sh" diff "$ROOT_CAR/wt-edited" --main-root "$REPO_CAR" >/dev/null 2>&1
 assert_eq "include: SIGTERM stops a diff" 143 "$?"
 assert_eq "include: a diff stopped by SIGTERM leaves no temp file" "" "$(ls -A "$INCLUDE_TMP")"
+
+mkdir -p "$TEST_TMPDIR/failing-held"
+printf 'exit 3\n' >"$TEST_TMPDIR/failing-held/worktree-held-files.sh"
+LANE_KEY=""
+lane_current_key "$TEST_TMPDIR/failing-held" "$REPO_REL" "$ROOT_REL/wt-touched" stranded "$SCRIPT_DIR/lib/yaml-subset.awk"
+assert_eq "release: a failed held-file check gives no verdict key" "2|" "$?|$LANE_KEY"
+lane_verdict_put "$TEST_TMPDIR/judged.json" key keep "$NOW_TS" /wt head stranded "" why '[]' run "" 'a "model"' high 1.2.3
+assert_eq "release: a verdict records the model, effort and CLI version that judged it" 'a "model" high 1.2.3' \
+  "$(jq -r '"\(.model) \(.effort) \(.cli_version)"' "$TEST_TMPDIR/judged.json")"
+
+ROOT_EXT="$TEST_TMPDIR/root-ext"
+mkdir -p "$ROOT_EXT"
+for n in plain registered broken; do
+  git -C "$REPO_HOLD" worktree add -q --no-track -b "feat/ext-$n" "$ROOT_EXT/wt-$n" origin/main >/dev/null 2>&1
+  touch -d "@$OLD_TS" "$ROOT_EXT/wt-$n/.git"
+  mkdir -p "$ROOT_EXT/wt-$n/.work"
+  printf 'note\n' >"$ROOT_EXT/wt-$n/.work/note.md"
+done
+assert_eq "archived folders: .work holds a worktree unless WORKTREE_ARCHIVED_REGENERABLE names it" ".work/note.md|" \
+  "$(bash "$HELD" "$ROOT_EXT/wt-plain")|$(WORKTREE_ARCHIVED_REGENERABLE=.work bash "$HELD" "$ROOT_EXT/wt-plain")"
+assert_not_contains "archived folders: the recovery archive does not leave them out" \
+  "$(WORKTREE_ARCHIVED_REGENERABLE=.work bash "$HELD" --print-archive-excluded)" ".work"
+held_rc=0
+WORKTREE_ARCHIVED_REGENERABLE='../out' bash "$HELD" "$ROOT_EXT/wt-plain" >/dev/null 2>&1 || held_rc=$?
+assert_eq "archived folders: a path as a folder name is an error" "2" "$held_rc"
+
+EXTENSION="$TEST_TMPDIR/extension.sh"
+EXTENSION_LOG="$TEST_TMPDIR/extension.log"
+cat >"$EXTENSION" <<EOF
+printf '%s\n' "\$*" >>"$EXTENSION_LOG"
+case "\$1:\$2" in
+  check:*/wt-registered) printf 'local-records\t2 records name it\n'; exit 1 ;;
+  check:*/wt-broken) exit 7 ;;
+  check:*) printf 'leaves 1 record\n' ;;
+  removed:*) printf 'reaped 1 record\n' ;;
+  finish:*) exit 4 ;;
+esac
+EOF
+reap_ext() {
+  CLAUDE_CONFIG_DIR="$CFG" HOSTNAME="$HOST_NAME" WORKTREE_REAP_PROC_ROOT="$PROC_OK" WORKTREE_REAP_NOW="$NOW_TS" \
+    WORKTREE_ARCHIVED_REGENERABLE=.work WORKTREE_REAP_EXTENSION="$EXTENSION" \
+    bash "$REAP" --root "$ROOT_EXT" --no-log --no-pr-proof --no-cache "$@" 2>&1
+}
+EXT_DRY="$(reap_ext --dry-run)"
+assert_contains "extension: a dry run prints the note of an allowed removal" "$EXT_DRY" "leaves 1 record"
+assert_dir_exists "extension: a dry run removes nothing" "$ROOT_EXT/wt-plain"
+: >"$EXTENSION_LOG"
+EXT_OUT="$(reap_ext)"
+EXT_RC=$?
+RUN_EXT="$(latest_run)"
+assert_eq "extension: an allowed worktree is removed" "remove landed removed" "$(row "$RUN_EXT" /wt-plain)"
+assert_eq "extension: a refused worktree is kept under the extension's reason" "keep local-records kept" "$(row "$RUN_EXT" /wt-registered)"
+assert_contains "extension: the refusal shows its detail" "$EXT_OUT" "wt-registered (2 records name it)"
+assert_eq "extension: a failing check keeps the worktree" "keep extension-failed kept" "$(row "$RUN_EXT" /wt-broken)"
+assert_dir_exists "extension: the refused worktree stays on disk" "$ROOT_EXT/wt-registered"
+assert_dir_exists "extension: the worktree whose check failed stays on disk" "$ROOT_EXT/wt-broken"
+assert_contains "extension: its output after a removal is shown" "$EXT_OUT" "    reaped 1 record"
+assert_eq "extension: removed and finish get the worktree and the roots" \
+  "removed $ROOT_EXT/wt-plain removed|finish $ROOT_EXT $REPO_HOLD/.claude/worktrees" "$(grep -v '^check ' "$EXTENSION_LOG" | paste -sd '|')"
+assert_eq "extension: a failing finish fails the run" "1" "$EXT_RC"
+EXT_ARCHIVE="$(jq -rs '.[] | select(.type == "worktree" and (.path | endswith("/wt-plain"))) | .facts["worktree-reap"].recovery_archive' "$RUN_EXT")"
+assert_eq "archived folders: the recovery archive holds their files" "note" "$(tar -xzOf "$EXT_ARCHIVE" .work/note.md 2>/dev/null)"
+ROOT_EMPTY="$TEST_TMPDIR/root-empty"
+mkdir -p "$ROOT_EMPTY"
+: >"$EXTENSION_LOG"
+ROOT_EXT="$ROOT_EMPTY" reap_ext --dry-run >/dev/null
+assert_eq "extension: a run that finds no repository passes only the root to finish" \
+  "finish --dry-run $ROOT_EMPTY" "$(<"$EXTENSION_LOG")"
+EXTENSION="$TEST_TMPDIR/no-extension.sh"
+EXT_OUT="$(reap_ext)"
+assert_eq "extension: a missing extension file refuses the run" "2" "$?"
+assert_contains "extension: the refusal names the variable" "$EXT_OUT" "WORKTREE_REAP_EXTENSION names no file"
+
+for url in http://127.0.0.1:1/repo.git git://127.0.0.1:1/repo.git "ext::sh -c false"; do
+  git -C "$REPO_HOLD" remote set-url origin "$url"
+  assert_contains "transport: a refused ${url%%:*} remote is named as the reason" "$(
+    CLAUDE_CONFIG_DIR="$CFG" HOSTNAME="$HOST_NAME" WORKTREE_REAP_PROC_ROOT="$PROC_OK" \
+      bash "$REAP" --root "$ROOT_EXT" --no-log --no-pr-proof --dry-run 2>&1
+  )" "disallowed origin remote transport (${url%%:*}:"
+  assert_eq "transport: worktrees behind a refused ${url%%:*} remote are kept" "keep fetch-failed kept" "$(row "$(latest_run)" /wt-registered)"
+done
 
 [[ $FAILED -eq 0 ]] || exit 1

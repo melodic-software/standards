@@ -11,8 +11,8 @@ command -v lychee >/dev/null 2>&1 || skip_suite 'lychee not installed'
 command -v python3 >/dev/null 2>&1 || skip_suite 'python3 not installed (serves the status-code HTTP fixture)'
 require_min_version lychee "$(lychee --version | awk '{ print $2 }')" 0.24.2
 
-path_fixture_root="$(mktemp -d)"
-http_fixture_root="$(mktemp -d)"
+path_fixture_root="$(mktemp -d)" || exit 2
+http_fixture_root="$(mktemp -d)" || exit 2
 if [[ -z "$path_fixture_root" || -z "$http_fixture_root" ]]; then
   printf 'ERROR: could not create scratch fixture directories\n' >&2
   exit 1

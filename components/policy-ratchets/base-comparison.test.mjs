@@ -3,6 +3,7 @@ import path from "node:path";
 import test from "node:test";
 
 import {
+  collectChanges,
   collectGitBinaryPaths,
   parseArguments,
   runPolicyRatchets,
@@ -223,4 +224,26 @@ test("attributes that git cannot read fail the check", (t) => {
     messageOf(() => collectGitBinaryPaths(rootDir, ["notes.unknown", "../notes.unknown"], "main")),
     /^git check-attr --source=main --stdin -z binary text failed in .*outside repository/u,
   );
+});
+
+test("the comparison holds both sides of every changed file, at the path of today", (t) => {
+  const rootDir = usePullRequest(t, {
+    base: { "same.sh": "same\n", "edited.sh": "old\n", "gone.sh": "gone\n", "old.sh": "moved\n" },
+    head: { "edited.sh": "new\n", "added.sh": "added\n" },
+  });
+  git(rootDir, "rm", "-q", "gone.sh");
+  git(rootDir, "mv", "old.sh", "new.sh");
+  commitFiles(rootDir, {});
+  const { files, baseFiles } = collectChanges(rootDir, "main");
+  const contents = (side) => Object.fromEntries(side.map(({ path, content }) => [path, content]));
+  assert.deepEqual(contents(files), {
+    "added.sh": "added\n",
+    "edited.sh": "new\n",
+    "new.sh": "moved\n",
+  });
+  assert.deepEqual(contents(baseFiles), {
+    "edited.sh": "old\n",
+    "gone.sh": "gone\n",
+    "new.sh": "moved\n",
+  });
 });

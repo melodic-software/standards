@@ -40,6 +40,17 @@ Edit the rule in both files. `secret-patterns.test.sh` fails when they disagree.
   `SECRET_LABELS`, `SECRET_PATTERNS` and `SECRET_NEEDLES`. The scan without
   Gitleaks tries the patterns only on text that holds a needle.
 
+## Copies in claude-code-plugins
+
+The guardrails and code-tidying plugins in
+[claude-code-plugins](https://github.com/melodic-software/claude-code-plugins) ship copies of
+these scripts, of `../lib/` and of `../comment-lint/`, so change them here. Each script looks for
+its siblings beside itself first, then in the folders that the plugins use. The entry scripts
+load `check-lib.sh` from the first of `./`, `../lib/` and `../lib/git-hooks/` that holds it. A
+plugin that needs behavior of its own puts a wrapper there: it sets `lib` to the path of the
+copied `check-lib.sh`, sources that, then adds what it needs. Never let a wrapper skip a content
+scan.
+
 ## Commit subject pattern
 
 The repository's own `subject_pattern`, in `docs/conventions/source-control.yaml`,

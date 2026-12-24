@@ -10,9 +10,11 @@ between them. Vendor-specific procedures belong in the consuming repository, not
 ## Rotate on a cadence, and at once on exposure
 
 - **Default cadence: 90 days.** This number is a judgment, not a sourced requirement: it is
-  proportionate for single-owner developer keys. For the general advice, read
-  [OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html#27-secret-lifecycle)
-  and [Microsoft](https://learn.microsoft.com/en-us/azure/key-vault/secrets/secure-secrets#secrets-rotation).
+  proportionate for single-owner developer keys.
+  [Microsoft](https://learn.microsoft.com/en-us/azure/key-vault/secrets/secure-secrets#secrets-rotation)
+  gives an example range that includes it;
+  [OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html#24-automate-secrets-management)
+  prefers an interval set by risk.
   A consumer may set a shorter interval for a more sensitive key.
 - **Revoke immediately on exposure.** A secret found outside its store, on a lost or retired
   device, in a log or transcript, or under any doubt, is rotated and the old value revoked now,

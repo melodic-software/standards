@@ -25,7 +25,9 @@
       ".github/workflows/on-pull-request-unblock.yml",
       ".github/workflows/on-red-main-recovery.yml",
       ".github/workflows/on-telemetry-schedule.yml",
-      ".github/workflows/pr-check-contract.yml"
+      ".github/workflows/pr-check-contract.yml",
+      ".node-version",
+      ".npmrc"
     ],
     "melodic-software/automation-console": [
       ".editorconfig",
@@ -79,8 +81,8 @@
       ".github/actions/run-automation-core/levels.json",
       ".github/standards/tsconfig/tsconfig.json",
       ".node-version",
+      ".npmrc",
       "PSScriptAnalyzerSettings.psd1",
-      "packages/automation-core/src/capabilities/repository-checks/standards/components/policy-ratchets/policy.json",
       "schemas/v1/ratchet-overrides.schema.json"
     ],
     "melodic-software/claude-code-account-rotation": [
@@ -133,6 +135,8 @@
       "PSScriptAnalyzerSettings.psd1"
     ],
     "melodic-software/control-hub": [
+      ".editorconfig",
+      ".gitattributes",
       ".github/workflows/maintenance-scan-secrets-and-code.yml",
       ".github/workflows/on-pull-request-review.yml",
       ".github/workflows/on-red-main-recovery.yml",
@@ -151,6 +155,7 @@
       ".lefthook/psscriptanalyzer-staged.ps1",
       ".lefthook/psscriptanalyzer-target.ps1",
       ".node-version",
+      ".npmrc",
       "PSScriptAnalyzerSettings.psd1",
       "dot_local/bin/executable_pages-publish",
       "dot_markdownlint-cli2.jsonc",
@@ -173,6 +178,7 @@
       ".github/workflows/on-telemetry-schedule.yml",
       ".github/workflows/pr-check-contract.yml",
       ".node-version",
+      ".npmrc",
       "eng/dotnet-analysis/BannedSymbols.txt",
       "eng/dotnet-analysis/Directory.Build.props",
       "eng/dotnet-analysis/Directory.Build.targets",
@@ -181,6 +187,7 @@
       "nuget.config"
     ],
     "melodic-software/knowledge-corpus": [
+      ".editorconfig",
       ".github/workflows/maintenance-scan-secrets-and-code.yml",
       ".github/workflows/on-pull-request-review.yml",
       ".github/workflows/on-red-main-recovery.yml",
@@ -202,6 +209,8 @@
       ".node-version"
     ],
     "melodic-software/pr-pipeline-sandbox": [
+      ".editorconfig",
+      ".gitattributes",
       ".github/workflows/maintenance-scan-codeql.yml",
       ".github/workflows/on-pull-request-review.yml",
       ".github/workflows/on-pull-request-unblock.yml",
@@ -220,14 +229,18 @@
       ".lefthook/psscriptanalyzer-staged.ps1",
       ".lefthook/psscriptanalyzer-target.ps1",
       ".node-version",
+      ".npmrc",
       "PSScriptAnalyzerSettings.psd1"
     ],
     "melodic-software/songwriting": [
+      ".editorconfig",
+      ".gitattributes",
       ".github/workflows/maintenance-scan-secrets-and-code.yml",
       ".github/workflows/on-pull-request-review.yml",
       ".github/workflows/on-red-main-recovery.yml",
       ".github/workflows/on-telemetry-schedule.yml",
-      ".github/workflows/pr-check-contract.yml"
+      ".github/workflows/pr-check-contract.yml",
+      ".npmrc"
     ]
   }
 }

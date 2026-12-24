@@ -107,7 +107,7 @@ class GitDiff:
     def hunks(self, diff):
         p = self.repo / ".git" / "hook.diff"
         p.write_bytes(diff)
-        return lint._hunks(p)
+        return lint._DIFF.hunks(p)
 
     def lint(self, path, text, hunks):
         got = lint.findings(

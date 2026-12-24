@@ -1,0 +1,46 @@
+{
+  "$schema": "./runner-roles.schema.json",
+  "schemaVersion": 1,
+  "roles": [
+    {
+      "role": "LIGHT",
+      "variable": "RUNNER_ROLE_LIGHT",
+      "defaultRunner": "ubuntu-slim",
+      "spilloverEligible": true,
+      "credentialsAllowed": false,
+      "description": "Lightweight non-secret CI and orchestration jobs; eligible for multi-tier budget spillover."
+    },
+    {
+      "role": "BUILD",
+      "variable": "RUNNER_ROLE_BUILD",
+      "defaultRunner": "ubuntu-24.04",
+      "spilloverEligible": true,
+      "credentialsAllowed": false,
+      "description": "Standard build, lint, and test jobs without secrets; eligible for multi-tier budget spillover."
+    },
+    {
+      "role": "AGENT",
+      "variable": "RUNNER_ROLE_AGENT",
+      "defaultRunner": "ubuntu-24.04",
+      "spilloverEligible": true,
+      "credentialsAllowed": false,
+      "description": "Autonomous agent execution jobs without direct long-lived credentials; eligible for multi-tier budget spillover."
+    },
+    {
+      "role": "HOSTED_LIGHT",
+      "variable": "RUNNER_ROLE_HOSTED_LIGHT",
+      "defaultRunner": "ubuntu-slim",
+      "spilloverEligible": false,
+      "credentialsAllowed": true,
+      "description": "Immutable GitHub-hosted lightweight runner for credentialed control-plane, token-broker, and failover jobs; never mutated by spillover."
+    },
+    {
+      "role": "HOSTED_BUILD",
+      "variable": "RUNNER_ROLE_HOSTED_BUILD",
+      "defaultRunner": "ubuntu-24.04",
+      "spilloverEligible": false,
+      "credentialsAllowed": true,
+      "description": "Immutable GitHub-hosted standard runner for credentialed deploy, release, and signing jobs; never mutated by spillover."
+    }
+  ]
+}
