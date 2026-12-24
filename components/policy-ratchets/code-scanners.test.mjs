@@ -315,6 +315,7 @@ test("evaluateCantFailTests joins the lines of a command that a backtick continu
   }
   for (const lines of [
     ["$x `", "  | Should -Be $x"],
+    ["$x | Should `", "  -Be $x"],
     ["Get-Thing `", "", "1 | Should -Be 1"],
     ["Get-Thing `", "# note", "1 | Should -Be 1"],
     ["Get-Thing ``", "1 | Should -Be 1"],
@@ -322,6 +323,12 @@ test("evaluateCantFailTests joins the lines of a command that a backtick continu
     ['$text = "a `', '"', "1 | Should -Be 1"],
   ]) {
     assert.deepEqual(pesterKinds(...lines), ["inert-assertion"], lines.join("\n"));
+  }
+  for (const lines of [
+    ["if ($a) { `", "return", "}", "$x | Should -Be 3"],
+    ["Get-Thing; `", "if ($a) {", "$x | Should -Be 3", "}"],
+  ]) {
+    assert.deepEqual(pesterKinds(...lines), ["conditional-assertion"], lines.join("\n"));
   }
 });
 
