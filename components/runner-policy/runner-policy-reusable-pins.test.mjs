@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { auditRepository, ConfigurationError } from "./runner-policy.mjs";
+import { MAIN_FLOAT_PREFIX } from "./slices/constants.mjs";
 import {
   BASE_POLICY,
   createTestHarness,
@@ -45,9 +46,11 @@ test("a full commit SHA the contract does not list is refused", async () => {
 });
 
 test("the live policy floats first-party ci-workflows contracts on @main with no approvedShas and refuses unlisted SHAs", async () => {
-  for (const [reference, contract] of Object.entries(
-    BASE_POLICY.approvedReusableWorkflowContracts,
-  )) {
+  const firstParty = Object.entries(BASE_POLICY.approvedReusableWorkflowContracts).filter(
+    ([reference]) => reference.startsWith(MAIN_FLOAT_PREFIX),
+  );
+  assert.notEqual(firstParty.length, 0);
+  for (const [reference, contract] of firstParty) {
     assert.equal(
       Object.hasOwn(contract, "approvedShas"),
       false,
@@ -197,6 +200,39 @@ test("a reusable path without a contract is refused, and both fixes the finding 
     workflows,
   });
   assert.deepEqual(await audit(contractAdded), []);
+});
+
+test("a reusable call without an @ref is refused, and the ref the finding names clears it", async () => {
+  const thirdParty = "other-owner/workflows/.github/workflows/scan.yml";
+  const contracts = {
+    [REUSABLE_PATH]: { allowedInputs: [], allowedSecrets: {} },
+    [thirdParty]: { allowedInputs: [], allowedSecrets: {}, approvedShas: [SHA] },
+  };
+  for (const [path, ref] of [
+    [REUSABLE_PATH, "main"],
+    [thirdParty, SHA],
+  ]) {
+    const missing = await repository({
+      contracts,
+      workflows: { "ci.yml": reusableCaller(path) },
+    });
+    assert.deepEqual(
+      (await audit(missing)).map(({ rule, message }) => ({ rule, message })),
+      [
+        {
+          rule: "runner-target-contract",
+          message:
+            "the reusable workflow call has no @ref. Fix: add @main to a melodic-software/ci-workflows/ workflow, or add a commit SHA from the approvedShas of its contract to any other. Not a fix: copying its steps into this repository",
+        },
+      ],
+      path,
+    );
+    const fixed = await repository({
+      contracts,
+      workflows: { "ci.yml": reusableCaller(`${path}@${ref}`) },
+    });
+    assert.deepEqual(await audit(fixed), [], path);
+  }
 });
 
 test("a call outside its reviewed contract is refused", async () => {
