@@ -18,8 +18,8 @@ repositories. It sets five rules:
   or tag (`ref-pin`) and keeps every other ref SHA-pinned (`hash-pin`, zizmor's
   default), moved by Dependabot under the cooldown above. The `ref-pin` owners
   are `melodic-software`; GitHub's `actions`, `github` and `dependabot`;
-  Microsoft's `microsoft`, `azure` and `Azure`; Anthropic's `anthropics`; and
-  OpenAI's `openai`. zizmor matches owners case-sensitively, so each spelling
+  Microsoft's `microsoft`, `azure` and `Azure`; Anthropic's `anthropics`;
+  OpenAI's `openai`; and Google's `google` and `google-github-actions`. zizmor matches owners case-sensitively, so each spelling
   in use has its own entry and any other spelling falls to `hash-pin`. A SHA
   pin also satisfies `ref-pin`. First-party refs use `@main` and vendor refs
   the vendor's major tag (owner decision).
