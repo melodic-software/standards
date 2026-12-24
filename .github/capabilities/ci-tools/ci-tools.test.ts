@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 import { test } from "node:test";
+import { inspect } from "node:util";
 
 import { parse as parseYaml } from "yaml";
 
@@ -356,7 +357,7 @@ async function downloadSchema(responses: readonly Response[]) {
   );
   const error = await download.then(
     () => undefined,
-    (reason: unknown) => String(reason),
+    (reason: unknown) => inspect(reason),
   );
   return { error, waits, unusedResponses: remaining.length };
 }
@@ -376,7 +377,9 @@ test("fetchRemoteAutomationSchema retries 408 and 429 and waits as long as Retry
     waits: [7000, 1000],
     unusedResponses: 0,
   });
-  assert.deepEqual((await downloadSchema([refusal(429), schema()])).waits, [20_000]);
+  for (const unusable of [undefined, "1.5", "-5", "soon"]) {
+    assert.deepEqual((await downloadSchema([refusal(429, unusable), schema()])).waits, [20_000]);
+  }
   assert.deepEqual((await downloadSchema([refusal(429, "0"), schema()])).waits, [500]);
 
   const inThirtySeconds = new Date(Date.now() + 30_000).toUTCString();
@@ -409,6 +412,9 @@ test("a failed schema download is not reported as a fault in automation.json", a
     missing.error ?? "",
     /HTTP 404.*automation\.json was not checked.*Fix: correct the/u,
   );
+  assert.doesNotMatch(missing.error ?? "", /cause/u);
+  const forbidden = await downloadSchema([refusal(403)]);
+  assert.match(forbidden.error ?? "", /HTTP 403.*Fix: re-run this job/u);
 });
 
 test("validateRepoAutomationSchema and fetchRemoteAutomationSchema fail closed on malformed or missing remote schema", async () => {

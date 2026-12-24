@@ -14,7 +14,9 @@ const MAX_ATTEMPTS = 3;
 const RETRY_DELAY_MS = 500;
 const RATE_LIMIT_DELAY_MS = 20_000;
 const MAX_TOTAL_WAIT_MS = 60_000;
+const HTTP_NOT_FOUND = 404;
 const HTTP_REQUEST_TIMEOUT = 408;
+const HTTP_GONE = 410;
 const HTTP_TOO_MANY_REQUESTS = 429;
 
 export interface AutomationSchemaValidationResult {
@@ -162,6 +164,7 @@ export function validateAutomationDocument(
 interface FailedDownload {
   readonly reason: string;
   readonly retryable: boolean;
+  readonly fileMissing: boolean;
   readonly minimumDelayMs: number;
   readonly cause?: unknown;
 }
@@ -170,8 +173,11 @@ function parseRetryAfterMs(header: string | null): number | undefined {
   if (header === null) {
     return undefined;
   }
-  const ms = /^\d+$/u.test(header) ? Number(header) * 1000 : Date.parse(header) - Date.now();
-  return Number.isNaN(ms) ? undefined : Math.max(0, ms);
+  if (/^\d+$/u.test(header)) {
+    return Number(header) * 1000;
+  }
+  const date = header.endsWith(" GMT") ? Date.parse(header) : Number.NaN;
+  return Number.isNaN(date) ? undefined : Math.max(0, date - Date.now());
 }
 
 function describeRefusal(response: Response): FailedDownload {
@@ -183,6 +189,7 @@ function describeRefusal(response: Response): FailedDownload {
     reason: `HTTP ${String(status)}${asked}`,
     retryable:
       status >= 500 || status === HTTP_REQUEST_TIMEOUT || status === HTTP_TOO_MANY_REQUESTS,
+    fileMissing: status === HTTP_NOT_FOUND || status === HTTP_GONE,
     minimumDelayMs: retryAfterMs ?? (status === HTTP_TOO_MANY_REQUESTS ? RATE_LIMIT_DELAY_MS : 0),
   };
 }
@@ -199,19 +206,21 @@ async function downloadText(
     return response.ok ? { text: await response.text() } : { failure: describeRefusal(response) };
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
-    return { failure: { reason, retryable: true, minimumDelayMs: 0, cause: error } };
+    return {
+      failure: { reason, retryable: true, fileMissing: false, minimumDelayMs: 0, cause: error },
+    };
   }
 }
 
 function downloadError(url: string, failure: FailedDownload, attempts: number): Error {
-  const fix = failure.retryable
-    ? `re-run this job later, when ${new URL(url).host} answers again`
-    : "correct the $ref or DEFAULT_REMOTE_AUTOMATION_SCHEMA_URL that names this file, or restore the file";
+  const fix = failure.fileMissing
+    ? "correct the $ref or DEFAULT_REMOTE_AUTOMATION_SCHEMA_URL that names this file, or restore the file"
+    : `re-run this job later, when ${new URL(url).host} serves this file again`;
   return new Error(
     `Could not download the automation schema ${url}: ${failure.reason}, attempts: ${String(attempts)}. ` +
       `automation.json was not checked, so this is not about its settings. Fix: ${fix}. ` +
       "Not a fix: editing automation.json, or skipping this check.",
-    { cause: failure.cause },
+    failure.cause === undefined ? undefined : { cause: failure.cause },
   );
 }
 
