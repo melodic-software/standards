@@ -139,6 +139,7 @@ targets:
       - telemetry-schedule-caller
   melodic-software/agent-prompts:
     managed:
+      - biome
       - codeql-scan
       - editorconfig
       - node-runtime
@@ -178,6 +179,7 @@ targets:
       - telemetry-schedule-caller
   melodic-software/ci-runner:
     managed:
+      - biome
       - codeql-scan
       - editorconfig
       - go-analysis
@@ -415,7 +417,6 @@ targets:
   melodic-software/songwriting:
     managed:
       - editorconfig
-      - npm-config
       - pr-check-contract-caller
       - pr-review-caller
       - red-main-recovery-caller

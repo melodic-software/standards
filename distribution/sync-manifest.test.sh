@@ -635,7 +635,7 @@ for preset in go-analysis/golangci-complexity.yml ruff/ruff-complexity.toml; do
     "$dotfiles_retired" ".github/standards/$preset"
 done
 assert_eq 'the Biome base goes only to repositories with a Biome config of their own' \
-  '["melodic-software/automation-console","melodic-software/azure-iac","melodic-software/claude-code-plugins","melodic-software/dotfiles","melodic-software/games","melodic-software/mcp-servers"]' \
+  '["melodic-software/agent-prompts","melodic-software/automation-console","melodic-software/azure-iac","melodic-software/ci-runner","melodic-software/claude-code-plugins","melodic-software/dotfiles","melodic-software/games","melodic-software/mcp-servers"]' \
   "$(managing_targets biome)"
 
 for component in agent-orientation engineering-standards filing-guide review-instructions \

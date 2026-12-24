@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { runPolicyRatchets } from "./check-policy-ratchets.mjs";
+import { readPrograms } from "./lib/embedded-program-reader.mjs";
 import { evaluatePolicyRatchets } from "./lib/evaluator.mjs";
+import { parseShellCommands } from "./lib/shell-commands.mjs";
+import { assertLinearGrowth } from "./linear-growth.mjs";
 import { commitFiles, usePullRequest } from "./test-repository.mjs";
 
 const RULE = "max-embedded-program-lines";
@@ -270,6 +273,54 @@ test("a program in many variables with two values is found once", () => {
   const call = `awk "${names.map((name) => `$${name}`).join("")}" "$1"\n`;
   assert.deepEqual(blocked({}, { "a.sh": values.join("") + call }), ["a.sh:1"]);
 });
+
+const shortValues = (assign) =>
+  Array.from({ length: 40 }, (_, at) => `a && ${assign(`x = ${String(at)}`)}\n`).join("");
+for (const [name, script] of [
+  [
+    "an array",
+    `${shortValues((text) => `p=('${text}')`)}a && p=('${DATA}')\nb && p=(1)\nawk "\${p[@]}"\n`,
+  ],
+  [
+    "an array beside another array",
+    `o=()\n${shortValues((text) => `o=(-v '${text}')`)}p=('${DATA}')\nb && p=(1)\nawk "\${o[@]}" "\${p[@]}"\n`,
+  ],
+  ["a variable", `p=1\na && p='${DATA}'\n${shortValues((text) => `p='${text}'`)}awk "$p"\n`],
+]) {
+  test(`the longest of more than 32 values blocks: ${name}`, () => {
+    assert.equal(blocked({}, { "a.sh": script }).length, 1);
+  });
+}
+
+test("the second longest of more than 32 values blocks", () => {
+  const longest = linesOf(50, "longest").join("\n");
+  const values = `p='${longest}'\n${shortValues((text) => `p='${text}'`)}a && p='${DATA}'\n`;
+  const calls = blocked({}, { "a.sh": `${values}b && p=1\nawk "$p"\n` });
+  assert.deepEqual(calls, ["a.sh:1", "a.sh:91"]);
+});
+
+const useInOneProgram = (count, assign, refer) => {
+  const names = Array.from({ length: count }, (_, index) => `p${String(index).padStart(4, "0")}`);
+  return `${names.map(assign).join("")}awk ${names.map(refer).join("")} "$1"\n`;
+};
+const VARIABLES_WITH_TWO_VALUES = {
+  variables: [(name) => oneOf(name, "a = 1", "b = 1"), (name) => `"$${name}"`],
+  arrays: [(name) => `${name}=('a = 1')\na && ${name}=('b = 1')\n`, (name) => ` "\${${name}[@]}"`],
+};
+for (const [name, [assign, refer]] of Object.entries(VARIABLES_WITH_TWO_VALUES)) {
+  test(`a program in many ${name} with two values is read in linear time`, () => {
+    const scan = (content) => readPrograms({ path: "a.sh", content });
+    const contentOfSize = (count) => useInOneProgram(count, assign, refer);
+    assertLinearGrowth(name, { scanner: readPrograms, scan, contentOfSize, size: 2_000 });
+  });
+}
+
+for (const text of ["$((", "((\n", "$(", "(", "${a", "$((a '(' ) ) ", "$((1)) ", "`$((` ", "if "]) {
+  test(`a long run of ${JSON.stringify(text)} is read in linear time`, () => {
+    const contentOfSize = (count) => text.repeat(count);
+    assertLinearGrowth(text, { scanner: parseShellCommands, contentOfSize, size: 4_000 });
+  });
+}
 
 test("a program that only moves is old, and a second copy of it is new", () => {
   const program = linesOf(40);

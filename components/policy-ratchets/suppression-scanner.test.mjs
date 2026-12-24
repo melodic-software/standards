@@ -978,6 +978,7 @@ const LONG_LINES = {
   "slashes in minified code": ["a.js", 50_000, (n) => `${"a/b;".repeat(n)} // eslint-disable-x`],
   "ShellCheck settings": ["a.sh", 20_000, (n) => `# shellcheck ${'a="b" '.repeat(n)}disable-x`],
   "hash marks": ["a.sh", 50_000, (n) => `${"a#".repeat(n)} # shellcheck disable-x`],
+  "comments in a comment": ["a.sh", 200_000, (n) => `#${" a #".repeat(n)}`],
   "quotes in YAML": ["a.yml", 50_000, (n) => `${"a' ".repeat(n)} # zizmor: ignored`],
 };
 for (const [name, [file, size, contentOfSize]] of Object.entries(LONG_LINES)) {

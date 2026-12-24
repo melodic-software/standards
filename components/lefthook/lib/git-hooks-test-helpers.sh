@@ -11,3 +11,10 @@ expect() {
     FAIL=$((FAIL + 1))
   fi
 }
+
+TIMEFORMAT='%3U %3S'
+read_cpu_ms() {
+  local user system
+  read -r user system <"$1"
+  echo "$((10#${user//[.,]/} + 10#${system//[.,]/}))"
+}

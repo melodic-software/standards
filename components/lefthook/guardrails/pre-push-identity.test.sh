@@ -165,12 +165,11 @@ new_repo
 for i in $(seq 1 10); do
   commit_as "Jane Doe" "jane@melodic.software" "Jane Doe" "jane@melodic.software" "feat: commit $i"
 done
-start=$(date +%s%N)
-got="$(new_push)"
-took_ms=$((($(date +%s%N) - start) / 1000000))
-echo "measured: pre-push-identity took ${took_ms} ms on 10 commits"
+{ time got="$(new_push)"; } 2>"$WORK/cpu"
+took_ms="$(read_cpu_ms "$WORK/cpu")"
+echo "measured: pre-push-identity took ${took_ms} ms of CPU time on 10 commits"
 expect "10-commit clean push passes" "0|" "$got"
-expect "10-commit push completes well within pre-push latency budget" yes "$( ((took_ms <= 500)) && echo yes)"
+expect "10-commit push uses at most 500 ms of CPU time" yes "$( ((took_ms <= 500)) && echo yes)"
 
 echo "pre-push-identity: $PASS passed, $FAIL failed"
 ((FAIL == 0))
