@@ -29,7 +29,7 @@
       },
       {
         "name": "resolve-issue",
-        "status": "reserved",
+        "status": "in-use",
         "purpose": "Work one labeled issue to a draft pull request, or push it back to a human."
       },
       { "name": "respond-mention", "status": "in-use" },
@@ -69,7 +69,7 @@
       { "name": "scan-dependencies", "status": "in-use" },
       {
         "name": "test-platforms",
-        "status": "reserved",
+        "status": "in-use",
         "purpose": "Select and run the tests that need a Windows or macOS runner."
       },
       { "name": "test-windows", "status": "in-use" },
@@ -77,8 +77,8 @@
       { "name": "validate-onboard-catalog", "status": "in-use" },
       {
         "name": "verify",
-        "status": "reserved",
-        "purpose": "Host the non-review verify activities: check-intent, test-e2e and release-readiness."
+        "status": "in-use",
+        "purpose": "Host the verify activities that are not a review: branch-origin, and as planned lanes check-intent, test-e2e and release-readiness."
       }
     ],
     "post-merge": [
@@ -105,7 +105,7 @@
       { "name": "publish-image", "status": "in-use" },
       {
         "name": "publish-plugins",
-        "status": "reserved",
+        "status": "in-use",
         "purpose": "Publish Claude Code plugins to their marketplace."
       },
       { "name": "tag", "status": "in-use" }
@@ -162,7 +162,7 @@
     "upstream": [
       {
         "name": "apply-changelog",
-        "status": "reserved",
+        "status": "in-use",
         "purpose": "Apply an upstream release's changelog: a branch and pull request per owner plugin, and handoff issues for the rest."
       }
     ]
@@ -170,52 +170,52 @@
   "capabilities": [
     {
       "name": "admit-work-items",
-      "status": "reserved",
+      "status": "in-use",
       "purpose": "Admit ready and dependency-unblocked work items into automation queues."
     },
     {
       "name": "analyze-telemetry",
-      "status": "reserved",
+      "status": "in-use",
       "purpose": "Analyze automation run telemetry and publish reliability findings."
     },
     {
       "name": "bump-pinned-versions",
-      "status": "reserved",
+      "status": "in-use",
       "purpose": "Resolve, verify and publish the version bumps of the pinned tools of a repository."
     },
     {
       "name": "check-links-online",
-      "status": "reserved",
+      "status": "in-use",
       "purpose": "Run the weekly online link checker across repository Markdown."
     },
     {
       "name": "explore",
-      "status": "reserved",
+      "status": "in-use",
       "purpose": "Build and iterate a disposable exploration workspace for a candidate work item."
     },
     {
       "name": "implement-work-item",
-      "status": "reserved",
+      "status": "in-use",
       "purpose": "Execute an autonomous implementation capability to produce or update a pull request."
     },
     {
       "name": "merge-pull-request",
-      "status": "reserved",
+      "status": "in-use",
       "purpose": "Merge an approved pull request once gate checks and merge policy pass."
     },
     {
       "name": "recover-red-main",
-      "status": "reserved",
+      "status": "in-use",
       "purpose": "Attribute red default-branch failures, file demotion issues, label reverts, and open signed auto-revert pull requests."
     },
     {
       "name": "research",
-      "status": "reserved",
+      "status": "in-use",
       "purpose": "Investigate codebase and upstream context for a work item into structured findings."
     },
     {
       "name": "review-pull-request",
-      "status": "reserved",
+      "status": "in-use",
       "purpose": "Run multi-engine pull request code and security review lanes."
     },
     {
@@ -225,47 +225,47 @@
     },
     {
       "name": "run-checks",
-      "status": "reserved",
+      "status": "in-use",
       "purpose": "Run ecosystem validation and policy check suites for pull requests."
     },
     {
       "name": "run-mutation-tests",
-      "status": "reserved",
+      "status": "in-use",
       "purpose": "Run mutation testing over targeted default-branch changes."
     },
     {
       "name": "scan-architecture",
-      "status": "reserved",
+      "status": "in-use",
       "purpose": "Scan repository module structure and file verified deepening proposals."
     },
     {
       "name": "simplify-code",
-      "status": "reserved",
+      "status": "in-use",
       "purpose": "Run behavior-preserving code simplification over changed files."
     },
     {
       "name": "sync-standards",
-      "status": "reserved",
+      "status": "in-use",
       "purpose": "Sync managed files and components from standards to target repositories."
     },
     {
       "name": "tidy-code",
-      "status": "reserved",
+      "status": "in-use",
       "purpose": "Run scheduled code-tidying passes and file cleanup pull requests."
     },
     {
       "name": "triage-work-item",
-      "status": "reserved",
+      "status": "in-use",
       "purpose": "Classify, label, and route incoming work items through intake triage."
     },
     {
       "name": "unblock-pull-request",
-      "status": "reserved",
+      "status": "in-use",
       "purpose": "Remediate review comments and failing checks on open automation pull requests."
     },
     {
       "name": "verify-trigger",
-      "status": "reserved",
+      "status": "in-use",
       "purpose": "Validate actor authority, kill switches, and label gates before running automation capabilities."
     }
   ],
