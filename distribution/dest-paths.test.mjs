@@ -148,4 +148,7 @@ test("the Dependabot fleet jobs merge one list and report the other", () => {
   assert.match(merge.with.repositories, /outputs\.merge /u);
   assert.equal(report.with["dry-run"], true);
   assert.match(report.with.repositories, /outputs\.report /u);
+  for (const { with: inputs } of [merge, report]) {
+    assert.equal(inputs["session-pull-requests"], true);
+  }
 });
