@@ -98,11 +98,7 @@ assert_eq "facts: an unknown count in a landed-work row adds nothing" "2|0" "$(l
 FACTS_LOG="$TEST_TMPDIR/facts-calls.log"
 : >"$FACTS_LOG"
 FACTS_SCRIPTS="$TEST_TMPDIR/facts-scripts"
-mkdir -p "$FACTS_SCRIPTS/lib"
-cp -p "$SCRIPT_DIR/lib/worktree-claim-stale.sh" "$SCRIPT_DIR/lib/landed-work-parallel.sh" \
-  "$SCRIPT_DIR/lib/gh.sh" "$SCRIPT_DIR/lib/worktree-path-lib.sh" "$FACTS_SCRIPTS/lib/"
-cp -p "$SCRIPT_DIR/landed-work.sh" "$SCRIPT_DIR/worktree-root-resolve.sh" "$SCRIPT_DIR/worktree-root-legacy.sh" \
-  "$SCRIPT_DIR/worktree-include.sh" "$SCRIPT_DIR/worktree-claim.sh" "$SCRIPT_DIR/worktree-held-files.sh" "$FACTS_SCRIPTS/"
+copy_reap_scripts "$FACTS_SCRIPTS"
 cat >"$FACTS_SCRIPTS/lib/worktree-facts.sh" <<EOF
 #!/usr/bin/env bash
 printf 'call\n' >>"$FACTS_LOG"
@@ -116,9 +112,6 @@ for i in 1 2 3 4 5 6; do
   git -C "$ROOT_PIPE/wt-$i" push -q -u origin "feat/pipe-$i" >/dev/null 2>&1
 done
 PIPE_ERR="$TEST_TMPDIR/pipe.err"
-PROC_OK="$TEST_TMPDIR/proc-ok"
-mkdir -p "$PROC_OK/100"
-ln -s /tmp "$PROC_OK/100/cwd"
 CLAUDE_CONFIG_DIR="$TEST_TMPDIR/cfg" HOSTNAME="test-host" WORKTREE_REAP_SCRIPTS="$FACTS_SCRIPTS" \
   WORKTREE_REAP_PROC_ROOT="$PROC_OK" WORKTREE_REAP_NOW="$NOW_BASE" \
   WORKTREE_IN_USE_CLAUDE_DIR="$EMPTY_CODEX" WORKTREE_IN_USE_CODEX_DIR="$EMPTY_CODEX" WORKTREE_IN_USE_ANTIGRAVITY_DIR="$EMPTY_AGY" \

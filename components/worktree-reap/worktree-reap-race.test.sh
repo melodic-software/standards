@@ -71,9 +71,7 @@ fi
 IFS=$'\t' read -r repo _ < <(mkrepo_with_origin) || exit 2
 printf '*.env\n.work/\n' >"$repo/.gitignore"
 printf '*.env\n' >"$repo/.worktreeinclude"
-git -C "$repo" add .gitignore .worktreeinclude
-GIT_AUTHOR_DATE="@$OLD_TS" GIT_COMMITTER_DATE="@$OLD_TS" git -C "$repo" commit -qm ignore
-git -C "$repo" push -q origin main || exit 1
+commit_paths_at_old "$repo" ignore .gitignore .worktreeinclude || exit 1
 printf 'initial\n' >"$repo/app.env"
 root="$TEST_TMPDIR/worktrees"
 mkdir -p "$root" "$TEST_TMPDIR/bin"
@@ -84,12 +82,9 @@ for n in entered carried detached locked swapped lostref lostarchive resumed bis
   bash "$SCRIPT_DIR/worktree-include.sh" copy --from "$repo" --to "$root/$n" >/dev/null || exit 1
   touch -d "@$OLD_TS" "$root/$n/.git"
 done
-old_claim() {
-  HOSTNAME="$HOST_NAME" worktree_lock_reason worktree-create.sh "$1" | sed 's/since [^;]*/since 2020-01-01T00:00:00Z/'
-}
-git -C "$repo" worktree lock --reason "$(old_claim changed)" "$root/swapped"
-git -C "$repo" worktree lock --reason "$(old_claim awake)" "$root/resumed"
-NEW_OWNER="$(old_claim different)"
+git -C "$repo" worktree lock --reason "$(make_lock_reason changed)" "$root/swapped"
+git -C "$repo" worktree lock --reason "$(make_lock_reason awake)" "$root/resumed"
+NEW_OWNER="$(make_lock_reason different)"
 export NEW_OWNER
 (
   worktree_claim_guard "$repo" || exit 9

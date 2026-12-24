@@ -14,14 +14,6 @@ unset GHX_BIN
 
 : "${FAILED:=0}"
 : "${CASE_NUM:=0}"
-: "${SKIP_CASES:=0}"
-: "${DISCRIMINATING_SKIP_CASES:=0}"
-
-native_mktemp_dir() {
-  local d
-  d="$(mktemp -d)" || exit 2
-  if command -v cygpath >/dev/null 2>&1; then cygpath -m "$d"; else printf '%s' "$d"; fi
-}
 
 physical_dir() {
   local d="$1"
@@ -65,15 +57,7 @@ skip_suite() {
 }
 
 skip_case() {
-  SKIP_CASES=$((SKIP_CASES + 1))
   printf 'SKIP: %s\n' "$1" >&2
-}
-
-fail_discriminating_skip() {
-  DISCRIMINATING_SKIP_CASES=$((DISCRIMINATING_SKIP_CASES + 1))
-  CASE_NUM=$((CASE_NUM + 1))
-  printf 'DISCRIMINATING SKIP: [%d] %s\n' "$CASE_NUM" "$1" >&2
-  FAILED=$((FAILED + 1))
 }
 
 assert_eq() {
@@ -105,15 +89,6 @@ assert_not_contains() {
   fi
 }
 
-assert_silent() {
-  local label="$1" output="$2"
-  if [[ -z "${output//[[:space:]]/}" ]]; then
-    pass "$label"
-  else
-    _fail_with "$label" "expected empty/whitespace, got: $output"
-  fi
-}
-
 assert_exit() {
   local label="$1" expected="$2" actual="$3"
   if [[ "$actual" == "$expected" ]]; then
@@ -121,10 +96,6 @@ assert_exit() {
   else
     _fail_with "$label" "exit expected $expected got $actual"
   fi
-}
-
-assert_stdout_contains() {
-  assert_contains "$@"
 }
 
 assert_file_exists() {
@@ -158,4 +129,63 @@ assert_real_worktree_root_clean() {
   else
     fail "no fixture worktree leaked into the real root" "" "$leaked"
   fi
+}
+
+make_lock_reason() {
+  HOSTNAME="${HOST_NAME:?}" bash -c 'source "$1"; worktree_lock_reason worktree-create.sh "$2"' \
+    _ "${SCRIPT_DIR:?}/lib/worktree-facts.sh" "$1" | sed 's/since [^;]*/since 2020-01-01T00:00:00Z/'
+}
+
+copy_reap_scripts() {
+  local dir="$1" src="${SCRIPT_DIR:?}"
+  mkdir -p "$dir/lib"
+  cp -p "$src"/lib/{worktree-facts,worktree-claim-stale,landed-work-parallel,gh,worktree-path-lib}.sh "$dir/lib/"
+  cp -p "$src"/{landed-work,worktree-root-resolve,worktree-root-legacy,worktree-include,worktree-claim,worktree-held-files}.sh "$dir/"
+}
+
+reap_out() {
+  CLAUDE_CONFIG_DIR="${CFG:?}" HOSTNAME="${HOST_NAME:?}" \
+    WORKTREE_REAP_PROC_ROOT="${PROC_OK:?}" WORKTREE_REAP_NOW="${NOW_TS:?}" \
+    bash "${REAP:?}" --no-log --no-pr-proof "$@" 2>&1
+}
+
+wt_field() {
+  jq -rs --arg p "${2#/}" '.[] | select(.type == "worktree" and (.path | endswith("/" + $p))) | '"$3" "$1"
+}
+
+commit_paths_at_old() {
+  local repo="$1" msg="$2"
+  shift 2
+  git -C "$repo" add "$@"
+  GIT_AUTHOR_DATE="@${OLD_TS:?} +0000" GIT_COMMITTER_DATE="@$OLD_TS +0000" git -C "$repo" commit -qm "$msg"
+  git -C "$repo" push -q origin main
+}
+
+aged_wt() {
+  local repo="$1" wt="$2" branch="$3" stem="${4:-}"
+  git -C "$repo" worktree add -q --no-track -b "$branch" "$wt" origin/main >/dev/null 2>&1
+  [[ -z "$stem" ]] || commit_at "$wt" "$stem.txt" "$stem" "$stem" "${OLD_TS:?}"
+  touch -d "@${OLD_TS:?}" "$wt/.git"
+}
+
+gone_upstream_wt() {
+  local repo="$1" wt="$2" branch="$3" stem="$4" keep_ref="$5"
+  git -C "$repo" worktree add -q -b "$branch" "$wt" origin/main >/dev/null 2>&1
+  commit_at "$wt" "$stem.txt" "$stem" "$stem" "${OLD_TS:?}"
+  {
+    git -C "$wt" push -q -u origin "$branch"
+    git -C "$wt" push -q origin "HEAD:refs/heads/$keep_ref"
+    git -C "$repo" push -q origin --delete "$branch"
+  } >/dev/null 2>&1
+  touch -d "@$OLD_TS" "$wt/.git"
+}
+
+git_stub() {
+  mkdir -p "$1"
+  {
+    printf '#!/usr/bin/env bash\ncase " $* " in\n'
+    cat
+    printf '*) exec %q "$@" ;;\nesac\n' "$(command -v git)"
+  } >"$1/git"
+  chmod +x "$1/git"
 }
