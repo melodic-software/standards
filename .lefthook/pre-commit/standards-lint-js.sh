@@ -21,7 +21,6 @@ find_complexity_config() {
     echo "$hook: HOOK_BIOME_COMPLEXITY_ENABLED=false is deprecated; use HOOK_BIOME_COMPLEXITY_DISABLED=true instead." >&2
     return 0
   fi
-  ! grep -qs 'biome-complexity\.json' biome.json biome.jsonc || return 0
   complexity_config="$standards_root/components/biome/biome-complexity.json"
 }
 

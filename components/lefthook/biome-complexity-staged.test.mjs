@@ -275,11 +275,11 @@ function writeOlderSyncedCopy(dir) {
   );
 }
 
-for (const mode of ["enforcing", "auto"]) {
-  test(`${mode} mode: the live complexity limits win over an older synced copy`, () => {
+function testLiveLimitsWin(mode, loser, writeLoser) {
+  test(`${mode} mode: the live complexity limits win over ${loser}`, () => {
     const { dir, env } = makeTempRepo();
     try {
-      writeOlderSyncedCopy(dir);
+      writeLoser(dir);
       fs.writeFileSync(
         path.join(dir, "automation.json"),
         JSON.stringify({ checks: { staticAnalysis: { mode } } }),
@@ -293,6 +293,21 @@ for (const mode of ["enforcing", "auto"]) {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
+  });
+}
+
+for (const mode of ["enforcing", "auto"]) {
+  testLiveLimitsWin(mode, "an older synced copy", writeOlderSyncedCopy);
+  testLiveLimitsWin(mode, "a Biome file that names it and turns the limits off", (dir) => {
+    writeOlderSyncedCopy(dir);
+    fs.writeFileSync(
+      path.join(dir, "biome.json"),
+      JSON.stringify({
+        root: true,
+        extends: ["./.github/standards/biome/biome-complexity.json"],
+        linter: { rules: { complexity: { useMaxParams: "off" } } },
+      }),
+    );
   });
 }
 
