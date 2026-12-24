@@ -190,7 +190,7 @@ assert_silent 'strict config verification has no diagnostics' "$out"
 
 lint_module "$good" "$strict_config" >/dev/null
 rc=$?
-assert_exit 'golangci-lint strict config: good fixture passes' 0 "$?"
+assert_exit 'golangci-lint strict config: good fixture passes' 0 "$rc"
 
 out="$(lint_module "$bad_complexity" "$strict_config")"
 rc=$?
