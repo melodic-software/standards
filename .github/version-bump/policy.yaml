@@ -88,22 +88,6 @@ tools:
         path: {regex: '^  - `github/gh-pr-artifact` \*\*([0-9]+\.[0-9]+\.[0-9]+)\*\*'}
         template: '{version}'
 
-  shfmt:
-    class: third-party
-    trustTier: ecosystem
-    line: minor
-    file: components/cloud-environment/setup.sh
-    version: {regex: '^SHFMT_VERSION=''([0-9]+\.[0-9]+\.[0-9]+)''$'}
-    source: {type: github-release, repo: mvdan/sh, tagPrefix: v}
-    verify:
-      unverified: mvdan/sh publishes no checksum file; the digest is of the binary GitHub serves after the cooldown.
-    fields:
-      - path: {regex: '^SHFMT_SHA256=''([0-9a-f]{64})''$'}
-        digest: {assetFile: 'shfmt_v{version}_linux_amd64'}
-      - file: components/cloud-environment/README.md
-        path: {regex: '^  - `shfmt` \*\*([0-9]+\.[0-9]+\.[0-9]+)\*\*'}
-        template: '{version}'
-
   golangci-lint:
     class: third-party
     trustTier: ecosystem
