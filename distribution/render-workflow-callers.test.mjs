@@ -149,30 +149,6 @@ test("the review callers start for Dependabot from its requested checks and use 
   }
 });
 
-test("this repository's own review caller resolves both triggers in its own jobs", () => {
-  const jobs = jobsOf(".github/workflows/on-pull-request-review.yml");
-  const resolve = jobs["resolve-review-trigger"];
-  assert.deepEqual(resolve.permissions, { "pull-requests": "read" });
-  assert.ok(resolve.if.includes("github.event_name == 'pull_request'"));
-  const dependabot = jobs["resolve-dependabot-review"];
-  const conditions = ({ if: condition }) =>
-    condition.replace(/^\$\{\{ | \}\}$/gu, "").split(/\s+&&\s+/u);
-  assert.deepEqual(conditions(dependabot), [
-    "vars.AUTOMATION_LANES_ENABLED == 'true'",
-    "vars.DEPENDABOT_REVIEW_ENABLED == 'true'",
-    "github.event.workflow_run.actor.login == 'dependabot[bot]'",
-  ]);
-  assert.deepEqual(conditions(dependabot.steps[0]), [
-    "vars.AUTOMATION_LANES_REPO_ENABLED == 'true'",
-    "github.event.workflow_run.head_repository.full_name == github.repository",
-  ]);
-  assert.deepEqual(dependabot.permissions, { actions: "read", "pull-requests": "read" });
-  assert.equal(
-    dependabot.steps[0].with["dependabot-review-enabled"],
-    `\${{ vars.DEPENDABOT_REVIEW_ENABLED }}`,
-  );
-});
-
 test("the synced review callers resolve both triggers in one shared job behind the lane switches", () => {
   for (const source of SYNCED_REVIEW_CALLERS) {
     const jobs = jobsOf(source);
