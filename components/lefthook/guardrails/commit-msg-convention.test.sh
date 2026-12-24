@@ -331,7 +331,7 @@ org_convention "$copy" "subject_pattern: '^PLANTED-[0-9]+: .+'"
 new_repo ""
 err="$(sh "$copy/components/lefthook/guardrails/resolve-convention-pattern.sh" "$REPO" subject_pattern 2>&1 >"$WORK/out")"
 expect "a convention file beside the script that git does not track there is not the organization's" "1||yes" \
-  "$?|$(<"$WORK/out")|$(says "$err" 'git does not track the components/commit-convention/commit-convention.yml beside this script')"
+  "$?|$(<"$WORK/out")|$(says "$err" 'git does not track the convention file beside this script as components/commit-convention/commit-convention.yml')"
 git -C "$copy" add components/commit-convention
 expect "once git tracks it, it is read, also when the hook has GIT_DIR of another repository" "^PLANTED-[0-9]+: .+" \
   "$(GIT_DIR="$REPO/.git" sh "$copy/components/lefthook/guardrails/resolve-convention-pattern.sh" "$REPO" subject_pattern)"
