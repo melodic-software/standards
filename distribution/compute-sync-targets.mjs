@@ -133,17 +133,22 @@ export function computeImpactedTargets({
     }
   }
 
-  if (impactedTargets.size === 0) {
-    return selectTargets([], "no-impacted-targets");
-  }
-  const selected = publicTargets.filter((target) => impactedTargets.has(target));
+  const affected = publicTargets.filter((target) => impactedTargets.has(target));
+  const selected = publicTargets.filter(
+    (target) => impactedTargets.has(target) || outdatedTargets.includes(target),
+  );
   if (selected.length === 0) {
-    return selectTargets([], "only-private-targets-impacted");
+    return selectTargets(
+      [],
+      impactedTargets.size === 0 ? "no-impacted-targets" : "only-private-targets-impacted",
+    );
   }
-  if (selected.length === publicTargets.length) {
+  if (affected.length === publicTargets.length) {
     return selectTargets(selected, "all-public-targets-impacted");
   }
-  return selectTargets(selected, `delta:${selected.length}/${publicTargets.length}`);
+  const delta = `delta:${affected.length}/${publicTargets.length}`;
+  const outdatedCount = selected.length - affected.length;
+  return selectTargets(selected, outdatedCount > 0 ? `${delta} outdated:${outdatedCount}` : delta);
 }
 
 export function hasFailingWorkflow(runs) {
@@ -216,15 +221,18 @@ function runSyncManifest(cwd, args) {
 }
 
 function readTargetTree(target, ref) {
+  return readGitHub(`repos/${target}/git/trees/${ref}?recursive=1`);
+}
+
+function readTargetTreeOrAssumeOutdated(target, ref) {
   try {
-    return readGitHub(`repos/${target}/git/trees/${ref}?recursive=1`);
+    return readTargetTree(target, ref);
   } catch {
     return { tree: [], truncated: true };
   }
 }
 
-function hasSyncedContent(cwd, target, ref, sourceObjects) {
-  const { tree, truncated } = readTargetTree(target, ref);
+function hasSyncedContent(cwd, target, { tree, truncated }, sourceObjects) {
   const files = new Map(tree.map(({ path: file, mode, sha }) => [file, `${mode} ${sha}`]));
   const planned = runSyncManifest(cwd, ["plan", "--targets", target])
     .map((line) => PLANNED_FILE.exec(line))
@@ -240,11 +248,11 @@ function hasSyncedContent(cwd, target, ref, sourceObjects) {
   );
 }
 
-function readOutdatedTargets(cwd, targets, pullRequests) {
+function readOutdatedTargets(cwd, targets, pullRequests, readTree) {
   const sourceObjects = readSourceObjects(cwd);
   return targets.filter((target) => {
     const ref = pullRequests.find((pullRequest) => pullRequest.target === target)?.sha ?? "HEAD";
-    return !hasSyncedContent(cwd, target, ref, sourceObjects);
+    return !hasSyncedContent(cwd, target, readTree(target, ref), sourceObjects);
   });
 }
 
@@ -295,6 +303,7 @@ function readSelectionInputs(cwd) {
   const manifestPath = process.env.MANIFEST_PATH || "distribution/sync-manifest.yml";
   const changedFiles = readGitChangedFiles(cwd, beforeSha, afterSha);
   return {
+    beforeSha,
     changedFiles,
     beforeManifest: changedFiles?.includes(manifestPath)
       ? readGitManifest(cwd, beforeSha, manifestPath)
@@ -305,11 +314,42 @@ function readSelectionInputs(cwd) {
   };
 }
 
+function listPublicTargets({ afterManifest, privateTargets }) {
+  return Object.keys(afterManifest.targets).filter((target) => !privateTargets.includes(target));
+}
+
+function listTargetsAffectedUntilMain(cwd, inputs) {
+  const changedFiles = readGitChangedFiles(cwd, inputs.beforeSha, "origin/main");
+  return computeImpactedTargets({ ...inputs, eventName: "push", changedFiles }).targets.split(",");
+}
+
+function readUnaffectedOutdatedTargets(cwd, inputs) {
+  const affected = listTargetsAffectedUntilMain(cwd, inputs);
+  const unaffected = listPublicTargets(inputs).filter((target) => !affected.includes(target));
+  const pullRequests = readSyncPullRequests(unaffected);
+  const outdated = readOutdatedTargets(cwd, unaffected, pullRequests, readTargetTree);
+  const failing = pullRequests
+    .filter(({ target }) => outdated.includes(target))
+    .filter(isFailing)
+    .map(({ target }) => target);
+  return outdated.filter((target) => !failing.includes(target));
+}
+
+function readPushInputs(cwd) {
+  const inputs = readSelectionInputs(cwd);
+  try {
+    return { ...inputs, outdatedTargets: readUnaffectedOutdatedTargets(cwd, inputs) };
+  } catch (error) {
+    process.stdout.write(
+      `::warning::This run syncs only the repositories that its push affects, because the others could not be checked for an earlier sync that is still missing: ${error.message.trim().split("\n").join(" ")}. The next push or nightly run checks them again. To check sooner, rerun this job once GitHub answers again.\n`,
+    );
+    return inputs;
+  }
+}
+
 function readNightlyInputs(cwd) {
   const inputs = readSelectionInputs(cwd);
-  const publicTargets = Object.keys(inputs.afterManifest.targets).filter(
-    (target) => !inputs.privateTargets.includes(target),
-  );
+  const publicTargets = listPublicTargets(inputs);
   const pullRequests = readSyncPullRequests(publicTargets);
   const failing = pullRequests.filter(isFailing);
   for (const { url } of failing) {
@@ -319,11 +359,19 @@ function readNightlyInputs(cwd) {
   }
   return failing.length > 0
     ? null
-    : { ...inputs, outdatedTargets: readOutdatedTargets(cwd, publicTargets, pullRequests) };
+    : {
+        ...inputs,
+        outdatedTargets: readOutdatedTargets(
+          cwd,
+          publicTargets,
+          pullRequests,
+          readTargetTreeOrAssumeOutdated,
+        ),
+      };
 }
 
 const INPUT_READERS = new Map([
-  ["push", readSelectionInputs],
+  ["push", readPushInputs],
   ["schedule", readNightlyInputs],
 ]);
 
