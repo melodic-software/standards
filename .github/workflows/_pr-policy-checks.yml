@@ -128,7 +128,11 @@ jobs:
               options-json: '{"config":".github/zizmor.yaml"}'
           - name: Test cloud environment and MCP launcher
             if: ${{ !cancelled() && inputs.run-policy }}
-            run: node .github/capabilities/ci-tools/run-policies.ts cloud
+            env:
+              CI_WORKFLOWS_DIR: ${{ github.workspace }}/.work/ci-workflows
+            run: |
+              node .github/capabilities/ci-tools/run-policies.ts cloud
+              node --test components/cloud-environment/ci-workflows-files.test.mjs
           - name: Test distribution engine and manifest
             if: ${{ !cancelled() && inputs.run-policy }}
             run: node .github/capabilities/ci-tools/run-policies.ts distribution
