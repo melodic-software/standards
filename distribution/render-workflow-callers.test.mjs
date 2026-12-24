@@ -105,26 +105,34 @@ test("the contract check is one short job with no options", () => {
   ]);
 });
 
-test("the review callers start for Dependabot from its requested checks and use the reviews role's secrets", () => {
+test("the review callers start after PR Require Checks completes, on unlabeled, or manually, and use the reviews role's secrets", () => {
   for (const source of [...SYNCED_REVIEW_CALLERS, ".github/workflows/on-pull-request-review.yml"]) {
     const { on, jobs, "run-name": runName } = parse(outputs[source]);
     assert.deepEqual(
       Object.keys(on),
-      ["pull_request", "workflow_run", "workflow_dispatch"],
+      ["workflow_run", "pull_request", "workflow_dispatch"],
       source,
     );
     assert.deepEqual(
       on.workflow_run,
       {
         workflows: ["PR Require Checks"],
-        types: ["requested"],
-        branches: ["dependabot/**"],
+        types: ["completed"],
       },
       source,
     );
-    assert.ok(
-      runName.includes("format('Dependabot review {0}', github.event.workflow_run.head_sha)"),
+    assert.deepEqual(on.pull_request, { types: ["unlabeled"] }, source);
+    assert.equal(
+      runName,
+      `\${{ github.event.workflow_run.actor.login == 'dependabot[bot]' && 'Dependabot' || 'PR' }} review \${{ github.event.workflow_run.head_sha || github.event.pull_request.number || inputs['pr-number'] }}`,
       source,
+    );
+    assert.deepEqual(
+      evaluateWorkflowIfComplexity([
+        { path: ".github/workflows/caller.yml", content: `run-name: ${runName}\n` },
+      ]),
+      [],
+      `${source}#run-name`,
     );
     assert.equal(on.workflow_dispatch.inputs["head-sha"].default, "", source);
     const review = jobs["review-pull-request"];
@@ -206,8 +214,8 @@ test("only the version-bump variants merge, and only their own app's version bum
       assert.equal(job.with["app-slug"], app, source);
       for (const guard of [
         "needs.review-pull-request.outputs.pipeline-outcome == 'pass'",
-        `github.event.pull_request.user.login == '${app}[bot]'`,
-        "startsWith(github.event.pull_request.head.ref, 'version-bump/')",
+        `needs.resolve-review-trigger.outputs.pr-author == '${app}[bot]'`,
+        "startsWith(needs.resolve-review-trigger.outputs.head-ref, 'version-bump/')",
       ]) {
         assert.ok(job.if.includes(guard), `${source}: ${guard}`);
       }

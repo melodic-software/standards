@@ -499,7 +499,7 @@
         "token",
         "verify-proceed"
       ],
-      "allowedOutputs": ["head-sha", "pr-number", "proceed"]
+      "allowedOutputs": ["head-ref", "head-sha", "pr-author", "pr-number", "proceed"]
     },
     "melodic-software/ci-workflows/.github/actions/resolve-triage-investigation-handoff": {
       "allowedInputs": ["run-conclusion", "run-id"],
