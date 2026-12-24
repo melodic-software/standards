@@ -1,7 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -11,94 +9,26 @@ import {
   parseArguments,
   parseUniqueJson,
 } from "./dependabot-policy.mjs";
-
-const temporaryRoots = [];
-
-const CONFORMANT = `  - package-ecosystem: npm
-    directory: /
-    open-pull-requests-limit: 5
-    schedule:
-      interval: weekly
-    cooldown:
-      default-days: 3
-    groups:
-      npm-minor-patch:
-        update-types:
-          - minor
-          - patch
-`;
-
-const ACTIONS_ENTRY = `  - package-ecosystem: github-actions
-    directory: /
-    open-pull-requests-limit: 5
-    schedule:
-      interval: weekly
-    cooldown:
-      default-days: 3
-    groups:
-      github-actions:
-        patterns:
-          - "*"
-`;
-
-function actionsEntry(interval) {
-  return ACTIONS_ENTRY.replace("interval: weekly", `interval: ${interval}`);
-}
-
-function dependabot(entries) {
-  return `version: 2\nupdates:\n${entries}`;
-}
-
-async function repository({ config, dependabotYaml } = {}) {
-  const root = await mkdtemp(path.join(tmpdir(), "dependabot-policy-"));
-  temporaryRoots.push(root);
-  await mkdir(path.join(root, ".github"), { recursive: true });
-  if (dependabotYaml !== undefined) {
-    await writeFile(path.join(root, ".github", "dependabot.yml"), dependabotYaml);
-  }
-  if (config !== undefined) {
-    await writeFile(
-      path.join(root, ".github", "dependabot-policy.json"),
-      typeof config === "string" ? config : `${JSON.stringify(config, null, 2)}\n`,
-    );
-  }
-  return root;
-}
-
-async function auditEntries(entries, config) {
-  return auditRepository({
-    root: await repository({ dependabotYaml: dependabot(entries), config }),
-  });
-}
-
-const exception = (entry, waiver) => ({ schemaVersion: 1, exceptions: { [entry]: waiver } });
-
-function rules(findings) {
-  return findings.map((item) => `${item.entry ?? item.file}:${item.rule}`).sort();
-}
-
-const COOLDOWN = "    cooldown:\n      default-days: 3\n";
-
-function withCooldown(extra, entry = CONFORMANT) {
-  return entry.replace(COOLDOWN, `${COOLDOWN}${extra}`);
-}
+import {
+  actionsEntry,
+  auditEntries,
+  auditWithPolicy,
+  CONFORMANT,
+  COOLDOWN,
+  configurationError,
+  exception,
+  minimalPolicy,
+  repository,
+  rules,
+} from "./test-helpers.mjs";
 
 function withGroups(groups) {
   return CONFORMANT.replace(/ {4}groups:\n[\s\S]*$/u, `    groups:\n${groups}`);
 }
 
-const configurationError =
-  (text = "") =>
-  (error) =>
-    error instanceof ConfigurationError && error.message.includes(text);
-
 function rejectsConfiguration(promise, message) {
   return assert.rejects(promise, configurationError(), message);
 }
-
-test.after(async () => {
-  await Promise.all(temporaryRoots.map((root) => rm(root, { force: true, recursive: true })));
-});
 
 test("command-line parsing preserves defaults and follows strict Node syntax", () => {
   assert.deepEqual(parseArguments(["--"]), {
@@ -151,7 +81,7 @@ test("multiple conformant entries including the directories plural form pass", a
     schedule:
       interval: weekly
     cooldown:
-      default-days: 3
+      default-days: 7
     groups:
       github-actions:
         patterns:
@@ -162,17 +92,12 @@ test("multiple conformant entries including the directories plural form pass", a
 
 test("an entry with directories is held to the cooldown and groups rules", async () => {
   const entry = CONFORMANT.replace("directory: /", "directories: [/, /tools]")
-    .replace("default-days: 3", "default-days: 1")
+    .replace("default-days: 7", "default-days: 1")
     .replace(/ {4}groups:\n[\s\S]*$/u, "");
   assert.deepEqual(rules(await auditEntries(entry)), [
     "npm:/,/tools:cooldown-below-minimum",
     "npm:/,/tools:groups-missing",
   ]);
-});
-
-test("a longer cooldown than the floor passes", async () => {
-  const entry = CONFORMANT.replace("default-days: 3", "default-days: 14");
-  assert.deepEqual(await auditEntries(entry), []);
 });
 
 test("a missing dependabot config is flagged at the path that was read", async () => {
@@ -193,98 +118,6 @@ test("the shipped policy rejects a daily github-actions schedule", async () => {
   assert.deepEqual(rules(await auditEntries(entry)), ["github-actions:/:schedule-not-standard"]);
 });
 
-test("a missing cooldown is flagged", async () => {
-  const entry = CONFORMANT.replace(COOLDOWN, "");
-  assert.deepEqual(rules(await auditEntries(entry)), ["npm:/:cooldown-below-minimum"]);
-});
-
-test("a cooldown below the floor is flagged", async () => {
-  const entry = CONFORMANT.replace("default-days: 3", "default-days: 2");
-  assert.deepEqual(rules(await auditEntries(entry)), ["npm:/:cooldown-below-minimum"]);
-});
-
-test("a match-all cooldown exclude bypasses the soak and is flagged", async () => {
-  const entry = withCooldown('      exclude:\n        - "*"\n');
-  assert.deepEqual(rules(await auditEntries(entry)), [
-    "npm:/:cooldown-exclude-outside-fast-track",
-    "npm:/:cooldown-soak-bypassed",
-  ]);
-});
-
-test("a cooldown include restricts the soak and is flagged", async () => {
-  const entry = withCooldown('      include:\n        - "some-dep"\n');
-  assert.deepEqual(rules(await auditEntries(entry)), ["npm:/:cooldown-soak-bypassed"]);
-});
-
-test("a cooldown exclude outside the ecosystem fast track is flagged", async () => {
-  const entry = withCooldown('      exclude:\n        - "lodash"\n');
-  assert.deepEqual(rules(await auditEntries(entry)), ["npm:/:cooldown-exclude-outside-fast-track"]);
-});
-
-test("a github-actions cooldown exclude allows anthropics/* and own fast-track entries", async () => {
-  const entry = withCooldown(
-    '      exclude:\n        - "anthropics/*"\n        - "melodic-software/*"\n',
-    ACTIONS_ENTRY,
-  );
-  assert.deepEqual(await auditEntries(entry), []);
-});
-
-test("semver-*-days cooldown keys are rejected on github-actions and cannot be waived", async () => {
-  for (const key of ["semver-major-days", "semver-minor-days", "semver-patch-days"]) {
-    const entry = withCooldown(`      ${key}: 7\n`, ACTIONS_ENTRY);
-    const findings = await auditEntries(entry);
-    assert.deepEqual(
-      rules(findings),
-      ["github-actions:/:cooldown-semver-days-unsupported"],
-      `github-actions must reject ${key}`,
-    );
-    assert.ok(findings[0].message.includes(key));
-  }
-
-  const belowFloorEntry = withCooldown(
-    "      semver-major-days: 5\n      semver-patch-days: 0\n",
-    ACTIONS_ENTRY,
-  );
-  const belowFloorFindings = await auditEntries(belowFloorEntry);
-  assert.deepEqual(rules(belowFloorFindings), [
-    "github-actions:/:cooldown-semver-days-unsupported",
-  ]);
-  assert.ok(belowFloorFindings[0].message.includes("semver-major-days"));
-  assert.ok(belowFloorFindings[0].message.includes("semver-patch-days"));
-
-  const waived = exception("github-actions:/", {
-    reason: "tracks-upstream-release",
-    justification: "Schema errors cannot be waived.",
-    waives: ["cooldown"],
-  });
-  assert.deepEqual(rules(await auditEntries(belowFloorEntry, waived)), [
-    "github-actions:/:cooldown-semver-days-unsupported",
-    "github-actions:/:exception-inventory-drift",
-  ]);
-});
-
-test("semver-*-days cooldown keys remain accepted on SemVer ecosystems", async () => {
-  const entry = withCooldown(
-    "      semver-major-days: 7\n      semver-minor-days: 3\n      semver-patch-days: 3\n",
-  );
-  assert.deepEqual(await auditEntries(entry), []);
-});
-
-test("a semver-major-days below the major class is flagged", async () => {
-  const entry = withCooldown("      semver-major-days: 5\n");
-  assert.deepEqual(rules(await auditEntries(entry)), ["npm:/:cooldown-major-below-major-class"]);
-});
-
-test("a cooldown waiver also suppresses a bypassed soak", async () => {
-  const entry = withCooldown('      exclude:\n        - "*"\n');
-  const config = exception("npm:/", {
-    reason: "tracks-upstream-release",
-    justification: "This root intentionally opts out of the soak.",
-    waives: ["cooldown"],
-  });
-  assert.deepEqual(await auditEntries(entry, config), []);
-});
-
 test("a version 2 config with no updates entries fails closed", async () => {
   const noUpdates = await repository({ dependabotYaml: "version: 2\n" });
   assert.deepEqual(rules(await auditRepository({ root: noUpdates })), [
@@ -302,7 +135,8 @@ test("a missing groups block is flagged", async () => {
     schedule:
       interval: weekly
     cooldown:
-      default-days: 3
+      default-days: 7
+      semver-major-days: 7
 `;
   assert.deepEqual(rules(await auditEntries(entry)), ["npm:/:groups-missing"]);
 });
@@ -383,7 +217,8 @@ test("single-tool-ecosystem waives the groups requirement", async () => {
     schedule:
       interval: weekly
     cooldown:
-      default-days: 3
+      default-days: 7
+      semver-major-days: 7
 `;
   const config = exception("pip:/.github", {
     reason: "single-tool-ecosystem",
@@ -473,11 +308,6 @@ test("an update entry missing identity keys is flagged", async () => {
   ]);
 });
 
-test("a semver-specific cooldown below the floor is flagged", async () => {
-  const entry = withCooldown("      semver-patch-days: 0\n");
-  assert.deepEqual(rules(await auditEntries(entry)), ["npm:/:cooldown-below-minimum"]);
-});
-
 test("a waiver outside the reason's scope fails closed", async () => {
   const single = exception("npm:/", {
     reason: "single-tool-ecosystem",
@@ -500,99 +330,21 @@ test("duplicate JSON members in the config fail closed", () => {
   );
 });
 
-function updateClasses() {
-  return {
-    cooldownDays: { own: 0, patch: 3, minor: 3, major: 7 },
-    fastTrack: {
-      reviewed: "2026-11-11",
-      basis: "test",
-      "github-actions": ["anthropics/*"],
-      own: ["melodic-software/*"],
-    },
-  };
-}
-
-function minimalTrustTiers() {
-  return {
-    own: {
-      cooldownDays: 0,
-      autoMergeUpdates: ["patch", "minor", "zero-minor"],
-      majorGate: "ai-review",
-      skipAiReview: true,
-      reviewed: "2026-12-20",
-      basis: "test",
-      ecosystems: { "github-actions": ["melodic-software/*"] },
-    },
-    platform: {
-      cooldownDays: 0,
-      autoMergeUpdates: ["patch", "minor", "zero-minor"],
-      majorGate: "ai-review",
-      skipAiReview: true,
-      reviewed: "2026-12-20",
-      basis: "test",
-      ecosystems: { "github-actions": ["actions/*"], npm: ["@azure/*"] },
-    },
-    ecosystem: {
-      cooldownDays: 3,
-      autoMergeUpdates: ["patch", "minor", "zero-minor"],
-      majorGate: "ai-review",
-      skipAiReview: true,
-      reviewed: "2026-12-20",
-      basis: "test",
-      ecosystems: { npm: ["zod"] },
-    },
-    community: {
-      cooldownDays: 7,
-      autoMergeUpdates: [],
-      nonMajorGate: "ai-review",
-      majorGate: "ai-review",
-      skipAiReview: false,
-      reviewed: "2026-12-20",
-      basis: "test",
-    },
-  };
-}
-
-function minimalPolicy() {
-  return {
-    schemaVersion: 3,
-    scheduleInterval: "weekly",
-    cooldownMinimumDays: 3,
-    ...updateClasses(),
-    maxOpenPullRequests: 5,
-    requireGroups: true,
-    trustTiers: minimalTrustTiers(),
-    autoMerge: {
-      ecosystems: ["github-actions"],
-      reviewOnly: [],
-      excludeSemverMajor: true,
-      requiredCheck: "CI Status",
-    },
-  };
-}
-
-async function auditWithPolicy(policy, entries = CONFORMANT, config) {
-  const root = await repository({ dependabotYaml: dependabot(entries), config });
-  const policyPath = path.join(root, "policy.json");
-  await writeFile(policyPath, JSON.stringify(policy));
-  return auditRepository({ root, policyPath });
-}
-
 test("the shipped policy records v3 trustTiers, expanded ecosystems, and updated reviewOnly", async () => {
   const policy = parseUniqueJson(
     await readFile(new URL("./policy.json", import.meta.url), "utf8"),
     "policy.json",
   );
   assert.equal(policy.schemaVersion, 3);
-  assert.deepEqual(policy.cooldownDays, { own: 0, patch: 3, minor: 3, major: 7 });
-  assert.equal(policy.cooldownMinimumDays, 3, "the analyzer floor stays the patch class");
+  assert.deepEqual(policy.cooldownDays, { own: 0, patch: 7, minor: 7, major: 7 });
+  assert.equal(policy.cooldownMinimumDays, 7, "the analyzer floor stays the patch class");
   assert.deepEqual(policy.fastTrack["github-actions"], ["anthropics/*"]);
   assert.deepEqual(policy.fastTrack.own, ["melodic-software/*"]);
   assert.deepEqual(Object.keys(policy.trustTiers), ["own", "platform", "ecosystem", "community"]);
   assert.equal(policy.trustTiers.own.cooldownDays, 0);
   assert.equal(policy.trustTiers.platform.cooldownDays, 0);
-  assert.equal(policy.trustTiers.ecosystem.cooldownDays, 3);
-  assert.equal(policy.trustTiers.community.cooldownDays, 7);
+  assert.ok(!Object.hasOwn(policy.trustTiers.ecosystem, "cooldownDays"));
+  assert.ok(!Object.hasOwn(policy.trustTiers.community, "cooldownDays"));
   assert.equal(policy.trustTiers.community.skipAiReview, false);
   assert.deepEqual(policy.trustTiers.platform.ecosystems["dotnet-sdk"], ["*"]);
   assert.ok(policy.trustTiers.platform.ecosystems.gomod.includes("github.com/Microsoft/*"));
@@ -653,40 +405,6 @@ test("the shipped policy records v3 trustTiers, expanded ecosystems, and updated
 
 test("a v3 policy with trustTiers validates and audits clean", async () => {
   assert.deepEqual(await auditWithPolicy(minimalPolicy()), []);
-});
-
-test("zero-cooldown trustTier patterns are accepted in cooldown.exclude while soaked tiers are rejected", async () => {
-  const allowedEntry = withCooldown('      exclude:\n        - "@azure/*"\n');
-  assert.deepEqual(await auditWithPolicy(minimalPolicy(), allowedEntry), []);
-  const soakedEntry = withCooldown('      exclude:\n        - "zod"\n');
-  assert.deepEqual(rules(await auditWithPolicy(minimalPolicy(), soakedEntry)), [
-    "npm:/:cooldown-exclude-outside-fast-track",
-  ]);
-});
-
-test("shipped policy accepts Microsoft gomod platform excludes and rejects ecosystem excludes", async () => {
-  const gomodEntry = `  - package-ecosystem: gomod
-    directory: /
-    open-pull-requests-limit: 5
-    schedule:
-      interval: weekly
-    cooldown:
-      default-days: 3
-      exclude:
-        - "github.com/Microsoft/*"
-        - "github.com/microsoft/*"
-    groups:
-      gomod-minor-patch:
-        update-types:
-          - minor
-          - patch
-`;
-  assert.deepEqual(await auditEntries(gomodEntry), []);
-
-  const axeEntry = withCooldown('      exclude:\n        - "@axe-core/*"\n');
-  assert.deepEqual(rules(await auditEntries(axeEntry)), [
-    "npm:/:cooldown-exclude-outside-fast-track",
-  ]);
 });
 
 function dailyActionsPolicy() {
@@ -770,15 +488,6 @@ test("a malformed interval override fails closed", async () => {
   }
 });
 
-test("a floor that differs from the patch class fails closed", async () => {
-  const policy = minimalPolicy();
-  policy.cooldownMinimumDays = 4;
-  await assert.rejects(
-    auditWithPolicy(policy),
-    configurationError("must equal policy.cooldownDays.patch"),
-  );
-});
-
 test("a malformed cooldown class or fast-track block fails closed", async () => {
   const cases = [
     ["missing cooldownDays", (policy) => delete policy.cooldownDays],
@@ -793,6 +502,8 @@ test("a malformed cooldown class or fast-track block fails closed", async () => 
     ["own that is not a publisher glob", (policy) => (policy.fastTrack.own = ["melodic-software"])],
     ["schema version 2", (policy) => (policy.schemaVersion = 2)],
     ["missing trustTiers", (policy) => delete policy.trustTiers],
+    ["a tier wait that nothing reads", (policy) => (policy.trustTiers.ecosystem.cooldownDays = 7)],
+    ["a community tier wait", (policy) => (policy.trustTiers.community.cooldownDays = 0)],
     ["missing community tier", (policy) => delete policy.trustTiers.community],
     ["invalid trustTier ecosystem", (policy) => (policy.trustTiers.own.ecosystems.cargo = ["*"])],
     [

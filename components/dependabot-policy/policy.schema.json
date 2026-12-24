@@ -45,7 +45,6 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "cooldownDays",
         "autoMergeUpdates",
         "majorGate",
         "skipAiReview",
@@ -54,7 +53,7 @@
         "ecosystems"
       ],
       "properties": {
-        "cooldownDays": { "type": "integer", "minimum": 0 },
+        "cooldownDays": { "const": 0 },
         "autoMergeUpdates": {
           "type": "array",
           "uniqueItems": true,
@@ -72,7 +71,6 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "cooldownDays",
         "autoMergeUpdates",
         "nonMajorGate",
         "majorGate",
@@ -81,7 +79,6 @@
         "basis"
       ],
       "properties": {
-        "cooldownDays": { "type": "integer", "minimum": 0 },
         "autoMergeUpdates": {
           "type": "array",
           "uniqueItems": true,

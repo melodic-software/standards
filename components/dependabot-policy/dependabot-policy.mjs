@@ -46,12 +46,26 @@ const WAIVE_BY_RULE = {
   "cooldown-below-minimum": "cooldown",
   "cooldown-soak-bypassed": "cooldown",
   "cooldown-major-below-major-class": "cooldown",
+  "cooldown-major-days-missing": "cooldown",
   "cooldown-exclude-outside-fast-track": "cooldown",
   "groups-missing": "groups",
 };
 
 const SEMVER_COOLDOWN_KEYS = ["semver-major-days", "semver-minor-days", "semver-patch-days"];
-const UNSUPPORTED_SEMVER_COOLDOWN_ECOSYSTEMS = new Set(["github-actions"]);
+const UNSUPPORTED_SEMVER_COOLDOWN_ECOSYSTEMS = new Set([
+  "bazel",
+  "devcontainers",
+  "docker",
+  "docker-compose",
+  "github-actions",
+  "gitsubmodule",
+  "helm",
+  "nix",
+  "opentofu",
+  "pre-commit",
+  "terraform",
+  "vcpkg",
+]);
 
 function finding(rule, entry, message) {
   return entry === undefined ? { rule, message } : { rule, entry, message };
@@ -128,6 +142,15 @@ function cooldownClassFindings(key, entry, policy) {
     }
   }
   const majorDays = cooldown?.["semver-major-days"];
+  if (!semverUnsupported && isMapping(cooldown) && typeof majorDays !== "number") {
+    findings.push(
+      finding(
+        "cooldown-major-days-missing",
+        key,
+        `cooldown.semver-major-days must be set to >= ${policy.cooldownDays.major} (the major class) for package-ecosystem ${JSON.stringify(ecosystem)}`,
+      ),
+    );
+  }
   if (
     !semverUnsupported &&
     typeof majorDays === "number" &&

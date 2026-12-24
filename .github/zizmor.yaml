@@ -1,7 +1,7 @@
 rules:
   dependabot-cooldown:
     config:
-      days: 3
+      days: 7
   undocumented-permissions:
     disable: true
   concurrency-limits:

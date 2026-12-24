@@ -27,7 +27,7 @@ Validate edits here with `npm run test:dependabot-policy` and `npm run lint:depe
 Each `updates` entry in `.github/dependabot.yml` must:
 
 - Schedule on `scheduleInterval` (`weekly`, or an ecosystem-specific entry in `scheduleIntervalByEcosystem`).
-- Set `cooldown.default-days >= 3` (security updates bypass cooldown natively per GitHub [options reference](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference)).
+- Set `cooldown.default-days >= 7`, and `cooldown.semver-major-days >= 7` where the ecosystem supports it (security updates bypass cooldown natively per GitHub [options reference](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference)).
 - Declare a `groups` block covering version updates.
 - Keep `open-pull-requests-limit <= 5` (omitted uses GitHub's default of 5).
 
@@ -35,7 +35,9 @@ Under [zizmor `unpinned-uses`](../zizmor/README.md), first-party actions float o
 
 ### Cooldown by change class
 
-`cooldownDays` in [`policy.json`](policy.json) sets version-update soak per class (`own` = `melodic-software/*`, `patch`/`minor`, `major`). `cooldownMinimumDays` must equal `cooldownDays.patch` and is enforced on `default-days` and `semver-*-days`. `semver-major-days`, `semver-minor-days`, and `semver-patch-days` are rejected on `package-ecosystem: github-actions` (`cooldown-semver-days-unsupported`, not waivable) because GitHub Dependabot's schema does not support them for `github-actions`; set `default-days` only there.
+`cooldownDays` in [`policy.json`](policy.json) sets version-update soak per class (`own` = `melodic-software/*`, `patch`/`minor`, `major`). `cooldownMinimumDays` must equal `cooldownDays.patch` and is enforced on `default-days` and `semver-*-days`. A missing `semver-major-days` is a finding (`cooldown-major-days-missing`) on ecosystems that support it. On the others, which GitHub's [cooldown table](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference#cooldown-) marks "Not supported" (`github-actions`, `docker`, `terraform` and more, listed in [`dependabot-policy.mjs`](dependabot-policy.mjs)), every `semver-*-days` key is rejected (`cooldown-semver-days-unsupported`, not waivable); set `default-days` only there.
+
+The 7 days are for updates that merge without a person. [zizmor](https://docs.zizmor.sh/audits/#dependabot-cooldown) recommends seven days, and [Datadog Security Labs](https://securitylabs.datadoghq.com/articles/dependency-cooldowns/) calls one week the commonly recommended guidance. GitHub's [default is 3 days](https://github.blog/security/supply-chain-security/the-case-for-a-cooldown-why-dependabot-now-waits-before-issuing-version-updates/), and Renovate [advises 14](https://docs.renovatebot.com/upgrade-best-practices/) before automerging third-party dependencies. Choosing 7 over 14 is judgment.
 
 ### Fast track
 
@@ -44,7 +46,7 @@ Under [zizmor `unpinned-uses`](../zizmor/README.md), first-party actions float o
 - `github-actions`: `anthropics/*`
 - `own`: `melodic-software/*` in any ecosystem
 
-Tools Dependabot cannot update (CLIs, `gh` extensions, WinGet and mise packages) move through `ci-workflows` `bump-versions`. There the fast track is every CLI or app its official vendor publishes: GitHub (`gh`, `github/*` extensions), Microsoft (Azure CLI, PowerShell, VS Code, WSL and other Microsoft-published WinGet packages), Docker (Docker Desktop), Anthropic and OpenAI. A consumer gives each such tool a 1-day cooldown in its bump policy, and the bump merges automatically once the AI review lanes and `CI Status` pass. Verification stays mandatory: the bump checks the release's published checksum, signature or attestation, and a failed check, a changed installer manifest, or a missing attestation the pinned release carried holds the pull request for review. Every other tool keeps its cooldown class (3 days by default); only a GitHub-reviewed global security advisory covering the pinned version skips the cooldown, never an unreviewed or repository-only advisory.
+Tools Dependabot cannot update (CLIs, `gh` extensions, WinGet and mise packages) move through `ci-workflows` `bump-versions`. There the fast track is every CLI or app its official vendor publishes: GitHub (`gh`, `github/*` extensions), Microsoft (Azure CLI, PowerShell, VS Code, WSL and other Microsoft-published WinGet packages), Docker (Docker Desktop), Anthropic and OpenAI. A consumer gives each such tool a 1-day cooldown in its bump policy, and the bump merges automatically once the AI review lanes and `CI Status` pass. Verification stays mandatory: the bump checks the release's published checksum, signature or attestation, and a failed check, a changed installer manifest, or a missing attestation the pinned release carried holds the pull request for review. Every other tool keeps its cooldown class (7 days by default, unless its bump policy sets its own `cooldownDays`); only a GitHub-reviewed global security advisory covering the pinned version skips the cooldown, never an unreviewed or repository-only advisory.
 
 ## Merge tiers for Dependabot pull requests
 
@@ -52,8 +54,10 @@ Every Dependabot PR is routed automatically across four semantic `trustTiers` in
 
 - **`own`** (`cooldownDays: 0`, `autoMergeUpdates: ["patch", "minor", "zero-minor"]`, `majorGate: "ai-review"`, `skipAiReview: true`): first-party `melodic-software/*`, `@melodic-software/*`, and `Melodic.*`.
 - **`platform`** (`cooldownDays: 0`, `autoMergeUpdates: ["patch", "minor", "zero-minor"]`, `majorGate: "ai-review"`, `skipAiReview: true`): GitHub, Microsoft/Azure (including `dotnet-sdk: ["*"]`, `mcr.microsoft.com/*`, `@playwright/*`, `playwright`, `typescript`, `@types/*`, `onnxruntime`, `pyright`), Anthropic, Google, OpenAI, React, and official OS/runtime container images (`ubuntu`, `debian`, `node`, `python`, `golang`).
-- **`ecosystem`** (`cooldownDays: 3`, `autoMergeUpdates: ["patch", "minor", "zero-minor"]`, `majorGate: "ai-review"`, `skipAiReview: true`): major infrastructure, toolchain, and foundation packages across `github-actions`, `npm`, `nuget`, `pip`, `uv`, and `gomod`.
-- **`community`** (`cooldownDays: 7`, `autoMergeUpdates: []`, `nonMajorGate: "ai-review"`, `majorGate: "ai-review"`, `skipAiReview: false`): default fallback tier for every dependency outside `own`, `platform`, and `ecosystem`.
+- **`ecosystem`** (`autoMergeUpdates: ["patch", "minor", "zero-minor"]`, `majorGate: "ai-review"`, `skipAiReview: true`): major infrastructure, toolchain, and foundation packages across `github-actions`, `npm`, `nuget`, `pip`, `uv`, and `gomod`.
+- **`community`** (`autoMergeUpdates: []`, `nonMajorGate: "ai-review"`, `majorGate: "ai-review"`, `skipAiReview: false`): default fallback tier for every dependency outside `own`, `platform`, and `ecosystem`.
+
+A tier's `cooldownDays: 0` lets `cooldown.exclude` list its patterns. A tier without it takes the [change-class soak](#cooldown-by-change-class). The merge gates read no release age: the wait is what `dependabot.yml` sets.
 
 Auto-merge applies across all eight `autoMerge.ecosystems` (`github-actions`, `npm`, `pip`, `uv`, `nuget`, `dotnet-sdk`, `gomod`, `docker`):
 
@@ -72,7 +76,7 @@ All of them read `trustTiers` from `policy.json`. [`automerge-lockstep.mjs`](aut
 ## What it checks
 
 - **File-level:** `dependabot-config-missing`, `unsupported-version` (not `version: 2`), `updates-missing`.
-- **Per entry (`<package-ecosystem>:<directory>`):** `schedule-not-standard`, `cooldown-below-minimum`, `cooldown-soak-bypassed` (match-all `exclude: "*"` or `include` defeating soak), `cooldown-major-below-major-class`, `cooldown-exclude-outside-fast-track`, `cooldown-semver-days-unsupported` (`semver-major-days`/`semver-minor-days`/`semver-patch-days` on `github-actions`), `groups-missing`, `pr-limit-too-high`, `pr-limit-disables-updates` (`0`), `ignore-disables-updates` (`dependency-name: "*"` without narrowing), `malformed-update-entry`, `incomplete-update-entry`.
+- **Per entry (`<package-ecosystem>:<directory>`):** `schedule-not-standard`, `cooldown-below-minimum`, `cooldown-soak-bypassed` (match-all `exclude: "*"` or `include` defeating soak), `cooldown-major-below-major-class`, `cooldown-major-days-missing`, `cooldown-exclude-outside-fast-track`, `cooldown-semver-days-unsupported` (`semver-major-days`/`semver-minor-days`/`semver-patch-days` on an ecosystem without SemVer support, such as `github-actions`), `groups-missing`, `pr-limit-too-high`, `pr-limit-disables-updates` (`0`), `ignore-disables-updates` (`dependency-name: "*"` without narrowing), `malformed-update-entry`, `incomplete-update-entry`.
 
 ## Exceptions
 
