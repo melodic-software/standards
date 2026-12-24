@@ -1,8 +1,6 @@
-globs: ["*.cs"]
 build-cmd: null
 test-cmd: "bash harness/shell/run-tests.sh components/dotnet-analysis/dotnet-analysis.test.sh"
 check-cmd: null
 fix-cmd: null
-code-fix-cmd: null
-install-hint: "Install the .NET 11 SDK from https://dot.net (CI pins 11.0.101 for the contract test, build, and format checks)"
-notes: "No anchor: there is no solution, and the bad fixture project fails analysis on purpose. A local run of the contract suite exits 0 with a skipped count when the SDK is missing (harness/shell/lib.sh skip_suite): a skipped count is not a pass. With CI=true, harness/shell/run-tests.sh fails on it."
+install-hint: "dotnet: the .NET SDK version that .github/workflows/_pr-language-checks.yml sets up (https://dot.net)"
+notes: "No build or check: there is no solution, and the bad fixture project fails analysis on purpose. Without the SDK the suite exits 0 and prints a skipped count; a skipped count is not a pass."

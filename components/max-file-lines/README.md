@@ -40,14 +40,10 @@ Every run ends with its effective mode, its base, and the finding count.
 ## Admission evidence
 
 - **Live consumer:** `melodic-software/standards` (blocking in `.github/workflows/pr-require-checks.yml` `check-policies` via `npm run test:max-file-lines` and `npm run lint:max-file-lines`) and `melodic-software/ci-workflows` (`run-checks.yml` consumer).
-- **Owner and outcome:** Owned by `melodic-software/standards`. New files stay within the cap and existing oversize files can only shrink. Rollback removes `components/max-file-lines/`, the `standards-max-file-lines` hook jobs and script, `.github/max-file-lines.json`, and the `package.json` / CI entries.
+- **Owner and outcome:** Owned by `melodic-software/standards`. New files stay within the cap and existing oversize files can only shrink. Rollback removes `components/max-file-lines/`, the `standards-max-file-lines` hook jobs and script, and the `package.json` / CI entries.
 - **Delivery boundary:** Policy JSON, schemas, and zero-dependency Node ESM checker live in `standards`; reusable CI execution lives in `ci-workflows`.
 - **Alternatives and overlap:** `components/context-budget/` enforces tighter byte and line ceilings specifically on always-loaded instruction files (`AGENTS.md`, `CLAUDE.md`), CI prompts, and workflows; `max-file-lines` governs all remaining source and configuration files org-wide without duplicating language-specific linter rules.
 - **Operational fit:** Read-only, with no network calls. Staged mode took about 0.45 s for 20 oversize files in `claude-code-plugins`, within the 3-second hook budget. Replayed over the last 20 merges each of `standards`, `ci-workflows` and `provisioning`, it failed 5 in `provisioning`, all growth of files already over the cap.
 - **Upstream health & legal/security fit:** First-party Node standard-library script with zero third-party dependencies.
 - **Update path:** Maintained in-repo; no external dependency root.
 - **Verification:** `check-max-file-lines.test.mjs` runs the checker against real git repositories for each row of the table above, and applies the stated fix to code, tests, documents and data to prove that it clears the check. `components/lefthook/lefthook-srp.test.sh` runs the hook job.
-
-## Enforcement rollout
-
-Whether a repository blocks is decided by the `mode` that `ci-workflows` passes. Its `auto` mode blocks only where `.github/max-file-lines.json` exists, so keep that file until `auto` blocks whenever a base is available.
