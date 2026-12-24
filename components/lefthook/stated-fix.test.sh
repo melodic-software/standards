@@ -122,7 +122,7 @@ check_lint_js() {
 
   printf '/[]/.test("a");\n' >"$consumer/empty.js"
   expect_job_fails 'an empty character class' 'empty.js:1:' "$job" empty.js
-  rule="$(sed -n 's|.*empty\.js:1:[0-9:]* lint/[a-z]*/\([A-Za-z0-9]*\).*|\1|p' <<<"$out")"
+  rule="$(sed -n 's|.*empty\.js:1: \[lint/[a-z]*/\([A-Za-z0-9]*\)\].*|\1|p' <<<"$out")"
   assert_contains "$explain $rule explains the rule that failed" "$($explain "$rule" 2>&1)" \
     'lint/correctness/noEmptyCharacterClassInRegex'
 

@@ -66,13 +66,14 @@ rest:
 
 | `automation.json` | Hooks |
 | --- | --- |
-| Biome mode `enforcing` or `auto`, or no mode | the three layers |
+| Biome mode `enforcing` or `auto` | the three layers |
 | `checks.runChecks.biome` is `false`, or there is no `automation.json` | only the repository's own file; skipped without one |
 | Biome mode `advisory` or `off`, or `enabled` is `false` | skipped |
 
 The Biome mode is `checks.runChecks.biomeMode`, otherwise
 `checks.staticAnalysis.tools.biome.mode`, otherwise
-`checks.staticAnalysis.mode`.
+`checks.staticAnalysis.mode`, otherwise the default in
+[`check-defaults.json`](../check-defaults/check-defaults.json).
 
 To run Biome by hand as the table says, with the same three layers, start
 [`biome.sh`](biome.sh) from the repository root with a Biome command and its

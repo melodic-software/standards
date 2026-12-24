@@ -58,7 +58,8 @@ export function log(a, b, c, d, e, f) {
 }
 JS
 printf 'export const legacy%s = (a, b, c, d, e, f) => a + b + c + d + e + f;\n' {1..25} >"$enforcing_repo/many.js"
-git -C "$enforcing_repo" add lefthook.yml automation.json legacy.js many.js
+printf 'console.log("old");\n' >"$enforcing_repo/old-error.js"
+git -C "$enforcing_repo" add lefthook.yml automation.json legacy.js many.js old-error.js
 git -C "$enforcing_repo" commit -q -m "legacy code"
 git -C "$enforcing_repo" worktree add -q -b linked "$linked_worktree"
 (cd "$enforcing_repo" && lefthook install >/dev/null 2>&1)
@@ -179,6 +180,55 @@ check_biome_gate 'the shared Biome mode is advisory over the mode of the tool' \
 check_biome_gate 'Biome is in auto mode' \
   '{ "languages": ["javascript"], "staticAnalysis": { "mode": "enforcing", "tools": { "biome": { "mode": "auto" } } } }' runs
 
+check_shared_default_mode() {
+  local hook_out
+  git -C "$enforcing_repo" reset -q --hard
+  printf '{ "checks": {} }\n' >"$enforcing_repo/automation.json"
+  printf 'export const touched = true;\n' >>"$enforcing_repo/old-error.js"
+  git -C "$enforcing_repo" add old-error.js
+  hook_out="$(run_hook_job "$enforcing_repo" standards-lint-js)"
+  assert_exit 'without a Biome mode, standards-lint-js lets an old error in a touched file through' 0 "$?"
+  assert_contains 'without a Biome mode, standards-lint-js counts the old error' "$hook_out" 'left out 1 error(s)'
+
+  printf 'console.log("new");\n' >>"$enforcing_repo/old-error.js"
+  git -C "$enforcing_repo" add old-error.js
+  hook_out="$(run_hook_job "$enforcing_repo" standards-lint-js)"
+  assert_exit 'without a Biome mode, standards-lint-js refuses a new error' 1 "$?"
+  assert_contains 'without a Biome mode, standards-lint-js names the new error' "$hook_out" 'old-error.js:3: [lint/suspicious/noConsole]'
+
+  git -C "$enforcing_repo" reset -q --hard
+  printf 'export const touched = true;\n' >>"$enforcing_repo/old-error.js"
+  git -C "$enforcing_repo" add old-error.js
+  run_hook_job "$enforcing_repo" standards-lint-js >/dev/null
+  assert_exit 'the mode of the repository wins over the shared Biome default' 1 "$?"
+}
+check_shared_default_mode
+
+check_unusable_shared_default() {
+  local label="$1" content="$2" hook_out standards_clone defaults_file stated_fix
+  git -C "$enforcing_repo" reset -q --hard
+  printf '{ "checks": {} }\n' >"$enforcing_repo/automation.json"
+  printf 'export const ready = true;\n' >"$enforcing_repo/ready.js"
+  git -C "$enforcing_repo" add ready.js
+  standards_clone="$(find "$enforcing_repo/.git/info/lefthook-remotes" -mindepth 1 -maxdepth 1)"
+  defaults_file="$standards_clone/components/check-defaults/check-defaults.json"
+  printf '%s' "$content" >"$defaults_file"
+  [[ -n "$content" ]] || rm "$defaults_file"
+
+  hook_out="$(run_hook_job "$enforcing_repo" standards-lint-js)"
+  assert_exit "standards-lint-js fails when check-defaults.json is $label" 1 "$?"
+  assert_contains "standards-lint-js names check-defaults.json when it is $label" "$hook_out" 'components/check-defaults/check-defaults.json is missing, invalid JSON'
+  assert_not_contains "standards-lint-js does not blame automation.json when check-defaults.json is $label" "$hook_out" 'automation.json is empty'
+
+  stated_fix="$(sed -n 's/.* Fix: \(git -C .*check-defaults\.json\)\. If .*/\1/p' <<<"$hook_out")"
+  (cd "$enforcing_repo" && sh -c "${stated_fix:-false}")
+  run_hook_job "$enforcing_repo" standards-lint-js >/dev/null
+  assert_exit "standards-lint-js passes after the stated fix for a check-defaults.json that is $label" 0 "$?"
+}
+check_unusable_shared_default missing ''
+check_unusable_shared_default truncated '{ "staticAnalysis": '
+check_unusable_shared_default 'without a mode' '{}'
+
 printf '{ "checks": \n' >"$enforcing_repo/automation.json"
 hook_out="$(run_hook_job "$enforcing_repo" standards-lint-js)"
 assert_exit 'standards-lint-js fails when automation.json cannot be read' 1 "$?"
@@ -264,7 +314,7 @@ check_declared_includes() {
   printf '%s\n' "$config" >"$layered_repo/biome.jsonc"
   hook_out="$(run_biome_job "$layered_repo" standards-lint-js)"
   assert_exit "$label: standards-lint-js reports the finding" 1 "$?"
-  assert_contains "$label: $reported is checked" "$hook_out" "$reported:1:1 lint/suspicious/noConsole"
+  assert_contains "$label: $reported is checked" "$hook_out" "$reported:1: [lint/suspicious/noConsole]"
   [[ -z "$ignored" ]] || assert_not_contains "$label: $ignored is left out" "$hook_out" "$ignored"
 }
 check_declared_includes 'an includes list in a comment' \
@@ -325,7 +375,7 @@ check_neighboring_worktrees() {
   printf 'const answer = 42;\n\nconsole.log(answer);\n' >"$bare_worktree/app.js"
   hook_out="$(run_biome_job "$bare_worktree" standards-lint-js)"
   assert_exit 'standards-lint-js checks a worktree whose neighbors have a Biome file' 1 "$?"
-  assert_contains 'standards-lint-js reports the finding of that worktree' "$hook_out" 'app.js:3:1 lint/suspicious/noConsole'
+  assert_contains 'standards-lint-js reports the finding of that worktree' "$hook_out" 'app.js:3: [lint/suspicious/noConsole]'
   printf 'export const answer=42;\n' >"$bare_worktree/app.js"
   run_biome_job "$bare_worktree" standards-lint-js >/dev/null
   assert_exit 'standards-lint-js passes a clean worktree whose neighbors have a Biome file' 0 "$?"

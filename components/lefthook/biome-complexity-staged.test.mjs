@@ -275,6 +275,7 @@ function lintOwnBiomeConfig(t, sharedIncludes, ownIncludes) {
     extends: ["./shared.json"],
     files: { includes: ownIncludes },
   });
+  git(dir, "add", "-A");
   const { status, stderr } = runLintHook(dir, "biome.json");
   return { status, reportsRule: stderr.includes("noBiomeFirstException") };
 }

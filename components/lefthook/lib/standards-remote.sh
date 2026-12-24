@@ -1,6 +1,8 @@
 # shellcheck shell=bash
 
 : "${root:?set root to the repository root before sourcing this file}"
+# shellcheck source=components/lefthook/lib/check-defaults-fixture.sh
+source "$root/components/lefthook/lib/check-defaults-fixture.sh"
 
 make_standards_remote() {
   local remote="$1"
@@ -18,6 +20,7 @@ make_standards_remote() {
     "$root/.hadolint.yaml" "$root/package.json" "$remote/"
   cp "$root/.github/actionlint.yaml" "$root/.github/zizmor.yaml" "$remote/.github/"
   cp "$root"/components/biome/{biome,biome-complexity}.json "$remote/components/biome/"
+  write_check_defaults "$remote"
   git -C "$remote" add -A
   git -C "$remote" commit -q -m "seed remote"
 }
