@@ -234,7 +234,7 @@ function readScanEntry(rootDir, normalized) {
   const full = path.join(rootDir, normalized);
   if (!existsSync(full)) return null;
   const stat = lstatSync(full);
-  if (!stat.isFile() || stat.isSymbolicLink() || stat.size > MAX_FILE_BYTES) return null;
+  if (!stat.isFile() || stat.size > MAX_FILE_BYTES) return null;
   return toScanEntry(normalized, readFileSync(full));
 }
 
@@ -709,29 +709,19 @@ const VALUE_FLAG_KEYS = new Map([
   ["--mutation-report", "mutationReportPath"],
 ]);
 
-const KNOWN_FLAGS = [
-  ...VALUE_FLAG_KEYS.keys(),
-  "--mode",
-  "--files",
-  "--changed",
-  "--staged",
-  "--json",
-];
+const BOOLEAN_FLAG_KEYS = new Map([
+  ["--changed", "changedOnly"],
+  ["--staged", "staged"],
+  ["--json", "json"],
+]);
+
+const KNOWN_FLAGS = [...VALUE_FLAG_KEYS.keys(), "--mode", "--files", ...BOOLEAN_FLAG_KEYS.keys()];
 
 function applyArgToken(argv, index, state) {
   const arg = argv[index];
-  if (arg === "--changed") {
-    state.changedOnly = true;
-    state.collectingFiles = false;
-    return index;
-  }
-  if (arg === "--staged") {
-    state.staged = true;
-    state.collectingFiles = false;
-    return index;
-  }
-  if (arg === "--json") {
-    state.json = true;
+  const booleanKey = BOOLEAN_FLAG_KEYS.get(arg);
+  if (booleanKey) {
+    state[booleanKey] = true;
     state.collectingFiles = false;
     return index;
   }
@@ -781,9 +771,9 @@ export function parseArguments(argv, env = process.env) {
       ? env.GITHUB_SHA
       : "",
     files: [],
-    changedOnly: argv.includes("--changed"),
+    changedOnly: false,
     staged: false,
-    json: argv.includes("--json"),
+    json: false,
     collectingFiles: false,
   };
   for (let i = 0; i < argv.length; i += 1) {

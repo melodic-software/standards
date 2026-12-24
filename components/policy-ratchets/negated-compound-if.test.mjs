@@ -155,6 +155,16 @@ test("ban-negated-compound-if: YAML quotes and the expression wrapper do not cha
   assert.deepEqual(blocking(`\${{ !(a && b && c) }}`, "'!(a && b && c)'"), []);
 });
 
+test("ban-negated-compound-if: a blank line inside a block condition does not change it", () => {
+  const joined = workflowWithRawIf("|\n          !(a &&\n          b)");
+  const spaced = workflowWithRawIf("|\n          !(a &&\n\n          b)\n");
+  const [finding] = evaluateNegatedCompoundIf(spaced);
+  assert.equal(finding.expression, "!(a && b)");
+  const result = evaluatePolicyRatchets({ files: spaced, baseFiles: joined, mode: "enforcing" });
+  assert.deepEqual(rulesOf(result.blockingFindings), []);
+  assert.deepEqual(rulesOf(result.advisoryFindings), ["ban-negated-compound-if"]);
+});
+
 function rulesOf(findings) {
   return findings.map(({ rule }) => rule);
 }

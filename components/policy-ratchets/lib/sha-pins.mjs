@@ -1,7 +1,3 @@
-import {
-  isWorkflowOrAction,
-  normalizePath,
-} from "../../literal-ban-policy/lib/repository-paths.mjs";
 import { DEFAULT_RATCHETS } from "./defaults.mjs";
 import { stripTrailingComment } from "./trailing-comments.mjs";
 import {
@@ -10,6 +6,7 @@ import {
   isNonCommentLine,
   readScalar,
   resolveSeverity,
+  scanWorkflowsAndActions,
 } from "./workflow-yaml.mjs";
 
 const USES_KEY_RE = /^(\s*(?:-\s+)?)(["']?)uses\2\s*:\s*(.*)$/su;
@@ -124,11 +121,7 @@ export function evaluateActionShaPins(files, mode = DEFAULT_RATCHETS.requireShaP
   if (mode === "off") return [];
   const strict = Boolean(options.strict);
   const severity = resolveSeverity(mode);
-  const findings = [];
-  for (const file of files) {
-    const normalized = normalizePath(file.path);
-    if (!isWorkflowOrAction(normalized)) continue;
-    scanFileShaPins(normalized, file.content.split(/\r?\n/u), strict, severity, findings);
-  }
-  return findings;
+  return scanWorkflowsAndActions(files, (normalized, lines, findings) =>
+    scanFileShaPins(normalized, lines, strict, severity, findings),
+  );
 }

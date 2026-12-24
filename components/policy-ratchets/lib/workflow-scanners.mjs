@@ -1,22 +1,24 @@
 import {
   ACTION_FILE_RE,
   isWorkflowFile,
-  isWorkflowOrAction,
   normalizePath,
 } from "../../literal-ban-policy/lib/repository-paths.mjs";
 import { DEFAULT_RATCHETS } from "./defaults.mjs";
-import { countPackedFormatPlaceholders, stripYamlCommentsFromLines } from "./if-format-packing.mjs";
+import { countPackedFormatPlaceholders } from "./if-format-packing.mjs";
 import {
   advanceNestedBlock,
   BLOCK_SCALAR_INDICATOR,
   BLOCK_SCALAR_INDICATOR_RE,
   blockScalarIndent,
   collectBlockScalar,
+  IF_LINE_RE,
   indentOf,
   isNonCommentLine,
   parentKeyPattern,
+  readIfConditions,
   readScalar,
   resolveSeverity,
+  scanWorkflowsAndActions,
 } from "./workflow-yaml.mjs";
 
 export { evaluateLegacyGithubJs } from "./legacy-github-js.mjs";
@@ -32,7 +34,6 @@ const ENV_KEY_BLOCK_RE = new RegExp(
   String.raw`^(\s+)(["']?)(\w+)\2\s*:\s*${BLOCK_SCALAR_INDICATOR}$`,
   "u",
 );
-const IF_LINE_RE = /^([ \t]*(?:-[ \t]+)?)(["']?)if\2[ \t]*:([^\r\n]*)$/u;
 const KEY_VALUE_LINE_RE = /^([ \t]*(?:-[ \t]+)?)(["']?)([A-Za-z0-9_.-]+)\2[ \t]*:([^\r\n]*)$/u;
 const SHA_PIN_COMMENT_RE = /@[0-9a-f]{40}["']?[ \t]+#[ \t]*v?[0-9][A-Za-z0-9._-]*[ \t]*$/u;
 const HEREDOC_START_RE = /<<-?\s*['"]?([A-Za-z_][A-Za-z0-9_]*)['"]?/u;
@@ -68,69 +69,43 @@ export function countPhysicalLines(text) {
   return body === "" ? 0 : body.split("\n").length;
 }
 
-function scanInlineCode({ files, keyPattern, limit, onExceed }) {
-  for (const file of files) {
-    const normalized = normalizePath(file.path);
-    if (!isWorkflowOrAction(normalized)) continue;
-    const lines = file.content.split(/\r?\n/u);
+function scanInlineCode({ files, keyPattern, limit, rule, describe }) {
+  if (limit <= 0) return [];
+  return scanWorkflowsAndActions(files, (file, lines, findings) => {
     for (let i = 0; i < lines.length; i += 1) {
-      const match = keyPattern.exec(lines[i] ?? "");
+      const match = keyPattern.exec(lines[i]);
       if (!match) continue;
       const scalar = readScalar({ lines, index: i, keyIndent: match[1].length, tail: match[3] });
       if (!scalar) continue;
       const actual = scalar.valueLines.length;
-      if (actual > limit) onExceed({ file: normalized, line: i + 1, actual, limit });
+      if (actual > limit) {
+        findings.push({ rule, file, line: i + 1, actual, limit, message: describe(actual) });
+      }
       i = scalar.nextIndex - 1;
     }
-  }
+  });
 }
 
-export function evaluateInlineRunLines(
-  files,
-  maxInlineRunLines = DEFAULT_RATCHETS.maxInlineRunLines,
-) {
-  if (maxInlineRunLines <= 0) return [];
-  const findings = [];
-  scanInlineCode({
+export function evaluateInlineRunLines(files, limit = DEFAULT_RATCHETS.maxInlineRunLines) {
+  return scanInlineCode({
     files,
     keyPattern: RUN_KEY_RE,
-    limit: maxInlineRunLines,
-    onExceed: (m) => {
-      findings.push({
-        rule: "max-inline-run-lines",
-        file: m.file,
-        line: m.line,
-        actual: m.actual,
-        limit: m.limit,
-        message: `inline run block has ${String(m.actual)} non-empty lines (max ${String(m.limit)}). Fix: move the commands to a tested script file and call it. Not a fix: joining commands with ; or &&, or raising maxInlineRunLines.`,
-      });
-    },
+    limit,
+    rule: "max-inline-run-lines",
+    describe: (actual) =>
+      `inline run block has ${String(actual)} non-empty lines (max ${String(limit)}). Fix: move the commands to a tested script file and call it. Not a fix: joining commands with ; or &&, or raising maxInlineRunLines.`,
   });
-  return findings;
 }
 
-export function evaluateInlineScriptLines(
-  files,
-  maxInlineScriptLines = DEFAULT_RATCHETS.maxInlineScriptLines,
-) {
-  if (maxInlineScriptLines <= 0) return [];
-  const findings = [];
-  scanInlineCode({
+export function evaluateInlineScriptLines(files, limit = DEFAULT_RATCHETS.maxInlineScriptLines) {
+  return scanInlineCode({
     files,
     keyPattern: SCRIPT_KEY_RE,
-    limit: maxInlineScriptLines,
-    onExceed: (m) => {
-      findings.push({
-        rule: "max-inline-script-lines",
-        file: m.file,
-        line: m.line,
-        actual: m.actual,
-        limit: m.limit,
-        message: `inline script block has ${String(m.actual)} non-empty lines (max ${String(m.limit)}). Fix: move the code to a tested script file and load it. Not a fix: joining statements on one line, or raising maxInlineScriptLines.`,
-      });
-    },
+    limit,
+    rule: "max-inline-script-lines",
+    describe: (actual) =>
+      `inline script block has ${String(actual)} non-empty lines (max ${String(limit)}). Fix: move the code to a tested script file and load it. Not a fix: joining statements on one line, or raising maxInlineScriptLines.`,
   });
-  return findings;
 }
 
 function isShellScriptIndicatorLine(line) {
@@ -142,27 +117,22 @@ function isShellScriptIndicatorLine(line) {
 }
 
 function isExecutableEnvBlock(blockLines) {
-  const nonEmpty = blockLines.filter((line) => line.length > 0);
-  if (nonEmpty.length === 0) return false;
-  if (nonEmpty.some((line) => isShellScriptIndicatorLine(line))) return true;
-  if (nonEmpty.length > 15) {
-    return !nonEmpty.every((line) => KEY_VALUE_DATA_LINE_RE.test(line));
-  }
-  return false;
+  if (blockLines.some(isShellScriptIndicatorLine)) return true;
+  return blockLines.length > 15 && !blockLines.every((line) => KEY_VALUE_DATA_LINE_RE.test(line));
 }
 
 function recordEnvBlockFinding({ normalized, lineNo, envKey, blockLines, severity, findings }) {
   if (!isExecutableEnvBlock(blockLines)) return;
-  const nonEmptyCount = blockLines.filter((entry) => entry.length > 0).length;
+  const actual = blockLines.length;
   findings.push({
     rule: "ban-env-scripts",
     severity,
     file: normalized,
     line: lineNo,
-    actual: nonEmptyCount,
+    actual,
     limit: 0,
     name: envKey,
-    message: `env.${envKey} embeds an executable script (${String(nonEmptyCount)} lines). Fix: move it to a tested script file or action and call that. Not a fix: renaming the variable, or splitting the script across variables.`,
+    message: `env.${envKey} embeds an executable script (${String(actual)} lines). Fix: move it to a tested script file or action and call that. Not a fix: renaming the variable, or splitting the script across variables.`,
   });
 }
 
@@ -180,12 +150,12 @@ function scanFileEnvScripts(normalized, lines, severity, findings) {
     }
     const match = inEnvIndent >= 0 ? ENV_KEY_BLOCK_RE.exec(line) : null;
     if (!match) continue;
-    const { blockLines, nextIndex } = collectBlockScalar(lines, i + 1, match[1]?.length ?? 0);
+    const { blockLines, nextIndex } = collectBlockScalar(lines, i + 1, match[1].length);
     recordEnvBlockFinding({
       normalized,
       lineNo: i + 1,
-      envKey: match[3] ?? "ENV",
-      blockLines,
+      envKey: match[3],
+      blockLines: blockLines.filter((entry) => entry !== ""),
       severity,
       findings,
     });
@@ -196,13 +166,9 @@ function scanFileEnvScripts(normalized, lines, severity, findings) {
 export function evaluateEnvScripts(files, mode = DEFAULT_RATCHETS.banEnvScripts) {
   if (mode === "off") return [];
   const severity = resolveSeverity(mode);
-  const findings = [];
-  for (const file of files) {
-    const normalized = normalizePath(file.path);
-    if (!isWorkflowOrAction(normalized)) continue;
-    scanFileEnvScripts(normalized, file.content.split(/\r?\n/u), severity, findings);
-  }
-  return findings;
+  return scanWorkflowsAndActions(files, (normalized, lines, findings) =>
+    scanFileEnvScripts(normalized, lines, severity, findings),
+  );
 }
 
 function extractDelimitedBlocks(text, openToken, closeToken) {
@@ -256,24 +222,17 @@ function recordExpressionFindings({
 }
 
 function collectExpressionValue(lines, index, keyIndent, tail) {
-  const isBlockScalar = BLOCK_SCALAR_INDICATOR_RE.test(tail);
-  const collected = collectBlockScalar(lines, index + 1, keyIndent);
-  if (isBlockScalar) {
-    return { value: collected.blockLines.join(" "), nextIndex: collected.nextIndex };
-  }
-  if (collected.blockLines.length > 0) {
-    return {
-      value: `${tail} ${collected.blockLines.join(" ")}`.trim(),
-      nextIndex: collected.nextIndex,
-    };
-  }
-  return { value: tail, nextIndex: index + 1 };
+  const { blockLines, nextIndex } = collectBlockScalar(lines, index + 1, keyIndent);
+  const value = BLOCK_SCALAR_INDICATOR_RE.test(tail)
+    ? blockLines.join(" ")
+    : [tail, ...blockLines].join(" ").trim();
+  return { value, nextIndex };
 }
 
 function scanKvExpressionLine({ normalized, lines, index, kvMatch, maxIfOperators, findings }) {
-  const keyIndent = kvMatch[1]?.length ?? 0;
-  const keyName = kvMatch[3] ?? "";
-  const tail = (kvMatch[4] ?? "").trim();
+  const keyIndent = kvMatch[1].length;
+  const keyName = kvMatch[3];
+  const tail = kvMatch[4].trim();
   const isBlockScalar = BLOCK_SCALAR_INDICATOR_RE.test(tail);
   if (SKIPPED_EXPRESSION_KEYS.has(keyName)) {
     return isBlockScalar ? collectBlockScalar(lines, index + 1, keyIndent).nextIndex - 1 : index;
@@ -297,8 +256,8 @@ function scanIfDirectiveLine({ normalized, lines, index, ifMatch, maxIfOperators
   const { value, nextIndex } = collectExpressionValue(
     lines,
     index,
-    ifMatch[1]?.length ?? 0,
-    (ifMatch[3] ?? "").trim(),
+    ifMatch[1].length,
+    ifMatch[3].trim(),
   );
   recordExpressionFindings({
     normalized,
@@ -339,40 +298,20 @@ export function evaluateWorkflowIfComplexity(
   maxIfOperators = DEFAULT_RATCHETS.maxIfOperators,
 ) {
   if (maxIfOperators <= 0) return [];
-  const findings = [];
-  for (const file of files) {
-    const normalized = normalizePath(file.path);
-    if (!isWorkflowOrAction(normalized)) continue;
-    scanWorkflowIfLines(normalized, file.content.split(/\r?\n/u), maxIfOperators, findings);
-  }
-  return findings;
-}
-
-function collectIfExpressionValue(lines, index, keyIndent, tail) {
-  const isBlockScalar = BLOCK_SCALAR_INDICATOR_RE.test(tail);
-  const collected = collectBlockScalar(lines, index + 1, keyIndent);
-  if (isBlockScalar) {
-    return { value: collected.blockLines.join(" "), nextIndex: collected.nextIndex };
-  }
-  const rawLines = tail.length > 0 ? [tail, ...collected.blockLines] : collected.blockLines;
-  const nextIndex = collected.blockLines.length > 0 ? collected.nextIndex : index + 1;
-  return { value: stripYamlCommentsFromLines(rawLines).join(" ").trim(), nextIndex };
-}
-
-function scanIfFormatPackingDirective({ normalized, lines, index, ifMatch, severity, findings }) {
-  const { value, nextIndex } = collectIfExpressionValue(
-    lines,
-    index,
-    ifMatch[1]?.length ?? 0,
-    (ifMatch[3] ?? "").trim(),
+  return scanWorkflowsAndActions(files, (normalized, lines, findings) =>
+    scanWorkflowIfLines(normalized, lines, maxIfOperators, findings),
   );
-  const packed = countPackedFormatPlaceholders(value);
-  if (packed >= 2) {
+}
+
+function scanFileIfFormatPacking(normalized, lines, severity, findings) {
+  for (const { value, line } of readIfConditions(lines)) {
+    const packed = countPackedFormatPlaceholders(value);
+    if (packed < 2) continue;
     findings.push({
       rule: "ban-if-format-packing",
       severity,
       file: normalized,
-      line: index + 1,
+      line,
       actual: packed,
       limit: 1,
       name: "if",
@@ -380,43 +319,14 @@ function scanIfFormatPackingDirective({ normalized, lines, index, ifMatch, sever
         "if: expression packs multiple conditions into format(...). Fix: decide in a script step or gate job and read its one output here. Not a fix: packing the conditions with contains() or join().",
     });
   }
-  return nextIndex - 1;
-}
-
-function scanFileIfFormatPacking(normalized, lines, severity, findings) {
-  let blockIndent = -1;
-  for (let i = 0; i < lines.length; i += 1) {
-    const line = lines[i] ?? "";
-    if (!isNonCommentLine(line.trim())) continue;
-    const indent = indentOf(line);
-    if (blockIndent >= 0 && indent > blockIndent) continue;
-    blockIndent = -1;
-    const ifMatch = IF_LINE_RE.exec(line);
-    if (ifMatch) {
-      i = scanIfFormatPackingDirective({
-        normalized,
-        lines,
-        index: i,
-        ifMatch,
-        severity,
-        findings,
-      });
-      continue;
-    }
-    blockIndent = blockScalarIndent(line) ?? -1;
-  }
 }
 
 export function evaluateIfFormatPacking(files, mode = DEFAULT_RATCHETS.banIfFormatPacking) {
   if (!mode || mode === "off") return [];
   const severity = resolveSeverity(mode);
-  const findings = [];
-  for (const file of files) {
-    const normalized = normalizePath(file.path);
-    if (!isWorkflowOrAction(normalized)) continue;
-    scanFileIfFormatPacking(normalized, file.content.split(/\r?\n/u), severity, findings);
-  }
-  return findings;
+  return scanWorkflowsAndActions(files, (normalized, lines, findings) =>
+    scanFileIfFormatPacking(normalized, lines, severity, findings),
+  );
 }
 
 function countChildKeysAtIndent(lines, startIndex, parentIndent) {
@@ -489,18 +399,16 @@ function scanActionInputs(file, lines, limit) {
   return null;
 }
 
-function scanFileInputs(file, limits, findings) {
+function scanFileInputs(file, limits) {
   const normalized = normalizePath(file.path);
-  const lines = file.content.split(/\r?\n/u);
-  const workflowLimit = limits.maxWorkflowInputsByFile[normalized] ?? limits.maxWorkflowInputs;
-  if (workflowLimit > 0 && isWorkflowFile(normalized)) {
-    const hit = scanWorkflowCallInputs(normalized, lines, workflowLimit);
-    if (hit) findings.push(hit);
-  }
-  if (limits.maxActionInputs > 0 && ACTION_FILE_RE.test(normalized)) {
-    const hit = scanActionInputs(normalized, lines, limits.maxActionInputs);
-    if (hit) findings.push(hit);
-  }
+  const isWorkflow = isWorkflowFile(normalized);
+  if (!isWorkflow && !ACTION_FILE_RE.test(normalized)) return null;
+  const limit = isWorkflow
+    ? (limits.maxWorkflowInputsByFile[normalized] ?? limits.maxWorkflowInputs)
+    : limits.maxActionInputs;
+  if (limit <= 0) return null;
+  const scan = isWorkflow ? scanWorkflowCallInputs : scanActionInputs;
+  return scan(normalized, file.content.split(/\r?\n/u), limit);
 }
 
 export function evaluateWorkflowAndActionInputs(
@@ -511,10 +419,8 @@ export function evaluateWorkflowAndActionInputs(
 ) {
   const hasPerFile = Object.keys(maxWorkflowInputsByFile).length > 0;
   if (maxWorkflowInputs <= 0 && maxActionInputs <= 0 && !hasPerFile) return [];
-  const findings = [];
   const limits = { maxWorkflowInputs, maxActionInputs, maxWorkflowInputsByFile };
-  for (const file of files) scanFileInputs(file, limits, findings);
-  return findings;
+  return files.map((file) => scanFileInputs(file, limits)).filter(Boolean);
 }
 
 function hasDisallowedInlineComment(line) {
@@ -552,31 +458,21 @@ function scanScriptBlockComments({
   severity,
   findings,
 }) {
-  let index = startIndex;
   let heredocDelimiter = null;
-  while (index < lines.length) {
-    const raw = lines[index] ?? "";
+  for (let index = startIndex; index < lines.length; index += 1) {
+    const raw = lines[index];
     const trimmed = raw.trim();
-    if (trimmed.length === 0) {
-      index += 1;
-      continue;
-    }
-    if (indentOf(raw) <= blockIndent) break;
+    if (trimmed.length === 0) continue;
+    if (indentOf(raw) <= blockIndent) return index;
     if (heredocDelimiter !== null) {
       if (trimmed === heredocDelimiter) heredocDelimiter = null;
-      index += 1;
-      continue;
-    }
-    if (trimmed.startsWith("#")) {
+    } else if (trimmed.startsWith("#")) {
       findings.push(makeCommentFinding(normalized, index + 1, severity));
-      index += 1;
-      continue;
+    } else {
+      heredocDelimiter = HEREDOC_START_RE.exec(trimmed)?.[1] ?? null;
     }
-    const heredocMatch = HEREDOC_START_RE.exec(trimmed);
-    if (heredocMatch?.[1]) heredocDelimiter = heredocMatch[1];
-    index += 1;
   }
-  return index;
+  return lines.length;
 }
 
 function isSyncManagedCaller(normalized, lines) {
@@ -626,13 +522,9 @@ function scanFileComments(normalized, lines, severity, findings) {
 export function evaluateWorkflowComments(files, mode = DEFAULT_RATCHETS.zeroWorkflowComments) {
   if (mode === "off") return [];
   const severity = resolveSeverity(mode);
-  const findings = [];
-  for (const file of files) {
-    const normalized = normalizePath(file.path);
-    if (!isWorkflowOrAction(normalized)) continue;
-    scanFileComments(normalized, file.content.split(/\r?\n/u), severity, findings);
-  }
-  return findings;
+  return scanWorkflowsAndActions(files, (normalized, lines, findings) =>
+    scanFileComments(normalized, lines, severity, findings),
+  );
 }
 
 export function evaluateWorkflowLineCount(

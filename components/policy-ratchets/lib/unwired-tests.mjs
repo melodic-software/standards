@@ -7,6 +7,7 @@ import {
 import { DEFAULT_RATCHETS } from "./defaults.mjs";
 import { TEST_FILE_PATTERNS } from "./test-files.mjs";
 import { findRunTests } from "./test-runners.mjs";
+import { resolveSeverity } from "./workflow-yaml.mjs";
 
 const RULE = "unwired-test";
 const WORKFLOW_PREFIX = ".github/workflows/";
@@ -42,7 +43,7 @@ export function evaluateUnwiredTests(files, settings = {}) {
     .filter((test) => !run.has(test) && !Object.hasOwn(exceptions, test))
     .map((file) => ({
       rule: RULE,
-      severity: level === "warn" ? "warning" : "error",
+      severity: resolveSeverity(level),
       file,
       actual: 1,
       limit: 0,

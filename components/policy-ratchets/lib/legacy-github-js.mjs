@@ -1,14 +1,12 @@
+import { normalizePath } from "../../literal-ban-policy/lib/repository-paths.mjs";
 import { DEFAULT_RATCHETS } from "./defaults.mjs";
+import { resolveSeverity } from "./workflow-yaml.mjs";
 
 const LEGACY_GITHUB_JS_RE = /^\.github\/.+\.(?:[cm]?js)$/u;
 
-function normalizePath(filePath) {
-  return filePath.replaceAll("\\", "/").replace(/^\.\//u, "");
-}
-
 export function evaluateLegacyGithubJs(files, mode = DEFAULT_RATCHETS.banLegacyGithubJs) {
   if (mode === "off") return [];
-  const severity = mode === "warn" ? "warning" : "error";
+  const severity = resolveSeverity(mode);
   const findings = [];
   for (const file of files) {
     const normalized = normalizePath(file.path);
