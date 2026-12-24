@@ -27,7 +27,9 @@ const SUBSET_READER = "plugins/code-metrics/scripts/yaml_subset.py";
 const MANIFEST = "distribution/sync-manifest.yml";
 const ORG_SUFFIX = ".org.yaml";
 const COMMAND_KEYS = ["build-cmd", "test-cmd", "check-cmd", "fix-cmd", "code-fix-cmd"];
-const SHELL_WORDS = new Set("[ bash done echo fi for git mktemp printf rm set test".split(" "));
+const SHELL_WORDS = new Set(
+  "[ bash dirname done echo fi for git mktemp printf rm sed set sort test".split(" "),
+);
 
 const CHECKOUT = /\$\{(?:STANDARDS|CI_WORKFLOWS)_DIR:-\$\([^)]*\)\/github\.com\/[\w/-]+\}/gu;
 const REPOSITORY_PATH =
@@ -36,6 +38,7 @@ const OWN_PATH = /(?<![\w./}-])(?:components|harness|distribution|\.github)\/[\w
 const CONFIG_FILE =
   /(?<=\s)--?(?:config(?:-file|-path)?|rcfile|base|overlay)[= ](?<file>\.?\w[\w./-]*)/gu;
 const CHECKOUT_WITHOUT_PATH = /\$(?<variable>std|ciw)\b(?!\/\.?\w)/gu;
+const ENABLED_LINE = /^enabled: true$/mu;
 const EXCLUSION = /\s--?exclude(?:-path)?\b/u;
 const VERSION = /\d+(?:\.\d+)+/u;
 
@@ -79,19 +82,22 @@ after(() => rmSync(scratch, { recursive: true, force: true }));
 const ajv = new Ajv2020({ allErrors: true, strictTypes: false });
 const readSchema = (name) =>
   JSON.parse(readFileSync(path.join(plugins, CONTRACT, `${name}.schema.json`), "utf8"));
-const validateOrg = ajv.compile(readSchema("ecosystem"));
+const ORG_SCHEMA = { schema: "ecosystem", validate: ajv.compile(readSchema("ecosystem")) };
 const { $id: orgSchemaId } = readSchema("ecosystem");
-const validateTeam = ajv.compile({
-  ...readSchema("ecosystem-override"),
-  $id: new URL("ecosystem-override.schema.json", orgSchemaId).href,
-});
+const TEAM_SCHEMA = {
+  schema: "ecosystem-override",
+  validate: ajv.compile({
+    ...readSchema("ecosystem-override"),
+    $id: new URL("ecosystem-override.schema.json", orgSchemaId).href,
+  }),
+};
 
-function findSchemaProblems(record, validate) {
+function findSchemaProblems(record, { validate, schema }) {
   return validate(record)
     ? []
     : validate.errors.map(
         ({ instancePath, message }) =>
-          `${instancePath || "the record"} ${message}. Fix: use a key and value that ${CONTRACT}/ecosystem.schema.json in melodic-software/claude-code-plugins allows. Not a fix: dropping the check that the key held.`,
+          `${instancePath || "the record"} ${message}. Fix: use a key and value that ${CONTRACT}/${schema}.schema.json in melodic-software/claude-code-plugins allows. Not a fix: dropping the check that the key held.`,
       );
 }
 
@@ -222,8 +228,8 @@ const findExclusionProblems = (text) =>
       ]
     : [];
 
-const findEnabledProblems = (record) =>
-  record.enabled === true
+const findEnabledProblems = (text) =>
+  ENABLED_LINE.test(text)
     ? []
     : [
         `does not hold "enabled: true". A repository that gets the file can require the key: tests/workspace-contract.test.mjs in melodic-software/songwriting does. Fix: add the line "enabled: true". Not a fix: taking that repository out of ${MANIFEST}.`,
@@ -235,8 +241,8 @@ function findOrgProblems(file, text) {
   const record = parse(text);
   return locate(file, [
     ...findSubsetProblems(text),
-    ...findSchemaProblems(record, validateOrg),
-    ...findEnabledProblems(record),
+    ...findSchemaProblems(record, ORG_SCHEMA),
+    ...findEnabledProblems(text),
     ...findDeadPaths(findRepositoryPaths(text)),
     ...findUnreadPaths(text),
     ...findExclusionProblems(text),
@@ -257,7 +263,7 @@ function findTeamProblems(file, text) {
   const resolved = { ...readSharedRecord(path.posix.basename(file, ".yaml")), ...record };
   return locate(file, [
     ...findSubsetProblems(text),
-    ...findSchemaProblems(record, validateTeam),
+    ...findSchemaProblems(record, TEAM_SCHEMA),
     ...findDeadPaths([...findTeamPaths(text), ...findConfigFiles(text)]),
     ...findUnreadPaths(text),
     ...findOwnerProblems(resolved, findTeamPaths),
@@ -415,6 +421,12 @@ for (const { name, record, change, problem } of FAULTS) {
 }
 
 const OWN_FAULTS = [
+  {
+    name: "a value outside the schema",
+    record: "go",
+    change: ["check-cmd: null", "check-cmd: 1"],
+    problem: /\/check-cmd must be .*ecosystem-commands\/ecosystem-override\.schema\.json/u,
+  },
   {
     name: "a dead path",
     record: "go",

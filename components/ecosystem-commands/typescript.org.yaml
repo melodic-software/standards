@@ -15,12 +15,12 @@ requires:
       probe: 'test -f "${STANDARDS_DIR:-$(git config --path --get ghq.root || printf ''%s'' "$HOME/ghq")/github.com/melodic-software/standards}/components/biome/biome-complexity.json"'
       hint: "clone melodic-software/standards under the ghq root (ghq get melodic-software/standards), or set STANDARDS_DIR to a checkout"
   fix-cmd:
-    - name: a melodic-software/standards checkout
-      probe: 'test -f "${STANDARDS_DIR:-$(git config --path --get ghq.root || printf ''%s'' "$HOME/ghq")/github.com/melodic-software/standards}/components/biome/biome-complexity.json"'
+    - name: a Biome configuration
+      probe: 'test -f biome.json || test -f biome.jsonc || test -f "${STANDARDS_DIR:-$(git config --path --get ghq.root || printf ''%s'' "$HOME/ghq")/github.com/melodic-software/standards}/biome.jsonc"'
       hint: "clone melodic-software/standards under the ghq root (ghq get melodic-software/standards), or set STANDARDS_DIR to a checkout"
   code-fix-cmd:
-    - name: a melodic-software/standards checkout
-      probe: 'test -f "${STANDARDS_DIR:-$(git config --path --get ghq.root || printf ''%s'' "$HOME/ghq")/github.com/melodic-software/standards}/components/biome/biome-complexity.json"'
+    - name: a Biome configuration
+      probe: 'test -f biome.json || test -f biome.jsonc || test -f "${STANDARDS_DIR:-$(git config --path --get ghq.root || printf ''%s'' "$HOME/ghq")/github.com/melodic-software/standards}/biome.jsonc"'
       hint: "clone melodic-software/standards under the ghq root (ghq get melodic-software/standards), or set STANDARDS_DIR to a checkout"
 install-hint: "biome: at the version of @biomejs/biome in melodic-software/standards package.json, on PATH (npm install -g @biomejs/biome@<version>)\ntsc: npm ci --ignore-scripts installs the typescript that package.json names; melodic-software/ci-workflows .github/actions/check-tsc/run.sh runs it"
 notes: "Biome runs twice because the complexity limits are in a file of their own. A repository with tests sets test-cmd in typescript.yaml."
