@@ -9,7 +9,7 @@ esac
 standards_root=${src%/.lefthook/pre-commit/*}
 # shellcheck source=../../components/lefthook/lib/missing-tool.sh
 . "$standards_root/components/lefthook/lib/missing-tool.sh" || exit 1
-checks_require_tool hadolint 'https://github.com/hadolint/hadolint#install' 'the Dockerfile lint'
+checks_require_tool hadolint 'brew install hadolint, winget install hadolint.hadolint, or the binary from https://github.com/hadolint/hadolint/releases/latest' 'the Dockerfile lint'
 if [ -f .hadolint.yaml ]; then
   exec hadolint --config .hadolint.yaml "$@"
 elif [ -f .hadolint.yml ]; then

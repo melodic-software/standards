@@ -23,21 +23,7 @@ gl_write_config() {
     printf 'guardrails: gitleaks config missing at %s\n' "$gitleaks_cfg_base" >>"$scan_error"
     return 1
   }
-  if [[ "$CHECKS_MODE" == pre-commit && "${GUARDRAILS_DEDUPE_SECRETS:-0}" == 1 ]]; then
-    awk '
-      /^\[\[rules\]\]/ { flush(); block = $0 "\n"; in_rule = 1; is_secret = 0; next }
-      in_rule {
-        block = block $0 "\n"
-        if ($0 ~ /^id[[:space:]]*=[[:space:]]*"secret-/) is_secret = 1
-        next
-      }
-      { print }
-      function flush() { if (in_rule && !is_secret) printf "%s", block }
-      END { flush() }
-    ' "$gitleaks_cfg_base" >"$cfg" 2>/dev/null || scan_failed "$cfg"
-  else
-    cp "$gitleaks_cfg_base" "$cfg" 2>/dev/null || scan_failed "$cfg"
-  fi
+  cp "$gitleaks_cfg_base" "$cfg" 2>/dev/null || scan_failed "$cfg"
   if [[ -n "$scan_root" ]]; then
     local candidate parts="" esc base base_esc i
     hpp::_root_candidates "$scan_root"

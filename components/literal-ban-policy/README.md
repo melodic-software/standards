@@ -8,6 +8,8 @@ Declarative organization policy (`policy.json`) and zero-dependency scanner prom
 node components/literal-ban-policy/check-literal-bans.mjs --root .
 ```
 
+The pre-commit hook adds `--base HEAD --files <staged files>`, which leaves out the findings that those files already have in the last commit. During a merge it also adds `--base MERGE_HEAD`.
+
 [`model-version.json`](model-version.json) holds one more rule in a policy of its own, for model names with a version. `npm run lint:literal-ban-policy` runs both. The rule is not in `policy.json`, because `melodic-software/claude-code-plugins` runs that file from `main` over all lines and still has such names. [`policy-ratchets`](../policy-ratchets/README.md) applies the same rule to the names that a change adds, in every repository that runs it.
 
 Place `literal-ban: allow <rule-id> <reason>` on or directly above a line to justify a narrow, rule-scoped exception.
