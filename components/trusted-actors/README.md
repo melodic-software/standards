@@ -22,8 +22,9 @@ repository is no longer updated.
 ## Changing the list
 
 This is a lane-power file: adding an account lets its text steer a lane that
-holds write credentials. A human reviews and merges every change; no lane or bot
-merges one.
+holds write credentials. It also lets the central merge job merge the account's
+reviewed pull requests ([what it needs](../../distribution/README.md#dependabot-merges)).
+A human reviews and merges every change; no lane or bot merges one.
 
 To add an account, append one entry. Take `id` from the API, not from the
 profile page:
