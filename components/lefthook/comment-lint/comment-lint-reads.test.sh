@@ -61,9 +61,18 @@ lint
 assert_eq 'a staged binary file hides no finding in the other files' \
   $'b.sh:2\nbashrc:3\nc.sh:2\nd d.sh:2' "$found"
 
-printf '#!/bin/sh\nexit 9\n' >"$work/bin/python3"
+with_warm_start="$rc $out"
+cp -R "$root/components/lefthook" "$work/lefthook"
+rm "$work/lefthook/comment-lint/comment-lint-warm.sh"
+engine="$work/lefthook/comment-lint" lint
+assert_eq 'the lint gives the same findings without the warm start file' "$with_warm_start" "$rc $out"
+
+printf '#!/bin/sh\nprintf "%%s\\n" "${1##*/}" >"%s"\nexit 9\n' "$work/judge" >"$work/bin/python3"
 chmod +x "$work/bin/python3"
+engine="$work/lefthook/comment-lint" lint
+assert_eq 'without the warm start file the lint starts the judge itself' comment-lint.py "$(<"$work/judge")"
 lint
+assert_eq 'the warm start file starts the judge early' comment-lint-warm.py "$(<"$work/judge")"
 assert_exit 'a python3 that ends at once fails the lint' 2 "$rc"
 assert_eq 'only the lint itself reports a python3 that ends at once' \
   'comment-lint.sh: comment-lint.py exited 9' "${out%% while *}"

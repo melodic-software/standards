@@ -79,6 +79,7 @@ asset() {
 asset comment-lint.py git-hooks
 judge="$found"
 warm_judge="${judge%/*}/comment-lint-warm.py"
+warm_start="${warm_judge%.py}.sh"
 asset comment-settings.sh scripts
 settings="$found"
 asset code-extensions.txt scripts
@@ -262,32 +263,19 @@ find_generated() {
   done <"$CHECKS_TMP/marked"
 }
 
-judge_run=""
+warm_run=""
 start_judge() {
-  [[ -n "$reads_blobs_together" && -f "$warm_judge" ]] && command -v python3 >/dev/null 2>&1 || return 0
-  coproc python3 "$warm_judge" "$CHECKS_TMP" >"$CHECKS_TMP/findings" 2>"$CHECKS_TMP/judge.err"
-  judge_input="${COPROC[1]:-}"
-  judge_run="$!"
-  trap 'rc=$?; stop_judge; checks_finish "$rc" || exit 1' EXIT
-}
-stop_judge() {
-  [[ -n "$judge_run" ]] || return 0
-  kill "$judge_run" 2>/dev/null
-  wait "$judge_run" 2>/dev/null
+  [[ -n "$reads_blobs_together" && -f "$warm_start" && -f "$warm_judge" ]] || return 0
+  command -v python3 >/dev/null 2>&1 || return 0
+  # shellcheck source=comment-lint-warm.sh
+  . "$warm_start" && start_warm_judge "$warm_judge" "$CHECKS_TMP"
 }
 run_judge() {
-  local run="$judge_run"
-  if [[ -z "$run" ]]; then
+  if [[ -n "$warm_run" ]]; then
+    ask_warm_judge "$@"
+  else
     (cd "$CHECKS_TMP" && python3 "$judge" "$@" <paths >findings 2>judge.err)
-    return
   fi
-  judge_run=""
-  if [[ -n "$judge_input" ]]; then
-    trap '' PIPE
-    { printf '%s\0' "$@" >&"$judge_input"; } 2>/dev/null
-    exec {judge_input}>&-
-  fi
-  wait "$run"
 }
 
 ranges_follow_diff=""
