@@ -8,7 +8,7 @@ Single-source manifest ([`runner-roles.json`](runner-roles.json)), JSON Schema (
 | --- | --- | --- | --- | --- | --- |
 | `LIGHT` | `RUNNER_ROLE_LIGHT` | `ubuntu-slim` | Yes | `untrusted-spillover` | No |
 | `BUILD` | `RUNNER_ROLE_BUILD` | `ubuntu-24.04` | Yes | `untrusted-spillover` | No |
-| `AGENT` | `RUNNER_ROLE_AGENT` | `ubuntu-24.04` | Yes | `soc2-ephemeral-vm-spillover` | Model credentials only |
+| `AGENT` | `RUNNER_ROLE_AGENT` | `ubuntu-24.04` | Yes | `soc2-ephemeral-vm-spillover` | `modelCredentials` only (no control-plane creds) |
 | `HOSTED_LIGHT` | `RUNNER_ROLE_HOSTED_LIGHT` | `ubuntu-slim` | No (immutable) | `immutable-hosted` | Yes |
 | `HOSTED_BUILD` | `RUNNER_ROLE_HOSTED_BUILD` | `ubuntu-24.04` | No (immutable) | `immutable-hosted` | Yes |
 

@@ -35,7 +35,7 @@
       "variable": "RUNNER_ROLE_AGENT",
       "defaultRunner": "ubuntu-24.04",
       "spilloverEligible": true,
-      "credentialsAllowed": true,
+      "credentialsAllowed": false,
       "allowedSecretGroups": ["modelCredentials"],
       "capabilities": {
         "compute": "standard",
@@ -43,7 +43,7 @@
         "trustBoundary": "soc2-ephemeral-vm-spillover",
         "spilloverEligible": true
       },
-      "description": "Autonomous agent execution jobs carrying rotatable model credentials; eligible for SOC 2 Type 2 ephemeral-VM budget spillover."
+      "description": "Autonomous agent execution jobs carrying rotatable model credentials only (never control-plane credentials); eligible for SOC 2 Type 2 ephemeral-VM budget spillover."
     },
     {
       "role": "HOSTED_LIGHT",

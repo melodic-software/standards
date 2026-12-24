@@ -66,7 +66,7 @@ test("committed runner-roles.json declares canonical role defaults and spillover
     defaultRunner: "ubuntu-24.04",
     variable: "RUNNER_ROLE_AGENT",
     spilloverEligible: true,
-    credentialsAllowed: true,
+    credentialsAllowed: false,
   });
   assert.deepEqual(byRole.get("AGENT").allowedSecretGroups, ["modelCredentials"]);
   assert.deepEqual(byRole.get("AGENT").capabilities, {
@@ -138,6 +138,41 @@ test("committed runner-roles.json conforms to runner-roles.schema.json and schem
     entry.defaultRunner = "ubuntu-latest";
   });
   assert.equal(validate(floatingLatest), false);
+
+  const agentGeneralCreds = withRole(manifest, "AGENT", (entry) => {
+    entry.credentialsAllowed = true;
+  });
+  assert.equal(validate(agentGeneralCreds), false);
+
+  const agentExtraSecretGroup = withRole(manifest, "AGENT", (entry) => {
+    entry.allowedSecretGroups = ["modelCredentials", "controlPlaneCredentials"];
+  });
+  assert.equal(validate(agentExtraSecretGroup), false);
+
+  const agentMissingSecretGroups = withRole(manifest, "AGENT", (entry) => {
+    delete entry.allowedSecretGroups;
+  });
+  assert.equal(validate(agentMissingSecretGroups), false);
+
+  const buildWithSecretGroups = withRole(manifest, "BUILD", (entry) => {
+    entry.allowedSecretGroups = ["modelCredentials"];
+  });
+  assert.equal(validate(buildWithSecretGroups), false);
+
+  const downgradedControlPlane = structuredClone(manifest);
+  downgradedControlPlane.secretGroups.controlPlaneCredentials.requiredTrustBoundary =
+    "soc2-ephemeral-vm-spillover";
+  downgradedControlPlane.secretGroups.controlPlaneCredentials.requireHostedRole = false;
+  assert.equal(validate(downgradedControlPlane), false);
+
+  const missingControlPlane = structuredClone(manifest);
+  delete missingControlPlane.secretGroups.controlPlaneCredentials;
+  assert.equal(validate(missingControlPlane), false);
+
+  const mismatchedModelGroup = structuredClone(manifest);
+  mismatchedModelGroup.secretGroups.modelCredentials.requiredTrustBoundary = "immutable-hosted";
+  mismatchedModelGroup.secretGroups.modelCredentials.requireHostedRole = false;
+  assert.equal(validate(mismatchedModelGroup), false);
 });
 
 test("validateRunnerRolesManifest enforces variable derivation, role completeness, and immutability invariants", async () => {
@@ -228,7 +263,22 @@ test("validateRunnerRolesManifest enforces variable derivation, role completenes
     );
   assert.throws(
     () => validateRunnerRolesManifest(movedControlSecret),
-    /must belong strictly to controlPlaneCredentials/u,
+    /not in the reviewed modelCredentials allowlist/u,
+  );
+
+  const unreviewedModelSecret = structuredClone(base);
+  unreviewedModelSecret.secretGroups.modelCredentials.secrets.push("DEPLOY_TOKEN");
+  assert.throws(
+    () => validateRunnerRolesManifest(unreviewedModelSecret),
+    /not in the reviewed modelCredentials allowlist/u,
+  );
+
+  const agentGeneralCreds = withRole(base, "AGENT", (entry) => {
+    entry.credentialsAllowed = true;
+  });
+  assert.throws(
+    () => validateRunnerRolesManifest(agentGeneralCreds),
+    /AGENT role must declare credentialsAllowed: false/u,
   );
 
   const duplicatedAcrossGroups = structuredClone(base);

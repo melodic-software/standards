@@ -23,12 +23,17 @@ const VALID_TRUST_BOUNDARIES = new Set([
 const VALID_SECRET_BOUNDARIES = new Set(["soc2-ephemeral-vm-spillover", "immutable-hosted"]);
 const VALID_SECRET_GROUP_KEY = /^[a-z][a-zA-Z0-9]*$/u;
 const VALID_SECRET_NAME = /^[A-Z][A-Z0-9_]*$/u;
-const CONTROL_PLANE_SECRETS = new Set([
-  "APP_PRIVATE_KEY",
-  "GH_APP_PRIVATE_KEY",
-  "RELEASE_SIGNING_KEY",
-  "NUGET_API_KEY",
-  "NPM_TOKEN",
+const REVIEWED_MODEL_CREDENTIALS = new Set([
+  "AGENT_CREDENTIAL",
+  "ANTHROPIC_API_KEY",
+  "CLAUDE_API_KEY",
+  "CLAUDE_CODE_OAUTH_TOKEN",
+  "CUSTOM_AGENT_TOKEN",
+  "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN",
+  "OPENAI_API_KEY",
+  "CODEX_AUTH_JSON",
+  "GOOGLE_API_KEY",
+  "GEMINI_API_KEY",
 ]);
 const TRUST_BOUNDARY_RANK = Object.freeze({
   "untrusted-spillover": 0,
@@ -54,9 +59,9 @@ function validateRoleIdentity(entry, seenRoles) {
 }
 
 function validateAgentPosture(entry) {
-  if (!entry.credentialsAllowed) {
+  if (entry.credentialsAllowed) {
     throw new Error(
-      "AGENT role must declare credentialsAllowed: true with allowedSecretGroups: ['modelCredentials']",
+      "AGENT role must declare credentialsAllowed: false (only allowedSecretGroups: ['modelCredentials'] may run on AGENT)",
     );
   }
   const allowed = entry.allowedSecretGroups;
@@ -173,9 +178,9 @@ function validateSecretList(groupName, secrets, globalSeenSecrets) {
     if (globalSeenSecrets.has(secret)) {
       throw new Error(`Secret ${secret} is duplicated across secret groups (${groupName})`);
     }
-    if (groupName !== "controlPlaneCredentials" && CONTROL_PLANE_SECRETS.has(secret)) {
+    if (groupName === "modelCredentials" && !REVIEWED_MODEL_CREDENTIALS.has(secret)) {
       throw new Error(
-        `Control-plane secret ${secret} must belong strictly to controlPlaneCredentials`,
+        `Secret ${secret} is not in the reviewed modelCredentials allowlist; update REVIEWED_MODEL_CREDENTIALS after security review or place it in controlPlaneCredentials`,
       );
     }
     globalSeenSecrets.add(secret);
