@@ -123,4 +123,5 @@ jobs:
       - name: Comment once on each update that waits for more than a day
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
         run: bash distribution/report-waiting-dependabot.sh

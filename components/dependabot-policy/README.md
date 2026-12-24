@@ -69,7 +69,7 @@ Auto-merge applies across all eight `autoMerge.ecosystems` (`github-actions`, `n
 - **Most repositories:** [`pr-automerge-dependabot-fleet.yml`](../../.github/workflows/pr-automerge-dependabot-fleet.yml) here merges or queues what passes, once an hour, with a GitHub App token ([which repositories, and how to hold an update](../../distribution/README.md#dependabot-merges)). `GITHUB_TOKEN` cannot add a pull request to a merge queue ([Dependabot automation docs](https://docs.github.com/en/code-security/dependabot/working-with-dependabot/automating-dependabot-with-github-actions)), and [a `merge_group` event it causes starts no workflow run](https://docs.github.com/en/actions/concepts/security/github_token).
 - **`claude-code-plugins`:** its own `on-pull-request-merge.yml`, where review-tier pull requests wait for the Review Pull Request verdict.
 - **`ci-workflows`:** its own `pr-automerge-dependabot-queue.yml`.
-- **`azure-iac`, `medley` and `standards`:** a caller of `ci-workflows` `pr-automerge-dependabot.yml@main`, which arms GitHub auto-merge, or squash-merges directly when the pull request is already in clean status (`package-auto-merge: false` turns package updates off).
+- **`azure-iac` and `standards`:** a caller of `ci-workflows` `pr-automerge-dependabot.yml@main`, which arms GitHub auto-merge, or squash-merges directly when the pull request is already in clean status (`package-auto-merge: false` turns package updates off).
 
 All of them read `trustTiers` from `policy.json`. [`automerge-lockstep.mjs`](automerge-lockstep.mjs) verifies that `pr-automerge-dependabot.yml` carries a `runner-policy` contract and delegates to that policy instead of hardcoding a drifting `publisher-allowlist` default.
 

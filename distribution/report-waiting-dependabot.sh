@@ -21,17 +21,25 @@ EOF
 waiting="$(gh api --paginate -X GET search/issues -f q="$query" --jq '.items[] | "\(.repository_url | split("/") | last) \(.number)"')"
 new=0
 known=0
+failed=0
 while read -r name number; do
   [[ ",${REPOSITORIES:?}," == *",$name,"* ]] || continue
   route="repos/melodic-software/$name/issues/$number/comments"
-  reported="$(gh api --paginate "$route" --jq ".[] | select(.body | startswith(\"$marker\")) | .id")"
+  own_message="select(.user.login == \"${APP_SLUG:?}[bot]\" and (.body | startswith(\"$marker\")))"
+  if ! reported="$(gh api --paginate "$route" --jq ".[] | $own_message | .id")"; then
+    failed=$((failed + 1))
+    continue
+  fi
   if [[ -n $reported ]]; then
     known=$((known + 1))
     continue
   fi
-  if [[ ${DRY_RUN:-false} == false ]]; then
-    gh api -X POST "$route" -f body="$(render_message "$number")" --silent
+  if [[ ${DRY_RUN:-false} == false ]] &&
+    ! gh api -X POST "$route" -f body="$(render_message "$number")" --silent; then
+    failed=$((failed + 1))
+    continue
   fi
   new=$((new + 1))
 done <<<"$waiting"
-printf 'Open for more than a day: %d new, %d reported before.\n' "$new" "$known"
+printf 'Open for more than a day: %d new, %d reported before, %d failed.\n' "$new" "$known" "$failed"
+[[ $failed -eq 0 ]]
