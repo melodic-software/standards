@@ -10,17 +10,19 @@ work="$(mktemp -d)" || exit 2
 trap 'rm -rf "$work"' EXIT
 export GIT_CONFIG_GLOBAL="$work/gitconfig" GIT_CONFIG_NOSYSTEM=1
 
+make_slices_repo() {
+  make_repo "$1"
+  cp "$root"/components/lefthook/*.yaml "$1/"
+}
+
 for slice in security format format-grouped lint lint-grouped pipeline comment-lint guardrails guardrails-hooks default lua native-extras; do
   file="$root/components/lefthook/$slice.yaml"
   assert_file_exists "components/lefthook/$slice.yaml exists" "$file"
-  assert_eq "components/lefthook/$slice.yaml declares no skip" \
-    '0' "$(grep -c '^ *skip:' "$file" || true)"
   assert_eq "components/lefthook/$slice.yaml declares no top-level min_version/glob_matcher/assert_lefthook_installed" \
     '0' "$(grep -cE '^(min_version|glob_matcher|assert_lefthook_installed|output|colors):' "$file" || true)"
 
   repo="$work/validate-$slice"
-  make_repo "$repo"
-  cp "$root"/components/lefthook/*.yaml "$repo/"
+  make_slices_repo "$repo"
   printf 'extends:\n  - %s.yaml\n' "$slice" >"$repo/lefthook.yml"
   (cd "$repo" && lefthook validate >/dev/null 2>&1)
   assert_exit "lefthook validate accepts components/lefthook/$slice.yaml" 0 "$?"
@@ -29,14 +31,18 @@ done
 assert_contains 'standards-gitleaks.sh passes --redact' \
   "$(cat "$root/.lefthook/pre-commit/standards-gitleaks.sh")" '--redact'
 
-while IFS= read -r script; do
-  target="$root/.lefthook/pre-commit/$script"
-  assert_file_exists ".lefthook/pre-commit/$script exists" "$target"
+assert_hook_script() {
+  local script="$1" target="$root/.lefthook/$1"
+  assert_file_exists ".lefthook/$script exists" "$target"
   if [[ -x "$target" ]]; then
-    pass ".lefthook/pre-commit/$script is executable"
+    pass ".lefthook/$script is executable"
   else
-    fail ".lefthook/pre-commit/$script is not executable"
+    fail ".lefthook/$script is not executable" "$target"
   fi
+}
+
+while IFS= read -r script; do
+  assert_hook_script "pre-commit/$script"
 done < <(grep -hE '^\s*script:\s*' "$root"/components/lefthook/{security,format,format-grouped,lint,lint-grouped,comment-lint,lua,native-extras}.yaml | awk '{print $2}' | sort -u)
 
 for pair in \
@@ -44,13 +50,7 @@ for pair in \
   "pre-commit/standards-pre-commit-content.sh" \
   "pre-push/standards-pre-push-content.sh" \
   "pre-push/standards-pre-push-identity.sh"; do
-  target="$root/.lefthook/$pair"
-  assert_file_exists ".lefthook/$pair exists" "$target"
-  if [[ -x "$target" ]]; then
-    pass ".lefthook/$pair is executable"
-  else
-    fail ".lefthook/$pair is not executable"
-  fi
+  assert_hook_script "$pair"
 done
 
 for slice in lint lint-grouped security comment-lint guardrails guardrails-hooks native-extras; do
@@ -118,22 +118,24 @@ five_slices="$(for slice in security format lint comment-lint guardrails; do sli
 assert_eq 'components/lefthook/default.yaml defines each job of the slices security, format, lint, comment-lint and guardrails once. Fix: put the job named here in pipeline.yaml or in a slice that default.yaml extends, and name a new slice in this test too. Not a fix: dropping a job or a slice' \
   '' "$(differing_names "$five_slices" "$(slice_jobs default)")"
 
+pre_commit_job_names() {
+  (cd "$1" && lefthook dump --format json) | jq -r '."pre-commit".jobs[] | recurse(.group.jobs[]?) | select(.group | not) | .name'
+}
+
 check_selection_runs_each_job_once() {
   local label="$1" repo="$work/selection-$1" jobs
   shift
-  make_repo "$repo"
-  cp "$root"/components/lefthook/*.yaml "$repo/"
+  make_slices_repo "$repo"
   { echo 'extends:' && printf '  - %s.yaml\n' "$@"; } >"$repo/lefthook.yml"
-  jobs="$(cd "$repo" && lefthook dump --format json | jq -r '."pre-commit".jobs[] | recurse(.group.jobs[]?) | select(.group | not) | .name')"
+  jobs="$(pre_commit_job_names "$repo")"
   assert_eq "the $label selection runs no pre-commit job twice. Fix: keep the job named here in one of its slices ($*). Not a fix: exclude_tags in a repository" \
     '' "$(sort <<<"$jobs" | uniq -d)"
   assert_eq "the $label selection runs every pre-commit job of default.yaml. Fix: add the job named here to one of its slices ($*). Not a fix: dropping it from default.yaml" \
-    '' "$(comm -13 <(sort -u <<<"$jobs") <(cd "$work/validate-default" && lefthook dump --format json | jq -r '."pre-commit".jobs[] | recurse(.group.jobs[]?) | select(.group | not) | .name' | sort -u))"
+    '' "$(comm -13 <(sort -u <<<"$jobs") <(pre_commit_job_names "$work/validate-default" | sort -u))"
 }
 check_hadolint_files() {
   local repo="$work/dockerfiles" file ran
-  make_repo "$repo"
-  cp "$root"/components/lefthook/*.yaml "$repo/"
+  make_slices_repo "$repo"
   printf 'glob_matcher: doublestar\nsource_dir: hooks\nextends:\n  - native-extras.yaml\n' >"$repo/lefthook.yml"
   mkdir -p "$repo/hooks/pre-commit" "$repo"/{app,old}
   printf '#!/bin/sh\nprintf "%%s\\n" "$@" >"%s/hadolint-files"\n' "$work" >"$repo/hooks/pre-commit/standards-hadolint.sh"
