@@ -73,6 +73,7 @@ jobs:
     with:
       repositories: ${{ needs.select-repositories.outputs.merge }}
       dry-run: false
+      session-pull-requests: true
     secrets:
       STANDARDS_SYNC_APP_CLIENT_ID: ${{ secrets.STANDARDS_SYNC_APP_CLIENT_ID }}
       STANDARDS_SYNC_APP_PRIVATE_KEY: ${{ secrets.STANDARDS_SYNC_APP_PRIVATE_KEY }}
