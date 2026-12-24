@@ -480,7 +480,14 @@
       "allowedOutputs": ["ref"]
     },
     "melodic-software/ci-workflows/.github/actions/resolve-pr-review-trigger": {
-      "allowedInputs": ["event-name", "head-sha", "pr-number", "token", "verify-proceed"],
+      "allowedInputs": [
+        "dependabot-review-enabled",
+        "event-name",
+        "head-sha",
+        "pr-number",
+        "token",
+        "verify-proceed"
+      ],
       "allowedOutputs": ["head-sha", "pr-number", "proceed"]
     },
     "melodic-software/ci-workflows/.github/actions/resolve-triage-investigation-handoff": {

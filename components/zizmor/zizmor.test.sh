@@ -81,7 +81,11 @@ assert_exit 'third-party tag locked in actions.lock and parallel steps audit cle
 assert_not_contains 'actions.lock clears unpinned-uses for the third-party tag' "$out" 'unpinned-uses'
 rm "$project/.github/workflows/parallel-steps.yml" "$project/.github/workflows/actions.lock"
 
-callers=(components/pr-unblock/on-pull-request-unblock.yml components/red-main-recovery/on-red-main-recovery.yml)
+callers=(
+  components/pr-unblock/on-pull-request-unblock.yml
+  components/pr-review/on-pull-request-review.yml
+  components/red-main-recovery/on-red-main-recovery.yml
+)
 rm "$project/.github/workflows/third-party-tag.yml"
 for caller in "${callers[@]}"; do cp "$caller" "$project/.github/workflows/"; done
 out="$(audit .)"
