@@ -4,6 +4,11 @@
   "title": "Check defaults",
   "type": "object",
   "additionalProperties": false,
+  "$defs": {
+    "mode": {
+      "enum": ["auto", "enforcing", "advisory"]
+    }
+  },
   "required": ["staticAnalysis", "runChecks"],
   "properties": {
     "staticAnalysis": {
@@ -11,8 +16,32 @@
       "additionalProperties": false,
       "required": ["mode"],
       "properties": {
-        "mode": {
-          "enum": ["auto", "enforcing", "advisory"]
+        "mode": { "$ref": "#/$defs/mode" },
+        "tools": {
+          "type": "object",
+          "propertyNames": {
+            "enum": [
+              "osv-scanner",
+              "biome",
+              "ruff",
+              "golangci",
+              "knip",
+              "vulture",
+              "ast-grep",
+              "ty",
+              "hadolint",
+              "yamllint",
+              "tombi"
+            ]
+          },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["mode"],
+            "properties": {
+              "mode": { "$ref": "#/$defs/mode" }
+            }
+          }
         }
       }
     },
