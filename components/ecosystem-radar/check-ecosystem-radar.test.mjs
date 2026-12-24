@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, symlink } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 
@@ -59,6 +60,16 @@ test("committed tools.json validates against tools.schema.json and CLI --validat
 
   const cli = spawnSync(process.execPath, [CLI_PATH, "--validate-only"], { encoding: "utf8" });
   assert.equal(cli.status, 0, cli.stderr || cli.stdout);
+  assert.match(cli.stdout, /runtime\(s\) and .*tool\(s\) valid/u);
+});
+
+test("the CLI runs when it is started through a symbolic link", async (t) => {
+  const folder = await mkdtemp(path.join(tmpdir(), "ecosystem-radar-"));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  const link = path.join(folder, "linked");
+  await symlink(HERE, link);
+  const linkedCli = path.join(link, path.basename(CLI_PATH));
+  const cli = spawnSync(process.execPath, [linkedCli, "--validate-only"], { encoding: "utf8" });
   assert.match(cli.stdout, /runtime\(s\) and .*tool\(s\) valid/u);
 });
 
@@ -280,6 +291,13 @@ test("evaluateRuntimeCycles serializes every runtime signal with its subject, la
       { cycle: "22", eol: false },
     ]),
     serialized("runtime-new-lts", "info", "Newer Node.js LTS cycle 24 is available (pinned: 22)."),
+  );
+  assert.equal(
+    evaluate([
+      { cycle: "28", lts: "2027-10-26", eol: "2030-04-30" },
+      { cycle: "22", eol: false },
+    ]),
+    "[]",
   );
   assert.equal(evaluate([{ cycle: "22", eol: false }]), "[]");
   assert.equal(evaluate([{ cycle: "22" }]), "[]");

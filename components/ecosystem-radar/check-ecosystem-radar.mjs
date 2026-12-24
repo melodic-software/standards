@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 
+import { realpathSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
-import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
 const MODULE_DIR = import.meta.dirname;
@@ -113,10 +113,10 @@ function monthsBetween(earlierMs, laterMs) {
   return (laterMs - earlierMs) / (MS_PER_DAY * DAYS_PER_MONTH);
 }
 
-function isEolPassed(eolValue, nowMs) {
-  if (typeof eolValue === "boolean") return eolValue;
-  if (typeof eolValue !== "string") return false;
-  const parsed = Date.parse(eolValue);
+function isInEffect(flagOrDate, nowMs) {
+  if (typeof flagOrDate === "boolean") return flagOrDate;
+  if (typeof flagOrDate !== "string") return false;
+  const parsed = Date.parse(flagOrDate);
   return Number.isFinite(parsed) && parsed <= nowMs;
 }
 
@@ -179,7 +179,7 @@ function evaluateNewLtsCycle(runtime, cycles, nowMs) {
   const pinnedTuple = parseVersionTuple(runtime.pinnedCycle);
   if (!runtime.checkNewLts || !pinnedTuple) return [];
   const newerLts = cycles
-    .filter((entry) => Boolean(entry.lts) && !isEolPassed(entry.eol, nowMs))
+    .filter((entry) => isInEffect(entry.lts, nowMs) && !isInEffect(entry.eol, nowMs))
     .map((entry) => ({ entry, tuple: parseVersionTuple(entry.cycle) }))
     .filter((item) => item.tuple && compareVersionTuples(item.tuple, pinnedTuple) > 0)
     .sort((a, b) => compareVersionTuples(b.tuple, a.tuple));
@@ -480,6 +480,6 @@ async function main() {
   }
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(import.meta.filename)) {
   await main();
 }
