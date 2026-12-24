@@ -1,17 +1,11 @@
 # shellcheck shell=bash
-unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_CONFIG CLAUDECODE AI_AGENT
-unset GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT "${!GIT_CONFIG_KEY_@}" "${!GIT_CONFIG_VALUE_@}"
-
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CHECK="$HERE/pre-commit-content.sh"
 PLUGIN="$(cd "$HERE/.." && pwd)"
 
-WORK="$(mktemp -d)" || exit 2
-trap 'rm -rf "$WORK"' EXIT
-export GIT_CONFIG_GLOBAL="$WORK/no-global" GIT_CONFIG_NOSYSTEM=1
-
 # shellcheck source=../lib/git-hooks-test-helpers.sh
 source "$PLUGIN/lib/git-hooks-test-helpers.sh"
+isolate_git
 # shellcheck source=../lib/real-tool.sh
 source "$PLUGIN/lib/real-tool.sh"
 
@@ -37,18 +31,12 @@ new_repo() {
 check() {
   local repo="$1" err rc
   shift
-  err="$(cd "$repo" && bash "$CHECK" "$@" 2>&1 >/dev/null)"
+  err="$(cd "$repo" && "$BASH" "$CHECK" "$@" 2>&1 >/dev/null)"
   rc=$?
   printf '%s|%s' "$rc" "$err"
 }
 
-check_without_gitleaks() {
-  local repo="$1" err rc
-  shift
-  err="$(cd "$repo" && PATH="$NO_GL" "$BASH" "$CHECK" "$@" 2>&1 >/dev/null)"
-  rc=$?
-  printf '%s|%s' "$rc" "$err"
-}
+check_without_gitleaks() { PATH="$NO_GL" check "$@"; }
 
 rc_of() {
   local got

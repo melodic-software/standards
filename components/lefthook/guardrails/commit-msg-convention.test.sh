@@ -1,24 +1,15 @@
 #!/usr/bin/env bash
 set -uo pipefail
-unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_CONFIG CLAUDECODE AI_AGENT GIT_EDITOR
-unset GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT "${!GIT_CONFIG_KEY_@}" "${!GIT_CONFIG_VALUE_@}"
+unset GIT_EDITOR
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CHECK="$HERE/commit-msg-convention.sh"
 PLUGIN="$(cd "$HERE/.." && pwd)"
-if SH="$(command -v dash)"; then
-  echo "running the hook under $SH"
-else
-  SH="sh"
-  echo "note: dash is not on PATH, so the hook runs under sh"
-fi
-
-WORK="$(mktemp -d)" || exit 2
-trap 'rm -rf "$WORK"' EXIT
-export GIT_CONFIG_GLOBAL="$WORK/no-global" GIT_CONFIG_NOSYSTEM=1
 
 # shellcheck source=../lib/git-hooks-test-helpers.sh
 source "$PLUGIN/lib/git-hooks-test-helpers.sh"
+isolate_git
+pick_posix_sh
 
 n=0
 new_repo() {
@@ -39,6 +30,10 @@ folder() {
   printf '%s\n' "$2" >"$1/docs/conventions/source-control/commit-convention.yml"
   git -C "$1" add docs/conventions/source-control/commit-convention.yml
 }
+automation() {
+  printf '%s\n' "$1" >"$REPO/automation.json"
+  git -C "$REPO" add automation.json
+}
 
 msg() {
   local repo="$1" text="$2" script="${3:-$CHECK}"
@@ -48,10 +43,11 @@ msg() {
 }
 
 refusal() {
+  local repo="$1" script="${2:-$CHECK}" err
   printf 'junk subject\n' >"$WORK/msg"
-  (cd "$1" && "$SH" "$CHECK" "$WORK/msg") 2>&1
+  err="$(cd "$repo" && "$SH" "$script" "$WORK/msg" 2>&1 >/dev/null)"
+  printf '%s' "$err"
 }
-says() { grep -qF -- "$2" <<<"$1" && echo yes || echo no; }
 
 TICKET=$'subject_pattern: \047^[A-Z]+-[0-9]+: .+\047'
 CC='subject_pattern: Conventional Commits'
@@ -60,9 +56,9 @@ PCRE=$'subject_pattern: \047^(?:feat|fix): .+\047'
 new_repo ""
 expect "no repository pattern: a subject the organization convention allows passes" 0 "$(msg "$REPO" "security: rotate the key")"
 expect "no repository pattern: another subject fails" 1 "$(msg "$REPO" "whatever subject")"
-err="$( (cd "$REPO" && "$SH" "$CHECK" "$WORK/msg") 2>&1 >/dev/null)"
+err="$(refusal "$REPO")"
 expect "the failure names the organization convention file" yes \
-  "$(grep -qF 'subject_pattern in components/commit-convention/commit-convention.yml of melodic-software/standards' <<<"$err" && echo yes || echo no)"
+  "$(says "$err" 'subject_pattern in components/commit-convention/commit-convention.yml of melodic-software/standards')"
 own_pattern_fix='set subject_pattern in docs/conventions/source-control.yaml through a pull request'
 expect "the failure says how a repository sets its own pattern" yes "$(says "$err" "$own_pattern_fix")"
 expect "the failure says what does not count as a fix" yes "$(says "$err" 'Not a fix: loosening a pattern')"
@@ -103,11 +99,7 @@ expect "fixup! passes (autosquash)" 0 "$(msg "$REPO" "fixup! anything at all")"
 expect "squash! passes (autosquash)" 0 "$(msg "$REPO" "squash! anything")"
 expect "amend! passes (autosquash)" 0 "$(msg "$REPO" "amend! anything")"
 expect "an empty message is git's to refuse" 0 "$(msg "$REPO" "")"
-noedit() {
-  printf '%s\n' "$2" >"$WORK/msg"
-  (cd "$1" && GIT_EDITOR=: "$SH" "$CHECK" "$WORK/msg") >/dev/null 2>&1
-  echo $?
-}
+noedit() { GIT_EDITOR=: msg "$@"; }
 expect "no editor: a # subject is the subject" 1 "$(noedit "$REPO" "#123 fix thing")"
 expect "no editor: a # subject is the subject even with a body" 1 "$(noedit "$REPO" $'#123 fix thing\n\nABC-1: body')"
 git -C "$REPO" config commit.cleanup strip
@@ -130,19 +122,19 @@ expect "Conventional Commits keyword: Reapply without a quote still fails" 1 "$(
 expect "Conventional Commits keyword: update stuff still fails" 1 "$(msg "$REPO" "update stuff")"
 expect "Conventional Commits keyword: Merging without the git form still fails" 1 "$(msg "$REPO" "Mergers and acquisitions")"
 expect "Conventional Commits keyword: Revert without a quote still fails" 1 "$(msg "$REPO" "Revert the thing")"
-err="$( (cd "$REPO" && printf 'junk subject\n' >"$WORK/msg" && "$SH" "$CHECK" "$WORK/msg") 2>&1 >/dev/null)"
+err="$(refusal "$REPO")"
 expect "the failure names the subject and how to fix it, never a skip" "yes|no" \
-  "$(grep -q 'subject: junk subject' <<<"$err" && echo yes || echo no)|$(grep -qi 'no-verify' <<<"$err" && echo yes || echo no)"
+  "$(says "$err" 'subject: junk subject')|$(grep -qi 'no-verify' <<<"$err" && echo yes || echo no)"
 expect "the failure names the folder-form file that holds the pattern" yes \
-  "$(grep -q 'subject_pattern in docs/conventions/source-control/commit-convention.yml' <<<"$err" && echo yes || echo no)"
+  "$(says "$err" 'subject_pattern in docs/conventions/source-control/commit-convention.yml')"
 
 new_repo "subject_pattern: '^(feat|fix): .+'"
 folder "$REPO" "$TICKET"
 expect "team yaml pattern: a matching subject passes" 0 "$(msg "$REPO" "feat: add thing")"
 expect "team yaml pattern: the folder-form shape now fails" 1 "$(msg "$REPO" "ABC-1: folder shape")"
-err="$( (cd "$REPO" && printf 'junk subject\n' >"$WORK/msg" && "$SH" "$CHECK" "$WORK/msg") 2>&1 >/dev/null)"
+err="$(refusal "$REPO")"
 expect "the failure names the team yaml as the pattern's file" yes \
-  "$(grep -q 'subject_pattern in docs/conventions/source-control.yaml' <<<"$err" && echo yes || echo no)"
+  "$(says "$err" 'subject_pattern in docs/conventions/source-control.yaml')"
 
 personal() {
   git -C "$1" config core.excludesFile "$WORK/no-global-excludes"
@@ -166,9 +158,9 @@ expect "no organization convention beside the hook, no pattern: nothing is enfor
 personal "$REPO"
 expect "personal pattern, no team pattern: a matching subject passes" 0 "$(msg "$REPO" "ABC-1: fine" "$NO_ORG_CHECK")"
 expect "personal pattern, no team pattern: another subject fails" 1 "$(msg "$REPO" "junk subject" "$NO_ORG_CHECK")"
-err="$( (cd "$REPO" && printf 'junk subject\n' >"$WORK/msg" && "$SH" "$NO_ORG_CHECK" "$WORK/msg") 2>&1 >/dev/null)"
+err="$(refusal "$REPO" "$NO_ORG_CHECK")"
 expect "the failure names the personal file and asks for no pull request" "yes|no" \
-  "$(grep -q 'subject_pattern in docs/conventions/source-control.local.yaml' <<<"$err" && echo yes || echo no)|$(grep -q 'pull request' <<<"$err" && echo yes || echo no)"
+  "$(says "$err" 'subject_pattern in docs/conventions/source-control.local.yaml')|$(says "$err" 'pull request')"
 new_repo "$CC"
 personal "$REPO"
 expect "personal pattern under a team pattern: a subject the team allows passes" 0 "$(msg "$REPO" "feat: add thing")"
@@ -179,6 +171,11 @@ org_convention() {
   printf 'dialect: %s\n%s\n' "${3:-posix-ere}" "$2" >"$1/components/commit-convention/commit-convention.yml"
 }
 track_convention() { git -C "$1" add components/commit-convention; }
+named_repo() {
+  named_checkout="$REPO/.git/info/lefthook-remotes/rules-main"
+  git init -q "$named_checkout"
+  git -C "$named_checkout" remote add origin https://github.com/acme/rules
+}
 named_resolve() {
   NAMED_OUT="$(sh "$WORK/no-org/hooks/resolve-convention-pattern.sh" "$@" 2>"$WORK/named.err")"
   NAMED_RC=$?
@@ -187,12 +184,10 @@ new_repo "standards_repository: acme/rules"
 named_resolve "$REPO" subject_pattern
 expect "a named standards repository without a checkout enforces nothing and says how to fetch it" "1||yes" \
   "$NAMED_RC|$NAMED_OUT|$(grep -q 'no checkout of acme/rules.*lefthook install' < <(head -c 300 "$WORK/named.err") && echo yes)"
-git init -q "$REPO/.git/info/lefthook-remotes/rules-main"
-git -C "$REPO/.git/info/lefthook-remotes/rules-main" remote add origin https://github.com/acme/rules
+named_repo
 named_resolve "$REPO" subject_pattern
 expect "a named checkout without the convention file is reported" "1||yes" \
   "$NAMED_RC|$NAMED_OUT|$(grep -q 'the checkout of acme/rules holds no .*lefthook install' < <(head -c 300 "$WORK/named.err") && echo yes)"
-named_checkout="$REPO/.git/info/lefthook-remotes/rules-main"
 org_convention "$named_checkout" "subject_pattern: '^STD-[0-9]+: .+'"
 named_resolve "$REPO" subject_pattern
 expect "a convention file that git does not track in the named checkout is reported, not read" "1||yes" \
@@ -209,7 +204,7 @@ org_convention "$WORK/other-checkout" "subject_pattern: '^ENV: .+'"
 STANDARDS_DIR="$WORK/other-checkout" named_resolve "$REPO" subject_pattern
 expect "STANDARDS_DIR, a checkout of melodic-software/standards, does not stand in for another repository" \
   "0|^STD-[0-9]+: .+" "$NAMED_RC|$NAMED_OUT"
-org_convention "$REPO/.git/info/lefthook-remotes/rules-main" "subject_pattern: '^ENV: .+'" pcre
+org_convention "$named_checkout" "subject_pattern: '^ENV: .+'" pcre
 named_resolve "$REPO" subject_pattern
 expect "a named convention in another dialect is reported, not enforced" "1||yes" \
   "$NAMED_RC|$NAMED_OUT|$(grep -q "of acme/rules declares dialect 'pcre'" "$WORK/named.err" && echo yes)"
@@ -221,9 +216,9 @@ mkdir -p "$WORK/lone"
 cp "$CHECK" "$WORK/lone/commit-msg-convention.sh"
 new_repo "$TICKET"
 expect "no resolver anywhere: passes rather than block blind" 0 "$(msg "$REPO" "junk subject" "$WORK/lone/commit-msg-convention.sh")"
-lone_err="$( (cd "$REPO" && printf 'junk subject\n' >"$WORK/msg" && "$SH" "$WORK/lone/commit-msg-convention.sh" "$WORK/msg") 2>&1 >/dev/null)"
+lone_err="$(refusal "$REPO" "$WORK/lone/commit-msg-convention.sh")"
 expect "no resolver anywhere: one notice that the check did not run and how to restore it" "1|yes|yes" \
-  "$(grep -c . <<<"$lone_err")|$(grep -q 'did not run' <<<"$lone_err" && echo yes || echo no)|$(grep -q 'resolve-convention-pattern.sh is missing' <<<"$lone_err" && echo yes || echo no)"
+  "$(grep -c . <<<"$lone_err")|$(says "$lone_err" 'did not run')|$(says "$lone_err" 'resolve-convention-pattern.sh is missing')"
 
 mkdir -p "$WORK/stub"
 cp "$CHECK" "$WORK/stub/commit-msg-convention.sh"
@@ -288,15 +283,13 @@ expect "automation.json refusal names conventions.sourceControl.subjectPattern i
   "$(says "$err" 'conventions.sourceControl.subjectPattern in automation.json')"
 
 new_repo "$TICKET"
-printf '{"schemaVersion":1}\n' >"$REPO/automation.json"
-git -C "$REPO" add automation.json
+automation '{"schemaVersion":1}'
 expect "automation.json without conventions falls back to docs/conventions/source-control.yaml" 0 "$(msg "$REPO" "ABC-1: fallback")"
 expect "fallback --layer names docs/conventions/source-control.yaml" "docs/conventions/source-control.yaml" \
   "$(sh "$HERE/resolve-convention-pattern.sh" --layer "$REPO" subject_pattern)"
 
 new_repo ""
-printf '{"schemaVersion":1}\n' >"$REPO/automation.json"
-git -C "$REPO" add automation.json
+automation '{"schemaVersion":1}'
 personal "$REPO"
 expect "personal .local.yaml still applies when automation.json lacks conventions and no org pattern exists" 0 \
   "$(msg "$REPO" "ABC-1: personal" "$NO_ORG_CHECK")"
@@ -304,12 +297,10 @@ expect "personal .local.yaml still rejects non-matching subjects" 1 \
   "$(msg "$REPO" "junk subject" "$NO_ORG_CHECK")"
 
 new_repo ""
-printf '{"schemaVersion":1,"conventions":{"standardsRepository":"acme/rules"}}\n' >"$REPO/automation.json"
-git -C "$REPO" add automation.json
-git init -q "$REPO/.git/info/lefthook-remotes/rules-main"
-git -C "$REPO/.git/info/lefthook-remotes/rules-main" remote add origin https://github.com/acme/rules
-org_convention "$REPO/.git/info/lefthook-remotes/rules-main" "subject_pattern: '^AUTOSTD-[0-9]+: .+'"
-track_convention "$REPO/.git/info/lefthook-remotes/rules-main"
+automation '{"schemaVersion":1,"conventions":{"standardsRepository":"acme/rules"}}'
+named_repo
+org_convention "$named_checkout" "subject_pattern: '^AUTOSTD-[0-9]+: .+'"
+track_convention "$named_checkout"
 named_resolve "$REPO" subject_pattern
 expect "automation.json conventions.standardsRepository resolves named standards checkout" "0|^AUTOSTD-[0-9]+: .+" \
   "$NAMED_RC|$NAMED_OUT"
@@ -324,14 +315,12 @@ STANDARDS_DIR="$WORK/other-checkout" named_resolve "$REPO" subject_pattern
 expect "once STANDARDS_DIR is a checkout, its convention is read" "0|^ENV: .+" "$NAMED_RC|$NAMED_OUT"
 
 new_repo "$TICKET"
-printf '{broken-json\n' >"$REPO/automation.json"
-git -C "$REPO" add automation.json
+automation '{broken-json'
 err="$(sh "$HERE/resolve-convention-pattern.sh" "$REPO" subject_pattern 2>&1 >/dev/null)"
 expect "malformed automation.json disables enforcement with diagnostic" "1|yes" \
   "$?|$(says "$err" 'automation.json does not parse')"
 
-printf '%s\n' '{"conventions":{"sourceControl":{"subjectPattern":"^AUTO-[0-9]+: .+\n.*"}}}' >"$REPO/automation.json"
-git -C "$REPO" add automation.json
+automation '{"conventions":{"sourceControl":{"subjectPattern":"^AUTO-[0-9]+: .+\n.*"}}}'
 expect "a pattern in automation.json with a line break is refused, not read as two patterns" "1||yes" \
   "$(
     err="$(sh "$HERE/resolve-convention-pattern.sh" "$REPO" subject_pattern 2>&1 >"$WORK/out")"
@@ -365,8 +354,7 @@ for tool in awk git sed sh; do
   ln -s "$(command -v "$tool")" "$no_reader/$tool"
 done
 new_repo ""
-printf '{"schemaVersion":1}\n' >"$REPO/automation.json"
-git -C "$REPO" add automation.json
+automation '{"schemaVersion":1}'
 err="$(PATH="$no_reader" sh "$HERE/resolve-convention-pattern.sh" "$REPO" subject_pattern 2>&1 >/dev/null)"
 expect "without jq and node the diagnostic says what to install, not that the file is broken" "1|yes|no" \
   "$?|$(says "$err" 'install a working jq')|$(says "$err" 'does not parse')"

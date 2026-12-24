@@ -177,6 +177,15 @@ printf 'see %s\n' "$FAKE_LINUX" >"$REPO/tests/fixtures/path.txt"
 git -C "$REPO" add -A
 expect "tests/fixtures is still scanned for machine paths" 1 "$(rc_of "$REPO")"
 
+path_findings() {
+  local got
+  got="$(check "$REPO")"
+  printf '%s|%s' "${got%%|*}" "$(grep -c ':1: machine-specific path' <<<"$got")"
+}
+publish_as_origin_main() {
+  git -C "$REPO" update-ref refs/remotes/origin/main HEAD
+  git -C "$REPO" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
+}
 new_repo
 mkdir -p "$REPO/docs/conventions" "$REPO/vendor/copies"
 printf '# path<TAB>reason\nvendor/copies/\tvendored copies\nlisted.md\tfixture\n' \
@@ -186,13 +195,9 @@ printf 'see %s\n' "$FAKE_LINUX" >"$REPO/listed.md"
 printf 'see %s\n' "$FAKE_LINUX" >"$REPO/unlisted.md"
 git -C "$REPO" add docs vendor listed.md unlisted.md
 expect "a list not yet on the default branch exempts nothing: all three files flagged" "1|3" \
-  "$(
-    c="$(check "$REPO")"
-    printf '%s|%s' "${c%%|*}" "$(grep -c ':1: machine-specific path' <<<"$c")"
-  )"
+  "$(path_findings)"
 git -C "$REPO" commit -q -m list --no-verify -- docs
-git -C "$REPO" update-ref refs/remotes/origin/main HEAD
-git -C "$REPO" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
+publish_as_origin_main
 expect "a listed file and directory are skipped, an unlisted file is still flagged" \
   "1|unlisted.md:1: machine-specific path (Linux user path detected)
 $HINT" "$(check "$REPO")"
@@ -213,13 +218,9 @@ printf 'see %s\n' "$FAKE_LINUX" >"$REPO/auto.md"
 printf 'see %s\n' "$FAKE_LINUX" >"$REPO/legacy.md"
 git -C "$REPO" add automation.json docs vendor auto.md legacy.md
 expect "automation.json contentScanExempt not yet on origin/HEAD exempts nothing" "1|3" \
-  "$(
-    c="$(check "$REPO")"
-    printf '%s|%s' "${c%%|*}" "$(grep -c ':1: machine-specific path' <<<"$c")"
-  )"
+  "$(path_findings)"
 git -C "$REPO" commit -q -m auto-exempt --no-verify -- automation.json docs
-git -C "$REPO" update-ref refs/remotes/origin/main HEAD
-git -C "$REPO" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
+publish_as_origin_main
 expect "automation.json contentScanExempt wins over legacy tsv on origin/HEAD" \
   "1|legacy.md:1: machine-specific path (Linux user path detected)
 $HINT" "$(check "$REPO")"
@@ -236,14 +237,9 @@ expect "a list in broken JSON gives a notice that says how to correct it" \
 on_default_branch '{"conventions":{"sourceControl":{"contentScanExempt":"auto.md"}}}'
 expect "a list of the wrong type gives a notice" yes \
   "$([[ "$(unread "$(check "$REPO")")" == " automation.json on the default branch gives conventions.sourceControl.contentScanExempt a value that is empty, of the wrong type"* ]] && echo yes)"
-printf '{"schemaVersion":1}\n' >"$REPO/automation.json"
-git -C "$REPO" commit -q -m no-conventions --no-verify -- automation.json
-git -C "$REPO" update-ref refs/remotes/origin/main HEAD
+on_default_branch '{"schemaVersion":1}'
 expect "automation.json without conventions falls back to legacy tsv" "1|2" \
-  "$(
-    c="$(check "$REPO")"
-    printf '%s|%s' "${c%%|*}" "$(grep -c ':1: machine-specific path' <<<"$c")"
-  )"
+  "$(path_findings)"
 
 new_repo
 printf '.env\n' >"$REPO/.gitignore"
@@ -456,10 +452,8 @@ printf 'clean line\ntoken=%s\nkey=%s\naws=%s\npem=%s\nlinux=%s\nmac=%s\nwin=%s\n
   >"$REPO/parity.md"
 git -C "$REPO" add parity.md
 gl_par="$(check "$REPO")"
-fb_par_err="$(cd "$REPO" && PATH="$NO_GL" "$BASH" "$CHECK" 2>&1 >/dev/null)"
-fb_par_rc=$?
 expect "gitleaks and fallback paths report identical findings across secret and machine-path rules" \
-  "$fb_par_rc|$fb_par_err" "$gl_par"
+  "$(check_without_gitleaks "$REPO")" "$gl_par"
 
 new_repo
 exempt_files=(.claude/hooks/a.sh .env.example node_modules/b.js tests/fixtures/c.txt)
