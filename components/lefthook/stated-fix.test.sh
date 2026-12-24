@@ -6,7 +6,7 @@ source "$root/harness/shell/lib.sh"
 # shellcheck source=components/lefthook/lib/stated-fix-helpers.sh
 source "$root/components/lefthook/lib/stated-fix-helpers.sh"
 
-for tool in biome jq markdownlint-cli2 node shellcheck yq; do
+for tool in biome jq markdownlint-cli2 node shellcheck; do
   command -v "$tool" >/dev/null 2>&1 || skip_suite "$tool not installed"
 done
 
@@ -57,23 +57,6 @@ check_max_file_lines() {
   expect_stated_fix_passes 'one part in its own file' "$job" numbers.txt numbers-over-a-thousand.txt
 }
 check_max_file_lines
-
-check_yaml_parse() {
-  local job=standards-yaml-parse value
-  assert_contains "$job says to quote" "$(stated_text standards-yaml-parse)" \
-    "contains ': ' or starts with a character such as [, {, *, &, @ or % needs quotes"
-  for value in 'read: this' '[draft' '{draft' '*draft' '&draft *' '@owner' '%d'; do
-    printf 'title: %s\n' "$value" >"$consumer/config.yml"
-    expect_job_fails "the bare value $value" 'config.yml' "$job" config.yml
-    printf 'title: "%s"\n' "$value" >"$consumer/config.yml"
-    expect_stated_fix_passes "the quoted value $value" "$job" config.yml
-  done
-  printf 'steps:\n  - one\n - two\n' >"$consumer/config.yml"
-  expect_job_fails 'a wrong indent' 'L3.C' "$job" config.yml
-  printf 'steps:\n  - one\n  - two\n' >"$consumer/config.yml"
-  expect_stated_fix_passes 'the right indent' "$job" config.yml
-}
-check_yaml_parse
 
 check_lint_shell() {
   local job=standards-lint-shell text bash_shebang directive first_command sh_directive

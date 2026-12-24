@@ -1,0 +1,213 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import process from "node:process";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+import {
+  commitFiles,
+  GIT_ENV,
+  git,
+  useRepository,
+  writeFiles,
+} from "../../policy-ratchets/test-repository.mjs";
+
+const COMMAND = fileURLToPath(import.meta.resolve("./ast-grep-staged.mjs"));
+const FILE = "src/flags.ts";
+const comparisons = (...names) =>
+  names.map((name) => `export const ${name}Off = ${name} === false;\n`).join("");
+
+function stage(rootDir, files) {
+  writeFiles(rootDir, files);
+  git(rootDir, "add", "-A");
+}
+
+function runHookWith(env, rootDir, files) {
+  return spawnSync(process.execPath, [COMMAND, ...files], {
+    cwd: rootDir,
+    encoding: "utf8",
+    env: { ...GIT_ENV, ...env },
+  });
+}
+
+const runHook = (rootDir, ...files) => runHookWith({}, rootDir, files);
+
+function assertPasses(run) {
+  assert.deepEqual([run.status, run.stderr], [0, ""]);
+}
+
+test("a new banned comparison fails with its place, rule, remedy and counts", (t) => {
+  const { rootDir } = useRepository(t);
+  commitFiles(rootDir, { [FILE]: "export const on = true;\n" });
+  stage(rootDir, { [FILE]: comparisons("a") });
+  const { status, stderr } = runHook(rootDir, FILE);
+  assert.equal(status, 1);
+  assert.match(stderr, /^src\/flags\.ts:1: \[no-boolean-literal-equality-ts\] Do not compare/u);
+  assert.match(stderr, /Not a fix: an `ast-grep-ignore` comment\./u);
+  assert.match(stderr, /\n.*: \[no-boolean-literal-equality-ts\] 0 before, 1 now\.\n$/u);
+});
+
+test("the first commit of a repository is judged as new", (t) => {
+  const { rootDir } = useRepository(t);
+  stage(rootDir, { [FILE]: comparisons("a") });
+  assert.equal(runHook(rootDir, FILE).status, 1);
+});
+
+test("an old banned comparison passes in an edited, moved or unchanged file", (t) => {
+  const { rootDir } = useRepository(t);
+  const old = `${comparisons("a")}export const one = 1;\nexport const two = 2;\n`;
+  commitFiles(rootDir, { [FILE]: old });
+  assertPasses(runHook(rootDir, FILE));
+
+  stage(rootDir, { [FILE]: `export const zero = 0;\n${old}` });
+  assertPasses(runHook(rootDir, FILE));
+
+  git(rootDir, "mv", FILE, "src/switches.ts");
+  assertPasses(runHook(rootDir, "src/switches.ts"));
+});
+
+test("one more banned comparison beside an old one fails until the old count is back", (t) => {
+  const { rootDir } = useRepository(t);
+  commitFiles(rootDir, { [FILE]: comparisons("a") });
+  stage(rootDir, { [FILE]: comparisons("a", "b") });
+  const { status, stderr } = runHook(rootDir, FILE);
+  assert.equal(status, 1);
+  assert.match(stderr, / 1 before, 2 now\./u);
+
+  stage(rootDir, { [FILE]: `${comparisons("a")}export const bOff = !b;\n` });
+  assertPasses(runHook(rootDir, FILE));
+});
+
+test("a merge does not blame this branch for what the other side already had", (t) => {
+  const { rootDir } = useRepository(t);
+  commitFiles(rootDir, { [FILE]: "export const on = 1;\n", "notes.txt": "base\n" });
+  git(rootDir, "checkout", "-q", "-b", "feature");
+  commitFiles(rootDir, { "notes.txt": "feature\n" });
+  git(rootDir, "checkout", "-q", "main");
+  commitFiles(rootDir, { [FILE]: comparisons("a"), "notes.txt": "main\n" });
+  git(rootDir, "checkout", "-q", "feature");
+  assert.throws(() => git(rootDir, "merge", "main"));
+  stage(rootDir, { "notes.txt": "both\n" });
+  assertPasses(runHook(rootDir, FILE));
+
+  stage(rootDir, { [FILE]: `${comparisons("a")}export const more = 1;\n` });
+  assertPasses(runHook(rootDir, FILE));
+
+  stage(rootDir, { [FILE]: comparisons("a", "b") });
+  assert.equal(runHook(rootDir, FILE).status, 1);
+});
+
+const settings = (checks) => ({ "automation.json": JSON.stringify({ checks }) });
+const staticAnalysis = (value) => settings({ staticAnalysis: value });
+const excluding = (exclude) => staticAnalysis({ tools: { "ast-grep": { exclude } } });
+const EXCLUSION = [{ glob: "src/*.ts", reason: "a captured source" }];
+const OUT_OF_SCOPE = {
+  "an exclude glob": excluding(EXCLUSION),
+  "a tool that is switched off": staticAnalysis({ tools: { "ast-grep": { enabled: false } } }),
+  "advisory mode": staticAnalysis({ mode: "advisory" }),
+  "a shared mode over the mode of the tool": settings({
+    runChecks: { astGrepMode: "advisory" },
+    staticAnalysis: { tools: { "ast-grep": { mode: "enforcing" } } },
+  }),
+  "a shared check that is switched off": settings({ runChecks: { astGrep: false } }),
+  "a shared check that is switched off with a reason": settings({
+    runChecks: { astGrep: { enabled: false, reason: "no code" } },
+  }),
+};
+for (const [name, looser] of Object.entries(OUT_OF_SCOPE)) {
+  test(`${name} in automation.json holds here as in CI, once it is committed`, (t) => {
+    const { rootDir } = useRepository(t);
+    commitFiles(rootDir, looser);
+    stage(rootDir, { [FILE]: comparisons("a") });
+    assertPasses(runHook(rootDir, FILE));
+    writeFiles(rootDir, staticAnalysis({ mode: "enforcing" }));
+    assertPasses(runHook(rootDir, FILE));
+    git(rootDir, "add", "-A");
+    assert.equal(runHook(rootDir, FILE).status, 1);
+  });
+
+  test(`${name} does not excuse the commit that adds it, staged or not`, (t) => {
+    const { rootDir } = useRepository(t);
+    commitFiles(rootDir, staticAnalysis({ mode: "enforcing" }));
+    stage(rootDir, { [FILE]: comparisons("a") });
+    writeFiles(rootDir, looser);
+    assert.equal(runHook(rootDir, FILE).status, 1);
+    git(rootDir, "add", "-A");
+    assert.equal(runHook(rootDir, FILE).status, 1);
+  });
+}
+
+const COMMITTED_SCOPES = {
+  "the advisory mode": staticAnalysis({ mode: "advisory" }),
+  "the exclusions": excluding(EXCLUSION),
+};
+for (const [name, committed] of Object.entries(COMMITTED_SCOPES)) {
+  test(`switching the check off keeps ${name} of the last commit`, (t) => {
+    const { rootDir } = useRepository(t);
+    commitFiles(rootDir, committed);
+    stage(rootDir, { [FILE]: comparisons("a"), ...settings({ runChecks: { astGrep: false } }) });
+    assertPasses(runHook(rootDir, FILE));
+  });
+}
+
+test("the commit that adds automation.json can bring its exclusions, as in CI", (t) => {
+  const { rootDir } = useRepository(t);
+  commitFiles(rootDir, { "notes.txt": "one\n" });
+  stage(rootDir, { [FILE]: comparisons("a"), ...excluding(EXCLUSION) });
+  assertPasses(runHook(rootDir, FILE));
+});
+
+const MALFORMED = {
+  "a plain glob": [["src/*.ts"], 'exclude\\[0\\] must be \\{ "glob"'],
+  "an entry without a reason": [[...EXCLUSION, { glob: "a" }], 'exclude\\[1\\] must be \\{ "glob"'],
+  "one string": ["src/*.ts", 'exclude must be a list of \\{ "glob"'],
+};
+for (const [name, [exclude, problem]] of Object.entries(MALFORMED)) {
+  test(`${name} under exclude fails with its place and its remedy`, (t) => {
+    const { rootDir } = useRepository(t);
+    commitFiles(rootDir, excluding(exclude));
+    stage(rootDir, { [FILE]: comparisons("a") });
+    const { status, stderr } = runHook(rootDir, FILE);
+    assert.equal(status, 1);
+    assert.match(
+      stderr,
+      new RegExp(
+        `^standards-ast-grep: automation\\.json: checks\\.staticAnalysis\\.tools\\.ast-grep\\.${problem}.* Fix: .* Not a fix: `,
+        "u",
+      ),
+    );
+    stage(rootDir, { [FILE]: "export const on = true;\n", ...excluding(EXCLUSION) });
+    assertPasses(runHook(rootDir, FILE));
+  });
+}
+
+test("ast-grep that fails does not count as a clean scan", (t) => {
+  const { parent, rootDir } = useRepository(t);
+  stage(rootDir, { [FILE]: comparisons("a") });
+  const tools = path.join(parent, "tools");
+  writeFiles(tools, { "ast-grep": "#!/bin/sh\necho 'broken rule' >&2\nexit 2\n" });
+  fs.chmodSync(path.join(tools, "ast-grep"), 0o755);
+  const PATH = `${tools}${path.delimiter}${process.env.PATH}`;
+  const { status, stderr } = runHookWith({ PATH }, rootDir, [FILE]);
+  assert.deepEqual([status, stderr], [1, "standards-ast-grep: ast-grep exited 2: broken rule\n"]);
+});
+
+test("a folder that CI leaves out is left out here", (t) => {
+  const { rootDir } = useRepository(t);
+  const files = ["vendor/a.ts", "src/fixtures/b.ts", "node_modules/c.ts"];
+  stage(rootDir, Object.fromEntries(files.map((file) => [file, comparisons("a")])));
+  assertPasses(runHook(rootDir, ...files));
+});
+
+test("an unreadable automation.json fails with its remedy", (t) => {
+  const { rootDir } = useRepository(t);
+  stage(rootDir, { [FILE]: comparisons("a"), "automation.json": "{" });
+  const { status, stderr } = runHook(rootDir, FILE);
+  assert.equal(status, 1);
+  assert.match(stderr, /automation\.json is not valid JSON .* Fix: .* Not a fix: /u);
+  git(rootDir, "commit", "-q", "-m", "break the settings");
+  stage(rootDir, { [FILE]: "export const on = true;\n", ...staticAnalysis({}) });
+  assertPasses(runHook(rootDir, FILE));
+});

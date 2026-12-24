@@ -171,7 +171,7 @@ cp -R "$root/components/lefthook/lib" "$root/components/lefthook/comment-lint" \
 cp "$root"/components/lefthook/*.yaml "$remote_repo/components/lefthook/"
 cp "$root/components/path-detection/machine-path-patterns.sh" "$remote_repo/components/path-detection/"
 cp "$root/.gitleaks.toml" "$root/.editorconfig-checker.json" "$root/_typos.toml" \
-  "$root/.markdownlint-cli2.jsonc" "$root/.shellcheckrc" "$root/ruff.toml" "$root/biome.jsonc" \
+  "$root/.markdownlint-cli2.jsonc" "$root/.shellcheckrc" "$root/.yamllint.yaml" "$root/ruff.toml" "$root/biome.jsonc" \
   "$root/.hadolint.yaml" "$root/package.json" "$remote_repo/"
 cp "$root/.github/actionlint.yaml" "$root/.github/zizmor.yaml" "$remote_repo/.github/"
 cp "$root"/components/biome/{biome,biome-complexity}.json "$remote_repo/components/biome/"

@@ -293,12 +293,21 @@ function runLefthookLane(): void {
   const localBin = path.join(process.cwd(), "node_modules", ".bin");
   const env = { PATH: `${localBin}:${process.env.PATH || ""}` };
   run("node", [".github/capabilities/ci-tools/install-tool.ts", "shellcheck"], env);
-  run("node", [".github/capabilities/ci-tools/install-tool.ts", "yq"], env);
   run("lefthook", ["validate"], env);
+  run(
+    "node",
+    [
+      "--test",
+      "components/lefthook/lib/ast-grep-staged.test.mjs",
+      "components/lefthook/lib/policy-ratchets-staged.test.mjs",
+    ],
+    env,
+  );
   run(
     "bash",
     [
       "harness/shell/run-tests.sh",
+      "components/lefthook/ci-parity.test.sh",
       "components/lefthook/lefthook-srp.test.sh",
       "components/lefthook/lua-slice.test.sh",
       "components/lefthook/missing-tool.test.sh",

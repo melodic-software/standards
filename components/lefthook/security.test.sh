@@ -30,6 +30,7 @@ assert_report_clears() {
   local label="$1" out fingerprint
   out="$(run_hook)"
   assert_exit "$label: the hook blocks the token" 1 "$?"
+  assert_contains "$label: the hook says what to do" "$out" 'Fix: delete the secret, and rotate it'
   assert_not_contains "$label: the hook redacts the token" "$out" "$app_token"
   fingerprint="$(sed -n 's/^notes\.txt:1: github-app-installation-token, fingerprint //p' <<<"$out")"
   assert_eq "$label: the hook shows the fingerprint" 'notes.txt:github-app-installation-token:1' "$fingerprint"
@@ -56,5 +57,12 @@ assert_contains 'two secrets on one line: the hook reports the first' "$out" 'no
 assert_contains 'two secrets on one line: the hook reports the second' "$out" 'notes.txt:1: github-app-installation-token,'
 assert_not_contains 'two secrets on one line: no report shows a part of the first' "$out" "${aws_key:4:8}"
 assert_not_contains 'two secrets on one line: no report shows a part of the second' "$out" "${app_token##*.}"
+
+new_consumer broken-config
+printf 'title = [\n' >"$repo/.gitleaks.toml"
+out="$(run_hook)"
+assert_exit 'broken config: the hook fails' 1 "$?"
+assert_contains 'broken config: the hook says that the scan did not finish' "$out" 'gitleaks did not finish the scan'
+assert_not_contains 'broken config: the hook reports no secret' "$out" 'possible secret'
 
 [[ $FAILED -eq 0 ]] || exit 1

@@ -35,10 +35,21 @@ basics="$work/basics"
 add_tools "$basics" cat git grep head mktemp rm sed sh tr xargs
 with_jq="$work/with-jq"
 add_tools "$with_jq" jq
+add_fake_tool() {
+  mkdir -p "$1"
+  printf '#!/bin/sh\nexit 0\n' >"$1/$2"
+  chmod +x "$1/$2"
+}
+with_ast_grep="$work/with-only-ast-grep"
+add_fake_tool "$with_ast_grep" ast-grep
 with_biome="$work/with-biome"
-mkdir -p "$with_biome"
-printf '#!/bin/sh\nexit 0\n' >"$with_biome/biome"
-chmod +x "$with_biome/biome"
+add_fake_tool "$with_biome" biome
+with_editorconfig_checker="$work/with-only-editorconfig-checker"
+add_fake_tool "$with_editorconfig_checker" editorconfig-checker
+with_stylua="$work/with-stylua"
+add_fake_tool "$with_stylua" stylua
+with_yamllint="$work/with-only-yamllint"
+add_fake_tool "$with_yamllint" yamllint
 
 plain="$work/plain"
 enforced="$work/enforced"
@@ -94,16 +105,17 @@ check_missing() {
 check_stated_install() {
   local script="$1" tool="$2" file="$3" path="${4:-$basics}"
   local -a files=("$file")
-  mkdir -p "$work/with-$tool"
-  printf '#!/bin/sh\nexit 0\n' >"$work/with-$tool/$tool"
-  chmod +x "$work/with-$tool/$tool"
+  add_fake_tool "$work/with-$tool" "$tool"
   run_hook pre-commit "$script" "$plain" "$path:$work/with-$tool" CLAUDECODE=1
   assert_exit "standards-$script passes an agent once $tool is installed" 0 "$rc"
 }
 
 covered=' '
 check_missing actionlint actionlint ci.yml
+check_missing ast-grep ast-grep app.js
+check_missing ast-grep node app.js "$plain" "$basics:$with_ast_grep"
 check_missing editorconfig editorconfig-checker notes.md
+check_missing editorconfig node notes.md "$enforced" "$basics:$with_editorconfig_checker"
 check_missing format-go gofmt main.go
 check_missing format-js biome app.js
 check_missing format-js jq app.js "$enforced"
@@ -117,21 +129,20 @@ check_missing lint-js node app.js "$enforced" "$basics:$with_jq:$with_biome"
 check_missing lint-js node app.js "$plain" "$basics:$with_biome" 'the complexity check'
 check_missing lint-python ruff app.py
 check_missing lint-shell shellcheck run.sh
-with_stylua="$work/with-stylua"
-mkdir -p "$with_stylua"
-printf '#!/bin/sh\nexit 0\n' >"$with_stylua/stylua"
-chmod +x "$with_stylua/stylua"
 check_missing lua stylua app.lua
 check_missing lua selene app.lua "$plain" "$basics:$with_stylua"
 check_missing max-file-lines node notes.md
+check_missing policy-ratchets node notes.md "$enforced"
 check_missing typos typos notes.md
-check_missing yaml-parse yq ci.yml
+check_missing yamllint yamllint ci.yml
+check_missing yamllint node ci.yml "$plain" "$basics:$with_yamllint"
 check_missing zizmor zizmor ci.yml "$plain" "$basics" 'the GitHub Actions security scan'
 check_missing hadolint hadolint Dockerfile "$plain" "$basics" 'the Dockerfile lint'
 check_missing lint-jq jq filter.jq "$plain" "$basics" 'the jq syntax check'
 check_missing literal-ban node ci.yml "$plain" "$basics" 'the literal-ban policy check'
 
 check_stated_install actionlint actionlint ci.yml
+check_stated_install ast-grep node app.js "$basics:$with_ast_grep"
 check_stated_install editorconfig editorconfig-checker notes.md
 check_stated_install format-go gofmt main.go
 check_stated_install format-js biome app.js
@@ -143,7 +154,7 @@ check_stated_install lint-python ruff app.py
 check_stated_install lint-shell shellcheck run.sh
 check_stated_install max-file-lines node notes.md
 check_stated_install typos typos notes.md
-check_stated_install yaml-parse yq ci.yml
+check_stated_install yamllint node ci.yml "$basics:$with_yamllint"
 check_stated_install zizmor zizmor ci.yml
 check_stated_install hadolint hadolint Dockerfile
 check_stated_install lint-jq jq filter.jq
@@ -156,6 +167,8 @@ check_missing_gitleaks() {
   run_hook pre-commit gitleaks "$plain" "$basics" "$@"
   assert_exit "standards-gitleaks without gitleaks fails $label" 1 "$rc"
   assert_contains "standards-gitleaks names gitleaks for $label" "$out" 'gitleaks is not on PATH. Install it: '
+  assert_contains "standards-gitleaks says to $label what is not a fix" "$out" 'Not a fix: skipping the secret scan.'
+  assert_not_contains "standards-gitleaks reports no secret to $label" "$out" 'possible secret'
 }
 skip_tool gitleaks
 check_missing_gitleaks 'a person'
@@ -179,7 +192,7 @@ else
   check_content_scan_without_bash pre-push
 fi
 
-tested_elsewhere=' comment-lint exec-bit gitleaks pre-commit-content '
+tested_elsewhere=' comment-lint exec-bit gitleaks pre-commit-content yaml-parse '
 for script in "$root"/.lefthook/pre-commit/standards-*.sh; do
   name="${script##*/standards-}"
   assert_contains "the missing-tool cases cover ${script##*/}" "$covered$tested_elsewhere" " ${name%.sh} "
