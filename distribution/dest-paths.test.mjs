@@ -90,12 +90,27 @@ async function selectRepositories({ input = "", reportOnly = false, mergeList } 
   }
 }
 
-test("the Dependabot fleet run merges in every listed repository", async () => {
+test("the Dependabot fleet run merges in every listed unenrolled repository", async () => {
   const { merge, report } = await selectRepositories();
-  assert.equal(merge.length, 13);
+  assert.equal(merge.length, 12);
   assert.equal(new Set(merge).size, merge.length);
   assert.ok(merge.includes(SANDBOX));
+  assert.ok(!merge.includes("melodic-software/automation-console"));
   assert.deepEqual(report, []);
+});
+
+test("a repository enrolled in per-repo pr-merge-caller never merges via fleet even if listed", async () => {
+  const enrolled = "melodic-software/automation-console";
+  assert.deepEqual(
+    await selectRepositories({
+      input: `${enrolled}, ${SANDBOX}`,
+      mergeList: `${enrolled} ${SANDBOX}`,
+    }),
+    {
+      merge: [SANDBOX],
+      report: [enrolled],
+    },
+  );
 });
 
 test("a repository outside the list never merges for real", async () => {
@@ -128,7 +143,14 @@ test("each repository of the merge list, and those that merge otherwise, get the
   const { merge } = await selectRepositories();
   const job = fleetWorkflow.jobs["report-waiting-updates"];
   const watched = job.env.REPOSITORIES.split(",").map((name) => `melodic-software/${name}`);
-  const others = ["azure-iac", "ci-workflows", "claude-code-plugins", "games", "standards"];
+  const others = [
+    "automation-console",
+    "azure-iac",
+    "ci-workflows",
+    "claude-code-plugins",
+    "games",
+    "standards",
+  ];
   assert.deepEqual(
     new Set(watched),
     new Set([...merge, ...others.map((name) => `melodic-software/${name}`)]),

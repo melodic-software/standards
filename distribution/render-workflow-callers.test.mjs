@@ -193,12 +193,50 @@ test("the synced review callers fit the 100-line limit that a consumer sets for 
 
 test("each caller forwards exactly the secrets it needs", () => {
   const names = ["CLAUDE_CODE_OAUTH_TOKEN", "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN"];
+  const agentJobs = new Set([
+    "review-pull-request",
+    "unblock-pull-request",
+    "triage-work-item",
+    "explore",
+    "research",
+    "implement-work-item",
+  ]);
   for (const { source, workflow } of callers) {
     for (const [id, job] of Object.entries(workflow.jobs)) {
-      const agent = ["review-pull-request", "unblock-pull-request"].includes(id);
-      assert.deepEqual(Object.keys(job.secrets ?? {}), agent ? names : [], `${source}#${id}`);
+      assert.deepEqual(
+        Object.keys(job.secrets ?? {}),
+        agentJobs.has(id) ? names : [],
+        `${source}#${id}`,
+      );
     }
   }
+});
+
+test("opt-in lane callers wire verify-trigger and enforce explicit trigger guards", () => {
+  const triage = parse(outputs["components/issue-triage/on-issue-triage.yml"]);
+  assert.deepEqual(triage.on.issues, { types: ["opened", "reopened"] });
+  assert.equal(
+    triage.jobs["triage-work-item"].secrets.CLAUDE_CODE_OAUTH_TOKEN,
+    `\${{ secrets.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN }}`,
+  );
+
+  const commandLabel = parse(outputs["components/command-label/on-command-label.yml"]);
+  assert.deepEqual(commandLabel.on.issues, { types: ["labeled"] });
+  assert.ok(commandLabel.jobs.explore.uses.endsWith("/explore.yml@main"));
+  assert.ok(commandLabel.jobs.research.uses.endsWith("/research.yml@main"));
+
+  const admission = parse(outputs["components/work-admission/on-work-admission.yml"]);
+  assert.deepEqual(admission.on.workflow_run.branches, ["main"]);
+  assert.ok(admission.jobs["admit-work-items"].uses.endsWith("/admit-work-items.yml@main"));
+
+  const implement = parse(outputs["components/work-implement/on-work-implement.yml"]);
+  assert.deepEqual(implement.on.issues, { types: ["field_added"] });
+  assert.deepEqual(implement.on.workflow_run.branches, ["main"]);
+  assert.ok(implement.jobs["implement-work-item"].if.includes("agent-ready"));
+
+  const merge = parse(outputs["components/pr-merge/on-pull-request-merge.yml"]);
+  assert.deepEqual(Object.keys(merge.on), ["workflow_dispatch"]);
+  assert.ok(merge.jobs["merge-pull-request"].uses.endsWith("/merge-pull-request.yml@main"));
 });
 
 test("only the version-bump variants merge, and only their own app's version bumps", () => {

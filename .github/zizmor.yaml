@@ -13,6 +13,10 @@ rules:
       - on-pull-request-review.yml
       - on-pull-request-unblock.yml
       - on-red-main-recovery.yml
+      # outside-limit: GitHub requires workflow_run to react to PR Require Checks on main; verify-trigger checks the trusted workflow path and job before admission runs: https://github.com/melodic-software/standards/blob/main/components/zizmor/README.md#ignored-callers
+      - on-work-admission.yml
+      # outside-limit: GitHub requires workflow_run to allocate the next agent-ready item after PR Require Checks on main; verify-trigger validates the trusted workflow path and job and never checks out forks: https://github.com/melodic-software/standards/blob/main/components/zizmor/README.md#ignored-callers
+      - on-work-implement.yml
   # https://github.com/melodic-software/standards/blob/main/docs/adr/0010-let-our-own-and-official-vendor-actions-float-and-pin-the-rest.md
   unpinned-uses:
     config:

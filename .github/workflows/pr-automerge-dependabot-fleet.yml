@@ -48,7 +48,6 @@ jobs:
           MERGE_REPOSITORIES: >-
             melodic-software/.github
             melodic-software/agent-prompts
-            melodic-software/automation-console
             melodic-software/claude-code-account-rotation
             melodic-software/claude-code-proxy
             melodic-software/control-hub

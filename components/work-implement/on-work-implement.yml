@@ -1,0 +1,54 @@
+name: On Work Implement
+
+on:
+  issues:
+    types: [field_added]
+  workflow_run:
+    workflows: [PR Require Checks]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      issue-number:
+        description: Optional explicit issue number; blank allocates next eligible WIP slot.
+        required: false
+        type: string
+        default: ""
+
+permissions: {}
+
+jobs:
+  verify-trigger:
+    name: Verify Trigger
+    if: >-
+      vars.AUTOMATION_LANES_ENABLED == 'true' &&
+      vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
+    cache-mode: none
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+    uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
+    with:
+      options-json: '{"app-field-name":"Work status","app-field-option-name":"agent-ready","trusted-workflow-run-path":".github/workflows/pr-require-checks.yml","trusted-workflow-run-job":"CI Status","config-path":"automation.json"}'
+
+  implement-work-item:
+    name: Implement Work Item
+    needs: [verify-trigger]
+    if: >-
+      needs.verify-trigger.outputs.proceed == 'true' &&
+      (github.event_name != 'issues' || github.event.issue_field_value.option.name == 'agent-ready')
+    concurrency:
+      group: on-work-implement-${{ inputs['issue-number'] || github.event.issue.number || 'allocate' }}
+      cancel-in-progress: false
+    cache-mode: none
+    permissions:
+      contents: read
+      id-token: write
+    uses: melodic-software/ci-workflows/.github/workflows/implement-work-item.yml@main
+    with:
+      issue-number: ${{ format('{0}', inputs['issue-number'] || github.event.issue.number || '') }}
+      options-json: ${{ format('{{"role":"automations","config-path":"automation.json","broker-url":{0},"broker-audience":{1},"traceparent":{2}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.verify-trigger.outputs.traceparent)) }}
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
+      FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}

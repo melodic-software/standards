@@ -74,6 +74,36 @@ body:
   );
 });
 
+test("switch-numeric-boolean rejects 0/1/on/off/yes/no values while permitting true/false and non-boolean words", async (t) => {
+  const findings = await scanFixture(t, {
+    ".github/workflows/switches.yml": `name: Switches
+on: workflow_dispatch
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: |
+          AUTOMATION_LANES_ENABLED=on
+          AUTOMATION_LANES_ENABLED='off'
+          FEATURE_DISABLED="yes"
+          FEATURE_ENABLED == 'no'
+          FEATURE_ENABLED="YES"
+          FEATURE_DISABLED=OFF
+          CGO_ENABLED=0
+          AUTOMATION_LANES_ENABLED=true
+          AUTOMATION_LANES_DISABLED=false
+          MODE_ENABLED=online
+          MODE_ENABLED=none
+          MODE_ENABLED=official
+`,
+  });
+  const switchFindings = findings.filter((item) => item.rule === "switch-numeric-boolean");
+  assert.deepEqual(
+    switchFindings.map((item) => item.line),
+    [8, 9, 10, 11, 12, 13],
+  );
+});
+
 test("globstar matchers cover composite actions and nested scripts", async (t) => {
   const findings = await scanFixture(t, {
     ".github/actions/cache-step/action.yml": `name: Cache Step\nruns:\n  using: composite\n  steps:\n    - uses: actions/cache@v4\n`,
