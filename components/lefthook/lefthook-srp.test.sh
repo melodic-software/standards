@@ -33,7 +33,7 @@ remotes:
   - git_url: $remote_repo
     configs:
       - components/lefthook/security.yaml
-      - components/lefthook/lint.yaml
+      - components/lefthook/pipeline.yaml
 pre-commit:
   exclude_tags:
     - typos
@@ -55,7 +55,7 @@ min_version: "2.0.5"
 remotes:
   - git_url: $remote_repo
     configs:
-      - components/lefthook/lint.yaml
+      - components/lefthook/pipeline.yaml
 YAML
 sample_word="te""h"
 printf '[default.extend-words]\n%s = "%s"\n' "$sample_word" "$sample_word" >"$consumer_typos/_typos.toml"
@@ -83,38 +83,34 @@ ec_script="$(find "$consumer_typos/.git/info/lefthook-remotes" -name 'standards-
 assert_exit 'standards-editorconfig falls back to ec binary alias' 0 "$?"
 assert_file_exists 'ec alias shim was invoked' "$work/ec-alias.log"
 
-all_five="$work/all-five"
-make_repo "$all_five"
-cat >"$all_five/lefthook.yml" <<YAML
+all_hooks="$work/all-hooks"
+make_repo "$all_hooks"
+cat >"$all_hooks/lefthook.yml" <<YAML
 min_version: "2.0.5"
 remotes:
   - git_url: $remote_repo
     configs:
-      - components/lefthook/security.yaml
-      - components/lefthook/format.yaml
-      - components/lefthook/lint.yaml
-      - components/lefthook/comment-lint.yaml
-      - components/lefthook/guardrails.yaml
+      - components/lefthook/default.yaml
 YAML
-printf 'hello\n' >"$all_five/readme.txt"
-git -C "$all_five" add readme.txt
-(cd "$all_five" && lefthook install >/dev/null 2>&1)
-assert_exit 'lefthook install fetches all 5 SRP remotes cleanly' 0 "$?"
-(cd "$all_five" && lefthook run pre-commit --job standards-pre-commit-content >/dev/null 2>&1)
+printf 'hello\n' >"$all_hooks/readme.txt"
+git -C "$all_hooks" add readme.txt
+(cd "$all_hooks" && lefthook install >/dev/null 2>&1)
+assert_exit 'lefthook install fetches default.yaml cleanly' 0 "$?"
+(cd "$all_hooks" && lefthook run pre-commit --job standards-pre-commit-content >/dev/null 2>&1)
 assert_exit 'standards-pre-commit-content passes on clean staged file' 0 "$?"
-(cd "$all_five" && lefthook run pre-commit --job standards-comment-lint >/dev/null 2>&1)
+(cd "$all_hooks" && lefthook run pre-commit --job standards-comment-lint >/dev/null 2>&1)
 assert_exit 'standards-comment-lint passes when comment_lint is off' 0 "$?"
 
-git -C "$all_five" commit -q -m "feat: placeholder commit" --no-verify
-id_out="$(cd "$all_five" && printf 'refs/heads/main %s refs/heads/main 0000000000000000000000000000000000000000\n' "$(git rev-parse HEAD)" |
+git -C "$all_hooks" commit -q -m "feat: placeholder commit" --no-verify
+id_out="$(cd "$all_hooks" && printf 'refs/heads/main %s refs/heads/main 0000000000000000000000000000000000000000\n' "$(git rev-parse HEAD)" |
   lefthook run pre-push --job standards-pre-push-identity 2>&1)"
 assert_nonzero 'standards-pre-push-identity blocks placeholder make_repo identity' "$?"
 assert_contains 'standards-pre-push-identity names the placeholder email' "$id_out" 't@example.local'
-git -C "$all_five" config user.name "Jane Doe"
-git -C "$all_five" config user.email "jane@melodic.software"
-git -C "$all_five" commit -q --amend --reset-author --no-edit --no-verify
-base_id="$(git -C "$all_five" rev-parse HEAD~1)"
-(cd "$all_five" && printf 'refs/heads/main %s refs/heads/main %s\n' "$(git rev-parse HEAD)" "$base_id" |
+git -C "$all_hooks" config user.name "Jane Doe"
+git -C "$all_hooks" config user.email "jane@melodic.software"
+git -C "$all_hooks" commit -q --amend --reset-author --no-edit --no-verify
+base_id="$(git -C "$all_hooks" rev-parse HEAD~1)"
+(cd "$all_hooks" && printf 'refs/heads/main %s refs/heads/main %s\n' "$(git rev-parse HEAD)" "$base_id" |
   lefthook run pre-push --job standards-pre-push-identity >/dev/null 2>&1)
 assert_exit 'standards-pre-push-identity passes a real author identity' 0 "$?"
 
@@ -166,7 +162,7 @@ min_version: "2.0.5"
 remotes:
   - git_url: $remote_repo
     configs:
-      - components/lefthook/lint.yaml
+      - components/lefthook/pipeline.yaml
 YAML
 printf '#!/usr/bin/env bash\necho base\n' >"$merge_repo/conflict file.sh"
 git -C "$merge_repo" add lefthook.yml 'conflict file.sh'
@@ -236,7 +232,7 @@ min_version: "2.0.5"
 remotes:
   - git_url: $remote_repo
     configs:
-      - components/lefthook/lint.yaml
+      - components/lefthook/pipeline.yaml
 YAML
 (cd "$batch_repo" && lefthook install >/dev/null 2>&1)
 for i in 1 2 3 4 5 6 7 8; do
@@ -284,62 +280,32 @@ SH
   chmod +x "$extensionless_tools/$tool"
 done
 
-check_extensionless_jobs() {
-  local format_slice="$1" lint_slice="$2" pair slice job tool log
-  cat >"$extensionless_repo/lefthook.yml" <<YAML
+cat >"$extensionless_repo/lefthook.yml" <<YAML
 min_version: "2.0.5"
 glob_matcher: doublestar
 remotes:
   - git_url: $remote_repo
     configs:
-      - components/lefthook/$format_slice.yaml
-      - components/lefthook/$lint_slice.yaml
+      - components/lefthook/pipeline.yaml
 YAML
-  git -C "$extensionless_repo" add .
-  (cd "$extensionless_repo" && lefthook install >/dev/null 2>&1)
-  for pair in "$format_slice:format-shell:shfmt" "$lint_slice:lint-shell:shellcheck"; do
-    IFS=: read -r slice job tool <<<"$pair"
-    log="$work/$tool-extensionless.log"
-    rm -f "$log"
-    (cd "$extensionless_repo" && PATH="$extensionless_tools:$PATH" lefthook run pre-commit --job "standards-$job-extensionless" >/dev/null 2>&1)
-    assert_exit "$slice.yaml: standards-$job-extensionless succeeds" 0 "$?"
-    assert_eq "$slice.yaml: standards-$job-extensionless checks only the sh and bash scripts" \
-      $'bash-tool\nevals/fixtures.d/deep-tool\nsh-tool' "$(awk '/^-/ { files = $0 == "--"; next } files' "$log" | LC_ALL=C sort)"
-    rm -f "$log"
-    (cd "$extensionless_repo" && PATH="$extensionless_tools:$PATH" lefthook run pre-commit --tag "$tool" --file evals/run.sh --file template.tmpl >/dev/null 2>&1)
-    assert_exit "$slice.yaml: the $tool jobs succeed without an extensionless file" 0 "$?"
-    assert_eq "$slice.yaml: the $tool jobs start once, for the .sh file" 'evals/run.sh' "$(sed '/^-/d; /^gcc$/d; /shellcheckrc$/d' "$log")"
-  done
-}
-check_extensionless_jobs format lint
-check_extensionless_jobs format-grouped lint-grouped
+git -C "$extensionless_repo" add .
+(cd "$extensionless_repo" && lefthook install >/dev/null 2>&1)
 
-grouped_repo="$work/grouped-piped"
-make_repo "$grouped_repo"
-cat >"$grouped_repo/lefthook.yml" <<YAML
-min_version: "2.0.5"
-remotes:
-  - git_url: $remote_repo
-    configs:
-      - components/lefthook/security.yaml
-      - components/lefthook/format-grouped.yaml
-      - components/lefthook/lint-grouped.yaml
-pre-commit:
-  piped: true
-  exclude_tags:
-    - typos
-YAML
-printf 'hello\n' >"$grouped_repo/readme.txt"
-git -C "$grouped_repo" add readme.txt
-(cd "$grouped_repo" && lefthook install >/dev/null 2>&1)
-assert_exit 'lefthook install fetches grouped SRP remotes cleanly' 0 "$?"
-(cd "$grouped_repo" && lefthook validate >/dev/null 2>&1)
-assert_exit 'lefthook validate accepts piped grouped remotes' 0 "$?"
-rm -f "$work/gitleaks.log" "$work/editorconfig-checker.log"
-(cd "$grouped_repo" && PATH="$shims:$PATH" lefthook run pre-commit >/dev/null 2>&1)
-assert_exit 'lefthook run pre-commit succeeds with piped grouped remotes' 0 "$?"
-assert_file_exists 'grouped piped run executed gitleaks' "$work/gitleaks.log"
-assert_file_exists 'grouped piped run executed editorconfig-checker' "$work/editorconfig-checker.log"
+check_extensionless_job() {
+  local job="$1" tool="$2" log
+  log="$work/$tool-extensionless.log"
+  rm -f "$log"
+  (cd "$extensionless_repo" && PATH="$extensionless_tools:$PATH" lefthook run pre-commit --job "standards-$job-extensionless" >/dev/null 2>&1)
+  assert_exit "standards-$job-extensionless succeeds" 0 "$?"
+  assert_eq "standards-$job-extensionless checks only the sh and bash scripts" \
+    $'bash-tool\nevals/fixtures.d/deep-tool\nsh-tool' "$(awk '/^-/ { files = $0 == "--"; next } files' "$log" | LC_ALL=C sort)"
+  rm -f "$log"
+  (cd "$extensionless_repo" && PATH="$extensionless_tools:$PATH" lefthook run pre-commit --tag "$tool" --file evals/run.sh --file template.tmpl >/dev/null 2>&1)
+  assert_exit "the $tool jobs succeed without an extensionless file" 0 "$?"
+  assert_eq "the $tool jobs start once, for the .sh file" 'evals/run.sh' "$(sed '/^-/d; /^gcc$/d; /shellcheckrc$/d' "$log")"
+}
+check_extensionless_job format-shell shfmt
+check_extensionless_job lint-shell shellcheck
 
 default_repo="$work/default"
 default_tools="$work/default-tools"
@@ -436,7 +402,7 @@ min_version: "2.0.5"
 remotes:
   - git_url: $remote_repo
     configs:
-      - components/lefthook/lint.yaml
+      - components/lefthook/pipeline.yaml
 YAML
 write_lines "$cap_repo/near cap.txt" 990
 write_lines "$cap_repo/old.txt" 1500
@@ -456,12 +422,6 @@ cap_output="$(run_line_cap)"
 assert_nonzero 'standards-max-file-lines fails a file that crosses the cap' "$?"
 assert_contains 'standards-max-file-lines locates the crossing file' "$cap_output" 'near cap.txt:1001: max-file-lines-exceeded: grew from 990 to 1010 lines'
 assert_not_contains 'standards-max-file-lines leaves the old oversize file alone' "$cap_output" 'old.txt:'
-
-sed 's/lint\.yaml/lint-grouped.yaml/' "$cap_repo/lefthook.yml" >"$cap_repo/lefthook-grouped.yml"
-mv "$cap_repo/lefthook-grouped.yml" "$cap_repo/lefthook.yml"
-cap_output="$(run_line_cap)"
-assert_nonzero 'standards-max-file-lines fails a crossing file from the grouped slice' "$?"
-assert_contains 'the grouped slice locates the crossing file' "$cap_output" 'near cap.txt:1001: max-file-lines-exceeded:'
 
 no_node_path="$work/no-node"
 mkdir -p "$no_node_path"

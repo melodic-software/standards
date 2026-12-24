@@ -34,8 +34,7 @@ min_version: "2.0.5"
 remotes:
   - git_url: $remote_repo
     configs:
-      - components/lefthook/format.yaml
-      - components/lefthook/lint.yaml
+      - components/lefthook/pipeline.yaml
 YAML
 printf '{\n  "version": 1\n}\n' >"$no_biome_repo/sample.json"
 git -C "$no_biome_repo" add sample.json
