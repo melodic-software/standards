@@ -311,6 +311,19 @@ class AddedTypes(unittest.TestCase):
             ),
             ("bin/tool", '#!/usr/bin/env python3\n"""Doc."""\nx = 1  # a note\n', [3]),
             ("bin/tool", "#!/usr/bin/env bash\r\nx=1\r\n# a note\r\n", [3]),
+            ("bashrc", "# shellcheck shell=bash\nx=1\n# a note\n", [3]),
+            ("profile", "# shellcheck shell=sh\nx=1\n# a note\n", [3]),
+            ("profile", "#shellcheck shell=dash\r\nx=1\r\n# a note\r\n", [3]),
+            (
+                "private_profile.tmpl",
+                "{{ if .a }}\n# shellcheck shell=bash\n{{ end }}\nx=1\n# a note\n",
+                [5],
+            ),
+            (
+                "private_profile.tmpl",
+                "{{ if .a }}\n# plain\n{{ else }}\n# shellcheck shell=bash\nx=1\n{{ end }}\n",
+                [2],
+            ),
         ]
         for path, text, want in cases:
             with self.subTest(text=text):
@@ -321,6 +334,9 @@ class AddedTypes(unittest.TestCase):
             "#!/usr/bin/perl\n# a note\n",
             "# a note\n",
             "#!/usr/bin/python3.11\n# a note\n",
+            "# shellcheck shell=ksh\n# a note\n",
+            "# shellcheck disable=SC2034\n# a note\n",
+            "\n# shellcheck shell=bash\n# a note\n",
         ):
             with self.subTest(text=text):
                 self.assertIsNone(
@@ -621,7 +637,7 @@ class ScannerFailure(unittest.TestCase):
             self.assertEqual(flagged("a.sh", "x='a\n# b'\n  # c\n"), [2, 3])
 
     def test_a_file_the_reader_fails_on_is_named_and_the_others_still_judged(self):
-        real = lint.findings
+        real = lint._findings
 
         def boom(path, *args):
             if path == "bad.sh":
@@ -639,7 +655,7 @@ class ScannerFailure(unittest.TestCase):
             stdin = mock.Mock()
             stdin.buffer.read.return_value = b"bad.sh\0ok.sh\0"
             with (
-                mock.patch.object(lint, "findings", boom),
+                mock.patch.object(lint, "_findings", boom),
                 mock.patch.object(sys, "stdin", stdin),
                 contextlib.redirect_stdout(out),
                 contextlib.redirect_stderr(err),

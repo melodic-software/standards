@@ -181,38 +181,16 @@ assert_contains 'golangci-lint complexity config: gocyclo diagnostic is visible'
 assert_contains 'golangci-lint complexity config: depguard diagnostic is visible' "$out" '(depguard)'
 assert_contains 'golangci-lint complexity config: depguard names root-cause replacement' "$out" 'Use os or io standard-library functions'
 
-strict_config="$root/components/go-analysis/golangci-strict.yaml"
-out="$(golangci-lint config verify --config "$strict_config" 2>&1)"
-rc=$?
-assert_exit 'golangci-lint accepts the opt-in strict v2 config' 0 "$rc"
-assert_silent 'strict config verification has no diagnostics' "$out"
-
-lint_module "$good" "$strict_config" >/dev/null
-rc=$?
-assert_exit 'golangci-lint strict config: good fixture passes' 0 "$rc"
-
-out="$(lint_module "$bad_complexity" "$strict_config")"
-rc=$?
-assert_nonzero 'golangci-lint strict config: violations fail' "$rc"
-assert_contains 'golangci-lint strict config: gocyclo diagnostic is visible' "$out" '(gocyclo)'
-assert_contains 'golangci-lint strict config: depguard diagnostic is visible' "$out" '(depguard)'
-
-strict_only="$tmp/strict-only"
-mkdir -p "$strict_only"
-cat >"$strict_only/go.mod" <<'EOF'
-module example.com/strictonly
+other_rules="$tmp/other-rules"
+mkdir -p "$other_rules"
+cat >"$other_rules/go.mod" <<'EOF'
+module example.com/otherrules
 
 go 1.23
 EOF
-printf 'package strictonly\n\n// ExceedLimits exercises strict-only mnd and revive argument-limit rules.\nfunc ExceedLimits(a, b, c, d, e, f int) int {\n\treturn a + b + c + d + e + f + 42\n}\n' >"$strict_only/strict.go"
-lint_module "$strict_only" "$complexity_config" >/dev/null
+printf 'package otherrules\n\n// ExceedLimits breaks only rules that the shared configs leave off.\nfunc ExceedLimits(a, b, c, d, e, f int) int {\n\treturn a + b + c + d + e + f + 42\n}\n' >"$other_rules/other.go"
+lint_module "$other_rules" "$complexity_config" >/dev/null
 rc=$?
-assert_exit 'golangci-complexity stays scoped (does not fire strict-only mnd or revive)' 0 "$rc"
-
-out="$(lint_module "$strict_only" "$strict_config")"
-rc=$?
-assert_nonzero 'golangci-strict rejects strict-only violations' "$rc"
-assert_contains 'golangci-strict reports magic numbers (mnd)' "$out" '(mnd)'
-assert_contains 'golangci-strict reports argument-limit (revive)' "$out" '(revive)'
+assert_exit 'golangci-complexity stays scoped (does not fire mnd or revive)' 0 "$rc"
 
 [[ $FAILED -eq 0 ]] || exit 1

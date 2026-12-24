@@ -24,7 +24,7 @@
         "useThrowOnlyError": "error"
       },
       "suspicious": {
-        "noConsole": "error",
+        "noConsole": { "level": "error", "options": { "allow": ["error", "warn"] } },
         "noSkippedTests": "error",
         "useArraySortCompare": "error"
       }

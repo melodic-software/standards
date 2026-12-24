@@ -1,25 +1,54 @@
 #!/bin/sh
 # shellcheck shell=sh
-src=$(printf '%s\n' "$0" | tr '\134' '/')
-case "$src" in
-  */info/lefthook-remotes/*) ;;
+case "$0" in
+  *[\\/]info[\\/]lefthook-remotes[\\/]*) ;;
   *) exit 0 ;;
 esac
 [ "$#" -gt 0 ] || exit 0
-git --literal-pathspecs grep --cached -q -a -G -e '^#!' -- "$@"
-[ "$?" -ne 1 ] || exit 0
-failed=0
-for f in "$@"; do
-  [ -f "$f" ] || continue
-  mode=$(git -c core.quotePath=false ls-files --stage -- "$f" | awk 'NR==1 { print $1 }')
-  [ "$mode" = "100644" ] || continue
-  first_line=$(git show ":$f" 2>/dev/null | head -n 1 || true)
-  case "$first_line" in
-    '#!'*)
-      printf '%s: has a shebang but git index mode is 100644; run: git update-index --chmod=+x -- "%s"\n' "$f" "$f" >&2
-      failed=1
-      ;;
+nl='
+'
+tab='	'
+git_failed() {
+  echo 'standards-exec-bit: git could not read the staged files, so no file mode was checked. Fix the git error above, then commit again. Not a fix: skipping this hook.' >&2
+  exit 1
+}
+shebangs=$nl$({
+  git --literal-pathspecs grep --cached -z -n -a -G --no-color --no-column -e '^#!' -- "$@"
+  echo "exit $?"
+} | tr '\0' ':')
+case "$shebangs" in
+  *"${nl}exit 0") ;;
+  *"${nl}exit 1") exit 0 ;;
+  *) git_failed ;;
+esac
+set --
+while IFS= read -r match; do
+  case "$match" in
+    *':1:#!'*) set -- "$@" "${match%%':1:#!'*}" ;;
     *) ;;
   esac
-done
+done <<EOF
+$shebangs
+EOF
+[ "$#" -gt 0 ] || exit 0
+entries=$({
+  git --literal-pathspecs ls-files --stage -z -- "$@"
+  echo "exit $?"
+} | tr '\0' '\n')
+case "$entries" in
+  *"${nl}exit 0") ;;
+  *) git_failed ;;
+esac
+failed=0
+while IFS= read -r entry; do
+  f=${entry#*"$tab"}
+  case "$entry" in
+    '100644 '*) [ -f "$f" ] || continue ;;
+    *) continue ;;
+  esac
+  printf '%s: has a shebang but git index mode is 100644; run: git update-index --chmod=+x -- "%s"\n' "$f" "$f" >&2
+  failed=1
+done <<EOF
+$entries
+EOF
 exit "$failed"

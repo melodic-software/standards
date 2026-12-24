@@ -29,7 +29,7 @@ add_stand_in gofmt '! grep -Hn "^func {" "${@: -1}"'
 check_exec_bit() {
   local job=standards-exec-bit text command directive
   text="$(stated_text standards-exec-bit)"
-  assert_contains "$job says to run the command that it prints" "$text" 'Run the git command above for each file.'
+  assert_contains "$job says to run the command that it prints" "$text" 'Run each git update-index command above.'
   printf '#!/bin/sh\n' >"$consumer/run me.sh"
   expect_job_fails 'a script without the mode' 'run me.sh: ' "$job" 'run me.sh'
   command="$(sed -n 's/.*; run: \(git .*\)$/\1/p' <<<"$out")"
