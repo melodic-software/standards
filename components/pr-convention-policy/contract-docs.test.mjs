@@ -168,7 +168,7 @@ test("the guide names the unset Work status floor and the routing labels", () =>
   const text = renderGuide(policy, contract);
   assert.match(text, /`Work status` field unset, which is the triage floor/);
   assert.match(text, /^- `session-owned`: /m);
-  assert.match(text, /^- `attended`: /m);
+  assert.doesNotMatch(text, /`attended`/);
   assert.match(text, /^- `needs-human` \(pull requests only\): /m);
 });
 
