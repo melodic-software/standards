@@ -15,8 +15,6 @@ trap 'rm -rf "$work"' EXIT
 export GIT_CONFIG_GLOBAL="$work/gitconfig" GIT_CONFIG_NOSYSTEM=1
 new_hook_consumer "$work"
 
-cp -R "$root/components/literal-ban-policy" "$remote/components/"
-mkdir -p "$remote/.github"
 cp "$root/.github/zizmor.yaml" "$remote/.github/"
 cp "$root/.hadolint.yaml" "$remote/"
 

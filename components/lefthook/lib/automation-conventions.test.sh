@@ -62,14 +62,15 @@ ln -s "$jq_bin" "$jq_only_dir/jq"
 ln -s "$node_bin" "$node_only_dir/node"
 
 run_case() {
-  local shell_bin="$1" path_env="$2" fn="$3" src="$4" key="$5" stdin_file="${6:-}"
-  if [[ -n "$stdin_file" ]]; then
-    out="$(AUTOMATION_CONVENTIONS_DIR="$helper_dir" PATH="$path_env" "$shell_bin" -c '. "$1" && shift && "$@"' _ "$helper" "$fn" "$src" "$key" <"$stdin_file" 2>&1)"
-    rc=$?
-  else
-    out="$(AUTOMATION_CONVENTIONS_DIR="$helper_dir" PATH="$path_env" "$shell_bin" -c '. "$1" && shift && "$@"' _ "$helper" "$fn" "$src" "$key" </dev/null 2>&1)"
-    rc=$?
-  fi
+  local shell_bin="$1" path_env="$2" fn="$3" src="$4" key="$5"
+  out="$(AUTOMATION_CONVENTIONS_DIR="$helper_dir" PATH="$path_env" "$shell_bin" -c '. "$1" && shift && "$@"' _ "$helper" "$fn" "$src" "$key" <"${6:-/dev/null}" 2>&1)"
+  rc=$?
+}
+
+assert_prints_nothing() {
+  local label="$1" expected="$2"
+  assert_exit "$label exits $expected" "$expected" "$rc"
+  assert_silent "$label has empty stdout" "$out"
 }
 
 shells=()
@@ -87,11 +88,7 @@ for candidate in sh bash dash; do
 done
 
 for backend in jq node; do
-  if [[ "$backend" == jq ]]; then
-    bpath="$jq_only_dir"
-  else
-    bpath="$node_only_dir"
-  fi
+  bpath="$work/bin-$backend"
   for entry in "${shells[@]}"; do
     sh_name="${entry%%:*}"
     sh_bin="${entry#*:}"
@@ -118,28 +115,22 @@ for backend in jq node; do
     assert_eq "$tag: get zero integer value" "0" "$out"
 
     run_case "$sh_bin" "$bpath" automation_conventions_get "$work/automation.json" conventions.commentPolicy.emptyString
-    assert_exit "$tag: get empty string exits 1" 1 "$rc"
-    assert_silent "$tag: get empty string has empty stdout" "$out"
+    assert_prints_nothing "$tag: get empty string" 1
 
     run_case "$sh_bin" "$bpath" automation_conventions_get "$work/automation.json" conventions.missingKey
-    assert_exit "$tag: get missing key exits 1" 1 "$rc"
-    assert_silent "$tag: get missing key has empty stdout" "$out"
+    assert_prints_nothing "$tag: get missing key" 1
 
     run_case "$sh_bin" "$bpath" automation_conventions_get "$work/automation.json" conventions.sourceControl
-    assert_exit "$tag: get object exits 1" 1 "$rc"
-    assert_silent "$tag: get object has empty stdout" "$out"
+    assert_prints_nothing "$tag: get object" 1
 
     run_case "$sh_bin" "$bpath" automation_conventions_get "$work/automation.json" conventions.sourceControl.worktreeRegenerableFolders
-    assert_exit "$tag: get array exits 1" 1 "$rc"
-    assert_silent "$tag: get array has empty stdout" "$out"
+    assert_prints_nothing "$tag: get array" 1
 
     run_case "$sh_bin" "$bpath" automation_conventions_get "$work/automation.json" conventions.scalarBranch.deeper
-    assert_exit "$tag: get through scalar branch exits 1" 1 "$rc"
-    assert_silent "$tag: get through scalar branch has empty stdout" "$out"
+    assert_prints_nothing "$tag: get through scalar branch" 1
 
     run_case "$sh_bin" "$bpath" automation_conventions_get "$work/automation.json" conventions.constructor
-    assert_exit "$tag: get prototype key exits 1" 1 "$rc"
-    assert_silent "$tag: get prototype key has empty stdout" "$out"
+    assert_prints_nothing "$tag: get prototype key" 1
 
     run_case "$sh_bin" "$bpath" automation_conventions_list "$work/automation.json" conventions.sourceControl.worktreeRegenerableFolders
     assert_exit "$tag: list array from file exits 0" 0 "$rc"
@@ -150,48 +141,37 @@ for backend in jq node; do
     assert_eq "$tag: list array filtered lines" "^# allow-me$" "$out"
 
     run_case "$sh_bin" "$bpath" automation_conventions_list "$work/automation.json" conventions.commentPolicy.exclude
-    assert_exit "$tag: list empty array exits 0" 0 "$rc"
-    assert_silent "$tag: list empty array has empty stdout" "$out"
+    assert_prints_nothing "$tag: list empty array" 0
 
     run_case "$sh_bin" "$bpath" automation_conventions_list "$work/automation.json" conventions.commentPolicy.missing
-    assert_exit "$tag: list missing key exits 1" 1 "$rc"
-    assert_silent "$tag: list missing key has empty stdout" "$out"
+    assert_prints_nothing "$tag: list missing key" 1
 
     run_case "$sh_bin" "$bpath" automation_conventions_list "$work/automation.json" conventions.standardsRepository
-    assert_exit "$tag: list scalar key exits 1" 1 "$rc"
-    assert_silent "$tag: list scalar key has empty stdout" "$out"
+    assert_prints_nothing "$tag: list scalar key" 1
 
     run_case "$sh_bin" "$bpath" automation_conventions_list "$work/automation.json" conventions.badArray
-    assert_exit "$tag: list array with object element exits 2" 2 "$rc"
-    assert_silent "$tag: list array with object element has empty stdout" "$out"
+    assert_prints_nothing "$tag: list array with object element" 2
 
     run_case "$sh_bin" "$bpath" automation_conventions_get "$work/missing.json" conventions.standardsRepository
-    assert_exit "$tag: missing file exits 1" 1 "$rc"
-    assert_silent "$tag: missing file has empty stdout" "$out"
+    assert_prints_nothing "$tag: missing file" 1
 
     run_case "$sh_bin" "$bpath" automation_conventions_get "$work/linked.json" conventions.standardsRepository
-    assert_exit "$tag: symlinked file exits 1" 1 "$rc"
-    assert_silent "$tag: symlinked file has empty stdout" "$out"
+    assert_prints_nothing "$tag: symlinked file" 1
 
     run_case "$sh_bin" "$bpath" automation_conventions_get "$work/empty.json" conventions.standardsRepository
-    assert_exit "$tag: empty file exits 1" 1 "$rc"
-    assert_silent "$tag: empty file has empty stdout" "$out"
+    assert_prints_nothing "$tag: empty file" 1
 
     run_case "$sh_bin" "$bpath" automation_conventions_get - conventions.standardsRepository "$work/empty.json"
-    assert_exit "$tag: empty stdin exits 1" 1 "$rc"
-    assert_silent "$tag: empty stdin has empty stdout" "$out"
+    assert_prints_nothing "$tag: empty stdin" 1
 
     run_case "$sh_bin" "$bpath" automation_conventions_get "$work/broken.json" conventions.standardsRepository
-    assert_exit "$tag: broken JSON exits 2" 2 "$rc"
-    assert_silent "$tag: broken JSON has empty stdout" "$out"
+    assert_prints_nothing "$tag: broken JSON" 2
 
     run_case "$sh_bin" "$bpath" automation_conventions_get "$work/multi.json" a
-    assert_exit "$tag: multi-doc JSON exits 2" 2 "$rc"
-    assert_silent "$tag: multi-doc JSON has empty stdout" "$out"
+    assert_prints_nothing "$tag: multi-doc JSON" 2
 
     run_case "$sh_bin" "$bpath" automation_conventions_get "$work/array-root.json" conventions.standardsRepository
-    assert_exit "$tag: array-root JSON exits 1" 1 "$rc"
-    assert_silent "$tag: array-root JSON has empty stdout" "$out"
+    assert_prints_nothing "$tag: array-root JSON" 1
 
     while read -r fn key want value; do
       run_case "$sh_bin" "$bpath" "automation_conventions_$fn" "$work/automation.json" "conventions.$key"
@@ -224,14 +204,12 @@ CASES
     assert_eq "$tag: the value after a byte order mark" "melodic-software/standards" "$out"
     for not_an_object in empty broken multi array-root; do
       run_case "$sh_bin" "$bpath" automation_conventions_get_line "$work/$not_an_object.json" conventions.standardsRepository
-      assert_exit "$tag: get_line from $not_an_object.json exits 2" 2 "$rc"
-      assert_silent "$tag: get_line from $not_an_object.json has empty stdout" "$out"
+      assert_prints_nothing "$tag: get_line from $not_an_object.json" 2
     done
 
     for bad_path in "" ".conventions" "conventions." "conventions..x" "conventions[0]" "conventions;id"; do
       run_case "$sh_bin" "$bpath" automation_conventions_get "$work/automation.json" "$bad_path"
-      assert_exit "$tag: invalid path '$bad_path' exits 2" 2 "$rc"
-      assert_silent "$tag: invalid path '$bad_path' has empty stdout" "$out"
+      assert_prints_nothing "$tag: invalid path '$bad_path'" 2
     done
   done
 done
@@ -239,8 +217,7 @@ done
 sh_path="$(command -v sh)"
 for fn in automation_conventions_get automation_conventions_list; do
   run_case "$sh_path" "$empty_dir" "$fn" "$work/automation.json" conventions.commentPolicy.allow
-  assert_exit "$fn without jq or node exits 3" 3 "$rc"
-  assert_silent "$fn without jq or node has empty stdout" "$out"
+  assert_prints_nothing "$fn without jq or node" 3
 done
 run_case "$sh_path" "$empty_dir" automation_conventions_get "$work/missing.json" conventions.standardsRepository
 assert_exit "a missing file without jq or node exits 1" 1 "$rc"
@@ -267,8 +244,7 @@ for tool in jq node; do
   printf '#!%s\necho "No version is set for shim: %s"\nexit 1\n' "$sh_path" "$tool" >"$work/bin-broken-$tool/$tool"
   chmod +x "$work/bin-broken-$tool/$tool"
   run_case "$sh_path" "$work/bin-broken-$tool" automation_conventions_get "$work/automation.json" conventions.standardsRepository
-  assert_exit "a $tool that fails to run exits 3" 3 "$rc"
-  assert_silent "a $tool that fails to run has empty stdout" "$out"
+  assert_prints_nothing "a $tool that fails to run" 3
   assert_contains "the reason names the $tool that failed" "$(unread_reason "$helper_dir" "$work/bin-broken-$tool" 3)" "the $tool on PATH failed to run"
 done
 for source in "$work/automation.json" -; do
