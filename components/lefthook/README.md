@@ -56,6 +56,14 @@ The secret scans are stricter:
 - `standards-gitleaks` fails for everyone without `gitleaks`, whatever `checks.skipmissing` says.
 - The guardrails content scan falls back to its own patterns without `gitleaks`, and an agent cannot skip it when `bash` is missing.
 
+## Copies in claude-code-plugins
+
+The code-tidying and guardrails plugins in [claude-code-plugins](https://github.com/melodic-software/claude-code-plugins) ship the comment lint and the content hooks. The [sync](../../distribution/README.md) writes the files that the components `comment-lint-engine` and `hook-library` list in [`sync-manifest.yml`](../../distribution/sync-manifest.yml), so change them here. Behavior that only a plugin needs belongs in the plugin's own wrapper script.
+
+- List a new file that one of them loads in the manifest. The plugin's `git-hooks/entries.json` must name it too, or an installed hook lacks it.
+- The files that `scripts/standards-copies.txt` lists there are copied by hand. That repository generates more copies of them, and a sync pull request cannot do that.
+- Users get a synced change only with the plugin's next release, and a sync pull request starts none. When users need the change now, add a `patch` fragment under `.changes/<plugin>/` there after the sync has merged.
+
 ## Same verdict as CI
 
 - `standards-yamllint` and `standards-ast-grep` read their rules only from this repository, as CI does: a `.yamllint.yaml` or `sgconfig.yaml` in the consumer has no effect. [`lib/static-analysis-scope.mjs`](lib/static-analysis-scope.mjs) leaves out the files that CI leaves out, among them those under `checks.staticAnalysis.tools.<tool>.exclude` in `automation.json`. Its list of skipped folders matches `SKIP_DIRS_PATTERN` in the [ci-workflows `check-static-analysis` action](https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/check-static-analysis/tools/git-snapshots.mjs), so change both together. An `exclude` entry with a `rule` leaves the file in: `standards-ast-grep` drops only the findings of that rule, as CI does, and `standards-yamllint` is stricter than CI, because it ignores the entry and applies every rule.

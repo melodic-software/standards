@@ -1,7 +1,9 @@
 import {
   ALLOW_MARKER_RE,
   canMarkerAllow,
-  hasCategoryAndReason,
+  isReasonEnough,
+  joinReasons,
+  readReason,
 } from "../../literal-ban-policy/lib/exceptions.mjs";
 import { isWorkflowOrAction } from "../../literal-ban-policy/lib/repository-paths.mjs";
 import { EXEMPTION_RE, isExemptible } from "./cant-fail-configs.mjs";
@@ -112,7 +114,8 @@ export function removeComments(filePath, content) {
     .join("\n");
 }
 
-function suppressionsIn({ rules, explanation, ...reading }) {
+function suppressionsIn({ rules, reason, ...reading }) {
+  const isEnough = isReasonEnough(reason, reading);
   const mustNameOne = (rule) => rule === "" && reading.canNameRule;
   return [...new Set(rules.length > 0 ? rules.map(nameOneRule) : [""])].map((rule) => ({
     tool: reading.tool,
@@ -121,16 +124,27 @@ function suppressionsIn({ rules, explanation, ...reading }) {
     guardedLine: reading.guardedLine,
     reasonHome: reading.reasonHome,
     needsLink: reading.needsLink,
-    isExplained: !mustNameOne(rule) && hasCategoryAndReason(explanation, reading),
+    isExplained: !mustNameOne(rule) && isEnough,
     mustNameRule: mustNameOne(rule),
   }));
 }
 
-function explainInComments({ reasonHome }, ownRest, otherComments) {
-  const others = otherComments.join("\n");
-  if (reasonHome === "anywhere") return `${ownRest}\n${others}`;
-  if (reasonHome === "ownComment") return ownRest;
-  return reasonHome === "nextComment" ? others : "";
+function readReasonsOfOthers(comments) {
+  const reasons = comments.map(readReason);
+  const firstWithCategory = reasons
+    .flatMap(({ category }, index) => (category ? [{ category, index }] : []))
+    .slice(0, 2);
+  const linkCount = reasons.filter(({ hasLink }) => hasLink).length;
+  return (own) => ({
+    category: firstWithCategory.find(({ index }) => index !== own)?.category,
+    hasLink: linkCount > Number(reasons[own].hasLink),
+  });
+}
+
+function reasonsInComments({ reasonHome }, ownRest, readOthers) {
+  if (reasonHome === "anywhere") return [readReason(ownRest), readOthers()];
+  if (reasonHome === "ownComment") return [readReason(ownRest)];
+  return reasonHome === "nextComment" ? [readOthers()] : [];
 }
 
 function holdsOnlyComments({ comments, uncommented }) {
@@ -144,6 +158,11 @@ function lastLineAboveTarget({ line, index }) {
 
 function readDirectives(place, directives) {
   const { line, isTop } = place;
+  let reasonOfOthers;
+  const readOthers = (own) => {
+    reasonOfOthers ??= readReasonsOfOthers(line.comments);
+    return reasonOfOthers(own);
+  };
   return line.comments.flatMap((comment, index) => {
     const textOf = ({ allowsLead }) =>
       allowsLead ? comment.replace(COMMENT_LEAD_RE, "") : comment;
@@ -166,7 +185,7 @@ function readDirectives(place, directives) {
         reasonHome: found.reasonHome,
         needsLink: found.needsLink,
         isBroken: found.reasonHome === "aloneBelow" && rest.trim() !== "",
-        explanation: explainInComments(found, rest, line.comments.toSpliced(index, 1)),
+        reasons: reasonsInComments(found, rest, () => readOthers(index)),
       },
     ];
   });
@@ -225,7 +244,7 @@ function readAttributes({ kind, rawLines, lines, index, line }) {
   if (matches.length === 0) return [];
   const window = readAttributeWindow({ rawLines, lines, index });
   const scope = ASSEMBLY_TARGET_RE.test(line.code) ? "the whole assembly" : "";
-  const comments = line.comments.join("\n");
+  const reasonInComments = readReason(line.comments.join("\n"));
   let readUntil = 0;
   return matches.flatMap(({ 0: opening, index: from }) => {
     if (from < readUntil) return [];
@@ -247,7 +266,7 @@ function readAttributes({ kind, rawLines, lines, index, line }) {
         lastLine: lastRow === undefined ? undefined : index + lastRow,
         rules: attribute.readRules(strings),
         reasonHome: "anywhere",
-        explanation: `${justification}\n${comments}`,
+        reasons: [readReason(justification), reasonInComments],
       },
     ];
   });
@@ -264,7 +283,7 @@ function readPragma({ kind, line, index, lastRestore }) {
       lastLine: index,
       rules: match.groups.rules.split(/[\s,]+/u).filter(Boolean),
       reasonHome: "anywhere",
-      explanation: line.comments.join("\n"),
+      reasons: [readReason(line.comments.join("\n"))],
     },
   ];
 }
@@ -294,7 +313,7 @@ function readMarkdownlintConfig({ kind, rawLines, index, line }) {
       scope: WHOLE_FILE,
       rules,
       reasonHome: "above",
-      explanation: "",
+      reasons: [],
     },
   ];
 }
@@ -314,7 +333,7 @@ function readRawMarkers(place, markers) {
         rules: rule ? [rule] : [],
         reasonHome: "anywhere",
         needsLink,
-        explanation: rawLine.replace(pattern, "\n"),
+        reasons: [readReason(rawLine.replace(pattern, "\n"))],
       },
     ];
   });
@@ -358,12 +377,12 @@ export function scanInlineSuppressions(filePath, content) {
   const nextCode = readNextCodeLines(lines, rawLines);
   return readings.flatMap((found, index) => {
     if (found.length === 0) return [];
-    const above = commentRunAbove(lines, index, (at) => readings[at].length > 0);
+    const above = readReason(commentRunAbove(lines, index, (at) => readings[at].length > 0));
     return found
-      .map(({ isBroken, explanation, lastLine, ...reading }) => ({
+      .map(({ isBroken, reasons, lastLine, ...reading }) => ({
         ...reading,
         guardedLine: nextCode[lastLine] ?? "",
-        explanation: isBroken ? "" : `${explanation}\n${above}`,
+        reason: joinReasons(isBroken ? [] : [...reasons, above]),
       }))
       .flatMap(suppressionsIn)
       .map((suppression) => ({ ...suppression, line: index + 1 }));

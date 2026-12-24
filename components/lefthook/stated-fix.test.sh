@@ -116,10 +116,15 @@ expect_biome_exception_passes() {
 }
 
 check_lint_js() {
-  local job=standards-lint-js text explain duplicate_key='{\n  "a": 1,\n  "a": 2\n}\n'
+  local job=standards-lint-js text explain rule duplicate_key='{\n  "a": 1,\n  "a": 2\n}\n'
   text="$(stated_text standards-lint-js)"
-  explain="$(sed -n "s/.*'\(biome explain noConsole\)' explains.*/\1/p" <<<"$text")"
-  assert_contains "$explain explains the rule" "$($explain 2>&1)" 'lint/suspicious/noConsole'
+  explain="$(sed -n "s/.*'\(biome explain\) <rule>' explains.*/\1/p" <<<"$text")"
+
+  printf '/[]/.test("a");\n' >"$consumer/empty.js"
+  expect_job_fails 'an empty character class' 'empty.js:1:' "$job" empty.js
+  rule="$(sed -n 's|.*empty\.js:1:[0-9:]* lint/[a-z]*/\([A-Za-z0-9]*\).*|\1|p' <<<"$out")"
+  assert_contains "$explain $rule explains the rule that failed" "$($explain "$rule" 2>&1)" \
+    'lint/correctness/noEmptyCharacterClassInRegex'
 
   printf 'console.log("ready");\n' >"$consumer/app.js"
   expect_biome_exception_passes app.js 1 suspicious/noConsole '// ...' 'in JavaScript, TypeScript and .jsonc'

@@ -28,12 +28,23 @@ function holdsWord(reason) {
   return /\p{L}{2}/u.test(words);
 }
 
-export function hasCategoryAndReason(text, { needsLink = false } = {}) {
+export function readReason(text) {
   const [, category] =
     [...text.matchAll(REASON_RE)].find(([, , reason]) => holdsWord(reason)) ?? [];
-  if (!category) return false;
-  return /https?:\/\/\S/u.test(text) || !(needsLink || category === "owner-keep");
+  return { category, hasLink: /https?:\/\/\S/u.test(text) };
 }
+
+export const joinReasons = (reasons) => ({
+  category: reasons.find(({ category }) => category)?.category,
+  hasLink: reasons.some(({ hasLink }) => hasLink),
+});
+
+export function isReasonEnough({ category, hasLink }, { needsLink = false } = {}) {
+  if (!category) return false;
+  return hasLink || !(needsLink || category === "owner-keep");
+}
+
+export const hasCategoryAndReason = (text, options) => isReasonEnough(readReason(text), options);
 
 const isMapping = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 

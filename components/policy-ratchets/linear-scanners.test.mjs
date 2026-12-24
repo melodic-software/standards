@@ -6,6 +6,7 @@ import { evaluateFunctionParams } from "./lib/code-scanners.mjs";
 import { evaluateJobTimeouts } from "./lib/job-timeouts.mjs";
 import { evaluateActionShaPins } from "./lib/sha-pins.mjs";
 import { scanConfigSuppressions } from "./lib/suppression-configs.mjs";
+import { scanInlineSuppressions } from "./lib/suppression-scanner.mjs";
 import {
   evaluateEnvScripts,
   evaluateIfFormatPacking,
@@ -34,6 +35,10 @@ const inConfig = (file) => ({
   scanner: scanConfigSuppressions,
   scan: (content) => scanConfigSuppressions(file, content),
 });
+const inLineOf = (file) => ({
+  scanner: scanInlineSuppressions,
+  scan: (content) => scanInlineSuppressions(file, content),
+});
 const inTypeScript = inFile("a.ts", evaluateFunctionParams);
 const inGoTest = inFile("a_test.go", evaluateCantFailTests);
 const inSteps = { scanner: readSteps };
@@ -61,6 +66,15 @@ const REPEATED_TEXTS = [
 
 for (const [name, reader, contentOfSize, size = LONG_LINE] of [
   ...REPEATED_TEXTS,
+  ...[
+    ["a.ts", "/* biome-ignore lint/a/b: x */ "],
+    ["a.java", '@SuppressWarnings("a") /* x */ '],
+  ].map(([file, text]) => [
+    `${JSON.stringify(text)} many times on one line of ${file}`,
+    inLineOf(file),
+    (repeats) => text.repeat(repeats),
+    4_000,
+  ]),
   ["tabs after function", inTypeScript, (n) => `function${"\t".repeat(n)}!`, 20_000],
   [
     "tabs after if in an env script",

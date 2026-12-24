@@ -14,6 +14,34 @@ components:
   comment-hygiene:
     files:
       components/comment-hygiene/comment-hygiene-patterns.sh: tools/shared/comment-hygiene/comment-hygiene-patterns.sh
+  comment-lint-engine:
+    files:
+      components/lefthook/comment-lint/code-extensions.txt: plugins/code-tidying/scripts/code-extensions.txt
+      components/lefthook/comment-lint/code-shebang.ere: plugins/code-tidying/scripts/code-shebang.ere
+      components/lefthook/comment-lint/comment-census.py: plugins/code-tidying/scripts/comment-census.py
+      components/lefthook/comment-lint/comment-lint-ci.sh: plugins/code-tidying/git-hooks/comment-lint-ci.sh
+      components/lefthook/comment-lint/comment-lint.py: plugins/code-tidying/git-hooks/comment-lint.py
+      components/lefthook/comment-lint/comment-lint.sh: plugins/code-tidying/git-hooks/comment-lint.sh
+      components/lefthook/comment-lint/comment-settings.sh: plugins/code-tidying/scripts/comment-settings.sh
+      components/lefthook/comment-lint/comment_census_report.py: plugins/code-tidying/scripts/comment_census_report.py
+      components/lefthook/comment-lint/comment_diff.py: plugins/code-tidying/scripts/comment_diff.py
+      components/lefthook/comment-lint/comment_lexers.py: plugins/code-tidying/scripts/comment_lexers.py
+      components/lefthook/comment-lint/comment_regions.py: plugins/code-tidying/scripts/comment_regions.py
+      components/lefthook/comment-lint/doc_blocks.py: plugins/code-tidying/scripts/doc_blocks.py
+      components/lefthook/comment-lint/doc_comments.py: plugins/code-tidying/scripts/doc_comments.py
+      components/lefthook/comment-lint/doc_javascript.py: plugins/code-tidying/scripts/doc_javascript.py
+      components/lefthook/comment-lint/doc_powershell.py: plugins/code-tidying/scripts/doc_powershell.py
+      components/lefthook/comment-lint/doc_reference.py: plugins/code-tidying/scripts/doc_reference.py
+      components/lefthook/comment-lint/generated-marker.ere: plugins/code-tidying/scripts/generated-marker.ere
+      components/lefthook/comment-lint/line_marks.py: plugins/code-tidying/scripts/line_marks.py
+      components/lefthook/comment-lint/requirements.txt: plugins/code-tidying/git-hooks/requirements.txt
+      components/lefthook/comment-lint/shell_comments.py: plugins/code-tidying/scripts/shell_comments.py
+      components/lefthook/comment-lint/todo_comments.py: plugins/code-tidying/scripts/todo_comments.py
+      components/lefthook/comment-lint/workflow_permissions.py: plugins/code-tidying/scripts/workflow_permissions.py
+      components/lefthook/lib/automation-conventions-query.jq: plugins/code-tidying/lib/automation-conventions-query.jq
+      components/lefthook/lib/automation-conventions-query.mjs: plugins/code-tidying/lib/automation-conventions-query.mjs
+      components/lefthook/lib/automation-conventions.sh: plugins/code-tidying/lib/automation-conventions.sh
+      components/lefthook/lib/standards-checkout.sh: plugins/code-tidying/lib/standards-checkout.sh
   configuration-switches:
     files:
       components/configuration-switches/switches.json: .github/standards/configuration-switches/switches.json
@@ -32,6 +60,19 @@ components:
   go-analysis:
     files:
       .golangci.yml: .golangci.yml
+  hook-library:
+    files:
+      components/lefthook/guardrails/commit-msg-convention.sh: plugins/guardrails/git-hooks/commit-msg-convention.sh
+      components/lefthook/guardrails/commit-ranges.awk: plugins/guardrails/git-hooks/commit-ranges.awk
+      components/lefthook/guardrails/content-scan.sh: plugins/guardrails/git-hooks/content-scan.sh
+      components/lefthook/guardrails/gitleaks-content.toml: plugins/guardrails/git-hooks/gitleaks-content.toml
+      components/lefthook/guardrails/gitleaks-scan.sh: plugins/guardrails/git-hooks/gitleaks-scan.sh
+      components/lefthook/guardrails/hardcoded-path-patterns.sh: plugins/guardrails/lib/path-detection/hardcoded-path-patterns.sh
+      components/lefthook/guardrails/non-reindent-ranges.awk: plugins/guardrails/git-hooks/non-reindent-ranges.awk
+      components/lefthook/guardrails/pre-commit-content.sh: plugins/guardrails/git-hooks/pre-commit-content.sh
+      components/lefthook/guardrails/pre-push-content.sh: plugins/guardrails/git-hooks/pre-push-content.sh
+      components/lefthook/guardrails/push-destination.sh: plugins/guardrails/git-hooks/push-destination.sh
+      components/lefthook/guardrails/secret-patterns.sh: plugins/guardrails/lib/secret-detection/secret-patterns.sh
   issue-body-contract-bugs:
     files:
       components/issue-body-contract/contract.json: plugins/bugs/reference/issue-body-contract.json
@@ -109,6 +150,31 @@ components:
   tsconfig:
     files:
       components/tsconfig/tsconfig.json: .github/standards/tsconfig/tsconfig.json
+  worktree-reap:
+    files:
+      components/worktree-reap/landed-work.sh: plugins/source-control/scripts/landed-work.sh
+      components/worktree-reap/lib/landed-work-parallel.sh: plugins/source-control/scripts/lib/landed-work-parallel.sh
+      components/worktree-reap/lib/worktree-age.sh: plugins/source-control/scripts/lib/worktree-age.sh
+      components/worktree-reap/lib/worktree-claim-stale.sh: plugins/source-control/scripts/lib/worktree-claim-stale.sh
+      components/worktree-reap/lib/worktree-facts.sh: plugins/source-control/scripts/lib/worktree-facts.sh
+      components/worktree-reap/lib/worktree-holders.sh: plugins/source-control/scripts/lib/worktree-holders.sh
+      components/worktree-reap/lib/worktree-in-use.sh: plugins/source-control/scripts/lib/worktree-in-use.sh
+      components/worktree-reap/lib/worktree-live-targets.pl: plugins/source-control/scripts/lib/worktree-live-targets.pl
+      components/worktree-reap/lib/worktree-path-lib.sh: plugins/source-control/scripts/lib/worktree-path-lib.sh
+      components/worktree-reap/lib/worktree-reap-cache.sh: plugins/source-control/scripts/lib/worktree-reap-cache.sh
+      components/worktree-reap/lib/worktree-reap-decide.sh: plugins/source-control/scripts/lib/worktree-reap-decide.sh
+      components/worktree-reap/lib/worktree-reap-extension.sh: plugins/source-control/scripts/lib/worktree-reap-extension.sh
+      components/worktree-reap/lib/worktree-reap-log.sh: plugins/source-control/scripts/lib/worktree-reap-log.sh
+      components/worktree-reap/lib/worktree-reap-remove.sh: plugins/source-control/scripts/lib/worktree-reap-remove.sh
+      components/worktree-reap/lib/worktree-reap-report.sh: plugins/source-control/scripts/lib/worktree-reap-report.sh
+      components/worktree-reap/lib/worktree-recovery.sh: plugins/source-control/scripts/lib/worktree-recovery.sh
+      components/worktree-reap/lib/worktree-verdicts.sh: plugins/source-control/scripts/lib/worktree-verdicts.sh
+      components/worktree-reap/lib/worktree_in_use.py: plugins/source-control/scripts/lib/worktree_in_use.py
+      components/worktree-reap/lib/worktree_in_use_proc.py: plugins/source-control/scripts/lib/worktree_in_use_proc.py
+      components/worktree-reap/worktree-claim.sh: plugins/source-control/scripts/worktree-claim.sh
+      components/worktree-reap/worktree-held-files.sh: plugins/source-control/scripts/worktree-held-files.sh
+      components/worktree-reap/worktree-include.sh: plugins/source-control/scripts/worktree-include.sh
+      components/worktree-reap/worktree-reap.sh: plugins/source-control/scripts/worktree-reap-engine.sh
 
 targets:
   melodic-software/.github:
@@ -238,7 +304,9 @@ targets:
     managed:
       - biome
       - codeql-scan
+      - comment-lint-engine
       - editorconfig
+      - hook-library
       - issue-body-contract-bugs
       - issue-body-contract-work-items
       - lychee-online-claude-code-plugins
@@ -253,6 +321,7 @@ targets:
       - telemetry-schedule-caller
       - trusted-actors
       - tsconfig
+      - worktree-reap
     dest-overrides:
       path-detection:
         components/path-detection/machine-path-patterns.sh: plugins/guardrails/lib/path-detection/machine-path-patterns.sh
