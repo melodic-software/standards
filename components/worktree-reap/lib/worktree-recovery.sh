@@ -264,7 +264,7 @@ recovery_write() {
   file="$(recovery_name "$1" "$stamp" "$3")" || return 1
   ref="refs/reaped/$stamp/$3"
   if ! result="$(recovery_publish "$1" "$2" "$3" "$4" "$dir" "$ref" "$7" "$8" "$file" "${@:9}")"; then
-    # shellcheck disable=SC2034 # outside-limit: only worktree-reap.sh, which sources this file, reads it
+    # shellcheck disable=SC2034 # outside-limit: only the scripts that source this file read RECOVERY_REASON
     RECOVERY_REASON="${result:-recovery-failed}"
     return 1
   fi

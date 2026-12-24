@@ -19,7 +19,7 @@ import {
   strictestResult,
 } from "./lib/evaluator.mjs";
 import { findExceptionProblems } from "./lib/org-literal-rules.mjs";
-import { evaluateSuppressionGrowth, SUPPRESSION_GROWTH_RULE } from "./lib/suppression-growth.mjs";
+import { keepSuppressionsNewTo, SUPPRESSION_GROWTH_RULE } from "./lib/suppression-growth.mjs";
 import { SKIPPED_PATH_RE } from "./lib/test-files.mjs";
 
 export {
@@ -551,7 +551,7 @@ function findDefaultBranchMergeBase(rootDir) {
   return status === 0 ? stdout.toString("utf8").trim() : "";
 }
 
-function keepSuppressionsNewToDefaultBranch(rootDir, evaluation) {
+function keepSuppressionsNewToDefaultBranch(rootDir, scannedFiles, evaluation) {
   const { [SUPPRESSION_GROWTH_RULE]: suppressions, others = [] } = Object.groupBy(
     evaluation.blockingFindings,
     ({ rule }) => (rule === SUPPRESSION_GROWTH_RULE ? rule : "others"),
@@ -560,9 +560,14 @@ function keepSuppressionsNewToDefaultBranch(rootDir, evaluation) {
   const mergeBase = findDefaultBranchMergeBase(rootDir);
   if (!mergeBase) return evaluation;
   const changes = collectChanges(rootDir, mergeBase, [], openIndex(rootDir, mergeBase));
-  const addedRules = new Set(suppressions.map(({ suppressedRule }) => suppressedRule));
-  const newSuppressions = evaluateSuppressionGrowth(changes, "error").filter(({ suppressedRule }) =>
-    addedRules.has(suppressedRule),
+  const changedPaths = new Set(changes.files.map((file) => file.path));
+  const restoredFiles = scannedFiles.filter((file) => !changedPaths.has(file.path));
+  const newSuppressions = keepSuppressionsNewTo(
+    {
+      files: [...changes.files, ...restoredFiles],
+      baseFiles: [...changes.baseFiles, ...restoredFiles],
+    },
+    suppressions,
   );
   const blockingFindings = [...others, ...newSuppressions];
   return { ...evaluation, ok: blockingFindings.length === 0, blockingFindings };
@@ -653,7 +658,7 @@ export function runPolicyRatchets(options = {}) {
   );
   const evaluation =
     options.staged && !options.baseRef
-      ? keepSuppressionsNewToDefaultBranch(rootDir, strictest)
+      ? keepSuppressionsNewToDefaultBranch(rootDir, files, strictest)
       : strictest;
   return {
     ...evaluation,

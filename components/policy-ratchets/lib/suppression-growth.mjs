@@ -62,7 +62,8 @@ function pickGrowth(headItems, baseItems, credit = 0) {
   const headByFile = Map.groupBy(headItems, ({ file }) => file);
   const baseByFile = Map.groupBy(baseItems, ({ file }) => file);
   const hasGrown = ({ file }) => headByFile.get(file).length > (baseByFile.get(file)?.length ?? 0);
-  const likelihood = (item) => (newItems.has(item) ? 2 : 0) + (hasGrown(item) ? 1 : 0);
+  const likelihood = (item) =>
+    (item.addedFinding ? 4 : 0) + (newItems.has(item) ? 2 : 0) + (hasGrown(item) ? 1 : 0);
   return headItems
     .toSorted((a, b) => likelihood(b) - likelihood(a))
     .slice(0, headItems.length - allowed)
@@ -117,6 +118,18 @@ function pickBorrowedReasons(headItems, baseItems) {
   });
 }
 
+function pickGrowthUnderReason(headItems, baseItems) {
+  const byReasonAndTarget = (items) =>
+    Map.groupBy(
+      items.filter(({ reason }) => reason),
+      ({ tool, rule, scope, reason }) => [tool, rule, scope, reason.text].join("\0"),
+    );
+  const baseGroups = byReasonAndTarget(baseItems);
+  return [...byReasonAndTarget(headItems)].flatMap(([key, items]) =>
+    pickGrowth(items, baseGroups.get(key) ?? []),
+  );
+}
+
 function describeTarget({ rule, scope, mustNameRule }) {
   const everyRule = mustNameRule ? " of every rule" : "";
   return `${rule ? ` of ${rule}` : everyRule}${scope ? ` for ${scope}` : ""}`;
@@ -155,6 +168,14 @@ function describeRemedy(item) {
   return `Fix: correct the code until the check passes without this suppression, then delete the suppression. Only when a category applies, ${nameRule}${describeException(item)}. The categories are ${CATEGORY_LIST}. Not a fix: a wider ignore or exclude,${configMove} a lower severity, text left in angle brackets, or a reason that is not true.`;
 }
 
+function describeFinding(item) {
+  return `${describeProblem(item)} ${describeRemedy(item)}`;
+}
+
+function identify(item) {
+  return { target: `${item.tool}${describeTarget(item)}`, isBorrowed: Boolean(item.isBorrowed) };
+}
+
 export function evaluateSuppressionGrowth(
   changes,
   mode = DEFAULT_RATCHETS.noSuppressionGrowth,
@@ -172,8 +193,28 @@ export function evaluateSuppressionGrowth(
     severity,
     file: item.file,
     line: item.line,
-    suppressedRule: `${item.tool} ${item.rule}`,
+    suppression: identify(item),
     actual: 1,
-    message: `${describeProblem(item)} ${describeRemedy(item)}`,
+    message: describeFinding(item),
   }));
+}
+
+export function keepSuppressionsNewTo({ files, baseFiles }, findings) {
+  const locate = ({ file, line, suppression }) =>
+    [file, line, suppression.target, suppression.isBorrowed].join("\0");
+  const findingByPlace = new Map(findings.map((finding) => [locate(finding), finding]));
+  const baseItems = readSuppressions(baseFiles, []);
+  const headItems = readSuppressions(files, []);
+  const attachFindings = (isBorrowed) =>
+    headItems.map((item) => {
+      const suppression = identify({ ...item, isBorrowed });
+      const addedFinding = findingByPlace.get(locate({ ...item, suppression }));
+      return { ...item, isBorrowed, addedFinding };
+    });
+  return [
+    ...pickUnexplainedGrowth(attachFindings(false), baseItems),
+    ...pickGrowthUnderReason(attachFindings(true), baseItems),
+  ]
+    .filter(({ addedFinding }) => addedFinding)
+    .map((item) => ({ ...item.addedFinding, message: describeFinding(item) }));
 }

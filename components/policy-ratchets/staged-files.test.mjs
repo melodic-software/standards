@@ -114,6 +114,41 @@ test("--staged blocks a suppression that the merge base does not hold", (t) => {
   assert.match(blockingFindings[0].message, /hold 2, up from 1 at the merge base/u);
 });
 
+test("--staged names the staged file where another file of the branch grew too", (t) => {
+  const { rootDir } = useRepository(t);
+  startBranch(rootDir, { base: { "tool.py": UNUSED_OS }, feature: { "tool.py": "VALUE = 1\n" } });
+  commitFiles(rootDir, { "earlier.py": UNUSED_SYS });
+  stage(rootDir, { "later.py": UNUSED_SYS });
+  assert.deepEqual(blockingPairs(rootDir), [["no-suppression-growth", "later.py"]]);
+
+  git(rootDir, "reset", "-q", "--hard");
+  stage(rootDir, { "tool.py": UNUSED_OS });
+  assert.deepEqual(blockingPairs(rootDir), [["no-suppression-growth", "tool.py"]]);
+});
+
+const RUFF_REASON =
+  "# outside-limit: the generator writes long lines: https://example.com/issues/1\n";
+const ignoring = (...rules) => `[lint]\n${RUFF_REASON}ignore = ${JSON.stringify(rules)}\n`;
+
+test("--staged blocks an entry under a reason that an earlier commit of the branch wrote", (t) => {
+  const { rootDir } = useRepository(t);
+  startBranch(rootDir, { base: {}, feature: { "ruff.toml": ignoring("E501") } });
+  stage(rootDir, { "ruff.toml": ignoring("E501", "F401") });
+  const { blockingFindings } = runPolicyRatchets({ rootDir, staged: true });
+  assert.equal(blockingFindings.length, 1);
+  assert.match(blockingFindings[0].message, /suppression of F401 under a reason/u);
+});
+
+test("--staged lets an entry of the merge base return under its reason", (t) => {
+  const { rootDir } = useRepository(t);
+  startBranch(rootDir, {
+    base: { "ruff.toml": ignoring("E501", "F401") },
+    feature: { "ruff.toml": ignoring("E501") },
+  });
+  stage(rootDir, { "ruff.toml": `line-length = 90\n${ignoring("E501", "F401")}` });
+  assert.deepEqual(blockingPairs(rootDir), []);
+});
+
 test("--staged judges a merge of the default branch against that branch", (t) => {
   const { rootDir } = useRepository(t);
   startBranch(rootDir, {

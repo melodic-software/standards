@@ -1,4 +1,4 @@
-# shellcheck shell=bash disable=SC2154 # outside-limit: content-scan.sh, which sources this file, sets or sources every variable that this file reads but does not set
+# shellcheck shell=bash disable=SC2154 # outside-limit: content-scan.sh, which sources this file, and the entry that sources content-scan.sh set the variables that this file reads
 
 non_reindent_ranges_awk="$here/non-reindent-ranges.awk"
 [[ -f "$non_reindent_ranges_awk" ]] || non_reindent_ranges_awk="$here/../git-hooks/non-reindent-ranges.awk"
