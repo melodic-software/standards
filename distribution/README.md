@@ -105,7 +105,7 @@ Where `DEPENDABOT_REVIEW_ENABLED` is `true` for this repository, the same hourly
 
 ## pr-review caller components
 
-`pr-review-caller` and `pr-review-version-bump-caller` (the same plus downstream `pr-automerge-version-bump` for `melodic-ai`, mapped via `dest-overrides`) materialize `.github/workflows/on-pull-request-review.yml` calling `verify-trigger.yml@main`, `resolve-pr-review-trigger@main`, `review-pull-request.yml@main`, and optionally `pr-automerge-version-bump.yml@main`. Details live in [`components/pr-review/README.md`](../components/pr-review/README.md).
+`pr-review-caller` and `pr-review-version-bump-caller` (the same plus downstream `pr-automerge-version-bump` for `melodic-ai`, mapped via `dest-overrides`) materialize `.github/workflows/on-pull-request-review.yml` calling `verify-trigger.yml@main`, `pr-review-resolve-trigger.yml@main`, `review-pull-request.yml@main`, and optionally `pr-automerge-version-bump.yml@main`. Details live in [`components/pr-review/README.md`](../components/pr-review/README.md).
 
 ## pr-unblock caller component
 
