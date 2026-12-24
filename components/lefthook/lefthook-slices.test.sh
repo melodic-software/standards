@@ -81,11 +81,11 @@ assert_contains 'the slices security, comment-lint and guardrails hold jobs' "$s
 assert_eq 'security.yaml, comment-lint.yaml and guardrails.yaml define each job as default.yaml does. Fix: give the jobs named here one body in both files. Not a fix: dropping a job from one file' \
   '' "$(differing_names "$single_slice_jobs" "$(comm -12 <(printf '%s\n' "$single_slice_jobs") <(slice_jobs default))")"
 group_settings="$(printf '%s\t%s\n' \
-  standards-format '{"name":"standards-format","tags":["format"],"group":{"parallel":true}}' \
+  standards-format '{"name":"standards-format","group":{"parallel":true}}' \
   standards-lint '{"name":"standards-lint","tags":["lint"],"group":{"parallel":true}}' \
   standards-pipeline '{"name":"standards-pipeline","group":{"piped":true}}')"
 for slice in pipeline default; do
-  assert_eq "$slice.yaml keeps the group settings: standards-pipeline is only piped, and standards-format and standards-lint each have one tag and run in parallel. Fix: in pipeline.yaml, remove the extra key from the group named here, or restore the missing one. Not a fix: an exclude or a glob on a group, which switches off every check in it" \
+  assert_eq "$slice.yaml keeps the group settings: standards-pipeline is only piped, standards-format and standards-lint run in parallel, and only standards-lint has a tag. Fix: in pipeline.yaml, remove the extra key from the group named here, or restore the missing one. Not a fix: an exclude or a glob on a group, which switches off every check in it" \
     '' "$(differing_names "$group_settings" "$(slice_groups "$slice")")"
 done
 
@@ -93,6 +93,10 @@ pre_commit_job_names() {
   (cd "$1" && lefthook dump --format json) | jq -r '."pre-commit".jobs[] | recurse(.group.jobs[]?) | select(.group | not) | .name'
 }
 
+jobs_without_format_tag="$(cd "$work/validate-pipeline" && lefthook dump --format json |
+  jq -r '.. | objects | select(.name? == "standards-format") | .group.jobs[] | select(.tags | index("format") | not) | .name')"
+assert_eq 'exclude_tags: [format] skips every formatter and leaves yamllint, which formats nothing' \
+  'standards-yamllint' "$jobs_without_format_tag"
 assert_eq 'default.yaml runs no pre-commit job twice. Fix: keep the job named here in one of the slices that default.yaml extends. Not a fix: exclude_tags in a repository' \
   '' "$(pre_commit_job_names "$work/validate-default" | sort | uniq -d)"
 

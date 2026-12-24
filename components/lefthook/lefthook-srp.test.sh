@@ -310,7 +310,8 @@ check_extensionless_job lint-shell shellcheck
 default_repo="$work/default"
 default_tools="$work/default-tools"
 make_repo "$default_repo"
-mkdir -p "$default_repo/repos" "$default_repo/captured" "$default_tools"
+mkdir -p "$default_repo"/{repos,captured,dist} "$default_tools"
+printf 'dist/\n' >"$default_repo/.gitignore"
 cat >"$default_tools/shfmt" <<'SH'
 #!/usr/bin/env bash
 sleep 0.3
@@ -323,7 +324,7 @@ cat >"$default_tools/shellcheck" <<'SH'
 SH
 cat >"$default_tools/markdownlint-cli2" <<SH
 #!/usr/bin/env bash
-printf '%s\n' "\$@" >"$work/markdownlint.log"
+{ printf '%s\n' "\$@" && grep '"gitignore"' "\$3"; } >"$work/markdownlint.log"
 SH
 chmod +x "$default_tools"/*
 
@@ -355,10 +356,11 @@ pre-commit:
                     - "generated/**"
 YAML
   rm -f "$work"/{markdownlint,typos,gitleaks}.log
-  printf 'line\n' | tee -a "$default_repo/notes.md" "$default_repo/captured/page.md" >>"$default_repo/repos/map.md"
+  printf 'line\n' | tee -a "$default_repo/notes.md" "$default_repo/captured/page.md" "$default_repo/dist/built.md" >>"$default_repo/repos/map.md"
   printf '#!/usr/bin/env bash\nif true; then\n\techo %s\nfi\n' "$RANDOM" >"$default_repo/tabs.sh"
   chmod +x "$default_repo/tabs.sh"
   git -C "$default_repo" add .
+  git -C "$default_repo" add -f dist
   (cd "$default_repo" && lefthook install >/dev/null 2>&1)
   log="$(PATH="$default_tools:$shims:$PATH" git -C "$default_repo" commit -m 'test: commit a script' 2>&1)"
   log="exit $?: $log"
@@ -379,6 +381,8 @@ assert_eq 'Lefthook keeps the shared exclude when lefthook.yml sets one for the 
   "$(cd "$pipeline_repo" && lefthook dump --format json | jq -c "$js_exclude")" \
   "$(cd "$default_repo" && lefthook dump --format json | jq -c "$js_exclude")"
 assert_contains 'the markdown job reads a file outside the nested exclude' "$(cat "$work/markdownlint.log")" 'notes.md'
+assert_not_contains 'the markdown job skips a tracked file that .gitignore names, as CI does' "$(cat "$work/markdownlint.log")" 'dist/built.md'
+assert_contains 'the markdown job does not search the whole repository for .gitignore files' "$(cat "$work/markdownlint.log")" '"gitignore": false'
 assert_not_contains 'the nested exclude skips a file' "$(cat "$work/markdownlint.log")" 'repos/map.md'
 assert_not_contains 'a hook-level exclude reaches the nested jobs' "$(cat "$work/markdownlint.log" "$work/typos.log")" 'captured/page.md'
 assert_file_exists 'the secret scan runs beside a hook-level exclude' "$work/gitleaks.log"
