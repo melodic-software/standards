@@ -50,8 +50,10 @@ Strict first-party .NET analysis, delivered to `eng/dotnet-analysis/` and one
 
 `BannedSymbols.txt` bans ambient clocks (`DateTime.Now`, `DateTime.UtcNow` — use
 `TimeProvider`), blocking `Thread.Sleep` (use `Task.Delay`), insecure
-`BinaryFormatter`, legacy `WebClient`, and runtime reflection scanning (`Assembly.GetTypes`,
-`Assembly.GetExportedTypes`, `AutoMapper.IMapper`).
+`BinaryFormatter`, legacy `WebClient`, and `AutoMapper.IMapper`.
+`BannedSymbols.production.txt` adds runtime assembly scanning (`Assembly.GetTypes`,
+`Assembly.GetExportedTypes`) for projects that are no tests: a test may inspect the
+types of the application.
 
 `new HttpClient(...)` is allowed: Microsoft
 [recommends](https://learn.microsoft.com/dotnet/fundamentals/networking/http/httpclient-guidelines#recommended-use)

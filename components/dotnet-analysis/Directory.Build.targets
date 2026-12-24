@@ -25,6 +25,7 @@
     </PackageReference>
     <AdditionalFiles Remove="$(MSBuildThisFileDirectory)BannedSymbols.txt" />
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.txt" />
+    <AdditionalFiles Condition="'$(_ContainsTests)' != 'true'" Include="$(MSBuildThisFileDirectory)BannedSymbols.production.txt" />
   </ItemGroup>
 
   <PropertyGroup Condition="'$(MSBuildProjectExtension)' != '.dcproj' AND '$(EnableStandardsAnalyzers)' != 'false'">

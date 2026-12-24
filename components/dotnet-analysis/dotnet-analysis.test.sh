@@ -168,5 +168,8 @@ assert_eq 'cpm targets set the same IncludeAssets on all three analyzers' '3' \
   "$(printf '%s\n' "$pkgs" | grep -c '"IncludeAssets": "runtime; build; native; contentfiles; analyzers; buildtransitive"' || true)"
 add_files="$(dotnet msbuild "$cpm/cpm.csproj" -nologo -getItem:AdditionalFiles 2>&1)"
 assert_contains 'cpm targets include shared BannedSymbols.txt' "$add_files" 'BannedSymbols.txt'
+assert_contains 'a production project gets the production bans' "$add_files" 'BannedSymbols.production.txt'
+assert_not_contains 'a test project does not get the production bans' \
+  "$(dotnet msbuild "$cpm/cpm.csproj" -nologo -getItem:AdditionalFiles -p:IsTestProject=true 2>&1)" 'BannedSymbols.production.txt'
 
 [[ $FAILED -eq 0 ]] || exit 1
