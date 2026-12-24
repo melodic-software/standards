@@ -358,6 +358,32 @@ class PythonDocs(DocCase):
             ],
         )
 
+    def test_names_added_to_all_after_its_first_assignment_are_public(self):
+        for added in (
+            '__all__ += ["b"]',
+            '__all__.extend(["b"])',
+            '__all__.append("b")',
+            '__all__ = [*__all__, "b"]',
+            'if a:\n    __all__ += ("b",)',
+        ):
+            for first in ('__all__ = ["a"]', '__all__: list[str] = ["a"]'):
+                names = "".join(f'def {n}():\n    """D."""\n' for n in "bc")
+                text = f"{first}\n{names}{added}\n"
+                with self.subTest(text=text):
+                    self.assertEqual(flagged("a.py", text), [5])
+
+    def test_only_the_module_changes_its_own_all(self):
+        doc = 'def b():\n    """B."""\n'
+        for other in (
+            'def _a():\n    __all__ = ["b"]\n',
+            'class _A:\n    __all__ = ["b"]\n',
+            'm.__all__ += ["b"]\n',
+            '__all__.remove("b")\n',
+        ):
+            text = f'__all__ = ["a"]\n{doc}{other}'
+            with self.subTest(text=text):
+                self.assertEqual(flagged("a.py", text), [3])
+
     def test_docs_on_private_names_fail(self):
         self.check(
             "a.py",
