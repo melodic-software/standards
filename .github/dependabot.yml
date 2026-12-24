@@ -55,3 +55,17 @@ updates:
         update-types:
           - "minor"
           - "patch"
+  - package-ecosystem: nuget
+    directories:
+      - /components/dotnet-analysis/fixtures/*
+    labels: ["dependencies"]
+    open-pull-requests-limit: 5
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+      semver-major-days: 7
+    groups:
+      nuget:
+        patterns:
+          - "*"
