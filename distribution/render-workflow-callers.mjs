@@ -185,45 +185,7 @@ ${VERIFY_TRIGGER_JOB}
 `;
 }
 
-function renderPrReview({ versionBumpApp } = {}) {
-  const resolvers = ["resolve-review-trigger", "resolve-dependabot-review"];
-  const resolved = (output) =>
-    resolvers.map((job) => `needs.${job}.outputs.${output}`).join(" || ");
-  const proceeds = resolvers.map((job) => `needs.${job}.outputs.proceed == 'true'`).join(" || ");
-  return `name: On Pull Request Review
-run-name: \${{ github.event_name == 'workflow_run' && format('Dependabot review {0}', github.event.workflow_run.head_sha) || '' }}
-
-on:
-  pull_request:
-    types: [opened, synchronize, ready_for_review, reopened, unlabeled]
-  workflow_run:
-    workflows: [PR Require Checks]
-    types: [requested]
-    branches: ["dependabot/**"]
-  workflow_dispatch:
-    inputs:
-      pr-number:
-        description: Positive integer pull request number to review.
-        required: true
-        type: string
-      head-sha:
-        description: Optional 40-hex commit SHA under review; defaults to current PR head.
-        required: false
-        type: string
-        default: ""
-      stage:
-        description: Review stage selector (all, code-review, security-review, spec-verify).
-        required: false
-        type: choice
-        options: [all, code-review, security-review, spec-verify]
-        default: all
-
-permissions: {}
-
-jobs:
-${VERIFY_TRIGGER_JOB}
-
-  resolve-review-trigger:
+const OWN_RESOLVE_JOBS = `  resolve-review-trigger:
     name: Resolve Review Trigger
     needs: [verify-trigger]
     if: >-
@@ -278,15 +240,74 @@ ${VERIFY_TRIGGER_JOB}
         with:
           event-name: \${{ github.event_name }}
           dependabot-review-enabled: \${{ vars.DEPENDABOT_REVIEW_ENABLED }}
-          token: \${{ github.token }}
+          token: \${{ github.token }}`;
+
+const SHARED_RESOLVE_JOB = `  resolve-review-trigger:
+    name: Resolve Review Trigger
+    needs: [verify-trigger]
+    if: \${{ !cancelled() && vars.AUTOMATION_LANES_ENABLED == 'true' && vars.AUTOMATION_LANES_REPO_ENABLED == 'true' }}
+    permissions:
+      actions: read
+      pull-requests: read
+    cache-mode: none
+    uses: ${ciUses(".github/workflows/pr-review-resolve-trigger.yml")}
+    with:
+      verify-proceed: \${{ needs.verify-trigger.outputs.proceed }}
+      pr-number: \${{ inputs['pr-number'] }}
+      head-sha: \${{ inputs['head-sha'] }}`;
+
+function renderPrReview({ versionBumpApp, callsSharedTrigger = true } = {}) {
+  const resolvers = [
+    "resolve-review-trigger",
+    ...(callsSharedTrigger ? [] : ["resolve-dependabot-review"]),
+  ];
+  const resolved = (output) =>
+    resolvers.map((job) => `needs.${job}.outputs.${output}`).join(" || ");
+  const proceeds = resolvers.map((job) => `needs.${job}.outputs.proceed == 'true'`).join(" || ");
+  const reviewRuns = callsSharedTrigger ? proceeds : `(${proceeds})`;
+  const eventNumber = callsSharedTrigger ? " || github.event.pull_request.number" : "";
+  return `name: On Pull Request Review
+run-name: \${{ github.event_name == 'workflow_run' && format('Dependabot review {0}', github.event.workflow_run.head_sha) || '' }}
+
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review, reopened, unlabeled]
+  workflow_run:
+    workflows: [PR Require Checks]
+    types: [requested]
+    branches: ["dependabot/**"]
+  workflow_dispatch:
+    inputs:
+      pr-number:
+        description: Positive integer pull request number to review.
+        required: true
+        type: string
+      head-sha:
+        description: Optional 40-hex commit SHA under review; defaults to current PR head.
+        required: false
+        type: string
+        default: ""
+      stage:
+        description: Review stage selector (all, code-review, security-review, spec-verify).
+        required: false
+        type: choice
+        options: [all, code-review, security-review, spec-verify]
+        default: all
+
+permissions: {}
+
+jobs:
+${VERIFY_TRIGGER_JOB}
+
+${callsSharedTrigger ? SHARED_RESOLVE_JOB : OWN_RESOLVE_JOBS}
 
   review-pull-request:
     name: Review Pull Request
     needs: [verify-trigger, ${resolvers.join(", ")}]
     concurrency:
-      group: \${{ github.workflow }}-\${{ ${resolved("pr-number")} || github.run_id }}
+      group: \${{ github.workflow }}-\${{ ${resolved("pr-number")}${eventNumber} || github.run_id }}
       cancel-in-progress: true
-    if: \${{ !cancelled() && (${proceeds}) }}
+    if: \${{ !cancelled() && ${reviewRuns} }}
     cache-mode: none
     permissions:
       contents: read
@@ -434,6 +455,7 @@ export function renderAllCallers() {
     }),
     ".github/workflows/on-pull-request-review.yml": renderPrReview({
       versionBumpApp: "melodic-standards-sync",
+      callsSharedTrigger: false,
     }),
     "components/pr-unblock/on-pull-request-unblock.yml": prUnblock,
     ".github/workflows/on-pull-request-unblock.yml": prUnblock,

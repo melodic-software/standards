@@ -151,6 +151,11 @@
         "pull-requests": "write"
       }
     },
+    "melodic-software/ci-workflows/.github/workflows/pr-review-resolve-trigger.yml": {
+      "allowedInputs": ["head-sha", "pr-number", "verify-proceed"],
+      "allowedSecrets": {},
+      "minimumCallerPermissions": { "actions": "read", "pull-requests": "read" }
+    },
     "melodic-software/ci-workflows/.github/workflows/pr-run-checks-dotnet-mutation.yml": {
       "allowedInputs": [
         "working-directory",
