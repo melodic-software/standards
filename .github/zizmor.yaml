@@ -24,4 +24,6 @@ rules:
         "Azure/*": ref-pin
         "anthropics/*": ref-pin
         "openai/*": ref-pin
+        "google/*": ref-pin
+        "google-github-actions/*": ref-pin
         "*": hash-pin

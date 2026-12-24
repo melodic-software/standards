@@ -212,4 +212,6 @@ while read -r job; do
   fi
 done <<<"$jobs_with_text"
 
+bash "$root/components/lefthook/staged-native-hooks.test.sh" || FAILED=$((FAILED + 1))
+
 [[ $FAILED -eq 0 ]] || exit 1
