@@ -34,7 +34,7 @@ Native adoption remains authoritative for package/`extends` refs, `github-iac` g
 
 The nightly run fails and syncs nothing while the newest run of any workflow on an open public sync pull request has failed or was cancelled. Its error names the pull request. A target is private when the [private repository inventory](../components/lychee/README.md#defaults-extensions-and-overrides) in `lychee.toml` lists it.
 
-The nightly run compares the files of each public target, or of its open sync pull request, with the files the sync would write. That repeat can be a day away, so every sync that writes waits in one queue, and [`queue: max`](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#concurrency) keeps a newer one from cancelling it. A manual start waits its turn too. If a public sync fails, rerun it, start the workflow by hand or wait for the nightly run.
+The nightly run compares the files of each public target, or of its open sync pull request, with the files the sync would write. That repeat can be a day away, so every sync that writes waits in one queue, and [`queue: max`](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#concurrency) keeps a newer one from cancelling it. A manual start waits its turn too. If a public sync fails, rerun it or start the workflow by hand. The nightly run repeats it only while a synced file still differs.
 
 A sync also moves the target's `actions.lock` to the current `ci-workflows` and official action commits. A public repository gets those only with its next sync; an old lock alone does not start one.
 

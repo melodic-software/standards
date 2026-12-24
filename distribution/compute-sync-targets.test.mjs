@@ -76,6 +76,7 @@ targets:
   execFileSync("git", ["init", "-q"], { cwd: temp });
   execFileSync("git", ["add", "base.txt", "distribution"], { cwd: temp });
   for (const [endpoint, response] of Object.entries(responses)) {
+    if (response === undefined) continue;
     writeFileSync(path.join(temp, endpoint.replaceAll("/", "_")), JSON.stringify(response));
   }
   writeFileSync(
@@ -417,6 +418,7 @@ test("the nightly run syncs a public target again after a deferred sync", (t) =>
     "a missing file": { truncated: false, tree: [] },
     "a wrong file mode": treeWithBase("v2\n", { mode: "100755" }),
     "a list that GitHub cut short": { ...CURRENT_TREE, truncated: true },
+    "a list that cannot be read": undefined,
   };
   for (const [what, tree] of Object.entries(mergedOutdated)) {
     const nightly = runNightly(t, { [ALPHA_PULLS]: [], [alphaTree("HEAD")]: tree });
@@ -452,7 +454,7 @@ test("the nightly run fails, names the pull request and syncs nothing when a pub
   assert.equal(held.output, "");
   assert.match(
     held.stdout,
-    /^::error::.*https:\/\/github\.com\/melodic-software\/alpha\/pull\/7/mu,
+    /^::error::.*https:\/\/github\.com\/melodic-software\/alpha\/pull\/7\. Fix .* Not a fix: /mu,
   );
 });
 
@@ -500,6 +502,15 @@ test("the sync workflow runs once a night and hands every event but a manual sta
       "github.event_name == 'workflow_dispatch'",
     ],
   );
+});
+
+test("a rerun of the nightly run compares with main, which the sync writes", () => {
+  const { jobs } = readRepoYaml(".github/workflows/maintenance-sync-standards.yml");
+  const checkout = jobs["select-targets"].steps.find(({ uses }) =>
+    uses?.startsWith("actions/checkout@"),
+  );
+
+  assert.match(checkout.with.ref, /github\.event_name == 'schedule' && 'main' \|\| github\.sha/u);
 });
 
 test("every sync that writes waits in one queue, whatever its targets", () => {

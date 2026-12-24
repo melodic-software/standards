@@ -215,8 +215,16 @@ function runSyncManifest(cwd, args) {
   return output.split("\n").filter(Boolean);
 }
 
+function readTargetTree(target, ref) {
+  try {
+    return readGitHub(`repos/${target}/git/trees/${ref}?recursive=1`);
+  } catch {
+    return { tree: [], truncated: true };
+  }
+}
+
 function hasSyncedContent(cwd, target, ref, sourceObjects) {
-  const { tree, truncated } = readGitHub(`repos/${target}/git/trees/${ref}?recursive=1`);
+  const { tree, truncated } = readTargetTree(target, ref);
   const files = new Map(tree.map(({ path: file, mode, sha }) => [file, `${mode} ${sha}`]));
   const planned = runSyncManifest(cwd, ["plan", "--targets", target])
     .map((line) => PLANNED_FILE.exec(line))
@@ -306,7 +314,7 @@ function readNightlyInputs(cwd) {
   const failing = pullRequests.filter(isFailing);
   for (const { url } of failing) {
     process.stdout.write(
-      `::error::No repository was synced, because this public sync pull request fails: ${url}. Fix the cause in standards, let that pull request pass, then rerun this job. For an urgent fix, start this workflow by hand and name the targets.\n`,
+      `::error::No repository was synced, because the newest run of a workflow on this public sync pull request failed or was cancelled: ${url}. Fix the cause in standards, or rerun that workflow if it was cancelled. When the pull request passes, rerun this job. For an urgent sync, start this workflow by hand with dry-run off and name the targets. Not a fix: closing that pull request, or editing the synced files in it.\n`,
     );
   }
   return failing.length > 0
