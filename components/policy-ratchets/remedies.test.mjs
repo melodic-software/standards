@@ -154,7 +154,13 @@ const REMEDIES = [
   },
   {
     rule: "context-budget",
-    violation: { path: "AGENTS.md", content: "rule\n".repeat(2_000) },
+    violation: { path: "AGENTS.md", content: `${"rule ".repeat(2_000)}\n` },
+    fixed: { path: "AGENTS.md", content: "See [the rules](docs/rules.md).\n" },
+  },
+  {
+    rule: "context-budget",
+    name: "context-budget line",
+    violation: { path: "AGENTS.md", content: "rule\n".repeat(201) },
     fixed: { path: "AGENTS.md", content: "See [the rules](docs/rules.md).\n" },
   },
   {

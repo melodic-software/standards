@@ -30,6 +30,43 @@ test("a contextBudgetsKb override keeps the default budgets it does not name", (
   );
 });
 
+const linesOf = (count) => "x\n".repeat(count);
+
+for (const path of ["AGENTS.md", "CLAUDE.md", "src/AGENTS.md"]) {
+  test(`${path} is held to the shared line limit without any setting`, () => {
+    assert.deepEqual(blockingRules({ files: [{ path, content: linesOf(200) }] }), []);
+    assert.deepEqual(blockingRules({ files: [{ path, content: linesOf(201) }] }), [
+      "context-budget",
+    ]);
+  });
+}
+
+test("a repository can raise or lower the shared line limit", () => {
+  const withLimit = (maxLines, count) =>
+    blockingRules({
+      files: [{ path: "AGENTS.md", content: linesOf(count) }],
+      ratchets: { contextBudgets: { "AGENTS.md": { maxLines } } },
+    });
+  assert.deepEqual(withLimit(250, 250), []);
+  assert.deepEqual(withLimit(100, 101), ["context-budget"]);
+});
+
+test("the line limit leaves the byte limit and its override in force", () => {
+  const files = [{ path: "AGENTS.md", content: "x".repeat(3_000) }];
+  assert.deepEqual(blockingRules({ files }), []);
+  assert.deepEqual(blockingRules({ files, ratchets: { contextBudgetsKb: { "AGENTS.md": 2 } } }), [
+    "context-budget",
+  ]);
+});
+
+test("an override of one exact limit keeps the other default", () => {
+  const files = [{ path: "AGENTS.md", content: linesOf(201) }];
+  assert.deepEqual(
+    blockingRules({ files, ratchets: { contextBudgets: { "AGENTS.md": { maxBytes: 9_000 } } } }),
+    ["context-budget"],
+  );
+});
+
 test("true and false turn a rule on and off", () => {
   const files = [{ path: WORKFLOW, content: NO_TIMEOUT }];
   assert.deepEqual(blockingRules({ files, ratchets: { requireJobTimeout: false } }), []);

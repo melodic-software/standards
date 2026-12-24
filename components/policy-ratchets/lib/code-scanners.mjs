@@ -101,12 +101,16 @@ function globToRegExp(glob) {
   return new RegExp(`^${pattern}$`, "u");
 }
 
-function resolveBudgetTarget(normalizedPath, budgetsKb) {
-  if (
+function isInstructionFile(normalizedPath) {
+  return (
     normalizedPath === "AGENTS.md" ||
     normalizedPath === "CLAUDE.md" ||
     normalizedPath.endsWith("/AGENTS.md")
-  ) {
+  );
+}
+
+function resolveBudgetTarget(normalizedPath, budgetsKb) {
+  if (isInstructionFile(normalizedPath)) {
     const exact = budgetsKb[normalizedPath];
     return {
       limitKb: exact ?? budgetsKb["AGENTS.md"],
@@ -133,7 +137,7 @@ function resolveExactBudget(normalizedPath, contextBudgets) {
   if (contextBudgets[normalizedPath]) {
     return { category: normalizedPath, rule: contextBudgets[normalizedPath] };
   }
-  if (normalizedPath.endsWith("/AGENTS.md") && contextBudgets["AGENTS.md"]) {
+  if (isInstructionFile(normalizedPath) && contextBudgets["AGENTS.md"]) {
     return { category: "AGENTS.md", rule: contextBudgets["AGENTS.md"] };
   }
   return null;
@@ -185,7 +189,7 @@ export function evaluateContextBudgets(
     const exact = resolveExactBudget(normalized, contextBudgets);
     if (exact) {
       findings.push(...evaluateExactBudget(normalized, file.content, actualBytes, exact));
-      continue;
+      if (typeof exact.rule.maxBytes === "number") continue;
     }
     const target = resolveBudgetTarget(normalized, budgetsKb);
     if (typeof target.limitKb !== "number" || target.limitKb < 1) continue;
