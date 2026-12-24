@@ -10,7 +10,7 @@ work="$(mktemp -d)" || exit 2
 trap 'rm -rf "$work"' EXIT
 export GIT_CONFIG_GLOBAL="$work/gitconfig" GIT_CONFIG_NOSYSTEM=1
 
-for slice in security format format-grouped lint lint-grouped pipeline comment-lint guardrails guardrails-hooks default lua; do
+for slice in security format format-grouped lint lint-grouped pipeline comment-lint guardrails guardrails-hooks default lua native-extras; do
   file="$root/components/lefthook/$slice.yaml"
   assert_file_exists "components/lefthook/$slice.yaml exists" "$file"
   assert_eq "components/lefthook/$slice.yaml declares no skip" \
@@ -37,7 +37,7 @@ while IFS= read -r script; do
   else
     fail ".lefthook/pre-commit/$script is not executable"
   fi
-done < <(grep -hE '^\s*script:\s*' "$root"/components/lefthook/{security,format,format-grouped,lint,lint-grouped,comment-lint,lua}.yaml | awk '{print $2}' | sort -u)
+done < <(grep -hE '^\s*script:\s*' "$root"/components/lefthook/{security,format,format-grouped,lint,lint-grouped,comment-lint,lua,native-extras}.yaml | awk '{print $2}' | sort -u)
 
 for pair in \
   "commit-msg/standards-commit-msg-convention.sh" \
@@ -53,7 +53,7 @@ for pair in \
   fi
 done
 
-for slice in lint lint-grouped security comment-lint guardrails guardrails-hooks; do
+for slice in lint lint-grouped security comment-lint guardrails guardrails-hooks native-extras; do
   assert_eq "$slice.yaml never sets stage_fixed" '0' \
     "$(grep -c 'stage_fixed:' "$root/components/lefthook/$slice.yaml" || true)"
 done
@@ -117,6 +117,12 @@ assert_eq 'standalone lint-grouped.yaml never sets GUARDRAILS_DEDUPE_SECRETS' '0
   "$(grep -c 'GUARDRAILS_DEDUPE_SECRETS' "$root/components/lefthook/lint-grouped.yaml" || true)"
 assert_eq 'pipeline.yaml sets GUARDRAILS_DEDUPE_SECRETS=1 for default paired security+pipeline runs' '1' \
   "$(grep -c 'GUARDRAILS_DEDUPE_SECRETS: "1"' "$root/components/lefthook/pipeline.yaml" || true)"
+for opt_in_job in standards-zizmor standards-hadolint standards-lint-jq; do
+  assert_not_contains "default.yaml leaves opt-in $opt_in_job out of default pipeline" \
+    "$(slice_jobs default)" "$opt_in_job"
+  assert_contains "native-extras.yaml provides opt-in $opt_in_job in standards-lint" \
+    "$(slice_jobs native-extras standards-lint)" "$opt_in_job"
+done
 
 remote_repo="$work/remote"
 make_repo "$remote_repo"
