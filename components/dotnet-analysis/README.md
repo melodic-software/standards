@@ -5,13 +5,16 @@ Strict first-party .NET analysis, delivered to `eng/dotnet-analysis/` and one
 
 - `Directory.Build.props` enables nullable analysis, the SDK analyzers with
   `AnalysisMode=All`, build-time code style, warnings-as-errors,
-  `NuGetAuditMode=all`, and NuGet lock files. `AnalysisMode=All` does not enable
+  `NuGetAuditMode=all`, and NuGet lock files. Advisories of low or moderate
+  severity (`NU1901`, `NU1902`) and vulnerability data that cannot be read
+  (`NU1900`, `NU1905`) stay warnings. `AnalysisMode=All` does not enable
   the code-metrics rules (`CA1502`, `CA1505`, `CA1506`), so no build enforces
   them.
 - `Directory.Build.targets` counts a project as a test project when
   `IsTestProject` or `IsTestingPlatformApplication` is `true`; xunit v3 sets only
-  the second. It gives the compiler `dotnet.tests.globalconfig` in test projects
-  and sets `ContinuousIntegrationBuild` in CI for all others.
+  the second. It gives the compiler `dotnet.tests.globalconfig` in test projects.
+  In CI and inside a Git checkout, it maps the repository path to `/_/` in all
+  others, so their binaries do not hold the path of the build machine.
   When `ManagePackageVersionsCentrally=true`, it adds the analyzer packages
   (`SonarAnalyzer.CSharp`, `Microsoft.CodeAnalysis.BannedApiAnalyzers`,
   `Microsoft.VisualStudio.Threading.Analyzers`) without a version, plus
