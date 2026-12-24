@@ -83,10 +83,16 @@ check 'a repair of the level leaves a known level alone' "comment_lint${TAB}bloc
 
 repo="$(repo_with $'class_c_max_lines: 5\n\ncomment_lint: {level: block}\n' -)" || exit 2
 check 'a level in a file that does not parse is refused with the line, the reason and the accepted form' \
-  "comment-settings: $TEAM: the file sets comment_lint but does not parse at line 3: flow mapping ({...}) is outside the subset; use block style, so no comment setting was read. Fix: write the file in UTF-8 and block style, with each value on one line and no {...}, anchor, tag or ---, and keep the level that was meant. Not a fix: deleting $TEAM, removing the setting, or turning the comment lint off.|4" \
+  "comment-settings: $TEAM: the file sets comment_lint but does not parse at line 3: flow mapping ({...}) is outside the subset; use block style, so no comment setting was read. Fix: correct line 3, and write the file in UTF-8 and block style, with each key once, each value on one line, a value that holds \\ or ': ' in single quotes, and no {...}, anchor, tag or ---, and keep the level that was meant. Not a fix: deleting $TEAM, removing the setting, or turning the comment lint off.|4" \
   "$(bash "$SUT" "$repo" 2>&1)|$?"
 printf 'class_c_max_lines: 5\n\ncomment_lint: block\n' >"$repo/$TEAM"
 check 'the accepted form that the refusal names clears it' "comment_lint${TAB}block${TAB}$TEAM" "$(lines_for "$repo" comment_lint)"
+
+repo="$(repo_with $'comment_lint: block\ncomment_lint_allow:\n  - "^\\d+"\n' -)" || exit 2
+check 'a backslash in double quotes is refused with its line and the single quotes that clear it' '1' \
+  "$(bash "$SUT" "$repo" 2>&1 | grep -c "at line 3: unsupported escape .* Fix: correct line 3, .* in single quotes")"
+printf 'comment_lint: block\ncomment_lint_allow:\n  - '\''^\\d+'\''\n' >"$repo/$TEAM"
+check 'the single quotes that the refusal names clear it' '^\d+' "$(bash "$SUT" --list comment_lint_allow "$repo")"
 
 without_parser="$TMP/without-parser"
 mkdir "$without_parser"

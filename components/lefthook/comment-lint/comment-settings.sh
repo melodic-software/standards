@@ -500,7 +500,7 @@ explain_unparsed() {
     return 0
   fi
   FILE_PARSE_PROBLEM[slot]="does not parse at line ${error%%$'\t'*}: ${error#*$'\t'}"
-  FILE_PARSE_FIX[slot]="write the file in UTF-8 and block style, with each value on one line and no {...}, anchor, tag or ---, and keep the level that was meant"
+  FILE_PARSE_FIX[slot]="correct line ${error%%$'\t'*}, and write the file in UTF-8 and block style, with each key once, each value on one line, a value that holds \\ or ': ' in single quotes, and no {...}, anchor, tag or ---, and keep the level that was meant"
 }
 
 key_count() {
