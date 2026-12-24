@@ -24,15 +24,16 @@ comment-settings.sh --files names, in the home the merge base names.
 So the level, posture and allow list are the base's, and a branch cannot lower
 its own level. Only a setting that automation.json at the merge base holds in a form
 that cannot be read comes from <head>'s copy, so that a change can repair it, and stderr
-says so; when that file is not one JSON object, that is every setting in it. It then
-stages <head>'s files over the merge base, so the change is the staged diff, runs
+says so; when that file is not one JSON object, that is every setting in it. In the same
+way an unknown comment_lint level in a file of that home comes from <head>'s copy of the
+file. A change that only removes the setting repairs nothing. It then stages <head>'s files over the merge base, so the change is the staged diff, runs
 comment-lint.sh from beside this script there, removes the worktree, and exits with
 the lint's status: 0 clean or report-only, 1 a finding under block, 2 a tool failure
 under either.
 
 --level prints the comment_lint level those merge-base settings give (off,
-report or block; off when no layer sets a valid one, the invalid value named on
-stderr) and runs no lint, so a CI step can skip installing the lint's
+report or block; off when no layer sets a valid one, stderr then saying why it was not
+read) and runs no lint, so a CI step can skip installing the lint's
 dependencies when it prints off. It needs no python3. When comment-settings.sh fails,
 --level prints its message on stderr, no level, and exits with its status.
 
@@ -122,16 +123,36 @@ done <<<"$files"
 read_settings() {
   settings_status=0
   "$BASH" "$settings" "$tree" >"$scratch/settings" 2>"$scratch/settings.err" || settings_status=$?
+  refused_file=""
+  if ((settings_status == SETTINGS_REFUSED)); then
+    refused_file="$(sed -n 's/^comment-settings: \([^:]*\): .*, so no comment setting was read\..*/\1/p' "$scratch/settings.err")"
+  fi
 }
-AUTOMATION_UNREADABLE=4
+SETTINGS_REFUSED=4
 export COMMENT_SETTINGS_REPAIR=""
 read_settings
-if ((settings_status == AUTOMATION_UNREADABLE)) &&
+if [[ "$refused_file" == automation.json ]] &&
   git -C "$repo" show "$head:automation.json" >"$scratch/repair.json" 2>/dev/null; then
   echo "comment-lint-ci: automation.json at the merge base holds a setting that cannot be read; taking only what cannot be read there from the copy in this change" >&2
   COMMENT_SETTINGS_REPAIR="$scratch/repair.json"
   read_settings
 fi
+
+LEVEL_LINE="^[\"']?comment_lint[\"']?[[:space:]]*:"
+repair_level() {
+  local level line
+  level="$(git -C "$repo" show "$head:$1" 2>/dev/null | grep -m 1 -E "$LEVEL_LINE")" || return 0
+  echo "comment-lint-ci: $1 at the merge base sets an unknown comment_lint level; taking only that level from the copy in this change" >&2
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    [[ ! "$line" =~ $LEVEL_LINE ]] || line="$level"
+    printf '%s\n' "$line"
+  done <"$tree/$1" >"$scratch/repaired.yaml"
+  cp "$scratch/repaired.yaml" "$tree/$1"
+  read_settings
+}
+while IFS= read -r file; do
+  [[ "$refused_file" != "${home%/}/$file" ]] || repair_level "$refused_file"
+done <<<"$files"
 
 if [[ -n "$level_only" ]]; then
   if ((settings_status != 0)); then

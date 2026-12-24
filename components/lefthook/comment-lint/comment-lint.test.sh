@@ -399,17 +399,20 @@ expect "several findings are followed by one line naming what is not a fix" \
   "$(finding src/a.sh 3 necessary)"$'\n'"$(finding src/b.sh 3 necessary)$NOT_A_FIX" \
   "$(cd "$REPO" && bash "$CHECK" 2>&1 >/dev/null </dev/null)"
 
-for level in 'comment_lint: off' '' 'comment_lint: loud'; do
+for level in 'comment_lint: off' ''; do
   new_repo "$level"
   stage_fixture planted.sh.txt src/a.sh
-  got="$(check "$REPO")"
-  if [[ "$level" == *loud ]]; then
-    expect "an invalid level does not run the lint and says so" "0|yes" \
-      "${got%%|*}|$(grep -q 'comment_lint' <<<"${got#*|}" && echo yes)"
-  else
-    expect "level '${level:-unset}': silent, exit 0" "0|" "$got"
-  fi
+  expect "level '${level:-unset}': silent, exit 0" "0|" "$(check "$REPO")"
 done
+
+new_repo 'comment_lint: loud'
+stage_fixture planted.sh.txt src/a.sh
+got="$(check "$REPO")"
+expect "an unknown level fails with the allowed levels and the fix" "2|1" \
+  "${got%%|*}|$(grep -c "comment_lint is 'loud', not off, report or block.* Fix: .* Not a fix: " <<<"$got")"
+
+expect "the entry holds no named file descriptor and no coproc, which bash 3.2 lacks" "" \
+  "$(grep -nE '(^|[^[:alnum:]_])coproc([[:space:]]|$)|[{][[:alnum:]_]+[}][<>]' "$CHECK")"
 
 for setting in 'comment_posture: strip' 'doc_scope: some' 'doc_max_lines: 41' 'class_c_max_lines: 0'; do
   new_repo 'comment_lint: block' "$setting"

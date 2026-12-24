@@ -352,9 +352,19 @@ clone="$(org_clone level-org $'comment_lint: off\n')"
 check '--level prints the org level a looser base team file cannot lower' 'block' "$(level_of "$clone")"
 
 clone="$(new_clone level-invalid loud)"
-out="$(cd "$clone" && bash "$SUT" --level HEAD origin/main 2>&1 >/dev/null)"
-check '--level names an invalid base value on stderr' '1' "$(grep -c '^comment-lint-ci: comment_lint .*loud' <<<"$out")"
-check '--level prints off for an invalid base value' 'off' "$(level_of "$clone")"
+out="$(cd "$clone" && bash "$SUT" --level HEAD origin/main 2>&1)"
+check '--level fails on an unknown base level and names the fix' '4 1' \
+  "$? $(grep -c "^comment-settings: $TEAM: comment_lint is 'loud', .* Fix: " <<<"$out")"
+printf 'comment_posture: necessary\ncomment_lint_exclude:\n  - "src/**"\n' >"$clone/$TEAM"
+planted >>"$clone/src/app.py"
+commit_all "$clone" 'the level removed'
+level_of "$clone" >/dev/null
+check 'removing an unknown level is no repair' '4' "$?"
+printf 'comment_lint: block\n' >>"$clone/$TEAM"
+commit_all "$clone" 'the level repaired'
+check '--level reads the repaired level of the change' 'block' "$(level_of "$clone")"
+run_gate "$clone" >/dev/null
+check 'a repair of the level takes no other setting from the change' '1' "$?"
 
 clone="$(new_clone level-unset off)"
 printf 'comment_posture: necessary\n' >"$TMP/origin.level-unset/$TEAM"
@@ -431,7 +441,7 @@ printf '{"conventions":{"standardsRepository":"acme","commentPolicy":{"lint":"bl
 commit_all "$TMP/origin.auto-kept" 'the base blocks and names no repository'
 git -C "$clone" pull -q origin main
 planted >>"$clone/src/app.py"
-printf '{"conventions":{"commentPolicy":{"lint":"off"}}}\n' >"$clone/automation.json"
+printf '{"conventions":{"standardsRepository":"none","commentPolicy":{"lint":"off"}}}\n' >"$clone/automation.json"
 commit_all "$clone" 'planted, and the repair turns the lint off'
 check '--level keeps the readable level of the base through a repair' 'block' "$(level_of "$clone")"
 run_gate "$clone" >/dev/null

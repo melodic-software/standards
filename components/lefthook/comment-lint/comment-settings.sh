@@ -64,7 +64,10 @@ standardsRepository is <owner>/<repo>, or none or false to name no organization 
 Nothing is read (exit 4) when that file is not a readable regular file with one JSON object, when
 standardsRepository is anything else, or when a commentPolicy value is not one line of text, a number,
 true or false (for a list, each entry). $COMMENT_SETTINGS_REPAIR may name a second copy of that file:
-a setting that is refused in the first is read from it, and no other one.
+a setting that is refused in the first is read from it, and no other one. A second copy that leaves
+that setting out repairs nothing: the refusal stands.
+Nothing is read (exit 4) either when the org or the team layer sets comment_lint to anything but
+off, report or block.
 
 Usage: comment-settings.sh [<dir>]
        comment-settings.sh --lint [<dir>]
@@ -95,7 +98,7 @@ A layer that does not apply (no git working tree, a root that is $HOME or an
 ancestor of it, a broken pointer) prints every key as unset with that reason. The
 caller resolves userConfig and the defaults. Exit 2 on a usage error, 3 when the
 baseline of melodic-software/standards applies and gives no valid comment_lint and comment_posture,
-4 when automation.json or a setting in it cannot be read.
+4 when automation.json or a setting in it cannot be read, or comment_lint is an unknown level.
 EOF
 }
 
@@ -210,10 +213,15 @@ ORG_NAMED_IN=""
 ORG_REQUIRED=""
 UNREAD_ORG=""
 
-refuse_automation() {
+refuse() {
   printf 'comment-settings: %s: %s, so no comment setting was read. Fix: %s. Not a fix: deleting %s, removing the setting, or turning the comment lint off.\n' \
-    "$AUTOMATION_FILE" "$1" "$2" "$AUTOMATION_FILE" >&2
+    "$1" "$2" "$3" "$1" >&2
   exit 4
+}
+refuse_automation() { refuse "$AUTOMATION_FILE" "$1" "$2"; }
+unknown_level() {
+  level_problem="$1 is '$2', not off, report or block"
+  level_fix="write the level that was meant as one of the three"
 }
 
 AUTOMATION_COPIES=()
@@ -263,6 +271,32 @@ read_automation() {
   esac
 }
 
+refused_rc=""
+keep_refusal() {
+  local left_out="" rc=0
+  if [[ -n "$auto_problem" ]]; then
+    refused_problem="$auto_problem"
+    refused_fix="$auto_fix"
+    refused_rc=$auto_rc
+    return 0
+  fi
+  ((auto_rc == 1)) || return 1
+  case "$refused_rc:$2" in
+    :*) ;;
+    2:conventions.standardsRepository)
+      ! grep -q '"standardsRepository"' "${AUTOMATION_COPIES[0]}" || left_out=1
+      ;;
+    2:* | 5:*)
+      automation_conventions_get_line "$1" "${2%.*}" >/dev/null || rc=$?
+      ((rc != 1)) || left_out=1
+      ;;
+    *) left_out=1 ;;
+  esac
+  [[ -n "$left_out" ]] || return 1
+  auto_problem="$refused_problem"
+  auto_fix="$refused_fix"
+}
+
 for cached in "${!AUTO_CACHE_@}"; do unset "$cached"; done
 cache_automation() {
   printf -v "AUTO_CACHE_RC_$1" '%s' "$2"
@@ -299,9 +333,15 @@ auto_query_key() {
     return 1
   fi
   [[ "$LIST_KEYS" != *" $key "* ]] || reader=list_lines
+  refused_rc=""
   for copy in "${AUTOMATION_COPIES[@]}"; do
     read_automation "$reader" "$copy" "$auto_path"
-    [[ -n "$auto_problem" ]] || break
+    if [[ "$key:$auto_rc" == comment_lint:0 ]] && ! valid comment_lint "$auto_value"; then
+      unknown_level "$auto_path" "$auto_value"
+      auto_problem="$level_problem"
+      auto_fix="$level_fix"
+    fi
+    keep_refusal "$copy" "$auto_path" || break
   done
   [[ -z "$auto_problem" ]] || refuse_automation "$auto_problem" "$auto_fix"
   ((auto_rc != 3)) || auto_value="$(automation_conventions_unread_reason "$auto_rc")"
@@ -325,6 +365,7 @@ FILE_RECORDS=()
 
 read_automation_repository() {
   local copy
+  refused_rc=""
   for copy in "${AUTOMATION_COPIES[@]}"; do
     read_automation get_line "$copy" conventions.standardsRepository
     case "$auto_rc:$auto_value" in
@@ -337,7 +378,7 @@ read_automation_repository() {
       4:*) auto_fix="$NAME_REPOSITORY" ;;
       *) ;;
     esac
-    [[ -n "$auto_problem" ]] || return 0
+    keep_refusal "$copy" conventions.standardsRepository || return 0
   done
   refuse_automation "$auto_problem" "$auto_fix"
 }
@@ -519,6 +560,7 @@ read_layer() {
   local records value auto_rc=0 cached="AUTO_CACHE_VAL_$2"
   val=""
   bad=""
+  level_problem=""
   bad_file="$1"
   if [[ "$1" == "$AUTOMATION_FILE" ]]; then
     auto_query_key "$2" || auto_rc=$?
@@ -563,6 +605,7 @@ read_layer() {
     val="$value"
   else
     bad="$value"
+    [[ "$2" != comment_lint ]] || unknown_level "$2" "$value"
   fi
 }
 
@@ -582,6 +625,12 @@ fi
 [[ -z "$UNREAD_ORG" ]] ||
   printf "comment-settings: %s. Fix: move this repository's own entries to %s and delete %s\n" \
     "$UNREAD_ORG" "$POLICY" "${UNREAD_ORG%% *}" >&2
+
+layer_for "$POLICY" comment_lint
+for file in "$ORG" "$layer"; do
+  read_layer "$file" comment_lint
+  [[ -z "$level_problem" ]] || refuse "$file" "$level_problem" "$level_fix"
+done
 
 if [[ -n "$list_key" ]]; then
   list_items "$list_key" ""
