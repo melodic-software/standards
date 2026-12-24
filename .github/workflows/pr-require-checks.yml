@@ -105,6 +105,7 @@ jobs:
           components/ast-grep/**
           components/bidi-unicode/**
           components/biome/**
+          components/check-defaults/**
           components/comment-policy/**
           components/gitleaks/**
           components/lefthook/**
@@ -172,6 +173,7 @@ jobs:
           components/ast-grep/**
           components/bidi-unicode/**
           components/biome/**
+          components/check-defaults/**
           components/comment-policy/**
           components/gitleaks/**
           components/literal-ban-policy/**
