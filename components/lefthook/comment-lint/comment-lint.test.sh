@@ -149,6 +149,16 @@ for level in report block; do
     "$rc|$(grep -qxF "$(finding ok.sh 2 necessary)" <<<"$out" && echo yes)|$(grep -qF 'bad.sh: not judged' <<<"$out" && echo yes)"
 done
 
+for setting in '"posture":"none\n"' '"lint":""' '"lint":"block\n"'; do
+  new_repo 'comment_lint: block'
+  printf '{"conventions":{"commentPolicy":{%s}}}\n' "$setting" >"$REPO/automation.json"
+  printf 'x=1\n# note\n' >"$REPO/ok.sh"
+  git -C "$REPO" add ok.sh automation.json
+  out="$(check "$REPO")"
+  expect "automation.json with $setting fails the hook and names the setting" "2|1" \
+    "${out%%|*}|$(grep -c "automation.json: conventions.commentPolicy.$(cut -d '"' -f 2 <<<"$setting") is not .* Fix: .* Not a fix: " <<<"$out")"
+done
+
 printf '#!/bin/sh\necho boom >&2\nexit 4\n' >"$UNPARSED/python3"
 for level in report block; do
   new_repo "comment_lint: $level"

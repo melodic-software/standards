@@ -636,22 +636,46 @@ for source in "$repo" "$(policy_repo - - - -)"; do
     printf '{"conventions":{"standardsRepository":%s}}' "$value" >"$repo/automation.json"
     check "standardsRepository $value stops the read" '4 1 1 1 0' "$(refusal)"
   done
+  for value in '"melodic-software/standards"' '[{"standardsRepository":"melodic-software/standards"}]' false; do
+    printf '{"conventions":%s}' "$value" >"$repo/automation.json"
+    check "conventions $value stops the read" '4 1 1 1 0' "$(refusal)"
+  done
+  for value in '"off"' '["block"]' '{"lint":""}' '{"lint":"block\n"}' '{"posture":"none\n"}' '{"keepList":"x\ncomment_lint\toff\tautomation.json"}' '{"docMaxLines":[3]}' '{"exclude":"**"}' '{"allow":["a\nb"]}'; do
+    printf '{"conventions":{"commentPolicy":%s}}' "$value" >"$repo/automation.json"
+    check "commentPolicy $value stops the read" '4 1 1 1 0' "$(refusal)"
+    check "commentPolicy $value stops the lint read" '4 1 1 1 0' "$(refusal --lint)"
+  done
+  rm "$repo/automation.json"
+  ln -s elsewhere.json "$repo/automation.json"
+  check 'a symlinked automation.json stops the read' '4 1 1 1 0' "$(refusal)"
+  rm "$repo/automation.json"
 done
+printf '{"conventions":{"commentPolicy":"off"}}' >"$repo/automation.json"
+check 'a commentPolicy that is not an object is named' '1' \
+  "$(bash "$SUT" "$repo" 2>&1 | grep -c '^comment-settings: automation.json: conventions.commentPolicy is not a JSON object')"
+older="$TMP/older"
+mkdir -p "$older/comment-lint"
+cp "$HERE/comment-settings.sh" "$HERE/resolve-convention-home.sh" "$older/comment-lint/"
+cp -R "$HERE/../lib" "$older/lib"
+printf 'automation_conventions_get() { return 1; }\n' >"$older/lib/automation-conventions.sh"
+printf '{"conventions":{"standardsRepository":"melodic-software/standards"}}' >"$repo/automation.json"
+out="$(bash "$older/comment-lint/comment-settings.sh" --lint "$repo" 2>&1)"
+check 'an automation-conventions.sh without the needed function stops the read' '4 1' \
+  "$? $(count_in "$out" 'Fix: copy comment-settings.sh and every automation-conventions file from one commit')"
 for value in '"none"' '"False"' null; do
   printf '{"conventions":{"standardsRepository":%s}}' "$value" >"$repo/automation.json"
   check "standardsRepository $value names no organization policy" \
     "comment_lint${TAB}unset${TAB}no valid value in $TEAM_ONLY" "$(lines_for "$repo" comment_lint)"
 done
 
-repo="$(policy_repo - - $'comment_lint: block\n' -)" || exit 2
-forged='x\ncomment_lint\toff\tautomation.json'
-printf '{"conventions":{"commentPolicy":{"posture":"%s","keepList":"%s","exclude":["**\\n%s"]}}}\n' "$forged" "$forged" "$forged" >"$repo/automation.json"
-out="$(bash "$SUT" --lint "$repo" 2>/dev/null)"
-check 'a line break in a value forges no comment_lint line' "comment_lint${TAB}block${TAB}$POLICY" \
-  "$(grep "^comment_lint${TAB}" <<<"$out")"
-check 'a value with a line break is refused by the name of its setting' '1' \
-  "$(count_in "$out" "comment_keep_list${TAB}invalid${TAB}automation.json: conventions.commentPolicy.keepList is not")"
-check 'a list entry with a line break is refused with its list' '0' "$(grep -c '^comment_lint_exclude' <<<"$out")"
+repair="$TMP/repair.json"
+repaired_lint() { COMMENT_SETTINGS_REPAIR="$repair" bash "$SUT" "$repo" 2>/dev/null | grep "^comment_lint$TAB"; }
+printf '{"conventions":{"standardsRepository":"none","commentPolicy":{"lint":"report"}}}' >"$repair"
+for broken in '{"conventions":{"standardsRepository":"acme","commentPolicy":{"lint":"block"}}}|block' \
+  '{"conventions":{"commentPolicy":{"lint":""}}}|report' '{broken|report' '{"conventions":{"commentPolicy":{}}}|unset'; do
+  printf '%s' "${broken%|*}" >"$repo/automation.json"
+  check "a repair of '${broken%|*}' supplies only what that file does not say" "${broken##*|}" "$(repaired_lint | cut -f 2)"
+done
 
 if ((fails > 0)); then
   printf '%d check(s) failed\n' "$fails" >&2

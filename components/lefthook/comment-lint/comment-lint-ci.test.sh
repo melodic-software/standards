@@ -415,7 +415,7 @@ printf '{"conventions":{"standardsRepository":"melodic-software/standards"}}\n' 
 commit_all "$clone" 'repair automation.json'
 check '--level reads the repaired automation.json of the change' 'block' "$(level_of "$clone")"
 out="$(run_gate "$clone")"
-check 'the change that repairs automation.json is linted by its own copy' '1 1' \
+check 'the change that repairs automation.json is linted by the setting it repairs' '1 1' \
   "$? $(grep -c '^src/app.py:2: ' <<<"$out")"
 git -C "$clone" checkout -q origin/main -- src/app.py
 commit_all "$clone" 'only the repair'
@@ -425,6 +425,17 @@ git -C "$clone" rm -q automation.json
 commit_all "$clone" 'delete automation.json'
 run_gate "$clone" >/dev/null
 check 'deleting the unreadable automation.json does not pass' '2' "$?"
+
+clone="$(new_clone auto-kept off)"
+printf '{"conventions":{"standardsRepository":"acme","commentPolicy":{"lint":"block"}}}\n' >"$TMP/origin.auto-kept/automation.json"
+commit_all "$TMP/origin.auto-kept" 'the base blocks and names no repository'
+git -C "$clone" pull -q origin main
+planted >>"$clone/src/app.py"
+printf '{"conventions":{"commentPolicy":{"lint":"off"}}}\n' >"$clone/automation.json"
+commit_all "$clone" 'planted, and the repair turns the lint off'
+check '--level keeps the readable level of the base through a repair' 'block' "$(level_of "$clone")"
+run_gate "$clone" >/dev/null
+check 'a repair of automation.json cannot turn off the lint that the base sets' '1' "$?"
 
 usage_exit() {
   (cd "$clone" && bash "$SUT" "$@" >/dev/null 2>&1)

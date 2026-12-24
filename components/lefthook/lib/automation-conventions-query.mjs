@@ -6,6 +6,8 @@ import process from "node:process";
 const ABSENT = 4;
 const MALFORMED = 5;
 const UNUSABLE = 6;
+const MISPLACED = 7;
+const BYTE_ORDER_MARK = /^\uFEFF/;
 const CONTROL_CHARACTER = /\p{Cc}/u;
 
 const [file, keyPath, mode] = process.argv.slice(2);
@@ -14,6 +16,10 @@ if (!file || !keyPath || !["get", "list", "line", "lines"].includes(mode)) {
 }
 const strict = mode === "line" || mode === "lines";
 const wantsList = mode === "list" || mode === "lines";
+
+function isObject(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
 
 function isOneLine(value) {
   return (
@@ -25,7 +31,7 @@ function isOneLine(value) {
 
 let raw;
 try {
-  raw = fs.readFileSync(file === "-" ? 0 : file, "utf8");
+  raw = fs.readFileSync(file === "-" ? 0 : file, "utf8").replace(BYTE_ORDER_MARK, "");
 } catch {
   process.exit(ABSENT);
 }
@@ -41,12 +47,15 @@ try {
   process.exit(MALFORMED);
 }
 
-if (cur === null || typeof cur !== "object" || Array.isArray(cur)) {
+if (!isObject(cur)) {
   process.exit(strict ? MALFORMED : ABSENT);
 }
 
 for (const seg of keyPath.split(".")) {
-  if (cur === null || typeof cur !== "object" || Array.isArray(cur) || !Object.hasOwn(cur, seg)) {
+  if (strict && cur !== null && !isObject(cur)) {
+    process.exit(MISPLACED);
+  }
+  if (!isObject(cur) || !Object.hasOwn(cur, seg)) {
     process.exit(ABSENT);
   }
   cur = cur[seg];

@@ -46,6 +46,7 @@ printf '' >"$work/empty.json"
 printf '{invalid\n' >"$work/broken.json"
 printf '{"a":1}\n{"b":2}\n' >"$work/multi.json"
 printf '[1, 2, 3]\n' >"$work/array-root.json"
+printf '\357\273\277{"conventions":{"standardsRepository":"melodic-software/standards"}}\n' >"$work/byte-order-mark.json"
 ln -s "$work/automation.json" "$work/linked.json"
 
 jq_bin="$(command -v jq || true)"
@@ -213,7 +214,14 @@ list_lines missingKey 1
 list_lines forgedList 4
 list_lines badArray 4
 list_lines standardsRepository 4
+get_line scalarBranch.lint 5
+get_line badArray.lint 5
+list_lines scalarBranch.allow 5
+get_line nothing.lint 1
 CASES
+    run_case "$sh_bin" "$bpath" automation_conventions_get_line "$work/byte-order-mark.json" conventions.standardsRepository
+    assert_exit "$tag: a byte order mark before the object is accepted" 0 "$rc"
+    assert_eq "$tag: the value after a byte order mark" "melodic-software/standards" "$out"
     for not_an_object in empty broken multi array-root; do
       run_case "$sh_bin" "$bpath" automation_conventions_get_line "$work/$not_an_object.json" conventions.standardsRepository
       assert_exit "$tag: get_line from $not_an_object.json exits 2" 2 "$rc"

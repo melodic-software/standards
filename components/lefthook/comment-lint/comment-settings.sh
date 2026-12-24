@@ -61,7 +61,10 @@ The other keys are read from <home>/code-tidying.yaml and
 In automation.json at the repository root, a key under conventions.commentPolicy wins over
 <home>/comment-policy.yaml, and conventions.standardsRepository over standards_repository.
 standardsRepository is <owner>/<repo>, or none or false to name no organization policy there.
-Nothing is read (exit 4) when that file is not one JSON object or standardsRepository is anything else.
+Nothing is read (exit 4) when that file is not a readable regular file with one JSON object, when
+standardsRepository is anything else, or when a commentPolicy value is not one line of text, a number,
+true or false (for a list, each entry). $COMMENT_SETTINGS_REPAIR may name a second copy of that file:
+a setting that is refused in the first is read from it, and no other one.
 
 Usage: comment-settings.sh [<dir>]
        comment-settings.sh --lint [<dir>]
@@ -92,7 +95,7 @@ A layer that does not apply (no git working tree, a root that is $HOME or an
 ancestor of it, a broken pointer) prints every key as unset with that reason. The
 caller resolves userConfig and the defaults. Exit 2 on a usage error, 3 when the
 baseline of melodic-software/standards applies and gives no valid comment_lint and comment_posture,
-4 when automation.json cannot be read.
+4 when automation.json or a setting in it cannot be read.
 EOF
 }
 
@@ -207,15 +210,58 @@ ORG_NAMED_IN=""
 ORG_REQUIRED=""
 UNREAD_ORG=""
 
-AUTOMATION_ACTIVE=0
+refuse_automation() {
+  printf 'comment-settings: %s: %s, so no comment setting was read. Fix: %s. Not a fix: deleting %s, removing the setting, or turning the comment lint off.\n' \
+    "$AUTOMATION_FILE" "$1" "$2" "$AUTOMATION_FILE" >&2
+  exit 4
+}
+
+AUTOMATION_COPIES=()
 AUTOMATION_HAS_POLICY=0
-if [[ -f "$LIB/automation-conventions.sh" && -f "$root/$AUTOMATION_FILE" && ! -L "$root/$AUTOMATION_FILE" ]] && inside_root "$root/$AUTOMATION_FILE"; then
+find_automation() {
+  local path="$root/$AUTOMATION_FILE"
+  [[ -f "$LIB/automation-conventions.sh" ]] && [[ -e "$path" || -L "$path" ]] || return 0
+  if [[ -f "$path" && ! -L "$path" && -r "$path" ]]; then
+    AUTOMATION_COPIES=("$path")
+  elif [[ -z "${COMMENT_SETTINGS_REPAIR:-}" ]]; then
+    refuse_automation "it is not a regular file that can be read" "replace it with a regular, readable file that holds one JSON object"
+  fi
+  [[ -z "${COMMENT_SETTINGS_REPAIR:-}" ]] || AUTOMATION_COPIES+=("$COMMENT_SETTINGS_REPAIR")
   AUTOMATION_CONVENTIONS_DIR="$LIB"
   # shellcheck source=../lib/automation-conventions.sh
   . "$LIB/automation-conventions.sh"
-  AUTOMATION_ACTIVE=1
-  grep -q '"commentPolicy"' "$root/$AUTOMATION_FILE" 2>/dev/null && AUTOMATION_HAS_POLICY=1
-fi
+  ! grep -q '"commentPolicy"' "${AUTOMATION_COPIES[@]}" 2>/dev/null || AUTOMATION_HAS_POLICY=1
+}
+find_automation
+
+read_automation() {
+  auto_rc=0
+  auto_problem=""
+  auto_value="$("automation_conventions_$1" "$2" "$3")" || auto_rc=$?
+  case "$1:$auto_rc" in
+    *:0 | *:1 | *:3) ;;
+    *:2)
+      auto_problem="the file is not one valid JSON object"
+      auto_fix="correct the JSON so that the file holds exactly one object"
+      ;;
+    get_line:4)
+      auto_problem="$3 is not one non-empty line of text, a number, true or false"
+      auto_fix="give it one such value, without line breaks, tabs or other control characters"
+      ;;
+    list_lines:4)
+      auto_problem="$3 is not a list in which each entry is one line of text, a number, true or false"
+      auto_fix="make it such a list, without line breaks, tabs or other control characters in an entry"
+      ;;
+    *:5)
+      auto_problem="${3%.*} is not a JSON object"
+      auto_fix="make it an object that holds each of its settings by name"
+      ;;
+    *)
+      auto_problem="$3 was not read, because automation-conventions.sh beside comment-settings.sh ended with status $auto_rc"
+      auto_fix="copy comment-settings.sh and every automation-conventions file from one commit of melodic-software/standards"
+      ;;
+  esac
+}
 
 for cached in "${!AUTO_CACHE_@}"; do unset "$cached"; done
 cache_automation() {
@@ -239,7 +285,7 @@ auto_policy_path() {
 }
 
 auto_query_key() {
-  local key="$1" out rc=0 cached_rc="AUTO_CACHE_RC_$1"
+  local key="$1" copy reader=get_line cached_rc="AUTO_CACHE_RC_$1"
   if [[ -n "${!cached_rc:-}" ]]; then
     return "${!cached_rc}"
   fi
@@ -252,15 +298,15 @@ auto_query_key() {
     cache_automation "$key" 1 ""
     return 1
   fi
-  if [[ "$LIST_KEYS" == *" $key "* ]]; then
-    out="$(automation_conventions_list_lines "$root/$AUTOMATION_FILE" "$auto_path")" || rc=$?
-  else
-    out="$(automation_conventions_get_line "$root/$AUTOMATION_FILE" "$auto_path")" || rc=$?
-  fi
-  ((rc < 2)) || out="$(automation_conventions_unread_reason "$rc")"
-  ((rc != 4)) || out="$auto_path $out"
-  cache_automation "$key" "$rc" "$out"
-  return "$rc"
+  [[ "$LIST_KEYS" != *" $key "* ]] || reader=list_lines
+  for copy in "${AUTOMATION_COPIES[@]}"; do
+    read_automation "$reader" "$copy" "$auto_path"
+    [[ -n "$auto_problem" ]] || break
+  done
+  [[ -z "$auto_problem" ]] || refuse_automation "$auto_problem" "$auto_fix"
+  ((auto_rc != 3)) || auto_value="$(automation_conventions_unread_reason "$auto_rc")"
+  cache_automation "$key" "$auto_rc" "$auto_value"
+  return "$auto_rc"
 }
 
 auto_sets_key() {
@@ -276,32 +322,31 @@ FILE_NAMES=()
 FILE_STATE=()
 FILE_ROOT_KEY_LINES=()
 FILE_RECORDS=()
-refuse_automation() {
-  printf 'comment-settings: %s: %s, so no comment setting was read. Fix: %s. Not a fix: deleting %s, removing the setting, or turning the comment lint off.\n' \
-    "$AUTOMATION_FILE" "$1" "$2" "$AUTOMATION_FILE" >&2
-  exit 4
-}
 
 read_automation_repository() {
-  auto_rc=0
-  auto_repo="$(automation_conventions_get_line "$root/$AUTOMATION_FILE" conventions.standardsRepository)" || auto_rc=$?
-  case "$auto_rc:$auto_repo" in
-    0:[Nn][Oo][Nn][Ee] | 0:[Ff][Aa][Ll][Ss][Ee]) auto_repo="" ;;
-    0:*)
-      [[ "$auto_repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] ||
-        refuse_automation "conventions.standardsRepository is '$auto_repo', not <owner>/<repo>" "$NAME_REPOSITORY"
-      ;;
-    2:*) refuse_automation "the file is not one valid JSON object" "correct the JSON until \`jq type $AUTOMATION_FILE\` prints only \"object\"" ;;
-    4:*) refuse_automation "conventions.standardsRepository is not plain text on one line" "$NAME_REPOSITORY" ;;
-    *) ;;
-  esac
+  local copy
+  for copy in "${AUTOMATION_COPIES[@]}"; do
+    read_automation get_line "$copy" conventions.standardsRepository
+    case "$auto_rc:$auto_value" in
+      0:[Nn][Oo][Nn][Ee] | 0:[Ff][Aa][Ll][Ss][Ee]) auto_value="" ;;
+      0:*)
+        [[ "$auto_value" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] ||
+          auto_problem="conventions.standardsRepository is '$auto_value', not <owner>/<repo>"
+        auto_fix="$NAME_REPOSITORY"
+        ;;
+      4:*) auto_fix="$NAME_REPOSITORY" ;;
+      *) ;;
+    esac
+    [[ -n "$auto_problem" ]] || return 0
+  done
+  refuse_automation "$auto_problem" "$auto_fix"
 }
 
 resolve_named_org() {
-  local line repo="" dir auto_repo auto_rc=0
-  if ((AUTOMATION_ACTIVE)); then
+  local line repo="" dir auto_rc=0
+  if ((${#AUTOMATION_COPIES[@]})); then
     read_automation_repository
-    repo="$auto_repo"
+    repo="$auto_value"
     [[ -z "$repo" ]] || OPT_IN_SRC="$AUTOMATION_FILE"
   fi
   if [[ -z "$repo" && -f "$root/$OPT_IN" ]]; then
@@ -342,6 +387,7 @@ resolve_named_org() {
   ORG_PATH="$dir/$SHIPPED_ORG"
 }
 resolve_named_org
+for key in $POLICY_KEYS; do auto_query_key "$key" || true; done
 
 load() {
   local i line indent="" first=1 keys="" records path="$root/$1"

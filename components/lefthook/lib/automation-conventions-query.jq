@@ -1,6 +1,7 @@
 def absent: "" | halt_error(4);
 def malformed: "" | halt_error(5);
 def unusable: "" | halt_error(6);
+def misplaced: "" | halt_error(7);
 def is_number_or_boolean: type == "number" or type == "boolean";
 def is_one_line:
   is_number_or_boolean or (type == "string" and (explode | all(. > 31 and (. < 127 or . > 159))));
@@ -13,7 +14,7 @@ elif length == 0 then absent
 elif length != 1 then malformed
 else
   (reduce ($key_path | split("."))[] as $key (.[0];
-    if type == "object" and has($key) then .[$key] else null end
+    if type == "object" then .[$key] elif $strict and . != null then misplaced else null end
   )) as $value
   | if $strict and $value != null and ($value | is_usable | not) then unusable
     elif $mode == "list" or $mode == "lines" then

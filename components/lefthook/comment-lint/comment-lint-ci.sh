@@ -22,8 +22,9 @@ base's .gitattributes: AGENTS.md and CLAUDE.md (the convention-home pointer),
 automation.json (when present at the repository root), then each file
 comment-settings.sh --files names, in the home the merge base names.
 So the level, posture and allow list are the base's, and a branch cannot lower
-its own level. Only when automation.json at the merge base cannot be read does the
-lint take <head>'s copy, so that a change can repair it, and stderr says so. It then
+its own level. Only a setting that automation.json at the merge base holds in a form
+that cannot be read comes from <head>'s copy, so that a change can repair it, and stderr
+says so; when that file is not one JSON object, that is every setting in it. It then
 stages <head>'s files over the merge base, so the change is the staged diff, runs
 comment-lint.sh from beside this script there, removes the worktree, and exits with
 the lint's status: 0 clean or report-only, 1 a finding under block, 2 a tool failure
@@ -100,13 +101,10 @@ trap cleanup EXIT
 git -C "$repo" worktree add --quiet --no-checkout --detach "$tree" "$base"
 git -C "$tree" read-tree "$base"
 
-take_from() {
-  if git -C "$repo" cat-file -e "$1:$2" 2>/dev/null; then
-    git -C "$tree" restore --source="$1" --worktree -- "$2"
-  fi
-}
 from_base() {
-  take_from "$base" "$1"
+  if git -C "$repo" cat-file -e "$base:$1" 2>/dev/null; then
+    git -C "$tree" restore --source="$base" --worktree -- "$1"
+  fi
 }
 
 from_base AGENTS.md
@@ -126,10 +124,12 @@ read_settings() {
   "$BASH" "$settings" "$tree" >"$scratch/settings" 2>"$scratch/settings.err" || settings_status=$?
 }
 AUTOMATION_UNREADABLE=4
+export COMMENT_SETTINGS_REPAIR=""
 read_settings
-if ((settings_status == AUTOMATION_UNREADABLE)); then
-  echo "comment-lint-ci: automation.json at the merge base cannot be read; reading the one in this change, if there is one" >&2
-  take_from "$head" automation.json
+if ((settings_status == AUTOMATION_UNREADABLE)) &&
+  git -C "$repo" show "$head:automation.json" >"$scratch/repair.json" 2>/dev/null; then
+  echo "comment-lint-ci: automation.json at the merge base holds a setting that cannot be read; taking only what cannot be read there from the copy in this change" >&2
+  COMMENT_SETTINGS_REPAIR="$scratch/repair.json"
   read_settings
 fi
 
