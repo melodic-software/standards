@@ -44,18 +44,21 @@ and owns the whole component locally.
 datetime rules. Fixtures and tests stay in this source slice and are not
 distributed.
 
-`ruff.toml` sets the complexity (`C901`) and argument-count (`PLR0913`) limits
-but does not select the two rules, so a plain `ruff check` ignores them. The
-shared static-analysis check in `ci-workflows` and the
-`standards-lint-python` hook select them; the hook reads whole staged files, so
-it also reports older findings. The check looks for
-[`ruff-complexity.toml`](ruff-complexity.toml), a preset that selects both rules,
-in its own checkout of this repository, so the preset is not synced. Fix a `C901`
-finding by moving a cohesive step into its own function or returning early; fix
-`PLR0913` by grouping arguments that travel together into a typed dataclass or
-parameter object per
-[`standards/review/code-quality.md`](../../standards/review/code-quality.md#parameter-and-model-shape).
-Raising a limit or adding `# noqa` is not a fix.
+`ruff.toml` sets the complexity (`C901`), argument-count (`PLR0913`),
+boolean-expression (`PLR0916`, max 3), and magic-value (`PLR2004`, exempting
+`tests/**`, `test_*.py`, `*_test.py`, `constants.py`, and `constants/**`)
+thresholds, without selecting those four rules in the base file so a plain
+`ruff check` does not break legacy baselines. The shared static-analysis check
+in `ci-workflows` and [`ruff-complexity.toml`](ruff-complexity.toml) select
+them, and `standards-lint-python` selects `C901` and `PLR0913`. Python
+repositories using pytest should additionally add `extend-select = ["PT"]` in
+their root `ruff.toml` (repositories using stdlib `unittest` omit `PT`). Fix a
+`C901` or `PLR0916` finding by moving a cohesive step or predicate into its own
+named function or returning early; fix `PLR0913` by grouping arguments that
+travel together into a typed dataclass or parameter object per
+[`standards/review/code-quality.md`](../../standards/review/code-quality.md#parameter-and-model-shape);
+fix `PLR2004` by naming the domain threshold constant. Raising a limit or adding
+`# noqa` is not a fix.
 
 `ruff.toml` does select the branch (`PLR0912`) and nesting (`PLR1702`) limits.
 Both are the highest value that any repository had when they were added

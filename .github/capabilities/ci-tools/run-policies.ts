@@ -195,8 +195,10 @@ function runRepoHygieneTests(): void {
     "harness/shell/run-tests.sh",
     "components/editorconfig-checker/editorconfig-checker.test.sh",
     "components/gitleaks/gitleaks.test.sh",
+    "components/hadolint/hadolint.test.sh",
     "components/lefthook/security.test.sh",
     "components/typos/typos.test.sh",
+    "components/yamllint/yamllint.test.sh",
     "components/path-detection/machine-path-patterns.test.sh",
     "components/comment-hygiene/comment-hygiene.test.sh",
   ]);
@@ -374,7 +376,11 @@ function runPythonLane(): void {
 
 function runDotnetLane(): void {
   run("dotnet", ["--version"]);
-  run("bash", ["harness/shell/run-tests.sh", "components/dotnet-analysis/dotnet-analysis.test.sh"]);
+  run("bash", [
+    "harness/shell/run-tests.sh",
+    "components/dotnet-analysis/dotnet-analysis.test.sh",
+    "components/csharpier/csharpier.test.sh",
+  ]);
 }
 
 async function runGoLane(): Promise<void> {
