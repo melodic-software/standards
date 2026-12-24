@@ -15,6 +15,7 @@ set -uo pipefail
 # shellcheck source=content-scan.sh
 . "$here/content-scan.sh" || exit 1
 
+require_scan_program "$here/push-destination.sh" || exit 1
 # shellcheck source=push-destination.sh
 . "$here/push-destination.sh" || exit 1
 

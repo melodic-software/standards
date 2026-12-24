@@ -136,6 +136,33 @@ expect "a commit that the second URL of origin already holds is not judged again
 expect "a commit that origin holds is not judged again when the push names origin's URL" "0|" \
   "$(push_check "$planted" "$ZERO" "$WORK/r$n.git")"
 
+git init -q --bare "$WORK/unfetched$n.git"
+git -C "$REPO" push -q --no-verify "$WORK/unfetched$n.git" "HEAD:refs/heads/held" 2>/dev/null
+git -C "$REPO" remote add unfetched "$WORK/unfetched$n.git"
+expect "a commit that a remote without tracking refs already holds is not judged again" "0|" \
+  "$(push_check "$planted" "$ZERO" unfetched "$WORK/unfetched$n.git")"
+
+new_repo
+commit_as "t" "t@t.t"
+planted="$(git -C "$REPO" rev-parse HEAD)"
+git -C "$REPO" push -q --no-verify origin HEAD:main 2>/dev/null
+git init -q --bare "$WORK/fork$n.git"
+commit_as "Jane Doe" "jane@melodic.software"
+out="$(push_check "$(git -C "$REPO" rev-parse HEAD)" "$ZERO" origin "$WORK/fork$n.git")"
+expect "a published commit that the fork lacks is refused, with the advice to update the fork" "1|1|yes" \
+  "${out%%|*}|$(refused_commit "$out")|$(grep -q 'bring the push destination up to date' <<<"$out" && echo yes)"
+git -C "$WORK/r$n.git" push -q "$WORK/fork$n.git" main 2>/dev/null
+expect "updating the fork clears that" "0|" \
+  "$(push_check "$(git -C "$REPO" rev-parse HEAD)" "$ZERO" origin "$WORK/fork$n.git")"
+
+mkdir "$WORK/partial"
+cp "$CHECK" "$WORK/partial"
+out="$(CHECK="$WORK/partial/pre-push-identity.sh" new_push)"
+expect "without push-destination.sh the guard stops and names the fix" "1|yes" \
+  "${out%%|*}|$(grep -q "push-destination.sh is missing in $WORK/partial, .*Fix: copy it there" <<<"$out" && echo yes)"
+cp "$HERE/push-destination.sh" "$WORK/partial"
+expect "copying push-destination.sh there clears that" "0|" "$(CHECK="$WORK/partial/pre-push-identity.sh" new_push)"
+
 expect "a branch deletion passes" "0|" "$(push_check "$ZERO" "$(git -C "$REPO" rev-parse HEAD)")"
 
 err="$(cd "$REPO" && printf '' | "$SH" "$CHECK" origin "$WORK/r$n.git" 2>&1 >/dev/null)"

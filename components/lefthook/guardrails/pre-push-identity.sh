@@ -5,6 +5,10 @@ case "$0" in
   */*) here="${0%/*}" ;;
   *) here=. ;;
 esac
+if [ ! -f "$here/push-destination.sh" ]; then
+  printf 'guardrails: push-destination.sh is missing in %s, so commit identity was not checked; push blocked. Fix: copy it there from components/lefthook/guardrails of melodic-software/standards. Not a fix: skipping the hook.\n' "$here" >&2
+  exit 1
+fi
 # shellcheck source=push-destination.sh
 . "$here/push-destination.sh" || exit 1
 
@@ -172,7 +176,7 @@ fi
 if [ -n "$findings" ]; then
   destination_notice
   printf '%s\n' "$findings" >&2
-  printf 'guardrails: fix the author/committer identity or commit signature above (amend or rebase with a real user.name, user.email, and signature when commit.gpgsign is true), then push again.\n' >&2
+  printf 'guardrails: fix the author/committer identity or commit signature above (amend or rebase with a real user.name, user.email, and signature when commit.gpgsign is true), then push again. Do not rewrite a commit that another remote already published: bring the push destination up to date from that remote first (a GitHub fork: gh repo sync <owner>/<fork>). Not a fix: skipping the hook.\n' >&2
   exit 1
 fi
 
