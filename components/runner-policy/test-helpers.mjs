@@ -57,7 +57,6 @@ export const SWITCHOVER_UNTIL = "2026-12-08";
 export function createTestHarness(test) {
   const temporaryRoots = [];
 
-  /** A repository holding these workflow files, for an audit against the committed policy. */
   async function consumer(workflows = {}, actionsLock) {
     const root = await mkdtemp(path.join(tmpdir(), "runner-policy-"));
     temporaryRoots.push(root);
@@ -74,7 +73,6 @@ export function createTestHarness(test) {
     return root;
   }
 
-  /** The same repository beside a policy whose contracts the test chooses. */
   async function repository({ contracts, policyOverrides = {}, workflows, actionsLock } = {}) {
     const root = await consumer(workflows, actionsLock);
     const policy = {

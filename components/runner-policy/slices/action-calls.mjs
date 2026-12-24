@@ -59,7 +59,6 @@ function actionCallError(scope, step, contracts) {
   return problems.length > 0 ? `${reference}: ${problems.join(" and ")}` : undefined;
 }
 
-/** One finding for the steps of a job, or of a composite action, that use a shared action in a way no contract lists. */
 export function actionCallFindings({ file, jobId, scope, steps, contracts }) {
   const errors = flatSteps(steps)
     .filter((step) => SHARED_ACTION_AT_MAIN.test(step.uses ?? ""))

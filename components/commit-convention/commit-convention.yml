@@ -1,5 +1,3 @@
-# The commit convention of every repository that names melodic-software/standards as its
-# standards_repository. How a repository sets its own: components/commit-convention/README.md
 dialect: posix-ere
 subject_pattern: '^((build|chore|ci|docs|feat|fix|perf|refactor|revert|security|style|test)(\(.+\))?!?: .+|Merge .+|Revert ".+)'
 pr_title_pattern: Same as `subject_pattern`.

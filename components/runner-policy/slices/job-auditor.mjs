@@ -4,7 +4,6 @@ import { finding } from "./constants.mjs";
 import { externalCallError } from "./external-reusable.mjs";
 import { localCallError, parseLocalReusableWorkflowReference } from "./local-reusable.mjs";
 
-/** Findings for one job: it must keep the contract of the reusable workflow or shared actions it calls. */
 export function auditWorkflowJob({ file, workflow, jobId, job, policy, workflowIndex }) {
   if (!isMapping(job)) {
     return [finding("job-shape", file, jobId, "job must be a mapping")];

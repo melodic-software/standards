@@ -108,7 +108,6 @@ function localCallReaches(startFile, soughtFile, workflowIndex, visited = new Se
   return false;
 }
 
-/** Why a repository-local reusable workflow call would fail, if it would. */
 export function localCallError(callerFile, job, workflowIndex) {
   const reference = parseLocalReusableWorkflowReference(job.uses);
   if (!reference.file) {

@@ -55,7 +55,6 @@ function callerPermissionShortfall(workflow, job, contract) {
   );
 }
 
-/** The write access a caller grants, in words, or undefined when it grants none. */
 function grantedWrites(permissions) {
   if (permissions === "write-all") {
     return "write-all";
@@ -121,7 +120,6 @@ function reviewedCallError(job, contract, workflow) {
   return callerPermissionShortfall(workflow, job, contract);
 }
 
-/** Why a call to another repository's reusable workflow breaks its reviewed contract, if it does. */
 export function externalCallError(job, policy, workflow) {
   const { contract, reason } = reusableWorkflowContract(job.uses, policy);
   return contract ? reviewedCallError(job, contract, workflow) : reason;

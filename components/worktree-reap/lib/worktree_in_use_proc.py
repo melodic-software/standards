@@ -1,5 +1,3 @@
-"""OS process and Linux /proc scanner for in-use worktree detection."""
-
 from __future__ import annotations
 
 import errno
@@ -71,8 +69,7 @@ def _handle_unreadable_cwd(
 
 
 def _is_non_dumpable(entry: Path, my_uid: int) -> bool:
-    """A process that cleared its dumpable flag (such as ssh-agent) gets root-owned
-    /proc/<pid> files, so its cwd and fds cannot be read; see proc_pid(5)."""
+    # The dumpable attribute: https://man7.org/linux/man-pages/man5/proc_pid.5.html
     try:
         return (entry / "environ").stat().st_uid != my_uid
     except OSError:

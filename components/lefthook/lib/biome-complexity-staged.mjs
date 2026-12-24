@@ -1,12 +1,4 @@
 #!/usr/bin/env node
-/**
- * Local pre-commit Biome complexity ratchet matching CI's `check-static-analysis`
- * (`biome-complexity.json`: `noExcessiveCognitiveComplexity <= 15`, `useMaxParams <= 5`).
- *
- * Compares staged JS/TS files against `HEAD` so legacy files with pre-existing
- * complexity findings do not block unrelated edits, while new violations fail fast locally.
- */
-
 import { spawnSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";

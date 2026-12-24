@@ -180,7 +180,6 @@ export async function repositoryWorkflowIndex(root) {
   );
 }
 
-/** The repository's own `action.yml` files. A linked folder would hide one, so every symlink is an error. */
 export async function repositoryActionIndex(root) {
   const entries = await listDirectory(root, ".github/actions", { recursive: true });
   return indexFiles(
