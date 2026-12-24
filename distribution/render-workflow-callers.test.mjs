@@ -119,22 +119,30 @@ test("the review callers start for Dependabot from its requested checks and use 
       },
       source,
     );
-    assert.ok(
-      runName.includes("format('Dependabot review {0}', github.event.workflow_run.head_sha)"),
-      source,
-    );
     const resolve = jobs["resolve-review-trigger"];
     assert.deepEqual(resolve.permissions, { "pull-requests": "read" }, source);
     assert.ok(resolve.if.includes("github.event_name == 'pull_request'"), source);
     const resolvers = ["resolve-review-trigger", "resolve-dependabot-review"];
+    assert.ok(
+      runName.includes("format('Dependabot review {0}', github.event.workflow_run.head_sha)"),
+      source,
+    );
     const dependabot = jobs["resolve-dependabot-review"];
+    const conditions = ({ if: condition }) =>
+      condition.replace(/^\$\{\{ | \}\}$/gu, "").split(/\s+&&\s+/u);
     assert.deepEqual(
-      dependabot.if.replace(/^\$\{\{ | \}\}$/gu, "").split(/\s+&&\s+/u),
+      conditions(dependabot),
       [
         "vars.AUTOMATION_LANES_ENABLED == 'true'",
-        "vars.AUTOMATION_LANES_REPO_ENABLED == 'true'",
         "vars.DEPENDABOT_REVIEW_ENABLED == 'true'",
         "github.event.workflow_run.actor.login == 'dependabot[bot]'",
+      ],
+      source,
+    );
+    assert.deepEqual(
+      conditions(dependabot.steps[0]),
+      [
+        "vars.AUTOMATION_LANES_REPO_ENABLED == 'true'",
         "github.event.workflow_run.head_repository.full_name == github.repository",
       ],
       source,

@@ -1,7 +1,12 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-import { isSwitchedOff, nameOneRule, WHOLE_FILE } from "./suppression-directives.mjs";
+import {
+  isSwitchedOff,
+  nameOneRule,
+  readShellcheckRules,
+  WHOLE_FILE,
+} from "./suppression-directives.mjs";
 import { commentRunAbove, lexLines } from "./suppression-lexer.mjs";
 import { hasCategoryAndReason } from "./suppression-scanner.mjs";
 import { stripTrailingComment } from "./trailing-comments.mjs";
@@ -150,19 +155,62 @@ function readYamlEntries(text) {
   });
 }
 
+const XML_LIST_RES = [
+  /<(?<name>\w+)(?:\s(?:"[^"<]*"|'[^'<]*'|[^<>"'])*)?>(?<list>[^<]*)/dgu,
+  /\b(?<name>NoWarn)\s*=\s*(?<quote>["'])(?<list>[^<]*?)\k<quote>/dgiu,
+  /<(?<name>Rule)\b(?=[^<>]*\sAction\s*=\s*["'](?:None|Hidden)["'])[^<>]*?\sId\s*=\s*["'](?<list>[^<"']*)/dgiu,
+];
+
+const MSBUILD_WORD_RE = /\$\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)|[^\s;,]+/gu;
+
+const countNewlines = (text) => text.split(NEWLINE).length - 1;
+
+function readXmlWords(code, pattern) {
+  let line = 1;
+  let from = 0;
+  return [...code.matchAll(pattern)].flatMap(({ groups: { name, list }, indices }) => {
+    const [listAt] = indices.groups.list;
+    line += countNewlines(code.slice(from, listAt));
+    from = listAt;
+    const elementLine = line - countNewlines(code.slice(code.lastIndexOf("<", listAt), listAt));
+    return [...list.matchAll(MSBUILD_WORD_RE)].map(({ 0: value, index }) => {
+      line += countNewlines(code.slice(from, listAt + index));
+      from = listAt + index;
+      return { path: [name], value, line, elementLine };
+    });
+  });
+}
+
+function readXmlEntries(text) {
+  const code = lexLines(text, "xml")
+    .map(({ uncommented }) => uncommented.replace(/<!\[CDATA\[|\]\]>/gu, ""))
+    .join(NEWLINE);
+  return XML_LIST_RES.flatMap((pattern) => readXmlWords(code, pattern));
+}
+
+const SECTION_RE = /^\[(?<globs>(?:[^#;]|\\[#;])+)\]\s*(?:[#;]|$)/u;
+
+function readListEntries(text) {
+  let globs = "";
+  return text.split(/\r?\n/u).flatMap((rawLine, index) => {
+    const value = rawLine.trim();
+    globs = SECTION_RE.exec(value)?.groups.globs ?? globs;
+    return value === "" || value.startsWith("#") ? [] : [{ path: [globs], value, line: index + 1 }];
+  });
+}
+
 const READERS = {
   js: (text) => readFlowEntries(text, SYNTAXES.js),
   toml: readTomlEntries,
+  xml: readXmlEntries,
   yaml: readYamlEntries,
-  list: (text) =>
-    text.split(/\r?\n/u).flatMap((rawLine, index) => {
-      const value = rawLine.trim();
-      return value === "" || value.startsWith("#") ? [] : [{ path: [], value, line: index + 1 }];
-    }),
+  list: readListEntries,
+  analyzerConfig: readListEntries,
 };
 
 const PATH_EXCLUDE = "excluded paths";
 const EVERY_RULE = "all";
+const EVERY_FILE = "every file";
 
 function selectZizmor({ path: [root, rule, setting], value }) {
   if (root !== "rules") return [];
@@ -250,7 +298,54 @@ function selectGitleaks({ value }) {
   return [{ tool: "gitleaks", rule: fingerprint.split(":").at(-2) ?? "" }];
 }
 
+function selectShellcheck({ value }) {
+  return readShellcheckRules(` ${value.split("#", 1)[0]}`).map((rule) => ({
+    tool: "shellcheckrc",
+    rule,
+  }));
+}
+
+const ANALYZER_OFF_RE =
+  /^dotnet_(?:diagnostic\.(?<rule>[^.\s]+)|analyzer_diagnostic(?:\.(?<category>category-[^.\s]+))?)\.severity\s*[=:]\s*(?:none|silent)\b/iu;
+
+function selectAnalyzerConfig({ path: [globs], value }) {
+  const tool = "analyzer config";
+  if (/^generated_code\s*[=:]\s*true\b/iu.test(value)) {
+    return [{ tool, rule: "generated_code", scope: globs || EVERY_FILE }];
+  }
+  const { groups } = ANALYZER_OFF_RE.exec(value) ?? {};
+  if (!groups) return [];
+  const rule = groups.rule ?? groups.category ?? EVERY_RULE;
+  return [{ tool, rule, scope: globs ? scopeOfPattern(globs) : EVERY_FILE }];
+}
+
+const NO_WARN_RE = /^(?:NoWarn|MSBuildWarningsAsMessages)$/iu;
+const EVERY_ANALYZER_OFF_RE =
+  /^(?:RunAnalyzers(?:DuringBuild)?=(?:false|off|no|!true)|WarningLevel=0)$/iu;
+const ANALYZER_SET_OFF_RE =
+  /^(?:(?:EnableNETAnalyzers|EnforceCodeStyleInBuild|EnableStandardsAnalyzers)=(?:false|off|no|!true)|AnalysisMode\w*=none|AnalysisLevel\w*=(?:[\w.]+-)?none)$/iu;
+
+function selectMsbuild({ path: [name], value }) {
+  if (value.startsWith("$(")) return [];
+  if (NO_WARN_RE.test(name)) return [{ tool: "NoWarn", rule: value }];
+  if (/^rule$/iu.test(name)) return [{ tool: "ruleset", rule: value }];
+  const setting = `${name}=${value}`;
+  if (EVERY_ANALYZER_OFF_RE.test(setting)) return [{ tool: "MSBuild", rule: EVERY_RULE }];
+  return ANALYZER_SET_OFF_RE.test(setting) ? [{ tool: "MSBuild", rule: name }] : [];
+}
+
 const CONFIGS = [
+  {
+    name: /^\.editorconfig$|\.globalconfig$/u,
+    syntax: "analyzerConfig",
+    select: selectAnalyzerConfig,
+  },
+  {
+    name: /\.(?:\w*proj(?:\.user)?|props|targets|ruleset)$/iu,
+    syntax: "xml",
+    select: selectMsbuild,
+  },
+  { name: /^\.?shellcheckrc$/u, syntax: "list", select: selectShellcheck },
   { name: /^zizmor\.ya?ml$/u, syntax: "yaml", select: selectZizmor },
   { name: /^\.gitleaksignore$/u, syntax: "list", select: selectGitleaks },
   { name: /^\.?ruff\.toml$/u, syntax: "toml", select: selectRuff },
@@ -264,15 +359,18 @@ const CONFIGS = [
 
 const isReason = (text) => hasCategoryAndReason(text, { needsLink: true });
 
-function findReason({ lines, entries, syntax }, { tool, rule, line }) {
+function findReason({ lines, entries, syntax }, { tool, rule, line, elementLine = line }) {
   const ownText = lines[line - 1].comments.join(" ");
-  if (syntax !== "list" && isReason(ownText)) return { text: ownText, line };
+  if (READERS[syntax] !== readListEntries && isReason(ownText)) return { text: ownText, line };
   const isSameRule = (entry) => entry.tool === tool && entry.rule === rule;
   const groupLines = new Set(entries.filter(isSameRule).map((entry) => entry.line));
   let first = line;
   while (groupLines.has(first - 1)) first -= 1;
-  const text = commentRunAbove(lines, first - 1);
-  return isReason(text) ? { text, line: first - 1 } : null;
+  return (
+    [first, elementLine]
+      .map((below) => ({ text: commentRunAbove(lines, below - 1), line: below - 1 }))
+      .find(({ text }) => isReason(text)) ?? null
+  );
 }
 
 export function scanConfigSuppressions(filePath, content) {
@@ -288,6 +386,7 @@ export function scanConfigSuppressions(filePath, content) {
       rule: nameOneRule(rule),
       scope,
       line: setting.line,
+      elementLine: setting.elementLine,
     })),
   );
   return entries.map((entry) => {

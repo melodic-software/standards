@@ -32,6 +32,8 @@ pre-commit:
 
 `lua.yaml` is opt-in, so `default.yaml` leaves it out. A repository with Lua lists `components/lefthook/lua.yaml` beside `default.yaml`. Its one job, `standards-lua`, runs StyLua and then selene with the [shared Lua settings](../lua/README.md), because selene must read the formatted file. Excluding any of its tags skips both tools. It joins the group `standards-format`, so the lint jobs read the formatted file too. It skips the files that `.gitattributes` marks `linguist-vendored` or `linguist-generated`, as CI does.
 
+`native-extras.yaml` is also opt-in, so `default.yaml` leaves it out. A repository whose contributors and CI runners install `zizmor`, `hadolint`, or maintain `.jq` programs lists `components/lefthook/native-extras.yaml` beside `default.yaml` to run `standards-zizmor` (`zizmor --offline`), `standards-hadolint`, and `standards-lint-jq` in parallel inside `standards-lint`.
+
 `format.yaml`, `format-grouped.yaml`, `lint.yaml` and `lint-grouped.yaml` are the old names for the same jobs. They will be removed when no repository lists them, so do not list them in a new one. Until then, `lefthook-srp.test.sh` fails when a job differs between them and `pipeline.yaml`.
 
 ## Setup on a fresh clone

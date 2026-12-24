@@ -1,0 +1,22 @@
+name: Maintenance File Recurring Issues
+
+on:
+  schedule:
+    - cron: "41 9 * * 0"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  file-recurring-issues:
+    name: File Recurring Issues
+    if: ${{ github.ref == 'refs/heads/main' }}
+    cache-mode: none
+    permissions:
+      contents: read
+      issues: write
+    uses: melodic-software/ci-workflows/.github/workflows/maintenance-file-recurring-issues.yml@main
