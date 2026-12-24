@@ -413,6 +413,37 @@ test("the temp config is private and never replaces an existing file", (t) => {
   assert.equal(fs.existsSync(configPath(free)), false);
 });
 
+function runCheckWithBiome(t, biomeLine) {
+  const { dir } = enterTempRepo(t);
+  fs.writeFileSync("clean.ts", "export const ok = 1;\n");
+  const shim = path.join(dir, "biome-shim");
+  fs.writeFileSync(shim, `#!/bin/sh\n${biomeLine}\n`, { mode: 0o755 });
+  const script = path.join(HERE, "lib/biome-complexity-staged.mjs");
+  const { status, stderr } = spawnSync(process.execPath, [script, "clean.ts"], {
+    env: { ...process.env, BIOME_BIN: shim },
+    encoding: "utf8",
+  });
+  const tempConfigs = fs.readdirSync(".git").filter((name) => name.startsWith(".lh-biome-cfg-"));
+  return { status, stderr, tempConfigs };
+}
+
+test("a signal that arrives while Biome runs ends the check once the temp config is gone", (t) => {
+  const stopped = { status: 143, stderr: "", tempConfigs: [] };
+  assert.deepEqual(runCheckWithBiome(t, "kill -TERM $PPID"), stopped);
+});
+
+test("a signal that also ends Biome is not reported as a Biome error", (t) => {
+  const stopped = { status: 143, stderr: "", tempConfigs: [] };
+  assert.deepEqual(runCheckWithBiome(t, "kill -TERM $PPID $$"), stopped);
+});
+
+test("Biome that fails without a signal to the check ends it with its error", (t) => {
+  const { status, stderr, tempConfigs } = runCheckWithBiome(t, "kill -TERM $$");
+  assert.equal(status, 1);
+  assert.match(stderr, /Error: biome exited null/u);
+  assert.deepEqual(tempConfigs, []);
+});
+
 test("Biome that fails does not count as a clean lint", (t) => {
   const { dir } = enterTempRepo(t);
   const shim = path.join(dir, "biome-shim");
