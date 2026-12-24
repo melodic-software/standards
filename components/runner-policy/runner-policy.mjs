@@ -88,7 +88,6 @@ export function parseArguments(argv) {
       options: {
         json: { default: false, type: "boolean" },
         policy: { default: DEFAULT_POLICY_PATH, type: "string" },
-        "repository-visibility": { type: "string" },
         root: { default: process.cwd(), type: "string" },
       },
       strict: true,
