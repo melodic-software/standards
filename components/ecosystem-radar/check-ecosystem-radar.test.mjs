@@ -17,6 +17,8 @@ import {
 const HERE = import.meta.dirname;
 const SCHEMA_PATH = path.join(HERE, "tools.schema.json");
 const CLI_PATH = path.join(HERE, "check-ecosystem-radar.mjs");
+const SIGNAL_THRESHOLDS = { eolWarningMonths: 6, staleRepoMonths: 18, minScorecardScore: 6.5 };
+const SIGNAL_NOW_MS = Date.parse("2026-12-23T00:00:00Z");
 
 function mockResponse(body, status = 200) {
   return {
@@ -24,6 +26,24 @@ function mockResponse(body, status = 200) {
     status,
     json: async () => body,
   };
+}
+
+function fetchRoutes(routes) {
+  return async (url) => (routes.has(url) ? mockResponse(routes.get(url)) : mockResponse({}, 404));
+}
+
+function scan({ runtimes, tools, fetchFn }) {
+  return runEcosystemRadar({
+    registry: { schemaVersion: 1, thresholds: SIGNAL_THRESHOLDS, runtimes, tools },
+    now: new Date(SIGNAL_NOW_MS),
+    fetchFn,
+  });
+}
+
+function signalsOf(report) {
+  return report.findings
+    .map(({ subject, signal }) => `${subject}:${signal}`)
+    .sort((a, b) => a.localeCompare(b));
 }
 
 test("committed tools.json validates against tools.schema.json and CLI --validate-only passes", async () => {
@@ -43,9 +63,7 @@ test("committed tools.json validates against tools.schema.json and CLI --validat
 });
 
 test("runEcosystemRadar returns hasFindings=false when all runtimes and tools are healthy", async () => {
-  const registry = validateRegistry({
-    schemaVersion: 1,
-    thresholds: { eolWarningMonths: 6, staleRepoMonths: 18, minScorecardScore: 6.5 },
+  const watched = {
     runtimes: [
       { id: "node", label: "Node.js", product: "nodejs", pinnedCycle: "24", checkNewLts: true },
     ],
@@ -59,7 +77,7 @@ test("runEcosystemRadar returns hasFindings=false when all runtimes and tools ar
         scorecardCheck: true,
       },
     ],
-  });
+  };
 
   const routes = new Map([
     [
@@ -77,11 +95,7 @@ test("runEcosystemRadar returns hasFindings=false when all runtimes and tools ar
     ["https://api.securityscorecards.dev/projects/github.com/biomejs/biome", { score: 7.8 }],
   ]);
 
-  const report = await runEcosystemRadar({
-    registry,
-    now: new Date("2026-12-23T00:00:00Z"),
-    fetchFn: async (url) => mockResponse(routes.get(url)),
-  });
+  const report = await scan({ ...watched, fetchFn: fetchRoutes(routes) });
 
   assert.equal(report.hasFindings, false);
   assert.equal(report.hasErrors, false);
@@ -91,9 +105,7 @@ test("runEcosystemRadar returns hasFindings=false when all runtimes and tools ar
 });
 
 test("runEcosystemRadar flags missing cycle, scoped major tag jump, unparsable tag, and incomplete fetch errors", async () => {
-  const registry = validateRegistry({
-    schemaVersion: 1,
-    thresholds: { eolWarningMonths: 6, staleRepoMonths: 18, minScorecardScore: 6.5 },
+  const watched = {
     runtimes: [
       { id: "dotnet", label: ".NET", product: "dotnet", pinnedCycle: "99.0", checkNewLts: false },
     ],
@@ -115,7 +127,7 @@ test("runEcosystemRadar flags missing cycle, scoped major tag jump, unparsable t
         scorecardCheck: false,
       },
     ],
-  });
+  };
 
   const routes = new Map([
     ["https://endoflife.date/api/dotnet.json", [{ cycle: "10.0", lts: true, eol: "2028-11-10" }]],
@@ -137,22 +149,14 @@ test("runEcosystemRadar flags missing cycle, scoped major tag jump, unparsable t
     ],
   ]);
 
-  const report = await runEcosystemRadar({
-    registry,
-    now: new Date("2026-12-23T00:00:00Z"),
-    fetchFn: async (url) => mockResponse(routes.get(url)),
-  });
+  const report = await scan({ ...watched, fetchFn: fetchRoutes(routes) });
   assert.equal(report.hasFindings, true);
   assert.equal(report.hasErrors, true);
-  assert.deepEqual(
-    report.findings.map((f) => `${f.subject}:${f.signal}`).sort((a, b) => a.localeCompare(b)),
-    ["biome:tool-major-jump", "dotnet:runtime-cycle-missing"],
-  );
+  assert.deepEqual(signalsOf(report), ["biome:tool-major-jump", "dotnet:runtime-cycle-missing"]);
   assert.equal(report.errors[0].source, "github-release-tag");
 
-  const failingFetch = await runEcosystemRadar({
-    registry,
-    now: new Date("2026-12-23T00:00:00Z"),
+  const failingFetch = await scan({
+    ...watched,
     fetchFn: async () => mockResponse({}, 503),
   });
   assert.equal(failingFetch.hasFindings, false);
@@ -162,9 +166,7 @@ test("runEcosystemRadar flags missing cycle, scoped major tag jump, unparsable t
 });
 
 test("runEcosystemRadar detects EOL-soon, new LTS, archived repo, stale repo, major version jump, and low Scorecard", async () => {
-  const registry = validateRegistry({
-    schemaVersion: 1,
-    thresholds: { eolWarningMonths: 6, staleRepoMonths: 18, minScorecardScore: 6.5 },
+  const watched = {
     runtimes: [
       { id: "node", label: "Node.js", product: "nodejs", pinnedCycle: "22", checkNewLts: true },
       { id: "python", label: "Python", product: "python", pinnedCycle: "3.11", checkNewLts: false },
@@ -187,7 +189,7 @@ test("runEcosystemRadar detects EOL-soon, new LTS, archived repo, stale repo, ma
         scorecardCheck: false,
       },
     ],
-  });
+  };
 
   const routes = new Map([
     [
@@ -211,37 +213,22 @@ test("runEcosystemRadar detects EOL-soon, new LTS, archived repo, stale repo, ma
     ["https://api.github.com/repos/example/major-tool/releases/latest", { tag_name: "v3.0.0" }],
   ]);
 
-  const report = await runEcosystemRadar({
-    registry,
-    now: new Date("2026-12-23T00:00:00Z"),
-    fetchFn: async (url) => {
-      if (!routes.has(url)) return mockResponse({}, 404);
-      return mockResponse(routes.get(url));
-    },
-  });
+  const report = await scan({ ...watched, fetchFn: fetchRoutes(routes) });
 
   assert.equal(report.hasFindings, true);
-  assert.deepEqual(
-    report.findings
-      .map((item) => `${item.subject}:${item.signal}`)
-      .sort((a, b) => a.localeCompare(b)),
-    [
-      "major-tool:tool-major-jump",
-      "node:runtime-eol-soon",
-      "node:runtime-new-lts",
-      "old-tool:tool-archived",
-      "old-tool:tool-low-scorecard",
-      "old-tool:tool-stale",
-      "python:runtime-eol",
-    ],
-  );
+  assert.deepEqual(signalsOf(report), [
+    "major-tool:tool-major-jump",
+    "node:runtime-eol-soon",
+    "node:runtime-new-lts",
+    "old-tool:tool-archived",
+    "old-tool:tool-low-scorecard",
+    "old-tool:tool-stale",
+    "python:runtime-eol",
+  ]);
   assert.match(report.summaryMarkdown, /`tool-archived`/u);
   assert.match(report.summaryMarkdown, /`tool-low-scorecard`/u);
   assert.match(report.summaryMarkdown, /`runtime-new-lts`/u);
 });
-
-const SIGNAL_THRESHOLDS = { eolWarningMonths: 6, staleRepoMonths: 18, minScorecardScore: 6.5 };
-const SIGNAL_NOW_MS = Date.parse("2026-12-23T00:00:00Z");
 
 test("evaluateRuntimeCycles serializes every runtime signal with its subject, label, and pinned cycle", () => {
   const runtime = {

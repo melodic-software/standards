@@ -31,6 +31,25 @@ function makeLines(count, prefix = "line") {
   return `${Array.from({ length: count }, (_, index) => `${prefix} ${index + 1}`).join("\n")}\n`;
 }
 
+async function useDirectory(t) {
+  const root = await mkdtemp(path.join(tmpdir(), "max-file-lines-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  return root;
+}
+
+async function writeFiles(root, files) {
+  for (const [file, content] of Object.entries(files)) {
+    const full = path.join(root, file);
+    await mkdir(path.dirname(full), { recursive: true });
+    await writeFile(
+      full,
+      typeof content === "object" && !Buffer.isBuffer(content)
+        ? JSON.stringify({ schemaVersion: 1, ...content })
+        : content,
+    );
+  }
+}
+
 test("committed policy.json and JSON schemas validate", async () => {
   assert.equal(POLICY.schemaVersion, 1);
   assert.equal(POLICY.defaultMaxLines, 1000);
@@ -53,132 +72,108 @@ test("countLines handles empty, LF, CRLF, and trailing newline consistently", ()
   assert.equal(countLines("a\rb\rc\r"), 3);
 });
 
-test("without a base, the scan reports each file over 1000 lines", async () => {
-  const root = await mkdtemp(path.join(tmpdir(), "max-file-lines-default-"));
-  try {
-    await mkdir(path.join(root, "src"), { recursive: true });
-    await writeFile(path.join(root, "src", "ok.mjs"), makeLines(1000));
-    await writeFile(path.join(root, "src", "too-big.mjs"), makeLines(1001));
+test("without a base, the scan reports each file over 1000 lines", async (t) => {
+  const root = await useDirectory(t);
+  await writeFiles(root, {
+    "src/ok.mjs": makeLines(1000),
+    "src/too-big.mjs": makeLines(1001),
+  });
 
-    const result = await scanRepository({ root, policy: POLICY, useGit: false });
-    assert.equal(result.filesChecked, 2);
-    assert.equal(result.findings.length, 1);
-    assert.equal(result.findings[0].rule, "max-file-lines-exceeded");
-    assert.equal(result.findings[0].file, "src/too-big.mjs");
-    assert.equal(result.findings[0].actual, 1001);
-    assert.equal(result.findings[0].limit, 1000);
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
+  const result = await scanRepository({ root, policy: POLICY, useGit: false });
+  assert.equal(result.filesChecked, 2);
+  assert.equal(result.findings.length, 1);
+  assert.equal(result.findings[0].rule, "max-file-lines-exceeded");
+  assert.equal(result.findings[0].file, "src/too-big.mjs");
+  assert.equal(result.findings[0].actual, 1001);
+  assert.equal(result.findings[0].limit, 1000);
 });
 
-test("path and repository overrides enforce tighter subtree caps", async () => {
-  const root = await mkdtemp(path.join(tmpdir(), "max-file-lines-override-"));
-  try {
-    await mkdir(path.join(root, "packages", "automation-core", "src"), { recursive: true });
-    await mkdir(path.join(root, "scripts"), { recursive: true });
-    await writeFile(path.join(root, "packages", "automation-core", "src", "ok.ts"), makeLines(400));
-    await writeFile(
-      path.join(root, "packages", "automation-core", "src", "big.ts"),
-      makeLines(401),
-    );
-    await writeFile(path.join(root, "scripts", "helper.mjs"), makeLines(800));
+test("path and repository overrides enforce tighter subtree caps", async (t) => {
+  const root = await useDirectory(t);
+  await writeFiles(root, {
+    "packages/automation-core/src/ok.ts": makeLines(400),
+    "packages/automation-core/src/big.ts": makeLines(401),
+    "scripts/helper.mjs": makeLines(800),
+  });
 
-    const config = validateConfig(
-      {
-        schemaVersion: 1,
-        overrides: [
-          {
-            id: "automation-core-src",
-            globs: ["packages/automation-core/src/**"],
-            maxLines: 400,
-            reason: "Keep automation-core runtime modules focused.",
-          },
-        ],
-      },
-      { policy: POLICY },
-    );
-
-    const result = await scanRepository({ root, policy: POLICY, config, useGit: false });
-    assert.equal(result.filesChecked, 3);
-    assert.equal(result.findings.length, 1);
-    assert.equal(result.findings[0].file, "packages/automation-core/src/big.ts");
-    assert.equal(result.findings[0].limit, 400);
-    assert.equal(result.findings[0].source, "override:automation-core-src");
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
-test("policy-level repo-scoped overrides apply only to matching repo", async () => {
-  const root = await mkdtemp(path.join(tmpdir(), "max-file-lines-repo-override-"));
-  try {
-    await mkdir(path.join(root, "packages", "automation-core", "src"), { recursive: true });
-    await writeFile(
-      path.join(root, "packages", "automation-core", "src", "core.ts"),
-      makeLines(450),
-    );
-
-    const policyWithRepoOverride = validatePolicy({
-      ...POLICY,
+  const config = validateConfig(
+    {
+      schemaVersion: 1,
       overrides: [
         {
-          id: "ci-workflows-automation-core",
-          repo: "melodic-software/ci-workflows",
+          id: "automation-core-src",
           globs: ["packages/automation-core/src/**"],
           maxLines: 400,
-          reason: "Automation-core modules stay under 400 lines.",
+          reason: "Keep automation-core runtime modules focused.",
         },
       ],
-    });
+    },
+    { policy: POLICY },
+  );
 
-    const otherRepo = await scanRepository({
-      root,
-      policy: policyWithRepoOverride,
-      repo: "melodic-software/standards",
-      useGit: false,
-    });
-    assert.deepEqual(otherRepo.findings, []);
-
-    const matchingRepo = await scanRepository({
-      root,
-      policy: policyWithRepoOverride,
-      repo: "melodic-software/ci-workflows",
-      useGit: false,
-    });
-    assert.equal(matchingRepo.findings.length, 1);
-    assert.equal(matchingRepo.findings[0].limit, 400);
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
+  const result = await scanRepository({ root, policy: POLICY, config, useGit: false });
+  assert.equal(result.filesChecked, 3);
+  assert.equal(result.findings.length, 1);
+  assert.equal(result.findings[0].file, "packages/automation-core/src/big.ts");
+  assert.equal(result.findings[0].limit, 400);
+  assert.equal(result.findings[0].source, "override:automation-core-src");
 });
 
-test("lockfiles, changelogs, fixtures, vendored code, generated headers, OpenAPI JSON, and binaries never fail", async () => {
-  const root = await mkdtemp(path.join(tmpdir(), "max-file-lines-excludes-"));
-  try {
-    await mkdir(path.join(root, "tests", "fixtures"), { recursive: true });
-    await mkdir(path.join(root, "vendor", "lib"), { recursive: true });
-    await mkdir(path.join(root, "api"), { recursive: true });
-    await mkdir(path.join(root, "src"), { recursive: true });
-    await writeFile(path.join(root, "package-lock.json"), makeLines(2500));
-    await writeFile(path.join(root, "tests", "fixtures", "large.json"), makeLines(1500));
-    await writeFile(path.join(root, "vendor", "lib", "dep.js"), makeLines(1500));
-    await writeFile(path.join(root, "api", "openapi.json"), makeLines(2000));
-    await writeFile(path.join(root, "src", "auto.cs"), `// <auto-generated />\n${makeLines(1500)}`);
-    await writeFile(
-      path.join(root, "src", "binary.dat"),
-      Buffer.concat([Buffer.from([0x00, 0x01, 0x02]), Buffer.from(makeLines(1500))]),
-    );
-    await writeFile(path.join(root, "CHANGELOG.md"), makeLines(1500));
-    await writeFile(path.join(root, "src", "normal.mjs"), makeLines(100));
+test("policy-level repo-scoped overrides apply only to matching repo", async (t) => {
+  const root = await useDirectory(t);
+  await writeFiles(root, { "packages/automation-core/src/core.ts": makeLines(450) });
 
-    const result = await scanRepository({ root, policy: POLICY, useGit: false });
-    assert.equal(result.filesChecked, 1);
-    assert.equal(result.filesExcluded, 7);
-    assert.deepEqual(result.findings, []);
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
+  const policyWithRepoOverride = validatePolicy({
+    ...POLICY,
+    overrides: [
+      {
+        id: "ci-workflows-automation-core",
+        repo: "melodic-software/ci-workflows",
+        globs: ["packages/automation-core/src/**"],
+        maxLines: 400,
+        reason: "Automation-core modules stay under 400 lines.",
+      },
+    ],
+  });
+
+  const otherRepo = await scanRepository({
+    root,
+    policy: policyWithRepoOverride,
+    repo: "melodic-software/standards",
+    useGit: false,
+  });
+  assert.deepEqual(otherRepo.findings, []);
+
+  const matchingRepo = await scanRepository({
+    root,
+    policy: policyWithRepoOverride,
+    repo: "melodic-software/ci-workflows",
+    useGit: false,
+  });
+  assert.equal(matchingRepo.findings.length, 1);
+  assert.equal(matchingRepo.findings[0].limit, 400);
+});
+
+test("lockfiles, changelogs, fixtures, vendored code, generated headers, OpenAPI JSON, and binaries never fail", async (t) => {
+  const root = await useDirectory(t);
+  await writeFiles(root, {
+    "package-lock.json": makeLines(2500),
+    "tests/fixtures/large.json": makeLines(1500),
+    "vendor/lib/dep.js": makeLines(1500),
+    "api/openapi.json": makeLines(2000),
+    "src/auto.cs": `// <auto-generated />\n${makeLines(1500)}`,
+    "src/binary.dat": Buffer.concat([
+      Buffer.from([0x00, 0x01, 0x02]),
+      Buffer.from(makeLines(1500)),
+    ]),
+    "CHANGELOG.md": makeLines(1500),
+    "src/normal.mjs": makeLines(100),
+  });
+
+  const result = await scanRepository({ root, policy: POLICY, useGit: false });
+  assert.equal(result.filesChecked, 1);
+  assert.equal(result.filesExcluded, 7);
+  assert.deepEqual(result.findings, []);
 });
 
 test("config validation fails closed on loosening org cap, missing reasons, or invalid shapes", () => {
@@ -227,9 +222,11 @@ test("config validation fails closed on loosening org cap, missing reasons, or i
   assert.deepEqual(parseArguments(["--files", "--", "src/a.mjs"]).stagedFiles, ["src/a.mjs"]);
 });
 
+const summarize = ({ findings }) =>
+  findings.map(({ rule, file }) => `${rule.replace("max-file-lines-", "")} ${file}`);
+
 async function makeRepository(t, baseFiles = {}) {
-  const root = await mkdtemp(path.join(tmpdir(), "max-file-lines-git-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  const root = await useDirectory(t);
   const env = {
     ...process.env,
     GIT_CONFIG_GLOBAL: "/dev/null",
@@ -242,41 +239,31 @@ async function makeRepository(t, baseFiles = {}) {
   const git = (...args) =>
     execFileSync("git", ["-C", root, ...args], { encoding: "utf8", env, stdio: "pipe" }).trim();
   const write = async (files) => {
-    for (const [file, content] of Object.entries(files)) {
-      const full = path.join(root, file);
-      await mkdir(path.dirname(full), { recursive: true });
-      await writeFile(
-        full,
-        typeof content === "object" && !Buffer.isBuffer(content)
-          ? JSON.stringify({ schemaVersion: 1, ...content })
-          : content,
-      );
-    }
+    await writeFiles(root, files);
     git("add", "-A");
   };
   const commit = async (message, files = {}) => {
     await write(files);
     git("commit", "-q", "--allow-empty", "-m", message);
   };
-  const check = (...args) => {
-    const run = spawnSync(process.execPath, [CHECKER, "--root", root, "--json", ...args], {
-      cwd: root,
+  const run = (args, options) =>
+    spawnSync(process.execPath, [CHECKER, "--root", root, ...args], {
       encoding: "utf8",
       env,
+      ...options,
     });
-    assert.equal(run.stderr, "");
-    const report = JSON.parse(run.stdout);
-    assert.equal(run.status, report.ok ? 0 : 1);
+  const check = (...args) => {
+    const { status, stderr, stdout } = run(["--json", ...args], { cwd: root });
+    assert.equal(stderr, "");
+    const report = JSON.parse(stdout);
+    assert.equal(status, report.ok ? 0 : 1);
     return report;
   };
-  const failures = (...args) =>
-    check(...args).findings.map(
-      ({ rule, file }) => `${rule.replace("max-file-lines-", "")} ${file}`,
-    );
+  const failures = (...args) => summarize(check(...args));
   git("init", "-q", "-b", "main");
   await commit("base", { "README.md": "base\n", ...baseFiles });
   git("checkout", "-q", "-b", "change");
-  return { root, git, write, commit, check, failures };
+  return { root, git, write, commit, run, check, failures };
 }
 
 const BASE = ["--base-ref", "main"];
@@ -342,9 +329,10 @@ test("against the base, an untracked file counts unless Git ignores it", async (
   const name = "package/:(glob) new\n.mjs";
   await writeFile(path.join(root, name), makeLines(1001));
   await writeFile(path.join(root, "package/dropped.mjs"), makeLines(1501, "dropped"));
-  assert.deepEqual(failures(...BASE), [`exceeded ${name}`, "grew package/dropped.mjs"]);
+  const report = check(...BASE);
+  assert.deepEqual(summarize(report), [`exceeded ${name}`, "grew package/dropped.mjs"]);
   assert.match(
-    check(...BASE).findings[0].message,
+    report.findings[0].message,
     /^new file with 1001 lines, .* If you do not mean to commit this untracked file, delete it or add it to \.gitignore\.$/,
   );
   const below = await scanRepository({
@@ -456,12 +444,10 @@ test("an invalid base configuration excuses nothing and does not block its repai
 });
 
 test("an unreadable configuration names its file and its fix", async (t) => {
-  const { root, write } = await makeRepository(t);
-  const run = (...args) =>
-    spawnSync(process.execPath, [CHECKER, "--root", root, ...args], { encoding: "utf8" });
+  const { write, run } = await makeRepository(t);
   await write({ [DEFAULT_CONFIG_REL]: "{ not json" });
   for (const args of [BASE, ["--files", "README.md"], []]) {
-    const { status, stderr } = run(...args);
+    const { status, stderr } = run(args);
     assert.equal(status, 2);
     assert.match(stderr, /^max-file-lines: \.github\/max-file-lines\.json: .*JSON.* Fix: correct/);
   }
@@ -517,8 +503,9 @@ test("an added exclusion fails and excuses neither new nor existing files", asyn
 
   const pretty = JSON.stringify({ schemaVersion: 1, ...config }, null, 2);
   await write({ [DEFAULT_CONFIG_REL]: pretty, "src/new.mjs": makeLines(1500) });
-  assert.deepEqual(failures(...BASE), [`exclusion ${DEFAULT_CONFIG_REL}`, "exceeded src/new.mjs"]);
-  const [{ line, message }] = check(...BASE).findings;
+  const report = check(...BASE);
+  assert.deepEqual(summarize(report), [`exclusion ${DEFAULT_CONFIG_REL}`, "exceeded src/new.mjs"]);
+  const [{ line, message }] = report.findings;
   assert.equal(pretty.split("\n")[line - 1].trim(), '"glob": "src/**",');
   assert.match(message, /adds the exclusion "src\/\*\*".* Fix: remove it;/);
 
@@ -580,9 +567,10 @@ test("moving a counted file to an excluded path does not let it pass", async (t)
     git("mv", "big.ts", target);
     git("mv", "vendor/dep.js", "fixtures/dep.js");
     await write({ [target]: makeLines(1700) });
-    assert.deepEqual(failures(...BASE), [`loosened ${target}`]);
+    const report = check(...BASE);
+    assert.deepEqual(summarize(report), [`loosened ${target}`]);
     assert.deepEqual(failures("--files", target, "fixtures/dep.js"), [`loosened ${target}`]);
-    assert.match(check(...BASE).findings[0].message, /moves it from big\.ts to .* Fix: undo that;/);
+    assert.match(report.findings[0].message, /moves it from big\.ts to .* Fix: undo that;/);
     git("reset", "-q", "--hard");
     assert.deepEqual(failures(...BASE), []);
   }
@@ -763,12 +751,10 @@ test("the stated fix clears the check for code, tests, documents, and data", asy
 });
 
 test("the text report gives location, rule, fix, what is not a fix, and the mode, base, and count", async (t) => {
-  const { root, git, write } = await makeRepository(t, { "src/old.mjs": makeLines(1500) });
+  const { git, write, run } = await makeRepository(t, { "src/old.mjs": makeLines(1500) });
   await write({ "src/new.mjs": makeLines(1200), "src/old.mjs": makeLines(1520) });
-  const run = (...args) =>
-    spawnSync(process.execPath, [CHECKER, "--root", root, ...args], { encoding: "utf8" });
 
-  const blocked = run(...BASE);
+  const blocked = run(BASE);
   assert.equal(blocked.status, 1);
   assert.match(
     blocked.stderr,
@@ -788,7 +774,7 @@ test("the text report gives location, rule, fix, what is not a fix, and the mode
     /^max-file-lines \(enforcing; base: merge base with main, .*\): .* 2 finding\(s\)\.$/m,
   );
 
-  const report = run();
+  const report = run([]);
   assert.equal(report.status, 0);
   assert.match(
     report.stdout,
@@ -796,5 +782,5 @@ test("the text report gives location, rule, fix, what is not a fix, and the mode
   );
 
   git("reset", "-q", "--hard");
-  assert.match(run(...BASE).stdout, /^max-file-lines \(enforcing; .*\): .* 0 finding\(s\)\.$/m);
+  assert.match(run(BASE).stdout, /^max-file-lines \(enforcing; .*\): .* 0 finding\(s\)\.$/m);
 });
