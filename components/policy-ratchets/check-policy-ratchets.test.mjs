@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import process from "node:process";
 import test from "node:test";
 
 import Ajv2020 from "ajv/dist/2020.js";
@@ -20,12 +18,24 @@ import {
   commitFiles,
   functionOf,
   git,
+  runCommand,
   useRepository,
   writeFiles,
 } from "./test-repository.mjs";
 
 const HERE = import.meta.dirname;
-const CLI_PATH = path.join(HERE, "check-policy-ratchets.mjs");
+
+function cantFailFindings(path, count, lines) {
+  const result = evaluatePolicyRatchets({
+    mode: "enforcing",
+    ratchets: { cantFailTests: "error" },
+    files: [{ path, content: lines.join("\n") }],
+  });
+  assert.equal(result.ok, false);
+  const found = result.blockingFindings.filter((item) => item.rule === "cant-fail-test");
+  assert.equal(found.length, count, JSON.stringify(found));
+  return found;
+}
 
 function packingFindings(options) {
   const result = evaluatePolicyRatchets(options);
@@ -249,12 +259,7 @@ test("CLI supports --root, --config, --mode, --files, --changed, and --json", (t
   });
   writeFiles(rootDir, { "good.js": functionOf(3) });
 
-  const runJson = (...args) =>
-    spawnSync(
-      process.execPath,
-      [CLI_PATH, "--root", rootDir, "--config", config, ...args, "--json"],
-      { encoding: "utf8" },
-    );
+  const runJson = (...args) => runCommand("--root", rootDir, "--config", config, ...args, "--json");
 
   const jsonFail = runJson("--changed");
   assert.equal(jsonFail.status, 1, jsonFail.stderr);
@@ -271,44 +276,31 @@ test("CLI supports --root, --config, --mode, --files, --changed, and --json", (t
 });
 
 test("cant-fail scanner parses Playwright destructured callback params and function-expression callbacks", () => {
-  const result = evaluatePolicyRatchets({
-    mode: "enforcing",
-    ratchets: { cantFailTests: "error" },
-    files: [
-      {
-        path: "e2e/login.spec.ts",
-        content: [
-          'test("logs in", async ({ page }) => {',
-          '  await page.goto("/login");',
-          "  await expect(page).toHaveTitle(/Dashboard/);",
-          "});",
-          "test(",
-          '  "logs in with destructured fixture",',
-          '  { tag: "@smoke" },',
-          "  async ({",
-          "    page,",
-          "    context,",
-          "  }) => {",
-          '    await page.goto("/login");',
-          "    await expect(page).toHaveTitle(/Dashboard/);",
-          "    assert.ok(context);",
-          "  },",
-          ");",
-          'test("function callback with destructured arg", async function ({ page }) {',
-          "  await expect(page).toBeVisible();",
-          "});",
-          'test("destructured callback missing assertions", async ({ page }) => {',
-          '  await page.goto("/noop");',
-          "});",
-          "",
-        ].join("\n"),
-      },
-    ],
-  });
-
-  assert.equal(result.ok, false);
-  const cantFail = result.blockingFindings.filter((item) => item.rule === "cant-fail-test");
-  assert.equal(cantFail.length, 1, JSON.stringify(cantFail));
+  const cantFail = cantFailFindings("e2e/login.spec.ts", 1, [
+    'test("logs in", async ({ page }) => {',
+    '  await page.goto("/login");',
+    "  await expect(page).toHaveTitle(/Dashboard/);",
+    "});",
+    "test(",
+    '  "logs in with destructured fixture",',
+    '  { tag: "@smoke" },',
+    "  async ({",
+    "    page,",
+    "    context,",
+    "  }) => {",
+    '    await page.goto("/login");',
+    "    await expect(page).toHaveTitle(/Dashboard/);",
+    "    assert.ok(context);",
+    "  },",
+    ");",
+    'test("function callback with destructured arg", async function ({ page }) {',
+    "  await expect(page).toBeVisible();",
+    "});",
+    'test("destructured callback missing assertions", async ({ page }) => {',
+    '  await page.goto("/noop");',
+    "});",
+    "",
+  ]);
   assert.match(cantFail[0].message, /destructured callback missing assertions/u);
 });
 
@@ -348,114 +340,75 @@ test("auto-mode context-budget compares growth strictly in the violated dimensio
 });
 
 test("cant-fail scanner handles Python triple-quoted strings with column-0 lines and helpers", () => {
-  const result = evaluatePolicyRatchets({
-    mode: "enforcing",
-    ratchets: { cantFailTests: "error" },
-    files: [
-      {
-        path: "tests/test_sources.py",
-        content: [
-          "def _assert_registered(result):",
-          "    assert result is not None",
-          "",
-          "class TestSources:",
-          "    def test_triple_quoted_column_zero_with_real_assertion(self) -> None:",
-          '        module_code = \'\'\'"""Synthetic module."""',
-          "",
-          "from __future__ import annotations",
-          "",
-          "def helper():",
-          "    return 1",
-          "'''",
-          "        self.assertIn('annotations', module_code)",
-          "",
-          "    def test_triple_quoted_fake_assert_only(self) -> None:",
-          "        module_code = '''",
-          "from __future__ import annotations",
-          "assert True",
-          "'''",
-          "        _ = len(module_code)",
-          "",
-          "    def test_uses_python_helper(self) -> None:",
-          "        _assert_registered('ok')",
-          "",
-        ].join("\n"),
-      },
-    ],
-  });
-
-  assert.equal(result.ok, false);
-  const cantFail = result.blockingFindings.filter((item) => item.rule === "cant-fail-test");
-  assert.equal(cantFail.length, 1, JSON.stringify(cantFail));
+  const cantFail = cantFailFindings("tests/test_sources.py", 1, [
+    "def _assert_registered(result):",
+    "    assert result is not None",
+    "",
+    "class TestSources:",
+    "    def test_triple_quoted_column_zero_with_real_assertion(self) -> None:",
+    '        module_code = \'\'\'"""Synthetic module."""',
+    "",
+    "from __future__ import annotations",
+    "",
+    "def helper():",
+    "    return 1",
+    "'''",
+    "        self.assertIn('annotations', module_code)",
+    "",
+    "    def test_triple_quoted_fake_assert_only(self) -> None:",
+    "        module_code = '''",
+    "from __future__ import annotations",
+    "assert True",
+    "'''",
+    "        _ = len(module_code)",
+    "",
+    "    def test_uses_python_helper(self) -> None:",
+    "        _assert_registered('ok')",
+    "",
+  ]);
   assert.match(cantFail[0].message, /test_triple_quoted_fake_assert_only.*zero assertions/u);
 });
 
 test("cant-fail scanner tracks JS nested template literals, multiline strings, and block comments", () => {
-  const result = evaluatePolicyRatchets({
-    mode: "enforcing",
-    ratchets: { cantFailTests: "error" },
-    files: [
-      {
-        path: "scripts/lock-changes.test.cjs",
-        content: [
-          'test("nested template literal with braces and quotes", (t) => {',
-          "  /* stray closing brace in block comment: } */",
-          "  const after = `${committed.replace(",
-          '    "dependencies:\\n",',
-          `    \`$&    { a/b@\${a}: {commit: sha1-\${a}, ref: a"}, c/d@\${b}: {commit: sha1-\${b}, ref: "c}\\n\`,`,
-          `  )}    # "}, 'actions/checkout@v7': {ref: 'v7', commit: 'sha1-\${NEW}', repo_id: 7}}\\n\`;`,
-          "  assert.equal(after.length > 0, true);",
-          "});",
-          'test("nested template literal missing assertions", (t) => {',
-          "  const after = `${committed.replace(",
-          '    "dependencies:\\n",',
-          '    `$& { ref: "c}\\n`,',
-          '  )} # "}}`;',
-          "  void after;",
-          "});",
-          "",
-        ].join("\n"),
-      },
-    ],
-  });
-
-  assert.equal(result.ok, false);
-  const cantFail = result.blockingFindings.filter((item) => item.rule === "cant-fail-test");
-  assert.equal(cantFail.length, 1, JSON.stringify(cantFail));
+  const cantFail = cantFailFindings("scripts/lock-changes.test.cjs", 1, [
+    'test("nested template literal with braces and quotes", (t) => {',
+    "  /* stray closing brace in block comment: } */",
+    "  const after = `${committed.replace(",
+    '    "dependencies:\\n",',
+    `    \`$&    { a/b@\${a}: {commit: sha1-\${a}, ref: a"}, c/d@\${b}: {commit: sha1-\${b}, ref: "c}\\n\`,`,
+    `  )}    # "}, 'actions/checkout@v7': {ref: 'v7', commit: 'sha1-\${NEW}', repo_id: 7}}\\n\`;`,
+    "  assert.equal(after.length > 0, true);",
+    "});",
+    'test("nested template literal missing assertions", (t) => {',
+    "  const after = `${committed.replace(",
+    '    "dependencies:\\n",',
+    '    `$& { ref: "c}\\n`,',
+    '  )} # "}}`;',
+    "  void after;",
+    "});",
+    "",
+  ]);
   assert.match(cantFail[0].message, /nested template literal missing assertions.*zero assertions/u);
 });
 
 test("cant-fail scanner masks JS string literals and comments before focused-test and inert-assertion checks", () => {
-  const result = evaluatePolicyRatchets({
-    mode: "enforcing",
-    ratchets: { cantFailTests: "error" },
-    files: [
-      {
-        path: "src/repository-checks.test.ts",
-        content: [
-          'test("scanner fixture strings do not trigger false positives", () => {',
-          "  const fixtures = [",
-          "    'test(\"inert\", () => { expect(true).toBe(true); expect(x).toBe(x); });',",
-          "    'it.only(\"focused\", () => { expect(1).toBe(1); });',",
-          "  ];",
-          '  // it.only("commented", () => { expect(true).toBe(true); });',
-          "  assert.equal(fixtures.length, 2);",
-          "});",
-          'it.only("real focused test", () => {',
-          "  expect(actual).toBe(expected);",
-          "});",
-          'test("real inert test", () => {',
-          "  expect(true).toBe(true);",
-          "});",
-          "",
-        ].join("\n"),
-      },
-    ],
-  });
-
-  assert.equal(result.ok, false);
-  const cantFail = result.blockingFindings.filter((item) => item.rule === "cant-fail-test");
-  assert.equal(cantFail.length, 2, JSON.stringify(cantFail));
+  const cantFail = cantFailFindings("src/repository-checks.test.ts", 2, [
+    'test("scanner fixture strings do not trigger false positives", () => {',
+    "  const fixtures = [",
+    "    'test(\"inert\", () => { expect(true).toBe(true); expect(x).toBe(x); });',",
+    "    'it.only(\"focused\", () => { expect(1).toBe(1); });',",
+    "  ];",
+    '  // it.only("commented", () => { expect(true).toBe(true); });',
+    "  assert.equal(fixtures.length, 2);",
+    "});",
+    'it.only("real focused test", () => {',
+    "  expect(actual).toBe(expected);",
+    "});",
+    'test("real inert test", () => {',
+    "  expect(true).toBe(true);",
+    "});",
+    "",
+  ]);
   assert.ok(
     cantFail.some((f) => /focused test modifier/u.test(f.message) && f.line === 9),
     JSON.stringify(cantFail),
@@ -469,32 +422,19 @@ test("cant-fail scanner masks JS string literals and comments before focused-tes
 });
 
 test("cant-fail scanner preserves dynamic and tagged JS template literals during inert-assertion checks", () => {
-  const result = evaluatePolicyRatchets({
-    mode: "enforcing",
-    ratchets: { cantFailTests: "error" },
-    files: [
-      {
-        path: "src/dynamic-templates.test.ts",
-        content: [
-          'test("interpolated and tagged templates are dynamic", () => {',
-          `  expect(\`\${next()}\`).toBe(\`\${next()}\`);`,
-          "  expect(tag`value`).toBe(tag`value`);",
-          "  expect(getTag()`value`).toBe(getTag()`value`);",
-          `  const sample = \`\${x} it.only("f", () => { expect(true).toBe(true); })\`;`,
-          "  assert.ok(sample);",
-          "});",
-          'test("untagged constant template self-compare is still inert", () => {',
-          "  expect(`constant`).toBe(`constant`);",
-          "});",
-          "",
-        ].join("\n"),
-      },
-    ],
-  });
-
-  assert.equal(result.ok, false);
-  const cantFail = result.blockingFindings.filter((item) => item.rule === "cant-fail-test");
-  assert.equal(cantFail.length, 1, JSON.stringify(cantFail));
+  const cantFail = cantFailFindings("src/dynamic-templates.test.ts", 1, [
+    'test("interpolated and tagged templates are dynamic", () => {',
+    `  expect(\`\${next()}\`).toBe(\`\${next()}\`);`,
+    "  expect(tag`value`).toBe(tag`value`);",
+    "  expect(getTag()`value`).toBe(getTag()`value`);",
+    `  const sample = \`\${x} it.only("f", () => { expect(true).toBe(true); })\`;`,
+    "  assert.ok(sample);",
+    "});",
+    'test("untagged constant template self-compare is still inert", () => {',
+    "  expect(`constant`).toBe(`constant`);",
+    "});",
+    "",
+  ]);
   assert.match(
     cantFail[0].message,
     /untagged constant template self-compare is still inert.*inert constant or self-comparison/u,
@@ -502,40 +442,27 @@ test("cant-fail scanner preserves dynamic and tagged JS template literals during
 });
 
 test("cant-fail scanner excludes Python string fixtures from helper discovery", () => {
-  const result = evaluatePolicyRatchets({
-    mode: "enforcing",
-    ratchets: { cantFailTests: "error" },
-    files: [
-      {
-        path: "tests/test_helper_fixtures.py",
-        content: [
-          'FIXTURE = """',
-          "def helper():",
-          "    assert False",
-          '"""',
-          "",
-          "def helper():",
-          "    return 1",
-          "",
-          "def helper_with_string_assert():",
-          '    return """',
-          "    assert False",
-          '    """',
-          "",
-          "def test_calls_non_asserting_helper():",
-          "    helper()",
-          "",
-          "def test_calls_string_assert_helper():",
-          "    helper_with_string_assert()",
-          "",
-        ].join("\n"),
-      },
-    ],
-  });
-
-  assert.equal(result.ok, false);
-  const cantFail = result.blockingFindings.filter((item) => item.rule === "cant-fail-test");
-  assert.equal(cantFail.length, 2, JSON.stringify(cantFail));
+  const cantFail = cantFailFindings("tests/test_helper_fixtures.py", 2, [
+    'FIXTURE = """',
+    "def helper():",
+    "    assert False",
+    '"""',
+    "",
+    "def helper():",
+    "    return 1",
+    "",
+    "def helper_with_string_assert():",
+    '    return """',
+    "    assert False",
+    '    """',
+    "",
+    "def test_calls_non_asserting_helper():",
+    "    helper()",
+    "",
+    "def test_calls_string_assert_helper():",
+    "    helper_with_string_assert()",
+    "",
+  ]);
   assert.ok(
     cantFail.some((f) => /test_calls_non_asserting_helper.*zero assertions/u.test(f.message)),
     JSON.stringify(cantFail),
@@ -547,66 +474,53 @@ test("cant-fail scanner excludes Python string fixtures from helper discovery", 
 });
 
 test("cant-fail scanner skips expression-bodied JS arrow callbacks and detects generic TS helpers", () => {
-  const result = evaluatePolicyRatchets({
-    mode: "enforcing",
-    ratchets: { cantFailTests: "error" },
-    files: [
-      {
-        path: "test/cli.test.ts",
-        content: [
-          "async function signalWhile<T extends { dir: string; reached: (parent: string) => boolean }>(",
-          "  signal: string,",
-          "  setup: (fakes: string) => T & { java?: string },",
-          ") {",
-          "  const phase = setup(signal);",
-          "  assert.ok(phase.dir.length > 0);",
-          "  return phase;",
-          "}",
-          "test(",
-          '  "expression-bodied arrow calling helper with nested callback",',
-          "  { timeout: 60_000 },",
-          "  () =>",
-          "    signalWhile(signal, (fakes) => {",
-          "      const drawing = fakes;",
-          "      return { dir: drawing, reached: () => true };",
-          "    }),",
-          ");",
-          "test(",
-          '  "expression-bodied arrow calling helper with nested object literal",',
-          "  { timeout: 60_000 },",
-          "  () =>",
-          "    signalWhile(signal, () => ({",
-          '      dir: "grid",',
-          "      reached: (parent) => {",
-          "        return parent.length > 0;",
-          "      },",
-          "    })),",
-          ");",
-          'test("expression-bodied arrow with ternary object literal", () => (ok) ? { a: 1 } : { b: 2 });',
-          "test(",
-          '  "block-bodied arrow calling generic TS helper",',
-          "  { timeout: 30_000 },",
-          "  async () => {",
-          '    await signalWhile(signal, () => ({ dir: "ok", reached: () => true }));',
-          "  },",
-          ");",
-          'test("block body with default arrow param missing assertions", (fn = () => { return 1; }) => {',
-          "  const x = fn();",
-          "  void x;",
-          "});",
-          'test("block body with comment between arrow and brace missing assertions", () => /* comment */ {',
-          "  const x = 1;",
-          "  void x;",
-          "});",
-          "",
-        ].join("\n"),
-      },
-    ],
-  });
-
-  assert.equal(result.ok, false);
-  const cantFail = result.blockingFindings.filter((item) => item.rule === "cant-fail-test");
-  assert.equal(cantFail.length, 2, JSON.stringify(cantFail));
+  const cantFail = cantFailFindings("test/cli.test.ts", 2, [
+    "async function signalWhile<T extends { dir: string; reached: (parent: string) => boolean }>(",
+    "  signal: string,",
+    "  setup: (fakes: string) => T & { java?: string },",
+    ") {",
+    "  const phase = setup(signal);",
+    "  assert.ok(phase.dir.length > 0);",
+    "  return phase;",
+    "}",
+    "test(",
+    '  "expression-bodied arrow calling helper with nested callback",',
+    "  { timeout: 60_000 },",
+    "  () =>",
+    "    signalWhile(signal, (fakes) => {",
+    "      const drawing = fakes;",
+    "      return { dir: drawing, reached: () => true };",
+    "    }),",
+    ");",
+    "test(",
+    '  "expression-bodied arrow calling helper with nested object literal",',
+    "  { timeout: 60_000 },",
+    "  () =>",
+    "    signalWhile(signal, () => ({",
+    '      dir: "grid",',
+    "      reached: (parent) => {",
+    "        return parent.length > 0;",
+    "      },",
+    "    })),",
+    ");",
+    'test("expression-bodied arrow with ternary object literal", () => (ok) ? { a: 1 } : { b: 2 });',
+    "test(",
+    '  "block-bodied arrow calling generic TS helper",',
+    "  { timeout: 30_000 },",
+    "  async () => {",
+    '    await signalWhile(signal, () => ({ dir: "ok", reached: () => true }));',
+    "  },",
+    ");",
+    'test("block body with default arrow param missing assertions", (fn = () => { return 1; }) => {',
+    "  const x = fn();",
+    "  void x;",
+    "});",
+    'test("block body with comment between arrow and brace missing assertions", () => /* comment */ {',
+    "  const x = 1;",
+    "  void x;",
+    "});",
+    "",
+  ]);
   assert.ok(
     cantFail.some((f) =>
       /block body with default arrow param missing assertions.*zero assertions/u.test(f.message),
@@ -624,48 +538,35 @@ test("cant-fail scanner skips expression-bodied JS arrow callbacks and detects g
 });
 
 test("cant-fail scanner scans parenthesized block-bodied JS callbacks while skipping wrapper calls", () => {
-  const result = evaluatePolicyRatchets({
-    mode: "enforcing",
-    ratchets: { cantFailTests: "error" },
-    files: [
-      {
-        path: "test/parenthesized.test.ts",
-        content: [
-          'test("parenthesized arrow missing assertions", (() => {',
-          "  const x = 1;",
-          "  void x;",
-          "}));",
-          'test("parenthesized async arrow with destructured arg missing assertions", (async ({ page }) => {',
-          '  await page.goto("/empty");',
-          "}));",
-          'test("parenthesized function expression missing assertions", (function () {',
-          "  const x = 1;",
-          "  void x;",
-          "}));",
-          'test("parenthesized arrow with typed param and return type missing assertions", ((a: () => void): Promise<void> => {',
-          "  void a;",
-          "}));",
-          'test("parenthesized arrow with real assertion", (() => {',
-          "  assert.equal(1 + 1, 2);",
-          "}));",
-          'test("parenthesized expression-bodied arrow calling helper", (() =>',
-          "  runHelper(() => {",
-          "    return 1;",
-          "  })),",
-          ");",
-          'test("higher-order wrapper call returning test fn", wrapTest(() => {',
-          "  const x = 1;",
-          "  void x;",
-          "}));",
-          "",
-        ].join("\n"),
-      },
-    ],
-  });
-
-  assert.equal(result.ok, false);
-  const cantFail = result.blockingFindings.filter((item) => item.rule === "cant-fail-test");
-  assert.equal(cantFail.length, 4, JSON.stringify(cantFail));
+  const cantFail = cantFailFindings("test/parenthesized.test.ts", 4, [
+    'test("parenthesized arrow missing assertions", (() => {',
+    "  const x = 1;",
+    "  void x;",
+    "}));",
+    'test("parenthesized async arrow with destructured arg missing assertions", (async ({ page }) => {',
+    '  await page.goto("/empty");',
+    "}));",
+    'test("parenthesized function expression missing assertions", (function () {',
+    "  const x = 1;",
+    "  void x;",
+    "}));",
+    'test("parenthesized arrow with typed param and return type missing assertions", ((a: () => void): Promise<void> => {',
+    "  void a;",
+    "}));",
+    'test("parenthesized arrow with real assertion", (() => {',
+    "  assert.equal(1 + 1, 2);",
+    "}));",
+    'test("parenthesized expression-bodied arrow calling helper", (() =>',
+    "  runHelper(() => {",
+    "    return 1;",
+    "  })),",
+    ");",
+    'test("higher-order wrapper call returning test fn", wrapTest(() => {',
+    "  const x = 1;",
+    "  void x;",
+    "}));",
+    "",
+  ]);
   for (const expected of [
     /parenthesized arrow missing assertions.*zero assertions/u,
     /parenthesized async arrow with destructured arg missing assertions.*zero assertions/u,

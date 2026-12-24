@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import process from "node:process";
 import test from "node:test";
 
 import { runPolicyRatchets } from "./check-policy-ratchets.mjs";
@@ -11,12 +9,12 @@ import {
   commitFiles,
   functionOf,
   git,
+  runCommand,
   usePullRequest,
   useRepository,
   writeFiles,
 } from "./test-repository.mjs";
 
-const COMMAND = path.join(import.meta.dirname, "check-policy-ratchets.mjs");
 const SAMPLE = "src/a.js";
 const LIMITS = { "automation.json": automation({ maxParams: 2 }) };
 const OVER_LIMIT = { [SAMPLE]: functionOf(3) };
@@ -277,9 +275,7 @@ test("the command takes --staged and exits 1 on a staged violation", (t) => {
   const { rootDir } = useRepository(t);
   commitFiles(rootDir, LIMITS);
   stage(rootDir, OVER_LIMIT);
-  const run = spawnSync(process.execPath, [COMMAND, "--root", rootDir, "--staged"], {
-    encoding: "utf8",
-  });
+  const run = runCommand("--root", rootDir, "--staged");
   assert.equal(run.status, 1);
   assert.match(run.stderr, /^\[error\] src\/a\.js:1: \[max-params\] .*Fix: /u);
 });

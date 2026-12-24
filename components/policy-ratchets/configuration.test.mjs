@@ -15,11 +15,11 @@ import {
   functionOf,
   git,
   removeObject,
+  runCommand,
   usePullRequest,
   useRepository,
 } from "./test-repository.mjs";
 
-const CLI_PATH = path.join(import.meta.dirname, "check-policy-ratchets.mjs");
 const OVERRIDES_SCHEMA = JSON.parse(
   fs.readFileSync(path.join(import.meta.dirname, "ratchet-overrides.schema.json"), "utf8"),
 );
@@ -113,10 +113,6 @@ test("a relative base ref beyond a shallow clone resolves after the stated fetch
   assert.equal(runPolicyRatchets({ rootDir: clone, baseRef: "HEAD~1" }).ok, true);
 });
 
-function runCli(cliPath, ...args) {
-  return spawnSync(process.execPath, [cliPath, ...args], { encoding: "utf8" });
-}
-
 const UNCHECKABLE = [
   {
     title: "an invalid head config",
@@ -166,7 +162,7 @@ for (const { title, head = {}, args = [], removedObjects = [], problem } of UNCH
   test(`the CLI exits 2 with nothing on stdout for ${title}`, (t) => {
     const rootDir = usePullRequest(t, { base: { "automation.json": "{}" }, head });
     for (const revision of removedObjects) removeObject(rootDir, revision);
-    const run = runCli(CLI_PATH, "--root", rootDir, "--json", ...args);
+    const run = runCommand("--root", rootDir, "--json", ...args);
     assert.equal(run.status, 2);
     assert.equal(run.stdout, "");
     assert.match(run.stderr, problem);
@@ -178,7 +174,8 @@ test("a CLI started through a symbolic link still checks", (t) => {
   const rootDir = usePullRequest(t, { base: {}, head: { [SAMPLE]: OVER_SHARED_LIMIT } });
   const link = path.join(path.dirname(rootDir), "engine");
   fs.symlinkSync(import.meta.dirname, link);
-  const run = runCli(path.join(link, "check-policy-ratchets.mjs"), "--root", rootDir);
+  const linked = path.join(link, "check-policy-ratchets.mjs");
+  const run = spawnSync(process.execPath, [linked, "--root", rootDir], { encoding: "utf8" });
   assert.equal(run.status, 1, run.stderr);
   assert.match(run.stderr, /\[max-params\]/u);
 });

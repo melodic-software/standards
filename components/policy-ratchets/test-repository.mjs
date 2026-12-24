@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -32,6 +32,11 @@ export const GIT_ENV = {
   GIT_COMMITTER_NAME: "Test",
   GIT_COMMITTER_EMAIL: "test@example.com",
 };
+
+export function runCommand(...args) {
+  const command = path.join(import.meta.dirname, "check-policy-ratchets.mjs");
+  return spawnSync(process.execPath, [command, ...args], { encoding: "utf8" });
+}
 
 export function git(cwd, ...args) {
   return execFileSync("git", args, { cwd, env: GIT_ENV, encoding: "utf8", stdio: "pipe" }).trim();
