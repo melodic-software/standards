@@ -366,20 +366,36 @@ function scanFocusedJsTests(file, lines, severity) {
   return Object.freeze(findings);
 }
 
+const TRAILING_BACKTICK_RE = /(?<!`)(?:``)*`$/u;
+
+function readPowerShellLineEnd({ code, uncommented }) {
+  const isCodeEnd = /\s$/u.test(code);
+  const endsInBacktick = isCodeEnd && TRAILING_BACKTICK_RE.test(uncommented);
+  return {
+    text: (endsInBacktick ? uncommented.slice(0, -1) : uncommented).trim(),
+    endsInPipe: code.trimEnd().endsWith("|"),
+    endsInBacktick,
+  };
+}
+
 function joinPowerShellPipelines(lines) {
   const joined = [...lines];
   let pipeline = null;
   for (const [index, line] of lexLines(lines.join("\n"), "powershell").entries()) {
+    const { text, endsInPipe, endsInBacktick } = readPowerShellLineEnd(line);
+    const isBlank = line.uncommented.trim() === "";
+    if (isBlank && pipeline?.endsInPipe) continue;
+    if (isBlank) pipeline = null;
     const isContinued = pipeline !== null;
-    if (isContinued && line.uncommented.trim() === "") continue;
     pipeline ??= { start: index, code: "", comments: [] };
-    pipeline.code += ` ${line.uncommented.trim()}`;
+    pipeline.code += ` ${text}`;
     pipeline.comments.push(...line.comments);
+    pipeline.endsInPipe = endsInPipe;
     if (isContinued) {
       joined[index] = "";
       joined[pipeline.start] = [pipeline.code, ...pipeline.comments].join(" #");
     }
-    if (!line.code.trimEnd().endsWith("|")) pipeline = null;
+    if (!endsInPipe && !endsInBacktick) pipeline = null;
   }
   return joined;
 }
