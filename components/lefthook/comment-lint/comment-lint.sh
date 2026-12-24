@@ -354,7 +354,7 @@ if [[ -s "$CHECKS_TMP/findings" ]]; then
     printf 'Not a fix for a TODO: a name, a date, a link or a directive in the comment, another word such as FIXME, or the number of an issue that does not hold the work.\n' >&2
   fi
   if grep -qE '^[^:]*:[0-9]+: doc comment' "$CHECKS_TMP/findings"; then
-    printf 'Not a fix for a doc comment: making the code public or exported, an ordinary comment in its place, longer lines, or a higher doc_max_lines.\n' >&2
+    printf 'Not a fix for a doc comment: making the code public or exported, an ordinary comment in its place, longer lines, general text in a parameter, result, error or example part, or a higher doc_max_lines.\n' >&2
   fi
 fi
 if ((rc == 5)); then

@@ -11,6 +11,7 @@ from typing import Any, NamedTuple
 
 import doc_javascript
 import doc_powershell
+import doc_reference
 from doc_blocks import (
     JAVASCRIPT,
     TEST_CODE,
@@ -19,6 +20,7 @@ from doc_blocks import (
     DocFile,
     doc_spans,
     folders,
+    indent_of,
     read_code,
     reason_in_test_code,
     subject_of,
@@ -29,6 +31,7 @@ DELETE = "delete it, or move the fact to the document that owns it"
 SHORTEN = (
     "shorten it to what a caller needs, or move the detail to the document that owns it"
 )
+REFERENCE = " on parameters, results, errors or examples"
 WHY = {
     "C#": "only a public or protected member of a public type has readers outside the repository",
     "JavaScript": "only an export has readers outside the repository",
@@ -37,9 +40,6 @@ WHY = {
     "Go": "go doc shows only exported names of exported types",
 }
 WHY |= dict.fromkeys(JAVASCRIPT, WHY["JavaScript"])
-XML_TAG = re.compile(
-    r"""</?[A-Za-z][\w:.-]*(?:\s+[\w:.-]+\s*=\s*(?:"[^"]*"|'[^']*'))*\s*/?>"""
-)
 
 CSHARP_DOC = re.compile(r"///(?!/)|/\*\*(?![*/])")
 CSHARP_TYPE = re.compile(r"\b(?:class|struct|interface|record|enum)\b")
@@ -105,22 +105,16 @@ def _finding(block: Block, file: DocFile, rule: DocRule) -> str:
             f"doc comment{block.subject}, outside doc_scope {rule.scope} ({reason}): "
             f"{DELETE}{keep}"
         )
-    count = sum(_has_text(n, file) for n in judged)
-    if rule.max_lines is not None and count > rule.max_lines:
+    if rule.max_lines is None or block.any_length:
+        return ""
+    prose, reference = doc_reference.count_text(block.lines, judged, file)
+    if prose > rule.max_lines:
+        besides = f" besides {reference}{REFERENCE}" if reference else ""
         return (
-            f"doc comment{block.subject}, {count} lines of text, over "
+            f"doc comment{block.subject}, {prose} lines of text{besides}, over "
             f"doc_max_lines {rule.max_lines}: {SHORTEN}{keep}"
         )
     return ""
-
-
-def _has_text(n: int, file: DocFile) -> bool:
-    text = file.lines[n].comment
-    if file.language == "C#":
-        text = XML_TAG.sub("", text)
-    if file.language == "PowerShell":
-        text = doc_powershell.without_help_keywords(text)
-    return bool(WORD.search(text)) and not file.lines[n].cgo_export
 
 
 def _marked(file: DocFile) -> list[Block]:
@@ -216,8 +210,8 @@ class _EnclosingLines:
     def line_before(self, start: int, indent: int) -> str:
         for line in self.source[self.at : start - 1]:
             if line.strip():
-                self._close(_indent(line))
-                self.open.append((_indent(line), line))
+                self._close(indent_of(line))
+                self.open.append((indent_of(line), line))
         self.at = start - 1
         self._close(indent)
         return self.open[-1][1] if self.open else ""
@@ -227,16 +221,12 @@ class _EnclosingLines:
             self.open.pop()
 
 
-def _indent(line: str) -> int:
-    return len(line) - len(line.lstrip())
-
-
 def _go_owner(member: str, enclosing: _EnclosingLines, start: int) -> str | None:
     if GO_EXPORTED.match(member):
         return member
     if not GO_MEMBER.match(member):
         return None
-    line = enclosing.line_before(start, _indent(member))
+    line = enclosing.line_before(start, indent_of(member))
     return line if GO_GROUP.match(line) else None
 
 

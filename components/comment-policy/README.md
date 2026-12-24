@@ -58,7 +58,12 @@ it into docs or help. Two keys set this:
 - `doc_scope`: which doc comments may stay. `all`: every one. `public`: only those in the
   table below. `none`: none but the text a program reads.
 - `doc_max_lines`: how many lines of text one doc comment may hold. A line with only
-  markers, XML tags or a help keyword such as `.SYNOPSIS` is not a line of text.
+  markers, XML tags or a help keyword such as `.SYNOPSIS` is not a line of text. Lines
+  about a parameter, a result, an error or an example do not count either:
+  [.NET](https://learn.microsoft.com/dotnet/csharp/language-reference/xmldoc/recommended-tags)
+  and [PEP 257](https://peps.python.org/pep-0257/) want every parameter described. The lint knows the
+  C# elements, tags such as `@param`, the Google, NumPy and Sphinx sections of a Python
+  docstring, and the PowerShell help keywords; Go has no such parts.
 
 A file that sets neither key keeps every doc comment.
 
@@ -74,6 +79,9 @@ Code in a test file, or in a folder named `test`, `tests`, `__tests__` or `<name
 comments do not stay. In another language, the lint cannot tell what is public, so only
 `doc_max_lines` applies.
 
+[`Get-Help`](https://learn.microsoft.com/powershell/module/microsoft.powershell.core/about/about_comment_based_help)
+shows the help of an exported PowerShell function, so that help may have any length.
+
 Text a program reads always stays, at any length:
 
 - a Python docstring that the file prints through `__doc__`, or that click, Typer or Cyclopts
@@ -87,7 +95,7 @@ Text a program reads always stays, at any length:
 
 A doc comment that fails prints one finding. To clear it, delete the comment, move the fact
 to the document that owns it, or shorten it. [`doc_comments.py`](../lefthook/comment-lint/doc_comments.py)
-holds the rule.
+holds the rule, and [`doc_reference.py`](../lefthook/comment-lint/doc_reference.py) says which lines count.
 
 ## Lua doc comments
 

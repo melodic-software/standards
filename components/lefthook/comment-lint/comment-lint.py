@@ -40,7 +40,7 @@ repository as the change holds it; with no <records> it fails.
 A doc comment passes by its own rule (doc_comments.py): one that a program prints or a type
 checker reads always passes; any other passes when <doc-scope> covers it (all, the default;
 public: code outside the repository can reach what it documents; none) and it has at most
-<doc-max-lines> lines of text (default: no limit). One that fails prints one finding.
+<doc-max-lines> lines of text that count (doc_reference.py; default: no limit). One that fails prints one finding.
 
 With <diff> (git diff -U0 output with a/ and b/ prefixes), a comment on an added code line is
 not judged when the base line it replaces carried the same comment text on a code line: paired in

@@ -35,6 +35,7 @@ class Block(NamedTuple):
     public: bool
     why: str = ""
     read: frozenset[int] = frozenset()
+    any_length: bool = False
 
 
 class Span(NamedTuple):
@@ -173,6 +174,10 @@ def reason_in_test_code(path: str) -> str:
         if TEST_CODE.search(path)
         else ""
     )
+
+
+def indent_of(line: str) -> int:
+    return len(line) - len(line.lstrip())
 
 
 def folders(file: DocFile) -> list[Path]:

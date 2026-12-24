@@ -5,6 +5,7 @@ from pathlib import Path
 from test_comment_lint import GitDiff, lint
 
 PUBLIC = lint._DOCS.DocRule("public", 5)
+EVERY = lint._DOCS.DocRule("all", 5)
 
 
 def rows(path, text, rule=PUBLIC, tree=None, posture="necessary"):
@@ -291,7 +292,7 @@ class JavaScriptDocs(DocCase):
         self.assertEqual(flagged("a.js", late), [4])
 
     def test_type_tags_do_not_count_toward_the_limit(self):
-        tags = "/**\n * Adds.\n" + " * @param {number} a\n" * 8 + " */\n"
+        tags = "/**\n * Adds.\n" + " * @property {number} a\n" * 8 + " */\n"
         text = tags + "export function add(a) {}\n"
         self.assertEqual(flagged("a.js", text), [1])
         self.assertEqual(flagged("a.js", "// @ts-check\n" + text), [])
@@ -552,15 +553,15 @@ class PowerShellDocs(DocCase):
     def test_text_on_a_keyword_line_counts(self):
         help_line = "<#\n" + ".NOTES a line of prose\n" * 6 + "#>\n"
         text = "function Set-It {{\n{}}}\n"
-        self.assertEqual(flagged("a.psm1", text.format(help_line)), [2])
+        self.assertEqual(flagged("a.ps1", text.format(help_line), EVERY), [2])
         names = "<#\n.SYNOPSIS\n" + ".PARAMETER A\n" * 6 + "#>\n"
-        self.assertEqual(flagged("a.psm1", text.format(names)), [])
+        self.assertEqual(flagged("a.ps1", text.format(names), EVERY), [])
 
     def test_long_function_help_fails_with_its_count(self):
-        body = ".SYNOPSIS\nA.\n.PARAMETER B\n" + "b\n" * 5
+        body = ".SYNOPSIS\nA.\n.DESCRIPTION\n" + "b\n" * 5
         text = f"function Set-It {{\n<#\n{body}#>\n}}\n"
-        self.assertIn("on Set-It, 6 lines of text", rows("a.psm1", text)[0][1])
-        self.assertEqual(flagged("a.psm1", text.replace("b\n", "", 1)), [])
+        self.assertIn("on Set-It, 6 lines of text", rows("a.ps1", text, EVERY)[0][1])
+        self.assertEqual(flagged("a.ps1", text.replace("b\n", "", 1), EVERY), [])
 
 
 class GoDocs(DocCase):

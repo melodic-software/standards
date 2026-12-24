@@ -9,7 +9,7 @@ from pathlib import Path
 from doc_blocks import Block, Code, DocFile, folders, read_code, reason_in_test_code
 
 PS_HELP = re.compile(
-    r"^\s*(?:#\s*)?\.(?:SYNOPSIS|DESCRIPTION|PARAMETER|EXAMPLE|INPUTS|OUTPUTS|NOTES|LINK|COMPONENT"
+    r"^\s*(?:#\s*)?\.(SYNOPSIS|DESCRIPTION|PARAMETER|EXAMPLE|INPUTS|OUTPUTS|NOTES|LINK|COMPONENT"
     r"|ROLE|FUNCTIONALITY|FORWARDHELPTARGETNAME|FORWARDHELPCATEGORY|REMOTEHELPRUNSPACE|EXTERNALHELP)\b",
     re.IGNORECASE,
 )
@@ -66,15 +66,10 @@ def powershell(file: DocFile) -> list[Block]:
         why = "" if entry or name is None else reason_in_test_code(file.path)
         if name and name in [other for _, _, other in helped[index + 1 : index + 2]]:
             why = f"it hides the help inside {name} from Get-Help"
+        shown = bool(name) and not why and _ps_exported(name or "", exported)
+        read = frozenset(run) if entry else frozenset()
         blocks.append(
-            Block(
-                run,
-                _ps_subject(name),
-                entry
-                or (bool(name) and not why and _ps_exported(name or "", exported)),
-                why,
-                frozenset(run) if entry else frozenset(),
-            )
+            Block(run, _ps_subject(name), entry or shown, why, read, any_length=shown)
         )
     return blocks
 
