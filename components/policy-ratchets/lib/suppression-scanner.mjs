@@ -11,6 +11,7 @@ const KIND_BY_EXTENSION = new Map(
     go: "go",
     powershell: "ps1 psm1 psd1",
     markdown: "md markdown",
+    html: "html htm",
     ruby: "rb rake gemspec",
     java: "java",
     lua: "lua",

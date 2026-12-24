@@ -83,12 +83,18 @@ const LANGUAGES = {
   list: { quotes: [], comments: [SPACED_HASH] },
   analyzerConfig: { quotes: [], comments: [SPACED_HASH, LEADING_SEMICOLON] },
   xml: { quotes: [], comments: [], block: MARKUP_COMMENT },
+  plainText: { quotes: [], comments: [] },
 };
 
 const SCALAR_STARTERS = new Set(["", ":", "-", "[", "{", ","]);
 const REGEX_CONTEXT_LENGTH = 32;
 const HEREDOC_RE = /(?<!<)<<(-?)[ \t]*(["'\\]?)([A-Za-z_]\w*)/gu;
 const FENCE_RE = /^\s*(`{3,}|~{3,})/u;
+const TAG_REST = String.raw`(?:=\s*(?:"[^"]*(?:"|$)|'[^']*(?:'|$))|[^>])*(?:>|$)`;
+const PAGE_PART_RE = new RegExp(
+  String.raw`(?<comment><!--[^]*?(?:-->|$))|<(?<name>script|style)(?![\w-])${TAG_REST}(?<program>[^]*?)(?=</\k<name>|$)|</?[a-z]${TAG_REST}`,
+  "giu",
+);
 
 function startsCode(line, at, { codeStart, quotedStart }) {
   if (!codeStart || !line.startsWith(codeStart, at)) return false;
@@ -279,7 +285,36 @@ function readMarkdownLine(line, state) {
   return { code: cursor.code, comments: cursor.comments };
 }
 
+function splitPage(text) {
+  const parts = [];
+  let from = 0;
+  for (const { 0: match, index, groups } of text.matchAll(PAGE_PART_RE)) {
+    const { comment, program } = groups;
+    const part = comment ?? program;
+    if (!part) continue;
+    const end = index + match.length;
+    const start = end - part.length;
+    parts.push([text.slice(from, start), "plainText"], [part, comment ? "xml" : "js"]);
+    from = end;
+  }
+  return [...parts, [text.slice(from), "plainText"]];
+}
+
+function lexPage(page) {
+  const lines = [{ code: "", comments: [], uncommented: "" }];
+  for (const [text, kind] of splitPage(page)) {
+    const [rest, ...next] = lexLines(text, kind);
+    const last = lines.at(-1);
+    last.code += rest.code;
+    last.comments.push(...rest.comments);
+    last.uncommented += rest.uncommented;
+    for (const line of next) lines.push(line);
+  }
+  return lines;
+}
+
 export function lexLines(text, kind) {
+  if (kind === "html") return lexPage(text);
   const rawLines = text.split(/\r?\n/u);
   const state = { openString: null, openBlock: "", fence: "", nestedCode: [] };
   if (kind === "markdown") return rawLines.map((line) => readMarkdownLine(line, state));
