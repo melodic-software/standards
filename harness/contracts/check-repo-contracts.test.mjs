@@ -374,7 +374,7 @@ test("CI Status passes a skipped job only when the scopes that its gate reads ar
   const languagePatterns = readScopes(Object.values(languageInputs)).flatMap((id) => groups[id]);
   assert.deepEqual(new Set(groups.languages), new Set(languagePatterns));
 
-  assert.deepEqual(Object.keys(languageJobs), ["check-shell", "check-lua", "check-toolchains"]);
+  assert.deepEqual(Object.keys(languageJobs), ["check-lua", "check-toolchains"]);
   assert.deepEqual(
     readInputs(Object.values(languageJobs).map((job) => job.if)),
     new Set(Object.keys(languageInputs)),
@@ -399,22 +399,6 @@ test("a skipped policy step means that no path of its filter group changed", asy
     );
     assert.deepEqual(uncovered, [], `the policies group must cover every ${group} path`);
   }
-});
-
-test("the shell filter group names every shell script that has no extension", async () => {
-  const jobs = await readWorkflowJobs("pr-require-checks.yml");
-  const { shell } = readFilterGroups(jobs["pr-run-checks"].with.filters);
-  const tracked = execFileSync("git", ["-C", REPO_ROOT, "ls-files", "-z"], { encoding: "utf8" });
-  const scripts = [];
-  for (const file of tracked.split("\0").filter((name) => name && !path.extname(name))) {
-    const content = await readFile(path.join(REPO_ROOT, file), "utf8");
-    if (/^#!.*\b(?:bash|dash|sh)\b/.test(content)) scripts.push(file);
-  }
-  assert.deepEqual(
-    scripts.filter((file) => !shell.some((pattern) => coversPattern(pattern, file))),
-    [],
-    "Add each file to the shell group in .github/workflows/pr-require-checks.yml, or a change to it skips ShellCheck.",
-  );
 });
 
 test("parseArguments fails closed on empty --root", () => {

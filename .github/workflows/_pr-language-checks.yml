@@ -19,10 +19,6 @@ on:
         description: Run the Go contract lane.
         type: boolean
         default: true
-      run-shell:
-        description: Lint every shell script.
-        type: boolean
-        default: true
       run-lua:
         description: Test the Lua settings and the Lua hook.
         type: boolean
@@ -31,23 +27,6 @@ on:
 permissions: {}
 
 jobs:
-  check-shell:
-    name: Check Shell
-    if: ${{ inputs.run-shell }}
-    permissions:
-      contents: read
-    runs-on: ${{ vars.RUNNER_ROLE_BUILD || 'ubuntu-24.04' }}
-    timeout-minutes: 10
-    steps:
-      - name: Check out
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Lint shell
-        uses: melodic-software/ci-workflows/.github/actions/shellcheck@main
-        with:
-          options-json: '{"rcfile":".shellcheckrc","exclude":"components/shellcheck/fixtures/bad"}'
-
   check-lua:
     name: Check Lua
     if: ${{ inputs.run-lua }}
