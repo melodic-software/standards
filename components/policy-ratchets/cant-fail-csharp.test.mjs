@@ -3,6 +3,15 @@ import test from "node:test";
 
 import { evaluateCantFailTests } from "./lib/cant-fail-scanners.mjs";
 
+function kindsAndNames(path, content) {
+  return evaluateCantFailTests([{ path, content }], "error").map((f) => `${f.kind}:${f.name}`);
+}
+
+function firstFindingOf(body) {
+  const content = `public class FlowTests\n{\n    [Fact]\n    public void Skips()\n    {\n${body}\n    }\n}\n`;
+  return evaluateCantFailTests([{ path: "tests/FlowTests.cs", content }], "error")[0];
+}
+
 function scanCsharpTests(tests) {
   const methods = Object.entries(tests).map(
     ([name, body]) => `    [Fact]
@@ -13,9 +22,7 @@ ${body}
 `,
   );
   const content = `public sealed class FlowTests\n{\n${methods.join("\n")}}\n`;
-  return evaluateCantFailTests([{ path: "tests/FlowTests.cs", content }], "error").map(
-    (f) => `${f.kind}:${f.name}`,
-  );
+  return kindsAndNames("tests/FlowTests.cs", content);
 }
 
 test("evaluateCantFailTests knows each kind of Shouldly call", () => {
@@ -740,24 +747,8 @@ test("evaluateCantFailTests reports C# assertions that may not run", () => {
 });
 
 test("evaluateCantFailTests points at the C# line that returns early", () => {
-  const [finding] = evaluateCantFailTests(
-    [
-      {
-        path: "tests/FlowTests.cs",
-        content: `public class FlowTests
-{
-    [Fact]
-    public void Skips()
-    {
-        if (!Ready()) return;
-        ${CSHARP_ASSERT}
-    }
-}
-`,
-      },
-    ],
-    "error",
-  );
+  const finding = firstFindingOf(`        if (!Ready()) return;
+        ${CSHARP_ASSERT}`);
   assert.equal(finding?.line, 6);
   assert.match(finding?.message ?? "", /can return early/u);
 });
@@ -860,43 +851,22 @@ test("evaluateCantFailTests counts Shouldly calls as C# assertions", () => {
     "    }",
     "}",
   ].join("\n");
-  assert.deepEqual(
-    evaluateCantFailTests([{ path: "tests/StatusTests.cs", content }], "error").map(
-      (f) => `${f.kind}:${f.name}`,
-    ),
-    [
-      "zero-assertion:OnlyNamesTheWord",
-      "zero-assertion:OnlyCallsAPredicate",
-      "conditional-assertion:ReturnsBeforeItsAssertion",
-      "zero-assertion:AssertsNothing",
-    ],
-  );
+  assert.deepEqual(kindsAndNames("tests/StatusTests.cs", content), [
+    "zero-assertion:OnlyNamesTheWord",
+    "zero-assertion:OnlyCallsAPredicate",
+    "conditional-assertion:ReturnsBeforeItsAssertion",
+    "zero-assertion:AssertsNothing",
+  ]);
 });
 
 test("evaluateCantFailTests reports a C# goto to the next item like a continue", () => {
-  const [finding] = evaluateCantFailTests(
-    [
-      {
-        path: "tests/FlowTests.cs",
-        content: `public class FlowTests
-{
-    [Fact]
-    public void Skips()
-    {
-        foreach (var item in items)
+  const finding = firstFindingOf(`        foreach (var item in items)
         {
             if (item.Skip) { goto next; }
             ${CSHARP_ASSERT}
             next:
             Cool(item);
-        }
-    }
-}
-`,
-      },
-    ],
-    "error",
-  );
+        }`);
   assert.equal(finding?.line, 4);
   assert.match(finding?.message ?? "", /only executes assertions inside conditional branches/u);
 });
@@ -936,14 +906,9 @@ test("evaluateCantFailTests ignores C# assertions inside comments and strings wh
     "    }",
     "}",
   ].join("\n");
-  assert.deepEqual(
-    evaluateCantFailTests([{ path: "tests/MaskedAssertionTests.cs", content }], "error").map(
-      (f) => `${f.kind}:${f.name}`,
-    ),
-    [
-      "zero-assertion:CommentedOutAssertion",
-      "zero-assertion:BlockCommentedAssertion",
-      "zero-assertion:StringLiteralAssertion",
-    ],
-  );
+  assert.deepEqual(kindsAndNames("tests/MaskedAssertionTests.cs", content), [
+    "zero-assertion:CommentedOutAssertion",
+    "zero-assertion:BlockCommentedAssertion",
+    "zero-assertion:StringLiteralAssertion",
+  ]);
 });

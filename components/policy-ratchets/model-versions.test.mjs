@@ -16,17 +16,14 @@ function evaluate(head, base, { file = PAGE, mode = "enforcing" } = {}) {
 
 const blockedLines = (result) => result.blockingFindings.map(({ rule, line }) => [rule, line]);
 
-for (const [name, head, base, lines] of [
-  ["a name in a changed line of clean text", "Use Opus 9.\n", "Use opus.\n", [1]],
-  ["a newer version in an old line", "Opus 9.2 reviews the change.\n", OLD, [1]],
-  ["one more use of an old name", `Ask Opus 9.1.\n${OLD}`, OLD, [1]],
+for (const [name, head, base, line] of [
+  ["a name in a changed line of clean text", "Use Opus 9.\n", "Use opus.\n", 1],
+  ["a newer version in an old line", "Opus 9.2 reviews the change.\n", OLD, 1],
+  ["one more use of an old name", `Ask Opus 9.1.\n${OLD}`, OLD, 1],
 ]) {
   test(`blocks ${name}`, () => {
     const result = evaluate(head, base);
-    assert.deepEqual(
-      blockedLines(result),
-      lines.map((line) => ["model-version", line]),
-    );
+    assert.deepEqual(blockedLines(result), [["model-version", line]]);
     assert.match(result.blockingFindings[0].message, /\. Fix: \S.*\. Not a fix: \S.*\.$/u);
   });
 }
