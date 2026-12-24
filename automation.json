@@ -1,11 +1,6 @@
 {
   "$schema": "https://raw.githubusercontent.com/melodic-software/ci-workflows/main/schemas/v1/automation.schema.json",
   "schemaVersion": 1,
-  "compute": {
-    "agentRunner": "ubuntu-24.04",
-    "controlRunner": "ubuntu-slim",
-    "tokenBrokerRunner": "ubuntu-slim"
-  },
   "secrets": {
     "provider": "oidc-token-broker"
   },

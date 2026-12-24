@@ -313,7 +313,7 @@ else
   log "WARN repo root unresolved: multiple checkouts under $checkout_base (${candidates[*]}); PWD=$PWD"
 fi
 
-DOTNET_FALLBACK_VERSIONS='11.0.100'
+DOTNET_FALLBACK_VERSIONS='11.0.101'
 NODE_FALLBACK_VERSION='24.24.0'
 dotnet_versions="$DOTNET_FALLBACK_VERSIONS"
 if [[ -n "$REPO_ROOT" && -f "$REPO_ROOT/global.json" ]]; then
