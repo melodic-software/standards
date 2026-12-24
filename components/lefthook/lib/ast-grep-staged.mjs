@@ -6,25 +6,20 @@ import path from "node:path";
 import process from "node:process";
 
 import { listChanges, readBlobs, resolveCommit } from "../../max-file-lines/git-changes.mjs";
-import { spawnTool } from "./spawn-tool.mjs";
+import { runLinter } from "./spawn-tool.mjs";
 import { openScope } from "./static-analysis-scope.mjs";
 
 const RULES = path.resolve(import.meta.dirname, "../../ast-grep/sgconfig.yaml");
-const FINDINGS_STATUS = 1;
 
 const groupKey = ({ file, rule }) => `${rule}\0${file}`;
 
 function scan(files) {
   if (files.length === 0) return [];
-  const run = spawnTool("ast-grep", ["scan", "--config", RULES, "--json=compact", "--", ...files], {
-    encoding: "utf8",
-    maxBuffer: Number.POSITIVE_INFINITY,
+  const { stdout } = runLinter({
+    name: "ast-grep",
+    args: ["scan", "--config", RULES, "--json=compact", "--", ...files],
   });
-  if (run.error) throw run.error;
-  if (run.status !== 0 && run.status !== FINDINGS_STATUS) {
-    throw new Error(`ast-grep exited ${String(run.status)}: ${run.stderr.trim()}`);
-  }
-  return JSON.parse(run.stdout).map(({ file, ruleId, message, range }) => ({
+  return JSON.parse(stdout).map(({ file, ruleId, message, range }) => ({
     file: file.replaceAll("\\", "/"),
     rule: ruleId,
     line: range.start.line + 1,
@@ -33,7 +28,7 @@ function scan(files) {
 }
 
 function countFindingsBefore(changes) {
-  const known = changes.filter(({ baseBlob }) => /[^0]/u.test(baseBlob ?? ""));
+  const known = changes.filter(({ baseBlob }) => baseBlob !== null);
   const contents = readBlobs(
     ".",
     known.map(({ baseBlob }) => baseBlob),

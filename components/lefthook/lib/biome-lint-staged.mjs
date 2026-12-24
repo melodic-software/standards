@@ -35,7 +35,7 @@ function readStagedCopies(files) {
 }
 
 function readOldCopies(changes) {
-  const known = changes.filter(({ baseBlob }) => /[^0]/u.test(baseBlob ?? ""));
+  const known = changes.filter(({ baseBlob }) => baseBlob !== null);
   const contents = readBlobs(
     ".",
     known.map(({ baseBlob }) => baseBlob),
