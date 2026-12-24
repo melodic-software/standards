@@ -158,7 +158,8 @@ expect "a personal file that git does not ignore: the organization convention st
 mkdir -p "$WORK/no-org/hooks"
 cp "$CHECK" "$HERE/resolve-convention-pattern.sh" "$HERE/../lib/yaml-subset.awk" \
   "$HERE/../lib/standards-checkout.sh" "$HERE/../lib/automation-conventions.sh" \
-  "$HERE/../lib/automation-conventions-query.mjs" "$WORK/no-org/hooks"
+  "$HERE/../lib/automation-conventions-query.jq" "$HERE/../lib/automation-conventions-query.mjs" \
+  "$WORK/no-org/hooks"
 NO_ORG_CHECK="$WORK/no-org/hooks/commit-msg-convention.sh"
 new_repo ""
 expect "no organization convention beside the hook, no pattern: nothing is enforced" 0 "$(msg "$REPO" "junk subject" "$NO_ORG_CHECK")"
@@ -312,6 +313,18 @@ git -C "$REPO" add automation.json
 err="$(sh "$HERE/resolve-convention-pattern.sh" "$REPO" subject_pattern 2>&1 >/dev/null)"
 expect "malformed automation.json disables enforcement with diagnostic" "1|yes" \
   "$?|$(says "$err" 'automation.json does not parse')"
+
+no_reader="$WORK/no-reader"
+mkdir "$no_reader"
+for tool in awk git sed sh; do
+  ln -s "$(command -v "$tool")" "$no_reader/$tool"
+done
+new_repo ""
+printf '{"schemaVersion":1}\n' >"$REPO/automation.json"
+git -C "$REPO" add automation.json
+err="$(PATH="$no_reader" sh "$HERE/resolve-convention-pattern.sh" "$REPO" subject_pattern 2>&1 >/dev/null)"
+expect "without jq and node the diagnostic says what to install, not that the file is broken" "1|yes|no" \
+  "$?|$(says "$err" 'install jq')|$(says "$err" 'does not parse')"
 
 expect "the sentinel marker stays on line 2 of the source" yes \
   "$(grep -q 'guardrails-commit-msg-convention' < <(sed -n 2p "$CHECK") && echo yes)"

@@ -185,7 +185,7 @@ automation_lookup() {
       VAL=""
       HAS=0
       ;;
-    *) disable "$AUTOMATION_JSON_REL does not parse; enforcement disabled." ;;
+    *) disable "$AUTOMATION_JSON_REL $(automation_conventions_unread_reason "$al_rc"); enforcement disabled." ;;
   esac
 }
 

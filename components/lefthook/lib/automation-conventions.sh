@@ -17,15 +17,29 @@ _ac_check_source() {
   esac
 }
 
+_ac_find_query_file() {
+  case "$0" in
+    */*) _ac_self_dir="${0%/*}" ;;
+    *) _ac_self_dir=. ;;
+  esac
+  for _ac_dir in \
+    "${AUTOMATION_CONVENTIONS_DIR:-$_ac_self_dir}" \
+    "$_ac_self_dir" \
+    "$_ac_self_dir/../lib" \
+    "$_ac_self_dir/../lefthook/lib" \
+    "$_ac_self_dir/../../lefthook/lib"; do
+    _ac_query_file="$_ac_dir/automation-conventions-query.$1"
+    [ ! -f "$_ac_query_file" ] || return 0
+  done
+  return 1
+}
+
 _ac_run_jq() {
-  _ac_jq_file="$1"
-  _ac_jq_path="$2"
-  _ac_jq_filter="$3"
   _ac_jq_rc=0
-  if [ "$_ac_jq_file" = "-" ]; then
-    jq -rs --arg p "$_ac_jq_path" "$_ac_jq_filter" 2>/dev/null || _ac_jq_rc=$?
+  if [ "$2" = "-" ]; then
+    jq -rs --arg mode "$1" --arg key_path "$3" -f "$_ac_query_file" 2>/dev/null || _ac_jq_rc=$?
   else
-    jq -rs --arg p "$_ac_jq_path" "$_ac_jq_filter" -- "$_ac_jq_file" 2>/dev/null || _ac_jq_rc=$?
+    jq -rs --arg mode "$1" --arg key_path "$3" -f "$_ac_query_file" -- "$2" 2>/dev/null || _ac_jq_rc=$?
   fi
   case "$_ac_jq_rc" in
     0) return 0 ;;
@@ -34,85 +48,39 @@ _ac_run_jq() {
   esac
 }
 
-_ac_find_query_script() {
-  _ac_query_script=""
-  if [ -n "${AUTOMATION_CONVENTIONS_DIR:-}" ] && [ -f "$AUTOMATION_CONVENTIONS_DIR/automation-conventions-query.mjs" ]; then
-    _ac_query_script="$AUTOMATION_CONVENTIONS_DIR/automation-conventions-query.mjs"
-    return 0
+_ac_query() {
+  [ "$#" -eq 3 ] || return 2
+  _ac_valid_path "$3" || return 2
+  _ac_check_source "$2" || return "$?"
+  if command -v jq >/dev/null 2>&1 && _ac_find_query_file jq; then
+    _ac_run_jq "$@"
+  elif command -v node >/dev/null 2>&1 && _ac_find_query_file mjs; then
+    node "$_ac_query_file" "$2" "$3" "$1" 2>/dev/null
+  else
+    return 3
   fi
-  case "$0" in
-    */*) _ac_self_dir="${0%/*}" ;;
-    *) _ac_self_dir=. ;;
-  esac
-  for _ac_cand in \
-    "$_ac_self_dir/automation-conventions-query.mjs" \
-    "$_ac_self_dir/../lib/automation-conventions-query.mjs" \
-    "$_ac_self_dir/../lefthook/lib/automation-conventions-query.mjs" \
-    "$_ac_self_dir/../../lefthook/lib/automation-conventions-query.mjs"; do
-    if [ -f "$_ac_cand" ]; then
-      _ac_query_script="$_ac_cand"
-      return 0
-    fi
-  done
-  return 1
-}
-
-_ac_run_node() {
-  _ac_node_file="$1"
-  _ac_node_path="$2"
-  _ac_node_mode="$3"
-  _ac_find_query_script || return 2
-  node "$_ac_query_script" "$_ac_node_file" "$_ac_node_path" "$_ac_node_mode" 2>/dev/null
 }
 
 automation_conventions_get() {
-  [ "$#" -eq 2 ] || return 2
-  _ac_valid_path "$2" || return 2
-  _ac_check_source "$1" || return "$?"
-  if command -v jq >/dev/null 2>&1; then
-    _ac_run_jq "$1" "$2" '
-      if length == 0 then "" | halt_error(4)
-      elif length != 1 then "" | halt_error(5)
-      else
-        (reduce ($p | split("."))[] as $seg (.[0];
-          if type == "object" and has($seg) then .[$seg] else null end
-        )) as $v
-        | if ($v | type) == "string" and ($v | length) > 0 then $v
-          elif ($v | type) == "number" or ($v | type) == "boolean" then ($v | tostring)
-          else "" | halt_error(4)
-          end
-      end'
-    return "$?"
-  fi
-  if command -v node >/dev/null 2>&1; then
-    _ac_run_node "$1" "$2" get
-    return "$?"
-  fi
-  return 2
+  _ac_query get "$@"
 }
 
 automation_conventions_list() {
-  [ "$#" -eq 2 ] || return 2
-  _ac_valid_path "$2" || return 2
-  _ac_check_source "$1" || return "$?"
+  _ac_query list "$@"
+}
+
+automation_conventions_unread_reason() {
+  if [ "$1" -ne 3 ]; then
+    printf 'does not parse'
+    return 0
+  fi
   if command -v jq >/dev/null 2>&1; then
-    _ac_run_jq "$1" "$2" '
-      if length == 0 then "" | halt_error(4)
-      elif length != 1 then "" | halt_error(5)
-      else
-        (reduce ($p | split("."))[] as $seg (.[0];
-          if type == "object" and has($seg) then .[$seg] else null end
-        )) as $v
-        | if ($v | type) != "array" then "" | halt_error(4)
-          elif ($v | all(type == "string" or type == "number" or type == "boolean")) | not then "" | halt_error(5)
-          else $v[] | tostring | select(length > 0)
-          end
-      end'
-    return "$?"
+    _ac_missing=jq
+  elif command -v node >/dev/null 2>&1; then
+    _ac_missing=mjs
+  else
+    printf '%s' 'was not read, because neither jq nor node is on PATH. Fix: install jq (https://jqlang.org/download/) or Node.js (https://nodejs.org/en/download). Not a fix: deleting the file or the settings in it'
+    return 0
   fi
-  if command -v node >/dev/null 2>&1; then
-    _ac_run_node "$1" "$2" list
-    return "$?"
-  fi
-  return 2
+  printf '%s' "was not read, because automation-conventions-query.$_ac_missing is not beside automation-conventions.sh. Fix: copy it there from components/lefthook/lib of melodic-software/standards. Not a fix: deleting the file or the settings in it"
 }

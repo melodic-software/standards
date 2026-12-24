@@ -257,7 +257,7 @@ auto_query_key() {
 auto_sets_key() {
   local rc=0
   auto_query_key "$1" || rc=$?
-  ((rc == 0 || rc == 2))
+  ((rc == 0 || rc == 2 || rc == 3))
 }
 
 SKIP_RE='^[[:space:]]*(#|$)|^(---|\.\.\.)'
@@ -283,7 +283,11 @@ resolve_named_org() {
       break
     done <"$root/$OPT_IN"
   fi
-  [[ -n "$repo" ]] || return 0
+  if [[ -z "$repo" ]]; then
+    ((auto_rc != 3)) || [[ -f "$ORG_PATH" ]] ||
+      ORG_MISSING="not read: $AUTOMATION_FILE $(automation_conventions_unread_reason "$auto_rc")"
+    return 0
+  fi
   shopt -s nocasematch
   if [[ "$repo" == melodic-software/standards && "$HERE" == */components/lefthook/comment-lint ]]; then
     ORG_REQUIRED=1
@@ -374,8 +378,8 @@ list_items() {
     if [[ "$file" == "$AUTOMATION_FILE" ]]; then
       auto_rc=0
       auto_query_key "$1" || auto_rc=$?
-      if ((auto_rc == 2)); then
-        printf 'comment-settings: %s does not parse; %s read as empty\n' "$file" "$1" >&2
+      if ((auto_rc == 2 || auto_rc == 3)); then
+        printf 'comment-settings: %s %s; %s read as empty\n' "$file" "$(automation_conventions_unread_reason "$auto_rc")" "$1" >&2
         continue
       fi
       values=()
@@ -426,8 +430,8 @@ read_layer() {
   bad=""
   if [[ "$1" == "$AUTOMATION_FILE" ]]; then
     auto_query_key "$2" || auto_rc=$?
-    if ((auto_rc == 2)); then
-      bad="does not parse"
+    if ((auto_rc == 2 || auto_rc == 3)); then
+      bad="$(automation_conventions_unread_reason "$auto_rc")"
       return 0
     fi
     ((auto_rc == 0)) || return 0
