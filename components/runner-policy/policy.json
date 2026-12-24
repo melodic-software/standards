@@ -136,7 +136,7 @@
       }
     },
     "melodic-software/ci-workflows/.github/workflows/pr-automerge-dependabot-fleet.yml": {
-      "allowedInputs": ["repositories", "dry-run", "environment"],
+      "allowedInputs": ["repositories", "dry-run", "environment", "session-pull-requests"],
       "allowedSecrets": {
         "STANDARDS_SYNC_APP_CLIENT_ID": "${{ secrets.STANDARDS_SYNC_APP_CLIENT_ID }}",
         "STANDARDS_SYNC_APP_PRIVATE_KEY": "${{ secrets.STANDARDS_SYNC_APP_PRIVATE_KEY }}"

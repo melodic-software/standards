@@ -99,6 +99,13 @@ Checks:
   or when the word has another meaning, report nothing. Report each word once,
   with the word to use instead, as a Suggestion (in CI a `warning` in the
   category `maintainability`). Never tag it `blocking`.
+- A code comment that the change adds goes when its link only decorates a
+  restatement of the code, or when it is a doc comment on something without
+  callers outside the repository. The comment lint already covers the other
+  comments; report nothing that it reports. Report the pattern once, with
+  deletion as the fix, as a Suggestion (in CI a `warning` in the category
+  `maintainability`). Never tag it `blocking`
+  (`standards/review/code-quality.md#style`).
 - Deduplicate findings at the pattern level: report a recurring pattern once
   with representative locations rather than repeating per-instance comments
   across the diff (`standards/review/policy-defaults.md#finding-signal-discipline`).

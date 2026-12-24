@@ -33,9 +33,7 @@ requirements.txt beside this script pins, one notice on stderr names both. Under
 or RFC passes its own paragraph (comment lines with a word character, bounded by any other
 line and by a line that passes by its own shape, such as a directive) when that paragraph is at
 most <class-c-max-lines> lines (default 2), and a blank comment line (only comment markers)
-of the same comment passes with it. A one-line ADR pointer (ADR-0042, or a path into <adr-dir>) passes only when the record exists
-under <adr-dir> (default docs/adr; one outside <records> falls back to it) of <records>, the
-repository as the change holds it; with no <records> it fails.
+of the same comment passes with it.
 
 A doc comment passes by its own rule (doc_comments.py): one that a program prints or a type
 checker reads always passes; any other passes when <doc-scope> covers it (all, the default;
@@ -145,12 +143,6 @@ BLANK = re.compile(r"^\s*(?:#+|//+|/\*+|\*|--|;+|%+|<!--)?\s*(?:\*/|-->)?\s*$")
 CLASS_C_MAX_LINES = 2
 PINS = Path(__file__).resolve().with_name("requirements.txt")
 PYGMENTS_PIN = re.compile(r"^pygments==([^\s;\\]+)", re.IGNORECASE | re.MULTILINE)
-ADR_DIR = "docs/adr"
-ADR_POINTER = re.compile(
-    r"^[#/*;!%\s-]*(?:see\s+)?(?:adr[\s-]?(\d+)|([\w.-]*/[\w./-]+))[\s*/]*$",
-    re.IGNORECASE,
-)
-LEADING_NUMBER = re.compile(r"\d+")
 EXIT_HEADING = re.compile(
     r"^#+\s*(?:exit(?:\s+codes)?|exits)\s*:?(?:\s+(\d).*)?$", re.IGNORECASE
 )
@@ -341,39 +333,6 @@ def _own_shape(n: int, line: _Line) -> bool:
     )
 
 
-def _adr_folder(repo: Path, adr_dir: str) -> Path:
-    root = repo.resolve()
-    folder = (root / adr_dir).resolve()
-    if folder == root or not folder.is_relative_to(root):
-        return (root / ADR_DIR).resolve()
-    return folder
-
-
-def _adr_pointer(text: str, path: str, repo: Path | None, adr_dir: str) -> bool:
-    match = ADR_POINTER.match(text)
-    if not match or repo is None:
-        return False
-    folder = _adr_folder(repo, adr_dir)
-    if not folder.is_dir():
-        return False
-    if match.group(1):
-        number = int(match.group(1))
-        return any(
-            (lead := LEADING_NUMBER.match(f.name)) and int(lead.group()) == number
-            for f in folder.iterdir()
-        )
-    for base in (repo, (repo / path).parent):
-        target = (base / match.group(2)).resolve()
-        if not target.is_relative_to(folder) or not target.parent.is_dir():
-            continue
-        if target.is_file() or any(
-            f.name.startswith((target.name + "-", target.name + "."))
-            for f in target.parent.iterdir()
-        ):
-            return True
-    return False
-
-
 class _LayoutParts(NamedTuple):
     path: str
     lexer_name: str
@@ -449,8 +408,6 @@ def _groups(group_of: dict[int, list[int]]) -> list[list[int]]:
 
 class LintOptions(NamedTuple):
     allow: list[str] | tuple[str, ...] = ()
-    repo: Path | None = None
-    adr_dir: str = ADR_DIR
     max_lines: int = CLASS_C_MAX_LINES
     hunks: list | None = None
     keep_opening: bool = False
@@ -517,19 +474,9 @@ def _passes_language(n: int, layout: _FileLayout) -> bool:
     )
 
 
-def _passes_necessary(
-    n: int, run: list[int], layout: _FileLayout, policy: _Policy
-) -> bool:
-    if policy.posture != "necessary":
-        return False
-    lines, options = layout.lines, policy.options
-    return (
-        n in layout.linked
-        or n in layout.exit_docs
-        or (
-            _adr_pointer(lines[n].comment, layout.path, options.repo, options.adr_dir)
-            and [m for m in run if _has_prose(lines[m])] == [n]
-        )
+def _passes_necessary(n: int, layout: _FileLayout, policy: _Policy) -> bool:
+    return policy.posture == "necessary" and (
+        n in layout.linked or n in layout.exit_docs
     )
 
 
@@ -581,7 +528,7 @@ def _passes(n: int, layout: _FileLayout, policy: _Policy) -> bool:
     if (
         _passes_self_or_run(n, run, src, layout)
         or _passes_language(n, layout)
-        or _passes_necessary(n, run, layout, policy)
+        or _passes_necessary(n, layout, policy)
     ):
         return True
     prev = lines[n - 1].comment if n > 1 else ""
@@ -922,8 +869,6 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--root", required=True, type=Path)
     parser.add_argument("--ranges", required=True, type=Path)
     parser.add_argument("--allow", type=Path)
-    parser.add_argument("--records", type=Path)
-    parser.add_argument("--adr-dir", default=ADR_DIR)
     parser.add_argument("--class-c-max-lines", type=int, default=CLASS_C_MAX_LINES)
     parser.add_argument("--doc-scope", choices=("all", "public", "none"), default="all")
     parser.add_argument("--doc-max-lines", type=int)
@@ -958,8 +903,6 @@ def main(argv: list[str]) -> int:
                 args.posture,
                 LintOptions(
                     allow=allow,
-                    repo=args.records,
-                    adr_dir=args.adr_dir,
                     max_lines=args.class_c_max_lines,
                     hunks=hunks.get(path),
                     keep_opening=path in keep,

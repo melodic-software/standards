@@ -8,6 +8,7 @@ import { SUPPRESSION_CATEGORIES, scanInlineSuppressions } from "./lib/suppressio
 
 const ALLOW = ["gitleaks", "allow"].join(":");
 const LINK = "https://example.com/issues/1";
+const CONFIG_REASON = `outside-limit: another tool owns it: ${LINK}`;
 const summarize = ({ line, tool, rule, scope, isExplained }) =>
   `${String(line)} ${tool} ${rule || "-"}${scope ? ` in ${scope}` : ""}${isExplained ? " explained" : ""}`;
 const inline = (file, ...lines) =>
@@ -444,6 +445,230 @@ test("Ruff config counts per-file, whole-config and path entries", () => {
       'per-file-ignores = { "a.py" = ["S101"], "b.py" = ["S102"] }',
     ),
     ["4 ruff per-file-ignores S101", "4 ruff per-file-ignores S102"],
+  );
+});
+
+test(".shellcheckrc counts each check that it switches off", () => {
+  assert.deepEqual(
+    config(
+      ".shellcheckrc",
+      "enable=deprecate-which",
+      `# ${CONFIG_REASON}`,
+      "disable=SC2016",
+      "disable=SC2034,SC1090 # words",
+      "disable=all",
+      "enable=deprecate-which disable=SC2086 disable='SC2154'",
+      "enable=deprecate-which # disable=SC1091",
+    ),
+    [
+      "3 shellcheckrc SC2016 explained",
+      "4 shellcheckrc SC2034",
+      "4 shellcheckrc SC1090",
+      "5 shellcheckrc -",
+      "6 shellcheckrc SC2086",
+      "6 shellcheckrc SC2154",
+    ],
+  );
+});
+
+test("a .NET analyzer config counts each rule, category or whole set that it hides", () => {
+  const off = [
+    `# ${CONFIG_REASON}`,
+    "dotnet_diagnostic.CA2007.severity = none",
+    "dotnet_diagnostic.CA1822.severity = silent",
+    "dotnet_diagnostic.CA1000.severity = suggestion",
+    "dotnet_analyzer_diagnostic.category-Style.severity = none",
+    "dotnet_analyzer_diagnostic.severity = none",
+    "dotnet_diagnostic.CA1707.severity: none ; words",
+  ];
+  const expected = [
+    "2 analyzer config CA2007 in every file explained",
+    "3 analyzer config CA1822 in every file",
+    "5 analyzer config category-Style in every file",
+    "6 analyzer config - in every file",
+    "7 analyzer config CA1707 in every file",
+  ];
+  for (const file of [".editorconfig", ".globalconfig", "eng/dotnet.tests.globalconfig"]) {
+    assert.deepEqual(config(file, ...off), expected);
+  }
+});
+
+test("a rule that a .NET analyzer config hides has the globs of its section as scope", () => {
+  const hide = (id) => `dotnet_diagnostic.${id}.severity = none`;
+  assert.deepEqual(
+    config(
+      ".editorconfig",
+      hide("CA1000"),
+      "[tests/**.cs] # words [x]",
+      `# ${CONFIG_REASON}`,
+      hide("CA2007"),
+      "indent_size = 4",
+      hide("CA1822"),
+      "[Program.cs]",
+      hide("CA1050"),
+      "[*.{cs,vb}]",
+      "[no section",
+      hide("CA1707"),
+    ),
+    [
+      "1 analyzer config CA1000 in every file",
+      "4 analyzer config CA2007 in tests/**.cs explained",
+      "6 analyzer config CA1822 in tests/**.cs",
+      "8 analyzer config CA1050",
+      "11 analyzer config CA1707 in *.{cs,vb}",
+    ],
+  );
+});
+
+test("a .NET analyzer config counts each section that it declares generated", () => {
+  assert.deepEqual(
+    config(
+      ".editorconfig",
+      "[*.md]",
+      "indent_size = 2",
+      "[*.Api.cs]",
+      `# ${CONFIG_REASON}`,
+      "generated_code = true",
+      "[*.cs]",
+      "generated_code: TRUE",
+      "[*.g.cs]",
+      "generated_code = false",
+    ),
+    [
+      "5 analyzer config generated_code in *.Api.cs explained",
+      "7 analyzer config generated_code in *.cs",
+    ],
+  );
+  assert.deepEqual(config(".globalconfig", "is_global = true", "generated_code = true"), [
+    "2 analyzer config generated_code in every file",
+  ]);
+});
+
+test("a project file counts each warning in NoWarn", () => {
+  assert.deepEqual(
+    config(
+      "src/App.csproj",
+      "<PropertyGroup>",
+      "  <!-- <NoWarn>CS0001</NoWarn> -->",
+      `  <!-- ${CONFIG_REASON} -->`,
+      "  <NoWarn>$(NoWarn);CS1591</NoWarn>",
+      "  <TreatWarningsAsErrors>true</TreatWarningsAsErrors>",
+      "  <NoWarn Condition=\"'$(CI)' == 'true'\">",
+      "    CA1707;",
+      "    CA1822",
+      "  </NoWarn>",
+      "</PropertyGroup>",
+      '<PackageReference Include="A" NoWarn="NU1701" />',
+      "<PackageReference Include='B' NoWarn = 'NU1702;NU1703' />",
+      "<NoWarn Condition=\"'$(N)' > '1'\">CS0168</NoWarn>",
+      "<NoWarn><![CDATA[CS0169]]></NoWarn>",
+      "<NoWarn>$(NoWarn.Replace('1591', ''))</NoWarn>",
+      "<NoWarn>$([MSBuild]::ValueOrDefault('$(A)', 'b'));CS0649</NoWarn>",
+    ).toSorted(),
+    [
+      "11 NoWarn NU1701",
+      "12 NoWarn NU1702",
+      "12 NoWarn NU1703",
+      "13 NoWarn CS0168",
+      "14 NoWarn CS0169",
+      "16 NoWarn CS0649",
+      "4 NoWarn CS1591 explained",
+      "7 NoWarn CA1707",
+      "8 NoWarn CA1822",
+    ],
+  );
+  for (const file of [
+    "Directory.Build.props",
+    "Directory.Build.targets",
+    "build.proj",
+    "App.csproj.user",
+  ]) {
+    assert.deepEqual(config(file, "<NoWarn>$(NoWarn);CS1591</NoWarn>"), ["1 NoWarn CS1591"]);
+  }
+});
+
+test("a .NET analyzer config takes its reason from a semicolon comment", () => {
+  const hide = "dotnet_diagnostic.CA2007.severity = none";
+  for (const file of [".editorconfig", ".globalconfig"]) {
+    assert.deepEqual(config(file, `; ${CONFIG_REASON}`, hide), [
+      "2 analyzer config CA2007 in every file explained",
+    ]);
+    assert.deepEqual(config(file, `indent_size = 4 ; ${CONFIG_REASON}`, hide), [
+      "2 analyzer config CA2007 in every file",
+    ]);
+  }
+  assert.deepEqual(config(".shellcheckrc", `; ${CONFIG_REASON}`, "disable=SC2086"), [
+    "2 shellcheckrc SC2086",
+  ]);
+});
+
+test("a reason above an element holds for a list that starts on a later line", () => {
+  const reason = `<!-- ${CONFIG_REASON} -->`;
+  assert.deepEqual(
+    config(
+      "src/App.csproj",
+      reason,
+      "<NoWarn>",
+      "  $(NoWarn);",
+      "  CS1591",
+      "</NoWarn>",
+      reason,
+      '<PackageReference Include="A"',
+      '  NoWarn="NU1701" />',
+      "<NoWarn>",
+      "  CA1822",
+      "</NoWarn>",
+    ).toSorted(),
+    ["10 NoWarn CA1822", "4 NoWarn CS1591 explained", "8 NoWarn NU1701 explained"],
+  );
+});
+
+test("a project file counts each setting that switches analyzers off", () => {
+  assert.deepEqual(
+    config(
+      "Directory.Build.props",
+      "<RunAnalyzers>false</RunAnalyzers>",
+      "<RunAnalyzersDuringBuild> Off </RunAnalyzersDuringBuild>",
+      "<WarningLevel>0</WarningLevel>",
+      `<!-- ${CONFIG_REASON} -->`,
+      "<EnableNETAnalyzers Condition=\"'$(Fast)' == 'true'\">false</EnableNETAnalyzers>",
+      "<EnforceCodeStyleInBuild>false</EnforceCodeStyleInBuild>",
+      "<EnableStandardsAnalyzers>false</EnableStandardsAnalyzers>",
+      "<AnalysisMode>None</AnalysisMode>",
+      "<AnalysisModeSecurity>none</AnalysisModeSecurity>",
+      "<AnalysisLevel>latest-none</AnalysisLevel>",
+      "<RunAnalyzers>true</RunAnalyzers>",
+      "<EnableNETAnalyzers>$(Fast)</EnableNETAnalyzers>",
+      "<AnalysisMode>All</AnalysisMode>",
+      "<AnalysisLevel>latest-all</AnalysisLevel>",
+      "<WarningLevel>9999</WarningLevel>",
+    ),
+    [
+      "1 MSBuild -",
+      "2 MSBuild -",
+      "3 MSBuild -",
+      "5 MSBuild EnableNETAnalyzers explained",
+      "6 MSBuild EnforceCodeStyleInBuild",
+      "7 MSBuild EnableStandardsAnalyzers",
+      "8 MSBuild AnalysisMode",
+      "9 MSBuild AnalysisModeSecurity",
+      "10 MSBuild AnalysisLevel",
+    ],
+  );
+});
+
+test("a .NET rule set counts each rule that it hides", () => {
+  assert.deepEqual(
+    config(
+      "eng/app.ruleset",
+      '<Rules AnalyzerId="A" RuleNamespace="A">',
+      '  <Rule Id="CA1001" Action="Warning" />',
+      '  <Rule Id="CA1823" Action="None" />',
+      `  <!-- ${CONFIG_REASON} -->`,
+      "  <Rule Action='Hidden' Id='CA1814' />",
+      "</Rules>",
+    ),
+    ["3 ruleset CA1823", "5 ruleset CA1814 explained"],
   );
 });
 
