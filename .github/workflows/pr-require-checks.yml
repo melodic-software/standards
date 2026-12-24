@@ -38,8 +38,6 @@ jobs:
           components/lefthook/**
           components/lefthook-*/**
           components/lua/**
-          components/psscriptanalyzer/**
-          PSScriptAnalyzerSettings.psd1
           .shellcheckrc
         python:
           .github/workflows/pr-require-checks.yml
@@ -113,7 +111,6 @@ jobs:
           .lefthook/**
           components/lefthook/**
           components/lefthook-*/**
-          PSScriptAnalyzerSettings.psd1
           .shellcheckrc
           ruff.toml
           .gitignore
@@ -140,7 +137,6 @@ jobs:
           components/lefthook/lua.yaml
           components/lua/**
           .github/capabilities/ci-tools/**
-          components/psscriptanalyzer/**
           .lefthook/pre-commit/standards-lint-python.sh
           .github/workflows/_pr-policy-checks.yml
           components/cloud-environment/pages-publish
