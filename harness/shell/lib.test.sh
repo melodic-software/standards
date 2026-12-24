@@ -38,6 +38,7 @@ assert_command_fails "false exits non-zero" false
 expect_output "assert_command_fails fails when the command succeeds" "FAIL:" assert_command_fails "cf" true
 out="$(
   set -e
+  shopt -s inherit_errexit
   assert_command_fails "errexit-safe" false
 )"
 assert_contains "assert_command_fails is safe under set -e" "$out" "PASS:"

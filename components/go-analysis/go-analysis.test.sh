@@ -15,15 +15,32 @@ require_min_version Go "${go_version#go}" 1.23
 config="$root/.golangci.yml"
 expected_config='version: "2"
 
+formatters:
+  enable:
+    - gci
+    - gofumpt
+
 linters:
   default: none
   enable:
+    - bodyclose
+    - containedctx
+    - contextcheck
     - errcheck
+    - exhaustive
     - govet
     - ineffassign
+    - noctx
     - nolintlint
+    - rowserrcheck
+    - sqlclosecheck
     - staticcheck
     - unused
+  exclusions:
+    rules:
+      - path: _test\.go
+        linters:
+          - mnd
   settings:
     nolintlint:
       allow-unused: false

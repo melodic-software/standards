@@ -28,14 +28,58 @@ Strict first-party .NET analysis, delivered to `eng/dotnet-analysis/` and one
   machine configures. NuGet reads it only
   [in the project folder or above it](https://learn.microsoft.com/nuget/consume-packages/configuring-nuget-behavior#config-file-locations-and-uses).
 
-## Complexity
+## Complexity and code-quality rules
 
-[`S3776`](https://github.com/SonarSource/sonar-dotnet/blob/master/analyzers/rspec/cs/S3776.html) reports a method whose
-cognitive complexity is over 15, the default limit of the rule. It is a warning
-that does not fail the build, because consuming repositories still have methods
-over the limit. To fix one, extract a well-named method, return early, or replace
-nested conditions with a pattern match. A higher limit, a suppression, or a split
-into parts that make sense only together is not a fix.
+- [`S3776`](https://github.com/SonarSource/sonar-dotnet/blob/master/analyzers/rspec/cs/S3776.html) reports a method whose
+  cognitive complexity is over 15, the default limit of the rule. It is a warning
+  that does not fail the build, because consuming repositories still have methods
+  over the limit. To fix one, extract a well-named method, return early, or replace
+  nested conditions with a pattern match. A higher limit, a suppression, or a split
+  into parts that make sense only together is not a fix.
+- `dotnet.globalconfig` also enforces `IDE0075` (simplify conditional expressions),
+  `IDE0100` (redundant boolean equality), `S1067` (max 3 boolean operators per
+  expression), `S107` (excessive parameter lists), `S109` (magic numbers, disabled
+  in `dotnet.tests.globalconfig` for test projects), `S134` (max 3 nested control
+  flow statements), `S1125` (redundant boolean literals), `S1226` (parameter
+  reassignment), and `S1940` (inverted boolean comparisons).
+
+## Banned APIs and opt-outs
+
+`BannedSymbols.txt` bans ambient clocks (`DateTime.Now`, `DateTime.UtcNow` — use
+`TimeProvider`), blocking `Thread.Sleep` (use `Task.Delay`), insecure
+`BinaryFormatter`, legacy `WebClient`, direct `new HttpClient(...)` construction
+(use `IHttpClientFactory`), and runtime reflection scanning (`Assembly.GetTypes`,
+`Assembly.GetExportedTypes`, `AutoMapper.IMapper`).
+
+To opt out for a narrow justified site (such as a composition-root test or
+standalone CLI without DI), prefer a targeted `#pragma warning disable RS0030`
+with a documented reason; set `<EnableStandardsAnalyzers>false</EnableStandardsAnalyzers>`
+only for projects that explicitly own their analyzer pipeline.
+
+## Vertical-slice architecture tests and test naming
+
+For cross-slice dependency boundaries, prefer
+[`ArchUnitNET`](https://github.com/TNG/ArchUnitNET) (`0.13.5`+) in architecture
+test projects over the unmaintained `NetArchTest.Rules` package:
+
+```csharp
+IObjectProvider<IType> domainLayer = ArchRuleDefinition.Types()
+    .That().ResideInNamespace("MyApp.Domain.*", useRegularExpressions: true)
+    .As("Domain layer");
+
+IObjectProvider<IType> infrastructureLayer = ArchRuleDefinition.Types()
+    .That().ResideInNamespace("MyApp.Infrastructure.*", useRegularExpressions: true)
+    .As("Infrastructure layer");
+
+ArchRuleDefinition.Types().That().Are(domainLayer)
+    .Should().NotDependOnAny(infrastructureLayer)
+    .Check(Architecture);
+```
+
+Name unit tests with `SubjectUnderTest_DoesX_WhenY` as the primary convention
+(`Given_When_Then` is permitted for BDD/integration specs; stay consistent per
+suite and test one invariant without `And`/`Or`). `dotnet.tests.globalconfig`
+disables `CA1707` so underscore-delimited test names build clean.
 
 ## Adoption
 

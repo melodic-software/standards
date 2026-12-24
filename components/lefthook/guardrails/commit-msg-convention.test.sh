@@ -184,12 +184,12 @@ named_resolve() {
 new_repo "standards_repository: acme/rules"
 named_resolve "$REPO" subject_pattern
 expect "a named standards repository without a checkout enforces nothing and says how to fetch it" "1||yes" \
-  "$NAMED_RC|$NAMED_OUT|$(head -c 300 "$WORK/named.err" | grep -q 'no checkout of acme/rules.*lefthook install' && echo yes)"
+  "$NAMED_RC|$NAMED_OUT|$(grep -q 'no checkout of acme/rules.*lefthook install' < <(head -c 300 "$WORK/named.err") && echo yes)"
 git init -q "$REPO/.git/info/lefthook-remotes/rules-main"
 git -C "$REPO/.git/info/lefthook-remotes/rules-main" remote add origin https://github.com/acme/rules
 named_resolve "$REPO" subject_pattern
 expect "a named checkout without the convention file is reported" "1||yes" \
-  "$NAMED_RC|$NAMED_OUT|$(head -c 300 "$WORK/named.err" | grep -q 'the checkout of acme/rules holds no .*lefthook install' && echo yes)"
+  "$NAMED_RC|$NAMED_OUT|$(grep -q 'the checkout of acme/rules holds no .*lefthook install' < <(head -c 300 "$WORK/named.err") && echo yes)"
 org_convention "$REPO/.git/info/lefthook-remotes/rules-main" "subject_pattern: '^STD-[0-9]+: .+'"
 named_resolve "$REPO" subject_pattern
 expect "the lefthook checkout of the named standards repository supplies the subject" "0|^STD-[0-9]+: .+" "$NAMED_RC|$NAMED_OUT"

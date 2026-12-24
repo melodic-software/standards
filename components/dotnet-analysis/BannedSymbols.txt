@@ -4,3 +4,9 @@ M:System.Threading.Thread.Sleep(System.Int32);Use Task.Delay with CancellationTo
 M:System.Threading.Thread.Sleep(System.TimeSpan);Use Task.Delay with CancellationToken instead
 T:System.Runtime.Serialization.Formatters.Binary.BinaryFormatter;BinaryFormatter is obsolete and insecure
 T:System.Net.WebClient;Use HttpClient instead
+M:System.Net.Http.HttpClient.#ctor;Use IHttpClientFactory instead of constructing HttpClient directly
+M:System.Net.Http.HttpClient.#ctor(System.Net.Http.HttpMessageHandler);Use IHttpClientFactory instead of constructing HttpClient directly
+M:System.Net.Http.HttpClient.#ctor(System.Net.Http.HttpMessageHandler,System.Boolean);Use IHttpClientFactory instead of constructing HttpClient directly
+M:System.Reflection.Assembly.GetTypes;Avoid runtime assembly scanning; use source generators or explicit registration
+M:System.Reflection.Assembly.GetExportedTypes;Avoid runtime assembly scanning; use source generators or explicit registration
+T:AutoMapper.IMapper;Avoid reflection-based object mapping; write explicit static mapper methods
