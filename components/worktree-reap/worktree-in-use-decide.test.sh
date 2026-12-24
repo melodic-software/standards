@@ -270,6 +270,8 @@ for spec in \
   "gone:1800:1:no:no|no:gone <1h stays under-age" \
   "gone:7200:4:no:no|no:gone 2h under custom 4h stays under-age" \
   "gone:18000:4:no:yes|no:gone 5h over custom 4h clears age gate" \
+  "gone:7200::no:no|no:gone 2h stays under the 48h gate of a caller that sets no gone age" \
+  "gone:259200::no:yes|no:gone 72h clears the 48h gate of a caller that sets no gone age" \
   "none:86400:1:no:no|no:upstream none 24h stays under 48h gate" \
   "own-remote:86400:1:no:no|no:own-remote 24h stays under 48h gate" \
   "gone:7200:1:yes:yes|yes:open_pr stays flagged regardless of gone age"; do
