@@ -138,39 +138,37 @@ test("forbidLiterals flags consumer-specific org or repo lock-in", () => {
   );
 });
 
-test("scanRepository skips fixtures and tests by default", async () => {
+async function repository(t, files) {
   const root = await mkdtemp(path.join(tmpdir(), "no-magic-ids-"));
-  try {
-    await mkdir(path.join(root, "src"), { recursive: true });
-    await mkdir(path.join(root, "fixtures"), { recursive: true });
-    await writeFile(path.join(root, "src", "clean.mjs"), "export const ok = 42;\n");
-    await writeFile(path.join(root, "src", "clean.test.mjs"), "const fixtureId = 153232337;\n");
-    await writeFile(path.join(root, "fixtures", "sample.mjs"), "const id = 288071998;\n");
-    const result = await scanRepository({ root, useGit: false });
-    assert.equal(result.filesScanned, 1);
-    assert.deepEqual(result.findings, []);
-  } finally {
-    await rm(root, { recursive: true, force: true });
+  t.after(() => rm(root, { recursive: true, force: true }));
+  for (const [file, content] of Object.entries(files)) {
+    const target = path.join(root, file);
+    await mkdir(path.dirname(target), { recursive: true });
+    await writeFile(target, content);
   }
+  return root;
+}
+
+test("scanRepository skips fixtures and tests by default", async (t) => {
+  const root = await repository(t, {
+    "src/clean.mjs": "export const ok = 42;\n",
+    "src/clean.test.mjs": "const fixtureId = 153232337;\n",
+    "fixtures/sample.mjs": "const id = 288071998;\n",
+  });
+  const result = await scanRepository({ root, useGit: false });
+  assert.equal(result.filesScanned, 1);
+  assert.deepEqual(result.findings, []);
 });
 
-test("scanRepository reads the shared kernel like any other source", async () => {
-  const root = await mkdtemp(path.join(tmpdir(), "no-magic-ids-"));
-  try {
-    const kernel = path.join(root, "src", "shared", "kernel");
-    await mkdir(kernel, { recursive: true });
-    await writeFile(
-      path.join(kernel, "domain-values.ts"),
-      "export const BOT_ACTORS = { dependabot: 49699333 };\n",
-    );
-    const { findings } = await scanRepository({ root, useGit: false });
-    assert.deepEqual(
-      findings.map(({ file }) => file),
-      ["src/shared/kernel/domain-values.ts"],
-    );
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
+test("scanRepository reads the shared kernel like any other source", async (t) => {
+  const root = await repository(t, {
+    "src/shared/kernel/domain-values.ts": "export const BOT_ACTORS = { dependabot: 49699333 };\n",
+  });
+  const { findings } = await scanRepository({ root, useGit: false });
+  assert.deepEqual(
+    findings.map(({ file }) => file),
+    ["src/shared/kernel/domain-values.ts"],
+  );
 });
 
 test("round millions, MiB multiples, ms durations, and 32-bit bounds are skipped while real GitHub IDs are flagged", () => {
@@ -220,77 +218,56 @@ const nearInt32Max = 2147483646;
   );
 });
 
-test("scanRepository skips Python, Go, shell, JS/TS test files and test/eval dirs unless --include-tests is set", async () => {
-  const root = await mkdtemp(path.join(tmpdir(), "no-magic-ids-tests-"));
-  try {
-    const dirs = [
-      "src",
-      "tests",
-      "test",
-      "evals",
-      "plugins/demo/tests",
-      "plugins/demo/evals",
-      "pkg",
-      "scripts",
-      "fixtures",
-    ];
-    for (const dir of dirs) {
-      await mkdir(path.join(root, dir), { recursive: true });
-    }
+test("scanRepository skips Python, Go, shell, JS/TS test files and test/eval dirs unless --include-tests is set", async (t) => {
+  const root = await repository(t, {
+    "src/prod.py": "LIMIT = 1048576\n",
+    "pkg/contest_parser.py": "ACTOR = 41898282\n",
+    "pkg/test_parser.py": "ACTOR = 41898282\n",
+    "test_root.py": "FIELD = 48484079\n",
+    "pkg/worker_test.go": "const id = 41898282\n",
+    "scripts/verify_test.sh": "ID=48484079\n",
+    "tests/smoke.py": "ACTOR = 41898282\n",
+    "test/helper.js": "const id = 48484079;\n",
+    "evals/prompt_eval.py": "ACTOR = 41898282\n",
+    "plugins/demo/tests/case.py": "FIELD = 48484079\n",
+    "plugins/demo/evals/run.mjs": "const id = 41898282;\n",
+    "fixtures/sample.py": "ACTOR = 41898282\n",
+    "src/web-vitals.attribution.iife.js": "const t = 8999999999999;\n",
+    "src/bundle.min.mjs": "const id = 41898282;\n",
+    "src/admin.js": "export const ok = 1;\n",
+  });
 
-    await writeFile(path.join(root, "src", "prod.py"), "LIMIT = 1048576\n");
-    await writeFile(path.join(root, "pkg", "contest_parser.py"), "ACTOR = 41898282\n");
-    await writeFile(path.join(root, "pkg", "test_parser.py"), "ACTOR = 41898282\n");
-    await writeFile(path.join(root, "test_root.py"), "FIELD = 48484079\n");
-    await writeFile(path.join(root, "pkg", "worker_test.go"), "const id = 41898282\n");
-    await writeFile(path.join(root, "scripts", "verify_test.sh"), "ID=48484079\n");
-    await writeFile(path.join(root, "tests", "smoke.py"), "ACTOR = 41898282\n");
-    await writeFile(path.join(root, "test", "helper.js"), "const id = 48484079;\n");
-    await writeFile(path.join(root, "evals", "prompt_eval.py"), "ACTOR = 41898282\n");
-    await writeFile(path.join(root, "plugins/demo/tests", "case.py"), "FIELD = 48484079\n");
-    await writeFile(path.join(root, "plugins/demo/evals", "run.mjs"), "const id = 41898282;\n");
-    await writeFile(path.join(root, "fixtures", "sample.py"), "ACTOR = 41898282\n");
-    await writeFile(
-      path.join(root, "src", "web-vitals.attribution.iife.js"),
-      "const t = 8999999999999;\n",
-    );
-    await writeFile(path.join(root, "src", "bundle.min.mjs"), "const id = 41898282;\n");
-    await writeFile(path.join(root, "src", "admin.js"), "export const ok = 1;\n");
+  const defaultResult = await scanRepository({ root, useGit: false });
+  assert.equal(defaultResult.filesScanned, 3);
+  assert.deepEqual(
+    defaultResult.findings.map((finding) => ({ file: finding.file, value: finding.value })),
+    [{ file: "pkg/contest_parser.py", value: "41898282" }],
+  );
 
-    const defaultResult = await scanRepository({ root, useGit: false });
-    assert.equal(defaultResult.filesScanned, 3);
-    assert.deepEqual(
-      defaultResult.findings.map((finding) => ({ file: finding.file, value: finding.value })),
-      [{ file: "pkg/contest_parser.py", value: "41898282" }],
-    );
+  const parsed = parseArguments(["--include-tests", "--root", root]);
+  assert.equal(parsed.includeTests, true);
 
-    const parsed = parseArguments(["--include-tests", "--root", root]);
-    assert.equal(parsed.includeTests, true);
-
-    const withTestsResult = await scanRepository({
-      root,
-      useGit: false,
-      includeTests: parsed.includeTests,
-    });
-    assert.equal(withTestsResult.filesScanned, 12);
-    assert.deepEqual(
-      withTestsResult.findings
-        .map((finding) => finding.file)
-        .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
-      [
-        "evals/prompt_eval.py",
-        "pkg/contest_parser.py",
-        "pkg/test_parser.py",
-        "pkg/worker_test.go",
-        "plugins/demo/evals/run.mjs",
-        "plugins/demo/tests/case.py",
-        "scripts/verify_test.sh",
-        "test/helper.js",
-        "test_root.py",
-        "tests/smoke.py",
-      ],
-    );
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
+  const withTestsResult = await scanRepository({
+    root,
+    useGit: false,
+    includeTests: parsed.includeTests,
+  });
+  assert.equal(withTestsResult.filesScanned, 12);
+  assert.deepEqual(
+    withTestsResult.findings
+      .map((finding) => finding.file)
+      .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
+    [
+      "evals/prompt_eval.py",
+      "pkg/contest_parser.py",
+      "pkg/test_parser.py",
+      "pkg/worker_test.go",
+      "plugins/demo/evals/run.mjs",
+      "plugins/demo/tests/case.py",
+      "scripts/verify_test.sh",
+      "test/helper.js",
+      "test_root.py",
+      "tests/smoke.py",
+    ],
+  );
 });
