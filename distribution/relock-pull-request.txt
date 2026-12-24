@@ -1,0 +1,19 @@
+No related issue: recurring maintenance of the lock, not tied to a tracked change.
+
+## Summary
+
+Advances the locked actions in `.github/workflows/actions.lock`.
+
+## Fix
+
+- The `melodic-software/ci-workflows` entries move to its current `main`.
+- An official action moves to the commit its tag names, once its release has waited as long as `components/dependabot-policy/policy.json` asks.
+- No other third-party entry moves.
+
+## Verification
+
+`repin-actions-lock` changes an entry only when the new lock verifies. The checks of this pull request run with the new lock.
+
+## Related
+
+None.

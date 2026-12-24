@@ -78,4 +78,4 @@ jobs:
           base-tree: ${{ steps.prepared.outputs.base-tree }}
           prepared-tree: ${{ steps.prepared.outputs.tree }}
           commit-message: "chore(actions): advance standards actions.lock"
-          options-json: '{"branch":"chore/relock-actions","title":"chore(actions): advance standards actions.lock","labels":"standards-sync"}'
+          options-json: '{"branch":"chore/relock-actions","title":"chore(actions): advance standards actions.lock","labels":"standards-sync","path":".","body-path":"distribution/relock-pull-request.txt"}'
