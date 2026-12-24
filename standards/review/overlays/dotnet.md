@@ -4,7 +4,7 @@ Stack-specific review bars for .NET that the agnostic review criteria leave to a
 
 ## Code quality and shape
 
-- **Parameter-count ceiling**: the `dotnet-analysis` component posture enforces none. No first-party CA rule covers method arity, and code-metrics rules stay opt-in even under `AnalysisMode=All`. Review owns the agnostic arity tiers in full, from the parameter-object default through seven-plus.
+- **Parameter-count ceiling**: no build enforces one. The `dotnet-analysis` component fails the build on [cognitive complexity](../../../components/dotnet-analysis/README.md#complexity-and-code-quality-rules) but only warns about the number of parameters. Review owns the agnostic arity tiers in full, from the parameter-object default through seven-plus.
 - **Reflection where a source generator exists**: runtime reflection for serialization, P/Invoke, or assembly-scanning registration where a compile-time generator is available.
 - **DI registration without an explicit service type**: registering a concrete instance such that the registered type is inferred; state the service type explicitly.
 - **EF Core nullable pattern**: new entity reference properties use the null-forgiving initializer rather than a pragma suppression.
