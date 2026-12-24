@@ -40,6 +40,14 @@
           },
           "spilloverEligible": { "type": "boolean" },
           "credentialsAllowed": { "type": "boolean" },
+          "allowedSecretGroups": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-zA-Z0-9]*$"
+            }
+          },
           "capabilities": {
             "type": "object",
             "additionalProperties": false,
@@ -49,7 +57,7 @@
               "containers": { "type": "boolean" },
               "trustBoundary": {
                 "type": "string",
-                "enum": ["untrusted-spillover", "immutable-hosted"]
+                "enum": ["untrusted-spillover", "soc2-ephemeral-vm-spillover", "immutable-hosted"]
               },
               "spilloverEligible": { "type": "boolean" }
             }
@@ -87,19 +95,48 @@
               }
             },
             "else": {
-              "type": "object",
-              "properties": {
-                "variable": {
-                  "type": "string",
-                  "pattern": "^RUNNER_ROLE_(?!HOSTED_)[A-Z0-9_]+$"
-                },
-                "spilloverEligible": { "const": true },
-                "credentialsAllowed": { "const": false },
-                "capabilities": {
-                  "type": "object",
-                  "properties": {
-                    "trustBoundary": { "const": "untrusted-spillover" },
-                    "spilloverEligible": { "const": true }
+              "if": {
+                "type": "object",
+                "required": ["role"],
+                "properties": {
+                  "role": { "const": "AGENT" }
+                }
+              },
+              "then": {
+                "type": "object",
+                "properties": {
+                  "variable": { "const": "RUNNER_ROLE_AGENT" },
+                  "spilloverEligible": { "const": true },
+                  "credentialsAllowed": { "const": true },
+                  "allowedSecretGroups": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": { "const": "modelCredentials" }
+                  },
+                  "capabilities": {
+                    "type": "object",
+                    "properties": {
+                      "trustBoundary": { "const": "soc2-ephemeral-vm-spillover" },
+                      "spilloverEligible": { "const": true }
+                    }
+                  }
+                }
+              },
+              "else": {
+                "type": "object",
+                "properties": {
+                  "variable": {
+                    "type": "string",
+                    "pattern": "^RUNNER_ROLE_(?!HOSTED_)[A-Z0-9_]+$"
+                  },
+                  "spilloverEligible": { "const": true },
+                  "credentialsAllowed": { "const": false },
+                  "capabilities": {
+                    "type": "object",
+                    "properties": {
+                      "trustBoundary": { "const": "untrusted-spillover" },
+                      "spilloverEligible": { "const": true }
+                    }
                   }
                 }
               }
@@ -115,10 +152,14 @@
       "additionalProperties": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["description", "requireHostedRole", "secrets"],
+        "required": ["description", "requiredTrustBoundary", "requireHostedRole", "secrets"],
         "properties": {
           "description": { "type": "string", "pattern": "\\S" },
-          "requireHostedRole": { "const": true },
+          "requiredTrustBoundary": {
+            "type": "string",
+            "enum": ["soc2-ephemeral-vm-spillover", "immutable-hosted"]
+          },
+          "requireHostedRole": { "type": "boolean" },
           "secrets": {
             "type": "array",
             "minItems": 1,

@@ -66,7 +66,14 @@ test("committed runner-roles.json declares canonical role defaults and spillover
     defaultRunner: "ubuntu-24.04",
     variable: "RUNNER_ROLE_AGENT",
     spilloverEligible: true,
-    credentialsAllowed: false,
+    credentialsAllowed: true,
+  });
+  assert.deepEqual(byRole.get("AGENT").allowedSecretGroups, ["modelCredentials"]);
+  assert.deepEqual(byRole.get("AGENT").capabilities, {
+    compute: "standard",
+    containers: true,
+    trustBoundary: "soc2-ephemeral-vm-spillover",
+    spilloverEligible: true,
   });
   assert.deepEqual(posture("HOSTED_LIGHT"), {
     defaultRunner: "ubuntu-slim",
@@ -94,7 +101,15 @@ test("committed runner-roles.json declares canonical role defaults and spillover
   });
 
   assert.ok(manifest.secretGroups.modelCredentials.secrets.includes("ANTHROPIC_API_KEY"));
-  assert.equal(manifest.secretGroups.modelCredentials.requireHostedRole, true);
+  assert.equal(
+    manifest.secretGroups.modelCredentials.requiredTrustBoundary,
+    "soc2-ephemeral-vm-spillover",
+  );
+  assert.equal(manifest.secretGroups.modelCredentials.requireHostedRole, false);
+  assert.equal(
+    manifest.secretGroups.controlPlaneCredentials.requiredTrustBoundary,
+    "immutable-hosted",
+  );
   assert.equal(manifest.secretGroups.controlPlaneCredentials.requireHostedRole, true);
 });
 
@@ -183,10 +198,18 @@ test("validateRunnerRolesManifest enforces variable derivation, role completenes
   assert.throws(() => validateRunnerRolesManifest(missingSecretGroups), /secretGroups/u);
 
   const nonHostedSecretGroup = structuredClone(base);
-  nonHostedSecretGroup.secretGroups.modelCredentials.requireHostedRole = false;
+  nonHostedSecretGroup.secretGroups.controlPlaneCredentials.requireHostedRole = false;
   assert.throws(
     () => validateRunnerRolesManifest(nonHostedSecretGroup),
     /must set requireHostedRole: true/u,
+  );
+
+  const widenedAgentSecrets = withRole(base, "AGENT", (entry) => {
+    entry.allowedSecretGroups = ["modelCredentials", "controlPlaneCredentials"];
+  });
+  assert.throws(
+    () => validateRunnerRolesManifest(widenedAgentSecrets),
+    /allowedSecretGroups strictly to \['modelCredentials'\]/u,
   );
 });
 
