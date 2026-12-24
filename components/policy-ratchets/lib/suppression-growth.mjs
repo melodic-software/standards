@@ -45,16 +45,19 @@ function readSuppressions(files, repositoryFiles) {
   });
 }
 
-const lineOf = ({ text }) => text;
+const lineOf = ({ scope, text, guardedLine }) =>
+  scope || !guardedLine ? text : `${text}\0${guardedLine}`;
 const targetOf = ({ rule, scope }) => `${rule}\0${scope}`;
+
+const placeOf = (item) => `${item.file}\0${lineOf(item)}`;
 
 function pickGrowth(headItems, baseItems, identifyMoved = lineOf) {
   const lines = new Set(baseItems.map(lineOf));
-  const linesInPlace = new Set(baseItems.map(({ file, text }) => `${file}\0${text}`));
-  const novelty = ({ file, text, addedFinding }) =>
-    (addedFinding ? 4 : 0) +
-    (lines.has(text) ? 0 : 2) +
-    (linesInPlace.has(`${file}\0${text}`) ? 0 : 1);
+  const linesInPlace = new Set(baseItems.map(placeOf));
+  const novelty = (item) =>
+    (item.addedFinding ? 4 : 0) +
+    (lines.has(lineOf(item)) ? 0 : 2) +
+    (linesInPlace.has(placeOf(item)) ? 0 : 1);
   const oldestFirst = headItems.toSorted((a, b) => novelty(a) - novelty(b));
   return findUnmatched(oldestFirst, baseItems, [({ file }) => file, identifyMoved]);
 }
@@ -108,7 +111,7 @@ function describeTarget({ rule, scope, mustNameRule }) {
 function describeProblem(item) {
   const subject = `new ${item.tool} suppression${describeTarget(item)}`;
   if (item.isBorrowed) return `${subject} under a reason that was written for other entries.`;
-  return `${subject} without a category and a reason. A removed suppression offsets it only in this file, or in another file where the line is the same.`;
+  return `${subject} without a category and a reason. A removed suppression offsets it only in this file, or in another file where this line and the code line it guards are the same.`;
 }
 
 function describeException({ file, isConfig, isBorrowed, reasonHome, needsLink }) {

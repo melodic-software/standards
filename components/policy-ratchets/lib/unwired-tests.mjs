@@ -47,6 +47,6 @@ export function evaluateUnwiredTests(files, settings = {}) {
       actual: 1,
       limit: 0,
       message:
-        "no workflow, composite action or Lefthook job runs this test, directly or through a script or test that one of them runs. Fix: name the file, or a glob that matches it, in a workflow step or in a script that a step runs. If a runner already finds it in a way that this check cannot read, keep the test and name it or its glob in the code of that runner; where the runner is no script, as with a Makefile, pass the name or glob to it in the workflow step that starts it. Delete it only if nothing needs it. Not a fix: a comment that names the file, a file name that no longer counts as a test, or an entry in unwiredTestExceptions.",
+        "no workflow, composite action or Lefthook job runs this test, directly or through a script or test that one of them runs. Fix: name the file, or a glob for its test name such as dir/*.test.sh, in a workflow step or in a script that a step runs. If a runner already finds it in a way that this check cannot read, keep the test and name it or its glob in the code of that runner; where the runner is no script, as with a Makefile, pass the name or glob to it in the workflow step that starts it. Delete it only if nothing needs it. Not a fix: a comment that names the file, a step that only prints the name or gives it to a runner that does not use it, a file name that no longer counts as a test, or an entry in unwiredTestExceptions.",
     }));
 }

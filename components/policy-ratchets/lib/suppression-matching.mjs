@@ -1,6 +1,9 @@
 function groupByScope(baseItems, identify) {
   const entries = baseItems.flatMap((item) =>
-    [...new Set([item.scope, ""])].map((scope) => ({ key: `${scope}\0${identify(item)}`, item })),
+    [...new Set([item.scope, ""])].map((scope) => ({
+      key: `${scope}\0${identify({ ...item, scope })}`,
+      item,
+    })),
   );
   const groups = new Map(
     [...Map.groupBy(entries, ({ key }) => key)].map(([key, members]) => {
@@ -14,6 +17,7 @@ function groupByScope(baseItems, identify) {
 export function findUnmatched(headItems, baseItems, identities) {
   const findGroups = identities.map((identify) => groupByScope(baseItems, identify));
   const headByBase = new Map();
+  const baseByHead = new Map();
   const exhausted = new Set();
 
   const takeUnclaimed = ({ unclaimed }) => {
@@ -21,25 +25,40 @@ export function findUnmatched(headItems, baseItems, identities) {
     while (headByBase.has(base)) base = unclaimed.pop();
     return base;
   };
-  const claim = (head, seen) => {
+  const passAlong = (lastHead, freeBase, claimants) => {
+    let head = lastHead;
+    let base = freeBase;
+    while (head) {
+      const released = baseByHead.get(head);
+      headByBase.set(base, head);
+      baseByHead.set(head, base);
+      base = released;
+      head = claimants.get(head);
+    }
+  };
+  const openGroups = (head, seen) => {
     const groups = findGroups
       .map((findGroup) => findGroup(head))
       .filter((group) => group && !seen.has(group) && !exhausted.has(group));
     for (const group of groups) seen.add(group);
-    const base =
-      groups.values().map(takeUnclaimed).find(Boolean) ??
-      groups
-        .values()
-        .flatMap(({ items }) => items)
-        .find((item) => claim(headByBase.get(item), seen));
-    if (base) headByBase.set(base, head);
-    return base !== undefined;
+    return groups;
+  };
+  const claim = (newHead) => {
+    const claimants = new Map([[newHead, undefined]]);
+    const seen = new Set();
+    for (const head of claimants.keys()) {
+      const groups = openGroups(head, seen);
+      const base = groups.values().map(takeUnclaimed).find(Boolean);
+      if (base) {
+        passAlong(head, base, claimants);
+        return true;
+      }
+      const owners = groups.flatMap(({ items }) => items.map((item) => headByBase.get(item)));
+      for (const owner of owners) if (!claimants.has(owner)) claimants.set(owner, head);
+    }
+    for (const group of seen) exhausted.add(group);
+    return false;
   };
 
-  return headItems.filter((head) => {
-    const seen = new Set();
-    const isMatched = claim(head, seen);
-    if (!isMatched) for (const group of seen) exhausted.add(group);
-    return !isMatched;
-  });
+  return headItems.filter((head) => !claim(head));
 }

@@ -617,6 +617,13 @@ for (const [fix, change] of [
   });
 }
 
+test("a glob without a test name does not count, so the message asks for one", () => {
+  const contents = { ...runs("bash suites/*.sh"), "suites/a.test.sh": "" };
+  const [finding] = evaluateUnwiredTests(toFiles(contents));
+  assert.match(finding.message, /a glob for its test name such as dir\/\*\.test\.sh/u);
+  assert.deepEqual(unwired({ ...contents, ...runs("bash suites/*.test.sh") }), []);
+});
+
 test("a scan of some files reads the runners of the whole repository and reports only those files", (t) => {
   const { rootDir } = useRepository(t);
   commitFiles(rootDir, {

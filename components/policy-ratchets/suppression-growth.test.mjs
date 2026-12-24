@@ -100,10 +100,61 @@ test("a removed suppression does not pay for a different one in another file", (
   assert.deepEqual(places(blocking), ["b.sh:2"]);
   assert.match(
     blocking[0].message,
-    /only in this file, or in another file where the line is the same/u,
+    /only in this file, or in another file where this line and the code line it guards are the same/u,
   );
   commitFiles(rootDir, { "b.sh": shell("b") });
   assert.deepEqual(places(check(rootDir).blocking), []);
+});
+
+const GUARDED = {
+  "a ShellCheck directive": ["sh", (code) => `true\n${SPLIT_WORDS}\n${code}\n`],
+  "a Biome comment in markup": [
+    "tsx",
+    (code) => `run();\n{/* biome-ignore lint/a11y/noAutofocus: wanted */}\n\n${code}\n`,
+  ],
+  "an attribute over several lines": [
+    "cs",
+    (code) => `[SuppressMessage(\n    "Design",\n    "CA1062")]\n${code}\n`,
+  ],
+  "a pragma": [
+    "cs",
+    (code) => `#pragma warning disable CA1062\n${code}\n#pragma warning restore CA1062\n`,
+  ],
+  "a cant-fail marker": ["test.ts", (code) => `// ${EXEMPT} smoke run\n${code}\n`],
+};
+for (const [name, [extension, guard]] of Object.entries(GUARDED)) {
+  test(`${name} moves to another file only with the code that it guards`, (t) => {
+    const [from, to] = [`a.${extension}`, `b.${extension}`];
+    const base = { [from]: guard("first();"), [to]: "\n" };
+    const rootDir = usePullRequest(t, { base, head: { [from]: "\n", [to]: guard("first();") } });
+    assert.deepEqual(places(check(rootDir).blocking), []);
+    commitFiles(rootDir, { [from]: "first();\n", [to]: guard("second();") });
+    assert.deepEqual(
+      check(rootDir).blocking.map(({ file }) => file),
+      [to],
+    );
+  });
+}
+
+test("a directive at the top of a file can move below other code with the line it guards", (t) => {
+  const guarded = `${SPLIT_WORDS}\nls $files\n`;
+  const base = { "a.sh": guarded, "b.sh": "true\n" };
+  assert.deepEqual(
+    blockedPlaces(t, { base, head: { "a.sh": "", "b.sh": `true\n${guarded}` } }),
+    [],
+  );
+});
+
+test("a long chain of moved suppressions blocks only the new one", () => {
+  const names = Array.from({ length: 10_000 }, (_, index) => `m${String(index)}`);
+  const toFile = (name, index) => ({
+    path: `${String(index)}.py`,
+    content: `import ${name}  # noqa: F401\n`,
+  });
+  const files = ["added", ...names].map(toFile);
+  const changes = { baseFiles: names.map(toFile), files };
+  const { blockingFindings } = evaluatePolicyRatchets({ files, changes });
+  assert.deepEqual(places(blockingFindings), ["0.py:1"]);
 });
 
 test("a dropped file-wide suppression does not pay for a narrow one in another file", (t) => {
