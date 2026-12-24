@@ -293,7 +293,15 @@ function runLefthookLane(): void {
   const env = { PATH: `${localBin}:${process.env.PATH || ""}` };
   run("node", [".github/capabilities/ci-tools/install-tool.ts", "shellcheck"], env);
   run("lefthook", ["validate"], env);
-  run("node", ["--test", "components/lefthook/lib/ast-grep-staged.test.mjs"], env);
+  run(
+    "node",
+    [
+      "--test",
+      "components/lefthook/lib/ast-grep-staged.test.mjs",
+      "components/lefthook/lib/policy-ratchets-staged.test.mjs",
+    ],
+    env,
+  );
   run(
     "bash",
     [
