@@ -14,6 +14,10 @@ import {
   evaluateWorkflowLineCount,
 } from "./lib/workflow-scanners.mjs";
 
+const workflowFiles = (name, ...lines) => [
+  { path: `.github/workflows/${name}.yml`, content: lines.join("\n") },
+];
+
 test("evaluateEnvScripts flags bash scripts smuggled in env: while allowing benign CHECK_RESULTS blocks", () => {
   const smuggled = ".github/workflows/demo.yml";
   const files = [
@@ -200,7 +204,8 @@ jobs:
 test("ban-if-fromjson flags all fromJSON calls including legacy labeled/unlabeled predicates", () => {
   const legacyPredicate =
     "!(github.event.pull_request.head.repo.full_name == github.repository && (contains(fromJSON('[\"labeled\",\"unlabeled\"]'), github.event.action) || (github.event.action == 'edited' && !github.event.changes.base)))";
-  const yaml = [
+  const files = workflowFiles(
+    "pr-require-checks",
     "jobs:",
     "  run-checks:",
     `    if: \${{ ${legacyPredicate} }}`,
@@ -208,11 +213,8 @@ test("ban-if-fromjson flags all fromJSON calls including legacy labeled/unlabele
     "  custom:",
     `    if: \${{ contains(fromJSON('["foo"]'), github.ref_name) }}`,
     "    runs-on: ubuntu-24.04",
-  ].join("\n");
-  const findings = evaluateWorkflowIfComplexity(
-    [{ path: ".github/workflows/pr-require-checks.yml", content: yaml }],
-    4,
   );
+  const findings = evaluateWorkflowIfComplexity(files, 4);
   const fromJsonFindings = findings.filter((f) => f.rule === "ban-if-fromjson");
   assert.deepEqual(
     fromJsonFindings.map((f) => f.line),
@@ -221,7 +223,8 @@ test("ban-if-fromjson flags all fromJSON calls including legacy labeled/unlabele
 });
 
 test("evaluateWorkflowIfComplexity flags high operator counts and fromJSON across concurrency.group, env, with, and run-name while exempting strategy.matrix", () => {
-  const yaml = [
+  const files = workflowFiles(
+    "wide",
     "name: Wide Expressions",
     `run-name: Run \${{ a && b && c && d && e && f }}`,
     "concurrency:",
@@ -240,11 +243,8 @@ test("evaluateWorkflowIfComplexity flags high operator counts and fromJSON acros
     "      - uses: $/.github/actions/demo",
     "        with:",
     `          items: \${{ fromJSON(steps.prev.outputs.items) }}`,
-  ].join("\n");
-  const findings = evaluateWorkflowIfComplexity(
-    [{ path: ".github/workflows/wide.yml", content: yaml }],
-    4,
   );
+  const findings = evaluateWorkflowIfComplexity(files, 4);
   assert.deepEqual(
     findings.map((f) => ({ rule: f.rule, name: f.name })),
     [
@@ -257,7 +257,8 @@ test("evaluateWorkflowIfComplexity flags high operator counts and fromJSON acros
 });
 
 test("evaluateWorkflowComments catches comments inside run/script blocks while ignoring heredoc bodies and bash length expansions", () => {
-  const yaml = [
+  const files = workflowFiles(
+    "block-comments",
     "name: Block Comments",
     "jobs:",
     "  build:",
@@ -269,11 +270,8 @@ test("evaluateWorkflowComments catches comments inside run/script blocks while i
     "          cat <<'EOF'",
     "          # markdown heading inside heredoc",
     "          EOF",
-  ].join("\n");
-  const findings = evaluateWorkflowComments(
-    [{ path: ".github/workflows/block-comments.yml", content: yaml }],
-    "error",
   );
+  const findings = evaluateWorkflowComments(files, "error");
   assert.deepEqual(
     findings.map((f) => f.line),
     [6],
@@ -281,7 +279,8 @@ test("evaluateWorkflowComments catches comments inside run/script blocks while i
 });
 
 test("evaluateJobTimeouts flags regular jobs without timeout-minutes while exempting reusable workflow calls", () => {
-  const yaml = [
+  const files = workflowFiles(
+    "timeouts",
     "name: Timeouts",
     "jobs:",
     "  reusable:",
@@ -295,17 +294,15 @@ test("evaluateJobTimeouts flags regular jobs without timeout-minutes while exemp
     "    timeout-minutes: 5",
     "    steps:",
     "      - run: echo ok",
-  ].join("\n");
-  const findings = evaluateJobTimeouts(
-    [{ path: ".github/workflows/timeouts.yml", content: yaml }],
-    "error",
   );
+  const findings = evaluateJobTimeouts(files, "error");
   assert.deepEqual(
     findings.map((f) => ({ rule: f.rule, name: f.name, line: f.line })),
     [{ rule: "require-job-timeout", name: "missing", line: 5 }],
   );
 
-  const fourSpaceYaml = [
+  const fourSpaceFiles = workflowFiles(
+    "four-space",
     "name: Four Space",
     "jobs:",
     "    four-missing:",
@@ -317,18 +314,16 @@ test("evaluateJobTimeouts flags regular jobs without timeout-minutes while exemp
     "          timeout-minutes: 5",
     "          steps:",
     "              - run: echo ok",
-  ].join("\n");
+  );
   assert.deepEqual(
-    evaluateJobTimeouts(
-      [{ path: ".github/workflows/four-space.yml", content: fourSpaceYaml }],
-      "error",
-    ).map((f) => ({ name: f.name, line: f.line })),
+    evaluateJobTimeouts(fourSpaceFiles, "error").map((f) => ({ name: f.name, line: f.line })),
     [{ name: "four-missing", line: 3 }],
   );
 });
 
 test("evaluateActionShaPins allows platform major tags by default, requires SHAs for third-party, and enforces strict mode when enabled", () => {
-  const yaml = [
+  const files = workflowFiles(
+    "pins",
     "name: Pins",
     "jobs:",
     "  reusable:",
@@ -356,11 +351,8 @@ test("evaluateActionShaPins allows platform major tags by default, requires SHAs
     "      - uses: melodic-software/standards/.github/actions/sync@main",
     "      - uses: $/.github/actions/local-helper",
     "      - uses: ./.github/actions/local-rel",
-  ].join("\n");
-  const defaultFindings = evaluateActionShaPins(
-    [{ path: ".github/workflows/pins.yml", content: yaml }],
-    "error",
   );
+  const defaultFindings = evaluateActionShaPins(files, "error");
   assert.deepEqual(
     defaultFindings.map((f) => ({ rule: f.rule, name: f.name, line: f.line })),
     [
@@ -375,11 +367,7 @@ test("evaluateActionShaPins allows platform major tags by default, requires SHAs
     ],
   );
 
-  const strictFindings = evaluateActionShaPins(
-    [{ path: ".github/workflows/pins.yml", content: yaml }],
-    "error",
-    { strict: true },
-  );
+  const strictFindings = evaluateActionShaPins(files, "error", { strict: true });
   assert.equal(strictFindings.length, 15);
   assert.ok(strictFindings.some((f) => f.name === "actions/checkout@v7"));
   assert.ok(
@@ -393,7 +381,7 @@ test("evaluateActionShaPins allows platform major tags by default, requires SHAs
 
   const ratchetResult = evaluatePolicyRatchets({
     mode: "enforcing",
-    files: [{ path: ".github/workflows/pins.yml", content: yaml }],
+    files,
     ratchets: { requireShaPins: "error", requireShaPinsStrict: true },
   });
   assert.equal(ratchetResult.ok, false);
@@ -458,7 +446,8 @@ test("zero-workflow-comments skips standards sync-managed caller workflows while
 });
 
 test("evaluateActionShaPins and evaluateWorkflowComments handle consecutive and sequence-item block scalars", () => {
-  const yaml = [
+  const files = workflowFiles(
+    "seq-bypass",
     "name: Block Scalar Bypass",
     "jobs:",
     "  build:",
@@ -476,12 +465,9 @@ test("evaluateActionShaPins and evaluateWorkflowComments handle consecutive and 
     "          github.ref == 'refs/heads/main'",
     "        name: |-",
     "          # prose inside consecutive block scalar",
-  ].join("\n");
-
-  const pinFindings = evaluateActionShaPins(
-    [{ path: ".github/workflows/seq-bypass.yml", content: yaml }],
-    "error",
   );
+
+  const pinFindings = evaluateActionShaPins(files, "error");
   assert.deepEqual(
     pinFindings.map((f) => ({ name: f.name, line: f.line })),
     [
@@ -490,10 +476,7 @@ test("evaluateActionShaPins and evaluateWorkflowComments handle consecutive and 
     ],
   );
 
-  const commentFindings = evaluateWorkflowComments(
-    [{ path: ".github/workflows/seq-bypass.yml", content: yaml }],
-    "error",
-  );
+  const commentFindings = evaluateWorkflowComments(files, "error");
   assert.deepEqual(
     commentFindings.map((f) => f.line),
     [10],
@@ -501,7 +484,8 @@ test("evaluateActionShaPins and evaluateWorkflowComments handle consecutive and 
 });
 
 test("evaluateActionShaPins flags unpinned external workflows, mutable docker:// tags, and missing @ref", () => {
-  const yaml = [
+  const files = workflowFiles(
+    "pin-gaps",
     "name: Pin Gaps",
     "jobs:",
     "  first-party-reusable:",
@@ -518,12 +502,9 @@ test("evaluateActionShaPins flags unpinned external workflows, mutable docker://
     "      - uses: docker://ghcr.io/evil/image:v1",
     "      - uses: docker://alpine@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
     "      - uses: evil/no-ref-action",
-  ].join("\n");
-
-  const findings = evaluateActionShaPins(
-    [{ path: ".github/workflows/pin-gaps.yml", content: yaml }],
-    "error",
   );
+
+  const findings = evaluateActionShaPins(files, "error");
   assert.deepEqual(
     findings.map((f) => ({ name: f.name, line: f.line })),
     [
@@ -536,7 +517,8 @@ test("evaluateActionShaPins flags unpinned external workflows, mutable docker://
 });
 
 test("evaluateIfFormatPacking flags multi-placeholder format() in if: while allowing single-placeholder and non-if keys", () => {
-  const yaml = [
+  const files = workflowFiles(
+    "packing",
     "name: Format Packing",
     "jobs:",
     "  bad-job:",
@@ -556,9 +538,8 @@ test("evaluateIfFormatPacking flags multi-placeholder format() in if: while allo
     "        uses: $/.github/actions/demo",
     "        with:",
     `          options-json: \${{ format('{{"a":{0},"b":{1}}}', toJSON(x), toJSON(y)) }}`,
-  ].join("\n");
+  );
 
-  const files = [{ path: ".github/workflows/packing.yml", content: yaml }];
   assert.deepEqual(evaluateIfFormatPacking(files, "off"), []);
 
   const defaultFindings = evaluateIfFormatPacking(files);
@@ -585,7 +566,8 @@ test("evaluateIfFormatPacking flags multi-placeholder format() in if: while allo
 });
 
 test("evaluateIfFormatPacking decodes quoted YAML if: scalars, strips trailing comments, and skips non-if block scalars", () => {
-  const yaml = [
+  const files = workflowFiles(
+    "quoted",
     "name: Quoted And Heredocs",
     "jobs:",
     "  checks:",
@@ -604,12 +586,9 @@ test("evaluateIfFormatPacking decodes quoted YAML if: scalars, strips trailing c
     "          cat <<'YAML'",
     `          if: format('{0}:{1}', true, false)`,
     "          YAML",
-  ].join("\n");
-
-  const findings = evaluateIfFormatPacking(
-    [{ path: ".github/workflows/quoted.yml", content: yaml }],
-    "error",
   );
+
+  const findings = evaluateIfFormatPacking(files, "error");
   assert.deepEqual(
     findings.map((f) => ({ rule: f.rule, line: f.line, actual: f.actual })),
     [
