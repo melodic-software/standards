@@ -56,7 +56,7 @@ def describe_memory(run: Row) -> str:
 
 
 def describe_recovery(run: Row) -> str:
-    recovery = run.get("recovery") or {}
+    recovery: Row = run.get("recovery") or {}
     refs, refs_kib, archives, archives_kib, old_refs, old_archives = (
         recovery.get(key, 0) for key in RECOVERY_KEYS
     )
@@ -92,12 +92,13 @@ def is_consumed_release(row: Row) -> bool:
 
 def report_lines(rows: list[Row]) -> list[str]:
     worktrees = [row for row in rows if row.get("type") == "worktree"]
-    run = next((row for row in reversed(rows) if row.get("type") == "run"), {})
+    run = next((row for row in reversed(rows) if row.get("type") == "run"), Row())
     lane = next((row for row in reversed(rows) if row.get("type") == "lane"), None)
-    stale = run.get("stale_work") or []
+    stale: list[Row] = run.get("stale_work") or []
+    phases: Row = run.get("phases_ms") or {}
     return [
         f"verdicts: {count_by(worktrees, 'verdict')}",
-        f"phases: {join_pairs((run.get('phases_ms') or {}).items(), 'ms')}",
+        f"phases: {join_pairs(phases.items(), 'ms')}",
         f"cached verdicts: {run.get('cached', 0)} of {len(worktrees)}",
         f"lane releases consumed: {sum(map(is_consumed_release, worktrees))}",
         *([describe_lane(lane)] if lane else []),
