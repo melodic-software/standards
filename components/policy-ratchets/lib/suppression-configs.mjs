@@ -13,8 +13,9 @@ import { stripTrailingComment } from "./trailing-comments.mjs";
 
 const NEWLINE = "\n";
 const STRING_PATTERN = String.raw`"""[\s\S]*?"""|'''[\s\S]*?'''|"(?:[^"\\\n]|\\.)*"|'[^'\n]*'`;
-const tokenPattern = (comment, bare) =>
-  new RegExp(String.raw`\n|${comment}|${STRING_PATTERN}|[[\]{},=]|${bare}|:`, "gu");
+const YAML_STRING = String.raw`"(?:[^"\\]|\\[\s\S])*"|'(?:[^']|'')*'`;
+const tokenPattern = (comment, bare, string = STRING_PATTERN) =>
+  new RegExp(String.raw`\n|${comment}|${string}|[[\]{},=]|${bare}|:`, "gu");
 const YAML_COLON_IN_WORD = String.raw`:(?=[^\s[\]{},"'])`;
 const YAML_WORD = String.raw`(?:[^\s[\]{},"':]|${YAML_COLON_IN_WORD})(?:[^\s[\]{},:]|${YAML_COLON_IN_WORD})*`;
 const SYNTAXES = {
@@ -32,6 +33,7 @@ const SYNTAXES = {
     tokens: tokenPattern(
       String.raw`(?<=\s)#[^\n]*`,
       String.raw`${YAML_WORD}(?:\s+(?!#)${YAML_WORD})*`,
+      YAML_STRING,
     ),
     comment: /^#/u,
     separator: ":",
@@ -161,13 +163,13 @@ function endOfLine(text, from) {
   return newline < 0 ? text.length : newline + 1;
 }
 
-function endOfFlow(text, from) {
+function endOfToken(text, from) {
   const tokens = new RegExp(SYNTAXES.yaml.tokens);
   tokens.lastIndex = from;
   let depth = 0;
   for (const { 0: token, index } of text.matchAll(tokens)) {
     depth += FLOW_DEPTH_STEPS.get(token) ?? 0;
-    if (depth === 0) return index + 1;
+    if (depth === 0) return index + token.length;
   }
   return text.length;
 }
@@ -185,8 +187,8 @@ function endOfBlockScalar(text, from, parentIndent) {
 
 function readYamlValue(text, { path, value, from, line, parentIndent }) {
   const nextLine = endOfLine(text, from);
-  if (/^[[{]/u.test(value)) {
-    const end = endOfFlow(text, from);
+  if (/^[[{"']/u.test(value)) {
+    const end = endOfToken(text, from);
     const entries = readFlowEntries(text.slice(from, end), SYNTAXES.yaml, { path, line });
     return { entries, end: endOfLine(text, end) };
   }
@@ -387,7 +389,7 @@ function readGolangciRule(members) {
     keys[4] === "linters" ? "linters" : "conditions",
   );
   const scope = conditions
-    .map(({ path: keys, value }) => `${keys[4]} ${value.replace(/\s+/gu, " ")}`)
+    .map(({ path: keys, value }) => `${keys[4]} ${value}`)
     .toSorted()
     .join(", ");
   return { scope: scope || EVERY_FILE, first: members[0], isUnnamed: linters.length === 0 };
@@ -506,6 +508,7 @@ const CONFIGS = [
 
 const isReason = (text) => hasCategoryAndReason(text, { needsLink: true });
 
+const onOneLine = (text) => text.replace(/\s+/gu, " ");
 const ruleKeyOf = ({ tool, rule }) => `${tool}\0${rule}`;
 
 function findReason({ lines, linesByRule, syntax }, { tool, rule, line, elementLine = line }) {
@@ -532,8 +535,8 @@ export function scanConfigSuppressions(filePath, content) {
   const entries = settings.flatMap((setting) =>
     select(setting, context).map(({ tool, rule, scope = "", mustNameRule = false }) => ({
       tool,
-      rule: nameOneRule(rule),
-      scope,
+      rule: onOneLine(nameOneRule(rule)),
+      scope: onOneLine(scope),
       mustNameRule,
       line: setting.line,
       elementLine: setting.elementLine,

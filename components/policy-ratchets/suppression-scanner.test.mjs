@@ -615,6 +615,22 @@ test("golangci-lint exclusion rules in a wrapped list keep their scope and their
   );
 });
 
+test("a quoted YAML value that continues on the next line hides nothing after it", () => {
+  const open = ["linters:", "  exclusions:"];
+  const rest = ["    presets: [comments]"];
+  for (const lines of [
+    ['    paths: ["a [', '      b", c]'],
+    ["    paths-except: ['c", "      it''s [']"],
+  ]) {
+    const found = config(".golangci.yml", ...open, ...lines, ...rest);
+    assert.equal(found.at(-1), "5 golangci-lint config the preset comments");
+    assert.ok(found.every((text) => !text.includes("\n")));
+  }
+  assert.deepEqual(config(".golangci.yml", ...open, '    generated: "lax', '      [b"', ...rest), [
+    "5 golangci-lint config the preset comments",
+  ]);
+});
+
 test("the text of a YAML block scalar is one value", () => {
   const rule = ["linters:", "  exclusions:", "    rules:", "      - text: >- # words"];
   assert.deepEqual(
