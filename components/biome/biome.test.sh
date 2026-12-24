@@ -123,7 +123,7 @@ assert_contains 'biome.sh names the folder to start it in' "$out" "Fix: run it i
 
 tools_without_biome="$consumer/tools-without-biome"
 mkdir "$tools_without_biome"
-for tool in dirname git jq sh; do
+for tool in dirname git node sh; do
   ln -s "$(command -v "$tool")" "$tools_without_biome/$tool"
 done
 git -C "$layered" config checks.skipmissing biome

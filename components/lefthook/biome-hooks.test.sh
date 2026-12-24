@@ -141,8 +141,10 @@ check_legacy_file_with_many_findings
 
 check_biome_gate() {
   local label="$1" checks="$2" expected="$3" job hook_out hook_rc
-  local unformatted='console.log( "debug" )'
-  printf '{ "checks": %s }\n' "$checks" >"$enforcing_repo/automation.json"
+  local settings_file="${4:-automation.json}" unformatted='console.log( "debug" )'
+  rm -f "$enforcing_repo/automation.json"
+  mkdir -p "$enforcing_repo/.github"
+  printf '{ "checks": %s }\n' "$checks" >"$enforcing_repo/$settings_file"
   printf '%s\n' "$unformatted" >"$enforcing_repo/gate.js"
   git -C "$enforcing_repo" add gate.js
   for job in standards-lint-js standards-format-js; do
@@ -160,6 +162,7 @@ check_biome_gate() {
   else
     assert_eq "standards-format-js formats when $label" 'console.log("debug");' "$(cat "$enforcing_repo/gate.js")"
   fi
+  rm "$enforcing_repo/$settings_file"
 }
 
 check_biome_gate 'the languages leave out javascript' \
@@ -169,6 +172,13 @@ check_biome_gate 'static analysis is advisory' \
 check_biome_gate 'static analysis has no mode' '{ "languages": ["javascript"] }' runs
 check_biome_gate 'the shared Biome check is off' \
   '{ "staticAnalysis": { "mode": "enforcing" }, "runChecks": { "biome": false } }' skips
+check_biome_gate 'the shared Biome check is off and says why' \
+  '{ "runChecks": { "biome": { "enabled": false, "reason": "fixture" } } }' skips
+check_biome_gate 'the shared Biome check is on over the switch of the tool' \
+  '{ "runChecks": { "biome": true }, "staticAnalysis": { "tools": { "biome": { "enabled": false } } } }' runs
+check_biome_gate '.github/automation.json leaves Biome on' '{}' runs .github/automation.json
+check_biome_gate '.github/automation.json turns Biome off' \
+  '{ "staticAnalysis": { "tools": { "biome": { "enabled": false } } } }' skips .github/automation.json
 check_biome_gate 'Biome is turned off' \
   '{ "languages": ["javascript"], "staticAnalysis": { "mode": "enforcing", "tools": { "biome": { "enabled": false } } } }' skips
 check_biome_gate 'Biome is advisory' \
@@ -218,7 +228,7 @@ check_unusable_shared_default() {
   hook_out="$(run_hook_job "$enforcing_repo" standards-lint-js)"
   assert_exit "standards-lint-js fails when check-defaults.json is $label" 1 "$?"
   assert_contains "standards-lint-js names check-defaults.json when it is $label" "$hook_out" 'components/check-defaults/check-defaults.json is missing, invalid JSON'
-  assert_not_contains "standards-lint-js does not blame automation.json when check-defaults.json is $label" "$hook_out" 'automation.json is empty'
+  assert_not_contains "standards-lint-js does not blame automation.json when check-defaults.json is $label" "$hook_out" 'automation.json is not valid JSON'
 
   stated_fix="$(sed -n 's/.* Fix: \(git -C .*check-defaults\.json\)\. If .*/\1/p' <<<"$hook_out")"
   (cd "$enforcing_repo" && sh -c "${stated_fix:-false}")
@@ -232,7 +242,7 @@ check_unusable_shared_default 'without a mode' '{}'
 printf '{ "checks": \n' >"$enforcing_repo/automation.json"
 hook_out="$(run_hook_job "$enforcing_repo" standards-lint-js)"
 assert_exit 'standards-lint-js fails when automation.json cannot be read' 1 "$?"
-assert_contains 'standards-lint-js says how to fix an unreadable automation.json' "$hook_out" 'standards-lint-js: automation.json is empty, invalid JSON'
+assert_contains 'standards-lint-js says how to fix an unreadable automation.json' "$hook_out" 'standards-lint-js: automation.json is not valid JSON'
 
 layered_repo="$work/layered"
 layered_worktree="$layered_repo/.claude/worktrees/linked"

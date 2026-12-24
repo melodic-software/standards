@@ -139,6 +139,16 @@ for (const [name, looser] of Object.entries(OUT_OF_SCOPE)) {
   });
 }
 
+test("the settings in .github/automation.json hold when the root has none", (t) => {
+  const { rootDir } = useRepository(t);
+  const { "automation.json": text } = settings({ runChecks: { astGrep: false } });
+  commitFiles(rootDir, { ".github/automation.json": text });
+  stage(rootDir, { [FILE]: comparisons("a") });
+  assertPasses(runHook(rootDir, FILE));
+  stage(rootDir, staticAnalysis({ mode: "enforcing" }));
+  assert.equal(runHook(rootDir, FILE).status, 1);
+});
+
 const COMMITTED_SCOPES = {
   "the advisory mode": staticAnalysis({ mode: "advisory" }),
   "the exclusions": excluding(EXCLUSION),

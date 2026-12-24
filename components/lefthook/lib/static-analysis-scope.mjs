@@ -5,7 +5,7 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 
 import { globToRegExp } from "../../max-file-lines/check-max-file-lines.mjs";
-import { isSwitchedOn, readChecks, toCamelCase } from "./check-settings.mjs";
+import { isSwitchedOn, readChecks, readMode } from "./check-settings.mjs";
 
 const FOLDERS_SKIPPED_BY_CI =
   /(?:^|\/)(?:node_modules|vendor|fixtures|testdata|__snapshots__|__pycache__|\.venv)\//u;
@@ -43,15 +43,10 @@ function requireExclusions(tool, checks) {
 }
 
 function readScope(tool, checks) {
-  const { runChecks = {}, staticAnalysis = {} } = checks;
-  const mode =
-    runChecks[`${toCamelCase(tool)}Mode`] ??
-    staticAnalysis.tools?.[tool]?.mode ??
-    staticAnalysis.mode;
   const exclude = readExclude(tool, checks);
   return {
     isOn: isSwitchedOn(checks, tool),
-    isAdvisory: mode === "advisory",
+    isAdvisory: readMode(checks, tool) === "advisory",
     exclusions: Array.isArray(exclude)
       ? exclude
           .filter(isExclusion)

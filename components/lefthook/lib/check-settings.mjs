@@ -1,47 +1,71 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 
+import { CONFIG_PROBE_ORDER } from "../../literal-ban-policy/lib/repository-paths.mjs";
 import { readFileAt } from "../../max-file-lines/git-changes.mjs";
 
-const CONFIG_PATH = "automation.json";
 const INDEX = "";
+const EMPTY_CONFIG = { file: CONFIG_PROBE_ORDER[0], text: "{}" };
 
-export const toCamelCase = (check) => check.replace(/-(\w)/gu, (_, letter) => letter.toUpperCase());
+const toCamelCase = (check) => check.replace(/-(\w)/gu, (_, letter) => letter.toUpperCase());
 
-function parseChecks(text) {
+function findConfig(readText) {
+  for (const file of CONFIG_PROBE_ORDER) {
+    const text = readText(file);
+    if (text !== null) return { file, text };
+  }
+  return null;
+}
+
+const findConfigAt = (ref) => findConfig((file) => readFileAt(".", ref, file));
+
+function parseChecks({ file, text }) {
   try {
     return JSON.parse(text)?.checks ?? {};
   } catch (error) {
     throw new Error(
-      `${CONFIG_PATH} is not valid JSON (${error.message}). Fix: correct the syntax and stage the file. Not a fix: deleting the file.`,
+      `${file} is not valid JSON (${error.message}). Fix: correct the syntax and stage the file. Not a fix: deleting the file.`,
     );
   }
 }
 
 function readCommittedChecks() {
-  const text = readFileAt(".", "HEAD", CONFIG_PATH);
-  if (text === null) return null;
+  const config = findConfigAt("HEAD");
+  if (config === null) return null;
   try {
-    return parseChecks(text);
+    return parseChecks(config);
   } catch {
     return null;
   }
 }
 
 export function hasSettings() {
-  return existsSync(CONFIG_PATH) || readFileAt(".", "HEAD", CONFIG_PATH) !== null;
+  return CONFIG_PROBE_ORDER.some((file) => existsSync(file)) || findConfigAt("HEAD") !== null;
 }
 
 export function readChecks() {
   return {
     committed: readCommittedChecks(),
-    staged: parseChecks(readFileAt(".", INDEX, CONFIG_PATH) ?? "{}"),
+    staged: parseChecks(findConfigAt(INDEX) ?? EMPTY_CONFIG),
   };
+}
+
+export function readWorktreeChecks() {
+  const readText = (file) => (existsSync(file) ? readFileSync(file, "utf8") : null);
+  return parseChecks(findConfig(readText) ?? EMPTY_CONFIG);
 }
 
 export function isSwitchedOn({ runChecks = {}, staticAnalysis = {}, tools = {} }, check) {
   const shared = runChecks[toCamelCase(check)];
   return (
     shared?.enabled ?? shared ?? staticAnalysis.tools?.[check]?.enabled ?? tools[check] ?? true
+  );
+}
+
+export function readMode({ runChecks = {}, staticAnalysis = {} }, check) {
+  return (
+    runChecks[`${toCamelCase(check)}Mode`] ??
+    staticAnalysis.tools?.[check]?.mode ??
+    staticAnalysis.mode
   );
 }
 

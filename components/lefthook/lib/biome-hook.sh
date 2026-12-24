@@ -4,39 +4,11 @@ require_node() {
   checks_require_tool node 'https://nodejs.org/en/download' "$1"
 }
 
-read_shared_biome_mode() {
-  defaults_file=components/check-defaults/check-defaults.json
-  shared_biome_mode=$(jq -r '.staticAnalysis | .tools.biome.mode // .mode' "$standards_root/$defaults_file")
-  case $shared_biome_mode in
-    auto | enforcing | advisory) ;;
-    *)
-      echo "$hook: $standards_root/$defaults_file is missing, invalid JSON or without a static analysis mode, so Biome was not run. Fix: git -C '$standards_root' checkout HEAD -- $defaults_file. If that does not help, correct the file in melodic-software/standards. Not a fix: editing automation.json or bypassing the hook." >&2
-      exit 1
-      ;;
-  esac
-}
-
 read_biome_policy() {
   biome_policy=unmanaged
-  [ -f automation.json ] || return 0
-  checks_require_tool jq 'https://jqlang.org/download/'
-  read_shared_biome_mode
-  biome_policy=$(jq -r --arg shared_mode "$shared_biome_mode" '
-    .checks.staticAnalysis as $analysis
-    | (.checks.runChecks.biomeMode // $analysis.tools.biome.mode // $analysis.mode // $shared_mode) as $mode
-    | if .checks.runChecks.biome == false then "unmanaged"
-      elif $analysis.tools.biome.enabled == false or ($mode != "enforcing" and $mode != "auto") then "off"
-      elif $mode == "auto" then "new-errors"
-      else "enforced"
-      end
-  ' automation.json)
-  case $biome_policy in
-    enforced | new-errors | unmanaged | off) ;;
-    *)
-      echo "$hook: automation.json is empty, invalid JSON or the wrong shape, so Biome was not run. Fix: repair the file; any jq error above says where. Not a fix: deleting it." >&2
-      exit 1
-      ;;
-  esac
+  [ -f automation.json ] || [ -f .github/automation.json ] || return 0
+  require_node 'this check'
+  biome_policy=$(node "$standards_root/components/lefthook/lib/biome-policy.mjs" "$hook") || exit 1
 }
 
 exit_unless_biome_applies() {
