@@ -7,7 +7,18 @@ import process from "node:process";
 const localGitVariables = execFileSync("git", ["rev-parse", "--local-env-vars"], {
   encoding: "utf8",
 });
-for (const name of localGitVariables.trim().split("\n")) delete process.env[name];
+const commandVariables = [
+  "AUTOMATION_CONFIG_PATH",
+  "BASE_REF",
+  "GITHUB_REF",
+  "GITHUB_SHA",
+  "GITHUB_WORKSPACE",
+  "MUTATION_REPORT_PATH",
+  "POLICY_RATCHETS_MODE",
+];
+for (const name of [...localGitVariables.trim().split("\n"), ...commandVariables]) {
+  delete process.env[name];
+}
 
 export const GIT_ENV = {
   ...process.env,
