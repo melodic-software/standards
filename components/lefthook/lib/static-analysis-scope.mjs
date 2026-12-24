@@ -5,32 +5,63 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 
 import { globToRegExp } from "../../max-file-lines/check-max-file-lines.mjs";
+import { isSwitchedOn, readChecks, toCamelCase } from "./check-settings.mjs";
 
-const CONFIG_PATH = "automation.json";
 const FOLDERS_SKIPPED_BY_CI =
   /(?:^|\/)(?:node_modules|vendor|fixtures|testdata|__snapshots__|__pycache__|\.venv)\//u;
 
-const toCamelCase = (tool) => tool.replace(/-(\w)/gu, (_, letter) => letter.toUpperCase());
+const isText = (value) => typeof value === "string" && value.trim() !== "";
+const isExclusion = (entry) => isText(entry?.glob) && isText(entry?.reason);
 
-function readChecks() {
-  if (!fs.existsSync(CONFIG_PATH)) return {};
-  try {
-    return JSON.parse(fs.readFileSync(CONFIG_PATH, "utf8")).checks ?? {};
-  } catch (error) {
-    throw new Error(
-      `${CONFIG_PATH} is not valid JSON (${error.message}). Fix: correct the syntax. Not a fix: deleting the file.`,
-    );
-  }
+const readExclude = (tool, { staticAnalysis }) => staticAnalysis?.tools?.[tool]?.exclude ?? [];
+
+function requireExclusions(tool, checks) {
+  const exclude = readExclude(tool, checks);
+  const setting = `checks.staticAnalysis.tools.${tool}.exclude`;
+  const isList = Array.isArray(exclude);
+  if (isList && exclude.every(isExclusion)) return;
+  const place = isList
+    ? `${setting}[${String(exclude.findIndex((entry) => !isExclusion(entry)))}]`
+    : setting;
+  const shape = `{ "glob": "...", "reason": "..." }`;
+  throw new Error(
+    `automation.json: ${place} must be ${isList ? shape : `a list of ${shape}`}. Fix: write one such object for each glob, with the true reason why the tool cannot read the file. Not a fix: a placeholder reason.`,
+  );
+}
+
+function readScope(tool, checks) {
+  const { runChecks = {}, staticAnalysis = {} } = checks;
+  const mode =
+    runChecks[`${toCamelCase(tool)}Mode`] ??
+    staticAnalysis.tools?.[tool]?.mode ??
+    staticAnalysis.mode;
+  const exclude = readExclude(tool, checks);
+  return {
+    isOn: isSwitchedOn(checks, tool),
+    isAdvisory: mode === "advisory",
+    globs: Array.isArray(exclude) ? exclude.filter(isExclusion).map(({ glob }) => glob.trim()) : [],
+  };
+}
+
+function resolveScope(tool) {
+  const { committed, staged } = readChecks();
+  requireExclusions(tool, staged);
+  const next = readScope(tool, staged);
+  const current = committed
+    ? readScope(tool, committed)
+    : { ...readScope(tool, {}), globs: next.globs };
+  if (!current.isOn) return next;
+  return {
+    isOn: true,
+    isAdvisory: current.isAdvisory && next.isAdvisory,
+    globs: next.globs.filter((glob) => current.globs.includes(glob)),
+  };
 }
 
 export function selectFilesInScope(tool, files) {
-  const { staticAnalysis = {}, runChecks = {} } = readChecks();
-  const { enabled = true, mode, exclude = [] } = staticAnalysis.tools?.[tool] ?? {};
-  const key = toCamelCase(tool);
-  const isOn = enabled && (runChecks[key] ?? true);
-  const effectiveMode = mode ?? runChecks[`${key}Mode`] ?? staticAnalysis.mode;
-  if (!isOn || effectiveMode === "advisory") return [];
-  const excluded = exclude.map(({ glob }) => globToRegExp(glob.replace(/^\.\//u, "")));
+  const { isOn, isAdvisory, globs } = resolveScope(tool);
+  if (!isOn || isAdvisory) return [];
+  const excluded = globs.map((glob) => globToRegExp(glob.replace(/^\.\//u, "")));
   return files.filter(
     (file) =>
       !FOLDERS_SKIPPED_BY_CI.test(file) &&

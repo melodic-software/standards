@@ -143,7 +143,7 @@ pre-commit:
                   glob:
                     - "*.{yml,yaml}"
                     - "**/*.{yml,yaml}"
-                  fail_text: "Correct the YAML at each file:line:column above, or install the missing tool. The name in (parentheses) is the rule, and https://yamllint.readthedocs.io/en/stable/rules.html explains it; (syntax) means that the file is not valid YAML. A text value that contains ': ' or starts with a character such as [, {, *, &, @ or % needs quotes. Only for a template that becomes YAML when another tool renders it, add its glob and the reason to checks.staticAnalysis.tools.yamllint.exclude in automation.json. Not a fix: a yamllint disable comment, or an exclusion of any other file."
+                  fail_text: "Correct the YAML at each file:line:column above, or install the missing tool. The name in (parentheses) is the rule, and https://yamllint.readthedocs.io/en/stable/rules.html explains it; (syntax) means that the file is not valid YAML. A text value that contains ': ' or starts with a character such as [, {, *, &, @ or % needs quotes. Only for a template that becomes YAML when another tool renders it, add { \"glob\": \"<path>\", \"reason\": \"<why>\" } to checks.staticAnalysis.tools.yamllint.exclude in automation.json, in an earlier commit for this check and on the base branch for CI. Not a fix: a yamllint disable comment, or an exclusion of any other file."
                 - name: standards-ast-grep
                   tags:
                     - lint

@@ -58,9 +58,10 @@ The secret scans are stricter:
 
 ## Same verdict as CI
 
-- `standards-yamllint` and `standards-ast-grep` read their rules only from this repository, as CI does: a `.yamllint.yaml` or `sgconfig.yaml` in the consumer has no effect. [`lib/static-analysis-scope.mjs`](lib/static-analysis-scope.mjs) leaves out the files that CI leaves out, among them those under `checks.staticAnalysis.tools.<tool>.exclude` in `automation.json`.
+- `standards-yamllint` and `standards-ast-grep` read their rules only from this repository, as CI does: a `.yamllint.yaml` or `sgconfig.yaml` in the consumer has no effect. [`lib/static-analysis-scope.mjs`](lib/static-analysis-scope.mjs) leaves out the files that CI leaves out, among them those under `checks.staticAnalysis.tools.<tool>.exclude` in `automation.json`. Its list of skipped folders matches `SKIP_DIRS_PATTERN` in the [ci-workflows `check-static-analysis` action](https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/check-static-analysis/tools/git-snapshots.mjs), so change both together.
+- Both, and `standards-policy-ratchets`, read `automation.json` as staged and as committed in `HEAD`, and the stricter one applies. So an exclusion, a looser mode or a switched-off check needs a commit of its own before the change that relies on it.
 - `standards-ast-grep` compares each staged file with `HEAD`, and in a merge also with the other side, and fails only when a rule has more findings than before.
-- `standards-policy-ratchets` runs in a repository with an `automation.json`. It judges the staged content against `HEAD`. The `unwired-test` rule reads the whole repository, which takes too long for a hook, so it runs only in CI.
+- `standards-policy-ratchets` runs in a repository with an `automation.json`. It judges the staged content against `HEAD`, and in a merge it fails only on what is new against both sides. `checks.runChecks.policyRatchets: false` switches it off, and the mode comes from `checks.ratchets.mode`, as in CI. The `unwired-test` rule reads the whole repository, which takes too long for a hook, so it runs only in CI.
 - `standards-editorconfig` skips the paths under `checks.runChecks.editorconfigExclude` in `automation.json`, so a repository needs no `.editorconfig-checker.json` for them.
 - Type checking stays in CI, because it does not fit the 3 seconds that a commit may take.
 

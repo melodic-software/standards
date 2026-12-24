@@ -46,7 +46,7 @@ check_yamllint() {
   expect_stated_fix_passes 'true instead of yes' "$job" config.yml
 
   assert_contains "$job says where a template is excluded" "$text" \
-    'add its glob and the reason to checks.staticAnalysis.tools.yamllint.exclude in automation.json'
+    'add { \"glob\": \"<path>\", \"reason\": \"<why>\" } to checks.staticAnalysis.tools.yamllint.exclude in automation.json'
   mkdir -p "$consumer/deep/folder" "$consumer/fixtures"
   printf '{{ if .work -}}\none: 1\n{{ end -}}\n' |
     tee "$consumer/deep/folder/modify_a b.yml" >"$consumer/fixtures/broken.yml"
@@ -57,6 +57,7 @@ check_yamllint() {
   expect_stated_fix_passes 'only excluded files' "$job" 'deep/folder/modify_a b.yml'
   expect_stated_fix_passes 'a folder that CI leaves out' "$job" fixtures/broken.yml
   write_settings '{}'
+  expect_job_fails 'broken YAML under the former script name' 'deep/folder/modify_a b.yml:' standards-yaml-parse 'deep/folder/modify_a b.yml'
 }
 check_yamllint
 
@@ -93,6 +94,11 @@ check_policy_ratchets() {
   mv "$consumer/automation.json" "$work/automation.json"
   expect_stated_fix_passes 'no automation.json' "$job"
   mv "$work/automation.json" "$consumer/"
+  write_settings '{ "runChecks": { "policyRatchets": false } }'
+  expect_job_fails 'the commit that switches the check off' '[max-inline-run-lines]' "$job"
+  git -C "$consumer" commit -qm 'switch the check off' automation.json
+  expect_stated_fix_passes 'a check that is off, as in CI' "$job"
+  write_settings '{}'
   write_workflow 'bash report.sh'
   expect_stated_fix_passes 'the commands in a script' "$job"
 }

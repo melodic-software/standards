@@ -192,7 +192,7 @@ else
   check_content_scan_without_bash pre-push
 fi
 
-tested_elsewhere=' comment-lint exec-bit gitleaks pre-commit-content '
+tested_elsewhere=' comment-lint exec-bit gitleaks pre-commit-content yaml-parse '
 for script in "$root"/.lefthook/pre-commit/standards-*.sh; do
   name="${script##*/standards-}"
   assert_contains "the missing-tool cases cover ${script##*/}" "$covered$tested_elsewhere" " ${name%.sh} "
