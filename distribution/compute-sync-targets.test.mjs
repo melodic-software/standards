@@ -50,7 +50,7 @@ function makeTempDirectory(t) {
   return temp;
 }
 
-function runNightly(t, responses) {
+function runNightly(t, responses, schedule = "17 6 * * 0,2-6") {
   const temp = makeTempDirectory(t);
   mkdirSync(path.join(temp, "distribution"));
   writeFileSync(
@@ -92,6 +92,7 @@ targets:
     env: {
       ...process.env,
       EVENT_NAME: "schedule",
+      SCHEDULE: schedule,
       BEFORE_SHA: "",
       GH_RESPONSES: temp,
       GITHUB_OUTPUT: outputFile,
@@ -411,6 +412,16 @@ test("the nightly run leaves an up-to-date public target alone", (t) => {
   assert.equal(stillRunning.output, "run=true\ntargets=melodic-software/vault\n");
 });
 
+test("the Monday run syncs an up-to-date public target too, so that its lock advances", (t) => {
+  const monday = runNightly(
+    t,
+    { [ALPHA_PULLS]: [], [alphaTree("HEAD")]: CURRENT_TREE },
+    "17 6 * * 1",
+  );
+  assert.equal(monday.status, 0, monday.stderr);
+  assert.equal(monday.output, "run=true\ntargets=melodic-software/alpha,melodic-software/vault\n");
+});
+
 test("the nightly run syncs a public target again after a deferred sync", (t) => {
   const both = "run=true\ntargets=melodic-software/alpha,melodic-software/vault\n";
   const mergedOutdated = {
@@ -493,7 +504,9 @@ test("the sync workflow runs once a night and hands every event but a manual sta
   const { steps } = jobs["select-targets"];
   const select = steps.find(({ id }) => id === "select");
 
-  assert.deepEqual(on.schedule, [{ cron: "17 6 * * *" }]);
+  assert.deepEqual(on.schedule, [{ cron: "17 6 * * 1" }, { cron: "17 6 * * 0,2-6" }]);
+  assert.match(select.env.SCHEDULE, /github\.event\.schedule/u);
+  assert.equal(on.workflow_dispatch.inputs["advance-own"].default, false);
   assert.match(select.env.GH_TOKEN, /github\.token/u);
   assert.deepEqual(
     steps.map((step) => step.if),

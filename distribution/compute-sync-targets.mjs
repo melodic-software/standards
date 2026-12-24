@@ -18,6 +18,7 @@ const PRIVATE_INVENTORY_SCRIPT = path.join(
   "../components/lychee/private-repo-inventory.sh",
 );
 const SYNC_MANIFEST_SCRIPT = path.join(import.meta.dirname, "sync-manifest.mjs");
+const LOCK_ADVANCE_SCHEDULE = "17 6 * * 1";
 const PLANNED_FILE = /^ {4}(\d{6}) (\S+) -> (\S+)$/u;
 const NOT_FAILING = new Set([null, "success", "neutral", "skipped"]);
 
@@ -317,9 +318,12 @@ function readNightlyInputs(cwd) {
       `::error::No repository was synced, because the newest run of a workflow on this public sync pull request failed or was cancelled: ${url}. Fix the cause in standards, or rerun that workflow if it was cancelled. When the pull request passes, rerun this job. For an urgent sync, start this workflow by hand with dry-run off and name the targets. Not a fix: closing that pull request, or editing the synced files in it.\n`,
     );
   }
-  return failing.length > 0
-    ? null
-    : { ...inputs, outdatedTargets: readOutdatedTargets(cwd, publicTargets, pullRequests) };
+  if (failing.length > 0) return null;
+  const outdatedTargets =
+    process.env.SCHEDULE === LOCK_ADVANCE_SCHEDULE
+      ? publicTargets
+      : readOutdatedTargets(cwd, publicTargets, pullRequests);
+  return { ...inputs, outdatedTargets };
 }
 
 const INPUT_READERS = new Map([

@@ -35,8 +35,15 @@ on:
           empty means all. Pilot / staged-rollout control.
         type: string
         default: ""
+      advance-own:
+        description: >-
+          Also move each target's locked ci-workflows commit to its current main,
+          when no synced file changes.
+        type: boolean
+        default: false
   schedule:
-    - cron: "17 6 * * *"
+    - cron: "17 6 * * 1"
+    - cron: "17 6 * * 0,2-6"
 
 permissions:
   contents: read
@@ -79,6 +86,7 @@ jobs:
         if: github.event_name != 'workflow_dispatch'
         env:
           EVENT_NAME: ${{ github.event_name }}
+          SCHEDULE: ${{ github.event.schedule }}
           BEFORE_SHA: ${{ github.event.before }}
           AFTER_SHA: ${{ github.sha }}
           GH_TOKEN: ${{ github.token }}

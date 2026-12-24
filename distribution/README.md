@@ -36,7 +36,7 @@ The nightly run fails and syncs nothing while the newest run of any workflow on 
 
 The nightly run compares the files of each public target, or of its open sync pull request, with the files the sync would write. That repeat can be a day away, so every sync that writes waits in one queue, and [`queue: max`](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#concurrency) keeps a newer one from cancelling it. A manual start waits its turn too. If a public sync fails, rerun it or start the workflow by hand. The nightly run repeats it only while a synced file still differs.
 
-A sync also moves the target's `actions.lock` to the current `ci-workflows` and official action commits. A public repository gets those only with its next sync; an old lock alone does not start one.
+A sync that changes a file also moves the target's `actions.lock` to the current `ci-workflows` and official action commits. The Monday run does that for every target, also when no synced file changed. For an urgent action fix, start the workflow by hand with `advance-own` on and `dry-run` off.
 
 ## Lifecycle
 
