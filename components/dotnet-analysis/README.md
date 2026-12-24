@@ -20,8 +20,8 @@ Strict first-party .NET analysis, delivered to `eng/dotnet-analysis/` and one
 - `dotnet.globalconfig` (`global_level = 50`) owns analyzer and code-style
   severities and leaves whitespace to `dotnet format`. It turns off
   [`S1075`](https://github.com/SonarSource/sonar-dotnet/blob/master/analyzers/rspec/cs/S1075.html)
-  (hard-coded URI): every use found in the consuming repositories was a public
-  address that is part of the program's identity, not a machine path or a setting.
+  (hard-coded URI): in the consuming repositories it reports public addresses that
+  are part of the program, and a `/` that joins two parts of an address.
 - `dotnet.tests.globalconfig` (`global_level = 150`) turns off `CA1515`,
   `CA1707`, `CA2007` and `S109` for test projects, above `dotnet.globalconfig`.
 - `BannedSymbols.txt` provides shared banned-API defaults.
