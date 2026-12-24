@@ -60,6 +60,7 @@ interface UnattendedWorkflow {
 
 interface AuditOptions {
   repository: string;
+  issueAssignee: string;
   runUrl: string;
   now: Date;
 }
@@ -67,6 +68,7 @@ interface AuditOptions {
 interface PrivateAuditOptions {
   repositories: readonly string[];
   issueAuthor: string;
+  issueAssignee: string;
   runUrl: string;
   now: Date;
 }
@@ -74,6 +76,7 @@ interface PrivateAuditOptions {
 interface Tracker {
   repository: string;
   author: string;
+  assignee: string;
   marker: string;
 }
 
@@ -435,7 +438,7 @@ A scheduled or follow-up job runs with nobody watching, so its work stays undone
 
 function syncIssue(
   gh: GhApi,
-  { repository, author, marker }: Tracker,
+  { repository, author, assignee, marker }: Tracker,
   body: string | undefined,
   runUrl: string,
 ) {
@@ -463,12 +466,14 @@ function syncIssue(
       title: ISSUE_TITLE,
       state: "open",
       body,
+      ...(issue.state === "closed" ? { assignees: [assignee] } : {}),
     });
   } else {
     gh(["--method", "POST", issues], {
       title: ISSUE_TITLE,
       type: "Bug",
       labels: ["recurring"],
+      assignees: [assignee],
       body,
     });
   }
@@ -496,7 +501,12 @@ export function auditScheduledWorkflows(gh: GhApi, options: AuditOptions): strin
   }
   syncIssue(
     gh,
-    { repository: options.repository, author: "github-actions[bot]", marker: MARKER },
+    {
+      repository: options.repository,
+      author: "github-actions[bot]",
+      assignee: options.issueAssignee,
+      marker: MARKER,
+    },
     rows.length > 0 ? renderIssueBody(rows, options.runUrl) : undefined,
     options.runUrl,
   );
@@ -557,7 +567,7 @@ function describeStatuses(errors: readonly unknown[]): string {
 
 export function auditPrivateRepositories(
   gh: GhApi,
-  { repositories, issueAuthor, runUrl, now }: PrivateAuditOptions,
+  { repositories, issueAuthor, issueAssignee, runUrl, now }: PrivateAuditOptions,
 ): { summary: string; problems: string[]; errors: unknown[] } {
   const readErrors: unknown[] = [];
   const issueErrors: unknown[] = [];
@@ -577,7 +587,12 @@ export function auditPrivateRepositories(
     try {
       syncIssue(
         gh,
-        { repository: `${OWNER}/${name}`, author: issueAuthor, marker: PRIVATE_MARKER },
+        {
+          repository: `${OWNER}/${name}`,
+          author: issueAuthor,
+          assignee: issueAssignee,
+          marker: PRIVATE_MARKER,
+        },
         rows.length > 0 ? renderPrivateIssueBody(rows, runUrl) : undefined,
         runUrl,
       );
@@ -667,6 +682,7 @@ function previewPrivateRepositories(): void {
     {
       repositories: listPrivateRepositories(callGhApi, readSyncTargets()),
       issueAuthor: "melodic-standards-sync[bot]",
+      issueAssignee: process.env.ISSUE_ASSIGNEE ?? "ISSUE_ASSIGNEE",
       runUrl: "https://github.com/melodic-software/standards/actions",
       now: new Date(),
     },
@@ -675,9 +691,22 @@ function previewPrivateRepositories(): void {
   for (const error of errors) process.stderr.write(`${String(error)}\n`);
 }
 
+function readIssueAssignee(): string {
+  const { ISSUE_ASSIGNEE } = process.env;
+  if (!ISSUE_ASSIGNEE) {
+    throw new Error(
+      "ISSUE_ASSIGNEE is empty, so nobody would hear of a new issue. Fix: set it in maintenance-audit-scheduled-workflows.yml to the login of the person who acts on the issue.",
+    );
+  }
+  return ISSUE_ASSIGNEE;
+}
+
 function runPublicAudit(runUrl: string): void {
   const { GITHUB_REPOSITORY: repository = "" } = process.env;
-  report(auditScheduledWorkflows(callGhApi, { repository, runUrl, now: new Date() }));
+  const issueAssignee = readIssueAssignee();
+  report(
+    auditScheduledWorkflows(callGhApi, { repository, issueAssignee, runUrl, now: new Date() }),
+  );
 }
 
 function runPrivateAudit(runUrl: string): void {
@@ -692,6 +721,7 @@ function runPrivateAudit(runUrl: string): void {
   const { summary, problems } = auditPrivateRepositories(callGhApi, {
     repositories,
     issueAuthor,
+    issueAssignee: readIssueAssignee(),
     runUrl,
     now: new Date(),
   });
