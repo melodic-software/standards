@@ -1,21 +1,46 @@
-const COMMENT_OR_QUOTED_TEXT_RE =
-  /(?<!\S)#.*|(?=["'])(?<=(?:^|[-:?,[{]\s|[[{,]|["'\]}]\s*:|\s[&!]\S*\s)\s*)(?:'(?:[^']+|'')*'?|"(?:[^"\\]+|\\[\s\S]?)*"?)|(?<=\n[ \t]*)(?:'(?:[^'\n]|'')*'|"(?:[^"\\\n]|\\.)*")(?=[ \t]*:(?:\s|$))/gu;
+function advanceQuotedIndex(line, index, state) {
+  const ch = line[index];
+  if (state.quote === "'") {
+    if (ch !== "'") return index;
+    if (line[index + 1] === "'") return index + 1;
+    state.quote = null;
+    return index;
+  }
+  if (ch === "\\" && index + 1 < line.length) return index + 1;
+  if (ch === '"') {
+    state.quote = null;
+    state.allowDouble = false;
+  }
+  return index;
+}
 
-export function findYamlComments(lines) {
-  const masked = lines
-    .join("\n")
-    .replace(COMMENT_OR_QUOTED_TEXT_RE, (text) =>
-      text.startsWith("#") ? text : text.replaceAll("#", "_"),
-    )
-    .split("\n");
-  return masked.map((line) => line.search(/(?<!\S)#/u));
+function isYamlCommentStart(line, index) {
+  return line[index] === "#" && (index === 0 || /\s/u.test(line[index - 1] ?? ""));
+}
+
+function stripSingleLineComment(line, state) {
+  for (let i = 0; i < line.length; i += 1) {
+    if (state.quote !== null) {
+      i = advanceQuotedIndex(line, i, state);
+      continue;
+    }
+    const ch = line[i];
+    if (ch === "'") state.quote = "'";
+    else if (ch === '"' && state.allowDouble) state.quote = '"';
+    else if (isYamlCommentStart(line, i)) return line.slice(0, i).trimEnd();
+  }
+  return line;
 }
 
 export function stripYamlCommentsFromLines(rawLines) {
-  const comments = findYamlComments(rawLines);
-  return rawLines
-    .map((line, index) => (comments[index] < 0 ? line : line.slice(0, comments[index]).trimEnd()))
-    .filter((line) => line.trim().length > 0);
+  const firstNonEmpty = rawLines.find((line) => line.trim().length > 0) ?? "";
+  const state = { quote: null, allowDouble: firstNonEmpty.trimStart().startsWith('"') };
+  const cleaned = [];
+  for (const line of rawLines) {
+    const stripped = stripSingleLineComment(line, state);
+    if (stripped.trim().length > 0) cleaned.push(stripped);
+  }
+  return cleaned;
 }
 
 function isWrappedSingleQuoted(text) {
