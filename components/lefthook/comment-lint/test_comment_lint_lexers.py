@@ -54,6 +54,7 @@ class RunsAndLexers(unittest.TestCase):
 
     def test_powershell_comment_after_whitespace_still_fails(self):
         self.assertEqual(flagged("n.ps1", "$x = 1 # a note\n"), [1])
+        self.assertEqual(flagged("n.ps1", '$x = "C# note" # note\n'), [1])
 
 
 class AddedTypes(unittest.TestCase):

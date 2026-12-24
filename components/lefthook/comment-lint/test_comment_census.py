@@ -74,8 +74,9 @@ class CensusFolder(unittest.TestCase):
 class CommentCounts(CensusFolder):
     def test_only_comments_and_docstrings_are_counted(self):
         self.write({"a.sh": HEREDOC_SH, "m.py": MOD_PY, "doc.py": DOCSTRING_PY})
+        self.write({"a.c": "#include <stdio.h>\nint x; // a note\n"})
         report = self.report()
-        for name, want in (("a.sh", 2), ("m.py", 1), ("doc.py", 4)):
+        for name, want in (("a.sh", 2), ("m.py", 1), ("doc.py", 4), ("a.c", 1)):
             with self.subTest(name=name):
                 self.assertEqual(record(report, name)["comment_lines"], want)
 
