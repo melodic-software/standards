@@ -83,7 +83,7 @@ check 'a repair of the level leaves a known level alone' "comment_lint${TAB}bloc
 
 repo="$(repo_with $'class_c_max_lines: 5\n\ncomment_lint: {level: block}\n' -)" || exit 2
 check 'a level in a file that does not parse is refused with the line, the reason and the accepted form' \
-  "comment-settings: $TEAM: the file sets comment_lint but does not parse at line 3: flow mapping ({...}) is outside the subset; use block style, so no comment setting was read. Fix: correct line 3, and write the file in UTF-8 and block style, with each key once, each value on one line, a value that holds \\ or ': ' in single quotes, and no {...}, anchor, tag or ---, and keep the level that was meant. Not a fix: deleting $TEAM, removing the setting, or turning the comment lint off.|4" \
+  "comment-settings: $TEAM: the file sets comment_lint but does not parse at line 3: flow mapping ({...}) is outside the subset; use block style, so no comment setting was read. Fix: correct line 3, and write the file in UTF-8 and block style, with each key once, each value on one line, a value that holds \\ or ': ' in single quotes, and no {...}, anchor, tag or ---, and keep the values that were meant. Not a fix: deleting $TEAM, removing the setting, or turning the comment lint off.|4" \
   "$(bash "$SUT" "$repo" 2>&1)|$?"
 printf 'class_c_max_lines: 5\n\ncomment_lint: block\n' >"$repo/$TEAM"
 check 'the accepted form that the refusal names clears it' "comment_lint${TAB}block${TAB}$TEAM" "$(lines_for "$repo" comment_lint)"
@@ -233,6 +233,32 @@ for bom_file in $'comment_lint: block\n' $'# why\ncomment_lint: block\n' $'  com
   check "a byte order mark hides no root key: ${bom_file%$'\n'}" \
     "comment_lint${TAB}block${TAB}$POLICY" "$(lines_for "$bom_repo" comment_lint)"
 done
+hidden_repo="$(policy_repo - - $'comment_lint: block\n' -)" || exit 2
+chmod 000 "$hidden_repo/$POLICY"
+if [[ ! -r "$hidden_repo/$POLICY" ]]; then
+  check 'a comment-policy.yaml that cannot be read is refused with the fix' '1' \
+    "$(bash "$SUT" "$hidden_repo" 2>&1 | grep -c "^comment-settings: $POLICY: the file cannot be read by this user, .* Fix: give this user read access to it")"
+fi
+for hidden in '{comment_lint: block}' $'\xef\xbb\xbf\xef\xbb\xbfcomment_lint: block' \
+  $'\xef\xbb\xbf\tcomment_lint: block' $'comment_posture: necessary\n{comment_lint: block}'; do
+  hidden_repo="$(policy_repo $'comment_lint: off\n' - "$hidden"$'\n' -)" || exit 2
+  check "a comment-policy.yaml that hides its keys is refused: $(printf %q "$hidden")" '4 1' \
+    "$(
+      bash "$SUT" "$hidden_repo" >"$TMP/out" 2>&1
+      echo "$?"
+    ) $(grep -c "^comment-settings: $POLICY: the file does not parse at line [12]: .* Fix: correct line [12], .* Not a fix: " "$TMP/out")"
+  check "its lists are refused with it: $(printf %q "$hidden")" 4 \
+    "$(
+      bash "$SUT" --list comment_lint_allow "$hidden_repo" >/dev/null 2>&1
+      echo "$?"
+    )"
+  check "a repair of the level reads it: $(printf %q "$hidden")" "comment_lint${TAB}report${TAB}$POLICY" \
+    "$(COMMENT_LEVEL_REPAIR=report lines_for "$hidden_repo" comment_lint)"
+done
+hidden_repo="$(policy_repo $'comment_posture: explanatory\n' - - '{comment_posture: none}')" || exit 2
+check 'a comment-policy.local.yaml that hides its keys is named with the line and the reason' \
+  "comment_posture${TAB}invalid${TAB}$POLICY_PERSONAL: does not parse at line 1: expected \`key: value\`"$'\n'"comment_posture${TAB}explanatory${TAB}$TEAM" \
+  "$(lines_for "$hidden_repo" comment_posture)"
 bom_repo="$(policy_repo - - $'\xef\xbb\xbfcomment_lint: warn\n' -)" || exit 2
 check 'an unknown level behind a byte order mark is refused' '4 1' \
   "$(
@@ -343,8 +369,9 @@ check 'the list union takes a team list from the code-tidying.yaml fallback' \
   '^org'$'\n''^legacy' "$(bash "$SUT" --list comment_lint_allow "$repo" 2>/dev/null)"
 repo="$(org_repo $'comment_lint_allow:\n  - a\ncomment_lint_allow:\n  - b\n' - $'comment_lint_allow:\n  - "^team"\n')" || exit 2
 check 'an org file that does not parse adds no list items' '^team' "$(bash "$SUT" --list comment_lint_allow "$repo" 2>/dev/null)"
-check 'an org file that does not parse is named' \
-  "comment-settings: $ORG does not parse; comment_lint_allow read as empty" "$(stderr_for --list comment_lint_allow "$repo")"
+DUPLICATE_ALLOW="does not parse at line 3: duplicate key \`comment_lint_allow\` (first at line 1). Fix: correct line 3, and write the file in UTF-8 and block style, with each key once, each value on one line, a value that holds \\ or ': ' in single quotes, and no {...}, anchor, tag or ---, and keep the values that were meant. Not a fix: deleting the file or its entries"
+check 'an org file that does not parse is named with the line, the reason and the fix' \
+  "comment-settings: comment_lint_allow read as empty: $ORG $DUPLICATE_ALLOW" "$(stderr_for --list comment_lint_allow "$repo")"
 
 repo="$(org_repo $'comment_posture: explanatory\ncomment_lint: report\nclass_c_max_lines: 6\n' - $'comment_posture: none\ncomment_lint: block\nclass_c_max_lines: 2\n')" || exit 2
 check 'a team file may tighten the org lint level' "comment_lint${TAB}block${TAB}$POLICY" "$(lines_for "$repo" comment_lint)"
@@ -405,7 +432,7 @@ check '--lint prints the key lines, then the exclude, keep-opening and allow ite
 check '--lint reads the lint level from the team file' "comment_lint${TAB}block${TAB}$POLICY" "$(bash "$SUT" --lint "$repo" | grep "^comment_lint${TAB}")"
 repo="$(org_repo $'comment_lint_allow:\n  - a\ncomment_lint_allow:\n  - b\n' $'comment_lint: report\n' $'comment_lint_allow:\n  - "^team"\n')" || exit 2
 check '--lint names an org file that does not parse once per list, after the moved-key warning' \
-  "comment-settings: $TEAM sets comment_lint; move them to $POLICY"$'\n'"comment-settings: $ORG does not parse; comment_lint_exclude read as empty"$'\n'"comment-settings: $ORG does not parse; comment_lint_keep_opening read as empty"$'\n'"comment-settings: $ORG does not parse; comment_lint_allow read as empty" \
+  "comment-settings: $TEAM sets comment_lint; move them to $POLICY"$'\n'"comment-settings: comment_lint_exclude read as empty: $ORG $DUPLICATE_ALLOW"$'\n'"comment-settings: comment_lint_keep_opening read as empty: $ORG does not parse"$'\n'"comment-settings: comment_lint_allow read as empty: $ORG does not parse" \
   "$(stderr_for --lint "$repo")"
 check '--lint outside a git working tree prints the unset key lines and no list line' \
   "$(bash "$SUT" "$plain")" "$(bash "$SUT" --lint "$plain")"
@@ -727,6 +754,13 @@ for value in '"none"' '"False"' null; do
   check "standardsRepository $value names no organization policy" \
     "comment_lint${TAB}unset${TAB}no valid value in $TEAM_ONLY" "$(lines_for "$repo" comment_lint)"
 done
+printf 'standards_repository: melodic-software/standards\n' >"$repo/$OPT_IN"
+for value in '"none"|unset' '"False"|unset' 'false|unset' 'null|block'; do
+  printf '{"conventions":{"standardsRepository":%s}}' "${value%|*}" >"$repo/automation.json"
+  check "standardsRepository ${value%|*} over a standards_repository that names one gives ${value#*|}" \
+    "${value#*|}" "$(lines_for "$repo" comment_lint | cut -f 2)"
+done
+rm "$repo/$OPT_IN"
 
 repair="$TMP/repair.json"
 repaired_lint() { COMMENT_SETTINGS_REPAIR="$repair" bash "$SUT" "$repo" 2>/dev/null | grep "^comment_lint$TAB"; }

@@ -61,7 +61,8 @@ The other keys are read from <home>/code-tidying.yaml and
 
 In automation.json at the repository root, a key under conventions.commentPolicy wins over
 <home>/comment-policy.yaml, and conventions.standardsRepository over standards_repository.
-standardsRepository is <owner>/<repo>, or none or false to name no organization policy there.
+standardsRepository is <owner>/<repo>, or none or false to name no organization policy: then
+standards_repository is not read.
 Nothing is read (exit 4) when that file is not a readable regular file with one JSON object, when
 standardsRepository is anything else, or when a commentPolicy value is not one line of text, a number,
 true or false (for a list, each entry). $COMMENT_SETTINGS_REPAIR may name a second copy of that file:
@@ -70,7 +71,8 @@ that setting out repairs nothing: the refusal stands. When the whole first file 
 goes for each setting that its text names.
 Nothing is read (exit 4) either when the org or the team layer sets comment_lint to anything but
 off, report or block, an empty value included, sets it twice, or sets it in a file that does not
-parse. $COMMENT_LEVEL_REPAIR may give the level to read in its place.
+parse, or when the level would come from a comment-policy.yaml that does not parse, whatever keys it
+seems to set. $COMMENT_LEVEL_REPAIR may give the level to read in its place.
 
 Usage: comment-settings.sh [<dir>]
        comment-settings.sh --lint [<dir>]
@@ -412,13 +414,13 @@ read_automation_repository() {
 }
 
 resolve_named_org() {
-  local line repo="" dir auto_rc=0
+  local line repo="" dir auto_rc=1
   if ((${#AUTOMATION_COPIES[@]})); then
     read_automation_repository
     repo="$auto_value"
     [[ -z "$repo" ]] || OPT_IN_SRC="$AUTOMATION_FILE"
   fi
-  if [[ -z "$repo" && -f "$root/$OPT_IN" ]]; then
+  if ((auto_rc != 0)) && [[ -f "$root/$OPT_IN" ]]; then
     while IFS= read -r line || [[ -n "$line" ]]; do
       [[ "$line" =~ $OPT_IN_RE ]] || continue
       repo="${BASH_REMATCH[2]}"
@@ -488,19 +490,24 @@ load() {
     FILE_RECORDS[slot]="$records"
   else
     FILE_STATE[slot]=unparsed
-    explain_unparsed "${records##*$'\n'}"
+    explain_unparsed "${records##*$'\n'}" "$path"
   fi
 }
 
 explain_unparsed() {
   local error="${1#error$'\t'}"
+  if [[ ! -r "$2" ]]; then
+    FILE_PARSE_PROBLEM[slot]="cannot be read by this user"
+    FILE_PARSE_FIX[slot]="give this user read access to it"
+    return 0
+  fi
   if [[ "$error" == "$1" ]]; then
     FILE_PARSE_PROBLEM[slot]="could not be parsed, because awk did not run yaml-subset.awk"
     FILE_PARSE_FIX[slot]="install awk, and copy comment-settings.sh and yaml-subset.awk from one commit of melodic-software/standards"
     return 0
   fi
   FILE_PARSE_PROBLEM[slot]="does not parse at line ${error%%$'\t'*}: ${error#*$'\t'}"
-  FILE_PARSE_FIX[slot]="correct line ${error%%$'\t'*}, and write the file in UTF-8 and block style, with each key once, each value on one line, a value that holds \\ or ': ' in single quotes, and no {...}, anchor, tag or ---, and keep the level that was meant"
+  FILE_PARSE_FIX[slot]="correct line ${error%%$'\t'*}, and write the file in UTF-8 and block style, with each key once, each value on one line, a value that holds \\ or ': ' in single quotes, and no {...}, anchor, tag or ---, and keep the values that were meant"
 }
 
 key_count() {
@@ -519,7 +526,7 @@ sets_key() {
 layer_for() {
   if [[ "$1" == "$POLICY" ]] && auto_sets_key "$2"; then
     layer="$AUTOMATION_FILE"
-  elif sets_key "$1" "$2"; then
+  elif sets_key "$1" "$2" || [[ "${FILE_STATE[slot]}" == unparsed ]]; then
     layer="$1"
   elif [[ "$1" == "$POLICY" ]]; then
     layer="$TEAM"
@@ -528,10 +535,10 @@ layer_for() {
   fi
 }
 
-report_automation() {
-  local problem="$AUTOMATION_FILE $2"
+report_unread() {
+  local problem="$2"
   if [[ "$problem" == "$REPORTED_PROBLEM" ]]; then
-    problem="${problem%%, because *}"
+    problem="$3"
   else
     REPORTED_PROBLEM="$problem"
   fi
@@ -548,7 +555,7 @@ list_items() {
       auto_rc=0
       auto_query_key "$1" || auto_rc=$?
       if ((auto_rc > 1)); then
-        report_automation "$1 read as empty" "${!cached}"
+        report_unread "$1 read as empty" "$AUTOMATION_FILE ${!cached}" "$AUTOMATION_FILE ${!cached%%, because *}"
         continue
       fi
       values=()
@@ -568,14 +575,17 @@ list_items() {
       absent)
         [[ -n "$ORG_MISSING" && "$file" == "$ORG" && "$1" == comment_lint_allow ]] || continue
         if [[ -n "$ORG_NAMED_IN" ]]; then
-          report_automation "the organization's comment_lint_allow, comment_lint_exclude and comment_lint_keep_opening entries do not apply" "$ORG_MISSING"
+          report_unread "the organization's comment_lint_allow, comment_lint_exclude and comment_lint_keep_opening entries do not apply" \
+            "$AUTOMATION_FILE $ORG_MISSING" "$AUTOMATION_FILE ${ORG_MISSING%%, because *}"
         else
           printf 'comment-settings: %s %s; its comment_lint_allow, comment_lint_exclude and comment_lint_keep_opening entries do not apply\n' "$ORG" "$ORG_MISSING" >&2
         fi
         continue
         ;;
       unparsed)
-        printf 'comment-settings: %s does not parse; %s read as empty\n' "$file" "$1" >&2
+        report_unread "$1 read as empty" \
+          "$file ${FILE_PARSE_PROBLEM[slot]}. Fix: ${FILE_PARSE_FIX[slot]}. Not a fix: deleting the file or its entries" \
+          "$file ${FILE_PARSE_PROBLEM[slot]%% at line *}"
         continue
         ;;
       *) ;;
@@ -646,8 +656,12 @@ read_layer() {
     return 0
   fi
   if [[ "${FILE_STATE[slot]}" == unparsed ]]; then
-    bad="does not parse"
-    ((count == 0)) || repair_level "$2" "the file sets comment_lint but ${FILE_PARSE_PROBLEM[slot]}" "${FILE_PARSE_FIX[slot]}"
+    bad="${FILE_PARSE_PROBLEM[slot]}"
+    if ((count > 0)); then
+      repair_level "$2" "the file sets comment_lint but $bad" "${FILE_PARSE_FIX[slot]}"
+    elif [[ "$1" == "$POLICY" ]]; then
+      repair_level "$2" "the file $bad" "${FILE_PARSE_FIX[slot]}"
+    fi
     return 0
   fi
   records=$'\n'"${FILE_RECORDS[slot]}"
