@@ -16,7 +16,7 @@ Not synced downstream. Every reader takes [`policy.json`](policy.json) from a `s
 - `ci-workflows` `repin-actions-lock`, which `sync-standards.yml` runs: reads `autoMerge.publishers`, `cooldownDays` and `fastTrack` to decide which official action releases a lockfile takes, and when.
 - `ci-workflows` `check-managed-files`: passes it to the same lockfile code to check the lock changes of a standards sync pull request.
 - `claude-code-plugins` `on-pull-request-merge.yml` and `pr-require-checks.yml` (`.github/scripts/pr-pipeline/dependabot-policy.mjs`): read `trustTiers`, `autoMerge` and `fastTrack` to decide which Dependabot pull requests need an AI review.
-- `claude-code-plugins` skill `/source-control:babysit-prs`: reads it from the repository named by `automation.json` (`conventions.standardsRepository`) or legacy `docs/conventions/source-control.yaml` (`standards_repository`), to decide which Dependabot pull requests it may merge.
+- `claude-code-plugins` skill `/source-control:babysit-prs`: reads `fastTrack.own` and `autoMerge.reviewOnly` to decide which Dependabot pull requests it may merge. It takes the repository name only from `standards_repository` in `docs/conventions/source-control.yaml`; it does not read `automation.json`. Where `standards_repository` is not set, the skill has no policy to read and merges a Dependabot pull request only after a review verdict of `merge`.
 
 This analyzer runs only from this repository: `lint:dependabot-policy` checks `standards` itself in CI, and [`maintenance-audit-fleet`](../../.github/workflows/maintenance-audit-fleet.yml) checks the default branch of every active repository. No other repository runs it on a pull request.
 
