@@ -293,6 +293,9 @@ expect "a TODO without an issue fails, also beside a link; the note names what d
   "1|src/case.py:2: $todo
 src/case.py:3: $todo|Not a fix for a TODO" \
   "$(grep -v '^Not a fix' <<<"$got")|$(sed -n 's/^\(Not a fix[^:]*\):.*/\1/p' <<<"$got")"
+git -C "$REPO" mv src/case.py src/a:b.py
+expect "a TODO in a path that holds a colon gets the note for a TODO" "Not a fix for a TODO" \
+  "$(sed -n 's/^\(Not a fix[^:]*\):.*/\1/p' <<<"$(check "$REPO")")"
 stage_text a.py $'x = 1  # why PLANTED\n'
 expect "beside another finding, the note for ordinary comments prints too" "Not a fix|Not a fix for a TODO" \
   "$(sed -n 's/^\(Not a fix[^:]*\):.*/\1/p' <<<"$(check "$REPO")" | paste -sd '|')"
@@ -682,9 +685,9 @@ for mode in staged worktree; do
     git -C "$REPO" add -A
     arguments=()
   fi
-  got="$(cd "$REPO" && bash "$CHECK" ${arguments[@]+"${arguments[@]}"} 2>&1 | grep -v '^Not a fix')"
+  got="$(cd "$REPO" && bash "$CHECK" ${arguments[@]+"${arguments[@]}"} 2>&1 | sed '/^Not a fix/d; s/: delete.*//')"
   expect "$mode: unchanged type-checker, module and package files decide which doc comments pass" \
-    'g/a.go:1: doc comment on "package g", outside doc_scope public (doc.go already holds the package doc)' "${got%%: delete*}"
+    'g/a.go:1: doc comment on "package g", outside doc_scope public (doc.go already holds the package doc)' "$got"
 done
 
 COPY="$WORK/plugin"

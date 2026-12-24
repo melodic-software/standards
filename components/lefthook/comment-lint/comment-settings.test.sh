@@ -528,9 +528,9 @@ for line in 'standards_repository: none' ' standards_repository: acme/rules' \
   '# standards_repository: melodic-software/standards' 'other:
   standards_repository: melodic-software/standards'; do
   repo="$(repo_with - -)" || exit 2
-  plain="$(bash "$SUT" --lint "$repo" 2>&1)"
+  unset_lines="$(bash "$SUT" --lint "$repo" 2>&1)"
   printf '%s\n' "$line" >"$repo/$OPT_IN"
-  check "no opt-in, no change: $line" "$plain" "$(bash "$SUT" --lint "$repo" 2>&1)"
+  check "no opt-in, no change: $line" "$unset_lines" "$(bash "$SUT" --lint "$repo" 2>&1)"
 done
 
 NAMED=acme/rules:components/comment-policy/comment-policy.org.yaml
