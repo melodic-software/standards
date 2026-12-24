@@ -6,3 +6,14 @@ if ! ready; stopped; then stop; else start; fi
 if ready; then start; elif ! stopped; ready; then stop; else start; fi
 if [[ ! -f "$file" && -f "$other" ]]; then stop; else start; fi
 if ready; then ! stop; else start; fi
+if ready >/dev/null; then start; else wait_for; fi
+if ! ready >/dev/null && stopped; then stop; else start; fi
+if ! ready >/dev/null; stopped; then stop; else start; fi
+if ! ready <<INPUT && stopped
+input
+INPUT
+then stop; else start; fi
+if ! ready <<INPUT | stopped
+input
+INPUT
+then stop; else start; fi
