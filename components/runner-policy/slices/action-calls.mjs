@@ -1,5 +1,5 @@
 import { isMapping } from "../policy-input.mjs";
-import { finding } from "./constants.mjs";
+import { finding, MAIN_FLOAT_PREFIX } from "./constants.mjs";
 
 const SHARED_ACTION_AT_MAIN =
   /^melodic-software\/ci-workflows\/(?<path>\.github\/actions\/.+)@main$/iu;
@@ -41,7 +41,7 @@ function outputsRead(scope, id) {
 
 function actionCallError(scope, step, contracts) {
   const { path } = SHARED_ACTION_AT_MAIN.exec(step.uses).groups;
-  const reference = `melodic-software/ci-workflows/${path}`;
+  const reference = `${MAIN_FLOAT_PREFIX}${path}`;
   const contract = contracts.get(reference);
   if (!contract) {
     return `${reference} has no entry`;
