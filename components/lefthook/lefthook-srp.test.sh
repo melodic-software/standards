@@ -10,7 +10,7 @@ work="$(mktemp -d)" || exit 2
 trap 'rm -rf "$work"' EXIT
 export GIT_CONFIG_GLOBAL="$work/gitconfig" GIT_CONFIG_NOSYSTEM=1
 
-for slice in security format format-grouped lint lint-grouped pipeline comment-lint guardrails default lua; do
+for slice in security format format-grouped lint lint-grouped pipeline comment-lint guardrails guardrails-hooks default lua; do
   file="$root/components/lefthook/$slice.yaml"
   assert_file_exists "components/lefthook/$slice.yaml exists" "$file"
   assert_eq "components/lefthook/$slice.yaml declares no skip" \
@@ -53,7 +53,7 @@ for pair in \
   fi
 done
 
-for slice in lint lint-grouped security comment-lint guardrails; do
+for slice in lint lint-grouped security comment-lint guardrails guardrails-hooks; do
   assert_eq "$slice.yaml never sets stage_fixed" '0' \
     "$(grep -c 'stage_fixed:' "$root/components/lefthook/$slice.yaml" || true)"
 done
@@ -72,7 +72,9 @@ slice_jobs() {
   (cd "$work/validate-$slice" && lefthook dump --format json) | jq -r --arg group "$group" '
     def tree: recurse(.group.jobs[]?);
     del(.extends)[].jobs[] | if $group == "" then . else tree | select(.name == $group) end
-    | tree | select(.group | not) | "\(.name)\t\(tojson)"' | sort
+    | tree | select(.group | not)
+    | if .name == "standards-pre-commit-content" and (.env.GUARDRAILS_DEDUPE_SECRETS? == "1") then del(.env) else . end
+    | "\(.name)\t\(tojson)"' | sort
 }
 
 slice_groups() {
@@ -102,15 +104,25 @@ for slice in pipeline default; do
   assert_eq "$slice.yaml keeps the group settings: standards-pipeline is only piped, and standards-format and standards-lint are set as in format-grouped.yaml and lint-grouped.yaml. Fix: in pipeline.yaml, remove the extra key from the group named here, or restore the missing one. Not a fix: an exclude or a glob on a group, which switches off every check in it" \
     '' "$(differing_names "$(sort <<<"$grouped_settings")" "$(slice_groups "$slice")")"
 done
-five_slices="$(for slice in security format lint comment-lint guardrails; do slice_jobs "$slice"; done | sort)"
-assert_eq 'components/lefthook/default.yaml defines each job of the slices security, format, lint, comment-lint and guardrails once. Fix: list the slice that owns the job named here under extends in default.yaml, and name a new slice in this test too. Not a fix: dropping a job or a slice' \
-  '' "$(differing_names "$five_slices" "$(slice_jobs default)")"
+four_slices="$(for slice in security format lint guardrails-hooks; do slice_jobs "$slice"; done | sort)"
+assert_eq 'components/lefthook/default.yaml defines each job of security, format, lint and guardrails-hooks once (with comment-lint and pre-commit-content folded into parallel standards-lint). Fix: list the slice that owns the job named here under extends in default.yaml, and name a new slice in this test too. Not a fix: dropping a job or a slice' \
+  '' "$(differing_names "$four_slices" "$(slice_jobs default)")"
+assert_contains 'default.yaml folds standards-comment-lint into parallel standards-lint' \
+  "$(slice_jobs default standards-lint)" 'standards-comment-lint'
+assert_contains 'default.yaml folds standards-pre-commit-content into parallel standards-lint' \
+  "$(slice_jobs default standards-lint)" 'standards-pre-commit-content'
+assert_eq 'standalone lint.yaml never sets GUARDRAILS_DEDUPE_SECRETS' '0' \
+  "$(grep -c 'GUARDRAILS_DEDUPE_SECRETS' "$root/components/lefthook/lint.yaml" || true)"
+assert_eq 'standalone lint-grouped.yaml never sets GUARDRAILS_DEDUPE_SECRETS' '0' \
+  "$(grep -c 'GUARDRAILS_DEDUPE_SECRETS' "$root/components/lefthook/lint-grouped.yaml" || true)"
+assert_eq 'pipeline.yaml sets GUARDRAILS_DEDUPE_SECRETS=1 for default paired security+pipeline runs' '1' \
+  "$(grep -c 'GUARDRAILS_DEDUPE_SECRETS: "1"' "$root/components/lefthook/pipeline.yaml" || true)"
 
 remote_repo="$work/remote"
 make_repo "$remote_repo"
 mkdir -p "$remote_repo/components/lefthook" "$remote_repo/components/biome" "$remote_repo/components/path-detection" "$remote_repo/.github"
 cp -R "$root/.lefthook" "$remote_repo/.lefthook"
-cp -R "$root/components/max-file-lines" "$remote_repo/components/"
+cp -R "$root/components/max-file-lines" "$root/components/literal-ban-policy" "$remote_repo/components/"
 cp -R "$root/components/lefthook/lib" "$root/components/lefthook/comment-lint" \
   "$root/components/lefthook/guardrails" \
   "$remote_repo/components/lefthook/"
@@ -118,8 +130,8 @@ cp "$root"/components/lefthook/*.yaml "$remote_repo/components/lefthook/"
 cp "$root/components/path-detection/machine-path-patterns.sh" "$remote_repo/components/path-detection/"
 cp "$root/.gitleaks.toml" "$root/.editorconfig-checker.json" "$root/_typos.toml" \
   "$root/.markdownlint-cli2.jsonc" "$root/.shellcheckrc" "$root/ruff.toml" "$root/biome.jsonc" \
-  "$root/package.json" "$remote_repo/"
-cp "$root/.github/actionlint.yaml" "$remote_repo/.github/"
+  "$root/.hadolint.yaml" "$root/package.json" "$remote_repo/"
+cp "$root/.github/actionlint.yaml" "$root/.github/zizmor.yaml" "$remote_repo/.github/"
 cp "$root"/components/biome/{biome,biome-complexity}.json "$remote_repo/components/biome/"
 git -C "$remote_repo" add -A
 git -C "$remote_repo" commit -q -m "seed remote"

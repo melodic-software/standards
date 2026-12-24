@@ -65,7 +65,7 @@ function isWrappedDoubleQuoted(text) {
   return true;
 }
 
-function unwrapYamlScalarQuotes(raw) {
+export function unwrapYamlScalarQuotes(raw) {
   const trimmed = raw.trim();
   if (isWrappedSingleQuoted(trimmed)) return trimmed.slice(1, -1).replaceAll("''", "'");
   if (isWrappedDoubleQuoted(trimmed)) return trimmed.slice(1, -1).replace(/\\(.)/gu, "$1");

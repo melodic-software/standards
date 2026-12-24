@@ -16,7 +16,10 @@ export GIT_CONFIG_GLOBAL="$work/gitconfig" GIT_CONFIG_NOSYSTEM=1
 remote="$work/info/lefthook-remotes/standards-main"
 mkdir -p "$remote/components"
 cp -R "$root/.lefthook" "$remote/"
-cp -R "$root/components/lefthook" "$root/components/path-detection" "$root/components/biome" "$root/components/lua" "$remote/components/"
+cp -R "$root/components/lefthook" "$root/components/path-detection" "$root/components/biome" "$root/components/lua" "$root/components/literal-ban-policy" "$remote/components/"
+mkdir -p "$remote/.github"
+cp "$root/.github/zizmor.yaml" "$remote/.github/"
+cp "$root/.hadolint.yaml" "$remote/"
 
 add_tools() {
   local directory="$1" tool
@@ -41,9 +44,10 @@ plain="$work/plain"
 enforced="$work/enforced"
 make_repo "$plain"
 make_repo "$enforced"
-printf '{}\n' | tee "$plain/biome.json" >"$enforced/biome.json"
+printf '{}\n' >"$plain/biome.json"
+printf '{ "files": { "includes": ["**"] } }\n' >"$enforced/biome.json"
 printf '{ "checks": {} }\n' >"$enforced/automation.json"
-for name in ci.yml main.go app.js notes.md app.py run.sh app.lua; do
+for name in ci.yml main.go app.js notes.md app.py run.sh app.lua Dockerfile filter.jq; do
   printf 'text\n' | tee "$plain/$name" >"$enforced/$name"
 done
 
@@ -122,6 +126,10 @@ check_missing lua selene app.lua "$plain" "$basics:$with_stylua"
 check_missing max-file-lines node notes.md
 check_missing typos typos notes.md
 check_missing yaml-parse yq ci.yml
+check_missing zizmor zizmor ci.yml "$plain" "$basics" 'the GitHub Actions security scan'
+check_missing hadolint hadolint Dockerfile "$plain" "$basics" 'the Dockerfile lint'
+check_missing lint-jq jq filter.jq "$plain" "$basics" 'the jq syntax check'
+check_missing literal-ban node ci.yml "$plain" "$basics" 'the literal-ban policy check'
 
 check_stated_install actionlint actionlint ci.yml
 check_stated_install editorconfig editorconfig-checker notes.md
@@ -136,6 +144,10 @@ check_stated_install lint-shell shellcheck run.sh
 check_stated_install max-file-lines node notes.md
 check_stated_install typos typos notes.md
 check_stated_install yaml-parse yq ci.yml
+check_stated_install zizmor zizmor ci.yml
+check_stated_install hadolint hadolint Dockerfile
+check_stated_install lint-jq jq filter.jq
+check_stated_install literal-ban node ci.yml
 
 check_missing_gitleaks() {
   local label="$1"

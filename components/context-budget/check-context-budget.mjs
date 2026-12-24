@@ -12,6 +12,26 @@ import { globToRegExp } from "../max-file-lines/check-max-file-lines.mjs";
 const MODULE_DIRECTORY = import.meta.dirname;
 export const DEFAULT_POLICY_PATH = path.join(MODULE_DIRECTORY, "policy.json");
 const DEFAULT_CONFIG_REL = ".github/context-budget.json";
+const BYTES_PER_KB = 1024;
+
+export function derivePolicyRatchetDefaults(policy) {
+  const byId = new Map((policy?.budgets ?? []).map((entry) => [entry.id, entry]));
+  const instructions = byId.get("always-loaded-instructions");
+  const prompts = byId.get("ci-prompts");
+  const workflows = byId.get("workflows");
+  const contextBudgetsKb = {};
+  if (typeof instructions?.maxBytes === "number" && instructions.maxBytes >= BYTES_PER_KB) {
+    contextBudgetsKb["AGENTS.md"] = Math.floor(instructions.maxBytes / BYTES_PER_KB);
+  }
+  if (typeof prompts?.maxBytes === "number" && prompts.maxBytes >= BYTES_PER_KB) {
+    contextBudgetsKb.prompts = Math.floor(prompts.maxBytes / BYTES_PER_KB);
+  }
+  const result = { contextBudgetsKb };
+  if (typeof workflows?.maxLines === "number" && workflows.maxLines > 0) {
+    result.maxWorkflowLines = workflows.maxLines;
+  }
+  return result;
+}
 
 function isValidCeiling(value) {
   return Number.isInteger(value) && value >= 0;
