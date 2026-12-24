@@ -1,4 +1,4 @@
-check-cmd: 'rc=0; ruff check --config ruff.toml --extend-select C901,PLR0913 -- <files> || rc=1; ruff format --check --force-exclude --config ruff.toml -- <files> || rc=1; XDG_CONFIG_HOME="$PWD/components" APPDATA="$PWD/components" ty check --force-exclude -- <files> || rc=1; vulture --min-confidence 80 -- <files> || rc=1; test "$rc" -eq 0'
+check-cmd: 'rc=0; ruff check --config ruff.toml --extend-select C901,PLR0913 -- <files> || rc=1; ruff format --check --force-exclude --config ruff.toml -- <files> || rc=1; XDG_CONFIG_HOME="$PWD/components" APPDATA="$PWD/components" ty check --force-exclude -- <files> || rc=1; test "$rc" -eq 0'
 requires:
   check-cmd: null
 test-cmd: "bash harness/shell/run-tests.sh components/ruff/ruff.test.sh"

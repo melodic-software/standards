@@ -70,9 +70,12 @@ checks_init() {
     shift
   done
   local top out merge_file="" line
-  if out="$(git rev-parse --show-toplevel --git-path MERGE_HEAD 2>/dev/null)" && [[ "$out" == *$'\n'* ]]; then
-    top="${out%$'\n'*}"
-    merge_file="${out##*$'\n'}"
+  CHECKS_GIT_DIRS=""
+  if out="$(git rev-parse --show-toplevel --git-path MERGE_HEAD --path-format=absolute --git-dir --git-common-dir 2>/dev/null)" && [[ "$out" == *$'\n'* ]]; then
+    top="${out%%$'\n'*}"
+    out="${out#*$'\n'}"
+    merge_file="${out%%$'\n'*}"
+    [[ "$out" == *$'\n'--path-format=* ]] || CHECKS_GIT_DIRS="${out#*$'\n'}"
   else
     top="$(git rev-parse --show-toplevel 2>/dev/null)" || return 1
   fi
@@ -93,6 +96,10 @@ checks_init() {
     checks_push_ranges >"$CHECKS_TMP/push-ranges"
   fi
   return 0
+}
+
+checks_has_git_dirs() {
+  [[ "$CHECKS_GIT_DIRS" == ?*$'\n'?* ]]
 }
 
 checks_finish() {
@@ -256,54 +263,60 @@ checks_files() {
   fi
 }
 
+checks_ranges_of_diff() {
+  local skip=0 rc
+  [[ "${1:-}" != --skip-reindent ]] || skip=1
+  LC_ALL=C awk -v skip="$skip" '
+    function bare(s) { s = substr(s, 2); sub(/^[[:space:]]+/, "", s); sub(/[[:space:]]+$/, "", s); return s }
+    function flush(i, k, lo, hi) {
+      for (i = 1; i <= na; i++) {
+        k = key[i]
+        if (gone[k] > 0) { gone[k]--; continue }
+        if (lo && at[i] == hi + 1) { hi++; continue }
+        if (lo) printf "%s\t%d\t%d\n", path, lo, hi
+        lo = at[i]; hi = lo
+      }
+      if (lo) printf "%s\t%d\t%d\n", path, lo, hi
+      na = 0; split("", gone)
+    }
+    left > 0 || right > 0 {
+      c = substr($0, 1, 1)
+      if (c == " ") { left--; right--; line++; next }
+      if (c == "-") { left--; if (skip) gone[bare($0)]++; next }
+      if (c == "+") { right--; if (path != "") { na++; at[na] = line; key[na] = bare($0) } line++; next }
+      if (c == "\\") next
+    }
+    /^\+\+\+ / { flush(); path = substr($0, 5); sub(/\t$/, "", path); if (path ~ /^b\//) path = substr(path, 3); else path = ""; next }
+    /^@@ / {
+      split($2, o, ",")
+      left = (o[2] == "") ? 1 : o[2] + 0
+      split($3, n, ",")
+      line = substr(n[1], 2) + 0
+      right = (n[2] == "") ? 1 : n[2] + 0
+    }
+    END { flush() }'
+  rc=$?
+  ((rc == 0)) || checks_tool_failed awk "$rc" 'listing the changed lines'
+  return "$rc"
+}
+
 checks_added_ranges() {
-  local skip=0
+  local -a skip=()
   if [[ "$1" == --skip-reindent ]]; then
-    skip=1
+    skip=(--skip-reindent)
     shift
   fi
   local raw="$1" filter="$2"
   shift 2
   checks_diff "$@" -U0 --text --diff-filter="$filter" --src-prefix=a/ --dst-prefix=b/ --inter-hunk-context=0 2>/dev/null |
-    LC_ALL=C awk -v skip="$skip" '
-      function bare(s) { s = substr(s, 2); sub(/^[[:space:]]+/, "", s); sub(/[[:space:]]+$/, "", s); return s }
-      function flush(i, k, lo, hi) {
-        for (i = 1; i <= na; i++) {
-          k = key[i]
-          if (gone[k] > 0) { gone[k]--; continue }
-          if (lo && at[i] == hi + 1) { hi++; continue }
-          if (lo) printf "%s\t%d\t%d\n", path, lo, hi
-          lo = at[i]; hi = lo
-        }
-        if (lo) printf "%s\t%d\t%d\n", path, lo, hi
-        na = 0; split("", gone)
-      }
-      left > 0 || right > 0 {
-        c = substr($0, 1, 1)
-        if (c == " ") { left--; right--; line++; next }
-        if (c == "-") { left--; if (skip) gone[bare($0)]++; next }
-        if (c == "+") { right--; if (path != "") { na++; at[na] = line; key[na] = bare($0) } line++; next }
-        if (c == "\\") next
-      }
-      /^\+\+\+ / { flush(); path = substr($0, 5); sub(/\t$/, "", path); if (path ~ /^b\//) path = substr(path, 3); else path = ""; next }
-      /^@@ / {
-        split($2, o, ",")
-        left = (o[2] == "") ? 1 : o[2] + 0
-        split($3, n, ",")
-        line = substr(n[1], 2) + 0
-        right = (n[2] == "") ? 1 : n[2] + 0
-      }
-      END { flush() }' >>"$raw"
+    checks_ranges_of_diff ${skip[@]+"${skip[@]}"} >>"$raw"
   local -a st=("${PIPESTATUS[@]}")
   local rc=0
   if ((st[0] != 0 && st[0] != 141)); then
     checks_tool_failed git "${st[0]}" 'listing the changed lines'
     rc=1
   fi
-  if ((st[1] != 0)); then
-    checks_tool_failed awk "${st[1]}" 'listing the changed lines'
-    rc=1
-  fi
+  ((st[1] == 0)) || rc=1
   return "$rc"
 }
 

@@ -39,6 +39,7 @@ scan_error=/dev/null
 other_parents=()
 scan_ids=()
 scan_commit=""
+changes_listed=""
 
 scan_tool() {
   local tool=$1 rc
@@ -99,17 +100,30 @@ secret_exempt() {
   esac
 }
 
+read_default_branch_exemptions() {
+  local ref=refs/remotes/origin/HEAD start=$'\x01' line file=-1
+  default_branch_files=("" "")
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    case "$line" in
+      "$start"*) file=$((file + 1)) ;;
+      "$ref:$AUTOMATION_JSON missing" | "$ref:$EXEMPT_LIST missing") file=$((file + 1)) ;;
+      *) default_branch_files[file]+="$line"$'\n' ;;
+    esac
+  done < <(printf '%s\n' "$ref:$AUTOMATION_JSON" "$ref:$EXEMPT_LIST" | git cat-file --batch="$start%(objectsize)" 2>/dev/null)
+}
+
 content_scan_init() {
   scan_error="$CHECKS_TMP/scan-error"
   local row auto_out auto_rc=1 auto_lib
+  local -a default_branch_files
   repo_exempt=()
+  read_default_branch_exemptions
   auto_lib="$here/automation-conventions.sh"
   [[ -f "$auto_lib" ]] || auto_lib="$here/../lib/automation-conventions.sh"
-  if [[ -f "$auto_lib" ]]; then
+  if [[ -f "$auto_lib" && ("${default_branch_files[0]}" == *contentScanExempt* || "${default_branch_files[0]}" == *\\u*) ]]; then
     # shellcheck source=../lib/automation-conventions.sh
     . "$auto_lib"
-    auto_out="$(git show "refs/remotes/origin/HEAD:$AUTOMATION_JSON" 2>/dev/null |
-      automation_conventions_list - conventions.sourceControl.contentScanExempt)"
+    auto_out="$(printf '%s' "${default_branch_files[0]}" | automation_conventions_list - conventions.sourceControl.contentScanExempt)"
     auto_rc=$?
   fi
   if ((auto_rc == 0)); then
@@ -122,7 +136,7 @@ content_scan_init() {
       row="${row%$'\r'}"
       row="${row%%$'\t'*}"
       [[ -n "$row" && "$row" != '#'* ]] && repo_exempt+=("$row")
-    done < <(git show "refs/remotes/origin/HEAD:$EXEMPT_LIST" 2>/dev/null)
+    done <<<"${default_branch_files[1]}"
   fi
   scan_root="$PWD"
   local home="${HOME:-${USERPROFILE:-}}"
@@ -188,13 +202,12 @@ load_staged_blobs() {
   local -a starts=()
   ((${#keeps[@]})) || return 0
   printf '%s\n' "${keeps[@]}" >"$raw.ids" || scan_failed "${paths[0]}"
-  blob_stream | tr -cd '\0' >"$raw.nulbytes"
-  ((PIPESTATUS[0] == 0 && PIPESTATUS[1] == 0)) || scan_failed "${paths[0]}"
-  if [[ ! -s "$raw.nulbytes" ]]; then
-    read_spaced_blobs 5< <(blob_stream)
+  git cat-file --batch='%(objectsize)' <"$raw.ids" >"$raw" 2>/dev/null || scan_failed "${paths[0]}"
+  if ! IFS= read -r -d '' _ <"$raw"; then
+    read_spaced_blobs 5<"$raw"
     return 0
   fi
-  read_spaced_blobs 5< <(blob_stream | tr '\0' ' ')
+  read_spaced_blobs 5< <(tr '\0' ' ' <"$raw")
   read_packed_blobs
 }
 
@@ -213,7 +226,7 @@ read_spaced_blobs() {
 read_packed_blobs() {
   local LC_ALL=C i hdr lf n pos
   local -a counts=() firsts=()
-  cmp -l -- <(blob_stream) <(blob_stream | tr '\0' ' ') >"$raw.nuls" 2>/dev/null
+  cmp -l -- "$raw" <(tr '\0' ' ' <"$raw") >"$raw.nuls" 2>/dev/null
   (($? < 2)) || scan_failed "${paths[0]}"
   printf '%s\n' "${starts[@]}" >"$raw.layout" || scan_failed "${paths[0]}"
   awk -v layout="$raw.layout" '
@@ -230,11 +243,7 @@ read_packed_blobs() {
     IFS= read -r hdr <&5 && n=$((hdr - counts[i])) && IFS= read -r -N "$n" "b_packed[i]" <&5 &&
       IFS= read -r -N 1 lf <&5 && [[ "$lf" == $'\n' && ${#b_packed[i]} == "$n" ]] || scan_failed "${paths[i]}"
     ((firsts[i] < 0 || firsts[i] >= BINARY_WINDOW)) || b_bin[i]=1
-  done 5< <(blob_stream | tr -d '\0')
-}
-
-blob_stream() {
-  git cat-file --batch='%(objectsize)' <"$CHECKS_TMP/blobs.ids" 2>/dev/null
+  done 5< <(tr -d '\0' <"$raw")
 }
 
 read_file() {
@@ -415,19 +424,21 @@ add_oversize_files() {
   done
 }
 
-list_added_names() {
-  local f
-  scan_raw --no-renames || checks_tool_failed git "$?" 'listing the added file names'
+list_changes() {
+  [[ -z "$changes_listed" ]] || return 0
+  changes_listed=1
+  local f changes="$CHECKS_TMP/changes"
+  scan_raw >"$changes" || checks_tool_failed git "$?" 'listing the changed files'
   [[ "$CHECKS_MODE" == worktree ]] || return 0
   while IFS= read -r -d '' f; do
     printf ': A\0%s\0' "$f"
-  done < <(git ls-files --others --exclude-standard -z)
+  done < <(git ls-files --others --exclude-standard -z) >>"$changes"
 }
 
 file_name_findings() {
   local added="$CHECKS_TMP/added-names" meta name p tag="" text i line k=0
   local -a names=() tags=() lines=() labels=()
-  list_added_names >"$added" || scan_failed .
+  list_changes
   while IFS= read -r -d '' meta; do
     case "$meta" in
       :* | $'\n':*) ;;
@@ -439,11 +450,15 @@ file_name_findings() {
         ;;
     esac
     IFS= read -r -d '' name || break
-    [[ "$meta" == *' A' ]] || continue
+    case "${meta##* }" in
+      A) ;;
+      R* | C*) IFS= read -r -d '' name || break ;;
+      *) continue ;;
+    esac
     names+=("$name")
     tags+=("$tag")
     lines+=("${name//[[:cntrl:]]/?}")
-  done <"$added"
+  done <"$CHECKS_TMP/changes"
   ((${#names[@]})) || return 0
   printf -v text '%s\n' "${lines[@]}"
   secrets::any_match "$text"
@@ -469,6 +484,7 @@ file_name_findings() {
 }
 
 content_scan() {
+  changes_listed=""
   content_scan_text "$1"
   file_name_findings >>"$1"
 }
@@ -518,6 +534,7 @@ content_scan_fallback() {
   else
     local -a staged=() blobs=() sizes=() retyped=() tagged=() staged_commits=()
     local tag="" k=0 commit="$scan_commit"
+    list_changes
     while IFS= read -r -d '' meta; do
       case "$meta" in
         :* | $'\n':*) meta="${meta#$'\n'}" ;;
@@ -547,7 +564,7 @@ content_scan_fallback() {
       blobs+=("${rest%% *}")
       tagged+=("$tag$f")
       staged_commits+=("$commit")
-    done < <(scan_raw)
+    done <"$CHECKS_TMP/changes"
     if [[ "$CHECKS_MODE" == pre-commit ]] && ((${#retyped[@]})); then
       retyped_ranges "${retyped[@]}"
     fi
@@ -721,9 +738,9 @@ content_scan_fallback() {
 
 scan_raw() {
   if ((${#scan_ids[@]})); then
-    commits_log --format=%H --raw --no-abbrev -z "$@"
+    commits_log --format=%H --raw --no-abbrev -z
   else
-    checks_diff --raw --no-abbrev -z --diff-filter=ACMRT "$@"
+    checks_diff --raw --no-abbrev -z --diff-filter=ACMRT
   fi
 }
 
@@ -799,6 +816,7 @@ content_scan_commits() {
   local result=$1 f k c
   shift
   scan_ids=("$@")
+  changes_listed=""
   other_parents=()
   printf '%s\n' "$@" >"$CHECKS_TMP/scan-ids" || scan_failed .
   if ((gl_available)); then
@@ -856,6 +874,7 @@ drop_unchanged() {
 }
 
 content_report() {
+  [[ -s "$1" || -e "$scan_error" ]] || exit 0
   local verb
   verb="$(checks_git_verb)"
   [[ ! -s "$1" ]] || withhold_secret_names <"$1" >&2
@@ -864,7 +883,6 @@ content_report() {
     printf 'guardrails: the content scan did not finish, so this change was not fully scanned; fix the tool failure named above, then %s again.\n' "$verb" >&2
     exit 1
   fi
-  [[ -s "$1" ]] || exit 0
   printf 'guardrails: remove the secrets or machine-specific paths above from %s, then %s again. Not a fix: an allow marker, moving a secret to an exempt folder, or skipping the hook.\n' "$2" "$verb" >&2
   exit 1
 }

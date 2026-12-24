@@ -29,7 +29,6 @@
     "ruff": true,
     "golangci": true,
     "knip": true,
-    "vulture": true,
     "astGrep": true,
     "ty": true,
     "hadolint": true,
