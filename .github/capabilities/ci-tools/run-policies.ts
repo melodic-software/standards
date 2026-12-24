@@ -307,7 +307,9 @@ function runLefthookLane(): void {
     "bash",
     [
       "harness/shell/run-tests.sh",
+      "components/lefthook/biome-hooks.test.sh",
       "components/lefthook/ci-parity.test.sh",
+      "components/lefthook/lefthook-slices.test.sh",
       "components/lefthook/lefthook-srp.test.sh",
       "components/lefthook/lua-slice.test.sh",
       "components/lefthook/missing-tool.test.sh",
