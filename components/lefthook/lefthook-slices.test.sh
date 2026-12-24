@@ -37,7 +37,7 @@ assert_hook_script() {
   if [[ -x "$target" ]]; then
     pass ".lefthook/$script is executable"
   else
-    fail ".lefthook/$script is not executable"
+    fail ".lefthook/$script is not executable" "$target"
   fi
 }
 
