@@ -11,7 +11,7 @@ remotes:
       - components/lefthook/default.yaml
 
 pre-commit:
-  piped: true
+  parallel: true
   # Bad fixtures break the rules on purpose; each component's *.test.sh reads them:
   # https://lefthook.dev/configuration/exclude/
   exclude:

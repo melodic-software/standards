@@ -34,8 +34,8 @@ finding() {
   fi
   printf '/code-tidying:remove-comments fixes it'
 }
-NOT_A_FIX_NONE=$'\nNot a fix: a link, a reworded comment, an ignore marker, or a comment_lint_allow or comment_lint_exclude entry.'
-NOT_A_FIX=$'\nNot a fix: a link to a source that does not force this code, a reworded comment, an ignore marker, or a comment_lint_allow or comment_lint_exclude entry.'
+NOT_A_FIX_NONE=$'\nNot a fix: a link, a reworded comment, or a comment_lint_allow or comment_lint_exclude entry.'
+NOT_A_FIX=$'\nNot a fix: a link to a source that does not force this code, a reworded comment, or a comment_lint_allow or comment_lint_exclude entry.'
 
 PYDIR="$WORK/py"
 mkdir -p "$PYDIR"
@@ -170,7 +170,7 @@ printf '#!/bin/sh\nexec %q "$@"\n' "$REAL_PY" >"$PYDIR/python3"
 chmod +x "$PYDIR/python3"
 export PATH="$PYDIR:$PATH"
 
-for fixture in shape1.py.txt shape2.sh.txt shape3.sh.txt shape5.yml.txt shape6.sh.txt shape7.py.txt shape8.sh.txt shape9.ps1.txt \
+for fixture in shape1.py.txt shape2.sh.txt shape3.sh.txt shape5.yml.txt planted.sh.txt shape7.py.txt shape8.sh.txt \
   collection-expression.cs.txt directive-reason.sh.txt help-block.ps1.txt; do
   target="src/${fixture%.txt}"
   new_repo 'comment_lint: block'
@@ -370,19 +370,19 @@ $(planted bin/run necessary)
 $(planted bin/tool necessary)" "$(check "$REPO")"
 
 new_repo 'comment_lint: report'
-stage_fixture shape6.sh.txt src/a.sh
+stage_fixture planted.sh.txt src/a.sh
 expect "report: the finding prints and the commit is not blocked" "0|$(finding src/a.sh 3 necessary)" "$(check "$REPO")"
 
 new_repo 'comment_lint: block'
-stage_fixture shape6.sh.txt src/a.sh
-stage_fixture shape6.sh.txt src/b.sh
+stage_fixture planted.sh.txt src/a.sh
+stage_fixture planted.sh.txt src/b.sh
 expect "several findings are followed by one line naming what is not a fix" \
   "$(finding src/a.sh 3 necessary)"$'\n'"$(finding src/b.sh 3 necessary)$NOT_A_FIX" \
   "$(cd "$REPO" && bash "$CHECK" 2>&1 >/dev/null </dev/null)"
 
 for level in 'comment_lint: off' '' 'comment_lint: loud'; do
   new_repo "$level"
-  stage_fixture shape6.sh.txt src/a.sh
+  stage_fixture planted.sh.txt src/a.sh
   got="$(check "$REPO")"
   if [[ "$level" == *loud ]]; then
     expect "an invalid level does not run the lint and says so" "0|yes" \
@@ -394,7 +394,7 @@ done
 
 for posture in explanatory strict balanced conservative; do
   new_repo 'comment_lint: block' "comment_posture: $posture"
-  stage_fixture shape6.sh.txt src/a.sh
+  stage_fixture planted.sh.txt src/a.sh
   expect "posture $posture: the lint does not run" "0|" "$(check "$REPO")"
 done
 
@@ -447,19 +447,19 @@ expect "the personal override's posture is read too: none fails the link" 1 "$(
 
 new_repo 'comment_lint: block'
 printf 'comment_lint: off\n' >"$REPO/docs/conventions/comment-policy.local.yaml"
-stage_fixture shape6.sh.txt src/a.sh
+stage_fixture planted.sh.txt src/a.sh
 expect "comment_lint in the personal override does not lower the level" "1|$(finding src/a.sh 3 necessary)" "$(check "$REPO")"
 
 new_repo
 printf 'comment_lint: block\n' >"$REPO/docs/conventions/code-tidying.yaml"
-stage_fixture shape6.sh.txt src/a.sh
+stage_fixture planted.sh.txt src/a.sh
 expect "comment_lint in code-tidying.yaml is still read, named as a key to move" \
   "1|comment-settings: docs/conventions/code-tidying.yaml sets comment_lint; move them to docs/conventions/comment-policy.yaml
 $(finding src/a.sh 3 necessary)" "$(check "$REPO")"
 
 new_repo
 printf 'comment_posture: necessary\ncomment_lint: block\n' >"$REPO/docs/conventions/comment-policy.org.yaml"
-stage_fixture shape6.sh.txt src/a.sh
+stage_fixture planted.sh.txt src/a.sh
 expect "the org file alone sets the level" "1|$(finding src/a.sh 3 necessary)" "$(check "$REPO")"
 printf 'comment_lint: off\n' >"$REPO/docs/conventions/comment-policy.yaml"
 expect "a team level looser than the org one is named and the org level runs" \
@@ -467,7 +467,7 @@ expect "a team level looser than the org one is named and the org level runs" \
 $(finding src/a.sh 3 necessary)" "$(check "$REPO")"
 
 new_repo
-stage_fixture shape6.sh.txt src/a.sh
+stage_fixture planted.sh.txt src/a.sh
 printf 'standards_repository: melodic-software/standards\n' >"$REPO/docs/conventions/source-control.yaml"
 expect "a repository that names standards and has no org file blocks under the shipped baseline" \
   "1|$(finding src/a.sh 3 necessary)" "$(check "$REPO")"
@@ -496,9 +496,9 @@ expect "another standards repository with a checkout blocks under its baseline" 
 
 new_repo 'comment_lint_exclude:' '  - "own/**"'
 printf 'comment_lint: block\ncomment_lint_exclude:\n  - "org/**"\n' >"$REPO/docs/conventions/comment-policy.org.yaml"
-stage_fixture shape6.sh.txt org/a.sh
-stage_fixture shape6.sh.txt own/b.sh
-stage_fixture shape6.sh.txt c.sh
+stage_fixture planted.sh.txt org/a.sh
+stage_fixture planted.sh.txt own/b.sh
+stage_fixture planted.sh.txt c.sh
 expect "comment_lint_exclude: the org and team globs both apply" \
   "1|code-tidying: comment lint skipped org/a.sh (comment_lint_exclude: org/**)
 code-tidying: comment lint skipped own/b.sh (comment_lint_exclude: own/**)
@@ -510,7 +510,7 @@ git -C "$REPO" add src.sh
 expect "comment_lint_allow patterns pass repository markers, and only those" "1|$(finding src.sh 3 necessary)" "$(check "$REPO")"
 
 new_repo 'comment_lint: block' 'comment_lint_allow:' '  - "a["'
-stage_fixture shape6.sh.txt src/a.sh
+stage_fixture planted.sh.txt src/a.sh
 got="$(check "$REPO")"
 expect "an allow pattern grep -E rejects is a tool failure, naming the setting" "2|yes" \
   "${got%%|*}|$(grep -q 'comment_lint_allow' <<<"${got#*|}" && echo yes)"
@@ -520,19 +520,19 @@ skipped() {
 }
 
 new_repo 'comment_lint: block' 'comment_lint_exclude:' '  - "vendor/pinned/**"'
-stage_fixture shape6.sh.txt vendor/pinned/a.sh
-stage_fixture shape6.sh.txt vendor/pinned/deep/b.sh
-stage_fixture shape6.sh.txt vendor/other.sh
+stage_fixture planted.sh.txt vendor/pinned/a.sh
+stage_fixture planted.sh.txt vendor/pinned/deep/b.sh
+stage_fixture planted.sh.txt vendor/other.sh
 expect "comment_lint_exclude: a file under the glob is skipped and named, a sibling outside it is judged" \
   "1|$(skipped vendor/pinned/a.sh 'vendor/pinned/**')
 $(skipped vendor/pinned/deep/b.sh 'vendor/pinned/**')
 $(finding vendor/other.sh 3 necessary)" "$(check "$REPO")"
 
 new_repo 'comment_lint: block' 'comment_lint_exclude:' '  - "gen/*.sh"' '  - "a?.sh"'
-stage_fixture shape6.sh.txt gen/a.sh
-stage_fixture shape6.sh.txt gen/sub/b.sh
-stage_fixture shape6.sh.txt ab.sh
-stage_fixture shape6.sh.txt abc.sh
+stage_fixture planted.sh.txt gen/a.sh
+stage_fixture planted.sh.txt gen/sub/b.sh
+stage_fixture planted.sh.txt ab.sh
+stage_fixture planted.sh.txt abc.sh
 expect "comment_lint_exclude: * and ? match within one path segment, never across /" \
   "1|$(skipped ab.sh 'a?.sh')
 $(skipped gen/a.sh 'gen/*.sh')
@@ -540,9 +540,9 @@ $(finding abc.sh 3 necessary)
 $(finding gen/sub/b.sh 3 necessary)" "$(check "$REPO")"
 
 new_repo 'comment_lint: block' 'comment_lint_exclude:' '  - "**/x.sh"' '  - "p.q.sh"'
-stage_fixture shape6.sh.txt x.sh
-stage_fixture shape6.sh.txt p/q/x.sh
-stage_fixture shape6.sh.txt pzq.sh
+stage_fixture planted.sh.txt x.sh
+stage_fixture planted.sh.txt p/q/x.sh
+stage_fixture planted.sh.txt pzq.sh
 expect "comment_lint_exclude: **/ matches zero or more segments, and . is literal" \
   "1|$(skipped p/q/x.sh '**/x.sh')
 $(skipped x.sh '**/x.sh')
@@ -550,14 +550,14 @@ $(finding pzq.sh 3 necessary)" "$(check "$REPO")"
 
 for setting in unset 'comment_lint_exclude:'; do
   new_repo 'comment_lint: block' "${setting#unset}"
-  stage_fixture shape6.sh.txt vendor/pinned/a.sh
+  stage_fixture planted.sh.txt vendor/pinned/a.sh
   expect "comment_lint_exclude ${setting/comment_lint_exclude:/empty}: every file is judged" \
     "1|$(finding vendor/pinned/a.sh 3 necessary)" "$(check "$REPO")"
 done
 
 new_repo 'comment_lint: block'
 printf 'comment_lint_exclude:\n  - "vendor/**"\n' >"$REPO/docs/conventions/comment-policy.local.yaml"
-stage_fixture shape6.sh.txt vendor/a.sh
+stage_fixture planted.sh.txt vendor/a.sh
 expect "comment_lint_exclude in the personal override is not read" \
   "1|$(finding vendor/a.sh 3 necessary)" "$(check "$REPO")"
 
@@ -601,8 +601,8 @@ printf 'x=1\n# loose note\n' >"$REPO/loose.sh"
 expect "--worktree judges an untracked file" "1|$(finding loose.sh 2 necessary)" "$(check "$REPO" --worktree)"
 
 new_repo 'comment_lint: block'
-stage_fixture shape6.sh.txt src/a.sh
-printf 'x=1 # keep this exact wording remove-comments-ignore\nz=0\ny=2\n' >"$REPO/src/a.sh"
+stage_fixture planted.sh.txt src/a.sh
+printf 'x=1\nz=0\ny=2\n' >"$REPO/src/a.sh"
 expect "partly staged: the staged comment is judged, not the work tree" "1|$(finding src/a.sh 3 necessary)" "$(check "$REPO")"
 
 hidden_doc() {

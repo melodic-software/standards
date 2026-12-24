@@ -93,6 +93,11 @@ while IFS=$'\x1f' read -r id label pattern keywords joined_tokens; do
     "$(grep -qF "$label (line 1)" < <(secrets::scan_text "${tokens[0]}") && echo yes || echo no)"
 done <<<"$rows"
 
+for kind in oat ort; do
+  expect "secret-patterns.sh reports an Anthropic $kind token" "Anthropic OAuth Token (line 1)" \
+    "$(secrets::scan_text "sk-ant-${kind}01-$(printf 'aB3_%.0s' {1..20})")"
+done
+
 expect "$BOTH hold the same number of secret patterns" "${#ids[@]}" "${#SECRET_PATTERNS[@]}"
 expect "secret-patterns.sh has one label for each pattern" "${#SECRET_PATTERNS[@]}" "${#SECRET_LABELS[@]}"
 expect "secret-patterns.sh has one SECRET_NEEDLES entry for each pattern" "${#SECRET_PATTERNS[@]}" "${#SECRET_NEEDLES[@]}"
