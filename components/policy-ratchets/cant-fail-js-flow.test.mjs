@@ -202,7 +202,7 @@ const ALWAYS_ASSERTS = {
   ],
   "after a skip and a return without semicolons": [
     "if (!ready) {",
-    "  it.skip('needs a POSIX shell')",
+    "  ctx.skip('needs a POSIX shell')",
     "  return",
     "}",
     "assert.equal(total, 42)",
@@ -490,6 +490,13 @@ const RETURNS_WITHOUT_A_SKIP = {
     "}",
     ASSERT_TOTAL,
   ],
+  "after a skip that only adds a skipped subtest and a return": [
+    "if (!ready) {",
+    '  it.skip("needs a POSIX shell");',
+    "  return;",
+    "}",
+    ASSERT_TOTAL,
+  ],
   "after a skip and a return outside a condition": [
     'stop(); t.skip("needs a POSIX shell");',
     "return;",
@@ -534,6 +541,22 @@ const HELPER_IMPORTS = {
   ),
 };
 
+const HELPER_BODIES = {
+  "in a callback": "  rows.forEach((row) => {\n    assert.equal(row.total, 42);\n  });",
+  "in an arrow callback without braces": "  rows.forEach((row) => assert.equal(row.total, 42));",
+  "after a stored function":
+    "  const add = (row) => row.total + 1;\n  assert.equal(add(rows[0]), 42);",
+  "after a stored method":
+    "  const reader = {\n    read() {},\n  };\n  assert.equal(reader.read(), 42);",
+};
+
+for (const [place, body] of Object.entries(HELPER_BODIES)) {
+  test(`accepts a JS test whose imported helper asserts ${place}`, () => {
+    const helper = { path: HELPER_PATH, content: `export function verdictOf(rows) {\n${body}\n}` };
+    assert.deepEqual(kindsWithHelper(HELPER_IMPORTS["a named import"], helper), []);
+  });
+}
+
 for (const [shape, testFile] of Object.entries(HELPER_IMPORTS)) {
   test(`accepts a JS test that asserts in a helper from ${shape}`, () => {
     const helper = { path: HELPER_PATH, content: ASSERTING_HELPER };
@@ -547,7 +570,34 @@ test("reads the TypeScript source of a helper imported by its .js name", () => {
   assert.deepEqual(kindsWithHelper(testFile, helper), []);
 });
 
+function helperHolding(...body) {
+  return ["export function verdictOf(total) {", ...body, "}"].join("\n");
+}
+
 const HELPERS_WITHOUT_ASSERTION = {
+  "only stores a function that asserts": helperHolding(
+    "  const job = (id) => {",
+    "    assert.ok(id);",
+    "  };",
+    "  return { job };",
+  ),
+  "only returns a function that asserts": helperHolding(
+    "  return (id) => assert.equal(id, total);",
+  ),
+  "only returns a method that asserts": helperHolding(
+    "  return Object.freeze({",
+    "    job(id) {",
+    "      assert.ok(id);",
+    "    },",
+    "  });",
+  ),
+  "only declares a function that asserts": helperHolding(
+    "  function job(id) {",
+    "    assert.ok(id);",
+    "  }",
+    "  return job;",
+  ),
+  "holds its assertion in a comment": helperHolding("  /* assert.equal(total, 42); */"),
   "holds no assertion": "export function verdictOf(total) {\n  return total + 1;\n}",
   "only throws on bad input":
     'export function verdictOf(total) {\n  if (!total) throw new TypeError("total");\n}',
@@ -568,6 +618,32 @@ test("reports a JS test whose imported helper cannot be read", () => {
     kindsWithHelper(testFile, { path: "lib/helper.mjs", content: ASSERTING_HELPER }),
     ["zero-assertion"],
   );
+});
+
+const TESTS_WITHOUT_A_HELPER_CALL = {
+  "imports the helper in a comment": testCalling(
+    '/*\nimport { verdictOf } from "./lib/helper.mjs";\n*/',
+  ),
+  "calls a method with the name of the helper": testCalling(
+    'import { verdictOf } from "./lib/helper.mjs";',
+    "reader.verdictOf(total);",
+  ),
+};
+
+for (const [reason, testFile] of Object.entries(TESTS_WITHOUT_A_HELPER_CALL)) {
+  test(`reports a JS test that ${reason}`, () => {
+    const helper = { path: HELPER_PATH, content: ASSERTING_HELPER };
+    assert.deepEqual(kindsWithHelper(testFile, helper), ["zero-assertion"]);
+  });
+}
+
+test("accepts a JS test that spreads the result of an imported helper", () => {
+  const testFile = testCalling(
+    'import { verdictOf } from "./lib/helper.mjs";',
+    "render([...verdictOf(total)]);",
+  );
+  const helper = { path: HELPER_PATH, content: ASSERTING_HELPER };
+  assert.deepEqual(kindsWithHelper(testFile, helper), []);
 });
 
 test("reports a JS test that calls an imported helper only below a condition", () => {

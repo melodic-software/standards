@@ -378,7 +378,11 @@ export function extractBraceBlock(lines, startIndex, maxLines = 240, mode = "def
   return null;
 }
 
-export function collectJsHelperNames(lines, assertionRe) {
+function readMaskedCode(lines) {
+  return lines.map(maskJsLiterals).join("\n");
+}
+
+export function collectJsHelperNames(lines, assertionRe, readCode = readMaskedCode) {
   const names = [];
   for (let i = 0; i < lines.length; i += 1) {
     const m =
@@ -387,7 +391,7 @@ export function collectJsHelperNames(lines, assertionRe) {
       );
     if (!m) continue;
     const block = extractBraceBlock(lines, i, 120, "js-function");
-    if (block && assertionRe.test(block.lines.map(maskJsLiterals).join("\n"))) {
+    if (block && assertionRe.test(readCode(block.lines))) {
       names.push(m[1] ?? "");
     }
   }
@@ -396,5 +400,8 @@ export function collectJsHelperNames(lines, assertionRe) {
 
 export function jsCallPattern(names) {
   if (names.length === 0) return null;
-  return new RegExp(`\\b(?:${names.map(escapeRegexLiteral).join("|")})\\s*\\(`, "u");
+  return new RegExp(
+    `(?<![\\w$]|(?<!\\.)\\.)(?:${names.map(escapeRegexLiteral).join("|")})\\s*\\(`,
+    "u",
+  );
 }

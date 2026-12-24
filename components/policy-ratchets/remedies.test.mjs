@@ -214,6 +214,21 @@ const REMEDIES = [
   },
   {
     rule: "cant-fail-test",
+    name: "early return with a skip on one line",
+    violation: jsTest(
+      '  if (process.platform === "win32") return t.skip("needs POSIX");',
+      "  assert.equal(total(items), 42);",
+    ),
+    fixed: jsTest(
+      '  if (process.platform === "win32") {',
+      '    t.skip("needs POSIX");',
+      "    return;",
+      "  }",
+      "  assert.equal(total(items), 42);",
+    ),
+  },
+  {
+    rule: "cant-fail-test",
     name: "conditional-assertion",
     violation: jsTest("  if (items) {", "    assert.equal(total(items), 42);", "  }"),
     fixed: jsTest("  assert.ok(items);", "  assert.equal(total(items), 42);"),

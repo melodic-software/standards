@@ -32,8 +32,10 @@ const PROFILES = Object.freeze({
     selfCompareRe: SHARED_SELF_COMPARE_RES,
     conditionalStartRe: /^\s*if\s*\(/u,
     earlyReturnRe: /^\s*return\b/u,
+    skipExample:
+      " (`{ skip: condition }`, or `t.skip(reason)` in the branch with `return` on the next line)",
     trailingSkipRe:
-      /[;{}]\s*(?:await\s+)?(?:context|ctx|it|t|test|this)\s*\.\s*skip\s*\([^()]*(?:\([^()]*\)[^()]*)*\)\s*;?\s*$/u,
+      /[;{}]\s*(?:await\s+)?(?:context|ctx|t|this)\s*\.\s*skip\s*\([^()]*(?:\([^()]*\)[^()]*)*\)\s*;?\s*$/u,
     recomputedRe: RECOMPUTED_RES,
   },
   python: {

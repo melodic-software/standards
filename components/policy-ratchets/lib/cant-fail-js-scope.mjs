@@ -196,7 +196,7 @@ const PLAIN_NAME = "name";
 const JOINED_TOKENS = new Set(["=>", "process."]);
 
 function newLevel(bracket, opener) {
-  return { bracket, opener, jumpTarget: "", awaitsFunctionBody: false };
+  return { bracket, opener, jumpTarget: "", awaitsFunctionBody: false, storesArrow: false };
 }
 
 function newUnbracedIf() {
@@ -370,4 +370,31 @@ export function advanceUnbracedIf(line, previous) {
     insideConditional ||= state.phase !== "ended";
   }
   return resultAtLineEnd(state, insideConditional);
+}
+
+function isStoredFunction({ opener, storesArrow }, index, levels) {
+  if (storesArrow) return true;
+  return index > 1 && opener === FUNCTION_BODY && levels[index - 1].bracket !== "(";
+}
+
+function trackStoredArrow(ch, { levels, previous }) {
+  const level = levels.at(-1);
+  if (ch === ";" || ch === ",") level.storesArrow = false;
+  if (previous === "=>" && level.bracket !== "(" && !/[\s{]/u.test(ch)) level.storesArrow = true;
+}
+
+export function readCodeRunByCall(functionLines) {
+  const state = newUnbracedIf();
+  let code = "";
+  for (const line of functionLines) {
+    for (let col = 0; col < line.length; col += 1) {
+      const start = col;
+      const startsAsCode = state.openLiteral === "" && !/["'`/]/u.test(line[start]);
+      if (state.openLiteral === "") trackStoredArrow(line[start], state);
+      col = stepIfToken(line, start, state);
+      if (startsAsCode && !state.levels.some(isStoredFunction)) code += line.slice(start, col + 1);
+    }
+    code += "\n";
+  }
+  return code;
 }

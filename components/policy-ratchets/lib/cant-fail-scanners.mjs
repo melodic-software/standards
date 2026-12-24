@@ -102,7 +102,7 @@ function appendConditionalSummary({
   file,
   severity,
   block,
-  language,
+  profile: { language, skipExample = "" },
   assertionSeenCount,
   earlyReturnLine,
   allAssertionsConditional,
@@ -118,10 +118,13 @@ function appendConditionalSummary({
         name: block.name,
         kind: "conditional-assertion",
         language,
-        message: `test "${block.name}" can return early before reaching its first assertion. Fix: replace the early return with an assertion on its condition, or, if the test cannot run on this platform, with the test runner's conditional skip. Not a fix: an unconditional skip, or an exemption comment.`,
+        message: `test "${block.name}" can return early before reaching its first assertion. Fix: replace the early return with an assertion on its condition, or, if the test cannot run on this platform, with the test runner's conditional skip${skipExample}. Not a fix: an unconditional skip, or an exemption comment.`,
       }),
     );
   } else if (allAssertionsConditional) {
+    const platformSkip =
+      skipExample &&
+      `, or, if the test cannot run on this platform, use the test runner's conditional skip${skipExample}`;
     findings.push(
       makeTestFinding({
         severity,
@@ -130,7 +133,7 @@ function appendConditionalSummary({
         name: block.name,
         kind: "conditional-assertion",
         language,
-        message: `test "${block.name}" only executes assertions inside conditional branches. Fix: assert the condition, then assert the result outside the branch. Not a fix: an always-true assertion, or an exemption comment.`,
+        message: `test "${block.name}" only executes assertions inside conditional branches. Fix: assert the condition, then assert the result outside the branch${platformSkip}. Not a fix: an always-true assertion, or an exemption comment.`,
       }),
     );
   }
@@ -294,7 +297,7 @@ function inspectBodyFlow({ file, severity, block, profile, helperRe, exemptPatte
     file,
     severity,
     block,
-    language: profile.language,
+    profile,
     assertionSeenCount: state.assertionSeenCount,
     earlyReturnLine: state.earlyReturnLine,
     allAssertionsConditional: state.allAssertionsConditional,
