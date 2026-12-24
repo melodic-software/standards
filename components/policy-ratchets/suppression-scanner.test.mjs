@@ -3,12 +3,14 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
-import { SUPPRESSION_CATEGORIES, scanInlineSuppressions } from "./lib/suppression-scanner.mjs";
+import { SUPPRESSION_CATEGORIES } from "../literal-ban-policy/lib/exceptions.mjs";
+import { scanInlineSuppressions } from "./lib/suppression-scanner.mjs";
 import { assertLinearGrowth } from "./linear-growth.mjs";
 import { CONFIG_REASON, summarizeInline as inline, LINK } from "./suppression-summaries.mjs";
 
 const ALLOW = ["gitleaks", "allow"].join(":");
 const EXEMPT = ["cant-fail-ok", ""].join(":");
+const ALLOW_MODEL = ["literal-ban", " allow model-version"].join(":");
 
 const DIRECTIVES = [
   ["a.js", "x(); // eslint-disable-line no-console, no-eval -- reason", "eslint no-console"],
@@ -76,6 +78,13 @@ const DIRECTIVES = [
   ["a.py", "eval(x)  # nosemgrep: rules.eval", "semgrep rules.eval"],
   ["a.ts", "// ast-grep-ignore: no-x", "ast-grep no-x"],
   ["a.toml", `key = "x" # ${ALLOW}`, "gitleaks -"],
+  ["a.sh", `# ${ALLOW_MODEL} x`, "literal-ban model-version"],
+  ["a.txt", `named ${ALLOW_MODEL.toUpperCase()} x`, "literal-ban model-version"],
+  [
+    "a.md",
+    `<!-- ${ALLOW_MODEL} false-positive: a sample -->`,
+    "literal-ban model-version explained",
+  ],
   ["a.sh", "x # spellchecker:disable-line", "typos -"],
   ["a.sh", "x # editorconfig-checker-disable-line", "editorconfig-checker -"],
   ["a.test.ts", `// ${EXEMPT} smoke run`, "cant-fail-ok -"],
@@ -92,6 +101,22 @@ for (const [file, line, expected] of DIRECTIVES) {
     assert.equal(first, `1 ${expected}`);
   });
 }
+
+test("a literal-ban marker that the literal-ban check does not read is no suppression", () => {
+  assert.deepEqual(inline("a.sh", `# ${ALLOW_MODEL}`), []);
+  assert.deepEqual(inline(".github/workflows/a.yml", `# ${ALLOW_MODEL} x`), []);
+});
+
+test("a literal-ban marker counts only when it names a rule of the literal-ban policy", () => {
+  const allow = ALLOW_MODEL.replace(/ model-version$/u, "");
+  assert.deepEqual(
+    inline("a.yaml", `fail_text: "Not a fix: a ${allow} comment without a reason."`),
+    [],
+  );
+  assert.deepEqual(inline("a.sh", `# ${allow} raw-git-push-force x`), [
+    "1 literal-ban raw-git-push-force",
+  ]);
+});
 
 test("each rule that one directive names is one suppression", () => {
   assert.deepEqual(inline("a.sh", "true", "# shellcheck disable=SC2034,SC2154"), [
@@ -303,6 +328,64 @@ for (const [name, [file, ...lines]] of Object.entries(AFTER_TRICKY_CODE)) {
   });
 }
 
+const ATTRIBUTE_LINES = {
+  "a Java string after the annotation": [
+    ["A.java", '@SuppressWarnings("unchecked") String first = "x";'],
+    ["1 SuppressWarnings unchecked"],
+  ],
+  "a Java string in a comment before the annotation": [
+    ["A.java", '/* a "word" ( */ @SuppressWarnings("unchecked") String first;'],
+    ["1 SuppressWarnings unchecked"],
+  ],
+  "a Java string after an annotation over several lines": [
+    ["A.java", "@SuppressWarnings({", '  "unchecked", // (', '  "rawtypes" }) String first = "x";'],
+    ["1 SuppressWarnings unchecked", "1 SuppressWarnings rawtypes"],
+  ],
+  "the string after a parenthesis in a Java rule name": [
+    ["A.java", '@SuppressWarnings({"a)", "b"}) String first = "x";'],
+    ["1 SuppressWarnings a)", "1 SuppressWarnings b"],
+  ],
+  "a second Java annotation on the line": [
+    [
+      "A.java",
+      '@SuppressWarnings("unchecked") void run(@SuppressWarnings("rawtypes") List first) {',
+    ],
+    ["1 SuppressWarnings unchecked", "1 SuppressWarnings rawtypes"],
+  ],
+  "a second C# attribute on the line": [
+    ["a.cs", '[SuppressMessage("Design", "CA1031"), SuppressMessage("Design", "CA1062")]'],
+    ["1 SuppressMessage CA1031", "1 SuppressMessage CA1062"],
+  ],
+  "a C# string after an attribute with a constant": [
+    ["a.cs", '[SuppressMessage(Category, "CA1031")] string first = "x";'],
+    ["1 SuppressMessage -"],
+  ],
+  "the justification of another C# attribute": [
+    [
+      "a.cs",
+      '[SuppressMessage("Design", "CA1031")] [Other(Justification = "false-positive: a stub")]',
+    ],
+    ["1 SuppressMessage CA1031"],
+  ],
+  "the string after a parenthesis in a Java rule name on the line above": [
+    ["A.java", '@SuppressWarnings({"a)",', '  "b"}) String first = "x";'],
+    ["1 SuppressWarnings a)", "1 SuppressWarnings b"],
+  ],
+  "a comment inside a Java annotation name": [
+    ["A.java", '@/* a */java./* b */lang.SuppressWarnings("unchecked") String first = "x";'],
+    ["1 SuppressWarnings unchecked"],
+  ],
+  "a space after the at sign of a Java annotation": [
+    ["A.java", '@ SuppressWarnings("unchecked") String first = "x";'],
+    ["1 SuppressWarnings unchecked"],
+  ],
+};
+for (const [name, [lines, found]] of Object.entries(ATTRIBUTE_LINES)) {
+  test(`${name} is not read as part of the attribute`, () => {
+    assert.deepEqual(inline(...lines), found);
+  });
+}
+
 const EXPLAINED = [
   ["a.sh", "# shellcheck disable=SC2086 # false-positive: the words are split on purpose"],
   ["a.sh", "# false-positive: the words are split", "# shellcheck disable=SC2086"],
@@ -439,5 +522,27 @@ for (const [name, [file, size, contentOfSize]] of Object.entries(LONG_LINES)) {
   test(`a long line of ${name} is read in linear time`, () => {
     const scan = (line) => assert.deepEqual(inline(file, line), []);
     assertLinearGrowth(name, { scanner: scanInlineSuppressions, scan, contentOfSize, size });
+  });
+}
+
+test("a Java annotation with spaces in its name guards the line below", () => {
+  const [suppression] = scanInlineSuppressions(
+    "A.java",
+    '@ SuppressWarnings("unchecked") @ Override\nvoid run() {',
+  );
+  assert.equal(suppression.guardedLine, "void run() {");
+});
+
+const LONG_ATTRIBUTE_LINES = {
+  "Java annotations": ["A.java", '@SuppressWarnings("a") '],
+  "unclosed Java annotations": ["A.java", "@SuppressWarnings( "],
+  "C# attributes": ["a.cs", '[SuppressMessage("D", "C")] '],
+  "unclosed C# attributes": ["a.cs", "[SuppressMessage( "],
+};
+for (const [name, [file, attribute]] of Object.entries(LONG_ATTRIBUTE_LINES)) {
+  test(`a long line of ${name} is read in linear time`, () => {
+    const scan = (line) => inline(file, line);
+    const contentOfSize = (n) => attribute.repeat(n);
+    assertLinearGrowth(name, { scanner: scanInlineSuppressions, scan, contentOfSize, size: 2_000 });
   });
 }

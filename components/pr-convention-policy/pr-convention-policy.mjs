@@ -140,7 +140,7 @@ function validateBundledPolicyFast(value, location) {
   return value;
 }
 
-function escapeRegExp(value) {
+export function escapeRegExp(value) {
   return value.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
@@ -269,14 +269,13 @@ function buildNoIssuePattern(markers) {
   return new RegExp(`\\b(?:${markers.map(escapeRegExp).join("|")})\\b`, "iu");
 }
 
-function buildClosingKeywordPattern(keywords) {
+export function buildClosingKeywordPattern(keywords, flags = "iu") {
   const alternatives = keywords.map((keyword) => {
     const lower = keyword.toLowerCase();
-    if (lower.endsWith("xes")) {
-      return `${escapeRegExp(lower.slice(0, -2))}(?:e[sd])?`;
-    }
     if (lower.endsWith("es")) {
-      return `${escapeRegExp(lower.slice(0, -2))}e[sd]?`;
+      const stem = lower.slice(0, -2);
+      const ending = /(?:x|ch|sh|ss|zz)$/u.test(stem) ? "(?:e[sd])?" : "e[sd]?";
+      return `${escapeRegExp(stem)}${ending}`;
     }
     if (lower.endsWith("s")) {
       return `${escapeRegExp(lower.slice(0, -1))}[sd]?`;
@@ -284,8 +283,8 @@ function buildClosingKeywordPattern(keywords) {
     return `${escapeRegExp(lower)}(?:e[sd]?|s)?`;
   });
   return new RegExp(
-    `\\b(?:${alternatives.join("|")})\\s*:?\\s*(?:[\\w.-]+\\/[\\w.-]+)?#\\d+\\b`,
-    "iu",
+    `\\b(?:${alternatives.join("|")})[ \\t]*:?[ \\t]*(?:[\\w.-]+\\/[\\w.-]+)?#\\d+\\b`,
+    flags,
   );
 }
 
@@ -325,12 +324,14 @@ export function validateBody(body, policy) {
   return findings;
 }
 
+export function compareFindings(left, right) {
+  return [left.field, left.rule, left.message]
+    .join("\0")
+    .localeCompare([right.field, right.rule, right.message].join("\0"));
+}
+
 export function validatePullRequest({ title, body }, policy) {
-  return [...validateTitle(title, policy), ...validateBody(body, policy)].sort((left, right) =>
-    [left.field, left.rule, left.message]
-      .join("\0")
-      .localeCompare([right.field, right.rule, right.message].join("\0")),
-  );
+  return [...validateTitle(title, policy), ...validateBody(body, policy)].sort(compareFindings);
 }
 
 export function parseArguments(argv) {

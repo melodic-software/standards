@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+
 import { readFileAt } from "../../max-file-lines/git-changes.mjs";
 
 const CONFIG_PATH = "automation.json";
@@ -23,6 +25,10 @@ function readCommittedChecks() {
   } catch {
     return null;
   }
+}
+
+export function hasSettings() {
+  return existsSync(CONFIG_PATH) || readFileAt(".", "HEAD", CONFIG_PATH) !== null;
 }
 
 export function readChecks() {

@@ -5,6 +5,7 @@ import {
   checkLockstep,
   extractPublisherAllowlist,
   LockstepError,
+  readReusable,
   requireContract,
 } from "./automerge-lockstep.mjs";
 
@@ -156,4 +157,35 @@ test("a path@SHA key no longer counts as the reusable's contract", () => {
     approvedReusableWorkflowContracts: { [`${CONTRACT_KEY}@${"a".repeat(40)}`]: {} },
   };
   assertThrowsLockstep(() => requireContract(runnerPolicy), /found none/u);
+});
+
+test("a refused read of the reusable is sent once and names its fix", async () => {
+  for (const status of [401, 403]) {
+    const requests = [];
+    const transport = {
+      fetchImpl: async (url) => {
+        requests.push(url);
+        return new Response("", { status });
+      },
+      wait: async () => {},
+    };
+    await assert.rejects(readReusable(transport), new RegExp(`HTTP ${status}.*Fix: `, "u"));
+    assert.deepEqual(requests, [
+      "https://api.github.com/repos/melodic-software/ci-workflows/contents/.github/workflows/pr-automerge-dependabot.yml?ref=main",
+    ]);
+  }
+});
+
+test("a rate limit on the reusable is waited out for as long as Retry-After asks", async () => {
+  const responses = [
+    new Response("", { status: 429, headers: { "retry-after": "7" } }),
+    new Response("content"),
+  ];
+  const waits = [];
+  const transport = {
+    fetchImpl: async () => responses.shift(),
+    wait: async (ms) => waits.push(ms),
+  };
+  assert.equal(await readReusable(transport), "content");
+  assert.deepEqual(waits, [7000]);
 });

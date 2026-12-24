@@ -1,19 +1,37 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
-  rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { createRequire, findPackageJSON } from "node:module";
-import os from "node:os";
 import path from "node:path";
-import test, { after } from "node:test";
+import test from "node:test";
+
+import {
+  CI_WORKFLOWS_FILES,
+  ciWorkflows,
+  findCheckout,
+  makeCiWorkflowsWithoutRemote,
+  makeCloneOnOldBranch,
+  makeFolderInAnotherClone,
+  makeFolderWithoutRemote,
+  POLICY_FILES,
+  runWithStandards,
+  SHARED_FILES,
+  STARTED_TOOLS,
+  STUBS_BESIDE_NODE,
+  scratch,
+  writeCiWorkflowsFiles,
+  writePolicyManifests,
+} from "../ecosystem-test-helpers/checkouts.mjs";
 
 const ROOT = path.dirname(findPackageJSON(import.meta.url));
 const require = createRequire(path.join(ROOT, "distribution/package.json"));
@@ -21,7 +39,7 @@ const Ajv2020 = require("ajv/dist/2020").default;
 const { isMap, parseDocument } = require("yaml");
 
 const RECORDS = "docs/conventions/ecosystems";
-const CONTRACT = "docs/contracts/ecosystem-commands";
+const CONTRACT = "schemas/ecosystem-commands";
 const SUBSET_READER = "plugins/code-metrics/scripts/yaml_subset.py";
 const GATE_CHECK = "plugins/toolchain/scripts/check-record-gates.mjs";
 const ORG_SUFFIX = ".org.yaml";
@@ -29,7 +47,9 @@ const PERSONAL_SUFFIX = ".local.yaml";
 const RECORD_NAME = /^(?<ecosystem>[a-z\d-]+)(?<org>\.org)?\.yaml$/u;
 const OTHER_FILES = new Set(["README.md", path.basename(import.meta.filename)]);
 const SHELL_WORDS = new Set(
-  "[ bash dirname done echo fi for git mktemp printf rm sed set sh sort test".split(" "),
+  "[ bash cd cp dirname done echo fi for git mkdir mktemp printf pwd rm sed set sh sort tar test".split(
+    " ",
+  ),
 );
 
 const CHECKOUT = /\$\{(?:STANDARDS|CI_WORKFLOWS)_DIR:-\$\([^)]*\)\/github\.com\/[\w/-]+\}/gu;
@@ -49,35 +69,13 @@ const readRoot = (file) => readFileSync(path.join(ROOT, file), "utf8");
 const holdsWord = (text, word) =>
   new RegExp(`(?<![\\w-])${RegExp.escape(word)}(?![\\w-])`, "u").test(text);
 
-function findCheckout(repository, variable, needed) {
-  const configured = process.env[variable];
-  const ghqRoot = () => {
-    try {
-      return execFileSync("git", ["config", "--path", "--get", "ghq.root"], {
-        encoding: "utf8",
-      }).trim();
-    } catch {
-      return path.join(os.homedir(), "ghq");
-    }
-  };
-  const folder = configured || path.join(ghqRoot(), "github.com/melodic-software", repository);
-  assert.ok(
-    existsSync(path.join(folder, needed)),
-    `${folder} has no ${needed}, so the records cannot be compared with their owners. Fix: update that checkout to main, or set ${variable} to a checkout of melodic-software/${repository} at main. Not a fix: skipping this test.`,
-  );
-  return folder;
-}
-
 const roots = {
   standards: ROOT,
-  "ci-workflows": findCheckout("ci-workflows", "CI_WORKFLOWS_DIR", ".github/actions/ruff"),
+  "ci-workflows": ciWorkflows,
 };
 const plugins = findCheckout("claude-code-plugins", "CLAUDE_CODE_PLUGINS_DIR", GATE_CHECK);
 
 const subsetReader = path.join(plugins, SUBSET_READER);
-const scratch = mkdtempSync(path.join(os.tmpdir(), "ecosystem-commands-"));
-after(() => rmSync(scratch, { recursive: true, force: true }));
-
 const ajv = new Ajv2020({ allErrors: true, strictTypes: false });
 const readSchema = (name) =>
   JSON.parse(readFileSync(path.join(plugins, CONTRACT, `${name}.schema.json`), "utf8"));
@@ -141,7 +139,11 @@ const REPOSITORY_OF = { std: "standards", ciw: "ci-workflows" };
 const normalizeCheckouts = (text) =>
   text
     .replace(/\$\{(std|ciw)\}/gu, "$$$1")
-    .replace(/\bgit --git-dir="\$std\/\.git"/gu, "git")
+    .replace(
+      /\bgit --git-dir="\$ciw\/\.git" (?<read>cat-file [\w-]+) "refs\/remotes\/origin\/HEAD:/gu,
+      "git $<read> $$ciw/",
+    )
+    .replace(/\bgit --git-dir="\$(?:std|clone|ciw|ci_clone)\/\.git"/gu, "git")
     .replace(/\\?"(?=\/)/gu, "");
 
 const findRepositoryPaths = (text) =>
@@ -287,6 +289,32 @@ const findEnabledProblems = (text) =>
         `does not hold "enabled: true", so "enabled: false" in a user-global file would turn the language off for that user. Fix: add the line "enabled: true". Not a fix: the key in <ecosystem>.yaml, which only one repository reads.`,
       ];
 
+const SHARED_START = `rc=0; clone="\${STANDARDS_DIR:-$(git config --path --get ghq.root || printf '%s' "$HOME/ghq")/github.com/melodic-software/standards}"; std="$clone"; merged="$(mktemp -d)"; if git --git-dir="$clone/.git" rev-parse -q --verify "refs/remotes/origin/HEAD^{commit}" >/dev/null 2>&1; then git --git-dir="$clone/.git" archive --output="$merged/standards.tar" refs/remotes/origin/HEAD && tar -xf "$merged/standards.tar" -C "$merged" && std="$(cd "$merged" && pwd -P)" || rc=1; fi; `;
+const OWN_START = 'rc=0; merged="$(mktemp -d)"; ';
+const SHARED_END = ' rm -rf -- "$merged"; test "$rc" -eq 0';
+
+const CI_WORKFLOWS_START = `ci_clone="\${CI_WORKFLOWS_DIR:-$(git config --path --get ghq.root || printf '%s' "$HOME/ghq")/github.com/melodic-software/ci-workflows}"; ciw="$ci_clone"; if git --git-dir="$ci_clone/.git" rev-parse -q --verify "refs/remotes/origin/HEAD^{commit}" >/dev/null 2>&1; then mkdir "$merged/ci-workflows" && git --git-dir="$ci_clone/.git" archive --output="$merged/ci-workflows.tar" refs/remotes/origin/HEAD && tar -xf "$merged/ci-workflows.tar" -C "$merged/ci-workflows" && ciw="$(cd "$merged/ci-workflows" && pwd -P)" || rc=1; fi; `;
+
+const PACKAGES_IN_CLONE = '"$clone/components/$policy/node_modules"';
+const CLONE = /\$\{?(?:clone|ci_clone|STANDARDS_DIR|CI_WORKFLOWS_DIR)\b/u;
+
+function readsOnlyMergedFiles(command, start) {
+  if (!command.startsWith(start) || !command.endsWith(SHARED_END)) return false;
+  const body = command.slice(start.length, -SHARED_END.length);
+  const ownBody = body.startsWith(CI_WORKFLOWS_START)
+    ? body.slice(CI_WORKFLOWS_START.length)
+    : body;
+  return !CLONE.test(ownBody.replaceAll(PACKAGES_IN_CLONE, ""));
+}
+
+const findUnsharedReads = (record, start = SHARED_START) =>
+  COMMAND_KEYS.filter((key) => /STANDARDS_DIR|CI_WORKFLOWS_DIR/u.test(record[key] ?? ""))
+    .filter((key) => !readsOnlyMergedFiles(record[key], start))
+    .map(
+      (key) =>
+        `${key} reads a clone in its own way, so it can use the files of an old branch. Fix: start and end it as ${start === OWN_START ? "OWN_START" : "SHARED_START"} and SHARED_END in ${path.basename(import.meta.filename)} say, with CI_WORKFLOWS_START second if it reads ci-workflows, and read each file from "$std/<path>" or "$ciw/<path>", never from "$clone" or "$ci_clone". Not a fix: changing those texts for one record.`,
+    );
+
 const locate = (file, problems) => problems.map((problem) => `${file}: ${problem}`);
 
 function findOrgProblems(file, text) {
@@ -299,6 +327,7 @@ function findOrgProblems(file, text) {
     ...findEnabledProblems(text),
     ...findDeadPaths(findRepositoryPaths(text)),
     ...findUnreadPaths(text),
+    ...findUnsharedReads(record),
     ...findExclusionProblems(text),
     ...findMissingCheck(record),
     ...findDroppedTools(record),
@@ -323,6 +352,7 @@ function findTeamProblems(file, text) {
     ...findSubsetProblems(text),
     ...findDeadPaths([...findTeamPaths(text), ...findConfigFiles(text)]),
     ...findUnreadPaths(text),
+    ...findUnsharedReads(record, OWN_START),
     ...findOwnerProblems({ ...shared.record, ...record }, findTeamPaths),
     ...findVersionProblems(record, text),
   ]);
@@ -462,6 +492,24 @@ const FAULTS = [
     record: "markdown",
     change: ["HEAD:.markdownlint-cli2.jsonc", "HEAD:.markdownlint.jsonc"],
     problem: /melodic-software\/standards has no \.markdownlint\.jsonc/u,
+  },
+  {
+    name: "a command that reads the checked-out files",
+    record: "python",
+    change: [' && std="$(cd "$merged" && pwd -P)"', ""],
+    problem: /fix-cmd reads a clone in its own way.*Fix: /u,
+  },
+  {
+    name: "a command that reads one file from the clone",
+    record: "cross-cutting",
+    change: ['typos --config "$std/', 'typos --config "$clone/'],
+    problem: /check-cmd reads a clone in its own way.*never from "\$clone"/u,
+  },
+  {
+    name: "a command that reads the checked-out files of ci-workflows",
+    record: "powershell",
+    change: [' && ciw="$(cd "$merged/ci-workflows" && pwd -P)"', ""],
+    problem: /check-cmd reads a clone in its own way.*Fix: /u,
   },
   {
     name: "a dead owner",
@@ -649,6 +697,12 @@ const OWN_FAULTS = [
     change: ["typos --config", "tyypos --config"],
     problem: /a command runs tyypos, but no install-hint line starts with "tyypos:"/u,
   },
+  {
+    name: "a script of whatever ci-workflows has checked out",
+    record: "yaml",
+    change: ['node "$ciw/', 'node "$ci_clone/'],
+    problem: /check-cmd reads a clone in its own way.* Fix: start and end it as OWN_START /u,
+  },
 ];
 
 for (const { name, record, change, problem } of OWN_FAULTS) {
@@ -659,23 +713,14 @@ for (const { name, record, change, problem } of OWN_FAULTS) {
   });
 }
 
-const STARTED_TOOLS = ["actionlint", "check-jsonschema", "node", "yamllint", "zizmor"];
 const PRINT_COMMAND = '#!/bin/sh\necho "$(basename "$0") $*"\n';
 
 function listStartedCommands(ecosystem, workflow = "") {
-  const repository = mkdtempSync(path.join(scratch, "repository-"));
-  const tools = mkdtempSync(path.join(scratch, "tools-"));
-  mkdirSync(path.join(repository, ".github/workflows"), { recursive: true });
-  writeFileSync(path.join(repository, ".github/workflows/checks.yml"), workflow);
-  for (const tool of STARTED_TOOLS) {
-    writeFileSync(path.join(tools, tool), PRINT_COMMAND, { mode: 0o755 });
-  }
-  const { record } = readRecord(readRoot(`${RECORDS}/${ecosystem}${ORG_SUFFIX}`), ORG_SCHEMA);
-  return execFileSync("sh", ["-c", record["check-cmd"].replace("<files>", "checks.yml")], {
-    cwd: repository,
-    encoding: "utf8",
-    env: { ...process.env, PATH: `${tools}${path.delimiter}${process.env.PATH}` },
-  });
+  const command = readOrgRecord(ecosystem)["check-cmd"];
+  const stubbing = { stubs: STARTED_TOOLS, stub: PRINT_COMMAND, workflow };
+  const { status, read, stderr } = runWithStandards(command, makeFolderWithoutRemote(), stubbing);
+  assert.equal(status, 0, stderr);
+  return read;
 }
 
 const ZIZMOR_PATHS = `options-json: '{"zizmor-paths":".github src"}'`;
@@ -694,129 +739,95 @@ for (const { name, workflow, paths } of [
   { name: "the repository if no workflow sets paths", workflow: "", paths: "." },
 ]) {
   test(`the yaml record audits ${name}`, () => {
-    const [audit] = listStartedCommands("yaml", workflow).match(/^zizmor .*$/mu);
+    const audit = listStartedCommands("yaml", workflow).find((line) => line.startsWith("zizmor "));
     assert.equal(audit.split(" -- ")[1], paths);
   });
 }
 
 test("the workflow-policies record blocks on a naming finding, as shared CI does", () => {
-  assert.match(
-    listStartedCommands("workflow-policies"),
-    /^node \S+\/naming-lint\.mjs .*--mode enforcing$/mu,
-  );
+  const isEnforcing = (line) => /^node \S+\/naming-lint\.mjs .*--mode enforcing$/u.test(line);
+  assert.ok(listStartedCommands("workflow-policies").some(isEnforcing));
 });
 
-const CONFIGS = {
-  bash: [".shellcheckrc"],
-  markdown: [".markdownlint-cli2.jsonc"],
-  "cross-cutting": ["_typos.toml", ".gitleaks.toml", ".editorconfig-checker.json", "lychee.toml"],
-};
-const PRINT_CONFIGS = `#!/bin/sh
-for argument; do
-  file="\${argument#--rcfile=}"
-  [ ! -f "$file" ] || echo "$(basename "$file") $(cat "$file")"
-done
-`;
+const readOrgRecord = (ecosystem) =>
+  readRecord(readRoot(`${RECORDS}/${ecosystem}${ORG_SUFFIX}`), ORG_SCHEMA).record;
 
-function git(folder, ...args) {
-  const identity = ["-c", "user.name=fixture", "-c", "user.email=fixture@example.com"];
-  const settings = [...identity, "-c", "commit.gpgsign=false", "-c", "core.hooksPath="];
-  execFileSync("git", ["-C", folder, ...settings, ...args], { stdio: "pipe" });
-}
+for (const [ecosystem, names] of Object.entries(SHARED_FILES)) {
+  const record = readOrgRecord(ecosystem);
+  const commands = COMMAND_KEYS.filter((key) => record[key]?.includes("STANDARDS_DIR"));
+  const probes = Object.values(record.requires)
+    .flatMap((needs) => needs.map(({ probe }) => probe))
+    .filter((probe) => probe.includes("refs/remotes/origin/HEAD:"));
 
-function writeConfigs(folder, text) {
-  for (const name of Object.values(CONFIGS).flat()) {
-    writeFileSync(path.join(folder, name), text);
-  }
-}
-
-function makeFolderWithoutRemote() {
-  const folder = mkdtempSync(path.join(scratch, "standards-"));
-  writeConfigs(folder, "checked out");
-  return folder;
-}
-
-function makeFolderInAnotherClone() {
-  const folder = path.join(makeCloneOnOldBranch(), "standards");
-  mkdirSync(folder);
-  writeConfigs(folder, "checked out");
-  return folder;
-}
-
-function makeCloneOnOldBranch() {
-  const origin = mkdtempSync(path.join(scratch, "origin-"));
-  const clone = path.join(mkdtempSync(path.join(scratch, "clone-")), "standards");
-  git(origin, "init", "--quiet", "--initial-branch=main");
-  git(origin, "commit", "--quiet", "--allow-empty", "--message=old");
-  git(origin, "branch", "old");
-  writeConfigs(origin, "merged");
-  git(origin, "add", "--all");
-  git(origin, "commit", "--quiet", "--message=merged");
-  git(origin, "clone", "--quiet", ".", clone);
-  git(clone, "checkout", "--quiet", "old");
-  return clone;
-}
-
-function runWithStandards(command, standardsDir) {
-  const tools = mkdtempSync(path.join(scratch, "tools-"));
-  const temporary = mkdtempSync(path.join(scratch, "temporary-"));
-  for (const tool of [
-    "editorconfig-checker",
-    "gitleaks",
-    "lychee",
-    "markdownlint-cli2",
-    "shellcheck",
-    "shfmt",
-    "typos",
-  ]) {
-    writeFileSync(path.join(tools, tool), PRINT_CONFIGS, { mode: 0o755 });
-  }
-  const { status, stdout, stderr } = spawnSync(
-    "sh",
-    ["-c", command.replaceAll("<files>", "file")],
-    {
-      cwd: mkdtempSync(path.join(scratch, "repository-")),
-      encoding: "utf8",
-      env: {
-        ...process.env,
-        EC_BIN: "",
-        PATH: `${tools}${path.delimiter}${process.env.PATH}`,
-        STANDARDS_DIR: standardsDir,
-        TMPDIR: temporary,
-      },
-    },
-  );
-  return { status, read: stdout.trim().split("\n"), stderr, left: readdirSync(temporary) };
-}
-
-for (const [ecosystem, names] of Object.entries(CONFIGS)) {
-  const { record } = readRecord(readRoot(`${RECORDS}/${ecosystem}${ORG_SUFFIX}`), ORG_SCHEMA);
-  const commands = ["check-cmd", "fix-cmd"]
-    .map((key) => record[key])
-    .filter((command) => command?.includes("STANDARDS_DIR"));
-  const probes = Object.values(record.requires).flatMap((needs) => needs.map(({ probe }) => probe));
-
-  test(`the ${ecosystem} record reads the merged configuration, else the files of a folder without a remote`, () => {
-    for (const [standardsDir, text] of [
-      [makeCloneOnOldBranch(), "merged"],
-      [makeFolderWithoutRemote(), "checked out"],
-      [makeFolderInAnotherClone(), "checked out"],
+  test(`the ${ecosystem} record reads the merged files, else those of a folder without a remote`, () => {
+    for (const [standardsDir, ciWorkflowsDir, text] of [
+      [makeCloneOnOldBranch(), makeCloneOnOldBranch(writeCiWorkflowsFiles), "merged"],
+      [makeFolderWithoutRemote(), makeCiWorkflowsWithoutRemote(), "checked out"],
+      [makeFolderInAnotherClone(), makeCiWorkflowsWithoutRemote(), "checked out"],
     ]) {
-      const read = names.map((name) => `${name} ${text}`);
-      for (const command of commands) {
-        const { stderr, ...result } = runWithStandards(command, standardsDir);
-        assert.deepEqual(result, { status: 0, read, left: [] }, stderr);
+      for (const key of commands) {
+        const files = [
+          ...(key === "check-cmd" ? names : names.slice(0, 1)),
+          ...(CI_WORKFLOWS_FILES[ecosystem] ?? []),
+        ];
+        const { stderr, read, ...result } = runWithStandards(record[key], standardsDir, {
+          ciWorkflowsDir,
+        });
+        assert.deepEqual(result, { status: 0, left: [] }, stderr);
+        assert.deepEqual(new Set(read), new Set(files.map((name) => `${name} ${text}`)));
       }
       for (const probe of probes) {
-        assert.equal(runWithStandards(probe, standardsDir).status, 0, probe);
+        const probing = { ciWorkflowsDir, stubs: STUBS_BESIDE_NODE };
+        const { status, left } = runWithStandards(probe, standardsDir, probing);
+        assert.deepEqual({ status, left }, { status: 0, left: [] }, probe);
       }
     }
   });
 
-  test(`the ${ecosystem} record asks for the standards checkout when it holds no configuration`, () => {
+  test(`the ${ecosystem} record asks for a checkout that holds none of its files`, () => {
     const empty = mkdtempSync(path.join(scratch, "empty-"));
     for (const probe of probes) {
-      assert.notEqual(runWithStandards(probe, empty).status, 0, probe);
+      const { status } = runWithStandards(probe, empty, { ciWorkflowsDir: empty });
+      assert.notEqual(status, 0, probe);
     }
   });
 }
+
+test("the workflow-policies record asks for a package that only the merged package.json names", () => {
+  const clone = makeCloneOnOldBranch((folder) => writePolicyManifests(folder, "added"));
+  const [{ probe }] = readOrgRecord("workflow-policies").requires["check-cmd"];
+  assert.notEqual(runWithStandards(probe, clone, { stubs: STUBS_BESIDE_NODE }).status, 0);
+});
+
+test("the yaml record merges the zizmor rules in a temporary folder behind a link", () => {
+  const useMerged = (root, file) =>
+    makeCloneOnOldBranch((folder) => cpSync(path.join(root, file), path.join(folder, file)));
+  const temporary = path.join(scratch, "linked");
+  symlinkSync(mkdtempSync(path.join(scratch, "temporary-")), temporary);
+  const standardsDir = useMerged(ROOT, ".github/zizmor.yaml");
+  const { read } = runWithStandards(readOrgRecord("yaml")["check-cmd"], standardsDir, {
+    ciWorkflowsDir: useMerged(ciWorkflows, ...CI_WORKFLOWS_FILES.yaml),
+    stubs: STUBS_BESIDE_NODE,
+    temporary,
+  });
+  assert.ok(read.includes("rules:"));
+});
+
+test("the merged workflow policies find the npm packages that the clone has installed", () => {
+  const clone = makeCloneOnOldBranch((folder) => {
+    for (const file of POLICY_FILES) {
+      mkdirSync(path.join(folder, path.dirname(file)), { recursive: true });
+      writeFileSync(
+        path.join(folder, file),
+        `import text from "fixture";\nconsole.log("${file}", text);\n`,
+      );
+    }
+  });
+  const command = readOrgRecord("workflow-policies")["check-cmd"];
+  const { status, read, stderr } = runWithStandards(command, clone, { stubs: [] });
+  assert.equal(status, 0, stderr);
+  assert.deepEqual(
+    read,
+    POLICY_FILES.map((file) => `${file} installed`),
+  );
+});

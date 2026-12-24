@@ -57,4 +57,4 @@ deployed environment, inspect the live runtime state directly.
 - `melodic-software/standards` `components/literal-ban-policy/policy.json`: cites this file as the source standard for the `raw-git-push-force` rule.
 - `melodic-software/standards` [`standards/README.md`](https://github.com/melodic-software/standards/blob/main/standards/README.md#standards-index), `standards/process/agent-prompt-overrides.md`, `standards/process/autonomy-boundaries.md`, `components/factory-handoff-contract/README.md`, and `guidance/ai/model-security.md`: route agent sessions and reviewers to these rules.
 - `melodic-software/control-hub` `AGENTS.md`: cross-repository session safety rules.
-- `melodic-software/claude-code-plugins` `docs/conventions/pr-pipeline/README.md`: safety rules for unattended automation lanes.
+- `melodic-software/claude-code-plugins` `lib/references/pr-pipeline.md`: safety rules for unattended automation lanes.

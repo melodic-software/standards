@@ -32,13 +32,9 @@ components:
   go-analysis:
     files:
       .golangci.yml: .golangci.yml
-    previous-destinations:
-      - .github/standards/go-analysis/golangci-complexity.yml
   issue-body-contract-bugs:
     files:
       components/issue-body-contract/contract.json: plugins/bugs/reference/issue-body-contract.json
-    previous-destinations:
-      - docs/contracts/issue-body/contract.json
   issue-body-contract-work-items:
     files:
       components/issue-body-contract/contract.json: plugins/work-items/reference/issue-body-contract.json
@@ -72,8 +68,6 @@ components:
   policy-ratchets-schema:
     files:
       components/policy-ratchets/ratchet-overrides.schema.json: schemas/v1/ratchet-overrides.schema.json
-    previous-destinations:
-      - packages/automation-core/src/capabilities/repository-checks/standards/components/policy-ratchets/policy.json
   pr-check-contract-caller:
     files:
       components/pr-check-contract/pr-check-contract.yml: .github/workflows/pr-check-contract.yml
@@ -103,8 +97,6 @@ components:
   ruff:
     files:
       ruff.toml: ruff.toml
-    previous-destinations:
-      - .github/standards/ruff/ruff-complexity.toml
   security-scan-caller:
     files:
       components/security-scan/maintenance-scan-secrets-and-code.yml: .github/workflows/maintenance-scan-secrets-and-code.yml
@@ -318,9 +310,17 @@ targets:
     locally-owned:
       pr-review-version-bump-caller:
         reason: >-
-          Its on-pull-request-review.yml has a resolve-dispatch job, `cache-mode: none` and
-          broker-free options-json, which tests/test_ci_workflow.py pins. Ends when those tests
-          accept the shared caller.
+          Its on-pull-request-review.yml has `cache-mode: none` and broker-free options-json, which
+          tests/test_ci_workflow.py pins. Ends when those tests accept the shared caller.
+  melodic-software/game-studio:
+    managed:
+      - editorconfig
+      - pr-check-contract-caller
+      - pr-review-caller
+      - red-main-recovery-caller
+      - repository-text
+      - security-scan-caller
+      - telemetry-schedule-caller
   melodic-software/games:
     managed:
       - biome

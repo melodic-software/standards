@@ -33,11 +33,13 @@ Lints keep selene's defaults, with one exception:
 `undefined_variable`, so a misspelling passes. Declare the global and read it as
 `Name`, in the shape shown [below](#defaults-extensions-and-overrides). Where the
 name is only known at run time, keep one accessor and put the category and reason
-on the directive's line:
+in the line above the directive, where the
+[policy ratchets](../policy-ratchets/README.md#rules) read them:
 
 ```lua
 local function host_global(name)
-  -- selene: allow(global_usage) outside-limit: the host names these frames at run time
+  -- outside-limit: the host names these frames at run time
+  -- selene: allow(global_usage)
   return _G[name]
 end
 ```
@@ -73,8 +75,9 @@ globals:
 
 selene then accepts `HostFrame.Show()` and still reports a wrong argument count
 or an unknown field. Use `property: full-write` only for a global that Lua code
-assigns: `args` makes the assignment an error, and `full-write` leaves calls
-unchecked. The
+assigns: `args` makes the assignment an error. With `full-write`, selene does not
+check the fields of a table, and it reports a call of the global itself in a file
+that does not assign it. The
 [standard library format](https://kampfkarren.github.io/selene/usage/std.html)
 lists the other shapes. Keep the `base` line: a file without it drops the Lua
 5.1 library and every later shared addition.

@@ -1,3 +1,9 @@
+import {
+  ALLOW_MARKER_RE,
+  canMarkerAllow,
+  hasCategoryAndReason,
+} from "../../literal-ban-policy/lib/exceptions.mjs";
+import { isWorkflowOrAction } from "../../literal-ban-policy/lib/repository-paths.mjs";
 import { EXEMPTION_RE, isExemptible } from "./cant-fail-configs.mjs";
 import { DIRECTIVES, isSwitchedOff, nameOneRule, WHOLE_FILE } from "./suppression-directives.mjs";
 import { commentRunAbove, lexLines } from "./suppression-lexer.mjs";
@@ -35,10 +41,25 @@ const KIND_BY_SHEBANG = [
   [/\bnode\b/u, "js"],
 ];
 
+export const LITERAL_BAN_MARKER = "literal-ban";
 const RAW_MARKERS = [
-  { tool: "gitleaks", pattern: /gitleaks[:]allow/u, needsLink: false, isRead: () => true },
+  {
+    tool: "gitleaks",
+    pattern: /gitleaks[:]allow/u,
+    needsLink: false,
+    isRead: () => true,
+    isOwnTarget: true,
+  },
   { tool: "cant-fail-ok", pattern: EXEMPTION_RE, needsLink: true, isRead: isExemptible },
+  {
+    tool: LITERAL_BAN_MARKER,
+    pattern: ALLOW_MARKER_RE,
+    namesRule: canMarkerAllow,
+    needsLink: false,
+    isRead: (filePath) => !isWorkflowOrAction(filePath),
+  },
 ];
+const MARKUP_COMMENT_BRACES_RE = /^\{\s*\}$/u;
 const PLAIN_COMMENT_RE = /^\s*(?:#|\/\/|<!--|;|--)/u;
 const COMMENT_LEAD_RE = /^\/?[\s*#]*/u;
 const CSHARP_PRAGMA_RE = /^\s*#\s*pragma\s+warning\s+disable\b(?<rules>.*)$/u;
@@ -48,50 +69,30 @@ const MARKDOWNLINT_CONFIG_RE = /^\s*markdownlint-configure-file\b/iu;
 const STRING_RE = /"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'/gu;
 const JUSTIFICATION_RE = /\bJustification\s*=\s*(?:"((?:[^"\\]|\\.)*)"|'([^']*)')/iu;
 const MAX_ATTRIBUTE_LINES = 10;
+const ANNOTATION_NAME_RE = /@\s*\w+(?:\s*\.\s*\w+)*/gu;
 const ruleIdOf = (text = "") => text.split(":", 1)[0].trim();
 const ATTRIBUTES = {
   csharp: {
     tool: "SuppressMessage",
-    pattern: /\b(?:Unconditional)?SuppressMessage(?:Attribute)?\s*\(/u,
+    pattern: /\b(?:Unconditional)?SuppressMessage(?:Attribute)?\s*\(/gu,
+    isInBrackets: true,
     readRules: (strings) => [ruleIdOf(strings[1])],
   },
   powershell: {
     tool: "PSScriptAnalyzer",
-    pattern: /\bSuppressMessage(?:Attribute)?\s*\(/iu,
+    pattern: /\bSuppressMessage(?:Attribute)?\s*\(/giu,
+    isInBrackets: true,
     readRules: (strings) => [ruleIdOf(strings[0])],
   },
   java: {
     tool: "SuppressWarnings",
-    pattern: /@(?:java\.lang\.)?SuppressWarnings\s*\(/u,
+    pattern: /@\s*(?:java\s*\.\s*lang\s*\.\s*)?SuppressWarnings\s*\(/gu,
+    isInBrackets: false,
     readRules: (strings) => strings,
   },
 };
 const ANY_SUPPRESSION_RE =
-  /disable|ignore|code generated|cant-fail-ok|pyright|@ts-|noqa|pragma|nosec|nosemgrep|nolint|suppress|selene|skip|gitleaks|spellchecker:off|rubocop|configure-file/iu;
-
-export const SUPPRESSION_CATEGORIES = Object.freeze({
-  "outside-limit": "a tool or owner outside this file forces it",
-  "false-positive": "the rule matches text that is not its target",
-  "owner-keep": "an owner decision keeps it, with its link in the reason",
-});
-const REASON_RE = new RegExp(
-  String.raw`(?<![\w-])(${Object.keys(SUPPRESSION_CATEGORIES).join("|")}):([^\n]*)`,
-  "gu",
-);
-const PLACEHOLDER_RE = /<(?![ \t]*https?:)[ \t\d_*.)]*\p{L}(?:[^<>\n]|<[^<>\n]*>)*>/gu;
-
-function holdsWord(reason) {
-  const written = reason.replace(PLACEHOLDER_RE, " ");
-  const words = written === reason ? reason : written.replace(/https?:\/\/\S+/gu, " ");
-  return /\p{L}{2}/u.test(words);
-}
-
-export function hasCategoryAndReason(text, { needsLink = false } = {}) {
-  const [, category] =
-    [...text.matchAll(REASON_RE)].find(([, , reason]) => holdsWord(reason)) ?? [];
-  if (!category) return false;
-  return /https?:\/\/\S/u.test(text) || !(needsLink || category === "owner-keep");
-}
+  /disable|ignore|code generated|cant-fail-ok|pyright|@ts-|noqa|pragma|nosec|nosemgrep|nolint|suppress|selene|skip|gitleaks|literal-ban|spellchecker:off|rubocop|configure-file/iu;
 
 export function kindOf(filePath, content) {
   const name = filePath.slice(filePath.lastIndexOf("/") + 1);
@@ -117,6 +118,7 @@ function suppressionsIn({ rules, explanation, ...reading }) {
     tool: reading.tool,
     rule,
     scope: reading.scope ?? "",
+    guardedLine: reading.guardedLine,
     reasonHome: reading.reasonHome,
     needsLink: reading.needsLink,
     isExplained: !mustNameOne(rule) && hasCategoryAndReason(explanation, reading),
@@ -131,7 +133,17 @@ function explainInComments({ reasonHome }, ownRest, otherComments) {
   return reasonHome === "nextComment" ? others : "";
 }
 
-function readDirectives({ line, isTop }, directives) {
+function holdsOnlyComments({ comments, uncommented }) {
+  const rest = uncommented.trim();
+  return comments.length > 0 && (rest === "" || MARKUP_COMMENT_BRACES_RE.test(rest));
+}
+
+function lastLineAboveTarget({ line, index }) {
+  return holdsOnlyComments(line) ? index : undefined;
+}
+
+function readDirectives(place, directives) {
+  const { line, isTop } = place;
   return line.comments.flatMap((comment, index) => {
     const textOf = ({ allowsLead }) =>
       allowsLead ? comment.replace(COMMENT_LEAD_RE, "") : comment;
@@ -149,6 +161,7 @@ function readDirectives({ line, isTop }, directives) {
         tool: found.tool,
         canNameRule: found.canNameRule,
         scope: isWholeFile ? WHOLE_FILE : "",
+        lastLine: lastLineAboveTarget(place),
         rules: found.readRules(match.groups?.rules),
         reasonHome: found.reasonHome,
         needsLink: found.needsLink,
@@ -159,34 +172,85 @@ function readDirectives({ line, isTop }, directives) {
   });
 }
 
-function readAttributeText(rawLines, index, from) {
-  let text = rawLines[index].slice(from);
-  for (const next of rawLines.slice(index + 1, index + MAX_ATTRIBUTE_LINES)) {
-    if (text.split("(").length <= text.split(")").length) break;
-    text += ` ${next.trim()}`;
+function followBrackets(code, offset, { parentheses, unclosed, depth }) {
+  const lastCodeAt = new Map();
+  const names = code.replace(ANNOTATION_NAME_RE, (name) => " ".repeat(name.length));
+  let depthNow = depth;
+  for (let at = 0; at < names.length; at += 1) {
+    const character = names[at];
+    if (character === "(") {
+      const parenthesis = { depth: depthNow };
+      parentheses.set(offset + at, parenthesis);
+      unclosed.push(parenthesis);
+    } else if (character === ")" && unclosed.length > 0) {
+      unclosed.pop().closedAt = offset + at;
+    }
+    if ("([".includes(character)) depthNow += 1;
+    else if (")]".includes(character)) depthNow -= 1;
+    else if (character.trim() !== "") lastCodeAt.set(depthNow, offset + at);
   }
-  return text;
+  return { lastCodeAt, depth: depthNow };
 }
 
-function readAttributes({ kind, rawLines, index, line }) {
+function readAttributeWindow({ rawLines, lines, index }) {
+  const rawWindow = rawLines.slice(index, index + MAX_ATTRIBUTE_LINES);
+  const parentheses = new Map();
+  const unclosed = [];
+  const windowLines = [];
+  let offset = 0;
+  let depth = 0;
+  for (const [row, raw] of rawWindow.entries()) {
+    const code = lines[index + row].code.padEnd(raw.length).slice(0, raw.length);
+    const line = followBrackets(code, offset, { parentheses, unclosed, depth });
+    windowLines.push(line);
+    depth = line.depth;
+    offset += raw.length + 1;
+  }
+  return { text: rawWindow.join(" "), parentheses, windowLines };
+}
+
+function findLastLine({ windowLines }, { isInBrackets }, { from, depth }) {
+  const closing = windowLines.findIndex((line) => line.depth <= depth);
+  const last = closing < 0 ? windowLines.length - 1 : closing;
+  const outerDepth = isInBrackets ? depth - 1 : depth;
+  const hasCodeAfter = windowLines
+    .slice(0, last + 1)
+    .some(({ lastCodeAt }) => lastCodeAt.get(outerDepth) > from);
+  return hasCodeAfter ? undefined : last;
+}
+
+function readAttributes({ kind, rawLines, lines, index, line }) {
   const attribute = ATTRIBUTES[kind];
-  const match = attribute?.pattern.exec(line.code);
-  if (!match) return [];
-  const text = readAttributeText(rawLines, index, match.index);
-  const [justification = ""] = JUSTIFICATION_RE.exec(text) ?? [];
-  const strings = [...text.replace(justification, "").matchAll(STRING_RE)].map(
-    ([, double, single]) => double ?? single,
-  );
-  return [
-    {
-      tool: attribute.tool,
-      canNameRule: true,
-      scope: ASSEMBLY_TARGET_RE.test(line.code) ? "the whole assembly" : "",
-      rules: attribute.readRules(strings),
-      reasonHome: "anywhere",
-      explanation: [justification, ...line.comments].join("\n"),
-    },
-  ];
+  const matches = attribute ? [...line.code.matchAll(attribute.pattern)] : [];
+  if (matches.length === 0) return [];
+  const window = readAttributeWindow({ rawLines, lines, index });
+  const scope = ASSEMBLY_TARGET_RE.test(line.code) ? "the whole assembly" : "";
+  const comments = line.comments.join("\n");
+  let readUntil = 0;
+  return matches.flatMap(({ 0: opening, index: from }) => {
+    if (from < readUntil) return [];
+    const { depth, closedAt = window.text.length } = window.parentheses.get(
+      from + opening.length - 1,
+    );
+    readUntil = closedAt;
+    const text = window.text.slice(from, closedAt);
+    const [justification = ""] = JUSTIFICATION_RE.exec(text) ?? [];
+    const strings = [...text.replace(justification, "").matchAll(STRING_RE)].map(
+      ([, double, single]) => double ?? single,
+    );
+    const lastRow = findLastLine(window, attribute, { from, depth });
+    return [
+      {
+        tool: attribute.tool,
+        canNameRule: true,
+        scope,
+        lastLine: lastRow === undefined ? undefined : index + lastRow,
+        rules: attribute.readRules(strings),
+        reasonHome: "anywhere",
+        explanation: `${justification}\n${comments}`,
+      },
+    ];
+  });
 }
 
 function readPragma({ kind, line, index, lastRestore }) {
@@ -197,6 +261,7 @@ function readPragma({ kind, line, index, lastRestore }) {
       tool: "#pragma warning",
       canNameRule: true,
       scope: index > lastRestore ? WHOLE_FILE : "",
+      lastLine: index,
       rules: match.groups.rules.split(/[\s,]+/u).filter(Boolean),
       reasonHome: "anywhere",
       explanation: line.comments.join("\n"),
@@ -234,21 +299,41 @@ function readMarkdownlintConfig({ kind, rawLines, index, line }) {
   ];
 }
 
-function readRawMarkers(rawLine, markers) {
-  return markers
-    .filter(({ pattern }) => pattern.test(rawLine))
-    .map(({ tool, pattern, needsLink }) => ({
-      tool,
-      canNameRule: false,
-      rules: [],
-      reasonHome: "anywhere",
-      needsLink,
-      explanation: rawLine.replace(pattern, "\n"),
-    }));
+function readRawMarkers(place, markers) {
+  const rawLine = place.rawLines[place.index];
+  return markers.flatMap(({ tool, pattern, namesRule, needsLink, isOwnTarget }) => {
+    const match = pattern.exec(rawLine);
+    if (!match) return [];
+    const rule = match.groups?.rules?.toLowerCase();
+    if (rule !== undefined && !namesRule(rule)) return [];
+    return [
+      {
+        tool,
+        lastLine: isOwnTarget ? undefined : lastLineAboveTarget(place),
+        canNameRule: rule !== undefined,
+        rules: rule ? [rule] : [],
+        reasonHome: "anywhere",
+        needsLink,
+        explanation: rawLine.replace(pattern, "\n"),
+      },
+    ];
+  });
 }
 
 const readPlainLine = (text) =>
-  PLAIN_COMMENT_RE.test(text) ? { code: "", comments: [text] } : { code: text, comments: [] };
+  PLAIN_COMMENT_RE.test(text)
+    ? { code: "", comments: [text], uncommented: "" }
+    : { code: text, comments: [], uncommented: text };
+
+function readNextCodeLines(lines, rawLines) {
+  const nextCode = [];
+  let next = "";
+  for (let at = lines.length - 1; at >= 0; at -= 1) {
+    nextCode[at] = next;
+    if (!holdsOnlyComments(lines[at])) next = rawLines[at].trim() || next;
+  }
+  return nextCode;
+}
 
 export function scanInlineSuppressions(filePath, content) {
   if (!ANY_SUPPRESSION_RE.test(content)) return [];
@@ -261,21 +346,23 @@ export function scanInlineSuppressions(filePath, content) {
   const lastRestore = lines.findLastIndex(({ code }) => CSHARP_RESTORE_RE.test(code));
   const readings = lines.map((line, index) => {
     const isTop = firstCode < 0 || index < firstCode;
-    const place = { kind, rawLines, index, line, isTop, lastRestore };
+    const place = { kind, rawLines, lines, index, line, isTop, lastRestore };
     return [
       ...readDirectives(place, directives),
       ...readPragma(place),
       ...readAttributes(place),
       ...readMarkdownlintConfig(place),
-      ...readRawMarkers(rawLines[index], markers),
+      ...readRawMarkers(place, markers),
     ];
   });
+  const nextCode = readNextCodeLines(lines, rawLines);
   return readings.flatMap((found, index) => {
     if (found.length === 0) return [];
     const above = commentRunAbove(lines, index, (at) => readings[at].length > 0);
     return found
-      .map(({ isBroken, explanation, ...reading }) => ({
+      .map(({ isBroken, explanation, lastLine, ...reading }) => ({
         ...reading,
+        guardedLine: nextCode[lastLine] ?? "",
         explanation: isBroken ? "" : `${explanation}\n${above}`,
       }))
       .flatMap(suppressionsIn)

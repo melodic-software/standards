@@ -2,9 +2,9 @@ enabled: true
 globs: ["*.ts", "*.tsx", "*.mts", "*.cts", "*.js", "*.jsx", "*.mjs", "*.cjs"]
 build-cmd: "if [ -f tsconfig.json ]; then node_modules/.bin/tsc --noEmit -p tsconfig.json; else echo 'No tsconfig.json at the repository root, so there are no types to check.'; fi"
 test-cmd: null
-check-cmd: 'sh "${STANDARDS_DIR:-$(git config --path --get ghq.root || printf ''%s'' "$HOME/ghq")/github.com/melodic-software/standards}/components/biome/biome.sh" check --error-on-warnings -- <files>'
-fix-cmd: 'sh "${STANDARDS_DIR:-$(git config --path --get ghq.root || printf ''%s'' "$HOME/ghq")/github.com/melodic-software/standards}/components/biome/biome.sh" format --write -- <files>'
-code-fix-cmd: 'sh "${STANDARDS_DIR:-$(git config --path --get ghq.root || printf ''%s'' "$HOME/ghq")/github.com/melodic-software/standards}/components/biome/biome.sh" check --write -- <files>'
+check-cmd: 'rc=0; clone="${STANDARDS_DIR:-$(git config --path --get ghq.root || printf ''%s'' "$HOME/ghq")/github.com/melodic-software/standards}"; std="$clone"; merged="$(mktemp -d)"; if git --git-dir="$clone/.git" rev-parse -q --verify "refs/remotes/origin/HEAD^{commit}" >/dev/null 2>&1; then git --git-dir="$clone/.git" archive --output="$merged/standards.tar" refs/remotes/origin/HEAD && tar -xf "$merged/standards.tar" -C "$merged" && std="$(cd "$merged" && pwd -P)" || rc=1; fi; sh "$std/components/biome/biome.sh" check --error-on-warnings -- <files> || rc=1; rm -rf -- "$merged"; test "$rc" -eq 0'
+fix-cmd: 'rc=0; clone="${STANDARDS_DIR:-$(git config --path --get ghq.root || printf ''%s'' "$HOME/ghq")/github.com/melodic-software/standards}"; std="$clone"; merged="$(mktemp -d)"; if git --git-dir="$clone/.git" rev-parse -q --verify "refs/remotes/origin/HEAD^{commit}" >/dev/null 2>&1; then git --git-dir="$clone/.git" archive --output="$merged/standards.tar" refs/remotes/origin/HEAD && tar -xf "$merged/standards.tar" -C "$merged" && std="$(cd "$merged" && pwd -P)" || rc=1; fi; sh "$std/components/biome/biome.sh" format --write -- <files> || rc=1; rm -rf -- "$merged"; test "$rc" -eq 0'
+code-fix-cmd: 'rc=0; clone="${STANDARDS_DIR:-$(git config --path --get ghq.root || printf ''%s'' "$HOME/ghq")/github.com/melodic-software/standards}"; std="$clone"; merged="$(mktemp -d)"; if git --git-dir="$clone/.git" rev-parse -q --verify "refs/remotes/origin/HEAD^{commit}" >/dev/null 2>&1; then git --git-dir="$clone/.git" archive --output="$merged/standards.tar" refs/remotes/origin/HEAD && tar -xf "$merged/standards.tar" -C "$merged" && std="$(cd "$merged" && pwd -P)" || rc=1; fi; sh "$std/components/biome/biome.sh" check --write -- <files> || rc=1; rm -rf -- "$merged"; test "$rc" -eq 0'
 requires:
   build-cmd:
     - name: the npm packages of the repository
@@ -12,21 +12,21 @@ requires:
       hint: "npm ci --ignore-scripts at the repository root"
   check-cmd:
     - name: a melodic-software/standards checkout
-      probe: 'test -f "${STANDARDS_DIR:-$(git config --path --get ghq.root || printf ''%s'' "$HOME/ghq")/github.com/melodic-software/standards}/components/biome/biome.sh"'
+      probe: 'std="${STANDARDS_DIR:-$(git config --path --get ghq.root || printf ''%s'' "$HOME/ghq")/github.com/melodic-software/standards}"; if git --git-dir="$std/.git" rev-parse -q --verify "refs/remotes/origin/HEAD^{commit}" >/dev/null 2>&1; then git --git-dir="$std/.git" cat-file -e "refs/remotes/origin/HEAD:components/biome/biome.sh"; else test -f "$std/components/biome/biome.sh"; fi'
       hint: "clone melodic-software/standards under the ghq root (ghq get melodic-software/standards), or set STANDARDS_DIR to a checkout"
     - name: Biome, jq and node
       probe: '{ test -x node_modules/.bin/biome || command -v biome; } && command -v jq && command -v node'
       hint: "install the one that is missing; for Biome, npm ci if package.json lists @biomejs/biome, else as install-hint says"
   fix-cmd:
     - name: a melodic-software/standards checkout
-      probe: 'test -f "${STANDARDS_DIR:-$(git config --path --get ghq.root || printf ''%s'' "$HOME/ghq")/github.com/melodic-software/standards}/components/biome/biome.sh"'
+      probe: 'std="${STANDARDS_DIR:-$(git config --path --get ghq.root || printf ''%s'' "$HOME/ghq")/github.com/melodic-software/standards}"; if git --git-dir="$std/.git" rev-parse -q --verify "refs/remotes/origin/HEAD^{commit}" >/dev/null 2>&1; then git --git-dir="$std/.git" cat-file -e "refs/remotes/origin/HEAD:components/biome/biome.sh"; else test -f "$std/components/biome/biome.sh"; fi'
       hint: "clone melodic-software/standards under the ghq root (ghq get melodic-software/standards), or set STANDARDS_DIR to a checkout"
     - name: Biome, jq and node
       probe: '{ test -x node_modules/.bin/biome || command -v biome; } && command -v jq && command -v node'
       hint: "install the one that is missing; for Biome, npm ci if package.json lists @biomejs/biome, else as install-hint says"
   code-fix-cmd:
     - name: a melodic-software/standards checkout
-      probe: 'test -f "${STANDARDS_DIR:-$(git config --path --get ghq.root || printf ''%s'' "$HOME/ghq")/github.com/melodic-software/standards}/components/biome/biome.sh"'
+      probe: 'std="${STANDARDS_DIR:-$(git config --path --get ghq.root || printf ''%s'' "$HOME/ghq")/github.com/melodic-software/standards}"; if git --git-dir="$std/.git" rev-parse -q --verify "refs/remotes/origin/HEAD^{commit}" >/dev/null 2>&1; then git --git-dir="$std/.git" cat-file -e "refs/remotes/origin/HEAD:components/biome/biome.sh"; else test -f "$std/components/biome/biome.sh"; fi'
       hint: "clone melodic-software/standards under the ghq root (ghq get melodic-software/standards), or set STANDARDS_DIR to a checkout"
     - name: Biome, jq and node
       probe: '{ test -x node_modules/.bin/biome || command -v biome; } && command -v jq && command -v node'

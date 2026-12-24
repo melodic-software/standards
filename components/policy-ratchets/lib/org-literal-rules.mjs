@@ -2,32 +2,15 @@ import { readFileSync } from "node:fs";
 
 import {
   compileRules,
-  DEFAULT_POLICY_PATH,
   scanFile,
   selectRules,
 } from "../../literal-ban-policy/check-literal-bans.mjs";
+import { DEFAULT_POLICY_PATH } from "../../literal-ban-policy/lib/exceptions.mjs";
+import { normalizePath } from "../../literal-ban-policy/lib/repository-paths.mjs";
 import { scanText, shouldScanPath } from "../../no-magic-ids/check-no-magic-ids.mjs";
-import { hasCategoryAndReason, SUPPRESSION_CATEGORIES } from "./suppression-scanner.mjs";
-import { normalizePath, resolveSeverity } from "./workflow-yaml.mjs";
+import { resolveSeverity } from "./workflow-yaml.mjs";
 
 const BANNED_LITERALS = compileRules(JSON.parse(readFileSync(DEFAULT_POLICY_PATH, "utf8")));
-const BANNED_LITERAL_IDS = new Set(BANNED_LITERALS.map(({ id }) => id));
-const REASON_FORMAT = `"<category>: <why>: <link to the evidence>" with a category of ${Object.keys(SUPPRESSION_CATEGORIES).join(", ")}`;
-
-export function findExceptionProblems({ bannedLiteralExceptions = {} }, location) {
-  return Object.entries(bannedLiteralExceptions).flatMap(([id, reasonByPath]) => {
-    const ruleLocation = `${location}.bannedLiteralExceptions.${id}`;
-    if (!BANNED_LITERAL_IDS.has(id)) {
-      return [`${ruleLocation} names no rule of components/literal-ban-policy/policy.json`];
-    }
-    return Object.entries(reasonByPath)
-      .filter(([, reason]) => !hasCategoryAndReason(reason, { needsLink: true }))
-      .map(
-        ([path, reason]) =>
-          `${ruleLocation}.${path} is ${JSON.stringify(reason)}, not ${REASON_FORMAT}`,
-      );
-  });
-}
 
 function toRatchetFindings(findings, mode) {
   return findings.map(({ rule, file, line, message }) => ({
@@ -59,13 +42,19 @@ function findMagicIds(files, { magicIds }) {
   });
 }
 
-export function collectOrgLiteralPairs({ files, baseFiles }, ratchets) {
+export function collectOrgLiteralPairs(
+  { files, baseFiles, fixtureFiles, baseFixtureFiles },
+  ratchets,
+) {
   const pairWithBase = (find) => [find(files), baseFiles ? find(baseFiles) : null];
+  const literalFiles = [...files, ...fixtureFiles];
+  const baseLiteralFiles = baseFiles && [...baseFiles, ...baseFixtureFiles];
   const findIds = (scanned) => findMagicIds(scanned, ratchets);
   return [
-    ...BANNED_LITERALS.map((rule) =>
-      pairWithBase((scanned) => findBannedLiteral(scanned, rule, ratchets)),
-    ),
+    ...BANNED_LITERALS.map((rule) => [
+      findBannedLiteral(literalFiles, rule, ratchets),
+      baseLiteralFiles && findBannedLiteral(baseLiteralFiles, rule, ratchets),
+    ]),
     ratchets.magicIds === "error" ? pairWithBase(findIds) : [findIds(files), null],
   ];
 }

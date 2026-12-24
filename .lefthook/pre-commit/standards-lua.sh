@@ -62,10 +62,10 @@ stop_on_tool_failure() {
 
 format() {
   runs=0
-  until stylua --check --config-path "$config_dir/stylua.toml" -- "$@" >/dev/null 2>&1; do
+  until stylua --check --num-threads 1 --config-path "$config_dir/stylua.toml" -- "$@" >/dev/null 2>&1; do
     [ "$runs" -lt "$MAX_STYLUA_RUNS" ] ||
       stop "StyLua still rewrites a staged Lua file after $MAX_STYLUA_RUNS runs. Fix: 'stylua --check --config-path \"$config_dir/stylua.toml\" <file>' shows the lines that change each time; split that statement. Not a fix: a stylua: ignore comment."
-    stylua --color=Never --config-path "$config_dir/stylua.toml" -- "$@" 2>"$errors"
+    stylua --color=Never --num-threads 1 --config-path "$config_dir/stylua.toml" -- "$@" 2>"$errors"
     status=$?
     cat -- "$errors" >&2
     ! grep -q '^error: could not format file .*: error parsing:' "$errors" || stop_on_syntax_error StyLua

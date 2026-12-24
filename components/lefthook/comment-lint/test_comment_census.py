@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from test_comment_lint import GitDiff
+from test_comment_lint import GitDiff, write_files
 
 HERE = Path(__file__).parent
 _spec = importlib.util.spec_from_file_location(
@@ -45,6 +45,10 @@ def enter_directory(case, directory):
     os.chdir(directory)
 
 
+def record(report, name):
+    return next(r for r in report["files"] if Path(r["path"]).name == name)
+
+
 class CensusFolder(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -53,10 +57,7 @@ class CensusFolder(unittest.TestCase):
         enter_directory(self, self.tmp)
 
     def write(self, files):
-        for name, text in files.items():
-            path = self.tmp / name
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(text, encoding="utf-8")
+        write_files(self.tmp, files)
 
     def cli(self, *argv):
         out, err = io.StringIO(), io.StringIO()
@@ -69,21 +70,18 @@ class CensusFolder(unittest.TestCase):
         self.assertEqual(code, 0, err)
         return json.loads(out)
 
-    def record(self, name, **kwargs):
-        files = self.report(**kwargs)["files"]
-        return next(r for r in files if Path(r["path"]).name == name)
-
 
 class CommentCounts(CensusFolder):
     def test_only_comments_and_docstrings_are_counted(self):
         self.write({"a.sh": HEREDOC_SH, "m.py": MOD_PY, "doc.py": DOCSTRING_PY})
+        report = self.report()
         for name, want in (("a.sh", 2), ("m.py", 1), ("doc.py", 4)):
             with self.subTest(name=name):
-                self.assertEqual(self.record(name)["comment_lines"], want)
+                self.assertEqual(record(report, name)["comment_lines"], want)
 
     def test_comment_in_a_csharp_collection_expression_is_counted(self):
         self.write({"a.cs": "int[] A =\n[\n    // a note\n    1,\n];\n"})
-        self.assertEqual(self.record("a.cs")["comment_lines"], 1)
+        self.assertEqual(record(self.report(), "a.cs")["comment_lines"], 1)
 
     def test_a_file_the_shell_reader_fails_on_is_named_and_left_unlexed(self):
         self.write({"a.sh": HEREDOC_SH})
@@ -155,9 +153,9 @@ class Layers(CensusFolder):
     @unittest.skipUnless(shutil.which("scc"), "scc not on PATH")
     def test_scc_supplies_lines_and_complexity(self):
         self.write({"a.sh": HEREDOC_SH, "-o=evil.py": MOD_PY})
-        sources = self.report(layer="scc")["sources"]
+        report = self.report(layer="scc")
         self.assertEqual(
-            sources,
+            report["sources"],
             {
                 "comment_lines": "scc",
                 "lines": "scc",
@@ -165,19 +163,20 @@ class Layers(CensusFolder):
                 "complexity": "scc",
             },
         )
-        self.assertIn("complexity", self.record("a.sh", layer="scc"))
-        self.assertIn("complexity", self.record("-o=evil.py", layer="scc"))
+        self.assertIn("complexity", record(report, "a.sh"))
+        self.assertIn("complexity", record(report, "-o=evil.py"))
         self.assertFalse(Path("evil.py").exists())
 
     @unittest.skipUnless(shutil.which("scc"), "scc not on PATH")
     def test_comment_lines_come_from_the_lexer_and_the_rest_from_scc(self):
         glob = 'const a = "node --test tests/*.test.mjs";\nconst b = 1;\n'
         self.write({"a.sh": HEREDOC_SH, "a.mjs": glob, "m.py": MOD_PY})
+        report = self.report(layer="auto")
         for name, want in (("a.sh", 2), ("a.mjs", 0), ("m.py", 1)):
             with self.subTest(name=name):
-                record = self.record(name, layer="auto")
-                self.assertEqual(record["comment_lines"], want)
-                self.assertIn("code_lines", record)
+                found = record(report, name)
+                self.assertEqual(found["comment_lines"], want)
+                self.assertIn("code_lines", found)
         text = self.cli(".")[1]
         self.assertIn(
             "layers: comment_lines=pygments lines=scc bytes=pygments complexity=scc\n",

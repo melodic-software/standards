@@ -10,12 +10,6 @@ import { parseArgs } from "node:util";
 
 import { parse as parseYaml } from "yaml";
 
-import {
-  collectPolicyScanFiles,
-  loadWorkingTreeConfig,
-} from "../../components/policy-ratchets/check-policy-ratchets.mjs";
-import { evaluateUnwiredTests } from "../../components/policy-ratchets/lib/unwired-tests.mjs";
-
 const ALLOWED_ISSUE_FILING_MAINTENANCE_WORKFLOWS = new Set([
   "maintenance-audit-fleet.yml",
   "maintenance-audit-scheduled-workflows.yml",
@@ -163,10 +157,7 @@ export async function checkStandardsIndexContract(root) {
       continue;
     }
     const stripped = stripFencedCodeAndInlineCode(await readFile(absPath, "utf8"));
-    MARKDOWN_LINK_PATTERN.lastIndex = 0;
-    let linkMatch = MARKDOWN_LINK_PATTERN.exec(stripped);
-    while (linkMatch !== null) {
-      const target = linkMatch[1];
+    for (const [, target] of stripped.matchAll(MARKDOWN_LINK_PATTERN)) {
       const isAllowedTarget =
         target.startsWith("http://") ||
         target.startsWith("https://") ||
@@ -179,7 +170,6 @@ export async function checkStandardsIndexContract(root) {
           message: `Indexed standard "${repoRel}" contains relative link "${target}"; indexed standards are read from main outside this tree and must use absolute URLs.`,
         });
       }
-      linkMatch = MARKDOWN_LINK_PATTERN.exec(stripped);
     }
   }
   return findings;
@@ -329,10 +319,9 @@ export async function checkComponentStructureAndPins(root) {
   const findings = [];
   const componentDirs = entries.filter((entry) => entry.isDirectory());
 
-  const readmeCount = componentDirs.filter((entry) =>
+  const checkReadmePresence = componentDirs.some((entry) =>
     existsSync(path.join(componentsDir, entry.name, "README.md")),
-  ).length;
-  const checkReadmePresence = readmeCount > 0;
+  );
 
   for (const entry of componentDirs) {
     const dirPath = path.join(componentsDir, entry.name);
@@ -354,12 +343,9 @@ export async function checkComponentStructureAndPins(root) {
       continue;
     }
     const pkg = JSON.parse(await readFile(pkgPath, "utf8"));
-    const deps = { ...(pkg.dependencies ?? {}), ...(pkg.devDependencies ?? {}) };
+    const deps = { ...pkg.dependencies, ...pkg.devDependencies };
     const readmeText = await readFile(readmePath, "utf8");
-    SEMVER_MENTION_PATTERN.lastIndex = 0;
-    let match = SEMVER_MENTION_PATTERN.exec(readmeText);
-    while (match !== null) {
-      const [, pkgName, mentionedVersion] = match;
+    for (const [, pkgName, mentionedVersion] of readmeText.matchAll(SEMVER_MENTION_PATTERN)) {
       const actualVersion = deps[pkgName];
       if (actualVersion !== undefined && actualVersion !== mentionedVersion) {
         findings.push({
@@ -368,18 +354,9 @@ export async function checkComponentStructureAndPins(root) {
           message: `${readmeRel} cites ${pkgName}@${mentionedVersion} but package.json pins ${actualVersion}; reference package.json instead of hardcoding versions.`,
         });
       }
-      match = SEMVER_MENTION_PATTERN.exec(readmeText);
     }
   }
   return findings;
-}
-
-export async function checkTestWiring(root, { useGit = true } = {}) {
-  const { files } = collectPolicyScanFiles(root, await listRepoFiles(root, { useGit }));
-  const { ratchets } = loadWorkingTreeConfig(root, "");
-  return evaluateUnwiredTests(files, { ...ratchets, unwiredTests: "error" }).map(
-    ({ rule, file, message }) => ({ rule, file, message }),
-  );
 }
 
 export async function scanRepoContracts({ root, useGit = true }) {
@@ -390,7 +367,6 @@ export async function scanRepoContracts({ root, useGit = true }) {
     checkAdrFormatContract(root),
     checkDependabotLockfileCoverage(root, { useGit }),
     checkComponentStructureAndPins(root),
-    checkTestWiring(root, { useGit }),
   ]);
   return groups.flat();
 }

@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from test_comment_lint import GitDiff, lint
+from test_comment_lint import GitDiff, lint, write_files
 
 PUBLIC = lint._DOCS.DocRule("public", 5)
 EVERY = lint._DOCS.DocRule("all", 5)
@@ -24,11 +24,8 @@ class DocCase(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.tree = Path(folder.name)
 
-    def write(self, **files):
-        for name, text in files.items():
-            path = self.tree / name.replace("__", "/").replace("_dot_", ".")
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(text, encoding="utf-8")
+    def write(self, files):
+        write_files(self.tree, files)
 
     def check(self, path, cases):
         for text, expected in cases:
@@ -37,14 +34,15 @@ class DocCase(unittest.TestCase):
 
 
 class CSharpDocs(DocCase):
+    MEMBER = "public class A {{\n  /// <summary>Adds.</summary>\n  {}\n}}\n"
+
     def test_docs_on_reachable_members_pass(self):
-        member = "public class A {{\n  /// <summary>Adds.</summary>\n  {}\n}}\n"
         self.check(
             "A.cs",
             [
-                (member.format("public int Add() => 1;"), []),
-                (member.format("protected internal int Add() => 1;"), []),
-                (member.format('[Obsolete("x[")]\n  public int Add() => 1;'), []),
+                (self.MEMBER.format("public int Add() => 1;"), []),
+                (self.MEMBER.format("protected internal int Add() => 1;"), []),
+                (self.MEMBER.format('[Obsolete("x[")]\n  public int Add() => 1;'), []),
                 (
                     "namespace N;\n/// <summary>A.</summary>\npublic record A(int X);\n",
                     [],
@@ -59,13 +57,12 @@ class CSharpDocs(DocCase):
         )
 
     def test_docs_on_hidden_members_fail(self):
-        member = "public class A {{\n  /// <summary>Adds.</summary>\n  {}\n}}\n"
         self.check(
             "A.cs",
             [
-                (member.format("int Add() => 1;"), [2]),
-                (member.format("private protected int Add() => 1;"), [2]),
-                (member.format("internal int Add() => 1;"), [2]),
+                (self.MEMBER.format("int Add() => 1;"), [2]),
+                (self.MEMBER.format("private protected int Add() => 1;"), [2]),
+                (self.MEMBER.format("internal int Add() => 1;"), [2]),
                 ("/// <summary>A.</summary>\nclass A { }\n", [1]),
                 ("/// <summary>A.</summary>\n\n", [1]),
                 ("/// <inheritdoc/>\nclass A { }\n", [1]),
@@ -305,9 +302,11 @@ class JavaScriptDocs(DocCase):
     def test_a_config_with_check_js_decides_too(self):
         text = "/** @type {number} */\nlet a;\n"
         self.write(
-            tsconfig_dot_json='{\n  // JavaScript\n  "extends": "./base/tsconfig.base.json",\n'
-            '  "exclude": ["**/*.gen.js", "old"],\n}\n',
-            base__tsconfig_dot_base_dot_json='{"compilerOptions": {"checkJs": true}}',
+            {
+                "tsconfig.json": '{\n  // JavaScript\n  "extends": "./base/tsconfig.base.json",\n'
+                '  "exclude": ["**/*.gen.js", "old"],\n}\n',
+                "base/tsconfig.base.json": '{"compilerOptions": {"checkJs": true}}',
+            }
         )
         for path, expected in (
             ("src/a.js", []),
@@ -321,7 +320,7 @@ class JavaScriptDocs(DocCase):
         self.assertEqual(flagged("src/a.js", unchecked, tree=self.tree), [2])
 
     def test_a_config_without_check_js_does_not(self):
-        self.write(tsconfig_dot_json='{"compilerOptions": {"allowJs": true}}')
+        self.write({"tsconfig.json": '{"compilerOptions": {"allowJs": true}}'})
         text = "/** @type {number} */\nlet a;\n"
         self.assertEqual(flagged("a.js", text, tree=self.tree), [1])
 
@@ -452,6 +451,8 @@ class PythonDocs(DocCase):
 
 
 HELP = "<#\n.SYNOPSIS\nSets it.\n#>\n"
+SET_IT = "function Set-It {\n" + HELP + "param()\n}\n"
+SCRIPT = HELP + "\n\n{}\nfunction Set-It {{\n}}\n{}\n"
 
 
 class PowerShellDocs(DocCase):
@@ -468,7 +469,6 @@ class PowerShellDocs(DocCase):
         )
 
     def test_help_on_a_library_that_only_defines_things_fails(self):
-        library = HELP + "\n\n{}\nfunction Set-It {{\n}}\n{}\n"
         for before, after in (
             ("$script:K = 1", ""),
             ("$script:K = @{\n  A = 1\n  B = @(\n    2\n  )\n}", ""),
@@ -479,10 +479,9 @@ class PowerShellDocs(DocCase):
             ("Import-Module A", "class B {\n  [int]$C\n}"),
         ):
             with self.subTest(before=before, after=after):
-                self.assertEqual(flagged("a.ps1", library.format(before, after)), [1])
+                self.assertEqual(flagged("a.ps1", SCRIPT.format(before, after)), [1])
 
     def test_help_on_a_script_that_does_work_passes(self):
-        script = HELP + "\n\n{}\nfunction Set-It {{\n}}\n{}\n"
         for before, after in (
             ("param(\n  $A\n)", ""),
             ("[CmdletBinding()]\nparam()", ""),
@@ -493,15 +492,14 @@ class PowerShellDocs(DocCase):
             ("", "if ($MyInvocation.InvocationName -ne '.') { Set-It }"),
         ):
             with self.subTest(before=before, after=after):
-                self.assertEqual(flagged("a.ps1", script.format(before, after)), [])
+                self.assertEqual(flagged("a.ps1", SCRIPT.format(before, after)), [])
         self.assertEqual(flagged("a.ps1", HELP + "\n\n$A = 1\n"), [])
 
     def test_help_no_reader_can_open_fails(self):
-        function = "function Set-It {\n" + HELP + "param()\n}\n"
         self.check(
             "a.ps1",
             [
-                (function, [2]),
+                (SET_IT, [2]),
                 (HELP + "function Set-It {\n}\nSet-It\n", [1]),
                 (HELP + "\n\nfunction Set-It {\n}\n", [1]),
                 ("Set-It\n" + HELP + "Set-It\n", [2]),
@@ -511,7 +509,6 @@ class PowerShellDocs(DocCase):
         self.assertEqual(flagged("a.Tests.ps1", HELP + "\n\nSet-It\n"), [1])
 
     def test_help_on_an_exported_function_passes(self):
-        inside = "function Set-It {\n" + HELP + "param()\n}\n"
         before = HELP + "function Set-It {\n}\n"
         ending = "function Set-It {\nGet-It\n" + HELP + "}\n"
         for export in (
@@ -521,29 +518,27 @@ class PowerShellDocs(DocCase):
             "",
         ):
             self.check(
-                "a.psm1", [(f + export + "\n", []) for f in (inside, before, ending)]
+                "a.psm1", [(f + export + "\n", []) for f in (SET_IT, before, ending)]
             )
-        hidden = inside + "Export-ModuleMember -Function Get-It -Alias Set-It\n"
+        hidden = SET_IT + "Export-ModuleMember -Function Get-It -Alias Set-It\n"
         self.assertEqual(flagged("a.psm1", hidden), [2])
 
     def test_help_that_hides_the_help_in_the_function_fails(self):
-        text = HELP + "\nfunction Set-It {\n" + HELP + "param()\n}\n"
+        text = HELP + "\n" + SET_IT
         got = rows("a.psm1", text)
         self.assertEqual([where for where, _ in got], ["a.psm1:1"])
         self.assertIn("it hides the help inside Set-It from Get-Help", got[0][1])
         self.assertEqual(flagged("a.psm1", text.removeprefix(HELP)), [])
 
     def test_a_manifest_exports_for_the_files_beside_it(self):
-        text = "function Set-It {\n" + HELP + "param()\n}\n"
         manifest = "@{{\n    NestedModules = @('b.ps1')\n    FunctionsToExport = @(\n        '{}'\n    )\n}}\n"
-        self.write(m__a_dot_psd1=manifest.format("Set-It"))
-        self.assertEqual(flagged("m/b.ps1", text, tree=self.tree), [])
-        self.assertEqual(flagged("n/b.ps1", text, tree=self.tree), [2])
-        self.write(o__a_dot_psd1=manifest.format("Get-It"))
-        self.assertEqual(flagged("o/b.ps1", text, tree=self.tree), [2])
+        self.write({"m/a.psd1": manifest.format("Set-It")})
+        self.assertEqual(flagged("m/b.ps1", SET_IT, tree=self.tree), [])
+        self.assertEqual(flagged("n/b.ps1", SET_IT, tree=self.tree), [2])
+        self.write({"o/a.psd1": manifest.format("Get-It")})
+        self.assertEqual(flagged("o/b.ps1", SET_IT, tree=self.tree), [2])
 
     def test_an_export_list_is_read_to_its_end(self):
-        text = "function Set-It {\n" + HELP + "param()\n}\n"
         for export, expected in (
             ("Export-ModuleMember -Function Get-It,\n    Set-It", []),
             ("Export-ModuleMember -Function Get-It, `\n    Set-It", []),
@@ -559,7 +554,9 @@ class PowerShellDocs(DocCase):
             ("Export-ModuleMember -Variable A", [2]),
         ):
             with self.subTest(export=export):
-                self.assertEqual(flagged("a.psm1", text + export + "\n")[:1], expected)
+                self.assertEqual(
+                    flagged("a.psm1", SET_IT + export + "\n")[:1], expected
+                )
 
     def test_a_manifest_list_is_read_as_new_module_manifest_writes_it(self):
         text = "function Set-It8 {\n" + HELP + "param()\n}\n"
@@ -577,7 +574,7 @@ class PowerShellDocs(DocCase):
             ("@{\n  # FunctionsToExport = @()\n}\n", []),
         ):
             with self.subTest(manifest=manifest):
-                self.write(m__a_dot_psd1=manifest)
+                self.write({"m/a.psd1": manifest})
                 lint._DOCS.doc_powershell._ps_module_exports.cache_clear()
                 self.assertEqual(flagged("m/a.psm1", text, tree=self.tree), expected)
 
@@ -596,6 +593,8 @@ class PowerShellDocs(DocCase):
 
 
 class GoDocs(DocCase):
+    CGO_HEAD = 'package {}\n\nimport "C"\n\n'
+
     def test_docs_on_exported_names_pass(self):
         self.check(
             "a.go",
@@ -634,7 +633,6 @@ class GoDocs(DocCase):
                 self.assertEqual(flagged(path, text), expected)
 
     def test_only_the_cgo_directive_that_names_its_function_passes(self):
-        head = 'package {}\n\nimport "C"\n\n'
         linked = "// A: https://example.com/a\n// and\n//export A\nfunc A() {}\n"
         for code, expected in (
             ("//export A\nfunc A() {}\n", []),
@@ -649,12 +647,12 @@ class GoDocs(DocCase):
         ):
             for path, package in (("cmd/a/main.go", "main"), ("internal/a/a.go", "a")):
                 with self.subTest(path=path, code=code):
-                    text = head.format(package) + code
+                    text = self.CGO_HEAD.format(package) + code
                     self.assertEqual(flagged(path, text), expected)
         self.assertEqual(flagged("a.ts", "//export A\nfunc A() {}\n"), [1])
 
     def test_the_cgo_directive_does_not_count_as_a_line_of_text(self):
-        head = 'package a\n\nimport "C"\n\n'
+        head = self.CGO_HEAD.format("a")
         for size, expected in ((5, []), (6, [5])):
             with self.subTest(size=size):
                 doc = "// A is.\n" * size
@@ -671,8 +669,8 @@ class GoDocs(DocCase):
             with self.subTest(name=name):
                 self.assertEqual(flagged("a_test.go", text), [3])
 
-    def package_docs(self, **files):
-        self.write(**{f"p__{name}_dot_go": text for name, text in files.items()})
+    def package_docs(self, files):
+        self.write({f"p/{name}.go": text for name, text in files.items()})
         return {
             name: [message for _, message in rows(f"p/{name}.go", text, tree=self.tree)]
             for name, text in files.items()
@@ -689,7 +687,7 @@ class GoDocs(DocCase):
         ):
             with self.subTest(files=files):
                 self.setUp()
-                got = self.package_docs(**files)
+                got = self.package_docs(files)
                 self.assertEqual(got.pop(kept), [])
                 for messages in got.values():
                     self.assertEqual(len(messages), 1)
@@ -705,7 +703,7 @@ class GoDocs(DocCase):
             "// Package main is.\npackage main\n",
         ):
             with self.subTest(other=other):
-                self.write(p__a_dot_go=other, p__a_test_dot_go=doc)
+                self.write({"p/a.go": other, "p/a_test.go": doc})
                 self.assertEqual(flagged("p/b.go", doc, tree=self.tree), [])
 
     def test_long_doc_fails(self):
@@ -787,11 +785,7 @@ class Messages(unittest.TestCase):
 
 class ChangedDocs(GitDiff, unittest.TestCase):
     def judged(self, base, new):
-        hunks = self.hunks(self.staged({"a.cs": base}, {"a.cs": new}))["a.cs"]
-        added = [(c, c + d - 1) for _, _, c, d in hunks if d]
-        options = lint.LintOptions(hunks=hunks, orphans=True, docs=PUBLIC)
-        got = lint.findings("a.cs", new, added, "necessary", options)
-        return [int(row.split(":")[1]) for row in got]
+        return self.rewritten("a.cs", base, new, docs=PUBLIC)
 
     HIDDEN = "/// <summary>A.</summary>\nclass A { }\n"
 

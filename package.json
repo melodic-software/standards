@@ -57,7 +57,6 @@
     "test:concurrency-policy": "node --test components/concurrency-policy/concurrency-policy.test.mjs",
     "test:configuration-switches": "node --test components/configuration-switches/switches.test.mjs components/configuration-switches/check-vars-registry.test.mjs",
     "test:ecosystem-radar": "node --test components/ecosystem-radar/check-ecosystem-radar.test.mjs",
-    "test:context-budget": "node --test components/context-budget/check-context-budget.test.mjs",
     "test:contract-docs": "node --test components/pr-convention-policy/contract-docs.test.mjs",
     "test:dependabot-policy": "node --test components/dependabot-policy/dependabot-policy.test.mjs components/dependabot-policy/cooldown.test.mjs components/dependabot-policy/automerge-lockstep.test.mjs",
     "test:dest-paths": "node --test distribution/dest-paths.test.mjs",

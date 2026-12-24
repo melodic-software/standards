@@ -61,7 +61,11 @@ jobs:
       - name: Ensure gawk for the sandboxed analyzer run
         run: node .github/capabilities/ci-tools/install-tool.ts gawk
 
-      - name: Mint a contents-read App token over the installation
+      - name: Select the audited repositories
+        id: roster
+        run: node components/pr-convention-policy/lockstep-roster.mjs >>"$GITHUB_OUTPUT"
+
+      - name: Mint a contents-read App token for the audited repositories
         id: app-token
         if: env.HAS_APP_CREDENTIAL == 'true'
         uses: actions/create-github-app-token@v3
@@ -69,6 +73,7 @@ jobs:
           client-id: ${{ secrets.STANDARDS_SYNC_APP_CLIENT_ID }}
           private-key: ${{ secrets.STANDARDS_SYNC_APP_PRIVATE_KEY }}
           owner: melodic-software
+          repositories: ${{ steps.roster.outputs.repositories }}
           permission-contents: read
 
       - name: Report the missing App credential

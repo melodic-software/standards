@@ -7,6 +7,7 @@ online run:
 - <https://github.com/melodic-software/claude-code-proxy>
 - <https://github.com/melodic-software/control-hub>
 - <https://github.com/melodic-software/dotfiles>
+- <https://github.com/melodic-software/game-studio>
 - <https://github.com/melodic-software/github-iac>
 - <https://github.com/melodic-software/itinerary-planner>
 - <https://github.com/melodic-software/knowledge-corpus>

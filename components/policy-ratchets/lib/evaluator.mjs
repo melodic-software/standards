@@ -9,7 +9,7 @@ import {
 import { DEFAULT_RATCHETS, isPlainObject } from "./defaults.mjs";
 import { evaluateEmbeddedPrograms } from "./embedded-programs.mjs";
 import { evaluateJobTimeouts } from "./job-timeouts.mjs";
-import { evaluateAddedModelVersions } from "./model-versions.mjs";
+import { evaluateModelVersions } from "./model-versions.mjs";
 import { collectOrgLiteralPairs } from "./org-literal-rules.mjs";
 import { evaluateActionShaPins } from "./sha-pins.mjs";
 import { evaluateSuppressionGrowth } from "./suppression-growth.mjs";
@@ -113,7 +113,7 @@ function takeUnchangedExpressions(headList, baseList) {
   return { unchanged, changed, changedBase };
 }
 
-export function classifyMonotonicFindings({ items, baseItems, mode, buckets }) {
+function classifyMonotonicFindings({ items, baseItems, mode, buckets }) {
   const baseByFile = baseItems ? groupFindingsByFile(baseItems) : null;
   const headByFile = groupFindingsByFile(items);
   for (const [file, fileItems] of headByFile.entries()) {
@@ -152,20 +152,18 @@ function budgetFindingGrew(item, base) {
   return item.actualBytes > (base?.bytes ?? 0);
 }
 
-export function classifyDirectFindings({
-  bidiFindings,
-  budgetFindings,
-  baseBudgetByFile,
-  mode,
-  buckets,
-}) {
-  for (const item of bidiFindings) {
+function classifyBySeverity(findings, mode, buckets) {
+  for (const item of findings) {
     if (item.severity === "error" && mode !== "advisory") {
       buckets.blockingFindings.push(item);
     } else {
       buckets.advisoryFindings.push({ ...item, severity: "warning" });
     }
   }
+}
+
+function classifyDirectFindings({ bidiFindings, budgetFindings, baseBudgetByFile, mode, buckets }) {
+  classifyBySeverity(bidiFindings, mode, buckets);
   for (const item of budgetFindings) {
     const base = baseBudgetByFile?.get(item.file);
     const isBlocking =
@@ -195,6 +193,8 @@ function collectMonotonicPairs(sources, ratchets) {
     evaluateWorkflowIfComplexity(f, ratchets.maxIfOperators).filter((item) => item.rule === rule);
   const scannedPaths = new Set(files.map((file) => file.path));
   const isScanned = (finding) => scannedPaths.has(finding.file);
+  const fixturePaths = new Set(sources.fixtureFiles.map((file) => file.path));
+  const isScannedForLiterals = (finding) => isScanned(finding) || fixturePaths.has(finding.file);
   const unwiredTests = evaluateUnwiredTests(repositoryFiles, ratchets).filter(isScanned);
   return [
     run((f) => evaluateInlineRunLines(f, ratchets.maxInlineRunLines)),
@@ -236,10 +236,10 @@ function collectMonotonicPairs(sources, ratchets) {
       evaluateSuppressionGrowth(changes, ratchets.noSuppressionGrowth, {
         repositoryFiles,
         baseRepositoryFiles: restoreBaseTree(baseRepositoryFiles ?? [], changes),
-      }).filter(isScanned),
+      }).filter(isScannedForLiterals),
       [],
     ],
-    ...collectOrgLiteralPairs({ files, baseFiles }, ratchets),
+    ...collectOrgLiteralPairs(sources, ratchets),
     [
       unwiredTests,
       unwiredTests.length > 0 && baseRepositoryFiles
@@ -297,6 +297,8 @@ export function evaluatePolicyRatchets(input) {
   const sources = {
     files: input.files,
     baseFiles,
+    fixtureFiles: input.fixtureFiles ?? [],
+    baseFixtureFiles: input.baseFixtureFiles ?? [],
     repositoryFiles: input.repositoryFiles ?? input.files,
     baseRepositoryFiles: input.baseRepositoryFiles ?? baseFiles,
     changes: input.changes,
@@ -310,14 +312,7 @@ export function evaluatePolicyRatchets(input) {
     });
   }
   buckets.advisoryFindings.push(...mutationReport.findings);
-  const addedModelVersions = evaluateAddedModelVersions(input.files, baseFiles);
-  if (mode === "advisory") {
-    buckets.advisoryFindings.push(
-      ...addedModelVersions.map((finding) => ({ ...finding, severity: "warning" })),
-    );
-  } else {
-    buckets.blockingFindings.push(...addedModelVersions);
-  }
+  classifyBySeverity(evaluateModelVersions(input.files, baseFiles), mode, buckets);
 
   return {
     ok: buckets.blockingFindings.length === 0,

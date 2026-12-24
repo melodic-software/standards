@@ -19,6 +19,7 @@ const RULE = "no-suppression-growth";
 const SPLIT_WORDS = "# shellcheck disable=SC2086";
 const ALLOW = ["gitleaks", "allow"].join(":");
 const EXEMPT = ["cant-fail-ok", ""].join(":");
+const ALLOW_LABEL = ["# literal-ban", " allow adhoc-gh-label-create"].join(":");
 const LINK = "https://example.com/issues/1";
 const shell = (name, ...suppressions) =>
   [`run_${name}() {`, ...suppressions.map((line) => `  ${line}\n  ls $${name}`), "}", ""].join(
@@ -89,6 +90,115 @@ test("an edited old suppression is not blamed for a new one in another file", (t
   const base = { "a.sh": longShell("one"), "b.sh": shell("b") };
   const head = { "a.sh": longShell("one").replace("# one", "# 1"), "b.sh": longShell("two") };
   assert.deepEqual(blockedPlaces(t, { base, head }), ["b.sh:2"]);
+});
+
+test("a removed suppression does not pay for a different one in another file", (t) => {
+  const base = { "a.sh": longShell("one"), "b.sh": shell("b") };
+  const head = { "a.sh": shell("one"), "b.sh": longShell("two") };
+  const rootDir = usePullRequest(t, { base, head });
+  const { blocking } = check(rootDir);
+  assert.deepEqual(places(blocking), ["b.sh:2"]);
+  assert.match(
+    blocking[0].message,
+    /only in this file, or in another file where this line and the code line it guards are the same/u,
+  );
+  commitFiles(rootDir, { "b.sh": shell("b") });
+  assert.deepEqual(places(check(rootDir).blocking), []);
+});
+
+const GUARDED = {
+  "a ShellCheck directive": ["sh", (code) => `true\n${SPLIT_WORDS}\n${code}\n`],
+  "a Biome comment in markup": [
+    "tsx",
+    (code) => `run();\n{/* biome-ignore lint/a11y/noAutofocus: wanted */}\n\n${code}\n`,
+  ],
+  "an attribute over several lines": [
+    "cs",
+    (code) => `[SuppressMessage(\n    "Design",\n    "CA1062")]\n${code}\n`,
+  ],
+  "an attribute before another attribute": [
+    "cs",
+    (code) => `[SuppressMessage("Design", "CA1062")] [Obsolete("old")]\n${code}\n`,
+  ],
+  "an annotation before another annotation": [
+    "java",
+    (code) => `@SuppressWarnings("unchecked") @Deprecated\n${code}\n`,
+  ],
+  "a pragma": [
+    "cs",
+    (code) => `#pragma warning disable CA1062\n${code}\n#pragma warning restore CA1062\n`,
+  ],
+  "a cant-fail marker": ["test.ts", (code) => `// ${EXEMPT} smoke run\n${code}\n`],
+};
+for (const [name, [extension, guard]] of Object.entries(GUARDED)) {
+  test(`${name} moves to another file only with the code that it guards`, (t) => {
+    const [from, to] = [`a.${extension}`, `b.${extension}`];
+    const base = { [from]: guard("first();"), [to]: "\n" };
+    const rootDir = usePullRequest(t, { base, head: { [from]: "\n", [to]: guard("first();") } });
+    assert.deepEqual(places(check(rootDir).blocking), []);
+    commitFiles(rootDir, { [from]: "first();\n", [to]: guard("second();") });
+    assert.deepEqual(
+      check(rootDir).blocking.map(({ file }) => file),
+      [to],
+    );
+  });
+}
+
+for (const [extension, line] of [
+  ["py", '    "first text",  # noqa: E501'],
+  ["ts", "}, // eslint-disable-line no-undef"],
+  ["md", "`first text` <!-- spellchecker:disable-line -->"],
+  ["java", '@SuppressWarnings("unchecked") List<String> first = read();'],
+  ["cs", '[SuppressMessage("Style", "IDE0051")] int first = 1;'],
+  ["ps1", "[SuppressMessage('PSAvoidX', '')] [string] $first = 'a'"],
+]) {
+  test(`a .${extension} line with its own directive moves without the line below it`, (t) => {
+    const [from, to] = [`a.${extension}`, `b.${extension}`];
+    const base = { [from]: `[\n${line}\nfirst\n`, [to]: "[\nsecond\n" };
+    const moved = { [from]: "[\nfirst\n", [to]: `[\n${line}\nsecond\n` };
+    const rootDir = usePullRequest(t, { base, head: moved });
+    assert.deepEqual(places(check(rootDir).blocking), []);
+    commitFiles(rootDir, { [to]: moved[to].replace(line, line.replace(/first|\}/u, "other")) });
+    assert.deepEqual(places(check(rootDir).blocking), [`${to}:2`]);
+  });
+}
+
+test("a directive at the top of a file can move below other code with the line it guards", (t) => {
+  const guarded = `${SPLIT_WORDS}\nls $files\n`;
+  const base = { "a.sh": guarded, "b.sh": "true\n" };
+  assert.deepEqual(
+    blockedPlaces(t, { base, head: { "a.sh": "", "b.sh": `true\n${guarded}` } }),
+    [],
+  );
+});
+
+test("a long chain of moved suppressions blocks only the new one", () => {
+  const names = Array.from({ length: 10_000 }, (_, index) => `m${String(index)}`);
+  const toFile = (name, index) => ({
+    path: `${String(index)}.py`,
+    content: `import ${name}  # noqa: F401\n`,
+  });
+  const files = ["added", ...names].map(toFile);
+  const changes = { baseFiles: names.map(toFile), files };
+  const { blockingFindings } = evaluatePolicyRatchets({ files, changes });
+  assert.deepEqual(places(blockingFindings), ["0.py:1"]);
+});
+
+test("a dropped file-wide suppression does not pay for a narrow one in another file", (t) => {
+  const base = { "a.sh": `${SPLIT_WORDS} # all\ntrue\n`, "b.sh": shell("b") };
+  const head = { "a.sh": "true\n", "b.sh": longShell("two") };
+  assert.deepEqual(blockedPlaces(t, { base, head }), ["b.sh:2"]);
+});
+
+test("a suppression can change in one file while others move out of it and into it", (t) => {
+  const base = { "a.sh": longShell("one", "two"), "d.sh": longShell("one") };
+  const head = {
+    "a.sh": longShell("three"),
+    "b.sh": longShell("one"),
+    "c.sh": longShell("two"),
+    "d.sh": shell("one"),
+  };
+  assert.deepEqual(blockedPlaces(t, { base, head }), []);
 });
 
 function useRename(t, content) {
@@ -443,6 +553,34 @@ test("the message for a workflow leads to an entry that clears every rule", () =
   assert.doesNotMatch(message, /an entry in a config file instead/u);
   const entry = `rules:\n  github-app:\n    ignore:\n      ${REASON}\n      - a.yml:6\n`;
   assert.deepEqual(evaluate("", entry), []);
+});
+
+for (const folder of ["fixtures", "testdata"]) {
+  test(`only the literal-ban markers of a ${folder} folder are counted`, (t) => {
+    const file = `scripts/${folder}/label.sh`;
+    const marked = (name) => `gh label create ${name} ${ALLOW_LABEL} as before\n`;
+    const base = { [file]: marked("a"), "scripts/moved.sh": marked("b") };
+    const head = {
+      [file]: `${marked("a")}${SPLIT_WORDS}\nls $a\n${marked("b")}${marked("c")}`,
+      "scripts/moved.sh": "",
+    };
+    const rootDir = usePullRequest(t, { base, head });
+    assert.deepEqual(places(check(rootDir).blocking), [`${file}:5`]);
+    const explained = head[file].replace("c # literal", "c # false-positive: a sample # literal");
+    commitFiles(rootDir, { [file]: explained });
+    assert.deepEqual(places(check(rootDir).blocking), []);
+  });
+}
+
+test("a new literal-ban marker blocks until it gives a category and a reason", () => {
+  const withMarker = (reason) => `${ALLOW_LABEL} ${reason}\ngh label create a\n`;
+  const [finding, ...others] = growthOf("a.sh", "", withMarker("x"));
+  assert.deepEqual(others, []);
+  assert.match(finding.message, /^new literal-ban suppression of adhoc-gh-label-create without/u);
+  assert.match(finding.message, /write "<category>: <why>" on the same line or/u);
+  assert.deepEqual(growthOf("a.sh", "", withMarker("false-positive: the test prints it")), []);
+  assert.deepEqual(growthOf("a.sh", "", "gh api repos/o/r/labels\n"), []);
+  assert.deepEqual(growthOf("a.sh", withMarker("x"), withMarker("x")), []);
 });
 
 const HOME_IN_MESSAGE = {

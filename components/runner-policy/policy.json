@@ -82,7 +82,12 @@
       "allowedCallerPermissions": { "actions": "read", "issues": "write" }
     },
     "melodic-software/ci-workflows/.github/workflows/maintenance-file-recurring-issues.yml": {
-      "allowedInputs": ["schedule-path", "call-budget", "checkout-ref"],
+      "allowedInputs": [
+        "schedule-path",
+        "call-budget",
+        "checkout-ref",
+        "dead-suppressions-exclude"
+      ],
       "allowedSecrets": {},
       "allowedCallerPermissions": { "contents": "read", "issues": "write" }
     },
