@@ -552,7 +552,7 @@ content_scan_text() {
 content_scan_fallback() {
   local result=$1 i f s sink text p
   shift
-  local -a only_keys=("$@")
+  local -a only_keys=("$@") retyped=()
   paths=()
   labels=()
   keeps=()
@@ -564,6 +564,10 @@ content_scan_fallback() {
   rm -rf "$CHECKS_TMP/scan" "$CHECKS_TMP/nul" "$CHECKS_TMP/hpp"
   mkdir "$CHECKS_TMP/scan" "$CHECKS_TMP/nul" "$CHECKS_TMP/hpp" || scan_failed .
   if [[ "$CHECKS_MODE" == worktree ]]; then
+    while IFS= read -r -d '' f; do
+      retyped+=("$f")
+    done < <(checks_diff --name-only --diff-filter=T -z)
+    ((${#retyped[@]} == 0)) || retyped_ranges "${retyped[@]}"
     while IFS= read -r -d '' f; do
       [[ -f "$f" && ! -L "$f" ]] || continue
       s="$(wc -c <"$f")"
@@ -577,9 +581,12 @@ content_scan_fallback() {
       paths+=("$f")
       labels+=("$f")
       psizes+=("$s")
-    done < <(checks_files --include-exact-renames)
+    done < <(
+      checks_files --include-exact-renames
+      ((${#retyped[@]} == 0)) || printf '%s\0' "${retyped[@]}"
+    )
   else
-    local -a staged=() blobs=() sizes=() retyped=() tagged=() staged_commits=()
+    local -a staged=() blobs=() sizes=() tagged=() staged_commits=()
     list_changes
     while next_change --report-unmatched; do
       case "$change_mode" in
