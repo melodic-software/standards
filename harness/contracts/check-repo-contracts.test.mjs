@@ -195,6 +195,7 @@ test("standards index contract requires existing files and absolute links only",
         "",
         "Valid [absolute](https://example.com/doc) and [anchor](#section).",
         "Broken [relative](../process/other.md).",
+        'Titled [absolute](https://example.com/doc "Doc") and [relative](./titled.md "Titled").',
         "```md",
         "[ignored-in-fence](../ignored.md)",
         "```",
@@ -203,8 +204,13 @@ test("standards index contract requires existing files and absolute links only",
     const findings = await checkStandardsIndexContract(dir);
     assert.deepEqual(
       findings.map((f) => f.rule).sort((a, b) => a.localeCompare(b)),
-      ["standards-index-missing-file", "standards-index-relative-link"],
+      [
+        "standards-index-missing-file",
+        "standards-index-relative-link",
+        "standards-index-relative-link",
+      ],
     );
+    assert.match(findings[1].message, /relative link "\.\/titled\.md"/);
   });
 });
 
@@ -275,6 +281,22 @@ test("Dependabot coverage flags package-lock.json roots missing from .github/dep
   });
 });
 
+test("Dependabot coverage reads only tracked files when the tracked list is over 1 MiB", async () => {
+  await withTempRepo(async (dir) => {
+    await writeFixtureFiles(dir, {
+      ".github/dependabot.yml": "version: 2\nupdates: []\n",
+      "untracked/package-lock.json": "{}",
+    });
+    execFileSync("git", ["-C", dir, "init", "-q"]);
+    const input = Array.from(
+      { length: 6000 },
+      (_, index) => `100644 ${"1".repeat(40)}\t${"a".repeat(200)}${index}\n`,
+    ).join("");
+    execFileSync("git", ["-C", dir, "update-index", "--index-info"], { input });
+    assert.deepEqual(await checkDependabotLockfileCoverage(dir), []);
+  });
+});
+
 test("component structure and pin check catches missing README and stale package.json pin", async () => {
   await withTempRepo(async (dir) => {
     await mkdir(path.join(dir, "components/alpha"), { recursive: true });
@@ -306,6 +328,22 @@ test("pin check judges every version mention in a README", async () => {
         "components/alpha/README.md cites yaml@2.9.0",
         "components/alpha/README.md cites yaml@2.8.0",
       ],
+    );
+  });
+});
+
+test("pin check compares a scoped package by its full name", async () => {
+  await withTempRepo(async (dir) => {
+    await writeFixtureFiles(dir, {
+      "components/alpha/package.json": JSON.stringify({
+        devDependencies: { "@biomejs/biome": "2.6.11", yaml: "2.9.1" },
+      }),
+      "components/alpha/README.md": "Pins @biomejs/biome@2.0.0 and @other/yaml@1.0.0.\n",
+    });
+    const findings = await checkComponentStructureAndPins(dir);
+    assert.deepEqual(
+      findings.map(({ message }) => message.split(" but ", 1)[0]),
+      ["components/alpha/README.md cites @biomejs/biome@2.0.0"],
     );
   });
 });

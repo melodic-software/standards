@@ -219,7 +219,7 @@ function validateField({ field, type, rendered, headingLevels, emptyAnswer }) {
 }
 
 export function validateIssueBody({ type, title, body }, contract) {
-  const typeSpec = contract.types[type];
+  const typeSpec = Object.hasOwn(contract.types, type) ? contract.types[type] : undefined;
   if (!typeSpec) {
     const validTypes = Object.keys(contract.types)
       .sort((left, right) => left.localeCompare(right))
