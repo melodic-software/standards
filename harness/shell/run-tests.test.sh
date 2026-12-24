@@ -48,4 +48,10 @@ out="$(run_suites '' failing)"
 rc=$?
 assert_nonzero 'a failing suite fails a local run' "$rc"
 
+git init -q "$scratch/no-suites"
+out="$(cd "$scratch/no-suites" && CI='' bash "$runner" 2>&1)"
+rc=$?
+assert_exit 'a repository with no suite passes' 0 "$rc"
+assert_contains 'a repository with no suite counts none' "$out" '0 files: 0 passed, 0 failed, 0 skipped'
+
 [[ $FAILED -eq 0 ]] || exit 1

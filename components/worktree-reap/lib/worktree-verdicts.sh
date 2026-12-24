@@ -128,6 +128,7 @@ _lane_load_automation_helper() {
     "$here/../../lefthook/lib/automation-conventions.sh" \
     "$here/../lib/automation-conventions.sh"; do
     if [[ -f "$cand" ]]; then
+      AUTOMATION_CONVENTIONS_DIR="${cand%/*}"
       # shellcheck source=../../lefthook/lib/automation-conventions.sh
       . "$cand" && return 0
     fi

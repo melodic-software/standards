@@ -254,6 +254,21 @@ class FileSelection(CensusFolder):
 
 
 class TrackedSubdirectory(GitDiff, unittest.TestCase):
+    def test_git_is_run_by_the_path_it_was_found_at(self):
+        self.commit({"m.py": MOD_PY})
+        with mock.patch.object(
+            census.subprocess, "run", wraps=census.subprocess.run
+        ) as run:
+            self.assertEqual(census.tracked_files([self.repo]), [self.repo / "m.py"])
+        self.assertEqual(run.call_args.args[0][0], shutil.which("git"))
+
+    def test_without_git_every_file_in_the_folder_is_listed(self):
+        self.commit({"m.py": MOD_PY})
+        (self.repo / "untracked.py").write_text(MOD_PY, encoding="utf-8")
+        with mock.patch.object(census.shutil, "which", return_value=None):
+            found = census.tracked_files([self.repo])
+        self.assertEqual([p.name for p in found], ["m.py", "untracked.py"])
+
     def test_only_the_named_folder_is_listed(self):
         enter_directory(self, self.repo)
         Path("sub").mkdir()

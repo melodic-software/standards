@@ -312,6 +312,7 @@ function recordExpressionFindings({
       line: lineNumber,
       actual: opCount,
       limit: maxIfOperators,
+      expression,
       name: keyLabel,
       message: `${keyLabel}: expression has ${String(opCount)} logical operators (max ${String(maxIfOperators)}). Fix: simplify it, or decide in a script step or gate job and read its one output here. Not a fix: hiding conditions in format() or contains(), or raising maxIfOperators.`,
     });

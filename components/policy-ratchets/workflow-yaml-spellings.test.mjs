@@ -9,6 +9,7 @@ const HEADER = ["jobs:", "  build:", "    timeout-minutes: 5"];
 function blockingRules(...lines) {
   const { blockingFindings } = evaluatePolicyRatchets({
     files: [{ path: WORKFLOW, content: `${lines.join("\n")}\n` }],
+    baseFiles: [],
   });
   return blockingFindings.map((finding) => finding.rule);
 }

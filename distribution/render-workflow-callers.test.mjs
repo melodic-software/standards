@@ -124,21 +124,49 @@ test("the review callers start for Dependabot from its requested checks and use 
       source,
     );
     const resolve = jobs["resolve-review-trigger"];
-    assert.deepEqual(resolve.permissions, { actions: "read", "pull-requests": "read" }, source);
-    assert.ok(resolve.if.includes("github.event_name != 'workflow_dispatch'"), source);
-    assert.equal(
-      resolve.steps[0].with["dependabot-review-enabled"],
-      `\${{ vars.DEPENDABOT_REVIEW_ENABLED }}`,
-      source,
-    );
+    assert.deepEqual(resolve.permissions, { "pull-requests": "read" }, source);
+    assert.ok(resolve.if.includes("github.event_name == 'pull_request'"), source);
+    const resolvers = [
+      "resolve-review-trigger",
+      ...(isSynced ? ["resolve-dependabot-review"] : []),
+    ];
+    if (isSynced) {
+      assert.ok(
+        runName.includes("format('Dependabot review {0}', github.event.workflow_run.head_sha)"),
+        source,
+      );
+      const dependabot = jobs["resolve-dependabot-review"];
+      assert.deepEqual(
+        dependabot.if.replace(/^\$\{\{ | \}\}$/gu, "").split(/\s+&&\s+/u),
+        [
+          "vars.AUTOMATION_LANES_ENABLED == 'true'",
+          "vars.AUTOMATION_LANES_REPO_ENABLED == 'true'",
+          "vars.DEPENDABOT_REVIEW_ENABLED == 'true'",
+          "github.event.workflow_run.actor.login == 'dependabot[bot]'",
+          "github.event.workflow_run.head_repository.full_name == github.repository",
+        ],
+        source,
+      );
+      assert.deepEqual(
+        dependabot.permissions,
+        { actions: "read", "pull-requests": "read" },
+        source,
+      );
+      assert.equal(
+        dependabot.steps[0].with["dependabot-review-enabled"],
+        `\${{ vars.DEPENDABOT_REVIEW_ENABLED }}`,
+        source,
+      );
+    }
     assert.equal(on.workflow_dispatch.inputs["head-sha"].default, "", source);
     const review = jobs["review-pull-request"];
-    assert.deepEqual(review.needs, ["verify-trigger", "resolve-review-trigger"], source);
-    assert.equal(
-      review.if,
-      `\${{ !cancelled() && needs.resolve-review-trigger.outputs.proceed == 'true' }}`,
-      source,
-    );
+    assert.deepEqual(review.needs, ["verify-trigger", ...resolvers], source);
+    const proceeds = resolvers.map((job) => `needs.${job}.outputs.proceed == 'true'`);
+    assert.equal(review.if, `\${{ !cancelled() && (${proceeds.join(" || ")}) }}`, source);
+    for (const output of ["pr-number", "head-sha"]) {
+      const values = resolvers.map((job) => `needs.${job}.outputs.${output}`);
+      assert.equal(review.with[output], `\${{ ${values.join(" || ")} }}`, source);
+    }
     assert.equal(
       review.secrets.CLAUDE_CODE_OAUTH_TOKEN,
       `\${{ secrets.REVIEWS_CLAUDE_CODE_OAUTH_TOKEN }}`,

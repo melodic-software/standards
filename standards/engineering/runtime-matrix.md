@@ -6,9 +6,9 @@ Normative organization language versions, automation runtimes, and consumed nati
 
 | Surface | Normative language / runtime | Notes |
 | --- | --- | --- |
-| Scripts, CLIs, and Actions automation | TypeScript 7.0.2 / Node 24 | Default runtime for Actions composite helpers, schemas, and policy tooling (`node-version-file: .node-version`) |
+| Scripts, CLIs, and Actions automation | TypeScript 7 / Node 24 | Default runtime for Actions composite helpers, schemas, and policy tooling. Each repository pins the exact versions: TypeScript in `package.json`, Node in `.node-version` |
 | Cloud services and high-throughput CLI tools | Go | Used where single static binaries or concurrent control-plane daemons fit best |
-| .NET services and IaC tooling | C# / .NET 11.0.1 GA (+ .NET 10 LTS where platform-pinned) | Target .NET 11.0.1 GA by default; pin .NET 10 LTS only where external Azure or hosting runtimes require an LTS target |
+| .NET services and IaC tooling | C# / .NET 11 (+ .NET 10 LTS where platform-pinned) | Target .NET 11 by default; pin .NET 10 LTS only where external Azure or hosting runtimes require an LTS target. Each repository pins the exact SDK in `global.json` |
 | Linting and static analysis tools | Consumed Rust / Go binaries | Consume prebuilt native linters (`biome`, `ruff`, `ast-grep`, `actionlint`, `zizmor`, `typos`, `gitleaks`, `osv-scanner`) rather than reimplementing engines |
 
 ## Related

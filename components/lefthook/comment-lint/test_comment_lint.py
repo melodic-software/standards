@@ -20,13 +20,13 @@ _spec.loader.exec_module(lint)
 lint._CENSUS._ShellComments.STRICT = True
 
 NECESSARY = (
-    "comment outside the necessary posture: delete it, move the reason into the code or the "
-    "commit message, or state the outside constraint with its link in at most 2 comment lines; "
+    "comment outside the necessary posture: delete it and hold its rule in a name, a type or "
+    "a test, or cite the outside source that forces this code in at most 2 comment lines; "
     "/code-tidying:remove-comments fixes it"
 )
 NONE = (
-    "comment outside the none posture: delete it, or move the reason into the code or the "
-    "commit message; /code-tidying:remove-comments fixes it"
+    "comment outside the none posture: delete it and hold its rule in a name, a type or a "
+    "test; /code-tidying:remove-comments fixes it"
 )
 SHA = "3d3c42e5aac5ba805825da76410c181273ba90b1"
 
@@ -332,16 +332,6 @@ class Shape3License(unittest.TestCase):
     def test_run_without_cue_fails(self):
         self.assertEqual(
             flagged("a.sh", "# governed by the terms below\n# more\nx=1\n"), [1, 2]
-        )
-
-
-class Shape4Todo(unittest.TestCase):
-    def test_todo_with_issue_passes(self):
-        self.assertEqual(flagged("a.py", "x = 1  # TODO(#123): drop once fixed\n"), [])
-
-    def test_todo_without_issue_fails(self):
-        self.assertEqual(
-            flagged("a.py", "x = 1  # TODO: drop this\ny = 2  # TODO(123): x\n"), [1, 2]
         )
 
 

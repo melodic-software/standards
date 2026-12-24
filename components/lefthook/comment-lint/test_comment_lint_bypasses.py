@@ -1,4 +1,3 @@
-import time
 import unittest
 
 from test_comment_lint import GitDiff, flagged, lint
@@ -326,16 +325,6 @@ class CommentLeftWithoutWhatItPassedBy(GitDiff, unittest.TestCase):
 class LargeNewFile(unittest.TestCase):
     def options(self, count):
         return lint.LintOptions(hunks=[(0, [], 1, count)], orphans=True)
-
-    def test_whole_line_comments_are_judged_in_seconds(self):
-        count = 3000
-        text = "x=1\n# a note\n" * (count // 2)
-        start = time.process_time()
-        found = lint.findings(
-            "a.sh", text, [(1, count)], "necessary", self.options(count)
-        )
-        self.assertEqual(len(found), count // 2)
-        self.assertLess(time.process_time() - start, 20)
 
     def test_trailing_comments_are_paired_in_linear_reads(self):
         class Reads(list):

@@ -49,15 +49,17 @@ Judges the files whose extension code-extensions.txt lists (in any letter case),
 extensionless files whose first line is a code-shebang.ere line (an sh, bash, dash,
 zsh, node or python3 shebang), except one whose first 10 lines hold a comment or docstring line
 matching a generated-marker.ere line (sync-managed, @generated, or a whole-file
-"do not edit" notice; each skip is named on stderr), through the pygments lexer for
+"do not edit" notice; in a .tmpl file only one in a {{/* */}} comment counts; each skip is
+named on stderr), through the pygments lexer for
 the file's name or shebang (NAME_LEXERS and OWN_LEXERS in comment-census.py hold the
 lexers that pygments does not choose by itself), or POSIX and
 Bash token rules for a shell script. When that rule admits the file a .tmpl file renders to,
 the template is read as that file: chezmoi source prefixes mapped, {{ }} actions blanked, and
 its first non-blank line, and the first line of each block branch that can open the render,
 read as a first line. A template comment over more than one line is judged whatever the
-template renders to. Findings print as
-<path>:<line>: <message> on stderr, then one line naming what is not a fix; block exits 1,
+template renders to. A TODO passes only when it names its issue, as in TODO(#12),
+or a program prints the text that holds it; a comment that only mentions the word writes to-do. Findings print as
+<path>:<line>: <message> on stderr, then what is not a fix; block exits 1,
 report exits 0. A tool failure exits 2 under both: a file the comment reader fails on is named
 on stderr while the other files are still judged. An ADR pointer's record is looked up in comment_adr_dir where
 the file's text is read: the index, the work tree with --worktree, or the pushed tips.
@@ -119,8 +121,29 @@ exts=" $(tr -d '\r' <"$extensions" | tr '[:upper:]' '[:lower:]' | tr '\n' ' ') "
 texts="$CHECKS_TMP/text"
 mkdir -p "$texts"
 : >"$CHECKS_TMP/paths"
+template_comments() {
+  awk '{
+    rest = $0
+    text = ""
+    while (rest != "") {
+      if (!inside) {
+        if (!match(rest, /[{][{]-?[ \t]*\/[*]/)) break
+        rest = substr(rest, RSTART + RLENGTH)
+        inside = 1
+      }
+      close_at = index(rest, "*/")
+      text = text " " (close_at ? substr(rest, 1, close_at - 1) : rest)
+      rest = close_at ? substr(rest, close_at + 2) : ""
+      inside = !close_at
+    }
+    if (text != "") print "#" text
+  }'
+}
 generated() {
-  grep -qiE -f "$marker" < <(head -n 10 "$1")
+  case "$1" in
+    *.[tT][mM][pP][lL]) grep -qiE -f "$marker" < <(head -n 10 "$1" | template_comments) ;;
+    *) grep -qiE -f "$marker" < <(head -n 10 "$1") ;;
+  esac
 }
 code_ext() {
   local rc=1
@@ -324,11 +347,16 @@ if ((rc != 0 && rc != 5)); then
 fi
 if [[ -s "$CHECKS_TMP/findings" ]]; then
   cat "$CHECKS_TMP/findings" >&2
-  unstated=""
-  [[ "$posture" == none ]] || unstated=" that does not state the constraint"
-  printf 'Not a fix: a link%s, a reworded comment, an ignore marker, or a comment_lint_allow or comment_lint_exclude entry.\n' "$unstated" >&2
+  unrelated=""
+  [[ "$posture" == none ]] || unrelated=" to a source that does not force this code"
+  if grep -qvE '^[^:]*:[0-9]+: TODO without an issue' "$CHECKS_TMP/findings"; then
+    printf 'Not a fix: a link%s, a reworded comment, an ignore marker, or a comment_lint_allow or comment_lint_exclude entry.\n' "$unrelated" >&2
+  fi
+  if grep -qE '^[^:]*:[0-9]+: TODO without an issue' "$CHECKS_TMP/findings"; then
+    printf 'Not a fix for a TODO: a name, a date, a link, a directive or an ignore marker in the comment, other words for work that is still open, the number of an issue that does not hold it, or a comment_lint_allow or comment_lint_exclude entry.\n' >&2
+  fi
   if grep -qE '^[^:]*:[0-9]+: doc comment' "$CHECKS_TMP/findings"; then
-    printf 'Not a fix for a doc comment: making the code public or exported, an ordinary comment in its place, longer lines, or a higher doc_max_lines.\n' >&2
+    printf 'Not a fix for a doc comment: making the code public or exported, an ordinary comment in its place, longer lines, general text in a parameter, result, error or example part, or a higher doc_max_lines.\n' >&2
   fi
 fi
 if ((rc == 5)); then

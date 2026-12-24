@@ -63,6 +63,17 @@ following occurs:
   detection, and enough operational evidence to satisfy the third-party review
   criteria.
 
+The named successor is [Betterleaks](https://github.com/betterleaks/betterleaks),
+by the author of Gitleaks. Its
+[version 2](https://github.com/betterleaks/betterleaks/blob/main/docs/v2_migration.md)
+does not load `.gitleaks.toml` or `.gitleaksignore` by itself, needs new ignore
+fingerprints, replaces the `dir` command, `--log-opts` and the JSON report, and
+removes the report templates that [`findings.tmpl`](findings.tmpl) is written for, so
+it is not compatible with this setup. No independent comparison of the two was found.
+Compare them on planted secrets by 2027-03-31, a date of our own choice.
+Run Betterleaks with `--validate=false --analyze=false` and without `-v`, which can
+send a secret that it finds to the provider.
+
 Third-party scanner and action review must apply
 [GitHub's secure-use guidance](https://docs.github.com/en/actions/reference/security/secure-use):
 verify the owner and source repository, audit source and the release or install

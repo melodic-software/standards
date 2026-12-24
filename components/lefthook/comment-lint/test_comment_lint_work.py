@@ -150,6 +150,11 @@ class WorkGrowsWithTheChange(unittest.TestCase):
                 "/// <summary>Adds @.</summary>\npublic int M@() { return 1; }",
                 ("public class A {", "}"),
             ),
+            (
+                "objects.ts",
+                "  {\n    /** Adds @. */\n    v: @,\n  },",
+                ("export const a: A[] = [", "];"),
+            ),
             ("a.go", "\t// V@ adds.\n\tV@ = 1", ("package a\nvar (", ")")),
             (
                 "a.ps1",
@@ -160,6 +165,22 @@ class WorkGrowsWithTheChange(unittest.TestCase):
         ):
             with self.subTest(path=path):
                 self.check(Change(path, lines, wrap=wrap))
+
+    def test_the_scopes_of_an_array_of_objects(self):
+        joined = lint._DOCS.doc_javascript.JOINED
+
+        def stored(count):
+            objects = "\n".join(repeated("  { v: @, w: w(0) },", count))
+            code = f"export const a: A[] = [\n{objects}\n];\n"
+            scopes = lint._CENSUS._sibling("doc_blocks").scopes_of(code, joined)
+            return sum(len(text) for _, stack in scopes for text in stack)
+
+        self.assertLess(
+            stored(MANY) / stored(FEW),
+            PROPORTIONAL,
+            "Each scope keeps the text of the objects before it. Fix: keep only the opening "
+            "of their statement. Not a fix: a higher PROPORTIONAL or a smaller MANY",
+        )
 
 
 if __name__ == "__main__":
