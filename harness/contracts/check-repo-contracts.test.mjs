@@ -98,6 +98,49 @@ test("maintenance workflow issue-filing policy allows only the listed workflows 
   });
 });
 
+test("the issue-filing policy reads every spelling of the permission", async () => {
+  const inJob = (permissions) => `jobs:\n  audit:\n    permissions: ${permissions}\n`;
+  const runsText = "jobs:\n  audit:\n    steps:\n      - run: |\n          issues: write\n";
+  const findingsOf = async (content) => {
+    let count;
+    await withTempRepo(async (dir) => {
+      const wfDir = path.join(dir, ".github/workflows");
+      await mkdir(wfDir, { recursive: true });
+      await writeFile(path.join(wfDir, "maintenance-audit-other.yml"), content);
+      count = (await checkMaintenanceWorkflowIssuePolicy(dir)).length;
+    });
+    return count;
+  };
+  for (const [content, expected] of [
+    ["permissions: { contents: read, issues: write }\n", 1],
+    ['permissions:\n  issues: "write"\n', 1],
+    ["permissions: write-all\n", 1],
+    [inJob("{ issues: 'write' }"), 1],
+    [inJob("write-all"), 1],
+    [inJob("{ issues: read }"), 0],
+    ["permissions: read-all\n", 0],
+    [runsText, 0],
+  ]) {
+    assert.equal(await findingsOf(content), expected, content);
+  }
+});
+
+test("a maintenance workflow that is not valid YAML is named, and the other files are still judged", async () => {
+  await withTempRepo(async (dir) => {
+    const wfDir = path.join(dir, ".github/workflows");
+    await mkdir(wfDir, { recursive: true });
+    await writeFile(path.join(wfDir, "maintenance-a.yml"), "name: a\non: push\nname: b\n");
+    await writeFile(path.join(wfDir, "maintenance-b.yml"), "permissions: write-all\n");
+    const [broken, granted, ...others] = await checkMaintenanceWorkflowIssuePolicy(dir);
+    assert.match(
+      broken.message,
+      /^\.github\/workflows\/maintenance-a\.yml is not valid YAML, .+ line 3, .+Fix: .+Not a fix: /,
+    );
+    assert.equal(granted.file, ".github/workflows/maintenance-b.yml");
+    assert.deepEqual(others, []);
+  });
+});
+
 test("the issue-filing message does not claim that a workflow which only reads issues files them", async () => {
   await withTempRepo(async (dir) => {
     const wfDir = path.join(dir, ".github/workflows");
@@ -109,7 +152,7 @@ test("the issue-filing message does not claim that a workflow which only reads i
     const [finding] = await checkMaintenanceWorkflowIssuePolicy(dir);
     assert.match(
       finding.message,
-      /^\.github\/workflows\/maintenance-list-issues\.yml has "issues: write" or an issue API call, .+ may: maintenance-audit-fleet\.yml, .+Fix: .+Not a fix: /,
+      /^\.github\/workflows\/maintenance-list-issues\.yml has "issues: write", "write-all" or an issue API call, .+ may: maintenance-audit-fleet\.yml, .+Fix: .+Not a fix: /,
     );
   });
 });

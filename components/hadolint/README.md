@@ -17,10 +17,11 @@ which `ci-workflows` reads from this repository at run time (it is not synced).
 
 ## Defaults, extensions and overrides
 
-`ci-workflows` passes `.hadolint.yaml` at run time when a consuming repository
-declares no `.hadolint.yaml` / `.hadolint.yml` of its own. Hadolint reads a
-single config file, so a repository-local `.hadolint.yaml` replaces this policy
-whole.
+CI (`check-static-analysis` in `ci-workflows`) always reads this
+`.hadolint.yaml`, whatever a repository keeps itself. The commit hook
+`standards-hadolint` reads a repository's own `.hadolint.yaml` or
+`.hadolint.yml` instead of this one, so such a file changes the result of the
+hook but not that of CI.
 
 ## Verification
 

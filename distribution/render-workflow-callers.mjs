@@ -163,9 +163,7 @@ ${VERIFY_TRIGGER_JOB}
     if: >-
       \${{ !cancelled()
       && (needs.verify-trigger.outputs.proceed == 'true'
-        || (vars.AUTOMATION_LANES_ENABLED == 'true'
-          && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
-          && github.event.workflow_run.pull_requests[0].number != null)) }}
+        || github.event.workflow_run.pull_requests[0].number != null) }}
     concurrency:
       group: \${{ github.workflow }}-\${{ inputs['pr-number'] || github.event.workflow_run.pull_requests[0].number || github.run_id }}
       cancel-in-progress: false
@@ -185,64 +183,7 @@ ${VERIFY_TRIGGER_JOB}
 `;
 }
 
-const OWN_RESOLVE_JOBS = `  resolve-review-trigger:
-    name: Resolve Review Trigger
-    needs: [verify-trigger]
-    if: >-
-      \${{ !cancelled()
-      && vars.AUTOMATION_LANES_ENABLED == 'true'
-      && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
-      && (github.event_name == 'pull_request'
-        || needs.verify-trigger.outputs.proceed == 'true') }}
-    runs-on: ${LIGHT_RUNNER}
-    timeout-minutes: 5
-    cache-mode: none
-    permissions:
-      pull-requests: read
-    outputs:
-      proceed: \${{ steps.resolve.outputs.proceed }}
-      pr-number: \${{ steps.resolve.outputs.pr-number }}
-      head-sha: \${{ steps.resolve.outputs.head-sha }}
-    steps:
-      - name: Evaluate review trigger and resolve head SHA
-        id: resolve
-        uses: ${ciUses(".github/actions/resolve-pr-review-trigger")}
-        with:
-          event-name: \${{ github.event_name }}
-          verify-proceed: \${{ needs.verify-trigger.outputs.proceed }}
-          pr-number: \${{ inputs['pr-number'] }}
-          head-sha: \${{ inputs['head-sha'] }}
-          token: \${{ github.token }}
-
-  resolve-dependabot-review:
-    name: Resolve Dependabot Review
-    if: >-
-      \${{ vars.AUTOMATION_LANES_ENABLED == 'true'
-      && vars.DEPENDABOT_REVIEW_ENABLED == 'true'
-      && github.event.workflow_run.actor.login == 'dependabot[bot]' }}
-    runs-on: ${LIGHT_RUNNER}
-    timeout-minutes: 5
-    cache-mode: none
-    permissions:
-      actions: read
-      pull-requests: read
-    outputs:
-      proceed: \${{ steps.resolve.outputs.proceed }}
-      pr-number: \${{ steps.resolve.outputs.pr-number }}
-      head-sha: \${{ steps.resolve.outputs.head-sha }}
-    steps:
-      - name: Resolve the update that Dependabot pushed
-        id: resolve
-        if: >-
-          \${{ vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
-          && github.event.workflow_run.head_repository.full_name == github.repository }}
-        uses: ${ciUses(".github/actions/resolve-pr-review-trigger")}
-        with:
-          event-name: \${{ github.event_name }}
-          dependabot-review-enabled: \${{ vars.DEPENDABOT_REVIEW_ENABLED }}
-          token: \${{ github.token }}`;
-
-const SHARED_RESOLVE_JOB = `  resolve-review-trigger:
+const RESOLVE_JOB = `  resolve-review-trigger:
     name: Resolve Review Trigger
     needs: [verify-trigger]
     if: \${{ !cancelled() && vars.AUTOMATION_LANES_ENABLED == 'true' && vars.AUTOMATION_LANES_REPO_ENABLED == 'true' }}
@@ -256,16 +197,7 @@ const SHARED_RESOLVE_JOB = `  resolve-review-trigger:
       pr-number: \${{ inputs['pr-number'] }}
       head-sha: \${{ inputs['head-sha'] }}`;
 
-function renderPrReview({ versionBumpApp, callsSharedTrigger = true } = {}) {
-  const resolvers = [
-    "resolve-review-trigger",
-    ...(callsSharedTrigger ? [] : ["resolve-dependabot-review"]),
-  ];
-  const resolved = (output) =>
-    resolvers.map((job) => `needs.${job}.outputs.${output}`).join(" || ");
-  const proceeds = resolvers.map((job) => `needs.${job}.outputs.proceed == 'true'`).join(" || ");
-  const reviewRuns = callsSharedTrigger ? proceeds : `(${proceeds})`;
-  const eventNumber = callsSharedTrigger ? " || github.event.pull_request.number" : "";
+function renderPrReview({ versionBumpApp } = {}) {
   return `name: On Pull Request Review
 run-name: \${{ github.event_name == 'workflow_run' && format('Dependabot review {0}', github.event.workflow_run.head_sha) || '' }}
 
@@ -299,15 +231,15 @@ permissions: {}
 jobs:
 ${VERIFY_TRIGGER_JOB}
 
-${callsSharedTrigger ? SHARED_RESOLVE_JOB : OWN_RESOLVE_JOBS}
+${RESOLVE_JOB}
 
   review-pull-request:
     name: Review Pull Request
-    needs: [verify-trigger, ${resolvers.join(", ")}]
+    needs: [verify-trigger, resolve-review-trigger]
     concurrency:
-      group: \${{ github.workflow }}-\${{ ${resolved("pr-number")}${eventNumber} || github.run_id }}
+      group: \${{ github.workflow }}-\${{ needs.resolve-review-trigger.outputs.pr-number || github.event.pull_request.number || github.run_id }}
       cancel-in-progress: true
-    if: \${{ !cancelled() && ${reviewRuns} }}
+    if: \${{ !cancelled() && needs.resolve-review-trigger.outputs.proceed == 'true' }}
     cache-mode: none
     permissions:
       contents: read
@@ -316,8 +248,8 @@ ${callsSharedTrigger ? SHARED_RESOLVE_JOB : OWN_RESOLVE_JOBS}
       pull-requests: write
     uses: ${ciUses(".github/workflows/review-pull-request.yml")}
     with:
-      pr-number: \${{ ${resolved("pr-number")} }}
-      head-sha: \${{ ${resolved("head-sha")} }}
+      pr-number: \${{ needs.resolve-review-trigger.outputs.pr-number }}
+      head-sha: \${{ needs.resolve-review-trigger.outputs.head-sha }}
       options-json: \${{ format('{{"stage":{0},"role":"reviews","config-path":"automation.json","broker-url":{1},"broker-audience":{2},"traceparent":{3}}}', toJSON(inputs.stage || 'all'), toJSON(vars.LANES_BROKER_URL || ''), toJSON(vars.LANES_BROKER_AUDIENCE || ''), toJSON(needs.verify-trigger.outputs.traceparent || '')) }}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.REVIEWS_CLAUDE_CODE_OAUTH_TOKEN }}
@@ -353,8 +285,6 @@ ${VERIFY_TRIGGER_JOB}
     needs: [verify-trigger]
     if: >-
       \${{ !cancelled()
-      && vars.AUTOMATION_LANES_ENABLED == 'true'
-      && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
       && (github.event_name == 'schedule'
         || needs.verify-trigger.outputs.proceed == 'true') }}
     cache-mode: none
@@ -415,9 +345,7 @@ ${VERIFY_TRIGGER_JOB}
     if: >-
       \${{ !cancelled()
       && (needs.verify-trigger.outputs.proceed == 'true'
-        || (vars.AUTOMATION_LANES_ENABLED == 'true'
-          && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
-          && contains(',push,schedule,', format(',{0},', github.event.workflow_run.event)))) }}
+        || contains(',push,schedule,', format(',{0},', github.event.workflow_run.event))) }}
     concurrency:
       group: \${{ github.workflow }}-\${{ github.event.repository.default_branch }}
       cancel-in-progress: false
@@ -454,7 +382,6 @@ export function renderAllCallers() {
     }),
     ".github/workflows/on-pull-request-review.yml": renderPrReview({
       versionBumpApp: "melodic-standards-sync",
-      callsSharedTrigger: false,
     }),
     "components/pr-unblock/on-pull-request-unblock.yml": prUnblock,
     ".github/workflows/on-pull-request-unblock.yml": prUnblock,

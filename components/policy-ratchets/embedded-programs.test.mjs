@@ -264,6 +264,18 @@ test("an old program with one of two values is old, and blocks when either value
   assert.deepEqual(blocked(base, { "a.sh": script(30, 21) }), ["a.sh:30"]);
 });
 
+test("a program that a long chain of variables builds is read whole", () => {
+  const links = 5_000;
+  const chain = Array.from(
+    { length: links },
+    (_, index) => `v${String(index + 1)}="\${v${String(index)}}\nprint ${String(index)}"\n`,
+  );
+  const content = `v0='BEGIN { a = 1 }'\n${chain.join("")}awk "$v${String(links)}" "$1"\n`;
+  const [program, ...others] = readPrograms({ path: "a.sh", content });
+  assert.deepEqual(others, []);
+  assert.equal(program.lines.length, links + 1);
+});
+
 test("a program in many variables with two values is found once", () => {
   const names = Array.from({ length: 60 }, (_, index) => `p${String(index)}`);
   const values = names.map((name, at) => {

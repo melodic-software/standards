@@ -65,7 +65,7 @@ const ATTRIBUTES = {
   },
 };
 const ANY_SUPPRESSION_RE =
-  /disable|ignore|cant-fail-ok|pyright|@ts-|noqa|pragma|nosec|nosemgrep|nolint|suppress|selene|skip|gitleaks|spellchecker:off|rubocop|configure-file/iu;
+  /disable|ignore|code generated|cant-fail-ok|pyright|@ts-|noqa|pragma|nosec|nosemgrep|nolint|suppress|selene|skip|gitleaks|spellchecker:off|rubocop|configure-file/iu;
 
 export const SUPPRESSION_CATEGORIES = Object.freeze({
   "outside-limit": "a tool or owner outside this file forces it",
@@ -125,7 +125,10 @@ function readDirectives({ line, isTop }, directives) {
   return line.comments.flatMap((comment, index) => {
     const textOf = ({ allowsLead }) =>
       allowsLead ? comment.replace(COMMENT_LEAD_RE, "") : comment;
-    const found = directives.find((candidate) => candidate.pattern.test(textOf(candidate)));
+    const found = directives.find(
+      (candidate) =>
+        (isTop || !candidate.isReadOnlyAtTop) && candidate.pattern.test(textOf(candidate)),
+    );
     if (!found) return [];
     const text = textOf(found);
     const match = found.pattern.exec(text);

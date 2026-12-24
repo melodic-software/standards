@@ -46,67 +46,24 @@ jobs:
   resolve-review-trigger:
     name: Resolve Review Trigger
     needs: [verify-trigger]
-    if: >-
-      ${{ !cancelled()
-      && vars.AUTOMATION_LANES_ENABLED == 'true'
-      && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
-      && (github.event_name == 'pull_request'
-        || needs.verify-trigger.outputs.proceed == 'true') }}
-    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}
-    timeout-minutes: 5
-    cache-mode: none
-    permissions:
-      pull-requests: read
-    outputs:
-      proceed: ${{ steps.resolve.outputs.proceed }}
-      pr-number: ${{ steps.resolve.outputs.pr-number }}
-      head-sha: ${{ steps.resolve.outputs.head-sha }}
-    steps:
-      - name: Evaluate review trigger and resolve head SHA
-        id: resolve
-        uses: melodic-software/ci-workflows/.github/actions/resolve-pr-review-trigger@main
-        with:
-          event-name: ${{ github.event_name }}
-          verify-proceed: ${{ needs.verify-trigger.outputs.proceed }}
-          pr-number: ${{ inputs['pr-number'] }}
-          head-sha: ${{ inputs['head-sha'] }}
-          token: ${{ github.token }}
-
-  resolve-dependabot-review:
-    name: Resolve Dependabot Review
-    if: >-
-      ${{ vars.AUTOMATION_LANES_ENABLED == 'true'
-      && vars.DEPENDABOT_REVIEW_ENABLED == 'true'
-      && github.event.workflow_run.actor.login == 'dependabot[bot]' }}
-    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}
-    timeout-minutes: 5
-    cache-mode: none
+    if: ${{ !cancelled() && vars.AUTOMATION_LANES_ENABLED == 'true' && vars.AUTOMATION_LANES_REPO_ENABLED == 'true' }}
     permissions:
       actions: read
       pull-requests: read
-    outputs:
-      proceed: ${{ steps.resolve.outputs.proceed }}
-      pr-number: ${{ steps.resolve.outputs.pr-number }}
-      head-sha: ${{ steps.resolve.outputs.head-sha }}
-    steps:
-      - name: Resolve the update that Dependabot pushed
-        id: resolve
-        if: >-
-          ${{ vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
-          && github.event.workflow_run.head_repository.full_name == github.repository }}
-        uses: melodic-software/ci-workflows/.github/actions/resolve-pr-review-trigger@main
-        with:
-          event-name: ${{ github.event_name }}
-          dependabot-review-enabled: ${{ vars.DEPENDABOT_REVIEW_ENABLED }}
-          token: ${{ github.token }}
+    cache-mode: none
+    uses: melodic-software/ci-workflows/.github/workflows/pr-review-resolve-trigger.yml@main
+    with:
+      verify-proceed: ${{ needs.verify-trigger.outputs.proceed }}
+      pr-number: ${{ inputs['pr-number'] }}
+      head-sha: ${{ inputs['head-sha'] }}
 
   review-pull-request:
     name: Review Pull Request
-    needs: [verify-trigger, resolve-review-trigger, resolve-dependabot-review]
+    needs: [verify-trigger, resolve-review-trigger]
     concurrency:
-      group: ${{ github.workflow }}-${{ needs.resolve-review-trigger.outputs.pr-number || needs.resolve-dependabot-review.outputs.pr-number || github.run_id }}
+      group: ${{ github.workflow }}-${{ needs.resolve-review-trigger.outputs.pr-number || github.event.pull_request.number || github.run_id }}
       cancel-in-progress: true
-    if: ${{ !cancelled() && (needs.resolve-review-trigger.outputs.proceed == 'true' || needs.resolve-dependabot-review.outputs.proceed == 'true') }}
+    if: ${{ !cancelled() && needs.resolve-review-trigger.outputs.proceed == 'true' }}
     cache-mode: none
     permissions:
       contents: read
@@ -115,8 +72,8 @@ jobs:
       pull-requests: write
     uses: melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main
     with:
-      pr-number: ${{ needs.resolve-review-trigger.outputs.pr-number || needs.resolve-dependabot-review.outputs.pr-number }}
-      head-sha: ${{ needs.resolve-review-trigger.outputs.head-sha || needs.resolve-dependabot-review.outputs.head-sha }}
+      pr-number: ${{ needs.resolve-review-trigger.outputs.pr-number }}
+      head-sha: ${{ needs.resolve-review-trigger.outputs.head-sha }}
       options-json: ${{ format('{{"stage":{0},"role":"reviews","config-path":"automation.json","broker-url":{1},"broker-audience":{2},"traceparent":{3}}}', toJSON(inputs.stage || 'all'), toJSON(vars.LANES_BROKER_URL || ''), toJSON(vars.LANES_BROKER_AUDIENCE || ''), toJSON(needs.verify-trigger.outputs.traceparent || '')) }}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.REVIEWS_CLAUDE_CODE_OAUTH_TOKEN }}

@@ -18,7 +18,11 @@ its own root config by relative path while retaining repository-specific scope:
 
 Biome owns lint, format, and import sorting; TypeScript owns type correctness.
 Project scope belongs in the target's root config and is intentionally absent
-from the shared file. The ruleset needs Biome 2.6.11 or later within major
+from the shared file: Biome joins the lists of both files, so an entry there would
+widen or replace the scope of a target. For `packages.lock.json` the shared file
+only turns the formatter off, because
+[NuGet restore](https://learn.microsoft.com/nuget/consume-packages/package-references-in-project-files#locking-dependencies)
+writes it in its own layout. The ruleset needs Biome 2.6.11 or later within major
 version 2. `fixtures/` and `biome.test.sh` prove named non-default rules fire
 through a relative-path extends.
 

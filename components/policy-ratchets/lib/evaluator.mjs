@@ -221,7 +221,13 @@ function collectMonotonicPairs(sources, ratchets) {
       }),
     ),
     run((f) => evaluateLegacyGithubJs(f, ratchets.banLegacyGithubJs)),
-    [evaluateSuppressionGrowth(changes, ratchets.noSuppressionGrowth).filter(isScanned), []],
+    [
+      evaluateSuppressionGrowth(changes, ratchets.noSuppressionGrowth, {
+        repositoryFiles,
+        baseRepositoryFiles: restoreBaseTree(baseRepositoryFiles ?? [], changes),
+      }).filter(isScanned),
+      [],
+    ],
     [
       unwiredTests,
       unwiredTests.length > 0 && baseRepositoryFiles

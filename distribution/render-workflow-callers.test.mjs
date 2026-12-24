@@ -4,8 +4,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
-import { parse } from "yaml";
+import { parse, stringify } from "yaml";
 
+import { evaluateWorkflowIfComplexity } from "../components/policy-ratchets/lib/workflow-scanners.mjs";
 import { diffCallers, renderAllCallers } from "./render-workflow-callers.mjs";
 
 const CI_WORKFLOWS = "melodic-software/ci-workflows/.github";
@@ -149,30 +150,6 @@ test("the review callers start for Dependabot from its requested checks and use 
   }
 });
 
-test("this repository's own review caller resolves both triggers in its own jobs", () => {
-  const jobs = jobsOf(".github/workflows/on-pull-request-review.yml");
-  const resolve = jobs["resolve-review-trigger"];
-  assert.deepEqual(resolve.permissions, { "pull-requests": "read" });
-  assert.ok(resolve.if.includes("github.event_name == 'pull_request'"));
-  const dependabot = jobs["resolve-dependabot-review"];
-  const conditions = ({ if: condition }) =>
-    condition.replace(/^\$\{\{ | \}\}$/gu, "").split(/\s+&&\s+/u);
-  assert.deepEqual(conditions(dependabot), [
-    "vars.AUTOMATION_LANES_ENABLED == 'true'",
-    "vars.DEPENDABOT_REVIEW_ENABLED == 'true'",
-    "github.event.workflow_run.actor.login == 'dependabot[bot]'",
-  ]);
-  assert.deepEqual(conditions(dependabot.steps[0]), [
-    "vars.AUTOMATION_LANES_REPO_ENABLED == 'true'",
-    "github.event.workflow_run.head_repository.full_name == github.repository",
-  ]);
-  assert.deepEqual(dependabot.permissions, { actions: "read", "pull-requests": "read" });
-  assert.equal(
-    dependabot.steps[0].with["dependabot-review-enabled"],
-    `\${{ vars.DEPENDABOT_REVIEW_ENABLED }}`,
-  );
-});
-
 test("the synced review callers resolve both triggers in one shared job behind the lane switches", () => {
   for (const source of SYNCED_REVIEW_CALLERS) {
     const jobs = jobsOf(source);
@@ -273,6 +250,18 @@ test("red-main recovery starts from a push or scheduled run on main", () => {
     issues: "write",
     "pull-requests": "write",
   });
+});
+
+test("the agent jobs keep their conditions within the operator limit", () => {
+  for (const [source, id] of [
+    ["components/pr-unblock/on-pull-request-unblock.yml", "unblock-pull-request"],
+    ["components/red-main-recovery/on-red-main-recovery.yml", "recover-red-main"],
+    ["components/telemetry-schedule/on-telemetry-schedule.yml", "analyze-telemetry"],
+  ]) {
+    const content = stringify({ jobs: { [id]: { if: jobsOf(source)[id].if } } });
+    const file = { path: ".github/workflows/caller.yml", content };
+    assert.deepEqual(evaluateWorkflowIfComplexity([file]), [], source);
+  }
 });
 
 test("diffCallers reports edited and missing caller files", async () => {

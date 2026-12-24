@@ -13,5 +13,5 @@ Sync-managed thin caller (`.github/workflows/on-telemetry-schedule.yml`) rendere
 ## Contract
 
 - Triggers on daily `schedule` (`13 5 * * *`) and `workflow_dispatch` (`lookback-days` defaulting to `"14"`).
-- Gates `workflow_dispatch` through `verify-trigger.yml` on the default branch and gates `analyze-telemetry` on `AUTOMATION_LANES_ENABLED`, `AUTOMATION_LANES_REPO_ENABLED`, and schedule or verified dispatch.
+- Gates `workflow_dispatch` through `verify-trigger.yml` on the default branch and gates `analyze-telemetry` on schedule or verified dispatch. The only job of the called workflow tests `AUTOMATION_LANES_ENABLED` and `AUTOMATION_LANES_REPO_ENABLED`.
 - Zero LLM secrets (`allowedSecrets: {}`); passes `actions: read`, `contents: read`, `id-token: write`, `issues: write` and broker OIDC variables.

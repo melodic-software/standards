@@ -39,7 +39,7 @@
       "id": "powershell",
       "label": "PowerShell",
       "product": "powershell",
-      "pinnedCycle": "7.4",
+      "pinnedCycle": "7.6",
       "checkNewLts": true
     },
     {

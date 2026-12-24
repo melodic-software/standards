@@ -19,25 +19,43 @@ function parseJsonc(source) {
   return JSON.parse(cleaned);
 }
 
+const CATCH_ALL = "**";
+
 function collectIncludes(configPath) {
   const config = parseJsonc(fs.readFileSync(configPath, "utf8"));
   const { resolve } = createRequire(path.resolve(configPath));
   const inherited = [config?.extends ?? []]
     .flat()
     .filter((entry) => entry !== "//")
-    .flatMap((entry) => collectIncludes(resolve(entry)));
-  return [...inherited, ...(config?.files?.includes ?? [])];
+    .flatMap((entry) => Object.values(collectIncludes(resolve(entry))).flat());
+  return { inherited, own: config?.files?.includes ?? [] };
 }
 
-export function readRepoIncludes(configPath) {
-  if (!configPath) return [];
+function readIncludes(configPath) {
+  if (!configPath) return { inherited: [], own: [] };
   try {
     return collectIncludes(configPath);
   } catch {
-    return [];
+    return { inherited: [], own: [] };
   }
 }
 
+export function readRepoIncludes(configPath) {
+  const { inherited, own } = readIncludes(configPath);
+  return [...inherited, ...own];
+}
+
+function describeLayer(configPath) {
+  const { inherited, own } = readIncludes(configPath);
+  const scannedPaths = inherited.length + own.length > 0 ? "" : `"${CATCH_ALL}", `;
+  const isOnlyCatchAll = own[0] === CATCH_ALL && !inherited.includes(CATCH_ALL);
+  const rules = { suspicious: { noBiomeFirstException: "off" } };
+  const overrides = isOnlyCatchAll
+    ? [{ includes: [path.basename(configPath)], linter: { rules } }]
+    : [];
+  return `${scannedPaths}\n${JSON.stringify(overrides)}\n`;
+}
+
 if (import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) {
-  process.stdout.write(readRepoIncludes(process.argv[2]).length > 0 ? "" : '"**", ');
+  process.stdout.write(describeLayer(process.argv[2]));
 }

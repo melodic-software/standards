@@ -15,6 +15,7 @@ import {
   readPythonLayout,
 } from "./cant-fail-python.mjs";
 import { DEFAULT_RATCHETS } from "./defaults.mjs";
+import { lexLines } from "./suppression-lexer.mjs";
 import { SKIPPED_PATH_RE, TEST_FILE_PATTERNS } from "./test-files.mjs";
 
 export { maskJsLiterals };
@@ -365,6 +366,24 @@ function scanFocusedJsTests(file, lines, severity) {
   return Object.freeze(findings);
 }
 
+function joinPowerShellPipelines(lines) {
+  const joined = [...lines];
+  let pipeline = null;
+  for (const [index, line] of lexLines(lines.join("\n"), "powershell").entries()) {
+    const isContinued = pipeline !== null;
+    if (isContinued && line.uncommented.trim() === "") continue;
+    pipeline ??= { start: index, code: "", comments: [] };
+    pipeline.code += ` ${line.uncommented.trim()}`;
+    pipeline.comments.push(...line.comments);
+    if (isContinued) {
+      joined[index] = "";
+      joined[pipeline.start] = [pipeline.code, ...pipeline.comments].join(" #");
+    }
+    if (!line.code.trimEnd().endsWith("|")) pipeline = null;
+  }
+  return joined;
+}
+
 function scanBraceLanguageBlocks({ file, lines, severity, language, headerMatcher, helperRe }) {
   const profile = getLanguageProfile(language);
   const blockMode =
@@ -375,11 +394,13 @@ function scanBraceLanguageBlocks({ file, lines, severity, language, headerMatche
     if (testName === null) continue;
     const block = extractBraceBlock(lines, i, 240, blockMode);
     if (!block) continue;
+    const bodyLines =
+      language === "powershell" ? joinPowerShellPipelines(block.lines) : block.lines;
     findings.push(
       ...evaluateExtractedTestBlock({
         file,
         severity,
-        block: { line: i + 1, name: testName, lines: block.lines },
+        block: { line: i + 1, name: testName, lines: bodyLines },
         profile,
         helperRe,
         exemptPattern: EXEMPTION_RE,

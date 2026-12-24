@@ -71,11 +71,15 @@ layer_biome_config() {
   layered_config=$layered_config_dir/biome.json
   repository_layer=""
   scanned_paths='"**", '
+  layer_overrides='[]'
   if [ -n "$repository_biome_file" ]; then
     repository_layer=", \"$repository_root/$repository_biome_file\""
     if grep -qE '"(includes|extends)"' "$repository_biome_file" 2>/dev/null; then
       require_node 'this check'
-      scanned_paths=$(node "$standards_root/components/lefthook/lib/biome-includes.mjs" "$repository_biome_file") || exit 1
+      layer=$(node "$standards_root/components/lefthook/lib/biome-includes.mjs" "$repository_biome_file") || exit 1
+      { read -r scanned_paths && read -r layer_overrides; } <<LAYER || exit 1
+$layer
+LAYER
     fi
   fi
   cat >"$layered_config" <<JSON || exit 1
@@ -83,7 +87,8 @@ layer_biome_config() {
   "root": true,
   "extends": ["$standards_root/components/biome/biome.json"$repository_layer],
   "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
-  "files": { "includes": [$scanned_paths"!!.claude/worktrees"$(neighboring_worktrees)] }
+  "files": { "includes": [$scanned_paths"!!.claude/worktrees"$(neighboring_worktrees)] },
+  "overrides": $layer_overrides
 }
 JSON
 }

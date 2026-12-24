@@ -52,6 +52,7 @@ const DIRECTIVES = [
   ["a.sh", "# shellcheck disable=SC2086 # reason", "shellcheck SC2086 in the whole file"],
   ["a.go", "f() //nolint:errcheck // reason", "golangci-lint errcheck"],
   ["a.go", "f() // #nosec G204", "gosec G204"],
+  ["a.go", "//gocyclo:ignore", "gocyclo -"],
   ["a.cs", "#pragma warning disable CA1822 // reason", "#pragma warning CA1822 in the whole file"],
   ["a.cs", '[SuppressMessage("Design", "CA1031:Name")]', "SuppressMessage CA1031"],
   [
@@ -224,6 +225,7 @@ const NOT_A_DIRECTIVE = {
   "a Markdown fence": ["a.md", "```html", "<!-- markdownlint-disable MD013 -->", "```"],
   "prose about a directive": ["a.sh", "# a shellcheck disable=SC2086 would hide this"],
   "a spaced nolint, which golangci-lint ignores": ["a.go", "f() // nolint:errcheck"],
+  "a spaced directive, which gocyclo ignores": ["a.go", "// gocyclo:ignore"],
   "a Lua comment that a lower level does not close": [
     "a.lua",
     "--[=[ a ]]",

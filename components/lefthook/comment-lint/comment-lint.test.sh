@@ -149,6 +149,15 @@ for level in report block; do
     "$rc|$(grep -qxF "$(finding ok.sh 2 necessary)" <<<"$out" && echo yes)|$(grep -qF 'bad.sh: not judged' <<<"$out" && echo yes)"
 done
 
+printf 'set -T\ntrap '\''[[ "$BASH_COMMAND" != judge_input=* ]] || sleep 0.5'\'' DEBUG\n' >"$WORK/slow-start"
+new_repo 'comment_lint: block'
+printf 'x=1\n# note\n' >"$REPO/ok.sh"
+git -C "$REPO" add ok.sh
+out="$(cd "$REPO" && BASH_ENV="$WORK/slow-start" PATH="$UNPARSED:$PATH" bash "$CHECK" 2>&1 >/dev/null </dev/null)"
+rc=$?
+expect "a judge that ends before the lint writes to it: exit 2, and its finding is still reported" "2|1|0" \
+  "$rc|$(grep -cxF "$(finding ok.sh 2 necessary)" <<<"$out")|$(grep -cE 'unbound variable|ambiguous redirect' <<<"$out")"
+
 for setting in '"posture":"none\n"' '"lint":""' '"lint":"block\n"'; do
   new_repo 'comment_lint: block'
   printf '{"conventions":{"commentPolicy":{%s}}}\n' "$setting" >"$REPO/automation.json"
@@ -400,6 +409,14 @@ for level in 'comment_lint: off' '' 'comment_lint: loud'; do
   else
     expect "level '${level:-unset}': silent, exit 0" "0|" "$got"
   fi
+done
+
+for setting in 'comment_posture: strip' 'doc_scope: some' 'doc_max_lines: 41' 'class_c_max_lines: 0'; do
+  new_repo 'comment_lint: block' "$setting"
+  stage_fixture planted.sh.txt src/a.sh
+  got="$(check "$REPO")"
+  expect "an invalid ${setting%%:*} is named with its value, and the lint still runs" "1|1|1" \
+    "${got%%|*}|$(grep -c "invalid ${setting%%:*} in docs/conventions/comment-policy.yaml: ${setting#*: }\. Fix: .* Not a fix: " <<<"$got")|$(grep -cxF "$(finding src/a.sh 3 necessary)" <<<"$got")"
 done
 
 for posture in explanatory strict balanced conservative; do

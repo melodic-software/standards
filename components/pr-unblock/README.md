@@ -15,5 +15,5 @@ Sync-managed thin caller workflow (`.github/workflows/on-pull-request-unblock.ym
 ## Contract
 
 - Triggers on `workflow_run` (`workflows: [On Pull Request Review, PR Require Checks]`, `types: [completed]`) and `workflow_dispatch` (`pr-number` required).
-- Gates `workflow_dispatch` through `verify-trigger.yml` on the default branch, and gates `workflow_run` on `AUTOMATION_LANES_ENABLED`, `AUTOMATION_LANES_REPO_ENABLED`, and a non-null `github.event.workflow_run.pull_requests[0].number` so non-PR runs (`main` pushes, schedules, dispatches) and cross-repo forks skip cleanly.
+- Gates `workflow_dispatch` through `verify-trigger.yml` on the default branch, and gates `workflow_run` on a non-null `github.event.workflow_run.pull_requests[0].number` so non-PR runs (`main` pushes, schedules, dispatches) and cross-repo forks skip cleanly. The first job of the called workflow tests `AUTOMATION_LANES_ENABLED` and `AUTOMATION_LANES_REPO_ENABLED`, and every other job there depends on it.
 - Calls `melodic-software/ci-workflows/.github/workflows/unblock-pull-request.yml` (`@main` for every consumer) with job-level non-canceling per-PR concurrency, least-privilege permissions (`actions: read`, `checks: read`, `contents: read`, `id-token: write`), `toJSON(...)`-escaped `options-json`, and the two `automations` OAuth secrets (zero metered `CLAUDE_API_KEY` pass-through).

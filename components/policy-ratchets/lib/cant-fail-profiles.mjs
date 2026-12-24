@@ -6,7 +6,6 @@ const SHARED_SELF_COMPARE_RES = Object.freeze([
   /\bAssert\s*\.\s*Equal\s*\(\s*([A-Za-z_][A-Za-z0-9_.]*)\s*,\s*\1\s*\)/u,
   /^\s*assert\s+([A-Za-z_][A-Za-z0-9_.]*)\s*==\s*\1\s*(?:#.*)?$/u,
   /\[\s*"\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?"\s*(?:=|==|-eq)\s*"\$\{?\1\}?"\s*\]/u,
-  /\$([A-Za-z_][A-Za-z0-9_]*)\s*\|\s*Should\s+-Be(?:Exactly)?\s+\$\1\b/iu,
 ]);
 
 const RECOMPUTED_RES = Object.freeze([
@@ -14,6 +13,13 @@ const RECOMPUTED_RES = Object.freeze([
   /\bAssert\s*\.\s*Equal\s*\(\s*([A-Za-z_][A-Za-z0-9_]*\s*\([^)]+\))\s*,\s*\1\s*\)/u,
   /^\s*assert\s+([A-Za-z_][A-Za-z0-9_]*\s*\([^)]+\))\s*==\s*\1\s*(?:#.*)?$/u,
 ]);
+
+const PIPELINE_START = String.raw`(?:^|[;{}(\]]|(?<!-[\w-]*)=|\breturn\b)\s*`;
+const END_OF_VALUE = String.raw`(?![\w.[:])`;
+const PESTER_SAME_VALUE_RE = new RegExp(
+  String.raw`${PIPELINE_START}(\$[a-z_]\w*|1)\s*\|\s*Should\s+-Be(?:Exactly)?\s+\1${END_OF_VALUE}`,
+  "iu",
+);
 
 const PROFILES = Object.freeze({
   "js-ts": {
@@ -96,10 +102,7 @@ const PROFILES = Object.freeze({
     language: "powershell",
     assertionSignalRe: /\|\s*Should\b|\bthrow\b|\bAssert-[A-Za-z]+/iu,
     mockOnlyRe: /\bShould\s+-Invoke\b/iu,
-    trivialAssertRe: Object.freeze([
-      /\$true\s*\|\s*Should\s+-Be(?:Exactly)?\s+\$true/iu,
-      /1\s*\|\s*Should\s+-Be\s+1\b/iu,
-    ]),
+    trivialAssertRe: Object.freeze([PESTER_SAME_VALUE_RE]),
     selfCompareRe: SHARED_SELF_COMPARE_RES,
     conditionalStartRe: /^\s*if\s*\(/iu,
     earlyReturnRe: /^\s*return\b/iu,

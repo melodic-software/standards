@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -252,4 +252,41 @@ test("HOOK_BIOME_COMPLEXITY_DISABLED=true opts out cleanly and legacy HOOK_BIOME
     process.chdir(prevCwd);
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+function lintOwnBiomeConfig(sharedIncludes, ownIncludes) {
+  const { dir, env } = makeTempRepo();
+  try {
+    const remote = path.join(dir, ".git/info/lefthook-remotes/standards-main");
+    fs.mkdirSync(path.dirname(remote), { recursive: true });
+    fs.symlinkSync(REPO_ROOT, remote);
+    const writeConfig = (name, config) =>
+      fs.writeFileSync(path.join(dir, name), JSON.stringify(config));
+    writeConfig("automation.json", { checks: {} });
+    writeConfig("shared.json", { root: false, files: { includes: sharedIncludes } });
+    writeConfig("biome.json", {
+      root: true,
+      extends: ["./shared.json"],
+      files: { includes: ownIncludes },
+    });
+    const { status, stderr } = spawnSync(
+      "sh",
+      [path.join(remote, ".lefthook/pre-commit/standards-lint-js.sh"), "biome.json"],
+      { cwd: dir, env, encoding: "utf8" },
+    );
+    return { status, reportsRule: stderr.includes("noBiomeFirstException") };
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("a catch-all scope that no extended file repeats is not reported", () => {
+  assert.deepEqual(lintOwnBiomeConfig(["src/**"], ["**", "!dist"]), {
+    status: 0,
+    reportsRule: false,
+  });
+});
+
+test("a catch-all scope that an extended file repeats is reported", () => {
+  assert.deepEqual(lintOwnBiomeConfig(["**"], ["**", "!dist"]), { status: 1, reportsRule: true });
 });
