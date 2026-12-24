@@ -34,7 +34,7 @@ const SHELL_WORDS = new Set(
 
 const CHECKOUT = /\$\{(?:STANDARDS|CI_WORKFLOWS)_DIR:-\$\([^)]*\)\/github\.com\/[\w/-]+\}/gu;
 const REPOSITORY_PATH =
-  /(?:\$(?<variable>std|ciw)\/|melodic-software\/(?<repository>standards|ci-workflows)(?:\}\/| (?=[\w-]*[./]\w)))(?<file>\.?\w[\w./-]*)/gu;
+  /(?:\$(?<variable>std|ciw)\/|refs\/remotes\/origin\/HEAD:|melodic-software\/(?<repository>standards|ci-workflows)(?:\}\/| (?=[\w-]*[./]\w)))(?<file>\.?\w[\w./-]*)/gu;
 const OWN_PATH = /(?<![\w./}-])(?:components|harness|distribution|\.github)\/[\w./-]+(?![\w*<])/gu;
 const CONFIG_FILE =
   /(?<=\s)--?(?:config(?:-file|-path)?|rcfile|base|overlay)[= ](?<file>\.?\w[\w./-]*)/gu;
@@ -139,11 +139,14 @@ function findSubsetProblems(text) {
 const REPOSITORY_OF = { std: "standards", ciw: "ci-workflows" };
 
 const normalizeCheckouts = (text) =>
-  text.replace(/\$\{(std|ciw)\}/gu, "$$$1").replace(/\\?"(?=\/)/gu, "");
+  text
+    .replace(/\$\{(std|ciw)\}/gu, "$$$1")
+    .replace(/\bgit -C "\$std"/gu, "git")
+    .replace(/\\?"(?=\/)/gu, "");
 
 const findRepositoryPaths = (text) =>
   [...normalizeCheckouts(text).matchAll(REPOSITORY_PATH)].map(({ groups }) => ({
-    repository: groups.repository ?? REPOSITORY_OF[groups.variable],
+    repository: groups.repository ?? REPOSITORY_OF[groups.variable ?? "std"],
     file: groups.file.replace(/\.$/u, ""),
   }));
 
@@ -457,7 +460,7 @@ const FAULTS = [
   {
     name: "a dead path in a prerequisite",
     record: "markdown",
-    change: ["/standards}/.markdownlint-cli2.jsonc", "/standards}/.markdownlint.jsonc"],
+    change: ["HEAD:.markdownlint-cli2.jsonc", "HEAD:.markdownlint.jsonc"],
     problem: /melodic-software\/standards has no \.markdownlint\.jsonc/u,
   },
   {
@@ -702,3 +705,110 @@ test("the workflow-policies record blocks on a naming finding, as shared CI does
     /^node \S+\/naming-lint\.mjs .*--mode enforcing$/mu,
   );
 });
+
+const CONFIGS = {
+  bash: [".shellcheckrc"],
+  markdown: [".markdownlint-cli2.jsonc"],
+  "cross-cutting": ["_typos.toml", ".gitleaks.toml", ".editorconfig-checker.json", "lychee.toml"],
+};
+const PRINT_CONFIGS = `#!/bin/sh
+for argument; do
+  file="\${argument#--rcfile=}"
+  [ ! -f "$file" ] || echo "$(basename "$file") $(cat "$file")"
+done
+`;
+
+function git(folder, ...args) {
+  const identity = ["-c", "user.name=fixture", "-c", "user.email=fixture@example.com"];
+  const settings = [...identity, "-c", "commit.gpgsign=false", "-c", "core.hooksPath="];
+  execFileSync("git", ["-C", folder, ...settings, ...args], { stdio: "pipe" });
+}
+
+function writeConfigs(folder, text) {
+  for (const name of Object.values(CONFIGS).flat()) {
+    writeFileSync(path.join(folder, name), text);
+  }
+}
+
+function makeFolderWithoutRemote() {
+  const folder = mkdtempSync(path.join(scratch, "standards-"));
+  writeConfigs(folder, "checked out");
+  return folder;
+}
+
+function makeCloneOnOldBranch() {
+  const origin = mkdtempSync(path.join(scratch, "origin-"));
+  const clone = path.join(mkdtempSync(path.join(scratch, "clone-")), "standards");
+  git(origin, "init", "--quiet", "--initial-branch=main");
+  git(origin, "commit", "--quiet", "--allow-empty", "--message=old");
+  git(origin, "branch", "old");
+  writeConfigs(origin, "merged");
+  git(origin, "add", "--all");
+  git(origin, "commit", "--quiet", "--message=merged");
+  git(origin, "clone", "--quiet", ".", clone);
+  git(clone, "checkout", "--quiet", "old");
+  return clone;
+}
+
+function runWithStandards(command, standardsDir) {
+  const tools = mkdtempSync(path.join(scratch, "tools-"));
+  const temporary = mkdtempSync(path.join(scratch, "temporary-"));
+  for (const tool of [
+    "editorconfig-checker",
+    "gitleaks",
+    "lychee",
+    "markdownlint-cli2",
+    "shellcheck",
+    "shfmt",
+    "typos",
+  ]) {
+    writeFileSync(path.join(tools, tool), PRINT_CONFIGS, { mode: 0o755 });
+  }
+  const { status, stdout, stderr } = spawnSync(
+    "sh",
+    ["-c", command.replaceAll("<files>", "file")],
+    {
+      cwd: mkdtempSync(path.join(scratch, "repository-")),
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        EC_BIN: "",
+        PATH: `${tools}${path.delimiter}${process.env.PATH}`,
+        STANDARDS_DIR: standardsDir,
+        TMPDIR: temporary,
+      },
+    },
+  );
+  return { status, read: stdout.trim().split("\n"), stderr, left: readdirSync(temporary) };
+}
+
+for (const [ecosystem, names] of Object.entries(CONFIGS)) {
+  const { record } = readRecord(readRoot(`${RECORDS}/${ecosystem}${ORG_SUFFIX}`), ORG_SCHEMA);
+  const commands = ["check-cmd", "fix-cmd"]
+    .map((key) => record[key])
+    .filter((command) => command?.includes("STANDARDS_DIR"));
+  const probes = Object.values(record.requires).flatMap((needs) => needs.map(({ probe }) => probe));
+
+  test(`the ${ecosystem} record reads the merged configuration, else the files of a folder without a remote`, () => {
+    for (const [standardsDir, text] of [
+      [makeCloneOnOldBranch(), "merged"],
+      [makeFolderWithoutRemote(), "checked out"],
+    ]) {
+      const read = names.map((name) => `${name} ${text}`);
+      for (const command of commands) {
+        const { stderr, ...result } = runWithStandards(command, standardsDir);
+        assert.deepEqual(result, { status: 0, read, left: [] }, stderr);
+      }
+      for (const probe of probes) {
+        assert.equal(runWithStandards(probe, standardsDir).status, 0, probe);
+      }
+    }
+  });
+
+  test(`the ${ecosystem} record asks for the standards checkout when it holds no configuration`, () => {
+    const empty = mkdtempSync(path.join(scratch, "empty-"));
+    for (const probe of probes) {
+      assert.notEqual(runWithStandards(probe, empty).status, 0, probe);
+    }
+  });
+}

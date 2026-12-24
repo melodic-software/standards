@@ -2,17 +2,17 @@ enabled: true
 globs: ["*.md"]
 build-cmd: null
 test-cmd: null
-check-cmd: 'markdownlint-cli2 --config "${STANDARDS_DIR:-$(git config --path --get ghq.root || printf ''%s'' "$HOME/ghq")/github.com/melodic-software/standards}/.markdownlint-cli2.jsonc" <files>'
-fix-cmd: 'markdownlint-cli2 --config "${STANDARDS_DIR:-$(git config --path --get ghq.root || printf ''%s'' "$HOME/ghq")/github.com/melodic-software/standards}/.markdownlint-cli2.jsonc" --fix <files>'
+check-cmd: 'rc=0; std="${STANDARDS_DIR:-$(git config --path --get ghq.root || printf ''%s'' "$HOME/ghq")/github.com/melodic-software/standards}"; merged="$(mktemp -d)"; if git -C "$std" rev-parse -q --verify "refs/remotes/origin/HEAD^{commit}" >/dev/null 2>&1; then git -C "$std" show "refs/remotes/origin/HEAD:.markdownlint-cli2.jsonc" >"$merged/.markdownlint-cli2.jsonc" || rc=1; std="$merged"; fi; markdownlint-cli2 --config "$std/.markdownlint-cli2.jsonc" <files> || rc=1; rm -rf -- "$merged"; test "$rc" -eq 0'
+fix-cmd: 'rc=0; std="${STANDARDS_DIR:-$(git config --path --get ghq.root || printf ''%s'' "$HOME/ghq")/github.com/melodic-software/standards}"; merged="$(mktemp -d)"; if git -C "$std" rev-parse -q --verify "refs/remotes/origin/HEAD^{commit}" >/dev/null 2>&1; then git -C "$std" show "refs/remotes/origin/HEAD:.markdownlint-cli2.jsonc" >"$merged/.markdownlint-cli2.jsonc" || rc=1; std="$merged"; fi; markdownlint-cli2 --config "$std/.markdownlint-cli2.jsonc" --fix <files> || rc=1; rm -rf -- "$merged"; test "$rc" -eq 0'
 code-fix-cmd: null
 requires:
   check-cmd:
     - name: a melodic-software/standards checkout
-      probe: 'test -f "${STANDARDS_DIR:-$(git config --path --get ghq.root || printf ''%s'' "$HOME/ghq")/github.com/melodic-software/standards}/.markdownlint-cli2.jsonc"'
+      probe: 'std="${STANDARDS_DIR:-$(git config --path --get ghq.root || printf ''%s'' "$HOME/ghq")/github.com/melodic-software/standards}"; if git -C "$std" rev-parse -q --verify "refs/remotes/origin/HEAD^{commit}" >/dev/null 2>&1; then git -C "$std" cat-file -e "refs/remotes/origin/HEAD:.markdownlint-cli2.jsonc"; else test -f "$std/.markdownlint-cli2.jsonc"; fi'
       hint: "clone melodic-software/standards under the ghq root (ghq get melodic-software/standards), or set STANDARDS_DIR to a checkout"
   fix-cmd:
     - name: a melodic-software/standards checkout
-      probe: 'test -f "${STANDARDS_DIR:-$(git config --path --get ghq.root || printf ''%s'' "$HOME/ghq")/github.com/melodic-software/standards}/.markdownlint-cli2.jsonc"'
+      probe: 'std="${STANDARDS_DIR:-$(git config --path --get ghq.root || printf ''%s'' "$HOME/ghq")/github.com/melodic-software/standards}"; if git -C "$std" rev-parse -q --verify "refs/remotes/origin/HEAD^{commit}" >/dev/null 2>&1; then git -C "$std" cat-file -e "refs/remotes/origin/HEAD:.markdownlint-cli2.jsonc"; else test -f "$std/.markdownlint-cli2.jsonc"; fi'
       hint: "clone melodic-software/standards under the ghq root (ghq get melodic-software/standards), or set STANDARDS_DIR to a checkout"
 install-hint: "markdownlint-cli2: npm install -g markdownlint-cli2 at the version in melodic-software/standards package.json"
 notes: "markdownlint-cli2 adds a .markdownlint-cli2.jsonc of the repository to the shared file, and the repository's values win."
