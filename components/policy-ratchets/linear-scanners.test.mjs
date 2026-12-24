@@ -76,6 +76,14 @@ test("policy-ratchet scanners stay linear on adversarial CodeQL ReDoS witnesses"
     }
   });
 
+  assertLinear("golangci-config-scanner", () => {
+    const rules = "      - path: a.go\n        linters: [mnd]\n".repeat(2_000);
+    scanConfigSuppressions(".golangci.yml", `linters:\n  exclusions:\n    rules:\n${rules}`);
+    for (const text of ["b,\n", "a: [b]\n", "a: |\n", "a ", "a:", "'"]) {
+      scanConfigSuppressions(".golangci.yml", `a: [${text.repeat(2_000)}`);
+    }
+  });
+
   assertLinear("workflow-comment-scanner", () => {
     evaluateWorkflowComments(
       [

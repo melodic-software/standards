@@ -1,5 +1,3 @@
-import { EXEMPTION_RE } from "./cant-fail-configs.mjs";
-
 export const WHOLE_FILE = "the whole file";
 
 export function isSwitchedOff(value) {
@@ -26,7 +24,6 @@ const PROGRAM_KINDS = [
   "powershell",
   "lua",
 ];
-const CANT_FAIL_KINDS = ["js", "python", "csharp", "go", "shell", "powershell", "toml"];
 const INFRASTRUCTURE_KINDS = ["yaml", "hcl", "dockerfile"];
 const ANALYZED_KINDS = [...PROGRAM_KINDS, ...INFRASTRUCTURE_KINDS];
 const ALL_KINDS = [...ANALYZED_KINDS, "toml", "markdown"];
@@ -219,11 +216,6 @@ export const DIRECTIVES = [
     rules: EXPIRING_LIST,
   }),
   directive("tfsec", ["hcl", "yaml"], String.raw`tfsec\s*:\s*ignore`, { rules: EXPIRING_LIST }),
-  directive("cant-fail-ok", CANT_FAIL_KINDS, "", {
-    pattern: EXEMPTION_RE,
-    reasonHome: "anywhere",
-    needsLink: true,
-  }),
   directive("semgrep", ANALYZED_KINDS, "nosemgrep", { rules: COLON_LIST }),
   directive("ast-grep", ANALYZED_KINDS, "ast-grep-ignore", {
     rules: COLON_LIST,

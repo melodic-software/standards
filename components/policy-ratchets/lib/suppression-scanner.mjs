@@ -1,3 +1,4 @@
+import { EXEMPTION_RE, isExemptible } from "./cant-fail-configs.mjs";
 import { DIRECTIVES, isSwitchedOff, nameOneRule, WHOLE_FILE } from "./suppression-directives.mjs";
 import { commentRunAbove, lexLines } from "./suppression-lexer.mjs";
 
@@ -32,7 +33,10 @@ const KIND_BY_SHEBANG = [
   [/\bnode\b/u, "js"],
 ];
 
-const GITLEAKS_ALLOW_RE = /gitleaks[:]allow/u;
+const RAW_MARKERS = [
+  { tool: "gitleaks", pattern: /gitleaks[:]allow/u, needsLink: false, isRead: () => true },
+  { tool: "cant-fail-ok", pattern: EXEMPTION_RE, needsLink: true, isRead: isExemptible },
+];
 const PLAIN_COMMENT_RE = /^\s*(?:#|\/\/|<!--|;|--)/u;
 const COMMENT_LEAD_RE = /^\/?[\s*#]*/u;
 const CSHARP_PRAGMA_RE = /^\s*#\s*pragma\s+warning\s+disable\b(?<rules>.*)$/u;
@@ -217,18 +221,17 @@ function readMarkdownlintConfig({ kind, rawLines, index, line }) {
   ];
 }
 
-function readGitleaksAllow({ rawLines, index }) {
-  const rawLine = rawLines[index];
-  if (!GITLEAKS_ALLOW_RE.test(rawLine)) return [];
-  return [
-    {
-      tool: "gitleaks",
+function readRawMarkers(rawLine, markers) {
+  return markers
+    .filter(({ pattern }) => pattern.test(rawLine))
+    .map(({ tool, pattern, needsLink }) => ({
+      tool,
       canNameRule: false,
       rules: [],
       reasonHome: "anywhere",
-      explanation: rawLine.replace(GITLEAKS_ALLOW_RE, "\n"),
-    },
-  ];
+      needsLink,
+      explanation: rawLine.replace(pattern, "\n"),
+    }));
 }
 
 const readPlainLine = (text) =>
@@ -238,6 +241,7 @@ export function scanInlineSuppressions(filePath, content) {
   if (!ANY_SUPPRESSION_RE.test(content)) return [];
   const kind = kindOf(filePath, content);
   const directives = DIRECTIVES.filter(({ kinds }) => kinds.has(kind));
+  const markers = RAW_MARKERS.filter(({ isRead }) => isRead(filePath));
   const rawLines = content.split(/\r?\n/u);
   const lines = kind ? lexLines(content, kind) : rawLines.map(readPlainLine);
   const firstCode = lines.findIndex(({ code }) => code.trim() !== "");
@@ -250,7 +254,7 @@ export function scanInlineSuppressions(filePath, content) {
       ...readPragma(place),
       ...readAttributes(place),
       ...readMarkdownlintConfig(place),
-      ...readGitleaksAllow(place),
+      ...readRawMarkers(rawLines[index], markers),
     ];
   });
   return readings.flatMap((found, index) => {

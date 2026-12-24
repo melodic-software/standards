@@ -15,6 +15,8 @@ const NEWLINE = "\n";
 const STRING_PATTERN = String.raw`"""[\s\S]*?"""|'''[\s\S]*?'''|"(?:[^"\\\n]|\\.)*"|'[^'\n]*'`;
 const tokenPattern = (comment, bare) =>
   new RegExp(String.raw`\n|${comment}|${STRING_PATTERN}|[[\]{},=]|${bare}|:`, "gu");
+const YAML_COLON_IN_WORD = String.raw`:(?=[^\s[\]{},"'])`;
+const YAML_WORD = String.raw`(?:[^\s[\]{},"':]|${YAML_COLON_IN_WORD})(?:[^\s[\]{},:]|${YAML_COLON_IN_WORD})*`;
 const SYNTAXES = {
   js: {
     tokens: tokenPattern(String.raw`\/\/[^\n]*|\/\*[\s\S]*?\*\/`, String.raw`[^\s[\]{},=:"'/]+`),
@@ -29,7 +31,7 @@ const SYNTAXES = {
   yaml: {
     tokens: tokenPattern(
       String.raw`(?<=\s)#[^\n]*`,
-      String.raw`(?:[^\s[\]{},"':]|:(?=[^\s[\]{},"']))+`,
+      String.raw`${YAML_WORD}(?:\s+(?!#)${YAML_WORD})*`,
     ),
     comment: /^#/u,
     separator: ":",
@@ -67,26 +69,26 @@ function readKey(cursor, first) {
   return segments;
 }
 
-function readMembers(cursor, path, close) {
+function readMembers(cursor, path, close, listItemLine) {
   let position = 0;
   for (let token = nextToken(cursor); token && token.text !== close; token = nextToken(cursor)) {
     if (token.text === ",") continue;
     if (close === "}") {
-      readValue(cursor, [...path, ...readKey(cursor, token)]);
+      readValue(cursor, [...path, ...readKey(cursor, token)], listItemLine);
       continue;
     }
     cursor.at -= 1;
-    readValue(cursor, [...path, position]);
+    readValue(cursor, [...path, position], listItemLine ?? token.line);
     position += 1;
   }
 }
 
-function readValue(cursor, path) {
+function readValue(cursor, path, listItemLine) {
   const token = nextToken(cursor);
   if (!token) return;
-  if (token.text === "[") readMembers(cursor, path, "]");
-  else if (token.text === "{") readMembers(cursor, path, "}");
-  else cursor.entries.push({ path, value: unquote(token.text), line: token.line });
+  if (token.text === "[") readMembers(cursor, path, "]", listItemLine);
+  else if (token.text === "{") readMembers(cursor, path, "}", listItemLine);
+  else cursor.entries.push({ path, value: unquote(token.text), line: token.line, listItemLine });
 }
 
 function readFlowEntries(text, syntax, { path = [], line = 1 } = {}) {
@@ -144,23 +146,86 @@ function readYamlLine(rawLine, line, frames) {
   return { frames: [...enclosing, frame], value: rest.slice(key[0].length) };
 }
 
+const YAML_BLOCK_SCALAR_RE = /^[|>][-+\d]*(?:\s+#.*)?$/u;
+const FLOW_DEPTH_STEPS = new Map([
+  ["[", 1],
+  ["{", 1],
+  ["]", -1],
+  ["}", -1],
+]);
+
+const countNewlines = (text) => text.split(NEWLINE).length - 1;
+
+function endOfLine(text, from) {
+  const newline = text.indexOf(NEWLINE, from);
+  return newline < 0 ? text.length : newline + 1;
+}
+
+function endOfFlow(text, from) {
+  const tokens = new RegExp(SYNTAXES.yaml.tokens);
+  tokens.lastIndex = from;
+  let depth = 0;
+  for (const { 0: token, index } of text.matchAll(tokens)) {
+    depth += FLOW_DEPTH_STEPS.get(token) ?? 0;
+    if (depth === 0) return index + 1;
+  }
+  return text.length;
+}
+
+function endOfBlockScalar(text, from, parentIndent) {
+  let end = from;
+  while (end < text.length) {
+    const next = endOfLine(text, end);
+    const indent = text.slice(end, next).search(/\S/u);
+    if (indent >= 0 && indent <= parentIndent) break;
+    end = next;
+  }
+  return end;
+}
+
+function readYamlValue(text, { path, value, from, line, parentIndent }) {
+  const nextLine = endOfLine(text, from);
+  if (/^[[{]/u.test(value)) {
+    const end = endOfFlow(text, from);
+    const entries = readFlowEntries(text.slice(from, end), SYNTAXES.yaml, { path, line });
+    return { entries, end: endOfLine(text, end) };
+  }
+  if (YAML_BLOCK_SCALAR_RE.test(value)) {
+    const end = endOfBlockScalar(text, nextLine, parentIndent);
+    return { entries: [{ path, value: text.slice(nextLine, end).trim(), line }], end };
+  }
+  const entries = YAML_PLAIN_RE.test(value)
+    ? [{ path, value: stripTrailingComment(value).trimEnd(), line }]
+    : readFlowEntries(` ${value}`, SYNTAXES.yaml, { path, line });
+  return { entries, end: nextLine };
+}
+
 function readYamlEntries(text) {
+  const found = [];
   let frames = [];
-  return text.split(/\r?\n/u).flatMap((rawLine, index) => {
-    if (/^\s*(?:#|$)/u.test(rawLine)) return [];
-    const line = index + 1;
-    const read = readYamlLine(rawLine, line, frames);
-    const { value } = read;
-    frames = read.frames;
-    const path = frames.map(({ name }) => name);
-    const elementLine = frames.find(({ isItem }) => isItem)?.name ?? line;
-    const isContinuedList = value === rawLine.trimStart();
-    const entries =
-      YAML_PLAIN_RE.test(value) && !isContinuedList
-        ? [{ path, value: stripTrailingComment(value).trimEnd(), line }]
-        : readFlowEntries(` ${value}`, SYNTAXES.yaml, { path, line });
-    return entries.map((entry) => ({ ...entry, elementLine }));
-  });
+  let line = 1;
+  for (let at = 0, end = 0; at < text.length; at = end) {
+    end = endOfLine(text, at);
+    const rawLine = text.slice(at, end).trimEnd();
+    if (!/^\s*(?:#|$)/u.test(rawLine)) {
+      const read = readYamlLine(rawLine, line, frames);
+      frames = read.frames;
+      const { entries, end: endOfValue } = readYamlValue(text, {
+        path: frames.map(({ name }) => name),
+        value: read.value,
+        from: at + rawLine.length - read.value.length,
+        line,
+        parentIndent: frames.at(-1)?.indent ?? -1,
+      });
+      const itemLine = frames.find(({ isItem }) => isItem)?.name;
+      for (const entry of entries) {
+        found.push({ ...entry, elementLine: itemLine ?? entry.listItemLine ?? entry.line });
+      }
+      end = endOfValue;
+    }
+    line += countNewlines(text.slice(at, end));
+  }
+  return found;
 }
 
 const XML_LIST_RES = [
@@ -170,8 +235,6 @@ const XML_LIST_RES = [
 ];
 
 const MSBUILD_WORD_RE = /\$\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)|[^\s;,]+/gu;
-
-const countNewlines = (text) => text.split(NEWLINE).length - 1;
 
 function readXmlWords(code, pattern) {
   let line = 1;
@@ -316,37 +379,56 @@ function selectMarkdownlint({ path: [setting, ...keys], value }) {
   return setting === "config" ? selectMarkdownlintRules({ path: keys, value }) : [];
 }
 
-function selectGolangciRule(entry, entries) {
-  const place = entry.path.slice(0, 4).join("\0");
-  const members = entries.filter(({ path: keys }) => keys.slice(0, 4).join("\0") === place);
+const GOLANGCI = "golangci-lint config";
+const golangciRuleOf = ({ path: keys }) => keys.slice(0, 4).join("\0");
+
+function readGolangciRule(members) {
   const { linters = [], conditions = [] } = Object.groupBy(members, ({ path: keys }) =>
     keys[4] === "linters" ? "linters" : "conditions",
   );
-  const scope =
-    conditions.map(({ path: keys, value }) => `${keys[4]} ${value}`).join(", ") || EVERY_FILE;
-  if (linters.includes(entry)) return [{ tool: "golangci-lint config", rule: entry.value, scope }];
-  const isUnnamed = linters.length === 0 && entry === members[0];
-  return isUnnamed ? [{ tool: "golangci-lint config", rule: EVERY_RULE, scope }] : [];
+  const scope = conditions
+    .map(({ path: keys, value }) => `${keys[4]} ${value.replace(/\s+/gu, " ")}`)
+    .toSorted()
+    .join(", ");
+  return { scope: scope || EVERY_FILE, first: members[0], isUnnamed: linters.length === 0 };
 }
 
-function selectGolangci(entry, entries) {
+const readGolangciRules = (entries) =>
+  new Map(
+    [...Map.groupBy(entries, golangciRuleOf)].map(([place, members]) => [
+      place,
+      readGolangciRule(members),
+    ]),
+  );
+
+function selectGolangciRule(entry, rules) {
+  const { scope, first, isUnnamed } = rules.get(golangciRuleOf(entry));
+  if (entry.path[4] === "linters") return [{ tool: GOLANGCI, rule: entry.value, scope }];
+  return isUnnamed && entry === first ? [{ tool: GOLANGCI, rule: EVERY_RULE, scope }] : [];
+}
+
+function selectGolangci(entry, rules) {
   const { path: keys, value } = entry;
   const [root, section, setting] = keys;
+  const excludePath = (scope) => [{ tool: "golangci-lint", rule: PATH_EXCLUDE, scope }];
+  if (root === "run" && section === "tests" && value === "false") {
+    return excludePath("every test file");
+  }
   if (root === "linters" && section === "disable") {
-    return [{ tool: "golangci-lint config", rule: value }];
+    return [{ tool: GOLANGCI, rule: value, scope: EVERY_FILE }];
   }
   if (!/^(?:linters|formatters)$/u.test(root) || section !== "exclusions") return [];
   switch (setting) {
     case "rules":
-      return selectGolangciRule(entry, entries);
+      return selectGolangciRule(entry, rules);
     case "presets":
-      return [{ tool: "golangci-lint config", rule: `the preset ${value}` }];
+      return [{ tool: GOLANGCI, rule: `the preset ${value}` }];
     case "generated":
-      return value === "lax" ? [{ tool: "golangci-lint config", rule: "generated: lax" }] : [];
+      return value === "lax" ? [{ tool: GOLANGCI, rule: "generated: lax" }] : [];
     case "paths":
-      return [{ tool: "golangci-lint", rule: PATH_EXCLUDE, scope: value }];
+      return excludePath(value);
     case "paths-except":
-      return [{ tool: "golangci-lint", rule: PATH_EXCLUDE, scope: `all but ${value}` }];
+      return excludePath(`all but ${value}`);
     default:
       return [];
   }
@@ -406,7 +488,12 @@ const CONFIGS = [
   },
   { name: /^\.?shellcheckrc$/u, syntax: "list", select: selectShellcheck },
   { name: /^zizmor\.ya?ml$/u, syntax: "yaml", select: selectZizmor },
-  { name: /^\.golangci\.ya?ml$/u, syntax: "yaml", select: selectGolangci },
+  {
+    name: /^\.golangci\.ya?ml$/u,
+    syntax: "yaml",
+    readContext: readGolangciRules,
+    select: selectGolangci,
+  },
   { name: /^\.gitleaksignore$/u, syntax: "list", select: selectGitleaks },
   { name: /^\.?ruff\.toml$/u, syntax: "toml", select: selectRuff },
   { name: /^pyproject\.toml$/u, syntax: "toml", select: selectPyproject },
@@ -419,11 +506,12 @@ const CONFIGS = [
 
 const isReason = (text) => hasCategoryAndReason(text, { needsLink: true });
 
-function findReason({ lines, entries, syntax }, { tool, rule, line, elementLine = line }) {
+const ruleKeyOf = ({ tool, rule }) => `${tool}\0${rule}`;
+
+function findReason({ lines, linesByRule, syntax }, { tool, rule, line, elementLine = line }) {
   const ownText = lines[line - 1].comments.join(" ");
   if (READERS[syntax] !== readListEntries && isReason(ownText)) return { text: ownText, line };
-  const isSameRule = (entry) => entry.tool === tool && entry.rule === rule;
-  const groupLines = new Set(entries.filter(isSameRule).map((entry) => entry.line));
+  const groupLines = linesByRule.get(ruleKeyOf({ tool, rule }));
   let first = line;
   while (groupLines.has(first - 1)) first -= 1;
   return (
@@ -437,11 +525,12 @@ export function scanConfigSuppressions(filePath, content) {
   const fileName = filePath.slice(filePath.lastIndexOf("/") + 1);
   const config = CONFIGS.find(({ name }) => name.test(fileName));
   if (!config) return [];
-  const { syntax, select } = config;
+  const { syntax, select, readContext = (settings) => settings } = config;
   const lines = lexLines(content, syntax);
   const settings = READERS[syntax](content);
+  const context = readContext(settings);
   const entries = settings.flatMap((setting) =>
-    select(setting, settings).map(({ tool, rule, scope = "", mustNameRule = false }) => ({
+    select(setting, context).map(({ tool, rule, scope = "", mustNameRule = false }) => ({
       tool,
       rule: nameOneRule(rule),
       scope,
@@ -450,9 +539,15 @@ export function scanConfigSuppressions(filePath, content) {
       elementLine: setting.elementLine,
     })),
   );
+  const linesByRule = new Map(
+    [...Map.groupBy(entries, ruleKeyOf)].map(([key, group]) => [
+      key,
+      new Set(group.map(({ line }) => line)),
+    ]),
+  );
   return entries.map((entry) => {
     const mustNameRule = entry.mustNameRule || entry.rule === "";
-    const reason = mustNameRule ? null : findReason({ lines, entries, syntax }, entry);
+    const reason = mustNameRule ? null : findReason({ lines, linesByRule, syntax }, entry);
     return { ...entry, reason, mustNameRule, isExplained: reason !== null, isConfig: true };
   });
 }
