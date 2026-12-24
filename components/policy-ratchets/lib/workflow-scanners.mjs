@@ -60,10 +60,6 @@ const SKIPPED_EXPRESSION_KEYS = new Set([
 ]);
 const SYNC_MANAGED_CALLER_WORKFLOWS = new Set([
   ".github/workflows/maintenance-check-links-online.yml",
-  ".github/workflows/pr-check-managed-files.yml",
-  ".github/workflows/pr-check-managed-files-hosted.yml",
-  ".github/workflows/pr-automerge-dependabot.yml",
-  ".github/workflows/pr-automerge-dependabot-hosted.yml",
 ]);
 const SYNC_MANAGED_MARKER = "# SYNC-MANAGED FILE: DO NOT EDIT IN THE CONSUMING REPOSITORY.";
 const FIRST_PARTY_ORG_PREFIX = "melodic-software/";

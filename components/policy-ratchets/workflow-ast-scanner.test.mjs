@@ -434,16 +434,6 @@ test("evaluateLegacyGithubJs blocks new legacy JS files under .github/ monotonic
 });
 
 test("zero-workflow-comments skips standards sync-managed caller workflows while still flagging arbitrary workflows", () => {
-  const managed = {
-    path: ".github/workflows/pr-check-managed-files-hosted.yml",
-    content: [
-      "name: PR Check Managed Files",
-      "",
-      "# SYNC-MANAGED FILE: DO NOT EDIT IN THE CONSUMING REPOSITORY.",
-      "permissions:",
-      "  pull-requests: read # managed permission note",
-    ].join("\n"),
-  };
   const managedLinks = {
     path: ".github/workflows/maintenance-check-links-online.yml",
     content: [
@@ -461,7 +451,7 @@ test("zero-workflow-comments skips standards sync-managed caller workflows while
       "jobs: {}",
     ].join("\n"),
   };
-  assert.deepEqual(evaluateWorkflowComments([managed, managedLinks], "error"), []);
+  assert.deepEqual(evaluateWorkflowComments([managedLinks], "error"), []);
   const findings = evaluateWorkflowComments([spoofed], "error");
   assert.equal(findings.length, 1);
   assert.equal(findings[0]?.rule, "zero-workflow-comments");
