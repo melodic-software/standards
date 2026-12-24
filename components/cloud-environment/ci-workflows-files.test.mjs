@@ -43,6 +43,7 @@ timeout() {
   printf 'run\\t%s\\n' "$@" >&3
   [[ -z "\${URL+set}" ]] || printf 'release\\t%s\\t%s\\n' "$BIN" "$URL" >&3
 }
+ln() { :; }
 report_hook_tool() { :; }
 install_ci_release_tools && install_registry_hook_tools
 `;
