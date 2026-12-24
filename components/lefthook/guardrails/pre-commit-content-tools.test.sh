@@ -184,21 +184,65 @@ expect "the plugin folder layout without gitleaks finds the same" "$want" \
   "$(CHECK="$COPY/git-hooks/pre-commit-content.sh" check_without_gitleaks "$REPO")"
 expect "the plugin folder layout: the pre-push scan loads through the wrapper" "0|wrapper of pre-push-content.sh" \
   "$(CHECK="$COPY/git-hooks/pre-push-content.sh" check "$REPO" </dev/null)"
-for program in commit-ranges.awk non-reindent-ranges.awk; do
-  mv "$COPY/git-hooks/$program" "$WORK/$program"
-  got="$(CHECK="$COPY/git-hooks/pre-commit-content.sh" check "$REPO")"
-  expect "without $program the scan stops and names the fix" "1|yes" \
-    "${got%%|*}|$(grep -q "$program is missing in $COPY/git-hooks, .*Fix: copy it there" <<<"$got" && echo yes)"
-  cp "$HERE/$program" "$COPY/git-hooks"
-  expect "copying $program there clears that" "$want" "$(CHECK="$COPY/git-hooks/pre-commit-content.sh" check "$REPO")"
+git init -q "$COPY"
+git -C "$COPY" add .
+for part in git-hooks/{{commit,non-reindent}-ranges.awk,gitleaks-scan.sh} hooks/hook-{json,stdin,git,path}.sh \
+  lib/secret-detection/secret-patterns.sh lib/path-detection/hardcoded-path-patterns.sh \
+  lib/git-hooks/shared/{missing-tool.sh,{changed-ranges,nul-blob-paths}.awk}; do
+  for state in missing empty; do
+    spoil_part "$state" "$COPY/$part"
+    got="$(CHECK="$COPY/git-hooks/pre-commit-content.sh" check "$REPO")"
+    folder="$COPY/${part%/*}"
+    [[ "$part" != lib/git-hooks/* ]] || folder="$COPY/git-hooks/../${part%/*}"
+    expect "with ${part##*/} $state the hook stops and names the fix" "1|yes" \
+      "${got%%|*}|$(states_restore_fix "$got" "${part##*/}" "$folder")"
+    git -C "$COPY" restore "$part"
+    expect "restoring the $state ${part##*/} from Git clears that" "$want" \
+      "$(CHECK="$COPY/git-hooks/pre-commit-content.sh" check "$REPO")"
+  done
 done
-for program in changed-ranges.awk nul-blob-paths.awk; do
-  rm "$COPY/lib/git-hooks/shared/$program"
+
+if command -v lefthook >/dev/null; then
+  ROOT="$PLUGIN/../.."
+  mkdir -p "$WORK/remote/components/lefthook"
+  cp -R "$ROOT/.lefthook" "$WORK/remote"
+  cp -R "$PLUGIN"/{lib,guardrails,guardrails.yaml} "$WORK/remote/components/lefthook"
+  cp -R "$PLUGIN/../path-detection" "$WORK/remote/components"
+  git init -q -b main "$WORK/remote"
+  git -C "$WORK/remote" add .
+  git -C "$WORK/remote" -c user.name=t -c user.email=t@example.invalid commit -q -m seed --no-verify
+  printf 'remotes:\n  - git_url: %s\n    configs:\n      - components/lefthook/guardrails.yaml\n' "$WORK/remote" >"$REPO/lefthook.yml"
+  (cd "$REPO" && lefthook install) >/dev/null 2>&1
+  fetched="$(cd "$REPO"/.git/info/lefthook-remotes/* && pwd)/components/lefthook/lib"
+  remote_check() { (cd "$REPO" && lefthook run pre-commit --job standards-pre-commit-content 2>&1); }
+  for state in missing empty; do
+    spoil_part "$state" "$fetched/changed-ranges.awk"
+    expect "a fetched hook with changed-ranges.awk $state stops" "yes" \
+      "$(says "$(remote_check)" 'changed-ranges.awk is missing or empty in ')"
+    (cd "$REPO" && lefthook install --force) >/dev/null 2>&1
+    expect "lefthook install --force restores the $state file" "yes" \
+      "$(says "$(remote_check)" 'notes.md:1: secret or credential pattern: GitHub PAT')"
+  done
+fi
+
+new_repo
+printf '{"conventions":{"sourceControl":{"contentScanExempt":["fixtures/"]}}}\n' >"$REPO/automation.json"
+git -C "$REPO" add automation.json
+git -C "$REPO" commit -q -m settings --no-verify
+git -C "$REPO" update-ref refs/remotes/origin/main HEAD
+git -C "$REPO" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
+mkdir "$REPO/fixtures"
+printf 'see %s here\n' "$FAKE_LINUX" >"$REPO/fixtures/a.md"
+git -C "$REPO" add fixtures
+cp "$PLUGIN"/lib/automation-conventions{.sh,-query.jq,-query.mjs} "$COPY/lib"
+for state in missing empty; do
+  spoil_part "$state" "$COPY/lib/automation-conventions.sh"
   got="$(CHECK="$COPY/git-hooks/pre-commit-content.sh" check "$REPO")"
-  expect "without $program every hook stops and names the fix" "1|yes" \
-    "${got%%|*}|$(grep -q "$program is missing in .*/lib/git-hooks/shared, .*Fix: copy it there" <<<"$got" && echo yes)"
-  cp "$PLUGIN/lib/$program" "$COPY/lib/git-hooks/shared"
-  expect "copying $program there clears that" "$want" "$(CHECK="$COPY/git-hooks/pre-commit-content.sh" check "$REPO")"
+  expect "with automation-conventions.sh $state no path is exempt and the notice names the fix" "1|yes|yes" \
+    "${got%%|*}|$(says "$got" 'automation-conventions.sh is missing or empty in ')|$(says "$got" 'Fix: restore it from Git')"
+  cp "$PLUGIN/lib/automation-conventions.sh" "$COPY/lib"
+  expect "restoring the $state automation-conventions.sh clears that" "0|wrapper of pre-commit-content.sh" \
+    "$(CHECK="$COPY/git-hooks/pre-commit-content.sh" check "$REPO")"
 done
 
 echo "pre-commit-content-tools: $PASS passed, $FAIL failed"

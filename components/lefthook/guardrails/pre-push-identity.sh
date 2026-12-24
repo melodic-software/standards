@@ -6,8 +6,8 @@ case "$0" in
   *) here=. ;;
 esac
 for part in push-destination.sh commit-identity.awk; do
-  if [ ! -f "$here/$part" ]; then
-    printf 'guardrails: %s is missing in %s, so commit identity was not checked; push blocked. Fix: copy it there from components/lefthook/guardrails of melodic-software/standards. Not a fix: skipping the hook.\n' "$part" "$here" >&2
+  if [ ! -s "$here/$part" ]; then
+    printf 'guardrails: %s is missing or empty in %s, so commit identity was not checked; push blocked. Fix: restore it from Git or run the sync that writes it; for an installed or fetched hook, repeat the install with --force (lefthook install --force for a folder in lefthook-remotes). Not a fix: skipping the hook or writing the file by hand.\n' "$part" "$here" >&2
     exit 1
   fi
 done
