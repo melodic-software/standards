@@ -21,10 +21,12 @@ const SHELL_QUOTES = [
 const fixedMarks = (open, close) => (line, at) =>
   line.startsWith(open, at) ? { open, close } : null;
 const C_BLOCK_COMMENT = fixedMarks("/*", "*/");
+const MARKUP_COMMENT = fixedMarks("<!--", "-->");
 const LUA_BLOCK_OPEN = /--\[(=*)\[/uy;
 const SLASH = { mark: "//", separator: /(?<=\S)\s+\/\//u };
 const HASH = { mark: "#", separator: /#+/u };
 const SPACED_HASH = { ...HASH, precededBy: /\s/u };
+const LEADING_SEMICOLON = { mark: ";", separator: /;+/u, opensLine: true };
 
 function luaBlockMarks(line, at) {
   LUA_BLOCK_OPEN.lastIndex = at;
@@ -79,13 +81,14 @@ const LANGUAGES = {
   hcl: { quotes: [DOUBLE], comments: [HASH, SLASH], block: C_BLOCK_COMMENT },
   dockerfile: { quotes: [DOUBLE, SINGLE], comments: [SPACED_HASH], quotesStartScalars: true },
   list: { quotes: [], comments: [SPACED_HASH] },
+  analyzerConfig: { quotes: [], comments: [SPACED_HASH, LEADING_SEMICOLON] },
+  xml: { quotes: [], comments: [], block: MARKUP_COMMENT },
 };
 
 const SCALAR_STARTERS = new Set(["", ":", "-", "[", "{", ","]);
 const REGEX_CONTEXT_LENGTH = 32;
 const HEREDOC_RE = /(?<!<)<<(-?)[ \t]*(["'\\]?)([A-Za-z_]\w*)/gu;
 const FENCE_RE = /^\s*(`{3,}|~{3,})/u;
-const MARKDOWN_COMMENT = fixedMarks("<!--", "-->");
 
 function startsCode(line, at, { codeStart, quotedStart }) {
   if (!codeStart || !line.startsWith(codeStart, at)) return false;
@@ -148,8 +151,10 @@ function startBlockComment(cursor, block) {
 function startLineComment(cursor, { comments }) {
   const { line, at } = cursor;
   const comment = comments.find(
-    ({ mark, precededBy }) =>
-      line.startsWith(mark, at) && (!precededBy || at === 0 || precededBy.test(line[at - 1])),
+    ({ mark, precededBy, opensLine }) =>
+      line.startsWith(mark, at) &&
+      (!precededBy || at === 0 || precededBy.test(line[at - 1])) &&
+      (!opensLine || line.slice(0, at).trim() === ""),
   );
   if (!comment) return false;
   const parts = line.slice(at + comment.mark.length).split(comment.separator);
@@ -267,7 +272,7 @@ function readMarkdownLine(line, state) {
   const cursor = { line, state, at: 0, code: "", comments: [] };
   resumeOpenToken(cursor);
   while (cursor.at < line.length) {
-    if (skipCodeSpan(cursor) || startBlockComment(cursor, MARKDOWN_COMMENT)) continue;
+    if (skipCodeSpan(cursor) || startBlockComment(cursor, MARKUP_COMMENT)) continue;
     cursor.code += line[cursor.at];
     cursor.at += 1;
   }

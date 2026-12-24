@@ -45,6 +45,9 @@ const splitRules = (text = "") =>
     .map((rule) => rule.replace(/^rule:/u, ""))
     .filter(Boolean);
 
+export const readShellcheckRules = (text = "") =>
+  [...text.matchAll(SHELLCHECK_DISABLE_RE)].flatMap(([, list]) => splitRules(list));
+
 const directive = (tool, kinds, marker, options = {}) => ({
   tool,
   kinds: new Set(kinds),
@@ -143,8 +146,7 @@ export const DIRECTIVES = [
     String.raw`shellcheck(?=(?:\s+[\w-]+=${SHELLCHECK_WORD})*?\s+disable\s*=)`,
     {
       rules: String.raw`(?<rules>(?:\s+[\w-]+\s*=\s*${SHELLCHECK_VALUE})+)`,
-      readRules: (text = "") =>
-        [...text.matchAll(SHELLCHECK_DISABLE_RE)].flatMap(([, list]) => splitRules(list)),
+      readRules: readShellcheckRules,
       isWholeFileAtTop: true,
       reasonHome: "nextComment",
     },

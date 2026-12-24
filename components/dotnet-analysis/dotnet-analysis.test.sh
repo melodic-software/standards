@@ -9,6 +9,7 @@ cd "$root" || exit 1
 good='components/dotnet-analysis/fixtures/good/good.csproj'
 bad='components/dotnet-analysis/fixtures/bad/bad.csproj'
 xunit_v3='components/dotnet-analysis/fixtures/xunit-v3/xunit-v3.csproj'
+xunit_v3_bad='components/dotnet-analysis/fixtures/xunit-v3-bad/xunit-v3-bad.csproj'
 
 command -v dotnet >/dev/null 2>&1 || skip_suite 'dotnet sdk not installed'
 
@@ -67,6 +68,11 @@ assert_not_contains 'dotnet build: bad fixture allows a constant URI (S1075)' "$
 out="$(dotnet build "$xunit_v3" --configuration Release --nologo -p:RestoreLockedMode=true 2>&1)"
 assert_exit 'dotnet build: an xunit v3 project gets the test relaxations' 0 "$?"
 assert_not_contains 'dotnet build: an xunit v3 project may use underscores in test names (CA1707)' "$out" 'CA1707'
+
+out="$(dotnet build "$xunit_v3_bad" --configuration Release --nologo -p:RestoreLockedMode=true 2>&1)"
+for rule in CA1822 S2699 VSTHRD200; do
+  assert_contains "dotnet build: a test project gets no relaxation of $rule" "$out" "error $rule"
+done
 
 compiler_configs() {
   dotnet msbuild "$good" -nologo -getItem:EditorConfigFiles "$@" 2>&1

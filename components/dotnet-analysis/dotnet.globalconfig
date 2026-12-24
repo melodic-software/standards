@@ -15,6 +15,8 @@ dotnet_diagnostic.IDE0079.severity = warning
 dotnet_diagnostic.IDE0100.severity = warning
 dotnet_diagnostic.S1067.severity = warning
 dotnet_diagnostic.S107.severity = warning
+# owner-keep: it reports public addresses that are part of the program:
+# https://github.com/melodic-software/standards/pull/1462
 dotnet_diagnostic.S1075.severity = none
 dotnet_diagnostic.S109.severity = warning
 dotnet_diagnostic.S1125.severity = warning

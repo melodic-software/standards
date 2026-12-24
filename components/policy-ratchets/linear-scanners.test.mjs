@@ -62,6 +62,20 @@ test("policy-ratchet scanners stay linear on adversarial CodeQL ReDoS witnesses"
     );
   });
 
+  assertLinear("project-file-scanner", () => {
+    for (const text of ["<a ", "<NoWarn ", '<a "', "<Rule Action='None' ", "NoWarn ", "<a>b;c\n"]) {
+      scanConfigSuppressions("App.csproj", text.repeat(5_000));
+    }
+    scanConfigSuppressions("App.csproj", `<${"a".repeat(100_000)}`);
+    scanConfigSuppressions("App.csproj", `<NoWarn>${"$((".repeat(3_000)}`);
+  });
+
+  assertLinear("analyzer-config-scanner", () => {
+    for (const text of ["[a]] ", "[\\#", "[*.cs]\n"]) {
+      scanConfigSuppressions(".editorconfig", text.repeat(10_000));
+    }
+  });
+
   assertLinear("workflow-comment-scanner", () => {
     evaluateWorkflowComments(
       [
