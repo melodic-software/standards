@@ -24,6 +24,7 @@ patterns=("${fields[@]:5}")
 markers=(
   '# cant-fail-ok: asserts the exit code only'
   '# guardrails-commit-msg-convention v2'
+  "$(sed -n "s/^PAGES_PUBLISH_MARKER='\(.*\)'$/\1/p" "$root/components/cloud-environment/setup.sh")"
 )
 assert_eq 'one marker sample per allow pattern' "${#markers[@]}" "${#patterns[@]}"
 for i in "${!patterns[@]}"; do

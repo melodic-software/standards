@@ -8,6 +8,12 @@
       "defaultRunner": "ubuntu-slim",
       "spilloverEligible": true,
       "credentialsAllowed": false,
+      "capabilities": {
+        "compute": "light",
+        "containers": false,
+        "trustBoundary": "untrusted-spillover",
+        "spilloverEligible": true
+      },
       "description": "Lightweight non-secret CI and orchestration jobs; eligible for multi-tier budget spillover."
     },
     {
@@ -16,6 +22,12 @@
       "defaultRunner": "ubuntu-24.04",
       "spilloverEligible": true,
       "credentialsAllowed": false,
+      "capabilities": {
+        "compute": "standard",
+        "containers": true,
+        "trustBoundary": "untrusted-spillover",
+        "spilloverEligible": true
+      },
       "description": "Standard build, lint, and test jobs without secrets; eligible for multi-tier budget spillover."
     },
     {
@@ -24,6 +36,12 @@
       "defaultRunner": "ubuntu-24.04",
       "spilloverEligible": true,
       "credentialsAllowed": false,
+      "capabilities": {
+        "compute": "standard",
+        "containers": true,
+        "trustBoundary": "untrusted-spillover",
+        "spilloverEligible": true
+      },
       "description": "Autonomous agent execution jobs without direct long-lived credentials; eligible for multi-tier budget spillover."
     },
     {
@@ -32,6 +50,12 @@
       "defaultRunner": "ubuntu-slim",
       "spilloverEligible": false,
       "credentialsAllowed": true,
+      "capabilities": {
+        "compute": "light",
+        "containers": false,
+        "trustBoundary": "immutable-hosted",
+        "spilloverEligible": false
+      },
       "description": "Immutable GitHub-hosted lightweight runner for credentialed control-plane, token-broker, and failover jobs; never mutated by spillover."
     },
     {
@@ -40,7 +64,42 @@
       "defaultRunner": "ubuntu-24.04",
       "spilloverEligible": false,
       "credentialsAllowed": true,
+      "capabilities": {
+        "compute": "standard",
+        "containers": true,
+        "trustBoundary": "immutable-hosted",
+        "spilloverEligible": false
+      },
       "description": "Immutable GitHub-hosted standard runner for credentialed deploy, release, and signing jobs; never mutated by spillover."
     }
-  ]
+  ],
+  "secretGroups": {
+    "modelCredentials": {
+      "description": "Provider API keys and OAuth tokens for model inference; restricted to immutable HOSTED_* runners because spillover roles disallow credentials.",
+      "requireHostedRole": true,
+      "secrets": [
+        "AGENT_CREDENTIAL",
+        "ANTHROPIC_API_KEY",
+        "CLAUDE_API_KEY",
+        "CLAUDE_CODE_OAUTH_TOKEN",
+        "CUSTOM_AGENT_TOKEN",
+        "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN",
+        "OPENAI_API_KEY",
+        "CODEX_AUTH_JSON",
+        "GOOGLE_API_KEY",
+        "GEMINI_API_KEY"
+      ]
+    },
+    "controlPlaneCredentials": {
+      "description": "GitHub App private keys, signing keys, and release/publish tokens; strictly require an immutable HOSTED_* runner role.",
+      "requireHostedRole": true,
+      "secrets": [
+        "APP_PRIVATE_KEY",
+        "GH_APP_PRIVATE_KEY",
+        "RELEASE_SIGNING_KEY",
+        "NUGET_API_KEY",
+        "NPM_TOKEN"
+      ]
+    }
+  }
 }

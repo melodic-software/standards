@@ -7,7 +7,9 @@ import { scanConfigSuppressions } from "./lib/suppression-configs.mjs";
 import { SUPPRESSION_CATEGORIES, scanInlineSuppressions } from "./lib/suppression-scanner.mjs";
 
 const ALLOW = ["gitleaks", "allow"].join(":");
+const EXEMPT = ["cant-fail-ok", ""].join(":");
 const LINK = "https://example.com/issues/1";
+const CONFIG_REASON = `outside-limit: another tool owns it: ${LINK}`;
 const summarize = ({ line, tool, rule, scope, isExplained }) =>
   `${String(line)} ${tool} ${rule || "-"}${scope ? ` in ${scope}` : ""}${isExplained ? " explained" : ""}`;
 const inline = (file, ...lines) =>
@@ -40,6 +42,9 @@ const DIRECTIVES = [
   ["a.py", "import x  # type: ignore[import-untyped]", "type: ignore import-untyped"],
   ["a.py", "x = y  # ty: ignore[unresolved-reference]", "ty unresolved-reference"],
   ["a.py", "x = y  # pyright: ignore", "pyright -"],
+  ["a.py", "# pyright: basic", "pyright basic in the whole file"],
+  ["a.py", "#pyright:standard", "pyright standard in the whole file"],
+  ["a.py", "# pyright: strict, reportX = none", "pyright reportX in the whole file"],
   ["a.py", "def f():  # pylint: disable=too-many-lines", "pylint too-many-lines"],
   ["a.py", "if x:  # pragma: no cover", "coverage.py -"],
   ["a.py", "run(x)  # nosec B602", "bandit B602"],
@@ -79,6 +84,12 @@ const DIRECTIVES = [
   ["a.toml", `key = "x" # ${ALLOW}`, "gitleaks -"],
   ["a.sh", "x # spellchecker:disable-line", "typos -"],
   ["a.sh", "x # editorconfig-checker-disable-line", "editorconfig-checker -"],
+  ["a.test.ts", `// ${EXEMPT} smoke run`, "cant-fail-ok -"],
+  ["a.test.ts", `test("${EXEMPT} runs", () => {`, "cant-fail-ok -"],
+  ["test_a.py", `    """${EXEMPT} smoke run."""`, "cant-fail-ok -"],
+  ["a_test.go", `f() // ${["audit-ignore", ""].join(":")} smoke run`, "cant-fail-ok -"],
+  ["pyproject.toml", `a = 1 # ${EXEMPT}smoke run`, "cant-fail-ok -"],
+  ["pytest.ini", `addopts = --reruns 2 # ${EXEMPT} smoke run`, "cant-fail-ok -"],
 ];
 
 for (const [file, line, expected] of DIRECTIVES) {
@@ -97,6 +108,28 @@ test("each rule that one directive names is one suppression", () => {
     "1 type: ignore arg-type",
     "1 noqa S603",
   ]);
+});
+
+test("a cant-fail marker and a directive in one comment are two suppressions", () => {
+  assert.deepEqual(inline("a.test.ts", `// nosemgrep ${EXEMPT} ${CONFIG_REASON}`), [
+    "1 semgrep -",
+    "1 cant-fail-ok - explained",
+  ]);
+  const eslint = "eslint-disable-line no-eval -- false-positive: some words,";
+  assert.deepEqual(inline("a.test.ts", `f(); // ${eslint} ${EXEMPT} x`), [
+    "1 eslint no-eval explained",
+    "1 cant-fail-ok -",
+  ]);
+});
+
+test("each Pyright setting that hides findings is one suppression", () => {
+  const settings = "basic, reportA=false, reportB=true, reportC=warning, reportD=none";
+  assert.deepEqual(inline("a.py", `# pyright: ${settings}`), [
+    "1 pyright basic in the whole file",
+    "1 pyright reportA in the whole file",
+    "1 pyright reportD in the whole file",
+  ]);
+  assert.deepEqual(inline("a.py", "# pyright: strict, reportB=true"), []);
 });
 
 const COMBINED_SHELLCHECK = [
@@ -197,6 +230,11 @@ const NOT_A_DIRECTIVE = {
     "]=]",
   ],
   "the end of a StyLua range": ["a.lua", "-- stylua: ignore end"],
+  "a Pyright setting with words after it, which Pyright refuses": [
+    "a.py",
+    "# pyright: reportX=false some words",
+  ],
+  "a cant-fail marker in a file that cant-fail-test does not read": ["a.ts", `// ${EXEMPT} x`],
   "words after a StyLua directive, which StyLua ignores": ["a.lua", "-- stylua: ignore this table"],
 };
 for (const [name, lines] of Object.entries(NOT_A_DIRECTIVE)) {
@@ -258,6 +296,10 @@ const EXPLAINED = [
   ["a.yml", "# false-positive: a long URL", "a: b # yamllint disable-line rule:line-length"],
   ["a.txt.py", "# false-positive: a name", "x = 1  # spellchecker:disable-line"],
   ["a.yml", "uses: x # zizmor: ignore[unpinned-uses] outside-limit: the host sets it"],
+  ["a.py", `# ${CONFIG_REASON}`, "# pyright: reportX=false"],
+  ["a.test.ts", `// ${EXEMPT} ${CONFIG_REASON}`],
+  ["a.test.ts", `f(); // ${CONFIG_REASON} ${EXEMPT} smoke run`],
+  ["a.test.ts", `// ${CONFIG_REASON}`, `// ${EXEMPT} smoke run`],
   ["a.py", `key = "x"  # ${ALLOW} false-positive: a made-up key`],
 ];
 for (const [file, ...lines] of EXPLAINED) {
@@ -281,6 +323,12 @@ const UNEXPLAINED = {
   "golangci-lint all": ["a.go", "f() //nolint:all // false-positive: some words"],
   "Java all": ["A.java", '@SuppressWarnings("all") // false-positive: some words'],
   "every mypy error": ["a.py", "# false-positive: some words", "# mypy: ignore-errors"],
+  "a Pyright setting without a link": [
+    "a.py",
+    "# false-positive: some words",
+    "# pyright: reportX=false",
+  ],
+  "a cant-fail marker without a link": ["a.test.ts", `// ${EXEMPT} false-positive: some words`],
   "an owner decision without a link": [
     "a.sh",
     "# shellcheck disable=SC2086 # owner-keep: he said so",
@@ -444,6 +492,381 @@ test("Ruff config counts per-file, whole-config and path entries", () => {
       'per-file-ignores = { "a.py" = ["S101"], "b.py" = ["S102"] }',
     ),
     ["4 ruff per-file-ignores S101", "4 ruff per-file-ignores S102"],
+  );
+});
+
+test("a Ruff prefix is a suppression of every rule below it and is never explained", () => {
+  const prefixes = ["S", "S1", "E50", "PL", "PLR", "PLR091"];
+  const rules = ["S101", "PLR0913", "RUF100", "unused-import"];
+  const ignoring = [...prefixes, ...rules].map((selector) => `"${selector}"`).join(", ");
+  const found = config("ruff.toml", "[lint]", `# ${CONFIG_REASON}`, `ignore = [${ignoring}]`);
+  assert.deepEqual(found, [
+    ...prefixes.map((prefix) => `3 ruff ignore every ${prefix} rule`),
+    ...rules.map((rule) => `3 ruff ignore ${rule} explained`),
+  ]);
+  assert.deepEqual(config("ruff.toml", "[lint.per-file-ignores]", '"tests/**" = ["S"]'), [
+    "2 ruff per-file-ignores every S rule in tests/**",
+  ]);
+});
+
+test("golangci-lint config counts disabled linters and each exclusion", () => {
+  assert.deepEqual(
+    config(
+      ".golangci.yml",
+      "run:",
+      "  tests: false",
+      "linters:",
+      "  default: none",
+      "  enable: [errcheck]",
+      "  disable:",
+      `    # ${CONFIG_REASON}`,
+      "    - mnd",
+      "    - revive",
+      "  exclusions:",
+      "    generated: lax",
+      "    presets: [comments]",
+      "    paths:",
+      "      - third_party$",
+      "    paths-except: [cmd]",
+      "    warn-unused: true",
+      "formatters:",
+      "  exclusions:",
+      "    generated: strict",
+      "    paths: [gen]",
+    ),
+    [
+      "2 golangci-lint excluded paths in every test file",
+      "8 golangci-lint config mnd in every file explained",
+      "9 golangci-lint config revive in every file",
+      "11 golangci-lint config generated: lax",
+      "12 golangci-lint config the preset comments",
+      "14 golangci-lint excluded paths in third_party$",
+      "15 golangci-lint excluded paths in all but cmd",
+      "20 golangci-lint excluded paths in gen",
+    ],
+  );
+});
+
+test("a golangci-lint exclusion rule has its other conditions as scope", () => {
+  assert.deepEqual(
+    config(
+      ".golangci.yaml",
+      "linters:",
+      "  exclusions:",
+      "    rules:",
+      `      # ${CONFIG_REASON}`,
+      "      - path: _test\\.go",
+      "        text: should have [a-z] comment # words",
+      "        linters:",
+      "          - mnd",
+      "          - errcheck",
+      "      - linters: [revive]",
+      '        source: "^func"',
+      "      - path: a.go",
+      "        text: words",
+    ),
+    [
+      "8 golangci-lint config mnd in path _test\\.go, text should have [a-z] comment explained",
+      "9 golangci-lint config errcheck in path _test\\.go, text should have [a-z] comment explained",
+      "10 golangci-lint config revive in source ^func",
+      "12 golangci-lint config - in path a.go, text words",
+    ],
+  );
+});
+
+test("a YAML list that continues on the next lines counts each entry", () => {
+  assert.deepEqual(
+    config("zizmor.yml", "rules:", "  x:", "    ignore: [", "      a.yml, b.yml:3,", "    ]"),
+    ["4 zizmor config x in the whole file", "4 zizmor config x"],
+  );
+  assert.deepEqual(
+    config(".golangci.yml", "linters:", "  disable: [", "    mnd, # ]", "revive, gosec", "  ]"),
+    [
+      "3 golangci-lint config mnd in every file",
+      "4 golangci-lint config revive in every file",
+      "4 golangci-lint config gosec in every file",
+    ],
+  );
+});
+
+test("golangci-lint exclusion rules in a wrapped list keep their scope and their reason", () => {
+  assert.deepEqual(
+    config(
+      ".golangci.yml",
+      "linters:",
+      "  exclusions:",
+      "    rules: [",
+      `      # ${CONFIG_REASON}`,
+      "      {",
+      "        text: it doesn't have a comment,",
+      "        path: a.go, linters: [mnd,",
+      "          revive]",
+      "      },",
+      "      {path: b.go, linters: [gosec]},",
+      "    ]",
+      "    generated: lax",
+    ),
+    [
+      "7 golangci-lint config mnd in path a.go, text it doesn't have a comment explained",
+      "8 golangci-lint config revive in path a.go, text it doesn't have a comment explained",
+      "10 golangci-lint config gosec in path b.go",
+      "12 golangci-lint config generated: lax",
+    ],
+  );
+});
+
+test("a quoted YAML value that continues on the next line hides nothing after it", () => {
+  const open = ["linters:", "  exclusions:"];
+  const rest = ["    presets: [comments]"];
+  for (const lines of [
+    ['    paths: ["a [', '      b", c]'],
+    ["    paths-except: ['c", "      it''s [']"],
+  ]) {
+    const found = config(".golangci.yml", ...open, ...lines, ...rest);
+    assert.equal(found.at(-1), "5 golangci-lint config the preset comments");
+    assert.ok(found.every((text) => !text.includes("\n")));
+  }
+  assert.deepEqual(config(".golangci.yml", ...open, '    generated: "lax', '      [b"', ...rest), [
+    "5 golangci-lint config the preset comments",
+  ]);
+});
+
+test("the text of a YAML block scalar is one value", () => {
+  const rule = ["linters:", "  exclusions:", "    rules:", "      - text: >- # words"];
+  assert.deepEqual(
+    config(
+      ".golangci.yml",
+      ...rule,
+      "          linters: [",
+      "",
+      "          mnd",
+      "        linters: [revive]",
+    ),
+    ["8 golangci-lint config revive in text linters: [ mnd"],
+  );
+});
+
+test(".shellcheckrc counts each check that it switches off", () => {
+  assert.deepEqual(
+    config(
+      ".shellcheckrc",
+      "enable=deprecate-which",
+      `# ${CONFIG_REASON}`,
+      "disable=SC2016",
+      "disable=SC2034,SC1090 # words",
+      "disable=all",
+      "enable=deprecate-which disable=SC2086 disable='SC2154'",
+      "enable=deprecate-which # disable=SC1091",
+    ),
+    [
+      "3 shellcheckrc SC2016 explained",
+      "4 shellcheckrc SC2034",
+      "4 shellcheckrc SC1090",
+      "5 shellcheckrc -",
+      "6 shellcheckrc SC2086",
+      "6 shellcheckrc SC2154",
+    ],
+  );
+});
+
+test("a .NET analyzer config counts each rule, category or whole set that it hides", () => {
+  const off = [
+    `# ${CONFIG_REASON}`,
+    "dotnet_diagnostic.CA2007.severity = none",
+    "dotnet_diagnostic.CA1822.severity = silent",
+    "dotnet_diagnostic.CA1000.severity = suggestion",
+    "dotnet_analyzer_diagnostic.category-Style.severity = none",
+    "dotnet_analyzer_diagnostic.severity = none",
+    "dotnet_diagnostic.CA1707.severity: none ; words",
+  ];
+  const expected = [
+    "2 analyzer config CA2007 in every file explained",
+    "3 analyzer config CA1822 in every file",
+    "5 analyzer config category-Style in every file",
+    "6 analyzer config - in every file",
+    "7 analyzer config CA1707 in every file",
+  ];
+  for (const file of [".editorconfig", ".globalconfig", "eng/dotnet.tests.globalconfig"]) {
+    assert.deepEqual(config(file, ...off), expected);
+  }
+});
+
+test("a rule that a .NET analyzer config hides has the globs of its section as scope", () => {
+  const hide = (id) => `dotnet_diagnostic.${id}.severity = none`;
+  assert.deepEqual(
+    config(
+      ".editorconfig",
+      hide("CA1000"),
+      "[tests/**.cs] # words [x]",
+      `# ${CONFIG_REASON}`,
+      hide("CA2007"),
+      "indent_size = 4",
+      hide("CA1822"),
+      "[Program.cs]",
+      hide("CA1050"),
+      "[*.{cs,vb}]",
+      "[no section",
+      hide("CA1707"),
+    ),
+    [
+      "1 analyzer config CA1000 in every file",
+      "4 analyzer config CA2007 in tests/**.cs explained",
+      "6 analyzer config CA1822 in tests/**.cs",
+      "8 analyzer config CA1050",
+      "11 analyzer config CA1707 in *.{cs,vb}",
+    ],
+  );
+});
+
+test("a .NET analyzer config counts each section that it declares generated", () => {
+  assert.deepEqual(
+    config(
+      ".editorconfig",
+      "[*.md]",
+      "indent_size = 2",
+      "[*.Api.cs]",
+      `# ${CONFIG_REASON}`,
+      "generated_code = true",
+      "[*.cs]",
+      "generated_code: TRUE",
+      "[*.g.cs]",
+      "generated_code = false",
+    ),
+    [
+      "5 analyzer config generated_code in *.Api.cs explained",
+      "7 analyzer config generated_code in *.cs",
+    ],
+  );
+  assert.deepEqual(config(".globalconfig", "is_global = true", "generated_code = true"), [
+    "2 analyzer config generated_code in every file",
+  ]);
+});
+
+test("a project file counts each warning in NoWarn", () => {
+  assert.deepEqual(
+    config(
+      "src/App.csproj",
+      "<PropertyGroup>",
+      "  <!-- <NoWarn>CS0001</NoWarn> -->",
+      `  <!-- ${CONFIG_REASON} -->`,
+      "  <NoWarn>$(NoWarn);CS1591</NoWarn>",
+      "  <TreatWarningsAsErrors>true</TreatWarningsAsErrors>",
+      "  <NoWarn Condition=\"'$(CI)' == 'true'\">",
+      "    CA1707;",
+      "    CA1822",
+      "  </NoWarn>",
+      "</PropertyGroup>",
+      '<PackageReference Include="A" NoWarn="NU1701" />',
+      "<PackageReference Include='B' NoWarn = 'NU1702;NU1703' />",
+      "<NoWarn Condition=\"'$(N)' > '1'\">CS0168</NoWarn>",
+      "<NoWarn><![CDATA[CS0169]]></NoWarn>",
+      "<NoWarn>$(NoWarn.Replace('1591', ''))</NoWarn>",
+      "<NoWarn>$([MSBuild]::ValueOrDefault('$(A)', 'b'));CS0649</NoWarn>",
+    ).toSorted(),
+    [
+      "11 NoWarn NU1701",
+      "12 NoWarn NU1702",
+      "12 NoWarn NU1703",
+      "13 NoWarn CS0168",
+      "14 NoWarn CS0169",
+      "16 NoWarn CS0649",
+      "4 NoWarn CS1591 explained",
+      "7 NoWarn CA1707",
+      "8 NoWarn CA1822",
+    ],
+  );
+  for (const file of [
+    "Directory.Build.props",
+    "Directory.Build.targets",
+    "build.proj",
+    "App.csproj.user",
+  ]) {
+    assert.deepEqual(config(file, "<NoWarn>$(NoWarn);CS1591</NoWarn>"), ["1 NoWarn CS1591"]);
+  }
+});
+
+test("a .NET analyzer config takes its reason from a semicolon comment", () => {
+  const hide = "dotnet_diagnostic.CA2007.severity = none";
+  for (const file of [".editorconfig", ".globalconfig"]) {
+    assert.deepEqual(config(file, `; ${CONFIG_REASON}`, hide), [
+      "2 analyzer config CA2007 in every file explained",
+    ]);
+    assert.deepEqual(config(file, `indent_size = 4 ; ${CONFIG_REASON}`, hide), [
+      "2 analyzer config CA2007 in every file",
+    ]);
+  }
+  assert.deepEqual(config(".shellcheckrc", `; ${CONFIG_REASON}`, "disable=SC2086"), [
+    "2 shellcheckrc SC2086",
+  ]);
+});
+
+test("a reason above an element holds for a list that starts on a later line", () => {
+  const reason = `<!-- ${CONFIG_REASON} -->`;
+  assert.deepEqual(
+    config(
+      "src/App.csproj",
+      reason,
+      "<NoWarn>",
+      "  $(NoWarn);",
+      "  CS1591",
+      "</NoWarn>",
+      reason,
+      '<PackageReference Include="A"',
+      '  NoWarn="NU1701" />',
+      "<NoWarn>",
+      "  CA1822",
+      "</NoWarn>",
+    ).toSorted(),
+    ["10 NoWarn CA1822", "4 NoWarn CS1591 explained", "8 NoWarn NU1701 explained"],
+  );
+});
+
+test("a project file counts each setting that switches analyzers off", () => {
+  assert.deepEqual(
+    config(
+      "Directory.Build.props",
+      "<RunAnalyzers>false</RunAnalyzers>",
+      "<RunAnalyzersDuringBuild> Off </RunAnalyzersDuringBuild>",
+      "<WarningLevel>0</WarningLevel>",
+      `<!-- ${CONFIG_REASON} -->`,
+      "<EnableNETAnalyzers Condition=\"'$(Fast)' == 'true'\">false</EnableNETAnalyzers>",
+      "<EnforceCodeStyleInBuild>false</EnforceCodeStyleInBuild>",
+      "<EnableStandardsAnalyzers>false</EnableStandardsAnalyzers>",
+      "<AnalysisMode>None</AnalysisMode>",
+      "<AnalysisModeSecurity>none</AnalysisModeSecurity>",
+      "<AnalysisLevel>latest-none</AnalysisLevel>",
+      "<RunAnalyzers>true</RunAnalyzers>",
+      "<EnableNETAnalyzers>$(Fast)</EnableNETAnalyzers>",
+      "<AnalysisMode>All</AnalysisMode>",
+      "<AnalysisLevel>latest-all</AnalysisLevel>",
+      "<WarningLevel>9999</WarningLevel>",
+    ),
+    [
+      "1 MSBuild -",
+      "2 MSBuild -",
+      "3 MSBuild -",
+      "5 MSBuild EnableNETAnalyzers explained",
+      "6 MSBuild EnforceCodeStyleInBuild",
+      "7 MSBuild EnableStandardsAnalyzers",
+      "8 MSBuild AnalysisMode",
+      "9 MSBuild AnalysisModeSecurity",
+      "10 MSBuild AnalysisLevel",
+    ],
+  );
+});
+
+test("a .NET rule set counts each rule that it hides", () => {
+  assert.deepEqual(
+    config(
+      "eng/app.ruleset",
+      '<Rules AnalyzerId="A" RuleNamespace="A">',
+      '  <Rule Id="CA1001" Action="Warning" />',
+      '  <Rule Id="CA1823" Action="None" />',
+      `  <!-- ${CONFIG_REASON} -->`,
+      "  <Rule Action='Hidden' Id='CA1814' />",
+      "</Rules>",
+    ),
+    ["3 ruleset CA1823", "5 ruleset CA1814 explained"],
   );
 });
 

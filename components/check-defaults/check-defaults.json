@@ -1,6 +1,10 @@
 {
   "staticAnalysis": {
-    "mode": "enforcing"
+    "mode": "enforcing",
+    "tools": {
+      "biome": { "mode": "auto" },
+      "ast-grep": { "mode": "auto" }
+    }
   },
   "runChecks": {
     "commentLint": true,
@@ -17,7 +21,7 @@
     "lycheeOffline": true,
     "maxFileLines": true,
     "policyRatchets": true,
-    "managedFilesGuard": true,
+    "managedFilesGuard": false,
     "zizmor": false,
     "osvScanner": true,
     "biome": true,

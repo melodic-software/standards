@@ -1,10 +1,2 @@
-globs: ["*.sh", "*.bash"]
-build-cmd: null
-test-cmd: null
-check-cmd: 'shellcheck --rcfile "$REPO_ROOT/.shellcheckrc" <files>'
-fix-cmd: "shfmt -w <files>"
-opt-in: "shellcheck always applies to shell files"
-install-hint: "winget install ShellCheck.ShellCheck mvdan.shfmt | brew install shellcheck shfmt"
-tool-pin:
-  shellcheck: "0.11.0"
-notes: "test-cmd is null: CI runs each component's *.test.sh contract suite by name through harness/shell/run-tests.sh, which treats every argument as a test file, so a changed-files command would run non-test scripts as tests. Extensionless shebang scripts (components/cloud-environment/vault-exec and its siblings) match no glob. components/shellcheck/fixtures/bad/Violations.sh fails on purpose; CI excludes it, this record does not. No check enforces shfmt formatting here, so fix-cmd (shfmt -w, styled by .editorconfig) can reformat files beyond the change."
+globs: ["*.sh", "*.bash", "components/cloud-environment/pages-publish", "components/cloud-environment/vault-exec"]
+notes: "No test-cmd: harness/shell/run-tests.sh takes test files only, so run bash harness/shell/run-tests.sh <the component's *.test.sh>. A finding in components/*/fixtures/bad/ is expected."

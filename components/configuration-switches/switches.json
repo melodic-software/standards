@@ -23,6 +23,16 @@
       "description": "Repository-level enrollment gate; set \"true\" to enable automation runs in that repo; to stop them, set it to \"false\"."
     },
     {
+      "name": "DEPENDABOT_REVIEW_ENABLED",
+      "scope": "repository",
+      "kind": "capability-opt-in",
+      "polarity": "enabled",
+      "failClosed": true,
+      "unsetState": "disabled",
+      "activationValue": "true",
+      "description": "Repository opt-in to the automatic AI review of a Dependabot update that needs one; unset starts no such review."
+    },
+    {
       "name": "METERED_API_KEYS_ENABLED",
       "scope": "organization",
       "kind": "cost-gate",

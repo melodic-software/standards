@@ -115,3 +115,20 @@ pre-commit:
               - "*.{py,pyi}"
               - "**/*.{py,pyi}"
             fail_text: "Fix the code at each file:line above, or install the missing tool; the standards-lint-python lines above give the command and the exceptions. Then stage the file and commit again. Not a fix: a noqa comment without a true reason, or an exclusion."
+          - name: standards-literal-ban
+            tags:
+              - lint
+              - policy
+              - literal-ban
+            script: standards-literal-ban.sh
+            runner: sh
+            args: "{staged_files}"
+            glob:
+              - ".github/workflows/*.{yml,yaml}"
+              - "**/.github/workflows/*.{yml,yaml}"
+              - ".github/actions/**/action.{yml,yaml}"
+              - "**/.github/actions/**/action.{yml,yaml}"
+              - ".github/ISSUE_TEMPLATE/*.{yml,yaml}"
+              - "scripts/**"
+              - ".github/scripts/**"
+            fail_text: "Fix the banned pattern at each file:line above following its Fix guidance, or install the missing tool. Not a fix: adding a literal-ban: allow comment without a true reason."

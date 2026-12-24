@@ -15,6 +15,32 @@ import {
   validateRepoAutomationSchema,
 } from "./validate-automation-schema.ts";
 
+const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
+const INSTALL_TOOL = ".github/capabilities/ci-tools/install-tool.ts";
+
+function readVersionBumpPolicy(): unknown {
+  return parseYaml(
+    fs.readFileSync(path.join(REPO_ROOT, ".github", "version-bump", "policy.yaml"), "utf8"),
+  );
+}
+
+function captureSingleLine(relFile: string, pattern: string): string {
+  const regex = new RegExp(pattern, "u");
+  const matches: string[] = [];
+  for (const line of fs.readFileSync(path.join(REPO_ROOT, relFile), "utf8").split(/\r?\n/u)) {
+    const m = regex.exec(line);
+    if (m?.[1] !== undefined) {
+      matches.push(m[1]);
+    }
+  }
+  assert.equal(
+    matches.length,
+    1,
+    `Expected exactly 1 match in ${relFile} for /${pattern}/, found ${String(matches.length)}`,
+  );
+  return matches[0] ?? "";
+}
+
 test("resolveToolSpec returns verified pinned SHA-256 specs for both x64 and arm64", () => {
   assert.deepEqual(SUPPORTED_ARCHES, ["x64", "arm64"]);
 
@@ -77,15 +103,7 @@ test("resolveToolSpec defaults to process.arch and fails closed on unknown tools
 });
 
 test("version-bump policy.yaml regex pins match install-tool.ts versions and dual-arch digests", () => {
-  const repoRoot = path.resolve(import.meta.dirname, "../../..");
-  const policyText = fs.readFileSync(
-    path.join(repoRoot, ".github", "version-bump", "policy.yaml"),
-    "utf8",
-  );
-  const installToolLines = fs
-    .readFileSync(path.join(import.meta.dirname, "install-tool.ts"), "utf8")
-    .split(/\r?\n/u);
-  const policy = parseYaml(policyText) as {
+  const policy = readVersionBumpPolicy() as {
     tools: Record<
       string,
       {
@@ -96,36 +114,19 @@ test("version-bump policy.yaml regex pins match install-tool.ts versions and dua
     >;
   };
 
-  function captureSingleLine(pattern: string): string {
-    const regex = new RegExp(pattern, "u");
-    const matches: string[] = [];
-    for (const line of installToolLines) {
-      const m = regex.exec(line);
-      if (m?.[1] !== undefined) {
-        matches.push(m[1]);
-      }
-    }
-    assert.equal(
-      matches.length,
-      1,
-      `Expected exactly 1 match in install-tool.ts for /${pattern}/, found ${String(matches.length)}`,
-    );
-    return matches[0] ?? "";
-  }
-
   for (const name of Object.keys(TOOL_SPECS)) {
     const entry = policy.tools[name];
     assert.ok(entry, `policy.yaml must declare tool '${name}'`);
-    assert.equal(entry.file, ".github/capabilities/ci-tools/install-tool.ts");
+    assert.equal(entry.file, INSTALL_TOOL);
     assert.ok(entry.version?.regex, `policy.yaml tool '${name}' must use a version regex`);
 
     const x64 = resolveToolSpec(name, "x64");
     const arm64 = resolveToolSpec(name, "arm64");
-    assert.equal(captureSingleLine(entry.version.regex), x64.version);
+    assert.equal(captureSingleLine(INSTALL_TOOL, entry.version.regex), x64.version);
 
     const installToolDigests = (entry.fields ?? [])
       .filter((field) => !field.file && typeof field.path === "object" && field.path?.regex)
-      .map((field) => captureSingleLine((field.path as { regex: string }).regex));
+      .map((field) => captureSingleLine(INSTALL_TOOL, (field.path as { regex: string }).regex));
     assert.ok(
       installToolDigests.includes(x64.sha256),
       `policy.yaml '${name}' must capture x64 sha256`,
@@ -138,13 +139,8 @@ test("version-bump policy.yaml regex pins match install-tool.ts versions and dua
 });
 
 test("every tool and field in version-bump policy.yaml resolves cleanly against repository files", () => {
-  const repoRoot = path.resolve(import.meta.dirname, "../../..");
-  const policyText = fs.readFileSync(
-    path.join(repoRoot, ".github", "version-bump", "policy.yaml"),
-    "utf8",
-  );
   type PinAddress = string | { regex: string };
-  const policy = parseYaml(policyText) as {
+  const policy = readVersionBumpPolicy() as {
     tools: Record<
       string,
       {
@@ -161,7 +157,7 @@ test("every tool and field in version-bump policy.yaml resolves cleanly against 
   };
 
   const readYamlPath = (relFile: string, expr: string): string => {
-    const doc = parseYaml(fs.readFileSync(path.join(repoRoot, relFile), "utf8")) as unknown;
+    const doc = parseYaml(fs.readFileSync(path.join(REPO_ROOT, relFile), "utf8")) as unknown;
     const segments = [...expr.matchAll(/\.([A-Za-z_][\w-]*)|\["([^"]+)"\]/gu)].map(
       (match) => match[1] ?? match[2] ?? "",
     );
@@ -185,21 +181,7 @@ test("every tool and field in version-bump policy.yaml resolves cleanly against 
     if (typeof address === "string") {
       return readYamlPath(relFile, address);
     }
-    const regex = new RegExp(address.regex, "u");
-    const lines = fs.readFileSync(path.join(repoRoot, relFile), "utf8").split(/\r?\n/u);
-    const matches: string[] = [];
-    for (const line of lines) {
-      const m = regex.exec(line);
-      if (m?.[1] !== undefined) {
-        matches.push(m[1]);
-      }
-    }
-    assert.equal(
-      matches.length,
-      1,
-      `Expected 1 match in ${relFile} for /${address.regex}/, found ${String(matches.length)}`,
-    );
-    return matches[0] ?? "";
+    return captureSingleLine(relFile, address.regex);
   };
 
   for (const [name, tool] of Object.entries(policy.tools)) {
@@ -231,9 +213,9 @@ test("every tool and field in version-bump policy.yaml resolves cleanly against 
 });
 
 test("a golangci-lint bump edits _pr-language-checks.yml, which selects the Go contract lane", () => {
-  const policy = parseYaml(
-    fs.readFileSync(path.resolve(import.meta.dirname, "../../version-bump/policy.yaml"), "utf8"),
-  ) as { tools: { "golangci-lint": { fields: Array<{ file?: string }> } } };
+  const policy = readVersionBumpPolicy() as {
+    tools: { "golangci-lint": { fields: Array<{ file?: string }> } };
+  };
   const bumpedFiles = policy.tools["golangci-lint"].fields.map((field) => field.file);
   assert.ok(bumpedFiles.includes(".github/workflows/_pr-language-checks.yml"));
 });
@@ -360,15 +342,13 @@ test("validateAutomationDocument accepts a newly added local ratchet key before 
 });
 
 test("validateRepoAutomationSchema and fetchRemoteAutomationSchema fail closed on malformed or missing remote schema", async () => {
-  const repoRoot = path.resolve(import.meta.dirname, "../../..");
-
   const missingRatchetsSchema = {
     $schema: "https://json-schema.org/draft/2020-12/schema",
     type: "object",
     properties: { checks: { type: "object", properties: {} } },
   };
   await assert.rejects(
-    validateRepoAutomationSchema({ rootDir: repoRoot, remoteSchema: missingRatchetsSchema }),
+    validateRepoAutomationSchema({ rootDir: REPO_ROOT, remoteSchema: missingRatchetsSchema }),
     /missing properties\.checks\.properties\.ratchets/u,
   );
 

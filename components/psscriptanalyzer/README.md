@@ -1,7 +1,9 @@
 # PSScriptAnalyzer
 
-Strict cross-platform PowerShell 7.4+ policy for
-[PSScriptAnalyzer](https://github.com/PowerShell/PSScriptAnalyzer). The exported
+Strict cross-platform PowerShell 7.6+ policy for
+[PSScriptAnalyzer](https://github.com/PowerShell/PSScriptAnalyzer). Microsoft
+[no longer supports](https://learn.microsoft.com/powershell/scripting/install/powershell-support-lifecycle)
+any older PowerShell 7 release. The exported
 payload is the root-canonical
 [`PSScriptAnalyzerSettings.psd1`](../../PSScriptAnalyzerSettings.psd1), where
 the analyzer and editor integration discover it.

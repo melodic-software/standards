@@ -223,3 +223,33 @@ test("linked worktree fallback cleans up temp config and sweeps stale dead-PID o
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("HOOK_BIOME_COMPLEXITY_DISABLED=true opts out cleanly and legacy HOOK_BIOME_COMPLEXITY_ENABLED=false remains compatible", () => {
+  const { dir } = makeTempRepo();
+  const prevCwd = process.cwd();
+  try {
+    process.chdir(dir);
+    fs.writeFileSync(path.join(dir, "bad.ts"), COMPLEX_FN);
+    assert.equal(
+      main(["bad.ts"], {
+        ...process.env,
+        BIOME_COMPLEXITY_CONFIG: COMPLEXITY_CFG,
+        HOOK_BIOME_COMPLEXITY_DISABLED: "true",
+      }),
+      0,
+      "canonical HOOK_BIOME_COMPLEXITY_DISABLED=true skips complexity check",
+    );
+    assert.equal(
+      main(["bad.ts"], {
+        ...process.env,
+        BIOME_COMPLEXITY_CONFIG: COMPLEXITY_CFG,
+        HOOK_BIOME_COMPLEXITY_ENABLED: "false",
+      }),
+      0,
+      "legacy HOOK_BIOME_COMPLEXITY_ENABLED=false remains backward-compatible",
+    );
+  } finally {
+    process.chdir(prevCwd);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

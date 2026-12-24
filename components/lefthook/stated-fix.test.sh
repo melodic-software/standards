@@ -201,7 +201,7 @@ check_formatter standards-format-go main.go 'package main\n\nfunc {\n' 'package 
 check_formatter standards-format-js broken.js 'const = 1;\n' 'const one = 1;\n' \
   "$(stated_text standards-format-js)"
 
-jobs_with_text="$(awk '$2 == "name:" { name = $3 } $1 == "fail_text:" { print name }' "$root"/components/lefthook/{pipeline,lua}.yaml)"
+jobs_with_text="$(awk '$2 == "name:" { name = $3 } $1 == "fail_text:" { print name }' "$root"/components/lefthook/{pipeline,lua,native-extras}.yaml)"
 assert_contains 'the job list is read' "$jobs_with_text" 'standards-lint-shell'
 while read -r job; do
   if grep -rqF --include='*.test.sh' "stated_text $job)" "$root/components"; then
@@ -211,5 +211,7 @@ while read -r job; do
       "components/lefthook/{pipeline,lua}.yaml: no test applies the fail_text of $job. Fix: in the test of its tool, plant a violation, do what \$(stated_text $job) says, and expect the job to pass. Not a fix: a test that only looks for words in the text"
   fi
 done <<<"$jobs_with_text"
+
+bash "$root/components/lefthook/staged-native-hooks.test.sh" || FAILED=$((FAILED + 1))
 
 [[ $FAILED -eq 0 ]] || exit 1

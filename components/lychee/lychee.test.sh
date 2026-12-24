@@ -35,7 +35,9 @@ boundary_cases=(
   components/lychee/nested/fixtures:nested-middle
   nested/components/lychee/fixtures:nested-prefix
 )
+boundary_files=()
 for boundary in "${boundary_cases[@]}"; do
+  boundary_files+=("${boundary%%:*}/PathBoundary.md")
   mkdir -p "$path_fixture_root/${boundary%%:*}"
   printf '<https://www.rfc-editor.org/rfc/rfc3986?boundary=%s>\n' "${boundary#*:}" \
     >"$path_fixture_root/${boundary%%:*}/PathBoundary.md"
@@ -44,11 +46,7 @@ done
 fixture_path_rule='^(\./)?components[\\/][^\\/]+[\\/]fixtures([\\/]|$)'
 path_dump="$(
   cd "$path_fixture_root" || exit 1
-  status=0
-  for boundary in "${boundary_cases[@]}"; do
-    lychee --dump --exclude-path "$fixture_path_rule" -- "${boundary%%:*}/PathBoundary.md" || status=$?
-  done 2>&1
-  exit "$status"
+  lychee --dump --exclude-path "$fixture_path_rule" -- "${boundary_files[@]}" 2>&1
 )"
 rc=$?
 assert_exit 'fixture path boundary dump needs no network and exits 0' 0 "$rc"
@@ -70,7 +68,9 @@ for location in .github .work nested/.work .claude/worktrees/lane .claude/rules 
   printf '<https://www.rfc-editor.org/rfc/rfc3986?dot=%s>\n' "$location" \
     >"$dot_root/$location/Link.md"
 done
-glob_dump="$(cd "$dot_root" && lychee --dump --config "$root/$config" './**/*.md' 2>&1)"
+dump_dot() { (cd "$dot_root" && lychee --dump "$@" './**/*.md' 2>&1); }
+
+glob_dump="$(dump_dot --config "$root/$config")"
 rc=$?
 assert_exit 'dot-directory glob dump needs no network and exits 0' 0 "$rc"
 assert_contains 'glob input reaches .github/' "$glob_dump" 'dot=.github'
@@ -78,8 +78,7 @@ assert_contains 'glob input reaches .claude/ outside worktrees' "$glob_dump" 'do
 assert_contains '.work lookalike directory stays checked' "$glob_dump" 'dot=.workshop'
 assert_row_count 'no .work/ link at any depth is checked' "$glob_dump" 0 'dot=(nested/)?\.work$'
 assert_not_contains '.claude/worktrees/ is excluded' "$glob_dump" 'dot=.claude/worktrees'
-unhidden_dump="$(cd "$dot_root" && lychee --dump --config "$root/$config" --hidden=false \
-  './**/*.md' 2>&1)"
+unhidden_dump="$(dump_dot --config "$root/$config" --hidden=false)"
 assert_not_contains 'without hidden the glob skips .github/' "$unhidden_dump" 'dot=.github'
 
 layer_root="$path_fixture_root/layers"
@@ -88,27 +87,22 @@ printf "exclude = ['dot=\\\\.workshop']\n" >"$layer_root/extend.toml"
 printf 'hidden = false\n' >"$layer_root/partial.toml"
 printf 'hidden = true\n' >"$layer_root/complete.toml"
 printf '<https://bsky.app/profile/layer-probe>\n' >"$dot_root/Bsky.md"
-extend_dump="$(cd "$dot_root" && lychee --dump --config "$root/$config" \
-  --config "$layer_root/extend.toml" --exclude 'dot=\.claude/rules' './**/*.md' 2>&1)"
+extend_dump="$(dump_dot --config "$root/$config" --config "$layer_root/extend.toml" --exclude 'dot=\.claude/rules')"
 assert_not_contains 'extension: the layered exclude applies' "$extend_dump" 'dot=.workshop'
 assert_not_contains 'extension: the standards exclude list still applies' "$extend_dump" 'layer-probe'
 assert_not_contains 'extension: a command-line --exclude adds to both lists' "$extend_dump" 'dot=.claude/rules'
 assert_row_count 'extension: the standards exclude_path still applies' "$extend_dump" 0 'dot=\.work$'
 assert_contains 'extension: the standards hidden still applies' "$extend_dump" 'dot=.github'
-partial_dump="$(cd "$dot_root" && lychee --dump --config "$root/$config" \
-  --config "$layer_root/partial.toml" --hidden=true './**/*.md' 2>&1)"
+partial_dump="$(dump_dot --config "$root/$config" --config "$layer_root/partial.toml" --hidden=true)"
 assert_contains 'control: a flag after both configs wins over them' "$partial_dump" 'dot=.github'
-partial_dump="$(cd "$dot_root" && lychee --dump --config "$root/$config" \
-  --config "$layer_root/partial.toml" './**/*.md' 2>&1)"
+partial_dump="$(dump_dot --config "$root/$config" --config "$layer_root/partial.toml")"
 assert_not_contains 'partial override: the layered scalar wins' "$partial_dump" 'dot=.github'
-complete_dump="$(cd "$dot_root" && lychee --dump --config "$layer_root/complete.toml" \
-  './**/*.md' 2>&1)"
+complete_dump="$(dump_dot --config "$layer_root/complete.toml")"
 assert_row_count 'complete override: the standards exclude_path is gone' "$complete_dump" 1 'dot=\.work$'
 assert_contains 'complete override: the standards exclude list is gone' "$complete_dump" 'layer-probe'
 rm -f -- "$dot_root/Bsky.md"
 printf 'dot=\\.claude/rules\n' >"$dot_root/.lycheeignore"
-ignore_dump="$(cd "$dot_root" && lychee --dump --config "$root/$config" \
-  --config "$layer_root/extend.toml" './**/*.md' 2>&1)"
+ignore_dump="$(dump_dot --config "$root/$config" --config "$layer_root/extend.toml")"
 rm -f -- "$dot_root/.lycheeignore"
 assert_not_contains '.lycheeignore adds to layered configs' "$ignore_dump" 'dot=.claude/rules'
 assert_contains '.lycheeignore leaves other links checked' "$ignore_dump" 'dot=.github'

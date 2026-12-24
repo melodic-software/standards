@@ -324,7 +324,7 @@ gl_content_scan() {
   if ((has_gl_work)); then
     local gl_rc=0
     local -a gl_flags=(
-      --no-banner --log-level error --ignore-gitleaks-allow --max-decode-depth 0
+      --no-banner --redact --log-level error --ignore-gitleaks-allow --max-decode-depth 0
       -i "$gl_tmp_native/gl-empty" --exit-code 99 -c "$gl_tmp_native/gitleaks.toml"
       -f template --report-template "$gl_tmp_native/gl.tmpl"
     )

@@ -12,3 +12,6 @@ comment_lint_allow:
   # reader: guardrails recognizes its installed commit-msg hook by this line:
   # https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/guardrails/retirements.yaml
   - "^#[[:space:]]*guardrails-commit-msg-convention v[0-9]+$"
+  # reader: the cloud setup installs or replaces pages-publish only when the file holds this line:
+  # https://github.com/melodic-software/standards/blob/main/components/cloud-environment/setup.sh
+  - "^# melodic-software/standards cloud-environment pages-publish$"

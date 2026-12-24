@@ -1,10 +1,16 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
-import { DEFAULT_POLICY_PATH, scanRepository, validatePolicy } from "./check-literal-bans.mjs";
+import {
+  DEFAULT_POLICY_PATH,
+  parseArguments,
+  scanRepository,
+  validatePolicy,
+} from "./check-literal-bans.mjs";
 
 const POLICY = validatePolicy(JSON.parse(await readFile(DEFAULT_POLICY_PATH, "utf8")));
 
@@ -320,4 +326,98 @@ jobs:
       ".github/workflows/switches.yml:35",
     ],
   );
+});
+
+test("switch-inverted-polarity also catches *_ENABLED != 'false' and env.* in composite actions, and --files scans only explicit paths", async (t) => {
+  const root = await mkdtemp(path.join(tmpdir(), "literal-ban-staged-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(path.join(root, ".github/actions/pub"), { recursive: true });
+  await mkdir(path.join(root, ".github/workflows"), { recursive: true });
+  await writeFile(
+    path.join(root, ".github/actions/pub/action.yml"),
+    `name: Pub
+runs:
+  using: composite
+  steps:
+    - if: \${{ env.GH_ARTIFACTS_DISABLED == 'false' }}
+      run: echo bad
+    - if: \${{ vars.AUTOMATION_LANES_ENABLED != 'false' }}
+      run: echo bad
+`,
+  );
+  await writeFile(
+    path.join(root, ".github/workflows/unstaged.yml"),
+    "jobs:\n  a:\n    runs-on: ubuntu-latest\n",
+  );
+
+  const parsed = parseArguments(["--root", root, "--files", ".github/actions/pub/action.yml"]);
+  assert.deepEqual(parsed.files, [".github/actions/pub/action.yml"]);
+  assert.throws(
+    () => parseArguments(["--root", root, ".github/actions/pub/action.yml"]),
+    /pass staged paths after --files/,
+  );
+
+  const { filesScanned, findings } = await scanRepository({
+    root,
+    policy: POLICY,
+    useGit: false,
+    files: [".github/actions/pub/action.yml"],
+  });
+  assert.equal(filesScanned, 1);
+  assert.deepEqual(
+    findings.map((item) => `${item.file}:${item.line}:${item.rule}`),
+    [
+      ".github/actions/pub/action.yml:5:switch-inverted-polarity",
+      ".github/actions/pub/action.yml:7:switch-inverted-polarity",
+    ],
+  );
+});
+
+test("--base reports only findings that the file at that commit does not hold", async (t) => {
+  const root = await mkdtemp(path.join(tmpdir(), "literal-ban-base-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const git = (...args) => execFileSync("git", ["-C", root, ...args], { stdio: "pipe" });
+  const file = ".github/workflows/ci.yml";
+  const write = (...jobs) =>
+    writeFile(
+      path.join(root, file),
+      jobs.map((job) => `${job}:\n  runs-on: ubuntu-latest\n`).join(""),
+    );
+  const linesOf = async (bases = ["HEAD"]) => {
+    const { findings } = await scanRepository({
+      root,
+      policy: POLICY,
+      files: [file],
+      bases,
+    });
+    return findings.map(({ line }) => line);
+  };
+  git("init", "-q");
+  await mkdir(path.join(root, path.dirname(file)), { recursive: true });
+  await write("a");
+  assert.deepEqual(await linesOf(), [2], "a repository without a commit");
+
+  git("add", "-A");
+  git(
+    "-c",
+    "user.name=T",
+    "-c",
+    "user.email=t@example.com",
+    "-c",
+    "commit.gpgsign=false",
+    "commit",
+    "-qm",
+    "base",
+  );
+  assert.deepEqual(await linesOf(), []);
+  await write("name", "a");
+  assert.deepEqual(await linesOf(), [4]);
+  assert.deepEqual(
+    await linesOf(["HEAD", "HEAD"]),
+    [4],
+    "a finding that both sides of a merge hold excuses one line, not two",
+  );
+
+  assert.deepEqual(parseArguments(["--files", "--base", "HEAD", file]).bases, ["HEAD"]);
+  assert.throws(() => parseArguments(["--base", "HEAD"]), /--base needs --files/u);
 });

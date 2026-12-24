@@ -5,10 +5,10 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LIB="$HERE"
 [[ -f "$LIB/yaml-subset.awk" ]] || LIB="$HERE/../lib"
 PARSER="$LIB/yaml-subset.awk"
-KEYS=(comment_posture comment_keep_list comment_edit_scope encode_constraints_unattended class_c_max_lines apply_local_renames comment_lint comment_adr_dir doc_scope doc_max_lines)
-TEAM_ONLY_KEYS=" comment_lint comment_adr_dir doc_scope doc_max_lines "
+KEYS=(comment_posture comment_keep_list comment_edit_scope encode_constraints_unattended class_c_max_lines apply_local_renames comment_lint doc_scope doc_max_lines)
+TEAM_ONLY_KEYS=" comment_lint doc_scope doc_max_lines "
 LIST_KEYS=" comment_lint_allow comment_lint_exclude comment_lint_keep_opening "
-POLICY_KEYS=" comment_posture comment_keep_list class_c_max_lines comment_lint comment_adr_dir doc_scope doc_max_lines comment_lint_allow comment_lint_exclude comment_lint_keep_opening "
+POLICY_KEYS=" comment_posture comment_keep_list class_c_max_lines comment_lint doc_scope doc_max_lines comment_lint_allow comment_lint_exclude comment_lint_keep_opening "
 REQUIRED_KEYS=" comment_lint comment_posture "
 TIGHTEN_KEYS="${REQUIRED_KEYS}doc_scope doc_max_lines "
 ORG_FILE=comment-policy.org.yaml
@@ -29,12 +29,12 @@ by key. <home> is the bound convention home (reference/config.md), docs/conventi
 when none is bound or it was declined.
 
 The comment policy keys (comment_posture, comment_keep_list, class_c_max_lines,
-comment_lint, comment_adr_dir, doc_scope, doc_max_lines, comment_lint_allow,
+comment_lint, doc_scope, doc_max_lines, comment_lint_allow,
 comment_lint_exclude and comment_lint_keep_opening) are read from <home>/comment-policy.yaml and its personal
 override <home>/comment-policy.local.yaml. When a layer's comment-policy file does not
 set a policy key, that layer's code-tidying file is read for it instead, and each
 code-tidying file that sets a policy key is named on stderr with the keys to move.
-comment_lint, comment_adr_dir, doc_scope, doc_max_lines and the three lists are read from the team layer only;
+comment_lint, doc_scope, doc_max_lines and the three lists are read from the team layer only;
 code-tidying.local.yaml is named with any of them it sets as keys to delete.
 
 <home>/comment-policy.org.yaml is the org baseline, below the team layer, written by
@@ -71,8 +71,9 @@ Usage: comment-settings.sh [<dir>]
                against the current directory's repository, printing its key line
                with the layer userConfig, or its invalid line.
   --list       print the org then the team layer's items for a list key, one per
-               line, each once; a file that does not parse is named on stderr and
-               adds nothing; nothing when the layers do not apply.
+               line, each once; a file that cannot be read or does not parse is
+               named on stderr and adds nothing; nothing when the layers do not
+               apply.
   --files      print the names, relative to <home>, of the files a policy key is
                read from, in read order, one per line, after source-control.yaml.
 
@@ -138,8 +139,6 @@ valid() {
     comment_keep_list:/* | comment_keep_list:..) return 1 ;;
     comment_keep_list:../* | comment_keep_list:*/.. | comment_keep_list:*/../*) return 1 ;;
     comment_keep_list:*) [[ -f "$root/$2" && ! -L "$root/$2" ]] && inside_root "$root/$2" ;;
-    comment_adr_dir:/* | comment_adr_dir:.. | comment_adr_dir:../* | comment_adr_dir:*/.. | comment_adr_dir:*/../*) return 1 ;;
-    comment_adr_dir:*) [[ ! -e "$root/$2" ]] || inside_root "$root/$2/." ;;
     *) return 1 ;;
   esac
 }
@@ -197,20 +196,25 @@ ORG_PATH="$root/$ORG"
 OPT_IN="$conventions/$OPT_IN_FILE"
 OPT_IN_SRC="$OPT_IN"
 ORG_MISSING=""
+ORG_NAMED_IN=""
 ORG_REQUIRED=""
 UNREAD_ORG=""
 
 AUTOMATION_ACTIVE=0
 AUTOMATION_HAS_POLICY=0
 if [[ -f "$LIB/automation-conventions.sh" && -f "$root/$AUTOMATION_FILE" && ! -L "$root/$AUTOMATION_FILE" ]] && inside_root "$root/$AUTOMATION_FILE"; then
+  AUTOMATION_CONVENTIONS_DIR="$LIB"
   # shellcheck source=../lib/automation-conventions.sh
   . "$LIB/automation-conventions.sh"
   AUTOMATION_ACTIVE=1
   grep -q '"commentPolicy"' "$root/$AUTOMATION_FILE" 2>/dev/null && AUTOMATION_HAS_POLICY=1
 fi
 
-declare -A AUTO_CACHE_VAL=()
-declare -A AUTO_CACHE_RC=()
+for cached in "${!AUTO_CACHE_@}"; do unset "$cached"; done
+cache_automation() {
+  printf -v "AUTO_CACHE_RC_$1" '%s' "$2"
+  printf -v "AUTO_CACHE_VAL_$1" '%s' "$3"
+}
 
 auto_policy_path() {
   case "$1" in
@@ -218,7 +222,6 @@ auto_policy_path() {
     comment_lint) auto_path="conventions.commentPolicy.lint" ;;
     comment_keep_list) auto_path="conventions.commentPolicy.keepList" ;;
     class_c_max_lines) auto_path="conventions.commentPolicy.classCMaxLines" ;;
-    comment_adr_dir) auto_path="conventions.commentPolicy.adrDir" ;;
     doc_scope) auto_path="conventions.commentPolicy.docScope" ;;
     doc_max_lines) auto_path="conventions.commentPolicy.docMaxLines" ;;
     comment_lint_allow) auto_path="conventions.commentPolicy.allow" ;;
@@ -229,19 +232,17 @@ auto_policy_path() {
 }
 
 auto_query_key() {
-  local key="$1" out rc=0
-  if [[ -n "${AUTO_CACHE_RC[$key]+x}" ]]; then
-    return "${AUTO_CACHE_RC[$key]}"
+  local key="$1" out rc=0 cached_rc="AUTO_CACHE_RC_$1"
+  if [[ -n "${!cached_rc:-}" ]]; then
+    return "${!cached_rc}"
   fi
   if ((AUTOMATION_HAS_POLICY == 0)); then
-    AUTO_CACHE_RC["$key"]=1
-    AUTO_CACHE_VAL["$key"]=""
+    cache_automation "$key" 1 ""
     return 1
   fi
   auto_policy_path "$key"
   if [[ -z "$auto_path" ]]; then
-    AUTO_CACHE_RC["$key"]=1
-    AUTO_CACHE_VAL["$key"]=""
+    cache_automation "$key" 1 ""
     return 1
   fi
   if [[ "$LIST_KEYS" == *" $key "* ]]; then
@@ -249,15 +250,14 @@ auto_query_key() {
   else
     out="$(automation_conventions_get "$root/$AUTOMATION_FILE" "$auto_path")" || rc=$?
   fi
-  AUTO_CACHE_RC["$key"]="$rc"
-  AUTO_CACHE_VAL["$key"]="$out"
+  cache_automation "$key" "$rc" "$out"
   return "$rc"
 }
 
 auto_sets_key() {
   local rc=0
   auto_query_key "$1" || rc=$?
-  ((rc == 0 || rc == 2))
+  ((rc == 0 || rc == 2 || rc == 3))
 }
 
 SKIP_RE='^[[:space:]]*(#|$)|^(---|\.\.\.)'
@@ -283,7 +283,13 @@ resolve_named_org() {
       break
     done <"$root/$OPT_IN"
   fi
-  [[ -n "$repo" ]] || return 0
+  if [[ -z "$repo" ]]; then
+    if ((auto_rc == 3)) && [[ ! -f "$ORG_PATH" ]]; then
+      ORG_NAMED_IN="$AUTOMATION_FILE"
+      ORG_MISSING="$(automation_conventions_unread_reason "$auto_rc")"
+    fi
+    return 0
+  fi
   shopt -s nocasematch
   if [[ "$repo" == melodic-software/standards && "$HERE" == */components/lefthook/comment-lint ]]; then
     ORG_REQUIRED=1
@@ -366,23 +372,34 @@ layer_for() {
   fi
 }
 
+report_automation() {
+  local problem="$AUTOMATION_FILE $2"
+  if [[ "$problem" == "$REPORTED_PROBLEM" ]]; then
+    problem="${problem%%, because *}"
+  else
+    REPORTED_PROBLEM="$problem"
+  fi
+  printf 'comment-settings: %s: %s\n' "$1" "$problem" >&2
+}
+
+REPORTED_PROBLEM=""
 list_items() {
-  local file rec path seen=$'\n' auto_rc=0
+  local file rec path seen=$'\n' auto_rc=0 cached="AUTO_CACHE_VAL_$1"
   local -a values
   layer_for "$POLICY" "$1"
   for file in "$ORG" "$layer"; do
     if [[ "$file" == "$AUTOMATION_FILE" ]]; then
       auto_rc=0
       auto_query_key "$1" || auto_rc=$?
-      if ((auto_rc == 2)); then
-        printf 'comment-settings: %s does not parse; %s read as empty\n' "$file" "$1" >&2
+      if ((auto_rc == 2 || auto_rc == 3)); then
+        report_automation "$1 read as empty" "$(automation_conventions_unread_reason "$auto_rc")"
         continue
       fi
       values=()
       while IFS= read -r rec; do
         rec="${rec%/}"
         [[ -z "$rec" ]] || values+=("$rec")
-      done <<<"${AUTO_CACHE_VAL[$1]}"
+      done <<<"${!cached}"
       for rec in ${values[@]+"${values[@]}"}; do
         [[ "$seen" == *$'\n'"$rec"$'\n'* ]] && continue
         seen+="$rec"$'\n'
@@ -393,8 +410,12 @@ list_items() {
     load "$file"
     case "${FILE_STATE[slot]}" in
       absent)
-        [[ -z "$ORG_MISSING" || "$file" != "$ORG" || "$1" != comment_lint_allow ]] ||
+        [[ -n "$ORG_MISSING" && "$file" == "$ORG" && "$1" == comment_lint_allow ]] || continue
+        if [[ -n "$ORG_NAMED_IN" ]]; then
+          report_automation "the organization's comment_lint_allow, comment_lint_exclude and comment_lint_keep_opening entries do not apply" "$ORG_MISSING"
+        else
           printf 'comment-settings: %s %s; its comment_lint_allow, comment_lint_exclude and comment_lint_keep_opening entries do not apply\n' "$ORG" "$ORG_MISSING" >&2
+        fi
         continue
         ;;
       unparsed)
@@ -421,17 +442,18 @@ list_items() {
 }
 
 read_layer() {
-  local records value auto_rc=0
+  local records value auto_rc=0 cached="AUTO_CACHE_VAL_$2"
   val=""
   bad=""
+  bad_file="$1"
   if [[ "$1" == "$AUTOMATION_FILE" ]]; then
     auto_query_key "$2" || auto_rc=$?
-    if ((auto_rc == 2)); then
-      bad="does not parse"
+    if ((auto_rc == 2 || auto_rc == 3)); then
+      bad="$(automation_conventions_unread_reason "$auto_rc")"
       return 0
     fi
     ((auto_rc == 0)) || return 0
-    value="${AUTO_CACHE_VAL[$2]}"
+    value="${!cached}"
     value="${value%/}"
     [[ -z "$value" ]] && return 0
     if valid "$2" "$value"; then
@@ -443,6 +465,7 @@ read_layer() {
   fi
   if [[ -n "$ORG_MISSING" && "$1" == "$ORG" && "$REQUIRED_KEYS" == *" $2 "* ]]; then
     bad="$ORG_MISSING"
+    bad_file="${ORG_NAMED_IN:-$1}"
     return 0
   fi
   load "$1"
@@ -530,6 +553,7 @@ looser() {
 for key in "${KEYS[@]}"; do
   winner=""
   from=""
+  problem=""
   layers=("$TEAM" "$PERSONAL")
   where="$TEAM or $PERSONAL"
   if [[ "$POLICY_KEYS" == *" $key "* ]]; then
@@ -547,7 +571,8 @@ for key in "${KEYS[@]}"; do
     layer="${layers[i]}"
     read_layer "$layer" "$key"
     if [[ -n "$bad" ]]; then
-      printf '%s\tinvalid\t%s: %s\n' "$key" "$layer" "$bad"
+      [[ "$bad_file: $bad" == "$problem" ]] || printf '%s\tinvalid\t%s: %s\n' "$key" "$bad_file" "$bad"
+      problem="$bad_file: $bad"
     elif [[ -n "$val" ]]; then
       if ((i == 1)) && [[ "$from" == "$ORG" && "$TIGHTEN_KEYS" == *" $key "* ]] && looser "$val" "$winner"; then
         printf 'comment-settings: %s sets %s: %s, looser than %s in %s; %s stands\n' \

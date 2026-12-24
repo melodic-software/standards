@@ -136,7 +136,7 @@
       }
     },
     "melodic-software/ci-workflows/.github/workflows/pr-automerge-dependabot-fleet.yml": {
-      "allowedInputs": ["repositories", "dry-run", "environment"],
+      "allowedInputs": ["repositories", "dry-run", "environment", "session-pull-requests"],
       "allowedSecrets": {
         "STANDARDS_SYNC_APP_CLIENT_ID": "${{ secrets.STANDARDS_SYNC_APP_CLIENT_ID }}",
         "STANDARDS_SYNC_APP_PRIVATE_KEY": "${{ secrets.STANDARDS_SYNC_APP_PRIVATE_KEY }}"
@@ -480,7 +480,14 @@
       "allowedOutputs": ["ref"]
     },
     "melodic-software/ci-workflows/.github/actions/resolve-pr-review-trigger": {
-      "allowedInputs": ["event-name", "head-sha", "pr-number", "token", "verify-proceed"],
+      "allowedInputs": [
+        "dependabot-review-enabled",
+        "event-name",
+        "head-sha",
+        "pr-number",
+        "token",
+        "verify-proceed"
+      ],
       "allowedOutputs": ["head-sha", "pr-number", "proceed"]
     },
     "melodic-software/ci-workflows/.github/actions/resolve-triage-investigation-handoff": {

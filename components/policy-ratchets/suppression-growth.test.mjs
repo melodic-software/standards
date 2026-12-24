@@ -3,6 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
+import { parse } from "yaml";
+
 import { evaluatePolicyRatchets, runPolicyRatchets } from "./check-policy-ratchets.mjs";
 import {
   automation,
@@ -16,6 +18,7 @@ import {
 const RULE = "no-suppression-growth";
 const SPLIT_WORDS = "# shellcheck disable=SC2086";
 const ALLOW = ["gitleaks", "allow"].join(":");
+const EXEMPT = ["cant-fail-ok", ""].join(":");
 const LINK = "https://example.com/issues/1";
 const shell = (name, ...suppressions) =>
   [`run_${name}() {`, ...suppressions.map((line) => `  ${line}\n  ls $${name}`), "}", ""].join(
@@ -218,6 +221,23 @@ const growthOf = (file, base, head) =>
     },
   }).blockingFindings;
 
+const golangciRule = (...lines) =>
+  ["linters:", "  exclusions:", "    rules:", ...lines.map((line) => `      ${line}`), ""].join(
+    "\n",
+  );
+
+test("a linter that is excluded for a path and then switched off everywhere blocks", (t) => {
+  const base = { ".golangci.yml": golangciRule("- path: a.go", "  linters: [mnd]") };
+  const head = { ".golangci.yml": "linters:\n  disable: [mnd]\n" };
+  assert.deepEqual(blockedPlaces(t, { base, head }), [".golangci.yml:2"]);
+});
+
+test("a golangci-lint exclusion rule with its keys in another order passes", (t) => {
+  const base = { ".golangci.yml": golangciRule("- path: a", "  text: b", "  linters: [mnd]") };
+  const head = { ".golangci.yml": golangciRule("- linters: [mnd]", "  text: b", "  path: a") };
+  assert.deepEqual(blockedPlaces(t, { base, head }), []);
+});
+
 const REMEDIES = {
   "deleting the suppression": ["a.sh", shell("a", SPLIT_WORDS), 'run_a() {\n  ls "$a"\n}\n'],
   "a category and reason on the same line": [
@@ -234,6 +254,26 @@ const REMEDIES = {
     "a.py",
     "x = f()  # noqa\n",
     "x = f()  # noqa: E501  # false-positive: a URL cannot wrap\n",
+  ],
+  "a linked reason above a Pyright setting": [
+    "a.py",
+    "# pyright: basic\n",
+    `# outside-limit: the vendor package has no types: ${LINK}\n# pyright: basic\n`,
+  ],
+  "a linked reason above a cant-fail marker": [
+    "a.test.ts",
+    `// ${EXEMPT} smoke run\n`,
+    `// outside-limit: the host reads only the exit code: ${LINK}\n// ${EXEMPT} smoke run\n`,
+  ],
+  "the exact Ruff rule with a linked reason": [
+    "ruff.toml",
+    '[lint]\nignore = ["S"]\n',
+    `[lint]\n# false-positive: the calls pass fixed arguments: ${LINK}\nignore = ["S603"]\n`,
+  ],
+  "the named linter of a golangci-lint exclusion with a linked reason": [
+    ".golangci.yml",
+    "linters:\n  exclusions:\n    rules:\n      - path: a.go\n        text: words\n",
+    `linters:\n  exclusions:\n    rules:\n      # outside-limit: the host sets the name: ${LINK}\n      - path: a.go\n        linters: [revive]\n`,
   ],
 };
 for (const [name, [file, violation, fixed]] of Object.entries(REMEDIES)) {
@@ -302,6 +342,12 @@ const WIDER = {
     '{ "overrides": [{ "includes": ["a.js", "b.js"], "linter": { "enabled": false } }] }',
     1,
   ],
+  "one file to every C# file in an analyzer config": [
+    ".editorconfig",
+    "[Program.cs]\ndotnet_diagnostic.CA1822.severity = none\n",
+    "[*.cs]\ndotnet_diagnostic.CA1822.severity = none\n",
+    2,
+  ],
   "one line of a workflow to all of it": [
     "zizmor.yml",
     "rules:\n  x:\n    ignore:\n      - a.yml:4\n",
@@ -341,6 +387,38 @@ test("a new rule cannot borrow the reason on its line", () => {
   assert.deepEqual(placesOf("ruff.toml", "[lint]\n", ignoring('"S101", "S105"')), []);
 });
 
+const hiddenIn = (section, reason = "") =>
+  `${section}${reason}dotnet_diagnostic.CA2007.severity = none\n`;
+const TESTS_ONLY = "[tests/**.cs]\n";
+const WIDER_SECTIONS = {
+  "a wider section": [".editorconfig", "[*.cs]\n", 2],
+  "no section": [".globalconfig", "", 1],
+};
+for (const [name, [file, section, line]] of Object.entries(WIDER_SECTIONS)) {
+  test(`a hidden .NET rule that gets ${name} is new, also under its old reason`, () => {
+    const place = (withReason) => [`${file}:${String(withReason ? line + 1 : line)}`];
+    assert.deepEqual(placesOf(file, hiddenIn(TESTS_ONLY), hiddenIn(section)), place(false));
+    const [old, wider] = [TESTS_ONLY, section].map((lines) => hiddenIn(lines, `${REASON}\n`));
+    const [finding, ...rest] = growthOf(file, old, wider);
+    assert.deepEqual(rest, []);
+    assert.deepEqual(places([finding]), place(true));
+    assert.match(finding.message, /under a reason that was written for other entries/u);
+    const own = `# outside-limit: the framework calls each of them: ${LINK}\n`;
+    assert.deepEqual(growthOf(file, old, hiddenIn(section, own)), []);
+  });
+}
+
+test("the shared .NET files add no suppression without a reason to a new repository", () => {
+  const root = path.resolve(import.meta.dirname, "../..");
+  const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
+  const { components } = parse(read("distribution/sync-manifest.yml"));
+  const files = [components.editorconfig, components["dotnet-analysis"]]
+    .flatMap((component) => Object.entries(component.files))
+    .map(([source, destination]) => ({ path: destination, content: read(source) }));
+  const { blockingFindings } = evaluatePolicyRatchets({ files, changes: { baseFiles: [], files } });
+  assert.deepEqual(places(blockingFindings.filter(({ rule }) => rule === RULE)), []);
+});
+
 const WORKFLOW_PATH = ".github/workflows/a.yml";
 test("the message for a workflow leads to an entry that clears every rule", () => {
   const workflow = (comment) =>
@@ -370,6 +448,8 @@ test("the message for a workflow leads to an entry that clears every rule", () =
 const HOME_IN_MESSAGE = {
   "a.sh": [`true\n${SPLIT_WORDS}`, /in a second comment on the same line or/u],
   "a.md": ["<!-- markdownlint-disable MD013 -->", /with no other words in the directive/u],
+  "b.py": ["# pyright: basic", /<link to the evidence>" in the comment directly above it, not/u],
+  "a.test.ts": [`// ${EXEMPT} x`, /<link to the evidence>" on the same line or in the comment/u],
   "a.py": ["x = 1  # noqa: E501", /on the same line or in the comment directly above/u],
   ".gitleaksignore": ["a.py:jwt:1", /" in the comment directly above it\./u],
 };

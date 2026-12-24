@@ -87,7 +87,7 @@ const NON_CANCELING_REQUIRED_CHECK_WORKFLOWS = new Set([
 const REVIEW_WORKFLOW = ".github/workflows/on-pull-request-review.yml";
 const REVIEW_JOB = "review-pull-request";
 const REVIEW_TRIGGER_JOB = "resolve-review-trigger";
-const REVIEW_GROUP_TEXT = `\${{ github.workflow }}-\${{ needs.${REVIEW_TRIGGER_JOB}.outputs.pr-number || github.event.pull_request.number || github.run_id }}`;
+const DEPENDABOT_TRIGGER_JOB = "resolve-dependabot-review";
 
 function finding(rule, file, message, extra = {}) {
   return { level: "error", rule, file, message, ...extra };
@@ -168,12 +168,24 @@ function concurrencyOf(owner) {
   return { present: true, malformed: true, keys: [] };
 }
 
-function hasReviewJobConcurrency(workflow) {
+function reviewContract(jobs) {
+  const startsForDependabot = Object.hasOwn(jobs ?? {}, DEPENDABOT_TRIGGER_JOB);
+  const second = startsForDependabot
+    ? `needs.${DEPENDABOT_TRIGGER_JOB}.outputs.pr-number`
+    : "github.event.pull_request.number";
+  return {
+    needs: [REVIEW_TRIGGER_JOB, ...(startsForDependabot ? [DEPENDABOT_TRIGGER_JOB] : [])],
+    group: `\${{ github.workflow }}-\${{ needs.${REVIEW_TRIGGER_JOB}.outputs.pr-number || ${second} || github.run_id }}`,
+  };
+}
+
+function hasReviewJobConcurrency(workflow, contract) {
   const job = workflow.jobs?.[REVIEW_JOB];
   const { group, cancelInProgress, keys } = concurrencyOf(job);
+  const needs = needsOf(job);
   return (
-    needsOf(job).includes(REVIEW_TRIGGER_JOB) &&
-    group === REVIEW_GROUP_TEXT &&
+    contract.needs.every((name) => needs.includes(name)) &&
+    group === contract.group &&
     typeof cancelInProgress === "boolean" &&
     cancelInProgress &&
     keys.every((key) => ALLOWED_CONCURRENCY_KEYS.has(key))
@@ -221,11 +233,12 @@ function missingConcurrencyFindings(file, workflow) {
       ),
     ];
   }
-  if (!hasReviewJobConcurrency(workflow)) {
+  const contract = reviewContract(workflow.jobs);
+  if (!hasReviewJobConcurrency(workflow, contract)) {
     return [
       missing(
-        `job \`${REVIEW_JOB}\` must need \`${REVIEW_TRIGGER_JOB}\` and declare exactly ` +
-          `${concurrencyBlockText(REVIEW_GROUP_TEXT)}. ` +
+        `job \`${REVIEW_JOB}\` must need \`${contract.needs.join("` and `")}\` and declare exactly ` +
+          `${concurrencyBlockText(contract.group)}. ` +
           `Not a fix: an exception in ${DEFAULT_CONFIG_PATH}`,
       ),
     ];

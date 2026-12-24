@@ -68,6 +68,18 @@ const REJECTED = [
     change: ({ staticAnalysis }) => Object.assign(staticAnalysis, { mode: "strict" }),
     problem: "/staticAnalysis/mode must be equal to one of the allowed values",
   },
+  {
+    name: "an unknown mode for one tool",
+    change: ({ staticAnalysis }) =>
+      Object.assign(staticAnalysis, { tools: { biome: { mode: "strict" } } }),
+    problem: "/staticAnalysis/tools/biome/mode must be equal to one of the allowed values",
+  },
+  {
+    name: "a mode for an unknown tool",
+    change: ({ staticAnalysis }) =>
+      Object.assign(staticAnalysis, { tools: { eslint: { mode: "auto" } } }),
+    problem: "/staticAnalysis/tools property name must be valid",
+  },
   ...toggles.map((toggle) => ({
     name: `a missing ${toggle}`,
     change: ({ runChecks }) => delete runChecks[toggle],

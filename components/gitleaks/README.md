@@ -3,9 +3,9 @@
 Secret scanning with [Gitleaks](https://github.com/gitleaks/gitleaks). The
 policy is the root-canonical [`.gitleaks.toml`](../../.gitleaks.toml), which
 its readers fetch from this repository at run time (it is not synced). It
-inherits Gitleaks' maintained default ruleset and adds one rule for GitHub App
-installation tokens in the classic and stateless formats, but no repo-specific
-allowlist.
+inherits Gitleaks' maintained default ruleset and adds rules for GitHub App
+installation tokens in the classic and stateless formats and for Claude OAuth
+tokens (`sk-ant-oat…` and `sk-ant-ort…`), but no repo-specific allowlist.
 
 ## Two layers
 
@@ -33,7 +33,7 @@ The ci-workflows `gitleaks` composite and this repository's lefthook remote (`co
 | Extension | per-finding suppressions: `gitleaks:allow` and `.gitleaksignore` | this file plus the suppressions |
 | Complete override | its own root `.gitleaks.toml` (it may `[extend] useDefault = true` to keep Gitleaks' default rules) | that file alone; nothing here applies |
 
-Gitleaks' `[extend] path` resolves relative to the directory Gitleaks runs in, not to the config file ([README](https://github.com/gitleaks/gitleaks/blob/master/README.md)), and this file sits at a different path under each reader, so a repository file cannot extend this one portably; a repository that needs this file's rules plus its own copies this file's one rule into its own config.
+Gitleaks' `[extend] path` resolves relative to the directory Gitleaks runs in, not to the config file ([README](https://github.com/gitleaks/gitleaks/blob/master/README.md)), and this file sits at a different path under each reader, so a repository file cannot extend this one portably; a repository that needs this file's rules plus its own copies this file's rules into its own config.
 
 ## Execution contract
 
@@ -62,6 +62,17 @@ following occurs:
 - a maintained successor has compatible configuration, materially better
   detection, and enough operational evidence to satisfy the third-party review
   criteria.
+
+The named successor is [Betterleaks](https://github.com/betterleaks/betterleaks),
+by the author of Gitleaks. Its
+[version 2](https://github.com/betterleaks/betterleaks/blob/main/docs/v2_migration.md)
+does not load `.gitleaks.toml` or `.gitleaksignore` by itself, needs new ignore
+fingerprints, replaces the `dir` command, `--log-opts` and the JSON report, and
+removes the report templates that [`findings.tmpl`](findings.tmpl) is written for, so
+it is not compatible with this setup. No independent comparison of the two was found.
+Compare them on planted secrets by 2027-03-31, a date of our own choice.
+Run Betterleaks with `--validate=false --analyze=false` and without `-v`, which can
+send a secret that it finds to the provider.
 
 Third-party scanner and action review must apply
 [GitHub's secure-use guidance](https://docs.github.com/en/actions/reference/security/secure-use):

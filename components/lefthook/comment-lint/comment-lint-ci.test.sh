@@ -103,7 +103,7 @@ mkdir "$flat"
 cp "$HERE/comment-lint.sh" "$HERE/comment-lint-ci.sh" "$PLUGIN/lib/check-lib.sh" \
   "$PLUGIN/lib/missing-tool.sh" \
   "$PLUGIN/lib/yaml-subset.awk" "$HERE/comment-lint.py" "$HERE/comment-census.py" "$HERE/shell_comments.py" \
-  "$HERE/comment_regions.py" "$HERE/comment_diff.py" "$HERE/doc_comments.py" "$HERE/workflow_permissions.py" "$HERE/comment-settings.sh" "$HERE/code-extensions.txt" "$HERE/code-shebang.ere" \
+  "$HERE/comment_regions.py" "$HERE/comment_diff.py" "$HERE"/doc_{blocks,comments,javascript,powershell,reference}.py "$HERE/line_marks.py" "$HERE/todo_comments.py" "$HERE/workflow_permissions.py" "$HERE/comment-settings.sh" "$HERE/code-extensions.txt" "$HERE/code-shebang.ere" \
   "$HERE/generated-marker.ere" "$HERE/resolve-convention-home.sh" "$flat/"
 run_gate "$clone" "$flat/comment-lint-ci.sh" >/dev/null
 check 'a flat copy beside the installed hook assets runs the same lint' '1' "$?"
@@ -114,14 +114,6 @@ commit_all "$clone" linked
 out="$(run_gate "$clone")"
 check 'an allowed shape passes' '0' "$?"
 check 'an allowed shape prints no finding' '0' "$(grep -c 'comment outside' <<<"$out")"
-
-clone="$(new_clone adr block)"
-mkdir -p "$clone/docs/adr"
-printf '# 42\n' >"$clone/docs/adr/0042-limits.md"
-printf 'y = 2  %s ADR-0042\n' '#' >>"$clone/src/app.py"
-commit_all "$clone" 'an ADR pointer and its record'
-run_gate "$clone" >/dev/null
-check 'an ADR pointer passes on a record the head commits, with no files checked out' '0' "$?"
 
 clone="$(new_clone lowered block)"
 planted >>"$clone/src/app.py"

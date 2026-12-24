@@ -20,13 +20,13 @@ _spec.loader.exec_module(lint)
 lint._CENSUS._ShellComments.STRICT = True
 
 NECESSARY = (
-    "comment outside the necessary posture: delete it, move the reason into the code or the "
-    "commit message, or state the outside constraint with its link in at most 2 comment lines; "
+    "comment outside the necessary posture: delete it and hold its rule in a name, a type or "
+    "a test, or cite the outside source that forces this code in at most 2 comment lines; "
     "/code-tidying:remove-comments fixes it"
 )
 NONE = (
-    "comment outside the none posture: delete it, or move the reason into the code or the "
-    "commit message; /code-tidying:remove-comments fixes it"
+    "comment outside the none posture: delete it and hold its rule in a name, a type or a "
+    "test; /code-tidying:remove-comments fixes it"
 )
 SHA = "3d3c42e5aac5ba805825da76410c181273ba90b1"
 
@@ -335,16 +335,6 @@ class Shape3License(unittest.TestCase):
         )
 
 
-class Shape4Todo(unittest.TestCase):
-    def test_todo_with_issue_passes(self):
-        self.assertEqual(flagged("a.py", "x = 1  # TODO(#123): drop once fixed\n"), [])
-
-    def test_todo_without_issue_fails(self):
-        self.assertEqual(
-            flagged("a.py", "x = 1  # TODO: drop this\ny = 2  # TODO(123): x\n"), [1, 2]
-        )
-
-
 class Shape5VersionPin(unittest.TestCase):
     def test_trailing_comment_on_sha_pinned_uses_passes(self):
         text = f"steps:\n  - uses: actions/checkout@{SHA} # v7.0.1\n"
@@ -367,14 +357,16 @@ class Shape5VersionPin(unittest.TestCase):
         self.assertEqual(flagged("w.yml", text), [2])
 
 
-class Shape6IgnoreMarker(unittest.TestCase):
-    def test_marker_line_passes(self):
-        self.assertEqual(
-            flagged("a.sh", "x=1 # keep this wording remove-comments-ignore\n"), []
-        )
-
-    def test_same_line_without_marker_fails(self):
-        self.assertEqual(flagged("a.sh", "x=1 # keep this wording\n"), [1])
+class Shape6RetiredIgnoreMarker(unittest.TestCase):
+    def test_marker_passes_neither_its_own_line_nor_the_next(self):
+        for marker in ("remove-comments-ignore", "dissolve-comments-ignore"):
+            for text, expected in (
+                (f"x=1 # keep this wording {marker}\n", [1]),
+                (f"# {marker}\nx=1\n", [1]),
+                (f"# {marker}\n# kept wording\nx=1\n", [1, 2]),
+            ):
+                with self.subTest(text=text):
+                    self.assertEqual(flagged("a.sh", text), expected)
 
 
 class Shape7DocComment(unittest.TestCase):
@@ -452,10 +444,6 @@ class Shape8LinkOrRfc(unittest.TestCase):
             flagged("a.sh", "# The gateway closes idle sockets at 60s\nx=45\n"), [1]
         )
 
-    def test_unlinked_note_passes_with_ignore_marker(self):
-        text = "# The gateway closes idle sockets at 60s remove-comments-ignore\nx=45\n"
-        self.assertEqual(flagged("a.sh", text), [])
-
     def test_link_passes_only_its_own_paragraph_of_a_header(self):
         text = (
             "#!/bin/sh\n# Usage: a.sh <dir>\n# Runs the suites.\n#\n"
@@ -529,110 +517,7 @@ class Shape8LinkOrRfc(unittest.TestCase):
         self.assertEqual(lint.CLASS_C_MAX_LINES, 2)
 
 
-class AdrPointer(unittest.TestCase):
-    def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.repo = Path(tmp.name)
-        (self.repo / "docs" / "adr").mkdir(parents=True)
-        (self.repo / "docs" / "adr" / "0042-use-postgres.md").write_text("# 42\n")
-        (self.repo / "src" / "deep").mkdir(parents=True)
-
-    def lines(self, text, path="src/deep/a.py", posture="necessary"):
-        count = text.count("\n") + 1
-        got = lint.findings(
-            path, text, [(1, count)], posture, lint.LintOptions(repo=self.repo)
-        )
-        return [int(f.split(":")[1]) for f in got]
-
-    def test_existing_id_passes(self):
-        for text in (
-            "# ADR-0042\nx = 1\n",
-            "# See ADR 42\nx = 1\n",
-            "x = 1  # adr0042\n",
-        ):
-            with self.subTest(text=text):
-                self.assertEqual(self.lines(text), [])
-
-    def test_existing_path_passes(self):
-        for pointer in (
-            "docs/adr/0042-use-postgres.md",
-            "See docs/adr/0042",
-            "../../docs/adr/0042-use-postgres.md",
-        ):
-            with self.subTest(pointer=pointer):
-                self.assertEqual(self.lines(f"# {pointer}\nx = 1\n"), [])
-
-    def test_block_comment_pointer_passes(self):
-        self.assertEqual(self.lines("/* See ADR-0042 */\nint x;\n", path="a.c"), [])
-
-    def test_missing_record_fails(self):
-        for text in ("# ADR-0043\nx = 1\n", "# See docs/adr/0043\nx = 1\n"):
-            with self.subTest(text=text):
-                self.assertEqual(self.lines(text), [1])
-
-    def test_path_outside_the_adr_folder_fails(self):
-        (self.repo / "src" / "deep" / "b.py").write_text("")
-        self.assertEqual(self.lines("# See src/deep/b.py\nx = 1\n"), [1])
-
-    def test_pointer_with_reason_fails(self):
-        self.assertEqual(
-            self.lines("# See ADR-0042: Postgres for the primary store\nx = 1\n"), [1]
-        )
-
-    def test_pointer_inside_a_longer_comment_fails(self):
-        self.assertEqual(
-            self.lines("# Postgres holds the primary store.\n# ADR-0042\nx = 1\n"),
-            [1, 2],
-        )
-
-    def test_pointer_fails_under_none(self):
-        self.assertEqual(self.lines("# ADR-0042\nx = 1\n", posture="none"), [1])
-
-    def test_configured_folder_holds_the_records(self):
-        (self.repo / "docs" / "decisions").mkdir()
-        (self.repo / "docs" / "decisions" / "0007-x.md").write_text("# 7\n")
-        text = (
-            "# ADR-0007\nx = 1\n# See docs/decisions/0007\ny = 1\n# ADR-0042\nz = 1\n"
-        )
-        got = lint.findings(
-            "a.py",
-            text,
-            [(1, 6)],
-            "necessary",
-            lint.LintOptions(repo=self.repo, adr_dir="docs/decisions"),
-        )
-        self.assertEqual([int(f.split(":")[1]) for f in got], [5])
-
-    def test_folder_outside_the_repository_falls_back_to_the_default(self):
-        for adr_dir in ("../elsewhere", "/outside/repo", "."):
-            with self.subTest(adr_dir=adr_dir):
-                got = lint.findings(
-                    "a.py",
-                    "# ADR-0042\nx = 1\n",
-                    [(1, 2)],
-                    "necessary",
-                    lint.LintOptions(repo=self.repo, adr_dir=adr_dir),
-                )
-                self.assertEqual(got, [])
-
-    def test_pointer_fails_without_a_repository(self):
-        self.assertEqual(flagged("a.py", "# ADR-0042\nx = 1\n"), [1])
-
-
 class Shape9FloorRest(unittest.TestCase):
-    def test_line_after_ignore_marker_passes(self):
-        for marker in ("remove-comments-ignore", "dissolve-comments-ignore"):
-            with self.subTest(marker=marker):
-                self.assertEqual(
-                    flagged("a.sh", f"# {marker}\n# kept wording\nx=1\n"), []
-                )
-
-    def test_second_line_after_marker_fails(self):
-        self.assertEqual(
-            flagged("a.sh", "# remove-comments-ignore\n# kept\n# not kept\n"), [3]
-        )
-
     def test_fixme_fails_with_or_without_an_issue(self):
         self.assertEqual(
             flagged("a.py", "x = 1  # FIXME(#9): wrong rounding\ny = 2  # FIXME: z\n"),

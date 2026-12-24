@@ -1,6 +1,6 @@
 # Check defaults
 
-[`check-defaults.json`](check-defaults.json) says which checks `run-checks` runs in a repository that sets nothing, and in which mode static analysis runs. Its keys are spelled as in `automation.json` under `checks`. [`check-defaults.schema.json`](check-defaults.schema.json) lists every key and requires each one.
+[`check-defaults.json`](check-defaults.json) says which checks `run-checks` runs in a repository that sets nothing, and in which mode static analysis runs: `staticAnalysis.mode`, unless `staticAnalysis.tools` names another mode for a tool. Its keys are spelled as in `automation.json` under `checks`. [`check-defaults.schema.json`](check-defaults.schema.json) lists every key and requires each one.
 
 ## Precedence
 
@@ -12,7 +12,7 @@ The first place that sets a value wins:
 
 So a repository states only what differs. In a pull request the stricter of the base branch and the change applies, as the [automation policy](https://github.com/melodic-software/ci-workflows/blob/main/docs/automation-policy.md#a-change-cannot-loosen-its-own-checks) describes.
 
-`zizmor` and `managedFilesGuard` are not keys of the `automation.json` schema. Set them in the calling workflow: `options-json` as above, or the inputs `run-zizmor` and `run-managed-files-guard`, which turn a check on when this file has it off.
+`zizmor` and `managedFilesGuard` are not keys of the `automation.json` schema. Set them in the calling workflow: `options-json` as above, or the inputs `run-zizmor` and `run-managed-files-guard`, which turn a check on when this file has it off. `managedFilesGuard` is off here because the repositories that receive synced files switch it on in their caller; the others have nothing to guard or run it in a job of its own.
 
 ## What is not here
 

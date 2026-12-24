@@ -39,11 +39,25 @@ const SHELLCHECK_WORD = String.raw`(?:"[^"]*"|'[^']*'|[^\s"'])*`;
 const SHELLCHECK_VALUE = `(?:${COMMA_LIST}|${SHELLCHECK_WORD})`;
 const SHELLCHECK_DISABLE_RE = new RegExp(String.raw`\sdisable\s*=\s*["']?(${COMMA_LIST})`, "gu");
 
+const PYRIGHT_LOWER_MODE = "(?:basic|standard)";
+const PYRIGHT_RULE_OFF = String.raw`report\w+\s*=\s*(?:false|none)`;
+const PYRIGHT_SETTING = String.raw`\s*(?:${PYRIGHT_LOWER_MODE}|${PYRIGHT_RULE_OFF})\s*(?:,|$)`;
+const PYRIGHT_SETTING_RE = new RegExp(`^${PYRIGHT_SETTING}`, "u");
+
 const splitRules = (text = "") =>
   text
     .split(/[\s,]+/u)
     .map((rule) => rule.replace(/^rule:/u, ""))
     .filter(Boolean);
+
+export const readShellcheckRules = (text = "") =>
+  [...text.matchAll(SHELLCHECK_DISABLE_RE)].flatMap(([, list]) => splitRules(list));
+
+const readPyrightSettings = (text) =>
+  text
+    .split(",")
+    .filter((setting) => PYRIGHT_SETTING_RE.test(setting))
+    .map((setting) => setting.split("=", 1)[0].trim());
 
 const directive = (tool, kinds, marker, options = {}) => ({
   tool,
@@ -55,6 +69,7 @@ const directive = (tool, kinds, marker, options = {}) => ({
   canNameRule: options.rules !== undefined,
   allowsLead: true,
   reasonHome: "above",
+  needsLink: false,
   readRules: splitRules,
   isWholeFileAtTop: false,
   wholeFile: /(?!)/u,
@@ -119,6 +134,12 @@ export const DIRECTIVES = [
     rules: BRACKET_LIST,
     reasonHome: "nextComment",
   }),
+  directive("pyright", ["python"], String.raw`pyright(?=\s*:(?:[^,]*,)*${PYRIGHT_SETTING})`, {
+    rules: String.raw`\s*:(?<rules>.*)`,
+    readRules: readPyrightSettings,
+    wholeFile: /^/u,
+    needsLink: true,
+  }),
   directive("pylint", ["python"], String.raw`pylint\s*:\s*(?:disable(?:-next|-line)?|skip-file)`, {
     rules: EQUALS_LIST,
     wholeFile: /skip-file/u,
@@ -143,8 +164,7 @@ export const DIRECTIVES = [
     String.raw`shellcheck(?=(?:\s+[\w-]+=${SHELLCHECK_WORD})*?\s+disable\s*=)`,
     {
       rules: String.raw`(?<rules>(?:\s+[\w-]+\s*=\s*${SHELLCHECK_VALUE})+)`,
-      readRules: (text = "") =>
-        [...text.matchAll(SHELLCHECK_DISABLE_RE)].flatMap(([, list]) => splitRules(list)),
+      readRules: readShellcheckRules,
       isWholeFileAtTop: true,
       reasonHome: "nextComment",
     },

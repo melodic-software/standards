@@ -47,7 +47,6 @@ import contextlib
 import functools
 import hashlib
 import importlib
-import importlib.util
 import json
 import os
 import re
@@ -66,13 +65,10 @@ EXIT_NO_EXTENSION_LIST = 4
 
 
 def _sibling(name: str):
-    path = Path(__file__).resolve().with_name(f"{name}.py")
-    spec = importlib.util.spec_from_file_location(name, path)
-    if spec is None or spec.loader is None:
-        raise ImportError(f"cannot load {path}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    folder = str(Path(__file__).resolve().parent)
+    if folder not in sys.path:
+        sys.path.append(folder)
+    return importlib.import_module(name)
 
 
 _SHELL = _sibling("shell_comments")
@@ -116,6 +112,19 @@ def is_code_file(path: Path, code_ext: set[str]) -> bool:
         return shebang_lexer(handle.readline()) is not None
 
 
+def _tool_output(tool: str, *args: str, cwd: Path | None = None) -> bytes | None:
+    exe = shutil.which(tool)
+    if not exe:
+        return None
+    with contextlib.suppress(FileNotFoundError):
+        proc = subprocess.run(  # noqa: S603  # false-positive: the tool's own path, no shell, file names only after --
+            [exe, *args], capture_output=True, check=False, cwd=cwd
+        )
+        if proc.returncode == 0:
+            return proc.stdout
+    return None
+
+
 def tracked_files(roots: list[Path], code_ext: set[str] | None = None) -> list[Path]:
     code_ext = code_ext or code_extensions()
     out: list[Path] = []
@@ -124,17 +133,12 @@ def tracked_files(roots: list[Path], code_ext: set[str] | None = None) -> list[P
             if is_code_file(root, code_ext):
                 out.append(root)
             continue
-        try:
-            listing = subprocess.run(
-                ["git", "ls-files", "-z", "--", "."],  # noqa: S607
-                capture_output=True,
-                check=True,
-                cwd=str(root),
-            ).stdout
+        listing = _tool_output("git", "ls-files", "-z", "--", ".", cwd=root)
+        if listing is None:
+            found = [p for p in root.rglob("*") if p.is_file()]
+        else:
             names = [n for n in listing.decode(errors="replace").split("\0") if n]
             found = [root / n for n in names]
-        except (subprocess.CalledProcessError, FileNotFoundError):
-            found = [p for p in root.rglob("*") if p.is_file()]
         out.extend(p for p in found if p.is_file() and is_code_file(p, code_ext))
     seen: set[Path] = set()
     uniq = []
@@ -152,27 +156,21 @@ def argv_safe(path: Path) -> str:
 
 
 def scc_counts(files: list[Path]) -> dict[Path, dict] | None:
-    exe = shutil.which("scc")
-    if not exe or not files:
+    if not files:
         return None
-    proc = subprocess.run(  # noqa: S603
-        [
-            exe,
-            "--by-file",
-            "--format",
-            "json",
-            "--no-cocomo",
-            "--",
-            *map(argv_safe, files),
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
+    listing = _tool_output(
+        "scc",
+        "--by-file",
+        "--format",
+        "json",
+        "--no-cocomo",
+        "--",
+        *map(argv_safe, files),
     )
-    if proc.returncode != 0:
+    if listing is None:
         return None
     by_path: dict[Path, dict] = {}
-    for lang in json.loads(proc.stdout or "[]"):
+    for lang in json.loads(listing or b"[]"):
         for f in lang.get("Files", []):
             by_path[Path(f["Location"]).resolve()] = {
                 "language": lang.get("Name", f.get("Language", "?")),
@@ -215,13 +213,9 @@ def is_comment_token(tok) -> bool:
 def tokens(text: str, lexer) -> list:
     """(token type, text) pairs for <text>: pygments' own, except for its Bash lexer.
 
-    pygments' BashLexer ends a here-document at the first place its delimiter
-    appears, inside a word included, misses a quoted delimiter (<<"EOF"), and
-    takes a '#' inside a word for a comment; each mistake can flip its quote
-    state for the rest of the file. Shell files are read by _ShellComments. A template is
-    read with its actions blanked, each of its shebang_lines a Comment.Hashbang token and the
-    text between them lexed apart; each of its long_template_comments is one
-    Comment.Template token.
+    Shell files are read by _ShellComments, because BashLexer misreads here-documents and a
+    '#' inside a word. A template is read with its actions blanked; each of its shebang_lines is
+    one Comment.Hashbang token and each of its long_template_comments one Comment.Template token.
     """
     if not lexer.options.get("template"):
         return _lexed(text, lexer)
@@ -372,12 +366,12 @@ def chezmoi_source(base: str) -> tuple[set[str], str]:
 
 
 def blank_actions(text: str) -> str:
-    """<text> with each {{ }} template action (https://pkg.go.dev/text/template#hdr-Actions),
-    delimiters included, turned to spaces and its newlines kept, so every other character
-    keeps its line and column. A string or comment in an action may hold }}; an action left
-    open runs to the end of the text. An action that renders a value (not SILENT_ACTION) and
-    ends against a non-space character other than the next action ends in _ instead, so the
-    value stays joined to that character: value={{ .v }}#x renders no comment."""
+    """<text> with each template action turned to spaces, newlines kept, so every other
+    character keeps its line and column: https://pkg.go.dev/text/template#hdr-Actions
+
+    An action that renders a value and touches the text after it ends in _ instead, so that
+    value={{ .v }}#x shows no comment.
+    """
     out, at = [], 0
     for start, end in _action_spans(text):
         blank = re.sub(r"[^\n]", " ", text[start:end])
@@ -422,13 +416,12 @@ def _action_spans(text: str):
 
 
 def shebang_lines(text: str, template: bool) -> list[tuple[int, str]]:
-    """(offset, text) of each #! line a render can emit first, the only place a shebang
-    counts: line 1, or in a template (actions blanked) its first non-blank line and the first
-    one in each branch (after a block's opening action or an {{ else }}) that can open the
-    render, since trimmed actions drop the blank lines before it. A branch can open the
-    render when its block opens in one that can, before any text outside a nested block
-    rendered there; a nested block may render nothing, so it never counts as rendered.
-    blocks holds, per open block, [can open the render, has rendered in this branch]."""
+    """(offset, text) of each #! line a render can emit first, the only place one counts.
+
+    That is line 1, or in a template (actions blanked) its first non-blank line and the first
+    one in each branch that can open the render: no text comes before it outside a nested
+    block, which may render nothing.
+    """
     starts = [0]
     if template:
         blanked = blank_actions(text)
@@ -466,16 +459,11 @@ def shebang_lines(text: str, template: bool) -> list[tuple[int, str]]:
 
 
 def lexer_for(name: str, text: str):
-    """The pygments lexer for a file: the OWN_LEXERS class for its suffix (comment_lexers.py),
-    else by its name, then its name in lower case, then the lexer NAME_LEXERS names for its
-    suffix, then, for a name with no dot, its shebang
-    (shebang_lexer); None when none applies. A .tmpl file is read as the file it renders
-    to (template_target), with its actions blanked (blank_actions), when that file is one
-    the lint judges by the selectors' rule: its extension is in code-extensions.txt (.tmpl
-    aside), or it has no dot and its first shebang_lines entry is a code-shebang.ere line;
-    otherwise None. A modify_ template is a script, read by its shebang alone; a symlink_
-    template holds a link target and gets None. A template that gets None and has
-    long_template_comments is read for those alone, as plain text."""
+    """The pygments lexer for a file, by its suffix, name or shebang; None when none applies.
+
+    A .tmpl file is read as the file it renders to, and gets None when the lint does not judge
+    that file. A template that gets None and has long_template_comments is read for those alone.
+    """
     lexer = _file_lexer(name, text)
     if (
         lexer is None
