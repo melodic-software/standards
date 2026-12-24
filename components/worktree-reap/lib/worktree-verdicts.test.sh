@@ -103,7 +103,7 @@ mkdir -p "$flat/lib"
 cp "$root/components/worktree-reap/lib/worktree-verdicts.sh" "$root"/components/lefthook/lib/automation-conventions{.sh,-query.jq,-query.mjs} "$flat/lib/"
 cat >"$flat/caller.sh" <<'SH'
 source "${BASH_SOURCE[0]%/*}/lib/worktree-verdicts.sh"
-lane_workspace_environment_down "$@"
+lane_workspace_environment_down "$@" && printf '%s\n' "$LANE_DOWN_WHY"
 SH
 bash "$flat/caller.sh" "$repo" "$base"
 assert_exit "automation.json is read when the helper and its query files sit beside worktree-verdicts.sh" 0 "$?"
@@ -122,6 +122,12 @@ assert_contains "the reason names what to correct" "$LANE_DOWN_WHY" \
 with_automation '{"conventions":{"sourceControl":{"workspaceEnvironmentDown":["true"]}}}'
 lane_workspace_environment_down "$repo" "$base"
 assert_exit "an unusable workspaceEnvironmentDown keeps the worktrees" 0 "$?"
+for value in '"docker compose down"' 1; do
+  with_automation '{"conventions":{"sourceControl":{"workspaceEnvironmentDown":'"$value"'}}}'
+  lane_workspace_environment_down "$repo" "$base"
+  assert_exit "workspaceEnvironmentDown=$value keeps the worktrees" 0 "$?"
+  assert_contains "the reason names the values it takes" "$LANE_DOWN_WHY" "a value other than true or false"
+done
 
 no_reader="$work/no-reader"
 mkdir "$no_reader"
@@ -133,16 +139,25 @@ assert_contains "the reason names the missing reader" "$LANE_DOWN_WHY" "neither 
 rm "$flat"/lib/automation-conventions*
 bash "$flat/caller.sh" "$repo" "$base"
 assert_exit "without its helper a file that names the setting keeps the worktrees" 0 "$?"
+assert_contains "the reason names every file to copy" "$(bash "$flat/caller.sh" "$repo" "$base")" \
+  "Fix: copy automation-conventions.sh and the automation-conventions-query.* files there"
 with_automation '{"schemaVersion":1}'
 PATH="$no_reader" lane_workspace_environment_down "$repo" "$base"
 assert_exit "without jq and node a file that does not name the setting counts as unset" 1 "$?"
 bash "$flat/caller.sh" "$repo" "$base"
 assert_exit "without its helper a file that does not name the setting counts as unset" 1 "$?"
 
-git clone -q --bare --no-hardlinks "$repo" "$work/lost"
-lost_blob="$(git -C "$repo" rev-parse HEAD:automation.json)"
-rm -f "$work/lost/objects/${lost_blob:0:2}/${lost_blob:2}"
-lane_workspace_environment_down "$work/lost" HEAD
-assert_exit "an automation.json whose content is not in the clone keeps the worktrees" 0 "$?"
+for object in 'HEAD^{tree}' HEAD:automation.json; do
+  rm -rf "$work/lost"
+  git clone -q --bare --no-hardlinks "$repo" "$work/lost"
+  lost="$(git -C "$repo" rev-parse "$object")"
+  rm -f "$work/lost/objects/${lost:0:2}/${lost:2}"
+  lane_workspace_environment_down "$work/lost" HEAD
+  assert_exit "a clone that lacks $object keeps the worktrees" 0 "$?"
+  assert_contains "the reason names the fetch" "$LANE_DOWN_WHY" "Fix: git -C $work/lost fetch --refetch origin"
+  git -C "$work/lost" fetch -q --refetch origin
+  lane_workspace_environment_down "$work/lost" HEAD
+  assert_exit "that fetch brings $object back" 1 "$?"
+done
 
 [[ $FAILED -eq 0 ]] || exit 1

@@ -123,7 +123,7 @@ content_scan_init() {
   [[ -f "$auto_lib" ]] || auto_lib="$here/../lib/automation-conventions.sh"
   if [[ "${default_branch_files[0]}" == *contentScanExempt* || "${default_branch_files[0]}" == *\\u* ]]; then
     auto_rc=3
-    auto_reason='was not read, because automation-conventions.sh is neither beside content-scan.sh nor in ../lib. Fix: copy it there from components/lefthook/lib of melodic-software/standards'
+    auto_reason='was not read, because automation-conventions.sh is neither beside content-scan.sh nor in ../lib. Fix: copy automation-conventions.sh and the automation-conventions-query.* files there from components/lefthook/lib of melodic-software/standards. Not a fix: deleting automation.json or its settings'
     if [[ -f "$auto_lib" ]]; then
       # shellcheck source=../lib/automation-conventions.sh
       . "$auto_lib"

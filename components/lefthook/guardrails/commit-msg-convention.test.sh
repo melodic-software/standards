@@ -335,6 +335,13 @@ expect "a convention file beside the script that git does not track there is not
 git -C "$copy" add components/commit-convention
 expect "once git tracks it, it is read, also when the hook has GIT_DIR of another repository" "^PLANTED-[0-9]+: .+" \
   "$(GIT_DIR="$REPO/.git" sh "$copy/components/lefthook/guardrails/resolve-convention-pattern.sh" "$REPO" subject_pattern)"
+other_owner() { GIT_TEST_ASSUME_DIFFERENT_OWNER=1 sh "$copy/components/lefthook/guardrails/resolve-convention-pattern.sh" "$REPO" subject_pattern 2>&1; }
+err="$(other_owner)"
+expect "a checkout that git refuses to read is reported as that, not as an untracked file" "1|yes" \
+  "$?|$(says "$err" "Fix: run git -C $copy/components/lefthook/guardrails status")"
+git config --file "$GIT_CONFIG_GLOBAL" safe.directory "$copy"
+expect "after the correction that git status names, the file is read" "^PLANTED-[0-9]+: .+" "$(other_owner)"
+rm "$GIT_CONFIG_GLOBAL"
 
 no_reader="$WORK/no-reader"
 mkdir "$no_reader"

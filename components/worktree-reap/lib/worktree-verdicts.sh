@@ -175,20 +175,24 @@ lane_conventions_scalar() {
 }
 
 _lane_read_automation_down() {
-  local file="$2:automation.json" key=conventions.sourceControl.workspaceEnvironmentDown text rc=0
+  local key=conventions.sourceControl.workspaceEnvironmentDown not_a_fix="Not a fix: deleting automation.json or its settings" entry text rc=0
   REPLY="" LANE_DOWN_WHY=""
-  [[ -n "$(git -C "$1" ls-tree --name-only "$2" -- automation.json 2>/dev/null)" ]] || return 1
-  if ! text="$(git -C "$1" show "$file" 2>/dev/null)"; then
-    LANE_DOWN_WHY="is not in this clone. Fix: git -C $1 show $file"
+  if ! entry="$(git -C "$1" ls-tree --name-only "$2" -- automation.json 2>/dev/null)" ||
+    ! text="$([[ -z "$entry" ]] || git -C "$1" show "$2:$entry" 2>/dev/null)"; then
+    LANE_DOWN_WHY="was not read, because this clone lacks git objects. $not_a_fix. Fix: git -C $1 fetch --refetch origin"
     return 2
   fi
+  [[ -n "$entry" ]] || return 1
   if _lane_load_automation_helper; then
     REPLY="$(printf '%s' "$text" | automation_conventions_get_line - "$key")" || rc=$?
-    ((rc > 1)) || return "$rc"
-    LANE_DOWN_WHY="$(automation_conventions_unread_reason "$rc" "$key")"
+    case "$rc:$REPLY" in
+      0:true | 0:false | 1:*) return "$rc" ;;
+      0:*) LANE_DOWN_WHY="gives $key a value other than true or false. $not_a_fix. Fix: set it to true if a worktree needs a down step before it is removed, else to false" ;;
+      *) LANE_DOWN_WHY="$(automation_conventions_unread_reason "$rc" "$key")" ;;
+    esac
   else
     rc=3
-    LANE_DOWN_WHY="was not read, because automation-conventions.sh is not beside worktree-verdicts.sh. Fix: copy it there from components/lefthook/lib of melodic-software/standards"
+    LANE_DOWN_WHY="was not read, because automation-conventions.sh is not beside worktree-verdicts.sh. $not_a_fix. Fix: copy automation-conventions.sh and the automation-conventions-query.* files there from components/lefthook/lib of melodic-software/standards"
   fi
   [[ "$rc" != 3 || "$text" == *"${key##*.}"* || "$text" == *\\u* ]] || return 1
   return 2

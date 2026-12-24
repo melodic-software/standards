@@ -356,7 +356,9 @@ NO_CHECKOUT=""
 read_beside_script() {
   beside="../../${SHIPPED_NEUTRAL#components/}"
   [ -f "$self_dir/$beside" ] || return 0
-  if [ "$(rcp_git_clean -C "$self_dir" ls-files --full-name -- "$beside" 2>/dev/null)" = "$SHIPPED_NEUTRAL" ]; then
+  if ! tracked="$(rcp_git_clean -C "$self_dir" ls-files --full-name -- "$beside" 2>/dev/null)"; then
+    NO_CHECKOUT="enforcement disabled: git cannot read a checkout around this script. Fix: run git -C $self_dir status and correct what it reports; if it finds no repository, use a checkout of melodic-software/standards. Not a fix: adding the convention file here."
+  elif [ "$tracked" = "$SHIPPED_NEUTRAL" ]; then
     read_shipped "$self_dir/$beside" melodic-software/standards
   else
     NO_CHECKOUT="enforcement disabled: git does not track the convention file beside this script as $SHIPPED_NEUTRAL, so it was not read. Fix: run the script from a checkout of melodic-software/standards. Not a fix: adding the file here."

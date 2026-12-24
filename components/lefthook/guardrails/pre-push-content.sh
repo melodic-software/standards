@@ -15,33 +15,24 @@ set -uo pipefail
 # shellcheck source=content-scan.sh
 . "$here/content-scan.sh" || exit 1
 
-configured_remote() {
-  local remotes remote url
-  remotes="$(git remote 2>/dev/null)"
+remote_fetched_from() {
+  local remote
   while IFS= read -r remote; do
-    if [[ "$remote" == "$1" ]]; then
+    if [[ "$(git remote get-url "$remote" 2>/dev/null)" == "$2" ]]; then
       printf '%s' "$remote"
       return 0
     fi
-  done <<<"$remotes"
-  while IFS= read -r remote; do
-    while IFS= read -r url; do
-      if [[ -n "$url" && ("$url" == "$1" || "$url" == "${2:-}") ]]; then
-        printf '%s' "$remote"
-        return 0
-      fi
-    done < <(
-      git remote get-url --all "$remote" 2>/dev/null
-      git remote get-url --push --all "$remote" 2>/dev/null
-    )
-  done <<<"$remotes"
+  done < <(
+    printf '%s\n' "$1"
+    git remote 2>/dev/null
+  )
 }
 
 destination=""
 destination_name=""
 if [[ -n "${1:-}" && "$1" != --worktree ]]; then
-  destination="${2:-$1}"
-  destination_name="$(configured_remote "$@")"
+  destination="${2:-$(git remote get-url --push "$1" 2>/dev/null || printf '%s' "$1")}"
+  destination_name="$(remote_fetched_from "$1" "$destination")"
   CHECKS_PUSH_HEAD=""
   [[ -z "$destination_name" ]] || CHECKS_PUSH_HEAD="$(checks_remote_head "$destination_name")"
 fi
@@ -84,7 +75,7 @@ commit_ranges() {
 
 list_destination_commits() {
   local id type
-  git ls-remote -- "$destination" >"$CHECKS_TMP/destination-refs" 2>/dev/null || destination_commits_missing=1
+  git ls-remote --heads --tags -- "$destination" >"$CHECKS_TMP/destination-refs" 2>/dev/null || destination_unread=1
   while read -r id type; do
     case "$type" in
       commit) printf '^%s\n' "$id" ;;
@@ -95,6 +86,7 @@ list_destination_commits() {
 }
 
 destination_commits_missing=""
+destination_unread=""
 : >"$CHECKS_TMP/destination-commits"
 if [[ -n "$destination" && -z "$CHECKS_PUSH_HEAD" ]]; then
   list_destination_commits
@@ -140,8 +132,15 @@ while read -r base tip <&3; do
 done 3<"$CHECKS_TMP/all-ranges"
 scan_run
 
-if [[ -s "$blocking" && -n "$destination_commits_missing" ]]; then
-  printf 'guardrails: this clone lacks some commits of the push destination, so a commit named below may already be there. Fix for such a commit: git fetch %s, then push again.\n' \
-    "${destination_name:-with the URL that you push to}" >&2
+if [[ -s "$blocking" && -n "$destination_unread$destination_commits_missing" ]]; then
+  if [[ -n "$destination_unread" ]]; then
+    destination_problem='git ls-remote could not read the push destination'
+    destination_fix='make git ls-remote work with the URL that you push to'
+  else
+    destination_problem='this clone lacks some commits of the push destination'
+    destination_fix="git fetch ${destination_name:-<the URL that you push to>} '+refs/heads/*:refs/destination/heads/*' '+refs/tags/*:refs/destination/tags/*'"
+  fi
+  printf 'guardrails: %s, so a commit named below may already be there. Fix for such a commit: %s, then push again. Not a fix: skipping the hook.\n' \
+    "$destination_problem" "$destination_fix" >&2
 fi
 content_report "$blocking" 'the commits that add them (use a placeholder, an environment variable or a portable path, and rewrite each named commit: a later commit that deletes the text still publishes it)'
