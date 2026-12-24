@@ -138,6 +138,27 @@ err="$(cd "$REPO" && PATH="$NO_GL" "$BASH" "$CHECK" --worktree 2>&1 >/dev/null)"
 rc=$?
 expect "missing gitleaks passes --worktree cleanly" "0|" "$rc|$err"
 
+FAKE_GL="$WORK/fake-gitleaks"
+mkdir "$FAKE_GL"
+cat >"$FAKE_GL/gitleaks" <<'EOF'
+#!/usr/bin/env bash
+while [[ "$1" != -r ]]; do shift; done
+printf '%s\x1f%s\x1fa rule\x1f1\x1fghost.md\0' "$FAKE_GL_COMMIT" secret-github-pat "$FAKE_GL_COMMIT" other-rule >"$2"
+exit 99
+EOF
+chmod +x "$FAKE_GL/gitleaks"
+UNATTRIBUTABLE="guardrails: unattributable gitleaks finding for ghost.md (secret-github-pat)
+guardrails: the content scan did not finish, so this change was not fully scanned; fix the tool failure named above, then"
+new_repo
+printf 'clean\n' >"$REPO/notes.md"
+git -C "$REPO" add notes.md
+expect "a Gitleaks secret finding for a file that is not staged blocks, and other rule ids are ignored" \
+  "1|$UNATTRIBUTABLE commit again." "$(FAKE_GL_COMMIT="" PATH="$FAKE_GL:$PATH" check "$REPO")"
+expect "a Gitleaks secret finding for a commit that is not pushed blocks, and other rule ids are ignored" \
+  "1|$UNATTRIBUTABLE push again." \
+  "$(printf 'refs/heads/main %s refs/heads/main %040d\n' "$(git -C "$REPO" rev-parse HEAD)" 0 |
+    FAKE_GL_COMMIT=unknown PATH="$FAKE_GL:$PATH" CHECK="$HERE/pre-push-content.sh" check "$REPO" origin "$WORK/none.git")"
+
 COPY="$WORK/plugin"
 mkdir -p "$COPY"/{git-hooks,hooks,lib/git-hooks/shared,lib/secret-detection,lib/path-detection}
 cp "$HERE"/{pre-commit-content,pre-push-content,push-destination,content-scan,gitleaks-scan}.sh "$HERE"/{commit-ranges,non-reindent-ranges}.awk "$HERE/gitleaks-content.toml" "$COPY/git-hooks"
