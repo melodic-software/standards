@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
@@ -246,4 +247,20 @@ test("the comparison holds both sides of every changed file, at the path of toda
     "gone.sh": "gone\n",
     "new.sh": "moved\n",
   });
+});
+
+test("a new workflow is judged unless it is identical to a shared one", (t) => {
+  const shared = readFileSync(
+    path.join(import.meta.dirname, "../pr-review/on-pull-request-review-version-bump.yml"),
+    "utf8",
+  );
+  const file = ".github/workflows/on-pull-request-review.yml";
+  const judge = (content) => {
+    const base = { "automation.json": automation({}) };
+    const rootDir = usePullRequest(t, { base, head: { [file]: content } });
+    return blockingPairs(runPolicyRatchets({ rootDir, baseRef: "main" }));
+  };
+
+  assert.deepEqual(judge(shared), []);
+  assert.deepEqual(judge(`${shared}\n`)[0], ["max-if-operators", file]);
 });

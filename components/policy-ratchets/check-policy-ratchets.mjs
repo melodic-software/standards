@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, globSync, lstatSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
@@ -32,6 +32,8 @@ const MAX_FILE_BYTES = 2 * 1024 * 1024;
 const ABSENT_REVISION_STATUS = 1;
 const NO_COMMON_ANCESTOR_STATUS = 1;
 const GITHUB_FIXTURES_PATTERN = /^\.github\/(?:workflows|actions)\/(?:.+\/)?fixtures\//u;
+const WORKFLOW_FOLDER = ".github/workflows";
+const STANDARDS_DIR = path.resolve(import.meta.dirname, "../..");
 const DEFAULT_CONFIG_PATH = "automation.json";
 const COMPARE_INDEX = "--cached";
 const CONFIG_PROBE_ORDER = [DEFAULT_CONFIG_PATH, ".github/automation.json"];
@@ -409,6 +411,26 @@ function resolveComparisonCommit(rootDir, baseRef, pullRequestMergeCommit) {
   return (isPullRequestMerge && resolveCommit(rootDir, "HEAD^1")) || baseRef;
 }
 
+function readSharedWorkflows() {
+  const sources = globSync("components/**/*.{yml,yaml}", { cwd: STANDARDS_DIR });
+  return new Set(
+    sources
+      .filter((source) => !source.split(path.sep).includes("fixtures"))
+      .map((source) => readFileSync(path.join(STANDARDS_DIR, source), "utf8")),
+  );
+}
+
+function listNewSharedWorkflows(rootDir, headFiles, baseTree) {
+  if (realpathSync(rootDir) === realpathSync(STANDARDS_DIR)) return [];
+  const newWorkflows = headFiles.filter(
+    ({ path: filePath }) =>
+      path.posix.dirname(filePath) === WORKFLOW_FOLDER && !baseTree.has(filePath),
+  );
+  if (newWorkflows.length === 0) return [];
+  const shared = readSharedWorkflows();
+  return newWorkflows.filter(({ content }) => shared.has(content));
+}
+
 function collectBaseSnapshot(rootDir, comparisonCommit, headFiles, { diffFlags, baseTree }) {
   const changedFiles = listChangedTrackedFiles(rootDir, ...diffFlags, comparisonCommit);
   const changedSet = new Set(changedFiles);
@@ -429,6 +451,7 @@ function collectBaseSnapshot(rootDir, comparisonCommit, headFiles, { diffFlags, 
     path: filePath,
     content: baseContents.get(filePath) ?? content,
   }));
+  baseFiles.push(...listNewSharedWorkflows(rootDir, headFiles, baseTree));
   return { baseFiles, changedFiles };
 }
 
