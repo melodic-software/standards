@@ -92,7 +92,7 @@ that sets either does not read this file.
 
 ## Defaults, extensions and overrides
 
-A repository keeps no copy. The `ci-workflows` `pr-audit-workflows` reusable
+A repository keeps no copy. The `ci-workflows` `run-checks` reusable
 and a local check-cmd pass this file with `--config` when the repository has
 none of its own. zizmor loads only one config file when `--config` is passed
 ([configuration docs](https://docs.zizmor.sh/configuration/#discovery)), with no include or merge.
