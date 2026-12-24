@@ -26,7 +26,6 @@
               "ruff",
               "golangci",
               "knip",
-              "vulture",
               "ast-grep",
               "ty",
               "hadolint",
@@ -71,7 +70,6 @@
         "ruff",
         "golangci",
         "knip",
-        "vulture",
         "astGrep",
         "ty",
         "hadolint",
@@ -143,9 +141,6 @@
           "type": "boolean"
         },
         "knip": {
-          "type": "boolean"
-        },
-        "vulture": {
           "type": "boolean"
         },
         "astGrep": {

@@ -438,7 +438,7 @@ const FAULTS = [
   {
     name: "a tool with no owner",
     record: "python",
-    change: ["vulture --min-confidence", "deadcode --min-confidence"],
+    change: ["ty check --force-exclude", "deadcode check --force-exclude"],
     problem: /a command runs deadcode, but no install-hint line starts with "deadcode:"/u,
   },
   {
@@ -498,7 +498,7 @@ const FAULTS = [
   {
     name: "an exclusion",
     record: "python",
-    change: ["--min-confidence 80", "--min-confidence 80 --exclude .git,vendor"],
+    change: ["ty check --force-exclude", "ty check --force-exclude --exclude vendor"],
     problem: /a command excludes files, so it can pass on a file that shared CI reads\. Fix: /u,
   },
   {
@@ -522,7 +522,7 @@ const FAULTS = [
   {
     name: "a copied version of two numbers",
     record: "python",
-    change: ["vulture==<PINNED_VULTURE_VERSION in ", "vulture==2.16 (from "],
+    change: ["ty==<PINNED_TY_VERSION in ", "ty==2.16 (from "],
     problem: /holds the version 2\.16\. Fix: /u,
   },
   {
