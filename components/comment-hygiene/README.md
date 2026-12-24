@@ -8,8 +8,8 @@ tracker and passes: the `necessary` posture's
 [floor](https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/code-tidying/README.md#option-details)
 keeps `TODO(#issue)`, and the code-tidying comment lint passes both forms.
 A bare `TODO`, and `FIXME`, `HACK` or `XXX` in any form, still fails. The comment
-lint also fails a `TODO` without an issue when a link or a directive stands beside it; a comment that only mentions the word
-writes to-do.
+lint also fails a `TODO` without an issue when a link or a directive stands beside it;
+a comment that only mentions the word writes to-do.
 
 `comment-hygiene-patterns.sh` is a source-only Bash library exposing
 `chp::scan_text`. The reusable `comment-hygiene` action in `ci-workflows` owns
