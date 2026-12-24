@@ -8,6 +8,9 @@ import { parseArgs } from "node:util";
 
 import {
   ConfigurationError,
+  closingReferencePattern,
+  compareFindings,
+  escapeRegExp,
   parseUniqueJson,
   stripRenderedHtmlComments,
   validatePolicy,
@@ -41,10 +44,6 @@ Exit codes:
   2  Invalid arguments or configuration error
 `;
 
-function escapeRegExp(value) {
-  return value.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
 function buildClosingMatcher(keywords) {
   const alternatives = keywords.map((keyword) => {
     const lower = keyword.toLowerCase();
@@ -58,10 +57,7 @@ function buildClosingMatcher(keywords) {
     if (lower.endsWith("s")) return `${escapeRegExp(lower.slice(0, -1))}[sd]?`;
     return `${escapeRegExp(lower)}(?:e[sd]?|s)?`;
   });
-  return new RegExp(
-    `\\b(?:${alternatives.join("|")})\\s*:?\\s*(?:[\\w.-]+\\/[\\w.-]+)?#\\d+\\b`,
-    "giu",
-  );
+  return closingReferencePattern(alternatives, "giu");
 }
 
 function findNegationTrigger(words, { triggerWords, triggerSuffixes, affirmative }) {
@@ -81,9 +77,7 @@ function findNegationTrigger(words, { triggerWords, triggerSuffixes, affirmative
 
 function scanLineForNegatedClosers(line, matcher, config) {
   const findings = [];
-  matcher.lastIndex = 0;
-  let match = matcher.exec(line);
-  while (match !== null) {
+  for (const match of line.matchAll(matcher)) {
     const before = line.slice(0, match.index).replaceAll("\u2019", "'");
     const clause = before.split(/[.!?;,]/u).at(-1) ?? "";
     const words = (clause.match(/[A-Za-z][A-Za-z']*/gu) ?? []).slice(-config.wordWindow);
@@ -95,19 +89,18 @@ function scanLineForNegatedClosers(line, matcher, config) {
         message: `Negated closing reference "${match[0]}" (trigger "${trigger}"); use a non-closing marker (Refs: #N) instead.`,
       });
     }
-    match = matcher.exec(line);
   }
   return findings;
 }
 
 function findNegatedCloserFindings(body, policy) {
-  const negated = policy.body?.negatedClosers;
-  if (!negated) return [];
+  const { triggerWords, triggerSuffixes, affirmativePhrases, wordWindow } =
+    policy.body.negatedClosers;
   const config = {
-    triggerWords: new Set((negated.triggerWords ?? []).map((w) => w.toLowerCase())),
-    triggerSuffixes: (negated.triggerSuffixes ?? []).map((s) => s.toLowerCase()),
-    affirmative: (negated.affirmativePhrases ?? []).map((p) => p.toLowerCase()),
-    wordWindow: Number(negated.wordWindow ?? 5),
+    triggerWords: new Set(triggerWords.map((w) => w.toLowerCase())),
+    triggerSuffixes: triggerSuffixes.map((s) => s.toLowerCase()),
+    affirmative: affirmativePhrases.map((p) => p.toLowerCase()),
+    wordWindow,
   };
   const rendered = stripRenderedHtmlComments(body ?? "");
   const matcher = buildClosingMatcher(policy.body.closingKeywords);
@@ -119,11 +112,7 @@ function findNegatedCloserFindings(body, policy) {
 export function runPrPreflight({ title, body = "", policy }) {
   const baseFindings = validatePullRequest({ title, body }, policy);
   const negatedFindings = findNegatedCloserFindings(body, policy);
-  return [...baseFindings, ...negatedFindings].sort((left, right) =>
-    [left.field, left.rule, left.message]
-      .join("\0")
-      .localeCompare([right.field, right.rule, right.message].join("\0")),
-  );
+  return [...baseFindings, ...negatedFindings].sort(compareFindings);
 }
 
 export function parsePreflightArgs(argv) {
