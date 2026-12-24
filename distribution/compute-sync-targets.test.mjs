@@ -546,11 +546,14 @@ test("a push leaves a target to the waiting run of a later push that affects it"
 });
 
 test("a push warns and syncs only what it affects when GitHub cannot be read", (t) => {
-  const unread = runPush(t, {});
-
-  assert.equal(unread.status, 0, unread.stderr);
-  assert.equal(unread.output, "run=false\ntargets=\n");
-  assert.match(unread.stdout, /^::warning::.* rerun this job/mu);
+  const unreadablePullRequests = {};
+  const unreadableTree = { [ALPHA_PULLS]: [] };
+  for (const responses of [unreadablePullRequests, unreadableTree]) {
+    const unread = runPush(t, responses);
+    assert.equal(unread.status, 0, unread.stderr);
+    assert.equal(unread.output, "run=false\ntargets=\n");
+    assert.match(unread.stdout, /^::warning::.*\S\. .* once GitHub answers again\.$/mu);
+  }
 });
 
 test("the private repository inventory names every target with a private caller, and no other", () => {

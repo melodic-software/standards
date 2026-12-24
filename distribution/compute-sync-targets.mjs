@@ -221,15 +221,18 @@ function runSyncManifest(cwd, args) {
 }
 
 function readTargetTree(target, ref) {
+  return readGitHub(`repos/${target}/git/trees/${ref}?recursive=1`);
+}
+
+function readTargetTreeOrAssumeOutdated(target, ref) {
   try {
-    return readGitHub(`repos/${target}/git/trees/${ref}?recursive=1`);
+    return readTargetTree(target, ref);
   } catch {
     return { tree: [], truncated: true };
   }
 }
 
-function hasSyncedContent(cwd, target, ref, sourceObjects) {
-  const { tree, truncated } = readTargetTree(target, ref);
+function hasSyncedContent(cwd, target, { tree, truncated }, sourceObjects) {
   const files = new Map(tree.map(({ path: file, mode, sha }) => [file, `${mode} ${sha}`]));
   const planned = runSyncManifest(cwd, ["plan", "--targets", target])
     .map((line) => PLANNED_FILE.exec(line))
@@ -245,11 +248,11 @@ function hasSyncedContent(cwd, target, ref, sourceObjects) {
   );
 }
 
-function readOutdatedTargets(cwd, targets, pullRequests) {
+function readOutdatedTargets(cwd, targets, pullRequests, readTree) {
   const sourceObjects = readSourceObjects(cwd);
   return targets.filter((target) => {
     const ref = pullRequests.find((pullRequest) => pullRequest.target === target)?.sha ?? "HEAD";
-    return !hasSyncedContent(cwd, target, ref, sourceObjects);
+    return !hasSyncedContent(cwd, target, readTree(target, ref), sourceObjects);
   });
 }
 
@@ -324,7 +327,7 @@ function readUnaffectedOutdatedTargets(cwd, inputs) {
   const affected = listTargetsAffectedUntilMain(cwd, inputs);
   const unaffected = listPublicTargets(inputs).filter((target) => !affected.includes(target));
   const pullRequests = readSyncPullRequests(unaffected);
-  const outdated = readOutdatedTargets(cwd, unaffected, pullRequests);
+  const outdated = readOutdatedTargets(cwd, unaffected, pullRequests, readTargetTree);
   const failing = pullRequests
     .filter(({ target }) => outdated.includes(target))
     .filter(isFailing)
@@ -338,7 +341,7 @@ function readPushInputs(cwd) {
     return { ...inputs, outdatedTargets: readUnaffectedOutdatedTargets(cwd, inputs) };
   } catch (error) {
     process.stdout.write(
-      `::warning::This run syncs only the repositories that its push affects, because the others could not be checked for an earlier sync that is still missing: ${error.message.split("\n").join(" ")}. The next push or nightly run checks them again. To check now, rerun this job.\n`,
+      `::warning::This run syncs only the repositories that its push affects, because the others could not be checked for an earlier sync that is still missing: ${error.message.trim().split("\n").join(" ")}. The next push or nightly run checks them again. To check sooner, rerun this job once GitHub answers again.\n`,
     );
     return inputs;
   }
@@ -356,7 +359,15 @@ function readNightlyInputs(cwd) {
   }
   return failing.length > 0
     ? null
-    : { ...inputs, outdatedTargets: readOutdatedTargets(cwd, publicTargets, pullRequests) };
+    : {
+        ...inputs,
+        outdatedTargets: readOutdatedTargets(
+          cwd,
+          publicTargets,
+          pullRequests,
+          readTargetTreeOrAssumeOutdated,
+        ),
+      };
 }
 
 const INPUT_READERS = new Map([
