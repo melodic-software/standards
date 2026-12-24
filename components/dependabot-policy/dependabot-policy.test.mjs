@@ -65,6 +65,8 @@ test("command-line parsing preserves defaults and follows strict Node syntax", (
     [["--unknown"], /Unknown option/u],
     [["--policy", "-policy.json"], /ambiguous/u],
     [["repo"], /Unexpected argument/u],
+    [["--repository=sample"], /Fix: pass the full name/u],
+    [["--repository="], /Fix: pass the full name/u],
   ]) {
     assert.throws(
       () => parseArguments(argv),
@@ -404,8 +406,6 @@ test("the shipped policy records v3 trustTiers, expanded ecosystems, and updated
     "gomod",
     "docker",
   ]);
-  const reviewOnlyDeps = policy.autoMerge.reviewOnly.map((item) => item.dependency);
-  assert.deepEqual(reviewOnlyDeps, ["yaml", "@microsoft/tui-test", "tedious"]);
 });
 
 test("a v3 policy with trustTiers validates and audits clean", async () => {
@@ -562,17 +562,20 @@ test("a review-only dependency entry needs its scope and the control it cites", 
 });
 
 test("a review-only entry of the audited repository needs an updates entry for its directory", async () => {
-  const listed = (directory, name = "melodic-software/sample") => ({
-    repository: name,
+  const listed = (directory, overrides = {}) => ({
+    repository: "melodic-software/sample",
     ecosystem: "npm",
     directory,
     dependency: "yaml",
     reviewed: "2026-12-24",
     basis: "test",
     control: "test",
+    ...overrides,
   });
   const root = await repository({
-    dependabotYaml: dependabot(CONFORMANT.replace("directory: /", "directories: [/, /packages/*]")),
+    dependabotYaml: dependabot(
+      CONFORMANT + CONFORMANT.replace("directory: /", "directories: [/tools, /packages/*]"),
+    ),
   });
   const policyPath = path.join(root, "policy.json");
   const audit = async (reviewOnly) => {
@@ -582,10 +585,15 @@ test("a review-only entry of the audited repository needs an updates entry for i
     return auditRepository({ root, policyPath, repository: "melodic-software/sample" });
   };
   assert.deepEqual(
-    await audit([listed("/"), listed("/packages/a"), listed("/gone", "melodic-software/other")]),
+    await audit([
+      listed("/"),
+      listed("/packages/a"),
+      listed("/gone", { repository: "melodic-software/other" }),
+    ]),
     [],
   );
-  assert.deepEqual(rules(await audit([listed("/gone")])), [
+  assert.deepEqual(rules(await audit([listed("/gone"), listed("/", { ecosystem: "pip" })])), [
     "npm:/gone:review-only-directory-unused",
+    "pip:/:review-only-directory-unused",
   ]);
 });

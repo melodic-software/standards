@@ -41,6 +41,11 @@ const SCHEMA_VALIDATOR = new Ajv2020({
 const validatePolicyStructure = SCHEMA_VALIDATOR.compile(POLICY_SCHEMA);
 const validateConfigStructure = SCHEMA_VALIDATOR.compile(CONFIG_SCHEMA);
 
+const REVIEW_ONLY_REPOSITORY = new RegExp(
+  POLICY_SCHEMA.properties.autoMerge.properties.reviewOnly.items.properties.repository.pattern,
+  "u",
+);
+
 const WAIVE_BY_RULE = {
   "schedule-not-standard": "schedule",
   "cooldown-below-minimum": "cooldown",
@@ -326,7 +331,7 @@ function unusedReviewOnlyFindings(policy, repository, updates) {
       finding(
         "review-only-directory-unused",
         `${ecosystem}:${directory}`,
-        `standards components/dependabot-policy/policy.json autoMerge.reviewOnly sends ${dependency} in this directory to an AI review, but no updates entry covers the directory. Fix: if the dependency moved, correct the policy entry's directory and basis; if the directory is gone, remove the policy entry; if both are still there, restore the updates entry. An updates entry for a directory that does not exist is not a fix.`,
+        `standards components/dependabot-policy/policy.json autoMerge.reviewOnly sends ${dependency} in this directory to an AI review, but no updates entry covers the directory. Fix: if the dependency moved, correct the policy entry's directory and basis; if the dependency or the directory is gone, remove the policy entry; if both are still there, restore the updates entry. An updates entry for a directory that does not exist is not a fix.`,
       ),
     );
 }
@@ -485,6 +490,11 @@ export function parseArguments(argv) {
       },
       strict: true,
     });
+    if (values.repository !== undefined && !REVIEW_ONLY_REPOSITORY.test(values.repository)) {
+      throw new Error(
+        `--repository is ${JSON.stringify(values.repository)}, which cannot match a review-only entry of the policy. Fix: pass the full name, <owner>/<name>. Leaving the option out is not a fix, because it skips the review-only check.`,
+      );
+    }
     return {
       root: values.root,
       configPath: values.config,
