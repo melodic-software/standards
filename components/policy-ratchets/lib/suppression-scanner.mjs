@@ -69,7 +69,7 @@ const MARKDOWNLINT_CONFIG_RE = /^\s*markdownlint-configure-file\b/iu;
 const STRING_RE = /"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'/gu;
 const JUSTIFICATION_RE = /\bJustification\s*=\s*(?:"((?:[^"\\]|\\.)*)"|'([^']*)')/iu;
 const MAX_ATTRIBUTE_LINES = 10;
-const ANNOTATION_NAME_RE = /@[\w.]+/gu;
+const ANNOTATION_NAME_RE = /@\s*\w+(?:\s*\.\s*\w+)*/gu;
 const ruleIdOf = (text = "") => text.split(":", 1)[0].trim();
 const ATTRIBUTES = {
   csharp: {
@@ -86,7 +86,7 @@ const ATTRIBUTES = {
   },
   java: {
     tool: "SuppressWarnings",
-    pattern: /@(?:java\.lang\.)?SuppressWarnings\s*\(/gu,
+    pattern: /@\s*(?:java\s*\.\s*lang\s*\.\s*)?SuppressWarnings\s*\(/gu,
     isInBrackets: false,
     readRules: (strings) => strings,
   },
@@ -172,68 +172,85 @@ function readDirectives(place, directives) {
   });
 }
 
-function readAttributeText(rawLines, index, from) {
-  let text = rawLines[index].slice(from);
-  let lastLine = index;
-  for (const next of rawLines.slice(index + 1, index + MAX_ATTRIBUTE_LINES)) {
-    if (text.split("(").length <= text.split(")").length) break;
-    text += ` ${next}`;
-    lastLine += 1;
+function followBrackets(code, offset, { parentheses, unclosed, depth }) {
+  const lastCodeAt = new Map();
+  const names = code.replace(ANNOTATION_NAME_RE, (name) => " ".repeat(name.length));
+  let depthNow = depth;
+  for (let at = 0; at < names.length; at += 1) {
+    const character = names[at];
+    if (character === "(") {
+      const parenthesis = { depth: depthNow };
+      parentheses.set(offset + at, parenthesis);
+      unclosed.push(parenthesis);
+    } else if (character === ")" && unclosed.length > 0) {
+      unclosed.pop().closedAt = offset + at;
+    }
+    if ("([".includes(character)) depthNow += 1;
+    else if (")]".includes(character)) depthNow -= 1;
+    else if (character.trim() !== "") lastCodeAt.set(depthNow, offset + at);
   }
-  return { text, lastLine };
+  return { lastCodeAt, depth: depthNow };
 }
 
-function hasCodeAfterAttribute(code, { isInBrackets }) {
-  let depth = isInBrackets ? 1 : 0;
-  let outside = "";
-  for (const character of code) {
-    if ("([".includes(character)) depth += 1;
-    else if (")]".includes(character)) depth -= 1;
-    else if (depth === 0) outside += character;
-  }
-  return outside.replace(ANNOTATION_NAME_RE, "").trim() !== "";
-}
-
-function cutAtClosingParenthesis(text, code) {
+function readAttributeWindow({ rawLines, lines, index }) {
+  const rawWindow = rawLines.slice(index, index + MAX_ATTRIBUTE_LINES);
+  const parentheses = new Map();
+  const unclosed = [];
+  const windowLines = [];
+  let offset = 0;
   let depth = 0;
-  for (let at = 0; at < code.length; at += 1) {
-    if (code[at] === "(") depth += 1;
-    else if (code[at] === ")") depth -= 1;
-    else continue;
-    if (depth === 0) return text.slice(0, at);
+  for (const [row, raw] of rawWindow.entries()) {
+    const code = lines[index + row].code.padEnd(raw.length).slice(0, raw.length);
+    const line = followBrackets(code, offset, { parentheses, unclosed, depth });
+    windowLines.push(line);
+    depth = line.depth;
+    offset += raw.length + 1;
   }
-  return text;
+  return { text: rawWindow.join(" "), parentheses, windowLines };
 }
 
-function readAttribute({ rawLines, lines, index, line }, attribute, from) {
-  const { text, lastLine } = readAttributeText(rawLines, index, from);
-  const code = lines
-    .slice(index, lastLine + 1)
-    .map((covered, offset) => covered.code.padEnd(rawLines[index + offset].length))
-    .join(" ")
-    .slice(from);
-  const ownText = cutAtClosingParenthesis(text, code);
-  const [justification = ""] = JUSTIFICATION_RE.exec(ownText) ?? [];
-  const strings = [...ownText.replace(justification, "").matchAll(STRING_RE)].map(
-    ([, double, single]) => double ?? single,
-  );
-  return {
-    tool: attribute.tool,
-    canNameRule: true,
-    scope: ASSEMBLY_TARGET_RE.test(line.code) ? "the whole assembly" : "",
-    lastLine: hasCodeAfterAttribute(code, attribute) ? undefined : lastLine,
-    rules: attribute.readRules(strings),
-    reasonHome: "anywhere",
-    explanation: [justification, ...line.comments].join("\n"),
-  };
+function findLastLine({ windowLines }, { isInBrackets }, { from, depth }) {
+  const closing = windowLines.findIndex((line) => line.depth <= depth);
+  const last = closing < 0 ? windowLines.length - 1 : closing;
+  const outerDepth = isInBrackets ? depth - 1 : depth;
+  const hasCodeAfter = windowLines
+    .slice(0, last + 1)
+    .some(({ lastCodeAt }) => lastCodeAt.get(outerDepth) > from);
+  return hasCodeAfter ? undefined : last;
 }
 
-function readAttributes(place) {
-  const attribute = ATTRIBUTES[place.kind];
-  if (!attribute) return [];
-  return [...place.line.code.matchAll(attribute.pattern)].map(({ index }) =>
-    readAttribute(place, attribute, index),
-  );
+function readAttributes({ kind, rawLines, lines, index, line }) {
+  const attribute = ATTRIBUTES[kind];
+  const matches = attribute ? [...line.code.matchAll(attribute.pattern)] : [];
+  if (matches.length === 0) return [];
+  const window = readAttributeWindow({ rawLines, lines, index });
+  const scope = ASSEMBLY_TARGET_RE.test(line.code) ? "the whole assembly" : "";
+  const comments = line.comments.join("\n");
+  let readUntil = 0;
+  return matches.flatMap(({ 0: opening, index: from }) => {
+    if (from < readUntil) return [];
+    const { depth, closedAt = window.text.length } = window.parentheses.get(
+      from + opening.length - 1,
+    );
+    readUntil = closedAt;
+    const text = window.text.slice(from, closedAt);
+    const [justification = ""] = JUSTIFICATION_RE.exec(text) ?? [];
+    const strings = [...text.replace(justification, "").matchAll(STRING_RE)].map(
+      ([, double, single]) => double ?? single,
+    );
+    const lastRow = findLastLine(window, attribute, { from, depth });
+    return [
+      {
+        tool: attribute.tool,
+        canNameRule: true,
+        scope,
+        lastLine: lastRow === undefined ? undefined : index + lastRow,
+        rules: attribute.readRules(strings),
+        reasonHome: "anywhere",
+        explanation: `${justification}\n${comments}`,
+      },
+    ];
+  });
 }
 
 function readPragma({ kind, line, index, lastRestore }) {

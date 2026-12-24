@@ -367,6 +367,18 @@ const ATTRIBUTE_LINES = {
     ],
     ["1 SuppressMessage CA1031"],
   ],
+  "the string after a parenthesis in a Java rule name on the line above": [
+    ["A.java", '@SuppressWarnings({"a)",', '  "b"}) String first = "x";'],
+    ["1 SuppressWarnings a)", "1 SuppressWarnings b"],
+  ],
+  "a comment inside a Java annotation name": [
+    ["A.java", '@/* a */java./* b */lang.SuppressWarnings("unchecked") String first = "x";'],
+    ["1 SuppressWarnings unchecked"],
+  ],
+  "a space after the at sign of a Java annotation": [
+    ["A.java", '@ SuppressWarnings("unchecked") String first = "x";'],
+    ["1 SuppressWarnings unchecked"],
+  ],
 };
 for (const [name, [lines, found]] of Object.entries(ATTRIBUTE_LINES)) {
   test(`${name} is not read as part of the attribute`, () => {
@@ -510,5 +522,27 @@ for (const [name, [file, size, contentOfSize]] of Object.entries(LONG_LINES)) {
   test(`a long line of ${name} is read in linear time`, () => {
     const scan = (line) => assert.deepEqual(inline(file, line), []);
     assertLinearGrowth(name, { scanner: scanInlineSuppressions, scan, contentOfSize, size });
+  });
+}
+
+test("a Java annotation with spaces in its name guards the line below", () => {
+  const [suppression] = scanInlineSuppressions(
+    "A.java",
+    '@ SuppressWarnings("unchecked") @ Override\nvoid run() {',
+  );
+  assert.equal(suppression.guardedLine, "void run() {");
+});
+
+const LONG_ATTRIBUTE_LINES = {
+  "Java annotations": ["A.java", '@SuppressWarnings("a") '],
+  "unclosed Java annotations": ["A.java", "@SuppressWarnings( "],
+  "C# attributes": ["a.cs", '[SuppressMessage("D", "C")] '],
+  "unclosed C# attributes": ["a.cs", "[SuppressMessage( "],
+};
+for (const [name, [file, attribute]] of Object.entries(LONG_ATTRIBUTE_LINES)) {
+  test(`a long line of ${name} is read in linear time`, () => {
+    const scan = (line) => inline(file, line);
+    const contentOfSize = (n) => attribute.repeat(n);
+    assertLinearGrowth(name, { scanner: scanInlineSuppressions, scan, contentOfSize, size: 2_000 });
   });
 }
