@@ -13,7 +13,7 @@ fi
 
 tmp="$(mktemp -d)" || exit 2
 trap 'rm -rf "$tmp"' EXIT
-mkdir -p "$tmp/bad" "$tmp/allow" "$tmp/reports" "$tmp/stateless" "$tmp/oauth" "$tmp/words"
+mkdir -p "$tmp/bad" "$tmp/allow" "$tmp/reports" "$tmp/stateless" "$tmp/oauth" "$tmp/transcript" "$tmp/words"
 
 scan_dir() {
   local dir="$1"
@@ -66,6 +66,10 @@ for kind in oat ort; do
   assert_contains "Anthropic $kind token report names the rule" "$report_content" 'anthropic-oauth-token'
   assert_not_contains "Anthropic $kind token is redacted in output" "$out" "$oauth_token"
   assert_not_contains "Anthropic $kind token is redacted in the report" "$report_content" "$oauth_token"
+
+  printf '{"stdout":"Your OAuth token:\\n%s\\n"}\n' "$oauth_token" >"$tmp/transcript/session.jsonl"
+  scan_dir "$tmp/transcript" >/dev/null 2>&1
+  assert_exit "Anthropic $kind token after an escaped newline is flagged (exit 1)" 1 $?
 done
 
 printf 'label = highs_and_lows_of_the_market_over_the_year\nmood = laughs_out_loud_at_the_whole_long_meeting_today\n' \
