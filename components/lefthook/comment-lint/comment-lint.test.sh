@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -uo pipefail
-unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_CONFIG CLAUDECODE AI_AGENT
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_CONFIG CLAUDECODE AI_AGENT STANDARDS_DIR
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CHECK="$HERE/comment-lint.sh"
@@ -9,7 +9,7 @@ PLUGIN="$(cd "$HERE/.." && pwd)"
 source "$PLUGIN/lib/real-tool.sh"
 FIXTURES="$HERE/fixtures"
 
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORK"' EXIT
 export GIT_CONFIG_GLOBAL="$WORK/no-global" GIT_CONFIG_NOSYSTEM=1
 
@@ -145,11 +145,26 @@ for level in report block; do
   git -C "$REPO" add ok.sh bad.sh
   out="$(cd "$REPO" && PATH="$UNPARSED:$PATH" bash "$CHECK" 2>&1 >/dev/null </dev/null)"
   rc=$?
-  want=0
-  [[ "$level" == block ]] && want=1
-  expect "$level, one file unparsed: the other file's finding is still reported" "$want|yes|yes" \
+  expect "$level, one file unparsed: exit 2, and the other file's finding is still reported" "2|yes|yes" \
     "$rc|$(grep -qxF "$(finding ok.sh 2 necessary)" <<<"$out" && echo yes)|$(grep -qF 'bad.sh: not judged' <<<"$out" && echo yes)"
 done
+
+printf '#!/bin/sh\necho boom >&2\nexit 4\n' >"$UNPARSED/python3"
+for level in report block; do
+  new_repo "comment_lint: $level"
+  printf 'x=1\n# note\n' >"$REPO/ok.sh"
+  git -C "$REPO" add ok.sh
+  out="$(cd "$REPO" && PATH="$UNPARSED:$PATH" bash "$CHECK" 2>&1 >/dev/null </dev/null)"
+  expect "$level, a judge that fails: exit 2, the failure named" "2|yes|yes" \
+    "$?|$(grep -qx boom <<<"$out" && echo yes)|$(grep -q 'comment-lint.py exited 4 while' <<<"$out" && echo yes)"
+done
+policy="$REPO/docs/conventions/comment-policy.yaml"
+printf 'comment_lint: report\n' >"$policy"
+mkdir "$WORK/broken-diff"
+printf '#!/bin/sh\ncase " $* " in *" -U0 "*) exit 3 ;; esac\nexec "%s" "$@"\n' "$(real_tool::path git)" >"$WORK/broken-diff/git"
+chmod +x "$WORK/broken-diff/git"
+out="$(cd "$REPO" && PATH="$WORK/broken-diff:$PATH" bash "$CHECK" 2>&1 >/dev/null </dev/null)"
+expect "a change git cannot list exits 2" "2|yes" "$?|$(grep -q 'git exited 3 while' <<<"$out" && echo yes)"
 
 printf '#!/bin/sh\nexec %q "$@"\n' "$REAL_PY" >"$PYDIR/python3"
 chmod +x "$PYDIR/python3"
@@ -486,7 +501,7 @@ expect "a repository that names standards and has no org file blocks under the s
 mkdir -p "$WORK/partial/components"
 cp -R "$PLUGIN" "$WORK/partial/components/lefthook"
 got="$(CHECK="$WORK/partial/components/lefthook/comment-lint/comment-lint.sh" check "$REPO")"
-expect "a missing shipped baseline fails instead of reading as off" "1|yes" \
+expect "a missing shipped baseline fails instead of reading as off" "2|yes" \
   "${got%%|*}|$(grep -q 'components/comment-policy/comment-policy.org.yaml is missing' <<<"$got" && echo yes)"
 printf 'comment_lint: off\n' >"$REPO/docs/conventions/comment-policy.org.yaml"
 expect "a weaker org file in a repository that names standards is named and not read" \
@@ -494,7 +509,17 @@ expect "a weaker org file in a repository that names standards is named and not 
 $(finding src/a.sh 3 necessary)" "$(check "$REPO")"
 printf 'standards_repository: acme/standards\n' >"$REPO/docs/conventions/source-control.yaml"
 rm "$REPO/docs/conventions/comment-policy.org.yaml"
-expect "a repository that names another standards repository keeps the lint off" "0|" "$(check "$REPO")"
+got="$(check "$REPO")"
+expect "another standards repository without a checkout: the lint does not run and says how to fetch it" "0|yes" \
+  "${got%%|*}|$(grep -q 'comment_lint acme/standards:.*lefthook install.*did not run' <<<"$got" && echo yes)"
+named_checkout="$REPO/.git/info/lefthook-remotes/standards-main"
+git init -q "$named_checkout"
+git -C "$named_checkout" remote add origin https://github.com/acme/standards
+named_policy="$named_checkout/components/comment-policy"
+mkdir -p "$named_policy"
+printf 'comment_lint: block\ncomment_posture: necessary\n' >"$named_policy/comment-policy.org.yaml"
+expect "another standards repository with a checkout blocks under its baseline" \
+  "1|$(finding src/a.sh 3 necessary)" "$(check "$REPO")"
 
 new_repo 'comment_lint_exclude:' '  - "own/**"'
 printf 'comment_lint: block\ncomment_lint_exclude:\n  - "org/**"\n' >"$REPO/docs/conventions/comment-policy.org.yaml"
@@ -514,7 +539,7 @@ expect "comment_lint_allow patterns pass repository markers, and only those" "1|
 new_repo 'comment_lint: block' 'comment_lint_allow:' '  - "a["'
 stage_fixture shape6.sh.txt src/a.sh
 got="$(check "$REPO")"
-expect "an allow pattern grep -E rejects blocks, naming the setting" "1|yes" \
+expect "an allow pattern grep -E rejects is a tool failure, naming the setting" "2|yes" \
   "${got%%|*}|$(grep -q 'comment_lint_allow' <<<"${got#*|}" && echo yes)"
 
 skipped() {
@@ -654,6 +679,19 @@ for mode in staged worktree; do
   expect "$mode: unchanged type-checker, module and package files decide which doc comments pass" \
     'g/a.go:1: doc comment on "package g", outside doc_scope public (doc.go already holds the package doc)' "${got%%: delete*}"
 done
+
+COPY="$WORK/plugin"
+mkdir -p "$COPY"/{git-hooks,scripts,lib/git-hooks}
+cp "$HERE"/comment-lint.{sh,py} "$COPY/git-hooks"
+cp "$HERE"/{comment-census,comment_diff,comment_lexers,comment_regions,doc_comments,shell_comments,workflow_permissions}.py "$HERE/comment-settings.sh" \
+  "$HERE/code-extensions.txt" "$HERE"/{code-shebang,generated-marker}.ere "$COPY/scripts"
+cp "$HERE/resolve-convention-home.sh" "$PLUGIN"/lib/{yaml-subset.awk,standards-checkout.sh} "$COPY/lib"
+cp "$PLUGIN"/lib/{check-lib,missing-tool}.sh "$COPY/lib/git-hooks"
+new_repo 'comment_lint: block'
+printf 'x=1\n# a note\n' >"$REPO/seed.sh"
+git -C "$REPO" add seed.sh
+expect "the plugin folder layout: each file finds its siblings" "1|$(finding seed.sh 2 necessary)" \
+  "$(CHECK="$COPY/git-hooks/comment-lint.sh" check "$REPO")"
 
 echo "comment-lint: $PASS passed, $FAIL failed"
 ((FAIL == 0))

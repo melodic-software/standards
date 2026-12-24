@@ -120,10 +120,36 @@ lane_repo_base() {
   return 1
 }
 
+_lane_load_automation_helper() {
+  declare -F automation_conventions_get >/dev/null 2>&1 && return 0
+  local here="${BASH_SOURCE[0]%/*}" cand
+  for cand in \
+    "$here/automation-conventions.sh" \
+    "$here/../../lefthook/lib/automation-conventions.sh" \
+    "$here/../lib/automation-conventions.sh"; do
+    if [[ -f "$cand" ]]; then
+      # shellcheck source=../../lefthook/lib/automation-conventions.sh
+      . "$cand" && return 0
+    fi
+  done
+  return 1
+}
+
 lane_regen_args() {
-  local name
+  local name auto_out auto_rc=1
   REGEN_ARGS=()
   [[ -n "$2" ]] || return 0
+  if _lane_load_automation_helper; then
+    auto_out="$(git -C "$1" show "$2:automation.json" 2>/dev/null |
+      automation_conventions_list - conventions.sourceControl.worktreeRegenerableFolders)"
+    auto_rc=$?
+  fi
+  if ((auto_rc == 0)); then
+    while IFS= read -r name; do
+      [[ "$name" =~ ^[A-Za-z0-9._-]+$ && "$name" != . && "$name" != .. ]] && REGEN_ARGS+=(--regenerable "$name")
+    done <<<"$auto_out"
+    return 0
+  fi
   while IFS= read -r name; do
     [[ "$name" =~ ^[A-Za-z0-9._-]+$ && "$name" != . && "$name" != .. ]] && REGEN_ARGS+=(--regenerable "$name")
   done < <(git -C "$1" show "$2:docs/conventions/source-control.yaml" 2>/dev/null |
@@ -132,10 +158,42 @@ lane_regen_args() {
 }
 
 lane_conventions_scalar() {
+  local auto_path="" auto_val auto_rc=1
   [[ -n "$2" ]] || return 0
+  case "$4" in
+    standards_repository) auto_path="conventions.standardsRepository" ;;
+    subject_pattern) auto_path="conventions.sourceControl.subjectPattern" ;;
+    pr_title_pattern) auto_path="conventions.sourceControl.prTitlePattern" ;;
+    workspace_environment_down) auto_path="conventions.sourceControl.workspaceEnvironmentDown" ;;
+    *) ;;
+  esac
+  if [[ -n "$auto_path" ]] && _lane_load_automation_helper; then
+    auto_val="$(git -C "$1" show "$2:automation.json" 2>/dev/null |
+      automation_conventions_get - "$auto_path")"
+    auto_rc=$?
+    if ((auto_rc == 0)); then
+      printf '%s\n' "$auto_val"
+      return 0
+    fi
+  fi
   git -C "$1" show "$2:docs/conventions/source-control.yaml" 2>/dev/null |
     LC_ALL=C awk -v STRICT=1 -f "$3" 2>/dev/null |
     LC_ALL=C awk -F '\t' -v k="$4" '$1 == k { print substr($0, length($1) + 2); exit }'
+}
+
+lane_workspace_environment_down() {
+  local auto_val auto_rc=1
+  [[ -n "$2" ]] || return 1
+  if _lane_load_automation_helper; then
+    auto_val="$(git -C "$1" show "$2:automation.json" 2>/dev/null |
+      automation_conventions_get - conventions.sourceControl.workspaceEnvironmentDown)"
+    auto_rc=$?
+    if ((auto_rc == 0)); then
+      [[ "$auto_val" == true ]]
+      return
+    fi
+  fi
+  grep -qw down < <(git -C "$1" show "$2:docs/conventions/workspace-environment.md" 2>/dev/null)
 }
 
 lane_verdict_file() { printf '%s/verdicts/%s.json' "$1" "$(printf '%s' "$2" | lane_sha256)"; }
@@ -166,6 +224,18 @@ lane_verdict_key() {
   LANE_KEY="$(printf '%s\n' "$head" "$2" "$idx" "$diff" "$(lane_held_fingerprint "$wt" "$3")" "$4" \
     "$(lane_carried_fingerprint "$wt" "$4")" | lane_sha256)" || return 1
   [[ "$LANE_KEY" =~ ^[0-9a-f]{64}$ ]]
+}
+
+lane_current_key() {
+  local scripts="$1" repo="$2" path="$3" reason="$4"
+  base="$(lane_repo_base "$repo")" || base=""
+  lane_regen_args "$repo" "$base" "$5"
+  held_rc=0
+  held="$(bash "$scripts/worktree-held-files.sh" "$path" --main-root "$repo" ${REGEN_ARGS[@]+"${REGEN_ARGS[@]}"} 2>&1)" || held_rc=$?
+  ((held_rc == 0)) && held=""
+  ((held_rc <= 1)) || return 2
+  inc="$(bash "$scripts/worktree-include.sh" diff "$path" --main-root "$repo" --worktree-only 2>/dev/null)"
+  lane_verdict_key "$path" "$reason" "$held" "$inc" || return 1
 }
 
 lane_verdict_get() {
@@ -201,6 +271,18 @@ lane_verdict_put() {
   if [[ -n "${12:-}" ]]; then
     json_str "${12}"
     line+=",\"pr\":$REPLY"
+  fi
+  if [[ -n "${13:-}" ]]; then
+    json_str "${13}"
+    line+=",\"model\":$REPLY"
+  fi
+  if [[ -n "${14:-}" ]]; then
+    json_str "${14}"
+    line+=",\"effort\":$REPLY"
+  fi
+  if [[ -n "${15:-}" ]]; then
+    json_str "${15}"
+    line+=",\"cli_version\":$REPLY"
   fi
   line+="}"
   mkdir -p -- "${file%/*}" || return 1

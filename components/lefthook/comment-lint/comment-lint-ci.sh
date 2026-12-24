@@ -18,13 +18,14 @@ point its worktree commands back at the caller's branch, index and files, so
 it finds the clone from the working directory. It adds a detached worktree at the
 merge base of <head> and <base> without checking files out, and takes the files the
 lint's settings come from as the merge base holds them, checked out under the merge
-base's .gitattributes: AGENTS.md and CLAUDE.md (the convention-home pointer), then
-each file comment-settings.sh --files names, in the home the merge base names.
+base's .gitattributes: AGENTS.md and CLAUDE.md (the convention-home pointer),
+automation.json (when present at the repository root), then each file
+comment-settings.sh --files names, in the home the merge base names.
 So the level, posture and allow list are the base's, and a branch cannot lower
 its own level. It then stages <head>'s files over the merge base, so the change is
 the staged diff, runs comment-lint.sh from beside this script there, removes the
 worktree, and exits with the lint's status: 0 clean or report-only, 1 a finding
-under block.
+under block, 2 a tool failure under either.
 
 --level prints the comment_lint level those merge-base settings give (off,
 report or block; off when no layer sets a valid one, the invalid value named on
@@ -77,6 +78,11 @@ git -C "$repo" rev-parse --verify --quiet --end-of-options "$2^{commit}" >/dev/n
 base="$(git -C "$repo" merge-base --end-of-options "$2" "$head")" ||
   fail_usage "'$1' and '$2' share no merge base in this clone; fetch more history"
 
+if [[ -d "${STANDARDS_DIR:-}" ]]; then
+  STANDARDS_DIR="$(cd "$STANDARDS_DIR" >/dev/null && pwd)"
+  export STANDARDS_DIR
+fi
+
 scratch="$(mktemp -d)"
 tree="$scratch/head"
 cleanup() {
@@ -100,6 +106,7 @@ from_base() {
 
 from_base AGENTS.md
 from_base CLAUDE.md
+from_base automation.json
 home="$("$BASH" "$resolver" --root "$tree" --ref "$base" 2>/dev/null)" || home=""
 if [[ -z "$home" || "$home" == /* || "$home" == *..* ]]; then
   home=docs/conventions

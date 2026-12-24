@@ -7,7 +7,7 @@ The policy is the root-canonical
 [`.editorconfig-checker.json`](../../.editorconfig-checker.json), which its
 readers fetch from this repository at run time; it is not synced. It configures
 the checker but does not own formatting policy: `.editorconfig` and
-`.gitattributes` are the separate, atomic `repository-text` component.
+`.gitattributes` are described in [`repository-text`](../repository-text/).
 Two checks are disabled, each with its reason:
 
 - `EndOfLine`, `outside-limit`: `.gitattributes` (`* text=auto eol=lf`) is the byte normalization

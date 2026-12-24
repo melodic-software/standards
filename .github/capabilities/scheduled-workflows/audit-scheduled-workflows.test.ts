@@ -32,6 +32,7 @@ interface FakeWorkflow {
   file: string;
   text: string;
   runs?: FakeRun[];
+  followUpRuns?: FakeRun[];
   state?: string;
   updatedAt?: string;
   earlierText?: string | null;
@@ -86,12 +87,14 @@ function fakeGh(github: FakeGitHub) {
   };
 
   const readRuns = (repo: string, id: string, query: URLSearchParams) => {
-    assert.equal(query.get("event"), "schedule");
+    const event = query.get("event");
+    assert.ok(event === "schedule" || event === "workflow_run");
+    const item = registered(repo, id);
     const created = query.get("created")?.replace(">=", "");
     const status = query.get("status");
     const hasStatus = ({ conclusion }: FakeRun) =>
       status === "completed" ? conclusion !== null : !status || conclusion === status;
-    const runs = (registered(repo, id)?.runs ?? [])
+    const runs = ((event === "schedule" ? item?.runs : item?.followUpRuns) ?? [])
       .filter((run) => !created || new Date(run.at) >= new Date(created))
       .filter(hasStatus)
       .slice(0, Number(query.get("per_page")))
@@ -278,6 +281,54 @@ test("a workflow that never started is listed only once its schedule is two cycl
   assert.deepEqual(auditOne({ updatedAt: "2026-12-23T01:00:00Z" }).writes, []);
 });
 
+const FOLLOW_UP = "on: { workflow_run: { workflows: [Build, Review], types: [completed] } }";
+
+function followUpRuns(counts: Record<string, number>, at = "2026-12-23T07:20:00Z"): FakeRun[] {
+  return Object.entries(counts).flatMap(([conclusion, count]) =>
+    Array.from({ length: count }, () => ({ at, conclusion })),
+  );
+}
+
+test("a follow-up workflow is listed once a fifth of its runs, and at least three, have failed", () => {
+  const listed = auditOne({
+    text: FOLLOW_UP,
+    followUpRuns: followUpRuns({ failure: 2, timed_out: 1, success: 12, cancelled: 9, skipped: 9 }),
+  });
+  assert.equal(listed.writes.length, 1);
+  const row =
+    "| `plugins` | [`job.yml`](<https://github.com/melodic-software/plugins/actions/workflows/job.yml?query=event%3Aworkflow_run>) | after `Build`, `Review` | 2026-12-23 | 3 of 15 failed, newest [`failure`](https://github.com/melodic-software/plugins/actions/runs/1) 2026-12-23 |";
+  assert.ok(listed.issueBody.includes(row), listed.issueBody);
+  assert.match(listed.summary, /failing: 1 \(`plugins\/job\.yml`\)/u);
+
+  const allowed = [
+    followUpRuns({ failure: 3, success: 13 }),
+    followUpRuns({ failure: 2 }),
+    followUpRuns({ cancelled: 50 }),
+    followUpRuns({ failure: 9 }, "2026-12-16T07:20:00Z"),
+  ];
+  for (const runs of allowed) {
+    assert.deepEqual(auditOne({ text: FOLLOW_UP, followUpRuns: runs }).writes, []);
+  }
+  assert.match(
+    auditOne({ text: FOLLOW_UP }).summary,
+    /no-recent-result: 1 \(`plugins\/job\.yml`\)/u,
+  );
+});
+
+test("a workflow with both triggers is judged for each of them", () => {
+  const text =
+    "on: { schedule: [{ cron: '17 7 * * *' }], workflow_run: { workflows: [Build], types: [completed] } }";
+  const success = { at: "2026-12-23T07:20:00Z", conclusion: "success" };
+  const { issueBody, summary } = auditOne({
+    text,
+    runs: [success],
+    followUpRuns: followUpRuns({ failure: 3 }),
+  });
+  assert.match(issueBody, /\| after `Build` \| never \| 3 of 3 failed/u);
+  assert.match(summary, /succeeding: 2/u);
+  assert.match(summary, /failing: 1/u);
+});
+
 test("skipped-only and disabled workflows are reported in the summary, not in the issue", () => {
   const skipped = { at: "2026-12-23T07:20:00Z", conclusion: "skipped" };
   const idle = auditOne({ runs: [skipped] });
@@ -316,6 +367,7 @@ test("the open issue is rewritten in place, a closed one is reopened, and recove
   const reopened = audit({ workflows: failing, issues: [...others, issue(7, "closed")] });
   assert.equal(reopened.writes[0]?.args, `--method PATCH ${tracker}/7`);
   assert.equal(reopened.writes[0]?.body.state, "open");
+  assert.equal(reopened.writes[0]?.body.title, "Fix scheduled and follow-up workflows that fail");
 
   const recovered = audit({ workflows: [HEALTHY], issues: [...others, issue(5, "open")] });
   assert.deepEqual(
@@ -402,7 +454,7 @@ function privateWorkflow(workflow: Partial<FakeWorkflow>): FakeWorkflow {
 
 function auditPrivate(github: FakeGitHub, repositories = ["secret-app"]) {
   const { gh, writes } = fakeGh({ issueAuthor: APP_AUTHOR, ...github });
-  const options = { repositories, issueAuthor: APP_AUTHOR, runUrl: RUN_URL };
+  const options = { repositories, issueAuthor: APP_AUTHOR, runUrl: RUN_URL, now: NOW };
   return { ...auditPrivateRepositories(gh, options), writes };
 }
 
@@ -420,7 +472,7 @@ test("one failed or timed-out scheduled run opens an issue in the private reposi
     assert.ok(body.startsWith(`${PRIVATE_MARKER}\n`));
     assert.ok(body.includes("secret-job.yml"));
     assert.ok(body.includes(`| 2026-12-22 | [\`${conclusion}\`](`), body);
-    assert.match(summary, /audited: 1 of 1\n- scheduled workflows: 1\n- failing: 1\n/u);
+    assert.match(summary, /audited: 1 of 1\n- triggers checked: 1\n- failing: 1\n/u);
     assert.doesNotMatch(summary, /secret/u);
   }
 });
@@ -479,7 +531,23 @@ test("a disabled, never-run or no longer scheduled private workflow is not a fai
     ],
   });
   assert.deepEqual(writes, []);
-  assert.match(summary, /scheduled workflows: 1\n- failing: 0/u);
+  assert.match(summary, /triggers checked: 1\n- failing: 0/u);
+});
+
+test("a private follow-up workflow follows the same limit as a public one", () => {
+  const failing = auditPrivate({
+    workflows: [
+      privateWorkflow({ text: FOLLOW_UP, followUpRuns: followUpRuns({ failure: 3, success: 12 }) }),
+    ],
+  });
+  assert.match(String(failing.writes[0]?.body.body), /3 of 15 failed, newest/u);
+  assert.match(failing.summary, /failing: 1/u);
+  const single = auditPrivate({
+    workflows: [
+      privateWorkflow({ text: FOLLOW_UP, followUpRuns: followUpRuns({ failure: 1, success: 1 }) }),
+    ],
+  });
+  assert.deepEqual(single.writes, []);
 });
 
 test("the private issue is rewritten while a workflow fails and closed once all have recovered", () => {
@@ -506,11 +574,11 @@ test("the private issue is rewritten while a workflow fails and closed once all 
   assert.equal(all.writes[1]?.body.state, "closed");
 });
 
-test("a refused private read is skipped in one line and the other repositories are still audited", () => {
-  for (const failWith of [
-    "gh: Resource not accessible by integration (HTTP 403)",
-    "gh: Resource not accessible by integration",
-  ]) {
+test("a refused private read is an error in one line and the other repositories are still audited", () => {
+  for (const [failWith, status] of [
+    ["gh: Resource not accessible by integration (HTTP 403)", "HTTP 403"],
+    ["gh: Resource not accessible by integration", "no HTTP status"],
+  ] as const) {
     const { summary, errors, writes } = auditPrivate(
       {
         workflows: [
@@ -522,13 +590,11 @@ test("a refused private read is skipped in one line and the other repositories a
       },
       ["secret-app", "other-secret"],
     );
-    assert.deepEqual(errors, []);
+    assert.equal(errors.length, 1);
     assert.equal(writes.length, 1);
     assert.match(summary, /audited: 1 of 2/u);
-    const skipped = summary.split("\n").filter((line) => line.includes("actions: read"));
-    assert.equal(skipped.length, 1);
-    assert.match(skipped[0] ?? "", /^- skipped: 1\. /u);
-    assert.doesNotMatch(summary, /secret/u);
+    assert.ok(summary.includes(`\n- not audited: 1 (${status}). Fix: `), summary);
+    assert.doesNotMatch(summary, /secret|actions: read/u);
   }
 });
 
@@ -545,7 +611,7 @@ test("any other private failure is counted without a name and leaves the open is
     assert.equal(errors.length, 1);
     assert.deepEqual(writes, []);
     assert.match(summary, /audited: 0 of 1/u);
-    assert.match(summary, /not audited: 1\. Fix: /u);
+    assert.match(summary, /not audited: 1 \(.+\)\. Fix: /u);
     assert.doesNotMatch(summary, /secret|actions: read/u);
   }
 });
@@ -597,19 +663,38 @@ function runCommand(t: TestContext, command: string, ghLines: string[], env: Nod
   return { result, output: fs.existsSync(output) ? fs.readFileSync(output, "utf8") : "" };
 }
 
-test("without an App token the private audit prints one line and stays green", (t) => {
-  const { result } = runCommand(t, "private", ["exit 1"], { GH_TOKEN: "" });
-  assert.equal(result.status, 0, result.stderr);
+test("without an App token the private audit fails with the count, the cause and who can fix it", (t) => {
+  const { result } = runCommand(t, "private", ["exit 1"], {
+    GH_TOKEN: "",
+    PRIVATE_REPOSITORIES: "secret-app,other-secret",
+  });
+  assert.equal(result.status, 1, result.stderr);
   assert.match(
     result.stdout,
-    /^Private repositories were skipped, .+ step "(.+)" .+actions: read.+\n$/u,
+    /^::error::0 of 2 private repositories were audited, .+ step "(.+)" .+actions: read.+organization owner.+\n$/u,
   );
+  assert.doesNotMatch(result.stdout + result.stderr, /secret-app|other-secret/u);
   const step = /step "(.+?)"/u.exec(result.stdout)?.[1] ?? "";
   const workflow = fs.readFileSync(
     path.join(import.meta.dirname, "../../workflows/maintenance-audit-scheduled-workflows.yml"),
     "utf8",
   );
   assert.ok(workflow.includes(`- name: ${step}\n        id: app-token\n`), step);
+});
+
+test("the private audit fails without a name when GitHub refuses one repository", (t) => {
+  const { result } = runCommand(
+    t,
+    "private",
+    ['echo "gh: Resource not accessible by integration (HTTP 403)" >&2', "exit 1"],
+    { GH_TOKEN: "token", PRIVATE_REPOSITORIES: "secret-app", ISSUE_AUTHOR: APP_AUTHOR },
+  );
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(
+    result.stdout,
+    /\n::error::The audit of 1 private repositories is incomplete\. not audited: 1 \(HTTP 403\)\. Fix: .+preview-private.+\n$/u,
+  );
+  assert.doesNotMatch(result.stdout + result.stderr, /secret-app/u);
 });
 
 test("the private audit fails without a name when a repository cannot be read", (t) => {

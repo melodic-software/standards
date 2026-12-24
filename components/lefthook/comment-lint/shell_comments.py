@@ -25,6 +25,8 @@ class ShellComments:
     PRE_COMMAND = frozenset(
         ("!", "{", "do", "elif", "else", "if", "then", "time", "until", "while")
     )
+    PLAIN = re.compile(r"[^\s;&|<>()\"'`$\\}]+")
+    QUOTED_PLAIN = re.compile(r'[^"$`\\]+')
     WORD = re.compile(r"[^\s;&|<>()\"'`$\\]*")
     ASSIGNMENT = re.compile(r"[A-Za-z_]\w*\+?=")
     DOUBLE_ESCAPE = re.compile(r'\\(["\\$`])')
@@ -114,11 +116,16 @@ class ShellComments:
         self.i = self.n
 
     def _close(self, start: int, at: int, char: str, escapes: bool) -> int | None:
-        while at < self.n:
-            c = self.s[at]
-            if c == char:
+        if not escapes:
+            at = self.s.find(char, at)
+            if at >= 0:
                 return at + 1
-            at += 2 if escapes and c == "\\" else 1
+        else:
+            while at < self.n:
+                c = self.s[at]
+                if c == char:
+                    return at + 1
+                at += 2 if c == "\\" else 1
         self._lose(start)
         return None
 
@@ -228,6 +235,10 @@ class ShellComments:
             self._lose(start)
 
     def _word_part(self, quoted: bool) -> None:
+        plain = (self.QUOTED_PLAIN if quoted else self.PLAIN).match(self.s, self.i)
+        if plain is not None:
+            self.i = plain.end()
+            return
         c, start = self.s[self.i], self.i
         if c == "'" and not quoted:
             end = self._close(start, self.i + 1, "'", escapes=False)
@@ -235,7 +246,7 @@ class ShellComments:
                 self.i = end
         elif c == '"':
             self.i += 1
-            self._double(start)
+            self._until('"', start, quoted=True)
         elif c == "$":
             self._dollar(quoted)
         elif c == "`":
@@ -246,12 +257,12 @@ class ShellComments:
         else:
             self.i += 1
 
-    def _double(self, start: int) -> None:
+    def _until(self, close: str, start: int, quoted: bool) -> None:
         while self.i < self.n:
-            if self.s[self.i] == '"':
+            if self.s[self.i] == close:
                 self.i += 1
                 return
-            self._word_part(quoted=True)
+            self._word_part(quoted=quoted)
         self._lose(start)
 
     def _dollar(self, quoted: bool) -> None:
@@ -264,21 +275,13 @@ class ShellComments:
             self._command(")", start)
         elif s.startswith("${", start):
             self.i += 2
-            self._braces(start)
+            self._until("}", start, quoted=False)
         elif s.startswith("$'", start) and not quoted:
             end = self._close(start, start + 2, "'", escapes=True)
             if end is not None:
                 self.i = end
         else:
             self.i += 1
-
-    def _braces(self, start: int) -> None:
-        while self.i < self.n:
-            if self.s[self.i] == "}":
-                self.i += 1
-                return
-            self._word_part(quoted=False)
-        self._lose(start)
 
     def _arithmetic(self, start: int) -> None:
         depth = 0

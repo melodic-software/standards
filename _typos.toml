@@ -2,6 +2,8 @@
 locale = "en-us"
 
 extend-ignore-re = [
+  # Case classes in ignore patterns: https://github.com/github/gitignore/blob/main/Unity.gitignore
+  "(?:\\[[A-Z][a-z]\\][a-z]+)+",
   "(?Rm)^.*(#|//)\\s*spellchecker:disable-line$",
   "(#|//)\\s*spellchecker:ignore-next-line\\r?\\n.*",
   "(?s)(#|//)\\s*spellchecker:off.*?\\n\\s*(#|//)\\s*spellchecker:on",
@@ -63,6 +65,8 @@ Win32_PnPEntity = "Win32_PnPEntity"
 xdescribe = "xdescribe"
 
 [files]
+ignore-hidden = false
 extend-exclude = [
+  ".git",
   "*.min.*",
 ]

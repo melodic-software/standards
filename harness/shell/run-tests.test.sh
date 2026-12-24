@@ -5,7 +5,7 @@ root="$(git rev-parse --show-toplevel)"
 source "$root/harness/shell/lib.sh"
 
 runner="$root/harness/shell/run-tests.sh"
-scratch="$(mktemp -d)"
+scratch="$(mktemp -d)" || exit 2
 trap 'rm -rf -- "$scratch"' EXIT
 
 suite() {

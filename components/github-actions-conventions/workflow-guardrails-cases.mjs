@@ -312,6 +312,42 @@ runs:
   }
 });
 
+test("cache-key-missing-arch reads quoted literals as text, not as the end of an expression or a reference", async () => {
+  const keys = [
+    `\${{ format('{0}-{{x}}-{1}', runner.os, runner.arch) }}`,
+    `\${{ format('it''s }} {0}', runner['arch']) }}`,
+    `\${{ format('runner.arch-{0}', runner.os) }}`,
+    `\${{ format('{0}''runner.arch', runner.os) }}`,
+  ];
+  const steps = keys.map(
+    (key) => `      - name: Restore cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/tools
+          key: ${key}
+`,
+  );
+  const root = await makeTempRepo({
+    ".github/workflows/pr-run-checks.yml": `name: PR Run Checks
+on: pull_request
+permissions: {}
+jobs:
+  check-build:
+    name: Check Build
+    runs-on: ubuntu-24.04
+    steps:
+${steps.join("")}`,
+  });
+  const findings = await lintRepository({ root, vocabulary, mode: "enforcing" });
+  assert.deepEqual(
+    findings.map(({ rule, line }) => ({ rule, line })),
+    [
+      { rule: "cache-key-missing-arch", line: 23 },
+      { rule: "cache-key-missing-arch", line: 28 },
+    ],
+  );
+});
+
 test("guardrail rules downgrade to warning in advisory mode and fail CLI in enforcing mode", async () => {
   const root = await makeTempRepo({
     ".github/workflows/pr-require-checks.yml": gateWorkflow(`on:

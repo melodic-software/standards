@@ -5,16 +5,18 @@ root="$(git rev-parse --show-toplevel)"
 source "$root/harness/shell/lib.sh"
 # shellcheck source=components/lefthook/lib/real-tool.sh
 source "$root/components/lefthook/lib/real-tool.sh"
+# shellcheck source=components/lefthook/lib/stated-fix-helpers.sh
+source "$root/components/lefthook/lib/stated-fix-helpers.sh"
 unset CLAUDECODE AI_AGENT
 
-work="$(mktemp -d)"
+work="$(mktemp -d)" || exit 2
 trap 'rm -rf "$work"' EXIT
 export GIT_CONFIG_GLOBAL="$work/gitconfig" GIT_CONFIG_NOSYSTEM=1
 
 remote="$work/info/lefthook-remotes/standards-main"
 mkdir -p "$remote/components"
 cp -R "$root/.lefthook" "$remote/"
-cp -R "$root/components/lefthook" "$root/components/path-detection" "$root/components/biome" "$remote/components/"
+cp -R "$root/components/lefthook" "$root/components/path-detection" "$root/components/biome" "$root/components/lua" "$remote/components/"
 
 add_tools() {
   local directory="$1" tool
@@ -27,7 +29,7 @@ add_tools() {
 }
 
 basics="$work/basics"
-add_tools "$basics" cat git grep head mktemp rm sed sh tr
+add_tools "$basics" cat git grep head mktemp rm sed sh tr xargs
 with_jq="$work/with-jq"
 add_tools "$with_jq" jq
 with_biome="$work/with-biome"
@@ -41,7 +43,7 @@ make_repo "$plain"
 make_repo "$enforced"
 printf '{}\n' | tee "$plain/biome.json" >"$enforced/biome.json"
 printf '{ "checks": {} }\n' >"$enforced/automation.json"
-for name in ci.yml main.go app.js notes.md app.py run.sh; do
+for name in ci.yml main.go app.js notes.md app.py run.sh app.lua; do
   printf 'text\n' | tee "$plain/$name" >"$enforced/$name"
 done
 
@@ -66,6 +68,7 @@ check_missing() {
   assert_exit "$label fails an agent" 1 "$rc"
   assert_contains "$label tells an agent what to install" "$out" "FAIL: $tool missing. Install: "
   assert_contains "$label tells an agent what did not run" "$out" "Not run: $check. Not a fix: bypassing the hook."
+  assert_contains "standards-$script says to install a missing tool" "$(stated_text "standards-$script")" 'install the missing tool'
   assert_contains "$label gives an agent the skip setting" "$out" "git -c checks.skipmissing=$tool commit"
   run_hook pre-commit "$script" "$repo" "$path" AI_AGENT=other
   assert_exit "$label fails any other agent" 1 "$rc"
@@ -84,6 +87,16 @@ check_missing() {
   assert_exit "$label matches whole names in checks.skipmissing" 1 "$rc"
 }
 
+check_stated_install() {
+  local script="$1" tool="$2" file="$3" path="${4:-$basics}"
+  local -a files=("$file")
+  mkdir -p "$work/with-$tool"
+  printf '#!/bin/sh\nexit 0\n' >"$work/with-$tool/$tool"
+  chmod +x "$work/with-$tool/$tool"
+  run_hook pre-commit "$script" "$plain" "$path:$work/with-$tool" CLAUDECODE=1
+  assert_exit "standards-$script passes an agent once $tool is installed" 0 "$rc"
+}
+
 covered=' '
 check_missing actionlint actionlint ci.yml
 check_missing editorconfig editorconfig-checker notes.md
@@ -100,9 +113,29 @@ check_missing lint-js node app.js "$enforced" "$basics:$with_jq:$with_biome"
 check_missing lint-js node app.js "$plain" "$basics:$with_biome" 'the complexity check'
 check_missing lint-python ruff app.py
 check_missing lint-shell shellcheck run.sh
+with_stylua="$work/with-stylua"
+mkdir -p "$with_stylua"
+printf '#!/bin/sh\nexit 0\n' >"$with_stylua/stylua"
+chmod +x "$with_stylua/stylua"
+check_missing lua stylua app.lua
+check_missing lua selene app.lua "$plain" "$basics:$with_stylua"
 check_missing max-file-lines node notes.md
 check_missing typos typos notes.md
 check_missing yaml-parse yq ci.yml
+
+check_stated_install actionlint actionlint ci.yml
+check_stated_install editorconfig editorconfig-checker notes.md
+check_stated_install format-go gofmt main.go
+check_stated_install format-js biome app.js
+check_stated_install format-markdown markdownlint-cli2 notes.md
+check_stated_install format-python ruff app.py
+check_stated_install format-shell shfmt run.sh
+check_stated_install lint-js node app.js "$basics:$with_biome"
+check_stated_install lint-python ruff app.py
+check_stated_install lint-shell shellcheck run.sh
+check_stated_install max-file-lines node notes.md
+check_stated_install typos typos notes.md
+check_stated_install yaml-parse yq ci.yml
 
 check_missing_gitleaks() {
   local label="$1"

@@ -27,7 +27,7 @@ concurrency:
 jobs:
   select-repositories:
     name: Select Repositories
-    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}
     timeout-minutes: 5
     cache-mode: none
     permissions:
@@ -56,6 +56,7 @@ jobs:
             melodic-software/dotfiles
             melodic-software/github-iac
             melodic-software/knowledge-corpus
+            melodic-software/mcp-servers
             melodic-software/pr-pipeline-sandbox
             melodic-software/provisioning
             melodic-software/songwriting

@@ -12,5 +12,7 @@ namespace Sample.Bad
             var n=5 ;
             Console.WriteLine(n);
         }
+
+        public static bool IsReady(bool flag) => flag == true;
     }
 }

@@ -3,7 +3,7 @@ set -uo pipefail
 root="$(git rev-parse --show-toplevel)"
 # shellcheck source=harness/shell/lib.sh
 source "$root/harness/shell/lib.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 trap 'exit 129' HUP
 trap 'exit 130' INT
@@ -113,7 +113,7 @@ assert_contains 'setup.sh installs vault-exec under the user home' \
 assert_contains 'README documents the vault-exec install path' \
   "$readme_text" 'to `~/.local/bin/vault-exec`'
 
-ve_tmp="$(mktemp -d "$TEST_TMPDIR/ve_tmp.XXXXXX")"
+ve_tmp="$(mktemp -d "$TEST_TMPDIR/ve_tmp.XXXXXX")" || exit 2
 ve_dest="$ve_tmp/home/.local/bin/vault-exec"
 install_vault_exec "$vault_exec_src" "$ve_dest"
 rc=$?
@@ -162,7 +162,7 @@ assert_contains 'setup.sh installs pages-publish under the user home' \
 assert_contains 'setup.sh names a foreign pages-publish in its WARN' \
   "$script_text" 'WARN pages-publish: $pages_publish_dest is not ours; left untouched'
 
-pp_tmp="$(mktemp -d "$TEST_TMPDIR/pp_tmp.XXXXXX")"
+pp_tmp="$(mktemp -d "$TEST_TMPDIR/pp_tmp.XXXXXX")" || exit 2
 pp_dest="$pp_tmp/home/.local/bin/pages-publish"
 install_pages_publish "$pp_src" "$pp_dest"
 rc=$?
@@ -184,7 +184,7 @@ assert_exit 'a fetched file with the wrong marker is refused (1)' 1 "$rc"
 assert_file_absent 'a refused fetch installs no pages-publish' "$pp_tmp/fresh/pages-publish"
 rm -rf "$pp_tmp"
 
-ri_tmp="$(mktemp -d)"
+ri_tmp="$(mktemp -d)" || exit 2
 LOG="$ri_tmp/setup.log"
 : >"$LOG"
 log_retired_inputs
@@ -199,7 +199,7 @@ assert_contains 'setup.sh logs retired inputs after the start line' "$script_tex
   $'log "start version=$SCRIPT_VERSION"\nlog_retired_inputs'
 rm -rf "$ri_tmp"
 
-ext_tmp="$(mktemp -d "$TEST_TMPDIR/ext_tmp.XXXXXX")"
+ext_tmp="$(mktemp -d "$TEST_TMPDIR/ext_tmp.XXXXXX")" || exit 2
 printf '#!/usr/bin/env bash\necho ok\n' >"$ext_tmp/sample-bin"
 ext_sha="$(sha256sum "$ext_tmp/sample-bin" | awk '{print $1}')"
 install_pinned_gh_extension_file 'github/gh-sample' '1.2.3' "$ext_tmp/sample-bin" "$ext_sha" "$ext_tmp/extensions"

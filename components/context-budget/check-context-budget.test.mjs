@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -171,6 +172,27 @@ test("stale ratchets referencing missing or unbudgeted files fail with context-b
     );
     assert.match(result.findings[0].message, /does not exist in tracked repository files/);
     assert.match(result.findings[1].message, /does not match any context budget policy glob/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("a tracked path list above 1 MiB still excludes untracked files", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "context-budget-large-index-"));
+  const git = (args, input) => execFileSync("git", ["-C", root, ...args], { input });
+  try {
+    git(["init", "--quiet"]);
+    const blob = git(["hash-object", "-w", "--stdin"], "").toString().trim();
+    const entries = Array.from(
+      { length: 6000 },
+      (_, index) => `100644 ${blob}\tassets/${"x".repeat(200)}/${index}.txt\n`,
+    );
+    git(["update-index", "--index-info"], entries.join(""));
+    await writeFile(path.join(root, "AGENTS.md"), `${"x".repeat(9000)}\n`);
+    assert.deepEqual(await scanRepository({ root, policy: POLICY }), {
+      filesChecked: 0,
+      findings: [],
+    });
   } finally {
     await rm(root, { recursive: true, force: true });
   }

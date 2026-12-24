@@ -57,6 +57,7 @@ sed() { scan_tool sed "$@"; }
 sort() { scan_tool sort "$@"; }
 cut() { scan_tool cut "$@"; }
 
+AUTOMATION_JSON=automation.json
 EXEMPT_LIST=docs/conventions/guardrails-content-exempt.tsv
 repo_exempt=()
 
@@ -100,13 +101,29 @@ secret_exempt() {
 
 content_scan_init() {
   scan_error="$CHECKS_TMP/scan-error"
-  local row
+  local row auto_out auto_rc=1 auto_lib
   repo_exempt=()
-  while IFS= read -r row || [[ -n "$row" ]]; do
-    row="${row%$'\r'}"
-    row="${row%%$'\t'*}"
-    [[ -n "$row" && "$row" != '#'* ]] && repo_exempt+=("$row")
-  done < <(git show "refs/remotes/origin/HEAD:$EXEMPT_LIST" 2>/dev/null)
+  auto_lib="$here/automation-conventions.sh"
+  [[ -f "$auto_lib" ]] || auto_lib="$here/../lib/automation-conventions.sh"
+  if [[ -f "$auto_lib" ]]; then
+    # shellcheck source=../lib/automation-conventions.sh
+    . "$auto_lib"
+    auto_out="$(git show "refs/remotes/origin/HEAD:$AUTOMATION_JSON" 2>/dev/null |
+      automation_conventions_list - conventions.sourceControl.contentScanExempt)"
+    auto_rc=$?
+  fi
+  if ((auto_rc == 0)); then
+    while IFS= read -r row || [[ -n "$row" ]]; do
+      row="${row%$'\r'}"
+      [[ -n "$row" ]] && repo_exempt+=("$row")
+    done <<<"$auto_out"
+  else
+    while IFS= read -r row || [[ -n "$row" ]]; do
+      row="${row%$'\r'}"
+      row="${row%%$'\t'*}"
+      [[ -n "$row" && "$row" != '#'* ]] && repo_exempt+=("$row")
+    done < <(git show "refs/remotes/origin/HEAD:$EXEMPT_LIST" 2>/dev/null)
+  fi
   scan_root="$PWD"
   local home="${HOME:-${USERPROFILE:-}}"
   home="${home%/}"
@@ -472,12 +489,7 @@ content_scan_text() {
 content_scan_fallback() {
   local result=$1 i f s sink text meta rest p
   shift
-  local -a only_keys=()
-  local filter_only=0
-  if (($# > 0)); then
-    filter_only=1
-    only_keys=("$@")
-  fi
+  local -a only_keys=("$@")
   paths=()
   labels=()
   keeps=()
@@ -491,7 +503,8 @@ content_scan_fallback() {
   if [[ "$CHECKS_MODE" == worktree ]]; then
     while IFS= read -r -d '' f; do
       [[ -f "$f" && ! -L "$f" ]] || continue
-      s="$(wc -c <"$f" | tr -d ' ')"
+      s="$(wc -c <"$f")"
+      s="${s//[[:space:]]/}"
       if ((s > MAX_BYTES)); then
         big_paths+=("$f")
         big_labels+=("$f")
@@ -549,7 +562,7 @@ content_scan_fallback() {
     local ok_key ok_hit
     for ((i = 0; i < ${#staged[@]}; i++)); do
       ok_key="${staged_commits[i]}$tab${staged[i]}"
-      if ((filter_only)); then
+      if ((${#only_keys[@]})); then
         ok_hit=0
         for p in "${only_keys[@]}"; do
           if [[ "$p" == "$ok_key" ]]; then

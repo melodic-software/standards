@@ -384,6 +384,63 @@ test("validateRepoAutomationSchema and fetchRemoteAutomationSchema fail closed o
   assert.equal(notFoundAttempts, 1);
 });
 
+test("validateRepoAutomationSchema loads the schema files that the remote schema refers to", async () => {
+  const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), "automation-schema-"));
+  const files: Record<string, unknown> = {
+    "automation.schema.json": {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        checks: {
+          type: "object",
+          properties: { ratchets: { $ref: "./ratchet-overrides.schema.json" } },
+        },
+        conventions: { $ref: "./conventions.schema.json" },
+      },
+    },
+    "conventions.schema.json": {
+      type: "object",
+      additionalProperties: false,
+      properties: { branch: { $ref: "./branch.schema.json#/$defs/name" } },
+    },
+    "branch.schema.json": { $defs: { name: { type: "string" } } },
+  };
+  const requested: string[] = [];
+  const fetchImpl = (async (url: string) => {
+    const name = path.posix.basename(url);
+    requested.push(name);
+    return Object.hasOwn(files, name)
+      ? new Response(JSON.stringify(files[name]), { status: 200 })
+      : new Response("not found", { status: 404 });
+  }) as unknown as typeof fetch;
+  const validate = (conventions: unknown) => {
+    fs.writeFileSync(path.join(rootDir, "ratchets.json"), '{"type":"object"}');
+    fs.writeFileSync(path.join(rootDir, "automation.json"), JSON.stringify({ conventions }));
+    return validateRepoAutomationSchema({
+      rootDir,
+      localRatchetSchemaPath: "ratchets.json",
+      fetchImpl,
+      retryDelayMs: 0,
+    });
+  };
+  try {
+    assert.deepEqual(await validate({ branch: "main" }), { ok: true, errors: [] });
+    assert.deepEqual(requested, [
+      "automation.schema.json",
+      "conventions.schema.json",
+      "branch.schema.json",
+    ]);
+    assert.deepEqual(await validate({ branch: 1 }), {
+      ok: false,
+      errors: ["automation.json.conventions.branch: must be string"],
+    });
+    delete files["branch.schema.json"];
+    await assert.rejects(validate({ branch: "main" }), /branch\.schema\.json: HTTP 404/u);
+  } finally {
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+});
+
 test("run-policies.ts keeps static imports dependency-free for bootstrap subcommands", () => {
   const source = fs.readFileSync(path.join(import.meta.dirname, "run-policies.ts"), "utf8");
   const staticImports = [

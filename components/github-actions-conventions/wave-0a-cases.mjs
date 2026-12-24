@@ -306,6 +306,8 @@ runs:
       shell: bash
 `,
     ".github/actions/run-checks/config.yaml": "mode: enforcing\n",
+    "config/policy.yaml": "key: value\n",
+    "config/ecosystems/node.yaml": "enabled: true\n",
     "docs/conventions/policy.yaml": "key: value\n",
     "docs/conventions/source-control/commit-convention.yml": "legacy: true\n",
     ".github/standards/go-analysis/golangci-complexity.yml": "linters: {}\n",
@@ -357,6 +359,7 @@ jobs:
       - name: Run it
         run: "true"
 `,
+    "config/policy.yml": "key: value\n",
     "docs/conventions/policy.yml": "key: value\n",
     "components/new-tool/config.yml": "enabled: true\n",
     "components/ast-grep/sgconfig.yml": "ruleDirs: [rules]\n",
@@ -373,9 +376,65 @@ jobs:
     "yaml-platform-boundary .github/zizmor.yml",
     "yaml-platform-boundary components/ast-grep/sgconfig.yml",
     "yaml-platform-boundary components/new-tool/config.yml",
+    "yaml-platform-boundary config/policy.yml",
     "yaml-platform-boundary docs/conventions/policy.yml",
     "yaml-platform-boundary tools/custom.yml",
   ]);
+});
+
+test("config/ paths pass vocabulary exemption schema and platform-boundary context checks", async () => {
+  for (const exemptionPath of [
+    "config/source-control/commit-convention.yml",
+    "config/ecosystems/*",
+  ]) {
+    const validVocab = structuredClone(vocabulary);
+    validVocab.exemptions.push({
+      path: exemptionPath,
+      rules: ["yaml-platform-boundary"],
+      reason: "Transition exemption under config/.",
+    });
+    assert.equal(validateVocabulary(validVocab), validVocab);
+  }
+
+  const invalidVocab = structuredClone(vocabulary);
+  invalidVocab.exemptions.push({
+    path: "src/config.yml",
+    rules: ["yaml-platform-boundary"],
+    reason: "Unauthorized prefix must fail schema validation.",
+  });
+  assert.throws(() => validateVocabulary(invalidVocab), ConfigurationError);
+
+  const exemptedRoot = await makeTempRepo({
+    "config/policy.yaml": "key: value\n",
+    "config/source-control/commit-convention.yml": "legacy: true\n",
+  });
+  const configVocab = structuredClone(vocabulary);
+  configVocab.exemptions.push({
+    path: "config/source-control/commit-convention.yml",
+    rules: ["yaml-platform-boundary"],
+    reason: "Transition exemption under config/.",
+  });
+  assert.deepEqual(
+    await lintRepository({ root: exemptedRoot, vocabulary: configVocab, mode: "enforcing" }),
+    [],
+  );
+
+  const mixedRoot = await makeTempRepo({
+    "config/policy.yaml": "key: value\n",
+    "config/nested/legacy.yml": "legacy: true\n",
+  });
+  const mixedFindings = await lintRepository({ root: mixedRoot, vocabulary, mode: "enforcing" });
+  assert.deepEqual(
+    mixedFindings.map(({ rule, file, message }) => ({ rule, file, message })),
+    [
+      {
+        rule: "yaml-platform-boundary",
+        file: "config/nested/legacy.yml",
+        message:
+          "non-platform YAML file `config/nested/legacy.yml` must use `.yaml` (RFC 9512 clean platform boundary)",
+      },
+    ],
+  );
 });
 
 test("yaml-platform-boundary names the platform directory whose nested files mix extensions", async () => {
@@ -414,6 +473,42 @@ jobs:
         message: "context `.github/workflows` mixes `.yml` and `.yaml` extensions",
       },
     ],
+  );
+});
+
+test("yaml-platform-boundary keeps a valid workflow clean when a nested .yml sorts before it", async () => {
+  const workflow = `name: On Pull Request
+on: pull_request
+permissions: {}
+jobs:
+  run-checks:
+    name: Run Checks
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Run it
+        run: "true"
+`;
+  const root = await makeTempRepo({
+    ".github/workflows/a-nested/helper.yml": "key: value\n",
+    ".github/workflows/on-merge-group.yaml": workflow.replace("On Pull Request", "On Merge Group"),
+    ".github/workflows/on-pull-request.yml": workflow,
+    "action-platform-root/config.yaml": "key: value\n",
+    "action.yml": `name: Root Action
+runs:
+  using: composite
+  steps:
+    - name: Run it
+      run: "true"
+      shell: bash
+`,
+  });
+  const findings = await lintRepository({ root, vocabulary, mode: "enforcing" });
+  assert.deepEqual(
+    findings
+      .filter((item) => item.rule === "yaml-platform-boundary")
+      .map((item) => item.file)
+      .sort(),
+    [".github/workflows/a-nested/helper.yml", ".github/workflows/on-merge-group.yaml"],
   );
 });
 

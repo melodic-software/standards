@@ -2,7 +2,7 @@
 set -uo pipefail
 # shellcheck source=harness/shell/lib.sh
 source "$(git rev-parse --show-toplevel)/harness/shell/lib.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 trap 'exit 129' HUP
 trap 'exit 130' INT
@@ -67,14 +67,14 @@ rc=$?
 assert_contains "require_min_version errors on a non-numeric version token" "$out" "ERROR:"
 assert_nonzero "require_min_version exits non-zero on a non-numeric version" "$rc"
 
-tmp="$(mktemp "$TEST_TMPDIR/tmp.XXXXXX")"
+tmp="$(mktemp "$TEST_TMPDIR/tmp.XXXXXX")" || exit 2
 assert_file_exists "temp file exists" "$tmp"
 expect_output "assert_file_absent fails on an existing file" "FAIL:" assert_file_absent "fa" "$tmp"
 rm -f "$tmp"
 assert_file_absent "removed file is absent" "$tmp"
 expect_output "assert_file_exists fails on a missing file" "FAIL:" assert_file_exists "fe" "$tmp"
 
-tmp="$(mktemp "$TEST_TMPDIR/tmp.XXXXXX")"
+tmp="$(mktemp "$TEST_TMPDIR/tmp.XXXXXX")" || exit 2
 printf 'a\nb\nc\n' >"$tmp"
 expect_output "assert_line_count counts newlines" "PASS:" assert_line_count "lc" "$tmp" 3
 expect_output "assert_line_count fails on a wrong count" "FAIL:" assert_line_count "lc" "$tmp" 2
@@ -85,7 +85,7 @@ expect_output "assert_row_count counts matches" "PASS:" assert_row_count "rc" $'
 expect_output "assert_row_count handles zero matches" "PASS:" assert_row_count "rc-zero" "no matches here" 0 '^x'
 expect_output "assert_row_count fails on a wrong count" "FAIL:" assert_row_count "rc" $'x1\ny2' 2 '^x'
 
-tmpd="$(mktemp -d "$TEST_TMPDIR/tmpd.XXXXXX")"
+tmpd="$(mktemp -d "$TEST_TMPDIR/tmpd.XXXXXX")" || exit 2
 make_repo "$tmpd/r"
 assert_file_exists "make_repo initializes a git repo" "$tmpd/r/.git/HEAD"
 rm -rf "$tmpd"

@@ -74,7 +74,7 @@
       "failClosed": false,
       "unsetState": "enabled",
       "activationValue": "true",
-      "description": "Circuit breaker disabling the OpenAI provider across automation runs; unset keeps OpenAI enabled."
+      "description": "Stops the request for a Codex review when a Claude review could not run."
     }
   ]
 }

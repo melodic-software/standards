@@ -9,13 +9,12 @@ more than one repository uses, each with its reader's link.
 ## What reads it
 
 The comment lint's resolver,
-[`comment-settings.sh`](../lefthook/comment-lint/comment-settings.sh), and the code-tidying
-plugin's copy of it (`plugins/code-tidying/scripts/comment-settings.sh` in
-[claude-code-plugins](https://github.com/melodic-software/claude-code-plugins))
-read it as the `org` layer, below the repository's own
+[`comment-settings.sh`](../lefthook/comment-lint/comment-settings.sh), reads it as the `org` layer, below the repository's own
 `docs/conventions/comment-policy.yaml`. The comment-lint hook and CI step, and
 `/code-tidying:remove-comments`, take their posture and lint level from that
-resolution. List keys are the union of both files, org entries first; a
+resolution. This repository owns the resolver and the lint. The code-tidying plugin in
+[claude-code-plugins](https://github.com/melodic-software/claude-code-plugins) ships copies of
+them, so change them here. List keys are the union of both files, org entries first; a
 repository file may tighten `comment_lint`, `comment_posture`, `doc_scope` or
 `doc_max_lines`, never loosen them. Keys and value types:
 [`comment-policy.schema.json`](https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/code-tidying/schemas/comment-policy.schema.json).
@@ -34,6 +33,13 @@ this folder as its `org` layer and prints
 the source of its values. The repository keeps its own additions and its own stricter values in
 `docs/conventions/comment-policy.yaml`. A `comment-policy.org.yaml` in that repository is not
 read, and the lint names one that differs from this folder's file.
+
+A copy of the lint outside this repository, and any copy when the line names another
+repository, reads that repository's `components/comment-policy/comment-policy.org.yaml` from the
+checkout lefthook keeps in the clone. For `melodic-software/standards`, the folder in
+`STANDARDS_DIR` goes first. Without that file, the repository's own `comment-policy.org.yaml`
+applies; when that is missing too, the lint says why it did not run, and a checkout of this
+repository without the file is an error.
 
 Without the line, a repository takes the policy only from a `comment-policy.org.yaml` of its own.
 

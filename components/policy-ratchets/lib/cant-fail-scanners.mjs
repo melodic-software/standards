@@ -137,7 +137,7 @@ function appendConditionalSummary({
 
 function isGoFailureGuard(line, next) {
   if (!/^\s*if\s/u.test(line)) return false;
-  const guard = /^\s*if\s+([^{}]+)\{\s*(.*)$/u.exec(line);
+  const guard = /^\s*if\s+([^\s{}][^{}]*)\{\s*((?:\S.*)?)$/u.exec(line);
   if (!guard) return false;
   const condition = (guard[1] ?? "").split(";").at(-1) ?? "";
   const predicate = condition.split("||", 1)[0]?.trim() ?? "";

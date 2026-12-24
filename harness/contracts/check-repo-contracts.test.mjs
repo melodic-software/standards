@@ -344,7 +344,7 @@ test("CI Status passes a skipped job only when the scopes that its gate reads ar
   const languagePatterns = readScopes(Object.values(languageInputs)).flatMap((id) => groups[id]);
   assert.deepEqual(new Set(groups.languages), new Set(languagePatterns));
 
-  assert.deepEqual(Object.keys(languageJobs), ["check-shell", "check-toolchains"]);
+  assert.deepEqual(Object.keys(languageJobs), ["check-shell", "check-lua", "check-toolchains"]);
   assert.deepEqual(
     readInputs(Object.values(languageJobs).map((job) => job.if)),
     new Set(Object.keys(languageInputs)),

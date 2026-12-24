@@ -13,7 +13,7 @@ if [[ -n "${SYNC_ENGINE_PATH:-}" ]]; then
 else
   engine="$root/distribution/sync-manifest.sh"
 fi
-tmp_root="$(mktemp -d)"
+tmp_root="$(mktemp -d)" || exit 2
 trap 'rm -rf "$tmp_root"' EXIT
 
 command -v yq >/dev/null 2>&1 || skip_suite 'Mike Farah yq v4 is not installed'
@@ -624,6 +624,10 @@ assert_eq 'Go analysis covers exactly the ci-runner and dotfiles targets' \
 assert_contains 'the sync deletes the Go complexity preset copy in ci-runner' \
   "$("$engine" retired-paths --source-root "$root" --target melodic-software/ci-runner)" \
   '.github/standards/go-analysis/golangci-complexity.yml'
+assert_eq 'the sync deletes the ratchet defaults copy in ci-workflows, which reads them from a checkout' \
+  'packages/automation-core/src/capabilities/repository-checks/standards/components/policy-ratchets/policy.json' \
+  "$("$engine" retired-paths --source-root "$root" --target melodic-software/ci-workflows |
+    grep -F policy-ratchets)"
 dotfiles_retired="$("$engine" retired-paths --source-root "$root" --target melodic-software/dotfiles)"
 for preset in go-analysis/golangci-complexity.yml ruff/ruff-complexity.toml; do
   assert_contains "the sync deletes the complexity preset copy in dotfiles: $preset" \
@@ -638,7 +642,7 @@ for component in agent-orientation engineering-standards filing-guide review-ins
   lefthook-shellcheck markdownlint shellcheck typos pyright dependabot-policy pr-body-contract-rule \
   pr-check-contract-canary-caller pr-review-canary-caller silent-revert-canary-caller \
   silent-revert-canary-fleet-caller silent-revert-canary-main-caller work-implement-caller \
-  comment-policy commit-convention; do
+  comment-policy commit-convention policy-ratchets-engine; do
   assert_eq "no component named $component exists (retired)" '0' \
     "$(COMPONENT="$component" yq -r '[.components | keys[] | select(. == strenv(COMPONENT))] | length' \
       "$actual_manifest")"

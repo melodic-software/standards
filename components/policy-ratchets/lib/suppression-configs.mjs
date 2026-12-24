@@ -4,6 +4,7 @@ import path from "node:path";
 import { isSwitchedOff, nameOneRule, WHOLE_FILE } from "./suppression-directives.mjs";
 import { commentRunAbove, lexLines } from "./suppression-lexer.mjs";
 import { hasCategoryAndReason } from "./suppression-scanner.mjs";
+import { stripTrailingComment } from "./trailing-comments.mjs";
 
 const ANY_ITEM = "*";
 const NEWLINE = "\n";
@@ -245,16 +246,8 @@ function selectMarkdownlint({ path: [setting, ...keys], value }) {
 }
 
 function selectGitleaks({ value }) {
-  return [
-    {
-      tool: "gitleaks",
-      rule:
-        value
-          .replace(/\s+#.*$/u, "")
-          .split(":")
-          .at(-2) ?? "",
-    },
-  ];
+  const fingerprint = stripTrailingComment(value).trimEnd();
+  return [{ tool: "gitleaks", rule: fingerprint.split(":").at(-2) ?? "" }];
 }
 
 const CONFIGS = [

@@ -3,6 +3,8 @@ set -uo pipefail
 root="$(git rev-parse --show-toplevel)"
 # shellcheck source=harness/shell/lib.sh
 source "$root/harness/shell/lib.sh"
+# shellcheck source=components/lefthook/lib/stated-fix-helpers.sh
+source "$root/components/lefthook/lib/stated-fix-helpers.sh"
 
 cd "$root" || exit 1
 
@@ -12,7 +14,7 @@ bad_src='components/ruff/fixtures/bad/violations.py.txt'
 
 command -v ruff >/dev/null 2>&1 || skip_suite 'ruff not installed'
 
-tmp="$(mktemp -d)"
+tmp="$(mktemp -d)" || exit 2
 trap 'rm -rf "$tmp"' EXIT
 cp "$bad_src" "$tmp/violations.py"
 bad="$tmp/violations.py"
@@ -51,6 +53,26 @@ write_function_with_complexity() {
   printf '    return value\n' >>"$file"
 }
 
+write_function_with_branches() {
+  local pairs="$1" file="$2" pair
+  printf 'def grade(value: int) -> int:\n' >"$file"
+  for ((pair = 1; pair <= pairs; pair++)); do
+    printf '    if value == %s:\n        value += 1\n    else:\n        value += 2\n' "$pair" >>"$file"
+  done
+  printf '    return value\n' >>"$file"
+}
+
+write_function_with_nesting() {
+  local depth="$1" file="$2" level indent='    '
+  printf 'def grade(rows: list[int]) -> int:\n    total = 0\n' >"$file"
+  for ((level = 1; level <= depth; level++)); do
+    printf '%sfor item%s in rows:\n' "$indent" "$level" >>"$file"
+    indent+='    '
+    printf '%stotal += item%s\n' "$indent" "$level" >>"$file"
+  done
+  printf '    return total\n' >>"$file"
+}
+
 remote="$tmp/info/lefthook-remotes/standards"
 mkdir -p "$remote/.lefthook/pre-commit" "$remote/components/lefthook" "$tmp/unconfigured/tests" "$tmp/unconfigured/package/tests"
 cp "$ruff_cfg" "$remote/ruff.toml"
@@ -60,7 +82,18 @@ hook="$remote/.lefthook/pre-commit/standards-lint-python.sh"
 
 write_function_with_complexity 11 "$tmp/below_limit.py"
 write_function_with_complexity 13 "$tmp/above_limit.py"
-cp "$tmp/many_args.py" "$tmp/below_limit.py" "$tmp/above_limit.py" "$tmp/unconfigured/"
+write_function_with_branches 7 "$tmp/branches_14.py"
+write_function_with_branches 8 "$tmp/branches_16.py"
+write_function_with_nesting 6 "$tmp/nesting_6.py"
+write_function_with_nesting 7 "$tmp/nesting_7.py"
+printf 'LIMIT = 4  # TODO(#12): read the limit from the service\n' >"$tmp/tracked_todo.py"
+for marker in FIXME HACK XXX; do
+  printf 'LIMIT = 4  # %s: read the limit from the service\n' "$marker" >"$tmp/marker_$marker.py"
+done
+printf 'LIMIT = 4  # TODO: read the limit, see https://example.com\n' >"$tmp/untracked_link.py"
+printf 'LIMIT = 4  # type: ignore[misc]  # TODO read the limit\n' >"$tmp/untracked_directive.py"
+printf 'LIMIT = 4  # TODO(sam): read the limit from the service\n' >"$tmp/untracked_name.py"
+cp "$tmp"/{many_args,below_limit,above_limit,tracked_todo}.py "$tmp"/{branches,nesting,marker,untracked}_*.py "$tmp/unconfigured/"
 call="$tmp/unconfigured/call.py"
 printf 'import subprocess\n\n\ndef call(argv: list[str]) -> None:\n    subprocess.run(argv, check=True)\n' >"$call"
 for copy in tests/call.py package/tests/call.py package/test_call.py test_call.py call_test.py; do
@@ -84,7 +117,19 @@ for consumer in unconfigured synced extending; do
   out="$(RUFF_OUTPUT_FORMAT=json sh "$hook" many_args.py 2>/dev/null)"
   assert_contains "$consumer hook reports too many arguments (PLR0913)" "$out" '"PLR0913"'
   assert_contains "$consumer hook says what is not a fix" \
-    "$(sh "$hook" above_limit.py 2>&1)" 'For C901 and PLR0913, raising a limit'
+    "$(sh "$hook" above_limit.py 2>&1)" 'For C901, PLR0912, PLR0913 and PLR1702, raising a limit'
+
+  sh "$hook" branches_14.py nesting_6.py tracked_todo.py >/dev/null 2>&1
+  assert_exit "$consumer hook accepts 14 branches, 6 nested blocks and a TODO that names its issue" 0 "$?"
+  out="$(RUFF_OUTPUT_FORMAT=json sh "$hook" branches_16.py nesting_7.py marker_*.py 2>/dev/null)"
+  for code in PLR0912 PLR1702 FIX001 FIX003 FIX004; do
+    assert_contains "$consumer hook reports $code" "$out" "\"$code\""
+  done
+  for untracked in link:TD002 directive:TD002 name:TD003; do
+    out="$(RUFF_OUTPUT_FORMAT=json sh "$hook" "untracked_${untracked%:*}.py" 2>&1)"
+    assert_contains "$consumer hook reports a TODO without an issue (${untracked%:*})" "$out" "\"${untracked#*:}\""
+    assert_contains "$consumer hook names the fix for a TODO without an issue (${untracked%:*})" "$out" 'such as TODO(#12)'
+  done
 
   out="$(RUFF_OUTPUT_FORMAT=json sh "$hook" call.py 2>/dev/null)"
   assert_contains "$consumer hook reports S603 outside tests" "$out" '"S603"'
@@ -105,5 +150,44 @@ ruff check --config "$complexity_cfg" "$tmp/below_limit.py" >/dev/null 2>&1
 assert_exit 'ruff-complexity preset accepts complexity 11' 0 "$?"
 out="$(ruff check --config "$complexity_cfg" --output-format json "$tmp/above_limit.py" 2>&1)"
 assert_contains 'ruff-complexity preset reports complexity 13 (C901)' "$out" '"C901"'
+
+check_stated_lint_fix() {
+  local job=standards-lint-python command rule code directive
+  assert_contains "$job points to the lines that it prints" "$(stated_text standards-lint-python)" \
+    'the standards-lint-python lines above give the command and the exceptions'
+  printf 'import os\n\nprint("ready")\n' >"$consumer/app.py"
+  expect_job_fails 'an unused import' 'app.py:1:8' "$job" app.py
+
+  command="$(sed -n 's/^Ruff can repair each finding marked \[\*\]: //p' <<<"$out")"
+  rule="$(grep -oE 'unused-import|F401' <<<"$out" | head -n 1)"
+  code="$(ruff rule "$rule" | sed -n '1s/.*(\(.*\))$/\1/p')"
+  directive="$(sed -n 's/.*Only where the rule is wrong .* add there "\(.*\)"\.$/\1/p' <<<"$out")"
+  directive="${directive/<code>/$code}"
+  directive="${directive/<why>/the import has a side effect}"
+  sed "1s/\$/  $directive/" "$consumer/app.py" >"$consumer/kept.py"
+  expect_stated_fix_passes "the exception, $directive" "$job" kept.py
+
+  (cd "$consumer" && eval "${command/<file>/app.py}") >/dev/null 2>&1
+  assert_exit "$job prints a command that repairs the finding" 0 "$?"
+  expect_stated_fix_passes 'the command that it prints' "$job" app.py
+}
+
+check_stated_format_fix() {
+  local job=standards-format-python
+  assert_contains "$job says to correct the syntax" "$(stated_text standards-format-python)" \
+    'correct the syntax at each file:line'
+  printf 'def start(:\n    pass\n' >"$consumer/start.py"
+  expect_job_fails 'a syntax error' 'start.py:1:' "$job" start.py
+  printf 'def start():\n    pass\n' >"$consumer/start.py"
+  expect_stated_fix_passes 'correct syntax' "$job" start.py
+}
+
+for config in shared own; do
+  mkdir -p "$tmp/two words/$config"
+  new_hook_consumer "$tmp/two words/$config"
+  [[ "$config" == shared ]] || cp "$ruff_cfg" "$consumer/"
+  check_stated_lint_fix
+  check_stated_format_fix
+done
 
 [[ $FAILED -eq 0 ]] || exit 1

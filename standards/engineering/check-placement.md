@@ -36,6 +36,15 @@ cover, what it costs, and what its output does to the person or agent reading it
    It never skips the guardrails content scans, agents are blocked from setting it, and the jobs
    of the standards lefthook remotes do not read it.
 
+## What a failing check says
+
+A finding gives, in this order: the location (path and line); what is wrong; a root-cause fix that
+makes this check pass; and, only if one exists, the exception with the condition that allows it. Add
+a list of what is not a fix only where people really use a false fix, such as a raised limit.
+
+Test the stated fix, not the words of the message: plant the violation, do what the message says,
+and see the check pass.
+
 ## Implementation
 
 The Claude Code implementation, with the commit and push budgets, per-hook measured durations and
