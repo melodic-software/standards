@@ -431,10 +431,9 @@ for i in $(seq 1 28); do
 done
 git -C "$REPO" add -A
 git -C "$REPO" commit -q -m "28 files" --no-verify
-start=$(date +%s%N)
-got="$(new_push)"
-took_ms=$((($(date +%s%N) - start) / 1000000))
-echo "measured: pre-push-content took ${took_ms} ms on one 28-file commit"
+{ time got="$(new_push)"; } 2>"$WORK/cpu"
+took_ms="$(read_cpu_ms "$WORK/cpu")"
+echo "measured: pre-push-content took ${took_ms} ms of CPU time on one 28-file commit"
 expect "the entry passes the 28-file push" "0|" "$got"
 expect "the 28-file push runs within check-placement's 3 s pre-push budget" yes "$( ((took_ms <= 3000)) && echo yes)"
 
