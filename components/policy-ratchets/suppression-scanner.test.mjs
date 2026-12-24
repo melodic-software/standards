@@ -328,6 +328,52 @@ for (const [name, [file, ...lines]] of Object.entries(AFTER_TRICKY_CODE)) {
   });
 }
 
+const ATTRIBUTE_LINES = {
+  "a Java string after the annotation": [
+    ["A.java", '@SuppressWarnings("unchecked") String first = "x";'],
+    ["1 SuppressWarnings unchecked"],
+  ],
+  "a Java string in a comment before the annotation": [
+    ["A.java", '/* a "word" ( */ @SuppressWarnings("unchecked") String first;'],
+    ["1 SuppressWarnings unchecked"],
+  ],
+  "a Java string after an annotation over several lines": [
+    ["A.java", "@SuppressWarnings({", '  "unchecked", // (', '  "rawtypes" }) String first = "x";'],
+    ["1 SuppressWarnings unchecked", "1 SuppressWarnings rawtypes"],
+  ],
+  "the string after a parenthesis in a Java rule name": [
+    ["A.java", '@SuppressWarnings({"a)", "b"}) String first = "x";'],
+    ["1 SuppressWarnings a)", "1 SuppressWarnings b"],
+  ],
+  "a second Java annotation on the line": [
+    [
+      "A.java",
+      '@SuppressWarnings("unchecked") void run(@SuppressWarnings("rawtypes") List first) {',
+    ],
+    ["1 SuppressWarnings unchecked", "1 SuppressWarnings rawtypes"],
+  ],
+  "a second C# attribute on the line": [
+    ["a.cs", '[SuppressMessage("Design", "CA1031"), SuppressMessage("Design", "CA1062")]'],
+    ["1 SuppressMessage CA1031", "1 SuppressMessage CA1062"],
+  ],
+  "a C# string after an attribute with a constant": [
+    ["a.cs", '[SuppressMessage(Category, "CA1031")] string first = "x";'],
+    ["1 SuppressMessage -"],
+  ],
+  "the justification of another C# attribute": [
+    [
+      "a.cs",
+      '[SuppressMessage("Design", "CA1031")] [Other(Justification = "false-positive: a stub")]',
+    ],
+    ["1 SuppressMessage CA1031"],
+  ],
+};
+for (const [name, [lines, found]] of Object.entries(ATTRIBUTE_LINES)) {
+  test(`${name} is not read as part of the attribute`, () => {
+    assert.deepEqual(inline(...lines), found);
+  });
+}
+
 const EXPLAINED = [
   ["a.sh", "# shellcheck disable=SC2086 # false-positive: the words are split on purpose"],
   ["a.sh", "# false-positive: the words are split", "# shellcheck disable=SC2086"],

@@ -129,6 +129,7 @@ function readString(cursor, openQuote, from) {
 
 function leaveOut(cursor, end) {
   cursor.uncommented += `${cursor.line.slice(cursor.codeFrom, cursor.at)} `;
+  if (end < cursor.line.length) cursor.code += " ".repeat(end - cursor.at);
   cursor.at = end;
   cursor.codeFrom = end;
 }

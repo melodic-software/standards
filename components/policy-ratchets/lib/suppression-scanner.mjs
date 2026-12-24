@@ -74,19 +74,19 @@ const ruleIdOf = (text = "") => text.split(":", 1)[0].trim();
 const ATTRIBUTES = {
   csharp: {
     tool: "SuppressMessage",
-    pattern: /\b(?:Unconditional)?SuppressMessage(?:Attribute)?\s*\(/u,
+    pattern: /\b(?:Unconditional)?SuppressMessage(?:Attribute)?\s*\(/gu,
     isInBrackets: true,
     readRules: (strings) => [ruleIdOf(strings[1])],
   },
   powershell: {
     tool: "PSScriptAnalyzer",
-    pattern: /\bSuppressMessage(?:Attribute)?\s*\(/iu,
+    pattern: /\bSuppressMessage(?:Attribute)?\s*\(/giu,
     isInBrackets: true,
     readRules: (strings) => [ruleIdOf(strings[0])],
   },
   java: {
     tool: "SuppressWarnings",
-    pattern: /@(?:java\.lang\.)?SuppressWarnings\s*\(/u,
+    pattern: /@(?:java\.lang\.)?SuppressWarnings\s*\(/gu,
     isInBrackets: false,
     readRules: (strings) => strings,
   },
@@ -177,7 +177,7 @@ function readAttributeText(rawLines, index, from) {
   let lastLine = index;
   for (const next of rawLines.slice(index + 1, index + MAX_ATTRIBUTE_LINES)) {
     if (text.split("(").length <= text.split(")").length) break;
-    text += ` ${next.trim()}`;
+    text += ` ${next}`;
     lastLine += 1;
   }
   return { text, lastLine };
@@ -194,31 +194,46 @@ function hasCodeAfterAttribute(code, { isInBrackets }) {
   return outside.replace(ANNOTATION_NAME_RE, "").trim() !== "";
 }
 
-function readAttributes({ kind, rawLines, lines, index, line }) {
-  const attribute = ATTRIBUTES[kind];
-  const match = attribute?.pattern.exec(line.code);
-  if (!match) return [];
-  const { text, lastLine } = readAttributeText(rawLines, index, match.index);
+function cutAtClosingParenthesis(text, code) {
+  let depth = 0;
+  for (let at = 0; at < code.length; at += 1) {
+    if (code[at] === "(") depth += 1;
+    else if (code[at] === ")") depth -= 1;
+    else continue;
+    if (depth === 0) return text.slice(0, at);
+  }
+  return text;
+}
+
+function readAttribute({ rawLines, lines, index, line }, attribute, from) {
+  const { text, lastLine } = readAttributeText(rawLines, index, from);
   const code = lines
     .slice(index, lastLine + 1)
-    .map((covered) => covered.code)
+    .map((covered, offset) => covered.code.padEnd(rawLines[index + offset].length))
     .join(" ")
-    .slice(match.index);
-  const [justification = ""] = JUSTIFICATION_RE.exec(text) ?? [];
-  const strings = [...text.replace(justification, "").matchAll(STRING_RE)].map(
+    .slice(from);
+  const ownText = cutAtClosingParenthesis(text, code);
+  const [justification = ""] = JUSTIFICATION_RE.exec(ownText) ?? [];
+  const strings = [...ownText.replace(justification, "").matchAll(STRING_RE)].map(
     ([, double, single]) => double ?? single,
   );
-  return [
-    {
-      tool: attribute.tool,
-      canNameRule: true,
-      scope: ASSEMBLY_TARGET_RE.test(line.code) ? "the whole assembly" : "",
-      lastLine: hasCodeAfterAttribute(code, attribute) ? undefined : lastLine,
-      rules: attribute.readRules(strings),
-      reasonHome: "anywhere",
-      explanation: [justification, ...line.comments].join("\n"),
-    },
-  ];
+  return {
+    tool: attribute.tool,
+    canNameRule: true,
+    scope: ASSEMBLY_TARGET_RE.test(line.code) ? "the whole assembly" : "",
+    lastLine: hasCodeAfterAttribute(code, attribute) ? undefined : lastLine,
+    rules: attribute.readRules(strings),
+    reasonHome: "anywhere",
+    explanation: [justification, ...line.comments].join("\n"),
+  };
+}
+
+function readAttributes(place) {
+  const attribute = ATTRIBUTES[place.kind];
+  if (!attribute) return [];
+  return [...place.line.code.matchAll(attribute.pattern)].map(({ index }) =>
+    readAttribute(place, attribute, index),
+  );
 }
 
 function readPragma({ kind, line, index, lastRestore }) {
