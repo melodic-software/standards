@@ -44,7 +44,13 @@ chooses repository-history coverage must:
 
 - check out with [`fetch-depth: 0`](https://github.com/actions/checkout#fetch-all-history-for-all-tags-and-branches);
 - prove `git rev-parse --is-shallow-repository` returns `false`; and
-- invoke `gitleaks git --log-opts="--all"`.
+- run the ci-workflows [`gitleaks` action](https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/gitleaks/action.yml)
+  with `scan-mode: git` and `log-opts` `--all` in its `options-json`. It also
+  scans what each merge commit adds.
+
+A local scan is `gitleaks git --log-opts="--remerge-diff --all"`. Without
+[`--remerge-diff`](https://git-scm.com/docs/git-log#Documentation/git-log.txt---remerge-diff)
+it misses what a merge commit adds, and with it only merges of two branches are covered.
 
 Git's [`--all` revision set](https://git-scm.com/docs/git-rev-list#Documentation/git-rev-list.txt---all)
 covers `HEAD` and every ref under `refs/`. A remote ref that the origin does not

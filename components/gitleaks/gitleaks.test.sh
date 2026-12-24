@@ -87,21 +87,39 @@ scan_dir components/gitleaks/fixtures/good >/dev/null 2>&1
 rc=$?
 assert_exit 'good fixture exits 0' 0 "$rc"
 
+commit_all() {
+  git -C "$1" add -A
+  git -C "$1" -c commit.gpgsign=false -c core.hooksPath= commit -q --allow-empty -m "$2"
+}
+
+scan_history() {
+  gitleaks git "$1" --config "$config" --no-banner --redact --log-opts='--remerge-diff --all' -i "$1" 2>&1
+}
+
 history_repo="$tmp/history"
 make_repo "$history_repo"
 git -C "$history_repo" config core.autocrlf false
 head_ref="$(git -C "$history_repo" symbolic-ref --short HEAD)"
 git -C "$history_repo" switch -q -c history-only
 printf 'GITHUB_TOKEN=%s\n' "$gh_token" >"$history_repo/leak.env"
-git -C "$history_repo" add leak.env
-git -C "$history_repo" -c commit.gpgsign=false -c core.hooksPath= \
-  commit -q -m 'add history-only fixture'
+commit_all "$history_repo" 'add history-only fixture'
 git -C "$history_repo" switch -q "$head_ref"
-out="$(gitleaks git "$history_repo" --config "$config" --no-banner --redact \
-  --log-opts="--all" -i "$history_repo" 2>&1)"
+out="$(scan_history "$history_repo")"
 rc=$?
 assert_exit 'all refs includes a non-HEAD branch finding (exit 1)' 1 "$rc"
 assert_contains 'all refs reports the history-only leak' "$out" 'leaks found'
 assert_not_contains 'all refs output redacts the history-only value' "$out" "$gh_token"
+
+merge_repo="$tmp/merge"
+make_repo "$merge_repo"
+git -C "$merge_repo" switch -q -c side
+commit_all "$merge_repo" 'side'
+git -C "$merge_repo" switch -q -
+commit_all "$merge_repo" 'main'
+git -C "$merge_repo" merge -q --no-commit --no-ff side 2>/dev/null
+printf 'GITHUB_TOKEN=%s\n' "$gh_token" >"$merge_repo/leak.env"
+commit_all "$merge_repo" 'merge side'
+scan_history "$merge_repo" >/dev/null
+assert_exit 'a secret that only the merge commit adds is flagged (exit 1)' 1 $?
 
 [[ $FAILED -eq 0 ]] || exit 1
