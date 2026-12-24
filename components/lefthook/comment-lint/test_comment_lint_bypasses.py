@@ -1,6 +1,6 @@
 import unittest
 
-from test_comment_lint import GitDiff, flagged, lint
+from test_comment_lint import GitDiff, flagged, line_numbers, lint
 
 LINKED = "# The gateway closes idle sockets at 60s,\n# https://example.com/docs/idle\n"
 
@@ -267,25 +267,24 @@ class RewordedPassingComment(GitDiff, unittest.TestCase):
 
 
 class CommentLeftWithoutWhatItPassedBy(GitDiff, unittest.TestCase):
+    LINKED_BASE = "x=1\n" + LINKED + "y=1\n"
+    WAIVED_BASE = "x=1\n# split on purpose\n# shellcheck disable=SC2086\nls $x\n"
+
     def test_deleting_the_link_fails_the_line_that_stays(self):
-        base = "x=1\n" + LINKED + "y=1\n"
-        new = base.replace("# https://example.com/docs/idle\n", "")
-        self.assertEqual(self.rewritten("a.sh", base, new), [2])
+        new = self.LINKED_BASE.replace("# https://example.com/docs/idle\n", "")
+        self.assertEqual(self.rewritten("a.sh", self.LINKED_BASE, new), [2])
 
     def test_changing_the_link_to_code_fails_the_line_that_stays(self):
-        base = "x=1\n" + LINKED + "y=1\n"
-        new = base.replace("# https://example.com/docs/idle", "z=1")
-        self.assertEqual(self.rewritten("a.sh", base, new), [2])
+        new = self.LINKED_BASE.replace("# https://example.com/docs/idle", "z=1")
+        self.assertEqual(self.rewritten("a.sh", self.LINKED_BASE, new), [2])
 
     def test_deleting_the_directive_under_a_reason_fails_the_reason(self):
-        base = "x=1\n# split on purpose\n# shellcheck disable=SC2086\nls $x\n"
-        new = base.replace("# shellcheck disable=SC2086\n", "")
-        self.assertEqual(self.rewritten("a.sh", base, new), [2])
+        new = self.WAIVED_BASE.replace("# shellcheck disable=SC2086\n", "")
+        self.assertEqual(self.rewritten("a.sh", self.WAIVED_BASE, new), [2])
 
     def test_code_put_between_a_reason_and_its_directive_fails_the_reason(self):
-        base = "x=1\n# split on purpose\n# shellcheck disable=SC2086\nls $x\n"
-        new = base.replace("# shellcheck", "y=1\n# shellcheck")
-        self.assertEqual(self.rewritten("a.sh", base, new), [2])
+        new = self.WAIVED_BASE.replace("# shellcheck", "y=1\n# shellcheck")
+        self.assertEqual(self.rewritten("a.sh", self.WAIVED_BASE, new), [2])
 
     def test_deleting_the_waiver_under_a_reason_fails_the_reason(self):
         base = "x = 1;\n// a reason\n#pragma warning disable CA1031\ny = 1;\n"
@@ -293,13 +292,12 @@ class CommentLeftWithoutWhatItPassedBy(GitDiff, unittest.TestCase):
         self.assertEqual(self.rewritten("a.cs", base, new), [2])
 
     def test_deleting_the_link_while_indenting_the_rest_fails(self):
-        base = "x=1\n" + LINKED + "y=1\n"
         new = "x=1\n  # The gateway closes idle sockets at 60s,\n  y=1\n"
-        hunks = self.hunks(self.staged({"a.sh": base}, {"a.sh": new}))["a.sh"]
+        hunks, _ = self.change("a.sh", self.LINKED_BASE, new)
         got = lint.findings(
             "a.sh", new, [], "necessary", lint.LintOptions(hunks=hunks, orphans=True)
         )
-        self.assertEqual([int(f.split(":")[1]) for f in got], [2])
+        self.assertEqual(line_numbers(got), [2])
 
     def test_a_line_that_failed_before_the_change_is_not_reported(self):
         base = "x=1\n# a note\n# another note\ny=1\n"
@@ -317,15 +315,13 @@ class CommentLeftWithoutWhatItPassedBy(GitDiff, unittest.TestCase):
         self.assertEqual(self.rewritten("a.sh", base, new), [])
 
     def test_without_the_option_only_added_lines_are_judged(self):
-        base = "x=1\n" + LINKED + "y=1\n"
-        new = base.replace("# https://example.com/docs/idle\n", "")
-        self.assertEqual(self.rewritten("a.sh", base, new, orphans=False), [])
+        new = self.LINKED_BASE.replace("# https://example.com/docs/idle\n", "")
+        self.assertEqual(
+            self.rewritten("a.sh", self.LINKED_BASE, new, orphans=False), []
+        )
 
 
 class LargeNewFile(unittest.TestCase):
-    def options(self, count):
-        return lint.LintOptions(hunks=[(0, [], 1, count)], orphans=True)
-
     def test_trailing_comments_are_paired_in_linear_reads(self):
         class Reads(list):
             count = 0
@@ -337,7 +333,7 @@ class LargeNewFile(unittest.TestCase):
         count = 2000
         text = "x=1 # a note\n" * count
         lexer = lint._CENSUS.lexer_for("a.sh", text)
-        options = self.options(count)
+        options = lint.LintOptions(hunks=[(0, [], 1, count)], orphans=True)
         layout = lint._file_layout("a.sh", text, lexer, options)
         diff = lint._base_diff(layout, text, lexer, options)
         self.assertEqual(lint._same_trailing(Reads(layout.lines), diff), set())

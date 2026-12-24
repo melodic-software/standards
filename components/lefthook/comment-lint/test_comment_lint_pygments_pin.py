@@ -1,5 +1,3 @@
-import contextlib
-import io
 import sys
 import tempfile
 import unittest
@@ -7,7 +5,7 @@ from pathlib import Path
 from unittest import mock
 
 import pygments
-from test_comment_lint import lint
+from test_comment_lint import lint, run_main
 
 
 class PygmentsPin(unittest.TestCase):
@@ -20,19 +18,12 @@ class PygmentsPin(unittest.TestCase):
         (self.root / "ranges").write_text("a.sh\t1\t1\n", encoding="utf-8")
 
     def run_lint(self):
-        out, err = io.StringIO(), io.StringIO()
-        stdin = mock.Mock()
-        stdin.buffer.read.return_value = b"a.sh\0"
-        argv = ["--posture=necessary", f"--root={self.root}"]
-        with (
-            mock.patch.object(lint, "PINS", self.pins),
-            mock.patch.object(lint.sys, "stdin", stdin),
-            contextlib.redirect_stdout(out),
-            contextlib.redirect_stderr(err),
-        ):
-            code = lint.main([*argv, f"--ranges={self.root / 'ranges'}"])
-        self.assertEqual((code, out.getvalue().count("\n")), (0, 1))
-        return err.getvalue()
+        ranges = self.root / "ranges"
+        argv = ["--posture=necessary", f"--root={self.root}", f"--ranges={ranges}"]
+        with mock.patch.object(lint, "PINS", self.pins):
+            code, out, err = run_main(argv, b"a.sh\0")
+        self.assertEqual((code, out.count("\n")), (0, 1))
+        return err
 
     def pin(self, version):
         self.pins.write_text(f"pygments=={version} \\\n    --hash=sha256:0\n")
