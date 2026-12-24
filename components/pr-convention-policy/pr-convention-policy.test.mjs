@@ -247,6 +247,10 @@ test("canonical policy declares briefing posture, optional conditional sections,
     "do-not-merge",
   ]);
   assert.equal(POLICY.lifecycle.mergeQueuePushGuard.field, "isInMergeQueue");
+  assert.match(
+    POLICY.lifecycle.mergeQueuePushGuard.guidance,
+    /To stop a queued pull request, remove it from the merge queue; turning it into a draft does not stop it/,
+  );
   assert.throws(
     () => validatePolicy({ ...POLICY, body: { ...POLICY.body, briefingMaxLines: 0 } }),
     /briefingMaxLines must be >= 1/,

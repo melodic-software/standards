@@ -38,6 +38,10 @@ cover, what it costs, and what its output does to the person or agent reading it
    It never skips the guardrails content scans, agents are blocked from setting it, and the jobs
    of the standards lefthook remotes do not read it.
 
+A new check may start as a warning.
+[Enforcement rollout](../../docs/component-lifecycle.md#enforcement-rollout) says when it must
+become an error.
+
 ## What a failing check says
 
 A finding gives, in this order: the location (path and line); what is wrong; a root-cause fix that

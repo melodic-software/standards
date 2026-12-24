@@ -60,7 +60,7 @@ allow-magic-value-types = []
 
 [lint.per-file-ignores]
 # false-positive: pytest asserts with plain `assert`, test calls pass fixed arguments, and tests/constants use literal values:
-# https://docs.astral.sh/ruff/rules/assert/
+# https://docs.astral.sh/ruff/rules/assert/ https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/ https://docs.astral.sh/ruff/rules/magic-value-comparison/
 "**/tests/**" = ["PLR2004", "S101", "S603"]
 "test_*.py" = ["PLR2004", "S101", "S603"]
 "*_test.py" = ["PLR2004", "S101", "S603"]
