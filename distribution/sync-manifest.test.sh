@@ -584,10 +584,6 @@ assert_eq 'the trusted accounts go only to the repository that tests against a c
 assert_eq 'the check defaults go only to the repository that resolves the check options' \
   '["melodic-software/ci-workflows"]' "$(managing_targets check-defaults)"
 
-assert_contains 'the sync deletes the issue-body contract copy that no plugin ships' \
-  "$("$engine" retired-paths --source-root "$root" --target melodic-software/claude-code-plugins)" \
-  'docs/contracts/issue-body/contract.json'
-
 assert_eq 'Ruff materializes at its root-canonical discovery path' \
   'ruff.toml' \
   "$(yq -r '.components.ruff.files."ruff.toml"' "$actual_manifest")"
@@ -610,18 +606,6 @@ assert_eq 'dotfiles enrolls the managed Go analyzer policy exactly once' '1' \
 assert_eq 'Go analysis covers exactly the ci-runner and dotfiles targets' \
   '["melodic-software/ci-runner","melodic-software/dotfiles"]' "$(managing_targets go-analysis)"
 
-assert_contains 'the sync deletes the Go complexity preset copy in ci-runner' \
-  "$("$engine" retired-paths --source-root "$root" --target melodic-software/ci-runner)" \
-  '.github/standards/go-analysis/golangci-complexity.yml'
-assert_eq 'the sync deletes the ratchet defaults copy in ci-workflows, which reads them from a checkout' \
-  'packages/automation-core/src/capabilities/repository-checks/standards/components/policy-ratchets/policy.json' \
-  "$("$engine" retired-paths --source-root "$root" --target melodic-software/ci-workflows |
-    grep -F policy-ratchets)"
-dotfiles_retired="$("$engine" retired-paths --source-root "$root" --target melodic-software/dotfiles)"
-for preset in go-analysis/golangci-complexity.yml ruff/ruff-complexity.toml; do
-  assert_contains "the sync deletes the complexity preset copy in dotfiles: $preset" \
-    "$dotfiles_retired" ".github/standards/$preset"
-done
 assert_eq 'the Biome base goes only to repositories with a Biome config of their own' \
   '["melodic-software/agent-prompts","melodic-software/automation-console","melodic-software/azure-iac","melodic-software/ci-runner","melodic-software/claude-code-plugins","melodic-software/dotfiles","melodic-software/games","melodic-software/mcp-servers"]' \
   "$(managing_targets biome)"

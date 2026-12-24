@@ -19,8 +19,6 @@ import { DEFAULT_RATCHETS } from "./defaults.mjs";
 import { lexLines } from "./suppression-lexer.mjs";
 import { TEST_FILE_PATTERNS } from "./test-files.mjs";
 
-export { maskJsLiterals };
-
 const JS_TEST_HEADER_RE =
   /^\s*(?:test|it)(?:\.(?:skip|only|concurrent))?\s*\(\s*(['"`])(.+?)\1\s*,/u;
 
