@@ -45,7 +45,7 @@ if ((HAS_GL)); then
   done
 fi
 for c in \
-  'the changed-line ranges|/^\+\+\+ /|token='"$FAKE_GHP"'\n' \
+  'the changed-line ranges|changed-ranges.awk|token='"$FAKE_GHP"'\n' \
   'the added-lines filter|left == 1|token='"$FAKE_GHP"'\n' \
   'the findings filter|match($0, /:[0-9]+: /)|token='"$FAKE_GHP"'\n' \
   'the path findings|found[id]|see '"$FAKE_LINUX"' here\n' \
@@ -165,7 +165,7 @@ cp "$HERE"/{pre-commit-content,pre-push-content,push-destination,content-scan,gi
 cp "$HERE"/hook-{json,stdin,git,path}.sh "$COPY/hooks"
 cp "$HERE/secret-patterns.sh" "$COPY/lib/secret-detection"
 cp "$HERE/hardcoded-path-patterns.sh" "$PLUGIN/../path-detection/machine-path-patterns.sh" "$COPY/lib/path-detection"
-cp "$PLUGIN"/lib/{check-lib,missing-tool}.sh "$COPY/lib/git-hooks/shared"
+cp "$PLUGIN"/lib/{{check-lib,missing-tool}.sh,{changed-ranges,nul-blob-paths}.awk} "$COPY/lib/git-hooks/shared"
 cat >"$COPY/lib/git-hooks/check-lib.sh" <<'EOF'
 lib="${lib%/*}/shared/check-lib.sh"
 . "$lib" || exit 1
@@ -190,6 +190,14 @@ for program in commit-ranges.awk non-reindent-ranges.awk; do
   expect "without $program the scan stops and names the fix" "1|yes" \
     "${got%%|*}|$(grep -q "$program is missing in $COPY/git-hooks, .*Fix: copy it there" <<<"$got" && echo yes)"
   cp "$HERE/$program" "$COPY/git-hooks"
+  expect "copying $program there clears that" "$want" "$(CHECK="$COPY/git-hooks/pre-commit-content.sh" check "$REPO")"
+done
+for program in changed-ranges.awk nul-blob-paths.awk; do
+  rm "$COPY/lib/git-hooks/shared/$program"
+  got="$(CHECK="$COPY/git-hooks/pre-commit-content.sh" check "$REPO")"
+  expect "without $program every hook stops and names the fix" "1|yes" \
+    "${got%%|*}|$(grep -q "$program is missing in .*/lib/git-hooks/shared, .*Fix: copy it there" <<<"$got" && echo yes)"
+  cp "$PLUGIN/lib/$program" "$COPY/lib/git-hooks/shared"
   expect "copying $program there clears that" "$want" "$(CHECK="$COPY/git-hooks/pre-commit-content.sh" check "$REPO")"
 done
 
