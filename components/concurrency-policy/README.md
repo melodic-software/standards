@@ -34,14 +34,6 @@ concurrency:
   cancel-in-progress: true
 ```
 
-If the file has the job `resolve-dependabot-review`, which starts the review of a [Dependabot update](../pr-review/README.md#dependabot-updates), the review job must also list it in `needs`, and the group names it in place of the event:
-
-```yaml
-concurrency:
-  group: ${{ github.workflow }}-${{ needs.resolve-review-trigger.outputs.pr-number || needs.resolve-dependabot-review.outputs.pr-number || github.run_id }}
-  cancel-in-progress: true
-```
-
 Every other job in that file must run before the review job or after it through `needs`, because nothing cancels a job that stands apart.
 
 ### Branched contract-only group
