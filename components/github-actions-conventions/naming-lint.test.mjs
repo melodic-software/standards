@@ -173,6 +173,36 @@ test("each convention breach is reported under its own rule", async () => {
   assert.equal(kebab.line, 5);
 });
 
+test("an unlisted workflow name is told where to list it and what is not a fix", async () => {
+  const root = await repository({
+    workflows: {
+      "plan-gatekeep.yml": workflow("plan-gatekeep", ["check"]),
+      "pr-gatekeep.yml": workflow("pr-gatekeep", ["check"]),
+      "run-agent-stage.yml": workflow("run-agent-stage", ["check"]),
+    },
+  });
+  const messages = (await enforce(root))
+    .filter((item) => item.rule === "workflow-filename")
+    .map((item) => item.message);
+  assert.equal(messages.length, 3);
+  const [plan, pr, capability] = messages.sort();
+  assert.match(plan, /stage `plan` \(the stage has none yet\)\. Fix: use the stage that fits;/u);
+  assert.match(pr, /stage `pr` \(.*\brequire-checks\b.*\)\. Fix: name the file /u);
+  assert.match(capability, /registered capability\. Fix: give the file /u);
+  for (const [message, key] of [
+    [plan, "functions.plan"],
+    [pr, "functions.pr"],
+    [capability, "capabilities"],
+  ]) {
+    assert.ok(
+      message.endsWith(
+        `first add it to \`${key}\` in components/github-actions-conventions/vocabulary.json in melodic-software/standards. Not a fix: an exemption.`,
+      ),
+      message,
+    );
+  }
+});
+
 test("advisory mode reports the same findings as warnings and exits 0", async () => {
   const root = await repository({ workflows: { "ci.yml": workflow("ci", ["ci-status"]) } });
   const findings = await lintRepository({ root, vocabulary, mode: "advisory" });
@@ -466,7 +496,7 @@ test("the vocabulary loader rejects cross-field drift the schema cannot express"
   assert.throws(() => validateVocabulary(unknownStage), ConfigurationError);
 
   const nounFunction = clone();
-  nounFunction.functions.pr.push({ name: "gate", status: "in-use" });
+  nounFunction.functions.pr.push({ name: "gate" });
   assert.throws(() => validateVocabulary(nounFunction), /accepted verb/u);
 
   const nameWithoutValue = clone();
@@ -479,7 +509,7 @@ test("the vocabulary loader rejects cross-field drift the schema cannot express"
   assert.throws(() => validateVocabulary(badShape), /vocabulary.schema.json/u);
 
   const duplicateFunction = clone();
-  duplicateFunction.functions.pr.push({ name: "run-checks", status: "reserved" });
+  duplicateFunction.functions.pr.push({ name: "run-checks", purpose: "Run the checks again." });
   assert.throws(() => validateVocabulary(duplicateFunction), /twice under pr/u);
 
   for (const field of ["apps", "activityGrammar", "privateWorkflows"]) {

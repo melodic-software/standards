@@ -253,6 +253,13 @@ function checkPrivateWorkflowTriggers({ stem, onPair, triggerInfo, lineCounter, 
   return undefined;
 }
 
+function listInVocabularyFix(key) {
+  return (
+    `first add it to \`${key}\` in components/github-actions-conventions/vocabulary.json ` +
+    "in melodic-software/standards. Not a fix: an exemption."
+  );
+}
+
 function checkWorkflowFilename(stem, triggerInfo, vocabulary) {
   if (isPrivateWorkflowStem(stem, vocabulary)) {
     const pattern = new RegExp(vocabulary.privateWorkflows.pattern, "u");
@@ -295,15 +302,18 @@ function checkWorkflowFilename(stem, triggerInfo, vocabulary) {
   if (parsed.stage === undefined) {
     return (
       `file name \`${stem}\` must start with a stage word ` +
-      `(${stageNames(vocabulary).join(", ")}), use \`on-<event>\`, or match a registered capability`
+      `(${stageNames(vocabulary).join(", ")}), use \`on-<event>\`, or match a registered capability. ` +
+      "Fix: give the file and its `name:` a name in one of these forms; if a reusable workflow needs a new capability, " +
+      listInVocabularyFix("capabilities")
     );
   }
   if (parsed.function === undefined) {
     const allowed = vocabulary.functions[parsed.stage].map((entry) => entry.name);
-    return (
-      `file name \`${stem}\` has no function word allowed for stage \`${parsed.stage}\`` +
-      (allowed.length > 0 ? ` (${allowed.join(", ")})` : " (the stage has none yet)")
-    );
+    const problem = `file name \`${stem}\` has no function word allowed for stage \`${parsed.stage}\``;
+    const listFix = listInVocabularyFix(`functions.${parsed.stage}`);
+    return allowed.length > 0
+      ? `${problem} (${allowed.join(", ")}). Fix: name the file and its \`name:\` with the listed word that says what it does; if a new word is needed, ${listFix}`
+      : `${problem} (the stage has none yet). Fix: use the stage that fits; if a new word is needed, ${listFix}`;
   }
   return undefined;
 }
