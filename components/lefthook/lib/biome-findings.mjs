@@ -16,6 +16,7 @@ function toFinding({ category, severity, location, message }) {
     rule: category,
     severity,
     line: location?.start?.line ?? 1,
+    column: location?.start?.column ?? 1,
     message,
   };
 }
@@ -54,13 +55,13 @@ export function lintFiles({ rootDir, configPath, files, biomeCmd = "biome" }) {
   return parseFindings(run);
 }
 
-export function lintSnapshot({ parentDir, config, copies, biomeCmd }) {
+export function lintSnapshot({ parentDir, config, copies, settings = [], biomeCmd }) {
   if (copies.length === 0) return [];
   const rootDir = fs.mkdtempSync(path.join(parentDir, "biome-snapshot-"));
   const removeSnapshot = () => fs.rmSync(rootDir, { recursive: true, force: true });
   process.on("exit", removeSnapshot);
   try {
-    for (const { snapshotPath, content } of copies) {
+    for (const { snapshotPath, content } of [...settings, ...copies]) {
       const copy = path.join(rootDir, snapshotPath);
       fs.mkdirSync(path.dirname(copy), { recursive: true });
       fs.writeFileSync(copy, content);

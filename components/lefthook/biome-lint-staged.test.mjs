@@ -136,17 +136,71 @@ test("an override of the repository applies to the old content too", (t) => {
   assertPasses(commitHook(rootDir, { [FILE]: "alert(1);\nexport const a = 1;\n" }), "1");
 });
 
-test("an old error that Biome sees only through another file passes, a new one is refused", (t) => {
-  const start = 'import { go } from "./go.ts";\ngo();\n';
-  const rootDir = useConsumer(t, {
-    "src/go.ts":
-      "export async function go(): Promise<number> {\n  return await Promise.resolve(1);\n}\n",
-    "src/use.ts": start,
-  });
-  assertPasses(commitHook(rootDir, { "src/use.ts": `${start}export const a = 1;\n` }), "1");
-  const { status, stderr } = commitHook(rootDir, { "src/use.ts": `${start}go();\n` });
+const FLOATING = "lint/nursery/noFloatingPromises";
+const ASYNC_GO =
+  "export async function go(n: number): Promise<number> {\n  return await Promise.resolve(n);\n}\n";
+const IMPORT_GO = 'import { go } from "./go.ts";\n';
+const callsTo = (first, second) =>
+  `${IMPORT_GO}export function sync(save: (n: number) => Promise<void>): void {\n  ${first}\n  ${second}\n}\n`;
+const useTyped = (t, content) => useConsumer(t, { "src/go.ts": ASYNC_GO, "src/use.ts": content });
+
+test("an edited old error that Biome sees only through another file is left to CI, without a count", (t) => {
+  const rootDir = useTyped(t, `${IMPORT_GO}go(1);\n`);
+  const run = commitHook(rootDir, { "src/use.ts": `${IMPORT_GO}go(2);\n` });
+  assertPasses(run, undefined);
+  assert.match(
+    run.stderr,
+    /^standards-lint-js: did not compare 1 error\(s\) .* CI compares them /mu,
+  );
+  assert.match(run.stderr, /^src\/use\.ts:2: \[lint\/nursery\/noFloatingPromises\] /mu);
+  assert.doesNotMatch(run.stderr, /before, \d+ now/u);
+});
+
+test("an error that Biome sees only through another file is refused in a new file", (t) => {
+  const rootDir = useConsumer(t, { "src/go.ts": ASYNC_GO });
+  const { status, stderr } = commitHook(rootDir, { "src/use.ts": `${IMPORT_GO}go(1);\n` });
   assert.equal(status, 1);
-  assert.match(stderr, /noFloatingPromises/u);
+  assert.ok(stderr.includes(`src/use.ts: [${FLOATING}] 0 before, 1 now.`), stderr);
+});
+
+test("an old error of another file does not hide a new error of the same rule", (t) => {
+  const rootDir = useTyped(t, callsTo("go(1);", "save.name;"));
+  const { status, stderr } = commitHook(rootDir, { "src/use.ts": callsTo("go(1);", "save(1);") });
+  assert.equal(status, 1);
+  assert.ok(stderr.includes(`src/use.ts: [${FLOATING}] 0 before, 1 now.`), stderr);
+  assert.match(stderr, /^standards-lint-js: did not compare 1 error/mu);
+});
+
+test("an edited old error passes beside an old error of another file", (t) => {
+  const rootDir = useTyped(t, callsTo("go(1);", "save(1);"));
+  const run = commitHook(rootDir, { "src/use.ts": callsTo("go(1);", "save(2);") });
+  assertPasses(run, "1");
+});
+
+test("the settings of a folder apply to the old content too", (t) => {
+  const noConsole = { level: "error", options: { allow: ["log", "error"] } };
+  const rootDir = useConsumer(t, {
+    "pkg/biome.json": JSON.stringify({
+      extends: "//",
+      linter: { rules: { suspicious: { noConsole } } },
+    }),
+    "pkg/app.js": log(1) + log(2),
+  });
+  const { status, stderr } = commitHook(rootDir, {
+    "pkg/app.js": `${log(1)}${log(2)}console.info(3);\n`,
+  });
+  assert.equal(status, 1);
+  assert.match(stderr, / 0 before, 1 now\.$/mu);
+});
+
+test("the dependencies in package.json apply to the old content too", (t) => {
+  const effect = (value) =>
+    `import { useEffect } from "react";\nexport function useLog(name) {\n  useEffect(() => document.write(name + ${value}), []);\n}\n`;
+  const rootDir = useConsumer(t, {
+    "package.json": JSON.stringify({ dependencies: { react: "19.0.0" } }),
+    [FILE]: effect(1),
+  });
+  assertPasses(commitHook(rootDir, { [FILE]: effect(2) }), "1");
 });
 
 test("a merge does not blame this branch for what the other side already had", (t) => {

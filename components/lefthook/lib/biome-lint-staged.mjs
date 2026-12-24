@@ -8,13 +8,17 @@ import { listChanges, readBlobs, resolveCommit } from "../../max-file-lines/git-
 import { COMPLEXITY_FIX, COMPLEXITY_RULES } from "./biome-complexity-staged.mjs";
 import { lintFiles, lintSnapshot, resolveBiome } from "./biome-findings.mjs";
 
-const FIX =
-  "Fix the code at the lines above until each count is back to its number before. Not a fix: a biome-ignore comment without a true reason, turning the rule off, or excluding the file.";
+const NOT_A_FIX =
+  "Not a fix: a biome-ignore comment without a true reason, turning the rule off, or excluding the file.";
+const FIX = `Fix the code at the lines above until each count is back to its number before. ${NOT_A_FIX}`;
+
+const FOLDER_CONFIGS = ["biome.json", "biome.jsonc", ".biome.json", ".biome.jsonc"];
 
 const REFUSED_STATUS = 1;
 const NOT_CHECKED_STATUS = 2;
 
 const groupKey = ({ file, rule }) => `${rule}\0${file}`;
+const errorKey = ({ file, rule, line, column }) => [rule, file, line, column].join("\0");
 const longest = (lists) =>
   lists.reduce((best, list) => (list.length > best.length ? list : best), []);
 
@@ -39,6 +43,21 @@ function readOldCopies(changes) {
   return known.map(({ file, baseFile, baseBlob }) =>
     toCopy({ file, snapshotPath: baseFile, content: contents.get(baseBlob) }),
   );
+}
+
+function listFolders(file) {
+  const folder = path.posix.dirname(file);
+  return folder === "." ? [] : [folder, ...listFolders(folder)];
+}
+
+function readSettings(copies) {
+  const folders = new Set(copies.flatMap(({ snapshotPath }) => listFolders(snapshotPath)));
+  const candidates = [...folders].flatMap((folder) =>
+    ["package.json", ...FOLDER_CONFIGS].map((name) => `${folder}/${name}`),
+  );
+  return ["package.json", ...candidates]
+    .filter((file) => fs.existsSync(file))
+    .map((file) => ({ snapshotPath: file, content: fs.readFileSync(file) }));
 }
 
 const isError = ({ severity }) => severity === "error" || severity === "fatal";
@@ -76,7 +95,7 @@ function listChangesByParent() {
     );
 }
 
-function findRisenGroups(errors, changedFiles, { changesByParent, lintCopies }) {
+function compareGroups(errors, changedFiles, { changesByParent, lintCopies }) {
   const parents = changesByParent.map((changes) => {
     const copies = readOldCopies(changedFiles.flatMap((file) => changes.get(file) ?? []));
     return { copies, groups: groupErrors(lintCopies(copies), copies) };
@@ -84,7 +103,6 @@ function findRisenGroups(errors, changedFiles, { changesByParent, lintCopies }) 
   const stagedCopies = readStagedCopies(changedFiles);
   const risen = [...groupErrors(errors, stagedCopies)]
     .map(([key, group]) => ({
-      key,
       group,
       old: longest(parents.map(({ groups }) => groups.get(key) ?? [])),
     }))
@@ -93,25 +111,26 @@ function findRisenGroups(errors, changedFiles, { changesByParent, lintCopies }) 
 
   const risenFiles = new Set(risen.map(({ group: [{ file }] }) => file));
   const copies = stagedCopies.filter(({ file }) => risenFiles.has(file));
-  const seenAlone = groupErrors(lintCopies(copies), copies);
-  const findOldLines = (file) =>
-    parents.map((parent) => parent.copies.find((copy) => copy.file === file)?.lines ?? []);
-  return risen
-    .map(({ key, group, old }) => {
-      const needsOtherFiles = seenAlone.get(key)?.length !== group.length;
-      const kept = needsOtherFiles
-        ? longest(findOldLines(group[0].file).map((lines) => selectMatching(group, lines)))
-        : selectMatching(
-            group,
-            old.map(({ code }) => code),
-          );
-      return {
-        group,
-        before: needsOtherFiles ? kept.length : old.length,
-        added: group.filter((error) => !kept.includes(error)),
-      };
-    })
-    .filter(({ added }) => added.length > 0);
+  const seenAlone = new Set(lintCopies(copies).map(errorKey));
+  const filesWithOldCopy = new Set(
+    parents.flatMap((parent) => parent.copies.map(({ file }) => file)),
+  );
+  return risen.map(({ group, old }) => {
+    const isComparable = (error) =>
+      !filesWithOldCopy.has(error.file) || seenAlone.has(errorKey(error));
+    const comparable = group.filter(isComparable);
+    const kept = selectMatching(
+      comparable,
+      old.map(({ code }) => code),
+    );
+    return {
+      before: old.length,
+      now: comparable.length,
+      added:
+        comparable.length > old.length ? comparable.filter((error) => !kept.includes(error)) : [],
+      notCompared: group.filter((error) => !isComparable(error)),
+    };
+  });
 }
 
 function findNewErrors({ files, layeredConfig, complexityConfig, biomeCmd }) {
@@ -119,14 +138,14 @@ function findNewErrors({ files, layeredConfig, complexityConfig, biomeCmd }) {
   const errors = lintFiles({ rootDir: ".", configPath: layeredConfig, files, biomeCmd }).filter(
     isError,
   );
-  if (errors.length === 0) return { risen: [], total: 0 };
+  if (errors.length === 0) return { risen: [], notCompared: [], total: 0 };
   const changesByParent = listChangesByParent();
   const changedFiles = files.filter((file) =>
     changesByParent.every((changes) => changes.has(file)),
   );
   const unchangedFiles = new Set(files).difference(new Set(changedFiles));
   const filesWithErrors = new Set(errors.map(({ file }) => file));
-  const risen = findRisenGroups(
+  const groups = compareGroups(
     errors.filter(({ file }) => !unchangedFiles.has(file)),
     changedFiles.filter((file) => filesWithErrors.has(file)),
     {
@@ -136,30 +155,41 @@ function findNewErrors({ files, layeredConfig, complexityConfig, biomeCmd }) {
           parentDir: path.dirname(layeredConfig),
           config,
           copies,
+          settings: readSettings(copies),
           biomeCmd,
         }).filter(isError),
     },
   );
-  return { risen, total: errors.length };
+  return {
+    risen: groups.filter(({ added }) => added.length > 0),
+    notCompared: groups.flatMap(({ notCompared }) => notCompared),
+    total: errors.length,
+  };
 }
 
-function explain({ group, before, added }) {
-  const [{ file, rule }] = group;
-  const places = added.map(
-    ({ line, message }) => `${file}:${String(line)}: [${rule}] ${message}\n`,
-  );
-  return `${places.join("")}${file}: [${rule}] ${String(before)} before, ${String(group.length)} now.\n`;
+const locate = ({ file, line, rule, message }) => `${file}:${String(line)}: [${rule}] ${message}\n`;
+
+function explain({ before, now, added }) {
+  const [{ file, rule }] = added;
+  const counts = `${file}: [${rule}] ${String(before)} before, ${String(now)} now.\n`;
+  return [...added.map(locate), counts].join("");
 }
 
-function report({ risen, total }) {
-  const isComplexity = ({ group: [{ rule }] }) => COMPLEXITY_RULES.has(rule);
-  const leftOut = total - risen.flatMap(({ added }) => added).length;
+function report({ risen, notCompared, total }) {
+  const isComplexity = ({ added: [{ rule }] }) => COMPLEXITY_RULES.has(rule);
+  const leftOut = total - notCompared.length - risen.flatMap(({ added }) => added).length;
   const lines = risen.map(explain);
   if (!risen.every(isComplexity)) lines.push(`standards-lint-js: ${FIX}\n`);
   if (risen.some(isComplexity)) lines.push(`standards-lint-js: ${COMPLEXITY_FIX}\n`);
   if (leftOut > 0) {
     lines.push(
       `standards-lint-js: left out ${String(leftOut)} error(s) that these files already had before this commit. Biome runs in auto mode (automation.json), so only new errors stop a commit.\n`,
+    );
+  }
+  if (notCompared.length > 0) {
+    lines.push(
+      `standards-lint-js: did not compare ${String(notCompared.length)} error(s) with the last commit, because Biome finds them only together with other files. They do not stop this commit. CI compares them and refuses the new ones, so fix each one below that your change adds. ${NOT_A_FIX}\n`,
+      ...notCompared.map(locate),
     );
   }
   process.stderr.write(lines.join(""));
