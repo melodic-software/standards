@@ -671,6 +671,16 @@ for c in 'code-tidying.yaml|comment_edit_scope: diff' 'code-tidying.local.yaml|c
   printf '%s\n' "${c#*|}" >"$REPO/docs/conventions/$unparsed"
   expect "correcting that line of $unparsed clears it" "1|$(finding seed.sh 2 necessary)" "$(check "$REPO")"
 done
+for c in 'code-tidying.yaml|comment_edit_scope: diff' 'comment-policy.yaml|class_c_max_lines: 2' 'comment-policy.org.yaml|class_c_max_lines: 2'; do
+  unparsed="${c%%|*}"
+  new_repo '# no level here'
+  printf 'x=1\n# a note\n' >"$REPO/seed.sh"
+  git -C "$REPO" add seed.sh
+  printf '%s\nno key here\n' "${c#*|}" >"$REPO/docs/conventions/$unparsed"
+  got="$(check "$REPO")"
+  expect "a $unparsed that does not parse where no file gives a level is named once, and the lint says that it did not run" "0|2|1|1" \
+    "${got%%|*}|$(wc -l <<<"$got" | tr -d ' ')|$(grep -c "$unparsed.* Fix: correct line 2, .* Not a fix: " <<<"$got")|$(grep -cx 'comment-settings: no other file gives comment_lint a level, so the comment lint did not run' <<<"$got")"
+done
 new_repo 'comment_lint: block'
 printf 'comment_posture: necessary\nclass_c_max_lines: 2\n' >"$REPO/docs/conventions/comment-policy.local.yaml"
 printf 'no key here\n' >"$REPO/docs/conventions/code-tidying.local.yaml"

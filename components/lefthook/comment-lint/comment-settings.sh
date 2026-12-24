@@ -54,8 +54,9 @@ on stderr. A script run from melodic-software/standards reads the file beside it
 Any other case reads the checkout that lefthook keeps in the clone
 (<git common dir>/info/lefthook-remotes/<repo>-main) when its origin is that repository; for
 melodic-software/standards, $STANDARDS_DIR goes first. Nothing is fetched here: when that file
-is not found, or git does not track it there, the repository's own <home>/comment-policy.org.yaml is read; without one,
-comment_lint and comment_posture get an invalid line that says why. A checkout of
+is not found, the repository's own <home>/comment-policy.org.yaml is read; without one,
+comment_lint and comment_posture get an invalid line that says why. They get it too, and that own
+file is not read, when git does not track the file there or cannot read the folder as a checkout. A checkout of
 melodic-software/standards that gives no valid value for the two is an error (exit 3).
 The other keys are read from <home>/code-tidying.yaml and
 <home>/code-tidying.local.yaml.
@@ -85,7 +86,8 @@ Usage: comment-settings.sh [<dir>]
                comment_lint_keep_opening and comment_lint_allow, each list line as
                <list key><TAB><item>: everything the comment lint reads, in one run.
                A file that does not parse is named once on stderr with the fix, and
-               gets no invalid line but the one of comment_lint.
+               gets no invalid line. When that is an org or a team file and no
+               file gives comment_lint a level, stderr says that the lint did not run.
   --keep-list  check one comment_keep_list value from another layer (userConfig)
                against the current directory's repository, printing its key line
                with the layer userConfig, or its invalid line.
@@ -417,7 +419,7 @@ read_automation_repository() {
 }
 
 resolve_named_org() {
-  local line repo="" dir auto_rc=1
+  local line repo="" dir auto_rc=1 find_rc=0
   if ((${#AUTOMATION_COPIES[@]})); then
     read_automation_repository
     repo="$auto_value"
@@ -447,7 +449,8 @@ resolve_named_org() {
   if [[ -z "$ORG_REQUIRED" ]]; then
     # shellcheck source=../lib/standards-checkout.sh
     source "$LIB/standards-checkout.sh" || exit 3
-    find_standards_checkout "$root" "$repo" "$SHIPPED_ORG" || [[ ! -f "$ORG_PATH" ]] || return 0
+    find_standards_checkout "$root" "$repo" "$SHIPPED_ORG" || find_rc=$?
+    ((find_rc != 1)) || [[ ! -f "$ORG_PATH" ]] || return 0
     repo="$STANDARDS_REPOSITORY"
     dir="$STANDARDS_CHECKOUT"
     ORG_MISSING="${STANDARDS_PROBLEM:+not read: $STANDARDS_PROBLEM}"
@@ -563,8 +566,9 @@ report_unread() {
 }
 
 UNPARSED_FILES=$'\n'
+is_reported_unparsed() { [[ "$UNPARSED_FILES" == *$'\n'"$1"$'\n'* ]]; }
 report_unparsed() {
-  [[ "$UNPARSED_FILES" != *$'\n'"$1"$'\n'* ]] || return 0
+  ! is_reported_unparsed "$1" || return 0
   UNPARSED_FILES+="$1"$'\n'
   printf 'comment-settings: none of the settings in %s were read: it %s. Fix: %s. Not a fix: deleting the file or its entries\n' \
     "$1" "${FILE_PARSE_PROBLEM[slot]}" "${FILE_PARSE_FIX[slot]}" >&2
@@ -796,7 +800,7 @@ for key in "${KEYS[@]}"; do
     read_layer "$layer" "$key"
     if [[ -n "$bad" && -n "$lint" && -n "$unparsed" ]]; then
       [[ "$LINT_KEYS" != *" $key "* ]] || report_unparsed "$layer"
-      [[ "$key" == comment_lint ]] || continue
+      continue
     fi
     if [[ -n "$bad" ]]; then
       [[ "$bad_file: $bad" == "$problem" ]] || printf '%s\tinvalid\t%s: %s\n' "$key" "$bad_file" "$bad"
@@ -811,6 +815,7 @@ for key in "${KEYS[@]}"; do
       from="$layer"
     fi
   done
+  [[ "$key" != comment_lint ]] || level="$winner"
   if [[ -n "$winner" ]]; then
     printf '%s\t%s\t%s\n' "$key" "$winner" "$from"
   else
@@ -822,4 +827,7 @@ if [[ -n "$lint" ]]; then
   for key in comment_lint_exclude comment_lint_keep_opening comment_lint_allow; do
     list_items "$key" "$key"$'\t'
   done
+  if [[ -z "$level" ]] && { is_reported_unparsed "$ORG" || is_reported_unparsed "$POLICY" || is_reported_unparsed "$TEAM"; }; then
+    echo 'comment-settings: no other file gives comment_lint a level, so the comment lint did not run' >&2
+  fi
 fi

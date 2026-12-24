@@ -541,6 +541,9 @@ check 'a checkout without the org file is named, not read as no policy' '2' \
 named_org "$RULES" block
 check 'an org file that git does not track in the checkout is reported, not read' "2|^team|1" \
   "$(missing_org "$repo" "git does not track components/comment-policy/comment-policy.org.yaml there. Fix: delete that file")|$(bash "$SUT" --list comment_lint_allow "$repo" 2>"$TMP/err")|$(grep -c 'git does not track .*entries do not apply' "$TMP/err")"
+printf 'comment_lint: off\n' >"$repo/$ORG"
+check "nor does the repository's own org file stand in for it" '2' "$(missing_org "$repo" 'git does not track ')"
+rm "$repo/$ORG"
 track_org "$RULES"
 check 'the lefthook checkout of the named repository supplies level and posture' \
   "comment_posture${TAB}necessary${TAB}$NAMED"$'\n'"comment_lint${TAB}block${TAB}$NAMED" \
@@ -576,10 +579,27 @@ cp "$HERE/comment-settings.sh" "$HERE/resolve-convention-home.sh" "$HERE/../lib/
   "$HERE/../lib/standards-checkout.sh" "$plugin"
 printf 'standards_repository: Melodic-Software/Standards\n' >"$repo/$OPT_IN"
 in_plugin() { bash "$plugin/comment-settings.sh" "$repo" 2>&1; }
-out="$(STANDARDS_DIR="$TMP/std-env" in_plugin)"
-check 'a STANDARDS_DIR that is no git checkout is an error with its own fix' '3|1|1' \
-  "$?|$(wc -l <<<"$out" | tr -d ' ')|$(grep -c "git cannot read the checkout .*Fix: run git -C $TMP/std-env status" <<<"$out")"
+refused_dir() {
+  local out rc
+  out="$(STANDARDS_DIR="$2" in_plugin)"
+  rc=$?
+  check "$1 is an error with its own fix" '3|1|1' "$rc|$(wc -l <<<"$out" | tr -d ' ')|$(grep -c "$3" <<<"$out")"
+}
+named_org "$TMP/host/vendor/std" block
+clone_of "$TMP/host" https://github.com/acme/host
+git -C "$TMP/host" add vendor
+for own in '' off; do
+  [[ -z "$own" ]] || printf 'comment_lint: %s\n' "$own" >"$repo/$ORG"
+  label="${own:+, also beside an own org file that says $own,}"
+  refused_dir "a STANDARDS_DIR that is no git checkout$label" "$TMP/std-env" \
+    "git cannot read the checkout .*Fix: run git -C $TMP/std-env status"
+  refused_dir "a STANDARDS_DIR inside another repository$label" "$TMP/host/vendor/std" \
+    'that folder is part of another git repository. Fix: set STANDARDS_DIR to a checkout of melodic-software/standards, or unset it'
+done
 git init -q "$TMP/std-env"
+refused_dir 'an org file that git does not track in STANDARDS_DIR, also beside an own org file that says off,' "$TMP/std-env" \
+  'git does not track .*Fix: delete that file'
+rm "$repo/$ORG"
 track_org "$TMP/std-env"
 check 'outside the standards checkout the script reads STANDARDS_DIR' "comment_lint${TAB}report${TAB}$SHIPPED" \
   "$(STANDARDS_DIR="$TMP/std-env" in_plugin | grep "^comment_lint$TAB")"
