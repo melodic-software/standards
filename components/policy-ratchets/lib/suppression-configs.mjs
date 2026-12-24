@@ -40,13 +40,14 @@ const SYNTAXES = {
   },
 };
 
+const countNewlines = (text) => text.split(NEWLINE).length - 1;
 const unquote = (text) => text.replace(/^("""|'''|"|')([\s\S]*)\1$/u, "$2");
 
 function tokenize(text, { tokens, comment }, firstLine = 1) {
   let line = firstLine;
   return [...text.matchAll(tokens)].flatMap(([token]) => {
     const start = line;
-    line += token.split(NEWLINE).length - 1;
+    line += countNewlines(token);
     return comment.test(token) ? [] : [{ text: token, line: start }];
   });
 }
@@ -155,8 +156,6 @@ const FLOW_DEPTH_STEPS = new Map([
   ["]", -1],
   ["}", -1],
 ]);
-
-const countNewlines = (text) => text.split(NEWLINE).length - 1;
 
 function endOfLine(text, from) {
   const newline = text.indexOf(NEWLINE, from);

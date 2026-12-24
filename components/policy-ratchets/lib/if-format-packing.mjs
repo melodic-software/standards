@@ -90,33 +90,13 @@ function readGhaStringLiteral(expr, startIndex) {
   return { content, nextIndex: expr.length };
 }
 
+const FORMAT_TOKEN_RE = /\{\{|\}\}|\{(\d+)\}/gu;
+
 function countFormatPlaceholders(formatTemplate) {
-  const indices = new Set();
-  for (let i = 0; i < formatTemplate.length; i += 1) {
-    const ch = formatTemplate[i];
-    if (ch === "{" && formatTemplate[i + 1] === "{") {
-      i += 1;
-      continue;
-    }
-    if (ch === "}" && formatTemplate[i + 1] === "}") {
-      i += 1;
-      continue;
-    }
-    if (ch !== "{") continue;
-    let end = i + 1;
-    while (
-      end < formatTemplate.length &&
-      formatTemplate[end] >= "0" &&
-      formatTemplate[end] <= "9"
-    ) {
-      end += 1;
-    }
-    if (end > i + 1 && formatTemplate[end] === "}") {
-      indices.add(Number(formatTemplate.slice(i + 1, end)));
-      i = end;
-    }
-  }
-  return indices.size;
+  const indices = [...formatTemplate.matchAll(FORMAT_TOKEN_RE)].flatMap(([, index]) =>
+    index ? [Number(index)] : [],
+  );
+  return new Set(indices).size;
 }
 
 function skipWhitespace(text, index) {

@@ -1,4 +1,3 @@
-import { maskCsharpLines } from "./cant-fail-csharp-mask.mjs";
 import {
   assertsOnPath,
   endStatement,
@@ -193,7 +192,7 @@ function earliestLine(lines) {
   return lines.length === 0 ? null : Math.min(...lines);
 }
 
-function readFlow(lines, assertionRes, assertingFinally) {
+function readFlow(codeLines, assertionRes, assertingFinally) {
   const globalRes = assertionRes.map((re) => new RegExp(re.source, "gu"));
   const root = new Scope("block", null, 0);
   const reader = {
@@ -210,7 +209,7 @@ function readFlow(lines, assertionRes, assertingFinally) {
     assertingFinally,
     finallyAsserted: new Set(),
   };
-  for (const [index, code] of maskCsharpLines(lines).entries()) {
+  for (const [index, code] of codeLines.entries()) {
     const columns = globalRes.flatMap((re) => [...code.matchAll(re)].map((match) => match.index));
     reader.line = index;
     readLine(reader, code, new Set(columns));
@@ -226,12 +225,12 @@ function readFlow(lines, assertionRes, assertingFinally) {
   return { flow, finallyAsserted: reader.finallyAsserted };
 }
 
-export function readCsharpFlow(lines, assertionRes) {
+export function readCsharpFlow(codeLines, assertionRes) {
   let known = new Set();
-  let reading = readFlow(lines, assertionRes, known);
+  let reading = readFlow(codeLines, assertionRes, known);
   while (reading.finallyAsserted.size > known.size) {
     known = reading.finallyAsserted;
-    reading = readFlow(lines, assertionRes, known);
+    reading = readFlow(codeLines, assertionRes, known);
   }
   return reading.flow;
 }
