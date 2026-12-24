@@ -27,15 +27,16 @@ add_stand_in shfmt 'bash -n "${@: -1}"'
 add_stand_in gofmt '! grep -Hn "^func {" "${@: -1}"'
 
 check_exec_bit() {
-  local job=standards-exec-bit text command directive
+  local job=standards-exec-bit script="it's \$(touch ran) \"me\".sh" text command directive
   text="$(stated_text standards-exec-bit)"
   assert_contains "$job says to run the command that it prints" "$text" 'Run each git update-index command above.'
-  printf '#!/bin/sh\n' >"$consumer/run me.sh"
-  expect_job_fails 'a script without the mode' 'run me.sh: ' "$job" 'run me.sh'
-  assert_contains "$job names skipping it as not a fix" "$out" 'Not a fix: removing the shebang of a script that is run, or skipping this hook.'
-  command="$(sed -n "s/.* Fix: run '\(.*\)', then commit\.$/\1/p" <<<"$out")"
+  printf '#!/bin/sh\n' >"$consumer/$script"
+  expect_job_fails 'a script without the mode' "$script: " "$job" "$script"
+  assert_contains "$job names skipping it as not a fix" "$out" 'Not a fix: skipping this hook.'
+  command="$(sed -n 's/.* Fix: run "\(.*\)", then commit\..*/\1/p' <<<"$out")"
   (cd "$consumer" && eval "$command")
-  expect_stated_fix_passes 'the command that it prints, after git add' "$job" 'run me.sh'
+  expect_stated_fix_passes 'the command that it prints, after git add' "$job" "$script"
+  assert_file_absent "$job quotes a file name that holds a command" "$consumer/ran"
 
   directive="$(sed -n "s/.*only source the file, replace its shebang line with '\([^']*\)'.* and stage it instead.*/\1/p" <<<"$text")"
   printf '#!/bin/sh\nx=1\n' >"$consumer/sourced.sh"

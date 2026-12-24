@@ -46,10 +46,13 @@ while IFS= read -r entry; do
     '100644 '*) [ -f "$f" ] || continue ;;
     *) continue ;;
   esac
-  printf '%s: has a shebang but git index mode is 100644. Fix: run '\''chmod +x -- "%s" && git update-index --chmod=+x -- "%s"'\'', then commit.\n' "$f" "$f" "$f" >&2
+  case "$f" in
+    *"'"*) quoted=$(printf '%s\n' "$f" | sed "s/'/'\\\\''/g") ;;
+    *) quoted=$f ;;
+  esac
+  printf "%s: has a shebang but git index mode is 100644. Fix: run \"chmod +x -- '%s' && git update-index --chmod=+x -- '%s'\", then commit. Not a fix: skipping this hook.\n" "$f" "$quoted" "$quoted" >&2
   failed=1
 done <<EOF
 $entries
 EOF
-[ "$failed" -eq 0 ] || echo "If nothing runs a file above directly, remove its shebang instead; in a shell file, replace it with '# shellcheck shell=<shell>' so that ShellCheck still reads the file. Not a fix: removing the shebang of a script that is run, or skipping this hook." >&2
 exit "$failed"
