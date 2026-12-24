@@ -619,9 +619,63 @@ out="$(without_reader "$repo")"
 check 'without jq and node source-control.yaml still names the organization policy' '1' \
   "$(count_in "$out" "comment_lint${TAB}block${TAB}melodic-software/standards:")"
 
-printf '{broken\n"commentPolicy"\n' >"$repo/automation.json"
-check 'an automation.json that is not JSON is still reported as such' '1' \
-  "$(count_in "$(bash "$SUT" "$repo" 2>&1)" "comment_lint${TAB}invalid${TAB}automation.json: does not parse")"
+refusal() {
+  local out rc=0
+  out="$(bash "$SUT" "$@" "$repo" 2>&1)" || rc=$?
+  printf '%s %s %s %s %s' "$rc" "$(count_in "$out" "comment-settings: automation.json: ")" \
+    "$(count_in "$out" 'Fix: ')" "$(count_in "$out" 'Not a fix: ')" "$(count_in "$out" "$TAB")"
+}
+for source in "$repo" "$(policy_repo - - - -)"; do
+  repo="$source"
+  for text in '{broken' $'{broken\n"commentPolicy"' '{"conventions":{"standardsRepository":"melodic-software/standards"}' '' '[]' '{}{}'; do
+    printf '%s' "$text" >"$repo/automation.json"
+    check "automation.json as '$text' stops the read" '4 1 1 1 0' "$(refusal)"
+    check "automation.json as '$text' stops the lint read" '4 1 1 1 0' "$(refusal --lint)"
+  done
+  for value in '"melodic-software"' '"https://github.com/melodic-software/standards"' '"melodic-software/standards\n"' '" "' '""' 5 '{}' '["melodic-software/standards"]'; do
+    printf '{"conventions":{"standardsRepository":%s}}' "$value" >"$repo/automation.json"
+    check "standardsRepository $value stops the read" '4 1 1 1 0' "$(refusal)"
+  done
+  for value in '"melodic-software/standards"' '[{"standardsRepository":"melodic-software/standards"}]' false; do
+    printf '{"conventions":%s}' "$value" >"$repo/automation.json"
+    check "conventions $value stops the read" '4 1 1 1 0' "$(refusal)"
+  done
+  for value in '"off"' '["block"]' '{"lint":""}' '{"lint":"block\n"}' '{"posture":"none\n"}' '{"keepList":"x\ncomment_lint\toff\tautomation.json"}' '{"docMaxLines":[3]}' '{"exclude":"**"}' '{"allow":["a\nb"]}'; do
+    printf '{"conventions":{"commentPolicy":%s}}' "$value" >"$repo/automation.json"
+    check "commentPolicy $value stops the read" '4 1 1 1 0' "$(refusal)"
+    check "commentPolicy $value stops the lint read" '4 1 1 1 0' "$(refusal --lint)"
+  done
+  rm "$repo/automation.json"
+  ln -s elsewhere.json "$repo/automation.json"
+  check 'a symlinked automation.json stops the read' '4 1 1 1 0' "$(refusal)"
+  rm "$repo/automation.json"
+done
+printf '{"conventions":{"commentPolicy":"off"}}' >"$repo/automation.json"
+check 'a commentPolicy that is not an object is named' '1' \
+  "$(bash "$SUT" "$repo" 2>&1 | grep -c '^comment-settings: automation.json: conventions.commentPolicy is not a JSON object')"
+older="$TMP/older"
+mkdir -p "$older/comment-lint"
+cp "$HERE/comment-settings.sh" "$HERE/resolve-convention-home.sh" "$older/comment-lint/"
+cp -R "$HERE/../lib" "$older/lib"
+printf 'automation_conventions_get() { return 1; }\n' >"$older/lib/automation-conventions.sh"
+printf '{"conventions":{"standardsRepository":"melodic-software/standards"}}' >"$repo/automation.json"
+out="$(bash "$older/comment-lint/comment-settings.sh" --lint "$repo" 2>&1)"
+check 'an automation-conventions.sh without the needed function stops the read' '4 1' \
+  "$? $(count_in "$out" 'Fix: copy comment-settings.sh and every automation-conventions file from one commit')"
+for value in '"none"' '"False"' null; do
+  printf '{"conventions":{"standardsRepository":%s}}' "$value" >"$repo/automation.json"
+  check "standardsRepository $value names no organization policy" \
+    "comment_lint${TAB}unset${TAB}no valid value in $TEAM_ONLY" "$(lines_for "$repo" comment_lint)"
+done
+
+repair="$TMP/repair.json"
+repaired_lint() { COMMENT_SETTINGS_REPAIR="$repair" bash "$SUT" "$repo" 2>/dev/null | grep "^comment_lint$TAB"; }
+printf '{"conventions":{"standardsRepository":"none","commentPolicy":{"lint":"report"}}}' >"$repair"
+for broken in '{"conventions":{"standardsRepository":"acme","commentPolicy":{"lint":"block"}}}|block' \
+  '{"conventions":{"commentPolicy":{"lint":""}}}|report' '{broken|report' '{"conventions":{"commentPolicy":{}}}|unset'; do
+  printf '%s' "${broken%|*}" >"$repo/automation.json"
+  check "a repair of '${broken%|*}' supplies only what that file does not say" "${broken##*|}" "$(repaired_lint | cut -f 2)"
+done
 
 if ((fails > 0)); then
   printf '%d check(s) failed\n' "$fails" >&2

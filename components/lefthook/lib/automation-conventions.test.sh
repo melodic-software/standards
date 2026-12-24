@@ -32,7 +32,12 @@ cat >"$work/automation.json" <<'JSON'
       "exclude": []
     },
     "badArray": ["ok", {"nested": true}],
-    "scalarBranch": "leaf"
+    "scalarBranch": "leaf",
+    "forged": "a\nb",
+    "trailingBreak": "block\n",
+    "nul": "blo\u0000ck",
+    "forgedList": ["a", "b\tc"],
+    "nothing": null
   }
 }
 JSON
@@ -41,6 +46,7 @@ printf '' >"$work/empty.json"
 printf '{invalid\n' >"$work/broken.json"
 printf '{"a":1}\n{"b":2}\n' >"$work/multi.json"
 printf '[1, 2, 3]\n' >"$work/array-root.json"
+printf '\357\273\277{"conventions":{"standardsRepository":"melodic-software/standards"}}\n' >"$work/byte-order-mark.json"
 ln -s "$work/automation.json" "$work/linked.json"
 
 jq_bin="$(command -v jq || true)"
@@ -186,6 +192,41 @@ for backend in jq node; do
     run_case "$sh_bin" "$bpath" automation_conventions_get "$work/array-root.json" conventions.standardsRepository
     assert_exit "$tag: array-root JSON exits 1" 1 "$rc"
     assert_silent "$tag: array-root JSON has empty stdout" "$out"
+
+    while read -r fn key want value; do
+      run_case "$sh_bin" "$bpath" "automation_conventions_$fn" "$work/automation.json" "conventions.$key"
+      assert_exit "$tag: $fn $key" "$want" "$rc"
+      assert_eq "$tag: $fn $key prints" "$value" "$out"
+    done <<'CASES'
+get_line standardsRepository 0 melodic-software/standards
+get_line sourceControl.workspaceEnvironmentDown 0 false
+get_line missingKey 1
+get_line nothing 1
+get_line forged 4
+get_line trailingBreak 4
+get_line nul 4
+get_line commentPolicy 4
+get_line commentPolicy.allow 4
+get_line commentPolicy.emptyString 4
+list_lines commentPolicy.allow 0 ^# allow-me$
+list_lines commentPolicy.exclude 0
+list_lines missingKey 1
+list_lines forgedList 4
+list_lines badArray 4
+list_lines standardsRepository 4
+get_line scalarBranch.lint 5
+get_line badArray.lint 5
+list_lines scalarBranch.allow 5
+get_line nothing.lint 1
+CASES
+    run_case "$sh_bin" "$bpath" automation_conventions_get_line "$work/byte-order-mark.json" conventions.standardsRepository
+    assert_exit "$tag: a byte order mark before the object is accepted" 0 "$rc"
+    assert_eq "$tag: the value after a byte order mark" "melodic-software/standards" "$out"
+    for not_an_object in empty broken multi array-root; do
+      run_case "$sh_bin" "$bpath" automation_conventions_get_line "$work/$not_an_object.json" conventions.standardsRepository
+      assert_exit "$tag: get_line from $not_an_object.json exits 2" 2 "$rc"
+      assert_silent "$tag: get_line from $not_an_object.json has empty stdout" "$out"
+    done
 
     for bad_path in "" ".conventions" "conventions." "conventions..x" "conventions[0]" "conventions;id"; do
       run_case "$sh_bin" "$bpath" automation_conventions_get "$work/automation.json" "$bad_path"
