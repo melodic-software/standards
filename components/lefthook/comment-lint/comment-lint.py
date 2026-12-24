@@ -557,7 +557,6 @@ def _opening(
 
 
 def _shebangs(text: str, template: bool) -> list[int]:
-    """The line of each shebang comment-census.py's shebang_lines finds."""
     return [
         text.count("\n", 0, at) + 1 for at, _ in _CENSUS.shebang_lines(text, template)
     ]

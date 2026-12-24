@@ -447,8 +447,6 @@ DESYNC = 'cat >stub <<\'STUB\'\necho "$STUB_LOG" "it\'s"\nSTUB\n'
 
 
 class ShellTokenRecognition(unittest.TestCase):
-    """A '#' starts a shell comment only where POSIX token recognition says so."""
-
     def test_hash_inside_quotes_after_a_heredoc_is_no_comment(self):
         for line in (
             "printf '#!/bin/bash\\necho m\\n' >a.sh",
@@ -562,8 +560,6 @@ def _sweep_texts():
 
 
 class ShellTruncationSweep(unittest.TestCase):
-    """Cut every shell text at every offset: the scan always finishes, and a comment added after the cut is found."""
-
     def test_every_prefix_scans_and_a_comment_after_it_is_found(self):
         from pygments.lexers import get_lexer_by_name
 
