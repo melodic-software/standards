@@ -6,6 +6,7 @@ import path from "node:path";
 import test from "node:test";
 
 import {
+  DEFAULT_ORG_VARS_PATH,
   extractVarReferences,
   scanVarsRegistry,
   validateOrgVarsManifest,
@@ -142,6 +143,31 @@ test("scanVarsRegistry skips tracked workflow files deleted in the working tree"
   assert.equal(result.filesScanned, 1);
   assert.deepEqual(result.findings, []);
 });
+
+const USES_DEPLOY_SLOT = {
+  ".github/workflows/ci.yml": `jobs:\n  a:\n    if: \${{ vars.DEPLOY_SLOT }}\n`,
+};
+const REGISTRIES_NAMED_BY_THE_MESSAGE = {
+  ".github/repo-vars.json": { schemaVersion: 1, vars: ["DEPLOY_SLOT"] },
+  "org-vars.json": { schemaVersion: 1, variables: [{ name: "DEPLOY_SLOT" }] },
+};
+for (const [registry, content] of Object.entries(REGISTRIES_NAMED_BY_THE_MESSAGE)) {
+  test(`the message names ${registry}, and an entry there clears the finding`, async (t) => {
+    const before = await makeFixtureRepo(t, USES_DEPLOY_SLOT);
+    const { findings } = await scanVarsRegistry({ root: before, useGit: false });
+    assert.equal(findings.length, 1);
+    assert.ok(findings[0].message.includes(registry));
+
+    const root = await makeFixtureRepo(t, {
+      ...USES_DEPLOY_SLOT,
+      [registry]: JSON.stringify(content),
+    });
+    const orgVarsPath =
+      registry === "org-vars.json" ? path.join(root, registry) : DEFAULT_ORG_VARS_PATH;
+    const after = await scanVarsRegistry({ root, orgVarsPath, useGit: false });
+    assert.deepEqual(after.findings, []);
+  });
+}
 
 test("scanVarsRegistry rejects a named org-vars file that does not exist", async (t) => {
   const root = await makeFixtureRepo(t, {});
