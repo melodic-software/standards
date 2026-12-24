@@ -2,7 +2,7 @@
 
 One file per language or concern, `<ecosystem>.org.yaml`, is the organization's record. It holds the commands that shared CI runs for it, so a repository can run the same checks before a push. A repository's own record, `<ecosystem>.yaml`, then holds only what differs. The `<ecosystem>.yaml` files in this folder are this repository's own.
 
-The files follow the [ecosystem-commands contract](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/ecosystem-commands/README.md), which owns the keys, the schema and the order of the layers.
+The files follow the [ecosystem-commands contract](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/ecosystem-commands.md), which owns the keys, the schema and the order of the layers.
 
 ## Readers
 

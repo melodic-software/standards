@@ -3,8 +3,7 @@
 The org commit-subject convention, as one file:
 [`commit-convention.yml`](commit-convention.yml). No other repository holds a copy. A repository's own
 `conventions.sourceControl.subjectPattern` in `automation.json` (canonical) or legacy
-`subject_pattern` in `docs/conventions/source-control.yaml` during migration wins over this file
-([seam contract](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/commit-convention/README.md)).
+`subject_pattern` in `docs/conventions/source-control.yaml` during migration wins over this file.
 
 ## What reads it
 
