@@ -62,7 +62,8 @@ The commit hooks ([`components/lefthook`](../lefthook/README.md)) and CI
 `biome-complexity.json`. The later file wins, so the repository's own file needs
 only its scope and the rules it changes. An editor or a direct `biome` run reads
 only that file and what it extends. For the hooks, `automation.json`, or
-`.github/automation.json` without one in the root, decides the rest:
+`.github/automation.json` without one in the root, decides the rest. They read it
+as staged and as committed in `HEAD`, and the stricter one applies:
 
 | `automation.json` | Hooks |
 | --- | --- |
@@ -77,7 +78,8 @@ The Biome mode is `checks.runChecks.biomeMode`, otherwise
 
 To run Biome by hand as the table says, with the same three layers, start
 [`biome.sh`](biome.sh) from the repository root with a Biome command and its
-arguments, such as `check -- src/example.ts`.
+arguments, such as `check -- src/example.ts`. It reads `automation.json` from the
+working tree.
 
 For new packages and diff-ratcheted modules that enforce function complexity and
 parameter arity (`noExcessiveCognitiveComplexity` max 15, `useMaxParams` max 5)

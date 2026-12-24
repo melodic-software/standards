@@ -4,20 +4,28 @@ require_node() {
   checks_require_tool node 'https://nodejs.org/en/download' "$1"
 }
 
+has_automation_settings() {
+  for settings_file in automation.json .github/automation.json; do
+    [ ! -f "$settings_file" ] || return 0
+    ! git cat-file -e "HEAD:./$settings_file" 2>/dev/null || return 0
+  done
+  return 1
+}
+
 read_biome_policy() {
   biome_policy=unmanaged
-  [ -f automation.json ] || [ -f .github/automation.json ] || return 0
+  has_automation_settings || return 0
   require_node 'this check'
-  biome_policy=$(node "$standards_root/components/lefthook/lib/biome-policy.mjs" "$hook") || exit 1
+  biome_policy=$(node "$standards_root/components/lefthook/lib/biome-policy.mjs" "$hook" "$1") || exit 1
 }
 
 exit_unless_biome_applies() {
   case $biome_policy in
     enforced | new-errors) return ;;
-    off) echo "$hook: skipped, because automation.json does not enforce Biome." >&2 ;;
+    off) echo "$hook: skipped, because the automation.json settings do not enforce Biome." >&2 ;;
     *)
       [ -z "$repository_biome_file" ] || return 0
-      echo "$hook: skipped, because automation.json does not enforce Biome and this repository has no biome.json or biome.jsonc." >&2
+      echo "$hook: skipped, because the automation.json settings do not enforce Biome and this repository has no biome.json or biome.jsonc." >&2
       ;;
   esac
   exit 0
@@ -89,7 +97,7 @@ prepare_biome() {
   elif [ -f biome.jsonc ]; then
     repository_biome_file=biome.jsonc
   fi
-  read_biome_policy
+  read_biome_policy "${3:-commit}"
   exit_unless_biome_applies
   find_biome
   layered_config=""

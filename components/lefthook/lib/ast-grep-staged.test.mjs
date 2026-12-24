@@ -149,6 +149,15 @@ test("the settings in .github/automation.json hold when the root has none", (t) 
   assert.equal(runHook(rootDir, FILE).status, 1);
 });
 
+test("a wrong exclusion in .github/automation.json is reported in that file", (t) => {
+  const { rootDir } = useRepository(t);
+  const { "automation.json": text } = excluding("src/*.ts");
+  stage(rootDir, { [FILE]: comparisons("a"), ".github/automation.json": text });
+  const { status, stderr } = runHook(rootDir, FILE);
+  assert.equal(status, 1);
+  assert.match(stderr, /: \.github\/automation\.json: checks\.staticAnalysis/u);
+});
+
 const COMMITTED_SCOPES = {
   "the advisory mode": staticAnalysis({ mode: "advisory" }),
   "the exclusions": excluding(EXCLUSION),

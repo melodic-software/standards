@@ -43,29 +43,32 @@ export function hasSettings() {
 }
 
 export function readChecks() {
+  const stagedConfig = findConfigAt(INDEX) ?? EMPTY_CONFIG;
   return {
     committed: readCommittedChecks(),
-    staged: parseChecks(findConfigAt(INDEX) ?? EMPTY_CONFIG),
+    staged: parseChecks(stagedConfig),
+    stagedFile: stagedConfig.file,
   };
 }
 
 export function readWorktreeChecks() {
   const readText = (file) => (existsSync(file) ? readFileSync(file, "utf8") : null);
-  return parseChecks(findConfig(readText) ?? EMPTY_CONFIG);
+  const config = findConfig(readText);
+  return config && parseChecks(config);
 }
 
-export function isSwitchedOn({ runChecks = {}, staticAnalysis = {}, tools = {} }, check) {
-  const shared = runChecks[toCamelCase(check)];
+export function isSwitchedOn({ runChecks, staticAnalysis, tools }, check) {
+  const shared = runChecks?.[toCamelCase(check)];
   return (
-    shared?.enabled ?? shared ?? staticAnalysis.tools?.[check]?.enabled ?? tools[check] ?? true
+    shared?.enabled ?? shared ?? staticAnalysis?.tools?.[check]?.enabled ?? tools?.[check] ?? true
   );
 }
 
-export function readMode({ runChecks = {}, staticAnalysis = {} }, check) {
+export function readMode({ runChecks, staticAnalysis }, check) {
   return (
-    runChecks[`${toCamelCase(check)}Mode`] ??
-    staticAnalysis.tools?.[check]?.mode ??
-    staticAnalysis.mode
+    runChecks?.[`${toCamelCase(check)}Mode`] ??
+    staticAnalysis?.tools?.[check]?.mode ??
+    staticAnalysis?.mode
   );
 }
 

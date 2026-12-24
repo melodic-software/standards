@@ -2,11 +2,12 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 
-import { isSwitchedOn, readMode, readWorktreeChecks } from "./check-settings.mjs";
+import { isSwitchedOn, readChecks, readMode, readWorktreeChecks } from "./check-settings.mjs";
 
 const STANDARDS_ROOT = path.resolve(import.meta.dirname, "../../..");
 const DEFAULTS_FILE = "components/check-defaults/check-defaults.json";
 const POLICY_BY_MODE = { enforcing: "enforced", auto: "new-errors", advisory: "off" };
+const STRICTEST_FIRST = ["enforced", "new-errors", "unmanaged", "off"];
 
 function readSharedMode() {
   try {
@@ -21,16 +22,27 @@ function readSharedMode() {
   );
 }
 
-function readPolicy() {
-  const checks = readWorktreeChecks();
+function policyOf(checks) {
   if (!isSwitchedOn({ runChecks: checks.runChecks }, "biome")) return "unmanaged";
   if (!isSwitchedOn(checks, "biome")) return "off";
   return POLICY_BY_MODE[readMode(checks, "biome") ?? readSharedMode()] ?? "off";
 }
 
+function readWorktreePolicy() {
+  const checks = readWorktreeChecks();
+  return checks === null ? "unmanaged" : policyOf(checks);
+}
+
+function readCommitPolicy() {
+  const { committed, staged } = readChecks();
+  const policies = [policyOf(committed ?? {}), policyOf(staged)];
+  return STRICTEST_FIRST.find((policy) => policies.includes(policy));
+}
+
+const [caller, settingsSource] = process.argv.slice(2);
 try {
-  process.stdout.write(readPolicy());
+  process.stdout.write(settingsSource === "worktree" ? readWorktreePolicy() : readCommitPolicy());
 } catch (error) {
-  process.stderr.write(`${process.argv[2]}: ${error.message}\n`);
+  process.stderr.write(`${caller}: ${error.message}\n`);
   process.exitCode = 1;
 }
