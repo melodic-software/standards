@@ -5,6 +5,13 @@ import os from "node:os";
 import path from "node:path";
 import { after } from "node:test";
 
+const localGitVariables = execFileSync("git", ["rev-parse", "--local-env-vars"], {
+  encoding: "utf8",
+});
+for (const name of localGitVariables.trim().split("\n")) {
+  delete process.env[name];
+}
+
 export function findCheckout(repository, variable, needed) {
   const configured = process.env[variable];
   const ghqRoot = () => {
