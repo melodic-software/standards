@@ -748,3 +748,19 @@ test("audit-fleet.ts run-batch has zizmor read tracked files that a .gitignore n
   });
   assert.deepEqual(run.failedChecks, ["Audit with zizmor", "Check action pins"]);
 });
+
+test("maintenance-audit-fleet.yml lists the installation with a token that reads only metadata", () => {
+  const file = ".github/workflows/maintenance-audit-fleet.yml";
+  const { jobs } = parseYaml(fs.readFileSync(path.join(REPO_ROOT, file), "utf8"));
+  const step = jobs["collect-repositories"].steps.find(
+    ({ id }: { id?: string }) => id === "app-token",
+  );
+  const access = Object.entries(step.with).filter(([input]) =>
+    /^(?:permission-|skip-token-revoke$)/u.test(input),
+  );
+  assert.deepEqual(
+    access,
+    [["permission-metadata", "read"]],
+    `${file}: step app-token of job collect-repositories may only read metadata, and its token must be revoked after the job, because it reaches the whole installation and .github/zizmor-local.yaml ignores this step. Fix: set permission-metadata: read as its only permission and leave out skip-token-revoke. A step that needs more access gets its own token with repositories set. Not a fix: changing this test.`,
+  );
+});
