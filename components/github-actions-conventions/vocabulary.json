@@ -77,8 +77,8 @@
       { "name": "validate-onboard-catalog", "status": "in-use" },
       {
         "name": "verify",
-        "status": "reserved",
-        "purpose": "Host the non-review verify activities: check-intent, test-e2e and release-readiness."
+        "status": "in-use",
+        "purpose": "Host the verify activities that are not a review: branch-origin, and as planned lanes check-intent, test-e2e and release-readiness."
       }
     ],
     "post-merge": [

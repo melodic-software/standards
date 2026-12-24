@@ -31,23 +31,31 @@ fetch_to() {
   [[ ! -f "$CI_WORKFLOWS/$file" ]] || cp "$CI_WORKFLOWS/$file" "$2"
 }
 fetch_printing_status() {
-  printf 404
-  return 22
+  if [[ -f "$CI_WORKFLOWS/\${1#"$CI_WORKFLOWS_RAW/"}" ]]; then
+    fetch_to "$@"
+    printf 200
+  else
+    printf 404
+    return 22
+  fi
 }
-timeout() { printf 'run\\t%s\\n' "$@" >&3; }
+timeout() {
+  printf 'run\\t%s\\n' "$@" >&3
+  [[ -z "\${URL+set}" ]] || printf 'release\\t%s\\t%s\\n' "$BIN" "$URL" >&3
+}
 report_hook_tool() { :; }
 install_ci_release_tools && install_registry_hook_tools
 `;
 const FOLDER_VARIABLE = /^(?<name>\w+)="\$CI_WORKFLOWS_RAW\/(?<folder>.+)"$/gmu;
 
-function runInstallers() {
+function runInstallers(checkout) {
   const script = [
     "-c",
     RUN_INSTALLERS_WITH_LISTED_DOWNLOADS,
     "bash",
     SETUP_FILE,
     scratch,
-    ciWorkflows,
+    checkout,
   ];
   const { status, stdout, stderr } = spawnSync("bash", script, { encoding: "utf8" });
   assert.equal(
@@ -57,17 +65,30 @@ function runInstallers() {
   );
   const events = stdout.split("\n").map((line) => line.split("\t"));
   const about = (kind, copy) => events.filter((event) => event[0] === kind && event[1] === copy);
-  return events
+  const downloads = events
     .filter(([kind]) => kind === "download")
     .map(([, copy, file]) => ({
       file,
       isRun: about("run", copy).length > 0,
       pins: about("read", copy).map(([, , name, value]) => ({ name, value })),
     }));
+  const releases = events
+    .filter(([kind]) => kind === "release")
+    .map(([, tool, url]) => ({ tool, url }));
+  return { downloads, releases };
 }
 
 function hasContent(file) {
   return (statSync(path.join(ciWorkflows, file), { throwIfNoEntry: false })?.size ?? 0) > 0;
+}
+
+function isActionOf(tool, { file }) {
+  return path.basename(path.dirname(file)) === tool;
+}
+
+function hasPinnedUrl({ tool, url }, downloads) {
+  const { pins = [] } = downloads.find((download) => isActionOf(tool, download)) ?? {};
+  return /^https:\/\/\S+$/u.test(url) && pins.some(({ value }) => value && url.includes(value));
 }
 
 function listNamedFiles() {
@@ -83,15 +104,18 @@ function listNamedFiles() {
 }
 
 test("every ci-workflows file that the cloud setup downloads exists", () => {
-  const files = runInstallers().map(({ file }) => file);
+  const emptyCheckout = scratch;
+  const seen = runInstallers(emptyCheckout).downloads;
   const unseen = listNamedFiles().filter(
-    (named) => !files.some((file) => path.matchesGlob(file, named)),
+    (named) => !seen.some(({ file }) => path.matchesGlob(file, named)),
   );
   assert.ok(
-    files.length > 0 && unseen.length === 0,
+    seen.length > 0 && unseen.length === 0,
     `This test did not see ${SETUP} download ${unseen.join(", ") || "any file"} from ci-workflows, so a move there would go unnoticed. Fix: in RUN_INSTALLERS_WITH_LISTED_DOWNLOADS of ${THIS_TEST}, call every function of ${SETUP} that downloads from ci-workflows, replace the functions that fetch, and use the names that ${SETUP} has now. If ${SETUP} downloads nothing from ci-workflows any more, delete this test. Not a fix: a list of files here.`,
   );
-  const missing = files.filter((file) => !hasContent(file));
+  const missing = runInstallers(ciWorkflows)
+    .downloads.map(({ file }) => file)
+    .filter((file) => !hasContent(file));
   assert.deepEqual(
     missing,
     [],
@@ -100,7 +124,8 @@ test("every ci-workflows file that the cloud setup downloads exists", () => {
 });
 
 test("the cloud setup reads a version from every ci-workflows file that pins one", () => {
-  const present = runInstallers().filter(({ file }) => hasContent(file));
+  const { downloads, releases } = runInstallers(ciWorkflows);
+  const present = downloads.filter(({ file }) => hasContent(file));
   const unused = present.filter(({ isRun, pins }) => !isRun && pins.length === 0);
   assert.deepEqual(
     unused.map(({ file }) => file),
@@ -114,5 +139,14 @@ test("the cloud setup reads a version from every ci-workflows file that pins one
     unreadable,
     [],
     `${SETUP} finds no value for ${unreadable.join(", ")} of the ci-workflows checkout ${ciWorkflows}. It reads the text of the file, so the value must stand there itself: a re-export or a renamed constant leaves new cloud sessions without the tool. Fix: if ci-workflows main has the value there, update that checkout to main; otherwise name in ${SETUP} the file and the name that hold it on main now. Not a fix: removing the download or the tool, or writing the version into ${SETUP}.`,
+  );
+  const absent = downloads.filter(({ file }) => !hasContent(file));
+  const unpinned = releases
+    .filter(({ tool }) => !absent.some((download) => isActionOf(tool, download)))
+    .filter((release) => !hasPinnedUrl(release, downloads));
+  assert.deepEqual(
+    unpinned,
+    [],
+    `${SETUP} starts the installer for ${unpinned.map(({ tool }) => tool).join(", ")} with a URL that is empty, incomplete or without the version that it read from action.yml of that tool in the ci-workflows checkout ${ciWorkflows}, so new cloud sessions lack the tool. Fix: if ci-workflows main has the URL in the form that ${SETUP} reads, update that checkout to main; otherwise change ${SETUP} so that it reads the URL as it stands on main now. If ${SETUP} reads the version with a new function, add it to the reader loop in RUN_INSTALLERS_WITH_LISTED_DOWNLOADS of ${THIS_TEST}. Not a fix: removing the tool, or writing the URL into ${SETUP}.`,
   );
 });
