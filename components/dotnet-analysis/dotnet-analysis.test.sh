@@ -49,7 +49,8 @@ assert_contains 'dotnet build: bad fixture enforces conditional simplification (
 assert_contains 'dotnet build: bad fixture enforces code-quality (CA1051)' "$out" 'CA1051'
 assert_contains 'dotnet build: bad fixture enforces Sonar rules (S1104)' "$out" 'S1104'
 assert_contains 'dotnet build: bad fixture reports boolean operator cap (S1067)' "$out" 'warning S1067'
-assert_contains 'dotnet build: bad fixture reports parameter limit (S107)' "$out" 'warning S107'
+assert_contains 'dotnet build: a method with 8 parameters fails the build (S107)' "$out" \
+  'error S107: Method has 8 parameters, which is greater than the 7 authorized.'
 assert_contains 'dotnet build: bad fixture reports magic numbers (S109)' "$out" 'warning S109'
 assert_contains 'dotnet build: bad fixture reports nesting depth cap (S134)' "$out" 'warning S134'
 assert_contains 'dotnet build: bad fixture enforces redundant boolean literal removal (S1125)' "$out" 'error S1125'
@@ -63,7 +64,7 @@ assert_contains 'dotnet build: bad fixture bans Assembly.GetTypes reflection sca
 assert_contains 'dotnet build: bad fixture enforces threading rules (VSTHRD100)' "$out" 'error VSTHRD100'
 assert_contains 'dotnet build: a method of cognitive complexity 16 fails the build (S3776)' "$out" \
   'error S3776: Refactor this method to reduce its Cognitive Complexity from 16 to the 15 allowed.'
-for rule in S107 S109 S134 S1067 S1226; do
+for rule in S109 S134 S1067 S1226; do
   assert_not_contains "dotnet build: $rule fails no build" "$out" "error $rule"
 done
 assert_not_contains 'dotnet build: bad fixture allows a constant URI (S1075)' "$out" 'S1075'
