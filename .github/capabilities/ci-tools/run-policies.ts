@@ -242,7 +242,11 @@ function runDistributionLane(): void {
     "distribution/sync-manifest-dest-overrides.test.sh",
     "distribution/report-waiting-dependabot.test.sh",
   ]);
-  run("node", ["--test", "distribution/compute-sync-targets.test.mjs"]);
+  run("node", [
+    "--test",
+    "distribution/compute-sync-targets.test.mjs",
+    "distribution/relock-pull-request.test.mjs",
+  ]);
   run("bash", ["harness/shell/run-tests.sh", "components/comment-policy/comment-policy.test.sh"]);
   run("node", ["--test", "components/trusted-actors/trusted-actors.test.mjs"]);
   run("node", ["--test", "components/check-defaults/check-defaults.test.mjs"]);
