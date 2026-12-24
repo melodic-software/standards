@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import test from "node:test";
@@ -77,15 +78,60 @@ test("--staged compares with HEAD, so only an added suppression blocks", (t) => 
   assert.deepEqual(blockingPairs(rootDir), [["no-suppression-growth", "tool.py"]]);
 });
 
-test("--staged does not judge what the other side of a merge brings", (t) => {
+test("--staged reads a suppression from the index, not from the working tree", (t) => {
   const { rootDir } = useRepository(t);
-  commitFiles(rootDir, { ...LIMITS, "notes.txt": "base\n" });
+  commitFiles(rootDir, { ...LIMITS, "tool.py": "VALUE = 1\n" });
+  stage(rootDir, { "tool.py": "import os  # noqa: F401\n" });
+  writeFiles(rootDir, { "tool.py": "VALUE = 1\n" });
+  assert.deepEqual(blockingPairs(rootDir), [["no-suppression-growth", "tool.py"]]);
+});
+
+test("--staged judges the other files beside a staged file of any size", (t) => {
+  const { rootDir } = useRepository(t);
+  commitFiles(rootDir, LIMITS);
+  const capture = path.join(rootDir, "capture.log");
+  fs.closeSync(fs.openSync(capture, "w"));
+  fs.truncateSync(capture, 130 * 1024 * 1024);
+  stage(rootDir, OVER_LIMIT);
+  assert.deepEqual(blockingPairs(rootDir), FINDING);
+});
+
+function startConflictingMerge(rootDir, { base, feature, main }) {
+  commitFiles(rootDir, { ...LIMITS, ...base });
   git(rootDir, "checkout", "-q", "-b", "feature");
-  commitFiles(rootDir, { "notes.txt": "feature\n" });
+  commitFiles(rootDir, feature);
   git(rootDir, "checkout", "-q", "main");
-  commitFiles(rootDir, { ...OVER_LIMIT, "notes.txt": "main\n" });
+  commitFiles(rootDir, main);
   git(rootDir, "checkout", "-q", "feature");
   assert.throws(() => git(rootDir, "merge", "main"));
+}
+
+test("--staged blames a resolved conflict only for what neither side had", (t) => {
+  const { rootDir } = useRepository(t);
+  const unused = (name) => `import ${name}  # noqa: F401\n`;
+  startConflictingMerge(rootDir, {
+    base: { "tool.py": "VALUE = 1\n" },
+    feature: { "tool.py": `${unused("re")}VALUE = 2\n` },
+    main: { "tool.py": `${unused("os")}VALUE = 3\n` },
+  });
+  stage(rootDir, { "tool.py": `${unused("re")}${unused("os")}VALUE = 2\n` });
+  assert.deepEqual(blockingPairs(rootDir), []);
+
+  stage(rootDir, { "tool.py": `${unused("re")}${unused("os")}${unused("sys")}VALUE = 2\n` });
+  const { blockingFindings } = runPolicyRatchets({ rootDir, staged: true });
+  assert.deepEqual(
+    blockingFindings.map(({ rule, line }) => [rule, line]),
+    [["no-suppression-growth", 3]],
+  );
+});
+
+test("--staged does not judge what the other side of a merge brings", (t) => {
+  const { rootDir } = useRepository(t);
+  startConflictingMerge(rootDir, {
+    base: { "notes.txt": "base\n" },
+    feature: { "notes.txt": "feature\n" },
+    main: { ...OVER_LIMIT, "notes.txt": "main\n" },
+  });
   stage(rootDir, { "notes.txt": "both\n" });
   assert.deepEqual(blockingPairs(rootDir), []);
   stage(rootDir, { [SAMPLE]: functionOf(4) });

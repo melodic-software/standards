@@ -29,7 +29,6 @@ export {
 };
 
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
-const MAX_GIT_OUTPUT_BYTES = 128 * 1024 * 1024;
 const ABSENT_REVISION_STATUS = 1;
 const NO_COMMON_ANCESTOR_STATUS = 1;
 const GITHUB_FIXTURES_PATTERN = /^\.github\/(?:workflows|actions)\/(?:.+\/)?fixtures\//u;
@@ -68,7 +67,7 @@ function normalizeConfigPath(explicitPath) {
 }
 
 function runGit(rootDir, args, input) {
-  return spawnSync("git", args, { cwd: rootDir, input, maxBuffer: MAX_GIT_OUTPUT_BYTES });
+  return spawnSync("git", args, { cwd: rootDir, input, maxBuffer: Number.POSITIVE_INFINITY });
 }
 
 function gitReadError(rootDir, args, result) {
@@ -238,6 +237,7 @@ function toScanEntry(filePath, raw) {
 
 function openWorkingTree(rootDir, comparisonCommit) {
   return {
+    comparisonCommit,
     diffFlags: [],
     readEntry: (filePath) => readScanEntry(rootDir, filePath),
     baseTree: comparisonCommit ? listTree(rootDir, ["-r", comparisonCommit]) : new Map(),
@@ -246,20 +246,24 @@ function openWorkingTree(rootDir, comparisonCommit) {
 
 function openIndex(rootDir, comparisonCommit) {
   const { index, baseTree } = readStagedDiff(rootDir, comparisonCommit);
-  const regularFiles = [...index].filter(([, { mode }]) => REGULAR_FILE_MODES.has(mode));
+  const regularFiles = [...index].filter(
+    ([filePath, { mode }]) => REGULAR_FILE_MODES.has(mode) && !isBinaryPath(filePath),
+  );
   const contents = readBlobs(
     rootDir,
     regularFiles.map(([, { oid }]) => oid),
   );
   const entries = regularFiles
-    .map(([filePath], at) => toScanEntry(filePath, contents[at]))
-    .filter(({ bytes }) => bytes.byteLength <= MAX_FILE_BYTES);
+    .map(([filePath], at) => ({ filePath, raw: contents[at] }))
+    .filter(({ raw }) => raw.byteLength <= MAX_FILE_BYTES)
+    .map(({ filePath, raw }) => toScanEntry(filePath, raw));
   const entryByPath = new Map(entries.map((entry) => [entry.path, entry]));
   return {
+    comparisonCommit,
     diffFlags: [COMPARE_INDEX],
     readEntry: (filePath) => entryByPath.get(filePath) ?? null,
     baseTree,
-    stagedFiles: [...entryByPath.keys()],
+    entryByPath,
   };
 }
 
@@ -506,25 +510,35 @@ function evaluateStrictest(settings, evaluateWith) {
   return evaluations.reduce((merged, next) => mergeEvaluations(merged, next), evaluations[0]);
 }
 
-function selectStagedFiles(rootDir, comparisonCommit) {
-  const source = openIndex(rootDir, comparisonCommit);
-  const mergeHead = resolveCommit(rootDir, "MERGE_HEAD");
-  const changedInMerge = new Set(
-    mergeHead ? listChangedTrackedFiles(rootDir, COMPARE_INDEX, mergeHead) : source.stagedFiles,
+function keepSharedFindings([first, ...others]) {
+  const isSame = (one, other) =>
+    one.rule === other.rule && one.file === other.file && one.line === other.line;
+  const blockingFindings = first.blockingFindings.filter((finding) =>
+    others.every((other) => other.blockingFindings.some((found) => isSame(found, finding))),
   );
-  const trackedFiles = source.stagedFiles.filter((filePath) => changedInMerge.has(filePath));
-  return { trackedFiles, source, wholeTree: { repositoryFiles: [] } };
+  return { ...first, ok: blockingFindings.length === 0, blockingFindings };
+}
+
+function selectStagedFiles(rootDir, comparisonCommit) {
+  const mergeHead = resolveCommit(rootDir, "MERGE_HEAD");
+  const sources = [comparisonCommit, ...(mergeHead ? [mergeHead] : [])].map((commit) =>
+    openIndex(rootDir, commit),
+  );
+  const trackedFiles = [...sources[0].entryByPath.keys()].filter((filePath) =>
+    sources.every(({ entryByPath }) => entryByPath.has(filePath)),
+  );
+  return { trackedFiles, sources, wholeTree: { repositoryFiles: [] } };
 }
 
 function selectWorkingTreeFiles(rootDir, comparisonCommit, { files, changedOnly }) {
   const source = openWorkingTree(rootDir, comparisonCommit);
   const explicitFiles = resolveExplicitFiles(rootDir, files);
   if (explicitFiles === null && !changedOnly) {
-    return { trackedFiles: listTrackedFiles(rootDir), source, wholeTree: {} };
+    return { trackedFiles: listTrackedFiles(rootDir), sources: [source], wholeTree: {} };
   }
   return {
     trackedFiles: explicitFiles ?? listChangedTrackedFiles(rootDir, "HEAD"),
-    source,
+    sources: [source],
     wholeTree: collectWholeTree(rootDir, comparisonCommit, source),
   };
 }
@@ -541,31 +555,37 @@ export function runPolicyRatchets(options = {}) {
 
   const comparisonCommit =
     baseRef && resolveComparisonCommit(rootDir, baseRef, options.pullRequestMergeCommit);
-  const { trackedFiles, source, wholeTree } = options.staged
+  const { trackedFiles, sources, wholeTree } = options.staged
     ? selectStagedFiles(rootDir, comparisonCommit)
     : selectWorkingTreeFiles(rootDir, comparisonCommit, options);
   const gitBinaryPaths = collectGitBinaryPaths(rootDir, trackedFiles, baseRef);
-  const { files, bidiFiles } = collectPolicyScanFiles(rootDir, trackedFiles, source);
-  const baseSnapshot = comparisonCommit
-    ? {
-        ...collectBaseSnapshot(rootDir, comparisonCommit, files, source),
-        changes: collectChanges(rootDir, comparisonCommit, trackedFiles, source),
-      }
-    : undefined;
+  const { files, bidiFiles } = collectPolicyScanFiles(rootDir, trackedFiles, sources[0]);
+  const baseSnapshots = sources.map((source) =>
+    comparisonCommit
+      ? {
+          ...collectBaseSnapshot(rootDir, source.comparisonCommit, files, source),
+          changes: collectChanges(rootDir, source.comparisonCommit, trackedFiles, source),
+        }
+      : undefined,
+  );
   const mutationReport = loadMutationReport(rootDir, options.mutationReportPath);
   const mode = VALID_MODES.has(options.mode) ? options.mode : "auto";
 
   const evaluateWith = (ratchets) =>
-    evaluatePolicyRatchets({
-      files,
-      bidiFiles,
-      ...wholeTree,
-      gitBinaryPaths,
-      ...baseSnapshot,
-      ...(mutationReport ? { mutationReport } : {}),
-      ratchets,
-      mode,
-    });
+    keepSharedFindings(
+      baseSnapshots.map((baseSnapshot) =>
+        evaluatePolicyRatchets({
+          files,
+          bidiFiles,
+          ...wholeTree,
+          gitBinaryPaths,
+          ...baseSnapshot,
+          ...(mutationReport ? { mutationReport } : {}),
+          ratchets,
+          mode,
+        }),
+      ),
+    );
 
   const authority = baseSettings ?? headSettings;
   const needsDefaultsFloor = headSettings.isSubstituted || baseSettings?.isSubstituted;
@@ -699,9 +719,9 @@ function writeTextReport(result) {
   );
 }
 
-function main() {
+export function main(argv = process.argv.slice(2)) {
   try {
-    const options = parseArguments(process.argv.slice(2));
+    const options = parseArguments(argv);
     const result = runPolicyRatchets(options);
     if (options.json) {
       process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
