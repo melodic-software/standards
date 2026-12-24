@@ -60,13 +60,6 @@ for helper in yaml-subset.awk standards-checkout.sh automation-conventions.sh; d
   [ ! -f "$self_dir/$helper" ] || HELPERS="$self_dir"
 done
 readonly YAML_PARSER="$HELPERS/yaml-subset.awk"
-AUTOMATION_HELPER=0
-if [ -f "$HELPERS/automation-conventions.sh" ]; then
-  AUTOMATION_CONVENTIONS_DIR="$HELPERS"
-  # shellcheck source=../lib/automation-conventions.sh
-  . "$HELPERS/automation-conventions.sh"
-  AUTOMATION_HELPER=1
-fi
 
 nl='
 '
@@ -163,8 +156,12 @@ load_yaml() {
 }
 
 AUTOMATION_ACTIVE=0
-if [ "$AUTOMATION_HELPER" -eq 1 ] && tracked_file "$AUTOMATION_JSON_REL"; then
+if [ -f "$HELPERS/automation-conventions.sh" ] && tracked_file "$AUTOMATION_JSON_REL"; then
   in_repo_or_exit "$AUTOMATION_JSON_REL" "the automation file"
+  require_helper automation-conventions.sh "$AUTOMATION_JSON_REL"
+  AUTOMATION_CONVENTIONS_DIR="$HELPERS"
+  # shellcheck source=../lib/automation-conventions.sh
+  . "$HELPERS/automation-conventions.sh"
   AUTOMATION_ACTIVE=1
 fi
 

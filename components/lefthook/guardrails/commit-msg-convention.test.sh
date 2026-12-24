@@ -223,20 +223,20 @@ expect "no resolver anywhere: one notice that the check did not run and how to r
 expect "an empty resolver gives the same notice" "$lone_err" "$(refusal "$REPO" "$WORK/lone/commit-msg-convention.sh")"
 
 restored_parts() {
-  local hook="$1" folder="$2" part state notice
-  for part in yaml-subset.awk standards-checkout.sh; do
-    for state in missing empty; do
-      spoil_part "$state" "$folder/$part"
-      notice="$(refusal "$REPO" "$hook")"
-      expect "${folder#"$WORK"/}: with $part $state the notice names the fix and is not cut" "yes|no" \
-        "$(states_restore_fix "$notice" "$part" "$folder")|$(says "$notice" '(cut at ')"
-      cp "$HERE/../lib/$part" "$folder/"
-      expect "${folder#"$WORK"/}: restoring the $state $part clears that" yes \
-        "$(says "$(refusal "$REPO" "$hook")" 'this clone has no checkout of acme/rules')"
-    done
+  local hook="$1" folder="$2" spoiled part state notice
+  for spoiled in {missing,empty}\ {yaml-subset.awk,standards-checkout.sh} 'empty automation-conventions.sh'; do
+    state="${spoiled% *}" part="${spoiled#* }"
+    spoil_part "$state" "$folder/$part"
+    notice="$(refusal "$REPO" "$hook")"
+    expect "${folder#"$WORK"/}: with $part $state the notice names the fix and is not cut" "yes|no" \
+      "$(states_restore_fix "$notice" "$part" "$folder")|$(says "$notice" '(cut at ')"
+    cp "$HERE/../lib/$part" "$folder/"
+    expect "${folder#"$WORK"/}: restoring the $state $part clears that" yes \
+      "$(says "$(refusal "$REPO" "$hook")" 'this clone has no checkout of acme/rules')"
   done
 }
 new_repo 'standards_repository: acme/rules'
+automation '{}'
 restored_parts "$NO_ORG_CHECK" "$WORK/no-org/hooks"
 mkdir "$WORK/no-org/lib"
 restored_parts "$NO_ORG_CHECK" "$WORK/no-org/hooks"
