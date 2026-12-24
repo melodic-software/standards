@@ -201,6 +201,18 @@ assert_nonzero "empty failed/url entry fails closed" "$rc"
 assert_contains "empty failed/url entry prints validation error" "$out" "incomplete flagged entry"
 assert_file_absent "empty failed/url entry does not invoke gh issue create" "$body_path"
 
+failing_cat="$scratch/failing-cat"
+mkdir -p "$failing_cat"
+printf '#!/bin/sh\nexit 1\n' >"$failing_cat/cat"
+chmod +x "$failing_cat/cat"
+for mode in create open; do
+  PATH="$failing_cat:$PATH" run_flow "unrendered-$mode" "$mode"
+  assert_nonzero "$mode flow fails when the issue body cannot be rendered" "$rc"
+  assert_contains "$mode flow with an unrendered body emits an error annotation" "$out" \
+    "::error::could not file the issue in melodic-software/sample-repo"
+  assert_file_absent "$mode flow with an unrendered body calls no gh command" "$log"
+done
+
 run_flow old-title old-title
 assert_exit "old-title issue flow exits 0" 0 "$rc"
 assert_contains "old-title issue is found through the marker" "$out" "Updated melodic-software/sample-repo#23"

@@ -52,12 +52,14 @@ EOF
 
 file_issue() {
   local name="$1" failed="$2" url="$3"
-  local repository="melodic-software/$name" body existing number state
+  local repository="melodic-software/$name" body render_status existing number state
   if [[ -z "$name" || -z "$failed" || -z "$url" ]]; then
     echo "::error::incomplete flagged entry (repository='$name' failed='$failed' url='$url')" >&2
     return 1
   fi
   body="$(render_issue_body "$repository" "$failed" "$url")"
+  render_status=$?
+  ((render_status == 0)) || return "$render_status"
   existing="$(gh api -X GET search/issues -f q="repo:$repository is:issue in:body \"$marker\"" --jq '.items' |
     jq -r --arg marker "$marker" \
       'map(select((.body // "") | startswith($marker + "\n") or startswith($marker + "\r\n")))[0] // empty | "\(.number) \(.state)"')" || return
