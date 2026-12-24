@@ -6,6 +6,7 @@ on:
     paths:
       - .github/workflows/maintenance-audit-pr-convention-pins.yml
       - .node-version
+      - .github/capabilities/ci-tools/download-with-retry.ts
       - components/pr-convention-policy/**
       - "!components/pr-convention-policy/**/*.md"
       - "!components/pr-convention-policy/**/*.test.mjs"
