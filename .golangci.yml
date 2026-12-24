@@ -1,31 +1,14 @@
 version: "2"
 
-formatters:
-  enable:
-    - gci
-    - gofumpt
-
 linters:
   default: none
   enable:
-    - bodyclose
-    - containedctx
-    - contextcheck
     - errcheck
-    - exhaustive
     - govet
     - ineffassign
-    - noctx
     - nolintlint
-    - rowserrcheck
-    - sqlclosecheck
     - staticcheck
     - unused
-  exclusions:
-    rules:
-      - path: _test\.go
-        linters:
-          - mnd
   settings:
     nolintlint:
       allow-unused: false

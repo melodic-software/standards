@@ -1,6 +1,6 @@
 # Let our own and official vendor actions float, and pin the rest by commit
 
-Common advice is to pin every GitHub Action to a full commit SHA. We require that only for publishers outside our own organization and a short list of official vendors. Our own actions and reusable workflows are called at a moving `@main`, and actions published by GitHub, Microsoft, Anthropic and OpenAI may use the vendor's major tag.
+Common advice is to pin every GitHub Action to a full commit SHA. We require that only for publishers outside our own organization and a short list of official vendors. Our own actions and reusable workflows are called at a moving `@main`, and actions published by GitHub, Microsoft, Anthropic, OpenAI and Google (`google/*`, `google-github-actions/*`) may use the vendor's major tag.
 
 Floating our own code is an accepted risk, not what GitHub advises. A pin would hold a bad merge to `ci-workflows` back from a caller until that caller is bumped. GitHub asks for a [full commit SHA on every job-level call to a reusable workflow](https://github.com/github/github-well-architected/blob/main/content/library/collaboration/recommendations/scaling-actions-reusability.md), because [`actions.lock` covers only step-level actions](https://docs.github.com/en/actions/concepts/security/workflow-dependency-lockfiles). We float because the code moves fast: 540 commits changed the workflows and actions of `ci-workflows` in the 30 days to 2026-12-23, so pins would need constant bumps. Weighing that cost above the risk is judgment.
 

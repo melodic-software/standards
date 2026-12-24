@@ -345,7 +345,13 @@ function hasBiome(biomeCmd) {
 }
 
 export function main(argv = process.argv.slice(2), env = process.env) {
-  if ((env.HOOK_BIOME_COMPLEXITY_ENABLED ?? "true") !== "true") return 0;
+  if (env.HOOK_BIOME_COMPLEXITY_DISABLED === "true") return 0;
+  if (env.HOOK_BIOME_COMPLEXITY_ENABLED === "false") {
+    process.stderr.write(
+      "biome-complexity: HOOK_BIOME_COMPLEXITY_ENABLED=false is deprecated; use HOOK_BIOME_COMPLEXITY_DISABLED=true instead.\n",
+    );
+    return 0;
+  }
   const rootDir = (
     gitOutput(["rev-parse", "--show-toplevel"], process.cwd()) || process.cwd()
   ).trim();
@@ -356,7 +362,7 @@ export function main(argv = process.argv.slice(2), env = process.env) {
 
   const rawBiomeCmd = env.BIOME_BIN || "biome";
   const biomeCmd = /[/\\]/u.test(rawBiomeCmd) ? path.resolve(rootDir, rawBiomeCmd) : rawBiomeCmd;
-  if (!hasBiome(biomeCmd)) {
+  if (!env.BIOME_BIN && !hasBiome(biomeCmd)) {
     process.stderr.write("biome-complexity: skipped — biome not on PATH (CI backstops)\n");
     return 0;
   }

@@ -1,6 +1,11 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
+import {
+  DEFAULT_POLICY_PATH as CONTEXT_BUDGET_POLICY_PATH,
+  derivePolicyRatchetDefaults,
+} from "../../context-budget/check-context-budget.mjs";
+
 const COMPONENT_DIR = path.resolve(import.meta.dirname, "..");
 const DEFAULT_POLICY_PATH = path.join(COMPONENT_DIR, "policy.json");
 const OVERRIDES_SCHEMA_PATH = path.join(COMPONENT_DIR, "ratchet-overrides.schema.json");
@@ -16,7 +21,22 @@ function deepFreeze(value) {
   return Object.freeze(value);
 }
 
-export const DEFAULT_RATCHETS = deepFreeze(readJson(DEFAULT_POLICY_PATH));
+function loadDefaultRatchets() {
+  const base = readJson(DEFAULT_POLICY_PATH);
+  const canonicalBudgets = derivePolicyRatchetDefaults(readJson(CONTEXT_BUDGET_POLICY_PATH));
+  return {
+    ...base,
+    ...(canonicalBudgets.maxWorkflowLines === undefined
+      ? {}
+      : { maxWorkflowLines: canonicalBudgets.maxWorkflowLines }),
+    contextBudgetsKb: {
+      ...base.contextBudgetsKb,
+      ...canonicalBudgets.contextBudgetsKb,
+    },
+  };
+}
+
+export const DEFAULT_RATCHETS = deepFreeze(loadDefaultRatchets());
 
 export function isPlainObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
