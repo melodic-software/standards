@@ -14,6 +14,10 @@ export const REQUIRED_RUNNER_ROLES = ["LIGHT", "BUILD", "AGENT", "HOSTED_LIGHT",
 const VALID_ROLE_NAME = /^[A-Z][A-Z0-9_]*$/u;
 const VALID_RUNNER_LABEL = /^[a-z0-9][a-z0-9.-]*$/u;
 const FLOATING_LATEST_LABEL = /-latest$/u;
+const VALID_COMPUTE_TIERS = new Set(["light", "standard"]);
+const VALID_TRUST_BOUNDARIES = new Set(["untrusted-spillover", "immutable-hosted"]);
+const VALID_SECRET_GROUP_KEY = /^[a-z][a-zA-Z0-9]*$/u;
+const VALID_SECRET_NAME = /^[A-Z][A-Z0-9_]*$/u;
 
 function validateRoleIdentity(entry, seenRoles, seenVariables) {
   if (typeof entry.role !== "string" || !VALID_ROLE_NAME.test(entry.role)) {
@@ -72,12 +76,83 @@ function validateRolePosture(entry) {
   }
 }
 
+function validateRoleCapabilities(entry, isHosted) {
+  const caps = entry.capabilities;
+  if (caps === null || typeof caps !== "object" || Array.isArray(caps)) {
+    throw new Error(`Runner role ${entry.role} requires a capabilities object`);
+  }
+  if (!VALID_COMPUTE_TIERS.has(caps.compute)) {
+    throw new Error(
+      `Runner role ${entry.role} capabilities.compute must be light or standard, got ${JSON.stringify(caps.compute)}`,
+    );
+  }
+  if (typeof caps.containers !== "boolean") {
+    throw new Error(`Runner role ${entry.role} capabilities.containers must be a boolean`);
+  }
+  if (!VALID_TRUST_BOUNDARIES.has(caps.trustBoundary)) {
+    throw new Error(
+      `Runner role ${entry.role} has invalid capabilities.trustBoundary: ${JSON.stringify(caps.trustBoundary)}`,
+    );
+  }
+  const expectedBoundary = isHosted ? "immutable-hosted" : "untrusted-spillover";
+  if (caps.trustBoundary !== expectedBoundary) {
+    throw new Error(
+      `Runner role ${entry.role} capabilities.trustBoundary must be ${expectedBoundary}, got ${JSON.stringify(caps.trustBoundary)}`,
+    );
+  }
+  if (caps.spilloverEligible !== entry.spilloverEligible) {
+    throw new Error(
+      `Runner role ${entry.role} capabilities.spilloverEligible must match spilloverEligible`,
+    );
+  }
+}
+
+function validateSecretGroups(secretGroups) {
+  if (secretGroups === null || typeof secretGroups !== "object" || Array.isArray(secretGroups)) {
+    throw new Error("Runner roles manifest requires a secretGroups object");
+  }
+  const groupEntries = Object.entries(secretGroups);
+  if (groupEntries.length === 0) {
+    throw new Error("Runner roles manifest secretGroups must not be empty");
+  }
+  for (const [groupName, group] of groupEntries) {
+    if (!VALID_SECRET_GROUP_KEY.test(groupName)) {
+      throw new Error(`Invalid secret group key: ${JSON.stringify(groupName)}`);
+    }
+    if (group === null || typeof group !== "object" || Array.isArray(group)) {
+      throw new Error(`Secret group ${groupName} must be an object`);
+    }
+    if (typeof group.description !== "string" || group.description.trim() === "") {
+      throw new Error(`Secret group ${groupName} requires a non-empty description`);
+    }
+    if (typeof group.requireHostedRole !== "boolean") {
+      throw new Error(`Secret group ${groupName} requireHostedRole must be a boolean`);
+    }
+    if (!Array.isArray(group.secrets) || group.secrets.length === 0) {
+      throw new Error(`Secret group ${groupName} must declare a non-empty secrets array`);
+    }
+    const seenSecrets = new Set();
+    for (const secret of group.secrets) {
+      if (typeof secret !== "string" || !VALID_SECRET_NAME.test(secret)) {
+        throw new Error(
+          `Secret group ${groupName} has invalid secret name: ${JSON.stringify(secret)}`,
+        );
+      }
+      if (seenSecrets.has(secret)) {
+        throw new Error(`Secret group ${groupName} duplicates secret ${secret}`);
+      }
+      seenSecrets.add(secret);
+    }
+  }
+}
+
 function validateRoleEntry(entry, seenRoles, seenVariables) {
   if (entry === null || typeof entry !== "object" || Array.isArray(entry)) {
     throw new Error("Each runner role entry must be an object");
   }
   validateRoleIdentity(entry, seenRoles, seenVariables);
   validateRolePosture(entry);
+  validateRoleCapabilities(entry, entry.role.startsWith("HOSTED_"));
 }
 
 export function validateRunnerRolesManifest(manifest) {
@@ -100,6 +175,7 @@ export function validateRunnerRolesManifest(manifest) {
       throw new Error(`Runner roles manifest is missing canonical role ${requiredRole}`);
     }
   }
+  validateSecretGroups(manifest.secretGroups);
   return manifest;
 }
 

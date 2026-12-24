@@ -140,9 +140,25 @@ async function walkTrackedFiles(root) {
   return results.sort((a, b) => a.localeCompare(b));
 }
 
-export async function scanRepository({ root, policy, useGit = true }) {
+function resolveExplicitFiles(root, explicitFiles) {
+  const resolved = [];
+  for (const raw of explicitFiles) {
+    const abs = path.resolve(root, raw);
+    const rel = path.relative(root, abs).split(path.sep).join("/");
+    if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) {
+      throw new Error(`--files path escapes root: ${raw}`);
+    }
+    resolved.push(rel);
+  }
+  return [...new Set(resolved)].sort((a, b) => a.localeCompare(b));
+}
+
+export async function scanRepository({ root, policy, useGit = true, files: explicitFiles = null }) {
   const compiled = compileRules(policy);
-  const files = await listTrackedFiles(root, { useGit });
+  const files =
+    explicitFiles === null
+      ? await listTrackedFiles(root, { useGit })
+      : resolveExplicitFiles(root, explicitFiles);
   const findings = [];
   let filesScanned = 0;
 
@@ -156,7 +172,15 @@ export async function scanRepository({ root, policy, useGit = true }) {
       continue;
     }
     const full = path.join(root, rel);
-    const stat = await lstat(full);
+    let stat;
+    try {
+      stat = await lstat(full);
+    } catch (error) {
+      if (explicitFiles !== null && error.code === "ENOENT") {
+        continue;
+      }
+      throw error;
+    }
     if (!stat.isFile()) {
       continue;
     }
@@ -179,13 +203,14 @@ export async function scanRepository({ root, policy, useGit = true }) {
 }
 
 export function parseArguments(argv) {
-  const { values } = parseArgs({
+  const { values, positionals } = parseArgs({
     args: argv,
-    allowPositionals: false,
+    allowPositionals: true,
     options: {
       root: { default: ".", type: "string" },
       policy: { default: DEFAULT_POLICY_PATH, type: "string" },
       mode: { default: "enforcing", type: "string" },
+      files: { default: false, type: "boolean" },
       json: { default: false, type: "boolean" },
     },
     strict: true,
@@ -193,19 +218,23 @@ export function parseArguments(argv) {
   if (!["enforcing", "advisory"].includes(values.mode)) {
     throw new Error(`--mode must be enforcing or advisory, got ${values.mode}`);
   }
+  if (!values.files && positionals.length > 0) {
+    throw new Error(`unexpected argument "${positionals[0]}"; pass staged paths after --files`);
+  }
   return {
     root: path.resolve(values.root),
     policyPath: path.resolve(values.policy),
     mode: values.mode,
+    files: values.files ? positionals : null,
     json: values.json,
   };
 }
 
 async function main() {
   try {
-    const { root, policyPath, mode, json } = parseArguments(process.argv.slice(2));
+    const { root, policyPath, mode, files, json } = parseArguments(process.argv.slice(2));
     const policy = validatePolicy(JSON.parse(await readFile(policyPath, "utf8")), policyPath);
-    const { filesScanned, findings } = await scanRepository({ root, policy });
+    const { filesScanned, findings } = await scanRepository({ root, policy, files });
     if (json) {
       process.stdout.write(
         `${JSON.stringify({ ok: findings.length === 0 || mode === "advisory", mode, filesScanned, findings }, null, 2)}\n`,

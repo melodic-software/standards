@@ -1,0 +1,128 @@
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import test from "node:test";
+
+import {
+  extractVarReferences,
+  scanVarsRegistry,
+  validateRepoVarsManifest,
+} from "./check-vars-registry.mjs";
+
+async function makeFixtureRepo(t, files) {
+  const root = await mkdtemp(path.join(tmpdir(), "vars-registry-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  for (const [rel, content] of Object.entries(files)) {
+    const full = path.join(root, rel);
+    await mkdir(path.dirname(full), { recursive: true });
+    await writeFile(full, content, "utf8");
+  }
+  return root;
+}
+
+test("scanVarsRegistry accepts canonical switches, runner role variables, and repo-vars allowlist", async (t) => {
+  const root = await makeFixtureRepo(t, {
+    ".github/repo-vars.json": JSON.stringify({
+      schemaVersion: 1,
+      vars: [{ name: "CUSTOM_DEPLOY_SLOT", description: "Repo-local deployment slot" }],
+    }),
+    ".github/workflows/ci.yml": `name: CI
+on: pull_request
+jobs:
+  check:
+    if: \${{ vars.AUTOMATION_LANES_ENABLED == 'true' }}
+    runs-on: \${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}
+    env:
+      SLOT: \${{ vars.CUSTOM_DEPLOY_SLOT }}
+    steps:
+      - run: echo ok
+`,
+  });
+
+  const result = await scanVarsRegistry({ root, useGit: false });
+  assert.equal(result.filesScanned, 1);
+  assert.deepEqual(result.findings, []);
+  assert.deepEqual(result.referencedVars, [
+    "AUTOMATION_LANES_ENABLED",
+    "CUSTOM_DEPLOY_SLOT",
+    "RUNNER_ROLE_LIGHT",
+  ]);
+});
+
+test("scanVarsRegistry flags unregistered vars.* in workflows and composite actions, plus dead repo-vars entries", async (t) => {
+  const root = await makeFixtureRepo(t, {
+    ".github/repo-vars.json": JSON.stringify({
+      schemaVersion: 1,
+      vars: ["USED_LOCAL_VAR", "DEAD_LOCAL_VAR"],
+    }),
+    ".github/workflows/ci.yml": `name: CI
+on: pull_request
+jobs:
+  check:
+    if: \${{ vars.GOOGLE_PROVIDER_DISABLED != 'true' }}
+    runs-on: \${{ vars.RUNNER_ROLE_BUILD || 'ubuntu-24.04' }}
+    env:
+      LOCAL: \${{ vars.USED_LOCAL_VAR }}
+`,
+    ".github/actions/helper/action.yml": `name: Helper
+runs:
+  using: composite
+  steps:
+    - run: echo "\${{ vars.MYSTERY_SWITCH }}"
+`,
+  });
+
+  const result = await scanVarsRegistry({ root, useGit: false });
+  assert.equal(result.filesScanned, 2);
+  assert.deepEqual(
+    result.findings.map((f) => `${f.file}:${f.line}:${f.rule}:${f.name}`),
+    [
+      ".github/actions/helper/action.yml:5:unregistered-var:MYSTERY_SWITCH",
+      ".github/workflows/ci.yml:5:unregistered-var:GOOGLE_PROVIDER_DISABLED",
+      ".github/repo-vars.json:1:unused-declared-var:DEAD_LOCAL_VAR",
+    ],
+  );
+});
+
+test("scanVarsRegistry --check-unused-org flags unreferenced org switches", async (t) => {
+  const root = await makeFixtureRepo(t, {
+    ".github/workflows/ci.yml": `name: CI
+on: pull_request
+jobs:
+  check:
+    if: \${{ vars.AUTOMATION_LANES_ENABLED == 'true' }}
+    runs-on: ubuntu-slim
+`,
+  });
+
+  const result = await scanVarsRegistry({ root, checkUnusedOrg: true, useGit: false });
+  const unused = result.findings.filter((f) => f.rule === "unused-org-switch").map((f) => f.name);
+  assert.ok(unused.includes("PR_REVIEW_DISABLED"));
+  assert.ok(!unused.includes("AUTOMATION_LANES_ENABLED"));
+});
+
+test("extractVarReferences skips comments and honors inline vars-registry allow markers", () => {
+  const refs = extractVarReferences(
+    [
+      "# vars.COMMENTED_ONLY",
+      "# vars-registry: allow TEMP_MIGRATION_FLAG tracked in #123",
+      `if: \${{ vars.TEMP_MIGRATION_FLAG == 'true' }}`,
+      `env: \${{ vars.REAL_UNREGISTERED }}`,
+    ].join("\n"),
+    ".github/workflows/a.yml",
+  );
+  assert.deepEqual(refs, [{ name: "REAL_UNREGISTERED", file: ".github/workflows/a.yml", line: 4 }]);
+});
+
+test("validateRepoVarsManifest rejects invalid schemaVersion, malformed names, and duplicates", () => {
+  assert.throws(() => validateRepoVarsManifest({ schemaVersion: 2, vars: [] }), /schemaVersion/);
+  assert.throws(
+    () => validateRepoVarsManifest({ schemaVersion: 1, vars: ["lowercase"] }),
+    /invalid variable name/,
+  );
+  assert.throws(
+    () => validateRepoVarsManifest({ schemaVersion: 1, vars: ["FOO", "FOO"] }),
+    /duplicate variable name/,
+  );
+});

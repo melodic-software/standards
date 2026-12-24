@@ -60,6 +60,21 @@ test("committed runner-roles.json declares canonical role defaults and spillover
   assert.equal(byRole.get("HOSTED_BUILD").variable, "RUNNER_ROLE_HOSTED_BUILD");
   assert.equal(byRole.get("HOSTED_BUILD").spilloverEligible, false);
   assert.equal(byRole.get("HOSTED_BUILD").credentialsAllowed, true);
+  assert.deepEqual(byRole.get("HOSTED_BUILD").capabilities, {
+    compute: "standard",
+    containers: true,
+    trustBoundary: "immutable-hosted",
+    spilloverEligible: false,
+  });
+  assert.deepEqual(byRole.get("LIGHT").capabilities, {
+    compute: "light",
+    containers: false,
+    trustBoundary: "untrusted-spillover",
+    spilloverEligible: true,
+  });
+
+  assert.ok(manifest.secretGroups.modelCredentials.secrets.includes("ANTHROPIC_API_KEY"));
+  assert.equal(manifest.secretGroups.controlPlaneCredentials.requireHostedRole, true);
 });
 
 test("committed runner-roles.json conforms to runner-roles.schema.json and schema rejects invariant violations", async () => {
@@ -118,6 +133,26 @@ test("validateRunnerRolesManifest enforces variable derivation, role completenes
   const floatingRunner = structuredClone(base);
   floatingRunner.roles.find((item) => item.role === "BUILD").defaultRunner = "ubuntu-latest";
   assert.throws(() => validateRunnerRolesManifest(floatingRunner), /invalid defaultRunner/u);
+
+  const mismatchedBoundary = structuredClone(base);
+  mismatchedBoundary.roles.find((item) => item.role === "LIGHT").capabilities.trustBoundary =
+    "immutable-hosted";
+  assert.throws(
+    () => validateRunnerRolesManifest(mismatchedBoundary),
+    /capabilities\.trustBoundary must be untrusted-spillover/u,
+  );
+
+  const mismatchedSpillover = structuredClone(base);
+  mismatchedSpillover.roles.find((item) => item.role === "BUILD").capabilities.spilloverEligible =
+    false;
+  assert.throws(
+    () => validateRunnerRolesManifest(mismatchedSpillover),
+    /capabilities\.spilloverEligible must match spilloverEligible/u,
+  );
+
+  const missingSecretGroups = structuredClone(base);
+  delete missingSecretGroups.secretGroups;
+  assert.throws(() => validateRunnerRolesManifest(missingSecretGroups), /secretGroups/u);
 });
 
 test("runner-roles.mjs CLI supports --root and fails cleanly on invalid arguments", () => {

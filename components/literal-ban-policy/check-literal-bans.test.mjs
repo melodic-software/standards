@@ -4,7 +4,12 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
-import { DEFAULT_POLICY_PATH, scanRepository, validatePolicy } from "./check-literal-bans.mjs";
+import {
+  DEFAULT_POLICY_PATH,
+  parseArguments,
+  scanRepository,
+  validatePolicy,
+} from "./check-literal-bans.mjs";
 
 const POLICY = validatePolicy(JSON.parse(await readFile(DEFAULT_POLICY_PATH, "utf8")));
 
@@ -318,6 +323,51 @@ jobs:
       ".github/workflows/switches.yml:25",
       ".github/workflows/switches.yml:30",
       ".github/workflows/switches.yml:35",
+    ],
+  );
+});
+
+test("switch-inverted-polarity also catches *_ENABLED != 'false' and env.* in composite actions, and --files scans only explicit paths", async (t) => {
+  const root = await mkdtemp(path.join(tmpdir(), "literal-ban-staged-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(path.join(root, ".github/actions/pub"), { recursive: true });
+  await mkdir(path.join(root, ".github/workflows"), { recursive: true });
+  await writeFile(
+    path.join(root, ".github/actions/pub/action.yml"),
+    `name: Pub
+runs:
+  using: composite
+  steps:
+    - if: \${{ env.GH_ARTIFACTS_DISABLED == 'false' }}
+      run: echo bad
+    - if: \${{ vars.AUTOMATION_LANES_ENABLED != 'false' }}
+      run: echo bad
+`,
+  );
+  await writeFile(
+    path.join(root, ".github/workflows/unstaged.yml"),
+    "jobs:\n  a:\n    runs-on: ubuntu-latest\n",
+  );
+
+  const parsed = parseArguments(["--root", root, "--files", ".github/actions/pub/action.yml"]);
+  assert.deepEqual(parsed.files, [".github/actions/pub/action.yml"]);
+  assert.throws(
+    () => parseArguments(["--root", root, ".github/actions/pub/action.yml"]),
+    /pass staged paths after --files/,
+  );
+
+  const { filesScanned, findings } = await scanRepository({
+    root,
+    policy: POLICY,
+    useGit: false,
+    files: [".github/actions/pub/action.yml"],
+  });
+  assert.equal(filesScanned, 1);
+  assert.deepEqual(
+    findings.map((item) => `${item.file}:${item.line}:${item.rule}`),
+    [
+      ".github/actions/pub/action.yml:5:switch-inverted-polarity",
+      ".github/actions/pub/action.yml:7:switch-inverted-polarity",
     ],
   );
 });

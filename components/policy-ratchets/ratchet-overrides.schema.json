@@ -21,6 +21,7 @@
     "cantFailTests": { "$ref": "#/$defs/ratchetToggle" },
     "banEnvScripts": { "$ref": "#/$defs/ratchetToggle" },
     "maxIfOperators": { "type": "integer", "minimum": 0, "maximum": 50 },
+    "banNegatedCompoundIf": { "$ref": "#/$defs/ratchetToggle" },
     "banIfFormatPacking": { "$ref": "#/$defs/ratchetToggle" },
     "maxWorkflowInputs": { "type": "integer", "minimum": 0, "maximum": 50 },
     "maxWorkflowInputsByFile": {

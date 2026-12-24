@@ -1,0 +1,167 @@
+{
+  "$schema": "./tools.schema.json",
+  "schemaVersion": 1,
+  "thresholds": {
+    "eolWarningMonths": 6,
+    "staleRepoMonths": 18,
+    "minScorecardScore": 6.5
+  },
+  "runtimes": [
+    {
+      "id": "node",
+      "label": "Node.js",
+      "product": "nodejs",
+      "pinnedCycle": "24",
+      "checkNewLts": true
+    },
+    {
+      "id": "python",
+      "label": "Python",
+      "product": "python",
+      "pinnedCycle": "3.14",
+      "checkNewLts": false
+    },
+    {
+      "id": "dotnet",
+      "label": ".NET",
+      "product": "dotnet",
+      "pinnedCycle": "10.0",
+      "checkNewLts": true
+    },
+    {
+      "id": "go",
+      "label": "Go",
+      "product": "go",
+      "pinnedCycle": "1.25",
+      "checkNewLts": false
+    },
+    {
+      "id": "powershell",
+      "label": "PowerShell",
+      "product": "powershell",
+      "pinnedCycle": "7.4",
+      "checkNewLts": true
+    },
+    {
+      "id": "ubuntu",
+      "label": "Ubuntu Runners",
+      "product": "ubuntu",
+      "pinnedCycle": "24.04",
+      "checkNewLts": true
+    }
+  ],
+  "tools": [
+    {
+      "id": "csharpier",
+      "label": "CSharpier",
+      "repo": "belav/csharpier",
+      "pinnedVersion": "1.4.3",
+      "tier": "third-party",
+      "scorecardCheck": true
+    },
+    {
+      "id": "ast-grep",
+      "label": "ast-grep",
+      "repo": "ast-grep/ast-grep",
+      "pinnedVersion": "0.51.4",
+      "tier": "third-party",
+      "scorecardCheck": true
+    },
+    {
+      "id": "biome",
+      "label": "Biome",
+      "repo": "biomejs/biome",
+      "pinnedVersion": "2.6.11",
+      "tier": "third-party",
+      "scorecardCheck": true
+    },
+    {
+      "id": "lefthook",
+      "label": "Lefthook",
+      "repo": "evilmartians/lefthook",
+      "pinnedVersion": "2.3.3",
+      "tier": "third-party",
+      "scorecardCheck": true
+    },
+    {
+      "id": "hadolint",
+      "label": "Hadolint",
+      "repo": "hadolint/hadolint",
+      "pinnedVersion": "2.17.0",
+      "tier": "third-party",
+      "scorecardCheck": true
+    },
+    {
+      "id": "opengrep",
+      "label": "Opengrep",
+      "repo": "opengrep/opengrep",
+      "pinnedVersion": "2.2.0",
+      "tier": "third-party",
+      "scorecardCheck": true
+    },
+    {
+      "id": "ruff",
+      "label": "Ruff",
+      "repo": "astral-sh/ruff",
+      "pinnedVersion": "0.17.8",
+      "tier": "third-party",
+      "scorecardCheck": false
+    },
+    {
+      "id": "ty",
+      "label": "Astral ty",
+      "repo": "astral-sh/ty",
+      "pinnedVersion": "1.5.0",
+      "tier": "third-party",
+      "scorecardCheck": false
+    },
+    {
+      "id": "golangci-lint",
+      "label": "golangci-lint",
+      "repo": "golangci/golangci-lint",
+      "pinnedVersion": "2.16.0",
+      "tier": "third-party",
+      "scorecardCheck": false
+    },
+    {
+      "id": "zizmor",
+      "label": "zizmor",
+      "repo": "zizmorcore/zizmor",
+      "pinnedVersion": "1.33.1",
+      "tier": "third-party",
+      "scorecardCheck": false
+    },
+    {
+      "id": "gitleaks",
+      "label": "Gitleaks",
+      "repo": "gitleaks/gitleaks",
+      "pinnedVersion": "8.30.1",
+      "tier": "third-party",
+      "scorecardCheck": false
+    },
+    {
+      "id": "osv-scanner",
+      "label": "OSV-Scanner",
+      "repo": "google/osv-scanner",
+      "pinnedVersion": "2.8.0",
+      "tier": "platform",
+      "scorecardCheck": false
+    },
+    {
+      "id": "shellcheck",
+      "label": "ShellCheck",
+      "repo": "koalaman/shellcheck",
+      "pinnedVersion": "0.12.0",
+      "tier": "third-party",
+      "scorecardCheck": false
+    },
+    {
+      "id": "shfmt",
+      "label": "shfmt",
+      "repo": "mvdan/sh",
+      "pinnedVersion": "3.15.0",
+      "tier": "third-party",
+      "scorecardCheck": false
+    }
+  ]
+}
