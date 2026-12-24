@@ -583,6 +583,22 @@ assert_eq 'the trusted accounts go only to the repository that tests against a c
   '["melodic-software/claude-code-plugins"]' "$(managing_targets trusted-actors)"
 assert_eq 'the check defaults go only to the repository that resolves the check options' \
   '["melodic-software/ci-workflows"]' "$(managing_targets check-defaults)"
+for component in comment-lint-engine hook-library worktree-reap; do
+  assert_eq "$component goes only to the repository whose plugins ship it" \
+    '["melodic-software/claude-code-plugins"]' "$(managing_targets "$component")"
+done
+
+unsynced_files() {
+  git -C "$root" ls-files -- "$2" |
+    grep -vE '(/test[_-][^/]*|\.test\.sh|-test-fixtures\.sh|/README\.md)$|/fixtures/' |
+    grep -vxFf <(COMPONENT="$1" yq -r '.components[strenv(COMPONENT)].files | keys[]' "$actual_manifest")
+}
+assert_eq 'the plugin gets every engine file except its own convention home resolver and the warm process' \
+  $'comment-lint-warm.py\ncomment-lint-warm.sh\nresolve-convention-home.sh' \
+  "$(unsynced_files comment-lint-engine components/lefthook/comment-lint | sed 's|.*/||')"
+assert_eq 'the plugin gets every reaper file except those it generates from its lib/' \
+  $'gh.sh\nyaml-subset.awk\nworktree-root-legacy.sh\nworktree-root-resolve.sh' \
+  "$(unsynced_files worktree-reap components/worktree-reap | sed 's|.*/||')"
 
 assert_eq 'Ruff materializes at its root-canonical discovery path' \
   'ruff.toml' \
