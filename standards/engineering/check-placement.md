@@ -22,9 +22,9 @@ cover, what it costs, and what its output does to the person or agent reading it
    changed lines, so an old finding never stops an unrelated commit. A linter that can only judge
    whole files judges each staged file.
 6. **Run each report-only check in one local place.** Cosmetic auto-formatters are the explicit
-   exception: they may rewrite in the session and run again at `pre-commit` with `stage_fixed: true`
-   so formatting fixes are re-staged automatically before the parallel lint pass
-   (`format.yaml` / `format-grouped.yaml`). Only format jobs rewrite and re-stage files. The lint,
+   exception: they may rewrite in the session and run again at `pre-commit` with `stage_fixed: true`,
+   before the lint jobs (`pipeline.yaml`). Lefthook stages the formatted files once, after all
+   `pre-commit` jobs. Only format jobs rewrite and re-stage files. The lint,
    comment-lint, security and guardrails jobs of the org's
    [lefthook SRP remotes](https://github.com/melodic-software/standards/blob/main/components/lefthook/README.md)
    are strictly check-only and never set `stage_fixed`.

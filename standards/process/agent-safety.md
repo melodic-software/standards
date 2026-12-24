@@ -36,9 +36,10 @@ data before its first push, and every comment before posting it.
 
 ## Never execute unpinned remote code
 
-Never run `npx` without `--no-install` and never pipe an unpinned remote script into a shell
-(`curl ... | sh`, `wget ... | sh`, or PowerShell `irm ... | iex`). Use pinned project dependencies
-or a checksum-verified installer.
+Run `npx` only with [`--no`](https://docs.npmjs.com/cli/v11/commands/npx), which installs nothing,
+or with an exact package version (`npx --yes <package>@1.2.3`). Never pipe an unpinned remote script
+into a shell (`curl ... | sh`, `wget ... | sh`, or PowerShell `irm ... | iex`). Use pinned project
+dependencies or a checksum-verified installer.
 
 ## Never dump secrets or recursive registry trees
 

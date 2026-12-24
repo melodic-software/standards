@@ -41,14 +41,16 @@ tag, not a severity a `standards/review/` criterion assigns.
 Managed Code Review does not follow a citation below: a citation is not an
 include line
 ([Include other files in REVIEW.md](https://code.claude.com/docs/en/code-review-customize#include-other-files-in-review-md)),
-so the cited file never reaches the review. A self-hosted or local review
-agent follows one into the full criterion, its severity
+so the cited file never reaches the review. The CI review does not follow one
+either
+([its prompt](https://github.com/melodic-software/ci-workflows/blob/main/packages/automation-core/src/capabilities/pull-request-review/code-review.md)).
+A local review agent follows one into the full criterion, its severity
 nuance, and its sources, resolving the path from the `standards` checkout
 root: this repository's own root when `standards` reviews itself, or the
 `--add-dir` mount root everywhere else.
 
 A reviewed repository's `docs/review/README.md`, when present, indexes its
-own per-concern review criteria, and a self-hosted or local review also
+own per-concern review criteria, and a local review also
 reads the files there whose concern the change touches. Policy evaluation
 layers organization defaults (`standards/review/policy-defaults.md`), the
 repository's `docs/review/policy.md` (fallback `docs/review/owner-threat-model.md`),
@@ -101,10 +103,11 @@ Checks:
   or when the word has another meaning, report nothing. Report each word once,
   with the word to use instead, as a Suggestion (in CI a `warning` in the
   category `maintainability`). Never tag it `blocking`.
-- A code comment that the change adds goes when its link only decorates a
-  restatement of the code, or when it is a doc comment on something without
-  callers outside the repository. The comment lint already covers the other
-  comments; report nothing that it reports. Report the pattern once, with
+- A code comment with a link that the change adds goes when it restates the
+  code or its source, explains a workaround, or points at a decision record of
+  the reviewed repository. A doc comment goes when nothing outside the
+  repository calls what it documents. The comment lint judges all other
+  comments; report nothing about those. Report the pattern once, with
   deletion as the fix, as a Suggestion (in CI a `warning` in the category
   `maintainability`). Never tag it `blocking`
   (`standards/review/code-quality.md#style`).
