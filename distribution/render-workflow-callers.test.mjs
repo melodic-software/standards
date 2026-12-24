@@ -126,38 +126,25 @@ test("the review callers start for Dependabot from its requested checks and use 
     const resolve = jobs["resolve-review-trigger"];
     assert.deepEqual(resolve.permissions, { "pull-requests": "read" }, source);
     assert.ok(resolve.if.includes("github.event_name == 'pull_request'"), source);
-    const resolvers = [
-      "resolve-review-trigger",
-      ...(isSynced ? ["resolve-dependabot-review"] : []),
-    ];
-    if (isSynced) {
-      assert.ok(
-        runName.includes("format('Dependabot review {0}', github.event.workflow_run.head_sha)"),
-        source,
-      );
-      const dependabot = jobs["resolve-dependabot-review"];
-      assert.deepEqual(
-        dependabot.if.replace(/^\$\{\{ | \}\}$/gu, "").split(/\s+&&\s+/u),
-        [
-          "vars.AUTOMATION_LANES_ENABLED == 'true'",
-          "vars.AUTOMATION_LANES_REPO_ENABLED == 'true'",
-          "vars.DEPENDABOT_REVIEW_ENABLED == 'true'",
-          "github.event.workflow_run.actor.login == 'dependabot[bot]'",
-          "github.event.workflow_run.head_repository.full_name == github.repository",
-        ],
-        source,
-      );
-      assert.deepEqual(
-        dependabot.permissions,
-        { actions: "read", "pull-requests": "read" },
-        source,
-      );
-      assert.equal(
-        dependabot.steps[0].with["dependabot-review-enabled"],
-        `\${{ vars.DEPENDABOT_REVIEW_ENABLED }}`,
-        source,
-      );
-    }
+    const resolvers = ["resolve-review-trigger", "resolve-dependabot-review"];
+    const dependabot = jobs["resolve-dependabot-review"];
+    assert.deepEqual(
+      dependabot.if.replace(/^\$\{\{ | \}\}$/gu, "").split(/\s+&&\s+/u),
+      [
+        "vars.AUTOMATION_LANES_ENABLED == 'true'",
+        "vars.AUTOMATION_LANES_REPO_ENABLED == 'true'",
+        "vars.DEPENDABOT_REVIEW_ENABLED == 'true'",
+        "github.event.workflow_run.actor.login == 'dependabot[bot]'",
+        "github.event.workflow_run.head_repository.full_name == github.repository",
+      ],
+      source,
+    );
+    assert.deepEqual(dependabot.permissions, { actions: "read", "pull-requests": "read" }, source);
+    assert.equal(
+      dependabot.steps[0].with["dependabot-review-enabled"],
+      `\${{ vars.DEPENDABOT_REVIEW_ENABLED }}`,
+      source,
+    );
     assert.equal(on.workflow_dispatch.inputs["head-sha"].default, "", source);
     const review = jobs["review-pull-request"];
     assert.deepEqual(review.needs, ["verify-trigger", ...resolvers], source);

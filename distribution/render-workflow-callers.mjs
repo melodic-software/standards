@@ -185,58 +185,18 @@ ${VERIFY_TRIGGER_JOB}
 `;
 }
 
-const DEPENDABOT_REVIEW_START = `  workflow_run:
-    workflows: [PR Require Checks]
-    types: [requested]
-    branches: ["dependabot/**"]
-`;
-
-const DEPENDABOT_REVIEW_JOB = `
-  resolve-dependabot-review:
-    name: Resolve Dependabot Review
-    if: >-
-      \${{ vars.AUTOMATION_LANES_ENABLED == 'true'
-      && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
-      && vars.DEPENDABOT_REVIEW_ENABLED == 'true'
-      && github.event.workflow_run.actor.login == 'dependabot[bot]'
-      && github.event.workflow_run.head_repository.full_name == github.repository }}
-    runs-on: ${LIGHT_RUNNER}
-    timeout-minutes: 5
-    cache-mode: none
-    permissions:
-      actions: read
-      pull-requests: read
-    outputs:
-      proceed: \${{ steps.resolve.outputs.proceed }}
-      pr-number: \${{ steps.resolve.outputs.pr-number }}
-      head-sha: \${{ steps.resolve.outputs.head-sha }}
-    steps:
-      - name: Resolve the update that Dependabot pushed
-        id: resolve
-        uses: ${ciUses(".github/actions/resolve-pr-review-trigger")}
-        with:
-          event-name: \${{ github.event_name }}
-          dependabot-review-enabled: \${{ vars.DEPENDABOT_REVIEW_ENABLED }}
-          token: \${{ github.token }}
-`;
-
-const DEPENDABOT_REVIEW_RUN_NAME = `run-name: \${{ github.event_name == 'workflow_run' && format('Dependabot review {0}', github.event.workflow_run.head_sha) || '' }}
-`;
-
-function renderPrReview({ versionBumpApp, startsForDependabot = false } = {}) {
-  const resolvers = [
-    "resolve-review-trigger",
-    ...(startsForDependabot ? ["resolve-dependabot-review"] : []),
-  ];
-  const resolved = (output) =>
-    resolvers.map((job) => `needs.${job}.outputs.${output}`).join(" || ");
-  const proceeds = resolvers.map((job) => `needs.${job}.outputs.proceed == 'true'`).join(" || ");
+function renderPrReview({ versionBumpApp } = {}) {
   return `name: On Pull Request Review
-${startsForDependabot ? DEPENDABOT_REVIEW_RUN_NAME : ""}
+run-name: \${{ github.event_name == 'workflow_run' && format('Dependabot review {0}', github.event.workflow_run.head_sha) || '' }}
+
 on:
   pull_request:
     types: [opened, synchronize, ready_for_review, reopened, unlabeled]
-${startsForDependabot ? DEPENDABOT_REVIEW_START : ""}  workflow_dispatch:
+  workflow_run:
+    workflows: [PR Require Checks]
+    types: [requested]
+    branches: ["dependabot/**"]
+  workflow_dispatch:
     inputs:
       pr-number:
         description: Positive integer pull request number to review.
@@ -287,14 +247,41 @@ ${VERIFY_TRIGGER_JOB}
           pr-number: \${{ inputs['pr-number'] }}
           head-sha: \${{ inputs['head-sha'] }}
           token: \${{ github.token }}
-${startsForDependabot ? DEPENDABOT_REVIEW_JOB : ""}
+
+  resolve-dependabot-review:
+    name: Resolve Dependabot Review
+    if: >-
+      \${{ vars.AUTOMATION_LANES_ENABLED == 'true'
+      && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
+      && vars.DEPENDABOT_REVIEW_ENABLED == 'true'
+      && github.event.workflow_run.actor.login == 'dependabot[bot]'
+      && github.event.workflow_run.head_repository.full_name == github.repository }}
+    runs-on: ${LIGHT_RUNNER}
+    timeout-minutes: 5
+    cache-mode: none
+    permissions:
+      actions: read
+      pull-requests: read
+    outputs:
+      proceed: \${{ steps.resolve.outputs.proceed }}
+      pr-number: \${{ steps.resolve.outputs.pr-number }}
+      head-sha: \${{ steps.resolve.outputs.head-sha }}
+    steps:
+      - name: Resolve the update that Dependabot pushed
+        id: resolve
+        uses: ${ciUses(".github/actions/resolve-pr-review-trigger")}
+        with:
+          event-name: \${{ github.event_name }}
+          dependabot-review-enabled: \${{ vars.DEPENDABOT_REVIEW_ENABLED }}
+          token: \${{ github.token }}
+
   review-pull-request:
     name: Review Pull Request
-    needs: [verify-trigger, ${resolvers.join(", ")}]
+    needs: [verify-trigger, resolve-review-trigger, resolve-dependabot-review]
     concurrency:
-      group: \${{ github.workflow }}-\${{ ${resolved("pr-number")} || github.run_id }}
+      group: \${{ github.workflow }}-\${{ needs.resolve-review-trigger.outputs.pr-number || needs.resolve-dependabot-review.outputs.pr-number || github.run_id }}
       cancel-in-progress: true
-    if: \${{ !cancelled() && (${proceeds}) }}
+    if: \${{ !cancelled() && (needs.resolve-review-trigger.outputs.proceed == 'true' || needs.resolve-dependabot-review.outputs.proceed == 'true') }}
     cache-mode: none
     permissions:
       contents: read
@@ -303,8 +290,8 @@ ${startsForDependabot ? DEPENDABOT_REVIEW_JOB : ""}
       pull-requests: write
     uses: ${ciUses(".github/workflows/review-pull-request.yml")}
     with:
-      pr-number: \${{ ${resolved("pr-number")} }}
-      head-sha: \${{ ${resolved("head-sha")} }}
+      pr-number: \${{ needs.resolve-review-trigger.outputs.pr-number || needs.resolve-dependabot-review.outputs.pr-number }}
+      head-sha: \${{ needs.resolve-review-trigger.outputs.head-sha || needs.resolve-dependabot-review.outputs.head-sha }}
       options-json: \${{ format('{{"stage":{0},"role":"reviews","config-path":"automation.json","broker-url":{1},"broker-audience":{2},"traceparent":{3}}}', toJSON(inputs.stage || 'all'), toJSON(vars.LANES_BROKER_URL || ''), toJSON(vars.LANES_BROKER_AUDIENCE || ''), toJSON(needs.verify-trigger.outputs.traceparent || '')) }}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.REVIEWS_CLAUDE_CODE_OAUTH_TOKEN }}
@@ -436,16 +423,12 @@ export function renderAllCallers() {
     ".github/workflows/maintenance-scan-codeql.yml": codeqlScan,
     "components/pr-check-contract/pr-check-contract.yml": prCheckContract,
     ".github/workflows/pr-check-contract.yml": prCheckContract,
-    "components/pr-review/on-pull-request-review.yml": renderPrReview({
-      startsForDependabot: true,
-    }),
+    "components/pr-review/on-pull-request-review.yml": renderPrReview(),
     "components/pr-review/on-pull-request-review-version-bump.yml": renderPrReview({
       versionBumpApp: "melodic-ai",
-      startsForDependabot: true,
     }),
     ".github/workflows/on-pull-request-review.yml": renderPrReview({
       versionBumpApp: "melodic-standards-sync",
-      startsForDependabot: true,
     }),
     "components/pr-unblock/on-pull-request-unblock.yml": prUnblock,
     ".github/workflows/on-pull-request-unblock.yml": prUnblock,
