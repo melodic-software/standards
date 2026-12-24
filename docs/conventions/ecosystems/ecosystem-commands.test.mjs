@@ -27,7 +27,7 @@ const PERSONAL_SUFFIX = ".local.yaml";
 const RECORD_NAME = /^(?<ecosystem>[a-z\d-]+)(?<org>\.org)?\.yaml$/u;
 const OTHER_FILES = new Set(["README.md", path.basename(import.meta.filename)]);
 const SHELL_WORDS = new Set(
-  "[ bash dirname done echo fi for git mktemp printf rm sed set sort test".split(" "),
+  "[ bash dirname done echo fi for git mktemp printf rm sed set sh sort test".split(" "),
 );
 
 const CHECKOUT = /\$\{(?:STANDARDS|CI_WORKFLOWS)_DIR:-\$\([^)]*\)\/github\.com\/[\w/-]+\}/gu;
@@ -40,6 +40,7 @@ const CHECKOUT_WITHOUT_PATH = /\$(?<variable>std|ciw)\b(?!\/\.?\w)/gu;
 const ENABLED_LINE = /^enabled: true$/mu;
 const EXCLUSION = /\s--?(?:extend-)?exclude(?:-path)?\b/u;
 const ACTION_FOLDER = /\.github\/actions\/(?<action>[\w-]+)\//gu;
+const COMPONENT_SCRIPT = /\/components\/[\w-]+\/(?<script>[\w-]+)\.(?:sh|mjs)\b/gu;
 const VERSION = /\d+(?:\.\d+)+/u;
 
 const readRoot = (file) => readFileSync(path.join(ROOT, file), "utf8");
@@ -185,7 +186,7 @@ function findTool(statement) {
     .trim()
     .replace(/^(?:(?:if|then|else|do)\s+)+/u, "")
     .replace(/^(?:[A-Za-z_]\w*=(?:"[^"]*"|\S*)\s+)+/u, "")
-    .replace(/^xargs -0\s+/u, "");
+    .replace(/^xargs (?:-0\s+)?/u, "");
   const [first] = words.split(/\s/u);
   return path.posix.basename(first.replaceAll('"', ""));
 }
@@ -216,7 +217,12 @@ function findDroppedTools(record) {
   const actions = commands.flatMap((command) =>
     [...command.matchAll(ACTION_FOLDER)].map(({ groups }) => groups.action),
   );
-  const used = new Set([...listTools(commands), ...actions].map((name) => name.toLowerCase()));
+  const scripts = commands.flatMap((command) =>
+    [...command.matchAll(COMPONENT_SCRIPT)].map(({ groups }) => groups.script),
+  );
+  const used = new Set(
+    [...listTools(commands), ...actions, ...scripts].map((name) => name.toLowerCase()),
+  );
   return [...readHints(record).keys()]
     .filter((tool) => !used.has(tool.toLowerCase()))
     .map(
@@ -476,6 +482,18 @@ const FAULTS = [
       '/gone.ps1" -Settings',
     ],
     problem: /has a line for PSScriptAnalyzer, but none of its check commands runs/u,
+  },
+  {
+    name: "a check that no longer runs a policy script",
+    record: "workflow-policies",
+    change: ["/concurrency-policy.mjs", "/THREAT-MODEL.md"],
+    problem: /has a line for concurrency-policy, but none of its check commands runs/u,
+  },
+  {
+    name: "a check that no longer runs the shared script of a tool",
+    record: "typescript",
+    change: ["/biome.sh", "/biome.json"],
+    problem: /has a line for biome, but none of its check commands runs biome\. Fix: /u,
   },
   {
     name: "a tool that only a fix still runs",

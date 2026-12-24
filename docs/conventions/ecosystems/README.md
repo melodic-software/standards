@@ -1,12 +1,12 @@
 # Ecosystem commands
 
-One file per language, `<ecosystem>.org.yaml`, is the organization's record. It holds the commands that shared CI runs for that language, so a repository can run the same checks before a push. A repository's own record, `<ecosystem>.yaml`, then holds only what differs. The `<ecosystem>.yaml` files in this folder are this repository's own.
+One file per language or concern, `<ecosystem>.org.yaml`, is the organization's record. It holds the commands that shared CI runs for it, so a repository can run the same checks before a push. A repository's own record, `<ecosystem>.yaml`, then holds only what differs. The `<ecosystem>.yaml` files in this folder are this repository's own.
 
 The files follow the [ecosystem-commands contract](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/ecosystem-commands/README.md), which owns the keys, the schema and the order of the layers.
 
 ## Readers
 
-- `/toolchain:check` and `/toolchain:lint` run the commands.
+- `/toolchain:check` and `/toolchain:lint` run the commands. `/toolchain:check` never runs `yaml` or `cross-cutting`, and `/toolchain:lint` runs no `gates`, so nothing runs a gate of those two records. A check that both skills must run needs a record of its own with a `check-cmd`, as `workflow-policies` has.
 - `code-metrics` reads `globs` as its list of files per language.
 
 ## One source
@@ -22,7 +22,7 @@ Edit the file here and run the test. Change a command only to follow shared CI: 
 - **No versions.** The owner in the `install-hint` line holds the version.
 - **One line for each value.** `code-metrics` ignores a file that holds a block scalar (`|` or `>`).
 - **No tests.** `test-cmd` is `null`, except for Go, where shared CI runs the tests.
-- **Shared configuration.** Commands read it from a checkout of this repository: `STANDARDS_DIR`, else the clone under the `ghq` root. Where CI prefers the repository's own file, the command does too.
+- **Shared configuration.** Commands read it from a checkout of this repository: `STANDARDS_DIR`, else the clone under the `ghq` root. Where CI prefers the repository's own file, the command does too. Biome runs through [`components/biome/biome.sh`](../../../components/biome/biome.sh), which puts the repository's own file on top of the shared rules.
 
 ## What a repository sets itself
 

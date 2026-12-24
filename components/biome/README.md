@@ -73,6 +73,10 @@ rest:
 The Biome mode is `checks.staticAnalysis.tools.biome.mode`, otherwise
 `checks.staticAnalysis.mode`.
 
+To run Biome by hand as the table says, with the same three layers, start
+[`biome.sh`](biome.sh) from the repository root with a Biome command and its
+arguments, such as `check -- src/example.ts`.
+
 For new packages and diff-ratcheted modules that enforce function complexity and
 parameter arity (`noExcessiveCognitiveComplexity` max 15, `useMaxParams` max 5)
 without breaking legacy baselines on existing synced consumers, layer
