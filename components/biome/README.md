@@ -45,14 +45,10 @@ rest:
 The Biome mode is `checks.staticAnalysis.tools.biome.mode`, otherwise
 `checks.staticAnalysis.mode`.
 
-For new packages and diff-ratcheted modules that enforce function complexity,
-parameter arity (`noExcessiveCognitiveComplexity` max 15, `useMaxParams` max 5),
-explicit braces (`useBlockStatements`), magic-number bans (`noMagicNumbers`,
-exempting tests, constants, and fixtures), and `noAwaitInLoops` (deep parent
-traversals are enforced cross-language by
-[`components/policy-ratchets/`](../policy-ratchets/README.md)
-`no-deep-parent-traversal`) without breaking legacy baselines on existing synced
-consumers, layer `biome-complexity.json` after `biome.json` in `extends`:
+For new packages and diff-ratcheted modules that enforce function complexity and
+parameter arity (`noExcessiveCognitiveComplexity` max 15, `useMaxParams` max 5)
+without breaking legacy baselines on existing synced consumers, layer
+`biome-complexity.json` after `biome.json` in `extends`:
 
 ```json
 {
@@ -61,6 +57,33 @@ consumers, layer `biome-complexity.json` after `biome.json` in `extends`:
     "./.github/standards/biome/biome.json",
     "./.github/standards/biome/biome-complexity.json"
   ]
+}
+```
+
+For greenfield packages opting into stricter style and performance rules
+(`style/useBlockStatements`, `style/noParameterAssign`, `style/noMagicNumbers`
+with test/constants/fixture overrides, and `performance/noAwaitInLoops`; deep
+parent traversals are enforced cross-language by
+[`components/policy-ratchets/`](../policy-ratchets/README.md)
+`no-deep-parent-traversal`), [`biome-strict.json`](biome-strict.json) is an
+opt-in reference preset in this repository (it is not synced by
+`distribution/sync-manifest.yml` by default, and stays separate from
+`biome-complexity.json` so live-fetched CI complexity ceilings on existing
+consumers stay unaffected). Consumers opt in directly in their root
+`biome.json` / `biome.jsonc`:
+
+```json
+{
+  "linter": {
+    "rules": {
+      "performance": { "noAwaitInLoops": "error" },
+      "style": {
+        "noMagicNumbers": "error",
+        "noParameterAssign": "error",
+        "useBlockStatements": "error"
+      }
+    }
+  }
 }
 ```
 
