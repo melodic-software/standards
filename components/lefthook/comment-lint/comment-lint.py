@@ -27,7 +27,8 @@ grep -E) matches its text; every other one prints
   <path>:<line>: comment outside the <posture> posture: ...
 on stdout. A path with no lexer is skipped with one notice on stderr. In a .tmpl file a
 {{/* */}} comment over more than one line is judged too. A region or endregion comment is an
-allowed shape only as one of a nested pair. When the installed pygments is not the version
+allowed shape only as one of a nested pair. A line with a TODO that names no issue fails whatever
+else it holds, except in text a program prints. When the installed pygments is not the version
 requirements.txt beside this script pins, one notice on stderr names both. Under necessary, a URL
 or RFC passes its own paragraph (comment lines with a word character, bounded by any other
 line and by a line that passes by its own shape, such as a directive) when that paragraph is at
@@ -78,6 +79,11 @@ MESSAGES = {
         "test; /code-tidying:remove-comments fixes it"
     ),
 }
+
+TODO_MESSAGE = (
+    "TODO without an issue: do the work now, or name the open issue that holds it, as in "
+    "TODO(#12) or TODO(owner/repo#12)"
+)
 
 REGION_FIX = "; a real region marker passes once each one has its partner"
 
@@ -133,7 +139,9 @@ LICENSE = re.compile(
     r"|\b(?:GNU\s+(?:Lesser\s+|Affero\s+)?General\s+Public|Apache|MIT|BSD|Mozilla\s+Public)\s+License\b",
     re.IGNORECASE,
 )
-TRACKED = re.compile(r"\bTODO\((?:[\w.-]+/[\w.-]+)?#\d+\)")
+NAMED_ISSUE = r"\((?:[\w.-]+/[\w.-]+)?#\d+\)"
+TRACKED = re.compile(rf"\bTODO{NAMED_ISSUE}")
+UNTRACKED_TODO = re.compile(rf"\bTODO\b(?!{NAMED_ISSUE}|\.md\b)")
 PINNED_SHA = re.compile(
     r"^\s*(?:-\s+)?(?:uses:\s*[\"']?[^\s\"'#]+@|ref:\s*[\"']?)[0-9a-fA-F]{40}[\"']?\s*$"
 )
@@ -244,26 +252,30 @@ class _Line:
 
 def _layout(tokens, count: int) -> list[_Line]:
     lines = [_Line() for _ in range(count + 2)]
-    line = 1
+    line, joins = 1, False
     for tok, text in tokens:
         kind = _token_kind(tok)
         parts = text.split("\n")
         if kind.comment:
-            _add_comment(lines, line, kind, text, parts)
+            _add_comment(lines, line, kind, text, joins)
         else:
             for n, part in enumerate(parts, line):
                 if part.strip() and n < len(lines):
                     lines[n].code = True
         line += len(parts) - 1
+        joins = kind.comment and bool(parts[-1])
+    for ln in lines:
+        ln.comment = ln.comment.strip()
     return lines
 
 
 def _add_comment(
-    lines: list[_Line], line: int, kind: _TokenKind, text: str, parts: list[str]
+    lines: list[_Line], line: int, kind: _TokenKind, text: str, joins: bool
 ) -> None:
     doc = kind.doc or (
         not kind.template and text.lstrip().startswith(("/**", "///", "//!"))
     )
+    parts = text.split("\n")
     if len(parts) > 1 and not parts[-1]:
         parts = parts[:-1]
     for ln, part in zip(lines[line : line + len(parts)], parts, strict=False):
@@ -271,8 +283,8 @@ def _add_comment(
         ln.doc |= doc
         ln.opens |= kind.multiline and text == "<#"
         ln.closes |= kind.multiline and text == "#>"
-        if part.strip():
-            ln.comment = (ln.comment + " " + part.strip()).strip()
+        ln.comment += part if joins or not ln.comment else f" {part}"
+        joins = False
 
 
 def _pair_regions(lines: list[_Line], base=None):
@@ -551,9 +563,16 @@ def _passes_self_or_run(n: int, run: list[int], src: str, layout: _FileLayout) -
     )
 
 
+def _has_untracked_todo(n: int, layout: _FileLayout) -> bool:
+    found = UNTRACKED_TODO.search(layout.lines[n].comment)
+    return bool(found) and n not in layout.docs.printed
+
+
 def _passes(n: int, layout: _FileLayout, policy: _Policy) -> bool:
     lines, source = layout.lines, layout.source
     run = layout.run_of.get(n, [n])
+    if _has_untracked_todo(n, layout):
+        return False
     if n in layout.licensed:
         return True
     src = source[n - 1] if n - 1 < len(source) else ""
@@ -856,7 +875,9 @@ def _messages(
     blocks: set[int] = set()
     for n in failing:
         doc = layout.docs.findings.get(n)
-        if doc is None:
+        if _has_untracked_todo(n, layout):
+            rows.append((n, TODO_MESSAGE))
+        elif doc is None:
             fix = REGION_FIX if n in layout.regions.markers else ""
             rows.append((n, ordinary + fix))
         elif doc.first not in blocks:

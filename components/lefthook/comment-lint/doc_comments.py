@@ -73,6 +73,7 @@ class DocFinding(NamedTuple):
 
 class DocVerdicts(NamedTuple):
     passing: set[int]
+    printed: set[int]
     findings: dict[int, DocFinding]
 
 
@@ -80,13 +81,16 @@ def judge(file: DocFile, rule: DocRule) -> DocVerdicts:
     readers = _UNLIMITED if rule == DocRule() else _BLOCKS
     blocks = readers.get(file.language, _marked)(file)
     passing: set[int] = set()
+    printed: set[int] = set()
     findings: dict[int, DocFinding] = {}
     for block in blocks:
         text = _finding(block, file, rule)
         failing = [n for n in block.lines if text and n not in block.read]
+        if file.language not in JAVASCRIPT:
+            printed.update(block.read)
         passing.update(n for n in block.lines if n not in failing)
         findings.update((n, DocFinding(failing[0], text)) for n in failing)
-    return DocVerdicts(passing, findings)
+    return DocVerdicts(passing, printed, findings)
 
 
 def _finding(block: Block, file: DocFile, rule: DocRule) -> str:
@@ -411,7 +415,6 @@ def _listed_names(tree: ast.Module) -> set[str] | None:
     return None
 
 
-_UNLIMITED = {"Go": _go, "PowerShell": doc_powershell.powershell_help}
 _BLOCKS = {
     "C#": _csharp,
     "Go": _go,
@@ -419,3 +422,4 @@ _BLOCKS = {
     "Python": _python,
     **dict.fromkeys(JAVASCRIPT, doc_javascript.javascript),
 }
+_UNLIMITED = {name: _BLOCKS[name] for name in ("Go", "PowerShell", "Python")}

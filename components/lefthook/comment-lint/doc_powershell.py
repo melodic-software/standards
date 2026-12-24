@@ -89,10 +89,6 @@ def _ps_subject(function: str | None) -> str:
     return f" on {function}" if function else " in the middle of a function"
 
 
-def powershell_help(file: DocFile) -> list[Block]:
-    return [Block(run, "", public=True) for run in _help_blocks(file)]
-
-
 def _help_blocks(file: DocFile) -> list[list[int]]:
     lines, blocks = file.lines, []
     runs = {run[0]: run for run in file.run_of.values()}

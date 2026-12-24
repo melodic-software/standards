@@ -56,8 +56,9 @@ Bash token rules for a shell script. When that rule admits the file a .tmpl file
 the template is read as that file: chezmoi source prefixes mapped, {{ }} actions blanked, and
 its first non-blank line, and the first line of each block branch that can open the render,
 read as a first line. A template comment over more than one line is judged whatever the
-template renders to. Findings print as
-<path>:<line>: <message> on stderr, then one line naming what is not a fix; block exits 1,
+template renders to. A TODO passes only when it names its issue, as in TODO(#12),
+or a program prints the text that holds it. Findings print as
+<path>:<line>: <message> on stderr, then what is not a fix; block exits 1,
 report exits 0. A tool failure exits 2 under both: a file the comment reader fails on is named
 on stderr while the other files are still judged. An ADR pointer's record is looked up in comment_adr_dir where
 the file's text is read: the index, the work tree with --worktree, or the pushed tips.
@@ -327,6 +328,9 @@ if [[ -s "$CHECKS_TMP/findings" ]]; then
   unrelated=""
   [[ "$posture" == none ]] || unrelated=" to a source that does not force this code"
   printf 'Not a fix: a link%s, a reworded comment, an ignore marker, or a comment_lint_allow or comment_lint_exclude entry.\n' "$unrelated" >&2
+  if grep -qE '^[^:]*:[0-9]+: TODO without an issue' "$CHECKS_TMP/findings"; then
+    printf 'Not a fix for a TODO: a name, a date, a link or a directive in the comment, another word such as FIXME, or the number of an issue that does not hold the work.\n' >&2
+  fi
   if grep -qE '^[^:]*:[0-9]+: doc comment' "$CHECKS_TMP/findings"; then
     printf 'Not a fix for a doc comment: making the code public or exported, an ordinary comment in its place, longer lines, or a higher doc_max_lines.\n' >&2
   fi
