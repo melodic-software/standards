@@ -435,7 +435,7 @@ git -C "$REPO" commit -q -m "28 files" --no-verify
 took_ms="$(read_cpu_ms "$WORK/cpu")"
 echo "measured: pre-push-content took ${took_ms} ms of CPU time on one 28-file commit"
 expect "the entry passes the 28-file push" "0|" "$got"
-expect "the 28-file push runs within check-placement's 3 s pre-push budget" yes "$( ((took_ms <= 3000)) && echo yes)"
+expect "the 28-file push uses at most 3 s of CPU time, the pre-push budget of check-placement" yes "$( ((took_ms <= 3000)) && echo yes)"
 
 new_repo
 commit_text notes.md $'line one\ntoken='"$FAKE_GHP"$'\n' "plant"

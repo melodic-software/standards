@@ -286,18 +286,18 @@ function resolveVariable(assignments, name, use) {
   return latest ? [latest, ...others] : [];
 }
 
-function expandArrays(words, assignments) {
+function expandArrays(words, { assignments, keepLongest }) {
   const alternatives = [];
   const expanded = words.map((word) => {
     const [, name] = ARRAY_REFERENCE_RE.exec(word.raw) ?? [];
     const [value, ...others] = name ? resolveVariable(assignments, name, word) : [];
     if (!value || languageOfVariable(word)) return [word];
-    alternatives.push(...others.map((other) => ({ word, other: other.words })));
+    alternatives.push(...others.map((other) => ({ word, words: other.words })));
     return value.words;
   });
-  const replace = ({ word, other }) =>
-    expanded.flatMap((value, at) => (words[at] === word ? other : value));
-  return [expanded.flat(), ...alternatives.slice(0, MAX_ALTERNATIVES).map(replace)];
+  const replace = (alternative) =>
+    expanded.flatMap((value, at) => (words[at] === alternative.word ? alternative.words : value));
+  return [expanded.flat(), ...keepLongest(alternatives).map(replace)];
 }
 
 function listLines({ text, variables, substitutions }) {
@@ -310,7 +310,7 @@ function listLines({ text, variables, substitutions }) {
     .filter((line) => line && !(hasReferences && REFERENCES_ONLY_RE.test(line)));
 }
 
-function createLongestFinder(assignments) {
+function createSizeComparison(assignments) {
   const sizes = new Map();
   const measure = (words) => words.reduce((total, word) => total + measureWord(word), 0);
   const findLongest = (values) =>
@@ -325,10 +325,18 @@ function createLongestFinder(assignments) {
     }
     return sizes.get(word.start);
   };
-  return findLongest;
+  const keepLongest = (values) => {
+    if (values.length <= MAX_ALTERNATIVES) return values;
+    return values
+      .map((value) => ({ value, size: measure(value.words) }))
+      .sort((a, b) => b.size - a.size)
+      .slice(0, MAX_ALTERNATIVES)
+      .map(({ value }) => value);
+  };
+  return { findLongest, keepLongest };
 }
 
-function collectParts(words, choices, { assignments, findLongest }) {
+function collectParts(words, choices, { assignments, findLongest, keepLongest }) {
   const parts = new Map();
   const alternatives = [];
   const collect = (word) => {
@@ -344,7 +352,7 @@ function collectParts(words, choices, { assignments, findLongest }) {
     printedWords(word).forEach(collect);
   };
   words.forEach(collect);
-  return { parts: [...parts.values()], alternatives: alternatives.flat() };
+  return { parts: [...parts.values()], alternatives: keepLongest(alternatives.flat()) };
 }
 
 function listProgramParts(words, values) {
@@ -363,8 +371,8 @@ function listProgramParts(words, values) {
   return programs;
 }
 
-function listCalls(command, assignments) {
-  return expandArrays(command.words, assignments).flatMap((words) => {
+function listCalls(command, values) {
+  return expandArrays(command.words, values).flatMap((words) => {
     const interpreters = findInterpreters(listCommandWords(words));
     return interpreters
       .map(({ language, args }) => ({ language, words: programWords({ language, args }, command) }))
@@ -406,12 +414,10 @@ export function readPrograms({ path: file, content }) {
   const text = content.replaceAll("\r\n", "\n");
   const commands = parseShellCommands(text);
   const assignments = readAssignments(commands);
-  const values = { assignments, findLongest: createLongestFinder(assignments) };
+  const values = { assignments, ...createSizeComparison(assignments) };
   const readPart = createPartReader(text);
   const programs = new Map();
-  for (const { language, words } of commands.flatMap((command) =>
-    listCalls(command, assignments),
-  )) {
+  for (const { language, words } of commands.flatMap((command) => listCalls(command, values))) {
     for (const parts of listProgramParts(words, values)) {
       const program = createProgram({ file, readPart, language, words: parts });
       if (program) programs.set(program.parts.map(({ start }) => start).join(), program);

@@ -274,6 +274,31 @@ test("a program in many variables with two values is found once", () => {
   assert.deepEqual(blocked({}, { "a.sh": values.join("") + call }), ["a.sh:1"]);
 });
 
+const shortValues = (assign) =>
+  Array.from({ length: 40 }, (_, at) => `a && ${assign(`x = ${String(at)}`)}\n`).join("");
+for (const [name, script] of [
+  [
+    "an array",
+    `${shortValues((text) => `p=('${text}')`)}a && p=('${DATA}')\nb && p=(1)\nawk "\${p[@]}"\n`,
+  ],
+  [
+    "an array beside another array",
+    `o=()\n${shortValues((text) => `o=(-v '${text}')`)}p=('${DATA}')\nb && p=(1)\nawk "\${o[@]}" "\${p[@]}"\n`,
+  ],
+  ["a variable", `p=1\na && p='${DATA}'\n${shortValues((text) => `p='${text}'`)}awk "$p"\n`],
+]) {
+  test(`the longest of more than 32 values blocks: ${name}`, () => {
+    assert.equal(blocked({}, { "a.sh": script }).length, 1);
+  });
+}
+
+test("the second longest of more than 32 values blocks", () => {
+  const longest = linesOf(50, "longest").join("\n");
+  const values = `p='${longest}'\n${shortValues((text) => `p='${text}'`)}a && p='${DATA}'\n`;
+  const calls = blocked({}, { "a.sh": `${values}b && p=1\nawk "$p"\n` });
+  assert.deepEqual(calls, ["a.sh:1", "a.sh:91"]);
+});
+
 const useInOneProgram = (count, assign, refer) => {
   const names = Array.from({ length: count }, (_, index) => `p${String(index).padStart(4, "0")}`);
   return `${names.map(assign).join("")}awk ${names.map(refer).join("")} "$1"\n`;
