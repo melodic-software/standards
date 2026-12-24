@@ -135,6 +135,9 @@ read_biome_pin() {
 run_biome() {
   biome_command=$1
   shift
+  # A linter that the configuration switches on for one language stays on under --linter-enabled=false:
+  # https://biomejs.dev/reference/configuration/#csslinterenabled
+  [ "$biome_command" = lint ] || set -- --css-linter-enabled=false --html-linter-enabled=false "$@"
   "$biome_bin" "$biome_command" ${layered_config:+"--config-path=$layered_config"} --no-errors-on-unmatched "$@" && return 0
   biome_status=$?
   explain_biome_config_error

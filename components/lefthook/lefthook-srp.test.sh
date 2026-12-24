@@ -851,7 +851,16 @@ check_layered_biome_config() {
   hook_out="$(run_biome_job "$dir" standards-lint-js)"
   assert_exit "$label: a css finding blocks" 1 "$?"
   assert_contains "$label: the css rule is named" "$hook_out" 'lint/correctness/noUnknownProperty'
-  git -C "$dir" rm -qf page.css
+
+  printf "<main><img src='a.png'></main>\n" | tee "$dir/page.htm" >"$dir/page.html"
+  hook_out="$(run_biome_job "$dir" standards-lint-js)"
+  assert_exit "$label: an HTML finding blocks" 1 "$?"
+  assert_contains "$label: the .html page is named" "$hook_out" 'page.html:1:7 lint/a11y/useAltText'
+  assert_contains "$label: the .htm page is named" "$hook_out" 'page.htm:1:7 lint/a11y/useAltText'
+  hook_out="$(run_biome_job "$dir" standards-format-js)"
+  assert_exit "$label: standards-format-js leaves css and HTML lint errors to standards-lint-js" 0 "$?"
+  assert_eq "$label: standards-format-js formats HTML" '<main><img src="a.png"></main>' "$(cat "$dir/page.html")"
+  git -C "$dir" rm -qf page.css page.html page.htm
 
   printf "import { z } from 'z';\nimport { a } from 'a';\n\nconsole.log(a, z);\n" >"$dir/imports.js"
   run_biome_job "$dir" standards-format-js >/dev/null

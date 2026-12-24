@@ -49,8 +49,8 @@ pre-commit:
       runner: sh
       args: "{staged_files}"
       glob:
-        - "*.{ts,tsx,js,jsx,mjs,cjs,mts,cts,css,json,jsonc}"
-        - "**/*.{ts,tsx,js,jsx,mjs,cjs,mts,cts,css,json,jsonc}"
+        - "*.{ts,tsx,js,jsx,mjs,cjs,mts,cts,css,html,htm,json,jsonc}"
+        - "**/*.{ts,tsx,js,jsx,mjs,cjs,mts,cts,css,html,htm,json,jsonc}"
       exclude:
         - "**/packages.lock.json"
         - "**/package-lock.json"
