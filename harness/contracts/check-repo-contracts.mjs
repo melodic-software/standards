@@ -19,6 +19,7 @@ import { evaluateUnwiredTests } from "../../components/policy-ratchets/lib/unwir
 const ALLOWED_ISSUE_FILING_MAINTENANCE_WORKFLOWS = new Set([
   "maintenance-audit-fleet.yml",
   "maintenance-audit-scheduled-workflows.yml",
+  "maintenance-file-recurring-issues.yml",
 ]);
 const FILES_REVIEWS_READ_FROM_MAIN = ["REVIEW.md", "standards/review/policy-defaults.md"];
 const ADR_FILENAME_PATTERN = /^(\d{4})-[a-z0-9]+(?:-[a-z0-9]+)*\.md$/;
@@ -64,7 +65,7 @@ export async function checkMaintenanceWorkflowIssuePolicy(root) {
       findings.push({
         rule: "maintenance-no-issue-filing",
         file: rel,
-        message: `${rel} must fail on drift without filing GitHub issues (only ${[...ALLOWED_ISSUE_FILING_MAINTENANCE_WORKFLOWS].join(" and ")} may file issues).`,
+        message: `${rel} has "issues: write" or an issue API call, but only these maintenance workflows may:${[...ALLOWED_ISSUE_FILING_MAINTENANCE_WORKFLOWS].join(", ")}. Fix: remove "issues: write" and every issue API call, and let the run fail on drift. Not a fix: adding the file to the allowed list.`,
       });
     }
   }

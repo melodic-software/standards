@@ -82,9 +82,10 @@ Shell tests skip locally when their tool is not installed. CI installs every too
 
 This repository is public, so `pr-require-checks.yml` jobs run on GitHub-hosted runners, which are free for it (`melodic-software/github-iac` [ADR 0008](https://github.com/melodic-software/github-iac/blob/main/docs/adr/0008-zero-hosted-actions-billing-posture.md)). They aggregate into the required `CI Status` check ([ADR 0023](https://github.com/melodic-software/github-iac/blob/main/docs/adr/0023-require-only-ci-status-and-pr-check-contract-never-an-ai-review.md)).
 
-Scheduled maintenance workflows fail on drift without opening issues, with two exceptions:
+Scheduled maintenance workflows fail on drift without opening issues, with three exceptions:
 
 - `maintenance-audit-fleet.yml` opens one issue per repository that fails its zizmor, action-pin ([fleet sweep](components/zizmor/README.md#fleet-sweep)) or [Dependabot policy](components/dependabot-policy/README.md) check.
 - `maintenance-audit-scheduled-workflows.yml` keeps one issue in this repository. The issue lists each scheduled workflow in a public repository that has not succeeded, or has not started, for two cycles and at least 24 hours. A private repository gets its own issue as soon as the newest scheduled run of a workflow has failed, or its newest two were cancelled, which is how GitHub usually reports a timeout; the public log shows only counts for private repositories. Both issues also list a follow-up workflow (`workflow_run`) when at least 3, and at least 20%, of its newest 100 finished runs from the last 7 days failed; cancelled and skipped runs do not count. Each issue closes once every workflow in it has recovered. The run fails when a listed repository could not be read. Private repositories are read with the App `melodic-standards-sync`, which needs the `actions: read` permission.
+- `maintenance-file-recurring-issues.yml` calls the shared workflow of `ci-workflows` once a week. It keeps one issue that lists the ShellCheck and zizmor suppressions that hide no finding, and closes it when none is left. It also files an issue for each due row of `.github/recurring-schedule.json`.
 
 [`harness/contracts/check-repo-contracts.mjs`](harness/contracts/check-repo-contracts.mjs) enforces this boundary mechanically. Link checks in CI are offline-only (`lychee.toml`).

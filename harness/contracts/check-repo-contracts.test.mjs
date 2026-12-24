@@ -71,11 +71,11 @@ async function withTempRepo(fn) {
   }
 }
 
-test("maintenance workflow issue-filing policy allows the two audits and rejects other maintenance workflows", async () => {
+test("maintenance workflow issue-filing policy allows only the listed workflows and rejects other maintenance workflows", async () => {
   await withTempRepo(async (dir) => {
     const wfDir = path.join(dir, ".github/workflows");
     await mkdir(wfDir, { recursive: true });
-    for (const name of ["audit-fleet", "audit-scheduled-workflows"]) {
+    for (const name of ["audit-fleet", "audit-scheduled-workflows", "file-recurring-issues"]) {
       await writeFile(
         path.join(wfDir, `maintenance-${name}.yml`),
         "permissions:\n  issues: write\n",
@@ -95,6 +95,22 @@ test("maintenance workflow issue-filing policy allows the two audits and rejects
     assert.equal(findings.length, 1);
     assert.equal(findings[0].rule, "maintenance-no-issue-filing");
     assert.equal(findings[0].file, ".github/workflows/maintenance-audit-other.yml");
+  });
+});
+
+test("the issue-filing message does not claim that a workflow which only reads issues files them", async () => {
+  await withTempRepo(async (dir) => {
+    const wfDir = path.join(dir, ".github/workflows");
+    await mkdir(wfDir, { recursive: true });
+    await writeFile(
+      path.join(wfDir, "maintenance-list-issues.yml"),
+      "permissions:\n  issues: read\njobs:\n  list:\n    steps:\n      - run: gh api '/repos/o/r/issues?state=open'\n",
+    );
+    const [finding] = await checkMaintenanceWorkflowIssuePolicy(dir);
+    assert.match(
+      finding.message,
+      /^\.github\/workflows\/maintenance-list-issues\.yml has "issues: write" or an issue API call, .+Fix: .+Not a fix: /,
+    );
   });
 });
 
