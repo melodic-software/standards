@@ -115,10 +115,7 @@ check_global_usage() {
 
 check_syntax() {
   write jump.lua 'goto done' '::done::'
-  assert_nonzero 'StyLua rejects goto' "$(
-    stylua --check --config-path "$config/stylua.toml" -- "$consumer/jump.lua" >/dev/null 2>&1
-    echo $?
-  )"
+  assert_command_fails 'StyLua rejects goto' stylua --check --config-path "$config/stylua.toml" -- "$consumer/jump.lua"
   assert_contains 'selene rejects goto' \
     "$(cd "$consumer" && selene --color=never --display-style=Quiet --config "$config/selene.toml" -- jump.lua)" 'jump.lua:1:6: error[parse_error]'
   expect_job_fails 'goto' 'jump.lua: error parsing' "$job" jump.lua

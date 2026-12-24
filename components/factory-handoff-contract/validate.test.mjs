@@ -39,6 +39,10 @@ function wrapInMarkdown(payload, prefix = "## Summary\n\nReady for lane handoff.
   return `${prefix}${HANDOFF_MARKER}\n\`\`\`json\n${json}\n\`\`\`\n`;
 }
 
+function runCli(...args) {
+  return execFileSync(process.execPath, [CLI_PATH, ...args], { encoding: "utf8", stdio: "pipe" });
+}
+
 function compileSchemaValidator() {
   const schema = JSON.parse(readFileSync(DEFAULT_SCHEMA_PATH, "utf8"));
   const ajv = new Ajv2020({ allErrors: true, strict: true, validateFormats: false });
@@ -83,7 +87,7 @@ test("schema.json compiles cleanly under Ajv Draft 2020-12 strict mode and match
     ["extra unknown field", { ...makeValidEnvelope(), extra: true }],
     ["short headSha", makeValidEnvelope({ headSha: "01234567" })],
     ["uppercase headSha", makeValidEnvelope({ headSha: VALID_SHA.toUpperCase() })],
-    ["non-hex headSha", makeValidEnvelope({ headSha: `${"g".repeat(40)}` })],
+    ["non-hex headSha", makeValidEnvelope({ headSha: "g".repeat(40) })],
     ["empty specRef", makeValidEnvelope({ specRef: "" })],
     ["absolute POSIX specRef", makeValidEnvelope({ specRef: "/etc/passwd" })],
     ["parent traversal specRef", makeValidEnvelope({ specRef: "../secret.md" })],
@@ -190,37 +194,24 @@ test("isValidSpecRef accepts issue refs and safe repo-relative paths and rejects
 });
 
 test("CLI entry point validates fixtures, raw JSON, expected SHA, and returns documented exit codes", () => {
-  const helpOut = execFileSync(process.execPath, [CLI_PATH, "--help"], { encoding: "utf8" });
+  const helpOut = runCli("--help");
   assert.match(helpOut, /Usage: validate\.mjs/u);
 
-  const okJson = execFileSync(
-    process.execPath,
-    [CLI_PATH, "--file", GOOD_FIXTURE_PATH, "--expected-head-sha", VALID_SHA, "--json"],
-    { encoding: "utf8" },
-  );
+  const okJson = runCli("--file", GOOD_FIXTURE_PATH, "--expected-head-sha", VALID_SHA, "--json");
   const parsed = JSON.parse(okJson);
   assert.equal(parsed.ok, true);
   assert.equal(parsed.envelope.headSha, VALID_SHA);
 
-  const rawOk = execFileSync(
-    process.execPath,
-    [CLI_PATH, "--markdown", JSON.stringify(makeValidEnvelope()), "--raw-json"],
-    { encoding: "utf8" },
-  );
+  const rawOk = runCli("--markdown", JSON.stringify(makeValidEnvelope()), "--raw-json");
   assert.match(rawOk, /factory-handoff-contract: ok/u);
 
   assert.throws(
-    () =>
-      execFileSync(
-        process.execPath,
-        [CLI_PATH, "--file", GOOD_FIXTURE_PATH, "--expected-head-sha", OTHER_SHA],
-        { encoding: "utf8", stdio: "pipe" },
-      ),
+    () => runCli("--file", GOOD_FIXTURE_PATH, "--expected-head-sha", OTHER_SHA),
     (error) => error.status === 1 && /stale-head-sha/u.test(error.stderr),
   );
 
   assert.throws(
-    () => execFileSync(process.execPath, [CLI_PATH], { encoding: "utf8", stdio: "pipe" }),
+    () => runCli(),
     (error) => error.status === 2,
   );
 
@@ -242,7 +233,7 @@ test("extractHandoffEnvelope failures keep the raw JSON only when the JSON does 
       },
     ],
   });
-  const badJson = extractHandoffEnvelope(`${HANDOFF_MARKER}\n\`\`\`json\n{bad\n\`\`\`\n`);
+  const badJson = extractHandoffEnvelope(wrapInMarkdown("{bad", ""));
   assert.equal(badJson.ok, false);
   assert.equal(badJson.rawJson, "{bad");
   assert.equal(badJson.envelope, null);
