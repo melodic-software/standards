@@ -90,7 +90,7 @@ Never reconcile recurring items by title, because a [title search](https://docs.
 
 ## Closing pull requests
 
-Use GitHub's native [closing keywords](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/linking-a-pull-request-to-an-issue) (`Closes #n`, `Fixes #n`, `Resolves #n`) for PRs that resolve issues; plain text ("see #123") does not auto-close, and surrounding negation does not stop GitHub's parser. Full PR/issue body rules live in `components/pr-convention-policy/policy.json` and the generated [filing guide](https://github.com/melodic-software/standards/blob/main/standards/process/filing-prs-and-issues.md) (checked advisory by `ci-workflows`' `check-contract` composite inside `CI Status`).
+Use GitHub's native [closing keywords](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/linking-a-pull-request-to-an-issue) for PRs that resolve issues; plain text does not auto-close. Allowed keywords, negated-closer rules, and PR/issue body sections are owned by `components/pr-convention-policy/policy.json` and `components/issue-body-contract/contract.json`, rendered in [filing-prs-and-issues.md](https://github.com/melodic-software/standards/blob/main/standards/process/filing-prs-and-issues.md#pull-request-body) and checked advisory by `ci-workflows`' `check-contract` composite inside `CI Status`.
 
 ## Optional conventions
 
@@ -101,3 +101,11 @@ Use GitHub's native [closing keywords](https://docs.github.com/en/issues/trackin
 ## Related
 
 - `melodic-software/github-iac` (`Labels.cs`, `tests/MelodicSoftware.GithubIac.Tests/LabelsGrammarTests.cs`, and `README.md` "Labels"): authoritative label set, naming grammar, and change process.
+
+## Named readers
+
+- `melodic-software/ci-workflows` `.github/actions/report-failure-issue/action.yml`: applies the plain-title and hidden-body-marker convention for automated failure issues.
+- `melodic-software/standards` `components/literal-ban-policy/policy.json`: cites this file as the source standard for `issue-form-agent-ready`, `issue-title-bracket-prefix`, `adhoc-gh-label-create`, and `single-value-eval-run-label`.
+- `melodic-software/standards` `components/pr-convention-policy/contract-docs.mjs`, [`standards/README.md`](https://github.com/melodic-software/standards/blob/main/standards/README.md#standards-index), `standards/process/agent-prompt-overrides.md`, `standards/process/filing-prs-and-issues.md`, and `distribution/governance-process.md`.
+- `melodic-software/github-iac` `README.md`: label and organization issue-field governance reference.
+- `melodic-software/provisioning` `templates/wsl-user-jobs/machine-verify-audit/README.md`: cites `#recurring-and-rolling-items` for recurring-issue reconciliation.

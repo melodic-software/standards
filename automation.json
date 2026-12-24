@@ -181,5 +181,11 @@
   },
   "policyCascade": {
     "enabled": true
+  },
+  "conventions": {
+    "standardsRepository": "melodic-software/standards",
+    "commentPolicy": {
+      "exclude": ["components/comment-hygiene/fixtures/**"]
+    }
   }
 }

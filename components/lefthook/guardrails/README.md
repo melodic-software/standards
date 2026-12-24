@@ -14,9 +14,12 @@ and commit-signature guard at pre-push, and a commit subject check at commit-msg
   match. Nothing exempts one line: `gitleaks:allow` and `.gitleaksignore` work
   only in the [other scan](../../gitleaks/README.md#two-layers).
 - **Machine-specific path:** use a portable path or an environment variable. A
-  file that must hold such paths can be listed, as `<path><TAB><reason>`, in the
-  repository's `docs/conventions/guardrails-content-exempt.tsv`. The scan reads
-  that list from the default branch, and it never exempts a secret.
+  file that must hold such paths can be listed in the repository's
+  `automation.json` under `conventions.sourceControl.contentScanExempt`
+  (canonical), or in legacy `docs/conventions/guardrails-content-exempt.tsv`
+  as `<path><TAB><reason>` during migration. The scan reads that list from the
+  default branch (`automation.json` wins when present), and it never exempts a
+  secret.
 
 ## What the scan leaves out
 
@@ -53,8 +56,10 @@ scan.
 
 ## Commit subject pattern
 
-The repository's own `subject_pattern`, in `docs/conventions/source-control.yaml`,
-wins. With none, the hook uses the organization's
+The repository's own `conventions.sourceControl.subjectPattern` in
+`automation.json` (canonical) wins, falling back to legacy `subject_pattern` in
+`docs/conventions/source-control.yaml` during migration. With none, the hook
+uses the organization's
 [`commit-convention.yml`](../../commit-convention/commit-convention.yml). A
 personal `docs/conventions/source-control.local.yaml` changes neither.
 

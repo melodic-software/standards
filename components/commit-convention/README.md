@@ -2,7 +2,8 @@
 
 The org commit-subject convention, as one file:
 [`commit-convention.yml`](commit-convention.yml). No other repository holds a copy. A repository's own
-`subject_pattern` in `docs/conventions/source-control.yaml` wins over this file
+`conventions.sourceControl.subjectPattern` in `automation.json` (canonical) or legacy
+`subject_pattern` in `docs/conventions/source-control.yaml` during migration wins over this file
 ([seam contract](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/commit-convention/README.md)).
 
 ## What reads it
@@ -10,13 +11,16 @@ The org commit-subject convention, as one file:
 - The [`commit-msg-convention`](../lefthook/guardrails/README.md#commit-subject-pattern) git hook:
   a local commit whose subject does not match `subject_pattern` is rejected.
 - The guardrails Claude Code guard and the source-control plugin's drafting, where
-  `docs/conventions/source-control.yaml` sets `standards_repository: melodic-software/standards`.
+  `automation.json` sets `conventions.standardsRepository: "melodic-software/standards"`
+  (or legacy `docs/conventions/source-control.yaml` sets `standards_repository: melodic-software/standards`
+  during migration).
   They read a local checkout: for this repository `STANDARDS_DIR`, or else the one Lefthook keeps
   in the clone.
 
 The CI pull-request title gate (the ci-workflows `check-contract` action) takes
 its types from this file, read from `main` of this repository at run time.
 A list in `checks.prContract.types`, or a pattern in the repository's own
+`automation.json` (`conventions.sourceControl.prTitlePattern` / `subjectPattern`) or legacy
 `docs/conventions/source-control.yaml`, goes first.
 
 ## The value
@@ -39,5 +43,6 @@ no types or pattern of its own.
 disagree, when the copy differs, when the resolver does not print the pattern
 from a tracked file, or when the hook accepts or rejects the wrong subjects.
 
-A repository that needs a different convention sets `subject_pattern` in its
-`docs/conventions/source-control.yaml`.
+A repository that needs a different convention sets `conventions.sourceControl.subjectPattern` in
+`automation.json` (canonical) or legacy `subject_pattern` in `docs/conventions/source-control.yaml`
+during migration.
