@@ -9,7 +9,7 @@ esac
 standards_root=${src%/.lefthook/pre-commit/*}
 # shellcheck source=../../components/lefthook/lib/missing-tool.sh
 . "$standards_root/components/lefthook/lib/missing-tool.sh" || exit 1
-checks_require_tool zizmor 'https://docs.zizmor.sh/installation/' 'the GitHub Actions security scan'
+checks_require_tool zizmor 'uv tool install zizmor, or https://docs.zizmor.sh/installation/' 'the GitHub Actions security scan'
 
 base=$standards_root/.github/zizmor.yaml
 overlay=

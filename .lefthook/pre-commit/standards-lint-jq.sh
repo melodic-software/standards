@@ -9,7 +9,7 @@ esac
 standards_root=${src%/.lefthook/pre-commit/*}
 # shellcheck source=../../components/lefthook/lib/missing-tool.sh
 . "$standards_root/components/lefthook/lib/missing-tool.sh" || exit 1
-checks_require_tool jq 'https://jqlang.org/download/' 'the jq syntax check'
+checks_require_tool jq 'sudo apt-get install jq, brew install jq, winget install jqlang.jq, or https://jqlang.org/download/' 'the jq syntax check'
 compile() {
   jq "$@" </dev/null 2>&1 >/dev/null
 }
