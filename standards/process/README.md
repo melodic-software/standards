@@ -11,3 +11,10 @@ Agent-agnostic operational standards for how work is tracked and moved, distinct
 | [agent-safety.md](agent-safety.md) | the safety rules every agent session and lane follows: the pinned force-push lease, the actions that need a person first, never reshaping a denied command, and treating every repository as public |
 | [autonomy-boundaries.md](autonomy-boundaries.md) | three-tier autonomy boundary matrix (Tier 1 autonomous-safe, Tier 2 agent-reviewed, Tier 3 human-intent mandatory) and zero-assumptions interview gate |
 | [upstream-contributions.md](upstream-contributions.md) | checking an external project's contribution policy before filing, and human-authored filing where AI-generated contributions are banned |
+
+Executable contracts that graduated out of this folder live in their owning tools (`../../components/factory-handoff-contract/schema.json` and `melodic-software/github-iac` `Labels.cs`).
+
+## Named readers
+
+- [`standards/README.md`](../README.md): links this folder as the process-standards catalog.
+- Maintainers and authoring agents browsing `standards/process/` before adopting or updating an organization process standard.

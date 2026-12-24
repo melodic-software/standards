@@ -8,7 +8,7 @@ node components/dependabot-policy/dependabot-policy.mjs --root .
 
 ## Readers
 
-Not synced downstream. Every reader takes [`policy.json`](policy.json) from a `standards` checkout, `main` by default. A reader that cannot read it merges nothing, routes the pull request to AI review, or stops with an error. The automerge, review and `bump-versions` readers accept it only in a repository whose `docs/conventions/source-control.yaml` sets `standards_repository: melodic-software/standards`:
+Not synced downstream. Every reader takes [`policy.json`](policy.json) from a `standards` checkout, `main` by default. A reader that cannot read it merges nothing, routes the pull request to AI review, or stops with an error. The automerge, review and `bump-versions` readers accept it only in a repository whose `automation.json` sets `conventions.standardsRepository: "melodic-software/standards"` (or legacy `docs/conventions/source-control.yaml` sets `standards_repository: melodic-software/standards` during migration):
 
 - `ci-workflows` `pr-automerge-dependabot.yml`, `pr-automerge-dependabot-queue.yml` and `pr-automerge-dependabot-fleet.yml`: read `trustTiers`, `autoMerge.ecosystems` and `autoMerge.reviewOnly` to decide what merges.
 - `ci-workflows` `review-pull-request.yml`: reads the same keys to decide which Dependabot pull requests skip AI review.
@@ -16,7 +16,7 @@ Not synced downstream. Every reader takes [`policy.json`](policy.json) from a `s
 - `ci-workflows` `repin-actions-lock`, which `sync-standards.yml` runs: reads `autoMerge.publishers`, `cooldownDays` and `fastTrack` to decide which official action releases a lockfile takes, and when.
 - `ci-workflows` `check-managed-files`: passes it to the same lockfile code to check the lock changes of a standards sync pull request.
 - `claude-code-plugins` `on-pull-request-merge.yml` and `pr-require-checks.yml` (`.github/scripts/pr-pipeline/dependabot-policy.mjs`): read `trustTiers`, `autoMerge` and `fastTrack` to decide which Dependabot pull requests need an AI review.
-- `claude-code-plugins` skill `/source-control:babysit-prs`: reads it from the repository that `standards_repository` names, to decide which Dependabot pull requests it may merge.
+- `claude-code-plugins` skill `/source-control:babysit-prs`: reads it from the repository named by `automation.json` (`conventions.standardsRepository`) or legacy `docs/conventions/source-control.yaml` (`standards_repository`), to decide which Dependabot pull requests it may merge.
 
 This analyzer runs only from this repository: `lint:dependabot-policy` checks `standards` itself in CI, and [`maintenance-audit-fleet`](../../.github/workflows/maintenance-audit-fleet.yml) checks the default branch of every active repository. No other repository runs it on a pull request.
 

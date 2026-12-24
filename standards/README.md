@@ -27,9 +27,10 @@ Prose is read, not executed. A reviewer or an authoring agent reads these files;
 This file is the team-layer index of the standards contract in
 `melodic-software/claude-code-plugins` (`docs/contracts/standards/`), found through
 [`../docs/conventions/standards.yaml`](../docs/conventions/standards.yaml). A repository whose
-`docs/conventions/source-control.yaml` names `standards_repository: melodic-software/standards`
-reads it from `main` as its org layer, beneath its own `docs/standards/`. Each `File` resolves
-relative to this directory.
+`automation.json` sets `conventions.standardsRepository: "melodic-software/standards"` (or legacy
+`docs/conventions/source-control.yaml` `standards_repository: melodic-software/standards` during
+migration) reads it from `main` as its org layer, beneath its own `docs/standards/`. Each `File`
+resolves relative to this directory.
 
 | Surface | Applies when | File |
 |---|---|---|
@@ -52,6 +53,7 @@ relative to this directory.
 | runtime-matrix | targeting language versions, automation runtimes, and consumed native static-analysis binaries across repositories | engineering/runtime-matrix.md |
 | simpler-code | writing or reviewing code; proposing a new check, process, document, or dependency; serializing work; keeping an existing mechanism | engineering/simpler-code.md |
 | source-authority-tiers | grounding a recommendation, option, or decision; judging how much a source is worth | engineering/source-authority-tiers.md |
+| upstream-contributions | checking an external project's contribution policy and filing human-authored reports when AI-generated contributions are banned | process/upstream-contributions.md |
 
 Executable contracts graduated out of this prose index live in their owning tools:
 

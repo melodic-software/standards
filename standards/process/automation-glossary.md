@@ -21,3 +21,10 @@ Avoid: credential attempt.
 ### Stage
 
 One configured step of automation work, with its own settings and its own result; a **Capability** has one or more. The stage word that opens a workflow file name is something else: a lifecycle phase.
+
+## Named readers
+
+- `melodic-software/ci-workflows` `.github/actions/collect-review-standards/collect.mjs` (tested by `.github/scripts/collect-review-glossaries.test.cjs`): reads this file from `main` and stages it into `glossary.md` for every CI review run.
+- `melodic-software/standards` `REVIEW.md`, [`standards/README.md`](https://github.com/melodic-software/standards/blob/main/standards/README.md#standards-index), and `standards/process/autonomy-boundaries.md`.
+- `melodic-software/claude-code-plugins` `docs/glossary.md`, `docs/contracts/loop-lane/README.md`, `docs/conventions/pr-pipeline/README.md`, and `prompts/loops/loop-lane-prompts.md`.
+- `melodic-software/claude-code-account-rotation` `GLOSSARY.md`.

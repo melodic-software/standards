@@ -19,3 +19,9 @@ Read the matching standard on demand before acting in its domain:
 - **Infrastructure-as-code first:** Manage GitHub repository settings, GitHub Pages, deployment environments, rulesets, labels, and governed Actions variables in [melodic-software/github-iac](https://github.com/melodic-software/github-iac) rather than click-ops changes in repository settings.
 - **GitHub API hygiene:** Inspect merge blockers directly (`mergeStateStatus`, `reviewDecision`, `statusCheckRollup`), prefer GraphQL over REST where supported, and use event-driven waits or timers rather than tight polling loops.
 - **Host isolation:** Keep machine-specific paths, user-home literals, and local host overrides out of shared repositories; edit dotfiles-managed host files only through their source repository worktree rather than rendered files under `~`.
+
+## Named readers
+
+- `melodic-software/github-iac` `OrgCiRouting.cs` (`AgentPromptsOptInOrgProfileUrl`): publishes this file as the opt-in organization profile in the Agent Prompts Composer.
+- `melodic-software/standards` [`standards/README.md`](https://github.com/melodic-software/standards/blob/main/standards/README.md#standards-index): indexed for agent sessions loading `melodic-software` or `kyle-sexton` overrides from `main`.
+- Maintainers and agent sessions opting into organization overrides across `melodic-software` and `kyle-sexton` repositories.

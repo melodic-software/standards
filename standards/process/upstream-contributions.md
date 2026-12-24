@@ -34,3 +34,8 @@ Two projects with such a ban:
   `.github/`.
 - Gentoo keeps its rule on its wiki, outside the repository:
   [AI policy](https://wiki.gentoo.org/wiki/Project:Council/AI_policy).
+
+## Named readers
+
+- `melodic-software/standards` [`standards/README.md`](https://github.com/melodic-software/standards/blob/main/standards/README.md#standards-index) and [`standards/process/agent-prompt-overrides.md`](https://github.com/melodic-software/standards/blob/main/standards/process/agent-prompt-overrides.md): route agent sessions to this policy before filing upstream.
+- Maintainers and agents preparing a bug report, feature request, comment, or pull request against any repository outside `melodic-software` and `kyle-sexton`.

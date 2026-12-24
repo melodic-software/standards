@@ -23,7 +23,8 @@ accurate](https://arxiv.org/abs/2601.23059).
 
 The comment lint's resolver,
 [`comment-settings.sh`](../lefthook/comment-lint/comment-settings.sh), reads it as the `org` layer, below the repository's own
-`docs/conventions/comment-policy.yaml`. The comment-lint hook and CI step, and
+`automation.json` (`conventions.commentPolicy.*`, canonical) and legacy
+`docs/conventions/comment-policy.yaml` (fallback during migration; keys in `automation.json` win). The comment-lint hook and CI step, and
 `/code-tidying:remove-comments`, take their posture and lint level from that
 resolution. This repository owns the resolver and the lint. The code-tidying plugin in
 [claude-code-plugins](https://github.com/melodic-software/claude-code-plugins) ships copies of
@@ -32,21 +33,28 @@ repository file may tighten `comment_lint`, `comment_posture`, `doc_scope` or
 `doc_max_lines`, never loosen them. `class_c_max_lines` sets how many lines one linked
 comment may hold; its default is our own judgment, since no source gives a number. Keys and
 value types:
-[`comment-policy.schema.json`](https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/code-tidying/schemas/comment-policy.schema.json).
+[`comment-policy.schema.json`](https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/code-tidying/schemas/comment-policy.schema.json)
+and `ci-workflows`' [`conventions.schema.json`](https://github.com/melodic-software/ci-workflows/blob/main/schemas/v1/conventions.schema.json).
 
 ## How a repository takes it
 
-A repository takes this policy with one line in its `docs/conventions/source-control.yaml`:
+A repository takes this policy in `automation.json` (canonical config home):
 
-```yaml
-standards_repository: melodic-software/standards
+```json
+{
+  "conventions": {
+    "standardsRepository": "melodic-software/standards"
+  }
+}
 ```
+
+Legacy `docs/conventions/source-control.yaml` (`standards_repository: melodic-software/standards`) remains supported as a fallback during migration (`automation.json` wins when set).
 
 The [lint in this repository](../lefthook/comment-lint/comment-lint.sh) then reads the org file from
 this folder as its `org` layer and prints
 `melodic-software/standards:components/comment-policy/comment-policy.org.yaml` as
 the source of its values. The repository keeps its own additions and its own stricter values in
-`docs/conventions/comment-policy.yaml`. A `comment-policy.org.yaml` in that repository is not
+`automation.json` under `conventions.commentPolicy` (or legacy `docs/conventions/comment-policy.yaml` during migration). A `comment-policy.org.yaml` in that repository is not
 read, and the lint names one that differs from this folder's file.
 
 A copy of the lint outside this repository, and any copy when the line names another
@@ -121,9 +129,10 @@ A `---` line that is a tool directive, such as `---@diagnostic`, still passes.
 
 - Here: a value every repository takes, and an allow pattern for a marker
   used in two or more repositories.
-- A repository's own `docs/conventions/comment-policy.yaml`: its own allow,
-  exclude and keep-opening entries, each with a linked reason. A repository
-  with none has no such file.
+- A repository's own `automation.json` (`conventions.commentPolicy`, canonical)
+  or legacy `docs/conventions/comment-policy.yaml` during migration: its own
+  allow, exclude and keep-opening entries, each with a linked reason. A
+  repository with none omits those keys.
 
 ## Changing it
 
@@ -137,5 +146,6 @@ ordinary comment, a reason breaks that shape, or the copy differs.
 
 Rollback: change the value in the org file, the copy and the pins in
 [`comment-policy.test.sh`](comment-policy.test.sh). CI reads the new value with its next run, a
-clone with its next Lefthook fetch. Keep this folder while the `source-control.yaml` of any
-repository names `melodic-software/standards`.
+clone with its next Lefthook fetch. Keep this folder while any repository's
+`automation.json` (`conventions.standardsRepository`) or legacy
+`docs/conventions/source-control.yaml` names `melodic-software/standards`.
