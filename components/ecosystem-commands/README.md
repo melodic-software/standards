@@ -19,6 +19,8 @@ This repository holds the same copies in `docs/conventions/ecosystems/`. The tes
 
 Edit the file here, copy it to `docs/conventions/ecosystems/`, and run the test. Change a command only to follow shared CI: the owner is the action in [`ci-workflows`](https://github.com/melodic-software/ci-workflows/tree/main/.github/actions) that runs the tool. Each `install-hint` line names that owner in the form `melodic-software/<repository> <path>`.
 
+- **`enabled: true`.** Every file states it, because a repository that gets the file can require the key.
+- **No exclusions.** The caller chooses `<files>`. An exclusion can hide a file that shared CI reads.
 - **No versions.** The owner in the `install-hint` line holds the version.
 - **One line for each value.** `code-metrics` ignores a file that holds a block scalar (`|` or `>`).
 - **No tests.** `test-cmd` is `null`, except for Go, where shared CI runs the tests.
@@ -48,4 +50,4 @@ npm ci --prefix distribution
 node --test components/ecosystem-commands/ecosystem-commands.test.mjs
 ```
 
-The test needs Python, and checkouts of `ci-workflows` and `claude-code-plugins`: `CI_WORKFLOWS_DIR` and `CLAUDE_CODE_PLUGINS_DIR`, else the clones under the `ghq` root. It fails when a record breaks the schema, cannot be read by `code-metrics`, names a path that does not exist, runs a tool whose owner does not use it, or holds a version.
+The test needs Python, and checkouts of `ci-workflows` and `claude-code-plugins`: `CI_WORKFLOWS_DIR` and `CLAUDE_CODE_PLUGINS_DIR`, else the clones under the `ghq` root. It fails when a record breaks the schema, cannot be read by `code-metrics`, names a path that does not exist, runs a tool whose owner does not use it, or holds a version. In this repository's own records it also checks the configuration files that the commands name.

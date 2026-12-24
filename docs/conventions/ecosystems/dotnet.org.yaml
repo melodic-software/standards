@@ -1,3 +1,4 @@
+enabled: true
 globs: ["*.cs", "*.csproj", "*.slnx", "*.sln", "*.props", "*.targets"]
 anchor: "the solution file at the repository root (*.slnx or *.sln), else the only project file"
 build-cmd: "dotnet build <solution-or-project-file> --configuration Release --nologo -p:RestoreLockedMode=true"

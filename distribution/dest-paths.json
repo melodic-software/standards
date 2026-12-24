@@ -121,6 +121,8 @@
       "docs/conventions/ecosystems/cross-cutting.org.yaml",
       "docs/conventions/ecosystems/dotnet.org.yaml",
       "docs/conventions/ecosystems/markdown.org.yaml",
+      "docs/conventions/ecosystems/powershell.org.yaml",
+      "docs/conventions/ecosystems/python.org.yaml",
       "docs/conventions/ecosystems/typescript.org.yaml",
       "docs/conventions/ecosystems/yaml.org.yaml",
       "eng/dotnet-analysis/BannedSymbols.txt",

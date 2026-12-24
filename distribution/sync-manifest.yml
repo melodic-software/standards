@@ -293,6 +293,8 @@ targets:
       - ecosystem-commands-cross-cutting
       - ecosystem-commands-dotnet
       - ecosystem-commands-markdown
+      - ecosystem-commands-powershell
+      - ecosystem-commands-python
       - ecosystem-commands-typescript
       - ecosystem-commands-yaml
       - editorconfig

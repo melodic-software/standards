@@ -1,3 +1,4 @@
+enabled: true
 globs: ["*.yml", "*.yaml"]
 build-cmd: null
 test-cmd: null

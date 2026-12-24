@@ -1,3 +1,4 @@
+enabled: true
 globs: ["*.ts", "*.tsx", "*.mts", "*.cts", "*.js", "*.jsx", "*.mjs", "*.cjs"]
 build-cmd: "if [ -f tsconfig.json ]; then node_modules/.bin/tsc --noEmit -p tsconfig.json; else echo 'No tsconfig.json at the repository root, so there are no types to check.'; fi"
 test-cmd: null

@@ -1,3 +1,4 @@
+enabled: true
 globs: ["*.sh", "*.bash"]
 build-cmd: null
 test-cmd: null

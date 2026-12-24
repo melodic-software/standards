@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
@@ -16,15 +24,20 @@ const SOURCES = "components/ecosystem-commands";
 const RECORDS = "docs/conventions/ecosystems";
 const CONTRACT = "docs/contracts/ecosystem-commands";
 const SUBSET_READER = "plugins/code-metrics/scripts/yaml_subset.py";
+const MANIFEST = "distribution/sync-manifest.yml";
 const ORG_SUFFIX = ".org.yaml";
 const COMMAND_KEYS = ["build-cmd", "test-cmd", "check-cmd", "fix-cmd", "code-fix-cmd"];
-const SHELL_WORDS = new Set("[ done echo fi for git mktemp printf rm set test".split(" "));
+const SHELL_WORDS = new Set("[ bash done echo fi for git mktemp printf rm set test".split(" "));
 
 const CHECKOUT = /\$\{(?:STANDARDS|CI_WORKFLOWS)_DIR:-\$\([^)]*\)\/github\.com\/[\w/-]+\}/gu;
 const REPOSITORY_PATH =
   /(?:\$(?<variable>std|ciw)\/|melodic-software\/(?<repository>standards|ci-workflows)(?:\}\/| (?=[\w-]*[./]\w)))(?<file>\.?\w[\w./-]*)/gu;
 const OWN_PATH = /(?<![\w./}-])(?:components|harness|distribution|\.github)\/[\w./-]+(?![\w*<])/gu;
-const VERSION = /\d+\.\d+\.\d+/u;
+const CONFIG_FILE =
+  /(?<=\s)--?(?:config(?:-file|-path)?|rcfile|base|overlay)[= ](?<file>\.?\w[\w./-]*)/gu;
+const CHECKOUT_WITHOUT_PATH = /\$(?<variable>std|ciw)\b(?!\/\.?\w)/gu;
+const EXCLUSION = /\s--?exclude(?:-path)?\b/u;
+const VERSION = /\d+(?:\.\d+)+/u;
 
 const readRoot = (file) => readFileSync(path.join(ROOT, file), "utf8");
 const listYaml = (folder) =>
@@ -98,8 +111,11 @@ function findSubsetProblems(text) {
 
 const REPOSITORY_OF = { std: "standards", ciw: "ci-workflows" };
 
+const normalizeCheckouts = (text) =>
+  text.replace(/\$\{(std|ciw)\}/gu, "$$$1").replace(/\\?"(?=\/)/gu, "");
+
 const findRepositoryPaths = (text) =>
-  [...text.matchAll(REPOSITORY_PATH)].map(({ groups }) => ({
+  [...normalizeCheckouts(text).matchAll(REPOSITORY_PATH)].map(({ groups }) => ({
     repository: groups.repository ?? REPOSITORY_OF[groups.variable],
     file: groups.file.replace(/\.$/u, ""),
   }));
@@ -109,6 +125,18 @@ const findOwnPaths = (text) =>
     repository: "standards",
     file: file.replace(/\.$/u, ""),
   }));
+
+const findConfigFiles = (text) =>
+  [...text.matchAll(CONFIG_FILE)].map(({ groups }) => ({
+    repository: "standards",
+    file: groups.file,
+  }));
+
+const findUnreadPaths = (text) =>
+  [...normalizeCheckouts(text).matchAll(CHECKOUT_WITHOUT_PATH)].map(
+    ({ groups }) =>
+      `$${groups.variable} has no path directly after it, so this test cannot tell which file the command reads. Fix: write the file as "$${groups.variable}/<path>". Not a fix: another variable for the same checkout.`,
+  );
 
 const findDeadPaths = (paths) =>
   paths
@@ -150,14 +178,15 @@ function listTools(record) {
   return new Set(tools);
 }
 
-function findOwnerProblems(record) {
+function findOwnerProblems(record, findPaths = findRepositoryPaths) {
   const lines = (record["install-hint"] ?? "").split("\n").filter(Boolean);
   const hints = new Map(lines.map((line) => [line.split(":", 1)[0], line]));
   const isUsedBy =
     (tool) =>
     ({ repository, file }) => {
       const owner = path.join(roots[repository], file);
-      return existsSync(owner) && readFileSync(owner, "utf8").includes(tool);
+      const isFile = statSync(owner, { throwIfNoEntry: false })?.isFile() ?? false;
+      return isFile && readFileSync(owner, "utf8").includes(tool);
     };
   const withoutHint = [...listTools(record)]
     .filter((tool) => !hints.has(tool))
@@ -166,7 +195,7 @@ function findOwnerProblems(record) {
         `a command runs ${tool}, but no install-hint line starts with "${tool}:". Fix: add the line, and name in it the file that pins or runs ${tool} for shared CI, as "melodic-software/ci-workflows <path>". Not a fix: a version number in the line.`,
     );
   const withoutOwner = [...hints]
-    .filter(([tool, line]) => !findRepositoryPaths(line).some(isUsedBy(tool)))
+    .filter(([tool, line]) => !findPaths(line).some(isUsedBy(tool)))
     .map(
       ([tool]) =>
         `no file that the install-hint line of ${tool} names holds the word ${tool}. Fix: name the file that pins or runs ${tool} for shared CI. If shared CI no longer runs ${tool}, delete the line and the command. Not a fix: a file that only happens to hold the word.`,
@@ -184,6 +213,20 @@ function findVersionProblems(record, text) {
     );
 }
 
+const findExclusionProblems = (text) =>
+  EXCLUSION.test(text)
+    ? [
+        "a command excludes files, so it can pass on a file that shared CI reads. Fix: delete the option; the caller chooses <files>. Not a fix: a narrower pattern.",
+      ]
+    : [];
+
+const findEnabledProblems = (record) =>
+  record.enabled === true
+    ? []
+    : [
+        `does not hold "enabled: true". A repository that gets the file can require the key: tests/workspace-contract.test.mjs in melodic-software/songwriting does. Fix: add the line "enabled: true". Not a fix: taking that repository out of ${MANIFEST}.`,
+      ];
+
 const locate = (file, problems) => problems.map((problem) => `${file}: ${problem}`);
 
 function findOrgProblems(file, text) {
@@ -191,18 +234,31 @@ function findOrgProblems(file, text) {
   return locate(file, [
     ...findSubsetProblems(text),
     ...findSchemaProblems(record, validateOrg),
+    ...findEnabledProblems(record),
     ...findDeadPaths(findRepositoryPaths(text)),
+    ...findUnreadPaths(text),
+    ...findExclusionProblems(text),
     ...findOwnerProblems(record),
     ...findVersionProblems(record, text),
   ]);
 }
 
+const findTeamPaths = (text) => [...findRepositoryPaths(text), ...findOwnPaths(text)];
+
+function readSharedRecord(ecosystem) {
+  const source = `${SOURCES}/${ecosystem}${ORG_SUFFIX}`;
+  return existsSync(path.join(ROOT, source)) ? parse(readRoot(source)) : {};
+}
+
 function findTeamProblems(file, text) {
   const record = parse(text);
+  const resolved = { ...readSharedRecord(path.posix.basename(file, ".yaml")), ...record };
   return locate(file, [
     ...findSubsetProblems(text),
     ...findSchemaProblems(record, validateTeam),
-    ...findDeadPaths([...findRepositoryPaths(text), ...findOwnPaths(text)]),
+    ...findDeadPaths([...findTeamPaths(text), ...findConfigFiles(text)]),
+    ...findUnreadPaths(text),
+    ...findOwnerProblems(resolved, findTeamPaths),
     ...findVersionProblems(record, text),
   ]);
 }
@@ -248,6 +304,24 @@ const FAULTS = [
     problem: /melodic-software\/standards has no \.yamllint\.yml\. Fix: /u,
   },
   {
+    name: "a dead path after a quoted variable",
+    record: "yaml",
+    change: ['$std/.yamllint.yaml"', '$std"/.yamllint.yml'],
+    problem: /melodic-software\/standards has no \.yamllint\.yml\. Fix: /u,
+  },
+  {
+    name: "a dead path after a variable in braces",
+    record: "yaml",
+    change: ["$std/.yamllint.yaml", `\${std}/.yamllint.yml`],
+    problem: /melodic-software\/standards has no \.yamllint\.yml\. Fix: /u,
+  },
+  {
+    name: "a checkout variable with no path that the test can read",
+    record: "yaml",
+    change: ["$std/.yamllint.yaml", "$std/$rules"],
+    problem: /\$std has no path directly after it.*Fix: /u,
+  },
+  {
     name: "a dead path in ci-workflows",
     record: "yaml",
     change: ["$ciw/.github/actions/resolve-zizmor-config/", "$ciw/.github/actions/zizmor-config/"],
@@ -278,6 +352,30 @@ const FAULTS = [
     problem: /no file that the install-hint line of shfmt names holds the word shfmt/u,
   },
   {
+    name: "an owner that is a folder",
+    record: "bash",
+    change: [".github/actions/shfmt/action.yml", ".github/actions/shfmt"],
+    problem: /no file that the install-hint line of shfmt names holds the word shfmt/u,
+  },
+  {
+    name: "an exclusion",
+    record: "python",
+    change: ["--min-confidence 80", "--min-confidence 80 --exclude .git,vendor"],
+    problem: /a command excludes files, so it can pass on a file that shared CI reads\. Fix: /u,
+  },
+  {
+    name: "a record that leaves out enabled",
+    record: "bash",
+    change: ["enabled: true\n", ""],
+    problem: /does not hold "enabled: true".*Fix: /u,
+  },
+  {
+    name: "a copied version of two numbers",
+    record: "python",
+    change: ["vulture==<PINNED_VULTURE_VERSION in ", "vulture==2.16 (from "],
+    problem: /holds the version 2\.16\. Fix: /u,
+  },
+  {
     name: "a copied version",
     record: "bash",
     change: ["brew install shfmt", "brew install shfmt@3.0.0"],
@@ -297,17 +395,60 @@ const FAULTS = [
   },
 ];
 
+function plant(file, [original, planted]) {
+  const text = readRoot(file);
+  assert.ok(
+    text.includes(original),
+    `${file} no longer holds ${original}, so this planted fault changes nothing. Fix: plant the same fault in the current text. Not a fix: deleting the planted fault.`,
+  );
+  return text.replaceAll(original, () => planted);
+}
+
 for (const { name, record, change, problem } of FAULTS) {
   test(`rejects ${name}`, () => {
-    const text = readRoot(`${SOURCES}/${record}${ORG_SUFFIX}`);
-    const [original, planted] = change;
-    assert.ok(text.includes(original), `${record}${ORG_SUFFIX} no longer holds ${original}`);
-    const problems = findOrgProblems(record, text.replaceAll(original, planted));
+    const file = `${SOURCES}/${record}${ORG_SUFFIX}`;
+    const problems = findOrgProblems(file, plant(file, change));
     assert.match(problems.join("\n"), problem);
   });
 }
 
-test("rejects a dead path in this repository's own record", () => {
-  const problems = findTeamProblems("go", 'test-cmd: "bash components/go-analysis/gone.test.sh"\n');
-  assert.match(problems.join("\n"), /standards has no components\/go-analysis\/gone\.test\.sh/u);
-});
+const OWN_FAULTS = [
+  {
+    name: "a dead path",
+    record: "go",
+    change: ["go-analysis.test.sh", "gone.test.sh"],
+    problem: /standards has no components\/go-analysis\/gone\.test\.sh/u,
+  },
+  {
+    name: "a dead configuration file in the root folder",
+    record: "yaml",
+    change: ["--config-file .yamllint.yaml", "--config-file .yamllint.gone.yaml"],
+    problem: /standards has no \.yamllint\.gone\.yaml/u,
+  },
+  {
+    name: "a dead configuration file after an equals sign",
+    record: "typescript",
+    change: ["--config-path=biome.jsonc", "--config-path=gone.jsonc"],
+    problem: /standards has no gone\.jsonc/u,
+  },
+  {
+    name: "a dead configuration file after a single dash",
+    record: "cross-cutting",
+    change: ["-config .editorconfig-checker.json", "-config .editorconfig-gone.json"],
+    problem: /standards has no \.editorconfig-gone\.json/u,
+  },
+  {
+    name: "a tool with no owner",
+    record: "cross-cutting",
+    change: ["typos --config", "tyypos --config"],
+    problem: /a command runs tyypos, but no install-hint line starts with "tyypos:"/u,
+  },
+];
+
+for (const { name, record, change, problem } of OWN_FAULTS) {
+  test(`rejects ${name} in this repository's own record`, () => {
+    const file = `${RECORDS}/${record}.yaml`;
+    const problems = findTeamProblems(file, plant(file, change));
+    assert.match(problems.join("\n"), problem);
+  });
+}

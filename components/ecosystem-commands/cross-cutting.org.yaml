@@ -1,3 +1,4 @@
+enabled: true
 globs: ["**"]
 build-cmd: null
 test-cmd: null
