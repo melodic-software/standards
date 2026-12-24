@@ -248,9 +248,15 @@ run_case "$sh_path" "$empty_dir" automation_conventions_get "$work/automation.js
 assert_exit "an invalid path without jq or node exits 2" 2 "$rc"
 
 unread_reason() {
-  AUTOMATION_CONVENTIONS_DIR="$1" PATH="$2" "$sh_path" -c '. "$1" && automation_conventions_unread_reason "$2"' _ "$1/automation-conventions.sh" "$3" 2>&1
+  AUTOMATION_CONVENTIONS_DIR="$1" PATH="$2" "$sh_path" -c '. "$1" && automation_conventions_unread_reason "$2" "$3"' _ "$1/automation-conventions.sh" "$3" "${4:-}" 2>&1
 }
-assert_eq "a file that is not JSON gets its own reason" "does not parse" "$(unread_reason "$helper_dir" "$jq_only_dir" 2)"
+assert_eq "a file that is not JSON gets its own reason" \
+  "does not parse. Not a fix: deleting automation.json or its settings. Fix: correct its JSON" "$(unread_reason "$helper_dir" "$jq_only_dir" 2)"
+assert_eq "an unusable value gets its own reason, naming the setting" \
+  "gives a.b a value that is empty, of the wrong type or has a control character. Not a fix: deleting automation.json or its settings. Fix: correct it in that file" \
+  "$(unread_reason "$helper_dir" "$jq_only_dir" 4 a.b)"
+assert_contains "a value in the place of an object gets its own reason, naming the setting" \
+  "$(unread_reason "$helper_dir" "$jq_only_dir" 5 a.b)" "holds something other than an object where a.b belongs."
 out="$(unread_reason "$helper_dir" "$empty_dir" 3)"
 assert_contains "the missing tool reason names the cause" "$out" "neither jq nor node is on PATH"
 assert_contains "the missing tool reason says what to install" "$out" "Fix: install a working jq (https://jqlang.org/download/) or Node.js (https://nodejs.org/en/download)"

@@ -178,14 +178,14 @@ automation_lookup() {
   automation_key_path "$1"
   [ -n "$AK_PATH" ] || return 0
   al_rc=0
-  VAL="$(automation_conventions_get "$repo_root/$AUTOMATION_JSON_REL" "$AK_PATH")" || al_rc=$?
+  VAL="$(automation_conventions_get_line "$repo_root/$AUTOMATION_JSON_REL" "$AK_PATH")" || al_rc=$?
   case "$al_rc" in
     0) HAS=1 ;;
     1)
       VAL=""
       HAS=0
       ;;
-    *) disable "enforcement disabled: $AUTOMATION_JSON_REL $(automation_conventions_unread_reason "$al_rc")." ;;
+    *) disable "enforcement disabled: $AUTOMATION_JSON_REL $(automation_conventions_unread_reason "$al_rc" "$AK_PATH")." ;;
   esac
 }
 
@@ -353,6 +353,15 @@ read_shipped() {
 }
 
 NO_CHECKOUT=""
+read_beside_script() {
+  [ -f "$self_dir/../../../$SHIPPED_NEUTRAL" ] || return 0
+  if rcp_git_clean -C "$self_dir" ls-files --error-unmatch -- "../../../$SHIPPED_NEUTRAL" >/dev/null 2>&1; then
+    read_shipped "$self_dir/../../../$SHIPPED_NEUTRAL" melodic-software/standards
+  else
+    NO_CHECKOUT="enforcement disabled: git does not track the $SHIPPED_NEUTRAL beside this script, so it was not read. Fix: run the script from a checkout of melodic-software/standards. Not a fix: adding the file here."
+  fi
+}
+
 read_named() {
   named_src="$AUTOMATION_JSON_REL"
   automation_lookup standards_repository
@@ -375,7 +384,7 @@ read_named() {
     NO_CHECKOUT="$key comes from $VAL ($named_src), and enforcement is disabled: $STANDARDS_PROBLEM"
   fi
 }
-[ -n "$value" ] || read_shipped "$self_dir/../../${SHIPPED_NEUTRAL#components/}" melodic-software/standards
+[ -n "$value" ] || read_beside_script
 [ -n "$value" ] || read_named
 
 main_checkout() {

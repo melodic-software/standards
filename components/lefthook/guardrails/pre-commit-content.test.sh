@@ -277,6 +277,19 @@ git -C "$REPO" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
 expect "automation.json contentScanExempt wins over legacy tsv on origin/HEAD" \
   "1|legacy.md:1: machine-specific path (Linux user path detected)
 $HINT" "$(check "$REPO")"
+unread() { grep '^guardrails: this scan exempts no path that conventions.sourceControl.contentScanExempt lists: ' <<<"${1#*|}" | cut -d: -f3-; }
+on_default_branch() {
+  printf '%s\n' "$1" >"$REPO/automation.json"
+  git -C "$REPO" commit -q -m exemptions --no-verify -- automation.json
+  git -C "$REPO" update-ref refs/remotes/origin/main HEAD
+}
+expect "a list that was read gives no notice" "" "$(unread "$(check "$REPO")")"
+on_default_branch '{"conventions":{"sourceControl":{"contentScanExempt":["auto.md"]}}'
+expect "a list in broken JSON gives a notice that says how to correct it" \
+  " automation.json on the default branch does not parse. Not a fix: deleting automation.json or its settings. Fix: correct its JSON." "$(unread "$(check "$REPO")")"
+on_default_branch '{"conventions":{"sourceControl":{"contentScanExempt":"auto.md"}}}'
+expect "a list of the wrong type gives a notice" yes \
+  "$([[ "$(unread "$(check "$REPO")")" == " automation.json on the default branch gives conventions.sourceControl.contentScanExempt a value that is empty, of the wrong type"* ]] && echo yes)"
 printf '{"schemaVersion":1}\n' >"$REPO/automation.json"
 git -C "$REPO" commit -q -m no-conventions --no-verify -- automation.json
 git -C "$REPO" update-ref refs/remotes/origin/main HEAD
