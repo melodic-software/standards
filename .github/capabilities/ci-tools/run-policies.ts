@@ -374,6 +374,7 @@ function runPythonLane(): void {
       "harness/shell/run-tests.sh",
       "components/ruff/ruff.test.sh",
       "components/lefthook/comment-lint/comment-lint.test.sh",
+      "components/lefthook/comment-lint/comment-lint-reads.test.sh",
       "components/lefthook/comment-lint/comment-lint-ci.test.sh",
       "components/lefthook/comment-lint/comment-settings.test.sh",
     ],
