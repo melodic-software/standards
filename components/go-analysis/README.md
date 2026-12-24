@@ -40,9 +40,10 @@ For greenfield Go modules opting into stricter v2 formatting and analysis
 (`gci`/`gofumpt` formatters, `bodyclose`, `containedctx`, `contextcheck`,
 `exhaustive`, `gocognit`, `mnd` with `_test.go` excluded, `nestif`, `noctx`,
 `revive` argument-limit/indent-error-flow, `rowserrcheck`, `sqlclosecheck`),
-reference [`golangci-strict.yml`](golangci-strict.yml) directly. It stays
-separate from `golangci-complexity.yml` so live-fetched CI complexity ceilings
-on existing consumers are unaffected.
+[`golangci-strict.yaml`](golangci-strict.yaml) is an opt-in reference preset in
+this repository (not synced by default). It stays separate from
+`golangci-complexity.yml` so live-fetched CI complexity ceilings on existing
+consumers are unaffected.
 
 Every `//nolint` directive names one or more specific linters and includes a
 non-empty reason, for example:
