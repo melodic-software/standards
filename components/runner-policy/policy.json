@@ -86,7 +86,8 @@
         "schedule-path",
         "call-budget",
         "checkout-ref",
-        "dead-suppressions-exclude"
+        "dead-suppressions-exclude",
+        "dead-suppressions-prepare-script"
       ],
       "allowedSecrets": {},
       "allowedCallerPermissions": { "contents": "read", "issues": "write" }
