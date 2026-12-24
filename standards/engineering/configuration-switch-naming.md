@@ -22,7 +22,8 @@ owns names in general; this file owns only on/off switches.
   (`AUTOMATION_LANES_ENABLED`) and metered API key cost gates
   (`METERED_API_KEYS_ENABLED` — fail-closed `$0` default spend across all paid
   provider API keys; never use `_DISABLED` for pay-per-token API credits)
-  follow this rule.
+  follow this rule, and so does a capability opt-in
+  (`DEPENDABOT_REVIEW_ENABLED`).
 - **`AUTOMATION_LANES_REPO_ENABLED` always needs an explicit value.** Set it to
   `"true"` to enroll a repository. To stop one, set it to `"false"`; deleting it
   isn't enough.
@@ -73,6 +74,7 @@ trusted reviewer leaves open feedback, need to be started again by a person).
 | --- | --- | --- | --- |
 | `AUTOMATION_LANES_ENABLED` | Organization | Safety brake (fail-closed) | Off (halted unless `"true"`) |
 | `AUTOMATION_LANES_REPO_ENABLED` | Repository | Safety brake | None to rely on (`"true"` enrolls; to stop, set it to `"false"`) |
+| `DEPENDABOT_REVIEW_ENABLED` | Repository | Capability opt-in (fail-closed) | Off (no automatic review of a Dependabot update unless `"true"`) |
 | `METERED_API_KEYS_ENABLED` | Organization | Cost gate (fail-closed) | Off (`$0` API spend unless `"true"`) |
 | `PR_REVIEW_DISABLED` | Repository | Stage opt-out | On (code review enabled) |
 | `SECURITY_REVIEW_DISABLED` | Repository | Stage opt-out | On (security review enabled) |
