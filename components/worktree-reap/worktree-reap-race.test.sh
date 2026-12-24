@@ -70,6 +70,18 @@ if command -v perl >/dev/null 2>&1 && ((EUID != 0)); then
   wait "$vanish_writer"
   assert_exit "a process vanishing between stat and environ does not void the snapshot" 0 "$vanish_rc"
   assert_contains "the surviving process is still returned after a peer vanishes" "$vanish_out" "$TEST_TMPDIR/vanish/88888"$'\t'"/elsewhere"
+  mkdir -p "$TEST_TMPDIR/exiting/99999/fd"
+  ln -s /elsewhere "$TEST_TMPDIR/exiting/99999/cwd"
+  : >"$TEST_TMPDIR/exiting/99999/fd/7"
+  printf '99999 (short) R 1 1 1 0 -1 4 0 0 0 0 0 0 0 0 20 0 1 0 \n' >"$TEST_TMPDIR/exiting/99999/stat"
+  holders_live_targets_z "$TEST_TMPDIR/exiting" all >/dev/null
+  assert_exit "an exiting process with an unreadable descriptor does not void the snapshot" 0 "$?"
+  printf '99999 (short) R 1 1 1 0 -1 4 0 0 0 0 0 0 0 0 20 0 2 0 \n' >"$TEST_TMPDIR/exiting/99999/stat"
+  holders_live_targets_z "$TEST_TMPDIR/exiting" all >/dev/null
+  assert_exit "an exiting main thread with a live peer thread still voids the snapshot" 1 "$?"
+  printf '99999 (short) R 1 1 1 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 \n' >"$TEST_TMPDIR/exiting/99999/stat"
+  holders_live_targets_z "$TEST_TMPDIR/exiting" all >/dev/null
+  assert_exit "a running process with an unreadable descriptor still voids the snapshot" 1 "$?"
 fi
 
 IFS=$'\t' read -r repo _ < <(mkrepo_with_origin) || exit 2
