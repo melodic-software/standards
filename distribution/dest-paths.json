@@ -133,8 +133,6 @@
       ".github/workflows/on-red-main-recovery.yml",
       ".github/workflows/on-telemetry-schedule.yml",
       ".github/workflows/pr-check-contract.yml",
-      ".lefthook/psscriptanalyzer-staged.ps1",
-      ".lefthook/psscriptanalyzer-target.ps1",
       ".ruff-standards.toml",
       "PSScriptAnalyzerSettings.psd1"
     ],
@@ -157,8 +155,6 @@
       ".github/workflows/on-telemetry-schedule.yml",
       ".github/workflows/pr-check-contract.yml",
       ".golangci.yml",
-      ".lefthook/psscriptanalyzer-staged.ps1",
-      ".lefthook/psscriptanalyzer-target.ps1",
       ".node-version",
       ".npmrc",
       "PSScriptAnalyzerSettings.psd1",
@@ -235,8 +231,6 @@
       ".github/workflows/on-red-main-recovery.yml",
       ".github/workflows/on-telemetry-schedule.yml",
       ".github/workflows/pr-check-contract.yml",
-      ".lefthook/psscriptanalyzer-staged.ps1",
-      ".lefthook/psscriptanalyzer-target.ps1",
       ".node-version",
       ".npmrc",
       "PSScriptAnalyzerSettings.psd1"
