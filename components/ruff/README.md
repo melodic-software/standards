@@ -53,9 +53,10 @@ in `ci-workflows` reads [`ruff-complexity.toml`](ruff-complexity.toml) (which
 selects `C901` and `PLR0913` only so existing consumer numeric ceilings stay
 stable), and `standards-lint-python` selects `C901` and `PLR0913`.
 A repository that wants the other two adds
-`extend-select = ["PLR0916", "PLR2004"]` to its root `ruff.toml`, next to
-`extend = ".ruff-standards.toml"`. Their limits are our own judgment, and
-stricter than Ruff's defaults:
+`"PLR0916", "PLR2004"` to `extend-select` under `[lint]` in its root `ruff.toml`,
+in the same list as its other codes. An `extend-select` outside `[lint]` is
+deprecated, and Ruff ignores it when `[lint]` has one too. The limits of these two
+rules are our own judgment, and stricter than Ruff's defaults:
 [`max-bool-expr`](https://docs.astral.sh/ruff/settings/#lint_pylint_max-bool-expr)
 is 5 there, and
 [`allow-magic-value-types`](https://docs.astral.sh/ruff/settings/#lint_pylint_allow-magic-value-types)
@@ -63,7 +64,7 @@ skips strings and bytes. With our empty list, `PLR2004` gave 6,357 findings in
 1,402 Python files of 9 repositories on 2026-12-24; with Ruff's default, 790.
 
 Python repositories using pytest should
-additionally add `extend-select = ["PT"]` in their root `ruff.toml`
+additionally add `"PT"` to that same `[lint]` list
 (repositories using stdlib `unittest` omit `PT`).
 
 Fix a `C901` or `PLR0916`
