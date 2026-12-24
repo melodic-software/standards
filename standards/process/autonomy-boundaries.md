@@ -12,9 +12,9 @@ Three-tier decision and execution matrix separating autonomous automation work f
 
 ## Zero assumptions and upfront interview gate
 
-- **Zero guessed product intent:** When an incoming work-item lacks concrete acceptance criteria or presents competing architecture choices (Tier 3), agents stop at intake/interview, post concise multiple-choice questions for the owner, hold the item (on an issue, set `Work status` to `needs-human` or `needs-owner-decision`; on a pull request, apply the `needs-human` label), and remove any triggering `needs-<noun>` [command label](https://github.com/melodic-software/standards/blob/main/standards/process/label-taxonomy.md#naming-grammar) unconditionally.
+- **Zero guessed product intent:** When an incoming work-item lacks concrete acceptance criteria or presents competing architecture choices (Tier 3), agents stop at intake/interview, post concise multiple-choice questions for the owner, hold the item (on an issue, set `Work status` to `needs-human` or `needs-owner-decision`; on a pull request, apply the `needs-human` label), and remove any triggering `needs-<noun>` command label (defined in `melodic-software/github-iac` `Labels.cs`) unconditionally.
 - **No silent authority expansion:** Capabilities may not loosen `components/runner-policy/policy.json`, `components/configuration-switches/switches.json` fail-closed cost gates, workflow permissions, or `trust-root` rulesets autonomously; any required adjustment enters Tier 2 as a draft pull request citing evidence.
-- **Unconditional command-label cleanup:** Whether a Tier 1–3 capability run succeeds, emits a proposal, or halts at a human gate, it removes its triggering imperative `needs-<noun>` command label per [`label-taxonomy.md`](https://github.com/melodic-software/standards/blob/main/standards/process/label-taxonomy.md) so stalled items never loop.
+- **Unconditional command-label cleanup:** Whether a Tier 1–3 capability run succeeds, emits a proposal, or halts at a human gate, it removes its triggering imperative `needs-<noun>` command label (defined in `melodic-software/github-iac` `Labels.cs`) so stalled items never loop.
 
 ## Unattended problem reporting
 

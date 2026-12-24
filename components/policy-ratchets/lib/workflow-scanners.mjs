@@ -1,12 +1,16 @@
 import { DEFAULT_RATCHETS } from "./defaults.mjs";
 import { countPackedFormatPlaceholders, stripYamlCommentsFromLines } from "./if-format-packing.mjs";
 
+export { evaluateLegacyGithubJs } from "./legacy-github-js.mjs";
+export { evaluateNegatedCompoundIf, hasNegatedCompoundCondition } from "./negated-compound-if.mjs";
+
+import { stripTrailingComment } from "./trailing-comments.mjs";
+
 const WORKFLOW_FILE_RE = /^\.github\/workflows\/[^/]+\.ya?ml$/u;
 const ACTION_FILE_RE = /^\.github\/actions\/.+\/action\.ya?ml$/u;
-const LEGACY_GITHUB_JS_RE = /^\.github\/.+\.(?:[cm]?js)$/u;
-const RUN_KEY_RE = /^(\s*(?:-\s+)?)(["']?)run\2\s*:\s*(.*)$/u;
-const SCRIPT_KEY_RE = /^(\s*(?:-\s+)?)(["']?)script\2\s*:\s*(.*)$/u;
-const JOB_KEY_RE = /^(["']?)([A-Za-z0-9_-]+)\1\s*:\s*(?:&\S+\s*)?(?:#.*)?$/u;
+const RUN_KEY_RE = /^(\s*(?:-\s+)?)(["']?)run\2\s*:\s*(.*)$/su;
+const SCRIPT_KEY_RE = /^(\s*(?:-\s+)?)(["']?)script\2\s*:\s*(.*)$/su;
+const JOB_KEY_RE = /^(["']?)([A-Za-z0-9_-]+)\1\s*:\s*(?:&\S+\s*)?(?:#.*)?$/su;
 const MAPPING_ENTRY_RE = /^(["']?)[\w.-]+\1\s*:(?:\s|$)/u;
 const FLOW_JOB_RE = /^(["']?)([A-Za-z0-9_-]+)\1\s*:\s*(?:&\S+\s*)?\{(?!\s*\})/u;
 const NODE_PROPERTIES_RE = /^(?:[&!]\S*(?:\s+|$))+/u;
@@ -22,13 +26,14 @@ const ENV_KEY_BLOCK_RE = new RegExp(
 );
 const IF_LINE_RE = /^([ \t]*(?:-[ \t]+)?)(["']?)if\2[ \t]*:([^\r\n]*)$/u;
 const KEY_VALUE_LINE_RE = /^([ \t]*(?:-[ \t]+)?)(["']?)([A-Za-z0-9_.-]+)\2[ \t]*:([^\r\n]*)$/u;
-const USES_KEY_RE = /^(\s*(?:-\s+)?)(["']?)uses\2\s*:\s*(.*)$/u;
+const USES_KEY_RE = /^(\s*(?:-\s+)?)(["']?)uses\2\s*:\s*(.*)$/su;
 const USES_VALUE_RE = /^["']?([^'"\s#,}]+)/u;
 const FLOW_START_RE = /^(?:-\s+)*(?:(["']?)[\w.-]+\1\s*:\s+)?(?:[&!]\S*\s+)*[[{]/u;
 const FLOW_QUOTED_SCALAR_RE = /(?<=^|[\s,:{[])(?:"((?:[^"\\]|\\.)*)"|'((?:[^']|'')*)')/gu;
 const FLOW_USES_RE = /[{,]\s*uses\s*:\s*([^\s,{}[\]]+)/gu;
-const TIMEOUT_KEY_RE = /^(\s*)(["']?)timeout-minutes\2\s*:\s*(.*)$/u;
-const POSITIVE_TIMEOUT_RE = /^(["']?)(?:(?=[\d.]*[1-9])\d+(?:\.\d+)?|\$\{\{.+\}\})\1(?:\s+#.*)?$/u;
+const TIMEOUT_KEY_RE = /^(\s*)(["']?)timeout-minutes\2\s*:\s*((?:\S.*)?)$/u;
+const POSITIVE_TIMEOUT_RE =
+  /^(?!.*[\n\r\u2028\u2029])(["']?)(?:(?=[\d.]*[1-9])\d+(?:\.\d+)?|\$\{\{.+\}\})\1(?:\s+#.*)?$/su;
 const HEX_40_RE = /^[0-9a-f]{40}$/u;
 const DOCKER_DIGEST_RE = /@sha256:[0-9a-f]{64}$/iu;
 const VERSION_TAG_RE = /^v\d+(?:\.\d+)*$/u;
@@ -76,11 +81,13 @@ const PLATFORM_ACTION_OWNERS = new Set([
   "google-github-actions",
 ]);
 
-function parentKeyPattern(name) {
-  return new RegExp(String.raw`^(?:-\s+)?(["']?)${name}\1\s*:\s*(?:&\S+\s*)?(?:#.*)?$`, "u");
+const NO_VALUE = String.raw`(?:&\S+(?:\s+(?:#.*)?)?|&\S[^\s#]*#.*|#.*)?`;
+
+function parentKeyPattern(name, flags = "u") {
+  return new RegExp(String.raw`^(?:-\s+)?(["']?)${name}\1\s*:\s*${NO_VALUE}$`, flags);
 }
 
-const JOBS_KEY_RE = parentKeyPattern("jobs");
+const JOBS_KEY_RE = parentKeyPattern("jobs", "su");
 const ENV_KEY_RE = parentKeyPattern("env");
 const INPUTS_KEY_RE = parentKeyPattern("inputs");
 const WORKFLOW_CALL_KEY_RE = parentKeyPattern("workflow_call");
@@ -902,12 +909,11 @@ function describeUnpinnedUses(usesTarget) {
 }
 
 function normalizeFlowLine(line) {
-  return line
-    .replace(FLOW_QUOTED_SCALAR_RE, (_match, double, single) => {
-      const value = double ?? single;
-      return /^[^\s#,{}[\]]+$/u.test(value) ? value : "_";
-    })
-    .replace(/(?:^|\s)#.*$/u, "");
+  const unquoted = line.replace(FLOW_QUOTED_SCALAR_RE, (_match, double, single) => {
+    const value = double ?? single;
+    return /^[^\s#,{}[\]]+$/u.test(value) ? value : "_";
+  });
+  return stripTrailingComment(unquoted);
 }
 
 function readFlowCollection(lines, startIndex) {
@@ -970,28 +976,6 @@ export function evaluateActionShaPins(files, mode = DEFAULT_RATCHETS.requireShaP
     const normalized = normalizePath(file.path);
     if (!isWorkflowOrAction(normalized)) continue;
     scanFileShaPins(normalized, file.content.split(/\r?\n/u), strict, severity, findings);
-  }
-  return findings;
-}
-
-export function evaluateLegacyGithubJs(files, mode = DEFAULT_RATCHETS.banLegacyGithubJs) {
-  if (mode === "off") return [];
-  const severity = resolveSeverity(mode);
-  const findings = [];
-  for (const file of files) {
-    const normalized = normalizePath(file.path);
-    if (!LEGACY_GITHUB_JS_RE.test(normalized)) continue;
-    findings.push({
-      rule: "ban-legacy-github-js",
-      severity,
-      file: normalized,
-      line: 1,
-      actual: 1,
-      limit: 0,
-      name: normalized,
-      message:
-        "JavaScript file under .github/. Fix: write it in strict TypeScript (.ts). Not a fix: moving the JavaScript outside .github/.",
-    });
   }
   return findings;
 }

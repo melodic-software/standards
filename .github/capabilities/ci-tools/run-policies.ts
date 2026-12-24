@@ -128,6 +128,8 @@ async function runPolicySuites(): Promise<void> {
     "lint:issue-forms",
     "test:issue-preflight",
     "lint:issue-preflight",
+    "test:factory-handoff-contract",
+    "lint:factory-handoff-contract",
     "test:contract-docs",
     "lint:contract-docs",
     "test:bidi-unicode",
@@ -193,8 +195,10 @@ function runRepoHygieneTests(): void {
     "harness/shell/run-tests.sh",
     "components/editorconfig-checker/editorconfig-checker.test.sh",
     "components/gitleaks/gitleaks.test.sh",
+    "components/hadolint/hadolint.test.sh",
     "components/lefthook/security.test.sh",
     "components/typos/typos.test.sh",
+    "components/yamllint/yamllint.test.sh",
     "components/path-detection/machine-path-patterns.test.sh",
     "components/comment-hygiene/comment-hygiene.test.sh",
   ]);
@@ -260,6 +264,7 @@ function runShellLane(): void {
   run("bash", [
     "harness/shell/run-tests.sh",
     "components/worktree-reap/lib/worktree-facts.test.sh",
+    "components/worktree-reap/lib/worktree-verdicts.test.sh",
     "components/worktree-reap/worktree-in-use-decide.test.sh",
     "components/worktree-reap/worktree-recovery.test.sh",
     "components/worktree-reap/worktree-reap-race.test.sh",
@@ -294,9 +299,11 @@ function runLefthookLane(): void {
     [
       "harness/shell/run-tests.sh",
       "components/lefthook/lefthook-srp.test.sh",
+      "components/lefthook/lua-slice.test.sh",
       "components/lefthook/missing-tool.test.sh",
       "components/lefthook/shell-files.test.sh",
       "components/lefthook/stated-fix.test.sh",
+      "components/lefthook/lib/automation-conventions.test.sh",
       "components/lefthook/guardrails/commit-msg-convention.test.sh",
       "components/lefthook/guardrails/pre-commit-content.test.sh",
       "components/lefthook/guardrails/pre-push-content.test.sh",
@@ -368,7 +375,11 @@ function runPythonLane(): void {
 
 function runDotnetLane(): void {
   run("dotnet", ["--version"]);
-  run("bash", ["harness/shell/run-tests.sh", "components/dotnet-analysis/dotnet-analysis.test.sh"]);
+  run("bash", [
+    "harness/shell/run-tests.sh",
+    "components/dotnet-analysis/dotnet-analysis.test.sh",
+    "components/csharpier/csharpier.test.sh",
+  ]);
 }
 
 async function runGoLane(): Promise<void> {

@@ -1,7 +1,7 @@
 rules:
   dependabot-cooldown:
     config:
-      days: 3
+      days: 7
   undocumented-permissions:
     disable: true
   concurrency-limits:
@@ -24,4 +24,6 @@ rules:
         "Azure/*": ref-pin
         "anthropics/*": ref-pin
         "openai/*": ref-pin
+        "google/*": ref-pin
+        "google-github-actions/*": ref-pin
         "*": hash-pin

@@ -44,16 +44,19 @@ relative to this directory.
 | design-for-change | designing or reviewing a module boundary, an extension point, configuration, dependency wiring, or a design pattern; any change whose reversal would edit many files | engineering/design-for-change.md |
 | deterministic-work-execution | counts, diffs, sorting, arithmetic, inventories; composing shell commands an agent runs | engineering/deterministic-work-execution.md |
 | documentation-and-citations | citing upstream docs or using a fact from them; labeling the basis of a recommendation | engineering/documentation-and-citations.md |
-| factory-handoff-contract | handing off work between local agent sessions and remote automation lanes via `<!-- factory-handoff:v1 -->`, committed specs, and orphan `dossier/pr-<n>` branches | process/factory-handoff-contract.md |
 | filing-prs-and-issues | opening a pull request or filing an issue: the title rule, body sections, linkage line, issue fields per type, and the routing labels | process/filing-prs-and-issues.md |
 | github-actions-workflows | authoring or updating GitHub Actions workflows: `actions.lock`, `uses: $/...`, `parallel:` steps, and `upload-artifact@v7` `archive: false` | engineering/github-actions-workflows.md |
 | issue-tracker | filing, titling, triaging or closing an issue; choosing native Issue Statuses, `Work status`, fields, Issue Artifacts, `"Relates to"` links, or milestones | process/issue-tracker.md |
-| label-taxonomy | adding, renaming or deleting a label; label naming grammar; the infrastructure-as-code governance of labels | process/label-taxonomy.md |
 | reference-dont-duplicate | a fact, value, or rule appearing in more than one place; origin or history notes in code or docs | engineering/reference-dont-duplicate.md |
 | review-policy-defaults | evaluating PR risk, architecture, decisions, or break-glass axes, policy cascade files, Dependabot/security-patch fast-track, or finding signal discipline | review/policy-defaults.md |
 | runtime-matrix | targeting language versions, automation runtimes, and consumed native static-analysis binaries across repositories | engineering/runtime-matrix.md |
 | simpler-code | writing or reviewing code; proposing a new check, process, document, or dependency; serializing work; keeping an existing mechanism | engineering/simpler-code.md |
 | source-authority-tiers | grounding a recommendation, option, or decision; judging how much a source is worth | engineering/source-authority-tiers.md |
+
+Executable contracts graduated out of this prose index live in their owning tools:
+
+- **Factory handoff contract (`<!-- factory-handoff:v1 -->`):** [`../components/factory-handoff-contract/schema.json`](../components/factory-handoff-contract/schema.json) (validator and trust-boundary notes in [`../components/factory-handoff-contract/README.md`](../components/factory-handoff-contract/README.md)).
+- **Label taxonomy and naming grammar:** `melodic-software/github-iac` `Labels.cs` and `tests/MelodicSoftware.GithubIac.Tests/LabelsGrammarTests.cs`.
 
 ## Changing a normative file
 

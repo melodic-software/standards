@@ -50,51 +50,8 @@ if [[ $(uname -s) == Linux ]]; then
   wait "$UNDUMP_PID" 2>/dev/null
 
   proc_race_rc=0
-  python3 -I - "$SCRIPT_DIR/lib/worktree_in_use_proc.py" "$TEST_TMPDIR" <<'PY' || proc_race_rc=$?
-import importlib.util
-import os
-import sys
-from pathlib import Path
-from unittest import mock
-
-spec = importlib.util.spec_from_file_location("worktree_in_use_proc", sys.argv[1])
-assert spec and spec.loader
-mod = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(mod)
-
-tmp = Path(sys.argv[2]) / "proc-race"
-exiting = tmp / "42424"
-exiting.mkdir(parents=True)
-(exiting / "stat").write_text("42424 (node) S 1 1 1\n", encoding="utf-8")
-
-my_uid = os.getuid()
-paths: set[str] = set()
-inodes: set[str] = set()
-partial: list[str] = []
-
-read_cwd, err = mod._scan_one_proc(exiting, ("/proc", my_uid, False, lambda s, v: s.add(v)), paths, inodes, partial)
-assert (read_cwd, err) == (False, None), f"exiting /proc cwd ENOENT should be skipped, got {(read_cwd, err)}"
-
-read_cwd_syn, err_syn = mod._scan_one_proc(exiting, (str(tmp), my_uid, False, lambda s, v: s.add(v)), paths, inodes, partial)
-assert err_syn and "unreadable cwd" in err_syn, f"synthetic missing cwd must fail closed, got {(read_cwd_syn, err_syn)}"
-
-zombie = tmp / "42425"
-(zombie / "fd").mkdir(parents=True)
-(zombie / "stat").write_text("42425 (sh) Z 1 1 1\n", encoding="utf-8")
-live_ctx = ("/proc", my_uid, False, lambda s, v: s.add(v))
-syn_ctx = (str(tmp), my_uid, False, lambda s, v: s.add(v))
-with mock.patch.object(mod.os, "access", return_value=False):
-    assert mod._scan_proc_fds(zombie, live_ctx, True, paths) is None
-    assert mod._scan_proc_fds(zombie, syn_ctx, True, paths) is not None
-
-live = tmp / "42426"
-(live / "fd").mkdir(parents=True)
-(live / "stat").write_text("42426 (sh) S 1 1 1\n", encoding="utf-8")
-with mock.patch.object(mod.os, "access", return_value=False):
-    err_live = mod._scan_proc_fds(live, live_ctx, True, paths)
-    assert err_live and "unreadable fd dir" in err_live, f"live unreadable fd dir must fail closed, got {err_live}"
-PY
-  assert_exit "live /proc scan skips exiting cwd ENOENT and zombie fd races while keeping fail-closed guards" 0 "$proc_race_rc"
+  python3 -I "$SCRIPT_DIR/test_worktree_in_use_proc.py" || proc_race_rc=$?
+  assert_exit "live /proc scan skips processes that exit during it while keeping fail-closed guards" 0 "$proc_race_rc"
 fi
 
 decide_with() {
@@ -124,6 +81,19 @@ assert_eq "decide: a clean pushed-unlanded worktree past worktree_stale_days is 
   "$(decide_with "${PUSHED_UNLANDED[@]}" upstream=present stale_aged=yes)"
 assert_eq "decide: a clean pushed-unlanded worktree whose remote branch is gone is removed" "remove landed" \
   "$(decide_with "${PUSHED_UNLANDED[@]}" upstream=gone stale_aged=no)"
+
+landed_counts() {
+  (
+    set_fact() { :; }
+    # shellcheck source=lib/worktree-reap-decide.sh
+    source "$SCRIPT_DIR/lib/worktree-reap-decide.sh"
+    declare -A DETAIL=()
+    worktree_apply_landed_work_row wt "$@" 0 OK why
+    printf '%s|%s\n' "$WT_LANDED_UNCOMMITTED" "$WT_LANDED_UNPUSHED"
+  )
+}
+assert_eq "facts: a landed-work row gives its uncommitted and unpushed counts" "7|3" "$(landed_counts 3 none 1 2 4)"
+assert_eq "facts: an unknown count in a landed-work row adds nothing" "2|0" "$(landed_counts '?' none '?' 2 '?')"
 
 FACTS_LOG="$TEST_TMPDIR/facts-calls.log"
 : >"$FACTS_LOG"
@@ -194,5 +164,35 @@ assert_eq "partial base-window: affected worktree fails closed as UNKNOWN" \
   "UNKNOWN" "$(printf '%s\n' "$PARTIAL_OUT" | awk -F'\t' '$1 ~ /\/wt-before$/ {print $14}')"
 assert_contains "partial base-window: affected worktree reports incomplete base patch-ids" \
   "$(printf '%s\n' "$PARTIAL_OUT" | awk -F'\t' '$1 ~ /\/wt-before$/ {print $15}')" "base-patchid-incomplete"
+
+MARKER_WT="$ROOT_PIPE/wt-1"
+MARKER_GITDIR="$(git -C "$MARKER_WT" rev-parse --absolute-git-dir)"
+for marker in rebase-merge/:rebase rebase-apply/:rebase MERGE_HEAD:merge CHERRY_PICK_HEAD:cherry-pick REVERT_HEAD:revert BISECT_LOG:bisect; do
+  marker_path="$MARKER_GITDIR/${marker%%:*}"
+  if [[ "$marker_path" == */ ]]; then mkdir "$marker_path"; else : >"$marker_path"; fi
+  assert_eq "landed-work: ${marker%%:*} is reported as ${marker#*:} in progress" "${marker#*:}" \
+    "$(bash "$SCRIPT_DIR/landed-work.sh" --worktree "$MARKER_WT" --no-peers 2>/dev/null | awk -F'\t' 'NR == 2 { print $8 }')"
+  rm -rf -- "${marker_path%/}"
+done
+
+gathered_age() {
+  (
+    set_fact() { FACT["$1|$3"]="$4"; }
+    # shellcheck source=lib/worktree-age.sh
+    source "$SCRIPT_DIR/lib/worktree-age.sh"
+    # shellcheck source=lib/worktree-reap-decide.sh
+    source "$SCRIPT_DIR/lib/worktree-reap-decide.sh"
+    now="$1" stale_days=7 hours=48 on_windows=false in_use_batch_ok=true open_prs_known=yes
+    shift
+    declare -A FACT=() repo_in_use=() held=() open_prs=() own=() gone=()
+    worktree_gather_initial_facts "$MARKER_WT" "$REPO_PIPE" "$@"
+    printf '%s|%s\n' "${FACT["$MARKER_WT|stale_aged"]}" "$WT_GATHER_AGE_DAYS"
+  )
+}
+LATER=$(($(date +%s) + 9 * 86400))
+assert_eq "facts: a caller without the commit date gets the age in days" "yes|9" "$(gathered_age "$LATER" feat/pipe-1)"
+assert_eq "facts: a recent worktree has age 0 and is not stale" "no|0" "$(gathered_age "$((LATER - 9 * 86400))" feat/pipe-1)"
+assert_eq "facts: a caller with the commit date gets the same verdict" "yes" \
+  "$(gathered_age "$LATER" feat/pipe-1 "$(git -C "$MARKER_WT" log -1 --format=%ct)" | cut -d'|' -f1)"
 
 [[ $FAILED -eq 0 ]] || exit 1

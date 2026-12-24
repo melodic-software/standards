@@ -73,8 +73,10 @@ layer_biome_config() {
   scanned_paths='"**", '
   if [ -n "$repository_biome_file" ]; then
     repository_layer=", \"$repository_root/$repository_biome_file\""
-    require_node 'this check'
-    scanned_paths=$(node "$standards_root/components/lefthook/lib/biome-includes.mjs" "$repository_biome_file") || exit 1
+    if grep -qE '"(includes|extends)"' "$repository_biome_file" 2>/dev/null; then
+      require_node 'this check'
+      scanned_paths=$(node "$standards_root/components/lefthook/lib/biome-includes.mjs" "$repository_biome_file") || exit 1
+    fi
   fi
   cat >"$layered_config" <<JSON || exit 1
 {

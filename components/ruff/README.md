@@ -44,18 +44,39 @@ and owns the whole component locally.
 datetime rules. Fixtures and tests stay in this source slice and are not
 distributed.
 
-`ruff.toml` sets the complexity (`C901`) and argument-count (`PLR0913`) limits
-but does not select the two rules, so a plain `ruff check` ignores them. The
-shared static-analysis check in `ci-workflows` and the
-`standards-lint-python` hook select them; the hook reads whole staged files, so
-it also reports older findings. The check looks for
-[`ruff-complexity.toml`](ruff-complexity.toml), a preset that selects both rules,
-in its own checkout of this repository, so the preset is not synced. Fix a `C901`
-finding by moving a cohesive step into its own function or returning early; fix
-`PLR0913` by grouping arguments that travel together into a typed dataclass or
-parameter object per
-[`standards/review/code-quality.md`](../../standards/review/code-quality.md#parameter-and-model-shape).
-Raising a limit or adding `# noqa` is not a fix.
+`ruff.toml` sets the complexity (`C901`), argument-count (`PLR0913`),
+boolean-expression (`PLR0916`, max 3), and magic-value (`PLR2004`, exempting
+`tests/**`, `test_*.py`, `*_test.py`, `constants.py`, and `constants/**`)
+thresholds, without selecting those four rules in the base file so a plain
+`ruff check` does not break legacy baselines. The shared static-analysis check
+in `ci-workflows` reads [`ruff-complexity.toml`](ruff-complexity.toml) (which
+selects `C901` and `PLR0913` only so existing consumer numeric ceilings stay
+stable), and `standards-lint-python` selects `C901` and `PLR0913`.
+[`ruff-strict.toml`](ruff-strict.toml) is an opt-in reference preset in this
+repository (not synced by `distribution/sync-manifest.yml` by default); greenfield
+or opted-in repositories enable those rules directly in their root `ruff.toml`
+with `extend-select = ["PLR0916", "PLR2004"]` alongside `extend = ".ruff-standards.toml"`.
+Python repositories using pytest should
+additionally add `extend-select = ["PT"]` in their root `ruff.toml`
+(repositories using stdlib `unittest` omit `PT`). Fix a `C901` or `PLR0916`
+finding by moving a cohesive step or predicate into its own named function or
+returning early; fix `PLR0913` by grouping arguments that travel together into
+a typed dataclass or parameter object per
+[`standards/review/code-quality.md`](../../standards/review/code-quality.md#parameter-and-model-shape);
+fix `PLR2004` by naming the domain threshold constant. Raising a limit or adding
+`# noqa` is not a fix.
+
+`ruff.toml` does select the branch (`PLR0912`) and nesting (`PLR1702`) limits.
+Both are the highest value that any repository had when they were added
+(2026-12-23), not Ruff's lower defaults, so no code needed a suppression. Fix
+`PLR0912` by moving a group of branches into its own function or by a lookup
+table, and `PLR1702` by returning early or moving the inner block out. The
+statement limit (`PLR0915`) stays off: on that date 27 functions were over Ruff's
+default of 50, the longest with 163 statements.
+
+`FIX002` is off because it also blocks `TODO(#12)`, the form that names its issue.
+`TD002` and `TD003` block a `TODO` without brackets or without an issue. Ruff
+still accepts `TODO(name)` when the comment has a web link or a `#12` elsewhere.
 
 `S603` is off in test files only, because tests run commands that they
 choose themselves. Until consumers have removed their older `# noqa: S603`

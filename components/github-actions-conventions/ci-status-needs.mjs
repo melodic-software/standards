@@ -1,6 +1,6 @@
 import { isMap, isScalar, isSeq } from "yaml";
 
-import { flattenSteps, lineOf } from "./workflow-guardrails.mjs";
+import { extractExpressions, flattenSteps, lineOf } from "./workflow-guardrails.mjs";
 
 const NEEDS_RESULT_WILDCARD = /(?<![.\w])needs\s*\.\s*\*\s*\.\s*result\b/u;
 const NEEDS_TO_JSON = /(?<![.\w])toJSON\s*\(\s*needs\s*\)/iu;
@@ -15,50 +15,6 @@ function scalarText(node) {
     return undefined;
   }
   return typeof node.value === "string" ? node.value : String(node.value);
-}
-
-function extractExpressions(text) {
-  const expressions = [];
-  let cursor = 0;
-  while (cursor < text.length) {
-    const start = text.indexOf("${{", cursor);
-    if (start === -1) {
-      break;
-    }
-    let index = start + 3;
-    let inSingleQuote = false;
-    let end = -1;
-    while (index < text.length) {
-      const ch = text[index];
-      if (inSingleQuote) {
-        if (ch === "'") {
-          if (text[index + 1] === "'") {
-            index += 2;
-            continue;
-          }
-          inSingleQuote = false;
-        }
-        index += 1;
-        continue;
-      }
-      if (ch === "'") {
-        inSingleQuote = true;
-        index += 1;
-        continue;
-      }
-      if (ch === "}" && text[index + 1] === "}") {
-        end = index;
-        break;
-      }
-      index += 1;
-    }
-    if (end === -1) {
-      break;
-    }
-    expressions.push(text.slice(start + 3, end));
-    cursor = end + 2;
-  }
-  return expressions;
 }
 
 function quotedLiteralEnd(expression, start) {

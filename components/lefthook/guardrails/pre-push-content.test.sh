@@ -521,5 +521,20 @@ expect "pre-push blocks a planted token with color.diff=always and custom diff p
   "1|colored.md:2: secret or credential pattern: GitHub PAT (commit $(short HEAD))" \
   "$(head -1 <<<"$(new_push)")"
 
+new_repo
+git -C "$REPO" switch -q --orphan unrelated
+commit_text notes.md $'clean\n' "unrelated root"
+expect "a branch without shared history and nothing to find passes" "0|" "$(new_push)"
+commit_text token.md "token=$FAKE_GHP"$'\n' "token"
+unrelated="$(short HEAD)"
+commit_text token.md $'clean\n' "remove token"
+unrelated_findings="1|token.md:1: secret or credential pattern: GitHub PAT (commit $unrelated)
+$HINT"
+expect "a branch without shared history is checked through its whole history" "$unrelated_findings" "$(new_push)"
+git -C "$REPO" remote set-head origin --delete
+git -C "$REPO" update-ref -d refs/remotes/origin/main
+git -C "$REPO" remote set-url origin "$WORK/absent.git"
+expect "a push to a remote without a known default branch is checked the same way" "$unrelated_findings" "$(new_push)"
+
 echo "pre-push-content: $PASS passed, $FAIL failed"
 ((FAIL == 0))

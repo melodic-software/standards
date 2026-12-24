@@ -1,12 +1,14 @@
 #!/bin/sh
+# shellcheck shell=bash
 case "$0" in
   */*) here="${0%/*}" ;;
   *) here=. ;;
 esac
-lib="$here/check-lib.sh"
 # shellcheck disable=SC2292 # still POSIX sh: no [[ ]]
-[ -f "$lib" ] || lib="$here/../lib/check-lib.sh"
-# shellcheck shell=bash source=../lib/check-lib.sh
+for lib in "$here/check-lib.sh" "$here/../lib/check-lib.sh" "$here/../lib/git-hooks/check-lib.sh"; do
+  [ ! -f "$lib" ] || break
+done
+# shellcheck source=../lib/check-lib.sh
 . "$lib" || exit 1
 set -uo pipefail
 
@@ -36,9 +38,10 @@ code-tidying.yaml or code-tidying.local.yaml, named on stderr as a key to move.
 The org baseline <home>/comment-policy.org.yaml sits below the team file: its lists
 join the team's, and the team file may tighten its comment_lint, comment_posture,
 doc_scope and doc_max_lines, never loosen them (a looser team value is named on stderr).
-Where <home>/source-control.yaml sets standards_repository: melodic-software/standards, the
-baseline shipped in components/comment-policy beside this lint is read instead of that file,
-and the lint fails when that baseline cannot be read.
+Where <home>/source-control.yaml sets standards_repository, the baseline of that repository is
+read instead of that file, from where comment-settings.sh --help says. The one shipped beside
+this lint must be readable; with no checkout of another and no such file, stderr says so and only
+the repository's own files apply.
 explanatory (and strict, balanced, conservative) runs nothing; auto and aggressive
 read as necessary.
 
@@ -55,9 +58,8 @@ its first non-blank line, and the first line of each block branch that can open 
 read as a first line. A template comment over more than one line is judged whatever the
 template renders to. Findings print as
 <path>:<line>: <message> on stderr, then one line naming what is not a fix; block exits 1,
-report exits 0. A file the comment
-reader fails on is named on stderr while the other files are still judged, and blocks
-like any tool failure. An ADR pointer's record is looked up in comment_adr_dir where
+report exits 0. A tool failure exits 2 under both: a file the comment reader fails on is named
+on stderr while the other files are still judged. An ADR pointer's record is looked up in comment_adr_dir where
 the file's text is read: the index, the work tree with --worktree, or the pushed tips.
 A missing python3, or a python3 that cannot import pygments, follows
 checks.skipmissing (tool names python3 and pygments).
@@ -94,7 +96,7 @@ checks_bash_run "$settings" --lint . |
 rc=$?
 if ((rc != 0)); then
   checks_tool_failed comment-settings.sh "$rc" 'reading the comment policy'
-  exit 1
+  exit 2
 fi
 level="$(setting comment_lint)"
 case "$level" in
@@ -112,19 +114,6 @@ case "$(setting comment_posture)" in
 esac
 
 checks_require_tool python3 "python 3 from https://www.python.org/downloads/ or the system package manager, then python3 -m pip install pygments"
-pygments_missing() {
-  if checks_skip_listed pygments; then
-    printf 'SKIPPED: pygments (missing)\n' >&2
-    exit 0
-  fi
-  if checks_is_agent; then
-    printf 'FAIL: pygments missing. Install: python3 -m pip install pygments\n' >&2
-    printf 'To skip only while pygments is missing: git -c checks.skipmissing=pygments %s ...\n' "$(checks_git_verb)" >&2
-    exit 1
-  fi
-  printf 'NOTICE: pygments missing, so this check did not run. Install: python3 -m pip install pygments\n' >&2
-  exit 0
-}
 
 exts=" $(tr -d '\r' <"$extensions" | tr '[:upper:]' '[:lower:]' | tr '\n' ' ') "
 texts="$CHECKS_TMP/text"
@@ -175,8 +164,9 @@ while IFS= read -r g; do
 done <"$CHECKS_TMP/comment_lint_exclude"
 excluded_by() {
   local i
+  glob=""
   for i in "${!exclude_res[@]}"; do
-    [[ "$1" =~ ${exclude_res[i]} ]] && printf '%s' "${excludes[i]}" && return 0
+    [[ "$1" =~ ${exclude_res[i]} ]] && glob="${excludes[i]}" && return 0
   done
   return 1
 }
@@ -201,7 +191,7 @@ while IFS= read -r -d '' f; do
   made="$dir"
   checks_file_text "$f" >"$texts/$f" || continue
   code_ext "${f##*/}" || script "$f" || continue
-  if glob="$(excluded_by "$f")"; then
+  if excluded_by "$f"; then
     printf 'code-tidying: comment lint skipped %s (comment_lint_exclude: %s)\n' "$f" "$glob" >&2
     continue
   fi
@@ -316,20 +306,21 @@ write_doc_context() {
 }
 ((${#docs[@]} == 0)) || write_doc_context
 
-checks_changed_lines --skip-reindent
-checks_diff -U0 --text --diff-filter=ACMR --src-prefix=a/ --dst-prefix=b/ --inter-hunk-context=0 >"$CHECKS_TMP/diff" 2>/dev/null ||
-  : >"$CHECKS_TMP/diff"
+checks_changed_lines --skip-reindent || exit 2
+checks_diff -U0 --text --diff-filter=ACMR --src-prefix=a/ --dst-prefix=b/ --inter-hunk-context=0 >"$CHECKS_TMP/diff" 2>/dev/null || {
+  checks_tool_failed git "$?" 'listing the changed lines'
+  exit 2
+}
 orphans=()
 [[ -n "$(checks_merge_heads)" ]] || orphans=(--orphans)
 python3 "$judge" ${orphans[@]+"${orphans[@]}"} --posture "$posture" --root "$texts" --records "$records" --adr-dir "$adr_dir" ${budget[@]+"${budget[@]}"} ${docs[@]+"${docs[@]}"} --ranges "$CHECKS_TMP/ranges" --diff "$CHECKS_TMP/diff" --allow "$CHECKS_TMP/comment_lint_allow" --keep-opening "$CHECKS_TMP/keep-opening" \
   <"$CHECKS_TMP/paths" >"$CHECKS_TMP/findings" 2>"$CHECKS_TMP/judge.err"
 rc=$?
-((rc == 3)) && pygments_missing
+((rc != 3)) || checks_missing_tool pygments "python3 -m pip install pygments"
 cat "$CHECKS_TMP/judge.err" >&2
 if ((rc != 0 && rc != 5)); then
-  [[ "$level" == block ]] || exit 0
   checks_tool_failed comment-lint.py "$rc" 'judging the added comments'
-  exit 1
+  exit 2
 fi
 if [[ -s "$CHECKS_TMP/findings" ]]; then
   cat "$CHECKS_TMP/findings" >&2
@@ -340,10 +331,8 @@ if [[ -s "$CHECKS_TMP/findings" ]]; then
     printf 'Not a fix for a doc comment: making the code public or exported, an ordinary comment in its place, longer lines, or a higher doc_max_lines.\n' >&2
   fi
 fi
-[[ "$level" == block ]] || exit 0
 if ((rc == 5)); then
   checks_tool_failed comment-lint.py "$rc" 'reading the files named above'
-  exit 1
+  exit 2
 fi
-[[ -s "$CHECKS_TMP/findings" ]] || exit 0
-exit 1
+[[ "$level" == report || ! -s "$CHECKS_TMP/findings" ]] || exit 1

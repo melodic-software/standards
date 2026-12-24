@@ -32,7 +32,7 @@ pre-commit:
             script: standards-exec-bit.sh
             runner: sh
             args: "{staged_files}"
-            fail_text: "Run the git command above for each file. If other scripts only source the file, remove its shebang line and stage it instead. Not a fix: removing the shebang of a script that is run directly."
+            fail_text: "Run the git command above for each file. If other scripts only source the file, replace its shebang line with '# shellcheck shell=bash', or shell=sh if an sh script sources it, and stage it instead. Not a fix: removing the shebang of a script that is run directly."
           - name: standards-max-file-lines
             tags:
               - lint
@@ -75,7 +75,7 @@ pre-commit:
             glob:
               - "*.{sh,bash}"
               - "**/*.{sh,bash}"
-            fail_text: "Fix the code at each file:line above, or install the missing tool. https://www.shellcheck.net/wiki/SC<number> explains the rule. If the script runs under sh or dash, first add '# shellcheck shell=sh' below its shebang, and keep [ ]: sh has no [[ ]]. Only where the rule is wrong about a line, put '# shellcheck disable=SC<number> # false-positive: <why>' above it. Above the first command of the script it covers the whole file, so there put the command ':' before it. Not a fix: a directive without a true reason."
+            fail_text: "Fix the code at each file:line above, or install the missing tool. https://www.shellcheck.net/wiki/SC<number> explains the rule. An SC3<number> finding is Bash syntax in an sh script: use syntax that sh has. If Bash is on every machine that runs the script and nothing starts it with 'sh <file>', you can instead change the shebang to '#!/usr/bin/env bash' and delete any '# shellcheck shell=sh' line. SC2148: a script that is run needs a shebang; a file that other scripts only source needs '# shellcheck shell=bash' on line 1, or shell=sh if an sh script sources it. SC2292 in an sh script: keep [ ], because sh has no [[ ]], and put '# shellcheck shell=sh' below the shebang. Only where the rule is wrong about a line, put '# shellcheck disable=SC<number> # false-positive: <why>' above it. Above the first command of the script it covers the whole file, so there put the command ':' before it. Not a fix: a directive without a true reason, or 'shell=bash' for a script that runs under sh."
           - name: standards-lint-shell-extensionless
             tags:
               - lint
@@ -87,7 +87,7 @@ pre-commit:
             exclude:
               - "*.*"
               - "**/*.*"
-            fail_text: "Fix the code at each file:line above, or install the missing tool. https://www.shellcheck.net/wiki/SC<number> explains the rule. If the script runs under sh or dash, first add '# shellcheck shell=sh' below its shebang, and keep [ ]: sh has no [[ ]]. Only where the rule is wrong about a line, put '# shellcheck disable=SC<number> # false-positive: <why>' above it. Above the first command of the script it covers the whole file, so there put the command ':' before it. Not a fix: a directive without a true reason."
+            fail_text: "Fix the code at each file:line above, or install the missing tool. https://www.shellcheck.net/wiki/SC<number> explains the rule. An SC3<number> finding is Bash syntax in an sh script: use syntax that sh has. If Bash is on every machine that runs the script and nothing starts it with 'sh <file>', you can instead change the shebang to '#!/usr/bin/env bash' and delete any '# shellcheck shell=sh' line. SC2148: a script that is run needs a shebang; a file that other scripts only source needs '# shellcheck shell=bash' on line 1, or shell=sh if an sh script sources it. SC2292 in an sh script: keep [ ], because sh has no [[ ]], and put '# shellcheck shell=sh' below the shebang. Only where the rule is wrong about a line, put '# shellcheck disable=SC<number> # false-positive: <why>' above it. Above the first command of the script it covers the whole file, so there put the command ':' before it. Not a fix: a directive without a true reason, or 'shell=bash' for a script that runs under sh."
           - name: standards-lint-js
             tags:
               - lint
@@ -115,3 +115,70 @@ pre-commit:
               - "*.{py,pyi}"
               - "**/*.{py,pyi}"
             fail_text: "Fix the code at each file:line above, or install the missing tool; the standards-lint-python lines above give the command and the exceptions. Then stage the file and commit again. Not a fix: a noqa comment without a true reason, or an exclusion."
+          - name: standards-zizmor
+            tags:
+              - lint
+              - actions
+              - security
+              - zizmor
+            script: standards-zizmor.sh
+            runner: sh
+            args: "{staged_files}"
+            glob:
+              - ".github/workflows/*.{yml,yaml}"
+              - "**/.github/workflows/*.{yml,yaml}"
+            fail_text: "Fix the workflow security finding at each location above, or install the missing tool. https://docs.zizmor.sh/audits/ explains each audit. Not a fix: disabling the rule in .github/zizmor.yaml without an ADR."
+          - name: standards-hadolint
+            tags:
+              - lint
+              - docker
+              - hadolint
+            script: standards-hadolint.sh
+            runner: sh
+            args: "{staged_files}"
+            glob:
+              - "*Dockerfile*"
+              - "**/*Dockerfile*"
+            fail_text: "Fix the Dockerfile finding at each file:line above, or install the missing tool. https://github.com/hadolint/hadolint#rules explains each rule. Not a fix: ignoring a base-image pin rule without a documented reason."
+          - name: standards-lint-jq
+            tags:
+              - lint
+              - jq
+            script: standards-lint-jq.sh
+            runner: sh
+            args: "{staged_files}"
+            glob:
+              - "*.jq"
+              - "**/*.jq"
+            fail_text: "Fix the jq syntax error at the line above, or install the missing tool. Not a fix: renaming or excluding the .jq file."
+          - name: standards-literal-ban
+            tags:
+              - lint
+              - policy
+              - literal-ban
+            script: standards-literal-ban.sh
+            runner: sh
+            args: "{staged_files}"
+            glob:
+              - ".github/workflows/*.{yml,yaml}"
+              - "**/.github/workflows/*.{yml,yaml}"
+              - ".github/actions/**/action.{yml,yaml}"
+              - "**/.github/actions/**/action.{yml,yaml}"
+              - ".github/ISSUE_TEMPLATE/*.{yml,yaml}"
+              - "scripts/**"
+              - ".github/scripts/**"
+            fail_text: "Fix the banned pattern at each file:line above following its Fix guidance, or install the missing tool. Not a fix: adding a literal-ban: allow comment without a true reason."
+          - name: standards-comment-lint
+            tags:
+              - lint
+              - comments
+              - comment-lint
+            script: standards-comment-lint.sh
+            runner: sh
+          - name: standards-pre-commit-content
+            tags:
+              - guardrails
+              - security
+              - content-scan
+            script: standards-pre-commit-content.sh
+            runner: sh

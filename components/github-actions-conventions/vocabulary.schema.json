@@ -199,9 +199,9 @@
         "required": ["path", "rules", "reason"],
         "properties": {
           "path": {
-            "description": "A repository-relative path in .github/ or docs/conventions/; a trailing `*` matches any remainder.",
+            "description": "A repository-relative path in .github/, config/, or docs/conventions/; a trailing `*` matches any remainder.",
             "type": "string",
-            "pattern": "^(?:\\.github/|docs/conventions/)[A-Za-z0-9_./-]*\\*?$"
+            "pattern": "^(?:\\.github/|config/|docs/conventions/)[A-Za-z0-9_./-]*\\*?$"
           },
           "repository": {
             "description": "owner/name the exemption applies to. Absent means every repository.",

@@ -70,6 +70,11 @@ dependencies:
         commit: 'sha1-acaece7d8da19e4b5d04e168913c70a76932682e'
         owner_id: 44036562
         repo_id: 642580244
+    'actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3':
+        ref: 'v9.0.0'
+        commit: 'sha1-3a2844b7e9c422d3c10d287c895573f7108da1b3'
+        owner_id: 44036562
+        repo_id: 205262760
     'actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73':
         ref: 'v6.1.0'
         commit: 'sha1-0f4a354dd5547a28c70b7853dbd95d5b67886e73'
@@ -102,11 +107,12 @@ dependencies:
         repo_id: 846733598
     'melodic-software/ci-workflows@main':
         ref: 'main'
-        commit: 'sha1-e07a9544da8a8aba8ac593427cac971211a4f881'
+        commit: 'sha1-41e72f4bbdf2c14fcf21a51e7c9a396223117501'
         owner_id: 58273638
         repo_id: 1277198087
         uses:
             - 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
+            - 'actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3'
             - 'actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73'
             - 'actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0'
             - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'

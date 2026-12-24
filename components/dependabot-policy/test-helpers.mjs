@@ -1,0 +1,133 @@
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import test from "node:test";
+
+import { auditRepository } from "./dependabot-policy.mjs";
+
+const temporaryRoots = [];
+
+export const CONFORMANT = `  - package-ecosystem: npm
+    directory: /
+    open-pull-requests-limit: 5
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+      semver-major-days: 7
+    groups:
+      npm-minor-patch:
+        update-types:
+          - minor
+          - patch
+`;
+
+export function dependabot(entries) {
+  return `version: 2\nupdates:\n${entries}`;
+}
+
+export async function repository({ config, dependabotYaml } = {}) {
+  const root = await mkdtemp(path.join(tmpdir(), "dependabot-policy-"));
+  temporaryRoots.push(root);
+  await mkdir(path.join(root, ".github"), { recursive: true });
+  if (dependabotYaml !== undefined) {
+    await writeFile(path.join(root, ".github", "dependabot.yml"), dependabotYaml);
+  }
+  if (config !== undefined) {
+    await writeFile(
+      path.join(root, ".github", "dependabot-policy.json"),
+      typeof config === "string" ? config : `${JSON.stringify(config, null, 2)}\n`,
+    );
+  }
+  return root;
+}
+
+export function rules(findings) {
+  return findings.map((item) => `${item.entry ?? item.file}:${item.rule}`).sort();
+}
+
+export const COOLDOWN = "    cooldown:\n      default-days: 7\n      semver-major-days: 7\n";
+
+export function withCooldown(extra) {
+  return CONFORMANT.replace(COOLDOWN, `${COOLDOWN}${extra}`);
+}
+
+test.after(async () => {
+  await Promise.all(temporaryRoots.map((root) => rm(root, { force: true, recursive: true })));
+});
+
+function updateClasses() {
+  return {
+    cooldownDays: { own: 0, patch: 3, minor: 3, major: 7 },
+    fastTrack: {
+      reviewed: "2026-11-11",
+      basis: "test",
+      "github-actions": ["anthropics/*"],
+      own: ["melodic-software/*"],
+    },
+  };
+}
+
+function minimalTrustTiers() {
+  return {
+    own: {
+      cooldownDays: 0,
+      autoMergeUpdates: ["patch", "minor", "zero-minor"],
+      majorGate: "ai-review",
+      skipAiReview: true,
+      reviewed: "2026-12-20",
+      basis: "test",
+      ecosystems: { "github-actions": ["melodic-software/*"] },
+    },
+    platform: {
+      cooldownDays: 0,
+      autoMergeUpdates: ["patch", "minor", "zero-minor"],
+      majorGate: "ai-review",
+      skipAiReview: true,
+      reviewed: "2026-12-20",
+      basis: "test",
+      ecosystems: { "github-actions": ["actions/*"], npm: ["@azure/*"] },
+    },
+    ecosystem: {
+      autoMergeUpdates: ["patch", "minor", "zero-minor"],
+      majorGate: "ai-review",
+      skipAiReview: true,
+      reviewed: "2026-12-20",
+      basis: "test",
+      ecosystems: { npm: ["zod"] },
+    },
+    community: {
+      autoMergeUpdates: [],
+      nonMajorGate: "ai-review",
+      majorGate: "ai-review",
+      skipAiReview: false,
+      reviewed: "2026-12-20",
+      basis: "test",
+    },
+  };
+}
+
+export function minimalPolicy() {
+  return {
+    schemaVersion: 3,
+    scheduleInterval: "weekly",
+    cooldownMinimumDays: 3,
+    ...updateClasses(),
+    maxOpenPullRequests: 5,
+    requireGroups: true,
+    trustTiers: minimalTrustTiers(),
+    autoMerge: {
+      ecosystems: ["github-actions"],
+      reviewOnly: [],
+      excludeSemverMajor: true,
+      requiredCheck: "CI Status",
+    },
+  };
+}
+
+export async function auditWithPolicy(policy, entries = CONFORMANT, config) {
+  const root = await repository({ dependabotYaml: dependabot(entries), config });
+  const policyPath = path.join(root, "policy.json");
+  await writeFile(policyPath, JSON.stringify(policy));
+  return auditRepository({ root, policyPath });
+}

@@ -6,8 +6,17 @@ global_level = 50
 dotnet_diagnostic.IDE0055.severity = none
 dotnet_sort_system_directives_first = true
 
+dotnet_diagnostic.IDE0075.severity = warning
 dotnet_diagnostic.IDE0079.severity = warning
+dotnet_diagnostic.IDE0100.severity = warning
+dotnet_diagnostic.S1067.severity = warning
+dotnet_diagnostic.S107.severity = warning
 dotnet_diagnostic.S1075.severity = none
+dotnet_diagnostic.S109.severity = warning
+dotnet_diagnostic.S1125.severity = warning
+dotnet_diagnostic.S1226.severity = warning
+dotnet_diagnostic.S134.severity = warning
+dotnet_diagnostic.S1940.severity = warning
 dotnet_diagnostic.S3776.severity = warning
 
 dotnet_style_qualification_for_field = false:warning

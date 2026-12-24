@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -uo pipefail
-unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_CONFIG CLAUDECODE AI_AGENT
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_CONFIG CLAUDECODE AI_AGENT STANDARDS_DIR
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -103,7 +103,7 @@ mkdir "$flat"
 cp "$HERE/comment-lint.sh" "$HERE/comment-lint-ci.sh" "$PLUGIN/lib/check-lib.sh" \
   "$PLUGIN/lib/missing-tool.sh" \
   "$PLUGIN/lib/yaml-subset.awk" "$HERE/comment-lint.py" "$HERE/comment-census.py" "$HERE/shell_comments.py" \
-  "$HERE/comment_regions.py" "$HERE/doc_comments.py" "$HERE/comment-settings.sh" "$HERE/code-extensions.txt" "$HERE/code-shebang.ere" \
+  "$HERE/comment_regions.py" "$HERE/comment_diff.py" "$HERE/doc_comments.py" "$HERE/workflow_permissions.py" "$HERE/comment-settings.sh" "$HERE/code-extensions.txt" "$HERE/code-shebang.ere" \
   "$HERE/generated-marker.ere" "$HERE/resolve-convention-home.sh" "$flat/"
 run_gate "$clone" "$flat/comment-lint-ci.sh" >/dev/null
 check 'a flat copy beside the installed hook assets runs the same lint' '1' "$?"
@@ -231,7 +231,7 @@ mkdir -p "$TMP/partial/components"
 cp -R "$PLUGIN" "$TMP/partial/components/lefthook"
 partial="$TMP/partial/components/lefthook/comment-lint/comment-lint-ci.sh"
 out="$(run_gate "$clone" "$partial")"
-check 'a missing shipped baseline fails and is named' '1|1' \
+check 'a missing shipped baseline fails and is named' '2|1' \
   "$?|$(grep -c 'components/comment-policy/comment-policy.org.yaml is missing' <<<"$out")"
 out="$(cd "$clone" && bash "$partial" --level HEAD origin/main 2>&1)"
 check '--level fails and names a missing shipped baseline instead of printing off' '3|1|0' \
@@ -261,6 +261,21 @@ printf 'standards_repository: melodic-software/standards\n' >"$clone/$OPT_IN"
 commit_all "$clone" 'the opt-in added'
 run_gate "$clone" >/dev/null
 check 'an opt-in the branch adds takes effect only once merged' '0' "$?"
+
+clone="$(opted_clone named-org acme/rules)"
+git -C "$clone" rm -q "$OPT_IN"
+commit_all "$clone" 'the named standards repository removed'
+out="$(run_gate "$clone")"
+check 'a named standards repository without a checkout passes and is reported' '0|1' \
+  "$?|$(grep -c 'comment_lint acme/rules:.*did not run$' <<<"$out")"
+
+clone="$(opted_clone copied melodic-software/standards)"
+commit_all "$clone" planted
+mkdir -p "$clone/rel/components/comment-policy"
+printf 'comment_posture: necessary\ncomment_lint: block\n' >"$clone/rel/components/comment-policy/comment-policy.org.yaml"
+cp -R "$PLUGIN" "$TMP/copied"
+STANDARDS_DIR=rel run_gate "$clone" "$TMP/copied/comment-lint/comment-lint-ci.sh" >/dev/null
+check 'a relative STANDARDS_DIR is read from the directory the gate runs in' '1' "$?"
 
 clone="$(new_clone personal block)"
 planted >>"$clone/src/app.py"
@@ -364,6 +379,34 @@ commit_all "$TMP/origin.level-nofile" 'the base has no comment settings file'
 git -C "$clone" fetch -q origin
 git -C "$clone" checkout -q -B feature origin/main
 check '--level prints off when the base has no settings file' 'off' "$(level_of "$clone")"
+
+clone="$(new_clone auto-policy off)"
+git -C "$TMP/origin.auto-policy" rm -q "$TEAM"
+printf '{"schemaVersion":1,"conventions":{"commentPolicy":{"posture":"necessary","lint":"block"}}}\n' \
+  >"$TMP/origin.auto-policy/automation.json"
+commit_all "$TMP/origin.auto-policy" 'the base sets comment policy in automation.json'
+git -C "$clone" fetch -q origin
+git -C "$clone" checkout -q -B feature origin/main
+planted >>"$clone/src/app.py"
+printf '{"schemaVersion":1,"conventions":{"commentPolicy":{"posture":"necessary","lint":"off"}}}\n' \
+  >"$clone/automation.json"
+commit_all "$clone" 'planted comment and branch lowers automation.json lint'
+check '--level reads base automation.json conventions.commentPolicy.lint' 'block' "$(level_of "$clone")"
+run_gate "$clone" >/dev/null
+check 'CI gate blocks using base automation.json even when branch lowers it' '1' "$?"
+
+clone="$(new_clone auto-opt-in off)"
+git -C "$TMP/origin.auto-opt-in" rm -q "$TEAM"
+printf '{"schemaVersion":1,"conventions":{"standardsRepository":"melodic-software/standards"}}\n' \
+  >"$TMP/origin.auto-opt-in/automation.json"
+commit_all "$TMP/origin.auto-opt-in" 'the base opts into standards via automation.json'
+git -C "$clone" fetch -q origin
+git -C "$clone" checkout -q -B feature origin/main
+planted >>"$clone/src/app.py"
+commit_all "$clone" 'planted comment under automation.json standardsRepository'
+check '--level reads base automation.json conventions.standardsRepository' 'block' "$(level_of "$clone")"
+run_gate "$clone" >/dev/null
+check 'CI gate blocks using shipped baseline when base automation.json sets standardsRepository' '1' "$?"
 
 usage_exit() {
   (cd "$clone" && bash "$SUT" "$@" >/dev/null 2>&1)

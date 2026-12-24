@@ -46,11 +46,31 @@ assert_contains 'ruff-complexity preset reports too-many-arguments (PLR0913)' "$
 
 write_function_with_complexity() {
   local complexity="$1" file="$2" branch
+  printf 'def grade(value: str, targets: list[str]) -> int:\n    total = 0\n' >"$file"
+  for ((branch = 0; branch < complexity - 1; branch++)); do
+    printf '    if value == targets[%s]:\n        total += 1\n' "$branch" >>"$file"
+  done
+  printf '    return total\n' >>"$file"
+}
+
+write_function_with_branches() {
+  local pairs="$1" file="$2" pair
   printf 'def grade(value: int) -> int:\n' >"$file"
-  for ((branch = 1; branch < complexity; branch++)); do
-    printf '    if value == %s:\n        value += 1\n' "$branch" >>"$file"
+  for ((pair = 1; pair <= pairs; pair++)); do
+    printf '    if value == %s:\n        value += 1\n    else:\n        value += 2\n' "$pair" >>"$file"
   done
   printf '    return value\n' >>"$file"
+}
+
+write_function_with_nesting() {
+  local depth="$1" file="$2" level indent='    '
+  printf 'def grade(rows: list[int]) -> int:\n    total = 0\n' >"$file"
+  for ((level = 1; level <= depth; level++)); do
+    printf '%sfor item%s in rows:\n' "$indent" "$level" >>"$file"
+    indent+='    '
+    printf '%stotal += item%s\n' "$indent" "$level" >>"$file"
+  done
+  printf '    return total\n' >>"$file"
 }
 
 remote="$tmp/info/lefthook-remotes/standards"
@@ -62,7 +82,18 @@ hook="$remote/.lefthook/pre-commit/standards-lint-python.sh"
 
 write_function_with_complexity 11 "$tmp/below_limit.py"
 write_function_with_complexity 13 "$tmp/above_limit.py"
-cp "$tmp/many_args.py" "$tmp/below_limit.py" "$tmp/above_limit.py" "$tmp/unconfigured/"
+write_function_with_branches 7 "$tmp/branches_14.py"
+write_function_with_branches 8 "$tmp/branches_16.py"
+write_function_with_nesting 6 "$tmp/nesting_6.py"
+write_function_with_nesting 7 "$tmp/nesting_7.py"
+printf 'LIMIT = 4  # TODO(#12): read the limit from the service\n' >"$tmp/tracked_todo.py"
+for marker in FIXME HACK XXX; do
+  printf 'LIMIT = 4  # %s: read the limit from the service\n' "$marker" >"$tmp/marker_$marker.py"
+done
+printf 'LIMIT = 4  # TODO: read the limit, see https://example.com\n' >"$tmp/untracked_link.py"
+printf 'LIMIT = 4  # type: ignore[misc]  # TODO read the limit\n' >"$tmp/untracked_directive.py"
+printf 'LIMIT = 4  # TODO(sam): read the limit from the service\n' >"$tmp/untracked_name.py"
+cp "$tmp"/{many_args,below_limit,above_limit,tracked_todo}.py "$tmp"/{branches,nesting,marker,untracked}_*.py "$tmp/unconfigured/"
 call="$tmp/unconfigured/call.py"
 printf 'import subprocess\n\n\ndef call(argv: list[str]) -> None:\n    subprocess.run(argv, check=True)\n' >"$call"
 for copy in tests/call.py package/tests/call.py package/test_call.py test_call.py call_test.py; do
@@ -86,7 +117,19 @@ for consumer in unconfigured synced extending; do
   out="$(RUFF_OUTPUT_FORMAT=json sh "$hook" many_args.py 2>/dev/null)"
   assert_contains "$consumer hook reports too many arguments (PLR0913)" "$out" '"PLR0913"'
   assert_contains "$consumer hook says what is not a fix" \
-    "$(sh "$hook" above_limit.py 2>&1)" 'For C901 and PLR0913, raising a limit'
+    "$(sh "$hook" above_limit.py 2>&1)" 'For C901, PLR0912, PLR0913 and PLR1702, raising a limit'
+
+  sh "$hook" branches_14.py nesting_6.py tracked_todo.py >/dev/null 2>&1
+  assert_exit "$consumer hook accepts 14 branches, 6 nested blocks and a TODO that names its issue" 0 "$?"
+  out="$(RUFF_OUTPUT_FORMAT=json sh "$hook" branches_16.py nesting_7.py marker_*.py 2>/dev/null)"
+  for code in PLR0912 PLR1702 FIX001 FIX003 FIX004; do
+    assert_contains "$consumer hook reports $code" "$out" "\"$code\""
+  done
+  for untracked in link:TD002 directive:TD002 name:TD003; do
+    out="$(RUFF_OUTPUT_FORMAT=json sh "$hook" "untracked_${untracked%:*}.py" 2>&1)"
+    assert_contains "$consumer hook reports a TODO without an issue (${untracked%:*})" "$out" "\"${untracked#*:}\""
+    assert_contains "$consumer hook names the fix for a TODO without an issue (${untracked%:*})" "$out" 'such as TODO(#12)'
+  done
 
   out="$(RUFF_OUTPUT_FORMAT=json sh "$hook" call.py 2>/dev/null)"
   assert_contains "$consumer hook reports S603 outside tests" "$out" '"S603"'
@@ -107,6 +150,26 @@ ruff check --config "$complexity_cfg" "$tmp/below_limit.py" >/dev/null 2>&1
 assert_exit 'ruff-complexity preset accepts complexity 11' 0 "$?"
 out="$(ruff check --config "$complexity_cfg" --output-format json "$tmp/above_limit.py" 2>&1)"
 assert_contains 'ruff-complexity preset reports complexity 13 (C901)' "$out" '"C901"'
+
+strict_cfg='components/ruff/ruff-strict.toml'
+cat >"$tmp/bool_magic.py" <<'EOF'
+def check_policy(a: bool, b: bool, c: bool, d: bool, limit: int) -> bool:
+    if a and b and c and d:
+        return limit > 42
+    return False
+EOF
+ruff check --config "$complexity_cfg" "$tmp/bool_magic.py" >/dev/null 2>&1
+assert_exit 'ruff-complexity preset stays scoped to C901/PLR0913 (does not trip consumer ceilings)' 0 "$?"
+out="$(ruff check --config "$strict_cfg" --output-format json "$tmp/bool_magic.py" 2>&1)"
+assert_exit 'bool_magic.py fails ruff-strict preset' 1 "$?"
+assert_contains 'ruff-strict preset reports too-many-boolean-expressions (PLR0916)' "$out" '"PLR0916"'
+assert_contains 'ruff-strict preset reports magic-value-comparison (PLR2004)' "$out" '"PLR2004"'
+
+mkdir -p "$tmp/pkg/tests"
+printf 'def test_threshold(value: int) -> None:\n    assert value == 42\n' >"$tmp/pkg/tests/test_magic.py"
+printf 'THRESHOLD = 42\n\n\ndef is_over(value: int) -> bool:\n    return value > 42\n' >"$tmp/pkg/constants.py"
+ruff check --config "$strict_cfg" "$tmp/pkg/tests/test_magic.py" "$tmp/pkg/constants.py" >/dev/null 2>&1
+assert_exit 'ruff-strict preset exempts tests and constants.py from PLR2004' 0 "$?"
 
 check_stated_lint_fix() {
   local job=standards-lint-python command rule code directive

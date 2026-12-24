@@ -23,7 +23,21 @@ gl_write_config() {
     printf 'guardrails: gitleaks config missing at %s\n' "$gitleaks_cfg_base" >>"$scan_error"
     return 1
   }
-  cp "$gitleaks_cfg_base" "$cfg" 2>/dev/null || scan_failed "$cfg"
+  if [[ "$CHECKS_MODE" == pre-commit && "${GUARDRAILS_DEDUPE_SECRETS:-0}" == 1 ]]; then
+    awk '
+      /^\[\[rules\]\]/ { flush(); block = $0 "\n"; in_rule = 1; is_secret = 0; next }
+      in_rule {
+        block = block $0 "\n"
+        if ($0 ~ /^id[[:space:]]*=[[:space:]]*"secret-/) is_secret = 1
+        next
+      }
+      { print }
+      function flush() { if (in_rule && !is_secret) printf "%s", block }
+      END { flush() }
+    ' "$gitleaks_cfg_base" >"$cfg" 2>/dev/null || scan_failed "$cfg"
+  else
+    cp "$gitleaks_cfg_base" "$cfg" 2>/dev/null || scan_failed "$cfg"
+  fi
   if [[ -n "$scan_root" ]]; then
     local candidate parts="" esc base base_esc i
     hpp::_root_candidates "$scan_root"
@@ -93,19 +107,10 @@ gl_write_config() {
 
 gl_run_gitleaks() {
   local gl_cfg="${GIT_CONFIG_PARAMETERS:+${GIT_CONFIG_PARAMETERS} }${gl_git_cfg}"
-  if [[ -n "$gl_index_file" && -n "$gl_work_tree" ]]; then
-    GIT_DIR="$gl_git_dir" GIT_INDEX_FILE="$gl_index_file" GIT_WORK_TREE="$gl_work_tree" \
-      GIT_ATTR_SOURCE="$CHECKS_EMPTY_TREE" GIT_CONFIG_PARAMETERS="$gl_cfg" command gitleaks "$@"
-  elif [[ -n "$gl_index_file" ]]; then
-    GIT_DIR="$gl_git_dir" GIT_INDEX_FILE="$gl_index_file" \
-      GIT_ATTR_SOURCE="$CHECKS_EMPTY_TREE" GIT_CONFIG_PARAMETERS="$gl_cfg" command gitleaks "$@"
-  elif [[ -n "$gl_work_tree" ]]; then
-    GIT_DIR="$gl_git_dir" GIT_WORK_TREE="$gl_work_tree" \
-      GIT_ATTR_SOURCE="$CHECKS_EMPTY_TREE" GIT_CONFIG_PARAMETERS="$gl_cfg" command gitleaks "$@"
-  else
-    GIT_DIR="$gl_git_dir" \
-      GIT_ATTR_SOURCE="$CHECKS_EMPTY_TREE" GIT_CONFIG_PARAMETERS="$gl_cfg" command gitleaks "$@"
-  fi
+  local -x GIT_DIR="$gl_git_dir" GIT_ATTR_SOURCE="$CHECKS_EMPTY_TREE" GIT_CONFIG_PARAMETERS="$gl_cfg"
+  [[ -z "$gl_index_file" ]] || local -x GIT_INDEX_FILE="$gl_index_file"
+  [[ -z "$gl_work_tree" ]] || local -x GIT_WORK_TREE="$gl_work_tree"
+  command gitleaks "$@"
 }
 
 gl_non_reindent_ranges() {
@@ -191,7 +196,7 @@ gl_content_scan() {
   local result="$1"
   local -a staged=() blobs=() old_blobs=() sizes=() commits=() tags=() fb_flags=() fb_keep_keys=() ren_keys=() ren_olds=()
   local rs=$'\x1e' us=$'\x1f' reg_ok_set=$'\x1e' fb_key_set=$'\x1e' skip_set=$'\x1e' commit_tags=" "
-  local meta rest f old_f tag="" commit="$scan_commit" k=0 i s st_code has_gl_work=0 has_fb=0
+  local meta rest f old_f tag="" commit="$scan_commit" k=0 i s st_code has_gl_work=0
 
   if ((${#scan_ids[@]})); then
     local ctag
@@ -270,7 +275,6 @@ gl_content_scan() {
     if ((fb_flags[i])); then
       fb_keep_keys+=("$commit$tab$f")
       fb_key_set+="$commit$tab$f$rs"
-      has_fb=1
     else
       reg_ok_set+="$commit$tab$f$rs"
     fi
@@ -290,22 +294,16 @@ gl_content_scan() {
       ns_commit="${ns_rec#$'\x01'}"
       continue
     fi
-    if [[ "$ns_rec" == "-$tab-$tab" ]]; then
-      IFS= read -r -d '' _ || break
-      IFS= read -r -d '' ns_path || break
-      ns_key="$ns_commit$tab$ns_path"
-      if [[ "$reg_ok_set" == *"$rs$ns_key$rs"* && "$fb_key_set" != *"$rs$ns_key$rs"* ]]; then
-        fb_key_set+="$ns_key$rs"
-        fb_keep_keys+=("$ns_key")
-        has_fb=1
-      fi
-    elif [[ "$ns_rec" == "-$tab-$tab"* ]]; then
+    if [[ "$ns_rec" == "-$tab-$tab"* ]]; then
       ns_path="${ns_rec#-"$tab"-"$tab"}"
+      if [[ -z "$ns_path" ]]; then
+        IFS= read -r -d '' _ || break
+        IFS= read -r -d '' ns_path || break
+      fi
       ns_key="$ns_commit$tab$ns_path"
       if [[ "$reg_ok_set" == *"$rs$ns_key$rs"* && "$fb_key_set" != *"$rs$ns_key$rs"* ]]; then
         fb_key_set+="$ns_key$rs"
         fb_keep_keys+=("$ns_key")
-        has_fb=1
       fi
     elif [[ "$ns_rec" == *"$tab"* ]]; then
       local tail="${ns_rec#*"$tab"}"
@@ -339,6 +337,11 @@ gl_content_scan() {
 
   if ((has_gl_work)); then
     local gl_rc=0
+    local -a gl_flags=(
+      --no-banner --redact --log-level error --ignore-gitleaks-allow --max-decode-depth 0
+      -i "$gl_tmp_native/gl-empty" --exit-code 99 -c "$gl_tmp_native/gitleaks.toml"
+      -f template --report-template "$gl_tmp_native/gl.tmpl"
+    )
     : >"$gl_out"
     : >"$gl_err"
     if ((${#scan_ids[@]})); then
@@ -349,10 +352,7 @@ gl_content_scan() {
         gl_chunk_rc=0
         : >"$CHECKS_TMP/gl.chunk"
         gl_run_gitleaks git --log-opts="--no-color --no-textconv --no-ext-diff --no-walk=unsorted --root ${gl_batch[*]} --" \
-          --no-banner --log-level error --ignore-gitleaks-allow --max-decode-depth 0 \
-          -i "$gl_tmp_native/gl-empty" --exit-code 99 -c "$gl_tmp_native/gitleaks.toml" -f template \
-          --report-template "$gl_tmp_native/gl.tmpl" -r "$gl_tmp_native/gl.chunk" \
-          "$gl_tmp_native/gl-empty" >/dev/null 2>>"$gl_err" || gl_chunk_rc=$?
+          "${gl_flags[@]}" -r "$gl_tmp_native/gl.chunk" "$gl_tmp_native/gl-empty" >/dev/null 2>>"$gl_err" || gl_chunk_rc=$?
         if ((gl_chunk_rc != 0 && gl_chunk_rc != 99)); then
           gl_rc=$gl_chunk_rc
           break
@@ -364,11 +364,8 @@ gl_content_scan() {
         gl_off=$((gl_off + 100))
       done
     else
-      gl_run_gitleaks git --staged \
-        --no-banner --log-level error --ignore-gitleaks-allow --max-decode-depth 0 \
-        -i "$gl_tmp_native/gl-empty" --exit-code 99 -c "$gl_tmp_native/gitleaks.toml" -f template \
-        --report-template "$gl_tmp_native/gl.tmpl" -r "$gl_tmp_native/gl.out" \
-        "$gl_tmp_native/gl-empty" >/dev/null 2>"$gl_err" || gl_rc=$?
+      gl_run_gitleaks git --staged "${gl_flags[@]}" -r "$gl_tmp_native/gl.out" "$gl_tmp_native/gl-empty" \
+        >/dev/null 2>"$gl_err" || gl_rc=$?
     fi
 
     if ((gl_rc != 0 && gl_rc != 99)); then
@@ -409,14 +406,6 @@ gl_content_scan() {
         gkey="$gc$tab$gfile"
         [[ "$fb_key_set" != *"$rs$gkey$rs"* && "$skip_set" != *"$rs$gkey$rs"* ]] || continue
         if [[ "$reg_ok_set" != *"$rs$gkey$rs"* ]]; then
-          local fb_i fb_hit=0
-          for ((fb_i = 0; fb_i < ${#fb_keep_keys[@]}; fb_i++)); do
-            if [[ "${fb_keep_keys[fb_i]}" == "$gkey" ]]; then
-              fb_hit=1
-              break
-            fi
-          done
-          ((fb_hit)) && continue
           case "$grid" in
             secret-* | path-*)
               printf 'guardrails: unattributable gitleaks finding for %s (%s)\n' "$(shown_path "$gfile")" "$grid" >>"$scan_error"
@@ -474,7 +463,7 @@ gl_content_scan() {
     fi
   fi
 
-  if ((has_fb)); then
+  if ((${#fb_keep_keys[@]})); then
     if ((${#scan_ids[@]})); then
       commits_ranges
     else

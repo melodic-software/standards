@@ -31,9 +31,7 @@ bash -n "$script" 2>/dev/null
 rc=$?
 assert_exit 'setup.sh parses (bash -n)' 0 "$rc"
 
-tail -n 1 "$script" | grep -qx 'exit 0'
-rc=$?
-assert_exit 'setup.sh ends with exit 0 (cache-build contract)' 0 "$rc"
+assert_eq 'setup.sh ends with exit 0 (cache-build contract)' 'exit 0' "$(tail -n 1 "$script")"
 
 wait_ln="$(grep -n '^wait$' "$script" | head -n 1 | cut -d: -f1)"
 stamp_ln="$(grep -n '>"[$]STAMP"' "$script" | head -n 1 | cut -d: -f1)"

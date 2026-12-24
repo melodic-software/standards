@@ -17,9 +17,9 @@ node components/configuration-switches/switches.mjs --root .
 
 ## Admission evidence
 
-- **Live consumer:** `melodic-software/standards` (`npm run test:configuration-switches`, `npm run lint:configuration-switches`) and automation trigger/broker workflows reading canonical switch names.
-- **Owner and outcome:** Owned by `melodic-software/standards`. Prevents typo drift across workflows, broker services, and documentation while guaranteeing `$0` fail-closed defaults for compute and API key spend. Rollback removes `components/configuration-switches/` and reverts the script references.
-- **Delivery boundary:** Manifest, schema, and zero-dependency validator live in `standards`; workflow callers evaluate switches via `vars.*` in `ci-workflows` and consumer workflows.
+- **Live consumer:** `melodic-software/standards` (`npm run test:configuration-switches`, `npm run lint:configuration-switches`) and automation trigger/broker workflows reading canonical switch names, plus the code of each repository that lists the `configuration-switches` component under `managed` in [`sync-manifest.yml`](../../distribution/sync-manifest.yml).
+- **Owner and outcome:** Owned by `melodic-software/standards`. Prevents typo drift across workflows, broker services, and documentation while guaranteeing `$0` fail-closed defaults for compute and API key spend. Rollback first removes the component and its target entries from [`sync-manifest.yml`](../../distribution/sync-manifest.yml), then removes `components/configuration-switches/` and reverts the script references.
+- **Delivery boundary:** Manifest, schema, and zero-dependency validator live in `standards`. The sync writes `switches.json` to the path that the code of each managed target reads. Workflow callers evaluate switches via `vars.*` in `ci-workflows` and consumer workflows.
 - **Alternatives and overlap:** [`configuration-switch-naming.md`](../../standards/engineering/configuration-switch-naming.md) defines naming conventions; this component provides the machine-validated registry of active switches.
 - **Operational fit:** Zero-dependency Node ESM script (~20 ms, read-only, offline).
 - **Upstream health & legal/security fit:** First-party repository data and Node standard library only.

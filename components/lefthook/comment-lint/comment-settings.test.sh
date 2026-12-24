@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -uo pipefail
-unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
+unset GIT_DIR GIT_WORK_TREE GIT_CONFIG STANDARDS_DIR
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -405,7 +405,7 @@ check "the repository's own policy file still tightens the shipped baseline" \
 check "the repository's own policy file still adds to the shipped lists" \
   "$(bash "$SUT" --list comment_lint_allow "$synced")"$'\n^own' "$(bash "$SUT" --list comment_lint_allow "$repo")"
 
-for line in 'standards_repository: acme/standards' 'standards_repository: melodic-software/standards-fork' \
+for line in 'standards_repository: none' ' standards_repository: acme/rules' \
   '# standards_repository: melodic-software/standards' 'other:
   standards_repository: melodic-software/standards'; do
   repo="$(repo_with - -)" || exit 2
@@ -413,6 +413,79 @@ for line in 'standards_repository: acme/standards' 'standards_repository: melodi
   printf '%s\n' "$line" >"$repo/$OPT_IN"
   check "no opt-in, no change: $line" "$plain" "$(bash "$SUT" --lint "$repo" 2>&1)"
 done
+
+NAMED=acme/rules:components/comment-policy/comment-policy.org.yaml
+named_org() {
+  mkdir -p "$1/components/comment-policy"
+  printf 'comment_posture: necessary\ncomment_lint: %s\ncomment_lint_allow:\n  - "^std"\n' "$2" \
+    >"$1/components/comment-policy/comment-policy.org.yaml"
+}
+clone_of() {
+  git init -q "$1"
+  git -C "$1" remote add origin "$2"
+}
+missing_org() { bash "$SUT" "$1" | grep -cE "^comment_(lint|posture)${TAB}invalid${TAB}$NAMED: not read: $2"; }
+repo="$(repo_with - -)"
+RULES="$repo/.git/info/lefthook-remotes/rules-main"
+printf 'comment_lint_allow:\n  - "^team"\n' >"$repo/$POLICY"
+printf '\xef\xbb\xbf"standards_repository" : "acme/rules" # why\r\n' >"$repo/$OPT_IN"
+err="$(stderr_for --lint "$repo")"
+check 'a named repository without a checkout makes level and posture invalid, with the fix' '2' \
+  "$(missing_org "$repo" '.*no checkout of acme/rules.*remotes.*lefthook install.*Not a fix:')"
+check 'its missing lists are named once' '1|1' \
+  "$(wc -l <<<"$err" | tr -d ' ')|$(grep -c "$NAMED.*entries do not apply" <<<"$err")"
+clone_of "$RULES" https://github.com/Acme/Rules.git
+check 'a checkout without the org file is named, not read as no policy' '2' \
+  "$(missing_org "$repo" "the checkout of acme/rules holds no .*comment-policy.org.yaml.*lefthook install")"
+named_org "$RULES" block
+check 'the lefthook checkout of the named repository supplies level and posture' \
+  "comment_posture${TAB}necessary${TAB}$NAMED"$'\n'"comment_lint${TAB}block${TAB}$NAMED" \
+  "$(bash "$SUT" "$repo" | grep -E '^comment_(posture|lint)'"$TAB")"
+check 'its allow list joins the team list' $'^std\n^team' "$(bash "$SUT" --list comment_lint_allow "$repo")"
+printf 'comment_lint: off\n' >"$repo/$ORG"
+check "a named repository's checkout is read instead of the repository's own org file" "comment_lint${TAB}block${TAB}$NAMED" \
+  "$(lines_for "$repo" comment_lint)"
+check 'and that org file is named with the fix' \
+  "comment-settings: $ORG is not read, since $OPT_IN takes the organization policy from acme/rules. Fix: move this repository's own entries to $POLICY and delete $ORG" \
+  "$(stderr_for "$repo")"
+git -C "$RULES" remote set-url origin git@github.com:other/rules
+check "without a checkout of the named repository the repository's own org file is read" "comment_lint${TAB}off${TAB}$ORG" \
+  "$(lines_for "$repo" comment_lint)"
+rm "$repo/$ORG"
+check 'a checkout of another repository with the same name is not read' '2' \
+  "$(missing_org "$repo" "the folder for acme/rules holds another repository.*delete that folder")"
+git -C "$RULES" remote set-url origin git@github.com:acme/rules
+git -C "$repo" -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m base
+git -C "$repo" worktree add -q "$repo-wt"
+mkdir -p "$repo-wt/docs/conventions"
+cp "$repo/$OPT_IN" "$repo-wt/$OPT_IN"
+check 'a linked worktree reads the checkout of its clone' "comment_lint${TAB}block${TAB}$NAMED" "$(lines_for "$repo-wt" comment_lint)"
+named_org "$TMP/std-env" report
+check 'STANDARDS_DIR, a checkout of melodic-software/standards, does not stand in for another repository' \
+  "comment_lint${TAB}block${TAB}$NAMED" "$(STANDARDS_DIR="$TMP/std-env" lines_for "$repo" comment_lint)"
+rm -r "$RULES"
+check 'nor does it when that repository has no checkout' '2' "$(STANDARDS_DIR="$TMP/std-env" missing_org "$repo" '.*no checkout')"
+
+plugin="$TMP/plugin/scripts"
+mkdir -p "$plugin"
+cp "$HERE/comment-settings.sh" "$HERE/resolve-convention-home.sh" "$HERE/../lib/yaml-subset.awk" \
+  "$HERE/../lib/standards-checkout.sh" "$plugin"
+printf 'standards_repository: Melodic-Software/Standards\n' >"$repo/$OPT_IN"
+in_plugin() { bash "$plugin/comment-settings.sh" "$repo" 2>&1; }
+check 'outside the standards checkout the script reads STANDARDS_DIR' "comment_lint${TAB}report${TAB}$SHIPPED" \
+  "$(STANDARDS_DIR="$TMP/std-env" in_plugin | grep "^comment_lint$TAB")"
+STD_CLONE="$repo/.git/info/lefthook-remotes/standards-main"
+clone_of "$STD_CLONE" https://github.com/melodic-software/standards
+named_org "$STD_CLONE" block
+check 'and the lefthook checkout without it' "comment_lint${TAB}block${TAB}$SHIPPED" "$(in_plugin | grep "^comment_lint$TAB")"
+mkdir -p "$TMP/no-org"
+out="$(STANDARDS_DIR="$TMP/no-org" in_plugin)"
+check 'a STANDARDS_DIR without the org file is an error with its own fix' '3|1|1' \
+  "$?|$(wc -l <<<"$out" | tr -d ' ')|$(grep -c 'STANDARDS_DIR holds no .*Fix: set it to a checkout' <<<"$out")"
+rm -r "$STD_CLONE/components"
+out="$(in_plugin)"
+check 'a lefthook checkout of standards without the org file is an error too' '3|1' \
+  "$?|$(grep -c 'the checkout of melodic-software/standards holds no .*lefthook install' <<<"$out")"
 
 engine="$TMP/partial/components/lefthook"
 mkdir -p "$TMP/partial/components"
@@ -470,6 +543,65 @@ check 'a declined home reads docs/conventions' \
 
 check 'outside a git working tree the layers do not apply' \
   "comment_posture${TAB}unset${TAB}not in a git working tree" "$(lines_for "$plain" comment_posture)"
+
+repo="$(policy_repo - - $'comment_posture: explanatory\ncomment_lint: report\nclass_c_max_lines: 9\ndoc_scope: all\ndoc_max_lines: 10\ncomment_lint_allow:\n  - "^yaml-only"\n' $'comment_posture: none\n')" || exit 2
+cat >"$repo/automation.json" <<'JSON'
+{
+  "schemaVersion": 1,
+  "conventions": {
+    "standardsRepository": "melodic-software/standards",
+    "commentPolicy": {
+      "posture": "necessary",
+      "lint": "block",
+      "classCMaxLines": 4,
+      "docScope": "public",
+      "docMaxLines": 3,
+      "keepList": "default",
+      "adrDir": "docs/adr",
+      "allow": ["^auto-allow$"],
+      "exclude": ["gen/**"],
+      "keepOpening": ["scripts/banner.sh"]
+    }
+  }
+}
+JSON
+check 'automation.json commentPolicy.lint wins over comment-policy.yaml' \
+  "comment_lint${TAB}block${TAB}automation.json" "$(lines_for "$repo" comment_lint)"
+check 'automation.json commentPolicy.classCMaxLines wins over comment-policy.yaml' \
+  "class_c_max_lines${TAB}4${TAB}automation.json" "$(lines_for "$repo" class_c_max_lines)"
+check 'automation.json commentPolicy.docMaxLines tightens org baseline and wins' \
+  "doc_max_lines${TAB}3${TAB}automation.json" "$(lines_for "$repo" doc_max_lines)"
+check 'automation.json commentPolicy.adrDir wins' \
+  "comment_adr_dir${TAB}docs/adr${TAB}automation.json" "$(lines_for "$repo" comment_adr_dir)"
+check 'personal comment-policy.local.yaml still overrides automation.json posture' \
+  "comment_posture${TAB}none${TAB}$POLICY_PERSONAL" "$(lines_for "$repo" comment_posture)"
+check 'automation.json commentPolicy.exclude supplies exclude list' \
+  'gen/**' "$(bash "$SUT" --list comment_lint_exclude "$repo")"
+check 'automation.json commentPolicy.keepOpening supplies keepOpening list' \
+  'scripts/banner.sh' "$(bash "$SUT" --list comment_lint_keep_opening "$repo")"
+check 'automation.json standardsRepository opts into org baseline plus automation.json allow list' \
+  '1' "$(bash "$SUT" --list comment_lint_allow "$repo" | grep -c '^\^auto-allow\$')"
+
+cat >"$repo/automation.json" <<'JSON'
+{
+  "schemaVersion": 1,
+  "conventions": {
+    "standardsRepository": "melodic-software/standards",
+    "commentPolicy": {
+      "lint": "off"
+    }
+  }
+}
+JSON
+check 'automation.json cannot loosen org baseline comment_lint' \
+  "comment_lint${TAB}block${TAB}melodic-software/standards:components/comment-policy/comment-policy.org.yaml" \
+  "$(lines_for "$repo" comment_lint)"
+
+printf '{"schemaVersion":1}\n' >"$repo/automation.json"
+check 'automation.json without conventions falls back to comment-policy.yaml' \
+  "comment_lint${TAB}report${TAB}$POLICY" "$(lines_for "$repo" comment_lint)"
+check 'automation.json without conventions falls back to comment-policy.yaml allow list' \
+  '^yaml-only' "$(bash "$SUT" --list comment_lint_allow "$repo")"
 
 if ((fails > 0)); then
   printf '%d check(s) failed\n' "$fails" >&2

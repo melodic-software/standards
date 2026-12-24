@@ -789,13 +789,15 @@ assert_exit "a reap without its lib/ directory beside it refuses with exit 2" 2 
 assert_contains "the refusal names the first missing library" "$LONE_ERR" "lib/worktree-verdicts.sh not found"
 assert_dir_exists "the refused reap leaves the held worktree" "$ROOT_PROC/wt-held"
 mkdir -p "$TEST_TMPDIR/lone-reap/lib"
-for f in "$SCRIPT_DIR"/lib/*.sh; do [[ "$f" == *.test.sh ]] || cp -p "$f" "$TEST_TMPDIR/lone-reap/lib/"; done
-rm -f "$TEST_TMPDIR/lone-reap/lib/worktree-holders.sh"
-LONE_ERR="$(reap_env env WORKTREE_REAP_SCRIPTS="$SCRIPT_DIR" WORKTREE_REAP_PROC_ROOT="$PROC_HELD" \
-  bash "$TEST_TMPDIR/lone-reap/worktree-reap.sh" --root "$ROOT_PROC" --no-log --no-pr-proof 2>&1 >/dev/null)"
-assert_exit "a reap without lib/worktree-holders.sh beside it refuses with exit 2" 2 "$?"
-assert_contains "the refusal names the missing holder library" "$LONE_ERR" "lib/worktree-holders.sh not found"
-assert_dir_exists "the reap refused for its holder library leaves the held worktree" "$ROOT_PROC/wt-held"
+for missing in worktree-holders.sh worktree-live-targets.pl; do
+  for f in "$SCRIPT_DIR"/lib/*.{sh,pl}; do [[ "$f" == *.test.sh ]] || cp -p "$f" "$TEST_TMPDIR/lone-reap/lib/"; done
+  rm -f "$TEST_TMPDIR/lone-reap/lib/$missing"
+  LONE_ERR="$(reap_env env WORKTREE_REAP_SCRIPTS="$SCRIPT_DIR" WORKTREE_REAP_PROC_ROOT="$PROC_HELD" \
+    bash "$TEST_TMPDIR/lone-reap/worktree-reap.sh" --root "$ROOT_PROC" --no-log --no-pr-proof 2>&1 >/dev/null)"
+  assert_exit "a reap without lib/$missing beside it refuses with exit 2" 2 "$?"
+  assert_contains "the refusal names the missing $missing" "$LONE_ERR" "lib/$missing not found"
+  assert_dir_exists "the reap refused for $missing leaves the held worktree" "$ROOT_PROC/wt-held"
+done
 
 PS_PATH=""
 $is_windows && PS_PATH=":$(dirname "$(command -v powershell.exe)")"
