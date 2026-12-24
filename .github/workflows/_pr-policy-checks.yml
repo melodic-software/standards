@@ -170,7 +170,7 @@ jobs:
           - name: Install ShellCheck
             if: ${{ !cancelled() && inputs.run-shell }}
             run: node .github/capabilities/ci-tools/install-tool.ts shellcheck
-          - name: Install lychee 0.24.2
+          - name: Install lychee
             if: ${{ !cancelled() && inputs.run-markdown }}
             run: node .github/capabilities/ci-tools/install-tool.ts lychee
       - parallel:
