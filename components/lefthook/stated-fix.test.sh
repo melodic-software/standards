@@ -32,10 +32,10 @@ check_exec_bit() {
   assert_contains "$job says to run the command that it prints" "$text" 'Run each git update-index command above.'
   printf '#!/bin/sh\n' >"$consumer/run me.sh"
   expect_job_fails 'a script without the mode' 'run me.sh: ' "$job" 'run me.sh'
-  command="$(sed -n 's/.*; run: \(git .*\)$/\1/p' <<<"$out")"
+  assert_contains "$job names skipping it as not a fix" "$out" 'Not a fix: removing the shebang of a script that is run, or skipping this hook.'
+  command="$(sed -n "s/.* Fix: run '\(.*\)', then commit\.$/\1/p" <<<"$out")"
   (cd "$consumer" && eval "$command")
-  out="$(cd "$consumer" && sh "$remote/.lefthook/pre-commit/$job.sh" 'run me.sh' 2>&1)"
-  assert_exit "$job passes after the command that it prints" 0 "$?"
+  expect_stated_fix_passes 'the command that it prints, after git add' "$job" 'run me.sh'
 
   directive="$(sed -n "s/.*only source the file, replace its shebang line with '\([^']*\)'.* and stage it instead.*/\1/p" <<<"$text")"
   printf '#!/bin/sh\nx=1\n' >"$consumer/sourced.sh"
