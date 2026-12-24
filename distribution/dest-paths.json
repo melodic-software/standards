@@ -155,6 +155,7 @@
       ".github/workflows/maintenance-scan-secrets-and-code.yml",
       ".github/workflows/on-red-main-recovery.yml",
       ".github/workflows/on-telemetry-schedule.yml",
+      ".github/workflows/pr-check-contract.yml",
       ".golangci.yml",
       ".lefthook/psscriptanalyzer-staged.ps1",
       ".lefthook/psscriptanalyzer-target.ps1",
