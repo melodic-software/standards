@@ -191,10 +191,48 @@ const DEPENDABOT_REVIEW_START = `  workflow_run:
     branches: ["dependabot/**"]
 `;
 
-function renderPrReview({ versionBumpApp, startsForDependabot = false } = {}) {
-  return `name: On Pull Request Review
-run-name: \${{ github.event_name == 'workflow_run' && format('Dependabot review {0}', github.event.workflow_run.head_sha) || '' }}
+const DEPENDABOT_REVIEW_JOB = `
+  resolve-dependabot-review:
+    name: Resolve Dependabot Review
+    if: >-
+      \${{ vars.AUTOMATION_LANES_ENABLED == 'true'
+      && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
+      && vars.DEPENDABOT_REVIEW_ENABLED == 'true'
+      && github.event.workflow_run.actor.login == 'dependabot[bot]'
+      && github.event.workflow_run.head_repository.full_name == github.repository }}
+    runs-on: ${LIGHT_RUNNER}
+    timeout-minutes: 5
+    cache-mode: none
+    permissions:
+      actions: read
+      pull-requests: read
+    outputs:
+      proceed: \${{ steps.resolve.outputs.proceed }}
+      pr-number: \${{ steps.resolve.outputs.pr-number }}
+      head-sha: \${{ steps.resolve.outputs.head-sha }}
+    steps:
+      - name: Resolve the update that Dependabot pushed
+        id: resolve
+        uses: ${ciUses(".github/actions/resolve-pr-review-trigger")}
+        with:
+          event-name: \${{ github.event_name }}
+          dependabot-review-enabled: \${{ vars.DEPENDABOT_REVIEW_ENABLED }}
+          token: \${{ github.token }}
+`;
 
+const DEPENDABOT_REVIEW_RUN_NAME = `run-name: \${{ github.event_name == 'workflow_run' && format('Dependabot review {0}', github.event.workflow_run.head_sha) || '' }}
+`;
+
+function renderPrReview({ versionBumpApp, startsForDependabot = false } = {}) {
+  const resolvers = [
+    "resolve-review-trigger",
+    ...(startsForDependabot ? ["resolve-dependabot-review"] : []),
+  ];
+  const resolved = (output) =>
+    resolvers.map((job) => `needs.${job}.outputs.${output}`).join(" || ");
+  const proceeds = resolvers.map((job) => `needs.${job}.outputs.proceed == 'true'`).join(" || ");
+  return `name: On Pull Request Review
+${startsForDependabot ? DEPENDABOT_REVIEW_RUN_NAME : ""}
 on:
   pull_request:
     types: [opened, synchronize, ready_for_review, reopened, unlabeled]
@@ -228,13 +266,12 @@ ${VERIFY_TRIGGER_JOB}
       \${{ !cancelled()
       && vars.AUTOMATION_LANES_ENABLED == 'true'
       && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
-      && (github.event_name != 'workflow_dispatch'
+      && (github.event_name == 'pull_request'
         || needs.verify-trigger.outputs.proceed == 'true') }}
     runs-on: ${LIGHT_RUNNER}
     timeout-minutes: 5
     cache-mode: none
     permissions:
-      actions: read
       pull-requests: read
     outputs:
       proceed: \${{ steps.resolve.outputs.proceed }}
@@ -247,18 +284,17 @@ ${VERIFY_TRIGGER_JOB}
         with:
           event-name: \${{ github.event_name }}
           verify-proceed: \${{ needs.verify-trigger.outputs.proceed }}
-          dependabot-review-enabled: \${{ vars.DEPENDABOT_REVIEW_ENABLED }}
           pr-number: \${{ inputs['pr-number'] }}
           head-sha: \${{ inputs['head-sha'] }}
           token: \${{ github.token }}
-
+${startsForDependabot ? DEPENDABOT_REVIEW_JOB : ""}
   review-pull-request:
     name: Review Pull Request
-    needs: [verify-trigger, resolve-review-trigger]
+    needs: [verify-trigger, ${resolvers.join(", ")}]
     concurrency:
-      group: \${{ github.workflow }}-\${{ needs.resolve-review-trigger.outputs.pr-number || github.event.pull_request.number || github.run_id }}
+      group: \${{ github.workflow }}-\${{ ${resolved("pr-number")} || github.run_id }}
       cancel-in-progress: true
-    if: \${{ !cancelled() && needs.resolve-review-trigger.outputs.proceed == 'true' }}
+    if: \${{ !cancelled() && (${proceeds}) }}
     cache-mode: none
     permissions:
       contents: read
@@ -267,8 +303,8 @@ ${VERIFY_TRIGGER_JOB}
       pull-requests: write
     uses: ${ciUses(".github/workflows/review-pull-request.yml")}
     with:
-      pr-number: \${{ needs.resolve-review-trigger.outputs.pr-number }}
-      head-sha: \${{ needs.resolve-review-trigger.outputs.head-sha }}
+      pr-number: \${{ ${resolved("pr-number")} }}
+      head-sha: \${{ ${resolved("head-sha")} }}
       options-json: \${{ format('{{"stage":{0},"role":"reviews","config-path":"automation.json","broker-url":{1},"broker-audience":{2},"traceparent":{3}}}', toJSON(inputs.stage || 'all'), toJSON(vars.LANES_BROKER_URL || ''), toJSON(vars.LANES_BROKER_AUDIENCE || ''), toJSON(needs.verify-trigger.outputs.traceparent || '')) }}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.REVIEWS_CLAUDE_CODE_OAUTH_TOKEN }}
