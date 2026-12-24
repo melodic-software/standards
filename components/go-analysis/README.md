@@ -69,9 +69,9 @@ The surrounding Go quality contract also runs:
 - the checksum-verified `govulncheck` binary against the official
   [Go vulnerability database][8].
 
-A vulnerability finding is a product failure. A database, network, tool, or
-result-parsing failure is an infrastructure failure that must be rerun; it must
-never be reported as a clean scan. The reusable workflow owns that
+A call to a vulnerable symbol fails the job. So does a scan without a usable
+result, whatever the cause: it is never reported as a clean scan, and the
+message states the fix. [`sarif-guard.sh`][9] in `ci-workflows` owns that
 classification because the component test is hermetic.
 
 `go-analysis.test.sh` verifies the config bytes, `config verify`, fixtures,
@@ -87,3 +87,4 @@ locally requires the pinned `golangci-lint` release declared in
 [6]: https://golangci-lint.run/docs/welcome/install/ci/
 [7]: https://go.dev/doc/articles/race_detector
 [8]: https://go.dev/doc/security/vuln/
+[9]: https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/govulncheck/sarif-guard.sh

@@ -6,9 +6,9 @@ security linter. The policy is the root-canonical
 repository's own live config; the sync does not copy it into other
 repositories. It sets five rules:
 
-- `dependabot-cooldown` accepts a 3-day `cooldown.default-days`, the org floor
+- `dependabot-cooldown` requires a 7-day `cooldown.default-days`, the org floor
   in [dependabot-policy](../dependabot-policy/README.md) (`cooldownMinimumDays`),
-  below zizmor's default of 7.
+  which equals zizmor's default.
 - `undocumented-permissions` is disabled.
 - `concurrency-limits` ignores `on-pull-request-review.yml`.
 - `dangerous-triggers` ignores the three synced `workflow_run` callers by file
@@ -24,7 +24,7 @@ repositories. It sets five rules:
   pin also satisfies `ref-pin`. First-party refs use `@main` and vendor refs
   the vendor's major tag (owner decision).
 
-These rules only relax zizmor's defaults, so reading this file cannot add a
+These rules only relax or repeat zizmor's defaults, so reading this file cannot add a
 finding to a repository.
 
 `zizmor` recognizes `.github/workflows/actions.lock`
@@ -141,9 +141,9 @@ instead.
 `zizmor.test.sh` runs zizmor against a scratch repository holding the config
 and `fixtures/`. A first-party reusable and composite action on `@main`, a
 GitHub action on a tag, a SHA-pinned third-party action, a tagged action from
-each other vendor owner, and a Dependabot file with a 3-day cooldown audit
+each other vendor owner, and a Dependabot file with a 7-day cooldown audit
 clean whether the input is `.`, `.github` or `.github/workflows`. So do the two
 ignored callers, while the same trigger in another file fails. A third-party
-tag (`fixtures/bad/`) still fails. A configless control run flags the
-first-party refs, the vendor tags, the cooldown and both callers; it fails once
+tag (`fixtures/bad/`) and a 3-day cooldown still fail. A configless control run
+flags the first-party refs, the vendor tags and both callers; it fails once
 zizmor's defaults change, which is the trigger to recheck this policy.
