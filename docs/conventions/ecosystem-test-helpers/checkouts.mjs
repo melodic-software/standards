@@ -19,12 +19,12 @@ export function findCheckout(repository, variable, needed) {
   const folder = configured || path.join(ghqRoot(), "github.com/melodic-software", repository);
   assert.ok(
     existsSync(path.join(folder, needed)),
-    `${folder} has no ${needed}, so the records cannot be compared with their owners. Fix: update that checkout to main, or set ${variable} to a checkout of melodic-software/${repository} at main. Not a fix: skipping this test.`,
+    `${folder} has no ${needed}, so this test cannot read melodic-software/${repository} there. Fix: update that checkout to main, or set ${variable} to a checkout of melodic-software/${repository} at main. Not a fix: skipping this test.`,
   );
   return folder;
 }
 
-export const ciWorkflows = findCheckout("ci-workflows", "CI_WORKFLOWS_DIR", ".github/actions/ruff");
+export const ciWorkflows = findCheckout("ci-workflows", "CI_WORKFLOWS_DIR", ".github/actions");
 
 export const scratch = mkdtempSync(path.join(os.tmpdir(), "ecosystem-commands-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
