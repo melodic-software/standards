@@ -192,3 +192,16 @@ test("max-if-operators: enforcing blocks a condition that grows", () => {
   });
   assert.deepEqual(rulesOf(result.blockingFindings), ["max-if-operators"]);
 });
+
+test("ban-if-fromjson: enforcing blocks an old finding, and a new one that replaces a long condition", () => {
+  const fromJson = workflowWith("fromJSON(inputs.x).run");
+  for (const [mode, baseFiles, expected] of [
+    ["enforcing", fromJson, ["ban-if-fromjson"]],
+    ["enforcing", workflowWith("a && b && c && d"), ["ban-if-fromjson"]],
+    ["auto", workflowWith("a && b && c && d"), ["ban-if-fromjson"]],
+    ["auto", fromJson, []],
+  ]) {
+    const result = evaluatePolicyRatchets({ files: fromJson, baseFiles, ratchets: { mode } });
+    assert.deepEqual(rulesOf(result.blockingFindings), expected);
+  }
+});
