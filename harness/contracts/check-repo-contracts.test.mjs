@@ -299,6 +299,23 @@ test("component structure and pin check catches missing README and stale package
   });
 });
 
+test("pin check judges every version mention in a README", async () => {
+  await withTempRepo(async (dir) => {
+    await writeFixtureFiles(dir, {
+      "components/alpha/package.json": JSON.stringify({ devDependencies: { yaml: "2.9.1" } }),
+      "components/alpha/README.md": "Pins yaml@2.9.1, other@1.0.0, yaml@2.9.0 and yaml@2.8.0.\n",
+    });
+    const findings = await checkComponentStructureAndPins(dir);
+    assert.deepEqual(
+      findings.map(({ message }) => message.split(" but ", 1)[0]),
+      [
+        "components/alpha/README.md cites yaml@2.9.0",
+        "components/alpha/README.md cites yaml@2.8.0",
+      ],
+    );
+  });
+});
+
 async function writeFixtureFiles(root, files) {
   for (const [file, content] of Object.entries(files)) {
     await mkdir(path.dirname(path.join(root, file)), { recursive: true });

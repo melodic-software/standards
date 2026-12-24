@@ -227,3 +227,23 @@ test("CLI entry point validates fixtures, raw JSON, expected SHA, and returns do
   assert.throws(() => parseCliArgs([]), HandoffContractCliError);
   assert.throws(() => parseCliArgs(["--unknown-flag"]), HandoffContractCliError);
 });
+
+test("extractHandoffEnvelope failures keep the raw JSON only when the JSON does not parse", () => {
+  const missingFence = extractHandoffEnvelope(HANDOFF_MARKER);
+  assert.deepEqual(missingFence, {
+    ok: false,
+    rawJson: null,
+    envelope: null,
+    errors: [
+      {
+        code: "missing-json-fence",
+        field: "envelope",
+        message: `${HANDOFF_MARKER} must be followed by a fenced json block.`,
+      },
+    ],
+  });
+  const badJson = extractHandoffEnvelope(`${HANDOFF_MARKER}\n\`\`\`json\n{bad\n\`\`\`\n`);
+  assert.equal(badJson.ok, false);
+  assert.equal(badJson.rawJson, "{bad");
+  assert.equal(badJson.envelope, null);
+});
