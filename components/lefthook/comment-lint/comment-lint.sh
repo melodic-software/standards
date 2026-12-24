@@ -91,8 +91,24 @@ marker="$found"
 
 checks_init pre-commit "$@" || exit 0
 
-checks_bash_run "$settings" --lint . >"$CHECKS_TMP/settings" &
-settings_run=$!
+start_step() {
+  local name="$1"
+  shift
+  {
+    "$@"
+    printf '%s\n' "$?" >"$CHECKS_TMP/$name.status"
+  } &
+  step=$!
+}
+finish_step() {
+  wait "$2" 2>/dev/null
+  rc=$?
+  [[ ! -s "$CHECKS_TMP/$1.status" ]] || IFS= read -r rc <"$CHECKS_TMP/$1.status"
+}
+
+read_policy() { checks_bash_run "$settings" --lint . >"$CHECKS_TMP/settings"; }
+start_step settings read_policy
+settings_run=$step
 
 exts=" "
 while IFS= read -r ext || [[ -n "$ext" ]]; do
@@ -289,16 +305,15 @@ change_rc=0
 list_code_files
 if ((${#paths[@]})); then
   start_judge
-  list_change &
-  change_run=$!
+  start_step change list_change
+  change_run=$step
   write_texts
   find_generated
-  wait "$change_run"
-  change_rc=$?
+  finish_step change "$change_run"
+  change_rc=$rc
 fi
 
-wait "$settings_run"
-rc=$?
+finish_step settings "$settings_run"
 if ((rc != 0)); then
   checks_tool_failed comment-settings.sh "$rc" 'reading the comment policy'
   exit 2

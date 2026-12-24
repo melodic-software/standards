@@ -366,6 +366,45 @@ check '--level reads the repaired level of the change' 'block' "$(level_of "$clo
 run_gate "$clone" >/dev/null
 check 'a repair of the level takes no other setting from the change' '1' "$?"
 
+repaired_level() {
+  git -C "$clone" checkout -q -B "$1" origin/main
+  printf '%s' "$2" >"$clone/$TEAM"
+  commit_all "$clone" "$1"
+  level_of "$clone"
+  echo "$?"
+}
+clone="$(new_clone level-indented off)"
+printf '  comment_posture: necessary\n  comment_lint: loud\n' >"$TMP/origin.level-indented/$TEAM"
+commit_all "$TMP/origin.level-indented" 'an indented file with an unknown level'
+git -C "$clone" fetch -q origin
+check 'an unknown level in an indented file is repaired in place' $'block\n0' \
+  "$(repaired_level in-place $'  comment_posture: necessary\n  comment_lint: block\n')"
+for value in '' ' ""' ' [block]' ' "block'; do
+  check "comment_lint:$value repairs no unknown level" '4' "$(repaired_level emptied "comment_lint:$value"$'\n')"
+done
+git -C "$clone" checkout -q -B moved origin/main
+git -C "$clone" mv "$TEAM" docs/conventions/code-tidying.yaml
+printf 'comment_lint: report\n' >"$clone/docs/conventions/code-tidying.yaml"
+commit_all "$clone" 'the level corrected and moved'
+check 'an unknown level is repaired by a level the change sets in another policy file' 'report' "$(level_of "$clone")"
+
+clone="$(new_clone level-added block)"
+printf 'comment_lint: loud\n' >"$clone/$TEAM"
+commit_all "$clone" 'an unknown level'
+out="$(cd "$clone" && bash "$SUT" --level HEAD origin/main 2>&1)"
+check '--level fails on a change that adds an unknown level' '4 1' \
+  "$? $(grep -c "^comment-settings: $TEAM: comment_lint is 'loud', .* Fix: " <<<"$out")"
+run_gate "$clone" >/dev/null
+check 'the gate fails on a change that adds an unknown level' '2' "$?"
+check 'a refused change leaves no worktree' '1' "$(git -C "$clone" worktree list | wc -l | tr -d ' ')"
+
+clone="$(org_clone level-org-only $'comment_lint: loud\n')"
+git -C "$clone" rm -q "$TEAM"
+commit_all "$clone" 'the team level removed'
+out="$(cd "$clone" && bash "$SUT" --level HEAD origin/main 2>&1)"
+check 'the org level does not stand in for an unknown team level that the change removes' '4 1' \
+  "$? $(grep -c "^comment-lint-ci: this change does not repair $TEAM: " <<<"$out")"
+
 clone="$(new_clone level-unset off)"
 printf 'comment_posture: necessary\n' >"$TMP/origin.level-unset/$TEAM"
 commit_all "$TMP/origin.level-unset" 'the base sets no comment_lint'

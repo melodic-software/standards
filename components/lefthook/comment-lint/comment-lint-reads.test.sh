@@ -67,6 +67,16 @@ rm "$work/lefthook/comment-lint/comment-lint-warm.sh"
 engine="$work/lefthook/comment-lint" lint
 assert_eq 'the lint gives the same findings without the warm start file' "$with_warm_start" "$rc $out"
 
+cat >"$work/forgetful-wait.sh" <<'SH'
+wait() {
+  builtin wait "$@"
+  printf 'wait: pid %s is not a child of this shell\n' "$1" >&2
+  return 127
+}
+SH
+BASH_ENV="$work/forgetful-wait.sh" engine="$work/lefthook/comment-lint" lint
+assert_eq 'the lint keeps its findings when bash forgets how its children ended' "$with_warm_start" "$rc $out"
+
 printf '#!/bin/sh\nprintf "%%s\\n" "${1##*/}" >"%s"\nexit 9\n' "$work/judge" >"$work/bin/python3"
 chmod +x "$work/bin/python3"
 engine="$work/lefthook/comment-lint" lint

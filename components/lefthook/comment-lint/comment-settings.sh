@@ -65,9 +65,11 @@ Nothing is read (exit 4) when that file is not a readable regular file with one 
 standardsRepository is anything else, or when a commentPolicy value is not one line of text, a number,
 true or false (for a list, each entry). $COMMENT_SETTINGS_REPAIR may name a second copy of that file:
 a setting that is refused in the first is read from it, and no other one. A second copy that leaves
-that setting out repairs nothing: the refusal stands.
+that setting out repairs nothing: the refusal stands. When the whole first file is refused, that
+goes for each setting that its text names.
 Nothing is read (exit 4) either when the org or the team layer sets comment_lint to anything but
-off, report or block.
+off, report or block, an empty value included. $COMMENT_LEVEL_REPAIR may give the level to read
+in its place.
 
 Usage: comment-settings.sh [<dir>]
        comment-settings.sh --lint [<dir>]
@@ -220,19 +222,25 @@ refuse() {
 }
 refuse_automation() { refuse "$AUTOMATION_FILE" "$1" "$2"; }
 unknown_level() {
-  level_problem="$1 is '$2', not off, report or block"
+  local held="empty, a list or a map"
+  [[ -z "$2" ]] || held="'$2'"
+  level_problem="$1 is $held, not off, report or block"
   level_fix="write the level that was meant as one of the three"
 }
 
 AUTOMATION_COPIES=()
 AUTOMATION_HAS_POLICY=0
+AUTOMATION_UNREADABLE=""
+UNREADABLE_PROBLEM="it is not a regular file that can be read"
+UNREADABLE_FIX="replace it with a regular, readable file that holds one JSON object"
 find_automation() {
   local path="$root/$AUTOMATION_FILE"
   [[ -f "$LIB/automation-conventions.sh" ]] && [[ -e "$path" || -L "$path" ]] || return 0
-  if [[ -f "$path" && ! -L "$path" && -r "$path" ]]; then
-    AUTOMATION_COPIES=("$path")
-  elif [[ -z "${COMMENT_SETTINGS_REPAIR:-}" ]]; then
-    refuse_automation "it is not a regular file that can be read" "replace it with a regular, readable file that holds one JSON object"
+  AUTOMATION_COPIES=("$path")
+  if [[ ! -f "$path" || -L "$path" || ! -r "$path" ]]; then
+    [[ -n "${COMMENT_SETTINGS_REPAIR:-}" ]] || refuse_automation "$UNREADABLE_PROBLEM" "$UNREADABLE_FIX"
+    AUTOMATION_UNREADABLE="$path"
+    AUTOMATION_HAS_POLICY=1
   fi
   [[ -z "${COMMENT_SETTINGS_REPAIR:-}" ]] || AUTOMATION_COPIES+=("$COMMENT_SETTINGS_REPAIR")
   AUTOMATION_CONVENTIONS_DIR="$LIB"
@@ -245,6 +253,13 @@ find_automation
 read_automation() {
   auto_rc=0
   auto_problem=""
+  if [[ "$2" == "$AUTOMATION_UNREADABLE" ]]; then
+    auto_rc=2
+    auto_value=""
+    auto_problem="$UNREADABLE_PROBLEM"
+    auto_fix="$UNREADABLE_FIX"
+    return 0
+  fi
   auto_value="$("automation_conventions_$1" "$2" "$3")" || auto_rc=$?
   case "$1:$auto_rc" in
     *:0 | *:1 | *:3) ;;
@@ -271,6 +286,16 @@ read_automation() {
   esac
 }
 
+refused_file_names() {
+  local text
+  { text="$(<"${AUTOMATION_COPIES[0]}")"; } 2>/dev/null || text='"standardsRepository" "commentPolicy" "lint"'
+  if [[ "$1" == conventions.commentPolicy.* ]]; then
+    [[ "$text" == *'"commentPolicy"'* ]] || return 1
+    text="${text#*'"commentPolicy"'}"
+  fi
+  [[ "$text" == *"\"${1##*.}\""* ]]
+}
+
 refused_rc=""
 keep_refusal() {
   local left_out="" rc=0
@@ -283,18 +308,18 @@ keep_refusal() {
   ((auto_rc == 1)) || return 1
   case "$refused_rc:$2" in
     :*) ;;
-    2:conventions.standardsRepository)
-      ! grep -q '"standardsRepository"' "${AUTOMATION_COPIES[0]}" || left_out=1
-      ;;
     2:* | 5:*)
-      automation_conventions_get_line "$1" "${2%.*}" >/dev/null || rc=$?
-      ((rc != 1)) || left_out=1
+      ! refused_file_names "$2" || left_out="$2"
+      if [[ "$refused_rc:$2" != 2:conventions.standardsRepository ]]; then
+        automation_conventions_get_line "$1" "${2%.*}" >/dev/null || rc=$?
+        ((rc != 1)) || left_out="${2%.*}"
+      fi
       ;;
-    *) left_out=1 ;;
+    *) left_out="$2" ;;
   esac
   [[ -n "$left_out" ]] || return 1
-  auto_problem="$refused_problem"
-  auto_fix="$refused_fix"
+  auto_problem="$refused_problem, and the copy that repairs it leaves out $left_out"
+  auto_fix="$refused_fix, and set $left_out there"
 }
 
 for cached in "${!AUTO_CACHE_@}"; do unset "$cached"; done
@@ -597,15 +622,19 @@ read_layer() {
   fi
   records=$'\n'"${FILE_RECORDS[slot]}"
   value="${records#*$'\n'"$2"$'\t'}"
-  [[ "$value" == "$records" ]] && return 0
+  [[ "$value" != "$records" ]] || value=""
   value="${value%%$'\n'*}"
   value="${value%/}"
+  if [[ "$2" == comment_lint && "$count" == 1 ]] && ! valid comment_lint "$value"; then
+    unknown_level comment_lint "$value"
+    value="${COMMENT_LEVEL_REPAIR:-}"
+  fi
   [[ -z "$value" ]] && return 0
   if valid "$2" "$value"; then
     val="$value"
+    level_problem=""
   else
     bad="$value"
-    [[ "$2" != comment_lint ]] || unknown_level "$2" "$value"
   fi
 }
 
