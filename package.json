@@ -53,7 +53,7 @@
     "lint:workflow-callers": "node distribution/render-workflow-callers.mjs check",
     "test:ast-grep": "node --test components/ast-grep/ast-grep.test.mjs",
     "test:biome-complexity": "node --test components/lefthook/biome-complexity-staged.test.mjs",
-    "test:catalogs": "npm run test:ast-grep && npm run test:configuration-switches && npm run test:runner-roles",
+    "test:catalogs": "npm run test:ast-grep && npm run test:configuration-switches && npm run test:runner-roles && npm run test:ecosystem-radar",
     "test:bidi-unicode": "node --test components/bidi-unicode/check-bidi-unicode.test.mjs",
     "test:concurrency-policy": "node --test components/concurrency-policy/concurrency-policy.test.mjs",
     "test:configuration-switches": "node --test components/configuration-switches/switches.test.mjs components/configuration-switches/check-vars-registry.test.mjs",

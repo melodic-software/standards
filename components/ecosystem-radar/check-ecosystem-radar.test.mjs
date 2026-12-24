@@ -68,7 +68,10 @@ test("runEcosystemRadar returns hasFindings=false when all runtimes and tools ar
       "https://api.github.com/repos/biomejs/biome",
       { archived: false, pushed_at: "2026-12-10T00:00:00Z" },
     ],
-    ["https://api.github.com/repos/biomejs/biome/releases/latest", { tag_name: "v2.6.12" }],
+    [
+      "https://api.github.com/repos/biomejs/biome/releases/latest",
+      { tag_name: "@biomejs/biome@2.6.12" },
+    ],
     ["https://api.securityscorecards.dev/projects/github.com/biomejs/biome", { score: 7.8 }],
   ]);
 
@@ -79,9 +82,81 @@ test("runEcosystemRadar returns hasFindings=false when all runtimes and tools ar
   });
 
   assert.equal(report.hasFindings, false);
+  assert.equal(report.hasErrors, false);
   assert.deepEqual(report.findings, []);
   assert.deepEqual(report.errors, []);
   assert.match(report.summaryMarkdown, /within healthy EOL/u);
+});
+
+test("runEcosystemRadar flags missing cycle, scoped major tag jump, unparseable tag, and incomplete fetch errors", async () => {
+  const registry = validateRegistry({
+    schemaVersion: 1,
+    thresholds: { eolWarningMonths: 6, staleRepoMonths: 18, minScorecardScore: 6.5 },
+    runtimes: [
+      { id: "dotnet", label: ".NET", product: "dotnet", pinnedCycle: "99.0", checkNewLts: false },
+    ],
+    tools: [
+      {
+        id: "biome",
+        label: "Biome",
+        repo: "biomejs/biome",
+        pinnedVersion: "2.6.11",
+        tier: "third-party",
+        scorecardCheck: false,
+      },
+      {
+        id: "weird",
+        label: "Weird",
+        repo: "example/weird",
+        pinnedVersion: "1.0.0",
+        tier: "third-party",
+        scorecardCheck: false,
+      },
+    ],
+  });
+
+  const routes = new Map([
+    ["https://endoflife.date/api/dotnet.json", [{ cycle: "10.0", lts: true, eol: "2028-11-10" }]],
+    [
+      "https://api.github.com/repos/biomejs/biome",
+      { archived: false, pushed_at: "2026-12-10T00:00:00Z" },
+    ],
+    [
+      "https://api.github.com/repos/biomejs/biome/releases/latest",
+      { tag_name: "@biomejs/biome@3.0.0" },
+    ],
+    [
+      "https://api.github.com/repos/example/weird",
+      { archived: false, pushed_at: "2026-12-10T00:00:00Z" },
+    ],
+    [
+      "https://api.github.com/repos/example/weird/releases/latest",
+      { tag_name: "nightly-snapshot" },
+    ],
+  ]);
+
+  const report = await runEcosystemRadar({
+    registry,
+    now: new Date("2026-12-23T00:00:00Z"),
+    fetchFn: async (url) => mockResponse(routes.get(url)),
+  });
+  assert.equal(report.hasFindings, true);
+  assert.equal(report.hasErrors, true);
+  assert.deepEqual(
+    report.findings.map((f) => `${f.subject}:${f.signal}`).sort((a, b) => a.localeCompare(b)),
+    ["biome:tool-major-jump", "dotnet:runtime-cycle-missing"],
+  );
+  assert.equal(report.errors[0].source, "github-release-tag");
+
+  const failingFetch = await runEcosystemRadar({
+    registry,
+    now: new Date("2026-12-23T00:00:00Z"),
+    fetchFn: async () => mockResponse({}, 503),
+  });
+  assert.equal(failingFetch.hasFindings, false);
+  assert.equal(failingFetch.hasErrors, true);
+  assert.match(failingFetch.summaryMarkdown, /Scan incomplete/u);
+  assert.doesNotMatch(failingFetch.summaryMarkdown, /within healthy EOL/u);
 });
 
 test("runEcosystemRadar detects EOL-soon, new LTS, archived repo, stale repo, major version jump, and low Scorecard", async () => {

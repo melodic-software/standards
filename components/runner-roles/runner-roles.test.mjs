@@ -74,6 +74,7 @@ test("committed runner-roles.json declares canonical role defaults and spillover
   });
 
   assert.ok(manifest.secretGroups.modelCredentials.secrets.includes("ANTHROPIC_API_KEY"));
+  assert.equal(manifest.secretGroups.modelCredentials.requireHostedRole, true);
   assert.equal(manifest.secretGroups.controlPlaneCredentials.requireHostedRole, true);
 });
 
@@ -153,6 +154,13 @@ test("validateRunnerRolesManifest enforces variable derivation, role completenes
   const missingSecretGroups = structuredClone(base);
   delete missingSecretGroups.secretGroups;
   assert.throws(() => validateRunnerRolesManifest(missingSecretGroups), /secretGroups/u);
+
+  const nonHostedSecretGroup = structuredClone(base);
+  nonHostedSecretGroup.secretGroups.modelCredentials.requireHostedRole = false;
+  assert.throws(
+    () => validateRunnerRolesManifest(nonHostedSecretGroup),
+    /must set requireHostedRole: true/u,
+  );
 });
 
 test("runner-roles.mjs CLI supports --root and fails cleanly on invalid arguments", () => {

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -125,4 +126,18 @@ test("validateRepoVarsManifest rejects invalid schemaVersion, malformed names, a
     () => validateRepoVarsManifest({ schemaVersion: 1, vars: ["FOO", "FOO"] }),
     /duplicate variable name/,
   );
+});
+
+test("scanVarsRegistry skips tracked workflow files deleted in the working tree", async (t) => {
+  const root = await makeFixtureRepo(t, {
+    ".github/workflows/ci.yml": `name: CI\non: pull_request\njobs:\n  a:\n    runs-on: \${{ vars.RUNNER_ROLE_LIGHT }}\n`,
+    ".github/workflows/deleted.yml": `name: Del\non: pull_request\njobs:\n  a:\n    runs-on: \${{ vars.UNREGISTERED_ONE }}\n`,
+  });
+  execFileSync("git", ["-C", root, "init", "-q"]);
+  execFileSync("git", ["-C", root, "add", "."]);
+  await rm(path.join(root, ".github/workflows/deleted.yml"));
+
+  const result = await scanVarsRegistry({ root, useGit: true });
+  assert.equal(result.filesScanned, 1);
+  assert.deepEqual(result.findings, []);
 });

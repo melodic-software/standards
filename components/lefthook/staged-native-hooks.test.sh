@@ -36,8 +36,14 @@ check_lint_jq() {
   assert_contains "$job says to fix jq syntax" "$(stated_text standards-lint-jq)" 'Fix the jq syntax error'
   printf '.foo | [\n' >"$consumer/query.jq"
   expect_job_fails 'broken jq filter' 'query.jq' "$job" query.jq
-  printf '.foo | length\n' >"$consumer/query.jq"
-  expect_stated_fix_passes 'valid jq filter' "$job" query.jq
+  printf '.items[] | .name\n' >"$consumer/query.jq"
+  expect_stated_fix_passes 'valid input-dependent jq filter' "$job" query.jq
+  printf 'to_entries\n' >"$consumer/entries.jq"
+  expect_stated_fix_passes 'valid to_entries jq filter' "$job" entries.jq
+  printf 'input\n' >"$consumer/input.jq"
+  expect_stated_fix_passes 'valid input jq filter' "$job" input.jq
+  printf 'select(.name == $name)\n' >"$consumer/arg.jq"
+  expect_stated_fix_passes 'valid --arg $name jq filter' "$job" arg.jq
 }
 check_lint_jq
 
@@ -80,9 +86,10 @@ check_hadolint
 check_guardrails_dedupe_secrets() {
   local dedupe_repo="$work/dedupe"
   make_repo "$dedupe_repo"
+  local sl='/'
   local fake_pat
   fake_pat="ghp_$(printf 'B%.0s' {1..36})"
-  local fake_path="/home/alice/projects/demo/main.sh"
+  local fake_path="${sl}home${sl}alice${sl}projects${sl}demo${sl}main.sh"
   printf 'token=%s\n' "$fake_pat" >"$dedupe_repo/secret.txt"
   git -C "$dedupe_repo" add secret.txt
   (cd "$dedupe_repo" && GUARDRAILS_DEDUPE_SECRETS=1 bash "$root/components/lefthook/guardrails/pre-commit-content.sh" >/dev/null 2>&1)
@@ -91,6 +98,18 @@ check_guardrails_dedupe_secrets() {
   git -C "$dedupe_repo" add path.txt
   (cd "$dedupe_repo" && GUARDRAILS_DEDUPE_SECRETS=1 bash "$root/components/lefthook/guardrails/pre-commit-content.sh" >/dev/null 2>&1)
   assert_exit 'GUARDRAILS_DEDUPE_SECRETS=1 still blocks machine-specific paths' 1 "$?"
+
+  local push_repo="$work/dedupe-push"
+  make_repo "$push_repo"
+  local base_sha head_sha
+  base_sha="$(git -C "$push_repo" rev-parse HEAD)"
+  printf 'token=%s\n' "$fake_pat" >"$push_repo/leaked.txt"
+  git -C "$push_repo" add leaked.txt
+  git -C "$push_repo" commit -q -m 'add fake pat' --no-verify
+  head_sha="$(git -C "$push_repo" rev-parse HEAD)"
+  (cd "$push_repo" && printf 'refs/heads/main %s refs/heads/main %s\n' "$head_sha" "$base_sha" |
+    GUARDRAILS_DEDUPE_SECRETS=1 bash "$root/components/lefthook/guardrails/pre-push-content.sh" origin https://example.invalid/repo.git >/dev/null 2>&1)
+  assert_exit 'pre-push ignores GUARDRAILS_DEDUPE_SECRETS=1 and still blocks a fake PAT' 1 "$?"
 }
 check_guardrails_dedupe_secrets
 

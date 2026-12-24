@@ -44,6 +44,10 @@ test("hasNegatedCompoundCondition flags negated grouped compounds and negated ch
     gha("!inputs.skip && !vars.disabled"),
     gha("!cancelled() || !failure()"),
     "!(a == 'x' && b == 'y')",
+    "'!(a && b)'",
+    `'${gha("!(a || b)")}'`,
+    "'!(a == ''x'' && b == ''y'')'",
+    '"!(a && b)"',
   ];
   for (const expr of bad) {
     assert.equal(hasNegatedCompoundCondition(expr), true, `expected finding for ${expr}`);
@@ -54,6 +58,7 @@ test("hasNegatedCompoundCondition flags negated grouped compounds and negated ch
     gha("!cancelled() && needs.build.result == 'success'"),
     gha("a != 'x' && b != 'y'"),
     gha("inputs.message == '!(a && b)'"),
+    "'inputs.message == ''!(a && b)'''",
     gha("steps.gate.outputs.run == 'true'"),
   ];
   for (const expr of good) {

@@ -72,7 +72,9 @@ slice_jobs() {
   (cd "$work/validate-$slice" && lefthook dump --format json) | jq -r --arg group "$group" '
     def tree: recurse(.group.jobs[]?);
     del(.extends)[].jobs[] | if $group == "" then . else tree | select(.name == $group) end
-    | tree | select(.group | not) | "\(.name)\t\(tojson)"' | sort
+    | tree | select(.group | not)
+    | if .name == "standards-pre-commit-content" and (.env.GUARDRAILS_DEDUPE_SECRETS? == "1") then del(.env) else . end
+    | "\(.name)\t\(tojson)"' | sort
 }
 
 slice_groups() {
@@ -109,6 +111,12 @@ assert_contains 'default.yaml folds standards-comment-lint into parallel standar
   "$(slice_jobs default standards-lint)" 'standards-comment-lint'
 assert_contains 'default.yaml folds standards-pre-commit-content into parallel standards-lint' \
   "$(slice_jobs default standards-lint)" 'standards-pre-commit-content'
+assert_eq 'standalone lint.yaml never sets GUARDRAILS_DEDUPE_SECRETS' '0' \
+  "$(grep -c 'GUARDRAILS_DEDUPE_SECRETS' "$root/components/lefthook/lint.yaml" || true)"
+assert_eq 'standalone lint-grouped.yaml never sets GUARDRAILS_DEDUPE_SECRETS' '0' \
+  "$(grep -c 'GUARDRAILS_DEDUPE_SECRETS' "$root/components/lefthook/lint-grouped.yaml" || true)"
+assert_eq 'pipeline.yaml sets GUARDRAILS_DEDUPE_SECRETS=1 for default paired security+pipeline runs' '1' \
+  "$(grep -c 'GUARDRAILS_DEDUPE_SECRETS: "1"' "$root/components/lefthook/pipeline.yaml" || true)"
 
 remote_repo="$work/remote"
 make_repo "$remote_repo"

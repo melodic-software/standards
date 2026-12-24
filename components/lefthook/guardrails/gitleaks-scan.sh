@@ -23,7 +23,7 @@ gl_write_config() {
     printf 'guardrails: gitleaks config missing at %s\n' "$gitleaks_cfg_base" >>"$scan_error"
     return 1
   }
-  if [[ "${GUARDRAILS_DEDUPE_SECRETS:-0}" == 1 ]]; then
+  if [[ "$CHECKS_MODE" == pre-commit && "${GUARDRAILS_DEDUPE_SECRETS:-0}" == 1 ]]; then
     awk '
       /^\[\[rules\]\]/ { flush(); block = $0 "\n"; in_rule = 1; is_secret = 0; next }
       in_rule {

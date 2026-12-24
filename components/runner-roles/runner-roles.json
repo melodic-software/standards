@@ -75,8 +75,8 @@
   ],
   "secretGroups": {
     "modelCredentials": {
-      "description": "Provider API keys and OAuth tokens for model inference; restricted to credentialed or isolated execution contexts per runner policy.",
-      "requireHostedRole": false,
+      "description": "Provider API keys and OAuth tokens for model inference; restricted to immutable HOSTED_* runners because spillover roles disallow credentials.",
+      "requireHostedRole": true,
       "secrets": [
         "ANTHROPIC_API_KEY",
         "CLAUDE_CODE_OAUTH_TOKEN",

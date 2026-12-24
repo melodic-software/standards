@@ -107,6 +107,42 @@ function validateRoleCapabilities(entry, isHosted) {
   }
 }
 
+function validateSecretList(groupName, secrets) {
+  if (!Array.isArray(secrets) || secrets.length === 0) {
+    throw new Error(`Secret group ${groupName} must declare a non-empty secrets array`);
+  }
+  const seenSecrets = new Set();
+  for (const secret of secrets) {
+    if (typeof secret !== "string" || !VALID_SECRET_NAME.test(secret)) {
+      throw new Error(
+        `Secret group ${groupName} has invalid secret name: ${JSON.stringify(secret)}`,
+      );
+    }
+    if (seenSecrets.has(secret)) {
+      throw new Error(`Secret group ${groupName} duplicates secret ${secret}`);
+    }
+    seenSecrets.add(secret);
+  }
+}
+
+function validateSecretGroup(groupName, group) {
+  if (!VALID_SECRET_GROUP_KEY.test(groupName)) {
+    throw new Error(`Invalid secret group key: ${JSON.stringify(groupName)}`);
+  }
+  if (group === null || typeof group !== "object" || Array.isArray(group)) {
+    throw new Error(`Secret group ${groupName} must be an object`);
+  }
+  if (typeof group.description !== "string" || group.description.trim() === "") {
+    throw new Error(`Secret group ${groupName} requires a non-empty description`);
+  }
+  if (typeof group.requireHostedRole !== "boolean" || !group.requireHostedRole) {
+    throw new Error(
+      `Secret group ${groupName} must set requireHostedRole: true because non-HOSTED roles forbid credentials`,
+    );
+  }
+  validateSecretList(groupName, group.secrets);
+}
+
 function validateSecretGroups(secretGroups) {
   if (secretGroups === null || typeof secretGroups !== "object" || Array.isArray(secretGroups)) {
     throw new Error("Runner roles manifest requires a secretGroups object");
@@ -116,33 +152,7 @@ function validateSecretGroups(secretGroups) {
     throw new Error("Runner roles manifest secretGroups must not be empty");
   }
   for (const [groupName, group] of groupEntries) {
-    if (!VALID_SECRET_GROUP_KEY.test(groupName)) {
-      throw new Error(`Invalid secret group key: ${JSON.stringify(groupName)}`);
-    }
-    if (group === null || typeof group !== "object" || Array.isArray(group)) {
-      throw new Error(`Secret group ${groupName} must be an object`);
-    }
-    if (typeof group.description !== "string" || group.description.trim() === "") {
-      throw new Error(`Secret group ${groupName} requires a non-empty description`);
-    }
-    if (typeof group.requireHostedRole !== "boolean") {
-      throw new Error(`Secret group ${groupName} requireHostedRole must be a boolean`);
-    }
-    if (!Array.isArray(group.secrets) || group.secrets.length === 0) {
-      throw new Error(`Secret group ${groupName} must declare a non-empty secrets array`);
-    }
-    const seenSecrets = new Set();
-    for (const secret of group.secrets) {
-      if (typeof secret !== "string" || !VALID_SECRET_NAME.test(secret)) {
-        throw new Error(
-          `Secret group ${groupName} has invalid secret name: ${JSON.stringify(secret)}`,
-        );
-      }
-      if (seenSecrets.has(secret)) {
-        throw new Error(`Secret group ${groupName} duplicates secret ${secret}`);
-      }
-      seenSecrets.add(secret);
-    }
+    validateSecretGroup(groupName, group);
   }
 }
 

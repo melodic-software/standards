@@ -153,6 +153,36 @@ function resolveExplicitFiles(root, explicitFiles) {
   return [...new Set(resolved)].sort((a, b) => a.localeCompare(b));
 }
 
+async function statCandidateFile(full, allowMissing) {
+  try {
+    const stat = await lstat(full);
+    return stat.isFile() ? stat : null;
+  } catch (error) {
+    if (allowMissing && error.code === "ENOENT") {
+      return null;
+    }
+    throw error;
+  }
+}
+
+async function scanSingleFile(root, rel, matching, allowMissing) {
+  const full = path.join(root, rel);
+  const stat = await statCandidateFile(full, allowMissing);
+  if (!stat) return null;
+  const fileFindings = [];
+  for (const rule of matching) {
+    if (rule.target === "path" && rule.regex.test(rel)) {
+      fileFindings.push(toFinding(rule, rel, 1));
+    }
+  }
+  const contentRules = matching.filter((rule) => rule.target === "content");
+  if (contentRules.length > 0) {
+    const text = await readFile(full, "utf8");
+    fileFindings.push(...scanFileContent(text, rel, contentRules));
+  }
+  return fileFindings;
+}
+
 export async function scanRepository({ root, policy, useGit = true, files: explicitFiles = null }) {
   const compiled = compileRules(policy);
   const files =
@@ -168,35 +198,11 @@ export async function scanRepository({ root, policy, useGit = true, files: expli
         rule.pathMatchers.some((re) => re.test(rel)) &&
         !rule.excludeMatchers.some((re) => re.test(rel)),
     );
-    if (matching.length === 0) {
-      continue;
-    }
-    const full = path.join(root, rel);
-    let stat;
-    try {
-      stat = await lstat(full);
-    } catch (error) {
-      if (explicitFiles !== null && error.code === "ENOENT") {
-        continue;
-      }
-      throw error;
-    }
-    if (!stat.isFile()) {
-      continue;
-    }
+    if (matching.length === 0) continue;
+    const fileFindings = await scanSingleFile(root, rel, matching, explicitFiles !== null);
+    if (fileFindings === null) continue;
     filesScanned += 1;
-
-    for (const rule of matching) {
-      if (rule.target === "path" && rule.regex.test(rel)) {
-        findings.push(toFinding(rule, rel, 1));
-      }
-    }
-
-    const contentRules = matching.filter((rule) => rule.target === "content");
-    if (contentRules.length > 0) {
-      const text = await readFile(full, "utf8");
-      findings.push(...scanFileContent(text, rel, contentRules));
-    }
+    findings.push(...fileFindings);
   }
 
   return { filesScanned, findings };

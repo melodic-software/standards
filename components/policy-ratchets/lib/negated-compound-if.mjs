@@ -1,5 +1,5 @@
 import { DEFAULT_RATCHETS } from "./defaults.mjs";
-import { stripYamlCommentsFromLines } from "./if-format-packing.mjs";
+import { stripYamlCommentsFromLines, unwrapYamlScalarQuotes } from "./if-format-packing.mjs";
 
 const WORKFLOW_FILE_RE = /^\.github\/workflows\/[^/]+\.ya?ml$/u;
 const ACTION_FILE_RE = /^\.github\/actions\/.+\/action\.ya?ml$/u;
@@ -59,8 +59,9 @@ function hasNegatedGroupWithLogicalOp(cleaned) {
   return false;
 }
 
-export function hasNegatedCompoundCondition(expression) {
-  const cleaned = stripSingleQuotedStrings(stripExpressionWrapper(expression));
+export function hasNegatedCompoundCondition(expression, { isBlockScalar = false } = {}) {
+  const unquoted = isBlockScalar ? expression : unwrapYamlScalarQuotes(expression);
+  const cleaned = stripSingleQuotedStrings(stripExpressionWrapper(unquoted));
   if (!cleaned.includes("!")) return false;
   if (hasNegatedGroupWithLogicalOp(cleaned)) return true;
   return NEGATED_CHAIN_RE.test(cleaned);
@@ -81,11 +82,15 @@ function collectIfValue(lines, index, keyIndent, tail) {
     cursor += 1;
   }
   if (isBlockScalar) {
-    return { value: blockLines.join(" "), nextIndex: cursor };
+    return { value: blockLines.join(" "), isBlockScalar: true, nextIndex: cursor };
   }
   const rawLines = tail.length > 0 ? [tail, ...blockLines] : blockLines;
   const nextIndex = blockLines.length > 0 ? cursor : index + 1;
-  return { value: stripYamlCommentsFromLines(rawLines).join(" ").trim(), nextIndex };
+  return {
+    value: stripYamlCommentsFromLines(rawLines).join(" ").trim(),
+    isBlockScalar: false,
+    nextIndex,
+  };
 }
 
 function blockScalarIndent(line) {
@@ -107,37 +112,40 @@ function blockScalarIndent(line) {
   return BLOCK_SCALAR_INDICATOR_RE.test(rest.slice(colonIndex + 1).trim()) ? keyIndent : null;
 }
 
+function inspectIfDirective({ normalized, lines, index, ifMatch, severity, findings }) {
+  const { value, isBlockScalar, nextIndex } = collectIfValue(
+    lines,
+    index,
+    ifMatch[1]?.length ?? 0,
+    (ifMatch[3] ?? "").trim(),
+  );
+  if (hasNegatedCompoundCondition(value, { isBlockScalar })) {
+    findings.push({
+      rule: "ban-negated-compound-if",
+      severity,
+      file: normalized,
+      line: index + 1,
+      actual: 1,
+      limit: 0,
+      name: "if",
+      message:
+        "if: expression negates a compound condition. Fix: apply De Morgan's Law or decide in a script step or gate job and read its one affirmative output here. Not a fix: double-negating with != 'false' or hiding conditions in format().",
+    });
+  }
+  return nextIndex - 1;
+}
+
 function scanFileForNegatedCompoundIf(normalized, lines, severity, findings) {
   let blockIndent = -1;
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index] ?? "";
     const trimmed = line.trim();
     if (trimmed.length === 0 || trimmed.startsWith("#")) continue;
-    const indent = indentOf(line);
-    if (blockIndent >= 0 && indent > blockIndent) continue;
+    if (blockIndent >= 0 && indentOf(line) > blockIndent) continue;
     blockIndent = -1;
     const ifMatch = IF_LINE_RE.exec(line);
     if (ifMatch) {
-      const { value, nextIndex } = collectIfValue(
-        lines,
-        index,
-        ifMatch[1]?.length ?? 0,
-        (ifMatch[3] ?? "").trim(),
-      );
-      if (hasNegatedCompoundCondition(value)) {
-        findings.push({
-          rule: "ban-negated-compound-if",
-          severity,
-          file: normalized,
-          line: index + 1,
-          actual: 1,
-          limit: 0,
-          name: "if",
-          message:
-            "if: expression negates a compound condition. Fix: apply De Morgan's Law or decide in a script step or gate job and read its one affirmative output here. Not a fix: double-negating with != 'false' or hiding conditions in format().",
-        });
-      }
-      index = nextIndex - 1;
+      index = inspectIfDirective({ normalized, lines, index, ifMatch, severity, findings });
       continue;
     }
     blockIndent = blockScalarIndent(line) ?? -1;

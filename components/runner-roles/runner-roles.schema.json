@@ -118,7 +118,7 @@
         "required": ["description", "requireHostedRole", "secrets"],
         "properties": {
           "description": { "type": "string", "pattern": "\\S" },
-          "requireHostedRole": { "type": "boolean" },
+          "requireHostedRole": { "const": true },
           "secrets": {
             "type": "array",
             "minItems": 1,

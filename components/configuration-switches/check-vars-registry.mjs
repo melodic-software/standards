@@ -169,6 +169,68 @@ async function loadOptionalOrgVars(orgVarsPath) {
   return validateOrgVarsManifest(parsed, orgVarsPath);
 }
 
+function collectUnusedVarFindings({
+  repoVars,
+  root,
+  referencedNames,
+  checkUnusedOrg,
+  orgSwitchNames,
+  switchesPath,
+}) {
+  const findings = [];
+  const repoVarsRel = repoVars.path
+    ? normalizePath(path.relative(root, repoVars.path))
+    : DEFAULT_REPO_VARS_REL;
+  for (const declared of repoVars.vars) {
+    if (referencedNames.has(declared)) continue;
+    findings.push({
+      rule: "unused-declared-var",
+      file: repoVarsRel,
+      line: 1,
+      name: declared,
+      message: `Dead repository variable \`${declared}\` declared in ${repoVarsRel} is never referenced in workflows or actions. Fix: delete the unused entry from ${repoVarsRel}. Not a fix: leaving dead configuration switches declared.`,
+    });
+  }
+  if (!checkUnusedOrg) return findings;
+  const switchesRel = normalizePath(path.relative(root, switchesPath));
+  for (const declared of orgSwitchNames) {
+    if (referencedNames.has(declared)) continue;
+    findings.push({
+      rule: "unused-org-switch",
+      file: switchesRel,
+      line: 1,
+      name: declared,
+      message: `Org switch \`${declared}\` declared in switches.json is not referenced in any scanned workflow or action. Fix: remove the retired switch from switches.json or verify estate coverage. Not a fix: leaving dead switches registered.`,
+    });
+  }
+  return findings;
+}
+
+async function scanFileVarRefs({ root, rel, allowedNames, referencedNames, findings }) {
+  const full = path.join(root, rel);
+  let stat;
+  try {
+    stat = await lstat(full);
+  } catch (error) {
+    if (error.code === "ENOENT") return false;
+    throw error;
+  }
+  if (!stat.isFile()) return false;
+  const text = await readFile(full, "utf8");
+  for (const ref of extractVarReferences(text, rel)) {
+    referencedNames.add(ref.name);
+    if (allowedNames.has(ref.name)) continue;
+    findings.push({
+      rule: "unregistered-var",
+      file: ref.file,
+      line: ref.line,
+      name: ref.name,
+      message: `Unregistered Actions variable \`vars.${ref.name}\`. Fix: register it in components/configuration-switches/switches.json (org-wide) or .github/repo-vars.json (repo-local), or remove the stale reference. Not a fix: suppressing the check or inventing an alias.`,
+    });
+  }
+  return true;
+}
+
 export async function scanVarsRegistry({
   root,
   switchesPath = DEFAULT_SWITCHES_PATH,
@@ -186,14 +248,11 @@ export async function scanVarsRegistry({
   ]);
 
   const orgSwitchNames = new Set(switchesCatalog.switches.map((entry) => entry.name));
-  const orgVarNames = new Set(orgVarsManifest.variables);
-  const runnerVarNames = new Set(runnerRolesManifest.roles.map((entry) => entry.variable));
-  const repoVarNames = new Set(repoVars.vars);
   const allowedNames = new Set([
     ...orgSwitchNames,
-    ...orgVarNames,
-    ...runnerVarNames,
-    ...repoVarNames,
+    ...orgVarsManifest.variables,
+    ...runnerRolesManifest.roles.map((entry) => entry.variable),
+    ...repoVars.vars,
   ]);
 
   const allFiles = await listTrackedFiles(root, { useGit });
@@ -204,54 +263,21 @@ export async function scanVarsRegistry({
   let filesScanned = 0;
 
   for (const rel of targetFiles) {
-    const full = path.join(root, rel);
-    const stat = await lstat(full);
-    if (!stat.isFile()) continue;
-    filesScanned += 1;
-    const text = await readFile(full, "utf8");
-    for (const ref of extractVarReferences(text, rel)) {
-      referencedNames.add(ref.name);
-      if (!allowedNames.has(ref.name)) {
-        findings.push({
-          rule: "unregistered-var",
-          file: ref.file,
-          line: ref.line,
-          name: ref.name,
-          message: `Unregistered Actions variable \`vars.${ref.name}\`. Fix: register it in components/configuration-switches/switches.json (org-wide) or .github/repo-vars.json (repo-local), or remove the stale reference. Not a fix: suppressing the check or inventing an alias.`,
-        });
-      }
+    if (await scanFileVarRefs({ root, rel, allowedNames, referencedNames, findings })) {
+      filesScanned += 1;
     }
   }
 
-  const repoVarsRel = repoVars.path
-    ? normalizePath(path.relative(root, repoVars.path))
-    : DEFAULT_REPO_VARS_REL;
-  for (const declared of repoVars.vars) {
-    if (!referencedNames.has(declared)) {
-      findings.push({
-        rule: "unused-declared-var",
-        file: repoVarsRel,
-        line: 1,
-        name: declared,
-        message: `Dead repository variable \`${declared}\` declared in ${repoVarsRel} is never referenced in workflows or actions. Fix: delete the unused entry from ${repoVarsRel}. Not a fix: leaving dead configuration switches declared.`,
-      });
-    }
-  }
-
-  if (checkUnusedOrg) {
-    const switchesRel = normalizePath(path.relative(root, switchesPath));
-    for (const declared of orgSwitchNames) {
-      if (!referencedNames.has(declared)) {
-        findings.push({
-          rule: "unused-org-switch",
-          file: switchesRel,
-          line: 1,
-          name: declared,
-          message: `Org switch \`${declared}\` declared in switches.json is not referenced in any scanned workflow or action. Fix: remove the retired switch from switches.json or verify estate coverage. Not a fix: leaving dead switches registered.`,
-        });
-      }
-    }
-  }
+  findings.push(
+    ...collectUnusedVarFindings({
+      repoVars,
+      root,
+      referencedNames,
+      checkUnusedOrg,
+      orgSwitchNames,
+      switchesPath,
+    }),
+  );
 
   return {
     filesScanned,

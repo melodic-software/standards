@@ -20,7 +20,9 @@ const CYCLE_RE = /^[0-9]+(?:\.[0-9]+)*$/u;
 const VERSION_RE = /^v?([0-9]+)(?:\.([0-9]+))?(?:\.([0-9]+))?/u;
 
 export function parseVersionTuple(raw) {
-  const match = VERSION_RE.exec(String(raw ?? "").trim());
+  const text = String(raw ?? "").trim();
+  const normalized = text.includes("@") ? text.slice(text.lastIndexOf("@") + 1) : text;
+  const match = VERSION_RE.exec(normalized);
   if (!match) return null;
   return [Number(match[1]), Number(match[2] ?? 0), Number(match[3] ?? 0)];
 }
@@ -32,6 +34,62 @@ export function compareVersionTuples(left, right) {
   return 0;
 }
 
+function validateThresholds(thresholds, location) {
+  const valid =
+    thresholds &&
+    Number.isInteger(thresholds.eolWarningMonths) &&
+    thresholds.eolWarningMonths >= 1 &&
+    Number.isInteger(thresholds.staleRepoMonths) &&
+    thresholds.staleRepoMonths >= 1 &&
+    typeof thresholds.minScorecardScore === "number" &&
+    thresholds.minScorecardScore >= 0 &&
+    thresholds.minScorecardScore <= 10;
+  if (!valid) {
+    throw new Error(`${location}: invalid thresholds`);
+  }
+}
+
+function validateRuntimeList(runtimes, location) {
+  if (!Array.isArray(runtimes) || runtimes.length === 0) {
+    throw new Error(`${location}: runtimes must be a non-empty array`);
+  }
+  const seen = new Set();
+  for (const rt of runtimes) {
+    const valid =
+      rt &&
+      typeof rt.id === "string" &&
+      !seen.has(rt.id) &&
+      typeof rt.product === "string" &&
+      CYCLE_RE.test(rt.pinnedCycle ?? "") &&
+      typeof rt.checkNewLts === "boolean";
+    if (!valid) {
+      throw new Error(`${location}: invalid runtime entry ${JSON.stringify(rt?.id)}`);
+    }
+    seen.add(rt.id);
+  }
+}
+
+function validateToolList(tools, location) {
+  if (!Array.isArray(tools) || tools.length === 0) {
+    throw new Error(`${location}: tools must be a non-empty array`);
+  }
+  const seen = new Set();
+  for (const tool of tools) {
+    const valid =
+      tool &&
+      typeof tool.id === "string" &&
+      !seen.has(tool.id) &&
+      REPO_RE.test(tool.repo ?? "") &&
+      Boolean(parseVersionTuple(tool.pinnedVersion)) &&
+      ["platform", "third-party"].includes(tool.tier) &&
+      typeof tool.scorecardCheck === "boolean";
+    if (!valid) {
+      throw new Error(`${location}: invalid tool entry ${JSON.stringify(tool?.id)}`);
+    }
+    seen.add(tool.id);
+  }
+}
+
 export function validateRegistry(registry, location = DEFAULT_REGISTRY_PATH) {
   if (registry === null || typeof registry !== "object" || Array.isArray(registry)) {
     throw new Error(`${location} must be a JSON object`);
@@ -41,54 +99,9 @@ export function validateRegistry(registry, location = DEFAULT_REGISTRY_PATH) {
       `${location}: unsupported schemaVersion ${JSON.stringify(registry.schemaVersion)}`,
     );
   }
-  const { thresholds, runtimes, tools } = registry;
-  if (
-    !thresholds ||
-    !Number.isInteger(thresholds.eolWarningMonths) ||
-    thresholds.eolWarningMonths < 1 ||
-    !Number.isInteger(thresholds.staleRepoMonths) ||
-    thresholds.staleRepoMonths < 1 ||
-    typeof thresholds.minScorecardScore !== "number" ||
-    thresholds.minScorecardScore < 0 ||
-    thresholds.minScorecardScore > 10
-  ) {
-    throw new Error(`${location}: invalid thresholds`);
-  }
-  if (!Array.isArray(runtimes) || runtimes.length === 0) {
-    throw new Error(`${location}: runtimes must be a non-empty array`);
-  }
-  const seenRuntimes = new Set();
-  for (const rt of runtimes) {
-    if (
-      !rt ||
-      typeof rt.id !== "string" ||
-      seenRuntimes.has(rt.id) ||
-      typeof rt.product !== "string" ||
-      !CYCLE_RE.test(rt.pinnedCycle ?? "") ||
-      typeof rt.checkNewLts !== "boolean"
-    ) {
-      throw new Error(`${location}: invalid runtime entry ${JSON.stringify(rt?.id)}`);
-    }
-    seenRuntimes.add(rt.id);
-  }
-  if (!Array.isArray(tools) || tools.length === 0) {
-    throw new Error(`${location}: tools must be a non-empty array`);
-  }
-  const seenTools = new Set();
-  for (const tool of tools) {
-    if (
-      !tool ||
-      typeof tool.id !== "string" ||
-      seenTools.has(tool.id) ||
-      !REPO_RE.test(tool.repo ?? "") ||
-      !parseVersionTuple(tool.pinnedVersion) ||
-      !["platform", "third-party"].includes(tool.tier) ||
-      typeof tool.scorecardCheck !== "boolean"
-    ) {
-      throw new Error(`${location}: invalid tool entry ${JSON.stringify(tool?.id)}`);
-    }
-    seenTools.add(tool.id);
-  }
+  validateThresholds(registry.thresholds, location);
+  validateRuntimeList(registry.runtimes, location);
+  validateToolList(registry.tools, location);
   return registry;
 }
 
@@ -111,75 +124,178 @@ function monthsBetween(earlierMs, laterMs) {
 }
 
 function isEolPassed(eolValue, nowMs) {
-  if (eolValue === true) return true;
+  if (typeof eolValue === "boolean") return eolValue;
   if (typeof eolValue !== "string") return false;
   const parsed = Date.parse(eolValue);
   return Number.isFinite(parsed) && parsed <= nowMs;
 }
 
-export function evaluateRuntimeCycles({ runtime, cycles, thresholds, nowMs }) {
-  const findings = [];
-  if (!Array.isArray(cycles)) return findings;
-  const pinnedTuple = parseVersionTuple(runtime.pinnedCycle);
-  const current = cycles.find((entry) => String(entry.cycle) === runtime.pinnedCycle);
+function makeFinding({ signal, severity, subject, label, pinned, detail }) {
+  return { signal, severity, subject, label, pinned, detail };
+}
 
-  if (current) {
-    if (current.eol === true) {
-      findings.push({
+function evaluateCurrentCycleEol(runtime, current, thresholds, nowMs) {
+  if (!current) {
+    return [
+      makeFinding({
+        signal: "runtime-cycle-missing",
+        severity: "warning",
+        subject: runtime.id,
+        label: runtime.label,
+        pinned: runtime.pinnedCycle,
+        detail: `${runtime.label} cycle ${runtime.pinnedCycle} was not found in endoflife.date/${runtime.product}; verify pinnedCycle label.`,
+      }),
+    ];
+  }
+  if (typeof current.eol === "boolean") {
+    if (!current.eol) return [];
+    return [
+      makeFinding({
         signal: "runtime-eol",
         severity: "error",
         subject: runtime.id,
         label: runtime.label,
         pinned: runtime.pinnedCycle,
         detail: `${runtime.label} ${runtime.pinnedCycle} has already reached end-of-life.`,
-      });
-    } else if (typeof current.eol === "string") {
-      const eolMs = Date.parse(current.eol);
-      if (Number.isFinite(eolMs)) {
-        const remainingMonths = monthsBetween(nowMs, eolMs);
-        if (remainingMonths <= 0) {
-          findings.push({
-            signal: "runtime-eol",
-            severity: "error",
-            subject: runtime.id,
-            label: runtime.label,
-            pinned: runtime.pinnedCycle,
-            detail: `${runtime.label} ${runtime.pinnedCycle} reached EOL on ${current.eol}.`,
-          });
-        } else if (remainingMonths <= thresholds.eolWarningMonths) {
-          findings.push({
-            signal: "runtime-eol-soon",
-            severity: "warning",
-            subject: runtime.id,
-            label: runtime.label,
-            pinned: runtime.pinnedCycle,
-            detail: `${runtime.label} ${runtime.pinnedCycle} reaches EOL on ${current.eol} (${remainingMonths.toFixed(1)} months remaining; threshold ${String(thresholds.eolWarningMonths)}m).`,
-          });
-        }
-      }
-    }
+      }),
+    ];
   }
-
-  if (runtime.checkNewLts && pinnedTuple) {
-    const newerLts = cycles
-      .filter((entry) => Boolean(entry.lts) && !isEolPassed(entry.eol, nowMs))
-      .map((entry) => ({ entry, tuple: parseVersionTuple(entry.cycle) }))
-      .filter((item) => item.tuple && compareVersionTuples(item.tuple, pinnedTuple) > 0)
-      .sort((a, b) => compareVersionTuples(b.tuple, a.tuple));
-    if (newerLts.length > 0) {
-      const newest = newerLts[0].entry;
-      findings.push({
-        signal: "runtime-new-lts",
-        severity: "info",
+  if (typeof current.eol !== "string") return [];
+  const eolMs = Date.parse(current.eol);
+  if (!Number.isFinite(eolMs)) return [];
+  const remainingMonths = monthsBetween(nowMs, eolMs);
+  if (remainingMonths <= 0) {
+    return [
+      makeFinding({
+        signal: "runtime-eol",
+        severity: "error",
         subject: runtime.id,
         label: runtime.label,
         pinned: runtime.pinnedCycle,
-        detail: `Newer ${runtime.label} LTS cycle ${String(newest.cycle)} is available (pinned: ${runtime.pinnedCycle}).`,
-      });
+        detail: `${runtime.label} ${runtime.pinnedCycle} reached EOL on ${current.eol}.`,
+      }),
+    ];
+  }
+  if (remainingMonths <= thresholds.eolWarningMonths) {
+    return [
+      makeFinding({
+        signal: "runtime-eol-soon",
+        severity: "warning",
+        subject: runtime.id,
+        label: runtime.label,
+        pinned: runtime.pinnedCycle,
+        detail: `${runtime.label} ${runtime.pinnedCycle} reaches EOL on ${current.eol} (${remainingMonths.toFixed(1)} months remaining; threshold ${String(thresholds.eolWarningMonths)}m).`,
+      }),
+    ];
+  }
+  return [];
+}
+
+function evaluateNewLtsCycle(runtime, cycles, nowMs) {
+  const pinnedTuple = parseVersionTuple(runtime.pinnedCycle);
+  if (!runtime.checkNewLts || !pinnedTuple) return [];
+  const newerLts = cycles
+    .filter((entry) => Boolean(entry.lts) && !isEolPassed(entry.eol, nowMs))
+    .map((entry) => ({ entry, tuple: parseVersionTuple(entry.cycle) }))
+    .filter((item) => item.tuple && compareVersionTuples(item.tuple, pinnedTuple) > 0)
+    .sort((a, b) => compareVersionTuples(b.tuple, a.tuple));
+  if (newerLts.length === 0) return [];
+  const newest = newerLts[0].entry;
+  return [
+    makeFinding({
+      signal: "runtime-new-lts",
+      severity: "info",
+      subject: runtime.id,
+      label: runtime.label,
+      pinned: runtime.pinnedCycle,
+      detail: `Newer ${runtime.label} LTS cycle ${String(newest.cycle)} is available (pinned: ${runtime.pinnedCycle}).`,
+    }),
+  ];
+}
+
+export function evaluateRuntimeCycles({ runtime, cycles, thresholds, nowMs }) {
+  if (!Array.isArray(cycles)) return [];
+  const current = cycles.find((entry) => String(entry.cycle) === runtime.pinnedCycle);
+  return [
+    ...evaluateCurrentCycleEol(runtime, current, thresholds, nowMs),
+    ...evaluateNewLtsCycle(runtime, cycles, nowMs),
+  ];
+}
+
+function evaluateRepoMaintenance(tool, repoInfo, thresholds, nowMs) {
+  if (!repoInfo) return [];
+  const findings = [];
+  if (typeof repoInfo.archived === "boolean" && repoInfo.archived) {
+    findings.push(
+      makeFinding({
+        signal: "tool-archived",
+        severity: "error",
+        subject: tool.id,
+        label: tool.label,
+        pinned: tool.pinnedVersion,
+        detail: `${tool.label} (${tool.repo}) is archived on GitHub; plan replacement.`,
+      }),
+    );
+  }
+  if (typeof repoInfo.pushed_at === "string") {
+    const pushedMs = Date.parse(repoInfo.pushed_at);
+    if (Number.isFinite(pushedMs)) {
+      const ageMonths = monthsBetween(pushedMs, nowMs);
+      if (ageMonths > thresholds.staleRepoMonths) {
+        findings.push(
+          makeFinding({
+            signal: "tool-stale",
+            severity: "warning",
+            subject: tool.id,
+            label: tool.label,
+            pinned: tool.pinnedVersion,
+            detail: `${tool.label} (${tool.repo}) has not received pushes for ${ageMonths.toFixed(1)} months (last push ${repoInfo.pushed_at.slice(0, 10)}; threshold ${String(thresholds.staleRepoMonths)}m).`,
+          }),
+        );
+      }
     }
   }
-
   return findings;
+}
+
+function evaluateMajorVersionJump(tool, latestRelease, errors) {
+  if (!latestRelease?.tag_name) return [];
+  const pinnedTuple = parseVersionTuple(tool.pinnedVersion);
+  const latestTuple = parseVersionTuple(latestRelease.tag_name);
+  if (!latestTuple) {
+    errors?.push({
+      subject: tool.id,
+      source: "github-release-tag",
+      message: `Unparseable release tag ${JSON.stringify(latestRelease.tag_name)}`,
+    });
+    return [];
+  }
+  if (!pinnedTuple || latestTuple[0] <= pinnedTuple[0]) return [];
+  return [
+    makeFinding({
+      signal: "tool-major-jump",
+      severity: "warning",
+      subject: tool.id,
+      label: tool.label,
+      pinned: tool.pinnedVersion,
+      detail: `${tool.label} released major version ${String(latestRelease.tag_name)} (pinned: ${tool.pinnedVersion}).`,
+    }),
+  ];
+}
+
+function evaluateScorecard(tool, scorecard, thresholds) {
+  if (!tool.scorecardCheck || !scorecard || typeof scorecard.score !== "number") return [];
+  if (scorecard.score >= thresholds.minScorecardScore) return [];
+  return [
+    makeFinding({
+      signal: "tool-low-scorecard",
+      severity: "warning",
+      subject: tool.id,
+      label: tool.label,
+      pinned: tool.pinnedVersion,
+      detail: `${tool.label} (${tool.repo}) OpenSSF Scorecard is ${scorecard.score.toFixed(1)}/10 (threshold >= ${String(thresholds.minScorecardScore)}).`,
+    }),
+  ];
 }
 
 export function evaluateToolHealth({
@@ -189,67 +305,13 @@ export function evaluateToolHealth({
   scorecard,
   thresholds,
   nowMs,
+  errors,
 }) {
-  const findings = [];
-
-  if (repoInfo) {
-    if (repoInfo.archived === true) {
-      findings.push({
-        signal: "tool-archived",
-        severity: "error",
-        subject: tool.id,
-        label: tool.label,
-        pinned: tool.pinnedVersion,
-        detail: `${tool.label} (${tool.repo}) is archived on GitHub; plan replacement.`,
-      });
-    }
-    if (typeof repoInfo.pushed_at === "string") {
-      const pushedMs = Date.parse(repoInfo.pushed_at);
-      if (Number.isFinite(pushedMs)) {
-        const ageMonths = monthsBetween(pushedMs, nowMs);
-        if (ageMonths > thresholds.staleRepoMonths) {
-          findings.push({
-            signal: "tool-stale",
-            severity: "warning",
-            subject: tool.id,
-            label: tool.label,
-            pinned: tool.pinnedVersion,
-            detail: `${tool.label} (${tool.repo}) has not received pushes for ${ageMonths.toFixed(1)} months (last push ${repoInfo.pushed_at.slice(0, 10)}; threshold ${String(thresholds.staleRepoMonths)}m).`,
-          });
-        }
-      }
-    }
-  }
-
-  if (latestRelease?.tag_name) {
-    const pinnedTuple = parseVersionTuple(tool.pinnedVersion);
-    const latestTuple = parseVersionTuple(latestRelease.tag_name);
-    if (pinnedTuple && latestTuple && latestTuple[0] > pinnedTuple[0]) {
-      findings.push({
-        signal: "tool-major-jump",
-        severity: "warning",
-        subject: tool.id,
-        label: tool.label,
-        pinned: tool.pinnedVersion,
-        detail: `${tool.label} released major version ${String(latestRelease.tag_name)} (pinned: ${tool.pinnedVersion}).`,
-      });
-    }
-  }
-
-  if (tool.scorecardCheck && scorecard && typeof scorecard.score === "number") {
-    if (scorecard.score < thresholds.minScorecardScore) {
-      findings.push({
-        signal: "tool-low-scorecard",
-        severity: "warning",
-        subject: tool.id,
-        label: tool.label,
-        pinned: tool.pinnedVersion,
-        detail: `${tool.label} (${tool.repo}) OpenSSF Scorecard is ${scorecard.score.toFixed(1)}/10 (threshold >= ${String(thresholds.minScorecardScore)}).`,
-      });
-    }
-  }
-
-  return findings;
+  return [
+    ...evaluateRepoMaintenance(tool, repoInfo, thresholds, nowMs),
+    ...evaluateMajorVersionJump(tool, latestRelease, errors),
+    ...evaluateScorecard(tool, scorecard, thresholds),
+  ];
 }
 
 export function renderMarkdownReport(report) {
@@ -257,12 +319,16 @@ export function renderMarkdownReport(report) {
     "# Quarterly Ecosystem & Tooling Radar",
     "",
     `- Generated: \`${report.generatedAt}\``,
-    `- Runtimes checked: ${String(report.checked.runtimes)} | Tools checked: ${String(report.checked.tools)} | Findings: ${String(report.findings.length)}`,
+    `- Runtimes checked: ${String(report.checked.runtimes)} | Tools checked: ${String(report.checked.tools)} | Findings: ${String(report.findings.length)} | Fetch errors: ${String(report.errors.length)}`,
     "",
   ];
-  if (report.findings.length === 0) {
+  if (report.findings.length === 0 && report.errors.length === 0) {
     lines.push(
       "All monitored runtimes and pinned tools are within healthy EOL, maintenance, version, and OpenSSF Scorecard thresholds.",
+    );
+  } else if (report.findings.length === 0) {
+    lines.push(
+      `Scan incomplete: ${String(report.errors.length)} upstream fetch error(s) occurred; ecosystem health could not be fully verified.`,
     );
   } else {
     lines.push("| Severity | Signal | Subject | Pinned | Detail |");
@@ -282,6 +348,52 @@ export function renderMarkdownReport(report) {
   return `${lines.join("\n")}\n`;
 }
 
+async function safeFetchJson({ fetchFn, url, headers, subject, source, errors }) {
+  try {
+    return await fetchJson(fetchFn, url, headers);
+  } catch (error) {
+    errors.push({ subject, source, message: error.message });
+    return null;
+  }
+}
+
+async function checkSingleTool({ tool, fetchFn, ghHeaders, thresholds, nowMs, errors }) {
+  const repoInfo = await safeFetchJson({
+    fetchFn,
+    url: `${GITHUB_API_BASE}/${tool.repo}`,
+    headers: ghHeaders,
+    subject: tool.id,
+    source: "github-repo",
+    errors,
+  });
+  const latestRelease = await safeFetchJson({
+    fetchFn,
+    url: `${GITHUB_API_BASE}/${tool.repo}/releases/latest`,
+    headers: ghHeaders,
+    subject: tool.id,
+    source: "github-release",
+    errors,
+  });
+  const scorecard = tool.scorecardCheck
+    ? await safeFetchJson({
+        fetchFn,
+        url: `${SCORECARD_API_BASE}/${tool.repo}`,
+        subject: tool.id,
+        source: "openssf-scorecard",
+        errors,
+      })
+    : null;
+  return evaluateToolHealth({
+    tool,
+    repoInfo,
+    latestRelease,
+    scorecard,
+    thresholds,
+    nowMs,
+    errors,
+  });
+}
+
 export async function runEcosystemRadar({
   registry,
   fetchFn = globalThis.fetch,
@@ -295,52 +407,30 @@ export async function runEcosystemRadar({
   const ghHeaders = githubToken ? { Authorization: `Bearer ${githubToken}` } : {};
 
   for (const runtime of registry.runtimes) {
-    try {
-      const cycles = await fetchJson(fetchFn, `${ENDOFLIFE_API_BASE}/${runtime.product}.json`);
+    const cycles = await safeFetchJson({
+      fetchFn,
+      url: `${ENDOFLIFE_API_BASE}/${runtime.product}.json`,
+      subject: runtime.id,
+      source: "endoflife.date",
+      errors,
+    });
+    if (cycles) {
       findings.push(
         ...evaluateRuntimeCycles({ runtime, cycles, thresholds: registry.thresholds, nowMs }),
       );
-    } catch (error) {
-      errors.push({ subject: runtime.id, source: "endoflife.date", message: error.message });
     }
   }
 
   for (const tool of registry.tools) {
-    let repoInfo = null;
-    let latestRelease = null;
-    let scorecard = null;
-
-    try {
-      repoInfo = await fetchJson(fetchFn, `${GITHUB_API_BASE}/${tool.repo}`, ghHeaders);
-    } catch (error) {
-      errors.push({ subject: tool.id, source: "github-repo", message: error.message });
-    }
-    try {
-      latestRelease = await fetchJson(
-        fetchFn,
-        `${GITHUB_API_BASE}/${tool.repo}/releases/latest`,
-        ghHeaders,
-      );
-    } catch (error) {
-      errors.push({ subject: tool.id, source: "github-release", message: error.message });
-    }
-    if (tool.scorecardCheck) {
-      try {
-        scorecard = await fetchJson(fetchFn, `${SCORECARD_API_BASE}/${tool.repo}`);
-      } catch (error) {
-        errors.push({ subject: tool.id, source: "openssf-scorecard", message: error.message });
-      }
-    }
-
     findings.push(
-      ...evaluateToolHealth({
+      ...(await checkSingleTool({
         tool,
-        repoInfo,
-        latestRelease,
-        scorecard,
+        fetchFn,
+        ghHeaders,
         thresholds: registry.thresholds,
         nowMs,
-      }),
+        errors,
+      })),
     );
   }
 
@@ -348,6 +438,7 @@ export async function runEcosystemRadar({
     schemaVersion: 1,
     generatedAt: new Date(nowMs).toISOString(),
     hasFindings: findings.length > 0,
+    hasErrors: errors.length > 0,
     checked: { runtimes: registry.runtimes.length, tools: registry.tools.length },
     findings,
     errors,
