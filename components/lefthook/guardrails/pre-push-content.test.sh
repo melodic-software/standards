@@ -4,7 +4,7 @@ set -uo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/pre-commit-content-test-fixtures.sh"
 
 CHECK="$HERE/pre-push-content.sh"
-BRANCH="dossier/GH-7579-pre-push-secrets"
+BRANCH="feat/GH-7579-pre-push-secrets"
 ZERO=0000000000000000000000000000000000000000
 HINT='guardrails: remove the secrets or machine-specific paths above from the commits that add them (use a placeholder, an environment variable or a portable path, and rewrite each named commit: a later commit that deletes the text still publishes it), then push again. Not a fix: an allow marker, moving a secret to an exempt folder, or skipping the hook.'
 

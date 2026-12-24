@@ -12,21 +12,13 @@ export const DEFAULT_SCHEMA_PATH = path.join(import.meta.dirname, "schema.json")
 export const MAX_HOLD_REASON_LENGTH = 500;
 
 export const ALLOWED_KEYS = Object.freeze(
-  new Set([
-    "schemaVersion",
-    "headSha",
-    "specRef",
-    "dossierBranch",
-    "verifiedCommands",
-    "holdReason",
-  ]),
+  new Set(["schemaVersion", "headSha", "specRef", "verifiedCommands", "holdReason"]),
 );
 
 const HEAD_SHA_RE = /^[0-9a-f]{40}$/u;
 const ISSUE_REF_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+#[1-9][0-9]*$/u;
 const RELATIVE_SPEC_PATH_RE = /^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/u;
 const DOT_SEGMENT_RE = /(?:^|\/)\.{1,2}(?:\/|$)/u;
-const DOSSIER_BRANCH_RE = /^dossier\/pr-[1-9][0-9]*$/u;
 const NON_WHITESPACE_RE = /\S/u;
 
 const HELP_TEXT = `Usage: validate.mjs [--file <path> | --markdown <text> | --stdin] [--raw-json] [--expected-head-sha <sha>] [--json]
@@ -214,19 +206,6 @@ function validateHeadSha(headSha, expectedHeadSha, errors) {
   }
 }
 
-function validateDossierBranch(dossierBranch, errors) {
-  if (dossierBranch === null) return;
-  if (typeof dossierBranch !== "string" || !DOSSIER_BRANCH_RE.test(dossierBranch)) {
-    errors.push(
-      makeError(
-        "invalid-dossier-branch",
-        "dossierBranch",
-        'dossierBranch must be null or match "dossier/pr-<n>" (positive integer).',
-      ),
-    );
-  }
-}
-
 function validateVerifiedCommands(verifiedCommands, errors) {
   if (!Array.isArray(verifiedCommands)) {
     errors.push(
@@ -302,10 +281,6 @@ export function validateHandoffEnvelope(envelope, options = {}) {
         "specRef must be an owner/repo#N issue reference or a safe repository-relative path.",
       ),
     );
-  }
-
-  if (Object.hasOwn(envelope, "dossierBranch")) {
-    validateDossierBranch(envelope.dossierBranch, errors);
   }
 
   if (Object.hasOwn(envelope, "verifiedCommands")) {
