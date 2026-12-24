@@ -1,4 +1,5 @@
-# shellcheck shell=bash disable=SC2154 # here, CHECKS_TMP and CHECKS_MODE come from the entry and check-lib.sh
+# shellcheck shell=bash source-path=SCRIPTDIR/../hooks source-path=SCRIPTDIR/../lib/secret-detection source-path=SCRIPTDIR/../lib/path-detection
+# shellcheck disable=SC2154 # outside-limit: the entry that sources this file and check-lib.sh set here, CHECKS_TMP and CHECKS_MODE
 
 secret_lib="$here/secret-patterns.sh"
 [[ -f "$secret_lib" ]] || secret_lib="$here/../lib/secret-detection/secret-patterns.sh"
@@ -114,17 +115,23 @@ read_default_branch_exemptions() {
 
 content_scan_init() {
   scan_error="$CHECKS_TMP/scan-error"
-  local row auto_out auto_rc=1 auto_lib
+  local row auto_out auto_rc=1 auto_lib auto_reason auto_key=conventions.sourceControl.contentScanExempt
   local -a default_branch_files
   repo_exempt=()
   read_default_branch_exemptions
   auto_lib="$here/automation-conventions.sh"
   [[ -f "$auto_lib" ]] || auto_lib="$here/../lib/automation-conventions.sh"
-  if [[ -f "$auto_lib" && ("${default_branch_files[0]}" == *contentScanExempt* || "${default_branch_files[0]}" == *\\u*) ]]; then
-    # shellcheck source=../lib/automation-conventions.sh
-    . "$auto_lib"
-    auto_out="$(printf '%s' "${default_branch_files[0]}" | automation_conventions_list - conventions.sourceControl.contentScanExempt)"
-    auto_rc=$?
+  if [[ "${default_branch_files[0]}" == *contentScanExempt* || "${default_branch_files[0]}" == *\\u* ]]; then
+    auto_rc=3
+    auto_reason='was not read, because automation-conventions.sh is neither beside content-scan.sh nor in ../lib. Fix: copy automation-conventions.sh and the automation-conventions-query.* files there from components/lefthook/lib of melodic-software/standards. Not a fix: deleting automation.json or its settings'
+    if [[ -f "$auto_lib" ]]; then
+      # shellcheck source=../lib/automation-conventions.sh
+      . "$auto_lib"
+      auto_out="$(printf '%s' "${default_branch_files[0]}" | automation_conventions_list_lines - "$auto_key")"
+      auto_rc=$?
+      ((auto_rc < 2)) || auto_reason="$(automation_conventions_unread_reason "$auto_rc" "$auto_key")"
+    fi
+    ((auto_rc < 2)) || printf 'guardrails: this scan exempts no path that %s lists: automation.json on the default branch %s.\n' "$auto_key" "$auto_reason" >&2
   fi
   if ((auto_rc == 0)); then
     while IFS= read -r row || [[ -n "$row" ]]; do

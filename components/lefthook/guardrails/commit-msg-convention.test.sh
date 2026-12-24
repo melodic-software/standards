@@ -314,6 +314,35 @@ err="$(sh "$HERE/resolve-convention-pattern.sh" "$REPO" subject_pattern 2>&1 >/d
 expect "malformed automation.json disables enforcement with diagnostic" "1|yes" \
   "$?|$(says "$err" 'automation.json does not parse')"
 
+printf '%s\n' '{"conventions":{"sourceControl":{"subjectPattern":"^AUTO-[0-9]+: .+\n.*"}}}' >"$REPO/automation.json"
+git -C "$REPO" add automation.json
+expect "a pattern in automation.json with a line break is refused, not read as two patterns" "1||yes" \
+  "$(
+    err="$(sh "$HERE/resolve-convention-pattern.sh" "$REPO" subject_pattern 2>&1 >"$WORK/out")"
+    printf '%s|%s|%s' "$?" "$(<"$WORK/out")" "$(says "$err" 'gives conventions.sourceControl.subjectPattern a value that is empty, of the wrong type or has a control character')"
+  )"
+expect "that notice of the hook is not cut" no "$(says "$(refusal "$REPO")" 'cut at 300 bytes')"
+
+copy="$WORK/copy"
+mkdir -p "$copy/components/lefthook"
+cp -R "$HERE" "$HERE/../lib" "$copy/components/lefthook/"
+git init -q "$copy"
+org_convention "$copy" "subject_pattern: '^PLANTED-[0-9]+: .+'"
+new_repo ""
+err="$(sh "$copy/components/lefthook/guardrails/resolve-convention-pattern.sh" "$REPO" subject_pattern 2>&1 >"$WORK/out")"
+expect "a convention file beside the script that git does not track there is not the organization's" "1||yes" \
+  "$?|$(<"$WORK/out")|$(says "$err" 'git does not track the convention file beside this script as components/commit-convention/commit-convention.yml')"
+git -C "$copy" add components/commit-convention
+expect "once git tracks it, it is read, also when the hook has GIT_DIR of another repository" "^PLANTED-[0-9]+: .+" \
+  "$(GIT_DIR="$REPO/.git" sh "$copy/components/lefthook/guardrails/resolve-convention-pattern.sh" "$REPO" subject_pattern)"
+other_owner() { GIT_TEST_ASSUME_DIFFERENT_OWNER=1 sh "$copy/components/lefthook/guardrails/resolve-convention-pattern.sh" "$REPO" subject_pattern 2>&1; }
+err="$(other_owner)"
+expect "a checkout that git refuses to read is reported as that, not as an untracked file" "1|yes" \
+  "$?|$(says "$err" "Fix: run git -C $copy/components/lefthook/guardrails status")"
+git config --file "$GIT_CONFIG_GLOBAL" safe.directory "$copy"
+expect "after the correction that git status names, the file is read" "^PLANTED-[0-9]+: .+" "$(other_owner)"
+rm "$GIT_CONFIG_GLOBAL"
+
 no_reader="$WORK/no-reader"
 mkdir "$no_reader"
 for tool in awk git sed sh; do

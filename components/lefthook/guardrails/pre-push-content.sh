@@ -4,7 +4,7 @@ case "$0" in
   */*) here="${0%/*}" ;;
   *) here=. ;;
 esac
-# shellcheck disable=SC2292 # still POSIX sh: no [[ ]]
+# shellcheck disable=SC2292 # outside-limit: POSIX sh reads this line before bash runs it, so no [[ ]]
 for lib in "$here/check-lib.sh" "$here/../lib/check-lib.sh" "$here/../lib/git-hooks/check-lib.sh"; do
   [ ! -f "$lib" ] || break
 done
@@ -15,43 +15,26 @@ set -uo pipefail
 # shellcheck source=content-scan.sh
 . "$here/content-scan.sh" || exit 1
 
-configured_remote() {
-  local remotes remote url
-  remotes="$(git remote 2>/dev/null)"
-  while IFS= read -r remote; do
-    if [[ "$remote" == "$1" ]]; then
-      printf '%s' "$remote"
-      return 0
-    fi
-  done <<<"$remotes"
-  while IFS= read -r remote; do
-    while IFS= read -r url; do
-      if [[ -n "$url" && ("$url" == "$1" || "$url" == "${2:-}") ]]; then
-        printf '%s' "$remote"
-        return 0
-      fi
-    done < <(
-      git remote get-url --all "$remote" 2>/dev/null
-      git remote get-url --push --all "$remote" 2>/dev/null
-    )
-  done <<<"$remotes"
-}
-
-scan_remote() {
+remote_fetched_from() {
   local remote
   while IFS= read -r remote; do
-    if [[ -n "$(checks_remote_head "$remote")" ]]; then
+    if [[ "$(git remote get-url "$remote" 2>/dev/null)" == "$2" ]]; then
       printf '%s' "$remote"
       return 0
     fi
-  done < <(printf '%s\norigin\n%s\n' "$(configured_remote "$@")" "$(git remote 2>/dev/null)" | awk 'NF && !seen[$0]++')
-  printf 'origin'
+  done < <(
+    printf '%s\n' "$1"
+    git remote 2>/dev/null
+  )
 }
 
+destination=""
+destination_name=""
 if [[ -n "${1:-}" && "$1" != --worktree ]]; then
-  pushed_to="$1"
-  shift
-  set -- "$(scan_remote "$pushed_to" "$@")" "$@"
+  destination="${2:-$(git remote get-url --push "$1" 2>/dev/null || printf '%s' "$1")}"
+  destination_name="$(remote_fetched_from "$1" "$destination")"
+  CHECKS_PUSH_HEAD=""
+  [[ -z "$destination_name" ]] || CHECKS_PUSH_HEAD="$(checks_remote_head "$destination_name")"
 fi
 checks_init pre-push "$@" || exit 0
 content_scan_init
@@ -90,8 +73,27 @@ commit_ranges() {
   other_parents=("${parents[@]:1}")
 }
 
-remote="${CHECKS_ARGS%% *}"
-[[ -n "$remote" ]] || remote=origin
+list_destination_commits() {
+  local id type
+  git ls-remote --heads --tags -- "$destination" >"$CHECKS_TMP/destination-refs" 2>/dev/null || destination_unread=1
+  while read -r id type; do
+    case "$type" in
+      commit) printf '^%s\n' "$id" ;;
+      missing) destination_commits_missing=1 ;;
+      *) ;;
+    esac
+  done < <(cut -f1 "$CHECKS_TMP/destination-refs" | GIT_NO_LAZY_FETCH=1 git cat-file --batch-check='%(objectname) %(objecttype)') >"$CHECKS_TMP/destination-commits"
+}
+
+destination_commits_missing=""
+destination_unread=""
+: >"$CHECKS_TMP/destination-commits"
+if [[ -n "$destination" && -z "$CHECKS_PUSH_HEAD" ]]; then
+  list_destination_commits
+  already_there=(--stdin)
+else
+  already_there=(--not "--remotes=${destination_name:-origin}")
+fi
 mv "$CHECKS_TMP/push-ranges" "$CHECKS_TMP/all-ranges"
 seen=" "
 run=()
@@ -102,7 +104,8 @@ scan_run() {
   run=()
 }
 while read -r base tip <&3; do
-  git rev-list --reverse --parents "$tip" --not "$base" --remotes="$remote" -- >"$CHECKS_TMP/commits" 2>/dev/null
+  git rev-list --reverse --parents "$tip" "^$base" "${already_there[@]}" -- \
+    <"$CHECKS_TMP/destination-commits" >"$CHECKS_TMP/commits" 2>/dev/null
   rc=$?
   if ((rc != 0)); then
     checks_tool_failed git "$rc" "listing the commits pushed to $tip"
@@ -129,4 +132,15 @@ while read -r base tip <&3; do
 done 3<"$CHECKS_TMP/all-ranges"
 scan_run
 
+if [[ -s "$blocking" && -n "$destination_unread$destination_commits_missing" ]]; then
+  if [[ -n "$destination_unread" ]]; then
+    destination_problem='git ls-remote could not read the push destination'
+    destination_fix='make git ls-remote work with the URL that you push to'
+  else
+    destination_problem='this clone lacks some commits of the push destination'
+    destination_fix="git fetch ${destination_name:-<the URL that you push to>} '+refs/heads/*:refs/destination/heads/*' '+refs/tags/*:refs/destination/tags/*'"
+  fi
+  printf 'guardrails: %s, so a commit named below may already be there. Fix for such a commit: %s, then push again. Not a fix: skipping the hook.\n' \
+    "$destination_problem" "$destination_fix" >&2
+fi
 content_report "$blocking" 'the commits that add them (use a placeholder, an environment variable or a portable path, and rewrite each named commit: a later commit that deletes the text still publishes it)'

@@ -565,7 +565,7 @@ for repo in "${repo_list[@]}"; do
   fi
   base="$(lane_repo_base "$repo")" || base=''
   if [[ -n "$base" ]] && lane_workspace_environment_down "$repo" "$base"; then
-    printf '  skip repo: declares a Workspace environment down command\n'
+    printf '  skip repo: %s\n' "$LANE_DOWN_WHY"
     repo_keep "$repo" workspace-down
     continue
   fi
@@ -597,14 +597,14 @@ for repo in "${repo_list[@]}"; do
       own["${b#origin/}"]=1
     done < <(git -C "$repo" for-each-ref --format='%(refname:short)' refs/remotes/origin)
   fi
-  while IFS=$'\t' read -r b upstream track bct; do
+  while IFS=$'\x1f' read -r b upstream track bct; do
     [[ "$bct" =~ ^[0-9]+$ ]] && branch_ct["$b"]="$bct"
     if $dry_run && [[ "$upstream" == refs/remotes/origin/?* ]]; then
       [[ -n "${own[${upstream#refs/remotes/origin/}]+x}" ]] || gone["$b"]=1
     elif [[ "$track" == '[gone]' ]]; then
       gone["$b"]=1
     fi
-  done < <(git -C "$repo" for-each-ref --format='%(refname:short)%09%(upstream)%09%(upstream:track)%09%(committerdate:unix)' refs/heads)
+  done < <(git -C "$repo" for-each-ref --format='%(refname:short)%1f%(upstream)%1f%(upstream:track)%1f%(committerdate:unix)' refs/heads)
 
   declare -A open_prs=()
   has_own_remote=false

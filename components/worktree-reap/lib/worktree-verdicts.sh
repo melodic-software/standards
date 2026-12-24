@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2034 # callers read LANE_KEY, LANE_V_* and REGEN_ARGS
+# shellcheck disable=SC2034 # callers read LANE_KEY, LANE_V_*, LANE_DOWN_WHY and REGEN_ARGS
 LANE_RELEASE_DAYS=30
 
 resolve_option() {
@@ -174,9 +174,40 @@ lane_conventions_scalar() {
     LC_ALL=C awk -F '\t' -v k="$4" '$1 == k { print substr($0, length($1) + 2); exit }'
 }
 
+_lane_read_automation_down() {
+  local key=conventions.sourceControl.workspaceEnvironmentDown not_a_fix="Not a fix: deleting automation.json or its settings" entry text rc=0
+  REPLY="" LANE_DOWN_WHY=""
+  if ! entry="$(git -C "$1" ls-tree --name-only "$2" -- automation.json 2>/dev/null)" ||
+    ! text="$([[ -z "$entry" ]] || git -C "$1" show "$2:$entry" 2>/dev/null)"; then
+    LANE_DOWN_WHY="was not read, because this clone lacks git objects. $not_a_fix. Fix: git -C $1 fetch --refetch origin"
+    return 2
+  fi
+  [[ -n "$entry" ]] || return 1
+  if _lane_load_automation_helper; then
+    REPLY="$(printf '%s' "$text" | automation_conventions_get_line - "$key")" || rc=$?
+    case "$rc:$REPLY" in
+      0:true | 0:false | 1:*) return "$rc" ;;
+      0:*) LANE_DOWN_WHY="gives $key a value other than true or false. $not_a_fix. Fix: set it to true if a worktree needs a down step before it is removed, else to false" ;;
+      *) LANE_DOWN_WHY="$(automation_conventions_unread_reason "$rc" "$key")" ;;
+    esac
+  else
+    rc=3
+    LANE_DOWN_WHY="was not read, because automation-conventions.sh is not beside worktree-verdicts.sh. $not_a_fix. Fix: copy automation-conventions.sh and the automation-conventions-query.* files there from components/lefthook/lib of melodic-software/standards"
+  fi
+  [[ "$rc" != 3 || "$text" == *"${key##*.}"* || "$text" == *\\u* ]] || return 1
+  return 2
+}
+
 lane_workspace_environment_down() {
+  local rc=0
   [[ -n "$2" ]] || return 1
-  if _lane_read_automation "$1" "$2" get conventions.sourceControl.workspaceEnvironmentDown; then
+  _lane_read_automation_down "$1" "$2" || rc=$?
+  if ((rc == 2)); then
+    LANE_DOWN_WHY="automation.json on the default branch may declare a Workspace environment down command, but it $LANE_DOWN_WHY"
+    return 0
+  fi
+  LANE_DOWN_WHY="declares a Workspace environment down command"
+  if ((rc == 0)); then
     [[ "$REPLY" == true ]]
     return
   fi

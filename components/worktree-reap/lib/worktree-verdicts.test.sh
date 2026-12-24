@@ -103,9 +103,61 @@ mkdir -p "$flat/lib"
 cp "$root/components/worktree-reap/lib/worktree-verdicts.sh" "$root"/components/lefthook/lib/automation-conventions{.sh,-query.jq,-query.mjs} "$flat/lib/"
 cat >"$flat/caller.sh" <<'SH'
 source "${BASH_SOURCE[0]%/*}/lib/worktree-verdicts.sh"
-lane_workspace_environment_down "$@"
+lane_workspace_environment_down "$@" && printf '%s\n' "$LANE_DOWN_WHY"
 SH
 bash "$flat/caller.sh" "$repo" "$base"
 assert_exit "automation.json is read when the helper and its query files sit beside worktree-verdicts.sh" 0 "$?"
+
+with_automation() {
+  printf '%s\n' "$1" >"$repo/automation.json"
+  git -C "$repo" add automation.json
+  git -C "$repo" -c commit.gpgsign=false -c core.hooksPath= commit -qm "change automation.json"
+  git -C "$repo" update-ref refs/remotes/origin/main HEAD
+}
+with_automation '{"conventions":'
+lane_workspace_environment_down "$repo" "$base"
+assert_exit "broken automation.json keeps the worktrees" 0 "$?"
+assert_contains "the reason names what to correct" "$LANE_DOWN_WHY" \
+  "but it does not parse. Not a fix: deleting automation.json or its settings. Fix: correct its JSON"
+with_automation '{"conventions":{"sourceControl":{"workspaceEnvironmentDown":["true"]}}}'
+lane_workspace_environment_down "$repo" "$base"
+assert_exit "an unusable workspaceEnvironmentDown keeps the worktrees" 0 "$?"
+for value in '"docker compose down"' 1; do
+  with_automation '{"conventions":{"sourceControl":{"workspaceEnvironmentDown":'"$value"'}}}'
+  lane_workspace_environment_down "$repo" "$base"
+  assert_exit "workspaceEnvironmentDown=$value keeps the worktrees" 0 "$?"
+  assert_contains "the reason names the values it takes" "$LANE_DOWN_WHY" "a value other than true or false"
+done
+
+no_reader="$work/no-reader"
+mkdir "$no_reader"
+for tool in awk git grep; do ln -s "$(command -v "$tool")" "$no_reader/$tool"; done
+with_automation '{"conventions":{"sourceControl":{"workspaceEnvironmentDown":true}}}'
+PATH="$no_reader" lane_workspace_environment_down "$repo" "$base"
+assert_exit "without jq and node a file that names the setting keeps the worktrees" 0 "$?"
+assert_contains "the reason names the missing reader" "$LANE_DOWN_WHY" "neither jq nor node is on PATH"
+rm "$flat"/lib/automation-conventions*
+bash "$flat/caller.sh" "$repo" "$base"
+assert_exit "without its helper a file that names the setting keeps the worktrees" 0 "$?"
+assert_contains "the reason names every file to copy" "$(bash "$flat/caller.sh" "$repo" "$base")" \
+  "Fix: copy automation-conventions.sh and the automation-conventions-query.* files there"
+with_automation '{"schemaVersion":1}'
+PATH="$no_reader" lane_workspace_environment_down "$repo" "$base"
+assert_exit "without jq and node a file that does not name the setting counts as unset" 1 "$?"
+bash "$flat/caller.sh" "$repo" "$base"
+assert_exit "without its helper a file that does not name the setting counts as unset" 1 "$?"
+
+for object in 'HEAD^{tree}' HEAD:automation.json; do
+  rm -rf "$work/lost"
+  git clone -q --bare --no-hardlinks "$repo" "$work/lost"
+  lost="$(git -C "$repo" rev-parse "$object")"
+  rm -f "$work/lost/objects/${lost:0:2}/${lost:2}"
+  lane_workspace_environment_down "$work/lost" HEAD
+  assert_exit "a clone that lacks $object keeps the worktrees" 0 "$?"
+  assert_contains "the reason names the fetch" "$LANE_DOWN_WHY" "Fix: git -C $work/lost fetch --refetch origin"
+  git -C "$work/lost" fetch -q --refetch origin
+  lane_workspace_environment_down "$work/lost" HEAD
+  assert_exit "that fetch brings $object back" 1 "$?"
+done
 
 [[ $FAILED -eq 0 ]] || exit 1

@@ -146,6 +146,12 @@ write feat/nested-repo
 assert_exit "recovery_write handles a nested git repository without tar entry-count mismatch" 0 "$?"
 assert_eq "recovery archive preserves files inside the nested git repository" "nested payload" \
   "$(tar -xzOf "$RECOVERY_ARCHIVE" sub-nested-repo/inside.txt 2>/dev/null)"
+mkdir "$TEST_TMPDIR/lists"
+find() { return 1; }
+TMPDIR="$TEST_TMPDIR/lists" recovery_list_files "$repo" "$TEST_TMPDIR/listed"
+assert_exit "a nested folder that cannot be listed fails the listing" 1 "$?"
+unset -f find
+assert_eq "a failed listing leaves no temporary file" "" "$(ls -A "$TEST_TMPDIR/lists")"
 rm -rf -- "$nested_repo"
 
 printf 'original\n' >"$repo/tracked.txt"
