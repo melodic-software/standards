@@ -29,16 +29,16 @@ Native adoption remains authoritative for package/`extends` refs, `github-iac` g
 | Start | Targets |
 | --- | --- |
 | Push to `main` that changes a synced file | The public targets it affects, and every other public target whose files differ from `main` here, for example after a sync that was skipped because its pull request was in a merge queue. |
-| Every night, 06:17 UTC | Every private target. Private repositories pay for their CI, so they get a shared update up to a day later than public ones, in one sync pull request a night. Also every public target whose files differ from `main` here. |
+| Every night, 06:17 UTC | Every private target. Private repositories pay for their CI, so they get a shared update up to a day later than public ones, in one sync pull request a night. Also every public target whose files differ from `main` here; on Mondays, every public target. |
 | Manual start | The repositories named in `targets`, private ones included, or all of them when it is empty. Use it for an urgent fix, with `dry-run` off. |
 
 The nightly run fails and syncs nothing while the newest run of any workflow on an open public sync pull request has failed or was cancelled. Its error names the pull request. A target is private when the [private repository inventory](../components/lychee/README.md#defaults-extensions-and-overrides) in `lychee.toml` lists it.
 
 A push run leaves out a target that it does not affect while that target's sync pull request fails in the same way. If GitHub cannot be read, a push run warns and syncs only the targets it affects.
 
-Both runs compare the files of a public target, or of its open sync pull request, with the files the sync would write. A push run does not check a target that a later push affects, because the run of that push syncs it. The next push can be a day away, so every sync that writes waits in one queue, and [`queue: max`](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#concurrency) keeps a newer one from cancelling it. A manual start waits its turn too. If a public sync fails, rerun it or start the workflow by hand. The next push or nightly run repeats it only while a synced file still differs.
+Except on Mondays, both runs compare the files of a public target, or of its open sync pull request, with the files the sync would write. A push run does not check a target that a later push affects, because the run of that push syncs it. The next push can be a day away, so every sync that writes waits in one queue, and [`queue: max`](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#concurrency) keeps a newer one from cancelling it. A manual start waits its turn too. If a public sync fails, rerun it or start the workflow by hand. The next push or nightly run repeats it only while a synced file still differs.
 
-A sync that changes a file also moves the target's `actions.lock` to the current `ci-workflows` and official action commits. The Monday run does that for every target, also when no synced file changed. For an urgent action fix, start the workflow by hand with `advance-own` on and `dry-run` off.
+A sync that changes a file also moves the target's `actions.lock` to the current `ci-workflows` and official action commits. The Monday run does that for every target, also when no synced file changed. For an urgent action fix, start the workflow by hand with `advance-own` on and `dry-run` off; [`apply-sync-components`](https://github.com/melodic-software/ci-workflows/tree/main/.github/actions/apply-sync-components) reads that input from the start event.
 
 ## Lifecycle
 
