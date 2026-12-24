@@ -16,7 +16,8 @@ NAME_REPOSITORY="name the repository that holds the organization's comment polic
 SHIPPED_ORG="components/comment-policy/$ORG_FILE"
 AUTOMATION_FILE=automation.json
 OPT_IN_FILE=source-control.yaml
-OPT_IN_RE="^("$'\xef\xbb\xbf'")?[\"']?standards_repository[\"']?[[:space:]]*:[[:space:]]*[\"']?([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)[\"']?([[:space:]]+#.*|[[:space:]]*)\$"
+BYTE_ORDER_MARK=$'\xef\xbb\xbf'
+OPT_IN_RE="^($BYTE_ORDER_MARK)?[\"']?standards_repository[\"']?[[:space:]]*:[[:space:]]*[\"']?([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)[\"']?([[:space:]]+#.*|[[:space:]]*)\$"
 POLICY_FILE=comment-policy.yaml
 POLICY_PERSONAL_FILE=comment-policy.local.yaml
 TEAM_FILE=code-tidying.yaml
@@ -387,6 +388,8 @@ FILE_NAMES=()
 FILE_STATE=()
 FILE_ROOT_KEY_LINES=()
 FILE_RECORDS=()
+FILE_PARSE_PROBLEM=()
+FILE_PARSE_FIX=()
 
 read_automation_repository() {
   local copy
@@ -472,6 +475,7 @@ load() {
   [[ -f "$path" ]] || return 0
   while IFS= read -r line || [[ -n "$line" ]]; do
     if ((first)); then
+      line="${line#"$BYTE_ORDER_MARK"}"
       [[ "$line" =~ $SKIP_RE ]] && continue
       [[ "$line" =~ $INDENT_RE ]] && indent="${BASH_REMATCH[1]}"
       first=0
@@ -484,7 +488,19 @@ load() {
     FILE_RECORDS[slot]="$records"
   else
     FILE_STATE[slot]=unparsed
+    explain_unparsed "${records##*$'\n'}"
   fi
+}
+
+explain_unparsed() {
+  local error="${1#error$'\t'}"
+  if [[ "$error" == "$1" ]]; then
+    FILE_PARSE_PROBLEM[slot]="could not be parsed, because awk did not run yaml-subset.awk"
+    FILE_PARSE_FIX[slot]="install awk, and copy comment-settings.sh and yaml-subset.awk from one commit of melodic-software/standards"
+    return 0
+  fi
+  FILE_PARSE_PROBLEM[slot]="does not parse at line ${error%%$'\t'*}: ${error#*$'\t'}"
+  FILE_PARSE_FIX[slot]="correct line ${error%%$'\t'*}, and write the file in UTF-8 and block style, with each key once, each value on one line, a value that holds \\ or ': ' in single quotes, and no {...}, anchor, tag or ---, and keep the level that was meant"
 }
 
 key_count() {
@@ -631,7 +647,7 @@ read_layer() {
   fi
   if [[ "${FILE_STATE[slot]}" == unparsed ]]; then
     bad="does not parse"
-    ((count == 0)) || repair_level "$2" "the file sets comment_lint but does not parse" "make it valid YAML in UTF-8, and keep the level that was meant"
+    ((count == 0)) || repair_level "$2" "the file sets comment_lint but ${FILE_PARSE_PROBLEM[slot]}" "${FILE_PARSE_FIX[slot]}"
     return 0
   fi
   records=$'\n'"${FILE_RECORDS[slot]}"
