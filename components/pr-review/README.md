@@ -30,8 +30,8 @@ A `pull_request` run that Dependabot starts gets [no Actions secrets and a read-
 - **Which updates:** those that the [Dependabot policy](../dependabot-policy/README.md) sends to an AI review. For any other update the run stops after the small `Resolve Review Trigger` job.
 - **How often:** one review per head commit, also when it fails. A repository in which Dependabot pushed 30 other commits in 24 hours gets no automatic review for the next one, and the run says so. Nothing starts that review later: a person reviews the update, or a new commit of Dependabot starts one. `run-name` holds the head commit, because both rules read it.
 - **After the review passes:** the review run itself merges nothing. The [merge run](../../distribution/README.md#dependabot-merges) reads the finished review and its file, and merges only a pass without a finding that a reviewer gave in that run. A verdict comment alone releases nothing.
-- **Switch:** the variable `DEPENDABOT_REVIEW_ENABLED` is `true` on the organization or the repository. Unset means off, and the repository's own value wins. While it is off, the run stops in the job `Resolve Review Trigger`.
-- **No review starts** where `AUTOMATION_LANES_ENABLED` or `AUTOMATION_LANES_REPO_ENABLED` is not `true`, or where this caller or a workflow named `PR Require Checks` is missing. The update then waits for a person.
+- **Switch:** the repository variable [`DEPENDABOT_REVIEW_ENABLED`](../configuration-switches/switches.json) is `true`. Unset means off. While it is off, the run stops in the job `Resolve Review Trigger`.
+- **No review starts** where `AUTOMATION_LANES_ENABLED` or `AUTOMATION_LANES_REPO_ENABLED` is not `true`, or where this caller or a workflow named `PR Require Checks` is missing. `melodic-software/dotfiles` keeps [its own caller](../../distribution/sync-manifest.yml) without this trigger. The update then waits for a person.
 
 ## Reusable-workflow thin-caller template
 
