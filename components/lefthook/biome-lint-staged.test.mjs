@@ -223,6 +223,52 @@ test("enforcing mode still refuses an old error", (t) => {
   assert.doesNotMatch(stderr, LEFT_OUT);
 });
 
+const SYNCED_COPY = ".github/standards/biome/biome.json";
+const turnOff = (...names) => ({
+  linter: { rules: { suspicious: Object.fromEntries(names.map((name) => [name, "off"])) } },
+});
+const OLDER_COPY = JSON.stringify({ root: false, ...turnOff("noConsole", "noDebugger") });
+
+for (const mode of ["enforcing", "auto"]) {
+  for (const prefix of ["./", ""]) {
+    test(`${mode} mode: the live rules win over an older synced copy that biome.json extends as ${prefix}${SYNCED_COPY}`, (t) => {
+      const retired = ".github/standards/biome/retired.json";
+      const rootDir = useConsumer(t, {
+        ...settings(mode),
+        "biome.json": JSON.stringify({
+          extends: [SYNCED_COPY, retired, "config/own.json"].map((file) => prefix + file),
+          files: { includes: ["**", "!generated"] },
+          ...turnOff("noConsole"),
+        }),
+        "config/own.json": JSON.stringify({ root: false, ...turnOff("noDoubleEquals") }),
+        [SYNCED_COPY]: OLDER_COPY,
+        [retired]: JSON.stringify({ root: false, ...turnOff("noVar") }),
+      });
+      const { status, stdout, stderr } = commitHook(rootDir, {
+        [FILE]: `${log(1)}debugger;\nvar a = 1;\nexport const b = a == 2;\n`,
+        "generated/app.js": "debugger;\n",
+      });
+      const output = stdout + stderr;
+      assert.equal(status, 1, output);
+      assert.match(output, /src\/app\.js:2.*noDebugger/u);
+      assert.doesNotMatch(output, /noConsole|noVar|noDoubleEquals|generated/u);
+    });
+  }
+}
+
+test("Biome itself reports an extends that is not a list of texts", (t) => {
+  for (const malformed of [SYNCED_COPY, [5, `./${SYNCED_COPY}`]]) {
+    const rootDir = useConsumer(t, {
+      ...settings("enforcing"),
+      "biome.json": JSON.stringify({ extends: malformed }),
+      [SYNCED_COPY]: OLDER_COPY,
+    });
+    const { status, stderr } = commitHook(rootDir, { [FILE]: "export const a = 1;\n" });
+    assert.equal(status, 1);
+    assert.match(stderr, /rejects its configuration; its error is above\. Fix: /u);
+  }
+});
+
 test("a configuration that Biome rejects does not count as a clean file", (t) => {
   const rootDir = useConsumer(t, { "biome.json": '{ "root": true, "nope": 1 }' });
   const { status, stderr } = commitHook(rootDir, { [FILE]: "export const a = 1;\n" });

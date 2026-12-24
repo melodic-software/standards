@@ -21,8 +21,9 @@ function parseJsonc(source) {
 
 const CATCH_ALL = "**";
 
-function collectIncludes(configPath) {
-  const config = parseJsonc(fs.readFileSync(configPath, "utf8"));
+const readConfig = (configPath) => parseJsonc(fs.readFileSync(configPath, "utf8"));
+
+function collectIncludes(configPath, config = readConfig(configPath)) {
   const { resolve } = createRequire(path.resolve(configPath));
   const inherited = [config?.extends ?? []]
     .flat()
@@ -31,10 +32,10 @@ function collectIncludes(configPath) {
   return { inherited, own: config?.files?.includes ?? [] };
 }
 
-function readIncludes(configPath) {
+function readIncludes(configPath, config) {
   if (!configPath) return { inherited: [], own: [] };
   try {
-    return collectIncludes(configPath);
+    return collectIncludes(configPath, config);
   } catch {
     return { inherited: [], own: [] };
   }
@@ -45,17 +46,54 @@ export function readRepoIncludes(configPath) {
   return [...inherited, ...own];
 }
 
-function describeLayer(configPath) {
-  const { inherited, own } = readIncludes(configPath);
+const COMPONENTS = path.resolve(import.meta.dirname, "../..");
+const EXTENDS_A_FILE = /^\.|\.jsonc?$/u;
+
+const withSlashes = (file) => file.replaceAll(path.sep, "/");
+
+function readTextExtends(configPath) {
+  try {
+    const config = readConfig(configPath);
+    const entries = Array.isArray(config?.extends) ? config.extends : [];
+    return { config, entries: entries.every((entry) => typeof entry === "string") ? entries : [] };
+  } catch {
+    return { entries: [] };
+  }
+}
+
+function extendLiveRules(repositoryFile) {
+  const repositoryRoot = path.dirname(repositoryFile);
+  const synced = path.join(repositoryRoot, ".github", "standards", path.sep);
+  const findLive = (file) => {
+    const live = path.join(COMPONENTS, path.relative(synced, file));
+    return file.startsWith(synced) && fs.existsSync(live) ? live : undefined;
+  };
+  const { config, entries } = readTextExtends(repositoryFile);
+  const extended = entries.map((entry) =>
+    EXTENDS_A_FILE.test(entry) ? path.resolve(repositoryRoot, entry) : entry,
+  );
+  return extended.some(findLive)
+    ? { ...config, extends: extended.map((file) => withSlashes(findLive(file) ?? file)) }
+    : undefined;
+}
+
+function describeLayer(configPath, layerDir) {
+  const repositoryFile = path.resolve(configPath);
+  const liveConfig = extendLiveRules(repositoryFile);
+  const repositoryLayer = liveConfig
+    ? path.resolve(layerDir, "biome-repository.json")
+    : repositoryFile;
+  if (liveConfig) fs.writeFileSync(repositoryLayer, JSON.stringify(liveConfig));
+  const { inherited, own } = readIncludes(repositoryFile, liveConfig);
   const scannedPaths = inherited.length + own.length > 0 ? "" : `"${CATCH_ALL}", `;
   const isOnlyCatchAll = own[0] === CATCH_ALL && !inherited.includes(CATCH_ALL);
   const rules = { suspicious: { noBiomeFirstException: "off" } };
   const overrides = isOnlyCatchAll
     ? [{ includes: [path.basename(configPath)], linter: { rules } }]
     : [];
-  return `${scannedPaths}\n${JSON.stringify(overrides)}\n`;
+  return `${scannedPaths}\n${JSON.stringify(overrides)}\n${withSlashes(repositoryLayer)}\n`;
 }
 
 if (import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) {
-  process.stdout.write(describeLayer(process.argv[2]));
+  process.stdout.write(describeLayer(process.argv[2], process.argv[3]));
 }

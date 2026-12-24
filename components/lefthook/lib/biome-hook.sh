@@ -74,14 +74,15 @@ layer_biome_config() {
   scanned_paths='"**", '
   layer_overrides='[]'
   if [ -n "$repository_biome_file" ]; then
-    repository_layer=", \"$repository_root/$repository_biome_file\""
+    repository_layer=$repository_root/$repository_biome_file
     if grep -qE '"(includes|extends)"' "$repository_biome_file" 2>/dev/null; then
       require_node 'this check'
-      layer=$(node "$standards_root/components/lefthook/lib/biome-includes.mjs" "$repository_biome_file") || exit 1
-      { read -r scanned_paths && read -r layer_overrides; } <<LAYER || exit 1
+      layer=$(node "$standards_root/components/lefthook/lib/biome-includes.mjs" "$repository_biome_file" "$layered_config_dir") || exit 1
+      { read -r scanned_paths && read -r layer_overrides && read -r repository_layer; } <<LAYER || exit 1
 $layer
 LAYER
     fi
+    repository_layer=", \"$repository_layer\""
   fi
   cat >"$layered_config" <<JSON || exit 1
 {
