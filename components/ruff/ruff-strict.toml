@@ -1,7 +1,0 @@
-extend = "./ruff-complexity.toml"
-
-[lint]
-extend-select = [
-  "PLR0916",
-  "PLR2004",
-]

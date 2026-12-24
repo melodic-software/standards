@@ -52,13 +52,22 @@ thresholds, without selecting those four rules in the base file so a plain
 in `ci-workflows` reads [`ruff-complexity.toml`](ruff-complexity.toml) (which
 selects `C901` and `PLR0913` only so existing consumer numeric ceilings stay
 stable), and `standards-lint-python` selects `C901` and `PLR0913`.
-[`ruff-strict.toml`](ruff-strict.toml) is an opt-in reference preset in this
-repository (not synced by `distribution/sync-manifest.yml` by default); greenfield
-or opted-in repositories enable those rules directly in their root `ruff.toml`
-with `extend-select = ["PLR0916", "PLR2004"]` alongside `extend = ".ruff-standards.toml"`.
+A repository that wants the other two adds
+`"PLR0916", "PLR2004"` to `extend-select` under `[lint]` in its root `ruff.toml`,
+in the same list as its other codes. An `extend-select` outside `[lint]` is
+deprecated, and Ruff ignores it when `[lint]` has one too. The limits of these two
+rules are our own judgment, and stricter than Ruff's defaults:
+[`max-bool-expr`](https://docs.astral.sh/ruff/settings/#lint_pylint_max-bool-expr)
+is 5 there, and
+[`allow-magic-value-types`](https://docs.astral.sh/ruff/settings/#lint_pylint_allow-magic-value-types)
+skips strings and bytes. With our empty list, `PLR2004` gave 6,357 findings in
+1,402 Python files of 9 repositories on 2026-12-24; with Ruff's default, 790.
+
 Python repositories using pytest should
-additionally add `extend-select = ["PT"]` in their root `ruff.toml`
-(repositories using stdlib `unittest` omit `PT`). Fix a `C901` or `PLR0916`
+additionally add `"PT"` to that same `[lint]` list
+(repositories using stdlib `unittest` omit `PT`).
+
+Fix a `C901` or `PLR0916`
 finding by moving a cohesive step or predicate into its own named function or
 returning early; fix `PLR0913` by grouping arguments that travel together into
 a typed dataclass or parameter object per

@@ -10,7 +10,7 @@ const Ajv2020 = createRequire(new URL("../../distribution/package.json", import.
 const DEFAULTS_FILE = "components/check-defaults/check-defaults.json";
 const SCHEMA_FILE = "components/check-defaults/check-defaults.schema.json";
 
-const DEFAULTS_REMEDY = `Fix: use the key and value type that ${SCHEMA_FILE} lists. To add or retire a toggle, change both files here and resolve.ts in melodic-software/ci-workflows to match. Not a fix: allowing extra keys, or making the key of an existing check optional.`;
+const DEFAULTS_REMEDY = `Fix: use the key and value type that ${SCHEMA_FILE} lists. To add a toggle, first merge its support into check-defaults.ts in melodic-software/ci-workflows, then change both files here. To retire one, change both files here, and drop it there after the sync. Not a fix: allowing extra keys, or making the key of an existing check optional.`;
 const SCHEMA_REMEDY = `Fix: in ${SCHEMA_FILE}, keep additionalProperties false, list every key in required, and give each toggle the type boolean. Not a fix: changing or removing this test case.`;
 
 const read = (file) => {
