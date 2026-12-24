@@ -60,9 +60,12 @@ function hasNegatedGroupWithLogicalOp(cleaned) {
   return false;
 }
 
+function bareExpression(value, isBlockScalar) {
+  return stripExpressionWrapper(isBlockScalar ? value : unwrapYamlScalarQuotes(value));
+}
+
 export function hasNegatedCompoundCondition(expression, { isBlockScalar = false } = {}) {
-  const unquoted = isBlockScalar ? expression : unwrapYamlScalarQuotes(expression);
-  const cleaned = stripSingleQuotedStrings(stripExpressionWrapper(unquoted));
+  const cleaned = stripSingleQuotedStrings(bareExpression(expression, isBlockScalar));
   if (!cleaned.includes("!")) return false;
   if (hasNegatedGroupWithLogicalOp(cleaned)) return true;
   return NEGATED_CHAIN_RE.test(cleaned.replace(NOT_CANCELLED_CONJUNCT_RE, ""));
@@ -121,14 +124,15 @@ function inspectIfDirective({ normalized, lines, index, ifMatch, severity, findi
     (ifMatch[3] ?? "").trim(),
   );
   if (hasNegatedCompoundCondition(value, { isBlockScalar })) {
+    const expression = bareExpression(value, isBlockScalar);
     findings.push({
       rule: "ban-negated-compound-if",
       severity,
       file: normalized,
       line: index + 1,
-      actual: stripSingleQuotedStrings(value).match(LOGICAL_OP_RE)?.length ?? 1,
+      actual: stripSingleQuotedStrings(expression).match(LOGICAL_OP_RE).length,
       limit: 0,
-      expression: value,
+      expression,
       name: "if",
       message:
         "if: expression negates a compound condition. Fix: compare each value with what must be true (a == 'x' && b == 'y'), or decide in a script step or gate job and read its one affirmative output here. Not a fix: rewriting !(a || b) as !a && !b, double-negating with != 'false' or hiding conditions in format().",

@@ -160,6 +160,24 @@ function workflowWith(...conditions) {
   ];
 }
 
+function workflowWithRawIf(value) {
+  const [file] = workflowWith("x");
+  return [{ ...file, content: file.content.replace(/if: .*/u, `if: ${value}`) }];
+}
+
+test("ban-negated-compound-if: YAML quotes and the expression wrapper do not change a condition's size", () => {
+  const blocking = (after, before) =>
+    rulesOf(
+      evaluatePolicyRatchets({
+        files: workflowWithRawIf(after),
+        baseFiles: workflowWithRawIf(before),
+        mode: "enforcing",
+      }).blockingFindings,
+    );
+  assert.deepEqual(blocking("'!(a && b && c)'", "'!(a && b)'"), ["ban-negated-compound-if"]);
+  assert.deepEqual(blocking(`\${{ !(a && b && c) }}`, "'!(a && b && c)'"), []);
+});
+
 function rulesOf(findings) {
   return findings.map(({ rule }) => rule);
 }
