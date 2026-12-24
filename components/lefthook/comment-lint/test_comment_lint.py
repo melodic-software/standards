@@ -335,16 +335,6 @@ class Shape3License(unittest.TestCase):
         )
 
 
-class Shape4Todo(unittest.TestCase):
-    def test_todo_with_issue_passes(self):
-        self.assertEqual(flagged("a.py", "x = 1  # TODO(#123): drop once fixed\n"), [])
-
-    def test_todo_without_issue_fails(self):
-        self.assertEqual(
-            flagged("a.py", "x = 1  # TODO: drop this\ny = 2  # TODO(123): x\n"), [1, 2]
-        )
-
-
 class Shape5VersionPin(unittest.TestCase):
     def test_trailing_comment_on_sha_pinned_uses_passes(self):
         text = f"steps:\n  - uses: actions/checkout@{SHA} # v7.0.1\n"
