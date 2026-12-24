@@ -23,7 +23,6 @@ const ALLOWED_ISSUE_FILING_MAINTENANCE_WORKFLOWS = new Set([
 ]);
 const FILES_REVIEWS_READ_FROM_MAIN = ["REVIEW.md", "standards/review/policy-defaults.md"];
 const ADR_FILENAME_PATTERN = /^(\d{4})-[a-z0-9]+(?:-[a-z0-9]+)*\.md$/;
-const ISSUE_WRITE_PATTERN = /^\s*issues\s*:\s*write\b/m;
 const ISSUE_CREATE_PATTERN = /\bgh\s+issue\s+create\b|\/repos\/[^/\s]+\/[^/\s]+\/issues\b/;
 const STANDARDS_INDEX_ROW_PATTERN = /^\|\s*([a-z0-9-]+)\s*\|\s*[^|]+\|\s*([a-z0-9/._-]+\.md)\s*\|$/;
 const MARKDOWN_LINK_PATTERN = /\[[^\]]*\]\(([^)\s]+)\)/g;
@@ -44,6 +43,13 @@ async function listDirectoryEntries(directory) {
   return readdir(directory, { withFileTypes: true });
 }
 
+function grantsIssueWrite(workflowText) {
+  const workflow = parseYaml(workflowText);
+  return [workflow, ...Object.values(workflow?.jobs ?? {})].some(
+    (scope) => scope?.permissions === "write-all" || scope?.permissions?.issues === "write",
+  );
+}
+
 export async function checkMaintenanceWorkflowIssuePolicy(root) {
   const workflowsDir = path.join(root, ".github", "workflows");
   const entries = await listDirectoryEntries(workflowsDir);
@@ -61,11 +67,11 @@ export async function checkMaintenanceWorkflowIssuePolicy(root) {
     }
     const rel = path.posix.join(".github/workflows", entry.name);
     const content = await readFile(path.join(workflowsDir, entry.name), "utf8");
-    if (ISSUE_WRITE_PATTERN.test(content) || ISSUE_CREATE_PATTERN.test(content)) {
+    if (grantsIssueWrite(content) || ISSUE_CREATE_PATTERN.test(content)) {
       findings.push({
         rule: "maintenance-no-issue-filing",
         file: rel,
-        message: `${rel} has "issues: write" or an issue API call, but only these maintenance workflows may: ${[...ALLOWED_ISSUE_FILING_MAINTENANCE_WORKFLOWS].join(", ")}. Fix: remove "issues: write" and every issue API call, and let the run fail on drift. Not a fix: adding the file to the allowed list.`,
+        message: `${rel} has "issues: write", "write-all" or an issue API call, but only these maintenance workflows may: ${[...ALLOWED_ISSUE_FILING_MAINTENANCE_WORKFLOWS].join(", ")}. Fix: grant only the scopes that the run needs, without issue writes, remove every issue API call, and let the run fail on drift. Not a fix: adding the file to the allowed list.`,
       });
     }
   }
