@@ -306,6 +306,7 @@ const REMEDIES = [
 function findingsFor(file, contextBudgets) {
   const { blockingFindings, advisoryFindings } = evaluatePolicyRatchets({
     files: [file],
+    baseFiles: [],
     ratchets: { banLegacyGithubJs: "error", contextBudgets },
   });
   assert.deepEqual(advisoryFindings, []);
