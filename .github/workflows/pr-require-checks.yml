@@ -91,13 +91,10 @@ jobs:
           components/lua/**
         shell:
           .github/workflows/pr-require-checks.yml
-          .github/workflows/_pr-language-checks.yml
           .github/workflows/_pr-policy-checks.yml
           .github/capabilities/ci-tools/**
           harness/shell/**
           .shellcheckrc
-          components/cloud-environment/pages-publish
-          components/cloud-environment/vault-exec
           components/shellcheck/**
           components/worktree-reap/**
           **/*.sh
@@ -142,13 +139,6 @@ jobs:
           .github/capabilities/ci-tools/**
           .lefthook/pre-commit/standards-format-python.sh
           .lefthook/pre-commit/standards-lint-python.sh
-          .github/workflows/_pr-policy-checks.yml
-          components/cloud-environment/pages-publish
-          components/cloud-environment/vault-exec
-          components/shellcheck/**
-          components/worktree-reap/**
-          **/*.sh
-          **/*.bash
         powershell:
           .github/workflows/pr-require-checks.yml
           .github/workflows/_pr-policy-checks.yml
@@ -277,7 +267,6 @@ jobs:
       run-python: ${{ !contains(needs.pr-run-checks.outputs.results, '"python":"false"') }}
       run-dotnet: ${{ !contains(needs.pr-run-checks.outputs.results, '"dotnet":"false"') }}
       run-go: ${{ !contains(needs.pr-run-checks.outputs.results, '"go":"false"') }}
-      run-shell: ${{ !contains(needs.pr-run-checks.outputs.results, '"shell":"false"') }}
       run-lua: ${{ !contains(needs.pr-run-checks.outputs.results, '"lua":"false"') }}
 
   check-policies:
