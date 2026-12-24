@@ -11,6 +11,7 @@ from doc_blocks import (
     WORD,
     Block,
     DocFile,
+    Joined,
     Span,
     doc_spans,
     folders,
@@ -70,7 +71,7 @@ def javascript(file: DocFile) -> list[Block]:
     if not any(map(JS_DOC.search, file.source)):
         return []
     code, why, blocks = (
-        read_code(file, JS_CONTINUED),
+        read_code(file, JOINED),
         reason_in_test_code(file.path),
         [],
     )
@@ -127,6 +128,14 @@ def _js_opens_body(head: str, body: re.Pattern) -> bool:
 def _js_last_statement(code: str) -> str:
     starts = [m.end() for m in JS_STATEMENT.finditer(code)]
     return code[starts[-1] :] if starts else ""
+
+
+def _js_opening(code: str) -> str:
+    in_type = JS_TYPE_BODY.search(code)
+    return _js_last_statement(code) or (code[in_type.start() :] if in_type else "")
+
+
+JOINED = Joined(JS_CONTINUED, _js_opening)
 
 
 def _js_exported(statement: str, names: set[str], ambient: bool) -> bool:

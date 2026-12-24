@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import bisect
 import re
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -44,6 +45,11 @@ class Span(NamedTuple):
     text: str
 
 
+class Joined(NamedTuple):
+    continued: re.Pattern
+    opening: Callable[[str], str]
+
+
 class Code(NamedTuple):
     text: str
     comments: list[Span]
@@ -72,7 +78,7 @@ def subject_of(declaration: str) -> str:
     return f' on "{short}"'
 
 
-def read_code(file: DocFile, continued: re.Pattern | None = None) -> Code:
+def read_code(file: DocFile, joined: Joined | None = None) -> Code:
     from pygments.token import Comment, String
 
     out: list[str] = []
@@ -98,7 +104,7 @@ def read_code(file: DocFile, continued: re.Pattern | None = None) -> Code:
         line += text.count("\n")
         at += len(text)
     code = "".join(out)
-    return Code(code, comments, _scopes(code, continued))
+    return Code(code, comments, scopes_of(code, joined))
 
 
 def _step_template(template: list[str], text: str) -> None:
@@ -109,22 +115,23 @@ def _step_template(template: list[str], text: str) -> None:
         template.append(text)
 
 
-def _scopes(
-    code: str, continued: re.Pattern | None
-) -> list[tuple[int, tuple[str, ...]]]:
+def scopes_of(code: str, joined: Joined | None) -> list[tuple[int, tuple[str, ...]]]:
     scopes: list[tuple[int, tuple[str, ...]]] = []
     stack: tuple[str, ...] = ()
-    start, head = 0, ""
+    openings: list[str] = []
+    start, before = 0, ""
     for mark in re.finditer(r"[{};]", code):
         if mark.group() == "{":
-            stack = (*stack, head + code[start : mark.start()])
-            head = ""
+            text = code[start : mark.start()]
+            stack = (*stack, before + text)
+            openings.append(joined.opening(text) or before if joined else "")
+            before = ""
         elif mark.group() == "}":
-            goes_on = stack and continued and continued.match(code, mark.end())
-            head = stack[-1] + "{}" if goes_on else ""
-            stack = stack[:-1]
+            goes_on = stack and joined and joined.continued.match(code, mark.end())
+            before = openings[-1].removesuffix("{}") + "{}" if goes_on else ""
+            stack, openings = stack[:-1], openings[:-1]
         else:
-            head = ""
+            before = ""
         start = mark.end()
         scopes.append((start, stack))
     return scopes

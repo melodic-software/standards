@@ -192,6 +192,18 @@ class JavaScriptDocs(DocCase):
             with self.subTest(head=head):
                 self.assertEqual(len(flagged("a.ts", head + inner)), 1)
 
+    def test_docs_in_a_later_object_follow_the_statement_that_opened_it(self):
+        later = "[{ a: 1 }, { a: 2 }, {\n  /** A. */\n  a: 3,\n}];\n"
+        for head, passes in (
+            ("export const b = ", True),
+            ("const b = ", False),
+            ("f({ a: 1 })\nexport const b = ", True),
+            ("export const c = f({ a: 1 }, 2)\nconst b = ", False),
+            ("export const b = f(class { a = 1 }, ", True),
+        ):
+            with self.subTest(head=head):
+                self.assertEqual(flagged("a.ts", head + later) == [], passes)
+
     def test_docs_on_unexported_code_fail(self):
         self.check(
             "a.ts",
