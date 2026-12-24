@@ -51,7 +51,7 @@ except one whose first 10 lines hold a comment or docstring line
 matching a generated-marker.ere line (sync-managed, @generated, or a whole-file
 "do not edit" notice; in a .tmpl file only one in a {{/* */}} comment counts; each skip is
 named on stderr), through the pygments lexer for
-the file's name or shebang (NAME_LEXERS and OWN_LEXERS in comment-census.py hold the
+the file's name or first line (NAME_LEXERS and OWN_LEXERS in comment-census.py hold the
 lexers that pygments does not choose by itself), or POSIX and
 Bash token rules for a shell script. When that rule admits the file a .tmpl file renders to,
 the template is read as that file: chezmoi source prefixes mapped, {{ }} actions blanked, and
@@ -283,7 +283,7 @@ run_judge() {
   fi
   judge_run=""
   trap '' PIPE
-  printf '%s\0' "$@" >&"$judge_input"
+  { printf '%s\0' "$@" >&"$judge_input"; } 2>/dev/null
   exec {judge_input}>&-
   wait "$run"
 }

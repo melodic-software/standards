@@ -446,7 +446,8 @@ def shebang_lines(text: str, template: bool) -> list[tuple[int, str]]:
 def _script_line(text: str, template: bool) -> str:
     text, starts = _render_starts(text, template)
     lines = [_line_at(text, at) for at in starts]
-    return next((line for line in lines if line.startswith("#!")), lines[0])
+    shebangs = [line for line in lines if line.startswith("#!")]
+    return next(filter(shebang_lexer, lines), [*shebangs, *lines][0])
 
 
 def _line_at(text: str, at: int) -> str:

@@ -59,4 +59,12 @@ lint
 assert_eq 'a staged binary file hides no finding in the other files' \
   $'b.sh:2\nbashrc:3\nc.sh:2\nd d.sh:2' "$found"
 
+printf '#!/bin/sh\nexit 9\n' >"$work/bin/python3"
+chmod +x "$work/bin/python3"
+lint
+assert_exit 'a python3 that ends at once fails the lint' 2 "$rc"
+assert_eq 'only the lint itself reports a python3 that ends at once' \
+  'comment-lint.sh: comment-lint.py exited 9' "${out%% while *}"
+rm "$work/bin/python3"
+
 [[ $FAILED -eq 0 ]] || exit 1

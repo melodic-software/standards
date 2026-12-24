@@ -39,7 +39,7 @@ assert_silent 'exec-bit is silent when no file needs the mode' "$out"
 run_script standards-exec-bit.sh notes.txt run.sh fixed.sh 'odd [a] "name".sh' binary
 assert_exit 'exec-bit fails on a shebang file with mode 100644' 1 "$rc"
 assert_eq 'exec-bit names every such file' \
-  $'run.sh\nodd [a] "name".sh\nbinary' "$(cut -d : -f 1 <<<"$out")"
+  $'binary\nodd [a] "name".sh\nrun.sh' "$(cut -d : -f 1 <<<"$out")"
 
 real_git="$(command -v git)"
 cat >"$work/bin/git" <<SH
@@ -59,6 +59,14 @@ run_script standards-exec-bit.sh fixed.sh
 assert_exit 'exec-bit fails when git cannot read the staged files' 1 "$rc"
 assert_contains 'exec-bit says that no mode was checked' "$out" 'no file mode was checked'
 rm "$work/bin/git"
+
+mkdir many
+for ((i = 0; i < 1000; i++)); do printf '#!/bin/sh\n' >"many/$i.sh"; done
+git add many
+SECONDS=0
+out="$(bash "$remote/.lefthook/pre-commit/standards-exec-bit.sh" many/*.sh 2>&1)"
+assert_eq 'exec-bit names each of a thousand files' 1000 "$(grep -c '^many/' <<<"$out")"
+assert_eq 'exec-bit checks a thousand files in under 20 seconds with bash' 1 "$((SECONDS < 20))"
 
 sc_log="$work/shellcheck.log"
 cat >"$work/bin/shellcheck" <<SH

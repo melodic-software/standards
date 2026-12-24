@@ -319,6 +319,11 @@ class AddedTypes(unittest.TestCase):
                 "{{ if .a }}\n# shellcheck shell=bash\n{{ end }}\nx=1\n# a note\n",
                 [5],
             ),
+            (
+                "private_profile.tmpl",
+                "{{ if .a }}\n# plain\n{{ else }}\n# shellcheck shell=bash\nx=1\n{{ end }}\n",
+                [2],
+            ),
         ]
         for path, text, want in cases:
             with self.subTest(text=text):

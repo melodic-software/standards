@@ -16,28 +16,31 @@ case "$shebangs" in
   *"${nl}exit 0") ;;
   *"${nl}exit 1") exit 0 ;;
   *)
-    echo 'standards-exec-bit: git could not read the staged files, so no file mode was checked. Fix the git error above, then commit again.' >&2
+    echo 'standards-exec-bit: git could not search the staged files, so no file mode was checked. Fix the git error above, then commit again. Not a fix: skipping this hook.' >&2
     exit 1
     ;;
 esac
-for f in "$@"; do
-  shift
-  case "$shebangs" in
-    *"$nl$f:1:#!"*) if [ -f "$f" ]; then set -- "$@" "$f"; fi ;;
+set --
+while IFS= read -r match; do
+  case "$match" in
+    *':1:#!'*) set -- "$@" "${match%%':1:#!'*}" ;;
     *) ;;
   esac
-done
+done <<EOF
+$shebangs
+EOF
 [ "$#" -gt 0 ] || exit 0
-entries=$nl$(git --literal-pathspecs ls-files --stage -z -- "$@" | tr '\0' '\n')$nl
+entries=$(git --literal-pathspecs ls-files --stage -z -- "$@" | tr '\0' '\n')
 failed=0
-for f in "$@"; do
-  before=${entries%%"$tab$f$nl"*}
-  case "${before##*"$nl"}" in
-    '100644 '*)
-      printf '%s: has a shebang but git index mode is 100644; run: git update-index --chmod=+x -- "%s"\n' "$f" "$f" >&2
-      failed=1
-      ;;
-    *) ;;
+while IFS= read -r entry; do
+  f=${entry#*"$tab"}
+  case "$entry" in
+    '100644 '*) [ -f "$f" ] || continue ;;
+    *) continue ;;
   esac
-done
+  printf '%s: has a shebang but git index mode is 100644; run: git update-index --chmod=+x -- "%s"\n' "$f" "$f" >&2
+  failed=1
+done <<EOF
+$entries
+EOF
 exit "$failed"
