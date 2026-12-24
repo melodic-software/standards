@@ -62,6 +62,7 @@ The code-tidying and guardrails plugins in [claude-code-plugins](https://github.
 
 - List a new file that one of them loads in the manifest. The plugin's `git-hooks/entries.json` must name it too, or an installed hook lacks it.
 - The files that `scripts/standards-copies.txt` lists there are copied by hand. That repository generates more copies of them, and a sync pull request cannot do that.
+- Users get a synced change only with the plugin's next release, and a sync pull request starts none. When users need the change now, add a `patch` fragment under `.changes/<plugin>/` there after the sync has merged.
 
 ## Same verdict as CI
 

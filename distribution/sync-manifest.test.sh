@@ -599,6 +599,9 @@ assert_eq 'the plugin gets every engine file except its own convention home reso
 assert_eq 'the plugin gets every reaper file except those it generates from its lib/' \
   $'gh.sh\nyaml-subset.awk\nworktree-root-legacy.sh\nworktree-root-resolve.sh' \
   "$(unsynced_files worktree-reap components/worktree-reap | sed 's|.*/||')"
+assert_eq 'the plugin gets every content hook file except the identity guard, the test samples and those it keeps in its lib/' \
+  $'commit-identity.awk\nhook-git.sh\nhook-json.sh\nhook-path.sh\nhook-stdin.sh\npre-push-identity.sh\nresolve-convention-pattern.sh\nsecret-rule-samples.py' \
+  "$(unsynced_files hook-library components/lefthook/guardrails | sed 's|.*/||')"
 
 assert_eq 'Ruff materializes at its root-canonical discovery path' \
   'ruff.toml' \

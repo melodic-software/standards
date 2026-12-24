@@ -43,16 +43,16 @@ Edit the rule in both files. `secret-patterns.test.sh` fails when they disagree.
   `SECRET_LABELS`, `SECRET_PATTERNS` and `SECRET_NEEDLES`. The scan without
   Gitleaks tries the patterns only on text that holds a needle.
 
-## Copies in claude-code-plugins
+## Finding the sibling files
 
-The guardrails and code-tidying plugins in
-[claude-code-plugins](https://github.com/melodic-software/claude-code-plugins) ship copies of
-these scripts, of `../lib/` and of `../comment-lint/`, so change them here. Each script looks for
-its siblings beside itself first, then in the folders that the plugins use. The entry scripts
-load `check-lib.sh` from the first of `./`, `../lib/` and `../lib/git-hooks/` that holds it. A
-plugin that needs behavior of its own puts a wrapper there: it sets `lib` to the path of the
-copied `check-lib.sh`, sources that, then adds what it needs. Never let a wrapper skip a content
-scan.
+These scripts also run from a plugin: the
+[lefthook README](../README.md#copies-in-claude-code-plugins) says who receives them and how. Each
+script looks for its siblings beside itself first, then in the folders that the plugins use. The
+entry scripts load `check-lib.sh` from the first of `./`, `../lib/` and `../lib/git-hooks/` that
+holds it. `check-lib.sh` needs `missing-tool.sh`, `changed-ranges.awk` and `nul-blob-paths.awk` in
+its own folder. A plugin that needs behavior of its own puts a wrapper there: it sets `lib` to the
+path of the copied `check-lib.sh`, sources that, then adds what it needs. Never let a wrapper skip
+a content scan.
 
 ## Commit subject pattern
 
