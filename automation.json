@@ -22,19 +22,13 @@
       }
     },
     "runChecks": {
-      "typos": false,
-      "gitleaks": false,
-      "editorconfig": false,
-      "markdown": false,
-      "shellcheck": false,
-      "actionlint": false,
-      "psscriptanalyzer": false,
+      "typosExclude": "components/*/fixtures/bad/",
+      "editorconfigExclude": "components/[^/]+/fixtures/bad/",
+      "markdownExtraGlobs": "!components/**/fixtures/bad/**",
+      "lycheeOfflineExclude": "components/[^/]+/fixtures/bad",
       "machineSpecificPathsExclude": ":(exclude)components/path-detection/**",
       "commentHygieneExclude": ":(exclude)components/*/fixtures/bad/**",
-      "commentLintMaxFindings": 0,
-      "lycheeOffline": false,
-      "maxFileLines": false,
-      "golangci": false
+      "commentLintMaxFindings": 0
     },
     "ratchets": {
       "banLegacyGithubJs": "error"
