@@ -637,7 +637,7 @@ class ScannerFailure(unittest.TestCase):
             self.assertEqual(flagged("a.sh", "x='a\n# b'\n  # c\n"), [2, 3])
 
     def test_a_file_the_reader_fails_on_is_named_and_the_others_still_judged(self):
-        real = lint.findings
+        real = lint._findings
 
         def boom(path, *args):
             if path == "bad.sh":
@@ -655,7 +655,7 @@ class ScannerFailure(unittest.TestCase):
             stdin = mock.Mock()
             stdin.buffer.read.return_value = b"bad.sh\0ok.sh\0"
             with (
-                mock.patch.object(lint, "findings", boom),
+                mock.patch.object(lint, "_findings", boom),
                 mock.patch.object(sys, "stdin", stdin),
                 contextlib.redirect_stdout(out),
                 contextlib.redirect_stderr(err),
