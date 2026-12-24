@@ -60,6 +60,10 @@ check_yamllint() {
   write_settings '{ "staticAnalysis": { "tools": { "yamllint": { "exclude": [
     { "glob": "config.yml", "rule": "truthy", "reason": "a captured file" }] } } } }'
   expect_job_fails 'a file with one rule excluded, still read with every rule' 'config.yml:1:6: [warning]' "$job" config.yml
+  write_settings '{ "staticAnalysis": { "tools": { "yamllint": { "exclude": [
+    { "glob": "config.yml", "rules": "truthy", "reason": "a captured file" }] } } } }'
+  expect_job_fails 'a misspelled rule key, with what this hook does with a rule' \
+    'This hook ignores an entry with "rule" and applies every rule to its files' "$job" config.yml
   write_settings '{}'
   expect_job_fails 'broken YAML under the former script name' 'deep/folder/modify_a b.yml:' standards-yaml-parse 'deep/folder/modify_a b.yml'
 }

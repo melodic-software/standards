@@ -10,9 +10,20 @@ import { isSwitchedOn, readChecks, toCamelCase } from "./check-settings.mjs";
 const FOLDERS_SKIPPED_BY_CI =
   /(?:^|\/)(?:node_modules|vendor|fixtures|testdata|__snapshots__|__pycache__|\.venv)\//u;
 
+const EXCLUSION_KEYS = new Set(["glob", "rule", "reason"]);
+const RULE_REASON_FORM =
+  "https://github.com/melodic-software/ci-workflows/blob/main/docs/automation-policy.md";
+const RULE_LIMITS = {
+  yamllint:
+    ' This hook ignores an entry with "rule" and applies every rule to its files; only CI leaves the rule out.',
+};
+
 const isText = (value) => typeof value === "string" && value.trim() !== "";
 const isExclusion = (entry) =>
-  isText(entry?.glob) && isText(entry?.reason) && (entry.rule === undefined || isText(entry.rule));
+  isText(entry?.glob) &&
+  isText(entry?.reason) &&
+  (entry.rule === undefined || isText(entry.rule)) &&
+  Object.keys(entry).every((key) => EXCLUSION_KEYS.has(key));
 const isWholeFile = ({ rule }) => rule === undefined;
 
 const readExclude = (tool, { staticAnalysis }) => staticAnalysis?.tools?.[tool]?.exclude ?? [];
@@ -25,9 +36,9 @@ function requireExclusions(tool, checks) {
   const place = isList
     ? `${setting}[${String(exclude.findIndex((entry) => !isExclusion(entry)))}]`
     : setting;
-  const shape = `{ "glob": "...", "reason": "..." }, with "rule": "..." to leave out one rule only`;
+  const shape = `{ "glob": "...", "reason": "..." }, with "rule": "..." to leave out one rule only, and no other key`;
   throw new Error(
-    `automation.json: ${place} must be ${isList ? shape : `a list of ${shape}`}. Fix: write one such object for each glob, with the true reason why the tool cannot read the file or why the rule does not apply to it. Not a fix: a placeholder reason.`,
+    `automation.json: ${place} must be ${isList ? shape : `a list of ${shape}`}. Fix: write one such object for each glob, with the true reason why the tool cannot read the file. An entry with "rule" takes a reason in the form under "One rule off" in ${RULE_REASON_FORM}. Not a fix: a placeholder reason.${RULE_LIMITS[tool] ?? ""}`,
   );
 }
 

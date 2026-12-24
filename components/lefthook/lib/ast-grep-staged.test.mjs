@@ -212,6 +212,10 @@ const MALFORMED = {
   "a plain glob": [["src/*.ts"], 'exclude\\[0\\] must be \\{ "glob"'],
   "an entry without a reason": [[...EXCLUSION, { glob: "a" }], 'exclude\\[1\\] must be \\{ "glob"'],
   "a blank rule": [[{ ...ONE_RULE[0], rule: " " }], 'exclude\\[0\\] must be \\{ "glob"'],
+  "a misspelled rule key": [
+    [{ ...WHOLE_FILE[0], rules: NEGATED }],
+    'exclude\\[0\\] must be \\{ "glob".* and no other key',
+  ],
   "one string": ["src/*.ts", 'exclude must be a list of \\{ "glob"'],
 };
 for (const [name, [exclude, problem]] of Object.entries(MALFORMED)) {
