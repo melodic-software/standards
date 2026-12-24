@@ -438,7 +438,7 @@ updates:
   - package-ecosystem: npm
     directory: /
     schedule: { interval: weekly }
-    cooldown: { default-days: 3 }
+    cooldown: { default-days: 7, semver-major-days: 7 }
     groups: { all: { patterns: ["*"] } }
 `;
 const DEPENDABOT_CHECK = "Check Dependabot policy";
