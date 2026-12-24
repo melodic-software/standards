@@ -546,6 +546,8 @@ const HELPER_BODIES = {
   "in an arrow callback without braces": "  rows.forEach((row) => assert.equal(row.total, 42));",
   "after a stored function":
     "  const add = (row) => row.total + 1;\n  assert.equal(add(rows[0]), 42);",
+  "below a condition after a typed function":
+    "  function read(id: string): void {}\n  if (rows) {\n    assert.equal(rows[0], 42);\n  }",
   "after a stored method":
     "  const reader = {\n    read() {},\n  };\n  assert.equal(reader.read(), 42);",
 };
@@ -590,6 +592,20 @@ const HELPERS_WITHOUT_ASSERTION = {
     "      assert.ok(id);",
     "    },",
     "  });",
+  ),
+  "only returns a typed method that asserts": helperHolding(
+    "  return {",
+    "    job(id: string): Promise<void> {",
+    "      assert.ok(id);",
+    "    },",
+    "  };",
+  ),
+  "only returns a method with an object type that asserts": helperHolding(
+    "  return {",
+    "    job(id: string): { id: string } {",
+    "      assert.ok(id);",
+    "    },",
+    "  };",
   ),
   "only declares a function that asserts": helperHolding(
     "  function job(id) {",
