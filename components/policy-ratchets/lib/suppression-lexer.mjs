@@ -41,6 +41,7 @@ const LANGUAGES = {
     block: C_BLOCK_COMMENT,
     hasRegexLiterals: true,
   },
+  css: { quotes: [DOUBLE, SINGLE], comments: [], block: C_BLOCK_COMMENT },
   python: { quotes: [...TRIPLE_QUOTES, DOUBLE, SINGLE], comments: [HASH] },
   shell: {
     quotes: SHELL_QUOTES,
@@ -91,8 +92,9 @@ const REGEX_CONTEXT_LENGTH = 32;
 const HEREDOC_RE = /(?<!<)<<(-?)[ \t]*(["'\\]?)([A-Za-z_]\w*)/gu;
 const FENCE_RE = /^\s*(`{3,}|~{3,})/u;
 const TAG_REST = String.raw`(?:=\s*(?:"[^"]*(?:"|$)|'[^']*(?:'|$))|[^>])*(?:>|$)`;
+const SELF_CLOSED = String.raw`(?<=(?<!=\s*[^\s"'>]*)/\s*>)`;
 const PAGE_PART_RE = new RegExp(
-  String.raw`(?<comment><!--[^]*?(?:-->|$))|<(?<name>script|style)(?![\w-])${TAG_REST}(?<program>[^]*?)(?=</\k<name>|$)|</?[a-z]${TAG_REST}`,
+  String.raw`(?<comment><!--[^]*?(?:-->|$))|<(?<name>script|style)(?![\w-])${TAG_REST}(?:${SELF_CLOSED}|(?<program>[^]*?)(?=</\k<name>|$))|</?[a-z]${TAG_REST}`,
   "giu",
 );
 
@@ -285,16 +287,21 @@ function readMarkdownLine(line, state) {
   return { code: cursor.code, comments: cursor.comments };
 }
 
+const KIND_BY_TAG = { script: "js", style: "css" };
+
 function splitPage(text) {
   const parts = [];
   let from = 0;
   for (const { 0: match, index, groups } of text.matchAll(PAGE_PART_RE)) {
-    const { comment, program } = groups;
+    const { comment, name, program } = groups;
     const part = comment ?? program;
     if (!part) continue;
     const end = index + match.length;
     const start = end - part.length;
-    parts.push([text.slice(from, start), "plainText"], [part, comment ? "xml" : "js"]);
+    parts.push(
+      [text.slice(from, start), "plainText"],
+      [part, comment ? "xml" : KIND_BY_TAG[name.toLowerCase()]],
+    );
     from = end;
   }
   return [...parts, [text.slice(from), "plainText"]];

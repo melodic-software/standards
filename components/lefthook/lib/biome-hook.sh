@@ -136,7 +136,7 @@ run_biome() {
   biome_command=$1
   shift
   # A linter that the configuration switches on for one language stays on under --linter-enabled=false:
-  # https://biomejs.dev/reference/configuration/#csslinterenabled
+  # https://biomejs.dev/reference/configuration/#language-specific-options
   case " $* " in
     *" --linter-enabled=false "*) set -- --css-linter-enabled=false --html-linter-enabled=false "$@" ;;
     *) ;;

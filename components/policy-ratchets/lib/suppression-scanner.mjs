@@ -4,7 +4,8 @@ import { commentRunAbove, lexLines } from "./suppression-lexer.mjs";
 
 const KIND_BY_EXTENSION = new Map(
   Object.entries({
-    js: "js jsx mjs cjs ts tsx mts cts vue svelte css scss json jsonc",
+    js: "js jsx mjs cjs ts tsx mts cts vue svelte scss json jsonc",
+    css: "css",
     python: "py pyi",
     shell: "sh bash ksh bats",
     csharp: "cs",
