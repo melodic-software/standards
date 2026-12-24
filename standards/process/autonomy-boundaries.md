@@ -2,6 +2,8 @@
 
 The owner decides intent, vision, purpose and goals, critical security, and new costs. A script decides what is certain, and an agent decides what needs judgment, with evidence. Every automation [capability](https://github.com/melodic-software/standards/blob/main/standards/process/automation-glossary.md#capability) reads this boundary before taking write actions. All links are absolute because consuming repositories read this document from `main`.
 
+That agents review and merge without a person is the owner's decision, not a research result. [DORA](https://dora.dev/capabilities/streamlining-change-approval/) supports peer review and automation over an external approval, but that page does not discuss AI reviewers. A [2026 study](https://arxiv.org/abs/2604.03196) advises that review agents add to human reviewers and do not replace them. [SLSA Source Level 4](https://slsa.dev/spec/v1.2/source-requirements) asks for two trusted persons, which this setup does not meet.
+
 ## Three-tier autonomy matrix
 
 | Tier | Classification | Permitted actions | Termination and escalation rule |
