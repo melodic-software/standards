@@ -78,8 +78,12 @@
       "description": "Provider API keys and OAuth tokens for model inference; restricted to immutable HOSTED_* runners because spillover roles disallow credentials.",
       "requireHostedRole": true,
       "secrets": [
+        "AGENT_CREDENTIAL",
         "ANTHROPIC_API_KEY",
+        "CLAUDE_API_KEY",
         "CLAUDE_CODE_OAUTH_TOKEN",
+        "CUSTOM_AGENT_TOKEN",
+        "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN",
         "OPENAI_API_KEY",
         "CODEX_AUTH_JSON",
         "GOOGLE_API_KEY",
