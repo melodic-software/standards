@@ -120,6 +120,7 @@
       ".github/workflows/on-telemetry-schedule.yml",
       ".github/workflows/pr-check-contract.yml",
       ".node-version",
+      ".npmrc",
       ".ruff-standards.toml",
       "plugins/bugs/reference/issue-body-contract.json",
       "plugins/guardrails/lib/path-detection/machine-path-patterns.sh",

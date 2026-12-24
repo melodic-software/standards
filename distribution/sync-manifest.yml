@@ -176,12 +176,6 @@ targets:
       - repository-text
       - security-scan-caller
       - telemetry-schedule-caller
-    locally-owned:
-      configuration-switches:
-        reason: >-
-          Its broker test compares src/lanes-token-broker/src/switches.json with the config resolver
-          vendored from ci-workflows. A changed value must land in both in one pull request, and a
-          sync pull request cannot do that. Ends when azure-iac can take either side first.
   melodic-software/ci-runner:
     managed:
       - codeql-scan
@@ -260,6 +254,7 @@ targets:
       - issue-body-contract-work-items
       - lychee-online-claude-code-plugins
       - node-runtime
+      - npm-config
       - path-detection
       - pr-check-contract-caller
       - pr-review-caller
@@ -275,10 +270,6 @@ targets:
       ruff:
         ruff.toml: .ruff-standards.toml
     locally-owned:
-      npm-config:
-        reason: >-
-          Its scripts/plan-test-lanes.sh maps .npmrc to no test, so a sync that changes only this file
-          would merge without a test run. Ends when .npmrc starts the same lanes as .node-version.
       pr-unblock-caller:
         reason: >-
           Its caller also starts on On Review Signal and carries its own resolve-unblock.sh and
