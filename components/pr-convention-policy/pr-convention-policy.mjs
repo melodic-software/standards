@@ -79,7 +79,7 @@ export function parseUniqueJson(source, location) {
 const MODULE_DIRECTORY = import.meta.dirname;
 const DEFAULT_POLICY_PATH = path.join(MODULE_DIRECTORY, "policy.json");
 const POLICY_SCHEMA_PATH = path.join(MODULE_DIRECTORY, "policy.schema.json");
-const requireFromHere = createRequire(import.meta.url);
+const require = createRequire(import.meta.url);
 let cachedSchemaValidator;
 
 function getSchemaValidator() {
@@ -88,7 +88,7 @@ function getSchemaValidator() {
   }
   let Ajv2020;
   try {
-    const loaded = requireFromHere("ajv/dist/2020.js");
+    const loaded = require("ajv/dist/2020.js");
     Ajv2020 = loaded.default ?? loaded;
   } catch (error) {
     throw new ConfigurationError(
