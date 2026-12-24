@@ -76,7 +76,6 @@ assert_exit 'dot-directory glob dump needs no network and exits 0' 0 "$rc"
 assert_contains 'glob input reaches .github/' "$glob_dump" 'dot=.github'
 assert_contains 'glob input reaches .claude/ outside worktrees' "$glob_dump" 'dot=.claude/rules'
 assert_contains '.work lookalike directory stays checked' "$glob_dump" 'dot=.workshop'
-assert_not_contains 'root .work/ is excluded' "$glob_dump" 'dot=.work>'
 assert_row_count 'no .work/ link at any depth is checked' "$glob_dump" 0 'dot=(nested/)?\.work$'
 assert_not_contains '.claude/worktrees/ is excluded' "$glob_dump" 'dot=.claude/worktrees'
 unhidden_dump="$(dump_dot --config "$root/$config" --hidden=false)"

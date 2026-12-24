@@ -36,15 +36,14 @@ version_out="$(golangci-lint version 2>&1)"
 rc=$?
 assert_exit 'golangci-lint reports its version' 0 "$rc"
 pinned_golangci="$(sed -n 's/^const GOLANGCI_LINT_VERSION = "\([0-9.]*\)";$/\1/p' "$root/.github/capabilities/ci-tools/install-tool.ts")"
-if [[ -z "$pinned_golangci" ]]; then
-  fail 'golangci-lint uses the approved release' \
-    'could not read GOLANGCI_LINT_VERSION from .github/capabilities/ci-tools/install-tool.ts'
-fi
 installed_golangci=''
 if [[ "$version_out" =~ version\ v?([0-9]+\.[0-9]+\.[0-9]+) ]]; then
   installed_golangci="${BASH_REMATCH[1]}"
 fi
-if [[ -n "$pinned_golangci" && "$installed_golangci" == "$pinned_golangci" ]]; then
+if [[ -z "$pinned_golangci" ]]; then
+  fail 'golangci-lint uses the approved release' \
+    'could not read GOLANGCI_LINT_VERSION from .github/capabilities/ci-tools/install-tool.ts'
+elif [[ "$installed_golangci" == "$pinned_golangci" ]]; then
   pass 'golangci-lint uses the approved release'
 elif [[ -z "$installed_golangci" ]]; then
   fail 'golangci-lint uses the approved release' \

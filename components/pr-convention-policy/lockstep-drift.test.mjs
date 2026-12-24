@@ -10,18 +10,14 @@ import {
   checkCopies,
   checkFleet,
   checkGeneratedTemplate,
-  checkPinnedReusable,
   DriftError,
   detectArtifactPin,
   FetchError,
   MODES,
   maskCode,
-  parseCallerPin,
   parseCompositeRequireScope,
   parseCompositeSections,
   parseCompositeTypes,
-  parseGatePatterns,
-  parseGateSections,
   parseMarkdownHeadings,
   parseMode,
   parseValidatorSections,
@@ -35,7 +31,6 @@ import {
   BACKTICKED_TEMPLATE,
   GOOD_COMPOSITE_ACTION,
   GOOD_COMPOSITE_RUN,
-  GOOD_GATE,
   GOOD_TEMPLATE,
   GOOD_VALIDATOR,
   goodTexts,
@@ -61,19 +56,11 @@ test("parsers extract the narrow surfaces", () => {
     parseCompositeRequireScope(GOOD_COMPOSITE_ACTION, "composite"),
     POLICY.title.requireScope,
   );
-  assert.deepEqual(parseGateSections(GOOD_GATE, "gate"), POLICY.body.requiredSections);
   assert.deepEqual(
     parseValidatorSections(GOOD_VALIDATOR, "validator"),
     POLICY.body.requiredSections,
   );
   assert.deepEqual(parseMarkdownHeadings(GOOD_TEMPLATE), POLICY.body.requiredSections);
-  assert.equal(
-    parseCallerPin(
-      "uses: melodic-software/ci-workflows/.github/workflows/pr-issue-linkage.yml@0f8176e87e0be518f382664779655011bf95784a # v0.17.2",
-      "caller",
-    ),
-    "0f8176e87e0be518f382664779655011bf95784a",
-  );
 });
 
 test("mutated composite section list is reported", () => {
@@ -284,8 +271,6 @@ test("a composite that stops lowercasing the line is drift, not a pass", () => {
 
 const COMPOSITE_DIRECTORY = ".github/actions/pr-require-checks/check-contract";
 const COMPOSITE_STEP = `      - uses: melodic-software/ci-workflows/${COMPOSITE_DIRECTORY}@1234567890abcdef1234567890abcdef12345678 # v0.34.0`;
-const REUSABLE_CALL =
-  "    uses: melodic-software/ci-workflows/.github/workflows/pr-issue-linkage.yml@0f8176e87e0be518f382664779655011bf95784a # v0.17.2";
 
 test("a consumer pinned to the check-contract composite is detected at its pin", () => {
   assert.deepEqual(detectArtifactPin(`jobs:\n  ci-status:\n${COMPOSITE_STEP}\n`), {
@@ -310,13 +295,6 @@ test("a self-repository `$/` reference to the composite resolves to main", () =>
   });
 });
 
-test("a reusable consumer is detected at its pin", () => {
-  assert.deepEqual(detectArtifactPin(`jobs:\n  linkage:\n${REUSABLE_CALL}\n`), {
-    kind: "reusable",
-    sha: "0f8176e87e0be518f382664779655011bf95784a",
-  });
-});
-
 test("a consumer on report-ci-status is detected at its pin", () => {
   const step = `      - uses: melodic-software/ci-workflows/${REPORT_DIRECTORY}@ebd0e3bed99ae1365fcb4ef47ce97cfa745fcf2f # v0.76.0`;
   assert.deepEqual(detectArtifactPin(`jobs:\n  ci-status:\n${step}\n`), {
@@ -334,7 +312,7 @@ test("a self-repository `$/` reference to report-ci-status resolves to main", ()
   assert.equal(detectArtifactPin(`      # - uses: $/${REPORT_DIRECTORY}\n`), null);
 });
 
-test("unrelated workflows return null and resolveConsumerArtifact prefers composite pins over reusable pins", async () => {
+test("resolveConsumerArtifact skips workflows without a pin and returns none when no workflow has one", async () => {
   for (const workflowName of [
     "intake-triage.yml",
     "explore.yml",
@@ -351,17 +329,16 @@ test("unrelated workflows return null and resolveConsumerArtifact prefers compos
     );
   }
   const pinnedSha = "1234567890abcdef1234567890abcdef12345678";
-  const reusableSha = "ebd0e3bed99ae1365fcb4ef47ce97cfa745fcf2f";
   assert.deepEqual(
     await resolveConsumerArtifact(
       "provisioning",
       async (url) => {
-        if (url.includes("pr-linkage.yml")) {
-          return `jobs:\n  linkage:\n    uses: melodic-software/standards/${REUSABLE_PATH}@${reusableSha}\n`;
+        if (url.includes("ci.yml")) {
+          return "jobs:\n  lint:\n    runs-on: ubuntu-24.04\n";
         }
         return `jobs:\n  status:\n    steps:\n      - uses: melodic-software/ci-workflows/${COMPOSITE_DIRECTORY}@${pinnedSha}\n`;
       },
-      async () => ["pr-linkage.yml", "pr-require-checks.yml"],
+      async () => ["ci.yml", "status.yml"],
     ),
     { kind: "composite", sha: pinnedSha },
   );
@@ -373,11 +350,6 @@ test("unrelated workflows return null and resolveConsumerArtifact prefers compos
     ),
     { kind: "none" },
   );
-});
-
-test("the composite wins when a repository carries both mid-transition", () => {
-  const both = `jobs:\n  linkage:\n${REUSABLE_CALL}\n  ci-status:\n${COMPOSITE_STEP}\n`;
-  assert.equal(detectArtifactPin(both).kind, "composite");
 });
 
 test("a local composite reference resolves to main, and a bare path does not", () => {
@@ -394,17 +366,13 @@ test("a local composite reference resolves to main, and a bare path does not", (
   );
 });
 
-test("a workflow with neither artifact detects nothing", () => {
+test("a workflow without the composite detects nothing", () => {
   assert.equal(detectArtifactPin("jobs:\n  build:\n    runs-on: ubuntu-24.04\n"), null);
 });
 
 test("a commented-out call site is not a call site", () => {
   assert.equal(detectArtifactPin(`      # ${COMPOSITE_STEP.trim()}\n`), null);
-  assert.equal(detectArtifactPin(`    # ${REUSABLE_CALL.trim()}\n`), null);
-  assert.equal(
-    detectArtifactPin(`      # - uses: ./${COMPOSITE_DIRECTORY}\n${REUSABLE_CALL}\n`).kind,
-    "reusable",
-  );
+  assert.equal(detectArtifactPin(`      # - uses: ./${COMPOSITE_DIRECTORY}\n`), null);
   assert.equal(detectArtifactPin(`      # - uses: $/${COMPOSITE_DIRECTORY}\n`), null);
 });
 
@@ -475,16 +443,13 @@ const compositeAt = (sha, runSh = GOOD_COMPOSITE_RUN, actionYml = GOOD_COMPOSITE
 
 function fleetResolutions(overrides = {}) {
   return new Map([
-    ...CONSUMER_REPOSITORIES.map((repo) => [
-      repo,
-      { kind: "reusable", sha: "a".repeat(40), reusable: GOOD_GATE },
-    ]),
+    ...CONSUMER_REPOSITORIES.map((repo) => [repo, compositeAt("a".repeat(40))]),
     ["ci-workflows", compositeAt("main")],
     ...Object.entries(overrides),
   ]);
 }
 
-test("a mixed fleet of composite and reusable consumers passes", () => {
+test("a fleet on several composite pins passes", () => {
   const errors = checkFleet(
     POLICY,
     fleetResolutions({
@@ -495,7 +460,7 @@ test("a mixed fleet of composite and reusable consumers passes", () => {
   assert.deepEqual(errors, []);
 });
 
-test("a repository running neither artifact fails the fleet, whichever repository it is", () => {
+test("a repository without the composite fails the fleet, whichever repository it is", () => {
   for (const repo of ["dotfiles", "ci-runner", "claude-code-proxy", "songwriting"]) {
     const errors = checkFleet(POLICY, fleetResolutions({ [repo]: { kind: "none" } }));
     assert.equal(errors.length, 1, `${repo} produces exactly one finding`);
@@ -535,17 +500,6 @@ test("sections drift at one composite consumer fails the fleet", () => {
   assert.match(errors[0], /caller provisioning pin 7777777: section list/);
 });
 
-test("sections drift at one reusable consumer still fails the fleet", () => {
-  const drifted = {
-    kind: "reusable",
-    sha: "8".repeat(40),
-    reusable: GOOD_GATE.replace('"Fix"', '"Patch"'),
-  };
-  const errors = checkFleet(POLICY, fleetResolutions({ "ci-runner": drifted }));
-  assert.equal(errors.length, 1);
-  assert.match(errors[0], /caller ci-runner pin 8888888: section list/);
-});
-
 test("a repository whose fetch already failed is not double-reported", () => {
   const errors = checkFleet(POLICY, fleetResolutions({ standards: { kind: "unresolved" } }));
   assert.deepEqual(errors, []);
@@ -561,36 +515,6 @@ test("consumer roster covers all thirteen gated repositories", () => {
     "songwriting",
   ]) {
     assert.ok(CONSUMER_REPOSITORIES.includes(repo), `${repo} is in the roster`);
-  }
-});
-
-test("a global declaration parses and still probes", () => {
-  const globalGate = GOOD_GATE.replaceAll("/i;", "/gi;");
-  const patterns = parseGatePatterns(globalGate, "gate");
-  assert.ok(patterns.keyword.test("Closes #12"), "keyword body still probes");
-  assert.ok(patterns.marker.test("No linked issue"), "marker body still probes");
-  assert.equal(patterns.keyword.global, false, "g is stripped so .test() is stateless");
-  assert.deepEqual(
-    parseGatePatterns(globalGate, "gate").keyword.source,
-    parseGatePatterns(GOOD_GATE, "gate").keyword.source,
-    "same body extracted regardless of declared flags",
-  );
-});
-
-test("a reusable that drops the i flag is enforcement drift, not a pass", () => {
-  const caseSensitiveGate = GOOD_GATE.replaceAll("/i;", "/g;");
-  const patterns = parseGatePatterns(caseSensitiveGate, "gate");
-  assert.equal(patterns.keyword.ignoreCase, false, "declared flags are preserved");
-  assert.equal(patterns.keyword.test("Closes #12"), false, "capitalized form now rejected");
-  const errors = checkPinnedReusable(POLICY, "dotfiles", "9".repeat(40), caseSensitiveGate);
-  assert.equal(errors.length, 1, "drift is reported");
-  assert.match(errors[0], /closing keyword "Closes"/);
-});
-
-test("a global probe does not go stateful across repeated keyword probes", () => {
-  const patterns = parseGatePatterns(GOOD_GATE.replaceAll("/i;", "/gi;"), "gate");
-  for (const keyword of POLICY.body.closingKeywords) {
-    assert.ok(patterns.keyword.test(` ${keyword} #12 `), `${keyword} probes on every call`);
   }
 });
 

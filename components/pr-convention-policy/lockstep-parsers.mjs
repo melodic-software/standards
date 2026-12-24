@@ -121,35 +121,6 @@ export function assertCompositeIssueRefDefault(runShText, actionYmlText, locatio
   }
 }
 
-export function parseGateSections(workflowText, location) {
-  const arrayMatch = workflowText.match(/const requiredSections = \[([\s\S]*?)\n\s*\];/);
-  if (!arrayMatch) {
-    throw new DriftError(`${location}: no \`const requiredSections = [...]\` block found`);
-  }
-  const names = [...arrayMatch[1].matchAll(/name:\s*"([^"]+)"/g)].map((m) => m[1]);
-  if (names.length === 0) {
-    throw new DriftError(`${location}: requiredSections block carries no name: entries`);
-  }
-  return names;
-}
-
-export function parseGatePatterns(workflowText, location) {
-  const keyword = workflowText.match(/const CLOSING_KEYWORD =\s*\/(.+)\/([dgimsuvy]*);/);
-  const marker = workflowText.match(/const NO_ISSUE_MARKER =\s*\/(.+)\/([dgimsuvy]*);/);
-  if (!keyword || !marker) {
-    throw new DriftError(
-      `${location}: CLOSING_KEYWORD / NO_ISSUE_MARKER regex declarations not found`,
-    );
-  }
-  // `g` and `y` make `.test()` stateful via lastIndex, so repeated probes would read a moved cursor.
-  // https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/RegExp/test
-  const probeFlags = (flags) => flags.replaceAll(/[gy]/g, "");
-  return {
-    keyword: new RegExp(keyword[1], probeFlags(keyword[2])),
-    marker: new RegExp(marker[1], probeFlags(marker[2])),
-  };
-}
-
 export function parseValidatorSections(shellText, location) {
   const match = shellText.match(/REQUIRED_SECTIONS=\(([^)]*)\)/);
   if (!match) {
@@ -366,10 +337,6 @@ const COMPOSITE_LOCAL_PATTERN = new RegExp(
   `${USES_PREFIX}[.$]/${COMPOSITE_DIRECTORY_PATTERN}(?=\\s|$)`,
   "m",
 );
-const REUSABLE_PIN_PATTERN = new RegExp(
-  `${USES_PREFIX}\\S*pr-issue-linkage\\.yml@([0-9a-f]{40})`,
-  "m",
-);
 
 export function detectArtifactPin(workflowText) {
   const pinned = workflowText.match(COMPOSITE_PIN_PATTERN);
@@ -379,17 +346,5 @@ export function detectArtifactPin(workflowText) {
   if (COMPOSITE_LOCAL_PATTERN.test(workflowText)) {
     return { kind: "composite", sha: "main", local: true };
   }
-  const reusable = workflowText.match(REUSABLE_PIN_PATTERN);
-  if (reusable) {
-    return { kind: "reusable", sha: reusable[1] };
-  }
   return null;
-}
-
-export function parseCallerPin(workflowText, location) {
-  const match = workflowText.match(REUSABLE_PIN_PATTERN);
-  if (!match) {
-    throw new DriftError(`${location}: no 40-hex pr-issue-linkage.yml@<sha> pin found`);
-  }
-  return match[1];
 }

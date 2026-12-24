@@ -1,29 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import {
-  checkCopies,
-  checkPinnedReusable,
-  DriftError,
-  parseValidatorPatterns,
-} from "./lockstep-drift.mjs";
-import { GOOD_GATE, GOOD_VALIDATOR, goodTexts, mutate, POLICY } from "./lockstep-fixtures.mjs";
-
-test("stale reusable pin enforcing an older contract is reported", () => {
-  const oldReusable = `
-            const requiredSections = [
-              { name: "Related", guidance: "r" },
-            ];
-`;
-  const errors = checkPinnedReusable(POLICY, "ci-runner", "c".repeat(40), oldReusable);
-  assert.equal(errors.length, 2);
-  assert.match(errors[0], /caller ci-runner/);
-  assert.match(errors[1], /caller ci-runner/);
-});
-
-test("current pinned reusable contract passes", () => {
-  assert.deepEqual(checkPinnedReusable(POLICY, "dotfiles", "a".repeat(40), GOOD_GATE), []);
-});
+import { checkCopies, DriftError, parseValidatorPatterns } from "./lockstep-drift.mjs";
+import { GOOD_VALIDATOR, goodTexts, mutate, POLICY } from "./lockstep-fixtures.mjs";
 
 test("validator keyword/marker regressions are caught functionally", () => {
   const texts = goodTexts();
@@ -84,11 +63,4 @@ test("validator that matches its EREs against un-lowercased text is drift", () =
   const texts = goodTexts();
   texts.hookValidator += '[[ "$line" =~ $CLOSING_ERE ]] || true\n';
   assert.equal(checkCopies(POLICY, texts).length, 1);
-});
-
-test("stale reusable pin with current sections but stale keyword enforcement is drift", () => {
-  const staleKeywords = GOOD_GATE.replace("|resolve[sd]?", "");
-  const errors = checkPinnedReusable(POLICY, "dotfiles", "b".repeat(40), staleKeywords);
-  assert.equal(errors.length, 1);
-  assert.match(errors[0], /rejects closing keyword "Resolves"/);
 });

@@ -94,19 +94,14 @@ async function listWorkflowNames(repo) {
 
 export async function resolveConsumerArtifact(repo, cachedText, listNames = listWorkflowNames) {
   const names = await listNames(repo);
-  let reusable = null;
   for (const name of scanOrder(names)) {
     const text = await cachedText(contentsUrl(repo, "main", `.github/workflows/${name}`));
     const found = detectArtifactPin(text);
-    if (!found) {
-      continue;
-    }
-    if (found.kind === "composite") {
+    if (found) {
       return found;
     }
-    reusable ??= found;
   }
-  return reusable ?? { kind: "none" };
+  return { kind: "none" };
 }
 
 export function requirePinScanToken(env) {
