@@ -240,8 +240,10 @@ class FileSelection(CensusFolder):
                 ".editorconfig": "root = true\n",
                 "NOTES": "x\n",
                 "UPPER.CSS": "a { }\n",
+                "bashrc": "# shellcheck shell=bash\n",
                 "dsh": "#!/bin/dash\n",
                 "gen": "#!/usr/bin/python3\n",
+                "kshrc": "# shellcheck shell=ksh\n",
                 "old": "#!/usr/bin/perl\n",
                 "run": "#!/usr/bin/env -S node --no-warnings\n",
                 "tool": "#!/usr/bin/env bash\n",
@@ -249,7 +251,8 @@ class FileSelection(CensusFolder):
             }
         )
         self.assertEqual(
-            self.selected(), [".editorconfig", "UPPER.CSS", "dsh", "gen", "run", "tool"]
+            self.selected(),
+            [".editorconfig", "UPPER.CSS", "bashrc", "dsh", "gen", "run", "tool"],
         )
 
 
