@@ -10,6 +10,7 @@ import { removeBiomePlugins, SHARED_CHECKS } from "./check-callers.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "../../..");
 const POLICY = "components/policy-ratchets/policy.json";
+const ENGINE = "components/policy-ratchets/check-policy-ratchets.mjs";
 const CALLER_WORKFLOW = `on: pull_request
 jobs:
   checks:
@@ -78,10 +79,17 @@ function compare(options: {
   readonly now: number;
   readonly repositories: string;
   readonly alsoChange?: Readonly<Record<string, string>>;
+  readonly enginesOnBothSides?: string;
 }) {
-  const { before, now, repositories, alsoChange = {} } = options;
+  const { before, now, repositories, enginesOnBothSides } = options;
+  const engine = enginesOnBothSides === undefined ? {} : { [ENGINE]: enginesOnBothSides };
+  const alsoChange =
+    enginesOnBothSides === undefined
+      ? (options.alsoChange ?? {})
+      : { [ENGINE]: `${enginesOnBothSides}\n` };
   commitFiles(standards, {
     ...writePolicy(before),
+    ...engine,
     "README.md": `${String(before)}${now}${repositories}`,
   });
   git(standards, "update-ref", "refs/remotes/origin/main", "HEAD");
@@ -125,14 +133,13 @@ test("a caller that is already red passes when the change adds nothing there", (
   assert.match(stdout, /octo\/caller: 1 -> 1/u);
 });
 
-test("rules that no longer accept a caller fail, and base rules that read no caller do not pass", () => {
-  const engine = "components/policy-ratchets/check-policy-ratchets.mjs";
-  const working = fs.readFileSync(path.join(ROOT, engine), "utf8");
+test("rules that stop working fail, their repair passes, and rules that work on neither side fail", () => {
+  const working = fs.readFileSync(path.join(ROOT, ENGINE), "utf8");
   const broken = compare({
     before: 3,
     now: 3,
     repositories: "octo/caller",
-    alsoChange: { [engine]: "process.exit(2);" },
+    alsoChange: { [ENGINE]: "process.exit(2);" },
   });
   assert.equal(broken.status, 1, broken.stderr);
   assert.match(broken.stdout, /octo\/caller: 0 -> cannot run/u);
@@ -141,10 +148,30 @@ test("rules that no longer accept a caller fail, and base rules that read no cal
     before: 3,
     now: 3,
     repositories: "octo/caller",
-    alsoChange: { [engine]: working },
+    alsoChange: { [ENGINE]: working },
   });
-  assert.notEqual(repaired.status, 0);
-  assert.match(repaired.stderr, /policy-ratchets could read no public caller/u);
+  assert.equal(repaired.status, 0, repaired.stderr);
+  assert.match(repaired.stdout, /octo\/caller: cannot run .* -> 0/u);
+
+  const useless = compare({
+    before: 3,
+    now: 3,
+    repositories: "octo/caller",
+    enginesOnBothSides: "process.stderr.write('a\\n::error::b'); process.exit(2);",
+  });
+  assert.equal(useless.status, 1, useless.stderr);
+  assert.match(useless.stdout, /^::error .* could read no public caller/mu);
+  assert.doesNotMatch(useless.stdout, /^::error::b/mu);
+});
+
+test("the clean-up drops extended files that the caller does not hold", () => {
+  const caller = commitFiles(path.join(work, "biome-outside"), {
+    "biome.json": JSON.stringify({ extends: ["../outside.json", "./missing.json", "a-package"] }),
+  });
+  removeBiomePlugins(caller);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(caller, "biome.json"), "utf8")), {
+    extends: [],
+  });
 });
 
 test("a change of another component lists and clones nothing", () => {
@@ -152,14 +179,14 @@ test("a change of another component lists and clones nothing", () => {
   assert.deepEqual({ status, stdout, stderr }, { status: 0, stdout: "", stderr: "" });
 });
 
-test("Biome runs no plugin of a caller", () => {
-  const plugins = ["./plugin.js"];
+test("Biome runs no plugin of a caller and keeps the settings that the caller extends", () => {
   const caller = commitFiles(path.join(work, "biome-caller"), {
     "biome.jsonc": `{ "linter": { "enabled": true }, // kept
-      "extends": ["./shared.json"], "plugins": ["./plugin.js"],
+      "extends": ["./shared/biome.json"], "plugins": ["./plugin.js"],
       "overrides": [{ "includes": ["*.ts"], "plugins": ["./plugin.js"] }] }`,
     "plugin.js": 'throw new Error("plugin ran");',
-    "shared.json": JSON.stringify({ plugins }),
+    "shared/biome.json": JSON.stringify({ plugins: ["../plugin.js"], extends: ["./more.json"] }),
+    "shared/more.json": JSON.stringify({ plugins: ["../plugin.js"], linter: { rules: {} } }),
     "nested/biome.json": JSON.stringify({ root: false, plugins: ["../plugin.js"] }),
     "nested/example.ts": "export const example = 1;\n",
   });
@@ -171,10 +198,17 @@ test("Biome runs no plugin of a caller", () => {
   assert.match(lint().stderr, /plugin ran/u);
 
   removeBiomePlugins(caller);
+  removeBiomePlugins(caller);
   const { status, stderr } = lint();
   assert.equal(status, 0, stderr);
-  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(caller, "biome.jsonc"), "utf8")), {
+  const read = (file: string): unknown =>
+    JSON.parse(fs.readFileSync(path.join(caller, file), "utf8"));
+  assert.deepEqual(read("biome.jsonc"), {
     linter: { enabled: true },
     overrides: [{ includes: ["*.ts"] }],
+    extends: ["./shared/biome.json"],
   });
+  assert.deepEqual(read("shared/biome.json"), { extends: ["./more.json"] });
+  assert.deepEqual(read("shared/more.json"), { linter: { rules: {} }, extends: [] });
+  assert.equal(fs.existsSync(path.join(caller, "nested/biome.json")), false);
 });

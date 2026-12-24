@@ -43,21 +43,35 @@ async function findRatchetBreaches(standards: string, caller: string): Promise<F
   return (JSON.parse(stdout) as { blockingFindings: Finding[] }).blockingFindings;
 }
 
+function readLocalExtends(settings: unknown, file: string, tracked: ReadonlySet<string>): string[] {
+  const { extends: names } = (settings ?? {}) as { readonly extends?: unknown };
+  return (Array.isArray(names) ? names : [names])
+    .filter((name): name is string => typeof name === "string" && name.startsWith("."))
+    .map((name) => path.posix.join(path.posix.dirname(file), name))
+    .filter((name) => tracked.has(name));
+}
+
 export function removeBiomePlugins(caller: string): void {
-  const patterns = BIOME_CONFIG_NAMES.map((name) => `:(glob)**/${name}`);
-  const files = git(caller, "ls-files", "-z", "--", ...patterns)
-    .split("\0")
-    .filter((file) => file && fs.existsSync(path.join(caller, file)));
-  for (const file of files) {
+  const files = git(caller, "ls-files", "-z").split("\0").filter(Boolean);
+  const tracked = new Set(files.filter((file) => fs.existsSync(path.join(caller, file))));
+  const configs = [...tracked].filter((file) =>
+    BIOME_CONFIG_NAMES.includes(path.posix.basename(file)),
+  );
+  const loaded = configs.filter((file) => !file.includes("/"));
+  for (const file of loaded) {
     const config = path.join(caller, file);
     const settings: unknown = parseJsonc(fs.readFileSync(config, "utf8"));
-    fs.rmSync(config);
-    if (file.includes("/")) continue;
-    const isLoaded = (key: string) => key === "plugins" || key === "extends";
-    fs.writeFileSync(
-      config,
-      JSON.stringify(settings, (key, value: unknown) => (isLoaded(key) ? undefined : value)),
+    const kept = readLocalExtends(settings, file, tracked);
+    loaded.push(...kept.filter((name) => !loaded.includes(name)));
+    const safe = JSON.stringify(settings, (key, value: unknown) =>
+      key === "plugins" || key === "extends" ? undefined : value,
     );
+    const relative = kept.map((name) => `./${path.posix.relative(path.posix.dirname(file), name)}`);
+    fs.rmSync(config);
+    fs.writeFileSync(config, JSON.stringify({ ...JSON.parse(safe), extends: relative }));
+  }
+  for (const file of configs) {
+    if (!loaded.includes(file)) fs.rmSync(path.join(caller, file));
   }
 }
 
@@ -140,25 +154,36 @@ function checkOutStandards(commit: string, directory: string): string {
   return directory;
 }
 
+interface RuleVersions {
+  readonly base: string;
+  readonly changed: string;
+}
+
 async function attempt(check: SharedCheck, standards: string, caller: string) {
   try {
     const findings = await check.findBlocking(standards, caller);
     return { count: findings.length, findings, label: String(findings.length) };
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
-    return { count: Number.POSITIVE_INFINITY, findings: [], label: `cannot run (${reason})` };
+    return {
+      count: Number.POSITIVE_INFINITY,
+      findings: [],
+      label: `cannot run (${toOneLine(reason)})`,
+    };
   }
 }
+
+const toOneLine = (text: string): string => text.replace(/[\r\n]+/gu, " ");
 
 const ruleOf = ({ rule, code }: Finding): string => rule ?? code ?? "";
 
 async function compareRules(
   check: SharedCheck,
-  baseStandards: string,
+  { base, changed }: RuleVersions,
   { repository, clone }: Caller,
 ): Promise<{ readonly before: number; readonly after: number }> {
-  const before = await attempt(check, baseStandards, clone);
-  const after = await attempt(check, process.cwd(), clone);
+  const before = await attempt(check, base, clone);
+  const after = await attempt(check, changed, clone);
   process.stdout.write(`${check.name} ${repository}: ${before.label} -> ${after.label}\n`);
   const known = Map.groupBy(before.findings, ruleOf);
   for (const [rule, found] of Map.groupBy(after.findings, ruleOf)) {
@@ -167,7 +192,7 @@ async function compareRules(
     const place = line === undefined ? file : `${file}:${String(line)}`;
     if (found.length > count) {
       process.stdout.write(
-        `  ${rule}: ${String(count)} -> ${String(found.length)}, as in ${place}: ${message}\n`,
+        `  ${toOneLine(`${rule}: ${String(count)} -> ${String(found.length)}, as in ${place}: ${message}`)}\n`,
       );
     }
   }
@@ -176,17 +201,22 @@ async function compareRules(
 
 async function listWorsenedCallers(
   check: SharedCheck,
-  baseStandards: string,
+  versions: RuleVersions,
   callers: readonly Caller[],
 ): Promise<string[]> {
   const worsened: string[] = [];
   let compared = 0;
   for (const caller of callers) {
-    const { before, after } = await compareRules(check, baseStandards, caller);
-    if (before < Number.POSITIVE_INFINITY) compared += 1;
+    const { before, after } = await compareRules(check, versions, caller);
+    if (Math.min(before, after) < Number.POSITIVE_INFINITY) compared += 1;
     if (after > before) worsened.push(caller.repository);
   }
-  if (compared === 0) throw new Error(`${check.name} could read no public caller`);
+  if (compared === 0) {
+    process.exitCode = 1;
+    process.stdout.write(
+      `::error title=Callers::The ${check.name} rules could read no public caller, neither before nor after this change. Fix: correct the reason named above for each caller. Not a fix: removing this check.\n`,
+    );
+  }
   return worsened;
 }
 
@@ -199,10 +229,13 @@ async function main(): Promise<void> {
 
   const work = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP ?? os.tmpdir(), "callers-"));
   try {
-    const baseStandards = checkOutStandards(base, path.join(work, "standards"));
+    const versions = {
+      base: checkOutStandards(base, path.join(work, "base")),
+      changed: checkOutStandards("HEAD", path.join(work, "changed")),
+    };
     const callers = cloneCallers(path.join(work, "clones"));
     for (const check of checks) {
-      const worsened = await listWorsenedCallers(check, baseStandards, callers);
+      const worsened = await listWorsenedCallers(check, versions, callers);
       if (worsened.length === 0) continue;
       process.exitCode = 1;
       process.stdout.write(
