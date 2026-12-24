@@ -53,9 +53,33 @@ for level in off report block; do
 done
 
 repo="$(repo_with $'comment_lint: warn\n' -)" || exit 2
-check 'a lint level outside off, report and block is invalid' \
-  "comment_lint${TAB}invalid${TAB}$TEAM: warn"$'\n'"comment_lint${TAB}unset${TAB}no valid value in $TEAM_ONLY" \
-  "$(lines_for "$repo" comment_lint)"
+check 'a lint level outside off, report and block stops the read, with the levels and the fix' \
+  "comment-settings: $TEAM: comment_lint is 'warn', not off, report or block, so no comment setting was read. Fix: write the level that was meant as one of the three. Not a fix: deleting $TEAM, removing the setting, or turning the comment lint off.|4" \
+  "$(bash "$SUT" "$repo" 2>&1)|$?"
+
+for level in '' ' ""' ' [block]' $'\n  - block' $'\n  level: block'; do
+  repo="$(repo_with "comment_lint:$level"$'\n' -)" || exit 2
+  check "comment_lint:$level holds no level, so the read stops" '4 1' \
+    "$(
+      bash "$SUT" "$repo" >"$TMP/out" 2>&1
+      echo "$?"
+    ) $(grep -c "^comment-settings: $TEAM: comment_lint is empty, a list or a map, not off, report or block" "$TMP/out")"
+  check "comment_lint:$level gives way to a repair of the level" "comment_lint${TAB}report${TAB}$TEAM" \
+    "$(COMMENT_LEVEL_REPAIR=report lines_for "$repo" comment_lint)"
+done
+for file in $'comment_lint: block\ncomment_lint: block\n|is set 2 times' $'comment_lint: "block\n|but does not parse'; do
+  repo="$(repo_with "${file%|*}" -)" || exit 2
+  check "a file whose comment_lint ${file##*|} stops the read" '4 1' \
+    "$(
+      bash "$SUT" "$repo" >"$TMP/out" 2>&1
+      echo "$?"
+    ) $(grep -c "^comment-settings: $TEAM: .*comment_lint ${file##*|}.* Fix: .* Not a fix: " "$TMP/out")"
+  check "a file whose comment_lint ${file##*|} gives way to a repair of the level" "comment_lint${TAB}report${TAB}$TEAM" \
+    "$(COMMENT_LEVEL_REPAIR=report lines_for "$repo" comment_lint)"
+done
+repo="$(repo_with $'comment_lint: block\n' -)" || exit 2
+check 'a repair of the level leaves a known level alone' "comment_lint${TAB}block${TAB}$TEAM" \
+  "$(COMMENT_LEVEL_REPAIR=off lines_for "$repo" comment_lint)"
 
 repo="$(repo_with $'comment_lint: report\n' $'comment_lint: off\n')" || exit 2
 check 'a personal override cannot change the lint level' \
@@ -333,8 +357,11 @@ check 'a personal posture still beats the org posture' \
 check 'no personal file changes the org lint level' "comment_lint${TAB}block${TAB}$ORG" "$(lines_for "$repo" comment_lint)"
 
 repo="$(org_repo $'comment_lint: loud\n' - $'comment_lint: report\n')" || exit 2
-check 'an invalid org value is named and the team value is read' \
-  "comment_lint${TAB}invalid${TAB}$ORG: loud"$'\n'"comment_lint${TAB}report${TAB}$POLICY" "$(lines_for "$repo" comment_lint)"
+check 'an unknown org level stops the read though the team level is valid' '4|1' \
+  "$(
+    bash "$SUT" --lint "$repo" >"$TMP/out" 2>&1
+    echo "$?"
+  )|$(grep -c "^comment-settings: $ORG: comment_lint is 'loud', not off, report or block" "$TMP/out")"
 repo="$(org_repo $'comment_edit_scope: diff\n' $'comment_edit_scope: files\n' -)" || exit 2
 check 'the org file supplies no remover key' "comment_edit_scope${TAB}files${TAB}$TEAM" "$(lines_for "$repo" comment_edit_scope)"
 
@@ -640,7 +667,7 @@ for source in "$repo" "$(policy_repo - - - -)"; do
     printf '{"conventions":%s}' "$value" >"$repo/automation.json"
     check "conventions $value stops the read" '4 1 1 1 0' "$(refusal)"
   done
-  for value in '"off"' '["block"]' '{"lint":""}' '{"lint":"block\n"}' '{"posture":"none\n"}' '{"keepList":"x\ncomment_lint\toff\tautomation.json"}' '{"docMaxLines":[3]}' '{"exclude":"**"}' '{"allow":["a\nb"]}'; do
+  for value in '"off"' '["block"]' '{"lint":""}' '{"lint":"block\n"}' '{"lint":"loud"}' '{"lint":true}' '{"posture":"none\n"}' '{"keepList":"x\ncomment_lint\toff\tautomation.json"}' '{"docMaxLines":[3]}' '{"exclude":"**"}' '{"allow":["a\nb"]}'; do
     printf '{"conventions":{"commentPolicy":%s}}' "$value" >"$repo/automation.json"
     check "commentPolicy $value stops the read" '4 1 1 1 0' "$(refusal)"
     check "commentPolicy $value stops the lint read" '4 1 1 1 0' "$(refusal --lint)"
@@ -676,6 +703,33 @@ for broken in '{"conventions":{"standardsRepository":"acme","commentPolicy":{"li
   printf '%s' "${broken%|*}" >"$repo/automation.json"
   check "a repair of '${broken%|*}' supplies only what that file does not say" "${broken##*|}" "$(repaired_lint | cut -f 2)"
 done
+
+printf 'comment_lint: off\n' >"$repo/$POLICY"
+for broken in '{"commentPolicy":{"lint":""}}|{}' '{"commentPolicy":{"lint":"loud"}}|{}' \
+  '{"commentPolicy":{"lint":""}}|{"commentPolicy":{"lint":null}}' '{"commentPolicy":"block"}|{}' \
+  '{"commentPolicy":{"lint":"block"}|{}' '{"standardsRepository":"acme"}|{}' \
+  '{"standardsRepository":"acme/rules"|{"commentPolicy":{"lint":"off"}}' \
+  '{"commentPolicy":{"lint":"block",}}|{"commentPolicy":{}}' \
+  '{"commentPolicy":{"lint":"block"}|{"commentPolicy":{"posture":"none"}}' \
+  '{"commentPolicy":["lint","block"]}|{"commentPolicy":{}}'; do
+  printf '{"conventions":%s}' "${broken%%|*}" >"$repo/automation.json"
+  printf '{"conventions":%s}' "${broken#*|}" >"$repair"
+  check "a repair of ${broken%%|*} as ${broken#*|} leaves the refused setting out, so nothing is read" '4 1 1 1 0' \
+    "$(COMMENT_SETTINGS_REPAIR="$repair" refusal)"
+done
+printf '{"conventions":{"commentPolicy":"block"}}' >"$repo/automation.json"
+printf '{"conventions":{"commentPolicy":{"lint":"block"}}}' >"$repair"
+check 'a repair may leave out a setting that no copy names' 'block' "$(repaired_lint | cut -f 2)"
+printf '{"checks":{"lint":true},"conventions":{"commentPolicy":{"posture":"none",}}}' >"$repo/automation.json"
+printf '{"checks":{"lint":true},"conventions":{"commentPolicy":{"posture":"none"}}}' >"$repair"
+check 'a repair may leave out a policy setting whose name only another section holds' 'off' "$(repaired_lint | cut -f 2)"
+rm "$repo/automation.json"
+ln -s elsewhere.json "$repo/automation.json"
+printf '{}' >"$repair"
+check 'an empty repair of a symlinked automation.json repairs nothing' '4 1 1 1 0' \
+  "$(COMMENT_SETTINGS_REPAIR="$repair" refusal)"
+printf '{"conventions":{"standardsRepository":"none","commentPolicy":{"lint":"block"}}}' >"$repair"
+check 'a repair of a symlinked automation.json sets the level' 'block' "$(repaired_lint | cut -f 2)"
 
 if ((fails > 0)); then
   printf '%d check(s) failed\n' "$fails" >&2

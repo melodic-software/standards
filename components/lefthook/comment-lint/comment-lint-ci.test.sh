@@ -231,9 +231,13 @@ check '--level fails and names a missing shipped baseline instead of printing of
 
 for name in opted-encoded org-encoded; do
   case "$name" in
-    opted-*) clone="$(opted_clone "$name" melodic-software/standards)" ;;
+    opted-*)
+      clone="$(opted_clone "$name" melodic-software/standards)"
+      want='1 src/app.py:2: comment outside'
+      ;;
     *)
       clone="$(org_clone "$name")"
+      want="2 comment-settings: $ORG: the file sets comment_lint but does not parse"
       planted >>"$clone/src/app.py"
       ;;
   esac
@@ -241,8 +245,8 @@ for name in opted-encoded org-encoded; do
   git -C "$clone" add .gitattributes src/app.py
   git -C "$clone" -c user.name=t -c user.email=t@example.invalid commit -q --no-verify -m 'planted, the policy files re-encoded' 2>/dev/null
   out="$(run_gate "$clone")"
-  check "a branch cannot re-encode the policy files its base has: $name" '1|1' \
-    "$?|$(grep -c '^src/app.py:2: comment outside' <<<"$out")"
+  check "a branch cannot re-encode the policy files its base has: $name" "$want" \
+    "$? $(grep -oxF -m 1 "${want#* }" < <(cut -c "1-$((${#want} - 2))" <<<"$out"))"
 done
 
 clone="$(opted_clone other-org acme/standards)"
@@ -352,9 +356,60 @@ clone="$(org_clone level-org $'comment_lint: off\n')"
 check '--level prints the org level a looser base team file cannot lower' 'block' "$(level_of "$clone")"
 
 clone="$(new_clone level-invalid loud)"
-out="$(cd "$clone" && bash "$SUT" --level HEAD origin/main 2>&1 >/dev/null)"
-check '--level names an invalid base value on stderr' '1' "$(grep -c '^comment-lint-ci: comment_lint .*loud' <<<"$out")"
-check '--level prints off for an invalid base value' 'off' "$(level_of "$clone")"
+out="$(cd "$clone" && bash "$SUT" --level HEAD origin/main 2>&1)"
+check '--level fails on an unknown base level and names the fix' '4 1' \
+  "$? $(grep -c "^comment-settings: $TEAM: comment_lint is 'loud', .* Fix: " <<<"$out")"
+printf 'comment_posture: necessary\ncomment_lint_exclude:\n  - "src/**"\n' >"$clone/$TEAM"
+planted >>"$clone/src/app.py"
+commit_all "$clone" 'the level removed'
+level_of "$clone" >/dev/null
+check 'removing an unknown level is no repair' '4' "$?"
+printf 'comment_lint: block\n' >>"$clone/$TEAM"
+commit_all "$clone" 'the level repaired'
+check '--level reads the repaired level of the change' 'block' "$(level_of "$clone")"
+run_gate "$clone" >/dev/null
+check 'a repair of the level takes no other setting from the change' '1' "$?"
+
+repaired_level() {
+  git -C "$clone" checkout -q -B "$1" origin/main
+  printf '%s' "$2" >"$clone/$TEAM"
+  commit_all "$clone" "$1"
+  level_of "$clone"
+  echo "$?"
+}
+clone="$(new_clone level-indented off)"
+printf '  comment_posture: necessary\n  comment_lint: loud\n' >"$TMP/origin.level-indented/$TEAM"
+commit_all "$TMP/origin.level-indented" 'an indented file with an unknown level'
+git -C "$clone" fetch -q origin
+check 'an unknown level in an indented file is repaired in place' $'block\n0' \
+  "$(repaired_level in-place $'  comment_posture: necessary\n  comment_lint: block\n')"
+for value in '' ' ""' ' [block]' ' "block'; do
+  check "comment_lint:$value repairs no unknown level" '4' "$(repaired_level emptied "comment_lint:$value"$'\n')"
+done
+git -C "$clone" checkout -q -B moved origin/main
+git -C "$clone" mv "$TEAM" docs/conventions/code-tidying.yaml
+printf 'comment_lint: report\n' >"$clone/docs/conventions/code-tidying.yaml"
+commit_all "$clone" 'the level corrected and moved'
+check 'an unknown level is repaired by a level the change sets in another policy file' 'report' "$(level_of "$clone")"
+
+clone="$(new_clone level-added block)"
+printf 'comment_lint: loud\n' >"$clone/$TEAM"
+commit_all "$clone" 'an unknown level'
+out="$(cd "$clone" && bash "$SUT" --level HEAD origin/main 2>&1)"
+check '--level fails on a change that adds an unknown level' '4 1' \
+  "$? $(grep -c "^comment-settings: $TEAM: comment_lint is 'loud', .* Fix: " <<<"$out")"
+run_gate "$clone" >/dev/null
+check 'the gate fails on a change that adds an unknown level' '2' "$?"
+check 'a refused change leaves no worktree' '1' "$(git -C "$clone" worktree list | wc -l | tr -d ' ')"
+
+clone="$(org_clone level-org-only $'comment_lint: loud\n')"
+git -C "$clone" rm -q "$TEAM"
+commit_all "$clone" 'the team level removed'
+out="$(cd "$clone" && bash "$SUT" --level HEAD origin/main 2>&1)"
+check 'the org level does not stand in for an unknown team level that the change removes' '4 1' \
+  "$? $(grep -c "^comment-lint-ci: this change does not repair $TEAM: " <<<"$out")"
+check 'a repaired team level looser than the org level leaves the org level' $'block\n0' \
+  "$(repaired_level looser $'comment_lint: report\n')"
 
 clone="$(new_clone level-unset off)"
 printf 'comment_posture: necessary\n' >"$TMP/origin.level-unset/$TEAM"
@@ -431,7 +486,7 @@ printf '{"conventions":{"standardsRepository":"acme","commentPolicy":{"lint":"bl
 commit_all "$TMP/origin.auto-kept" 'the base blocks and names no repository'
 git -C "$clone" pull -q origin main
 planted >>"$clone/src/app.py"
-printf '{"conventions":{"commentPolicy":{"lint":"off"}}}\n' >"$clone/automation.json"
+printf '{"conventions":{"standardsRepository":"none","commentPolicy":{"lint":"off"}}}\n' >"$clone/automation.json"
 commit_all "$clone" 'planted, and the repair turns the lint off'
 check '--level keeps the readable level of the base through a repair' 'block' "$(level_of "$clone")"
 run_gate "$clone" >/dev/null

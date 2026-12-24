@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import contextlib
+import importlib
 import importlib.util
 import os
 import sys
@@ -21,9 +22,7 @@ def load_judge() -> ModuleType:
 
 def load_lexer_names() -> None:
     with contextlib.suppress(ImportError):
-        from pygments.lexers import get_lexer_for_filename
-
-        get_lexer_for_filename("warm.py")
+        importlib.import_module("pygments.lexers").get_lexer_for_filename("warm.py")
 
 
 def main(folder: str) -> int:

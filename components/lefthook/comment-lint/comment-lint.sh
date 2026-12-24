@@ -79,6 +79,7 @@ asset() {
 asset comment-lint.py git-hooks
 judge="$found"
 warm_judge="${judge%/*}/comment-lint-warm.py"
+warm_start="${warm_judge%.py}.sh"
 asset comment-settings.sh scripts
 settings="$found"
 asset code-extensions.txt scripts
@@ -90,8 +91,24 @@ marker="$found"
 
 checks_init pre-commit "$@" || exit 0
 
-checks_bash_run "$settings" --lint . >"$CHECKS_TMP/settings" &
-settings_run=$!
+start_step() {
+  local name="$1"
+  shift
+  {
+    "$@"
+    printf '%s\n' "$?" >"$CHECKS_TMP/$name.status"
+  } &
+  step=$!
+}
+finish_step() {
+  wait "$2" 2>/dev/null
+  rc=$?
+  [[ ! -s "$CHECKS_TMP/$1.status" ]] || IFS= read -r rc <"$CHECKS_TMP/$1.status"
+}
+
+read_policy() { checks_bash_run "$settings" --lint . >"$CHECKS_TMP/settings"; }
+start_step settings read_policy
+settings_run=$step
 
 exts=" "
 while IFS= read -r ext || [[ -n "$ext" ]]; do
@@ -262,32 +279,19 @@ find_generated() {
   done <"$CHECKS_TMP/marked"
 }
 
-judge_run=""
+warm_run=""
 start_judge() {
-  [[ -n "$reads_blobs_together" && -f "$warm_judge" ]] && command -v python3 >/dev/null 2>&1 || return 0
-  coproc python3 "$warm_judge" "$CHECKS_TMP" >"$CHECKS_TMP/findings" 2>"$CHECKS_TMP/judge.err"
-  judge_input="${COPROC[1]:-}"
-  judge_run="$!"
-  trap 'rc=$?; stop_judge; checks_finish "$rc" || exit 1' EXIT
-}
-stop_judge() {
-  [[ -n "$judge_run" ]] || return 0
-  kill "$judge_run" 2>/dev/null
-  wait "$judge_run" 2>/dev/null
+  [[ -n "$reads_blobs_together" && -f "$warm_start" && -f "$warm_judge" ]] || return 0
+  command -v python3 >/dev/null 2>&1 || return 0
+  # shellcheck source=comment-lint-warm.sh
+  . "$warm_start" && start_warm_judge "$warm_judge" "$CHECKS_TMP"
 }
 run_judge() {
-  local run="$judge_run"
-  if [[ -z "$run" ]]; then
+  if [[ -n "$warm_run" ]]; then
+    ask_warm_judge "$@"
+  else
     (cd "$CHECKS_TMP" && python3 "$judge" "$@" <paths >findings 2>judge.err)
-    return
   fi
-  judge_run=""
-  if [[ -n "$judge_input" ]]; then
-    trap '' PIPE
-    { printf '%s\0' "$@" >&"$judge_input"; } 2>/dev/null
-    exec {judge_input}>&-
-  fi
-  wait "$run"
 }
 
 ranges_follow_diff=""
@@ -301,16 +305,15 @@ change_rc=0
 list_code_files
 if ((${#paths[@]})); then
   start_judge
-  list_change &
-  change_run=$!
+  start_step change list_change
+  change_run=$step
   write_texts
   find_generated
-  wait "$change_run"
-  change_rc=$?
+  finish_step change "$change_run"
+  change_rc=$rc
 fi
 
-wait "$settings_run"
-rc=$?
+finish_step settings "$settings_run"
 if ((rc != 0)); then
   checks_tool_failed comment-settings.sh "$rc" 'reading the comment policy'
   exit 2
