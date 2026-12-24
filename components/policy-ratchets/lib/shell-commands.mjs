@@ -2,7 +2,8 @@ const BLANK_RE = /[ \t]/u;
 const WORD_END_RE = /[ \t\n;&|<>()]/u;
 const REDIRECTION_RE = /&>>?|<<<|<<-|<<|<>|<&|<|>>|>&|>\||>/uy;
 const DESCRIPTOR_RE = /^(?:\d+|\{\w+\})$/u;
-const REFERENCE_RE = /\$(?:([A-Za-z_]\w*)|\{([A-Za-z_]\w*)[^}]*\})/uy;
+const REFERENCE_RE = /\$(\{?)([A-Za-z_]\w*)/uy;
+const GROUPING_OR_EXPANSION_RE = /[()$`]/gu;
 const HEREDOC_REFERENCE_RE = /(?<!\\)\$\{?([A-Za-z_]\w*)/gu;
 const RESERVED_WORDS = new Set("if then elif else do while until time { !".split(" "));
 const CASE_DEPTH_CHANGES = new Map([
@@ -23,12 +24,30 @@ const BLOCK_CHANGES = new Map([
 ]);
 const ARRAY_START_RE = /^\w+(?:\[[^\]]*\])?\+?=$/u;
 export const FILE_SCOPE = -1;
+const NEVER = Number.POSITIVE_INFINITY;
 const DOUBLE_QUOTE_ESCAPES = '$`"\\';
 const PROCESS_SUBSTITUTION_OPENERS = ["<(", ">("];
+
+function runTask(task) {
+  const tasks = [task];
+  let result;
+  while (tasks.length > 0) {
+    const { done, value } = tasks.at(-1).next(result);
+    if (done) tasks.pop();
+    else if (value) tasks.push(value);
+    result = done ? value : undefined;
+  }
+  return result;
+}
 
 function matchAt(pattern, { text }, at) {
   pattern.lastIndex = at;
   return pattern.exec(text);
+}
+
+function searchFrom(pattern, { text }, at) {
+  pattern.lastIndex = at;
+  return pattern.exec(text)?.index ?? text.length;
 }
 
 const startsWith = (reader, mark) => reader.text.startsWith(mark, reader.at);
@@ -81,89 +100,124 @@ function readAnsiQuotes(reader, word) {
   reader.at += 1;
 }
 
-function readBackticks(reader, word) {
-  const outerEnd = reader.end;
-  reader.at += 1;
-  let close = reader.at;
-  while (close < outerEnd && reader.text[close] !== "`") {
-    close += reader.text[close] === "\\" ? 2 : 1;
+function* readBackticks(reader, word) {
+  const { text, lastBrace, end, scout } = reader;
+  const start = reader.at + 1;
+  let close = start;
+  while (close < end && text[close] !== "`") close += text[close] === "\\" ? 2 : 1;
+  if (reader !== scout) {
+    reader.at = start;
+    reader.end = Math.min(close, end);
+    reader.scout = createScout({ text, lastBrace, end: reader.end });
+    word.substitutions.push(yield readCommands(reader));
+    Object.assign(reader, { end, scout });
   }
-  reader.end = Math.min(close, outerEnd);
-  word.substitutions.push(readCommands(reader));
-  reader.end = outerEnd;
   reader.at = close + 1;
 }
 
-function readArithmetic(reader, word, opener = "((") {
-  const { at: start } = reader;
-  if (reader.notArithmetic.has(start)) return false;
-  const commandCount = reader.commands.length;
-  reader.at += opener.length;
-  let depth = 2;
-  while (reader.at < reader.end && depth > 0) {
-    if (readExpansion(reader, word)) continue;
-    const character = reader.text[reader.at];
-    reader.at += 1;
-    if (character === "(") depth += 1;
-    if (character === ")") depth -= 1;
+function* findClose(scout, from) {
+  const { closes, text, end, at: resumeAt, pendingHeredocs } = scout;
+  scout.pendingHeredocs = [];
+  const levels = [[]];
+  let at = from;
+  while (levels.length > 0) {
+    if (closes.has(at)) {
+      at = closes.get(at);
+      for (const position of levels.pop()) closes.set(position, at);
+      continue;
+    }
+    levels.at(-1).push(at);
+    at = searchFrom(GROUPING_OR_EXPANSION_RE, scout, at);
+    if (at >= end) {
+      at = NEVER;
+    } else if (text[at] === "(") {
+      at += 1;
+      levels.push([]);
+    } else if (text[at] === ")") {
+      closes.set(at, at + 1);
+    } else {
+      scout.at = at;
+      yield findExpansionReader(scout)(scout, createWord(scout));
+      ({ at } = scout);
+    }
   }
-  if (depth === 0 && reader.text[reader.at - 2] === ")") return true;
-  reader.notArithmetic.add(start);
-  reader.at = start;
-  reader.commands.length = commandCount;
-  return false;
+  Object.assign(scout, { at: resumeAt, pendingHeredocs });
+  return at;
 }
 
-function readParameter(reader, word) {
-  const inner = createWord(reader);
+function* findArithmetic({ scout }, start) {
+  const innerClose = yield findClose(scout, start);
+  const close = yield findClose(scout, innerClose);
+  return scout.text[close - 2] === ")" ? { start, close } : null;
+}
+
+function* readArithmetic(reader, word, { start, close }) {
+  reader.at = start;
+  while (reader.at < close) {
+    const readExpansion = findExpansionReader(reader);
+    if (readExpansion) yield readExpansion(reader, word);
+    else reader.at += 1;
+  }
+}
+
+function* readParameter(reader, word) {
+  const inner = { ...word };
   reader.at += 2;
   while (reader.at < reader.end && reader.text[reader.at] !== "}") {
-    if (!readQuotesOrExpansion(reader, inner)) reader.at += 1;
+    const readPart = findPartReader(reader);
+    if (readPart) yield readPart(reader, inner);
+    else reader.at += 1;
   }
   reader.at += 1;
-  word.variables.push(...inner.variables);
-  word.substitutions.push(...inner.substitutions);
 }
 
-function readSubstitution(reader, word) {
+function* readSubstitution(reader, word) {
   reader.at += 2;
-  word.substitutions.push(readCommands(reader, { closer: ")" }));
+  word.substitutions.push(yield readCommands(reader, { closer: ")" }));
 }
 
-function readReference(reader, word) {
-  const [, plainName, bracedName] = matchAt(REFERENCE_RE, reader, reader.at) ?? [];
-  const name = plainName ?? bracedName;
-  if (name) word.variables.push(name);
-  if (startsWith(reader, "${")) readParameter(reader, word);
-  else reader.at += 1 + (plainName?.length ?? 0);
+function* readReference(reader, word) {
+  const [reference, brace, name] = matchAt(REFERENCE_RE, reader, reader.at) ?? ["$"];
+  const isClosed = !brace || reader.lastBrace >= reader.at + reference.length;
+  if (name && isClosed) word.variables.push(name);
+  if (startsWith(reader, "${")) yield readParameter(reader, word);
+  else reader.at += reference.length;
 }
 
-function readExpansion(reader, word) {
-  if (startsWith(reader, "`")) {
-    readBackticks(reader, word);
-    return true;
+function* readDollar(reader, word) {
+  const { at: start, expansions } = reader;
+  const known = expansions?.get(start);
+  if (known) {
+    reader.at = known.end;
+    word.text += known.text;
+    return;
   }
-  if (!startsWith(reader, "$")) return false;
-  const { at: start } = reader;
-  const isArithmetic = startsWith(reader, "$((") && readArithmetic(reader, word, "$((");
-  if (!isArithmetic && startsWith(reader, "$(")) {
-    readSubstitution(reader, word);
-    word.text += "$()";
-    return true;
-  }
-  if (!isArithmetic) readReference(reader, word);
-  word.text += reader.text.slice(start, reader.at);
-  return true;
+  const arithmetic = startsWith(reader, "$((") ? yield findArithmetic(reader, start + 3) : null;
+  const isSubstitution = !arithmetic && startsWith(reader, "$(");
+  if (arithmetic) yield readArithmetic(reader, word, arithmetic);
+  else if (isSubstitution) yield readSubstitution(reader, word);
+  else yield readReference(reader, word);
+  const text = isSubstitution ? "$()" : reader.text.slice(start, reader.at);
+  word.text += text;
+  expansions?.set(start, { end: reader.at, text });
 }
 
-function readDoubleQuotes(reader, word) {
+function findExpansionReader(reader) {
+  if (startsWith(reader, "`")) return readBackticks;
+  return startsWith(reader, "$") ? readDollar : null;
+}
+
+function* readDoubleQuotes(reader, word) {
   reader.at += 1;
   while (reader.at < reader.end && !startsWith(reader, '"')) {
     const character = reader.text[reader.at];
+    const readExpansion = findExpansionReader(reader);
     if (character === "\\") {
       if (!DOUBLE_QUOTE_ESCAPES.includes(reader.text[reader.at + 1])) word.text += character;
       readEscape(reader, word);
-    } else if (!readExpansion(reader, word)) {
+    } else if (readExpansion) {
+      yield readExpansion(reader, word);
+    } else {
       word.text += character;
       reader.at += 1;
     }
@@ -171,24 +225,26 @@ function readDoubleQuotes(reader, word) {
   reader.at += 1;
 }
 
-function readQuotesOrExpansion(reader, word) {
-  if (startsWith(reader, "\\")) readEscape(reader, word);
-  else if (startsWith(reader, "'")) readSingleQuotes(reader, word);
-  else if (startsWith(reader, "$'")) readAnsiQuotes(reader, word);
-  else if (startsWith(reader, '"')) readDoubleQuotes(reader, word);
-  else return readExpansion(reader, word);
-  return true;
+function findPartReader(reader) {
+  if (startsWith(reader, "\\")) return readEscape;
+  if (startsWith(reader, "'")) return readSingleQuotes;
+  if (startsWith(reader, "$'")) return readAnsiQuotes;
+  return startsWith(reader, '"') ? readDoubleQuotes : findExpansionReader(reader);
 }
 
-function readWord(reader) {
+function* readWord(reader) {
   const word = createWord(reader);
   if (PROCESS_SUBSTITUTION_OPENERS.some((opener) => startsWith(reader, opener))) {
-    readSubstitution(reader, word);
+    yield readSubstitution(reader, word);
   }
   while (reader.at < reader.end && !WORD_END_RE.test(reader.text[reader.at])) {
-    if (readQuotesOrExpansion(reader, word)) continue;
-    word.text += reader.text[reader.at];
-    reader.at += 1;
+    const readPart = findPartReader(reader);
+    if (readPart) {
+      yield readPart(reader, word);
+    } else {
+      word.text += reader.text[reader.at];
+      reader.at += 1;
+    }
   }
   word.raw = reader.text.slice(word.start, reader.at);
   return word;
@@ -208,12 +264,12 @@ function takeDescriptor(reader, { words }) {
   return isAttached && DESCRIPTOR_RE.test(last.raw) ? words.pop().raw : "0";
 }
 
-function readRedirection(reader, { command }) {
+function* readRedirection(reader, { command }) {
   const [operator] = matchAt(REDIRECTION_RE, reader, reader.at);
   const descriptor = takeDescriptor(reader, command);
   reader.at += operator.length;
   skipBlanks(reader);
-  const target = readWord(reader);
+  const target = yield readWord(reader);
   const isProcess = operator === "<" && target.raw.startsWith("<(");
   if (operator === "<<<" || isProcess) command.inputs.push({ descriptor, word: target });
   if (operator !== "<<" && operator !== "<<-") return;
@@ -250,7 +306,11 @@ function readNewline(reader) {
 }
 
 const createCommand = (pipedFrom) => ({ words: [], inputs: [], pipedFrom });
-const isCommandStart = ({ words }) => words.every(({ raw }) => RESERVED_WORDS.has(raw));
+
+function isCommandStart({ words }) {
+  const last = words.at(-1);
+  return !last || last.isReserved;
+}
 
 function finishCommand(reader, frame, pipedFrom) {
   const { command } = frame;
@@ -279,18 +339,22 @@ function readClose(reader, frame) {
   frame.isClosed = frame.closer === ")" && frame.caseDepth <= 0;
 }
 
-function readParenthesis(reader, frame) {
+function* readParenthesis(reader, frame) {
   const { command } = frame;
   const lastWord = command.words.at(-1);
   const last = lastWord?.raw ?? "";
   const canBeArithmetic = isCommandStart(command) || last === "for";
-  const isArithmetic = canBeArithmetic && startsWith(reader, "((");
-  if (isArithmetic && readArithmetic(reader, createWord(reader))) return;
+  const mayBeArithmetic = canBeArithmetic && startsWith(reader, "((");
+  const arithmetic = mayBeArithmetic ? yield findArithmetic(reader, reader.at + 2) : null;
+  if (arithmetic) {
+    yield readArithmetic(reader, createWord(reader), arithmetic);
+    return;
+  }
   const isArray = ARRAY_START_RE.test(last);
   if (!isArray) finishCommand(reader, frame);
   const { at: start } = reader;
   reader.at += 1;
-  const commands = readCommands(reader, { closer: ")", isArray });
+  const commands = yield readCommands(reader, { closer: ")", isArray });
   if (isArray) lastWord.elements = commands.flatMap(({ words }) => words);
   reader.isFunctionNext =
     Boolean(lastWord) && !isArray && reader.text.slice(start + 1, reader.at - 1).trim() === "";
@@ -314,11 +378,13 @@ function readSeparator(reader, frame) {
   reader.at += frame.isConditional ? 2 : 1;
 }
 
-function readArgument(reader, frame) {
+function* readArgument(reader, frame) {
   const canBeKeyword = isCommandStart(frame.command);
-  const word = readWord(reader);
+  const word = yield readWord(reader);
+  const isPlain = word.text === word.raw;
+  word.isReserved = canBeKeyword && isPlain && RESERVED_WORDS.has(word.raw);
   frame.command.words.push(word);
-  if (canBeKeyword) {
+  if (canBeKeyword && isPlain) {
     frame.caseDepth += CASE_DEPTH_CHANGES.get(word.raw) ?? 0;
     BLOCK_CHANGES.get(word.raw)?.(reader);
   }
@@ -350,14 +416,14 @@ const TOKEN_READERS = [
   ["", readArgument],
 ];
 
-function readCommands(reader, { closer = "", isArray = false } = {}) {
+function* readCommands(reader, { closer = "", isArray = false } = {}) {
   const { block } = reader;
   const frame = { command: createCommand(), commands: [], caseDepth: 0, closer, isArray };
   openBlock(reader);
   skipBlanks(reader);
   while (reader.at < reader.end && !frame.isClosed) {
     const [, readToken] = TOKEN_READERS.find(([mark]) => startsWith(reader, mark));
-    readToken(reader, frame);
+    yield readToken(reader, frame);
     if (!frame.isClosed) skipBlanks(reader);
   }
   finishCommand(reader, frame);
@@ -365,17 +431,29 @@ function readCommands(reader, { closer = "", isArray = false } = {}) {
   return frame.commands;
 }
 
-export function parseShellCommands(text) {
-  const reader = {
-    text,
+function createReader(source) {
+  return {
+    ...source,
     at: 0,
-    end: text.length,
     commands: [],
     pendingHeredocs: [],
-    notArithmetic: new Set(),
     scopes: [FILE_SCOPE],
     isFunctionNext: false,
   };
-  readCommands(reader);
+}
+
+function createScout(source) {
+  const scout = createReader(source);
+  scout.scout = scout;
+  scout.expansions = new Map();
+  scout.closes = new Map([[NEVER, NEVER]]);
+  return scout;
+}
+
+export function parseShellCommands(text) {
+  const source = { text, lastBrace: text.lastIndexOf("}"), end: text.length };
+  const reader = createReader(source);
+  reader.scout = createScout(source);
+  runTask(readCommands(reader));
   return reader.commands;
 }

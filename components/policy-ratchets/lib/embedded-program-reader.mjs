@@ -89,6 +89,8 @@ const WRAPPERS = new Set(
   ),
 );
 
+const MAX_ALTERNATIVES = 32;
+
 const localKeyOf = (scope, name) => `${String(scope)}\0${name}`;
 const nameOf = ({ text }) => text.slice(text.lastIndexOf("/") + 1).replace(/\.exe$/iu, "");
 
@@ -295,7 +297,7 @@ function expandArrays(words, assignments) {
   });
   const replace = ({ word, other }) =>
     expanded.flatMap((value, at) => (words[at] === word ? other : value));
-  return [expanded.flat(), ...alternatives.map(replace)];
+  return [expanded.flat(), ...alternatives.slice(0, MAX_ALTERNATIVES).map(replace)];
 }
 
 function listLines({ text, variables, substitutions }) {
@@ -336,13 +338,13 @@ function collectParts(words, choices, { assignments, findLongest }) {
       const values = resolveVariable(assignments, name, word);
       const chosen = values.find(({ start }) => choices.includes(start));
       const value = chosen ?? findLongest(values);
-      if (!chosen) alternatives.push(...values.filter((other) => other !== value));
+      if (!chosen) alternatives.push(values.filter((other) => other !== value));
       value?.words.forEach(collect);
     }
     printedWords(word).forEach(collect);
   };
   words.forEach(collect);
-  return { parts: [...parts.values()], alternatives };
+  return { parts: [...parts.values()], alternatives: alternatives.flat() };
 }
 
 function listProgramParts(words, values) {
@@ -352,7 +354,8 @@ function listProgramParts(words, values) {
   for (const choices of queue) {
     const { parts, alternatives } = collectParts(words, choices, values);
     programs.push(parts);
-    for (const { start } of alternatives.filter((value) => !seen.has(value.start))) {
+    for (const { start } of alternatives) {
+      if (seen.has(start) || seen.size === MAX_ALTERNATIVES) continue;
       seen.add(start);
       queue.push([...choices, start]);
     }
@@ -370,14 +373,30 @@ function listCalls(command, assignments) {
   });
 }
 
-function createProgram({ file, text, language, words }) {
-  const parts = words
-    .map((word) => ({
-      start: word.start,
-      line: text.slice(0, word.start).split("\n").length,
-      lines: listLines(word),
-    }))
-    .filter(({ lines }) => lines.length > 0);
+function numberLines(text) {
+  const lineNumbers = new Uint32Array(text.length);
+  let line = 1;
+  for (let at = 0; at < text.length; at += 1) {
+    lineNumbers[at] = line;
+    if (text[at] === "\n") line += 1;
+  }
+  return lineNumbers;
+}
+
+function createPartReader(text) {
+  const parts = new Map();
+  const lineNumbers = numberLines(text);
+  return (word) => {
+    const { start } = word;
+    if (!parts.has(start)) {
+      parts.set(start, { start, line: lineNumbers[start], lines: listLines(word) });
+    }
+    return parts.get(start);
+  };
+}
+
+function createProgram({ file, readPart, language, words }) {
+  const parts = words.map(readPart).filter(({ lines }) => lines.length > 0);
   if (parts.length === 0) return null;
   return { file, language, parts, lines: parts.flatMap(({ lines }) => lines) };
 }
@@ -388,12 +407,13 @@ export function readPrograms({ path: file, content }) {
   const commands = parseShellCommands(text);
   const assignments = readAssignments(commands);
   const values = { assignments, findLongest: createLongestFinder(assignments) };
+  const readPart = createPartReader(text);
   const programs = new Map();
   for (const { language, words } of commands.flatMap((command) =>
     listCalls(command, assignments),
   )) {
     for (const parts of listProgramParts(words, values)) {
-      const program = createProgram({ file, text, language, words: parts });
+      const program = createProgram({ file, readPart, language, words: parts });
       if (program) programs.set(program.parts.map(({ start }) => start).join(), program);
     }
   }

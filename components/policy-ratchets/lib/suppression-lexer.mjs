@@ -158,7 +158,7 @@ function startLineComment(cursor, { comments }) {
   );
   if (!comment) return false;
   const parts = line.slice(at + comment.mark.length).split(comment.separator);
-  cursor.comments.push(...parts);
+  for (const part of parts) cursor.comments.push(part);
   leaveOut(cursor, line.length);
   return true;
 }
