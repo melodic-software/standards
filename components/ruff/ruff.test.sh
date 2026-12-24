@@ -251,6 +251,24 @@ check_python_floor() {
   assert_not_contains "$config config: >=3.14 formats except for 3.14" "$(<"$tmp/caught_3.14.py")" '(OSError, ValueError)'
 }
 
+run_ruff_script() {
+  out="$(cd "$consumer" && sh "$root/components/ruff/ruff.sh" "$@" 2>&1)"
+  rc=$?
+}
+
+check_ruff_script_floor() {
+  printf 'from datetime import datetime, timezone\n\nNOW = datetime.now(timezone.utc)\n' >"$consumer/clock.py"
+  write_python_floor '>=3.10'
+  run_ruff_script check -- clock.py
+  assert_eq "$config config: ruff.sh keeps timezone.utc for >=3.10 (UP017)" 0 "$rc"
+
+  write_python_floor '>=3.14'
+  printf 'try:\n    print("ready")\nexcept (OSError, ValueError):\n    print("failed")\n' >"$consumer/caught.py"
+  run_ruff_script format -- caught.py
+  assert_eq "$config config: ruff.sh formats for >=3.14" 0 "$rc"
+  assert_not_contains "$config config: ruff.sh formats except for >=3.14" "$(<"$consumer/caught.py")" '(OSError, ValueError)'
+}
+
 for config in shared own; do
   mkdir -p "$tmp/two words/$config"
   new_hook_consumer "$tmp/two words/$config"
@@ -258,6 +276,7 @@ for config in shared own; do
   check_stated_lint_fix
   check_stated_format_fix
   check_python_floor
+  check_ruff_script_floor
 done
 
 [[ $FAILED -eq 0 ]] || exit 1
