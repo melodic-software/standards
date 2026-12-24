@@ -11,7 +11,7 @@
   </PropertyGroup>
 
   <PropertyGroup>
-    <WarningsNotAsErrors>$(WarningsNotAsErrors);S107;S109;S134;S1067;S1226</WarningsNotAsErrors>
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);S109;S134;S1067;S1226</WarningsNotAsErrors>
   </PropertyGroup>
 
   <ItemGroup Condition="'$(_ContainsTests)' == 'true'">

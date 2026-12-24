@@ -39,11 +39,13 @@ Strict first-party .NET analysis, delivered to `eng/dotnet-analysis/` and one
   well-named method, return early, or replace nested conditions with a pattern match. A
   higher limit, a suppression, or a split into parts that make sense only together is not
   a fix.
+- [`S107`](https://github.com/SonarSource/sonar-dotnet/blob/master/analyzers/rspec/cs/S107.html) fails the build for a method with more than
+  7 parameters, the default limit of the rule. To fix one, group the parameters that
+  travel together into a record, or split a method that does two things. A higher limit, a
+  suppression, or a record that holds unrelated values is not a fix.
 - `dotnet.globalconfig` also enforces `IDE0075` (simplify conditional expressions),
   `IDE0100` (redundant boolean equality), `S1125` (redundant boolean literals), and
   `S1940` (inverted boolean comparisons).
-- `S107` (more than 7 parameters) is a warning that does not fail the build, because one
-  consuming repository still has a method over the limit.
 - `S109` (magic numbers, off in test projects), `S134` (more than 3 nested control flow
   statements), `S1067` (more than 3 boolean operators per expression), and `S1226`
   (parameter reassignment) are warnings that do not fail the build: one consuming
