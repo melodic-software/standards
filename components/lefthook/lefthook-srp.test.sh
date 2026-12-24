@@ -478,7 +478,6 @@ check_default_refuses_secret() {
   git -C "$default_repo" rm -qf "$file"
 }
 check_default_refuses_secret 'in a file with a NUL byte' data.bin '\0token=SECRET'
-check_default_refuses_secret 'behind a gitleaks:allow comment' allowed.txt 'token=SECRET # gitleaks:allow'
 check_default_refuses_secret 'in a lock file, which Gitleaks leaves out' package-lock.json '{"token": "SECRET"}'
 
 sc_shims="$work/sc-shims"

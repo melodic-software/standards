@@ -35,7 +35,7 @@ pre-commit:
 
 `format.yaml`, `format-grouped.yaml`, `lint.yaml` and `lint-grouped.yaml` are the old names for the same jobs. They will be removed when no repository lists them, so do not list them in a new one. `comment-lint.yaml` and `guardrails.yaml` hold only those jobs, for the old lists and for a repository that takes nothing else. `lefthook-srp.test.sh` fails when a job differs between these files and `default.yaml`, or when an old list runs a job twice.
 
-The content scan and `standards-gitleaks` both look for secrets. Keep both: only the content scan reads files with a NUL byte or a `-diff` attribute, lock files, lines with `gitleaks:allow` and secrets with little randomness.
+The content scan and `standards-gitleaks` both look for secrets. Keep both: only the content scan finds a secret in a file with a NUL byte or a `-diff` attribute, in a lock file, with little randomness, or behind a [cleared Gitleaks finding](../gitleaks/README.md).
 
 `standards-zizmor` adds the `ignore` entries of the repository to the [shared configuration](../zizmor/README.md#defaults-extensions-and-overrides). It applies each entry to the whole workflow file; CI applies it to the exact line or step. `standards-literal-ban` reports only what the last commit does not hold.
 
