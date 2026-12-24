@@ -1,0 +1,8 @@
+name: Sample Config
+on:
+  push:
+    branches:
+      - main
+settings:
+  enabled: true
+  tags: [alpha, beta]
