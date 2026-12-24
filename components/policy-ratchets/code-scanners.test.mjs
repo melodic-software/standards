@@ -225,6 +225,40 @@ test("evaluateCantFailTests scans JS/TS test bodies past destructured params and
   );
 });
 
+test("evaluateCantFailTests reads a PowerShell pipeline that goes on after a line break", () => {
+  const content = [
+    'It "asserts on the next line" {',
+    "  Get-Thing |",
+    "    Should -Be 1",
+    "}",
+    'It "asserts at the end of a longer pipeline" {',
+    "  Get-Thing |",
+    "    Select-Object -First 1 |",
+    "    Should -Be 1",
+    "}",
+    'It "compares a value with itself" {',
+    "  $actual |",
+    "    Should -Be $actual",
+    "}",
+    'It "compares two literals" { 1 |',
+    "    Should -Be 1",
+    "}",
+    'It "asserts nothing" {',
+    "  # Get-Thing |",
+    "  Should-Run",
+    "}",
+  ].join("\n");
+  const findings = evaluateCantFailTests([{ path: "modules/Sample.Tests.ps1", content }], "error");
+  assert.deepEqual(
+    findings.map(({ name, kind, line }) => [name, kind, line]),
+    [
+      ["compares a value with itself", "inert-assertion", 11],
+      ["compares two literals", "inert-assertion", 14],
+      ["asserts nothing", "zero-assertion", 17],
+    ],
+  );
+});
+
 test("evaluateCantFailTests treats PowerShell backticks as continuations and escapes while preserving JS template literals", () => {
   const psContent = [
     'It "asserts after backtick continuation" {',

@@ -1,5 +1,7 @@
 export const WHOLE_FILE = "the whole file";
 
+export const GENERATED_HEADER = "generated-code header";
+
 export function isSwitchedOff(value) {
   return typeof value === "boolean" && !value;
 }
@@ -72,6 +74,7 @@ const directive = (tool, kinds, marker, options = {}) => ({
   needsLink: false,
   readRules: splitRules,
   isWholeFileAtTop: false,
+  isReadOnlyAtTop: false,
   wholeFile: /(?!)/u,
   ...options,
 });
@@ -174,6 +177,12 @@ export const DIRECTIVES = [
     allowsLead: false,
     isWholeFileAtTop: true,
     reasonHome: "nextComment",
+  }),
+  directive("gocyclo", ["go"], "gocyclo:ignore", { allowsLead: false }),
+  directive(GENERATED_HEADER, ["go"], String.raw` Code generated .* DO NOT EDIT\.$`, {
+    allowsLead: false,
+    isReadOnlyAtTop: true,
+    wholeFile: /^/u,
   }),
   directive("selene", ["lua"], String.raw`\s*#?\s*selene\s*:\s*allow`, {
     rules: String.raw`\s*\((?<rules>[^)]*)\)`,

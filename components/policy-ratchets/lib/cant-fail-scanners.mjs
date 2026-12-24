@@ -365,6 +365,19 @@ function scanFocusedJsTests(file, lines, severity) {
   return Object.freeze(findings);
 }
 
+const endsInPipe = (line) => line.trimEnd().endsWith("|") && !line.trimStart().startsWith("#");
+
+function joinPowerShellPipelines(lines) {
+  const joined = lines.map(() => "");
+  let start = 0;
+  for (const [index, line] of lines.entries()) {
+    const isContinued = index > 0 && endsInPipe(lines[index - 1]);
+    if (!isContinued) start = index;
+    joined[start] += isContinued ? ` ${line.trim()}` : line;
+  }
+  return joined;
+}
+
 function scanBraceLanguageBlocks({ file, lines, severity, language, headerMatcher, helperRe }) {
   const profile = getLanguageProfile(language);
   const blockMode =
@@ -375,11 +388,13 @@ function scanBraceLanguageBlocks({ file, lines, severity, language, headerMatche
     if (testName === null) continue;
     const block = extractBraceBlock(lines, i, 240, blockMode);
     if (!block) continue;
+    const bodyLines =
+      language === "powershell" ? joinPowerShellPipelines(block.lines) : block.lines;
     findings.push(
       ...evaluateExtractedTestBlock({
         file,
         severity,
-        block: { line: i + 1, name: testName, lines: block.lines },
+        block: { line: i + 1, name: testName, lines: bodyLines },
         profile,
         helperRe,
         exemptPattern: EXEMPTION_RE,

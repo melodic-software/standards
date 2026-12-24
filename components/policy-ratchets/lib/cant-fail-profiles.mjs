@@ -98,7 +98,7 @@ const PROFILES = Object.freeze({
     mockOnlyRe: /\bShould\s+-Invoke\b/iu,
     trivialAssertRe: Object.freeze([
       /\$true\s*\|\s*Should\s+-Be(?:Exactly)?\s+\$true/iu,
-      /1\s*\|\s*Should\s+-Be\s+1\b/iu,
+      /(?:^|[;{}])\s*1\s*\|\s*Should\s+-Be\s+1\b/iu,
     ]),
     selfCompareRe: SHARED_SELF_COMPARE_RES,
     conditionalStartRe: /^\s*if\s*\(/iu,

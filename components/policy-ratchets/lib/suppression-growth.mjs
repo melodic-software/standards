@@ -1,12 +1,16 @@
+import path from "node:path";
+
 import { DEFAULT_RATCHETS } from "./defaults.mjs";
 import { scanConfigSuppressions } from "./suppression-configs.mjs";
-import { REASON_HOMES } from "./suppression-directives.mjs";
+import { GENERATED_HEADER, REASON_HOMES } from "./suppression-directives.mjs";
 import { SUPPRESSION_CATEGORIES, scanInlineSuppressions } from "./suppression-scanner.mjs";
 import { isWorkflowOrAction } from "./workflow-scanners.mjs";
 
 const CATEGORY_LIST = Object.entries(SUPPRESSION_CATEGORIES)
   .map(([name, meaning]) => `${name} (${meaning})`)
   .join(", ");
+const GO_GENERATE_RE = /^\/\/go:generate\s/mu;
+const GO_OR_PROSE_RE = /\.(?:go|md)$/u;
 const BIOME_JSON_RE = /(?:^|\/)\.?biome\.json$/u;
 
 function readSuppressions(files) {
@@ -16,6 +20,17 @@ function readSuppressions(files) {
       (suppression) => ({ ...suppression, file, text: rawLines[suppression.line - 1].trim() }),
     );
   });
+}
+
+function isWrittenByProgram(file, repositoryFiles) {
+  const { dir, base } = path.posix.parse(file);
+  return repositoryFiles.some(({ path: other, content }) =>
+    GO_OR_PROSE_RE.test(other)
+      ? other.endsWith(".go") &&
+        path.posix.dirname(other) === (dir || ".") &&
+        GO_GENERATE_RE.test(content)
+      : content.includes(base),
+  );
 }
 
 function takeUnmatched(items, baseItems, identify) {
@@ -119,6 +134,9 @@ function describeException({ file, isConfig, isBorrowed, reasonHome, needsLink }
 }
 
 function describeRemedy(item) {
+  if (item.tool === GENERATED_HEADER) {
+    return "golangci-lint reports nothing in a file with this header. Fix: delete the header and correct what golangci-lint then reports. If a program writes the file, commit its command as a //go:generate line in a Go file of the same folder. Not a fix: another wording of the header, a //go:generate line that does not write the file, or excluding the file.";
+  }
   const nameRule = item.mustNameRule
     ? "name the exact rule, since a suppression of every rule stays blocked, and "
     : "";
@@ -127,11 +145,20 @@ function describeRemedy(item) {
   return `Fix: correct the code until the check passes without this suppression, then delete the suppression. Only when a category applies, ${nameRule}${describeException(item)}. The categories are ${CATEGORY_LIST}. Not a fix: a wider ignore or exclude,${configMove} a lower severity, or a reason that is not true.`;
 }
 
-export function evaluateSuppressionGrowth(changes, mode = DEFAULT_RATCHETS.noSuppressionGrowth) {
+export function evaluateSuppressionGrowth(
+  changes,
+  mode = DEFAULT_RATCHETS.noSuppressionGrowth,
+  repositoryFiles = [],
+) {
   if (!changes || mode === "off") return [];
   const severity = mode === "warn" ? "warning" : "error";
   const baseItems = readSuppressions(changes.baseFiles);
-  const headItems = readSuppressions(changes.files);
+  const isOnlyStagedKnown = repositoryFiles.length === 0;
+  const headItems = readSuppressions(changes.files).filter(
+    ({ tool, file }) =>
+      tool !== GENERATED_HEADER ||
+      !(isOnlyStagedKnown || isWrittenByProgram(file, repositoryFiles)),
+  );
   return [
     ...pickUnexplainedGrowth(headItems, baseItems),
     ...pickBorrowedReasons(headItems, baseItems),
