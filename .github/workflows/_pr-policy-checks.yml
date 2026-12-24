@@ -78,12 +78,15 @@ jobs:
                 /.github
                 /package.json
                 /packages
+                /schemas
                 /vendor
               sparse-checkout-cone-mode: false
               persist-credentials: false
       - parallel:
           - name: Validate automation configuration schema
             if: ${{ !cancelled() }}
+            env:
+              CI_WORKFLOWS_DIR: ${{ github.workspace }}/.work/ci-workflows
             run: node .github/capabilities/ci-tools/run-policies.ts validate-automation-schema
           - name: Run policy test and lint suites
             if: ${{ !cancelled() }}

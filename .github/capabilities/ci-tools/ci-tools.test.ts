@@ -381,6 +381,8 @@ test("fetchRemoteAutomationSchema retries 408 and 429 and waits as long as Retry
     assert.deepEqual((await downloadSchema([refusal(429, unusable), schema()])).waits, [20_000]);
   }
   assert.deepEqual((await downloadSchema([refusal(429, "0"), schema()])).waits, [500]);
+  assert.deepEqual((await downloadSchema([refusal(403, "7"), schema()])).waits, [7000]);
+  assert.deepEqual((await downloadSchema([refusal(403), schema()])).waits, []);
 
   const inThirtySeconds = new Date(Date.now() + 30_000).toUTCString();
   const [dateWait = 0] = (await downloadSchema([refusal(503, inThirtySeconds), schema()])).waits;
@@ -512,6 +514,46 @@ test("validateRepoAutomationSchema loads the schema files that the remote schema
     });
     delete files["branch.schema.json"];
     await assert.rejects(validate({ branch: "main" }), /branch\.schema\.json: HTTP 404/u);
+  } finally {
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+});
+
+test("validateRepoAutomationSchema reads every schema from the ci-workflows checkout it is given", async () => {
+  const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), "automation-schema-"));
+  const schemas = path.join(rootDir, "ci-workflows/schemas/v1");
+  const write = (file: string, content: unknown) => fs.writeFileSync(file, JSON.stringify(content));
+  const fetchImpl = (() => assert.fail("a schema was downloaded")) as unknown as typeof fetch;
+  const validate = () =>
+    validateRepoAutomationSchema({
+      rootDir,
+      localRatchetSchemaPath: "ratchets.json",
+      ciWorkflowsDir: path.join(rootDir, "ci-workflows"),
+      fetchImpl,
+    });
+  try {
+    fs.mkdirSync(schemas, { recursive: true });
+    write(path.join(rootDir, "ratchets.json"), { type: "object" });
+    write(path.join(rootDir, "automation.json"), { conventions: { branch: 1 } });
+    write(path.join(schemas, "automation.schema.json"), {
+      type: "object",
+      properties: {
+        checks: { type: "object", properties: { ratchets: {} } },
+        conventions: { $ref: "./conventions.schema.json" },
+      },
+    });
+    await assert.rejects(
+      validate(),
+      /checkout has no automation schema .*conventions\.schema\.json.*Fix: check out \/schemas/u,
+    );
+    write(path.join(schemas, "conventions.schema.json"), {
+      type: "object",
+      properties: { branch: { type: "string" } },
+    });
+    assert.deepEqual(await validate(), {
+      ok: false,
+      errors: ["automation.json.conventions.branch: must be string"],
+    });
   } finally {
     fs.rmSync(rootDir, { recursive: true, force: true });
   }

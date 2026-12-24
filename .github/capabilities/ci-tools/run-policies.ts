@@ -413,7 +413,8 @@ async function runGoLane(): Promise<void> {
 
 async function runValidateAutomationSchema(): Promise<void> {
   const { validateRepoAutomationSchema } = await import("./validate-automation-schema.ts");
-  const result = await validateRepoAutomationSchema({ rootDir: process.cwd() });
+  const { CI_WORKFLOWS_DIR: ciWorkflowsDir } = process.env;
+  const result = await validateRepoAutomationSchema({ rootDir: process.cwd(), ciWorkflowsDir });
   if (!result.ok) {
     for (const line of result.errors) {
       process.stderr.write(`error: ${line}\n`);
@@ -423,7 +424,7 @@ async function runValidateAutomationSchema(): Promise<void> {
     );
   }
   process.stdout.write(
-    "ok: automation.json validated against remote automation.schema.json with local ratchet-overrides.schema.json\n",
+    "ok: automation.json validated against automation.schema.json of ci-workflows main with local ratchet-overrides.schema.json\n",
   );
 }
 
