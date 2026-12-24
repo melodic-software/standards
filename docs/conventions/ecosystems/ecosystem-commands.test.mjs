@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -630,3 +631,50 @@ for (const { name, record, change, problem } of OWN_FAULTS) {
     assert.match(problems.join("\n"), problem);
   });
 }
+
+const STARTED_TOOLS = ["actionlint", "check-jsonschema", "node", "yamllint", "zizmor"];
+const PRINT_COMMAND = '#!/bin/sh\necho "$(basename "$0") $*"\n';
+
+function listStartedCommands(ecosystem, workflow = "") {
+  const repository = mkdtempSync(path.join(scratch, "repository-"));
+  const tools = mkdtempSync(path.join(scratch, "tools-"));
+  mkdirSync(path.join(repository, ".github/workflows"), { recursive: true });
+  writeFileSync(path.join(repository, ".github/workflows/checks.yml"), workflow);
+  for (const tool of STARTED_TOOLS) {
+    writeFileSync(path.join(tools, tool), PRINT_COMMAND, { mode: 0o755 });
+  }
+  const { record } = readRecord(readRoot(`${RECORDS}/${ecosystem}${ORG_SUFFIX}`), ORG_SCHEMA);
+  return execFileSync("sh", ["-c", record["check-cmd"].replace("<files>", "checks.yml")], {
+    cwd: repository,
+    encoding: "utf8",
+    env: { ...process.env, PATH: `${tools}${path.delimiter}${process.env.PATH}` },
+  });
+}
+
+const ZIZMOR_PATHS = `options-json: '{"zizmor-paths":".github src"}'`;
+
+for (const { name, workflow, paths } of [
+  {
+    name: "the paths that a workflow sets",
+    workflow: `    ${ZIZMOR_PATHS}\n`,
+    paths: ".github src",
+  },
+  {
+    name: "the repository if the paths are in a comment",
+    workflow: `  # ${ZIZMOR_PATHS}\n`,
+    paths: ".",
+  },
+  { name: "the repository if no workflow sets paths", workflow: "", paths: "." },
+]) {
+  test(`the yaml record audits ${name}`, () => {
+    const [audit] = listStartedCommands("yaml", workflow).match(/^zizmor .*$/mu);
+    assert.equal(audit.split(" -- ")[1], paths);
+  });
+}
+
+test("the workflow-policies record blocks on a naming finding, as shared CI does", () => {
+  assert.match(
+    listStartedCommands("workflow-policies"),
+    /^node \S+\/naming-lint\.mjs .*--mode enforcing$/mu,
+  );
+});
