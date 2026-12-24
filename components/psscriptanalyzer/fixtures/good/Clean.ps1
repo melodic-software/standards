@@ -1,4 +1,4 @@
-#Requires -Version 7.4
+#Requires -Version 7.6
 <#
 .SYNOPSIS
     Conforming sample — must pass the PSScriptAnalyzer component cleanly.
