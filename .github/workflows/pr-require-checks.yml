@@ -138,6 +138,7 @@ jobs:
           components/lefthook/lua.yaml
           components/lua/**
           .github/capabilities/ci-tools/**
+          .lefthook/pre-commit/standards-format-python.sh
           .lefthook/pre-commit/standards-lint-python.sh
           .github/workflows/_pr-policy-checks.yml
           components/cloud-environment/pages-publish
@@ -168,6 +169,7 @@ jobs:
           components/biome/**
           components/lefthook/lib/biome-hook.sh
           components/lefthook/lib/missing-tool.sh
+          components/lefthook/lib/repository-root.sh
           components/tsconfig/**
           **/*.js
           **/*.jsx

@@ -269,6 +269,17 @@ check_ruff_script_floor() {
   assert_not_contains "$config config: ruff.sh formats except for >=3.14" "$(<"$consumer/caught.py")" '(OSError, ValueError)'
 }
 
+check_ruff_script_refuses_a_subfolder() {
+  mkdir -p "$consumer/sub"
+  printf 'print("ready")\n' >"$consumer/sub/ready.py"
+  out="$(cd "$consumer/sub" && sh "$root/components/ruff/ruff.sh" check -- ready.py 2>&1)"
+  assert_exit "$config config: ruff.sh fails when it is started below the repository root" 1 "$?"
+  assert_contains "$config config: ruff.sh names the folder to start it in" "$out" \
+    "Fix: run it in $(git -C "$consumer" rev-parse --show-toplevel),"
+  run_ruff_script check -- sub/ready.py
+  assert_eq "$config config: ruff.sh passes in the folder that it names" 0 "$rc"
+}
+
 for config in shared own; do
   mkdir -p "$tmp/two words/$config"
   new_hook_consumer "$tmp/two words/$config"
@@ -277,6 +288,7 @@ for config in shared own; do
   check_stated_format_fix
   check_python_floor
   check_ruff_script_floor
+  check_ruff_script_refuses_a_subfolder
 done
 
 [[ $FAILED -eq 0 ]] || exit 1

@@ -235,6 +235,7 @@ test("analyze-telemetry.yml is strictly zero-LLM deterministic and rejects AGENT
     "broker-audience",
     "traceparent",
     "config-path",
+    "verify-proceed",
   ]);
 
   assert.deepEqual(
