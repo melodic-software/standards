@@ -301,8 +301,11 @@ for reader in jq:jq node:mjs; do
     from_layout "$work/bin-$reader" >/dev/null
     assert_exit "$reader with $program $state exits 3" 3 "$?"
     assert_eq "the reason names the $state $program and how to restore it" \
-      "was not read, because $program is missing or empty beside automation-conventions.sh. Not a fix: deleting automation.json or its settings. Fix: restore it from Git or run the sync that writes it; for an installed or fetched hook, repeat the install with --force (lefthook install --force for a folder in lefthook-remotes)" \
+      "was not read, because $program is missing or empty in $layout/lib. Not a fix: deleting automation.json or its settings. Fix: restore it from Git or run the sync that writes it; for an installed or fetched hook, repeat the install with --force (lefthook install --force for a folder in lefthook-remotes); for an installed plugin, uninstall that plugin and install it again" \
       "$(unread_reason "$layout/lib" "$work/bin-$reader" 3)"
+    assert_contains "without AUTOMATION_CONVENTIONS_DIR the reason says where the $state $program belongs" \
+      "$(PATH="$work/bin-$reader" "$sh_path" -c '. "$1" && automation_conventions_unread_reason 3' "$layout/guardrails/caller.sh" "$layout/lib/automation-conventions.sh")" \
+      "$program is missing or empty beside automation-conventions.sh. Not a fix"
     cp "$helper_dir/$program" "$layout/lib/"
     assert_eq "restoring the $state $program clears that" "melodic-software/standards" "$(from_layout "$work/bin-$reader")"
   done
