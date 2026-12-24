@@ -28,7 +28,8 @@
         "**/records.md"
       ],
       "message": "Model name with a version outside a link.",
-      "fixGuidance": "Name the model level, or the alias of its class without a version where the file accepts no level, per standards/engineering/reference-dont-duplicate.md. Link to the page that owns a fact about one version. If a line must name the version, put `literal-ban: allow model-version <reason>` on it or directly above it.",
+      "fixGuidance": "Name the model level, or the alias of its class without a version where the file accepts no level, per standards/engineering/reference-dont-duplicate.md in melodic-software/standards. Link to the page that owns a fact about one version. If a line must name the version, put `literal-ban: allow model-version <reason>` on it or directly above it; a workflow or action file may hold no comments, so move the name to a script that it calls.",
+      "notAFix": "the name of a newer version, or an entry in bannedLiteralExceptions.",
       "sourceStandard": "standards/engineering/reference-dont-duplicate.md"
     }
   ]

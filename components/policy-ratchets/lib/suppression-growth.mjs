@@ -4,7 +4,7 @@ import { DEFAULT_RATCHETS } from "./defaults.mjs";
 import { scanConfigSuppressions } from "./suppression-configs.mjs";
 import { GENERATED_HEADER, REASON_HOMES } from "./suppression-directives.mjs";
 import { SUPPRESSION_CATEGORIES, scanInlineSuppressions } from "./suppression-scanner.mjs";
-import { isWorkflowOrAction } from "./workflow-scanners.mjs";
+import { isWorkflowOrAction } from "./workflow-yaml.mjs";
 
 const CATEGORY_LIST = Object.entries(SUPPRESSION_CATEGORIES)
   .map(([name, meaning]) => `${name} (${meaning})`)

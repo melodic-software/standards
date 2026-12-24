@@ -102,6 +102,8 @@ export const SHARED_CHECKS: readonly SharedCheck[] = [
       "components/context-budget",
       "components/literal-ban-policy",
       "components/max-file-lines",
+      "components/no-magic-ids",
+      "components/trusted-actors",
     ],
     findBlocking: findRatchetBreaches,
   },

@@ -67,6 +67,7 @@ const DEEP_PARENT_TRAVERSAL_RE = /(?:\.\.[\\/]){3,}/gu;
 const SOURCE_OR_CONFIG_EXT_RE = /\.(?:[cm]?js|[cm]?ts|py|go|sh|bash|ps1|ya?ml|json)$/u;
 const SKIP_SCAN_FILE_RE =
   /(?:^|\/)(?:package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|packages\.lock\.json)$/u;
+const CI_PROMPT_RE = /^\.github\/prompts\/[^/]+\.md$/u;
 const CAPABILITY_SPOKE_RE = /^packages\/automation-core\/src\/capabilities\/[^/]+\/README\.md$/u;
 const CAPABILITY_DOC_RE = /^packages\/automation-core\/src\/capabilities\/[^/]+\/[^/]+\.md$/u;
 
@@ -109,42 +110,33 @@ function isInstructionFile(normalizedPath) {
   );
 }
 
-function resolveBudgetTarget(normalizedPath, budgetsKb) {
-  if (isInstructionFile(normalizedPath)) {
-    const exact = budgetsKb[normalizedPath];
-    return {
-      limitKb: exact ?? budgetsKb["AGENTS.md"],
-      category: exact === undefined ? "AGENTS.md" : normalizedPath,
-    };
-  }
-  if (CAPABILITY_SPOKE_RE.test(normalizedPath)) {
-    return { limitKb: budgetsKb.spokes, category: "spokes" };
-  }
-  if (
-    /^\.github\/prompts\/[^/]+\.md$/u.test(normalizedPath) ||
-    (CAPABILITY_DOC_RE.test(normalizedPath) && !normalizedPath.endsWith("/README.md"))
-  ) {
-    return { limitKb: budgetsKb.prompts, category: "prompts" };
-  }
-  if (typeof budgetsKb[normalizedPath] === "number") {
-    return { limitKb: budgetsKb[normalizedPath], category: normalizedPath };
-  }
-  return { limitKb: undefined, category: "" };
+function budgetCategoryOf(normalizedPath) {
+  if (isInstructionFile(normalizedPath)) return "AGENTS.md";
+  if (CAPABILITY_SPOKE_RE.test(normalizedPath)) return "spokes";
+  if (CI_PROMPT_RE.test(normalizedPath) || CAPABILITY_DOC_RE.test(normalizedPath)) return "prompts";
+  return normalizedPath;
 }
 
-function sharedInstructionBudget(normalizedPath, contextBudgets, budgetsKb) {
-  if (!isInstructionFile(normalizedPath)) return undefined;
-  const shared = contextBudgets["AGENTS.md"];
-  const hasOwnKbLimit = normalizedPath !== "AGENTS.md" && budgetsKb[normalizedPath] !== undefined;
+function resolveBudgetTarget(normalizedPath, budgetsKb) {
+  const hasOwnLimit = isInstructionFile(normalizedPath) && budgetsKb[normalizedPath] !== undefined;
+  const category = hasOwnLimit ? normalizedPath : budgetCategoryOf(normalizedPath);
+  return { limitKb: budgetsKb[category], category };
+}
+
+function resolveSharedBudget(category, normalizedPath, contextBudgets, budgetsKb) {
+  if (category === normalizedPath) return contextBudgets[category];
+  const shared = contextBudgets[category];
+  const hasOwnKbLimit = budgetsKb[normalizedPath] !== undefined;
   return shared && hasOwnKbLimit ? { maxLines: shared.maxLines } : shared;
 }
 
 function resolveExactBudget(normalizedPath, contextBudgets, budgetsKb) {
   if (!contextBudgets || typeof contextBudgets !== "object") return null;
   const own = contextBudgets[normalizedPath];
-  const shared = sharedInstructionBudget(normalizedPath, contextBudgets, budgetsKb);
+  const category = budgetCategoryOf(normalizedPath);
+  const shared = resolveSharedBudget(category, normalizedPath, contextBudgets, budgetsKb);
   if (own) return { category: normalizedPath, rule: { ...shared, ...own } };
-  return shared ? { category: "AGENTS.md", rule: shared } : null;
+  return shared ? { category, rule: shared } : null;
 }
 
 function evaluateExactBudget(normalized, content, actualBytes, exact) {

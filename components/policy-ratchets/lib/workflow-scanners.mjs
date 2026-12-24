@@ -1,21 +1,27 @@
 import { DEFAULT_RATCHETS } from "./defaults.mjs";
 import { countPackedFormatPlaceholders, stripYamlCommentsFromLines } from "./if-format-packing.mjs";
+import {
+  ACTION_FILE_RE,
+  advanceNestedBlock,
+  BLOCK_SCALAR_INDICATOR,
+  BLOCK_SCALAR_INDICATOR_RE,
+  blockScalarIndent,
+  collectBlockScalar,
+  indentOf,
+  isNonCommentLine,
+  isWorkflowFile,
+  isWorkflowOrAction,
+  normalizePath,
+  parentKeyPattern,
+  readScalar,
+  resolveSeverity,
+} from "./workflow-yaml.mjs";
 
 export { evaluateLegacyGithubJs } from "./legacy-github-js.mjs";
 export { evaluateNegatedCompoundIf, hasNegatedCompoundCondition } from "./negated-compound-if.mjs";
 
-import { stripTrailingComment } from "./trailing-comments.mjs";
-
-const WORKFLOW_FILE_RE = /^\.github\/workflows\/[^/]+\.ya?ml$/u;
-const ACTION_FILE_RE = /^\.github\/actions\/.+\/action\.ya?ml$/u;
 const RUN_KEY_RE = /^(\s*(?:-\s+)?)(["']?)run\2\s*:\s*(.*)$/su;
 const SCRIPT_KEY_RE = /^(\s*(?:-\s+)?)(["']?)script\2\s*:\s*(.*)$/su;
-const JOB_KEY_RE = /^(["']?)([A-Za-z0-9_-]+)\1\s*:\s*(?:&\S+\s*)?(?:#.*)?$/su;
-const MAPPING_ENTRY_RE = /^(["']?)[\w.-]+\1\s*:(?:\s|$)/u;
-const FLOW_JOB_RE = /^(["']?)([A-Za-z0-9_-]+)\1\s*:\s*(?:&\S+\s*)?\{(?!\s*\})/u;
-const NODE_PROPERTIES_RE = /^(?:[&!]\S*(?:\s+|$))+/u;
-const BLOCK_SCALAR_INDICATOR = String.raw`(?:[&!]\S*\s+)*[|>](?:[1-9][-+]?|[-+]?[1-9]?)?\s*(?:#.*)?`;
-const BLOCK_SCALAR_INDICATOR_RE = new RegExp(`^${BLOCK_SCALAR_INDICATOR}$`, "u");
 const RUN_OR_SCRIPT_BLOCK_RE = new RegExp(
   String.raw`^(?:-\s+)?(["']?)(?:run|script)\1\s*:\s*${BLOCK_SCALAR_INDICATOR}$`,
   "u",
@@ -26,17 +32,6 @@ const ENV_KEY_BLOCK_RE = new RegExp(
 );
 const IF_LINE_RE = /^([ \t]*(?:-[ \t]+)?)(["']?)if\2[ \t]*:([^\r\n]*)$/u;
 const KEY_VALUE_LINE_RE = /^([ \t]*(?:-[ \t]+)?)(["']?)([A-Za-z0-9_.-]+)\2[ \t]*:([^\r\n]*)$/u;
-const USES_KEY_RE = /^(\s*(?:-\s+)?)(["']?)uses\2\s*:\s*(.*)$/su;
-const USES_VALUE_RE = /^["']?([^'"\s#,}]+)/u;
-const FLOW_START_RE = /^(?:-\s+)*(?:(["']?)[\w.-]+\1\s*:\s+)?(?:[&!]\S*\s+)*[[{]/u;
-const FLOW_QUOTED_SCALAR_RE = /(?<=^|[\s,:{[])(?:"((?:[^"\\]|\\.)*)"|'((?:[^']|'')*)')/gu;
-const FLOW_USES_RE = /[{,]\s*uses\s*:\s*([^\s,{}[\]]+)/gu;
-const TIMEOUT_KEY_RE = /^(\s*)(["']?)timeout-minutes\2\s*:\s*((?:\S.*)?)$/u;
-const POSITIVE_TIMEOUT_RE =
-  /^(?!.*[\n\r\u2028\u2029])(["']?)(?:(?=[\d.]*[1-9])\d+(?:\.\d+)?|\$\{\{.+\}\})\1(?:\s+#.*)?$/su;
-const HEX_40_RE = /^[0-9a-f]{40}$/u;
-const DOCKER_DIGEST_RE = /@sha256:[0-9a-f]{64}$/iu;
-const VERSION_TAG_RE = /^v\d+(?:\.\d+)*$/u;
 const SHA_PIN_COMMENT_RE = /@[0-9a-f]{40}["']?[ \t]+#[ \t]*v?[0-9][A-Za-z0-9._-]*[ \t]*$/u;
 const HEREDOC_START_RE = /<<-?\s*['"]?([A-Za-z_][A-Za-z0-9_]*)['"]?/u;
 const LOGICAL_OP_RE = /&&|\|\|/gu;
@@ -62,65 +57,13 @@ const SYNC_MANAGED_CALLER_WORKFLOWS = new Set([
   ".github/workflows/maintenance-check-links-online.yml",
 ]);
 const SYNC_MANAGED_MARKER = "# SYNC-MANAGED FILE: DO NOT EDIT IN THE CONSUMING REPOSITORY.";
-const FIRST_PARTY_ORG_PREFIX = "melodic-software/";
-const FIRST_PARTY_MAIN_PREFIX = "melodic-software/ci-workflows/.github/";
-const FIRST_PARTY_FLOAT_REF = "main";
-const PLATFORM_ACTION_OWNERS = new Set([
-  "actions",
-  "github",
-  "anthropics",
-  "dependabot",
-  "microsoft",
-  "azure",
-  "openai",
-  "google",
-  "google-github-actions",
-]);
-
-const NO_VALUE = String.raw`(?:&\S+(?:\s+(?:#.*)?)?|&\S[^\s#]*#.*|#.*)?`;
-
-function parentKeyPattern(name, flags = "u") {
-  return new RegExp(String.raw`^(?:-\s+)?(["']?)${name}\1\s*:\s*${NO_VALUE}$`, flags);
-}
-
-const JOBS_KEY_RE = parentKeyPattern("jobs", "su");
 const ENV_KEY_RE = parentKeyPattern("env");
 const INPUTS_KEY_RE = parentKeyPattern("inputs");
 const WORKFLOW_CALL_KEY_RE = parentKeyPattern("workflow_call");
 
-function normalizePath(filePath) {
-  return filePath.replaceAll("\\", "/").replace(/^\.\//u, "");
-}
-
-function isWorkflowFile(filePath) {
-  return WORKFLOW_FILE_RE.test(filePath);
-}
-
-export function isWorkflowOrAction(filePath) {
-  return WORKFLOW_FILE_RE.test(filePath) || ACTION_FILE_RE.test(filePath);
-}
-
 export function countPhysicalLines(text) {
   const body = text.replace(/\r?\n$/u, "");
   return body === "" ? 0 : body.split("\n").length;
-}
-
-function indentOf(line) {
-  return line.length - line.trimStart().length;
-}
-
-function resolveSeverity(mode) {
-  return mode === "warn" ? "warning" : "error";
-}
-
-export function readScalar({ lines, index, keyIndent, tail }) {
-  const { blockLines, nextIndex } = collectBlockScalar(lines, index + 1, keyIndent);
-  const body = blockLines.filter((line) => line !== "");
-  if (BLOCK_SCALAR_INDICATOR_RE.test(tail)) return { valueLines: body, nextIndex };
-  const value = tail.replace(NODE_PROPERTIES_RE, "");
-  if (isNonCommentLine(value)) return { valueLines: [value, ...body], nextIndex };
-  const isMapping = body.length === 0 || MAPPING_ENTRY_RE.test(body[0]);
-  return isMapping ? null : { valueLines: body, nextIndex };
 }
 
 function scanInlineCode({ files, keyPattern, limit, onExceed }) {
@@ -186,23 +129,6 @@ export function evaluateInlineScriptLines(
     },
   });
   return findings;
-}
-
-function collectBlockScalar(lines, startIndex, parentIndent) {
-  const blockLines = [];
-  let index = startIndex;
-  while (index < lines.length) {
-    const raw = lines[index] ?? "";
-    if (raw.trim().length === 0) {
-      blockLines.push("");
-      index += 1;
-      continue;
-    }
-    if (indentOf(raw) <= parentIndent) break;
-    blockLines.push(raw.trim());
-    index += 1;
-  }
-  return { blockLines, nextIndex: index };
 }
 
 function isShellScriptIndicatorLine(line) {
@@ -519,10 +445,6 @@ function makeWorkflowInputFinding(file, line, count, limit) {
   };
 }
 
-function isNonCommentLine(trimmed) {
-  return trimmed.length > 0 && !trimmed.startsWith("#");
-}
-
 function isWorkflowCallKey(indent, trimmed) {
   return indent > 0 && WORKFLOW_CALL_KEY_RE.test(trimmed);
 }
@@ -591,26 +513,6 @@ export function evaluateWorkflowAndActionInputs(
   const limits = { maxWorkflowInputs, maxActionInputs, maxWorkflowInputsByFile };
   for (const file of files) scanFileInputs(file, limits, findings);
   return findings;
-}
-
-function blockScalarIndent(line) {
-  const indent = indentOf(line);
-  let keyIndent = indent;
-  let rest = line.slice(indent);
-  if (rest.length === 0 || rest.startsWith("#")) return null;
-  let hadSequenceItem = false;
-  while (true) {
-    const seqMatch = /^-\s+/u.exec(rest);
-    if (!seqMatch) break;
-    hadSequenceItem = true;
-    keyIndent += seqMatch[0].length;
-    rest = rest.slice(seqMatch[0].length);
-  }
-  if (hadSequenceItem && BLOCK_SCALAR_INDICATOR_RE.test(rest.trim())) return indent;
-  const colonIndex = rest.indexOf(":");
-  if (colonIndex <= 0) return null;
-  const afterColon = rest.slice(colonIndex + 1).trim();
-  return BLOCK_SCALAR_INDICATOR_RE.test(afterColon) ? keyIndent : null;
 }
 
 function hasDisallowedInlineComment(line) {
@@ -753,226 +655,6 @@ export function evaluateWorkflowLineCount(
         message: `workflow has ${String(lineCount)} lines (max ${String(maxWorkflowLines)}). Fix: move related jobs to a reusable workflow, or repeated steps to a composite action. Not a fix: deleting blank lines, joining lines, or raising maxWorkflowLines.`,
       });
     }
-  }
-  return findings;
-}
-
-function findBlockEnd(lines, startIndex, parentIndent) {
-  let index = startIndex;
-  while (index < lines.length) {
-    const raw = lines[index] ?? "";
-    if (raw.trim().length > 0 && indentOf(raw) <= parentIndent) break;
-    index += 1;
-  }
-  return index;
-}
-
-function advanceNestedBlock(subLine, subIndent, nestedBlockIndent) {
-  if (nestedBlockIndent >= 0 && subIndent > nestedBlockIndent) {
-    return { skip: true, nestedBlockIndent };
-  }
-  const nextBlock = blockScalarIndent(subLine);
-  return { skip: false, nestedBlockIndent: nextBlock === null ? -1 : nextBlock };
-}
-
-function isPositiveTimeout(lines, index) {
-  const match = TIMEOUT_KEY_RE.exec(lines[index] ?? "");
-  if (!match) return false;
-  const scalar = readScalar({ lines, index, keyIndent: match[1].length, tail: match[3] });
-  return POSITIVE_TIMEOUT_RE.test(scalar?.valueLines.join(" ") ?? "");
-}
-
-function inspectJobProps(lines, startIndex, endIndex, jobIndent) {
-  let hasUses = false;
-  let hasTimeout = false;
-  let propIndent = -1;
-  let nestedBlockIndent = -1;
-  for (let j = startIndex; j < endIndex; j += 1) {
-    const subLine = lines[j] ?? "";
-    const subTrimmed = subLine.trim();
-    if (!isNonCommentLine(subTrimmed)) continue;
-    const subIndent = indentOf(subLine);
-    const blockState = advanceNestedBlock(subLine, subIndent, nestedBlockIndent);
-    nestedBlockIndent = blockState.nestedBlockIndent;
-    if (blockState.skip) continue;
-    if (propIndent < 0 && subIndent > jobIndent) propIndent = subIndent;
-    if (subIndent !== propIndent) continue;
-    hasUses ||= /^(["']?)uses\1\s*:/u.test(subTrimmed);
-    hasTimeout ||= isPositiveTimeout(lines, j);
-  }
-  return { hasUses, hasTimeout };
-}
-
-function tryParseJobAtLine(lines, index, indent, state, jobs) {
-  const trimmed = (lines[index] ?? "").trim();
-  if (state.jobIndent < 0) state.jobIndent = indent;
-  if (indent !== state.jobIndent) return index;
-  const flowName = FLOW_JOB_RE.exec(trimmed)?.[2];
-  if (flowName) jobs.push({ name: flowName, line: index + 1, isFlow: true });
-  const jobMatch = JOB_KEY_RE.exec(trimmed);
-  if (!jobMatch) return index;
-  const endIndex = findBlockEnd(lines, index + 1, indent);
-  jobs.push({
-    name: jobMatch[2] ?? "job",
-    line: index + 1,
-    ...inspectJobProps(lines, index + 1, endIndex, indent),
-  });
-  return endIndex - 1;
-}
-
-function collectJobsInWorkflow(content) {
-  const lines = content.split(/\r?\n/u);
-  const jobs = [];
-  let inJobs = false;
-  const state = { jobIndent: -1, blockIndent: -1 };
-  for (let i = 0; i < lines.length; i += 1) {
-    const line = lines[i] ?? "";
-    const trimmed = line.trim();
-    if (!isNonCommentLine(trimmed)) continue;
-    const indent = indentOf(line);
-    const blockState = advanceNestedBlock(line, indent, state.blockIndent);
-    if (blockState.skip) continue;
-    state.blockIndent = blockState.nestedBlockIndent;
-    if (indent === 0) {
-      inJobs = JOBS_KEY_RE.test(trimmed);
-      if (FLOW_JOB_RE.exec(trimmed)?.[2] === "jobs") {
-        jobs.push({ name: "jobs", line: i + 1, isFlow: true });
-      }
-      state.jobIndent = -1;
-      continue;
-    }
-    if (!inJobs) continue;
-    state.blockIndent = -1;
-    i = tryParseJobAtLine(lines, i, indent, state, jobs);
-  }
-  return jobs;
-}
-
-function describeMissingTimeout(job) {
-  if (job.isFlow) {
-    return `'${job.name}' is written in { } form, which hides job timeouts from this check. Fix: write one key per line, indented, without braces. Not a fix: spreading the braces over more lines.`;
-  }
-  return `job '${job.name}' sets no positive timeout-minutes. Fix: set it to a number a little above the job's normal run time. Not a fix: 360, which is the GitHub default.`;
-}
-
-export function evaluateJobTimeouts(files, mode = DEFAULT_RATCHETS.requireJobTimeout) {
-  if (mode === "off") return [];
-  const severity = resolveSeverity(mode);
-  const findings = [];
-  for (const file of files) {
-    const normalized = normalizePath(file.path);
-    if (!isWorkflowFile(normalized)) continue;
-    for (const job of collectJobsInWorkflow(file.content)) {
-      if (job.hasUses || job.hasTimeout) continue;
-      findings.push({
-        rule: "require-job-timeout",
-        severity,
-        file: normalized,
-        line: job.line,
-        actual: 1,
-        limit: 0,
-        name: job.name,
-        message: describeMissingTimeout(job),
-      });
-    }
-  }
-  return findings;
-}
-
-function isExemptUsesRef(usesTarget, strict) {
-  if (usesTarget.startsWith("./") || usesTarget.startsWith("$/")) return true;
-  if (usesTarget.startsWith("docker://")) return DOCKER_DIGEST_RE.test(usesTarget);
-  const atIndex = usesTarget.lastIndexOf("@");
-  if (atIndex <= 0) return false;
-  const repoPath = usesTarget.slice(0, atIndex);
-  const ref = usesTarget.slice(atIndex + 1);
-  if (HEX_40_RE.test(ref)) return true;
-  if (repoPath.startsWith(FIRST_PARTY_MAIN_PREFIX) && ref === FIRST_PARTY_FLOAT_REF) return true;
-  if (strict) return false;
-  if (repoPath.startsWith(FIRST_PARTY_ORG_PREFIX) && ref === FIRST_PARTY_FLOAT_REF) return true;
-  const slashIndex = repoPath.indexOf("/");
-  if (slashIndex > 0) {
-    const owner = repoPath.slice(0, slashIndex).toLowerCase();
-    if (PLATFORM_ACTION_OWNERS.has(owner) && VERSION_TAG_RE.test(ref)) return true;
-  }
-  return false;
-}
-
-function describeUnpinnedUses(usesTarget) {
-  if (usesTarget.startsWith("docker://")) {
-    return `image reference '${usesTarget}' is not pinned to a digest. Fix: end it with @sha256:<64-character digest>. Not a fix: a tag.`;
-  }
-  return `action reference '${usesTarget}' is not pinned to a full commit SHA. Fix: end it with @<40-character SHA> # <version>, or with @${FIRST_PARTY_FLOAT_REF} for ${FIRST_PARTY_MAIN_PREFIX}. Not a fix: a short SHA, a branch other than ${FIRST_PARTY_FLOAT_REF}, or a tag of a third-party action.`;
-}
-
-function normalizeFlowLine(line) {
-  const unquoted = line.replace(FLOW_QUOTED_SCALAR_RE, (_match, double, single) => {
-    const value = double ?? single;
-    return /^[^\s#,{}[\]]+$/u.test(value) ? value : "_";
-  });
-  return stripTrailingComment(unquoted);
-}
-
-function readFlowCollection(lines, startIndex) {
-  const parts = [];
-  let depth = 0;
-  let nextIndex = startIndex;
-  do {
-    const part = normalizeFlowLine(lines[nextIndex] ?? "");
-    parts.push(part);
-    depth += part.replace(/[^[{]/gu, "").length - part.replace(/[^\]}]/gu, "").length;
-    nextIndex += 1;
-  } while (depth > 0 && nextIndex < lines.length);
-  return { text: parts.join(" "), nextIndex };
-}
-
-function readUsesTargets(lines, index) {
-  if (FLOW_START_RE.test((lines[index] ?? "").trim())) {
-    const { text, nextIndex } = readFlowCollection(lines, index);
-    return { targets: [...text.matchAll(FLOW_USES_RE)].map((match) => match[1]), nextIndex };
-  }
-  const match = USES_KEY_RE.exec(lines[index] ?? "");
-  if (!match) return { targets: [], nextIndex: index + 1 };
-  const scalar = readScalar({ lines, index, keyIndent: match[1].length, tail: match[3] });
-  const target = USES_VALUE_RE.exec(scalar?.valueLines[0] ?? "")?.[1];
-  return { targets: target ? [target] : [], nextIndex: index + 1 };
-}
-
-function scanFileShaPins(normalized, lines, strict, severity, findings) {
-  let blockIndent = -1;
-  for (let i = 0; i < lines.length; i += 1) {
-    const line = lines[i] ?? "";
-    if (!isNonCommentLine(line.trim())) continue;
-    const blockState = advanceNestedBlock(line, indentOf(line), blockIndent);
-    blockIndent = blockState.nestedBlockIndent;
-    if (blockState.skip) continue;
-    const { targets, nextIndex } = readUsesTargets(lines, i);
-    for (const target of targets) {
-      if (isExemptUsesRef(target, strict)) continue;
-      findings.push({
-        rule: "require-sha-pins",
-        severity,
-        file: normalized,
-        line: i + 1,
-        actual: 1,
-        limit: 0,
-        name: target,
-        message: describeUnpinnedUses(target),
-      });
-    }
-    i = nextIndex - 1;
-  }
-}
-
-export function evaluateActionShaPins(files, mode = DEFAULT_RATCHETS.requireShaPins, options = {}) {
-  if (mode === "off") return [];
-  const strict = Boolean(options.strict);
-  const severity = resolveSeverity(mode);
-  const findings = [];
-  for (const file of files) {
-    const normalized = normalizePath(file.path);
-    if (!isWorkflowOrAction(normalized)) continue;
-    scanFileShaPins(normalized, file.content.split(/\r?\n/u), strict, severity, findings);
   }
   return findings;
 }

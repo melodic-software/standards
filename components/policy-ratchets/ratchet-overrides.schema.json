@@ -47,6 +47,13 @@
       "type": "object",
       "additionalProperties": { "type": "string", "minLength": 1 }
     },
+    "bannedLiterals": { "$ref": "#/$defs/ratchetToggle" },
+    "bannedLiteralExceptions": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z0-9-]+$" },
+      "additionalProperties": { "$ref": "#/$defs/reasonByPath" }
+    },
+    "magicIds": { "$ref": "#/$defs/ratchetToggle" },
     "contextBudgetsKb": {
       "type": "object",
       "additionalProperties": { "type": "integer", "minimum": 1, "maximum": 512 }
@@ -62,6 +69,11 @@
       "type": "array",
       "uniqueItems": true,
       "items": { "type": "string", "minLength": 1 }
+    },
+    "reasonByPath": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": { "type": "string", "minLength": 1 }
     },
     "exactContextBudget": {
       "type": "object",

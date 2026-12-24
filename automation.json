@@ -17,7 +17,7 @@
       "draft": "allow",
       "exemptAuthors": ["dependabot[bot]"]
     },
-    "affectedTestCommand": "npm run test:repo-contracts && npm run lint:repo-contracts && npm run lint:context-budget && npm run lint:md",
+    "affectedTestCommand": "npm run test:repo-contracts && npm run lint:repo-contracts && npm run lint:policy-ratchets && npm run lint:md",
     "staticAnalysis": {
       "mode": "enforcing",
       "tools": {

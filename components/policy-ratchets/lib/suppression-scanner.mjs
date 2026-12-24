@@ -78,7 +78,7 @@ const REASON_RE = new RegExp(
   String.raw`(?<![\w-])(${Object.keys(SUPPRESSION_CATEGORIES).join("|")}):([^\n]*)`,
   "gu",
 );
-const PLACEHOLDER_RE = /<[ \t]*(?!https?:)\p{L}[^<>\n]*>/gu;
+const PLACEHOLDER_RE = /<(?![ \t]*https?:)[ \t\d_*.)]*\p{L}(?:[^<>\n]|<[^<>\n]*>)*>/gu;
 
 function holdsWord(reason) {
   const written = reason.replace(PLACEHOLDER_RE, " ");

@@ -105,6 +105,7 @@ node components/github-actions-conventions/naming-lint.mjs --root . --mode enfor
 | `gate-ci-status-aggregation` | error | `ci-status` lacks `needs.*.result`, `toJSON(needs)`, or per-job `needs.<id>.result` for every required sibling |
 | `gate-ci-status-advisory-drift` | error | Declared `advisoryJobs` entry is missing from workflow or already in `ci-status.needs` |
 | `merge-group-push-duplicate` | error | `pr-require-checks.yml` declares both `merge_group` and `push` triggers |
+| `merge-group-missing-schedule` | error | `pr-require-checks.yml` declares `merge_group` but no `schedule` with a `cron` that runs every day |
 | `cache-key-missing-arch` | error | `actions/cache` or `actions/cache/restore` step `with.key` (including nested `parallel:` blocks) omits `${{ runner.arch }}` (excluding pure single-expression passthroughs) |
 | `job-id-kebab` | error | Non-kebab-case job id |
 | `job-id-stage-word` | warning | Job id starts with a stage word but is not a known slot |

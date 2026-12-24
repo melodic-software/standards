@@ -33,6 +33,9 @@
     "testRunnerFiles",
     "testFileGlobs",
     "unwiredTestExceptions",
+    "bannedLiterals",
+    "bannedLiteralExceptions",
+    "magicIds",
     "contextBudgetsKb",
     "contextBudgets"
   ],
@@ -76,6 +79,13 @@
       "type": "object",
       "additionalProperties": { "type": "string", "minLength": 1 }
     },
+    "bannedLiterals": { "$ref": "#/$defs/ratchetMode" },
+    "bannedLiteralExceptions": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z0-9-]+$" },
+      "additionalProperties": { "$ref": "#/$defs/reasonByPath" }
+    },
+    "magicIds": { "$ref": "#/$defs/ratchetMode" },
     "contextBudgetsKb": {
       "type": "object",
       "additionalProperties": { "type": "integer", "minimum": 1 }
@@ -91,6 +101,11 @@
       "type": "array",
       "uniqueItems": true,
       "items": { "type": "string", "minLength": 1 }
+    },
+    "reasonByPath": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": { "type": "string", "minLength": 1 }
     },
     "exactContextBudget": {
       "type": "object",

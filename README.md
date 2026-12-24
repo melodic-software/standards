@@ -72,7 +72,7 @@ Run repo contract checks, policy suites, and shell tests via [`package.json`](pa
 
 ```bash
 npm run test:repo-contracts && npm run lint:repo-contracts
-npm run lint:md && npm run lint:hooks && npm run lint:context-budget
+npm run lint:md && npm run lint:hooks && npm run lint:policy-ratchets
 bash harness/shell/run-tests.sh
 ```
 

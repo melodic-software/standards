@@ -3,14 +3,14 @@ import test from "node:test";
 
 import { evaluateCantFailTests } from "./lib/cant-fail-scanners.mjs";
 import { evaluateFunctionParams } from "./lib/code-scanners.mjs";
+import { evaluateJobTimeouts } from "./lib/job-timeouts.mjs";
+import { evaluateActionShaPins } from "./lib/sha-pins.mjs";
 import { scanConfigSuppressions } from "./lib/suppression-configs.mjs";
 import {
-  evaluateActionShaPins,
   evaluateEnvScripts,
   evaluateIfFormatPacking,
   evaluateInlineRunLines,
   evaluateInlineScriptLines,
-  evaluateJobTimeouts,
   evaluateWorkflowAndActionInputs,
   evaluateWorkflowComments,
   evaluateWorkflowIfComplexity,

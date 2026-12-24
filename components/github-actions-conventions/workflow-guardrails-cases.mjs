@@ -103,7 +103,9 @@ test("merge-group-push-duplicate rejects pr-require-checks.yml with both merge_g
   push:
     branches: [main]
   merge_group:
-    types: [checks_requested]`),
+    types: [checks_requested]
+  schedule:
+    - cron: "17 8 * * *"`),
   });
   const mapFindings = await lintRepository({ root: mapRoot, vocabulary, mode: "enforcing" });
   assert.deepEqual(
@@ -130,12 +132,64 @@ test("merge-group-push-duplicate rejects pr-require-checks.yml with both merge_g
     [
       {
         level: "error",
+        rule: "merge-group-missing-schedule",
+        file: ".github/workflows/pr-require-checks.yml",
+        line: 2,
+      },
+      {
+        level: "error",
         rule: "merge-group-push-duplicate",
         file: ".github/workflows/pr-require-checks.yml",
         line: 2,
       },
     ],
   );
+});
+
+const MERGE_QUEUE_GATE = `on:
+  pull_request:
+    types: [opened, synchronize]
+  merge_group:
+    types: [checks_requested]`;
+
+async function findGateRules(onBlock) {
+  const root = await makeTempRepo({
+    ".github/workflows/pr-require-checks.yml": gateWorkflow(onBlock),
+  });
+  return (await lintRepository({ root, vocabulary, mode: "enforcing" })).map(
+    ({ level, rule, line }) => ({ level, rule, line }),
+  );
+}
+
+test("merge-group-missing-schedule accepts a daily cron, and a gate without merge_group", async () => {
+  const cron = '  schedule:\n    - cron: "17 8 * * *"';
+  assert.deepEqual(await findGateRules(`${MERGE_QUEUE_GATE}\n${cron}`), []);
+  assert.deepEqual(
+    await findGateRules(`${MERGE_QUEUE_GATE}\n${cron}\n  workflow_dispatch: {}`),
+    [],
+  );
+  assert.deepEqual(await findGateRules("on:\n  pull_request:\n    types: [opened]"), []);
+});
+
+test("merge-group-missing-schedule rejects a merge queue gate without a daily cron", async () => {
+  for (const extraTrigger of [
+    "",
+    "\n  workflow_dispatch: {}",
+    "\n  schedule:",
+    "\n  schedule: []",
+    '\n  schedule:\n    - cron: ""',
+    '\n  schedule:\n    - cron: "17 8 * * 0"',
+    '\n  schedule:\n    - cron: "17 8 1 * *"',
+  ]) {
+    assert.deepEqual(
+      await findGateRules(`${MERGE_QUEUE_GATE}${extraTrigger}`),
+      [{ level: "error", rule: "merge-group-missing-schedule", line: 5 }],
+      extraTrigger,
+    );
+  }
+  assert.deepEqual(await findGateRules("on: [pull_request, merge_group, schedule]"), [
+    { level: "error", rule: "merge-group-missing-schedule", line: 2 },
+  ]);
 });
 
 test("cache-key-missing-arch allows runner.arch keys, save steps, and pure single-expression passthroughs", async () => {
@@ -353,7 +407,9 @@ test("guardrail rules downgrade to warning in advisory mode and fail CLI in enfo
     ".github/workflows/pr-require-checks.yml": gateWorkflow(`on:
   pull_request: {}
   merge_group: {}
-  push: {}`),
+  push: {}
+  schedule:
+    - cron: "17 8 * * *"`),
   });
   const advisory = await runAnalyzer(["--root", root, "--mode", "advisory", "--format", "json"]);
   assert.equal(advisory.code, 0);

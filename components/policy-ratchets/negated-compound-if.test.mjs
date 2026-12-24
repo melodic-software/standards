@@ -36,6 +36,7 @@ test("policy-ratchets defaults tighten maxIfOperators to 2 and align context bud
     byId.get("always-loaded-instructions").maxLines,
   );
   assert.equal(DEFAULT_RATCHETS.contextBudgetsKb.prompts, byId.get("ci-prompts").maxBytes / 1024);
+  assert.equal(DEFAULT_RATCHETS.contextBudgets.prompts.maxLines, byId.get("ci-prompts").maxLines);
   assert.equal(DEFAULT_RATCHETS.maxWorkflowLines, byId.get("workflows").maxLines);
 });
 
