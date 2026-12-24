@@ -201,6 +201,15 @@ for part in git-hooks/{{commit,non-reindent}-ranges.awk,gitleaks-scan.sh} hooks/
       "$(CHECK="$COPY/git-hooks/pre-commit-content.sh" check "$REPO")"
   done
 done
+for state in missing empty; do
+  spoil_part "$state" "$COPY/lib/path-detection/machine-path-patterns.sh"
+  got="$(CHECK="$COPY/git-hooks/pre-commit-content.sh" check "$REPO")"
+  expect "with machine-path-patterns.sh $state the hook stops and names the fix, also for a plugin" "1|yes" \
+    "${got%%|*}|$(says "$got" "machine-path-patterns.sh is missing or empty in $COPY/lib/path-detection, so this check did not run. Fix: restore it from Git or run the sync that writes it; for an installed or fetched hook, repeat the install with --force (lefthook install --force for a folder in lefthook-remotes); for an installed plugin, uninstall that plugin and install it again. Not a fix: skipping the hook or writing the file by hand.")"
+  git -C "$COPY" restore lib/path-detection/machine-path-patterns.sh
+  expect "restoring the $state machine-path-patterns.sh from Git clears that" "$want" \
+    "$(CHECK="$COPY/git-hooks/pre-commit-content.sh" check "$REPO")"
+done
 
 if command -v lefthook >/dev/null; then
   ROOT="$PLUGIN/../.."

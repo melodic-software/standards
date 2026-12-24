@@ -289,12 +289,27 @@ both_dir="$work/bin-both"
 mkdir "$both_dir"
 ln -s "$jq_bin" "$both_dir/jq"
 ln -s "$node_bin" "$both_dir/node"
-rm "$layout/lib/automation-conventions-query.jq"
-out="$(from_layout "$both_dir")"
-assert_exit "node reads the file when only the jq program is missing" 0 "$?"
-assert_eq "node returns the value when only the jq program is missing" "melodic-software/standards" "$out"
-from_layout "$jq_only_dir" >/dev/null
-assert_exit "jq without its program exits 3" 3 "$?"
+for reader in jq:jq node:mjs; do
+  program="automation-conventions-query.${reader#*:}"
+  reader="${reader%:*}"
+  for state in missing empty; do
+    rm "$layout/lib/$program"
+    [[ "$state" == missing ]] || : >"$layout/lib/$program"
+    out="$(from_layout "$both_dir")"
+    assert_exit "the other reader reads the file when only $program is $state" 0 "$?"
+    assert_eq "the other reader returns the value when only $program is $state" "melodic-software/standards" "$out"
+    from_layout "$work/bin-$reader" >/dev/null
+    assert_exit "$reader with $program $state exits 3" 3 "$?"
+    assert_eq "the reason names the $state $program and how to restore it" \
+      "was not read, because $program is missing or empty in $layout/lib. Not a fix: deleting automation.json or its settings. Fix: restore it from Git or run the sync that writes it; for an installed or fetched hook, repeat the install with --force (lefthook install --force for a folder in lefthook-remotes); for an installed plugin, uninstall that plugin and install it again" \
+      "$(unread_reason "$layout/lib" "$work/bin-$reader" 3)"
+    assert_contains "without AUTOMATION_CONVENTIONS_DIR the reason says where the $state $program belongs" \
+      "$(PATH="$work/bin-$reader" "$sh_path" -c '. "$1" && automation_conventions_unread_reason 3' "$layout/guardrails/caller.sh" "$layout/lib/automation-conventions.sh")" \
+      "$program is missing or empty beside automation-conventions.sh. Not a fix"
+    cp "$helper_dir/$program" "$layout/lib/"
+    assert_eq "restoring the $state $program clears that" "melodic-software/standards" "$(from_layout "$work/bin-$reader")"
+  done
+done
 
 crlf_dir="$work/bin-crlf"
 mkdir "$crlf_dir"
@@ -308,10 +323,5 @@ run_case "$sh_path" "$crlf_dir" automation_conventions_get "$work/automation.jso
 assert_eq "a value from a jq that writes CRLF has no carriage return" "block" "$out"
 run_case "$sh_path" "$crlf_dir" automation_conventions_list "$work/automation.json" conventions.sourceControl.worktreeRegenerableFolders
 assert_eq "a list from a jq that writes CRLF keeps each entry and has no carriage return" $'dist\nnode_modules\nbin/Debug' "$out"
-
-out="$(unread_reason "$layout/lib" "$jq_only_dir" 3)"
-assert_contains "the reason names the program that is missing" "$out" "automation-conventions-query.jq is not beside automation-conventions.sh"
-assert_contains "the reason says where to copy the program from" "$out" "Fix: copy it there from components/lefthook/lib of melodic-software/standards"
-assert_not_contains "the reason does not ask for a tool that is there" "$out" "Fix: install"
 
 [[ $FAILED -eq 0 ]] || exit 1
