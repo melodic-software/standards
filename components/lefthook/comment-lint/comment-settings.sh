@@ -70,9 +70,8 @@ a setting that is refused in the first is read from it, and no other one. A seco
 that setting out repairs nothing: the refusal stands. When the whole first file is refused, that
 goes for each setting that its text names.
 Nothing is read (exit 4) either when the org or the team layer sets comment_lint to anything but
-off, report or block, an empty value included, sets it twice, or sets it in a file that does not
-parse, or when the level would come from a comment-policy.yaml that does not parse, whatever keys it
-seems to set. $COMMENT_LEVEL_REPAIR may give the level to read in its place.
+off, report or block, an empty value included, sets it twice, or names it anywhere but in a comment
+line of a file that does not parse. $COMMENT_LEVEL_REPAIR may give the level to read in its place.
 
 Usage: comment-settings.sh [<dir>]
        comment-settings.sh --lint [<dir>]
@@ -103,7 +102,7 @@ A layer that does not apply (no git working tree, a root that is $HOME or an
 ancestor of it, a broken pointer) prints every key as unset with that reason. The
 caller resolves userConfig and the defaults. Exit 2 on a usage error, 3 when the
 baseline of melodic-software/standards applies and gives no valid comment_lint and comment_posture,
-4 when automation.json or a setting in it cannot be read, or comment_lint is an unknown level.
+4 when automation.json, a setting in it or a comment_lint level cannot be read, as described above.
 EOF
 }
 
@@ -389,6 +388,7 @@ KEY_RE="[\"']?([A-Za-z0-9_-]+)[\"']?[[:space:]]*:"
 FILE_NAMES=()
 FILE_STATE=()
 FILE_ROOT_KEY_LINES=()
+FILE_UNPARSED_WORDS=()
 FILE_RECORDS=()
 FILE_PARSE_PROBLEM=()
 FILE_PARSE_FIX=()
@@ -473,6 +473,7 @@ load() {
   FILE_NAMES[slot]="$1"
   FILE_STATE[slot]=absent
   FILE_ROOT_KEY_LINES[slot]=""
+  FILE_UNPARSED_WORDS[slot]=""
   FILE_RECORDS[slot]=""
   [[ -f "$path" ]] || return 0
   while IFS= read -r line || [[ -n "$line" ]]; do
@@ -491,8 +492,19 @@ load() {
   else
     FILE_STATE[slot]=unparsed
     explain_unparsed "${records##*$'\n'}" "$path"
+    FILE_UNPARSED_WORDS[slot]="$(unparsed_words "$path")"
   fi
 }
+
+unparsed_words() {
+  if [[ -r "$1" ]]; then
+    printf ' %s ' "$(tr -d '\0' <"$1" | LC_ALL=C grep -av '^[^[:alnum:]]*#' | LC_ALL=C tr -cs 'A-Za-z0-9_-' ' ')"
+  else
+    printf '%s' "$POLICY_KEYS"
+  fi
+}
+
+may_hide_key() { [[ "${FILE_UNPARSED_WORDS[slot]}" == *" $1 "* ]]; }
 
 explain_unparsed() {
   local error="${1#error$'\t'}"
@@ -507,7 +519,7 @@ explain_unparsed() {
     return 0
   fi
   FILE_PARSE_PROBLEM[slot]="does not parse at line ${error%%$'\t'*}: ${error#*$'\t'}"
-  FILE_PARSE_FIX[slot]="correct line ${error%%$'\t'*}, and write the file in UTF-8 and block style, with each key once, each value on one line, a value that holds \\ or ': ' in single quotes, and no {...}, anchor, tag or ---, and keep the values that were meant"
+  FILE_PARSE_FIX[slot]="correct line ${error%%$'\t'*}, and write the file in UTF-8 without a byte order mark and in block style, with each key once, each value on one line, a value that holds \\ or ': ' in single quotes, and no {...}, anchor, tag or ---, and keep the values that were meant"
 }
 
 key_count() {
@@ -526,7 +538,7 @@ sets_key() {
 layer_for() {
   if [[ "$1" == "$POLICY" ]] && auto_sets_key "$2"; then
     layer="$AUTOMATION_FILE"
-  elif sets_key "$1" "$2" || [[ "${FILE_STATE[slot]}" == unparsed ]]; then
+  elif sets_key "$1" "$2" || may_hide_key "$2"; then
     layer="$1"
   elif [[ "$1" == "$POLICY" ]]; then
     layer="$TEAM"
@@ -659,8 +671,8 @@ read_layer() {
     bad="${FILE_PARSE_PROBLEM[slot]}"
     if ((count > 0)); then
       repair_level "$2" "the file sets comment_lint but $bad" "${FILE_PARSE_FIX[slot]}"
-    elif [[ "$1" == "$POLICY" ]]; then
-      repair_level "$2" "the file $bad" "${FILE_PARSE_FIX[slot]}"
+    elif may_hide_key "$2"; then
+      repair_level "$2" "the file names comment_lint but $bad" "${FILE_PARSE_FIX[slot]}"
     fi
     return 0
   fi
