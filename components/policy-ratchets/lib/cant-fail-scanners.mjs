@@ -367,6 +367,7 @@ function scanFocusedJsTests(file, lines, severity) {
 }
 
 const TRAILING_BACKTICK_RE = /(?<!`)(?:``)*`$/u;
+const STARTS_WITH_PIPE_RE = /^\s*\|(?!\|)/u;
 
 function readPowerShellLineEnd({ code, uncommented }) {
   const isCodeEnd = /\s$/u.test(code);
@@ -379,24 +380,30 @@ function readPowerShellLineEnd({ code, uncommented }) {
   };
 }
 
+function continuesPipeline(pipeline, { code }) {
+  return pipeline.endsInPipe || pipeline.continuesCommand || STARTS_WITH_PIPE_RE.test(code);
+}
+
 function joinPowerShellPipelines(lines) {
   const joined = [...lines];
   let pipeline = null;
   for (const [index, line] of lexLines(lines.join("\n"), "powershell").entries()) {
+    if (line.uncommented.trim() === "") {
+      if (pipeline?.endsInPipe) continue;
+      const isComment = line.comments.length > 0;
+      pipeline = pipeline && isComment ? { ...pipeline, continuesCommand: false } : null;
+      continue;
+    }
     const { text, endsInPipe, continuesCommand } = readPowerShellLineEnd(line);
-    const isBlank = line.uncommented.trim() === "";
-    if (isBlank && pipeline?.endsInPipe) continue;
-    if (isBlank) pipeline = null;
-    const isContinued = pipeline !== null;
-    pipeline ??= { start: index, code: "", comments: [] };
+    const isContinued = pipeline !== null && continuesPipeline(pipeline, line);
+    if (!isContinued) pipeline = { start: index, code: "", comments: [] };
     pipeline.code += ` ${text}`;
     pipeline.comments.push(...line.comments);
-    pipeline.endsInPipe = endsInPipe;
+    Object.assign(pipeline, { endsInPipe, continuesCommand });
     if (isContinued) {
       joined[index] = "";
       joined[pipeline.start] = [pipeline.code, ...pipeline.comments].join(" #");
     }
-    if (!endsInPipe && !continuesCommand) pipeline = null;
   }
   return joined;
 }

@@ -332,6 +332,27 @@ test("evaluateCantFailTests joins the lines of a command that a backtick continu
   }
 });
 
+test("evaluateCantFailTests joins a pipeline whose next line starts with a pipe", () => {
+  for (const lines of [
+    ["$x", "| Should -Be $x"],
+    ["$x # note", "  | Should -Be $x"],
+    ["$x", "# note", "| Should -Be $x"],
+    ["$x `", "# note", "| Should -Be $x"],
+    ["$x", "| Should `", "  -Be $x"],
+  ]) {
+    assert.deepEqual(pesterKinds(...lines), ["inert-assertion"], lines.join("\n"));
+  }
+  for (const lines of [
+    ["Get-Thing", "| Select-Object -First 1", "| Should -Be 1"],
+    ["Get-Thing -Fixture $x", "| Should -Be $x"],
+    ["$x", "", "| Should -Be $x"],
+    ["$x", "|| Get-Thing | Should -Be $x"],
+    ["$x", "$text = 'a", "| b'", "$text | Should -Be $x"],
+  ]) {
+    assert.deepEqual(pesterKinds(...lines), [], lines.join("\n"));
+  }
+});
+
 test("evaluateCantFailTests treats PowerShell backticks as continuations and escapes while preserving JS template literals", () => {
   const psContent = [
     'It "asserts after backtick continuation" {',
