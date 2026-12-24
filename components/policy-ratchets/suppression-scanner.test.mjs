@@ -7,6 +7,7 @@ import { scanConfigSuppressions } from "./lib/suppression-configs.mjs";
 import { SUPPRESSION_CATEGORIES, scanInlineSuppressions } from "./lib/suppression-scanner.mjs";
 
 const ALLOW = ["gitleaks", "allow"].join(":");
+const EXEMPT = ["cant-fail-ok", ""].join(":");
 const LINK = "https://example.com/issues/1";
 const CONFIG_REASON = `outside-limit: another tool owns it: ${LINK}`;
 const summarize = ({ line, tool, rule, scope, isExplained }) =>
@@ -41,6 +42,9 @@ const DIRECTIVES = [
   ["a.py", "import x  # type: ignore[import-untyped]", "type: ignore import-untyped"],
   ["a.py", "x = y  # ty: ignore[unresolved-reference]", "ty unresolved-reference"],
   ["a.py", "x = y  # pyright: ignore", "pyright -"],
+  ["a.py", "# pyright: basic", "pyright basic in the whole file"],
+  ["a.py", "#pyright:standard", "pyright standard in the whole file"],
+  ["a.py", "# pyright: strict, reportX = none", "pyright reportX in the whole file"],
   ["a.py", "def f():  # pylint: disable=too-many-lines", "pylint too-many-lines"],
   ["a.py", "if x:  # pragma: no cover", "coverage.py -"],
   ["a.py", "run(x)  # nosec B602", "bandit B602"],
@@ -80,6 +84,12 @@ const DIRECTIVES = [
   ["a.toml", `key = "x" # ${ALLOW}`, "gitleaks -"],
   ["a.sh", "x # spellchecker:disable-line", "typos -"],
   ["a.sh", "x # editorconfig-checker-disable-line", "editorconfig-checker -"],
+  ["a.test.ts", `// ${EXEMPT} smoke run`, "cant-fail-ok -"],
+  ["a.test.ts", `test("${EXEMPT} runs", () => {`, "cant-fail-ok -"],
+  ["test_a.py", `    """${EXEMPT} smoke run."""`, "cant-fail-ok -"],
+  ["a_test.go", `f() // ${["audit-ignore", ""].join(":")} smoke run`, "cant-fail-ok -"],
+  ["pyproject.toml", `a = 1 # ${EXEMPT}smoke run`, "cant-fail-ok -"],
+  ["pytest.ini", `addopts = --reruns 2 # ${EXEMPT} smoke run`, "cant-fail-ok -"],
 ];
 
 for (const [file, line, expected] of DIRECTIVES) {
@@ -98,6 +108,28 @@ test("each rule that one directive names is one suppression", () => {
     "1 type: ignore arg-type",
     "1 noqa S603",
   ]);
+});
+
+test("a cant-fail marker and a directive in one comment are two suppressions", () => {
+  assert.deepEqual(inline("a.test.ts", `// nosemgrep ${EXEMPT} ${CONFIG_REASON}`), [
+    "1 semgrep -",
+    "1 cant-fail-ok - explained",
+  ]);
+  const eslint = "eslint-disable-line no-eval -- false-positive: some words,";
+  assert.deepEqual(inline("a.test.ts", `f(); // ${eslint} ${EXEMPT} x`), [
+    "1 eslint no-eval explained",
+    "1 cant-fail-ok -",
+  ]);
+});
+
+test("each Pyright setting that hides findings is one suppression", () => {
+  const settings = "basic, reportA=false, reportB=true, reportC=warning, reportD=none";
+  assert.deepEqual(inline("a.py", `# pyright: ${settings}`), [
+    "1 pyright basic in the whole file",
+    "1 pyright reportA in the whole file",
+    "1 pyright reportD in the whole file",
+  ]);
+  assert.deepEqual(inline("a.py", "# pyright: strict, reportB=true"), []);
 });
 
 const COMBINED_SHELLCHECK = [
@@ -198,6 +230,11 @@ const NOT_A_DIRECTIVE = {
     "]=]",
   ],
   "the end of a StyLua range": ["a.lua", "-- stylua: ignore end"],
+  "a Pyright setting with words after it, which Pyright refuses": [
+    "a.py",
+    "# pyright: reportX=false some words",
+  ],
+  "a cant-fail marker in a file that cant-fail-test does not read": ["a.ts", `// ${EXEMPT} x`],
   "words after a StyLua directive, which StyLua ignores": ["a.lua", "-- stylua: ignore this table"],
 };
 for (const [name, lines] of Object.entries(NOT_A_DIRECTIVE)) {
@@ -259,6 +296,10 @@ const EXPLAINED = [
   ["a.yml", "# false-positive: a long URL", "a: b # yamllint disable-line rule:line-length"],
   ["a.txt.py", "# false-positive: a name", "x = 1  # spellchecker:disable-line"],
   ["a.yml", "uses: x # zizmor: ignore[unpinned-uses] outside-limit: the host sets it"],
+  ["a.py", `# ${CONFIG_REASON}`, "# pyright: reportX=false"],
+  ["a.test.ts", `// ${EXEMPT} ${CONFIG_REASON}`],
+  ["a.test.ts", `f(); // ${CONFIG_REASON} ${EXEMPT} smoke run`],
+  ["a.test.ts", `// ${CONFIG_REASON}`, `// ${EXEMPT} smoke run`],
   ["a.py", `key = "x"  # ${ALLOW} false-positive: a made-up key`],
 ];
 for (const [file, ...lines] of EXPLAINED) {
@@ -282,6 +323,12 @@ const UNEXPLAINED = {
   "golangci-lint all": ["a.go", "f() //nolint:all // false-positive: some words"],
   "Java all": ["A.java", '@SuppressWarnings("all") // false-positive: some words'],
   "every mypy error": ["a.py", "# false-positive: some words", "# mypy: ignore-errors"],
+  "a Pyright setting without a link": [
+    "a.py",
+    "# false-positive: some words",
+    "# pyright: reportX=false",
+  ],
+  "a cant-fail marker without a link": ["a.test.ts", `// ${EXEMPT} false-positive: some words`],
   "an owner decision without a link": [
     "a.sh",
     "# shellcheck disable=SC2086 # owner-keep: he said so",
@@ -445,6 +492,157 @@ test("Ruff config counts per-file, whole-config and path entries", () => {
       'per-file-ignores = { "a.py" = ["S101"], "b.py" = ["S102"] }',
     ),
     ["4 ruff per-file-ignores S101", "4 ruff per-file-ignores S102"],
+  );
+});
+
+test("a Ruff prefix is a suppression of every rule below it and is never explained", () => {
+  const prefixes = ["S", "S1", "E50", "PL", "PLR", "PLR091"];
+  const rules = ["S101", "PLR0913", "RUF100", "unused-import"];
+  const ignoring = [...prefixes, ...rules].map((selector) => `"${selector}"`).join(", ");
+  const found = config("ruff.toml", "[lint]", `# ${CONFIG_REASON}`, `ignore = [${ignoring}]`);
+  assert.deepEqual(found, [
+    ...prefixes.map((prefix) => `3 ruff ignore every ${prefix} rule`),
+    ...rules.map((rule) => `3 ruff ignore ${rule} explained`),
+  ]);
+  assert.deepEqual(config("ruff.toml", "[lint.per-file-ignores]", '"tests/**" = ["S"]'), [
+    "2 ruff per-file-ignores every S rule in tests/**",
+  ]);
+});
+
+test("golangci-lint config counts disabled linters and each exclusion", () => {
+  assert.deepEqual(
+    config(
+      ".golangci.yml",
+      "run:",
+      "  tests: false",
+      "linters:",
+      "  default: none",
+      "  enable: [errcheck]",
+      "  disable:",
+      `    # ${CONFIG_REASON}`,
+      "    - mnd",
+      "    - revive",
+      "  exclusions:",
+      "    generated: lax",
+      "    presets: [comments]",
+      "    paths:",
+      "      - third_party$",
+      "    paths-except: [cmd]",
+      "    warn-unused: true",
+      "formatters:",
+      "  exclusions:",
+      "    generated: strict",
+      "    paths: [gen]",
+    ),
+    [
+      "2 golangci-lint excluded paths in every test file",
+      "8 golangci-lint config mnd in every file explained",
+      "9 golangci-lint config revive in every file",
+      "11 golangci-lint config generated: lax",
+      "12 golangci-lint config the preset comments",
+      "14 golangci-lint excluded paths in third_party$",
+      "15 golangci-lint excluded paths in all but cmd",
+      "20 golangci-lint excluded paths in gen",
+    ],
+  );
+});
+
+test("a golangci-lint exclusion rule has its other conditions as scope", () => {
+  assert.deepEqual(
+    config(
+      ".golangci.yaml",
+      "linters:",
+      "  exclusions:",
+      "    rules:",
+      `      # ${CONFIG_REASON}`,
+      "      - path: _test\\.go",
+      "        text: should have [a-z] comment # words",
+      "        linters:",
+      "          - mnd",
+      "          - errcheck",
+      "      - linters: [revive]",
+      '        source: "^func"',
+      "      - path: a.go",
+      "        text: words",
+    ),
+    [
+      "8 golangci-lint config mnd in path _test\\.go, text should have [a-z] comment explained",
+      "9 golangci-lint config errcheck in path _test\\.go, text should have [a-z] comment explained",
+      "10 golangci-lint config revive in source ^func",
+      "12 golangci-lint config - in path a.go, text words",
+    ],
+  );
+});
+
+test("a YAML list that continues on the next lines counts each entry", () => {
+  assert.deepEqual(
+    config("zizmor.yml", "rules:", "  x:", "    ignore: [", "      a.yml, b.yml:3,", "    ]"),
+    ["4 zizmor config x in the whole file", "4 zizmor config x"],
+  );
+  assert.deepEqual(
+    config(".golangci.yml", "linters:", "  disable: [", "    mnd, # ]", "revive, gosec", "  ]"),
+    [
+      "3 golangci-lint config mnd in every file",
+      "4 golangci-lint config revive in every file",
+      "4 golangci-lint config gosec in every file",
+    ],
+  );
+});
+
+test("golangci-lint exclusion rules in a wrapped list keep their scope and their reason", () => {
+  assert.deepEqual(
+    config(
+      ".golangci.yml",
+      "linters:",
+      "  exclusions:",
+      "    rules: [",
+      `      # ${CONFIG_REASON}`,
+      "      {",
+      "        text: it doesn't have a comment,",
+      "        path: a.go, linters: [mnd,",
+      "          revive]",
+      "      },",
+      "      {path: b.go, linters: [gosec]},",
+      "    ]",
+      "    generated: lax",
+    ),
+    [
+      "7 golangci-lint config mnd in path a.go, text it doesn't have a comment explained",
+      "8 golangci-lint config revive in path a.go, text it doesn't have a comment explained",
+      "10 golangci-lint config gosec in path b.go",
+      "12 golangci-lint config generated: lax",
+    ],
+  );
+});
+
+test("a quoted YAML value that continues on the next line hides nothing after it", () => {
+  const open = ["linters:", "  exclusions:"];
+  const rest = ["    presets: [comments]"];
+  for (const lines of [
+    ['    paths: ["a [', '      b", c]'],
+    ["    paths-except: ['c", "      it''s [']"],
+  ]) {
+    const found = config(".golangci.yml", ...open, ...lines, ...rest);
+    assert.equal(found.at(-1), "5 golangci-lint config the preset comments");
+    assert.ok(found.every((text) => !text.includes("\n")));
+  }
+  assert.deepEqual(config(".golangci.yml", ...open, '    generated: "lax', '      [b"', ...rest), [
+    "5 golangci-lint config the preset comments",
+  ]);
+});
+
+test("the text of a YAML block scalar is one value", () => {
+  const rule = ["linters:", "  exclusions:", "    rules:", "      - text: >- # words"];
+  assert.deepEqual(
+    config(
+      ".golangci.yml",
+      ...rule,
+      "          linters: [",
+      "",
+      "          mnd",
+      "        linters: [revive]",
+    ),
+    ["8 golangci-lint config revive in text linters: [ mnd"],
   );
 });
 

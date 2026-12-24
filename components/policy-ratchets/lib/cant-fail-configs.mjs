@@ -1,3 +1,5 @@
+import { SKIPPED_PATH_RE, TEST_FILE_PATTERNS } from "./test-files.mjs";
+
 export const EXEMPTION_RE = /(?:cant-fail-ok|audit-ignore)\s*:/u;
 
 const RETRY_DODGE = "retrying from the command line or a variable, or an exemption comment.";
@@ -6,6 +8,17 @@ const PLAYWRIGHT_CFG_RE = /(?:^|\/)playwright\.config\.[cm]?[jt]s$/u;
 const VITEST_CFG_RE = /(?:^|\/)vitest\.config\.[cm]?[jt]s$/u;
 const JEST_CFG_RE = /(?:^|\/)jest\.(?:config|setup)\.[cm]?[jt]s$/u;
 const PYTEST_CFG_RE = /(?:^|\/)(?:pytest\.ini|pyproject\.toml|tox\.ini|setup\.cfg)$/u;
+
+const EXEMPTIBLE_RES = [
+  ...Object.values(TEST_FILE_PATTERNS),
+  PLAYWRIGHT_CFG_RE,
+  VITEST_CFG_RE,
+  JEST_CFG_RE,
+  PYTEST_CFG_RE,
+];
+
+export const isExemptible = (file) =>
+  !SKIPPED_PATH_RE.test(file) && EXEMPTIBLE_RES.some((pattern) => pattern.test(file));
 
 function buildConfigFinding({ severity, file, line, name, kind, message }) {
   return Object.freeze({

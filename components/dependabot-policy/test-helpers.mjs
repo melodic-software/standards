@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { auditRepository } from "./dependabot-policy.mjs";
+import { auditRepository, ConfigurationError } from "./dependabot-policy.mjs";
 
 const temporaryRoots = [];
 
@@ -21,6 +21,23 @@ export const CONFORMANT = `  - package-ecosystem: npm
           - minor
           - patch
 `;
+
+export const ACTIONS_ENTRY = `  - package-ecosystem: github-actions
+    directory: /
+    open-pull-requests-limit: 5
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+`;
+
+export function actionsEntry(interval) {
+  return ACTIONS_ENTRY.replace("interval: weekly", `interval: ${interval}`);
+}
 
 export function dependabot(entries) {
   return `version: 2\nupdates:\n${entries}`;
@@ -42,14 +59,30 @@ export async function repository({ config, dependabotYaml } = {}) {
   return root;
 }
 
+export async function auditEntries(entries, config) {
+  return auditRepository({
+    root: await repository({ dependabotYaml: dependabot(entries), config }),
+  });
+}
+
+export const exception = (entry, waiver) => ({
+  schemaVersion: 1,
+  exceptions: { [entry]: waiver },
+});
+
+export const configurationError =
+  (text = "") =>
+  (error) =>
+    error instanceof ConfigurationError && error.message.includes(text);
+
 export function rules(findings) {
   return findings.map((item) => `${item.entry ?? item.file}:${item.rule}`).sort();
 }
 
 export const COOLDOWN = "    cooldown:\n      default-days: 7\n      semver-major-days: 7\n";
 
-export function withCooldown(extra) {
-  return CONFORMANT.replace(COOLDOWN, `${COOLDOWN}${extra}`);
+export function withCooldown(extra, entry = CONFORMANT) {
+  return entry.replace(/ {4}cooldown:\n(?: {6}.*\n)+/u, (block) => `${block}${extra}`);
 }
 
 test.after(async () => {
