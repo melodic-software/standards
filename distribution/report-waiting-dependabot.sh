@@ -12,8 +12,8 @@ ${marker}
 This update has been open for more than a day and has not merged by itself. The first line that applies says what to do:
 
 1. \`CI Status\` is red or missing: fix the cause, or close this pull request.
-2. This repository starts no AI review of Dependabot updates, or it does not merge package updates by itself: a person reviews and merges.
-3. The update needs an AI review, and no automatic review passed on its newest commit. The [Dependabot policy](https://github.com/melodic-software/standards/blob/main/components/dependabot-policy/README.md) names these updates. If a review stopped or reported a finding, a person decides. If none ran, a person reviews and merges, or uses the [Dependabot command](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-pull-request-comment-commands) that recreates the pull request: its new commit starts a review. A run of \`On Pull Request Review\` on \`main\` with the number $1 gives a verdict to read, but does not start the merge.
+2. This repository starts no AI review of Dependabot updates, or it does not merge package updates by itself: an agent session reviews and merges, except where the repository keeps that to a person.
+3. The update needs an AI review, and no automatic review passed on its newest commit. The [Dependabot policy](https://github.com/melodic-software/standards/blob/main/components/dependabot-policy/README.md) names these updates. If a review stopped or reported a finding, an agent session decides, and a real HIGH or CRITICAL security finding waits for the owner. If none ran, an agent session reviews and merges, or uses the [Dependabot command](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-pull-request-comment-commands) that recreates the pull request: its new commit starts a review. A run of \`On Pull Request Review\` on \`main\` with the number $1 gives a verdict to read, but does not start the merge.
 
 To keep this pull request open on purpose, add the label \`do-not-merge\`. This message comes once.
 EOF

@@ -21,4 +21,4 @@ Repository-specific review policy for `melodic-software/standards` (the normativ
 ## Break-glass
 
 - Red-`main` recovery reverts and urgent security-policy or broken-caller rollbacks labeled `break-glass` may bypass non-security ceremony once all contract test suites pass.
-- Break-glass never relaxes runner-cost guards, trusted-actor integrity, or fail-closed self-edit review on `REVIEW.md`, `standards/review/policy-defaults.md`, or `docs/review/policy.md`.
+- Break-glass never relaxes runner-cost guards, trusted-actor integrity, or self-edit review on `REVIEW.md`, `standards/review/policy-defaults.md`, or `docs/review/policy.md`.

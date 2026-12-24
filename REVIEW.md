@@ -80,8 +80,9 @@ Checks:
   interruption between steps must not leave state no code path expects
   (`standards/review/error-handling.md#atomicity`).
 - No Dependabot pull request waits on a human, except a package update in a
-  repository that turns package auto-merge off, and an update that needs an AI
-  review and got none without a finding
+  repository that turns package auto-merge off, and one with a real HIGH or
+  CRITICAL security finding. An agent session decides on an update that needs
+  an AI review and got none without a finding
   (`components/pr-review/README.md#dependabot-updates`). One whose updates are all
   non-major (including `0.x` minors) within the policy's `own`, `platform`, or
   `ecosystem` `trustTiers`, and none in the policy's `reviewOnly`
@@ -117,7 +118,7 @@ Checks:
   (`standards/review/policy-defaults.md#finding-signal-discipline`).
 - Apply the four-axis default policy (**Risk**, **Architecture**,
   **Decisions**, **Break-glass**) and treat edits to `docs/review/**`,
-  `**/REVIEW-POLICY.md`, `REVIEW.md`, or `CODEOWNERS` as fail-closed policy
+  `**/REVIEW-POLICY.md`, `REVIEW.md`, or `CODEOWNERS` as policy
   self-edits (`standards/review/policy-defaults.md#four-axis-default-policy`).
 
 ## Security lane scope
