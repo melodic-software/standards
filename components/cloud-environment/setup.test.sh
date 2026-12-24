@@ -283,8 +283,8 @@ printf 'const PINNED_SAMPLE_VERSION = "4.5.6";\n' >"$hook_tmp/sample.mjs"
 assert_eq 'a version constant of a CI adapter is read' '4.5.6' "$(quoted_pin "$hook_tmp/sample.mjs" PINNED_SAMPLE_VERSION)"
 
 read -ra ci_release_tools <<<"$(sed -n 's/^CI_RELEASE_TOOLS=(\(.*\))$/\1/p' "$script")"
-for tool in shfmt "${ci_release_tools[@]}"; do
-  assert_contains "$tool is installed from its CI action" " ${ci_release_tools[*]} " " $tool "
+assert_contains 'shfmt is installed from its CI action' " ${ci_release_tools[*]} " ' shfmt '
+for tool in "${ci_release_tools[@]}"; do
   assert_contains "README names $tool among the tools that CI pins" "$(grep '^- \*\*Versions\*\*' "$readme")" "\`$tool\`"
 done
 
@@ -345,8 +345,11 @@ cat >"$hook_tmp/python-bin/curl" <<'SH'
 url="${*: -3:1}" destination="${*: -1}"
 case "$url" in
   */hashed/sample-requirements.txt) echo 'sample==2.0.0 --hash=sha256:aaaa' >"$destination" ;;
-  */hashed/pin.mjs | */versioned/pin.mjs) echo 'const PINNED_SAMPLE_VERSION = "1.0.0";' >"$destination" ;;
-  *) exit 22 ;;
+  */pin.mjs) echo 'const PINNED_SAMPLE_VERSION = "1.0.0";' >"$destination" ;;
+  */versioned/*) printf 404 && exit 22 ;;
+  */unavailable/*) printf 503 && exit 22 ;;
+  */truncated/*) printf 200 && exit 18 ;;
+  *) exit 1 ;;
 esac
 SH
 cat >"$hook_tmp/python-bin/uv" <<'SH'
@@ -375,6 +378,12 @@ python_tool_install versioned none
 rc=$?
 assert_exit 'a Python tool without a hashed requirements file installs' 0 "$rc"
 assert_eq 'its version is the constant that CI pins' 'tool install --force sample==1.0.0' "$(cat "$hook_tmp/uv-calls")"
+for fetch_failure in unavailable truncated; do
+  python_tool_install "$fetch_failure" none
+  rc=$?
+  assert_nonzero "a hashed requirements file that is $fetch_failure fails the install" "$rc"
+  assert_eq "a hashed requirements file that is $fetch_failure installs nothing without hashes" '' "$(cat "$hook_tmp/uv-calls")"
+done
 
 deadline="$(setup_value HOOK_TOOLS_DEADLINE_SECONDS)"
 assert_eq 'an install step gets the time that is left before the deadline' 50 \

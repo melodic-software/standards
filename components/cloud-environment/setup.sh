@@ -23,7 +23,8 @@ HOOK_TOOLS_DEADLINE_SECONDS='200'
 LOG='/var/log/melodic-env-setup.log'
 SETUP_LOG="$LOG"
 log() { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*" >>"$LOG"; }
-fetch_to() { curl -fsSL --proto '=https' --connect-timeout 10 --max-time 30 --retry 2 --retry-delay 3 --retry-max-time 30 "$1" -o "$2" >>"$LOG" 2>&1; }
+fetch_printing_status() { curl -fsSL --write-out '%{http_code}' --proto '=https' --connect-timeout 10 --max-time 30 --retry 2 --retry-delay 3 --retry-max-time 30 "$1" -o "$2" 2>>"$LOG"; }
+fetch_to() { fetch_printing_status "$@" >/dev/null; }
 download_release() { curl --fail --location --proto '=https' --tlsv1.2 --output "$2" "$1" >>"$LOG" 2>&1; }
 scratch_file() { mktemp 2>/dev/null || echo "/tmp/melodic-$1.$$"; }
 
@@ -215,11 +216,12 @@ install_hashed_python_tool() {
     ln -sfn "$tool_env/bin/$tool" "$(replaceable_bin_dir "$tool")/$tool" 2>>"$LOG"
 }
 install_uv_hook_tool() {
-  local tool="$1" pin_url="$2" pin_reader="$3" pin_name="$4" pin_file="$5" version
-  if fetch_to "${pin_url%/*}/$tool-requirements.txt" "$pin_file"; then
+  local tool="$1" pin_url="$2" pin_reader="$3" pin_name="$4" pin_file="$5" http_status version
+  if http_status="$(fetch_printing_status "${pin_url%/*}/$tool-requirements.txt" "$pin_file")"; then
     install_hashed_python_tool "$tool" "$pin_file"
     return
   fi
+  [[ "$http_status" == 404 ]] || return 1
   fetch_to "$pin_url" "$pin_file" || return 1
   version="$("$pin_reader" "$pin_file" "$pin_name")"
   [[ -n "$version" ]] || return 1
