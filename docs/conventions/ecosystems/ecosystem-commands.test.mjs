@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import {
   cpSync,
   existsSync,
@@ -7,15 +7,31 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
-  rmSync,
   statSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { createRequire, findPackageJSON } from "node:module";
-import os from "node:os";
 import path from "node:path";
-import test, { after } from "node:test";
+import test from "node:test";
+
+import {
+  CI_WORKFLOWS_FILES,
+  ciWorkflows,
+  findCheckout,
+  makeCiWorkflowsWithoutRemote,
+  makeCloneOnOldBranch,
+  makeFolderInAnotherClone,
+  makeFolderWithoutRemote,
+  POLICY_FILES,
+  runWithStandards,
+  SHARED_FILES,
+  STARTED_TOOLS,
+  STUBS_BESIDE_NODE,
+  scratch,
+  writeCiWorkflowsFiles,
+  writePolicyManifests,
+} from "../ecosystem-test-helpers/checkouts.mjs";
 
 const ROOT = path.dirname(findPackageJSON(import.meta.url));
 const require = createRequire(path.join(ROOT, "distribution/package.json"));
@@ -53,35 +69,13 @@ const readRoot = (file) => readFileSync(path.join(ROOT, file), "utf8");
 const holdsWord = (text, word) =>
   new RegExp(`(?<![\\w-])${RegExp.escape(word)}(?![\\w-])`, "u").test(text);
 
-function findCheckout(repository, variable, needed) {
-  const configured = process.env[variable];
-  const ghqRoot = () => {
-    try {
-      return execFileSync("git", ["config", "--path", "--get", "ghq.root"], {
-        encoding: "utf8",
-      }).trim();
-    } catch {
-      return path.join(os.homedir(), "ghq");
-    }
-  };
-  const folder = configured || path.join(ghqRoot(), "github.com/melodic-software", repository);
-  assert.ok(
-    existsSync(path.join(folder, needed)),
-    `${folder} has no ${needed}, so the records cannot be compared with their owners. Fix: update that checkout to main, or set ${variable} to a checkout of melodic-software/${repository} at main. Not a fix: skipping this test.`,
-  );
-  return folder;
-}
-
 const roots = {
   standards: ROOT,
-  "ci-workflows": findCheckout("ci-workflows", "CI_WORKFLOWS_DIR", ".github/actions/ruff"),
+  "ci-workflows": ciWorkflows,
 };
 const plugins = findCheckout("claude-code-plugins", "CLAUDE_CODE_PLUGINS_DIR", GATE_CHECK);
 
 const subsetReader = path.join(plugins, SUBSET_READER);
-const scratch = mkdtempSync(path.join(os.tmpdir(), "ecosystem-commands-"));
-after(() => rmSync(scratch, { recursive: true, force: true }));
-
 const ajv = new Ajv2020({ allErrors: true, strictTypes: false });
 const readSchema = (name) =>
   JSON.parse(readFileSync(path.join(plugins, CONTRACT, `${name}.schema.json`), "utf8"));
@@ -719,7 +713,6 @@ for (const { name, record, change, problem } of OWN_FAULTS) {
   });
 }
 
-const STARTED_TOOLS = ["actionlint", "check-jsonschema", "node", "yamllint", "zizmor"];
 const PRINT_COMMAND = '#!/bin/sh\necho "$(basename "$0") $*"\n';
 
 function listStartedCommands(ecosystem, workflow = "") {
@@ -755,163 +748,6 @@ test("the workflow-policies record blocks on a naming finding, as shared CI does
   const isEnforcing = (line) => /^node \S+\/naming-lint\.mjs .*--mode enforcing$/u.test(line);
   assert.ok(listStartedCommands("workflow-policies").some(isEnforcing));
 });
-
-const POLICY_FILES = [
-  "components/runner-policy/runner-policy.mjs",
-  "components/concurrency-policy/concurrency-policy.mjs",
-  "components/github-actions-conventions/naming-lint.mjs",
-];
-const SHARED_FILES = {
-  bash: [".shellcheckrc"],
-  markdown: [".markdownlint-cli2.jsonc"],
-  "cross-cutting": ["_typos.toml", ".gitleaks.toml", ".editorconfig-checker.json", "lychee.toml"],
-  yaml: [".yamllint.yaml", ".github/actionlint.yaml", ".github/zizmor.yaml"],
-  python: ["components/ruff/ruff.sh", "components/ty/ty.toml"],
-  typescript: ["components/biome/biome.sh"],
-  powershell: ["PSScriptAnalyzerSettings.psd1"],
-  "workflow-policies": POLICY_FILES,
-};
-const CI_WORKFLOWS_FILES = {
-  yaml: [".github/actions/resolve-zizmor-config/merge-config.mjs"],
-  powershell: [".github/actions/psscriptanalyzer/Invoke-Pssa.ps1"],
-};
-const ACTIONLINT_BUILD = "fixture";
-const STUBBED_TOOLS = [
-  ...STARTED_TOOLS,
-  "editorconfig-checker",
-  "gitleaks",
-  "lychee",
-  "markdownlint-cli2",
-  "pwsh",
-  "shellcheck",
-  "shfmt",
-  "ty",
-  "typos",
-];
-const STUBS_BESIDE_NODE = STUBBED_TOOLS.filter((tool) => tool !== "node");
-const PRINT_FILES = `#!/bin/sh
-for argument in "$@" "$XDG_CONFIG_HOME/ty/ty.toml"; do
-  file="\${argument#--*=}"
-  case "$file" in
-    "$STANDARDS_DIR"/* | "$CI_WORKFLOWS_DIR"/* | "$TMPDIR"/*) [ ! -f "$file" ] || cat "$file" ;;
-  esac
-done
-: vcs.revision=${ACTIONLINT_BUILD} vcs.modified=false
-`;
-
-function git(folder, ...args) {
-  const identity = ["-c", "user.name=fixture", "-c", "user.email=fixture@example.com"];
-  const settings = [...identity, "-c", "commit.gpgsign=false", "-c", "core.hooksPath="];
-  execFileSync("git", ["-C", folder, ...settings, ...args], { stdio: "pipe" });
-}
-
-function writeFixture(folder, name, text) {
-  mkdirSync(path.join(folder, path.dirname(name)), { recursive: true });
-  writeFileSync(path.join(folder, name), text);
-}
-
-function writePolicyManifests(folder, dependency = "fixture") {
-  for (const file of POLICY_FILES) {
-    const manifest = JSON.stringify({ dependencies: { [dependency]: "1.0.0" } });
-    writeFixture(folder, path.join(path.dirname(file), "package.json"), manifest);
-  }
-}
-
-function writeSharedFiles(folder, text) {
-  for (const name of Object.values(SHARED_FILES).flat()) {
-    const line = `${name} ${text}`;
-    writeFixture(folder, name, name.endsWith(".sh") ? `echo "${line}"\n` : `${line}\n`);
-  }
-  writePolicyManifests(folder);
-}
-
-function writeCiWorkflowsFiles(folder, text) {
-  for (const name of Object.values(CI_WORKFLOWS_FILES).flat()) {
-    writeFixture(folder, name, `${name} ${text}\n`);
-  }
-  const attestation = JSON.stringify({ sourceDigest: ACTIONLINT_BUILD });
-  writeFixture(folder, ".github/actions/actionlint/attestation.json", attestation);
-}
-
-function installPolicyPackages(folder) {
-  for (const file of POLICY_FILES) {
-    const installed = path.join(folder, path.dirname(file), "node_modules/fixture");
-    mkdirSync(installed, { recursive: true });
-    writeFileSync(path.join(installed, "index.js"), 'module.exports = "installed";\n');
-    writeFixture(installed, "package.json", '{"name":"fixture","version":"1.0.0"}');
-  }
-}
-
-function makeFolderWithoutRemote(folder = mkdtempSync(path.join(scratch, "standards-"))) {
-  writeSharedFiles(folder, "checked out");
-  installPolicyPackages(folder);
-  return folder;
-}
-
-function makeCiWorkflowsWithoutRemote() {
-  const folder = mkdtempSync(path.join(scratch, "ci-workflows-"));
-  writeCiWorkflowsFiles(folder, "checked out");
-  return folder;
-}
-
-function makeFolderInAnotherClone() {
-  const folder = path.join(makeCloneOnOldBranch(), "standards");
-  mkdirSync(folder);
-  return makeFolderWithoutRemote(folder);
-}
-
-function makeCloneOnOldBranch(writeFiles = writeSharedFiles) {
-  const origin = mkdtempSync(path.join(scratch, "origin-"));
-  const clone = path.join(mkdtempSync(path.join(scratch, "clone-")), "standards");
-  git(origin, "init", "--quiet", "--initial-branch=main");
-  git(origin, "commit", "--quiet", "--allow-empty", "--message=old");
-  git(origin, "branch", "old");
-  writeFiles(origin, "merged");
-  git(origin, "add", "--all");
-  git(origin, "commit", "--quiet", "--message=merged");
-  git(origin, "clone", "--quiet", ".", clone);
-  git(clone, "checkout", "--quiet", "old");
-  installPolicyPackages(clone);
-  return clone;
-}
-
-function runWithStandards(
-  command,
-  standardsDir,
-  {
-    ciWorkflowsDir = roots["ci-workflows"],
-    stubs = STUBBED_TOOLS,
-    stub = PRINT_FILES,
-    workflow = "",
-    temporary = mkdtempSync(path.join(scratch, "temporary-")),
-  } = {},
-) {
-  const tools = mkdtempSync(path.join(scratch, "tools-"));
-  const repository = mkdtempSync(path.join(scratch, "repository-"));
-  writeFixture(repository, ".github/workflows/checks.yml", workflow);
-  for (const tool of stubs) {
-    writeFileSync(path.join(tools, tool), stub, { mode: 0o755 });
-  }
-  const { status, stdout, stderr } = spawnSync(
-    "sh",
-    ["-c", command.replaceAll("<files>", "file")],
-    {
-      cwd: repository,
-      encoding: "utf8",
-      env: {
-        ...process.env,
-        CI_WORKFLOWS_DIR: ciWorkflowsDir,
-        EC_BIN: "",
-        NODE_DISABLE_COMPILE_CACHE: "1",
-        PATH: `${tools}${path.delimiter}${process.env.PATH}`,
-        STANDARDS_DIR: standardsDir,
-        TMPDIR: temporary,
-        XDG_CONFIG_HOME: "",
-      },
-    },
-  );
-  return { status, read: stdout.trim().split("\n"), stderr, left: readdirSync(temporary) };
-}
 
 const readOrgRecord = (ecosystem) =>
   readRecord(readRoot(`${RECORDS}/${ecosystem}${ORG_SUFFIX}`), ORG_SCHEMA).record;
@@ -970,7 +806,7 @@ test("the yaml record merges the zizmor rules in a temporary folder behind a lin
   symlinkSync(mkdtempSync(path.join(scratch, "temporary-")), temporary);
   const standardsDir = useMerged(ROOT, ".github/zizmor.yaml");
   const { read } = runWithStandards(readOrgRecord("yaml")["check-cmd"], standardsDir, {
-    ciWorkflowsDir: useMerged(roots["ci-workflows"], ...CI_WORKFLOWS_FILES.yaml),
+    ciWorkflowsDir: useMerged(ciWorkflows, ...CI_WORKFLOWS_FILES.yaml),
     stubs: STUBS_BESIDE_NODE,
     temporary,
   });
