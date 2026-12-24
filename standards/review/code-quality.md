@@ -37,11 +37,11 @@ Review owns parameter shape: where a stack toolchain enforces an arity or comple
   | Language | Tool | Name there | Run by the shared checks |
   | --- | --- | --- | --- |
   | JavaScript, TypeScript | [Biome](../../components/biome/README.md) | `style/noNegationElse` | yes |
-  | C# | [ast-grep](../../components/ast-grep/README.md) | `positive-condition-first-csharp` | not yet |
-  | Go | [ast-grep](../../components/ast-grep/README.md) | `positive-condition-first-go`, and `positive-condition-first-go-error-check` for `if err != nil` | not yet |
-  | PowerShell | [PSScriptAnalyzer](../../components/psscriptanalyzer/README.md) | `PositiveConditionFirst` | not yet |
-  | Python | [ast-grep](../../components/ast-grep/README.md) | `positive-condition-first-python` | not yet |
-  | Shell | [ast-grep](../../components/ast-grep/README.md) | `positive-condition-first-shell` | not yet |
+  | C# | [ast-grep](../../components/ast-grep/README.md) | `positive-condition-first-csharp` | yes, new findings |
+  | Go | [ast-grep](../../components/ast-grep/README.md) | `positive-condition-first-go`, and `positive-condition-first-go-error-check` for `if err != nil` | yes, new findings |
+  | PowerShell | [PSScriptAnalyzer](../../components/psscriptanalyzer/README.md) | `PositiveConditionFirst` | yes, new findings |
+  | Python | [ast-grep](../../components/ast-grep/README.md) | `positive-condition-first-python` | yes, new findings |
+  | Shell | [ast-grep](../../components/ast-grep/README.md) | `positive-condition-first-shell` | yes, new findings |
   | Rust | Clippy | `if_not_else` | no Rust here |
 
   Names that look alike but check something else: ShellCheck `avoid-negated-conditions`, PSScriptAnalyzer `PSAvoidExclaimOperator`, Ruff `SIM212` and Pylint `unnecessary-negation`.

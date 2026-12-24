@@ -10,8 +10,9 @@ the analyzer and editor integration discover it.
 
 This component syncs only the settings. The runner is `Invoke-Pssa.ps1` in the
 [`psscriptanalyzer` action of `ci-workflows`](https://github.com/melodic-software/ci-workflows/tree/main/.github/actions/psscriptanalyzer),
-whose `analyzer-version` input holds the one analyzer version. No Git hook runs it.
-To run it locally, use the `check-cmd` or `fix-cmd` in
+whose `analyzer-version` input holds the one analyzer version. The Git hook
+`standards-psscriptanalyzer` runs only the [custom rule](#custom-rule).
+To run every rule locally, use the `check-cmd` or `fix-cmd` in
 [`powershell.org.yaml`](../../docs/conventions/ecosystems/powershell.org.yaml).
 
 `psscriptanalyzer.test.sh` proves with `fixtures/` that the settings load and flag
@@ -29,10 +30,7 @@ after an official release resolves that issue and the action pins that release.
 negated condition that has an else branch, as
 [`standards/review/code-quality.md`](../../standards/review/code-quality.md#style)
 describes. PSScriptAnalyzer has no such rule, and ast-grep does not read
-PowerShell. The shared settings do not load it and `ci-workflows` does not pass it
-yet, so it blocks nothing. Run it beside the shared settings with:
-
-```powershell
-Invoke-ScriptAnalyzer -Path . -Recurse -Settings PSScriptAnalyzerSettings.psd1 `
-    -CustomRulePath components/psscriptanalyzer/rules/PositiveConditionFirst.psm1 -IncludeDefaultRules
-```
+PowerShell. CI and the [commit hook](../lefthook/README.md#same-verdict-as-ci) run
+every module in [`rules/`](rules) beside the settings, which cannot switch it off. A
+file fails only when it has more findings of a rule than before, so old ones do not
+block.

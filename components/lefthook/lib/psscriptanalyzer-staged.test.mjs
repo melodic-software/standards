@@ -1,0 +1,103 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import process from "node:process";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+import {
+  commitFiles,
+  GIT_ENV,
+  git,
+  useRepository,
+  writeFiles,
+} from "../../policy-ratchets/test-repository.mjs";
+
+const COMMAND = fileURLToPath(import.meta.resolve("./psscriptanalyzer-staged.mjs"));
+const RULE = "PositiveConditionFirst";
+const NEGATED = "if (-not $ready) { 'wait' } else { 'go' }\n";
+const SWAPPED = "if ($ready) { 'go' } else { 'wait' }\n";
+
+function stage(rootDir, files) {
+  writeFiles(rootDir, files);
+  git(rootDir, "add", "-A");
+}
+
+function runHook(rootDir, ...files) {
+  return spawnSync(process.execPath, [COMMAND, ...files], {
+    cwd: rootDir,
+    encoding: "utf8",
+    env: GIT_ENV,
+  });
+}
+
+function assertPasses(run) {
+  assert.deepEqual([run.status, run.stderr], [0, ""]);
+}
+
+const staticAnalysis = (value) => ({
+  "automation.json": JSON.stringify({ checks: { staticAnalysis: value } }),
+});
+const excluding = (...exclude) => staticAnalysis({ tools: { psscriptanalyzer: { exclude } } });
+
+test("a new finding fails with its place, rule and counts, and swapping the branches clears it", (t) => {
+  const { rootDir } = useRepository(t);
+  stage(rootDir, { "src/run.ps1": `$ready = 1\n${NEGATED}` });
+  const { status, stderr } = runHook(rootDir, "src/run.ps1");
+  assert.equal(status, 1, stderr);
+  assert.match(stderr, /^src\/run\.ps1:2: \[PositiveConditionFirst\] .*swap the branches/u);
+  assert.match(stderr, /\nsrc\/run\.ps1: \[PositiveConditionFirst\] 0 before, 1 now\.\n$/u);
+  stage(rootDir, { "src/run.ps1": SWAPPED });
+  assertPasses(runHook(rootDir, "src/run.ps1"));
+});
+
+test("an old finding passes in a renamed file until the file has one more", (t) => {
+  const { rootDir } = useRepository(t);
+  const old = `${NEGATED}$one = 1\n$two = 2\n$three = 3\n`;
+  commitFiles(rootDir, { "old.ps1": old });
+  git(rootDir, "mv", "old.ps1", "é[1].ps1");
+  stage(rootDir, { "é[1].ps1": `$zero = 0\n${old}` });
+  assertPasses(runHook(rootDir, "é[1].ps1"));
+  stage(rootDir, { "é[1].ps1": `${NEGATED}${old}` });
+  assert.match(runHook(rootDir, "é[1].ps1").stderr, /^é\[1\]\.ps1: .* 1 before, 2 now\.$/mu);
+});
+
+test("a syntax error and a suppressed finding do not fail here", (t) => {
+  const { rootDir } = useRepository(t);
+  const suppression = `[Diagnostics.CodeAnalysis.SuppressMessageAttribute('${RULE}', '')]\nparam()\n`;
+  const files = { "broken.ps1": "if (\n", "kept.ps1": `${suppression}${NEGATED}` };
+  stage(rootDir, files);
+  assertPasses(runHook(rootDir, ...Object.keys(files)));
+});
+
+test("an exclusion of the rule holds once it is committed, also without an earlier automation.json", (t) => {
+  const { rootDir } = useRepository(t);
+  const settings = excluding({ glob: "src/**", rule: RULE, reason: "a captured source" });
+  stage(rootDir, { "src/run.ps1": NEGATED, ...settings });
+  assert.equal(runHook(rootDir, "src/run.ps1").status, 1);
+  commitFiles(rootDir, { "src/run.ps1": SWAPPED });
+  stage(rootDir, { "src/run.ps1": NEGATED });
+  assertPasses(runHook(rootDir, "src/run.ps1"));
+});
+
+test("the commit that adds automation.json cannot bring an exclusion of whole files, as in CI", (t) => {
+  const { rootDir } = useRepository(t);
+  stage(rootDir, {
+    "run.ps1": NEGATED,
+    ...excluding({ glob: "*.ps1", reason: "a captured source" }),
+  });
+  assert.equal(runHook(rootDir, "run.ps1").status, 1);
+});
+
+test("the advisory mode and the folders that other tools skip make no difference, as in CI", (t) => {
+  const { rootDir } = useRepository(t);
+  commitFiles(rootDir, staticAnalysis({ mode: "advisory" }));
+  stage(rootDir, { "fixtures/run.ps1": NEGATED });
+  assert.equal(runHook(rootDir, "fixtures/run.ps1").status, 1);
+});
+
+test("a check that is switched off reads nothing", (t) => {
+  const { rootDir } = useRepository(t);
+  commitFiles(rootDir, staticAnalysis({ tools: { psscriptanalyzer: { enabled: false } } }));
+  stage(rootDir, { "run.ps1": NEGATED });
+  assertPasses(runHook(rootDir, "run.ps1"));
+});

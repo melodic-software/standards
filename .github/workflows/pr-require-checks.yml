@@ -36,6 +36,7 @@ jobs:
           package-lock.json
           lefthook.yml
           .lefthook/**
+          components/ast-grep/**
           components/lefthook/**
           components/lefthook-*/**
           components/lua/**
@@ -109,6 +110,7 @@ jobs:
           package-lock.json
           lefthook.yml
           .lefthook/**
+          components/ast-grep/**
           components/lefthook/**
           components/lefthook-*/**
           .shellcheckrc
@@ -146,6 +148,7 @@ jobs:
           .github/capabilities/ci-tools/**
           harness/shell/**
           PSScriptAnalyzerSettings.psd1
+          components/lefthook/lib/**
           components/psscriptanalyzer/**
           **/*.ps1
           **/*.psm1

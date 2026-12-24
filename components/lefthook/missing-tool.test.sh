@@ -16,7 +16,7 @@ export GIT_CONFIG_GLOBAL="$work/gitconfig" GIT_CONFIG_NOSYSTEM=1
 remote="$work/info/lefthook-remotes/standards-main"
 mkdir -p "$remote/components"
 cp -R "$root/.lefthook" "$remote/"
-cp -R "$root/components/lefthook" "$root/components/path-detection" "$root/components/biome" "$root/components/lua" "$root/components/literal-ban-policy" "$remote/components/"
+cp -R "$root/components/lefthook" "$root/components/path-detection" "$root/components/biome" "$root/components/lua" "$root/components/literal-ban-policy" "$root/components/max-file-lines" "$remote/components/"
 write_check_defaults "$remote"
 mkdir -p "$remote/.github"
 cp "$root/.github/zizmor.yaml" "$remote/.github/"
@@ -41,6 +41,12 @@ add_fake_tool() {
 }
 with_ast_grep="$work/with-only-ast-grep"
 add_fake_tool "$with_ast_grep" ast-grep
+with_node="$work/with-real-node"
+add_tools "$with_node" node
+with_pwsh_only="$work/with-pwsh-but-no-analyzer"
+mkdir -p "$with_pwsh_only"
+printf '#!/bin/sh\nexit 3\n' >"$with_pwsh_only/pwsh"
+chmod +x "$with_pwsh_only/pwsh"
 with_biome="$work/with-biome"
 add_fake_tool "$with_biome" biome
 with_editorconfig_checker="$work/with-only-editorconfig-checker"
@@ -57,9 +63,10 @@ make_repo "$enforced"
 printf '{}\n' >"$plain/biome.json"
 printf '{ "files": { "includes": ["**"] } }\n' >"$enforced/biome.json"
 printf '{ "checks": {} }\n' >"$enforced/automation.json"
-for name in ci.yml main.go app.js notes.md app.py run.sh app.lua Dockerfile filter.jq; do
+for name in ci.yml main.go app.js notes.md app.py run.ps1 run.sh app.lua Dockerfile filter.jq; do
   printf 'text\n' | tee "$plain/$name" >"$enforced/$name"
 done
+git -C "$plain" add run.ps1
 
 run_hook() {
   local event="$1" script="$2" repo="$3" path="$4"
@@ -130,6 +137,9 @@ check_missing lua stylua app.lua
 check_missing lua selene app.lua "$plain" "$basics:$with_stylua"
 check_missing max-file-lines node notes.md
 check_missing policy-ratchets node notes.md "$enforced"
+check_missing psscriptanalyzer node run.ps1
+check_missing psscriptanalyzer pwsh run.ps1 "$plain" "$basics:$with_node"
+check_missing psscriptanalyzer PSScriptAnalyzer run.ps1 "$plain" "$basics:$with_node:$with_pwsh_only"
 check_missing typos typos notes.md
 check_missing yamllint yamllint ci.yml
 check_missing yamllint node ci.yml "$plain" "$basics:$with_yamllint"
