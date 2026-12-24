@@ -273,6 +273,19 @@ assert_eq "node returns the value when only the jq program is missing" "melodic-
 from_layout "$jq_only_dir" >/dev/null
 assert_exit "jq without its program exits 3" 3 "$?"
 
+crlf_dir="$work/bin-crlf"
+mkdir "$crlf_dir"
+cat >"$crlf_dir/jq" <<SH
+#!$(command -v bash)
+out="\$("$jq_bin" "\$@")" || exit "\$?"
+printf '%s\r\n' "\${out//\$'\n'/\$'\r\n'}"
+SH
+chmod +x "$crlf_dir/jq"
+run_case "$sh_path" "$crlf_dir" automation_conventions_get "$work/automation.json" conventions.commentPolicy.lint
+assert_eq "a value from a jq that writes CRLF has no carriage return" "block" "$out"
+run_case "$sh_path" "$crlf_dir" automation_conventions_list "$work/automation.json" conventions.sourceControl.worktreeRegenerableFolders
+assert_eq "a list from a jq that writes CRLF keeps each entry and has no carriage return" $'dist\nnode_modules\nbin/Debug' "$out"
+
 out="$(unread_reason "$layout/lib" "$jq_only_dir" 3)"
 assert_contains "the reason names the program that is missing" "$out" "automation-conventions-query.jq is not beside automation-conventions.sh"
 assert_contains "the reason says where to copy the program from" "$out" "Fix: copy it there from components/lefthook/lib of melodic-software/standards"
