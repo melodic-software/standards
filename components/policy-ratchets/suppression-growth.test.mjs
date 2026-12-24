@@ -19,6 +19,7 @@ const RULE = "no-suppression-growth";
 const SPLIT_WORDS = "# shellcheck disable=SC2086";
 const ALLOW = ["gitleaks", "allow"].join(":");
 const EXEMPT = ["cant-fail-ok", ""].join(":");
+const ALLOW_LABEL = ["# literal-ban", " allow adhoc-gh-label-create"].join(":");
 const LINK = "https://example.com/issues/1";
 const shell = (name, ...suppressions) =>
   [`run_${name}() {`, ...suppressions.map((line) => `  ${line}\n  ls $${name}`), "}", ""].join(
@@ -443,6 +444,17 @@ test("the message for a workflow leads to an entry that clears every rule", () =
   assert.doesNotMatch(message, /an entry in a config file instead/u);
   const entry = `rules:\n  github-app:\n    ignore:\n      ${REASON}\n      - a.yml:6\n`;
   assert.deepEqual(evaluate("", entry), []);
+});
+
+test("a new literal-ban marker blocks until it gives a category and a reason", () => {
+  const withMarker = (reason) => `${ALLOW_LABEL} ${reason}\ngh label create a\n`;
+  const [finding, ...others] = growthOf("a.sh", "", withMarker("x"));
+  assert.deepEqual(others, []);
+  assert.match(finding.message, /^new literal-ban suppression of adhoc-gh-label-create without/u);
+  assert.match(finding.message, /write "<category>: <why>" on the same line or/u);
+  assert.deepEqual(growthOf("a.sh", "", withMarker("false-positive: the test prints it")), []);
+  assert.deepEqual(growthOf("a.sh", "", "gh api repos/o/r/labels\n"), []);
+  assert.deepEqual(growthOf("a.sh", withMarker("x"), withMarker("x")), []);
 });
 
 const HOME_IN_MESSAGE = {

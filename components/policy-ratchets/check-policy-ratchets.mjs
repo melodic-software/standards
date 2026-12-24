@@ -7,8 +7,13 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 
+import { findExceptionProblems } from "../literal-ban-policy/lib/exceptions.mjs";
+import {
+  CONFIG_PROBE_ORDER,
+  DEFAULT_CONFIG_PATH,
+  SKIPPED_PATH_RE,
+} from "../literal-ban-policy/lib/repository-paths.mjs";
 import { decodeBidiCandidateBytes, isBinaryPath, isKnownTextPath } from "./lib/code-scanners.mjs";
-import { CONFIG_PROBE_ORDER, DEFAULT_CONFIG_PATH } from "./lib/config-paths.mjs";
 import { findOverrideProblems, isPlainObject } from "./lib/defaults.mjs";
 import {
   DEFAULT_RATCHETS,
@@ -18,9 +23,7 @@ import {
   strictestMode,
   strictestResult,
 } from "./lib/evaluator.mjs";
-import { findExceptionProblems } from "./lib/org-literal-rules.mjs";
 import { keepSuppressionsNewTo, SUPPRESSION_GROWTH_RULE } from "./lib/suppression-growth.mjs";
-import { SKIPPED_PATH_RE } from "./lib/test-files.mjs";
 
 export {
   DEFAULT_RATCHETS,

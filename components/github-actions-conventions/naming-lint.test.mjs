@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 
 import Ajv2020 from "ajv/dist/2020.js";
 
@@ -517,7 +518,8 @@ test("a missing vocabulary schema exits 2, not 1", async () => {
   ]) {
     await writeFile(path.join(copy, name), await readFile(path.join(HERE, name)));
   }
-  await symlink(path.join(HERE, "node_modules"), path.join(copy, "node_modules"), "dir");
+  const installed = path.resolve(fileURLToPath(import.meta.resolve("yaml/package.json")), "../..");
+  await symlink(installed, path.join(copy, "node_modules"), "dir");
   const result = await runAnalyzer(path.join(copy, "naming-lint.mjs"), ["--root", copy]);
   assert.equal(result.code, 2);
   assert.match(result.stderr, /vocabulary\.schema\.json/u);

@@ -3,12 +3,14 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
-import { SUPPRESSION_CATEGORIES, scanInlineSuppressions } from "./lib/suppression-scanner.mjs";
+import { SUPPRESSION_CATEGORIES } from "../literal-ban-policy/lib/exceptions.mjs";
+import { scanInlineSuppressions } from "./lib/suppression-scanner.mjs";
 import { assertLinearGrowth } from "./linear-growth.mjs";
 import { CONFIG_REASON, summarizeInline as inline, LINK } from "./suppression-summaries.mjs";
 
 const ALLOW = ["gitleaks", "allow"].join(":");
 const EXEMPT = ["cant-fail-ok", ""].join(":");
+const ALLOW_MODEL = ["literal-ban", " allow model-version"].join(":");
 
 const DIRECTIVES = [
   ["a.js", "x(); // eslint-disable-line no-console, no-eval -- reason", "eslint no-console"],
@@ -76,6 +78,13 @@ const DIRECTIVES = [
   ["a.py", "eval(x)  # nosemgrep: rules.eval", "semgrep rules.eval"],
   ["a.ts", "// ast-grep-ignore: no-x", "ast-grep no-x"],
   ["a.toml", `key = "x" # ${ALLOW}`, "gitleaks -"],
+  ["a.sh", `# ${ALLOW_MODEL} x`, "literal-ban model-version"],
+  ["a.txt", `named ${ALLOW_MODEL.toUpperCase()} x`, "literal-ban model-version"],
+  [
+    "a.md",
+    `<!-- ${ALLOW_MODEL} false-positive: a sample -->`,
+    "literal-ban model-version explained",
+  ],
   ["a.sh", "x # spellchecker:disable-line", "typos -"],
   ["a.sh", "x # editorconfig-checker-disable-line", "editorconfig-checker -"],
   ["a.test.ts", `// ${EXEMPT} smoke run`, "cant-fail-ok -"],
@@ -92,6 +101,11 @@ for (const [file, line, expected] of DIRECTIVES) {
     assert.equal(first, `1 ${expected}`);
   });
 }
+
+test("a literal-ban marker that the literal-ban check does not read is no suppression", () => {
+  assert.deepEqual(inline("a.sh", `# ${ALLOW_MODEL}`), []);
+  assert.deepEqual(inline(".github/workflows/a.yml", `# ${ALLOW_MODEL} x`), []);
+});
 
 test("each rule that one directive names is one suppression", () => {
   assert.deepEqual(inline("a.sh", "true", "# shellcheck disable=SC2034,SC2154"), [

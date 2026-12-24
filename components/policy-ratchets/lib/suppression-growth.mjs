@@ -1,10 +1,11 @@
 import path from "node:path";
 
+import { SUPPRESSION_CATEGORIES } from "../../literal-ban-policy/lib/exceptions.mjs";
+import { isWorkflowOrAction } from "../../literal-ban-policy/lib/repository-paths.mjs";
 import { DEFAULT_RATCHETS } from "./defaults.mjs";
 import { scanConfigSuppressions } from "./suppression-configs.mjs";
 import { GENERATED_HEADER, REASON_HOMES } from "./suppression-directives.mjs";
-import { SUPPRESSION_CATEGORIES, scanInlineSuppressions } from "./suppression-scanner.mjs";
-import { isWorkflowOrAction } from "./workflow-yaml.mjs";
+import { scanInlineSuppressions } from "./suppression-scanner.mjs";
 
 export const SUPPRESSION_GROWTH_RULE = "no-suppression-growth";
 const CATEGORY_LIST = Object.entries(SUPPRESSION_CATEGORIES)

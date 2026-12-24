@@ -1,10 +1,9 @@
+import { isWorkflowFile, normalizePath } from "../../literal-ban-policy/lib/repository-paths.mjs";
 import { DEFAULT_RATCHETS } from "./defaults.mjs";
 import {
   advanceNestedBlock,
   indentOf,
   isNonCommentLine,
-  isWorkflowFile,
-  normalizePath,
   parentKeyPattern,
   readScalar,
   resolveSeverity,
