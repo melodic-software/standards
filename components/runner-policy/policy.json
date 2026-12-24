@@ -122,16 +122,6 @@
       "allowedSecrets": {},
       "minimumCallerPermissions": { "contents": "read" }
     },
-    "melodic-software/ci-workflows/.github/workflows/pr-audit-workflows.yml": {
-      "allowedInputs": [
-        "paths",
-        "fail-on-severity",
-        "validate-workflow-schemas",
-        "require-lockfile"
-      ],
-      "allowedSecrets": {},
-      "minimumCallerPermissions": { "contents": "read" }
-    },
     "melodic-software/ci-workflows/.github/workflows/pr-automerge-dependabot.yml": {
       "allowedInputs": ["package-auto-merge", "review-only-dependencies", "publisher-allowlist"],
       "allowedSecrets": {},

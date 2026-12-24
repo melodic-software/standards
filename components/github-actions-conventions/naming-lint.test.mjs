@@ -398,7 +398,6 @@ test("display-name findings report at displayNameLevel; action names are errors"
 test("slot names the pull request pipeline model relies on parse as stage plus function", () => {
   // cant-fail-ok: pipeline slot names are the contract the Automation Lanes model refers to.
   for (const name of [
-    "pr-audit-workflows",
     "pr-run-checks",
     "pr-require-checks",
     "pr-review",

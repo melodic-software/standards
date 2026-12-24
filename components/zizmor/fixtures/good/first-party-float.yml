@@ -3,7 +3,7 @@ on: push
 permissions: {}
 jobs:
   reusable:
-    uses: melodic-software/ci-workflows/.github/workflows/pr-audit-workflows.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/run-checks.yml@main
   composite:
     runs-on: ubuntu-24.04
     steps:
