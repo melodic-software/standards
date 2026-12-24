@@ -1,0 +1,14 @@
+enabled: true
+globs: ["*.sh", "*.bash"]
+build-cmd: null
+test-cmd: null
+check-cmd: 'rc=0; std="${STANDARDS_DIR:-$(git config --path --get ghq.root || printf ''%s'' "$HOME/ghq")/github.com/melodic-software/standards}"; rcfile=.shellcheckrc; [ -f "$rcfile" ] || rcfile="$std/.shellcheckrc"; shellcheck --rcfile="$rcfile" -- <files> || rc=1; shfmt -d -- <files> || rc=1; test "$rc" -eq 0'
+fix-cmd: "shfmt -w -- <files>"
+code-fix-cmd: null
+requires:
+  check-cmd:
+    - name: a ShellCheck configuration
+      probe: 'test -f .shellcheckrc || test -f "${STANDARDS_DIR:-$(git config --path --get ghq.root || printf ''%s'' "$HOME/ghq")/github.com/melodic-software/standards}/.shellcheckrc"'
+      hint: "clone melodic-software/standards under the ghq root (ghq get melodic-software/standards), or set STANDARDS_DIR to a checkout"
+install-hint: "shellcheck: at the version default of melodic-software/ci-workflows .github/actions/shellcheck/action.yml (winget install koalaman.shellcheck | brew install shellcheck)\nshfmt: at the version default of melodic-software/ci-workflows .github/actions/shfmt/action.yml (winget install mvdan.shfmt | brew install shfmt)"
+notes: "shfmt takes its style from .editorconfig; a style flag on the command line would turn that off. The globs miss shell scripts with no extension, so a repository that has some adds their paths to globs in bash.yaml."

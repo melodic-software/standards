@@ -1,0 +1,22 @@
+enabled: true
+globs: ["*.py", "*.pyi"]
+build-cmd: null
+test-cmd: null
+check-cmd: 'rc=0; std="${STANDARDS_DIR:-$(git config --path --get ghq.root || printf ''%s'' "$HOME/ghq")/github.com/melodic-software/standards}"; config=ruff.toml; [ -f "$config" ] || config="$std/ruff.toml"; ruff check --config "$config" --extend-select C901,PLR0913 -- <files> || rc=1; ruff format --check --force-exclude --config "$config" -- <files> || rc=1; XDG_CONFIG_HOME="$std/components" APPDATA="$std/components" ty check --force-exclude -- <files> || rc=1; vulture --min-confidence 80 -- <files> || rc=1; test "$rc" -eq 0'
+fix-cmd: 'std="${STANDARDS_DIR:-$(git config --path --get ghq.root || printf ''%s'' "$HOME/ghq")/github.com/melodic-software/standards}"; config=ruff.toml; [ -f "$config" ] || config="$std/ruff.toml"; ruff format --force-exclude --config "$config" -- <files>'
+code-fix-cmd: 'std="${STANDARDS_DIR:-$(git config --path --get ghq.root || printf ''%s'' "$HOME/ghq")/github.com/melodic-software/standards}"; config=ruff.toml; [ -f "$config" ] || config="$std/ruff.toml"; ruff check --fix --force-exclude --config "$config" -- <files>'
+requires:
+  check-cmd:
+    - name: a melodic-software/standards checkout
+      probe: 'test -f "${STANDARDS_DIR:-$(git config --path --get ghq.root || printf ''%s'' "$HOME/ghq")/github.com/melodic-software/standards}/components/ty/ty.toml"'
+      hint: "clone melodic-software/standards under the ghq root (ghq get melodic-software/standards), or set STANDARDS_DIR to a checkout"
+  fix-cmd:
+    - name: a Ruff configuration
+      probe: 'test -f ruff.toml || test -f "${STANDARDS_DIR:-$(git config --path --get ghq.root || printf ''%s'' "$HOME/ghq")/github.com/melodic-software/standards}/ruff.toml"'
+      hint: "clone melodic-software/standards under the ghq root (ghq get melodic-software/standards), or set STANDARDS_DIR to a checkout"
+  code-fix-cmd:
+    - name: a Ruff configuration
+      probe: 'test -f ruff.toml || test -f "${STANDARDS_DIR:-$(git config --path --get ghq.root || printf ''%s'' "$HOME/ghq")/github.com/melodic-software/standards}/ruff.toml"'
+      hint: "clone melodic-software/standards under the ghq root (ghq get melodic-software/standards), or set STANDARDS_DIR to a checkout"
+install-hint: "ruff: uv tool install ruff==<the version default of melodic-software/ci-workflows .github/actions/ruff/action.yml>\nty: uv tool install ty==<PINNED_TY_VERSION in melodic-software/ci-workflows .github/actions/check-static-analysis/tools/ty.mjs>\nvulture: uv tool install vulture==<PINNED_VULTURE_VERSION in melodic-software/ci-workflows .github/actions/check-static-analysis/tools/vulture.mjs>"
+notes: "A repository that configures Ruff in pyproject.toml, not in ruff.toml, sets its own Ruff commands in python.yaml. ty reads the shared ty.toml as its user configuration, from XDG_CONFIG_HOME or, on Windows, APPDATA; a ty.toml in the repository wins. ty reports an import whose package is not installed; it looks in .venv at the repository root. ruff.toml sets the limits of C901 and PLR0913, and the command line turns the two rules on. A repository with tests sets test-cmd in python.yaml. Shared CI skips the folders in SKIP_DIRS_PATTERN of melodic-software/ci-workflows .github/actions/check-static-analysis/tools/git-snapshots.mjs, so leave files in them out of <files>."

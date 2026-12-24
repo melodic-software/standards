@@ -37,19 +37,28 @@ Strict first-party .NET analysis, delivered to `eng/dotnet-analysis/` and one
   nested conditions with a pattern match. A higher limit, a suppression, or a split
   into parts that make sense only together is not a fix.
 - `dotnet.globalconfig` also enforces `IDE0075` (simplify conditional expressions),
-  `IDE0100` (redundant boolean equality), `S1067` (max 3 boolean operators per
-  expression), `S107` (excessive parameter lists), `S109` (magic numbers, disabled
-  in `dotnet.tests.globalconfig` for test projects), `S134` (max 3 nested control
-  flow statements), `S1125` (redundant boolean literals), `S1226` (parameter
-  reassignment), and `S1940` (inverted boolean comparisons).
+  `IDE0100` (redundant boolean equality), `S1125` (redundant boolean literals), and
+  `S1940` (inverted boolean comparisons).
+- `S107` (more than 7 parameters), `S109` (magic numbers, off in test projects),
+  `S134` (more than 3 nested control flow statements), `S1067` (more than 3 boolean
+  operators per expression), and `S1226` (parameter reassignment) are warnings that
+  do not fail the build, like `S3776`: one consuming repository has over 300 findings.
+  Only `S107` is in the analyzer's
+  [default profile](https://github.com/SonarSource/sonar-dotnet/blob/master/analyzers/rspec/cs/Sonar_way_profile.json).
 
 ## Banned APIs and opt-outs
 
 `BannedSymbols.txt` bans ambient clocks (`DateTime.Now`, `DateTime.UtcNow` — use
 `TimeProvider`), blocking `Thread.Sleep` (use `Task.Delay`), insecure
-`BinaryFormatter`, legacy `WebClient`, direct `new HttpClient(...)` construction
-(use `IHttpClientFactory`), and runtime reflection scanning (`Assembly.GetTypes`,
-`Assembly.GetExportedTypes`, `AutoMapper.IMapper`).
+`BinaryFormatter`, legacy `WebClient`, and `AutoMapper.IMapper`.
+`BannedSymbols.production.txt` adds runtime assembly scanning (`Assembly.GetTypes`,
+`Assembly.GetExportedTypes`) for projects that are no tests: a test may inspect the
+types of the application.
+
+`new HttpClient(...)` is allowed: Microsoft
+[recommends](https://learn.microsoft.com/dotnet/fundamentals/networking/http/httpclient-guidelines#recommended-use)
+one long-lived client with `PooledConnectionLifetime`, or short-lived clients from
+`IHttpClientFactory`. A new client for each request is the fault to look for in review.
 
 To opt out for a narrow justified site (such as a composition-root test or
 standalone CLI without DI), prefer a targeted `#pragma warning disable RS0030`

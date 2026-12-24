@@ -1,6 +1,0 @@
-{
-  "$schema": "../components/max-file-lines/repository-config.schema.json",
-  "schemaVersion": 1,
-  "excludeGlobs": [],
-  "ratchets": {}
-}

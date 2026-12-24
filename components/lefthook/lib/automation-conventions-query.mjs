@@ -3,36 +3,39 @@
 import fs from "node:fs";
 import process from "node:process";
 
+const ABSENT = 4;
+const MALFORMED = 5;
+
 const [file, keyPath, mode] = process.argv.slice(2);
 if (!file || !keyPath || (mode !== "get" && mode !== "list")) {
-  process.exit(2);
+  process.exit(MALFORMED);
 }
 
 let raw;
 try {
   raw = fs.readFileSync(file === "-" ? 0 : file, "utf8");
 } catch {
-  process.exit(1);
+  process.exit(ABSENT);
 }
 
 if (raw.trim() === "") {
-  process.exit(1);
+  process.exit(ABSENT);
 }
 
 let cur;
 try {
   cur = JSON.parse(raw);
 } catch {
-  process.exit(2);
+  process.exit(MALFORMED);
 }
 
 if (cur === null || typeof cur !== "object" || Array.isArray(cur)) {
-  process.exit(1);
+  process.exit(ABSENT);
 }
 
 for (const seg of keyPath.split(".")) {
   if (cur === null || typeof cur !== "object" || Array.isArray(cur) || !Object.hasOwn(cur, seg)) {
-    process.exit(1);
+    process.exit(ABSENT);
   }
   cur = cur[seg];
 }
@@ -46,17 +49,17 @@ if (mode === "get") {
     process.stdout.write(`${String(cur)}\n`);
     process.exit(0);
   }
-  process.exit(1);
+  process.exit(ABSENT);
 }
 
 if (!Array.isArray(cur)) {
-  process.exit(1);
+  process.exit(ABSENT);
 }
 
 const out = [];
 for (const item of cur) {
   if (typeof item !== "string" && typeof item !== "number" && typeof item !== "boolean") {
-    process.exit(2);
+    process.exit(MALFORMED);
   }
   const s = String(item);
   if (s.length > 0) {
