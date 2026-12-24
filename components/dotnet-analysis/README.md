@@ -48,8 +48,8 @@ Strict first-party .NET analysis, delivered to `eng/dotnet-analysis/` and one
 
 ## Banned APIs and opt-outs
 
-`BannedSymbols.txt` bans ambient clocks (`DateTime.Now`, `DateTime.UtcNow` — use
-`TimeProvider`), blocking `Thread.Sleep` (use `Task.Delay`), insecure
+`BannedSymbols.txt` bans ambient clocks (`DateTime.Today`, and `Now` and `UtcNow` of `DateTime`
+and `DateTimeOffset` — use `TimeProvider`), blocking `Thread.Sleep` (use `Task.Delay`), insecure
 `BinaryFormatter`, legacy `WebClient`, direct `new HttpClient(...)` construction
 (use `IHttpClientFactory`), and runtime reflection scanning (`Assembly.GetTypes`,
 `Assembly.GetExportedTypes`, `AutoMapper.IMapper`).

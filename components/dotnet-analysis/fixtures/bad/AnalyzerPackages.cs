@@ -5,7 +5,8 @@ namespace Sample.Bad;
 
 public static class AnalyzerPackages
 {
-    public static DateTime BannedClock() => DateTime.UtcNow;
+    public static IReadOnlyList<DateTimeOffset> BannedClocks() =>
+        [DateTime.Now, DateTime.Today, DateTime.UtcNow, DateTimeOffset.Now, DateTimeOffset.UtcNow];
 
     public static HttpClient BannedHttpClient() => new();
 

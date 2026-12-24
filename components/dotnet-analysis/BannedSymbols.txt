@@ -1,5 +1,8 @@
-P:System.DateTime.Now;Use TimeProvider.GetUtcNow() or DateTimeOffset.UtcNow instead
-P:System.DateTime.UtcNow;Use TimeProvider.GetUtcNow() instead
+P:System.DateTime.Now;Take a TimeProvider and call GetLocalNow(), or GetLocalNow().DateTime where a DateTime is needed; the real clock is TimeProvider.System. Suppressing RS0030 is not a fix
+P:System.DateTime.Today;Take a TimeProvider and call GetLocalNow().Date; the real clock is TimeProvider.System. Suppressing RS0030 is not a fix
+P:System.DateTime.UtcNow;Take a TimeProvider and call GetUtcNow(), or GetUtcNow().UtcDateTime where a DateTime is needed; the real clock is TimeProvider.System. Suppressing RS0030 is not a fix
+P:System.DateTimeOffset.Now;Take a TimeProvider and call GetLocalNow(); the real clock is TimeProvider.System. Suppressing RS0030 is not a fix
+P:System.DateTimeOffset.UtcNow;Take a TimeProvider and call GetUtcNow(); the real clock is TimeProvider.System. Suppressing RS0030 is not a fix
 M:System.Threading.Thread.Sleep(System.Int32);Use Task.Delay with CancellationToken instead
 M:System.Threading.Thread.Sleep(System.TimeSpan);Use Task.Delay with CancellationToken instead
 T:System.Runtime.Serialization.Formatters.Binary.BinaryFormatter;BinaryFormatter is obsolete and insecure
