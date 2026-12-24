@@ -266,25 +266,30 @@ test("the agent jobs test both lane switches within the operator limit and leave
   }
 });
 
-test("a run that the called workflow refuses waits in a group of its own", () => {
-  for (const [source, id, sharedKey] of [
-    [
-      "components/pr-unblock/on-pull-request-unblock.yml",
-      "unblock-pull-request",
-      "needs.verify-trigger.outputs.proceed == 'true' && inputs['pr-number'] || github.event.workflow_run.pull_requests[0].number",
-    ],
-    [
-      "components/red-main-recovery/on-red-main-recovery.yml",
-      "recover-red-main",
-      "(needs.verify-trigger.outputs.proceed == 'true' || contains(',push,schedule,', format(',{0},', github.event.workflow_run.event))) && github.event.repository.default_branch",
-    ],
-  ]) {
-    assert.equal(
-      jobsOf(source)[id].concurrency.group,
-      `\${{ github.workflow }}-\${{ ${sharedKey} || github.run_id }}`,
-      source,
-    );
+test("every concurrency group fits the operator limit of the repositories that receive it", () => {
+  for (const { source, workflow } of callers) {
+    for (const [id, { concurrency }] of Object.entries(workflow.jobs)) {
+      const content = stringify({ jobs: { [id]: { concurrency } } });
+      const file = { path: ".github/workflows/caller.yml", content };
+      assert.deepEqual(evaluateWorkflowIfComplexity([file]), [], `${source}#${id}`);
+    }
   }
+});
+
+test("the unblock runs of one pull request wait for each other", () => {
+  assert.equal(
+    jobsOf("components/pr-unblock/on-pull-request-unblock.yml")["unblock-pull-request"].concurrency
+      .group,
+    `\${{ github.workflow }}-\${{ inputs['pr-number'] || github.event.workflow_run.pull_requests[0].number || github.run_id }}`,
+  );
+});
+
+test("a pull request from a branch named main does not join the group of the recoveries", () => {
+  assert.equal(
+    jobsOf("components/red-main-recovery/on-red-main-recovery.yml")["recover-red-main"].concurrency
+      .group,
+    `\${{ github.workflow }}-\${{ github.event.workflow_run.event != 'pull_request' && github.event.repository.default_branch || github.run_id }}`,
+  );
 });
 
 test("diffCallers reports edited and missing caller files", async () => {
