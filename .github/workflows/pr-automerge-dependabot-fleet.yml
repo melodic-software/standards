@@ -49,7 +49,6 @@ jobs:
             melodic-software/.github
             melodic-software/agent-prompts
             melodic-software/automation-console
-            melodic-software/ci-runner
             melodic-software/claude-code-account-rotation
             melodic-software/claude-code-proxy
             melodic-software/control-hub
@@ -105,7 +104,7 @@ jobs:
     timeout-minutes: 5
     cache-mode: none
     env:
-      REPOSITORIES: ".github,agent-prompts,automation-console,azure-iac,ci-runner,ci-workflows,claude-code-account-rotation,claude-code-plugins,claude-code-proxy,control-hub,dotfiles,games,github-iac,knowledge-corpus,mcp-servers,pr-pipeline-sandbox,provisioning,songwriting,standards"
+      REPOSITORIES: ".github,agent-prompts,automation-console,azure-iac,ci-workflows,claude-code-account-rotation,claude-code-plugins,claude-code-proxy,control-hub,dotfiles,games,github-iac,knowledge-corpus,mcp-servers,pr-pipeline-sandbox,provisioning,songwriting,standards"
     steps:
       - name: Check out
         uses: actions/checkout@v7

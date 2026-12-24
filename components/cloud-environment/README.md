@@ -57,7 +57,7 @@ Prints `{"id":..., "visibility":..., "url":...}` on upload. Exit codes: `0` succ
 ## Pins, network prerequisite, and verification stamp
 
 - **Pinned release assets (amd64, SHA-256 verified):**
-  - `gh` **2.108.0** (keep in lockstep with `melodic-software/ci-runner` Dockerfile, `dotfiles` mise, and `setup.test.sh`)
+  - `gh` **2.108.0** (keep in lockstep with `dotfiles` mise and `setup.test.sh`)
   - `github/gh-stack` **0.3.0**
   - `github/gh-actions-lock` **0.5.1**
   - `github/gh-pr-artifact` **0.5.1**

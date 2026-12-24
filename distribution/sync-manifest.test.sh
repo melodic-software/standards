@@ -614,19 +614,15 @@ assert_eq 'dotfiles enrolls the managed Python component exactly once: ruff' '1'
 assert_eq 'Go analysis materializes at the root discovery path' \
   '.golangci.yml' \
   "$(yq -r '.components.go-analysis.files.".golangci.yml"' "$actual_manifest")"
-assert_eq 'ci-runner enrolls the managed Go analyzer policy exactly once' '1' \
-  "$(yq -r \
-    '[.targets."melodic-software/ci-runner".managed[] | select(. == "go-analysis")] | length' \
-    "$actual_manifest")"
 assert_eq 'dotfiles enrolls the managed Go analyzer policy exactly once' '1' \
   "$(yq -r \
     '[.targets."melodic-software/dotfiles".managed[] | select(. == "go-analysis")] | length' \
     "$actual_manifest")"
-assert_eq 'Go analysis covers exactly the ci-runner and dotfiles targets' \
-  '["melodic-software/ci-runner","melodic-software/dotfiles"]' "$(managing_targets go-analysis)"
+assert_eq 'Go analysis covers exactly the dotfiles target' \
+  '["melodic-software/dotfiles"]' "$(managing_targets go-analysis)"
 
 assert_eq 'the Biome base goes only to repositories with a Biome config of their own' \
-  '["melodic-software/agent-prompts","melodic-software/automation-console","melodic-software/azure-iac","melodic-software/ci-runner","melodic-software/claude-code-plugins","melodic-software/dotfiles","melodic-software/games","melodic-software/mcp-servers"]' \
+  '["melodic-software/agent-prompts","melodic-software/automation-console","melodic-software/azure-iac","melodic-software/claude-code-plugins","melodic-software/dotfiles","melodic-software/games","melodic-software/mcp-servers"]' \
   "$(managing_targets biome)"
 
 for component in agent-orientation engineering-standards filing-guide review-instructions \

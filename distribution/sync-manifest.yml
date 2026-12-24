@@ -231,21 +231,6 @@ targets:
       - repository-text
       - security-scan-caller
       - telemetry-schedule-caller
-  melodic-software/ci-runner:
-    managed:
-      - biome
-      - codeql-scan
-      - editorconfig
-      - go-analysis
-      - pr-check-contract-caller
-      - pr-review-version-bump-caller
-      - pr-unblock-caller
-      - red-main-recovery-caller
-      - repository-text
-      - telemetry-schedule-caller
-    dest-overrides:
-      pr-review-version-bump-caller:
-        components/pr-review/on-pull-request-review-version-bump.yml: .github/workflows/on-pull-request-review.yml
   melodic-software/ci-workflows:
     managed:
       - check-defaults

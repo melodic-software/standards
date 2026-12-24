@@ -92,7 +92,7 @@ async function selectRepositories({ input = "", reportOnly = false, mergeList } 
 
 test("the Dependabot fleet run merges in every listed repository", async () => {
   const { merge, report } = await selectRepositories();
-  assert.equal(merge.length, 14);
+  assert.equal(merge.length, 13);
   assert.equal(new Set(merge).size, merge.length);
   assert.ok(merge.includes(SANDBOX));
   assert.deepEqual(report, []);
