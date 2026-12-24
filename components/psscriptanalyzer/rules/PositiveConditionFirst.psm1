@@ -77,4 +77,4 @@ function Measure-PositiveConditionFirst {
     }
 }
 
-Export-ModuleMember -Function Measure-PositiveConditionFirst
+Export-ModuleMember Measure-PositiveConditionFirst
