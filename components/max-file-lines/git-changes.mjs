@@ -1,12 +1,17 @@
 import { execFileSync } from "node:child_process";
+import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import process from "node:process";
 
 const REGULAR_FILE_MODE = /^100/;
 const REGULAR_BASE_MODE = /^:100/;
 const REMOTE_REPOSITORY = /[/:]([^/:]+\/[^/:]+?)(?:\.git)?\/?$/;
 const NEWLINE_BYTE = 0x0a;
 
-function git(root, args, { input = "" } = {}) {
+function git(root, args, { input = "", env = process.env } = {}) {
   return execFileSync("git", ["-C", root, ...args], {
+    env,
     input,
     maxBuffer: Number.POSITIVE_INFINITY,
     stdio: ["pipe", "pipe", "pipe"],
@@ -88,23 +93,56 @@ function parseRawDiff(stdout) {
   return changes;
 }
 
-export function listChanges(root, ref, { staged = false } = {}) {
+export function listChanges(root, ref, { staged = false, env = process.env } = {}) {
   const against = staged ? ["--cached"] : [];
   if (ref !== null) {
     against.push(ref);
   }
-  const stdout = git(root, [
-    "diff",
-    "--raw",
-    "--no-abbrev",
-    "-z",
-    "--find-renames",
-    "--relative",
-    "--diff-filter=AMRT",
-    ...against,
-    "--",
-  ]);
+  const stdout = git(
+    root,
+    [
+      "diff",
+      "--raw",
+      "--no-abbrev",
+      "-z",
+      "--find-renames",
+      "--relative",
+      "--diff-filter=AMRT",
+      ...against,
+      "--",
+    ],
+    { env },
+  );
   return parseRawDiff(stdout.toString("utf8"));
+}
+
+function listUntrackedFiles(root) {
+  const stdout = git(root, ["ls-files", "--others", "--exclude-standard", "-z"]);
+  const isFile = (entry) => entry !== "" && !entry.endsWith("/");
+  return stdout.toString("utf8").split("\0").filter(isFile);
+}
+
+export function listWorktreeChanges(root, ref) {
+  const untracked = new Set(listUntrackedFiles(root));
+  if (untracked.size === 0) {
+    return listChanges(root, ref);
+  }
+  const read = (...args) => git(root, args).toString("utf8").replace(/\n$/, "");
+  const prefix = read("rev-parse", "--show-prefix");
+  const emptyBlob = read("hash-object", "--stdin");
+  const entries = [...untracked].map((file) => `100644 ${emptyBlob}\t${prefix}${file}\0`);
+  const scratch = mkdtempSync(path.join(tmpdir(), "max-file-lines-index-"));
+  try {
+    const env = { ...process.env, GIT_INDEX_FILE: path.join(scratch, "index") };
+    copyFileSync(path.resolve(root, read("rev-parse", "--git-path", "index")), env.GIT_INDEX_FILE);
+    git(root, ["update-index", "-z", "--index-info"], { env, input: entries.join("") });
+    return listChanges(root, ref, { env }).map((change) => ({
+      ...change,
+      isUntracked: untracked.has(change.file),
+    }));
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
 }
 
 export function readBlobs(root, blobs) {

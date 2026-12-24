@@ -16,7 +16,7 @@ An exclusion that the change adds to `.github/max-file-lines.json` fails by itse
 
 ## Policy contract (`policy.json`)
 
-- **Default cap:** `defaultMaxLines`, for every tracked text file that is not excluded.
+- **Default cap:** `defaultMaxLines`, for every text file that is not excluded. With `--base-ref`, an untracked file counts too unless Git ignores it.
 - **Exclusions:** `excludeGlobs`, `excludeExtensions`, `generatedHeaderPatterns` (matched in the first 5 lines), and files with a NUL byte near the start, except UTF-16 text with a byte order mark.
 - **Exclusions for one repository:** `repositoryExclusions`, each with a reason. Only for content that nobody edits by hand and that cannot carry a generated-file header.
 - **Overrides:** `overrides` lower the cap for specific paths, optionally for one repository with `repo: "owner/repo"`. The lowest matching `maxLines` wins.
@@ -32,7 +32,7 @@ node components/max-file-lines/check-max-file-lines.mjs --files -- path/to/stage
 
 - `--base-ref <ref>` compares the working tree with the merge base of `<ref>` and `HEAD`, or with the tip of `<ref>` when the clone has no merge base (the run then says so).
 - `--files` compares the staged content of the named files with `HEAD`. The `standards-max-file-lines` job in the [Lefthook lint slices](../lefthook/README.md) runs it. During a merge, a file fails only if it fails against both parents.
-- With neither, the checker lists every file over its cap and exits 0.
+- With neither, the checker lists every tracked file over its cap and exits 0.
 - `--mode advisory` always reports without failing, `--repo owner/repo` names the repository for repo-scoped org overrides and exclusions (default: the `origin` remote), and `--json` prints structured output.
 
 Every run ends with its effective mode, its base, and the finding count.

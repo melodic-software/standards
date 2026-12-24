@@ -321,6 +321,49 @@ test("a renamed oversize file keeps its base size", async (t) => {
   assert.deepEqual(failures(...BASE), ["grew src/new.mjs"]);
 });
 
+test("against the base, an untracked file counts unless Git ignores it", async (t) => {
+  const { root, git, write, check, failures } = await makeRepository(t, {
+    ".gitignore": "output/\n",
+    "package/moved.mjs": makeLines(1500, "moved"),
+    "package/dropped.mjs": makeLines(1500, "dropped"),
+  });
+  await write({ "nested/file.mjs": "nested\n" });
+  git("reset", "-q");
+  git("init", "-q", path.join(root, "nested"));
+  git("-C", "nested", "add", "-A");
+  git("-C", "nested", "commit", "-q", "-m", "nested repository");
+  await mkdir(path.join(root, "output"));
+  await writeFile(path.join(root, "output/log.txt"), makeLines(1001));
+  await rename(path.join(root, "package/moved.mjs"), path.join(root, "package/renamed.mjs"));
+  git("rm", "-q", "--cached", "package/dropped.mjs");
+  const index = await readFile(path.join(root, ".git/index"));
+  assert.deepEqual(failures(...BASE), []);
+
+  const name = "package/:(glob) new\n.mjs";
+  await writeFile(path.join(root, name), makeLines(1001));
+  await writeFile(path.join(root, "package/dropped.mjs"), makeLines(1501, "dropped"));
+  assert.deepEqual(failures(...BASE), [`exceeded ${name}`, "grew package/dropped.mjs"]);
+  assert.match(
+    check(...BASE).findings[0].message,
+    /^new file with 1001 lines, .* If you do not mean to commit this untracked file, delete it or add it to \.gitignore\.$/,
+  );
+  const below = await scanRepository({
+    root: path.join(root, "package"),
+    policy: POLICY,
+    baseRef: "main",
+  });
+  assert.deepEqual(
+    below.findings.map(({ file }) => file),
+    [path.basename(name), "dropped.mjs"],
+  );
+  assert.deepEqual(failures("--files", name), []);
+  assert.deepEqual(await readFile(path.join(root, ".git/index")), index);
+
+  await rm(path.join(root, "package/dropped.mjs"));
+  await writeFile(path.join(root, ".gitignore"), "output/\n*new*\n");
+  assert.deepEqual(failures(...BASE), []);
+});
+
 test("the merge base, not the moving branch tip, sets the base size", async (t) => {
   const { git, commit, failures } = await makeRepository(t, { "src/big.mjs": makeLines(1500) });
   await commit("edit", { "src/other.mjs": makeLines(10) });
