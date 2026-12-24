@@ -11,7 +11,7 @@ repositories. It sets five rules:
   below zizmor's default of 7.
 - `undocumented-permissions` is disabled.
 - `concurrency-limits` ignores `on-pull-request-review.yml`.
-- `dangerous-triggers` ignores the three synced `workflow_run` callers by file
+- `dangerous-triggers` ignores the two synced `workflow_run` callers by file
   name; see [Ignored callers](#ignored-callers). The rule stays on for every
   other workflow.
 - `unpinned-uses` lets first-party and official-vendor refs float on a branch
@@ -38,11 +38,10 @@ workflow authoring conventions live in
 
 `dangerous-triggers` flags every `workflow_run` trigger, because such a run holds
 the base repository's secrets while an outside pull request may have started it.
-No ignored caller lets code from outside the repository run:
+Neither ignored caller lets code from outside the repository run:
 
 | Workflow | What stops outside code |
 | --- | --- |
-| [`on-pull-request-review.yml`](../pr-review/README.md#contract) | The called [`resolve-pr-review-trigger`](https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/resolve-pr-review-trigger/dependabot-review.mjs) stops unless Dependabot started the run for the current head of its own open pull request in the same repository, and GitHub verified each commit. The caller has no checkout and no `run:` step, and the workflow and its actions come from default branches. |
 | [`on-pull-request-unblock.yml`](../pr-unblock/README.md#contract) | The caller skips a run that carries no pull request, as a fork's does. The called [`unblock-pull-request.yml`](https://github.com/melodic-software/ci-workflows/blob/main/.github/workflows/unblock-pull-request.yml) starts on the default branch and [refuses a cross-repository pull request](https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/run-automation-core/commands/unblock.ts) before any job checks out its head. |
 | [`on-red-main-recovery.yml`](../red-main-recovery/README.md#contract) | The caller accepts only a `push` or `schedule` run on `main`, which a pull request cannot start. The called [`recover-red-main.yml`](https://github.com/melodic-software/ci-workflows/blob/main/.github/workflows/recover-red-main.yml) checks out only the default branch. |
 
