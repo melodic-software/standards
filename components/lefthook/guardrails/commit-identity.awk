@@ -56,18 +56,17 @@ function finish(    short_oid) {
   if (pos == next_head) {
     finish()
     split($0, f, " ")
+    next_head = pos + len + 1
+    if (f[2] != "missing") next_head += f[3] + 1
     if (f[2] == "commit") {
       oid = f[1]
       in_hdr = 1
       has_sig = 0
       author_name = ""; author_email = ""
       committer_name = ""; committer_email = ""
-      next_head = pos + len + 1 + (f[3] + 0) + 1
     } else {
       oid = ""
       in_hdr = 0
-      if (f[2] == "missing") next_head = pos + len + 1
-      else next_head = pos + len + 1 + (f[3] + 0) + 1
     }
   } else if (in_hdr) {
     if ($0 == "") {

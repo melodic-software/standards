@@ -21,20 +21,15 @@ cr="$(printf '\r')"
 nl='
 '
 revisions=""
-seen_refs=0
 
 while IFS=" $cr" read -r _ lsha _ rsha _ || [ -n "$lsha" ]; do
   [ -n "$lsha" ] || continue
-  seen_refs=1
   case "$lsha" in
     *[!0]*) ;;
     *) continue ;;
   esac
-  if git rev-parse --verify --quiet "${lsha}^{commit}" >/dev/null 2>&1; then
-    revisions="$revisions${revisions:+$nl}$lsha"
-  else
-    continue
-  fi
+  git rev-parse --verify --quiet "${lsha}^{commit}" >/dev/null 2>&1 || continue
+  revisions="$revisions${revisions:+$nl}$lsha"
   case "$rsha" in
     *[!0]*)
       if git cat-file -e "${rsha}^{commit}" 2>/dev/null; then
@@ -45,7 +40,6 @@ while IFS=" $cr" read -r _ lsha _ rsha _ || [ -n "$lsha" ]; do
   esac
 done
 
-[ "$seen_refs" -eq 1 ] || exit 0
 [ -n "$revisions" ] || exit 0
 
 require_sig=0
