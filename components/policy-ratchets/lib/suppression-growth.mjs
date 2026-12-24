@@ -9,28 +9,37 @@ import { isWorkflowOrAction } from "./workflow-scanners.mjs";
 const CATEGORY_LIST = Object.entries(SUPPRESSION_CATEGORIES)
   .map(([name, meaning]) => `${name} (${meaning})`)
   .join(", ");
-const GO_GENERATE_RE = /^\/\/go:generate\s/mu;
-const GO_OR_PROSE_RE = /\.(?:go|md)$/u;
+const GO_GENERATE_RE = /^\/\/go:generate\s+(?<command>.*)$/gmu;
 const BIOME_JSON_RE = /(?:^|\/)\.?biome\.json$/u;
 
-function readSuppressions(files) {
-  return files.flatMap(({ path: file, content }) => {
-    const rawLines = content.split(/\r?\n/u);
-    return [...scanInlineSuppressions(file, content), ...scanConfigSuppressions(file, content)].map(
-      (suppression) => ({ ...suppression, file, text: rawLines[suppression.line - 1].trim() }),
-    );
+function isWrittenByGoGenerate(file, repositoryFiles) {
+  return repositoryFiles.some(({ path: other, content }) => {
+    if (other === file || !other.endsWith(".go")) return false;
+    const folder = path.posix.dirname(other);
+    const commands = [...content.matchAll(GO_GENERATE_RE)].map(({ groups }) => groups.command);
+    if (path.posix.dirname(file) === folder) return commands.length > 0;
+    return commands
+      .flatMap((command) => command.split(/[\s=,"'`]+/u))
+      .some((word) => path.posix.join(folder, word) === file);
   });
 }
 
-function isWrittenByProgram(file, repositoryFiles) {
-  const { dir, base } = path.posix.parse(file);
-  return repositoryFiles.some(({ path: other, content }) =>
-    GO_OR_PROSE_RE.test(other)
-      ? other.endsWith(".go") &&
-        path.posix.dirname(other) === (dir || ".") &&
-        GO_GENERATE_RE.test(content)
-      : content.includes(base),
-  );
+function readSuppressions(files, repositoryFiles) {
+  const isOnlyStagedKnown = repositoryFiles.length === 0;
+  return files.flatMap(({ path: file, basePath = file, content }) => {
+    const rawLines = content.split(/\r?\n/u);
+    return [...scanInlineSuppressions(file, content), ...scanConfigSuppressions(file, content)]
+      .filter(
+        ({ tool }) =>
+          tool !== GENERATED_HEADER ||
+          !(isOnlyStagedKnown || isWrittenByGoGenerate(basePath, repositoryFiles)),
+      )
+      .map((suppression) => ({
+        ...suppression,
+        file,
+        text: rawLines[suppression.line - 1].trim(),
+      }));
+  });
 }
 
 function takeUnmatched(items, baseItems, identify) {
@@ -135,7 +144,7 @@ function describeException({ file, isConfig, isBorrowed, reasonHome, needsLink }
 
 function describeRemedy(item) {
   if (item.tool === GENERATED_HEADER) {
-    return "golangci-lint reports nothing in a file with this header. Fix: delete the header and correct what golangci-lint then reports. If a program writes the file, commit its command as a //go:generate line in a Go file of the same folder. Not a fix: another wording of the header, a //go:generate line that does not write the file, or excluding the file.";
+    return "golangci-lint reports nothing in a file with this header. Fix: delete the header and correct what golangci-lint then reports. If a program writes the file, commit its command as a //go:generate line in another Go file of the same folder, or in one elsewhere if the line holds the relative path of the output. Not a fix: another wording of the header, a //go:generate line that does not write the file, or excluding the file.";
   }
   const nameRule = item.mustNameRule
     ? "name the exact rule, since a suppression of every rule stays blocked, and "
@@ -148,17 +157,12 @@ function describeRemedy(item) {
 export function evaluateSuppressionGrowth(
   changes,
   mode = DEFAULT_RATCHETS.noSuppressionGrowth,
-  repositoryFiles = [],
+  { repositoryFiles = [], baseRepositoryFiles = [] } = {},
 ) {
   if (!changes || mode === "off") return [];
   const severity = mode === "warn" ? "warning" : "error";
-  const baseItems = readSuppressions(changes.baseFiles);
-  const isOnlyStagedKnown = repositoryFiles.length === 0;
-  const headItems = readSuppressions(changes.files).filter(
-    ({ tool, file }) =>
-      tool !== GENERATED_HEADER ||
-      !(isOnlyStagedKnown || isWrittenByProgram(file, repositoryFiles)),
-  );
+  const baseItems = readSuppressions(changes.baseFiles, baseRepositoryFiles);
+  const headItems = readSuppressions(changes.files, repositoryFiles);
   return [
     ...pickUnexplainedGrowth(headItems, baseItems),
     ...pickBorrowedReasons(headItems, baseItems),
