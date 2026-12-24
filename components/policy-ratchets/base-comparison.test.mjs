@@ -249,17 +249,18 @@ test("the comparison holds both sides of every changed file, at the path of toda
   });
 });
 
-test("a new workflow is judged unless it is identical to its shared source", (t) => {
-  const file = ".github/workflows/on-red-main-recovery.yml";
-  const source = path.join(import.meta.dirname, "../red-main-recovery/on-red-main-recovery.yml");
-  const shared = readFileSync(source, "utf8");
-  const judge = (head) => {
-    const rootDir = usePullRequest(t, { base: { "automation.json": automation({}) }, head });
+test("a new workflow is judged unless it is identical to a shared one", (t) => {
+  const shared = readFileSync(
+    path.join(import.meta.dirname, "../pr-review/on-pull-request-review-version-bump.yml"),
+    "utf8",
+  );
+  const file = ".github/workflows/on-pull-request-review.yml";
+  const judge = (content) => {
+    const base = { "automation.json": automation({}) };
+    const rootDir = usePullRequest(t, { base, head: { [file]: content } });
     return blockingPairs(runPolicyRatchets({ rootDir, baseRef: "main" }));
   };
-  const finding = ["max-if-operators", file];
 
-  assert.deepEqual(judge({ [file]: shared }), []);
-  assert.deepEqual(judge({ [file]: `${shared}\n` })[0], finding);
-  assert.equal(judge({ ".github/workflows/copy.yml": shared })[0][0], "max-if-operators");
+  assert.deepEqual(judge(shared), []);
+  assert.deepEqual(judge(`${shared}\n`)[0], ["max-if-operators", file]);
 });

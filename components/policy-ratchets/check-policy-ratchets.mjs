@@ -411,19 +411,24 @@ function resolveComparisonCommit(rootDir, baseRef, pullRequestMergeCommit) {
   return (isPullRequestMerge && resolveCommit(rootDir, "HEAD^1")) || baseRef;
 }
 
-function isUneditedSharedWorkflow({ path: filePath, content }) {
-  const { dir, base } = path.posix.parse(filePath);
-  return (
-    dir === WORKFLOW_FOLDER &&
-    globSync(`components/*/${base}`, { cwd: STANDARDS_DIR }).some(
-      (source) => readFileSync(path.join(STANDARDS_DIR, source), "utf8") === content,
-    )
+function readSharedWorkflows() {
+  const sources = globSync("components/**/*.{yml,yaml}", { cwd: STANDARDS_DIR });
+  return new Set(
+    sources
+      .filter((source) => !source.split(path.sep).includes("fixtures"))
+      .map((source) => readFileSync(path.join(STANDARDS_DIR, source), "utf8")),
   );
 }
 
 function listNewSharedWorkflows(rootDir, headFiles, baseTree) {
   if (realpathSync(rootDir) === realpathSync(STANDARDS_DIR)) return [];
-  return headFiles.filter((file) => !baseTree.has(file.path) && isUneditedSharedWorkflow(file));
+  const newWorkflows = headFiles.filter(
+    ({ path: filePath }) =>
+      path.posix.dirname(filePath) === WORKFLOW_FOLDER && !baseTree.has(filePath),
+  );
+  if (newWorkflows.length === 0) return [];
+  const shared = readSharedWorkflows();
+  return newWorkflows.filter(({ content }) => shared.has(content));
 }
 
 function collectBaseSnapshot(rootDir, comparisonCommit, headFiles, { diffFlags, baseTree }) {
