@@ -137,8 +137,11 @@ A `---` line that is a tool directive, such as `---@diagnostic`, still passes.
 ## Changing it
 
 Edit [`comment-policy.org.yaml`](comment-policy.org.yaml) and copy it byte for
-byte to this repository's `docs/conventions/comment-policy.org.yaml`, which its
-own lint reads. Every reason above an allow entry is at most 2 comment lines and ends in
+byte to this repository's `docs/conventions/comment-policy.org.yaml`. The lint here reads
+only the file in this folder. The code-tidying plugin reads the copy when it runs in a clone of
+this repository with no `STANDARDS_DIR` and no checkout from `lefthook install`.
+
+Every reason above an allow entry is at most 2 comment lines and ends in
 a link to the marker's reader or generator, the shape the lint accepts under
 `necessary`. [`comment-policy.test.sh`](comment-policy.test.sh) fails when the
 file holds a repository-specific key, a pattern misses its marker or matches an
