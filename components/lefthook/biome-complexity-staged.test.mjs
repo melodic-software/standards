@@ -254,12 +254,66 @@ test("HOOK_BIOME_COMPLEXITY_DISABLED=true opts out cleanly and legacy HOOK_BIOME
   }
 });
 
+function runLintHook(dir, env, file) {
+  const remote = path.join(dir, ".git/info/lefthook-remotes/standards-main");
+  fs.mkdirSync(path.dirname(remote), { recursive: true });
+  fs.symlinkSync(REPO_ROOT, remote);
+  return spawnSync("sh", [path.join(remote, ".lefthook/pre-commit/standards-lint-js.sh"), file], {
+    cwd: dir,
+    env,
+    encoding: "utf8",
+  });
+}
+
+function writeOlderSyncedCopy(dir) {
+  const syncedDir = path.join(dir, ".github/standards/biome");
+  fs.mkdirSync(syncedDir, { recursive: true });
+  const complexity = { noExcessiveCognitiveComplexity: "off", useMaxParams: "off" };
+  fs.writeFileSync(
+    path.join(syncedDir, "biome-complexity.json"),
+    JSON.stringify({ root: false, linter: { rules: { complexity } } }),
+  );
+}
+
+for (const mode of ["enforcing", "auto"]) {
+  test(`${mode} mode: the live complexity limits win over an older synced copy`, () => {
+    const { dir, env } = makeTempRepo();
+    try {
+      writeOlderSyncedCopy(dir);
+      fs.writeFileSync(
+        path.join(dir, "automation.json"),
+        JSON.stringify({ checks: { staticAnalysis: { mode } } }),
+      );
+      fs.writeFileSync(path.join(dir, "bad.ts"), COMPLEX_FN);
+      execFileSync("git", ["add", "-A"], { cwd: dir, env });
+      const { status, stdout, stderr } = runLintHook(dir, env, "bad.ts");
+      const output = stdout + stderr;
+      assert.equal(status, 1, output);
+      assert.match(output, /useMaxParams/u);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+}
+
+test("the live complexity limits apply when no configuration is named", () => {
+  const { dir } = makeTempRepo();
+  const prevCwd = process.cwd();
+  try {
+    process.chdir(dir);
+    writeOlderSyncedCopy(dir);
+    fs.writeFileSync(path.join(dir, "bad.ts"), COMPLEX_FN);
+    const { BIOME_COMPLEXITY_CONFIG: _unset, ...env } = process.env;
+    assert.equal(main(["bad.ts"], env), 1);
+  } finally {
+    process.chdir(prevCwd);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 function lintOwnBiomeConfig(sharedIncludes, ownIncludes) {
   const { dir, env } = makeTempRepo();
   try {
-    const remote = path.join(dir, ".git/info/lefthook-remotes/standards-main");
-    fs.mkdirSync(path.dirname(remote), { recursive: true });
-    fs.symlinkSync(REPO_ROOT, remote);
     const writeConfig = (name, config) =>
       fs.writeFileSync(path.join(dir, name), JSON.stringify(config));
     writeConfig("automation.json", { checks: {} });
@@ -269,11 +323,7 @@ function lintOwnBiomeConfig(sharedIncludes, ownIncludes) {
       extends: ["./shared.json"],
       files: { includes: ownIncludes },
     });
-    const { status, stderr } = spawnSync(
-      "sh",
-      [path.join(remote, ".lefthook/pre-commit/standards-lint-js.sh"), "biome.json"],
-      { cwd: dir, env, encoding: "utf8" },
-    );
+    const { status, stderr } = runLintHook(dir, env, "biome.json");
     return { status, reportsRule: stderr.includes("noBiomeFirstException") };
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
