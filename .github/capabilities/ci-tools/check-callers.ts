@@ -207,13 +207,18 @@ async function listWorsenedCallers(
   callers: readonly Caller[],
 ): Promise<string[]> {
   const worsened: string[] = [];
-  let compared = 0;
+  const unread: string[] = [];
   for (const caller of callers) {
     const { before, after } = await compareRules(check, versions, caller);
-    if (Math.min(before, after) < Number.POSITIVE_INFINITY) compared += 1;
+    if (Math.min(before, after) === Number.POSITIVE_INFINITY) unread.push(caller.repository);
     if (after > before) worsened.push(caller.repository);
   }
-  if (compared === 0) {
+  if (unread.length < callers.length && unread.length > 0) {
+    process.stdout.write(
+      `::warning title=Callers::The ${check.name} rules could not be compared in ${unread.join(", ")}, neither before nor after this change. Fix: correct the reason named above in that repository.\n`,
+    );
+  }
+  if (unread.length === callers.length) {
     process.exitCode = 1;
     process.stdout.write(
       `::error title=Callers::The ${check.name} rules could read no public caller, neither before nor after this change. Fix: correct the reason named above for each caller. Not a fix: removing this check.\n`,

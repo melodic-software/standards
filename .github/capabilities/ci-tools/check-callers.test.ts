@@ -57,6 +57,11 @@ commitFiles(path.join(remotes, "octo/no-caller.git"), {
   ".github/workflows/pr.yml": CALLER_WORKFLOW.replace("run-checks.yml", "other.yml"),
 });
 
+commitFiles(path.join(remotes, "octo/unreadable.git"), {
+  ".github/workflows/pr.yml": CALLER_WORKFLOW,
+  "automation.json": "{ not json",
+});
+
 const bin = path.join(work, "bin");
 fs.mkdirSync(bin);
 fs.writeFileSync(path.join(bin, "gh"), '#!/bin/sh\nprintf "%s\\n" $REPOSITORIES\n', {
@@ -172,6 +177,18 @@ test("the clean-up drops extended files that the caller does not hold", () => {
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(caller, "biome.json"), "utf8")), {
     extends: [],
   });
+});
+
+test("a caller that no version can read gives a warning and does not hide the others", () => {
+  const { status, stdout, stderr } = compare({
+    before: 3,
+    now: 3,
+    repositories: "octo/caller octo/unreadable",
+    enginesOnBothSides: fs.readFileSync(path.join(ROOT, ENGINE), "utf8"),
+  });
+  assert.equal(status, 0, stderr);
+  assert.match(stdout, /octo\/caller: 0 -> 0/u);
+  assert.match(stdout, /^::warning .* could not be compared in octo\/unreadable, /mu);
 });
 
 test("a change of another component lists and clones nothing", () => {
