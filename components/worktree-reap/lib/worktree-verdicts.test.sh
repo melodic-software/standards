@@ -98,4 +98,14 @@ assert_eq "automation.json empty worktreeRegenerableFolders overrides legacy yam
 lane_workspace_environment_down "$repo" "$base"
 assert_exit "automation.json workspaceEnvironmentDown=true triggers skip without workspace-environment.md" 0 "$?"
 
+flat="$work/flat"
+mkdir -p "$flat/lib"
+cp "$root/components/worktree-reap/lib/worktree-verdicts.sh" "$root"/components/lefthook/lib/automation-conventions{.sh,-query.jq,-query.mjs} "$flat/lib/"
+cat >"$flat/caller.sh" <<'SH'
+source "${BASH_SOURCE[0]%/*}/lib/worktree-verdicts.sh"
+lane_workspace_environment_down "$@"
+SH
+bash "$flat/caller.sh" "$repo" "$base"
+assert_exit "automation.json is read when the helper and its query files sit beside worktree-verdicts.sh" 0 "$?"
+
 [[ $FAILED -eq 0 ]] || exit 1
