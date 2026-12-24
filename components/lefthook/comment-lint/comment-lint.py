@@ -334,7 +334,7 @@ def _own_shape(n: int, line: _Line) -> bool:
 
 class _LayoutParts(NamedTuple):
     path: str
-    lexer_name: str
+    lexer_name: str | None
     source: list[str]
     lines: list[_Line]
     run_of: dict[int, list[int]]
