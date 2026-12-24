@@ -7,11 +7,11 @@ import {
   LITERAL_SKIPPED_PATH_RE,
   normalizePath,
 } from "../../literal-ban-policy/lib/repository-paths.mjs";
-import { hasRootSettings, isCheckOn } from "./check-settings.mjs";
+import { hasSettings, isCheckOn } from "./check-settings.mjs";
 
 function runsPolicyRatchets() {
   try {
-    return hasRootSettings() && isCheckOn("policy-ratchets");
+    return hasSettings() && isCheckOn("policy-ratchets");
   } catch {
     return false;
   }

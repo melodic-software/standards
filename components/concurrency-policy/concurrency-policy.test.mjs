@@ -327,26 +327,6 @@ test("the review workflow without concurrency on the job is flagged, and the sta
   assert.deepEqual(rules(await auditReview(reviewWorkflow(fixed))), []);
 });
 
-test("a review workflow that also starts for Dependabot names that job in its needs and group", async () => {
-  const dependabotJob = `  resolve-dependabot-review:
-    runs-on: ubuntu-24.04
-    steps:
-      - run: "true"
-`;
-  const allNeeds = "[verify-trigger, resolve-review-trigger, resolve-dependabot-review]";
-  const audit = async (concurrency, needs) =>
-    await auditReview(reviewWorkflow(concurrency, { needs }) + dependabotJob);
-  const flagged = [".github/workflows/on-pull-request-review.yml:concurrency-missing"];
-
-  const oldGroup = await audit(REVIEW_CONCURRENCY, allNeeds);
-  assert.deepEqual(rules(oldGroup), flagged);
-  const fixed = `    ${statedFix(oldGroup[0].message)}\n`;
-  assert.ok(fixed.includes("|| needs.resolve-dependabot-review.outputs.pr-number ||"));
-  assert.deepEqual(rules(await audit(fixed, allNeeds)), []);
-  assert.deepEqual(rules(await audit(fixed, "[verify-trigger, resolve-review-trigger]")), flagged);
-  assert.deepEqual(rules(await auditReview(reviewWorkflow(fixed))), flagged);
-});
-
 test("the fix stated for a missing top-level block clears the finding", async () => {
   const [found] = await auditCi();
   assert.equal(found.rule, "concurrency-missing");

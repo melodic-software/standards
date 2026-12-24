@@ -463,14 +463,15 @@ function selectAnalyzerConfig({ path: [globs], value }) {
 
 const NO_WARN_RE = /^(?:NoWarn|MSBuildWarningsAsMessages)$/iu;
 const NOT_AS_ERROR_RE = /^WarningsNotAsErrors$/iu;
-const STANDARD_MSBUILD_FILES = ["Directory.Build.props", "Directory.Build.targets"].map((name) =>
-  path.resolve(import.meta.dirname, "../../dotnet-analysis", name),
+const STANDARD_MSBUILD_PROPS = path.resolve(
+  import.meta.dirname,
+  "../../dotnet-analysis/Directory.Build.props",
 );
 let warningsLeftByStandard;
 
 function isLeftByStandard(warning) {
   warningsLeftByStandard ??= new Set(
-    STANDARD_MSBUILD_FILES.flatMap((file) => readXmlEntries(readFileSync(file, "utf8")))
+    readXmlEntries(readFileSync(STANDARD_MSBUILD_PROPS, "utf8"))
       .filter(({ path: [name] }) => NOT_AS_ERROR_RE.test(name))
       .map(({ value }) => value),
   );

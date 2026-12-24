@@ -2,7 +2,9 @@
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "workspaces": {
     ".": {
-      "entry": ["components/lefthook/lib/{automation-conventions-query,biome-policy}.mjs"],
+      "entry": [
+        "components/lefthook/lib/{automation-conventions-query,biome-policy,policy-ratchets-staged}.mjs"
+      ],
       "project": ["**/*.{js,cjs,mjs,ts,cts,mts}", "!components/*/fixtures/**"]
     },
     "components/*": {

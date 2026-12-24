@@ -14,22 +14,22 @@ requires:
     - name: a melodic-software/standards checkout
       probe: 'std="${STANDARDS_DIR:-$(git config --path --get ghq.root || printf ''%s'' "$HOME/ghq")/github.com/melodic-software/standards}"; if git --git-dir="$std/.git" rev-parse -q --verify "refs/remotes/origin/HEAD^{commit}" >/dev/null 2>&1; then git --git-dir="$std/.git" cat-file -e "refs/remotes/origin/HEAD:components/biome/biome.sh"; else test -f "$std/components/biome/biome.sh"; fi'
       hint: "clone melodic-software/standards under the ghq root (ghq get melodic-software/standards), or set STANDARDS_DIR to a checkout"
-    - name: Biome, jq and node
-      probe: '{ test -x node_modules/.bin/biome || command -v biome; } && command -v jq && command -v node'
+    - name: Biome and node
+      probe: '{ test -x node_modules/.bin/biome || command -v biome; } && command -v node'
       hint: "install the one that is missing; for Biome, npm ci if package.json lists @biomejs/biome, else as install-hint says"
   fix-cmd:
     - name: a melodic-software/standards checkout
       probe: 'std="${STANDARDS_DIR:-$(git config --path --get ghq.root || printf ''%s'' "$HOME/ghq")/github.com/melodic-software/standards}"; if git --git-dir="$std/.git" rev-parse -q --verify "refs/remotes/origin/HEAD^{commit}" >/dev/null 2>&1; then git --git-dir="$std/.git" cat-file -e "refs/remotes/origin/HEAD:components/biome/biome.sh"; else test -f "$std/components/biome/biome.sh"; fi'
       hint: "clone melodic-software/standards under the ghq root (ghq get melodic-software/standards), or set STANDARDS_DIR to a checkout"
-    - name: Biome, jq and node
-      probe: '{ test -x node_modules/.bin/biome || command -v biome; } && command -v jq && command -v node'
+    - name: Biome and node
+      probe: '{ test -x node_modules/.bin/biome || command -v biome; } && command -v node'
       hint: "install the one that is missing; for Biome, npm ci if package.json lists @biomejs/biome, else as install-hint says"
   code-fix-cmd:
     - name: a melodic-software/standards checkout
       probe: 'std="${STANDARDS_DIR:-$(git config --path --get ghq.root || printf ''%s'' "$HOME/ghq")/github.com/melodic-software/standards}"; if git --git-dir="$std/.git" rev-parse -q --verify "refs/remotes/origin/HEAD^{commit}" >/dev/null 2>&1; then git --git-dir="$std/.git" cat-file -e "refs/remotes/origin/HEAD:components/biome/biome.sh"; else test -f "$std/components/biome/biome.sh"; fi'
       hint: "clone melodic-software/standards under the ghq root (ghq get melodic-software/standards), or set STANDARDS_DIR to a checkout"
-    - name: Biome, jq and node
-      probe: '{ test -x node_modules/.bin/biome || command -v biome; } && command -v jq && command -v node'
+    - name: Biome and node
+      probe: '{ test -x node_modules/.bin/biome || command -v biome; } && command -v node'
       hint: "install the one that is missing; for Biome, npm ci if package.json lists @biomejs/biome, else as install-hint says"
 install-hint: "biome: at the version of @biomejs/biome in melodic-software/standards package.json, on PATH (npm install -g @biomejs/biome@<version>)\ntsc: npm ci --ignore-scripts installs the typescript that package.json names; melodic-software/ci-workflows .github/actions/check-tsc/run.sh runs it"
-notes: "Biome runs with the shared rules, then the biome.json or biome.jsonc of the repository, then the complexity limits, as shared CI does. It skips a file that the repository's file leaves out. Without automation.json, or with checks.runChecks.biome set to false there, only the repository's own file applies, without the shared rules and the complexity limits, and a repository without such a file gets no Biome check. Otherwise, where checks.staticAnalysis turns Biome off or sets a mode other than enforcing or auto, no file is checked. A repository with tests sets test-cmd in typescript.yaml."
+notes: "Biome runs with the shared rules, then the biome.json or biome.jsonc of the repository, then the complexity limits, as shared CI does. It skips a file that the repository's file leaves out. Without automation.json, or with checks.runChecks.biome set to false or to enabled: false there, only the repository's own file applies, without the shared rules and the complexity limits, and a repository without such a file gets no Biome check. Otherwise no file is checked where the Biome mode is not enforcing or auto, or where checks.staticAnalysis.tools.biome.enabled is false; checks.runChecks.biome set to true wins over that last one. A repository with tests sets test-cmd in typescript.yaml."
