@@ -92,6 +92,37 @@ test("an edited old suppression is not blamed for a new one in another file", (t
   assert.deepEqual(blockedPlaces(t, { base, head }), ["b.sh:2"]);
 });
 
+test("a removed suppression does not pay for a different one in another file", (t) => {
+  const base = { "a.sh": longShell("one"), "b.sh": shell("b") };
+  const head = { "a.sh": shell("one"), "b.sh": longShell("two") };
+  const rootDir = usePullRequest(t, { base, head });
+  const { blocking } = check(rootDir);
+  assert.deepEqual(places(blocking), ["b.sh:2"]);
+  assert.match(
+    blocking[0].message,
+    /only in this file, or in another file where the line is the same/u,
+  );
+  commitFiles(rootDir, { "b.sh": shell("b") });
+  assert.deepEqual(places(check(rootDir).blocking), []);
+});
+
+test("a dropped file-wide suppression does not pay for a narrow one in another file", (t) => {
+  const base = { "a.sh": `${SPLIT_WORDS} # all\ntrue\n`, "b.sh": shell("b") };
+  const head = { "a.sh": "true\n", "b.sh": longShell("two") };
+  assert.deepEqual(blockedPlaces(t, { base, head }), ["b.sh:2"]);
+});
+
+test("a suppression can change in one file while others move out of it and into it", (t) => {
+  const base = { "a.sh": longShell("one", "two"), "d.sh": longShell("one") };
+  const head = {
+    "a.sh": longShell("three"),
+    "b.sh": longShell("one"),
+    "c.sh": longShell("two"),
+    "d.sh": shell("one"),
+  };
+  assert.deepEqual(blockedPlaces(t, { base, head }), []);
+});
+
 function useRename(t, content) {
   const rootDir = usePullRequest(t, { base: { "old.sh": longShell("one", "two") }, head: {} });
   git(rootDir, "mv", "old.sh", "new.sh");
