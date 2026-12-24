@@ -23,9 +23,17 @@ function parseReusableWorkflowReference(value) {
 // https://docs.github.com/en/pull-requests/reference/forks
 function reusableWorkflowContract(uses, policy) {
   const parsed = parseReusableWorkflowReference(uses);
-  const contract = parsed && policy.approvedReusableWorkflowContracts.get(parsed.workflow);
+  if (!parsed) {
+    return {
+      reason: `the reusable workflow call has no @ref. Fix: add @${FIRST_PARTY_FLOAT_REF} to a ${MAIN_FLOAT_PREFIX} workflow, or add a commit SHA from the approvedShas of its contract to any other. Not a fix: copying its steps into this repository`,
+    };
+  }
+  const contract = policy.approvedReusableWorkflowContracts.get(parsed.workflow);
   if (!contract) {
-    return { reason: "the reusable workflow path has no reviewed contract" };
+    return {
+      reason:
+        "the reusable workflow path has no reviewed contract. Fix: call a workflow listed under approvedReusableWorkflowContracts in components/runner-policy/policy.json of melodic-software/standards, or have standards review this one and add its contract there. Not a fix: copying its steps into this repository, or pinning another commit",
+    };
   }
   const floats = parsed.workflow.startsWith(MAIN_FLOAT_PREFIX);
   if (floats && parsed.revision === FIRST_PARTY_FLOAT_REF) {
