@@ -168,6 +168,15 @@
       "dot_markdownlint-cli2.jsonc",
       "ruff.toml"
     ],
+    "melodic-software/game-studio": [
+      ".editorconfig",
+      ".gitattributes",
+      ".github/workflows/maintenance-scan-secrets-and-code.yml",
+      ".github/workflows/on-pull-request-review.yml",
+      ".github/workflows/on-red-main-recovery.yml",
+      ".github/workflows/on-telemetry-schedule.yml",
+      ".github/workflows/pr-check-contract.yml"
+    ],
     "melodic-software/games": [
       ".github/standards/biome/biome-complexity.json",
       ".github/standards/biome/biome.json",

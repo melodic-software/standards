@@ -29,6 +29,7 @@ const TARGET_VISIBILITY = new Map([
   ["melodic-software/pr-pipeline-sandbox", "public"],
   ["melodic-software/standards", "public"],
   ["melodic-software/azure-iac", "private"],
+  ["melodic-software/game-studio", "private"],
   ["melodic-software/knowledge-corpus", "private"],
   ["melodic-software/songwriting", "private"],
   ["melodic-software/claude-code-proxy", "private"],
