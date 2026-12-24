@@ -79,15 +79,17 @@ async function findBiomeBreaches(standards: string, caller: string): Promise<Fin
   const module = path.resolve(process.env.CI_WORKFLOWS_DIR ?? "", STATIC_ANALYSIS);
   const { runStaticAnalysisCheck } = await import(pathToFileURL(module).href);
   removeBiomePlugins(caller);
-  return (
-    runStaticAnalysisCheck({
-      tool: "biome",
-      rootDir: caller,
-      standardsDir: standards,
-      includePlugins: false,
-      env: tokenlessEnv,
-    })?.blockingFindings ?? []
-  );
+  const result: { blockingFindings?: Finding[] } | undefined = runStaticAnalysisCheck({
+    tool: "biome",
+    rootDir: caller,
+    standardsDir: standards,
+    includePlugins: false,
+    env: tokenlessEnv,
+  });
+  if (!Array.isArray(result?.blockingFindings)) {
+    throw new Error("check-static-analysis returned no list of blocking findings");
+  }
+  return result.blockingFindings;
 }
 
 export const SHARED_CHECKS: readonly SharedCheck[] = [

@@ -179,6 +179,33 @@ test("a change of another component lists and clones nothing", () => {
   assert.deepEqual({ status, stdout, stderr }, { status: 0, stdout: "", stderr: "" });
 });
 
+test("the Biome check counts the findings of ci-workflows and rejects a result without them", async (t) => {
+  const caller = commitFiles(path.join(work, "biome-findings"), { "biome.json": "{}" });
+  const findBlocking = SHARED_CHECKS.find(({ name }) => name === "biome")?.findBlocking;
+  const { CI_WORKFLOWS_DIR: before } = process.env;
+  t.after(() => {
+    if (before === undefined) delete process.env.CI_WORKFLOWS_DIR;
+    else process.env.CI_WORKFLOWS_DIR = before;
+  });
+  const checkWith = async (directory: string, result: string) => {
+    const ciWorkflows = commitFiles(path.join(work, directory), {
+      ".github/actions/check-static-analysis/run.mjs": `export const runStaticAnalysisCheck = () => (${result});`,
+    });
+    process.env.CI_WORKFLOWS_DIR = ciWorkflows;
+    return await findBlocking?.(ROOT, caller);
+  };
+  const finding = { file: "a.ts", rule: "noVar", message: "no var" };
+  const found = await checkWith("found", JSON.stringify({ blockingFindings: [finding] }));
+  assert.deepEqual(found, [finding]);
+  for (const [directory, result] of [
+    ["nothing", "undefined"],
+    ["renamed", "{ findings: [] }"],
+    ["async", "Promise.resolve({ blockingFindings: [] })"],
+  ] as const) {
+    await assert.rejects(checkWith(directory, result), /no list of blocking findings/u);
+  }
+});
+
 test("Biome runs no plugin of a caller and keeps the settings that the caller extends", () => {
   const caller = commitFiles(path.join(work, "biome-caller"), {
     "biome.jsonc": `{ "linter": { "enabled": true }, // kept
