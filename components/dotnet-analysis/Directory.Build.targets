@@ -8,7 +8,7 @@
   </PropertyGroup>
 
   <PropertyGroup>
-    <WarningsNotAsErrors>$(WarningsNotAsErrors);S3776</WarningsNotAsErrors>
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);S107;S109;S134;S1067;S1226;S3776</WarningsNotAsErrors>
   </PropertyGroup>
 
   <ItemGroup Condition="'$(_ContainsTests)' == 'true'">
@@ -25,6 +25,7 @@
     </PackageReference>
     <AdditionalFiles Remove="$(MSBuildThisFileDirectory)BannedSymbols.txt" />
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.txt" />
+    <AdditionalFiles Condition="'$(_ContainsTests)' != 'true'" Include="$(MSBuildThisFileDirectory)BannedSymbols.production.txt" />
   </ItemGroup>
 
   <PropertyGroup Condition="'$(MSBuildProjectExtension)' != '.dcproj' AND '$(EnableStandardsAnalyzers)' != 'false'">

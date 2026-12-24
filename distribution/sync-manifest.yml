@@ -19,6 +19,7 @@ components:
       components/configuration-switches/switches.json: .github/standards/configuration-switches/switches.json
   dotnet-analysis:
     files:
+      components/dotnet-analysis/BannedSymbols.production.txt: eng/dotnet-analysis/BannedSymbols.production.txt
       components/dotnet-analysis/BannedSymbols.txt: eng/dotnet-analysis/BannedSymbols.txt
       components/dotnet-analysis/Directory.Build.props: eng/dotnet-analysis/Directory.Build.props
       components/dotnet-analysis/Directory.Build.targets: eng/dotnet-analysis/Directory.Build.targets
