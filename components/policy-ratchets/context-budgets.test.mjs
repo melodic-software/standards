@@ -25,10 +25,28 @@ for (const [path, cap] of [
   });
 }
 
-test("a prompt may have 3072 bytes and no more", () => {
-  assert.deepEqual(limitsHit(PROMPT, "x".repeat(3072)), []);
-  assert.deepEqual(limitsHit(PROMPT, "x".repeat(3073)), ["3072 bytes"]);
-});
+for (const [path, cap] of [
+  ["AGENTS.md", 8192],
+  ["CLAUDE.md", 8192],
+  ["packages/core/AGENTS.md", 8192],
+  [PROMPT, 3072],
+]) {
+  test(`${path} may have ${cap} bytes and no more`, () => {
+    assert.deepEqual(limitsHit(path, "x".repeat(cap)), []);
+    assert.deepEqual(limitsHit(path, "x".repeat(cap + 1)), [`${cap} bytes`]);
+  });
+}
+
+for (const path of ["CLAUDE.md", "packages/core/AGENTS.md", PROMPT]) {
+  test(`each message names ${path}, also when a shared limit applies`, () => {
+    const files = [{ path, content: `${"x".repeat(9000)}\n${linesOf(201)}` }];
+    const messages = [undefined, { contextBudgets: { [path]: { maxBytes: 100 } } }].flatMap(
+      (ratchets) => evaluatePolicyRatchets({ files, ratchets }).blockingFindings,
+    );
+    assert.equal(messages.length, 4);
+    for (const { message } of messages) assert.ok(message.startsWith(`${path} `), message);
+  });
+}
 
 test("other Markdown files have no line limit", () => {
   assert.deepEqual(limitsHit("docs/guide.md", linesOf(5000)), []);

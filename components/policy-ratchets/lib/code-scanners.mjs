@@ -117,10 +117,9 @@ function budgetCategoryOf(normalizedPath) {
   return normalizedPath;
 }
 
-function resolveBudgetTarget(normalizedPath, budgetsKb) {
+function resolveLimitKb(normalizedPath, budgetsKb) {
   const hasOwnLimit = isInstructionFile(normalizedPath) && budgetsKb[normalizedPath] !== undefined;
-  const category = hasOwnLimit ? normalizedPath : budgetCategoryOf(normalizedPath);
-  return { limitKb: budgetsKb[category], category };
+  return budgetsKb[hasOwnLimit ? normalizedPath : budgetCategoryOf(normalizedPath)];
 }
 
 function resolveSharedBudget(category, normalizedPath, contextBudgets, budgetsKb) {
@@ -135,13 +134,12 @@ function resolveExactBudget(normalizedPath, contextBudgets, budgetsKb) {
   const own = contextBudgets[normalizedPath];
   const category = budgetCategoryOf(normalizedPath);
   const shared = resolveSharedBudget(category, normalizedPath, contextBudgets, budgetsKb);
-  if (own) return { category: normalizedPath, rule: { ...shared, ...own } };
-  return shared ? { category, rule: shared } : null;
+  return own ? { ...shared, ...own } : shared;
 }
 
-function evaluateExactBudget(normalized, content, actualBytes, exact) {
+function evaluateExactBudget(normalized, content, actualBytes, budget) {
   const hits = [];
-  const { maxBytes, maxLines } = exact.rule;
+  const { maxBytes, maxLines } = budget;
   if (typeof maxBytes === "number" && maxBytes >= 1 && actualBytes > maxBytes) {
     hits.push(
       Object.freeze({
@@ -150,7 +148,7 @@ function evaluateExactBudget(normalized, content, actualBytes, exact) {
         file: normalized,
         actualBytes,
         maxBytes,
-        message: `${exact.category} budget exceeded: ${String(actualBytes)} bytes > ${String(maxBytes)} bytes. ${BUDGET_REMEDY}`,
+        message: `${normalized} budget exceeded: ${String(actualBytes)} bytes > ${String(maxBytes)} bytes. ${BUDGET_REMEDY}`,
       }),
     );
   }
@@ -165,7 +163,7 @@ function evaluateExactBudget(normalized, content, actualBytes, exact) {
           actualBytes,
           actualLines,
           maxLines,
-          message: `${exact.category} line budget exceeded: ${String(actualLines)} lines > ${String(maxLines)} lines. ${BUDGET_REMEDY}`,
+          message: `${normalized} line budget exceeded: ${String(actualLines)} lines > ${String(maxLines)} lines. ${BUDGET_REMEDY}`,
         }),
       );
     }
@@ -185,11 +183,11 @@ export function evaluateContextBudgets(
     const exact = resolveExactBudget(normalized, contextBudgets, budgetsKb);
     if (exact) {
       findings.push(...evaluateExactBudget(normalized, file.content, actualBytes, exact));
-      if (typeof exact.rule.maxBytes === "number") continue;
+      if (typeof exact.maxBytes === "number") continue;
     }
-    const target = resolveBudgetTarget(normalized, budgetsKb);
-    if (typeof target.limitKb !== "number" || target.limitKb < 1) continue;
-    const maxBytes = target.limitKb * BYTES_PER_KB;
+    const limitKb = resolveLimitKb(normalized, budgetsKb);
+    if (typeof limitKb !== "number" || limitKb < 1) continue;
+    const maxBytes = limitKb * BYTES_PER_KB;
     if (actualBytes > maxBytes) {
       findings.push(
         Object.freeze({
@@ -198,7 +196,7 @@ export function evaluateContextBudgets(
           file: normalized,
           actualBytes,
           maxBytes,
-          message: `${target.category} budget exceeded: ${String(actualBytes)} bytes > ${String(maxBytes)} bytes (${String(target.limitKb)} KB). ${BUDGET_REMEDY}`,
+          message: `${normalized} budget exceeded: ${String(actualBytes)} bytes > ${String(maxBytes)} bytes (${String(limitKb)} KB). ${BUDGET_REMEDY}`,
         }),
       );
     }

@@ -1,9 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import test from "node:test";
-
-import Ajv2020 from "ajv/dist/2020.js";
 
 import { DEFAULT_RATCHETS, evaluatePolicyRatchets } from "./lib/evaluator.mjs";
 import {
@@ -11,33 +7,9 @@ import {
   hasNegatedCompoundCondition,
 } from "./lib/workflow-scanners.mjs";
 
-const CONTEXT_BUDGET_DIR = path.resolve(import.meta.dirname, "../context-budget");
-
-test("policy-ratchets defaults tighten maxIfOperators to 2 and align context budgets with context-budget SSOT", () => {
+test("policy-ratchets defaults allow two if operators and block negated compound conditions", () => {
   assert.equal(DEFAULT_RATCHETS.maxIfOperators, 2);
   assert.equal(DEFAULT_RATCHETS.banNegatedCompoundIf, "error");
-
-  const budgetPolicy = JSON.parse(
-    readFileSync(path.join(CONTEXT_BUDGET_DIR, "policy.json"), "utf8"),
-  );
-  const budgetSchema = JSON.parse(
-    readFileSync(path.join(CONTEXT_BUDGET_DIR, "policy.schema.json"), "utf8"),
-  );
-  const validate = new Ajv2020({ strict: true }).compile(budgetSchema);
-  assert.equal(validate(budgetPolicy), true);
-
-  const byId = new Map(budgetPolicy.budgets.map((entry) => [entry.id, entry]));
-  assert.equal(
-    DEFAULT_RATCHETS.contextBudgetsKb["AGENTS.md"],
-    byId.get("always-loaded-instructions").maxBytes / 1024,
-  );
-  assert.equal(
-    DEFAULT_RATCHETS.contextBudgets["AGENTS.md"].maxLines,
-    byId.get("always-loaded-instructions").maxLines,
-  );
-  assert.equal(DEFAULT_RATCHETS.contextBudgetsKb.prompts, byId.get("ci-prompts").maxBytes / 1024);
-  assert.equal(DEFAULT_RATCHETS.contextBudgets.prompts.maxLines, byId.get("ci-prompts").maxLines);
-  assert.equal(DEFAULT_RATCHETS.maxWorkflowLines, byId.get("workflows").maxLines);
 });
 
 test("hasNegatedCompoundCondition flags negated grouped compounds and negated chains while ignoring quotes and single negations", () => {

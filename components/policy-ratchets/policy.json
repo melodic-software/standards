@@ -36,5 +36,8 @@
     "prompts": 3,
     "spokes": 5
   },
-  "contextBudgets": {}
+  "contextBudgets": {
+    "AGENTS.md": { "maxLines": 200 },
+    "prompts": { "maxLines": 100 }
+  }
 }
