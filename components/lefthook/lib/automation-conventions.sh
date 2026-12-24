@@ -81,6 +81,7 @@ _ac_query() {
         ;;
       4) return 1 ;;
       2 | 5) return 2 ;;
+      6) return 4 ;;
       *) ;;
     esac
   done
@@ -95,7 +96,19 @@ automation_conventions_list() {
   _ac_query list "$@"
 }
 
+automation_conventions_get_line() {
+  _ac_query line "$@"
+}
+
+automation_conventions_list_lines() {
+  _ac_query lines "$@"
+}
+
 automation_conventions_unread_reason() {
+  if [ "$1" -eq 4 ]; then
+    printf 'is not plain text on one line, or a list of such texts where the setting takes a list. Fix: correct the value, and leave out line breaks, tabs and other control characters. Not a fix: removing the setting'
+    return 0
+  fi
   if [ "$1" -ne 3 ]; then
     printf 'does not parse'
     return 0

@@ -5,10 +5,22 @@ import process from "node:process";
 
 const ABSENT = 4;
 const MALFORMED = 5;
+const UNUSABLE = 6;
+const CONTROL_CHARACTER = /\p{Cc}/u;
 
 const [file, keyPath, mode] = process.argv.slice(2);
-if (!file || !keyPath || (mode !== "get" && mode !== "list")) {
+if (!file || !keyPath || !["get", "list", "line", "lines"].includes(mode)) {
   process.exit(MALFORMED);
+}
+const strict = mode === "line" || mode === "lines";
+const wantsList = mode === "list" || mode === "lines";
+
+function isOneLine(value) {
+  return (
+    typeof value === "number" ||
+    typeof value === "boolean" ||
+    (typeof value === "string" && !CONTROL_CHARACTER.test(value))
+  );
 }
 
 let raw;
@@ -19,7 +31,7 @@ try {
 }
 
 if (raw.trim() === "") {
-  process.exit(ABSENT);
+  process.exit(strict ? MALFORMED : ABSENT);
 }
 
 let cur;
@@ -30,7 +42,7 @@ try {
 }
 
 if (cur === null || typeof cur !== "object" || Array.isArray(cur)) {
-  process.exit(ABSENT);
+  process.exit(strict ? MALFORMED : ABSENT);
 }
 
 for (const seg of keyPath.split(".")) {
@@ -40,7 +52,16 @@ for (const seg of keyPath.split(".")) {
   cur = cur[seg];
 }
 
-if (mode === "get") {
+if (strict && cur !== null) {
+  const usable = wantsList
+    ? Array.isArray(cur) && cur.every(isOneLine)
+    : isOneLine(cur) && cur !== "";
+  if (!usable) {
+    process.exit(UNUSABLE);
+  }
+}
+
+if (!wantsList) {
   if (typeof cur === "string" && cur.length > 0) {
     process.stdout.write(`${cur}\n`);
     process.exit(0);

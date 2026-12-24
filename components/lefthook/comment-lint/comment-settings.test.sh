@@ -619,9 +619,39 @@ out="$(without_reader "$repo")"
 check 'without jq and node source-control.yaml still names the organization policy' '1' \
   "$(count_in "$out" "comment_lint${TAB}block${TAB}melodic-software/standards:")"
 
-printf '{broken\n"commentPolicy"\n' >"$repo/automation.json"
-check 'an automation.json that is not JSON is still reported as such' '1' \
-  "$(count_in "$(bash "$SUT" "$repo" 2>&1)" "comment_lint${TAB}invalid${TAB}automation.json: does not parse")"
+refusal() {
+  local out rc=0
+  out="$(bash "$SUT" "$@" "$repo" 2>&1)" || rc=$?
+  printf '%s %s %s %s %s' "$rc" "$(count_in "$out" "comment-settings: automation.json: ")" \
+    "$(count_in "$out" 'Fix: ')" "$(count_in "$out" 'Not a fix: ')" "$(count_in "$out" "$TAB")"
+}
+for source in "$repo" "$(policy_repo - - - -)"; do
+  repo="$source"
+  for text in '{broken' $'{broken\n"commentPolicy"' '{"conventions":{"standardsRepository":"melodic-software/standards"}' '' '[]' '{}{}'; do
+    printf '%s' "$text" >"$repo/automation.json"
+    check "automation.json as '$text' stops the read" '4 1 1 1 0' "$(refusal)"
+    check "automation.json as '$text' stops the lint read" '4 1 1 1 0' "$(refusal --lint)"
+  done
+  for value in '"melodic-software"' '"https://github.com/melodic-software/standards"' '"melodic-software/standards\n"' '" "' '""' 5 '{}' '["melodic-software/standards"]'; do
+    printf '{"conventions":{"standardsRepository":%s}}' "$value" >"$repo/automation.json"
+    check "standardsRepository $value stops the read" '4 1 1 1 0' "$(refusal)"
+  done
+done
+for value in '"none"' '"False"' null; do
+  printf '{"conventions":{"standardsRepository":%s}}' "$value" >"$repo/automation.json"
+  check "standardsRepository $value names no organization policy" \
+    "comment_lint${TAB}unset${TAB}no valid value in $TEAM_ONLY" "$(lines_for "$repo" comment_lint)"
+done
+
+repo="$(policy_repo - - $'comment_lint: block\n' -)" || exit 2
+forged='x\ncomment_lint\toff\tautomation.json'
+printf '{"conventions":{"commentPolicy":{"posture":"%s","keepList":"%s","exclude":["**\\n%s"]}}}\n' "$forged" "$forged" "$forged" >"$repo/automation.json"
+out="$(bash "$SUT" --lint "$repo" 2>/dev/null)"
+check 'a line break in a value forges no comment_lint line' "comment_lint${TAB}block${TAB}$POLICY" \
+  "$(grep "^comment_lint${TAB}" <<<"$out")"
+check 'a value with a line break is refused by the name of its setting' '1' \
+  "$(count_in "$out" "comment_keep_list${TAB}invalid${TAB}automation.json: conventions.commentPolicy.keepList is not")"
+check 'a list entry with a line break is refused with its list' '0' "$(grep -c '^comment_lint_exclude' <<<"$out")"
 
 if ((fails > 0)); then
   printf '%d check(s) failed\n' "$fails" >&2

@@ -400,6 +400,32 @@ check '--level reads base automation.json conventions.standardsRepository' 'bloc
 run_gate "$clone" >/dev/null
 check 'CI gate blocks using shipped baseline when base automation.json sets standardsRepository' '1' "$?"
 
+clone="$(new_clone auto-unreadable off)"
+printf '{"conventions":{"standardsRepository":"melodic-software"}}\n' >"$TMP/origin.auto-unreadable/automation.json"
+commit_all "$TMP/origin.auto-unreadable" 'the base names no repository'
+git -C "$clone" pull -q origin main
+planted >>"$clone/src/app.py"
+commit_all "$clone" 'planted under an unreadable base'
+out="$(run_gate "$clone")"
+check 'an unreadable automation.json at the base and in the change fails the gate' '2 1' \
+  "$? $(grep -c '^comment-settings: automation.json: .* Fix: .* Not a fix: ' <<<"$out")"
+(cd "$clone" && bash "$SUT" --level HEAD origin/main >/dev/null 2>&1)
+check '--level fails on an unreadable automation.json' '4' "$?"
+printf '{"conventions":{"standardsRepository":"melodic-software/standards"}}\n' >"$clone/automation.json"
+commit_all "$clone" 'repair automation.json'
+check '--level reads the repaired automation.json of the change' 'block' "$(level_of "$clone")"
+out="$(run_gate "$clone")"
+check 'the change that repairs automation.json is linted by its own copy' '1 1' \
+  "$? $(grep -c '^src/app.py:2: ' <<<"$out")"
+git -C "$clone" checkout -q origin/main -- src/app.py
+commit_all "$clone" 'only the repair'
+run_gate "$clone" >/dev/null
+check 'a change that only repairs automation.json passes' '0' "$?"
+git -C "$clone" rm -q automation.json
+commit_all "$clone" 'delete automation.json'
+run_gate "$clone" >/dev/null
+check 'deleting the unreadable automation.json does not pass' '2' "$?"
+
 usage_exit() {
   (cd "$clone" && bash "$SUT" "$@" >/dev/null 2>&1)
   echo "$?"

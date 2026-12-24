@@ -22,10 +22,12 @@ base's .gitattributes: AGENTS.md and CLAUDE.md (the convention-home pointer),
 automation.json (when present at the repository root), then each file
 comment-settings.sh --files names, in the home the merge base names.
 So the level, posture and allow list are the base's, and a branch cannot lower
-its own level. It then stages <head>'s files over the merge base, so the change is
-the staged diff, runs comment-lint.sh from beside this script there, removes the
-worktree, and exits with the lint's status: 0 clean or report-only, 1 a finding
-under block, 2 a tool failure under either.
+its own level. Only when automation.json at the merge base cannot be read does the
+lint take <head>'s copy, so that a change can repair it, and stderr says so. It then
+stages <head>'s files over the merge base, so the change is the staged diff, runs
+comment-lint.sh from beside this script there, removes the worktree, and exits with
+the lint's status: 0 clean or report-only, 1 a finding under block, 2 a tool failure
+under either.
 
 --level prints the comment_lint level those merge-base settings give (off,
 report or block; off when no layer sets a valid one, the invalid value named on
@@ -98,10 +100,13 @@ trap cleanup EXIT
 git -C "$repo" worktree add --quiet --no-checkout --detach "$tree" "$base"
 git -C "$tree" read-tree "$base"
 
-from_base() {
-  if git -C "$repo" cat-file -e "$base:$1" 2>/dev/null; then
-    git -C "$tree" restore --source="$base" --worktree -- "$1"
+take_from() {
+  if git -C "$repo" cat-file -e "$1:$2" 2>/dev/null; then
+    git -C "$tree" restore --source="$1" --worktree -- "$2"
   fi
+}
+from_base() {
+  take_from "$base" "$1"
 }
 
 from_base AGENTS.md
@@ -116,12 +121,23 @@ while IFS= read -r file; do
   from_base "${home%/}/$file"
 done <<<"$files"
 
+read_settings() {
+  settings_status=0
+  "$BASH" "$settings" "$tree" >"$scratch/settings" 2>"$scratch/settings.err" || settings_status=$?
+}
+AUTOMATION_UNREADABLE=4
+read_settings
+if ((settings_status == AUTOMATION_UNREADABLE)); then
+  echo "comment-lint-ci: automation.json at the merge base cannot be read; reading the one in this change, if there is one" >&2
+  take_from "$head" automation.json
+  read_settings
+fi
+
 if [[ -n "$level_only" ]]; then
-  "$BASH" "$settings" "$tree" >"$scratch/settings" 2>"$scratch/settings.err" || {
-    status=$?
+  if ((settings_status != 0)); then
     cat "$scratch/settings.err" >&2
-    exit "$status"
-  }
+    exit "$settings_status"
+  fi
   awk -F '\t' '
     $1 != "comment_lint" { next }
     $2 == "invalid" { print "comment-lint-ci: comment_lint " $3 > "/dev/stderr"; next }

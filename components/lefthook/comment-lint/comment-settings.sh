@@ -12,6 +12,7 @@ POLICY_KEYS=" comment_posture comment_keep_list class_c_max_lines comment_lint d
 REQUIRED_KEYS=" comment_lint comment_posture "
 TIGHTEN_KEYS="${REQUIRED_KEYS}doc_scope doc_max_lines "
 ORG_FILE=comment-policy.org.yaml
+NAME_REPOSITORY="name the repository that holds the organization's comment policy, such as melodic-software/standards"
 SHIPPED_ORG="components/comment-policy/$ORG_FILE"
 AUTOMATION_FILE=automation.json
 OPT_IN_FILE=source-control.yaml
@@ -57,6 +58,11 @@ melodic-software/standards that gives no valid value for the two is an error (ex
 The other keys are read from <home>/code-tidying.yaml and
 <home>/code-tidying.local.yaml.
 
+In automation.json at the repository root, a key under conventions.commentPolicy wins over
+<home>/comment-policy.yaml, and conventions.standardsRepository over standards_repository.
+standardsRepository is <owner>/<repo>, or none or false to name no organization policy there.
+Nothing is read (exit 4) when that file is not one JSON object or standardsRepository is anything else.
+
 Usage: comment-settings.sh [<dir>]
        comment-settings.sh --lint [<dir>]
        comment-settings.sh --keep-list <value>
@@ -85,7 +91,8 @@ and, before a key's line, one line per layer that holds an invalid value:
 A layer that does not apply (no git working tree, a root that is $HOME or an
 ancestor of it, a broken pointer) prints every key as unset with that reason. The
 caller resolves userConfig and the defaults. Exit 2 on a usage error, 3 when the
-baseline of melodic-software/standards applies and gives no valid comment_lint and comment_posture.
+baseline of melodic-software/standards applies and gives no valid comment_lint and comment_posture,
+4 when automation.json cannot be read.
 EOF
 }
 
@@ -246,10 +253,12 @@ auto_query_key() {
     return 1
   fi
   if [[ "$LIST_KEYS" == *" $key "* ]]; then
-    out="$(automation_conventions_list "$root/$AUTOMATION_FILE" "$auto_path")" || rc=$?
+    out="$(automation_conventions_list_lines "$root/$AUTOMATION_FILE" "$auto_path")" || rc=$?
   else
-    out="$(automation_conventions_get "$root/$AUTOMATION_FILE" "$auto_path")" || rc=$?
+    out="$(automation_conventions_get_line "$root/$AUTOMATION_FILE" "$auto_path")" || rc=$?
   fi
+  ((rc < 2)) || out="$(automation_conventions_unread_reason "$rc")"
+  ((rc != 4)) || out="$auto_path $out"
   cache_automation "$key" "$rc" "$out"
   return "$rc"
 }
@@ -257,7 +266,7 @@ auto_query_key() {
 auto_sets_key() {
   local rc=0
   auto_query_key "$1" || rc=$?
-  ((rc == 0 || rc == 2 || rc == 3))
+  ((rc != 1))
 }
 
 SKIP_RE='^[[:space:]]*(#|$)|^(---|\.\.\.)'
@@ -267,14 +276,33 @@ FILE_NAMES=()
 FILE_STATE=()
 FILE_ROOT_KEY_LINES=()
 FILE_RECORDS=()
+refuse_automation() {
+  printf 'comment-settings: %s: %s, so no comment setting was read. Fix: %s. Not a fix: deleting %s, removing the setting, or turning the comment lint off.\n' \
+    "$AUTOMATION_FILE" "$1" "$2" "$AUTOMATION_FILE" >&2
+  exit 4
+}
+
+read_automation_repository() {
+  auto_rc=0
+  auto_repo="$(automation_conventions_get_line "$root/$AUTOMATION_FILE" conventions.standardsRepository)" || auto_rc=$?
+  case "$auto_rc:$auto_repo" in
+    0:[Nn][Oo][Nn][Ee] | 0:[Ff][Aa][Ll][Ss][Ee]) auto_repo="" ;;
+    0:*)
+      [[ "$auto_repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] ||
+        refuse_automation "conventions.standardsRepository is '$auto_repo', not <owner>/<repo>" "$NAME_REPOSITORY"
+      ;;
+    2:*) refuse_automation "the file is not one valid JSON object" "correct the JSON until \`jq type $AUTOMATION_FILE\` prints only \"object\"" ;;
+    4:*) refuse_automation "conventions.standardsRepository is not plain text on one line" "$NAME_REPOSITORY" ;;
+    *) ;;
+  esac
+}
+
 resolve_named_org() {
   local line repo="" dir auto_repo auto_rc=0
-  if ((AUTOMATION_ACTIVE)) && grep -q '"standardsRepository"' "$root/$AUTOMATION_FILE" 2>/dev/null; then
-    auto_repo="$(automation_conventions_get "$root/$AUTOMATION_FILE" conventions.standardsRepository)" || auto_rc=$?
-    if ((auto_rc == 0)) && [[ "$auto_repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
-      repo="$auto_repo"
-      OPT_IN_SRC="$AUTOMATION_FILE"
-    fi
+  if ((AUTOMATION_ACTIVE)); then
+    read_automation_repository
+    repo="$auto_repo"
+    [[ -z "$repo" ]] || OPT_IN_SRC="$AUTOMATION_FILE"
   fi
   if [[ -z "$repo" && -f "$root/$OPT_IN" ]]; then
     while IFS= read -r line || [[ -n "$line" ]]; do
@@ -284,7 +312,7 @@ resolve_named_org() {
     done <"$root/$OPT_IN"
   fi
   if [[ -z "$repo" ]]; then
-    if ((auto_rc == 3)) && [[ ! -f "$ORG_PATH" ]]; then
+    if ((auto_rc == 3)) && [[ ! -f "$ORG_PATH" ]] && grep -q '"standardsRepository"' "$root/$AUTOMATION_FILE"; then
       ORG_NAMED_IN="$AUTOMATION_FILE"
       ORG_MISSING="$(automation_conventions_unread_reason "$auto_rc")"
     fi
@@ -391,8 +419,8 @@ list_items() {
     if [[ "$file" == "$AUTOMATION_FILE" ]]; then
       auto_rc=0
       auto_query_key "$1" || auto_rc=$?
-      if ((auto_rc == 2 || auto_rc == 3)); then
-        report_automation "$1 read as empty" "$(automation_conventions_unread_reason "$auto_rc")"
+      if ((auto_rc > 1)); then
+        report_automation "$1 read as empty" "${!cached}"
         continue
       fi
       values=()
@@ -448,8 +476,8 @@ read_layer() {
   bad_file="$1"
   if [[ "$1" == "$AUTOMATION_FILE" ]]; then
     auto_query_key "$2" || auto_rc=$?
-    if ((auto_rc == 2 || auto_rc == 3)); then
-      bad="$(automation_conventions_unread_reason "$auto_rc")"
+    if ((auto_rc > 1)); then
+      bad="${!cached}"
       return 0
     fi
     ((auto_rc == 0)) || return 0
