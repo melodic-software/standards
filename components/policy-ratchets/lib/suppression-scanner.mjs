@@ -1,4 +1,8 @@
-import { ALLOW_MARKER_RE, hasCategoryAndReason } from "../../literal-ban-policy/lib/exceptions.mjs";
+import {
+  ALLOW_MARKER_RE,
+  canMarkerAllow,
+  hasCategoryAndReason,
+} from "../../literal-ban-policy/lib/exceptions.mjs";
 import { isWorkflowOrAction } from "../../literal-ban-policy/lib/repository-paths.mjs";
 import { EXEMPTION_RE, isExemptible } from "./cant-fail-configs.mjs";
 import { DIRECTIVES, isSwitchedOff, nameOneRule, WHOLE_FILE } from "./suppression-directives.mjs";
@@ -49,6 +53,7 @@ const RAW_MARKERS = [
   {
     tool: "literal-ban",
     pattern: ALLOW_MARKER_RE,
+    namesRule: canMarkerAllow,
     needsLink: false,
     isRead: (filePath) => !isWorkflowOrAction(filePath),
   },
@@ -243,10 +248,11 @@ function readMarkdownlintConfig({ kind, rawLines, index, line }) {
 
 function readRawMarkers(place, markers) {
   const rawLine = place.rawLines[place.index];
-  return markers.flatMap(({ tool, pattern, needsLink, isOwnTarget }) => {
+  return markers.flatMap(({ tool, pattern, namesRule, needsLink, isOwnTarget }) => {
     const match = pattern.exec(rawLine);
     if (!match) return [];
     const rule = match.groups?.rules?.toLowerCase();
+    if (rule !== undefined && !namesRule(rule)) return [];
     return [
       {
         tool,

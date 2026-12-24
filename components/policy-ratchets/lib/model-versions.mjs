@@ -1,17 +1,13 @@
 import { readFileSync } from "node:fs";
-import path from "node:path";
 
 import {
   compileRules,
   scanFileContent,
   selectRules,
 } from "../../literal-ban-policy/check-literal-bans.mjs";
+import { MODEL_VERSION_POLICY_PATH } from "../../literal-ban-policy/lib/exceptions.mjs";
 
-const POLICY_PATH = path.resolve(
-  import.meta.dirname,
-  "../../literal-ban-policy/model-version.json",
-);
-const RULES = compileRules(JSON.parse(readFileSync(POLICY_PATH, "utf8")));
+const RULES = compileRules(JSON.parse(readFileSync(MODEL_VERSION_POLICY_PATH, "utf8")));
 const [RULE] = RULES;
 const FULL_NAME = new RegExp(`${RULE.pattern}(?:[.-]\\d+)*`, "gi");
 
