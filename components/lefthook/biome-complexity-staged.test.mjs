@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -7,6 +8,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { main, sweepStaleConfigs } from "./lib/biome-complexity-staged.mjs";
+import { lintFiles } from "./lib/biome-findings.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, "../..");
@@ -354,4 +356,69 @@ test("a catch-all scope that no extended file repeats is not reported", () => {
 
 test("a catch-all scope that an extended file repeats is reported", () => {
   assert.deepEqual(lintOwnBiomeConfig(["**"], ["**", "!dist"]), { status: 1, reportsRule: true });
+});
+
+function enterTempRepo(t) {
+  const { dir, env } = makeTempRepo();
+  const previousFolder = process.cwd();
+  process.chdir(dir);
+  t.after(() => {
+    process.chdir(previousFolder);
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  return { dir, git: (...args) => execFileSync("git", args, { cwd: dir, env }) };
+}
+
+test("a renamed file in a subfolder is compared with its old path", (t) => {
+  const { git } = enterTempRepo(t);
+  const runEnv = { ...process.env, BIOME_COMPLEXITY_CONFIG: COMPLEXITY_CFG };
+  fs.mkdirSync("src");
+  fs.writeFileSync("src/old name.ts", COMPLEX_FN);
+  git("add", "src");
+  git("commit", "-q", "-m", "legacy");
+  git("mv", "src/old name.ts", "src/new name.ts");
+  assert.equal(main(["src/new name.ts"], runEnv), 0, "the old findings do not count as new");
+
+  fs.appendFileSync("src/new name.ts", COMPLEX_FN.replace("complex", "second"));
+  git("add", "src");
+  assert.equal(main(["src/new name.ts"], runEnv), 1, "a finding added with the rename is new");
+});
+
+test("in a repository without a commit every complexity finding is new", (t) => {
+  const { git } = enterTempRepo(t);
+  git("update-ref", "-d", "HEAD");
+  fs.writeFileSync("first.ts", COMPLEX_FN);
+  git("add", "first.ts");
+  assert.equal(main(["first.ts"], { ...process.env, BIOME_COMPLEXITY_CONFIG: COMPLEXITY_CFG }), 1);
+});
+
+test("the temp config is private and never replaces an existing file", (t) => {
+  const { dir } = enterTempRepo(t);
+  const taken = Buffer.alloc(6, 1);
+  const free = Buffer.alloc(6, 2);
+  const configPath = (bytes) =>
+    path.join(dir, ".git", `.lh-biome-cfg-${String(process.pid)}-${bytes.toString("hex")}.json`);
+  fs.writeFileSync(configPath(taken), "kept");
+  const answers = [taken, free];
+  t.mock.method(crypto, "randomBytes", () => answers.shift());
+  fs.writeFileSync("clean.ts", "export const ok = 1;\n");
+  const shim = path.join(dir, "biome-shim");
+  fs.writeFileSync(shim, `#!/bin/sh\nls -l "${configPath(free)}" >"${dir}/mode"\n`, {
+    mode: 0o755,
+  });
+
+  assert.equal(main(["clean.ts"], { ...process.env, BIOME_BIN: shim }), 0);
+  assert.match(fs.readFileSync("mode", "utf8"), /^-rw-------/u);
+  assert.equal(fs.readFileSync(configPath(taken), "utf8"), "kept");
+  assert.equal(fs.existsSync(configPath(free)), false);
+});
+
+test("Biome that fails does not count as a clean lint", (t) => {
+  const { dir } = enterTempRepo(t);
+  const shim = path.join(dir, "biome-shim");
+  fs.writeFileSync(shim, "#!/bin/sh\necho 'broken rule' >&2\nexit 2\n", { mode: 0o755 });
+  assert.throws(
+    () => lintFiles({ rootDir: dir, configPath: "biome.json", files: ["a.ts"], biomeCmd: shim }),
+    { message: "biome exited 2: broken rule" },
+  );
 });

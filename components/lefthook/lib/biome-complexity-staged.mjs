@@ -100,28 +100,19 @@ export function sweepStaleConfigs(targetDir, nowMs = Date.now()) {
 function resolveConfigTargetDir(rootDir) {
   const gitPath = path.join(rootDir, ".git");
   try {
-    if (fs.lstatSync(gitPath).isDirectory()) {
-      return gitPath;
-    }
+    return fs.lstatSync(gitPath).isDirectory() ? gitPath : rootDir;
   } catch {
     return rootDir;
   }
-  return rootDir;
 }
 
 function writeExclusiveTempConfig(targetDir, configObj) {
-  const flags = fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_WRONLY;
   const payload = JSON.stringify(configObj);
   for (let attempt = 0; attempt < 8; attempt += 1) {
     const rand = crypto.randomBytes(6).toString("hex");
     const cfgPath = path.join(targetDir, `.lh-biome-cfg-${String(process.pid)}-${rand}.json`);
     try {
-      const fd = fs.openSync(cfgPath, flags, 0o600);
-      try {
-        fs.writeFileSync(fd, payload, "utf8");
-      } finally {
-        fs.closeSync(fd);
-      }
+      fs.writeFileSync(cfgPath, payload, { flag: "wx", mode: 0o600 });
       return cfgPath;
     } catch (error) {
       if (error.code !== "EEXIST") throw error;
@@ -134,17 +125,11 @@ function withFlatTempConfig(rootDir, complexityPath, callback) {
   const targetDir = resolveConfigTargetDir(rootDir);
   sweepStaleConfigs(targetDir);
   const cfgPath = writeExclusiveTempConfig(targetDir, buildLayeredConfig(rootDir, complexityPath));
-  let cleaned = false;
   const cleanup = () => {
-    if (cleaned) return;
-    cleaned = true;
     try {
       fs.rmSync(cfgPath, { force: true });
-    } catch {
-      return;
-    }
+    } catch {}
   };
-  const onExit = () => cleanup();
   const signalHandlers = SIGNAL_NUMBERS.map(([signal, code]) => {
     const handler = () => {
       unregister();
@@ -154,12 +139,10 @@ function withFlatTempConfig(rootDir, complexityPath, callback) {
     return [signal, handler];
   });
   const unregister = () => {
-    process.off("exit", onExit);
     for (const [signal, handler] of signalHandlers) {
       process.off(signal, handler);
     }
   };
-  process.on("exit", onExit);
   for (const [signal, handler] of signalHandlers) {
     process.on(signal, handler);
   }
@@ -216,8 +199,7 @@ function countBaseFindings({ rootDir, files, complexityPath, biomeCmd }) {
   return countByFile(findings.filter(isComplexityFinding), rootDir);
 }
 
-function evaluateComplexityRatchet({ headDiagnostics, baseCounts, rootDir }) {
-  const headCounts = countByFile(headDiagnostics, rootDir);
+function evaluateComplexityRatchet(headCounts, baseCounts) {
   const regressions = [];
   for (const [relPath, headCount] of headCounts.entries()) {
     const baseCount = baseCounts.get(relPath) ?? 0;
@@ -269,22 +251,14 @@ export function main(argv = process.argv.slice(2), env = process.env) {
     }).filter(isComplexityFinding);
     if (headDiagnostics.length === 0) return 0;
 
-    const filesWithHits = [
-      ...new Set(
-        headDiagnostics.map((item) => path.relative(rootDir, path.resolve(rootDir, item.file))),
-      ),
-    ];
+    const headCounts = countByFile(headDiagnostics, rootDir);
     const baseCounts = countBaseFindings({
       rootDir,
-      files: filesWithHits,
+      files: [...headCounts.keys()],
       complexityPath,
       biomeCmd,
     });
-    const regressions = evaluateComplexityRatchet({
-      headDiagnostics,
-      baseCounts,
-      rootDir,
-    });
+    const regressions = evaluateComplexityRatchet(headCounts, baseCounts);
     if (regressions.length === 0) return 0;
 
     const regressedFiles = regressions.map((item) => item.file);

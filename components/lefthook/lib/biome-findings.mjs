@@ -1,10 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
-import process from "node:process";
 
-import { spawnTool } from "./spawn-tool.mjs";
+import { runLinter } from "./spawn-tool.mjs";
 
-const FINDINGS_STATUS = 1;
 const SNAPSHOT_CONFIG = ".biome-hook.json";
 
 export function resolveBiome(rootDir, command) {
@@ -37,9 +35,10 @@ function parseFindings({ status, stdout, stderr }) {
 
 export function lintFiles({ rootDir, configPath, files, biomeCmd = "biome" }) {
   if (files.length === 0) return [];
-  const run = spawnTool(
-    biomeCmd,
-    [
+  const run = runLinter({
+    name: "biome",
+    command: biomeCmd,
+    args: [
       "lint",
       "--reporter=json",
       "--max-diagnostics=none",
@@ -47,20 +46,14 @@ export function lintFiles({ rootDir, configPath, files, biomeCmd = "biome" }) {
       `--config-path=${configPath}`,
       ...files,
     ],
-    { cwd: rootDir, encoding: "utf8", maxBuffer: Number.POSITIVE_INFINITY },
-  );
-  if (run.error) throw run.error;
-  if (run.status !== 0 && run.status !== FINDINGS_STATUS) {
-    throw new Error(`biome exited ${String(run.status)}: ${run.stderr.trim()}`);
-  }
+    cwd: rootDir,
+  });
   return parseFindings(run);
 }
 
 export function lintSnapshot({ parentDir, config, copies, settings = [], biomeCmd }) {
   if (copies.length === 0) return [];
   const rootDir = fs.mkdtempSync(path.join(parentDir, "biome-snapshot-"));
-  const removeSnapshot = () => fs.rmSync(rootDir, { recursive: true, force: true });
-  process.on("exit", removeSnapshot);
   try {
     for (const { snapshotPath, content } of [...settings, ...copies]) {
       const copy = path.join(rootDir, snapshotPath);
@@ -76,7 +69,6 @@ export function lintSnapshot({ parentDir, config, copies, settings = [], biomeCm
       biomeCmd,
     }).map((finding) => ({ ...finding, file: fileByPath.get(finding.file) ?? finding.file }));
   } finally {
-    process.off("exit", removeSnapshot);
-    removeSnapshot();
+    fs.rmSync(rootDir, { recursive: true, force: true });
   }
 }
