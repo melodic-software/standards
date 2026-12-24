@@ -128,3 +128,33 @@ test("pr-preflight CLI runs end-to-end", () => {
     assert.ok(elapsedMs < 100, `expected <100ms validation time, got ${elapsedMs.toFixed(1)}ms`);
   }
 });
+
+test("pr-preflight reports each negated closer once, sorted with the contract findings", () => {
+  const negated = (reference, trigger) => ({
+    rule: "negated-closing-keyword",
+    field: "body",
+    message: `Negated closing reference "${reference}" (trigger "${trigger}"); use a non-closing marker (Refs: #N) instead.`,
+  });
+  const findings = runPrPreflight({
+    title: "bad title",
+    body: [
+      "This doesn\u2019t resolve #7, and never fixes org/repo#8.",
+      "",
+      "Not here. Closes #9",
+      "",
+      "not one two three four five closes #10",
+      "",
+      "This does not close: #11, fix #12",
+      "",
+      GOOD_BODY.replace("## Summary", "## Other"),
+    ].join("\n"),
+    policy: loadPrPolicy(),
+  });
+  assert.deepEqual(findings.slice(0, -1), [
+    negated("close: #11", "not"),
+    negated("fixes org/repo#8", "never"),
+    negated("resolve #7", "doesn't"),
+    { rule: "section-missing", field: "body", message: 'Missing a "## Summary" section.' },
+  ]);
+  assert.equal(findings.at(-1).rule, "title-not-conventional");
+});

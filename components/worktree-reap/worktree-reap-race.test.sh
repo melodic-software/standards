@@ -44,6 +44,10 @@ if command -v perl >/dev/null 2>&1 && ((EUID != 0)); then
   assert_exit "a non-dumpable user process does not void the snapshot" 0 "$?"
   assert_contains "a non-dumpable process is matched by its path arguments" "$undump_out" "$TEST_TMPDIR/undump/55555"$'\t'"/work/tree/sock"
   assert_not_contains "a non-dumpable process's relative arguments are not paths" "$undump_out" "relative"
+  assert_eq "cwd mode names the process before each path" \
+    "$TEST_TMPDIR/undump/55555"$'\t'"/work/tree/sock"$'\n'"$TEST_TMPDIR/undump/66666"$'\t'"/elsewhere" "$(LC_ALL=C sort <<<"$undump_out")"
+  assert_eq "all mode prints each path alone" $'/elsewhere\n/work/tree/sock' \
+    "$(holders_live_targets_z "$TEST_TMPDIR/undump" all | tr '\0' '\n' | LC_ALL=C sort)"
   rm -f "$TEST_TMPDIR/undump/55555/environ"
   : >"$TEST_TMPDIR/undump/55555/environ"
   holders_live_targets_z "$TEST_TMPDIR/undump" cwd >/dev/null
