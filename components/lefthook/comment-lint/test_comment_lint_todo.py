@@ -38,7 +38,6 @@ class TodoWithoutAnIssue(unittest.TestCase):
             "shellcheck disable=SC2086 TODO quote it",
             "TODO(123): https://example.com/limits",
             "TODO(#12) and TODO(kyle)",
-            "remove-comments-ignore TODO(kyle): drop",
             "SPDX-License-Identifier: MIT TODO(kyle): confirm",
         ):
             self.check("a.py", f"x = 1  # {note}\n", [1])

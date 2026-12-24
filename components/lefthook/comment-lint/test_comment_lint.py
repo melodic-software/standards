@@ -357,14 +357,16 @@ class Shape5VersionPin(unittest.TestCase):
         self.assertEqual(flagged("w.yml", text), [2])
 
 
-class Shape6IgnoreMarker(unittest.TestCase):
-    def test_marker_line_passes(self):
-        self.assertEqual(
-            flagged("a.sh", "x=1 # keep this wording remove-comments-ignore\n"), []
-        )
-
-    def test_same_line_without_marker_fails(self):
-        self.assertEqual(flagged("a.sh", "x=1 # keep this wording\n"), [1])
+class Shape6RetiredIgnoreMarker(unittest.TestCase):
+    def test_marker_passes_neither_its_own_line_nor_the_next(self):
+        for marker in ("remove-comments-ignore", "dissolve-comments-ignore"):
+            for text, expected in (
+                (f"x=1 # keep this wording {marker}\n", [1]),
+                (f"# {marker}\nx=1\n", [1]),
+                (f"# {marker}\n# kept wording\nx=1\n", [1, 2]),
+            ):
+                with self.subTest(text=text):
+                    self.assertEqual(flagged("a.sh", text), expected)
 
 
 class Shape7DocComment(unittest.TestCase):
@@ -442,10 +444,6 @@ class Shape8LinkOrRfc(unittest.TestCase):
             flagged("a.sh", "# The gateway closes idle sockets at 60s\nx=45\n"), [1]
         )
 
-    def test_unlinked_note_passes_with_ignore_marker(self):
-        text = "# The gateway closes idle sockets at 60s remove-comments-ignore\nx=45\n"
-        self.assertEqual(flagged("a.sh", text), [])
-
     def test_link_passes_only_its_own_paragraph_of_a_header(self):
         text = (
             "#!/bin/sh\n# Usage: a.sh <dir>\n# Runs the suites.\n#\n"
@@ -520,18 +518,6 @@ class Shape8LinkOrRfc(unittest.TestCase):
 
 
 class Shape9FloorRest(unittest.TestCase):
-    def test_line_after_ignore_marker_passes(self):
-        for marker in ("remove-comments-ignore", "dissolve-comments-ignore"):
-            with self.subTest(marker=marker):
-                self.assertEqual(
-                    flagged("a.sh", f"# {marker}\n# kept wording\nx=1\n"), []
-                )
-
-    def test_second_line_after_marker_fails(self):
-        self.assertEqual(
-            flagged("a.sh", "# remove-comments-ignore\n# kept\n# not kept\n"), [3]
-        )
-
     def test_fixme_fails_with_or_without_an_issue(self):
         self.assertEqual(
             flagged("a.py", "x = 1  # FIXME(#9): wrong rounding\ny = 2  # FIXME: z\n"),
