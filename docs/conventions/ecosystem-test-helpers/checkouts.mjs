@@ -110,8 +110,7 @@ export function writeCiWorkflowsFiles(folder, text) {
 function installPolicyPackages(folder) {
   for (const file of POLICY_FILES) {
     const installed = path.join(folder, path.dirname(file), "node_modules/fixture");
-    mkdirSync(installed, { recursive: true });
-    writeFileSync(path.join(installed, "index.js"), 'module.exports = "installed";\n');
+    writeFixture(installed, "index.js", 'module.exports = "installed";\n');
     writeFixture(installed, "package.json", '{"name":"fixture","version":"1.0.0"}');
   }
 }
