@@ -59,7 +59,7 @@ Isolates label/edit contract-only runs (`github.run_id`) so they cannot evict or
 
 ### Legacy contract-only `cancel-in-progress`
 
-Repositories not yet on the branched group may use the exact byte-for-byte negation of an accepted contract-only predicate instead of `cancel-in-progress: true` (matching `ci-workflows/.github/actions/ci-status`):
+Repositories not yet on the branched group may use the exact byte-for-byte negation of an accepted contract-only predicate instead of `cancel-in-progress: true`:
 
 ```yaml
 cancel-in-progress: ${{ !(github.event.pull_request.head.repo.full_name == github.repository && contains(',labeled:false,unlabeled:false,edited:false,', format(',{0}:{1},', github.event.action, github.event.changes.base != null))) }}

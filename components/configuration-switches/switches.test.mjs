@@ -33,6 +33,15 @@ async function loadSchemaValidator() {
   };
 }
 
+function withSwitch(manifest, name, overrides) {
+  const copy = structuredClone(manifest);
+  Object.assign(
+    copy.switches.find((item) => item.name === name),
+    overrides,
+  );
+  return copy;
+}
+
 test("committed switches.json validates and declares canonical vendor-neutral and provider-aligned switches", async () => {
   const manifest = await loadSwitchesManifest(DEFAULT_SWITCHES_PATH);
   const byName = new Map(manifest.switches.map((entry) => [entry.name, entry]));
@@ -90,40 +99,32 @@ test("committed switches.json conforms to switches.schema.json with domain-enums
   badSchema.switches[0].unexpectedKey = "invalid";
   assert.equal(validate(badSchema), false);
 
-  const schemaFailOpen = structuredClone(manifest);
-  schemaFailOpen.switches.find((item) => item.name === "METERED_API_KEYS_ENABLED").failClosed =
-    false;
+  const schemaFailOpen = withSwitch(manifest, "METERED_API_KEYS_ENABLED", { failClosed: false });
   assert.equal(validate(schemaFailOpen), false);
 
   for (const name of ["AUTOMATION_LANES_ENABLED", "METERED_API_KEYS_ENABLED"]) {
-    const schemaOrgOnlyOverride = structuredClone(manifest);
-    schemaOrgOnlyOverride.switches.find((item) => item.name === name).overrideScopes = [
-      "repository",
-    ];
+    const schemaOrgOnlyOverride = withSwitch(manifest, name, { overrideScopes: ["repository"] });
     assert.equal(validate(schemaOrgOnlyOverride), false);
   }
 
-  const schemaSameScopeOverride = structuredClone(manifest);
-  schemaSameScopeOverride.switches.find(
-    (item) => item.name === "PR_REVIEW_DISABLED",
-  ).overrideScopes = ["repository"];
+  const schemaSameScopeOverride = withSwitch(manifest, "PR_REVIEW_DISABLED", {
+    overrideScopes: ["repository"],
+  });
   assert.equal(validate(schemaSameScopeOverride), false);
 
-  const schemaOptOutFailClosed = structuredClone(manifest);
-  schemaOptOutFailClosed.switches.find((item) => item.name === "PR_REVIEW_DISABLED").unsetState =
-    "disabled";
+  const schemaOptOutFailClosed = withSwitch(manifest, "PR_REVIEW_DISABLED", {
+    unsetState: "disabled",
+  });
   assert.equal(validate(schemaOptOutFailClosed), false);
 });
 
 test("validateSwitchesManifest enforces polarity, unsetState invariants, canonical switch presence, and no overrideScopes on organization-only switches", async () => {
   const base = JSON.parse(await readFile(DEFAULT_SWITCHES_PATH, "utf8"));
 
-  const failOpen = structuredClone(base);
-  failOpen.switches.find((item) => item.name === "METERED_API_KEYS_ENABLED").failClosed = false;
+  const failOpen = withSwitch(base, "METERED_API_KEYS_ENABLED", { failClosed: false });
   assert.throws(() => validateSwitchesManifest(failOpen), /failClosed: true/u);
 
-  const badDefault = structuredClone(base);
-  badDefault.switches.find((item) => item.name === "PR_REVIEW_DISABLED").unsetState = "disabled";
+  const badDefault = withSwitch(base, "PR_REVIEW_DISABLED", { unsetState: "disabled" });
   assert.throws(() => validateSwitchesManifest(badDefault), /unsetState: "enabled"/u);
 
   const missingSwitch = structuredClone(base);
@@ -136,23 +137,19 @@ test("validateSwitchesManifest enforces polarity, unsetState invariants, canonic
   duplicateSwitch.switches.push(structuredClone(duplicateSwitch.switches[0]));
   assert.throws(() => validateSwitchesManifest(duplicateSwitch), /Duplicate switch name/u);
 
-  const badActivationValue = structuredClone(base);
-  badActivationValue.switches.find((item) => item.name === "PR_REVIEW_DISABLED").activationValue =
-    "1";
+  const badActivationValue = withSwitch(base, "PR_REVIEW_DISABLED", { activationValue: "1" });
   assert.throws(
     () => validateSwitchesManifest(badActivationValue),
     /activationValue must be "true"/u,
   );
 
-  const selfScopeOverride = structuredClone(base);
-  selfScopeOverride.switches.find((item) => item.name === "PR_REVIEW_DISABLED").overrideScopes = [
-    "repository",
-  ];
+  const selfScopeOverride = withSwitch(base, "PR_REVIEW_DISABLED", {
+    overrideScopes: ["repository"],
+  });
   assert.throws(() => validateSwitchesManifest(selfScopeOverride), /overrideScopes/u);
 
   for (const name of ["AUTOMATION_LANES_ENABLED", "METERED_API_KEYS_ENABLED"]) {
-    const orgOnlyOverride = structuredClone(base);
-    orgOnlyOverride.switches.find((item) => item.name === name).overrideScopes = ["repository"];
+    const orgOnlyOverride = withSwitch(base, name, { overrideScopes: ["repository"] });
     assert.throws(() => validateSwitchesManifest(orgOnlyOverride), /only by the organization/u);
   }
 });
