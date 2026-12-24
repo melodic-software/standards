@@ -146,6 +146,7 @@ test("evaluateWorkflowLineCount and evaluatePolicyRatchets enforce monotonic wor
 
   const result = evaluatePolicyRatchets({
     mode: "enforcing",
+    baseFiles: [],
     files: [
       {
         path: ".github/workflows/demo.yml",

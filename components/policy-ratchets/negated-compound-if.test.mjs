@@ -43,6 +43,8 @@ test("hasNegatedCompoundCondition flags negated grouped compounds and negated ch
     gha("!((a && b) || c)"),
     gha("!inputs.skip && !vars.disabled"),
     gha("!cancelled() || !failure()"),
+    gha("!cancelled() && !inputs.skip && !vars.disabled"),
+    gha("!cancelled() && (!inputs.skip || !vars.disabled)"),
     "!(a == 'x' && b == 'y')",
     "'!(a && b)'",
     `'${gha("!(a || b)")}'`,
@@ -56,6 +58,8 @@ test("hasNegatedCompoundCondition flags negated grouped compounds and negated ch
   const good = [
     gha("!cancelled()"),
     gha("!cancelled() && needs.build.result == 'success'"),
+    gha("!cancelled() && !contains(needs.changes.outputs.skipped, ',go,')"),
+    gha("!inputs.skip && !cancelled()"),
     gha("a != 'x' && b != 'y'"),
     gha("inputs.message == '!(a && b)'"),
     "'inputs.message == ''!(a && b)'''",
@@ -177,21 +181,48 @@ for (const [rule, violation] of [
     assert.deepEqual(rulesOf(added.blockingFindings), [rule]);
 
     const withoutBase = compare(base, { baseFiles: null });
-    assert.deepEqual(rulesOf(withoutBase.blockingFindings), [rule]);
+    assert.deepEqual(rulesOf(withoutBase.blockingFindings), []);
+    assert.deepEqual(rulesOf(withoutBase.advisoryFindings), [rule]);
 
     const advisory = compare(workflowWith(violation, violation), { mode: "advisory" });
     assert.deepEqual(rulesOf(advisory.blockingFindings), []);
   });
 }
 
-test("max-if-operators: enforcing blocks a condition that grows", () => {
-  const result = evaluatePolicyRatchets({
-    files: workflowWith("a && b && c && d && e"),
-    baseFiles: workflowWith("a && b && c && d"),
-    mode: "enforcing",
+for (const [rule, before, after] of [
+  ["max-if-operators", "a && b && c && d", "a && b && c && d && e"],
+  ["ban-negated-compound-if", "!(a && b)", "!(a && b && c)"],
+]) {
+  test(`${rule}: enforcing blocks a condition that grows`, () => {
+    const result = evaluatePolicyRatchets({
+      files: workflowWith(after),
+      baseFiles: workflowWith(before),
+      mode: "enforcing",
+    });
+    assert.deepEqual(rulesOf(result.blockingFindings), [rule]);
   });
-  assert.deepEqual(rulesOf(result.blockingFindings), ["max-if-operators"]);
-});
+}
+
+for (const [rule, existing, added] of [
+  ["max-if-operators", "a && b && c && d", "e && f && g && h && i"],
+  ["ban-negated-compound-if", "!(a && b)", "!(c && d)"],
+]) {
+  test(`${rule}: a condition added above an existing one blocks on its own line`, () => {
+    const result = evaluatePolicyRatchets({
+      files: workflowWith(added, existing),
+      baseFiles: workflowWith(existing),
+      mode: "enforcing",
+    });
+    assert.deepEqual(
+      result.blockingFindings.map((finding) => `${finding.rule}:${String(finding.line)}`),
+      [`${rule}:5`],
+    );
+    assert.deepEqual(
+      result.advisoryFindings.map((finding) => `${finding.rule}:${String(finding.line)}`),
+      [`${rule}:7`],
+    );
+  });
+}
 
 test("ban-if-fromjson: enforcing blocks an old finding, and a new one that replaces a long condition", () => {
   const fromJson = workflowWith("fromJSON(inputs.x).run");
