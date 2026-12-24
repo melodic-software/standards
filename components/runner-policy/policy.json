@@ -13,7 +13,8 @@
         "broker-url",
         "broker-audience",
         "traceparent",
-        "config-path"
+        "config-path",
+        "verify-proceed"
       ],
       "allowedSecrets": {},
       "allowedCallerPermissions": {
@@ -183,7 +184,14 @@
       "minimumCallerPermissions": { "contents": "read" }
     },
     "melodic-software/ci-workflows/.github/workflows/recover-red-main.yml": {
-      "allowedInputs": ["run-id", "head-sha", "workflow-name", "close-cleared", "options-json"],
+      "allowedInputs": [
+        "run-id",
+        "head-sha",
+        "workflow-name",
+        "close-cleared",
+        "options-json",
+        "verify-proceed"
+      ],
       "allowedSecrets": {},
       "allowedCallerPermissions": {
         "actions": "read",
@@ -308,7 +316,7 @@
     "melodic-software/ci-workflows/.github/workflows/unblock-pull-request.yml": {
       "role": "automations",
       "roleDefault": true,
-      "allowedInputs": ["pr-number", "role", "options-json"],
+      "allowedInputs": ["pr-number", "role", "options-json", "verify-proceed"],
       "allowedSecretsMode": "alternatives",
       "allowedSecrets": { "$preset": "automations-alternatives" },
       "allowedCallerPermissions": {

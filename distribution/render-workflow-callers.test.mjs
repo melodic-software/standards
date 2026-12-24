@@ -15,6 +15,7 @@ const RUNNER_ROLES = JSON.parse(
 );
 const LIGHT_ROLE = RUNNER_ROLES.roles.find((entry) => entry.role === "LIGHT");
 const LIGHT = `\${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}`;
+const LANES_ENABLED = `\${{ !cancelled() && vars.AUTOMATION_LANES_ENABLED == 'true' && vars.AUTOMATION_LANES_REPO_ENABLED == 'true' }}`;
 const outputs = renderAllCallers();
 const callers = Object.entries(outputs).map(([source, text]) => ({
   source,
@@ -159,7 +160,7 @@ test("the synced review callers resolve both triggers in one shared job behind t
       {
         name: "Resolve Review Trigger",
         needs: ["verify-trigger"],
-        if: `\${{ !cancelled() && vars.AUTOMATION_LANES_ENABLED == 'true' && vars.AUTOMATION_LANES_REPO_ENABLED == 'true' }}`,
+        if: LANES_ENABLED,
         permissions: { actions: "read", "pull-requests": "read" },
         "cache-mode": "none",
         uses: `${CI_WORKFLOWS}/workflows/pr-review-resolve-trigger.yml@main`,
@@ -219,8 +220,7 @@ test("the unblock caller reacts to finished checks with the automations role's s
     workflows: ["On Pull Request Review", "PR Require Checks"],
     types: ["completed"],
   });
-  const { concurrency, permissions, secrets, ...unblock } = jobs["unblock-pull-request"];
-  assert.ok(unblock.if.includes("github.event.workflow_run.pull_requests[0].number != null"));
+  const { concurrency, permissions, secrets } = jobs["unblock-pull-request"];
   assert.equal(concurrency["cancel-in-progress"], false);
   assert.deepEqual(permissions, {
     actions: "read",
@@ -234,14 +234,9 @@ test("the unblock caller reacts to finished checks with the automations role's s
   );
 });
 
-test("red-main recovery starts from a push or scheduled run on main", () => {
+test("red-main recovery starts from finished checks on main", () => {
   const { on, jobs } = parse(outputs["components/red-main-recovery/on-red-main-recovery.yml"]);
   assert.deepEqual(on.workflow_run.branches, ["main"]);
-  assert.ok(
-    jobs["recover-red-main"].if.includes(
-      "contains(',push,schedule,', format(',{0},', github.event.workflow_run.event))",
-    ),
-  );
   assert.deepEqual(jobs["recover-red-main"].permissions, {
     actions: "read",
     checks: "read",
@@ -252,15 +247,43 @@ test("red-main recovery starts from a push or scheduled run on main", () => {
   });
 });
 
-test("the agent jobs keep their conditions within the operator limit", () => {
+test("the agent jobs test both lane switches within the operator limit and leave the trigger to the called workflow", () => {
   for (const [source, id] of [
     ["components/pr-unblock/on-pull-request-unblock.yml", "unblock-pull-request"],
     ["components/red-main-recovery/on-red-main-recovery.yml", "recover-red-main"],
     ["components/telemetry-schedule/on-telemetry-schedule.yml", "analyze-telemetry"],
   ]) {
-    const content = stringify({ jobs: { [id]: { if: jobsOf(source)[id].if } } });
+    const job = jobsOf(source)[id];
+    assert.equal(job.if, LANES_ENABLED, source);
+    assert.equal(
+      job.with["verify-proceed"],
+      `\${{ needs.verify-trigger.outputs.proceed || 'false' }}`,
+      source,
+    );
+    const content = stringify({ jobs: { [id]: { if: job.if } } });
     const file = { path: ".github/workflows/caller.yml", content };
     assert.deepEqual(evaluateWorkflowIfComplexity([file]), [], source);
+  }
+});
+
+test("a run that the called workflow refuses waits in a group of its own", () => {
+  for (const [source, id, sharedKey] of [
+    [
+      "components/pr-unblock/on-pull-request-unblock.yml",
+      "unblock-pull-request",
+      "needs.verify-trigger.outputs.proceed == 'true' && inputs['pr-number'] || github.event.workflow_run.pull_requests[0].number",
+    ],
+    [
+      "components/red-main-recovery/on-red-main-recovery.yml",
+      "recover-red-main",
+      "(needs.verify-trigger.outputs.proceed == 'true' || contains(',push,schedule,', format(',{0},', github.event.workflow_run.event))) && github.event.repository.default_branch",
+    ],
+  ]) {
+    assert.equal(
+      jobsOf(source)[id].concurrency.group,
+      `\${{ github.workflow }}-\${{ ${sharedKey} || github.run_id }}`,
+      source,
+    );
   }
 });
 

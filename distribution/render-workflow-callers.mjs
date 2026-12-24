@@ -14,6 +14,9 @@ function ciUses(relativePath) {
   return `melodic-software/ci-workflows/${relativePath}@main`;
 }
 
+const LANES_ENABLED = `\${{ !cancelled() && vars.AUTOMATION_LANES_ENABLED == 'true' && vars.AUTOMATION_LANES_REPO_ENABLED == 'true' }}`;
+const VERIFY_PROCEED = `\${{ needs.verify-trigger.outputs.proceed || 'false' }}`;
+
 const VERIFY_TRIGGER_JOB = `  verify-trigger:
     name: Verify Trigger
     if: >-
@@ -160,12 +163,9 @@ ${VERIFY_TRIGGER_JOB}
   unblock-pull-request:
     name: Unblock Pull Request
     needs: [verify-trigger]
-    if: >-
-      \${{ !cancelled()
-      && (needs.verify-trigger.outputs.proceed == 'true'
-        || github.event.workflow_run.pull_requests[0].number != null) }}
+    if: ${LANES_ENABLED}
     concurrency:
-      group: \${{ github.workflow }}-\${{ inputs['pr-number'] || github.event.workflow_run.pull_requests[0].number || github.run_id }}
+      group: \${{ github.workflow }}-\${{ needs.verify-trigger.outputs.proceed == 'true' && inputs['pr-number'] || github.event.workflow_run.pull_requests[0].number || github.run_id }}
       cancel-in-progress: false
     cache-mode: none
     permissions:
@@ -175,6 +175,7 @@ ${VERIFY_TRIGGER_JOB}
       id-token: write
     uses: ${ciUses(".github/workflows/unblock-pull-request.yml")}
     with:
+      verify-proceed: ${VERIFY_PROCEED}
       pr-number: \${{ format('{0}', inputs['pr-number'] || github.event.workflow_run.pull_requests[0].number) }}
       options-json: \${{ format('{{"config-path":"automation.json","broker-url":{0},"broker-audience":{1},"traceparent":{2},"trigger-event":{3},"failed-run-id":{4},"failed-head-sha":{5}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.verify-trigger.outputs.traceparent), toJSON(github.event.workflow_run.event || github.event_name), toJSON(format('{0}', github.event.workflow_run.id)), toJSON(github.event.workflow_run.head_sha)) }}
     secrets:
@@ -186,7 +187,7 @@ ${VERIFY_TRIGGER_JOB}
 const RESOLVE_JOB = `  resolve-review-trigger:
     name: Resolve Review Trigger
     needs: [verify-trigger]
-    if: \${{ !cancelled() && vars.AUTOMATION_LANES_ENABLED == 'true' && vars.AUTOMATION_LANES_REPO_ENABLED == 'true' }}
+    if: ${LANES_ENABLED}
     permissions:
       actions: read
       pull-requests: read
@@ -283,10 +284,7 @@ ${VERIFY_TRIGGER_JOB}
   analyze-telemetry:
     name: Analyze Telemetry
     needs: [verify-trigger]
-    if: >-
-      \${{ !cancelled()
-      && (github.event_name == 'schedule'
-        || needs.verify-trigger.outputs.proceed == 'true') }}
+    if: ${LANES_ENABLED}
     cache-mode: none
     permissions:
       actions: read
@@ -295,6 +293,7 @@ ${VERIFY_TRIGGER_JOB}
       issues: write
     uses: ${ciUses(".github/workflows/analyze-telemetry.yml")}
     with:
+      verify-proceed: ${VERIFY_PROCEED}
       lookback-days: \${{ inputs['lookback-days'] || '14' }}
       config-path: automation.json
       broker-url: \${{ vars.LANES_BROKER_URL }}
@@ -342,12 +341,9 @@ ${VERIFY_TRIGGER_JOB}
   recover-red-main:
     name: Recover Red Main
     needs: [verify-trigger]
-    if: >-
-      \${{ !cancelled()
-      && (needs.verify-trigger.outputs.proceed == 'true'
-        || contains(',push,schedule,', format(',{0},', github.event.workflow_run.event))) }}
+    if: ${LANES_ENABLED}
     concurrency:
-      group: \${{ github.workflow }}-\${{ github.event.repository.default_branch }}
+      group: \${{ github.workflow }}-\${{ (needs.verify-trigger.outputs.proceed == 'true' || contains(',push,schedule,', format(',{0},', github.event.workflow_run.event))) && github.event.repository.default_branch || github.run_id }}
       cancel-in-progress: false
     cache-mode: none
     permissions:
@@ -359,6 +355,7 @@ ${VERIFY_TRIGGER_JOB}
       pull-requests: write
     uses: ${ciUses(".github/workflows/recover-red-main.yml")}
     with:
+      verify-proceed: ${VERIFY_PROCEED}
       run-id: \${{ format('{0}', inputs['run-id'] || github.event.workflow_run.id || '') }}
       head-sha: \${{ inputs['head-sha'] || github.event.workflow_run.head_sha || '' }}
       workflow-name: \${{ inputs['workflow-name'] || github.event.workflow_run.name || 'PR Require Checks' }}
