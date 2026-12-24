@@ -20,6 +20,8 @@ const runsOn = (label) => ({
   content: `jobs:\n  build:\n    runs-on: ${label}\n    timeout-minutes: 5\n`,
 });
 
+const LABEL_SCRIPT = { path: SCRIPT, content: "gh label create triage\n" };
+
 const REMEDIES = {
   "switch-numeric-boolean": [
     step('run: test "$LANES_ENABLED" = 1'),
@@ -90,17 +92,32 @@ for (const [rule, [violation, fixed]] of Object.entries(REMEDIES)) {
   });
 }
 
-test("a banned literal in a fixtures folder blocks, and one in test data does not", (t) => {
-  const fixture = "scripts/fixtures/label.sh";
-  const banned = "gh label create triage\n";
+test("a banned literal in test data blocks, and one in a folder of others does not", (t) => {
+  const testData = ["scripts/fixtures/label.sh", "scripts/testdata/label.sh"];
   const rootDir = usePullRequest(t, {
     base: { "README.md": "# Sample\n" },
-    head: { [fixture]: banned, "scripts/testdata/label.sh": banned },
+    head: Object.fromEntries(
+      [...testData, "scripts/vendor/label.sh"].map((file) => [file, LABEL_SCRIPT.content]),
+    ),
   });
-  const result = runPolicyRatchets({ rootDir, baseRef: "main" });
+  const { blockingFindings } = runPolicyRatchets({ rootDir, baseRef: "main" });
   assert.deepEqual(
-    result.blockingFindings.map(({ rule, file }) => [rule, file]),
-    [["adhoc-gh-label-create", fixture]],
+    blockingFindings.map(({ rule, file }) => [rule, file]),
+    testData.map((file) => ["adhoc-gh-label-create", file]),
+  );
+});
+
+test("auto mode reports an old literal in a fixture without blocking", (t) => {
+  const file = "scripts/fixtures/label.sh";
+  const rootDir = usePullRequest(t, {
+    base: { [file]: LABEL_SCRIPT.content, "automation.json": automation({ mode: "auto" }) },
+    head: { [file]: `${LABEL_SCRIPT.content}true\n` },
+  });
+  const { blockingFindings, advisoryFindings } = runPolicyRatchets({ rootDir, baseRef: "main" });
+  assert.deepEqual(blockingFindings, []);
+  assert.deepEqual(
+    advisoryFindings.map((finding) => [finding.rule, finding.file]),
+    [["adhoc-gh-label-create", file]],
   );
 });
 
@@ -183,8 +200,6 @@ test("a finding on a CRLF line is reported", () => {
     ["issue-form-agent-ready"],
   );
 });
-
-const LABEL_SCRIPT = { path: SCRIPT, content: "gh label create triage\n" };
 
 const REASON = "false-positive: a sample: https://example.com/evidence";
 

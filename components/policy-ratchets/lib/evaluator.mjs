@@ -193,6 +193,8 @@ function collectMonotonicPairs(sources, ratchets) {
     evaluateWorkflowIfComplexity(f, ratchets.maxIfOperators).filter((item) => item.rule === rule);
   const scannedPaths = new Set(files.map((file) => file.path));
   const isScanned = (finding) => scannedPaths.has(finding.file);
+  const fixturePaths = new Set(sources.fixtureFiles.map((file) => file.path));
+  const isScannedForLiterals = (finding) => isScanned(finding) || fixturePaths.has(finding.file);
   const unwiredTests = evaluateUnwiredTests(repositoryFiles, ratchets).filter(isScanned);
   return [
     run((f) => evaluateInlineRunLines(f, ratchets.maxInlineRunLines)),
@@ -234,7 +236,7 @@ function collectMonotonicPairs(sources, ratchets) {
       evaluateSuppressionGrowth(changes, ratchets.noSuppressionGrowth, {
         repositoryFiles,
         baseRepositoryFiles: restoreBaseTree(baseRepositoryFiles ?? [], changes),
-      }).filter(isScanned),
+      }).filter(isScannedForLiterals),
       [],
     ],
     ...collectOrgLiteralPairs(sources, ratchets),

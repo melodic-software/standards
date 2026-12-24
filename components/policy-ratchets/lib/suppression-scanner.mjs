@@ -41,6 +41,7 @@ const KIND_BY_SHEBANG = [
   [/\bnode\b/u, "js"],
 ];
 
+export const LITERAL_BAN_MARKER = "literal-ban";
 const RAW_MARKERS = [
   {
     tool: "gitleaks",
@@ -51,7 +52,7 @@ const RAW_MARKERS = [
   },
   { tool: "cant-fail-ok", pattern: EXEMPTION_RE, needsLink: true, isRead: isExemptible },
   {
-    tool: "literal-ban",
+    tool: LITERAL_BAN_MARKER,
     pattern: ALLOW_MARKER_RE,
     namesRule: canMarkerAllow,
     needsLink: false,
@@ -68,21 +69,25 @@ const MARKDOWNLINT_CONFIG_RE = /^\s*markdownlint-configure-file\b/iu;
 const STRING_RE = /"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'/gu;
 const JUSTIFICATION_RE = /\bJustification\s*=\s*(?:"((?:[^"\\]|\\.)*)"|'([^']*)')/iu;
 const MAX_ATTRIBUTE_LINES = 10;
+const ANNOTATION_NAME_RE = /@[\w.]+/gu;
 const ruleIdOf = (text = "") => text.split(":", 1)[0].trim();
 const ATTRIBUTES = {
   csharp: {
     tool: "SuppressMessage",
     pattern: /\b(?:Unconditional)?SuppressMessage(?:Attribute)?\s*\(/u,
+    isInBrackets: true,
     readRules: (strings) => [ruleIdOf(strings[1])],
   },
   powershell: {
     tool: "PSScriptAnalyzer",
     pattern: /\bSuppressMessage(?:Attribute)?\s*\(/iu,
+    isInBrackets: true,
     readRules: (strings) => [ruleIdOf(strings[0])],
   },
   java: {
     tool: "SuppressWarnings",
     pattern: /@(?:java\.lang\.)?SuppressWarnings\s*\(/u,
+    isInBrackets: false,
     readRules: (strings) => strings,
   },
 };
@@ -178,11 +183,27 @@ function readAttributeText(rawLines, index, from) {
   return { text, lastLine };
 }
 
-function readAttributes({ kind, rawLines, index, line }) {
+function hasCodeAfterAttribute(code, { isInBrackets }) {
+  let depth = isInBrackets ? 1 : 0;
+  let outside = "";
+  for (const character of code) {
+    if ("([".includes(character)) depth += 1;
+    else if (")]".includes(character)) depth -= 1;
+    else if (depth === 0) outside += character;
+  }
+  return outside.replace(ANNOTATION_NAME_RE, "").trim() !== "";
+}
+
+function readAttributes({ kind, rawLines, lines, index, line }) {
   const attribute = ATTRIBUTES[kind];
   const match = attribute?.pattern.exec(line.code);
   if (!match) return [];
   const { text, lastLine } = readAttributeText(rawLines, index, match.index);
+  const code = lines
+    .slice(index, lastLine + 1)
+    .map((covered) => covered.code)
+    .join(" ")
+    .slice(match.index);
   const [justification = ""] = JUSTIFICATION_RE.exec(text) ?? [];
   const strings = [...text.replace(justification, "").matchAll(STRING_RE)].map(
     ([, double, single]) => double ?? single,
@@ -192,7 +213,7 @@ function readAttributes({ kind, rawLines, index, line }) {
       tool: attribute.tool,
       canNameRule: true,
       scope: ASSEMBLY_TARGET_RE.test(line.code) ? "the whole assembly" : "",
-      lastLine,
+      lastLine: hasCodeAfterAttribute(code, attribute) ? undefined : lastLine,
       rules: attribute.readRules(strings),
       reasonHome: "anywhere",
       explanation: [justification, ...line.comments].join("\n"),
@@ -293,7 +314,7 @@ export function scanInlineSuppressions(filePath, content) {
   const lastRestore = lines.findLastIndex(({ code }) => CSHARP_RESTORE_RE.test(code));
   const readings = lines.map((line, index) => {
     const isTop = firstCode < 0 || index < firstCode;
-    const place = { kind, rawLines, index, line, isTop, lastRestore };
+    const place = { kind, rawLines, lines, index, line, isTop, lastRestore };
     return [
       ...readDirectives(place, directives),
       ...readPragma(place),

@@ -6,7 +6,7 @@ import { DEFAULT_RATCHETS } from "./defaults.mjs";
 import { scanConfigSuppressions } from "./suppression-configs.mjs";
 import { GENERATED_HEADER, REASON_HOMES } from "./suppression-directives.mjs";
 import { findUnmatched } from "./suppression-matching.mjs";
-import { scanInlineSuppressions } from "./suppression-scanner.mjs";
+import { LITERAL_BAN_MARKER, scanInlineSuppressions } from "./suppression-scanner.mjs";
 
 export const SUPPRESSION_GROWTH_RULE = "no-suppression-growth";
 const CATEGORY_LIST = Object.entries(SUPPRESSION_CATEGORIES)
@@ -149,6 +149,14 @@ function identify(item) {
   return { target: `${item.tool}${describeTarget(item)}`, isBorrowed: Boolean(item.isBorrowed) };
 }
 
+function readCounted(files, fixtureFiles = [], repositoryFiles = []) {
+  const isMarker = ({ tool }) => tool === LITERAL_BAN_MARKER;
+  return [
+    ...readSuppressions(files, repositoryFiles),
+    ...readSuppressions(fixtureFiles, []).filter(isMarker),
+  ];
+}
+
 export function evaluateSuppressionGrowth(
   changes,
   mode = DEFAULT_RATCHETS.noSuppressionGrowth,
@@ -156,8 +164,9 @@ export function evaluateSuppressionGrowth(
 ) {
   if (!changes || mode === "off") return [];
   const severity = mode === "warn" ? "warning" : "error";
-  const baseItems = readSuppressions(changes.baseFiles, baseRepositoryFiles);
-  const headItems = readSuppressions(changes.files, repositoryFiles);
+  const { files, baseFiles, fixtureFiles, baseFixtureFiles } = changes;
+  const baseItems = readCounted(baseFiles, baseFixtureFiles, baseRepositoryFiles);
+  const headItems = readCounted(files, fixtureFiles, repositoryFiles);
   return [
     ...pickUnexplainedGrowth(headItems, baseItems),
     ...pickBorrowedReasons(headItems, baseItems),
@@ -172,12 +181,15 @@ export function evaluateSuppressionGrowth(
   }));
 }
 
-export function keepSuppressionsNewTo({ files, baseFiles }, findings) {
+export function keepSuppressionsNewTo(
+  { files, baseFiles, fixtureFiles, baseFixtureFiles },
+  findings,
+) {
   const locate = ({ file, line, suppression }) =>
     [file, line, suppression.target, suppression.isBorrowed].join("\0");
   const findingByPlace = new Map(findings.map((finding) => [locate(finding), finding]));
-  const baseItems = readSuppressions(baseFiles, []);
-  const headItems = readSuppressions(files, []);
+  const baseItems = readCounted(baseFiles, baseFixtureFiles);
+  const headItems = readCounted(files, fixtureFiles);
   const attachFindings = (isBorrowed) =>
     headItems.map((item) => {
       const suppression = identify({ ...item, isBorrowed });

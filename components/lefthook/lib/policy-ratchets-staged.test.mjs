@@ -51,12 +51,12 @@ for (const [name, [committed, staged, status, message]] of Object.entries(CASES)
 const LITERAL_BAN = fileURLToPath(import.meta.resolve("./literal-ban-staged.mjs"));
 const SCRIPT = "scripts/label.sh";
 const FIXTURE = "scripts/fixtures/label.sh";
-const TEST_DATA = "scripts/testdata/label.sh";
+const VENDORED = "scripts/vendor/label.sh";
 const REPORTERS = {
   "without an automation.json": [{}, "literal-ban"],
   "with an automation.json": [ON, "policy-ratchets"],
   "with an automation.json, in a fixture": [ON, "policy-ratchets", FIXTURE],
-  "with an automation.json, in test data": [ON, "literal-ban", TEST_DATA],
+  "with an automation.json, in a vendor folder": [ON, "literal-ban", VENDORED],
   "with the policy ratchets off": [OFF, "literal-ban"],
   "with a broken automation.json": [BROKEN, "literal-ban"],
 };

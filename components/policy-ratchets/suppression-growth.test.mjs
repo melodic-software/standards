@@ -116,6 +116,14 @@ const GUARDED = {
     "cs",
     (code) => `[SuppressMessage(\n    "Design",\n    "CA1062")]\n${code}\n`,
   ],
+  "an attribute before another attribute": [
+    "cs",
+    (code) => `[SuppressMessage("Design", "CA1062")] [Obsolete("old")]\n${code}\n`,
+  ],
+  "an annotation before another annotation": [
+    "java",
+    (code) => `@SuppressWarnings("unchecked") @Deprecated\n${code}\n`,
+  ],
   "a pragma": [
     "cs",
     (code) => `#pragma warning disable CA1062\n${code}\n#pragma warning restore CA1062\n`,
@@ -140,6 +148,9 @@ for (const [extension, line] of [
   ["py", '    "first text",  # noqa: E501'],
   ["ts", "}, // eslint-disable-line no-undef"],
   ["md", "`first text` <!-- spellchecker:disable-line -->"],
+  ["java", '@SuppressWarnings("unchecked") List<String> first = read();'],
+  ["cs", '[SuppressMessage("Style", "IDE0051")] int first = 1;'],
+  ["ps1", "[SuppressMessage('PSAvoidX', '')] [string] $first = 'a'"],
 ]) {
   test(`a .${extension} line with its own directive moves without the line below it`, (t) => {
     const [from, to] = [`a.${extension}`, `b.${extension}`];
@@ -543,6 +554,23 @@ test("the message for a workflow leads to an entry that clears every rule", () =
   const entry = `rules:\n  github-app:\n    ignore:\n      ${REASON}\n      - a.yml:6\n`;
   assert.deepEqual(evaluate("", entry), []);
 });
+
+for (const folder of ["fixtures", "testdata"]) {
+  test(`only the literal-ban markers of a ${folder} folder are counted`, (t) => {
+    const file = `scripts/${folder}/label.sh`;
+    const marked = (name) => `gh label create ${name} ${ALLOW_LABEL} as before\n`;
+    const base = { [file]: marked("a"), "scripts/moved.sh": marked("b") };
+    const head = {
+      [file]: `${marked("a")}${SPLIT_WORDS}\nls $a\n${marked("b")}${marked("c")}`,
+      "scripts/moved.sh": "",
+    };
+    const rootDir = usePullRequest(t, { base, head });
+    assert.deepEqual(places(check(rootDir).blocking), [`${file}:5`]);
+    const explained = head[file].replace("c # literal", "c # false-positive: a sample # literal");
+    commitFiles(rootDir, { [file]: explained });
+    assert.deepEqual(places(check(rootDir).blocking), []);
+  });
+}
 
 test("a new literal-ban marker blocks until it gives a category and a reason", () => {
   const withMarker = (reason) => `${ALLOW_LABEL} ${reason}\ngh label create a\n`;
