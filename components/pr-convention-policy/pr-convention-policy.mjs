@@ -269,28 +269,23 @@ function buildNoIssuePattern(markers) {
   return new RegExp(`\\b(?:${markers.map(escapeRegExp).join("|")})\\b`, "iu");
 }
 
-export function closingReferencePattern(alternatives, flags) {
-  return new RegExp(
-    `\\b(?:${alternatives.join("|")})\\s*:?\\s*(?:[\\w.-]+\\/[\\w.-]+)?#\\d+\\b`,
-    flags,
-  );
-}
-
-function buildClosingKeywordPattern(keywords) {
+export function buildClosingKeywordPattern(keywords, flags = "iu") {
   const alternatives = keywords.map((keyword) => {
     const lower = keyword.toLowerCase();
-    if (lower.endsWith("xes")) {
-      return `${escapeRegExp(lower.slice(0, -2))}(?:e[sd])?`;
-    }
     if (lower.endsWith("es")) {
-      return `${escapeRegExp(lower.slice(0, -2))}e[sd]?`;
+      const stem = lower.slice(0, -2);
+      const ending = /(?:x|ch|sh|ss|zz)$/u.test(stem) ? "(?:e[sd])?" : "e[sd]?";
+      return `${escapeRegExp(stem)}${ending}`;
     }
     if (lower.endsWith("s")) {
       return `${escapeRegExp(lower.slice(0, -1))}[sd]?`;
     }
     return `${escapeRegExp(lower)}(?:e[sd]?|s)?`;
   });
-  return closingReferencePattern(alternatives, "iu");
+  return new RegExp(
+    `\\b(?:${alternatives.join("|")})[ \\t]*:?[ \\t]*(?:[\\w.-]+\\/[\\w.-]+)?#\\d+\\b`,
+    flags,
+  );
 }
 
 export function validateBody(body, policy) {
