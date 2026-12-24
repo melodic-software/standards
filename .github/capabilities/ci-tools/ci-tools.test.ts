@@ -341,6 +341,76 @@ test("validateAutomationDocument accepts a newly added local ratchet key before 
   }
 });
 
+const noWait = () => Promise.resolve();
+
+async function downloadSchema(responses: readonly Response[]) {
+  const remaining = [...responses];
+  const waits: number[] = [];
+  const fetchImpl = (async () => remaining.shift()) as unknown as typeof fetch;
+  const download = fetchRemoteAutomationSchema(
+    "https://example.test/schema.json",
+    fetchImpl,
+    async (ms) => {
+      waits.push(ms);
+    },
+  );
+  const error = await download.then(
+    () => undefined,
+    (reason: unknown) => String(reason),
+  );
+  return { error, waits, unusedResponses: remaining.length };
+}
+
+function refusal(status: number, retryAfter?: string): Response {
+  return new Response("refused", {
+    status,
+    headers: retryAfter === undefined ? {} : { "retry-after": retryAfter },
+  });
+}
+
+test("fetchRemoteAutomationSchema retries 408 and 429 and waits as long as Retry-After asks", async () => {
+  const schema = () => new Response("{}", { status: 200 });
+
+  assert.deepEqual(await downloadSchema([refusal(429, "7"), refusal(408), schema()]), {
+    error: undefined,
+    waits: [7000, 1000],
+    unusedResponses: 0,
+  });
+  assert.deepEqual((await downloadSchema([refusal(429), schema()])).waits, [20_000]);
+  assert.deepEqual((await downloadSchema([refusal(429, "0"), schema()])).waits, [500]);
+
+  const inThirtySeconds = new Date(Date.now() + 30_000).toUTCString();
+  const [dateWait = 0] = (await downloadSchema([refusal(503, inThirtySeconds), schema()])).waits;
+  assert.ok(dateWait > 20_000 && dateWait <= 30_000, String(dateWait));
+});
+
+test("fetchRemoteAutomationSchema stops when the total wait would pass its limit", async () => {
+  const oneLongWait = await downloadSchema([refusal(429, "3600"), refusal(429)]);
+  assert.deepEqual(oneLongWait.waits, []);
+  assert.equal(oneLongWait.unusedResponses, 1);
+
+  const twoWaits = await downloadSchema([refusal(429, "40"), refusal(429, "40"), refusal(429)]);
+  assert.deepEqual(twoWaits.waits, [40_000]);
+  assert.equal(twoWaits.unusedResponses, 1);
+});
+
+test("a failed schema download is not reported as a fault in automation.json", async () => {
+  const rateLimited = await downloadSchema([refusal(429), refusal(429), refusal(429)]);
+  assert.match(
+    rateLimited.error ?? "",
+    /Could not download .*schema\.json: HTTP 429.*automation\.json was not checked.*Fix: re-run this job/u,
+  );
+  for (const body of ["[]", "{"]) {
+    const { error } = await downloadSchema([new Response(body, { status: 200 })]);
+    assert.match(error ?? "", /schema\.json must be a JSON object\. Fix: correct that file/u);
+  }
+  const missing = await downloadSchema([refusal(404)]);
+  assert.match(
+    missing.error ?? "",
+    /HTTP 404.*automation\.json was not checked.*Fix: correct the/u,
+  );
+});
+
 test("validateRepoAutomationSchema and fetchRemoteAutomationSchema fail closed on malformed or missing remote schema", async () => {
   const missingRatchetsSchema = {
     $schema: "https://json-schema.org/draft/2020-12/schema",
@@ -367,7 +437,7 @@ test("validateRepoAutomationSchema and fetchRemoteAutomationSchema fail closed o
   const fetched = await fetchRemoteAutomationSchema(
     "https://example.test/schema.json",
     flakyFetch,
-    0,
+    noWait,
   );
   assert.equal(attempts, 2);
   assert.deepEqual(fetched, { type: "object" });
@@ -378,7 +448,7 @@ test("validateRepoAutomationSchema and fetchRemoteAutomationSchema fail closed o
     return new Response("not found", { status: 404 });
   }) as typeof fetch;
   await assert.rejects(
-    fetchRemoteAutomationSchema("https://example.test/missing.json", notFoundFetch, 0),
+    fetchRemoteAutomationSchema("https://example.test/missing.json", notFoundFetch, noWait),
     /HTTP 404/u,
   );
   assert.equal(notFoundAttempts, 1);
@@ -420,7 +490,7 @@ test("validateRepoAutomationSchema loads the schema files that the remote schema
       rootDir,
       localRatchetSchemaPath: "ratchets.json",
       fetchImpl,
-      retryDelayMs: 0,
+      wait: noWait,
     });
   };
   try {
@@ -477,15 +547,15 @@ test("validateAutomationDocument reports nested and escaped error paths in dotte
   assert.deepEqual(errors, ["automation.json.nested.a/b~c.0: must be number"]);
 });
 
-test("fetchRemoteAutomationSchema rethrows the last error once its retries run out", async () => {
+test("fetchRemoteAutomationSchema reports the last error once its retries run out", async () => {
   let attempts = 0;
   const failingFetch = (async () => {
     attempts += 1;
     throw new Error(`network down ${String(attempts)}`);
   }) as typeof fetch;
   await assert.rejects(
-    fetchRemoteAutomationSchema("https://example.test/schema.json", failingFetch, 0),
-    { message: "network down 3" },
+    fetchRemoteAutomationSchema("https://example.test/schema.json", failingFetch, noWait),
+    /network down 3/u,
   );
   assert.equal(attempts, 3);
 });

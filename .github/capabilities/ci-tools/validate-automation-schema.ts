@@ -10,8 +10,12 @@ const DEFAULT_REMOTE_AUTOMATION_SCHEMA_URL =
 const FALLBACK_RATCHET_SCHEMA_ID =
   "https://standards.melodic.software/policy-ratchets/ratchet-overrides.schema.json";
 const DEFAULT_FETCH_TIMEOUT_MS = 15_000;
-const DEFAULT_MAX_ATTEMPTS = 3;
-const DEFAULT_RETRY_DELAY_MS = 500;
+const MAX_ATTEMPTS = 3;
+const RETRY_DELAY_MS = 500;
+const RATE_LIMIT_DELAY_MS = 20_000;
+const MAX_TOTAL_WAIT_MS = 60_000;
+const HTTP_REQUEST_TIMEOUT = 408;
+const HTTP_TOO_MANY_REQUESTS = 429;
 
 export interface AutomationSchemaValidationResult {
   readonly ok: boolean;
@@ -25,6 +29,8 @@ export interface ValidateAutomationDocumentInput {
   readonly referencedSchemas?: ReadonlyMap<string, Record<string, unknown>>;
 }
 
+type Wait = (ms: number) => Promise<void>;
+
 export interface ValidateRepoAutomationSchemaOptions {
   readonly rootDir?: string;
   readonly automationPath?: string;
@@ -32,7 +38,7 @@ export interface ValidateRepoAutomationSchemaOptions {
   readonly remoteSchemaUrl?: string;
   readonly remoteSchema?: Record<string, unknown>;
   readonly fetchImpl?: typeof fetch;
-  readonly retryDelayMs?: number;
+  readonly wait?: Wait;
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -40,7 +46,7 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 }
 
 function sleep(ms: number): Promise<void> {
-  return ms <= 0 ? Promise.resolve() : new Promise((resolve) => setTimeout(resolve, ms));
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 function formatAjvError(error: {
@@ -153,26 +159,72 @@ export function validateAutomationDocument(
   return { ok: false, errors };
 }
 
-class NonRetryableSchemaError extends Error {}
+interface FailedDownload {
+  readonly reason: string;
+  readonly retryable: boolean;
+  readonly minimumDelayMs: number;
+  readonly cause?: unknown;
+}
 
-async function fetchSchemaOnce(
+function parseRetryAfterMs(header: string | null): number | undefined {
+  if (header === null) {
+    return undefined;
+  }
+  const ms = /^\d+$/u.test(header) ? Number(header) * 1000 : Date.parse(header) - Date.now();
+  return Number.isNaN(ms) ? undefined : Math.max(0, ms);
+}
+
+function describeRefusal(response: Response): FailedDownload {
+  const { status } = response;
+  const retryAfterMs = parseRetryAfterMs(response.headers.get("retry-after"));
+  const asked =
+    retryAfterMs === undefined ? "" : ` (retry after ${String(Math.ceil(retryAfterMs / 1000))} s)`;
+  return {
+    reason: `HTTP ${String(status)}${asked}`,
+    retryable:
+      status >= 500 || status === HTTP_REQUEST_TIMEOUT || status === HTTP_TOO_MANY_REQUESTS,
+    minimumDelayMs: retryAfterMs ?? (status === HTTP_TOO_MANY_REQUESTS ? RATE_LIMIT_DELAY_MS : 0),
+  };
+}
+
+async function downloadText(
   url: string,
   fetchImpl: typeof fetch,
-): Promise<Record<string, unknown>> {
-  const response = await fetchImpl(url, {
-    headers: { Accept: "application/json" },
-    signal: AbortSignal.timeout(DEFAULT_FETCH_TIMEOUT_MS),
-  });
-  if (!response.ok) {
-    const message = `Failed to fetch remote automation schema from ${url}: HTTP ${String(response.status)}`;
-    if (response.status >= 400 && response.status < 500) {
-      throw new NonRetryableSchemaError(message);
-    }
-    throw new Error(message);
+): Promise<{ readonly text: string } | { readonly failure: FailedDownload }> {
+  try {
+    const response = await fetchImpl(url, {
+      headers: { Accept: "application/json" },
+      signal: AbortSignal.timeout(DEFAULT_FETCH_TIMEOUT_MS),
+    });
+    return response.ok ? { text: await response.text() } : { failure: describeRefusal(response) };
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    return { failure: { reason, retryable: true, minimumDelayMs: 0, cause: error } };
   }
-  const parsed: unknown = await response.json();
+}
+
+function downloadError(url: string, failure: FailedDownload, attempts: number): Error {
+  const fix = failure.retryable
+    ? `re-run this job later, when ${new URL(url).host} answers again`
+    : "correct the $ref or DEFAULT_REMOTE_AUTOMATION_SCHEMA_URL that names this file, or restore the file";
+  return new Error(
+    `Could not download the automation schema ${url}: ${failure.reason}, attempts: ${String(attempts)}. ` +
+      `automation.json was not checked, so this is not about its settings. Fix: ${fix}. ` +
+      "Not a fix: editing automation.json, or skipping this check.",
+    { cause: failure.cause },
+  );
+}
+
+function parseRemoteSchema(url: string, text: string): Record<string, unknown> {
+  const invalid = `Remote automation schema ${url} must be a JSON object. Fix: correct that file in its own repository. Not a fix: editing automation.json, or skipping this check.`;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch (error) {
+    throw new Error(invalid, { cause: error });
+  }
   if (!isPlainObject(parsed)) {
-    throw new NonRetryableSchemaError(`Remote automation schema from ${url} must be a JSON object`);
+    throw new Error(invalid);
   }
   return parsed;
 }
@@ -180,17 +232,21 @@ async function fetchSchemaOnce(
 export async function fetchRemoteAutomationSchema(
   url = DEFAULT_REMOTE_AUTOMATION_SCHEMA_URL,
   fetchImpl: typeof fetch = fetch,
-  retryDelayMs = DEFAULT_RETRY_DELAY_MS,
+  wait: Wait = sleep,
 ): Promise<Record<string, unknown>> {
+  let waitedMs = 0;
   for (let attempt = 1; ; attempt += 1) {
-    try {
-      return await fetchSchemaOnce(url, fetchImpl);
-    } catch (error) {
-      if (error instanceof NonRetryableSchemaError || attempt >= DEFAULT_MAX_ATTEMPTS) {
-        throw error;
-      }
-      await sleep(retryDelayMs * attempt);
+    const download = await downloadText(url, fetchImpl);
+    if ("text" in download) {
+      return parseRemoteSchema(url, download.text);
     }
+    const { failure } = download;
+    const delayMs = Math.max(RETRY_DELAY_MS * attempt, failure.minimumDelayMs);
+    if (!failure.retryable || attempt >= MAX_ATTEMPTS || waitedMs + delayMs > MAX_TOTAL_WAIT_MS) {
+      throw downloadError(url, failure, attempt);
+    }
+    await wait(delayMs);
+    waitedMs += delayMs;
   }
 }
 
@@ -212,15 +268,11 @@ export async function validateRepoAutomationSchema(
 
   const remoteSchema =
     options.remoteSchema ??
-    (await fetchRemoteAutomationSchema(
-      options.remoteSchemaUrl,
-      options.fetchImpl,
-      options.retryDelayMs,
-    ));
+    (await fetchRemoteAutomationSchema(options.remoteSchemaUrl, options.fetchImpl, options.wait));
 
   const { composedSchema } = composeAutomationSchema(remoteSchema, localRatchetRaw);
   const referencedSchemas = await fetchReferencedSchemas(composedSchema, (url) =>
-    fetchRemoteAutomationSchema(url, options.fetchImpl, options.retryDelayMs),
+    fetchRemoteAutomationSchema(url, options.fetchImpl, options.wait),
   );
 
   return validateAutomationDocument({
