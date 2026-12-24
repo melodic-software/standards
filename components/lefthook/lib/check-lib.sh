@@ -142,6 +142,7 @@ checks_push_ranges() {
   [[ -n "$remote" ]] || remote=origin
   while read -r lref lsha _ rsha; do
     [[ -n "$lsha" ]] || continue
+    rsha="${rsha%$'\r'}"
     seen=1
     [[ "$lsha" =~ $zero ]] && continue
     if ! [[ "$rsha" =~ $zero ]]; then

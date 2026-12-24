@@ -76,6 +76,19 @@ scan_run() {
   cat "$CHECKS_TMP/commit-findings" >>"$blocking"
   run=()
 }
+GITLEAKS_COMMITS_PER_SECOND=50
+FALLBACK_COMMITS_PER_SECOND=13
+LONG_SCAN_SECONDS=10
+announce_long_scan() {
+  local count=$1 rate=$FALLBACK_COMMITS_PER_SECOND
+  ((gl_available == 0)) || rate=$GITLEAKS_COMMITS_PER_SECOND
+  ((count > rate * LONG_SCAN_SECONDS)) || return 0
+  printf 'guardrails: scanning %s commits for secrets and machine-specific paths before this push; expect about %s s. Let it finish.\n' \
+    "$count" "$((count / rate))" >&2
+}
+pushed="$CHECKS_TMP/pushed"
+: >"$pushed"
+pushed_count=0
 while read -r base tip <&3; do
   list_new_commits "$tip"$'\n'"^$base" "${rev_list_options[@]}" >"$CHECKS_TMP/commits"
   rc=$?
@@ -83,25 +96,31 @@ while read -r base tip <&3; do
     checks_tool_failed git "$rc" "listing the commits pushed to $tip"
     continue
   fi
-  while read -r -a ids <&4; do
-    c="${ids[0]}"
+  while IFS= read -r ids; do
+    c="${ids%% *}"
     [[ "$seen" != *" $c "* ]] || continue
     seen+="$c "
-    if ((${#ids[@]} < 3)); then
-      run+=("$c")
-      ((${#run[@]} < 100)) || scan_run
-      continue
-    fi
-    scan_run
-    commit_ranges "${ids[@]}"
-    scan_commit="$c"
-    content_scan "$CHECKS_TMP/commit-findings"
-    scan_commit=""
-    while IFS= read -r finding; do
-      printf '%s (commit %s)\n' "$finding" "${c:0:12}"
-    done <"$CHECKS_TMP/commit-findings" >>"$blocking"
-  done 4<"$CHECKS_TMP/commits"
+    pushed_count=$((pushed_count + 1))
+    printf '%s\n' "$ids"
+  done <"$CHECKS_TMP/commits" >>"$pushed"
 done 3<"$CHECKS_TMP/all-ranges"
+announce_long_scan "$pushed_count"
+while read -r -a ids <&4; do
+  c="${ids[0]}"
+  if ((${#ids[@]} < 3)); then
+    run+=("$c")
+    ((${#run[@]} < 100)) || scan_run
+    continue
+  fi
+  scan_run
+  commit_ranges "${ids[@]}"
+  scan_commit="$c"
+  content_scan "$CHECKS_TMP/commit-findings"
+  scan_commit=""
+  while IFS= read -r finding; do
+    printf '%s (commit %s)\n' "$finding" "${c:0:12}"
+  done <"$CHECKS_TMP/commit-findings" >>"$blocking"
+done 4<"$pushed"
 scan_run
 
 [[ ! -s "$blocking" ]] || destination_notice

@@ -204,6 +204,16 @@ git -C "$REPO" remote remove origin
 expect "a push to a URL no remote has is scanned when the only remote is not named origin" "$unreachable" "$(push_to "$WORK/elsewhere.git")"
 
 new_repo
+seed="$(git -C "$REPO" rev-parse HEAD)"
+commit_text notes.md $'line one\nline two\ntoken='"$FAKE_GHP"$'\n' "plant"
+for remote_sha in "$seed" "$ZERO"; do
+  expect "a CRLF on the hook input changes nothing: ${remote_sha:0:4}" \
+    "1|notes.md:3: secret or credential pattern: GitHub PAT (commit $(short HEAD))
+$HINT" "$(push_check "$(git -C "$REPO" rev-parse HEAD)" "$remote_sha"$'\r')"
+done
+expect "a deletion with a CRLF checks nothing" "0|" "$(push_check "$ZERO" "$seed"$'\r')"
+
+new_repo
 commit_text notes.md $'line one\nline two\ntoken='"$FAKE_GHP"$'\n' "plant"
 planted="$(short HEAD)"
 expect "a pushed commit that adds a token blocks, naming the line and the commit" \
@@ -444,6 +454,21 @@ planted="$(short HEAD)"
 expect "files named like the pushed base and tip SHAs still let a planted token block" \
   "1|notes.md:4: secret or credential pattern: GitHub PAT (commit $planted)
 $HINT" "$(push_check "$(git -C "$REPO" rev-parse HEAD)" "$base_sha")"
+
+new_repo
+add_empty_commits() {
+  local i
+  for ((i = 0; i < $1; i++)); do
+    printf 'commit refs/heads/%s\ncommitter t <t@example.invalid> 0 +0000\ndata 0\n%s' "$BRANCH" "$([[ $i -gt 0 ]] || echo "from refs/heads/$BRANCH^0")"$'\n'
+  done | git -C "$REPO" fast-import --quiet --force
+}
+long_scan() { printf 'guardrails: scanning %s commits for secrets and machine-specific paths before this push; expect about %s s. Let it finish.' "$1" "$2"; }
+rate=13
+! command -v gitleaks >/dev/null 2>&1 || rate=50
+add_empty_commits "$((rate * 10))"
+expect "a push of as many commits as ten seconds scan prints no notice" "0|" "$(new_push)"
+add_empty_commits 1
+expect "one commit more names the number of commits and the expected time, once" "0|$(long_scan "$((rate * 10 + 1))" 10)" "$(new_push)"
 
 new_repo
 printf 'token=%s\n' "$FAKE_GHP" >"$REPO/draft.md"
