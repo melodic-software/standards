@@ -158,24 +158,27 @@ test("every tool and field in version-bump policy.yaml resolves cleanly against 
   };
 
   const readYamlPath = (relFile: string, expr: string): string => {
-    const doc = parseYaml(fs.readFileSync(path.join(REPO_ROOT, relFile), "utf8")) as unknown;
-    const segments = [...expr.matchAll(/\.([A-Za-z_][\w-]*)|\["([^"]+)"\]/gu)].map(
-      (match) => match[1] ?? match[2] ?? "",
-    );
-    assert.ok(segments.length > 0, `Unsupported YAML pin path '${expr}' for ${relFile}`);
-    let cursor: unknown = doc;
-    for (const seg of segments) {
-      assert.ok(
-        cursor !== null && typeof cursor === "object" && seg in (cursor as Record<string, unknown>),
-        `YAML pin path '${expr}' missing segment '${seg}' in ${relFile}`,
-      );
-      cursor = (cursor as Record<string, unknown>)[seg];
+    const STEP =
+      /\[\] \| select\(\.(?<field>\w+) == "(?<wanted>[^"]+)"\) \| |\.?\["(?<quoted>[^"]+)"\]|\.(?<name>[A-Za-z_][\w-]*)/gu;
+    const fix = `Fix: point the path '${expr}' in .github/version-bump/policy.yaml at the pin. Not a fix: removing the entry.`;
+    assert.equal(expr.replaceAll(STEP, ""), "", `STEP does not match all of '${expr}'. ${fix}`);
+    let found: unknown = parseYaml(fs.readFileSync(path.join(REPO_ROOT, relFile), "utf8"));
+    for (const { groups = {} } of expr.matchAll(STEP)) {
+      const { field, wanted, quoted, name } = groups;
+      if (field === undefined) {
+        found = (found as Record<string, unknown> | undefined)?.[quoted ?? name ?? ""];
+        continue;
+      }
+      const items = found as Array<Record<string, unknown>> | undefined;
+      const matches = items?.filter((item) => item[field] === wanted) ?? [];
+      assert.equal(matches.length, 1, `${relFile} must hold one item '${wanted}'. ${fix}`);
+      [found] = matches;
     }
     assert.ok(
-      typeof cursor === "string" || typeof cursor === "number",
-      `YAML pin path '${expr}' in ${relFile} must resolve to a scalar, got ${typeof cursor}`,
+      typeof found === "string" || typeof found === "number",
+      `${relFile} has no pin there, got ${JSON.stringify(found)}. ${fix}`,
     );
-    return String(cursor);
+    return String(found);
   };
 
   const readPin = (relFile: string, address: PinAddress): string => {
@@ -381,6 +384,8 @@ test("fetchRemoteAutomationSchema retries 408 and 429 and waits as long as Retry
     assert.deepEqual((await downloadSchema([refusal(429, unusable), schema()])).waits, [20_000]);
   }
   assert.deepEqual((await downloadSchema([refusal(429, "0"), schema()])).waits, [500]);
+  assert.deepEqual((await downloadSchema([refusal(403, "7"), schema()])).waits, [7000]);
+  assert.deepEqual((await downloadSchema([refusal(403), schema()])).waits, []);
 
   const inThirtySeconds = new Date(Date.now() + 30_000).toUTCString();
   const [dateWait = 0] = (await downloadSchema([refusal(503, inThirtySeconds), schema()])).waits;
@@ -512,6 +517,46 @@ test("validateRepoAutomationSchema loads the schema files that the remote schema
     });
     delete files["branch.schema.json"];
     await assert.rejects(validate({ branch: "main" }), /branch\.schema\.json: HTTP 404/u);
+  } finally {
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+});
+
+test("validateRepoAutomationSchema reads every schema from the ci-workflows checkout it is given", async () => {
+  const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), "automation-schema-"));
+  const schemas = path.join(rootDir, "ci-workflows/schemas/v1");
+  const write = (file: string, content: unknown) => fs.writeFileSync(file, JSON.stringify(content));
+  const fetchImpl = (() => assert.fail("a schema was downloaded")) as unknown as typeof fetch;
+  const validate = () =>
+    validateRepoAutomationSchema({
+      rootDir,
+      localRatchetSchemaPath: "ratchets.json",
+      ciWorkflowsDir: path.join(rootDir, "ci-workflows"),
+      fetchImpl,
+    });
+  try {
+    fs.mkdirSync(schemas, { recursive: true });
+    write(path.join(rootDir, "ratchets.json"), { type: "object" });
+    write(path.join(rootDir, "automation.json"), { conventions: { branch: 1 } });
+    write(path.join(schemas, "automation.schema.json"), {
+      type: "object",
+      properties: {
+        checks: { type: "object", properties: { ratchets: {} } },
+        conventions: { $ref: "./conventions.schema.json" },
+      },
+    });
+    await assert.rejects(
+      validate(),
+      /checkout has no automation schema .*conventions\.schema\.json.*Fix: check out \/schemas/u,
+    );
+    write(path.join(schemas, "conventions.schema.json"), {
+      type: "object",
+      properties: { branch: { type: "string" } },
+    });
+    assert.deepEqual(await validate(), {
+      ok: false,
+      errors: ["automation.json.conventions.branch: must be string"],
+    });
   } finally {
     fs.rmSync(rootDir, { recursive: true, force: true });
   }

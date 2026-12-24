@@ -99,6 +99,9 @@ tools:
     verify:
       checksums: {asset: 'golangci-lint-{version}-checksums.txt', algo: sha256}
     fields:
+      - file: components/ecosystem-radar/tools.json
+        path: '.tools[] | select(.id == "golangci-lint") | .pinnedVersion'
+        template: '{version}'
       - path: {regex: '^const GOLANGCI_LINT_SHA256 = "([0-9a-f]{64})";$'}
         digest: {asset: 'golangci-lint-{version}-linux-amd64.tar.gz'}
       - path: {regex: '^  "golangci-lint": "([0-9a-f]{64})",$'}
@@ -117,6 +120,9 @@ tools:
     verify:
       unverified: koalaman/shellcheck publishes no checksum or signature; the digest is of the archive GitHub serves after the cooldown.
     fields:
+      - file: components/ecosystem-radar/tools.json
+        path: '.tools[] | select(.id == "shellcheck") | .pinnedVersion'
+        template: '{version}'
       - path: {regex: '^const SHELLCHECK_SHA256 = "([0-9a-f]{64})";$'}
         digest: {assetFile: 'shellcheck-v{version}.linux.x86_64.tar.gz'}
       - path: {regex: '^  shellcheck: "([0-9a-f]{64})",$'}
