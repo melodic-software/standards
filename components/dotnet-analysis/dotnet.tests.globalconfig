@@ -10,7 +10,3 @@ dotnet_diagnostic.CA1707.severity = none
 
 # outside-limit: xUnit advises to disable this rule in tests: https://xunit.net/xunit.analyzers/rules/xUnit1030
 dotnet_diagnostic.CA2007.severity = none
-
-# outside-limit: Sonar defines this rule for main code only:
-# https://github.com/SonarSource/sonar-dotnet/blob/master/analyzers/rspec/cs/S109.json
-dotnet_diagnostic.S109.severity = none

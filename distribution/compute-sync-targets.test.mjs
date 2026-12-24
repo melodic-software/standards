@@ -50,8 +50,32 @@ function makeTempDirectory(t) {
   return temp;
 }
 
-function runNightly(t, responses, schedule = "17 6 * * 0,2-6") {
+function makeGit(t, cwd) {
+  const gitConfig = path.join(makeTempDirectory(t), "gitconfig");
+  writeFileSync(gitConfig, "");
+  const env = {
+    ...process.env,
+    GIT_CONFIG_GLOBAL: gitConfig,
+    GIT_CONFIG_NOSYSTEM: "1",
+    GIT_AUTHOR_NAME: "Test",
+    GIT_AUTHOR_EMAIL: "test@example.com",
+    GIT_COMMITTER_NAME: "Test",
+    GIT_COMMITTER_EMAIL: "test@example.com",
+  };
+  const git = (args) => execFileSync("git", args, { cwd, env, encoding: "utf8" }).trim();
+  const commit = (files, message) => {
+    git(["add", ...files]);
+    git(["commit", "-q", "-m", message]);
+    return git(["rev-parse", "HEAD"]);
+  };
+  return { git, commit, env };
+}
+
+const DAILY_SCHEDULE = "17 6 * * 0,2-6";
+
+function runSelection(t, eventName, responses, { laterChange, schedule = "" } = {}) {
   const temp = makeTempDirectory(t);
+  const { git, commit, env } = makeGit(t, temp);
   mkdirSync(path.join(temp, "distribution"));
   writeFileSync(
     path.join(temp, "distribution", "sync-manifest.yml"),
@@ -73,8 +97,16 @@ targets:
   );
   writeFileSync(path.join(temp, "lychee.toml"), PRIVATE_INVENTORY);
   writeFileSync(path.join(temp, "base.txt"), "v2\n");
-  execFileSync("git", ["init", "-q"], { cwd: temp });
-  execFileSync("git", ["add", "base.txt", "distribution"], { cwd: temp });
+  git(["init", "-q", "-b", "main"]);
+  const beforeSha = commit(["base.txt", "distribution", "lychee.toml"], "initial");
+  writeFileSync(path.join(temp, "unsynced.txt"), "v1\n");
+  const afterSha = commit(["unsynced.txt"], "change a file that no target receives");
+  if (laterChange) {
+    writeFileSync(path.join(temp, laterChange), "v3\n");
+    commit([laterChange], "a later push");
+  }
+  git(["update-ref", "refs/remotes/origin/main", "HEAD"]);
+  git(["checkout", "-q", "--detach", afterSha]);
   for (const [endpoint, response] of Object.entries(responses)) {
     if (response === undefined) continue;
     writeFileSync(path.join(temp, endpoint.replaceAll("/", "_")), JSON.stringify(response));
@@ -90,10 +122,11 @@ targets:
     cwd: temp,
     encoding: "utf8",
     env: {
-      ...process.env,
-      EVENT_NAME: "schedule",
+      ...env,
+      EVENT_NAME: eventName,
       SCHEDULE: schedule,
-      BEFORE_SHA: "",
+      BEFORE_SHA: eventName === "push" ? beforeSha : "",
+      AFTER_SHA: afterSha,
       GH_RESPONSES: temp,
       GITHUB_OUTPUT: outputFile,
       PATH: `${temp}${path.delimiter}${process.env.PATH}`,
@@ -101,6 +134,10 @@ targets:
   });
   return { ...result, output: readFileSync(outputFile, "utf8") };
 }
+
+const runNightly = (t, responses, schedule = DAILY_SCHEDULE) =>
+  runSelection(t, "schedule", responses, { schedule });
+const runPush = (t, responses, laterChange) => runSelection(t, "push", responses, { laterChange });
 
 const ALPHA_PULLS =
   "repos/melodic-software/alpha/pulls?state=open&head=melodic-software:chore/standards-sync";
@@ -314,21 +351,9 @@ test("push touching only unsynced files skips sync cleanly", () => {
 
 test("CLI computes delta targets from real git diff between commits", (t) => {
   const temp = makeTempDirectory(t);
-  const gitConfig = path.join(temp, "gitconfig");
-  writeFileSync(gitConfig, "", "utf8");
-
   const repo = path.join(temp, "repo");
   mkdirSync(path.join(repo, "distribution"), { recursive: true });
-  const gitEnv = {
-    ...process.env,
-    GIT_CONFIG_GLOBAL: gitConfig,
-    GIT_CONFIG_NOSYSTEM: "1",
-    GIT_AUTHOR_NAME: "Test",
-    GIT_AUTHOR_EMAIL: "test@example.com",
-    GIT_COMMITTER_NAME: "Test",
-    GIT_COMMITTER_EMAIL: "test@example.com",
-  };
-  const git = (args) => execFileSync("git", args, { cwd: repo, env: gitEnv, encoding: "utf8" });
+  const { git, commit, env } = makeGit(t, repo);
 
   git(["init", "-q", "-b", "main"]);
   writeFileSync(
@@ -359,21 +384,17 @@ targets:
   writeFileSync(path.join(repo, "lychee.toml"), PRIVATE_INVENTORY, "utf8");
   writeFileSync(path.join(repo, "base.txt"), "v1\n", "utf8");
   writeFileSync(path.join(repo, "go.yml"), "v1\n", "utf8");
-  git(["add", "."]);
-  git(["commit", "-q", "-m", "initial"]);
-  const beforeSha = git(["rev-parse", "HEAD"]).trim();
+  const beforeSha = commit(["."], "initial");
 
   writeFileSync(path.join(repo, "go.yml"), "v2\n", "utf8");
-  git(["add", "go.yml"]);
-  git(["commit", "-q", "-m", "update go"]);
-  const afterSha = git(["rev-parse", "HEAD"]).trim();
+  const afterSha = commit(["go.yml"], "update go");
 
   const outputFile = path.join(temp, "github-output.txt");
   const res = spawnSync(process.execPath, [SCRIPT_PATH], {
     cwd: repo,
     encoding: "utf8",
     env: {
-      ...gitEnv,
+      ...env,
       EVENT_NAME: "push",
       BEFORE_SHA: beforeSha,
       AFTER_SHA: afterSha,
@@ -475,6 +496,80 @@ test("the nightly run syncs nothing when GitHub cannot be read", (t) => {
   assert.equal(unread.output, "");
 });
 
+test("a push adds the outdated public targets to the ones it affects", () => {
+  const push = (changedFiles, outdatedTargets) =>
+    computeImpactedTargets({
+      eventName: "push",
+      changedFiles,
+      afterManifest: MANIFEST,
+      privateTargets: PRIVATE_TARGETS,
+      outdatedTargets,
+    });
+
+  assert.deepEqual(push([".golangci.yml"], ["melodic-software/gamma"]), {
+    run: true,
+    targets: "melodic-software/alpha,melodic-software/gamma",
+    reason: "delta:1/3 outdated:1",
+  });
+  for (const changedFiles of [["README.md"], ["private.txt"]]) {
+    assert.deepEqual(push(changedFiles, ["melodic-software/gamma"]), {
+      run: true,
+      targets: "melodic-software/gamma",
+      reason: "delta:0/3 outdated:1",
+    });
+  }
+});
+
+test("a push that affects no target syncs a public target again after a deferred sync", (t) => {
+  const merged = { [ALPHA_PULLS]: [], [alphaTree("HEAD")]: OUTDATED_TREE };
+  const outdatedPullRequest = {
+    [ALPHA_PULLS]: [ALPHA_PULL],
+    [ALPHA_RUNS]: ALPHA_PASSING_RUNS,
+    [alphaTree("abc123")]: OUTDATED_TREE,
+  };
+  for (const responses of [merged, outdatedPullRequest]) {
+    const push = runPush(t, responses);
+    assert.equal(push.status, 0, push.stderr);
+    assert.equal(push.output, "run=true\ntargets=melodic-software/alpha\n");
+  }
+});
+
+test("a push leaves an unaffected public target alone when a sync would not help", (t) => {
+  const failingPullRequest = {
+    [ALPHA_PULLS]: [ALPHA_PULL],
+    [ALPHA_RUNS]: { workflow_runs: [{ workflow_id: 1, run_number: 1, conclusion: "failure" }] },
+    [alphaTree("abc123")]: OUTDATED_TREE,
+  };
+  const current = { [ALPHA_PULLS]: [], [alphaTree("HEAD")]: CURRENT_TREE };
+  for (const responses of [failingPullRequest, current]) {
+    const push = runPush(t, responses);
+    assert.equal(push.status, 0, push.stderr);
+    assert.equal(push.output, "run=false\ntargets=\n");
+    assert.equal(push.stdout, "");
+  }
+});
+
+test("a push leaves a target to the waiting run of a later push that affects it", (t) => {
+  const outdated = { [ALPHA_PULLS]: [], [alphaTree("HEAD")]: OUTDATED_TREE };
+
+  assert.equal(runPush(t, outdated, "base.txt").output, "run=false\ntargets=\n");
+  assert.equal(
+    runPush(t, outdated, "unsynced.txt").output,
+    "run=true\ntargets=melodic-software/alpha\n",
+  );
+});
+
+test("a push warns and syncs only what it affects when GitHub cannot be read", (t) => {
+  const unreadablePullRequests = {};
+  const unreadableTree = { [ALPHA_PULLS]: [] };
+  for (const responses of [unreadablePullRequests, unreadableTree]) {
+    const unread = runPush(t, responses);
+    assert.equal(unread.status, 0, unread.stderr);
+    assert.equal(unread.output, "run=false\ntargets=\n");
+    assert.match(unread.stdout, /^::warning::.*\S\. .* once GitHub answers again\.$/mu);
+  }
+});
+
 test("the private repository inventory names every target with a private caller, and no other", () => {
   const inventory = execFileSync(
     "bash",
@@ -504,7 +599,7 @@ test("the sync workflow runs once a night and hands every event but a manual sta
   const { steps } = jobs["select-targets"];
   const select = steps.find(({ id }) => id === "select");
 
-  assert.deepEqual(on.schedule, [{ cron: "17 6 * * 1" }, { cron: "17 6 * * 0,2-6" }]);
+  assert.deepEqual(on.schedule, [{ cron: "17 6 * * 1" }, { cron: DAILY_SCHEDULE }]);
   assert.match(select.env.SCHEDULE, /github\.event\.schedule/u);
   assert.equal(on.workflow_dispatch.inputs["advance-own"].default, false);
   assert.match(select.env.GH_TOKEN, /github\.token/u);

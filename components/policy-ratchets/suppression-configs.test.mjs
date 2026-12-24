@@ -405,14 +405,13 @@ test("a project file counts each warning that no longer fails the build", () => 
 });
 
 test("the warnings that the shared .NET settings leave as warnings do not count", () => {
-  for (const file of ["Directory.Build.props", "Directory.Build.targets"]) {
-    const shared = readFileSync(new URL(`../dotnet-analysis/${file}`, import.meta.url), "utf8");
-    assert.match(shared, /<WarningsNotAsErrors>/u);
-    assert.deepEqual(config(`eng/dotnet-analysis/${file}`, shared), []);
-    assert.deepEqual(config(file, "<WarningsNotAsErrors>S107</WarningsNotAsErrors>", shared), [
-      "1 WarningsNotAsErrors S107",
-    ]);
-  }
+  const file = "Directory.Build.props";
+  const shared = readFileSync(new URL(`../dotnet-analysis/${file}`, import.meta.url), "utf8");
+  assert.match(shared, /<WarningsNotAsErrors>/u);
+  assert.deepEqual(config(`eng/dotnet-analysis/${file}`, shared), []);
+  assert.deepEqual(config(file, "<WarningsNotAsErrors>S107</WarningsNotAsErrors>", shared), [
+    "1 WarningsNotAsErrors S107",
+  ]);
 });
 
 test("a .NET analyzer config takes its reason from a semicolon comment", () => {

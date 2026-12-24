@@ -26,11 +26,11 @@ Strict first-party .NET analysis, delivered to `eng/dotnet-analysis/` and one
   (hard-coded URI): in the consuming repositories it reports public addresses that
   are part of the program, and a `/` that joins two parts of an address.
 - `dotnet.tests.globalconfig` (`global_level = 150`) turns off `CA1515`,
-  `CA1707`, `CA2007` and `S109` for test projects, above `dotnet.globalconfig`.
+  `CA1707` and `CA2007` for test projects, above `dotnet.globalconfig`.
 - `BannedSymbols.txt` provides shared banned-API defaults.
 - `nuget.config` makes nuget.org the only package and audit source, whatever the
   machine configures. NuGet reads it only
-  [in the project folder or above it](https://learn.microsoft.com/nuget/consume-packages/configuring-nuget-behavior#config-file-locations-and-uses).
+  [in the solution folder or above it](https://learn.microsoft.com/nuget/consume-packages/configuring-nuget-behavior#config-file-locations-and-uses).
 
 ## Complexity and code-quality rules
 
@@ -47,11 +47,10 @@ Strict first-party .NET analysis, delivered to `eng/dotnet-analysis/` and one
 - `dotnet.globalconfig` also enforces `IDE0075` (simplify conditional expressions),
   `IDE0100` (redundant boolean equality), `S1125` (redundant boolean literals), and
   `S1940` (inverted boolean comparisons).
-- `S109` (magic numbers, off in test projects), `S134` (more than 3 nested control flow
-  statements), `S1067` (more than 3 boolean operators per expression), and `S1226`
-  (parameter reassignment) are warnings that do not fail the build: one consuming
-  repository has over 200 findings. None of them is in the analyzer's
+- `S109` (magic numbers), `S134` (nesting depth), `S1067` (boolean operators per
+  expression), and `S1226` (parameter reassignment) stay off, as in the analyzer's
   [default profile](https://github.com/SonarSource/sonar-dotnet/blob/master/analyzers/rspec/cs/Sonar_way_profile.json).
+  `S3776` counts nesting too.
 
 ## Banned APIs and opt-outs
 

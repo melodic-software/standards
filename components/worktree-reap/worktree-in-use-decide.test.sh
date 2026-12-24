@@ -247,4 +247,34 @@ assert_eq "facts: a recent worktree has age 0 and is not stale" "no|0" "$(gather
 assert_eq "facts: a caller with the commit date gets the same verdict" "yes" \
   "$(gathered_age "$LATER" feat/pipe-1 "$(git -C "$MARKER_WT" log -1 --format=%ct)" | cut -d'|' -f1)"
 
+gathered_age_ok() {
+  (
+    set_fact() { FACT["$1|$3"]="$4"; }
+    # shellcheck source=lib/worktree-age.sh
+    source "$SCRIPT_DIR/lib/worktree-age.sh"
+    # shellcheck source=lib/worktree-reap-decide.sh
+    source "$SCRIPT_DIR/lib/worktree-reap-decide.sh"
+    local up="$1" age_secs="$2" g_h="$3" open_flag="$4"
+    now="$NOW_BASE" stale_days=14 hours=48 gone_hours="$g_h" on_windows=false in_use_batch_ok=true open_prs_known=yes
+    declare -A FACT=() repo_in_use=() held=() open_prs=() own=() gone=()
+    [[ "$up" == gone ]] && gone["feat/pipe-1"]=1
+    [[ "$up" == own-remote ]] && own["feat/pipe-1"]=1
+    [[ "$open_flag" == yes ]] && open_prs["feat/pipe-1"]=1
+    touch -d "@$((NOW_BASE - age_secs))" "$MARKER_WT/.git"
+    worktree_gather_initial_facts "$MARKER_WT" "$REPO_PIPE" feat/pipe-1 "$((NOW_BASE - age_secs))"
+    printf '%s|%s\n' "${FACT["$MARKER_WT|age_ok"]}" "${FACT["$MARKER_WT|open_pr"]}"
+  )
+}
+for spec in \
+  "gone:7200:1:no:yes|no:gone >1h clears age gate" \
+  "gone:1800:1:no:no|no:gone <1h stays under-age" \
+  "gone:7200:4:no:no|no:gone 2h under custom 4h stays under-age" \
+  "gone:18000:4:no:yes|no:gone 5h over custom 4h clears age gate" \
+  "none:86400:1:no:no|no:upstream none 24h stays under 48h gate" \
+  "own-remote:86400:1:no:no|no:own-remote 24h stays under 48h gate" \
+  "gone:7200:1:yes:yes|yes:open_pr stays flagged regardless of gone age"; do
+  IFS=: read -r up secs gh_v op_f exp desc <<<"$spec"
+  assert_eq "gone-hours: $desc" "$exp" "$(gathered_age_ok "$up" "$secs" "$gh_v" "$op_f")"
+done
+
 [[ $FAILED -eq 0 ]] || exit 1

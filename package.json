@@ -34,7 +34,7 @@
     "lint:catalogs": "npm run lint:configuration-switches && npm run lint:runner-roles",
     "lint:contract-docs": "node components/pr-convention-policy/contract-docs.mjs check",
     "lint:dependabot-automerge-lockstep": "node components/dependabot-policy/automerge-lockstep.mjs",
-    "lint:dependabot-policy": "node components/dependabot-policy/dependabot-policy.mjs --root .",
+    "lint:dependabot-policy": "node components/dependabot-policy/dependabot-policy.mjs --root . --repository melodic-software/standards",
     "lint:distributed-workflows": "node distribution/audit-distributed-workflows.mjs",
     "lint:factory-handoff-contract": "node components/factory-handoff-contract/validate.mjs --file components/factory-handoff-contract/fixtures/good/handoff.md",
     "lint:github-actions-conventions": "node components/github-actions-conventions/naming-lint.mjs --root . --mode enforcing",

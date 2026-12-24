@@ -41,8 +41,10 @@ function readCommittedChecks() {
   }
 }
 
-export function hasRootSettings() {
-  return existsSync(DEFAULT_CONFIG_PATH) || readFileAt(".", "HEAD", DEFAULT_CONFIG_PATH) !== null;
+export function hasSettings() {
+  return CONFIG_PROBE_ORDER.some(
+    (file) => existsSync(file) || readFileAt(".", "HEAD", file) !== null,
+  );
 }
 
 export function readChecks() {
