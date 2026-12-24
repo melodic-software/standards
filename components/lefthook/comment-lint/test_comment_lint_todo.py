@@ -1,6 +1,6 @@
 import unittest
 
-from test_comment_lint import flagged, lint
+from test_comment_lint import flagged, line_numbers, lint
 
 
 class Shape4Todo(unittest.TestCase):
@@ -27,7 +27,7 @@ class TodoWithoutAnIssue(unittest.TestCase):
                     path, text, [(1, lines)], posture, lint.LintOptions(**options)
                 )
                 todo = [row for row in got if row.endswith(self.MESSAGE)]
-                self.assertEqual([int(row.split(":")[1]) for row in todo], expected)
+                self.assertEqual(line_numbers(todo), expected)
 
     def test_a_link_an_rfc_or_a_directive_does_not_excuse_it(self):
         for note in (
