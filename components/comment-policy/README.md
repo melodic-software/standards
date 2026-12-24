@@ -30,8 +30,8 @@ resolution. This repository owns the resolver and the lint. The code-tidying plu
 them, so change them here. List keys are the union of both files, org entries first; a
 repository file may tighten `comment_lint`, `comment_posture`, `doc_scope` or
 `doc_max_lines`, never loosen them. `class_c_max_lines` sets how many lines one linked
-comment may hold. Its default of 2 is our own judgment, since no source gives a number; a
-repository may set 1 to 40. Keys and value types:
+comment may hold; its default is our own judgment, since no source gives a number. Keys and
+value types:
 [`comment-policy.schema.json`](https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/code-tidying/schemas/comment-policy.schema.json).
 
 ## How a repository takes it
