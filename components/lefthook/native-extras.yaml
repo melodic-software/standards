@@ -31,8 +31,8 @@ pre-commit:
                   runner: sh
                   args: "{staged_files}"
                   glob:
-                    - "*Dockerfile*"
-                    - "**/*Dockerfile*"
+                    - "{Dockerfile,Dockerfile.*,*.dockerfile}"
+                    - "**/{Dockerfile,Dockerfile.*,*.dockerfile}"
                   fail_text: "Fix the Dockerfile finding at each file:line above, or install the missing tool. https://github.com/hadolint/hadolint#rules explains each rule. Not a fix: ignoring a base-image pin rule without a documented reason."
                 - name: standards-lint-jq
                   tags:

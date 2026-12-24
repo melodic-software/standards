@@ -73,7 +73,6 @@ slice_jobs() {
     def tree: recurse(.group.jobs[]?);
     del(.extends)[].jobs[] | if $group == "" then . else tree | select(.name == $group) end
     | tree | select(.group | not)
-    | if .name == "standards-pre-commit-content" and (.env.GUARDRAILS_DEDUPE_SECRETS? == "1") then del(.env) else . end
     | "\(.name)\t\(tojson)"' | sort
 }
 
@@ -86,9 +85,20 @@ differing_names() {
   comm -3 <(printf '%s\n' "$1") <(printf '%s\n' "$2") | tr -s '\t' '\n' | grep '^standards-' | sort -u
 }
 
+guardrails_pre_commit_jobs() {
+  comm -23 <(slice_jobs guardrails) <(slice_jobs guardrails-hooks)
+}
+
 check_same_jobs_as_pipeline() {
   local slice="$1" group="$2" jobs
   jobs="$(slice_jobs "$slice")"
+  if [[ "$group" == standards-lint ]]; then
+    jobs="$({
+      printf '%s\n' "$jobs"
+      slice_jobs comment-lint
+      guardrails_pre_commit_jobs
+    } | sort)"
+  fi
   assert_contains "$slice.yaml holds jobs" "$jobs" 'standards-'
   assert_eq "$slice.yaml and the group $group of pipeline.yaml define each job the same way. Fix: give the jobs named here one body in both files. Not a fix: dropping a job from one file" \
     '' "$(differing_names "$jobs" "$(slice_jobs pipeline "$group")")"
@@ -104,19 +114,45 @@ for slice in pipeline default; do
   assert_eq "$slice.yaml keeps the group settings: standards-pipeline is only piped, and standards-format and standards-lint are set as in format-grouped.yaml and lint-grouped.yaml. Fix: in pipeline.yaml, remove the extra key from the group named here, or restore the missing one. Not a fix: an exclude or a glob on a group, which switches off every check in it" \
     '' "$(differing_names "$(sort <<<"$grouped_settings")" "$(slice_groups "$slice")")"
 done
-four_slices="$(for slice in security format lint guardrails-hooks; do slice_jobs "$slice"; done | sort)"
-assert_eq 'components/lefthook/default.yaml defines each job of security, format, lint and guardrails-hooks once (with comment-lint and pre-commit-content folded into parallel standards-lint). Fix: list the slice that owns the job named here under extends in default.yaml, and name a new slice in this test too. Not a fix: dropping a job or a slice' \
-  '' "$(differing_names "$four_slices" "$(slice_jobs default)")"
-assert_contains 'default.yaml folds standards-comment-lint into parallel standards-lint' \
-  "$(slice_jobs default standards-lint)" 'standards-comment-lint'
-assert_contains 'default.yaml folds standards-pre-commit-content into parallel standards-lint' \
-  "$(slice_jobs default standards-lint)" 'standards-pre-commit-content'
-assert_eq 'standalone lint.yaml never sets GUARDRAILS_DEDUPE_SECRETS' '0' \
-  "$(grep -c 'GUARDRAILS_DEDUPE_SECRETS' "$root/components/lefthook/lint.yaml" || true)"
-assert_eq 'standalone lint-grouped.yaml never sets GUARDRAILS_DEDUPE_SECRETS' '0' \
-  "$(grep -c 'GUARDRAILS_DEDUPE_SECRETS' "$root/components/lefthook/lint-grouped.yaml" || true)"
-assert_eq 'pipeline.yaml sets GUARDRAILS_DEDUPE_SECRETS=1 for default paired security+pipeline runs' '1' \
-  "$(grep -c 'GUARDRAILS_DEDUPE_SECRETS: "1"' "$root/components/lefthook/pipeline.yaml" || true)"
+five_slices="$(for slice in security format lint comment-lint guardrails; do slice_jobs "$slice"; done | sort)"
+assert_eq 'components/lefthook/default.yaml defines each job of the slices security, format, lint, comment-lint and guardrails once. Fix: put the job named here in pipeline.yaml or in a slice that default.yaml extends, and name a new slice in this test too. Not a fix: dropping a job or a slice' \
+  '' "$(differing_names "$five_slices" "$(slice_jobs default)")"
+
+check_selection_runs_each_job_once() {
+  local label="$1" repo="$work/selection-$1" jobs
+  shift
+  make_repo "$repo"
+  cp "$root"/components/lefthook/*.yaml "$repo/"
+  { echo 'extends:' && printf '  - %s.yaml\n' "$@"; } >"$repo/lefthook.yml"
+  jobs="$(cd "$repo" && lefthook dump --format json | jq -r '."pre-commit".jobs[] | recurse(.group.jobs[]?) | select(.group | not) | .name')"
+  assert_eq "the $label selection runs no pre-commit job twice. Fix: keep the job named here in one of its slices ($*). Not a fix: exclude_tags in a repository" \
+    '' "$(sort <<<"$jobs" | uniq -d)"
+  assert_eq "the $label selection runs every pre-commit job of default.yaml. Fix: add the job named here to one of its slices ($*). Not a fix: dropping it from default.yaml" \
+    '' "$(comm -13 <(sort -u <<<"$jobs") <(cd "$work/validate-default" && lefthook dump --format json | jq -r '."pre-commit".jobs[] | recurse(.group.jobs[]?) | select(.group | not) | .name' | sort -u))"
+}
+check_hadolint_files() {
+  local repo="$work/dockerfiles" file ran
+  make_repo "$repo"
+  cp "$root"/components/lefthook/*.yaml "$repo/"
+  printf 'glob_matcher: doublestar\nsource_dir: hooks\nextends:\n  - native-extras.yaml\n' >"$repo/lefthook.yml"
+  mkdir -p "$repo/hooks/pre-commit" "$repo"/{app,old}
+  printf '#!/bin/sh\nprintf "%%s\\n" "$@" >"%s/hadolint-files"\n' "$work" >"$repo/hooks/pre-commit/standards-hadolint.sh"
+  chmod +x "$repo/hooks/pre-commit/standards-hadolint.sh"
+  for file in Dockerfile app/Dockerfile app/Dockerfile.dev app/api.Dockerfile app/web.dockerfile old/dockerfile Dockerfile-notes.md app/install-Dockerfiles.sh; do
+    printf 'FROM ubuntu:24.04\n' >"$repo/$file"
+  done
+  git -C "$repo" add -A
+  (cd "$repo" && lefthook run pre-commit --job standards-hadolint >/dev/null 2>&1)
+  ran="$(sort "$work/hadolint-files" | tr '\n' ' ')"
+  assert_eq 'standards-hadolint checks the file names of the ci-workflows check, in any letter case' \
+    'Dockerfile app/Dockerfile app/Dockerfile.dev app/api.Dockerfile app/web.dockerfile old/dockerfile ' "$ran"
+}
+check_hadolint_files
+
+check_selection_runs_each_job_once flat security format lint comment-lint guardrails
+check_selection_runs_each_job_once grouped security format-grouped lint-grouped comment-lint guardrails
+check_selection_runs_each_job_once default default
+
 for opt_in_job in standards-zizmor standards-hadolint standards-lint-jq; do
   assert_not_contains "default.yaml leaves opt-in $opt_in_job out of default pipeline" \
     "$(slice_jobs default)" "$opt_in_job"
@@ -419,6 +455,30 @@ base_id="$(git -C "$all_five" rev-parse HEAD~1)"
 (cd "$all_five" && printf 'refs/heads/main %s refs/heads/main %s\n' "$(git rev-parse HEAD)" "$base_id" |
   lefthook run pre-push --job standards-pre-push-identity >/dev/null 2>&1)
 assert_exit 'standards-pre-push-identity passes a real author identity' 0 "$?"
+
+default_repo="$work/default-secrets"
+make_repo "$default_repo"
+cat >"$default_repo/lefthook.yml" <<YAML
+min_version: "2.0.5"
+remotes:
+  - git_url: $remote_repo
+    configs:
+      - components/lefthook/default.yaml
+YAML
+(cd "$default_repo" && lefthook install >/dev/null 2>&1)
+
+check_default_refuses_secret() {
+  local label="$1" file="$2" content="$3" fake_pat hook_out
+  fake_pat="ghp_$(printf 'aB3%.0s' {1..12})"
+  printf '%b\n' "${content/SECRET/"$fake_pat"}" >"$default_repo/$file"
+  git -C "$default_repo" add "$file"
+  hook_out="$(cd "$default_repo" && lefthook run pre-commit --job standards-pre-commit-content 2>&1)"
+  assert_nonzero "default.yaml refuses a secret $label" "$?"
+  assert_contains "default.yaml names the file with a secret $label" "$hook_out" "$file"
+  git -C "$default_repo" rm -qf "$file"
+}
+check_default_refuses_secret 'in a file with a NUL byte' data.bin '\0token=SECRET'
+check_default_refuses_secret 'in a lock file, which Gitleaks leaves out' package-lock.json '{"token": "SECRET"}'
 
 sc_shims="$work/sc-shims"
 mkdir -p "$sc_shims"
