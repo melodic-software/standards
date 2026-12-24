@@ -258,7 +258,7 @@ export function checkCiStatusNeeds({
           rule: "gate-ci-status-needs-missing",
           file,
           line: lineOf(lineCounter, needsNode ?? ciStatusPair.key),
-          message: `\`${reservedJobId}.needs\` omits non-advisory job \`${id}\`; add it to \`needs\` or declare it advisory in \`.github/naming-lint.json\``,
+          message: `\`${reservedJobId}.needs\` omits job \`${id}\`. Fix: add it to \`needs\`. Not a fix: declaring it advisory in \`.github/naming-lint.json\` to get green.`,
         });
       }
     }
