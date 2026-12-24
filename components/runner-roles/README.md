@@ -4,13 +4,13 @@ Single-source manifest ([`runner-roles.json`](runner-roles.json)), JSON Schema (
 
 ## Role table
 
-| Role | Organization variable | Default runner | Spillover eligible | Credentials allowed |
-| --- | --- | --- | --- | --- |
-| `LIGHT` | `RUNNER_ROLE_LIGHT` | `ubuntu-slim` | Yes | No |
-| `BUILD` | `RUNNER_ROLE_BUILD` | `ubuntu-24.04` | Yes | No |
-| `AGENT` | `RUNNER_ROLE_AGENT` | `ubuntu-24.04` | Yes | No |
-| `HOSTED_LIGHT` | `RUNNER_ROLE_HOSTED_LIGHT` | `ubuntu-slim` | No (immutable) | Yes |
-| `HOSTED_BUILD` | `RUNNER_ROLE_HOSTED_BUILD` | `ubuntu-24.04` | No (immutable) | Yes |
+| Role | Organization variable | Default runner | Spillover eligible | Trust boundary | Credentials allowed |
+| --- | --- | --- | --- | --- | --- |
+| `LIGHT` | `RUNNER_ROLE_LIGHT` | `ubuntu-slim` | Yes | `untrusted-spillover` | No |
+| `BUILD` | `RUNNER_ROLE_BUILD` | `ubuntu-24.04` | Yes | `untrusted-spillover` | No |
+| `AGENT` | `RUNNER_ROLE_AGENT` | `ubuntu-24.04` | Yes | `soc2-ephemeral-vm-spillover` | `modelCredentials` only (no control-plane creds) |
+| `HOSTED_LIGHT` | `RUNNER_ROLE_HOSTED_LIGHT` | `ubuntu-slim` | No (immutable) | `immutable-hosted` | Yes |
+| `HOSTED_BUILD` | `RUNNER_ROLE_HOSTED_BUILD` | `ubuntu-24.04` | No (immutable) | `immutable-hosted` | Yes |
 
 ## Contract invariants
 

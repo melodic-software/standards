@@ -132,6 +132,11 @@
       { "name": "file-recurring-issues", "status": "in-use" },
       { "name": "file-upstream-drift-issues", "status": "in-use" },
       { "name": "monitor-signals", "status": "in-use" },
+      {
+        "name": "reconcile-ci-budget-failover",
+        "status": "in-use",
+        "purpose": "Reconcile private CI budget spillover tiers and support isolated repository canary drills."
+      },
       { "name": "reconcile-lost-runs", "status": "in-use" },
       { "name": "reconcile-pr-creation-policy", "status": "in-use" },
       { "name": "repin-account-rotation", "status": "in-use" },
@@ -157,6 +162,11 @@
       { "name": "sync-config-resolver", "status": "in-use" },
       { "name": "sync-standards", "status": "in-use" },
       { "name": "verify-governance", "status": "in-use" },
+      {
+        "name": "verify-runner-canary",
+        "status": "in-use",
+        "purpose": "Verify spillover and immutable hosted runner capabilities in an isolated canary repository."
+      },
       { "name": "verify-ruleset-drift", "status": "in-use" }
     ],
     "upstream": [

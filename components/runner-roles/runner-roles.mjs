@@ -15,9 +15,31 @@ const VALID_ROLE_NAME = /^[A-Z][A-Z0-9_]*$/u;
 const VALID_RUNNER_LABEL = /^[a-z0-9][a-z0-9.-]*$/u;
 const FLOATING_LATEST_LABEL = /-latest$/u;
 const VALID_COMPUTE_TIERS = new Set(["light", "standard"]);
-const VALID_TRUST_BOUNDARIES = new Set(["untrusted-spillover", "immutable-hosted"]);
+const VALID_TRUST_BOUNDARIES = new Set([
+  "untrusted-spillover",
+  "soc2-ephemeral-vm-spillover",
+  "immutable-hosted",
+]);
+const VALID_SECRET_BOUNDARIES = new Set(["soc2-ephemeral-vm-spillover", "immutable-hosted"]);
 const VALID_SECRET_GROUP_KEY = /^[a-z][a-zA-Z0-9]*$/u;
 const VALID_SECRET_NAME = /^[A-Z][A-Z0-9_]*$/u;
+const REVIEWED_MODEL_CREDENTIALS = new Set([
+  "AGENT_CREDENTIAL",
+  "ANTHROPIC_API_KEY",
+  "CLAUDE_API_KEY",
+  "CLAUDE_CODE_OAUTH_TOKEN",
+  "CUSTOM_AGENT_TOKEN",
+  "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN",
+  "OPENAI_API_KEY",
+  "CODEX_AUTH_JSON",
+  "GOOGLE_API_KEY",
+  "GEMINI_API_KEY",
+]);
+const TRUST_BOUNDARY_RANK = Object.freeze({
+  "untrusted-spillover": 0,
+  "soc2-ephemeral-vm-spillover": 1,
+  "immutable-hosted": 2,
+});
 
 function validateRoleIdentity(entry, seenRoles) {
   if (typeof entry.role !== "string" || !VALID_ROLE_NAME.test(entry.role)) {
@@ -32,6 +54,42 @@ function validateRoleIdentity(entry, seenRoles) {
   if (entry.variable !== expectedVariable) {
     throw new Error(
       `Runner role ${entry.role} variable must be ${expectedVariable}, got ${JSON.stringify(entry.variable)}`,
+    );
+  }
+}
+
+function validateAgentPosture(entry) {
+  if (entry.credentialsAllowed) {
+    throw new Error(
+      "AGENT role must declare credentialsAllowed: false (only allowedSecretGroups: ['modelCredentials'] may run on AGENT)",
+    );
+  }
+  const allowed = entry.allowedSecretGroups;
+  const isModelOnly =
+    Array.isArray(allowed) && allowed.length === 1 && allowed[0] === "modelCredentials";
+  if (!isModelOnly) {
+    throw new Error(
+      "AGENT role must restrict allowedSecretGroups strictly to ['modelCredentials']",
+    );
+  }
+}
+
+function validateSpilloverPosture(entry) {
+  if (!entry.spilloverEligible) {
+    throw new Error(`Spillover role ${entry.role} must declare spilloverEligible: true`);
+  }
+  if (entry.role === "AGENT") {
+    validateAgentPosture(entry);
+    return;
+  }
+  if (entry.credentialsAllowed) {
+    throw new Error(
+      `Spillover role ${entry.role} must declare spilloverEligible: true and credentialsAllowed: false`,
+    );
+  }
+  if (entry.allowedSecretGroups !== undefined) {
+    throw new Error(
+      `Non-credential spillover role ${entry.role} must not declare allowedSecretGroups`,
     );
   }
 }
@@ -55,7 +113,6 @@ function validateRolePosture(entry, isHosted) {
   if (typeof entry.description !== "string" || entry.description.trim() === "") {
     throw new Error(`Runner role ${entry.role} requires a non-empty description`);
   }
-
   if (isHosted) {
     if (entry.spilloverEligible || !entry.credentialsAllowed) {
       throw new Error(
@@ -64,11 +121,17 @@ function validateRolePosture(entry, isHosted) {
     }
     return;
   }
-  if (!entry.spilloverEligible || entry.credentialsAllowed) {
-    throw new Error(
-      `Spillover role ${entry.role} must declare spilloverEligible: true and credentialsAllowed: false`,
-    );
+  validateSpilloverPosture(entry);
+}
+
+function expectedTrustBoundaryForRole(role, isHosted) {
+  if (isHosted) {
+    return "immutable-hosted";
   }
+  if (role === "AGENT") {
+    return "soc2-ephemeral-vm-spillover";
+  }
+  return "untrusted-spillover";
 }
 
 function validateRoleCapabilities(entry, isHosted) {
@@ -89,7 +152,7 @@ function validateRoleCapabilities(entry, isHosted) {
       `Runner role ${entry.role} has invalid capabilities.trustBoundary: ${JSON.stringify(caps.trustBoundary)}`,
     );
   }
-  const expectedBoundary = isHosted ? "immutable-hosted" : "untrusted-spillover";
+  const expectedBoundary = expectedTrustBoundaryForRole(entry.role, isHosted);
   if (caps.trustBoundary !== expectedBoundary) {
     throw new Error(
       `Runner role ${entry.role} capabilities.trustBoundary must be ${expectedBoundary}, got ${JSON.stringify(caps.trustBoundary)}`,
@@ -102,25 +165,29 @@ function validateRoleCapabilities(entry, isHosted) {
   }
 }
 
-function validateSecretList(groupName, secrets) {
+function validateSecretList(groupName, secrets, globalSeenSecrets) {
   if (!Array.isArray(secrets) || secrets.length === 0) {
     throw new Error(`Secret group ${groupName} must declare a non-empty secrets array`);
   }
-  const seenSecrets = new Set();
   for (const secret of secrets) {
     if (typeof secret !== "string" || !VALID_SECRET_NAME.test(secret)) {
       throw new Error(
         `Secret group ${groupName} has invalid secret name: ${JSON.stringify(secret)}`,
       );
     }
-    if (seenSecrets.has(secret)) {
-      throw new Error(`Secret group ${groupName} duplicates secret ${secret}`);
+    if (globalSeenSecrets.has(secret)) {
+      throw new Error(`Secret ${secret} is duplicated across secret groups (${groupName})`);
     }
-    seenSecrets.add(secret);
+    if (groupName === "modelCredentials" && !REVIEWED_MODEL_CREDENTIALS.has(secret)) {
+      throw new Error(
+        `Secret ${secret} is not in the reviewed modelCredentials allowlist; update REVIEWED_MODEL_CREDENTIALS after security review or place it in controlPlaneCredentials`,
+      );
+    }
+    globalSeenSecrets.add(secret);
   }
 }
 
-function validateSecretGroup(groupName, group) {
+function validateSecretGroup(groupName, group, globalSeenSecrets) {
   if (!VALID_SECRET_GROUP_KEY.test(groupName)) {
     throw new Error(`Invalid secret group key: ${JSON.stringify(groupName)}`);
   }
@@ -130,12 +197,26 @@ function validateSecretGroup(groupName, group) {
   if (typeof group.description !== "string" || group.description.trim() === "") {
     throw new Error(`Secret group ${groupName} requires a non-empty description`);
   }
-  if (typeof group.requireHostedRole !== "boolean" || !group.requireHostedRole) {
+  if (!VALID_SECRET_BOUNDARIES.has(group.requiredTrustBoundary)) {
     throw new Error(
-      `Secret group ${groupName} must set requireHostedRole: true because non-HOSTED roles forbid credentials`,
+      `Secret group ${groupName} has invalid requiredTrustBoundary: ${JSON.stringify(group.requiredTrustBoundary)}`,
     );
   }
-  validateSecretList(groupName, group.secrets);
+  if (typeof group.requireHostedRole !== "boolean") {
+    throw new Error(`Secret group ${groupName} requireHostedRole must be a boolean`);
+  }
+  const requiresHosted = group.requiredTrustBoundary === "immutable-hosted";
+  if (group.requireHostedRole !== requiresHosted) {
+    throw new Error(
+      `Secret group ${groupName} requireHostedRole must equal ${requiresHosted} for requiredTrustBoundary ${group.requiredTrustBoundary}`,
+    );
+  }
+  if (groupName !== "modelCredentials" && group.requiredTrustBoundary !== "immutable-hosted") {
+    throw new Error(
+      `Secret group ${groupName} must require trustBoundary immutable-hosted (only modelCredentials permits soc2-ephemeral-vm-spillover)`,
+    );
+  }
+  validateSecretList(groupName, group.secrets, globalSeenSecrets);
 }
 
 function validateSecretGroups(secretGroups) {
@@ -146,8 +227,35 @@ function validateSecretGroups(secretGroups) {
   if (groupEntries.length === 0) {
     throw new Error("Runner roles manifest secretGroups must not be empty");
   }
+  if (!Object.hasOwn(secretGroups, "controlPlaneCredentials")) {
+    throw new Error("Runner roles manifest must declare controlPlaneCredentials secret group");
+  }
+  const globalSeenSecrets = new Set();
   for (const [groupName, group] of groupEntries) {
-    validateSecretGroup(groupName, group);
+    validateSecretGroup(groupName, group, globalSeenSecrets);
+  }
+}
+
+function validateRoleSecretGroupLinks(roles, secretGroups) {
+  for (const entry of roles) {
+    if (!Array.isArray(entry.allowedSecretGroups)) {
+      continue;
+    }
+    const roleRank = TRUST_BOUNDARY_RANK[entry.capabilities.trustBoundary];
+    for (const groupName of entry.allowedSecretGroups) {
+      const group = secretGroups[groupName];
+      if (!group) {
+        throw new Error(
+          `Runner role ${entry.role} references unknown secret group ${JSON.stringify(groupName)}`,
+        );
+      }
+      const requiredRank = TRUST_BOUNDARY_RANK[group.requiredTrustBoundary];
+      if (roleRank < requiredRank) {
+        throw new Error(
+          `Runner role ${entry.role} trustBoundary ${entry.capabilities.trustBoundary} does not satisfy secret group ${groupName} (${group.requiredTrustBoundary})`,
+        );
+      }
+    }
   }
 }
 
@@ -181,6 +289,7 @@ export function validateRunnerRolesManifest(manifest) {
     }
   }
   validateSecretGroups(manifest.secretGroups);
+  validateRoleSecretGroupLinks(manifest.roles, manifest.secretGroups);
   return manifest;
 }
 

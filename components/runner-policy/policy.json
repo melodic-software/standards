@@ -458,6 +458,27 @@
         "token"
       ]
     },
+    "melodic-software/ci-workflows/.github/actions/reconcile-ci-budget-failover": {
+      "allowedInputs": [
+        "billing-token",
+        "dry-run",
+        "options-json",
+        "organization",
+        "overflow-meter-token",
+        "target-tier",
+        "token"
+      ],
+      "allowedOutputs": [
+        "alert-count",
+        "changed",
+        "decision-json",
+        "dry-run",
+        "next-tier",
+        "patch-count",
+        "previous-tier",
+        "reason"
+      ]
+    },
     "melodic-software/ci-workflows/.github/actions/repin-actions-lock": {
       "allowedInputs": ["advance-own", "official-policy", "path", "token"],
       "allowedOutputs": ["changed"]

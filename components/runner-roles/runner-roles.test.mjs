@@ -68,6 +68,13 @@ test("committed runner-roles.json declares canonical role defaults and spillover
     spilloverEligible: true,
     credentialsAllowed: false,
   });
+  assert.deepEqual(byRole.get("AGENT").allowedSecretGroups, ["modelCredentials"]);
+  assert.deepEqual(byRole.get("AGENT").capabilities, {
+    compute: "standard",
+    containers: true,
+    trustBoundary: "soc2-ephemeral-vm-spillover",
+    spilloverEligible: true,
+  });
   assert.deepEqual(posture("HOSTED_LIGHT"), {
     defaultRunner: "ubuntu-slim",
     variable: "RUNNER_ROLE_HOSTED_LIGHT",
@@ -94,7 +101,15 @@ test("committed runner-roles.json declares canonical role defaults and spillover
   });
 
   assert.ok(manifest.secretGroups.modelCredentials.secrets.includes("ANTHROPIC_API_KEY"));
-  assert.equal(manifest.secretGroups.modelCredentials.requireHostedRole, true);
+  assert.equal(
+    manifest.secretGroups.modelCredentials.requiredTrustBoundary,
+    "soc2-ephemeral-vm-spillover",
+  );
+  assert.equal(manifest.secretGroups.modelCredentials.requireHostedRole, false);
+  assert.equal(
+    manifest.secretGroups.controlPlaneCredentials.requiredTrustBoundary,
+    "immutable-hosted",
+  );
   assert.equal(manifest.secretGroups.controlPlaneCredentials.requireHostedRole, true);
 });
 
@@ -123,6 +138,41 @@ test("committed runner-roles.json conforms to runner-roles.schema.json and schem
     entry.defaultRunner = "ubuntu-latest";
   });
   assert.equal(validate(floatingLatest), false);
+
+  const agentGeneralCreds = withRole(manifest, "AGENT", (entry) => {
+    entry.credentialsAllowed = true;
+  });
+  assert.equal(validate(agentGeneralCreds), false);
+
+  const agentExtraSecretGroup = withRole(manifest, "AGENT", (entry) => {
+    entry.allowedSecretGroups = ["modelCredentials", "controlPlaneCredentials"];
+  });
+  assert.equal(validate(agentExtraSecretGroup), false);
+
+  const agentMissingSecretGroups = withRole(manifest, "AGENT", (entry) => {
+    delete entry.allowedSecretGroups;
+  });
+  assert.equal(validate(agentMissingSecretGroups), false);
+
+  const buildWithSecretGroups = withRole(manifest, "BUILD", (entry) => {
+    entry.allowedSecretGroups = ["modelCredentials"];
+  });
+  assert.equal(validate(buildWithSecretGroups), false);
+
+  const downgradedControlPlane = structuredClone(manifest);
+  downgradedControlPlane.secretGroups.controlPlaneCredentials.requiredTrustBoundary =
+    "soc2-ephemeral-vm-spillover";
+  downgradedControlPlane.secretGroups.controlPlaneCredentials.requireHostedRole = false;
+  assert.equal(validate(downgradedControlPlane), false);
+
+  const missingControlPlane = structuredClone(manifest);
+  delete missingControlPlane.secretGroups.controlPlaneCredentials;
+  assert.equal(validate(missingControlPlane), false);
+
+  const mismatchedModelGroup = structuredClone(manifest);
+  mismatchedModelGroup.secretGroups.modelCredentials.requiredTrustBoundary = "immutable-hosted";
+  mismatchedModelGroup.secretGroups.modelCredentials.requireHostedRole = false;
+  assert.equal(validate(mismatchedModelGroup), false);
 });
 
 test("validateRunnerRolesManifest enforces variable derivation, role completeness, and immutability invariants", async () => {
@@ -183,10 +233,74 @@ test("validateRunnerRolesManifest enforces variable derivation, role completenes
   assert.throws(() => validateRunnerRolesManifest(missingSecretGroups), /secretGroups/u);
 
   const nonHostedSecretGroup = structuredClone(base);
-  nonHostedSecretGroup.secretGroups.modelCredentials.requireHostedRole = false;
+  nonHostedSecretGroup.secretGroups.controlPlaneCredentials.requireHostedRole = false;
   assert.throws(
     () => validateRunnerRolesManifest(nonHostedSecretGroup),
-    /must set requireHostedRole: true/u,
+    /requireHostedRole must equal true/u,
+  );
+
+  const widenedAgentSecrets = withRole(base, "AGENT", (entry) => {
+    entry.allowedSecretGroups = ["modelCredentials", "controlPlaneCredentials"];
+  });
+  assert.throws(
+    () => validateRunnerRolesManifest(widenedAgentSecrets),
+    /allowedSecretGroups strictly to \['modelCredentials'\]/u,
+  );
+
+  const buildWithSecretGroup = withRole(base, "BUILD", (entry) => {
+    entry.allowedSecretGroups = ["modelCredentials"];
+  });
+  assert.throws(
+    () => validateRunnerRolesManifest(buildWithSecretGroup),
+    /must not declare allowedSecretGroups/u,
+  );
+
+  const movedControlSecret = structuredClone(base);
+  movedControlSecret.secretGroups.modelCredentials.secrets.push("APP_PRIVATE_KEY");
+  movedControlSecret.secretGroups.controlPlaneCredentials.secrets =
+    movedControlSecret.secretGroups.controlPlaneCredentials.secrets.filter(
+      (s) => s !== "APP_PRIVATE_KEY",
+    );
+  assert.throws(
+    () => validateRunnerRolesManifest(movedControlSecret),
+    /not in the reviewed modelCredentials allowlist/u,
+  );
+
+  const unreviewedModelSecret = structuredClone(base);
+  unreviewedModelSecret.secretGroups.modelCredentials.secrets.push("DEPLOY_TOKEN");
+  assert.throws(
+    () => validateRunnerRolesManifest(unreviewedModelSecret),
+    /not in the reviewed modelCredentials allowlist/u,
+  );
+
+  const agentGeneralCreds = withRole(base, "AGENT", (entry) => {
+    entry.credentialsAllowed = true;
+  });
+  assert.throws(
+    () => validateRunnerRolesManifest(agentGeneralCreds),
+    /AGENT role must declare credentialsAllowed: false/u,
+  );
+
+  const duplicatedAcrossGroups = structuredClone(base);
+  duplicatedAcrossGroups.secretGroups.controlPlaneCredentials.secrets.push("ANTHROPIC_API_KEY");
+  assert.throws(
+    () => validateRunnerRolesManifest(duplicatedAcrossGroups),
+    /duplicated across secret groups/u,
+  );
+
+  const contradictoryGroup = structuredClone(base);
+  contradictoryGroup.secretGroups.modelCredentials.requiredTrustBoundary = "immutable-hosted";
+  contradictoryGroup.secretGroups.modelCredentials.requireHostedRole = true;
+  assert.throws(
+    () => validateRunnerRolesManifest(contradictoryGroup),
+    /does not satisfy secret group modelCredentials/u,
+  );
+
+  const missingControlPlaneGroup = structuredClone(base);
+  delete missingControlPlaneGroup.secretGroups.controlPlaneCredentials;
+  assert.throws(
+    () => validateRunnerRolesManifest(missingControlPlaneGroup),
+    /must declare controlPlaneCredentials/u,
   );
 });
 

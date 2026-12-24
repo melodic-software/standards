@@ -36,13 +36,14 @@
       "defaultRunner": "ubuntu-24.04",
       "spilloverEligible": true,
       "credentialsAllowed": false,
+      "allowedSecretGroups": ["modelCredentials"],
       "capabilities": {
         "compute": "standard",
         "containers": true,
-        "trustBoundary": "untrusted-spillover",
+        "trustBoundary": "soc2-ephemeral-vm-spillover",
         "spilloverEligible": true
       },
-      "description": "Autonomous agent execution jobs without direct long-lived credentials; eligible for multi-tier budget spillover."
+      "description": "Autonomous agent execution jobs carrying rotatable model credentials only (never control-plane credentials); eligible for SOC 2 Type 2 ephemeral-VM budget spillover."
     },
     {
       "role": "HOSTED_LIGHT",
@@ -75,8 +76,9 @@
   ],
   "secretGroups": {
     "modelCredentials": {
-      "description": "Provider API keys and OAuth tokens for model inference; restricted to immutable HOSTED_* runners because spillover roles disallow credentials.",
-      "requireHostedRole": true,
+      "description": "Rotatable provider API keys and OAuth tokens for model inference; permitted on immutable HOSTED_* runners and SOC 2 Type 2 ephemeral-VM spillover runners (AGENT), never untrusted spillover.",
+      "requiredTrustBoundary": "soc2-ephemeral-vm-spillover",
+      "requireHostedRole": false,
       "secrets": [
         "AGENT_CREDENTIAL",
         "ANTHROPIC_API_KEY",
@@ -91,7 +93,8 @@
       ]
     },
     "controlPlaneCredentials": {
-      "description": "GitHub App private keys, signing keys, and release/publish tokens; strictly require an immutable HOSTED_* runner role.",
+      "description": "GitHub App private keys, cloud OIDC, signing keys, and release/publish tokens; strictly require an immutable HOSTED_* runner role.",
+      "requiredTrustBoundary": "immutable-hosted",
       "requireHostedRole": true,
       "secrets": [
         "APP_PRIVATE_KEY",
