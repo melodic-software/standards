@@ -388,8 +388,13 @@ export function collectJsHelperNames(lines, assertionRe) {
     if (!m) continue;
     const block = extractBraceBlock(lines, i, 120, "js-function");
     if (block && assertionRe.test(block.lines.map(maskJsLiterals).join("\n"))) {
-      names.push(escapeRegexLiteral(m[1] ?? ""));
+      names.push(m[1] ?? "");
     }
   }
-  return names.length > 0 ? new RegExp(`\\b(?:${names.join("|")})\\s*\\(`, "u") : null;
+  return names;
+}
+
+export function jsCallPattern(names) {
+  if (names.length === 0) return null;
+  return new RegExp(`\\b(?:${names.map(escapeRegexLiteral).join("|")})\\s*\\(`, "u");
 }

@@ -190,7 +190,15 @@ function collectMonotonicPairs(sources, ratchets) {
     run((f) => evaluateInlineScriptLines(f, ratchets.maxInlineScriptLines)),
     run((f) => evaluateFunctionParams(f, ratchets.maxParams)),
     run((f) => evaluateDeepParentTraversals(f, ratchets.noDeepParentTraversal)),
-    run((f) => evaluateCantFailTests(f, ratchets.cantFailTests)),
+    [
+      evaluateCantFailTests(files, ratchets.cantFailTests, repositoryFiles),
+      baseFiles &&
+        evaluateCantFailTests(
+          baseFiles,
+          ratchets.cantFailTests,
+          restoreBaseTree(baseRepositoryFiles, changes),
+        ),
+    ],
     run((f) => evaluateEnvScripts(f, ratchets.banEnvScripts)),
     runOnGrowth(ifFindings("max-if-operators")),
     run(ifFindings("ban-if-fromjson")),

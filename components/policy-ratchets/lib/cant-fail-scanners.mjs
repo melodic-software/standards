@@ -1,7 +1,8 @@
 import { EXEMPTION_RE, scanRunnerConfigFile } from "./cant-fail-configs.mjs";
 import { readCsharpFlow } from "./cant-fail-csharp.mjs";
 import { maskCsharpLines } from "./cant-fail-csharp-mask.mjs";
-import { collectJsHelperNames, extractBraceBlock } from "./cant-fail-extractors.mjs";
+import { collectJsHelperNames, extractBraceBlock, jsCallPattern } from "./cant-fail-extractors.mjs";
+import { createImportedHelperReader } from "./cant-fail-js-imports.mjs";
 import { advanceFnScope, maskJsLiterals } from "./cant-fail-js-scope.mjs";
 import {
   getLanguageProfile,
@@ -166,6 +167,12 @@ function nextNestedDefIndent(line, current) {
   return inside;
 }
 
+function returnsAfterVisibleSkip(idx, text, { lines }, profile, { condState }) {
+  if (!profile.trailingSkipRe || !condState.insideConditional) return false;
+  if (!profile.earlyReturnRe.test(text)) return false;
+  return profile.trailingSkipRe.test(lines.slice(0, idx).map(maskJsLiterals).join("\n"));
+}
+
 function stepNonCsharpFlowLine({
   idx,
   raw,
@@ -249,7 +256,12 @@ function stepFlowLine({
     findings,
   });
   if (profile.language === "csharp") return;
-  stepNonCsharpFlowLine({ idx, raw, text, masked, lineNo, block, profile, helperRe, state });
+  const flow = { idx, raw, text, masked, lineNo, block, profile, helperRe, state };
+  if (returnsAfterVisibleSkip(idx, text, block, profile, state)) {
+    flow.raw = raw.replace(profile.earlyReturnRe, "");
+    flow.text = text.replace(profile.earlyReturnRe, "");
+  }
+  stepNonCsharpFlowLine(flow);
 }
 
 function inspectBodyFlow({ file, severity, block, profile, helperRe, exemptPattern }) {
@@ -459,14 +471,17 @@ const BRACE_LANGUAGE_SCANNERS = [
   [TEST_FILE_PATTERNS.powershell, "powershell", matchPowerShellTestHeader],
 ];
 
-function scanFileByLanguage(file, content, severity) {
+function scanFileByLanguage(file, content, severity, importedHelpers) {
   const configFindings = scanRunnerConfigFile(file, content, severity);
   if (configFindings.length > 0) return configFindings;
 
   const lines = content.split(/\r?\n/u);
   if (TEST_FILE_PATTERNS.js.test(file)) {
     const profile = getLanguageProfile("js-ts");
-    const helperRe = collectJsHelperNames(lines, profile.assertionSignalRe);
+    const helperRe = jsCallPattern([
+      ...collectJsHelperNames(lines, profile.assertionSignalRe),
+      ...importedHelpers(file, content),
+    ]);
     const blockFindings = scanBraceLanguageBlocks({
       file,
       lines,
@@ -493,14 +508,22 @@ function scanFileByLanguage(file, content, severity) {
   return Object.freeze([]);
 }
 
-export function evaluateCantFailTests(files, mode = DEFAULT_RATCHETS.cantFailTests) {
+export function evaluateCantFailTests(
+  files,
+  mode = DEFAULT_RATCHETS.cantFailTests,
+  repositoryFiles = files,
+) {
   if (mode === "off") return Object.freeze([]);
   const severity = mode === "warn" ? "warning" : "error";
+  const importedHelpers = createImportedHelperReader(
+    repositoryFiles,
+    getLanguageProfile("js-ts").importedAssertionRe,
+  );
   const findings = [];
   for (const file of files) {
     const normalized = normalizePath(file.path);
     if (SKIPPED_PATH_RE.test(normalized)) continue;
-    findings.push(...scanFileByLanguage(normalized, file.content, severity));
+    findings.push(...scanFileByLanguage(normalized, file.content, severity, importedHelpers));
   }
   return Object.freeze(findings);
 }
