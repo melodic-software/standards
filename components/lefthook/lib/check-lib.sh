@@ -5,7 +5,7 @@
 # shellcheck source=missing-tool.sh
 . "${lib%/*}/missing-tool.sh" || exit 1
 
-# shellcheck disable=SC2292 # POSIX sh until bash runs it: no [[ ]]
+# shellcheck disable=SC2292 # outside-limit: POSIX sh reads this block before bash runs it, so no [[ ]]
 {
   checks_as=""
   checks_bash=""
@@ -56,6 +56,7 @@
 }
 
 CHECKS_EMPTY_TREE=4b825dc642cb6eb9a060e54bf8d69288fbee4904
+unset CHECKS_PUSH_HEAD
 
 checks_init() {
   CHECKS_EVENT="$1"
@@ -150,7 +151,7 @@ checks_push_ranges() {
       fi
       printf 'NOTICE: %s is not in this clone, so %s is checked from its merge-base with the default branch; fetch to check against the remote.\n' "$rsha" "$lref" >&2
     fi
-    head="$(checks_remote_head "$remote")"
+    head="${CHECKS_PUSH_HEAD-$(checks_remote_head "$remote")}"
     base=""
     [[ -z "$head" ]] || base="$(git merge-base "$lsha" "$head" 2>/dev/null || true)"
     printf '%s %s\n' "${base:-$CHECKS_EMPTY_TREE}" "$lsha"
@@ -254,7 +255,7 @@ checks_changed_names() {
   return "$rc"
 }
 
-# shellcheck disable=SC2120 # checks that judge a file's name or location pass --include-exact-renames
+# shellcheck disable=SC2120 # false-positive: checks that judge a file's name or location pass --include-exact-renames
 checks_files() {
   checks_merge_own_files "$@" && return 0
   checks_changed_names "$@"

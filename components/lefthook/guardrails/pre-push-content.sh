@@ -4,7 +4,7 @@ case "$0" in
   */*) here="${0%/*}" ;;
   *) here=. ;;
 esac
-# shellcheck disable=SC2292 # still POSIX sh: no [[ ]]
+# shellcheck disable=SC2292 # outside-limit: POSIX sh reads this line before bash runs it, so no [[ ]]
 for lib in "$here/check-lib.sh" "$here/../lib/check-lib.sh" "$here/../lib/git-hooks/check-lib.sh"; do
   [ ! -f "$lib" ] || break
 done
@@ -39,12 +39,11 @@ configured_remote() {
 
 destination=""
 destination_name=""
-destination_head=""
 if [[ -n "${1:-}" && "$1" != --worktree ]]; then
   destination="${2:-$1}"
   destination_name="$(configured_remote "$@")"
-  [[ -z "$destination_name" ]] || destination_head="$(checks_remote_head "$destination_name")"
-  checks_remote_head() { printf '%s' "$destination_head"; }
+  CHECKS_PUSH_HEAD=""
+  [[ -z "$destination_name" ]] || CHECKS_PUSH_HEAD="$(checks_remote_head "$destination_name")"
 fi
 checks_init pre-push "$@" || exit 0
 content_scan_init
@@ -97,7 +96,7 @@ list_destination_commits() {
 
 destination_commits_missing=""
 : >"$CHECKS_TMP/destination-commits"
-if [[ -n "$destination" && -z "$destination_head" ]]; then
+if [[ -n "$destination" && -z "$CHECKS_PUSH_HEAD" ]]; then
   list_destination_commits
   already_there=(--stdin)
 else

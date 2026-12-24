@@ -1,4 +1,5 @@
-# shellcheck shell=bash disable=SC2154 # here, CHECKS_TMP and CHECKS_MODE come from the entry and check-lib.sh
+# shellcheck shell=bash source-path=SCRIPTDIR/../hooks source-path=SCRIPTDIR/../lib/secret-detection source-path=SCRIPTDIR/../lib/path-detection
+# shellcheck disable=SC2154 # outside-limit: the entry that sources this file and check-lib.sh set here, CHECKS_TMP and CHECKS_MODE
 
 secret_lib="$here/secret-patterns.sh"
 [[ -f "$secret_lib" ]] || secret_lib="$here/../lib/secret-detection/secret-patterns.sh"
