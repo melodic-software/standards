@@ -102,10 +102,19 @@ vault_exec_src="$root/$vault_exec_rel"
 assert_eq 'setup.sh fetches vault-exec from its published path' \
   "https://raw.githubusercontent.com/melodic-software/standards/main/$vault_exec_rel" \
   "$(setup_value VAULT_EXEC_URL)"
-vault_marker="$(setup_value VAULT_EXEC_MARKER)"
-grep -qxF "$vault_marker" "$vault_exec_src"
-rc=$?
-assert_exit 'vault-exec carries the marker setup.sh installs by' 0 "$rc"
+published_error_line="  printf 'vault-exec: %s\n' \"\$1\" >&2"
+if [[ "${VAULT_EXEC_MARKER:-}" == "$published_error_line" ]]; then
+  pass 'setup.sh knows vault-exec by a line of every published copy'
+else
+  fail 'setup.sh knows vault-exec by a line of every published copy' \
+    "VAULT_EXEC_MARKER in components/cloud-environment/setup.sh must be the line that every published vault-exec holds and no other program does. Fix: set it to exactly: $published_error_line. Not a fix: editing the line in this test, because installed copies keep the published one."
+fi
+if grep -qxF "$published_error_line" "$vault_exec_src"; then
+  pass 'vault-exec holds the line setup.sh knows it by'
+else
+  fail 'vault-exec holds the line setup.sh knows it by' \
+    "$vault_exec_rel lacks the line by which setup.sh tells that the file is ours. Fix: put back exactly this line, indentation included: $published_error_line. Not a fix: editing the line in this test or in VAULT_EXEC_MARKER, because installed copies would then get no updates."
+fi
 assert_contains 'setup.sh installs vault-exec under the user home' \
   "$script_text" 'vault_exec_dest="$HOME/.local/bin/vault-exec"'
 assert_contains 'README documents the vault-exec install path' \
@@ -124,14 +133,31 @@ if [[ -n "$(find "$ve_dest" -perm 0755 2>/dev/null)" ]]; then
 else
   fail 'the installed vault-exec has mode 0755' "$(ls -l "$ve_dest")"
 fi
-printf '%s\n%s\n' '#!/bin/bash' "$vault_marker" >"$ve_dest"
-install_vault_exec "$vault_exec_src" "$ve_dest"
-rc=$?
-assert_exit 'an older copy of ours is replaced' 0 "$rc"
-cmp -s "$vault_exec_src" "$ve_dest"
-rc=$?
-assert_exit 'the replaced copy is the component file' 0 "$rc"
-printf '%s\n' '#!/bin/bash' 'echo someone else' >"$ve_dest"
+installed_copy_from_2026_10="#!/bin/bash
+# melodic-software/standards cloud-environment vault-exec
+usage() {
+$published_error_line
+}"
+installed_copy_without_comment="#!/bin/bash
+usage() {
+$published_error_line
+}"
+for installed_copy in "$installed_copy_from_2026_10" "$installed_copy_without_comment"; do
+  printf '%s\n' "$installed_copy" >"$ve_dest"
+  install_vault_exec "$vault_exec_src" "$ve_dest"
+  rc=$?
+  if [[ $rc -eq 0 ]] && cmp -s "$vault_exec_src" "$ve_dest"; then
+    pass 'an installed copy of ours is replaced'
+  else
+    fail 'an installed copy of ours is replaced' \
+      "install_vault_exec exited $rc and did not replace this installed copy: $installed_copy. Fix: if a check of the line setup.sh knows vault-exec by failed above, follow its fix; otherwise repair install_marked in components/cloud-environment/setup.sh. Not a fix: editing this sample, because machines hold such copies."
+  fi
+done
+foreign_vault_exec="#!/bin/bash
+usage() {
+  printf 'vault-exec: %s\n' \"\$reason\" >&2
+}"
+printf '%s\n' "$foreign_vault_exec" >"$ve_dest"
 cp "$ve_dest" "$ve_tmp/foreign"
 install_vault_exec "$vault_exec_src" "$ve_dest"
 rc=$?
