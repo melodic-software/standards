@@ -45,6 +45,7 @@ jobs:
           .github/capabilities/ci-tools/**
           harness/shell/**
           ruff.toml
+          .lefthook/pre-commit/standards-format-python.sh
           .lefthook/pre-commit/standards-lint-python.sh
           .gitignore
           .gitattributes
@@ -165,6 +166,8 @@ jobs:
           package-lock.json
           biome.jsonc
           components/biome/**
+          components/lefthook/lib/biome-hook.sh
+          components/lefthook/lib/missing-tool.sh
           components/tsconfig/**
           **/*.js
           **/*.jsx
