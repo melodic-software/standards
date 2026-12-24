@@ -7,7 +7,7 @@ Full rules: https://github.com/melodic-software/standards/blob/main/standards/pr
 
 ## Summary
 
-<!-- What changes and why, in a sentence or two of problem context. Never open a line with a bare `#<n>` reference at column 0 (git strips `#`-led lines as comments in squash commit messages). -->
+<!-- What changes and why, in a sentence or two of problem context. -->
 
 ## Fix
 
@@ -21,7 +21,7 @@ Full rules: https://github.com/melodic-software/standards/blob/main/standards/pr
 
 <!--
 Issues, PRs, or decision records this change touches without closing
-(one bullet per line, e.g. `- Refs: #<issue-number>`; never a bare `#<n>` at column 0).
+(one bullet per line, e.g. `- Refs: #<issue-number>`).
 For split issues, add `Siblings: #<n>, #<m>` and a one-line linked-issue summary.
 This section must not be empty: if nothing applies, say so in a sentence.
 The no-issue escape goes on the body's first line, not in this section.

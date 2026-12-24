@@ -8,6 +8,17 @@ more than one repository uses, each with its reader's link.
 Which comments `necessary` keeps, and what replaces the others, is the
 [comment rule](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/comment-keep-list/README.md).
 
+## Why few comments
+
+The posture is our own judgment: a stale comment misleads its reader, and no tool
+checks a comment against the code; [wrong documentation greatly hindered language
+models](https://arxiv.org/abs/2404.03114) while missing documentation had no
+significant effect, and changes that left a comment inconsistent were [about 1.5 times
+more likely to lead to a bug-introducing commit](https://arxiv.org/abs/2409.10781). The evidence is mixed:
+comments had [no significant effect on correctness](https://doi.org/10.1007/s10664-018-9664-z)
+for 277 programmers in small tasks, and made automated bug fixing [up to three times as
+accurate](https://arxiv.org/abs/2601.23059).
+
 ## What reads it
 
 The comment lint's resolver,
@@ -18,7 +29,9 @@ resolution. This repository owns the resolver and the lint. The code-tidying plu
 [claude-code-plugins](https://github.com/melodic-software/claude-code-plugins) ships copies of
 them, so change them here. List keys are the union of both files, org entries first; a
 repository file may tighten `comment_lint`, `comment_posture`, `doc_scope` or
-`doc_max_lines`, never loosen them. Keys and value types:
+`doc_max_lines`, never loosen them. `class_c_max_lines` sets how many lines one linked
+comment may hold; its default is our own judgment, since no source gives a number. Keys and
+value types:
 [`comment-policy.schema.json`](https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/code-tidying/schemas/comment-policy.schema.json).
 
 ## How a repository takes it

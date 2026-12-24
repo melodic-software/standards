@@ -15,6 +15,27 @@ command -v dotnet >/dev/null 2>&1 || skip_suite 'dotnet sdk not installed'
 out="$(dotnet build "$good" --configuration Release --nologo --no-incremental -p:RestoreLockedMode=true 2>&1)"
 assert_exit 'dotnet build: good fixture builds clean' 0 "$?"
 assert_not_contains 'dotnet build: a method of cognitive complexity 15 is allowed (S3776)' "$out" 'S3776'
+assert_not_contains 'dotnet build: an await needs no ConfigureAwait (CA2007)' "$out" 'CA2007'
+assert_not_contains 'dotnet build: a clock read through TimeProvider is allowed (RS0030)' "$out" 'RS0030'
+
+unreachable_audit="$(mktemp -d)" || exit 2
+cat >"$unreachable_audit/nuget.config" <<'XML'
+<configuration>
+  <packageSources>
+    <clear />
+    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" protocolVersion="3" />
+  </packageSources>
+  <auditSources>
+    <clear />
+    <add key="unreachable" value="https://127.0.0.1:9/v3/index.json" />
+  </auditSources>
+</configuration>
+XML
+out="$(dotnet restore "$good" --force --configfile "$unreachable_audit/nuget.config" 2>&1)"
+assert_exit 'dotnet restore: an unreachable audit source fails no build' 0 "$?"
+assert_contains 'dotnet restore: an unreachable audit source is a warning (NU1900)' "$out" 'warning NU1900'
+assert_contains 'dotnet restore: an audit source without data is a warning (NU1905)' "$out" 'warning NU1905'
+rm -rf "$unreachable_audit"
 
 assert_contains 'dotnet.globalconfig enables IDE0100 as warning' \
   "$(cat components/dotnet-analysis/dotnet.globalconfig)" 'dotnet_diagnostic.IDE0100.severity = warning'
@@ -55,10 +76,14 @@ assert_contains 'the compiler gets the test relaxations when IsTestProject is tr
 assert_not_contains 'the compiler gets no test relaxations in another project' \
   "$(compiler_configs)" 'dotnet.tests.globalconfig'
 
-assert_eq 'an xunit v3 project is a test project, so CI sets no ContinuousIntegrationBuild' '' \
-  "$(CI=true dotnet msbuild "$xunit_v3" -nologo -getProperty:ContinuousIntegrationBuild 2>&1)"
-assert_eq 'CI sets ContinuousIntegrationBuild in another project' 'true' \
-  "$(CI=true dotnet msbuild "$good" -nologo -getProperty:ContinuousIntegrationBuild 2>&1)"
+compiled_path_map() {
+  dotnet msbuild "$1" -nologo -t:_SetPathMapFromSourceRoots -getProperty:PathMap 2>&1
+}
+assert_eq 'CI keeps local source paths in an xunit v3 project, which is a test project' '' \
+  "$(CI=true compiled_path_map "$xunit_v3")"
+assert_contains 'CI maps the repository path to /_/ in another project' \
+  "$(CI=true compiled_path_map "$good")" "$root/=/_/"
+assert_eq 'a local build keeps local source paths' '' "$(CI='' compiled_path_map "$good")"
 
 dotnet format whitespace "$good" --verify-no-changes >/dev/null 2>&1
 assert_exit 'dotnet format: good fixture is already formatted' 0 "$?"
