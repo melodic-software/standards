@@ -264,28 +264,74 @@ assert_eq 'the archive member is the one the CI action extracts' \
   'sample-v1.2.3/sample' "$(linux_install_env "$hook_tmp/action.yml" ARCHIVE_MEMBER 1.2.3)"
 printf 'const PINNED_SAMPLE_VERSION = "4.5.6";\n' >"$hook_tmp/sample.mjs"
 assert_eq 'a version constant of a CI adapter is read' '4.5.6' "$(quoted_pin "$hook_tmp/sample.mjs" PINNED_SAMPLE_VERSION)"
-read -ra npm_packages <<<"$(sed -n 's/^NPM_HOOK_PACKAGES=(\(.*\))$/\1/p' "$script")"
-assert_contains 'setup.sh installs lefthook itself' " ${npm_packages[*]} " ' lefthook '
-for package in "${npm_packages[@]}"; do
-  assert_eq "package.json pins $package for setup.sh to read" \
-    "$(jq -r --arg package "$package" '.devDependencies[$package]' "$root/package.json")" \
-    "$(quoted_pin "$root/package.json" "$package")"
-done
 
 hook_line="$(report_hook_tool sample 1 2>&1)"
 assert_eq 'a tool that was not installed prints one line' 1 "$(printf '%s\n' "$hook_line" | wc -l | tr -d ' ')"
-assert_contains 'the line names the tool and the log' "$hook_line" "sample was not installed; the git hook that needs it says how to install it. Cause: $(setup_value LOG)"
+assert_contains 'the line names the tool, the fix and the log' "$hook_line" \
+  "sample was not installed. Fix: the git hook that needs it says how to install it. Not a fix: skipping that hook. Cause: $(setup_value LOG)"
 assert_eq 'an installed tool prints nothing' '' "$(report_hook_tool sample 0 2>&1)"
+
+HOOK_BIN_DIR="$hook_tmp/linked"
+HOOK_NPM_DIR="$hook_tmp/npm"
+mkdir -p "$HOOK_BIN_DIR" "$hook_tmp/npm-work" "$hook_tmp/registry-bin"
+cat >"$hook_tmp/registry-bin/curl" <<'SH'
+#!/bin/bash
+url="${*: -3:1}" destination="${*: -1}"
+case "$url" in
+  */standards/main/*) cp "$TEST_STANDARDS_ROOT/${url##*/standards/main/}" "$destination" ;;
+  */biome.mjs) echo 'const PINNED_BIOME_VERSION = "7.7.7";' >"$destination" ;;
+  */ast-grep.mjs) echo 'const PINNED_AST_GREP_VERSION = "8.8.8";' >"$destination" ;;
+  *) exit 1 ;;
+esac
+SH
+cat >"$hook_tmp/registry-bin/npm" <<'SH'
+#!/bin/bash
+echo "$*" >>"$TEST_NPM_CALLS"
+[[ "$1" != "$TEST_NPM_FAILS_ON" ]] || exit 1
+bin="$TEST_NPM_DIR/node_modules/.bin"
+mkdir -p "$bin"
+for tool in lefthook markdownlint-cli2 biome ast-grep; do
+  install -m 0755 /dev/null "$bin/$tool"
+done
+SH
+chmod 0755 "$hook_tmp/registry-bin/"*
+npm_hook_output() {
+  PATH="$hook_tmp/registry-bin:$PATH" TEST_STANDARDS_ROOT="$root" TEST_NPM_DIR="$HOOK_NPM_DIR" \
+    TEST_NPM_CALLS="$hook_tmp/npm-calls" TEST_NPM_FAILS_ON="$1" install_npm_hook_tools "$hook_tmp/npm-work" 2>&1
+}
+assert_eq 'an npm install that works prints nothing' '' "$(npm_hook_output none)"
+npm_calls="$(cat "$hook_tmp/npm-calls")"
+assert_contains 'lefthook and markdownlint-cli2 install from the lock file' "$npm_calls" 'ci --prefix '
+assert_contains 'biome and ast-grep install at the versions that CI pins' "$npm_calls" '@biomejs/biome@7.7.7 @ast-grep/cli@8.8.8'
+for tool in lefthook markdownlint-cli2 biome ast-grep; do
+  assert_file_exists "$tool is linked into the bin directory" "$HOOK_BIN_DIR/$tool"
+done
+hook_line="$(npm_hook_output install)"
+assert_eq 'a failed CI-pinned install reports biome and ast-grep only' $'biome\nast-grep' \
+  "$(sed -n 's/^cloud setup: \(.*\) was not installed.*/\1/p' <<<"$hook_line")"
+hook_line="$(npm_hook_output ci)"
+lefthook_pin="$(jq -r '.devDependencies.lefthook' "$root/package.json")"
+assert_contains 'a missing lefthook says that no hook runs and which command installs it' "$hook_line" \
+  "lefthook was not installed, so no git hook runs. Fix: run 'npm install --global lefthook@$lefthook_pin', then 'lefthook install' in the checkout. Not a fix: committing without the hooks"
+assert_eq 'a failed lock-file install reports every npm tool' 4 "$(grep -c 'was not installed' <<<"$hook_line")"
+
+deadline="$(setup_value HOOK_TOOLS_DEADLINE_SECONDS)"
+assert_eq 'an install step gets the time that is left before the deadline' 50 \
+  "$(SECONDS=$((deadline - 50)) && hook_tool_seconds_left)"
+assert_eq 'an install step after the deadline is stopped after one second' 1 \
+  "$(SECONDS=$((deadline + 50)) && hook_tool_seconds_left)"
+assert_contains 'pip runs isolated from the current directory' "$(declare -f install_pygments)" 'python3 -I -m pip install'
 
 mkdir -p "$hook_tmp/bin" "$hook_tmp/adopter" "$hook_tmp/other"
 : >"$hook_tmp/adopter/lefthook.yml"
 printf '#!/bin/sh\n[ "$1" = install ] && : >installed\n' >"$hook_tmp/bin/lefthook"
 chmod 0755 "$hook_tmp/bin/lefthook"
-PATH="$hook_tmp/bin:$PATH" install_checkout_hooks "$hook_tmp/adopter"
-PATH="$hook_tmp/bin:$PATH" install_checkout_hooks "$hook_tmp/other"
+cp -r "$hook_tmp/adopter" "$hook_tmp/second adopter"
+PATH="$hook_tmp/bin:$PATH" install_hooks_in_checkouts '' "$hook_tmp/adopter" "$hook_tmp/other" "$hook_tmp/second adopter" "$hook_tmp/adopter"
 assert_file_exists 'lefthook install runs in a checkout with a lefthook.yml' "$hook_tmp/adopter/installed"
+assert_file_exists 'lefthook install runs in every such checkout' "$hook_tmp/second adopter/installed"
 assert_file_absent 'a checkout without a lefthook.yml is left alone' "$hook_tmp/other/installed"
-printf 'remotes:\n  - git_url: https://example.test/hooks\n' >"$hook_tmp/adopter/lefthook.yml"
+printf 'remotes:\n  - git_url: https://example.test/hooks\n  # - git_url: https://example.test/off\n' >"$hook_tmp/adopter/lefthook.yml"
 assert_contains 'a remote that lefthook install skipped is reported' \
   "$(PATH="$hook_tmp/bin:$PATH" install_checkout_hooks "$hook_tmp/adopter" 2>&1)" 'not installed completely'
 mkdir -p "$hook_tmp/adopter/.git/info/lefthook-remotes/hooks/.git"
@@ -294,7 +340,14 @@ assert_eq 'a fetched remote is not reported' '' \
 printf '#!/bin/sh\nexit 1\n' >"$hook_tmp/bin/lefthook"
 hook_line="$(PATH="$hook_tmp/bin:$PATH" install_checkout_hooks "$hook_tmp/adopter" 2>&1)"
 assert_contains 'a failed lefthook install says what to run' "$hook_line" \
-  "the git hooks were not installed completely in $hook_tmp/adopter; correct the cause, then run 'lefthook install' there"
+  "the git hooks were not installed completely in $hook_tmp/adopter. Fix: correct the cause, then run 'lefthook install' there. Not a fix: committing without the hooks"
+rm "$hook_tmp/bin/lefthook"
+assert_eq 'a checkout adds no second line when lefthook itself is missing' '' \
+  "$(PATH="$hook_tmp/bin:/usr/bin:/bin" install_checkout_hooks "$hook_tmp/adopter" 2>&1)"
+main_flow="${script_text##*MELODIC_SETUP_LIBONLY}"
+for step in install_ci_release_tools install_registry_hook_tools 'install_hooks_in_checkouts "$REPO_ROOT"'; do
+  assert_contains "the script runs $step" "$main_flow" "$step"
+done
 assert_not_contains 'setup.sh leaves core.hooksPath alone, because lefthook install fails when it is set' "$script_text" 'hooksPath'
 rm -rf "$hook_tmp"
 
