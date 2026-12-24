@@ -243,16 +243,42 @@ test("shouldRunFullSweep forces full sweep on workflow_dispatch, Sundays, or sta
   const wednesday = new Date("2026-12-16T08:53:00Z");
   const sunday = new Date("2026-12-20T08:53:00Z");
 
-  const quiet = {
-    eventName: "schedule",
-    now: wednesday,
-    priorState: prior,
-    standardsConfigHash: "hash-a",
-  };
-  assert.equal(shouldRunFullSweep(quiet), false);
-  assert.equal(shouldRunFullSweep({ ...quiet, eventName: "workflow_dispatch" }), true);
-  assert.equal(shouldRunFullSweep({ ...quiet, now: sunday }), true);
-  assert.equal(shouldRunFullSweep({ ...quiet, standardsConfigHash: "hash-b" }), true);
+  assert.equal(
+    shouldRunFullSweep({
+      eventName: "schedule",
+      now: wednesday,
+      priorState: prior,
+      standardsConfigHash: "hash-a",
+    }),
+    false,
+  );
+  assert.equal(
+    shouldRunFullSweep({
+      eventName: "workflow_dispatch",
+      now: wednesday,
+      priorState: prior,
+      standardsConfigHash: "hash-a",
+    }),
+    true,
+  );
+  assert.equal(
+    shouldRunFullSweep({
+      eventName: "schedule",
+      now: sunday,
+      priorState: prior,
+      standardsConfigHash: "hash-a",
+    }),
+    true,
+  );
+  assert.equal(
+    shouldRunFullSweep({
+      eventName: "schedule",
+      now: wednesday,
+      priorState: prior,
+      standardsConfigHash: "hash-b",
+    }),
+    true,
+  );
 });
 
 test("selectDeltaRepositories skips unchanged passing repos and partitionBatches bounds VMs to 1-4", () => {
