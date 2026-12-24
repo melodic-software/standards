@@ -383,12 +383,12 @@ test("--base reports only findings that the file at that commit does not hold", 
       path.join(root, file),
       jobs.map((job) => `${job}:\n  runs-on: ubuntu-latest\n`).join(""),
     );
-  const linesOf = async () => {
+  const linesOf = async (bases = ["HEAD"]) => {
     const { findings } = await scanRepository({
       root,
       policy: POLICY,
       files: [file],
-      bases: ["HEAD"],
+      bases,
     });
     return findings.map(({ line }) => line);
   };
@@ -412,6 +412,11 @@ test("--base reports only findings that the file at that commit does not hold", 
   assert.deepEqual(await linesOf(), []);
   await write("name", "a");
   assert.deepEqual(await linesOf(), [4]);
+  assert.deepEqual(
+    await linesOf(["HEAD", "HEAD"]),
+    [4],
+    "a finding that both sides of a merge hold excuses one line, not two",
+  );
 
   assert.deepEqual(parseArguments(["--files", "--base", "HEAD", file]).bases, ["HEAD"]);
   assert.throws(() => parseArguments(["--base", "HEAD"]), /--base needs --files/u);

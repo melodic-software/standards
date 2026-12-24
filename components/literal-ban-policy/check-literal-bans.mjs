@@ -195,20 +195,31 @@ function readFileAt(root, base, rel) {
   }
 }
 
-function withoutBaseFindings(findings, matching, { rel, text, baseText }) {
-  if (baseText === null) return findings;
-  const keyOf = (content, { rule, line }) => `${rule}\t${content.split(/\r?\n/)[line - 1].trim()}`;
-  const contentRules = matching.filter((rule) => rule.target === "content");
-  const baseFindings = scanFileContent(baseText, rel, contentRules);
-  const unmatched = baseFindings.map((finding) => keyOf(baseText, finding));
-  const pathRules = new Set(matching.filter((rule) => rule.target === "path").map(({ id }) => id));
-  return findings.filter((finding) => {
-    if (pathRules.has(finding.rule)) return false;
-    const index = unmatched.indexOf(keyOf(text, finding));
+function excluding(items, known, keyOf = (item) => item) {
+  const unmatched = [...known];
+  return items.filter((item) => {
+    const index = unmatched.indexOf(keyOf(item));
     if (index === -1) return true;
     unmatched.splice(index, 1);
     return false;
   });
+}
+
+function withoutBaseFindings(findings, matching, { rel, text, baseTexts }) {
+  if (baseTexts.length === 0) return findings;
+  const keyIn = (content) => {
+    const lines = content.split(/\r?\n/);
+    return ({ rule, line }) => `${rule}\t${lines[line - 1].trim()}`;
+  };
+  const contentRules = matching.filter((rule) => rule.target === "content");
+  const known = [];
+  for (const baseText of baseTexts) {
+    const baseKeys = scanFileContent(baseText, rel, contentRules).map(keyIn(baseText));
+    known.push(...excluding(baseKeys, known));
+  }
+  const contentRuleIds = new Set(contentRules.map(({ id }) => id));
+  const contentFindings = findings.filter(({ rule }) => contentRuleIds.has(rule));
+  return excluding(contentFindings, known, keyIn(text));
 }
 
 export async function scanRepository({
@@ -241,11 +252,10 @@ export async function scanRepository({
       continue;
     }
     const text = await readFile(path.join(root, rel), "utf8");
-    const newFindings = bases.reduce((remaining, base) => {
-      const baseText = readFileAt(root, base, rel);
-      return withoutBaseFindings(remaining, matching, { rel, text, baseText });
-    }, fileFindings);
-    findings.push(...newFindings);
+    const baseTexts = bases
+      .map((base) => readFileAt(root, base, rel))
+      .filter((baseText) => baseText !== null);
+    findings.push(...withoutBaseFindings(fileFindings, matching, { rel, text, baseTexts }));
   }
 
   return { filesScanned, findings };
