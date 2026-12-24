@@ -312,6 +312,15 @@ targets:
         reason: >-
           Its on-pull-request-review.yml has `cache-mode: none` and broker-free options-json, which
           tests/test_ci_workflow.py pins. Ends when those tests accept the shared caller.
+  melodic-software/game-studio:
+    managed:
+      - editorconfig
+      - pr-check-contract-caller
+      - pr-review-caller
+      - red-main-recovery-caller
+      - repository-text
+      - security-scan-caller
+      - telemetry-schedule-caller
   melodic-software/games:
     managed:
       - biome
