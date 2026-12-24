@@ -53,8 +53,7 @@ Legacy `docs/conventions/source-control.yaml` (`standards_repository: melodic-so
 The [lint in this repository](../lefthook/comment-lint/comment-lint.sh) then reads the org file from
 this folder as its `org` layer and prints
 `melodic-software/standards:components/comment-policy/comment-policy.org.yaml` as
-the source of its values. The repository keeps its own additions and its own stricter values in
-`automation.json` under `conventions.commentPolicy` (or legacy `docs/conventions/comment-policy.yaml` during migration). A `comment-policy.org.yaml` in that repository is not
+the source of its values. A `comment-policy.org.yaml` in that repository is not
 read, and the lint names one that differs from this folder's file.
 
 A copy of the lint outside this repository, and any copy when the line names another
@@ -131,8 +130,7 @@ A `---` line that is a tool directive, such as `---@diagnostic`, still passes.
 
 - Here: a value every repository takes, and an allow pattern for a marker
   used in two or more repositories.
-- A repository's own `automation.json` (`conventions.commentPolicy`, canonical)
-  or legacy `docs/conventions/comment-policy.yaml` during migration: its own
+- A repository's own [settings](#what-reads-it): its stricter values, and its own
   allow, exclude and keep-opening entries, each with a linked reason. A
   repository with none omits those keys.
 

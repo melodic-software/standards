@@ -4,9 +4,11 @@ Zero-dependency Node ESM scanner for quarterly tooling and runtime health monito
 
 ## Signals
 
-1. **Runtime EOL & New LTS (`endoflife.date`):** Alerts when a pinned runtime cycle (Node.js, Python, .NET, Go, PowerShell, Ubuntu runners) is EOL or within `thresholds.eolWarningMonths` (default `6` months), or when a newer active LTS cycle ships for `checkNewLts: true` runtimes.
-2. **Repository Health & Major Jumps (GitHub API):** Alerts when a pinned tool repository is archived, has `pushed_at` older than `thresholds.staleRepoMonths` (default `18` months), or releases a strictly higher major version.
-3. **Supply-Chain Posture (OpenSSF Scorecard):** Alerts when third-party non-platform tools marked `scorecardCheck: true` drop below `thresholds.minScorecardScore` (default `6.5`).
+The thresholds are set in [`tools.json`](tools.json).
+
+1. **Runtime EOL & New LTS (`endoflife.date`):** Alerts when a pinned runtime cycle (Node.js, Python, .NET, Go, PowerShell, Ubuntu runners) is EOL or within `thresholds.eolWarningMonths`, or when a newer active LTS cycle ships for `checkNewLts: true` runtimes.
+2. **Repository Health & Major Jumps (GitHub API):** Alerts when a pinned tool repository is archived, has `pushed_at` older than `thresholds.staleRepoMonths`, or releases a strictly higher major version.
+3. **Supply-Chain Posture (OpenSSF Scorecard):** Alerts when third-party non-platform tools marked `scorecardCheck: true` drop below `thresholds.minScorecardScore`.
 
 ## Usage
 
