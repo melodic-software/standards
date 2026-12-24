@@ -59,14 +59,14 @@ jobs:
     steps:
       - name: Check out
         if: github.event_name != 'workflow_dispatch'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.event_name == 'schedule' && 'main' || github.sha }}
           fetch-depth: 0
           persist-credentials: false
       - name: Set up Node
         if: github.event_name != 'workflow_dispatch'
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        uses: actions/setup-node@v7
         with:
           node-version-file: .node-version
           cache: npm

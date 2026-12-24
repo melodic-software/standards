@@ -4,44 +4,44 @@
 version: 'v0.0.3'
 workflows:
     '.github/workflows/_pr-language-checks.yml':
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73'
-        - 'actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5'
-        - 'actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce'
+        - 'actions/checkout@v7'
+        - 'actions/setup-dotnet@v6'
+        - 'actions/setup-go@v7'
+        - 'actions/setup-node@v7'
         - 'astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951'
         - 'melodic-software/ci-workflows@main'
     '.github/workflows/_pr-policy-checks.yml':
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce'
+        - 'actions/checkout@v7'
+        - 'actions/setup-node@v7'
         - 'melodic-software/ci-workflows@main'
     '.github/workflows/maintenance-audit-fleet.yml':
-        - 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e'
-        - 'actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce'
-        - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
+        - 'actions/cache@v6'
+        - 'actions/checkout@v7'
+        - 'actions/create-github-app-token@v3'
+        - 'actions/setup-node@v7'
+        - 'actions/upload-artifact@v7'
         - 'melodic-software/ci-workflows@main'
     '.github/workflows/maintenance-audit-pr-convention-pins.yml':
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e'
-        - 'actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce'
+        - 'actions/checkout@v7'
+        - 'actions/create-github-app-token@v3'
+        - 'actions/setup-node@v7'
     '.github/workflows/maintenance-audit-scheduled-workflows.yml':
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e'
-        - 'actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce'
+        - 'actions/checkout@v7'
+        - 'actions/create-github-app-token@v3'
+        - 'actions/setup-node@v7'
     '.github/workflows/maintenance-bump-pinned-versions.yml':
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e'
+        - 'actions/checkout@v7'
+        - 'actions/create-github-app-token@v3'
         - 'melodic-software/ci-workflows@main'
     '.github/workflows/maintenance-file-recurring-issues.yml': []
     '.github/workflows/maintenance-repin-actions-lock.yml':
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e'
+        - 'actions/checkout@v7'
+        - 'actions/create-github-app-token@v3'
         - 'melodic-software/ci-workflows@main'
     '.github/workflows/maintenance-scan-codeql.yml': []
     '.github/workflows/maintenance-sync-standards.yml':
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce'
+        - 'actions/checkout@v7'
+        - 'actions/setup-node@v7'
     '.github/workflows/on-pull-request-review.yml':
         - 'melodic-software/ci-workflows@main'
     '.github/workflows/on-pull-request-unblock.yml': []
@@ -49,8 +49,8 @@ workflows:
     '.github/workflows/on-telemetry-schedule.yml': []
     '.github/workflows/on-work-implement.yml': []
     '.github/workflows/pr-automerge-dependabot-fleet.yml':
-        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e'
+        - 'actions/checkout@v7'
+        - 'actions/create-github-app-token@v3'
     '.github/workflows/pr-automerge-dependabot.yml': []
     '.github/workflows/pr-check-contract.yml':
         - 'melodic-software/ci-workflows@main'
@@ -62,13 +62,18 @@ dependencies:
         commit: 'sha1-55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
         owner_id: 44036562
         repo_id: 215566462
-    'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1':
-        ref: 'v7.0.1'
+    'actions/cache@v6':
+        ref: 'v6'
+        commit: 'sha1-55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
+        owner_id: 44036562
+        repo_id: 215566462
+    'actions/checkout@v7':
+        ref: 'v7'
         commit: 'sha1-3d3c42e5aac5ba805825da76410c181273ba90b1'
         owner_id: 44036562
         repo_id: 197814629
-    'actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e':
-        ref: 'v3.5.0'
+    'actions/create-github-app-token@v3':
+        ref: 'v3'
         commit: 'sha1-acaece7d8da19e4b5d04e168913c70a76932682e'
         owner_id: 44036562
         repo_id: 642580244
@@ -82,13 +87,18 @@ dependencies:
         commit: 'sha1-0f4a354dd5547a28c70b7853dbd95d5b67886e73'
         owner_id: 44036562
         repo_id: 192625306
-    'actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5':
-        ref: 'v7.1.0'
+    'actions/setup-dotnet@v6':
+        ref: 'v6'
+        commit: 'sha1-0f4a354dd5547a28c70b7853dbd95d5b67886e73'
+        owner_id: 44036562
+        repo_id: 192625306
+    'actions/setup-go@v7':
+        ref: 'v7'
         commit: 'sha1-d8cbb8045d7f43706b9177cceb36c1f91a6644d5'
         owner_id: 44036562
         repo_id: 192624594
-    'actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce':
-        ref: 'v7.2.0'
+    'actions/setup-node@v7':
+        ref: 'v7'
         commit: 'sha1-8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce'
         owner_id: 44036562
         repo_id: 189476904
@@ -99,6 +109,11 @@ dependencies:
         repo_id: 192625525
     'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9':
         ref: 'v7.0.2'
+        commit: 'sha1-cf430e030ddbb5b0abf93d22962f4752f3646cd9'
+        owner_id: 44036562
+        repo_id: 192625955
+    'actions/upload-artifact@v7':
+        ref: 'v7'
         commit: 'sha1-cf430e030ddbb5b0abf93d22962f4752f3646cd9'
         owner_id: 44036562
         repo_id: 192625955
