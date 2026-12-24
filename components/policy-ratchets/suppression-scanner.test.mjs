@@ -5,6 +5,7 @@ import test from "node:test";
 
 import { scanConfigSuppressions } from "./lib/suppression-configs.mjs";
 import { SUPPRESSION_CATEGORIES, scanInlineSuppressions } from "./lib/suppression-scanner.mjs";
+import { assertLinearGrowth } from "./linear-growth.mjs";
 
 const ALLOW = ["gitleaks", "allow"].join(":");
 const EXEMPT = ["cant-fail-ok", ""].join(":");
@@ -973,16 +974,15 @@ test("a config file that is not valid does not stop the check", () => {
 });
 
 const LONG_LINES = {
-  "spaces in a comment": ["a.js", `// ${" ".repeat(100_000)}eslint-disable-x`],
-  "slashes in minified code": ["a.js", `${"a/b;".repeat(50_000)} // eslint-disable-x`],
-  "ShellCheck settings": ["a.sh", `# shellcheck ${'a="b" '.repeat(20_000)}disable-x`],
-  "hash marks": ["a.sh", `${"a#".repeat(50_000)} # shellcheck disable-x`],
-  "quotes in YAML": ["a.yml", `${"a' ".repeat(50_000)} # zizmor: ignored`],
+  "spaces in a comment": ["a.js", 100_000, (n) => `// ${" ".repeat(n)}eslint-disable-x`],
+  "slashes in minified code": ["a.js", 50_000, (n) => `${"a/b;".repeat(n)} // eslint-disable-x`],
+  "ShellCheck settings": ["a.sh", 20_000, (n) => `# shellcheck ${'a="b" '.repeat(n)}disable-x`],
+  "hash marks": ["a.sh", 50_000, (n) => `${"a#".repeat(n)} # shellcheck disable-x`],
+  "quotes in YAML": ["a.yml", 50_000, (n) => `${"a' ".repeat(n)} # zizmor: ignored`],
 };
-for (const [name, [file, line]] of Object.entries(LONG_LINES)) {
+for (const [name, [file, size, contentOfSize]] of Object.entries(LONG_LINES)) {
   test(`a long line of ${name} is read in linear time`, () => {
-    const started = performance.now();
-    assert.deepEqual(inline(file, line), []);
-    assert.ok(performance.now() - started < 3000);
+    const scan = (line) => assert.deepEqual(inline(file, line), []);
+    assertLinearGrowth(name, { scanner: scanInlineSuppressions, scan, contentOfSize, size });
   });
 }

@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import process from "node:process";
 import test from "node:test";
 
 import { collectPythonHelperNames, readPythonLayout } from "./lib/cant-fail-python.mjs";
 import { evaluateCantFailTests } from "./lib/cant-fail-scanners.mjs";
+import { assertLinearGrowth } from "./linear-growth.mjs";
 
 function scanPythonTest(source) {
   return evaluateCantFailTests([{ path: "tests/test_layout.py", content: source }], "error").map(
@@ -531,24 +531,34 @@ def in_a_string():
 });
 
 test("evaluateCantFailTests reads nested helpers with a string that runs to the end in linear time", () => {
-  const defs = Array.from({ length: 400 }, (_, k) => `${" ".repeat(k)}def h():`);
-  const content = `${[...defs, `${" ".repeat(400)}s = """`, "x"].join("\n")}${"\n".repeat(100_000)}"""\n`;
-  const before = process.threadCpuUsage();
-  evaluateCantFailTests([{ path: "tests/test_big.py", content }], "error");
-  const { user, system } = process.threadCpuUsage(before);
-  const cpuMs = (user + system) / 1000;
-  assert.ok(cpuMs < 1_000, `took ${cpuMs} ms of CPU time`);
+  const scan = (content) =>
+    evaluateCantFailTests([{ path: "tests/test_big.py", content }], "error");
+  const contentOfSize = (blankLines) => {
+    const depth = blankLines / 250;
+    const defs = Array.from({ length: depth }, (_, k) => `${" ".repeat(k)}def h():`);
+    const code = [...defs, `${" ".repeat(depth)}s = """`, "x"].join("\n");
+    return `${code}${"\n".repeat(blankLines)}"""\n#`.padEnd(2 * blankLines, "#");
+  };
+  assertLinearGrowth("nested helpers", {
+    scanner: evaluateCantFailTests,
+    scan,
+    contentOfSize,
+    size: 100_000,
+  });
 });
 
 test("evaluateCantFailTests reads f-string fields across many lines in linear time", () => {
   const field = `x{ {1: "("}[1] + f"{"'''"}" } # (\n`;
-  const content = `def test_fields():\n    run(f"""\n${field.repeat(20_000)}""")\n    assert run\n`;
-  const before = process.threadCpuUsage();
-  const findings = evaluateCantFailTests([{ path: "tests/test_fields.py", content }], "error");
-  const { user, system } = process.threadCpuUsage(before);
-  const cpuMs = (user + system) / 1000;
-  assert.deepEqual(findings, []);
-  assert.ok(cpuMs < 1_000, `took ${cpuMs} ms of CPU time`);
+  const files = (content) => [{ path: "tests/test_fields.py", content }];
+  const scan = (content) => assert.deepEqual(evaluateCantFailTests(files(content), "error"), []);
+  const contentOfSize = (fields) =>
+    `def test_fields():\n    run(f"""\n${field.repeat(fields)}""")\n    assert run\n`;
+  assertLinearGrowth("f-string fields", {
+    scanner: evaluateCantFailTests,
+    scan,
+    contentOfSize,
+    size: 20_000,
+  });
 });
 
 test("collectPythonHelperNames reads a file of reopened strings in linear time", () => {
