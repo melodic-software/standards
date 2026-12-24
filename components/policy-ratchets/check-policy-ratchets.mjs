@@ -17,6 +17,7 @@ import {
   strictestMode,
   strictestResult,
 } from "./lib/evaluator.mjs";
+import { findExceptionProblems } from "./lib/org-literal-rules.mjs";
 import { SKIPPED_PATH_RE } from "./lib/test-files.mjs";
 
 export {
@@ -331,6 +332,7 @@ function readRatchets(jsonText, source) {
   requireValidMode(source, "checks.ratchets.mode", ratchets?.mode);
   requireValidMode(source, "checks.runChecks.policyRatchetsMode", modeOverride);
   requireNoProblems(source, findOverrideProblems(ratchets, "checks.ratchets"));
+  requireNoProblems(source, findExceptionProblems(ratchets, "checks.ratchets"));
   return modeOverride === undefined ? ratchets : { ...ratchets, mode: modeOverride };
 }
 

@@ -87,3 +87,21 @@ test("the live files of a plugin named evals are read, and eval cases, ID probes
     assert.equal(added(file), 0, file);
   }
 });
+
+test("a line that must name the version is cleared as the message says", () => {
+  const workflow = ".github/workflows/a.yml";
+  const step = "          claude --model claude-opus-9-1\n";
+  const marker = "# literal-ban: allow model-version pinned for a comparison\n";
+  const inWorkflow = evaluate(step, "", { file: workflow });
+  assert.deepEqual(blockedLines(inWorkflow), [["model-version", 1]]);
+  assert.match(inWorkflow.blockingFindings[0].message, /move the name to a script that it calls/u);
+  assert.ok(
+    blockedLines(evaluate(marker + step, "", { file: workflow })).some(
+      ([rule]) => rule === "model-version",
+    ),
+  );
+  assert.deepEqual(
+    evaluate(marker + step.trim(), "", { file: "scripts/a.sh" }).blockingFindings,
+    [],
+  );
+});

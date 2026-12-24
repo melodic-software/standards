@@ -144,7 +144,7 @@ export function scanText(text, file, { forbidLiterals = [] } = {}) {
   });
 }
 
-function shouldScanPath(rel, includeTests) {
+export function shouldScanPath(rel, includeTests = false) {
   return (
     CODE_AND_WORKFLOW_EXT_RE.test(rel) &&
     !SKIP_PATH_RE.test(rel) &&

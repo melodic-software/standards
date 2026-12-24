@@ -1,7 +1,11 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-import { compileRules, scanFileContent } from "../../literal-ban-policy/check-literal-bans.mjs";
+import {
+  compileRules,
+  scanFileContent,
+  selectRules,
+} from "../../literal-ban-policy/check-literal-bans.mjs";
 
 const POLICY_PATH = path.resolve(
   import.meta.dirname,
@@ -10,13 +14,6 @@ const POLICY_PATH = path.resolve(
 const RULES = compileRules(JSON.parse(readFileSync(POLICY_PATH, "utf8")));
 const [RULE] = RULES;
 const FULL_NAME = new RegExp(`${RULE.pattern}(?:[.-]\\d+)*`, "gi");
-
-function isCovered(file) {
-  return (
-    RULE.pathMatchers.some((matcher) => matcher.test(file)) &&
-    !RULE.excludeMatchers.some((matcher) => matcher.test(file))
-  );
-}
 
 function findNames(file, content) {
   const lines = content.split(/\r?\n/u);
@@ -46,13 +43,13 @@ export function evaluateAddedModelVersions(files, baseFiles) {
   const baseContents = new Map(baseFiles.map((file) => [file.path, file.content]));
   return files.flatMap(({ path: file, content }) => {
     const baseContent = baseContents.get(file) ?? "";
-    if (content === baseContent || !isCovered(file)) return [];
+    if (content === baseContent || selectRules(file, RULES).length === 0) return [];
     return addedNames(file, content, baseContent).map(({ rule, line, name, message }) => ({
       rule,
       file,
       line,
       severity: "error",
-      message: `${name}: ${message} Not a fix: the name of a newer version.`,
+      message: `${name}: ${message}`,
     }));
   });
 }

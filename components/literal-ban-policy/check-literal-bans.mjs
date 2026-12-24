@@ -8,11 +8,12 @@ import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
 import { globToRegExp } from "../max-file-lines/check-max-file-lines.mjs";
+import { isWorkflowOrAction } from "../policy-ratchets/lib/workflow-yaml.mjs";
 
 const GIT_MAX_BUFFER = 64 * 1024 * 1024;
 const MODULE_DIRECTORY = import.meta.dirname;
 export const DEFAULT_POLICY_PATH = path.join(MODULE_DIRECTORY, "policy.json");
-const COMMENT_LINE_RE = /^\s*(?:#|\/\/|\/\*|\*)/;
+const COMMENT_LINE_RE = /^\s*(?:#|\/\/|\/\*|\*(?:[\s/]|$))/;
 const ALLOW_MARKER_RE = /literal-ban:[ \t]*allow[ \t]+([a-z0-9-]+)[ \t]+(\S[^\n]*)/i;
 
 export function validatePolicy(policy, location = "policy") {
@@ -40,6 +41,7 @@ export function validatePolicy(policy, location = "policy") {
           !rule.excludeGlobs.every((glob) => typeof glob === "string" && glob.length > 0))) ||
       typeof rule.message !== "string" ||
       typeof rule.fixGuidance !== "string" ||
+      typeof rule.notAFix !== "string" ||
       typeof rule.sourceStandard !== "string"
     ) {
       throw new Error(`${location} contains an invalid rule entry: ${JSON.stringify(rule?.id)}`);
@@ -74,32 +76,46 @@ function toFinding(rule, file, line) {
     rule: rule.id,
     file,
     line,
-    message: `${rule.message} Fix: ${rule.fixGuidance}`,
+    message: `${rule.message} Fix: ${rule.fixGuidance} Not a fix: ${rule.notAFix}`,
     sourceStandard: rule.sourceStandard,
   };
 }
 
 export function scanFileContent(text, rel, compiledRules) {
+  const contentRules = compiledRules.filter((rule) => rule.target === "content");
+  if (contentRules.length === 0) return [];
   const findings = [];
   const lines = text.split(/\r?\n/);
   const hasCommentLines = !rel.endsWith(".md");
+  const mayHoldMarker = !isWorkflowOrAction(rel);
 
-  for (const rule of compiledRules) {
-    if (rule.target !== "content") {
-      continue;
-    }
+  for (const rule of contentRules) {
     for (let index = 0; index < lines.length; index += 1) {
       const line = lines[index];
-      if ((hasCommentLines && COMMENT_LINE_RE.test(line)) || isRuleAllowed(lines, index, rule.id)) {
-        continue;
-      }
-      if (rule.regex.test(line)) {
-        findings.push(toFinding(rule, rel, index + 1));
-      }
+      if (!rule.regex.test(line)) continue;
+      if (hasCommentLines && COMMENT_LINE_RE.test(line)) continue;
+      if (mayHoldMarker && isRuleAllowed(lines, index, rule.id)) continue;
+      findings.push(toFinding(rule, rel, index + 1));
     }
   }
 
   return findings;
+}
+
+export function selectRules(rel, compiledRules) {
+  return compiledRules.filter(
+    (rule) =>
+      rule.pathMatchers.some((matcher) => matcher.test(rel)) &&
+      !rule.excludeMatchers.some((matcher) => matcher.test(rel)),
+  );
+}
+
+export function scanFile(text, rel, compiledRules) {
+  const named = compiledRules.filter((rule) => rule.target === "path" && rule.regex.test(rel));
+  return [
+    ...named.map((rule) => toFinding(rule, rel, 1)),
+    ...scanFileContent(text, rel, compiledRules),
+  ];
 }
 
 export async function listTrackedFiles(root, { useGit = true } = {}) {
@@ -169,18 +185,7 @@ async function scanSingleFile(root, rel, matching, allowMissing) {
   const full = path.join(root, rel);
   const stat = await statCandidateFile(full, allowMissing);
   if (!stat) return null;
-  const fileFindings = [];
-  for (const rule of matching) {
-    if (rule.target === "path" && rule.regex.test(rel)) {
-      fileFindings.push(toFinding(rule, rel, 1));
-    }
-  }
-  const contentRules = matching.filter((rule) => rule.target === "content");
-  if (contentRules.length > 0) {
-    const text = await readFile(full, "utf8");
-    fileFindings.push(...scanFileContent(text, rel, contentRules));
-  }
-  return fileFindings;
+  return scanFile(await readFile(full, "utf8"), rel, matching);
 }
 
 function readFileAt(root, base, rel) {
@@ -238,11 +243,7 @@ export async function scanRepository({
   let filesScanned = 0;
 
   for (const rel of files) {
-    const matching = compiled.filter(
-      (rule) =>
-        rule.pathMatchers.some((re) => re.test(rel)) &&
-        !rule.excludeMatchers.some((re) => re.test(rel)),
-    );
+    const matching = selectRules(rel, compiled);
     if (matching.length === 0) continue;
     const fileFindings = await scanSingleFile(root, rel, matching, explicitFiles !== null);
     if (fileFindings === null) continue;

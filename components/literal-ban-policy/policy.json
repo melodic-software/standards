@@ -10,11 +10,13 @@
         ".github/workflows/*.yml",
         ".github/workflows/*.yaml",
         ".github/actions/**/action.yml",
+        ".github/actions/**/action.yaml",
         "scripts/**",
         ".github/scripts/**"
       ],
       "message": "Numeric 0/1 value used for a boolean *_DISABLED/*_ENABLED switch.",
-      "fixGuidance": "Use explicit lowercase 'true' or 'false' strings per standards/engineering/configuration-switch-naming.md.",
+      "fixGuidance": "Use explicit lowercase 'true' or 'false' strings per standards/engineering/configuration-switch-naming.md in melodic-software/standards.",
+      "notAFix": "yes or no values, a new name for the switch, or an exception.",
       "sourceStandard": "standards/engineering/configuration-switch-naming.md"
     },
     {
@@ -24,7 +26,8 @@
       "flags": "",
       "pathGlobs": [".github/workflows/*.yml", ".github/workflows/*.yaml"],
       "message": "Shell `sleep` polling detected inside a workflow file.",
-      "fixGuidance": "Replace shell sleep loops with event triggers or a bounded backoff helper per standards/engineering/engineering-philosophy.md.",
+      "fixGuidance": "Replace shell sleep loops with event triggers or a bounded backoff helper per standards/engineering/engineering-philosophy.md in melodic-software/standards.",
+      "notAFix": "the same endless loop in a script, or an exception.",
       "sourceStandard": "standards/engineering/engineering-philosophy.md"
     },
     {
@@ -34,7 +37,8 @@
       "flags": "",
       "pathGlobs": [".github/ISSUE_TEMPLATE/*.yml", ".github/ISSUE_TEMPLATE/*.yaml"],
       "message": "Issue form applies the `agent-ready` status label at filing.",
-      "fixGuidance": "Leave Work status unset at filing so triage sets it, per standards/process/issue-tracker.md.",
+      "fixGuidance": "Leave Work status unset at filing so triage sets it, per standards/process/issue-tracker.md in melodic-software/standards.",
+      "notAFix": "a workflow that adds the label at filing, or an exception.",
       "sourceStandard": "standards/process/issue-tracker.md"
     },
     {
@@ -48,22 +52,26 @@
         ".github/prompts/*.md"
       ],
       "message": "GitHub empty-answer sentinel `_No response_` committed in a template or prompt.",
-      "fixGuidance": "Supply real content or omit optional fields instead of committing `_No response_`, per components/issue-body-contract/README.md.",
+      "fixGuidance": "Supply real content or omit optional fields instead of committing `_No response_`, per components/issue-body-contract/README.md in melodic-software/standards.",
+      "notAFix": "another placeholder such as N/A, or an exception.",
       "sourceStandard": "components/issue-body-contract/README.md"
     },
     {
       "id": "actions-lock-narrow",
       "target": "content",
-      "pattern": "\\bgh\\s+actions-lock\\b(?!.*--no-narrow)",
+      "pattern": "\\bgh\\s+actions-lock\\b(?!\\\\?`)(?!.*--no-narrow)",
       "flags": "",
       "pathGlobs": [
         ".github/workflows/*.yml",
         ".github/workflows/*.yaml",
+        ".github/actions/**/action.yml",
+        ".github/actions/**/action.yaml",
         "scripts/**",
         ".github/scripts/**"
       ],
       "message": "`gh actions-lock` invoked without `--no-narrow`.",
-      "fixGuidance": "Run `gh actions-lock --no-narrow --no-interactive` so vendor major tags stay readable in workflow YAML per standards/engineering/github-actions-workflows.md.",
+      "fixGuidance": "Run `gh actions-lock --no-narrow --no-interactive` so vendor major tags stay readable in workflow YAML per standards/engineering/github-actions-workflows.md in melodic-software/standards.",
+      "notAFix": "a hand edit of the lock file, or an exception.",
       "sourceStandard": "standards/engineering/github-actions-workflows.md"
     },
     {
@@ -74,40 +82,48 @@
       "pathGlobs": [
         ".github/workflows/*.yml",
         ".github/workflows/*.yaml",
-        ".github/actions/**/action.yml"
+        ".github/actions/**/action.yml",
+        ".github/actions/**/action.yaml"
       ],
       "message": "`actions/cache` pinned below `@v6`.",
       "fixGuidance": "Upgrade to `actions/cache@v6` (or newer).",
+      "notAFix": "the commit SHA of an older version, or an exception.",
       "sourceStandard": "standards/engineering/github-actions-workflows.md"
     },
     {
       "id": "issue-title-bracket-prefix",
       "target": "content",
-      "pattern": "gh\\s+issue\\s+create\\b[^\\n]*--title\\s+['\"]\\[[A-Za-z0-9_-]+\\]",
+      "pattern": "\\bgh(?:\\s+-\\S+(?:\\s+[^-\\s]\\S*)?)*\\s+issue(?:\\s+-\\S+(?:\\s+[^-\\s]\\S*)?)*\\s+create\\b[^\\n]*\\s(?:--title|-t)(?:\\s+|=)['\"]\\[[A-Za-z0-9_-]+\\]",
       "flags": "",
       "pathGlobs": [
         ".github/workflows/*.yml",
         ".github/workflows/*.yaml",
+        ".github/actions/**/action.yml",
+        ".github/actions/**/action.yaml",
         "scripts/**",
         ".github/scripts/**"
       ],
       "message": "`gh issue create` uses a bracketed `[TAG]` title prefix.",
-      "fixGuidance": "Use a plain verb-first title with `--type <Type>` and a hidden HTML-comment body marker per standards/process/issue-tracker.md#issue-titles.",
+      "fixGuidance": "Use a plain verb-first title with `--type <Type>` and a hidden HTML-comment body marker per standards/process/issue-tracker.md#issue-titles in melodic-software/standards.",
+      "notAFix": "the same tag in other brackets, or an exception.",
       "sourceStandard": "standards/process/issue-tracker.md#issue-titles"
     },
     {
       "id": "adhoc-gh-label-create",
       "target": "content",
-      "pattern": "\\bgh\\s+label\\s+create\\b",
+      "pattern": "\\bgh(?:\\s+-\\S+(?:\\s+[^-\\s]\\S*)?)*\\s+label(?:\\s+-\\S+(?:\\s+[^-\\s]\\S*)?)*\\s+create\\b",
       "flags": "",
       "pathGlobs": [
         ".github/workflows/*.yml",
         ".github/workflows/*.yaml",
+        ".github/actions/**/action.yml",
+        ".github/actions/**/action.yaml",
         "scripts/**",
         ".github/scripts/**"
       ],
       "message": "Ad-hoc `gh label create` call found in automation.",
       "fixGuidance": "Declare repository labels in melodic-software/github-iac (`Labels.cs` / `GovernedRepositories.cs`) instead of creating them via CLI.",
+      "notAFix": "the same call through `gh api`, or an exception.",
       "sourceStandard": "standards/process/issue-tracker.md"
     },
     {
@@ -117,33 +133,38 @@
       "flags": "",
       "pathGlobs": [".github/workflows/*.yml", ".github/workflows/*.yaml"],
       "message": "Single-value prefix label `eval: run` referenced in workflow.",
-      "fixGuidance": "Trigger evals via `workflow_dispatch` or a multi-value label axis per standards/process/issue-tracker.md.",
+      "fixGuidance": "Trigger evals via `workflow_dispatch` or a multi-value label axis per standards/process/issue-tracker.md in melodic-software/standards.",
+      "notAFix": "the same label in another spelling, or an exception.",
       "sourceStandard": "standards/process/issue-tracker.md"
     },
     {
       "id": "raw-git-push-force",
       "target": "content",
-      "pattern": "\\bgit\\s+push\\b[^\\n]*(?:\\s--force(?:\\s|$)|\\s-f(?:\\s|$))",
+      "pattern": "\\bgit(?:\\s+-\\S+(?:\\s+[^-\\s]\\S*)?)*\\s+push\\b(?:[^\\n]*\\s(?:--force|-f)(?![\\w=-])|[^\\n;&|]*\\s-[a-zA-Z]*f[a-zA-Z]*(?![\\w=-]))",
       "flags": "",
       "pathGlobs": [
         ".github/workflows/*.yml",
         ".github/workflows/*.yaml",
+        ".github/actions/**/action.yml",
+        ".github/actions/**/action.yaml",
         "scripts/**",
         ".github/scripts/**"
       ],
       "excludeGlobs": ["**/*.jsonl"],
       "message": "Raw `git push --force` / `-f` found without `--force-with-lease`.",
-      "fixGuidance": "Use `git push --force-with-lease=<branch>:<sha>` on a feature branch per standards/process/agent-safety.md.",
+      "fixGuidance": "Use `git push --force-with-lease=<branch>:<sha>` on a feature branch per standards/process/agent-safety.md in melodic-software/standards.",
+      "notAFix": "a `+` before the branch name, or an exception.",
       "sourceStandard": "standards/process/agent-safety.md"
     },
     {
       "id": "floating-runner-latest",
       "target": "content",
-      "pattern": "runs-on:\\s*['\"]?(?:ubuntu|windows|macos)-latest['\"]?\\b",
+      "pattern": "(?:\\bruns-on:.*|:\\s*['\"]?|^\\s*-\\s*['\"]?|\\[[^\\][]*)\\b(?:ubuntu|windows|macos)-latest\\b",
       "flags": "",
       "pathGlobs": [".github/workflows/*.yml", ".github/workflows/*.yaml"],
       "message": "Floating `*-latest` runner label used.",
-      "fixGuidance": "Name a runner role, or a versioned label for a platform check, per standards/engineering/github-actions-workflows.md.",
+      "fixGuidance": "Name a runner role, or a versioned label for a platform check, per standards/engineering/github-actions-workflows.md in melodic-software/standards.",
+      "notAFix": "the same label from a variable or an input, or an exception.",
       "sourceStandard": "standards/engineering/github-actions-workflows.md"
     },
     {
@@ -153,7 +174,8 @@
       "flags": "i",
       "pathGlobs": [".github/workflows/**", ".github/scripts/**"],
       "message": "Internal file carries a `v2` or `phase-N` version qualifier.",
-      "fixGuidance": "Replace the canonical file in place instead of appending version qualifiers per standards/review/code-quality.md#authoring-hygiene.",
+      "fixGuidance": "Replace the canonical file in place instead of appending version qualifiers per standards/review/code-quality.md#authoring-hygiene in melodic-software/standards.",
+      "notAFix": "another suffix such as `new`, a second copy of the file, or an exception.",
       "sourceStandard": "standards/review/code-quality.md#authoring-hygiene"
     },
     {
@@ -173,7 +195,8 @@
         "**/*.tf"
       ],
       "message": "Vendor-prefixed Actions variable (`vars.<VENDOR>_*`) referenced outside canonical `*_PROVIDER_DISABLED` circuit breakers.",
-      "fixGuidance": "Use vendor-neutral canonical switches from components/configuration-switches/switches.json (`AUTOMATION_LANES_ENABLED`, `METERED_API_KEYS_ENABLED`, or `*_PROVIDER_DISABLED` circuit breakers) per standards/engineering/configuration-switch-naming.md.",
+      "fixGuidance": "Use vendor-neutral canonical switches from components/configuration-switches/switches.json (`AUTOMATION_LANES_ENABLED`, `METERED_API_KEYS_ENABLED`, or `*_PROVIDER_DISABLED` circuit breakers) per standards/engineering/configuration-switch-naming.md in melodic-software/standards.",
+      "notAFix": "another name that starts with a vendor, or an exception.",
       "sourceStandard": "standards/engineering/configuration-switch-naming.md"
     },
     {
@@ -193,7 +216,8 @@
         "**/*.tf"
       ],
       "message": "Legacy switch alias `SCAN_SEAL_PUBLIC_KEY` referenced.",
-      "fixGuidance": "Replace `SCAN_SEAL_PUBLIC_KEY` with the canonical `LANE_TRANSCRIPT_PUBLIC_KEY` variable per standards/engineering/configuration-switch-naming.md.",
+      "fixGuidance": "Replace `SCAN_SEAL_PUBLIC_KEY` with the canonical `LANE_TRANSCRIPT_PUBLIC_KEY` variable per standards/engineering/configuration-switch-naming.md in melodic-software/standards.",
+      "notAFix": "a new alias for the same key, or an exception.",
       "sourceStandard": "standards/engineering/configuration-switch-naming.md"
     },
     {
@@ -208,7 +232,8 @@
         ".github/actions/**/action.yaml"
       ],
       "message": "Inverted boolean polarity comparison against `'false'` on a `*_DISABLED` or `*_ENABLED` switch.",
-      "fixGuidance": "Use affirmative fail-closed checks (`== 'true'` for `*_ENABLED`, `!= 'true'` for `*_DISABLED` kill switches) per standards/engineering/configuration-switch-naming.md.",
+      "fixGuidance": "Use affirmative fail-closed checks (`== 'true'` for `*_ENABLED`, `!= 'true'` for `*_DISABLED` kill switches) per standards/engineering/configuration-switch-naming.md in melodic-software/standards.",
+      "notAFix": "the same comparison behind `!`, or an exception.",
       "sourceStandard": "standards/engineering/configuration-switch-naming.md"
     }
   ]

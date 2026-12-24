@@ -28,6 +28,9 @@
   "testRunnerFiles": [],
   "testFileGlobs": [],
   "unwiredTestExceptions": {},
+  "bannedLiterals": "error",
+  "bannedLiteralExceptions": {},
+  "magicIds": "warn",
   "contextBudgetsKb": {
     "AGENTS.md": 8,
     "prompts": 3,
