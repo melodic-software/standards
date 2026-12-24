@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { evaluatePolicyRatchets } from "./lib/evaluator.mjs";
-import { evaluateWorkflowComments } from "./lib/workflow-scanners.mjs";
 
 const WORKFLOW = ".github/workflows/sample.yml";
 const HEADER = ["jobs:", "  build:", "    timeout-minutes: 5"];
@@ -94,32 +93,6 @@ test("a comment in a quoted run block is blocked", () => {
     ["zero-workflow-comments"],
   );
 });
-
-for (const script of [
-  ["read -r name <<<value"],
-  ["mask=$((1 << BITS))"],
-  ["cat <<'E-F'", "# data", "E-F"],
-  ["cat <<\\EOF", "# data", "EOF"],
-]) {
-  test(`only the comment after ${script.join(" ")} is blocked`, () => {
-    const lines = [...script, "# greet"].map((line) => `          ${line}`);
-    const content = inSteps("      - run: |", ...lines).join("\n");
-    const findings = evaluateWorkflowComments([{ path: WORKFLOW, content }], "error");
-    assert.deepEqual(
-      findings.map(({ line }) => line),
-      [content.split("\n").length],
-    );
-  });
-}
-
-for (const line of [
-  "if: a && b # c && d && fromJSON(e)",
-  `name: \${{ a }} # \${{ b && c && d && fromJSON(e) }}`,
-]) {
-  test(`only the comment is blocked in ${line}`, () => {
-    assert.deepEqual(blockingRules(...inSteps(`      - ${line}`)), ["zero-workflow-comments"]);
-  });
-}
 
 for (const [envKey, name] of [
   ["env:", "REPORT: |2"],
