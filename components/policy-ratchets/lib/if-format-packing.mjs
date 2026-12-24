@@ -1,10 +1,12 @@
-const QUOTED_SCALAR_RE =
-  /(?=["'])(?<=(?:^|[-:?,[{]\s|[[{,]|["'\]}]\s*:|\s[&!]\S*\s)\s*)(?:'(?:[^']+|'')*'?|"(?:[^"\\]+|\\[\s\S]?)*"?)/gu;
+const COMMENT_OR_QUOTED_TEXT_RE =
+  /(?<!\S)#.*|(?=["'])(?<=(?:^|[-:?,[{]\s|[[{,]|["'\]}]\s*:|\s[&!]\S*\s)\s*)(?:'(?:[^']+|'')*'?|"(?:[^"\\]+|\\[\s\S]?)*"?)|(?<=\n[ \t]*)(?:'(?:[^'\n]|'')*'|"(?:[^"\\\n]|\\.)*")(?=[ \t]*:(?:\s|$))/gu;
 
 export function findYamlComments(lines) {
   const masked = lines
     .join("\n")
-    .replace(QUOTED_SCALAR_RE, (scalar) => scalar.replaceAll("#", "_"))
+    .replace(COMMENT_OR_QUOTED_TEXT_RE, (text) =>
+      text.startsWith("#") ? text : text.replaceAll("#", "_"),
+    )
     .split("\n");
   return masked.map((line) => line.search(/(?<!\S)#/u));
 }

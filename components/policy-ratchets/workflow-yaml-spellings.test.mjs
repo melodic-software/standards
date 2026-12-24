@@ -118,6 +118,11 @@ for (const [value, rules] of [
   ['"a \\" # b"', []],
   ["!!str 'a # b'", []],
   ['{"include":[{"name":"C # x"}]}', []],
+  ["\"Post the heading and\n  the 'Fixes # one' line\"", []],
+  ["'one\n  say \"a # b\" three' # greet", ["zero-workflow-comments"]],
+  ["one\n  'two # greet", ["zero-workflow-comments"]],
+  ["one # it: 'greet\ndescription: two # greet", Array(2).fill("zero-workflow-comments")],
+  ["one\n'a # b': two", []],
 ]) {
   test(`the name ${value} has ${rules.length} comments`, () => {
     assert.deepEqual(blockingRules(`name: ${value}`), rules);

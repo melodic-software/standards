@@ -429,10 +429,6 @@ export function evaluateWorkflowAndActionInputs(
   return files.map((file) => scanFileInputs(file, limits)).filter(Boolean);
 }
 
-function hasDisallowedInlineComment(line) {
-  return findYamlComments([line])[0] > 0 && !SHA_PIN_COMMENT_RE.test(line);
-}
-
 function makeCommentFinding(normalized, line, severity) {
   return {
     rule: "zero-workflow-comments",
@@ -478,24 +474,10 @@ function isSyncManagedCaller(normalized, lines) {
   );
 }
 
-function handleRunOrScriptCommentLine({ normalized, lines, index, line, severity, findings }) {
-  if (hasDisallowedInlineComment(line)) {
-    findings.push(makeCommentFinding(normalized, index + 1, severity));
-  }
-  return (
-    scanScriptBlockComments({
-      normalized,
-      lines,
-      startIndex: index + 1,
-      blockIndent: blockScalarIndent(line) ?? indentOf(line),
-      severity,
-      findings,
-    }) - 1
-  );
-}
-
 function scanFileComments(normalized, lines, severity, findings) {
   if (isSyncManagedCaller(normalized, lines)) return;
+  const found = [];
+  const yamlLines = lines.map(() => "");
   let blockIndent = -1;
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i] ?? "";
@@ -504,15 +486,27 @@ function scanFileComments(normalized, lines, severity, findings) {
     const blockState = advanceNestedBlock(line, indentOf(line), blockIndent);
     if (blockState.skip) continue;
     blockIndent = blockState.nestedBlockIndent;
+    yamlLines[i] = line;
     if (RUN_OR_SCRIPT_BLOCK_RE.test(trimmed)) {
       blockIndent = -1;
-      i = handleRunOrScriptCommentLine({ normalized, lines, index: i, line, severity, findings });
-      continue;
-    }
-    if (trimmed.startsWith("#") || hasDisallowedInlineComment(line)) {
-      findings.push(makeCommentFinding(normalized, i + 1, severity));
+      const nextIndex = scanScriptBlockComments({
+        normalized,
+        lines,
+        startIndex: i + 1,
+        blockIndent: blockScalarIndent(line) ?? indentOf(line),
+        severity,
+        findings: found,
+      });
+      i = nextIndex - 1;
     }
   }
+  for (const [index, column] of findYamlComments(yamlLines).entries()) {
+    const line = yamlLines[index];
+    const isPinnedVersion = column > indentOf(line) && SHA_PIN_COMMENT_RE.test(line);
+    if (column >= 0 && !isPinnedVersion)
+      found.push(makeCommentFinding(normalized, index + 1, severity));
+  }
+  findings.push(...found.toSorted((a, b) => a.line - b.line));
 }
 
 export function evaluateWorkflowComments(files, mode = DEFAULT_RATCHETS.zeroWorkflowComments) {
