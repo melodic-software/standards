@@ -121,11 +121,23 @@ with_automation '{"conventions":{"sourceControl":{"workspaceEnvironmentDown":tru
 PATH="$no_reader" lane_workspace_environment_down "$repo" "$base"
 assert_exit "without jq and node a file that names the setting keeps the worktrees" 0 "$?"
 assert_contains "the reason names the missing reader" "$LANE_DOWN_WHY" "neither jq nor node is on PATH"
-rm "$flat"/lib/automation-conventions*
-why="$(bash "$flat/caller.sh" "$repo" "$base")"
-assert_exit "without its helper a file that names the setting keeps the worktrees" 0 "$?"
-assert_contains "the reason names every file to copy" "$why" \
-  "Fix: copy automation-conventions.sh and the automation-conventions-query.* files there"
+assert_restore_reason() {
+  local why
+  why="$(bash "$flat/caller.sh" "$repo" "$base")"
+  assert_exit "with its helper $1 a file that names the setting keeps the worktrees" 0 "$?"
+  assert_contains "the reason names the $1 helper, its folder $2 and how to restore it" "$why" \
+    "automation-conventions.sh is missing or empty in $2. Not a fix: deleting automation.json or its settings. Fix: restore it from Git or run the sync that writes it; for an installed plugin, uninstall that plugin and install it again"
+}
+: >"$flat/lib/automation-conventions.sh"
+assert_restore_reason empty "$flat/lib"
+rm "$flat/lib/automation-conventions.sh"
+assert_restore_reason missing "$flat/lib"
+mkdir -p "$work/lefthook/lib"
+assert_restore_reason missing "$work/lefthook/lib"
+cp "$root"/components/lefthook/lib/automation-conventions{.sh,-query.jq,-query.mjs} "$work/lefthook/lib/"
+assert_eq "restoring the helper there clears that" "declares a Workspace environment down command" \
+  "$(bash "$flat/caller.sh" "$repo" "$base")"
+rm -r "$work/lefthook"
 with_automation '{"schemaVersion":1}'
 PATH="$no_reader" lane_workspace_environment_down "$repo" "$base"
 assert_exit "without jq and node a file that does not name the setting counts as unset" 1 "$?"

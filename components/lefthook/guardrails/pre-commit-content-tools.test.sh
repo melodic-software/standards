@@ -187,7 +187,7 @@ expect "the plugin folder layout: the pre-push scan loads through the wrapper" "
 git init -q "$COPY"
 git -C "$COPY" add .
 for part in git-hooks/{{commit,non-reindent}-ranges.awk,gitleaks-scan.sh} hooks/hook-{json,stdin,git,path}.sh \
-  lib/secret-detection/secret-patterns.sh lib/path-detection/hardcoded-path-patterns.sh \
+  lib/secret-detection/secret-patterns.sh lib/path-detection/{hardcoded,machine}-path-patterns.sh \
   lib/git-hooks/shared/{missing-tool.sh,{changed-ranges,nul-blob-paths}.awk}; do
   for state in missing empty; do
     spoil_part "$state" "$COPY/$part"
