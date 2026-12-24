@@ -58,6 +58,36 @@ assert_contains 'two secrets on one line: the hook reports the second' "$out" 'n
 assert_not_contains 'two secrets on one line: no report shows a part of the first' "$out" "${aws_key:4:8}"
 assert_not_contains 'two secrets on one line: no report shows a part of the second' "$out" "${app_token##*.}"
 
+make_repo "$work/stated-exceptions"
+repo="$work/stated-exceptions"
+remote="$repo/.git/info/lefthook-remotes/standards-main"
+printf '{ "checks": {} }\n' >"$repo/automation.json"
+git -C "$repo" add automation.json
+git -C "$repo" -c commit.gpgsign=false -c core.hooksPath= commit -qm base
+mkdir -p "${remote%/*}"
+ln -s "$root" "$remote"
+printf 'token: %s\n' "$app_token" >"$repo/notes.yaml"
+git -C "$repo" add notes.yaml
+message="$(run_hook)"
+fingerprint="$(sed -n 's/^notes\.yaml:1: github-app-installation-token, fingerprint //p' <<<"$message")"
+pragma="$(sed -n 's/.* put "\([^"]*\)" in a comment on that line.*/\1/p' <<<"$message")"
+ignore_comment="$(sed -n 's/.* \.gitleaksignore with "\([^"]*\)" directly above it.*/\1/p' <<<"$message")"
+ignore_comment="${ignore_comment/<link to the evidence>/https://example.com/sample}"
+
+assert_exception_clears_both_hooks() {
+  local out
+  git -C "$repo" add -A
+  run_hook >/dev/null
+  assert_exit "$1 clears the secret scan" 0 "$?"
+  out="$(cd "$repo" && sh "$remote/.lefthook/pre-commit/standards-policy-ratchets.sh" 2>&1)"
+  assert_eq "$1 passes the policy ratchets" 'exit 0' "exit $?$([[ "$out" != *'[error]'* ]] || printf '%s' "$out")"
+}
+printf 'token: %s # %s\n' "$app_token" "${pragma/<why>/a sample value}" >"$repo/notes.yaml"
+assert_exception_clears_both_hooks 'the comment that the message states'
+printf 'token: %s\n' "$app_token" >"$repo/notes.yaml"
+printf '%s\n%s\n' "${ignore_comment/<why>/a sample value}" "$fingerprint" >"$repo/.gitleaksignore"
+assert_exception_clears_both_hooks 'the .gitleaksignore entry that the message states'
+
 new_consumer broken-config
 printf 'title = [\n' >"$repo/.gitleaks.toml"
 out="$(run_hook)"

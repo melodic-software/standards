@@ -18,7 +18,7 @@ nothing for the other.
 | Git hook | `standards-gitleaks` at pre-commit ([`security.yaml`](../lefthook/security.yaml)) | `standards-pre-commit-content` and `standards-pre-push-content` ([`guardrails.yaml`](../lefthook/guardrails.yaml)) |
 | CI | the ci-workflows `gitleaks` action | the ci-workflows `publish-verified-commit` action, on an agent's patch before it is committed |
 | `gitleaks:allow` and `.gitleaksignore` | clear a finding | ignored |
-| Verified false positive | a `gitleaks:allow` pragma with the reason on that line, or a `.gitleaksignore` fingerprint | [change the text](../lefthook/guardrails/README.md#clearing-a-content-scan-finding) |
+| Verified false positive | `gitleaks:allow false-positive: <why>` in a comment on that line, or a `.gitleaksignore` fingerprint with `# false-positive: <why>: <link to the evidence>` directly above it | [change the text](../lefthook/guardrails/README.md#clearing-a-content-scan-finding) |
 
 A broadly valid policy change goes upstream; a genuinely different Gitleaks
 policy is the complete override below, which the content scan does not read.
