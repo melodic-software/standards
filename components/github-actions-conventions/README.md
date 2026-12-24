@@ -7,7 +7,7 @@ Canonical naming and structure rules for Melodic Software GitHub Actions workflo
 - Public reusable capabilities: stage-less imperative verb-first `<verb>[-<noun>].yml` (`capabilities` in `vocabulary.json`), restricted to `on: workflow_call` only and disallowing lifecycle stage prefixes.
 - Consumer trigger workflows: `<stage>-<function>[-<modifier>].yml` or `on-<event>.yml`. Allowed functions per stage live in `vocabulary.json`. Name workflows for purpose, not tool (`pr-scan-dependencies`, not `osv-scanner`).
 - Private nested reusable workflows: `_<kebab-case>.yml` (`privateWorkflows.pattern`), triggered only by `workflow_call` and callable only locally via `./` or `$/`.
-- Clean Platform Boundary (RFC 9512 §3.3): `.yml` strictly for GitHub platform files (`.github/workflows/*.yml`, `action.yml`, `.github/dependabot.yml`, `.github/ISSUE_TEMPLATE/*.yml`) plus temporary expand-phase exemptions (synced platform workflow/form templates derived from `distribution/sync-manifest.yml`, and distributed legacy component `.yml` configs) and the two chezmoi sources of the GitHub CLI `config.yml`, which must keep the name of their target; `.yaml` for all non-platform YAML (`.github/zizmor.yaml`, `.github/actionlint.yaml`, composite action helper configs, new `components/**` configs, `docs/conventions/*.yaml`). Composite action `action.yml` and helper `.yaml` configs occupy separate boundary contexts so helpers do not contradict `action.yml`.
+- Clean Platform Boundary (RFC 9512 §3.3): `.yml` strictly for GitHub platform files (`.github/workflows/*.yml`, `action.yml`, `.github/dependabot.yml`, `.github/ISSUE_TEMPLATE/*.yml`) plus temporary expand-phase exemptions (synced platform workflow/form templates derived from `distribution/sync-manifest.yml`, and the tool, manifest and component configs that `LEGACY_NON_PLATFORM_YML` lists in [`platform-boundary.mjs`](platform-boundary.mjs)) and the two chezmoi sources of the GitHub CLI `config.yml`, which must keep the name of their target; `.yaml` for all non-platform YAML (`.github/zizmor.yaml`, `.github/actionlint.yaml`, composite action helper configs, new `components/**` configs, `docs/conventions/*.yaml`). Composite action `action.yml` and helper `.yaml` configs occupy separate boundary contexts so helpers do not contradict `action.yml`.
 - Workflow `name:`: file stem in Title Case, honoring `displayWords` in `vocabulary.json`. Private `_<kebab-case>.yml` reusable workflows accept either `_<Title Case>` (preferred for Actions sidebar distinction) or `<Title Case>`. Reusable workflow callers adopt the reusable's stem in Title Case.
 
 <!-- stages:begin -->
@@ -58,13 +58,13 @@ Update all coupled sites in the same rollout:
 
 - Structured lane config lives at `docs/conventions/<concern>.yaml` (validated by JSON Schema) beside `docs/conventions/<concern>.md`.
 - Org GitHub Apps use literal lowercase kebab-case (`apps` in `vocabulary.json`).
-- All workflow exemptions (`workflow-name` exact `expectedName`, `workflow-filename` pending renames) live in `vocabulary.json` (`exemptions`) with reasons; GitHub dynamic workflows need none.
+- All workflow exemptions live in `vocabulary.json` (`exemptions`) with reasons; GitHub dynamic workflows need none.
 
 ## Rules owned elsewhere
 
 | Rule | Owner |
 | --- | --- |
-| Runner selection, workflow lockfiles (`actions.lock`), `uses: $/...`, `parallel:` steps, and artifact/cache conventions | [github-actions-workflows.md](../../standards/engineering/github-actions-workflows.md) |
+| Workflow lockfiles (`actions.lock`), `uses: $/...`, `parallel:` steps, and artifact/cache conventions | [github-actions-workflows.md](../../standards/engineering/github-actions-workflows.md) |
 | Runner role of a job | [Runner selection](../../standards/engineering/github-actions-workflows.md#runner-selection) |
 | Reusable workflow approval by path | [runner-policy](../runner-policy/README.md) |
 | The top-level `concurrency` block of pull-request workflows | [concurrency-policy](../concurrency-policy/README.md) |
@@ -99,6 +99,7 @@ node components/github-actions-conventions/naming-lint.mjs --root . --mode enfor
 | `workflow-unparsable` | error | Workflow is not a YAML mapping |
 | `gate-ci-status` | error | `pr-require-checks` lacks `ci-status` |
 | `gate-ci-status-if` | error | `ci-status` lacks an `if:` expression containing `always()` or `!cancelled()` |
+| `gate-ci-status-needs-invalid` | error | `ci-status.needs` is not a job id string or a list of job id strings |
 | `gate-ci-status-needs-missing` | error | Non-advisory job in `pr-require-checks` omitted from `ci-status.needs` |
 | `gate-ci-status-needs-duplicate` | error | Duplicate job id in `ci-status.needs` |
 | `gate-ci-status-needs-unknown` | error | Unknown job id in `ci-status.needs` |
