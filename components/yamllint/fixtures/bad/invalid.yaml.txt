@@ -1,0 +1,6 @@
+name: Sample Config
+enabled: yes
+duplicate: 1
+duplicate: 2
+items:
+   - wrong-indent

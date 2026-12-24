@@ -1,4 +1,6 @@
 failure-threshold: warning
+# outside-limit: Dependabot updates base images (DL3006) but not OS/pip package pins:
+# https://github.com/hadolint/hadolint#rules
 ignored:
   - DL3008
   - DL3013
