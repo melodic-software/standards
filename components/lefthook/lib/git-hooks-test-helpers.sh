@@ -29,6 +29,16 @@ expect() {
   fi
 }
 
+spoil_part() {
+  rm "$2"
+  [[ "$1" == missing ]] || : >"$2"
+}
+
+states_restore_fix() {
+  local fix='Fix: restore it from Git or run the sync that writes it; for an installed or fetched hook, repeat the install with --force (lefthook install --force for a folder in lefthook-remotes). Not a fix: skipping the hook or writing the file by hand.'
+  [[ "$1" == *"$2 is missing or empty in $3, "*"$fix"* ]] && echo yes || echo no
+}
+
 says() { grep -qF -- "$2" <<<"$1" && echo yes || echo no; }
 
 TIMEFORMAT='%3U %3S'

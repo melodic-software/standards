@@ -568,12 +568,14 @@ mkdir -p "$WORK/copy/lefthook"
 cp -R "$HERE" "$PLUGIN/lib" "$WORK/copy/lefthook"
 cp -R "$PLUGIN/../path-detection" "$WORK/copy"
 partial="$WORK/copy/lefthook/${HERE##*/}"
-rm "$partial/push-destination.sh"
-out="$(CHECK="$partial/pre-push-content.sh" new_push)"
-expect "without push-destination.sh the scan stops and names the fix" "1|yes" \
-  "${out%%|*}|$(grep -q "push-destination.sh is missing in $partial, .*Fix: copy it there" <<<"$out" && echo yes)"
-cp "$HERE/push-destination.sh" "$partial"
-expect "copying push-destination.sh there clears that" "$unrelated_findings" "$(CHECK="$partial/pre-push-content.sh" new_push)"
+for state in missing empty; do
+  spoil_part "$state" "$partial/push-destination.sh"
+  out="$(CHECK="$partial/pre-push-content.sh" new_push)"
+  expect "with push-destination.sh $state the scan stops and names the fix" "1|yes" \
+    "${out%%|*}|$(states_restore_fix "$out" push-destination.sh "$partial")"
+  cp "$HERE/push-destination.sh" "$partial"
+  expect "restoring the $state push-destination.sh clears that" "$unrelated_findings" "$(CHECK="$partial/pre-push-content.sh" new_push)"
+done
 
 echo "pre-push-content: $PASS passed, $FAIL failed"
 ((FAIL == 0))
