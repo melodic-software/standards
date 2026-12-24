@@ -17,6 +17,8 @@ const PRIVATE_INVENTORY_SCRIPT = path.join(
   import.meta.dirname,
   "../components/lychee/private-repo-inventory.sh",
 );
+const SYNC_MANIFEST_SCRIPT = path.join(import.meta.dirname, "sync-manifest.mjs");
+const PLANNED_FILE = /^ {4}(\d{6}) (\S+) -> (\S+)$/u;
 const NOT_FAILING = new Set([null, "success", "neutral", "skipped"]);
 
 export const FULL_SWEEP_PATHS = new Set([
@@ -43,6 +45,7 @@ export function computeImpactedTargets({
   beforeManifest,
   afterManifest,
   privateTargets,
+  outdatedTargets = [],
   manifestPath = "distribution/sync-manifest.yml",
 }) {
   if (eventName !== "push" && eventName !== "schedule") {
@@ -60,8 +63,10 @@ export function computeImpactedTargets({
   );
   if (eventName === "schedule") {
     return selectTargets(
-      allTargets.filter((target) => privateTargets.includes(target)),
-      "nightly-private-targets",
+      allTargets.filter(
+        (target) => privateTargets.includes(target) || outdatedTargets.includes(target),
+      ),
+      "nightly-private-and-outdated-targets",
     );
   }
   const publicTargets = allTargets.filter((target) => !privateTargets.includes(target));
@@ -171,15 +176,76 @@ function readGitHub(endpoint) {
   );
 }
 
-function readFailingSyncPullRequests(targets) {
+function readSyncPullRequests(targets) {
   return targets.flatMap((target) =>
-    readGitHub(`repos/${target}/pulls?state=open&head=${OWNER}:${SYNC_BRANCH}`)
-      .filter(({ head }) => {
-        const runs = readGitHub(`repos/${target}/actions/runs?head_sha=${head.sha}&per_page=100`);
-        return hasFailingWorkflow(runs.workflow_runs);
-      })
-      .map(({ html_url: url }) => url),
+    readGitHub(`repos/${target}/pulls?state=open&head=${OWNER}:${SYNC_BRANCH}`).map(
+      ({ html_url: url, head }) => ({ target, url, sha: head.sha }),
+    ),
   );
+}
+
+function isFailing({ target, sha }) {
+  const runs = readGitHub(`repos/${target}/actions/runs?head_sha=${sha}&per_page=100`);
+  return hasFailingWorkflow(runs.workflow_runs);
+}
+
+function readSourceObjects(cwd) {
+  const entries = execFileSync("git", ["ls-files", "--stage", "-z"], {
+    cwd,
+    encoding: "utf8",
+    maxBuffer: Number.POSITIVE_INFINITY,
+  });
+  return new Map(
+    entries
+      .split("\0")
+      .filter(Boolean)
+      .map((entry) => {
+        const [metadata, file] = entry.split("\t");
+        return [file, metadata.split(" ")[1]];
+      }),
+  );
+}
+
+function runSyncManifest(cwd, args) {
+  const output = execFileSync(
+    process.execPath,
+    [SYNC_MANIFEST_SCRIPT, ...args, "--source-root", cwd],
+    { encoding: "utf8" },
+  );
+  return output.split("\n").filter(Boolean);
+}
+
+function readTargetTree(target, ref) {
+  try {
+    return readGitHub(`repos/${target}/git/trees/${ref}?recursive=1`);
+  } catch {
+    return { tree: [], truncated: true };
+  }
+}
+
+function hasSyncedContent(cwd, target, ref, sourceObjects) {
+  const { tree, truncated } = readTargetTree(target, ref);
+  const files = new Map(tree.map(({ path: file, mode, sha }) => [file, `${mode} ${sha}`]));
+  const planned = runSyncManifest(cwd, ["plan", "--targets", target])
+    .map((line) => PLANNED_FILE.exec(line))
+    .filter(Boolean);
+  const retired = runSyncManifest(cwd, ["retired-paths", "--target", target]);
+  return (
+    !truncated &&
+    planned.every(
+      ([, mode, source, destination]) =>
+        files.get(destination) === `${mode} ${sourceObjects.get(source)}`,
+    ) &&
+    !retired.some((file) => files.has(file))
+  );
+}
+
+function readOutdatedTargets(cwd, targets, pullRequests) {
+  const sourceObjects = readSourceObjects(cwd);
+  return targets.filter((target) => {
+    const ref = pullRequests.find((pullRequest) => pullRequest.target === target)?.sha ?? "HEAD";
+    return !hasSyncedContent(cwd, target, ref, sourceObjects);
+  });
 }
 
 function readGitChangedFiles(cwd, beforeSha, afterSha) {
@@ -239,24 +305,33 @@ function readSelectionInputs(cwd) {
   };
 }
 
-function reportFailingSyncPullRequests({ afterManifest, privateTargets }) {
-  const failing = readFailingSyncPullRequests(
-    Object.keys(afterManifest.targets).filter((target) => !privateTargets.includes(target)),
+function readNightlyInputs(cwd) {
+  const inputs = readSelectionInputs(cwd);
+  const publicTargets = Object.keys(inputs.afterManifest.targets).filter(
+    (target) => !inputs.privateTargets.includes(target),
   );
-  for (const url of failing) {
+  const pullRequests = readSyncPullRequests(publicTargets);
+  const failing = pullRequests.filter(isFailing);
+  for (const { url } of failing) {
     process.stdout.write(
-      `::error::No private repository was synced, because this public sync pull request fails: ${url}. Fix the cause in standards, let that pull request pass, then rerun this job. For an urgent fix, start this workflow by hand and name the targets.\n`,
+      `::error::No repository was synced, because the newest run of a workflow on this public sync pull request failed or was cancelled: ${url}. Fix the cause in standards, or rerun that workflow if it was cancelled. When the pull request passes, rerun this job. For an urgent sync, start this workflow by hand with dry-run off and name the targets. Not a fix: closing that pull request, or editing the synced files in it.\n`,
     );
   }
-  return failing.length > 0;
+  return failing.length > 0
+    ? null
+    : { ...inputs, outdatedTargets: readOutdatedTargets(cwd, publicTargets, pullRequests) };
 }
+
+const INPUT_READERS = new Map([
+  ["push", readSelectionInputs],
+  ["schedule", readNightlyInputs],
+]);
 
 function main() {
   const eventName = process.env.EVENT_NAME || "";
   const inputTargets = process.env.INPUT_TARGETS || "";
-  const inputs =
-    eventName === "push" || eventName === "schedule" ? readSelectionInputs(process.cwd()) : {};
-  if (eventName === "schedule" && reportFailingSyncPullRequests(inputs)) {
+  const inputs = INPUT_READERS.has(eventName) ? INPUT_READERS.get(eventName)(process.cwd()) : {};
+  if (inputs === null) {
     process.exitCode = 1;
     return;
   }

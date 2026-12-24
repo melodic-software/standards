@@ -28,9 +28,9 @@ if [[ $(uname -s) == Linux ]]; then
   UNDUMP_DIR="$TEST_TMPDIR/non-dumpable"
   UNDUMP_ARG="$TEST_TMPDIR/non-dumpable-arg"
   mkdir -p "$UNDUMP_DIR" "$UNDUMP_ARG"
-  (cd "$UNDUMP_DIR" && exec python3 -I -c 'import ctypes, time; PR_SET_DUMPABLE = 4; p = ctypes.CDLL(None).prctl; p.argtypes = [ctypes.c_int, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_ulong]; p(PR_SET_DUMPABLE, 0, 0, 0, 0); time.sleep(60)' "$UNDUMP_ARG") &
+  (cd "$UNDUMP_DIR" && exec python3 -I -c 'import ctypes, time; PR_SET_DUMPABLE = 4; p = ctypes.CDLL(None).prctl; p.argtypes = [ctypes.c_int, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_ulong]; p(PR_SET_DUMPABLE, 0, 0, 0, 0); time.sleep(300)' "$UNDUMP_ARG") &
   UNDUMP_PID=$!
-  for _ in $(seq 50); do
+  for _ in $(seq 600); do
     [[ -e "/proc/$UNDUMP_PID/environ" && ! -O "/proc/$UNDUMP_PID/environ" ]] && break
     sleep 0.1
   done

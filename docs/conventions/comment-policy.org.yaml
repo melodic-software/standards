@@ -1,5 +1,3 @@
-# The comment policy of every repository that names melodic-software/standards as its
-# standards_repository. A repository's own entries: docs/conventions/comment-policy.yaml there.
 # yaml-language-server: $schema=https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/plugins/code-tidying/schemas/comment-policy.schema.json
 comment_posture: necessary
 comment_lint: block

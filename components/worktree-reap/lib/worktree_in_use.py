@@ -1,5 +1,3 @@
-"""In-use worktree detector across Claude Code, Codex, Antigravity, and OS processes."""
-
 from __future__ import annotations
 
 import ctypes

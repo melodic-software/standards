@@ -78,7 +78,6 @@ scan_dir "$tmp/words" >/dev/null 2>&1
 rc=$?
 assert_exit 'words ending in ghs_ are not flagged (exit 0)' 0 "$rc"
 
-# The same token silenced with the native gitleaks:allow pragma is ignored.
 printf 'EXAMPLE_TOKEN=%s # gitleaks:allow\n' "$gh_token" >"$tmp/allow/ok.env"
 scan_dir "$tmp/allow" >/dev/null 2>&1
 rc=$?

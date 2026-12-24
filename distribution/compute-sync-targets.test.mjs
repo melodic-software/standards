@@ -60,6 +60,8 @@ components:
   base:
     files:
       base.txt: base.txt
+    previous-destinations:
+      - old-base.txt
 targets:
   melodic-software/alpha:
     managed:
@@ -70,7 +72,11 @@ targets:
 `,
   );
   writeFileSync(path.join(temp, "lychee.toml"), PRIVATE_INVENTORY);
+  writeFileSync(path.join(temp, "base.txt"), "v2\n");
+  execFileSync("git", ["init", "-q"], { cwd: temp });
+  execFileSync("git", ["add", "base.txt", "distribution"], { cwd: temp });
   for (const [endpoint, response] of Object.entries(responses)) {
+    if (response === undefined) continue;
     writeFileSync(path.join(temp, endpoint.replaceAll("/", "_")), JSON.stringify(response));
   }
   writeFileSync(
@@ -102,16 +108,40 @@ const ALPHA_PULL = {
   html_url: "https://github.com/melodic-software/alpha/pull/7",
   head: { sha: "abc123" },
 };
+const ALPHA_PASSING_RUNS = {
+  workflow_runs: [{ workflow_id: 1, run_number: 1, conclusion: "success" }],
+};
 
-test("the nightly run selects every private target and no public one", () => {
-  assert.deepEqual(
+function alphaTree(ref) {
+  return `repos/melodic-software/alpha/git/trees/${ref}?recursive=1`;
+}
+
+function treeWithBase(content, overrides = {}) {
+  const sha = execFileSync("git", ["hash-object", "--stdin"], { input: content, encoding: "utf8" });
+  return {
+    truncated: false,
+    tree: [{ path: "base.txt", mode: "100644", type: "blob", sha: sha.trim(), ...overrides }],
+  };
+}
+const CURRENT_TREE = treeWithBase("v2\n");
+const OUTDATED_TREE = treeWithBase("v1\n");
+
+test("the nightly run selects every private target and only the outdated public ones", () => {
+  const nightly = (outdatedTargets) =>
     computeImpactedTargets({
       eventName: "schedule",
       afterManifest: MANIFEST,
       privateTargets: PRIVATE_TARGETS,
-    }),
-    { run: true, targets: "melodic-software/vault", reason: "nightly-private-targets" },
-  );
+      outdatedTargets,
+    });
+  const reason = "nightly-private-and-outdated-targets";
+
+  assert.deepEqual(nightly([]), { run: true, targets: "melodic-software/vault", reason });
+  assert.deepEqual(nightly(["melodic-software/beta"]), {
+    run: true,
+    targets: "melodic-software/beta,melodic-software/vault",
+    reason,
+  });
 });
 
 test("a manual start keeps its targets, private ones included", () => {
@@ -364,17 +394,55 @@ test("a pull request fails only on the newest run of a workflow", () => {
   assert.equal(hasFailingWorkflow([run(1, 5, "success"), run(2, 1, "startup_failure")]), true);
 });
 
-test("the nightly run syncs private targets when no public sync pull request fails", (t) => {
-  const withoutPullRequest = runNightly(t, { [ALPHA_PULLS]: [] });
+test("the nightly run leaves an up-to-date public target alone", (t) => {
+  const withoutPullRequest = runNightly(t, {
+    [ALPHA_PULLS]: [],
+    [alphaTree("HEAD")]: CURRENT_TREE,
+  });
   assert.equal(withoutPullRequest.status, 0, withoutPullRequest.stderr);
   assert.equal(withoutPullRequest.output, "run=true\ntargets=melodic-software/vault\n");
 
   const stillRunning = runNightly(t, {
     [ALPHA_PULLS]: [ALPHA_PULL],
     [ALPHA_RUNS]: { workflow_runs: [{ workflow_id: 1, run_number: 1, conclusion: null }] },
+    [alphaTree("abc123")]: CURRENT_TREE,
   });
   assert.equal(stillRunning.status, 0, stillRunning.stderr);
   assert.equal(stillRunning.output, "run=true\ntargets=melodic-software/vault\n");
+});
+
+test("the nightly run syncs a public target again after a deferred sync", (t) => {
+  const both = "run=true\ntargets=melodic-software/alpha,melodic-software/vault\n";
+  const mergedOutdated = {
+    "old content": OUTDATED_TREE,
+    "a missing file": { truncated: false, tree: [] },
+    "a wrong file mode": treeWithBase("v2\n", { mode: "100755" }),
+    "a list that GitHub cut short": { ...CURRENT_TREE, truncated: true },
+    "a list that cannot be read": undefined,
+  };
+  for (const [what, tree] of Object.entries(mergedOutdated)) {
+    const nightly = runNightly(t, { [ALPHA_PULLS]: [], [alphaTree("HEAD")]: tree });
+    assert.equal(nightly.status, 0, nightly.stderr);
+    assert.equal(nightly.output, both, what);
+  }
+
+  const openPullRequestOutdated = runNightly(t, {
+    [ALPHA_PULLS]: [ALPHA_PULL],
+    [ALPHA_RUNS]: ALPHA_PASSING_RUNS,
+    [alphaTree("abc123")]: OUTDATED_TREE,
+  });
+  assert.equal(openPullRequestOutdated.status, 0, openPullRequestOutdated.stderr);
+  assert.equal(openPullRequestOutdated.output, both);
+});
+
+test("the nightly run syncs a public target that still has a retired file", (t) => {
+  const retired = { path: "old-base.txt", mode: "100644", type: "blob", sha: "0".repeat(40) };
+  const nightly = runNightly(t, {
+    [ALPHA_PULLS]: [],
+    [alphaTree("HEAD")]: { ...CURRENT_TREE, tree: [...CURRENT_TREE.tree, retired] },
+  });
+  assert.equal(nightly.status, 0, nightly.stderr);
+  assert.equal(nightly.output, "run=true\ntargets=melodic-software/alpha,melodic-software/vault\n");
 });
 
 test("the nightly run fails, names the pull request and syncs nothing when a public one fails", (t) => {
@@ -386,7 +454,7 @@ test("the nightly run fails, names the pull request and syncs nothing when a pub
   assert.equal(held.output, "");
   assert.match(
     held.stdout,
-    /^::error::.*https:\/\/github\.com\/melodic-software\/alpha\/pull\/7/mu,
+    /^::error::.*https:\/\/github\.com\/melodic-software\/alpha\/pull\/7\. Fix .* Not a fix: /mu,
   );
 });
 
@@ -434,6 +502,15 @@ test("the sync workflow runs once a night and hands every event but a manual sta
       "github.event_name == 'workflow_dispatch'",
     ],
   );
+});
+
+test("a rerun of the nightly run compares with main, which the sync writes", () => {
+  const { jobs } = readRepoYaml(".github/workflows/maintenance-sync-standards.yml");
+  const checkout = jobs["select-targets"].steps.find(({ uses }) =>
+    uses?.startsWith("actions/checkout@"),
+  );
+
+  assert.match(checkout.with.ref, /github\.event_name == 'schedule' && 'main' \|\| github\.sha/u);
 });
 
 test("every sync that writes waits in one queue, whatever its targets", () => {

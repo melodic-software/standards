@@ -418,7 +418,6 @@ ${VERIFY_TRIGGER_JOB}
 `;
 }
 
-/** Every rendered file: the synced component first, then standards' own copy where it has one. */
 export function renderAllCallers() {
   const prCheckContract = renderPrCheckContract();
   const prUnblock = renderPrUnblock();

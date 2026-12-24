@@ -26,7 +26,6 @@ done
 [[ -f "$config" ]] || die "config not found: $config"
 [[ $# -gt 0 ]] || die 'no checkout directories given'
 
-# The Primary location carries the offending `uses:` value; rows are 0-based.
 findings='.[] | select(.ident == "unpinned-uses") | .locations[]
   | select(.symbolic.kind == "Primary")
   | "\(.symbolic.key.Local.verbatim_path | ltrimstr($dir + "/")):\(.concrete.location.start_point.row + 1): \(.concrete.feature)"'
