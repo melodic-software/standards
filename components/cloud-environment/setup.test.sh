@@ -81,15 +81,6 @@ assert_contains 'setup.sh verifies the gh asset before installing it' \
 assert_contains 'README documents the gh version the script installs' \
   "$readme_text" "$gh_pin"
 
-declared SHFMT_VERSION '[0-9][0-9.]*' "setup.sh declares a shfmt pin (SHFMT_VERSION='<version>')" '<version>'
-shfmt_pin="$decl"
-declared SHFMT_SHA256 '[0-9a-f]\{64\}' 'setup.sh declares a 64-hex shfmt asset checksum (SHFMT_SHA256)' '<64 hex chars>'
-assert_contains 'setup.sh fetches shfmt from the pinned upstream release asset' \
-  "$script_text" 'https://github.com/mvdan/sh/releases/download/v${SHFMT_VERSION}/'
-assert_contains 'setup.sh verifies the shfmt asset before installing it' \
-  "$script_text" 'printf '"'"'%s  %s\n'"'"' "$SHFMT_SHA256" "$SHFMT_ASSET"'
-assert_contains 'README documents the shfmt version the script installs' \
-  "$readme_text" "$shfmt_pin"
 assert_contains 'README bootstrap URL matches the component path' \
   "$readme_text" \
   'raw.githubusercontent.com/melodic-software/standards/main/components/cloud-environment/setup.sh'
@@ -291,6 +282,12 @@ assert_eq 'the archive member is the one the CI action extracts' \
 printf 'const PINNED_SAMPLE_VERSION = "4.5.6";\n' >"$hook_tmp/sample.mjs"
 assert_eq 'a version constant of a CI adapter is read' '4.5.6' "$(quoted_pin "$hook_tmp/sample.mjs" PINNED_SAMPLE_VERSION)"
 
+read -ra ci_release_tools <<<"$(sed -n 's/^CI_RELEASE_TOOLS=(\(.*\))$/\1/p' "$script")"
+assert_contains 'shfmt is installed from its CI action' " ${ci_release_tools[*]} " ' shfmt '
+for tool in "${ci_release_tools[@]}"; do
+  assert_contains "README names $tool among the tools that CI pins" "$(grep '^- \*\*Versions\*\*' "$readme")" "\`$tool\`"
+done
+
 hook_line="$(report_hook_tool sample 1 2>&1)"
 assert_eq 'a tool that was not installed prints one line' 1 "$(printf '%s\n' "$hook_line" | wc -l | tr -d ' ')"
 assert_contains 'the line names the tool, the fix and the log' "$hook_line" \
@@ -340,6 +337,53 @@ lefthook_pin="$(jq -r '.devDependencies.lefthook' "$root/package.json")"
 assert_contains 'a missing lefthook says that no hook runs and which command installs it' "$hook_line" \
   "lefthook was not installed, so no git hook runs. Fix: run 'npm install --global lefthook@$lefthook_pin', then 'lefthook install' in the checkout. Not a fix: committing without the hooks"
 assert_eq 'a failed lock-file install reports every npm tool' 4 "$(grep -c 'was not installed' <<<"$hook_line")"
+
+HOOK_PYTHON_DIR="$hook_tmp/python"
+mkdir -p "$hook_tmp/python-bin"
+cat >"$hook_tmp/python-bin/curl" <<'SH'
+#!/bin/bash
+url="${*: -3:1}" destination="${*: -1}"
+case "$url" in
+  */hashed/sample-requirements.txt) echo 'sample==2.0.0 --hash=sha256:aaaa' >"$destination" ;;
+  */pin.mjs) echo 'const PINNED_SAMPLE_VERSION = "1.0.0";' >"$destination" ;;
+  */versioned/*) printf 404 && exit 22 ;;
+  */unavailable/*) printf 503 && exit 22 ;;
+  */truncated/*) printf 200 && exit 18 ;;
+  *) exit 1 ;;
+esac
+SH
+cat >"$hook_tmp/python-bin/uv" <<'SH'
+#!/bin/bash
+echo "$*" >>"$TEST_UV_CALLS"
+[[ "$1 $2" != "$TEST_UV_FAILS_ON" ]]
+SH
+chmod 0755 "$hook_tmp/python-bin/"*
+python_tool_install() {
+  : >"$hook_tmp/uv-calls"
+  PATH="$hook_tmp/python-bin:$PATH" TEST_UV_CALLS="$hook_tmp/uv-calls" TEST_UV_FAILS_ON="$2" \
+    install_uv_hook_tool sample "https://example.test/$1/pin.mjs" quoted_pin PINNED_SAMPLE_VERSION "$hook_tmp/sample-pin"
+}
+python_tool_install hashed none
+rc=$?
+assert_exit 'a Python tool with a hashed requirements file installs' 0 "$rc"
+uv_calls="$(cat "$hook_tmp/uv-calls")"
+assert_contains 'its install checks the hashes of that file' "$uv_calls" "--require-hashes --requirement $hook_tmp/sample-pin"
+assert_not_contains 'its install does not use the version constant' "$uv_calls" 'sample==1.0.0'
+assert_eq 'its command is linked into the bin directory' "$HOOK_PYTHON_DIR/sample/bin/sample" "$(readlink "$HOOK_BIN_DIR/sample")"
+python_tool_install hashed 'pip install'
+rc=$?
+assert_nonzero 'a failed hash check fails the install' "$rc"
+assert_not_contains 'a failed hash check does not fall back to the version constant' "$(cat "$hook_tmp/uv-calls")" 'tool install'
+python_tool_install versioned none
+rc=$?
+assert_exit 'a Python tool without a hashed requirements file installs' 0 "$rc"
+assert_eq 'its version is the constant that CI pins' 'tool install --force sample==1.0.0' "$(cat "$hook_tmp/uv-calls")"
+for fetch_failure in unavailable truncated; do
+  python_tool_install "$fetch_failure" none
+  rc=$?
+  assert_nonzero "a hashed requirements file that is $fetch_failure fails the install" "$rc"
+  assert_eq "a hashed requirements file that is $fetch_failure installs nothing without hashes" '' "$(cat "$hook_tmp/uv-calls")"
+done
 
 deadline="$(setup_value HOOK_TOOLS_DEADLINE_SECONDS)"
 assert_eq 'an install step gets the time that is left before the deadline' 50 \

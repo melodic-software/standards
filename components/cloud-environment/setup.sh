@@ -5,7 +5,7 @@
 # https://code.claude.com/docs/en/cloud-environments#script-requirements
 set -u
 
-SCRIPT_VERSION='2026-12-24.1'
+SCRIPT_VERSION='2026-12-24.2'
 STAMP='/opt/melodic-env-setup.done'
 STAMP_FALLBACK='/tmp/melodic-env-setup.done'
 VAULT_EXEC_URL='https://raw.githubusercontent.com/melodic-software/standards/main/components/cloud-environment/vault-exec'
@@ -16,13 +16,15 @@ CI_WORKFLOWS_RAW='https://raw.githubusercontent.com/melodic-software/ci-workflow
 CI_STATIC_ANALYSIS_TOOLS="$CI_WORKFLOWS_RAW/.github/actions/check-static-analysis/tools"
 STANDARDS_RAW='https://raw.githubusercontent.com/melodic-software/standards/main'
 HOOK_BIN_DIR='/usr/local/bin'
-CI_RELEASE_TOOLS=(gitleaks shellcheck editorconfig-checker typos actionlint)
+CI_RELEASE_TOOLS=(gitleaks shellcheck shfmt editorconfig-checker typos actionlint)
 HOOK_NPM_DIR='/opt/melodic-git-hook-tools'
+HOOK_PYTHON_DIR='/opt/melodic-git-hook-python-tools'
 HOOK_TOOLS_DEADLINE_SECONDS='200'
 LOG='/var/log/melodic-env-setup.log'
 SETUP_LOG="$LOG"
 log() { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*" >>"$LOG"; }
-fetch_to() { curl -fsSL --proto '=https' --connect-timeout 10 --max-time 30 --retry 2 --retry-delay 3 --retry-max-time 30 "$1" -o "$2" >>"$LOG" 2>&1; }
+fetch_printing_status() { curl -fsSL --write-out '%{http_code}' --proto '=https' --connect-timeout 10 --max-time 30 --retry 2 --retry-delay 3 --retry-max-time 30 "$1" -o "$2" 2>>"$LOG"; }
+fetch_to() { fetch_printing_status "$@" >/dev/null; }
 download_release() { curl --fail --location --proto '=https' --tlsv1.2 --output "$2" "$1" >>"$LOG" 2>&1; }
 scratch_file() { mktemp 2>/dev/null || echo "/tmp/melodic-$1.$$"; }
 
@@ -206,8 +208,20 @@ install_npm_hook_tools() {
     report_hook_tool "$tool" "$?"
   done
 }
+install_hashed_python_tool() {
+  local tool="$1" requirements="$2" tool_env="$HOOK_PYTHON_DIR/$1"
+  UV_VENV_CLEAR=1 timeout "$(hook_tool_seconds_left)" uv venv --no-config --python python3 "$tool_env" >>"$LOG" 2>&1 &&
+    timeout "$(hook_tool_seconds_left)" uv pip install --no-config --python "$tool_env" \
+      --only-binary :all: --require-hashes --requirement "$requirements" >>"$LOG" 2>&1 &&
+    ln -sfn "$tool_env/bin/$tool" "$(replaceable_bin_dir "$tool")/$tool" 2>>"$LOG"
+}
 install_uv_hook_tool() {
-  local tool="$1" pin_url="$2" pin_reader="$3" pin_name="$4" pin_file="$5" version
+  local tool="$1" pin_url="$2" pin_reader="$3" pin_name="$4" pin_file="$5" http_status version
+  if http_status="$(fetch_printing_status "${pin_url%/*}/$tool-requirements.txt" "$pin_file")"; then
+    install_hashed_python_tool "$tool" "$pin_file"
+    return
+  fi
+  [[ "$http_status" == 404 ]] || return 1
   fetch_to "$pin_url" "$pin_file" || return 1
   version="$("$pin_reader" "$pin_file" "$pin_name")"
   [[ -n "$version" ]] || return 1
@@ -335,11 +349,6 @@ GH_EXTENSION_PINS=(
   'github/gh-actions-lock|0.5.1|linux-amd64|94009f287cfcc046ff371824824c203a8a44c981ca2dac344052744897c29c3a'
   'github/gh-pr-artifact|0.5.1|linux-amd64|36d2307fb991d3752eb6c87ccfde1911288eb20faa1062cfdc5dc1a62990e126'
 )
-# shfmt publishes no checksums file: the hash is sha256sum of the linux_amd64 asset
-# from https://github.com/mvdan/sh/releases.
-SHFMT_VERSION='3.14.1'
-SHFMT_SHA256='76e77641faa025814b77f153b29796b8e6fa2fca03e0c76a691608b86c7ea7bf'
-SHFMT_ASSET='/tmp/shfmt'
 
 track_a_log="$(scratch_file env-track-a)"
 track_b_log="$(scratch_file env-track-b)"
@@ -384,19 +393,6 @@ track_e_log="$(scratch_file env-track-e)"
   else
     log "WARN gh extensions skipped: no pinned assets for $arch (amd64 only)"
   fi
-  if [[ "$arch" != 'x86_64' ]]; then
-    log "WARN shfmt install skipped: no pinned asset for $arch (amd64 only)"
-  elif ! download_release "https://github.com/mvdan/sh/releases/download/v${SHFMT_VERSION}/shfmt_v${SHFMT_VERSION}_linux_amd64" "$SHFMT_ASSET"; then
-    log "WARN shfmt $SHFMT_VERSION download failed"
-  elif ! printf '%s  %s\n' "$SHFMT_SHA256" "$SHFMT_ASSET" |
-    sha256sum --check --strict >>"$LOG" 2>&1; then
-    log "WARN shfmt $SHFMT_VERSION checksum mismatch; refusing to install"
-  elif ! install -m 0755 "$SHFMT_ASSET" /usr/local/bin/shfmt 2>>"$LOG"; then
-    log "WARN shfmt $SHFMT_VERSION install failed"
-  else
-    log "shfmt $SHFMT_VERSION installed"
-  fi
-  rm -f "$SHFMT_ASSET" 2>/dev/null
   ubuntu_ver="$(sed -n 's/^VERSION_ID="\{0,1\}\([0-9.]*\).*/\1/p' /etc/os-release)"
   if curl -fsSL "https://packages.microsoft.com/config/ubuntu/${ubuntu_ver}/packages-microsoft-prod.deb" \
     -o /tmp/msprod.deb >>"$LOG" 2>&1 &&
@@ -423,7 +419,7 @@ track_e_log="$(scratch_file env-track-e)"
       log 'WARN dotnet symlink failed'
     fi
   else
-    log 'WARN dotnet-install.sh fetch failed — check the Custom allowlist (see the cloud-environment README, Network prerequisite)'
+    log 'WARN dotnet-install.sh fetch failed, so .NET is missing. Fix: set the network access of the cloud environment to Full (see the cloud-environment README, Network prerequisite); if it is Full, the curl error above names the cause. Not a fix: removing the .NET pin'
   fi
 ) &
 
