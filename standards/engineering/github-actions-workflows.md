@@ -11,7 +11,7 @@ runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}
 timeout-minutes: 5
 ```
 
-- **Pick the role by the work:** `LIGHT`, `BUILD`, `AGENT`, `HOSTED_LIGHT` or `HOSTED_BUILD`. The [role table](https://github.com/melodic-software/ci-workflows/blob/main/docs/automation-policy.md#4-kill-switches-runners-and-secrets) says what each one may do. A job that holds a credential uses a `HOSTED_` role.
+- **Pick the role by the work:** `LIGHT`, `BUILD`, `AGENT`, `HOSTED_LIGHT` or `HOSTED_BUILD`. The [role table](https://github.com/melodic-software/ci-workflows/blob/main/docs/automation-policy.md#4-kill-switches-runners-and-secrets) says what each one may do. `AGENT` may hold the rotatable `modelCredentials` group only (eligible for SOC 2 Type 2 ephemeral-VM spillover); every other credential uses a `HOSTED_` role.
 - **The machine behind a role** is one organization variable per role, set in `melodic-software/github-iac`. Only private repositories can read it. Public repositories and pull requests from forks use the fallback, which is free for public repositories.
 - **Callers of a shared workflow pass no runner.** Each job in the shared workflow already names its role. Only `run-checks.yml` takes an optional `runner-role`, because its size depends on the repository.
 - **Platform checks** in public repositories may name `ubuntu-24.04-arm`, `windows-2025` or `macos-26`. Private repositories may not.
@@ -27,7 +27,7 @@ Use GitHub's native workflow dependency lockfile (`.github/workflows/actions.loc
 - **Pin only third-party actions by commit.** In workflow YAML, `require-sha-pins` asks for a full commit SHA on a third-party action. An action of an official vendor uses that vendor's major tag. [ADR 0010](https://github.com/melodic-software/standards/blob/main/docs/adr/0010-let-our-own-and-official-vendor-actions-float-and-pin-the-rest.md) names the vendors, the reason and the one repository that pins everything.
 - **Respect the lockfile's scope boundary.** `actions.lock` pins step-level `uses:` references (including transitive composite actions), not cross-repository reusable workflow calls (`jobs.<job_id>.uses`). Onboarding a workflow calling first-party step-level composite actions at `@main` freezes those step refs in `actions.lock`. The standards sync (`melodic-software/ci-workflows/.github/workflows/sync-standards.yml`) advances that entry to the current `ci-workflows` `main` in each target repository's sync pull request. Step actions therefore lag behind `ci-workflows` `main` until the repository's next sync pull request merges, while reusable workflow calls follow `main` at once ([When a repository is synced](https://github.com/melodic-software/standards/blob/main/distribution/README.md#when-a-repository-is-synced)).
 - **Known `gh actions-lock` caveats.** `gh actions-lock` ignores `.github/dependabot.yml` `cooldown.exclude` filters and emits `local-action` warnings for runtime-staged checkout paths such as `./.base/*`.
-- **A credential action belongs in a `HOSTED_` job.** The lockfile pins its commit; [Runner selection](#runner-selection) decides where it runs. No repository file grants an exception.
+- **A credential action belongs in a `HOSTED_` job (except `AGENT` with `modelCredentials` only).** The lockfile pins its commit; [Runner selection](#runner-selection) and [`runner-roles.json`](../../components/runner-roles/runner-roles.json) decide where it runs. No repository file grants a wider exception.
 
 ## Reusable-workflow calls and thin callers
 

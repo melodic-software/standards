@@ -104,6 +104,7 @@
               },
               "then": {
                 "type": "object",
+                "required": ["allowedSecretGroups"],
                 "properties": {
                   "variable": { "const": "RUNNER_ROLE_AGENT" },
                   "spilloverEligible": { "const": true },
@@ -124,6 +125,7 @@
               },
               "else": {
                 "type": "object",
+                "not": { "required": ["allowedSecretGroups"] },
                 "properties": {
                   "variable": {
                     "type": "string",

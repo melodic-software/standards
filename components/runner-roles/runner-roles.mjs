@@ -23,6 +23,18 @@ const VALID_TRUST_BOUNDARIES = new Set([
 const VALID_SECRET_BOUNDARIES = new Set(["soc2-ephemeral-vm-spillover", "immutable-hosted"]);
 const VALID_SECRET_GROUP_KEY = /^[a-z][a-zA-Z0-9]*$/u;
 const VALID_SECRET_NAME = /^[A-Z][A-Z0-9_]*$/u;
+const CONTROL_PLANE_SECRETS = new Set([
+  "APP_PRIVATE_KEY",
+  "GH_APP_PRIVATE_KEY",
+  "RELEASE_SIGNING_KEY",
+  "NUGET_API_KEY",
+  "NPM_TOKEN",
+]);
+const TRUST_BOUNDARY_RANK = Object.freeze({
+  "untrusted-spillover": 0,
+  "soc2-ephemeral-vm-spillover": 1,
+  "immutable-hosted": 2,
+});
 
 function validateRoleIdentity(entry, seenRoles) {
   if (typeof entry.role !== "string" || !VALID_ROLE_NAME.test(entry.role)) {
@@ -68,6 +80,11 @@ function validateSpilloverPosture(entry) {
   if (entry.credentialsAllowed) {
     throw new Error(
       `Spillover role ${entry.role} must declare spilloverEligible: true and credentialsAllowed: false`,
+    );
+  }
+  if (entry.allowedSecretGroups !== undefined) {
+    throw new Error(
+      `Non-credential spillover role ${entry.role} must not declare allowedSecretGroups`,
     );
   }
 }
@@ -143,25 +160,29 @@ function validateRoleCapabilities(entry, isHosted) {
   }
 }
 
-function validateSecretList(groupName, secrets) {
+function validateSecretList(groupName, secrets, globalSeenSecrets) {
   if (!Array.isArray(secrets) || secrets.length === 0) {
     throw new Error(`Secret group ${groupName} must declare a non-empty secrets array`);
   }
-  const seenSecrets = new Set();
   for (const secret of secrets) {
     if (typeof secret !== "string" || !VALID_SECRET_NAME.test(secret)) {
       throw new Error(
         `Secret group ${groupName} has invalid secret name: ${JSON.stringify(secret)}`,
       );
     }
-    if (seenSecrets.has(secret)) {
-      throw new Error(`Secret group ${groupName} duplicates secret ${secret}`);
+    if (globalSeenSecrets.has(secret)) {
+      throw new Error(`Secret ${secret} is duplicated across secret groups (${groupName})`);
     }
-    seenSecrets.add(secret);
+    if (groupName !== "controlPlaneCredentials" && CONTROL_PLANE_SECRETS.has(secret)) {
+      throw new Error(
+        `Control-plane secret ${secret} must belong strictly to controlPlaneCredentials`,
+      );
+    }
+    globalSeenSecrets.add(secret);
   }
 }
 
-function validateSecretGroup(groupName, group) {
+function validateSecretGroup(groupName, group, globalSeenSecrets) {
   if (!VALID_SECRET_GROUP_KEY.test(groupName)) {
     throw new Error(`Invalid secret group key: ${JSON.stringify(groupName)}`);
   }
@@ -179,20 +200,18 @@ function validateSecretGroup(groupName, group) {
   if (typeof group.requireHostedRole !== "boolean") {
     throw new Error(`Secret group ${groupName} requireHostedRole must be a boolean`);
   }
-  if (group.requiredTrustBoundary === "immutable-hosted" && !group.requireHostedRole) {
+  const requiresHosted = group.requiredTrustBoundary === "immutable-hosted";
+  if (group.requireHostedRole !== requiresHosted) {
     throw new Error(
-      `Secret group ${groupName} requires immutable-hosted and must set requireHostedRole: true`,
+      `Secret group ${groupName} requireHostedRole must equal ${requiresHosted} for requiredTrustBoundary ${group.requiredTrustBoundary}`,
     );
   }
-  if (
-    groupName === "controlPlaneCredentials" &&
-    group.requiredTrustBoundary !== "immutable-hosted"
-  ) {
+  if (groupName !== "modelCredentials" && group.requiredTrustBoundary !== "immutable-hosted") {
     throw new Error(
-      "Secret group controlPlaneCredentials must require trustBoundary immutable-hosted",
+      `Secret group ${groupName} must require trustBoundary immutable-hosted (only modelCredentials permits soc2-ephemeral-vm-spillover)`,
     );
   }
-  validateSecretList(groupName, group.secrets);
+  validateSecretList(groupName, group.secrets, globalSeenSecrets);
 }
 
 function validateSecretGroups(secretGroups) {
@@ -203,8 +222,35 @@ function validateSecretGroups(secretGroups) {
   if (groupEntries.length === 0) {
     throw new Error("Runner roles manifest secretGroups must not be empty");
   }
+  if (!Object.hasOwn(secretGroups, "controlPlaneCredentials")) {
+    throw new Error("Runner roles manifest must declare controlPlaneCredentials secret group");
+  }
+  const globalSeenSecrets = new Set();
   for (const [groupName, group] of groupEntries) {
-    validateSecretGroup(groupName, group);
+    validateSecretGroup(groupName, group, globalSeenSecrets);
+  }
+}
+
+function validateRoleSecretGroupLinks(roles, secretGroups) {
+  for (const entry of roles) {
+    if (!Array.isArray(entry.allowedSecretGroups)) {
+      continue;
+    }
+    const roleRank = TRUST_BOUNDARY_RANK[entry.capabilities.trustBoundary];
+    for (const groupName of entry.allowedSecretGroups) {
+      const group = secretGroups[groupName];
+      if (!group) {
+        throw new Error(
+          `Runner role ${entry.role} references unknown secret group ${JSON.stringify(groupName)}`,
+        );
+      }
+      const requiredRank = TRUST_BOUNDARY_RANK[group.requiredTrustBoundary];
+      if (roleRank < requiredRank) {
+        throw new Error(
+          `Runner role ${entry.role} trustBoundary ${entry.capabilities.trustBoundary} does not satisfy secret group ${groupName} (${group.requiredTrustBoundary})`,
+        );
+      }
+    }
   }
 }
 
@@ -238,6 +284,7 @@ export function validateRunnerRolesManifest(manifest) {
     }
   }
   validateSecretGroups(manifest.secretGroups);
+  validateRoleSecretGroupLinks(manifest.roles, manifest.secretGroups);
   return manifest;
 }
 
