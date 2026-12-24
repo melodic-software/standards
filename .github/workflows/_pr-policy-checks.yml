@@ -53,7 +53,7 @@ jobs:
             run: |
               node .github/capabilities/ci-tools/install-tool.ts yq
               node .github/capabilities/ci-tools/install-tool.ts gawk
-          - name: Check out the engineering-guidance plugin and the ecosystem-commands contract
+          - name: Check out the engineering-guidance plugin and what checks the ecosystem records
             if: ${{ !cancelled() }}
             uses: actions/checkout@v7
             with:
@@ -64,6 +64,8 @@ jobs:
                 docs/contracts/ecosystem-commands
                 plugins/code-metrics/scripts
                 plugins/engineering-guidance
+                plugins/toolchain/scripts
+                plugins/toolchain/skills/check/scripts
               persist-credentials: false
           - name: Check out the ci-workflows actions
             if: ${{ !cancelled() }}

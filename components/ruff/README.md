@@ -14,8 +14,9 @@ declare that floor in the root
 [version inference](https://docs.astral.sh/ruff/configuration/#inferring-the-python-version)
 then selects the minimum supported version. Ruff infers nothing when a
 configuration file is passed with `--config`, so in a repository without its own
-Ruff configuration the shared git hooks and CI read the field and pass
-`--target-version`. Without that declaration, Ruff's documented fallback applies
+Ruff configuration the shared git hooks, CI and [`ruff.sh`](ruff.sh), which the
+[Python record](../../docs/conventions/ecosystems/python.org.yaml) runs, read the
+field and pass `--target-version`. Without that declaration, Ruff's documented fallback applies
 instead of repository policy.
 
 Managed consumers do not edit the synced file. A nested Python project may use

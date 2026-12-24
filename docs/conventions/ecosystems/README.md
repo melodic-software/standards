@@ -22,7 +22,7 @@ Edit the file here and run the test. Change a command only to follow shared CI: 
 - **No versions.** The owner in the `install-hint` line holds the version.
 - **One line for each value.** `code-metrics` ignores a file that holds a block scalar (`|` or `>`).
 - **No tests.** `test-cmd` is `null`, except for Go, where shared CI runs the tests.
-- **Shared configuration.** Commands read it from a checkout of this repository: `STANDARDS_DIR`, else the clone under the `ghq` root. Where CI prefers the repository's own file, the command does too. Biome runs through [`components/biome/biome.sh`](../../../components/biome/biome.sh), which puts the repository's own file on top of the shared rules.
+- **Shared configuration.** Commands read it from a checkout of this repository: `STANDARDS_DIR`, else the clone under the `ghq` root. Where CI prefers the repository's own file, the command does too. Biome runs through [`components/biome/biome.sh`](../../../components/biome/biome.sh), which puts the repository's own file on top of the shared rules, and Ruff through [`components/ruff/ruff.sh`](../../../components/ruff/ruff.sh), which passes the repository's lowest Python version to the shared rules.
 
 ## What a repository sets itself
 
@@ -41,4 +41,4 @@ npm ci --prefix distribution
 node --test docs/conventions/ecosystems/ecosystem-commands.test.mjs
 ```
 
-The test needs Python, and checkouts of `ci-workflows` and `claude-code-plugins`: `CI_WORKFLOWS_DIR` and `CLAUDE_CODE_PLUGINS_DIR`, else the clones under the `ghq` root. It fails when an organization record is missing, breaks the schema, cannot be read by `code-metrics`, names a path that does not exist, runs a tool whose owner does not use it, no longer checks with a tool that its `install-hint` names, excludes files, or holds a version. In this repository's own records it also checks the configuration files that the commands name.
+The test needs Python, and checkouts of `ci-workflows` and `claude-code-plugins`: `CI_WORKFLOWS_DIR` and `CLAUDE_CODE_PLUGINS_DIR`, else the clones under the `ghq` root. It fails when an organization record is missing, breaks the schema, cannot be read by `code-metrics`, names a path that does not exist, runs a tool whose owner does not use it, no longer checks with a tool that its `install-hint` names, excludes files, holds a version, or holds a gate that no skill runs. In this repository's own records it also checks the configuration files that the commands name.

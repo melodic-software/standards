@@ -117,3 +117,7 @@ and owns its complete .NET analysis policy locally.
 from each analyzer package, the complexity limit, three rules that are off and
 three that stay on in an xunit v3 test project, the NuGet sources, whitespace, and
 System-first import ordering. Contract fixtures are not distributed.
+
+Dependabot updates the fixture packages. Its image has no .NET 11 SDK, and it
+[installs the SDK that a `global.json` names](https://github.com/dependabot/dependabot-core/blob/main/nuget/updater/common.ps1),
+so `fixtures/global.json` names the first one that builds `net11.0`.
