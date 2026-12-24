@@ -279,30 +279,24 @@ checks_files() {
 }
 
 checks_ranges_of_diff() {
-  local skip=0 kept="" rc
-  case "${1:-}" in
-    --skip-reindent) skip=1 ;;
-    --kept) kept="$2" ;;
-    *) ;;
-  esac
-  LC_ALL=C awk -v skip="$skip" -v kept="$kept" -f "$CHECKS_LIB_DIR/changed-ranges.awk"
+  local skip=0 rc
+  [[ "${1:-}" != --skip-reindent ]] || skip=1
+  LC_ALL=C awk -v skip="$skip" -f "$CHECKS_LIB_DIR/changed-ranges.awk"
   rc=$?
   ((rc == 0)) || checks_tool_failed awk "$rc" 'listing the changed lines'
   return "$rc"
 }
 
 checks_added_ranges() {
-  local -a which=()
-  case "$1" in
-    --skip-reindent) which=("$1") ;;
-    --kept) which=("$1" "$2") ;;
-    *) ;;
-  esac
-  shift "${#which[@]}"
+  local -a skip=()
+  if [[ "$1" == --skip-reindent ]]; then
+    skip=(--skip-reindent)
+    shift
+  fi
   local raw="$1" filter="$2"
   shift 2
   checks_diff "$@" -U0 --text --diff-filter="$filter" --src-prefix=a/ --dst-prefix=b/ --inter-hunk-context=0 2>/dev/null |
-    checks_ranges_of_diff ${which[@]+"${which[@]}"} >>"$raw"
+    checks_ranges_of_diff ${skip[@]+"${skip[@]}"} >>"$raw"
   local -a st=("${PIPESTATUS[@]}")
   local rc=0
   if ((st[0] != 0 && st[0] != 141)); then
@@ -388,60 +382,39 @@ checks_changed_lines() {
     skip=(--skip-reindent)
     shift
   fi
-  checks_changed_line_sets ${skip[@]+"${skip[@]}"} ACMR "${1:-$CHECKS_TMP/ranges}"
-}
-
-checks_changed_line_sets() {
-  local -a which=()
-  if [[ "$1" == --skip-reindent ]]; then
-    which=(--skip-reindent)
-    shift
-  fi
-  local filter="$1" out="$2" fresh="${3:-}" rc=0 m f o
-  local -a outs=("$out")
-  if [[ -n "$fresh" ]]; then
-    outs+=("$fresh")
-    which=(--kept "$fresh.raw")
-  fi
-  : >"$out.raw"
-  checks_added_ranges ${which[@]+"${which[@]}"} "$out.raw" "$filter" || rc=1
-  [[ -z "$fresh" ]] || which=(--kept "$fresh.other")
+  local out="${1:-$CHECKS_TMP/ranges}" rc=0 m
+  local raw="$out.raw"
+  : >"$raw"
+  checks_added_ranges ${skip[@]+"${skip[@]}"} "$raw" ACMR || rc=1
   while read -r m; do
-    : >"$out.other"
-    checks_added_ranges ${which[@]+"${which[@]}"} "$out.other" ACMRT "$m" || rc=1
-    for o in "${outs[@]}"; do
-      checks_intersect_ranges "$o.other" "$o.raw" >"$o.both" || {
-        checks_tool_failed awk "$?" 'listing the lines the merge adds'
-        rc=1
-      }
-      mv "$o.both" "$o.raw"
-    done
+    : >"$raw.other"
+    checks_added_ranges ${skip[@]+"${skip[@]}"} "$raw.other" ACMRT "$m" || rc=1
+    checks_intersect_ranges "$raw.other" "$raw" >"$raw.both" || {
+      checks_tool_failed awk "$?" 'listing the lines the merge adds'
+      rc=1
+    }
+    mv "$raw.both" "$raw"
   done < <(checks_merge_heads)
   if [[ "$CHECKS_MODE" == worktree ]]; then
+    local f
     while IFS= read -r -d '' f; do
-      for o in "${outs[@]}"; do printf '%s\t1\t2147483647\n' "$f" >>"$o.raw"; done
+      printf '%s\t1\t2147483647\n' "$f" >>"$raw"
     done < <(git ls-files --others --exclude-standard -z)
   fi
   local bin="$CHECKS_TMP/binary"
-  checks_binary_paths "$out.raw" "$bin" || rc=1
-  for o in "${outs[@]}"; do
-    checks_drop_binary "$o.raw" "$bin" "$o" || rc=1
-  done
-  return "$rc"
-}
-
-checks_drop_binary() {
-  local raw="$1" bin="$2" out="$3" l n=0
+  checks_binary_paths "$raw" "$bin" || rc=1
   if [[ ! -s "$bin" ]]; then
+    local l n=0
     { while IFS= read -r l && ((++n <= 256)); do printf '%s\n' "$l" || n=257; done <"$raw" >"$out"; } 2>/dev/null || n=257
-    ((n > 256)) || return 0
+    ((n > 256)) || return "$rc"
   fi
   awk -F '\t' -v bin="$bin" '
     BEGIN { while ((got = (getline b < bin)) > 0) drop[b] = 1; if (got < 0) exit 2 }
     !($1 in drop)' "$raw" >"$out" || {
     checks_tool_failed awk "$?" 'listing the changed lines'
-    return 1
+    rc=1
   }
+  return "$rc"
 }
 
 checks_binary_paths() {

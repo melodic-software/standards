@@ -380,7 +380,8 @@ gl_content_scan() {
     if ((${#scan_ids[@]})); then
       commits_ranges
     else
-      checks_changed_line_sets ACMRT "$CHECKS_TMP/ranges" "$CHECKS_TMP/path-ranges"
+      checks_changed_lines
+      checks_changed_lines --skip-reindent "$CHECKS_TMP/path-ranges"
     fi
     content_scan_fallback "$fb_findings" "${fb_keep_keys[@]}"
   fi

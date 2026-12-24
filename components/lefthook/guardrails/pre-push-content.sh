@@ -40,7 +40,9 @@ commit_ranges() {
   for p in "${parents[@]}"; do
     printf '%s %s\n' "$p" "$c" >"$CHECKS_TMP/push-ranges"
     : >"$CHECKS_TMP/ranges"
-    checks_added_ranges --kept "$CHECKS_TMP/path-ranges" "$CHECKS_TMP/ranges" ACMRT
+    : >"$CHECKS_TMP/path-ranges"
+    checks_added_ranges "$CHECKS_TMP/ranges" ACMRT
+    checks_added_ranges --skip-reindent "$CHECKS_TMP/path-ranges" ACMRT
     if ((k++ == 0)); then
       mv "$CHECKS_TMP/ranges" "$CHECKS_TMP/ranges.all"
       mv "$CHECKS_TMP/path-ranges" "$CHECKS_TMP/path-ranges.all"

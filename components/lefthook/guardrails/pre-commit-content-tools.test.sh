@@ -200,10 +200,6 @@ for program in changed-ranges.awk nul-blob-paths.awk; do
   cp "$PLUGIN/lib/$program" "$COPY/lib/git-hooks/shared"
   expect "copying $program there clears that" "$want" "$(CHECK="$COPY/git-hooks/pre-commit-content.sh" check "$REPO")"
 done
-sed 's/^checks_changed_line_sets/older_&/' "$PLUGIN/lib/check-lib.sh" >"$COPY/lib/git-hooks/shared/check-lib.sh"
-got="$(CHECK="$COPY/git-hooks/pre-commit-content.sh" check "$REPO")"
-expect "with a check-lib.sh older than the scan every hook stops and names the fix" "1|yes" \
-  "${got%%|*}|$(grep -q "check-lib.sh is older than the content scan .*Fix: copy check-lib.sh" <<<"$got" && echo yes)"
 
 echo "pre-commit-content-tools: $PASS passed, $FAIL failed"
 ((FAIL == 0))

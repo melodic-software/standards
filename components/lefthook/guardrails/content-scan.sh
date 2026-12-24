@@ -22,11 +22,6 @@ require_scan_program() {
   return 1
 }
 require_scan_program "$commit_ranges_awk" || return 1
-declare -F checks_changed_line_sets >/dev/null || {
-  printf 'guardrails: check-lib.sh is older than the content scan in %s, so the scan did not run. Fix: copy check-lib.sh and the files it needs again from components/lefthook/lib of melodic-software/standards. Not a fix: skipping the hook.\n' \
-    "$here" >&2
-  return 1
-}
 # shellcheck source=hook-json.sh
 . "$hook_json" || return 1
 # shellcheck source=hook-stdin.sh
@@ -342,6 +337,23 @@ hpp_judge() {
       match($0, /^[0-9]+:/) { printf "%s\t1\t%s:%s: machine-specific path (%s)\n", tag, ENVIRON["HPP_FILE"], substr($0, 1, RLENGTH - 1), label }' >>"${sinks[$1]}"
 }
 
+retyped_ranges() {
+  local f p all="$CHECKS_TMP/retyped"
+  : >"$all" || scan_failed .
+  for f in "$@"; do
+    [[ "$f" == *[\"\\[:cntrl:]]* ]] || printf '%s\t1\t2147483647\n' "$f" >>"$all" || scan_failed "$f"
+  done
+  for p in ${other_parents[@]+"${other_parents[@]}"}; do
+    : >"$all.other"
+    checks_added_ranges "$all.other" ACMRT "$p"
+    checks_intersect_ranges "$all.other" "$all" >"$all.both" ||
+      checks_tool_failed awk "$?" 'listing the lines the merge adds'
+    mv "$all.both" "$all"
+  done
+  cat "$all" >>"$CHECKS_TMP/ranges" || scan_failed .
+  cat "$all" >>"$CHECKS_TMP/path-ranges" || scan_failed .
+}
+
 oversize_notice() {
   local path=$1 commit=$2 reason=$3
   printf 'guardrails: %s%s is over %s bytes %s, so the content scan did not read it; check it for secrets and machine-specific paths yourself.\n' \
@@ -528,7 +540,8 @@ content_scan_text() {
     return $?
   fi
   if [[ "$CHECKS_MODE" == pre-commit || "$CHECKS_MODE" == worktree ]]; then
-    checks_changed_line_sets ACMRT "$CHECKS_TMP/ranges" "$CHECKS_TMP/path-ranges"
+    checks_changed_lines
+    checks_changed_lines --skip-reindent "$CHECKS_TMP/path-ranges"
   fi
   content_scan_fallback "$result"
 }
@@ -563,18 +576,22 @@ content_scan_fallback() {
       psizes+=("$s")
     done < <(checks_files --include-exact-renames)
   else
-    local -a staged=() blobs=() sizes=() tagged=() staged_commits=()
+    local -a staged=() blobs=() sizes=() retyped=() tagged=() staged_commits=()
     list_changes
     while next_change --report-unmatched; do
       case "$change_mode" in
         100644 | 100755) ;;
         *) continue ;;
       esac
+      [[ "$change_status" == T ]] && retyped+=("$change_path")
       staged+=("$change_path")
       blobs+=("$change_blob")
       tagged+=("$change_tag$change_path")
       staged_commits+=("$change_commit")
     done <"$CHECKS_TMP/changes"
+    if [[ "$CHECKS_MODE" == pre-commit ]] && ((${#retyped[@]})); then
+      retyped_ranges "${retyped[@]}"
+    fi
     for p in ${other_parents[@]+"${other_parents[@]}"}; do
       drop_unchanged "$p"
     done
@@ -743,6 +760,27 @@ scan_raw() {
 commits_log() {
   git -c core.quotePath=false log --no-walk=unsorted --stdin --root --no-show-signature --no-color --no-ext-diff --no-textconv \
     --diff-filter=ACMRT "$@" <"$CHECKS_TMP/scan-ids" 2>/dev/null
+}
+
+checks_diff() {
+  case "$CHECKS_MODE" in
+    pre-commit) git -c core.quotePath=false diff --cached --no-color --no-ext-diff --no-textconv "$@" -- ;;
+    worktree)
+      local base=HEAD
+      git rev-parse --verify --quiet HEAD >/dev/null 2>&1 || base="$CHECKS_EMPTY_TREE"
+      git -c core.quotePath=false diff "$base" --no-color --no-ext-diff --no-textconv "$@" --
+      ;;
+    pre-push)
+      local b l s rc=0
+      while read -r b l; do
+        git -c core.quotePath=false diff "$b" "$l" --no-color --no-ext-diff --no-textconv "$@" --
+        s=$?
+        ((rc)) || rc=$s
+      done <"$CHECKS_TMP/push-ranges"
+      return "$rc"
+      ;;
+    *) return 1 ;;
+  esac
 }
 
 commits_ranges() {
