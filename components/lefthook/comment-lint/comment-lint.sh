@@ -283,7 +283,7 @@ warm_run=""
 start_judge() {
   [[ -n "$reads_blobs_together" && -f "$warm_start" && -f "$warm_judge" ]] || return 0
   command -v python3 >/dev/null 2>&1 || return 0
-  # shellcheck source=comment-lint-warm.sh
+  # shellcheck source=/dev/null
   . "$warm_start" && start_warm_judge "$warm_judge" "$CHECKS_TMP"
 }
 run_judge() {
