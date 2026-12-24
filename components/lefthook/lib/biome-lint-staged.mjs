@@ -183,7 +183,7 @@ function report({ risen, notCompared, total }) {
   if (risen.some(isComplexity)) lines.push(`standards-lint-js: ${COMPLEXITY_FIX}\n`);
   if (leftOut > 0) {
     lines.push(
-      `standards-lint-js: left out ${String(leftOut)} error(s) that these files already had before this commit. Biome runs in auto mode (automation.json), so only new errors stop a commit.\n`,
+      `standards-lint-js: left out ${String(leftOut)} error(s) that these files already had before this commit. Biome runs in auto mode, so only new errors stop a commit.\n`,
     );
   }
   if (notCompared.length > 0) {

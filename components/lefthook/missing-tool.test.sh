@@ -16,7 +16,7 @@ export GIT_CONFIG_GLOBAL="$work/gitconfig" GIT_CONFIG_NOSYSTEM=1
 remote="$work/info/lefthook-remotes/standards-main"
 mkdir -p "$remote/components"
 cp -R "$root/.lefthook" "$remote/"
-cp -R "$root/components/lefthook" "$root/components/path-detection" "$root/components/biome" "$root/components/lua" "$root/components/literal-ban-policy" "$remote/components/"
+cp -R "$root/components/lefthook" "$root/components/path-detection" "$root/components/biome" "$root/components/check-defaults" "$root/components/lua" "$root/components/literal-ban-policy" "$remote/components/"
 mkdir -p "$remote/.github"
 cp "$root/.github/zizmor.yaml" "$remote/.github/"
 cp "$root/.hadolint.yaml" "$remote/"

@@ -5,7 +5,7 @@
 make_standards_remote() {
   local remote="$1"
   make_repo "$remote"
-  mkdir -p "$remote/components/lefthook" "$remote/components/biome" "$remote/components/path-detection" "$remote/.github"
+  mkdir -p "$remote/components/lefthook" "$remote/components/biome" "$remote/components/check-defaults" "$remote/components/path-detection" "$remote/.github"
   cp -R "$root/.lefthook" "$remote/.lefthook"
   cp -R "$root/components/max-file-lines" "$root/components/literal-ban-policy" "$remote/components/"
   cp -R "$root/components/lefthook/lib" "$root/components/lefthook/comment-lint" \
@@ -18,6 +18,7 @@ make_standards_remote() {
     "$root/.hadolint.yaml" "$root/package.json" "$remote/"
   cp "$root/.github/actionlint.yaml" "$root/.github/zizmor.yaml" "$remote/.github/"
   cp "$root"/components/biome/{biome,biome-complexity}.json "$remote/components/biome/"
+  cp "$root/components/check-defaults/check-defaults.json" "$remote/components/check-defaults/"
   git -C "$remote" add -A
   git -C "$remote" commit -q -m "seed remote"
 }

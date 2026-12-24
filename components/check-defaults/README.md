@@ -22,4 +22,4 @@ So a repository states only what differs. In a pull request the stricter of the 
 
 ## Delivery
 
-The sync copies the file into `melodic-software/ci-workflows`, next to the `resolve-run-checks-options` action. It is not read from this repository at run time, because that action runs first and decides whether `standards` is downloaded at all. Edit it here, never there.
+The sync copies the file into `melodic-software/ci-workflows`, next to the `resolve-run-checks-options` action. CI does not read it from this repository at run time, because that action runs first and decides whether `standards` is downloaded at all. The Biome commit hooks read it here, in the checkout they run from. Edit it here, never there.
