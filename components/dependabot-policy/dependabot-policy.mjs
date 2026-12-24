@@ -312,8 +312,28 @@ function entryFindings(key, entry, policy) {
   return findings;
 }
 
+function unusedReviewOnlyFindings(policy, repository, updates) {
+  const covers = (entry, { ecosystem, directory }) =>
+    isMapping(entry) &&
+    entry["package-ecosystem"] === ecosystem &&
+    [entry.directory, ...(Array.isArray(entry.directories) ? entry.directories : [])].some(
+      (pattern) => typeof pattern === "string" && path.posix.matchesGlob(directory, pattern),
+    );
+  return policy.autoMerge.reviewOnly
+    .filter((listed) => listed.repository.toLowerCase() === repository?.toLowerCase())
+    .filter((listed) => !updates.some((entry) => covers(entry, listed)))
+    .map(({ ecosystem, directory, dependency }) =>
+      finding(
+        "review-only-directory-unused",
+        `${ecosystem}:${directory}`,
+        `standards components/dependabot-policy/policy.json autoMerge.reviewOnly sends ${dependency} in this directory to an AI review, but no updates entry covers the directory. Fix: if the dependency moved, correct the policy entry's directory and basis; if the directory is gone, remove the policy entry; if both are still there, restore the updates entry. An updates entry for a directory that does not exist is not a fix.`,
+      ),
+    );
+}
+
 export async function auditRepository({
   root = process.cwd(),
+  repository,
   configPath = DEFAULT_CONFIG_PATH,
   policyPath = DEFAULT_POLICY_PATH,
   dependabotPath = DEFAULT_DEPENDABOT_PATH,
@@ -410,6 +430,8 @@ export async function auditRepository({
     }
   }
 
+  findings.push(...unusedReviewOnlyFindings(policy, repository, updates));
+
   for (const [key, exception] of Object.entries(exceptions)) {
     if (!seenKeys.has(key)) {
       findings.push(
@@ -458,6 +480,7 @@ export function parseArguments(argv) {
         dependabot: { default: DEFAULT_DEPENDABOT_PATH, type: "string" },
         json: { default: false, type: "boolean" },
         policy: { default: DEFAULT_POLICY_PATH, type: "string" },
+        repository: { type: "string" },
         root: { default: process.cwd(), type: "string" },
       },
       strict: true,
@@ -467,6 +490,7 @@ export function parseArguments(argv) {
       configPath: values.config,
       dependabotPath: values.dependabot,
       policyPath: values.policy,
+      repository: values.repository,
       json: values.json,
     };
   } catch (error) {

@@ -3,7 +3,7 @@
 Read-only enforceable contract for `.github/dependabot.yml`, checking batching (`groups`), release soak (`cooldown`), cadence (`schedule`), and open-PR caps (`open-pull-requests-limit`) against [`policy.json`](policy.json) ([`policy.schema.json`](policy.schema.json), [`dependabot-policy.schema.json`](dependabot-policy.schema.json)). See [`THREAT-MODEL.md`](THREAT-MODEL.md) for security boundaries and residual risks.
 
 ```sh
-node components/dependabot-policy/dependabot-policy.mjs --root .
+node components/dependabot-policy/dependabot-policy.mjs --root . --repository melodic-software/standards
 ```
 
 ## Readers
@@ -30,6 +30,8 @@ Each `updates` entry in `.github/dependabot.yml` must:
 - Set `cooldown.default-days >= 7`, and `cooldown.semver-major-days >= 7` where the ecosystem supports it (security updates bypass cooldown natively per GitHub [options reference](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference)).
 - Declare a `groups` block covering version updates.
 - Keep `open-pull-requests-limit <= 5` (omitted uses GitHub's default of 5).
+
+Each `autoMerge.reviewOnly` entry of the repository that `--repository` names must be in a directory that an `updates` entry covers (`review-only-directory-unused`).
 
 Under [zizmor `unpinned-uses`](../zizmor/README.md), first-party actions float on `@main`, official-vendor actions float on the vendor's major tag, and third-party actions pin full 40-hex SHAs. Repos onboarded to `.github/workflows/actions.lock` ([workflow authoring standard](../../standards/engineering/github-actions-workflows.md)) receive native lockfile SHA bumps in Dependabot `github-actions` PRs.
 
@@ -62,7 +64,7 @@ A tier's `cooldownDays: 0` lets `cooldown.exclude` list its patterns. A tier wit
 Auto-merge applies across all eight `autoMerge.ecosystems` (`github-actions`, `npm`, `pip`, `uv`, `nuget`, `dotnet-sdk`, `gomod`, `docker`):
 
 - **Direct auto-merge (skip AI review):** Every updated dependency matches `own`, `platform`, or `ecosystem`, every update is in that tier's `autoMergeUpdates` (`patch`, `minor`, or `zero-minor` — `>=1.0` majors always require AI review), none is listed in `autoMerge.reviewOnly`, `CI Status` passes, and `updated-dependencies` metadata matches the PR title/group list.
-- **AI-reviewed auto-merge:** Any `>=1.0` major update, any `community` dependency, or any `autoMerge.reviewOnly` security-critical dependency (`yaml` in `standards/distribution` and `claude-code-plugins/.github/actions/resolve-config`, `ajv` in `claude-code-plugins/.github/actions/resolve-config`, `@microsoft/tui-test` in `claude-code-plugins`, and `tedious` in `mcp-servers`). An AI review [starts by itself](../pr-review/README.md#dependabot-updates) where that is switched on. The merge gate then reads the finished review run and its review file: both reviews must be a pass without a finding that a reviewer gave in that run for the newest commit, and `CI Status` must pass. A verdict comment (`merge`, `fix`, `close`, or `escalate`; security updates are never closed) can stop the merge but never release it. Merging a `reviewOnly` entry requires citing its threat-model `control` and what was verified against it. Prefer replacing review-tier community actions with vendor actions or `gh`/script steps.
+- **AI-reviewed auto-merge:** Any `>=1.0` major update, any `community` dependency, or any security-critical dependency that `autoMerge.reviewOnly` in [`policy.json`](policy.json) lists with its reason. An AI review [starts by itself](../pr-review/README.md#dependabot-updates) where that is switched on. The merge gate then reads the finished review run and its review file: both reviews must be a pass without a finding that a reviewer gave in that run for the newest commit, and `CI Status` must pass. A verdict comment (`merge`, `fix`, `close`, or `escalate`; security updates are never closed) can stop the merge but never release it. Merging a `reviewOnly` entry requires citing its threat-model `control` and what was verified against it. Prefer replacing review-tier community actions with vendor actions or `gh`/script steps.
 
 ### Who merges
 
