@@ -476,7 +476,7 @@ worktree_gather_initial_facts() {
 
   local min_hours="$hours"
   if [[ "${FACT["$p|upstream"]}" == gone ]]; then
-    min_hours="${gone_hours:-1}"
+    min_hours="${gone_hours:-$hours}"
   else
     born="$(worktree_mtime_epoch "$p/.git")" || born=""
     if [[ ! "$born" =~ ^[0-9]+$ ]] || (((now - born) / 3600 < min_hours)); then
