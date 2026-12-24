@@ -10,6 +10,7 @@ import {
   auditScheduledWorkflows,
   code,
   type GhApi,
+  listAssigned,
   listPrivateRepositories,
   twoCyclesAgo,
 } from "./audit-scheduled-workflows.ts";
@@ -53,6 +54,7 @@ interface FakeGitHub {
   issueAuthor?: string;
   extraRepositories?: object[];
   failOn?: RegExp;
+  dropsAssignees?: boolean;
   failWith?: string;
 }
 
@@ -146,7 +148,7 @@ function fakeGh(github: FakeGitHub) {
     if (github.failOn?.test(args.join(" "))) throw new Error(github.failWith ?? "HTTP 502");
     if (!body) return read(args);
     writes.push({ args: args.join(" "), body });
-    return {};
+    return { assignees: github.dropsAssignees ? [] : listAssigned(body) };
   };
   return { gh, writes };
 }
@@ -385,6 +387,24 @@ test("the open issue is rewritten in place, a closed one is reopened, and recove
   );
   assert.deepEqual(recovered.writes[1]?.body, { state: "closed", state_reason: "completed" });
   assert.deepEqual(audit({ workflows: [HEALTHY], issues: [issue(7, "closed")] }).writes, []);
+});
+
+test("an issue that GitHub leaves without the assignee fails the audit, a rewrite does not", () => {
+  const github = { workflows: [HEALTHY, { ...HEALTHY, repo: "plugins", runs: [] }] };
+  const old = { number: 5, body: `${MARKER}\nold` };
+  const dropped = { ...github, dropsAssignees: true };
+  assert.throws(() => audit(dropped), /GitHub dropped its assignee\. Fix: /u);
+  assert.throws(
+    () => audit({ ...dropped, issues: [{ ...old, state: "closed" }] }),
+    /GitHub dropped its assignee/u,
+  );
+  assert.equal(audit({ ...dropped, issues: [{ ...old, state: "open" }] }).writes.length, 1);
+
+  const { problems } = auditPrivate({
+    workflows: [privateWorkflow({ runs: [FAILED] })],
+    dropsAssignees: true,
+  });
+  assert.match(problems.join(), /^issue not updated: 1 .*ISSUE_ASSIGNEE/u);
 });
 
 test("only repositories the API calls public and active are read", () => {

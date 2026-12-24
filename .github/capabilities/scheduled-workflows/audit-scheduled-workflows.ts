@@ -436,6 +436,14 @@ A scheduled or follow-up job runs with nobody watching, so its work stays undone
 `;
 }
 
+function requireAssignee(issue: unknown, assignee: string): void {
+  const { assignees = [] } = issue as { assignees?: { login: string }[] };
+  if (assignees.some(({ login }) => login.toLowerCase() === assignee.toLowerCase())) return;
+  throw new Error(
+    "the issue was written, but GitHub dropped its assignee. Fix: assign the open issue by hand, and set ISSUE_ASSIGNEE in the workflow to a login that can be assigned there",
+  );
+}
+
 function syncIssue(
   gh: GhApi,
   { repository, author, assignee, marker }: Tracker,
@@ -462,20 +470,23 @@ function syncIssue(
     return;
   }
   if (issue) {
-    gh(["--method", "PATCH", `${issues}/${String(issue.number)}`], {
+    const isClosed = issue.state === "closed";
+    const written = gh(["--method", "PATCH", `${issues}/${String(issue.number)}`], {
       title: ISSUE_TITLE,
       state: "open",
       body,
-      ...(issue.state === "closed" ? { assignees: [assignee] } : {}),
+      ...(isClosed ? { assignees: [assignee] } : {}),
     });
+    if (isClosed) requireAssignee(written, assignee);
   } else {
-    gh(["--method", "POST", issues], {
+    const written = gh(["--method", "POST", issues], {
       title: ISSUE_TITLE,
       type: "Bug",
       labels: ["recurring"],
       assignees: [assignee],
       body,
     });
+    requireAssignee(written, assignee);
   }
 }
 
@@ -609,7 +620,7 @@ export function auditPrivateRepositories(
       : []),
     ...(issueErrors.length > 0
       ? [
-          `issue not updated: ${String(issueErrors.length)} (${describeStatuses(issueErrors)}). Fix: re-run this job. If it repeats, check that every private sync target in distribution/dest-paths.json has issues enabled and is not archived. Leaving the repository out is not a fix.`,
+          `issue not updated: ${String(issueErrors.length)} (${describeStatuses(issueErrors)}). Fix: re-run this job. If it repeats, check that every private sync target in distribution/dest-paths.json has issues enabled, is not archived and lets ISSUE_ASSIGNEE be assigned. Leaving the repository out is not a fix.`,
         ]
       : []),
   ];
@@ -626,6 +637,10 @@ export function auditPrivateRepositories(
     problems,
     errors: [...readErrors, ...issueErrors],
   };
+}
+
+export function listAssigned(body: Record<string, unknown>): { login: string }[] {
+  return ((body.assignees ?? []) as string[]).map((login) => ({ login }));
 }
 
 function callGhApi(args: readonly string[], body?: Record<string, unknown>): unknown {
@@ -677,7 +692,7 @@ function previewPrivateRepositories(): void {
     (args, body) => {
       if (!body) return callGhApi(args);
       process.stdout.write(`would send ${args.join(" ")}\n${JSON.stringify(body, null, 2)}\n`);
-      return {};
+      return { assignees: listAssigned(body) };
     },
     {
       repositories: listPrivateRepositories(callGhApi, readSyncTargets()),
