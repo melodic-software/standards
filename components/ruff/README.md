@@ -12,8 +12,11 @@ each repository's Python floor to drive syntax modernization. A consumer must
 declare that floor in the root
 `pyproject.toml` `project.requires-python` field; Ruff's
 [version inference](https://docs.astral.sh/ruff/configuration/#inferring-the-python-version)
-then selects the minimum supported version. Without that declaration, Ruff's
-documented fallback applies instead of repository policy.
+then selects the minimum supported version. Ruff infers nothing when a
+configuration file is passed with `--config`, so in a repository without its own
+Ruff configuration the shared git hooks and CI read the field and pass
+`--target-version`. Without that declaration, Ruff's documented fallback applies
+instead of repository policy.
 
 Managed consumers do not edit the synced file. A nested Python project may use
 Ruff's native `extend` plus `extend-select` and
@@ -88,5 +91,5 @@ default of 50, the longest with 163 statements.
 still accepts `TODO(name)` when the comment has a web link or a `#12` elsewhere.
 
 `S603` is off in test files only, because tests run commands that they
-choose themselves. Until consumers have removed their older `# noqa: S603`
-comments, `external` stops `RUF100` from reporting unneeded ones in any file.
+choose themselves. `RUF100` reports a `# noqa: S603` that a test file no longer
+needs: remove the comment.

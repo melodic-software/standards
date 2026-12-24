@@ -141,8 +141,8 @@ for consumer in unconfigured synced extending; do
   assert_exit "$consumer hook accepts the S603 fix that it states" 0 "$?"
   sh "$hook" tests/call.py package/tests/call.py package/test_call.py test_call.py call_test.py >/dev/null 2>&1
   assert_exit "$consumer hook allows S603 in test files" 0 "$?"
-  sh "$hook" tests/marked.py >/dev/null 2>&1
-  assert_exit "$consumer hook keeps an unneeded S603 noqa valid (RUF100)" 0 "$?"
+  out="$(RUFF_OUTPUT_FORMAT=json sh "$hook" tests/marked.py 2>/dev/null)"
+  assert_contains "$consumer hook reports an unneeded S603 noqa (RUF100)" "$out" '"RUF100"'
 done
 cd "$root" || exit 1
 
@@ -207,12 +207,44 @@ check_stated_format_fix() {
   expect_stated_fix_passes 'correct syntax' "$job" start.py
 }
 
+write_python_floor() {
+  printf '[project]\nname = "app"\nversion = "0"\nrequires-python = "%s"\n' "$1" >"$consumer/pyproject.toml"
+}
+
+check_python_floor() {
+  local floor command
+  printf 'from datetime import datetime, timezone\n\nNOW = datetime.now(timezone.utc)\n' >"$consumer/clock.py"
+  for floor in '>=3.10' '<4,>=3.10' '~=3.10.2'; do
+    write_python_floor "$floor"
+    run_job standards-lint-python clock.py
+    assert_eq "$config config: $floor keeps timezone.utc, which has no shorter form before 3.11 (UP017)" 0 "$rc"
+  done
+
+  write_python_floor '>=3.12'
+  run_job standards-lint-python clock.py
+  assert_nonzero "$config config: >=3.12 reports timezone.utc (UP017)" "$rc"
+  command="$(sed -n 's/^Ruff can repair each finding marked \[\*\]: //p' <<<"$out")"
+  (cd "$consumer" && eval "${command/<file>/clock.py}") >/dev/null 2>&1
+  expect_stated_fix_passes "the command for >=3.12, $command" standards-lint-python clock.py
+
+  for floor in 3.13 3.14; do
+    write_python_floor ">=$floor"
+    printf 'try:\n    print("ready")\nexcept (OSError, ValueError):\n    print("failed")\n' >"$consumer/caught.py"
+    run_job standards-format-python caught.py
+    assert_eq "$config config: the format hook accepts the floor $floor" 0 "$rc"
+    cp "$consumer/caught.py" "$tmp/caught_$floor.py"
+  done
+  assert_contains "$config config: >=3.13 keeps the parentheses of except" "$(<"$tmp/caught_3.13.py")" '(OSError, ValueError)'
+  assert_not_contains "$config config: >=3.14 formats except for 3.14" "$(<"$tmp/caught_3.14.py")" '(OSError, ValueError)'
+}
+
 for config in shared own; do
   mkdir -p "$tmp/two words/$config"
   new_hook_consumer "$tmp/two words/$config"
   [[ "$config" == shared ]] || cp "$ruff_cfg" "$consumer/"
   check_stated_lint_fix
   check_stated_format_fix
+  check_python_floor
 done
 
 [[ $FAILED -eq 0 ]] || exit 1
