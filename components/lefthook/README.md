@@ -37,7 +37,11 @@ pre-commit:
 
 The content scan and `standards-gitleaks` both look for secrets. Keep both: only the content scan finds a secret in a file with a NUL byte or a `-diff` attribute, in a lock file, with little randomness, or behind a [cleared Gitleaks finding](../gitleaks/README.md).
 
-`standards-zizmor` adds the `ignore` entries of the repository to the [shared configuration](../zizmor/README.md#defaults-extensions-and-overrides). It applies each entry to the whole workflow file; CI applies it to the exact line or step. `standards-literal-ban` reports only what the last commit does not hold.
+`standards-zizmor` adds the `ignore` entries of the repository to the [shared configuration](../zizmor/README.md#defaults-extensions-and-overrides). It applies each entry to the whole workflow file; CI applies it to the exact line or step, and refuses an entry for a rule other than `dangerous-triggers` and `github-app`.
+
+`standards-hadolint` checks the Dockerfile names that CI checks, but in any letter case, because Lefthook globs ignore case.
+
+`standards-literal-ban` reports only findings that the last commit does not hold in the same file, nor the merged branch during a merge. A renamed file has no earlier version, so all its findings block.
 
 ## Setup on a fresh clone
 

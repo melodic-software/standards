@@ -388,7 +388,7 @@ test("--base reports only findings that the file at that commit does not hold", 
       root,
       policy: POLICY,
       files: [file],
-      base: "HEAD",
+      bases: ["HEAD"],
     });
     return findings.map(({ line }) => line);
   };
@@ -413,6 +413,6 @@ test("--base reports only findings that the file at that commit does not hold", 
   await write("name", "a");
   assert.deepEqual(await linesOf(), [4]);
 
-  assert.equal(parseArguments(["--files", "--base", "HEAD", file]).base, "HEAD");
+  assert.deepEqual(parseArguments(["--files", "--base", "HEAD", file]).bases, ["HEAD"]);
   assert.throws(() => parseArguments(["--base", "HEAD"]), /--base needs --files/u);
 });

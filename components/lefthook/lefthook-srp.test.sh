@@ -135,17 +135,17 @@ check_hadolint_files() {
   make_repo "$repo"
   cp "$root"/components/lefthook/*.yaml "$repo/"
   printf 'glob_matcher: doublestar\nsource_dir: hooks\nextends:\n  - native-extras.yaml\n' >"$repo/lefthook.yml"
-  mkdir -p "$repo/hooks/pre-commit" "$repo/app"
+  mkdir -p "$repo/hooks/pre-commit" "$repo"/{app,old}
   printf '#!/bin/sh\nprintf "%%s\\n" "$@" >"%s/hadolint-files"\n' "$work" >"$repo/hooks/pre-commit/standards-hadolint.sh"
   chmod +x "$repo/hooks/pre-commit/standards-hadolint.sh"
-  for file in Dockerfile app/Dockerfile app/Dockerfile.dev app/api.Dockerfile app/web.dockerfile Dockerfile-notes.md app/install-Dockerfiles.sh; do
+  for file in Dockerfile app/Dockerfile app/Dockerfile.dev app/api.Dockerfile app/web.dockerfile old/dockerfile Dockerfile-notes.md app/install-Dockerfiles.sh; do
     printf 'FROM ubuntu:24.04\n' >"$repo/$file"
   done
   git -C "$repo" add -A
   (cd "$repo" && lefthook run pre-commit --job standards-hadolint >/dev/null 2>&1)
   ran="$(sort "$work/hadolint-files" | tr '\n' ' ')"
-  assert_eq 'standards-hadolint checks the files that DOCKERFILE_PATTERN of the ci-workflows check names' \
-    'Dockerfile app/Dockerfile app/Dockerfile.dev app/api.Dockerfile app/web.dockerfile ' "$ran"
+  assert_eq 'standards-hadolint checks the file names of the ci-workflows check, in any letter case' \
+    'Dockerfile app/Dockerfile app/Dockerfile.dev app/api.Dockerfile app/web.dockerfile old/dockerfile ' "$ran"
 }
 check_hadolint_files
 

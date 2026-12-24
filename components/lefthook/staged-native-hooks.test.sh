@@ -76,6 +76,13 @@ check_literal_ban() {
   printf '  b:\n    runs-on: ubuntu-latest\n' >>"$consumer/.github/workflows/legacy.yml"
   expect_job_fails 'one more of a committed finding' 'legacy.yml:6: floating-runner-latest' "$job" .github/workflows/legacy.yml
   assert_not_contains "$job leaves out the committed finding" "$out" 'legacy.yml:4:'
+
+  git -C "$consumer" checkout -qb other
+  git -C "$consumer" commit -qa --no-verify -m 'other branch'
+  git -C "$consumer" checkout -q -
+  git -C "$consumer" merge -q --no-ff --no-commit other
+  expect_stated_fix_passes 'a finding that the merged branch holds' "$job" .github/workflows/legacy.yml
+  git -C "$consumer" commit -q --no-verify -m 'merge'
 }
 check_literal_ban
 
@@ -92,33 +99,38 @@ check_zizmor() {
 }
 check_zizmor
 
-check_zizmor_overlay() {
-  local job=standards-zizmor workflows="$consumer/.github/workflows"
-  if [[ "$(command -v zizmor)" == "$work/bin/zizmor" ]]; then
-    skip_case 'the zizmor stand-in reads no configuration'
-    return
-  fi
-  printf 'name: Reviewed\non:\n  workflow_run:\n    workflows: [CI]\n    types: [completed]\npermissions: {}\njobs:\n  call:\n    uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main\n' \
-    >"$workflows/reviewed.yml"
-  printf 'name: Token\non: push\npermissions: {}\njobs:\n  a:\n    runs-on: ubuntu-24.04\n    steps:\n      - id: app-token\n        uses: actions/create-github-app-token@v3\n        with:\n          app-id: 1\n          private-key: x\n          owner: melodic-software\n' \
-    >"$workflows/token.yml"
-  expect_job_fails 'a workflow_run trigger without an ignore' 'dangerous-triggers' "$job" .github/workflows/reviewed.yml
-  expect_job_fails 'an unscoped App token without an ignore' 'github-app' "$job" .github/workflows/token.yml
+expect_zizmor_config() {
+  local label="$1" expected="$2"
+  PATH="$work/config-printer:$PATH" run_job standards-zizmor .github/workflows/ci.yml
+  assert_eq "standards-zizmor passes to zizmor $label" "$expected" "$out"
+}
 
-  printf 'rules:\n  dangerous-triggers:\n    ignore:\n      # why: https://example.com\n      - reviewed.yml:3\n  github-app:\n    ignore:\n      - token.yml#app-token\n' \
+check_zizmor_config() {
+  local shared own=$'rules:\n  unpinned-uses:\n    ignore:\n      - own.yml'
+  mkdir -p "$work/config-printer"
+  printf '#!/bin/sh\nwhile [ "$1" != --config ]; do shift; done\ncat "$2"\n' >"$work/config-printer/zizmor"
+  chmod +x "$work/config-printer/zizmor"
+  printf 'rules:\n  dangerous-triggers:\n    ignore:\n      - shared.yml\n  unpinned-uses:\n    config: {}\n' >"$remote/.github/zizmor.yaml"
+  shared="$(<"$remote/.github/zizmor.yaml")"
+  local merged=$'rules:\n  dangerous-triggers:\n    ignore:\n      - reviewed.yml\n      - shared.yml\n  unpinned-uses:\n    config: {}\n  github-app:\n    ignore:\n      - token.yml'
+
+  expect_zizmor_config 'the shared rules when the repository has none' "$shared"
+
+  printf 'rules:\n  dangerous-triggers:\n    ignore:\n      # why: https://example.com\n      - reviewed.yml:3\n  "github-app":\n    ignore:\n      - "token.yml#app-token"\n' \
     >"$consumer/.github/zizmor.yaml"
-  expect_stated_fix_passes 'ignores of the repository added to the shared rules' "$job" .github/workflows/reviewed.yml .github/workflows/token.yml
-  cp "$workflows/reviewed.yml" "$workflows/unlisted.yml"
-  expect_job_fails 'the same trigger in a workflow without an ignore' 'unlisted.yml' "$job" .github/workflows/unlisted.yml
+  expect_zizmor_config 'each ignore of the repository under its own rule' "$merged"
+  sed -i.lf $'s/$/\r/' "$consumer/.github/zizmor.yaml"
+  expect_zizmor_config 'the same ignores from a file with CRLF line ends' "$merged"
 
   mv "$consumer/.github/zizmor.yaml" "$consumer/.github/zizmor-local.yaml"
-  cp "$root/.github/zizmor.yaml" "$consumer/.github/"
-  expect_stated_fix_passes 'zizmor-local.yaml beside a complete configuration' "$job" .github/workflows/reviewed.yml .github/workflows/token.yml
+  printf '%s\n' "$own" >"$consumer/.github/zizmor.yaml"
+  expect_zizmor_config 'the shared rules with zizmor-local.yaml beside a complete configuration' "$merged"
   rm "$consumer/.github/zizmor-local.yaml"
-  expect_job_fails 'a complete configuration alone' 'dangerous-triggers' "$job" .github/workflows/reviewed.yml
-  rm "$consumer/.github/zizmor.yaml" "$workflows"/{reviewed,token,unlisted}.yml
+  expect_zizmor_config 'a complete configuration alone' "$own"
+  rm "$consumer"/.github/zizmor.yaml*
+  cp "$root/.github/zizmor.yaml" "$remote/.github/"
 }
-check_zizmor_overlay
+check_zizmor_config
 
 check_hadolint() {
   local job=standards-hadolint

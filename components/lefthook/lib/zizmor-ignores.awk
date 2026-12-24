@@ -1,15 +1,17 @@
 {
   setting = $0
   sub(/(^|[ \t]+)#.*$/, "", setting)
+  sub(/[ \t\r]+$/, "", setting)
 }
 
-setting ~ /^  [a-z-]+:$/ {
+setting ~ /^  [^ ]/ {
   rule = setting
+  gsub(/["']/, "", rule)
 }
 
-pass == "overlay" && setting ~ /^ +- / {
+pass == "overlay" && rule != "" && setting ~ /^    +- / {
   workflow = setting
-  gsub(/^ +- +|["' \t\r]/, "", workflow)
+  gsub(/^ +- +|["' \t]/, "", workflow)
   sub(/[:#].*$/, "", workflow)
   ignores[rule] = ignores[rule] "      - " workflow "\n"
 }
