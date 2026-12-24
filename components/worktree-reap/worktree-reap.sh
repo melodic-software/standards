@@ -460,11 +460,7 @@ done
 declare -A repos=() seen_common=()
 for r in "${roots[@]}"; do
   while IFS= read -r -d '' gitfile; do
-    [[ -f "$gitfile" && ! -L "$gitfile" ]] || continue
-    gitdir=""
-    IFS= read -r gitdir <"$gitfile"
-    [[ "$gitdir" == "gitdir: "* ]] || continue
-    gitdir="${gitdir#gitdir: }"
+    gitdir="$(worktree_gitfile_target "$gitfile")" || continue
     common="${gitdir%/worktrees/*}"
     [[ "$common" == */.git && -z "${seen_common[$common]+x}" && -d "$common" ]] || continue
     seen_common["$common"]=1
