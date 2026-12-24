@@ -463,6 +463,15 @@ function selectAnalyzerConfig({ path: [globs], value }) {
 }
 
 const NO_WARN_RE = /^(?:NoWarn|MSBuildWarningsAsMessages)$/iu;
+const NOT_AS_ERROR_RE = /^WarningsNotAsErrors$/iu;
+const STANDARD_MSBUILD_FILES = ["Directory.Build.props", "Directory.Build.targets"].map((name) =>
+  path.resolve(import.meta.dirname, "../../dotnet-analysis", name),
+);
+const WARNINGS_LEFT_BY_STANDARD = new Set(
+  STANDARD_MSBUILD_FILES.flatMap((file) => readXmlEntries(readFileSync(file, "utf8")))
+    .filter(({ path: [name] }) => NOT_AS_ERROR_RE.test(name))
+    .map(({ value }) => value),
+);
 const EVERY_ANALYZER_OFF_RE =
   /^(?:RunAnalyzers(?:DuringBuild)?=(?:false|off|no|!true)|WarningLevel=0)$/iu;
 const ANALYZER_SET_OFF_RE =
@@ -471,6 +480,11 @@ const ANALYZER_SET_OFF_RE =
 function selectMsbuild({ path: [name], value }) {
   if (value.startsWith("$(")) return [];
   if (NO_WARN_RE.test(name)) return [{ tool: "NoWarn", rule: value }];
+  if (NOT_AS_ERROR_RE.test(name)) {
+    return WARNINGS_LEFT_BY_STANDARD.has(value)
+      ? []
+      : [{ tool: "WarningsNotAsErrors", rule: value }];
+  }
   if (/^rule$/iu.test(name)) return [{ tool: "ruleset", rule: value }];
   const setting = `${name}=${value}`;
   if (EVERY_ANALYZER_OFF_RE.test(setting)) return [{ tool: "MSBuild", rule: EVERY_RULE }];

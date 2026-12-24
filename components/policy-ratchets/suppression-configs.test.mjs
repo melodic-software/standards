@@ -387,6 +387,34 @@ test("a project file counts each warning in NoWarn", () => {
   }
 });
 
+test("a project file counts each warning that no longer fails the build", () => {
+  assert.deepEqual(
+    config(
+      "src/App.csproj",
+      "<WarningsNotAsErrors>$(WarningsNotAsErrors);S107;S3776</WarningsNotAsErrors>",
+      `<!-- ${CONFIG_REASON} -->`,
+      "<warningsnotaserrors>CS0618</warningsnotaserrors>",
+      "<WarningsAsErrors>S107</WarningsAsErrors>",
+    ),
+    [
+      "1 WarningsNotAsErrors S107",
+      "1 WarningsNotAsErrors S3776",
+      "3 WarningsNotAsErrors CS0618 explained",
+    ],
+  );
+});
+
+test("the warnings that the shared .NET settings leave as warnings do not count", () => {
+  for (const file of ["Directory.Build.props", "Directory.Build.targets"]) {
+    const shared = readFileSync(new URL(`../dotnet-analysis/${file}`, import.meta.url), "utf8");
+    assert.match(shared, /<WarningsNotAsErrors>/u);
+    assert.deepEqual(config(`eng/dotnet-analysis/${file}`, shared), []);
+    assert.deepEqual(config(file, "<WarningsNotAsErrors>S107</WarningsNotAsErrors>", shared), [
+      "1 WarningsNotAsErrors S107",
+    ]);
+  }
+});
+
 test("a .NET analyzer config takes its reason from a semicolon comment", () => {
   const hide = "dotnet_diagnostic.CA2007.severity = none";
   for (const file of [".editorconfig", ".globalconfig"]) {
