@@ -27,6 +27,16 @@ async function loadSchemaValidator() {
   };
 }
 
+function withRole(manifest, role, edit) {
+  const copy = structuredClone(manifest);
+  edit(copy.roles.find((item) => item.role === role));
+  return copy;
+}
+
+function runCli(...args) {
+  return spawnSync(process.execPath, [CLI_PATH, ...args], { encoding: "utf8" });
+}
+
 test("committed runner-roles.json declares canonical role defaults and spillover separation", async () => {
   const manifest = await loadRunnerRolesManifest(DEFAULT_RUNNER_ROLES_PATH);
   const byRole = new Map(manifest.roles.map((entry) => [entry.role, entry]));
@@ -36,30 +46,40 @@ test("committed runner-roles.json declares canonical role defaults and spillover
     assert.ok(byRole.has(role), `missing role ${role}`);
   }
 
-  assert.equal(byRole.get("LIGHT").defaultRunner, "ubuntu-slim");
-  assert.equal(byRole.get("LIGHT").variable, "RUNNER_ROLE_LIGHT");
-  assert.equal(byRole.get("LIGHT").spilloverEligible, true);
-  assert.equal(byRole.get("LIGHT").credentialsAllowed, false);
-
-  assert.equal(byRole.get("BUILD").defaultRunner, "ubuntu-24.04");
-  assert.equal(byRole.get("BUILD").variable, "RUNNER_ROLE_BUILD");
-  assert.equal(byRole.get("BUILD").spilloverEligible, true);
-  assert.equal(byRole.get("BUILD").credentialsAllowed, false);
-
-  assert.equal(byRole.get("AGENT").defaultRunner, "ubuntu-24.04");
-  assert.equal(byRole.get("AGENT").variable, "RUNNER_ROLE_AGENT");
-  assert.equal(byRole.get("AGENT").spilloverEligible, true);
-  assert.equal(byRole.get("AGENT").credentialsAllowed, false);
-
-  assert.equal(byRole.get("HOSTED_LIGHT").defaultRunner, "ubuntu-slim");
-  assert.equal(byRole.get("HOSTED_LIGHT").variable, "RUNNER_ROLE_HOSTED_LIGHT");
-  assert.equal(byRole.get("HOSTED_LIGHT").spilloverEligible, false);
-  assert.equal(byRole.get("HOSTED_LIGHT").credentialsAllowed, true);
-
-  assert.equal(byRole.get("HOSTED_BUILD").defaultRunner, "ubuntu-24.04");
-  assert.equal(byRole.get("HOSTED_BUILD").variable, "RUNNER_ROLE_HOSTED_BUILD");
-  assert.equal(byRole.get("HOSTED_BUILD").spilloverEligible, false);
-  assert.equal(byRole.get("HOSTED_BUILD").credentialsAllowed, true);
+  const posture = (role) => {
+    const { defaultRunner, variable, spilloverEligible, credentialsAllowed } = byRole.get(role);
+    return { defaultRunner, variable, spilloverEligible, credentialsAllowed };
+  };
+  assert.deepEqual(posture("LIGHT"), {
+    defaultRunner: "ubuntu-slim",
+    variable: "RUNNER_ROLE_LIGHT",
+    spilloverEligible: true,
+    credentialsAllowed: false,
+  });
+  assert.deepEqual(posture("BUILD"), {
+    defaultRunner: "ubuntu-24.04",
+    variable: "RUNNER_ROLE_BUILD",
+    spilloverEligible: true,
+    credentialsAllowed: false,
+  });
+  assert.deepEqual(posture("AGENT"), {
+    defaultRunner: "ubuntu-24.04",
+    variable: "RUNNER_ROLE_AGENT",
+    spilloverEligible: true,
+    credentialsAllowed: false,
+  });
+  assert.deepEqual(posture("HOSTED_LIGHT"), {
+    defaultRunner: "ubuntu-slim",
+    variable: "RUNNER_ROLE_HOSTED_LIGHT",
+    spilloverEligible: false,
+    credentialsAllowed: true,
+  });
+  assert.deepEqual(posture("HOSTED_BUILD"), {
+    defaultRunner: "ubuntu-24.04",
+    variable: "RUNNER_ROLE_HOSTED_BUILD",
+    spilloverEligible: false,
+    credentialsAllowed: true,
+  });
   assert.deepEqual(byRole.get("HOSTED_BUILD").capabilities, {
     compute: "standard",
     containers: true,
@@ -89,35 +109,41 @@ test("committed runner-roles.json conforms to runner-roles.schema.json and schem
   extraProperty.roles[0].unexpected = true;
   assert.equal(validate(extraProperty), false);
 
-  const hostedSpillover = structuredClone(manifest);
-  hostedSpillover.roles.find((item) => item.role === "HOSTED_LIGHT").spilloverEligible = true;
+  const hostedSpillover = withRole(manifest, "HOSTED_LIGHT", (entry) => {
+    entry.spilloverEligible = true;
+  });
   assert.equal(validate(hostedSpillover), false);
 
-  const nonHostedCreds = structuredClone(manifest);
-  nonHostedCreds.roles.find((item) => item.role === "BUILD").credentialsAllowed = true;
+  const nonHostedCreds = withRole(manifest, "BUILD", (entry) => {
+    entry.credentialsAllowed = true;
+  });
   assert.equal(validate(nonHostedCreds), false);
 
-  const floatingLatest = structuredClone(manifest);
-  floatingLatest.roles.find((item) => item.role === "LIGHT").defaultRunner = "ubuntu-latest";
+  const floatingLatest = withRole(manifest, "LIGHT", (entry) => {
+    entry.defaultRunner = "ubuntu-latest";
+  });
   assert.equal(validate(floatingLatest), false);
 });
 
 test("validateRunnerRolesManifest enforces variable derivation, role completeness, and immutability invariants", async () => {
   const base = JSON.parse(await readFile(DEFAULT_RUNNER_ROLES_PATH, "utf8"));
 
-  const driftedVariable = structuredClone(base);
-  driftedVariable.roles.find((item) => item.role === "LIGHT").variable = "RUNNER_ROLE_BUILD";
+  const driftedVariable = withRole(base, "LIGHT", (entry) => {
+    entry.variable = "RUNNER_ROLE_BUILD";
+  });
   assert.throws(
     () => validateRunnerRolesManifest(driftedVariable),
     /variable must be RUNNER_ROLE_LIGHT/u,
   );
 
-  const hostedSpillover = structuredClone(base);
-  hostedSpillover.roles.find((item) => item.role === "HOSTED_BUILD").spilloverEligible = true;
+  const hostedSpillover = withRole(base, "HOSTED_BUILD", (entry) => {
+    entry.spilloverEligible = true;
+  });
   assert.throws(() => validateRunnerRolesManifest(hostedSpillover), /spilloverEligible: false/u);
 
-  const spilloverDisabled = structuredClone(base);
-  spilloverDisabled.roles.find((item) => item.role === "AGENT").spilloverEligible = false;
+  const spilloverDisabled = withRole(base, "AGENT", (entry) => {
+    entry.spilloverEligible = false;
+  });
   assert.throws(() => validateRunnerRolesManifest(spilloverDisabled), /spilloverEligible: true/u);
 
   const missingRole = structuredClone(base);
@@ -131,21 +157,22 @@ test("validateRunnerRolesManifest enforces variable derivation, role completenes
   duplicateRole.roles.push(structuredClone(duplicateRole.roles[0]));
   assert.throws(() => validateRunnerRolesManifest(duplicateRole), /Duplicate runner role/u);
 
-  const floatingRunner = structuredClone(base);
-  floatingRunner.roles.find((item) => item.role === "BUILD").defaultRunner = "ubuntu-latest";
+  const floatingRunner = withRole(base, "BUILD", (entry) => {
+    entry.defaultRunner = "ubuntu-latest";
+  });
   assert.throws(() => validateRunnerRolesManifest(floatingRunner), /invalid defaultRunner/u);
 
-  const mismatchedBoundary = structuredClone(base);
-  mismatchedBoundary.roles.find((item) => item.role === "LIGHT").capabilities.trustBoundary =
-    "immutable-hosted";
+  const mismatchedBoundary = withRole(base, "LIGHT", (entry) => {
+    entry.capabilities.trustBoundary = "immutable-hosted";
+  });
   assert.throws(
     () => validateRunnerRolesManifest(mismatchedBoundary),
     /capabilities\.trustBoundary must be untrusted-spillover/u,
   );
 
-  const mismatchedSpillover = structuredClone(base);
-  mismatchedSpillover.roles.find((item) => item.role === "BUILD").capabilities.spilloverEligible =
-    false;
+  const mismatchedSpillover = withRole(base, "BUILD", (entry) => {
+    entry.capabilities.spilloverEligible = false;
+  });
   assert.throws(
     () => validateRunnerRolesManifest(mismatchedSpillover),
     /capabilities\.spilloverEligible must match spilloverEligible/u,
@@ -164,20 +191,16 @@ test("validateRunnerRolesManifest enforces variable derivation, role completenes
 });
 
 test("runner-roles.mjs CLI supports --root and fails cleanly on invalid arguments", () => {
-  const rootRun = spawnSync(process.execPath, [CLI_PATH, "--root", ROOT], { encoding: "utf8" });
+  const rootRun = runCli("--root", ROOT);
   assert.equal(rootRun.status, 0, rootRun.stderr || rootRun.stdout);
   assert.match(rootRun.stdout, /5 role\(s\) valid/u);
 
-  const missingArg = spawnSync(process.execPath, [CLI_PATH, "--manifest"], { encoding: "utf8" });
+  const missingArg = runCli("--manifest");
   assert.notEqual(missingArg.status, 0);
 
-  const emptyRoot = spawnSync(
-    process.execPath,
-    [CLI_PATH, "--root", "", "--manifest", DEFAULT_RUNNER_ROLES_PATH],
-    { encoding: "utf8" },
-  );
+  const emptyRoot = runCli("--root", "", "--manifest", DEFAULT_RUNNER_ROLES_PATH);
   assert.notEqual(emptyRoot.status, 0);
 
-  const unknownArg = spawnSync(process.execPath, [CLI_PATH, "--unknown"], { encoding: "utf8" });
+  const unknownArg = runCli("--unknown");
   assert.notEqual(unknownArg.status, 0);
 });

@@ -1,2 +1,2 @@
 globs: ["*.sh", "*.bash", "components/cloud-environment/pages-publish", "components/cloud-environment/vault-exec"]
-notes: "No test-cmd: harness/shell/run-tests.sh takes test files only, so run bash harness/shell/run-tests.sh <the component's *.test.sh>. A finding in components/*/fixtures/bad/ is expected."
+notes: "No test-cmd: harness/shell/run-tests.sh takes test files only, so run bash harness/shell/run-tests.sh <the component's *.test.sh>."

@@ -16,7 +16,7 @@ shellcheck --rcfile="$rcfile" components/shellcheck/fixtures/good/Clean.sh >/dev
 rc=$?
 assert_exit 'good fixture exits 0' 0 "$rc"
 
-out="$(shellcheck --rcfile="$rcfile" components/shellcheck/fixtures/bad/Violations.sh 2>&1)"
+out="$(shellcheck --rcfile="$rcfile" components/shellcheck/fixtures/bad/Violations.sh.txt 2>&1)"
 rc=$?
 assert_exit 'bad fixture exits 1' 1 "$rc"
 assert_contains 'bad fixture reports a default finding' "$out" 'SC2086'
@@ -24,10 +24,10 @@ assert_contains 'bad fixture reports an rcfile-enabled finding' "$out" 'SC2292'
 assert_contains 'bad fixture reports the variable that single quotes leave unused' "$out" 'SC2034'
 assert_not_contains 'rcfile turns SC2016 off' "$out" 'SC2016'
 
-out="$(shellcheck --norc components/shellcheck/fixtures/bad/Violations.sh 2>&1)"
+out="$(shellcheck --norc components/shellcheck/fixtures/bad/Violations.sh.txt 2>&1)"
 assert_contains 'bad fixture triggers SC2016 without the rcfile' "$out" 'SC2016'
 
-out="$(shellcheck --rcfile="$rcfile" components/shellcheck/fixtures/bad/PosixViolations.sh 2>&1)"
+out="$(shellcheck --rcfile="$rcfile" components/shellcheck/fixtures/bad/PosixViolations.sh.txt 2>&1)"
 rc=$?
 assert_exit 'Bash syntax in an sh script exits 1' 1 "$rc"
 assert_contains 'Bash syntax in an sh script is reported' "$out" 'SC3010'

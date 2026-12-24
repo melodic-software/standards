@@ -93,6 +93,14 @@ run() {
 }
 argv_of() { tr '\0' '\n' <"$tmp/calls/argv.$1"; }
 url_of() { argv_of "$1" | tail -n 1; }
+check_refused() {
+  assert_exit "$1 refuses with exit 4" 4 "$rc"
+  assert_eq "$1 makes no call" 0 "$calls"
+}
+check_sent_private() {
+  assert_exit "$1 uploads" 0 "$rc"
+  assert_contains "$1 is sent to the private origin" "$argv_all" "$priv_upload"
+}
 
 write_config "$STUB_KV_CONFIG"
 clean="$(page clean 'A plain page about settings.local.json and CLAUDE.local.md.')"
@@ -166,8 +174,7 @@ for sample in "${cred_samples[@]}"; do
   label="${sample%%|*}"
   file="$(page cred "${sample#*|}")"
   run "$file" --visibility private
-  assert_exit "a $label refuses with exit 4" 4 "$rc"
-  assert_eq "a $label makes no call" 0 "$calls"
+  check_refused "a $label"
   assert_contains "the refusal names the $label and its line" "$err" "line 3 looks like a $label"
   assert_not_contains "the refusal never prints the $label match" "$err" "${sample#*|}"
 done
@@ -177,15 +184,12 @@ assert_exit 'the stamp hash beside a 32-hex token is not an R2 key pair' 0 "$rc"
 assert_contains 'a page whose only 64-hex is the stamp stays public' "$out" '"visibility":"public"'
 
 STUB_GITLEAKS_RC=1 run "$clean" --visibility public
-assert_exit 'a gitleaks finding refuses with exit 4' 4 "$rc"
-assert_eq 'a gitleaks finding makes no call' 0 "$calls"
+check_refused 'a gitleaks finding'
 STUB_GITLEAKS_FIND=leakmarker run "$(page leak 'raw leakmarker')" --visibility public
 assert_exit 'a gitleaks finding in the raw page refuses with exit 4' 4 "$rc"
 for form in 'leak<span>marker</span>' 'leak&#109;arker'; do
   STUB_GITLEAKS_FIND=leakmarker STUB_SEQ="$priv_ok" run "$(page leak "$form")" --visibility public
-  assert_exit "a gitleaks finding only in a decoded copy ($form) uploads" 0 "$rc"
-  assert_contains "a gitleaks finding only in a decoded copy ($form) is sent private" "$argv_all" \
-    "$priv_upload"
+  check_sent_private "a gitleaks finding only in a decoded copy ($form)"
   assert_contains "a gitleaks finding only in a decoded copy ($form) is named" "$err" 'gitleaks finding'
 done
 
@@ -203,8 +207,7 @@ path_samples=(
 for sample in "${path_samples[@]}"; do
   label="${sample%%|*}"
   STUB_SEQ="$priv_ok" run "$(page path "${sample#*|}")" --visibility public
-  assert_exit "a $label uploads" 0 "$rc"
-  assert_contains "a $label is sent to the private origin" "$argv_all" "$priv_upload"
+  check_sent_private "a $label"
   assert_contains "a $label is reported private" "$out" '"visibility":"private"'
 done
 
@@ -218,8 +221,7 @@ host_creds=(
 for sample in "${host_creds[@]}"; do
   form="${sample%%|*}"
   run "$(page cred "${sample#*|}")" --visibility private
-  assert_exit "a credential as a $form refuses with exit 4" 4 "$rc"
-  assert_eq "a credential as a $form makes no call" 0 "$calls"
+  check_refused "a credential as a $form"
   assert_contains "a credential as a $form names the decoded line" "$err" 'decoded line 3 looks like a'
 done
 wide_creds=(
@@ -231,8 +233,7 @@ wide_creds=(
 for sample in "${wide_creds[@]}"; do
   form="${sample%%|*}"
   STUB_SEQ="$priv_ok" run "$(page cred "${sample#*|}")" --visibility public
-  assert_exit "a credential as a $form uploads" 0 "$rc"
-  assert_contains "a credential as a $form is sent to the private origin" "$argv_all" "$priv_upload"
+  check_sent_private "a credential as a $form"
   assert_contains "a credential as a $form names the decoded line" "$err" 'on decoded line 3'
 done
 
@@ -254,8 +255,7 @@ escaped_paths=(
 for sample in "${escaped_paths[@]}"; do
   label="${sample%%|*}"
   STUB_SEQ="$priv_ok" run "$(page path "${sample#*|}")" --visibility public
-  assert_exit "a $label uploads" 0 "$rc"
-  assert_contains "a $label is sent to the private origin" "$argv_all" "$priv_upload"
+  check_sent_private "a $label"
 done
 
 hpp_paths=(

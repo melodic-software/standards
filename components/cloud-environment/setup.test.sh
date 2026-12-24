@@ -27,6 +27,11 @@ declared() {
   fi
 }
 
+assert_same_bytes() {
+  cmp -s "$2" "$3"
+  assert_exit "$1" 0 "$?"
+}
+
 bash -n "$script" 2>/dev/null
 rc=$?
 assert_exit 'setup.sh parses (bash -n)' 0 "$rc"
@@ -116,9 +121,7 @@ ve_dest="$ve_tmp/home/.local/bin/vault-exec"
 install_vault_exec "$vault_exec_src" "$ve_dest"
 rc=$?
 assert_exit 'vault-exec installs into a missing ~/.local/bin' 0 "$rc"
-cmp -s "$vault_exec_src" "$ve_dest"
-rc=$?
-assert_exit 'the installed vault-exec is the component file' 0 "$rc"
+assert_same_bytes 'the installed vault-exec is the component file' "$vault_exec_src" "$ve_dest"
 if [[ -n "$(find "$ve_dest" -perm 0755 2>/dev/null)" ]]; then
   pass 'the installed vault-exec has mode 0755'
 else
@@ -153,15 +156,12 @@ cp "$ve_dest" "$ve_tmp/foreign"
 install_vault_exec "$vault_exec_src" "$ve_dest"
 rc=$?
 assert_nonzero 'a vault-exec without the marker is not replaced' "$rc"
-cmp -s "$ve_dest" "$ve_tmp/foreign"
-rc=$?
-assert_exit 'the foreign vault-exec is left byte-identical' 0 "$rc"
+assert_same_bytes 'the foreign vault-exec is left byte-identical' "$ve_dest" "$ve_tmp/foreign"
 printf '%s\n' '<html>not found</html>' >"$ve_tmp/fetched"
 install_vault_exec "$ve_tmp/fetched" "$ve_tmp/fresh/vault-exec"
 rc=$?
 assert_nonzero 'a fetched file without the marker is refused' "$rc"
 assert_file_absent 'a refused fetch installs nothing' "$ve_tmp/fresh/vault-exec"
-rm -rf "$ve_tmp"
 
 pp_rel='components/cloud-environment/pages-publish'
 pp_src="$root/$pp_rel"
@@ -182,24 +182,19 @@ pp_dest="$pp_tmp/home/.local/bin/pages-publish"
 install_pages_publish "$pp_src" "$pp_dest"
 rc=$?
 assert_exit 'pages-publish installs into a missing ~/.local/bin' 0 "$rc"
-cmp -s "$pp_src" "$pp_dest"
-rc=$?
-assert_exit 'the installed pages-publish is the component file' 0 "$rc"
+assert_same_bytes 'the installed pages-publish is the component file' "$pp_src" "$pp_dest"
 printf '%s\n' '#!/bin/bash' 'echo someone else' >"$pp_dest"
 cp "$pp_dest" "$pp_tmp/foreign"
 install_pages_publish "$pp_src" "$pp_dest"
 rc=$?
 assert_exit 'a pages-publish without the marker is refused as not ours (2)' 2 "$rc"
-cmp -s "$pp_dest" "$pp_tmp/foreign"
-rc=$?
-assert_exit 'the foreign pages-publish is left byte-identical' 0 "$rc"
+assert_same_bytes 'the foreign pages-publish is left byte-identical' "$pp_dest" "$pp_tmp/foreign"
 install_pages_publish "$vault_exec_src" "$pp_tmp/fresh/pages-publish"
 rc=$?
 assert_exit 'a fetched file with the wrong marker is refused (1)' 1 "$rc"
 assert_file_absent 'a refused fetch installs no pages-publish' "$pp_tmp/fresh/pages-publish"
-rm -rf "$pp_tmp"
 
-ri_tmp="$(mktemp -d)" || exit 2
+ri_tmp="$(mktemp -d "$TEST_TMPDIR/ri_tmp.XXXXXX")" || exit 2
 LOG="$ri_tmp/setup.log"
 : >"$LOG"
 log_retired_inputs
@@ -212,7 +207,6 @@ assert_eq 'one line per set retired input' 1 "$(wc -l <"$LOG" | tr -d ' ')"
 assert_not_contains 'the log never echoes a retired value' "$ri_log" 'secret-value'
 assert_contains 'setup.sh logs retired inputs after the start line' "$script_text" \
   $'log "start version=$SCRIPT_VERSION"\nlog_retired_inputs'
-rm -rf "$ri_tmp"
 
 ext_tmp="$(mktemp -d "$TEST_TMPDIR/ext_tmp.XXXXXX")" || exit 2
 printf '#!/usr/bin/env bash\necho ok\n' >"$ext_tmp/sample-bin"
@@ -220,9 +214,7 @@ ext_sha="$(sha256sum "$ext_tmp/sample-bin" | awk '{print $1}')"
 install_pinned_gh_extension_file 'github/gh-sample' '1.2.3' "$ext_tmp/sample-bin" "$ext_sha" "$ext_tmp/extensions"
 rc=$?
 assert_exit 'install_pinned_gh_extension_file installs a verified binary and manifest' 0 "$rc"
-cmp -s "$ext_tmp/sample-bin" "$ext_tmp/extensions/gh-sample/gh-sample"
-rc=$?
-assert_exit 'the installed gh extension binary matches the verified source' 0 "$rc"
+assert_same_bytes 'the installed gh extension binary matches the verified source' "$ext_tmp/sample-bin" "$ext_tmp/extensions/gh-sample/gh-sample"
 assert_eq 'the installed gh extension manifest records owner, tag, and pinned status' \
   $'owner: github\nname: gh-sample\nhost: github.com\ntag: v1.2.3\nispinned: true\npath: '"$ext_tmp/extensions/gh-sample/gh-sample" \
   "$(cat "$ext_tmp/extensions/gh-sample/manifest.yml")"
@@ -231,9 +223,7 @@ ext_sha_v2="$(sha256sum "$ext_tmp/sample-bin-v2" | awk '{print $1}')"
 install_pinned_gh_extension_file 'github/gh-sample' '1.2.4' "$ext_tmp/sample-bin-v2" "$ext_sha_v2" "$ext_tmp/extensions"
 rc=$?
 assert_exit 'install_pinned_gh_extension_file atomically upgrades an existing extension' 0 "$rc"
-cmp -s "$ext_tmp/sample-bin-v2" "$ext_tmp/extensions/gh-sample/gh-sample"
-rc=$?
-assert_exit 'upgraded gh extension binary matches new verified source' 0 "$rc"
+assert_same_bytes 'upgraded gh extension binary matches new verified source' "$ext_tmp/sample-bin-v2" "$ext_tmp/extensions/gh-sample/gh-sample"
 assert_eq 'upgraded gh extension manifest records the new tag atomically' \
   $'owner: github\nname: gh-sample\nhost: github.com\ntag: v1.2.4\nispinned: true\npath: '"$ext_tmp/extensions/gh-sample/gh-sample" \
   "$(cat "$ext_tmp/extensions/gh-sample/manifest.yml")"
@@ -251,7 +241,6 @@ for ext_pin in 'github/gh-stack' 'github/gh-actions-lock' 'github/gh-pr-artifact
   assert_contains "setup.sh pins $ext_pin" "$script_text" "$ext_pin|"
   assert_contains "README documents $ext_pin" "$readme_text" "$ext_pin"
 done
-rm -rf "$ext_tmp"
 
 hook_tmp="$(mktemp -d "$TEST_TMPDIR/hook_tmp.XXXXXX")" || exit 2
 LOG="$hook_tmp/setup.log"
@@ -419,6 +408,5 @@ for step in install_ci_release_tools install_registry_hook_tools 'install_hooks_
   assert_contains "the script runs $step" "$main_flow" "$step"
 done
 assert_not_contains 'setup.sh leaves core.hooksPath alone, because lefthook install fails when it is set' "$script_text" 'hooksPath'
-rm -rf "$hook_tmp"
 
 [[ $FAILED -eq 0 ]] || exit 1

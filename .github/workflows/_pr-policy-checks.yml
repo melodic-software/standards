@@ -16,7 +16,7 @@ on:
         type: boolean
         default: true
       run-markdown:
-        description: Run the Markdown checks and the link contract tests.
+        description: Run the Markdown and link contract tests.
         type: boolean
         default: true
       run-policy:
@@ -115,9 +115,11 @@ jobs:
           - name: Check the guidance index and topic files
             if: ${{ !cancelled() }}
             run: node .engineering-guidance/plugins/engineering-guidance/scripts/check.mjs guidance
-          - name: Lint workflows
+          - name: Install actionlint
             if: ${{ !cancelled() && inputs.run-policy }}
             uses: melodic-software/ci-workflows/.github/actions/actionlint@main
+            with:
+              options-json: '{"paths":"components/actionlint/fixtures/good/fleet-runner-labels.yml"}'
           - name: Install zizmor
             if: ${{ !cancelled() && inputs.run-policy }}
             uses: melodic-software/ci-workflows/.github/actions/zizmor@main
@@ -177,38 +179,26 @@ jobs:
           - name: Run shell contract tests
             if: ${{ !cancelled() && inputs.run-shell }}
             run: node .github/capabilities/ci-tools/run-policies.ts shell
-          - name: Lint markdown
-            if: ${{ !cancelled() && inputs.run-markdown }}
-            uses: melodic-software/ci-workflows/.github/actions/markdownlint@main
-            with:
-              config: .markdownlint-cli2.jsonc
-              globs: "**/*.md !components/**/fixtures/bad/**"
-          - name: Check links offline
-            if: ${{ !cancelled() }}
-            uses: melodic-software/ci-workflows/.github/actions/lychee-offline@main
-            with:
-              config: lychee.toml
-              exclude: "components/[^/]+/fixtures/bad"
           - name: Run Markdown and link contract tests
             if: ${{ !cancelled() && inputs.run-markdown }}
             env:
               GH_TOKEN: ${{ github.token }}
             run: node .github/capabilities/ci-tools/run-policies.ts markdown-and-links
-          - name: Check EditorConfig conformance
+          - name: Install editorconfig-checker
             if: ${{ !cancelled() }}
             uses: melodic-software/ci-workflows/.github/actions/editorconfig-checker@main
             with:
-              exclude: "components/[^/]+/fixtures/bad/"
-          - name: Scan repository for secrets
+              install-only: 'true'
+          - name: Install gitleaks
             if: ${{ !cancelled() }}
             uses: melodic-software/ci-workflows/.github/actions/gitleaks@main
             with:
-              options-json: '{"config":".gitleaks.toml"}'
-          - name: Spell-check repository
+              install-only: 'true'
+          - name: Install typos
             if: ${{ !cancelled() }}
             uses: melodic-software/ci-workflows/.github/actions/typos@main
             with:
-              options-json: '{"config":"_typos.toml","exclude":"components/*/fixtures/bad/"}'
+              options-json: '{"paths":"components/typos/fixtures/good/Clean.txt"}'
           - name: Analyze PowerShell
             if: ${{ !cancelled() && inputs.run-powershell }}
             uses: melodic-software/ci-workflows/.github/actions/psscriptanalyzer@main
