@@ -36,7 +36,7 @@ Latest failing job: ${url}
 
 ## Fix
 
-Correct every finding of the checks named above in \`${repository}\` and merge the change to the default branch. For a Dependabot finding, the log also prints the command that shows it in full. Close this issue once the next daily audit passes; the audit does not close it.
+Correct every finding of the checks named above in \`${repository}\` and merge the change to the default branch. For a Dependabot finding, the log also prints the command that shows it in full; where that finding names its own fix, make the change in the file it names, which can be the policy in \`melodic-software/standards\`. Close this issue once the next daily audit passes; the audit does not close it.
 
 Not a fix: a \`# zizmor: ignore\` comment, deleting \`.github/dependabot.yml\` or one of its \`updates\` entries, a Dependabot exception whose reason is not true, or closing this issue while a check still fails, because the next audit reopens it.
 
