@@ -21,7 +21,7 @@ const Ajv2020 = require("ajv/dist/2020").default;
 const { isMap, parseDocument } = require("yaml");
 
 const RECORDS = "docs/conventions/ecosystems";
-const CONTRACT = "docs/contracts/ecosystem-commands";
+const CONTRACT = "schemas/ecosystem-commands";
 const SUBSET_READER = "plugins/code-metrics/scripts/yaml_subset.py";
 const GATE_CHECK = "plugins/toolchain/scripts/check-record-gates.mjs";
 const ORG_SUFFIX = ".org.yaml";
@@ -292,12 +292,22 @@ const findEnabledProblems = (text) =>
 const SHARED_START = `rc=0; clone="\${STANDARDS_DIR:-$(git config --path --get ghq.root || printf '%s' "$HOME/ghq")/github.com/melodic-software/standards}"; std="$clone"; merged="$(mktemp -d)"; if git --git-dir="$clone/.git" rev-parse -q --verify "refs/remotes/origin/HEAD^{commit}" >/dev/null 2>&1; then git --git-dir="$clone/.git" archive --output="$merged/standards.tar" refs/remotes/origin/HEAD && tar -xf "$merged/standards.tar" -C "$merged" && std="$(cd "$merged" && pwd -P)" || rc=1; fi; `;
 const SHARED_END = ' rm -rf -- "$merged"; test "$rc" -eq 0';
 
+const PACKAGES_IN_CLONE = '"$clone/components/$policy/node_modules"';
+const CLONE = /\$\{?(?:clone|STANDARDS_DIR)\b/u;
+
+const readsOnlyMergedFiles = (command) =>
+  command.startsWith(SHARED_START) &&
+  command.endsWith(SHARED_END) &&
+  !CLONE.test(
+    command.slice(SHARED_START.length, -SHARED_END.length).replaceAll(PACKAGES_IN_CLONE, ""),
+  );
+
 const findUnsharedReads = (record) =>
   COMMAND_KEYS.filter((key) => record[key]?.includes("STANDARDS_DIR"))
-    .filter((key) => !(record[key].startsWith(SHARED_START) && record[key].endsWith(SHARED_END)))
+    .filter((key) => !readsOnlyMergedFiles(record[key]))
     .map(
       (key) =>
-        `${key} reads the standards clone in its own way, so it can use the rules of an old branch. Fix: start and end it as SHARED_START and SHARED_END in ${path.basename(import.meta.filename)} say, and read each file from "$std/<path>". Not a fix: changing those two for one record.`,
+        `${key} reads the standards clone in its own way, so it can use the rules of an old branch. Fix: start and end it as SHARED_START and SHARED_END in ${path.basename(import.meta.filename)} say, and read each file from "$std/<path>", never from "$clone". Not a fix: changing those two for one record.`,
     );
 
 const locate = (file, problems) => problems.map((problem) => `${file}: ${problem}`);
@@ -482,6 +492,12 @@ const FAULTS = [
     record: "python",
     change: [' && std="$(cd "$merged" && pwd -P)"', ""],
     problem: /fix-cmd reads the standards clone in its own way.*Fix: /u,
+  },
+  {
+    name: "a command that reads one file from the clone",
+    record: "cross-cutting",
+    change: ['typos --config "$std/', 'typos --config "$clone/'],
+    problem: /check-cmd reads the standards clone in its own way.*never from "\$clone"/u,
   },
   {
     name: "a dead owner",
@@ -694,7 +710,12 @@ function listStartedCommands(ecosystem, workflow = "") {
   return execFileSync("sh", ["-c", record["check-cmd"].replace("<files>", "checks.yml")], {
     cwd: repository,
     encoding: "utf8",
-    env: { ...process.env, PATH: `${tools}${path.delimiter}${process.env.PATH}` },
+    env: {
+      ...process.env,
+      CI_WORKFLOWS_DIR: roots["ci-workflows"],
+      PATH: `${tools}${path.delimiter}${process.env.PATH}`,
+      STANDARDS_DIR: makeFolderWithoutRemote(),
+    },
   });
 }
 
