@@ -125,42 +125,21 @@ function withFlatTempConfig(rootDir, complexityPath, callback) {
   const targetDir = resolveConfigTargetDir(rootDir);
   sweepStaleConfigs(targetDir);
   const cfgPath = writeExclusiveTempConfig(targetDir, buildLayeredConfig(rootDir, complexityPath));
-  const cleanup = () => {
-    try {
-      fs.rmSync(cfgPath, { force: true });
-    } catch {}
-  };
-  const signalHandlers = SIGNAL_NUMBERS.map(([signal, code]) => {
-    const handler = () => {
-      unregister();
-      cleanup();
-      process.exit(128 + code);
-    };
-    return [signal, handler];
-  });
-  const unregister = () => {
-    for (const [signal, handler] of signalHandlers) {
-      process.off(signal, handler);
-    }
-  };
-  for (const [signal, handler] of signalHandlers) {
-    process.on(signal, handler);
-  }
   try {
     return callback(cfgPath);
   } finally {
-    unregister();
-    cleanup();
+    try {
+      fs.rmSync(cfgPath, { force: true });
+    } catch {}
   }
 }
 
 const isComplexityFinding = ({ file, rule }) => file !== "" && COMPLEXITY_RULES.has(rule);
 
-function countByFile(diagnostics, rootDir) {
+function countByFile(diagnostics) {
   const counts = new Map();
-  for (const item of diagnostics) {
-    const rel = path.relative(rootDir, path.resolve(rootDir, item.file));
-    counts.set(rel, (counts.get(rel) ?? 0) + 1);
+  for (const { file } of diagnostics) {
+    counts.set(file, (counts.get(file) ?? 0) + 1);
   }
   return counts;
 }
@@ -196,7 +175,7 @@ function countBaseFindings({ rootDir, files, complexityPath, biomeCmd }) {
     copies,
     biomeCmd,
   });
-  return countByFile(findings.filter(isComplexityFinding), rootDir);
+  return countByFile(findings.filter(isComplexityFinding));
 }
 
 function evaluateComplexityRatchet(headCounts, baseCounts) {
@@ -251,7 +230,7 @@ export function main(argv = process.argv.slice(2), env = process.env) {
     }).filter(isComplexityFinding);
     if (headDiagnostics.length === 0) return 0;
 
-    const headCounts = countByFile(headDiagnostics, rootDir);
+    const headCounts = countByFile(headDiagnostics);
     const baseCounts = countBaseFindings({
       rootDir,
       files: [...headCounts.keys()],
@@ -286,5 +265,10 @@ export function main(argv = process.argv.slice(2), env = process.env) {
 }
 
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  process.exitCode = main();
+  for (const [signal, number] of SIGNAL_NUMBERS) {
+    process.on(signal, () => process.exit(128 + number));
+  }
+  setImmediate((status) => {
+    process.exitCode = status;
+  }, main());
 }

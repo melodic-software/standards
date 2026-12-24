@@ -177,6 +177,8 @@ check_biome_gate 'Biome is advisory' \
   '{ "languages": ["javascript"], "staticAnalysis": { "mode": "enforcing", "tools": { "biome": { "mode": "advisory" } } } }' skips
 check_biome_gate 'Biome alone is enforcing' \
   '{ "languages": ["javascript"], "staticAnalysis": { "mode": "advisory", "tools": { "biome": { "mode": "enforcing" } } } }' runs
+check_biome_gate 'the shared Biome mode is advisory over the mode of the tool' \
+  '{ "runChecks": { "biomeMode": "advisory" }, "staticAnalysis": { "tools": { "biome": { "mode": "enforcing" } } } }' skips
 check_biome_gate 'Biome is in auto mode' \
   '{ "languages": ["javascript"], "staticAnalysis": { "mode": "enforcing", "tools": { "biome": { "mode": "auto" } } } }' runs
 

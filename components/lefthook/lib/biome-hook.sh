@@ -10,7 +10,7 @@ read_biome_policy() {
   checks_require_tool jq 'https://jqlang.org/download/'
   biome_policy=$(jq -r '
     .checks.staticAnalysis as $analysis
-    | ($analysis.tools.biome.mode // $analysis.mode // "enforcing") as $mode
+    | (.checks.runChecks.biomeMode // $analysis.tools.biome.mode // $analysis.mode // "enforcing") as $mode
     | if .checks.runChecks.biome == false then "unmanaged"
       elif $analysis.tools.biome.enabled == false or ($mode != "enforcing" and $mode != "auto") then "off"
       elif $mode == "auto" then "new-errors"

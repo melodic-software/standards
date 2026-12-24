@@ -413,6 +413,20 @@ test("the temp config is private and never replaces an existing file", (t) => {
   assert.equal(fs.existsSync(configPath(free)), false);
 });
 
+test("a signal that arrives while Biome runs ends the check once the temp config is gone", (t) => {
+  const { dir } = enterTempRepo(t);
+  fs.writeFileSync("clean.ts", "export const ok = 1;\n");
+  const shim = path.join(dir, "biome-shim");
+  fs.writeFileSync(shim, "#!/bin/sh\nkill -TERM $PPID\n", { mode: 0o755 });
+  const script = path.join(HERE, "lib/biome-complexity-staged.mjs");
+  const { status } = spawnSync(process.execPath, [script, "clean.ts"], {
+    env: { ...process.env, BIOME_BIN: shim },
+  });
+  assert.equal(status, 143);
+  const isTempConfig = (name) => name.startsWith(".lh-biome-cfg-");
+  assert.deepEqual(fs.readdirSync(".git").filter(isTempConfig), []);
+});
+
 test("Biome that fails does not count as a clean lint", (t) => {
   const { dir } = enterTempRepo(t);
   const shim = path.join(dir, "biome-shim");
