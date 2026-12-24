@@ -48,7 +48,7 @@ class Span(NamedTuple):
 
 class Joined(NamedTuple):
     continued: re.Pattern
-    opening: Callable[[str], str]
+    opening: Callable[[str, str], str]
 
 
 class Code(NamedTuple):
@@ -125,7 +125,7 @@ def scopes_of(code: str, joined: Joined | None) -> list[tuple[int, tuple[str, ..
         if mark.group() == "{":
             text = code[start : mark.start()]
             stack = (*stack, before + text)
-            openings.append(joined.opening(text) or before if joined else "")
+            openings.append(joined.opening(before, text) if joined else "")
             before = ""
         elif mark.group() == "}":
             goes_on = stack and joined and joined.continued.match(code, mark.end())

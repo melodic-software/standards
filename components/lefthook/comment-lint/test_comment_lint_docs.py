@@ -201,6 +201,11 @@ class JavaScriptDocs(DocCase):
             ("f({ a: 1 })\nexport const b = ", True),
             ("export const c = f({ a: 1 }, 2)\nconst b = ", False),
             ("export const b = f(class { a = 1 }, ", True),
+            ("export const b = f({ a: 1 }, z.enum(['b']), ", True),
+            ("export const b = f({ a: 1 }, class { a = 1 }, ", True),
+            ("const b = f({ a: 1 }, class { a = 1 }, ", False),
+            ("enum(1, { a: 1 }, ", False),
+            ("export const b = { c: f(class { a = 1 } | ", True),
         ):
             with self.subTest(head=head):
                 self.assertEqual(flagged("a.ts", head + later) == [], passes)

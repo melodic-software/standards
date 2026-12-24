@@ -34,6 +34,7 @@ JS_NAMED = re.compile(
 JS_TYPE_BODY = re.compile(
     r"(?:(?:export|default|declare|abstract|const)\s+)*(?:class|interface|enum|namespace|module)\b"
 )
+JS_TYPE_SEEN = ".class\n"
 JS_TYPE_ALIAS = re.compile(r"(?:(?:export|declare)\s+)*type\s+[\w$]")
 JS_ALIAS_BODY = re.compile(r"(?:[:=&|(\[,<?]|=>|\b(?:extends|readonly))\s*$")
 JS_VALUE_BODY = re.compile(r"(?:[:=&|(\[,<]|\bdefault)\s*$")
@@ -130,9 +131,12 @@ def _js_last_statement(code: str) -> str:
     return code[starts[-1] :] if starts else ""
 
 
-def _js_opening(code: str) -> str:
-    in_type = JS_TYPE_BODY.search(code)
-    return _js_last_statement(code) or (code[in_type.start() :] if in_type else "")
+def _js_opening(before: str, text: str) -> str:
+    kept = _js_last_statement(text) or _js_last_statement(before)
+    in_type = JS_TYPE_BODY.search(before) or JS_TYPE_BODY.search(text)
+    if in_type and not JS_TYPE_BODY.search(kept):
+        return JS_TYPE_SEEN + kept
+    return kept
 
 
 JOINED = Joined(JS_CONTINUED, _js_opening)
