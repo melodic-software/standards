@@ -40,6 +40,7 @@ import {
   GOOD_VALIDATOR,
   goodTexts,
   MODULE_DIRECTORY,
+  mutate,
   POLICY,
 } from "./lockstep-fixtures.mjs";
 
@@ -76,9 +77,7 @@ test("parsers extract the narrow surfaces", () => {
 });
 
 test("mutated composite section list is reported", () => {
-  const texts = goodTexts();
-  texts.gateRun = texts.gateRun.replace('section_report("Fix")', 'section_report("Patch")');
-  const errors = checkCopies(POLICY, texts);
+  const errors = mutate("gateRun", 'section_report("Fix")', 'section_report("Patch")');
   assert.equal(errors.filter((e) => e.startsWith("gate composite:")).length, 1, errors.join("; "));
   assert.match(errors[0], /Patch/);
 });
@@ -143,9 +142,7 @@ END {
 });
 
 test("a composite type list that drops security is reported", () => {
-  const texts = goodTexts();
-  texts.gateAction = texts.gateAction.replace(",security", "");
-  const errors = checkCopies(POLICY, texts).filter((e) =>
+  const errors = mutate("gateAction", ",security", "").filter((e) =>
     e.includes("gate composite (title types"),
   );
   assert.equal(errors.length, 1);
@@ -153,9 +150,7 @@ test("a composite type list that drops security is reported", () => {
 });
 
 test("a composite type list that adds a type policy does not allow is reported", () => {
-  const texts = goodTexts();
-  texts.gateAction = texts.gateAction.replace(",style", ",wip,style");
-  const errors = checkCopies(POLICY, texts).filter((e) =>
+  const errors = mutate("gateAction", ",style", ",wip,style").filter((e) =>
     e.includes("gate composite (title types"),
   );
   assert.equal(errors.length, 1);
@@ -163,9 +158,9 @@ test("a composite type list that adds a type policy does not allow is reported",
 });
 
 test("a composite that flips require-scope away from policy is reported", () => {
-  const texts = goodTexts();
-  texts.gateAction = texts.gateAction.replace("default: 'false'", "default: 'true'");
-  const errors = checkCopies(POLICY, texts).filter((e) => e.includes("require-scope"));
+  const errors = mutate("gateAction", "default: 'false'", "default: 'true'").filter((e) =>
+    e.includes("require-scope"),
+  );
   assert.equal(errors.length, 1);
   assert.match(errors[0], /require-scope is true, policy says false/);
 });
@@ -192,19 +187,16 @@ test("require-scope accepts either YAML spelling and refuses a non-boolean", () 
 });
 
 test("mutated validator section list is reported", () => {
-  const texts = goodTexts();
-  texts.hookValidator = texts.hookValidator.replace(
+  const errors = mutate(
+    "hookValidator",
     "REQUIRED_SECTIONS=(Summary Fix Verification Related)",
     "REQUIRED_SECTIONS=(Summary Related)",
   );
-  const errors = checkCopies(POLICY, texts);
   assert.equal(errors.filter((e) => e.startsWith("hook validator:")).length, 1);
 });
 
 test("template missing a policy heading is reported", () => {
-  const texts = goodTexts();
-  texts.orgTemplate = texts.orgTemplate.replace("## Verification\n\n", "");
-  const errors = checkCopies(POLICY, texts);
+  const errors = mutate("orgTemplate", "## Verification\n\n", "");
   assert.equal(errors.filter((e) => e.startsWith("org PR template:")).length, 1);
 });
 
@@ -282,9 +274,9 @@ test("composite keyword/marker regressions are caught functionally, not by menti
 });
 
 test("a composite that stops lowercasing the line is drift, not a pass", () => {
-  const texts = goodTexts();
-  texts.gateRun = texts.gateRun.replace("lower = tolower(line)", "lower = line");
-  const errors = checkCopies(POLICY, texts).filter((e) => e.includes("gate composite"));
+  const errors = mutate("gateRun", "lower = tolower(line)", "lower = line").filter((e) =>
+    e.includes("gate composite"),
+  );
   assert.equal(errors.length, 2, errors.join("; "));
   assert.match(errors[0], /no longer lowercases the line/);
   assert.match(errors[1], /^gate composite \(behavior\): .*"Closes #12" should be closing/);
@@ -474,29 +466,23 @@ test("a gate composite missing from ci-workflows main is a fetch error", async (
   );
 });
 
-function fleetResolutions(overrides = {}) {
-  const resolutions = new Map();
-  for (const repo of CONSUMER_REPOSITORIES) {
-    resolutions.set(repo, { kind: "reusable", sha: "a".repeat(40), reusable: GOOD_GATE });
-  }
-  resolutions.set("ci-workflows", {
-    kind: "composite",
-    sha: "main",
-    runSh: GOOD_COMPOSITE_RUN,
-    actionYml: GOOD_COMPOSITE_ACTION,
-  });
-  for (const [repo, resolution] of Object.entries(overrides)) {
-    resolutions.set(repo, resolution);
-  }
-  return resolutions;
-}
-
 const compositeAt = (sha, runSh = GOOD_COMPOSITE_RUN, actionYml = GOOD_COMPOSITE_ACTION) => ({
   kind: "composite",
   sha,
   runSh,
   actionYml,
 });
+
+function fleetResolutions(overrides = {}) {
+  return new Map([
+    ...CONSUMER_REPOSITORIES.map((repo) => [
+      repo,
+      { kind: "reusable", sha: "a".repeat(40), reusable: GOOD_GATE },
+    ]),
+    ["ci-workflows", compositeAt("main")],
+    ...Object.entries(overrides),
+  ]);
+}
 
 test("a mixed fleet of composite and reusable consumers passes", () => {
   const errors = checkFleet(

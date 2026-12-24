@@ -186,20 +186,19 @@ cat >"$cpm/cpm.csproj" <<'XML'
   </ItemGroup>
 </Project>
 XML
-pkgs="$(dotnet msbuild "$cpm/cpm.csproj" -nologo -getItem:PackageReference 2>&1)"
+items="$(dotnet msbuild "$cpm/cpm.csproj" -nologo -getItem:PackageReference,AdditionalFiles 2>&1)"
 assert_exit 'cpm msbuild evaluates PackageReference cleanly' 0 "$?"
-assert_contains 'cpm targets include SonarAnalyzer.CSharp' "$pkgs" 'SonarAnalyzer.CSharp'
-assert_contains 'cpm targets include BannedApiAnalyzers' "$pkgs" 'Microsoft.CodeAnalysis.BannedApiAnalyzers'
-assert_contains 'cpm targets include Threading.Analyzers' "$pkgs" 'Microsoft.VisualStudio.Threading.Analyzers'
+assert_contains 'cpm targets include SonarAnalyzer.CSharp' "$items" 'SonarAnalyzer.CSharp'
+assert_contains 'cpm targets include BannedApiAnalyzers' "$items" 'Microsoft.CodeAnalysis.BannedApiAnalyzers'
+assert_contains 'cpm targets include Threading.Analyzers' "$items" 'Microsoft.VisualStudio.Threading.Analyzers'
 assert_eq 'cpm targets do not duplicate existing SonarAnalyzer.CSharp' '1' \
-  "$(printf '%s\n' "$pkgs" | grep -c '"Identity": "SonarAnalyzer.CSharp"' || true)"
+  "$(printf '%s\n' "$items" | grep -c '"Identity": "SonarAnalyzer.CSharp"' || true)"
 assert_eq 'cpm targets keep all three analyzers private' '3' \
-  "$(printf '%s\n' "$pkgs" | grep -c '"PrivateAssets": "all"' || true)"
+  "$(printf '%s\n' "$items" | grep -c '"PrivateAssets": "all"' || true)"
 assert_eq 'cpm targets set the same IncludeAssets on all three analyzers' '3' \
-  "$(printf '%s\n' "$pkgs" | grep -c '"IncludeAssets": "runtime; build; native; contentfiles; analyzers; buildtransitive"' || true)"
-add_files="$(dotnet msbuild "$cpm/cpm.csproj" -nologo -getItem:AdditionalFiles 2>&1)"
-assert_contains 'cpm targets include shared BannedSymbols.txt' "$add_files" 'BannedSymbols.txt'
-assert_contains 'a production project gets the production bans' "$add_files" 'BannedSymbols.production.txt'
+  "$(printf '%s\n' "$items" | grep -c '"IncludeAssets": "runtime; build; native; contentfiles; analyzers; buildtransitive"' || true)"
+assert_contains 'cpm targets include shared BannedSymbols.txt' "$items" 'BannedSymbols.txt'
+assert_contains 'a production project gets the production bans' "$items" 'BannedSymbols.production.txt'
 assert_not_contains 'a test project does not get the production bans' \
   "$(dotnet msbuild "$cpm/cpm.csproj" -nologo -getItem:AdditionalFiles -p:IsTestProject=true 2>&1)" 'BannedSymbols.production.txt'
 
