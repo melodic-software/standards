@@ -178,6 +178,7 @@ org_convention() {
   mkdir -p "$1/components/commit-convention"
   printf 'dialect: %s\n%s\n' "${3:-posix-ere}" "$2" >"$1/components/commit-convention/commit-convention.yml"
 }
+track_convention() { git -C "$1" add components/commit-convention; }
 named_resolve() {
   NAMED_OUT="$(sh "$WORK/no-org/hooks/resolve-convention-pattern.sh" "$@" 2>"$WORK/named.err")"
   NAMED_RC=$?
@@ -191,7 +192,12 @@ git -C "$REPO/.git/info/lefthook-remotes/rules-main" remote add origin https://g
 named_resolve "$REPO" subject_pattern
 expect "a named checkout without the convention file is reported" "1||yes" \
   "$NAMED_RC|$NAMED_OUT|$(grep -q 'the checkout of acme/rules holds no .*lefthook install' < <(head -c 300 "$WORK/named.err") && echo yes)"
-org_convention "$REPO/.git/info/lefthook-remotes/rules-main" "subject_pattern: '^STD-[0-9]+: .+'"
+named_checkout="$REPO/.git/info/lefthook-remotes/rules-main"
+org_convention "$named_checkout" "subject_pattern: '^STD-[0-9]+: .+'"
+named_resolve "$REPO" subject_pattern
+expect "a convention file that git does not track in the named checkout is reported, not read" "1||yes" \
+  "$NAMED_RC|$NAMED_OUT|$(grep -q 'git does not track components/commit-convention/commit-convention.yml there. Fix: delete that file' < <(head -c 300 "$WORK/named.err") && echo yes)"
+track_convention "$named_checkout"
 named_resolve "$REPO" subject_pattern
 expect "the lefthook checkout of the named standards repository supplies the subject" "0|^STD-[0-9]+: .+" "$NAMED_RC|$NAMED_OUT"
 named_resolve "$REPO" pr_title_pattern
@@ -303,9 +309,19 @@ git -C "$REPO" add automation.json
 git init -q "$REPO/.git/info/lefthook-remotes/rules-main"
 git -C "$REPO/.git/info/lefthook-remotes/rules-main" remote add origin https://github.com/acme/rules
 org_convention "$REPO/.git/info/lefthook-remotes/rules-main" "subject_pattern: '^AUTOSTD-[0-9]+: .+'"
+track_convention "$REPO/.git/info/lefthook-remotes/rules-main"
 named_resolve "$REPO" subject_pattern
 expect "automation.json conventions.standardsRepository resolves named standards checkout" "0|^AUTOSTD-[0-9]+: .+" \
   "$NAMED_RC|$NAMED_OUT"
+
+new_repo "standards_repository: melodic-software/standards"
+STANDARDS_DIR="$WORK/other-checkout" named_resolve "$REPO" subject_pattern
+expect "a STANDARDS_DIR that is no git checkout is reported as that" "1||yes" \
+  "$NAMED_RC|$NAMED_OUT|$(says "$(<"$WORK/named.err")" "Fix: run git -C $WORK/other-checkout status and correct what it reports; if it finds no repository, replace that folder with a checkout")"
+git init -q "$WORK/other-checkout"
+track_convention "$WORK/other-checkout"
+STANDARDS_DIR="$WORK/other-checkout" named_resolve "$REPO" subject_pattern
+expect "once STANDARDS_DIR is a checkout, its convention is read" "0|^ENV: .+" "$NAMED_RC|$NAMED_OUT"
 
 new_repo "$TICKET"
 printf '{broken-json\n' >"$REPO/automation.json"
@@ -332,7 +348,7 @@ new_repo ""
 err="$(sh "$copy/components/lefthook/guardrails/resolve-convention-pattern.sh" "$REPO" subject_pattern 2>&1 >"$WORK/out")"
 expect "a convention file beside the script that git does not track there is not the organization's" "1||yes" \
   "$?|$(<"$WORK/out")|$(says "$err" 'git does not track the convention file beside this script as components/commit-convention/commit-convention.yml')"
-git -C "$copy" add components/commit-convention
+track_convention "$copy"
 expect "once git tracks it, it is read, also when the hook has GIT_DIR of another repository" "^PLANTED-[0-9]+: .+" \
   "$(GIT_DIR="$REPO/.git" sh "$copy/components/lefthook/guardrails/resolve-convention-pattern.sh" "$REPO" subject_pattern)"
 other_owner() { GIT_TEST_ASSUME_DIFFERENT_OWNER=1 sh "$copy/components/lefthook/guardrails/resolve-convention-pattern.sh" "$REPO" subject_pattern 2>&1; }

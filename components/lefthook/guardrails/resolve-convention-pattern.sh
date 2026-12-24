@@ -365,6 +365,15 @@ read_beside_script() {
   fi
 }
 
+is_tracked_in_standards_checkout() {
+  if ! tracked="$(rcp_git_clean -C "$STANDARDS_CHECKOUT" ls-files --full-name -- "$SHIPPED_NEUTRAL" 2>/dev/null)"; then
+    standards_problem "git cannot read the checkout of $STANDARDS_REPOSITORY" "run git -C $STANDARDS_CHECKOUT status and correct what it reports; if it finds no repository, replace that folder with a checkout"
+  elif [ "$tracked" != "$SHIPPED_NEUTRAL" ]; then
+    standards_problem "git does not track $SHIPPED_NEUTRAL there" "delete that file, then update the checkout of $STANDARDS_REPOSITORY"
+  fi
+  [ -z "$STANDARDS_PROBLEM" ]
+}
+
 read_named() {
   named_src="$AUTOMATION_JSON_REL"
   automation_lookup standards_repository
@@ -381,7 +390,7 @@ read_named() {
   fi
   # shellcheck source=../lib/standards-checkout.sh
   . "$HELPERS/standards-checkout.sh"
-  if find_standards_checkout "$repo_root" "$VAL" "$SHIPPED_NEUTRAL"; then
+  if find_standards_checkout "$repo_root" "$VAL" "$SHIPPED_NEUTRAL" && is_tracked_in_standards_checkout; then
     read_shipped "$STANDARDS_CHECKOUT/$SHIPPED_NEUTRAL" "$STANDARDS_REPOSITORY"
   else
     NO_CHECKOUT="$key comes from $VAL ($named_src), and enforcement is disabled: $STANDARDS_PROBLEM"
