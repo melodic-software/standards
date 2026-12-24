@@ -7,7 +7,8 @@ repository_configures_ruff() {
 
 requires_python_target_version() {
   [ -f pyproject.toml ] || return 0
-  sed -nE '/^\[project\]/,/^\[/s/^[[:space:]]*requires-python[[:space:]]*=[[:space:]]*["'\''][^"'\'']*(>=?|~=|===?)[[:space:]]*3\.([0-9]+).*/py3\2/p' pyproject.toml
+  ruff check --show-settings pyproject.toml |
+    sed -nE 's/^linter\.unresolved_target_version = 3\.([0-9]+)$/py3\1/p'
 }
 
 shared_ruff_config() {

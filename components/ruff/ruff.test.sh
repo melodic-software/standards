@@ -212,12 +212,25 @@ write_python_floor() {
 }
 
 check_python_floor() {
-  local floor command
+  local floor command job
   printf 'from datetime import datetime, timezone\n\nNOW = datetime.now(timezone.utc)\n' >"$consumer/clock.py"
-  for floor in '>=3.10' '<4,>=3.10' '~=3.10.2'; do
+  for floor in '>=3.10' '<4,>=3.10' '~=3.10.2' '>=3.10, >=3.12'; do
     write_python_floor "$floor"
     run_job standards-lint-python clock.py
     assert_eq "$config config: $floor keeps timezone.utc, which has no shorter form before 3.11 (UP017)" 0 "$rc"
+  done
+
+  printf 'project = { name = "app", version = "0", requires-python = ">=3.10" }\n' >"$consumer/pyproject.toml"
+  run_job standards-lint-python clock.py
+  assert_eq "$config config: an inline project table gives the 3.10 floor" 0 "$rc"
+
+  printf 'print("ready")\n' >"$consumer/ready.py"
+  for floor in '>=3.6' '>=3.99'; do
+    write_python_floor "$floor"
+    for job in standards-lint-python standards-format-python; do
+      run_job "$job" ready.py
+      assert_eq "$config config: $job accepts $floor, a floor that Ruff does not know" 0 "$rc"
+    done
   done
 
   write_python_floor '>=3.12'
