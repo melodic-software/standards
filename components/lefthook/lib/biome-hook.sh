@@ -13,11 +13,12 @@ read_biome_policy() {
     | ($analysis.tools.biome.mode // $analysis.mode // "enforcing") as $mode
     | if .checks.runChecks.biome == false then "unmanaged"
       elif $analysis.tools.biome.enabled == false or ($mode != "enforcing" and $mode != "auto") then "off"
+      elif $mode == "auto" then "new-errors"
       else "enforced"
       end
   ' automation.json)
   case $biome_policy in
-    enforced | unmanaged | off) ;;
+    enforced | new-errors | unmanaged | off) ;;
     *)
       echo "$hook: automation.json is empty, invalid JSON or the wrong shape, so Biome was not run. Fix: repair the file; any jq error above says where. Not a fix: deleting it." >&2
       exit 1
@@ -27,7 +28,7 @@ read_biome_policy() {
 
 exit_unless_biome_applies() {
   case $biome_policy in
-    enforced) return ;;
+    enforced | new-errors) return ;;
     off) echo "$hook: skipped, because automation.json does not enforce Biome." >&2 ;;
     *)
       [ -z "$repository_biome_file" ] || return 0
@@ -106,7 +107,9 @@ prepare_biome() {
   exit_unless_biome_applies
   find_biome
   layered_config=""
-  [ "$biome_policy" != enforced ] || layer_biome_config
+  if [ "$biome_policy" = enforced ] || [ "$biome_policy" = new-errors ]; then
+    layer_biome_config
+  fi
 }
 
 explain_biome_config_error() {
@@ -135,5 +138,16 @@ run_biome() {
   "$biome_bin" "$biome_command" ${layered_config:+"--config-path=$layered_config"} --no-errors-on-unmatched "$@" && return 0
   biome_status=$?
   explain_biome_config_error
+  return "$biome_status"
+}
+
+refuse_new_biome_errors() {
+  complexity_layer=$1
+  shift
+  require_node 'the comparison with the last commit'
+  BIOME_BIN="$biome_bin" BIOME_CONFIG="$layered_config" BIOME_COMPLEXITY_CONFIG="$complexity_layer" \
+    node "$standards_root/components/lefthook/lib/biome-lint-staged.mjs" "$@" && return 0
+  biome_status=$?
+  [ "$biome_status" -eq 1 ] || explain_biome_config_error
   return "$biome_status"
 }
