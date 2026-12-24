@@ -7,7 +7,6 @@ import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
-import { listChanges, readFileAt, resolveCommit } from "../../max-file-lines/git-changes.mjs";
 import { lintFiles, lintSnapshot, resolveBiome } from "./biome-findings.mjs";
 import { readRepoIncludes } from "./biome-includes.mjs";
 import { spawnTool } from "./spawn-tool.mjs";
@@ -166,10 +165,21 @@ function countByFile(diagnostics, rootDir) {
   return counts;
 }
 
+function readHeadFile(rootDir, relPath) {
+  return gitOutput(["show", `HEAD:${relPath}`], rootDir);
+}
+
 function readRenamedPaths(rootDir) {
-  if (resolveCommit(rootDir, "HEAD") === null) return new Map();
-  const changes = listChanges(rootDir, "HEAD", { staged: true });
-  return new Map(changes.map(({ file, baseFile }) => [file, baseFile]));
+  const output = gitOutput(
+    ["diff", "--cached", "--find-renames", "--diff-filter=R", "--name-status", "-z", "HEAD"],
+    rootDir,
+  );
+  const fields = (output ?? "").split("\0");
+  const oldPathByNewPath = new Map();
+  for (let index = 0; index + 2 < fields.length; index += 3) {
+    oldPathByNewPath.set(fields[index + 2], fields[index + 1]);
+  }
+  return oldPathByNewPath;
 }
 
 function countBaseFindings({ rootDir, files, complexityPath, biomeCmd }) {
@@ -177,7 +187,7 @@ function countBaseFindings({ rootDir, files, complexityPath, biomeCmd }) {
   const copies = files
     .map((file) => {
       const snapshotPath = oldPathByNewPath.get(file) ?? file;
-      return { file, snapshotPath, content: readFileAt(rootDir, "HEAD", snapshotPath) };
+      return { file, snapshotPath, content: readHeadFile(rootDir, snapshotPath) };
     })
     .filter(({ content }) => content !== null);
   const findings = lintSnapshot({
