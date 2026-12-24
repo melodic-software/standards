@@ -81,6 +81,22 @@ repo="$(repo_with $'comment_lint: block\n' -)" || exit 2
 check 'a repair of the level leaves a known level alone' "comment_lint${TAB}block${TAB}$TEAM" \
   "$(COMMENT_LEVEL_REPAIR=off lines_for "$repo" comment_lint)"
 
+repo="$(repo_with $'class_c_max_lines: 5\n\ncomment_lint: {level: block}\n' -)" || exit 2
+check 'a level in a file that does not parse is refused with the line, the reason and the accepted form' \
+  "comment-settings: $TEAM: the file sets comment_lint but does not parse at line 3: flow mapping ({...}) is outside the subset; use block style, so no comment setting was read. Fix: write the file in UTF-8 and block style, with each value on one line and no {...}, anchor, tag or ---, and keep the level that was meant. Not a fix: deleting $TEAM, removing the setting, or turning the comment lint off.|4" \
+  "$(bash "$SUT" "$repo" 2>&1)|$?"
+printf 'class_c_max_lines: 5\n\ncomment_lint: block\n' >"$repo/$TEAM"
+check 'the accepted form that the refusal names clears it' "comment_lint${TAB}block${TAB}$TEAM" "$(lines_for "$repo" comment_lint)"
+
+without_parser="$TMP/without-parser"
+mkdir "$without_parser"
+cp "$SUT" "$HERE/resolve-convention-home.sh" "$without_parser"
+check 'a missing parser is not blamed on the settings file' '4 1' \
+  "$(
+    bash "$without_parser/comment-settings.sh" "$repo" >"$TMP/out" 2>&1
+    echo "$?"
+  ) $(grep -c "awk did not run yaml-subset.awk.* Fix: install awk, and copy comment-settings.sh and yaml-subset.awk from one commit" "$TMP/out")"
+
 repo="$(repo_with $'comment_lint: report\n' $'comment_lint: off\n')" || exit 2
 check 'a personal override cannot change the lint level' \
   "comment_lint${TAB}report${TAB}$TEAM" "$(lines_for "$repo" comment_lint)"
@@ -206,6 +222,17 @@ stderr_for() { { bash "$SUT" "$@" >/dev/null; } 2>&1; }
 repo="$(policy_repo - - $'comment_posture: none\ncomment_lint: block\ncomment_lint_allow:\n  - "^new"\nclass_c_max_lines: 5\ncomment_keep_list: default\n' $'comment_posture: explanatory\n')" || exit 2
 check 'comment-policy.yaml alone supplies the lint level' \
   "comment_lint${TAB}block${TAB}$POLICY" "$(lines_for "$repo" comment_lint)"
+for bom_file in $'comment_lint: block\n' $'# why\ncomment_lint: block\n' $'  comment_lint: block\n'; do
+  bom_repo="$(policy_repo $'comment_lint: off\n' - $'\xef\xbb\xbf'"$bom_file" -)" || exit 2
+  check "a byte order mark hides no root key: ${bom_file%$'\n'}" \
+    "comment_lint${TAB}block${TAB}$POLICY" "$(lines_for "$bom_repo" comment_lint)"
+done
+bom_repo="$(policy_repo - - $'\xef\xbb\xbfcomment_lint: warn\n' -)" || exit 2
+check 'an unknown level behind a byte order mark is refused' '4 1' \
+  "$(
+    bash "$SUT" "$bom_repo" >"$TMP/out" 2>&1
+    echo "$?"
+  ) $(grep -c "^comment-settings: $POLICY: comment_lint is 'warn'" "$TMP/out")"
 check 'comment-policy.yaml alone supplies the allow list' '^new' "$(bash "$SUT" --list comment_lint_allow "$repo")"
 check 'comment-policy.yaml alone supplies the line budget' \
   "class_c_max_lines${TAB}5${TAB}$POLICY" "$(lines_for "$repo" class_c_max_lines)"
