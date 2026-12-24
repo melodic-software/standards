@@ -125,6 +125,22 @@ test("the issue-filing policy reads every spelling of the permission", async () 
   }
 });
 
+test("a maintenance workflow that is not valid YAML is named, and the other files are still judged", async () => {
+  await withTempRepo(async (dir) => {
+    const wfDir = path.join(dir, ".github/workflows");
+    await mkdir(wfDir, { recursive: true });
+    await writeFile(path.join(wfDir, "maintenance-a.yml"), "name: a\non: push\nname: b\n");
+    await writeFile(path.join(wfDir, "maintenance-b.yml"), "permissions: write-all\n");
+    const [broken, granted, ...others] = await checkMaintenanceWorkflowIssuePolicy(dir);
+    assert.match(
+      broken.message,
+      /^\.github\/workflows\/maintenance-a\.yml is not valid YAML, .+ line 3, .+Fix: .+Not a fix: /,
+    );
+    assert.equal(granted.file, ".github/workflows/maintenance-b.yml");
+    assert.deepEqual(others, []);
+  });
+});
+
 test("the issue-filing message does not claim that a workflow which only reads issues files them", async () => {
   await withTempRepo(async (dir) => {
     const wfDir = path.join(dir, ".github/workflows");

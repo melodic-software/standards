@@ -43,8 +43,15 @@ async function listDirectoryEntries(directory) {
   return readdir(directory, { withFileTypes: true });
 }
 
-function grantsIssueWrite(workflowText) {
-  const workflow = parseYaml(workflowText);
+function parseWorkflow(content) {
+  try {
+    return { workflow: parseYaml(content) };
+  } catch (error) {
+    return { problem: error.message.split("\n", 1)[0] };
+  }
+}
+
+function grantsIssueWrite(workflow) {
   return [workflow, ...Object.values(workflow?.jobs ?? {})].some(
     (scope) => scope?.permissions === "write-all" || scope?.permissions?.issues === "write",
   );
@@ -67,7 +74,16 @@ export async function checkMaintenanceWorkflowIssuePolicy(root) {
     }
     const rel = path.posix.join(".github/workflows", entry.name);
     const content = await readFile(path.join(workflowsDir, entry.name), "utf8");
-    if (grantsIssueWrite(content) || ISSUE_CREATE_PATTERN.test(content)) {
+    const { workflow, problem } = parseWorkflow(content);
+    if (problem) {
+      findings.push({
+        rule: "maintenance-no-issue-filing",
+        file: rel,
+        message: `${rel} is not valid YAML, so its permissions cannot be read: ${problem} Fix: correct the YAML at that place. Not a fix: renaming the file, or adding it to the allowed list.`,
+      });
+      continue;
+    }
+    if (grantsIssueWrite(workflow) || ISSUE_CREATE_PATTERN.test(content)) {
       findings.push({
         rule: "maintenance-no-issue-filing",
         file: rel,
