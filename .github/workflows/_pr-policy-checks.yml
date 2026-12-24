@@ -128,7 +128,7 @@ jobs:
             env:
               CI_WORKFLOWS_DIR: ${{ github.workspace }}/.work/ci-workflows
               CLAUDE_CODE_PLUGINS_DIR: ${{ github.workspace }}/.engineering-guidance
-            run: node --test components/ecosystem-commands/ecosystem-commands.test.mjs
+            run: node --test docs/conventions/ecosystems/ecosystem-commands.test.mjs
       - name: Test workflow conventions and callers
         if: ${{ !cancelled() && inputs.run-policy }}
         run: node .github/capabilities/ci-tools/run-policies.ts github-actions

@@ -27,33 +27,6 @@ components:
       components/dotnet-analysis/nuget.config: nuget.config
     previous-destinations:
       - eng/dotnet-analysis/nuget.config
-  ecosystem-commands-bash:
-    files:
-      components/ecosystem-commands/bash.org.yaml: docs/conventions/ecosystems/bash.org.yaml
-  ecosystem-commands-cross-cutting:
-    files:
-      components/ecosystem-commands/cross-cutting.org.yaml: docs/conventions/ecosystems/cross-cutting.org.yaml
-  ecosystem-commands-dotnet:
-    files:
-      components/ecosystem-commands/dotnet.org.yaml: docs/conventions/ecosystems/dotnet.org.yaml
-  ecosystem-commands-go:
-    files:
-      components/ecosystem-commands/go.org.yaml: docs/conventions/ecosystems/go.org.yaml
-  ecosystem-commands-markdown:
-    files:
-      components/ecosystem-commands/markdown.org.yaml: docs/conventions/ecosystems/markdown.org.yaml
-  ecosystem-commands-powershell:
-    files:
-      components/ecosystem-commands/powershell.org.yaml: docs/conventions/ecosystems/powershell.org.yaml
-  ecosystem-commands-python:
-    files:
-      components/ecosystem-commands/python.org.yaml: docs/conventions/ecosystems/python.org.yaml
-  ecosystem-commands-typescript:
-    files:
-      components/ecosystem-commands/typescript.org.yaml: docs/conventions/ecosystems/typescript.org.yaml
-  ecosystem-commands-yaml:
-    files:
-      components/ecosystem-commands/yaml.org.yaml: docs/conventions/ecosystems/yaml.org.yaml
   editorconfig:
     files:
       .editorconfig: .editorconfig
@@ -156,11 +129,6 @@ targets:
   melodic-software/.github:
     managed:
       - codeql-scan
-      - ecosystem-commands-bash
-      - ecosystem-commands-cross-cutting
-      - ecosystem-commands-markdown
-      - ecosystem-commands-typescript
-      - ecosystem-commands-yaml
       - editorconfig
       - issue-forms
       - pr-check-contract-caller
@@ -218,13 +186,6 @@ targets:
   melodic-software/ci-runner:
     managed:
       - codeql-scan
-      - ecosystem-commands-bash
-      - ecosystem-commands-cross-cutting
-      - ecosystem-commands-go
-      - ecosystem-commands-markdown
-      - ecosystem-commands-powershell
-      - ecosystem-commands-typescript
-      - ecosystem-commands-yaml
       - editorconfig
       - go-analysis
       - pr-check-contract-caller
@@ -240,15 +201,6 @@ targets:
     managed:
       - check-defaults
       - comment-hygiene
-      - ecosystem-commands-bash
-      - ecosystem-commands-cross-cutting
-      - ecosystem-commands-dotnet
-      - ecosystem-commands-go
-      - ecosystem-commands-markdown
-      - ecosystem-commands-powershell
-      - ecosystem-commands-python
-      - ecosystem-commands-typescript
-      - ecosystem-commands-yaml
       - editorconfig
       - model-levels
       - node-runtime
@@ -289,14 +241,6 @@ targets:
       - codeql-scan
       - configuration-switches
       - dotnet-analysis
-      - ecosystem-commands-bash
-      - ecosystem-commands-cross-cutting
-      - ecosystem-commands-dotnet
-      - ecosystem-commands-markdown
-      - ecosystem-commands-powershell
-      - ecosystem-commands-python
-      - ecosystem-commands-typescript
-      - ecosystem-commands-yaml
       - editorconfig
       - node-runtime
       - pr-check-contract-caller
@@ -312,13 +256,6 @@ targets:
     managed:
       - biome
       - codeql-scan
-      - ecosystem-commands-bash
-      - ecosystem-commands-cross-cutting
-      - ecosystem-commands-markdown
-      - ecosystem-commands-powershell
-      - ecosystem-commands-python
-      - ecosystem-commands-typescript
-      - ecosystem-commands-yaml
       - editorconfig
       - issue-body-contract-bugs
       - issue-body-contract-work-items
@@ -349,12 +286,6 @@ targets:
           merge-queue escalation jobs.
   melodic-software/claude-code-proxy:
     managed:
-      - ecosystem-commands-bash
-      - ecosystem-commands-cross-cutting
-      - ecosystem-commands-markdown
-      - ecosystem-commands-powershell
-      - ecosystem-commands-python
-      - ecosystem-commands-yaml
       - editorconfig
       - pr-check-contract-caller
       - pr-review-caller
@@ -380,14 +311,6 @@ targets:
   melodic-software/dotfiles:
     managed:
       - biome
-      - ecosystem-commands-bash
-      - ecosystem-commands-cross-cutting
-      - ecosystem-commands-go
-      - ecosystem-commands-markdown
-      - ecosystem-commands-powershell
-      - ecosystem-commands-python
-      - ecosystem-commands-typescript
-      - ecosystem-commands-yaml
       - editorconfig
       - go-analysis
       - markdownlint-home
@@ -434,12 +357,6 @@ targets:
     managed:
       - configuration-switches
       - dotnet-analysis
-      - ecosystem-commands-bash
-      - ecosystem-commands-cross-cutting
-      - ecosystem-commands-dotnet
-      - ecosystem-commands-markdown
-      - ecosystem-commands-typescript
-      - ecosystem-commands-yaml
       - editorconfig
       - node-runtime
       - npm-config
@@ -493,13 +410,6 @@ targets:
       - telemetry-schedule-caller
   melodic-software/provisioning:
     managed:
-      - ecosystem-commands-bash
-      - ecosystem-commands-cross-cutting
-      - ecosystem-commands-markdown
-      - ecosystem-commands-powershell
-      - ecosystem-commands-python
-      - ecosystem-commands-typescript
-      - ecosystem-commands-yaml
       - editorconfig
       - node-runtime
       - npm-config
@@ -516,11 +426,6 @@ targets:
         components/pr-review/on-pull-request-review-version-bump.yml: .github/workflows/on-pull-request-review.yml
   melodic-software/songwriting:
     managed:
-      - ecosystem-commands-cross-cutting
-      - ecosystem-commands-markdown
-      - ecosystem-commands-python
-      - ecosystem-commands-typescript
-      - ecosystem-commands-yaml
       - editorconfig
       - npm-config
       - pr-check-contract-caller

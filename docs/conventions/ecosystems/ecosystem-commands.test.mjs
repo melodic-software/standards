@@ -9,22 +9,19 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { createRequire } from "node:module";
+import { createRequire, findPackageJSON } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import test, { after } from "node:test";
-import { fileURLToPath } from "node:url";
 
-const require = createRequire(new URL("../../distribution/package.json", import.meta.url));
+const ROOT = path.dirname(findPackageJSON(import.meta.url));
+const require = createRequire(path.join(ROOT, "distribution/package.json"));
 const Ajv2020 = require("ajv/dist/2020").default;
 const { parse } = require("yaml");
 
-const ROOT = fileURLToPath(new URL("../..", import.meta.url));
-const SOURCES = "components/ecosystem-commands";
 const RECORDS = "docs/conventions/ecosystems";
 const CONTRACT = "docs/contracts/ecosystem-commands";
 const SUBSET_READER = "plugins/code-metrics/scripts/yaml_subset.py";
-const MANIFEST = "distribution/sync-manifest.yml";
 const ORG_SUFFIX = ".org.yaml";
 const COMMAND_KEYS = ["build-cmd", "test-cmd", "check-cmd", "fix-cmd", "code-fix-cmd"];
 const SHELL_WORDS = new Set(
@@ -232,7 +229,7 @@ const findEnabledProblems = (text) =>
   ENABLED_LINE.test(text)
     ? []
     : [
-        `does not hold "enabled: true". A repository that gets the file can require the key: tests/workspace-contract.test.mjs in melodic-software/songwriting does. Fix: add the line "enabled: true". Not a fix: taking that repository out of ${MANIFEST}.`,
+        `does not hold "enabled: true", so "enabled: false" in a user-global file would turn the language off for that user. Fix: add the line "enabled: true". Not a fix: the key in <ecosystem>.yaml, which only one repository reads.`,
       ];
 
 const locate = (file, problems) => problems.map((problem) => `${file}: ${problem}`);
@@ -254,8 +251,8 @@ function findOrgProblems(file, text) {
 const findTeamPaths = (text) => [...findRepositoryPaths(text), ...findOwnPaths(text)];
 
 function readSharedRecord(ecosystem) {
-  const source = `${SOURCES}/${ecosystem}${ORG_SUFFIX}`;
-  return existsSync(path.join(ROOT, source)) ? parse(readRoot(source)) : {};
+  const file = `${RECORDS}/${ecosystem}${ORG_SUFFIX}`;
+  return existsSync(path.join(ROOT, file)) ? parse(readRoot(file)) : {};
 }
 
 function findTeamProblems(file, text) {
@@ -271,12 +268,12 @@ function findTeamProblems(file, text) {
   ]);
 }
 
-const sources = listYaml(SOURCES);
+const orgRecords = listYaml(RECORDS).filter((name) => name.endsWith(ORG_SUFFIX));
 
 test("every org record follows its owners", () => {
-  assert.notEqual(sources.length, 0);
-  const problems = sources.flatMap((name) =>
-    findOrgProblems(`${SOURCES}/${name}`, readRoot(`${SOURCES}/${name}`)),
+  assert.notEqual(orgRecords.length, 0);
+  const problems = orgRecords.flatMap((name) =>
+    findOrgProblems(`${RECORDS}/${name}`, readRoot(`${RECORDS}/${name}`)),
   );
   assert.deepEqual(problems, [], problems.join("\n"));
 });
@@ -286,22 +283,6 @@ test("this repository's own records name only what exists", () => {
     .filter((name) => !name.endsWith(ORG_SUFFIX))
     .flatMap((name) => findTeamProblems(`${RECORDS}/${name}`, readRoot(`${RECORDS}/${name}`)));
   assert.deepEqual(problems, [], problems.join("\n"));
-});
-
-test("this repository holds a copy of every org record", () => {
-  const copies = listYaml(RECORDS).filter((name) => name.endsWith(ORG_SUFFIX));
-  assert.deepEqual(
-    copies,
-    sources,
-    `${RECORDS} and ${SOURCES} hold different ${ORG_SUFFIX} files. Fix: copy a missing file from ${SOURCES}, and delete a copy that has no file there. Not a fix: a new file in ${RECORDS} only.`,
-  );
-  for (const name of sources) {
-    assert.equal(
-      readRoot(`${RECORDS}/${name}`),
-      readRoot(`${SOURCES}/${name}`),
-      `${RECORDS}/${name} differs from its source. Fix: make the change in ${SOURCES}/${name}, then copy that file over this one. Not a fix: an edit in ${RECORDS} only.`,
-    );
-  }
 });
 
 const FAULTS = [
@@ -414,7 +395,7 @@ function plant(file, [original, planted]) {
 
 for (const { name, record, change, problem } of FAULTS) {
   test(`rejects ${name}`, () => {
-    const file = `${SOURCES}/${record}${ORG_SUFFIX}`;
+    const file = `${RECORDS}/${record}${ORG_SUFFIX}`;
     const problems = findOrgProblems(file, plant(file, change));
     assert.match(problems.join("\n"), problem);
   });

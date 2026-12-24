@@ -1,6 +1,6 @@
 # Ecosystem commands
 
-One file per language, `<ecosystem>.org.yaml`. Each holds the commands that shared CI runs for that language, so a repository can run the same checks before a push. A repository's own record then holds only what differs.
+One file per language, `<ecosystem>.org.yaml`, is the organization's record. It holds the commands that shared CI runs for that language, so a repository can run the same checks before a push. A repository's own record, `<ecosystem>.yaml`, then holds only what differs. The `<ecosystem>.yaml` files in this folder are this repository's own.
 
 The files follow the [ecosystem-commands contract](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/ecosystem-commands/README.md), which owns the keys, the schema and the order of the layers.
 
@@ -9,24 +9,20 @@ The files follow the [ecosystem-commands contract](https://github.com/melodic-so
 - `/toolchain:check` and `/toolchain:lint` run the commands.
 - `code-metrics` reads `globs` as its list of files per language.
 
-## Delivery
+## One source
 
-The sync copies each file to `docs/conventions/ecosystems/<ecosystem>.org.yaml`. Each language is a component of its own in [`sync-manifest.yml`](../../distribution/sync-manifest.yml), so a repository gets only the languages it uses. The readers take the file from the repository's own checkout, so it has to be there: no package or shared workflow can deliver it.
-
-This repository holds the same copies in `docs/conventions/ecosystems/`. The test compares them with the files here.
+The organization's records are only in this folder. Nothing copies them to another repository: a copy would be a second source. The contract says how a reader finds them.
 
 ## Change a command
 
-Edit the file here, copy it to `docs/conventions/ecosystems/`, and run the test. Change a command only to follow shared CI: the owner is the action in [`ci-workflows`](https://github.com/melodic-software/ci-workflows/tree/main/.github/actions) that runs the tool. Each `install-hint` line names that owner in the form `melodic-software/<repository> <path>`.
+Edit the file here and run the test. Change a command only to follow shared CI: the owner is the action in [`ci-workflows`](https://github.com/melodic-software/ci-workflows/tree/main/.github/actions) that runs the tool. Each `install-hint` line names that owner in the form `melodic-software/<repository> <path>`.
 
-- **`enabled: true`.** Every file states it, because a repository that gets the file can require the key.
+- **`enabled: true`.** Every file states it, so that `enabled: false` in a user-global file, a lower layer, cannot turn the language off.
 - **No exclusions.** The caller chooses `<files>`. An exclusion can hide a file that shared CI reads.
 - **No versions.** The owner in the `install-hint` line holds the version.
 - **One line for each value.** `code-metrics` ignores a file that holds a block scalar (`|` or `>`).
 - **No tests.** `test-cmd` is `null`, except for Go, where shared CI runs the tests.
 - **Shared configuration.** Commands read it from a checkout of this repository: `STANDARDS_DIR`, else the clone under the `ghq` root. Where CI prefers the repository's own file, the command does too.
-
-To undo a change, revert it here. The next sync brings the old file back.
 
 ## What a repository sets itself
 
@@ -47,7 +43,7 @@ In a pull request the static-analysis tools report only new findings. A local ru
 
 ```sh
 npm ci --prefix distribution
-node --test components/ecosystem-commands/ecosystem-commands.test.mjs
+node --test docs/conventions/ecosystems/ecosystem-commands.test.mjs
 ```
 
-The test needs Python, and checkouts of `ci-workflows` and `claude-code-plugins`: `CI_WORKFLOWS_DIR` and `CLAUDE_CODE_PLUGINS_DIR`, else the clones under the `ghq` root. It fails when a record breaks the schema, cannot be read by `code-metrics`, names a path that does not exist, runs a tool whose owner does not use it, or holds a version. In this repository's own records it also checks the configuration files that the commands name.
+The test needs Python, and checkouts of `ci-workflows` and `claude-code-plugins`: `CI_WORKFLOWS_DIR` and `CLAUDE_CODE_PLUGINS_DIR`, else the clones under the `ghq` root. It fails when an organization record breaks the schema, cannot be read by `code-metrics`, names a path that does not exist, runs a tool whose owner does not use it, or holds a version. In this repository's own records it also checks the configuration files that the commands name.

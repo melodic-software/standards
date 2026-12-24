@@ -14,12 +14,7 @@
       ".github/workflows/on-pull-request-unblock.yml",
       ".github/workflows/on-red-main-recovery.yml",
       ".github/workflows/on-telemetry-schedule.yml",
-      ".github/workflows/pr-check-contract.yml",
-      "docs/conventions/ecosystems/bash.org.yaml",
-      "docs/conventions/ecosystems/cross-cutting.org.yaml",
-      "docs/conventions/ecosystems/markdown.org.yaml",
-      "docs/conventions/ecosystems/typescript.org.yaml",
-      "docs/conventions/ecosystems/yaml.org.yaml"
+      ".github/workflows/pr-check-contract.yml"
     ],
     "melodic-software/agent-prompts": [
       ".editorconfig",
@@ -76,14 +71,7 @@
       ".github/workflows/on-red-main-recovery.yml",
       ".github/workflows/on-telemetry-schedule.yml",
       ".github/workflows/pr-check-contract.yml",
-      ".golangci.yml",
-      "docs/conventions/ecosystems/bash.org.yaml",
-      "docs/conventions/ecosystems/cross-cutting.org.yaml",
-      "docs/conventions/ecosystems/go.org.yaml",
-      "docs/conventions/ecosystems/markdown.org.yaml",
-      "docs/conventions/ecosystems/powershell.org.yaml",
-      "docs/conventions/ecosystems/typescript.org.yaml",
-      "docs/conventions/ecosystems/yaml.org.yaml"
+      ".golangci.yml"
     ],
     "melodic-software/ci-workflows": [
       ".editorconfig",
@@ -96,15 +84,6 @@
       ".node-version",
       ".npmrc",
       "PSScriptAnalyzerSettings.psd1",
-      "docs/conventions/ecosystems/bash.org.yaml",
-      "docs/conventions/ecosystems/cross-cutting.org.yaml",
-      "docs/conventions/ecosystems/dotnet.org.yaml",
-      "docs/conventions/ecosystems/go.org.yaml",
-      "docs/conventions/ecosystems/markdown.org.yaml",
-      "docs/conventions/ecosystems/powershell.org.yaml",
-      "docs/conventions/ecosystems/python.org.yaml",
-      "docs/conventions/ecosystems/typescript.org.yaml",
-      "docs/conventions/ecosystems/yaml.org.yaml",
       "schemas/v1/ratchet-overrides.schema.json"
     ],
     "melodic-software/claude-code-account-rotation": [
@@ -117,14 +96,6 @@
       ".github/workflows/on-telemetry-schedule.yml",
       ".github/workflows/pr-check-contract.yml",
       ".node-version",
-      "docs/conventions/ecosystems/bash.org.yaml",
-      "docs/conventions/ecosystems/cross-cutting.org.yaml",
-      "docs/conventions/ecosystems/dotnet.org.yaml",
-      "docs/conventions/ecosystems/markdown.org.yaml",
-      "docs/conventions/ecosystems/powershell.org.yaml",
-      "docs/conventions/ecosystems/python.org.yaml",
-      "docs/conventions/ecosystems/typescript.org.yaml",
-      "docs/conventions/ecosystems/yaml.org.yaml",
       "eng/dotnet-analysis/BannedSymbols.txt",
       "eng/dotnet-analysis/Directory.Build.props",
       "eng/dotnet-analysis/Directory.Build.targets",
@@ -148,13 +119,6 @@
       ".github/workflows/pr-check-contract.yml",
       ".node-version",
       ".ruff-standards.toml",
-      "docs/conventions/ecosystems/bash.org.yaml",
-      "docs/conventions/ecosystems/cross-cutting.org.yaml",
-      "docs/conventions/ecosystems/markdown.org.yaml",
-      "docs/conventions/ecosystems/powershell.org.yaml",
-      "docs/conventions/ecosystems/python.org.yaml",
-      "docs/conventions/ecosystems/typescript.org.yaml",
-      "docs/conventions/ecosystems/yaml.org.yaml",
       "plugins/bugs/reference/issue-body-contract.json",
       "plugins/guardrails/lib/path-detection/machine-path-patterns.sh",
       "plugins/work-items/reference/issue-body-contract.json"
@@ -170,13 +134,7 @@
       ".lefthook/psscriptanalyzer-staged.ps1",
       ".lefthook/psscriptanalyzer-target.ps1",
       ".ruff-standards.toml",
-      "PSScriptAnalyzerSettings.psd1",
-      "docs/conventions/ecosystems/bash.org.yaml",
-      "docs/conventions/ecosystems/cross-cutting.org.yaml",
-      "docs/conventions/ecosystems/markdown.org.yaml",
-      "docs/conventions/ecosystems/powershell.org.yaml",
-      "docs/conventions/ecosystems/python.org.yaml",
-      "docs/conventions/ecosystems/yaml.org.yaml"
+      "PSScriptAnalyzerSettings.psd1"
     ],
     "melodic-software/control-hub": [
       ".editorconfig",
@@ -201,14 +159,6 @@
       ".node-version",
       ".npmrc",
       "PSScriptAnalyzerSettings.psd1",
-      "docs/conventions/ecosystems/bash.org.yaml",
-      "docs/conventions/ecosystems/cross-cutting.org.yaml",
-      "docs/conventions/ecosystems/go.org.yaml",
-      "docs/conventions/ecosystems/markdown.org.yaml",
-      "docs/conventions/ecosystems/powershell.org.yaml",
-      "docs/conventions/ecosystems/python.org.yaml",
-      "docs/conventions/ecosystems/typescript.org.yaml",
-      "docs/conventions/ecosystems/yaml.org.yaml",
       "dot_local/bin/executable_pages-publish",
       "dot_markdownlint-cli2.jsonc",
       "ruff.toml"
@@ -233,12 +183,6 @@
       ".github/workflows/pr-check-contract.yml",
       ".node-version",
       ".npmrc",
-      "docs/conventions/ecosystems/bash.org.yaml",
-      "docs/conventions/ecosystems/cross-cutting.org.yaml",
-      "docs/conventions/ecosystems/dotnet.org.yaml",
-      "docs/conventions/ecosystems/markdown.org.yaml",
-      "docs/conventions/ecosystems/typescript.org.yaml",
-      "docs/conventions/ecosystems/yaml.org.yaml",
       "eng/dotnet-analysis/BannedSymbols.txt",
       "eng/dotnet-analysis/Directory.Build.props",
       "eng/dotnet-analysis/Directory.Build.targets",
@@ -291,14 +235,7 @@
       ".lefthook/psscriptanalyzer-target.ps1",
       ".node-version",
       ".npmrc",
-      "PSScriptAnalyzerSettings.psd1",
-      "docs/conventions/ecosystems/bash.org.yaml",
-      "docs/conventions/ecosystems/cross-cutting.org.yaml",
-      "docs/conventions/ecosystems/markdown.org.yaml",
-      "docs/conventions/ecosystems/powershell.org.yaml",
-      "docs/conventions/ecosystems/python.org.yaml",
-      "docs/conventions/ecosystems/typescript.org.yaml",
-      "docs/conventions/ecosystems/yaml.org.yaml"
+      "PSScriptAnalyzerSettings.psd1"
     ],
     "melodic-software/songwriting": [
       ".editorconfig",
@@ -308,12 +245,7 @@
       ".github/workflows/on-red-main-recovery.yml",
       ".github/workflows/on-telemetry-schedule.yml",
       ".github/workflows/pr-check-contract.yml",
-      ".npmrc",
-      "docs/conventions/ecosystems/cross-cutting.org.yaml",
-      "docs/conventions/ecosystems/markdown.org.yaml",
-      "docs/conventions/ecosystems/python.org.yaml",
-      "docs/conventions/ecosystems/typescript.org.yaml",
-      "docs/conventions/ecosystems/yaml.org.yaml"
+      ".npmrc"
     ]
   }
 }
