@@ -18,6 +18,7 @@ Neutral environment variables take precedence, with fallback to legacy
 `CLAUDE_PLUGIN_OPTION_*` names for backward compatibility:
 
 - `WORKTREE_REAP_AFTER_HOURS` (fallback `CLAUDE_PLUGIN_OPTION_WORKTREE_REAP_AFTER_HOURS`, default `48`; overridden by `--reap-after-hours N`)
+- `WORKTREE_GONE_AFTER_HOURS` (fallback `CLAUDE_PLUGIN_OPTION_WORKTREE_GONE_AFTER_HOURS`, default `1`; overridden by `--gone-after-hours N`): minimum age in hours for `[gone]` upstream branches
 - `WORKTREE_STALE_DAYS` (fallback `CLAUDE_PLUGIN_OPTION_WORKTREE_STALE_DAYS`, default `14`)
 - `WORKTREE_HELD_RELEASE_DAYS` (fallback `CLAUDE_PLUGIN_OPTION_WORKTREE_HELD_RELEASE_DAYS`, defaults to `WORKTREE_STALE_DAYS`)
 - `WORKTREE_RECOVERY_MAX_ARCHIVE_MIB` (fallback `CLAUDE_PLUGIN_OPTION_WORKTREE_RECOVERY_MAX_ARCHIVE_MIB`, default `1024`)

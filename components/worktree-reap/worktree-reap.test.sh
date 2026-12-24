@@ -879,4 +879,85 @@ RUN_C5="$(NOW_TS="$((NOW_TS + 8 * 86400))" WORKTREE_REAP_SCRIPTS="$CACHE_SCRIPTS
 assert_eq "cache: a verdict older than 7 days is checked in full" \
   "wt-b=keep dirty full" "$(cache_rows "$RUN_C5" | tr ',' '\n' | grep '^wt-b=')"
 
+IFS=$'\t' read -r REPO_GONE ORIGIN_GONE < <(mkrepo_with_origin) || exit 2
+ROOT_GONE="$TEST_TMPDIR/root-gone"
+mkdir -p "$ROOT_GONE"
+mk_gone_case() {
+  local wt="$1" br="$2" ts="$3" merged="$4"
+  git -C "$REPO_GONE" worktree add -q -b "$br" "$wt" origin/main >/dev/null 2>&1
+  commit_at "$wt" "${br//\//_}.txt" "$br" "$br" "$ts"
+  git -C "$wt" push -q -u origin "$br" >/dev/null 2>&1
+  if [[ "$merged" == yes ]]; then
+    git -C "$REPO_GONE" merge -q --ff-only "$br" >/dev/null 2>&1
+    git -C "$REPO_GONE" push -q origin main >/dev/null 2>&1
+  fi
+  git -C "$ORIGIN_GONE" branch -D "$br" >/dev/null 2>&1
+  touch -d "@$ts" "$wt/.git"
+}
+mk_gone_case "$ROOT_GONE/wt-gone-2h" feat/gone-2h "$((NOW_TS - 2 * 3600))" yes
+mk_gone_case "$ROOT_GONE/wt-gone-30m" feat/gone-30m "$((NOW_TS - 1800))" yes
+mk_gone_case "$ROOT_GONE/wt-gone-dirty" feat/gone-dirty "$((NOW_TS - 2 * 3600))" yes
+printf 'dirty\n' >"$ROOT_GONE/wt-gone-dirty/untracked.txt"
+mk_gone_case "$ROOT_GONE/wt-gone-unlanded" feat/gone-unlanded "$((NOW_TS - 2 * 3600))" no
+mk_gone_case "$ROOT_GONE/wt-gone-held" feat/gone-held "$((NOW_TS - 2 * 3600))" yes
+mk_gone_case "$ROOT_GONE/wt-gone-openpr" feat/gone-openpr "$((NOW_TS - 2 * 3600))" yes
+git -C "$REPO_GONE" worktree add -q --no-track -b feat/none-24h "$ROOT_GONE/wt-none-24h" origin/main >/dev/null 2>&1
+commit_at "$ROOT_GONE/wt-none-24h" "none24.txt" "none24" "none24" "$((NOW_TS - 24 * 3600))"
+git -C "$REPO_GONE" merge -q --ff-only feat/none-24h >/dev/null 2>&1
+git -C "$REPO_GONE" push -q origin main >/dev/null 2>&1
+touch -d "@$((NOW_TS - 24 * 3600))" "$ROOT_GONE/wt-none-24h/.git"
+git -C "$REPO_GONE" worktree add -q -b feat/live-remote "$ROOT_GONE/wt-live-remote" origin/main >/dev/null 2>&1
+commit_at "$ROOT_GONE/wt-live-remote" "live.txt" "live" "live" "$((NOW_TS - 2 * 3600))"
+git -C "$ROOT_GONE/wt-live-remote" push -q -u origin feat/live-remote >/dev/null 2>&1
+touch -d "@$((NOW_TS - 2 * 3600))" "$ROOT_GONE/wt-live-remote/.git"
+
+PROC_GONE="$TEST_TMPDIR/proc-gone"
+mkdir -p "$PROC_GONE/9991"
+ln -s "$(physical_dir "$ROOT_GONE/wt-gone-held")" "$PROC_GONE/9991/cwd"
+GH_OPENPR_BIN="$TEST_TMPDIR/gh-openpr-bin"
+mkdir -p "$GH_OPENPR_BIN"
+cat >"$GH_OPENPR_BIN/gh" <<'EOF'
+#!/usr/bin/env bash
+if [[ "$1" == pr && "$2" == list ]]; then
+  printf 'feat/gone-openpr\n'
+  exit 0
+fi
+exit 1
+EOF
+chmod +x "$GH_OPENPR_BIN/gh"
+
+OUT_GONE_ENV="$(WORKTREE_GONE_AFTER_HOURS=4 reap_out --dry-run --root "$ROOT_GONE")"
+assert_contains "gone-hours: WORKTREE_GONE_AFTER_HOURS sets gone age to 4h" "$OUT_GONE_ENV" "gone age 4 h"
+assert_contains "gone-hours: 4h env threshold keeps 2h gone worktree" "$OUT_GONE_ENV" "would remove 0 worktrees"
+OUT_GONE_CLI="$(WORKTREE_GONE_AFTER_HOURS=4 reap_out --dry-run --root "$ROOT_GONE" --gone-after-hours 2)"
+assert_contains "gone-hours: CLI --gone-after-hours overrides WORKTREE_GONE_AFTER_HOURS" "$OUT_GONE_CLI" "gone age 2 h"
+
+for bad_val in 0 -1 abc ""; do
+  rc_bad=0
+  reap_out --dry-run --root "$ROOT_GONE" --gone-after-hours "$bad_val" >/dev/null 2>&1 || rc_bad=$?
+  assert_exit "gone-hours: invalid CLI --gone-after-hours '$bad_val' exits 2" 2 "$rc_bad"
+done
+for bad_env in 0 -3 nope; do
+  rc_bad=0
+  WORKTREE_GONE_AFTER_HOURS="$bad_env" reap_out --dry-run --root "$ROOT_GONE" >/dev/null 2>&1 || rc_bad=$?
+  assert_exit "gone-hours: invalid WORKTREE_GONE_AFTER_HOURS '$bad_env' exits 2" 2 "$rc_bad"
+done
+
+OUT_GONE_LIVE="$(PATH="$GH_OPENPR_BIN:$PATH" CLAUDE_CONFIG_DIR="$CFG" HOSTNAME="$HOST_NAME" \
+  WORKTREE_REAP_PROC_ROOT="$PROC_GONE" WORKTREE_REAP_NOW="$NOW_TS" \
+  bash "$REAP" --no-log --root "$ROOT_GONE" 2>&1)"
+assert_exit "gone-hours: live reap exits 0" 0 "$?"
+assert_contains "gone-hours: live reap logs removed wt-gone-2h" "$OUT_GONE_LIVE" "removed $(physical_dir "$ROOT_GONE")/wt-gone-2h"
+RUN_GONE="$(latest_run)"
+assert_dir_absent "gone-hours: clean merged [gone] worktree >1h old is reaped" "$ROOT_GONE/wt-gone-2h"
+assert_eq "gone-hours: [gone] <1h stays keep under-age" "keep under-age kept" "$(row "$RUN_GONE" /wt-gone-30m)"
+assert_eq "gone-hours: upstream none 24h stays keep under-age under 48h floor" "keep under-age kept" "$(row "$RUN_GONE" /wt-none-24h)"
+assert_eq "gone-hours: dirty [gone] >1h is kept" "keep dirty kept" "$(row "$RUN_GONE" /wt-gone-dirty)"
+assert_eq "gone-hours: unlanded [gone] >1h is routed to review stranded" "review stranded kept" "$(row "$RUN_GONE" /wt-gone-unlanded)"
+assert_eq "gone-hours: process-held [gone] >1h is kept" "keep process-holds kept" "$(row "$RUN_GONE" /wt-gone-held)"
+assert_eq "gone-hours: open-pr [gone] >1h is kept" "keep open-pr kept" "$(row "$RUN_GONE" /wt-gone-openpr)"
+for kept_wt in wt-gone-30m wt-none-24h wt-gone-dirty wt-gone-unlanded wt-gone-held wt-gone-openpr; do
+  assert_dir_exists "gone-hours: guarded worktree $kept_wt remains on disk" "$ROOT_GONE/$kept_wt"
+done
+
 [[ $FAILED -eq 0 ]] || exit 1
