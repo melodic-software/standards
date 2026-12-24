@@ -1,7 +1,12 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-import { isSwitchedOff, nameOneRule, WHOLE_FILE } from "./suppression-directives.mjs";
+import {
+  isSwitchedOff,
+  nameOneRule,
+  readShellcheckRules,
+  WHOLE_FILE,
+} from "./suppression-directives.mjs";
 import { commentRunAbove, lexLines } from "./suppression-lexer.mjs";
 import { hasCategoryAndReason } from "./suppression-scanner.mjs";
 import { stripTrailingComment } from "./trailing-comments.mjs";
@@ -150,30 +155,38 @@ function readYamlEntries(text) {
   });
 }
 
-const NO_WARN_RE =
-  /<(?:NoWarn|MSBuildWarningsAsMessages)\b[^>]*>(?<text>[^<]*)<|\bNoWarn\s*=\s*"(?<attribute>[^"]*)"/giu;
+const XML_LIST_RES = [
+  /<(?<name>\w+)(?:\s(?:"[^"<]*"|'[^'<]*'|[^<>"'])*)?>(?<list>[^<]*)/dgu,
+  /\b(?<name>NoWarn)\s*=\s*(?<quote>["'])(?<list>[^<]*?)\k<quote>/dgiu,
+  /<(?<name>Rule)\b(?=[^<>]*\sAction\s*=\s*["'](?:None|Hidden)["'])[^<>]*?\sId\s*=\s*["'](?<list>[^<"']*)/dgiu,
+];
 
-function readNoWarnEntries(text) {
+const MSBUILD_WORD_RE = /\$\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)|[^\s;,]+/gu;
+
+function readXmlWords(code, pattern) {
+  let line = 1;
+  let from = 0;
+  return [...code.matchAll(pattern)].flatMap(({ groups: { name, list }, indices }) =>
+    [...list.matchAll(MSBUILD_WORD_RE)].map(({ 0: value, index }) => {
+      const at = indices.groups.list[0] + index;
+      line += code.slice(from, at).split(NEWLINE).length - 1;
+      from = at;
+      return { path: [name], value, line };
+    }),
+  );
+}
+
+function readXmlEntries(text) {
   const code = lexLines(text, "xml")
-    .map(({ uncommented }) => uncommented)
+    .map(({ uncommented }) => uncommented.replace(/<!\[CDATA\[|\]\]>/gu, ""))
     .join(NEWLINE);
-  return [...code.matchAll(NO_WARN_RE)].flatMap((match) => {
-    const list = match.groups.text ?? match.groups.attribute;
-    const listStart = match.index + match[0].lastIndexOf(list);
-    return [...list.matchAll(/\$\([^)]*\)|[^\s;,]+/gu)]
-      .filter(([value]) => !value.startsWith("$("))
-      .map(({ 0: value, index }) => ({
-        path: [],
-        value,
-        line: code.slice(0, listStart + index).split(NEWLINE).length,
-      }));
-  });
+  return XML_LIST_RES.flatMap((pattern) => readXmlWords(code, pattern));
 }
 
 const READERS = {
   js: (text) => readFlowEntries(text, SYNTAXES.js),
   toml: readTomlEntries,
-  xml: readNoWarnEntries,
+  xml: readXmlEntries,
   yaml: readYamlEntries,
   list: (text) =>
     text.split(/\r?\n/u).flatMap((rawLine, index) => {
@@ -272,28 +285,47 @@ function selectGitleaks({ value }) {
 }
 
 function selectShellcheck({ value }) {
-  const [, rules = ""] = /^disable\s*=\s*([^#]*)/u.exec(value) ?? [];
-  return rules
-    .split(/[\s,"']+/u)
-    .filter(Boolean)
-    .map((rule) => ({ tool: "shellcheckrc", rule }));
+  return readShellcheckRules(` ${value.split("#", 1)[0]}`).map((rule) => ({
+    tool: "shellcheckrc",
+    rule,
+  }));
 }
 
 const ANALYZER_OFF_RE =
-  /^dotnet_(?:diagnostic\.(?<rule>[^.\s]+)|analyzer_diagnostic(?:\.(?<category>category-[^.\s]+))?)\.severity\s*=\s*(?:none|silent)\b/iu;
+  /^dotnet_(?:diagnostic\.(?<rule>[^.\s]+)|analyzer_diagnostic(?:\.(?<category>category-[^.\s]+))?)\.severity\s*[=:]\s*(?:none|silent)\b/iu;
 
-function selectAnalyzerConfig({ value }) {
+function selectAnalyzerConfig({ value, line }, entries) {
+  const tool = "analyzer config";
+  if (/^generated_code\s*[=:]\s*true\b/iu.test(value)) {
+    const isSectionAbove = (entry) => entry.line < line && entry.value.startsWith("[");
+    const scope = entries.findLast(isSectionAbove)?.value ?? "every file";
+    return [{ tool, rule: "generated_code", scope }];
+  }
   const { groups } = ANALYZER_OFF_RE.exec(value) ?? {};
-  if (!groups) return [];
-  return [{ tool: "analyzer config", rule: groups.rule ?? groups.category ?? EVERY_RULE }];
+  return groups ? [{ tool, rule: groups.rule ?? groups.category ?? EVERY_RULE }] : [];
+}
+
+const NO_WARN_RE = /^(?:NoWarn|MSBuildWarningsAsMessages)$/iu;
+const EVERY_ANALYZER_OFF_RE =
+  /^(?:RunAnalyzers(?:DuringBuild)?=(?:false|off|no|!true)|WarningLevel=0)$/iu;
+const ANALYZER_SET_OFF_RE =
+  /^(?:(?:EnableNETAnalyzers|EnforceCodeStyleInBuild|EnableStandardsAnalyzers)=(?:false|off|no|!true)|AnalysisMode\w*=none|AnalysisLevel\w*=(?:[\w.]+-)?none)$/iu;
+
+function selectMsbuild({ path: [name], value }) {
+  if (value.startsWith("$(")) return [];
+  if (NO_WARN_RE.test(name)) return [{ tool: "NoWarn", rule: value }];
+  if (/^rule$/iu.test(name)) return [{ tool: "ruleset", rule: value }];
+  const setting = `${name}=${value}`;
+  if (EVERY_ANALYZER_OFF_RE.test(setting)) return [{ tool: "MSBuild", rule: EVERY_RULE }];
+  return ANALYZER_SET_OFF_RE.test(setting) ? [{ tool: "MSBuild", rule: name }] : [];
 }
 
 const CONFIGS = [
   { name: /^\.editorconfig$|\.globalconfig$/u, syntax: "list", select: selectAnalyzerConfig },
   {
-    name: /\.(?:csproj|fsproj|vbproj|props|targets)$/u,
+    name: /\.(?:\w*proj(?:\.user)?|props|targets|ruleset)$/iu,
     syntax: "xml",
-    select: ({ value }) => [{ tool: "NoWarn", rule: value }],
+    select: selectMsbuild,
   },
   { name: /^\.?shellcheckrc$/u, syntax: "list", select: selectShellcheck },
   { name: /^zizmor\.ya?ml$/u, syntax: "yaml", select: selectZizmor },
