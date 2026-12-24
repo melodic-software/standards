@@ -141,6 +141,8 @@ check_lint_js() {
   expect_biome_exception_passes page.css 2 correctness/noUnknownProperty '/* ... */' 'in CSS'
   printf 'export const View = () => (\n  <div>\n    <img src="a.png" />\n  </div>\n);\n' >"$consumer/View.tsx"
   expect_biome_exception_passes View.tsx 3 a11y/useAltText '{/* ... */}' 'between JSX tags'
+  printf '<main>\n  <img src="a.png">\n</main>\n' >"$consumer/page.html"
+  expect_biome_exception_passes page.html 2 a11y/useAltText '<!-- ... -->' 'between HTML tags'
 
   assert_contains "$job offers no comment for plain .json" "$text" 'plain .json allows none'
   printf '%b' "$duplicate_key" >"$consumer/data.json"

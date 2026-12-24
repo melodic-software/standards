@@ -780,6 +780,10 @@ test("the text report gives location, rule, fix, what is not a fix, and the mode
   );
   assert.equal(blocked.stderr.match(/^Not a fix: /gm).length, 1);
   assert.match(
+    blocked.stderr,
+    /^How to split\. .* Generated file: make its generator write several smaller files, /m,
+  );
+  assert.match(
     blocked.stdout,
     /^max-file-lines \(enforcing; base: merge base with main, .*\): .* 2 finding\(s\)\.$/m,
   );

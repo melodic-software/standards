@@ -851,7 +851,16 @@ check_layered_biome_config() {
   hook_out="$(run_biome_job "$dir" standards-lint-js)"
   assert_exit "$label: a css finding blocks" 1 "$?"
   assert_contains "$label: the css rule is named" "$hook_out" 'lint/correctness/noUnknownProperty'
-  git -C "$dir" rm -qf page.css
+
+  printf "<main><img src='a.png'></main>\n" | tee "$dir/page.htm" >"$dir/page.html"
+  hook_out="$(run_biome_job "$dir" standards-lint-js)"
+  assert_exit "$label: an HTML finding blocks" 1 "$?"
+  assert_contains "$label: the .html page is named" "$hook_out" 'page.html:1:7 lint/a11y/useAltText'
+  assert_contains "$label: the .htm page is named" "$hook_out" 'page.htm:1:7 lint/a11y/useAltText'
+  hook_out="$(run_biome_job "$dir" standards-format-js)"
+  assert_exit "$label: standards-format-js leaves css and HTML lint errors to standards-lint-js" 0 "$?"
+  assert_eq "$label: standards-format-js formats HTML" '<main><img src="a.png"></main>' "$(cat "$dir/page.html")"
+  git -C "$dir" rm -qf page.css page.html page.htm
 
   printf "import { z } from 'z';\nimport { a } from 'a';\n\nconsole.log(a, z);\n" >"$dir/imports.js"
   run_biome_job "$dir" standards-format-js >/dev/null
@@ -898,6 +907,12 @@ check_unenforced_biome_file() {
   hook_out="$(run_biome_job "$layered_repo" standards-lint-js)"
   assert_exit 'standards-lint-js still applies the repository Biome file when the shared Biome check is off' 1 "$?"
   assert_contains 'standards-lint-js names the rule of the repository Biome file' "$hook_out" 'lint/suspicious/noDebugger'
+  mkdir -p "$layered_repo/node_modules/.bin"
+  printf '#!/bin/sh\ncase "$*" in *--html-*) exit 1 ;; esac\n' >"$layered_repo/node_modules/.bin/biome"
+  chmod +x "$layered_repo/node_modules/.bin/biome"
+  run_biome_job "$layered_repo" standards-format-js >/dev/null
+  assert_exit 'standards-format-js passes no HTML option to the own Biome of a repository without the shared check' 0 "$?"
+  rm -r "$layered_repo/node_modules"
 
   printf '{ "checks": { "staticAnalysis": { "tools": { "biome": { "mode": "advisory" } } } } }\n' >"$layered_repo/automation.json"
   for job in standards-lint-js standards-format-js; do

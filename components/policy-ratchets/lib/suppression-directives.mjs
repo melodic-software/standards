@@ -17,6 +17,7 @@ export const REASON_HOMES = Object.freeze({
 
 const PROGRAM_KINDS = [
   "js",
+  "css",
   "python",
   "shell",
   "csharp",
@@ -27,7 +28,7 @@ const PROGRAM_KINDS = [
   "lua",
 ];
 const INFRASTRUCTURE_KINDS = ["yaml", "hcl", "dockerfile"];
-const ANALYZED_KINDS = [...PROGRAM_KINDS, ...INFRASTRUCTURE_KINDS];
+const ANALYZED_KINDS = [...PROGRAM_KINDS, ...INFRASTRUCTURE_KINDS, "html"];
 const ALL_KINDS = [...ANALYZED_KINDS, "toml", "markdown"];
 const COMMA_LIST = String.raw`[\w./-]+(?:\s*,\s*[\w./-]+)*`;
 const BRACKET_LIST = String.raw`\s*\[(?<rules>[^\]]*)\]`;
@@ -80,7 +81,7 @@ const directive = (tool, kinds, marker, options = {}) => ({
 });
 
 export const DIRECTIVES = [
-  directive("eslint", ["js"], "eslint-disable(?:-next-line|-line)?", {
+  directive("eslint", ["js", "css", "html"], "eslint-disable(?:-next-line|-line)?", {
     rules: String.raw`\s+(?<rules>(?!--)[^\s,]+(?:\s*,\s*[^\s,]+)*)(?=\s+--|\s*$)`,
     wholeFile: /disable(?!-)/u,
     reasonHome: "ownComment",
@@ -89,7 +90,7 @@ export const DIRECTIVES = [
     wholeFile: /nocheck/u,
     reasonHome: "anywhere",
   }),
-  directive("biome", ["js"], "biome-ignore(?:-all|-start)?", {
+  directive("biome", ["js", "css", "html"], "biome-ignore(?:-all|-start)?", {
     rules: String.raw`\s+(?<rules>[\w/-]+(?:\([^)]*\))?(?:\s+[\w/-]+(?:\([^)]*\))?)*)(?=\s*:)`,
     wholeFile: /^biome-ignore-/u,
     reasonHome: "anywhere",

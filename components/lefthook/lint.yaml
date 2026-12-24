@@ -111,12 +111,12 @@ pre-commit:
       runner: sh
       args: "{staged_files}"
       glob:
-        - "*.{ts,tsx,js,jsx,mjs,cjs,mts,cts,css,json,jsonc}"
-        - "**/*.{ts,tsx,js,jsx,mjs,cjs,mts,cts,css,json,jsonc}"
+        - "*.{ts,tsx,js,jsx,mjs,cjs,mts,cts,css,html,htm,json,jsonc}"
+        - "**/*.{ts,tsx,js,jsx,mjs,cjs,mts,cts,css,html,htm,json,jsonc}"
       exclude:
         - "**/packages.lock.json"
         - "**/package-lock.json"
-      fail_text: "Fix the code at each file:line above, or install the missing tool. 'biome explain noConsole' explains the rule noConsole. Then stage the file and check it again: lefthook run pre-commit --job standards-lint-js. Only where the rule is wrong about a line, put 'biome-ignore lint/<group>/<rule>: false-positive: <why>' in a comment above it: '// ...' in JavaScript, TypeScript and .jsonc, '/* ... */' in CSS, '{/* ... */}' between JSX tags; plain .json allows none. Not a fix: an ignore for noExcessiveCognitiveComplexity or useMaxParams, an ignore without a true reason, or turning the rule off."
+      fail_text: "Fix the code at each file:line above, or install the missing tool. 'biome explain noConsole' explains the rule noConsole. Then stage the file and check it again: lefthook run pre-commit --job standards-lint-js. Only where the rule is wrong about a line, put 'biome-ignore lint/<group>/<rule>: false-positive: <why>' in a comment above it: '// ...' in JavaScript, TypeScript and .jsonc, '/* ... */' in CSS, '{/* ... */}' between JSX tags, '<!-- ... -->' between HTML tags; plain .json allows none. Not a fix: an ignore for noExcessiveCognitiveComplexity or useMaxParams, an ignore without a true reason, or turning the rule off."
     - name: standards-lint-python
       tags:
         - lint

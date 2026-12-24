@@ -12,9 +12,9 @@ const UNTRACKED_FIX =
   " If you do not mean to commit this untracked file, delete it or add it to .gitignore.";
 
 export const GUIDANCE = [
-  "How to split. Code: one responsibility, with its tests, into a module the original imports. Tests: one behavior's group into its own test file. Documents: one section into its own page, linked from the original. Data and configuration: one key or area into its own file, read through an include, import or folder.",
+  "How to split. Code: one responsibility, with its tests, into a module the original imports. Tests: one behavior's group into its own test file. Documents: one section into its own page, linked from the original. Data and configuration: one key or area into its own file, read through an include, import or folder. Generated file: make its generator write several smaller files, for example one for each part of a split source, then run it again; do not edit its output.",
   "Not a fix: joining or shortening lines, deleting blank lines or tests, parts named by number (name-2), moving the file to an excluded path, adding a generated-file header, raising a limit, or adding an exclusion, override or ratchet entry.",
-  "No clean split, or a generated or captured file that nobody edits by hand? Stop and ask the repository owner. Only components/max-file-lines/policy.json in melodic-software/standards may exclude a file.",
+  "No clean split, a generator that can write only one file, or a captured file that nobody edits by hand? Stop and ask the repository owner. Only components/max-file-lines/policy.json in melodic-software/standards may exclude a file.",
 ];
 
 function describeGrowth(lines, baseLines) {
