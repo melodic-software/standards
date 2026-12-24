@@ -22,7 +22,7 @@
     "maxFileLines": true,
     "policyRatchets": true,
     "managedFilesGuard": false,
-    "zizmor": false,
+    "zizmor": true,
     "osvScanner": true,
     "biome": true,
     "biomeIncludePlugins": true,
