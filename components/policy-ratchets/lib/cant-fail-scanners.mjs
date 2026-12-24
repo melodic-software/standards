@@ -182,7 +182,7 @@ function stepNonCsharpFlowLine({
   ) {
     state.allAssertionsConditional = false;
   }
-  if (!block.carried?.[idx]) {
+  if (profile.conditionalStartRe && !block.carried?.[idx]) {
     state.condState = trackConditionalState({
       raw,
       masked: text,
@@ -195,8 +195,11 @@ function stepNonCsharpFlowLine({
   }
   if (lineAsserts) {
     state.assertionSeenCount += 1;
+    const unconditional = state.unconditionalLines?.[idx] ?? text;
     const gated =
-      state.condState.insideConditional || isInlineConditionalAssertion(text, profile, helperRe);
+      state.condState.insideConditional ||
+      !isAssertionLine(unconditional, profile, helperRe) ||
+      isInlineConditionalAssertion(unconditional, profile, helperRe);
     if (!gated) state.allAssertionsConditional = false;
   }
 }
@@ -247,6 +250,7 @@ function inspectBodyFlow({ file, severity, block, codeLines, profile, helperRe }
   const state = {
     earlyReturnLine: null,
     condState: { insideConditional: false, depth: 0, startIndent: -1 },
+    unconditionalLines: profile.blankConditionals?.(block.lines),
     fnScope: { braceDepth: 0, fnDepths: [], sawFnKeyword: false },
     allAssertionsConditional: true,
     assertionSeenCount: 0,

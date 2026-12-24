@@ -117,6 +117,7 @@ for (const [value, rules] of [
   ["'it''s # one'", []],
   ['"a \\" # b"', []],
   ["!!str 'a # b'", []],
+  ['{"include":[{"name":"C # x"}]}', []],
 ]) {
   test(`the name ${value} has ${rules.length} comments`, () => {
     assert.deepEqual(blockingRules(`name: ${value}`), rules);

@@ -423,7 +423,27 @@ test("evaluateCantFailTests ends a Bash conditional at its own fi", () => {
   assert.deepEqual(bashKinds(...nested), ["conditional-assertion"]);
   assert.deepEqual(bashKinds(...nested, '[ "$y" = 2 ]'), []);
   assert.deepEqual(bashKinds("if a; then run; fi", '[ "$x" = 1 ]'), []);
+  assert.deepEqual(bashKinds("if a; then run; fi; [ 1 = 2 ]"), []);
+  assert.deepEqual(bashKinds("if a; then", "run", '[ "$x" = 1 ]; fi'), ["conditional-assertion"]);
+  assert.deepEqual(bashKinds("if [ -f x ]; then run; fi"), ["conditional-assertion"]);
+  assert.deepEqual(bashKinds("for f in *; do if a; then", '[ "$x" = 1 ]', "fi", "done"), [
+    "conditional-assertion",
+  ]);
 });
+
+for (const [name, ...lines] of [
+  ["a here-document with if", "cat > s.py <<'P-Y'", "if a:", "  b()", "P-Y"],
+  ["quoted code with if", "node -e '", "if (a) b();", "'"],
+  ["a fi after a command", "if a; then", "run; fi"],
+  ["a fi after a continued line", "if a; then run \\", "--x; fi"],
+  ["a fi after an ampersand", "if a; then run & fi"],
+  ["a fi after a brace", "if a; then { run; } fi"],
+  ["a case pattern named if", "case $a in", "if) run ;;", "esac"],
+]) {
+  test(`a Bash assertion after ${name} is unconditional`, () => {
+    assert.deepEqual(bashKinds(...lines, "if c; then", "run", "fi", '[ "$x" = 1 ]'), []);
+  });
+}
 
 test("evaluateCantFailTests reads a test of more than 240 lines", () => {
   const content = ['test("long", () => {', ...Array(300).fill("  run();"), "});"].join("\n");
