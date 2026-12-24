@@ -125,7 +125,11 @@ test("the review callers start for Dependabot from its requested checks and use 
     );
     const resolve = jobs["resolve-review-trigger"];
     assert.deepEqual(resolve.permissions, { actions: "read", "pull-requests": "read" }, source);
-    assert.ok(resolve.if.includes("github.event_name != 'workflow_dispatch'"), source);
+    assert.match(
+      resolve.if,
+      /\(github\.event_name == 'pull_request'\s+\|\| needs\.verify-trigger\.outputs\.proceed == 'true'\s+\|\| \(github\.event_name == 'workflow_run' && vars\.DEPENDABOT_REVIEW_ENABLED == 'true'\)\) \}\}$/u,
+      source,
+    );
     assert.equal(on.workflow_dispatch.inputs["head-sha"].default, "", source);
     const review = jobs["review-pull-request"];
     assert.deepEqual(review.needs, ["verify-trigger", "resolve-review-trigger"], source);

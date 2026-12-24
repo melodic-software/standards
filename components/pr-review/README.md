@@ -28,9 +28,10 @@ Three files rendered from `renderPrReview` in [`distribution/render-workflow-cal
 A `pull_request` run that Dependabot starts gets [no Actions secrets and a read-only token](https://docs.github.com/en/code-security/reference/supply-chain-security/troubleshoot-dependabot/dependabot-on-actions), so it cannot review. Its `PR Require Checks` run instead starts this caller through [`workflow_run`](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run), on the default branch and with the usual secrets.
 
 - **Which updates:** those that the [Dependabot policy](../dependabot-policy/README.md) sends to an AI review. For any other update the run stops after the small `Resolve Review Trigger` job.
-- **How often:** one review per head commit, also when it fails. A repository in which Dependabot pushed 30 other commits in 24 hours gets no more automatic reviews until fewer are left, and the run says so. `run-name` holds the head commit, because both rules read it.
-- **After a clean verdict:** the merge job of the repository merges the update, see [Dependabot merges](../../distribution/README.md#dependabot-merges).
-- **No review starts** where `AUTOMATION_LANES_ENABLED` or `AUTOMATION_LANES_REPO_ENABLED` is not `true`, or where this caller or a workflow named `PR Require Checks` is missing. The update then waits for a person.
+- **How often:** one review per head commit, also when it fails. A repository in which Dependabot pushed 30 other commits in 24 hours gets no automatic review for the next one, and the run says so. Nothing starts that review later: a person reviews the update, or a new commit of Dependabot starts one. `run-name` holds the head commit, because both rules read it.
+- **After the review passes:** the review run itself merges nothing. The [merge run](../../distribution/README.md#dependabot-merges) reads the finished review and its file, and merges only a pass without a finding that a reviewer gave in that run. A verdict comment alone releases nothing.
+- **Switch:** the variable `DEPENDABOT_REVIEW_ENABLED` is `true` on the organization or the repository. Unset means off, and the repository's own value wins.
+- **No review starts** where this switch, `AUTOMATION_LANES_ENABLED` or `AUTOMATION_LANES_REPO_ENABLED` is not `true`, or where this caller or a workflow named `PR Require Checks` is missing. The update then waits for a person.
 
 ## Reusable-workflow thin-caller template
 
@@ -44,8 +45,9 @@ When the caller moves to `melodic-software/ci-workflows/.github/workflows/pr-rev
       ${{ !cancelled()
       && vars.AUTOMATION_LANES_ENABLED == 'true'
       && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
-      && (github.event_name != 'workflow_dispatch'
-        || needs.verify-trigger.outputs.proceed == 'true') }}
+      && (github.event_name == 'pull_request'
+        || needs.verify-trigger.outputs.proceed == 'true'
+        || (github.event_name == 'workflow_run' && vars.DEPENDABOT_REVIEW_ENABLED == 'true')) }}
     permissions:
       contents: read
       pull-requests: read

@@ -133,6 +133,7 @@ test("each repository of the merge list, and those that merge otherwise, get the
     new Set(watched),
     new Set([...merge, ...others.map((name) => `melodic-software/${name}`)]),
   );
+  assert.match(job.if, /^\$\{\{ vars\.DEPENDABOT_REVIEW_ENABLED == 'true' && \(/u);
   const token = job.steps.find(({ id }) => id === "app-token").with;
   assert.equal(token.repositories, `\${{ env.REPOSITORIES }}`);
   assert.deepEqual(

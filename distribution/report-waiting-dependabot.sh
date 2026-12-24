@@ -11,7 +11,7 @@ ${marker}
 This update has been open for more than a day and has not merged by itself. The first line that applies says what to do:
 
 1. \`CI Status\` is red or missing: fix the cause, or close this pull request.
-2. The update needs an AI review and has no clean verdict comment for its newest commit. The [Dependabot policy](https://github.com/melodic-software/standards/blob/main/components/dependabot-policy/README.md) names these updates. If no review ran, run the workflow \`On Pull Request Review\` on \`main\` with the number $1. If a review stopped or reported a finding, a person decides.
+2. The update needs an AI review, and no automatic review passed on its newest commit. The [Dependabot policy](https://github.com/melodic-software/standards/blob/main/components/dependabot-policy/README.md) names these updates. If a review stopped or reported a finding, a person decides. If none ran, a person reviews and merges, or uses the [Dependabot command](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-pull-request-comment-commands) that recreates the pull request: its new commit starts a review. A run of \`On Pull Request Review\` on \`main\` with the number $1 gives a verdict to read, but does not start the merge.
 3. This repository has no AI review, or it does not merge package updates by itself: a person reviews and merges.
 
 To keep this pull request open on purpose, add the label \`do-not-merge\`. This message comes once.

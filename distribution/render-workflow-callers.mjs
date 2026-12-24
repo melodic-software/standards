@@ -226,8 +226,9 @@ ${VERIFY_TRIGGER_JOB}
       \${{ !cancelled()
       && vars.AUTOMATION_LANES_ENABLED == 'true'
       && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
-      && (github.event_name != 'workflow_dispatch'
-        || needs.verify-trigger.outputs.proceed == 'true') }}
+      && (github.event_name == 'pull_request'
+        || needs.verify-trigger.outputs.proceed == 'true'
+        || (github.event_name == 'workflow_run' && vars.DEPENDABOT_REVIEW_ENABLED == 'true')) }}
     runs-on: ${LIGHT_RUNNER}
     timeout-minutes: 5
     cache-mode: none

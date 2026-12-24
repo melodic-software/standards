@@ -93,7 +93,7 @@ jobs:
 
   report-waiting-updates:
     name: Report Waiting Updates
-    if: ${{ github.event_name == 'schedule' || !inputs.dry-run }}
+    if: ${{ vars.DEPENDABOT_REVIEW_ENABLED == 'true' && (github.event_name == 'schedule' || !inputs.dry-run) }}
     permissions:
       contents: read
     environment:
