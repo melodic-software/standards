@@ -78,8 +78,13 @@ const REASON_RE = new RegExp(
   String.raw`(?<![\w-])(${Object.keys(SUPPRESSION_CATEGORIES).join("|")}):([^\n]*)`,
   "gu",
 );
-const PLACEHOLDER_RE = /<\p{L}[^<>\n]*>(?::?[ \t]*https?:\/\/\S+)?/gu;
-const holdsWord = (reason) => /\p{L}{2}/u.test(reason.replace(PLACEHOLDER_RE, " "));
+const PLACEHOLDER_RE = /<[ \t]*(?!https?:)\p{L}[^<>\n]*>/gu;
+
+function holdsWord(reason) {
+  const written = reason.replace(PLACEHOLDER_RE, " ");
+  const words = written === reason ? reason : written.replace(/https?:\/\/\S+/gu, " ");
+  return /\p{L}{2}/u.test(words);
+}
 
 export function hasCategoryAndReason(text, { needsLink = false } = {}) {
   const [, category] =

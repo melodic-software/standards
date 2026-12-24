@@ -119,10 +119,19 @@ test("a cant-fail marker and a directive in one comment are two suppressions", (
 test("a reason in angle brackets is no reason, also with a link", () => {
   const withReason = (reason) =>
     inline("a.py", `run(x)  # noqa: S603  # false-positive: ${reason}`);
-  for (const reason of ["<why>", `<why>: ${LINK}`, "<link to the evidence>"]) {
+  const refused = [
+    "<why>",
+    "< why >",
+    "<link to the evidence>",
+    `<why>: ${LINK}`,
+    `<why> (${LINK})`,
+    `<why> - ${LINK}`,
+    `<why> <${LINK}>`,
+  ];
+  for (const reason of refused) {
     assert.deepEqual(withReason(reason), ["1 noqa S603"], reason);
   }
-  for (const reason of ["<br> stays allowed", "a List<string> is meant", LINK]) {
+  for (const reason of ["<br> stays allowed", "a List<string> is meant", LINK, `<${LINK}>`]) {
     assert.deepEqual(withReason(reason), ["1 noqa S603 explained"], reason);
   }
 });
