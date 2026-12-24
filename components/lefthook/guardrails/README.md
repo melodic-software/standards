@@ -67,8 +67,11 @@ personal `docs/conventions/source-control.local.yaml` changes neither.
 
 `pre-push-identity.sh` inspects only the raw commit headers of commits not yet
 on the remote (`git rev-list` + `git cat-file --batch`, no per-commit crypto
-subprocesses). It rejects empty, malformed, or placeholder author/committer
-names and emails (such as `t@t.t`, `example.com`, `.invalid`, or `.local`).
+subprocesses). As in the content scan, the remote-tracking refs say what is
+there only when the push goes to the URL that the remote fetches from. Otherwise
+`push-destination.sh` asks the destination with `git ls-remote`. The guard
+rejects empty, malformed, or placeholder author/committer names and emails
+(such as `t@t.t`, `example.com`, `.invalid`, or `.local`).
 When `git config --bool --get commit.gpgsign` is `true`, it also requires each
 pushed commit to carry a `gpgsig` header; when `commit.gpgsign` is unset or
 `false`, unsigned commits pass.

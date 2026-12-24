@@ -940,7 +940,7 @@ expect "an empty GUARDRAILS_BUILTIN_EXEMPTIONS value scans the exempt files" "$w
 
 COPY="$WORK/plugin"
 mkdir -p "$COPY"/{git-hooks,hooks,lib/git-hooks/shared,lib/secret-detection,lib/path-detection}
-cp "$HERE"/{pre-commit-content,pre-push-content,content-scan,gitleaks-scan}.sh "$HERE"/{commit-ranges,non-reindent-ranges}.awk "$HERE/gitleaks-content.toml" "$COPY/git-hooks"
+cp "$HERE"/{pre-commit-content,pre-push-content,push-destination,content-scan,gitleaks-scan}.sh "$HERE"/{commit-ranges,non-reindent-ranges}.awk "$HERE/gitleaks-content.toml" "$COPY/git-hooks"
 cp "$HERE"/hook-{json,stdin,git,path}.sh "$COPY/hooks"
 cp "$HERE/secret-patterns.sh" "$COPY/lib/secret-detection"
 cp "$HERE/hardcoded-path-patterns.sh" "$PLUGIN/../path-detection/machine-path-patterns.sh" "$COPY/lib/path-detection"
