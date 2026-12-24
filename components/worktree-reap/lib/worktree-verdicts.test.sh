@@ -108,4 +108,41 @@ SH
 bash "$flat/caller.sh" "$repo" "$base"
 assert_exit "automation.json is read when the helper and its query files sit beside worktree-verdicts.sh" 0 "$?"
 
+with_automation() {
+  printf '%s\n' "$1" >"$repo/automation.json"
+  git -C "$repo" add automation.json
+  git -C "$repo" -c commit.gpgsign=false -c core.hooksPath= commit -qm "change automation.json"
+  git -C "$repo" update-ref refs/remotes/origin/main HEAD
+}
+with_automation '{"conventions":'
+lane_workspace_environment_down "$repo" "$base"
+assert_exit "broken automation.json keeps the worktrees" 0 "$?"
+assert_contains "the reason names what to correct" "$LANE_DOWN_WHY" \
+  "but it does not parse. Not a fix: deleting automation.json or its settings. Fix: correct its JSON"
+with_automation '{"conventions":{"sourceControl":{"workspaceEnvironmentDown":["true"]}}}'
+lane_workspace_environment_down "$repo" "$base"
+assert_exit "an unusable workspaceEnvironmentDown keeps the worktrees" 0 "$?"
+
+no_reader="$work/no-reader"
+mkdir "$no_reader"
+for tool in awk git grep; do ln -s "$(command -v "$tool")" "$no_reader/$tool"; done
+with_automation '{"conventions":{"sourceControl":{"workspaceEnvironmentDown":true}}}'
+PATH="$no_reader" lane_workspace_environment_down "$repo" "$base"
+assert_exit "without jq and node a file that names the setting keeps the worktrees" 0 "$?"
+assert_contains "the reason names the missing reader" "$LANE_DOWN_WHY" "neither jq nor node is on PATH"
+rm "$flat"/lib/automation-conventions*
+bash "$flat/caller.sh" "$repo" "$base"
+assert_exit "without its helper a file that names the setting keeps the worktrees" 0 "$?"
+with_automation '{"schemaVersion":1}'
+PATH="$no_reader" lane_workspace_environment_down "$repo" "$base"
+assert_exit "without jq and node a file that does not name the setting counts as unset" 1 "$?"
+bash "$flat/caller.sh" "$repo" "$base"
+assert_exit "without its helper a file that does not name the setting counts as unset" 1 "$?"
+
+git clone -q --bare --no-hardlinks "$repo" "$work/lost"
+lost_blob="$(git -C "$repo" rev-parse HEAD:automation.json)"
+rm -f "$work/lost/objects/${lost_blob:0:2}/${lost_blob:2}"
+lane_workspace_environment_down "$work/lost" HEAD
+assert_exit "an automation.json whose content is not in the clone keeps the worktrees" 0 "$?"
+
 [[ $FAILED -eq 0 ]] || exit 1

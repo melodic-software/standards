@@ -142,6 +142,27 @@ RUN_DOWN="$(latest_run)"
 assert_contains "workspace-down skips the repo" "$OUT_DOWN" "workspace-down=1"
 assert_dir_exists "workspace-down leaves worktree untouched" "$ROOT_DOWN/wt-down"
 
+IFS=$'\t' read -r REPO_BROKEN _ORIGIN_BROKEN < <(mkrepo_with_origin) || exit 2
+printf '{"conventions":\n' >"$REPO_BROKEN/automation.json"
+commit_paths_at_old "$REPO_BROKEN" "break automation.json" automation.json
+ROOT_BROKEN="$TEST_TMPDIR/root-broken"
+mkdir -p "$ROOT_BROKEN"
+aged_wt "$REPO_BROKEN" "$ROOT_BROKEN/wt-broken" feat/broken-wt
+OUT_BROKEN="$(reap_out --root "$ROOT_BROKEN")"
+assert_contains "broken automation.json: the reap says why it skips the repo" "$OUT_BROKEN" "but it does not parse"
+assert_dir_exists "broken automation.json: the reap leaves the worktree" "$ROOT_BROKEN/wt-broken"
+
+IFS=$'\t' read -r REPO_DATE _ORIGIN_DATE < <(mkrepo_with_origin) || exit 2
+ROOT_DATE="$TEST_TMPDIR/root-date"
+mkdir -p "$ROOT_DATE"
+git -C "$REPO_DATE" config core.logAllRefUpdates false
+aged_wt "$REPO_DATE" "$ROOT_DATE/wt-date" feat/no-upstream
+git_stub "$TEST_TMPDIR/date-bin" <<EOF
+*" log -1 --format=%ct HEAD "*) printf 'read\\n' >>"$TEST_TMPDIR/date-reads" && exec "$(command -v git)" "\$@" ;;
+EOF
+PATH="$TEST_TMPDIR/date-bin:$PATH" reap_out --dry-run --root "$ROOT_DATE" >/dev/null
+assert_file_absent "a branch without upstream keeps the commit date that the branch list gives" "$TEST_TMPDIR/date-reads"
+
 IFS=$'\t' read -r REPO_PROC _ORIGIN_PROC < <(mkrepo_with_origin) || exit 2
 ROOT_PROC="$TEST_TMPDIR/root-proc"
 mkdir -p "$ROOT_PROC"

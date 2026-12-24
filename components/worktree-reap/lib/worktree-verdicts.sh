@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2034 # callers read LANE_KEY, LANE_V_* and REGEN_ARGS
+# shellcheck disable=SC2034 # callers read LANE_KEY, LANE_V_*, LANE_DOWN_WHY and REGEN_ARGS
 LANE_RELEASE_DAYS=30
 
 resolve_option() {
@@ -174,9 +174,36 @@ lane_conventions_scalar() {
     LC_ALL=C awk -F '\t' -v k="$4" '$1 == k { print substr($0, length($1) + 2); exit }'
 }
 
+_lane_read_automation_down() {
+  local file="$2:automation.json" key=conventions.sourceControl.workspaceEnvironmentDown text rc=0
+  REPLY="" LANE_DOWN_WHY=""
+  [[ -n "$(git -C "$1" ls-tree --name-only "$2" -- automation.json 2>/dev/null)" ]] || return 1
+  if ! text="$(git -C "$1" show "$file" 2>/dev/null)"; then
+    LANE_DOWN_WHY="is not in this clone. Fix: git -C $1 show $file"
+    return 2
+  fi
+  if _lane_load_automation_helper; then
+    REPLY="$(printf '%s' "$text" | automation_conventions_get_line - "$key")" || rc=$?
+    ((rc > 1)) || return "$rc"
+    LANE_DOWN_WHY="$(automation_conventions_unread_reason "$rc" "$key")"
+  else
+    rc=3
+    LANE_DOWN_WHY="was not read, because automation-conventions.sh is not beside worktree-verdicts.sh. Fix: copy it there from components/lefthook/lib of melodic-software/standards"
+  fi
+  [[ "$rc" != 3 || "$text" == *"${key##*.}"* || "$text" == *\\u* ]] || return 1
+  return 2
+}
+
 lane_workspace_environment_down() {
+  local rc=0
   [[ -n "$2" ]] || return 1
-  if _lane_read_automation "$1" "$2" get conventions.sourceControl.workspaceEnvironmentDown; then
+  _lane_read_automation_down "$1" "$2" || rc=$?
+  if ((rc == 2)); then
+    LANE_DOWN_WHY="automation.json on the default branch may declare a Workspace environment down command, but it $LANE_DOWN_WHY"
+    return 0
+  fi
+  LANE_DOWN_WHY="declares a Workspace environment down command"
+  if ((rc == 0)); then
     [[ "$REPLY" == true ]]
     return
   fi
