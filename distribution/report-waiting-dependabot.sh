@@ -34,8 +34,8 @@ while read -r name number; do
     known=$((known + 1))
     continue
   fi
-  if [[ ${DRY_RUN:-false} == false ]] &&
-    ! gh api -X POST "$route" -f body="$(render_message "$number")" --silent; then
+  message="$(render_message "$number")"
+  if [[ ${DRY_RUN:-false} == false ]] && ! gh api -X POST "$route" -f body="$message" --silent; then
     failed=$((failed + 1))
     continue
   fi
