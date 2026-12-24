@@ -134,6 +134,7 @@ GO_MEMBER = re.compile(r"^\s+[A-Z]")
 GO_HIDDEN_TYPE = re.compile(r"func\s+\((?:\w+\s+)?\*?[a-z_]\w*[)\[]|\s*type\s+[a-z_]")
 GO_PACKAGE = re.compile(r"package\s+(\w+)")
 GO_COMMENT = re.compile(r"\s*(//[^\n]*|/\*.*?\*/)", re.DOTALL)
+GO_INTERNAL_FOLDER = re.compile(r"(?:^|/)internal/")
 
 CLI_LIBRARIES = {"click", "typer", "rich_click", "asyncclick", "cyclopts"}
 CLI_DECORATORS = {"command", "group", "callback", "default"}
@@ -240,7 +241,7 @@ def _has_text(n: int, file: DocFile) -> bool:
         text = XML_TAG.sub("", text)
     if file.language == "PowerShell":
         text = "" if PS_NAMED_HELP.match(text) else PS_HELP.sub("", text)
-    return bool(WORD.search(text))
+    return bool(WORD.search(text)) and not file.lines[n].cgo_export
 
 
 def _subject(declaration: str) -> str:
@@ -733,6 +734,7 @@ def _ps_exports(text: str, keyword: str) -> list[list[str]]:
 def _go(file: DocFile) -> list[_Block]:
     blocks = []
     runs = {run[0]: run for run in file.run_of.values()}
+    package, _ = _go_package_doc("\n".join(file.source), file)
     enclosing = _EnclosingLines(file.source)
     for start in sorted(runs):
         run = runs[start]
@@ -740,11 +742,13 @@ def _go(file: DocFile) -> list[_Block]:
             continue
         member = file.source[run[-1]]
         owner = _go_owner(member, enclosing, start)
-        why = _test_reason(file.path)
+        why = _test_reason(file.path) or _go_internal_reason(file.path)
         if GO_PACKAGE.match(member):
             why = why or _go_kept_package_doc(file)
         elif owner is None:
             continue
+        elif package == "main":
+            why = why or "no repository can import package main"
         blocks.append(
             _Block(
                 run,
@@ -754,6 +758,12 @@ def _go(file: DocFile) -> list[_Block]:
             )
         )
     return blocks
+
+
+def _go_internal_reason(path: str) -> str:
+    if GO_INTERNAL_FOLDER.search(path):
+        return "no other repository can import a package under internal/"
+    return ""
 
 
 class _EnclosingLines:
@@ -819,14 +829,9 @@ def _go_package_doc(text: str, file: DocFile) -> tuple[str, bool]:
     return package.group(1) if package else "", bool(prose) and not licensed
 
 
-def mark(language: str, source: list[str], lines: list) -> None:
+def docstrings(language: str, source: list[str]) -> list[Any]:
     tree = _python_tree("\n".join(source)) if language == "Python" else None
-    for node in _statements(tree) if tree else ():
-        if not _is_string(node):
-            continue
-        for n in _node_lines(node):
-            if not lines[n].doc:
-                _mark_string(lines[n], *_split_at(node, n, source[n - 1]))
+    return [node for node in _statements(tree) if _is_string(node)] if tree else []
 
 
 def _statements(tree: ast.Module) -> Iterator[ast.AST]:
@@ -841,23 +846,6 @@ def _children(node: ast.AST) -> Iterator[ast.AST]:
     return (
         child for child in ast.iter_child_nodes(node) if not isinstance(child, ast.expr)
     )
-
-
-def _split_at(node: Any, n: int, text: str) -> tuple[str, str]:
-    raw = text.encode()
-    start = node.col_offset if n == node.lineno else 0
-    end = node.end_col_offset if n == node.end_lineno else len(raw)
-    around = raw[:start] + raw[end:]
-    return raw[start:end].decode(), around.decode()
-
-
-def _mark_string(line: Any, text: str, around: str) -> None:
-    if line.comment:
-        text = text.partition(line.comment)[0]
-        around = around.partition(line.comment)[0]
-    line.comment = f"{text.strip()} {line.comment}".strip()
-    line.code = bool(around.strip())
-    line.covered = line.doc = True
 
 
 @functools.lru_cache(maxsize=2)

@@ -15,7 +15,7 @@ in_ci=0
 [[ "${CI:-}" == true ]] && in_ci=1
 
 total=0 passed=0 failed=0 skipped=0
-for t in "${tests[@]+"${tests[@]}"}"; do
+for t in "${tests[@]}"; do
   total=$((total + 1))
   rel="${t#"$root"/}"
   if [[ ! -f "$t" ]]; then
