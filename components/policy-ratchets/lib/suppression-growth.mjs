@@ -103,11 +103,14 @@ function describeProblem(item) {
   return `${subject} without a category and a reason: the changed files hold ${String(item.headCount)}, up from ${String(item.baseCount)} at the merge base.`;
 }
 
-function describeException({ file, isConfig, isBorrowed, reasonHome }) {
+function describeException({ file, isConfig, isBorrowed, reasonHome, needsLink }) {
   if (!isConfig && isWorkflowOrAction(file)) {
     return 'put an entry for this one place in the config file of the tool, with "<category>: <why>: <link to the evidence>" in the comment directly above the entry';
   }
-  if (!isConfig) return `write "<category>: <why>" ${REASON_HOMES[reasonHome]}`;
+  if (!isConfig) {
+    const link = needsLink ? ": <link to the evidence>" : "";
+    return `write "<category>: <why>${link}" ${REASON_HOMES[reasonHome]}`;
+  }
   const own = isBorrowed ? "its own " : "";
   const commentHome = BIOME_JSON_RE.test(file)
     ? " (first rename biome.json to biome.jsonc and update every reference to it: only that file can hold comments)"
