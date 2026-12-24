@@ -4,8 +4,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
-import { parse } from "yaml";
+import { parse, stringify } from "yaml";
 
+import { evaluateWorkflowIfComplexity } from "../components/policy-ratchets/lib/workflow-scanners.mjs";
 import { diffCallers, renderAllCallers } from "./render-workflow-callers.mjs";
 
 const CI_WORKFLOWS = "melodic-software/ci-workflows/.github";
@@ -249,6 +250,18 @@ test("red-main recovery starts from a push or scheduled run on main", () => {
     issues: "write",
     "pull-requests": "write",
   });
+});
+
+test("the agent jobs keep their conditions within the operator limit", () => {
+  for (const [source, id] of [
+    ["components/pr-unblock/on-pull-request-unblock.yml", "unblock-pull-request"],
+    ["components/red-main-recovery/on-red-main-recovery.yml", "recover-red-main"],
+    ["components/telemetry-schedule/on-telemetry-schedule.yml", "analyze-telemetry"],
+  ]) {
+    const content = stringify({ jobs: { [id]: { if: jobsOf(source)[id].if } } });
+    const file = { path: ".github/workflows/caller.yml", content };
+    assert.deepEqual(evaluateWorkflowIfComplexity([file]), [], source);
+  }
 });
 
 test("diffCallers reports edited and missing caller files", async () => {

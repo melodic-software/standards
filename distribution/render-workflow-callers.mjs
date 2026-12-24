@@ -163,9 +163,7 @@ ${VERIFY_TRIGGER_JOB}
     if: >-
       \${{ !cancelled()
       && (needs.verify-trigger.outputs.proceed == 'true'
-        || (vars.AUTOMATION_LANES_ENABLED == 'true'
-          && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
-          && github.event.workflow_run.pull_requests[0].number != null)) }}
+        || github.event.workflow_run.pull_requests[0].number != null) }}
     concurrency:
       group: \${{ github.workflow }}-\${{ inputs['pr-number'] || github.event.workflow_run.pull_requests[0].number || github.run_id }}
       cancel-in-progress: false
@@ -287,8 +285,6 @@ ${VERIFY_TRIGGER_JOB}
     needs: [verify-trigger]
     if: >-
       \${{ !cancelled()
-      && vars.AUTOMATION_LANES_ENABLED == 'true'
-      && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
       && (github.event_name == 'schedule'
         || needs.verify-trigger.outputs.proceed == 'true') }}
     cache-mode: none
@@ -349,9 +345,7 @@ ${VERIFY_TRIGGER_JOB}
     if: >-
       \${{ !cancelled()
       && (needs.verify-trigger.outputs.proceed == 'true'
-        || (vars.AUTOMATION_LANES_ENABLED == 'true'
-          && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
-          && contains(',push,schedule,', format(',{0},', github.event.workflow_run.event)))) }}
+        || contains(',push,schedule,', format(',{0},', github.event.workflow_run.event))) }}
     concurrency:
       group: \${{ github.workflow }}-\${{ github.event.repository.default_branch }}
       cancel-in-progress: false

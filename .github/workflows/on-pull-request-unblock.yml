@@ -34,9 +34,7 @@ jobs:
     if: >-
       ${{ !cancelled()
       && (needs.verify-trigger.outputs.proceed == 'true'
-        || (vars.AUTOMATION_LANES_ENABLED == 'true'
-          && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
-          && github.event.workflow_run.pull_requests[0].number != null)) }}
+        || github.event.workflow_run.pull_requests[0].number != null) }}
     concurrency:
       group: ${{ github.workflow }}-${{ inputs['pr-number'] || github.event.workflow_run.pull_requests[0].number || github.run_id }}
       cancel-in-progress: false
