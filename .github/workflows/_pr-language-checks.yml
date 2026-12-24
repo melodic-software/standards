@@ -72,6 +72,11 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version-file: .node-version
+      - name: Copy the image's ShellCheck for the time budget before a lane installs the pinned one
+        if: ${{ !cancelled() && inputs.run-hook-budget }}
+        run: |
+          install -D "$(command -v shellcheck)" "$RUNNER_TEMP/image-shellcheck/shellcheck"
+          "$RUNNER_TEMP/image-shellcheck/shellcheck" --version
       - parallel:
           - name: Set up uv
             if: ${{ !cancelled() && (inputs.run-python || inputs.run-hook-budget) }}
@@ -138,9 +143,6 @@ jobs:
       - name: Load the API budget library
         if: ${{ !cancelled() && inputs.run-hook-budget }}
         uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
-      - name: Keep the image's ShellCheck for the time budget, as claude-code-plugins does
-        if: ${{ !cancelled() && inputs.run-hook-budget }}
-        run: mkdir -p "$RUNNER_TEMP/image-shellcheck" && ln -s "$(command -v shellcheck)" "$RUNNER_TEMP/image-shellcheck/shellcheck"
       - parallel:
           - name: Install shfmt
             if: ${{ !cancelled() && inputs.run-hook-budget }}
@@ -167,6 +169,9 @@ jobs:
             uses: melodic-software/ci-workflows/.github/actions/actionlint@main
             with:
               options-json: '{"paths":".github/workflows/pr-check-contract.yml"}'
+      - name: Install the npm tools of the shared git hooks
+        if: ${{ !cancelled() && inputs.run-hook-budget && !inputs.run-lefthook }}
+        run: npm ci --no-audit --no-fund
       - name: Create the Python environment of the shared git hooks
         if: ${{ !cancelled() && inputs.run-hook-budget }}
         run: |

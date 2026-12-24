@@ -93,8 +93,25 @@ jobs:
           components/lua/**
         hook-budget:
           .github/workflows/_pr-language-checks.yml
+          .github/actionlint.yaml
+          .editorconfig-checker.json
+          .gitleaks.toml
           .lefthook/**
+          .markdownlint-cli2.jsonc
+          .shellcheckrc
+          .yamllint.yaml
+          _typos.toml
+          ruff.toml
+          components/ast-grep/**
+          components/bidi-unicode/**
+          components/biome/**
+          components/comment-policy/**
+          components/gitleaks/**
           components/lefthook/**
+          components/literal-ban-policy/**
+          components/max-file-lines/**
+          components/path-detection/**
+          components/policy-ratchets/**
         shell:
           .github/workflows/pr-require-checks.yml
           .github/workflows/_pr-policy-checks.yml
@@ -146,6 +163,21 @@ jobs:
           .github/capabilities/ci-tools/**
           .lefthook/pre-commit/standards-format-python.sh
           .lefthook/pre-commit/standards-lint-python.sh
+          .github/actionlint.yaml
+          .editorconfig-checker.json
+          .gitleaks.toml
+          .markdownlint-cli2.jsonc
+          .yamllint.yaml
+          _typos.toml
+          components/ast-grep/**
+          components/bidi-unicode/**
+          components/biome/**
+          components/comment-policy/**
+          components/gitleaks/**
+          components/literal-ban-policy/**
+          components/max-file-lines/**
+          components/path-detection/**
+          components/policy-ratchets/**
         powershell:
           .github/workflows/pr-require-checks.yml
           .github/workflows/_pr-policy-checks.yml
