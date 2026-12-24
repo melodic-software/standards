@@ -23,6 +23,7 @@ const { isMap, parseDocument } = require("yaml");
 const RECORDS = "docs/conventions/ecosystems";
 const CONTRACT = "docs/contracts/ecosystem-commands";
 const SUBSET_READER = "plugins/code-metrics/scripts/yaml_subset.py";
+const GATE_CHECK = "plugins/toolchain/scripts/check-record-gates.mjs";
 const ORG_SUFFIX = ".org.yaml";
 const PERSONAL_SUFFIX = ".local.yaml";
 const RECORD_NAME = /^(?<ecosystem>[a-z\d-]+)(?<org>\.org)?\.yaml$/u;
@@ -71,11 +72,7 @@ const roots = {
   standards: ROOT,
   "ci-workflows": findCheckout("ci-workflows", "CI_WORKFLOWS_DIR", ".github/actions/ruff"),
 };
-const plugins = findCheckout(
-  "claude-code-plugins",
-  "CLAUDE_CODE_PLUGINS_DIR",
-  `${CONTRACT}/ecosystem-override.schema.json`,
-);
+const plugins = findCheckout("claude-code-plugins", "CLAUDE_CODE_PLUGINS_DIR", GATE_CHECK);
 
 const subsetReader = path.join(plugins, SUBSET_READER);
 const scratch = mkdtempSync(path.join(os.tmpdir(), "ecosystem-commands-"));
@@ -397,6 +394,33 @@ test("rejects an empty org record", () => {
     findOrgProblems("go.org.yaml", "").join("\n"),
     /^go\.org\.yaml: is not a YAML mapping \(it holds no keys\)\. Fix: /u,
   );
+});
+
+function runGateCheck(root) {
+  const { status, stdout, stderr } = spawnSync(
+    process.execPath,
+    [path.join(plugins, GATE_CHECK), root],
+    { encoding: "utf8" },
+  );
+  return { status, output: stdout + stderr };
+}
+
+test("no record holds a gate that no skill runs", () => {
+  const { status, output } = runGateCheck(ROOT);
+  assert.equal(status, 0, output);
+});
+
+test("rejects a gate in an org record that no skill runs", () => {
+  const repository = mkdtempSync(path.join(scratch, "gates-"));
+  const file = `${RECORDS}/yaml${ORG_SUFFIX}`;
+  mkdirSync(path.join(repository, RECORDS), { recursive: true });
+  writeFileSync(
+    path.join(repository, file),
+    `${readRoot(file)}gates:\n  - name: planted\n    cmd: "true"\n`,
+  );
+  const { status, output } = runGateCheck(repository);
+  assert.equal(status, 1, output);
+  assert.match(output, /yaml\.org\.yaml: gate planted never runs\..*Fix: .*Not a fix: /u);
 });
 
 const FAULTS = [
