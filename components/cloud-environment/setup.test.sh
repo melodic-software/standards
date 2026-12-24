@@ -236,4 +236,66 @@ for ext_pin in 'github/gh-stack' 'github/gh-actions-lock' 'github/gh-pr-artifact
 done
 rm -rf "$ext_tmp"
 
+hook_tmp="$(mktemp -d "$TEST_TMPDIR/hook_tmp.XXXXXX")" || exit 2
+LOG="$hook_tmp/setup.log"
+cat >"$hook_tmp/action.yml" <<'YAML'
+name: Sample
+inputs:
+  sha256:
+    description: >-
+      Change together with `version`.
+    default: abc123
+  version:
+    description: Exact version.
+    default: '1.2.3'
+runs:
+  steps:
+    - name: Install sample
+      env:
+        URL: https://example.test/v${{ inputs.version }}/sample_${{ inputs.version }}_${{ runner.os == 'Windows' && 'windows_x64.zip' || 'linux_x64.tar.gz' }}
+        ARCHIVE_MEMBER: sample-v${{ inputs.version }}/sample
+YAML
+assert_eq 'a tool version is the default of the CI action input' '1.2.3' "$(action_default "$hook_tmp/action.yml" version)"
+assert_eq 'a tool checksum is the default of the CI action input' 'abc123' "$(action_default "$hook_tmp/action.yml" sha256)"
+assert_eq 'an input the CI action does not declare has no default' '' "$(action_default "$hook_tmp/action.yml" missing)"
+assert_eq 'the asset URL is the Linux URL of the CI action' \
+  'https://example.test/v1.2.3/sample_1.2.3_linux_x64.tar.gz' "$(linux_install_env "$hook_tmp/action.yml" URL 1.2.3)"
+assert_eq 'the archive member is the one the CI action extracts' \
+  'sample-v1.2.3/sample' "$(linux_install_env "$hook_tmp/action.yml" ARCHIVE_MEMBER 1.2.3)"
+printf 'const PINNED_SAMPLE_VERSION = "4.5.6";\n' >"$hook_tmp/sample.mjs"
+assert_eq 'a version constant of a CI adapter is read' '4.5.6' "$(quoted_pin "$hook_tmp/sample.mjs" PINNED_SAMPLE_VERSION)"
+read -ra npm_packages <<<"$(sed -n 's/^NPM_HOOK_PACKAGES=(\(.*\))$/\1/p' "$script")"
+assert_contains 'setup.sh installs lefthook itself' " ${npm_packages[*]} " ' lefthook '
+for package in "${npm_packages[@]}"; do
+  assert_eq "package.json pins $package for setup.sh to read" \
+    "$(jq -r --arg package "$package" '.devDependencies[$package]' "$root/package.json")" \
+    "$(quoted_pin "$root/package.json" "$package")"
+done
+
+hook_line="$(report_hook_tool sample 1 2>&1)"
+assert_eq 'a tool that was not installed prints one line' 1 "$(printf '%s\n' "$hook_line" | wc -l | tr -d ' ')"
+assert_contains 'the line names the tool and the log' "$hook_line" "sample was not installed; the git hook that needs it says how to install it. Cause: $(setup_value LOG)"
+assert_eq 'an installed tool prints nothing' '' "$(report_hook_tool sample 0 2>&1)"
+
+mkdir -p "$hook_tmp/bin" "$hook_tmp/adopter" "$hook_tmp/other"
+: >"$hook_tmp/adopter/lefthook.yml"
+printf '#!/bin/sh\n[ "$1" = install ] && : >installed\n' >"$hook_tmp/bin/lefthook"
+chmod 0755 "$hook_tmp/bin/lefthook"
+PATH="$hook_tmp/bin:$PATH" install_checkout_hooks "$hook_tmp/adopter"
+PATH="$hook_tmp/bin:$PATH" install_checkout_hooks "$hook_tmp/other"
+assert_file_exists 'lefthook install runs in a checkout with a lefthook.yml' "$hook_tmp/adopter/installed"
+assert_file_absent 'a checkout without a lefthook.yml is left alone' "$hook_tmp/other/installed"
+printf 'remotes:\n  - git_url: https://example.test/hooks\n' >"$hook_tmp/adopter/lefthook.yml"
+assert_contains 'a remote that lefthook install skipped is reported' \
+  "$(PATH="$hook_tmp/bin:$PATH" install_checkout_hooks "$hook_tmp/adopter" 2>&1)" 'not installed completely'
+mkdir -p "$hook_tmp/adopter/.git/info/lefthook-remotes/hooks/.git"
+assert_eq 'a fetched remote is not reported' '' \
+  "$(PATH="$hook_tmp/bin:$PATH" install_checkout_hooks "$hook_tmp/adopter" 2>&1)"
+printf '#!/bin/sh\nexit 1\n' >"$hook_tmp/bin/lefthook"
+hook_line="$(PATH="$hook_tmp/bin:$PATH" install_checkout_hooks "$hook_tmp/adopter" 2>&1)"
+assert_contains 'a failed lefthook install says what to run' "$hook_line" \
+  "the git hooks were not installed completely in $hook_tmp/adopter; correct the cause, then run 'lefthook install' there"
+assert_not_contains 'setup.sh leaves core.hooksPath alone, because lefthook install fails when it is set' "$script_text" 'hooksPath'
+rm -rf "$hook_tmp"
+
 [[ $FAILED -eq 0 ]] || exit 1
