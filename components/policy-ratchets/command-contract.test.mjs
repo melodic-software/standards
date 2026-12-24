@@ -1,18 +1,14 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import path from "node:path";
-import process from "node:process";
 import test from "node:test";
 
-import { automation, functionOf, usePullRequest } from "./test-repository.mjs";
+import { automation, functionOf, runCommand, usePullRequest } from "./test-repository.mjs";
 
-const COMMAND = path.join(import.meta.dirname, "check-policy-ratchets.mjs");
 const CONFIG = "ci/settings.json";
 const MUTATION_REPORT = "reports/mutation.json";
 const SAMPLE = "src/a.js";
 const PARAMETER_LIMIT = 2;
 
-function runCommand(t, { base = {}, head = {}, options = {} }) {
+function runOnPullRequest(t, { base = {}, head = {}, options = {} }) {
   const rootDir = usePullRequest(t, {
     base: { [CONFIG]: automation({ maxParams: PARAMETER_LIMIT }), ...base },
     head,
@@ -24,7 +20,7 @@ function runCommand(t, { base = {}, head = {}, options = {} }) {
     "--mutation-report": MUTATION_REPORT,
     ...options,
   }).flat();
-  const run = spawnSync(process.execPath, [COMMAND, "--json", ...args], { encoding: "utf8" });
+  const run = runCommand("--json", ...args);
   return { ...run, report: run.stdout && JSON.parse(run.stdout) };
 }
 
@@ -36,7 +32,7 @@ const TOO_MANY_PARAMETERS = { [SAMPLE]: functionOf(PARAMETER_LIMIT + 1) };
 const FINDING = [["max-params", SAMPLE, 1]];
 
 test("a clean change exits 0 with a report that is ok", (t) => {
-  const { status, stderr, report } = runCommand(t, {
+  const { status, stderr, report } = runOnPullRequest(t, {
     head: { [SAMPLE]: functionOf(PARAMETER_LIMIT) },
   });
   assert.equal(status, 0, stderr);
@@ -53,7 +49,7 @@ test("a clean change exits 0 with a report that is ok", (t) => {
 });
 
 test("a violation exits 1 with a report that is not ok", (t) => {
-  const { status, stderr, report } = runCommand(t, { head: TOO_MANY_PARAMETERS });
+  const { status, stderr, report } = runOnPullRequest(t, { head: TOO_MANY_PARAMETERS });
   assert.equal(status, 1, stderr);
   assert.equal(report.ok, false);
   assert.deepEqual(rulesAndFiles(report.blockingFindings), FINDING);
@@ -62,7 +58,7 @@ test("a violation exits 1 with a report that is not ok", (t) => {
 });
 
 test("--mode advisory exits 0 and moves the violation to the advisory findings", (t) => {
-  const { status, stderr, report } = runCommand(t, {
+  const { status, stderr, report } = runOnPullRequest(t, {
     head: TOO_MANY_PARAMETERS,
     options: { "--mode": "advisory" },
   });
@@ -75,7 +71,7 @@ test("--mode advisory exits 0 and moves the violation to the advisory findings",
 
 test("--mutation-report adds its surviving mutants to the report", (t) => {
   const mutants = [{ file: SAMPLE, line: 1, status: "Survived" }];
-  const { status, stderr, report } = runCommand(t, {
+  const { status, stderr, report } = runOnPullRequest(t, {
     head: { [SAMPLE]: functionOf(1), [MUTATION_REPORT]: JSON.stringify({ mutants }) },
   });
   assert.equal(status, 0, stderr);
@@ -85,7 +81,7 @@ test("--mutation-report adds its surviving mutants to the report", (t) => {
 });
 
 test("settings that are invalid only at the base give configWarning and the shipped defaults", (t) => {
-  const { status, stderr, report } = runCommand(t, {
+  const { status, stderr, report } = runOnPullRequest(t, {
     base: { [CONFIG]: "{ not json" },
     head: { [CONFIG]: automation({ maxParams: PARAMETER_LIMIT }), ...TOO_MANY_PARAMETERS },
   });
@@ -98,7 +94,7 @@ test("settings that are invalid only at the base give configWarning and the ship
 });
 
 test("settings that are invalid in the working tree exit 2 with an explanation and no report", (t) => {
-  const { status, stdout, stderr } = runCommand(t, { head: { [CONFIG]: "{ not json" } });
+  const { status, stdout, stderr } = runOnPullRequest(t, { head: { [CONFIG]: "{ not json" } });
   assert.equal(status, 2);
   assert.equal(stdout, "");
   assert.match(stderr, /^policy-ratchets: ci\/settings\.json is not valid JSON /u);
