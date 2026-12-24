@@ -1,9 +1,5 @@
 const PY_DEFINITION_RE = /^\s*(?:async\s+def|def|class)\s/u;
 
-function escapeRegexLiteral(text) {
-  return text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
-}
-
 function isPythonFormattedString(line, col) {
   const prefix = /(?:^|\W)([A-Za-z]{1,2})$/u.exec(line.slice(Math.max(0, col - 3), col));
   return /^(?:f|t|rf|fr|rt|tr)$/iu.test(prefix?.[1] ?? "");
@@ -190,29 +186,25 @@ function firstAtMost(values) {
 
 function blockAssertionReader(layout, assertionRe) {
   const rows = layout.lines.length;
-  const continued = [];
   const statementIndents = [];
   const codeAsserts = new Int32Array(rows + 1);
   for (let row = 0; row < rows; row += 1) {
     const line = layout.lines[row] ?? "";
     const trimmed = line.trim();
-    const isContinued = layout.continued[row] ?? false;
     const indent =
       trimmed !== "" && !trimmed.startsWith("#")
         ? line.length - line.trimStart().length
         : Number.POSITIVE_INFINITY;
     const codeLine = layout.code[row] ?? line;
-    continued.push(isContinued);
-    statementIndents.push(isContinued ? Number.POSITIVE_INFINITY : indent);
+    statementIndents.push(layout.continued[row] ? Number.POSITIVE_INFINITY : indent);
     codeAsserts[row + 1] = (codeAsserts[row] ?? 0) + (assertionRe.test(codeLine) ? 1 : 0);
   }
   const statementRow = firstAtMost(statementIndents);
-  const anyIn = (counts, from, to) => to > from && (counts[to] ?? 0) > (counts[from] ?? 0);
   return (startIndex, defIndent) => {
     let bodyIndex = startIndex + 1;
-    while (continued[bodyIndex]) bodyIndex += 1;
+    while (layout.continued[bodyIndex]) bodyIndex += 1;
     const end = statementRow(bodyIndex, defIndent);
-    return anyIn(codeAsserts, bodyIndex, end);
+    return (codeAsserts[end] ?? 0) > (codeAsserts[bodyIndex] ?? 0);
   };
 }
 
@@ -225,7 +217,7 @@ export function collectPythonHelperNames(layout, assertionRe) {
     const m = /^(\s*)(?:async\s+)?def\s+(?!test_)([A-Za-z_][A-Za-z0-9_]*)\s*\(/u.exec(codeLine);
     if (!m) continue;
     if (blockAsserts(i, (m[1] ?? "").length)) {
-      names.push(escapeRegexLiteral(m[2] ?? ""));
+      names.push(m[2] ?? "");
     }
   }
   return names.length > 0 ? new RegExp(`\\b(?:${names.join("|")})\\s*\\(`, "u") : null;

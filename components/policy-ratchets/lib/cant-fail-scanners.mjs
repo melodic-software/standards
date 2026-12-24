@@ -1,13 +1,15 @@
-import { SKIPPED_PATH_RE } from "../../literal-ban-policy/lib/repository-paths.mjs";
-import { EXEMPTION_RE, scanRunnerConfigFile } from "./cant-fail-configs.mjs";
+import { normalizePath, SKIPPED_PATH_RE } from "../../literal-ban-policy/lib/repository-paths.mjs";
+import { EXEMPTION_RE, makeTestFinding, scanRunnerConfigFile } from "./cant-fail-configs.mjs";
 import { readCsharpFlow } from "./cant-fail-csharp.mjs";
-import { maskCsharpLines } from "./cant-fail-csharp-mask.mjs";
 import { collectJsHelperNames, extractBraceBlock, jsCallPattern } from "./cant-fail-extractors.mjs";
 import { createImportedHelperReader } from "./cant-fail-js-imports.mjs";
 import { advanceFnScope, maskJsLiterals } from "./cant-fail-js-scope.mjs";
 import {
   getLanguageProfile,
+  isAssertionLine,
   isInlineConditionalAssertion,
+  RECOMPUTED_RES,
+  SELF_COMPARE_RES,
   trackConditionalState,
 } from "./cant-fail-profiles.mjs";
 import {
@@ -18,34 +20,15 @@ import {
 import { DEFAULT_RATCHETS } from "./defaults.mjs";
 import { lexLines } from "./suppression-lexer.mjs";
 import { TEST_FILE_PATTERNS } from "./test-files.mjs";
+import { resolveSeverity } from "./workflow-yaml.mjs";
 
 const JS_TEST_HEADER_RE =
   /^\s*(?:test|it)(?:\.(?:skip|only|concurrent))?\s*\(\s*(['"`])(.+?)\1\s*,/u;
 
-function normalizePath(filePath) {
-  return filePath.replaceAll("\\", "/").replace(/^\.\//u, "");
-}
-
-function makeTestFinding({ severity, file, line, name, kind, language, message }) {
-  return Object.freeze({
-    rule: "cant-fail-test",
-    severity,
-    file,
-    line,
-    actual: 1,
-    name,
-    kind,
-    language,
-    message,
-  });
-}
-
-function countNonMockAssertions(bodyLines, profile, helperRe) {
-  const lines = profile.language === "csharp" ? maskCsharpLines(bodyLines) : bodyLines;
+function countNonMockAssertions(codeLines, profile, helperRe) {
   let totalAssertions = 0;
   let mockOnlyAssertions = 0;
-  for (const raw of lines) {
-    const text = profile.language === "js-ts" ? maskJsLiterals(raw) : raw;
+  for (const text of codeLines) {
     if (profile.mockOnlyRe.test(text)) {
       mockOnlyAssertions += 1;
       totalAssertions += 1;
@@ -58,16 +41,8 @@ function countNonMockAssertions(bodyLines, profile, helperRe) {
   return { totalAssertions, mockOnlyAssertions };
 }
 
-function isAssertionLine(text, profile, helperRe) {
-  return (
-    profile.assertionSignalRe.test(text) ||
-    profile.mockOnlyRe.test(text) ||
-    Boolean(helperRe?.test(text))
-  );
-}
-
-function scanSingleBodyLine({ raw, lineNo, blockName, file, severity, profile, findings }) {
-  if (profile.recomputedRe.some((re) => re.test(raw))) {
+function scanSingleBodyLine({ text, lineNo, blockName, file, severity, profile, findings }) {
+  if (RECOMPUTED_RES.some((re) => re.test(text))) {
     findings.push(
       makeTestFinding({
         severity,
@@ -81,8 +56,8 @@ function scanSingleBodyLine({ raw, lineNo, blockName, file, severity, profile, f
     );
   }
   if (
-    profile.selfCompareRe.some((re) => re.test(raw)) ||
-    profile.trivialAssertRe.some((re) => re.test(raw))
+    SELF_COMPARE_RES.some((re) => re.test(text)) ||
+    profile.trivialAssertRe.some((re) => re.test(text))
   ) {
     findings.push(
       makeTestFinding({
@@ -170,10 +145,10 @@ function nextNestedDefIndent(line, current) {
   return inside;
 }
 
-function returnsAfterVisibleSkip(idx, text, { lines }, profile, { condState }) {
+function returnsAfterVisibleSkip(idx, codeLines, profile, { condState }) {
   if (!profile.trailingSkipRe || !condState.insideConditional) return false;
-  if (!profile.earlyReturnRe.test(text)) return false;
-  return profile.trailingSkipRe.test(lines.slice(0, idx).map(maskJsLiterals).join("\n"));
+  if (!profile.earlyReturnRe.test(codeLines[idx] ?? "")) return false;
+  return profile.trailingSkipRe.test(codeLines.slice(0, idx).join("\n"));
 }
 
 function stepNonCsharpFlowLine({
@@ -229,16 +204,15 @@ function stepFlowLine({
   file,
   severity,
   block,
+  codeLines,
   profile,
   helperRe,
-  exemptPattern,
   state,
   findings,
 }) {
   const raw = block.lines[idx] ?? "";
   const lineNo = (block.bodyLine ?? block.line) + idx;
-  const text =
-    profile.language === "js-ts" ? maskJsLiterals(raw) : (state.csharpCodeLines?.[idx] ?? raw);
+  const text = codeLines[idx] ?? "";
   if (profile.language === "python" && !block.carried?.[idx]) {
     state.nestedDefIndent = nextNestedDefIndent(raw, state.nestedDefIndent);
   }
@@ -248,9 +222,8 @@ function stepFlowLine({
   if (profile.language === "js-ts" || profile.language === "go") {
     state.fnScope = advanceFnScope(masked, idx === 0, state.fnScope, profile.language);
   }
-  if (exemptPattern.test(raw)) return;
   scanSingleBodyLine({
-    raw: text,
+    text,
     lineNo,
     blockName: block.name,
     file,
@@ -260,14 +233,14 @@ function stepFlowLine({
   });
   if (profile.language === "csharp") return;
   const flow = { idx, raw, text, masked, lineNo, block, profile, helperRe, state };
-  if (returnsAfterVisibleSkip(idx, text, block, profile, state)) {
+  if (returnsAfterVisibleSkip(idx, codeLines, profile, state)) {
     flow.raw = raw.replace(profile.earlyReturnRe, "");
     flow.text = text.replace(profile.earlyReturnRe, "");
   }
   stepNonCsharpFlowLine(flow);
 }
 
-function inspectBodyFlow({ file, severity, block, profile, helperRe, exemptPattern }) {
+function inspectBodyFlow({ file, severity, block, codeLines, profile, helperRe }) {
   const findings = [];
   const state = {
     earlyReturnLine: null,
@@ -277,15 +250,14 @@ function inspectBodyFlow({ file, severity, block, profile, helperRe, exemptPatte
     assertionSeenCount: 0,
     nestedDefIndent: null,
     insideNestedDef: false,
-    csharpCodeLines: profile.language === "csharp" ? maskCsharpLines(block.lines) : null,
   };
 
   for (let idx = 0; idx < block.lines.length; idx += 1) {
-    stepFlowLine({ idx, file, severity, block, profile, helperRe, exemptPattern, state, findings });
+    stepFlowLine({ idx, file, severity, block, codeLines, profile, helperRe, state, findings });
   }
 
   if (profile.language === "csharp") {
-    const flow = readCsharpFlow(block.lines, [profile.assertionSignalRe, profile.mockOnlyRe]);
+    const flow = readCsharpFlow(codeLines, [profile.assertionSignalRe, profile.mockOnlyRe]);
     state.assertionSeenCount = flow.assertions;
     state.allAssertionsConditional = !flow.alwaysAsserts;
     if (flow.returnLine !== null) {
@@ -306,9 +278,10 @@ function inspectBodyFlow({ file, severity, block, profile, helperRe, exemptPatte
   return Object.freeze(findings);
 }
 
-function evaluateExtractedTestBlock({ file, severity, block, profile, helperRe, exemptPattern }) {
-  if (exemptPattern.test(block.lines.join("\n"))) return Object.freeze([]);
-  const counts = countNonMockAssertions(block.lines, profile, helperRe);
+function evaluateExtractedTestBlock({ file, severity, block, profile, helperRe }) {
+  if (EXEMPTION_RE.test(block.lines.join("\n"))) return Object.freeze([]);
+  const codeLines = profile.maskLines?.(block.lines) ?? block.lines;
+  const counts = countNonMockAssertions(codeLines, profile, helperRe);
   if (counts.totalAssertions === 0) {
     return Object.freeze([
       makeTestFinding({
@@ -322,9 +295,7 @@ function evaluateExtractedTestBlock({ file, severity, block, profile, helperRe, 
       }),
     ]);
   }
-  const findings = [
-    ...inspectBodyFlow({ file, severity, block, profile, helperRe, exemptPattern }),
-  ];
+  const findings = [...inspectBodyFlow({ file, severity, block, codeLines, profile, helperRe })];
   if (counts.mockOnlyAssertions > 0 && counts.mockOnlyAssertions === counts.totalAssertions) {
     findings.push(
       makeTestFinding({
@@ -426,7 +397,6 @@ function scanBraceLanguageBlocks({ file, lines, severity, language, headerMatche
         block: { line: i + 1, name: testName, lines: bodyLines },
         profile,
         helperRe,
-        exemptPattern: EXEMPTION_RE,
       }),
     );
   }
@@ -503,7 +473,6 @@ function scanPythonFile(file, lines, severity) {
         },
         profile,
         helperRe,
-        exemptPattern: EXEMPTION_RE,
       }),
     );
     i = block.endIndex;
@@ -561,7 +530,7 @@ export function evaluateCantFailTests(
   repositoryFiles = files,
 ) {
   if (mode === "off") return Object.freeze([]);
-  const severity = mode === "warn" ? "warning" : "error";
+  const severity = resolveSeverity(mode);
   const importedHelpers = createImportedHelperReader(
     repositoryFiles,
     getLanguageProfile("js-ts").importedAssertionRe,

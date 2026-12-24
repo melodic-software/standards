@@ -1,6 +1,7 @@
-import { advanceUnbracedIf } from "./cant-fail-js-scope.mjs";
+import { maskCsharpLines } from "./cant-fail-csharp-mask.mjs";
+import { advanceUnbracedIf, maskJsLiterals } from "./cant-fail-js-scope.mjs";
 
-const SHARED_SELF_COMPARE_RES = Object.freeze([
+export const SELF_COMPARE_RES = Object.freeze([
   /\bassert\s*\.\s*(?:deepStrictEqual|strictEqual|deepEqual|equal)\s*\(\s*([A-Za-z_$][A-Za-z0-9_$.]*)\s*,\s*\1\s*(?:,|\))/u,
   /\bexpect\s*\(\s*([A-Za-z_$][A-Za-z0-9_$.]*)\s*\)\s*\.\s*(?:toBe|toEqual|toStrictEqual)\s*\(\s*\1\s*\)/u,
   /\bAssert\s*\.\s*Equal\s*\(\s*([A-Za-z_][A-Za-z0-9_.]*)\s*,\s*\1\s*\)/u,
@@ -8,7 +9,7 @@ const SHARED_SELF_COMPARE_RES = Object.freeze([
   /\[\s*"\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?"\s*(?:=|==|-eq)\s*"\$\{?\1\}?"\s*\]/u,
 ]);
 
-const RECOMPUTED_RES = Object.freeze([
+export const RECOMPUTED_RES = Object.freeze([
   /\bexpect\s*\(\s*([A-Za-z_$][A-Za-z0-9_$]*\s*\([^)]+\))\s*\)\s*\.\s*(?:toBe|toEqual|toStrictEqual)\s*\(\s*\1\s*\)/u,
   /\bAssert\s*\.\s*Equal\s*\(\s*([A-Za-z_][A-Za-z0-9_]*\s*\([^)]+\))\s*,\s*\1\s*\)/u,
   /^\s*assert\s+([A-Za-z_][A-Za-z0-9_]*\s*\([^)]+\))\s*==\s*\1\s*(?:#.*)?$/u,
@@ -24,6 +25,7 @@ const PESTER_SAME_VALUE_RE = new RegExp(
 const PROFILES = Object.freeze({
   "js-ts": {
     language: "js-ts",
+    maskLines: (lines) => lines.map(maskJsLiterals),
     assertionSignalRe:
       /\b(?:assert[A-Za-z0-9_.]*|expect[A-Za-z0-9_.]*|should|verify[A-Za-z0-9_]*|t\.assert|t\.test|fail)\b|\bthrow\s+new\s+/u,
     importedAssertionRe: /\b(?:assert|expect)\b[A-Za-z0-9_.]*\s*\(/u,
@@ -35,14 +37,13 @@ const PROFILES = Object.freeze({
       /\bexpect\s*\(\s*(?:true|1)\s*\)\s*\.\s*to(?:Be|Equal|StrictEqual)\s*\(\s*(?:true|1)\s*\)/u,
       /\bexpect\s*\(\s*true\s*\)\s*\.\s*toBeTruthy\s*\(\s*\)/u,
     ]),
-    selfCompareRe: SHARED_SELF_COMPARE_RES,
     conditionalStartRe: /^\s*if\s*\(/u,
+    inlineConditionalRe: /\bif\s*\([^)]*\)/u,
     earlyReturnRe: /^\s*return\b/u,
     skipExample:
       " (`{ skip: condition }`, or `t.skip(reason)` in the branch with `return` on the next line)",
     trailingSkipRe:
       /[;{}]\s*(?:await\s+)?(?:context|ctx|t|this)\s*\.\s*skip\s*\([^()]*(?:\([^()]*\)[^()]*)*\)\s*;?\s*$/u,
-    recomputedRe: RECOMPUTED_RES,
   },
   python: {
     language: "python",
@@ -54,13 +55,13 @@ const PROFILES = Object.freeze({
       /^\s*assert\s+(?:True|1)\s*(?:#.*)?$/u,
       /\bself\s*\.\s*assertTrue\s*\(\s*True\s*\)/u,
     ]),
-    selfCompareRe: SHARED_SELF_COMPARE_RES,
     conditionalStartRe: /^\s*if\s+.+:/u,
+    inlineConditionalRe: /\bif\s+[^:\n]+:/u,
     earlyReturnRe: /^\s*return\b/u,
-    recomputedRe: RECOMPUTED_RES,
   },
   csharp: {
     language: "csharp",
+    maskLines: maskCsharpLines,
     assertionSignalRe:
       /\b(?:Assert\.[A-Za-z0-9_]+|Throws(?:Async)?<|Throws\.|CollectionAssert\.[A-Za-z0-9_]+|StringAssert\.[A-Za-z0-9_]+)\b|\.Should\s*\(|(?:\.Should(?:Not)?(?:AllBe|Be|Contain|EndWith|Have|Match|Satisfy|StartWith|Throw)(?:[A-Z_][A-Za-z0-9_]*)?|\bShould\.(?:(?:Not)?Throw(?:Exactly)?(?:Async)?|CompleteIn|Satisfy)|\bDynamicShould\.(?:Throw|HaveProperty))(?:<|\s*\()/u,
     mockOnlyRe: /\.\s*Verify(?:All|NoOtherCalls)?\s*\(/u,
@@ -68,10 +69,6 @@ const PROFILES = Object.freeze({
       /\bAssert\s*\.\s*True\s*\(\s*true\s*(?:,|\))/u,
       /\bAssert\s*\.\s*Equal\s*\(\s*(?:true|\d+)\s*,\s*(?:true|\d+)\s*\)/u,
     ]),
-    selfCompareRe: SHARED_SELF_COMPARE_RES,
-    conditionalStartRe: /^\s*if\s*\(/u,
-    earlyReturnRe: /^\s*return\b/u,
-    recomputedRe: RECOMPUTED_RES,
   },
   go: {
     language: "go",
@@ -82,10 +79,9 @@ const PROFILES = Object.freeze({
       /\bassert\s*\.\s*True\s*\(\s*t\s*,\s*true\s*\)/u,
       /\brequire\s*\.\s*True\s*\(\s*t\s*,\s*true\s*\)/u,
     ]),
-    selfCompareRe: SHARED_SELF_COMPARE_RES,
     conditionalStartRe: /^\s*if\s+.+\{/u,
+    inlineConditionalRe: /\bif\s+[^{\n]+\{/u,
     earlyReturnRe: /^\s*(?:if\s+[^{}]+\{\s*)?return\b/u,
-    recomputedRe: RECOMPUTED_RES,
   },
   bash: {
     language: "bash",
@@ -93,20 +89,18 @@ const PROFILES = Object.freeze({
       /\b(?:assert_success|assert_failure|assert_output|assert_line|refute_output|fail|die)\b|(?:^|\s)(?:\[\[?|test)\s+/u,
     mockOnlyRe: /$a/u,
     trivialAssertRe: Object.freeze([/\[\s+true\s+\]/u, /\[\[\s+-n\s+["']?1["']?\s+\]\]/u]),
-    selfCompareRe: SHARED_SELF_COMPARE_RES,
     conditionalStartRe: /^\s*if\s+/u,
+    inlineConditionalRe: /\bif\s+.+?;\s*then\b/u,
     earlyReturnRe: /^\s*return(?:\s+0)?\s*(?:#.*)?$/u,
-    recomputedRe: RECOMPUTED_RES,
   },
   powershell: {
     language: "powershell",
     assertionSignalRe: /\|\s*Should\b|\bthrow\b|\bAssert-[A-Za-z]+/iu,
     mockOnlyRe: /\bShould\s+-Invoke\b/iu,
     trivialAssertRe: Object.freeze([PESTER_SAME_VALUE_RE]),
-    selfCompareRe: SHARED_SELF_COMPARE_RES,
     conditionalStartRe: /^\s*if\s*\(/iu,
+    inlineConditionalRe: /\bif\s*\([^)]*\)/iu,
     earlyReturnRe: /^\s*return\b/iu,
-    recomputedRe: RECOMPUTED_RES,
   },
 });
 
@@ -187,22 +181,16 @@ export function trackConditionalState({
   return { insideConditional: false, depth: 0, startIndent: -1 };
 }
 
-const INLINE_CONDITIONAL_RES = Object.freeze({
-  "js-ts": /\bif\s*\([^)]*\)/u,
-  csharp: /\bif\s*\([^)]*\)/u,
-  powershell: /\bif\s*\([^)]*\)/iu,
-  go: /\bif\s+[^{\n]+\{/u,
-  python: /\bif\s+[^:\n]+:/u,
-  bash: /\bif\s+.+?;\s*then\b/u,
-});
+export function isAssertionLine(text, profile, helperRe) {
+  return (
+    profile.assertionSignalRe.test(text) ||
+    profile.mockOnlyRe.test(text) ||
+    Boolean(helperRe?.test(text))
+  );
+}
 
 export function isInlineConditionalAssertion(maskedLine, profile, helperRe) {
-  const match = INLINE_CONDITIONAL_RES[profile.language].exec(maskedLine);
+  const match = profile.inlineConditionalRe.exec(maskedLine);
   if (!match) return false;
-  const tail = maskedLine.slice(match.index + match[0].length);
-  return (
-    profile.assertionSignalRe.test(tail) ||
-    profile.mockOnlyRe.test(tail) ||
-    Boolean(helperRe?.test(tail))
-  );
+  return isAssertionLine(maskedLine.slice(match.index + match[0].length), profile, helperRe);
 }

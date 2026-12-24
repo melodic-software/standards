@@ -21,7 +21,15 @@ const EXEMPTIBLE_RES = [
 export const isExemptible = (file) =>
   !SKIPPED_PATH_RE.test(file) && EXEMPTIBLE_RES.some((pattern) => pattern.test(file));
 
-function buildConfigFinding({ severity, file, line, name, kind, message }) {
+export function makeTestFinding({
+  severity,
+  file,
+  line,
+  name,
+  kind,
+  language = "config",
+  message,
+}) {
   return Object.freeze({
     rule: "cant-fail-test",
     severity,
@@ -30,7 +38,7 @@ function buildConfigFinding({ severity, file, line, name, kind, message }) {
     actual: 1,
     name,
     kind,
-    language: "config",
+    language,
     message,
   });
 }
@@ -41,11 +49,32 @@ function hasExemption(lines, lineIdx) {
   return EXEMPTION_RE.test(current) || EXEMPTION_RE.test(prev);
 }
 
-function inspectPlaywrightLine({ file, severity, trimmed, lineNo, exempt, findings }) {
+const REQUIRED_PLAYWRIGHT_SETTINGS = [
+  {
+    name: "playwright.forbidOnly",
+    kind: "only-not-forbidden",
+    pattern: /\bforbidOnly\s*:\s*([^,\n}]+)/u,
+    disabledMessage:
+      "Playwright config disables forbidOnly (`false`). Fix: set forbidOnly to true. Not a fix: a variable that is false in CI.",
+    omittedMessage:
+      "Playwright config omits `forbidOnly`. Fix: add forbidOnly: true. Not a fix: a variable that is false in CI.",
+  },
+  {
+    name: "playwright.failOnFlakyTests",
+    kind: "flaky-passes-suite",
+    pattern: /\bfailOnFlakyTests\s*:\s*([^,\n}]+)/u,
+    disabledMessage:
+      "Playwright config sets failOnFlakyTests to false. Fix: set it to true. Not a fix: a variable that is false in CI.",
+    omittedMessage:
+      "Playwright config omits `failOnFlakyTests`. Fix: add failOnFlakyTests: true. Not a fix: a variable that is false in CI.",
+  },
+];
+
+function inspectPlaywrightLine({ file, severity, trimmed, lineNo, exempt, seenNames, findings }) {
   const retryMatch = /\bretries\s*:\s*(\d+)/u.exec(trimmed);
   if (retryMatch && Number.parseInt(retryMatch[1] ?? "0", 10) > 0 && !exempt) {
     findings.push(
-      buildConfigFinding({
+      makeTestFinding({
         severity,
         file,
         line: lineNo,
@@ -56,87 +85,39 @@ function inspectPlaywrightLine({ file, severity, trimmed, lineNo, exempt, findin
     );
   }
 
-  const forbidMatch = /\bforbidOnly\s*:\s*([^,\n}]+)/u.exec(trimmed);
-  const sawForbidOnly = Boolean(forbidMatch);
-  if (forbidMatch && /^false\b/u.test((forbidMatch[1] ?? "").trim()) && !exempt) {
-    findings.push(
-      buildConfigFinding({
-        severity,
-        file,
-        line: lineNo,
-        name: "playwright.forbidOnly",
-        kind: "only-not-forbidden",
-        message:
-          "Playwright config disables forbidOnly (`false`). Fix: set forbidOnly to true. Not a fix: a variable that is false in CI.",
-      }),
-    );
+  for (const { name, kind, pattern, disabledMessage: message } of REQUIRED_PLAYWRIGHT_SETTINGS) {
+    const match = pattern.exec(trimmed);
+    if (!match) continue;
+    seenNames.add(name);
+    if (/^false\b/u.test((match[1] ?? "").trim()) && !exempt) {
+      findings.push(makeTestFinding({ severity, file, line: lineNo, name, kind, message }));
+    }
   }
-
-  const flakyMatch = /\bfailOnFlakyTests\s*:\s*([^,\n}]+)/u.exec(trimmed);
-  const sawFailOnFlaky = Boolean(flakyMatch);
-  if (flakyMatch && /^false\b/u.test((flakyMatch[1] ?? "").trim()) && !exempt) {
-    findings.push(
-      buildConfigFinding({
-        severity,
-        file,
-        line: lineNo,
-        name: "playwright.failOnFlakyTests",
-        kind: "flaky-passes-suite",
-        message:
-          "Playwright config sets failOnFlakyTests to false. Fix: set it to true. Not a fix: a variable that is false in CI.",
-      }),
-    );
-  }
-
-  return { sawForbidOnly, sawFailOnFlaky };
 }
 
 function scanPlaywrightConfig(file, content, severity) {
   const findings = [];
+  const seenNames = new Set();
   const lines = content.split(/\r?\n/u);
-  let hasForbidOnly = false;
-  let hasFailOnFlaky = false;
 
   for (let i = 0; i < lines.length; i += 1) {
     const trimmed = (lines[i] ?? "").trim();
     if (trimmed.startsWith("//") || trimmed.startsWith("/*")) continue;
-    const seen = inspectPlaywrightLine({
+    inspectPlaywrightLine({
       file,
       severity,
       trimmed,
       lineNo: i + 1,
       exempt: hasExemption(lines, i),
+      seenNames,
       findings,
     });
-    if (seen.sawForbidOnly) hasForbidOnly = true;
-    if (seen.sawFailOnFlaky) hasFailOnFlaky = true;
   }
 
-  if (!hasForbidOnly && !EXEMPTION_RE.test(content)) {
-    findings.push(
-      buildConfigFinding({
-        severity,
-        file,
-        line: 1,
-        name: "playwright.forbidOnly",
-        kind: "only-not-forbidden",
-        message:
-          "Playwright config omits `forbidOnly`. Fix: add forbidOnly: true. Not a fix: a variable that is false in CI.",
-      }),
-    );
-  }
-  if (!hasFailOnFlaky && !EXEMPTION_RE.test(content)) {
-    findings.push(
-      buildConfigFinding({
-        severity,
-        file,
-        line: 1,
-        name: "playwright.failOnFlakyTests",
-        kind: "flaky-passes-suite",
-        message:
-          "Playwright config omits `failOnFlakyTests`. Fix: add failOnFlakyTests: true. Not a fix: a variable that is false in CI.",
-      }),
-    );
+  if (EXEMPTION_RE.test(content)) return Object.freeze(findings);
+  for (const { name, kind, omittedMessage: message } of REQUIRED_PLAYWRIGHT_SETTINGS) {
+    if (seenNames.has(name)) continue;
+    findings.push(makeTestFinding({ severity, file, line: 1, name, kind, message }));
   }
   return Object.freeze(findings);
 }
@@ -176,7 +157,7 @@ export function scanRunnerConfigFile(file, content, severity) {
     if (!match || hasExemption(lines, i)) continue;
     if (Number.parseInt(match[1] ?? "0", 10) > 0) {
       findings.push(
-        buildConfigFinding({
+        makeTestFinding({
           severity,
           file,
           line: i + 1,

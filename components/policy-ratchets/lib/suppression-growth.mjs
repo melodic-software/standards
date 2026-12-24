@@ -7,6 +7,7 @@ import { scanConfigSuppressions } from "./suppression-configs.mjs";
 import { GENERATED_HEADER, REASON_HOMES } from "./suppression-directives.mjs";
 import { findUnmatched } from "./suppression-matching.mjs";
 import { LITERAL_BAN_MARKER, scanInlineSuppressions } from "./suppression-scanner.mjs";
+import { resolveSeverity } from "./workflow-yaml.mjs";
 
 export const SUPPRESSION_GROWTH_RULE = "no-suppression-growth";
 const CATEGORY_LIST = Object.entries(SUPPRESSION_CATEGORIES)
@@ -163,7 +164,7 @@ export function evaluateSuppressionGrowth(
   { repositoryFiles = [], baseRepositoryFiles = [] } = {},
 ) {
   if (!changes || mode === "off") return [];
-  const severity = mode === "warn" ? "warning" : "error";
+  const severity = resolveSeverity(mode);
   const { files, baseFiles, fixtureFiles, baseFixtureFiles } = changes;
   const baseItems = readCounted(baseFiles, baseFixtureFiles, baseRepositoryFiles);
   const headItems = readCounted(files, fixtureFiles, repositoryFiles);
