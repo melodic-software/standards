@@ -589,13 +589,6 @@ for target in azure-iac claude-code-account-rotation github-iac; do
     "$("$engine" retired-paths --source-root "$root" --target "melodic-software/$target")" \
     'eng/dotnet-analysis/nuget.config'
 done
-for target in claude-code-proxy dotfiles provisioning; do
-  retired="$("$engine" retired-paths --source-root "$root" --target "melodic-software/$target")"
-  for script in staged target; do
-    assert_contains "the sync deletes psscriptanalyzer-$script.ps1 in $target" \
-      "$retired" ".lefthook/psscriptanalyzer-$script.ps1"
-  done
-done
 assert_contains 'the sync deletes the issue-body contract copy that no plugin ships' \
   "$("$engine" retired-paths --source-root "$root" --target melodic-software/claude-code-plugins)" \
   'docs/contracts/issue-body/contract.json'

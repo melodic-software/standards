@@ -94,10 +94,6 @@ components:
   psscriptanalyzer:
     files:
       PSScriptAnalyzerSettings.psd1: PSScriptAnalyzerSettings.psd1
-    previous-destinations:
-      - .lefthook/powershell.yml
-      - .lefthook/psscriptanalyzer-staged.ps1
-      - .lefthook/psscriptanalyzer-target.ps1
   red-main-recovery-caller:
     files:
       components/red-main-recovery/on-red-main-recovery.yml: .github/workflows/on-red-main-recovery.yml
