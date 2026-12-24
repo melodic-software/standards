@@ -19,6 +19,7 @@ utils:
     any:
       - has: { field: right, regex: '.' }
       - has: { kind: pipeline }
+      - has: { kind: ERROR, stopBy: end }
   negated-condition:
     any:
       - matches: negated

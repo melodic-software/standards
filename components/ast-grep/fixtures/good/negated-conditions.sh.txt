@@ -17,3 +17,15 @@ if ! ready <<INPUT | stopped
 input
 INPUT
 then stop; else start; fi
+if ! ready <<INPUT >/dev/null; stopped
+input
+INPUT
+then stop; else start; fi
+if ! ready <<INPUT 2>&1 | stopped
+input
+INPUT
+then stop; else start; fi
+if ! ready <<INPUT quickly && stopped
+input
+INPUT
+then stop; else start; fi

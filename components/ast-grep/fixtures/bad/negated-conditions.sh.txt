@@ -12,3 +12,7 @@ if ! ready <<INPUT # finding
 input
 INPUT
 then wait_for; else start; fi
+if stopped; then stop; elif ! ready <<INPUT >/dev/null 2>&1 # finding
+input
+INPUT
+then wait_for; else start; fi
