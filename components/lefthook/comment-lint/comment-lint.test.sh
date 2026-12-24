@@ -690,6 +690,12 @@ for mode in staged worktree; do
     'g/a.go:1: doc comment on "package g", outside doc_scope public (doc.go already holds the package doc)' "$got"
 done
 
+new_repo 'comment_lint: block'
+git -C "$REPO" config diff.hide.textconv true
+stage_text .gitattributes $'*.sh diff=hide\n'
+stage_text a.sh $'x=1\n# a note\n'
+expect "a diff driver that converts the text does not change which lines are judged" "1|$(finding a.sh 2 necessary)" "$(check "$REPO")"
+
 COPY="$WORK/plugin"
 mkdir -p "$COPY"/{git-hooks,scripts,lib/git-hooks}
 cp "$HERE"/comment-lint.{sh,py} "$COPY/git-hooks"
