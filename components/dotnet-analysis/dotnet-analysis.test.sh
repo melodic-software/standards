@@ -15,6 +15,27 @@ command -v dotnet >/dev/null 2>&1 || skip_suite 'dotnet sdk not installed'
 out="$(dotnet build "$good" --configuration Release --nologo --no-incremental -p:RestoreLockedMode=true 2>&1)"
 assert_exit 'dotnet build: good fixture builds clean' 0 "$?"
 assert_not_contains 'dotnet build: a method of cognitive complexity 15 is allowed (S3776)' "$out" 'S3776'
+assert_not_contains 'dotnet build: an await needs no ConfigureAwait (CA2007)' "$out" 'CA2007'
+assert_not_contains 'dotnet build: a clock read through TimeProvider is allowed (RS0030)' "$out" 'RS0030'
+
+unreachable_audit="$(mktemp -d)" || exit 2
+cat >"$unreachable_audit/nuget.config" <<'XML'
+<configuration>
+  <packageSources>
+    <clear />
+    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" protocolVersion="3" />
+  </packageSources>
+  <auditSources>
+    <clear />
+    <add key="unreachable" value="https://127.0.0.1:9/v3/index.json" />
+  </auditSources>
+</configuration>
+XML
+out="$(dotnet restore "$good" --force --configfile "$unreachable_audit/nuget.config" 2>&1)"
+assert_exit 'dotnet restore: an unreachable audit source fails no build' 0 "$?"
+assert_contains 'dotnet restore: an unreachable audit source is a warning (NU1900)' "$out" 'warning NU1900'
+assert_contains 'dotnet restore: an audit source without data is a warning (NU1905)' "$out" 'warning NU1905'
+rm -rf "$unreachable_audit"
 
 assert_contains 'dotnet.globalconfig enables IDE0100 as warning' \
   "$(cat components/dotnet-analysis/dotnet.globalconfig)" 'dotnet_diagnostic.IDE0100.severity = warning'
@@ -26,20 +47,21 @@ assert_contains 'dotnet build: bad fixture enforces redundant boolean comparison
 assert_contains 'dotnet build: bad fixture enforces conditional simplification (IDE0075)' "$out" 'error IDE0075'
 assert_contains 'dotnet build: bad fixture enforces code-quality (CA1051)' "$out" 'CA1051'
 assert_contains 'dotnet build: bad fixture enforces Sonar rules (S1104)' "$out" 'S1104'
-assert_contains 'dotnet build: bad fixture enforces boolean operator cap (S1067)' "$out" 'error S1067'
-assert_contains 'dotnet build: bad fixture enforces parameter limit (S107)' "$out" 'error S107'
-assert_contains 'dotnet build: bad fixture enforces magic numbers (S109)' "$out" 'error S109'
-assert_contains 'dotnet build: bad fixture enforces nesting depth cap (S134)' "$out" 'error S134'
+assert_contains 'dotnet build: bad fixture reports boolean operator cap (S1067)' "$out" 'warning S1067'
+assert_contains 'dotnet build: bad fixture reports parameter limit (S107)' "$out" 'warning S107'
+assert_contains 'dotnet build: bad fixture reports magic numbers (S109)' "$out" 'warning S109'
+assert_contains 'dotnet build: bad fixture reports nesting depth cap (S134)' "$out" 'warning S134'
 assert_contains 'dotnet build: bad fixture enforces redundant boolean literal removal (S1125)' "$out" 'error S1125'
-assert_contains 'dotnet build: bad fixture enforces parameter reassignment ban (S1226)' "$out" 'error S1226'
+assert_contains 'dotnet build: bad fixture reports parameter reassignment ban (S1226)' "$out" 'warning S1226'
 assert_contains 'dotnet build: bad fixture enforces inverted boolean comparison ban (S1940)' "$out" 'error S1940'
 assert_contains 'dotnet build: bad fixture enforces banned APIs (RS0030)' "$out" 'error RS0030'
-assert_contains 'dotnet build: bad fixture bans direct HttpClient construction (RS0030)' "$out" 'HttpClient.HttpClient()'
 assert_contains 'dotnet build: bad fixture bans Assembly.GetTypes reflection scanning (RS0030)' "$out" 'Assembly.GetTypes()'
 assert_contains 'dotnet build: bad fixture enforces threading rules (VSTHRD100)' "$out" 'error VSTHRD100'
 assert_contains 'dotnet build: a method of cognitive complexity 16 is a warning (S3776)' "$out" \
   'warning S3776: Refactor this method to reduce its Cognitive Complexity from 16 to the 15 allowed.'
-assert_not_contains 'dotnet build: cognitive complexity fails no build (S3776)' "$out" 'error S3776'
+for rule in S107 S109 S134 S1067 S1226 S3776; do
+  assert_not_contains "dotnet build: $rule fails no build" "$out" "error $rule"
+done
 assert_not_contains 'dotnet build: bad fixture allows a constant URI (S1075)' "$out" 'S1075'
 
 out="$(dotnet build "$xunit_v3" --configuration Release --nologo -p:RestoreLockedMode=true 2>&1)"
@@ -54,10 +76,14 @@ assert_contains 'the compiler gets the test relaxations when IsTestProject is tr
 assert_not_contains 'the compiler gets no test relaxations in another project' \
   "$(compiler_configs)" 'dotnet.tests.globalconfig'
 
-assert_eq 'an xunit v3 project is a test project, so CI sets no ContinuousIntegrationBuild' '' \
-  "$(CI=true dotnet msbuild "$xunit_v3" -nologo -getProperty:ContinuousIntegrationBuild 2>&1)"
-assert_eq 'CI sets ContinuousIntegrationBuild in another project' 'true' \
-  "$(CI=true dotnet msbuild "$good" -nologo -getProperty:ContinuousIntegrationBuild 2>&1)"
+compiled_path_map() {
+  dotnet msbuild "$1" -nologo -t:_SetPathMapFromSourceRoots -getProperty:PathMap 2>&1
+}
+assert_eq 'CI keeps local source paths in an xunit v3 project, which is a test project' '' \
+  "$(CI=true compiled_path_map "$xunit_v3")"
+assert_contains 'CI maps the repository path to /_/ in another project' \
+  "$(CI=true compiled_path_map "$good")" "$root/=/_/"
+assert_eq 'a local build keeps local source paths' '' "$(CI='' compiled_path_map "$good")"
 
 dotnet format whitespace "$good" --verify-no-changes >/dev/null 2>&1
 assert_exit 'dotnet format: good fixture is already formatted' 0 "$?"
@@ -167,5 +193,8 @@ assert_eq 'cpm targets set the same IncludeAssets on all three analyzers' '3' \
   "$(printf '%s\n' "$pkgs" | grep -c '"IncludeAssets": "runtime; build; native; contentfiles; analyzers; buildtransitive"' || true)"
 add_files="$(dotnet msbuild "$cpm/cpm.csproj" -nologo -getItem:AdditionalFiles 2>&1)"
 assert_contains 'cpm targets include shared BannedSymbols.txt' "$add_files" 'BannedSymbols.txt'
+assert_contains 'a production project gets the production bans' "$add_files" 'BannedSymbols.production.txt'
+assert_not_contains 'a test project does not get the production bans' \
+  "$(dotnet msbuild "$cpm/cpm.csproj" -nologo -getItem:AdditionalFiles -p:IsTestProject=true 2>&1)" 'BannedSymbols.production.txt'
 
 [[ $FAILED -eq 0 ]] || exit 1

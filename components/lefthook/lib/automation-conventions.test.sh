@@ -196,9 +196,43 @@ for backend in jq node; do
 done
 
 sh_path="$(command -v sh)"
-run_case "$sh_path" "$empty_dir" automation_conventions_get "$work/automation.json" conventions.standardsRepository
-assert_exit "no jq or node exits 2" 2 "$rc"
-assert_silent "no jq or node has empty stdout" "$out"
+for fn in automation_conventions_get automation_conventions_list; do
+  run_case "$sh_path" "$empty_dir" "$fn" "$work/automation.json" conventions.commentPolicy.allow
+  assert_exit "$fn without jq or node exits 3" 3 "$rc"
+  assert_silent "$fn without jq or node has empty stdout" "$out"
+done
+run_case "$sh_path" "$empty_dir" automation_conventions_get "$work/missing.json" conventions.standardsRepository
+assert_exit "a missing file without jq or node exits 1" 1 "$rc"
+run_case "$sh_path" "$empty_dir" automation_conventions_get "$work/automation.json" "conventions..x"
+assert_exit "an invalid path without jq or node exits 2" 2 "$rc"
+
+unread_reason() {
+  AUTOMATION_CONVENTIONS_DIR="$1" PATH="$2" "$sh_path" -c '. "$1" && automation_conventions_unread_reason "$2"' _ "$1/automation-conventions.sh" "$3" 2>&1
+}
+assert_eq "a file that is not JSON gets its own reason" "does not parse" "$(unread_reason "$helper_dir" "$jq_only_dir" 2)"
+out="$(unread_reason "$helper_dir" "$empty_dir" 3)"
+assert_contains "the missing tool reason names the cause" "$out" "neither jq nor node is on PATH"
+assert_contains "the missing tool reason says what to install" "$out" "Fix: install a working jq (https://jqlang.org/download/) or Node.js (https://nodejs.org/en/download)"
+assert_contains "the missing tool reason says what is not a fix" "$out" "Not a fix: deleting automation.json"
+
+for tool in jq node; do
+  mkdir "$work/bin-broken-$tool"
+  printf '#!%s\necho "No version is set for shim: %s"\nexit 1\n' "$sh_path" "$tool" >"$work/bin-broken-$tool/$tool"
+  chmod +x "$work/bin-broken-$tool/$tool"
+  run_case "$sh_path" "$work/bin-broken-$tool" automation_conventions_get "$work/automation.json" conventions.standardsRepository
+  assert_exit "a $tool that fails to run exits 3" 3 "$rc"
+  assert_silent "a $tool that fails to run has empty stdout" "$out"
+  assert_contains "the reason names the $tool that failed" "$(unread_reason "$helper_dir" "$work/bin-broken-$tool" 3)" "the $tool on PATH failed to run"
+done
+for source in "$work/automation.json" -; do
+  run_case "$sh_path" "$work/bin-broken-jq:$node_only_dir" automation_conventions_get "$source" conventions.standardsRepository "$work/automation.json"
+  assert_exit "node reads $source when jq fails to run" 0 "$rc"
+  assert_eq "node returns the value of $source when jq fails to run" "melodic-software/standards" "$out"
+done
+
+out="$(cd "$work" && AUTOMATION_CONVENTIONS_DIR="$work" PATH="$jq_only_dir" "$sh_path" -c '. "$1" && automation_conventions_get "$2" "$3"' "$helper" "$helper" "$work/automation.json" conventions.standardsRepository 2>&1)"
+assert_exit "a set AUTOMATION_CONVENTIONS_DIR is the only place searched" 3 "$?"
+assert_silent "a set AUTOMATION_CONVENTIONS_DIR without the query file has empty stdout" "$out"
 
 out="$(sh -c '. "$1" && automation_conventions_get "$2"' _ "$helper" "$work/automation.json" 2>&1)"
 assert_exit "missing key argument exits 2" 2 "$?"
@@ -211,13 +245,37 @@ cat >"$caller_script" <<'SH'
 automation_conventions_get "$2" "$3"
 SH
 chmod +x "$caller_script"
-mkdir -p "$work/layout/components/lefthook/lib" "$work/layout/components/lefthook/guardrails"
-cp "$helper" "$helper_dir/automation-conventions-query.mjs" "$work/layout/components/lefthook/lib/"
-cp "$caller_script" "$work/layout/components/lefthook/guardrails/caller.sh"
-out="$(PATH="$node_only_dir" "$sh_path" "$work/layout/components/lefthook/guardrails/caller.sh" \
-  "$work/layout/components/lefthook/lib/automation-conventions.sh" \
-  "$work/automation.json" conventions.standardsRepository 2>&1)"
-assert_exit "node fallback resolves sibling query script via relative caller path" 0 "$?"
-assert_eq "node fallback relative caller returns value" "melodic-software/standards" "$out"
+layout="$work/layout/components/lefthook"
+mkdir -p "$layout/lib" "$layout/guardrails"
+cp "$helper" "$helper_dir/automation-conventions-query.jq" "$helper_dir/automation-conventions-query.mjs" "$layout/lib/"
+cp "$caller_script" "$layout/guardrails/caller.sh"
+from_layout() {
+  (cd "$work/planted" && PATH="$1" "$sh_path" "$layout/guardrails/caller.sh" \
+    "$layout/lib/automation-conventions.sh" "$work/automation.json" conventions.standardsRepository 2>&1)
+}
+mkdir "$work/planted"
+printf '"planted"\n' >"$work/planted/automation-conventions-query.jq"
+printf 'console.log("planted");\n' >"$work/planted/automation-conventions-query.mjs"
+for backend in jq node; do
+  out="$(from_layout "$work/bin-$backend")"
+  assert_exit "$backend: the query file is found from the caller's path" 0 "$?"
+  assert_eq "$backend: a query file in the working directory is not read" "melodic-software/standards" "$out"
+done
+
+both_dir="$work/bin-both"
+mkdir "$both_dir"
+ln -s "$jq_bin" "$both_dir/jq"
+ln -s "$node_bin" "$both_dir/node"
+rm "$layout/lib/automation-conventions-query.jq"
+out="$(from_layout "$both_dir")"
+assert_exit "node reads the file when only the jq program is missing" 0 "$?"
+assert_eq "node returns the value when only the jq program is missing" "melodic-software/standards" "$out"
+from_layout "$jq_only_dir" >/dev/null
+assert_exit "jq without its program exits 3" 3 "$?"
+
+out="$(unread_reason "$layout/lib" "$jq_only_dir" 3)"
+assert_contains "the reason names the program that is missing" "$out" "automation-conventions-query.jq is not beside automation-conventions.sh"
+assert_contains "the reason says where to copy the program from" "$out" "Fix: copy it there from components/lefthook/lib of melodic-software/standards"
+assert_not_contains "the reason does not ask for a tool that is there" "$out" "Fix: install"
 
 [[ $FAILED -eq 0 ]] || exit 1

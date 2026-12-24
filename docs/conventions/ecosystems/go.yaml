@@ -1,12 +1,8 @@
-globs: ["*.go"]
 project-discovery: []
-build-cmd: null
 test-cmd: "bash harness/shell/run-tests.sh components/go-analysis/go-analysis.test.sh"
 check-cmd: null
 fix-cmd: null
 code-fix-cmd: null
 gates: []
-install-hint: "Go 1.27.5 and golangci-lint 2.16.0 (the versions CI pins): https://go.dev/dl/ and https://golangci-lint.run/docs/welcome/install/"
-tool-pin:
-  golangci-lint: "2.16.0"
-notes: "No project-discovery and no go-mod-tidy gate: every go.mod is a fixture, and the contract suite asserts each fixture's expected result, including the failures of the bad ones. The suite asserts the pinned golangci-lint version. A local run exits 0 with a skipped count when go or golangci-lint is missing (harness/shell/lib.sh skip_suite): a skipped count is not a pass. With CI=true, harness/shell/run-tests.sh fails on it."
+install-hint: "go: GO_VERSION in .github/workflows/_pr-language-checks.yml (https://go.dev/dl/)\ngolangci-lint: GOLANGCI_LINT_VERSION in .github/capabilities/ci-tools/install-tool.ts (https://golangci-lint.run/docs/welcome/install/)"
+notes: "No check, module discovery or gate: every go.mod is a fixture, and the suite asserts the result of each one, failures of the bad ones included. Without go or golangci-lint the suite exits 0 and prints a skipped count; a skipped count is not a pass."

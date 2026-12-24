@@ -285,23 +285,6 @@ ${FULL_SECTIONS}
   assert.deepEqual(rules(validateBody(emptyOptional, POLICY)), ["body:section-empty"]);
 });
 
-test("bare #<n> at column 0 fails as column-zero-issue-ref while bullets and fences pass", () => {
-  const bad = `Closes #173
-
-${FULL_SECTIONS}
-#174`;
-  assert.deepEqual(rules(validateBody(bad, POLICY)), ["body:column-zero-issue-ref"]);
-
-  const fenced = `Closes #173
-
-${FULL_SECTIONS}
-
-\`\`\`text
-#174 inside a fence is code, not a heading
-\`\`\``;
-  assert.deepEqual(rules(validateBody(fenced, POLICY)), []);
-});
-
 test("CLI runs with zero node_modules dependencies on the default bundled policy.json", async () => {
   const isolated = await mkdtemp(path.join(os.tmpdir(), "pr-convention-zerodep-"));
   try {

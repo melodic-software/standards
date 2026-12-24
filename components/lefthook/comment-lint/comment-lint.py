@@ -27,7 +27,8 @@ grep -E) matches its text; every other one prints
   <path>:<line>: comment outside the <posture> posture: ...
 on stdout. A path with no lexer is skipped with one notice on stderr. In a .tmpl file a
 {{/* */}} comment over more than one line is judged too. A region or endregion comment is an
-allowed shape only as one of a nested pair. When the installed pygments is not the version
+allowed shape only as one of a nested pair. A line with a TODO that names no issue fails whatever
+else it holds, except in text a program prints (todo_comments.py). When the installed pygments is not the version
 requirements.txt beside this script pins, one notice on stderr names both. Under necessary, a URL
 or RFC passes its own paragraph (comment lines with a word character, bounded by any other
 line and by a line that passes by its own shape, such as a directive) when that paragraph is at
@@ -39,7 +40,7 @@ repository as the change holds it; with no <records> it fails.
 A doc comment passes by its own rule (doc_comments.py): one that a program prints or a type
 checker reads always passes; any other passes when <doc-scope> covers it (all, the default;
 public: code outside the repository can reach what it documents; none) and it has at most
-<doc-max-lines> lines of text (default: no limit). One that fails prints one finding.
+<doc-max-lines> lines of text that count (doc_reference.py; default: no limit). One that fails prints one finding.
 
 With <diff> (git diff -U0 output with a/ and b/ prefixes), a comment on an added code line is
 not judged when the base line it replaces carried the same comment text on a code line: paired in
@@ -69,13 +70,13 @@ Exit: 0 judged; 2 usage; 3 pygments is not importable; 4 grep -E rejected an all
 
 MESSAGES = {
     "necessary": (
-        "comment outside the necessary posture: delete it, move the reason into the code or the "
-        "commit message, or state the outside constraint with its link in at most {max_lines} "
-        "comment lines; /code-tidying:remove-comments fixes it"
+        "comment outside the necessary posture: delete it and hold its rule in a name, a type or "
+        "a test, or cite the outside source that forces this code in at most {max_lines} comment "
+        "lines; /code-tidying:remove-comments fixes it"
     ),
     "none": (
-        "comment outside the none posture: delete it, or move the reason into the code or the "
-        "commit message; /code-tidying:remove-comments fixes it"
+        "comment outside the none posture: delete it and hold its rule in a name, a type or a "
+        "test; /code-tidying:remove-comments fixes it"
     ),
 }
 
@@ -133,7 +134,6 @@ LICENSE = re.compile(
     r"|\b(?:GNU\s+(?:Lesser\s+|Affero\s+)?General\s+Public|Apache|MIT|BSD|Mozilla\s+Public)\s+License\b",
     re.IGNORECASE,
 )
-TRACKED = re.compile(r"\bTODO\((?:[\w.-]+/[\w.-]+)?#\d+\)")
 PINNED_SHA = re.compile(
     r"^\s*(?:-\s+)?(?:uses:\s*[\"']?[^\s\"'#]+@|ref:\s*[\"']?)[0-9a-fA-F]{40}[\"']?\s*$"
 )
@@ -192,7 +192,9 @@ _CENSUS = _census()
 _REGIONS = _CENSUS._sibling("comment_regions")
 _DOCS = _CENSUS._sibling("doc_comments")
 _DIFF = _CENSUS._sibling("comment_diff")
+_MARKS = _CENSUS._sibling("line_marks")
 _PERMISSIONS = _CENSUS._sibling("workflow_permissions")
+_TODO = _CENSUS._sibling("todo_comments")
 
 
 class _TokenKind(NamedTuple):
@@ -218,6 +220,7 @@ def _token_kind(tok) -> _TokenKind:
 
 class _Line:
     __slots__ = (
+        "cgo_export",
         "closes",
         "code",
         "comment",
@@ -226,10 +229,13 @@ class _Line:
         "opens",
         "paired_region",
         "shebang",
+        "unquoted",
     )
 
     def __init__(self):
+        self.cgo_export = False
         self.comment = ""
+        self.unquoted = ""
         self.code = False
         self.covered = False
         self.doc = False
@@ -241,26 +247,30 @@ class _Line:
 
 def _layout(tokens, count: int) -> list[_Line]:
     lines = [_Line() for _ in range(count + 2)]
-    line = 1
+    line, joins = 1, False
     for tok, text in tokens:
         kind = _token_kind(tok)
         parts = text.split("\n")
         if kind.comment:
-            _add_comment(lines, line, kind, text, parts)
+            _add_comment(lines, line, kind, text, joins)
         else:
             for n, part in enumerate(parts, line):
                 if part.strip() and n < len(lines):
                     lines[n].code = True
         line += len(parts) - 1
+        joins = kind.comment and bool(parts[-1])
+    for ln in lines:
+        ln.comment = ln.comment.strip()
     return lines
 
 
 def _add_comment(
-    lines: list[_Line], line: int, kind: _TokenKind, text: str, parts: list[str]
+    lines: list[_Line], line: int, kind: _TokenKind, text: str, joins: bool
 ) -> None:
     doc = kind.doc or (
         not kind.template and text.lstrip().startswith(("/**", "///", "//!"))
     )
+    parts = text.split("\n")
     if len(parts) > 1 and not parts[-1]:
         parts = parts[:-1]
     for ln, part in zip(lines[line : line + len(parts)], parts, strict=False):
@@ -268,8 +278,10 @@ def _add_comment(
         ln.doc |= doc
         ln.opens |= kind.multiline and text == "<#"
         ln.closes |= kind.multiline and text == "#>"
-        if part.strip():
-            ln.comment = (ln.comment + " " + part.strip()).strip()
+        added = part if joins or not ln.comment else f" {part}"
+        ln.comment += added
+        ln.unquoted += "" if kind.doc else added
+        joins = False
 
 
 def _pair_regions(lines: list[_Line], base=None):
@@ -320,9 +332,10 @@ def _own_shape(n: int, line: _Line) -> bool:
     text = line.comment
     return (
         line.shebang
+        or line.cgo_export
         or line.paired_region
         or (n <= 2 and bool(COOKIE.match(text)))
-        or bool(DIRECTIVE.search(text) or TRACKED.search(text))
+        or bool(DIRECTIVE.search(text) or _TODO.TRACKED.search(text))
         or IGNORE in text
         or DISSOLVE in text
     )
@@ -469,8 +482,10 @@ def _file_layout(path: str, text: str, lexer, options: LintOptions) -> _FileLayo
     for n in shebangs:
         lines[n].shebang = lines[n].comment.startswith("#!")
     regions = _pair_regions(lines)
-    _DOCS.mark(lexer.name, source, lines)
+    _MARKS.mark_docstrings(_DOCS.docstrings(lexer.name, source), source, lines)
     run_of = _runs(lines)
+    if lexer.name == "Go":
+        _MARKS.mark_cgo_exports(source, lines, run_of)
     file = _DOCS.DocFile(
         path=path,
         language=lexer.name,
@@ -524,14 +539,15 @@ def _passes_self_or_run(n: int, run: list[int], src: str, layout: _FileLayout) -
     text = ln.comment
     if (
         ln.shebang
+        or ln.cgo_export
         or ln.paired_region
         or n in layout.docs.passing
         or (n <= 2 and COOKIE.match(text))
         or DIRECTIVE.search(text)
         or IGNORE in text
         or DISSOLVE in text
-        or TRACKED.search(text)
-        or (TRACKED.search(lines[run[0]].comment) and not ln.code)
+        or _TODO.TRACKED.search(text)
+        or (_TODO.TRACKED.search(lines[run[0]].comment) and not ln.code)
     ):
         return True
     return bool(
@@ -544,9 +560,21 @@ def _passes_self_or_run(n: int, run: list[int], src: str, layout: _FileLayout) -
     )
 
 
+def _has_untracked_todo(n: int, layout: _FileLayout) -> bool:
+    line = layout.lines[n]
+    printed = n in layout.docs.printed
+    if printed and layout.lexer_name != "Python":
+        return False
+    return _TODO.names_no_issue(
+        line.unquoted if printed else line.comment
+    ) or _TODO.opens_without_issue(line.unquoted)
+
+
 def _passes(n: int, layout: _FileLayout, policy: _Policy) -> bool:
     lines, source = layout.lines, layout.source
     run = layout.run_of.get(n, [n])
+    if _has_untracked_todo(n, layout):
+        return False
     if n in layout.licensed:
         return True
     src = source[n - 1] if n - 1 < len(source) else ""
@@ -849,7 +877,9 @@ def _messages(
     blocks: set[int] = set()
     for n in failing:
         doc = layout.docs.findings.get(n)
-        if doc is None:
+        if _has_untracked_todo(n, layout):
+            rows.append((n, _TODO.MESSAGE))
+        elif doc is None:
             fix = REGION_FIX if n in layout.regions.markers else ""
             rows.append((n, ordinary + fix))
         elif doc.first not in blocks:

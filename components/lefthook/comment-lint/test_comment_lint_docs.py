@@ -5,6 +5,7 @@ from pathlib import Path
 from test_comment_lint import GitDiff, lint
 
 PUBLIC = lint._DOCS.DocRule("public", 5)
+EVERY = lint._DOCS.DocRule("all", 5)
 
 
 def rows(path, text, rule=PUBLIC, tree=None, posture="necessary"):
@@ -192,6 +193,23 @@ class JavaScriptDocs(DocCase):
             with self.subTest(head=head):
                 self.assertEqual(len(flagged("a.ts", head + inner)), 1)
 
+    def test_docs_in_a_later_object_follow_the_statement_that_opened_it(self):
+        later = "[{ a: 1 }, { a: 2 }, {\n  /** A. */\n  a: 3,\n}];\n"
+        for head, passes in (
+            ("export const b = ", True),
+            ("const b = ", False),
+            ("f({ a: 1 })\nexport const b = ", True),
+            ("export const c = f({ a: 1 }, 2)\nconst b = ", False),
+            ("export const b = f(class { a = 1 }, ", True),
+            ("export const b = f({ a: 1 }, z.enum(['b']), ", True),
+            ("export const b = f({ a: 1 }, class { a = 1 }, ", True),
+            ("const b = f({ a: 1 }, class { a = 1 }, ", False),
+            ("enum(1, { a: 1 }, ", False),
+            ("export const b = { c: f(class { a = 1 } | ", True),
+        ):
+            with self.subTest(head=head):
+                self.assertEqual(flagged("a.ts", head + later) == [], passes)
+
     def test_docs_on_unexported_code_fail(self):
         self.check(
             "a.ts",
@@ -279,7 +297,7 @@ class JavaScriptDocs(DocCase):
         self.assertEqual(flagged("a.js", late), [4])
 
     def test_type_tags_do_not_count_toward_the_limit(self):
-        tags = "/**\n * Adds.\n" + " * @param {number} a\n" * 8 + " */\n"
+        tags = "/**\n * Adds.\n" + " * @property {number} a\n" * 8 + " */\n"
         text = tags + "export function add(a) {}\n"
         self.assertEqual(flagged("a.js", text), [1])
         self.assertEqual(flagged("a.js", "// @ts-check\n" + text), [])
@@ -534,21 +552,21 @@ class PowerShellDocs(DocCase):
         ):
             with self.subTest(manifest=manifest):
                 self.write(m__a_dot_psd1=manifest)
-                lint._DOCS._ps_module_exports.cache_clear()
+                lint._DOCS.doc_powershell._ps_module_exports.cache_clear()
                 self.assertEqual(flagged("m/a.psm1", text, tree=self.tree), expected)
 
     def test_text_on_a_keyword_line_counts(self):
         help_line = "<#\n" + ".NOTES a line of prose\n" * 6 + "#>\n"
         text = "function Set-It {{\n{}}}\n"
-        self.assertEqual(flagged("a.psm1", text.format(help_line)), [2])
+        self.assertEqual(flagged("a.ps1", text.format(help_line), EVERY), [2])
         names = "<#\n.SYNOPSIS\n" + ".PARAMETER A\n" * 6 + "#>\n"
-        self.assertEqual(flagged("a.psm1", text.format(names)), [])
+        self.assertEqual(flagged("a.ps1", text.format(names), EVERY), [])
 
     def test_long_function_help_fails_with_its_count(self):
-        body = ".SYNOPSIS\nA.\n.PARAMETER B\n" + "b\n" * 5
+        body = ".SYNOPSIS\nA.\n.DESCRIPTION\n" + "b\n" * 5
         text = f"function Set-It {{\n<#\n{body}#>\n}}\n"
-        self.assertIn("on Set-It, 6 lines of text", rows("a.psm1", text)[0][1])
-        self.assertEqual(flagged("a.psm1", text.replace("b\n", "", 1)), [])
+        self.assertIn("on Set-It, 6 lines of text", rows("a.ps1", text, EVERY)[0][1])
+        self.assertEqual(flagged("a.ps1", text.replace("b\n", "", 1), EVERY), [])
 
 
 class GoDocs(DocCase):
@@ -572,6 +590,54 @@ class GoDocs(DocCase):
                 ("package a\n\n// a is.\nfunc a() {}\n", [3]),
             ],
         )
+
+    def test_docs_no_other_repository_can_import_fail(self):
+        exported = "package {}\n\n// A is.\nfunc A() {{}}\n"
+        field = "package a\n\ntype A struct {\n\t// B is.\n\tB int\n}\n"
+        for path, text, expected in (
+            ("internal/a/a.go", exported.format("a"), [3]),
+            ("cmd/tool/internal/a.go", exported.format("a"), [3]),
+            ("internal/a/a.go", field, [4]),
+            ("internal/a/doc.go", "// Package a is.\npackage a\n", [1]),
+            ("cmd/tool/main.go", exported.format("main"), [3]),
+            ("cmd/tool/main.go", "// Tool does.\npackage main\n", []),
+            ("internals/a/a.go", exported.format("a"), []),
+            ("a/internal.go", exported.format("a"), []),
+        ):
+            with self.subTest(path=path, text=text):
+                self.assertEqual(flagged(path, text), expected)
+
+    def test_only_the_cgo_directive_that_names_its_function_passes(self):
+        head = 'package {}\n\nimport "C"\n\n'
+        linked = "// A: https://example.com/a\n// and\n//export A\nfunc A() {}\n"
+        for code, expected in (
+            ("//export A\nfunc A() {}\n", []),
+            ("//export a\nfunc a() {}\n", []),
+            ("//export A\nfunc (t T) A() {}\n", []),
+            ("// A is.\n//export A\nfunc A() {}\n", [5]),
+            (linked, []),
+            ("//export B\nfunc A() {}\n", [5]),
+            ("//export A for C\nfunc A() {}\n", [5]),
+            ("// export A\nfunc A() {}\n", [5]),
+            ("//export A\ntype A int\n", [5]),
+        ):
+            for path, package in (("cmd/a/main.go", "main"), ("internal/a/a.go", "a")):
+                with self.subTest(path=path, code=code):
+                    text = head.format(package) + code
+                    self.assertEqual(flagged(path, text), expected)
+        self.assertEqual(flagged("a.ts", "//export A\nfunc A() {}\n"), [1])
+
+    def test_the_cgo_directive_does_not_count_as_a_line_of_text(self):
+        head = 'package a\n\nimport "C"\n\n'
+        for size, expected in ((5, []), (6, [5])):
+            with self.subTest(size=size):
+                doc = "// A is.\n" * size
+                text = f"{head}{doc}//export A\nfunc A() {{}}\n"
+                self.assertEqual(flagged("a/a.go", text)[:1], expected)
+
+    def test_a_cited_source_on_an_internal_name_passes(self):
+        text = "package a\n\n// See https://example.com/limit\nfunc A() {}\n"
+        self.assertEqual(flagged("internal/a/a.go", text), [])
 
     def test_test_functions_are_no_exported_docs(self):
         for name in ("TestA", "BenchmarkA", "FuzzA", "ExampleA"):

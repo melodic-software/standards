@@ -1,4 +1,3 @@
-using System.Net.Http;
 using System.Reflection;
 
 namespace Sample.Bad;
@@ -6,8 +5,6 @@ namespace Sample.Bad;
 public static class AnalyzerPackages
 {
     public static DateTime BannedClock() => DateTime.UtcNow;
-
-    public static HttpClient BannedHttpClient() => new();
 
     public static Type[] BannedReflection(Assembly assembly) => assembly.GetTypes();
 

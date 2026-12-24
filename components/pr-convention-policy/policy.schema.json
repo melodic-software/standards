@@ -21,6 +21,11 @@
             "pattern": "^[a-z][a-z0-9]*$"
           }
         },
+        "typeDescriptions": {
+          "description": "What each allowed type means, keyed by type. contract-docs.mjs renders it into the filing guide, and fails unless its keys equal allowedTypes in order.",
+          "type": "object",
+          "additionalProperties": { "type": "string", "minLength": 1 }
+        },
         "requireScope": { "type": "boolean" }
       }
     },

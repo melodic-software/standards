@@ -1,0 +1,26 @@
+enabled: true
+globs: ["*.ts", "*.tsx", "*.mts", "*.cts", "*.js", "*.jsx", "*.mjs", "*.cjs"]
+build-cmd: "if [ -f tsconfig.json ]; then node_modules/.bin/tsc --noEmit -p tsconfig.json; else echo 'No tsconfig.json at the repository root, so there are no types to check.'; fi"
+test-cmd: null
+check-cmd: 'rc=0; std="${STANDARDS_DIR:-$(git config --path --get ghq.root || printf ''%s'' "$HOME/ghq")/github.com/melodic-software/standards}"; config="$std/biome.jsonc"; for own in biome.json biome.jsonc; do [ ! -f "$own" ] || config="$own"; done; biome check --error-on-warnings --no-errors-on-unmatched --config-path="$config" -- <files> || rc=1; biome lint --diagnostic-level=error --no-errors-on-unmatched --config-path="$std/components/biome/biome-complexity.json" -- <files> || rc=1; test "$rc" -eq 0'
+fix-cmd: 'std="${STANDARDS_DIR:-$(git config --path --get ghq.root || printf ''%s'' "$HOME/ghq")/github.com/melodic-software/standards}"; config="$std/biome.jsonc"; for own in biome.json biome.jsonc; do [ ! -f "$own" ] || config="$own"; done; biome format --write --no-errors-on-unmatched --config-path="$config" -- <files>'
+code-fix-cmd: 'std="${STANDARDS_DIR:-$(git config --path --get ghq.root || printf ''%s'' "$HOME/ghq")/github.com/melodic-software/standards}"; config="$std/biome.jsonc"; for own in biome.json biome.jsonc; do [ ! -f "$own" ] || config="$own"; done; biome check --write --no-errors-on-unmatched --config-path="$config" -- <files>'
+requires:
+  build-cmd:
+    - name: the npm packages of the repository
+      probe: 'test ! -f tsconfig.json || test -x node_modules/.bin/tsc'
+      hint: "npm ci --ignore-scripts at the repository root"
+  check-cmd:
+    - name: a melodic-software/standards checkout
+      probe: 'test -f "${STANDARDS_DIR:-$(git config --path --get ghq.root || printf ''%s'' "$HOME/ghq")/github.com/melodic-software/standards}/components/biome/biome-complexity.json"'
+      hint: "clone melodic-software/standards under the ghq root (ghq get melodic-software/standards), or set STANDARDS_DIR to a checkout"
+  fix-cmd:
+    - name: a Biome configuration
+      probe: 'test -f biome.json || test -f biome.jsonc || test -f "${STANDARDS_DIR:-$(git config --path --get ghq.root || printf ''%s'' "$HOME/ghq")/github.com/melodic-software/standards}/biome.jsonc"'
+      hint: "clone melodic-software/standards under the ghq root (ghq get melodic-software/standards), or set STANDARDS_DIR to a checkout"
+  code-fix-cmd:
+    - name: a Biome configuration
+      probe: 'test -f biome.json || test -f biome.jsonc || test -f "${STANDARDS_DIR:-$(git config --path --get ghq.root || printf ''%s'' "$HOME/ghq")/github.com/melodic-software/standards}/biome.jsonc"'
+      hint: "clone melodic-software/standards under the ghq root (ghq get melodic-software/standards), or set STANDARDS_DIR to a checkout"
+install-hint: "biome: at the version of @biomejs/biome in melodic-software/standards package.json, on PATH (npm install -g @biomejs/biome@<version>)\ntsc: npm ci --ignore-scripts installs the typescript that package.json names; melodic-software/ci-workflows .github/actions/check-tsc/run.sh runs it"
+notes: "Biome runs twice because the complexity limits are in a file of their own. A repository with tests sets test-cmd in typescript.yaml."

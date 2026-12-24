@@ -129,6 +129,7 @@ jobs:
         "AGENTS.md": { maxBytes: 20, maxLines: 2 },
       },
     },
+    baseFiles: [],
     files: [
       { path: ".github/workflows/pr-check.yml", content: workflowContent },
       { path: ".github/scripts/legacy.mjs", content: "export const x = 1;\n" },

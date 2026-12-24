@@ -5,6 +5,19 @@ The org comment policy, as one file:
 It holds what every repository shares: `comment_posture: necessary`,
 `comment_lint: block`, the [doc-comment rule](#doc-comments), and the `comment_lint_allow` patterns for markers that
 more than one repository uses, each with its reader's link.
+Which comments `necessary` keeps, and what replaces the others, is the
+[comment rule](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/comment-keep-list/README.md).
+
+## Why few comments
+
+The posture is our own judgment: a stale comment misleads its reader, and no tool
+checks a comment against the code; [wrong documentation greatly hindered language
+models](https://arxiv.org/abs/2404.03114) while missing documentation had no
+significant effect, and changes that left a comment inconsistent were [about 1.5 times
+more likely to lead to a bug-introducing commit](https://arxiv.org/abs/2409.10781). The evidence is mixed:
+comments had [no significant effect on correctness](https://doi.org/10.1007/s10664-018-9664-z)
+for 277 programmers in small tasks, and made automated bug fixing [up to three times as
+accurate](https://arxiv.org/abs/2601.23059).
 
 ## What reads it
 
@@ -16,7 +29,9 @@ resolution. This repository owns the resolver and the lint. The code-tidying plu
 [claude-code-plugins](https://github.com/melodic-software/claude-code-plugins) ships copies of
 them, so change them here. List keys are the union of both files, org entries first; a
 repository file may tighten `comment_lint`, `comment_posture`, `doc_scope` or
-`doc_max_lines`, never loosen them. Keys and value types:
+`doc_max_lines`, never loosen them. `class_c_max_lines` sets how many lines one linked
+comment may hold; its default is our own judgment, since no source gives a number. Keys and
+value types:
 [`comment-policy.schema.json`](https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/code-tidying/schemas/comment-policy.schema.json).
 
 ## How a repository takes it
@@ -56,7 +71,12 @@ it into docs or help. Two keys set this:
 - `doc_scope`: which doc comments may stay. `all`: every one. `public`: only those in the
   table below. `none`: none but the text a program reads.
 - `doc_max_lines`: how many lines of text one doc comment may hold. A line with only
-  markers, XML tags or a help keyword such as `.SYNOPSIS` is not a line of text.
+  markers, XML tags or a help keyword such as `.SYNOPSIS` is not a line of text. Lines
+  about a parameter, a result, an error or an example do not count either:
+  [.NET](https://learn.microsoft.com/dotnet/csharp/language-reference/xmldoc/recommended-tags)
+  and [PEP 257](https://peps.python.org/pep-0257/) want every parameter described. The lint knows the
+  C# elements, tags such as `@param`, the Google, NumPy and Sphinx sections of a Python
+  docstring, and the PowerShell help keywords; Go has no such parts.
 
 A file that sets neither key keeps every doc comment.
 
@@ -66,16 +86,21 @@ A file that sets neither key keeps every doc comment.
 | JavaScript, TypeScript | JSDoc on an export, or on a member of one that is not private |
 | Python | A docstring on a name with no leading underscore, in public classes and modules; `__all__` decides when the module sets it |
 | PowerShell | Comment-based help on a function that `Export-ModuleMember` or the manifest's `FunctionsToExport` names, or on any function of a `.psm1` file when neither is set |
-| Go | Docs on an exported name of an exported type, and one package doc per package: the one in `doc.go`, else in the first file by name |
+| Go | Docs on an exported name of an exported type, and one package doc per package: the one in `doc.go`, else in the first file by name. Nothing in a package under [`internal/`](https://pkg.go.dev/cmd/go#hdr-Internal_packages), and only the package doc in [`package main`](https://go.dev/ref/spec#Program_execution) |
 
 Code in a test file, or in a folder named `test`, `tests`, `__tests__` or `<name>Tests`, has no readers outside the repository, so its doc
 comments do not stay. In another language, the lint cannot tell what is public, so only
 `doc_max_lines` applies.
 
+[`Get-Help`](https://learn.microsoft.com/powershell/module/microsoft.powershell.core/about/about_comment_based_help)
+shows the help of an exported PowerShell function, so that help may have any length.
+
 Text a program reads always stays, at any length:
 
 - a Python docstring that the file prints through `__doc__`, or that click, Typer or Cyclopts
   shows as help
+- a cgo [`//export Name`](https://pkg.go.dev/cmd/cgo#hdr-C_references_to_Go) line in the comment
+  directly above the Go function it names
 - comment-based help on a PowerShell script that runs commands; a file that only defines
   functions, classes and variables is a library, and its file help does not stay
 - JSDoc type tags in a JavaScript file that a type checker reads: the file starts with
@@ -83,7 +108,7 @@ Text a program reads always stays, at any length:
 
 A doc comment that fails prints one finding. To clear it, delete the comment, move the fact
 to the document that owns it, or shorten it. [`doc_comments.py`](../lefthook/comment-lint/doc_comments.py)
-holds the rule.
+holds the rule, and [`doc_reference.py`](../lefthook/comment-lint/doc_reference.py) says which lines count.
 
 ## Lua doc comments
 
