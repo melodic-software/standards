@@ -5,3 +5,14 @@ if [[ ! -f "$file" ]]; then wait_for; else start; fi # finding
 if [ "$count" -ne 1 ]; then wait_for; else start; fi # finding
 if stopped; then stop; elif ! ready; then wait_for; else start; fi # finding
 if stopped; ! ready; then wait_for; else start; fi # finding
+if ! ready >/dev/null 2>&1; then wait_for; else start; fi # finding
+if [ ! -f "$file" ] 2>/dev/null; then wait_for; else start; fi # finding
+if stopped; then stop; elif ! ready >/dev/null; then wait_for; else start; fi # finding
+if ! ready <<INPUT # finding
+input
+INPUT
+then wait_for; else start; fi
+if stopped; then stop; elif ! ready <<INPUT >/dev/null 2>&1 # finding
+input
+INPUT
+then wait_for; else start; fi

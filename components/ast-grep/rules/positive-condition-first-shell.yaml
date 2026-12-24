@@ -14,6 +14,19 @@ utils:
           any:
             - all: [{ kind: unary_expression }, { regex: '^!' }]
             - all: [{ kind: binary_expression }, { has: { field: operator, regex: '^(!=|-ne)$' } }]
+  joined-heredoc:
+    kind: heredoc_redirect
+    any:
+      - has: { field: right, regex: '.' }
+      - has: { kind: pipeline }
+      - has: { kind: ERROR, stopBy: end }
+  negated-condition:
+    any:
+      - matches: negated
+      - kind: redirected_statement
+        all:
+          - has: { field: body, matches: negated }
+          - not: { has: { matches: joined-heredoc } }
   followed-by-another-command:
     precedes:
       stopBy: { regex: '^then$' }
@@ -22,10 +35,10 @@ rule:
   any:
     - kind: if_statement
       all:
-        - has: { field: condition, matches: negated, not: { matches: followed-by-another-command } }
+        - has: { field: condition, matches: negated-condition, not: { matches: followed-by-another-command } }
         - has: { kind: else_clause }
         - not: { has: { kind: elif_clause } }
     - kind: elif_clause
       all:
-        - has: { nthChild: 1, matches: negated, not: { matches: followed-by-another-command } }
+        - has: { nthChild: 1, matches: negated-condition, not: { matches: followed-by-another-command } }
         - precedes: { kind: else_clause }
