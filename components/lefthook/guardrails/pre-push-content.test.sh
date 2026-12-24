@@ -147,13 +147,30 @@ push_to() {
   printf '%s|%s' "$rc" "$err"
 }
 expect "a push to the URL of a configured remote is scanned" "$blocked" "$(push_to "$WORK/r$n.git")"
-expect "a push to a URL no remote has is scanned against origin" "$blocked" "$(push_to "$WORK/elsewhere.git")"
-expect "a push to a remote this clone never fetched is scanned against origin" "$blocked" "$(push_to fork)"
-expect "a push to the URL of a remote this clone never fetched is scanned against origin" "$blocked" "$(push_to "$WORK/fork$n.git")"
+maybe_there() { printf 'guardrails: this clone lacks some commits of the push destination, so a commit named below may already be there. Fix for such a commit: git fetch %s, then push again.' "$1"; }
+unreachable="1|$(maybe_there 'with the URL that you push to')
+${blocked#1|}"
+git -C "$REPO" update-ref "refs/remotes/origin/$BRANCH" HEAD
+expect "a push to an unreachable URL that no remote has is scanned, though origin holds the commit" "$unreachable" "$(push_to "$WORK/elsewhere.git")"
+expect "a push to a remote this clone never fetched is scanned, though origin holds the commit" "$blocked" "$(push_to fork)"
+expect "a push to the URL of a remote this clone never fetched is scanned, though origin holds the commit" "$blocked" "$(push_to "$WORK/fork$n.git")"
+git init -q --bare "$WORK/mirror$n.git"
+git -C "$REPO" push -q --no-verify "$WORK/mirror$n.git" "HEAD:refs/heads/old" 2>/dev/null
+expect "a commit that the URL of no remote already holds is not judged again" "0|" "$(push_to "$WORK/mirror$n.git")"
+git clone -q -b old "$WORK/mirror$n.git" "$WORK/ahead$n"
+git -C "$WORK/ahead$n" -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m ahead
+git -C "$WORK/ahead$n" push -q --no-verify "$WORK/fork$n.git" HEAD:refs/heads/main 2>/dev/null
+expect "a push to a remote that is ahead of this clone names the fetch that leaves out what it holds" \
+  "1|$(maybe_there fork)
+${blocked#1|}" "$(push_to fork)"
+git -C "$REPO" fetch -q fork
+expect "after that fetch the commit is not judged again" "0|" "$(push_to fork)"
+git -C "$REPO" for-each-ref --format='delete %(refname)' refs/remotes/fork | git -C "$REPO" update-ref --stdin --no-deref
+git init -q --bare "$WORK/empty$n.git"
+git -C "$REPO" remote set-url fork "$WORK/empty$n.git"
 git -C "$REPO" update-ref refs/remotes/fork/main main
 git -C "$REPO" symbolic-ref refs/remotes/fork/HEAD refs/remotes/fork/main
-git -C "$REPO" update-ref "refs/remotes/origin/$BRANCH" HEAD
-expect "a push to a second remote's URL is scanned against that remote, not origin" "$blocked" "$(push_to "$WORK/fork$n.git")"
+expect "a push to a second remote's URL is scanned against that remote, not origin" "$blocked" "$(push_to "$WORK/empty$n.git")"
 expect "a push to origin's URL does not judge a commit origin holds again" "0|" "$(push_to "$WORK/r$n.git")"
 git -C "$REPO" update-ref -d "refs/remotes/origin/$BRANCH"
 mkdir "$WORK/hooks$n"
@@ -164,9 +181,9 @@ expect "git push to a URL runs the scan and is refused" "1|${blocked#1|}" "$?|$(
 git -C "$REPO" remote rename fork upstream
 git -C "$REPO" symbolic-ref -d refs/remotes/origin/HEAD
 git -C "$REPO" remote set-url origin "$WORK/none.git"
-expect "a push to a URL no remote has is scanned against another remote when origin has no known default branch" "$blocked" "$(push_to "$WORK/elsewhere.git")"
+expect "a push to a URL no remote has is scanned when origin has no known default branch" "$unreachable" "$(push_to "$WORK/elsewhere.git")"
 git -C "$REPO" remote remove origin
-expect "a push to a URL no remote has is scanned when the only remote is not named origin" "$blocked" "$(push_to "$WORK/elsewhere.git")"
+expect "a push to a URL no remote has is scanned when the only remote is not named origin" "$unreachable" "$(push_to "$WORK/elsewhere.git")"
 
 new_repo
 commit_text notes.md $'line one\nline two\ntoken='"$FAKE_GHP"$'\n' "plant"

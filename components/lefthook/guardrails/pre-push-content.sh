@@ -37,21 +37,14 @@ configured_remote() {
   done <<<"$remotes"
 }
 
-scan_remote() {
-  local remote
-  while IFS= read -r remote; do
-    if [[ -n "$(checks_remote_head "$remote")" ]]; then
-      printf '%s' "$remote"
-      return 0
-    fi
-  done < <(printf '%s\norigin\n%s\n' "$(configured_remote "$@")" "$(git remote 2>/dev/null)" | awk 'NF && !seen[$0]++')
-  printf 'origin'
-}
-
+destination=""
+destination_name=""
+destination_head=""
 if [[ -n "${1:-}" && "$1" != --worktree ]]; then
-  pushed_to="$1"
-  shift
-  set -- "$(scan_remote "$pushed_to" "$@")" "$@"
+  destination="${2:-$1}"
+  destination_name="$(configured_remote "$@")"
+  [[ -z "$destination_name" ]] || destination_head="$(checks_remote_head "$destination_name")"
+  checks_remote_head() { printf '%s' "$destination_head"; }
 fi
 checks_init pre-push "$@" || exit 0
 content_scan_init
@@ -90,8 +83,26 @@ commit_ranges() {
   other_parents=("${parents[@]:1}")
 }
 
-remote="${CHECKS_ARGS%% *}"
-[[ -n "$remote" ]] || remote=origin
+list_destination_commits() {
+  local id type
+  git ls-remote -- "$destination" >"$CHECKS_TMP/destination-refs" 2>/dev/null || destination_commits_missing=1
+  while read -r id type; do
+    case "$type" in
+      commit) printf '^%s\n' "$id" ;;
+      missing) destination_commits_missing=1 ;;
+      *) ;;
+    esac
+  done < <(cut -f1 "$CHECKS_TMP/destination-refs" | GIT_NO_LAZY_FETCH=1 git cat-file --batch-check='%(objectname) %(objecttype)') >"$CHECKS_TMP/destination-commits"
+}
+
+destination_commits_missing=""
+: >"$CHECKS_TMP/destination-commits"
+if [[ -n "$destination" && -z "$destination_head" ]]; then
+  list_destination_commits
+  already_there=(--stdin)
+else
+  already_there=(--not "--remotes=${destination_name:-origin}")
+fi
 mv "$CHECKS_TMP/push-ranges" "$CHECKS_TMP/all-ranges"
 seen=" "
 run=()
@@ -102,7 +113,8 @@ scan_run() {
   run=()
 }
 while read -r base tip <&3; do
-  git rev-list --reverse --parents "$tip" --not "$base" --remotes="$remote" -- >"$CHECKS_TMP/commits" 2>/dev/null
+  git rev-list --reverse --parents "$tip" "^$base" "${already_there[@]}" -- \
+    <"$CHECKS_TMP/destination-commits" >"$CHECKS_TMP/commits" 2>/dev/null
   rc=$?
   if ((rc != 0)); then
     checks_tool_failed git "$rc" "listing the commits pushed to $tip"
@@ -129,4 +141,8 @@ while read -r base tip <&3; do
 done 3<"$CHECKS_TMP/all-ranges"
 scan_run
 
+if [[ -s "$blocking" && -n "$destination_commits_missing" ]]; then
+  printf 'guardrails: this clone lacks some commits of the push destination, so a commit named below may already be there. Fix for such a commit: git fetch %s, then push again.\n' \
+    "${destination_name:-with the URL that you push to}" >&2
+fi
 content_report "$blocking" 'the commits that add them (use a placeholder, an environment variable or a portable path, and rewrite each named commit: a later commit that deletes the text still publishes it)'
