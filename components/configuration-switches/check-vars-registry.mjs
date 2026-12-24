@@ -99,6 +99,9 @@ export function validateOrgVarsManifest(manifest, location = DEFAULT_ORG_VARS_PA
 
 async function loadOptionalOrgVars(orgVarsPath) {
   if (!orgVarsPath || !existsSync(orgVarsPath)) {
+    if (orgVarsPath && orgVarsPath !== DEFAULT_ORG_VARS_PATH) {
+      throw new Error(`org-vars file not found: ${orgVarsPath}`);
+    }
     return { schemaVersion: 1, variables: [] };
   }
   const parsed = JSON.parse(await readFile(orgVarsPath, "utf8"));

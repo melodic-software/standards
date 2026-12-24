@@ -143,6 +143,14 @@ test("scanVarsRegistry skips tracked workflow files deleted in the working tree"
   assert.deepEqual(result.findings, []);
 });
 
+test("scanVarsRegistry rejects a named org-vars file that does not exist", async (t) => {
+  const root = await makeFixtureRepo(t, {});
+  const missing = path.join(root, "missing.json");
+  await assert.rejects(scanVarsRegistry({ root, orgVarsPath: missing, useGit: false }), {
+    message: `org-vars file not found: ${missing}`,
+  });
+});
+
 test("extractVarReferences reports every reference on one line", () => {
   const refs = extractVarReferences("if: vars.FIRST || vars.SECOND\nrun: vars.THIRD", "a.yml");
   assert.deepEqual(refs, [

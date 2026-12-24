@@ -110,6 +110,10 @@ test("issue-preflight supports --body-file and exits 2 on unknown type", () => {
     const bad = captureIo();
     assert.equal(main(["--type", "nonexistent", "--body", "hi"], bad.io), 2);
     assert.match(bad.read().stderr, /Unknown issue type/u);
+
+    const inherited = captureIo();
+    assert.equal(main(["--type", "constructor", "--body", "hi"], inherited.io), 2);
+    assert.match(inherited.read().stderr, /Unknown issue type/u);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

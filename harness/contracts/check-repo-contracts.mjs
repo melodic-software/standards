@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 
-import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
@@ -9,6 +8,8 @@ import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
 import { parse as parseYaml } from "yaml";
+
+import { listTrackedFiles } from "../../components/literal-ban-policy/check-literal-bans.mjs";
 
 const ALLOWED_ISSUE_FILING_MAINTENANCE_WORKFLOWS = new Set([
   "maintenance-audit-fleet.yml",
@@ -19,8 +20,8 @@ const FILES_REVIEWS_READ_FROM_MAIN = ["REVIEW.md", "standards/review/policy-defa
 const ADR_FILENAME_PATTERN = /^(\d{4})-[a-z0-9]+(?:-[a-z0-9]+)*\.md$/;
 const ISSUE_CREATE_PATTERN = /\bgh\s+issue\s+create\b|\/repos\/[^/\s]+\/[^/\s]+\/issues\b/;
 const STANDARDS_INDEX_ROW_PATTERN = /^\|\s*([a-z0-9-]+)\s*\|\s*[^|]+\|\s*([a-z0-9/._-]+\.md)\s*\|$/;
-const MARKDOWN_LINK_PATTERN = /\[[^\]]*\]\(([^)\s]+)\)/g;
-const SEMVER_MENTION_PATTERN = /\b([a-z0-9_.-]+)@(\d+\.\d+\.\d+)\b/g;
+const MARKDOWN_LINK_PATTERN = /\[[^\]]*\]\(([^)\s]+)(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*\)/g;
+const SEMVER_MENTION_PATTERN = /((?:@[a-z0-9_.-]+\/)?\b[a-z0-9_.-]+)@(\d+\.\d+\.\d+)\b/g;
 
 function stripFencedCodeAndInlineCode(markdown) {
   const withoutFences = markdown.replace(
@@ -226,40 +227,8 @@ export async function checkAdrFormatContract(root) {
   return findings;
 }
 
-async function listRepoFiles(root, { useGit = true } = {}) {
-  if (useGit) {
-    try {
-      const stdout = execFileSync("git", ["-C", root, "ls-files", "-z"], { encoding: "utf8" });
-      return stdout.split("\0").filter(Boolean);
-    } catch {
-      return walkRepoFiles(root);
-    }
-  }
-  return walkRepoFiles(root);
-}
-
-async function walkRepoFiles(root) {
-  const results = [];
-  async function walk(currentDir) {
-    const entries = await readdir(currentDir, { withFileTypes: true });
-    for (const entry of entries) {
-      if (entry.name === ".git" || entry.name === "node_modules") {
-        continue;
-      }
-      const full = path.join(currentDir, entry.name);
-      if (entry.isDirectory()) {
-        await walk(full);
-      } else if (entry.isFile()) {
-        results.push(path.relative(root, full).split(path.sep).join("/"));
-      }
-    }
-  }
-  await walk(root);
-  return results;
-}
-
 async function listLockfileRoots(root, options) {
-  const files = await listRepoFiles(root, options);
+  const files = await listTrackedFiles(root, options);
   return files
     .filter((file) => path.posix.basename(file) === "package-lock.json")
     .map((file) => {
