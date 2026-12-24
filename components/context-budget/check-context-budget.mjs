@@ -26,7 +26,10 @@ export function derivePolicyRatchetDefaults(policy) {
   if (typeof prompts?.maxBytes === "number" && prompts.maxBytes >= BYTES_PER_KB) {
     contextBudgetsKb.prompts = Math.floor(prompts.maxBytes / BYTES_PER_KB);
   }
-  const result = { contextBudgetsKb };
+  const result = { contextBudgetsKb, contextBudgets: {} };
+  if (typeof instructions?.maxLines === "number" && instructions.maxLines > 0) {
+    result.contextBudgets["AGENTS.md"] = { maxLines: instructions.maxLines };
+  }
   if (typeof workflows?.maxLines === "number" && workflows.maxLines > 0) {
     result.maxWorkflowLines = workflows.maxLines;
   }

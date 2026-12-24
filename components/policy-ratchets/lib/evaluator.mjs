@@ -6,7 +6,7 @@ import {
   evaluateDiffMutationReport,
   evaluateFunctionParams,
 } from "./code-scanners.mjs";
-import { DEFAULT_RATCHETS } from "./defaults.mjs";
+import { DEFAULT_RATCHETS, isPlainObject } from "./defaults.mjs";
 import { evaluateEmbeddedPrograms } from "./embedded-programs.mjs";
 import { evaluateAddedModelVersions } from "./model-versions.mjs";
 import { evaluateSuppressionGrowth } from "./suppression-growth.mjs";
@@ -38,9 +38,18 @@ function resolveSetting(orgValue, override) {
     return override ? "error" : "off";
   }
   if (typeof orgValue === "object" && !Array.isArray(orgValue)) {
-    return { ...orgValue, ...override };
+    return mergeByKey(orgValue, override ?? {});
   }
   return override ?? orgValue;
+}
+
+function mergeByKey(orgValue, override) {
+  const merged = { ...orgValue };
+  for (const [key, value] of Object.entries(override)) {
+    const bothObjects = isPlainObject(orgValue[key]) && isPlainObject(value);
+    merged[key] = bothObjects ? { ...orgValue[key], ...value } : value;
+  }
+  return merged;
 }
 
 export function resolvePolicyRatchetSettings(overrides) {

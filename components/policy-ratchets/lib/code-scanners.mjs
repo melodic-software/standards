@@ -101,12 +101,16 @@ function globToRegExp(glob) {
   return new RegExp(`^${pattern}$`, "u");
 }
 
-function resolveBudgetTarget(normalizedPath, budgetsKb) {
-  if (
+function isInstructionFile(normalizedPath) {
+  return (
     normalizedPath === "AGENTS.md" ||
     normalizedPath === "CLAUDE.md" ||
     normalizedPath.endsWith("/AGENTS.md")
-  ) {
+  );
+}
+
+function resolveBudgetTarget(normalizedPath, budgetsKb) {
+  if (isInstructionFile(normalizedPath)) {
     const exact = budgetsKb[normalizedPath];
     return {
       limitKb: exact ?? budgetsKb["AGENTS.md"],
@@ -128,15 +132,19 @@ function resolveBudgetTarget(normalizedPath, budgetsKb) {
   return { limitKb: undefined, category: "" };
 }
 
-function resolveExactBudget(normalizedPath, contextBudgets) {
+function sharedInstructionBudget(normalizedPath, contextBudgets, budgetsKb) {
+  if (!isInstructionFile(normalizedPath)) return undefined;
+  const shared = contextBudgets["AGENTS.md"];
+  const hasOwnKbLimit = normalizedPath !== "AGENTS.md" && budgetsKb[normalizedPath] !== undefined;
+  return shared && hasOwnKbLimit ? { maxLines: shared.maxLines } : shared;
+}
+
+function resolveExactBudget(normalizedPath, contextBudgets, budgetsKb) {
   if (!contextBudgets || typeof contextBudgets !== "object") return null;
-  if (contextBudgets[normalizedPath]) {
-    return { category: normalizedPath, rule: contextBudgets[normalizedPath] };
-  }
-  if (normalizedPath.endsWith("/AGENTS.md") && contextBudgets["AGENTS.md"]) {
-    return { category: "AGENTS.md", rule: contextBudgets["AGENTS.md"] };
-  }
-  return null;
+  const own = contextBudgets[normalizedPath];
+  const shared = sharedInstructionBudget(normalizedPath, contextBudgets, budgetsKb);
+  if (own) return { category: normalizedPath, rule: { ...shared, ...own } };
+  return shared ? { category: "AGENTS.md", rule: shared } : null;
 }
 
 function evaluateExactBudget(normalized, content, actualBytes, exact) {
@@ -182,10 +190,10 @@ export function evaluateContextBudgets(
   for (const file of files) {
     const normalized = normalizePath(file.path);
     const actualBytes = Buffer.byteLength(file.content, "utf8");
-    const exact = resolveExactBudget(normalized, contextBudgets);
+    const exact = resolveExactBudget(normalized, contextBudgets, budgetsKb);
     if (exact) {
       findings.push(...evaluateExactBudget(normalized, file.content, actualBytes, exact));
-      continue;
+      if (typeof exact.rule.maxBytes === "number") continue;
     }
     const target = resolveBudgetTarget(normalized, budgetsKb);
     if (typeof target.limitKb !== "number" || target.limitKb < 1) continue;

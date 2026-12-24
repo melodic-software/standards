@@ -33,6 +33,7 @@ function loadDefaultRatchets() {
       ...base.contextBudgetsKb,
       ...canonicalBudgets.contextBudgetsKb,
     },
+    contextBudgets: { ...base.contextBudgets, ...canonicalBudgets.contextBudgets },
   };
 }
 
