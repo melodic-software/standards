@@ -282,6 +282,7 @@ own_bodies="$(grep -E '^HPP_[A-Z_]+=' "$script")"
 assert_eq 'pages-publish carries every path-detection body' 5 "$(grep -c . <<<"$lib_bodies")"
 assert_eq 'the path-detection bodies in pages-publish match the library' "$lib_bodies" "$own_bodies"
 
+TIMEFORMAT='%0U %0S'
 for unit in '<a' '&#' '\u' '&#x2F;'; do
   big="$pages/big.html"
   {
@@ -289,9 +290,10 @@ for unit in '<a' '&#' '\u' '&#x2F;'; do
     yes "$unit" | tr -d '\n' | head -c 2097152
     printf '\n'
   } >"$big"
-  start=$SECONDS
-  STUB_SEQ="$pub_ok" run "$big" --visibility public
-  assert_eq "a 2 MiB line of '$unit' scans in under 20 s" 1 "$((SECONDS - start < 20))"
+  { time STUB_SEQ="$pub_ok" run "$big" --visibility public; } 2>"$tmp/cpu"
+  read -r user_seconds system_seconds <"$tmp/cpu"
+  assert_eq "a 2 MiB line of '$unit' scans in under 20 s of CPU time" 1 \
+    "$((user_seconds + system_seconds < 20))"
 done
 
 STUB_SEQ="$priv_ok" run "$(page path "/home/$u/x")" --visibility public --id "$pid"
