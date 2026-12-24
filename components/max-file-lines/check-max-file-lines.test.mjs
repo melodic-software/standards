@@ -779,6 +779,7 @@ test("the text report gives location, rule, fix, what is not a fix, and the mode
     /^src\/old\.mjs:1001: max-file-lines-grew: grew from 1500 to 1520 .*; 1500 lines or fewer passes\.$/m,
   );
   assert.equal(blocked.stderr.match(/^Not a fix: /gm).length, 1);
+  assert.match(blocked.stderr, /^How to split\. .* Generated file: split the source /m);
   assert.match(
     blocked.stdout,
     /^max-file-lines \(enforcing; base: merge base with main, .*\): .* 2 finding\(s\)\.$/m,
