@@ -132,10 +132,17 @@ function resolveBudgetTarget(normalizedPath, budgetsKb) {
   return { limitKb: undefined, category: "" };
 }
 
-function resolveExactBudget(normalizedPath, contextBudgets) {
+function sharedInstructionBudget(normalizedPath, contextBudgets, budgetsKb) {
+  if (!isInstructionFile(normalizedPath)) return undefined;
+  const shared = contextBudgets["AGENTS.md"];
+  const hasOwnKbLimit = normalizedPath !== "AGENTS.md" && budgetsKb[normalizedPath] !== undefined;
+  return shared && hasOwnKbLimit ? { maxLines: shared.maxLines } : shared;
+}
+
+function resolveExactBudget(normalizedPath, contextBudgets, budgetsKb) {
   if (!contextBudgets || typeof contextBudgets !== "object") return null;
   const own = contextBudgets[normalizedPath];
-  const shared = isInstructionFile(normalizedPath) ? contextBudgets["AGENTS.md"] : undefined;
+  const shared = sharedInstructionBudget(normalizedPath, contextBudgets, budgetsKb);
   if (own) return { category: normalizedPath, rule: { ...shared, ...own } };
   return shared ? { category: "AGENTS.md", rule: shared } : null;
 }
@@ -183,7 +190,7 @@ export function evaluateContextBudgets(
   for (const file of files) {
     const normalized = normalizePath(file.path);
     const actualBytes = Buffer.byteLength(file.content, "utf8");
-    const exact = resolveExactBudget(normalized, contextBudgets);
+    const exact = resolveExactBudget(normalized, contextBudgets, budgetsKb);
     if (exact) {
       findings.push(...evaluateExactBudget(normalized, file.content, actualBytes, exact));
       if (typeof exact.rule.maxBytes === "number") continue;

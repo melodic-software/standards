@@ -59,6 +59,18 @@ test("the line limit leaves the byte limit and its override in force", () => {
   ]);
 });
 
+for (const path of ["CLAUDE.md", "src/AGENTS.md"]) {
+  test(`a KB limit for ${path} wins over the shared byte limit`, () => {
+    const files = [{ path, content: "x".repeat(3_000) }];
+    const contextBudgets = { "AGENTS.md": { maxBytes: 9_000 } };
+    assert.deepEqual(blockingRules({ files, ratchets: { contextBudgets } }), []);
+    assert.deepEqual(
+      blockingRules({ files, ratchets: { contextBudgets, contextBudgetsKb: { [path]: 2 } } }),
+      ["context-budget"],
+    );
+  });
+}
+
 for (const path of ["AGENTS.md", "CLAUDE.md", "src/AGENTS.md"]) {
   test(`a byte override for ${path} keeps the shared line limit`, () => {
     const files = [{ path, content: linesOf(201) }];
