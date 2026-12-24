@@ -543,7 +543,6 @@ cat >"$repo/automation.json" <<'JSON'
       "docScope": "public",
       "docMaxLines": 3,
       "keepList": "default",
-      "adrDir": "docs/adr",
       "allow": ["^auto-allow$"],
       "exclude": ["gen/**"],
       "keepOpening": ["scripts/banner.sh"]
@@ -557,8 +556,6 @@ check 'automation.json commentPolicy.classCMaxLines wins over comment-policy.yam
   "class_c_max_lines${TAB}4${TAB}automation.json" "$(lines_for "$repo" class_c_max_lines)"
 check 'automation.json commentPolicy.docMaxLines tightens org baseline and wins' \
   "doc_max_lines${TAB}3${TAB}automation.json" "$(lines_for "$repo" doc_max_lines)"
-check 'automation.json commentPolicy.adrDir wins' \
-  "comment_adr_dir${TAB}docs/adr${TAB}automation.json" "$(lines_for "$repo" comment_adr_dir)"
 check 'personal comment-policy.local.yaml still overrides automation.json posture' \
   "comment_posture${TAB}none${TAB}$POLICY_PERSONAL" "$(lines_for "$repo" comment_posture)"
 check 'automation.json commentPolicy.exclude supplies exclude list' \

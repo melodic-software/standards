@@ -216,7 +216,6 @@ auto_policy_path() {
     comment_lint) auto_path="conventions.commentPolicy.lint" ;;
     comment_keep_list) auto_path="conventions.commentPolicy.keepList" ;;
     class_c_max_lines) auto_path="conventions.commentPolicy.classCMaxLines" ;;
-    comment_adr_dir) auto_path="conventions.commentPolicy.adrDir" ;;
     doc_scope) auto_path="conventions.commentPolicy.docScope" ;;
     doc_max_lines) auto_path="conventions.commentPolicy.docMaxLines" ;;
     comment_lint_allow) auto_path="conventions.commentPolicy.allow" ;;
