@@ -159,10 +159,6 @@ jobs:
           - name: Install lychee 0.24.2
             if: ${{ !cancelled() && inputs.run-markdown }}
             run: node .github/capabilities/ci-tools/install-tool.ts lychee
-          - name: Ensure PSScriptAnalyzer 1.25.0
-            if: ${{ !cancelled() && inputs.run-powershell }}
-            shell: pwsh
-            run: ./.github/capabilities/ci-tools/ensure-pssa.ps1
       - parallel:
           - name: Run shell contract tests
             if: ${{ !cancelled() && inputs.run-shell }}
@@ -204,9 +200,6 @@ jobs:
             uses: melodic-software/ci-workflows/.github/actions/psscriptanalyzer@main
             with:
               settings: PSScriptAnalyzerSettings.psd1
-          - name: Run PSScriptAnalyzer contract test
-            if: ${{ !cancelled() && inputs.run-powershell }}
-            run: bash harness/shell/run-tests.sh components/psscriptanalyzer/psscriptanalyzer.test.sh
           - name: Lint and format-check JS/TS
             if: ${{ !cancelled() && inputs.run-typescript }}
             uses: melodic-software/ci-workflows/.github/actions/biome@main
@@ -215,6 +208,10 @@ jobs:
           - name: Run TypeScript and Biome contract matrix
             if: ${{ !cancelled() && inputs.run-typescript }}
             run: node .github/capabilities/ci-tools/run-typescript-matrix.ts
-      - name: Run repo hygiene contract tests
-        if: ${{ !cancelled() }}
-        run: node .github/capabilities/ci-tools/run-policies.ts repo-hygiene
+      - parallel:
+          - name: Run PSScriptAnalyzer contract test
+            if: ${{ !cancelled() && inputs.run-powershell }}
+            run: bash harness/shell/run-tests.sh components/psscriptanalyzer/psscriptanalyzer.test.sh
+          - name: Run repo hygiene contract tests
+            if: ${{ !cancelled() }}
+            run: node .github/capabilities/ci-tools/run-policies.ts repo-hygiene

@@ -96,10 +96,8 @@ components:
       PSScriptAnalyzerSettings.psd1: PSScriptAnalyzerSettings.psd1
     previous-destinations:
       - .lefthook/powershell.yml
-  psscriptanalyzer-staged:
-    files:
-      components/psscriptanalyzer/psscriptanalyzer-staged.ps1: .lefthook/psscriptanalyzer-staged.ps1
-      components/psscriptanalyzer/psscriptanalyzer-target.ps1: .lefthook/psscriptanalyzer-target.ps1
+      - .lefthook/psscriptanalyzer-staged.ps1
+      - .lefthook/psscriptanalyzer-target.ps1
   red-main-recovery-caller:
     files:
       components/red-main-recovery/on-red-main-recovery.yml: .github/workflows/on-red-main-recovery.yml
@@ -291,7 +289,6 @@ targets:
       - pr-check-contract-caller
       - pr-review-caller
       - psscriptanalyzer
-      - psscriptanalyzer-staged
       - red-main-recovery-caller
       - repository-text
       - ruff
@@ -320,7 +317,6 @@ targets:
       - pages-publish
       - pr-check-contract-caller
       - psscriptanalyzer
-      - psscriptanalyzer-staged
       - red-main-recovery-caller
       - repository-text
       - ruff
@@ -418,7 +414,6 @@ targets:
       - pr-check-contract-caller
       - pr-review-version-bump-caller
       - psscriptanalyzer
-      - psscriptanalyzer-staged
       - red-main-recovery-caller
       - repository-text
       - security-scan-caller

@@ -8,8 +8,8 @@ settings="$root/PSScriptAnalyzerSettings.psd1"
 
 command -v pwsh >/dev/null 2>&1 || skip_suite 'pwsh not installed'
 pwsh -NoProfile -NonInteractive -Command \
-  'if (Get-Module -ListAvailable PSScriptAnalyzer | Where-Object { $_.Version -ge [version]"1.25.0" }) { exit 0 } else { exit 1 }' \
-  >/dev/null 2>&1 || skip_suite 'PSScriptAnalyzer >= 1.25.0 not installed'
+  'if (Get-ScriptAnalyzerRule -Name PSUseConsistentParametersKind) { exit 0 } else { exit 1 }' \
+  >/dev/null 2>&1 || skip_suite 'no installed PSScriptAnalyzer has the PSUseConsistentParametersKind rule'
 
 to_native() { if command -v cygpath >/dev/null 2>&1; then cygpath -w "$1"; else printf '%s' "$1"; fi; }
 settings_n="$(to_native "$settings")"
@@ -23,6 +23,10 @@ run_pssa() {
     '
 }
 
+assert_eq 'PSUseCorrectCasing stays off until PowerShell/PSScriptAnalyzer#1708 is fixed' 'False' \
+  "$(PSSA_SETTINGS="$settings_n" pwsh -NoProfile -NonInteractive -Command \
+    '(Import-PowerShellDataFile -LiteralPath $env:PSSA_SETTINGS).Rules.ContainsKey("PSUseCorrectCasing")')"
+
 run_pssa "$root/components/psscriptanalyzer/fixtures/good/Clean.ps1" >/dev/null
 rc=$?
 assert_exit 'good fixture has no findings' 0 "$rc"
@@ -35,7 +39,7 @@ out="$(run_pssa "$tmp/Violations.ps1")"
 rc=$?
 assert_exit 'bad fixture has findings' 1 "$rc"
 assert_contains 'bad fixture flags the alias rule' "$out" 'PSAvoidUsingCmdletAliases'
-assert_contains 'bad fixture flags the params-kind rule behind the 1.25.0 floor' "$out" 'PSUseConsistentParametersKind'
+assert_contains 'bad fixture flags the params-kind rule' "$out" 'PSUseConsistentParametersKind'
 
 rule="$root/components/psscriptanalyzer/rules/PositiveConditionFirst.psm1"
 

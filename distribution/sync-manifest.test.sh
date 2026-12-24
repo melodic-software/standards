@@ -576,12 +576,6 @@ assert_eq 'source Dependabot covers the runner-policy dependency root exactly on
 assert_eq 'psscriptanalyzer materializes only its settings' \
   '{"PSScriptAnalyzerSettings.psd1":"PSScriptAnalyzerSettings.psd1"}' \
   "$(yq -o=json -I=0 '.components.psscriptanalyzer.files' "$actual_manifest")"
-assert_eq 'psscriptanalyzer-staged materializes the isolated staged runner' \
-  '{"components/psscriptanalyzer/psscriptanalyzer-staged.ps1":".lefthook/psscriptanalyzer-staged.ps1","components/psscriptanalyzer/psscriptanalyzer-target.ps1":".lefthook/psscriptanalyzer-target.ps1"}' \
-  "$(yq -o=json -I=0 '.components.psscriptanalyzer-staged.files' "$actual_manifest")"
-assert_eq 'the staged runner goes only to repositories whose check command calls it' \
-  '["melodic-software/claude-code-proxy","melodic-software/dotfiles","melodic-software/provisioning"]' \
-  "$(managing_targets psscriptanalyzer-staged)"
 assert_eq 'the TypeScript base goes only to repositories with a tsconfig of their own' \
   '["melodic-software/agent-prompts","melodic-software/automation-console","melodic-software/ci-workflows","melodic-software/claude-code-plugins","melodic-software/games","melodic-software/mcp-servers"]' \
   "$(managing_targets tsconfig)"
@@ -594,6 +588,13 @@ for target in azure-iac claude-code-account-rotation github-iac; do
   assert_contains "the sync deletes the unread NuGet config in $target" \
     "$("$engine" retired-paths --source-root "$root" --target "melodic-software/$target")" \
     'eng/dotnet-analysis/nuget.config'
+done
+for target in claude-code-proxy dotfiles provisioning; do
+  retired="$("$engine" retired-paths --source-root "$root" --target "melodic-software/$target")"
+  for script in staged target; do
+    assert_contains "the sync deletes psscriptanalyzer-$script.ps1 in $target" \
+      "$retired" ".lefthook/psscriptanalyzer-$script.ps1"
+  done
 done
 assert_contains 'the sync deletes the issue-body contract copy that no plugin ships' \
   "$("$engine" retired-paths --source-root "$root" --target melodic-software/claude-code-plugins)" \

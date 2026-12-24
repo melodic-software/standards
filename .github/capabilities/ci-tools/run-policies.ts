@@ -322,8 +322,6 @@ function runLefthookLane(): void {
     ],
     env,
   );
-  run("pwsh", ["-File", "./.github/capabilities/ci-tools/ensure-pssa.ps1"], env);
-  run("pwsh", ["-File", "./components/psscriptanalyzer/psscriptanalyzer-staged.test.ps1"], env);
 }
 
 const VERSION_INPUT_DEFAULT = /^ {2}version:\n(?: {4}.*\n)*? {4}default: (\d+\.\d+\.\d+)$/mu;
