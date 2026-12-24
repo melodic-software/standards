@@ -40,7 +40,7 @@ const { isMap, parseDocument } = require("yaml");
 
 const RECORDS = "docs/conventions/ecosystems";
 const CONTRACT = "schemas/ecosystem-commands";
-const SUBSET_READER = "plugins/code-metrics/scripts/yaml_subset.py";
+const SUBSET_READERS = ["lib/yaml_subset.py", "plugins/code-metrics/scripts/yaml_subset.py"];
 const GATE_CHECK = "plugins/toolchain/scripts/check-record-gates.mjs";
 const ORG_SUFFIX = ".org.yaml";
 const PERSONAL_SUFFIX = ".local.yaml";
@@ -75,7 +75,14 @@ const roots = {
 };
 const plugins = findCheckout("claude-code-plugins", "CLAUDE_CODE_PLUGINS_DIR", GATE_CHECK);
 
-const subsetReader = path.join(plugins, SUBSET_READER);
+const subsetReader = SUBSET_READERS.map((rel) => path.join(plugins, rel)).find((candidate) =>
+  existsSync(candidate),
+);
+if (!subsetReader) {
+  throw new Error(
+    `Missing YAML subset reader in ${plugins} (checked: ${SUBSET_READERS.join(", ")})`,
+  );
+}
 const ajv = new Ajv2020({ allErrors: true, strictTypes: false });
 const readSchema = (name) =>
   JSON.parse(readFileSync(path.join(plugins, CONTRACT, `${name}.schema.json`), "utf8"));
