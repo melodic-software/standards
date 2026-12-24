@@ -307,6 +307,7 @@ jobs:
       contents: read
     uses: $/.github/workflows/_pr-language-checks.yml
     with:
+      run-toolchains: ${{ !contains(needs.pr-run-checks.outputs.results, '"languages":"false"') }}
       run-lefthook: ${{ !contains(needs.pr-run-checks.outputs.results, '"lefthook":"false"') }}
       run-python: ${{ !contains(needs.pr-run-checks.outputs.results, '"python":"false"') }}
       run-dotnet: ${{ !contains(needs.pr-run-checks.outputs.results, '"dotnet":"false"') }}

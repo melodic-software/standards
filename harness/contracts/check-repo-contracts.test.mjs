@@ -369,15 +369,20 @@ test("CI Status passes a skipped job only when the scopes that its gate reads ar
   const scopeMap = JSON.parse(/"scope-map":\s*(\{[^{}]*\})/.exec(options)[1]);
   assert.deepEqual(scopeMap, { ...Object.fromEntries(gatedJobs), "check-languages": "languages" });
 
-  const languageInputs = jobs["check-languages"].with;
+  const { "run-toolchains": anyLane, ...laneInputs } = jobs["check-languages"].with;
+  assert.deepEqual(readScopes(anyLane), ["languages"]);
   const groups = readFilterGroups(jobs["pr-run-checks"].with.filters);
-  const languagePatterns = readScopes(Object.values(languageInputs)).flatMap((id) => groups[id]);
+  const languagePatterns = readScopes(Object.values(laneInputs)).flatMap((id) => groups[id]);
   assert.deepEqual(new Set(groups.languages), new Set(languagePatterns));
 
   assert.deepEqual(Object.keys(languageJobs), ["check-lua", "check-toolchains"]);
+  assert.deepEqual(readInputs([languageJobs["check-toolchains"].if]), new Set(["run-toolchains"]));
+  const laneSteps = languageJobs["check-toolchains"].steps.flatMap(
+    (step) => step.parallel ?? [step],
+  );
   assert.deepEqual(
-    readInputs(Object.values(languageJobs).map((job) => job.if)),
-    new Set(Object.keys(languageInputs)),
+    readInputs([languageJobs["check-lua"].if, ...laneSteps.map((step) => step.if)]),
+    new Set(Object.keys(laneInputs)),
   );
 });
 

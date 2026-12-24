@@ -3,6 +3,10 @@ name: _PR Language Checks
 on:
   workflow_call:
     inputs:
+      run-toolchains:
+        description: Start the job that holds every lane but the one of the Lua settings.
+        type: boolean
+        default: true
       run-lefthook:
         description: Run the lefthook contract lane.
         type: boolean
@@ -52,7 +56,7 @@ jobs:
 
   check-toolchains:
     name: Check Toolchains
-    if: ${{ inputs.run-lefthook || inputs.run-python || inputs.run-dotnet || inputs.run-go || inputs.run-hook-budget }}
+    if: ${{ inputs.run-toolchains }}
     permissions:
       contents: read
     runs-on: ${{ vars.RUNNER_ROLE_BUILD || 'ubuntu-24.04' }}
