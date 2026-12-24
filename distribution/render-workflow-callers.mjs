@@ -196,10 +196,8 @@ const DEPENDABOT_REVIEW_JOB = `
     name: Resolve Dependabot Review
     if: >-
       \${{ vars.AUTOMATION_LANES_ENABLED == 'true'
-      && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
       && vars.DEPENDABOT_REVIEW_ENABLED == 'true'
-      && github.event.workflow_run.actor.login == 'dependabot[bot]'
-      && github.event.workflow_run.head_repository.full_name == github.repository }}
+      && github.event.workflow_run.actor.login == 'dependabot[bot]' }}
     runs-on: ${LIGHT_RUNNER}
     timeout-minutes: 5
     cache-mode: none
@@ -213,6 +211,9 @@ const DEPENDABOT_REVIEW_JOB = `
     steps:
       - name: Resolve the update that Dependabot pushed
         id: resolve
+        if: >-
+          \${{ vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
+          && github.event.workflow_run.head_repository.full_name == github.repository }}
         uses: ${ciUses(".github/actions/resolve-pr-review-trigger")}
         with:
           event-name: \${{ github.event_name }}
@@ -231,6 +232,10 @@ function renderPrReview({ versionBumpApp, startsForDependabot = false } = {}) {
   const resolved = (output) =>
     resolvers.map((job) => `needs.${job}.outputs.${output}`).join(" || ");
   const proceeds = resolvers.map((job) => `needs.${job}.outputs.proceed == 'true'`).join(" || ");
+  const reviewRuns = startsForDependabot ? `(${proceeds})` : proceeds;
+  const reviewGroup = startsForDependabot
+    ? resolved("pr-number")
+    : `${resolved("pr-number")} || github.event.pull_request.number`;
   return `name: On Pull Request Review
 ${startsForDependabot ? DEPENDABOT_REVIEW_RUN_NAME : ""}
 on:
@@ -292,9 +297,9 @@ ${startsForDependabot ? DEPENDABOT_REVIEW_JOB : ""}
     name: Review Pull Request
     needs: [verify-trigger, ${resolvers.join(", ")}]
     concurrency:
-      group: \${{ github.workflow }}-\${{ ${resolved("pr-number")} || github.run_id }}
+      group: \${{ github.workflow }}-\${{ ${reviewGroup} || github.run_id }}
       cancel-in-progress: true
-    if: \${{ !cancelled() && (${proceeds}) }}
+    if: \${{ !cancelled() && ${reviewRuns} }}
     cache-mode: none
     permissions:
       contents: read

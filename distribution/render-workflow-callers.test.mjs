@@ -135,13 +135,21 @@ test("the synced review callers start for Dependabot from its requested checks, 
         source,
       );
       const dependabot = jobs["resolve-dependabot-review"];
+      const conditions = ({ if: condition }) =>
+        condition.replace(/^\$\{\{ | \}\}$/gu, "").split(/\s+&&\s+/u);
       assert.deepEqual(
-        dependabot.if.replace(/^\$\{\{ | \}\}$/gu, "").split(/\s+&&\s+/u),
+        conditions(dependabot),
         [
           "vars.AUTOMATION_LANES_ENABLED == 'true'",
-          "vars.AUTOMATION_LANES_REPO_ENABLED == 'true'",
           "vars.DEPENDABOT_REVIEW_ENABLED == 'true'",
           "github.event.workflow_run.actor.login == 'dependabot[bot]'",
+        ],
+        source,
+      );
+      assert.deepEqual(
+        conditions(dependabot.steps[0]),
+        [
+          "vars.AUTOMATION_LANES_REPO_ENABLED == 'true'",
           "github.event.workflow_run.head_repository.full_name == github.repository",
         ],
         source,
@@ -161,7 +169,8 @@ test("the synced review callers start for Dependabot from its requested checks, 
     const review = jobs["review-pull-request"];
     assert.deepEqual(review.needs, ["verify-trigger", ...resolvers], source);
     const proceeds = resolvers.map((job) => `needs.${job}.outputs.proceed == 'true'`);
-    assert.equal(review.if, `\${{ !cancelled() && (${proceeds.join(" || ")}) }}`, source);
+    const expected = isSynced ? `(${proceeds.join(" || ")})` : proceeds[0];
+    assert.equal(review.if, `\${{ !cancelled() && ${expected} }}`, source);
     for (const output of ["pr-number", "head-sha"]) {
       const values = resolvers.map((job) => `needs.${job}.outputs.${output}`);
       assert.equal(review.with[output], `\${{ ${values.join(" || ")} }}`, source);

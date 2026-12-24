@@ -71,9 +71,9 @@ jobs:
     name: Review Pull Request
     needs: [verify-trigger, resolve-review-trigger]
     concurrency:
-      group: ${{ github.workflow }}-${{ needs.resolve-review-trigger.outputs.pr-number || github.run_id }}
+      group: ${{ github.workflow }}-${{ needs.resolve-review-trigger.outputs.pr-number || github.event.pull_request.number || github.run_id }}
       cancel-in-progress: true
-    if: ${{ !cancelled() && (needs.resolve-review-trigger.outputs.proceed == 'true') }}
+    if: ${{ !cancelled() && needs.resolve-review-trigger.outputs.proceed == 'true' }}
     cache-mode: none
     permissions:
       contents: read

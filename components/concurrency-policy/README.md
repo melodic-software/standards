@@ -26,11 +26,19 @@ Required-check workflows (`.github/workflows/pr-check-contract.yml`, `.github/wo
 
 ### Review workflow
 
-`.github/workflows/on-pull-request-review.yml` declares its concurrency on the `review-pull-request` job, after `resolve-review-trigger` has decided that a review runs. A top-level block would let an event that starts no review, such as the removal of an unrelated label, cancel a running one, although the canonical top-level block still passes. On the job, only this form passes, with the group exactly as written, and the job must list `resolve-review-trigger` in `needs`:
+`.github/workflows/on-pull-request-review.yml` declares its concurrency on the `review-pull-request` job, after `resolve-review-trigger` has decided that a review runs. A top-level block would let an event that starts no review, such as the removal of an unrelated label, cancel a running one, although the canonical top-level block still passes. On the job, only one form passes, with the group exactly as written, and the job must list `resolve-review-trigger` in `needs`:
 
 ```yaml
 concurrency:
   group: ${{ github.workflow }}-${{ needs.resolve-review-trigger.outputs.pr-number || github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+```
+
+If the file has the job `resolve-dependabot-review`, which starts the review of a [Dependabot update](../pr-review/README.md#dependabot-updates), the review job must also list it in `needs`, and the group names it in place of the event:
+
+```yaml
+concurrency:
+  group: ${{ github.workflow }}-${{ needs.resolve-review-trigger.outputs.pr-number || needs.resolve-dependabot-review.outputs.pr-number || github.run_id }}
   cancel-in-progress: true
 ```
 
