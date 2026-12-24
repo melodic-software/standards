@@ -70,9 +70,12 @@ checks_init() {
     shift
   done
   local top out merge_file="" line
-  if out="$(git rev-parse --show-toplevel --git-path MERGE_HEAD 2>/dev/null)" && [[ "$out" == *$'\n'* ]]; then
-    top="${out%$'\n'*}"
-    merge_file="${out##*$'\n'}"
+  CHECKS_GIT_DIRS=""
+  if out="$(git rev-parse --show-toplevel --git-path MERGE_HEAD --path-format=absolute --git-dir --git-common-dir 2>/dev/null)" && [[ "$out" == *$'\n'* ]]; then
+    top="${out%%$'\n'*}"
+    out="${out#*$'\n'}"
+    merge_file="${out%%$'\n'*}"
+    [[ "$out" == *$'\n'--path-format=* ]] || CHECKS_GIT_DIRS="${out#*$'\n'}"
   else
     top="$(git rev-parse --show-toplevel 2>/dev/null)" || return 1
   fi
@@ -93,6 +96,10 @@ checks_init() {
     checks_push_ranges >"$CHECKS_TMP/push-ranges"
   fi
   return 0
+}
+
+checks_has_git_dirs() {
+  [[ "$CHECKS_GIT_DIRS" == ?*$'\n'?* ]]
 }
 
 checks_finish() {
