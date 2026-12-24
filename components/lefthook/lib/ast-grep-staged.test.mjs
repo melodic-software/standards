@@ -139,6 +139,19 @@ for (const [name, looser] of Object.entries(OUT_OF_SCOPE)) {
   });
 }
 
+const COMMITTED_SCOPES = {
+  "the advisory mode": staticAnalysis({ mode: "advisory" }),
+  "the exclusions": excluding(EXCLUSION),
+};
+for (const [name, committed] of Object.entries(COMMITTED_SCOPES)) {
+  test(`switching the check off keeps ${name} of the last commit`, (t) => {
+    const { rootDir } = useRepository(t);
+    commitFiles(rootDir, committed);
+    stage(rootDir, { [FILE]: comparisons("a"), ...settings({ runChecks: { astGrep: false } }) });
+    assertPasses(runHook(rootDir, FILE));
+  });
+}
+
 test("the commit that adds automation.json can bring its exclusions, as in CI", (t) => {
   const { rootDir } = useRepository(t);
   commitFiles(rootDir, { "notes.txt": "one\n" });

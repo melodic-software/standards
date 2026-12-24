@@ -51,6 +51,7 @@ function resolveScope(tool) {
     ? readScope(tool, committed)
     : { ...readScope(tool, {}), globs: next.globs };
   if (!current.isOn) return next;
+  if (!next.isOn) return current;
   return {
     isOn: true,
     isAdvisory: current.isAdvisory && next.isAdvisory,
