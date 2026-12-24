@@ -11,7 +11,6 @@ import { commentRunAbove, lexLines } from "./suppression-lexer.mjs";
 import { hasCategoryAndReason } from "./suppression-scanner.mjs";
 import { stripTrailingComment } from "./trailing-comments.mjs";
 
-const ANY_ITEM = "*";
 const NEWLINE = "\n";
 const STRING_PATTERN = String.raw`"""[\s\S]*?"""|'''[\s\S]*?'''|"(?:[^"\\\n]|\\.)*"|'[^'\n]*'`;
 const tokenPattern = (comment, bare) =>
@@ -127,14 +126,15 @@ function enclosingFrames(frames, indent, isItem) {
 }
 
 const YAML_ITEM_RE = /^-(?:\s+|$)/u;
+const YAML_PLAIN_RE = /^[^\s[\]{},"'#]/u;
 const YAML_KEY_RE = /^("[^"]*"|'[^']*'|[^\s"'#[\]{},][^#]*?)\s*:(?=\s|$)\s*/u;
 
-function readYamlLine(rawLine, frames) {
+function readYamlLine(rawLine, line, frames) {
   let indent = rawLine.search(/\S|$/u);
   let rest = rawLine.slice(indent);
   let enclosing = enclosingFrames(frames, indent, YAML_ITEM_RE.test(rest));
   for (let item = YAML_ITEM_RE.exec(rest); item; item = YAML_ITEM_RE.exec(rest)) {
-    enclosing = [...enclosing, { indent, name: ANY_ITEM, isItem: true }];
+    enclosing = [...enclosing, { indent, name: line, isItem: true }];
     indent += item[0].length;
     rest = rest.slice(item[0].length);
   }
@@ -148,10 +148,18 @@ function readYamlEntries(text) {
   let frames = [];
   return text.split(/\r?\n/u).flatMap((rawLine, index) => {
     if (/^\s*(?:#|$)/u.test(rawLine)) return [];
-    const line = readYamlLine(rawLine, frames);
-    frames = line.frames;
+    const line = index + 1;
+    const read = readYamlLine(rawLine, line, frames);
+    const { value } = read;
+    frames = read.frames;
     const path = frames.map(({ name }) => name);
-    return readFlowEntries(` ${line.value}`, SYNTAXES.yaml, { path, line: index + 1 });
+    const elementLine = frames.find(({ isItem }) => isItem)?.name ?? line;
+    const isContinuedList = value === rawLine.trimStart();
+    const entries =
+      YAML_PLAIN_RE.test(value) && !isContinuedList
+        ? [{ path, value: stripTrailingComment(value).trimEnd(), line }]
+        : readFlowEntries(` ${value}`, SYNTAXES.yaml, { path, line });
+    return entries.map((entry) => ({ ...entry, elementLine }));
   });
 }
 
@@ -222,12 +230,27 @@ function selectZizmor({ path: [root, rule, setting], value }) {
 
 const scopeOfPattern = (pattern) => (/[!*?[{]/u.test(pattern) ? pattern : "");
 
+const RUFF_PREFIX_RE = /^(?!ALL$)(?:PL[A-Z]?\d{0,3}|(?!PL)[A-Z]+\d{0,2})$/u;
+
+const readRuffSelector = (selector) =>
+  RUFF_PREFIX_RE.test(selector)
+    ? { rule: `every ${selector} rule`, mustNameRule: true }
+    : { rule: selector };
+
 function selectRuff({ path: keys, value }) {
   const [setting, pattern] = keys[0] === "lint" ? keys.slice(1) : keys;
   if (/^(?:extend-)?per-file-ignores$/u.test(setting)) {
-    return [{ tool: "ruff per-file-ignores", rule: value, scope: scopeOfPattern(pattern) }];
+    return [
+      {
+        tool: "ruff per-file-ignores",
+        ...readRuffSelector(value),
+        scope: scopeOfPattern(pattern),
+      },
+    ];
   }
-  if (/^(?:extend-)?ignore$/u.test(setting)) return [{ tool: "ruff ignore", rule: value }];
+  if (/^(?:extend-)?ignore$/u.test(setting)) {
+    return [{ tool: "ruff ignore", ...readRuffSelector(value) }];
+  }
   const isExclude = /^(?:extend-)?exclude$/u.test(setting);
   return isExclude ? [{ tool: "ruff", rule: PATH_EXCLUDE, scope: value }] : [];
 }
@@ -293,6 +316,42 @@ function selectMarkdownlint({ path: [setting, ...keys], value }) {
   return setting === "config" ? selectMarkdownlintRules({ path: keys, value }) : [];
 }
 
+function selectGolangciRule(entry, entries) {
+  const place = entry.path.slice(0, 4).join("\0");
+  const members = entries.filter(({ path: keys }) => keys.slice(0, 4).join("\0") === place);
+  const { linters = [], conditions = [] } = Object.groupBy(members, ({ path: keys }) =>
+    keys[4] === "linters" ? "linters" : "conditions",
+  );
+  const scope =
+    conditions.map(({ path: keys, value }) => `${keys[4]} ${value}`).join(", ") || EVERY_FILE;
+  if (linters.includes(entry)) return [{ tool: "golangci-lint config", rule: entry.value, scope }];
+  const isUnnamed = linters.length === 0 && entry === members[0];
+  return isUnnamed ? [{ tool: "golangci-lint config", rule: EVERY_RULE, scope }] : [];
+}
+
+function selectGolangci(entry, entries) {
+  const { path: keys, value } = entry;
+  const [root, section, setting] = keys;
+  if (root === "linters" && section === "disable") {
+    return [{ tool: "golangci-lint config", rule: value }];
+  }
+  if (!/^(?:linters|formatters)$/u.test(root) || section !== "exclusions") return [];
+  switch (setting) {
+    case "rules":
+      return selectGolangciRule(entry, entries);
+    case "presets":
+      return [{ tool: "golangci-lint config", rule: `the preset ${value}` }];
+    case "generated":
+      return value === "lax" ? [{ tool: "golangci-lint config", rule: "generated: lax" }] : [];
+    case "paths":
+      return [{ tool: "golangci-lint", rule: PATH_EXCLUDE, scope: value }];
+    case "paths-except":
+      return [{ tool: "golangci-lint", rule: PATH_EXCLUDE, scope: `all but ${value}` }];
+    default:
+      return [];
+  }
+}
+
 function selectGitleaks({ value }) {
   const fingerprint = stripTrailingComment(value).trimEnd();
   return [{ tool: "gitleaks", rule: fingerprint.split(":").at(-2) ?? "" }];
@@ -347,6 +406,7 @@ const CONFIGS = [
   },
   { name: /^\.?shellcheckrc$/u, syntax: "list", select: selectShellcheck },
   { name: /^zizmor\.ya?ml$/u, syntax: "yaml", select: selectZizmor },
+  { name: /^\.golangci\.ya?ml$/u, syntax: "yaml", select: selectGolangci },
   { name: /^\.gitleaksignore$/u, syntax: "list", select: selectGitleaks },
   { name: /^\.?ruff\.toml$/u, syntax: "toml", select: selectRuff },
   { name: /^pyproject\.toml$/u, syntax: "toml", select: selectPyproject },
@@ -381,16 +441,17 @@ export function scanConfigSuppressions(filePath, content) {
   const lines = lexLines(content, syntax);
   const settings = READERS[syntax](content);
   const entries = settings.flatMap((setting) =>
-    select(setting, settings).map(({ tool, rule, scope = "" }) => ({
+    select(setting, settings).map(({ tool, rule, scope = "", mustNameRule = false }) => ({
       tool,
       rule: nameOneRule(rule),
       scope,
+      mustNameRule,
       line: setting.line,
       elementLine: setting.elementLine,
     })),
   );
   return entries.map((entry) => {
-    const mustNameRule = entry.rule === "";
+    const mustNameRule = entry.mustNameRule || entry.rule === "";
     const reason = mustNameRule ? null : findReason({ lines, entries, syntax }, entry);
     return { ...entry, reason, mustNameRule, isExplained: reason !== null, isConfig: true };
   });

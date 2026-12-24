@@ -61,7 +61,7 @@ const ATTRIBUTES = {
   },
 };
 const ANY_SUPPRESSION_RE =
-  /disable|ignore|@ts-|noqa|pragma|nosec|nosemgrep|nolint|suppress|selene|skip|gitleaks|spellchecker:off|rubocop|configure-file/iu;
+  /disable|ignore|cant-fail-ok|pyright|@ts-|noqa|pragma|nosec|nosemgrep|nolint|suppress|selene|skip|gitleaks|spellchecker:off|rubocop|configure-file/iu;
 
 export const SUPPRESSION_CATEGORIES = Object.freeze({
   "outside-limit": "a tool or owner outside this file forces it",
@@ -104,7 +104,8 @@ function suppressionsIn({ rules, explanation, ...reading }) {
     rule,
     scope: reading.scope ?? "",
     reasonHome: reading.reasonHome,
-    isExplained: !mustNameOne(rule) && hasCategoryAndReason(explanation),
+    needsLink: reading.needsLink,
+    isExplained: !mustNameOne(rule) && hasCategoryAndReason(explanation, reading),
     mustNameRule: mustNameOne(rule),
   }));
 }
@@ -133,6 +134,7 @@ function readDirectives({ line, isTop }, directives) {
         scope: isWholeFile ? WHOLE_FILE : "",
         rules: found.readRules(match.groups?.rules),
         reasonHome: found.reasonHome,
+        needsLink: found.needsLink,
         isBroken: found.reasonHome === "aloneBelow" && rest.trim() !== "",
         explanation: explainInComments(found, rest, line.comments.toSpliced(index, 1)),
       },

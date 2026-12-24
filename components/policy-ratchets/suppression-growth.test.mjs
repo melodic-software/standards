@@ -237,6 +237,26 @@ const REMEDIES = {
     "x = f()  # noqa\n",
     "x = f()  # noqa: E501  # false-positive: a URL cannot wrap\n",
   ],
+  "a linked reason above a Pyright setting": [
+    "a.py",
+    "# pyright: basic\n",
+    `# outside-limit: the vendor package has no types: ${LINK}\n# pyright: basic\n`,
+  ],
+  "a linked reason above a cant-fail marker": [
+    "a.test.ts",
+    "// cant-fail-ok: smoke run\n",
+    `// outside-limit: the host reads only the exit code: ${LINK}\n// cant-fail-ok: smoke run\n`,
+  ],
+  "the exact Ruff rule with a linked reason": [
+    "ruff.toml",
+    '[lint]\nignore = ["S"]\n',
+    `[lint]\n# false-positive: the calls pass fixed arguments: ${LINK}\nignore = ["S603"]\n`,
+  ],
+  "the named linter of a golangci-lint exclusion with a linked reason": [
+    ".golangci.yml",
+    "linters:\n  exclusions:\n    rules:\n      - path: a.go\n        text: words\n",
+    `linters:\n  exclusions:\n    rules:\n      # outside-limit: the host sets the name: ${LINK}\n      - path: a.go\n        linters: [revive]\n`,
+  ],
 };
 for (const [name, [file, violation, fixed]] of Object.entries(REMEDIES)) {
   test(`following the message with ${name} clears the finding`, () => {
@@ -410,6 +430,11 @@ test("the message for a workflow leads to an entry that clears every rule", () =
 const HOME_IN_MESSAGE = {
   "a.sh": [`true\n${SPLIT_WORDS}`, /in a second comment on the same line or/u],
   "a.md": ["<!-- markdownlint-disable MD013 -->", /with no other words in the directive/u],
+  "b.py": ["# pyright: basic", /<link to the evidence>" in the comment directly above it, not/u],
+  "a.test.ts": [
+    "// cant-fail-ok: x",
+    /<link to the evidence>" on the same line or in the comment/u,
+  ],
   "a.py": ["x = 1  # noqa: E501", /on the same line or in the comment directly above/u],
   ".gitleaksignore": ["a.py:jwt:1", /" in the comment directly above it\./u],
 };

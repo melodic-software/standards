@@ -1,3 +1,5 @@
+import { EXEMPTION_RE } from "./cant-fail-configs.mjs";
+
 export const WHOLE_FILE = "the whole file";
 
 export function isSwitchedOff(value) {
@@ -24,6 +26,7 @@ const PROGRAM_KINDS = [
   "powershell",
   "lua",
 ];
+const CANT_FAIL_KINDS = ["js", "python", "csharp", "go", "shell", "powershell", "toml"];
 const INFRASTRUCTURE_KINDS = ["yaml", "hcl", "dockerfile"];
 const ANALYZED_KINDS = [...PROGRAM_KINDS, ...INFRASTRUCTURE_KINDS];
 const ALL_KINDS = [...ANALYZED_KINDS, "toml", "markdown"];
@@ -39,6 +42,11 @@ const SHELLCHECK_WORD = String.raw`(?:"[^"]*"|'[^']*'|[^\s"'])*`;
 const SHELLCHECK_VALUE = `(?:${COMMA_LIST}|${SHELLCHECK_WORD})`;
 const SHELLCHECK_DISABLE_RE = new RegExp(String.raw`\sdisable\s*=\s*["']?(${COMMA_LIST})`, "gu");
 
+const PYRIGHT_LOWER_MODE = "(?:basic|standard)";
+const PYRIGHT_RULE_OFF = String.raw`report\w+\s*=\s*(?:false|none)`;
+const PYRIGHT_SETTING = String.raw`\s*(?:${PYRIGHT_LOWER_MODE}|${PYRIGHT_RULE_OFF})\s*(?:,|$)`;
+const PYRIGHT_SETTING_RE = new RegExp(`^${PYRIGHT_SETTING}`, "u");
+
 const splitRules = (text = "") =>
   text
     .split(/[\s,]+/u)
@@ -47,6 +55,12 @@ const splitRules = (text = "") =>
 
 export const readShellcheckRules = (text = "") =>
   [...text.matchAll(SHELLCHECK_DISABLE_RE)].flatMap(([, list]) => splitRules(list));
+
+const readPyrightSettings = (text) =>
+  text
+    .split(",")
+    .filter((setting) => PYRIGHT_SETTING_RE.test(setting))
+    .map((setting) => setting.split("=", 1)[0].trim());
 
 const directive = (tool, kinds, marker, options = {}) => ({
   tool,
@@ -58,6 +72,7 @@ const directive = (tool, kinds, marker, options = {}) => ({
   canNameRule: options.rules !== undefined,
   allowsLead: true,
   reasonHome: "above",
+  needsLink: false,
   readRules: splitRules,
   isWholeFileAtTop: false,
   wholeFile: /(?!)/u,
@@ -121,6 +136,12 @@ export const DIRECTIVES = [
   directive("pyright", ["python"], String.raw`pyright\s*:\s*ignore`, {
     rules: BRACKET_LIST,
     reasonHome: "nextComment",
+  }),
+  directive("pyright", ["python"], String.raw`pyright(?=\s*:(?:[^,]*,)*${PYRIGHT_SETTING})`, {
+    rules: String.raw`\s*:(?<rules>.*)`,
+    readRules: readPyrightSettings,
+    wholeFile: /^/u,
+    needsLink: true,
   }),
   directive("pylint", ["python"], String.raw`pylint\s*:\s*(?:disable(?:-next|-line)?|skip-file)`, {
     rules: EQUALS_LIST,
@@ -198,6 +219,11 @@ export const DIRECTIVES = [
     rules: EXPIRING_LIST,
   }),
   directive("tfsec", ["hcl", "yaml"], String.raw`tfsec\s*:\s*ignore`, { rules: EXPIRING_LIST }),
+  directive("cant-fail-ok", CANT_FAIL_KINDS, "", {
+    pattern: EXEMPTION_RE,
+    reasonHome: "anywhere",
+    needsLink: true,
+  }),
   directive("semgrep", ANALYZED_KINDS, "nosemgrep", { rules: COLON_LIST }),
   directive("ast-grep", ANALYZED_KINDS, "ast-grep-ignore", {
     rules: COLON_LIST,
