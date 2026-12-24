@@ -218,7 +218,32 @@ new_repo "$TICKET"
 expect "no resolver anywhere: passes rather than block blind" 0 "$(msg "$REPO" "junk subject" "$WORK/lone/commit-msg-convention.sh")"
 lone_err="$(refusal "$REPO" "$WORK/lone/commit-msg-convention.sh")"
 expect "no resolver anywhere: one notice that the check did not run and how to restore it" "1|yes|yes" \
-  "$(grep -c . <<<"$lone_err")|$(says "$lone_err" 'did not run')|$(says "$lone_err" 'resolve-convention-pattern.sh is missing')"
+  "$(grep -c . <<<"$lone_err")|$(says "$lone_err" 'did not run')|$(states_restore_fix "$lone_err" resolve-convention-pattern.sh "$WORK/lone")"
+: >"$WORK/lone/resolve-convention-pattern.sh"
+expect "an empty resolver gives the same notice" "$lone_err" "$(refusal "$REPO" "$WORK/lone/commit-msg-convention.sh")"
+
+restored_parts() {
+  local hook="$1" folder="$2" part state notice
+  for part in yaml-subset.awk standards-checkout.sh; do
+    for state in missing empty; do
+      spoil_part "$state" "$folder/$part"
+      notice="$(refusal "$REPO" "$hook")"
+      expect "${folder#"$WORK"/}: with $part $state the notice names the fix and is not cut" "yes|no" \
+        "$(states_restore_fix "$notice" "$part" "$folder")|$(says "$notice" '(cut at ')"
+      cp "$HERE/../lib/$part" "$folder/"
+      expect "${folder#"$WORK"/}: restoring the $state $part clears that" yes \
+        "$(says "$(refusal "$REPO" "$hook")" 'this clone has no checkout of acme/rules')"
+    done
+  done
+}
+new_repo 'standards_repository: acme/rules'
+restored_parts "$NO_ORG_CHECK" "$WORK/no-org/hooks"
+mkdir "$WORK/no-org/lib"
+restored_parts "$NO_ORG_CHECK" "$WORK/no-org/hooks"
+mkdir -p "$WORK/apart/guardrails"
+cp "$CHECK" "$HERE/resolve-convention-pattern.sh" "$WORK/apart/guardrails"
+cp -R "$HERE/../lib" "$WORK/apart/lib"
+restored_parts "$WORK/apart/guardrails/commit-msg-convention.sh" "$WORK/apart/lib"
 
 mkdir -p "$WORK/stub"
 cp "$CHECK" "$WORK/stub/commit-msg-convention.sh"
@@ -247,12 +272,12 @@ expect "resolver exit 2: exit 0, one notice holding the diagnostic" "0|1|yes|yes
 stub 2 "" "" "junk subject"
 expect "resolver exit 2, no stderr: exit 0 and the notice names the status" "0|yes" \
   "$STUB_EXIT|$(has 'exit status 2')"
-long_err="resolve-convention-pattern: $(printf 'x%.0s' {1..400})"
+long_err="resolve-convention-pattern: $(printf 'x%.0s' {1..1000})"
 stub 2 "$long_err" "" "junk subject"
-expect "a resolver diagnostic over 300 bytes is cut and says so" "0|yes" \
-  "$STUB_EXIT|$(has '" (cut at 300 bytes)\.$')"
+expect "a resolver diagnostic over 1000 bytes is cut and says so" "0|yes" \
+  "$STUB_EXIT|$(has '" (cut at 1000 bytes)\.$')"
 stub 2 "resolve-convention-pattern: usage" "" "junk subject"
-expect "a short resolver diagnostic carries no cut marker" "no" "$(has 'cut at 300 bytes')"
+expect "a short resolver diagnostic carries no cut marker" "no" "$(has '(cut at ')"
 stub 0 "" "^[A-Z]+-[0-9]+: .+" "junk subject"
 expect "a resolved convention still rejects a non-matching subject" 1 "$STUB_EXIT"
 stub 0 "" "^[A-Z]+-[0-9]+: .+" "ABC-1: fine"
@@ -326,7 +351,7 @@ expect "a pattern in automation.json with a line break is refused, not read as t
     err="$(sh "$HERE/resolve-convention-pattern.sh" "$REPO" subject_pattern 2>&1 >"$WORK/out")"
     printf '%s|%s|%s' "$?" "$(<"$WORK/out")" "$(says "$err" 'gives conventions.sourceControl.subjectPattern a value that is empty, of the wrong type or has a control character')"
   )"
-expect "that notice of the hook is not cut" no "$(says "$(refusal "$REPO")" 'cut at 300 bytes')"
+expect "that notice of the hook is not cut" no "$(says "$(refusal "$REPO")" '(cut at ')"
 
 copy="$WORK/copy"
 mkdir -p "$copy/components/lefthook"
@@ -366,7 +391,7 @@ for tool in cat grep mktemp rm tr; do
 done
 err="$( (cd "$REPO" && printf 'feat: x\n' >"$WORK/msg" && PATH="$no_reader" "$SH" "$CHECK" "$WORK/msg") 2>&1 >/dev/null)"
 expect "a jq that fails to run is named, the consequence comes first and the fix is not cut" "yes|yes|no" \
-  "$(says "$err" 'enforcement disabled: automation.json was not read, because the jq on PATH failed to run')|$(says "$err" 'Fix: install a working jq')|$(says "$err" 'cut at 300 bytes')"
+  "$(says "$err" 'enforcement disabled: automation.json was not read, because the jq on PATH failed to run')|$(says "$err" 'Fix: install a working jq')|$(says "$err" '(cut at ')"
 
 expect "the sentinel marker stays on line 2 of the source" yes \
   "$(grep -q 'guardrails-commit-msg-convention' < <(sed -n 2p "$CHECK") && echo yes)"
