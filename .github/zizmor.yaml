@@ -9,7 +9,7 @@ rules:
       - on-pull-request-review.yml
   dangerous-triggers:
     ignore:
-      # false-positive: the rule flags every workflow_run, and this caller runs no pull request code: https://github.com/melodic-software/standards/blob/main/components/zizmor/README.md#ignored-callers
+      # outside-limit: GitHub gives the pull_request runs of Dependabot no Actions secrets; the README quotes what speaks against workflow_run: https://github.com/melodic-software/standards/blob/main/components/zizmor/README.md#ignored-callers
       - on-pull-request-review.yml
       - on-pull-request-unblock.yml
       - on-red-main-recovery.yml
