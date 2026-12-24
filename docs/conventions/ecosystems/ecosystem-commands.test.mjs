@@ -141,7 +141,7 @@ const REPOSITORY_OF = { std: "standards", ciw: "ci-workflows" };
 const normalizeCheckouts = (text) =>
   text
     .replace(/\$\{(std|ciw)\}/gu, "$$$1")
-    .replace(/\bgit -C "\$std"/gu, "git")
+    .replace(/\bgit --git-dir="\$std\/\.git"/gu, "git")
     .replace(/\\?"(?=\/)/gu, "");
 
 const findRepositoryPaths = (text) =>
@@ -736,6 +736,13 @@ function makeFolderWithoutRemote() {
   return folder;
 }
 
+function makeFolderInAnotherClone() {
+  const folder = path.join(makeCloneOnOldBranch(), "standards");
+  mkdirSync(folder);
+  writeConfigs(folder, "checked out");
+  return folder;
+}
+
 function makeCloneOnOldBranch() {
   const origin = mkdtempSync(path.join(scratch, "origin-"));
   const clone = path.join(mkdtempSync(path.join(scratch, "clone-")), "standards");
@@ -793,6 +800,7 @@ for (const [ecosystem, names] of Object.entries(CONFIGS)) {
     for (const [standardsDir, text] of [
       [makeCloneOnOldBranch(), "merged"],
       [makeFolderWithoutRemote(), "checked out"],
+      [makeFolderInAnotherClone(), "checked out"],
     ]) {
       const read = names.map((name) => `${name} ${text}`);
       for (const command of commands) {
