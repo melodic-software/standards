@@ -275,6 +275,7 @@ assert_exit "jq without its program exits 3" 3 "$?"
 
 out="$(unread_reason "$layout/lib" "$jq_only_dir" 3)"
 assert_contains "the reason names the program that is missing" "$out" "automation-conventions-query.jq is not beside automation-conventions.sh"
-assert_not_contains "the reason does not ask for a tool that is there" "$out" "install jq"
+assert_contains "the reason says where to copy the program from" "$out" "Fix: copy it there from components/lefthook/lib of melodic-software/standards"
+assert_not_contains "the reason does not ask for a tool that is there" "$out" "Fix: install"
 
 [[ $FAILED -eq 0 ]] || exit 1
