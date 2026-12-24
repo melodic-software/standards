@@ -136,10 +136,6 @@ read_biome_pin() {
 run_biome() {
   biome_command=$1
   shift
-  case "${layered_config:+shared} $* " in
-    "shared "*"--linter-enabled=false "*) set -- --css-linter-enabled=false --html-linter-enabled=false "$@" ;;
-    *) ;;
-  esac
   "$biome_bin" "$biome_command" ${layered_config:+"--config-path=$layered_config"} --no-errors-on-unmatched "$@" && return 0
   biome_status=$?
   explain_biome_config_error

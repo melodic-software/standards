@@ -15,4 +15,5 @@ standards_root=${src%/.lefthook/pre-commit/*}
 . "$standards_root/components/lefthook/lib/biome-hook.sh" || exit 1
 
 prepare_biome "$hook" "$standards_root"
-run_biome check --write --linter-enabled=false "$@"
+run_biome check --write --linter-enabled=false \
+  ${layered_config:+--css-linter-enabled=false --html-linter-enabled=false} "$@"
