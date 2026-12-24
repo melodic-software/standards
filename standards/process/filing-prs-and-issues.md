@@ -166,7 +166,8 @@ pull-request-only hold label remain, and each means one thing ([loop-lane conven
   present.
 - `needs-human` (pull requests only): pull requests carry no issue fields, so this label holds a
   pull request when an owner decision is needed, and only that: ownership is `session-owned`. On
-  issues, set `Work status` instead, also for a manual step only the owner can do.
+  issues, set `Work status` instead; `needs-human` there also covers a manual step only the
+  owner can do.
 
 Otherwise leave the issue to the automation lanes: file it with the fields above and no routing
 label, and intake triage takes it from there.
