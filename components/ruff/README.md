@@ -49,13 +49,16 @@ boolean-expression (`PLR0916`, max 3), and magic-value (`PLR2004`, exempting
 `tests/**`, `test_*.py`, `*_test.py`, `constants.py`, and `constants/**`)
 thresholds, without selecting those four rules in the base file so a plain
 `ruff check` does not break legacy baselines. The shared static-analysis check
-in `ci-workflows` and [`ruff-complexity.toml`](ruff-complexity.toml) select
-them, and `standards-lint-python` selects `C901` and `PLR0913`. Python
-repositories using pytest should additionally add `extend-select = ["PT"]` in
-their root `ruff.toml` (repositories using stdlib `unittest` omit `PT`). Fix a
-`C901` or `PLR0916` finding by moving a cohesive step or predicate into its own
-named function or returning early; fix `PLR0913` by grouping arguments that
-travel together into a typed dataclass or parameter object per
+in `ci-workflows` reads [`ruff-complexity.toml`](ruff-complexity.toml) (which
+selects `C901` and `PLR0913` only so existing consumer numeric ceilings stay
+stable), and `standards-lint-python` selects `C901` and `PLR0913`. Greenfield
+or opted-in repositories may extend [`ruff-strict.toml`](ruff-strict.toml) to
+also enforce `PLR0916` and `PLR2004`. Python repositories using pytest should
+additionally add `extend-select = ["PT"]` in their root `ruff.toml`
+(repositories using stdlib `unittest` omit `PT`). Fix a `C901` or `PLR0916`
+finding by moving a cohesive step or predicate into its own named function or
+returning early; fix `PLR0913` by grouping arguments that travel together into
+a typed dataclass or parameter object per
 [`standards/review/code-quality.md`](../../standards/review/code-quality.md#parameter-and-model-shape);
 fix `PLR2004` by naming the domain threshold constant. Raising a limit or adding
 `# noqa` is not a fix.

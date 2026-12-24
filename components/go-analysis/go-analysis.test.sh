@@ -15,32 +15,15 @@ require_min_version Go "${go_version#go}" 1.23
 config="$root/.golangci.yml"
 expected_config='version: "2"
 
-formatters:
-  enable:
-    - gci
-    - gofumpt
-
 linters:
   default: none
   enable:
-    - bodyclose
-    - containedctx
-    - contextcheck
     - errcheck
-    - exhaustive
     - govet
     - ineffassign
-    - noctx
     - nolintlint
-    - rowserrcheck
-    - sqlclosecheck
     - staticcheck
     - unused
-  exclusions:
-    rules:
-      - path: _test\.go
-        linters:
-          - mnd
   settings:
     nolintlint:
       allow-unused: false
@@ -198,5 +181,21 @@ assert_nonzero 'golangci-lint complexity config: gocyclo and depguard violations
 assert_contains 'golangci-lint complexity config: gocyclo diagnostic is visible' "$out" '(gocyclo)'
 assert_contains 'golangci-lint complexity config: depguard diagnostic is visible' "$out" '(depguard)'
 assert_contains 'golangci-lint complexity config: depguard names root-cause replacement' "$out" 'Use os or io standard-library functions'
+
+strict_config="$root/components/go-analysis/golangci-strict.yml"
+out="$(golangci-lint config verify --config "$strict_config" 2>&1)"
+rc=$?
+assert_exit 'golangci-lint accepts the opt-in strict v2 config' 0 "$rc"
+assert_silent 'strict config verification has no diagnostics' "$out"
+
+lint_module "$good" "$strict_config" >/dev/null
+rc=$?
+assert_exit 'golangci-lint strict config: good fixture passes' 0 "$?"
+
+out="$(lint_module "$bad_complexity" "$strict_config")"
+rc=$?
+assert_nonzero 'golangci-lint strict config: violations fail' "$rc"
+assert_contains 'golangci-lint strict config: gocyclo diagnostic is visible' "$out" '(gocyclo)'
+assert_contains 'golangci-lint strict config: depguard diagnostic is visible' "$out" '(depguard)'
 
 [[ $FAILED -eq 0 ]] || exit 1
