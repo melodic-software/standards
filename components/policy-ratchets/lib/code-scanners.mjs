@@ -134,13 +134,10 @@ function resolveBudgetTarget(normalizedPath, budgetsKb) {
 
 function resolveExactBudget(normalizedPath, contextBudgets) {
   if (!contextBudgets || typeof contextBudgets !== "object") return null;
-  if (contextBudgets[normalizedPath]) {
-    return { category: normalizedPath, rule: contextBudgets[normalizedPath] };
-  }
-  if (isInstructionFile(normalizedPath) && contextBudgets["AGENTS.md"]) {
-    return { category: "AGENTS.md", rule: contextBudgets["AGENTS.md"] };
-  }
-  return null;
+  const own = contextBudgets[normalizedPath];
+  const shared = isInstructionFile(normalizedPath) ? contextBudgets["AGENTS.md"] : undefined;
+  if (own) return { category: normalizedPath, rule: { ...shared, ...own } };
+  return shared ? { category: "AGENTS.md", rule: shared } : null;
 }
 
 function evaluateExactBudget(normalized, content, actualBytes, exact) {

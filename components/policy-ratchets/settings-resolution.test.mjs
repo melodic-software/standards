@@ -59,13 +59,13 @@ test("the line limit leaves the byte limit and its override in force", () => {
   ]);
 });
 
-test("an override of one exact limit keeps the other default", () => {
-  const files = [{ path: "AGENTS.md", content: linesOf(201) }];
-  assert.deepEqual(
-    blockingRules({ files, ratchets: { contextBudgets: { "AGENTS.md": { maxBytes: 9_000 } } } }),
-    ["context-budget"],
-  );
-});
+for (const path of ["AGENTS.md", "CLAUDE.md", "src/AGENTS.md"]) {
+  test(`a byte override for ${path} keeps the shared line limit`, () => {
+    const files = [{ path, content: linesOf(201) }];
+    const ratchets = { contextBudgets: { [path]: { maxBytes: 9_000 } } };
+    assert.deepEqual(blockingRules({ files, ratchets }), ["context-budget"]);
+  });
+}
 
 test("true and false turn a rule on and off", () => {
   const files = [{ path: WORKFLOW, content: NO_TIMEOUT }];
