@@ -9,6 +9,7 @@ rules:
       - on-pull-request-review.yml
   dangerous-triggers:
     ignore:
+      - on-pull-request-review.yml
       - on-pull-request-unblock.yml
       - on-red-main-recovery.yml
   # https://github.com/melodic-software/standards/blob/main/docs/adr/0010-let-our-own-and-official-vendor-actions-float-and-pin-the-rest.md

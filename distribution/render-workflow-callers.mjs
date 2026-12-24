@@ -187,10 +187,15 @@ ${VERIFY_TRIGGER_JOB}
 
 function renderPrReview({ versionBumpApp } = {}) {
   return `name: On Pull Request Review
+run-name: \${{ github.event_name == 'workflow_run' && format('Dependabot review {0}', github.event.workflow_run.head_sha) || '' }}
 
 on:
   pull_request:
     types: [opened, synchronize, ready_for_review, reopened, unlabeled]
+  workflow_run:
+    workflows: [PR Require Checks]
+    types: [requested]
+    branches: ["dependabot/**"]
   workflow_dispatch:
     inputs:
       pr-number:
@@ -221,12 +226,13 @@ ${VERIFY_TRIGGER_JOB}
       \${{ !cancelled()
       && vars.AUTOMATION_LANES_ENABLED == 'true'
       && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
-      && (github.event_name == 'pull_request'
+      && (github.event_name != 'workflow_dispatch'
         || needs.verify-trigger.outputs.proceed == 'true') }}
     runs-on: ${LIGHT_RUNNER}
     timeout-minutes: 5
     cache-mode: none
     permissions:
+      actions: read
       pull-requests: read
     outputs:
       proceed: \${{ steps.resolve.outputs.proceed }}

@@ -124,6 +124,23 @@ test("a manual Dependabot fleet run only reports unless dry-run is turned off", 
   assert.match(step.env.REPORT_ONLY, /github\.event_name != 'schedule' && inputs\.dry-run/u);
 });
 
+test("each repository of the merge list, and those that merge otherwise, get the message about a waiting update", async () => {
+  const { merge } = await selectRepositories();
+  const job = fleetWorkflow.jobs["report-waiting-updates"];
+  const watched = job.env.REPOSITORIES.split(",").map((name) => `melodic-software/${name}`);
+  const others = ["azure-iac", "ci-workflows", "claude-code-plugins", "games", "standards"];
+  assert.deepEqual(
+    new Set(watched),
+    new Set([...merge, ...others.map((name) => `melodic-software/${name}`)]),
+  );
+  const token = job.steps.find(({ id }) => id === "app-token").with;
+  assert.equal(token.repositories, `\${{ env.REPOSITORIES }}`);
+  assert.deepEqual(
+    Object.entries(token).filter(([name]) => name.startsWith("permission-")),
+    [["permission-pull-requests", "write"]],
+  );
+});
+
 test("the Dependabot fleet jobs merge one list and report the other", () => {
   const { "automerge-dependabot-prs": merge, "report-dependabot-prs": report } = fleetWorkflow.jobs;
   assert.equal(merge.with["dry-run"], false);

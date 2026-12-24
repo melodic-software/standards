@@ -240,6 +240,7 @@ function runDistributionLane(): void {
     "harness/shell/run-tests.sh",
     "distribution/sync-manifest.test.sh",
     "distribution/sync-manifest-dest-overrides.test.sh",
+    "distribution/report-waiting-dependabot.test.sh",
   ]);
   run("node", ["--test", "distribution/compute-sync-targets.test.mjs"]);
   run("bash", ["harness/shell/run-tests.sh", "components/comment-policy/comment-policy.test.sh"]);

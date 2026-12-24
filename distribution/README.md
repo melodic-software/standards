@@ -95,6 +95,8 @@ Per-target `lychee-online-<repo>` components under `components/lychee-online/tar
 
 [`pr-automerge-dependabot-fleet.yml`](../.github/workflows/pr-automerge-dependabot-fleet.yml) runs the merge policy of [`components/dependabot-policy`](../components/dependabot-policy/README.md) once an hour for every repository in its `MERGE_REPOSITORIES` list, with the sync App and one token per repository. No repository needs a workflow of its own for this. It merges or queues an update only when the default branch requires `CI Status` and GitHub reports the pull request ready. The label `do-not-merge` or `needs-human`, or a draft, holds an update; turning auto-merge off does not, because the next run arms it again. This log is public, so a private repository gets counts only. A repository outside the list only ever gets a report. To stop all real merges, empty the list or disable the workflow.
 
+The same hourly run writes one comment on each Dependabot pull request that has been open for more than a day without a hold label. Its own list, `REPOSITORIES`, also names the repositories that merge updates themselves or by hand. The comment says what to do next.
+
 `azure-iac` is not in the list: a merge there can lead to a deploy, so its own `pr-automerge-dependabot.yml` turns package auto-merge off. `ci-workflows` merges through its `pr-automerge-dependabot-queue.yml`.
 
 ## pr-check-contract caller component

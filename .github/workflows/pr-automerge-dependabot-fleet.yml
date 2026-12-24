@@ -90,3 +90,37 @@ jobs:
     secrets:
       STANDARDS_SYNC_APP_CLIENT_ID: ${{ secrets.STANDARDS_SYNC_APP_CLIENT_ID }}
       STANDARDS_SYNC_APP_PRIVATE_KEY: ${{ secrets.STANDARDS_SYNC_APP_PRIVATE_KEY }}
+
+  report-waiting-updates:
+    name: Report Waiting Updates
+    if: ${{ github.event_name == 'schedule' || !inputs.dry-run }}
+    permissions:
+      contents: read
+    environment:
+      name: standards-sync
+      deployment: false
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}
+    timeout-minutes: 5
+    cache-mode: none
+    env:
+      REPOSITORIES: ".github,agent-prompts,automation-console,azure-iac,ci-runner,ci-workflows,claude-code-account-rotation,claude-code-plugins,claude-code-proxy,control-hub,dotfiles,games,github-iac,knowledge-corpus,mcp-servers,pr-pipeline-sandbox,provisioning,songwriting,standards"
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Mint an App token that can comment on pull requests
+        id: app-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ secrets.STANDARDS_SYNC_APP_CLIENT_ID }}
+          private-key: ${{ secrets.STANDARDS_SYNC_APP_PRIVATE_KEY }}
+          owner: melodic-software
+          repositories: ${{ env.REPOSITORIES }}
+          permission-pull-requests: write
+
+      - name: Comment once on each update that waits for more than a day
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: bash distribution/report-waiting-dependabot.sh

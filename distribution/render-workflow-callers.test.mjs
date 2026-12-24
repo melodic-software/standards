@@ -98,14 +98,34 @@ test("the contract check is one short job with no options", () => {
   ]);
 });
 
-test("the review callers never start on workflow_run and use the reviews role's secrets", () => {
+test("the review callers start for Dependabot from its requested checks and use the reviews role's secrets", () => {
   for (const source of [
     "components/pr-review/on-pull-request-review.yml",
     "components/pr-review/on-pull-request-review-version-bump.yml",
     ".github/workflows/on-pull-request-review.yml",
   ]) {
-    const { on, jobs } = parse(outputs[source]);
-    assert.deepEqual(Object.keys(on), ["pull_request", "workflow_dispatch"], source);
+    const { on, jobs, "run-name": runName } = parse(outputs[source]);
+    assert.deepEqual(
+      Object.keys(on),
+      ["pull_request", "workflow_run", "workflow_dispatch"],
+      source,
+    );
+    assert.deepEqual(
+      on.workflow_run,
+      {
+        workflows: ["PR Require Checks"],
+        types: ["requested"],
+        branches: ["dependabot/**"],
+      },
+      source,
+    );
+    assert.ok(
+      runName.includes("format('Dependabot review {0}', github.event.workflow_run.head_sha)"),
+      source,
+    );
+    const resolve = jobs["resolve-review-trigger"];
+    assert.deepEqual(resolve.permissions, { actions: "read", "pull-requests": "read" }, source);
+    assert.ok(resolve.if.includes("github.event_name != 'workflow_dispatch'"), source);
     assert.equal(on.workflow_dispatch.inputs["head-sha"].default, "", source);
     const review = jobs["review-pull-request"];
     assert.deepEqual(review.needs, ["verify-trigger", "resolve-review-trigger"], source);
