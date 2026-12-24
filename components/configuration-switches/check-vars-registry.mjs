@@ -164,7 +164,7 @@ async function scanFileVarRefs({ root, rel, allowedNames, referencedNames, findi
       file: ref.file,
       line: ref.line,
       name: ref.name,
-      message: `Unregistered Actions variable \`vars.${ref.name}\`. Fix: register it in components/configuration-switches/switches.json (org-wide) or .github/repo-vars.json (repo-local), or remove the stale reference. Not a fix: suppressing the check or inventing an alias.`,
+      message: `Unregistered Actions variable \`vars.${ref.name}\`. Fix: correct a misspelled name or remove a stale reference. Register a real variable in one place: .github/repo-vars.json when only this repository uses it, or in components/configuration-switches of melodic-software/standards when the organization sets it or several repositories use it (switches.json for an on/off switch, org-vars.json for any other variable). Not a fix: suppressing the check or inventing an alias.`,
     });
   }
   return true;

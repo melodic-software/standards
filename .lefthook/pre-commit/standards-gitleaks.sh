@@ -22,7 +22,7 @@ case "$status" in
     cat >&2 <<'EOT'
 standards-gitleaks: each finding above is a possible secret in the staged changes, with its file, line, rule and fingerprint.
 Fix: delete the secret, and rotate it if it was ever pushed or shared.
-Verified false positive: put gitleaks:allow and the reason in a comment on that line, or add the fingerprint to .gitleaksignore.
+Verified false positive: put "gitleaks:allow false-positive: <why>" in a comment on that line, or add the fingerprint to .gitleaksignore with "# false-positive: <why>: <link to the evidence>" directly above it.
 Both clear only standards-gitleaks. The guardrails content scan ignores both, so if it also reports the line, change the text.
 Not a fix: either one on a real secret, or a looser .gitleaks.toml.
 EOT

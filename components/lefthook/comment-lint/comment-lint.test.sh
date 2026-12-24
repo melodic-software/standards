@@ -518,6 +518,35 @@ git -C "$named_checkout" add components/comment-policy
 expect "another standards repository with a checkout blocks under its baseline" \
   "1|$(finding src/a.sh 3 necessary)" "$(check "$REPO")"
 
+new_repo
+printf 'standards_repository: melodic-software/standards\n' >"$REPO/docs/conventions/source-control.yaml"
+printf '{ "checks": {} }\n' >"$REPO/automation.json"
+git -C "$REPO" add -A
+commit_repo base
+mkdir -p "$REPO/.git/info/lefthook-remotes"
+ln -s "$(cd "$PLUGIN/../.." && pwd)" "$REPO/.git/info/lefthook-remotes/standards-main"
+stated_marker="$(sed -n 's/.*"fixGuidance": ".* put `\([^`]*\)` on it.*/\1/p' "$PLUGIN/../literal-ban-policy/model-version.json")"
+stated_marker="${stated_marker/<category>: <why>/outside-limit: the API takes only this name}"
+MODEL_NAME='opus''-4-1'
+hook_exits() {
+  local hook codes=''
+  for hook in standards-policy-ratchets standards-comment-lint; do
+    (cd "$REPO" && sh "$REPO/.git/info/lefthook-remotes/standards-main/.lefthook/pre-commit/$hook.sh" >/dev/null 2>&1 </dev/null)
+    codes+="$hook $? "
+  done
+  printf '%s' "$codes"
+}
+stage_text app.py "MODEL = \"$MODEL_NAME\""$'\n'
+expect "a versioned model name without the marker fails the ratchets only" \
+  "standards-policy-ratchets 1 standards-comment-lint 0 " "$(hook_exits)"
+stage_text app.py "MODEL = \"$MODEL_NAME\"  # $stated_marker"$'\n'
+stage_text app.js "// $stated_marker"$'\n'"export const model = \"$MODEL_NAME\";"$'\n'
+stage_text app.sql "-- $stated_marker"$'\n'"SELECT '$MODEL_NAME';"$'\n'
+stage_text app.css "/* $stated_marker */"$'\n'".m::before { content: \"$MODEL_NAME\"; }"$'\n'
+stage_text app.html "<!-- $stated_marker -->"$'\n'"<p>$MODEL_NAME</p>"$'\n'
+expect "the exception that the model-version message states passes both hooks" \
+  "standards-policy-ratchets 0 standards-comment-lint 0 " "$(hook_exits)"
+
 new_repo 'comment_lint_exclude:' '  - "own/**"'
 printf 'comment_lint: block\ncomment_lint_exclude:\n  - "org/**"\n' >"$REPO/docs/conventions/comment-policy.org.yaml"
 stage_fixture planted.sh.txt org/a.sh

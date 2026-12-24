@@ -15,6 +15,46 @@
       "name": "LANE_TRANSCRIPT_PUBLIC_KEY",
       "scope": "organization",
       "description": "Canonical public key used to verify sealed automation lane scan transcripts (replaces legacy SCAN_SEAL_PUBLIC_KEY)."
+    },
+    {
+      "name": "APP_CLIENT_ID",
+      "scope": "organization",
+      "description": "Client ID of the GitHub App that github-iac uses to govern the organization."
+    },
+    {
+      "name": "AZURE_CLIENT_ID",
+      "scope": "organization",
+      "description": "Client ID that the azure-iac workflows use for the Azure OIDC login."
+    },
+    {
+      "name": "AZURE_TENANT_ID",
+      "scope": "organization",
+      "description": "Azure tenant that the azure-iac workflows log in to."
+    },
+    {
+      "name": "AZURE_SUBSCRIPTION_ID",
+      "scope": "organization",
+      "description": "Azure subscription that the azure-iac workflows deploy to."
+    },
+    {
+      "name": "CLAUDE_EVALS_DISABLED",
+      "scope": "organization",
+      "description": "Kill switch for the plugin evals, which run only while it is exactly \"false\". Unset stops them, so it does not fit the _DISABLED contract of switches.json."
+    },
+    {
+      "name": "KEY_CREDIT_RESET_AT",
+      "scope": "organization",
+      "description": "Time of the last API key credit reset. The model credential selection ignores credit stops up to then."
+    },
+    {
+      "name": "PLUGIN_RELEASE_APP_CLIENT_ID",
+      "scope": "repository",
+      "description": "Client ID of the GitHub App that release and maintenance workflows of several repositories use."
+    },
+    {
+      "name": "AUTOMATION_LANES_APP_SENDER_ID",
+      "scope": "repository",
+      "description": "Sender ID of the automation lanes GitHub App, set in each repository that runs the lanes."
     }
   ]
 }
