@@ -17,8 +17,8 @@ Routine, verified work that stays inside settled intent and threat boundaries mo
 Review lanes and semantic risk classifiers evaluate changes across four axes:
 
 - **Risk (`security-critical`, `cost-risk`):** Judge real security exposure, credential and token-broker integrity, trust-root modifications, and metered billing or compute risk against the repository's plain-English threat model rather than relying solely on filename regexes or diff size. Friction holds (path, bot-author, or pin ceremonies that guard only against the owner's own actors) are not human stop reasons; takeover-set controls (trusted triggers, kill switches, token minting, trusted-actor lists, `CODEOWNERS`, submodules, and fail-closed cost gates) remain full-severity controls.
-- **Architecture (`design-change`):** Enforce documented structural invariants (module boundaries, pure-vs-I/O separation, vertical-slice isolation, harness and vendor neutrality, and schema or wire-contract compatibility). Escalate primary-design changes that alter those invariants; settle local implementation means from evidence without human escalation.
-- **Decisions (`intent-change`):** Escalate changes that alter product scope, user-facing contract semantics, or competing design trade-offs not covered by an owner-approved plan or an `agent-ready` work item.
+- **Architecture (`design-change`):** Enforce documented structural invariants (module boundaries, pure-vs-I/O separation, vertical-slice isolation, harness and vendor neutrality, and schema or wire-contract compatibility). A change that alters one of them is Tier 2 of the [autonomy boundaries](https://github.com/melodic-software/standards/blob/main/standards/process/autonomy-boundaries.md): an agent that did not write it decides from evidence.
+- **Decisions (`intent-change`):** Escalate changes that alter intent, product scope or user-facing contract semantics and are not covered by an owner-approved plan or an `agent-ready` work item. A choice between technical options is no reason to escalate: judge its evidence.
 - **Break-glass (`break-glass`):** Permit scoped relaxation of non-security pre-land ceremony during verified active incidents—such as red-`main` recovery or revert pull requests and urgent security-patch fixes—when verified against trusted default-branch rules and labeled `break-glass`. Break-glass never waives security findings, secret or credential checks, or billing gates, and never self-approves untrusted policy edits.
 
 ## Policy cascade and file conventions
@@ -29,7 +29,7 @@ Review and classification lanes resolve policy layers strictly from the default 
 2. **Repository root policy:** `docs/review/policy.md` (backward-compatible fallback: `docs/review/owner-threat-model.md`). States the system's plain-English description and overrides across the four axes (**Risk**, **Architecture**, **Decisions**, **Break-glass**).
 3. **Nested directory policy:** `REVIEW-POLICY.md` in any directory, loaded **only** when the pull-request diff touches files under that directory.
 
-**Fail-closed policy self-edits:** Any pull request modifying `docs/review/**`, `**/REVIEW-POLICY.md`, `REVIEW.md`, or `CODEOWNERS` sets `policySelfEdit: true` and requires enforcing security and human review. A pull request may never weaken or bypass the policy governing its own merge.
+**Fail-closed policy self-edits:** Any pull request modifying `docs/review/**`, `**/REVIEW-POLICY.md`, `REVIEW.md`, or `CODEOWNERS` sets `policySelfEdit: true`. It needs a passing code review and security review, and an agent session that did not write it merges it by hand. Where Tier 3 of the [autonomy boundaries](https://github.com/melodic-software/standards/blob/main/standards/process/autonomy-boundaries.md) applies too, it waits for the owner. A pull request may never weaken or bypass the policy governing its own merge.
 
 ## Rapid security-patch and Dependabot batch fast-track
 
@@ -42,4 +42,4 @@ Dependency and security-patch routing delegates to [`components/dependabot-polic
 
 - **Pattern-level deduplication:** Comment once per recurring pattern with representative file and line locations instead of repeating per-instance comments across every occurrence in the diff.
 - **No reopening closed findings:** On follow-up review rounds, inspect new and changed hunks only. Never reopen or re-raise findings already closed, resolved, or dismissed on untouched hunks unless new edits reintroduce the defect.
-- **Draft pull requests:** Automated review lanes skip draft pull requests by default while repositories keep `prContract.draft: "allow"` so proposal-only draft pull requests remain usable.
+- **Draft pull requests:** Automated review lanes skip draft pull requests by default while repositories keep `prContract.draft: "allow"` so Tier 2 draft pull requests remain usable.
