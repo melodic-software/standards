@@ -167,10 +167,8 @@ class TemplateComments(unittest.TestCase):
         )
 
     def test_the_opening_comment_passes_where_the_policy_keeps_it(self):
-        options = lint.LintOptions(keep_opening=True)
         text = LONG + "x=1\n" + LONG
-        got = lint.findings("a.sh.tmpl", text, [(1, 9)], "necessary", options)
-        self.assertEqual([int(f.split(":")[1]) for f in got], [4, 5])
+        self.assertEqual(flagged("a.sh.tmpl", text, keep_opening=True), [4, 5])
 
 
 if __name__ == "__main__":

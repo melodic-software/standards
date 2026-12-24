@@ -10,12 +10,6 @@ import { parseArgs } from "node:util";
 
 import { parse as parseYaml } from "yaml";
 
-import {
-  collectPolicyScanFiles,
-  loadWorkingTreeConfig,
-} from "../../components/policy-ratchets/check-policy-ratchets.mjs";
-import { evaluateUnwiredTests } from "../../components/policy-ratchets/lib/unwired-tests.mjs";
-
 const ALLOWED_ISSUE_FILING_MAINTENANCE_WORKFLOWS = new Set([
   "maintenance-audit-fleet.yml",
   "maintenance-audit-scheduled-workflows.yml",
@@ -365,14 +359,6 @@ export async function checkComponentStructureAndPins(root) {
   return findings;
 }
 
-export async function checkTestWiring(root, { useGit = true } = {}) {
-  const { files } = collectPolicyScanFiles(root, await listRepoFiles(root, { useGit }));
-  const { ratchets } = loadWorkingTreeConfig(root, "");
-  return evaluateUnwiredTests(files, { ...ratchets, unwiredTests: "error" }).map(
-    ({ rule, file, message }) => ({ rule, file, message }),
-  );
-}
-
 export async function scanRepoContracts({ root, useGit = true }) {
   const groups = await Promise.all([
     checkMaintenanceWorkflowIssuePolicy(root),
@@ -381,7 +367,6 @@ export async function scanRepoContracts({ root, useGit = true }) {
     checkAdrFormatContract(root),
     checkDependabotLockfileCoverage(root, { useGit }),
     checkComponentStructureAndPins(root),
-    checkTestWiring(root, { useGit }),
   ]);
   return groups.flat();
 }

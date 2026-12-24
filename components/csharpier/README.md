@@ -25,7 +25,7 @@ ecosystem radar.
 
 ## Adoption
 
-1. Copy `.csharpierrc.json` to the repository root (or sync when enrolled).
+1. Copy `.csharpierrc.json` to the repository root. It is not synced.
 2. Add the pinned `csharpier` entry from `dotnet-tools.json` to
    `.config/dotnet-tools.json` and run `dotnet tool restore`.
 3. Wire a staged pre-commit job in `lefthook.yml`:

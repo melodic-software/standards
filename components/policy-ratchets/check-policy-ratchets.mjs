@@ -11,6 +11,7 @@ import { findExceptionProblems } from "../literal-ban-policy/lib/exceptions.mjs"
 import {
   CONFIG_PROBE_ORDER,
   DEFAULT_CONFIG_PATH,
+  LITERAL_SKIPPED_PATH_RE,
   SKIPPED_PATH_RE,
 } from "../literal-ban-policy/lib/repository-paths.mjs";
 import { decodeBidiCandidateBytes, isBinaryPath, isKnownTextPath } from "./lib/code-scanners.mjs";
@@ -274,24 +275,33 @@ function openIndex(rootDir, comparisonCommit) {
   };
 }
 
-export function collectPolicyScanFiles(
-  rootDir,
-  trackedFiles,
-  { readEntry } = openWorkingTree(rootDir),
-) {
-  const files = [];
-  const bidiFiles = [];
+function listScopes(filePath) {
+  if (!SKIPPED_PATH_RE.test(filePath)) return ["files", "bidiFiles"];
+  return [
+    ...(GITHUB_FIXTURES_PATTERN.test(filePath) ? ["bidiFiles"] : []),
+    ...(LITERAL_SKIPPED_PATH_RE.test(filePath) ? [] : ["fixtureFiles"]),
+  ];
+}
+
+function separateFixtures(entries) {
+  const { fixtureFiles = [], files = [] } = Object.groupBy(
+    entries,
+    ({ path: filePath, basePath = filePath }) =>
+      SKIPPED_PATH_RE.test(basePath) ? "fixtureFiles" : "files",
+  );
+  return { files, fixtureFiles };
+}
+
+function collectPolicyScanFiles(trackedFiles, { readEntry }) {
+  const collected = { files: [], bidiFiles: [], fixtureFiles: [] };
   for (const normalized of trackedFiles) {
     if (isBinaryPath(normalized)) continue;
-    const isGithubFixture = GITHUB_FIXTURES_PATTERN.test(normalized);
-    const isSkipped = SKIPPED_PATH_RE.test(normalized);
-    if (isSkipped && !isGithubFixture) continue;
-    const entry = readEntry(normalized);
+    const scopes = listScopes(normalized);
+    const entry = scopes.length > 0 && readEntry(normalized);
     if (!entry) continue;
-    bidiFiles.push(entry);
-    if (!isSkipped) files.push(entry);
+    for (const scope of scopes) collected[scope].push(entry);
   }
-  return { files, bidiFiles };
+  return collected;
 }
 
 function requireValidMode(source, key, mode) {
@@ -352,7 +362,7 @@ function isSubstitute(configPath, found) {
   return isExplicit(configPath) && found !== configPath;
 }
 
-export function loadWorkingTreeConfig(rootDir, configPath) {
+function loadWorkingTreeConfig(rootDir, configPath) {
   const found = configCandidates(configPath).find((c) => existsSync(path.join(rootDir, c)));
   if (!found) {
     return { ratchets: {}, source: "working tree (no config file; shipped defaults)" };
@@ -458,7 +468,8 @@ function collectBaseSnapshot(rootDir, comparisonCommit, headFiles, { diffFlags, 
     content: baseContents.get(filePath) ?? content,
   }));
   baseFiles.push(...listNewSharedWorkflows(rootDir, headFiles, baseTree));
-  return { baseFiles, changedFiles };
+  const { files, fixtureFiles } = separateFixtures(baseFiles);
+  return { baseFiles: files, baseFixtureFiles: fixtureFiles, changedFiles };
 }
 
 function readChangedPaths(rootDir, ...revision) {
@@ -495,12 +506,13 @@ export function collectChanges(
   { diffFlags, readEntry, baseTree } = openWorkingTree(rootDir, comparisonCommit),
 ) {
   const changedPaths = readChangedPaths(rootDir, ...diffFlags, comparisonCommit);
-  const isScanned = (filePath) => !isBinaryPath(filePath) && !SKIPPED_PATH_RE.test(filePath);
+  const isScanned = (filePath) =>
+    !isBinaryPath(filePath) && !LITERAL_SKIPPED_PATH_RE.test(filePath);
   const headPaths = new Set([
     ...changedPaths.map(({ headPath }) => headPath),
     ...scannedPaths.filter((scannedPath) => !baseTree.has(scannedPath)),
   ]);
-  const files = [...headPaths].filter(isScanned).map((headPath) => readEntry(headPath));
+  const entries = [...headPaths].filter(isScanned).map((headPath) => readEntry(headPath));
   const baseEntries = changedPaths.filter(
     ({ basePath }) => isScanned(basePath) && baseTree.get(basePath)?.type === "blob",
   );
@@ -508,14 +520,15 @@ export function collectChanges(
     rootDir,
     baseEntries.map(({ basePath }) => baseTree.get(basePath).oid),
   );
-  return {
-    files: files.filter(Boolean),
-    baseFiles: baseEntries.map(({ basePath, headPath }, index) => ({
+  const head = separateFixtures(entries.filter(Boolean));
+  const base = separateFixtures(
+    baseEntries.map(({ basePath, headPath }, index) => ({
       path: headPath,
       basePath,
       content: decodeBidiCandidateBytes(contents[index]),
     })),
-  };
+  );
+  return { ...head, baseFiles: base.files, baseFixtureFiles: base.fixtureFiles };
 }
 
 function loadMutationReport(rootDir, reportPath) {
@@ -526,7 +539,7 @@ function loadMutationReport(rootDir, reportPath) {
 }
 
 function collectWholeTree(rootDir, comparisonCommit, source) {
-  const { files } = collectPolicyScanFiles(rootDir, listTrackedFiles(rootDir), source);
+  const { files } = collectPolicyScanFiles(listTrackedFiles(rootDir), source);
   if (!comparisonCommit) return { repositoryFiles: files };
   const { baseFiles } = collectBaseSnapshot(rootDir, comparisonCommit, files, source);
   return { repositoryFiles: files, baseRepositoryFiles: baseFiles };
@@ -554,7 +567,7 @@ function findDefaultBranchMergeBase(rootDir) {
   return status === 0 ? stdout.toString("utf8").trim() : "";
 }
 
-function keepSuppressionsNewToDefaultBranch(rootDir, scannedFiles, evaluation) {
+function keepSuppressionsNewToDefaultBranch(rootDir, scanned, evaluation) {
   const { [SUPPRESSION_GROWTH_RULE]: suppressions, others = [] } = Object.groupBy(
     evaluation.blockingFindings,
     ({ rule }) => (rule === SUPPRESSION_GROWTH_RULE ? rule : "others"),
@@ -563,12 +576,18 @@ function keepSuppressionsNewToDefaultBranch(rootDir, scannedFiles, evaluation) {
   const mergeBase = findDefaultBranchMergeBase(rootDir);
   if (!mergeBase) return evaluation;
   const changes = collectChanges(rootDir, mergeBase, [], openIndex(rootDir, mergeBase));
-  const changedPaths = new Set(changes.files.map((file) => file.path));
-  const restoredFiles = scannedFiles.filter((file) => !changedPaths.has(file.path));
+  const changedPaths = new Set(
+    [...changes.files, ...changes.fixtureFiles].map((file) => file.path),
+  );
+  const isRestored = (file) => !changedPaths.has(file.path);
+  const files = scanned.files.filter(isRestored);
+  const fixtureFiles = scanned.fixtureFiles.filter(isRestored);
   const newSuppressions = keepSuppressionsNewTo(
     {
-      files: [...changes.files, ...restoredFiles],
-      baseFiles: [...changes.baseFiles, ...restoredFiles],
+      files: [...changes.files, ...files],
+      baseFiles: [...changes.baseFiles, ...files],
+      fixtureFiles: [...changes.fixtureFiles, ...fixtureFiles],
+      baseFixtureFiles: [...changes.baseFixtureFiles, ...fixtureFiles],
     },
     suppressions,
   );
@@ -626,11 +645,12 @@ export function runPolicyRatchets(options = {}) {
     ? selectStagedFiles(rootDir, comparisonCommit)
     : selectWorkingTreeFiles(rootDir, comparisonCommit, options);
   const gitBinaryPaths = collectGitBinaryPaths(rootDir, trackedFiles, baseRef);
-  const { files, bidiFiles } = collectPolicyScanFiles(rootDir, trackedFiles, sources[0]);
+  const { files, bidiFiles, fixtureFiles } = collectPolicyScanFiles(trackedFiles, sources[0]);
+  const comparedFiles = [...files, ...fixtureFiles];
   const baseSnapshots = sources.map((source) =>
     comparisonCommit
       ? {
-          ...collectBaseSnapshot(rootDir, source.comparisonCommit, files, source),
+          ...collectBaseSnapshot(rootDir, source.comparisonCommit, comparedFiles, source),
           changes: collectChanges(rootDir, source.comparisonCommit, trackedFiles, source),
         }
       : undefined,
@@ -644,6 +664,7 @@ export function runPolicyRatchets(options = {}) {
         evaluatePolicyRatchets({
           files,
           bidiFiles,
+          fixtureFiles,
           ...wholeTree,
           gitBinaryPaths,
           ...baseSnapshot,
@@ -661,7 +682,7 @@ export function runPolicyRatchets(options = {}) {
   );
   const evaluation =
     options.staged && !options.baseRef
-      ? keepSuppressionsNewToDefaultBranch(rootDir, files, strictest)
+      ? keepSuppressionsNewToDefaultBranch(rootDir, { files, fixtureFiles }, strictest)
       : strictest;
   return {
     ...evaluation,

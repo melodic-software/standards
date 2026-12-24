@@ -7,23 +7,13 @@ CHECK="$HERE/comment-lint.sh"
 PLUGIN="$(cd "$HERE/.." && pwd)"
 # shellcheck source=../lib/real-tool.sh
 source "$PLUGIN/lib/real-tool.sh"
+# shellcheck source=../lib/git-hooks-test-helpers.sh
+source "$PLUGIN/lib/git-hooks-test-helpers.sh"
 FIXTURES="$HERE/fixtures"
 
 WORK="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORK"' EXIT
 export GIT_CONFIG_GLOBAL="$WORK/no-global" GIT_CONFIG_NOSYSTEM=1
-
-PASS=0
-FAIL=0
-expect() {
-  if [[ "$2" == "$3" ]]; then
-    echo "ok: $1"
-    PASS=$((PASS + 1))
-  else
-    echo "FAIL: $1: want [$2] got [$3]" >&2
-    FAIL=$((FAIL + 1))
-  fi
-}
 
 finding() {
   printf '%s:%s: comment outside the %s posture: ' "$1" "$2" "$3"
@@ -34,6 +24,18 @@ finding() {
   fi
   printf '/code-tidying:remove-comments fixes it'
 }
+findings() {
+  local file="$1" posture="$2" line
+  shift 2
+  for line; do
+    finding "$file" "$line" "$posture"
+    printf '\n'
+  done
+}
+skipped() {
+  printf 'code-tidying: comment lint skipped %s (%s)' "$1" "$2"
+}
+GENERATED='a generated or sync-managed marker in its first 10 lines'
 NOT_A_FIX_NONE=$'\nNot a fix: a link, a reworded comment, or a comment_lint_allow or comment_lint_exclude entry.'
 NOT_A_FIX=$'\nNot a fix: a link to a source that does not force this code, a reworded comment, or a comment_lint_allow or comment_lint_exclude entry.'
 
@@ -58,16 +60,30 @@ new_repo() {
   printf '%s\n' "$@" >"$REPO/docs/conventions/comment-policy.yaml"
   printf 'x=1\n' >"$REPO/seed.sh"
   git -C "$REPO" add -A
-  git -C "$REPO" commit -q -m seed --no-verify
+  commit_repo seed
+}
+
+lint_err() {
+  local repo="$1"
+  shift
+  (cd "$repo" && bash "$CHECK" "$@" 2>&1 >/dev/null </dev/null)
 }
 
 check() {
-  local repo="$1" err rc
-  shift
-  err="$(cd "$repo" && bash "$CHECK" "$@" 2>&1 >/dev/null </dev/null)"
+  local err rc
+  err="$(lint_err "$@")"
   rc=$?
   err="${err%"$NOT_A_FIX"}"
   printf '%s|%s' "$rc" "${err%"$NOT_A_FIX_NONE"}"
+}
+
+stage_text() {
+  printf '%s' "$2" >"$REPO/$1"
+  git -C "$REPO" add -- "$1"
+}
+
+commit_repo() {
+  git -C "$REPO" commit -q -m "$1" --no-verify
 }
 
 stage_fixture() {
@@ -78,11 +94,9 @@ stage_fixture() {
 }
 
 planted() {
-  local target="$1" posture="$2" line first=1
+  local target="$1" posture="$2" line
   while IFS=: read -r line _; do
-    ((first)) || printf '\n'
-    first=0
-    finding "$target" "$line" "$posture"
+    findings "$target" "$posture" "$line"
   done < <(grep -n PLANTED "$REPO/$target")
 }
 
@@ -94,8 +108,7 @@ expect "--help prints the usage and exits 0" "0|yes" \
   )"
 
 new_repo 'comment_lint: block'
-printf 'x=1\n# a planted note\n' >"$REPO/seed.sh"
-git -C "$REPO" add seed.sh
+stage_text seed.sh $'x=1\n# a planted note\n'
 NOPY="$WORK/nopy"
 mkdir -p "$NOPY"
 for t in git bash sed awk cat mktemp rm dirname grep tr head mkdir pwd cp; do
@@ -143,7 +156,7 @@ for level in report block; do
   printf 'x=1\n# note\n' >"$REPO/ok.sh"
   printf 'y=1\n' >"$REPO/bad.sh"
   git -C "$REPO" add ok.sh bad.sh
-  out="$(cd "$REPO" && PATH="$UNPARSED:$PATH" bash "$CHECK" 2>&1 >/dev/null </dev/null)"
+  out="$(PATH="$UNPARSED:$PATH" lint_err "$REPO")"
   rc=$?
   expect "$level, one file unparsed: exit 2, and the other file's finding is still reported" "2|yes|yes" \
     "$rc|$(grep -qxF "$(finding ok.sh 2 necessary)" <<<"$out" && echo yes)|$(grep -qF 'bad.sh: not judged' <<<"$out" && echo yes)"
@@ -151,9 +164,8 @@ done
 
 printf 'set -T\ntrap '\''[[ "$BASH_COMMAND" != judge_input=* ]] || sleep 0.5'\'' DEBUG\n' >"$WORK/slow-start"
 new_repo 'comment_lint: block'
-printf 'x=1\n# note\n' >"$REPO/ok.sh"
-git -C "$REPO" add ok.sh
-out="$(cd "$REPO" && BASH_ENV="$WORK/slow-start" PATH="$UNPARSED:$PATH" bash "$CHECK" 2>&1 >/dev/null </dev/null)"
+stage_text ok.sh $'x=1\n# note\n'
+out="$(BASH_ENV="$WORK/slow-start" PATH="$UNPARSED:$PATH" lint_err "$REPO")"
 rc=$?
 expect "a judge that ends before the lint writes to it: exit 2, and its finding is still reported" "2|1|0" \
   "$rc|$(grep -cxF "$(finding ok.sh 2 necessary)" <<<"$out")|$(grep -cE 'unbound variable|ambiguous redirect' <<<"$out")"
@@ -171,9 +183,8 @@ done
 printf '#!/bin/sh\necho boom >&2\nexit 4\n' >"$UNPARSED/python3"
 for level in report block; do
   new_repo "comment_lint: $level"
-  printf 'x=1\n# note\n' >"$REPO/ok.sh"
-  git -C "$REPO" add ok.sh
-  out="$(cd "$REPO" && PATH="$UNPARSED:$PATH" bash "$CHECK" 2>&1 >/dev/null </dev/null)"
+  stage_text ok.sh $'x=1\n# note\n'
+  out="$(PATH="$UNPARSED:$PATH" lint_err "$REPO")"
   expect "$level, a judge that fails: exit 2, the failure named" "2|yes|yes" \
     "$?|$(grep -qx boom <<<"$out" && echo yes)|$(grep -q 'comment-lint.py exited 4 while' <<<"$out" && echo yes)"
 done
@@ -182,7 +193,7 @@ printf 'comment_lint: report\n' >"$policy"
 mkdir "$WORK/broken-diff"
 printf '#!/bin/sh\ncase " $* " in *" -U0 "*) exit 3 ;; esac\nexec "%s" "$@"\n' "$(real_tool::path git)" >"$WORK/broken-diff/git"
 chmod +x "$WORK/broken-diff/git"
-out="$(cd "$REPO" && PATH="$WORK/broken-diff:$PATH" bash "$CHECK" 2>&1 >/dev/null </dev/null)"
+out="$(PATH="$WORK/broken-diff:$PATH" lint_err "$REPO")"
 expect "a change git cannot list exits 2" "2|yes" "$?|$(grep -q 'git exited 3 while' <<<"$out" && echo yes)"
 
 printf '#!/bin/sh\nexec %q "$@"\n' "$REAL_PY" >"$PYDIR/python3"
@@ -199,7 +210,7 @@ done
 
 new_repo 'comment_lint: block'
 stage_fixture reworded-base.sh.txt src/reworded.sh
-git -C "$REPO" commit -q -m base --no-verify
+commit_repo base
 stage_fixture reworded.sh.txt src/reworded.sh
 expect "a reworded comment that lost its link fails, a reworded comment that already failed passes" \
   "1|$(planted src/reworded.sh necessary)" "$(check "$REPO")"
@@ -211,13 +222,13 @@ linked_block() {
 LINK_LINE=$'# https://example.com/docs/idle-timeout\n'
 new_repo 'comment_lint: block'
 linked_block 1 "$LINK_LINE"
-git -C "$REPO" commit -q -m base --no-verify
+commit_repo base
 linked_block 1 ''
 expect "deleting only the link line fails the comment it leaves" "1|$(finding a.sh 4 necessary)" "$(check "$REPO")"
-git -C "$REPO" commit -q -m unlink --no-verify
+commit_repo unlink
 git -C "$REPO" switch -q -c topic HEAD~1
 linked_block 2 "$LINK_LINE"
-git -C "$REPO" commit -q -m topic --no-verify
+commit_repo topic
 git -C "$REPO" merge -q --no-commit --no-ff - >/dev/null 2>&1
 expect "a merge does not answer for the link the other branch deleted" "0||" \
   "$(check "$REPO")|$(git -C "$REPO" show :a.sh | grep example)"
@@ -229,12 +240,7 @@ expect "block, a workflow: a reason on a permissions scope passes, except conten
 new_repo 'comment_lint: block'
 stage_fixture permissions.yml.txt src/permissions.yml
 expect "block, the same YAML outside .github/workflows: every reason fails" \
-  "1|$(finding src/permissions.yml 4 necessary)
-$(finding src/permissions.yml 5 necessary)
-$(finding src/permissions.yml 10 necessary)
-$(finding src/permissions.yml 11 necessary)
-$(finding src/permissions.yml 12 necessary)
-$(finding src/permissions.yml 16 necessary)" "$(check "$REPO")"
+  "1|$(findings src/permissions.yml necessary 4 5 10 11 12 16)" "$(check "$REPO")"
 
 new_repo 'comment_lint: block'
 stage_fixture quiet.sh.txt src/quiet.sh
@@ -246,49 +252,37 @@ stage_fixture shape2.sh.txt notes/shape2.md
 expect "a file whose extension is not in the code list is not judged" "0|" "$(check "$REPO")"
 
 new_repo 'comment_lint: block'
-printf 'x=1\n# old note\n' >"$REPO/seed.sh"
-git -C "$REPO" add seed.sh
-git -C "$REPO" commit -q -m old --no-verify
-printf 'x=1\n# old note\ny=2\n' >"$REPO/seed.sh"
-git -C "$REPO" add seed.sh
+stage_text seed.sh $'x=1\n# old note\n'
+commit_repo old
+stage_text seed.sh $'x=1\n# old note\ny=2\n'
 expect "a comment on a line the change did not add never fails" "0|" "$(check "$REPO")"
 
 new_repo 'comment_lint: block'
-printf 'if x; then\n# old note\ny=2\nfi\n' >"$REPO/seed.sh"
-git -C "$REPO" add seed.sh
-git -C "$REPO" commit -q -m old --no-verify
-printf 'if x; then\n  # old note\n  y=2\nfi\n' >"$REPO/seed.sh"
-git -C "$REPO" add seed.sh
+stage_text seed.sh $'if x; then\n# old note\ny=2\nfi\n'
+commit_repo old
+stage_text seed.sh $'if x; then\n  # old note\n  y=2\nfi\n'
 expect "a formatter-only reindent of a file holding a comment passes" "0|" "$(check "$REPO")"
-printf 'if x; then\n  # old note\n  # new note\n  y=2\nfi\n' >"$REPO/seed.sh"
-git -C "$REPO" add seed.sh
+stage_text seed.sh $'if x; then\n  # old note\n  # new note\n  y=2\nfi\n'
 expect "a comment added beside a reindented one still fails" "1|$(finding seed.sh 3 necessary)" "$(check "$REPO")"
 
 new_repo 'comment_lint: block'
-printf 'A=""  # first note\nB=1   # second note\nC=2\n' >"$REPO/seed.sh"
-git -C "$REPO" add seed.sh
-git -C "$REPO" commit -q -m old --no-verify
-printf 'A="" # first note\nB=1 # second note\nC=2\n' >"$REPO/seed.sh"
-git -C "$REPO" add seed.sh
+stage_text seed.sh $'A=""  # first note\nB=1   # second note\nC=2\n'
+commit_repo old
+stage_text seed.sh $'A="" # first note\nB=1 # second note\nC=2\n'
 expect "a respaced line whose trailing comment is unchanged passes" "0|" "$(check "$REPO")"
-printf 'A="" # first notes\nB=1 # second note\nC=3 # third note\n' >"$REPO/seed.sh"
-git -C "$REPO" add seed.sh
+stage_text seed.sh $'A="" # first notes\nB=1 # second note\nC=3 # third note\n'
 expect "a changed trailing comment and a new one beside an unchanged one fail" \
-  "1|$(finding seed.sh 1 necessary)"$'\n'"$(finding seed.sh 3 necessary)" "$(check "$REPO")"
-printf '# first note\nA=""\nB=1 # second note\nC=2\n' >"$REPO/seed.sh"
-git -C "$REPO" add seed.sh
+  "1|$(findings seed.sh necessary 1 3)" "$(check "$REPO")"
+stage_text seed.sh $'# first note\nA=""\nB=1 # second note\nC=2\n'
 expect "a trailing comment moved onto its own line fails" "1|$(finding seed.sh 1 necessary)" "$(check "$REPO")"
-printf 'A="" # second note\nB=1 # second note\nD=4 # second note\nC=2\n' >"$REPO/seed.sh"
-git -C "$REPO" add seed.sh
+stage_text seed.sh $'A="" # second note\nB=1 # second note\nD=4 # second note\nC=2\n'
 expect "a trailing comment with no single base line fails on every copy" \
-  "1|$(finding seed.sh 1 necessary)"$'\n'"$(finding seed.sh 2 necessary)"$'\n'"$(finding seed.sh 3 necessary)" "$(check "$REPO")"
+  "1|$(findings seed.sh necessary 1 2 3)" "$(check "$REPO")"
 
 new_repo 'comment_lint: block'
-printf "X = f('a')  # why x\n" >"$REPO/a.py"
-git -C "$REPO" add a.py
-git -C "$REPO" commit -q -m old --no-verify
-printf 'X = f(\n    "a"\n)  # why x\n' >"$REPO/a.py"
-git -C "$REPO" add a.py
+stage_text a.py $'X = f(\'a\')  # why x\n'
+commit_repo old
+stage_text a.py $'X = f(\n    "a"\n)  # why x\n'
 expect "a line the formatter wrapped keeps its unchanged trailing comment" "0|" "$(check "$REPO")"
 
 new_repo 'comment_lint: block'
@@ -299,22 +293,26 @@ expect "a TODO without an issue fails, also beside a link; the note names what d
   "1|src/case.py:2: $todo
 src/case.py:3: $todo|Not a fix for a TODO" \
   "$(grep -v '^Not a fix' <<<"$got")|$(sed -n 's/^\(Not a fix[^:]*\):.*/\1/p' <<<"$got")"
-printf 'x = 1  # why PLANTED\n' >"$REPO/a.py"
-git -C "$REPO" add a.py
+stage_text a.py $'x = 1  # why PLANTED\n'
 expect "beside another finding, the note for ordinary comments prints too" "Not a fix|Not a fix for a TODO" \
   "$(sed -n 's/^\(Not a fix[^:]*\):.*/\1/p' <<<"$(check "$REPO")" | paste -sd '|')"
 
-for marker in 'sync-managed: from lib/x.sh' '@generated' 'DO NOT EDIT' 'Code generated by protoc-gen-go. DO NOT EDIT.' \
-  'GENERATED from lib/x.sh by scripts/sync-shared-copies.sh. Do not edit this copy:' 'This file is generated; do not edit it' \
-  'Do not edit this file' 'do not edit by hand' 'Do NOT edit manually' 'do not edit directly' 'DO NOT EDIT -->'; do
-  new_repo 'comment_lint: block'
+markers=('sync-managed: from lib/x.sh' '@generated' 'DO NOT EDIT' 'Code generated by protoc-gen-go. DO NOT EDIT.'
+  'GENERATED from lib/x.sh by scripts/sync-shared-copies.sh. Do not edit this copy:' 'This file is generated; do not edit it'
+  'Do not edit this file' 'do not edit by hand' 'Do NOT edit manually' 'do not edit directly' 'DO NOT EDIT -->')
+new_repo 'comment_lint: block'
+for i in "${!markers[@]}"; do
   {
-    printf '#!/bin/sh\n# %s\n' "$marker"
+    printf '#!/bin/sh\n# %s\n' "${markers[i]}"
     cat "$FIXTURES/shape2.sh.txt"
-  } >"$REPO/gen.sh"
-  git -C "$REPO" add gen.sh
-  expect "a file carrying '$marker' in its first 10 lines is skipped, and the skip is named" \
-    "0|code-tidying: comment lint skipped gen.sh (a generated or sync-managed marker in its first 10 lines)" "$(check "$REPO")"
+  } >"$REPO/gen$i.sh"
+done
+git -C "$REPO" add -A
+got="$(check "$REPO")"
+for i in "${!markers[@]}"; do
+  expect "a file carrying '${markers[i]}' in its first 10 lines is skipped, and the skip is named" \
+    "0|${#markers[@]}|1" \
+    "${got%%|*}|$(wc -l <<<"$got" | tr -d ' ')|$(grep -cxF "$(skipped "gen$i.sh" "$GENERATED")" <<<"${got#*|}")"
 done
 
 for marker in 'that pair is sync-managed and read-only' 'do not edit the order below' 'Do not edit historical entries; add a new one instead.'; do
@@ -333,8 +331,8 @@ printf '"""\n@generated by mypy-protobuf.  Do not edit manually!\n"""\nx: int  #
 printf '/*\n  This file is generated. Do not edit.\n*/\nint x; // a note\n' >"$REPO/gen.c"
 git -C "$REPO" add gen.pyi gen.c
 expect "a marker opening a docstring or an un-starred block comment line skips the file" \
-  "0|code-tidying: comment lint skipped gen.c (a generated or sync-managed marker in its first 10 lines)
-code-tidying: comment lint skipped gen.pyi (a generated or sync-managed marker in its first 10 lines)" "$(check "$REPO")"
+  "0|$(skipped gen.c "$GENERATED")
+$(skipped gen.pyi "$GENERATED")" "$(check "$REPO")"
 
 for text in 'description: counts a finding in an @generated file' 'x: "// Code generated by protoc-gen-js. DO NOT EDIT."'; do
   new_repo 'comment_lint: block'
@@ -372,8 +370,7 @@ printf '# Title\n{{- /* renders\nthe title */ -}}\n' >"$REPO/z.md.tmpl"
 git -C "$REPO" add -A
 expect "each configuration type and a template comment over several lines is judged" \
   "1|$(printf '%s\n' "${want[@]}")
-$(finding z.md.tmpl 2 necessary)
-$(finding z.md.tmpl 3 necessary)" "$(check "$REPO")"
+$(findings z.md.tmpl necessary 2 3)" "$(check "$REPO")"
 
 new_repo 'comment_lint: block'
 mkdir -p "$REPO/bin"
@@ -397,7 +394,7 @@ stage_fixture planted.sh.txt src/a.sh
 stage_fixture planted.sh.txt src/b.sh
 expect "several findings are followed by one line naming what is not a fix" \
   "$(finding src/a.sh 3 necessary)"$'\n'"$(finding src/b.sh 3 necessary)$NOT_A_FIX" \
-  "$(cd "$REPO" && bash "$CHECK" 2>&1 >/dev/null </dev/null)"
+  "$(lint_err "$REPO")"
 
 for level in 'comment_lint: off' ''; do
   new_repo "$level"
@@ -437,24 +434,18 @@ done
 new_repo 'comment_lint: block' 'comment_posture: none'
 stage_fixture shape8.sh.txt src/a.sh
 expect "posture none: the linked run that necessary passes fails too" \
-  "1|$(finding src/a.sh 1 none)
-$(finding src/a.sh 2 none)
-$(finding src/a.sh 4 none)" "$(check "$REPO")"
+  "1|$(findings src/a.sh none 1 2 4)" "$(check "$REPO")"
 expect "posture none: no link is offered as a fix" \
-  "$(finding src/a.sh 1 none)"$'\n'"$(finding src/a.sh 2 none)"$'\n'"$(finding src/a.sh 4 none)$NOT_A_FIX_NONE" \
-  "$(cd "$REPO" && bash "$CHECK" 2>&1 >/dev/null </dev/null)"
+  "$(findings src/a.sh none 1 2 4)$NOT_A_FIX_NONE" \
+  "$(lint_err "$REPO")"
 
 new_repo 'comment_lint: block'
-printf '# a\n# b\n# https://example.com/x\nx=1\n' >"$REPO/src.sh"
-git -C "$REPO" add src.sh
+stage_text src.sh $'# a\n# b\n# https://example.com/x\nx=1\n'
 expect "a three-line link paragraph is over the default class_c_max_lines of 2" \
-  "1|$(finding src.sh 1 necessary)
-$(finding src.sh 2 necessary)
-$(finding src.sh 3 necessary)" "$(check "$REPO")"
+  "1|$(findings src.sh necessary 1 2 3)" "$(check "$REPO")"
 
 new_repo 'comment_lint: block' 'class_c_max_lines: 3'
-printf '# a\n# b\n# https://example.com/x\nx=1\n' >"$REPO/src.sh"
-git -C "$REPO" add src.sh
+stage_text src.sh $'# a\n# b\n# https://example.com/x\nx=1\n'
 expect "class_c_max_lines: 3 passes the same three-line link paragraph" "0|" "$(check "$REPO")"
 
 new_repo 'comment_lint: block'
@@ -463,10 +454,9 @@ printf '# 42\n' >"$REPO/docs/adr/0042-use-postgres.md"
 printf 'x=1\n# See ADR-0042\ny=1\n# See docs/adr/0042\n' >"$REPO/src/a.sh"
 git -C "$REPO" add -A
 expect "a pointer to the repository's own decision record fails" \
-  "1|$(finding src/a.sh 2 necessary)"$'\n'"$(finding src/a.sh 4 necessary)" "$(check "$REPO")"
+  "1|$(findings src/a.sh necessary 2 4)" "$(check "$REPO")"
 
 new_repo 'comment_lint: block'
-mkdir -p "$REPO/docs/conventions"
 printf 'comment_posture: none\n' >"$REPO/docs/conventions/comment-policy.local.yaml"
 git -C "$REPO" add -A
 stage_fixture shape8.sh.txt src/a.sh
@@ -531,13 +521,12 @@ stage_fixture planted.sh.txt org/a.sh
 stage_fixture planted.sh.txt own/b.sh
 stage_fixture planted.sh.txt c.sh
 expect "comment_lint_exclude: the org and team globs both apply" \
-  "1|code-tidying: comment lint skipped org/a.sh (comment_lint_exclude: org/**)
-code-tidying: comment lint skipped own/b.sh (comment_lint_exclude: own/**)
+  "1|$(skipped org/a.sh 'comment_lint_exclude: org/**')
+$(skipped own/b.sh 'comment_lint_exclude: own/**')
 $(finding c.sh 3 necessary)" "$(check "$REPO")"
 
 new_repo 'comment_lint: block' 'comment_lint_allow:' '  - "silent-skip-ok:"' '  - "^# (test|case)-scope:"'
-printf 'x=1 # silent-skip-ok: output discarded by design\n# test-scope: a b\n# plain note\n' >"$REPO/src.sh"
-git -C "$REPO" add src.sh
+stage_text src.sh $'x=1 # silent-skip-ok: output discarded by design\n# test-scope: a b\n# plain note\n'
 expect "comment_lint_allow patterns pass repository markers, and only those" "1|$(finding src.sh 3 necessary)" "$(check "$REPO")"
 
 new_repo 'comment_lint: block' 'comment_lint_allow:' '  - "a["'
@@ -546,17 +535,13 @@ got="$(check "$REPO")"
 expect "an allow pattern grep -E rejects is a tool failure, naming the setting" "2|yes" \
   "${got%%|*}|$(grep -q 'comment_lint_allow' <<<"${got#*|}" && echo yes)"
 
-skipped() {
-  printf 'code-tidying: comment lint skipped %s (comment_lint_exclude: %s)' "$1" "$2"
-}
-
 new_repo 'comment_lint: block' 'comment_lint_exclude:' '  - "vendor/pinned/**"'
 stage_fixture planted.sh.txt vendor/pinned/a.sh
 stage_fixture planted.sh.txt vendor/pinned/deep/b.sh
 stage_fixture planted.sh.txt vendor/other.sh
 expect "comment_lint_exclude: a file under the glob is skipped and named, a sibling outside it is judged" \
-  "1|$(skipped vendor/pinned/a.sh 'vendor/pinned/**')
-$(skipped vendor/pinned/deep/b.sh 'vendor/pinned/**')
+  "1|$(skipped vendor/pinned/a.sh 'comment_lint_exclude: vendor/pinned/**')
+$(skipped vendor/pinned/deep/b.sh 'comment_lint_exclude: vendor/pinned/**')
 $(finding vendor/other.sh 3 necessary)" "$(check "$REPO")"
 
 new_repo 'comment_lint: block' 'comment_lint_exclude:' '  - "gen/*.sh"' '  - "a?.sh"'
@@ -565,8 +550,8 @@ stage_fixture planted.sh.txt gen/sub/b.sh
 stage_fixture planted.sh.txt ab.sh
 stage_fixture planted.sh.txt abc.sh
 expect "comment_lint_exclude: * and ? match within one path segment, never across /" \
-  "1|$(skipped ab.sh 'a?.sh')
-$(skipped gen/a.sh 'gen/*.sh')
+  "1|$(skipped ab.sh 'comment_lint_exclude: a?.sh')
+$(skipped gen/a.sh 'comment_lint_exclude: gen/*.sh')
 $(finding abc.sh 3 necessary)
 $(finding gen/sub/b.sh 3 necessary)" "$(check "$REPO")"
 
@@ -575,8 +560,8 @@ stage_fixture planted.sh.txt x.sh
 stage_fixture planted.sh.txt p/q/x.sh
 stage_fixture planted.sh.txt pzq.sh
 expect "comment_lint_exclude: **/ matches zero or more segments, and . is literal" \
-  "1|$(skipped p/q/x.sh '**/x.sh')
-$(skipped x.sh '**/x.sh')
+  "1|$(skipped p/q/x.sh 'comment_lint_exclude: **/x.sh')
+$(skipped x.sh 'comment_lint_exclude: **/x.sh')
 $(finding pzq.sh 3 necessary)" "$(check "$REPO")"
 
 for setting in unset 'comment_lint_exclude:'; do
@@ -602,30 +587,22 @@ scaffold evals/case-a/scaffold.sh
 scaffold evals/case-a/other.sh
 scaffold evals/a/b/scaffold.sh
 expect "comment_lint_keep_opening: a matching file's opening block passes, a later comment and a non-matching file's opening block fail" \
-  "1|$(finding evals/a/b/scaffold.sh 4 necessary)
-$(finding evals/a/b/scaffold.sh 5 necessary)
-$(finding evals/a/b/scaffold.sh 7 necessary)
-$(finding evals/case-a/other.sh 4 necessary)
-$(finding evals/case-a/other.sh 5 necessary)
-$(finding evals/case-a/other.sh 7 necessary)
+  "1|$(findings evals/a/b/scaffold.sh necessary 4 5 7)
+$(findings evals/case-a/other.sh necessary 4 5 7)
 $(finding evals/case-a/scaffold.sh 7 necessary)" "$(check "$REPO")"
 
 for setting in unset 'comment_lint_keep_opening:'; do
   new_repo 'comment_lint: block' "${setting#unset}"
   scaffold evals/case-a/scaffold.sh
   expect "comment_lint_keep_opening ${setting/comment_lint_keep_opening:/empty}: the opening block is judged" \
-    "1|$(finding evals/case-a/scaffold.sh 4 necessary)
-$(finding evals/case-a/scaffold.sh 5 necessary)
-$(finding evals/case-a/scaffold.sh 7 necessary)" "$(check "$REPO")"
+    "1|$(findings evals/case-a/scaffold.sh necessary 4 5 7)" "$(check "$REPO")"
 done
 
 new_repo 'comment_lint: block'
 printf 'comment_lint_keep_opening:\n  - "**"\n' >"$REPO/docs/conventions/comment-policy.local.yaml"
 scaffold evals/case-a/scaffold.sh
 expect "comment_lint_keep_opening in the personal override is not read" \
-  "1|$(finding evals/case-a/scaffold.sh 4 necessary)
-$(finding evals/case-a/scaffold.sh 5 necessary)
-$(finding evals/case-a/scaffold.sh 7 necessary)" "$(check "$REPO")"
+  "1|$(findings evals/case-a/scaffold.sh necessary 4 5 7)" "$(check "$REPO")"
 
 new_repo 'comment_lint: block'
 printf 'x=1\n# loose note\n' >"$REPO/loose.sh"
@@ -647,7 +624,7 @@ expect "without doc_scope every doc comment passes" "0|" "$(check "$REPO")"
 
 new_repo 'comment_lint: block' 'doc_scope: public'
 hidden_doc
-got="$(cd "$REPO" && bash "$CHECK" 2>&1 >/dev/null)"
+got="$(lint_err "$REPO")"
 expect "doc_scope public: a doc comment on an internal class fails" "1" \
   "$(grep -c '^A.cs:1: doc comment on "internal class A", outside doc_scope public' <<<"$got")"
 expect "doc_scope public: the output says what is not a fix" "$NOT_A_FIX$NOT_A_DOC_FIX" $'\n'"$(grep '^Not a fix' <<<"$got")"
@@ -662,8 +639,7 @@ for c in 'code-tidying.yaml|comment_edit_scope: diff' 'code-tidying.local.yaml|c
   'comment-policy.local.yaml|comment_posture: necessary' 'comment-policy.local.yaml|# no policy key'; do
   unparsed="${c%%|*}"
   new_repo 'comment_lint: block'
-  printf 'x=1\n# a note\n' >"$REPO/seed.sh"
-  git -C "$REPO" add seed.sh
+  stage_text seed.sh $'x=1\n# a note\n'
   printf '%s\nno key here\n' "${c#*|}" >"$REPO/docs/conventions/$unparsed"
   got="$(check "$REPO")"
   expect "a $unparsed that holds '${c#*|}' and does not parse is named once, with the line and the fix, and the lint still runs" "1|1|1|1" \
@@ -674,8 +650,7 @@ done
 for c in 'code-tidying.yaml|comment_edit_scope: diff' 'comment-policy.yaml|class_c_max_lines: 2' 'comment-policy.org.yaml|class_c_max_lines: 2'; do
   unparsed="${c%%|*}"
   new_repo '# no level here'
-  printf 'x=1\n# a note\n' >"$REPO/seed.sh"
-  git -C "$REPO" add seed.sh
+  stage_text seed.sh $'x=1\n# a note\n'
   printf '%s\nno key here\n' "${c#*|}" >"$REPO/docs/conventions/$unparsed"
   got="$(check "$REPO")"
   expect "a $unparsed that does not parse where no file gives a level is named once, and the lint says that it did not run" "0|2|1|1" \
@@ -695,7 +670,7 @@ doc_context_repo() {
   printf "@{\n    FunctionsToExport = @('Set-It')\n}\n" >"$REPO/m/a.psd1"
   printf '// Package g is.\npackage g\n' >"$REPO/g/doc.go"
   git -C "$REPO" add -A
-  git -C "$REPO" commit -q -m context --no-verify
+  commit_repo context
   printf '/** @type {number} */\nlet a;\n' >"$REPO/a.js"
   printf 'function Set-It {\n<#\n.SYNOPSIS\nSets it.\n#>\n}\n' >"$REPO/m/b.ps1"
   printf '// Package g is.\npackage g\n' >"$REPO/g/a.go"
@@ -720,8 +695,7 @@ cp "$HERE"/{comment-census,comment_diff,comment_lexers,comment_regions,doc_{bloc
 cp "$HERE/resolve-convention-home.sh" "$PLUGIN"/lib/{yaml-subset.awk,standards-checkout.sh} "$COPY/lib"
 cp "$PLUGIN"/lib/{check-lib,missing-tool}.sh "$COPY/lib/git-hooks"
 new_repo 'comment_lint: block'
-printf 'x=1\n# a note\n' >"$REPO/seed.sh"
-git -C "$REPO" add seed.sh
+stage_text seed.sh $'x=1\n# a note\n'
 expect "the plugin folder layout: each file finds its siblings" "1|$(finding seed.sh 2 necessary)" \
   "$(CHECK="$COPY/git-hooks/comment-lint.sh" check "$REPO")"
 

@@ -114,6 +114,18 @@ test("--staged blocks a suppression that the merge base does not hold", (t) => {
   assert.match(blockingFindings[0].message, /suppression of F401 without a category and a reason/u);
 });
 
+test("--staged counts a literal-ban marker in a fixtures folder against the merge base too", (t) => {
+  const { rootDir } = useRepository(t);
+  const fixture = "scripts/fixtures/label.sh";
+  const marker = ["# literal-ban", " allow adhoc-gh-label-create as before"].join(":");
+  const marked = `gh label create a ${marker}\n`;
+  startBranch(rootDir, { base: { [fixture]: marked }, feature: { [fixture]: "true\n" } });
+  stage(rootDir, { [fixture]: marked });
+  assert.deepEqual(blockingPairs(rootDir), []);
+  stage(rootDir, { [fixture]: `${marked}${marked}` });
+  assert.deepEqual(blockingPairs(rootDir), [["no-suppression-growth", fixture]]);
+});
+
 test("--staged names the staged file where another file of the branch grew too", (t) => {
   const { rootDir } = useRepository(t);
   startBranch(rootDir, { base: { "tool.py": UNUSED_OS }, feature: { "tool.py": "VALUE = 1\n" } });

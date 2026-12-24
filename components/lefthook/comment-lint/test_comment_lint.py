@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import contextlib
 import importlib.util
+import io
 import os
 import shutil
 import subprocess
@@ -9,6 +11,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 SCRIPT = HERE / "comment-lint.py"
@@ -46,12 +49,37 @@ HOOK_DIFF = (
 )
 
 
-def flagged(path, text, posture="necessary", added=None, allow=()):
-    lines = text.count("\n") + 1
-    got = lint.findings(
-        path, text, added or [(1, lines)], posture, lint.LintOptions(allow=list(allow))
-    )
+def line_numbers(got):
     return [int(f.split(":")[1]) for f in got]
+
+
+def flagged(path, text, posture="necessary", added=None, **options):
+    lines = text.count("\n") + 1
+    return line_numbers(
+        lint.findings(
+            path, text, added or [(1, lines)], posture, lint.LintOptions(**options)
+        )
+    )
+
+
+def write_files(root, files):
+    for name, text in files.items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+
+def run_main(argv, listed):
+    out, err = io.StringIO(), io.StringIO()
+    stdin = mock.Mock()
+    stdin.buffer.read.return_value = listed
+    with (
+        mock.patch.object(sys, "stdin", stdin),
+        contextlib.redirect_stdout(out),
+        contextlib.redirect_stderr(err),
+    ):
+        code = lint.main(argv)
+    return code, out.getvalue(), err.getvalue()
 
 
 class FindingLine(unittest.TestCase):
@@ -109,33 +137,14 @@ class GitDiff:
         p.write_bytes(diff)
         return lint._DIFF.hunks(p)
 
-    def lint(self, path, text, hunks):
-        got = lint.findings(
-            path,
-            text,
-            [(1, text.count("\n"))],
-            "necessary",
-            lint.LintOptions(hunks=hunks),
-        )
-        return [int(f.split(":")[1]) for f in got]
+    def change(self, path, base, new):
+        hunks = self.hunks(self.staged({path: base}, {path: new}))[path]
+        return hunks, [(c, c + d - 1) for _, _, c, d in hunks if d]
 
     def rewritten(self, path, base, new, **options):
-        hunks = self.hunks(self.staged({path: base}, {path: new}))[path]
-        added = [(c, c + d - 1) for _, _, c, d in hunks if d]
-        options = {"orphans": True, **options}
-
-        def judged(pairing):
-            got = lint.findings(
-                path,
-                new,
-                added,
-                "necessary",
-                lint.LintOptions(hunks=pairing, **options),
-            )
-            return [int(f.split(":")[1]) for f in got]
-
-        self.unpaired = judged(None)
-        return judged(hunks)
+        hunks, added = self.change(path, base, new)
+        options = lint.LintOptions(**{"hunks": hunks, "orphans": True, **options})
+        return line_numbers(lint.findings(path, new, added, "necessary", options))
 
 
 class UnchangedTrailingComment(GitDiff, unittest.TestCase):
@@ -166,7 +175,7 @@ class UnchangedTrailingComment(GitDiff, unittest.TestCase):
     def test_slash_comment_unchanged_behind_respaced_code_passes(self):
         text = "let x = 1; // why\nlet y = 2; // new\n"
         diff = self.staged({"a.js": "let x=1;  // why\nlet y=2;\n"}, {"a.js": text})
-        self.assertEqual(self.lint("a.js", text, self.hunks(diff)["a.js"]), [2])
+        self.assertEqual(flagged("a.js", text, hunks=self.hunks(diff)["a.js"]), [2])
 
     def test_path_in_two_pushed_ranges_pairs_nothing(self):
         base = self.commit({"a.py": "x=1  # why\n"})
@@ -175,7 +184,7 @@ class UnchangedTrailingComment(GitDiff, unittest.TestCase):
         two = self.commit({"a.py": "x  =  1  # why\n"})
         hunks = self.hunks(self.pushed((base, one), (base, two)))["a.py"]
         self.assertIsNone(hunks)
-        self.assertEqual(self.lint("a.py", "x = 1  # why\n", hunks), [1])
+        self.assertEqual(flagged("a.py", "x = 1  # why\n", hunks=hunks), [1])
 
     def test_diff_of_another_text_pairs_nothing(self):
         head = "a = 0\nb = 0\nc = 0\nd = 0\n"
@@ -184,11 +193,11 @@ class UnchangedTrailingComment(GitDiff, unittest.TestCase):
         )
         hunks = self.hunks(diff)["a.py"]
         self.assertEqual(
-            self.lint("a.py", head + "x = 1  # why\n", hunks),
+            flagged("a.py", head + "x = 1  # why\n", hunks=hunks),
             [],
             "control: the diff pairs its own text",
         )
-        self.assertEqual(self.lint("a.py", "x = 1  # why\n", hunks), [1])
+        self.assertEqual(flagged("a.py", "x = 1  # why\n", hunks=hunks), [1])
 
 
 class RewordedComment(GitDiff, unittest.TestCase):
@@ -199,9 +208,14 @@ class RewordedComment(GitDiff, unittest.TestCase):
 
     def test_multi_line_reword_passes(self):
         new = "x = 1\n# The step runs unless the run was cancelled\n# so chunk 1's verdict is read.\ny = 2\n"
-        self.assertEqual(self.check(new), [])
+        hunks, added = self.change("a.py", self.BASE, new)
         self.assertEqual(
-            self.unpaired, [2, 3], "control: with no diff every added comment is judged"
+            flagged("a.py", new, added=added, hunks=hunks, orphans=True), []
+        )
+        self.assertEqual(
+            flagged("a.py", new, added=added, orphans=True),
+            [2, 3],
+            "control: with no diff every added comment is judged",
         )
 
     def test_reword_of_one_line_in_the_run_passes(self):
@@ -474,7 +488,7 @@ class Shape8LinkOrRfc(unittest.TestCase):
                     "necessary",
                     lint.LintOptions(max_lines=budget),
                 )
-                self.assertEqual([int(f.split(":")[1]) for f in got], want)
+                self.assertEqual(line_numbers(got), want)
                 self.assertTrue(
                     all(f"at most {budget} comment lines" in f for f in got), got
                 )
@@ -608,15 +622,8 @@ SCAFFOLD = (
 )
 
 
-def kept(text, path="a.sh", keep=True):
-    got = lint.findings(
-        path,
-        text,
-        [(1, text.count("\n") + 1)],
-        "necessary",
-        lint.LintOptions(keep_opening=keep),
-    )
-    return [int(f.split(":")[1]) for f in got]
+def kept(text, keep=True):
+    return flagged("a.sh", text, keep_opening=keep)
 
 
 class KeepOpening(unittest.TestCase):
@@ -661,34 +668,30 @@ class StayQuiet(unittest.TestCase):
 
 
 class Cli(unittest.TestCase):
-    def test_cli_reads_root_ranges_and_paths(self):
+    def run_cli(self, files, ranges, listed, **option_files):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp, "root")
-            (root / "sub").mkdir(parents=True)
-            (root / "sub" / "a.sh").write_text("x=1\n# note\n", encoding="utf-8")
-            (root / "b.zzzunknown").write_text("# x\n", encoding="utf-8")
-            ranges = Path(tmp, "ranges")
-            ranges.write_text("sub/a.sh\t1\t2\nb.zzzunknown\t1\t1\n", encoding="utf-8")
-            allow = Path(tmp, "allow")
-            allow.write_text("", encoding="utf-8")
-            proc = subprocess.run(
-                [
-                    sys.executable,
-                    str(SCRIPT),
-                    "--posture",
-                    "necessary",
-                    "--root",
-                    str(root),
-                    "--ranges",
-                    str(ranges),
-                    "--allow",
-                    str(allow),
-                ],
-                input=b"sub/a.sh\0b.zzzunknown\0",
+            write_files(root, files)
+            argv = ["--posture", "necessary", "--root", str(root)]
+            for name, text in {"ranges": ranges, **option_files}.items():
+                path = Path(tmp, name)
+                path.write_text(text, encoding="utf-8")
+                argv += [f"--{name.replace('_', '-')}", str(path)]
+            return subprocess.run(
+                [sys.executable, str(SCRIPT), *argv],
+                input=listed,
                 capture_output=True,
                 check=False,
                 env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
             )
+
+    def test_cli_reads_root_ranges_and_paths(self):
+        proc = self.run_cli(
+            {"sub/a.sh": "x=1\n# note\n", "b.zzzunknown": "# x\n"},
+            "sub/a.sh\t1\t2\nb.zzzunknown\t1\t1\n",
+            b"sub/a.sh\0b.zzzunknown\0",
+            allow="",
+        )
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertEqual(proc.stdout.decode(), "sub/a.sh:2: " + NECESSARY + "\n")
         self.assertEqual(
@@ -697,59 +700,19 @@ class Cli(unittest.TestCase):
         )
 
     def test_cli_keeps_the_opening_block_of_listed_paths_only(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp, "root")
-            root.mkdir()
-            for name in ("kept.sh", "judged.sh"):
-                (root / name).write_text("# summary\nx=1\n", encoding="utf-8")
-            Path(tmp, "ranges").write_text(
-                "kept.sh\t1\t2\njudged.sh\t1\t2\n", encoding="utf-8"
-            )
-            Path(tmp, "keep").write_bytes(b"kept.sh\0")
-            proc = subprocess.run(
-                [
-                    sys.executable,
-                    str(SCRIPT),
-                    "--posture",
-                    "necessary",
-                    "--root",
-                    str(root),
-                    "--ranges",
-                    str(Path(tmp, "ranges")),
-                    "--keep-opening",
-                    str(Path(tmp, "keep")),
-                ],
-                input=b"kept.sh\0judged.sh\0",
-                capture_output=True,
-                check=False,
-            )
+        proc = self.run_cli(
+            dict.fromkeys(("kept.sh", "judged.sh"), "# summary\nx=1\n"),
+            "kept.sh\t1\t2\njudged.sh\t1\t2\n",
+            b"kept.sh\0judged.sh\0",
+            keep_opening="kept.sh\0",
+        )
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertEqual(proc.stdout.decode(), "judged.sh:1: " + NECESSARY + "\n")
 
     def test_cli_rejects_bad_allow_pattern(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp, "root")
-            root.mkdir()
-            (root / "a.sh").write_text("# note\n", encoding="utf-8")
-            Path(tmp, "ranges").write_text("a.sh\t1\t1\n", encoding="utf-8")
-            Path(tmp, "allow").write_text("a[\n", encoding="utf-8")
-            proc = subprocess.run(
-                [
-                    sys.executable,
-                    str(SCRIPT),
-                    "--posture",
-                    "necessary",
-                    "--root",
-                    str(root),
-                    "--ranges",
-                    str(Path(tmp, "ranges")),
-                    "--allow",
-                    str(Path(tmp, "allow")),
-                ],
-                input=b"a.sh\0",
-                capture_output=True,
-                check=False,
-            )
+        proc = self.run_cli(
+            {"a.sh": "# note\n"}, "a.sh\t1\t1\n", b"a.sh\0", allow="a[\n"
+        )
         self.assertEqual(proc.returncode, 4)
         self.assertIn("comment_lint_allow", proc.stderr.decode())
 

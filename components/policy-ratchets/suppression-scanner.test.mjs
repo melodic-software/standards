@@ -107,6 +107,17 @@ test("a literal-ban marker that the literal-ban check does not read is no suppre
   assert.deepEqual(inline(".github/workflows/a.yml", `# ${ALLOW_MODEL} x`), []);
 });
 
+test("a literal-ban marker counts only when it names a rule of the literal-ban policy", () => {
+  const allow = ALLOW_MODEL.replace(/ model-version$/u, "");
+  assert.deepEqual(
+    inline("a.yaml", `fail_text: "Not a fix: a ${allow} comment without a reason."`),
+    [],
+  );
+  assert.deepEqual(inline("a.sh", `# ${allow} raw-git-push-force x`), [
+    "1 literal-ban raw-git-push-force",
+  ]);
+});
+
 test("each rule that one directive names is one suppression", () => {
   assert.deepEqual(inline("a.sh", "true", "# shellcheck disable=SC2034,SC2154"), [
     "2 shellcheck SC2034",

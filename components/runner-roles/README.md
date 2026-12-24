@@ -15,8 +15,7 @@ Single-source manifest ([`runner-roles.json`](runner-roles.json)), JSON Schema (
 ## Contract invariants
 
 - Every role declares `variable: "RUNNER_ROLE_<ROLE>"` and a non-floating `defaultRunner` label (never `*-latest`).
-- `LIGHT`, `BUILD`, and `AGENT` are non-secret spillover roles (`spilloverEligible: true`, `credentialsAllowed: false`).
-- `HOSTED_LIGHT` and `HOSTED_BUILD` are immutable GitHub-hosted roles (`spilloverEligible: false`, `credentialsAllowed: true`) and may never be mutated by budget failover.
+- `HOSTED_*` roles are GitHub-hosted and may never be mutated by budget failover.
 
 ## Validation
 
@@ -27,9 +26,9 @@ node components/runner-roles/runner-roles.mjs --root .
 
 ## Admission evidence
 
-- **Live consumer:** `melodic-software/standards` (`npm run test:runner-roles`, `npm run lint:runner-roles`), `melodic-software/github-iac` (`RunnerRoles`), and `melodic-software/ci-workflows` runner-role checks and budget failover.
-- **Owner and outcome:** Owned by `melodic-software/standards`. Eliminates hardcoded role-to-runner drift across IaC, workflows, and failover policy while mechanically separating mutable spillover roles from immutable `HOSTED_*` roles. Rollback removes `components/runner-roles/` and reverts the script references.
-- **Delivery boundary:** Manifest, JSON Schema, and zero-dependency validator live in `standards`; IaC and workflow tooling read the canonical table without redefining role defaults.
+- **Live consumer:** `melodic-software/standards` (`npm run test:runner-roles`, `npm run lint:runner-roles`) and the `check-runner-roles` action in `melodic-software/ci-workflows`.
+- **Owner and outcome:** Owned by `melodic-software/standards`. Gives workflow checks one validated role table and mechanically separates mutable spillover roles from immutable `HOSTED_*` roles. Rollback removes `components/runner-roles/` and reverts the script references.
+- **Delivery boundary:** Manifest, JSON Schema, and zero-dependency validator live in `standards`. `check-runner-roles` reads the manifest and keeps built-in defaults for when it is absent. `melodic-software/github-iac` does not read it: `RunnerRoles.cs` there holds its own copy of the role defaults, so change both together.
 - **Alternatives and overlap:** [`github-actions-workflows.md`](../../standards/engineering/github-actions-workflows.md) documents workflow authoring guidance; this component provides the machine-validated role table.
 - **Operational fit:** Zero-dependency Node ESM script (<20 ms, read-only, offline).
 - **Upstream health & legal/security fit:** First-party repository data and Node standard library only.

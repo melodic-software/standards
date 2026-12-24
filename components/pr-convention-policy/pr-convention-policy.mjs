@@ -140,7 +140,7 @@ function validateBundledPolicyFast(value, location) {
   return value;
 }
 
-function escapeRegExp(value) {
+export function escapeRegExp(value) {
   return value.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
@@ -269,6 +269,13 @@ function buildNoIssuePattern(markers) {
   return new RegExp(`\\b(?:${markers.map(escapeRegExp).join("|")})\\b`, "iu");
 }
 
+export function closingReferencePattern(alternatives, flags) {
+  return new RegExp(
+    `\\b(?:${alternatives.join("|")})\\s*:?\\s*(?:[\\w.-]+\\/[\\w.-]+)?#\\d+\\b`,
+    flags,
+  );
+}
+
 function buildClosingKeywordPattern(keywords) {
   const alternatives = keywords.map((keyword) => {
     const lower = keyword.toLowerCase();
@@ -283,10 +290,7 @@ function buildClosingKeywordPattern(keywords) {
     }
     return `${escapeRegExp(lower)}(?:e[sd]?|s)?`;
   });
-  return new RegExp(
-    `\\b(?:${alternatives.join("|")})\\s*:?\\s*(?:[\\w.-]+\\/[\\w.-]+)?#\\d+\\b`,
-    "iu",
-  );
+  return closingReferencePattern(alternatives, "iu");
 }
 
 export function validateBody(body, policy) {
@@ -325,12 +329,14 @@ export function validateBody(body, policy) {
   return findings;
 }
 
+export function compareFindings(left, right) {
+  return [left.field, left.rule, left.message]
+    .join("\0")
+    .localeCompare([right.field, right.rule, right.message].join("\0"));
+}
+
 export function validatePullRequest({ title, body }, policy) {
-  return [...validateTitle(title, policy), ...validateBody(body, policy)].sort((left, right) =>
-    [left.field, left.rule, left.message]
-      .join("\0")
-      .localeCompare([right.field, right.rule, right.message].join("\0")),
-  );
+  return [...validateTitle(title, policy), ...validateBody(body, policy)].sort(compareFindings);
 }
 
 export function parseArguments(argv) {
