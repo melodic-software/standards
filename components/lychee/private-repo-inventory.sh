@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
-shopt -s inherit_errexit
+shopt -s inherit_errexit 2>/dev/null || {
+  printf 'private-repo-inventory: needs Bash 4.4 or newer (inherit_errexit), but this is Bash %s. Install a newer Bash, put it first on PATH and run the command again. Removing the shopt line is not a fix: failures inside $(...) would pass unnoticed.\n' \
+    "$BASH_VERSION" >&2
+  exit 2
+}
 
 org='melodic-software'
 config='lychee.toml'
