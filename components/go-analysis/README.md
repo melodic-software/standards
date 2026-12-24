@@ -36,6 +36,15 @@ linters and their settings; `go-analysis.test.sh` compares the two. Fix `gocyclo
 helper functions rather than adding `//nolint`; extend `depguard.rules` with
 package-layer deny entries naming the owning boundary API.
 
+For greenfield Go modules opting into stricter v2 formatting and analysis
+(`gci`/`gofumpt` formatters, `bodyclose`, `containedctx`, `contextcheck`,
+`exhaustive`, `gocognit`, `mnd` with `_test.go` excluded, `nestif`, `noctx`,
+`revive` argument-limit/indent-error-flow, `rowserrcheck`, `sqlclosecheck`),
+[`golangci-strict.yaml`](golangci-strict.yaml) is an opt-in reference preset in
+this repository (not synced by default). It stays separate from
+`golangci-complexity.yml` so live-fetched CI complexity ceilings on existing
+consumers are unaffected.
+
 Every `//nolint` directive names one or more specific linters and includes a
 non-empty reason, for example:
 

@@ -151,22 +151,25 @@ assert_exit 'ruff-complexity preset accepts complexity 11' 0 "$?"
 out="$(ruff check --config "$complexity_cfg" --output-format json "$tmp/above_limit.py" 2>&1)"
 assert_contains 'ruff-complexity preset reports complexity 13 (C901)' "$out" '"C901"'
 
+strict_cfg='components/ruff/ruff-strict.toml'
 cat >"$tmp/bool_magic.py" <<'EOF'
 def check_policy(a: bool, b: bool, c: bool, d: bool, limit: int) -> bool:
     if a and b and c and d:
         return limit > 42
     return False
 EOF
-out="$(ruff check --config "$complexity_cfg" --output-format json "$tmp/bool_magic.py" 2>&1)"
-assert_exit 'bool_magic.py fails ruff-complexity preset' 1 "$?"
-assert_contains 'ruff-complexity preset reports too-many-boolean-expressions (PLR0916)' "$out" '"PLR0916"'
-assert_contains 'ruff-complexity preset reports magic-value-comparison (PLR2004)' "$out" '"PLR2004"'
+ruff check --config "$complexity_cfg" "$tmp/bool_magic.py" >/dev/null 2>&1
+assert_exit 'ruff-complexity preset stays scoped to C901/PLR0913 (does not trip consumer ceilings)' 0 "$?"
+out="$(ruff check --config "$strict_cfg" --output-format json "$tmp/bool_magic.py" 2>&1)"
+assert_exit 'bool_magic.py fails ruff-strict preset' 1 "$?"
+assert_contains 'ruff-strict preset reports too-many-boolean-expressions (PLR0916)' "$out" '"PLR0916"'
+assert_contains 'ruff-strict preset reports magic-value-comparison (PLR2004)' "$out" '"PLR2004"'
 
 mkdir -p "$tmp/pkg/tests"
 printf 'def test_threshold(value: int) -> None:\n    assert value == 42\n' >"$tmp/pkg/tests/test_magic.py"
 printf 'THRESHOLD = 42\n\n\ndef is_over(value: int) -> bool:\n    return value > 42\n' >"$tmp/pkg/constants.py"
-ruff check --config "$complexity_cfg" "$tmp/pkg/tests/test_magic.py" "$tmp/pkg/constants.py" >/dev/null 2>&1
-assert_exit 'ruff-complexity preset exempts tests and constants.py from PLR2004' 0 "$?"
+ruff check --config "$strict_cfg" "$tmp/pkg/tests/test_magic.py" "$tmp/pkg/constants.py" >/dev/null 2>&1
+assert_exit 'ruff-strict preset exempts tests and constants.py from PLR2004' 0 "$?"
 
 check_stated_lint_fix() {
   local job=standards-lint-python command rule code directive
