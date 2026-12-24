@@ -30,6 +30,9 @@ export function derivePolicyRatchetDefaults(policy) {
   if (typeof instructions?.maxLines === "number" && instructions.maxLines > 0) {
     result.contextBudgets["AGENTS.md"] = { maxLines: instructions.maxLines };
   }
+  if (typeof prompts?.maxLines === "number" && prompts.maxLines > 0) {
+    result.contextBudgets.prompts = { maxLines: prompts.maxLines };
+  }
   if (typeof workflows?.maxLines === "number" && workflows.maxLines > 0) {
     result.maxWorkflowLines = workflows.maxLines;
   }

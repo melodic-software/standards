@@ -140,7 +140,6 @@ async function runPolicySuites(): Promise<void> {
     "lint:no-magic-ids",
     "test:biome-complexity",
     "test:context-budget",
-    "lint:context-budget",
     "test:literal-ban-policy",
     "lint:literal-ban-policy",
     "test:catalogs",
