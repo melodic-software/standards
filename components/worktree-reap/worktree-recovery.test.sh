@@ -168,4 +168,14 @@ assert_contains "TRACKED.patch records the tracked deletion" \
 assert_contains "INDEX.patch records the staged state" \
   "$(tar -xzOf "$RECOVERY_ARCHIVE" INDEX.patch 2>/dev/null)" "+staged"
 
+RECOVERY_REFS=0 RECOVERY_ARCHIVES=0 RECOVERY_ARCHIVES_KIB=0
+recovery_count "$repo" "$dir"
+assert_eq "recovery_count adds the number and size of the regular archives" \
+  "$(find "$dir" -maxdepth 1 -name '*.tar.gz' -type f -exec du -k {} + | awk '{ n++; s += $1 } END { print n, s }')" \
+  "$RECOVERY_ARCHIVES $RECOVERY_ARCHIVES_KIB"
+mkdir "$TEST_TMPDIR/no-archives"
+RECOVERY_ARCHIVES=0 RECOVERY_ARCHIVES_KIB=0
+recovery_count "$repo" "$TEST_TMPDIR/no-archives"
+assert_eq "recovery_count counts nothing in a folder without archives" "0 0" "$RECOVERY_ARCHIVES $RECOVERY_ARCHIVES_KIB"
+
 [[ $FAILED -eq 0 ]]
