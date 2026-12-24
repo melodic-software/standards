@@ -1,8 +1,7 @@
 #!/bin/sh
 # shellcheck shell=sh
-src=$(printf '%s\n' "$0" | tr '\134' '/')
-case "$src" in
-  */info/lefthook-remotes/*) ;;
+case "$0" in
+  *[\\/]info[\\/]lefthook-remotes[\\/]*) ;;
   *) exit 0 ;;
 esac
-exec sh "${src%/*}/../../components/lefthook/comment-lint/comment-lint.sh" "$@"
+exec sh "${0%[\\/]*}/../../components/lefthook/comment-lint/comment-lint.sh" "$@"

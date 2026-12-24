@@ -41,6 +41,25 @@ assert_exit 'exec-bit fails on a shebang file with mode 100644' 1 "$rc"
 assert_eq 'exec-bit names every such file' \
   $'run.sh\nodd [a] "name".sh\nbinary' "$(cut -d : -f 1 <<<"$out")"
 
+real_git="$(command -v git)"
+cat >"$work/bin/git" <<SH
+#!/bin/sh
+printf 'call\n' >>"$work/git.log"
+exec "$real_git" "\$@"
+SH
+chmod +x "$work/bin/git"
+run_script standards-exec-bit.sh run.sh fixed.sh
+calls_for_two="$(wc -l <"$work/git.log" | tr -d ' ')"
+: >"$work/git.log"
+run_script standards-exec-bit.sh notes.txt late.txt run.sh fixed.sh 'odd [a] "name".sh' binary
+assert_eq 'exec-bit starts as many git processes for six files as for two' \
+  "$calls_for_two" "$(wc -l <"$work/git.log" | tr -d ' ')"
+printf '#!/bin/sh\nexit 128\n' >"$work/bin/git"
+run_script standards-exec-bit.sh fixed.sh
+assert_exit 'exec-bit fails when git cannot read the staged files' 1 "$rc"
+assert_contains 'exec-bit says that no mode was checked' "$out" 'no file mode was checked'
+rm "$work/bin/git"
+
 sc_log="$work/shellcheck.log"
 cat >"$work/bin/shellcheck" <<SH
 #!/bin/sh

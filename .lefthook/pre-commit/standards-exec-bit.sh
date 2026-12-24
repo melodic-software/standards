@@ -1,21 +1,39 @@
 #!/bin/sh
 # shellcheck shell=sh
-src=$(printf '%s\n' "$0" | tr '\134' '/')
-case "$src" in
-  */info/lefthook-remotes/*) ;;
+case "$0" in
+  *[\\/]info[\\/]lefthook-remotes[\\/]*) ;;
   *) exit 0 ;;
 esac
 [ "$#" -gt 0 ] || exit 0
-git --literal-pathspecs grep --cached -q -a -G -e '^#!' -- "$@"
-[ "$?" -ne 1 ] || exit 0
+nl='
+'
+tab='	'
+shebangs=$nl$({
+  git --literal-pathspecs grep --cached -z -n -a -G --no-color --no-column -e '^#!' -- "$@"
+  echo "exit $?"
+} | tr '\0' ':')
+case "$shebangs" in
+  *"${nl}exit 0") ;;
+  *"${nl}exit 1") exit 0 ;;
+  *)
+    echo 'standards-exec-bit: git could not read the staged files, so no file mode was checked. Fix the git error above, then commit again.' >&2
+    exit 1
+    ;;
+esac
+for f in "$@"; do
+  shift
+  case "$shebangs" in
+    *"$nl$f:1:#!"*) if [ -f "$f" ]; then set -- "$@" "$f"; fi ;;
+    *) ;;
+  esac
+done
+[ "$#" -gt 0 ] || exit 0
+entries=$nl$(git --literal-pathspecs ls-files --stage -z -- "$@" | tr '\0' '\n')$nl
 failed=0
 for f in "$@"; do
-  [ -f "$f" ] || continue
-  mode=$(git -c core.quotePath=false ls-files --stage -- "$f" | awk 'NR==1 { print $1 }')
-  [ "$mode" = "100644" ] || continue
-  first_line=$(git show ":$f" 2>/dev/null | head -n 1 || true)
-  case "$first_line" in
-    '#!'*)
+  before=${entries%%"$tab$f$nl"*}
+  case "${before##*"$nl"}" in
+    '100644 '*)
       printf '%s: has a shebang but git index mode is 100644; run: git update-index --chmod=+x -- "%s"\n' "$f" "$f" >&2
       failed=1
       ;;
