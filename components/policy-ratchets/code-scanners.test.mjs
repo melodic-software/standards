@@ -127,70 +127,53 @@ test("cant-fail-scanner detects weak tests across all 6 languages and runner con
   assert.ok(kinds.has("mock-only-oracle"));
   assert.ok(kinds.has("flaky-passes-suite"));
   assert.ok(kinds.has("only-not-forbidden"));
-  assert.deepEqual(
-    ["bash", "config", "csharp", "go", "js-ts", "python", "powershell"].every((lang) =>
-      languages.has(lang),
-    ),
-    true,
-  );
-  assert.equal(
-    findings.some((f) => f.name === "usesHelper"),
-    false,
-  );
-  assert.equal(
-    findings.some((f) => f.name === "test_ok_after_if"),
-    false,
-  );
-  assert.equal(
-    findings.some((f) => f.name === "mockCallbackEarlyReturn"),
-    false,
-  );
-  assert.equal(
+  const missingLanguages = [
+    "bash",
+    "config",
+    "csharp",
+    "go",
+    "js-ts",
+    "python",
+    "powershell",
+  ].filter((language) => !languages.has(language));
+  assert.deepEqual(missingLanguages, []);
+  const names = findings.map((f) => f.name);
+  assert.ok(!names.includes("usesHelper"));
+  assert.ok(!names.includes("test_ok_after_if"));
+  assert.ok(!names.includes("mockCallbackEarlyReturn"));
+  assert.ok(
     findings.some((f) => f.name === "outerEarlyReturn" && f.kind === "conditional-assertion"),
-    true,
   );
 });
 
-test("evaluateCantFailTests allows returned assertions in JS/TS and Bats assert_success", () => {
-  const jsFindings = evaluateCantFailTests(
-    [
-      {
-        path: "src/async.test.ts",
-        content: [
-          "function verifyResult(value: number) { expect(value).toBe(42); }",
-          'test("returns promise assertion", () => {',
-          "  return expect(load()).rejects.toThrow();",
-          "});",
-          'test("returns helper assertion", () => {',
-          "  return verifyResult(42);",
-          "});",
-          'test("returns early before assertion", () => {',
-          "  if (!ready) return;",
-          "  return expect(load()).rejects.toThrow();",
-          "});",
-        ].join("\n"),
-      },
-    ],
-    "error",
-  );
-  assert.deepEqual(
-    jsFindings.map(({ name, kind }) => [name, kind]),
-    [["returns early before assertion", "conditional-assertion"]],
-  );
+function namesAndKinds(path, content) {
+  return evaluateCantFailTests([{ path, content }], "error").map(({ name, kind }) => [name, kind]);
+}
 
-  const batsFindings = evaluateCantFailTests(
+test("evaluateCantFailTests allows returned assertions in JS/TS and Bats assert_success", () => {
+  const jsFindings = namesAndKinds(
+    "src/async.test.ts",
     [
-      {
-        path: "tests/cli.bats",
-        content: [
-          '@test "exits zero on valid input" {',
-          "  run my_cli --valid",
-          "  assert_success",
-          "}",
-        ].join("\n"),
-      },
-    ],
-    "error",
+      "function verifyResult(value: number) { expect(value).toBe(42); }",
+      'test("returns promise assertion", () => {',
+      "  return expect(load()).rejects.toThrow();",
+      "});",
+      'test("returns helper assertion", () => {',
+      "  return verifyResult(42);",
+      "});",
+      'test("returns early before assertion", () => {',
+      "  if (!ready) return;",
+      "  return expect(load()).rejects.toThrow();",
+      "});",
+    ].join("\n"),
+  );
+  assert.deepEqual(jsFindings, [["returns early before assertion", "conditional-assertion"]]);
+
+  const batsFindings = namesAndKinds(
+    "tests/cli.bats",
+    ['@test "exits zero on valid input" {', "  run my_cli --valid", "  assert_success", "}"].join(
+      "\n",
+    ),
   );
   assert.deepEqual(batsFindings, []);
 });
@@ -215,14 +198,8 @@ test("evaluateCantFailTests scans JS/TS test bodies past destructured params and
     '  await page.goto("/empty");',
     "});",
   ].join("\n");
-  const findings = evaluateCantFailTests(
-    [{ path: "tests/e2e/specs/identity-pages.spec.ts", content }],
-    "error",
-  );
-  assert.deepEqual(
-    findings.map(({ name, kind }) => [name, kind]),
-    [["empty destructured fixture still fails", "zero-assertion"]],
-  );
+  const findings = namesAndKinds("tests/e2e/specs/identity-pages.spec.ts", content);
+  assert.deepEqual(findings, [["empty destructured fixture still fails", "zero-assertion"]]);
 });
 
 test("evaluateCantFailTests reads a PowerShell pipeline that goes on after a line break", () => {
@@ -380,18 +357,12 @@ test("evaluateCantFailTests treats PowerShell backticks as continuations and esc
     'It "empty with mid-token hash" { Write-Output foo#bar }',
     'It "empty with mid-token block opener" { Write-Output foo<#bar }',
   ].join("\n");
-  const psFindings = evaluateCantFailTests(
-    [{ path: "modules/Sample.Tests.ps1", content: psContent }],
-    "error",
-  );
-  assert.deepEqual(
-    psFindings.map(({ name, kind }) => [name, kind]),
-    [
-      ["empty block after backtick block still fails", "zero-assertion"],
-      ["empty with mid-token hash", "zero-assertion"],
-      ["empty with mid-token block opener", "zero-assertion"],
-    ],
-  );
+  const psFindings = namesAndKinds("modules/Sample.Tests.ps1", psContent);
+  assert.deepEqual(psFindings, [
+    ["empty block after backtick block still fails", "zero-assertion"],
+    ["empty with mid-token hash", "zero-assertion"],
+    ["empty with mid-token block opener", "zero-assertion"],
+  ]);
 
   const jsContent = [
     'test("template literal braces stay quoted", () => {',
@@ -402,14 +373,8 @@ test("evaluateCantFailTests treats PowerShell backticks as continuations and esc
     "  const x = `still } quoted`;",
     "});",
   ].join("\n");
-  const jsFindings = evaluateCantFailTests(
-    [{ path: "src/template.test.ts", content: jsContent }],
-    "error",
-  );
-  assert.deepEqual(
-    jsFindings.map(({ name, kind }) => [name, kind]),
-    [["empty after template literal still fails", "zero-assertion"]],
-  );
+  const jsFindings = namesAndKinds("src/template.test.ts", jsContent);
+  assert.deepEqual(jsFindings, [["empty after template literal still fails", "zero-assertion"]]);
 });
 
 test("Go failure guards check the result even when the failure call is skipped", () => {
@@ -440,26 +405,23 @@ test("Go failure guards check the result even when the failure call is skipped",
   const content = Object.entries(checks)
     .map(([name, body]) => `func Test${name}(t *testing.T) {\n  ${body}\n}`)
     .join("\n");
-  const findings = evaluateCantFailTests([{ path: "guards_test.go", content }], "error");
-  assert.deepEqual(
-    findings.map(({ name, kind }) => [name, kind]),
-    [
-      ["TestNested", "conditional-assertion"],
-      ["TestOptional", "conditional-assertion"],
-      ["TestConstant", "conditional-assertion"],
-      ["TestInlineNested", "conditional-assertion"],
-      ["TestNever", "conditional-assertion"],
-      ["TestSelf", "conditional-assertion"],
-      ["TestStatic", "conditional-assertion"],
-      ["TestNegative", "conditional-assertion"],
-      ["TestInlineReturn", "conditional-assertion"],
-      ["TestGated", "conditional-assertion"],
-      ["TestBlocked", "conditional-assertion"],
-      ["TestAfterCallback", "conditional-assertion"],
-      ["TestEarly", "conditional-assertion"],
-      ["TestEmpty", "zero-assertion"],
-    ],
-  );
+  const findings = namesAndKinds("guards_test.go", content);
+  assert.deepEqual(findings, [
+    ["TestNested", "conditional-assertion"],
+    ["TestOptional", "conditional-assertion"],
+    ["TestConstant", "conditional-assertion"],
+    ["TestInlineNested", "conditional-assertion"],
+    ["TestNever", "conditional-assertion"],
+    ["TestSelf", "conditional-assertion"],
+    ["TestStatic", "conditional-assertion"],
+    ["TestNegative", "conditional-assertion"],
+    ["TestInlineReturn", "conditional-assertion"],
+    ["TestGated", "conditional-assertion"],
+    ["TestBlocked", "conditional-assertion"],
+    ["TestAfterCallback", "conditional-assertion"],
+    ["TestEarly", "conditional-assertion"],
+    ["TestEmpty", "zero-assertion"],
+  ]);
 });
 
 test("diff mutation report reports surviving mutants advisory-only without percentage gate", () => {
@@ -518,14 +480,8 @@ test("monotonic ratchets block regressions against base while allowing existing 
   ];
   const result = evaluatePolicyRatchets({ files: headFiles, baseFiles, mode: "auto" });
   assert.equal(result.ok, false);
-  assert.equal(
-    result.blockingFindings.some((f) => f.rule === "max-params"),
-    true,
-  );
-  assert.equal(
-    result.blockingFindings.some((f) => f.rule === "context-budget"),
-    true,
-  );
+  assert.ok(result.blockingFindings.some((f) => f.rule === "max-params"));
+  assert.ok(result.blockingFindings.some((f) => f.rule === "context-budget"));
   assert.equal(evaluateContextBudgets(headFiles).length, 1);
   assert.equal(evaluateFunctionParams(headFiles, 5).length, 1);
   assert.equal(evaluateInlineRunLines(baseFiles, 1).length, 1);

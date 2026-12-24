@@ -166,7 +166,7 @@ test("a shallow checkout of a pull request merge compares with its first parent"
 
   const run = (env) =>
     blockingPairs(
-      runPolicyRatchets({ ...parseArguments(["--root", rootDir, "--base-ref", "main"], env) }),
+      runPolicyRatchets(parseArguments(["--root", rootDir, "--base-ref", "main"], env)),
     );
   const mergeEnv = {
     GITHUB_REF: "refs/pull/1/merge",

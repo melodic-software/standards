@@ -518,6 +518,9 @@ const ASSERTING_HELPER = [
   "}",
 ].join("\n");
 
+const ASSERTING_FILE = { path: HELPER_PATH, content: ASSERTING_HELPER };
+const NAMED_IMPORT = 'import { verdictOf } from "./lib/helper.mjs";';
+
 function testCalling(importLine, call = "verdictOf(total);") {
   return {
     path: "src/sample.test.mjs",
@@ -530,7 +533,7 @@ function kindsWithHelper(testFile, helper) {
 }
 
 const HELPER_IMPORTS = {
-  "a named import": testCalling('import { verdictOf } from "./lib/helper.mjs";'),
+  "a named import": testCalling(NAMED_IMPORT),
   "a renamed import over several lines": testCalling(
     'import helper, {\n  other, // unused\n  verdictOf as check,\n} from "./lib/helper.mjs";',
     "check(total);",
@@ -561,8 +564,7 @@ for (const [place, body] of Object.entries(HELPER_BODIES)) {
 
 for (const [shape, testFile] of Object.entries(HELPER_IMPORTS)) {
   test(`accepts a JS test that asserts in a helper from ${shape}`, () => {
-    const helper = { path: HELPER_PATH, content: ASSERTING_HELPER };
-    assert.deepEqual(kindsWithHelper(testFile, helper), []);
+    assert.deepEqual(kindsWithHelper(testFile, ASSERTING_FILE), []);
   });
 }
 
@@ -641,34 +643,25 @@ const TESTS_WITHOUT_A_HELPER_CALL = {
     '/*\nimport { verdictOf } from "./lib/helper.mjs";\n*/',
   ),
   "calls a method with the name of the helper": testCalling(
-    'import { verdictOf } from "./lib/helper.mjs";',
+    NAMED_IMPORT,
     "reader.verdictOf(total);",
   ),
 };
 
 for (const [reason, testFile] of Object.entries(TESTS_WITHOUT_A_HELPER_CALL)) {
   test(`reports a JS test that ${reason}`, () => {
-    const helper = { path: HELPER_PATH, content: ASSERTING_HELPER };
-    assert.deepEqual(kindsWithHelper(testFile, helper), ["zero-assertion"]);
+    assert.deepEqual(kindsWithHelper(testFile, ASSERTING_FILE), ["zero-assertion"]);
   });
 }
 
 test("accepts a JS test that spreads the result of an imported helper", () => {
-  const testFile = testCalling(
-    'import { verdictOf } from "./lib/helper.mjs";',
-    "render([...verdictOf(total)]);",
-  );
-  const helper = { path: HELPER_PATH, content: ASSERTING_HELPER };
-  assert.deepEqual(kindsWithHelper(testFile, helper), []);
+  const testFile = testCalling(NAMED_IMPORT, "render([...verdictOf(total)]);");
+  assert.deepEqual(kindsWithHelper(testFile, ASSERTING_FILE), []);
 });
 
 test("reports a JS test that calls an imported helper only below a condition", () => {
-  const testFile = testCalling(
-    'import { verdictOf } from "./lib/helper.mjs";',
-    "if (ready) verdictOf(total);",
-  );
-  const helper = { path: HELPER_PATH, content: ASSERTING_HELPER };
-  assert.deepEqual(kindsWithHelper(testFile, helper), ["conditional-assertion"]);
+  const testFile = testCalling(NAMED_IMPORT, "if (ready) verdictOf(total);");
+  assert.deepEqual(kindsWithHelper(testFile, ASSERTING_FILE), ["conditional-assertion"]);
 });
 
 function blockedRules(input) {
@@ -678,7 +671,7 @@ function blockedRules(input) {
 
 test("reads an imported helper that is outside a partial scan", () => {
   const testFile = HELPER_IMPORTS["a named import"];
-  const repositoryFiles = [testFile, { path: HELPER_PATH, content: ASSERTING_HELPER }];
+  const repositoryFiles = [testFile, ASSERTING_FILE];
   const scan = { files: [testFile], repositoryFiles, baseFiles: [] };
   assert.deepEqual(blockedRules(scan), []);
 });

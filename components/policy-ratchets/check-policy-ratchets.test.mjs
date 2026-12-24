@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 import test from "node:test";
@@ -16,20 +15,26 @@ import {
   runPolicyRatchets,
 } from "./check-policy-ratchets.mjs";
 import { evaluateIfFormatPacking } from "./lib/workflow-scanners.mjs";
-import { GIT_ENV } from "./test-repository.mjs";
+import {
+  automation,
+  commitFiles,
+  functionOf,
+  git,
+  useRepository,
+  writeFiles,
+} from "./test-repository.mjs";
 
 const HERE = import.meta.dirname;
 const CLI_PATH = path.join(HERE, "check-policy-ratchets.mjs");
 
-function makeGitRepo() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "policy-ratchets-test-"));
-  execFileSync("git", ["init", "-q", "-b", "main"], { cwd: dir, env: GIT_ENV });
-  return { dir, env: GIT_ENV };
-}
-
-function commitAll(dir, env, message) {
-  execFileSync("git", ["add", "-A"], { cwd: dir, env });
-  execFileSync("git", ["commit", "-q", "-m", message], { cwd: dir, env });
+function packingFindings(options) {
+  const result = evaluatePolicyRatchets(options);
+  const isPacking = (item) => item.rule === "ban-if-format-packing";
+  return {
+    ok: result.ok,
+    blocking: result.blockingFindings.filter(isPacking),
+    advisory: result.advisoryFindings.filter(isPacking),
+  };
 }
 
 test("policy.json validates against policy.schema.json", () => {
@@ -174,158 +179,93 @@ jobs:
   assert.ok(budgetMessages.some((m) => m.includes("lines > 2 lines")));
 });
 
-test("reads .gitattributes from --base-ref (--source) and scans .github/{workflows,actions}/**/fixtures for BiDi", () => {
-  const { dir, env } = makeGitRepo();
-  try {
-    fs.writeFileSync(
-      path.join(dir, "automation.json"),
-      JSON.stringify({ schemaVersion: 1, checks: { ratchets: { mode: "enforcing" } } }),
-    );
-    fs.mkdirSync(path.join(dir, ".github/actions/sample/fixtures"), { recursive: true });
-    fs.writeFileSync(path.join(dir, ".github/actions/sample/fixtures/clean.txt"), "hello\n");
-    commitAll(dir, env, "base");
+test("reads .gitattributes from --base-ref (--source) and scans .github/{workflows,actions}/**/fixtures for BiDi", (t) => {
+  const { rootDir } = useRepository(t);
+  commitFiles(rootDir, {
+    "automation.json": automation({ mode: "enforcing" }),
+    ".github/actions/sample/fixtures/clean.txt": "hello\n",
+  });
 
-    execFileSync("git", ["checkout", "-q", "-b", "pr-branch"], { cwd: dir, env });
-    fs.writeFileSync(path.join(dir, ".gitattributes"), "*.dat -text\n");
-    fs.writeFileSync(path.join(dir, "payload.dat"), Buffer.from([0xff, 0xfe, 0x00, 0x2e, 0x20]));
-    fs.writeFileSync(path.join(dir, "unclassified.dat"), Buffer.from([0xc3, 0x28]));
-    fs.writeFileSync(
-      path.join(dir, ".github/actions/sample/fixtures/bidi.txt"),
-      "safe \u202E reversed\n",
-      "utf8",
-    );
-    fs.mkdirSync(path.join(dir, ".github/scripts/sample/fixtures"), { recursive: true });
-    fs.writeFileSync(
-      path.join(dir, ".github/scripts/sample/fixtures/emoji.json"),
-      '{"emoji":"\u2600\uFE0F"}\n',
-      "utf8",
-    );
-    commitAll(dir, env, "add tampered gitattributes and bidi fixture");
+  git(rootDir, "checkout", "-q", "-b", "pr-branch");
+  fs.writeFileSync(path.join(rootDir, "payload.dat"), Buffer.from([0xff, 0xfe, 0x00, 0x2e, 0x20]));
+  fs.writeFileSync(path.join(rootDir, "unclassified.dat"), Buffer.from([0xc3, 0x28]));
+  commitFiles(rootDir, {
+    ".gitattributes": "*.dat -text\n",
+    ".github/actions/sample/fixtures/bidi.txt": "safe \u202E reversed\n",
+    ".github/scripts/sample/fixtures/emoji.json": '{"emoji":"\u2600\uFE0F"}\n',
+  });
 
-    const result = runPolicyRatchets({ rootDir: dir, baseRef: "main" });
-    assert.equal(result.ok, false);
-    const bidiFiles = result.blockingFindings
-      .filter((item) => item.rule === "bidi-unicode")
-      .map((item) => item.file);
-    assert.ok(
-      bidiFiles.includes(".github/actions/sample/fixtures/bidi.txt"),
-      ".github/{workflows,actions}/**/fixtures/ must be scanned for BiDi",
-    );
-    assert.ok(
-      !bidiFiles.includes(".github/scripts/sample/fixtures/emoji.json"),
-      ".github/scripts/**/fixtures/ must be skipped for BiDi",
-    );
-    assert.ok(
-      bidiFiles.includes("unclassified.dat"),
-      "PR-branch .gitattributes -text must not bypass base-ref --source check-attr",
-    );
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
+  const result = runPolicyRatchets({ rootDir, baseRef: "main" });
+  assert.equal(result.ok, false);
+  const bidiFiles = result.blockingFindings
+    .filter((item) => item.rule === "bidi-unicode")
+    .map((item) => item.file);
+  assert.ok(
+    bidiFiles.includes(".github/actions/sample/fixtures/bidi.txt"),
+    ".github/{workflows,actions}/**/fixtures/ must be scanned for BiDi",
+  );
+  assert.ok(
+    !bidiFiles.includes(".github/scripts/sample/fixtures/emoji.json"),
+    ".github/scripts/**/fixtures/ must be skipped for BiDi",
+  );
+  assert.ok(
+    bidiFiles.includes("unclassified.dat"),
+    "PR-branch .gitattributes -text must not bypass base-ref --source check-attr",
+  );
 });
 
-test("monotonic --base-ref ratcheting allows unchanged legacy debt, blocks regressions, and prevents config loosening", () => {
-  const { dir, env } = makeGitRepo();
-  try {
-    fs.writeFileSync(
-      path.join(dir, "automation.json"),
-      JSON.stringify({
-        schemaVersion: 1,
-        checks: { ratchets: { mode: "auto", maxParams: 3 } },
-      }),
-    );
-    fs.mkdirSync(path.join(dir, "src"), { recursive: true });
-    fs.writeFileSync(
-      path.join(dir, "src/legacy.js"),
-      "export function legacy(a, b, c, d) { return a + b + c + d; }\n",
-    );
-    commitAll(dir, env, "base");
+test("monotonic --base-ref ratcheting allows unchanged legacy debt, blocks regressions, and prevents config loosening", (t) => {
+  const { rootDir } = useRepository(t);
+  commitFiles(rootDir, {
+    "automation.json": automation({ mode: "auto", maxParams: 3 }),
+    "src/legacy.js": functionOf(4),
+  });
 
-    execFileSync("git", ["checkout", "-q", "-b", "feat"], { cwd: dir, env });
-    fs.writeFileSync(
-      path.join(dir, "src/legacy.js"),
-      "export function legacy(a, b, c, d) { return a + b + c + d; }\nexport const ok = 1;\n",
-    );
-    commitAll(dir, env, "touch legacy without regression");
+  git(rootDir, "checkout", "-q", "-b", "feat");
+  commitFiles(rootDir, { "src/legacy.js": `${functionOf(4)}export const ok = 1;\n` });
 
-    const cleanResult = runPolicyRatchets({ rootDir: dir, baseRef: "main" });
-    assert.equal(cleanResult.ok, true);
-    assert.equal(cleanResult.advisoryFindings.length, 1);
+  const cleanResult = runPolicyRatchets({ rootDir, baseRef: "main" });
+  assert.equal(cleanResult.ok, true);
+  assert.equal(cleanResult.advisoryFindings.length, 1);
 
-    fs.writeFileSync(
-      path.join(dir, "automation.json"),
-      JSON.stringify({
-        schemaVersion: 1,
-        checks: { ratchets: { mode: "auto", maxParams: 10 } },
-      }),
-    );
-    fs.writeFileSync(
-      path.join(dir, "src/legacy.js"),
-      "export function legacy(a, b, c, d, e) { return a + b + c + d + e; }\n",
-    );
-    commitAll(dir, env, "try to loosen config and regress");
+  commitFiles(rootDir, {
+    "automation.json": automation({ mode: "auto", maxParams: 10 }),
+    "src/legacy.js": functionOf(5),
+  });
 
-    const regressed = runPolicyRatchets({ rootDir: dir, baseRef: "main" });
-    assert.equal(regressed.ok, false, "base config prevents PR from loosening maxParams");
-    assert.ok(regressed.blockingFindings.some((f) => f.rule === "max-params"));
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
+  const regressed = runPolicyRatchets({ rootDir, baseRef: "main" });
+  assert.equal(regressed.ok, false, "base config prevents PR from loosening maxParams");
+  assert.ok(regressed.blockingFindings.some((f) => f.rule === "max-params"));
 });
 
-test("CLI supports --root, --config, --mode, --files, --changed, and --json", () => {
-  const { dir, env } = makeGitRepo();
-  try {
-    fs.mkdirSync(path.join(dir, "custom"), { recursive: true });
-    fs.writeFileSync(
-      path.join(dir, "custom/automation.json"),
-      JSON.stringify({
-        schemaVersion: 1,
-        checks: { ratchets: { mode: "enforcing", maxParams: 2 } },
-      }),
-    );
-    fs.writeFileSync(path.join(dir, "good.js"), "export function ok(a, b) { return a + b; }\n");
-    commitAll(dir, env, "init");
+test("CLI supports --root, --config, --mode, --files, --changed, and --json", (t) => {
+  const { rootDir } = useRepository(t);
+  const config = "custom/automation.json";
+  commitFiles(rootDir, {
+    [config]: automation({ mode: "enforcing", maxParams: 2 }),
+    "good.js": functionOf(2),
+  });
+  writeFiles(rootDir, { "good.js": functionOf(3) });
 
-    fs.writeFileSync(
-      path.join(dir, "good.js"),
-      "export function bad(a, b, c) { return a + b + c; }\n",
-    );
-
-    const jsonFail = spawnSync(
+  const runJson = (...args) =>
+    spawnSync(
       process.execPath,
-      [CLI_PATH, "--root", dir, "--config", "custom/automation.json", "--changed", "--json"],
+      [CLI_PATH, "--root", rootDir, "--config", config, ...args, "--json"],
       { encoding: "utf8" },
     );
-    assert.equal(jsonFail.status, 1, jsonFail.stderr);
-    const parsedFail = JSON.parse(jsonFail.stdout);
-    assert.equal(parsedFail.ok, false);
-    assert.equal(parsedFail.blockingFindings[0].rule, "max-params");
 
-    const advisoryPass = spawnSync(
-      process.execPath,
-      [
-        CLI_PATH,
-        "--root",
-        dir,
-        "--config",
-        "custom/automation.json",
-        "--mode",
-        "advisory",
-        "--files",
-        "good.js",
-        "--json",
-      ],
-      { encoding: "utf8" },
-    );
-    assert.equal(advisoryPass.status, 0, advisoryPass.stderr);
-    assert.equal(JSON.parse(advisoryPass.stdout).ok, true);
+  const jsonFail = runJson("--changed");
+  assert.equal(jsonFail.status, 1, jsonFail.stderr);
+  const parsedFail = JSON.parse(jsonFail.stdout);
+  assert.equal(parsedFail.ok, false);
+  assert.equal(parsedFail.blockingFindings[0].rule, "max-params");
 
-    assert.throws(() => parseArguments(["--mode", "invalid"]), ConfigurationError);
-    assert.throws(() => parseArguments(["--unknown"]), ConfigurationError);
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
+  const advisoryPass = runJson("--mode", "advisory", "--files", "good.js");
+  assert.equal(advisoryPass.status, 0, advisoryPass.stderr);
+  assert.equal(JSON.parse(advisoryPass.stdout).ok, true);
+
+  assert.throws(() => parseArguments(["--mode", "invalid"]), ConfigurationError);
+  assert.throws(() => parseArguments(["--unknown"]), ConfigurationError);
 });
 
 test("cant-fail scanner parses Playwright destructured callback params and function-expression callbacks", () => {
@@ -774,22 +714,19 @@ jobs:
       - run: echo ok
 `;
 
-  const result = evaluatePolicyRatchets({
+  const { ok, blocking } = packingFindings({
     mode: "enforcing",
     ratchets: { banIfFormatPacking: "error" },
     files: [{ path: ".github/workflows/packed.yml", content: workflowContent }],
   });
 
-  assert.equal(result.ok, false);
-  const packingFindings = result.blockingFindings.filter(
-    (item) => item.rule === "ban-if-format-packing",
-  );
-  assert.equal(packingFindings.length, 7, JSON.stringify(packingFindings));
+  assert.equal(ok, false);
+  assert.equal(blocking.length, 7, JSON.stringify(blocking));
   assert.deepEqual(
-    packingFindings.map((item) => item.line).sort((a, b) => a - b),
+    blocking.map((item) => item.line).sort((a, b) => a - b),
     [6, 8, 12, 17, 22, 28, 32],
   );
-  for (const finding of packingFindings) {
+  for (const finding of blocking) {
     assert.match(
       finding.message,
       /^if: expression packs multiple conditions into format\(\.\.\.\)/u,
@@ -815,14 +752,11 @@ jobs:
           echo "if: \${{ format('{0}:{1}', a, b) }}"
 `;
 
-  const cleanResult = evaluatePolicyRatchets({
+  const { blocking: cleanPacking } = packingFindings({
     mode: "enforcing",
     ratchets: { banIfFormatPacking: "error" },
     files: [{ path: ".github/workflows/clean.yml", content: cleanWorkflow }],
   });
-  const cleanPacking = cleanResult.blockingFindings.filter(
-    (item) => item.rule === "ban-if-format-packing",
-  );
   assert.equal(cleanPacking.length, 0, JSON.stringify(cleanPacking));
 
   const packedWorkflow = `name: Mode Check
@@ -835,75 +769,49 @@ jobs:
       - run: echo ok
 `;
 
+  const packed = { path: ".github/workflows/mode.yml", content: packedWorkflow };
+
   assert.equal(DEFAULT_RATCHETS.banIfFormatPacking, "error");
-  assert.equal(
-    evaluateIfFormatPacking([{ path: ".github/workflows/mode.yml", content: packedWorkflow }])
-      .length,
-    1,
-  );
-  const defaultResult = evaluatePolicyRatchets({
+  assert.equal(evaluateIfFormatPacking([packed]).length, 1);
+  const defaultResult = packingFindings({
     mode: "enforcing",
-    files: [{ path: ".github/workflows/mode.yml", content: packedWorkflow }],
+    files: [packed],
   });
-  assert.equal(
-    defaultResult.blockingFindings.filter((item) => item.rule === "ban-if-format-packing").length,
-    1,
-  );
-  const offResult = evaluatePolicyRatchets({
+  assert.equal(defaultResult.blocking.length, 1);
+  const offResult = packingFindings({
     mode: "enforcing",
     ratchets: { banIfFormatPacking: "off" },
-    files: [{ path: ".github/workflows/mode.yml", content: packedWorkflow }],
+    files: [packed],
   });
-  assert.equal(
-    offResult.blockingFindings.filter((item) => item.rule === "ban-if-format-packing").length,
-    0,
-  );
-  assert.equal(
-    offResult.advisoryFindings.filter((item) => item.rule === "ban-if-format-packing").length,
-    0,
-  );
+  assert.equal(offResult.blocking.length, 0);
+  assert.equal(offResult.advisory.length, 0);
 
-  const warnResult = evaluatePolicyRatchets({
+  const warnResult = packingFindings({
     mode: "enforcing",
     ratchets: { banIfFormatPacking: "warn" },
-    files: [{ path: ".github/workflows/mode.yml", content: packedWorkflow }],
+    files: [packed],
   });
-  assert.equal(
-    warnResult.blockingFindings.filter((item) => item.rule === "ban-if-format-packing").length,
-    0,
-  );
-  assert.equal(
-    warnResult.advisoryFindings.filter((item) => item.rule === "ban-if-format-packing").length,
-    1,
-  );
+  assert.equal(warnResult.blocking.length, 0);
+  assert.equal(warnResult.advisory.length, 1);
 
   const grownWorkflow = packedWorkflow.replace(
     "format('{0}:{1}', a, b)",
     "format('{0}:{1}:{2}', a, b, c)",
   );
-  const autoUnchanged = evaluatePolicyRatchets({
+  const autoUnchanged = packingFindings({
     ratchets: { mode: "auto", banIfFormatPacking: "error" },
-    baseFiles: [{ path: ".github/workflows/mode.yml", content: packedWorkflow }],
-    files: [{ path: ".github/workflows/mode.yml", content: packedWorkflow }],
+    baseFiles: [packed],
+    files: [packed],
   });
-  assert.equal(
-    autoUnchanged.blockingFindings.filter((item) => item.rule === "ban-if-format-packing").length,
-    0,
-  );
-  assert.equal(
-    autoUnchanged.advisoryFindings.filter((item) => item.rule === "ban-if-format-packing").length,
-    1,
-  );
+  assert.equal(autoUnchanged.blocking.length, 0);
+  assert.equal(autoUnchanged.advisory.length, 1);
 
-  const autoRegressed = evaluatePolicyRatchets({
+  const autoRegressed = packingFindings({
     ratchets: { mode: "auto", banIfFormatPacking: "error" },
-    baseFiles: [{ path: ".github/workflows/mode.yml", content: packedWorkflow }],
-    files: [{ path: ".github/workflows/mode.yml", content: grownWorkflow }],
+    baseFiles: [packed],
+    files: [{ ...packed, content: grownWorkflow }],
   });
-  assert.equal(
-    autoRegressed.blockingFindings.filter((item) => item.rule === "ban-if-format-packing").length,
-    1,
-  );
+  assert.equal(autoRegressed.blocking.length, 1);
 });
 
 test("ban-if-format-packing strips YAML comments outside quotes while preserving hashes inside strings", () => {
@@ -935,17 +843,16 @@ jobs:
       - run: echo ok
 `;
 
-  const result = evaluatePolicyRatchets({
+  const { ok, blocking } = packingFindings({
     mode: "enforcing",
     ratchets: { banIfFormatPacking: "error" },
     files: [{ path: ".github/workflows/comments.yml", content: workflowContent }],
   });
 
-  assert.equal(result.ok, false);
-  const findings = result.blockingFindings.filter((item) => item.rule === "ban-if-format-packing");
+  assert.equal(ok, false);
   assert.deepEqual(
-    findings.map((item) => item.line).sort((a, b) => a - b),
+    blocking.map((item) => item.line).sort((a, b) => a - b),
     [6, 11],
-    JSON.stringify(findings),
+    JSON.stringify(blocking),
   );
 });
