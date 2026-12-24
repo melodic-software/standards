@@ -1,24 +1,9 @@
 #!/usr/bin/env bash
 set -uo pipefail
-unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_CONFIG CLAUDECODE AI_AGENT
-unset GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT "${!GIT_CONFIG_KEY_@}" "${!GIT_CONFIG_VALUE_@}"
+# shellcheck source=pre-commit-content-test-fixtures.sh
+source "$(dirname "${BASH_SOURCE[0]}")/pre-commit-content-test-fixtures.sh"
 
-HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CHECK="$HERE/pre-push-content.sh"
-PLUGIN="$(cd "$HERE/.." && pwd)"
-
-WORK="$(mktemp -d)" || exit 2
-trap 'rm -rf "$WORK"' EXIT
-export GIT_CONFIG_GLOBAL="$WORK/no-global" GIT_CONFIG_NOSYSTEM=1
-
-# shellcheck source=../lib/git-hooks-test-helpers.sh
-source "$PLUGIN/lib/git-hooks-test-helpers.sh"
-# shellcheck source=../lib/real-tool.sh
-source "$PLUGIN/lib/real-tool.sh"
-
-SL='/'
-FAKE_GHP="ghp_$(printf 'A%.0s' {1..36})"
-FAKE_LINUX="${SL}home${SL}alice${SL}projects${SL}demo${SL}src${SL}main.sh"
 BRANCH="dossier/GH-7579-pre-push-secrets"
 ZERO=0000000000000000000000000000000000000000
 HINT='guardrails: remove the secrets or machine-specific paths above from the commits that add them (use a placeholder, an environment variable or a portable path, and rewrite each named commit: a later commit that deletes the text still publishes it), then push again. Not a fix: an allow marker, moving a secret to an exempt folder, or skipping the hook.'
@@ -52,7 +37,7 @@ short() { git -C "$REPO" rev-parse --short=12 "$1"; }
 push_check() {
   local err rc
   err="$(cd "$REPO" && printf 'refs/heads/%s %s refs/heads/%s %s\n' "$BRANCH" "$1" "$BRANCH" "$2" |
-    bash "$CHECK" origin "$WORK/r$n.git" 2>&1 >/dev/null)"
+    "$BASH" "$CHECK" "${3:-origin}" "${4:-$WORK/r$n.git}" 2>&1 >/dev/null)"
   rc=$?
   printf '%s|%s' "$rc" "$err"
 }
@@ -79,7 +64,6 @@ expect "a new branch whose commits add nothing to find passes" "0|" "$(trace_pus
 expect "a clean push starts no findings sorts" "" "$(<"$WORK/sorts")"
 
 new_repo
-big_lines() { head -c 1200000 /dev/zero | tr '\0' 'a' | fold -w 99; }
 {
   printf 'token=%s\n' "$FAKE_GHP"
   big_lines
@@ -140,11 +124,8 @@ commit_text notes.md $'line one\nline two\ntoken='"$FAKE_GHP"$'\n' "plant"
 blocked="1|notes.md:3: secret or credential pattern: GitHub PAT (commit $(short HEAD))
 $HINT"
 push_to() {
-  local err rc
-  err="$(cd "$REPO" && printf 'refs/heads/%s %s refs/heads/%s %s\n' "$BRANCH" "$(git rev-parse HEAD)" "$BRANCH" "$ZERO" |
-    bash "$CHECK" "$1" "${2:-$(git remote get-url --push "$1" 2>/dev/null || printf '%s' "$1")}" 2>&1 >/dev/null)"
-  rc=$?
-  printf '%s|%s' "$rc" "$err"
+  push_check "$(git -C "$REPO" rev-parse HEAD)" "$ZERO" "$1" \
+    "${2:-$(git -C "$REPO" remote get-url --push "$1" 2>/dev/null || printf '%s' "$1")}"
 }
 expect "a push to the URL of a configured remote is scanned" "$blocked" "$(push_to "$WORK/r$n.git")"
 maybe_there() { printf 'guardrails: %s, so a commit named below may already be there. Fix for such a commit: %s, then push again. Not a fix: skipping the hook.' "$1" "$2"; }
@@ -505,30 +486,18 @@ expect ".gitleaksignore does not bypass pre-push detection" \
   "1|notes.md:2: secret or credential pattern: GitHub PAT (commit $(short "$sha"))" \
   "$(head -1 <<<"$(new_push)")"
 
-NO_GL="$WORK/no-gitleaks"
-mkdir -p "$NO_GL"
-for b in git awk grep sed sort cut tr cat cmp wc head uniq mktemp rm mkdir cp mv dirname basename sh; do
-  p="$(real_tool::path "$b" 2>/dev/null || true)"
-  if [[ -n "$p" ]]; then
-    printf '#!%s\nexec %q "$@"\n' "$BASH" "$p" >"$NO_GL/$b"
-    chmod +x "$NO_GL/$b"
-  fi
-done
 new_repo
 commit_text notes.md $'line one\ntoken='"$FAKE_GHP"$'\n' "plant"
 sha="$(git -C "$REPO" rev-parse HEAD)"
-err="$(cd "$REPO" && printf 'refs/heads/%s %s refs/heads/%s %s\n' "$BRANCH" "$sha" "$BRANCH" "$ZERO" |
-  PATH="$NO_GL" "$BASH" "$CHECK" origin "$WORK/r$n.git" 2>&1 >/dev/null)"
-rc=$?
+got="$(PATH="$NO_GL" push_check "$sha" "$ZERO")"
 expect "pre-push falls back and blocks a planted token when gitleaks is absent" \
   "1|notes.md:2: secret or credential pattern: GitHub PAT (commit $(short "$sha"))" \
-  "$rc|$(head -1 <<<"$err")"
-err="$(cd "$REPO" && printf 'refs/heads/%s %s refs/heads/%s %s\n' "$BRANCH" "$sha" "$BRANCH" "$ZERO" |
-  PATH="$NO_GL" CLAUDECODE=1 GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=checks.skipmissing GIT_CONFIG_VALUE_0=gitleaks "$BASH" "$CHECK" origin "$WORK/r$n.git" 2>&1 >/dev/null)"
-rc=$?
+  "$(head -1 <<<"$got")"
+got="$(PATH="$NO_GL" CLAUDECODE=1 GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=checks.skipmissing GIT_CONFIG_VALUE_0=gitleaks \
+  push_check "$sha" "$ZERO")"
 expect "pre-push checks.skipmissing=gitleaks cannot bypass detection when gitleaks is absent" \
   "1|notes.md:2: secret or credential pattern: GitHub PAT (commit $(short "$sha"))" \
-  "$rc|$(head -1 <<<"$err")"
+  "$(head -1 <<<"$got")"
 
 new_repo
 commit_text old.md $'line one of unchanged context\nline two of unchanged context\nline three of unchanged context\nline four of unchanged context\n'"$FAKE_LINUX"$'\n' "seed path"

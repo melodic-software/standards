@@ -1,24 +1,13 @@
 #!/usr/bin/env bash
 set -uo pipefail
-unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_CONFIG CLAUDECODE AI_AGENT
-unset GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT "${!GIT_CONFIG_KEY_@}" "${!GIT_CONFIG_VALUE_@}"
-
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CHECK="$HERE/pre-push-identity.sh"
 PLUGIN="$(cd "$HERE/.." && pwd)"
-if SH="$(command -v dash)"; then
-  echo "running the hook under $SH"
-else
-  SH="sh"
-  echo "note: dash is not on PATH, so the hook runs under sh"
-fi
-
-WORK="$(mktemp -d)" || exit 2
-trap 'rm -rf "$WORK"' EXIT
-export GIT_CONFIG_GLOBAL="$WORK/no-global" GIT_CONFIG_NOSYSTEM=1
 
 # shellcheck source=../lib/git-hooks-test-helpers.sh
 source "$PLUGIN/lib/git-hooks-test-helpers.sh"
+isolate_git
+pick_posix_sh
 
 BRANCH="feat/identity-test"
 ZERO=0000000000000000000000000000000000000000
@@ -48,6 +37,12 @@ commit_as() {
   GIT_AUTHOR_NAME="$an" GIT_AUTHOR_EMAIL="$ae" \
     GIT_COMMITTER_NAME="$cn" GIT_COMMITTER_EMAIL="$ce" \
     git -C "$REPO" commit -q -m "$msg" --no-verify
+}
+
+plumb_commit() {
+  GIT_AUTHOR_NAME="Jane Doe" GIT_AUTHOR_EMAIL="jane@melodic.software" \
+    GIT_COMMITTER_NAME="Jane Doe" GIT_COMMITTER_EMAIL="jane@melodic.software" \
+    git -C "$REPO" commit-tree 'HEAD^{tree}' -p HEAD
 }
 
 short() { git -C "$REPO" rev-parse --short=12 "$1"; }
@@ -89,7 +84,7 @@ for bad_email in \
   commit_as "Jane Doe" "$bad_email" "Jane Doe" "jane@melodic.software"
   out="$(new_push)"
   expect "placeholder or invalid author email $bad_email blocks" "1|yes" \
-    "${out%%|*}|$(grep -qF "$(short HEAD): author email" <<<"$out" && echo yes || echo no)"
+    "${out%%|*}|$(says "$out" "$(short HEAD): author email")"
 done
 
 for bad_name in "t" "test" "test user" "testuser" "Your Name" "Unknown" "placeholder" "nobody"; do
@@ -97,14 +92,14 @@ for bad_name in "t" "test" "test user" "testuser" "Your Name" "Unknown" "placeho
   commit_as "$bad_name" "jane@melodic.software" "Jane Doe" "jane@melodic.software"
   out="$(new_push)"
   expect "placeholder author name $bad_name blocks" "1|yes" \
-    "${out%%|*}|$(grep -qF "$(short HEAD): author name" <<<"$out" && echo yes || echo no)"
+    "${out%%|*}|$(says "$out" "$(short HEAD): author name")"
 done
 
 new_repo
 commit_as "Jane Doe" "jane@melodic.software" "t" "t@t.t"
 out="$(new_push)"
 expect "placeholder committer blocks even when author is real" "1|yes|yes" \
-  "${out%%|*}|$(grep -qF "$(short HEAD): committer name" <<<"$out" && echo yes || echo no)|$(grep -qF "$(short HEAD): committer email" <<<"$out" && echo yes || echo no)"
+  "${out%%|*}|$(says "$out" "$(short HEAD): committer name")|$(says "$out" "$(short HEAD): committer email")"
 expect "failure output never mentions no-verify" "no" \
   "$(grep -qi 'no-verify' <<<"$out" && echo yes || echo no)"
 
@@ -176,14 +171,10 @@ commit_as "Jane Doe" "t@t.t"
 err="$(cd "$REPO" && printf 'refs/heads/%s %s refs/heads/%s %s\r\n' "$BRANCH" "$(git -C "$REPO" rev-parse HEAD)" "$BRANCH" "$ZERO" |
   "$SH" "$CHECK" origin "$WORK/r$n.git" 2>&1 >/dev/null)"
 expect "CRLF stdin lines from Windows still block bad commits" "1|yes" \
-  "$?|$(grep -qF "$(short HEAD): author email" <<<"$err" && echo yes || echo no)"
+  "$?|$(says "$err" "$(short HEAD): author email")"
 
 new_repo
-parent="$(git -C "$REPO" rev-parse HEAD)"
-tree="$(git -C "$REPO" rev-parse 'HEAD^{tree}')"
-no_nl="$(GIT_AUTHOR_NAME="Jane Doe" GIT_AUTHOR_EMAIL="jane@melodic.software" \
-  GIT_COMMITTER_NAME="Jane Doe" GIT_COMMITTER_EMAIL="jane@melodic.software" \
-  git -C "$REPO" commit-tree "$tree" -p "$parent" < <(printf 'subject without trailing newline'))"
+no_nl="$(printf 'subject without trailing newline' | plumb_commit)"
 expect "a commit message with no trailing newline parses cleanly" "0|" "$(push_check "$no_nl" "$ZERO")"
 
 new_repo
@@ -191,18 +182,16 @@ commit_as "Jane Doe" "jane@melodic.software"
 git -C "$REPO" config commit.gpgsign true
 out="$(new_push)"
 expect "unsigned commit blocks when commit.gpgsign is true" "1|yes" \
-  "${out%%|*}|$(grep -qF "$(short HEAD): unsigned commit (commit.gpgsign is true)" <<<"$out" && echo yes || echo no)"
+  "${out%%|*}|$(says "$out" "$(short HEAD): unsigned commit (commit.gpgsign is true)")"
 
 new_repo
 git -C "$REPO" config commit.gpgsign true
 parent="$(git -C "$REPO" rev-parse HEAD)"
 tree="$(git -C "$REPO" rev-parse 'HEAD^{tree}')"
-spoofed="$(GIT_AUTHOR_NAME="Jane Doe" GIT_AUTHOR_EMAIL="jane@melodic.software" \
-  GIT_COMMITTER_NAME="Jane Doe" GIT_COMMITTER_EMAIL="jane@melodic.software" \
-  git -C "$REPO" commit-tree "$tree" -p "$parent" -m $'feat: spoof\n\ngpgsig -----BEGIN SSH SIGNATURE-----\n fake\n -----END SSH SIGNATURE-----')"
+spoofed="$(printf 'feat: spoof\n\ngpgsig -----BEGIN SSH SIGNATURE-----\n fake\n -----END SSH SIGNATURE-----\n' | plumb_commit)"
 out="$(push_check "$spoofed" "$ZERO")"
 expect "gpgsig inside commit message body does not satisfy signature check" "1|yes" \
-  "${out%%|*}|$(grep -qF "$(short "$spoofed"): unsigned commit" <<<"$out" && echo yes || echo no)"
+  "${out%%|*}|$(says "$out" "$(short "$spoofed"): unsigned commit")"
 
 signed_oid="$(
   printf 'tree %s\nparent %s\nauthor Jane Doe <jane@melodic.software> 1700000000 +0000\ncommitter Jane Doe <jane@melodic.software> 1700000000 +0000\ngpgsig -----BEGIN SSH SIGNATURE-----\n U1NIU0lHAAAA\n -----END SSH SIGNATURE-----\n\nfeat: signed commit\n' \
