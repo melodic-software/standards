@@ -29,7 +29,7 @@ add_stand_in gofmt '! grep -Hn "^func {" "${@: -1}"'
 check_exec_bit() {
   local job=standards-exec-bit script="it's \$(touch ran) \"me\".sh" text command directive
   text="$(stated_text standards-exec-bit)"
-  assert_contains "$job says to run the command that it prints" "$text" 'Run each git update-index command above.'
+  assert_contains "$job says to run the command that it prints" "$text" 'Run each command above.'
   printf '#!/bin/sh\n' >"$consumer/$script"
   expect_job_fails 'a script without the mode' "$script: " "$job" "$script"
   assert_contains "$job names skipping it as not a fix" "$out" 'Not a fix: skipping this hook.'
