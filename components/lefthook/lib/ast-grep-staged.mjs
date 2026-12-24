@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 
-import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 
 import { listChanges, readBlobs, resolveCommit } from "../../max-file-lines/git-changes.mjs";
+import { spawnTool } from "./spawn-tool.mjs";
 import { selectFilesInScope } from "./static-analysis-scope.mjs";
 
 const RULES = path.resolve(import.meta.dirname, "../../ast-grep/sgconfig.yaml");
@@ -16,7 +16,7 @@ const groupKey = ({ file, rule }) => `${rule}\0${file}`;
 
 function scan(files) {
   if (files.length === 0) return [];
-  const run = spawnSync("ast-grep", ["scan", "--config", RULES, "--json=compact", "--", ...files], {
+  const run = spawnTool("ast-grep", ["scan", "--config", RULES, "--json=compact", "--", ...files], {
     encoding: "utf8",
     maxBuffer: Number.POSITIVE_INFINITY,
   });
