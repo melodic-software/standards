@@ -12,15 +12,25 @@ trap 'exit 143' TERM
 source_file="$root/components/commit-convention/commit-convention.yml"
 well_known="docs/conventions/source-control/commit-convention.yml"
 plugins="$TEST_TMPDIR/claude-code-plugins"
-if git clone -q --depth 1 --filter=blob:none --sparse https://github.com/melodic-software/claude-code-plugins "$plugins" &&
-  git -C "$plugins" sparse-checkout set plugins/guardrails; then
+if git clone -q --depth 1 --filter=blob:none --sparse "${CLAUDE_CODE_PLUGINS_REPO:-https://github.com/melodic-software/claude-code-plugins}" "$plugins" &&
+  git -C "$plugins" sparse-checkout set plugins/guardrails lib docs/contracts scripts/plugin-bundles scripts/plugin-bundles.d; then
   pass 'fetched the guardrails plugin at claude-code-plugins main'
 else
   fail 'fetched the guardrails plugin at claude-code-plugins main' 'fetch-error: git clone failed'
   exit 1
 fi
-resolver="$plugins/plugins/guardrails/hooks/resolve-convention-pattern.sh"
-hook="$plugins/plugins/guardrails/git-hooks/commit-msg-convention.sh"
+guardrails_root="$plugins/plugins/guardrails"
+if [[ ! -f "$guardrails_root/hooks/resolve-convention-pattern.sh" ]]; then
+  if bash "$plugins/scripts/assemble-plugins.sh" --plugin guardrails >/dev/null; then
+    guardrails_root="$plugins/.dist/plugins/guardrails"
+    pass 'assembled the guardrails plugin from bundle manifests'
+  else
+    fail 'assembled the guardrails plugin from bundle manifests' 'assemble-plugins.sh --plugin guardrails failed'
+    exit 1
+  fi
+fi
+resolver="$guardrails_root/hooks/resolve-convention-pattern.sh"
+hook="$guardrails_root/git-hooks/commit-msg-convention.sh"
 policy="$root/components/pr-convention-policy/policy.json"
 yaml_package="$root/components/pr-convention-policy/package.json"
 
