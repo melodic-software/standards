@@ -453,7 +453,7 @@ test("a fleet on several composite pins passes", () => {
   const errors = checkFleet(
     POLICY,
     fleetResolutions({
-      "ci-runner": compositeAt("4".repeat(40)),
+      "claude-code-account-rotation": compositeAt("4".repeat(40)),
       "github-iac": compositeAt("5".repeat(40)),
     }),
   );
@@ -461,7 +461,12 @@ test("a fleet on several composite pins passes", () => {
 });
 
 test("a repository without the composite fails the fleet, whichever repository it is", () => {
-  for (const repo of ["dotfiles", "ci-runner", "claude-code-proxy", "songwriting"]) {
+  for (const repo of [
+    "dotfiles",
+    "claude-code-account-rotation",
+    "claude-code-proxy",
+    "songwriting",
+  ]) {
     const errors = checkFleet(POLICY, fleetResolutions({ [repo]: { kind: "none" } }));
     assert.equal(errors.length, 1, `${repo} produces exactly one finding`);
     assert.match(errors[0], new RegExp(`caller ${repo}: no check-contract composite step`));
@@ -505,8 +510,8 @@ test("a repository whose fetch already failed is not double-reported", () => {
   assert.deepEqual(errors, []);
 });
 
-test("consumer roster covers all thirteen gated repositories", () => {
-  assert.equal(CONSUMER_REPOSITORIES.length, 13);
+test("consumer roster covers all twelve gated repositories", () => {
+  assert.equal(CONSUMER_REPOSITORIES.length, 12);
   for (const repo of [
     "azure-iac",
     "claude-code-account-rotation",

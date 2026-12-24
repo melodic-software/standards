@@ -65,19 +65,6 @@
       "eng/dotnet-analysis/dotnet.tests.globalconfig",
       "nuget.config"
     ],
-    "melodic-software/ci-runner": [
-      ".editorconfig",
-      ".gitattributes",
-      ".github/standards/biome/biome-complexity.json",
-      ".github/standards/biome/biome.json",
-      ".github/workflows/maintenance-scan-codeql.yml",
-      ".github/workflows/on-pull-request-review.yml",
-      ".github/workflows/on-pull-request-unblock.yml",
-      ".github/workflows/on-red-main-recovery.yml",
-      ".github/workflows/on-telemetry-schedule.yml",
-      ".github/workflows/pr-check-contract.yml",
-      ".golangci.yml"
-    ],
     "melodic-software/ci-workflows": [
       ".editorconfig",
       ".gitattributes",

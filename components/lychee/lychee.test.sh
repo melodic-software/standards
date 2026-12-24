@@ -197,11 +197,11 @@ assert_contains 'another Genius docs path remains checked' "$dump_out" \
 assert_contains 'another Miro help article remains checked' "$dump_out" \
   'https://help.miro.com/hc/en-us/articles/example'
 assert_contains 'public organization sibling remains checked' \
-  "$dump_out" 'https://github.com/melodic-software/ci-runner'
+  "$dump_out" 'https://github.com/melodic-software/ci-workflows'
 assert_contains 'stale personal-owner URL remains checked' \
   "$dump_out" 'https://github.com/kyle-sexton/provisioning'
 assert_contains 'public raw-content sibling remains checked' \
-  "$dump_out" 'https://raw.githubusercontent.com/melodic-software/ci-runner/'
+  "$dump_out" 'https://raw.githubusercontent.com/melodic-software/ci-workflows/'
 
 remap_dump="$(lychee --dump --config "$config" components/lychee/fixtures/good/Remap.md 2>&1)"
 rc=$?

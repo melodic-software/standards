@@ -17,7 +17,6 @@ export const COPY_SOURCES = {
 export const CONSUMER_REPOSITORIES = [
   ".github",
   "azure-iac",
-  "ci-runner",
   "ci-workflows",
   "claude-code-account-rotation",
   "claude-code-plugins",
