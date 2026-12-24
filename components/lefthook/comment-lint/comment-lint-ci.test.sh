@@ -269,6 +269,8 @@ clone="$(opted_clone copied melodic-software/standards)"
 commit_all "$clone" planted
 mkdir -p "$clone/rel/components/comment-policy"
 printf 'comment_posture: necessary\ncomment_lint: block\n' >"$clone/rel/components/comment-policy/comment-policy.org.yaml"
+git init -q "$clone/rel"
+git -C "$clone/rel" add components/comment-policy
 cp -R "$PLUGIN" "$TMP/copied"
 STANDARDS_DIR=rel run_gate "$clone" "$TMP/copied/comment-lint/comment-lint-ci.sh" >/dev/null
 check 'a relative STANDARDS_DIR is read from the directory the gate runs in' '1' "$?"

@@ -520,6 +520,7 @@ named_org() {
   printf 'comment_posture: necessary\ncomment_lint: %s\ncomment_lint_allow:\n  - "^std"\n' "$2" \
     >"$1/components/comment-policy/comment-policy.org.yaml"
 }
+track_org() { git -C "$1" add components/comment-policy; }
 clone_of() {
   git init -q "$1"
   git -C "$1" remote add origin "$2"
@@ -538,6 +539,9 @@ clone_of "$RULES" https://github.com/Acme/Rules.git
 check 'a checkout without the org file is named, not read as no policy' '2' \
   "$(missing_org "$repo" "the checkout of acme/rules holds no .*comment-policy.org.yaml.*lefthook install")"
 named_org "$RULES" block
+check 'an org file that git does not track in the checkout is reported, not read' "2|^team|1" \
+  "$(missing_org "$repo" "git does not track components/comment-policy/comment-policy.org.yaml there. Fix: delete that file")|$(bash "$SUT" --list comment_lint_allow "$repo" 2>"$TMP/err")|$(grep -c 'git does not track .*entries do not apply' "$TMP/err")"
+track_org "$RULES"
 check 'the lefthook checkout of the named repository supplies level and posture' \
   "comment_posture${TAB}necessary${TAB}$NAMED"$'\n'"comment_lint${TAB}block${TAB}$NAMED" \
   "$(bash "$SUT" "$repo" | grep -E '^comment_(posture|lint)'"$TAB")"
@@ -572,11 +576,17 @@ cp "$HERE/comment-settings.sh" "$HERE/resolve-convention-home.sh" "$HERE/../lib/
   "$HERE/../lib/standards-checkout.sh" "$plugin"
 printf 'standards_repository: Melodic-Software/Standards\n' >"$repo/$OPT_IN"
 in_plugin() { bash "$plugin/comment-settings.sh" "$repo" 2>&1; }
+out="$(STANDARDS_DIR="$TMP/std-env" in_plugin)"
+check 'a STANDARDS_DIR that is no git checkout is an error with its own fix' '3|1|1' \
+  "$?|$(wc -l <<<"$out" | tr -d ' ')|$(grep -c "git cannot read the checkout .*Fix: run git -C $TMP/std-env status" <<<"$out")"
+git init -q "$TMP/std-env"
+track_org "$TMP/std-env"
 check 'outside the standards checkout the script reads STANDARDS_DIR' "comment_lint${TAB}report${TAB}$SHIPPED" \
   "$(STANDARDS_DIR="$TMP/std-env" in_plugin | grep "^comment_lint$TAB")"
 STD_CLONE="$repo/.git/info/lefthook-remotes/standards-main"
 clone_of "$STD_CLONE" https://github.com/melodic-software/standards
 named_org "$STD_CLONE" block
+track_org "$STD_CLONE"
 check 'and the lefthook checkout without it' "comment_lint${TAB}block${TAB}$SHIPPED" "$(in_plugin | grep "^comment_lint$TAB")"
 mkdir -p "$TMP/no-org"
 out="$(STANDARDS_DIR="$TMP/no-org" in_plugin)"

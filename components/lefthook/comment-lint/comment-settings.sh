@@ -53,7 +53,7 @@ on stderr. A script run from melodic-software/standards reads the file beside it
 Any other case reads the checkout that lefthook keeps in the clone
 (<git common dir>/info/lefthook-remotes/<repo>-main) when its origin is that repository; for
 melodic-software/standards, $STANDARDS_DIR goes first. Nothing is fetched here: when that file
-is not found, the repository's own <home>/comment-policy.org.yaml is read; without one,
+is not found, or git does not track it there, the repository's own <home>/comment-policy.org.yaml is read; without one,
 comment_lint and comment_posture get an invalid line that says why. A checkout of
 melodic-software/standards that gives no valid value for the two is an error (exit 3).
 The other keys are read from <home>/code-tidying.yaml and
@@ -455,7 +455,8 @@ resolve_named_org() {
     UNREAD_ORG="$ORG is not read, since $OPT_IN_SRC takes the organization policy from $repo"
   fi
   ORG="$repo:$SHIPPED_ORG"
-  ORG_PATH="$dir/$SHIPPED_ORG"
+  ORG_PATH=""
+  [[ -n "$ORG_MISSING" ]] || ORG_PATH="$dir/$SHIPPED_ORG"
 }
 resolve_named_org
 for key in $POLICY_KEYS; do auto_query_key "$key" || true; done
