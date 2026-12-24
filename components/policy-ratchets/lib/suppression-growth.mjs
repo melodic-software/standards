@@ -151,7 +151,7 @@ function describeRemedy(item) {
     : "";
   const configMove =
     item.isConfig || isWorkflowOrAction(item.file) ? "" : " an entry in a config file instead,";
-  return `Fix: correct the code until the check passes without this suppression, then delete the suppression. Only when a category applies, ${nameRule}${describeException(item)}. The categories are ${CATEGORY_LIST}. Not a fix: a wider ignore or exclude,${configMove} a lower severity, or a reason that is not true.`;
+  return `Fix: correct the code until the check passes without this suppression, then delete the suppression. Only when a category applies, ${nameRule}${describeException(item)}. The categories are ${CATEGORY_LIST}. Not a fix: a wider ignore or exclude,${configMove} a lower severity, text left in angle brackets, or a reason that is not true.`;
 }
 
 export function evaluateSuppressionGrowth(

@@ -3,11 +3,12 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import { runInNewContext } from "node:vm";
 
 import { parse, stringify } from "yaml";
 
 import { evaluateWorkflowIfComplexity } from "../components/policy-ratchets/lib/workflow-scanners.mjs";
-import { diffCallers, renderAllCallers } from "./render-workflow-callers.mjs";
+import { diffCallers, ROOT, renderAllCallers } from "./render-workflow-callers.mjs";
 
 const CI_WORKFLOWS = "melodic-software/ci-workflows/.github";
 const RUNNER_ROLES = JSON.parse(
@@ -276,21 +277,72 @@ test("every concurrency group fits the operator limit of the repositories that r
   }
 });
 
-test("the unblock runs of one pull request wait for each other", () => {
-  assert.equal(
-    jobsOf("components/pr-unblock/on-pull-request-unblock.yml")["unblock-pull-request"].concurrency
-      .group,
-    `\${{ github.workflow }}-\${{ inputs['pr-number'] || github.event.workflow_run.pull_requests[0].number || github.run_id }}`,
-  );
-});
+const evaluateGroup = (group, contexts) =>
+  group.replace(/\$\{\{(.*?)\}\}/gu, (_, expression) => {
+    const script = expression
+      .replace(/\[/gu, "?.[")
+      .replace(/\.([A-Za-z_][\w-]*)/gu, (_match, key) => `?.[${JSON.stringify(key)}]`);
+    return runInNewContext(script, contexts) ?? "";
+  });
 
-test("a pull request from a branch named main does not join the group of the recoveries", () => {
-  assert.equal(
-    jobsOf("components/red-main-recovery/on-red-main-recovery.yml")["recover-red-main"].concurrency
-      .group,
-    `\${{ github.workflow }}-\${{ github.event.workflow_run.event != 'pull_request' && github.event.repository.default_branch || github.run_id }}`,
-  );
-});
+const groupOf = ({ name, jobs }, id, { event, runEvent, pullRequest, proceed }, runId) =>
+  evaluateGroup(jobs[id].concurrency.group, {
+    github: {
+      workflow: name,
+      event_name: event,
+      run_id: runId,
+      event: {
+        workflow_run: runEvent && {
+          event: runEvent,
+          pull_requests: pullRequest ? [{ number: pullRequest }] : [],
+        },
+      },
+    },
+    inputs: event === "workflow_dispatch" ? { "pr-number": pullRequest } : {},
+    needs: { "verify-trigger": { outputs: { proceed } } },
+  });
+
+const manual = (proceed) => ({ event: "workflow_dispatch", pullRequest: "7", proceed });
+const afterRunOf = (runEvent, pullRequest) => ({ event: "workflow_run", runEvent, pullRequest });
+const REFUSED_MANUAL_RUNS = [manual("false"), manual(undefined)];
+
+for (const { sources, id, automatic, refused } of [
+  {
+    sources: ["components/pr-unblock/on-pull-request-unblock.yml"],
+    id: "unblock-pull-request",
+    automatic: [afterRunOf("pull_request", 7)],
+    refused: [afterRunOf("push")],
+  },
+  {
+    sources: [
+      "components/red-main-recovery/on-red-main-recovery.yml",
+      ".github/workflows/on-red-main-recovery.yml",
+    ],
+    id: "recover-red-main",
+    automatic: [afterRunOf("push"), afterRunOf("schedule")],
+    refused: [afterRunOf("pull_request"), afterRunOf("workflow_dispatch")],
+  },
+  {
+    sources: [
+      "components/telemetry-schedule/on-telemetry-schedule.yml",
+      ".github/workflows/on-telemetry-schedule.yml",
+    ],
+    id: "analyze-telemetry",
+    automatic: [{ event: "schedule" }],
+    refused: [],
+  },
+]) {
+  for (const source of sources) {
+    test(`${source} lets accepted runs wait for each other, and no refused run can replace a waiting one`, async () => {
+      const workflow = parse(await readFile(path.join(ROOT, source), "utf8"));
+      const groupsOf = (runs) => runs.map((run, index) => groupOf(workflow, id, run, index + 1));
+      const [accepted, ...others] = new Set(groupsOf([manual("true"), ...automatic]));
+      assert.deepEqual(others, []);
+      assert.equal(groupsOf([...REFUSED_MANUAL_RUNS, ...refused]).includes(accepted), false);
+      assert.equal(workflow.concurrency, undefined);
+    });
+  }
+}
 
 test("diffCallers reports edited and missing caller files", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "workflow-callers-"));

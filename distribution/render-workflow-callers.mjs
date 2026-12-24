@@ -15,6 +15,7 @@ function ciUses(relativePath) {
 }
 
 const LANES_ENABLED = `\${{ !cancelled() && vars.AUTOMATION_LANES_ENABLED == 'true' && vars.AUTOMATION_LANES_REPO_ENABLED == 'true' }}`;
+const IS_REFUSED_MANUAL_RUN = `\${{ (github.event_name == 'workflow_dispatch') != (needs.verify-trigger.outputs.proceed == 'true') }}`;
 const VERIFY_PROCEED = `\${{ needs.verify-trigger.outputs.proceed || 'false' }}`;
 
 const VERIFY_TRIGGER_JOB = `  verify-trigger:
@@ -165,7 +166,7 @@ ${VERIFY_TRIGGER_JOB}
     needs: [verify-trigger]
     if: ${LANES_ENABLED}
     concurrency:
-      group: \${{ github.workflow }}-\${{ inputs['pr-number'] || github.event.workflow_run.pull_requests[0].number || github.run_id }}
+      group: \${{ github.workflow }}-\${{ inputs['pr-number'] || github.event.workflow_run.pull_requests[0].number || github.run_id }}-refused-${IS_REFUSED_MANUAL_RUN}
       cancel-in-progress: false
     cache-mode: none
     permissions:
@@ -274,10 +275,6 @@ on:
 
 permissions: {}
 
-concurrency:
-  group: \${{ github.workflow }}
-  cancel-in-progress: false
-
 jobs:
 ${VERIFY_TRIGGER_JOB}
 
@@ -285,6 +282,9 @@ ${VERIFY_TRIGGER_JOB}
     name: Analyze Telemetry
     needs: [verify-trigger]
     if: ${LANES_ENABLED}
+    concurrency:
+      group: \${{ github.workflow }}-refused-${IS_REFUSED_MANUAL_RUN}
+      cancel-in-progress: false
     cache-mode: none
     permissions:
       actions: read
@@ -343,7 +343,7 @@ ${VERIFY_TRIGGER_JOB}
     needs: [verify-trigger]
     if: ${LANES_ENABLED}
     concurrency:
-      group: \${{ github.workflow }}-\${{ github.event.workflow_run.event != 'pull_request' && github.event.repository.default_branch || github.run_id }}
+      group: \${{ github.workflow }}-\${{ github.event.workflow_run.event != 'schedule' && github.event.workflow_run.event || 'push' }}-refused-${IS_REFUSED_MANUAL_RUN}
       cancel-in-progress: false
     cache-mode: none
     permissions:

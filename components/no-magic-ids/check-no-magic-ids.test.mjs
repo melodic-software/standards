@@ -138,21 +138,36 @@ test("forbidLiterals flags consumer-specific org or repo lock-in", () => {
   );
 });
 
-test("scanRepository skips fixtures, tests, and canonical domain-values registries by default", async () => {
+test("scanRepository skips fixtures and tests by default", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "no-magic-ids-"));
   try {
-    await mkdir(path.join(root, "src", "shared", "kernel"), { recursive: true });
+    await mkdir(path.join(root, "src"), { recursive: true });
     await mkdir(path.join(root, "fixtures"), { recursive: true });
     await writeFile(path.join(root, "src", "clean.mjs"), "export const ok = 42;\n");
-    await writeFile(
-      path.join(root, "src", "shared", "kernel", "domain-values.ts"),
-      "export const BOT_ACTORS = { dependabot: 49699333 };\n",
-    );
     await writeFile(path.join(root, "src", "clean.test.mjs"), "const fixtureId = 153232337;\n");
     await writeFile(path.join(root, "fixtures", "sample.mjs"), "const id = 288071998;\n");
     const result = await scanRepository({ root, useGit: false });
     assert.equal(result.filesScanned, 1);
     assert.deepEqual(result.findings, []);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("scanRepository reads the shared kernel like any other source", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "no-magic-ids-"));
+  try {
+    const kernel = path.join(root, "src", "shared", "kernel");
+    await mkdir(kernel, { recursive: true });
+    await writeFile(
+      path.join(kernel, "domain-values.ts"),
+      "export const BOT_ACTORS = { dependabot: 49699333 };\n",
+    );
+    const { findings } = await scanRepository({ root, useGit: false });
+    assert.deepEqual(
+      findings.map(({ file }) => file),
+      ["src/shared/kernel/domain-values.ts"],
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }
