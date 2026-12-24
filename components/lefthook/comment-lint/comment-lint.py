@@ -28,7 +28,7 @@ grep -E) matches its text; every other one prints
 on stdout. A path with no lexer is skipped with one notice on stderr. In a .tmpl file a
 {{/* */}} comment over more than one line is judged too. A region or endregion comment is an
 allowed shape only as one of a nested pair. A line with a TODO that names no issue fails whatever
-else it holds, except in text a program prints. When the installed pygments is not the version
+else it holds, except in text a program prints (todo_comments.py). When the installed pygments is not the version
 requirements.txt beside this script pins, one notice on stderr names both. Under necessary, a URL
 or RFC passes its own paragraph (comment lines with a word character, bounded by any other
 line and by a line that passes by its own shape, such as a directive) when that paragraph is at
@@ -79,11 +79,6 @@ MESSAGES = {
         "test; /code-tidying:remove-comments fixes it"
     ),
 }
-
-TODO_MESSAGE = (
-    "TODO without an issue: do the work now, or name the open issue that holds it, as in "
-    "TODO(#12) or TODO(owner/repo#12)"
-)
 
 REGION_FIX = "; a real region marker passes once each one has its partner"
 
@@ -139,9 +134,6 @@ LICENSE = re.compile(
     r"|\b(?:GNU\s+(?:Lesser\s+|Affero\s+)?General\s+Public|Apache|MIT|BSD|Mozilla\s+Public)\s+License\b",
     re.IGNORECASE,
 )
-NAMED_ISSUE = r"\((?:[\w.-]+/[\w.-]+)?#\d+\)"
-TRACKED = re.compile(rf"\bTODO{NAMED_ISSUE}")
-UNTRACKED_TODO = re.compile(rf"\bTODO\b(?!{NAMED_ISSUE}|\.md\b)")
 PINNED_SHA = re.compile(
     r"^\s*(?:-\s+)?(?:uses:\s*[\"']?[^\s\"'#]+@|ref:\s*[\"']?)[0-9a-fA-F]{40}[\"']?\s*$"
 )
@@ -202,6 +194,7 @@ _DOCS = _CENSUS._sibling("doc_comments")
 _DIFF = _CENSUS._sibling("comment_diff")
 _MARKS = _CENSUS._sibling("line_marks")
 _PERMISSIONS = _CENSUS._sibling("workflow_permissions")
+_TODO = _CENSUS._sibling("todo_comments")
 
 
 class _TokenKind(NamedTuple):
@@ -236,11 +229,13 @@ class _Line:
         "opens",
         "paired_region",
         "shebang",
+        "unquoted",
     )
 
     def __init__(self):
         self.cgo_export = False
         self.comment = ""
+        self.unquoted = ""
         self.code = False
         self.covered = False
         self.doc = False
@@ -283,7 +278,9 @@ def _add_comment(
         ln.doc |= doc
         ln.opens |= kind.multiline and text == "<#"
         ln.closes |= kind.multiline and text == "#>"
-        ln.comment += part if joins or not ln.comment else f" {part}"
+        added = part if joins or not ln.comment else f" {part}"
+        ln.comment += added
+        ln.unquoted += "" if kind.doc else added
         joins = False
 
 
@@ -338,7 +335,7 @@ def _own_shape(n: int, line: _Line) -> bool:
         or line.cgo_export
         or line.paired_region
         or (n <= 2 and bool(COOKIE.match(text)))
-        or bool(DIRECTIVE.search(text) or TRACKED.search(text))
+        or bool(DIRECTIVE.search(text) or _TODO.TRACKED.search(text))
         or IGNORE in text
         or DISSOLVE in text
     )
@@ -549,8 +546,8 @@ def _passes_self_or_run(n: int, run: list[int], src: str, layout: _FileLayout) -
         or DIRECTIVE.search(text)
         or IGNORE in text
         or DISSOLVE in text
-        or TRACKED.search(text)
-        or (TRACKED.search(lines[run[0]].comment) and not ln.code)
+        or _TODO.TRACKED.search(text)
+        or (_TODO.TRACKED.search(lines[run[0]].comment) and not ln.code)
     ):
         return True
     return bool(
@@ -564,8 +561,13 @@ def _passes_self_or_run(n: int, run: list[int], src: str, layout: _FileLayout) -
 
 
 def _has_untracked_todo(n: int, layout: _FileLayout) -> bool:
-    found = UNTRACKED_TODO.search(layout.lines[n].comment)
-    return bool(found) and n not in layout.docs.printed
+    line = layout.lines[n]
+    printed = n in layout.docs.printed
+    if printed and layout.lexer_name != "Python":
+        return False
+    return _TODO.names_no_issue(
+        line.unquoted if printed else line.comment
+    ) or _TODO.opens_without_issue(line.unquoted)
 
 
 def _passes(n: int, layout: _FileLayout, policy: _Policy) -> bool:
@@ -876,7 +878,7 @@ def _messages(
     for n in failing:
         doc = layout.docs.findings.get(n)
         if _has_untracked_todo(n, layout):
-            rows.append((n, TODO_MESSAGE))
+            rows.append((n, _TODO.MESSAGE))
         elif doc is None:
             fix = REGION_FIX if n in layout.regions.markers else ""
             rows.append((n, ordinary + fix))

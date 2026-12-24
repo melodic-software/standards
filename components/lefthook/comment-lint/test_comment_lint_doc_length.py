@@ -58,6 +58,15 @@ class ReferencePartsDoNotCount(DocCase):
             with self.subTest(line=line):
                 self.assertEqual(flagged("A.cs", text), [1])
 
+    def test_csharp_text_between_two_openings_of_an_element_counts(self):
+        for line in ("/// prose", "/// <remarks>prose</remarks>"):
+            text = (
+                f'/// <param name="a">b\n{6 * (line + chr(10))}'
+                '/// <param name="c">d</param>\npublic class A { }\n'
+            )
+            with self.subTest(line=line):
+                self.assertEqual(flagged("A.cs", text), [1])
+
     def test_jsdoc_tags(self):
         def comment(prose, parts):
             lines = "".join(f" * {n}\n" for n in (*prose, *parts))

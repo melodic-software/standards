@@ -16,7 +16,7 @@ class Shape4Todo(unittest.TestCase):
 class TodoWithoutAnIssue(unittest.TestCase):
     MESSAGE = (
         "TODO without an issue: do the work now, or name the open issue that holds it, as in "
-        "TODO(#12) or TODO(owner/repo#12)"
+        "TODO(#12) or TODO(owner/repo#12); when the comment only mentions the word, write to-do"
     )
 
     def check(self, path, text, expected, **options):
@@ -70,10 +70,65 @@ class TodoWithoutAnIssue(unittest.TestCase):
         self.check("a.py", "# TODO.md format: https://example.com/todo\n", [])
         self.assertEqual(flagged("a.py", "# TODO.md: https://example.com/todo\n"), [])
 
+    def test_a_comment_that_mentions_the_word_is_no_todo(self):
+        for note in (
+            "https://example.com/a/TODO/list",
+            "https://example.com/a?state=TODO",
+            "nolint:contextcheck // context.TODO() is the only choice",
+            "docs/TODO/list.md, https://example.com/a",
+            "Return the line of each TODO in text.",
+            "false-positive: TD002 flags a TODO that names none, https://example.com/a",
+        ):
+            self.check("a.py", f"x = 1  # {note}\n", [])
+
+    def test_a_marker_after_an_article_or_a_link_is_a_todo(self):
+        for note in (
+            "a TODO: drop https://example.com/a",
+            "the TODO(kyle) https://example.com/a",
+            "https://example.com/TODO TODO drop",
+        ):
+            self.check("a.py", f"x = 1  # {note}\n", [1])
+
+    def test_a_mention_the_lint_cannot_tell_apart_passes_as_the_message_says(self):
+        for path, text in (
+            ("a.go", "package a\n\n// A does TODO things.\nfunc A() {}\n"),
+            ("a.py", "x = 1  # noqa: TD002  # false-positive: TODO is a list state\n"),
+        ):
+            line = text[: text.index("TODO")].count("\n") + 1
+            self.check(path, text, [line])
+            self.assertEqual(flagged(path, text.replace("TODO", "to-do")), [])
+
+    def test_another_spelling_of_the_marker_is_a_todo(self):
+        for note in (
+            "todo(kyle): drop https://example.com/a",
+            "Todo: drop https://example.com/a",
+            "TODOs: drop https://example.com/a",
+            "noqa: E501  # todo: shorten",
+        ):
+            self.check("a.py", f"x = 1  # {note}\n", [1])
+        for note in (
+            "todo(#12): drop https://example.com/a",
+            "calls todo(id), https://example.com/a",
+            "Todo items sort by date, https://example.com/a",
+        ):
+            self.check("a.py", f"x = 1  # {note}\n", [])
+        argument = 'def add(todo):\n    """Adds one.\n\n    todo: The item.\n    """\n'
+        self.check("a.py", argument, [])
+
+    def test_a_comment_after_printed_text_is_no_printed_text(self):
+        for text in (
+            '"""Lists."""  # TODO(kyle): drop this\nprint(__doc__)\n',
+            'foo("""data""",  # TODO(kyle): drop this\n)\n',
+            'foo(\n    """TODO: data""",  # todo: drop this\n)\n',
+        ):
+            line = text[: text.index("  #")].count("\n") + 1
+            self.check("a.py", text, [line])
+
     def test_text_a_program_prints_may_hold_the_word(self):
-        printed = '"""Lists each TODO."""\nprint(__doc__)\n'
+        printed = '"""Lists TODO comments."""\nprint(__doc__)\n'
         self.assertEqual(flagged("a.py", printed), [])
         self.assertEqual(flagged("a.py", printed.replace("print(__doc__)", "")), [1])
+        self.check("a.py", 'x = """\nTODO: write\n"""\n', [])
         script = "<#\n.SYNOPSIS\nLists each TODO.\n#>\nparam($A)\n"
         public = lint._DOCS.DocRule("public", 5)
         self.check("a.ps1", script, [], docs=public)

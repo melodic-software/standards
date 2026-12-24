@@ -11,7 +11,7 @@ XML_TAG = re.compile(
     r"""</?[A-Za-z][\w:.-]*(?:\s+[\w:.-]+\s*=\s*(?:"[^"]*"|'[^']*'))*\s*/?>"""
 )
 XML_REFERENCE = re.compile(
-    r"<(param|typeparam|returns|value|exception|example)\b[^<>]*(?<!/)>.*?</\1>",
+    r"<(param|typeparam|returns|value|exception|example)\b[^<>]*(?<!/)>(?:(?!<\1\b).)*?</\1>",
     re.DOTALL,
 )
 AT_TAG = re.compile(r"[\s*/]*@([A-Za-z]+)")
