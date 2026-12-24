@@ -229,15 +229,20 @@ function readToken(cursor, language) {
   cursor.at += 1;
 }
 
-function readCodeLine(line, language, state) {
+function startLine(line, state) {
   const cursor = { line, state, at: 0, code: "", comments: [], codeFrom: 0, uncommented: "" };
   resumeOpenToken(cursor);
+  return cursor;
+}
+
+function finishLine({ line, code, comments, codeFrom, uncommented }) {
+  return { code, comments, uncommented: uncommented + line.slice(codeFrom) };
+}
+
+function readCodeLine(line, language, state) {
+  const cursor = startLine(line, state);
   while (cursor.at < line.length) readToken(cursor, language);
-  return {
-    code: cursor.code,
-    comments: cursor.comments,
-    uncommented: cursor.uncommented + line.slice(cursor.codeFrom),
-  };
+  return finishLine(cursor);
 }
 
 function findHeredocs(line, code) {
@@ -272,20 +277,19 @@ function readMarkdownLine(line, state) {
   const [, fence] = FENCE_RE.exec(line) ?? [];
   if (state.fence) {
     if (fence?.startsWith(state.fence)) state.fence = "";
-    return { code: "", comments: [] };
+    return { code: "", comments: [], uncommented: line };
   }
   if (fence && !state.openBlock) {
     state.fence = fence;
-    return { code: "", comments: [] };
+    return { code: "", comments: [], uncommented: line };
   }
-  const cursor = { line, state, at: 0, code: "", comments: [] };
-  resumeOpenToken(cursor);
+  const cursor = startLine(line, state);
   while (cursor.at < line.length) {
     if (skipCodeSpan(cursor) || startBlockComment(cursor, MARKUP_COMMENT)) continue;
     cursor.code += line[cursor.at];
     cursor.at += 1;
   }
-  return { code: cursor.code, comments: cursor.comments };
+  return finishLine(cursor);
 }
 
 function splitPage(text) {

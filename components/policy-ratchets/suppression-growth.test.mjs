@@ -136,6 +136,22 @@ for (const [name, [extension, guard]] of Object.entries(GUARDED)) {
   });
 }
 
+for (const [extension, line] of [
+  ["py", '    "first text",  # noqa: E501'],
+  ["ts", "}, // eslint-disable-line no-undef"],
+  ["md", "`first text` <!-- spellchecker:disable-line -->"],
+]) {
+  test(`a .${extension} line with its own directive moves without the line below it`, (t) => {
+    const [from, to] = [`a.${extension}`, `b.${extension}`];
+    const base = { [from]: `[\n${line}\nfirst\n`, [to]: "[\nsecond\n" };
+    const moved = { [from]: "[\nfirst\n", [to]: `[\n${line}\nsecond\n` };
+    const rootDir = usePullRequest(t, { base, head: moved });
+    assert.deepEqual(places(check(rootDir).blocking), []);
+    commitFiles(rootDir, { [to]: moved[to].replace(line, line.replace(/first|\}/u, "other")) });
+    assert.deepEqual(places(check(rootDir).blocking), [`${to}:2`]);
+  });
+}
+
 test("a directive at the top of a file can move below other code with the line it guards", (t) => {
   const guarded = `${SPLIT_WORDS}\nls $files\n`;
   const base = { "a.sh": guarded, "b.sh": "true\n" };

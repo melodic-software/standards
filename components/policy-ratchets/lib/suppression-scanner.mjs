@@ -53,7 +53,7 @@ const RAW_MARKERS = [
     isRead: (filePath) => !isWorkflowOrAction(filePath),
   },
 ];
-const WORD_RE = /[\p{L}\p{N}_]/u;
+const MARKUP_COMMENT_BRACES_RE = /^\{\s*\}$/u;
 const PLAIN_COMMENT_RE = /^\s*(?:#|\/\/|<!--|;|--)/u;
 const COMMENT_LEAD_RE = /^\/?[\s*#]*/u;
 const CSHARP_PRAGMA_RE = /^\s*#\s*pragma\s+warning\s+disable\b(?<rules>.*)$/u;
@@ -123,8 +123,13 @@ function explainInComments({ reasonHome }, ownRest, otherComments) {
   return reasonHome === "nextComment" ? others : "";
 }
 
+function holdsOnlyComments({ comments, uncommented }) {
+  const rest = uncommented.trim();
+  return comments.length > 0 && (rest === "" || MARKUP_COMMENT_BRACES_RE.test(rest));
+}
+
 function lastLineAboveTarget({ line, index }) {
-  return WORD_RE.test(line.code) ? undefined : index;
+  return holdsOnlyComments(line) ? index : undefined;
 }
 
 function readDirectives(place, directives) {
@@ -257,15 +262,16 @@ function readRawMarkers(place, markers) {
 }
 
 const readPlainLine = (text) =>
-  PLAIN_COMMENT_RE.test(text) ? { code: "", comments: [text] } : { code: text, comments: [] };
+  PLAIN_COMMENT_RE.test(text)
+    ? { code: "", comments: [text], uncommented: "" }
+    : { code: text, comments: [], uncommented: text };
 
 function readNextCodeLines(lines, rawLines) {
   const nextCode = [];
   let next = "";
   for (let at = lines.length - 1; at >= 0; at -= 1) {
     nextCode[at] = next;
-    const isOnlyComment = lines[at].code.trim() === "" && lines[at].comments.length > 0;
-    if (!isOnlyComment) next = rawLines[at].trim() || next;
+    if (!holdsOnlyComments(lines[at])) next = rawLines[at].trim() || next;
   }
   return nextCode;
 }
