@@ -116,6 +116,17 @@ test("a cant-fail marker and a directive in one comment are two suppressions", (
   ]);
 });
 
+test("a reason in angle brackets is no reason, also with a link", () => {
+  const withReason = (reason) =>
+    inline("a.py", `run(x)  # noqa: S603  # false-positive: ${reason}`);
+  for (const reason of ["<why>", `<why>: ${LINK}`, "<link to the evidence>"]) {
+    assert.deepEqual(withReason(reason), ["1 noqa S603"], reason);
+  }
+  for (const reason of ["<br> stays allowed", "a List<string> is meant", LINK]) {
+    assert.deepEqual(withReason(reason), ["1 noqa S603 explained"], reason);
+  }
+});
+
 test("each Pyright setting that hides findings is one suppression", () => {
   const settings = "basic, reportA=false, reportB=true, reportC=warning, reportD=none";
   assert.deepEqual(inline("a.py", `# pyright: ${settings}`), [

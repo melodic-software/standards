@@ -75,12 +75,15 @@ export const SUPPRESSION_CATEGORIES = Object.freeze({
   "owner-keep": "an owner decision keeps it, with its link in the reason",
 });
 const REASON_RE = new RegExp(
-  String.raw`(?<![\w-])(${Object.keys(SUPPRESSION_CATEGORIES).join("|")}):[ \t]*[^\n]*?\p{L}{2}`,
-  "u",
+  String.raw`(?<![\w-])(${Object.keys(SUPPRESSION_CATEGORIES).join("|")}):([^\n]*)`,
+  "gu",
 );
+const PLACEHOLDER_RE = /<\p{L}[^<>\n]*>(?::?[ \t]*https?:\/\/\S+)?/gu;
+const holdsWord = (reason) => /\p{L}{2}/u.test(reason.replace(PLACEHOLDER_RE, " "));
 
 export function hasCategoryAndReason(text, { needsLink = false } = {}) {
-  const [, category] = REASON_RE.exec(text) ?? [];
+  const [, category] =
+    [...text.matchAll(REASON_RE)].find(([, , reason]) => holdsWord(reason)) ?? [];
   if (!category) return false;
   return /https?:\/\/\S/u.test(text) || !(needsLink || category === "owner-keep");
 }
