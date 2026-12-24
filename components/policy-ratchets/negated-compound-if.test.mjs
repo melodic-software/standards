@@ -143,3 +143,52 @@ test("evaluateNegatedCompoundIf scans workflows and composite actions, respects 
     true,
   );
 });
+
+function workflowWith(...conditions) {
+  const steps = conditions.map(
+    (condition) => `      - if: \${{ ${condition} }}\n        run: echo go`,
+  );
+  return [
+    {
+      path: ".github/workflows/ci.yml",
+      content: ["jobs:", "  build:", "    timeout-minutes: 5", "    steps:", ...steps].join("\n"),
+    },
+  ];
+}
+
+function rulesOf(findings) {
+  return findings.map(({ rule }) => rule);
+}
+
+for (const [rule, violation] of [
+  ["max-if-operators", "a && b && c && d"],
+  ["ban-negated-compound-if", "!(a && b)"],
+]) {
+  test(`${rule}: enforcing blocks what a change adds and reports what the base already has`, () => {
+    const base = workflowWith(violation);
+    const compare = (files, options = {}) =>
+      evaluatePolicyRatchets({ files, baseFiles: base, mode: "enforcing", ...options });
+
+    const unchanged = compare(base);
+    assert.deepEqual(rulesOf(unchanged.blockingFindings), []);
+    assert.deepEqual(rulesOf(unchanged.advisoryFindings), [rule]);
+
+    const added = compare(workflowWith(violation, violation));
+    assert.deepEqual(rulesOf(added.blockingFindings), [rule]);
+
+    const withoutBase = compare(base, { baseFiles: null });
+    assert.deepEqual(rulesOf(withoutBase.blockingFindings), [rule]);
+
+    const advisory = compare(workflowWith(violation, violation), { mode: "advisory" });
+    assert.deepEqual(rulesOf(advisory.blockingFindings), []);
+  });
+}
+
+test("max-if-operators: enforcing blocks a condition that grows", () => {
+  const result = evaluatePolicyRatchets({
+    files: workflowWith("a && b && c && d && e"),
+    baseFiles: workflowWith("a && b && c && d"),
+    mode: "enforcing",
+  });
+  assert.deepEqual(rulesOf(result.blockingFindings), ["max-if-operators"]);
+});
