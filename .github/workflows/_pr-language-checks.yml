@@ -27,6 +27,10 @@ on:
         description: Test the Lua settings and the Lua hook.
         type: boolean
         default: true
+      run-hook-budget:
+        description: Time the shared git hooks that claude-code-plugins loads against their budget.
+        type: boolean
+        default: true
 
 permissions: {}
 
@@ -69,7 +73,7 @@ jobs:
 
   check-toolchains:
     name: Check Toolchains
-    if: ${{ inputs.run-lefthook || inputs.run-python || inputs.run-dotnet || inputs.run-go }}
+    if: ${{ inputs.run-lefthook || inputs.run-python || inputs.run-dotnet || inputs.run-go || inputs.run-hook-budget }}
     permissions:
       contents: read
     runs-on: ${{ vars.RUNNER_ROLE_BUILD || 'ubuntu-24.04' }}
@@ -91,7 +95,7 @@ jobs:
           node-version-file: .node-version
       - parallel:
           - name: Set up uv
-            if: ${{ !cancelled() && inputs.run-python }}
+            if: ${{ !cancelled() && (inputs.run-python || inputs.run-hook-budget) }}
             uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
             with:
               python-version: "3.14"
@@ -144,3 +148,57 @@ jobs:
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
           project: components/dotnet-analysis/fixtures/good/good.csproj
+      - name: Check out the git hook time budget gate
+        if: ${{ !cancelled() && inputs.run-hook-budget }}
+        uses: actions/checkout@v7
+        with:
+          repository: melodic-software/claude-code-plugins
+          ref: main
+          path: .work/claude-code-plugins
+          persist-credentials: false
+      - name: Load the API budget library
+        if: ${{ !cancelled() && inputs.run-hook-budget }}
+        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
+      - name: Keep the image's ShellCheck for the time budget, as claude-code-plugins does
+        if: ${{ !cancelled() && inputs.run-hook-budget }}
+        run: mkdir -p "$RUNNER_TEMP/image-shellcheck" && ln -s "$(command -v shellcheck)" "$RUNNER_TEMP/image-shellcheck/shellcheck"
+      - parallel:
+          - name: Install shfmt
+            if: ${{ !cancelled() && inputs.run-hook-budget }}
+            uses: melodic-software/ci-workflows/.github/actions/shfmt@main
+            with:
+              install-only: "true"
+          - name: Install gitleaks
+            if: ${{ !cancelled() && inputs.run-hook-budget }}
+            uses: melodic-software/ci-workflows/.github/actions/gitleaks@main
+            with:
+              install-only: "true"
+          - name: Install typos
+            if: ${{ !cancelled() && inputs.run-hook-budget }}
+            uses: melodic-software/ci-workflows/.github/actions/typos@main
+            with:
+              options-json: '{"config":"_typos.toml","paths":"lefthook.yml"}'
+          - name: Install editorconfig-checker
+            if: ${{ !cancelled() && inputs.run-hook-budget }}
+            uses: melodic-software/ci-workflows/.github/actions/editorconfig-checker@main
+            with:
+              paths: lefthook.yml
+          - name: Install actionlint
+            if: ${{ !cancelled() && inputs.run-hook-budget }}
+            uses: melodic-software/ci-workflows/.github/actions/actionlint@main
+            with:
+              options-json: '{"paths":".github/workflows/pr-check-contract.yml"}'
+      - name: Create the Python environment of the shared git hooks
+        if: ${{ !cancelled() && inputs.run-hook-budget }}
+        run: |
+          uv venv --seed --python "$(cat .work/claude-code-plugins/.python-version)" "$RUNNER_TEMP/hook-tools"
+          printf '%s\n' "$GITHUB_WORKSPACE/node_modules/.bin" "$RUNNER_TEMP/hook-tools/bin" >>"$GITHUB_PATH"
+      - name: Install the linters of the shared git hooks
+        if: ${{ !cancelled() && inputs.run-hook-budget }}
+        working-directory: .work/claude-code-plugins
+        run: |
+          bash .github/scripts/pr-require-checks/install-ci-requirements.sh
+          bash .github/scripts/pr-require-checks/install-hook-linters.sh zizmor yamllint ast-grep hadolint
+      - name: Verify the shared git hooks that claude-code-plugins loads stay within their time budget
+        if: ${{ !cancelled() && inputs.run-hook-budget }}
+        run: PATH="$RUNNER_TEMP/image-shellcheck:$PATH" bash .work/claude-code-plugins/scripts/check-git-hook-time-budget.sh --standards "$GITHUB_WORKSPACE"

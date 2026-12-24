@@ -89,6 +89,10 @@ jobs:
           components/lefthook/lib/**
           components/lefthook/lua.yaml
           components/lua/**
+        hook-budget:
+          .github/workflows/_pr-language-checks.yml
+          .lefthook/**
+          components/lefthook/**
         shell:
           .github/workflows/pr-require-checks.yml
           .github/workflows/_pr-language-checks.yml
@@ -283,6 +287,7 @@ jobs:
       run-go: ${{ !contains(needs.pr-run-checks.outputs.results, '"go":"false"') }}
       run-shell: ${{ !contains(needs.pr-run-checks.outputs.results, '"shell":"false"') }}
       run-lua: ${{ !contains(needs.pr-run-checks.outputs.results, '"lua":"false"') }}
+      run-hook-budget: ${{ !contains(needs.pr-run-checks.outputs.results, '"hook-budget":"false"') }}
 
   check-policies:
     name: Check Policies
