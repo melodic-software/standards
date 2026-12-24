@@ -1,0 +1,27 @@
+# No top-level settings or skip: https://lefthook.dev/configuration/remotes/
+commit-msg:
+  jobs:
+    - name: standards-commit-msg-convention
+      tags:
+        - guardrails
+        - commit-msg
+      script: standards-commit-msg-convention.sh
+      runner: sh
+pre-push:
+  jobs:
+    - name: standards-pre-push-content
+      tags:
+        - guardrails
+        - security
+        - content-scan
+      script: standards-pre-push-content.sh
+      runner: sh
+      use_stdin: true
+    - name: standards-pre-push-identity
+      tags:
+        - guardrails
+        - security
+        - commit-identity
+      script: standards-pre-push-identity.sh
+      runner: sh
+      use_stdin: true

@@ -586,6 +586,43 @@ check 'automation.json without conventions falls back to comment-policy.yaml' \
 check 'automation.json without conventions falls back to comment-policy.yaml allow list' \
   '^yaml-only' "$(bash "$SUT" --list comment_lint_allow "$repo")"
 
+no_reader="$TMP/no-reader"
+mkdir "$no_reader"
+for tool in awk bash cmp dirname git grep tr; do
+  ln -s "$(command -v "$tool")" "$no_reader/$tool"
+done
+without_reader() { PATH="$no_reader" bash "$SUT" "$@" 2>&1; }
+count_in() { grep -cF -- "$2" <<<"$1"; }
+
+repo="$(policy_repo - - $'comment_lint: report\n' -)" || exit 2
+printf '{"schemaVersion":1,"conventions":{"commentPolicy":{"lint":"block","allow":["^a$"]}}}\n' >"$repo/automation.json"
+out="$(without_reader "$repo" | grep "^comment_lint${TAB}invalid${TAB}automation.json: ")"
+check 'without jq and node the invalid line says what to install, not that the file is broken' '1 0' \
+  "$(count_in "$out" 'install a working jq') $(count_in "$out" 'does not parse')"
+out="$(without_reader --list comment_lint_allow "$repo")"
+check 'without jq and node an unread list says what to install' '1 0' \
+  "$(count_in "$out" 'install a working jq') $(count_in "$out" 'does not parse')"
+
+printf '{"schemaVersion":1,"conventions":{"standardsRepository":"acme/rules","commentPolicy":{"lint":"block"}}}\n' >"$repo/automation.json"
+out="$(PATH="$no_reader" bash "$SUT" --lint "$repo" 2>&1 >/dev/null)"
+check 'without jq and node --lint states the fix once and what each list loses' '1 1 1 1 1' \
+  "$(count_in "$out" 'install a working jq') $(count_in "$out" 'comment_lint_exclude read as empty') $(count_in "$out" 'comment_lint_keep_opening read as empty') $(count_in "$out" 'comment_lint_allow read as empty') $(count_in "$out" 'entries do not apply')"
+check 'without jq and node one unread file gives one invalid line for a key' '1' \
+  "$(count_in "$(without_reader "$repo")" "comment_lint${TAB}invalid${TAB}")"
+
+printf '{"schemaVersion":1,"conventions":{"standardsRepository":"melodic-software/standards"}}\n' >"$repo/automation.json"
+rm "$repo/$POLICY"
+out="$(without_reader "$repo" | grep "^comment_lint${TAB}invalid${TAB}automation.json: ")"
+check 'without jq and node an unread standardsRepository names automation.json and what to install' '1' "$(count_in "$out" 'install a working jq')"
+printf 'standards_repository: melodic-software/standards\n' >"$repo/docs/conventions/source-control.yaml"
+out="$(without_reader "$repo")"
+check 'without jq and node source-control.yaml still names the organization policy' '1' \
+  "$(count_in "$out" "comment_lint${TAB}block${TAB}melodic-software/standards:")"
+
+printf '{broken\n"commentPolicy"\n' >"$repo/automation.json"
+check 'an automation.json that is not JSON is still reported as such' '1' \
+  "$(count_in "$(bash "$SUT" "$repo" 2>&1)" "comment_lint${TAB}invalid${TAB}automation.json: does not parse")"
+
 if ((fails > 0)); then
   printf '%d check(s) failed\n' "$fails" >&2
   exit 1

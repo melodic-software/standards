@@ -16,7 +16,14 @@ standards_root=${src%/.lefthook/pre-commit/*}
 
 prepare_biome "$hook" "$standards_root"
 run_biome lint "$@" || exit $?
-if [ "${HOOK_BIOME_COMPLEXITY_ENABLED:-true}" != "true" ] || grep -qs 'biome-complexity\.json' biome.json biome.jsonc; then
+if [ "${HOOK_BIOME_COMPLEXITY_DISABLED:-false}" = "true" ]; then
+  exit 0
+fi
+if [ "${HOOK_BIOME_COMPLEXITY_ENABLED:-}" = "false" ]; then
+  echo "$hook: HOOK_BIOME_COMPLEXITY_ENABLED=false is deprecated; use HOOK_BIOME_COMPLEXITY_DISABLED=true instead." >&2
+  exit 0
+fi
+if grep -qs 'biome-complexity\.json' biome.json biome.jsonc; then
   exit 0
 fi
 require_node 'the complexity check'

@@ -644,7 +644,7 @@ content_scan_fallback() {
   done
   hits=()
   local -a nul_hits=()
-  if ((scanned || ${#nuls[@]})); then
+  if [[ "$CHECKS_MODE" != pre-commit || "${GUARDRAILS_DEDUPE_SECRETS:-0}" != 1 ]] && ((scanned || ${#nuls[@]})); then
     : >"$CHECKS_TMP/secret-hits" || scan_failed .
     LC_ALL=C command grep -rlE "${secret_args[@]}" -- "$CHECKS_TMP/scan" "$CHECKS_TMP/nul" >"$CHECKS_TMP/secret-hits" 2>/dev/null
     if (($? > 1)); then

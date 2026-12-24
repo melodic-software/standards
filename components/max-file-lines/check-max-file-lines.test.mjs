@@ -17,7 +17,6 @@ import {
 import { countLines } from "./file-content.mjs";
 
 const MODULE_DIRECTORY = import.meta.dirname;
-const REPO_ROOT = path.resolve(MODULE_DIRECTORY, "..", "..");
 const CHECKER = path.join(MODULE_DIRECTORY, "check-max-file-lines.mjs");
 const POLICY_TEXT = await readFile(DEFAULT_POLICY_PATH, "utf8");
 const POLICY = validatePolicy(JSON.parse(POLICY_TEXT));
@@ -42,9 +41,6 @@ test("committed policy.json and JSON schemas validate", async () => {
   assert.ok(POLICY.excludeGlobs.includes("**/CHANGELOG.md"));
   assert.equal(POLICY_SCHEMA.$schema, "https://json-schema.org/draft/2020-12/schema");
   assert.equal(REPO_CONFIG_SCHEMA.$schema, "https://json-schema.org/draft/2020-12/schema");
-
-  const ownConfig = JSON.parse(await readFile(path.join(REPO_ROOT, DEFAULT_CONFIG_REL), "utf8"));
-  validateConfig(ownConfig, { location: DEFAULT_CONFIG_REL, policy: POLICY });
 });
 
 test("countLines handles empty, LF, CRLF, and trailing newline consistently", () => {

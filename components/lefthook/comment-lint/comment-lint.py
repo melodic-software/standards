@@ -67,13 +67,13 @@ Exit: 0 judged; 2 usage; 3 pygments is not importable; 4 grep -E rejected an all
 
 MESSAGES = {
     "necessary": (
-        "comment outside the necessary posture: delete it, move the reason into the code or the "
-        "commit message, or state the outside constraint with its link in at most {max_lines} "
-        "comment lines; /code-tidying:remove-comments fixes it"
+        "comment outside the necessary posture: delete it and hold its rule in a name, a type or "
+        "a test, or cite the outside source that forces this code in at most {max_lines} comment "
+        "lines; /code-tidying:remove-comments fixes it"
     ),
     "none": (
-        "comment outside the none posture: delete it, or move the reason into the code or the "
-        "commit message; /code-tidying:remove-comments fixes it"
+        "comment outside the none posture: delete it and hold its rule in a name, a type or a "
+        "test; /code-tidying:remove-comments fixes it"
     ),
 }
 
@@ -184,6 +184,7 @@ _CENSUS = _census()
 _REGIONS = _CENSUS._sibling("comment_regions")
 _DOCS = _CENSUS._sibling("doc_comments")
 _DIFF = _CENSUS._sibling("comment_diff")
+_MARKS = _CENSUS._sibling("line_marks")
 _PERMISSIONS = _CENSUS._sibling("workflow_permissions")
 
 
@@ -210,6 +211,7 @@ def _token_kind(tok) -> _TokenKind:
 
 class _Line:
     __slots__ = (
+        "cgo_export",
         "closes",
         "code",
         "comment",
@@ -221,6 +223,7 @@ class _Line:
     )
 
     def __init__(self):
+        self.cgo_export = False
         self.comment = ""
         self.code = False
         self.covered = False
@@ -312,6 +315,7 @@ def _own_shape(n: int, line: _Line) -> bool:
     text = line.comment
     return (
         line.shebang
+        or line.cgo_export
         or line.paired_region
         or (n <= 2 and bool(COOKIE.match(text)))
         or bool(DIRECTIVE.search(text) or TRACKED.search(text))
@@ -426,8 +430,10 @@ def _file_layout(path: str, text: str, lexer, options: LintOptions) -> _FileLayo
     for n in shebangs:
         lines[n].shebang = lines[n].comment.startswith("#!")
     regions = _pair_regions(lines)
-    _DOCS.mark(lexer.name, source, lines)
+    _MARKS.mark_docstrings(_DOCS.docstrings(lexer.name, source), source, lines)
     run_of = _runs(lines)
+    if lexer.name == "Go":
+        _MARKS.mark_cgo_exports(source, lines, run_of)
     file = _DOCS.DocFile(
         path=path,
         language=lexer.name,
@@ -471,6 +477,7 @@ def _passes_self_or_run(n: int, run: list[int], src: str, layout: _FileLayout) -
     text = ln.comment
     if (
         ln.shebang
+        or ln.cgo_export
         or ln.paired_region
         or n in layout.docs.passing
         or (n <= 2 and COOKIE.match(text))

@@ -19,6 +19,7 @@ import {
   evaluateInlineScriptLines,
   evaluateJobTimeouts,
   evaluateLegacyGithubJs,
+  evaluateNegatedCompoundIf,
   evaluateWorkflowAndActionInputs,
   evaluateWorkflowComments,
   evaluateWorkflowIfComplexity,
@@ -154,6 +155,9 @@ function restoreBaseTree(baseFiles, changes) {
 function collectMonotonicPairs(sources, ratchets) {
   const { files, baseFiles, repositoryFiles, baseRepositoryFiles, changes } = sources;
   const run = (fn) => [fn(files), baseFiles ? fn(baseFiles) : null];
+  const runOnGrowth = (fn) => [...run(fn), baseFiles ? "auto" : "enforcing"];
+  const ifFindings = (rule) => (f) =>
+    evaluateWorkflowIfComplexity(f, ratchets.maxIfOperators).filter((item) => item.rule === rule);
   const scannedPaths = new Set(files.map((file) => file.path));
   const isScanned = (finding) => scannedPaths.has(finding.file);
   const unwiredTests = evaluateUnwiredTests(repositoryFiles, ratchets).filter(isScanned);
@@ -164,7 +168,9 @@ function collectMonotonicPairs(sources, ratchets) {
     run((f) => evaluateDeepParentTraversals(f, ratchets.noDeepParentTraversal)),
     run((f) => evaluateCantFailTests(f, ratchets.cantFailTests)),
     run((f) => evaluateEnvScripts(f, ratchets.banEnvScripts)),
-    run((f) => evaluateWorkflowIfComplexity(f, ratchets.maxIfOperators)),
+    runOnGrowth(ifFindings("max-if-operators")),
+    run(ifFindings("ban-if-fromjson")),
+    runOnGrowth((f) => evaluateNegatedCompoundIf(f, ratchets.banNegatedCompoundIf)),
     run((f) => evaluateIfFormatPacking(f, ratchets.banIfFormatPacking)),
     run((f) =>
       evaluateWorkflowAndActionInputs(
@@ -245,8 +251,13 @@ export function evaluatePolicyRatchets(input) {
     baseRepositoryFiles: input.baseRepositoryFiles ?? baseFiles,
     changes: input.changes,
   };
-  for (const [headItems, baseItems] of collectMonotonicPairs(sources, ratchets)) {
-    classifyMonotonicFindings({ items: headItems, baseItems, mode, buckets });
+  for (const [items, baseItems, enforcedAs = mode] of collectMonotonicPairs(sources, ratchets)) {
+    classifyMonotonicFindings({
+      items,
+      baseItems,
+      mode: mode === "enforcing" ? enforcedAs : mode,
+      buckets,
+    });
   }
   buckets.advisoryFindings.push(...mutationReport.findings);
   const addedModelVersions = evaluateAddedModelVersions(input.files, baseFiles);

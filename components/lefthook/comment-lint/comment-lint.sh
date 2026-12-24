@@ -303,9 +303,9 @@ if ((rc != 0 && rc != 5)); then
 fi
 if [[ -s "$CHECKS_TMP/findings" ]]; then
   cat "$CHECKS_TMP/findings" >&2
-  unstated=""
-  [[ "$posture" == none ]] || unstated=" that does not state the constraint"
-  printf 'Not a fix: a link%s, a reworded comment, an ignore marker, or a comment_lint_allow or comment_lint_exclude entry.\n' "$unstated" >&2
+  unrelated=""
+  [[ "$posture" == none ]] || unrelated=" to a source that does not force this code"
+  printf 'Not a fix: a link%s, a reworded comment, an ignore marker, or a comment_lint_allow or comment_lint_exclude entry.\n' "$unrelated" >&2
   if grep -qE '^[^:]*:[0-9]+: doc comment' "$CHECKS_TMP/findings"; then
     printf 'Not a fix for a doc comment: making the code public or exported, an ordinary comment in its place, longer lines, or a higher doc_max_lines.\n' >&2
   fi

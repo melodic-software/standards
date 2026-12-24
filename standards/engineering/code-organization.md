@@ -42,7 +42,7 @@ There is no versioning of internal surfaces: no parallel old-and-new entry point
 
 A zero-consumer unit defaults to deletion: version control preserves it. Keeping an orphan requires a named justification recorded with it.
 
-Duplication chosen for independent evolution is legal but always documented, never accidental: a comment or note at each copy names its counterpart and the reason. Undocumented duplication is a defect.
+Duplication chosen for independent evolution is legal but always documented, never accidental: the README or decision record that owns the choice names every copy and the reason. Undocumented duplication is a defect.
 
 ## Related
 

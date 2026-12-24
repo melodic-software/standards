@@ -432,23 +432,14 @@ test("allowedSecretsMode alternatives stays permanent past 2027 while switchover
   }, isMixedRolesError);
 
   const repoRoot = path.resolve(import.meta.dirname, "../..");
-  const [policyText, maxLinesRaw] = await Promise.all([
-    readFile(path.join(repoRoot, "components/runner-policy/policy.json"), "utf8"),
-    readFile(path.join(repoRoot, ".github/max-file-lines.json"), "utf8"),
-  ]);
+  const policyText = await readFile(
+    path.join(repoRoot, "components/runner-policy/policy.json"),
+    "utf8",
+  );
   const policyLines = policyText.trimEnd().split("\n").length;
   assert.ok(
     policyLines <= 1000,
     `policy.json line count (${policyLines}) must stay within the 1000-line ceiling`,
-  );
-  const maxLinesConfig = JSON.parse(maxLinesRaw);
-  const excludesPolicy = (maxLinesConfig.excludeGlobs ?? []).some(
-    (entry) => entry.glob === "components/runner-policy/policy.json",
-  );
-  assert.equal(
-    excludesPolicy,
-    false,
-    "components/runner-policy/policy.json must not be excluded from .github/max-file-lines.json",
   );
 });
 

@@ -28,14 +28,14 @@ expect() {
 finding() {
   printf '%s:%s: comment outside the %s posture: ' "$1" "$2" "$3"
   if [[ "$3" == none ]]; then
-    printf 'delete it, or move the reason into the code or the commit message; '
+    printf 'delete it and hold its rule in a name, a type or a test; '
   else
-    printf 'delete it, move the reason into the code or the commit message, or state the outside constraint with its link in at most 2 comment lines; '
+    printf 'delete it and hold its rule in a name, a type or a test, or cite the outside source that forces this code in at most 2 comment lines; '
   fi
   printf '/code-tidying:remove-comments fixes it'
 }
 NOT_A_FIX_NONE=$'\nNot a fix: a link, a reworded comment, an ignore marker, or a comment_lint_allow or comment_lint_exclude entry.'
-NOT_A_FIX=$'\nNot a fix: a link that does not state the constraint, a reworded comment, an ignore marker, or a comment_lint_allow or comment_lint_exclude entry.'
+NOT_A_FIX=$'\nNot a fix: a link to a source that does not force this code, a reworded comment, an ignore marker, or a comment_lint_allow or comment_lint_exclude entry.'
 
 PYDIR="$WORK/py"
 mkdir -p "$PYDIR"
@@ -628,7 +628,7 @@ done
 COPY="$WORK/plugin"
 mkdir -p "$COPY"/{git-hooks,scripts,lib/git-hooks}
 cp "$HERE"/comment-lint.{sh,py} "$COPY/git-hooks"
-cp "$HERE"/{comment-census,comment_diff,comment_lexers,comment_regions,doc_comments,shell_comments,workflow_permissions}.py "$HERE/comment-settings.sh" \
+cp "$HERE"/{comment-census,comment_diff,comment_lexers,comment_regions,doc_comments,line_marks,shell_comments,workflow_permissions}.py "$HERE/comment-settings.sh" \
   "$HERE/code-extensions.txt" "$HERE"/{code-shebang,generated-marker}.ere "$COPY/scripts"
 cp "$HERE/resolve-convention-home.sh" "$PLUGIN"/lib/{yaml-subset.awk,standards-checkout.sh} "$COPY/lib"
 cp "$PLUGIN"/lib/{check-lib,missing-tool}.sh "$COPY/lib/git-hooks"

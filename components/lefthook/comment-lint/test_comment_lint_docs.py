@@ -573,6 +573,54 @@ class GoDocs(DocCase):
             ],
         )
 
+    def test_docs_no_other_repository_can_import_fail(self):
+        exported = "package {}\n\n// A is.\nfunc A() {{}}\n"
+        field = "package a\n\ntype A struct {\n\t// B is.\n\tB int\n}\n"
+        for path, text, expected in (
+            ("internal/a/a.go", exported.format("a"), [3]),
+            ("cmd/tool/internal/a.go", exported.format("a"), [3]),
+            ("internal/a/a.go", field, [4]),
+            ("internal/a/doc.go", "// Package a is.\npackage a\n", [1]),
+            ("cmd/tool/main.go", exported.format("main"), [3]),
+            ("cmd/tool/main.go", "// Tool does.\npackage main\n", []),
+            ("internals/a/a.go", exported.format("a"), []),
+            ("a/internal.go", exported.format("a"), []),
+        ):
+            with self.subTest(path=path, text=text):
+                self.assertEqual(flagged(path, text), expected)
+
+    def test_only_the_cgo_directive_that_names_its_function_passes(self):
+        head = 'package {}\n\nimport "C"\n\n'
+        linked = "// A: https://example.com/a\n// and\n//export A\nfunc A() {}\n"
+        for code, expected in (
+            ("//export A\nfunc A() {}\n", []),
+            ("//export a\nfunc a() {}\n", []),
+            ("//export A\nfunc (t T) A() {}\n", []),
+            ("// A is.\n//export A\nfunc A() {}\n", [5]),
+            (linked, []),
+            ("//export B\nfunc A() {}\n", [5]),
+            ("//export A for C\nfunc A() {}\n", [5]),
+            ("// export A\nfunc A() {}\n", [5]),
+            ("//export A\ntype A int\n", [5]),
+        ):
+            for path, package in (("cmd/a/main.go", "main"), ("internal/a/a.go", "a")):
+                with self.subTest(path=path, code=code):
+                    text = head.format(package) + code
+                    self.assertEqual(flagged(path, text), expected)
+        self.assertEqual(flagged("a.ts", "//export A\nfunc A() {}\n"), [1])
+
+    def test_the_cgo_directive_does_not_count_as_a_line_of_text(self):
+        head = 'package a\n\nimport "C"\n\n'
+        for size, expected in ((5, []), (6, [5])):
+            with self.subTest(size=size):
+                doc = "// A is.\n" * size
+                text = f"{head}{doc}//export A\nfunc A() {{}}\n"
+                self.assertEqual(flagged("a/a.go", text)[:1], expected)
+
+    def test_a_cited_source_on_an_internal_name_passes(self):
+        text = "package a\n\n// See https://example.com/limit\nfunc A() {}\n"
+        self.assertEqual(flagged("internal/a/a.go", text), [])
+
     def test_test_functions_are_no_exported_docs(self):
         for name in ("TestA", "BenchmarkA", "FuzzA", "ExampleA"):
             text = f"package a\n\n// {name} is.\nfunc {name}() {{}}\n"

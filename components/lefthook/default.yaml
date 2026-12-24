@@ -1,5 +1,4 @@
 extends:
   - security.yaml
   - pipeline.yaml
-  - comment-lint.yaml
-  - guardrails.yaml
+  - guardrails-hooks.yaml

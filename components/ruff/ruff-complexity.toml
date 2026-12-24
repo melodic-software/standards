@@ -4,6 +4,4 @@ extend = "../../ruff.toml"
 extend-select = [
   "C901",
   "PLR0913",
-  "PLR0916",
-  "PLR2004",
 ]

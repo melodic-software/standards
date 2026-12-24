@@ -66,8 +66,13 @@ const REMEDIES = [
   },
   {
     rule: "max-if-operators",
-    violation: workflow("      - if: a && b && c && d && e && f", "        run: echo go"),
+    violation: workflow("      - if: a && b && c && d", "        run: echo go"),
     fixed: workflow("      - if: steps.gate.outputs.run == 'true'", "        run: echo go"),
+  },
+  {
+    rule: "ban-negated-compound-if",
+    violation: workflow(`      - if: \${{ !(a && b) }}`, "        run: echo go"),
+    fixed: workflow(`      - if: \${{ steps.gate.outputs.run == 'true' }}`, "        run: echo go"),
   },
   {
     rule: "ban-if-fromjson",

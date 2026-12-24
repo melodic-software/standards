@@ -18,7 +18,6 @@
       },
       "style": {
         "noNegationElse": "error",
-        "noParameterAssign": "error",
         "noUselessElse": "error",
         "useNumberNamespace": "error",
         "useSingleVarDeclarator": "error",

@@ -1,0 +1,2 @@
+M:System.Reflection.Assembly.GetTypes;Avoid runtime assembly scanning; use source generators or explicit registration
+M:System.Reflection.Assembly.GetExportedTypes;Avoid runtime assembly scanning; use source generators or explicit registration
