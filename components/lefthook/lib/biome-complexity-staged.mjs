@@ -18,6 +18,10 @@ export const COMPLEXITY_RULES = new Set([
 ]);
 export const COMPLEXITY_FIX =
   "For noExcessiveCognitiveComplexity, extract named functions or return early. For useMaxParams, group related arguments into one object. Not a fix: biome-ignore, raising the limit, excluding the file, turning the check off, or helpers that only hide the branches.";
+const LIVE_COMPLEXITY_CONFIG = path.resolve(
+  import.meta.dirname,
+  "../../biome/biome-complexity.json",
+);
 const FORCE_IGNORES = ["!!.git", "!!.work", "!!.claude/worktrees", "!!**/node_modules"];
 const TEMP_CFG_RE = /^\.lh-biome-cfg-(\d+)-[0-9a-f]+\.json$/u;
 const STALE_CFG_AGE_MS = 5 * 60 * 1000;
@@ -34,26 +38,6 @@ function gitOutput(args, cwd) {
     maxBuffer: 16 * 1024 * 1024,
   });
   return res.status === 0 ? res.stdout : null;
-}
-
-function resolveComplexityConfig(rootDir) {
-  const localSynced = path.join(rootDir, ".github", "standards", "biome", "biome-complexity.json");
-  if (fs.existsSync(localSynced)) return localSynced;
-
-  const rawCommon = gitOutput(["rev-parse", "--git-common-dir"], rootDir);
-  if (!rawCommon) return "";
-  const trimmed = rawCommon.trim();
-  const commonDir = path.isAbsolute(trimmed) ? trimmed : path.resolve(rootDir, trimmed);
-  const cached = path.join(
-    commonDir,
-    "info",
-    "lefthook-remotes",
-    "standards-main",
-    "components",
-    "biome",
-    "biome-complexity.json",
-  );
-  return fs.existsSync(cached) ? cached : "";
 }
 
 function findRepoBiomeConfig(rootDir) {
@@ -271,14 +255,10 @@ export function main(argv = process.argv.slice(2), env = process.env) {
     process.stderr.write("biome-complexity: skipped — biome not on PATH (CI backstops)\n");
     return 0;
   }
-  const rawComplexityPath = env.BIOME_COMPLEXITY_CONFIG || resolveComplexityConfig(rootDir);
-  const complexityPath = rawComplexityPath ? path.resolve(rootDir, rawComplexityPath) : "";
-  if (!complexityPath) {
-    process.stderr.write(
-      "biome-complexity: skipped — biome-complexity.json not cached yet (run lefthook install; CI backstops)\n",
-    );
-    return 0;
-  }
+  const complexityPath = path.resolve(
+    rootDir,
+    env.BIOME_COMPLEXITY_CONFIG || LIVE_COMPLEXITY_CONFIG,
+  );
 
   return withFlatTempConfig(rootDir, complexityPath, (cfgPath) => {
     const headDiagnostics = lintFiles({
@@ -331,6 +311,6 @@ export function main(argv = process.argv.slice(2), env = process.env) {
   });
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   process.exitCode = main();
 }
