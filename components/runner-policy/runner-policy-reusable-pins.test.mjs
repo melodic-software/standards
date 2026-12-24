@@ -175,6 +175,30 @@ test("a policy contract key carrying an @ref is rejected", async () => {
   );
 });
 
+test("a reusable path without a contract is refused, and both fixes the finding names clear it", async () => {
+  const unreviewed = "other-owner/workflows/.github/workflows/scan.yml";
+  const workflows = { "ci.yml": reusableCaller(`${unreviewed}@${SHA}`) };
+  assert.deepEqual(
+    (await audit(await repository({ workflows }))).map(({ rule, message }) => ({ rule, message })),
+    [
+      {
+        rule: "runner-target-contract",
+        message:
+          "the reusable workflow path has no reviewed contract. Fix: call a workflow listed under approvedReusableWorkflowContracts in components/runner-policy/policy.json of melodic-software/standards, or have standards review this one and add its contract there. Not a fix: copying its steps into this repository, or pinning another commit",
+      },
+    ],
+  );
+  const callsReviewed = await repository({
+    workflows: { "ci.yml": reusableCaller(`${REUSABLE_PATH}@main`) },
+  });
+  assert.deepEqual(await audit(callsReviewed), []);
+  const contractAdded = await repository({
+    contracts: { [unreviewed]: { allowedInputs: [], allowedSecrets: {}, approvedShas: [SHA] } },
+    workflows,
+  });
+  assert.deepEqual(await audit(contractAdded), []);
+});
+
 test("a call outside its reviewed contract is refused", async () => {
   const secret = "secrets:\n      CLAUDE_CODE_OAUTH_TOKEN:";
   const oauthToken = `\${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}`;
