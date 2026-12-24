@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -158,24 +159,17 @@ test("every tool and field in version-bump policy.yaml resolves cleanly against 
   };
 
   const readYamlPath = (relFile: string, expr: string): string => {
-    const doc = parseYaml(fs.readFileSync(path.join(REPO_ROOT, relFile), "utf8")) as unknown;
-    const segments = [...expr.matchAll(/\.([A-Za-z_][\w-]*)|\["([^"]+)"\]/gu)].map(
-      (match) => match[1] ?? match[2] ?? "",
-    );
-    assert.ok(segments.length > 0, `Unsupported YAML pin path '${expr}' for ${relFile}`);
-    let cursor: unknown = doc;
-    for (const seg of segments) {
-      assert.ok(
-        cursor !== null && typeof cursor === "object" && seg in (cursor as Record<string, unknown>),
-        `YAML pin path '${expr}' missing segment '${seg}' in ${relFile}`,
-      );
-      cursor = (cursor as Record<string, unknown>)[seg];
-    }
+    const found = JSON.parse(
+      execFileSync("yq", ["--output-format=json", `[${expr}]`, path.join(REPO_ROOT, relFile)], {
+        encoding: "utf8",
+      }),
+    ) as unknown[];
+    const [value] = found;
     assert.ok(
-      typeof cursor === "string" || typeof cursor === "number",
-      `YAML pin path '${expr}' in ${relFile} must resolve to a scalar, got ${typeof cursor}`,
+      found.length === 1 && (typeof value === "string" || typeof value === "number"),
+      `YAML pin path '${expr}' in ${relFile} must find one scalar, got ${JSON.stringify(found)}. Fix: point the path in .github/version-bump/policy.yaml at the pin. Not a fix: removing the entry.`,
     );
-    return String(cursor);
+    return String(value);
   };
 
   const readPin = (relFile: string, address: PinAddress): string => {
