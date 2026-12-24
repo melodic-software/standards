@@ -6,6 +6,7 @@ import { GENERATED_HEADER, REASON_HOMES } from "./suppression-directives.mjs";
 import { SUPPRESSION_CATEGORIES, scanInlineSuppressions } from "./suppression-scanner.mjs";
 import { isWorkflowOrAction } from "./workflow-yaml.mjs";
 
+export const SUPPRESSION_GROWTH_RULE = "no-suppression-growth";
 const CATEGORY_LIST = Object.entries(SUPPRESSION_CATEGORIES)
   .map(([name, meaning]) => `${name} (${meaning})`)
   .join(", ");
@@ -167,10 +168,11 @@ export function evaluateSuppressionGrowth(
     ...pickUnexplainedGrowth(headItems, baseItems),
     ...pickBorrowedReasons(headItems, baseItems),
   ].map((item) => ({
-    rule: "no-suppression-growth",
+    rule: SUPPRESSION_GROWTH_RULE,
     severity,
     file: item.file,
     line: item.line,
+    suppressedRule: `${item.tool} ${item.rule}`,
     actual: 1,
     message: `${describeProblem(item)} ${describeRemedy(item)}`,
   }));

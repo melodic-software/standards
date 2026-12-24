@@ -19,6 +19,7 @@ import {
   strictestResult,
 } from "./lib/evaluator.mjs";
 import { findExceptionProblems } from "./lib/org-literal-rules.mjs";
+import { evaluateSuppressionGrowth, SUPPRESSION_GROWTH_RULE } from "./lib/suppression-growth.mjs";
 import { SKIPPED_PATH_RE } from "./lib/test-files.mjs";
 
 export {
@@ -36,6 +37,7 @@ const NO_COMMON_ANCESTOR_STATUS = 1;
 const GITHUB_FIXTURES_PATTERN = /^\.github\/(?:workflows|actions)\/(?:.+\/)?fixtures\//u;
 const WORKFLOW_FOLDER = ".github/workflows";
 const STANDARDS_DIR = path.resolve(import.meta.dirname, "../..");
+const DEFAULT_BRANCH = "refs/remotes/origin/HEAD";
 const COMPARE_INDEX = "--cached";
 const ABSENT_MODE = "000000";
 const SUBMODULE_MODE = "160000";
@@ -543,6 +545,29 @@ function keepSharedFindings([first, ...others]) {
   return { ...first, ok: blockingFindings.length === 0, blockingFindings };
 }
 
+function findDefaultBranchMergeBase(rootDir) {
+  const parents = ["HEAD", "MERGE_HEAD"].filter((parent) => resolveCommit(rootDir, parent));
+  const { status, stdout } = runGit(rootDir, ["merge-base", DEFAULT_BRANCH, ...parents]);
+  return status === 0 ? stdout.toString("utf8").trim() : "";
+}
+
+function keepSuppressionsNewToDefaultBranch(rootDir, evaluation) {
+  const { [SUPPRESSION_GROWTH_RULE]: suppressions, others = [] } = Object.groupBy(
+    evaluation.blockingFindings,
+    ({ rule }) => (rule === SUPPRESSION_GROWTH_RULE ? rule : "others"),
+  );
+  if (!suppressions) return evaluation;
+  const mergeBase = findDefaultBranchMergeBase(rootDir);
+  if (!mergeBase) return evaluation;
+  const changes = collectChanges(rootDir, mergeBase, [], openIndex(rootDir, mergeBase));
+  const addedRules = new Set(suppressions.map(({ suppressedRule }) => suppressedRule));
+  const newSuppressions = evaluateSuppressionGrowth(changes, "error").filter(({ suppressedRule }) =>
+    addedRules.has(suppressedRule),
+  );
+  const blockingFindings = [...others, ...newSuppressions];
+  return { ...evaluation, ok: blockingFindings.length === 0, blockingFindings };
+}
+
 function selectStagedFiles(rootDir, comparisonCommit) {
   const mergeHead = resolveCommit(rootDir, "MERGE_HEAD");
   const sources = [comparisonCommit, ...(mergeHead ? [mergeHead] : [])].map((commit) =>
@@ -565,6 +590,16 @@ function selectWorkingTreeFiles(rootDir, comparisonCommit, { files, changedOnly 
     sources: [source],
     wholeTree: collectWholeTree(rootDir, comparisonCommit, source),
   };
+}
+
+function listEnforcedRatchets(headSettings, baseSettings) {
+  const { ratchets } = baseSettings ?? headSettings;
+  const needsDefaultsFloor = headSettings.isSubstituted || baseSettings?.isSubstituted;
+  return [
+    ratchets,
+    ...(baseSettings ? [headSettings.ratchets] : []),
+    ...(needsDefaultsFloor ? [{ mode: ratchets.mode }] : []),
+  ];
 }
 
 export function runPolicyRatchets(options = {}) {
@@ -612,13 +647,14 @@ export function runPolicyRatchets(options = {}) {
     );
 
   const authority = baseSettings ?? headSettings;
-  const needsDefaultsFloor = headSettings.isSubstituted || baseSettings?.isSubstituted;
-  const enforcedRatchets = [
-    authority.ratchets,
-    ...(baseSettings ? [headSettings.ratchets] : []),
-    ...(needsDefaultsFloor ? [{ mode: authority.ratchets.mode }] : []),
-  ];
-  const evaluation = evaluateStrictest(enforcedRatchets, evaluateWith);
+  const strictest = evaluateStrictest(
+    listEnforcedRatchets(headSettings, baseSettings),
+    evaluateWith,
+  );
+  const evaluation =
+    options.staged && !options.baseRef
+      ? keepSuppressionsNewToDefaultBranch(rootDir, strictest)
+      : strictest;
   return {
     ...evaluation,
     configSource: authority.source,
