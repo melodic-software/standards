@@ -199,10 +199,15 @@
     {
       "id": "switch-inverted-polarity",
       "target": "content",
-      "pattern": "\\bvars\\.(?:(?!CLAUDE_EVALS_DISABLED\\b)[A-Z0-9_]+_DISABLED\\s*(?:==|!=)\\s*'false'|[A-Z0-9_]+_ENABLED\\s*==\\s*'false')",
+      "pattern": "\\b(?:vars|env)\\.(?:(?!CLAUDE_EVALS_DISABLED\\b)[A-Z0-9_]+_DISABLED\\s*(?:==|!=)\\s*'false'|[A-Z0-9_]+_ENABLED\\s*(?:==|!=)\\s*'false')",
       "flags": "",
-      "pathGlobs": [".github/workflows/*.yml", ".github/workflows/*.yaml"],
-      "message": "Inverted boolean polarity comparison against `'false'` on a `*_DISABLED` or `*_ENABLED` Actions variable.",
+      "pathGlobs": [
+        ".github/workflows/*.yml",
+        ".github/workflows/*.yaml",
+        ".github/actions/**/action.yml",
+        ".github/actions/**/action.yaml"
+      ],
+      "message": "Inverted boolean polarity comparison against `'false'` on a `*_DISABLED` or `*_ENABLED` switch.",
       "fixGuidance": "Use affirmative fail-closed checks (`== 'true'` for `*_ENABLED`, `!= 'true'` for `*_DISABLED` kill switches) per standards/engineering/configuration-switch-naming.md.",
       "sourceStandard": "standards/engineering/configuration-switch-naming.md"
     }

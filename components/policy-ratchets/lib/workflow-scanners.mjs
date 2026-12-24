@@ -1,10 +1,13 @@
 import { DEFAULT_RATCHETS } from "./defaults.mjs";
 import { countPackedFormatPlaceholders, stripYamlCommentsFromLines } from "./if-format-packing.mjs";
+
+export { evaluateLegacyGithubJs } from "./legacy-github-js.mjs";
+export { evaluateNegatedCompoundIf, hasNegatedCompoundCondition } from "./negated-compound-if.mjs";
+
 import { stripTrailingComment } from "./trailing-comments.mjs";
 
 const WORKFLOW_FILE_RE = /^\.github\/workflows\/[^/]+\.ya?ml$/u;
 const ACTION_FILE_RE = /^\.github\/actions\/.+\/action\.ya?ml$/u;
-const LEGACY_GITHUB_JS_RE = /^\.github\/.+\.(?:[cm]?js)$/u;
 const RUN_KEY_RE = /^(\s*(?:-\s+)?)(["']?)run\2\s*:\s*(.*)$/su;
 const SCRIPT_KEY_RE = /^(\s*(?:-\s+)?)(["']?)script\2\s*:\s*(.*)$/su;
 const JOB_KEY_RE = /^(["']?)([A-Za-z0-9_-]+)\1\s*:\s*(?:&\S+\s*)?(?:#.*)?$/su;
@@ -973,28 +976,6 @@ export function evaluateActionShaPins(files, mode = DEFAULT_RATCHETS.requireShaP
     const normalized = normalizePath(file.path);
     if (!isWorkflowOrAction(normalized)) continue;
     scanFileShaPins(normalized, file.content.split(/\r?\n/u), strict, severity, findings);
-  }
-  return findings;
-}
-
-export function evaluateLegacyGithubJs(files, mode = DEFAULT_RATCHETS.banLegacyGithubJs) {
-  if (mode === "off") return [];
-  const severity = resolveSeverity(mode);
-  const findings = [];
-  for (const file of files) {
-    const normalized = normalizePath(file.path);
-    if (!LEGACY_GITHUB_JS_RE.test(normalized)) continue;
-    findings.push({
-      rule: "ban-legacy-github-js",
-      severity,
-      file: normalized,
-      line: 1,
-      actual: 1,
-      limit: 0,
-      name: normalized,
-      message:
-        "JavaScript file under .github/. Fix: write it in strict TypeScript (.ts). Not a fix: moving the JavaScript outside .github/.",
-    });
   }
   return findings;
 }

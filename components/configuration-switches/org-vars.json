@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "variables": [
+    {
+      "name": "LANES_BROKER_URL",
+      "scope": "organization",
+      "description": "OIDC token-broker endpoint URL used by automation lanes to mint scoped installation tokens."
+    },
+    {
+      "name": "LANES_BROKER_AUDIENCE",
+      "scope": "organization",
+      "description": "OIDC token-broker JWT audience expected by the organization token broker."
+    },
+    {
+      "name": "LANE_TRANSCRIPT_PUBLIC_KEY",
+      "scope": "organization",
+      "description": "Canonical public key used to verify sealed automation lane scan transcripts (replaces legacy SCAN_SEAL_PUBLIC_KEY)."
+    }
+  ]
+}
