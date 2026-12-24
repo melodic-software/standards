@@ -73,8 +73,10 @@ jobs:
               ref: main
               path: .work/ci-workflows
               sparse-checkout: |
-                .github/actions
-                .github/workflows
+                /.github
+                /package.json
+                /packages
+                /vendor
               sparse-checkout-cone-mode: false
               persist-credentials: false
       - parallel:
@@ -89,7 +91,7 @@ jobs:
             run: node .github/capabilities/ci-tools/run-policies.ts run-suites
           - name: Test CI tools and the fleet audits
             if: ${{ !cancelled() && inputs.run-policy }}
-            run: node --test .github/capabilities/ci-tools/ci-tools.test.ts .github/capabilities/fleet-audit/audit-fleet.test.ts .github/capabilities/scheduled-workflows/audit-scheduled-workflows.test.ts
+            run: node --test .github/capabilities/ci-tools/ci-tools.test.ts .github/capabilities/ci-tools/check-callers.test.ts .github/capabilities/fleet-audit/audit-fleet.test.ts .github/capabilities/scheduled-workflows/audit-scheduled-workflows.test.ts
           - name: Test and enforce max-file-lines policy
             if: ${{ !cancelled() }}
             env:
@@ -132,6 +134,13 @@ jobs:
       - name: Test workflow conventions and callers
         if: ${{ !cancelled() && inputs.run-policy }}
         run: node .github/capabilities/ci-tools/run-policies.ts github-actions
+      - name: Compare the findings in the public callers with the base rules
+        if: ${{ !cancelled() && inputs.run-policy }}
+        env:
+          BASE_REF: ${{ github.base_ref || github.event.merge_group.base_ref }}
+          CI_WORKFLOWS_DIR: ${{ github.workspace }}/.work/ci-workflows
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/capabilities/ci-tools/check-callers.ts
 
   check-core-languages:
     name: Check Core Languages

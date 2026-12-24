@@ -1,0 +1,180 @@
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import process from "node:process";
+import { after, test } from "node:test";
+
+import { removeBiomePlugins, SHARED_CHECKS } from "./check-callers.ts";
+
+const ROOT = path.resolve(import.meta.dirname, "../../..");
+const POLICY = "components/policy-ratchets/policy.json";
+const CALLER_WORKFLOW = `on: pull_request
+jobs:
+  checks:
+    uses: melodic-software/ci-workflows/.github/workflows/run-checks.yml@main
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo one
+          echo two
+`;
+
+const work = fs.mkdtempSync(path.join(os.tmpdir(), "check-callers-test-"));
+after(() => {
+  fs.rmSync(work, { recursive: true, force: true });
+});
+
+function git(cwd: string, ...args: string[]): void {
+  const identity = ["-c", "user.name=fixture", "-c", "user.email=fixture@example.com"];
+  execFileSync("git", [...identity, ...args], { cwd, stdio: "pipe" });
+}
+
+function commitFiles(directory: string, files: Readonly<Record<string, string>>): string {
+  for (const [file, content] of Object.entries(files)) {
+    const target = path.join(directory, file);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, content);
+  }
+  git(directory, "init", "--quiet", "--initial-branch=main");
+  git(directory, "add", "--all");
+  git(directory, "commit", "--quiet", "--message=fixture");
+  return directory;
+}
+
+const remotes = path.join(work, "remotes");
+commitFiles(path.join(remotes, "octo/caller.git"), {
+  ".github/workflows/pr.yml": CALLER_WORKFLOW,
+});
+commitFiles(path.join(remotes, "octo/clean.git"), {
+  ".github/workflows/pr.yml": CALLER_WORKFLOW.replace("          echo two\n", ""),
+});
+commitFiles(path.join(remotes, "octo/no-caller.git"), {
+  ".github/workflows/pr.yml": CALLER_WORKFLOW.replace("run-checks.yml", "other.yml"),
+});
+
+const bin = path.join(work, "bin");
+fs.mkdirSync(bin);
+fs.writeFileSync(path.join(bin, "gh"), '#!/bin/sh\nprintf "%s\\n" $REPOSITORIES\n', {
+  mode: 0o755,
+});
+
+const ratchetSources = SHARED_CHECKS.find(({ name }) => name === "policy-ratchets")?.sources ?? [];
+const standards = path.join(work, "standards");
+for (const source of ratchetSources) {
+  fs.cpSync(path.join(ROOT, source), path.join(standards, source), { recursive: true });
+}
+
+function writePolicy(maxInlineRunLines: number): Record<string, string> {
+  const policy = JSON.parse(fs.readFileSync(path.join(ROOT, POLICY), "utf8")) as object;
+  return { [POLICY]: JSON.stringify({ ...policy, maxInlineRunLines }) };
+}
+
+function compare(options: {
+  readonly before: number;
+  readonly now: number;
+  readonly repositories: string;
+  readonly alsoChange?: Readonly<Record<string, string>>;
+}) {
+  const { before, now, repositories, alsoChange = {} } = options;
+  commitFiles(standards, {
+    ...writePolicy(before),
+    "README.md": `${String(before)}${now}${repositories}`,
+  });
+  git(standards, "update-ref", "refs/remotes/origin/main", "HEAD");
+  commitFiles(standards, { ...writePolicy(now), "README.md": "changed", ...alsoChange });
+  return spawnSync(process.execPath, [path.join(import.meta.dirname, "check-callers.ts")], {
+    cwd: standards,
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      BASE_REF: "refs/heads/main",
+      GITHUB_REPOSITORY: "octo/standards",
+      GITHUB_REPOSITORY_OWNER: "octo",
+      GIT_CONFIG_COUNT: "1",
+      GIT_CONFIG_KEY_0: `url.file://${remotes}/.insteadOf`,
+      GIT_CONFIG_VALUE_0: "https://github.com/",
+      PATH: `${bin}${path.delimiter}${process.env.PATH ?? ""}`,
+      REPOSITORIES: repositories,
+      RUNNER_TEMP: work,
+    },
+  });
+}
+
+test("a rule that blocks more in a caller fails and names the caller and the rule", () => {
+  const repositories = "octo/standards octo/caller octo/clean octo/no-caller";
+  const { status, stdout, stderr } = compare({ before: 3, now: 1, repositories });
+  assert.equal(status, 1, stderr);
+  assert.match(stdout, /octo\/caller: 0 -> 1\n {2}max-inline-run-lines: 0 -> 1/u);
+  assert.match(stdout, /octo\/clean: 0 -> 0/u);
+  assert.match(stdout, /^::error .* in octo\/caller, listed above/mu);
+  assert.doesNotMatch(stdout, /no-caller|octo\/standards/u);
+});
+
+test("a caller that is already red passes when the change adds nothing there", () => {
+  const { status, stdout, stderr } = compare({
+    before: 1,
+    now: 1,
+    repositories: "octo/caller",
+    alsoChange: { "components/policy-ratchets/lib/new.mjs": "" },
+  });
+  assert.equal(status, 0, stderr);
+  assert.match(stdout, /octo\/caller: 1 -> 1/u);
+});
+
+test("rules that no longer accept a caller fail, and base rules that read no caller do not pass", () => {
+  const engine = "components/policy-ratchets/check-policy-ratchets.mjs";
+  const working = fs.readFileSync(path.join(ROOT, engine), "utf8");
+  const broken = compare({
+    before: 3,
+    now: 3,
+    repositories: "octo/caller",
+    alsoChange: { [engine]: "process.exit(2);" },
+  });
+  assert.equal(broken.status, 1, broken.stderr);
+  assert.match(broken.stdout, /octo\/caller: 0 -> cannot run/u);
+
+  const repaired = compare({
+    before: 3,
+    now: 3,
+    repositories: "octo/caller",
+    alsoChange: { [engine]: working },
+  });
+  assert.notEqual(repaired.status, 0);
+  assert.match(repaired.stderr, /policy-ratchets could read no public caller/u);
+});
+
+test("a change of another component lists and clones nothing", () => {
+  const { status, stdout, stderr } = compare({ before: 3, now: 3, repositories: "octo/absent" });
+  assert.deepEqual({ status, stdout, stderr }, { status: 0, stdout: "", stderr: "" });
+});
+
+test("Biome runs no plugin of a caller", () => {
+  const plugins = ["./plugin.js"];
+  const caller = commitFiles(path.join(work, "biome-caller"), {
+    "biome.jsonc": `{ "linter": { "enabled": true }, // kept
+      "extends": ["./shared.json"], "plugins": ["./plugin.js"],
+      "overrides": [{ "includes": ["*.ts"], "plugins": ["./plugin.js"] }] }`,
+    "plugin.js": 'throw new Error("plugin ran");',
+    "shared.json": JSON.stringify({ plugins }),
+    "nested/biome.json": JSON.stringify({ root: false, plugins: ["../plugin.js"] }),
+    "nested/example.ts": "export const example = 1;\n",
+  });
+  const lint = () =>
+    spawnSync(path.join(ROOT, "node_modules/.bin/biome"), ["lint", "nested/example.ts"], {
+      cwd: caller,
+      encoding: "utf8",
+    });
+  assert.match(lint().stderr, /plugin ran/u);
+
+  removeBiomePlugins(caller);
+  const { status, stderr } = lint();
+  assert.equal(status, 0, stderr);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(caller, "biome.jsonc"), "utf8")), {
+    linter: { enabled: true },
+    overrides: [{ includes: ["*.ts"] }],
+  });
+});
