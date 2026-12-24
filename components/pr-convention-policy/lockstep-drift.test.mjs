@@ -555,27 +555,34 @@ test("the CLI fails a missing mode and a tokenless pin scan", () => {
   assert.match(pins.stderr, /needs LOCKSTEP_GITHUB_TOKEN or GITHUB_TOKEN/);
 });
 
-test("the org template must equal the branch render or a committed generated template", async () => {
-  const committed = await readFile(path.join(MODULE_DIRECTORY, "PULL_REQUEST_TEMPLATE.md"), "utf8");
-  const policy = JSON.parse(await readFile(path.join(MODULE_DIRECTORY, "policy.json"), "utf8"));
-  assert.deepEqual(checkGeneratedTemplate(policy, committed, []), []);
-  const edited = committed.replace("## Fix", "## Fix\n\nHand-added line.");
-  assert.equal(checkGeneratedTemplate(policy, edited, []).length, 1);
-  assert.equal(checkGeneratedTemplate(policy, edited, [committed]).length, 1);
-  assert.equal(checkGeneratedTemplate(policy, `${committed}\n`, [committed]).length, 1);
+const COMMITTED_TEMPLATE = await readFile(
+  path.join(MODULE_DIRECTORY, "PULL_REQUEST_TEMPLATE.md"),
+  "utf8",
+);
+
+test("the org template must equal the branch render or a committed generated template", () => {
+  assert.deepEqual(checkGeneratedTemplate(POLICY, COMMITTED_TEMPLATE, []), []);
+  const edited = COMMITTED_TEMPLATE.replace("## Fix", "## Fix\n\nHand-added line.");
+  assert.equal(checkGeneratedTemplate(POLICY, edited, []).length, 1);
+  assert.equal(checkGeneratedTemplate(POLICY, edited, [COMMITTED_TEMPLATE]).length, 1);
+  assert.equal(
+    checkGeneratedTemplate(POLICY, `${COMMITTED_TEMPLATE}\n`, [COMMITTED_TEMPLATE]).length,
+    1,
+  );
 });
 
-test("a template change passes before its merge and while its sync is pending", async () => {
-  const previous = await readFile(path.join(MODULE_DIRECTORY, "PULL_REQUEST_TEMPLATE.md"), "utf8");
-  const base = JSON.parse(await readFile(path.join(MODULE_DIRECTORY, "policy.json"), "utf8"));
+test("a template change passes before its merge and while its sync is pending", () => {
   const changed = {
-    ...base,
-    body: { ...base.body, sectionGuidance: { ...base.body.sectionGuidance, Fix: "Reworded." } },
+    ...POLICY,
+    body: { ...POLICY.body, sectionGuidance: { ...POLICY.body.sectionGuidance, Fix: "Reworded." } },
   };
-  assert.deepEqual(checkGeneratedTemplate(changed, previous, [previous]), []);
+  assert.deepEqual(checkGeneratedTemplate(changed, COMMITTED_TEMPLATE, [COMMITTED_TEMPLATE]), []);
   assert.deepEqual(
-    checkGeneratedTemplate(changed, previous, [renderTemplate(changed), previous]),
+    checkGeneratedTemplate(changed, COMMITTED_TEMPLATE, [
+      renderTemplate(changed),
+      COMMITTED_TEMPLATE,
+    ]),
     [],
   );
-  assert.equal(checkGeneratedTemplate(changed, previous, []).length, 1);
+  assert.equal(checkGeneratedTemplate(changed, COMMITTED_TEMPLATE, []).length, 1);
 });

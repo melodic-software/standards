@@ -199,6 +199,13 @@ test("a trigger list change is named statically and confirmed behaviorally", () 
   assert.ok(gate.some((error) => error.startsWith("gate composite (behavior): ")));
 });
 
+function assertVerdictDrift(from, to, expected) {
+  const errors = mutate("gateRun", from, to);
+  assert.equal(errors.length, 1, errors.join("; "));
+  assert.match(errors[0], /^gate composite \(verdict\): /);
+  assert.match(errors[0], expected);
+}
+
 test("a run.sh that stops feeding the PR body through analyze_body is drift", () => {
   const invocation = '  analyze_body <"$scratch/body.txt" >"$analysis"\n';
   const cases = [
@@ -216,10 +223,7 @@ test("a run.sh that stops feeding the PR body through analyze_body is drift", ()
     ],
   ];
   for (const [from, to, expected] of cases) {
-    const errors = mutate("gateRun", from, to);
-    assert.equal(errors.length, 1, errors.join("; "));
-    assert.match(errors[0], /^gate composite \(verdict\): /);
-    assert.match(errors[0], expected);
+    assertVerdictDrift(from, to, expected);
   }
 });
 
@@ -251,23 +255,20 @@ test("a run.sh whose report consumers stop reading the report or raising errors 
     ["    linkage_result=fail\n", "    linkage_result=pass\n", /a linkage error fails the check/],
   ];
   for (const [from, to, expected] of cases) {
-    const errors = mutate("gateRun", from, to);
-    assert.equal(errors.length, 1, errors.join("; "));
-    assert.match(errors[0], /^gate composite \(verdict\): /);
-    assert.match(errors[0], expected);
+    assertVerdictDrift(from, to, expected);
   }
 });
 
 test("a run.sh that stops acting on the analyzer's report is drift", () => {
-  const ignored = mutate("gateRun", '    [[ "$kind" == negated ]] || continue', "    continue");
-  assert.equal(ignored.length, 1, ignored.join("; "));
-  assert.match(ignored[0], /^gate composite \(verdict\): .*a `negated` report is a linkage error/);
-
-  const unread = mutate("gateRun", "    ! grep -qx 'non-closing' \"$analysis\" &&\n", "");
-  assert.equal(unread.length, 1, unread.join("; "));
-  assert.match(
-    unread[0],
-    /^gate composite \(verdict\): .*a `non-closing` report satisfies linkage/,
+  assertVerdictDrift(
+    '    [[ "$kind" == negated ]] || continue',
+    "    continue",
+    /a `negated` report is a linkage error/,
+  );
+  assertVerdictDrift(
+    "    ! grep -qx 'non-closing' \"$analysis\" &&\n",
+    "",
+    /a `non-closing` report satisfies linkage/,
   );
 });
 

@@ -18,6 +18,16 @@ import {
 const checkConsumerPin = (runSh) =>
   checkPinnedComposite(POLICY, "ci-runner", "d".repeat(40), runSh, GOOD_COMPOSITE_ACTION);
 
+function assertRunDrift(run, from, to, prefix, expected) {
+  const gateRun = run.replace(from, to);
+  assert.notEqual(gateRun, run, `mutation did not apply: ${from}`);
+  const errors = checkCopies(POLICY, { ...goodTexts(), gateRun });
+  assert.ok(
+    errors.some((e) => e.startsWith(prefix) && expected.test(e)),
+    `${from}: ${errors.join("; ")}`,
+  );
+}
+
 test("a composite at a consumer pin passes when it matches policy", () => {
   assert.deepEqual(checkConsumerPin(GOOD_COMPOSITE_RUN), []);
 });
@@ -73,13 +83,7 @@ test("a single-loop composite that stops acting on the report is drift", () => {
     ],
     ["jq -r .body <", "jq -r .title <", /the PR body is written to the analyzer's input/],
   ]) {
-    const mutated = SINGLE_LOOP_COMPOSITE_RUN.replace(from, to);
-    assert.notEqual(mutated, SINGLE_LOOP_COMPOSITE_RUN, `mutation did not apply: ${from}`);
-    const errors = checkCopies(POLICY, { ...goodTexts(), gateRun: mutated });
-    assert.ok(
-      errors.some((e) => e.startsWith("gate composite (verdict): ") && expected.test(e)),
-      `${from}: ${errors.join("; ")}`,
-    );
+    assertRunDrift(SINGLE_LOOP_COMPOSITE_RUN, from, to, "gate composite (verdict): ", expected);
   }
 });
 
@@ -110,13 +114,7 @@ test("a bounded-scan composite that drifts from its static anchors is drift", ()
     ],
     ["marked = lower\n", "marked = line\n", /match expressions not found/],
   ]) {
-    const mutated = BOUNDED_SCAN_COMPOSITE_RUN.replace(from, to);
-    assert.notEqual(mutated, BOUNDED_SCAN_COMPOSITE_RUN, `mutation did not apply: ${from}`);
-    const errors = checkCopies(POLICY, { ...goodTexts(), gateRun: mutated });
-    assert.ok(
-      errors.some((e) => e.startsWith("gate composite") && expected.test(e)),
-      `${from}: ${errors.join("; ")}`,
-    );
+    assertRunDrift(BOUNDED_SCAN_COMPOSITE_RUN, from, to, "gate composite", expected);
   }
 });
 
@@ -157,12 +155,11 @@ test("the default closing scan losing its optional colon is drift", () => {
 });
 
 test("an action.yml issue-ref-pattern default that differs from run.sh is drift", () => {
-  const texts = goodTexts();
-  texts.gateAction = texts.gateAction.replace(
+  const errors = mutate(
+    "gateAction",
     "default: '([a-z0-9_.-]+/[a-z0-9_.-]+)?#[0-9]+'",
     "default: '#[0-9]+'",
   );
-  const errors = checkCopies(POLICY, texts);
   assert.equal(errors.length, 1, errors.join("; "));
   assert.match(errors[0], /^gate composite: action\.yml's .*differs from run\.sh/);
 });
