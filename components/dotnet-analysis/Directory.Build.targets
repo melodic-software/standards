@@ -10,10 +10,6 @@
     <DeterministicSourcePaths>true</DeterministicSourcePaths>
   </PropertyGroup>
 
-  <PropertyGroup>
-    <WarningsNotAsErrors>$(WarningsNotAsErrors);S109;S134;S1067;S1226</WarningsNotAsErrors>
-  </PropertyGroup>
-
   <ItemGroup Condition="'$(_ContainsTests)' == 'true'">
     <!-- The compiler SDK copies GlobalAnalyzerConfigFiles to EditorConfigFiles before it imports this file:
          https://github.com/dotnet/roslyn/blob/main/src/Compilers/Core/MSBuildTask/Microsoft.Managed.Core.targets -->
