@@ -67,6 +67,16 @@ for level in '' ' ""' ' [block]' $'\n  - block' $'\n  level: block'; do
   check "comment_lint:$level gives way to a repair of the level" "comment_lint${TAB}report${TAB}$TEAM" \
     "$(COMMENT_LEVEL_REPAIR=report lines_for "$repo" comment_lint)"
 done
+for file in $'comment_lint: block\ncomment_lint: block\n|is set 2 times' $'comment_lint: "block\n|but does not parse'; do
+  repo="$(repo_with "${file%|*}" -)" || exit 2
+  check "a file whose comment_lint ${file##*|} stops the read" '4 1' \
+    "$(
+      bash "$SUT" "$repo" >"$TMP/out" 2>&1
+      echo "$?"
+    ) $(grep -c "^comment-settings: $TEAM: .*comment_lint ${file##*|}.* Fix: .* Not a fix: " "$TMP/out")"
+  check "a file whose comment_lint ${file##*|} gives way to a repair of the level" "comment_lint${TAB}report${TAB}$TEAM" \
+    "$(COMMENT_LEVEL_REPAIR=report lines_for "$repo" comment_lint)"
+done
 repo="$(repo_with $'comment_lint: block\n' -)" || exit 2
 check 'a repair of the level leaves a known level alone' "comment_lint${TAB}block${TAB}$TEAM" \
   "$(COMMENT_LEVEL_REPAIR=off lines_for "$repo" comment_lint)"

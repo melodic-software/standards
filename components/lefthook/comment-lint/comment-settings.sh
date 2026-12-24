@@ -68,8 +68,8 @@ a setting that is refused in the first is read from it, and no other one. A seco
 that setting out repairs nothing: the refusal stands. When the whole first file is refused, that
 goes for each setting that its text names.
 Nothing is read (exit 4) either when the org or the team layer sets comment_lint to anything but
-off, report or block, an empty value included. $COMMENT_LEVEL_REPAIR may give the level to read
-in its place.
+off, report or block, an empty value included, sets it twice, or sets it in a file that does not
+parse. $COMMENT_LEVEL_REPAIR may give the level to read in its place.
 
 Usage: comment-settings.sh [<dir>]
        comment-settings.sh --lint [<dir>]
@@ -581,6 +581,18 @@ list_items() {
   done
 }
 
+repair_level() {
+  [[ "$1" == comment_lint ]] || return 0
+  if valid comment_lint "${COMMENT_LEVEL_REPAIR:-}"; then
+    val="$COMMENT_LEVEL_REPAIR"
+    bad=""
+    level_problem=""
+  else
+    level_problem="$2"
+    level_fix="$3"
+  fi
+}
+
 read_layer() {
   local records value auto_rc=0 cached="AUTO_CACHE_VAL_$2"
   val=""
@@ -614,10 +626,12 @@ read_layer() {
   key_count "$slot" "$2"
   if ((count > 1)); then
     bad="set $count times"
+    repair_level "$2" "comment_lint is set $count times" "keep one comment_lint line, with the level that was meant"
     return 0
   fi
   if [[ "${FILE_STATE[slot]}" == unparsed ]]; then
     bad="does not parse"
+    ((count == 0)) || repair_level "$2" "the file sets comment_lint but does not parse" "make it valid YAML in UTF-8, and keep the level that was meant"
     return 0
   fi
   records=$'\n'"${FILE_RECORDS[slot]}"
@@ -625,17 +639,14 @@ read_layer() {
   [[ "$value" != "$records" ]] || value=""
   value="${value%%$'\n'*}"
   value="${value%/}"
-  if [[ "$2" == comment_lint && "$count" == 1 ]] && ! valid comment_lint "$value"; then
-    unknown_level comment_lint "$value"
-    value="${COMMENT_LEVEL_REPAIR:-}"
-  fi
-  [[ -z "$value" ]] && return 0
   if valid "$2" "$value"; then
     val="$value"
-    level_problem=""
-  else
-    bad="$value"
+    return 0
   fi
+  bad="$value"
+  [[ "$2" == comment_lint && "$count" == 1 ]] || return 0
+  unknown_level "$2" "$value"
+  repair_level "$2" "$level_problem" "$level_fix"
 }
 
 if [[ -n "$ORG_REQUIRED" ]]; then

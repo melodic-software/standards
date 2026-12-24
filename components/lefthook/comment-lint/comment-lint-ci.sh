@@ -152,12 +152,14 @@ while IFS=$'\t' read -r key value file; do
   change_level="$value"
   change_level_file="$file"
 done <"$scratch/settings"
+change_sets_looser_level=""
+! grep -q ' sets comment_lint: .*, looser than ' "$scratch/settings.err" || change_sets_looser_level=1
 
 read_settings "$tree"
 if ((settings_status == SETTINGS_REFUSED)); then
   echo "comment-lint-ci: $refused_file at the merge base holds a setting that cannot be read; taking only what cannot be read there from this change" >&2
   [[ ! -f "$change/automation.json" ]] || COMMENT_SETTINGS_REPAIR="$change/automation.json"
-  if [[ "$change_level_file" != *.org.yaml || "$refused_file" == *.org.yaml ]]; then
+  if [[ -n "$change_sets_looser_level" || "$change_level_file" != *.org.yaml || "$refused_file" == *.org.yaml ]]; then
     COMMENT_LEVEL_REPAIR="$change_level"
   fi
   read_settings "$tree"
