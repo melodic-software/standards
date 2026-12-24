@@ -80,7 +80,6 @@
     "test:workflow-callers": "node --test distribution/render-workflow-callers.test.mjs"
   },
   "overrides": {
-    "katex": ">=0.18.2",
-    "re2js": "2.8.7"
+    "katex": ">=0.18.2"
   }
 }
