@@ -49,7 +49,8 @@ Judges the files whose extension code-extensions.txt lists (in any letter case),
 extensionless files whose first line is a code-shebang.ere line (an sh, bash, dash,
 zsh, node or python3 shebang), except one whose first 10 lines hold a comment or docstring line
 matching a generated-marker.ere line (sync-managed, @generated, or a whole-file
-"do not edit" notice; each skip is named on stderr), through the pygments lexer for
+"do not edit" notice; in a .tmpl file only one in a {{/* */}} comment counts; each skip is
+named on stderr), through the pygments lexer for
 the file's name or shebang (NAME_LEXERS and OWN_LEXERS in comment-census.py hold the
 lexers that pygments does not choose by itself), or POSIX and
 Bash token rules for a shell script. When that rule admits the file a .tmpl file renders to,
@@ -120,8 +121,29 @@ exts=" $(tr -d '\r' <"$extensions" | tr '[:upper:]' '[:lower:]' | tr '\n' ' ') "
 texts="$CHECKS_TMP/text"
 mkdir -p "$texts"
 : >"$CHECKS_TMP/paths"
+template_comments() {
+  awk '{
+    rest = $0
+    text = ""
+    while (rest != "") {
+      if (!inside) {
+        if (!match(rest, /[{][{]-?[ \t]*\/[*]/)) break
+        rest = substr(rest, RSTART + RLENGTH)
+        inside = 1
+      }
+      close_at = index(rest, "*/")
+      text = text " " (close_at ? substr(rest, 1, close_at - 1) : rest)
+      rest = close_at ? substr(rest, close_at + 2) : ""
+      inside = !close_at
+    }
+    if (text != "") print "#" text
+  }'
+}
 generated() {
-  grep -qiE -f "$marker" < <(head -n 10 "$1")
+  case "$1" in
+    *.[tT][mM][pP][lL]) grep -qiE -f "$marker" < <(head -n 10 "$1" | template_comments) ;;
+    *) grep -qiE -f "$marker" < <(head -n 10 "$1") ;;
+  esac
 }
 code_ext() {
   local rc=1
