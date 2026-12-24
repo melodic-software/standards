@@ -1,6 +1,8 @@
 # shellcheck shell=bash
 
 : "${root:?set root to the repository root before sourcing this file}"
+# shellcheck source=components/lefthook/lib/check-defaults-fixture.sh
+source "$root/components/lefthook/lib/check-defaults-fixture.sh"
 
 new_hook_consumer() {
   local directory="$1" component
@@ -8,9 +10,10 @@ new_hook_consumer() {
   consumer="$directory/consumer"
   mkdir -p "$remote/components" "$remote/.github"
   cp -R "$root/.lefthook" "$remote/"
-  for component in ast-grep bidi-unicode biome check-defaults lefthook literal-ban-policy lua max-file-lines no-magic-ids policy-ratchets trusted-actors; do
+  for component in ast-grep bidi-unicode biome lefthook literal-ban-policy lua max-file-lines no-magic-ids policy-ratchets trusted-actors; do
     cp -R "$root/components/$component" "$remote/components/"
   done
+  write_check_defaults "$remote"
   cp "$root"/{.editorconfig-checker.json,.markdownlint-cli2.jsonc,.shellcheckrc,.yamllint.yaml,_typos.toml,package.json,ruff.toml} "$remote/"
   cp "$root/.github/actionlint.yaml" "$remote/.github/"
   make_repo "$consumer"

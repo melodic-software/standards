@@ -204,6 +204,31 @@ check_shared_default_mode() {
 }
 check_shared_default_mode
 
+check_unusable_shared_default() {
+  local label="$1" content="$2" hook_out standards_clone defaults_file stated_fix
+  git -C "$enforcing_repo" reset -q --hard
+  printf '{ "checks": {} }\n' >"$enforcing_repo/automation.json"
+  printf 'export const ready = true;\n' >"$enforcing_repo/ready.js"
+  git -C "$enforcing_repo" add ready.js
+  standards_clone="$(find "$enforcing_repo/.git/info/lefthook-remotes" -mindepth 1 -maxdepth 1)"
+  defaults_file="$standards_clone/components/check-defaults/check-defaults.json"
+  printf '%s' "$content" >"$defaults_file"
+  [[ -n "$content" ]] || rm "$defaults_file"
+
+  hook_out="$(run_hook_job "$enforcing_repo" standards-lint-js)"
+  assert_exit "standards-lint-js fails when check-defaults.json is $label" 1 "$?"
+  assert_contains "standards-lint-js names check-defaults.json when it is $label" "$hook_out" 'components/check-defaults/check-defaults.json is missing, invalid JSON'
+  assert_not_contains "standards-lint-js does not blame automation.json when check-defaults.json is $label" "$hook_out" 'automation.json is empty'
+
+  stated_fix="$(sed -n 's/.* Fix: \(git -C .*check-defaults\.json\)\. If .*/\1/p' <<<"$hook_out")"
+  (cd "$enforcing_repo" && sh -c "${stated_fix:-false}")
+  run_hook_job "$enforcing_repo" standards-lint-js >/dev/null
+  assert_exit "standards-lint-js passes after the stated fix for a check-defaults.json that is $label" 0 "$?"
+}
+check_unusable_shared_default missing ''
+check_unusable_shared_default truncated '{ "staticAnalysis": '
+check_unusable_shared_default 'without a mode' '{}'
+
 printf '{ "checks": \n' >"$enforcing_repo/automation.json"
 hook_out="$(run_hook_job "$enforcing_repo" standards-lint-js)"
 assert_exit 'standards-lint-js fails when automation.json cannot be read' 1 "$?"
