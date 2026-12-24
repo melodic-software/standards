@@ -212,8 +212,27 @@ unread_reason() {
 assert_eq "a file that is not JSON gets its own reason" "does not parse" "$(unread_reason "$helper_dir" "$jq_only_dir" 2)"
 out="$(unread_reason "$helper_dir" "$empty_dir" 3)"
 assert_contains "the missing tool reason names the cause" "$out" "neither jq nor node is on PATH"
-assert_contains "the missing tool reason says what to install" "$out" "Fix: install jq (https://jqlang.org/download/) or Node.js (https://nodejs.org/en/download)"
-assert_contains "the missing tool reason says what is not a fix" "$out" "Not a fix:"
+assert_contains "the missing tool reason says what to install" "$out" "Fix: install a working jq (https://jqlang.org/download/) or Node.js (https://nodejs.org/en/download)"
+assert_contains "the missing tool reason says what is not a fix" "$out" "Not a fix: deleting automation.json"
+
+for tool in jq node; do
+  mkdir "$work/bin-broken-$tool"
+  printf '#!%s\necho "No version is set for shim: %s"\nexit 1\n' "$sh_path" "$tool" >"$work/bin-broken-$tool/$tool"
+  chmod +x "$work/bin-broken-$tool/$tool"
+  run_case "$sh_path" "$work/bin-broken-$tool" automation_conventions_get "$work/automation.json" conventions.standardsRepository
+  assert_exit "a $tool that fails to run exits 3" 3 "$rc"
+  assert_silent "a $tool that fails to run has empty stdout" "$out"
+  assert_contains "the reason names the $tool that failed" "$(unread_reason "$helper_dir" "$work/bin-broken-$tool" 3)" "the $tool on PATH failed to run"
+done
+for source in "$work/automation.json" -; do
+  run_case "$sh_path" "$work/bin-broken-jq:$node_only_dir" automation_conventions_get "$source" conventions.standardsRepository "$work/automation.json"
+  assert_exit "node reads $source when jq fails to run" 0 "$rc"
+  assert_eq "node returns the value of $source when jq fails to run" "melodic-software/standards" "$out"
+done
+
+out="$(cd "$work" && AUTOMATION_CONVENTIONS_DIR="$work" PATH="$jq_only_dir" "$sh_path" -c '. "$1" && automation_conventions_get "$2" "$3"' "$helper" "$helper" "$work/automation.json" conventions.standardsRepository 2>&1)"
+assert_exit "a set AUTOMATION_CONVENTIONS_DIR is the only place searched" 3 "$?"
+assert_silent "a set AUTOMATION_CONVENTIONS_DIR without the query file has empty stdout" "$out"
 
 out="$(sh -c '. "$1" && automation_conventions_get "$2"' _ "$helper" "$work/automation.json" 2>&1)"
 assert_exit "missing key argument exits 2" 2 "$?"

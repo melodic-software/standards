@@ -71,8 +71,9 @@ Usage: comment-settings.sh [<dir>]
                against the current directory's repository, printing its key line
                with the layer userConfig, or its invalid line.
   --list       print the org then the team layer's items for a list key, one per
-               line, each once; a file that does not parse is named on stderr and
-               adds nothing; nothing when the layers do not apply.
+               line, each once; a file that cannot be read or does not parse is
+               named on stderr and adds nothing; nothing when the layers do not
+               apply.
   --files      print the names, relative to <home>, of the files a policy key is
                read from, in read order, one per line, after source-control.yaml.
 
@@ -197,12 +198,14 @@ ORG_PATH="$root/$ORG"
 OPT_IN="$conventions/$OPT_IN_FILE"
 OPT_IN_SRC="$OPT_IN"
 ORG_MISSING=""
+ORG_NAMED_IN=""
 ORG_REQUIRED=""
 UNREAD_ORG=""
 
 AUTOMATION_ACTIVE=0
 AUTOMATION_HAS_POLICY=0
 if [[ -f "$LIB/automation-conventions.sh" && -f "$root/$AUTOMATION_FILE" && ! -L "$root/$AUTOMATION_FILE" ]] && inside_root "$root/$AUTOMATION_FILE"; then
+  AUTOMATION_CONVENTIONS_DIR="$LIB"
   # shellcheck source=../lib/automation-conventions.sh
   . "$LIB/automation-conventions.sh"
   AUTOMATION_ACTIVE=1
@@ -284,8 +287,10 @@ resolve_named_org() {
     done <"$root/$OPT_IN"
   fi
   if [[ -z "$repo" ]]; then
-    ((auto_rc != 3)) || [[ -f "$ORG_PATH" ]] ||
-      ORG_MISSING="not read: $AUTOMATION_FILE $(automation_conventions_unread_reason "$auto_rc")"
+    if ((auto_rc == 3)) && [[ ! -f "$ORG_PATH" ]]; then
+      ORG_NAMED_IN="$AUTOMATION_FILE"
+      ORG_MISSING="$(automation_conventions_unread_reason "$auto_rc")"
+    fi
     return 0
   fi
   shopt -s nocasematch
@@ -370,6 +375,17 @@ layer_for() {
   fi
 }
 
+report_automation() {
+  local problem="$AUTOMATION_FILE $2"
+  if [[ "$problem" == "$REPORTED_PROBLEM" ]]; then
+    problem="${problem%%, because *}"
+  else
+    REPORTED_PROBLEM="$problem"
+  fi
+  printf 'comment-settings: %s: %s\n' "$1" "$problem" >&2
+}
+
+REPORTED_PROBLEM=""
 list_items() {
   local file rec path seen=$'\n' auto_rc=0
   local -a values
@@ -379,7 +395,7 @@ list_items() {
       auto_rc=0
       auto_query_key "$1" || auto_rc=$?
       if ((auto_rc == 2 || auto_rc == 3)); then
-        printf 'comment-settings: %s %s; %s read as empty\n' "$file" "$(automation_conventions_unread_reason "$auto_rc")" "$1" >&2
+        report_automation "$1 read as empty" "$(automation_conventions_unread_reason "$auto_rc")"
         continue
       fi
       values=()
@@ -397,8 +413,12 @@ list_items() {
     load "$file"
     case "${FILE_STATE[slot]}" in
       absent)
-        [[ -z "$ORG_MISSING" || "$file" != "$ORG" || "$1" != comment_lint_allow ]] ||
+        [[ -n "$ORG_MISSING" && "$file" == "$ORG" && "$1" == comment_lint_allow ]] || continue
+        if [[ -n "$ORG_NAMED_IN" ]]; then
+          report_automation "the organization's comment_lint_allow, comment_lint_exclude and comment_lint_keep_opening entries do not apply" "$ORG_MISSING"
+        else
           printf 'comment-settings: %s %s; its comment_lint_allow, comment_lint_exclude and comment_lint_keep_opening entries do not apply\n' "$ORG" "$ORG_MISSING" >&2
+        fi
         continue
         ;;
       unparsed)
@@ -428,6 +448,7 @@ read_layer() {
   local records value auto_rc=0
   val=""
   bad=""
+  bad_file="$1"
   if [[ "$1" == "$AUTOMATION_FILE" ]]; then
     auto_query_key "$2" || auto_rc=$?
     if ((auto_rc == 2 || auto_rc == 3)); then
@@ -447,6 +468,7 @@ read_layer() {
   fi
   if [[ -n "$ORG_MISSING" && "$1" == "$ORG" && "$REQUIRED_KEYS" == *" $2 "* ]]; then
     bad="$ORG_MISSING"
+    bad_file="${ORG_NAMED_IN:-$1}"
     return 0
   fi
   load "$1"
@@ -534,6 +556,7 @@ looser() {
 for key in "${KEYS[@]}"; do
   winner=""
   from=""
+  problem=""
   layers=("$TEAM" "$PERSONAL")
   where="$TEAM or $PERSONAL"
   if [[ "$POLICY_KEYS" == *" $key "* ]]; then
@@ -551,7 +574,8 @@ for key in "${KEYS[@]}"; do
     layer="${layers[i]}"
     read_layer "$layer" "$key"
     if [[ -n "$bad" ]]; then
-      printf '%s\tinvalid\t%s: %s\n' "$key" "$layer" "$bad"
+      [[ "$bad_file: $bad" == "$problem" ]] || printf '%s\tinvalid\t%s: %s\n' "$key" "$bad_file" "$bad"
+      problem="$bad_file: $bad"
     elif [[ -n "$val" ]]; then
       if ((i == 1)) && [[ "$from" == "$ORG" && "$TIGHTEN_KEYS" == *" $key "* ]] && looser "$val" "$winner"; then
         printf 'comment-settings: %s sets %s: %s, looser than %s in %s; %s stands\n' \

@@ -60,6 +60,7 @@ HELPERS="$self_dir"
 readonly YAML_PARSER="$HELPERS/yaml-subset.awk"
 AUTOMATION_HELPER=0
 if [ -f "$HELPERS/automation-conventions.sh" ]; then
+  AUTOMATION_CONVENTIONS_DIR="$HELPERS"
   # shellcheck source=../lib/automation-conventions.sh
   . "$HELPERS/automation-conventions.sh"
   AUTOMATION_HELPER=1
@@ -185,7 +186,7 @@ automation_lookup() {
       VAL=""
       HAS=0
       ;;
-    *) disable "$AUTOMATION_JSON_REL $(automation_conventions_unread_reason "$al_rc"); enforcement disabled." ;;
+    *) disable "enforcement disabled: $AUTOMATION_JSON_REL $(automation_conventions_unread_reason "$al_rc")." ;;
   esac
 }
 
