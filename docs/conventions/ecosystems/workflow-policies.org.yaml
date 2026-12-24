@@ -2,7 +2,7 @@ enabled: true
 globs: [".github/**", "action.yml", "action.yaml", "automation.json"]
 build-cmd: null
 test-cmd: null
-check-cmd: 'rc=0; std="${STANDARDS_DIR:-$(git config --path --get ghq.root || printf ''%s'' "$HOME/ghq")/github.com/melodic-software/standards}"; node "$std/components/runner-policy/runner-policy.mjs" --root . || rc=1; node "$std/components/concurrency-policy/concurrency-policy.mjs" --root . || rc=1; node "$std/components/github-actions-conventions/naming-lint.mjs" --root . --mode enforcing || rc=1; test "$rc" -eq 0'
+check-cmd: 'rc=0; clone="${STANDARDS_DIR:-$(git config --path --get ghq.root || printf ''%s'' "$HOME/ghq")/github.com/melodic-software/standards}"; std="$clone"; merged="$(mktemp -d)"; if git --git-dir="$clone/.git" rev-parse -q --verify "refs/remotes/origin/HEAD^{commit}" >/dev/null 2>&1; then git --git-dir="$clone/.git" archive --output="$merged/standards.tar" refs/remotes/origin/HEAD && tar -xf "$merged/standards.tar" -C "$merged" && std="$(cd "$merged" && pwd -P)" || rc=1; fi; for policy in runner-policy concurrency-policy github-actions-conventions; do [ -d "$std/components/$policy/node_modules" ] || cp -R "$clone/components/$policy/node_modules" "$std/components/$policy/" || rc=1; done; node "$std/components/runner-policy/runner-policy.mjs" --root . || rc=1; node "$std/components/concurrency-policy/concurrency-policy.mjs" --root . || rc=1; node "$std/components/github-actions-conventions/naming-lint.mjs" --root . --mode enforcing || rc=1; rm -rf -- "$merged"; test "$rc" -eq 0'
 fix-cmd: null
 code-fix-cmd: null
 opt-in: "GitHub Actions workflows present"

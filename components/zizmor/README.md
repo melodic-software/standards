@@ -108,8 +108,8 @@ Any other single-rule change still needs a complete override. Do not use a
 [ratchet](../policy-ratchets/README.md#rules) rejects it in workflow and action
 files.
 
-The local check-cmd takes this file from the standards checkout
-(`STANDARDS_DIR`, else
+The local check-cmd takes this file from origin's default branch, as last fetched
+in the standards clone (`STANDARDS_DIR`, else
 `<ghq root>/github.com/melodic-software/standards`). Without `--config`, zizmor
 finds no config in a repository that keeps no copy and audits under its own
 defaults, which flag every first-party `@main` ref.
