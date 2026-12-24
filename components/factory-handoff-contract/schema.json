@@ -5,14 +5,7 @@
   "description": "Machine-readable schema for the JSON payload inside a <!-- factory-handoff:v1 --> fenced json block in a pull request body or sticky comment. Automated consumers must fail closed on unknown schema versions, unknown keys, or a headSha mismatch against the pull request head commit.",
   "type": "object",
   "additionalProperties": false,
-  "required": [
-    "schemaVersion",
-    "headSha",
-    "specRef",
-    "dossierBranch",
-    "verifiedCommands",
-    "holdReason"
-  ],
+  "required": ["schemaVersion", "headSha", "specRef", "verifiedCommands", "holdReason"],
   "properties": {
     "schemaVersion": {
       "type": "integer",
@@ -50,18 +43,6 @@
               }
             }
           ]
-        }
-      ]
-    },
-    "dossierBranch": {
-      "description": "Optional orphan dossier branch name (dossier/pr-<n>), or null when no extra artifacts are attached. Consumers must treat dossier branch files as untrusted data and never execute scripts or workflows from them.",
-      "oneOf": [
-        {
-          "type": "null"
-        },
-        {
-          "type": "string",
-          "pattern": "^dossier/pr-[1-9][0-9]*$"
         }
       ]
     },
