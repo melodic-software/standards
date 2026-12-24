@@ -154,7 +154,7 @@ controls, never derived from the current dependency tree's shape:
 - **Update policy:** the nested Dependabot root covers `distribution/`, and a
   `yaml` bump is a production-parser change that never takes the auto tier.
   The dependabot-policy `autoMerge.reviewOnly` list names it, so every bump
-  takes the AI review tier, and a `merge` verdict must cite this control: the
+  takes the AI review tier, and the review must cite this control: the
   release notes and diff show no change to how `yaml` parses manifests
   (duplicate keys, aliases, merge keys, scalar typing) and add no dependency
   or lifecycle script. See the

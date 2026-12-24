@@ -80,15 +80,17 @@ Checks:
   interruption between steps must not leave state no code path expects
   (`standards/review/error-handling.md#atomicity`).
 - No Dependabot pull request waits on a human, except a package update in a
-  repository that turns package auto-merge off. One whose updates are all
+  repository that turns package auto-merge off, and an update that needs an AI
+  review and got none without a finding
+  (`components/pr-review/README.md#dependabot-updates`). One whose updates are all
   non-major (including `0.x` minors) within the policy's `own`, `platform`, or
   `ecosystem` `trustTiers`, and none in the policy's `reviewOnly`
   security-critical list, merges once `CI Status` passes. Any other (`>=1.0`
-  major, `community` tier, or `reviewOnly`) merges on an AI review lane's
-  `merge` verdict at its current head once `CI Status` passes, and a verdict on
-  a security-critical dependency cites the threat-model control it checked. A
-  change that adds an action from a community publisher says why no vendor
-  action or `gh` or script step serves
+  major, `community` tier, or `reviewOnly`) merges once `CI Status` passes and an
+  automatic AI review of its current head finished without a finding, and a
+  review of a security-critical dependency cites the threat-model control it
+  checked. A change that adds an action from a community publisher says why no
+  vendor action or `gh` or script step serves
   (`components/dependabot-policy/README.md#merge-tiers-for-dependabot-pull-requests`).
 - A new or renamed type, key, label, command or file does not use a word that
   a glossary rejects for that meaning: an `Avoid` line of the entry with that
