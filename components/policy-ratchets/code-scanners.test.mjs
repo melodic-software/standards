@@ -426,6 +426,10 @@ test("evaluateCantFailTests ends a Bash conditional at its own fi", () => {
   assert.deepEqual(bashKinds("if a; then run; fi; [ 1 = 2 ]"), []);
   assert.deepEqual(bashKinds("if a; then", "run", '[ "$x" = 1 ]; fi'), ["conditional-assertion"]);
   assert.deepEqual(bashKinds("if [ -f x ]; then run; fi"), ["conditional-assertion"]);
+  for (const pattern of ["if)", "if | other)", "other | if)"]) {
+    const lines = ["if a; then", '[ "$x" = 1 ]', `case "$m" in ${pattern} run ;; esac`, "fi"];
+    assert.deepEqual(bashKinds(...lines), ["conditional-assertion"]);
+  }
   assert.deepEqual(bashKinds("for f in *; do if a; then", '[ "$x" = 1 ]', "fi", "done"), [
     "conditional-assertion",
   ]);

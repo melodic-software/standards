@@ -23,6 +23,7 @@ const PESTER_SAME_VALUE_RE = new RegExp(
   "iu",
 );
 
+const BASH_IF_PATTERN_RE = /^if\s*[)|]/u;
 const BASH_BLOCK_ENDS = new Set(["fi", "done", "esac", "}"]);
 
 function readBashIfWords(text) {
@@ -33,7 +34,9 @@ function readBashIfWords(text) {
       if (!word.isReserved && !BASH_BLOCK_ENDS.has(word.raw)) break;
     }
   }
-  return found.sort((left, right) => left.start - right.start);
+  return found
+    .filter(({ start }) => !BASH_IF_PATTERN_RE.test(text.slice(start)))
+    .sort((left, right) => left.start - right.start);
 }
 
 function blankBashIfs(lines) {
