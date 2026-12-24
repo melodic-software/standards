@@ -58,7 +58,7 @@ Update all coupled sites in the same rollout:
 
 - Structured lane config lives at `docs/conventions/<concern>.yaml` (validated by JSON Schema) beside `docs/conventions/<concern>.md`.
 - Org GitHub Apps use literal lowercase kebab-case (`apps` in `vocabulary.json`).
-- All workflow exemptions live in `vocabulary.json` (`exemptions`) with reasons; GitHub dynamic workflows need none.
+- All workflow exemptions live in `vocabulary.json` (`exemptions`) with reasons, and a `workflow-name` exemption also with its exact `expectedName`; GitHub dynamic workflows need none.
 
 ## Rules owned elsewhere
 
