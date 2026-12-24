@@ -260,7 +260,7 @@ label, and intake triage takes it from there.
 - \`melodic-software/standards\` \`components/pr-convention-policy/contract-docs.mjs\` (\`npm run lint:contract-docs\`): generates this file from \`components/pr-convention-policy/policy.json\` and \`components/issue-body-contract/contract.json\`.
 - \`melodic-software/.github\` \`.github/PULL_REQUEST_TEMPLATE.md\` (synced from \`components/pr-convention-policy/PULL_REQUEST_TEMPLATE.md\`): links contributors and agents here for full PR rules.
 - \`melodic-software/standards\` [\`standards/README.md\`](${STANDARDS_BLOB}/standards/README.md#standards-index), \`standards/process/agent-prompt-overrides.md\`, \`standards/process/issue-tracker.md\`, \`standards/engineering/naming.md\`, \`standards/engineering/deterministic-artifact-scaffolding.md\`, \`components/factory-handoff-contract/README.md\`, \`components/issue-body-contract/README.md\`, and \`components/pr-convention-policy/README.md\`.
-- \`melodic-software/claude-code-plugins\` \`docs/conventions/pr-pipeline/README.md\`.
+- \`melodic-software/claude-code-plugins\` \`lib/references/pr-pipeline.md\`.
 `;
 }
 

@@ -158,3 +158,22 @@ test("pr-preflight reports each negated closer once, sorted with the contract fi
   ]);
   assert.equal(findings.at(-1).rule, "title-not-conventional");
 });
+
+test("pr-preflight and the contract read a policy keyword's base form alike", () => {
+  const policy = loadPrPolicy();
+  const body = { ...policy.body, closingKeywords: ["Dispatches"] };
+  const closingRules = (line) =>
+    runPrPreflight({
+      title: "fix(policy): share the closing pattern",
+      body: `${line}\n\n${GOOD_BODY}`,
+      policy: { ...policy, body },
+    }).map((item) => item.rule);
+  assert.deepEqual(closingRules("Dispatch #4"), []);
+  assert.deepEqual(closingRules("This does not dispatch #4"), ["negated-closing-keyword"]);
+});
+
+test("pr-preflight help names every title option", async () => {
+  const { io, read } = captureIo();
+  assert.equal(await main(["--help"], io), 0);
+  assert.match(read().stdout, /--title <title> \| --title-file <path>/u);
+});

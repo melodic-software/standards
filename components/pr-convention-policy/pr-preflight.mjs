@@ -7,10 +7,9 @@ import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
 import {
+  buildClosingKeywordPattern,
   ConfigurationError,
-  closingReferencePattern,
   compareFindings,
-  escapeRegExp,
   parseUniqueJson,
   stripRenderedHtmlComments,
   validatePolicy,
@@ -33,7 +32,7 @@ export function loadPrPolicy(policyPath = DEFAULT_POLICY_PATH) {
   return validatePolicy(parsed, policyPath);
 }
 
-const HELP_TEXT = `Usage: pr-preflight.mjs --title <title> [--body <body> | --body-file <path> | --stdin] [--policy <path>] [--json]
+const HELP_TEXT = `Usage: pr-preflight.mjs (--title <title> | --title-file <path>) [--body <body> | --body-file <path> | --stdin] [--policy <path>] [--json]
 
 Fast (<100ms) local pull-request contract preflight backed directly by
 components/pr-convention-policy/policy.json and pr-convention-policy.mjs.
@@ -43,22 +42,6 @@ Exit codes:
   1  One or more contract findings
   2  Invalid arguments or configuration error
 `;
-
-function buildClosingMatcher(keywords) {
-  const alternatives = keywords.map((keyword) => {
-    const lower = keyword.toLowerCase();
-    if (lower.endsWith("es")) {
-      const stem = lower.slice(0, -2);
-      if (/(?:x|ch|sh|ss|zz)$/u.test(stem)) {
-        return `${escapeRegExp(stem)}(?:e[sd])?`;
-      }
-      return `${escapeRegExp(stem)}e[sd]?`;
-    }
-    if (lower.endsWith("s")) return `${escapeRegExp(lower.slice(0, -1))}[sd]?`;
-    return `${escapeRegExp(lower)}(?:e[sd]?|s)?`;
-  });
-  return closingReferencePattern(alternatives, "giu");
-}
 
 function findNegationTrigger(words, { triggerWords, triggerSuffixes, affirmative }) {
   for (let i = 0; i < words.length; i += 1) {
@@ -103,7 +86,7 @@ function findNegatedCloserFindings(body, policy) {
     wordWindow,
   };
   const rendered = stripRenderedHtmlComments(body ?? "");
-  const matcher = buildClosingMatcher(policy.body.closingKeywords);
+  const matcher = buildClosingKeywordPattern(policy.body.closingKeywords, "giu");
   return rendered
     .split(/\r?\n/u)
     .flatMap((line) => scanLineForNegatedClosers(line, matcher, config));
