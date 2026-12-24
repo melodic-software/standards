@@ -42,11 +42,12 @@ Strict first-party .NET analysis, delivered to `eng/dotnet-analysis/` and one
 - `dotnet.globalconfig` also enforces `IDE0075` (simplify conditional expressions),
   `IDE0100` (redundant boolean equality), `S1125` (redundant boolean literals), and
   `S1940` (inverted boolean comparisons).
-- `S107` (more than 7 parameters), `S109` (magic numbers, off in test projects),
-  `S134` (more than 3 nested control flow statements), `S1067` (more than 3 boolean
-  operators per expression), and `S1226` (parameter reassignment) are warnings that
-  do not fail the build: one consuming repository has over 200 findings.
-  Only `S107` is in the analyzer's
+- `S107` (more than 7 parameters) is a warning that does not fail the build, because one
+  consuming repository still has a method over the limit.
+- `S109` (magic numbers, off in test projects), `S134` (more than 3 nested control flow
+  statements), `S1067` (more than 3 boolean operators per expression), and `S1226`
+  (parameter reassignment) are warnings that do not fail the build: one consuming
+  repository has over 200 findings. None of them is in the analyzer's
   [default profile](https://github.com/SonarSource/sonar-dotnet/blob/master/analyzers/rspec/cs/Sonar_way_profile.json).
 
 ## Banned APIs and opt-outs
