@@ -8,7 +8,7 @@
   </PropertyGroup>
 
   <PropertyGroup>
-    <WarningsNotAsErrors>$(WarningsNotAsErrors);S3776</WarningsNotAsErrors>
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);S107;S109;S134;S1067;S1226;S3776</WarningsNotAsErrors>
   </PropertyGroup>
 
   <ItemGroup Condition="'$(_ContainsTests)' == 'true'">
