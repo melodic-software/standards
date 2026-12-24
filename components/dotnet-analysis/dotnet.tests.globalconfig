@@ -1,9 +1,8 @@
 is_global = true
 global_level = 150
 
+# outside-limit: xUnit requires public collection definitions: https://xunit.net/xunit.analyzers/rules/xUnit1027
 dotnet_diagnostic.CA1515.severity = none
-dotnet_diagnostic.CA1707.severity = none
-dotnet_diagnostic.CA1822.severity = none
+
+# outside-limit: xUnit advises to disable this rule in tests: https://xunit.net/xunit.analyzers/rules/xUnit1030
 dotnet_diagnostic.CA2007.severity = none
-dotnet_diagnostic.S2699.severity = none
-dotnet_diagnostic.VSTHRD200.severity = none

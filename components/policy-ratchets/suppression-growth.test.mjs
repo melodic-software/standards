@@ -3,6 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
+import { parse } from "yaml";
+
 import { evaluatePolicyRatchets, runPolicyRatchets } from "./check-policy-ratchets.mjs";
 import {
   automation,
@@ -302,6 +304,12 @@ const WIDER = {
     '{ "overrides": [{ "includes": ["a.js", "b.js"], "linter": { "enabled": false } }] }',
     1,
   ],
+  "one file to every C# file in an analyzer config": [
+    ".editorconfig",
+    "[Program.cs]\ndotnet_diagnostic.CA1822.severity = none\n",
+    "[*.cs]\ndotnet_diagnostic.CA1822.severity = none\n",
+    2,
+  ],
   "one line of a workflow to all of it": [
     "zizmor.yml",
     "rules:\n  x:\n    ignore:\n      - a.yml:4\n",
@@ -339,6 +347,38 @@ test("a new rule cannot borrow the reason on its line", () => {
     "ruff.toml:2",
   ]);
   assert.deepEqual(placesOf("ruff.toml", "[lint]\n", ignoring('"S101", "S105"')), []);
+});
+
+const hiddenIn = (section, reason = "") =>
+  `${section}${reason}dotnet_diagnostic.CA2007.severity = none\n`;
+const TESTS_ONLY = "[tests/**.cs]\n";
+const WIDER_SECTIONS = {
+  "a wider section": [".editorconfig", "[*.cs]\n", 2],
+  "no section": [".globalconfig", "", 1],
+};
+for (const [name, [file, section, line]] of Object.entries(WIDER_SECTIONS)) {
+  test(`a hidden .NET rule that gets ${name} is new, also under its old reason`, () => {
+    const place = (withReason) => [`${file}:${String(withReason ? line + 1 : line)}`];
+    assert.deepEqual(placesOf(file, hiddenIn(TESTS_ONLY), hiddenIn(section)), place(false));
+    const [old, wider] = [TESTS_ONLY, section].map((lines) => hiddenIn(lines, `${REASON}\n`));
+    const [finding, ...rest] = growthOf(file, old, wider);
+    assert.deepEqual(rest, []);
+    assert.deepEqual(places([finding]), place(true));
+    assert.match(finding.message, /under a reason that was written for other entries/u);
+    const own = `# outside-limit: the framework calls each of them: ${LINK}\n`;
+    assert.deepEqual(growthOf(file, old, hiddenIn(section, own)), []);
+  });
+}
+
+test("the shared .NET files add no suppression without a reason to a new repository", () => {
+  const root = path.resolve(import.meta.dirname, "../..");
+  const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
+  const { components } = parse(read("distribution/sync-manifest.yml"));
+  const files = [components.editorconfig, components["dotnet-analysis"]]
+    .flatMap((component) => Object.entries(component.files))
+    .map(([source, destination]) => ({ path: destination, content: read(source) }));
+  const { blockingFindings } = evaluatePolicyRatchets({ files, changes: { baseFiles: [], files } });
+  assert.deepEqual(places(blockingFindings.filter(({ rule }) => rule === RULE)), []);
 });
 
 const WORKFLOW_PATH = ".github/workflows/a.yml";

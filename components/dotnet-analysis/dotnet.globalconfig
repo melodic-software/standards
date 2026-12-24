@@ -6,9 +6,12 @@ global_level = 50
 dotnet_diagnostic.IDE0055.severity = none
 dotnet_sort_system_directives_first = true
 
+# owner-keep: every use found was a public address that is part of the program:
+# https://github.com/melodic-software/standards/pull/1462
+dotnet_diagnostic.S1075.severity = none
+
 dotnet_diagnostic.IDE0079.severity = warning
 dotnet_diagnostic.IDE0100.severity = warning
-dotnet_diagnostic.S1075.severity = none
 dotnet_diagnostic.S3776.severity = warning
 
 dotnet_style_qualification_for_field = false:warning

@@ -183,20 +183,28 @@ function readXmlEntries(text) {
   return XML_LIST_RES.flatMap((pattern) => readXmlWords(code, pattern));
 }
 
+const SECTION_RE = /^\[(?<globs>(?:[^#;]|\\[#;])+)\]\s*(?:[#;]|$)/u;
+
+function readListEntries(text) {
+  let globs = "";
+  return text.split(/\r?\n/u).flatMap((rawLine, index) => {
+    const value = rawLine.trim();
+    globs = SECTION_RE.exec(value)?.groups.globs ?? globs;
+    return value === "" || value.startsWith("#") ? [] : [{ path: [globs], value, line: index + 1 }];
+  });
+}
+
 const READERS = {
   js: (text) => readFlowEntries(text, SYNTAXES.js),
   toml: readTomlEntries,
   xml: readXmlEntries,
   yaml: readYamlEntries,
-  list: (text) =>
-    text.split(/\r?\n/u).flatMap((rawLine, index) => {
-      const value = rawLine.trim();
-      return value === "" || value.startsWith("#") ? [] : [{ path: [], value, line: index + 1 }];
-    }),
+  list: readListEntries,
 };
 
 const PATH_EXCLUDE = "excluded paths";
 const EVERY_RULE = "all";
+const EVERY_FILE = "every file";
 
 function selectZizmor({ path: [root, rule, setting], value }) {
   if (root !== "rules") return [];
@@ -294,15 +302,15 @@ function selectShellcheck({ value }) {
 const ANALYZER_OFF_RE =
   /^dotnet_(?:diagnostic\.(?<rule>[^.\s]+)|analyzer_diagnostic(?:\.(?<category>category-[^.\s]+))?)\.severity\s*[=:]\s*(?:none|silent)\b/iu;
 
-function selectAnalyzerConfig({ value, line }, entries) {
+function selectAnalyzerConfig({ path: [globs], value }) {
   const tool = "analyzer config";
   if (/^generated_code\s*[=:]\s*true\b/iu.test(value)) {
-    const isSectionAbove = (entry) => entry.line < line && entry.value.startsWith("[");
-    const scope = entries.findLast(isSectionAbove)?.value ?? "every file";
-    return [{ tool, rule: "generated_code", scope }];
+    return [{ tool, rule: "generated_code", scope: globs || EVERY_FILE }];
   }
   const { groups } = ANALYZER_OFF_RE.exec(value) ?? {};
-  return groups ? [{ tool, rule: groups.rule ?? groups.category ?? EVERY_RULE }] : [];
+  if (!groups) return [];
+  const rule = groups.rule ?? groups.category ?? EVERY_RULE;
+  return [{ tool, rule, scope: globs ? scopeOfPattern(globs) : EVERY_FILE }];
 }
 
 const NO_WARN_RE = /^(?:NoWarn|MSBuildWarningsAsMessages)$/iu;

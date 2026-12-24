@@ -70,6 +70,12 @@ test("policy-ratchet scanners stay linear on adversarial CodeQL ReDoS witnesses"
     scanConfigSuppressions("App.csproj", `<NoWarn>${"$((".repeat(3_000)}`);
   });
 
+  assertLinear("analyzer-config-scanner", () => {
+    for (const text of ["[a]] ", "[\\#", "[*.cs]\n"]) {
+      scanConfigSuppressions(".editorconfig", text.repeat(10_000));
+    }
+  });
+
   assertLinear("workflow-comment-scanner", () => {
     evaluateWorkflowComments(
       [

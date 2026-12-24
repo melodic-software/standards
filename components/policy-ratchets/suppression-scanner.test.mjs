@@ -482,15 +482,42 @@ test("a .NET analyzer config counts each rule, category or whole set that it hid
     "dotnet_diagnostic.CA1707.severity: none ; words",
   ];
   const expected = [
-    "2 analyzer config CA2007 explained",
-    "3 analyzer config CA1822",
-    "5 analyzer config category-Style",
-    "6 analyzer config -",
-    "7 analyzer config CA1707",
+    "2 analyzer config CA2007 in every file explained",
+    "3 analyzer config CA1822 in every file",
+    "5 analyzer config category-Style in every file",
+    "6 analyzer config - in every file",
+    "7 analyzer config CA1707 in every file",
   ];
   for (const file of [".editorconfig", ".globalconfig", "eng/dotnet.tests.globalconfig"]) {
     assert.deepEqual(config(file, ...off), expected);
   }
+});
+
+test("a rule that a .NET analyzer config hides has the globs of its section as scope", () => {
+  const hide = (id) => `dotnet_diagnostic.${id}.severity = none`;
+  assert.deepEqual(
+    config(
+      ".editorconfig",
+      hide("CA1000"),
+      "[tests/**.cs] # words [x]",
+      `# ${CONFIG_REASON}`,
+      hide("CA2007"),
+      "indent_size = 4",
+      hide("CA1822"),
+      "[Program.cs]",
+      hide("CA1050"),
+      "[*.{cs,vb}]",
+      "[no section",
+      hide("CA1707"),
+    ),
+    [
+      "1 analyzer config CA1000 in every file",
+      "4 analyzer config CA2007 in tests/**.cs explained",
+      "6 analyzer config CA1822 in tests/**.cs",
+      "8 analyzer config CA1050",
+      "11 analyzer config CA1707 in *.{cs,vb}",
+    ],
+  );
 });
 
 test("a .NET analyzer config counts each section that it declares generated", () => {
@@ -508,8 +535,8 @@ test("a .NET analyzer config counts each section that it declares generated", ()
       "generated_code = false",
     ),
     [
-      "5 analyzer config generated_code in [*.Api.cs] explained",
-      "7 analyzer config generated_code in [*.cs]",
+      "5 analyzer config generated_code in *.Api.cs explained",
+      "7 analyzer config generated_code in *.cs",
     ],
   );
   assert.deepEqual(config(".globalconfig", "is_global = true", "generated_code = true"), [
