@@ -19,6 +19,7 @@ import {
   evaluateInlineScriptLines,
   evaluateJobTimeouts,
   evaluateLegacyGithubJs,
+  evaluateNegatedCompoundIf,
   evaluateWorkflowAndActionInputs,
   evaluateWorkflowComments,
   evaluateWorkflowIfComplexity,
@@ -165,6 +166,7 @@ function collectMonotonicPairs(sources, ratchets) {
     run((f) => evaluateCantFailTests(f, ratchets.cantFailTests)),
     run((f) => evaluateEnvScripts(f, ratchets.banEnvScripts)),
     run((f) => evaluateWorkflowIfComplexity(f, ratchets.maxIfOperators)),
+    run((f) => evaluateNegatedCompoundIf(f, ratchets.banNegatedCompoundIf)),
     run((f) => evaluateIfFormatPacking(f, ratchets.banIfFormatPacking)),
     run((f) =>
       evaluateWorkflowAndActionInputs(

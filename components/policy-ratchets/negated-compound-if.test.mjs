@@ -1,0 +1,145 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import test from "node:test";
+
+import Ajv2020 from "ajv/dist/2020.js";
+
+import { DEFAULT_RATCHETS, evaluatePolicyRatchets } from "./lib/evaluator.mjs";
+import {
+  evaluateNegatedCompoundIf,
+  hasNegatedCompoundCondition,
+} from "./lib/workflow-scanners.mjs";
+
+const CONTEXT_BUDGET_DIR = path.resolve(import.meta.dirname, "../context-budget");
+
+test("policy-ratchets defaults tighten maxIfOperators to 2 and align context budgets with context-budget SSOT", () => {
+  assert.equal(DEFAULT_RATCHETS.maxIfOperators, 2);
+  assert.equal(DEFAULT_RATCHETS.banNegatedCompoundIf, "error");
+
+  const budgetPolicy = JSON.parse(
+    readFileSync(path.join(CONTEXT_BUDGET_DIR, "policy.json"), "utf8"),
+  );
+  const budgetSchema = JSON.parse(
+    readFileSync(path.join(CONTEXT_BUDGET_DIR, "policy.schema.json"), "utf8"),
+  );
+  const validate = new Ajv2020({ strict: true }).compile(budgetSchema);
+  assert.equal(validate(budgetPolicy), true);
+
+  const byId = new Map(budgetPolicy.budgets.map((entry) => [entry.id, entry]));
+  assert.equal(
+    DEFAULT_RATCHETS.contextBudgetsKb["AGENTS.md"],
+    byId.get("always-loaded-instructions").maxBytes / 1024,
+  );
+  assert.equal(DEFAULT_RATCHETS.contextBudgetsKb.prompts, byId.get("ci-prompts").maxBytes / 1024);
+  assert.equal(DEFAULT_RATCHETS.maxWorkflowLines, byId.get("workflows").maxLines);
+});
+
+test("hasNegatedCompoundCondition flags negated grouped compounds and negated chains while ignoring quotes and single negations", () => {
+  const gha = (body) => `\${{ ${body} }}`;
+  const bad = [
+    gha("!(a && b)"),
+    gha("!(a || b)"),
+    gha("!((a && b) || c)"),
+    gha("!inputs.skip && !vars.disabled"),
+    gha("!cancelled() || !failure()"),
+    "!(a == 'x' && b == 'y')",
+    "'!(a && b)'",
+    `'${gha("!(a || b)")}'`,
+    "'!(a == ''x'' && b == ''y'')'",
+    '"!(a && b)"',
+  ];
+  for (const expr of bad) {
+    assert.equal(hasNegatedCompoundCondition(expr), true, `expected finding for ${expr}`);
+  }
+
+  const good = [
+    gha("!cancelled()"),
+    gha("!cancelled() && needs.build.result == 'success'"),
+    gha("a != 'x' && b != 'y'"),
+    gha("inputs.message == '!(a && b)'"),
+    "'inputs.message == ''!(a && b)'''",
+    gha("steps.gate.outputs.run == 'true'"),
+  ];
+  for (const expr of good) {
+    assert.equal(hasNegatedCompoundCondition(expr), false, `expected clean pass for ${expr}`);
+  }
+});
+
+test("evaluateNegatedCompoundIf scans workflows and composite actions, respects mode, and diff-ratchets in auto mode", () => {
+  const badWorkflow = {
+    path: ".github/workflows/ci.yml",
+    content: [
+      "jobs:",
+      "  build:",
+      "    timeout-minutes: 5",
+      `    if: \${{ !(inputs.skip && vars.freeze) }}`,
+      "    steps:",
+      "      - if: >-",
+      "          !inputs.dry-run &&",
+      "          !inputs.skip",
+      "        run: echo ok",
+    ].join("\n"),
+  };
+  const badAction = {
+    path: ".github/actions/check/action.yml",
+    content: [
+      "runs:",
+      "  using: composite",
+      "  steps:",
+      `    - if: \${{ !(a || b) }}`,
+      "      run: echo ok",
+    ].join("\n"),
+  };
+
+  const hits = evaluateNegatedCompoundIf([badWorkflow, badAction]);
+  assert.deepEqual(
+    hits.map((item) => `${item.file}:${item.line}:${item.rule}`),
+    [
+      ".github/workflows/ci.yml:4:ban-negated-compound-if",
+      ".github/workflows/ci.yml:6:ban-negated-compound-if",
+      ".github/actions/check/action.yml:4:ban-negated-compound-if",
+    ],
+  );
+  assert.deepEqual(evaluateNegatedCompoundIf([badWorkflow], "off"), []);
+
+  const legacyWorkflow = {
+    path: ".github/workflows/legacy.yml",
+    content:
+      "jobs:\n  build:\n    timeout-minutes: 5\n    if: a && b && c && d\n    steps:\n      - run: echo ok\n",
+  };
+  const autoExisting = evaluatePolicyRatchets({
+    files: [legacyWorkflow],
+    baseFiles: [legacyWorkflow],
+    ratchets: { mode: "auto" },
+  });
+  assert.equal(
+    autoExisting.ok,
+    true,
+    "legacy 3-operator if does not regress under auto diff-ratchet",
+  );
+  assert.equal(
+    autoExisting.advisoryFindings.some((f) => f.rule === "max-if-operators"),
+    true,
+  );
+
+  const autoNew = evaluatePolicyRatchets({
+    files: [legacyWorkflow],
+    baseFiles: [
+      {
+        path: ".github/workflows/legacy.yml",
+        content: "jobs:\n  build:\n    timeout-minutes: 5\n    steps:\n      - run: echo ok\n",
+      },
+    ],
+    ratchets: { mode: "auto" },
+  });
+  assert.equal(
+    autoNew.ok,
+    false,
+    "newly added 3-operator if blocks under tightened maxIfOperators=2",
+  );
+  assert.equal(
+    autoNew.blockingFindings.some((f) => f.rule === "max-if-operators"),
+    true,
+  );
+});

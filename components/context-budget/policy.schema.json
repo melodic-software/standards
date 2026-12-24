@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://standards.melodic.software/context-budget/policy.schema.json",
+  "title": "Canonical context budget policy",
+  "description": "Single-source schema for progressive-disclosure byte and line ceilings across instruction files, CI prompts, and workflows. Consumed by components/context-budget and delegated into components/policy-ratchets defaults.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "budgets"],
+  "properties": {
+    "$schema": { "type": "string", "minLength": 1 },
+    "schemaVersion": { "const": 1 },
+    "budgets": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "globs"],
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": { "maxBytes": { "type": "integer", "minimum": 0 } },
+            "required": ["maxBytes"]
+          },
+          {
+            "type": "object",
+            "properties": { "maxLines": { "type": "integer", "minimum": 0 } },
+            "required": ["maxLines"]
+          }
+        ],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+          "description": { "type": "string", "minLength": 1 },
+          "globs": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "type": "string", "minLength": 1 }
+          },
+          "maxBytes": { "type": "integer", "minimum": 0 },
+          "maxLines": { "type": "integer", "minimum": 0 }
+        }
+      }
+    }
+  }
+}
