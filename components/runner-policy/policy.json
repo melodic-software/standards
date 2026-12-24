@@ -368,6 +368,9 @@
       "allowedInputs": ["options-json", "standards-path"],
       "allowedOutputs": ["proceed", "reason"]
     },
+    "melodic-software/ci-workflows/.github/actions/check-tsc": {
+      "allowedInputs": ["project", "working-directory"]
+    },
     "melodic-software/ci-workflows/.github/actions/check-upstream-status": {
       "allowedInputs": [],
       "allowedOutputs": ["degraded", "reason"]
