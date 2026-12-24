@@ -92,11 +92,16 @@ export function* flattenSteps(steps) {
   }
 }
 
-function hasCron(onPair) {
+const DAILY_CRON_RE = /^\S+\s+\S+\s+\*\s+\*\s+\*$/u;
+
+function hasDailyCron(onPair) {
   const schedule = isMap(onPair?.value) ? onPair.value.get("schedule", true) : undefined;
   return (
     isSeq(schedule) &&
-    schedule.items.some((entry) => isMap(entry) && scalarText(entry.get("cron", true))?.trim())
+    schedule.items.some(
+      (entry) =>
+        isMap(entry) && DAILY_CRON_RE.test(scalarText(entry.get("cron", true))?.trim() ?? ""),
+    )
   );
 }
 
@@ -125,14 +130,14 @@ export function checkWorkflowGuardrails({
         "`pr-require-checks.yml` with `merge_group` must not also trigger on `push`. Fix: delete the `push` trigger; the daily `schedule` run checks main. Not a fix: branch or path filters on `push`",
     });
   }
-  if (!hasCron(onPair)) {
+  if (!hasDailyCron(onPair)) {
     findings.push({
       level: "error",
       rule: "merge-group-missing-schedule",
       file,
       line: lineOf(lineCounter, findTriggerNode(onPair, "merge_group")),
       message:
-        "`pr-require-checks.yml` with `merge_group` must also run on main every day. Fix: add `schedule` with a daily `cron` under `on`. Not a fix: `workflow_dispatch` alone, which runs only when someone starts it, or deleting `merge_group`",
+        "`pr-require-checks.yml` with `merge_group` must also run on main every day. Fix: add `schedule` with a daily `cron`, such as `17 8 * * *`, under `on`. Not a fix: a weekly or monthly `cron`, `workflow_dispatch` alone, which runs only when someone starts it, or deleting `merge_group`",
     });
   }
   return findings;

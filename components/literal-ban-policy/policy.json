@@ -4,7 +4,7 @@
     {
       "id": "switch-numeric-boolean",
       "target": "content",
-      "pattern": "\\b[A-Z][A-Z0-9_]*_(?:DISABLED|ENABLED)\\}?['\"]?\\s*(?:==|!=|=)\\s*['\"]?[01]['\"]?(?!\\d)",
+      "pattern": "\\b(?!CGO_ENABLED\\b)[A-Z][A-Z0-9_]*_(?:DISABLED|ENABLED)\\}?['\"]?\\s*(?:==|!=|=)\\s*['\"]?[01]['\"]?(?!\\d)",
       "flags": "",
       "pathGlobs": [
         ".github/workflows/*.yml",
@@ -140,7 +140,7 @@
     {
       "id": "raw-git-push-force",
       "target": "content",
-      "pattern": "\\bgit(?:\\s+-\\S+(?:\\s+[^-\\s]\\S*)?)*\\s+push\\b(?:[^\\n]*\\s(?:--force|-f)(?![\\w=-])|[^\\n;&|]*\\s-[a-zA-Z]*f[a-zA-Z]*(?![\\w=-]))",
+      "pattern": "\\bgit(?:\\s+-\\S+(?:\\s+[^-\\s]\\S*)?)*\\s+push\\b[^\\n;&|]*\\s(?:--force|-[a-zA-Z]*f[a-zA-Z]*)(?![\\w=-])",
       "flags": "",
       "pathGlobs": [
         ".github/workflows/*.yml",

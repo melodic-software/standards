@@ -16,7 +16,7 @@ jobs:
   checks:
     uses: melodic-software/ci-workflows/.github/workflows/run-checks.yml@main
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - run: |

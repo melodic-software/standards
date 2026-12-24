@@ -429,3 +429,39 @@ test("--base reports only findings that the file at that commit does not hold", 
   assert.deepEqual(parseArguments(["--files", "--base", "HEAD", file]).bases, ["HEAD"]);
   assert.throws(() => parseArguments(["--base", "HEAD"]), /--base needs --files/u);
 });
+
+test("an exception in automation.json clears its rule in its file, with --base only once committed", async (t) => {
+  const root = await mkdtemp(path.join(tmpdir(), "literal-ban-exception-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const file = ".github/workflows/ci.yml";
+  const identity = ["-c", "user.name=T", "-c", "user.email=t@example.com"];
+  const git = (...args) =>
+    execFileSync("git", ["-C", root, ...identity, "-c", "commit.gpgsign=false", ...args], {
+      stdio: "pipe",
+    });
+  const rulesOf = async (bases) => {
+    const { findings } = await scanRepository({ root, policy: POLICY, files: [file], bases });
+    return findings.map(({ rule }) => rule);
+  };
+  git("init", "-q");
+  git("commit", "-qm", "base", "--allow-empty");
+  const bannedLiteralExceptions = { "floating-runner-latest": { [file]: "outside-limit: a: b" } };
+  await writeFile(
+    path.join(root, "automation.json"),
+    JSON.stringify({ checks: { ratchets: { bannedLiteralExceptions } } }),
+  );
+  await mkdir(path.join(root, path.dirname(file)), { recursive: true });
+  await writeFile(
+    path.join(root, file),
+    "runs-on: ubuntu-latest\nsteps:\n  - run: gh label create a\n",
+  );
+  const both = ["adhoc-gh-label-create", "floating-runner-latest"];
+  assert.deepEqual(await rulesOf(["HEAD"]), both);
+  assert.deepEqual(await rulesOf([]), ["adhoc-gh-label-create"]);
+  git("add", "automation.json");
+  git("commit", "-qm", "except");
+  assert.deepEqual(await rulesOf(["HEAD"]), ["adhoc-gh-label-create"]);
+
+  await writeFile(path.join(root, "automation.json"), "{ not json");
+  assert.deepEqual(await rulesOf([]), both);
+});

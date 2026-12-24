@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { lstat, readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
@@ -8,6 +9,7 @@ import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
 import { globToRegExp } from "../max-file-lines/check-max-file-lines.mjs";
+import { CONFIG_PROBE_ORDER } from "../policy-ratchets/lib/config-paths.mjs";
 import { isWorkflowOrAction } from "../policy-ratchets/lib/workflow-yaml.mjs";
 
 const GIT_MAX_BUFFER = 64 * 1024 * 1024;
@@ -52,8 +54,8 @@ export function validatePolicy(policy, location = "policy") {
   return policy;
 }
 
-function isRuleAllowed(lines, index, ruleId) {
-  for (const candidate of [lines[index], lines[index - 1]]) {
+function isRuleAllowed({ text, lineAbove }, ruleId) {
+  for (const candidate of [text, lineAbove]) {
     const match = ALLOW_MARKER_RE.exec(candidate ?? "");
     if (match && match[1].toLowerCase() === ruleId.toLowerCase()) {
       return true;
@@ -81,21 +83,41 @@ function toFinding(rule, file, line) {
   };
 }
 
+function readStatements(lines, hasCommentLines) {
+  const statements = [];
+  let start = 0;
+  while (start < lines.length) {
+    const isComment = hasCommentLines && COMMENT_LINE_RE.test(lines[start]);
+    let end = start;
+    while (!isComment && lines[end].endsWith("\\") && end + 1 < lines.length) end += 1;
+    const parts = lines.slice(start, end + 1);
+    const text = parts.map((part, at) => (at < end - start ? part.slice(0, -1) : part)).join(" ");
+    statements.push({ start, parts, text, isComment, lineAbove: lines[start - 1] });
+    start = end + 1;
+  }
+  return statements;
+}
+
+function findStatementLines({ start, parts, text }, regex) {
+  if (!regex.test(text)) return [];
+  const own = parts.flatMap((part, at) => (regex.test(part) ? [start + at + 1] : []));
+  return own.length > 0 ? own : [start + 1];
+}
+
 export function scanFileContent(text, rel, compiledRules) {
   const contentRules = compiledRules.filter((rule) => rule.target === "content");
   if (contentRules.length === 0) return [];
   const findings = [];
-  const lines = text.split(/\r?\n/);
-  const hasCommentLines = !rel.endsWith(".md");
+  const statements = readStatements(text.split(/\r?\n/), !rel.endsWith(".md"));
   const mayHoldMarker = !isWorkflowOrAction(rel);
 
   for (const rule of contentRules) {
-    for (let index = 0; index < lines.length; index += 1) {
-      const line = lines[index];
-      if (!rule.regex.test(line)) continue;
-      if (hasCommentLines && COMMENT_LINE_RE.test(line)) continue;
-      if (mayHoldMarker && isRuleAllowed(lines, index, rule.id)) continue;
-      findings.push(toFinding(rule, rel, index + 1));
+    for (const statement of statements) {
+      if (statement.isComment) continue;
+      const foundLines = findStatementLines(statement, rule.regex);
+      if (foundLines.length === 0) continue;
+      if (mayHoldMarker && isRuleAllowed(statement, rule.id)) continue;
+      findings.push(...foundLines.map((line) => toFinding(rule, rel, line)));
     }
   }
 
@@ -200,6 +222,32 @@ function readFileAt(root, base, rel) {
   }
 }
 
+function readWorkingFile(root, rel) {
+  try {
+    return readFileSync(path.join(root, rel), "utf8");
+  } catch {
+    return null;
+  }
+}
+
+function readExceptions(readConfig) {
+  const configText = CONFIG_PROBE_ORDER.map(readConfig).find((text) => text !== null);
+  try {
+    return JSON.parse(configText).checks.ratchets.bannedLiteralExceptions ?? {};
+  } catch {
+    return {};
+  }
+}
+
+function selectExceptions(root, bases) {
+  const readers =
+    bases.length === 0
+      ? [(rel) => readWorkingFile(root, rel)]
+      : bases.map((base) => (rel) => readFileAt(root, base, rel));
+  const sources = readers.map(readExceptions);
+  return (rule, rel) => sources.some((exceptions) => Object.hasOwn(exceptions[rule.id] ?? {}, rel));
+}
+
 function excluding(items, known, keyOf = (item) => item) {
   const unmatched = [...known];
   return items.filter((item) => {
@@ -239,11 +287,12 @@ export async function scanRepository({
     explicitFiles === null
       ? await listTrackedFiles(root, { useGit })
       : resolveExplicitFiles(root, explicitFiles);
+  const isExcepted = selectExceptions(root, bases);
   const findings = [];
   let filesScanned = 0;
 
   for (const rel of files) {
-    const matching = selectRules(rel, compiled);
+    const matching = selectRules(rel, compiled).filter((rule) => !isExcepted(rule, rel));
     if (matching.length === 0) continue;
     const fileFindings = await scanSingleFile(root, rel, matching, explicitFiles !== null);
     if (fileFindings === null) continue;

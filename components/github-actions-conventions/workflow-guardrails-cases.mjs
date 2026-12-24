@@ -161,7 +161,7 @@ async function findGateRules(onBlock) {
   );
 }
 
-test("merge-group-missing-schedule accepts a cron, and a gate without merge_group", async () => {
+test("merge-group-missing-schedule accepts a daily cron, and a gate without merge_group", async () => {
   const cron = '  schedule:\n    - cron: "17 8 * * *"';
   assert.deepEqual(await findGateRules(`${MERGE_QUEUE_GATE}\n${cron}`), []);
   assert.deepEqual(
@@ -171,13 +171,15 @@ test("merge-group-missing-schedule accepts a cron, and a gate without merge_grou
   assert.deepEqual(await findGateRules("on:\n  pull_request:\n    types: [opened]"), []);
 });
 
-test("merge-group-missing-schedule rejects a merge queue gate without a cron", async () => {
+test("merge-group-missing-schedule rejects a merge queue gate without a daily cron", async () => {
   for (const extraTrigger of [
     "",
     "\n  workflow_dispatch: {}",
     "\n  schedule:",
     "\n  schedule: []",
     '\n  schedule:\n    - cron: ""',
+    '\n  schedule:\n    - cron: "17 8 * * 0"',
+    '\n  schedule:\n    - cron: "17 8 1 * *"',
   ]) {
     assert.deepEqual(
       await findGateRules(`${MERGE_QUEUE_GATE}${extraTrigger}`),

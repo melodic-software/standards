@@ -112,6 +112,7 @@ const EVASIVE_SPELLINGS = {
     { path: SCRIPT, content: "gh -R o/r label create x\n" },
     { path: SCRIPT, content: "gh label --repo=o/r create x\n" },
     { path: SCRIPT, content: "  *) gh label create x ;;\n" },
+    { path: SCRIPT, content: "gh label \\\n  create x\n" },
     { path: ACTION, content: "      run: gh label create x\n" },
   ],
   "raw-git-push-force": [
@@ -121,12 +122,14 @@ const EVASIVE_SPELLINGS = {
     { path: SCRIPT, content: "git push origin x --force; echo done\n" },
     { path: SCRIPT, content: "  *) git push --force origin x ;;\n" },
     { path: ACTION, content: "      run: git push origin x -f\n" },
+    { path: SCRIPT, content: "git push \\\n  --force origin x\n" },
   ],
   "actions-cache-downgrade": [{ path: ACTION, content: "    - uses: actions/cache@v4\n" }],
   "actions-lock-narrow": [{ path: ACTION, content: "      run: gh actions-lock\n" }],
   "issue-title-bracket-prefix": [
     { path: SCRIPT, content: 'gh -R o/r issue create -t "[CI] fix"\n' },
     { path: SCRIPT, content: "gh issue create --title='[CI] fix'\n" },
+    { path: SCRIPT, content: 'gh issue create \\\n  --title "[CI] fix"\n' },
   ],
 };
 
@@ -139,12 +142,25 @@ test("another spelling of a banned literal is the same finding", () => {
 test("text that only looks like a banned literal is no finding", () => {
   for (const content of [
     "git push -u origin x && tar -xf a.tar\n",
+    "git push --force-with-lease=x:$sha origin x && rm -f a\n",
+    "git push origin x; [ -f a ]\n",
+    "if git push -u origin x; then grep --force a; fi\n",
+    "gh actions-lock \\\n  --no-narrow \\\n  --no-interactive\n",
+    "CGO_ENABLED=0 go build ./...\n",
     "git push --follow-tags --force-if-includes --force-with-lease=x:$sha\n",
     "gh label list | grep create\n",
     "/*\n * git push --force is not allowed\n */\n",
   ]) {
     assert.deepEqual(blockedRules(evaluate({ path: SCRIPT, content })), [], content);
   }
+});
+
+test("a finding in a continued command names the line that holds it", () => {
+  const linesOf = (content) =>
+    evaluate({ path: SCRIPT, content }).blockingFindings.map(({ line }) => line);
+  assert.deepEqual(linesOf("true\ngit push \\\n  --force origin x\n"), [2]);
+  assert.deepEqual(linesOf("true && \\\n  git push --force origin x\n"), [2]);
+  assert.deepEqual(linesOf("# git push \\\ngh label create x\n"), [2]);
 });
 
 test("a finding on a CRLF line is reported", () => {

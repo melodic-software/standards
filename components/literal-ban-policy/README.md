@@ -18,7 +18,7 @@ The pre-commit hook adds `--base HEAD --files <staged files>`, which leaves out 
 
 For a rule of `policy.json`:
 
-- In a workflow or action file, which may hold no comments: an entry in `checks.ratchets.bannedLiteralExceptions` of `automation.json`, described in the [`policy-ratchets` README](../policy-ratchets/README.md#rules). Only the ratchets read it, not this command.
+- In a workflow or action file, which may hold no comments: an entry in `checks.ratchets.bannedLiteralExceptions` of `automation.json`, described in the [`policy-ratchets` README](../policy-ratchets/README.md#rules). This command reads it too: from the commit of `--base`, or from the working tree without `--base`.
 - In any other file: that entry, or `literal-ban: allow <rule-id> <reason>` on the line or directly above it.
 
 For `model-version`, only the comment counts, and not in a workflow or action file: there, move the name to a script that the workflow calls.

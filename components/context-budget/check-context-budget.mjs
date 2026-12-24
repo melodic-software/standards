@@ -231,7 +231,7 @@ export async function scanRepository({
   return { filesChecked, findings };
 }
 
-export function parseArguments(argv) {
+function parseArguments(argv) {
   const { values } = parseArgs({
     args: argv,
     allowPositionals: false,

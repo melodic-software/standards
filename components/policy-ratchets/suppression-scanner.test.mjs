@@ -123,6 +123,9 @@ test("a reason in angle brackets is no reason, also with a link", () => {
     "<why>",
     "< why >",
     "<link to the evidence>",
+    `<why <really>>: ${LINK}`,
+    `<1. why>: ${LINK}`,
+    `<_why_>: ${LINK}`,
     `<why>: ${LINK}`,
     `<why> (${LINK})`,
     `<why> - ${LINK}`,
@@ -131,7 +134,13 @@ test("a reason in angle brackets is no reason, also with a link", () => {
   for (const reason of refused) {
     assert.deepEqual(withReason(reason), ["1 noqa S603"], reason);
   }
-  for (const reason of ["<br> stays allowed", "a List<string> is meant", LINK, `<${LINK}>`]) {
+  for (const reason of [
+    "<br> stays allowed",
+    "a List<string> is meant",
+
+    LINK,
+    `<${LINK}>`,
+  ]) {
     assert.deepEqual(withReason(reason), ["1 noqa S603 explained"], reason);
   }
 });

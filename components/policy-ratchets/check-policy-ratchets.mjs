@@ -8,6 +8,7 @@ import { pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 
 import { decodeBidiCandidateBytes, isBinaryPath, isKnownTextPath } from "./lib/code-scanners.mjs";
+import { CONFIG_PROBE_ORDER, DEFAULT_CONFIG_PATH } from "./lib/config-paths.mjs";
 import { findOverrideProblems, isPlainObject } from "./lib/defaults.mjs";
 import {
   DEFAULT_RATCHETS,
@@ -35,9 +36,7 @@ const NO_COMMON_ANCESTOR_STATUS = 1;
 const GITHUB_FIXTURES_PATTERN = /^\.github\/(?:workflows|actions)\/(?:.+\/)?fixtures\//u;
 const WORKFLOW_FOLDER = ".github/workflows";
 const STANDARDS_DIR = path.resolve(import.meta.dirname, "../..");
-const DEFAULT_CONFIG_PATH = "automation.json";
 const COMPARE_INDEX = "--cached";
-const CONFIG_PROBE_ORDER = [DEFAULT_CONFIG_PATH, ".github/automation.json"];
 const ABSENT_MODE = "000000";
 const SUBMODULE_MODE = "160000";
 const REGULAR_FILE_MODES = new Set(["100644", "100755"]);
