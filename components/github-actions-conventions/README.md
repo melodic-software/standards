@@ -15,7 +15,7 @@ Canonical naming and structure rules for Melodic Software GitHub Actions workflo
 | --- | --- |
 | `intake` | Classify and label incoming issues and requests. |
 | `plan` | Turn accepted work into a plan before implementation starts. |
-| `work` | Do the work outside a pull request, such as answering a mention. |
+| `work` | Do the work outside a pull request, such as resolving an issue. |
 | `pr` | Run on a pull request until it merges. |
 | `post-merge` | Check the default branch after a merge. |
 | `release` | Tag, publish and deploy. |

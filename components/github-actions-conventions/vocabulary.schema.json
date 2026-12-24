@@ -44,7 +44,7 @@
       }
     },
     "functions": {
-      "description": "Allowed function words per stage, keyed by stage name. A file is <stage>-<function>[-<modifier>].",
+      "description": "Allowed function words per stage, keyed by stage name. A file is <stage>-<function>[-<modifier>]. A word stays listed only while a workflow or other code uses the name, or a lane that needs it is planned.",
       "type": "object",
       "additionalProperties": {
         "type": "array",
@@ -52,30 +52,28 @@
         "items": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["name", "status"],
+          "required": ["name"],
           "properties": {
             "name": {
               "$ref": "https://standards.melodic.software/schemas/v1/domain-enums.schema.json#/$defs/kebabCase"
             },
-            "status": { "enum": ["in-use", "reserved"] },
             "purpose": { "$ref": "#/$defs/text" }
           }
         }
       }
     },
     "capabilities": {
-      "description": "Stage-less imperative verb-first capability stems allowed on workflow_call-only public reusable workflows.",
+      "description": "Stage-less imperative verb-first capability stems allowed on workflow_call-only public reusable workflows. A stem stays listed only while such a workflow exists or is planned.",
       "type": "array",
       "uniqueItems": true,
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["name", "status"],
+        "required": ["name"],
         "properties": {
           "name": {
             "$ref": "https://standards.melodic.software/schemas/v1/domain-enums.schema.json#/$defs/kebabCase"
           },
-          "status": { "enum": ["in-use", "reserved"] },
           "purpose": { "$ref": "#/$defs/text" }
         }
       }

@@ -78,7 +78,7 @@ test("all registered public capabilities pass on workflow_call and disallow cons
 test("validateVocabulary rejects stage-prefixed, trigger-prefixed, or non-verb capabilities and unallowed cross-repo exemptions", () => {
   for (const badName of ["intake-triage", "pr-run-checks", "on-pull-request", "notaverb-thing"]) {
     const cloned = structuredClone(vocabulary);
-    cloned.capabilities.push({ name: badName, status: "reserved" });
+    cloned.capabilities.push({ name: badName });
     assert.throws(() => validateVocabulary(cloned), ConfigurationError, badName);
   }
 
