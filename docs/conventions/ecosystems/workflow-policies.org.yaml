@@ -1,0 +1,15 @@
+enabled: true
+globs: [".github/**", "action.yml", "action.yaml", "automation.json"]
+build-cmd: null
+test-cmd: null
+check-cmd: 'rc=0; std="${STANDARDS_DIR:-$(git config --path --get ghq.root || printf ''%s'' "$HOME/ghq")/github.com/melodic-software/standards}"; node "$std/components/runner-policy/runner-policy.mjs" --root . || rc=1; node "$std/components/concurrency-policy/concurrency-policy.mjs" --root . || rc=1; node "$std/components/github-actions-conventions/naming-lint.mjs" --root . --mode enforcing || rc=1; test "$rc" -eq 0'
+fix-cmd: null
+code-fix-cmd: null
+opt-in: "GitHub Actions workflows present"
+requires:
+  check-cmd:
+    - name: the npm packages of the three policies
+      probe: 'std="${STANDARDS_DIR:-$(git config --path --get ghq.root || printf ''%s'' "$HOME/ghq")/github.com/melodic-software/standards}"; npm ls --all --prefix "$std/components/runner-policy" && npm ls --all --prefix "$std/components/concurrency-policy" && npm ls --all --prefix "$std/components/github-actions-conventions"'
+      hint: "clone melodic-software/standards under the ghq root (ghq get melodic-software/standards), or set STANDARDS_DIR to a checkout; then run npm ci --ignore-scripts there in each of components/runner-policy, components/concurrency-policy and components/github-actions-conventions"
+install-hint: "node: at the version in .node-version; melodic-software/ci-workflows .github/actions/check-workflow-policies/action.yml runs the policies with it\nrunner-policy: melodic-software/ci-workflows .github/actions/check-workflow-policies/run.ts runs it\nconcurrency-policy: melodic-software/ci-workflows .github/actions/check-workflow-policies/run.ts runs it\nnaming-lint: melodic-software/ci-workflows .github/actions/check-workflow-naming/run.sh runs it"
+notes: "Lint-only. Always checks the whole repository. The rules are explained in the README.md beside each script in melodic-software/standards. Correct the workflow, job, action or file that a finding names. If a shared workflow or action really has the input, secret or output that a finding calls unknown, first add it to its contract in components/runner-policy/policy.json there. Not a fix: an exception for a file that can follow the rule, or pinning a call to a commit so that it is not checked."

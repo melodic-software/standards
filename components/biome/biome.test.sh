@@ -95,4 +95,42 @@ out="$(lint biome-complexity-test.json many-params.ts)"
 assert_exit 'six-parameter function fails biome-complexity preset' 1 "$?"
 assert_contains 'biome-complexity reports useMaxParams' "$out" 'useMaxParams'
 
+layered="$consumer/layered"
+make_repo "$layered"
+mkdir -p "$layered/src" "$layered/vendor"
+printf '{ "files": { "includes": ["src/**"] } }\n' >"$layered/biome.json"
+printf '{}\n' >"$layered/automation.json"
+cp "$consumer/many-params.ts" "$consumer/result.ts" "$layered/src/"
+cp "$consumer/many-params.ts" "$layered/vendor/"
+printf 'export function id(value: number): number {\n    return value;\n}\n' | tee "$layered/src/id.ts" >"$layered/vendor/id.ts"
+biome_sh() { (cd "$layered" && sh "$root/components/biome/biome.sh" "$@" 2>&1); }
+
+out="$(biome_sh check --error-on-warnings -- src/many-params.ts src/result.ts)"
+assert_exit 'biome.sh checks a repository whose biome.json holds only a file list' 1 "$?"
+assert_contains 'biome.sh adds the shared rules' "$out" 'noConsole'
+assert_contains 'biome.sh adds the complexity limits' "$out" 'useMaxParams'
+biome_sh check --error-on-warnings -- vendor/many-params.ts >/dev/null
+assert_exit 'biome.sh skips a file that biome.json leaves out' 0 "$?"
+biome_sh format --write -- src/id.ts vendor/id.ts >/dev/null
+assert_exit 'biome.sh formats' 0 "$?"
+assert_eq 'biome.sh formats with the shared indent' '  return value;' "$(sed -n 2p "$layered/src/id.ts")"
+assert_eq 'biome.sh leaves a file outside biome.json alone' '    return value;' "$(sed -n 2p "$layered/vendor/id.ts")"
+assert_eq 'biome.sh removes its configuration' '' "$(find "$layered/.git" -name 'biome-hook.*')"
+
+out="$(cd "$layered/src" && sh "$root/components/biome/biome.sh" check -- id.ts 2>&1)"
+assert_exit 'biome.sh fails when it is started below the repository root' 1 "$?"
+assert_contains 'biome.sh names the folder to start it in' "$out" "Fix: run it in $(git -C "$layered" rev-parse --show-toplevel),"
+
+tools_without_biome="$consumer/tools-without-biome"
+mkdir "$tools_without_biome"
+for tool in dirname git jq sh; do
+  ln -s "$(command -v "$tool")" "$tools_without_biome/$tool"
+done
+git -C "$layered" config checks.skipmissing biome
+for agent in 0 1; do
+  out="$(CLAUDECODE=$agent AI_AGENT='' PATH="$tools_without_biome" biome_sh check -- src/id.ts)"
+  assert_exit "biome.sh fails without Biome (CLAUDECODE=$agent)" 1 "$?"
+  assert_contains "biome.sh says how to get Biome (CLAUDECODE=$agent)" "$out" 'biome is missing, so nothing was checked. Fix: '
+done
+
 [[ $FAILED -eq 0 ]] || exit 1

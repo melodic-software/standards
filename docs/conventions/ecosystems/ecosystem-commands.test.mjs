@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -27,7 +28,7 @@ const PERSONAL_SUFFIX = ".local.yaml";
 const RECORD_NAME = /^(?<ecosystem>[a-z\d-]+)(?<org>\.org)?\.yaml$/u;
 const OTHER_FILES = new Set(["README.md", path.basename(import.meta.filename)]);
 const SHELL_WORDS = new Set(
-  "[ bash dirname done echo fi for git mktemp printf rm sed set sort test".split(" "),
+  "[ bash dirname done echo fi for git mktemp printf rm sed set sh sort test".split(" "),
 );
 
 const CHECKOUT = /\$\{(?:STANDARDS|CI_WORKFLOWS)_DIR:-\$\([^)]*\)\/github\.com\/[\w/-]+\}/gu;
@@ -40,6 +41,7 @@ const CHECKOUT_WITHOUT_PATH = /\$(?<variable>std|ciw)\b(?!\/\.?\w)/gu;
 const ENABLED_LINE = /^enabled: true$/mu;
 const EXCLUSION = /\s--?(?:extend-)?exclude(?:-path)?\b/u;
 const ACTION_FOLDER = /\.github\/actions\/(?<action>[\w-]+)\//gu;
+const COMPONENT_SCRIPT = /\/components\/[\w-]+\/(?<script>[\w-]+)\.(?:sh|mjs)\b/gu;
 const VERSION = /\d+(?:\.\d+)+/u;
 
 const readRoot = (file) => readFileSync(path.join(ROOT, file), "utf8");
@@ -185,7 +187,7 @@ function findTool(statement) {
     .trim()
     .replace(/^(?:(?:if|then|else|do)\s+)+/u, "")
     .replace(/^(?:[A-Za-z_]\w*=(?:"[^"]*"|\S*)\s+)+/u, "")
-    .replace(/^xargs -0\s+/u, "");
+    .replace(/^xargs (?:-0\s+)?/u, "");
   const [first] = words.split(/\s/u);
   return path.posix.basename(first.replaceAll('"', ""));
 }
@@ -216,7 +218,12 @@ function findDroppedTools(record) {
   const actions = commands.flatMap((command) =>
     [...command.matchAll(ACTION_FOLDER)].map(({ groups }) => groups.action),
   );
-  const used = new Set([...listTools(commands), ...actions].map((name) => name.toLowerCase()));
+  const scripts = commands.flatMap((command) =>
+    [...command.matchAll(COMPONENT_SCRIPT)].map(({ groups }) => groups.script),
+  );
+  const used = new Set(
+    [...listTools(commands), ...actions, ...scripts].map((name) => name.toLowerCase()),
+  );
   return [...readHints(record).keys()]
     .filter((tool) => !used.has(tool.toLowerCase()))
     .map(
@@ -478,6 +485,18 @@ const FAULTS = [
     problem: /has a line for PSScriptAnalyzer, but none of its check commands runs/u,
   },
   {
+    name: "a check that no longer runs a policy script",
+    record: "workflow-policies",
+    change: ["/concurrency-policy.mjs", "/THREAT-MODEL.md"],
+    problem: /has a line for concurrency-policy, but none of its check commands runs/u,
+  },
+  {
+    name: "a check that no longer runs the shared script of a tool",
+    record: "typescript",
+    change: ["/biome.sh", "/biome.json"],
+    problem: /has a line for biome, but none of its check commands runs biome\. Fix: /u,
+  },
+  {
     name: "a tool that only a fix still runs",
     record: "markdown",
     change: ["\ncheck-cmd: ", "\ncheck-cmd: null # "],
@@ -612,3 +631,50 @@ for (const { name, record, change, problem } of OWN_FAULTS) {
     assert.match(problems.join("\n"), problem);
   });
 }
+
+const STARTED_TOOLS = ["actionlint", "check-jsonschema", "node", "yamllint", "zizmor"];
+const PRINT_COMMAND = '#!/bin/sh\necho "$(basename "$0") $*"\n';
+
+function listStartedCommands(ecosystem, workflow = "") {
+  const repository = mkdtempSync(path.join(scratch, "repository-"));
+  const tools = mkdtempSync(path.join(scratch, "tools-"));
+  mkdirSync(path.join(repository, ".github/workflows"), { recursive: true });
+  writeFileSync(path.join(repository, ".github/workflows/checks.yml"), workflow);
+  for (const tool of STARTED_TOOLS) {
+    writeFileSync(path.join(tools, tool), PRINT_COMMAND, { mode: 0o755 });
+  }
+  const { record } = readRecord(readRoot(`${RECORDS}/${ecosystem}${ORG_SUFFIX}`), ORG_SCHEMA);
+  return execFileSync("sh", ["-c", record["check-cmd"].replace("<files>", "checks.yml")], {
+    cwd: repository,
+    encoding: "utf8",
+    env: { ...process.env, PATH: `${tools}${path.delimiter}${process.env.PATH}` },
+  });
+}
+
+const ZIZMOR_PATHS = `options-json: '{"zizmor-paths":".github src"}'`;
+
+for (const { name, workflow, paths } of [
+  {
+    name: "the paths that a workflow sets",
+    workflow: `    ${ZIZMOR_PATHS}\n`,
+    paths: ".github src",
+  },
+  {
+    name: "the repository if the paths are in a comment",
+    workflow: `  # ${ZIZMOR_PATHS}\n`,
+    paths: ".",
+  },
+  { name: "the repository if no workflow sets paths", workflow: "", paths: "." },
+]) {
+  test(`the yaml record audits ${name}`, () => {
+    const [audit] = listStartedCommands("yaml", workflow).match(/^zizmor .*$/mu);
+    assert.equal(audit.split(" -- ")[1], paths);
+  });
+}
+
+test("the workflow-policies record blocks on a naming finding, as shared CI does", () => {
+  assert.match(
+    listStartedCommands("workflow-policies"),
+    /^node \S+\/naming-lint\.mjs .*--mode enforcing$/mu,
+  );
+});
