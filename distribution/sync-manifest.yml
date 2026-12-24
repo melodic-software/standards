@@ -178,12 +178,6 @@ targets:
       - repository-text
       - security-scan-caller
       - telemetry-schedule-caller
-    locally-owned:
-      configuration-switches:
-        reason: >-
-          Its broker test compares src/lanes-token-broker/src/switches.json with the config resolver
-          vendored from ci-workflows. A changed value must land in both in one pull request, and a
-          sync pull request cannot do that. Ends when azure-iac can take either side first.
   melodic-software/ci-runner:
     managed:
       - codeql-scan
