@@ -1,19 +1,15 @@
 import {
   BINARY_EXTENSIONS,
   CODEPOINT_RULES,
-  classifyCodePoint,
   decodeBuffer,
-  formatCodePoint,
   hasUtf16Bom,
   isKnownTextPath,
   isValidUtf8,
   scanText,
-  TEXT_BASENAMES,
-  TEXT_EXTENSIONS,
 } from "../../bidi-unicode/check-bidi-unicode.mjs";
-import { evaluateCantFailTests, maskJsLiterals } from "./cant-fail-scanners.mjs";
+import { SKIPPED_PATH_RE } from "../../literal-ban-policy/lib/repository-paths.mjs";
+import { evaluateCantFailTests } from "./cant-fail-scanners.mjs";
 import { DEFAULT_RATCHETS } from "./defaults.mjs";
-import { SKIPPED_PATH_RE } from "./test-files.mjs";
 import {
   countPhysicalLines,
   evaluateInlineRunLines,
@@ -21,40 +17,13 @@ import {
 } from "./workflow-scanners.mjs";
 
 export {
-  BINARY_EXTENSIONS,
   CODEPOINT_RULES,
-  classifyCodePoint,
   DEFAULT_RATCHETS,
   evaluateCantFailTests,
   evaluateInlineRunLines,
   evaluateInlineScriptLines,
-  formatCodePoint,
-  hasUtf16Bom,
   isKnownTextPath,
-  isValidUtf8,
-  maskJsLiterals,
-  TEXT_BASENAMES,
-  TEXT_EXTENSIONS,
 };
-
-export const BIDI_UNICODE_REGEX = new RegExp(
-  [
-    "\\u0000",
-    "\\u061C",
-    "\\u200B-\\u200F",
-    "\\u202A-\\u202E",
-    "\\u2060-\\u2064",
-    "\\u2066-\\u2069",
-    "\\uFE00-\\uFE0F",
-    "\\uFEFF",
-    "\\u{E0000}-\\u{E007F}",
-    "\\u{E0100}-\\u{E01EF}",
-  ]
-    .join("")
-    .replace(/^/u, "[")
-    .concat("]"),
-  "u",
-);
 
 const BYTES_PER_KB = 1024;
 const BUDGET_REMEDY =
@@ -117,10 +86,9 @@ function budgetCategoryOf(normalizedPath) {
   return normalizedPath;
 }
 
-function resolveBudgetTarget(normalizedPath, budgetsKb) {
+function resolveLimitKb(normalizedPath, budgetsKb) {
   const hasOwnLimit = isInstructionFile(normalizedPath) && budgetsKb[normalizedPath] !== undefined;
-  const category = hasOwnLimit ? normalizedPath : budgetCategoryOf(normalizedPath);
-  return { limitKb: budgetsKb[category], category };
+  return budgetsKb[hasOwnLimit ? normalizedPath : budgetCategoryOf(normalizedPath)];
 }
 
 function resolveSharedBudget(category, normalizedPath, contextBudgets, budgetsKb) {
@@ -135,13 +103,12 @@ function resolveExactBudget(normalizedPath, contextBudgets, budgetsKb) {
   const own = contextBudgets[normalizedPath];
   const category = budgetCategoryOf(normalizedPath);
   const shared = resolveSharedBudget(category, normalizedPath, contextBudgets, budgetsKb);
-  if (own) return { category: normalizedPath, rule: { ...shared, ...own } };
-  return shared ? { category, rule: shared } : null;
+  return own ? { ...shared, ...own } : shared;
 }
 
-function evaluateExactBudget(normalized, content, actualBytes, exact) {
+function evaluateExactBudget(normalized, content, actualBytes, budget) {
   const hits = [];
-  const { maxBytes, maxLines } = exact.rule;
+  const { maxBytes, maxLines } = budget;
   if (typeof maxBytes === "number" && maxBytes >= 1 && actualBytes > maxBytes) {
     hits.push(
       Object.freeze({
@@ -150,7 +117,7 @@ function evaluateExactBudget(normalized, content, actualBytes, exact) {
         file: normalized,
         actualBytes,
         maxBytes,
-        message: `${exact.category} budget exceeded: ${String(actualBytes)} bytes > ${String(maxBytes)} bytes. ${BUDGET_REMEDY}`,
+        message: `${normalized} budget exceeded: ${String(actualBytes)} bytes > ${String(maxBytes)} bytes. ${BUDGET_REMEDY}`,
       }),
     );
   }
@@ -165,7 +132,7 @@ function evaluateExactBudget(normalized, content, actualBytes, exact) {
           actualBytes,
           actualLines,
           maxLines,
-          message: `${exact.category} line budget exceeded: ${String(actualLines)} lines > ${String(maxLines)} lines. ${BUDGET_REMEDY}`,
+          message: `${normalized} line budget exceeded: ${String(actualLines)} lines > ${String(maxLines)} lines. ${BUDGET_REMEDY}`,
         }),
       );
     }
@@ -185,11 +152,11 @@ export function evaluateContextBudgets(
     const exact = resolveExactBudget(normalized, contextBudgets, budgetsKb);
     if (exact) {
       findings.push(...evaluateExactBudget(normalized, file.content, actualBytes, exact));
-      if (typeof exact.rule.maxBytes === "number") continue;
+      if (typeof exact.maxBytes === "number") continue;
     }
-    const target = resolveBudgetTarget(normalized, budgetsKb);
-    if (typeof target.limitKb !== "number" || target.limitKb < 1) continue;
-    const maxBytes = target.limitKb * BYTES_PER_KB;
+    const limitKb = resolveLimitKb(normalized, budgetsKb);
+    if (typeof limitKb !== "number" || limitKb < 1) continue;
+    const maxBytes = limitKb * BYTES_PER_KB;
     if (actualBytes > maxBytes) {
       findings.push(
         Object.freeze({
@@ -198,7 +165,7 @@ export function evaluateContextBudgets(
           file: normalized,
           actualBytes,
           maxBytes,
-          message: `${target.category} budget exceeded: ${String(actualBytes)} bytes > ${String(maxBytes)} bytes (${String(target.limitKb)} KB). ${BUDGET_REMEDY}`,
+          message: `${normalized} budget exceeded: ${String(actualBytes)} bytes > ${String(maxBytes)} bytes (${String(limitKb)} KB). ${BUDGET_REMEDY}`,
         }),
       );
     }
@@ -206,7 +173,7 @@ export function evaluateContextBudgets(
   return Object.freeze(findings);
 }
 
-export function scanTextForBidiUnicode(text, filePath, severity = "error") {
+function scanTextForBidiUnicode(text, filePath, severity = "error") {
   const normalized = normalizePath(filePath);
   const findings = scanText(text, normalized).map((hit) =>
     Object.freeze({

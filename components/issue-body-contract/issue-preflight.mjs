@@ -152,7 +152,7 @@ function parseIssueLines(text) {
   return parsed;
 }
 
-function extractIssueSection(parsedLines, heading, headingLevels = [2, 3]) {
+function extractIssueSection(parsedLines, heading, headingLevels) {
   const levels = new Set(headingLevels);
   const target = heading.trim().toLowerCase();
   let start = -1;
@@ -180,49 +180,45 @@ function extractIssueSection(parsedLines, heading, headingLevels = [2, 3]) {
     .trim();
 }
 
-function isBlankOrNoResponse(content, emptyAnswer = "_No response_") {
-  const trimmed = content.trim();
+function isBlankOrNoResponse(content, emptyAnswer) {
   return (
-    trimmed.length === 0 ||
-    trimmed.toLowerCase() === String(emptyAnswer).trim().toLowerCase() ||
-    /^_?no response_?$/iu.test(trimmed)
+    content.length === 0 ||
+    content.toLowerCase() === String(emptyAnswer).trim().toLowerCase() ||
+    /^_?no response_?$/iu.test(content)
   );
 }
 
 function validateField({ field, type, rendered, headingLevels, emptyAnswer }) {
   const content = extractIssueSection(rendered, field.heading, headingLevels);
-  if (content === null) {
-    return field.required
+  if (content === null || isBlankOrNoResponse(content, emptyAnswer)) {
+    if (!field.required) return null;
+    return content === null
       ? {
           rule: "section-missing",
           field: field.id,
           message: `Missing required "## ${field.heading}" section for issue type "${type}".`,
         }
-      : null;
-  }
-  if (isBlankOrNoResponse(content, emptyAnswer)) {
-    return field.required
-      ? {
+      : {
           rule: "section-empty",
           field: field.id,
           message: `Required "## ${field.heading}" section is empty for issue type "${type}".`,
-        }
-      : null;
+        };
   }
-  if (field.kind === "dropdown" && Array.isArray(field.options)) {
-    const normalized = content.trim();
-    if (!field.options.includes(normalized)) {
-      return {
-        rule: "dropdown-invalid-option",
-        field: field.id,
-        message: `"## ${field.heading}" value "${normalized}" is not one of: ${field.options.join(", ")}.`,
-      };
-    }
+  if (
+    field.kind === "dropdown" &&
+    Array.isArray(field.options) &&
+    !field.options.includes(content)
+  ) {
+    return {
+      rule: "dropdown-invalid-option",
+      field: field.id,
+      message: `"## ${field.heading}" value "${content}" is not one of: ${field.options.join(", ")}.`,
+    };
   }
   return null;
 }
 
-export function validateIssueBody({ type, title, body = "" }, contract) {
+export function validateIssueBody({ type, title, body }, contract) {
   const typeSpec = contract.types[type];
   if (!typeSpec) {
     const validTypes = Object.keys(contract.types)

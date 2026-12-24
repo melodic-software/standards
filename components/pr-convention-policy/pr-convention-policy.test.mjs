@@ -150,6 +150,12 @@ test("body validation accepts every GitHub closing keyword and no near miss", ()
   assert.deepEqual(accepted, GITHUB_CLOSING_KEYWORDS);
 });
 
+test("a closing keyword counts only on the same line as its reference", () => {
+  assert.deepEqual(rules(validateBody(`Closes\n#173\n\n${FULL_SECTIONS}`, POLICY)), [
+    "body:closing-keyword-missing",
+  ]);
+});
+
 test("body validation ignores instructional text inside rendered HTML comments", () => {
   const body = `<!-- Template: Closes #123 -->
 

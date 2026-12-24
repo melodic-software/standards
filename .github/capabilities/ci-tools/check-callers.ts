@@ -99,7 +99,6 @@ export const SHARED_CHECKS: readonly SharedCheck[] = [
       "components/policy-ratchets",
       "components/bidi-unicode",
       "components/biome/biome.json",
-      "components/context-budget",
       "components/dotnet-analysis/Directory.Build.props",
       "components/dotnet-analysis/Directory.Build.targets",
       "components/literal-ban-policy",

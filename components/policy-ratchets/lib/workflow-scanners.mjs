@@ -1,7 +1,12 @@
+import {
+  ACTION_FILE_RE,
+  isWorkflowFile,
+  isWorkflowOrAction,
+  normalizePath,
+} from "../../literal-ban-policy/lib/repository-paths.mjs";
 import { DEFAULT_RATCHETS } from "./defaults.mjs";
 import { countPackedFormatPlaceholders, stripYamlCommentsFromLines } from "./if-format-packing.mjs";
 import {
-  ACTION_FILE_RE,
   advanceNestedBlock,
   BLOCK_SCALAR_INDICATOR,
   BLOCK_SCALAR_INDICATOR_RE,
@@ -9,9 +14,6 @@ import {
   collectBlockScalar,
   indentOf,
   isNonCommentLine,
-  isWorkflowFile,
-  isWorkflowOrAction,
-  normalizePath,
   parentKeyPattern,
   readScalar,
   resolveSeverity,

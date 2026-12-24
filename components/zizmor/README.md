@@ -92,7 +92,7 @@ that sets either does not read this file.
 
 ## Defaults, extensions and overrides
 
-A repository keeps no copy. The `ci-workflows` `pr-audit-workflows` reusable
+A repository keeps no copy. The `ci-workflows` `run-checks` reusable
 and a local check-cmd pass this file with `--config` when the repository has
 none of its own. zizmor loads only one config file when `--config` is passed
 ([configuration docs](https://docs.zizmor.sh/configuration/#discovery)), with no include or merge.
@@ -108,8 +108,8 @@ Any other single-rule change still needs a complete override. Do not use a
 [ratchet](../policy-ratchets/README.md#rules) rejects it in workflow and action
 files.
 
-The local check-cmd takes this file from the standards checkout
-(`STANDARDS_DIR`, else
+The local check-cmd takes this file from origin's default branch, as last fetched
+in the standards clone (`STANDARDS_DIR`, else
 `<ghq root>/github.com/melodic-software/standards`). Without `--config`, zizmor
 finds no config in a repository that keeps no copy and audits under its own
 defaults, which flag every first-party `@main` ref.

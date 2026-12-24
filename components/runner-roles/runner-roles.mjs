@@ -19,7 +19,7 @@ const VALID_TRUST_BOUNDARIES = new Set(["untrusted-spillover", "immutable-hosted
 const VALID_SECRET_GROUP_KEY = /^[a-z][a-zA-Z0-9]*$/u;
 const VALID_SECRET_NAME = /^[A-Z][A-Z0-9_]*$/u;
 
-function validateRoleIdentity(entry, seenRoles, seenVariables) {
+function validateRoleIdentity(entry, seenRoles) {
   if (typeof entry.role !== "string" || !VALID_ROLE_NAME.test(entry.role)) {
     throw new Error(`Invalid runner role name: ${JSON.stringify(entry.role)}`);
   }
@@ -34,13 +34,9 @@ function validateRoleIdentity(entry, seenRoles, seenVariables) {
       `Runner role ${entry.role} variable must be ${expectedVariable}, got ${JSON.stringify(entry.variable)}`,
     );
   }
-  if (seenVariables.has(entry.variable)) {
-    throw new Error(`Duplicate runner role variable: ${entry.variable}`);
-  }
-  seenVariables.add(entry.variable);
 }
 
-function validateRolePosture(entry) {
+function validateRolePosture(entry, isHosted) {
   if (
     typeof entry.defaultRunner !== "string" ||
     !VALID_RUNNER_LABEL.test(entry.defaultRunner) ||
@@ -60,7 +56,6 @@ function validateRolePosture(entry) {
     throw new Error(`Runner role ${entry.role} requires a non-empty description`);
   }
 
-  const isHosted = entry.role.startsWith("HOSTED_");
   if (isHosted) {
     if (entry.spilloverEligible || !entry.credentialsAllowed) {
       throw new Error(
@@ -156,13 +151,14 @@ function validateSecretGroups(secretGroups) {
   }
 }
 
-function validateRoleEntry(entry, seenRoles, seenVariables) {
+function validateRoleEntry(entry, seenRoles) {
   if (entry === null || typeof entry !== "object" || Array.isArray(entry)) {
     throw new Error("Each runner role entry must be an object");
   }
-  validateRoleIdentity(entry, seenRoles, seenVariables);
-  validateRolePosture(entry);
-  validateRoleCapabilities(entry, entry.role.startsWith("HOSTED_"));
+  validateRoleIdentity(entry, seenRoles);
+  const isHosted = entry.role.startsWith("HOSTED_");
+  validateRolePosture(entry, isHosted);
+  validateRoleCapabilities(entry, isHosted);
 }
 
 export function validateRunnerRolesManifest(manifest) {
@@ -176,9 +172,8 @@ export function validateRunnerRolesManifest(manifest) {
     throw new Error("Runner roles manifest must declare a non-empty roles array");
   }
   const seenRoles = new Set();
-  const seenVariables = new Set();
   for (const entry of manifest.roles) {
-    validateRoleEntry(entry, seenRoles, seenVariables);
+    validateRoleEntry(entry, seenRoles);
   }
   for (const requiredRole of REQUIRED_RUNNER_ROLES) {
     if (!seenRoles.has(requiredRole)) {

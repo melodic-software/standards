@@ -7,6 +7,9 @@ import { pathToFileURL } from "node:url";
 
 import { parse as parseYaml } from "yaml";
 
+import { contentsUrl } from "../pr-convention-policy/lockstep-constants.mjs";
+import { fetchText } from "../pr-convention-policy/lockstep-github.mjs";
+
 export const REUSABLE_PATH = ".github/workflows/pr-automerge-dependabot.yml";
 const INPUT = "publisher-allowlist";
 const CONTRACT_KEY = `melodic-software/ci-workflows/${REUSABLE_PATH}`;
@@ -106,29 +109,8 @@ export function checkLockstep(dependabotPolicy, workflowText) {
   return "legacy-allowlist";
 }
 
-async function fetchText(url) {
-  const headers = { Accept: "application/vnd.github.raw+json" };
-  const token = process.env.LOCKSTEP_GITHUB_TOKEN || process.env.GITHUB_TOKEN;
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
-  }
-  const attempts = 3;
-  let lastError;
-  for (let attempt = 1; attempt <= attempts; attempt += 1) {
-    try {
-      const response = await fetch(url, { headers });
-      if (response.ok) {
-        return await response.text();
-      }
-      lastError = new Error(`HTTP ${response.status}`);
-    } catch (error) {
-      lastError = error;
-    }
-    if (attempt < attempts) {
-      await new Promise((resolve) => setTimeout(resolve, attempt * 2000));
-    }
-  }
-  throw new LockstepError(`fetch-error: ${url}: ${lastError.message}`);
+export async function readReusable(transport) {
+  return await fetchText(contentsUrl("ci-workflows", "main", REUSABLE_PATH), transport);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
@@ -137,10 +119,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   try {
     const dependabotPolicy = await readJson("policy.json");
     requireContract(await readJson("..", "runner-policy", "policy.json"));
-    const workflowText = await fetchText(
-      `https://api.github.com/repos/melodic-software/ci-workflows/contents/${REUSABLE_PATH}?ref=main`,
-    );
-    const mode = checkLockstep(dependabotPolicy, workflowText);
+    const mode = checkLockstep(dependabotPolicy, await readReusable());
     process.stdout.write(
       `dependabot automerge lockstep: ${REUSABLE_PATH} at main validated (${mode})\n`,
     );

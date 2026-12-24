@@ -1,6 +1,6 @@
 import unittest
 
-from test_comment_lint import GitDiff, flagged, lint
+from test_comment_lint import GitDiff, flagged, line_numbers, lint
 
 PAIR = "# region helpers\nx=1\n# endregion\n"
 START = "# region satisfies the caller\n"
@@ -47,13 +47,12 @@ class RegionsInAWholeFile(unittest.TestCase):
 class RegionsInAChange(GitDiff, unittest.TestCase):
     def judged(self, old, new):
         path = f"{len(list(self.repo.iterdir()))}.sh"
-        hunks = self.hunks(self.staged({path: old}, {path: new}))[path]
-        added = [(c, c + d - 1) for _, _, c, d in hunks if d]
+        hunks, added = self.change(path, old, new)
         found = {}
         for orphans in (True, False):
             options = lint.LintOptions(hunks=hunks, orphans=orphans)
             got = lint.findings(path, new, added, "necessary", options)
-            found[orphans] = [int(f.split(":")[1]) for f in got]
+            found[orphans] = line_numbers(got)
         self.assertEqual(found[True], found[False])
         return found[True]
 

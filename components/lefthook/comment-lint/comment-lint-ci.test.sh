@@ -42,16 +42,24 @@ commit_all() {
   git -C "$1" -c user.name=t -c user.email=t@example.invalid commit -q --no-verify -m "$2"
 }
 
+policy() { printf 'comment_posture: necessary\ncomment_lint: %s\n' "$1"; }
+
 new_clone() {
   local origin="$TMP/origin.$1" clone="$TMP/clone.$1"
   git init -q -b main "$origin"
   mkdir -p "$origin/docs/conventions" "$origin/src"
-  printf 'comment_posture: necessary\ncomment_lint: %s\n' "$2" >"$origin/$TEAM"
+  policy "$2" >"$origin/$TEAM"
   printf 'x = 1\n' >"$origin/src/app.py"
   commit_all "$origin" base
   git clone -q "$origin" "$clone"
   git -C "$clone" checkout -q -b feature
   printf '%s\n' "$clone"
+}
+
+publish_base() {
+  commit_all "$TMP/origin.$1" "$2"
+  git -C "$TMP/clone.$1" fetch -q origin
+  git -C "$TMP/clone.$1" checkout -q -B feature origin/main
 }
 
 planted() { printf 'y = 2  %s restates the assignment\n' '#'; }
@@ -117,20 +125,16 @@ check 'an allowed shape prints no finding' '0' "$(grep -c 'comment outside' <<<"
 
 clone="$(new_clone lowered block)"
 planted >>"$clone/src/app.py"
-printf 'comment_posture: necessary\ncomment_lint: off\n' >"$clone/$TEAM"
+policy off >"$clone/$TEAM"
 commit_all "$clone" 'planted, level lowered'
 run_gate "$clone" >/dev/null
 check 'a branch cannot lower its own level' '1' "$?"
 
 legacy_clone() {
-  local clone
-  clone="$(new_clone "$1" off)"
+  new_clone "$1" off
   git -C "$TMP/origin.$1" mv "$TEAM" docs/conventions/code-tidying.yaml
-  printf 'comment_posture: necessary\ncomment_lint: block\n' >"$TMP/origin.$1/docs/conventions/code-tidying.yaml"
-  commit_all "$TMP/origin.$1" 'the base keeps its level in code-tidying.yaml'
-  git -C "$clone" fetch -q origin
-  git -C "$clone" checkout -q -B feature origin/main
-  printf '%s\n' "$clone"
+  policy block >"$TMP/origin.$1/docs/conventions/code-tidying.yaml"
+  publish_base "$1" 'the base keeps its level in code-tidying.yaml'
 }
 
 clone="$(legacy_clone legacy)"
@@ -150,15 +154,11 @@ check 'a branch that adds comment-policy.yaml at off still gets the base level' 
 
 ORG=docs/conventions/comment-policy.org.yaml
 org_clone() {
-  local clone
-  clone="$(new_clone "$1" off)"
+  new_clone "$1" off
   git -C "$TMP/origin.$1" mv "$TEAM" "$ORG"
-  printf 'comment_posture: necessary\ncomment_lint: block\n' >"$TMP/origin.$1/$ORG"
+  policy block >"$TMP/origin.$1/$ORG"
   [[ -n "${2:-}" ]] && printf '%s' "$2" >"$TMP/origin.$1/$TEAM"
-  commit_all "$TMP/origin.$1" 'the base takes its level from the org file'
-  git -C "$clone" fetch -q origin
-  git -C "$clone" checkout -q -B feature origin/main
-  printf '%s\n' "$clone"
+  publish_base "$1" 'the base takes its level from the org file'
 }
 
 clone="$(org_clone org)"
@@ -184,16 +184,12 @@ check 'a base team file looser than the org file is named' '1' \
 
 OPT_IN=docs/conventions/source-control.yaml
 opted_clone() {
-  local clone
-  clone="$(new_clone "$1" off)"
+  new_clone "$1" off
   git -C "$TMP/origin.$1" rm -q "$TEAM"
   mkdir -p "$TMP/origin.$1/docs/conventions"
   printf 'standards_repository: %s\n' "$2" >"$TMP/origin.$1/$OPT_IN"
-  commit_all "$TMP/origin.$1" 'the base names its standards repository and has no org file'
-  git -C "$clone" fetch -q origin
-  git -C "$clone" checkout -q -B feature origin/main
-  planted >>"$clone/src/app.py"
-  printf '%s\n' "$clone"
+  publish_base "$1" 'the base names its standards repository and has no org file'
+  planted >>"$TMP/clone.$1/src/app.py"
 }
 
 clone="$(opted_clone opted melodic-software/standards)"
@@ -268,7 +264,7 @@ check 'a named standards repository without a checkout passes and is reported' '
 clone="$(opted_clone copied melodic-software/standards)"
 commit_all "$clone" planted
 mkdir -p "$clone/rel/components/comment-policy"
-printf 'comment_posture: necessary\ncomment_lint: block\n' >"$clone/rel/components/comment-policy/comment-policy.org.yaml"
+policy block >"$clone/rel/components/comment-policy/comment-policy.org.yaml"
 git init -q "$clone/rel"
 git -C "$clone/rel" add components/comment-policy
 cp -R "$PLUGIN" "$TMP/copied"
@@ -282,25 +278,23 @@ commit_all "$clone" 'planted, personal override committed'
 run_gate "$clone" >/dev/null
 check 'a committed personal override cannot switch the lint off' '1' "$?"
 
+pointer() {
+  printf '<!-- BEGIN GENERATED: convention-home -->\nTeam conventions live in %s.\n<!-- END GENERATED: convention-home -->\n' "\`$1\`"
+}
 clone="$(new_clone rehomed block)"
 planted >>"$clone/src/app.py"
 mkdir -p "$clone/own"
 printf 'comment_lint: off\n' >"$clone/own/comment-policy.yaml"
-printf '<!-- BEGIN GENERATED: convention-home -->\nTeam conventions live in %s.\n<!-- END GENERATED: convention-home -->\n' "\`own\`" >"$clone/AGENTS.md"
+pointer own >"$clone/AGENTS.md"
 commit_all "$clone" 'planted, convention home moved'
 run_gate "$clone" >/dev/null
 check 'a branch cannot move the convention home to its own team file' '1' "$?"
 
-pointer() {
-  printf '<!-- BEGIN GENERATED: convention-home -->\nTeam conventions live in %s.\n<!-- END GENERATED: convention-home -->\n' "\`$1\`"
-}
 clone="$(new_clone renamed off)"
 mkdir "$TMP/origin.renamed/team"
-printf 'comment_posture: necessary\ncomment_lint: block\n' >"$TMP/origin.renamed/team/comment-policy.yaml"
+policy block >"$TMP/origin.renamed/team/comment-policy.yaml"
 pointer team >"$TMP/origin.renamed/AGENTS.md"
-commit_all "$TMP/origin.renamed" 'the base binds its home to team'
-git -C "$clone" fetch -q origin
-git -C "$clone" checkout -q -B feature origin/main
+publish_base renamed 'the base binds its home to team'
 git -C "$clone" mv team new-team
 pointer new-team >"$clone/AGENTS.md"
 planted >>"$clone/src/app.py"
@@ -319,7 +313,7 @@ check 'a planted symlink leaves the file it points at untouched' 'keep' "$(cat "
 
 clone="$(new_clone raised off)"
 planted >>"$clone/src/app.py"
-printf 'comment_posture: necessary\ncomment_lint: block\n' >"$clone/$TEAM"
+policy block >"$clone/$TEAM"
 commit_all "$clone" 'planted, level raised'
 run_gate "$clone" >/dev/null
 check 'a level the branch sets takes effect only once merged' '0' "$?"
@@ -339,7 +333,7 @@ level_of() {
 
 clone="$(new_clone level-block block)"
 planted >>"$clone/src/app.py"
-printf 'comment_posture: necessary\ncomment_lint: off\n' >"$clone/$TEAM"
+policy off >"$clone/$TEAM"
 commit_all "$clone" 'planted, level lowered'
 out="$(level_of "$clone")"
 check '--level exits 0 over a planted comment, running no lint' '0' "$?"
@@ -350,7 +344,7 @@ clone="$(new_clone level-report report)"
 check '--level prints report for a base at report' 'report' "$(level_of "$clone")"
 
 clone="$(new_clone level-off off)"
-printf 'comment_posture: necessary\ncomment_lint: block\n' >"$clone/$TEAM"
+policy block >"$clone/$TEAM"
 commit_all "$clone" 'level raised'
 check '--level prints off for a base at off that the branch raises' 'off' "$(level_of "$clone")"
 
@@ -406,10 +400,8 @@ check 'a refused change leaves no worktree' '1' "$(git -C "$clone" worktree list
 
 clone="$(new_clone level-unparsed off)"
 printf 'comment_posture: necessary\nno key here\n' >"$TMP/origin.level-unparsed/$TEAM"
-commit_all "$TMP/origin.level-unparsed" 'a policy that does not parse and names no level'
-git -C "$clone" fetch -q origin
-git -C "$clone" checkout -q -B feature origin/main
-printf 'comment_posture: necessary\ncomment_lint: block\n' >"$clone/$TEAM"
+publish_base level-unparsed 'a policy that does not parse and names no level'
+policy block >"$clone/$TEAM"
 commit_all "$clone" 'the policy corrected'
 out="$(run_gate "$clone")"
 check 'a change that corrects a base policy that does not parse and names no level passes' '0 1' \
@@ -426,27 +418,21 @@ check 'a repaired team level looser than the org level leaves the org level' $'b
 
 clone="$(new_clone level-unset off)"
 printf 'comment_posture: necessary\n' >"$TMP/origin.level-unset/$TEAM"
-commit_all "$TMP/origin.level-unset" 'the base sets no comment_lint'
-git -C "$clone" fetch -q origin
-git -C "$clone" checkout -q -B feature origin/main
+publish_base level-unset 'the base sets no comment_lint'
 out="$(level_of "$clone")"
 check '--level exits 0 when no layer sets comment_lint' '0' "$?"
 check '--level prints off when no layer sets comment_lint' 'off' "$out"
 
 clone="$(new_clone level-nofile off)"
 git -C "$TMP/origin.level-nofile" rm -q "$TEAM"
-commit_all "$TMP/origin.level-nofile" 'the base has no comment settings file'
-git -C "$clone" fetch -q origin
-git -C "$clone" checkout -q -B feature origin/main
+publish_base level-nofile 'the base has no comment settings file'
 check '--level prints off when the base has no settings file' 'off' "$(level_of "$clone")"
 
 clone="$(new_clone auto-policy off)"
 git -C "$TMP/origin.auto-policy" rm -q "$TEAM"
 printf '{"schemaVersion":1,"conventions":{"commentPolicy":{"posture":"necessary","lint":"block"}}}\n' \
   >"$TMP/origin.auto-policy/automation.json"
-commit_all "$TMP/origin.auto-policy" 'the base sets comment policy in automation.json'
-git -C "$clone" fetch -q origin
-git -C "$clone" checkout -q -B feature origin/main
+publish_base auto-policy 'the base sets comment policy in automation.json'
 planted >>"$clone/src/app.py"
 printf '{"schemaVersion":1,"conventions":{"commentPolicy":{"posture":"necessary","lint":"off"}}}\n' \
   >"$clone/automation.json"
@@ -459,9 +445,7 @@ clone="$(new_clone auto-opt-in off)"
 git -C "$TMP/origin.auto-opt-in" rm -q "$TEAM"
 printf '{"schemaVersion":1,"conventions":{"standardsRepository":"melodic-software/standards"}}\n' \
   >"$TMP/origin.auto-opt-in/automation.json"
-commit_all "$TMP/origin.auto-opt-in" 'the base opts into standards via automation.json'
-git -C "$clone" fetch -q origin
-git -C "$clone" checkout -q -B feature origin/main
+publish_base auto-opt-in 'the base opts into standards via automation.json'
 planted >>"$clone/src/app.py"
 commit_all "$clone" 'planted comment under automation.json standardsRepository'
 check '--level reads base automation.json conventions.standardsRepository' 'block' "$(level_of "$clone")"

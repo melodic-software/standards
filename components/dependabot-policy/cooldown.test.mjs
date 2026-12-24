@@ -14,6 +14,12 @@ import {
   withCooldown,
 } from "./test-helpers.mjs";
 
+const withExclude = (patterns, entry) =>
+  withCooldown(
+    `      exclude:\n${patterns.map((pattern) => `        - "${pattern}"\n`).join("")}`,
+    entry,
+  );
+
 test("a longer cooldown than the floor passes", async () => {
   const entry = CONFORMANT.replace("default-days: 7", "default-days: 14");
   assert.deepEqual(await auditEntries(entry), []);
@@ -30,7 +36,7 @@ test("a cooldown below the floor is flagged", async () => {
 });
 
 test("a match-all cooldown exclude bypasses the soak and is flagged", async () => {
-  const entry = withCooldown('      exclude:\n        - "*"\n');
+  const entry = withExclude(["*"]);
   assert.deepEqual(rules(await auditEntries(entry)), [
     "npm:/:cooldown-exclude-outside-fast-track",
     "npm:/:cooldown-soak-bypassed",
@@ -43,15 +49,12 @@ test("a cooldown include restricts the soak and is flagged", async () => {
 });
 
 test("a cooldown exclude outside the ecosystem fast track is flagged", async () => {
-  const entry = withCooldown('      exclude:\n        - "lodash"\n');
+  const entry = withExclude(["lodash"]);
   assert.deepEqual(rules(await auditEntries(entry)), ["npm:/:cooldown-exclude-outside-fast-track"]);
 });
 
 test("a github-actions cooldown exclude allows anthropics/* and own fast-track entries", async () => {
-  const entry = withCooldown(
-    '      exclude:\n        - "anthropics/*"\n        - "melodic-software/*"\n',
-    ACTIONS_ENTRY,
-  );
+  const entry = withExclude(["anthropics/*", "melodic-software/*"], ACTIONS_ENTRY);
   assert.deepEqual(await auditEntries(entry), []);
 });
 
@@ -126,7 +129,7 @@ test("an ecosystem without SemVer cooldown support needs only default-days", asy
 });
 
 test("a cooldown waiver also suppresses a bypassed soak", async () => {
-  const entry = withCooldown('      exclude:\n        - "*"\n');
+  const entry = withExclude(["*"]);
   const config = exception("npm:/", {
     reason: "tracks-upstream-release",
     justification: "This root intentionally opts out of the soak.",
@@ -141,35 +144,22 @@ test("a semver-specific cooldown below the floor is flagged", async () => {
 });
 
 test("zero-cooldown trustTier patterns are accepted in cooldown.exclude while soaked tiers are rejected", async () => {
-  const allowedEntry = withCooldown('      exclude:\n        - "@azure/*"\n');
+  const allowedEntry = withExclude(["@azure/*"]);
   assert.deepEqual(await auditWithPolicy(minimalPolicy(), allowedEntry), []);
-  const soakedEntry = withCooldown('      exclude:\n        - "zod"\n');
+  const soakedEntry = withExclude(["zod"]);
   assert.deepEqual(rules(await auditWithPolicy(minimalPolicy(), soakedEntry)), [
     "npm:/:cooldown-exclude-outside-fast-track",
   ]);
 });
 
 test("shipped policy accepts Microsoft gomod platform excludes and rejects ecosystem excludes", async () => {
-  const gomodEntry = `  - package-ecosystem: gomod
-    directory: /
-    open-pull-requests-limit: 5
-    schedule:
-      interval: weekly
-    cooldown:
-      default-days: 7
-      semver-major-days: 7
-      exclude:
-        - "github.com/Microsoft/*"
-        - "github.com/microsoft/*"
-    groups:
-      gomod-minor-patch:
-        update-types:
-          - minor
-          - patch
-`;
+  const gomodEntry = withExclude(
+    ["github.com/Microsoft/*", "github.com/microsoft/*"],
+    CONFORMANT.replaceAll("npm", "gomod"),
+  );
   assert.deepEqual(await auditEntries(gomodEntry), []);
 
-  const axeEntry = withCooldown('      exclude:\n        - "@axe-core/*"\n');
+  const axeEntry = withExclude(["@axe-core/*"]);
   assert.deepEqual(rules(await auditEntries(axeEntry)), [
     "npm:/:cooldown-exclude-outside-fast-track",
   ]);

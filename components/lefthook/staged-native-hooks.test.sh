@@ -60,6 +60,7 @@ check_lint_jq
 check_literal_ban() {
   local job=standards-literal-ban
   assert_contains "$job says to fix the banned pattern" "$(stated_text standards-literal-ban)" 'Fix the banned pattern'
+  rm "$consumer/automation.json"
   mkdir -p "$consumer/.github/workflows"
   printf 'name: Bad\non: pull_request\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ok\n' \
     >"$consumer/.github/workflows/ci.yml"
@@ -83,6 +84,7 @@ check_literal_ban() {
   git -C "$consumer" merge -q --no-ff --no-commit other
   expect_stated_fix_passes 'a finding that the merged branch holds' "$job" .github/workflows/legacy.yml
   git -C "$consumer" commit -q --no-verify -m 'merge'
+  printf '{ "checks": {} }\n' >"$consumer/automation.json"
 }
 check_literal_ban
 

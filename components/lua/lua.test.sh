@@ -87,6 +87,8 @@ check_readme_globals() {
   write host.lua 'HostFrame.Show()' 'function OnHostEvent() end'
   run_job "$job" host.lua
   assert_exit 'the globals in the README are accepted as it says' 0 "$rc"
+  write host.lua 'OnHostEvent()'
+  expect_job_fails 'a call of a full-write global' 'host.lua:1:1: error[incorrect_standard_library_use]' "$job" host.lua
   write host.lua 'HostFrame.Show(1)'
   expect_job_fails 'a wrong argument count' 'host.lua:1:1: error[incorrect_standard_library_use]' "$job" host.lua
   write host.lua 'HostFrame.Hide()'
@@ -97,10 +99,18 @@ check_readme_globals() {
 check_global_usage() {
   local accessor
   accessor="$(readme_block lua)"
-  write accessor.lua "$(sed '/selene: allow/d' <<<"$accessor")" '' 'print(host_global("Frame1"))'
+  write accessor.lua "$(sed '/^ *--/d' <<<"$accessor")" '' 'print(host_global("Frame1"))'
   expect_job_fails 'a read of _G' 'accessor.lua:1:41: warning[global_usage]' "$job" accessor.lua
   write accessor.lua "$accessor" '' 'print(host_global("Frame1"))'
   expect_stated_fix_passes 'the accessor in the README' "$job" accessor.lua
+  assert_eq 'the policy ratchets accept the category and reason in the README' true "$(
+    node --input-type=module -e '
+      const [library, sample] = process.argv.slice(1);
+      const { scanInlineSuppressions } = await import(library);
+      const found = scanInlineSuppressions("accessor.lua", sample);
+      console.log(found.length === 1 && found[0].isExplained);
+    ' "$root/components/policy-ratchets/lib/suppression-scanner.mjs" "$accessor"
+  )"
 }
 
 check_syntax() {

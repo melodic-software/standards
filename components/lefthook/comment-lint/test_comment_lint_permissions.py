@@ -1,24 +1,10 @@
 from __future__ import annotations
 
-import importlib.util
 import unittest
-from pathlib import Path
 
-SCRIPT = Path(__file__).resolve().parent / "comment-lint.py"
-_spec = importlib.util.spec_from_file_location("comment_lint", SCRIPT)
-if _spec is None or _spec.loader is None:
-    raise RuntimeError(f"cannot load {SCRIPT}")
-lint = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(lint)
-lint._CENSUS._ShellComments.STRICT = True
+from test_comment_lint import flagged
 
 WORKFLOW = ".github/workflows/ci.yml"
-
-
-def flagged(path, text, added=None):
-    lines = text.count("\n") + 1
-    got = lint.findings(path, text, added or [(1, lines)], "necessary")
-    return [int(f.split(":")[1]) for f in got]
 
 
 class PermissionReason(unittest.TestCase):

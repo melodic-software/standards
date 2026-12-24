@@ -1,10 +1,12 @@
 import path from "node:path";
 
+import { SUPPRESSION_CATEGORIES } from "../../literal-ban-policy/lib/exceptions.mjs";
+import { isWorkflowOrAction } from "../../literal-ban-policy/lib/repository-paths.mjs";
 import { DEFAULT_RATCHETS } from "./defaults.mjs";
 import { scanConfigSuppressions } from "./suppression-configs.mjs";
 import { GENERATED_HEADER, REASON_HOMES } from "./suppression-directives.mjs";
-import { SUPPRESSION_CATEGORIES, scanInlineSuppressions } from "./suppression-scanner.mjs";
-import { isWorkflowOrAction } from "./workflow-yaml.mjs";
+import { findUnmatched } from "./suppression-matching.mjs";
+import { LITERAL_BAN_MARKER, scanInlineSuppressions } from "./suppression-scanner.mjs";
 
 export const SUPPRESSION_GROWTH_RULE = "no-suppression-growth";
 const CATEGORY_LIST = Object.entries(SUPPRESSION_CATEGORIES)
@@ -43,49 +45,21 @@ function readSuppressions(files, repositoryFiles) {
   });
 }
 
-function takeUnmatched(items, baseItems, identify) {
-  const available = Map.groupBy(baseItems, identify);
-  const unmatched = items.filter((item) => !available.get(identify(item))?.pop());
-  return { unmatched, remainingBase: [...available.values()].flat() };
-}
+const lineOf = ({ scope, text, guardedLine }) =>
+  scope || !guardedLine ? text : `${text}\0${guardedLine}`;
+const targetOf = ({ rule, scope }) => `${rule}\0${scope}`;
 
-function findNewItems(headItems, baseItems) {
-  const inPlace = takeUnmatched(headItems, baseItems, ({ file, text }) => `${file}\0${text}`);
-  const { unmatched } = takeUnmatched(inPlace.unmatched, inPlace.remainingBase, ({ text }) => text);
-  return new Set(unmatched);
-}
+const placeOf = (item) => `${item.file}\0${lineOf(item)}`;
 
-function pickGrowth(headItems, baseItems, credit = 0) {
-  const allowed = baseItems.length + credit;
-  if (headItems.length <= allowed) return [];
-  const newItems = findNewItems(headItems, baseItems);
-  const headByFile = Map.groupBy(headItems, ({ file }) => file);
-  const baseByFile = Map.groupBy(baseItems, ({ file }) => file);
-  const hasGrown = ({ file }) => headByFile.get(file).length > (baseByFile.get(file)?.length ?? 0);
-  const likelihood = (item) =>
-    (item.addedFinding ? 4 : 0) + (newItems.has(item) ? 2 : 0) + (hasGrown(item) ? 1 : 0);
-  return headItems
-    .toSorted((a, b) => likelihood(b) - likelihood(a))
-    .slice(0, headItems.length - allowed)
-    .map((item) => ({ ...item, headCount: headItems.length, baseCount: allowed }));
-}
-
-function pickGrowthByScope(headItems, baseItems) {
-  const headByScope = Map.groupBy(headItems, ({ scope }) => scope);
-  const baseByScope = Map.groupBy(baseItems, ({ scope }) => scope);
-  const wideScopes = [...new Set([...headByScope.keys(), ...baseByScope.keys()])].filter(Boolean);
-  const sidesOf = (scope) => [headByScope.get(scope) ?? [], baseByScope.get(scope) ?? []];
-  const droppedWide = wideScopes.map((scope) => {
-    const [head, base] = sidesOf(scope);
-    return Math.max(base.length - head.length, 0);
-  });
-  return [
-    ...wideScopes.flatMap((scope) => pickGrowth(...sidesOf(scope))),
-    ...pickGrowth(
-      ...sidesOf(""),
-      droppedWide.reduce((sum, count) => sum + count, 0),
-    ),
-  ];
+function pickGrowth(headItems, baseItems, identifyMoved = lineOf) {
+  const lines = new Set(baseItems.map(lineOf));
+  const linesInPlace = new Set(baseItems.map(placeOf));
+  const novelty = (item) =>
+    (item.addedFinding ? 4 : 0) +
+    (lines.has(lineOf(item)) ? 0 : 2) +
+    (linesInPlace.has(placeOf(item)) ? 0 : 1);
+  const oldestFirst = headItems.toSorted((a, b) => novelty(a) - novelty(b));
+  return findUnmatched(oldestFirst, baseItems, [({ file }) => file, identifyMoved]);
 }
 
 function pickUnexplainedGrowth(headItems, baseItems) {
@@ -93,9 +67,7 @@ function pickUnexplainedGrowth(headItems, baseItems) {
   const isUnexplained = ({ isExplained }) => !isExplained;
   const baseByRule = Map.groupBy(baseItems.filter(isUnexplained), ruleOf);
   const headByRule = Map.groupBy(headItems.filter(isUnexplained), ruleOf);
-  return [...headByRule].flatMap(([key, items]) =>
-    pickGrowthByScope(items, baseByRule.get(key) ?? []),
-  );
+  return [...headByRule].flatMap(([key, items]) => pickGrowth(items, baseByRule.get(key) ?? []));
 }
 
 function pickBorrowedReasons(headItems, baseItems) {
@@ -106,14 +78,15 @@ function pickBorrowedReasons(headItems, baseItems) {
     );
   const countReasons = (items) =>
     new Set(items.map(({ file, reason }) => `${file}\0${String(reason.line)}`)).size;
-  const targetOf = ({ rule, scope }) => `${rule}\0${scope}`;
   const baseByReason = byReason(baseItems);
   return [...byReason(headItems)].flatMap(([key, items]) => {
     const baseGroup = baseByReason.get(key);
     if (!baseGroup || countReasons(items) > countReasons(baseGroup)) return [];
     const baseByTarget = Map.groupBy(baseGroup, targetOf);
     return [...Map.groupBy(items, targetOf)]
-      .flatMap(([target, targetItems]) => pickGrowth(targetItems, baseByTarget.get(target) ?? []))
+      .flatMap(([target, targetItems]) =>
+        pickGrowth(targetItems, baseByTarget.get(target) ?? [], targetOf),
+      )
       .map((item) => ({ ...item, isBorrowed: true }));
   });
 }
@@ -126,7 +99,7 @@ function pickGrowthUnderReason(headItems, baseItems) {
     );
   const baseGroups = byReasonAndTarget(baseItems);
   return [...byReasonAndTarget(headItems)].flatMap(([key, items]) =>
-    pickGrowth(items, baseGroups.get(key) ?? []),
+    pickGrowth(items, baseGroups.get(key) ?? [], targetOf),
   );
 }
 
@@ -138,7 +111,7 @@ function describeTarget({ rule, scope, mustNameRule }) {
 function describeProblem(item) {
   const subject = `new ${item.tool} suppression${describeTarget(item)}`;
   if (item.isBorrowed) return `${subject} under a reason that was written for other entries.`;
-  return `${subject} without a category and a reason: the changed files hold ${String(item.headCount)}, up from ${String(item.baseCount)} at the merge base.`;
+  return `${subject} without a category and a reason. A removed suppression offsets it only in this file, or in another file where this line and the code line it guards are the same.`;
 }
 
 function describeException({ file, isConfig, isBorrowed, reasonHome, needsLink }) {
@@ -176,6 +149,14 @@ function identify(item) {
   return { target: `${item.tool}${describeTarget(item)}`, isBorrowed: Boolean(item.isBorrowed) };
 }
 
+function readCounted(files, fixtureFiles = [], repositoryFiles = []) {
+  const isMarker = ({ tool }) => tool === LITERAL_BAN_MARKER;
+  return [
+    ...readSuppressions(files, repositoryFiles),
+    ...readSuppressions(fixtureFiles, []).filter(isMarker),
+  ];
+}
+
 export function evaluateSuppressionGrowth(
   changes,
   mode = DEFAULT_RATCHETS.noSuppressionGrowth,
@@ -183,8 +164,9 @@ export function evaluateSuppressionGrowth(
 ) {
   if (!changes || mode === "off") return [];
   const severity = mode === "warn" ? "warning" : "error";
-  const baseItems = readSuppressions(changes.baseFiles, baseRepositoryFiles);
-  const headItems = readSuppressions(changes.files, repositoryFiles);
+  const { files, baseFiles, fixtureFiles, baseFixtureFiles } = changes;
+  const baseItems = readCounted(baseFiles, baseFixtureFiles, baseRepositoryFiles);
+  const headItems = readCounted(files, fixtureFiles, repositoryFiles);
   return [
     ...pickUnexplainedGrowth(headItems, baseItems),
     ...pickBorrowedReasons(headItems, baseItems),
@@ -199,12 +181,15 @@ export function evaluateSuppressionGrowth(
   }));
 }
 
-export function keepSuppressionsNewTo({ files, baseFiles }, findings) {
+export function keepSuppressionsNewTo(
+  { files, baseFiles, fixtureFiles, baseFixtureFiles },
+  findings,
+) {
   const locate = ({ file, line, suppression }) =>
     [file, line, suppression.target, suppression.isBorrowed].join("\0");
   const findingByPlace = new Map(findings.map((finding) => [locate(finding), finding]));
-  const baseItems = readSuppressions(baseFiles, []);
-  const headItems = readSuppressions(files, []);
+  const baseItems = readCounted(baseFiles, baseFixtureFiles);
+  const headItems = readCounted(files, fixtureFiles);
   const attachFindings = (isBorrowed) =>
     headItems.map((item) => {
       const suppression = identify({ ...item, isBorrowed });

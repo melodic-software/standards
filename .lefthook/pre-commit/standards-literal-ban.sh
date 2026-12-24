@@ -14,7 +14,7 @@ if git rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then
 else
   set -- --files "$@"
 fi
-exec node "$standards_root/components/literal-ban-policy/check-literal-bans.mjs" \
+exec node "$standards_root/components/lefthook/lib/literal-ban-staged.mjs" \
   --root . \
   --policy "$standards_root/components/literal-ban-policy/policy.json" \
   --base HEAD "$@"

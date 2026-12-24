@@ -24,7 +24,6 @@ jobs:
       pull-requests: read
     uses: melodic-software/ci-workflows/.github/workflows/run-checks.yml@main
     with:
-      run-zizmor: true
       filters: |
         lefthook:
           .github/workflows/pr-require-checks.yml
@@ -50,6 +49,7 @@ jobs:
           .lefthook/pre-commit/standards-lint-python.sh
           .gitignore
           .gitattributes
+          components/comment-policy/**
           components/lefthook/**
           components/ruff/**
           **/*.py
@@ -117,6 +117,7 @@ jobs:
           ruff.toml
           .gitignore
           .gitattributes
+          components/comment-policy/**
           components/ruff/**
           **/*.py
           **/*.pyi

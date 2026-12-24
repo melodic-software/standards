@@ -575,15 +575,15 @@ for (const [runner, contents] of [
   });
 }
 
-test("the shipped level warns, error blocks and off is silent", () => {
+test("the shipped level blocks, warn is advisory and off is silent", () => {
   const files = toFiles({ ...runs("echo ok"), ...emptyFiles("a/b.test.sh") });
   const evaluate = (unwiredTests) => {
     const ratchets = unwiredTests === undefined ? {} : { unwiredTests };
     const { blockingFindings, advisoryFindings } = evaluatePolicyRatchets({ files, ratchets });
     return [blockingFindings, advisoryFindings].map((list) => list.map(({ rule }) => rule));
   };
-  assert.deepEqual(evaluate(), [[], ["unwired-test"]]);
-  assert.deepEqual(evaluate("error"), [["unwired-test"], []]);
+  assert.deepEqual(evaluate(), [["unwired-test"], []]);
+  assert.deepEqual(evaluate("warn"), [[], ["unwired-test"]]);
   assert.deepEqual(evaluate(false), [[], []]);
 });
 
@@ -593,6 +593,13 @@ for (const [fix, change] of [
   [
     "naming the file in the code of a runner that finds it by itself",
     { ...runs("node ci/run.mjs"), "ci/run.mjs": 'const suites = ["a/b.test.sh"];\n' },
+  ],
+  [
+    "passing the glob in the step that starts a Makefile",
+    {
+      ...runs("make test TESTS='a/*.test.sh'"),
+      Makefile: "test:\n\tfor t in $(TESTS); do bash $$t; done\n",
+    },
   ],
   [
     "a glob in a script that a step runs",
@@ -609,6 +616,13 @@ for (const [fix, change] of [
     assert.deepEqual(evaluateUnwiredTests(after), []);
   });
 }
+
+test("a glob without a test name does not count, so the message asks for one", () => {
+  const contents = { ...runs("bash suites/*.sh"), "suites/a.test.sh": "" };
+  const [finding] = evaluateUnwiredTests(toFiles(contents));
+  assert.match(finding.message, /a glob for its test name such as dir\/\*\.test\.sh/u);
+  assert.deepEqual(unwired({ ...contents, ...runs("bash suites/*.test.sh") }), []);
+});
 
 test("a scan of some files reads the runners of the whole repository and reports only those files", (t) => {
   const { rootDir } = useRepository(t);

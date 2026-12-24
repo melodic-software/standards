@@ -61,11 +61,11 @@ jobs:
               ref: main
               path: .engineering-guidance
               sparse-checkout: |
-                docs/contracts/ecosystem-commands
                 plugins/code-metrics/scripts
                 plugins/engineering-guidance
                 plugins/toolchain/scripts
                 plugins/toolchain/skills/check/scripts
+                schemas/ecosystem-commands
               persist-credentials: false
           - name: Check out the ci-workflows actions
             if: ${{ !cancelled() }}

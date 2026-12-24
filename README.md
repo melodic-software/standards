@@ -76,7 +76,7 @@ npm run lint:md && npm run lint:hooks && npm run lint:policy-ratchets
 bash harness/shell/run-tests.sh
 ```
 
-Shell tests skip locally when their tool is not installed. CI installs every tool first, and with `CI=true` `run-tests.sh` fails on any skip. `lint:repo-contracts` fails on a test file that no workflow runs.
+Shell tests skip locally when their tool is not installed. CI installs every tool first, and with `CI=true` `run-tests.sh` fails on any skip. `lint:policy-ratchets` fails on a test file that no workflow runs.
 
 ### CI posture
 

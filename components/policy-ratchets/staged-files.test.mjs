@@ -111,7 +111,19 @@ test("--staged blocks a suppression that the merge base does not hold", (t) => {
     blockingFindings.map(({ rule, line }) => [rule, line]),
     [["no-suppression-growth", 2]],
   );
-  assert.match(blockingFindings[0].message, /hold 2, up from 1 at the merge base/u);
+  assert.match(blockingFindings[0].message, /suppression of F401 without a category and a reason/u);
+});
+
+test("--staged counts a literal-ban marker in a fixtures folder against the merge base too", (t) => {
+  const { rootDir } = useRepository(t);
+  const fixture = "scripts/fixtures/label.sh";
+  const marker = ["# literal-ban", " allow adhoc-gh-label-create as before"].join(":");
+  const marked = `gh label create a ${marker}\n`;
+  startBranch(rootDir, { base: { [fixture]: marked }, feature: { [fixture]: "true\n" } });
+  stage(rootDir, { [fixture]: marked });
+  assert.deepEqual(blockingPairs(rootDir), []);
+  stage(rootDir, { [fixture]: `${marked}${marked}` });
+  assert.deepEqual(blockingPairs(rootDir), [["no-suppression-growth", fixture]]);
 });
 
 test("--staged names the staged file where another file of the branch grew too", (t) => {
@@ -122,6 +134,11 @@ test("--staged names the staged file where another file of the branch grew too",
   assert.deepEqual(blockingPairs(rootDir), [["no-suppression-growth", "later.py"]]);
 
   git(rootDir, "reset", "-q", "--hard");
+  stage(rootDir, { "tool.py": UNUSED_OS });
+  assert.deepEqual(blockingPairs(rootDir), []);
+
+  git(rootDir, "reset", "-q", "--hard");
+  commitFiles(rootDir, { "earlier.py": UNUSED_OS });
   stage(rootDir, { "tool.py": UNUSED_OS });
   assert.deepEqual(blockingPairs(rootDir), [["no-suppression-growth", "tool.py"]]);
 });

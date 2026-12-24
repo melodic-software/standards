@@ -1,3 +1,4 @@
+import { SKIPPED_PATH_RE } from "../../literal-ban-policy/lib/repository-paths.mjs";
 import { EXEMPTION_RE, scanRunnerConfigFile } from "./cant-fail-configs.mjs";
 import { readCsharpFlow } from "./cant-fail-csharp.mjs";
 import { maskCsharpLines } from "./cant-fail-csharp-mask.mjs";
@@ -16,9 +17,7 @@ import {
 } from "./cant-fail-python.mjs";
 import { DEFAULT_RATCHETS } from "./defaults.mjs";
 import { lexLines } from "./suppression-lexer.mjs";
-import { SKIPPED_PATH_RE, TEST_FILE_PATTERNS } from "./test-files.mjs";
-
-export { maskJsLiterals };
+import { TEST_FILE_PATTERNS } from "./test-files.mjs";
 
 const JS_TEST_HEADER_RE =
   /^\s*(?:test|it)(?:\.(?:skip|only|concurrent))?\s*\(\s*(['"`])(.+?)\1\s*,/u;

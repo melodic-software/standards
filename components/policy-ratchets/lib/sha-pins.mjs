@@ -1,11 +1,13 @@
+import {
+  isWorkflowOrAction,
+  normalizePath,
+} from "../../literal-ban-policy/lib/repository-paths.mjs";
 import { DEFAULT_RATCHETS } from "./defaults.mjs";
 import { stripTrailingComment } from "./trailing-comments.mjs";
 import {
   advanceNestedBlock,
   indentOf,
   isNonCommentLine,
-  isWorkflowOrAction,
-  normalizePath,
   readScalar,
   resolveSeverity,
 } from "./workflow-yaml.mjs";

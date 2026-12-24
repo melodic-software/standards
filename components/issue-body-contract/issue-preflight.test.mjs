@@ -208,3 +208,32 @@ test("issue-preflight CLI runs end-to-end", () => {
     assert.ok(elapsedMs < 100, `expected <100ms validation time, got ${elapsedMs.toFixed(1)}ms`);
   }
 });
+
+test("issue-preflight reports exact messages and ignores blank or absent optional fields", () => {
+  const contract = {
+    types: {
+      note: {
+        fields: [
+          { id: "need", heading: "Need", required: true },
+          { id: "extra", heading: "Extra", required: false },
+        ],
+      },
+    },
+  };
+  const missing = {
+    rule: "section-missing",
+    field: "need",
+    message: 'Missing required "## Need" section for issue type "note".',
+  };
+  const empty = {
+    rule: "section-empty",
+    field: "need",
+    message: 'Required "## Need" section is empty for issue type "note".',
+  };
+  assert.deepEqual(validateIssueBody({ type: "note" }, contract), [missing]);
+  assert.deepEqual(validateIssueBody({ type: "note", body: null }, contract), [missing]);
+  assert.deepEqual(
+    validateIssueBody({ type: "note", body: "## Need\n\n## Extra\n\n_No response_\n" }, contract),
+    [empty],
+  );
+});
