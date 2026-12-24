@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+shopt -s inherit_errexit
 
 marker='<!-- melodic-software/standards dependabot-update-waiting -->'
 cutoff="$(date -u -d '24 hours ago' +%Y-%m-%dT%H:%M:%SZ)"
