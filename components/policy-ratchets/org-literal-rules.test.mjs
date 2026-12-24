@@ -90,6 +90,20 @@ for (const [rule, [violation, fixed]] of Object.entries(REMEDIES)) {
   });
 }
 
+test("a banned literal in a fixtures folder blocks, and one in test data does not", (t) => {
+  const fixture = "scripts/fixtures/label.sh";
+  const banned = "gh label create triage\n";
+  const rootDir = usePullRequest(t, {
+    base: { "README.md": "# Sample\n" },
+    head: { [fixture]: banned, "scripts/testdata/label.sh": banned },
+  });
+  const result = runPolicyRatchets({ rootDir, baseRef: "main" });
+  assert.deepEqual(
+    result.blockingFindings.map(({ rule, file }) => [rule, file]),
+    [["adhoc-gh-label-create", fixture]],
+  );
+});
+
 test("every rule of the literal-ban policy has a tested remedy", () => {
   const { rules } = JSON.parse(readFileSync(DEFAULT_POLICY_PATH, "utf8"));
   assert.deepEqual(

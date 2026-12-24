@@ -237,7 +237,7 @@ function collectMonotonicPairs(sources, ratchets) {
       }).filter(isScanned),
       [],
     ],
-    ...collectOrgLiteralPairs({ files, baseFiles }, ratchets),
+    ...collectOrgLiteralPairs(sources, ratchets),
     [
       unwiredTests,
       unwiredTests.length > 0 && baseRepositoryFiles
@@ -295,6 +295,8 @@ export function evaluatePolicyRatchets(input) {
   const sources = {
     files: input.files,
     baseFiles,
+    fixtureFiles: input.fixtureFiles ?? [],
+    baseFixtureFiles: input.baseFixtureFiles ?? [],
     repositoryFiles: input.repositoryFiles ?? input.files,
     baseRepositoryFiles: input.baseRepositoryFiles ?? baseFiles,
     changes: input.changes,
