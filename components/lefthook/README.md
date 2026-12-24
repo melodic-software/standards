@@ -97,6 +97,8 @@ To keep a normal commit within 3 seconds, `standards-lint-shell` checks the stag
                       - "repos/*.md"
   ```
 
+  `lefthook validate` (2.3.3) fails on such an entry, because it checks each file before the merge and the entry alone has no script. The hooks still run. `lefthook dump` prints the merged jobs.
+
   To change a job of `standards-lint`, list `- name: standards-format` above the `standards-lint` entry, even when nothing in it changes. Lefthook runs the groups in the order in which your file names them and puts the others after them, so without that line the lint jobs run before the format jobs.
 
   This can only add a key that the shared job does not set. When both set one, such as `exclude` on `standards-format-js` or `glob` on `standards-lint-shell`, Lefthook keeps the shared value and says nothing. To keep files out of such a job, use the tool's own configuration, which CI reads too, for example `files.includes` in `biome.json`. `pre-commit: exclude:` also works, but it takes the files out of every format and lint job.

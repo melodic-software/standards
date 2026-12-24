@@ -26,7 +26,7 @@ pre-commit:
       script: standards-exec-bit.sh
       runner: sh
       args: "{staged_files}"
-      fail_text: "Run each git update-index command above. If other scripts only source the file, replace its shebang line with '# shellcheck shell=bash', or shell=sh if an sh script sources it, and stage it instead. Not a fix: removing the shebang of a script that is run directly."
+      fail_text: "Run each command above. If other scripts only source the file, replace its shebang line with '# shellcheck shell=bash', or shell=sh if an sh script sources it, and stage it instead. Not a fix: removing the shebang of a script that is run directly."
     - name: standards-max-file-lines
       tags:
         - lint

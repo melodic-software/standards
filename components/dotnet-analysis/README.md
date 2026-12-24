@@ -117,7 +117,7 @@ Managed consumers do not edit the payload; a repository with an established
 and owns its complete .NET analysis policy locally.
 
 `fixtures/` and `dotnet-analysis.test.sh` prove one diagnostic from the SDK and
-from each analyzer package, the complexity limit, three rules that are off and
+from each analyzer package, the complexity and parameter limits, three rules that are off and
 three that stay on in an xunit v3 test project, the NuGet sources, whitespace, and
 System-first import ordering. Contract fixtures are not distributed.
 
