@@ -67,6 +67,7 @@ jobs:
       pull-requests: write
     uses: melodic-software/ci-workflows/.github/workflows/recover-red-main.yml@main
     with:
+      verify-proceed: ${{ needs.verify-trigger.outputs.proceed || 'false' }}
       run-id: ${{ format('{0}', inputs['run-id'] || github.event.workflow_run.id || '') }}
       head-sha: ${{ inputs['head-sha'] || github.event.workflow_run.head_sha || '' }}
       workflow-name: ${{ inputs['workflow-name'] || github.event.workflow_run.name || 'PR Require Checks' }}
