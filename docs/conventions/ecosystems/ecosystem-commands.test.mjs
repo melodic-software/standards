@@ -902,6 +902,7 @@ function runWithStandards(
         ...process.env,
         CI_WORKFLOWS_DIR: ciWorkflowsDir,
         EC_BIN: "",
+        NODE_DISABLE_COMPILE_CACHE: "1",
         PATH: `${tools}${path.delimiter}${process.env.PATH}`,
         STANDARDS_DIR: standardsDir,
         TMPDIR: temporary,
