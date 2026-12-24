@@ -1,0 +1,174 @@
+from __future__ import annotations
+
+import bisect
+import re
+from pathlib import Path
+from typing import Any, NamedTuple
+
+JAVASCRIPT = ("JavaScript", "JSX", "TypeScript", "TSX")
+TEST_CODE = re.compile(
+    r"(?:^|/)(?:(?i:tests?|__tests__)|[^/]*Tests)/"
+    r"|(?:^|/)(?:test_[^/]*|[^/]*_test|conftest)\.pyi?$|_test\.go$"
+    r"|\.(?:test|spec)\.[cm]?[jt]sx?$|Tests?\.cs$|\.Tests\.ps1$"
+)
+WORD = re.compile(r"\w")
+SUBJECT_LENGTH = 60
+FILE_OPENING = re.compile(r"\s*(?:import|using)\b")
+
+
+class DocFile(NamedTuple):
+    path: str
+    language: str
+    tokens: list
+    source: list[str]
+    lines: list
+    run_of: dict[int, list[int]]
+    tree: Path | None
+    license: re.Pattern
+    directive: re.Pattern
+
+
+class Block(NamedTuple):
+    lines: list[int]
+    subject: str
+    public: bool
+    why: str = ""
+    read: frozenset[int] = frozenset()
+
+
+class Span(NamedTuple):
+    first: int
+    last: int
+    start: int
+    end: int
+    text: str
+
+
+class Code(NamedTuple):
+    text: str
+    comments: list[Span]
+    scopes: list[tuple[int, tuple[str, ...]]]
+
+    def enclosing(self, at: int) -> tuple[str, ...]:
+        index = bisect.bisect_right(self.scopes, at, key=lambda scope: scope[0])
+        return self.scopes[index - 1][1] if index else ()
+
+    def after(self, at: int) -> str:
+        return self.text[at:].lstrip()
+
+    def alone(self, span: Span) -> bool:
+        return not self.text[
+            self.text.rfind("\n", 0, span.start) + 1 : span.start
+        ].strip()
+
+
+def subject_of(declaration: str) -> str:
+    if FILE_OPENING.match(declaration):
+        return " on the file"
+    head = " ".join(re.split(r"[{;=\n]", declaration, maxsplit=1)[0].split())
+    if not head:
+        return " with no declaration after it"
+    short = head[:SUBJECT_LENGTH] + ("..." if len(head) > SUBJECT_LENGTH else "")
+    return f' on "{short}"'
+
+
+def read_code(file: DocFile, continued: re.Pattern | None = None) -> Code:
+    from pygments.token import Comment, String
+
+    out: list[str] = []
+    comments: list[Span] = []
+    line, at = 1, 0
+    template: list[str] = []
+    traits: dict[Any, tuple[bool, bool, bool]] = {}
+    for kind, text in file.tokens:
+        if kind not in traits:
+            is_code = kind not in Comment and kind not in String
+            is_comment = kind in Comment and kind not in Comment.Preproc
+            is_quote = file.language in JAVASCRIPT and kind in String
+            traits[kind] = is_code, is_comment, is_quote
+        is_code, is_comment, is_quote = traits[kind]
+        if is_comment:
+            body = text.rstrip("\n")
+            last = line + body.count("\n")
+            comments.append(Span(line, last, at, at + len(body), body))
+        shown = is_code and not template
+        if is_quote:
+            _step_template(template, text)
+        out.append(text if shown else re.sub(r"[^\n]", " ", text))
+        line += text.count("\n")
+        at += len(text)
+    code = "".join(out)
+    return Code(code, comments, _scopes(code, continued))
+
+
+def _step_template(template: list[str], text: str) -> None:
+    inside = template[-1] if template else ""
+    if (inside, text) in {("`", "`"), ("${", "}")}:
+        template.pop()
+    elif text in {"`", "${"}:
+        template.append(text)
+
+
+def _scopes(
+    code: str, continued: re.Pattern | None
+) -> list[tuple[int, tuple[str, ...]]]:
+    scopes: list[tuple[int, tuple[str, ...]]] = []
+    stack: tuple[str, ...] = ()
+    start, head = 0, ""
+    for mark in re.finditer(r"[{};]", code):
+        if mark.group() == "{":
+            stack = (*stack, head + code[start : mark.start()])
+            head = ""
+        elif mark.group() == "}":
+            goes_on = stack and continued and continued.match(code, mark.end())
+            head = stack[-1] + "{}" if goes_on else ""
+            stack = stack[:-1]
+        else:
+            head = ""
+        start = mark.end()
+        scopes.append((start, stack))
+    return scopes
+
+
+def doc_spans(code: Code, marker: re.Pattern) -> list[tuple[Span, bool]]:
+    spans: list[Span] = []
+    for span in code.comments:
+        if not marker.match(span.text):
+            continue
+        joined = span.text.startswith("///") and spans and code.alone(span)
+        if joined and spans[-1].last == span.first - 1 and code.alone(spans[-1]):
+            spans[-1] = spans[-1]._replace(last=span.last, end=span.end)
+        else:
+            spans.append(span)
+    following = [*(span.start for span in spans[1:]), len(code.text)]
+    return [
+        (span, code.alone(span) and bool(code.text[span.end : after].strip()))
+        for span, after in zip(spans, following, strict=False)
+    ]
+
+
+def without_attributes(text: str, opening: str) -> str:
+    text = text.lstrip()
+    while match := re.match(opening, text):
+        depth = 0
+        at = match.end()
+        for at in range(match.end() - 1, len(text)):
+            depth += (text[at] in "[(") - (text[at] in "])")
+            if depth <= 0:
+                break
+        text = text[at + 1 :].lstrip()
+    return text
+
+
+def reason_in_test_code(path: str) -> str:
+    return (
+        "test code has no readers outside the repository"
+        if TEST_CODE.search(path)
+        else ""
+    )
+
+
+def folders(file: DocFile) -> list[Path]:
+    if file.tree is None:
+        return []
+    return [file.tree / parent for parent in Path(file.path).parents]

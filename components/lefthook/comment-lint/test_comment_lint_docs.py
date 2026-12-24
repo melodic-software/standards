@@ -534,7 +534,7 @@ class PowerShellDocs(DocCase):
         ):
             with self.subTest(manifest=manifest):
                 self.write(m__a_dot_psd1=manifest)
-                lint._DOCS._ps_module_exports.cache_clear()
+                lint._DOCS.doc_powershell._ps_module_exports.cache_clear()
                 self.assertEqual(flagged("m/a.psm1", text, tree=self.tree), expected)
 
     def test_text_on_a_keyword_line_counts(self):
