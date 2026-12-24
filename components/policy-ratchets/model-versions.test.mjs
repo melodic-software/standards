@@ -31,24 +31,38 @@ for (const [name, head, base, lines] of [
   });
 }
 
-for (const [name, head, base] of [
-  ["an unchanged file with old names", OLD, OLD],
-  ["an edit of an old line that keeps its name", "Opus 9.1 reviews each change.\n", OLD],
-  ["an old line that moves", `Intro.\n\n${OLD}`, OLD],
-  ["a name without a version", `Use opus.\n${OLD}`, OLD],
+const advisoryLines = (result) =>
+  result.advisoryFindings.map(({ rule, line, severity }) => [rule, line, severity]);
+
+for (const [name, head, base, line] of [
+  ["an unchanged file with old names", OLD, OLD, 1],
+  ["an edit of an old line that keeps its name", "Opus 9.1 reviews each change.\n", OLD, 1],
+  ["an old line that moves", `Intro.\n\n${OLD}`, OLD, 3],
+  ["a file that is read without a base", OLD, undefined, 1],
 ]) {
-  test(`says nothing about ${name}`, () => {
-    const { blockingFindings, advisoryFindings } = evaluate(head, base);
-    assert.deepEqual([blockingFindings, advisoryFindings], [[], []]);
+  test(`only advises about ${name}`, () => {
+    const result = evaluate(head, base);
+    assert.deepEqual(result.blockingFindings, []);
+    assert.deepEqual(advisoryLines(result), [["model-version", line, "warning"]]);
   });
 }
 
-test("a new file is compared with nothing, and a run without a base reports nothing", () => {
+test("a name without a version is not reported", () => {
+  const { blockingFindings, advisoryFindings } = evaluate("Use opus.\n", "");
+  assert.deepEqual([blockingFindings, advisoryFindings], [[], []]);
+});
+
+test("an added name shows once, beside the advice about an old one", () => {
+  const result = evaluate(`${OLD}Use Opus 9.\n`, OLD);
+  assert.deepEqual(blockedLines(result), [["model-version", 2]]);
+  assert.deepEqual(advisoryLines(result), [["model-version", 1, "warning"]]);
+});
+
+test("a new file is compared with nothing", () => {
   const files = [{ path: PAGE, content: OLD }];
   assert.deepEqual(blockedLines(evaluatePolicyRatchets({ files, baseFiles: [] })), [
     ["model-version", 1],
   ]);
-  assert.deepEqual(evaluate(OLD).blockingFindings, []);
 });
 
 test("advisory mode warns, and excluded paths stay out", () => {

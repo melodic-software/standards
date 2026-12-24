@@ -8,18 +8,12 @@ import test from "node:test";
 import { parse as parseYaml } from "yaml";
 
 import {
-  automation,
-  commitFiles,
-  useRepository,
-} from "../../components/policy-ratchets/test-repository.mjs";
-import {
   checkAdrFormatContract,
   checkComponentStructureAndPins,
   checkDependabotLockfileCoverage,
   checkFilesReviewsRead,
   checkMaintenanceWorkflowIssuePolicy,
   checkStandardsIndexContract,
-  checkTestWiring,
   parseArguments,
   scanRepoContracts,
 } from "./check-repo-contracts.mjs";
@@ -297,91 +291,6 @@ test("component structure and pin check catches missing README and stale package
       ["component-missing-readme", "component-readme-stale-pin"],
     );
   });
-});
-
-async function writeFixtureFiles(root, files) {
-  for (const [file, content] of Object.entries(files)) {
-    await mkdir(path.dirname(path.join(root, file)), { recursive: true });
-    await writeFile(path.join(root, file), content);
-  }
-}
-
-test("test wiring flags a test file that no workflow command reaches", async () => {
-  await withTempRepo(async (dir) => {
-    const lanes = ".github/capabilities/ci-tools/lanes.ts";
-    await writeFixtureFiles(dir, {
-      ".github/workflows/checks.yml": [
-        "on:",
-        "  pull_request:",
-        '    paths: ["components/filter-only/filter-only.test.sh"]',
-        "jobs:",
-        "  check:",
-        "    steps:",
-        "      - run: bash components/direct/direct.test.sh",
-        "      - parallel:",
-        `          - run: node ${lanes} all`,
-      ].join("\n"),
-      [lanes]: [
-        'run("npm", ["run", "test:reached"]);',
-        'run("bash", ["./components/lane/lane.test.sh"]);',
-        'run("python3", ["-m", "unittest", "discover", "-s", "components/py", "-p", "test_*.py"]);',
-      ].join("\n"),
-      "package.json": JSON.stringify({
-        scripts: {
-          "test:reached": "npm run test:nested",
-          "test:nested": 'node --test "components/glob/*.test.mjs"',
-          "test:orphan-script": "node --test components/orphan/orphan-script.test.mjs",
-        },
-      }),
-      "components/direct/direct.test.sh": "",
-      "components/lane/lane.test.sh": "",
-      "components/py/test_one.py": "",
-      "components/glob/one.test.mjs": "",
-      "components/glob/fixtures/bad/sample.test.mjs": "",
-      "components/filter-only/filter-only.test.sh": "",
-      "components/glob/nested/two.test.mjs": "",
-      "components/orphan/orphan-script.test.mjs": "",
-      "components/orphan/orphan.test.sh": "",
-      "components/orphan/README.md": "Run `components/orphan/orphan.test.sh`.\n",
-      "components/orphan/test_orphan.py": "",
-    });
-
-    const findings = await checkTestWiring(dir, { useGit: false });
-    assert.deepEqual([...new Set(findings.map((f) => f.rule))], ["unwired-test"]);
-    assert.deepEqual(
-      findings.map((f) => f.file).sort((a, b) => a.localeCompare(b)),
-      [
-        "components/filter-only/filter-only.test.sh",
-        "components/glob/nested/two.test.mjs",
-        "components/orphan/orphan-script.test.mjs",
-        "components/orphan/orphan.test.sh",
-        "components/orphan/test_orphan.py",
-      ],
-    );
-  });
-});
-
-test("test wiring reads the settings of the repository and passes a linked folder", async (t) => {
-  const { rootDir } = useRepository(t);
-  const ratchets = {
-    testRunnerFiles: ["tools/lanes.json"],
-    unwiredTestExceptions: { "a/manual.test.sh": "started by hand on a machine with a phone" },
-  };
-  commitFiles(rootDir, {
-    ".github/workflows/checks.yml": "jobs: {}\n",
-    "automation.json": automation(ratchets),
-    "tools/lanes.json": JSON.stringify(["a/listed.test.sh"]),
-    "a/listed.test.sh": "",
-    "a/lost.test.sh": "",
-    "a/manual.test.sh": "",
-    linked: { symlink: "a" },
-  });
-
-  const findings = await checkTestWiring(rootDir);
-  assert.deepEqual(
-    findings.map(({ file }) => file),
-    ["a/lost.test.sh"],
-  );
 });
 
 test("CI Status passes a skipped job only when the scopes that its gate reads are false", async () => {

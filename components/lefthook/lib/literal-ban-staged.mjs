@@ -3,7 +3,10 @@
 import process from "node:process";
 
 import { main } from "../../literal-ban-policy/check-literal-bans.mjs";
-import { normalizePath, SKIPPED_PATH_RE } from "../../literal-ban-policy/lib/repository-paths.mjs";
+import {
+  LITERAL_SKIPPED_PATH_RE,
+  normalizePath,
+} from "../../literal-ban-policy/lib/repository-paths.mjs";
 import { hasSettings, isCheckOn } from "./check-settings.mjs";
 
 function runsPolicyRatchets() {
@@ -14,7 +17,7 @@ function runsPolicyRatchets() {
   }
 }
 
-const isSkippedByPolicyRatchets = (file) => SKIPPED_PATH_RE.test(normalizePath(file));
+const isSkippedByPolicyRatchets = (file) => LITERAL_SKIPPED_PATH_RE.test(normalizePath(file));
 
 await main(
   process.argv.slice(2),

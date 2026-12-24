@@ -42,13 +42,19 @@ function findMagicIds(files, { magicIds }) {
   });
 }
 
-export function collectOrgLiteralPairs({ files, baseFiles }, ratchets) {
+export function collectOrgLiteralPairs(
+  { files, baseFiles, fixtureFiles, baseFixtureFiles },
+  ratchets,
+) {
   const pairWithBase = (find) => [find(files), baseFiles ? find(baseFiles) : null];
+  const literalFiles = [...files, ...fixtureFiles];
+  const baseLiteralFiles = baseFiles && [...baseFiles, ...baseFixtureFiles];
   const findIds = (scanned) => findMagicIds(scanned, ratchets);
   return [
-    ...BANNED_LITERALS.map((rule) =>
-      pairWithBase((scanned) => findBannedLiteral(scanned, rule, ratchets)),
-    ),
+    ...BANNED_LITERALS.map((rule) => [
+      findBannedLiteral(literalFiles, rule, ratchets),
+      baseLiteralFiles && findBannedLiteral(baseLiteralFiles, rule, ratchets),
+    ]),
     ratchets.magicIds === "error" ? pairWithBase(findIds) : [findIds(files), null],
   ];
 }
