@@ -458,8 +458,8 @@ check '--lint prints the key lines, then the exclude, keep-opening and allow ite
   "$(bash "$SUT" --lint "$repo")"
 check '--lint reads the lint level from the team file' "comment_lint${TAB}block${TAB}$POLICY" "$(bash "$SUT" --lint "$repo" | grep "^comment_lint${TAB}")"
 repo="$(org_repo $'comment_lint_allow:\n  - a\ncomment_lint_allow:\n  - b\n' $'comment_lint: report\n' $'comment_lint_allow:\n  - "^team"\n')" || exit 2
-check '--lint names an org file that does not parse once per list, after the moved-key warning' \
-  "comment-settings: $TEAM sets comment_lint; move them to $POLICY"$'\n'"comment-settings: comment_lint_exclude read as empty: $ORG $DUPLICATE_ALLOW"$'\n'"comment-settings: comment_lint_keep_opening read as empty: $ORG does not parse"$'\n'"comment-settings: comment_lint_allow read as empty: $ORG does not parse" \
+check '--lint names an org file that does not parse once, after the moved-key warning' \
+  "comment-settings: $TEAM sets comment_lint; move them to $POLICY"$'\n'"comment-settings: none of the settings in $ORG were read: it $DUPLICATE_ALLOW" \
   "$(stderr_for --lint "$repo")"
 check '--lint outside a git working tree prints the unset key lines and no list line' \
   "$(bash "$SUT" "$plain")" "$(bash "$SUT" --lint "$plain")"
@@ -520,6 +520,7 @@ named_org() {
   printf 'comment_posture: necessary\ncomment_lint: %s\ncomment_lint_allow:\n  - "^std"\n' "$2" \
     >"$1/components/comment-policy/comment-policy.org.yaml"
 }
+track_org() { git -C "$1" add components/comment-policy; }
 clone_of() {
   git init -q "$1"
   git -C "$1" remote add origin "$2"
@@ -538,6 +539,12 @@ clone_of "$RULES" https://github.com/Acme/Rules.git
 check 'a checkout without the org file is named, not read as no policy' '2' \
   "$(missing_org "$repo" "the checkout of acme/rules holds no .*comment-policy.org.yaml.*lefthook install")"
 named_org "$RULES" block
+check 'an org file that git does not track in the checkout is reported, not read' "2|^team|1" \
+  "$(missing_org "$repo" "git does not track components/comment-policy/comment-policy.org.yaml there. Fix: delete that file")|$(bash "$SUT" --list comment_lint_allow "$repo" 2>"$TMP/err")|$(grep -c 'git does not track .*entries do not apply' "$TMP/err")"
+printf 'comment_lint: off\n' >"$repo/$ORG"
+check "nor does the repository's own org file stand in for it" '2' "$(missing_org "$repo" 'git does not track ')"
+rm "$repo/$ORG"
+track_org "$RULES"
 check 'the lefthook checkout of the named repository supplies level and posture' \
   "comment_posture${TAB}necessary${TAB}$NAMED"$'\n'"comment_lint${TAB}block${TAB}$NAMED" \
   "$(bash "$SUT" "$repo" | grep -E '^comment_(posture|lint)'"$TAB")"
@@ -572,11 +579,34 @@ cp "$HERE/comment-settings.sh" "$HERE/resolve-convention-home.sh" "$HERE/../lib/
   "$HERE/../lib/standards-checkout.sh" "$plugin"
 printf 'standards_repository: Melodic-Software/Standards\n' >"$repo/$OPT_IN"
 in_plugin() { bash "$plugin/comment-settings.sh" "$repo" 2>&1; }
+refused_dir() {
+  local out rc
+  out="$(STANDARDS_DIR="$2" in_plugin)"
+  rc=$?
+  check "$1 is an error with its own fix" '3|1|1' "$rc|$(wc -l <<<"$out" | tr -d ' ')|$(grep -c "$3" <<<"$out")"
+}
+named_org "$TMP/host/vendor/std" block
+clone_of "$TMP/host" https://github.com/acme/host
+git -C "$TMP/host" add vendor
+for own in '' off; do
+  [[ -z "$own" ]] || printf 'comment_lint: %s\n' "$own" >"$repo/$ORG"
+  label="${own:+, also beside an own org file that says $own,}"
+  refused_dir "a STANDARDS_DIR that is no git checkout$label" "$TMP/std-env" \
+    "git cannot read the checkout .*Fix: run git -C $TMP/std-env status"
+  refused_dir "a STANDARDS_DIR inside another repository$label" "$TMP/host/vendor/std" \
+    'that folder is part of another git repository. Fix: set STANDARDS_DIR to a checkout of melodic-software/standards, or unset it'
+done
+git init -q "$TMP/std-env"
+refused_dir 'an org file that git does not track in STANDARDS_DIR, also beside an own org file that says off,' "$TMP/std-env" \
+  'git does not track .*Fix: delete that file'
+rm "$repo/$ORG"
+track_org "$TMP/std-env"
 check 'outside the standards checkout the script reads STANDARDS_DIR' "comment_lint${TAB}report${TAB}$SHIPPED" \
   "$(STANDARDS_DIR="$TMP/std-env" in_plugin | grep "^comment_lint$TAB")"
 STD_CLONE="$repo/.git/info/lefthook-remotes/standards-main"
 clone_of "$STD_CLONE" https://github.com/melodic-software/standards
 named_org "$STD_CLONE" block
+track_org "$STD_CLONE"
 check 'and the lefthook checkout without it' "comment_lint${TAB}block${TAB}$SHIPPED" "$(in_plugin | grep "^comment_lint$TAB")"
 mkdir -p "$TMP/no-org"
 out="$(STANDARDS_DIR="$TMP/no-org" in_plugin)"

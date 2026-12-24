@@ -1,0 +1,179 @@
+#!/usr/bin/env bash
+set -uo pipefail
+# shellcheck source=pre-commit-content-test-fixtures.sh
+source "$(dirname "${BASH_SOURCE[0]}")/pre-commit-content-test-fixtures.sh"
+
+SHIMS="$WORK/shims"
+SHIMS_FB="$WORK/shims-fb"
+mkdir "$SHIMS" "$SHIMS_FB"
+HAS_GL=0
+command -v gitleaks >/dev/null 2>&1 && HAS_GL=1
+for t in gitleaks awk grep sed sort cut; do
+  if [[ "$t" == gitleaks && "$HAS_GL" -eq 0 ]]; then
+    continue
+  fi
+  printf '#!%s\ncase " $* " in\n*"$SHIM_FAIL"*) echo "%s: cmd. line:2: fatal error: internal error" >&2; [ -z "$SHIM_RC" ] || cat >/dev/null; exit "${SHIM_RC:-2}" ;;\nesac\nexec %q "$@"\n' \
+    "$BASH" "$t" "$(command -v "$t")" >"$SHIMS/$t"
+  chmod +x "$SHIMS/$t"
+  if [[ "$t" != gitleaks ]]; then
+    cp "$SHIMS/$t" "$SHIMS_FB/$t"
+  fi
+done
+check_failing() {
+  local err rc
+  err="$(cd "$1" && PATH="$SHIMS:$PATH" SHIM_FAIL="$2" "$BASH" "$CHECK" 2>&1 >/dev/null)"
+  rc=$?
+  printf '%s|%s' "$rc" "${err##*$'\n'}"
+}
+check_failing_fb() {
+  local err rc
+  err="$(cd "$1" && PATH="$SHIMS_FB:$NO_GL" SHIM_FAIL="$2" "$BASH" "$CHECK" 2>&1 >/dev/null)"
+  rc=$?
+  printf '%s|%s' "$rc" "${err##*$'\n'}"
+}
+SCAN_ERR='guardrails: the content scan did not finish, so this change was not fully scanned; fix the tool failure named above, then commit again.'
+if ((HAS_GL)); then
+  for c in \
+    'the gitleaks scan|--staged|token=%s\n' \
+    'the reindent line filter|non-reindent-ranges.awk|see '"$FAKE_LINUX"' here %.0s\n' \
+    'the findings sort|-k1,1|token=%s\n'; do
+    IFS='|' read -r label marker body <<<"$c"
+    new_repo
+    # shellcheck disable=SC2059 # body is the fixture format
+    printf "line one\nline two\n$body" "$FAKE_GHP" >"$REPO/notes.md"
+    git -C "$REPO" add notes.md
+    expect "a failing scan tool blocks: $label" "1|$SCAN_ERR" "$(check_failing "$REPO" "$marker")"
+  done
+fi
+for c in \
+  'the changed-line ranges|/^\+\+\+ /|token=%s\n' \
+  'the added-lines filter|left == 1|token=%s\n' \
+  'the findings filter|match($0, /:[0-9]+: /)|token=%s\n' \
+  'the path findings|found[id]|see '"$FAKE_LINUX"' here %.0s\n' \
+  'the per-file path findings|tag=|accent \303\251 %.0s\n' \
+  'the macOS Shared re-test|keep=|a '"$FAKE_MAC_SHARED"' b '"$FAKE_MAC"' %.0s\n' \
+  'the secret prefilter grep|-hE|token=%s\n' \
+  'the secret findings sed|(line|token=%s\n' \
+  'the fallback findings sort|-k1,1n|token=%s\n' \
+  'the findings cut|-f3-|token=%s\n'; do
+  IFS='|' read -r label marker body <<<"$c"
+  new_repo
+  # shellcheck disable=SC2059 # body is the fixture format
+  printf "line one\nline two\n$body" "$FAKE_GHP" >"$REPO/notes.md"
+  git -C "$REPO" add notes.md
+  expect "a failing fallback scan tool blocks: $label" "1|$SCAN_ERR" "$(check_failing_fb "$REPO" "$marker")"
+done
+new_repo
+printf 'line one\nline two\ntoken=%s\n' "$FAKE_GHP" >"$REPO/notes.md"
+git -C "$REPO" add notes.md
+if ((HAS_GL)); then
+  err="$(cd "$REPO" && PATH="$SHIMS:$PATH" SHIM_FAIL='--staged' "$BASH" "$CHECK" 2>&1 >/dev/null)"
+  expect "a failing scan tool is named even when its stderr is discarded" yes \
+    "$(grep -qxF 'guardrails: gitleaks exited 2 during the content scan' <<<"$err" && echo yes)"
+fi
+err="$(cd "$REPO" && PATH="$SHIMS_FB:$NO_GL" SHIM_FAIL='-hE' "$BASH" "$CHECK" 2>&1 >/dev/null)"
+expect "a failing fallback grep is named even when its stderr is discarded" yes \
+  "$(grep -qxF 'guardrails: grep exited 2 during the content scan' <<<"$err" && echo yes)"
+
+new_repo
+printf '*.sec diff=hide\n' >"$REPO/.gitattributes"
+git -C "$REPO" config diff.hide.textconv true
+printf 'line one\ntoken=%s\n' "$FAKE_GHP" >"$REPO/payload.sec"
+git -C "$REPO" add .gitattributes payload.sec
+expect "a custom textconv diff driver cannot hide a staged token" \
+  "1|payload.sec:2: secret or credential pattern: GitHub PAT
+$HINT" "$(check "$REPO")"
+OLD_GIT="$WORK/old-git"
+mkdir -p "$OLD_GIT"
+printf '#!%s\nif [ "${1:-}" = version ]; then echo "git version 2.39.0"; exit 0; fi\nexec %q "$@"\n' \
+  "$BASH" "$(command -v git)" >"$OLD_GIT/git"
+chmod +x "$OLD_GIT/git"
+err="$(cd "$REPO" && PATH="$OLD_GIT:$PATH" "$BASH" "$CHECK" 2>&1 >/dev/null)"
+rc=$?
+expect "git < 2.40 falls back and still blocks a token under a custom textconv driver" \
+  "1|payload.sec:2: secret or credential pattern: GitHub PAT" \
+  "$rc|$(head -1 <<<"$err")"
+
+new_repo
+printf 'MZ\0token=%s\n' "$FAKE_GHP" >"$REPO/n.bin"
+git -C "$REPO" add n.bin
+expect "a failing scan tool blocks: the NUL-file pass merge" "1|$SCAN_ERR" "$(check_failing "$REPO" 'p2 = 1')"
+for c in 'notes.md|token=%s\n' 'n.bin|MZ\0token=%s\n'; do
+  IFS='|' read -r f body <<<"$c"
+  new_repo
+  # shellcheck disable=SC2059 # body is the fixture format
+  printf "$body" "$FAKE_GHP" >"$REPO/$f"
+  git -C "$REPO" add "$f"
+  expect "a secret whose label step prints nothing still blocks: $f" "1|$HINT" "$(SHIM_RC=0 check_failing_fb "$REPO" '-d: -f1')"
+  err="$(cd "$REPO" && PATH="$SHIMS_FB:$NO_GL" SHIM_FAIL='-d: -f1' SHIM_RC=0 "$BASH" "$CHECK" 2>&1 >/dev/null)"
+  expect "a secret whose label step prints nothing names its file: $f" yes \
+    "$(grep -qxF "$f: secret or credential pattern: a secret pattern (line unknown)" <<<"$err" && echo yes)"
+done
+new_repo
+printf 'line one\nline two\nclean\n' >"$REPO/notes.md"
+git -C "$REPO" add notes.md
+expect "a scan whose tools all succeed passes through the shims" "0|" "$(check_failing "$REPO" 'no-such-marker')"
+
+new_repo
+printf 'line one\ntoken=%s\n' "$FAKE_GHP" >"$REPO/notes.md"
+git -C "$REPO" add notes.md
+err="$(cd "$REPO" && PATH="$NO_GL" "$BASH" "$CHECK" 2>&1 >/dev/null)"
+rc=$?
+expect "missing gitleaks falls back and blocks a planted token (human)" \
+  "1|notes.md:2: secret or credential pattern: GitHub PAT" \
+  "$rc|$(head -1 <<<"$err")"
+err="$(cd "$REPO" && PATH="$NO_GL" CLAUDECODE=1 "$BASH" "$CHECK" 2>&1 >/dev/null)"
+rc=$?
+expect "missing gitleaks falls back and blocks a planted token (agent)" \
+  "1|notes.md:2: secret or credential pattern: GitHub PAT" \
+  "$rc|$(head -1 <<<"$err")"
+err="$(cd "$REPO" && PATH="$NO_GL" CLAUDECODE=1 GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=checks.skipmissing GIT_CONFIG_VALUE_0=gitleaks "$BASH" "$CHECK" 2>&1 >/dev/null)"
+rc=$?
+expect "checks.skipmissing=gitleaks cannot bypass detection when gitleaks is absent" \
+  "1|notes.md:2: secret or credential pattern: GitHub PAT" \
+  "$rc|$(head -1 <<<"$err")"
+printf 'clean\n' >"$REPO/notes.md"
+git -C "$REPO" add notes.md
+err="$(cd "$REPO" && PATH="$NO_GL" "$BASH" "$CHECK" 2>&1 >/dev/null)"
+rc=$?
+expect "missing gitleaks passes a clean staged file via fallback" "0|" "$rc|$err"
+err="$(cd "$REPO" && PATH="$NO_GL" "$BASH" "$CHECK" --worktree 2>&1 >/dev/null)"
+rc=$?
+expect "missing gitleaks passes --worktree cleanly" "0|" "$rc|$err"
+
+COPY="$WORK/plugin"
+mkdir -p "$COPY"/{git-hooks,hooks,lib/git-hooks/shared,lib/secret-detection,lib/path-detection}
+cp "$HERE"/{pre-commit-content,pre-push-content,push-destination,content-scan,gitleaks-scan}.sh "$HERE"/{commit-ranges,non-reindent-ranges}.awk "$HERE/gitleaks-content.toml" "$COPY/git-hooks"
+cp "$HERE"/hook-{json,stdin,git,path}.sh "$COPY/hooks"
+cp "$HERE/secret-patterns.sh" "$COPY/lib/secret-detection"
+cp "$HERE/hardcoded-path-patterns.sh" "$PLUGIN/../path-detection/machine-path-patterns.sh" "$COPY/lib/path-detection"
+cp "$PLUGIN"/lib/{check-lib,missing-tool}.sh "$COPY/lib/git-hooks/shared"
+cat >"$COPY/lib/git-hooks/check-lib.sh" <<'EOF'
+lib="${lib%/*}/shared/check-lib.sh"
+. "$lib" || exit 1
+printf 'wrapper of %s\n' "${0##*/}" >&2
+EOF
+new_repo
+printf 'token=%s\nsee %s here\n' "$FAKE_GHP" "$FAKE_LINUX" >"$REPO/notes.md"
+git -C "$REPO" add notes.md
+want="1|wrapper of pre-commit-content.sh
+notes.md:1: secret or credential pattern: GitHub PAT
+notes.md:2: machine-specific path (Linux user path detected)
+$HINT"
+expect "the plugin folder layout: each file finds its siblings, and check-lib.sh can be a wrapper" "$want" \
+  "$(CHECK="$COPY/git-hooks/pre-commit-content.sh" check "$REPO")"
+expect "the plugin folder layout without gitleaks finds the same" "$want" \
+  "$(CHECK="$COPY/git-hooks/pre-commit-content.sh" check_without_gitleaks "$REPO")"
+expect "the plugin folder layout: the pre-push scan loads through the wrapper" "0|wrapper of pre-push-content.sh" \
+  "$(CHECK="$COPY/git-hooks/pre-push-content.sh" check "$REPO" </dev/null)"
+for program in commit-ranges.awk non-reindent-ranges.awk; do
+  mv "$COPY/git-hooks/$program" "$WORK/$program"
+  got="$(CHECK="$COPY/git-hooks/pre-commit-content.sh" check "$REPO")"
+  expect "without $program the scan stops and names the fix" "1|yes" \
+    "${got%%|*}|$(grep -q "$program is missing in $COPY/git-hooks, .*Fix: copy it there" <<<"$got" && echo yes)"
+  cp "$HERE/$program" "$COPY/git-hooks"
+  expect "copying $program there clears that" "$want" "$(CHECK="$COPY/git-hooks/pre-commit-content.sh" check "$REPO")"
+done
+
+echo "pre-commit-content-tools: $PASS passed, $FAIL failed"
+((FAIL == 0))

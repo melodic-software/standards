@@ -62,7 +62,9 @@ repository, reads that repository's `components/comment-policy/comment-policy.or
 checkout lefthook keeps in the clone. For `melodic-software/standards`, the folder in
 `STANDARDS_DIR` goes first. Without that file, the repository's own `comment-policy.org.yaml`
 applies; when that is missing too, the lint says why it did not run, and a checkout of this
-repository without the file is an error.
+repository without the file is an error. The file counts only when git tracks it there, so
+`STANDARDS_DIR` must be the root of a git checkout. A file there that git does not track is
+reported, and the repository's own org file does not replace it.
 
 Without the line, a repository takes the policy only from a `comment-policy.org.yaml` of its own.
 

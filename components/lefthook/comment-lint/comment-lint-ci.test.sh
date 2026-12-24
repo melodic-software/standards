@@ -269,6 +269,8 @@ clone="$(opted_clone copied melodic-software/standards)"
 commit_all "$clone" planted
 mkdir -p "$clone/rel/components/comment-policy"
 printf 'comment_posture: necessary\ncomment_lint: block\n' >"$clone/rel/components/comment-policy/comment-policy.org.yaml"
+git init -q "$clone/rel"
+git -C "$clone/rel" add components/comment-policy
 cp -R "$PLUGIN" "$TMP/copied"
 STANDARDS_DIR=rel run_gate "$clone" "$TMP/copied/comment-lint/comment-lint-ci.sh" >/dev/null
 check 'a relative STANDARDS_DIR is read from the directory the gate runs in' '1' "$?"
@@ -401,6 +403,17 @@ check '--level fails on a change that adds an unknown level' '4 1' \
 run_gate "$clone" >/dev/null
 check 'the gate fails on a change that adds an unknown level' '2' "$?"
 check 'a refused change leaves no worktree' '1' "$(git -C "$clone" worktree list | wc -l | tr -d ' ')"
+
+clone="$(new_clone level-unparsed off)"
+printf 'comment_posture: necessary\nno key here\n' >"$TMP/origin.level-unparsed/$TEAM"
+commit_all "$TMP/origin.level-unparsed" 'a policy that does not parse and names no level'
+git -C "$clone" fetch -q origin
+git -C "$clone" checkout -q -B feature origin/main
+printf 'comment_posture: necessary\ncomment_lint: block\n' >"$clone/$TEAM"
+commit_all "$clone" 'the policy corrected'
+out="$(run_gate "$clone")"
+check 'a change that corrects a base policy that does not parse and names no level passes' '0 1' \
+  "$? $(grep -c "^comment-settings: none of the settings in $TEAM were read: it does not parse at line 2: .* Fix: correct line 2, .* Not a fix: " <<<"$out")"
 
 clone="$(org_clone level-org-only $'comment_lint: loud\n')"
 git -C "$clone" rm -q "$TEAM"
