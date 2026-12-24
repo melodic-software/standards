@@ -14,8 +14,11 @@ const expression = (name) => `\${{ ${name} }}`;
 const runs = (command) => ({ [WORKFLOW]: workflow(`      - run: ${command}`) });
 const emptyFiles = (...paths) => Object.fromEntries(paths.map((path) => [path, ""]));
 const packageJson = (scripts) => JSON.stringify({ scripts });
+const TESTS_SRC = packageJson({ test: "node --test 'src/*.test.ts'" });
 const toFiles = (contents) =>
   Object.entries(contents).map(([path, content]) => ({ path, content }));
+const unwiredFiles = (findings) =>
+  findings.filter(({ rule }) => rule === "unwired-test").map(({ file }) => file);
 
 function unwired(contents, settings) {
   return evaluateUnwiredTests(toFiles(contents), settings).map(({ file }) => file);
@@ -355,9 +358,9 @@ const cases = [
     contents: {
       ...runs("npm test"),
       "package.json": JSON.stringify({ workspaces: ["packages/*"], scripts: { test: command } }),
-      "packages/a/package.json": packageJson({ test: "node --test 'src/*.test.ts'" }),
+      "packages/a/package.json": TESTS_SRC,
       "packages/b/package.json": packageJson({ pretest: "node --test src/b.test.ts", test: "" }),
-      "tools/c/package.json": packageJson({ test: "node --test 'src/*.test.ts'" }),
+      "tools/c/package.json": TESTS_SRC,
     },
     run: ["packages/a/src/a.test.ts", "packages/b/src/b.test.ts"],
     unwired: ["packages/b/src/lost.test.ts", "tools/c/src/c.test.ts"],
@@ -373,8 +376,8 @@ const cases = [
       ...runs(command),
       "package.json": "{}",
       "pnpm-workspace.yaml": "packages:\n  - 'packages/*'\n",
-      "packages/a/package.json": packageJson({ test: "node --test 'src/*.test.ts'" }),
-      "tools/c/package.json": packageJson({ test: "node --test 'src/*.test.ts'" }),
+      "packages/a/package.json": TESTS_SRC,
+      "tools/c/package.json": TESTS_SRC,
     },
     run: ["packages/a/src/a.test.ts"],
     unwired: ["tools/c/src/c.test.ts"],
@@ -388,7 +391,7 @@ const cases = [
         name: "@scope/a",
         scripts: { test: "node --test 'src/*.test.ts'" },
       }),
-      "packages/b/package.json": packageJson({ test: "node --test 'src/*.test.ts'" }),
+      "packages/b/package.json": TESTS_SRC,
     },
     run: ["packages/a/src/a.test.ts"],
     unwired: ["packages/b/src/b.test.ts"],
@@ -577,14 +580,13 @@ for (const [runner, contents] of [
 
 test("the shipped level blocks, warn is advisory and off is silent", () => {
   const files = toFiles({ ...runs("echo ok"), ...emptyFiles("a/b.test.sh") });
-  const evaluate = (unwiredTests) => {
-    const ratchets = unwiredTests === undefined ? {} : { unwiredTests };
+  const evaluate = (ratchets) => {
     const { blockingFindings, advisoryFindings } = evaluatePolicyRatchets({ files, ratchets });
     return [blockingFindings, advisoryFindings].map((list) => list.map(({ rule }) => rule));
   };
-  assert.deepEqual(evaluate(), [["unwired-test"], []]);
-  assert.deepEqual(evaluate("warn"), [[], ["unwired-test"]]);
-  assert.deepEqual(evaluate(false), [[], []]);
+  assert.deepEqual(evaluate({}), [["unwired-test"], []]);
+  assert.deepEqual(evaluate({ unwiredTests: "warn" }), [[], ["unwired-test"]]);
+  assert.deepEqual(evaluate({ unwiredTests: false }), [[], []]);
 });
 
 for (const [fix, change] of [
@@ -637,10 +639,7 @@ test("a scan of some files reads the runners of the whole repository and reports
     rootDir,
     files: ["a/run.test.sh", "a/lost.test.sh"],
   });
-  assert.deepEqual(
-    blockingFindings.filter(({ rule }) => rule === "unwired-test").map(({ file }) => file),
-    ["a/lost.test.sh"],
-  );
+  assert.deepEqual(unwiredFiles(blockingFindings), ["a/lost.test.sh"]);
 });
 
 for (const [change, moveRunner] of [
@@ -661,8 +660,6 @@ for (const [change, moveRunner] of [
     });
     moveRunner(rootDir);
     commitFiles(rootDir, {});
-    const unwiredFiles = (list) =>
-      list.filter(({ rule }) => rule === "unwired-test").map(({ file }) => file);
     for (const files of [undefined, ["a/old.test.sh", "a/never.test.sh"]]) {
       const options = { rootDir, baseRef: "main", files };
       const { blockingFindings, advisoryFindings } = runPolicyRatchets(options);
@@ -675,7 +672,7 @@ for (const [change, moveRunner] of [
 test("equal base and head settings report a repeated finding once", (t) => {
   const uses = "      - uses: some/action@v1";
   const settings = {
-    ".github/workflows/checks.yml": workflow(uses, uses),
+    [WORKFLOW]: workflow(uses, uses),
     "automation.json": automation({ requireShaPins: "error" }),
   };
   const rootDir = usePullRequest(t, { base: settings, head: {} });

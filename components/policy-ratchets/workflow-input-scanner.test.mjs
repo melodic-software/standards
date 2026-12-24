@@ -14,23 +14,21 @@ function workflowWithInputs(count) {
   return ["on:", "  workflow_call:", "    inputs:", ...inputs, ""].join("\n");
 }
 
+function evaluateInputs(countsByPath, globalLimit) {
+  const files = Object.entries(countsByPath).map(([path, count]) => ({
+    path,
+    content: workflowWithInputs(count),
+  }));
+  return evaluateWorkflowAndActionInputs(files, globalLimit, globalLimit, { [OVERRIDDEN]: 13 });
+}
+
 test("a workflow within its own input limit is not flagged above the global limit", () => {
-  const findings = evaluateWorkflowAndActionInputs(
-    [{ path: OVERRIDDEN, content: workflowWithInputs(13) }],
-    7,
-    7,
-    { [OVERRIDDEN]: 13 },
-  );
+  const findings = evaluateInputs({ [OVERRIDDEN]: 13 }, 7);
   assert.deepEqual(findings, []);
 });
 
 test("a workflow one input over its own limit is flagged against that limit", () => {
-  const findings = evaluateWorkflowAndActionInputs(
-    [{ path: OVERRIDDEN, content: workflowWithInputs(14) }],
-    7,
-    7,
-    { [OVERRIDDEN]: 13 },
-  );
+  const findings = evaluateInputs({ [OVERRIDDEN]: 14 }, 7);
   assert.equal(findings.length, 1);
   assert.equal(findings[0]?.rule, "max-workflow-inputs");
   assert.equal(findings[0]?.file, OVERRIDDEN);
@@ -39,30 +37,14 @@ test("a workflow one input over its own limit is flagged against that limit", ()
 });
 
 test("a workflow's own input limit applies when the global limit is off", () => {
-  const findings = evaluateWorkflowAndActionInputs(
-    [
-      { path: OVERRIDDEN, content: workflowWithInputs(14) },
-      { path: OTHER, content: workflowWithInputs(14) },
-    ],
-    0,
-    0,
-    { [OVERRIDDEN]: 13 },
-  );
+  const findings = evaluateInputs({ [OVERRIDDEN]: 14, [OTHER]: 14 }, 0);
   assert.equal(findings.length, 1);
   assert.equal(findings[0]?.file, OVERRIDDEN);
   assert.equal(findings[0]?.limit, 13);
 });
 
 test("workflows without their own limit keep the global input limit", () => {
-  const findings = evaluateWorkflowAndActionInputs(
-    [
-      { path: OVERRIDDEN, content: workflowWithInputs(8) },
-      { path: OTHER, content: workflowWithInputs(8) },
-    ],
-    7,
-    7,
-    { [OVERRIDDEN]: 13 },
-  );
+  const findings = evaluateInputs({ [OVERRIDDEN]: 8, [OTHER]: 8 }, 7);
   assert.equal(findings.length, 1);
   assert.equal(findings[0]?.file, OTHER);
   assert.equal(findings[0]?.limit, 7);
