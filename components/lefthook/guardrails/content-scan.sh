@@ -3,7 +3,7 @@
 
 find_part() {
   printf -v "$1" '%s' "$here/$2"
-  [[ -f "$here/$2" ]] || printf -v "$1" '%s' "$here/../$3/$2"
+  [[ -f "$here/$2" || ! -d "$here/../$3" ]] || printf -v "$1" '%s' "$here/../$3/$2"
 }
 find_part secret_lib secret-patterns.sh lib/secret-detection
 find_part hook_json hook-json.sh hooks
@@ -19,10 +19,12 @@ HOW_TO_RESTORE='restore it from Git or run the sync that writes it; for an insta
 require_scan_program() {
   [[ -s "$1" ]] && return 0
   printf 'guardrails: %s is missing or empty in %s, so the content scan did not run. Fix: %s. Not a fix: skipping the hook or writing the file by hand.\n' \
-    "${1##*/}" "$here" "$HOW_TO_RESTORE" >&2
+    "${1##*/}" "$(cd "${1%/*}" && pwd)" "$HOW_TO_RESTORE" >&2
   return 1
 }
-require_scan_program "$commit_ranges_awk" || return 1
+for scan_part in "$commit_ranges_awk" "$hook_json" "$hook_stdin" "$hook_git" "$hook_path" "$secret_lib" "$path_lib" "$gitleaks_scan"; do
+  require_scan_program "$scan_part" || return 1
+done
 # shellcheck source=hook-json.sh
 . "$hook_json" || return 1
 # shellcheck source=hook-stdin.sh

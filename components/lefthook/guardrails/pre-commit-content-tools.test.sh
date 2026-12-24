@@ -186,12 +186,14 @@ expect "the plugin folder layout: the pre-push scan loads through the wrapper" "
   "$(CHECK="$COPY/git-hooks/pre-push-content.sh" check "$REPO" </dev/null)"
 git init -q "$COPY"
 git -C "$COPY" add .
-for part in git-hooks/{commit,non-reindent}-ranges.awk lib/git-hooks/shared/{changed-ranges,nul-blob-paths}.awk; do
+for part in git-hooks/{{commit,non-reindent}-ranges.awk,gitleaks-scan.sh} hooks/hook-{json,stdin,git,path}.sh \
+  lib/secret-detection/secret-patterns.sh lib/path-detection/hardcoded-path-patterns.sh \
+  lib/git-hooks/shared/{missing-tool.sh,{changed-ranges,nul-blob-paths}.awk}; do
   for state in missing empty; do
     spoil_part "$state" "$COPY/$part"
     got="$(CHECK="$COPY/git-hooks/pre-commit-content.sh" check "$REPO")"
     folder="$COPY/${part%/*}"
-    [[ "$part" == git-hooks/* ]] || folder="$COPY/git-hooks/../${part%/*}"
+    [[ "$part" != lib/git-hooks/* ]] || folder="$COPY/git-hooks/../${part%/*}"
     expect "with ${part##*/} $state the hook stops and names the fix" "1|yes" \
       "${got%%|*}|$(states_restore_fix "$got" "${part##*/}" "$folder")"
     git -C "$COPY" restore "$part"
