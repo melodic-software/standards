@@ -34,32 +34,30 @@ check_failing_fb() {
 SCAN_ERR='guardrails: the content scan did not finish, so this change was not fully scanned; fix the tool failure named above, then commit again.'
 if ((HAS_GL)); then
   for c in \
-    'the gitleaks scan|--staged|token=%s\n' \
-    'the reindent line filter|non-reindent-ranges.awk|see '"$FAKE_LINUX"' here %.0s\n' \
-    'the findings sort|-k1,1|token=%s\n'; do
+    'the gitleaks scan|--staged|token='"$FAKE_GHP"'\n' \
+    'the reindent line filter|non-reindent-ranges.awk|see '"$FAKE_LINUX"' here\n' \
+    'the findings sort|-k1,1|token='"$FAKE_GHP"'\n'; do
     IFS='|' read -r label marker body <<<"$c"
     new_repo
-    # shellcheck disable=SC2059 # body is the fixture format
-    printf "line one\nline two\n$body" "$FAKE_GHP" >"$REPO/notes.md"
+    printf 'line one\nline two\n%b' "$body" >"$REPO/notes.md"
     git -C "$REPO" add notes.md
     expect "a failing scan tool blocks: $label" "1|$SCAN_ERR" "$(check_failing "$REPO" "$marker")"
   done
 fi
 for c in \
-  'the changed-line ranges|/^\+\+\+ /|token=%s\n' \
-  'the added-lines filter|left == 1|token=%s\n' \
-  'the findings filter|match($0, /:[0-9]+: /)|token=%s\n' \
-  'the path findings|found[id]|see '"$FAKE_LINUX"' here %.0s\n' \
-  'the per-file path findings|tag=|accent \303\251 %.0s\n' \
-  'the macOS Shared re-test|keep=|a '"$FAKE_MAC_SHARED"' b '"$FAKE_MAC"' %.0s\n' \
-  'the secret prefilter grep|-hE|token=%s\n' \
-  'the secret findings sed|(line|token=%s\n' \
-  'the fallback findings sort|-k1,1n|token=%s\n' \
-  'the findings cut|-f3-|token=%s\n'; do
+  'the changed-line ranges|/^\+\+\+ /|token='"$FAKE_GHP"'\n' \
+  'the added-lines filter|left == 1|token='"$FAKE_GHP"'\n' \
+  'the findings filter|match($0, /:[0-9]+: /)|token='"$FAKE_GHP"'\n' \
+  'the path findings|found[id]|see '"$FAKE_LINUX"' here\n' \
+  'the per-file path findings|tag=|accent \303\251\n' \
+  'the macOS Shared re-test|keep=|a '"$FAKE_MAC_SHARED"' b '"$FAKE_MAC"'\n' \
+  'the secret prefilter grep|-hE|token='"$FAKE_GHP"'\n' \
+  'the secret findings sed|(line|token='"$FAKE_GHP"'\n' \
+  'the fallback findings sort|-k1,1n|token='"$FAKE_GHP"'\n' \
+  'the findings cut|-f3-|token='"$FAKE_GHP"'\n'; do
   IFS='|' read -r label marker body <<<"$c"
   new_repo
-  # shellcheck disable=SC2059 # body is the fixture format
-  printf "line one\nline two\n$body" "$FAKE_GHP" >"$REPO/notes.md"
+  printf 'line one\nline two\n%b' "$body" >"$REPO/notes.md"
   git -C "$REPO" add notes.md
   expect "a failing fallback scan tool blocks: $label" "1|$SCAN_ERR" "$(check_failing_fb "$REPO" "$marker")"
 done
@@ -98,11 +96,10 @@ new_repo
 printf 'MZ\0token=%s\n' "$FAKE_GHP" >"$REPO/n.bin"
 git -C "$REPO" add n.bin
 expect "a failing scan tool blocks: the NUL-file pass merge" "1|$SCAN_ERR" "$(check_failing "$REPO" 'p2 = 1')"
-for c in 'notes.md|token=%s\n' 'n.bin|MZ\0token=%s\n'; do
+for c in 'notes.md|token='"$FAKE_GHP"'\n' 'n.bin|MZ\0token='"$FAKE_GHP"'\n'; do
   IFS='|' read -r f body <<<"$c"
   new_repo
-  # shellcheck disable=SC2059 # body is the fixture format
-  printf "$body" "$FAKE_GHP" >"$REPO/$f"
+  printf '%b' "$body" >"$REPO/$f"
   git -C "$REPO" add "$f"
   expect "a secret whose label step prints nothing still blocks: $f" "1|$HINT" "$(SHIM_RC=0 check_failing_fb "$REPO" '-d: -f1')"
   err="$(cd "$REPO" && PATH="$SHIMS_FB:$NO_GL" SHIM_FAIL='-d: -f1' SHIM_RC=0 "$BASH" "$CHECK" 2>&1 >/dev/null)"

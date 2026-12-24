@@ -1,4 +1,4 @@
-# shellcheck shell=bash disable=SC2154 # here, CHECKS_TMP, CHECKS_EMPTY_TREE, HPP_UPPER, HPP_LOWER, MAX_BYTES, scan_root, scan_error, scan_commit, scan_ids, tab, gitleaks_cfg_base come from content-scan.sh
+# shellcheck shell=bash disable=SC2154 # outside-limit: content-scan.sh, which sources this file, sets or sources every variable that this file reads but does not set
 
 non_reindent_ranges_awk="$here/non-reindent-ranges.awk"
 [[ -f "$non_reindent_ranges_awk" ]] || non_reindent_ranges_awk="$here/../git-hooks/non-reindent-ranges.awk"

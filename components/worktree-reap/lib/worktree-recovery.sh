@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2034 # worktree-reap.sh reads RECOVERY_REASON and the RECOVERY_* counters
 
 RECOVERY_REFS=0 RECOVERY_REFS_KIB=0 RECOVERY_ARCHIVES=0 RECOVERY_ARCHIVES_KIB=0
 RECOVERY_EXPIRED_REFS=0 RECOVERY_EXPIRED_ARCHIVES=0
@@ -265,6 +264,7 @@ recovery_write() {
   file="$(recovery_name "$1" "$stamp" "$3")" || return 1
   ref="refs/reaped/$stamp/$3"
   if ! result="$(recovery_publish "$1" "$2" "$3" "$4" "$dir" "$ref" "$7" "$8" "$file" "${@:9}")"; then
+    # shellcheck disable=SC2034 # outside-limit: only worktree-reap.sh, which sources this file, reads it
     RECOVERY_REASON="${result:-recovery-failed}"
     return 1
   fi

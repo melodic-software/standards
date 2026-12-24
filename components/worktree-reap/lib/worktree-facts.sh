@@ -31,7 +31,7 @@ worktree_operation_idle() {
   local marker
   for marker in MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD BISECT_LOG rebase-merge rebase-apply sequencer; do
     if [[ -e "$1/$marker" || -L "$1/$marker" ]]; then
-      # shellcheck disable=SC2034 # The removal hook reports the blocking marker.
+      # shellcheck disable=SC2034 # outside-limit: only worktree-remove-gate.sh in claude-code-plugins, which sources its copy of this file, reads it
       WORKTREE_OPERATION="$marker"
       return 1
     fi

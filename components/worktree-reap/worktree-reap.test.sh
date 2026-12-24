@@ -179,7 +179,7 @@ PROC_EMPTY="$TEST_TMPDIR/proc-empty"
 mkdir -p "$PROC_EMPTY"
 rc_empty=0
 OUT_EMPTY="$(PROC_OK="$PROC_EMPTY" reap_out --root "$ROOT_PROC")" || rc_empty=$?
-if $is_windows; then
+if is_windows; then
   assert_contains "unreadable/empty /proc fails closed with process-scan skip" "$OUT_EMPTY" "process-scan=1"
 else
   assert_exit "unreadable/empty /proc fails closed with exit 3" 3 "$rc_empty"
@@ -417,7 +417,7 @@ RUN_ODD="$(WORKTREE_REAP_SCRIPTS="$ODD_SCRIPTS" run_reap --root "$ROOT_OK" --dry
 assert_eq "record: carried diff exit 1 with an unlisted status is keep carried-unreadable" \
   "keep carried-unreadable kept" "$(row "$RUN_ODD" /wt-ok)"
 
-if $is_windows; then
+if is_windows; then
   skip_case "record: a path holding a quote and a backslash: Windows file names cannot hold either"
 else
   ROOT_Q="$TEST_TMPDIR/root-q"
@@ -503,7 +503,7 @@ win_shim() {
   printf '#!/usr/bin/env bash\necho %s\n' "$1" >"$dir/uname"
   printf '%s\n' '#!/usr/bin/env bash' '[[ "$*" == *Win32_Process* ]] || exit 0' >"$dir/powershell.exe"
   printf 'printf %%s %q\n' "$2" >>"$dir/powershell.exe"
-  $is_windows || printf '#!/usr/bin/env bash\nprintf "%%s\\n" "${@: -1}"\n' >"$dir/cygpath"
+  is_windows || printf '#!/usr/bin/env bash\nprintf "%%s\\n" "${@: -1}"\n' >"$dir/cygpath"
   chmod +x "$dir"/*
   printf '%s' "$dir"
 }
@@ -538,7 +538,7 @@ assert_dir_exists "Windows bash: the dry run renames nothing" "$ROOT_WIN/wt"
 landed_root root-native-late >/dev/null
 late_shim="$(win_shim MINGW64_NT-10.0-26100 "$WIN_CAPTURE" -late)"
 native="$(physical_dir "$TEST_TMPDIR/root-native-late/wt")"
-if $is_windows; then native="$(cygpath -m -l -- "$native")"; fi
+if is_windows; then native="$(cygpath -m -l -- "$native")"; fi
 cat >"$late_shim/git" <<'EOF'
 #!/usr/bin/env bash
 if [[ "$3" == ls-files && "$4" == -o && -n "$("$LATE_GIT" -C "$LATE_WT" for-each-ref --count=1 --format=x refs/reaped/)" ]]; then
@@ -646,7 +646,7 @@ win_held_case() {
   esac
   assert_dir_exists "native Windows ($what): the held worktree stays on disk" "$root/wt"
 }
-if $is_windows; then
+if is_windows; then
   win_held_case win-cwd "current directory at the worktree root" '[IO.Directory]::SetCurrentDirectory($env:HOLD_WT)'
   win_held_case win-cwd-sub "current directory in a subdirectory" \
     '[IO.Directory]::SetCurrentDirectory((Join-Path $env:HOLD_WT "sub"))'
@@ -692,7 +692,7 @@ for missing in worktree-holders.sh worktree-live-targets.pl; do
 done
 
 PS_PATH=""
-$is_windows && PS_PATH=":$(dirname "$(command -v powershell.exe)")"
+is_windows && PS_PATH=":$(dirname "$(command -v powershell.exe)")"
 FARM="$TEST_TMPDIR/path-no-gnu"
 path_without "$FARM" realpath timeout gtimeout flock powershell
 NO_PRINTF="$TEST_TMPDIR/find-no-printf"
@@ -712,7 +712,7 @@ OUT_NOGNU="$(reap_env env PATH="$NO_GNU_PATH" WORKTREE_REAP_PROC_ROOT="$PROC_OK"
   bash "$REAP" --root "$ROOT_NOGNU" --log "$NOGNU_LOG" --no-pr-proof 2>&1)"
 assert_exit "no GNU tools: a reap through every fallback exits 0" 0 "$?"
 NOGNU_FALLBACKS="find -printf: readlink,timeout: shell watchdog,flock: perl"
-$is_windows || NOGNU_FALLBACKS="realpath -e: cd -P,$NOGNU_FALLBACKS"
+is_windows || NOGNU_FALLBACKS="realpath -e: cd -P,$NOGNU_FALLBACKS"
 assert_contains "no GNU tools: the run names each fallback it took" "$OUT_NOGNU" "tool fallbacks: $NOGNU_FALLBACKS"
 assert_contains "no GNU tools: the cd -P fallback resolves the root" "$OUT_NOGNU" "roots $(physical_dir "$ROOT_NOGNU")"
 assert_dir_absent "no GNU tools: the readlink scan sees /proc entries, so the landed worktree is removed" "$ROOT_NOGNU/wt"
