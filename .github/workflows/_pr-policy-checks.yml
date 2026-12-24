@@ -67,6 +67,20 @@ jobs:
                 plugins/toolchain/skills/check/scripts
                 schemas/ecosystem-commands
               persist-credentials: false
+          - name: Check out the Python files and the type check of claude-code-plugins
+            if: ${{ !cancelled() && inputs.run-policy }}
+            uses: actions/checkout@v7
+            with:
+              repository: melodic-software/claude-code-plugins
+              ref: main
+              path: .work/claude-code-plugins
+              sparse-checkout: |
+                *.py
+                *.pyi
+                /pyrightconfig.json
+                /.github/requirements-pyright.txt
+              sparse-checkout-cone-mode: false
+              persist-credentials: false
           - name: Check out the ci-workflows actions
             if: ${{ !cancelled() }}
             uses: actions/checkout@v7
@@ -96,7 +110,7 @@ jobs:
             run: node .github/capabilities/ci-tools/run-policies.ts run-suites
           - name: Test CI tools and the fleet audits
             if: ${{ !cancelled() && inputs.run-policy }}
-            run: node --test .github/capabilities/ci-tools/ci-tools.test.ts .github/capabilities/ci-tools/check-callers.test.ts .github/capabilities/fleet-audit/audit-fleet.test.ts .github/capabilities/scheduled-workflows/audit-scheduled-workflows.test.ts
+            run: node --test .github/capabilities/ci-tools/ci-tools.test.ts .github/capabilities/ci-tools/check-callers.test.ts .github/capabilities/ci-tools/check-synced-python.test.ts .github/capabilities/fleet-audit/audit-fleet.test.ts .github/capabilities/scheduled-workflows/audit-scheduled-workflows.test.ts
           - name: Test and enforce max-file-lines policy
             if: ${{ !cancelled() }}
             env:
@@ -136,6 +150,11 @@ jobs:
           - name: Test distribution engine and manifest
             if: ${{ !cancelled() && inputs.run-policy }}
             run: node .github/capabilities/ci-tools/run-policies.ts distribution
+          - name: Check the types of the Python files that go to claude-code-plugins
+            if: ${{ !cancelled() && inputs.run-policy }}
+            env:
+              CLAUDE_CODE_PLUGINS_DIR: ${{ github.workspace }}/.work/claude-code-plugins
+            run: node .github/capabilities/ci-tools/check-synced-python.ts
           - name: Test the ecosystem command records
             if: ${{ !cancelled() }}
             env:
