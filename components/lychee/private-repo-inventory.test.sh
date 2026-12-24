@@ -57,6 +57,10 @@ assert_exit 'check fails when an excluded repo is public' 1 $?
 assert_contains 'the wrongly excluded repo is named' "$out" 'beta is public but excluded as private'
 assert_contains 'the regenerated entry drops it' "$out" '/(alpha|gamma)(\.git)?'
 
+out="$(env 'BASH_FUNC_shopt%%=() { return 1; }' bash "$script" list --config "$config" 2>&1)"
+assert_exit 'a Bash without inherit_errexit is refused' 2 $?
+assert_contains 'the refusal names the Bash version to install' "$out" 'needs Bash 4.4 or newer'
+
 write_config "$work/unsorted.toml" 'gamma|alpha|beta' 'gamma|alpha|beta'
 out="$(bash "$script" check --config "$work/unsorted.toml" --public-list "$work/public.txt" 2>&1)"
 assert_exit 'check fails on an unsorted alternation' 1 $?
