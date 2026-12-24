@@ -88,7 +88,7 @@ test("runEcosystemRadar returns hasFindings=false when all runtimes and tools ar
   assert.match(report.summaryMarkdown, /within healthy EOL/u);
 });
 
-test("runEcosystemRadar flags missing cycle, scoped major tag jump, unparseable tag, and incomplete fetch errors", async () => {
+test("runEcosystemRadar flags missing cycle, scoped major tag jump, unparsable tag, and incomplete fetch errors", async () => {
   const registry = validateRegistry({
     schemaVersion: 1,
     thresholds: { eolWarningMonths: 6, staleRepoMonths: 18, minScorecardScore: 6.5 },

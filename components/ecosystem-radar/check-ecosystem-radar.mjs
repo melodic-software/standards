@@ -266,7 +266,7 @@ function evaluateMajorVersionJump(tool, latestRelease, errors) {
     errors?.push({
       subject: tool.id,
       source: "github-release-tag",
-      message: `Unparseable release tag ${JSON.stringify(latestRelease.tag_name)}`,
+      message: `Unparsable release tag ${JSON.stringify(latestRelease.tag_name)}`,
     });
     return [];
   }
