@@ -310,25 +310,50 @@ function listLines({ text, variables, substitutions }) {
     .filter((line) => line && !(hasReferences && REFERENCES_ONLY_RE.test(line)));
 }
 
+function runSteps(first) {
+  const pending = [first];
+  let result;
+  while (pending.length > 0) {
+    const { done, value } = pending.at(-1).next(result);
+    if (done) pending.pop();
+    else pending.push(value);
+    result = done ? value : undefined;
+  }
+  return result;
+}
+
 function createSizeComparison(assignments) {
   const sizes = new Map();
-  const measure = (words) => words.reduce((total, word) => total + measureWord(word), 0);
-  const findLongest = (values) =>
-    values.reduce((a, b) => (measure(b.words) > measure(a.words) ? b : a), values[0]);
-  const measureWord = (word) => {
-    if (!sizes.has(word.start)) {
-      sizes.set(word.start, 0);
-      const values = word.variables.map((name) => resolveVariable(assignments, name, word));
-      const used = values.flatMap((options) => findLongest(options)?.words ?? []);
-      const size = listLines(word).length + measure([...used, ...printedWords(word)]);
-      sizes.set(word.start, size);
+  function* measure(words) {
+    let total = 0;
+    for (const word of words) total += sizes.get(word.start) ?? (yield measureWord(word));
+    return total;
+  }
+  function* pickLongest(values) {
+    let [longest] = values;
+    for (const value of values) {
+      const size = yield measure(value.words);
+      if (size > (yield measure(longest.words))) longest = value;
     }
-    return sizes.get(word.start);
-  };
+    return longest;
+  }
+  function* measureWord(word) {
+    sizes.set(word.start, 0);
+    const used = [];
+    for (const name of word.variables) {
+      const longest = yield pickLongest(resolveVariable(assignments, name, word));
+      used.push(longest?.words ?? []);
+    }
+    const partSize = yield measure([...used.flat(), ...printedWords(word)]);
+    const size = listLines(word).length + partSize;
+    sizes.set(word.start, size);
+    return size;
+  }
+  const findLongest = (values) => runSteps(pickLongest(values));
   const keepLongest = (values) => {
     if (values.length <= MAX_ALTERNATIVES) return values;
     return values
-      .map((value) => ({ value, size: measure(value.words) }))
+      .map((value) => ({ value, size: runSteps(measure(value.words)) }))
       .sort((a, b) => b.size - a.size)
       .slice(0, MAX_ALTERNATIVES)
       .map(({ value }) => value);
@@ -339,7 +364,7 @@ function createSizeComparison(assignments) {
 function collectParts(words, choices, { assignments, findLongest, keepLongest }) {
   const parts = new Map();
   const alternatives = [];
-  const collect = (word) => {
+  function* collect(word) {
     if (parts.has(word.start)) return;
     parts.set(word.start, word);
     for (const name of word.variables) {
@@ -347,11 +372,11 @@ function collectParts(words, choices, { assignments, findLongest, keepLongest })
       const chosen = values.find(({ start }) => choices.includes(start));
       const value = chosen ?? findLongest(values);
       if (!chosen) alternatives.push(values.filter((other) => other !== value));
-      value?.words.forEach(collect);
+      for (const part of value?.words ?? []) yield collect(part);
     }
-    printedWords(word).forEach(collect);
-  };
-  words.forEach(collect);
+    for (const part of printedWords(word)) yield collect(part);
+  }
+  for (const word of words) runSteps(collect(word));
   return { parts: [...parts.values()], alternatives: keepLongest(alternatives.flat()) };
 }
 
