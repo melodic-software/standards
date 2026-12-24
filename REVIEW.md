@@ -106,8 +106,9 @@ Checks:
 - A code comment with a link that the change adds goes when it restates the
   code or its source, explains a workaround, or points at a decision record of
   the reviewed repository. A doc comment goes when nothing outside the
-  repository calls what it documents. The comment lint judges all other
-  comments; report nothing about those. Report the pattern once, with
+  repository calls what it documents and no tool or program reads it (docs,
+  command help, `//export`, checked JSDoc types). The comment lint judges all
+  other comments; report nothing about those. Report the pattern once, with
   deletion as the fix, as a Suggestion (in CI a `warning` in the category
   `maintainability`). Never tag it `blocking`
   (`standards/review/code-quality.md#style`).
