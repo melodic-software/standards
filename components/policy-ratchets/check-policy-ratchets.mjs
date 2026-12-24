@@ -292,7 +292,7 @@ function separateFixtures(entries) {
   return { files, fixtureFiles };
 }
 
-function collectPolicyScanFiles(rootDir, trackedFiles, { readEntry } = openWorkingTree(rootDir)) {
+function collectPolicyScanFiles(trackedFiles, { readEntry }) {
   const collected = { files: [], bidiFiles: [], fixtureFiles: [] };
   for (const normalized of trackedFiles) {
     if (isBinaryPath(normalized)) continue;
@@ -539,7 +539,7 @@ function loadMutationReport(rootDir, reportPath) {
 }
 
 function collectWholeTree(rootDir, comparisonCommit, source) {
-  const { files } = collectPolicyScanFiles(rootDir, listTrackedFiles(rootDir), source);
+  const { files } = collectPolicyScanFiles(listTrackedFiles(rootDir), source);
   if (!comparisonCommit) return { repositoryFiles: files };
   const { baseFiles } = collectBaseSnapshot(rootDir, comparisonCommit, files, source);
   return { repositoryFiles: files, baseRepositoryFiles: baseFiles };
@@ -645,11 +645,7 @@ export function runPolicyRatchets(options = {}) {
     ? selectStagedFiles(rootDir, comparisonCommit)
     : selectWorkingTreeFiles(rootDir, comparisonCommit, options);
   const gitBinaryPaths = collectGitBinaryPaths(rootDir, trackedFiles, baseRef);
-  const { files, bidiFiles, fixtureFiles } = collectPolicyScanFiles(
-    rootDir,
-    trackedFiles,
-    sources[0],
-  );
+  const { files, bidiFiles, fixtureFiles } = collectPolicyScanFiles(trackedFiles, sources[0]);
   const comparedFiles = [...files, ...fixtureFiles];
   const baseSnapshots = sources.map((source) =>
     comparisonCommit
