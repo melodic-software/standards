@@ -333,8 +333,10 @@ targets:
       - node-runtime
       - npm-config
       - pr-check-contract-caller
+      - pr-review-caller
+      - pr-unblock-caller
+      - red-main-recovery-caller
       - tsconfig
-    # Why the automation callers are not enrolled: https://github.com/melodic-software/standards/pull/1472
     locally-owned:
       editorconfig:
         reason: >-

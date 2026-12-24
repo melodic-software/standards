@@ -287,21 +287,20 @@ test("standards' own copies of the synced callers match their sources", async ()
   }
 });
 
-test("every private target carries the shared AI automation callers", async () => {
-  const automations = [
+test("every target carries the shared automation callers for its visibility", () => {
+  const everyTarget = [
     ["pr-review-caller", "pr-review-version-bump-caller"],
     ["red-main-recovery-caller"],
-    ["telemetry-schedule-caller"],
   ];
-  const privateTargets = Object.entries(manifest.targets).filter(
-    ([target]) => !isPublicTarget(target),
-  );
-  assert.ok(privateTargets.length > 0, "expected at least one private target");
-  for (const [target, definition] of privateTargets) {
+  const privateTarget = [["telemetry-schedule-caller"]];
+  const targets = Object.entries(manifest.targets);
+  assert.ok(targets.length > 0, "expected at least one target");
+  for (const [target, definition] of targets) {
     const referenced = [
       ...(definition.managed ?? []),
       ...Object.keys(definition["locally-owned"] ?? {}),
     ];
+    const automations = isPublicTarget(target) ? everyTarget : [...everyTarget, ...privateTarget];
     for (const alternatives of automations) {
       assert.ok(
         alternatives.some((component) => referenced.includes(component)),
