@@ -29,7 +29,7 @@ Review and classification lanes resolve policy layers strictly from the default 
 2. **Repository root policy:** `docs/review/policy.md` (backward-compatible fallback: `docs/review/owner-threat-model.md`). States the system's plain-English description and overrides across the four axes (**Risk**, **Architecture**, **Decisions**, **Break-glass**).
 3. **Nested directory policy:** `REVIEW-POLICY.md` in any directory, loaded **only** when the pull-request diff touches files under that directory.
 
-**Fail-closed policy self-edits:** Any pull request modifying `docs/review/**`, `**/REVIEW-POLICY.md`, `REVIEW.md`, or `CODEOWNERS` sets `policySelfEdit: true` and requires enforcing security and human review. A pull request may never weaken or bypass the policy governing its own merge.
+**Fail-closed policy self-edits:** Any pull request modifying `docs/review/**`, `**/REVIEW-POLICY.md`, `REVIEW.md`, or `CODEOWNERS` sets `policySelfEdit: true`. It needs a passing code review and security review, and an agent session merges it by hand. The security review calls the owner only for a critical security risk. A pull request may never weaken or bypass the policy governing its own merge.
 
 ## Rapid security-patch and Dependabot batch fast-track
 
@@ -42,4 +42,4 @@ Dependency and security-patch routing delegates to [`components/dependabot-polic
 
 - **Pattern-level deduplication:** Comment once per recurring pattern with representative file and line locations instead of repeating per-instance comments across every occurrence in the diff.
 - **No reopening closed findings:** On follow-up review rounds, inspect new and changed hunks only. Never reopen or re-raise findings already closed, resolved, or dismissed on untouched hunks unless new edits reintroduce the defect.
-- **Draft pull requests:** Automated review lanes skip draft pull requests by default while repositories keep `prContract.draft: "allow"` so proposal-only draft pull requests remain usable.
+- **Draft pull requests:** Automated review lanes skip draft pull requests by default while repositories keep `prContract.draft: "allow"` so Tier 2 draft pull requests remain usable.
