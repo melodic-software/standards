@@ -108,6 +108,9 @@ export function getLanguageProfile(language) {
   return PROFILES[language];
 }
 
+const BASH_IF_END_RE = /^fi\b|^(?:if|elif|else)\b.*;\s*fi\b/u;
+const BASH_ELSE_RE = /^(?:elif|else)\b/u;
+
 function trackIndentedConditional({ raw, language, startRe, currentDepth, startIndent }) {
   const trimmed = raw.trim();
   if (trimmed === "" || trimmed.startsWith("#")) {
@@ -117,12 +120,14 @@ function trackIndentedConditional({ raw, language, startRe, currentDepth, startI
       startIndent,
     };
   }
+  if (language === "bash") {
+    const opened = startRe.test(raw) ? 1 : 0;
+    const closed = BASH_IF_END_RE.test(trimmed) ? 1 : 0;
+    const depth = Math.max(0, currentDepth + opened - closed);
+    return { insideConditional: depth > 0 || BASH_ELSE_RE.test(trimmed), depth, startIndent };
+  }
   const indent = raw.length - raw.trimStart().length;
   if (currentDepth > 0) {
-    if (language === "bash" && /^\s*(?:fi|elif|else)\b/u.test(raw)) {
-      const nextDepth = trimmed.startsWith("fi") ? 0 : 1;
-      return { insideConditional: nextDepth > 0, depth: nextDepth, startIndent };
-    }
     if (language === "python" && indent <= startIndent && !/^(?:elif|else)\b/u.test(trimmed)) {
       return { insideConditional: false, depth: 0, startIndent: -1 };
     }

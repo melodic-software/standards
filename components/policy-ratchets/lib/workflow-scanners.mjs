@@ -4,7 +4,11 @@ import {
   normalizePath,
 } from "../../literal-ban-policy/lib/repository-paths.mjs";
 import { DEFAULT_RATCHETS } from "./defaults.mjs";
-import { countPackedFormatPlaceholders } from "./if-format-packing.mjs";
+import {
+  countPackedFormatPlaceholders,
+  findYamlComments,
+  stripYamlCommentsFromLines,
+} from "./if-format-packing.mjs";
 import {
   advanceNestedBlock,
   BLOCK_SCALAR_INDICATOR,
@@ -36,7 +40,7 @@ const ENV_KEY_BLOCK_RE = new RegExp(
 );
 const KEY_VALUE_LINE_RE = /^([ \t]*(?:-[ \t]+)?)(["']?)([A-Za-z0-9_.-]+)\2[ \t]*:([^\r\n]*)$/u;
 const SHA_PIN_COMMENT_RE = /@[0-9a-f]{40}["']?[ \t]+#[ \t]*v?[0-9][A-Za-z0-9._-]*[ \t]*$/u;
-const HEREDOC_START_RE = /<<-?\s*['"]?([A-Za-z_][A-Za-z0-9_]*)['"]?/u;
+const HEREDOC_START_RE = /(?<!<)<<-?\s*(?:('[^']+'|"[^"]+")|\\?([^\s'"\\;&|<>()]+))/gu;
 const LOGICAL_OP_RE = /&&|\|\|/gu;
 const FROM_JSON_RE = /\bfromJSON\s*\(/u;
 const SHELL_LINE_INDICATOR_PATTERNS = [
@@ -225,7 +229,9 @@ function collectExpressionValue(lines, index, keyIndent, tail) {
   const { blockLines, nextIndex } = collectBlockScalar(lines, index + 1, keyIndent);
   const value = BLOCK_SCALAR_INDICATOR_RE.test(tail)
     ? blockLines.join(" ")
-    : [tail, ...blockLines].join(" ").trim();
+    : stripYamlCommentsFromLines([tail, ...blockLines])
+        .join(" ")
+        .trim();
   return { value, nextIndex };
 }
 
@@ -424,17 +430,7 @@ export function evaluateWorkflowAndActionInputs(
 }
 
 function hasDisallowedInlineComment(line) {
-  let inSingle = false;
-  let inDouble = false;
-  for (let i = 0; i < line.length; i += 1) {
-    const ch = line[i];
-    if (ch === "'" && !inDouble) inSingle = !inSingle;
-    else if (ch === '"' && !inSingle) inDouble = !inDouble;
-    else if (ch === "#" && !inSingle && !inDouble && i > 0 && /\s/u.test(line[i - 1] ?? "")) {
-      return !SHA_PIN_COMMENT_RE.test(line);
-    }
-  }
-  return false;
+  return findYamlComments([line])[0] > 0 && !SHA_PIN_COMMENT_RE.test(line);
 }
 
 function makeCommentFinding(normalized, line, severity) {
@@ -458,21 +454,21 @@ function scanScriptBlockComments({
   severity,
   findings,
 }) {
-  let heredocDelimiter = null;
-  for (let index = startIndex; index < lines.length; index += 1) {
-    const raw = lines[index];
-    const trimmed = raw.trim();
-    if (trimmed.length === 0) continue;
-    if (indentOf(raw) <= blockIndent) return index;
-    if (heredocDelimiter !== null) {
-      if (trimmed === heredocDelimiter) heredocDelimiter = null;
-    } else if (trimmed.startsWith("#")) {
-      findings.push(makeCommentFinding(normalized, index + 1, severity));
+  const { blockLines, nextIndex } = collectBlockScalar(lines, startIndex, blockIndent);
+  const lastIndexes = new Map(blockLines.map((text, index) => [text, index]));
+  let heredocDelimiter;
+  for (const [index, text] of blockLines.entries()) {
+    if (heredocDelimiter !== undefined) {
+      if (text === heredocDelimiter) heredocDelimiter = undefined;
+    } else if (text.startsWith("#")) {
+      findings.push(makeCommentFinding(normalized, startIndex + index + 1, severity));
     } else {
-      heredocDelimiter = HEREDOC_START_RE.exec(trimmed)?.[1] ?? null;
+      heredocDelimiter = [...text.matchAll(HEREDOC_START_RE)]
+        .map(([, quoted, word]) => quoted?.slice(1, -1) ?? word)
+        .find((delimiter) => lastIndexes.get(delimiter) > index);
     }
   }
-  return lines.length;
+  return nextIndex;
 }
 
 function isSyncManagedCaller(normalized, lines) {

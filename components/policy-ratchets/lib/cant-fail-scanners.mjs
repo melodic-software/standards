@@ -25,6 +25,8 @@ import { resolveSeverity } from "./workflow-yaml.mjs";
 const JS_TEST_HEADER_RE =
   /^\s*(?:test|it)(?:\.(?:skip|only|concurrent))?\s*\(\s*(['"`])(.+?)\1\s*,/u;
 
+const MAX_TEST_LINES = 1000;
+
 function countNonMockAssertions(codeLines, profile, helperRe) {
   let totalAssertions = 0;
   let mockOnlyAssertions = 0;
@@ -386,7 +388,7 @@ function scanBraceLanguageBlocks({ file, lines, severity, language, headerMatche
   for (let i = 0; i < lines.length; i += 1) {
     const testName = headerMatcher(lines, i);
     if (testName === null) continue;
-    const block = extractBraceBlock(lines, i, 240, blockMode);
+    const block = extractBraceBlock(lines, i, MAX_TEST_LINES, blockMode);
     if (!block) continue;
     const bodyLines =
       language === "powershell" ? joinPowerShellPipelines(block.lines) : block.lines;

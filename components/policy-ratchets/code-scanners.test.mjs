@@ -412,6 +412,28 @@ test("evaluateCantFailTests treats PowerShell backticks as continuations and esc
   );
 });
 
+const bashKinds = (...lines) =>
+  evaluateCantFailTests(
+    [{ path: "tests/sample_test.sh", content: ["test_a() {", ...lines, "}"].join("\n") }],
+    "error",
+  ).map(({ kind }) => kind);
+
+test("evaluateCantFailTests ends a Bash conditional at its own fi", () => {
+  const nested = ["if a; then", "if b; then", "run", "fi", '[ "$x" = 1 ]', "fi"];
+  assert.deepEqual(bashKinds(...nested), ["conditional-assertion"]);
+  assert.deepEqual(bashKinds(...nested, '[ "$y" = 2 ]'), []);
+  assert.deepEqual(bashKinds("if a; then run; fi", '[ "$x" = 1 ]'), []);
+});
+
+test("evaluateCantFailTests reads a test of more than 240 lines", () => {
+  const content = ['test("long", () => {', ...Array(300).fill("  run();"), "});"].join("\n");
+  const findings = evaluateCantFailTests([{ path: "src/long.test.ts", content }], "error");
+  assert.deepEqual(
+    findings.map(({ name, kind }) => [name, kind]),
+    [["long", "zero-assertion"]],
+  );
+});
+
 test("Go failure guards check the result even when the failure call is skipped", () => {
   const checks = {
     Compare: 'if got != want { t.Errorf("got %v", got) }',
