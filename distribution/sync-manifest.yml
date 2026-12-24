@@ -11,6 +11,9 @@ components:
   codeql-scan:
     files:
       components/codeql-scan/maintenance-scan-codeql.yml: .github/workflows/maintenance-scan-codeql.yml
+  command-label-caller:
+    files:
+      components/command-label/on-command-label.yml: .github/workflows/on-command-label.yml
   comment-hygiene:
     files:
       components/comment-hygiene/comment-hygiene-patterns.sh: tools/shared/comment-hygiene/comment-hygiene-patterns.sh
@@ -85,6 +88,9 @@ components:
       components/issue-body-contract/forms/bug-report.yml: .github/ISSUE_TEMPLATE/bug-report.yml
       components/issue-body-contract/forms/feature-request.yml: .github/ISSUE_TEMPLATE/feature-request.yml
       components/issue-body-contract/forms/task.yml: .github/ISSUE_TEMPLATE/task.yml
+  issue-triage-caller:
+    files:
+      components/issue-triage/on-issue-triage.yml: .github/workflows/on-issue-triage.yml
   lychee-online-claude-code-plugins:
     files:
       components/lychee-online/targets/claude-code-plugins.yml: .github/workflows/maintenance-check-links-online.yml
@@ -112,6 +118,9 @@ components:
   pr-check-contract-caller:
     files:
       components/pr-check-contract/pr-check-contract.yml: .github/workflows/pr-check-contract.yml
+  pr-merge-caller:
+    files:
+      components/pr-merge/on-pull-request-merge.yml: .github/workflows/on-pull-request-merge.yml
   pr-review-caller:
     files:
       components/pr-review/on-pull-request-review.yml: .github/workflows/on-pull-request-review.yml
@@ -150,6 +159,12 @@ components:
   tsconfig:
     files:
       components/tsconfig/tsconfig.json: .github/standards/tsconfig/tsconfig.json
+  work-admission-caller:
+    files:
+      components/work-admission/on-work-admission.yml: .github/workflows/on-work-admission.yml
+  work-implement-caller:
+    files:
+      components/work-implement/on-work-implement.yml: .github/workflows/on-work-implement.yml
   worktree-reap:
     files:
       components/worktree-reap/landed-work.sh: plugins/source-control/scripts/landed-work.sh
@@ -209,16 +224,21 @@ targets:
     managed:
       - biome
       - codeql-scan
+      - command-label-caller
       - editorconfig
+      - issue-triage-caller
       - node-runtime
       - npm-config
       - pr-check-contract-caller
+      - pr-merge-caller
       - pr-review-caller
       - pr-unblock-caller
       - red-main-recovery-caller
       - repository-text
       - telemetry-schedule-caller
       - tsconfig
+      - work-admission-caller
+      - work-implement-caller
   melodic-software/azure-iac:
     managed:
       - biome

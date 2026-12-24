@@ -1,0 +1,59 @@
+name: On Pull Request Merge
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr-number:
+        description: Positive integer pull request number to reconcile merge state.
+        required: true
+        type: string
+      head-sha:
+        description: Exact 40-hex commit SHA under merge evaluation.
+        required: true
+        type: string
+      pipeline-outcome:
+        description: Consolidated PR pipeline outcome (pass, hold, or fail).
+        required: false
+        type: choice
+        options: [pass, hold, fail]
+        default: pass
+      base-ref:
+        description: Target base branch name.
+        required: false
+        type: string
+        default: main
+
+permissions: {}
+
+concurrency:
+  group: on-pull-request-merge-${{ inputs['pr-number'] || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  verify-trigger:
+    name: Verify Trigger
+    if: >-
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
+      vars.AUTOMATION_LANES_ENABLED == 'true' &&
+      vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
+    cache-mode: none
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+    uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
+
+  merge-pull-request:
+    name: Merge Pull Request
+    needs: [verify-trigger]
+    if: ${{ !cancelled() && needs.verify-trigger.outputs.proceed == 'true' }}
+    cache-mode: none
+    permissions:
+      contents: read
+      id-token: write
+    uses: melodic-software/ci-workflows/.github/workflows/merge-pull-request.yml@main
+    with:
+      pr-number: ${{ inputs['pr-number'] }}
+      head-sha: ${{ inputs['head-sha'] }}
+      pipeline-outcome: ${{ inputs['pipeline-outcome'] || 'pass' }}
+      options-json: ${{ format('{{"base-ref":{0},"verify-hold":"false","merge-enabled":"true","is-fork":"false","is-draft":"false","config-path":"automation.json","broker-url":{1},"broker-audience":{2},"traceparent":{3}}}', toJSON(inputs['base-ref'] || 'main'), toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.verify-trigger.outputs.traceparent)) }}

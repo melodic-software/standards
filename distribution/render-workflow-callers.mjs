@@ -363,6 +363,319 @@ ${VERIFY_TRIGGER_JOB}
 `;
 }
 
+function renderIssueTriage() {
+  return `name: On Issue Triage
+
+on:
+  issues:
+    types: [opened, reopened]
+  workflow_dispatch:
+    inputs:
+      issue-number:
+        description: Positive integer issue number to triage.
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: on-issue-triage-\${{ inputs['issue-number'] || github.event.issue.number || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  verify-trigger:
+    name: Verify Trigger
+    if: >-
+      vars.AUTOMATION_LANES_ENABLED == 'true' &&
+      vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
+    cache-mode: none
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+    uses: ${ciUses(".github/workflows/verify-trigger.yml")}
+    with:
+      options-json: \${{ format('{{"bot-sender-ids":{0}}}', toJSON(github.event.sender.login == 'github-actions[bot]' && format('{0}', github.event.sender.id) || '')) }}
+
+  triage-work-item:
+    name: Triage Work Item
+    needs: [verify-trigger]
+    if: \${{ !cancelled() && needs.verify-trigger.outputs.proceed == 'true' }}
+    cache-mode: none
+    permissions:
+      contents: read
+      id-token: write
+      issues: write
+    uses: ${ciUses(".github/workflows/triage-work-item.yml")}
+    with:
+      issue-number: \${{ inputs['issue-number'] || format('{0}', github.event.issue.number) }}
+      options-json: \${{ format('{{"role":"issue-lane","config-path":"automation.json","broker-url":{0},"broker-audience":{1},"traceparent":{2}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.verify-trigger.outputs.traceparent)) }}
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN }}
+      FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
+`;
+}
+
+function renderCommandLabel() {
+  return `name: On Command Label
+
+on:
+  issues:
+    types: [labeled]
+  workflow_dispatch:
+    inputs:
+      issue-number:
+        description: Positive integer issue number for command dispatch.
+        required: true
+        type: string
+      command-label:
+        description: Command label to run (needs-exploration or needs-research).
+        required: false
+        type: choice
+        options: [needs-exploration, needs-research]
+        default: needs-exploration
+
+permissions: {}
+
+jobs:
+  verify-trigger:
+    name: Verify Trigger
+    if: >-
+      vars.AUTOMATION_LANES_ENABLED == 'true' &&
+      vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
+    cache-mode: none
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+    uses: ${ciUses(".github/workflows/verify-trigger.yml")}
+    with:
+      options-json: '{"app-label":"needs-exploration,needs-research"}'
+
+  explore:
+    name: Explore
+    needs: [verify-trigger]
+    if: >-
+      needs.verify-trigger.outputs.proceed == 'true' &&
+      (inputs['command-label'] || github.event.label.name) == 'needs-exploration'
+    concurrency:
+      group: on-command-label-\${{ inputs['issue-number'] || github.event.issue.number || github.run_id }}-explore
+      cancel-in-progress: false
+    cache-mode: none
+    permissions:
+      contents: read
+      id-token: write
+      issues: write
+    uses: ${ciUses(".github/workflows/explore.yml")}
+    with:
+      issue-number: \${{ inputs['issue-number'] || format('{0}', github.event.issue.number) }}
+      options-json: \${{ format('{{"command-label":"needs-exploration","role":"automations","config-path":"automation.json","broker-url":{0},"broker-audience":{1},"traceparent":{2}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.verify-trigger.outputs.traceparent)) }}
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
+      FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
+
+  research:
+    name: Research
+    needs: [verify-trigger]
+    if: >-
+      needs.verify-trigger.outputs.proceed == 'true' &&
+      (inputs['command-label'] || github.event.label.name) == 'needs-research'
+    concurrency:
+      group: on-command-label-\${{ inputs['issue-number'] || github.event.issue.number || github.run_id }}-research
+      cancel-in-progress: false
+    cache-mode: none
+    permissions:
+      contents: read
+      id-token: write
+      issues: write
+    uses: ${ciUses(".github/workflows/research.yml")}
+    with:
+      issue-number: \${{ inputs['issue-number'] || format('{0}', github.event.issue.number) }}
+      options-json: \${{ format('{{"command-label":"needs-research","role":"automations","config-path":"automation.json","broker-url":{0},"broker-audience":{1},"traceparent":{2}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.verify-trigger.outputs.traceparent)) }}
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
+      FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
+`;
+}
+
+function renderWorkAdmission() {
+  return `name: On Work Admission
+
+on:
+  schedule:
+    - cron: "23 4 * * *"
+  workflow_run:
+    workflows: [PR Require Checks]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      issue-number:
+        description: Optional issue number to admit; blank evaluates all eligible candidates.
+        required: false
+        type: string
+        default: ""
+
+permissions: {}
+
+jobs:
+  verify-trigger:
+    name: Verify Trigger
+    if: >-
+      vars.AUTOMATION_LANES_ENABLED == 'true' &&
+      vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
+    concurrency:
+      group: on-work-admission-verify
+      cancel-in-progress: true
+    cache-mode: none
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+    uses: ${ciUses(".github/workflows/verify-trigger.yml")}
+    with:
+      options-json: '{"trusted-workflow-run-path":".github/workflows/pr-require-checks.yml","trusted-workflow-run-job":"CI Status"}'
+
+  admit-work-items:
+    name: Admit Work Items
+    needs: [verify-trigger]
+    if: \${{ github.event_name == 'schedule' || needs.verify-trigger.outputs.proceed == 'true' }}
+    concurrency:
+      group: on-work-admission-admission
+      cancel-in-progress: false
+    cache-mode: none
+    permissions:
+      contents: read
+      id-token: write
+      issues: write
+    uses: ${ciUses(".github/workflows/admit-work-items.yml")}
+    with:
+      issue-number: \${{ inputs['issue-number'] || '' }}
+      options-json: \${{ format('{{"config-path":"automation.json","broker-url":{0},"broker-audience":{1},"traceparent":{2}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.verify-trigger.outputs.traceparent)) }}
+`;
+}
+
+function renderWorkImplement() {
+  return `name: On Work Implement
+
+on:
+  issues:
+    types: [field_added]
+  workflow_run:
+    workflows: [PR Require Checks]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      issue-number:
+        description: Optional explicit issue number; blank allocates next eligible WIP slot.
+        required: false
+        type: string
+        default: ""
+
+permissions: {}
+
+jobs:
+  verify-trigger:
+    name: Verify Trigger
+    if: >-
+      vars.AUTOMATION_LANES_ENABLED == 'true' &&
+      vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
+    cache-mode: none
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+    uses: ${ciUses(".github/workflows/verify-trigger.yml")}
+    with:
+      options-json: '{"app-field-name":"Work status","app-field-option-name":"agent-ready","trusted-workflow-run-path":".github/workflows/pr-require-checks.yml","trusted-workflow-run-job":"CI Status","config-path":"automation.json"}'
+
+  implement-work-item:
+    name: Implement Work Item
+    needs: [verify-trigger]
+    if: >-
+      needs.verify-trigger.outputs.proceed == 'true' &&
+      (github.event_name != 'issues' || github.event.issue_field_value.option.name == 'agent-ready')
+    concurrency:
+      group: on-work-implement-\${{ inputs['issue-number'] || github.event.issue.number || 'allocate' }}
+      cancel-in-progress: false
+    cache-mode: none
+    permissions:
+      contents: read
+      id-token: write
+    uses: ${ciUses(".github/workflows/implement-work-item.yml")}
+    with:
+      issue-number: \${{ format('{0}', inputs['issue-number'] || github.event.issue.number || '') }}
+      options-json: \${{ format('{{"role":"automations","config-path":"automation.json","broker-url":{0},"broker-audience":{1},"traceparent":{2}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.verify-trigger.outputs.traceparent)) }}
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
+      FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
+`;
+}
+
+function renderPrMerge() {
+  return `name: On Pull Request Merge
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr-number:
+        description: Positive integer pull request number to reconcile merge state.
+        required: true
+        type: string
+      head-sha:
+        description: Exact 40-hex commit SHA under merge evaluation.
+        required: true
+        type: string
+      pipeline-outcome:
+        description: Consolidated PR pipeline outcome (pass, hold, or fail).
+        required: false
+        type: choice
+        options: [pass, hold, fail]
+        default: pass
+      base-ref:
+        description: Target base branch name.
+        required: false
+        type: string
+        default: main
+
+permissions: {}
+
+concurrency:
+  group: on-pull-request-merge-\${{ inputs['pr-number'] || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  verify-trigger:
+    name: Verify Trigger
+    if: >-
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
+      vars.AUTOMATION_LANES_ENABLED == 'true' &&
+      vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
+    cache-mode: none
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+    uses: ${ciUses(".github/workflows/verify-trigger.yml")}
+
+  merge-pull-request:
+    name: Merge Pull Request
+    needs: [verify-trigger]
+    if: \${{ !cancelled() && needs.verify-trigger.outputs.proceed == 'true' }}
+    cache-mode: none
+    permissions:
+      contents: read
+      id-token: write
+    uses: ${ciUses(".github/workflows/merge-pull-request.yml")}
+    with:
+      pr-number: \${{ inputs['pr-number'] }}
+      head-sha: \${{ inputs['head-sha'] }}
+      pipeline-outcome: \${{ inputs['pipeline-outcome'] || 'pass' }}
+      options-json: \${{ format('{{"base-ref":{0},"verify-hold":"false","merge-enabled":"true","is-fork":"false","is-draft":"false","config-path":"automation.json","broker-url":{1},"broker-audience":{2},"traceparent":{3}}}', toJSON(inputs['base-ref'] || 'main'), toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.verify-trigger.outputs.traceparent)) }}
+`;
+}
+
 export function renderAllCallers() {
   const prCheckContract = renderPrCheckContract();
   const prUnblock = renderPrUnblock();
@@ -370,8 +683,11 @@ export function renderAllCallers() {
   return {
     "components/codeql-scan/maintenance-scan-codeql.yml": codeqlScan,
     ".github/workflows/maintenance-scan-codeql.yml": codeqlScan,
+    "components/command-label/on-command-label.yml": renderCommandLabel(),
+    "components/issue-triage/on-issue-triage.yml": renderIssueTriage(),
     "components/pr-check-contract/pr-check-contract.yml": prCheckContract,
     ".github/workflows/pr-check-contract.yml": prCheckContract,
+    "components/pr-merge/on-pull-request-merge.yml": renderPrMerge(),
     "components/pr-review/on-pull-request-review.yml": renderPrReview(),
     "components/pr-review/on-pull-request-review-version-bump.yml": renderPrReview({
       versionBumpApp: "melodic-ai",
@@ -384,6 +700,8 @@ export function renderAllCallers() {
     "components/red-main-recovery/on-red-main-recovery.yml": renderRedMainRecovery(),
     "components/security-scan/maintenance-scan-secrets-and-code.yml": renderSecurityScan(),
     "components/telemetry-schedule/on-telemetry-schedule.yml": renderTelemetrySchedule(),
+    "components/work-admission/on-work-admission.yml": renderWorkAdmission(),
+    "components/work-implement/on-work-implement.yml": renderWorkImplement(),
   };
 }
 

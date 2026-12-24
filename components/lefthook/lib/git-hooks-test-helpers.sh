@@ -34,9 +34,11 @@ spoil_part() {
   [[ "$1" == missing ]] || : >"$2"
 }
 
+RESTORE_FIX='restore it from Git or run the sync that writes it; for an installed or fetched hook, repeat the install with --force (lefthook install --force for a folder in lefthook-remotes)'
+RESTORE_FIX_WITH_PLUGIN="$RESTORE_FIX; for an installed plugin, uninstall that plugin and install it again"
 states_restore_fix() {
-  local fix='Fix: restore it from Git or run the sync that writes it; for an installed or fetched hook, repeat the install with --force (lefthook install --force for a folder in lefthook-remotes). Not a fix: skipping the hook or writing the file by hand.'
-  [[ "$1" == *"$2 is missing or empty in $3, "*"$fix"* ]] && echo yes || echo no
+  local fix="${4:-$RESTORE_FIX_WITH_PLUGIN}"
+  [[ "$1" == *"$2 is missing or empty in $3, "*"Fix: $fix. Not a fix: "*" or writing the file by hand."* ]] && echo yes || echo no
 }
 
 says() { grep -qF -- "$2" <<<"$1" && echo yes || echo no; }

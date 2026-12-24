@@ -10,7 +10,7 @@
   esac
   for checks_program in missing-tool.sh changed-ranges.awk nul-blob-paths.awk; do
     [ -s "$CHECKS_LIB_DIR/$checks_program" ] && continue
-    printf '%s: %s is missing or empty in %s, so this check did not run. Fix: restore it from Git or run the sync that writes it; for an installed or fetched hook, repeat the install with --force (lefthook install --force for a folder in lefthook-remotes). Not a fix: skipping the hook or writing the file by hand.\n' \
+    printf '%s: %s is missing or empty in %s, so this check did not run. Fix: restore it from Git or run the sync that writes it; for an installed or fetched hook, repeat the install with --force (lefthook install --force for a folder in lefthook-remotes); for an installed plugin, uninstall that plugin and install it again. Not a fix: skipping the hook or writing the file by hand.\n' \
       "${0##*/}" "$checks_program" "$CHECKS_LIB_DIR" >&2
     exit 1
   done

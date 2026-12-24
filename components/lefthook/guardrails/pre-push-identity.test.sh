@@ -157,7 +157,7 @@ for part in push-destination.sh commit-identity.awk; do
     spoil_part "$state" "$WORK/partial/$part"
     out="$(CHECK="$WORK/partial/pre-push-identity.sh" new_push)"
     expect "with $part $state the guard stops and names the fix" "1|yes" \
-      "${out%%|*}|$(states_restore_fix "$out" "$part" "$WORK/partial")"
+      "${out%%|*}|$(states_restore_fix "$out" "$part" "$WORK/partial" "$RESTORE_FIX")"
     cp "$HERE/$part" "$WORK/partial"
     expect "restoring the $state $part clears that" "0|" "$(CHECK="$WORK/partial/pre-push-identity.sh" new_push)"
   done

@@ -4,7 +4,7 @@
     {
       "id": "switch-numeric-boolean",
       "target": "content",
-      "pattern": "\\b(?!CGO_ENABLED\\b)[A-Z][A-Z0-9_]*_(?:DISABLED|ENABLED)\\}?['\"]?\\s*(?:==|!=|=)\\s*['\"]?[01]['\"]?(?!\\d)",
+      "pattern": "\\b(?!CGO_ENABLED\\b)[A-Z][A-Z0-9_]*_(?:DISABLED|ENABLED)\\}?['\"]?\\s*(?:==|!=|=)\\s*['\"]?(?:[01](?!\\d)|(?:[Oo][Nn]|[Oo][Ff][Ff]|[Yy][Ee][Ss]|[Nn][Oo])(?![A-Za-z0-9_-]))['\"]?",
       "flags": "",
       "pathGlobs": [
         ".github/workflows/*.yml",
@@ -14,9 +14,9 @@
         "scripts/**",
         ".github/scripts/**"
       ],
-      "message": "Numeric 0/1 value used for a boolean *_DISABLED/*_ENABLED switch.",
+      "message": "Non-boolean (0/1/on/off/yes/no) value used for a boolean *_DISABLED/*_ENABLED switch.",
       "fixGuidance": "Use explicit lowercase 'true' or 'false' strings per standards/engineering/configuration-switch-naming.md in melodic-software/standards.",
-      "notAFix": "yes or no values, a new name for the switch, or an exception.",
+      "notAFix": "other truthy/falsy words, a new name for the switch, or an exception.",
       "sourceStandard": "standards/engineering/configuration-switch-naming.md"
     },
     {
