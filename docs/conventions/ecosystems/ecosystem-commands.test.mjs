@@ -21,7 +21,7 @@ const Ajv2020 = require("ajv/dist/2020").default;
 const { isMap, parseDocument } = require("yaml");
 
 const RECORDS = "docs/conventions/ecosystems";
-const CONTRACT = "docs/contracts/ecosystem-commands";
+const CONTRACT = "schemas/ecosystem-commands";
 const SUBSET_READER = "plugins/code-metrics/scripts/yaml_subset.py";
 const GATE_CHECK = "plugins/toolchain/scripts/check-record-gates.mjs";
 const ORG_SUFFIX = ".org.yaml";
