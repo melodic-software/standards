@@ -9,7 +9,7 @@ import {
 import { DEFAULT_RATCHETS, isPlainObject } from "./defaults.mjs";
 import { evaluateEmbeddedPrograms } from "./embedded-programs.mjs";
 import { evaluateJobTimeouts } from "./job-timeouts.mjs";
-import { evaluateAddedModelVersions } from "./model-versions.mjs";
+import { evaluateModelVersions } from "./model-versions.mjs";
 import { collectOrgLiteralPairs } from "./org-literal-rules.mjs";
 import { evaluateActionShaPins } from "./sha-pins.mjs";
 import { evaluateSuppressionGrowth } from "./suppression-growth.mjs";
@@ -152,14 +152,18 @@ function budgetFindingGrew(item, base) {
   return item.actualBytes > (base?.bytes ?? 0);
 }
 
-function classifyDirectFindings({ bidiFindings, budgetFindings, baseBudgetByFile, mode, buckets }) {
-  for (const item of bidiFindings) {
+function classifyBySeverity(findings, mode, buckets) {
+  for (const item of findings) {
     if (item.severity === "error" && mode !== "advisory") {
       buckets.blockingFindings.push(item);
     } else {
       buckets.advisoryFindings.push({ ...item, severity: "warning" });
     }
   }
+}
+
+function classifyDirectFindings({ bidiFindings, budgetFindings, baseBudgetByFile, mode, buckets }) {
+  classifyBySeverity(bidiFindings, mode, buckets);
   for (const item of budgetFindings) {
     const base = baseBudgetByFile?.get(item.file);
     const isBlocking =
@@ -304,14 +308,7 @@ export function evaluatePolicyRatchets(input) {
     });
   }
   buckets.advisoryFindings.push(...mutationReport.findings);
-  const addedModelVersions = evaluateAddedModelVersions(input.files, baseFiles);
-  if (mode === "advisory") {
-    buckets.advisoryFindings.push(
-      ...addedModelVersions.map((finding) => ({ ...finding, severity: "warning" })),
-    );
-  } else {
-    buckets.blockingFindings.push(...addedModelVersions);
-  }
+  classifyBySeverity(evaluateModelVersions(input.files, baseFiles), mode, buckets);
 
   return {
     ok: buckets.blockingFindings.length === 0,
