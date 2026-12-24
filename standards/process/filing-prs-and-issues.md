@@ -73,8 +73,8 @@ Include these conditional sections only when they apply (omit unused headings ra
 - `## Follow-ups`: Include only when deferring non-blocking work: one bullet per follow-up with an explicit advisory marker and linked issue when filed.
 - `## Not verified`: Include only when a check, platform, or runtime surface could not be verified here. State what was skipped, why, and where it will be verified.
 
-The body contract is advisory: a miss draws a comment and the `needs-issue-linkage` label instead
-of a failed check, but it is expected. Draft from the repository's PR template, else the
+The body contract is advisory: a miss draws a comment instead of a failed check, but it is
+expected. Draft from the repository's PR template, else the
 `melodic-software/.github` default; `gh pr create --body` skips the template.
 
 ## Pull request lifecycle

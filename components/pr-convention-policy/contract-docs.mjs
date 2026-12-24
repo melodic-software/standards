@@ -213,8 +213,8 @@ ${briefingLine}Then fill these sections, as \`## <name>\` headings in this order
 guidance is the org PR template's:
 
 ${sections}
-${optionalSectionsBlock}The body contract is advisory: a miss draws a comment and the \`needs-issue-linkage\` label instead
-of a failed check, but it is expected. Draft from the repository's PR template, else the
+${optionalSectionsBlock}The body contract is advisory: a miss draws a comment instead of a failed check, but it is
+expected. Draft from the repository's PR template, else the
 \`melodic-software/.github\` default; \`gh pr create --body\` skips the template.
 ${renderLifecycleSection(policy)}
 ## Issues
