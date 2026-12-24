@@ -1,5 +1,4 @@
 #!/bin/sh
-# shellcheck shell=sh
 src=$(printf '%s\n' "$0" | tr '\134' '/')
 case "$src" in
   */info/lefthook-remotes/*) ;;

@@ -1,5 +1,4 @@
 #!/bin/sh
-# shellcheck shell=sh
 set -u
 
 readonly CC_ERE='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\(.+\))?!?: .+'

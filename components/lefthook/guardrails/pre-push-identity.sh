@@ -1,5 +1,4 @@
 #!/bin/sh
-# shellcheck shell=sh
 set -u
 
 remote="${1:-origin}"

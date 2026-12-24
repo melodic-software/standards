@@ -1,5 +1,4 @@
 #!/bin/sh
-# shellcheck shell=sh
 case "$0" in
   *[\\/]info[\\/]lefthook-remotes[\\/]*) ;;
   *) exit 0 ;;

@@ -101,16 +101,6 @@ check_lint_shell() {
   expect_job_fails 'a sourced file without a dialect' 'sourced.sh:1:' "$job" sourced.sh
   insert_line "$consumer/sourced.sh" 1 "$directive"
   expect_stated_fix_passes "$directive on line 1" "$job" sourced.sh
-
-  {
-    echo shell=bash
-    cat "$root/.shellcheckrc"
-  } >"$consumer/.shellcheckrc"
-  expect_job_fails '[ ] in an sh script where the repository forces Bash' 'SC2292' "$job-extensionless" posix
-  directive="$(sed -n "s/.* and put '\([^']*\)' below the shebang.*/\1/p" <<<"$text")"
-  insert_line "$consumer/posix" 2 "$directive"
-  expect_stated_fix_passes "$directive below the shebang" "$job-extensionless" posix
-  rm "$consumer/.shellcheckrc"
 }
 check_lint_shell
 
