@@ -13,10 +13,6 @@ on:
 
 permissions: {}
 
-concurrency:
-  group: ${{ github.workflow }}
-  cancel-in-progress: false
-
 jobs:
   verify-trigger:
     name: Verify Trigger
@@ -41,6 +37,9 @@ jobs:
       && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
       && (github.event_name == 'schedule'
         || needs.verify-trigger.outputs.proceed == 'true') }}
+    concurrency:
+      group: ${{ github.workflow }}-refused-${{ (github.event_name == 'workflow_dispatch') != (needs.verify-trigger.outputs.proceed == 'true') }}
+      cancel-in-progress: false
     cache-mode: none
     permissions:
       actions: read
