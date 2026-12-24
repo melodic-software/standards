@@ -342,6 +342,8 @@ do_diff() {
       -h | --help) usage ;;
       --)
         shift
+        [[ $# -eq 0 || ($# -eq 1 && -z "$wt_arg") ]] || die "diff: unexpected argument: ${!#}" 2
+        wt_arg="${1:-$wt_arg}"
         break
         ;;
       -*) die "diff: unknown argument: $1" 2 ;;
@@ -466,6 +468,8 @@ do_sync_back() {
       -h | --help) usage ;;
       --)
         shift
+        [[ $# -eq 0 || ($# -eq 1 && -z "$wt_arg") ]] || die "sync-back: unexpected argument: ${!#}" 2
+        wt_arg="${1:-$wt_arg}"
         break
         ;;
       -*) die "sync-back: unknown argument: $1" 2 ;;
