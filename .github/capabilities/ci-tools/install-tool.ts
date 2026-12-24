@@ -28,8 +28,8 @@ export interface ReleaseToolSpec extends ArchAssetSpec {
   readonly archiveType: "tar.gz" | "raw";
 }
 
-const SHELLCHECK_VERSION = "0.11.0";
-const SHELLCHECK_SHA256 = "b7af85e41cc99489dcc21d66c6d5f3685138f06d34651e6d34b42ec6d54fe6f6";
+const SHELLCHECK_VERSION = "0.12.0";
+const SHELLCHECK_SHA256 = "11b3672390576d2dc9d7172d52d51a90f917100b07e0f840a1a96bcc6bc9294e";
 const LYCHEE_VERSION = "0.24.2";
 const LYCHEE_SHA256 = "1f4e0ef7f6554a6ed33dd7ac144fb2e1bbed98598e7af973042fc5cd43951c9a";
 const YQ_VERSION = "4.55.1";
@@ -38,7 +38,7 @@ const GOLANGCI_LINT_VERSION = "2.16.0";
 const GOLANGCI_LINT_SHA256 = "9bb2f6f4a1d527a30f4dbf185efcb6435e86578f3bef62eb0a476467ca15e758";
 
 const ARM64_SHA256 = Object.freeze({
-  shellcheck: "68a8133197a50beb8803f8d42f9908d1af1c5540d4bb05fdfca8c1fa47decefc",
+  shellcheck: "67c620344c90f87fe229844d537bc45499c9e6bb93efeb136d0ccf05b6f51aed",
   lychee: "91a7bd65685da41b90ccb9bc867a3d649a7818042dae04ff405e55a25bddee4c",
   yq: "69d0349df0e6b6bcedc7261d4672c09169505fbbbce277e4a20dcec8ee7580e9",
   "golangci-lint": "528fd13315d32c624407cbd1f8e0193cbb469c3911ff5c998fbc5a40091e1066",
