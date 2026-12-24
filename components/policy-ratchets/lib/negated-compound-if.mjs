@@ -5,7 +5,8 @@ const WORKFLOW_FILE_RE = /^\.github\/workflows\/[^/]+\.ya?ml$/u;
 const ACTION_FILE_RE = /^\.github\/actions\/.+\/action\.ya?ml$/u;
 const IF_LINE_RE = /^([ \t]*(?:-[ \t]+)?)(["']?)if\2[ \t]*:([^\r\n]*)$/u;
 const BLOCK_SCALAR_INDICATOR_RE = /^(?:[&!]\S*\s+)*[|>](?:[1-9][-+]?|[-+]?[1-9]?)?\s*(?:#.*)?$/u;
-const LOGICAL_OP_RE = /&&|\|\|/u;
+const LOGICAL_OP_RE = /&&|\|\|/gu;
+const NOT_CANCELLED_CONJUNCT_RE = /!cancelled\(\)\s*&&|&&\s*!cancelled\(\)/gu;
 const NEGATED_CHAIN_RE = /!(?!=)[^&|]+(?:&&|\|\|)\s*!(?!=)/u;
 
 function normalizePath(filePath) {
@@ -54,17 +55,20 @@ function hasNegatedGroupWithLogicalOp(cleaned) {
     const closeIndex = findMatchingParen(cleaned, cursor);
     if (closeIndex < 0) continue;
     const inner = cleaned.slice(cursor + 1, closeIndex);
-    if (LOGICAL_OP_RE.test(inner)) return true;
+    if (inner.search(LOGICAL_OP_RE) >= 0) return true;
   }
   return false;
 }
 
+function bareExpression(value, isBlockScalar) {
+  return stripExpressionWrapper(isBlockScalar ? value : unwrapYamlScalarQuotes(value));
+}
+
 export function hasNegatedCompoundCondition(expression, { isBlockScalar = false } = {}) {
-  const unquoted = isBlockScalar ? expression : unwrapYamlScalarQuotes(expression);
-  const cleaned = stripSingleQuotedStrings(stripExpressionWrapper(unquoted));
+  const cleaned = stripSingleQuotedStrings(bareExpression(expression, isBlockScalar));
   if (!cleaned.includes("!")) return false;
   if (hasNegatedGroupWithLogicalOp(cleaned)) return true;
-  return NEGATED_CHAIN_RE.test(cleaned);
+  return NEGATED_CHAIN_RE.test(cleaned.replace(NOT_CANCELLED_CONJUNCT_RE, ""));
 }
 
 function collectIfValue(lines, index, keyIndent, tail) {
@@ -120,16 +124,18 @@ function inspectIfDirective({ normalized, lines, index, ifMatch, severity, findi
     (ifMatch[3] ?? "").trim(),
   );
   if (hasNegatedCompoundCondition(value, { isBlockScalar })) {
+    const expression = bareExpression(value, isBlockScalar);
     findings.push({
       rule: "ban-negated-compound-if",
       severity,
       file: normalized,
       line: index + 1,
-      actual: 1,
+      actual: stripSingleQuotedStrings(expression).match(LOGICAL_OP_RE).length,
       limit: 0,
+      expression,
       name: "if",
       message:
-        "if: expression negates a compound condition. Fix: apply De Morgan's Law or decide in a script step or gate job and read its one affirmative output here. Not a fix: double-negating with != 'false' or hiding conditions in format().",
+        "if: expression negates a compound condition. Fix: compare each value with what must be true (a == 'x' && b == 'y'), or decide in a script step or gate job and read its one affirmative output here. Not a fix: rewriting !(a || b) as !a && !b, double-negating with != 'false' or hiding conditions in format().",
     });
   }
   return nextIndex - 1;

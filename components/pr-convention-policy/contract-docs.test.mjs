@@ -32,6 +32,28 @@ test("guidance keys that differ from requiredSections are rejected", () => {
   assert.match(errors[0], /sectionGuidance keys \[Summary\] must equal .*\[Summary, Risk\]/);
 });
 
+test("a title type without a description is rejected", () => {
+  const { test: _test, ...typeDescriptions } = policy.title.typeDescriptions;
+  const errors = validateInputs({ ...policy, title: { ...policy.title, typeDescriptions } });
+  assert.equal(errors.length, 1);
+  assert.match(errors[0], /title\.typeDescriptions keys .* must equal title\.allowedTypes/);
+});
+
+test("the guide describes each allowed title type on its own line", () => {
+  const text = renderGuide(
+    {
+      ...policy,
+      title: {
+        allowedTypes: ["docs", "feat"],
+        typeDescriptions: { docs: "Words only.", feat: "A new thing." },
+        requireScope: false,
+      },
+    },
+    contract,
+  );
+  assert.ok(text.includes("one of these:\n\n- `docs`: Words only.\n- `feat`: A new thing.\n\n"));
+});
+
 test("guidance in a different order than requiredSections is rejected", () => {
   const errors = validateInputs(
     withBody({ requiredSections: ["A", "B"], sectionGuidance: { B: "b", A: "a" } }),

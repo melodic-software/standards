@@ -17,9 +17,23 @@ own template and forms over the organization's.
 ## Pull request title
 
 Conventional Commits: `<type>[(<scope>)]: <subject>`, with `!` before the colon for a breaking
-change. The type is one of `build`, `chore`, `ci`, `docs`, `feat`, `fix`, `perf`, `refactor`, `revert`, `security`, `style`, `test`. A scope is optional. The
-`check-contract` step inside the required `CI Status` check fails any other title, and fails a
-pull request that carries the `do-not-merge` label.
+change. A scope is optional. The type is one of these:
+
+- `build`: Changes the build system, packaging or dependencies.
+- `chore`: Maintenance that fits no other type.
+- `ci`: Changes only this repository's own CI: workflows, actions and their scripts.
+- `docs`: Changes only documentation.
+- `feat`: Adds a capability, for users or for other code.
+- `fix`: Corrects wrong behavior.
+- `perf`: Keeps the behavior and uses less time, memory or money.
+- `refactor`: Restructures code and keeps its behavior, when neither `perf` nor `style` fits.
+- `revert`: Undoes an earlier change.
+- `security`: Closes or reduces a security weakness, even when another type also fits.
+- `style`: Changes only formatting, not what the code does.
+- `test`: Changes only tests.
+
+The `check-contract` step inside the required `CI Status` check fails any other title, and
+fails a pull request that carries the `do-not-merge` label.
 
 ## Pull request body
 
@@ -32,14 +46,14 @@ code spans):
   as "does not close #12": GitHub closes the issue anyway, and the gate reports it.
 - `No related issue: <reason>` when no issue applies. The reason is required.
 
-Keep the pull request body as a concise briefing (target `<=40` lines): lead with what changed and command-proof verification, link long logs rather than pasting them, and never start a line with a bare `#<n>` reference at column 0 (git strips `#`-led lines as comments in squash commit messages).
+Keep the pull request body as a concise briefing (target `<=40` lines, our own judgment): lead with what changed and command-proof verification, and link long logs rather than pasting them.
 
 Then fill these sections, as `## <name>` headings in this order, each with real content. Their
 guidance is the org PR template's:
 
 ### Summary
 
-What changes and why, in a sentence or two of problem context. Never open a line with a bare `#<n>` reference at column 0 (git strips `#`-led lines as comments in squash commit messages).
+What changes and why, in a sentence or two of problem context.
 
 ### Fix
 
@@ -51,7 +65,7 @@ Command-proof evidence: exact commands run and observed results for deterministi
 
 ### Related
 
-Issues, PRs, or decision records this change touches without closing (one bullet per line, e.g. `- Refs: #<issue-number>`; never a bare `#<n>` at column 0). For split issues, add `Siblings: #<n>, #<m>` and a one-line linked-issue summary. This section must not be empty: if nothing applies, say so in a sentence. The no-issue escape goes on the body's first line, not in this section.
+Issues, PRs, or decision records this change touches without closing (one bullet per line, e.g. `- Refs: #<issue-number>`). For split issues, add `Siblings: #<n>, #<m>` and a one-line linked-issue summary. This section must not be empty: if nothing applies, say so in a sentence. The no-issue escape goes on the body's first line, not in this section.
 
 Include these conditional sections only when they apply (omit unused headings rather than leaving them empty):
 

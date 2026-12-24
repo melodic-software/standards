@@ -309,19 +309,6 @@ export function validateBody(body, policy) {
     }
   }
 
-  for (const line of rendered.split(/\r?\n/)) {
-    if (/^#\d+\b/u.test(line)) {
-      findings.push(
-        finding(
-          "column-zero-issue-ref",
-          "body",
-          "Line starts with a bare #<n> issue reference at column 0 (git strips #-led lines as comments when editing squash commit messages); prefix it with a bullet or keyword (e.g. `- Refs: #<n>`).",
-        ),
-      );
-      break;
-    }
-  }
-
   const closingKeywordPattern = buildClosingKeywordPattern(policy.body.closingKeywords);
   const noIssuePattern = buildNoIssuePattern(policy.body.noIssueMarkers);
   if (!closingKeywordPattern.test(rendered) && !noIssuePattern.test(rendered)) {

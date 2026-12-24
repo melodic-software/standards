@@ -3,7 +3,7 @@
     Severity = @('Error', 'Warning', 'Information')
 
     ExcludeRules = @(
-        # outside-limit: PowerShell 7.4+ reads UTF-8 without a BOM, and .editorconfig sets charset utf-8:
+        # outside-limit: PowerShell 7.6+ reads UTF-8 without a BOM, and .editorconfig sets charset utf-8:
         # https://learn.microsoft.com/powershell/module/microsoft.powershell.core/about/about_character_encoding
         'PSUseBOMForUnicodeEncodedFile'
     )

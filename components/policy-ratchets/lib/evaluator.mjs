@@ -87,11 +87,35 @@ function classifySingleHeadItem({ item, baseSlotSize, baseMaxByName, hasBase, mo
   buckets.advisoryFindings.push({ ...entry, severity: "warning" });
 }
 
+function takeUnchangedExpressions(headList, baseList) {
+  const changedBase = [...baseList];
+  const unchanged = [];
+  const changed = [];
+  for (const item of headList) {
+    const index =
+      item.expression === undefined
+        ? -1
+        : changedBase.findIndex((base) => base.expression === item.expression);
+    if (index >= 0) changedBase.splice(index, 1);
+    (index >= 0 ? unchanged : changed).push(item);
+  }
+  return { unchanged, changed, changedBase };
+}
+
 export function classifyMonotonicFindings({ items, baseItems, mode, buckets }) {
   const baseByFile = baseItems ? groupFindingsByFile(baseItems) : null;
   const headByFile = groupFindingsByFile(items);
-  for (const [file, headList] of headByFile.entries()) {
-    const baseList = baseByFile?.get(file) ?? [];
+  for (const [file, fileItems] of headByFile.entries()) {
+    const {
+      unchanged,
+      changed: headList,
+      changedBase: baseList,
+    } = mode === "auto"
+      ? takeUnchangedExpressions(fileItems, baseByFile?.get(file) ?? [])
+      : { unchanged: [], changed: fileItems, changedBase: baseByFile?.get(file) ?? [] };
+    for (const { rule, line, message } of unchanged) {
+      buckets.advisoryFindings.push({ rule, file, line, message, severity: "warning" });
+    }
     const baseSizes = baseList.map((b) => b.actual).sort((a, b) => b - a);
     const baseMaxByName = buildBaseMaxByName(baseList);
     const rankedHead = [...headList].sort((a, b) => b.actual - a.actual);
@@ -155,7 +179,7 @@ function restoreBaseTree(baseFiles, changes) {
 function collectMonotonicPairs(sources, ratchets) {
   const { files, baseFiles, repositoryFiles, baseRepositoryFiles, changes } = sources;
   const run = (fn) => [fn(files), baseFiles ? fn(baseFiles) : null];
-  const runOnGrowth = (fn) => [...run(fn), baseFiles ? "auto" : "enforcing"];
+  const runOnGrowth = (fn) => [...run(fn), "auto"];
   const ifFindings = (rule) => (f) =>
     evaluateWorkflowIfComplexity(f, ratchets.maxIfOperators).filter((item) => item.rule === rule);
   const scannedPaths = new Set(files.map((file) => file.path));

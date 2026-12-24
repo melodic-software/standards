@@ -6,11 +6,17 @@ global_level = 50
 dotnet_diagnostic.IDE0055.severity = none
 dotnet_sort_system_directives_first = true
 
+# outside-limit: the rule is for libraries, and every consumer is an application:
+# https://learn.microsoft.com/dotnet/fundamentals/code-analysis/quality-rules/ca2007#when-to-suppress-warnings
+dotnet_diagnostic.CA2007.severity = none
+
 dotnet_diagnostic.IDE0075.severity = warning
 dotnet_diagnostic.IDE0079.severity = warning
 dotnet_diagnostic.IDE0100.severity = warning
 dotnet_diagnostic.S1067.severity = warning
 dotnet_diagnostic.S107.severity = warning
+# owner-keep: it reports public addresses that are part of the program:
+# https://github.com/melodic-software/standards/pull/1462
 dotnet_diagnostic.S1075.severity = none
 dotnet_diagnostic.S109.severity = warning
 dotnet_diagnostic.S1125.severity = warning

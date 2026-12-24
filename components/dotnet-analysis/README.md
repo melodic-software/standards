@@ -5,24 +5,28 @@ Strict first-party .NET analysis, delivered to `eng/dotnet-analysis/` and one
 
 - `Directory.Build.props` enables nullable analysis, the SDK analyzers with
   `AnalysisMode=All`, build-time code style, warnings-as-errors,
-  `NuGetAuditMode=all`, and NuGet lock files. `AnalysisMode=All` does not enable
+  `NuGetAuditMode=all`, and NuGet lock files. Advisories of low or moderate
+  severity (`NU1901`, `NU1902`) and vulnerability data that cannot be read
+  (`NU1900`, `NU1905`) stay warnings. `AnalysisMode=All` does not enable
   the code-metrics rules (`CA1502`, `CA1505`, `CA1506`), so no build enforces
   them.
 - `Directory.Build.targets` counts a project as a test project when
   `IsTestProject` or `IsTestingPlatformApplication` is `true`; xunit v3 sets only
-  the second. It gives the compiler `dotnet.tests.globalconfig` in test projects
-  and sets `ContinuousIntegrationBuild` in CI for all others.
+  the second. It gives the compiler `dotnet.tests.globalconfig` in test projects.
+  In CI and inside a Git checkout, it maps the repository path to `/_/` in all
+  others, so their binaries do not hold the path of the build machine.
   When `ManagePackageVersionsCentrally=true`, it adds the analyzer packages
   (`SonarAnalyzer.CSharp`, `Microsoft.CodeAnalysis.BannedApiAnalyzers`,
   `Microsoft.VisualStudio.Threading.Analyzers`) without a version, plus
   `BannedSymbols.txt` and any repository-local `BannedSymbols.txt`, and avoids
   duplicates.
 - `dotnet.globalconfig` (`global_level = 50`) owns analyzer and code-style
-  severities and leaves whitespace to `dotnet format`. It turns off `S1075`
-  (hard-coded URI): every use found in the consuming repositories was a public
-  address that is part of the program's identity, not a machine path or a setting.
-- `dotnet.tests.globalconfig` (`global_level = 150`) relaxes rules for test
-  projects above `dotnet.globalconfig`.
+  severities and leaves whitespace to `dotnet format`. It turns off
+  [`S1075`](https://github.com/SonarSource/sonar-dotnet/blob/master/analyzers/rspec/cs/S1075.html)
+  (hard-coded URI): in the consuming repositories it reports public addresses that
+  are part of the program, and a `/` that joins two parts of an address.
+- `dotnet.tests.globalconfig` (`global_level = 150`) turns off `CA1515`,
+  `CA1707`, `CA2007` and `S109` for test projects, above `dotnet.globalconfig`.
 - `BannedSymbols.txt` provides shared banned-API defaults.
 - `nuget.config` makes nuget.org the only package and audit source, whatever the
   machine configures. NuGet reads it only
@@ -105,6 +109,6 @@ Managed consumers do not edit the payload; a repository with an established
 and owns its complete .NET analysis policy locally.
 
 `fixtures/` and `dotnet-analysis.test.sh` prove one diagnostic from the SDK and
-from each analyzer package, the complexity limit, the xunit v3 test relaxations,
-the NuGet sources, whitespace, and System-first import ordering. Contract
-fixtures are not distributed.
+from each analyzer package, the complexity limit, three rules that are off and
+three that stay on in an xunit v3 test project, the NuGet sources, whitespace, and
+System-first import ordering. Contract fixtures are not distributed.
