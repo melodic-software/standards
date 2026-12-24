@@ -42,7 +42,7 @@ No ignored caller lets code from outside the repository run:
 
 | Workflow | What stops outside code |
 | --- | --- |
-| [`on-pull-request-review.yml`](../pr-review/README.md#contract) | The called [`pr-review-resolve-trigger.yml`](https://github.com/melodic-software/ci-workflows/blob/main/.github/workflows/pr-review-resolve-trigger.yml) accepts only a run that Dependabot started in this repository. Its [`resolve-pr-review-trigger`](https://github.com/melodic-software/ci-workflows/tree/main/.github/actions/resolve-pr-review-trigger) action checks that again and stops unless the run is for the current head of its own open pull request in the same repository, and GitHub verified each commit. The caller has no checkout and no `run:` step, and the workflow and its actions come from default branches. The called [`review-pull-request.yml`](https://github.com/melodic-software/ci-workflows/blob/main/.github/workflows/review-pull-request.yml) checks out that commit to read it: its two review agents get only `Read`, `Grep` and `Glob`. Its spec check also gets `Bash`, but [the plan step turns that check off for Dependabot updates](https://github.com/melodic-software/ci-workflows/blob/main/.github/scripts/stage-pr-payloads.mjs). |
+| [`on-pull-request-review.yml`](../pr-review/README.md#contract) | The called [`pr-review-resolve-trigger.yml`](https://github.com/melodic-software/ci-workflows/blob/main/.github/workflows/pr-review-resolve-trigger.yml) accepts `workflow_run` completions only for a passing `pull_request` check run in this repository (non-Dependabot trusted authors/org members) or for a Dependabot run in this repository. Its [`resolve-pr-review-trigger`](https://github.com/melodic-software/ci-workflows/tree/main/.github/actions/resolve-pr-review-trigger) action checks that again and stops unless the run is for the current head of an open same-repository pull request from a trusted author (or Dependabot with GitHub-verified commits). The caller has no checkout and no `run:` step, and the workflow and its actions come from default branches. The called [`review-pull-request.yml`](https://github.com/melodic-software/ci-workflows/blob/main/.github/workflows/review-pull-request.yml) checks out that commit to read it: its two review agents get only `Read`, `Grep` and `Glob`. Its spec check also gets `Bash`, but only on trusted same-repository pull requests ([the plan step turns that check off for Dependabot updates](https://github.com/melodic-software/ci-workflows/blob/main/.github/scripts/stage-pr-payloads.mjs)). |
 | [`on-pull-request-unblock.yml`](../pr-unblock/README.md#contract) | The called [`unblock-pull-request.yml`](https://github.com/melodic-software/ci-workflows/blob/main/.github/workflows/unblock-pull-request.yml) starts no job for a run that carries no pull request, as a fork's does. It starts on the default branch and [refuses a cross-repository pull request](https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/run-automation-core/commands/unblock.ts) before any job checks out its head. |
 | [`on-red-main-recovery.yml`](../red-main-recovery/README.md#contract) | The caller starts only for a run on a branch named `main`. The first job of the called [`recover-red-main.yml`](https://github.com/melodic-software/ci-workflows/blob/main/.github/workflows/recover-red-main.yml), which has no permissions and no checkout, accepts only a verified manual run or a `push` or `schedule` run, none of which a pull request can start, and every other job depends on it. The workflow checks out only the default branch. |
 
@@ -66,13 +66,16 @@ Both sources argue against the trigger of `on-pull-request-review.yml`:
 
 The use is still accepted, for these reasons:
 
-- The review needs a secret, and [Dependabot's own `pull_request` runs get no Actions secrets](https://docs.github.com/en/code-security/reference/supply-chain-security/troubleshoot-dependabot/dependabot-on-actions).
+- The review waits for deterministic checks (`PR Require Checks`) to succeed before spending AI review tokens, and [Dependabot's own `pull_request` runs get no Actions secrets](https://docs.github.com/en/code-security/reference/supply-chain-security/troubleshoot-dependabot/dependabot-on-actions).
   A `workflow_call` runs inside that same run. For this separation GitHub's page
   says that "`workflow_run` is a better trigger" than `pull_request_target`.
-- Nobody outside can supply the commit: it is Dependabot's own, verified by GitHub,
-  on a branch of the same repository.
+- Nobody outside can supply the commit: fork pull requests are refused, every
+  accepted non-Dependabot pull request belongs to a trusted author or org member
+  on a branch of the same repository, and Dependabot commits are verified by
+  GitHub.
 - No step of the caller reads the commit. The review reads it with agents that
-  cannot write or start a program, and the spec check, which could, is off.
+  cannot write or start a program, and the spec check, which could, is off for
+  Dependabot updates and runs only on trusted same-repository pull requests.
 
 That this is enough is judgment. Text of an updated package can still mislead a
 review agent into a wrong pass.

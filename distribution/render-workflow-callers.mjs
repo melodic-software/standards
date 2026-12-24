@@ -128,8 +128,8 @@ function renderVersionBumpAutomerge(appSlug) {
     if: >-
       \${{ !cancelled()
       && needs.review-pull-request.outputs.pipeline-outcome == 'pass'
-      && github.event.pull_request.user.login == '${appSlug}[bot]'
-      && startsWith(github.event.pull_request.head.ref, 'version-bump/') }}
+      && needs.resolve-review-trigger.outputs.pr-author == '${appSlug}[bot]'
+      && startsWith(needs.resolve-review-trigger.outputs.head-ref, 'version-bump/') }}
     permissions:
       contents: write
       issues: read
@@ -201,15 +201,14 @@ const RESOLVE_JOB = `  resolve-review-trigger:
 
 function renderPrReview({ versionBumpApp } = {}) {
   return `name: On Pull Request Review
-run-name: \${{ github.event_name == 'workflow_run' && format('Dependabot review {0}', github.event.workflow_run.head_sha) || '' }}
+run-name: \${{ github.event.workflow_run.actor.login == 'dependabot[bot]' && 'Dependabot' || 'PR' }} review \${{ github.event.workflow_run.head_sha || github.event.pull_request.number || inputs['pr-number'] }}
 
 on:
-  pull_request:
-    types: [opened, synchronize, ready_for_review, reopened, unlabeled]
   workflow_run:
     workflows: [PR Require Checks]
-    types: [requested]
-    branches: ["dependabot/**"]
+    types: [completed]
+  pull_request:
+    types: [unlabeled]
   workflow_dispatch:
     inputs:
       pr-number:
