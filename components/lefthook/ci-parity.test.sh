@@ -56,6 +56,10 @@ check_yamllint() {
   expect_stated_fix_passes 'an excluded template' "$job" config.yml 'deep/folder/modify_a b.yml'
   expect_stated_fix_passes 'only excluded files' "$job" 'deep/folder/modify_a b.yml'
   expect_stated_fix_passes 'a folder that CI leaves out' "$job" fixtures/broken.yml
+  printf 'one: yes\n' >"$consumer/config.yml"
+  write_settings '{ "staticAnalysis": { "tools": { "yamllint": { "exclude": [
+    { "glob": "config.yml", "rule": "truthy", "reason": "a captured file" }] } } } }'
+  expect_job_fails 'a file with one rule excluded, still read with every rule' 'config.yml:1:6: [warning]' "$job" config.yml
   write_settings '{}'
   expect_job_fails 'broken YAML under the former script name' 'deep/folder/modify_a b.yml:' standards-yaml-parse 'deep/folder/modify_a b.yml'
 }

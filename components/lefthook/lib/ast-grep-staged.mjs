@@ -7,7 +7,7 @@ import process from "node:process";
 
 import { listChanges, readBlobs, resolveCommit } from "../../max-file-lines/git-changes.mjs";
 import { spawnTool } from "./spawn-tool.mjs";
-import { selectFilesInScope } from "./static-analysis-scope.mjs";
+import { openScope } from "./static-analysis-scope.mjs";
 
 const RULES = path.resolve(import.meta.dirname, "../../ast-grep/sgconfig.yaml");
 const FINDINGS_STATUS = 1;
@@ -57,7 +57,8 @@ function countFindingsBefore(changes) {
 }
 
 function findRisenGroups(stagedFiles) {
-  const findings = scan(selectFilesInScope("ast-grep", stagedFiles));
+  const { selectFiles, isKept } = openScope("ast-grep");
+  const findings = scan(selectFiles(stagedFiles)).filter(isKept);
   if (findings.length === 0) return [];
   const parents = ["HEAD", "MERGE_HEAD"].filter((ref) => resolveCommit(".", ref) !== null);
   const changesByParent = parents.map((ref) => listChanges(".", ref, { staged: true }));
