@@ -163,17 +163,22 @@ const XML_LIST_RES = [
 
 const MSBUILD_WORD_RE = /\$\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)|[^\s;,]+/gu;
 
+const countNewlines = (text) => text.split(NEWLINE).length - 1;
+
 function readXmlWords(code, pattern) {
   let line = 1;
   let from = 0;
-  return [...code.matchAll(pattern)].flatMap(({ groups: { name, list }, indices }) =>
-    [...list.matchAll(MSBUILD_WORD_RE)].map(({ 0: value, index }) => {
-      const at = indices.groups.list[0] + index;
-      line += code.slice(from, at).split(NEWLINE).length - 1;
-      from = at;
-      return { path: [name], value, line };
-    }),
-  );
+  return [...code.matchAll(pattern)].flatMap(({ groups: { name, list }, indices }) => {
+    const [listAt] = indices.groups.list;
+    line += countNewlines(code.slice(from, listAt));
+    from = listAt;
+    const elementLine = line - countNewlines(code.slice(code.lastIndexOf("<", listAt), listAt));
+    return [...list.matchAll(MSBUILD_WORD_RE)].map(({ 0: value, index }) => {
+      line += countNewlines(code.slice(from, listAt + index));
+      from = listAt + index;
+      return { path: [name], value, line, elementLine };
+    });
+  });
 }
 
 function readXmlEntries(text) {
@@ -200,6 +205,7 @@ const READERS = {
   xml: readXmlEntries,
   yaml: readYamlEntries,
   list: readListEntries,
+  analyzerConfig: readListEntries,
 };
 
 const PATH_EXCLUDE = "excluded paths";
@@ -329,7 +335,11 @@ function selectMsbuild({ path: [name], value }) {
 }
 
 const CONFIGS = [
-  { name: /^\.editorconfig$|\.globalconfig$/u, syntax: "list", select: selectAnalyzerConfig },
+  {
+    name: /^\.editorconfig$|\.globalconfig$/u,
+    syntax: "analyzerConfig",
+    select: selectAnalyzerConfig,
+  },
   {
     name: /\.(?:\w*proj(?:\.user)?|props|targets|ruleset)$/iu,
     syntax: "xml",
@@ -349,15 +359,18 @@ const CONFIGS = [
 
 const isReason = (text) => hasCategoryAndReason(text, { needsLink: true });
 
-function findReason({ lines, entries, syntax }, { tool, rule, line }) {
+function findReason({ lines, entries, syntax }, { tool, rule, line, elementLine = line }) {
   const ownText = lines[line - 1].comments.join(" ");
-  if (syntax !== "list" && isReason(ownText)) return { text: ownText, line };
+  if (READERS[syntax] !== readListEntries && isReason(ownText)) return { text: ownText, line };
   const isSameRule = (entry) => entry.tool === tool && entry.rule === rule;
   const groupLines = new Set(entries.filter(isSameRule).map((entry) => entry.line));
   let first = line;
   while (groupLines.has(first - 1)) first -= 1;
-  const text = commentRunAbove(lines, first - 1);
-  return isReason(text) ? { text, line: first - 1 } : null;
+  return (
+    [first, elementLine]
+      .map((below) => ({ text: commentRunAbove(lines, below - 1), line: below - 1 }))
+      .find(({ text }) => isReason(text)) ?? null
+  );
 }
 
 export function scanConfigSuppressions(filePath, content) {
@@ -373,6 +386,7 @@ export function scanConfigSuppressions(filePath, content) {
       rule: nameOneRule(rule),
       scope,
       line: setting.line,
+      elementLine: setting.elementLine,
     })),
   );
   return entries.map((entry) => {

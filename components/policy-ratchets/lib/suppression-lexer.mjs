@@ -26,6 +26,7 @@ const LUA_BLOCK_OPEN = /--\[(=*)\[/uy;
 const SLASH = { mark: "//", separator: /(?<=\S)\s+\/\//u };
 const HASH = { mark: "#", separator: /#+/u };
 const SPACED_HASH = { ...HASH, precededBy: /\s/u };
+const LEADING_SEMICOLON = { mark: ";", separator: /;+/u, opensLine: true };
 
 function luaBlockMarks(line, at) {
   LUA_BLOCK_OPEN.lastIndex = at;
@@ -80,6 +81,7 @@ const LANGUAGES = {
   hcl: { quotes: [DOUBLE], comments: [HASH, SLASH], block: C_BLOCK_COMMENT },
   dockerfile: { quotes: [DOUBLE, SINGLE], comments: [SPACED_HASH], quotesStartScalars: true },
   list: { quotes: [], comments: [SPACED_HASH] },
+  analyzerConfig: { quotes: [], comments: [SPACED_HASH, LEADING_SEMICOLON] },
   xml: { quotes: [], comments: [], block: MARKUP_COMMENT },
 };
 
@@ -149,8 +151,10 @@ function startBlockComment(cursor, block) {
 function startLineComment(cursor, { comments }) {
   const { line, at } = cursor;
   const comment = comments.find(
-    ({ mark, precededBy }) =>
-      line.startsWith(mark, at) && (!precededBy || at === 0 || precededBy.test(line[at - 1])),
+    ({ mark, precededBy, opensLine }) =>
+      line.startsWith(mark, at) &&
+      (!precededBy || at === 0 || precededBy.test(line[at - 1])) &&
+      (!opensLine || line.slice(0, at).trim() === ""),
   );
   if (!comment) return false;
   const parts = line.slice(at + comment.mark.length).split(comment.separator);

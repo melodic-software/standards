@@ -587,6 +587,42 @@ test("a project file counts each warning in NoWarn", () => {
   }
 });
 
+test("a .NET analyzer config takes its reason from a semicolon comment", () => {
+  const hide = "dotnet_diagnostic.CA2007.severity = none";
+  for (const file of [".editorconfig", ".globalconfig"]) {
+    assert.deepEqual(config(file, `; ${CONFIG_REASON}`, hide), [
+      "2 analyzer config CA2007 in every file explained",
+    ]);
+    assert.deepEqual(config(file, `indent_size = 4 ; ${CONFIG_REASON}`, hide), [
+      "2 analyzer config CA2007 in every file",
+    ]);
+  }
+  assert.deepEqual(config(".shellcheckrc", `; ${CONFIG_REASON}`, "disable=SC2086"), [
+    "2 shellcheckrc SC2086",
+  ]);
+});
+
+test("a reason above an element holds for a list that starts on a later line", () => {
+  const reason = `<!-- ${CONFIG_REASON} -->`;
+  assert.deepEqual(
+    config(
+      "src/App.csproj",
+      reason,
+      "<NoWarn>",
+      "  $(NoWarn);",
+      "  CS1591",
+      "</NoWarn>",
+      reason,
+      '<PackageReference Include="A"',
+      '  NoWarn="NU1701" />',
+      "<NoWarn>",
+      "  CA1822",
+      "</NoWarn>",
+    ).toSorted(),
+    ["10 NoWarn CA1822", "4 NoWarn CS1591 explained", "8 NoWarn NU1701 explained"],
+  );
+});
+
 test("a project file counts each setting that switches analyzers off", () => {
   assert.deepEqual(
     config(
