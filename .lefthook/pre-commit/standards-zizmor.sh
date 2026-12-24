@@ -10,11 +10,29 @@ standards_root=${src%/.lefthook/pre-commit/*}
 # shellcheck source=../../components/lefthook/lib/missing-tool.sh
 . "$standards_root/components/lefthook/lib/missing-tool.sh" || exit 1
 checks_require_tool zizmor 'https://docs.zizmor.sh/installation/' 'the GitHub Actions security scan'
-if [ -f .github/zizmor.yml ]; then
-  exec zizmor --offline --no-progress --config .github/zizmor.yml "$@"
-elif [ -f .github/zizmor.yaml ]; then
-  exec zizmor --offline --no-progress --config .github/zizmor.yaml "$@"
-elif [ -f "$standards_root/.github/zizmor.yaml" ]; then
-  exec zizmor --offline --no-progress --config "$standards_root/.github/zizmor.yaml" "$@"
+
+base=$standards_root/.github/zizmor.yaml
+overlay=
+for candidate in .github/zizmor.yaml .github/zizmor.yml zizmor.yaml zizmor.yml; do
+  if [ -f "$candidate" ]; then
+    overlay=$candidate
+    break
+  fi
+done
+if [ -n "$overlay" ] && grep -Eq '^  (unpinned-uses|dependabot-cooldown):' "$overlay"; then
+  if [ -f .github/zizmor-local.yaml ]; then
+    overlay=.github/zizmor-local.yaml
+  else
+    base=$overlay
+    overlay=
+  fi
 fi
-exec zizmor --offline --no-progress "$@"
+if [ -z "$overlay" ]; then
+  exec zizmor --offline --no-progress --config "$base" "$@"
+fi
+
+merged=$(mktemp) || exit 1
+trap 'rm -f "$merged"' EXIT HUP INT TERM
+awk -f "$standards_root/components/lefthook/lib/zizmor-ignores.awk" \
+  pass=overlay "$overlay" pass=base "$base" >"$merged" || exit 1
+zizmor --offline --no-progress --config "$merged" "$@"

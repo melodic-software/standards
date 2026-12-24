@@ -16,7 +16,7 @@ pre-commit:
   parallel: true
 ```
 
-`parallel: true` runs the secret scan, the content scan and the comment lint beside the format and lint jobs. Without it they run one after another, and a commit takes about twice as long.
+`parallel: true` runs the secret scan beside the format and lint jobs. Without it they run one after another.
 
 `default.yaml` holds no jobs. It extends one slice per concern:
 
@@ -24,9 +24,8 @@ pre-commit:
 | --- | --- | --- |
 | `security.yaml` | Secret scan (`gitleaks --staged --redact`) | No |
 | `pipeline.yaml`, group `standards-format` | `shfmt`, `gofmt`, `biome check --write` without lint rules, `ruff format`, `markdownlint-cli2 --fix` | Yes: rewrites staged files and stages them again |
-| `pipeline.yaml`, group `standards-lint` | `editorconfig-checker`, `typos`, `exec-bit`, [`max-file-lines`](../max-file-lines/README.md), `yaml-parse`, `actionlint`, `shellcheck`, `biome lint`, `ruff check` | No |
-| `comment-lint.yaml` | Comment policy on changed lines; reads [the organization policy](../comment-policy/README.md#how-a-repository-takes-it) and `<conventions>/comment-policy.yaml` | No |
-| `guardrails.yaml` | Commit subject convention (`commit-msg`), secret and machine-path content scans (`pre-commit`, `pre-push`), and author-identity/commit-signature guard (`pre-push`) | No |
+| `pipeline.yaml`, group `standards-lint` | `editorconfig-checker`, `typos`, `exec-bit`, [`max-file-lines`](../max-file-lines/README.md), `yaml-parse`, `actionlint`, `shellcheck`, `biome lint`, `ruff check`, [literal bans](../literal-ban-policy/README.md), comment policy on changed lines from [the organization policy](../comment-policy/README.md#how-a-repository-takes-it) and `<conventions>/comment-policy.yaml`, secret and machine-path content scan | No |
+| `guardrails-hooks.yaml` | Commit subject convention (`commit-msg`), secret and machine-path content scan and author-identity/commit-signature guard (`pre-push`) | No |
 
 `pipeline.yaml` runs all format jobs side by side, then all lint jobs side by side, so a linter reads formatted files. The order is inside one job, `standards-pipeline`, so it also holds under `parallel: true`. When a format job fails, the lint jobs do not run. Lefthook stages the formatted files once, after every `pre-commit` job has finished ([`guard.go`](https://github.com/evilmartians/lefthook/blob/v2.3.3/internal/run/controller/guard.go)), not when the format group ends.
 
@@ -34,7 +33,11 @@ pre-commit:
 
 `native-extras.yaml` is also opt-in, so `default.yaml` leaves it out. A repository whose contributors and CI runners install `zizmor`, `hadolint`, or maintain `.jq` programs lists `components/lefthook/native-extras.yaml` beside `default.yaml` to run `standards-zizmor` (`zizmor --offline`), `standards-hadolint`, and `standards-lint-jq` in parallel inside `standards-lint`.
 
-`format.yaml`, `format-grouped.yaml`, `lint.yaml` and `lint-grouped.yaml` are the old names for the same jobs. They will be removed when no repository lists them, so do not list them in a new one. Until then, `lefthook-srp.test.sh` fails when a job differs between them and `pipeline.yaml`.
+`format.yaml`, `format-grouped.yaml`, `lint.yaml` and `lint-grouped.yaml` are the old names for the same jobs. They will be removed when no repository lists them, so do not list them in a new one. `comment-lint.yaml` and `guardrails.yaml` hold only those jobs, for the old lists and for a repository that takes nothing else. `lefthook-srp.test.sh` fails when a job differs between these files and `default.yaml`, or when an old list runs a job twice.
+
+The content scan and `standards-gitleaks` both look for secrets. Keep both: only the content scan reads files with a NUL byte or a `-diff` attribute, lock files, lines with `gitleaks:allow` and secrets with little randomness.
+
+`standards-zizmor` adds the `ignore` entries of the repository to the [shared configuration](../zizmor/README.md#defaults-extensions-and-overrides). It applies each entry to the whole workflow file; CI applies it to the exact line or step. `standards-literal-ban` reports only what the last commit does not hold.
 
 ## Setup on a fresh clone
 

@@ -13,4 +13,4 @@ checks_require_tool node 'https://nodejs.org/en/download' 'the literal-ban polic
 exec node "$standards_root/components/literal-ban-policy/check-literal-bans.mjs" \
   --root . \
   --policy "$standards_root/components/literal-ban-policy/policy.json" \
-  --files "$@"
+  --base HEAD --files "$@"

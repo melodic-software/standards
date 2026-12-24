@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -370,4 +371,48 @@ runs:
       ".github/actions/pub/action.yml:7:switch-inverted-polarity",
     ],
   );
+});
+
+test("--base reports only findings that the file at that commit does not hold", async (t) => {
+  const root = await mkdtemp(path.join(tmpdir(), "literal-ban-base-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const git = (...args) => execFileSync("git", ["-C", root, ...args], { stdio: "pipe" });
+  const file = ".github/workflows/ci.yml";
+  const write = (...jobs) =>
+    writeFile(
+      path.join(root, file),
+      jobs.map((job) => `${job}:\n  runs-on: ubuntu-latest\n`).join(""),
+    );
+  const linesOf = async () => {
+    const { findings } = await scanRepository({
+      root,
+      policy: POLICY,
+      files: [file],
+      base: "HEAD",
+    });
+    return findings.map(({ line }) => line);
+  };
+  git("init", "-q");
+  await mkdir(path.join(root, path.dirname(file)), { recursive: true });
+  await write("a");
+  assert.deepEqual(await linesOf(), [2], "a repository without a commit");
+
+  git("add", "-A");
+  git(
+    "-c",
+    "user.name=T",
+    "-c",
+    "user.email=t@example.com",
+    "-c",
+    "commit.gpgsign=false",
+    "commit",
+    "-qm",
+    "base",
+  );
+  assert.deepEqual(await linesOf(), []);
+  await write("name", "a");
+  assert.deepEqual(await linesOf(), [4]);
+
+  assert.equal(parseArguments(["--files", "--base", "HEAD", file]).base, "HEAD");
+  assert.throws(() => parseArguments(["--base", "HEAD"]), /--base needs --files/u);
 });

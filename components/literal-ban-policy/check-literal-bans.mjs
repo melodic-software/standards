@@ -183,7 +183,41 @@ async function scanSingleFile(root, rel, matching, allowMissing) {
   return fileFindings;
 }
 
-export async function scanRepository({ root, policy, useGit = true, files: explicitFiles = null }) {
+function readFileAt(root, base, rel) {
+  try {
+    return execFileSync("git", ["-C", root, "show", `${base}:./${rel}`], {
+      encoding: "utf8",
+      maxBuffer: GIT_MAX_BUFFER,
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+  } catch {
+    return null;
+  }
+}
+
+function withoutBaseFindings(findings, matching, { rel, text, baseText }) {
+  if (baseText === null) return findings;
+  const keyOf = (content, { rule, line }) => `${rule}\t${content.split(/\r?\n/)[line - 1].trim()}`;
+  const contentRules = matching.filter((rule) => rule.target === "content");
+  const baseFindings = scanFileContent(baseText, rel, contentRules);
+  const unmatched = baseFindings.map((finding) => keyOf(baseText, finding));
+  const pathRules = new Set(matching.filter((rule) => rule.target === "path").map(({ id }) => id));
+  return findings.filter((finding) => {
+    if (pathRules.has(finding.rule)) return false;
+    const index = unmatched.indexOf(keyOf(text, finding));
+    if (index === -1) return true;
+    unmatched.splice(index, 1);
+    return false;
+  });
+}
+
+export async function scanRepository({
+  root,
+  policy,
+  useGit = true,
+  files: explicitFiles = null,
+  base = null,
+}) {
   const compiled = compileRules(policy);
   const files =
     explicitFiles === null
@@ -202,7 +236,13 @@ export async function scanRepository({ root, policy, useGit = true, files: expli
     const fileFindings = await scanSingleFile(root, rel, matching, explicitFiles !== null);
     if (fileFindings === null) continue;
     filesScanned += 1;
-    findings.push(...fileFindings);
+    if (base === null || fileFindings.length === 0) {
+      findings.push(...fileFindings);
+      continue;
+    }
+    const text = await readFile(path.join(root, rel), "utf8");
+    const baseText = readFileAt(root, base, rel);
+    findings.push(...withoutBaseFindings(fileFindings, matching, { rel, text, baseText }));
   }
 
   return { filesScanned, findings };
@@ -217,6 +257,7 @@ export function parseArguments(argv) {
       policy: { default: DEFAULT_POLICY_PATH, type: "string" },
       mode: { default: "enforcing", type: "string" },
       files: { default: false, type: "boolean" },
+      base: { type: "string" },
       json: { default: false, type: "boolean" },
     },
     strict: true,
@@ -227,20 +268,24 @@ export function parseArguments(argv) {
   if (!values.files && positionals.length > 0) {
     throw new Error(`unexpected argument "${positionals[0]}"; pass staged paths after --files`);
   }
+  if (values.base !== undefined && !values.files) {
+    throw new Error("--base needs --files; add --files and the staged paths, or drop --base");
+  }
   return {
     root: path.resolve(values.root),
     policyPath: path.resolve(values.policy),
     mode: values.mode,
     files: values.files ? positionals : null,
+    base: values.base ?? null,
     json: values.json,
   };
 }
 
 async function main() {
   try {
-    const { root, policyPath, mode, files, json } = parseArguments(process.argv.slice(2));
+    const { root, policyPath, mode, files, base, json } = parseArguments(process.argv.slice(2));
     const policy = validatePolicy(JSON.parse(await readFile(policyPath, "utf8")), policyPath);
-    const { filesScanned, findings } = await scanRepository({ root, policy, files });
+    const { filesScanned, findings } = await scanRepository({ root, policy, files, base });
     if (json) {
       process.stdout.write(
         `${JSON.stringify({ ok: findings.length === 0 || mode === "advisory", mode, filesScanned, findings }, null, 2)}\n`,

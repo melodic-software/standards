@@ -237,5 +237,3 @@ pre-commit:
                     - content-scan
                   script: standards-pre-commit-content.sh
                   runner: sh
-                  env:
-                    GUARDRAILS_DEDUPE_SECRETS: "1"

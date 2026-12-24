@@ -126,17 +126,3 @@ pre-commit:
         - "scripts/**"
         - ".github/scripts/**"
       fail_text: "Fix the banned pattern at each file:line above following its Fix guidance, or install the missing tool. Not a fix: adding a literal-ban: allow comment without a true reason."
-    - name: standards-comment-lint
-      tags:
-        - lint
-        - comments
-        - comment-lint
-      script: standards-comment-lint.sh
-      runner: sh
-    - name: standards-pre-commit-content
-      tags:
-        - guardrails
-        - security
-        - content-scan
-      script: standards-pre-commit-content.sh
-      runner: sh
