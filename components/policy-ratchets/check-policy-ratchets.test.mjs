@@ -187,7 +187,7 @@ test("reads .gitattributes from --base-ref (--source) and scans .github/{workflo
   });
 
   git(rootDir, "checkout", "-q", "-b", "pr-branch");
-  fs.writeFileSync(path.join(rootDir, "payload.dat"), Buffer.from([0xff, 0xfe, 0x00, 0x2e, 0x20]));
+  fs.writeFileSync(path.join(rootDir, "payload.dat"), Buffer.from([0xff, 0xfe, 0x2e, 0x20]));
   fs.writeFileSync(path.join(rootDir, "unclassified.dat"), Buffer.from([0xc3, 0x28]));
   commitFiles(rootDir, {
     ".gitattributes": "*.dat -text\n",
@@ -208,10 +208,12 @@ test("reads .gitattributes from --base-ref (--source) and scans .github/{workflo
     !bidiFiles.includes(".github/scripts/sample/fixtures/emoji.json"),
     ".github/scripts/**/fixtures/ must be skipped for BiDi",
   );
-  assert.ok(
-    bidiFiles.includes("unclassified.dat"),
-    "PR-branch .gitattributes -text must not bypass base-ref --source check-attr",
-  );
+  for (const file of ["payload.dat", "unclassified.dat"]) {
+    assert.ok(
+      bidiFiles.includes(file),
+      `PR-branch .gitattributes -text must not bypass base-ref --source check-attr for ${file}`,
+    );
+  }
 });
 
 test("monotonic --base-ref ratcheting allows unchanged legacy debt, blocks regressions, and prevents config loosening", (t) => {
