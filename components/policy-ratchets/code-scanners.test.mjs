@@ -305,6 +305,33 @@ test("evaluateCantFailTests compares a Pester value only with the start of its p
   assert.deepEqual(pesterKinds("Get-Thing -Fixture $x |", "  Should -BeExactly $x.Value"), []);
 });
 
+test("evaluateCantFailTests joins the lines of a command that a backtick continues", () => {
+  for (const lines of [
+    ["Get-Thing -First `", "  1 | Should -Be 1"],
+    ["Get-Thing -Fixture `", "  $x |", "  Should -Be $x"],
+    ["Get-Thing | `", "  Should -Be 1"],
+  ]) {
+    assert.deepEqual(pesterKinds(...lines), [], lines.join("\n"));
+  }
+  for (const lines of [
+    ["$x `", "  | Should -Be $x"],
+    ["$x | Should `", "  -Be $x"],
+    ["Get-Thing `", "", "1 | Should -Be 1"],
+    ["Get-Thing `", "# note", "1 | Should -Be 1"],
+    ["Get-Thing ``", "1 | Should -Be 1"],
+    ["Get-Thing # note `", "1 | Should -Be 1"],
+    ['$text = "a `', '"', "1 | Should -Be 1"],
+  ]) {
+    assert.deepEqual(pesterKinds(...lines), ["inert-assertion"], lines.join("\n"));
+  }
+  for (const lines of [
+    ["if ($a) { `", "return", "}", "$x | Should -Be 3"],
+    ["Get-Thing; `", "if ($a) {", "$x | Should -Be 3", "}"],
+  ]) {
+    assert.deepEqual(pesterKinds(...lines), ["conditional-assertion"], lines.join("\n"));
+  }
+});
+
 test("evaluateCantFailTests treats PowerShell backticks as continuations and escapes while preserving JS template literals", () => {
   const psContent = [
     'It "asserts after backtick continuation" {',

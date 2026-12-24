@@ -15,7 +15,7 @@ npm ci --prefix "$STANDARDS_PATH/components/runner-policy"
 node "$STANDARDS_PATH/components/runner-policy/runner-policy.mjs" --root .
 ```
 
-`--json` prints `{ findings, ok }`. The exit code is 0 for no findings, 1 for findings and 2 for a broken policy. `--repository-visibility` is accepted and has no effect: every repository gets the same rules.
+`--json` prints `{ findings, ok }`. The exit code is 0 for no findings, 1 for findings and 2 for a broken policy.
 
 ## Reusable workflow contracts
 

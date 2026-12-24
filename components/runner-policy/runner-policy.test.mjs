@@ -34,15 +34,11 @@ test("command-line parsing preserves defaults and follows strict Node syntax", (
     policyPath: fileURLToPath(new URL("./policy.json", import.meta.url)),
     json: false,
   });
-  assert.deepEqual(
-    parseArguments([
-      "--json",
-      "--root=repo",
-      "--policy=policy.json",
-      "--repository-visibility=public",
-    ]),
-    { root: "repo", policyPath: "policy.json", json: true },
-  );
+  assert.deepEqual(parseArguments(["--json", "--root=repo", "--policy=policy.json"]), {
+    root: "repo",
+    policyPath: "policy.json",
+    json: true,
+  });
   assert.equal(parseArguments(["--root=-repo"]).root, "-repo");
 
   for (const [argv, pattern] of [

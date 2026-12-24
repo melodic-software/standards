@@ -46,7 +46,11 @@ while IFS= read -r entry; do
     '100644 '*) [ -f "$f" ] || continue ;;
     *) continue ;;
   esac
-  printf '%s: has a shebang but git index mode is 100644; run: git update-index --chmod=+x -- "%s"\n' "$f" "$f" >&2
+  case "$f" in
+    *"'"*) quoted=$(printf '%s\n' "$f" | sed "s/'/'\\\\''/g") ;;
+    *) quoted=$f ;;
+  esac
+  printf "%s: has a shebang but git index mode is 100644. Fix: run \"chmod +x -- '%s' && git update-index --chmod=+x -- '%s'\", then commit. Not a fix: skipping this hook.\n" "$f" "$quoted" "$quoted" >&2
   failed=1
 done <<EOF
 $entries
