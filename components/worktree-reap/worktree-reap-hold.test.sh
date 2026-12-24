@@ -9,27 +9,16 @@ IFS=$'\t' read -r REPO_HOLD _ORIGIN_HOLD < <(mkrepo_with_origin) || exit 2
 printf '.work/\nnode_modules/\n__pycache__/\ndist/\nscratch/\n*.local\n.claude/settings.local.json\n' >"$REPO_HOLD/.gitignore"
 mkdir -p "$REPO_HOLD/docs/conventions"
 printf 'worktree_regenerable_folders:\n  - scratch\n  - "*"\n' >"$REPO_HOLD/docs/conventions/source-control.yaml"
-git -C "$REPO_HOLD" add .gitignore docs/conventions/source-control.yaml
-GIT_AUTHOR_DATE="@$OLD_TS +0000" GIT_COMMITTER_DATE="@$OLD_TS +0000" git -C "$REPO_HOLD" commit -qm ignore
-git -C "$REPO_HOLD" push -q origin main >/dev/null 2>&1
+commit_paths_at_old "$REPO_HOLD" ignore .gitignore docs/conventions/source-control.yaml
 printf 'same\n' >"$REPO_HOLD/settings.local"
 OLD_NOTE="$TEST_TMPDIR/old-note.md"
 printf 'old note\n' >"$OLD_NOTE"
 touch -d "@$OLD_TS" "$OLD_NOTE"
 ROOT_HOLD="$TEST_TMPDIR/root-hold"
 mkdir -p "$ROOT_HOLD"
-hold_wt() {
-  local n="$1" wt="$ROOT_HOLD/wt-$1"
-  git -C "$REPO_HOLD" worktree add -q -b "feat/hold-$n" "$wt" origin/main >/dev/null 2>&1
-  commit_at "$wt" "$n.txt" "$n" "$n" "$OLD_TS"
-  {
-    git -C "$wt" push -q -u origin "feat/hold-$n"
-    git -C "$wt" push -q origin "HEAD:refs/heads/keep-hold-$n"
-    git -C "$REPO_HOLD" push -q origin --delete "feat/hold-$n"
-  } >/dev/null 2>&1
-  touch -d "@$OLD_TS" "$wt/.git"
-}
-for n in plan cp regen same unread recheck scratch; do hold_wt "$n"; done
+for n in plan cp regen same unread recheck scratch; do
+  gone_upstream_wt "$REPO_HOLD" "$ROOT_HOLD/wt-$n" "feat/hold-$n" "$n" "keep-hold-$n"
+done
 mkdir -p "$ROOT_HOLD/wt-plan/.work" "$ROOT_HOLD/wt-cp/.work" "$ROOT_HOLD/wt-regen/node_modules/x" \
   "$ROOT_HOLD/wt-regen/pkg/__pycache__" "$ROOT_HOLD/wt-regen/dist" "$ROOT_HOLD/wt-regen/.claude" "$ROOT_HOLD/wt-recheck/.work"
 printf 'plan\n' >"$ROOT_HOLD/wt-plan/.work/PLAN.md"
@@ -73,11 +62,7 @@ assert_eq "held files: compare separate copies but skip two names for the same f
 
 HOLD_SCRIPTS="$TEST_TMPDIR/hold-scripts"
 HOLD_COUNT="$TEST_TMPDIR/hold-count"
-mkdir -p "$HOLD_SCRIPTS/lib"
-cp -p "$SCRIPT_DIR/lib/worktree-facts.sh" "$SCRIPT_DIR/lib/worktree-claim-stale.sh" \
-  "$SCRIPT_DIR/lib/landed-work-parallel.sh" "$SCRIPT_DIR/lib/gh.sh" "$SCRIPT_DIR/lib/worktree-path-lib.sh" "$HOLD_SCRIPTS/lib/"
-cp -p "$SCRIPT_DIR/worktree-root-resolve.sh" "$SCRIPT_DIR/worktree-root-legacy.sh" "$SCRIPT_DIR/landed-work.sh" \
-  "$SCRIPT_DIR/worktree-include.sh" "$SCRIPT_DIR/worktree-claim.sh" "$HOLD_SCRIPTS/"
+copy_reap_scripts "$HOLD_SCRIPTS"
 cat >"$HOLD_SCRIPTS/worktree-held-files.sh" <<EOF
 #!/usr/bin/env bash
 case "\$1" in
@@ -105,7 +90,7 @@ assert_eq "hold: an unreadable creation time sends the worktree to review" \
 assert_eq "hold: a repository's worktree_regenerable_folders entry does not hold the worktree" \
   "remove landed would-remove" "$(row "$RUN_HOLD" /wt-scratch)"
 assert_eq "hold: a held row records the newest held file's age in days" "$(((NOW_TS - PLAN_CT) / 86400))" \
-  "$(jq -rs '.[] | select(.type == "worktree" and (.path | endswith("/wt-plan"))) | .facts["worktree-held-files"].held_age_days' "$RUN_HOLD")"
+  "$(wt_field "$RUN_HOLD" /wt-plan '.facts["worktree-held-files"].held_age_days')"
 
 : >"$HOLD_COUNT"
 RUN_HOLD2="$(WORKTREE_REAP_SCRIPTS="$HOLD_SCRIPTS" run_reap --root "$ROOT_HOLD" --no-cache)"
@@ -117,29 +102,16 @@ assert_dir_exists "hold: a held worktree stays on disk" "$ROOT_HOLD/wt-plan"
 IFS=$'\t' read -r REPO_NM _ORIGIN_NM < <(mkrepo_with_origin) || exit 2
 printf '*.env\n.work/\n' >"$REPO_NM/.gitignore"
 printf '*.env' >"$REPO_NM/.worktreeinclude"
-git -C "$REPO_NM" add .gitignore .worktreeinclude
-GIT_AUTHOR_DATE="@$OLD_TS +0000" GIT_COMMITTER_DATE="@$OLD_TS +0000" git -C "$REPO_NM" commit -qm include
-git -C "$REPO_NM" push -q origin main >/dev/null 2>&1
+commit_paths_at_old "$REPO_NM" include .gitignore .worktreeinclude
 printf 'main-env\n' >"$REPO_NM/app.env"
 ROOT_NM="$TEST_TMPDIR/root-nm"
 WT_NM="$ROOT_NM/wt-nm"
-git -C "$REPO_NM" worktree add -q -b feat/nm "$WT_NM" origin/main >/dev/null 2>&1
-commit_at "$WT_NM" nm.txt nm nm "$OLD_TS"
-{
-  git -C "$WT_NM" push -q -u origin feat/nm
-  git -C "$WT_NM" push -q origin HEAD:refs/heads/keep-nm
-  git -C "$REPO_NM" push -q origin --delete feat/nm
-} >/dev/null 2>&1
-touch -d "@$OLD_TS" "$WT_NM/.git"
+gone_upstream_wt "$REPO_NM" "$WT_NM" feat/nm nm keep-nm
 printf 'edited-env\n' >"$WT_NM/app.env"
 mkdir -p "$WT_NM/.work"
 printf 'note\n' >"$WT_NM/.work/note.md"
-nm_run() {
-  CLAUDE_CONFIG_DIR="$CFG" HOSTNAME="$HOST_NAME" WORKTREE_REAP_PROC_ROOT="$PROC_OK" WORKTREE_REAP_NOW="$NOW_TS" \
-    bash "$REAP" --root "$ROOT_NM" --dry-run --no-log --no-pr-proof 2>&1
-}
-nm_run >/dev/null
-NM_OUT="$(nm_run)"
+reap_out --root "$ROOT_NM" --dry-run >/dev/null
+NM_OUT="$(reap_out --root "$ROOT_NM" --dry-run)"
 RUN_NM="$(latest_run)"
 assert_eq "cache: a no-manifest verdict is reused" "review no-manifest hit" \
   "$(jq -rs '.[] | select(.type == "worktree") | "\(.verdict) \(.reason) \(.facts["worktree-reap"].cache // "full")"' "$RUN_NM")"
@@ -150,26 +122,11 @@ assert_contains "cache: a reused no-manifest row keeps its carried-file detail" 
 ROOT_AGE="$TEST_TMPDIR/root-age"
 mkdir -p "$ROOT_AGE"
 for n in aged recent big dist bigdist faildist; do
-  wt="$ROOT_AGE/wt-$n"
-  git -C "$REPO_HOLD" worktree add -q -b "feat/age-$n" "$wt" origin/main >/dev/null 2>&1
-  commit_at "$wt" "$n.txt" "$n" "$n" "$OLD_TS"
-  {
-    git -C "$wt" push -q -u origin "feat/age-$n"
-    git -C "$wt" push -q origin "HEAD:refs/heads/keep-age-$n"
-    git -C "$REPO_HOLD" push -q origin --delete "feat/age-$n"
-  } >/dev/null 2>&1
-  touch -d "@$OLD_TS" "$wt/.git"
+  gone_upstream_wt "$REPO_HOLD" "$ROOT_AGE/wt-$n" "feat/age-$n" "$n" "keep-age-$n"
 done
 for b in feat/coll feat-coll; do
   wt="$ROOT_AGE/wt-${b//\//_}"
-  git -C "$REPO_HOLD" worktree add -q -b "$b" "$wt" origin/main >/dev/null 2>&1
-  commit_at "$wt" "${b//\//_}.txt" "$b" "$b" "$OLD_TS"
-  {
-    git -C "$wt" push -q -u origin "$b"
-    git -C "$wt" push -q origin "HEAD:refs/heads/keep-$b"
-    git -C "$REPO_HOLD" push -q origin --delete "$b"
-  } >/dev/null 2>&1
-  touch -d "@$OLD_TS" "$wt/.git"
+  gone_upstream_wt "$REPO_HOLD" "$wt" "$b" "${b//\//_}" "keep-$b"
   mkdir -p "$wt/.work"
   printf '%s\n' "$b" >"$wt/.work/out.txt"
 done
@@ -192,7 +149,6 @@ source "$SCRIPT_DIR/lib/worktree-recovery.sh"
 recovery_write "$REPO_HOLD" "$ROOT_AGE/wt-aged" old "$AGED_HEAD" "$REPO_HOLD/.work/reaped" 1577836800 2 1 || exit 1
 OLD_ARCHIVE="$RECOVERY_ARCHIVE"
 touch -d '@1577836800' "$OLD_ARCHIVE"
-AGE_NOW=$(($(date +%s) + 31 * 86400))
 reap_age() {
   CLAUDE_CONFIG_DIR="$CFG" HOSTNAME="$HOST_NAME" WORKTREE_REAP_PROC_ROOT="$PROC_OK" WORKTREE_REAP_NOW="$AGE_NOW" \
     CLAUDE_PLUGIN_OPTION_WORKTREE_RECOVERY_MAX_ARCHIVE_MIB=2 CLAUDE_PLUGIN_OPTION_WORKTREE_RECOVERY_MIN_FREE_PERCENT=1 \
@@ -220,20 +176,20 @@ assert_dir_absent "age: the aged worktree is gone" "$ROOT_AGE/wt-aged"
 assert_eq "recovery: an archive over the size cap keeps the worktree" "keep archive-too-large kept" "$(row "$RUN_AGE" /wt-big)"
 assert_dir_exists "recovery: the worktree kept for its archive stays on disk" "$ROOT_AGE/wt-big"
 assert_eq "recovery: a landed worktree is removed after its archive" "remove landed removed" "$(row "$RUN_AGE" /wt-dist)"
-AGED_REF="$(jq -rs '.[] | select(.type == "worktree" and (.path | endswith("/wt-aged"))) | .facts["worktree-reap"].recovery_ref' "$RUN_AGE")"
-AGED_ARCHIVE="$(jq -rs '.[] | select(.type == "worktree" and (.path | endswith("/wt-aged"))) | .facts["worktree-reap"].recovery_archive' "$RUN_AGE")"
+AGED_REF="$(wt_field "$RUN_AGE" /wt-aged '.facts["worktree-reap"].recovery_ref')"
+AGED_ARCHIVE="$(wt_field "$RUN_AGE" /wt-aged '.facts["worktree-reap"].recovery_archive')"
 assert_eq "recovery: the ref keeps the removed worktree's commit" "$AGED_HEAD" "$(git -C "$REPO_HOLD" rev-parse -q --verify "$AGED_REF")"
 RESTORE="$TEST_TMPDIR/restore-aged"
 mkdir -p "$RESTORE"
 tar -xzf "$AGED_ARCHIVE" -C "$RESTORE"
 assert_eq "recovery: the archive restores the held file byte for byte" "aged plan" "$(cat "$RESTORE/.work/PLAN.md")"
 assert_contains "recovery: the manifest names the worktree's HEAD" "$(cat "$RESTORE/MANIFEST.txt")" "head	$AGED_HEAD"
-DIST_ARCHIVE="$(jq -rs '.[] | select(.type == "worktree" and (.path | endswith("/wt-dist"))) | .facts["worktree-reap"].recovery_archive' "$RUN_AGE")"
+DIST_ARCHIVE="$(wt_field "$RUN_AGE" /wt-dist '.facts["worktree-reap"].recovery_archive')"
 assert_eq "recovery: the archive keeps build output and leaves dependency caches out" "dist/app.js" \
   "$(tar -tzf "$DIST_ARCHIVE" | grep -v -e MANIFEST.txt -e '/$' -e '^scratch/' | paste -sd ' ')"
 assert_eq "recovery: the archive keeps a folder the repository names in worktree_regenerable_folders" "scratch note" \
   "$(tar -xzOf "$DIST_ARCHIVE" scratch/note.md 2>/dev/null)"
-BIGDIST_ARCHIVE="$(jq -rs '.[] | select(.type == "worktree" and (.path | endswith("/wt-bigdist"))) | .facts["worktree-reap"].recovery_archive' "$RUN_AGE")"
+BIGDIST_ARCHIVE="$(wt_field "$RUN_AGE" /wt-bigdist '.facts["worktree-reap"].recovery_archive')"
 assert_eq "recovery: build output that would pass the size cap is left out and the worktree is still removed" \
   "remove landed removed|" \
   "$(row "$RUN_AGE" /wt-bigdist)|$(tar -tzf "$BIGDIST_ARCHIVE" | grep -v -e MANIFEST.txt -e '/$' | paste -sd ' ')"
@@ -245,8 +201,8 @@ else
 fi
 assert_eq "recovery: a ref past 90 days is deleted" "" "$(git -C "$REPO_HOLD" for-each-ref --format=x refs/reaped/20200101T000000Z/)"
 assert_dir_absent "recovery: an archive past 30 days is deleted" "$OLD_ARCHIVE"
-COLL_A="$(jq -rs '.[] | select(.type == "worktree" and (.path | endswith("/wt-feat_coll"))) | .facts["worktree-reap"].recovery_archive' "$RUN_AGE")"
-COLL_B="$(jq -rs '.[] | select(.type == "worktree" and (.path | endswith("/wt-feat-coll"))) | .facts["worktree-reap"].recovery_archive' "$RUN_AGE")"
+COLL_A="$(wt_field "$RUN_AGE" /wt-feat_coll '.facts["worktree-reap"].recovery_archive')"
+COLL_B="$(wt_field "$RUN_AGE" /wt-feat-coll '.facts["worktree-reap"].recovery_archive')"
 assert_eq "recovery: branches that slug alike get separate archives" "feat/coll|feat-coll" \
   "$(tar -xzOf "$COLL_A" .work/out.txt)|$(tar -xzOf "$COLL_B" .work/out.txt)"
 assert_eq "recovery: the run line counts refs, archives and expiries" "7 7 true" \
@@ -254,15 +210,11 @@ assert_eq "recovery: the run line counts refs, archives and expiries" "7 7 true"
 
 IFS=$'\t' read -r REPO_REL _ORIGIN_REL < <(mkrepo_with_origin) || exit 2
 printf '.work/\n' >"$REPO_REL/.gitignore"
-git -C "$REPO_REL" add .gitignore
-GIT_AUTHOR_DATE="@$OLD_TS +0000" GIT_COMMITTER_DATE="@$OLD_TS +0000" git -C "$REPO_REL" commit -qm ignore
-git -C "$REPO_REL" push -q origin main >/dev/null 2>&1
+commit_paths_at_old "$REPO_REL" ignore .gitignore
 ROOT_REL="$TEST_TMPDIR/root-rel"
 mkdir -p "$ROOT_REL"
 for n in rel touched edited; do
-  git -C "$REPO_REL" worktree add -q --no-track -b "feat/rel-$n" "$ROOT_REL/wt-$n" origin/main >/dev/null 2>&1
-  commit_at "$ROOT_REL/wt-$n" "$n.txt" "$n" "$n" "$OLD_TS"
-  touch -d "@$OLD_TS" "$ROOT_REL/wt-$n/.git"
+  aged_wt "$REPO_REL" "$ROOT_REL/wt-$n" "feat/rel-$n" "$n"
   mkdir -p "$ROOT_REL/wt-$n/.work"
   printf 'scratch\n' >"$ROOT_REL/wt-$n/.work/build.log"
 done
@@ -279,7 +231,7 @@ write_release_verdicts() {
     lane_verdict_put "$vfile" "$LANE_KEY" release "$NOW_TS" "$wt" "$head" stranded "" "test release" '[]' "$run_file"
   done < <(jq -rs '.[] | select(.type == "worktree" and .verdict == "review" and .reason == "stranded") | "\(.path)\t\(.repo)"' "$run_file")
 }
-rel_row() { jq -rs --arg p "$2" '.[] | select(.type == "worktree" and (.path | endswith("/" + $p))) | "\(.verdict) \(.reason) \(.outcome) \(.facts["worktree-reap"].cache // "full")"' "$1"; }
+rel_row() { wt_field "$1" "$2" '"\(.verdict) \(.reason) \(.outcome) \(.facts["worktree-reap"].cache // "full")"'; }
 reap_rel() { run_reap --root "$ROOT_REL" "$@"; }
 reap_rel --dry-run >/dev/null
 RUN_REL0="$(reap_rel --dry-run)"
@@ -295,7 +247,7 @@ assert_eq "release: a cached review row with a release verdict is checked in ful
   "remove released removed full" "$(rel_row "$RUN_REL" wt-rel)"
 assert_dir_absent "release: the released worktree is gone" "$ROOT_REL/wt-rel"
 assert_eq "release: the removal wrote the recovery ref at the released HEAD" "$REL_HEAD" \
-  "$(git -C "$REPO_REL" rev-parse -q --verify "$(jq -rs '.[] | select(.type == "worktree" and (.path | endswith("/wt-rel"))) | .facts["worktree-reap"].recovery_ref' "$RUN_REL")")"
+  "$(git -C "$REPO_REL" rev-parse -q --verify "$(wt_field "$RUN_REL" /wt-rel '.facts["worktree-reap"].recovery_ref')")"
 assert_eq "release: a held file changed after the verdict keeps the row in review" \
   "review stranded kept full" "$(rel_row "$RUN_REL" wt-touched)"
 assert_eq "release: a tracked edit after the verdict keeps the row in review" \
@@ -310,7 +262,7 @@ mkdir -p "$ROOT_REL/wt-edited/node_modules"
 printf 'dep\n' >"$ROOT_REL/wt-edited/node_modules/dep.js"
 RUN_DIRTY="$(reap_rel --dry-run --no-cache)"
 assert_eq "release: a matching release on a stranded row with an untracked file still leaves it in review" "review stranded kept yes" \
-  "$(jq -rs '.[] | select(.type == "worktree" and (.path | endswith("/wt-edited"))) | "\(.verdict) \(.reason) \(.outcome) \(.facts["worktree-reap"].release)"' "$RUN_DIRTY")"
+  "$(wt_field "$RUN_DIRTY" /wt-edited '"\(.verdict) \(.reason) \(.outcome) \(.facts["worktree-reap"].release)"')"
 
 lane_judge() {
   write_release_verdicts "$(latest_run)"
@@ -318,9 +270,7 @@ lane_judge() {
 ROOT_REV="$TEST_TMPDIR/root-rev"
 mkdir -p "$ROOT_REV"
 for n in gone revoked; do
-  git -C "$REPO_REL" worktree add -q --no-track -b "feat/rev-$n" "$ROOT_REV/wt-$n" origin/main >/dev/null 2>&1
-  commit_at "$ROOT_REV/wt-$n" "$n.txt" "$n" "$n" "$OLD_TS"
-  touch -d "@$OLD_TS" "$ROOT_REV/wt-$n/.git"
+  aged_wt "$REPO_REL" "$ROOT_REV/wt-$n" "feat/rev-$n" "$n"
 done
 REV_SCRIPTS="$TEST_TMPDIR/rev-scripts"
 REV_COUNT="$TEST_TMPDIR/rev-count"
@@ -361,9 +311,7 @@ assert_eq "release: the revoke stub ran at the removal-time recheck" "0 keep" \
 IFS=$'\t' read -r REPO_CAR _ORIGIN_CAR < <(mkrepo_with_origin) || exit 2
 printf '*.env\n.work/\n' >"$REPO_CAR/.gitignore"
 printf '*.env' >"$REPO_CAR/.worktreeinclude"
-git -C "$REPO_CAR" add .gitignore .worktreeinclude
-GIT_AUTHOR_DATE="@$OLD_TS +0000" GIT_COMMITTER_DATE="@$OLD_TS +0000" git -C "$REPO_CAR" commit -qm include
-git -C "$REPO_CAR" push -q origin main >/dev/null 2>&1
+commit_paths_at_old "$REPO_CAR" include .gitignore .worktreeinclude
 printf 'main-env\n' >"$REPO_CAR/app.env"
 ROOT_CAR="$TEST_TMPDIR/root-car"
 mkdir -p "$ROOT_CAR"
@@ -381,7 +329,7 @@ RUN_CAR="$(WORKTREE_REAP_SCRIPTS="$REV_SCRIPTS" run_reap --root "$ROOT_CAR" --no
 assert_eq "release: a released row whose already-modified carried file is untouched is removed as released" \
   "remove released removed" "$(row "$RUN_CAR" /wt-kept)"
 assert_eq "release: editing an already-modified carried file after the verdict keeps the row in review" \
-  "review stranded kept stale" "$(jq -rs '.[] | select(.type == "worktree" and (.path | endswith("/wt-edited"))) | "\(.verdict) \(.reason) \(.outcome) \(.facts["worktree-reap"].release)"' "$RUN_CAR")"
+  "review stranded kept stale" "$(wt_field "$RUN_CAR" /wt-edited '"\(.verdict) \(.reason) \(.outcome) \(.facts["worktree-reap"].release)"')"
 assert_eq "release: the carried edit survives on disk" "worktree-env, edited again" "$(cat "$ROOT_CAR/wt-edited/app.env")"
 assert_eq "release: a carried file first edited between the analysis and the removal keeps the row in review" \
   "review stranded kept" "$(row "$RUN_CAR" /wt-late)"
@@ -425,8 +373,7 @@ assert_eq "release: a verdict records the model, effort and CLI version that jud
 ROOT_EXT="$TEST_TMPDIR/root-ext"
 mkdir -p "$ROOT_EXT"
 for n in plain registered broken; do
-  git -C "$REPO_HOLD" worktree add -q --no-track -b "feat/ext-$n" "$ROOT_EXT/wt-$n" origin/main >/dev/null 2>&1
-  touch -d "@$OLD_TS" "$ROOT_EXT/wt-$n/.git"
+  aged_wt "$REPO_HOLD" "$ROOT_EXT/wt-$n" "feat/ext-$n"
   mkdir -p "$ROOT_EXT/wt-$n/.work"
   printf 'note\n' >"$ROOT_EXT/wt-$n/.work/note.md"
 done
@@ -451,9 +398,8 @@ case "\$1:\$2" in
 esac
 EOF
 reap_ext() {
-  CLAUDE_CONFIG_DIR="$CFG" HOSTNAME="$HOST_NAME" WORKTREE_REAP_PROC_ROOT="$PROC_OK" WORKTREE_REAP_NOW="$NOW_TS" \
-    WORKTREE_ARCHIVED_REGENERABLE=.work WORKTREE_REAP_EXTENSION="$EXTENSION" \
-    bash "$REAP" --root "$ROOT_EXT" --no-log --no-pr-proof --no-cache "$@" 2>&1
+  WORKTREE_ARCHIVED_REGENERABLE=.work WORKTREE_REAP_EXTENSION="$EXTENSION" \
+    reap_out --root "$ROOT_EXT" --no-cache "$@"
 }
 EXT_DRY="$(reap_ext --dry-run)"
 assert_contains "extension: a dry run prints the note of an allowed removal" "$EXT_DRY" "leaves 1 record"
@@ -472,7 +418,7 @@ assert_contains "extension: its output after a removal is shown" "$EXT_OUT" "   
 assert_eq "extension: removed and finish get the worktree and the roots" \
   "removed $ROOT_EXT/wt-plain removed|finish $ROOT_EXT $REPO_HOLD/.claude/worktrees" "$(grep -v '^check ' "$EXTENSION_LOG" | paste -sd '|')"
 assert_eq "extension: a failing finish fails the run" "1" "$EXT_RC"
-EXT_ARCHIVE="$(jq -rs '.[] | select(.type == "worktree" and (.path | endswith("/wt-plain"))) | .facts["worktree-reap"].recovery_archive' "$RUN_EXT")"
+EXT_ARCHIVE="$(wt_field "$RUN_EXT" /wt-plain '.facts["worktree-reap"].recovery_archive')"
 assert_eq "archived folders: the recovery archive holds their files" "note" "$(tar -xzOf "$EXT_ARCHIVE" .work/note.md 2>/dev/null)"
 ROOT_EMPTY="$TEST_TMPDIR/root-empty"
 mkdir -p "$ROOT_EMPTY"

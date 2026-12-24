@@ -23,6 +23,16 @@ fail() {
   printf 'FAIL: %s\n  expected: %s\n  actual:   %s\n' "$1" "$2" "$3" >&2
 }
 assert_eq() { if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "$3" "$2"; fi; }
+load_facts() {
+  git -C "$1" worktree list --porcelain -z >"$TEST_TMPDIR/list.z"
+  worktree_facts_parse_z "$TEST_TMPDIR/list.z"
+}
+locked_reason() {
+  local i
+  for i in "${!WT_FACT_PATH[@]}"; do
+    if [[ "${WT_FACT_PATH[$i]}" == "$1" ]]; then printf '%s' "${WT_FACT_LOCKED[$i]}"; fi
+  done
+}
 
 git init -q "$TEST_TMPDIR/repo"
 git -C "$TEST_TMPDIR/repo" config user.email t@example.com
@@ -34,9 +44,7 @@ git -C "$TEST_TMPDIR/repo" commit -q -m init
 git -C "$TEST_TMPDIR/repo" worktree add -q "$TEST_TMPDIR/helper" -b helper
 helper_reason="$(HOSTNAME=testhost worktree_lock_reason worktree-create.sh sess-owner)"
 git -C "$TEST_TMPDIR/repo" worktree lock --reason "$helper_reason" "$TEST_TMPDIR/helper"
-por="$TEST_TMPDIR/list.z"
-git -C "$TEST_TMPDIR/repo" worktree list --porcelain -z >"$por"
-worktree_facts_parse_z "$por"
+load_facts "$TEST_TMPDIR/repo"
 GIT_TMPDIR="$(cd "$TEST_TMPDIR" && pwd -P)"
 if command -v cygpath >/dev/null 2>&1; then GIT_TMPDIR="$(cygpath -m "$GIT_TMPDIR")"; fi
 assert_eq "main checkout path is git's spelling of the fixture" "${WT_FACT_PATH[0]}" "$GIT_TMPDIR/repo"
@@ -52,12 +60,8 @@ assert_eq "main checkout is not linked" "${WT_FACT_LINKED[0]}" "no"
 git -C "$TEST_TMPDIR/repo" worktree add -q "$TEST_TMPDIR/plain" -b plain
 claim_reason="$(HOSTNAME=testhost worktree_lock_reason worktree-claim.sh sess-claim)"
 git -C "$TEST_TMPDIR/repo" worktree lock --reason "$claim_reason" "$TEST_TMPDIR/plain"
-git -C "$TEST_TMPDIR/repo" worktree list --porcelain -z >"$por"
-worktree_facts_parse_z "$por"
-plain_reason=""
-for i in "${!WT_FACT_PATH[@]}"; do
-  [[ "${WT_FACT_PATH[$i]}" == "$GIT_TMPDIR/plain" ]] && plain_reason="${WT_FACT_LOCKED[$i]}"
-done
+load_facts "$TEST_TMPDIR/repo"
+plain_reason="$(locked_reason "$GIT_TMPDIR/plain")"
 assert_eq "claimed after a bare add: the claim written is the claim read" "$plain_reason" "$claim_reason"
 if worktree_reason_is_ours "$plain_reason" sess-other; then
   fail "foreign session is not the owner" "not ours" "$plain_reason"
@@ -72,13 +76,9 @@ git -C "$TEST_TMPDIR/repo" worktree lock --reason "$quoted_reason" "$TEST_TMPDIR
 git -C "$TEST_TMPDIR/repo" worktree add -q "$TEST_TMPDIR/backslash" -b backslash
 git -C "$TEST_TMPDIR/repo" worktree lock --reason "$backslash_reason" "$TEST_TMPDIR/backslash"
 list_out="$(bash "$SCRIPT_DIR/worktree-facts.sh" list "$TEST_TMPDIR/repo")"
-git -C "$TEST_TMPDIR/repo" worktree list --porcelain -z >"$por"
-worktree_facts_parse_z "$por"
-quoted_got="" backslash_got=""
-for i in "${!WT_FACT_PATH[@]}"; do
-  [[ "${WT_FACT_PATH[$i]}" == "$GIT_TMPDIR/quoted" ]] && quoted_got="${WT_FACT_LOCKED[$i]}"
-  [[ "${WT_FACT_PATH[$i]}" == "$GIT_TMPDIR/backslash" ]] && backslash_got="${WT_FACT_LOCKED[$i]}"
-done
+load_facts "$TEST_TMPDIR/repo"
+quoted_got="$(locked_reason "$GIT_TMPDIR/quoted")"
+backslash_got="$(locked_reason "$GIT_TMPDIR/backslash")"
 assert_eq "a reason wrapped in double quotes round-trips unchanged" "$quoted_got" "$quoted_reason"
 assert_eq "a literal backslash-n and backslash pair round-trip unchanged" "$backslash_got" "$backslash_reason"
 assert_eq "list prints the raw quoted reason in the lock_reason column" \
@@ -87,8 +87,7 @@ assert_eq "list prints the raw backslash reason in the lock_reason column" \
   "$(awk -F'\t' -v p="$GIT_TMPDIR/backslash" '$1 == p { print $7 }' <<<"$list_out")" "$backslash_reason"
 
 git init --bare -q "$TEST_TMPDIR/hub.git"
-git -C "$TEST_TMPDIR/hub.git" worktree list --porcelain -z >"$por"
-worktree_facts_parse_z "$por"
+load_facts "$TEST_TMPDIR/hub.git"
 assert_eq "bare hub: the record is bare and has no HEAD" "${WT_FACT_BARE[0]}|${WT_FACT_HEAD[0]}" "yes|"
 
 row="$(worktree_fact_row "/gone" "" "" "?" "?" "none" "" "?" "?" "?" "?" "?" "" "notgit" "path-absent")"

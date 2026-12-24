@@ -4,18 +4,11 @@ unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
 # shellcheck source=worktree-reap-test-fixtures.sh
 source "$(dirname "${BASH_SOURCE[0]}")/worktree-reap-test-fixtures.sh"
-make_lock_reason() {
-  HOSTNAME="$HOST_NAME" bash -c 'source "$1"; worktree_lock_reason worktree-create.sh "$2"' \
-    _ "$SCRIPT_DIR/lib/worktree-facts.sh" "$1" | sed 's/since [^;]*/since 2020-01-01T00:00:00Z/'
-}
 
 IFS=$'\t' read -r REPO ORIGIN < <(mkrepo_with_origin) || exit 2
 printf '*.env\n' >"$REPO/.gitignore"
 printf '*.env' >"$REPO/.worktreeinclude"
-git -C "$REPO" add .gitignore .worktreeinclude
-GIT_AUTHOR_DATE="@$OLD_TS +0000" GIT_COMMITTER_DATE="@$OLD_TS +0000" \
-  git -C "$REPO" commit -qm "add worktreeinclude"
-git -C "$REPO" push -q origin main
+commit_paths_at_old "$REPO" "add worktreeinclude" .gitignore .worktreeinclude
 printf 'main-env\n' >"$REPO/app.env"
 
 ROOT1="$TEST_TMPDIR/root1"
@@ -53,13 +46,11 @@ git -C "$ORIGIN" branch -D feat/carried-diff >/dev/null 2>&1
 printf 'edited-in-wt\n' >"$ROOT1/wt-carried/app.env"
 touch -d "@$OLD_TS" "$ROOT1/wt-carried/.git"
 
-git -C "$REPO" worktree add -q --no-track -b feat/reasonless "$ROOT1/wt-reasonless" origin/main >/dev/null 2>&1
-touch -d "@$OLD_TS" "$ROOT1/wt-reasonless/.git"
+aged_wt "$REPO" "$ROOT1/wt-reasonless" feat/reasonless
 git -C "$REPO" worktree lock "$ROOT1/wt-reasonless"
 
 IFS=$'\t' read -r REPO2 _ORIGIN2 < <(mkrepo_with_origin) || exit 2
-git -C "$REPO2" worktree add -q --no-track -b feat/chez-landed "$ROOT2/wt-chez" origin/main >/dev/null 2>&1
-touch -d "@$OLD_TS" "$ROOT2/wt-chez/.git"
+aged_wt "$REPO2" "$ROOT2/wt-chez" feat/chez-landed
 
 INC_FILE="$TEST_TMPDIR/chez.gitconfig"
 printf '[worktreeroot]\n\tpath = %s\n' "$ROOT2" >"$INC_FILE"
@@ -78,11 +69,7 @@ WT1_PHYS="$(physical_dir "$ROOT1/wt-notrack-1")"
 
 WRAP_SCRIPTS="$TEST_TMPDIR/wrap-scripts"
 STALE_LOG="$TEST_TMPDIR/stale-calls.log"
-mkdir -p "$WRAP_SCRIPTS/lib"
-cp -p "$SCRIPT_DIR/lib/worktree-facts.sh" "$SCRIPT_DIR/lib/landed-work-parallel.sh" \
-  "$SCRIPT_DIR/lib/gh.sh" "$SCRIPT_DIR/lib/worktree-path-lib.sh" "$WRAP_SCRIPTS/lib/"
-cp -p "$SCRIPT_DIR/landed-work.sh" "$SCRIPT_DIR/worktree-root-resolve.sh" \
-  "$SCRIPT_DIR/worktree-root-legacy.sh" "$SCRIPT_DIR/worktree-include.sh" "$SCRIPT_DIR/worktree-held-files.sh" "$WRAP_SCRIPTS/"
+copy_reap_scripts "$WRAP_SCRIPTS"
 cat >"$WRAP_SCRIPTS/worktree-claim.sh" <<EOF
 #!/usr/bin/env bash
 if [[ "\${1:-}" == stale ]]; then
@@ -90,17 +77,9 @@ if [[ "\${1:-}" == stale ]]; then
 fi
 exec bash "$SCRIPT_DIR/worktree-claim.sh" "\$@"
 EOF
-chmod +x "$WRAP_SCRIPTS/worktree-claim.sh"
 
 : >"$STALE_LOG"
-OUT="$(
-  GIT_CONFIG_GLOBAL="$GCFG" GIT_CONFIG_NOSYSTEM=1 \
-    CLAUDE_CONFIG_DIR="$CFG" HOSTNAME="$HOST_NAME" \
-    WORKTREE_REAP_SCRIPTS="$WRAP_SCRIPTS" \
-    WORKTREE_REAP_PROC_ROOT="$PROC_OK" \
-    WORKTREE_REAP_NOW="$NOW_TS" \
-    bash "$REAP" --dry-run --no-log --no-pr-proof 2>&1
-)"
+OUT="$(GIT_CONFIG_GLOBAL="$GCFG" WORKTREE_REAP_SCRIPTS="$WRAP_SCRIPTS" reap_out --dry-run)"
 assert_exit "dry-run exits 0" 0 "$?"
 assert_eq "dry-run preserves a deleted upstream's tracking ref" "1" \
   "$(git -C "$REPO" for-each-ref --format=1 refs/remotes/origin/feat/dirty-untracked)"
@@ -119,53 +98,23 @@ assert_contains "dry-run stale call uses --batch" "$(cat "$STALE_LOG")" "stale -
 cat >"$CFG/settings.json" <<'EOF'
 {"pluginConfigs":{"source-control@melodic-software":{"options":{"worktree_reap_after_hours":100}}}}
 EOF
-OUT_SETTINGS="$(
-  GIT_CONFIG_GLOBAL="$GCFG" GIT_CONFIG_NOSYSTEM=1 \
-    CLAUDE_CONFIG_DIR="$CFG" HOSTNAME="$HOST_NAME" \
-    WORKTREE_REAP_PROC_ROOT="$PROC_OK" WORKTREE_REAP_NOW="$NOW_TS" \
-    bash "$REAP" --dry-run --no-log --no-pr-proof 2>&1
-)"
+OUT_SETTINGS="$(GIT_CONFIG_GLOBAL="$GCFG" reap_out --dry-run)"
 assert_contains "settings.json pluginConfigs sets reap age to 100h" "$OUT_SETTINGS" "reap age 100 h"
 assert_contains "100h threshold skips 72h worktrees as under-age" "$OUT_SETTINGS" "would remove 0 worktrees"
 
-OUT_ENV="$(
-  GIT_CONFIG_GLOBAL="$GCFG" GIT_CONFIG_NOSYSTEM=1 \
-    CLAUDE_CONFIG_DIR="$CFG" HOSTNAME="$HOST_NAME" \
-    CLAUDE_PLUGIN_OPTION_WORKTREE_REAP_AFTER_HOURS=24 \
-    WORKTREE_REAP_PROC_ROOT="$PROC_OK" WORKTREE_REAP_NOW="$NOW_TS" \
-    bash "$REAP" --dry-run --no-log --no-pr-proof 2>&1
-)"
+OUT_ENV="$(GIT_CONFIG_GLOBAL="$GCFG" CLAUDE_PLUGIN_OPTION_WORKTREE_REAP_AFTER_HOURS=24 reap_out --dry-run)"
 assert_contains "CLAUDE_PLUGIN_OPTION_WORKTREE_REAP_AFTER_HOURS overrides settings.json" "$OUT_ENV" "reap age 24 h"
 
-OUT_NEUTRAL_ENV="$(
-  GIT_CONFIG_GLOBAL="$GCFG" GIT_CONFIG_NOSYSTEM=1 \
-    CLAUDE_CONFIG_DIR="$CFG" HOSTNAME="$HOST_NAME" \
-    WORKTREE_REAP_AFTER_HOURS=18 \
-    CLAUDE_PLUGIN_OPTION_WORKTREE_REAP_AFTER_HOURS=24 \
-    WORKTREE_REAP_PROC_ROOT="$PROC_OK" WORKTREE_REAP_NOW="$NOW_TS" \
-    bash "$REAP" --dry-run --no-log --no-pr-proof 2>&1
-)"
+OUT_NEUTRAL_ENV="$(GIT_CONFIG_GLOBAL="$GCFG" WORKTREE_REAP_AFTER_HOURS=18 CLAUDE_PLUGIN_OPTION_WORKTREE_REAP_AFTER_HOURS=24 \
+  reap_out --dry-run)"
 assert_contains "neutral WORKTREE_REAP_AFTER_HOURS takes precedence over legacy CLAUDE_PLUGIN_OPTION_*" "$OUT_NEUTRAL_ENV" "reap age 18 h"
 
-OUT_CLI="$(
-  GIT_CONFIG_GLOBAL="$GCFG" GIT_CONFIG_NOSYSTEM=1 \
-    CLAUDE_CONFIG_DIR="$CFG" HOSTNAME="$HOST_NAME" \
-    CLAUDE_PLUGIN_OPTION_WORKTREE_REAP_AFTER_HOURS=24 \
-    WORKTREE_REAP_PROC_ROOT="$PROC_OK" WORKTREE_REAP_NOW="$NOW_TS" \
-    bash "$REAP" --dry-run --no-log --no-pr-proof --reap-after-hours 12 2>&1
-)"
+OUT_CLI="$(GIT_CONFIG_GLOBAL="$GCFG" CLAUDE_PLUGIN_OPTION_WORKTREE_REAP_AFTER_HOURS=24 reap_out --dry-run --reap-after-hours 12)"
 assert_contains "CLI --reap-after-hours overrides env and settings.json" "$OUT_CLI" "reap age 12 h"
 rm -f "$CFG/settings.json"
 
 : >"$STALE_LOG"
-OUT_LIVE="$(
-  GIT_CONFIG_GLOBAL="$GCFG" GIT_CONFIG_NOSYSTEM=1 \
-    CLAUDE_CONFIG_DIR="$CFG" HOSTNAME="$HOST_NAME" \
-    WORKTREE_REAP_SCRIPTS="$WRAP_SCRIPTS" \
-    WORKTREE_REAP_PROC_ROOT="$PROC_OK" \
-    WORKTREE_REAP_NOW="$NOW_TS" \
-    bash "$REAP" --no-log --no-pr-proof 2>&1
-)"
+OUT_LIVE="$(GIT_CONFIG_GLOBAL="$GCFG" WORKTREE_REAP_SCRIPTS="$WRAP_SCRIPTS" reap_out)"
 assert_exit "live reap exits 0" 0 "$?"
 assert_dir_absent "live reap removed wt-notrack-1" "$ROOT1/wt-notrack-1"
 assert_dir_absent "live reap removed wt-notrack-2" "$ROOT1/wt-notrack-2"
@@ -182,20 +131,12 @@ assert_eq "live reap: 1 batch call + 3 survivor pre-unlock re-checks = 4 calls (
 IFS=$'\t' read -r REPO_DOWN _ORIGIN_DOWN < <(mkrepo_with_origin) || exit 2
 mkdir -p "$REPO_DOWN/docs/conventions"
 printf '## Workspace environment\n- down: docker compose down\n' >"$REPO_DOWN/docs/conventions/workspace-environment.md"
-git -C "$REPO_DOWN" add docs/conventions/workspace-environment.md
-GIT_AUTHOR_DATE="@$OLD_TS +0000" GIT_COMMITTER_DATE="@$OLD_TS +0000" \
-  git -C "$REPO_DOWN" commit -qm "add workspace down"
-git -C "$REPO_DOWN" push -q origin main
+commit_paths_at_old "$REPO_DOWN" "add workspace down" docs/conventions/workspace-environment.md
 ROOT_DOWN="$TEST_TMPDIR/root-down"
 mkdir -p "$ROOT_DOWN"
-git -C "$REPO_DOWN" worktree add -q --no-track -b feat/down-wt "$ROOT_DOWN/wt-down" origin/main >/dev/null 2>&1
-touch -d "@$OLD_TS" "$ROOT_DOWN/wt-down/.git"
+aged_wt "$REPO_DOWN" "$ROOT_DOWN/wt-down" feat/down-wt
 
-OUT_DOWN="$(
-  CLAUDE_CONFIG_DIR="$CFG" HOSTNAME="$HOST_NAME" \
-    WORKTREE_REAP_PROC_ROOT="$PROC_OK" WORKTREE_REAP_NOW="$NOW_TS" \
-    bash "$REAP" --root "$ROOT_DOWN" --no-log --no-pr-proof 2>&1
-)"
+OUT_DOWN="$(reap_out --root "$ROOT_DOWN")"
 assert_exit "workspace-down guard exits 0" 0 "$?"
 RUN_DOWN="$(latest_run)"
 assert_contains "workspace-down skips the repo" "$OUT_DOWN" "workspace-down=1"
@@ -204,28 +145,19 @@ assert_dir_exists "workspace-down leaves worktree untouched" "$ROOT_DOWN/wt-down
 IFS=$'\t' read -r REPO_PROC _ORIGIN_PROC < <(mkrepo_with_origin) || exit 2
 ROOT_PROC="$TEST_TMPDIR/root-proc"
 mkdir -p "$ROOT_PROC"
-git -C "$REPO_PROC" worktree add -q --no-track -b feat/proc-wt "$ROOT_PROC/wt-held" origin/main >/dev/null 2>&1
-touch -d "@$OLD_TS" "$ROOT_PROC/wt-held/.git"
+aged_wt "$REPO_PROC" "$ROOT_PROC/wt-held" feat/proc-wt
 
 PROC_HELD="$TEST_TMPDIR/proc-held"
 mkdir -p "$PROC_HELD/4242"
 ln -s "$(physical_dir "$ROOT_PROC/wt-held")" "$PROC_HELD/4242/cwd"
-OUT_HELD="$(
-  CLAUDE_CONFIG_DIR="$CFG" HOSTNAME="$HOST_NAME" \
-    WORKTREE_REAP_PROC_ROOT="$PROC_HELD" WORKTREE_REAP_NOW="$NOW_TS" \
-    bash "$REAP" --root "$ROOT_PROC" --no-log --no-pr-proof 2>&1
-)"
+OUT_HELD="$(PROC_OK="$PROC_HELD" reap_out --root "$ROOT_PROC")"
 assert_contains "process-holds skips held worktree" "$OUT_HELD" "process-holds=1"
 assert_dir_exists "held worktree stays on disk" "$ROOT_PROC/wt-held"
 
 PROC_EMPTY="$TEST_TMPDIR/proc-empty"
 mkdir -p "$PROC_EMPTY"
 rc_empty=0
-OUT_EMPTY="$(
-  CLAUDE_CONFIG_DIR="$CFG" HOSTNAME="$HOST_NAME" \
-    WORKTREE_REAP_PROC_ROOT="$PROC_EMPTY" WORKTREE_REAP_NOW="$NOW_TS" \
-    bash "$REAP" --root "$ROOT_PROC" --no-log --no-pr-proof 2>&1
-)" || rc_empty=$?
+OUT_EMPTY="$(PROC_OK="$PROC_EMPTY" reap_out --root "$ROOT_PROC")" || rc_empty=$?
 if $is_windows; then
   assert_contains "unreadable/empty /proc fails closed with process-scan skip" "$OUT_EMPTY" "process-scan=1"
 else
@@ -236,11 +168,7 @@ assert_dir_exists "worktree survives unreadable /proc" "$ROOT_PROC/wt-held"
 
 BAD_REPORT="$TEST_TMPDIR/bad-in-use.json"
 printf '{not-json\n' >"$BAD_REPORT"
-OUT_BAD_RPT="$(
-  CLAUDE_CONFIG_DIR="$CFG" HOSTNAME="$HOST_NAME" \
-    WORKTREE_IN_USE_REPORT="$BAD_REPORT" WORKTREE_REAP_PROC_ROOT="$PROC_OK" WORKTREE_REAP_NOW="$NOW_TS" \
-    bash "$REAP" --root "$ROOT_PROC" --no-log --no-pr-proof 2>&1
-)"
+OUT_BAD_RPT="$(WORKTREE_IN_USE_REPORT="$BAD_REPORT" reap_out --root "$ROOT_PROC")"
 assert_exit "malformed in-use report refuses reap with exit 3" 3 "$?"
 assert_contains "malformed in-use report explains unreadable JSON" "$OUT_BAD_RPT" "unreadable"
 assert_dir_exists "worktree survives malformed in-use report" "$ROOT_PROC/wt-held"
@@ -248,32 +176,19 @@ assert_dir_exists "worktree survives malformed in-use report" "$ROOT_PROC/wt-hel
 IFS=$'\t' read -r REPO_ROLL _ORIGIN_ROLL < <(mkrepo_with_origin) || exit 2
 ROOT_ROLL="$TEST_TMPDIR/root-roll"
 mkdir -p "$ROOT_ROLL"
-git -C "$REPO_ROLL" worktree add -q --no-track -b feat/roll "$ROOT_ROLL/wt-roll" origin/main >/dev/null 2>&1
-touch -d "@$OLD_TS" "$ROOT_ROLL/wt-roll/.git"
+aged_wt "$REPO_ROLL" "$ROOT_ROLL/wt-roll" feat/roll
 ROLL_REASON="$(make_lock_reason "roll-stale")"
 git -C "$REPO_ROLL" worktree lock --reason "$ROLL_REASON" "$ROOT_ROLL/wt-roll"
 
 FAIL_RM_BIN="$TEST_TMPDIR/fail-rm-bin"
-mkdir -p "$FAIL_RM_BIN"
-REAL_GIT="$(command -v git)"
-cat >"$FAIL_RM_BIN/git" <<EOF
-#!/usr/bin/env bash
-case " \$* " in
+git_stub "$FAIL_RM_BIN" <<'EOF'
 *" worktree remove "*)
   echo "simulated remove failure" >&2
   exit 1
   ;;
-*) exec "$REAL_GIT" "\$@" ;;
-esac
 EOF
-chmod +x "$FAIL_RM_BIN/git"
 
-OUT_ROLL="$(
-  PATH="$FAIL_RM_BIN:$PATH" \
-    CLAUDE_CONFIG_DIR="$CFG" HOSTNAME="$HOST_NAME" \
-    WORKTREE_REAP_PROC_ROOT="$PROC_OK" WORKTREE_REAP_NOW="$NOW_TS" \
-    bash "$REAP" --root "$ROOT_ROLL" --no-log --no-pr-proof 2>&1
-)"
+OUT_ROLL="$(PATH="$FAIL_RM_BIN:$PATH" reap_out --root "$ROOT_ROLL")"
 assert_exit "failed worktree remove exits non-zero (1)" 1 "$?"
 RUN_ROLL="$(latest_run)"
 assert_contains "failed remove logs FAILED" "$OUT_ROLL" "FAILED to remove"
@@ -386,12 +301,8 @@ IFS=$'\t' read -r REPO_RL1 _ORIGIN_RL1 < <(mkrepo_with_origin) || exit 2
 IFS=$'\t' read -r REPO_RL2 _ORIGIN_RL2 < <(mkrepo_with_origin) || exit 2
 ROOT_RL="$TEST_TMPDIR/root-rl"
 mkdir -p "$ROOT_RL"
-git -C "$REPO_RL1" worktree add -q --no-track -b feat/rl1 "$ROOT_RL/wt-rl1" origin/main >/dev/null 2>&1
-commit_at "$ROOT_RL/wt-rl1" "rl1.txt" "rl1" "rl1" "$OLD_TS"
-touch -d "@$OLD_TS" "$ROOT_RL/wt-rl1/.git"
-git -C "$REPO_RL2" worktree add -q --no-track -b feat/rl2 "$ROOT_RL/wt-rl2" origin/main >/dev/null 2>&1
-commit_at "$ROOT_RL/wt-rl2" "rl2.txt" "rl2" "rl2" "$OLD_TS"
-touch -d "@$OLD_TS" "$ROOT_RL/wt-rl2/.git"
+aged_wt "$REPO_RL1" "$ROOT_RL/wt-rl1" feat/rl1 rl1
+aged_wt "$REPO_RL2" "$ROOT_RL/wt-rl2" feat/rl2 rl2
 
 RL_GH_BIN="$TEST_TMPDIR/rl-gh-bin"
 RL_GH_LOG="$TEST_TMPDIR/rl-gh.log"
@@ -418,15 +329,10 @@ assert_eq "rate limit stops second repo from calling gh" "1" "$(wc -l <"$RL_GH_L
 IFS=$'\t' read -r REPO_CARRY _ORIGIN_CARRY < <(mkrepo_with_origin) || exit 2
 ROOT_CARRY="$TEST_TMPDIR/root-carry"
 mkdir -p "$ROOT_CARRY"
-git -C "$REPO_CARRY" worktree add -q --no-track -b feat/carry-dir "$ROOT_CARRY/wt-carry-dir" origin/main >/dev/null 2>&1
+aged_wt "$REPO_CARRY" "$ROOT_CARRY/wt-carry-dir" feat/carry-dir
 mkdir -p "$REPO_CARRY/.worktreeinclude"
-touch -d "@$OLD_TS" "$ROOT_CARRY/wt-carry-dir/.git"
 
-OUT_CARRY="$(
-  CLAUDE_CONFIG_DIR="$CFG" HOSTNAME="$HOST_NAME" \
-    WORKTREE_REAP_PROC_ROOT="$PROC_OK" WORKTREE_REAP_NOW="$NOW_TS" \
-    bash "$REAP" --root "$ROOT_CARRY" --no-log --no-pr-proof 2>&1
-)"
+OUT_CARRY="$(reap_out --root "$ROOT_CARRY")"
 assert_exit "directory .worktreeinclude guard exits 0" 0 "$?"
 assert_contains "directory .worktreeinclude keeps as carried-unreadable" "$OUT_CARRY" "carried-unreadable=1"
 assert_dir_exists "worktree with directory .worktreeinclude stays on disk" "$ROOT_CARRY/wt-carry-dir"
@@ -436,7 +342,7 @@ assert_eq "record: dry run records 4 would-remove outcomes" "4" \
   "$(jq -s '[.[] | select(.outcome == "would-remove")] | length' "$RUN_DRY")"
 assert_eq "record: a carried worktree with no manifest is review" "review no-manifest kept" "$(row "$RUN_DRY" /wt-carried)"
 assert_eq "record: a no-manifest row records its held-file age" "number" \
-  "$(jq -rs '.[] | select(.type == "worktree" and (.path | endswith("/wt-carried"))) | .facts["worktree-held-files"].held_age_days | tonumber | type' "$RUN_DRY")"
+  "$(wt_field "$RUN_DRY" /wt-carried '.facts["worktree-held-files"].held_age_days | tonumber | type')"
 assert_eq "record: workspace-down records the repo's worktree" "keep workspace-down kept" "$(row "$RUN_DOWN" /wt-down)"
 assert_eq "record: a failed remove records its outcome" "remove landed remove-failed" "$(row "$RUN_ROLL" /wt-roll)"
 assert_eq "record: the run line closes the file" "run" "$(tail -n 1 "$RUN_DRY" | jq -r .type)"
@@ -461,18 +367,12 @@ assert_eq "record: a missing directory is keep missing" "keep missing kept" "$(r
 IFS=$'\t' read -r REPO_ST _ORIGIN_ST < <(mkrepo_with_origin) || exit 2
 ROOT_ST="$TEST_TMPDIR/root-st"
 mkdir -p "$ROOT_ST"
-git -C "$REPO_ST" worktree add -q --no-track -b feat/st "$ROOT_ST/wt-st" origin/main >/dev/null 2>&1
-commit_at "$ROOT_ST/wt-st" "st.txt" "st" "st" "$OLD_TS"
-touch -d "@$OLD_TS" "$ROOT_ST/wt-st/.git"
+aged_wt "$REPO_ST" "$ROOT_ST/wt-st" feat/st st
 RUN_ST="$(run_reap --root "$ROOT_ST" --dry-run)"
 assert_eq "record: stranded work is review" "review stranded kept" "$(row "$RUN_ST" /wt-st)"
 
 WEIRD_SCRIPTS="$TEST_TMPDIR/weird-scripts"
-mkdir -p "$WEIRD_SCRIPTS/lib"
-cp -p "$SCRIPT_DIR/lib/worktree-facts.sh" "$SCRIPT_DIR/lib/worktree-claim-stale.sh" \
-  "$SCRIPT_DIR/lib/landed-work-parallel.sh" "$SCRIPT_DIR/lib/gh.sh" "$SCRIPT_DIR/lib/worktree-path-lib.sh" "$WEIRD_SCRIPTS/lib/"
-cp -p "$SCRIPT_DIR/worktree-root-resolve.sh" "$SCRIPT_DIR/worktree-root-legacy.sh" \
-  "$SCRIPT_DIR/worktree-include.sh" "$SCRIPT_DIR/worktree-claim.sh" "$SCRIPT_DIR/worktree-held-files.sh" "$WEIRD_SCRIPTS/"
+copy_reap_scripts "$WEIRD_SCRIPTS"
 cat >"$WEIRD_SCRIPTS/landed-work.sh" <<EOF
 #!/usr/bin/env bash
 bash "$SCRIPT_DIR/landed-work.sh" "\$@" | awk 'BEGIN { FS = OFS = "\t" } NR > 1 { \$14 = "weird" } { print }'
@@ -484,24 +384,13 @@ assert_eq "record: a fact value no case names is keep unknown" "keep unknown kep
 IFS=$'\t' read -r REPO_OK _ORIGIN_OK < <(mkrepo_with_origin) || exit 2
 ROOT_OK="$TEST_TMPDIR/root-ok"
 mkdir -p "$ROOT_OK"
-git -C "$REPO_OK" worktree add -q -b feat/ok "$ROOT_OK/wt-ok" origin/main >/dev/null 2>&1
-commit_at "$ROOT_OK/wt-ok" "ok.txt" "ok" "ok" "$OLD_TS"
-{
-  git -C "$ROOT_OK/wt-ok" push -q -u origin feat/ok
-  git -C "$ROOT_OK/wt-ok" push -q origin HEAD:refs/heads/keep-ok
-  git -C "$REPO_OK" push -q origin --delete feat/ok
-} >/dev/null 2>&1
-touch -d "@$OLD_TS" "$ROOT_OK/wt-ok/.git"
+gone_upstream_wt "$REPO_OK" "$ROOT_OK/wt-ok" feat/ok ok keep-ok
 RUN_OK="$(run_reap --root "$ROOT_OK" --dry-run)"
 assert_eq "record: a [gone] worktree whose commits a remote holds (risk ok) is removable" \
   "remove landed would-remove" "$(row "$RUN_OK" /wt-ok)"
 
 ODD_SCRIPTS="$TEST_TMPDIR/odd-scripts"
-mkdir -p "$ODD_SCRIPTS/lib"
-cp -p "$SCRIPT_DIR/lib/worktree-facts.sh" "$SCRIPT_DIR/lib/worktree-claim-stale.sh" \
-  "$SCRIPT_DIR/lib/landed-work-parallel.sh" "$SCRIPT_DIR/lib/gh.sh" "$SCRIPT_DIR/lib/worktree-path-lib.sh" "$ODD_SCRIPTS/lib/"
-cp -p "$SCRIPT_DIR/worktree-root-resolve.sh" "$SCRIPT_DIR/worktree-root-legacy.sh" \
-  "$SCRIPT_DIR/landed-work.sh" "$SCRIPT_DIR/worktree-claim.sh" "$SCRIPT_DIR/worktree-held-files.sh" "$ODD_SCRIPTS/"
+copy_reap_scripts "$ODD_SCRIPTS"
 printf '#!/usr/bin/env bash\nprintf '"'"'ODDSTATUS\\tx\\ty\\n'"'"'\nexit 1\n' >"$ODD_SCRIPTS/worktree-include.sh"
 RUN_ODD="$(WORKTREE_REAP_SCRIPTS="$ODD_SCRIPTS" run_reap --root "$ROOT_OK" --dry-run)"
 assert_eq "record: carried diff exit 1 with an unlisted status is keep carried-unreadable" \
@@ -513,8 +402,7 @@ else
   ROOT_Q="$TEST_TMPDIR/root-q"
   mkdir -p "$ROOT_Q"
   QNAME='wt-q"b\s' # portability-ok: a literal directory name, not a regex
-  git -C "$REPO_ST" worktree add -q --no-track -b feat/q "$ROOT_Q/$QNAME" origin/main >/dev/null 2>&1
-  touch -d "@$OLD_TS" "$ROOT_Q/$QNAME/.git"
+  aged_wt "$REPO_ST" "$ROOT_Q/$QNAME" feat/q
   RUN_Q="$(run_reap --root "$ROOT_Q" --dry-run)"
   assert_eq "record: a path holding a quote and a backslash round-trips" "$ROOT_Q/$QNAME" \
     "$(jq -rs '.[] | select(.type == "worktree") | .path' "$RUN_Q" | sed "s|^$(physical_dir "$ROOT_Q")|$ROOT_Q|")"
@@ -579,8 +467,7 @@ landed_root() {
   local root="$TEST_TMPDIR/$1" repo
   IFS=$'\t' read -r repo _ < <(mkrepo_with_origin) || exit 2
   mkdir -p "$root"
-  git -C "$repo" worktree add -q --no-track -b "feat/$1" "$root/wt" origin/main >/dev/null 2>&1
-  touch -d "@$OLD_TS" "$root/wt/.git"
+  aged_wt "$repo" "$root/wt" "feat/$1"
   printf '%s' "$repo"
 }
 reap_env() {
@@ -590,7 +477,7 @@ reap_env() {
 ROOT_WIN="$TEST_TMPDIR/root-win"
 landed_root root-win >/dev/null
 win_shim() {
-  local dir="$TEST_TMPDIR/win-shim-$1"
+  local dir="$TEST_TMPDIR/win-shim-$1${3:-}"
   mkdir -p "$dir"
   printf '#!/usr/bin/env bash\necho %s\n' "$1" >"$dir/uname"
   printf '%s\n' '#!/usr/bin/env bash' '[[ "$*" == *Win32_Process* ]] || exit 0' >"$dir/powershell.exe"
@@ -628,7 +515,7 @@ assert_eq "Windows bash: with readable processes that name no worktree, a dry ru
 assert_dir_exists "Windows bash: the dry run renames nothing" "$ROOT_WIN/wt"
 
 landed_root root-native-late >/dev/null
-late_shim="$(win_shim MINGW64_NT-10.0-26100 "$WIN_CAPTURE")"
+late_shim="$(win_shim MINGW64_NT-10.0-26100 "$WIN_CAPTURE" -late)"
 native="$(physical_dir "$TEST_TMPDIR/root-native-late/wt")"
 if $is_windows; then native="$(cygpath -m -l -- "$native")"; fi
 cat >"$late_shim/git" <<'EOF'
@@ -647,29 +534,21 @@ EOF
 reap_env env PATH="$late_shim:$PATH" WORKTREE_REAP_PROC_ROOT="$PROC_OK" LATE_WT="$TEST_TMPDIR/root-native-late/wt" LATE_NATIVE="$native" \
   LATE_GIT="$(command -v git)" LATE_OPEN="$late_shim/open" \
   bash "$REAP" --root "$TEST_TMPDIR/root-native-late" --no-log --no-pr-proof >/dev/null 2>&1
-rm -- "$late_shim/git"
 assert_file_exists "Windows bash: the editor opened during the final scan" "$late_shim/open"
 assert_eq "Windows bash: a native process entering during the last file scan prevents removal" \
   "keep process-entered kept" "$(row "$(latest_run)" /root-native-late/wt)"
 assert_dir_exists "Windows bash: the new process retains its worktree" "$TEST_TMPDIR/root-native-late/wt"
-shim="$(win_shim MINGW64_NT-10.0-26100 "$WIN_CAPTURE")"
 
 REPO_WIN_LOCK="$(landed_root root-win-lock)"
 WIN_LOCK_REASON="$(make_lock_reason "win-stale")"
 git -C "$REPO_WIN_LOCK" worktree lock --reason "$WIN_LOCK_REASON" "$TEST_TMPDIR/root-win-lock/wt"
 NO_MOVE_BIN="$TEST_TMPDIR/no-move-bin"
-mkdir -p "$NO_MOVE_BIN"
-cat >"$NO_MOVE_BIN/git" <<EOF
-#!/usr/bin/env bash
-case " \$* " in
+git_stub "$NO_MOVE_BIN" <<'EOF'
 *" worktree move "*)
   echo "fatal: failed to move: Permission denied" >&2
   exit 128
   ;;
-*) exec "$REAL_GIT" "\$@" ;;
-esac
 EOF
-chmod +x "$NO_MOVE_BIN/git"
 reap_env env PATH="$NO_MOVE_BIN:$shim:$PATH" WORKTREE_REAP_PROC_ROOT="$PROC_OK" WORKTREE_REAP_SCRIPTS="$WRAP_SCRIPTS" \
   bash "$REAP" --root "$TEST_TMPDIR/root-win-lock" --no-log --no-pr-proof >/dev/null 2>&1
 RUN_WIN_REFUSED="$(latest_run)"
@@ -683,18 +562,12 @@ REPO_WIN_STUCK="$(landed_root root-win-stuck)"
 WIN_STUCK_REASON="$(make_lock_reason "win-stuck-stale")"
 git -C "$REPO_WIN_STUCK" worktree lock --reason "$WIN_STUCK_REASON" "$TEST_TMPDIR/root-win-stuck/wt"
 STUCK_BIN="$TEST_TMPDIR/stuck-bin"
-mkdir -p "$STUCK_BIN"
-cat >"$STUCK_BIN/git" <<EOF
-#!/usr/bin/env bash
-case " \$* " in
+git_stub "$STUCK_BIN" <<'EOF'
 *" worktree remove "* | *" worktree move "*.reap-*" "?*)
   echo "fatal: simulated failure" >&2
   exit 128
   ;;
-*) exec "$REAL_GIT" "\$@" ;;
-esac
 EOF
-chmod +x "$STUCK_BIN/git"
 OUT_WIN_STUCK="$(reap_env env PATH="$STUCK_BIN:$shim:$PATH" WORKTREE_REAP_PROC_ROOT="$PROC_OK" \
   bash "$REAP" --root "$TEST_TMPDIR/root-win-stuck" --no-log --no-pr-proof 2>&1)"
 STUCK_AT="$(git -C "$REPO_WIN_STUCK" worktree list --porcelain | awk -v RS= '/root-win-stuck/')"
@@ -865,19 +738,13 @@ pid_gone() {
 }
 HANG_BIN="$TEST_TMPDIR/hang-fetch-bin"
 HANG_PIDS="$TEST_TMPDIR/hang-fetch.pids"
-mkdir -p "$HANG_BIN"
-cat >"$HANG_BIN/git" <<EOF
-#!/usr/bin/env bash
-case " \$* " in
+git_stub "$HANG_BIN" <<EOF
 *" fetch "*)
   sleep 30 &
   echo \$! >>"$HANG_PIDS"
   wait
   ;;
-*) exec "$REAL_GIT" "\$@" ;;
-esac
 EOF
-chmod +x "$HANG_BIN/git"
 landed_root root-hang >/dev/null
 ROOT_HANG="$TEST_TMPDIR/root-hang"
 for lane in "GNU timeout:$HANG_BIN:$PATH" "shell watchdog:$HANG_BIN:$NO_GNU_PATH"; do
@@ -907,15 +774,9 @@ assert_not_contains "shell watchdog: ending the timer prints no job status" "$OU
 
 if command -v timeout >/dev/null 2>&1 && script -qec true /dev/null >/dev/null 2>&1; then
   TTY_BIN="$TEST_TMPDIR/tty-fetch-bin"
-  mkdir -p "$TTY_BIN"
-  cat >"$TTY_BIN/git" <<EOF
-#!/usr/bin/env bash
-case " \$* " in
+  git_stub "$TTY_BIN" <<'EOF'
 *" fetch "*) stty -F /dev/tty -echo; sleep 30 ;;
-*) exec "$REAL_GIT" "\$@" ;;
-esac
 EOF
-  chmod +x "$TTY_BIN/git"
   landed_root root-tty >/dev/null
   TTY_CMD="$(printf '%q ' env CLAUDE_CONFIG_DIR="$CFG" HOSTNAME="$HOST_NAME" WORKTREE_REAP_NOW="$NOW_TS" \
     PATH="$TTY_BIN:$NO_GNU_PATH" WORKTREE_REAP_PROC_ROOT="$PROC_OK" WORKTREE_REAP_FETCH_TIMEOUT=1 \
@@ -929,11 +790,7 @@ fi
 
 CACHE_SCRIPTS="$TEST_TMPDIR/cache-scripts"
 LW_LOG="$TEST_TMPDIR/cache-landed-work.log"
-mkdir -p "$CACHE_SCRIPTS/lib"
-cp -p "$SCRIPT_DIR/lib/worktree-facts.sh" "$SCRIPT_DIR/lib/worktree-claim-stale.sh" \
-  "$SCRIPT_DIR/lib/landed-work-parallel.sh" "$SCRIPT_DIR/lib/gh.sh" "$SCRIPT_DIR/lib/worktree-path-lib.sh" "$CACHE_SCRIPTS/lib/"
-cp -p "$SCRIPT_DIR/worktree-root-resolve.sh" "$SCRIPT_DIR/worktree-root-legacy.sh" "$SCRIPT_DIR/worktree-include.sh" \
-  "$SCRIPT_DIR/worktree-claim.sh" "$SCRIPT_DIR/worktree-held-files.sh" "$CACHE_SCRIPTS/"
+copy_reap_scripts "$CACHE_SCRIPTS"
 cat >"$CACHE_SCRIPTS/landed-work.sh" <<EOF
 #!/usr/bin/env bash
 for a in "\$@"; do [[ "\$a" == */wt-? ]] && printf '%s\n' "\${a##*/}" >>"$LW_LOG"; done
@@ -943,11 +800,10 @@ EOF
 IFS=$'\t' read -r REPO_CACHE _ORIGIN_CACHE < <(mkrepo_with_origin) || exit 2
 ROOT_CACHE="$TEST_TMPDIR/root-cache"
 mkdir -p "$ROOT_CACHE"
-for n in a b c; do
-  git -C "$REPO_CACHE" worktree add -q --no-track -b "feat/cache-$n" "$ROOT_CACHE/wt-$n" origin/main >/dev/null 2>&1
-  [[ "$n" == c ]] || commit_at "$ROOT_CACHE/wt-$n" "$n.txt" "$n" "$n" "$OLD_TS"
-  touch -d "@$OLD_TS" "$ROOT_CACHE/wt-$n/.git"
+for n in a b; do
+  aged_wt "$REPO_CACHE" "$ROOT_CACHE/wt-$n" "feat/cache-$n" "$n"
 done
+aged_wt "$REPO_CACHE" "$ROOT_CACHE/wt-c" feat/cache-c
 printf 'staged\n' >"$ROOT_CACHE/wt-c/new.txt"
 git -C "$ROOT_CACHE/wt-c" add new.txt
 cache_rows() {
@@ -965,7 +821,7 @@ assert_eq "cache: a second run over unchanged worktrees reuses every verdict" \
 assert_eq "cache: a reused verdict runs no landed-work.sh" "" "$(lw_seen)"
 assert_eq "cache: the run line counts the reused verdicts" "3" "$(tail -n 1 "$RUN_C2" | jq -r .cached)"
 assert_eq "cache: a reused row names the run file that holds its full facts" "${RUN_C1##*/}" \
-  "$(jq -rs '.[] | select(.type == "worktree" and (.path | endswith("/wt-a"))) | .facts["worktree-reap"].cached_from' "$RUN_C2")"
+  "$(wt_field "$RUN_C2" /wt-a '.facts["worktree-reap"].cached_from')"
 assert_contains "cache: the report names the reused verdicts" "$(bash "$REAP" --report "$RUN_C2" 2>&1)" "cached verdicts: 3 of 3"
 RUN_CFULL="$(WORKTREE_REAP_SCRIPTS="$CACHE_SCRIPTS" run_reap --root "$ROOT_CACHE" --dry-run --no-cache)"
 assert_eq "cache: --no-cache reaches the verdicts the cache reused" \
@@ -987,10 +843,8 @@ assert_eq "cache: a stranded verdict is checked in full once the remote refs cha
   "wt-a=remove landed full,wt-b=keep dirty hit,wt-c=remove landed full" "$(cache_rows "$RUN_C4")"
 
 : >"$LW_LOG"
-CLAUDE_CONFIG_DIR="$CFG" HOSTNAME="$HOST_NAME" WORKTREE_REAP_SCRIPTS="$CACHE_SCRIPTS" \
-  WORKTREE_REAP_PROC_ROOT="$PROC_OK" WORKTREE_REAP_NOW="$((NOW_TS + 8 * 86400))" \
-  bash "$REAP" --root "$ROOT_CACHE" --dry-run --no-log --no-pr-proof >/dev/null 2>&1
+RUN_C5="$(NOW_TS="$((NOW_TS + 8 * 86400))" WORKTREE_REAP_SCRIPTS="$CACHE_SCRIPTS" run_reap --root "$ROOT_CACHE" --dry-run)"
 assert_eq "cache: a verdict older than 7 days is checked in full" \
-  "wt-b=keep dirty full" "$(cache_rows "$(latest_run)" | tr ',' '\n' | grep '^wt-b=')"
+  "wt-b=keep dirty full" "$(cache_rows "$RUN_C5" | tr ',' '\n' | grep '^wt-b=')"
 
 [[ $FAILED -eq 0 ]] || exit 1
