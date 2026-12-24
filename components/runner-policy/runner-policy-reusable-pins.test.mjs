@@ -54,9 +54,9 @@ test("the live policy floats first-party ci-workflows contracts on @main with no
       `${reference} should not retain lingering migration-only approvedShas`,
     );
   }
-  const workflow = "melodic-software/ci-workflows/.github/workflows/pr-audit-workflows.yml";
+  const workflow = "melodic-software/ci-workflows/.github/workflows/pr-scan-dependencies.yml";
   const caller = (ref) =>
-    `permissions:\n  contents: read\njobs:\n  audit:\n    uses: ${workflow}@${ref}\n`;
+    `permissions:\n  contents: read\njobs:\n  scan:\n    uses: ${workflow}@${ref}\n`;
   for (const [ref, expected] of [
     ["main", []],
     [SHA, ["runner-target-contract"]],
@@ -106,18 +106,7 @@ test("the live run-checks contract admits detect-changes and options-json and re
   );
 });
 
-test("live pr-audit-workflows and run-checks contracts accept new schema/lockfile and managed-files/zizmor inputs", async () => {
-  const auditWorkflows = `permissions:
-  contents: read
-jobs:
-  audit:
-    uses: melodic-software/ci-workflows/.github/workflows/pr-audit-workflows.yml@main
-    with:
-      validate-workflow-schemas: true
-      require-lockfile: true
-`;
-  assert.deepEqual(await auditLive(auditWorkflows), []);
-
+test("the live run-checks contract accepts the managed-files and zizmor inputs", async () => {
   const runChecks = runChecksCaller(`      run-managed-files-guard: true
       run-zizmor: true
 `);
