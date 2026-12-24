@@ -4,10 +4,24 @@ import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 
+import { parseArguments } from "./check-policy-ratchets.mjs";
+
 const localGitVariables = execFileSync("git", ["rev-parse", "--local-env-vars"], {
   encoding: "utf8",
 });
-for (const name of localGitVariables.trim().split("\n")) delete process.env[name];
+const variablesReadByCommand = new Set();
+const emptyEnvironment = new Proxy(
+  {},
+  {
+    get(_target, name) {
+      variablesReadByCommand.add(name);
+    },
+  },
+);
+parseArguments([], emptyEnvironment);
+for (const name of [...localGitVariables.trim().split("\n"), ...variablesReadByCommand]) {
+  delete process.env[name];
+}
 
 export const GIT_ENV = {
   ...process.env,
