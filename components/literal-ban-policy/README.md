@@ -23,7 +23,7 @@ For a rule of `policy.json`:
 
 `internal-version-qualifier` judges the file name, so only an entry can except it.
 
-An entry that the `policy-ratchets` refuse, such as one without a category or a link, is an error here too; at the commit of `--base` it excepts nothing.
+An entry that the `policy-ratchets` refuse, such as one without a category or a link, is an error here too; at the commit of `--base` it excepts nothing, and the other entries still count.
 
 For `model-version`, only the comment counts, and not in a workflow or action file: there, move the name to a script that the workflow calls.
 

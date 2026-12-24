@@ -1,4 +1,5 @@
-import { SKIPPED_PATH_RE, TEST_FILE_PATTERNS } from "./test-files.mjs";
+import { SKIPPED_PATH_RE } from "../../literal-ban-policy/lib/repository-paths.mjs";
+import { TEST_FILE_PATTERNS } from "./test-files.mjs";
 
 export const EXEMPTION_RE = /(?:cant-fail-ok|audit-ignore)\s*:/u;
 

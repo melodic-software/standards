@@ -3,9 +3,10 @@
 import process from "node:process";
 
 import { main } from "../../literal-ban-policy/check-literal-bans.mjs";
+import { normalizePath, SKIPPED_PATH_RE } from "../../literal-ban-policy/lib/repository-paths.mjs";
 import { hasSettings, isCheckOn } from "./check-settings.mjs";
 
-function isJudgedByPolicyRatchets() {
+function runsPolicyRatchets() {
   try {
     return hasSettings() && isCheckOn("policy-ratchets");
   } catch {
@@ -13,4 +14,9 @@ function isJudgedByPolicyRatchets() {
   }
 }
 
-if (!isJudgedByPolicyRatchets()) await main(process.argv.slice(2));
+const isSkippedByPolicyRatchets = (file) => SKIPPED_PATH_RE.test(normalizePath(file));
+
+await main(
+  process.argv.slice(2),
+  runsPolicyRatchets() ? { isInScope: isSkippedByPolicyRatchets } : {},
+);

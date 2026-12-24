@@ -11,6 +11,7 @@ import { findExceptionProblems } from "../literal-ban-policy/lib/exceptions.mjs"
 import {
   CONFIG_PROBE_ORDER,
   DEFAULT_CONFIG_PATH,
+  SKIPPED_PATH_RE,
 } from "../literal-ban-policy/lib/repository-paths.mjs";
 import { decodeBidiCandidateBytes, isBinaryPath, isKnownTextPath } from "./lib/code-scanners.mjs";
 import { findOverrideProblems, isPlainObject } from "./lib/defaults.mjs";
@@ -23,7 +24,6 @@ import {
   strictestResult,
 } from "./lib/evaluator.mjs";
 import { keepSuppressionsNewTo, SUPPRESSION_GROWTH_RULE } from "./lib/suppression-growth.mjs";
-import { SKIPPED_PATH_RE } from "./lib/test-files.mjs";
 
 export {
   DEFAULT_RATCHETS,

@@ -41,7 +41,7 @@ The content scan and `standards-gitleaks` both look for secrets. Keep both: only
 
 `standards-hadolint` checks the Dockerfile names that CI checks, but in any letter case, because Lefthook globs ignore case.
 
-`standards-literal-ban` reports only findings that the last commit does not hold in the same file, nor the merged branch during a merge. A renamed file has no earlier version, so all its findings block. Where `standards-policy-ratchets` runs, it applies the same rules to every staged file, so `standards-literal-ban` passes there without a check. It checks the commits of a repository without an `automation.json`, or with `checks.runChecks.policyRatchets: false`.
+`standards-literal-ban` reports only findings that the last commit does not hold in the same file, nor the merged branch during a merge. A renamed file has no earlier version, so all its findings block. Where `standards-policy-ratchets` runs, that hook applies the same rules, except in the folders of `SKIPPED_PATH_RE` in [`repository-paths.mjs`](../literal-ban-policy/lib/repository-paths.mjs), such as `fixtures/`. So `standards-literal-ban` checks only those folders there. It checks all staged files in a repository without an `automation.json`, or with `checks.runChecks.policyRatchets: false`.
 
 ## Setup on a fresh clone
 

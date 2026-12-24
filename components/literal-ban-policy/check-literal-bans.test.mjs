@@ -458,7 +458,7 @@ for (const [name, exceptions, problem] of [
   });
 }
 
-test("a refused exception clears nothing at the base, so that a change can repair it", async (t) => {
+test("a refused exception clears nothing at the base, and the valid ones beside it still count", async (t) => {
   const root = await mkdtemp(path.join(tmpdir(), "literal-ban-refused-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   const identity = ["-c", "user.name=T", "-c", "user.email=t@example.com"];
@@ -467,22 +467,26 @@ test("a refused exception clears nothing at the base, so that a change can repai
       stdio: "pipe",
     });
   const file = ".github/workflows/ci.yml";
-  const refused = withExceptions({ "adhoc-gh-label-create": { [file]: "x" } });
+  const excepted = ".github/workflows/labels.yml";
+  const refused = withExceptions({
+    "adhoc-gh-label-create": { [file]: "x", [excepted]: EXCEPTION_REASON },
+  });
   git("init", "-q");
   await writeFile(path.join(root, "automation.json"), refused["automation.json"]);
   git("add", "automation.json");
   git("commit", "-qm", "refused exception");
   await mkdir(path.join(root, path.dirname(file)), { recursive: true });
   await writeFile(path.join(root, file), refused[file]);
+  await writeFile(path.join(root, excepted), refused[file]);
   const { findings } = await scanRepository({
     root,
     policy: POLICY,
-    files: [file],
+    files: [file, excepted],
     bases: ["HEAD"],
   });
   assert.deepEqual(
-    findings.map(({ rule }) => rule),
-    ["adhoc-gh-label-create"],
+    findings.map(({ rule, file: found }) => [rule, found]),
+    [["adhoc-gh-label-create", file]],
   );
 });
 

@@ -11,9 +11,9 @@ import {
   TEXT_BASENAMES,
   TEXT_EXTENSIONS,
 } from "../../bidi-unicode/check-bidi-unicode.mjs";
+import { SKIPPED_PATH_RE } from "../../literal-ban-policy/lib/repository-paths.mjs";
 import { evaluateCantFailTests, maskJsLiterals } from "./cant-fail-scanners.mjs";
 import { DEFAULT_RATCHETS } from "./defaults.mjs";
-import { SKIPPED_PATH_RE } from "./test-files.mjs";
 import {
   countPhysicalLines,
   evaluateInlineRunLines,

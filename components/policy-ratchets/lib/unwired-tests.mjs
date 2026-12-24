@@ -1,8 +1,11 @@
 import { posix } from "node:path";
 
-import { isWorkflowOrAction } from "../../literal-ban-policy/lib/repository-paths.mjs";
+import {
+  isWorkflowOrAction,
+  SKIPPED_PATH_RE,
+} from "../../literal-ban-policy/lib/repository-paths.mjs";
 import { DEFAULT_RATCHETS } from "./defaults.mjs";
-import { SKIPPED_PATH_RE, TEST_FILE_PATTERNS } from "./test-files.mjs";
+import { TEST_FILE_PATTERNS } from "./test-files.mjs";
 import { findRunTests } from "./test-runners.mjs";
 
 const RULE = "unwired-test";

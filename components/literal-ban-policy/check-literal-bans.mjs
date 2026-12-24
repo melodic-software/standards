@@ -253,17 +253,19 @@ function readWorkingExceptions(root) {
   );
 }
 
-function readBaseExceptions(root, base) {
-  const { exceptions, problems } = readExceptions((rel) => readFileAt(root, base, rel));
-  return problems.length === 0 ? exceptions : {};
+function holdsValidException(exceptions, ruleId, rel) {
+  const reasonByPath = exceptions[ruleId] ?? {};
+  if (!Object.hasOwn(reasonByPath, rel)) return false;
+  const bannedLiteralExceptions = { [ruleId]: { [rel]: reasonByPath[rel] } };
+  return findExceptionProblems({ bannedLiteralExceptions }, rel).length === 0;
 }
 
 function selectExceptions(root, bases) {
   const sources =
     bases.length === 0
       ? [readWorkingExceptions(root)]
-      : bases.map((base) => readBaseExceptions(root, base));
-  return (rule, rel) => sources.some((exceptions) => Object.hasOwn(exceptions[rule.id] ?? {}, rel));
+      : bases.map((base) => readExceptions((rel) => readFileAt(root, base, rel)).exceptions);
+  return (rule, rel) => sources.some((exceptions) => holdsValidException(exceptions, rule.id, rel));
 }
 
 function excluding(items, known, keyOf = (item) => item) {
@@ -362,11 +364,16 @@ export function parseArguments(argv) {
   };
 }
 
-export async function main(argv) {
+export async function main(argv, { isInScope = () => true } = {}) {
   try {
     const { root, policyPath, mode, files, bases, json } = parseArguments(argv);
     const policy = validatePolicy(JSON.parse(await readFile(policyPath, "utf8")), policyPath);
-    const { filesScanned, findings } = await scanRepository({ root, policy, files, bases });
+    const { filesScanned, findings } = await scanRepository({
+      root,
+      policy,
+      files: files?.filter(isInScope) ?? null,
+      bases,
+    });
     if (json) {
       process.stdout.write(
         `${JSON.stringify({ ok: findings.length === 0 || mode === "advisory", mode, filesScanned, findings }, null, 2)}\n`,
