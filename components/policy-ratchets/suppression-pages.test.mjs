@@ -3,11 +3,7 @@ import test from "node:test";
 
 import { scanInlineSuppressions } from "./lib/suppression-scanner.mjs";
 import { assertLinearGrowth } from "./linear-growth.mjs";
-
-const summarize = ({ line, tool, rule, scope, isExplained }) =>
-  `${String(line)} ${tool} ${rule || "-"}${scope ? ` in ${scope}` : ""}${isExplained ? " explained" : ""}`;
-const inline = (file, ...lines) =>
-  scanInlineSuppressions(file, `${lines.join("\n")}\n`).map(summarize);
+import { summarizeInline as inline } from "./suppression-summaries.mjs";
 
 const CSS_AFTER_ADDRESS =
   "a { background: url(http://a.example/b); /* biome-ignore lint/style/noX: x */ }";
