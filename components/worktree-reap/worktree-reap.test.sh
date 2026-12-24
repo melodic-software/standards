@@ -376,6 +376,14 @@ git -C "$REPO_FF" remote set-url origin "$TEST_TMPDIR/no-such-origin"
 RUN_FF="$(run_reap --root "$ROOT_FF")"
 assert_eq "record: a failed fetch records the repo's worktree" "keep fetch-failed kept" "$(row "$RUN_FF" /wt-ff)"
 
+IFS=$'\t' read -r REPO_RELPTR _ORIGIN_RELPTR < <(mkrepo_with_origin) || exit 2
+ROOT_RELPTR="$TEST_TMPDIR/root-relptr"
+mkdir -p "$ROOT_RELPTR"
+git -C "$REPO_RELPTR" config worktree.useRelativePaths true
+aged_wt "$REPO_RELPTR" "$ROOT_RELPTR/wt-relptr" feat/relptr
+assert_eq "scan: a repository whose only worktree has a relative .git pointer is found" "remove landed would-remove" \
+  "$(row "$(run_reap --root "$ROOT_RELPTR" --dry-run)" /wt-relptr)"
+
 IFS=$'\t' read -r REPO_MISS _ORIGIN_MISS < <(mkrepo_with_origin) || exit 2
 ROOT_MISS="$TEST_TMPDIR/root-miss"
 mkdir -p "$ROOT_MISS"

@@ -49,12 +49,24 @@ export function globToRegExp(glob) {
   return new RegExp(`^${pattern}$`);
 }
 
-function isPositiveInteger(value) {
-  return typeof value === "number" && Number.isInteger(value) && value >= 1;
-}
-
 function isNonEmptyString(value) {
   return typeof value === "string" && value.trim().length > 0;
+}
+
+function toRepositoryPath(root, file) {
+  return path.relative(root, file).split(path.sep).join("/");
+}
+
+function assertObject(value, location) {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error(`${location} must be an object`);
+  }
+}
+
+function assertPositiveInteger(value, location) {
+  if (!Number.isInteger(value) || value < 1) {
+    throw new Error(`${location} must be a positive integer`);
+  }
 }
 
 function assertAllowedKeys(obj, allowed, location) {
@@ -84,9 +96,7 @@ function assertReason(reason, location) {
 }
 
 function validateRepositoryExclusion(entry, location) {
-  if (entry === null || typeof entry !== "object" || Array.isArray(entry)) {
-    throw new Error(`${location} must be an object`);
-  }
+  assertObject(entry, location);
   assertAllowedKeys(entry, new Set(["repo", "globs", "reason"]), location);
   assertRepositoryName(entry.repo, location);
   assertGlobs(entry.globs, location);
@@ -94,9 +104,7 @@ function validateRepositoryExclusion(entry, location) {
 }
 
 function validateOverrideEntry(entry, location, { allowRepo = false, ceiling = null } = {}) {
-  if (entry === null || typeof entry !== "object" || Array.isArray(entry)) {
-    throw new Error(`${location} must be an object`);
-  }
+  assertObject(entry, location);
   const allowed = new Set(["id", "globs", "maxLines", "reason"]);
   if (allowRepo) {
     allowed.add("repo");
@@ -109,9 +117,7 @@ function validateOverrideEntry(entry, location, { allowRepo = false, ceiling = n
     assertRepositoryName(entry.repo, location);
   }
   assertGlobs(entry.globs, location);
-  if (!isPositiveInteger(entry.maxLines)) {
-    throw new Error(`${location}.maxLines must be a positive integer`);
-  }
+  assertPositiveInteger(entry.maxLines, `${location}.maxLines`);
   if (ceiling !== null && entry.maxLines > ceiling) {
     throw new Error(
       `${location}.maxLines (${entry.maxLines}) cannot exceed effective defaultMaxLines (${ceiling})`,
@@ -121,9 +127,7 @@ function validateOverrideEntry(entry, location, { allowRepo = false, ceiling = n
 }
 
 export function validatePolicy(policy, location = "policy") {
-  if (policy === null || typeof policy !== "object" || Array.isArray(policy)) {
-    throw new Error(`${location} must be an object`);
-  }
+  assertObject(policy, location);
   assertAllowedKeys(
     policy,
     new Set([
@@ -141,9 +145,7 @@ export function validatePolicy(policy, location = "policy") {
   if (policy.schemaVersion !== 1) {
     throw new Error(`${location}.schemaVersion must be 1`);
   }
-  if (!isPositiveInteger(policy.defaultMaxLines)) {
-    throw new Error(`${location}.defaultMaxLines must be a positive integer`);
-  }
+  assertPositiveInteger(policy.defaultMaxLines, `${location}.defaultMaxLines`);
   if (!Array.isArray(policy.excludeGlobs) || !policy.excludeGlobs.every(isNonEmptyString)) {
     throw new Error(`${location}.excludeGlobs must be an array of non-empty strings`);
   }
@@ -178,9 +180,7 @@ export function validatePolicy(policy, location = "policy") {
 }
 
 export function validateConfig(config, { location = "config", policy = null } = {}) {
-  if (config === null || typeof config !== "object" || Array.isArray(config)) {
-    throw new Error(`${location} must be an object`);
-  }
+  assertObject(config, location);
   assertAllowedKeys(
     config,
     new Set([
@@ -198,9 +198,7 @@ export function validateConfig(config, { location = "config", policy = null } = 
   }
   const effectiveDefault = config.defaultMaxLines ?? policy?.defaultMaxLines ?? null;
   if (config.defaultMaxLines !== undefined) {
-    if (!isPositiveInteger(config.defaultMaxLines)) {
-      throw new Error(`${location}.defaultMaxLines must be a positive integer`);
-    }
+    assertPositiveInteger(config.defaultMaxLines, `${location}.defaultMaxLines`);
     if (policy && config.defaultMaxLines > policy.defaultMaxLines) {
       throw new Error(
         `${location}.defaultMaxLines (${config.defaultMaxLines}) cannot exceed org defaultMaxLines (${policy.defaultMaxLines})`,
@@ -213,7 +211,6 @@ export function validateConfig(config, { location = "config", policy = null } = 
   }
   overrides.forEach((entry, index) => {
     validateOverrideEntry(entry, `${location}.overrides[${index}]`, {
-      allowRepo: false,
       ceiling: effectiveDefault,
     });
   });
@@ -223,33 +220,23 @@ export function validateConfig(config, { location = "config", policy = null } = 
   }
   excludeGlobs.forEach((entry, index) => {
     const itemLoc = `${location}.excludeGlobs[${index}]`;
-    if (entry === null || typeof entry !== "object" || Array.isArray(entry)) {
-      throw new Error(`${itemLoc} must be an object`);
-    }
+    assertObject(entry, itemLoc);
     assertAllowedKeys(entry, new Set(["glob", "reason"]), itemLoc);
     if (!isNonEmptyString(entry.glob) || !isNonEmptyString(entry.reason)) {
       throw new Error(`${itemLoc} must include non-empty glob and reason`);
     }
   });
   const ratchets = config.ratchets ?? {};
-  if (ratchets === null || typeof ratchets !== "object" || Array.isArray(ratchets)) {
-    throw new Error(`${location}.ratchets must be an object`);
-  }
+  assertObject(ratchets, `${location}.ratchets`);
   for (const [file, entry] of Object.entries(ratchets)) {
     const itemLoc = `${location}.ratchets["${file}"]`;
     if (!REPO_RELATIVE_PATH_PATTERN.test(file)) {
       throw new Error(`${itemLoc} key must be a repository-relative path`);
     }
-    if (entry === null || typeof entry !== "object" || Array.isArray(entry)) {
-      throw new Error(`${itemLoc} must be an object`);
-    }
+    assertObject(entry, itemLoc);
     assertAllowedKeys(entry, new Set(["maxLines", "reason"]), itemLoc);
-    if (!isPositiveInteger(entry.maxLines)) {
-      throw new Error(`${itemLoc}.maxLines must be a positive integer`);
-    }
-    if (!isNonEmptyString(entry.reason)) {
-      throw new Error(`${itemLoc}.reason must be a non-empty string`);
-    }
+    assertPositiveInteger(entry.maxLines, `${itemLoc}.maxLines`);
+    assertReason(entry.reason, itemLoc);
   }
   return {
     schemaVersion: 1,
@@ -261,7 +248,7 @@ export function validateConfig(config, { location = "config", policy = null } = 
 }
 
 function hasGeneratedHeader(text, headerMatchers) {
-  const lines = text.replace(/\r\n/g, "\n").split("\n", GENERATED_HEADER_LINES);
+  const lines = text.split(/\r?\n/, GENERATED_HEADER_LINES);
   return lines.some((line) => headerMatchers.some((re) => re.test(line)));
 }
 
@@ -277,7 +264,7 @@ async function walkFiles(root) {
       if (entry.isDirectory()) {
         await walk(full);
       } else if (entry.isFile()) {
-        results.push(path.relative(root, full).split(path.sep).join("/"));
+        results.push(toRepositoryPath(root, full));
       }
     }
   }
@@ -472,9 +459,7 @@ function judgeStagedAgainst(context, base, isWanted) {
 function scanStaged(context, stagedFiles) {
   const { root } = context;
   const wanted = new Set(
-    stagedFiles.map((file) =>
-      path.relative(root, path.resolve(root, file)).split(path.sep).join("/"),
-    ),
+    stagedFiles.map((file) => toRepositoryPath(root, path.resolve(root, file))),
   );
   const parents = [{ ref: "HEAD", diffRef: null }];
   if (resolveCommit(root, "MERGE_HEAD") !== null) {
@@ -615,7 +600,7 @@ async function main() {
       validate: (value) => validatePolicy(value),
     });
     const configRel = args.configPath
-      ? path.relative(args.root, args.configPath).split(path.sep).join("/")
+      ? toRepositoryPath(args.root, args.configPath)
       : DEFAULT_CONFIG_REL;
     const configText = await readConfigText(args, configRel);
     const config =

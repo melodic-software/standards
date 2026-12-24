@@ -6,6 +6,9 @@ import path from "node:path";
 import process from "node:process";
 import { test } from "node:test";
 
+import Ajv2020 from "ajv/dist/2020.js";
+
+import { GIT_ENV } from "../policy-ratchets/test-repository.mjs";
 import {
   DEFAULT_CONFIG_REL,
   DEFAULT_POLICY_PATH,
@@ -26,6 +29,12 @@ const POLICY_SCHEMA = JSON.parse(
 const REPO_CONFIG_SCHEMA = JSON.parse(
   await readFile(path.join(MODULE_DIRECTORY, "repository-config.schema.json"), "utf8"),
 );
+
+function assertMatchesSchema(schema, value) {
+  const ajv = new Ajv2020({ strict: true, validateFormats: false });
+  const validate = ajv.compile(schema);
+  assert.equal(validate(value), true, ajv.errorsText(validate.errors));
+}
 
 function makeLines(count, prefix = "line") {
   return `${Array.from({ length: count }, (_, index) => `${prefix} ${index + 1}`).join("\n")}\n`;
@@ -58,8 +67,24 @@ test("committed policy.json and JSON schemas validate", async () => {
   assert.ok(POLICY.excludeGlobs.includes("**/vendor/**"));
   assert.ok(POLICY.excludeGlobs.includes("**/openapi.json"));
   assert.ok(POLICY.excludeGlobs.includes("**/CHANGELOG.md"));
-  assert.equal(POLICY_SCHEMA.$schema, "https://json-schema.org/draft/2020-12/schema");
-  assert.equal(REPO_CONFIG_SCHEMA.$schema, "https://json-schema.org/draft/2020-12/schema");
+  assertMatchesSchema(POLICY_SCHEMA, POLICY);
+});
+
+test("the schemas and the validators accept the same complete policy and configuration", () => {
+  const override = { id: "core", globs: ["core/**"], maxLines: 400, reason: "Focused modules." };
+  const policy = { ...POLICY, overrides: [{ ...override, repo: "melodic-software/standards" }] };
+  const config = {
+    $schema: "repository-config.schema.json",
+    schemaVersion: 1,
+    defaultMaxLines: 800,
+    overrides: [override],
+    excludeGlobs: [{ glob: "data/**", reason: "Generated JSON." }],
+    ratchets: { "src/big.mjs": { maxLines: 1200, reason: "Pending split." } },
+  };
+  validatePolicy(policy);
+  validateConfig(config, { policy });
+  assertMatchesSchema(POLICY_SCHEMA, policy);
+  assertMatchesSchema(REPO_CONFIG_SCHEMA, config);
 });
 
 test("countLines handles empty, LF, CRLF, and trailing newline consistently", () => {
@@ -227,17 +252,12 @@ const summarize = ({ findings }) =>
 
 async function makeRepository(t, baseFiles = {}) {
   const root = await useDirectory(t);
-  const env = {
-    ...process.env,
-    GIT_CONFIG_GLOBAL: "/dev/null",
-    GIT_CONFIG_SYSTEM: "/dev/null",
-    GIT_AUTHOR_NAME: "Test",
-    GIT_AUTHOR_EMAIL: "test@example.com",
-    GIT_COMMITTER_NAME: "Test",
-    GIT_COMMITTER_EMAIL: "test@example.com",
-  };
   const git = (...args) =>
-    execFileSync("git", ["-C", root, ...args], { encoding: "utf8", env, stdio: "pipe" }).trim();
+    execFileSync("git", ["-C", root, ...args], {
+      encoding: "utf8",
+      env: GIT_ENV,
+      stdio: "pipe",
+    }).trim();
   const write = async (files) => {
     await writeFiles(root, files);
     git("add", "-A");
@@ -249,7 +269,7 @@ async function makeRepository(t, baseFiles = {}) {
   const run = (args, options) =>
     spawnSync(process.execPath, [CHECKER, "--root", root, ...args], {
       encoding: "utf8",
-      env,
+      env: GIT_ENV,
       ...options,
     });
   const check = (...args) => {

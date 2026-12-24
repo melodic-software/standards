@@ -16,7 +16,7 @@ import {
 } from "./lockstep-fixtures.mjs";
 
 const checkConsumerPin = (runSh) =>
-  checkPinnedComposite(POLICY, "ci-runner", "d".repeat(40), runSh, GOOD_COMPOSITE_ACTION);
+  checkPinnedComposite(POLICY, "provisioning", "d".repeat(40), runSh, GOOD_COMPOSITE_ACTION);
 
 function assertRunDrift(run, from, to, prefix, expected) {
   const gateRun = run.replace(from, to);
@@ -129,7 +129,7 @@ test("an issue-ref-pattern composite that loses its default is drift", () => {
     ]);
     const pinned = checkConsumerPin(GOOD_COMPOSITE_RUN.replace(from, to));
     assert.equal(pinned.length, 1, pinned.join("; "));
-    assert.match(pinned[0], /^caller ci-runner pin ddddddd: .*DEFAULT_ISSUE_REF_PATTERN/);
+    assert.match(pinned[0], /^caller provisioning pin ddddddd: .*DEFAULT_ISSUE_REF_PATTERN/);
   }
 });
 
@@ -167,12 +167,12 @@ test("an action.yml issue-ref-pattern default that differs from run.sh is drift"
 test("a composite pin predating the security type is drift at that pin", () => {
   const errors = checkPinnedComposite(
     POLICY,
-    "ci-runner",
+    "provisioning",
     "e".repeat(40),
     GOOD_COMPOSITE_RUN,
     GOOD_COMPOSITE_ACTION.replace(",security", ""),
   );
   assert.equal(errors.length, 1);
-  assert.match(errors[0], /caller ci-runner pin eeeeeee/);
+  assert.match(errors[0], /caller provisioning pin eeeeeee/);
   assert.match(errors[0], /missing security/);
 });

@@ -573,6 +573,7 @@ function runBatchWithStubs(
     audit: readonly string[];
     pins: readonly string[];
     dependabot?: string;
+    repository?: string;
     isPrivate?: boolean;
     nodeOptions?: string;
   },
@@ -595,7 +596,7 @@ function runBatchWithStubs(
     "public-1",
     [
       {
-        repository: "sample",
+        repository: stubs.repository ?? "sample",
         private: stubs.isPrivate ?? false,
         sandbox: false,
         installed: true,
@@ -692,6 +693,25 @@ test("audit-fleet.ts run-batch flags a repository whose Dependabot settings brea
   assert.deepEqual(run.flagged, ["sample"]);
   assert.match(run.stdout, /::error::\.github\/dependabot\.yml#npm:\/: groups-missing: a groups/u);
   assert.match(run.stdout, /Fix: .+--root .+is not a fix\./u);
+});
+
+test("audit-fleet.ts run-batch flags a review-only policy entry whose directory Dependabot no longer updates", (t) => {
+  const policy = JSON.parse(
+    fs.readFileSync(path.join(REPO_ROOT, "components/dependabot-policy/policy.json"), "utf8"),
+  ) as {
+    autoMerge: { reviewOnly: { repository: string; ecosystem: string; directory: string }[] };
+  };
+  for (const { repository, ecosystem, directory } of policy.autoMerge.reviewOnly) {
+    const run = runBatchWithStubs(t, {
+      audit: CLEAN_STUB,
+      pins: CLEAN_STUB,
+      dependabot: COMPLIANT_DEPENDABOT.replace("directory: /", "directory: /uncovered"),
+      repository: path.posix.basename(repository),
+    });
+    assert.deepEqual(run.failedChecks, [DEPENDABOT_CHECK], repository);
+    const location = `::error::.github/dependabot.yml#${ecosystem}:${directory}`;
+    assert.ok(run.stdout.includes(`${location}: review-only-directory-unused: `), run.stdout);
+  }
 });
 
 test("audit-fleet.ts run-batch names only the broken rule of a private repository's Dependabot settings", (t) => {

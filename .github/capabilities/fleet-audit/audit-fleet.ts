@@ -43,7 +43,7 @@ export interface BatchAuditReport {
 }
 
 const DEPENDABOT_ANALYZER = "components/dependabot-policy/dependabot-policy.mjs";
-const DEPENDABOT_COMMAND = `node ${DEPENDABOT_ANALYZER} --root <clone of the repository>`;
+const DEPENDABOT_COMMAND = `node ${DEPENDABOT_ANALYZER} --root <clone of the repository> --repository <owner/name>`;
 const AUDIT_CONFIG_FILES = [
   ".github/zizmor.yaml",
   "components/zizmor/sweep.sh",
@@ -572,17 +572,27 @@ function runPinSweepForDir(dir: string, zizmorBin: string): { rc: number; outcom
   return { rc, outcome: "error" };
 }
 
-function analyzeDependabot(root: string) {
-  const res = spawnSync(process.execPath, [DEPENDABOT_ANALYZER, "--root", root, "--json"], {
-    encoding: "utf8",
-  });
+function analyzeDependabot(root: string, repository: string) {
+  const res = spawnSync(
+    process.execPath,
+    [
+      DEPENDABOT_ANALYZER,
+      "--root",
+      root,
+      "--repository",
+      `melodic-software/${repository}`,
+      "--json",
+    ],
+    { encoding: "utf8" },
+  );
   return { ...res, hasVerdict: (res.status === 0 || res.status === 1) && res.stdout !== "" };
 }
 
-function runDependabotPolicy(dir: string, isPrivate: boolean): CheckOutcome {
-  const res = analyzeDependabot(dir);
+function runDependabotPolicy(dir: string, repo: RepoRecord): CheckOutcome {
+  const isPrivate = repo.private;
+  const res = analyzeDependabot(dir, repo.repository);
   if (res.stderr && !isPrivate) process.stderr.write(res.stderr);
-  if (!res.hasVerdict && analyzeDependabot(process.cwd()).hasVerdict) {
+  if (!res.hasVerdict && analyzeDependabot(process.cwd(), "standards").hasVerdict) {
     process.stdout.write(
       `::error::.github/dependabot.yml or .github/dependabot-policy.json: unreadable-settings: the Dependabot policy check cannot read the repository's settings. Fix: run \`${DEPENDABOT_COMMAND}\` in standards after \`npm run install:deps\`, then correct the file that its error names. Deleting .github/dependabot.yml is not a fix.\n`,
     );
@@ -605,7 +615,7 @@ function runDependabotPolicy(dir: string, isPrivate: boolean): CheckOutcome {
     );
   }
   process.stdout.write(
-    `Fix: add or correct .github/dependabot.yml so that it meets components/dependabot-policy/README.md, then run \`${DEPENDABOT_COMMAND}\` in standards after \`npm run install:deps\`; it prints every finding in full. Deleting an updates entry, or adding an exception whose reason is not true, is not a fix.\n`,
+    `Fix: where a finding names its own fix, apply that one. Otherwise add or correct .github/dependabot.yml so that it meets components/dependabot-policy/README.md, then run \`${DEPENDABOT_COMMAND}\` in standards after \`npm run install:deps\`; it prints every finding in full. Deleting an updates entry, or adding an exception whose reason is not true, is not a fix.\n`,
   );
   return "findings";
 }
@@ -638,7 +648,7 @@ function runBatch(): number {
         record(ZIZMOR_CHECK, runZizmorOnTarget(zizmorBin, configPath, paths, zizmorToken));
       }
       record(PINS_CHECK, runPinSweepForDir(dir, zizmorBin).outcome);
-      record(DEPENDABOT_CHECK, runDependabotPolicy(dir, repo.private));
+      record(DEPENDABOT_CHECK, runDependabotPolicy(dir, repo));
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       process.stdout.write(`::error::${repo.repository}: audit execution failed: ${message}\n`);

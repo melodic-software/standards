@@ -121,9 +121,14 @@ out="$(cd "$layered/src" && sh "$root/components/biome/biome.sh" check -- id.ts 
 assert_exit 'biome.sh fails when it is started below the repository root' 1 "$?"
 assert_contains 'biome.sh names the folder to start it in' "$out" "Fix: run it in $(git -C "$layered" rev-parse --show-toplevel),"
 
+printf '{ "checks": { "runChecks": { "biome": false } } }\n' >"$layered/automation.json"
+out="$(biome_sh check --error-on-warnings -- src/many-params.ts src/result.ts)"
+assert_not_contains 'biome.sh follows an automation.json that is not staged' "$out" 'useMaxParams'
+printf '{}\n' >"$layered/automation.json"
+
 tools_without_biome="$consumer/tools-without-biome"
 mkdir "$tools_without_biome"
-for tool in dirname git jq sh; do
+for tool in dirname git node sh; do
   ln -s "$(command -v "$tool")" "$tools_without_biome/$tool"
 done
 git -C "$layered" config checks.skipmissing biome

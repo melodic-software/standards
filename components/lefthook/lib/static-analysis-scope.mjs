@@ -5,7 +5,7 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 
 import { globToRegExp } from "../../max-file-lines/check-max-file-lines.mjs";
-import { isSwitchedOn, readChecks, toCamelCase } from "./check-settings.mjs";
+import { isSwitchedOn, readChecks, readMode } from "./check-settings.mjs";
 
 const FOLDERS_SKIPPED_BY_CI =
   /(?:^|\/)(?:node_modules|vendor|fixtures|testdata|__snapshots__|__pycache__|\.venv)\//u;
@@ -28,7 +28,7 @@ const isWholeFile = ({ rule }) => rule === undefined;
 
 const readExclude = (tool, { staticAnalysis }) => staticAnalysis?.tools?.[tool]?.exclude ?? [];
 
-function requireExclusions(tool, checks) {
+function requireExclusions(tool, { staged: checks, stagedFile }) {
   const exclude = readExclude(tool, checks);
   const setting = `checks.staticAnalysis.tools.${tool}.exclude`;
   const isList = Array.isArray(exclude);
@@ -38,20 +38,15 @@ function requireExclusions(tool, checks) {
     : setting;
   const shape = `{ "glob": "...", "reason": "..." }, with "rule": "..." to leave out one rule only, and no other key`;
   throw new Error(
-    `automation.json: ${place} must be ${isList ? shape : `a list of ${shape}`}. Fix: write one such object for each glob, with the true reason why the tool cannot read the file. An entry with "rule" takes a reason in the form under "One rule off" in ${RULE_REASON_FORM}. Not a fix: a placeholder reason.${RULE_LIMITS[tool] ?? ""}`,
+    `${stagedFile}: ${place} must be ${isList ? shape : `a list of ${shape}`}. Fix: write one such object for each glob, with the true reason why the tool cannot read the file. An entry with "rule" takes a reason in the form under "One rule off" in ${RULE_REASON_FORM}. Not a fix: a placeholder reason.${RULE_LIMITS[tool] ?? ""}`,
   );
 }
 
 function readScope(tool, checks) {
-  const { runChecks = {}, staticAnalysis = {} } = checks;
-  const mode =
-    runChecks[`${toCamelCase(tool)}Mode`] ??
-    staticAnalysis.tools?.[tool]?.mode ??
-    staticAnalysis.mode;
   const exclude = readExclude(tool, checks);
   return {
     isOn: isSwitchedOn(checks, tool),
-    isAdvisory: mode === "advisory",
+    isAdvisory: readMode(checks, tool) === "advisory",
     exclusions: Array.isArray(exclude)
       ? exclude
           .filter(isExclusion)
@@ -61,8 +56,9 @@ function readScope(tool, checks) {
 }
 
 function resolveScope(tool) {
-  const { committed, staged } = readChecks();
-  requireExclusions(tool, staged);
+  const settings = readChecks();
+  const { committed, staged } = settings;
+  requireExclusions(tool, settings);
   const next = readScope(tool, staged);
   const current = committed
     ? readScope(tool, committed)

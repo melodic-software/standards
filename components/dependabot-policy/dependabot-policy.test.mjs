@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -16,6 +17,7 @@ import {
   CONFORMANT,
   COOLDOWN,
   configurationError,
+  dependabot,
   exception,
   minimalPolicy,
   repository,
@@ -36,6 +38,7 @@ test("command-line parsing preserves defaults and follows strict Node syntax", (
     configPath: ".github/dependabot-policy.json",
     dependabotPath: ".github/dependabot.yml",
     policyPath: fileURLToPath(new URL("./policy.json", import.meta.url)),
+    repository: undefined,
     json: false,
   });
   assert.deepEqual(
@@ -45,12 +48,14 @@ test("command-line parsing preserves defaults and follows strict Node syntax", (
       "--config=config.json",
       "--dependabot=custom-dependabot.yml",
       "--policy=policy.json",
+      "--repository=melodic-software/sample",
     ]),
     {
       root: "repo",
       configPath: "config.json",
       dependabotPath: "custom-dependabot.yml",
       policyPath: "policy.json",
+      repository: "melodic-software/sample",
       json: true,
     },
   );
@@ -60,6 +65,8 @@ test("command-line parsing preserves defaults and follows strict Node syntax", (
     [["--unknown"], /Unknown option/u],
     [["--policy", "-policy.json"], /ambiguous/u],
     [["repo"], /Unexpected argument/u],
+    [["--repository=sample"], /Fix: pass the full name/u],
+    [["--repository="], /Fix: pass the full name/u],
   ]) {
     assert.throws(
       () => parseArguments(argv),
@@ -399,8 +406,6 @@ test("the shipped policy records v3 trustTiers, expanded ecosystems, and updated
     "gomod",
     "docker",
   ]);
-  const reviewOnlyDeps = policy.autoMerge.reviewOnly.map((item) => item.dependency);
-  assert.deepEqual(reviewOnlyDeps, ["yaml", "ajv", "yaml", "@microsoft/tui-test", "tedious"]);
 });
 
 test("a v3 policy with trustTiers validates and audits clean", async () => {
@@ -554,4 +559,41 @@ test("a review-only dependency entry needs its scope and the control it cites", 
     policy.autoMerge.reviewOnly = reviewOnly;
     await rejectsConfiguration(auditWithPolicy(policy));
   }
+});
+
+test("a review-only entry of the audited repository needs an updates entry for its directory", async () => {
+  const listed = (directory, overrides = {}) => ({
+    repository: "melodic-software/sample",
+    ecosystem: "npm",
+    directory,
+    dependency: "yaml",
+    reviewed: "2026-12-24",
+    basis: "test",
+    control: "test",
+    ...overrides,
+  });
+  const root = await repository({
+    dependabotYaml: dependabot(
+      CONFORMANT + CONFORMANT.replace("directory: /", "directories: [/tools, /packages/*]"),
+    ),
+  });
+  const policyPath = path.join(root, "policy.json");
+  const audit = async (reviewOnly) => {
+    const policy = minimalPolicy();
+    policy.autoMerge.reviewOnly = reviewOnly;
+    await writeFile(policyPath, JSON.stringify(policy));
+    return auditRepository({ root, policyPath, repository: "melodic-software/sample" });
+  };
+  assert.deepEqual(
+    await audit([
+      listed("/"),
+      listed("/packages/a"),
+      listed("/gone", { repository: "melodic-software/other" }),
+    ]),
+    [],
+  );
+  assert.deepEqual(rules(await audit([listed("/gone"), listed("/", { ecosystem: "pip" })])), [
+    "npm:/gone:review-only-directory-unused",
+    "pip:/:review-only-directory-unused",
+  ]);
 });
