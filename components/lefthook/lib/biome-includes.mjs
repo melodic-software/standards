@@ -47,9 +47,14 @@ export function readRepoIncludes(configPath) {
 }
 
 const COMPONENTS = path.resolve(import.meta.dirname, "../..");
-const EXTENDS_A_FILE = /^\.|\.jsonc?$/u;
 
 const withSlashes = (file) => file.replaceAll(path.sep, "/");
+
+function resolveExtended(repositoryRoot, entry) {
+  const file = path.resolve(repositoryRoot, entry);
+  const isFile = entry.startsWith(".") || (/\.jsonc?$/u.test(entry) && fs.existsSync(file));
+  return isFile ? file : entry;
+}
 
 function readTextExtends(configPath) {
   try {
@@ -69,9 +74,7 @@ function extendLiveRules(repositoryFile) {
     return file.startsWith(synced) && fs.existsSync(live) ? live : undefined;
   };
   const { config, entries } = readTextExtends(repositoryFile);
-  const extended = entries.map((entry) =>
-    EXTENDS_A_FILE.test(entry) ? path.resolve(repositoryRoot, entry) : entry,
-  );
+  const extended = entries.map((entry) => resolveExtended(repositoryRoot, entry));
   return extended.some(findLive)
     ? { ...config, extends: extended.map((file) => withSlashes(findLive(file) ?? file)) }
     : undefined;

@@ -236,11 +236,19 @@ for (const mode of ["enforcing", "auto"]) {
       const rootDir = useConsumer(t, {
         ...settings(mode),
         "biome.json": JSON.stringify({
-          extends: [SYNCED_COPY, retired, "config/own.json"].map((file) => prefix + file),
+          extends: [
+            ...[SYNCED_COPY, retired, "config/own.json"].map((file) => prefix + file),
+            "@example/biome-config/biome.json",
+          ],
           files: { includes: ["**", "!generated"] },
           ...turnOff("noConsole"),
         }),
         "config/own.json": JSON.stringify({ root: false, ...turnOff("noDoubleEquals") }),
+        "node_modules/@example/biome-config/package.json": '{ "name": "@example/biome-config" }',
+        "node_modules/@example/biome-config/biome.json": JSON.stringify({
+          root: false,
+          ...turnOff("noEmptyBlock"),
+        }),
         [SYNCED_COPY]: OLDER_COPY,
         [retired]: JSON.stringify({ root: false, ...turnOff("noVar") }),
       });
