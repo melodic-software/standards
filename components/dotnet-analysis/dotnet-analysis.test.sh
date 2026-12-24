@@ -49,7 +49,8 @@ assert_contains 'dotnet build: bad fixture enforces conditional simplification (
 assert_contains 'dotnet build: bad fixture enforces code-quality (CA1051)' "$out" 'CA1051'
 assert_contains 'dotnet build: bad fixture enforces Sonar rules (S1104)' "$out" 'S1104'
 assert_contains 'dotnet build: bad fixture reports boolean operator cap (S1067)' "$out" 'warning S1067'
-assert_contains 'dotnet build: bad fixture enforces the limit of 7 parameters (S107)' "$out" 'error S107'
+assert_contains 'dotnet build: a method with 8 parameters fails the build (S107)' "$out" \
+  'error S107: Method has 8 parameters, which is greater than the 7 authorized.'
 assert_contains 'dotnet build: bad fixture reports magic numbers (S109)' "$out" 'warning S109'
 assert_contains 'dotnet build: bad fixture reports nesting depth cap (S134)' "$out" 'warning S134'
 assert_contains 'dotnet build: bad fixture enforces redundant boolean literal removal (S1125)' "$out" 'error S1125'
