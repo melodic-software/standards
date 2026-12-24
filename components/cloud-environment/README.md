@@ -1,6 +1,6 @@
 # Cloud environment
 
-Canonical setup script ([`setup.sh`](setup.sh)) for Melodic Software's shared cloud development environment. Installs harness-agnostic toolchains (.NET SDK, Node 24, `gh` + pinned extensions, `shfmt`, PowerShell) and helper CLIs (`vault-exec`, `pages-publish`) into the warm filesystem snapshot, leaving agent harness configuration untouched at native defaults.
+Canonical setup script ([`setup.sh`](setup.sh)) for Melodic Software's shared cloud development environment. Installs harness-agnostic toolchains (.NET SDK, Node 24, `gh` + pinned extensions, `shfmt`, PowerShell), the [git hook tools](#git-hooks) and helper CLIs (`vault-exec`, `pages-publish`) into the warm filesystem snapshot, leaving agent harness configuration untouched at native defaults.
 
 ## Bootstrap (paste into the environment's setup script field)
 
@@ -14,6 +14,15 @@ exit 0
 ## Repo root resolution
 
 Resolves the checkout via `git rev-parse --show-toplevel` (trusted only inside `/home`) before falling back to probing a single git checkout under `/home/<container-user>/<repo>` to read the repository's `global.json` and `.node-version` toolchain pins. Unresolved, ambiguous, or distrusted roots emit a `WARN` and fall back to the fleet toolchain defaults.
+
+## Git hooks
+
+`setup.sh` installs lefthook and the tools that the shared hooks in [`components/lefthook/`](../lefthook/README.md) call, then runs `lefthook install` in each checkout under `/home` that has a `lefthook.yml`. That also fetches the `standards` remote.
+
+- **Sessions from the cached environment have the tools but no hooks.** [Later sessions skip this script](https://code.claude.com/docs/en/cloud-environments#environment-caching) and [start from a fresh clone](https://code.claude.com/docs/en/cloud-environments#what-carries-over-from-your-setup), and a commit there runs no check and says nothing. Run `lefthook install` in the checkout first. Only a step in the repository that runs in every session can close this gap.
+- **Versions** are read from their owners at build time, so there is no list to maintain here. `gitleaks`, `shellcheck`, `editorconfig-checker`, `typos` and `actionlint` use the version, asset and SHA-256 in the [`ci-workflows`](https://github.com/melodic-software/ci-workflows) action of the same name, installed by its `install-release.sh`. `ruff`, `yamllint`, `ast-grep` and `biome` use the versions that `ci-workflows` pins. `lefthook` and `markdownlint-cli2` come from this repository's [`package-lock.json`](../../package-lock.json), and `pygments` from the hashes in [`requirements.txt`](../lefthook/comment-lint/requirements.txt). A repository's own `node_modules` copy of Biome or markdownlint-cli2 still comes first.
+- **A failed install** prints one line and never stops the session. The hook that needs the missing tool then says how to install it. Without lefthook no hook runs at all, so that line names the command that installs it.
+- **Never set a global `core.hooksPath`.** `lefthook install` fails while it is set.
 
 ## Key Vault resolver
 
@@ -43,7 +52,7 @@ Prints `{"id":..., "visibility":..., "url":...}` on upload. Exit codes: `0` succ
 ## Calling contract
 
 - Every step is best-effort and `setup.sh` always exits `0`.
-- Must remain repo-agnostic, harness-agnostic (never installs plugins or mutates agent settings/hooks), and secret-free.
+- Must remain repo-agnostic, harness-agnostic (never installs plugins or changes agent settings or agent hooks), and secret-free. Git hooks are allowed and installed: they belong to the repository and run without any agent tool.
 
 ## Pins, network prerequisite, and verification stamp
 

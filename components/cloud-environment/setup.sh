@@ -5,16 +5,24 @@
 # https://code.claude.com/docs/en/cloud-environments#script-requirements
 set -u
 
-SCRIPT_VERSION='2026-12-19.1'
+SCRIPT_VERSION='2026-12-24.1'
 STAMP='/opt/melodic-env-setup.done'
 STAMP_FALLBACK='/tmp/melodic-env-setup.done'
 VAULT_EXEC_URL='https://raw.githubusercontent.com/melodic-software/standards/main/components/cloud-environment/vault-exec'
 VAULT_EXEC_MARKER='# melodic-software/standards cloud-environment vault-exec'
 PAGES_PUBLISH_URL='https://raw.githubusercontent.com/melodic-software/standards/main/components/cloud-environment/pages-publish'
 PAGES_PUBLISH_MARKER='# melodic-software/standards cloud-environment pages-publish'
+CI_WORKFLOWS_RAW='https://raw.githubusercontent.com/melodic-software/ci-workflows/main'
+CI_STATIC_ANALYSIS_TOOLS="$CI_WORKFLOWS_RAW/.github/actions/check-static-analysis/tools"
+STANDARDS_RAW='https://raw.githubusercontent.com/melodic-software/standards/main'
+HOOK_BIN_DIR='/usr/local/bin'
+CI_RELEASE_TOOLS=(gitleaks shellcheck editorconfig-checker typos actionlint)
+HOOK_NPM_DIR='/opt/melodic-git-hook-tools'
+HOOK_TOOLS_DEADLINE_SECONDS='200'
 LOG='/var/log/melodic-env-setup.log'
+SETUP_LOG="$LOG"
 log() { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*" >>"$LOG"; }
-fetch_to() { curl -fsSL --proto '=https' --retry 2 --retry-delay 3 "$1" -o "$2" >>"$LOG" 2>&1; }
+fetch_to() { curl -fsSL --proto '=https' --connect-timeout 10 --max-time 30 --retry 2 --retry-delay 3 --retry-max-time 30 "$1" -o "$2" >>"$LOG" 2>&1; }
 download_release() { curl --fail --location --proto '=https' --tlsv1.2 --output "$2" "$1" >>"$LOG" 2>&1; }
 scratch_file() { mktemp 2>/dev/null || echo "/tmp/melodic-$1.$$"; }
 
@@ -85,12 +93,184 @@ install_pinned_gh_extension_file() {
   return 0
 }
 
+report_hook_gap() {
+  log "WARN $1"
+  printf 'cloud setup: %s. Cause: %s\n' "$1" "$SETUP_LOG" >&2
+}
+report_hook_tool() {
+  local tool="$1" status="$2"
+  if ((status == 0)); then
+    log "$tool installed for the git hooks"
+  elif [[ "$tool" == lefthook ]]; then
+    report_hook_gap "lefthook was not installed, so no git hook runs. Fix: run '$(lefthook_install_command)', then 'lefthook install' in the checkout. Not a fix: committing without the hooks"
+  else
+    report_hook_gap "$tool was not installed. Fix: the git hook that needs it says how to install it. Not a fix: skipping that hook"
+  fi
+}
+hook_tool_seconds_left() {
+  local left=$((HOOK_TOOLS_DEADLINE_SECONDS - SECONDS))
+  printf '%s\n' "$((left > 0 ? left : 1))"
+}
+
+action_default() {
+  awk -v input="  $2:" '
+    /^[^ ]/ { in_inputs = ($0 == "inputs:") }
+    in_inputs && /^  [^ ]/ { wanted = ($0 == input) }
+    in_inputs && wanted && /^    default: / { gsub(/[\047"]/, "", $2); print $2; exit }
+  ' "$1"
+}
+linux_install_env() {
+  local action="$1" name="$2" version="$3"
+  sed -n -E "s/^        $name: //p" "$action" | head -n 1 |
+    sed -E "s/\\$\{\{ inputs\.version \}\}/$version/g; s/\\$\{\{ runner\.os == 'Windows' && '[^']*' \|\| '([^']*)' \}\}/\1/g"
+}
+quoted_pin() {
+  sed -n -E "s#^.*[ \"]$2\"?( =|:) \"([0-9][0-9.]*)\".*\$#\2#p" "$1" | head -n 1
+}
+lefthook_install_command() {
+  local version
+  version="$(quoted_pin "$HOOK_NPM_DIR/package.json" lefthook 2>/dev/null)"
+  printf 'npm install --global lefthook%s\n' "${version:+@$version}"
+}
+replaceable_bin_dir() {
+  local found
+  if found="$(type -P "$1")"; then
+    printf '%s\n' "${found%/*}"
+  else
+    printf '%s\n' "$HOOK_BIN_DIR"
+  fi
+}
+
+install_ci_release_tool() {
+  local tool="$1" installer="$2" work="$3" version
+  local action="$work/$tool.yml"
+  fetch_to "$CI_WORKFLOWS_RAW/.github/actions/$tool/action.yml" "$action" || return 1
+  version="$(action_default "$action" version)"
+  RUNNER_TEMP="$work" GITHUB_PATH="$work/github-path" RUNNER_OS=Linux RUNNER_ARCH=X64 \
+    BIN="$tool" SHA256="$(action_default "$action" sha256)" \
+    URL="$(linux_install_env "$action" URL "$version")" \
+    ARCHIVE_MEMBER="$(linux_install_env "$action" ARCHIVE_MEMBER "$version")" \
+    VERSION_CMD="$(linux_install_env "$action" VERSION_CMD "$version")" \
+    timeout "$(hook_tool_seconds_left)" bash "$installer" >>"$LOG" 2>&1 || return 1
+  install -m 0755 "$work/ci-workflows/bin/$tool" "$HOOK_BIN_DIR/$tool" 2>>"$LOG"
+}
+install_ci_release_tools() {
+  local work tool installer
+  work="$(mktemp -d)" || return
+  installer="$work/install-release.sh"
+  fetch_to "$CI_WORKFLOWS_RAW/.github/actions/_shared/install-release.sh" "$installer"
+  for tool in "${CI_RELEASE_TOOLS[@]}"; do
+    (
+      install_ci_release_tool "$tool" "$installer" "$work"
+      report_hook_tool "$tool" "$?"
+    ) &
+  done
+  wait
+  rm -rf "$work"
+}
+
+run_npm_for_hooks() {
+  timeout "$(hook_tool_seconds_left)" npm "$@" --prefix "$HOOK_NPM_DIR" --ignore-scripts --no-audit --no-fund >>"$LOG" 2>&1
+}
+link_npm_hook_tool() {
+  local installed="$HOOK_NPM_DIR/node_modules/.bin/$1"
+  [[ -x "$installed" ]] && ln -sfn "$installed" "$HOOK_BIN_DIR/$1" 2>>"$LOG"
+}
+install_locked_npm_hook_tools() {
+  mkdir -p "$HOOK_NPM_DIR" 2>>"$LOG" &&
+    fetch_to "$STANDARDS_RAW/package.json" "$HOOK_NPM_DIR/package.json" &&
+    fetch_to "$STANDARDS_RAW/package-lock.json" "$HOOK_NPM_DIR/package-lock.json" &&
+    run_npm_for_hooks ci
+}
+install_ci_npm_hook_tools() {
+  local work="$1" biome ast_grep
+  fetch_to "$CI_STATIC_ANALYSIS_TOOLS/biome.mjs" "$work/biome.mjs" || return 1
+  fetch_to "$CI_STATIC_ANALYSIS_TOOLS/ast-grep.mjs" "$work/ast-grep.mjs" || return 1
+  biome="$(quoted_pin "$work/biome.mjs" PINNED_BIOME_VERSION)"
+  ast_grep="$(quoted_pin "$work/ast-grep.mjs" PINNED_AST_GREP_VERSION)"
+  [[ -n "$biome" && -n "$ast_grep" ]] || return 1
+  run_npm_for_hooks install --no-save "@biomejs/biome@$biome" "@ast-grep/cli@$ast_grep"
+}
+install_npm_hook_tools() {
+  local work="$1" tool status
+  install_locked_npm_hook_tools
+  status=$?
+  for tool in lefthook markdownlint-cli2; do
+    ((status == 0)) && link_npm_hook_tool "$tool"
+    report_hook_tool "$tool" "$?"
+  done
+  ((status == 0)) && install_ci_npm_hook_tools "$work"
+  status=$?
+  for tool in biome ast-grep; do
+    ((status == 0)) && link_npm_hook_tool "$tool"
+    report_hook_tool "$tool" "$?"
+  done
+}
+install_uv_hook_tool() {
+  local tool="$1" pin_url="$2" pin_reader="$3" pin_name="$4" pin_file="$5" version
+  fetch_to "$pin_url" "$pin_file" || return 1
+  version="$("$pin_reader" "$pin_file" "$pin_name")"
+  [[ -n "$version" ]] || return 1
+  UV_TOOL_BIN_DIR="$(replaceable_bin_dir "$tool")" timeout "$(hook_tool_seconds_left)" \
+    uv tool install --force "$tool==$version" >>"$LOG" 2>&1
+}
+install_pygments() {
+  fetch_to "$STANDARDS_RAW/components/lefthook/comment-lint/requirements.txt" "$1" || return 1
+  PIP_BREAK_SYSTEM_PACKAGES=1 timeout "$(hook_tool_seconds_left)" python3 -I -m pip install --ignore-installed --require-hashes \
+    --requirement "$1" >>"$LOG" 2>&1
+}
+install_registry_hook_tools() {
+  local work
+  work="$(mktemp -d)" || return
+  install_npm_hook_tools "$work" &
+  (
+    install_uv_hook_tool ruff "$CI_WORKFLOWS_RAW/.github/actions/ruff/action.yml" action_default version "$work/ruff.yml"
+    report_hook_tool ruff "$?"
+  ) &
+  (
+    install_uv_hook_tool yamllint "$CI_STATIC_ANALYSIS_TOOLS/yamllint.mjs" quoted_pin PINNED_YAMLLINT_VERSION "$work/yamllint.mjs"
+    report_hook_tool yamllint "$?"
+  ) &
+  (
+    install_pygments "$work/requirements.txt"
+    report_hook_tool pygments "$?"
+  ) &
+  wait
+  rm -rf "$work"
+}
+
+has_every_hook_remote() {
+  local checkout="$1" declared fetched=("$1"/.git/info/lefthook-remotes/*/.git)
+  declared="$(grep -cE '^[[:space:]-]*git_url:' "$checkout/lefthook.yml")"
+  [[ "$declared" -eq 0 || (-e "${fetched[0]}" && "${#fetched[@]}" -ge "$declared") ]]
+}
+install_checkout_hooks() {
+  local checkout="$1"
+  if [[ ! -f "$checkout/lefthook.yml" ]]; then
+    log "git hooks: $checkout has no lefthook.yml"
+  elif ! command -v lefthook >/dev/null 2>&1; then
+    log "WARN git hooks: lefthook is missing, so $checkout has none"
+  elif (cd "$checkout" && timeout 60 lefthook install) >>"$LOG" 2>&1 && has_every_hook_remote "$checkout"; then
+    log "git hooks installed in $checkout"
+  else
+    report_hook_gap "the git hooks were not installed completely in $checkout. Fix: correct the cause, then run 'lefthook install' there. Not a fix: committing without the hooks"
+  fi
+}
+install_hooks_in_checkouts() {
+  local checkout
+  while IFS= read -r checkout; do
+    install_checkout_hooks "$checkout" &
+  done < <(printf '%s\n' "$@" | sort -u | sed '/^$/d')
+  wait
+}
+
 if [[ "${MELODIC_SETUP_LIBONLY:-}" == 1 ]]; then
   return 0
 fi
 
 if ! touch "$LOG" 2>/dev/null; then
   LOG='/tmp/melodic-env-setup.log'
+  SETUP_LOG="$LOG"
 fi
 
 export DEBIAN_FRONTEND=noninteractive
@@ -104,21 +284,19 @@ if [[ -n "$REPO_ROOT" && "$REPO_ROOT" != "$checkout_base"/* ]]; then
   log "repo root candidate $REPO_ROOT (git rev-parse, PWD=$PWD) is outside $checkout_base; distrusted, probing instead"
   REPO_ROOT=''
 fi
+candidates=()
+for d in "$checkout_base"/*/*/.git; do
+  [[ -e "$d" ]] && candidates+=("${d%/.git}")
+done
 if [[ -n "$REPO_ROOT" ]]; then
   log "repo root resolved to $REPO_ROOT (git rev-parse, PWD=$PWD)"
+elif [[ ${#candidates[@]} -eq 1 ]]; then
+  REPO_ROOT="${candidates[0]}"
+  log "repo root resolved to $REPO_ROOT (probed $checkout_base; PWD=$PWD is not a checkout)"
+elif [[ ${#candidates[@]} -eq 0 ]]; then
+  log "WARN repo root unresolved: PWD=$PWD is not a checkout and $checkout_base holds none"
 else
-  candidates=()
-  for d in "$checkout_base"/*/*/.git; do
-    [[ -e "$d" ]] && candidates+=("${d%/.git}")
-  done
-  if [[ ${#candidates[@]} -eq 1 ]]; then
-    REPO_ROOT="${candidates[0]}"
-    log "repo root resolved to $REPO_ROOT (probed $checkout_base; PWD=$PWD is not a checkout)"
-  elif [[ ${#candidates[@]} -eq 0 ]]; then
-    log "WARN repo root unresolved: PWD=$PWD is not a checkout and $checkout_base holds none"
-  else
-    log "WARN repo root unresolved: multiple checkouts under $checkout_base (${candidates[*]}); PWD=$PWD"
-  fi
+  log "WARN repo root unresolved: multiple checkouts under $checkout_base (${candidates[*]}); PWD=$PWD"
 fi
 
 DOTNET_FALLBACK_VERSIONS='11.0.100'
@@ -166,6 +344,8 @@ SHFMT_ASSET='/tmp/shfmt'
 track_a_log="$(scratch_file env-track-a)"
 track_b_log="$(scratch_file env-track-b)"
 track_c_log="$(scratch_file env-track-c)"
+track_d_log="$(scratch_file env-track-d)"
+track_e_log="$(scratch_file env-track-e)"
 
 # PowerShell comes from packages.microsoft.com, on the default allowlist:
 # https://code.claude.com/docs/en/cloud-environments#default-allowed-domains
@@ -268,15 +448,28 @@ track_c_log="$(scratch_file env-track-c)"
   fi
 ) &
 
+(
+  LOG="$track_d_log"
+  install_ci_release_tools
+) &
+
+(
+  LOG="$track_e_log"
+  install_registry_hook_tools
+) &
+
 wait
 
 for track in "A gh + powershell|$track_a_log" \
-  "B .NET SDKs|$track_b_log" "C node|$track_c_log"; do
+  "B .NET SDKs|$track_b_log" "C node|$track_c_log" \
+  "D git hook tools from releases|$track_d_log" "E git hook tools from npm and PyPI|$track_e_log"; do
   track_file="${track#*|}"
   printf -- '--- track %s ---\n' "${track%%|*}" >>"$LOG"
   cat "$track_file" >>"$LOG" 2>/dev/null
   rm -f "$track_file" 2>/dev/null
 done
+
+install_hooks_in_checkouts "$REPO_ROOT" ${candidates[@]+"${candidates[@]}"}
 
 # Install only: setup script requests never get the agent proxy's secrets:
 # https://code.claude.com/docs/en/cloud-environments#requests-that-never-get-the-credential
