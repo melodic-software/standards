@@ -10,8 +10,21 @@ import { isSwitchedOn, readChecks, toCamelCase } from "./check-settings.mjs";
 const FOLDERS_SKIPPED_BY_CI =
   /(?:^|\/)(?:node_modules|vendor|fixtures|testdata|__snapshots__|__pycache__|\.venv)\//u;
 
+const EXCLUSION_KEYS = new Set(["glob", "rule", "reason"]);
+const RULE_REASON_FORM =
+  "https://github.com/melodic-software/ci-workflows/blob/main/docs/automation-policy.md";
+const RULE_LIMITS = {
+  yamllint:
+    ' This hook ignores an entry with "rule" and applies every rule to its files; only CI leaves the rule out.',
+};
+
 const isText = (value) => typeof value === "string" && value.trim() !== "";
-const isExclusion = (entry) => isText(entry?.glob) && isText(entry?.reason);
+const isExclusion = (entry) =>
+  isText(entry?.glob) &&
+  isText(entry?.reason) &&
+  (entry.rule === undefined || isText(entry.rule)) &&
+  Object.keys(entry).every((key) => EXCLUSION_KEYS.has(key));
+const isWholeFile = ({ rule }) => rule === undefined;
 
 const readExclude = (tool, { staticAnalysis }) => staticAnalysis?.tools?.[tool]?.exclude ?? [];
 
@@ -23,9 +36,9 @@ function requireExclusions(tool, checks) {
   const place = isList
     ? `${setting}[${String(exclude.findIndex((entry) => !isExclusion(entry)))}]`
     : setting;
-  const shape = `{ "glob": "...", "reason": "..." }`;
+  const shape = `{ "glob": "...", "reason": "..." }, with "rule": "..." to leave out one rule only, and no other key`;
   throw new Error(
-    `automation.json: ${place} must be ${isList ? shape : `a list of ${shape}`}. Fix: write one such object for each glob, with the true reason why the tool cannot read the file. Not a fix: a placeholder reason.`,
+    `automation.json: ${place} must be ${isList ? shape : `a list of ${shape}`}. Fix: write one such object for each glob, with the true reason why the tool cannot read the file. An entry with "rule" takes a reason in the form under "One rule off" in ${RULE_REASON_FORM}. Not a fix: a placeholder reason.${RULE_LIMITS[tool] ?? ""}`,
   );
 }
 
@@ -39,7 +52,11 @@ function readScope(tool, checks) {
   return {
     isOn: isSwitchedOn(checks, tool),
     isAdvisory: mode === "advisory",
-    globs: Array.isArray(exclude) ? exclude.filter(isExclusion).map(({ glob }) => glob.trim()) : [],
+    exclusions: Array.isArray(exclude)
+      ? exclude
+          .filter(isExclusion)
+          .map(({ glob, rule }) => ({ glob: glob.trim(), rule: rule?.trim() }))
+      : [],
   };
 }
 
@@ -49,33 +66,45 @@ function resolveScope(tool) {
   const next = readScope(tool, staged);
   const current = committed
     ? readScope(tool, committed)
-    : { ...readScope(tool, {}), globs: next.globs };
+    : { ...readScope(tool, {}), exclusions: next.exclusions.filter(isWholeFile) };
   if (!current.isOn) return next;
   if (!next.isOn) return current;
   return {
     isOn: true,
     isAdvisory: current.isAdvisory && next.isAdvisory,
-    globs: next.globs.filter((glob) => current.globs.includes(glob)),
+    exclusions: next.exclusions.filter(({ glob, rule }) =>
+      current.exclusions.some(
+        (entry) => entry.glob === glob && (isWholeFile(entry) || entry.rule === rule),
+      ),
+    ),
   };
 }
 
-export function selectFilesInScope(tool, files) {
-  const { isOn, isAdvisory, globs } = resolveScope(tool);
-  if (!isOn || isAdvisory) return [];
-  const excluded = globs.map((glob) => globToRegExp(glob.replace(/^\.\//u, "")));
-  return files.filter(
-    (file) =>
-      !FOLDERS_SKIPPED_BY_CI.test(file) &&
-      !excluded.some((pattern) => pattern.test(file)) &&
-      fs.lstatSync(file, { throwIfNoEntry: false })?.isFile(),
-  );
+const matcherOf = ({ glob, rule }) => {
+  const pattern = globToRegExp(glob.replace(/^\.\//u, ""));
+  return (finding) => (rule === undefined || rule === finding.rule) && pattern.test(finding.file);
+};
+
+export function openScope(tool) {
+  const { isOn, isAdvisory, exclusions } = resolveScope(tool);
+  const matchers = exclusions.map(matcherOf);
+  const isKept = (finding) => !matchers.some((matches) => matches(finding));
+  const isInScope = (file) =>
+    !FOLDERS_SKIPPED_BY_CI.test(file) &&
+    isKept({ file }) &&
+    fs.lstatSync(file, { throwIfNoEntry: false })?.isFile();
+  return {
+    selectFiles: (files) => (isOn && !isAdvisory ? files.filter(isInScope) : []),
+    isKept,
+  };
 }
 
 if (import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) {
   const [tool, ...files] = process.argv.slice(2);
   try {
     process.stdout.write(
-      selectFilesInScope(tool, files)
+      openScope(tool)
+        .selectFiles(files)
         .map((file) => `${file}\0`)
         .join(""),
     );

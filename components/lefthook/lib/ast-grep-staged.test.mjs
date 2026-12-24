@@ -159,9 +159,63 @@ test("the commit that adds automation.json can bring its exclusions, as in CI", 
   assertPasses(runHook(rootDir, FILE));
 });
 
+const GO_FILE = "src/run.go";
+const NEGATED = "positive-condition-first-go";
+const ERROR_FIRST = "positive-condition-first-go-error-check";
+const branches = (...conditions) =>
+  `package src\n\nfunc run(ready bool, err error) {\n${conditions
+    .map((condition) => `\tif ${condition} {\n\t\tstop()\n\t} else {\n\t\tgo_on()\n\t}\n`)
+    .join("")}}\n`;
+const WHOLE_FILE = [{ glob: "src/*.go", reason: "a captured source" }];
+const ONE_RULE = [{ ...WHOLE_FILE[0], rule: NEGATED }];
+
+function assertFailsOnlyOn({ status, stderr }, rule) {
+  assert.equal(status, 1);
+  assert.deepEqual([...new Set(stderr.match(/(?<=: \[)[\w-]+(?=\])/gu))], [rule]);
+}
+
+test("an exclusion of one rule leaves the other rules on in its files, and every rule elsewhere", (t) => {
+  const { rootDir } = useRepository(t);
+  commitFiles(rootDir, excluding(ONE_RULE));
+  stage(rootDir, { [GO_FILE]: branches("!ready"), "lib/run.go": branches("!ready") });
+  assertPasses(runHook(rootDir, GO_FILE));
+  assertFailsOnlyOn(runHook(rootDir, "lib/run.go"), NEGATED);
+  stage(rootDir, { [GO_FILE]: branches("!ready", "err != nil") });
+  assertFailsOnlyOn(runHook(rootDir, GO_FILE), ERROR_FIRST);
+});
+
+test("an exclusion of one rule does not excuse the commit that adds it", (t) => {
+  const { rootDir } = useRepository(t);
+  const added = { [GO_FILE]: branches("!ready"), ...excluding(ONE_RULE) };
+  stage(rootDir, added);
+  assertFailsOnlyOn(runHook(rootDir, GO_FILE), NEGATED);
+  commitFiles(rootDir, { [GO_FILE]: "package src\n", ...excluding([]) });
+  stage(rootDir, added);
+  assertFailsOnlyOn(runHook(rootDir, GO_FILE), NEGATED);
+});
+
+test("an exclusion can be narrowed to one rule at once, but not widened to every rule", (t) => {
+  const { rootDir } = useRepository(t);
+  const both = { [GO_FILE]: branches("!ready", "err != nil") };
+  commitFiles(rootDir, excluding(WHOLE_FILE));
+  stage(rootDir, both);
+  assertPasses(runHook(rootDir, GO_FILE));
+  stage(rootDir, excluding(ONE_RULE));
+  assertFailsOnlyOn(runHook(rootDir, GO_FILE), ERROR_FIRST);
+
+  commitFiles(rootDir, { [GO_FILE]: "package src\n" });
+  stage(rootDir, { ...both, ...excluding(WHOLE_FILE) });
+  assert.equal(runHook(rootDir, GO_FILE).status, 1);
+});
+
 const MALFORMED = {
   "a plain glob": [["src/*.ts"], 'exclude\\[0\\] must be \\{ "glob"'],
   "an entry without a reason": [[...EXCLUSION, { glob: "a" }], 'exclude\\[1\\] must be \\{ "glob"'],
+  "a blank rule": [[{ ...ONE_RULE[0], rule: " " }], 'exclude\\[0\\] must be \\{ "glob"'],
+  "a misspelled rule key": [
+    [{ ...WHOLE_FILE[0], rules: NEGATED }],
+    'exclude\\[0\\] must be \\{ "glob".* and no other key',
+  ],
   "one string": ["src/*.ts", 'exclude must be a list of \\{ "glob"'],
 };
 for (const [name, [exclude, problem]] of Object.entries(MALFORMED)) {
