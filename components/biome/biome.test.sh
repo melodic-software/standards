@@ -36,6 +36,27 @@ assert_contains 'bad fixture reports floating promise (noFloatingPromises)' "$ou
 assert_contains 'bad fixture reports negated condition with else (noNegationElse)' "$out" 'noNegationElse'
 assert_contains 'bad fixture reports non-exhaustive switch (useExhaustiveSwitchCases)' "$out" 'useExhaustiveSwitchCases'
 
+printf 'console.error("failed");\nconsole.warn("slow");\n' >"$consumer/diagnostics.ts"
+lint biome.json diagnostics.ts >/dev/null
+assert_exit 'console.error and console.warn pass' 0 "$?"
+for method in log info debug; do
+  printf 'console.%s("result");\n' "$method" >"$consumer/result.ts"
+  out="$(lint biome.json result.ts)"
+  assert_exit "console.$method fails" 1 "$?"
+  assert_contains "console.$method is reported by noConsole" "$out" 'noConsole'
+done
+
+mkdir -p "$consumer/src/client"
+cp "$consumer/diagnostics.ts" "$consumer/src/client/"
+awk '/^```json$/ { block = ""; next } /^```$/ { if (block ~ /"allow": \[\]/) print block; next } { block = block $0 "\n" }' \
+  components/biome/README.md |
+  jq --arg shared "./$synced_path" '. + { root: true, extends: [$shared] }' >"$consumer/biome-strict-console.json"
+out="$(lint biome-strict-console.json src/client/diagnostics.ts)"
+assert_exit 'the documented strict form blocks console.error in browser code' 1 "$?"
+assert_contains 'the documented strict form is reported by noConsole' "$out" 'noConsole'
+lint biome-strict-console.json diagnostics.ts >/dev/null
+assert_exit 'the documented strict form leaves other files alone' 0 "$?"
+
 cp components/biome/biome-complexity.json "$consumer/$(dirname "$synced_path")/biome-complexity.json"
 printf '%s\n' \
   '{' \
