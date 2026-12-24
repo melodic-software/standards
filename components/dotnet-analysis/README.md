@@ -52,8 +52,8 @@ Strict first-party .NET analysis, delivered to `eng/dotnet-analysis/` and one
 
 ## Banned APIs and opt-outs
 
-`BannedSymbols.txt` bans ambient clocks (`DateTime.Now`, `DateTime.UtcNow` — use
-`TimeProvider`), blocking `Thread.Sleep` (use `Task.Delay`), insecure
+`BannedSymbols.txt` bans ambient clocks (`DateTime.Today`, and `Now` and `UtcNow` of
+`DateTime` and `DateTimeOffset`), blocking `Thread.Sleep` (use `Task.Delay`), insecure
 `BinaryFormatter`, legacy `WebClient`, and `AutoMapper.IMapper`.
 `BannedSymbols.production.txt` adds runtime assembly scanning (`Assembly.GetTypes`,
 `Assembly.GetExportedTypes`) for projects that are no tests: a test may inspect the
@@ -63,6 +63,11 @@ types of the application.
 [recommends](https://learn.microsoft.com/dotnet/fundamentals/networking/http/httpclient-guidelines#recommended-use)
 one long-lived client with `PooledConnectionLifetime`, or short-lived clients from
 `IHttpClientFactory`. A new client for each request is the fault to look for in review.
+
+Read the time through a
+[`TimeProvider`](https://learn.microsoft.com/dotnet/standard/datetime/timeprovider-overview)
+that the caller passes in, so a test can set the clock. Where nothing passes one, use
+`TimeProvider.System`, so no clock ban needs an opt-out.
 
 To opt out for a narrow justified site (such as a composition-root test or
 standalone CLI without DI), prefer a targeted `#pragma warning disable RS0030`
