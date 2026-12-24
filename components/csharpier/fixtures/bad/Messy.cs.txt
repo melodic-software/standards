@@ -1,0 +1,4 @@
+namespace Sample.Formatting;
+public sealed class Messy{
+public static string Greet(string name){if(string.IsNullOrWhiteSpace(name)){return "Hello, world";}return $"Hello, {name}";}
+}

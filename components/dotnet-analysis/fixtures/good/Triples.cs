@@ -9,16 +9,25 @@ public static class Triples
         {
             for (int b = a; b <= limit; b++)
             {
-                for (int c = b; c <= limit; c++)
+                if (a == b)
                 {
-                    if ((a * a) + (b * b) == c * c)
-                    {
-                        found++;
-                        if (found == position)
-                        {
-                            return c;
-                        }
-                    }
+                    continue;
+                }
+
+                if (a > limit)
+                {
+                    break;
+                }
+
+                if (b > limit)
+                {
+                    break;
+                }
+
+                found++;
+                if (found == position)
+                {
+                    return b;
                 }
             }
         }

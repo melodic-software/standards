@@ -45,10 +45,14 @@ rest:
 The Biome mode is `checks.staticAnalysis.tools.biome.mode`, otherwise
 `checks.staticAnalysis.mode`.
 
-For new packages and diff-ratcheted modules that enforce function complexity and
-parameter arity (`noExcessiveCognitiveComplexity` max 15, `useMaxParams` max 5)
-without breaking legacy baselines on existing synced consumers, layer
-`biome-complexity.json` after `biome.json` in `extends`:
+For new packages and diff-ratcheted modules that enforce function complexity,
+parameter arity (`noExcessiveCognitiveComplexity` max 15, `useMaxParams` max 5),
+explicit braces (`useBlockStatements`), magic-number bans (`noMagicNumbers`,
+exempting tests, constants, and fixtures), and `noAwaitInLoops` (deep parent
+traversals are enforced cross-language by
+[`components/policy-ratchets/`](../policy-ratchets/README.md)
+`no-deep-parent-traversal`) without breaking legacy baselines on existing synced
+consumers, layer `biome-complexity.json` after `biome.json` in `extends`:
 
 ```json
 {

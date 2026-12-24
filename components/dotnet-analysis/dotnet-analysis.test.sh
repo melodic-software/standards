@@ -24,9 +24,19 @@ out="$(dotnet build "$bad" --configuration Release --nologo 2>&1)"
 assert_nonzero 'dotnet build: bad fixture exits non-zero' "$?"
 assert_contains 'dotnet build: bad fixture enforces code-style (IDE0161)' "$out" 'IDE0161'
 assert_contains 'dotnet build: bad fixture enforces redundant boolean comparison removal (IDE0100)' "$out" 'error IDE0100'
+assert_contains 'dotnet build: bad fixture enforces conditional simplification (IDE0075)' "$out" 'error IDE0075'
 assert_contains 'dotnet build: bad fixture enforces code-quality (CA1051)' "$out" 'CA1051'
 assert_contains 'dotnet build: bad fixture enforces Sonar rules (S1104)' "$out" 'S1104'
+assert_contains 'dotnet build: bad fixture enforces boolean operator cap (S1067)' "$out" 'error S1067'
+assert_contains 'dotnet build: bad fixture enforces parameter limit (S107)' "$out" 'error S107'
+assert_contains 'dotnet build: bad fixture enforces magic numbers (S109)' "$out" 'error S109'
+assert_contains 'dotnet build: bad fixture enforces nesting depth cap (S134)' "$out" 'error S134'
+assert_contains 'dotnet build: bad fixture enforces redundant boolean literal removal (S1125)' "$out" 'error S1125'
+assert_contains 'dotnet build: bad fixture enforces parameter reassignment ban (S1226)' "$out" 'error S1226'
+assert_contains 'dotnet build: bad fixture enforces inverted boolean comparison ban (S1940)' "$out" 'error S1940'
 assert_contains 'dotnet build: bad fixture enforces banned APIs (RS0030)' "$out" 'error RS0030'
+assert_contains 'dotnet build: bad fixture bans direct HttpClient construction (RS0030)' "$out" 'HttpClient.HttpClient()'
+assert_contains 'dotnet build: bad fixture bans Assembly.GetTypes reflection scanning (RS0030)' "$out" 'Assembly.GetTypes()'
 assert_contains 'dotnet build: bad fixture enforces threading rules (VSTHRD100)' "$out" 'error VSTHRD100'
 assert_contains 'dotnet build: a method of cognitive complexity 16 is a warning (S3776)' "$out" \
   'warning S3776: Refactor this method to reduce its Cognitive Complexity from 16 to the 15 allowed.'
@@ -35,9 +45,10 @@ assert_not_contains 'dotnet build: bad fixture allows a constant URI (S1075)' "$
 
 out="$(dotnet build "$xunit_v3" --configuration Release --nologo -p:RestoreLockedMode=true 2>&1)"
 assert_exit 'dotnet build: an xunit v3 project gets the test relaxations' 0 "$?"
+assert_not_contains 'dotnet build: an xunit v3 project may use underscores in test names (CA1707)' "$out" 'CA1707'
 
 out="$(dotnet build "$xunit_v3_bad" --configuration Release --nologo -p:RestoreLockedMode=true 2>&1)"
-for rule in CA1707 CA1822 S2699 VSTHRD200; do
+for rule in CA1822 S2699 VSTHRD200; do
   assert_contains "dotnet build: a test project gets no relaxation of $rule" "$out" "error $rule"
 done
 

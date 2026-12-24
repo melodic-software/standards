@@ -13,8 +13,13 @@
         "useExhaustiveSwitchCases": "error",
         "useRegexpExec": "error"
       },
+      "performance": {
+        "noAccumulatingSpread": "error"
+      },
       "style": {
         "noNegationElse": "error",
+        "noParameterAssign": "error",
+        "noUselessElse": "error",
         "useNumberNamespace": "error",
         "useSingleVarDeclarator": "error",
         "useThrowOnlyError": "error"
@@ -32,6 +37,22 @@
     "indentWidth": 2,
     "lineWidth": 100,
     "lineEnding": "lf"
+  },
+  "css": {
+    "formatter": {
+      "enabled": true
+    },
+    "linter": {
+      "enabled": true
+    }
+  },
+  "html": {
+    "formatter": {
+      "enabled": true
+    },
+    "linter": {
+      "enabled": true
+    }
   },
   "markdown": {
     "formatter": {

@@ -8,11 +8,11 @@
       "basis": "Owner decision 2026-11-23 returns github-actions to weekly, since Dependabot moves no first-party ref (owner decision) and the entry now carries only vendor major tags and third-party SHA pins; daily is no longer accepted."
     }
   },
-  "cooldownMinimumDays": 3,
+  "cooldownMinimumDays": 7,
   "cooldownDays": {
     "own": 0,
-    "patch": 3,
-    "minor": 3,
+    "patch": 7,
+    "minor": 7,
     "major": 7
   },
   "fastTrack": {
@@ -94,12 +94,11 @@
       }
     },
     "ecosystem": {
-      "cooldownDays": 3,
       "autoMergeUpdates": ["patch", "minor", "zero-minor"],
       "majorGate": "ai-review",
       "skipAiReview": true,
-      "reviewed": "2026-12-20",
-      "basis": "Major infrastructure, toolchain, and foundation packages soak for 3 days and then auto-merge non-major updates once CI Status passes unless explicitly listed in autoMerge.reviewOnly.",
+      "reviewed": "2026-12-23",
+      "basis": "Major infrastructure, toolchain, and foundation packages take the cooldownDays soak and then auto-merge non-major updates once CI Status passes unless explicitly listed in autoMerge.reviewOnly.",
       "ecosystems": {
         "github-actions": ["astral-sh/*", "docker/*", "pulumi/*", "tailscale/*"],
         "npm": [
@@ -273,13 +272,12 @@
       }
     },
     "community": {
-      "cooldownDays": 7,
       "autoMergeUpdates": [],
       "nonMajorGate": "ai-review",
       "majorGate": "ai-review",
       "skipAiReview": false,
-      "reviewed": "2026-12-20",
-      "basis": "Default fallback tier for any dependency outside own, platform, and ecosystem: 7-day soak and mandatory AI review on both non-major and major updates."
+      "reviewed": "2026-12-23",
+      "basis": "Default fallback tier for any dependency outside own, platform, and ecosystem: the cooldownDays soak and mandatory AI review on both non-major and major updates."
     }
   },
   "autoMerge": {

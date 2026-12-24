@@ -9,7 +9,7 @@ cd "$root" || exit 1
 # shellcheck source=components/path-detection/machine-path-patterns.sh
 source components/path-detection/machine-path-patterns.sh
 
-matches() { printf '%s' "$2" | grep -qE "$1"; }
+matches() { grep -qE "$1" <<<"$2"; }
 
 matches "$HPP_WIN_USER_BODY" 'C:\Users\Alice\project'
 assert_exit 'win user: backslash form is flagged' 0 "$?"
