@@ -24,7 +24,7 @@
   "requireShaPinsStrict": false,
   "banLegacyGithubJs": "off",
   "noSuppressionGrowth": "error",
-  "unwiredTests": "warn",
+  "unwiredTests": "error",
   "testRunnerFiles": [],
   "testFileGlobs": [],
   "unwiredTestExceptions": {},

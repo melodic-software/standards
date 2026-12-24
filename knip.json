@@ -2,10 +2,7 @@
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "workspaces": {
     ".": {
-      "entry": [
-        "components/lefthook/lib/automation-conventions-query.mjs",
-        "components/policy-ratchets/lib/{code-scanners,evaluator,workflow-scanners}.mjs"
-      ],
+      "entry": ["components/lefthook/lib/automation-conventions-query.mjs"],
       "project": ["**/*.{js,cjs,mjs,ts,cts,mts}", "!components/*/fixtures/**"]
     },
     "components/*": {

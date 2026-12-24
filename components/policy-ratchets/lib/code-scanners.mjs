@@ -1,18 +1,14 @@
 import {
   BINARY_EXTENSIONS,
   CODEPOINT_RULES,
-  classifyCodePoint,
   decodeBuffer,
-  formatCodePoint,
   hasUtf16Bom,
   isKnownTextPath,
   isValidUtf8,
   scanText,
-  TEXT_BASENAMES,
-  TEXT_EXTENSIONS,
 } from "../../bidi-unicode/check-bidi-unicode.mjs";
 import { SKIPPED_PATH_RE } from "../../literal-ban-policy/lib/repository-paths.mjs";
-import { evaluateCantFailTests, maskJsLiterals } from "./cant-fail-scanners.mjs";
+import { evaluateCantFailTests } from "./cant-fail-scanners.mjs";
 import { DEFAULT_RATCHETS } from "./defaults.mjs";
 import {
   countPhysicalLines,
@@ -21,40 +17,13 @@ import {
 } from "./workflow-scanners.mjs";
 
 export {
-  BINARY_EXTENSIONS,
   CODEPOINT_RULES,
-  classifyCodePoint,
   DEFAULT_RATCHETS,
   evaluateCantFailTests,
   evaluateInlineRunLines,
   evaluateInlineScriptLines,
-  formatCodePoint,
-  hasUtf16Bom,
   isKnownTextPath,
-  isValidUtf8,
-  maskJsLiterals,
-  TEXT_BASENAMES,
-  TEXT_EXTENSIONS,
 };
-
-export const BIDI_UNICODE_REGEX = new RegExp(
-  [
-    "\\u0000",
-    "\\u061C",
-    "\\u200B-\\u200F",
-    "\\u202A-\\u202E",
-    "\\u2060-\\u2064",
-    "\\u2066-\\u2069",
-    "\\uFE00-\\uFE0F",
-    "\\uFEFF",
-    "\\u{E0000}-\\u{E007F}",
-    "\\u{E0100}-\\u{E01EF}",
-  ]
-    .join("")
-    .replace(/^/u, "[")
-    .concat("]"),
-  "u",
-);
 
 const BYTES_PER_KB = 1024;
 const BUDGET_REMEDY =
@@ -204,7 +173,7 @@ export function evaluateContextBudgets(
   return Object.freeze(findings);
 }
 
-export function scanTextForBidiUnicode(text, filePath, severity = "error") {
+function scanTextForBidiUnicode(text, filePath, severity = "error") {
   const normalized = normalizePath(filePath);
   const findings = scanText(text, normalized).map((hit) =>
     Object.freeze({

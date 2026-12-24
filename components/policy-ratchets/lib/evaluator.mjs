@@ -113,7 +113,7 @@ function takeUnchangedExpressions(headList, baseList) {
   return { unchanged, changed, changedBase };
 }
 
-export function classifyMonotonicFindings({ items, baseItems, mode, buckets }) {
+function classifyMonotonicFindings({ items, baseItems, mode, buckets }) {
   const baseByFile = baseItems ? groupFindingsByFile(baseItems) : null;
   const headByFile = groupFindingsByFile(items);
   for (const [file, fileItems] of headByFile.entries()) {
@@ -152,13 +152,7 @@ function budgetFindingGrew(item, base) {
   return item.actualBytes > (base?.bytes ?? 0);
 }
 
-export function classifyDirectFindings({
-  bidiFindings,
-  budgetFindings,
-  baseBudgetByFile,
-  mode,
-  buckets,
-}) {
+function classifyDirectFindings({ bidiFindings, budgetFindings, baseBudgetByFile, mode, buckets }) {
   for (const item of bidiFindings) {
     if (item.severity === "error" && mode !== "advisory") {
       buckets.blockingFindings.push(item);

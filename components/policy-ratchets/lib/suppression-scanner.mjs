@@ -38,7 +38,13 @@ const KIND_BY_SHEBANG = [
 ];
 
 const RAW_MARKERS = [
-  { tool: "gitleaks", pattern: /gitleaks[:]allow/u, needsLink: false, isRead: () => true },
+  {
+    tool: "gitleaks",
+    pattern: /gitleaks[:]allow/u,
+    needsLink: false,
+    isRead: () => true,
+    isOwnTarget: true,
+  },
   { tool: "cant-fail-ok", pattern: EXEMPTION_RE, needsLink: true, isRead: isExemptible },
   {
     tool: "literal-ban",
@@ -47,6 +53,7 @@ const RAW_MARKERS = [
     isRead: (filePath) => !isWorkflowOrAction(filePath),
   },
 ];
+const MARKUP_COMMENT_BRACES_RE = /^\{\s*\}$/u;
 const PLAIN_COMMENT_RE = /^\s*(?:#|\/\/|<!--|;|--)/u;
 const COMMENT_LEAD_RE = /^\/?[\s*#]*/u;
 const CSHARP_PRAGMA_RE = /^\s*#\s*pragma\s+warning\s+disable\b(?<rules>.*)$/u;
@@ -101,6 +108,7 @@ function suppressionsIn({ rules, explanation, ...reading }) {
     tool: reading.tool,
     rule,
     scope: reading.scope ?? "",
+    guardedLine: reading.guardedLine,
     reasonHome: reading.reasonHome,
     needsLink: reading.needsLink,
     isExplained: !mustNameOne(rule) && hasCategoryAndReason(explanation, reading),
@@ -115,7 +123,17 @@ function explainInComments({ reasonHome }, ownRest, otherComments) {
   return reasonHome === "nextComment" ? others : "";
 }
 
-function readDirectives({ line, isTop }, directives) {
+function holdsOnlyComments({ comments, uncommented }) {
+  const rest = uncommented.trim();
+  return comments.length > 0 && (rest === "" || MARKUP_COMMENT_BRACES_RE.test(rest));
+}
+
+function lastLineAboveTarget({ line, index }) {
+  return holdsOnlyComments(line) ? index : undefined;
+}
+
+function readDirectives(place, directives) {
+  const { line, isTop } = place;
   return line.comments.flatMap((comment, index) => {
     const textOf = ({ allowsLead }) =>
       allowsLead ? comment.replace(COMMENT_LEAD_RE, "") : comment;
@@ -133,6 +151,7 @@ function readDirectives({ line, isTop }, directives) {
         tool: found.tool,
         canNameRule: found.canNameRule,
         scope: isWholeFile ? WHOLE_FILE : "",
+        lastLine: lastLineAboveTarget(place),
         rules: found.readRules(match.groups?.rules),
         reasonHome: found.reasonHome,
         needsLink: found.needsLink,
@@ -145,18 +164,20 @@ function readDirectives({ line, isTop }, directives) {
 
 function readAttributeText(rawLines, index, from) {
   let text = rawLines[index].slice(from);
+  let lastLine = index;
   for (const next of rawLines.slice(index + 1, index + MAX_ATTRIBUTE_LINES)) {
     if (text.split("(").length <= text.split(")").length) break;
     text += ` ${next.trim()}`;
+    lastLine += 1;
   }
-  return text;
+  return { text, lastLine };
 }
 
 function readAttributes({ kind, rawLines, index, line }) {
   const attribute = ATTRIBUTES[kind];
   const match = attribute?.pattern.exec(line.code);
   if (!match) return [];
-  const text = readAttributeText(rawLines, index, match.index);
+  const { text, lastLine } = readAttributeText(rawLines, index, match.index);
   const [justification = ""] = JUSTIFICATION_RE.exec(text) ?? [];
   const strings = [...text.replace(justification, "").matchAll(STRING_RE)].map(
     ([, double, single]) => double ?? single,
@@ -166,6 +187,7 @@ function readAttributes({ kind, rawLines, index, line }) {
       tool: attribute.tool,
       canNameRule: true,
       scope: ASSEMBLY_TARGET_RE.test(line.code) ? "the whole assembly" : "",
+      lastLine,
       rules: attribute.readRules(strings),
       reasonHome: "anywhere",
       explanation: [justification, ...line.comments].join("\n"),
@@ -181,6 +203,7 @@ function readPragma({ kind, line, index, lastRestore }) {
       tool: "#pragma warning",
       canNameRule: true,
       scope: index > lastRestore ? WHOLE_FILE : "",
+      lastLine: index,
       rules: match.groups.rules.split(/[\s,]+/u).filter(Boolean),
       reasonHome: "anywhere",
       explanation: line.comments.join("\n"),
@@ -218,14 +241,16 @@ function readMarkdownlintConfig({ kind, rawLines, index, line }) {
   ];
 }
 
-function readRawMarkers(rawLine, markers) {
-  return markers.flatMap(({ tool, pattern, needsLink }) => {
+function readRawMarkers(place, markers) {
+  const rawLine = place.rawLines[place.index];
+  return markers.flatMap(({ tool, pattern, needsLink, isOwnTarget }) => {
     const match = pattern.exec(rawLine);
     if (!match) return [];
     const rule = match.groups?.rules?.toLowerCase();
     return [
       {
         tool,
+        lastLine: isOwnTarget ? undefined : lastLineAboveTarget(place),
         canNameRule: rule !== undefined,
         rules: rule ? [rule] : [],
         reasonHome: "anywhere",
@@ -237,7 +262,19 @@ function readRawMarkers(rawLine, markers) {
 }
 
 const readPlainLine = (text) =>
-  PLAIN_COMMENT_RE.test(text) ? { code: "", comments: [text] } : { code: text, comments: [] };
+  PLAIN_COMMENT_RE.test(text)
+    ? { code: "", comments: [text], uncommented: "" }
+    : { code: text, comments: [], uncommented: text };
+
+function readNextCodeLines(lines, rawLines) {
+  const nextCode = [];
+  let next = "";
+  for (let at = lines.length - 1; at >= 0; at -= 1) {
+    nextCode[at] = next;
+    if (!holdsOnlyComments(lines[at])) next = rawLines[at].trim() || next;
+  }
+  return nextCode;
+}
 
 export function scanInlineSuppressions(filePath, content) {
   if (!ANY_SUPPRESSION_RE.test(content)) return [];
@@ -256,15 +293,17 @@ export function scanInlineSuppressions(filePath, content) {
       ...readPragma(place),
       ...readAttributes(place),
       ...readMarkdownlintConfig(place),
-      ...readRawMarkers(rawLines[index], markers),
+      ...readRawMarkers(place, markers),
     ];
   });
+  const nextCode = readNextCodeLines(lines, rawLines);
   return readings.flatMap((found, index) => {
     if (found.length === 0) return [];
     const above = commentRunAbove(lines, index, (at) => readings[at].length > 0);
     return found
-      .map(({ isBroken, explanation, ...reading }) => ({
+      .map(({ isBroken, explanation, lastLine, ...reading }) => ({
         ...reading,
+        guardedLine: nextCode[lastLine] ?? "",
         explanation: isBroken ? "" : `${explanation}\n${above}`,
       }))
       .flatMap(suppressionsIn)

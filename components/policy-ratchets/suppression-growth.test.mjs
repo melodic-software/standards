@@ -92,6 +92,104 @@ test("an edited old suppression is not blamed for a new one in another file", (t
   assert.deepEqual(blockedPlaces(t, { base, head }), ["b.sh:2"]);
 });
 
+test("a removed suppression does not pay for a different one in another file", (t) => {
+  const base = { "a.sh": longShell("one"), "b.sh": shell("b") };
+  const head = { "a.sh": shell("one"), "b.sh": longShell("two") };
+  const rootDir = usePullRequest(t, { base, head });
+  const { blocking } = check(rootDir);
+  assert.deepEqual(places(blocking), ["b.sh:2"]);
+  assert.match(
+    blocking[0].message,
+    /only in this file, or in another file where this line and the code line it guards are the same/u,
+  );
+  commitFiles(rootDir, { "b.sh": shell("b") });
+  assert.deepEqual(places(check(rootDir).blocking), []);
+});
+
+const GUARDED = {
+  "a ShellCheck directive": ["sh", (code) => `true\n${SPLIT_WORDS}\n${code}\n`],
+  "a Biome comment in markup": [
+    "tsx",
+    (code) => `run();\n{/* biome-ignore lint/a11y/noAutofocus: wanted */}\n\n${code}\n`,
+  ],
+  "an attribute over several lines": [
+    "cs",
+    (code) => `[SuppressMessage(\n    "Design",\n    "CA1062")]\n${code}\n`,
+  ],
+  "a pragma": [
+    "cs",
+    (code) => `#pragma warning disable CA1062\n${code}\n#pragma warning restore CA1062\n`,
+  ],
+  "a cant-fail marker": ["test.ts", (code) => `// ${EXEMPT} smoke run\n${code}\n`],
+};
+for (const [name, [extension, guard]] of Object.entries(GUARDED)) {
+  test(`${name} moves to another file only with the code that it guards`, (t) => {
+    const [from, to] = [`a.${extension}`, `b.${extension}`];
+    const base = { [from]: guard("first();"), [to]: "\n" };
+    const rootDir = usePullRequest(t, { base, head: { [from]: "\n", [to]: guard("first();") } });
+    assert.deepEqual(places(check(rootDir).blocking), []);
+    commitFiles(rootDir, { [from]: "first();\n", [to]: guard("second();") });
+    assert.deepEqual(
+      check(rootDir).blocking.map(({ file }) => file),
+      [to],
+    );
+  });
+}
+
+for (const [extension, line] of [
+  ["py", '    "first text",  # noqa: E501'],
+  ["ts", "}, // eslint-disable-line no-undef"],
+  ["md", "`first text` <!-- spellchecker:disable-line -->"],
+]) {
+  test(`a .${extension} line with its own directive moves without the line below it`, (t) => {
+    const [from, to] = [`a.${extension}`, `b.${extension}`];
+    const base = { [from]: `[\n${line}\nfirst\n`, [to]: "[\nsecond\n" };
+    const moved = { [from]: "[\nfirst\n", [to]: `[\n${line}\nsecond\n` };
+    const rootDir = usePullRequest(t, { base, head: moved });
+    assert.deepEqual(places(check(rootDir).blocking), []);
+    commitFiles(rootDir, { [to]: moved[to].replace(line, line.replace(/first|\}/u, "other")) });
+    assert.deepEqual(places(check(rootDir).blocking), [`${to}:2`]);
+  });
+}
+
+test("a directive at the top of a file can move below other code with the line it guards", (t) => {
+  const guarded = `${SPLIT_WORDS}\nls $files\n`;
+  const base = { "a.sh": guarded, "b.sh": "true\n" };
+  assert.deepEqual(
+    blockedPlaces(t, { base, head: { "a.sh": "", "b.sh": `true\n${guarded}` } }),
+    [],
+  );
+});
+
+test("a long chain of moved suppressions blocks only the new one", () => {
+  const names = Array.from({ length: 10_000 }, (_, index) => `m${String(index)}`);
+  const toFile = (name, index) => ({
+    path: `${String(index)}.py`,
+    content: `import ${name}  # noqa: F401\n`,
+  });
+  const files = ["added", ...names].map(toFile);
+  const changes = { baseFiles: names.map(toFile), files };
+  const { blockingFindings } = evaluatePolicyRatchets({ files, changes });
+  assert.deepEqual(places(blockingFindings), ["0.py:1"]);
+});
+
+test("a dropped file-wide suppression does not pay for a narrow one in another file", (t) => {
+  const base = { "a.sh": `${SPLIT_WORDS} # all\ntrue\n`, "b.sh": shell("b") };
+  const head = { "a.sh": "true\n", "b.sh": longShell("two") };
+  assert.deepEqual(blockedPlaces(t, { base, head }), ["b.sh:2"]);
+});
+
+test("a suppression can change in one file while others move out of it and into it", (t) => {
+  const base = { "a.sh": longShell("one", "two"), "d.sh": longShell("one") };
+  const head = {
+    "a.sh": longShell("three"),
+    "b.sh": longShell("one"),
+    "c.sh": longShell("two"),
+    "d.sh": shell("one"),
+  };
+  assert.deepEqual(blockedPlaces(t, { base, head }), []);
+});
+
 function useRename(t, content) {
   const rootDir = usePullRequest(t, { base: { "old.sh": longShell("one", "two") }, head: {} });
   git(rootDir, "mv", "old.sh", "new.sh");
