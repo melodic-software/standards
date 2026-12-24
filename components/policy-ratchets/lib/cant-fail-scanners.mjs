@@ -15,6 +15,7 @@ import {
   readPythonLayout,
 } from "./cant-fail-python.mjs";
 import { DEFAULT_RATCHETS } from "./defaults.mjs";
+import { lexLines } from "./suppression-lexer.mjs";
 import { SKIPPED_PATH_RE, TEST_FILE_PATTERNS } from "./test-files.mjs";
 
 export { maskJsLiterals };
@@ -365,15 +366,20 @@ function scanFocusedJsTests(file, lines, severity) {
   return Object.freeze(findings);
 }
 
-const endsInPipe = (line) => line.trimEnd().endsWith("|") && !line.trimStart().startsWith("#");
-
 function joinPowerShellPipelines(lines) {
-  const joined = lines.map(() => "");
-  let start = 0;
-  for (const [index, line] of lines.entries()) {
-    const isContinued = index > 0 && endsInPipe(lines[index - 1]);
-    if (!isContinued) start = index;
-    joined[start] += isContinued ? ` ${line.trim()}` : line;
+  const joined = [...lines];
+  let pipeline = null;
+  for (const [index, line] of lexLines(lines.join("\n"), "powershell").entries()) {
+    const isContinued = pipeline !== null;
+    if (isContinued && line.uncommented.trim() === "") continue;
+    pipeline ??= { start: index, code: "", comments: [] };
+    pipeline.code += ` ${line.uncommented.trim()}`;
+    pipeline.comments.push(...line.comments);
+    if (isContinued) {
+      joined[index] = "";
+      joined[pipeline.start] = [pipeline.code, ...pipeline.comments].join(" #");
+    }
+    if (!line.code.trimEnd().endsWith("|")) pipeline = null;
   }
   return joined;
 }

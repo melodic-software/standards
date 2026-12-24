@@ -259,6 +259,52 @@ test("evaluateCantFailTests reads a PowerShell pipeline that goes on after a lin
   );
 });
 
+const EXEMPT = ["cant-fail-ok", ""].join(":");
+const pesterKinds = (...lines) =>
+  evaluateCantFailTests(
+    [{ path: "modules/Sample.Tests.ps1", content: ['It "a" {', ...lines, "}"].join("\n") }],
+    "error",
+  ).map(({ kind }) => kind);
+
+test("evaluateCantFailTests follows a PowerShell pipeline past comments and blank lines", () => {
+  for (const between of [
+    ["2 | # note"],
+    ["2 |", "# note"],
+    ["2 |", ""],
+    ["2 | # a", "", "# b |"],
+  ]) {
+    assert.deepEqual(pesterKinds(...between, "Should -Be 1"), [], between.join("\n"));
+  }
+  assert.deepEqual(pesterKinds("'a |'", "Should-Run"), ["zero-assertion"]);
+  assert.deepEqual(pesterKinds(`1 | # ${EXEMPT} smoke run`, "Should -Be 1"), []);
+});
+
+test("evaluateCantFailTests compares a Pester value only with the start of its pipeline", () => {
+  for (const line of [
+    "1 | Should -Be 1",
+    "(1 | Should -Be 1)",
+    "$null = 1 | Should -Be 1",
+    "return 1 | Should -Be 1",
+    "[int]1 | Should -Be 1",
+    "$true | Should -BeExactly $true",
+    "$a = $x | Should -Be $x -Because 'no'",
+  ]) {
+    assert.deepEqual(pesterKinds(line), ["inert-assertion"], line);
+  }
+  for (const line of [
+    "Get-Thing -First 1 | Should -Be 1",
+    "11 | Should -Be 1",
+    "Get-Thing -Fixture $x | Should -Be $x",
+    "Get-Thing -Force $true | Should -Be $true",
+    "tool --name=$x | Should -Be $x",
+    "$x | Should -Be $x.Value",
+    "$x | Should -Be $x[0]",
+  ]) {
+    assert.deepEqual(pesterKinds(line), [], line);
+  }
+  assert.deepEqual(pesterKinds("Get-Thing -Fixture $x |", "  Should -BeExactly $x.Value"), []);
+});
+
 test("evaluateCantFailTests treats PowerShell backticks as continuations and escapes while preserving JS template literals", () => {
   const psContent = [
     'It "asserts after backtick continuation" {',
