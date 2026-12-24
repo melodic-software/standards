@@ -13,7 +13,7 @@ fi
 
 tmp="$(mktemp -d)" || exit 2
 trap 'rm -rf "$tmp"' EXIT
-mkdir -p "$tmp/bad" "$tmp/allow" "$tmp/reports" "$tmp/stateless" "$tmp/words"
+mkdir -p "$tmp/bad" "$tmp/allow" "$tmp/reports" "$tmp/stateless" "$tmp/oauth" "$tmp/words"
 
 scan_dir() {
   local dir="$1"
@@ -54,6 +54,19 @@ report_content="$(<"$tmp/reports/stateless.json")"
 assert_contains 'stateless token report names the rule' "$report_content" 'github-app-installation-token'
 assert_not_contains 'stateless token is redacted in output' "$out" "$app_token"
 assert_not_contains 'stateless token is redacted in the report' "$report_content" "$app_token"
+
+for kind in oat ort; do
+  oauth_token="sk-ant-${kind}01-$(printf 'aB3_%.0s' {1..20})"
+  printf 'CLAUDE_CODE_OAUTH_TOKEN=%s\n' "$oauth_token" >"$tmp/oauth/claude.env"
+  report="$tmp/reports/oauth-$kind.json"
+  out="$(scan_dir "$tmp/oauth" --report-format json --report-path "$report" 2>&1)"
+  rc=$?
+  assert_exit "Anthropic $kind token is flagged (exit 1)" 1 "$rc"
+  report_content="$(<"$report")"
+  assert_contains "Anthropic $kind token report names the rule" "$report_content" 'anthropic-oauth-token'
+  assert_not_contains "Anthropic $kind token is redacted in output" "$out" "$oauth_token"
+  assert_not_contains "Anthropic $kind token is redacted in the report" "$report_content" "$oauth_token"
+done
 
 printf 'label = highs_and_lows_of_the_market_over_the_year\nmood = laughs_out_loud_at_the_whole_long_meeting_today\n' \
   >"$tmp/words/words.txt"
