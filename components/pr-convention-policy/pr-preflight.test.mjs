@@ -14,6 +14,8 @@ const GOOD_BODY = readFileSync(
   "utf8",
 );
 
+const ruleSet = (findings) => new Set(findings.map((item) => item.rule));
+
 function captureIo() {
   let stdout = "";
   let stderr = "";
@@ -46,14 +48,14 @@ test("pr-preflight accepts a valid conventional PR title and body", async () => 
   assert.deepEqual(parsed.findings, []);
 });
 
-test("pr-preflight flags negated closing keywords (including base form 'fix'), missing sections, and invalid titles", async () => {
+test("pr-preflight flags negated closing keywords (including base form 'fix'), missing sections, and invalid titles", () => {
   const policy = loadPrPolicy();
   const findings = runPrPreflight({
     title: "bad title",
     body: "## Summary\n\nThis does not close #42.\n\n## Fix\n\nDetails.\n",
     policy,
   });
-  const rules = new Set(findings.map((item) => item.rule));
+  const rules = ruleSet(findings);
   assert.ok(rules.has("title-not-conventional"));
   assert.ok(rules.has("section-missing"));
   assert.ok(rules.has("negated-closing-keyword"));
@@ -63,13 +65,10 @@ test("pr-preflight flags negated closing keywords (including base form 'fix'), m
     body: `This does not fix #42.\n\n${GOOD_BODY}`,
     policy,
   });
-  assert.equal(
-    fixFindings.some((item) => item.rule === "negated-closing-keyword"),
-    true,
-  );
+  assert.ok(ruleSet(fixFindings).has("negated-closing-keyword"));
 });
 
-test("pr-preflight ignores affirmative 'not only' before closing keywords", async () => {
+test("pr-preflight ignores affirmative 'not only' before closing keywords", () => {
   const policy = loadPrPolicy();
   const body = `Not only fixes #12, also updates docs.\n\n${GOOD_BODY}`;
   const findings = runPrPreflight({
@@ -77,10 +76,7 @@ test("pr-preflight ignores affirmative 'not only' before closing keywords", asyn
     body,
     policy,
   });
-  assert.equal(
-    findings.some((item) => item.rule === "negated-closing-keyword"),
-    false,
-  );
+  assert.equal(ruleSet(findings).has("negated-closing-keyword"), false);
 });
 
 test("pr-preflight supports --body-file and rejects mutually exclusive body flags", async () => {
