@@ -256,6 +256,21 @@ for hidden in '{comment_lint: block}' $'\xef\xbb\xbf\xef\xbb\xbfcomment_lint: bl
   check "a repair of the level reads it: $(printf %q "$hidden")" "comment_lint${TAB}report${TAB}$POLICY" \
     "$(COMMENT_LEVEL_REPAIR=report lines_for "$hidden_repo" comment_lint)"
 done
+byte_tr="$TMP/byte-tr"
+mkdir "$byte_tr"
+cat >"$byte_tr/tr" <<EOF
+#!/bin/sh
+[ "\${LC_ALL:-}" = C ] && exec $(command -v tr) "\$@"
+echo 'tr: Illegal byte sequence' >&2
+exit 1
+EOF
+chmod +x "$byte_tr/tr"
+hidden_repo="$(policy_repo $'comment_lint: off\n' - $'# \xe9\n{comment_lint: block}\n' -)" || exit 2
+check 'a hidden level after a byte that is not UTF-8 is refused under a tr that stops at such a byte' 4 \
+  "$(
+    LC_ALL='' PATH="$byte_tr:$PATH" bash "$SUT" "$hidden_repo" >/dev/null 2>&1
+    echo "$?"
+  )"
 for broken in '{comment_posture: none}' $'# comment_lint: set by the organization\n{comment_posture: none}' \
   $'comment_posture: none\ncomment_lint_allow:\n  - a\ncomment_lint_allow:\n  - b' \
   $'comment_posture: none\ncomment_lint_exclude:\n\t- a'; do

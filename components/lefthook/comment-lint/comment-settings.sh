@@ -497,8 +497,9 @@ load() {
 }
 
 unparsed_words() {
+  local -x LC_ALL=C
   if [[ -r "$1" ]]; then
-    printf ' %s ' "$(tr -d '\0' <"$1" | LC_ALL=C grep -av '^[^[:alnum:]]*#' | LC_ALL=C tr -cs 'A-Za-z0-9_-' ' ')"
+    printf ' %s ' "$(tr -d '\0' <"$1" | grep -av '^[^[:alnum:]]*#' | tr -cs 'A-Za-z0-9_-' ' ')"
   else
     printf '%s' "$POLICY_KEYS"
   fi
