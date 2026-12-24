@@ -112,4 +112,29 @@ assert_eq 'lint-shell prints each finding once' 1 "$(grep -c '^finding' <<<"$out
 lint_shell 'my file.sh' unproven.sh
 assert_not_contains 'lint-shell leaves a local rcfile to shellcheck' "$calls" '--rcfile'
 
+mkdir -p .lefthook tools/bin "$work/tmp"
+printf '# shellcheck disable=SC2034 source-path=SCRIPTDIR/../lib source-path=SCRIPTDIR/../etc\n' >tools/bin/run.sh
+cat >.lefthook/shellcheck-sources.sh <<'SH'
+mkdir -p "$1/tools/lib"
+printf '%s\n' "$2" >"$1/tools/lib/generated.sh"
+SH
+cat >"$work/bin/shellcheck" <<SH
+#!/bin/sh
+while [ "\$1" != -x ]; do
+  folder=\$2/
+  if [ "\$1" = -P ]; then echo "<\${folder#"$work/tmp/"*/}>" >>"$sc_log"; fi
+  shift
+done
+SH
+export TMPDIR="$work/tmp"
+lint_shell tools/bin/run.sh
+assert_exit 'lint-shell passes with the sources that the repository writes' 0 "$rc"
+assert_eq 'lint-shell looks for those sources beside the script, in its source paths and from the root' \
+  "$(printf '<%s>\n' '' tools/bin/./ tools/bin/../etc/ tools/bin/../lib/ | sort)" "$calls"
+printf 'exit 3\n' >.lefthook/shellcheck-sources.sh
+lint_shell tools/bin/run.sh
+assert_exit 'lint-shell fails when the repository cannot write its sources' 1 "$rc"
+assert_contains 'lint-shell names the script that failed' "$out" '.lefthook/shellcheck-sources.sh failed'
+assert_eq 'lint-shell deletes the folder of the sources' '' "$(ls -A "$TMPDIR")"
+
 [[ $FAILED -eq 0 ]] || exit 1

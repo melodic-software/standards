@@ -20,20 +20,41 @@ DEFAULT_JOBS=4
 rcfile=${src%/*}/../../.shellcheckrc
 if [ -f .shellcheckrc ] || [ -f shellcheckrc ]; then rcfile=; fi
 
+tmp=
+source_tree=
+trap 'rm -rf -- ${tmp:+"$tmp"} ${source_tree:+"$source_tree"}' EXIT HUP INT TERM
+write_sources=.lefthook/shellcheck-sources.sh
+if [ -f "$write_sources" ]; then
+  source_tree=$(mktemp -d) || exit 1
+  sh "$write_sources" "$source_tree" "$@" || {
+    printf 'standards-lint-shell: %s failed, so no script was checked. Fix: correct the error above. Not a fix: deleting that file.\n' "$write_sources" >&2
+    exit 1
+  }
+fi
+
 run_parallel_shellcheck() {
   jobs=$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || printf '%s\n' "$DEFAULT_JOBS")
   case "$jobs" in
     '' | *[!0-9]* | 0) jobs=$DEFAULT_JOBS ;;
     *) ;;
   esac
-  xargs -0 -P "$jobs" -n 1 sh -c '
+  SOURCE_TREE=$source_tree xargs -0 -P "$jobs" -n 1 sh -c '
+    if [ -n "$SOURCE_TREE" ]; then
+      for script do :; done
+      mirrored_folder=$SOURCE_TREE/$(dirname -- "$script")
+      mkdir -p -- "$mirrored_folder" || exit 1
+      set -- -P "$SOURCE_TREE" "$@"
+      set -f
+      for folder in $(grep -- "^[[:blank:]]*#[[:blank:]]*shellcheck[[:blank:]]" "$script" | grep -o "source-path=SCRIPTDIR/[^[:blank:]]*") .; do
+        set -- -P "$mirrored_folder/${folder#source-path=SCRIPTDIR/}" "$@"
+      done
+    fi
     shellcheck --extended-analysis=false "$@" >/dev/null 2>&1 || exec shellcheck "$@"
   ' sh -x -f gcc ${rcfile:+--rcfile "$rcfile"} --
 }
 
 if git rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then
   tmp=$(mktemp) || exit 1
-  trap 'rm -f -- "$tmp"' EXIT HUP INT TERM
   git diff --cached --name-only -z --diff-filter=ACMR MERGE_HEAD -- "$@" >"$tmp" || exit "$?"
   [ -s "$tmp" ] || exit 0
   run_parallel_shellcheck <"$tmp"

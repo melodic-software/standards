@@ -80,6 +80,8 @@ The shell jobs check `*.sh`, `*.bash`, and files with no extension whose first l
 
 To keep a normal commit within 3 seconds, `standards-lint-shell` checks the staged scripts in parallel and turns off ShellCheck's [dataflow analysis](https://github.com/koalaman/shellcheck/blob/master/shellcheck.1.md) (`--extended-analysis=false`), which about halves its CPU time. A script that fails this quick check is checked again with the full analysis, and only that result counts. CI runs the full analysis on every script, so a finding such as SC2317 (unreachable command) can show first there.
 
+A repository whose scripts source files that Git does not hold, for example files that its build copies into place, commits `.lefthook/shellcheck-sources.sh`. The job runs it with `sh` from the repository root, with a new empty folder and the staged scripts as arguments. It writes those files into the folder, at the paths they have beside the scripts, and ShellCheck then finds them with [`--source-path`](https://www.shellcheck.net/wiki/SC1091), also through a `source-path=SCRIPTDIR/<folder>` directive. A source that is in neither place still fails with SC1091.
+
 ## Extensibility and Overrides
 
 - Every slice declares **zero top-level keys** and **zero `skip:`** rules so consumer
