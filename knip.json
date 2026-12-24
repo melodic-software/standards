@@ -16,6 +16,6 @@
       "entry": ["{control-char-equivalence,sync-manifest,validate-sync-manifest}.mjs"]
     }
   },
-  "ignoreDependencies": ["@ast-grep/cli", "@biomejs/biome", "jsonc-parser"],
-  "ignoreBinaries": ["gawk", "go", "golangci-lint", "sha256sum", "tsc"]
+  "ignoreDependencies": ["@ast-grep/cli", "@biomejs/biome"],
+  "ignoreBinaries": ["gawk", "go", "golangci-lint", "sha256sum"]
 }
