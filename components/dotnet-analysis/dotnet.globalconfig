@@ -23,7 +23,7 @@ dotnet_diagnostic.S1125.severity = warning
 dotnet_diagnostic.S1226.severity = warning
 dotnet_diagnostic.S134.severity = warning
 dotnet_diagnostic.S1940.severity = warning
-dotnet_diagnostic.S3776.severity = warning
+dotnet_diagnostic.S3776.severity = error
 
 dotnet_style_qualification_for_field = false:warning
 dotnet_style_qualification_for_property = false:warning

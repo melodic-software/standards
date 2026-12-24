@@ -584,11 +584,6 @@ assert_eq 'the trusted accounts go only to the repository that tests against a c
 assert_eq 'the check defaults go only to the repository that resolves the check options' \
   '["melodic-software/ci-workflows"]' "$(managing_targets check-defaults)"
 
-for target in azure-iac claude-code-account-rotation github-iac; do
-  assert_contains "the sync deletes the unread NuGet config in $target" \
-    "$("$engine" retired-paths --source-root "$root" --target "melodic-software/$target")" \
-    'eng/dotnet-analysis/nuget.config'
-done
 assert_contains 'the sync deletes the issue-body contract copy that no plugin ships' \
   "$("$engine" retired-paths --source-root "$root" --target melodic-software/claude-code-plugins)" \
   'docs/contracts/issue-body/contract.json'

@@ -61,9 +61,9 @@ for clock in DateTime.Now DateTime.Today DateTime.UtcNow DateTimeOffset.Now Date
 done
 assert_contains 'dotnet build: bad fixture bans Assembly.GetTypes reflection scanning (RS0030)' "$out" 'Assembly.GetTypes()'
 assert_contains 'dotnet build: bad fixture enforces threading rules (VSTHRD100)' "$out" 'error VSTHRD100'
-assert_contains 'dotnet build: a method of cognitive complexity 16 is a warning (S3776)' "$out" \
-  'warning S3776: Refactor this method to reduce its Cognitive Complexity from 16 to the 15 allowed.'
-for rule in S107 S109 S134 S1067 S1226 S3776; do
+assert_contains 'dotnet build: a method of cognitive complexity 16 fails the build (S3776)' "$out" \
+  'error S3776: Refactor this method to reduce its Cognitive Complexity from 16 to the 15 allowed.'
+for rule in S107 S109 S134 S1067 S1226; do
   assert_not_contains "dotnet build: $rule fails no build" "$out" "error $rule"
 done
 assert_not_contains 'dotnet build: bad fixture allows a constant URI (S1075)' "$out" 'S1075'

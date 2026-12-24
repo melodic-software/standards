@@ -26,8 +26,6 @@ components:
       components/dotnet-analysis/dotnet.globalconfig: eng/dotnet-analysis/dotnet.globalconfig
       components/dotnet-analysis/dotnet.tests.globalconfig: eng/dotnet-analysis/dotnet.tests.globalconfig
       components/dotnet-analysis/nuget.config: nuget.config
-    previous-destinations:
-      - eng/dotnet-analysis/nuget.config
   editorconfig:
     files:
       .editorconfig: .editorconfig
