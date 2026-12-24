@@ -156,12 +156,15 @@ expect "updating the fork clears that" "0|" \
   "$(push_check "$(git -C "$REPO" rev-parse HEAD)" "$ZERO" origin "$WORK/fork$n.git")"
 
 mkdir "$WORK/partial"
-cp "$CHECK" "$WORK/partial"
-out="$(CHECK="$WORK/partial/pre-push-identity.sh" new_push)"
-expect "without push-destination.sh the guard stops and names the fix" "1|yes" \
-  "${out%%|*}|$(grep -q "push-destination.sh is missing in $WORK/partial, .*Fix: copy it there" <<<"$out" && echo yes)"
-cp "$HERE/push-destination.sh" "$WORK/partial"
-expect "copying push-destination.sh there clears that" "0|" "$(CHECK="$WORK/partial/pre-push-identity.sh" new_push)"
+cp "$CHECK" "$HERE"/{push-destination.sh,commit-identity.awk} "$WORK/partial"
+for part in push-destination.sh commit-identity.awk; do
+  rm "$WORK/partial/$part"
+  out="$(CHECK="$WORK/partial/pre-push-identity.sh" new_push)"
+  expect "without $part the guard stops and names the fix" "1|yes" \
+    "${out%%|*}|$(grep -q "$part is missing in $WORK/partial, .*Fix: copy it there" <<<"$out" && echo yes)"
+  cp "$HERE/$part" "$WORK/partial"
+  expect "copying $part there clears that" "0|" "$(CHECK="$WORK/partial/pre-push-identity.sh" new_push)"
+done
 
 expect "a branch deletion passes" "0|" "$(push_check "$ZERO" "$(git -C "$REPO" rev-parse HEAD)")"
 

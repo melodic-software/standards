@@ -13,49 +13,7 @@ if ! python3 -c 'import tomllib' 2>/dev/null; then
 fi
 
 BOTH="gitleaks-content.toml and secret-patterns.sh in components/lefthook/guardrails"
-rows="$(
-  python3 - "$HERE/gitleaks-content.toml" <<'PY'
-import re._parser as regex_parser
-import sys
-import tomllib
-
-
-def samples(tokens):
-    texts = [""]
-    for kind, value in tokens:
-        match str(kind):
-            case "LITERAL":
-                parts = [chr(value)]
-            case "IN" if str(value[0][0]) == "NEGATE":
-                parts = [" "]
-            case "IN":
-                parts = [chr(item if str(of) == "LITERAL" else item[0]) for of, item in value]
-            case "MAX_REPEAT":
-                parts = [text * value[0] for text in samples(value[2])]
-            case "SUBPATTERN":
-                parts = samples(value[-1])
-            case "BRANCH":
-                parts = [text for branch in value[1] for text in samples(branch)]
-            case "AT":
-                parts = [""]
-            case _:
-                sys.exit(f"no sample text for {kind}: teach samples() in secret-patterns.test.sh")
-        texts = [text + part for text in texts for part in parts]
-    return texts
-
-
-with open(sys.argv[1], "rb") as config:
-    rules = tomllib.load(config)["rules"]
-for rule in rules:
-    if rule["id"].startswith("path-"):
-        continue
-    label = rule.get("description", "")
-    pattern = rule["regex"].removeprefix("(?m)").replace("(?:", "(")
-    keywords = "|".join(rule.get("keywords", []))
-    tokens = "\x1e".join(samples(regex_parser.parse(rule["regex"])))
-    print(rule["id"], label, pattern, keywords, tokens, sep="\x1f")
-PY
-)" || {
+rows="$(python3 "$HERE/secret-rule-samples.py" "$HERE/gitleaks-content.toml")" || {
   echo "FAIL: the secret rules in components/lefthook/guardrails/gitleaks-content.toml could not be read, so nothing was compared. Fix the error above. Not a fix: removing the rule or changing this test to ignore it." >&2
   exit 1
 }
