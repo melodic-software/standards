@@ -318,9 +318,8 @@ targets:
     locally-owned:
       pr-review-version-bump-caller:
         reason: >-
-          Its on-pull-request-review.yml has a resolve-dispatch job, `cache-mode: none` and
-          broker-free options-json, which tests/test_ci_workflow.py pins. Ends when those tests
-          accept the shared caller.
+          Its on-pull-request-review.yml has `cache-mode: none` and broker-free options-json, which
+          tests/test_ci_workflow.py pins. Ends when those tests accept the shared caller.
   melodic-software/games:
     managed:
       - biome
