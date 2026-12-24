@@ -286,6 +286,16 @@ hidden_repo="$(policy_repo $'comment_posture: explanatory\n' - - '{comment_postu
 check 'a comment-policy.local.yaml that hides its keys is named with the line and the reason' \
   "comment_posture${TAB}invalid${TAB}$POLICY_PERSONAL: does not parse at line 1: expected \`key: value\`"$'\n'"comment_posture${TAB}explanatory${TAB}$TEAM" \
   "$(lines_for "$hidden_repo" comment_posture)"
+keyless_repo="$(repo_with - -)" || exit 2
+for keyless in "$POLICY" "$POLICY_PERSONAL"; do
+  printf 'no key here\n' >"$keyless_repo/$keyless"
+  check "a $keyless that does not parse and names no policy key is named once, with the line and the fix" '1 1 0' \
+    "$(
+      bash "$SUT" "$keyless_repo" >"$TMP/out" 2>"$TMP/err"
+      echo "$(wc -l <"$TMP/err" | tr -d ' ') $(grep -c "none of the settings in $keyless were read: it does not parse at line 1: .* Fix: correct line 1, .* Not a fix: " "$TMP/err") $(grep -c "${TAB}invalid${TAB}" "$TMP/out")"
+    )"
+  rm "$keyless_repo/$keyless"
+done
 bom_repo="$(policy_repo - - $'\xef\xbb\xbfcomment_lint: warn\n' -)" || exit 2
 check 'an unknown level behind a byte order mark is refused' '4 1' \
   "$(
