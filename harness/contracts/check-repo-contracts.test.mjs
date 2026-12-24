@@ -109,7 +109,7 @@ test("the issue-filing message does not claim that a workflow which only reads i
     const [finding] = await checkMaintenanceWorkflowIssuePolicy(dir);
     assert.match(
       finding.message,
-      /^\.github\/workflows\/maintenance-list-issues\.yml has "issues: write" or an issue API call, .+Fix: .+Not a fix: /,
+      /^\.github\/workflows\/maintenance-list-issues\.yml has "issues: write" or an issue API call, .+ may: maintenance-audit-fleet\.yml, .+Fix: .+Not a fix: /,
     );
   });
 });

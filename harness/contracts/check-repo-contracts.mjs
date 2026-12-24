@@ -65,7 +65,7 @@ export async function checkMaintenanceWorkflowIssuePolicy(root) {
       findings.push({
         rule: "maintenance-no-issue-filing",
         file: rel,
-        message: `${rel} has "issues: write" or an issue API call, but only these maintenance workflows may:${[...ALLOWED_ISSUE_FILING_MAINTENANCE_WORKFLOWS].join(", ")}. Fix: remove "issues: write" and every issue API call, and let the run fail on drift. Not a fix: adding the file to the allowed list.`,
+        message: `${rel} has "issues: write" or an issue API call, but only these maintenance workflows may: ${[...ALLOWED_ISSUE_FILING_MAINTENANCE_WORKFLOWS].join(", ")}. Fix: remove "issues: write" and every issue API call, and let the run fail on drift. Not a fix: adding the file to the allowed list.`,
       });
     }
   }
