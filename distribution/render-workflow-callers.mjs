@@ -165,7 +165,7 @@ ${VERIFY_TRIGGER_JOB}
     needs: [verify-trigger]
     if: ${LANES_ENABLED}
     concurrency:
-      group: \${{ github.workflow }}-\${{ needs.verify-trigger.outputs.proceed == 'true' && inputs['pr-number'] || github.event.workflow_run.pull_requests[0].number || github.run_id }}
+      group: \${{ github.workflow }}-\${{ inputs['pr-number'] || github.event.workflow_run.pull_requests[0].number || github.run_id }}
       cancel-in-progress: false
     cache-mode: none
     permissions:
@@ -343,7 +343,7 @@ ${VERIFY_TRIGGER_JOB}
     needs: [verify-trigger]
     if: ${LANES_ENABLED}
     concurrency:
-      group: \${{ github.workflow }}-\${{ (needs.verify-trigger.outputs.proceed == 'true' || contains(',push,schedule,', format(',{0},', github.event.workflow_run.event))) && github.event.repository.default_branch || github.run_id }}
+      group: \${{ github.workflow }}-\${{ github.event.workflow_run.event != 'pull_request' && github.event.repository.default_branch || github.run_id }}
       cancel-in-progress: false
     cache-mode: none
     permissions:
