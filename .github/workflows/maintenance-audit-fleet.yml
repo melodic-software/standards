@@ -33,17 +33,17 @@ jobs:
             && secrets.STANDARDS_SYNC_APP_PRIVATE_KEY != '' }}
     steps:
       - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Set up Node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        uses: actions/setup-node@v7
         with:
           node-version-file: .node-version
       - name: Mint a metadata-only App token over the installation
         id: app-token
         if: env.HAS_APP_CREDENTIAL == 'true'
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        uses: actions/create-github-app-token@v3
         with:
           client-id: ${{ secrets.STANDARDS_SYNC_APP_CLIENT_ID }}
           private-key: ${{ secrets.STANDARDS_SYNC_APP_PRIVATE_KEY }}
@@ -51,7 +51,7 @@ jobs:
           permission-metadata: read
 
       - name: Restore prior audit state
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/restore@v6
         with:
           path: ${{ runner.temp }}/fleet-audit-state/state.json
           key: fleet-audit-state-v1-${{ runner.arch }}-${{ github.run_id }}
@@ -64,7 +64,7 @@ jobs:
           exit 1
 
       - name: Check out the ci-workflows zizmor config resolver
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           repository: melodic-software/ci-workflows
           ref: main
@@ -99,12 +99,12 @@ jobs:
         include: ${{ fromJSON(needs.collect-repositories.outputs.batches) }}
     steps:
       - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
 
       - name: Set up Node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        uses: actions/setup-node@v7
         with:
           node-version-file: .node-version
           cache: npm
@@ -120,7 +120,7 @@ jobs:
       - name: Mint a read-only App token for this batch
         id: app-token
         if: matrix.private
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        uses: actions/create-github-app-token@v3
         with:
           client-id: ${{ secrets.STANDARDS_SYNC_APP_CLIENT_ID }}
           private-key: ${{ secrets.STANDARDS_SYNC_APP_PRIVATE_KEY }}
@@ -137,7 +137,7 @@ jobs:
           options-json: '{"config":".github/zizmor.yaml"}'
 
       - name: Check out the ci-workflows zizmor config resolver
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           repository: melodic-software/ci-workflows
           ref: main
@@ -158,7 +158,7 @@ jobs:
 
       - name: Upload batch audit report
         if: ${{ !cancelled() && steps.batch.outputs.report-path != '' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@v7
         with:
           name: fleet-audit-batch-${{ matrix.batch_id }}
           path: ${{ steps.batch.outputs.report-path }}
@@ -178,17 +178,17 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
 
       - name: Set up Node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        uses: actions/setup-node@v7
         with:
           node-version-file: .node-version
 
       - name: Restore prior audit state
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/restore@v6
         with:
           path: ${{ runner.temp }}/fleet-audit-state/state.json
           key: fleet-audit-state-v1-${{ runner.arch }}-${{ github.run_id }}
@@ -206,7 +206,7 @@ jobs:
         run: node .github/capabilities/fleet-audit/audit-fleet.ts finalize
 
       - name: Save updated audit state
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/save@v6
         with:
           path: ${{ runner.temp }}/fleet-audit-state/state.json
           key: fleet-audit-state-v1-${{ runner.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -214,7 +214,7 @@ jobs:
       - name: Mint an issues-write App token for the flagged repositories
         id: app-token
         if: steps.flagged.outputs.repositories != ''
-        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        uses: actions/create-github-app-token@v3
         with:
           client-id: ${{ secrets.STANDARDS_SYNC_APP_CLIENT_ID }}
           private-key: ${{ secrets.STANDARDS_SYNC_APP_PRIVATE_KEY }}

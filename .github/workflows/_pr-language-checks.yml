@@ -40,7 +40,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Lint shell
@@ -57,7 +57,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Check Lua and install its tools
@@ -81,12 +81,12 @@ jobs:
       GOLANGCI_LINT_VERSION: 2.16.0
     steps:
       - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Set up Node
         if: ${{ !cancelled() }}
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        uses: actions/setup-node@v7
         with:
           node-version-file: .node-version
       - parallel:
@@ -98,18 +98,18 @@ jobs:
               save-cache: ${{ github.ref == 'refs/heads/main' }}
           - name: Set up .NET
             if: ${{ !cancelled() && inputs.run-dotnet }}
-            uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+            uses: actions/setup-dotnet@v6
             with:
               dotnet-version: ${{ env.DOTNET_VERSION }}
           - name: Set up Go
             if: ${{ !cancelled() && inputs.run-go }}
-            uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+            uses: actions/setup-go@v7
             with:
               go-version: ${{ env.GO_VERSION }}
               cache: false
           - name: Check out the ci-workflows Ruff action
             if: ${{ !cancelled() && inputs.run-python }}
-            uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+            uses: actions/checkout@v7
             with:
               repository: melodic-software/ci-workflows
               ref: main
