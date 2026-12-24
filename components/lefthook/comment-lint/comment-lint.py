@@ -806,7 +806,7 @@ def _judge(
 ) -> list[list[str] | Exception | None]:
     waiting = dict(enumerate(judgings))
     results: list[list[str] | Exception | None] = [None] * len(waiting)
-    allowed = None
+    allowed: Any = None
     while waiting:
         asked: list[str] = []
         for i, judging in list(waiting.items()):

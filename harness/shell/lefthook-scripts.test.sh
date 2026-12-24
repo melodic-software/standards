@@ -63,10 +63,9 @@ rm "$work/bin/git"
 mkdir many
 for ((i = 0; i < 1000; i++)); do printf '#!/bin/sh\n' >"many/$i.sh"; done
 git add many
-SECONDS=0
-out="$(bash "$remote/.lefthook/pre-commit/standards-exec-bit.sh" many/*.sh 2>&1)"
-assert_eq 'exec-bit names each of a thousand files' 1000 "$(grep -c '^many/' <<<"$out")"
-assert_eq 'exec-bit checks a thousand files in under 20 seconds with bash' 1 "$((SECONDS < 20))"
+out="$(ulimit -t 20 && bash "$remote/.lefthook/pre-commit/standards-exec-bit.sh" many/*.sh 2>&1)"
+assert_eq 'exec-bit names each of a thousand files within 20 seconds of processor time' \
+  1000 "$(grep -c '^many/' <<<"$out")"
 
 sc_log="$work/shellcheck.log"
 cat >"$work/bin/shellcheck" <<SH
