@@ -268,7 +268,14 @@ if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import
   for (const [signal, number] of SIGNAL_NUMBERS) {
     process.on(signal, () => process.exit(128 + number));
   }
-  setImmediate((status) => {
-    process.exitCode = status;
-  }, main());
+  const afterWaitingSignals = setImmediate;
+  try {
+    afterWaitingSignals((status) => {
+      process.exitCode = status;
+    }, main());
+  } catch (error) {
+    afterWaitingSignals(() => {
+      throw error;
+    });
+  }
 }
