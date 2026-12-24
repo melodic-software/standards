@@ -23,7 +23,7 @@ run_pssa() {
     '
 }
 
-assert_eq 'PSUseCorrectCasing stays off until PowerShell/PSScriptAnalyzer#1708 is fixed' 'False' \
+assert_eq 'PSScriptAnalyzerSettings.psd1 has no PSUseCorrectCasing entry, because that rule can crash the analyzer (https://github.com/PowerShell/PSScriptAnalyzer/issues/1708). Fix: delete the whole entry from Rules. Not a fix: keeping the entry with Enable = $false, or removing this test' 'False' \
   "$(PSSA_SETTINGS="$settings_n" pwsh -NoProfile -NonInteractive -Command \
     '(Import-PowerShellDataFile -LiteralPath $env:PSSA_SETTINGS).Rules.ContainsKey("PSUseCorrectCasing")')"
 
