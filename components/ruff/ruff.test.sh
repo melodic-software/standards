@@ -46,11 +46,11 @@ assert_contains 'ruff-complexity preset reports too-many-arguments (PLR0913)' "$
 
 write_function_with_complexity() {
   local complexity="$1" file="$2" branch
-  printf 'def grade(value: int) -> int:\n' >"$file"
-  for ((branch = 1; branch < complexity; branch++)); do
-    printf '    if value == %s:\n        value += 1\n' "$branch" >>"$file"
+  printf 'def grade(value: str, targets: list[str]) -> int:\n    total = 0\n' >"$file"
+  for ((branch = 0; branch < complexity - 1; branch++)); do
+    printf '    if value == targets[%s]:\n        total += 1\n' "$branch" >>"$file"
   done
-  printf '    return value\n' >>"$file"
+  printf '    return total\n' >>"$file"
 }
 
 write_function_with_branches() {
@@ -150,6 +150,23 @@ ruff check --config "$complexity_cfg" "$tmp/below_limit.py" >/dev/null 2>&1
 assert_exit 'ruff-complexity preset accepts complexity 11' 0 "$?"
 out="$(ruff check --config "$complexity_cfg" --output-format json "$tmp/above_limit.py" 2>&1)"
 assert_contains 'ruff-complexity preset reports complexity 13 (C901)' "$out" '"C901"'
+
+cat >"$tmp/bool_magic.py" <<'EOF'
+def check_policy(a: bool, b: bool, c: bool, d: bool, limit: int) -> bool:
+    if a and b and c and d:
+        return limit > 42
+    return False
+EOF
+out="$(ruff check --config "$complexity_cfg" --output-format json "$tmp/bool_magic.py" 2>&1)"
+assert_exit 'bool_magic.py fails ruff-complexity preset' 1 "$?"
+assert_contains 'ruff-complexity preset reports too-many-boolean-expressions (PLR0916)' "$out" '"PLR0916"'
+assert_contains 'ruff-complexity preset reports magic-value-comparison (PLR2004)' "$out" '"PLR2004"'
+
+mkdir -p "$tmp/pkg/tests"
+printf 'def test_threshold(value: int) -> None:\n    assert value == 42\n' >"$tmp/pkg/tests/test_magic.py"
+printf 'THRESHOLD = 42\n\n\ndef is_over(value: int) -> bool:\n    return value > 42\n' >"$tmp/pkg/constants.py"
+ruff check --config "$complexity_cfg" "$tmp/pkg/tests/test_magic.py" "$tmp/pkg/constants.py" >/dev/null 2>&1
+assert_exit 'ruff-complexity preset exempts tests and constants.py from PLR2004' 0 "$?"
 
 check_stated_lint_fix() {
   local job=standards-lint-python command rule code directive

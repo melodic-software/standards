@@ -12,7 +12,32 @@
           "level": "error",
           "options": { "max": 5 }
         }
+      },
+      "performance": {
+        "noAwaitInLoops": "error"
+      },
+      "style": {
+        "noMagicNumbers": "error",
+        "useBlockStatements": "error"
       }
     }
-  }
+  },
+  "overrides": [
+    {
+      "includes": [
+        "**/*.test.*",
+        "**/*.spec.*",
+        "**/constants/**",
+        "**/__fixtures__/**",
+        "**/fixtures/**"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noMagicNumbers": "off"
+          }
+        }
+      }
+    }
+  ]
 }
