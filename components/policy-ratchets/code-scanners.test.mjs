@@ -412,6 +412,52 @@ test("evaluateCantFailTests treats PowerShell backticks as continuations and esc
   );
 });
 
+const bashKinds = (...lines) =>
+  evaluateCantFailTests(
+    [{ path: "tests/sample_test.sh", content: ["test_a() {", ...lines, "}"].join("\n") }],
+    "error",
+  ).map(({ kind }) => kind);
+
+test("evaluateCantFailTests ends a Bash conditional at its own fi", () => {
+  const nested = ["if a; then", "if b; then", "run", "fi", '[ "$x" = 1 ]', "fi"];
+  assert.deepEqual(bashKinds(...nested), ["conditional-assertion"]);
+  assert.deepEqual(bashKinds(...nested, '[ "$y" = 2 ]'), []);
+  assert.deepEqual(bashKinds("if a; then run; fi", '[ "$x" = 1 ]'), []);
+  assert.deepEqual(bashKinds("if a; then run; fi; [ 1 = 2 ]"), []);
+  assert.deepEqual(bashKinds("if a; then", "run", '[ "$x" = 1 ]; fi'), ["conditional-assertion"]);
+  assert.deepEqual(bashKinds("if [ -f x ]; then run; fi"), ["conditional-assertion"]);
+  for (const pattern of ["if)", "if | other)", "other | if)"]) {
+    const lines = ["if a; then", '[ "$x" = 1 ]', `case "$m" in ${pattern} run ;; esac`, "fi"];
+    assert.deepEqual(bashKinds(...lines), ["conditional-assertion"]);
+  }
+  assert.deepEqual(bashKinds("for f in *; do if a; then", '[ "$x" = 1 ]', "fi", "done"), [
+    "conditional-assertion",
+  ]);
+});
+
+for (const [name, ...lines] of [
+  ["a here-document with if", "cat > s.py <<'P-Y'", "if a:", "  b()", "P-Y"],
+  ["quoted code with if", "node -e '", "if (a) b();", "'"],
+  ["a fi after a command", "if a; then", "run; fi"],
+  ["a fi after a continued line", "if a; then run \\", "--x; fi"],
+  ["a fi after an ampersand", "if a; then run & fi"],
+  ["a fi after a brace", "if a; then { run; } fi"],
+  ["a case pattern named if", "case $a in", "if) run ;;", "esac"],
+]) {
+  test(`a Bash assertion after ${name} is unconditional`, () => {
+    assert.deepEqual(bashKinds(...lines, "if c; then", "run", "fi", '[ "$x" = 1 ]'), []);
+  });
+}
+
+test("evaluateCantFailTests reads a test of more than 240 lines", () => {
+  const content = ['test("long", () => {', ...Array(300).fill("  run();"), "});"].join("\n");
+  const findings = evaluateCantFailTests([{ path: "src/long.test.ts", content }], "error");
+  assert.deepEqual(
+    findings.map(({ name, kind }) => [name, kind]),
+    [["long", "zero-assertion"]],
+  );
+});
+
 test("Go failure guards check the result even when the failure call is skipped", () => {
   const checks = {
     Compare: 'if got != want { t.Errorf("got %v", got) }',

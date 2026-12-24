@@ -1,5 +1,6 @@
 import { maskCsharpLines } from "./cant-fail-csharp-mask.mjs";
 import { advanceUnbracedIf, maskJsLiterals } from "./cant-fail-js-scope.mjs";
+import { parseShellCommands } from "./shell-commands.mjs";
 
 export const SELF_COMPARE_RES = Object.freeze([
   /\bassert\s*\.\s*(?:deepStrictEqual|strictEqual|deepEqual|equal)\s*\(\s*([A-Za-z_$][A-Za-z0-9_$.]*)\s*,\s*\1\s*(?:,|\))/u,
@@ -21,6 +22,38 @@ const PESTER_SAME_VALUE_RE = new RegExp(
   String.raw`${PIPELINE_START}(\$[a-z_]\w*|1)\s*\|\s*Should\s+-Be(?:Exactly)?\s+\1${END_OF_VALUE}`,
   "iu",
 );
+
+const BASH_IF_PATTERN_RE = /^if\s*[)|]/u;
+const BASH_BLOCK_ENDS = new Set(["fi", "done", "esac", "}"]);
+
+function readBashIfWords(text) {
+  const found = [];
+  for (const { words } of parseShellCommands(text)) {
+    for (const word of words) {
+      if (word.raw === "if" || word.raw === "fi") found.push(word);
+      if (!word.isReserved && !BASH_BLOCK_ENDS.has(word.raw)) break;
+    }
+  }
+  return found
+    .filter(({ start }) => !BASH_IF_PATTERN_RE.test(text.slice(start)))
+    .sort((left, right) => left.start - right.start);
+}
+
+function blankBashIfs(lines) {
+  let text = lines.join("\n");
+  const opened = [];
+  for (const { raw, start } of readBashIfWords(text)) {
+    if (raw === "if") {
+      opened.push(start);
+    } else if (opened.length > 0) {
+      const from = opened.pop();
+      const end = start + raw.length;
+      const blank = text.slice(from, end).replace(/[^\n]+/gu, (part) => " ".repeat(part.length));
+      text = text.slice(0, from) + blank + text.slice(end);
+    }
+  }
+  return text.split("\n");
+}
 
 const PROFILES = Object.freeze({
   "js-ts": {
@@ -89,7 +122,7 @@ const PROFILES = Object.freeze({
       /\b(?:assert_success|assert_failure|assert_output|assert_line|refute_output|fail|die)\b|(?:^|\s)(?:\[\[?|test)\s+/u,
     mockOnlyRe: /$a/u,
     trivialAssertRe: Object.freeze([/\[\s+true\s+\]/u, /\[\[\s+-n\s+["']?1["']?\s+\]\]/u]),
-    conditionalStartRe: /^\s*if\s+/u,
+    blankConditionals: blankBashIfs,
     inlineConditionalRe: /\bif\s+.+?;\s*then\b/u,
     earlyReturnRe: /^\s*return(?:\s+0)?\s*(?:#.*)?$/u,
   },
@@ -108,7 +141,7 @@ export function getLanguageProfile(language) {
   return PROFILES[language];
 }
 
-function trackIndentedConditional({ raw, language, startRe, currentDepth, startIndent }) {
+function trackPythonConditional({ raw, startRe, currentDepth, startIndent }) {
   const trimmed = raw.trim();
   if (trimmed === "" || trimmed.startsWith("#")) {
     return {
@@ -118,14 +151,8 @@ function trackIndentedConditional({ raw, language, startRe, currentDepth, startI
     };
   }
   const indent = raw.length - raw.trimStart().length;
-  if (currentDepth > 0) {
-    if (language === "bash" && /^\s*(?:fi|elif|else)\b/u.test(raw)) {
-      const nextDepth = trimmed.startsWith("fi") ? 0 : 1;
-      return { insideConditional: nextDepth > 0, depth: nextDepth, startIndent };
-    }
-    if (language === "python" && indent <= startIndent && !/^(?:elif|else)\b/u.test(trimmed)) {
-      return { insideConditional: false, depth: 0, startIndent: -1 };
-    }
+  if (currentDepth > 0 && indent <= startIndent && !/^(?:elif|else)\b/u.test(trimmed)) {
+    return { insideConditional: false, depth: 0, startIndent: -1 };
   }
   if (startRe.test(raw)) {
     return { insideConditional: true, depth: 1, startIndent: indent };
@@ -161,8 +188,8 @@ export function trackConditionalState({
   startIndent,
   unbracedIf = null,
 }) {
-  if (language === "python" || language === "bash") {
-    return trackIndentedConditional({ raw, language, startRe, currentDepth, startIndent });
+  if (language === "python") {
+    return trackPythonConditional({ raw, startRe, currentDepth, startIndent });
   }
   if (unbracedIf !== null) {
     const next = advanceUnbracedIf(raw, unbracedIf);
