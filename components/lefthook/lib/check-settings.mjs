@@ -1,10 +1,13 @@
 import { existsSync, readFileSync } from "node:fs";
 
-import { CONFIG_PROBE_ORDER } from "../../literal-ban-policy/lib/repository-paths.mjs";
+import {
+  CONFIG_PROBE_ORDER,
+  DEFAULT_CONFIG_PATH,
+} from "../../literal-ban-policy/lib/repository-paths.mjs";
 import { readFileAt } from "../../max-file-lines/git-changes.mjs";
 
 const INDEX = "";
-const EMPTY_CONFIG = { file: CONFIG_PROBE_ORDER[0], text: "{}" };
+const EMPTY_CONFIG = { file: DEFAULT_CONFIG_PATH, text: "{}" };
 
 const toCamelCase = (check) => check.replace(/-(\w)/gu, (_, letter) => letter.toUpperCase());
 
@@ -38,8 +41,8 @@ function readCommittedChecks() {
   }
 }
 
-export function hasSettings() {
-  return CONFIG_PROBE_ORDER.some((file) => existsSync(file)) || findConfigAt("HEAD") !== null;
+export function hasRootSettings() {
+  return existsSync(DEFAULT_CONFIG_PATH) || readFileAt(".", "HEAD", DEFAULT_CONFIG_PATH) !== null;
 }
 
 export function readChecks() {

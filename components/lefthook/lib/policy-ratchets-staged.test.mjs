@@ -57,6 +57,10 @@ const REPORTERS = {
   "with an automation.json": [ON, "policy-ratchets"],
   "with an automation.json, in a fixture": [ON, "policy-ratchets", FIXTURE],
   "with an automation.json, in a vendor folder": [ON, "literal-ban", VENDORED],
+  "with only a .github/automation.json": [
+    { ".github/automation.json": ON["automation.json"] },
+    "literal-ban",
+  ],
   "with the policy ratchets off": [OFF, "literal-ban"],
   "with a broken automation.json": [BROKEN, "literal-ban"],
 };
