@@ -14,7 +14,8 @@ XML_REFERENCE = re.compile(
     r"<(param|typeparam|returns|value|exception|example)\b[^<>]*(?<!/)>(?:(?!<\1\b).)*?</\1>",
     re.DOTALL,
 )
-AT_TAG = re.compile(r"[\s*/]*@([A-Za-z]+)")
+AT_TAG = re.compile(r"[\s*/]*@([a-z][A-Za-z]*)")
+FENCE = "```"
 AT_REFERENCE = {
     *("param", "arg", "argument", "template", "typeParam"),
     *("return", "returns", "yield", "yields"),
@@ -66,9 +67,11 @@ def _xml_lines(lines: list[int], file: DocFile) -> Iterator[int]:
 
 
 def _at_tag_lines(lines: list[int], file: DocFile) -> Iterator[int]:
-    inside = False
+    inside = fenced = False
     for at, n in enumerate(lines):
-        if tag := AT_TAG.match(file.lines[n].comment):
+        text = file.lines[n].comment
+        fenced ^= bool(text.count(FENCE) % 2)
+        if not fenced and (tag := AT_TAG.match(text)):
             inside = tag.group(1) in AT_REFERENCE
         if inside:
             yield at

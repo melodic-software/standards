@@ -79,6 +79,8 @@ class ReferencePartsDoNotCount(DocCase):
             "@yields The next.",
             "@template T The type.",
             "@example\na(1);\n\na(2);",
+            "@example\n@Component({})\nclass A {\n  @Input() a;\n}",
+            "@example\n```ts\n@property()\na = 1;\n```",
         ):
             self.check_parts("a.ts", comment, parts)
         self.check_parts("a.java", comment, "@param b The first.\n@return The sum.")
