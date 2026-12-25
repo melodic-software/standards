@@ -56,6 +56,62 @@ assert_eq "automation.json without conventions falls back to source-control.yaml
   "legacy/standards" "$(lane_conventions_scalar "$repo" "$base" "$yaml_parser" standards_repository)"
 assert_down "automation.json without conventions falls back to workspace-environment.md" 0
 
+mkdir -p "$repo/config"
+cat >"$repo/config/source-control.yaml" <<'YAML'
+standards_repository: config/standards
+subject_pattern: '^CONFIG: .+'
+worktree_regenerable_folders:
+  - config-dist
+YAML
+printf '## Workspace environment\n- up: docker compose up\n' >"$repo/config/workspace-environment.md"
+publish config "add config/ conventions alongside legacy"
+
+lane_regen_args "$repo" "$base" "$yaml_parser"
+assert_eq "config/source-control.yaml wins over docs/conventions/source-control.yaml for folders" \
+  "--regenerable config-dist" "${REGEN_ARGS[*]}"
+assert_eq "config/source-control.yaml wins over docs/conventions/source-control.yaml for scalar" \
+  "config/standards" "$(lane_conventions_scalar "$repo" "$base" "$yaml_parser" standards_repository)"
+assert_down "config/workspace-environment.md without down wins over legacy docs/conventions/workspace-environment.md" 1
+
+git -C "$repo" rm -q docs/conventions/source-control.yaml docs/conventions/workspace-environment.md
+printf '## Workspace environment\n- down: docker compose down\n' >"$repo/config/workspace-environment.md"
+publish config "keep config/-only conventions"
+
+lane_regen_args "$repo" "$base" "$yaml_parser"
+assert_eq "config/-only source-control.yaml supplies worktree_regenerable_folders" \
+  "--regenerable config-dist" "${REGEN_ARGS[*]}"
+assert_eq "config/-only source-control.yaml supplies standards_repository" \
+  "config/standards" "$(lane_conventions_scalar "$repo" "$base" "$yaml_parser" standards_repository)"
+assert_down "config/-only workspace-environment.md down triggers skip (exit 0)" 0
+
+mkdir -p "$repo/custom-home"
+cat >"$repo/custom-home/source-control.yaml" <<'YAML'
+standards_repository: custom/standards
+worktree_regenerable_folders:
+  - custom-dist
+YAML
+publish custom-home "add custom convention home"
+with_automation '{"schemaVersion":1,"conventions":{"home":"custom-home"}}'
+
+lane_regen_args "$repo" "$base" "$yaml_parser"
+assert_eq "automation.json conventions.home wins over config/ for folders" \
+  "--regenerable custom-dist" "${REGEN_ARGS[*]}"
+assert_eq "automation.json conventions.home wins over config/ for scalar" \
+  "custom/standards" "$(lane_conventions_scalar "$repo" "$base" "$yaml_parser" standards_repository)"
+
+git -C "$repo" rm -rq config custom-home
+mkdir -p "$repo/docs/conventions"
+cat >"$repo/docs/conventions/source-control.yaml" <<'YAML'
+standards_repository: legacy/standards
+subject_pattern: '^LEGACY: .+'
+worktree_regenerable_folders:
+  - legacy-dist
+  - legacy-cache
+YAML
+printf '## Workspace environment\n- down: docker compose down\n' >"$repo/docs/conventions/workspace-environment.md"
+publish docs "restore legacy conventions for automation override tests"
+with_automation '{"schemaVersion":1}'
+
 with_automation '{
   "schemaVersion": 1,
   "conventions": {
