@@ -92,10 +92,18 @@ async function selectRepositories({ input = "", reportOnly = false, mergeList } 
 
 test("the Dependabot fleet run merges in every listed unenrolled repository", async () => {
   const { merge, report } = await selectRepositories();
-  assert.equal(merge.length, 12);
+  assert.equal(merge.length, 8);
   assert.equal(new Set(merge).size, merge.length);
   assert.ok(merge.includes(SANDBOX));
-  assert.ok(!merge.includes("melodic-software/automation-console"));
+  for (const enrolled of [
+    "melodic-software/.github",
+    "melodic-software/agent-prompts",
+    "melodic-software/automation-console",
+    "melodic-software/claude-code-account-rotation",
+    "melodic-software/mcp-servers",
+  ]) {
+    assert.ok(!merge.includes(enrolled), enrolled);
+  }
   assert.deepEqual(report, []);
 });
 
@@ -144,11 +152,15 @@ test("each repository of the merge list, and those that merge otherwise, get the
   const job = fleetWorkflow.jobs["report-waiting-updates"];
   const watched = job.env.REPOSITORIES.split(",").map((name) => `melodic-software/${name}`);
   const others = [
+    ".github",
+    "agent-prompts",
     "automation-console",
     "azure-iac",
     "ci-workflows",
+    "claude-code-account-rotation",
     "claude-code-plugins",
     "games",
+    "mcp-servers",
     "standards",
   ];
   assert.deepEqual(

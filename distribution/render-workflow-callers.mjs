@@ -8,8 +8,6 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT = path.join(HERE, "..");
 
-const LIGHT_RUNNER = `\${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}`;
-
 function ciUses(relativePath) {
   return `melodic-software/ci-workflows/${relativePath}@main`;
 }
@@ -108,15 +106,11 @@ concurrency:
 jobs:
   pr-check-contract:
     name: PR Check Contract
-    runs-on: ${LIGHT_RUNNER}
-    timeout-minutes: 5
     cache-mode: none
     permissions:
       contents: read
       pull-requests: write
-    steps:
-      - name: Check pull-request contract
-        uses: ${ciUses(".github/actions/pr-require-checks/check-pr-contract")}
+    uses: ${ciUses(".github/workflows/pr-check-contract-reusable.yml")}
 `;
 }
 
@@ -409,9 +403,49 @@ jobs:
     uses: ${ciUses(".github/workflows/triage-work-item.yml")}
     with:
       issue-number: \${{ inputs['issue-number'] || format('{0}', github.event.issue.number) }}
-      options-json: \${{ format('{{"role":"issue-lane","config-path":"automation.json","broker-url":{0},"broker-audience":{1},"traceparent":{2}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.verify-trigger.outputs.traceparent)) }}
+      options-json: \${{ format('{{"role":"issue-lane","skip-handoff-artifact":true,"config-path":"automation.json","broker-url":{0},"broker-audience":{1},"traceparent":{2}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.verify-trigger.outputs.traceparent)) }}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN }}
+      FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
+
+  explore:
+    name: Explore
+    needs: [verify-trigger, triage-work-item]
+    if: >-
+      !cancelled() &&
+      needs.triage-work-item.outputs.should-invoke-investigation == 'true' &&
+      needs.triage-work-item.outputs.investigation-command == 'needs-exploration'
+    cache-mode: none
+    permissions:
+      contents: read
+      id-token: write
+      issues: write
+    uses: ${ciUses(".github/workflows/explore.yml")}
+    with:
+      issue-number: \${{ needs.triage-work-item.outputs.issue-number }}
+      options-json: \${{ format('{{"command-label":"needs-exploration","role":"automations","config-path":"automation.json","broker-url":{0},"broker-audience":{1},"traceparent":{2}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.triage-work-item.outputs.traceparent || needs.verify-trigger.outputs.traceparent)) }}
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
+      FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
+
+  research:
+    name: Research
+    needs: [verify-trigger, triage-work-item]
+    if: >-
+      !cancelled() &&
+      needs.triage-work-item.outputs.should-invoke-investigation == 'true' &&
+      needs.triage-work-item.outputs.investigation-command == 'needs-research'
+    cache-mode: none
+    permissions:
+      contents: read
+      id-token: write
+      issues: write
+    uses: ${ciUses(".github/workflows/research.yml")}
+    with:
+      issue-number: \${{ needs.triage-work-item.outputs.issue-number }}
+      options-json: \${{ format('{{"command-label":"needs-research","role":"automations","config-path":"automation.json","broker-url":{0},"broker-audience":{1},"traceparent":{2}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.triage-work-item.outputs.traceparent || needs.verify-trigger.outputs.traceparent)) }}
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
 `;
 }
@@ -680,14 +714,21 @@ export function renderAllCallers() {
   const prCheckContract = renderPrCheckContract();
   const prUnblock = renderPrUnblock();
   const codeqlScan = renderCodeqlScan();
+  const commandLabel = renderCommandLabel();
+  const issueTriage = renderIssueTriage();
+  const prMerge = renderPrMerge();
+  const workAdmission = renderWorkAdmission();
   return {
     "components/codeql-scan/maintenance-scan-codeql.yml": codeqlScan,
     ".github/workflows/maintenance-scan-codeql.yml": codeqlScan,
-    "components/command-label/on-command-label.yml": renderCommandLabel(),
-    "components/issue-triage/on-issue-triage.yml": renderIssueTriage(),
+    "components/command-label/on-command-label.yml": commandLabel,
+    ".github/workflows/on-command-label.yml": commandLabel,
+    "components/issue-triage/on-issue-triage.yml": issueTriage,
+    ".github/workflows/on-issue-triage.yml": issueTriage,
     "components/pr-check-contract/pr-check-contract.yml": prCheckContract,
     ".github/workflows/pr-check-contract.yml": prCheckContract,
-    "components/pr-merge/on-pull-request-merge.yml": renderPrMerge(),
+    "components/pr-merge/on-pull-request-merge.yml": prMerge,
+    ".github/workflows/on-pull-request-merge.yml": prMerge,
     "components/pr-review/on-pull-request-review.yml": renderPrReview(),
     "components/pr-review/on-pull-request-review-version-bump.yml": renderPrReview({
       versionBumpApp: "melodic-ai",
@@ -700,7 +741,8 @@ export function renderAllCallers() {
     "components/red-main-recovery/on-red-main-recovery.yml": renderRedMainRecovery(),
     "components/security-scan/maintenance-scan-secrets-and-code.yml": renderSecurityScan(),
     "components/telemetry-schedule/on-telemetry-schedule.yml": renderTelemetrySchedule(),
-    "components/work-admission/on-work-admission.yml": renderWorkAdmission(),
+    "components/work-admission/on-work-admission.yml": workAdmission,
+    ".github/workflows/on-work-admission.yml": workAdmission,
     "components/work-implement/on-work-implement.yml": renderWorkImplement(),
   };
 }
