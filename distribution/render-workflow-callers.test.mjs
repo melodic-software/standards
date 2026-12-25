@@ -90,17 +90,19 @@ test("the security-scan caller scans weekly with read-only access", () => {
   assert.deepEqual(jobs["maintenance-scan-secrets-and-code"].permissions, { contents: "read" });
 });
 
-test("the contract check delegates to the reusable workflow so consumer actions.lock stays empty", () => {
+test("the contract check is one short job with no options", () => {
   const { concurrency, jobs } = parse(
     outputs["components/pr-check-contract/pr-check-contract.yml"],
   );
   assert.equal(concurrency["cancel-in-progress"], false);
-  assert.deepEqual(jobs["pr-check-contract"], {
-    name: "PR Check Contract",
-    "cache-mode": "none",
-    permissions: { contents: "read", "pull-requests": "write" },
-    uses: `${CI_WORKFLOWS}/workflows/pr-check-contract-reusable.yml@main`,
-  });
+  const { steps, "timeout-minutes": minutes } = jobs["pr-check-contract"];
+  assert.equal(minutes, 5);
+  assert.deepEqual(steps, [
+    {
+      name: "Check pull-request contract",
+      uses: `${CI_WORKFLOWS}/actions/pr-require-checks/check-pr-contract@main`,
+    },
+  ]);
 });
 
 test("the review callers start after PR Require Checks completes, on unlabeled, or manually, and use the reviews role's secrets", () => {

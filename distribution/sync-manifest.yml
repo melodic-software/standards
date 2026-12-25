@@ -202,7 +202,6 @@ targets:
       - issue-forms
       - issue-triage-caller
       - pr-check-contract-caller
-      - pr-merge-caller
       - pr-review-caller
       - pr-template
       - pr-unblock-caller
@@ -221,7 +220,6 @@ targets:
       - node-runtime
       - npm-config
       - pr-check-contract-caller
-      - pr-merge-caller
       - pr-review-caller
       - pr-unblock-caller
       - red-main-recovery-caller
@@ -311,7 +309,6 @@ targets:
       - node-runtime
       - npm-config
       - pr-check-contract-caller
-      - pr-merge-caller
       - pr-review-caller
       - pr-unblock-caller
       - red-main-recovery-caller
@@ -476,7 +473,6 @@ targets:
       - node-runtime
       - npm-config
       - pr-check-contract-caller
-      - pr-merge-caller
       - pr-review-caller
       - pr-unblock-caller
       - red-main-recovery-caller

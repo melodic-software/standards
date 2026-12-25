@@ -55,7 +55,8 @@ workflows:
         - 'actions/checkout@v7'
         - 'actions/create-github-app-token@v3'
     '.github/workflows/pr-automerge-dependabot.yml': []
-    '.github/workflows/pr-check-contract.yml': []
+    '.github/workflows/pr-check-contract.yml':
+        - 'melodic-software/ci-workflows@main'
     '.github/workflows/pr-require-checks.yml':
         - 'melodic-software/ci-workflows@main'
 dependencies:

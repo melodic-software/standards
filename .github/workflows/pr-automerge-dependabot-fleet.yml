@@ -46,11 +46,15 @@ jobs:
         env:
           INPUT_REPOSITORIES: ${{ inputs.repositories }}
           MERGE_REPOSITORIES: >-
+            melodic-software/.github
+            melodic-software/agent-prompts
+            melodic-software/claude-code-account-rotation
             melodic-software/claude-code-proxy
             melodic-software/control-hub
             melodic-software/dotfiles
             melodic-software/github-iac
             melodic-software/knowledge-corpus
+            melodic-software/mcp-servers
             melodic-software/pr-pipeline-sandbox
             melodic-software/provisioning
             melodic-software/songwriting

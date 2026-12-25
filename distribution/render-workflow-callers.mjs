@@ -8,6 +8,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT = path.join(HERE, "..");
 
+const LIGHT_RUNNER = `\${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}`;
+
 function ciUses(relativePath) {
   return `melodic-software/ci-workflows/${relativePath}@main`;
 }
@@ -106,11 +108,15 @@ concurrency:
 jobs:
   pr-check-contract:
     name: PR Check Contract
+    runs-on: ${LIGHT_RUNNER}
+    timeout-minutes: 5
     cache-mode: none
     permissions:
       contents: read
       pull-requests: write
-    uses: ${ciUses(".github/workflows/pr-check-contract-reusable.yml")}
+    steps:
+      - name: Check pull-request contract
+        uses: ${ciUses(".github/actions/pr-require-checks/check-pr-contract")}
 `;
 }
 

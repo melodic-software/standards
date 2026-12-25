@@ -1,6 +1,6 @@
 # PR check contract caller
 
-Sync-managed reusable-workflow thin caller for `melodic-software/ci-workflows/.github/workflows/pr-check-contract-reusable.yml@main`, enforcing pull-request title, body, draft, and hold-label conventions across repositories with zero step-level `actions.lock` churn (`[]`).
+Sync-managed thin caller for `melodic-software/ci-workflows`'s `.github/actions/pr-require-checks/check-pr-contract` action, enforcing pull-request title, body, draft, and hold-label conventions across repositories.
 
 ## Ownership and delivery
 
