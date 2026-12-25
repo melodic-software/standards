@@ -3,8 +3,8 @@ import process from "node:process";
 
 export const PROFILES = Object.freeze(["fast", "full"]);
 export const SURFACES = Object.freeze(["describe", "pr", "check"]);
-export const SEVERITIES = Object.freeze(["error", "warning", "info"]);
-export const CHECK_STATUSES = Object.freeze(["passed", "failed", "skipped"]);
+const SEVERITIES = Object.freeze(["error", "warning", "info"]);
+const CHECK_STATUSES = Object.freeze(["passed", "failed", "skipped"]);
 export const SKIP_REASONS = Object.freeze({
   CAPABILITY_UNAVAILABLE: "capability-unavailable",
   NO_MATCHING_FILES: "no-matching-files",

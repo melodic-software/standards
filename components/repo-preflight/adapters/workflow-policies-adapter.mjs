@@ -51,10 +51,13 @@ export const workflowPoliciesAdapter = Object.freeze({
       concurrencyPolicy.auditRepository({ root: repoContext.repoRoot }),
     ]);
     const matchedSet = new Set(matchedFiles);
-    const keep = (item) => !repoContext.changed || !item.file || matchedSet.has(item.file);
+    const concurrencyConfigChanged = matchedSet.has(".github/concurrency-policy.json");
+    const keepRunner = (item) => !repoContext.changed || !item.file || matchedSet.has(item.file);
+    const keepConcurrency = (item) =>
+      !repoContext.changed || concurrencyConfigChanged || !item.file || matchedSet.has(item.file);
 
     const diagnostics = [];
-    for (const item of runnerFindings.filter(keep)) {
+    for (const item of runnerFindings.filter(keepRunner)) {
       diagnostics.push(
         createDiagnostic({
           checkId: CHECK_ID,
@@ -67,7 +70,7 @@ export const workflowPoliciesAdapter = Object.freeze({
         }),
       );
     }
-    for (const item of concurrencyFindings.filter(keep)) {
+    for (const item of concurrencyFindings.filter(keepConcurrency)) {
       if (item.level === "info") {
         continue;
       }

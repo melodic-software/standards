@@ -59,10 +59,16 @@ export const powershellAnalyzerAdapter = Object.freeze({
     fileGlobs: ["**/*.{ps1,psm1,psd1}"],
   }),
   run: async (matchedFiles, repoContext) => {
+    const existingFiles = matchedFiles.filter((file) =>
+      existsSync(path.join(repoContext.repoRoot, file)),
+    );
+    if (existingFiles.length === 0) {
+      return [];
+    }
     const command = repoContext.env?.PWSH_BIN || "pwsh";
     const settingsPath = resolveSettingsPath(repoContext.repoRoot);
-    const absoluteFiles = matchedFiles.map((file) => path.resolve(repoContext.repoRoot, file));
-    const fileByAbsolute = new Map(absoluteFiles.map((abs, index) => [abs, matchedFiles[index]]));
+    const absoluteFiles = existingFiles.map((file) => path.resolve(repoContext.repoRoot, file));
+    const fileByAbsolute = new Map(absoluteFiles.map((abs, index) => [abs, existingFiles[index]]));
     const result = await execProcess({
       command,
       args: [
@@ -80,8 +86,27 @@ export const powershellAnalyzerAdapter = Object.freeze({
     if (result.status === ANALYZER_MISSING_STATUS) {
       throw new CapabilityUnavailableError("PSScriptAnalyzer module is unavailable", REMEDIATION);
     }
+    if (result.status !== 0 && /#Requires|does not meet the minimum/iu.test(result.stderr)) {
+      throw new CapabilityUnavailableError(
+        "PowerShell 7.6+ is required to run PSScriptAnalyzer preflight",
+        REMEDIATION,
+      );
+    }
     const payload = result.stdout.trim();
-    if (result.status !== 0 || payload.length === 0) {
+    if (result.status !== 0) {
+      const detail = (result.stderr || payload || "no output").trim().split(/\r?\n/u)[0];
+      return [
+        createDiagnostic({
+          checkId: CHECK_ID,
+          severity: "error",
+          file: null,
+          line: null,
+          message: `PSScriptAnalyzer execution failed (exit ${String(result.status ?? result.errorCode)}): ${detail}`,
+          remediation: REMEDIATION,
+        }),
+      ];
+    }
+    if (payload.length === 0) {
       return [];
     }
     const items = JSON.parse(payload);

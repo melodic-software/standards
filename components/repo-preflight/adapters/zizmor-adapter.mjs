@@ -75,6 +75,12 @@ export const zizmorAdapter = Object.freeze({
     ],
   }),
   run: async (matchedFiles, repoContext) => {
+    const existingFiles = matchedFiles.filter((file) =>
+      existsSync(path.join(repoContext.repoRoot, file)),
+    );
+    if (existingFiles.length === 0) {
+      return [];
+    }
     const command = repoContext.env?.ZIZMOR_BIN || "zizmor";
     const configPath = resolveZizmorConfig(repoContext.repoRoot);
     const result = await execProcess({
@@ -88,14 +94,28 @@ export const zizmorAdapter = Object.freeze({
         "--config",
         configPath,
         "--",
-        ...matchedFiles,
+        ...existingFiles,
       ],
       cwd: repoContext.repoRoot,
       env: repoContext.env,
     });
-    if (!result.stdout.trim().startsWith("[")) {
-      return [];
+    const payload = result.stdout.trim();
+    if (payload.startsWith("[")) {
+      return parseZizmorJson(payload);
     }
-    return parseZizmorJson(result.stdout);
+    if (result.status !== 0) {
+      const detail = (result.stderr || payload || "no output").trim().split(/\r?\n/u)[0];
+      return [
+        createDiagnostic({
+          checkId: CHECK_ID,
+          severity: "error",
+          file: null,
+          line: null,
+          message: `zizmor execution failed (exit ${String(result.status ?? result.errorCode)}): ${detail}`,
+          remediation: "Verify zizmor installation and .github/zizmor.yaml configuration.",
+        }),
+      ];
+    }
+    return [];
   },
 });

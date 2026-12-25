@@ -24,8 +24,7 @@ try {
     exit $analyzerMissingStatus
 }
 
-$customRules = @(Get-ChildItem -LiteralPath $CustomRulePath -Filter '*.psm1' -File |
-    ForEach-Object { $_.FullName })
+$customRules = @(Get-ChildItem -LiteralPath $CustomRulePath -Filter '*.psm1' -File | ForEach-Object { $_.FullName })
 
 $diagnostics = foreach ($target in $Paths) {
     $escaped = [WildcardPattern]::Escape($target)

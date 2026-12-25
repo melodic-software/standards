@@ -203,7 +203,7 @@ function parseCheckCommand(argv) {
   };
 }
 
-export function parseCliArgs(argv) {
+function parseCliArgs(argv) {
   if (argv.length === 0 || argv[0] === "--help" || argv[0] === "-h") {
     return { help: true, json: false };
   }

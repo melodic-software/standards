@@ -1,3 +1,6 @@
+import { existsSync } from "node:fs";
+import path from "node:path";
+
 import { createDiagnostic, execProcess, probeExecutable } from "../contracts.mjs";
 
 const CHECK_ID = "line-endings";
@@ -59,7 +62,13 @@ export const lineEndingsAdapter = Object.freeze({
     fileGlobs: ["**/*"],
   }),
   run: async (matchedFiles, repoContext) => {
-    const args = ["-C", repoContext.repoRoot, "ls-files", "--eol", "-z", "--", ...matchedFiles];
+    const existingFiles = matchedFiles.filter((file) =>
+      existsSync(path.join(repoContext.repoRoot, file)),
+    );
+    if (existingFiles.length === 0) {
+      return [];
+    }
+    const args = ["-C", repoContext.repoRoot, "ls-files", "--eol", "-z", "--", ...existingFiles];
     const result = await execProcess({ command: "git", args, cwd: repoContext.repoRoot });
     if (result.status !== 0) {
       return [];

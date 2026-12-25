@@ -16,7 +16,7 @@ import {
   validatePreflightCheck,
 } from "./contracts.mjs";
 
-export const DEFAULT_ADAPTERS = Object.freeze([
+const DEFAULT_ADAPTERS = Object.freeze([
   prContractAdapter,
   runnerRolesAdapter,
   actionsLockAdapter,

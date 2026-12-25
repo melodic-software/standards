@@ -59,30 +59,49 @@ export const astGrepAdapter = Object.freeze({
     ],
   }),
   run: async (matchedFiles, repoContext) => {
+    const existingFiles = matchedFiles.filter((file) =>
+      existsSync(path.join(repoContext.repoRoot, file)),
+    );
+    if (existingFiles.length === 0) {
+      return [];
+    }
     const resolved = await findExecutable(repoContext.env);
     if (!resolved.available) {
       return [];
     }
     const result = await execProcess({
       command: resolved.command,
-      args: ["scan", "--config", SG_CONFIG_PATH, "--json=compact", "--", ...matchedFiles],
+      args: ["scan", "--config", SG_CONFIG_PATH, "--json=compact", "--", ...existingFiles],
       cwd: repoContext.repoRoot,
       env: repoContext.env,
     });
     const payload = result.stdout.trim();
-    if (payload.length === 0) {
-      return [];
+    if (payload.startsWith("[")) {
+      const matches = JSON.parse(payload);
+      return matches.map((item) =>
+        createDiagnostic({
+          checkId: CHECK_ID,
+          severity: item.severity === "warning" ? "warning" : "error",
+          file: item.file ?? null,
+          line: typeof item.range?.start?.line === "number" ? item.range.start.line + 1 : null,
+          message: `[${item.ruleId}] ${item.message}`,
+          remediation: item.note ?? "Refactor the matched construct to satisfy the ast-grep rule.",
+        }),
+      );
     }
-    const matches = JSON.parse(payload);
-    return matches.map((item) =>
-      createDiagnostic({
-        checkId: CHECK_ID,
-        severity: item.severity === "warning" ? "warning" : "error",
-        file: item.file ?? null,
-        line: typeof item.range?.start?.line === "number" ? item.range.start.line + 1 : null,
-        message: `[${item.ruleId}] ${item.message}`,
-        remediation: item.note ?? "Refactor the matched construct to satisfy the ast-grep rule.",
-      }),
-    );
+    if (result.status !== 0) {
+      const detail = (result.stderr || result.stdout || "no output").trim().split(/\r?\n/u)[0];
+      return [
+        createDiagnostic({
+          checkId: CHECK_ID,
+          severity: "error",
+          file: null,
+          line: null,
+          message: `ast-grep execution failed (exit ${String(result.status ?? result.errorCode)}): ${detail}`,
+          remediation: "Verify ast-grep installation and components/ast-grep/sgconfig.yaml.",
+        }),
+      ];
+    }
+    return [];
   },
 });

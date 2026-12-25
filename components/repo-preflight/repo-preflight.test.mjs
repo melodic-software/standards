@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -353,4 +361,138 @@ test("cli describe, pr, and check subcommands work in text and JSON modes", asyn
   );
   assert.equal(lineEndingsAdapter.id, "line-endings");
   assert.equal(zizmorAdapter.id, "zizmor");
+});
+
+test("deleted workflow still triggers actions-lock to catch stale lockfile entries", async () => {
+  const sampleSha = "a".repeat(40);
+  const repo = initTempGitRepo({
+    ".github/workflows/ci.yml": [
+      "name: CI",
+      "on: push",
+      "jobs:",
+      "  check:",
+      "    runs-on: ubuntu-slim",
+      "    steps:",
+      "      - uses: actions/checkout@v7",
+    ].join("\n"),
+    ".github/workflows/actions.lock": [
+      "version: v0.0.3",
+      "workflows:",
+      "  .github/workflows/ci.yml:",
+      "    - actions/checkout@v7",
+      "dependencies:",
+      "  actions/checkout@v7:",
+      `    commit: sha1-${sampleSha}`,
+      "    owner_id: 1",
+      "    repo_id: 2",
+    ].join("\n"),
+  });
+  try {
+    execFileSync("git", ["checkout", "-q", "-b", "feat/delete-wf"], { cwd: repo });
+    unlinkSync(path.join(repo, ".github/workflows/ci.yml"));
+
+    const report = await runRepoPreflightChecks({
+      repoRoot: repo,
+      changed: true,
+      baseRef: "main",
+      only: ["actions-lock", "line-endings"],
+    });
+    assert.equal(report.ok, false);
+    const lockCheck = report.checks.find((c) => c.checkId === "actions-lock");
+    assert.equal(lockCheck.status, "failed");
+    assert.ok(lockCheck.diagnostics.some((d) => d.message.includes("does not exist on disk")));
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test("optional external adapters fail closed on non-zero execution errors without JSON", async () => {
+  const binDir = mkdtempSync(path.join(os.tmpdir(), "preflight-fake-bin-"));
+  const repo = initTempGitRepo({
+    "src/app.ts": "export const value = 1;\n",
+    "scripts/run.ps1": "Write-Output 'hi'\n",
+    ".github/workflows/ci.yml":
+      "name: CI\non: push\njobs:\n  a:\n    runs-on: ubuntu-slim\n    steps:\n      - run: echo hi\n",
+  });
+  try {
+    const fakeTool = path.join(binDir, "fail-after-version.sh");
+    writeFileSync(
+      fakeTool,
+      '#!/usr/bin/env bash\nif [[ "$1" == "--version" ]]; then echo "fake 1.0.0"; exit 0; fi\necho "fatal runtime error" >&2\nexit 1\n',
+      "utf8",
+    );
+    chmodSync(fakeTool, 0o755);
+
+    const report = await runRepoPreflightChecks({
+      repoRoot: repo,
+      files: ["src/app.ts", "scripts/run.ps1", ".github/workflows/ci.yml"],
+      only: ["ast-grep", "powershell-analyzer", "zizmor"],
+      env: {
+        ...process.env,
+        AST_GREP_BIN: fakeTool,
+        PWSH_BIN: fakeTool,
+        ZIZMOR_BIN: fakeTool,
+      },
+    });
+    assert.equal(report.ok, false);
+    for (const checkId of ["ast-grep", "powershell-analyzer", "zizmor"]) {
+      const check = report.checks.find((c) => c.checkId === checkId);
+      assert.equal(check.status, "failed", checkId);
+      assert.ok(
+        check.diagnostics.some((d) => d.message.includes("execution failed")),
+        checkId,
+      );
+    }
+  } finally {
+    rmSync(binDir, { recursive: true, force: true });
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test("workflow-policies retains unchanged workflow findings when concurrency-policy.json changes", async () => {
+  const repo = initTempGitRepo({
+    ".github/workflows/pr-demo.yml": [
+      "name: PR Demo",
+      "on:",
+      "  pull_request:",
+      "    types: [opened]",
+      "permissions:",
+      "  contents: read",
+      "jobs:",
+      "  check:",
+      "    runs-on: ubuntu-slim",
+      "    steps:",
+      "      - run: echo hi",
+    ].join("\n"),
+    ".github/concurrency-policy.json": JSON.stringify({
+      schemaVersion: 1,
+      exceptions: { ".github/workflows/pr-demo.yml": "temporary" },
+    }),
+  });
+  try {
+    execFileSync("git", ["checkout", "-q", "-b", "feat/drop-exception"], { cwd: repo });
+    writeFileSync(
+      path.join(repo, ".github/concurrency-policy.json"),
+      JSON.stringify({ schemaVersion: 1, exceptions: {} }),
+      "utf8",
+    );
+
+    const report = await runRepoPreflightChecks({
+      repoRoot: repo,
+      changed: true,
+      baseRef: "main",
+      only: ["workflow-policies"],
+    });
+    assert.equal(report.ok, false);
+    const wfCheck = report.checks.find((c) => c.checkId === "workflow-policies");
+    assert.equal(wfCheck.status, "failed");
+    assert.ok(
+      wfCheck.diagnostics.some(
+        (d) =>
+          d.file === ".github/workflows/pr-demo.yml" && d.message.includes("concurrency-missing"),
+      ),
+    );
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
 });

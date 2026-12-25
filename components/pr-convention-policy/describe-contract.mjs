@@ -13,7 +13,7 @@ import {
   validatePolicy,
 } from "./pr-convention-policy.mjs";
 
-export const DEFAULT_POLICY_PATH = path.join(import.meta.dirname, "policy.json");
+const DEFAULT_POLICY_PATH = path.join(import.meta.dirname, "policy.json");
 
 const AUTOMATION_CANDIDATES = ["automation.json", ".github/automation.json"];
 const SOURCE_CONTROL_CONVENTION_PATH = "docs/conventions/source-control.yaml";
@@ -373,7 +373,7 @@ export function formatPrContractText(resolved) {
   return `${lines.join("\n")}\n`;
 }
 
-export function parseDescribeArgs(argv) {
+function parseDescribeArgs(argv) {
   try {
     const { values } = parseArgs({
       args: argv,

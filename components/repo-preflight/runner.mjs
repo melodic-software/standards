@@ -30,7 +30,7 @@ async function resolveCommit(repoRoot, ref) {
   return result.status === 0 ? result.stdout.trim() : null;
 }
 
-export async function resolveDefaultBaseRef(repoRoot) {
+async function resolveDefaultBaseRef(repoRoot) {
   for (const candidate of DEFAULT_BASE_CANDIDATES) {
     if ((await resolveCommit(repoRoot, candidate)) !== null) {
       return candidate;
@@ -73,11 +73,9 @@ export async function discoverChangedFiles({ repoRoot, baseRef = "" }) {
     ...(untracked.status === 0 ? splitNullPaths(untracked.stdout) : []),
   ]);
 
-  const existing = [...combined]
-    .filter((relPath) => existsSync(path.join(repoRoot, relPath)))
-    .sort((left, right) => left.localeCompare(right));
+  const files = [...combined].sort((left, right) => left.localeCompare(right));
 
-  return { baseRef: resolvedBase, files: existing };
+  return { baseRef: resolvedBase, files };
 }
 
 async function walkDirectoryFiles(rootDir) {
@@ -100,7 +98,7 @@ async function walkDirectoryFiles(rootDir) {
   return collected.sort((left, right) => left.localeCompare(right));
 }
 
-export async function discoverAllFiles({ repoRoot }) {
+async function discoverAllFiles({ repoRoot }) {
   const tracked = await execProcess({
     command: "git",
     args: ["-C", repoRoot, "ls-files", "-z"],
