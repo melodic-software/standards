@@ -133,5 +133,5 @@ Before enrolling private repositories into autonomous cloud factory callers (`is
 | `claude-code-proxy` | `2` | `skills/**`, `docs/**`, `uv.lock` | Full cloud factory eligible |
 | `songwriting` | `1` | `songs/**`, `library/**`, `practice/**`, `research/**` | Keep gardening off creative prose; scope strictly to `templates/**` / `tests/**` |
 | `knowledge-corpus` | `1` | `sources/**`, `courses/**`, `docs/**` | Keep `/no-prose` and de-slop off imported corpus |
-| `control-hub` | `2` | `repos/**`, `docs/**` | Full cloud factory eligible |
+| `control-hub` | `0` (disabled) | `repos/**`, `docs/**` | `AGENTS.md:20-21`: discovery + read-only `ad-hoc-agent` only; hub issues are worked by hand (no work admission/implementation) |
 | `game-studio` | `0` (`LANES=false`) | N/A | Keep `AUTOMATION_LANES_REPO_ENABLED=false` (isolated runner canary) |
