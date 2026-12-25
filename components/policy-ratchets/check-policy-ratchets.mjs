@@ -436,15 +436,16 @@ function readSharedWorkflows() {
   );
 }
 
-function listNewSharedWorkflows(rootDir, headFiles, baseTree) {
-  if (realpathSync(rootDir) === realpathSync(STANDARDS_DIR)) return [];
-  const newWorkflows = headFiles.filter(
-    ({ path: filePath }) =>
-      path.posix.dirname(filePath) === WORKFLOW_FOLDER && !baseTree.has(filePath),
+function listSharedWorkflowBaseline(rootDir, headFiles) {
+  if (realpathSync(rootDir) === realpathSync(STANDARDS_DIR)) return new Map();
+  const workflows = headFiles.filter(
+    ({ path: filePath }) => path.posix.dirname(filePath) === WORKFLOW_FOLDER,
   );
-  if (newWorkflows.length === 0) return [];
+  if (workflows.length === 0) return new Map();
   const shared = readSharedWorkflows();
-  return newWorkflows.filter(({ content }) => shared.has(content));
+  return new Map(
+    workflows.filter(({ content }) => shared.has(content)).map((file) => [file.path, file]),
+  );
 }
 
 function collectBaseSnapshot(rootDir, comparisonCommit, headFiles, { diffFlags, baseTree }) {
@@ -463,11 +464,14 @@ function collectBaseSnapshot(rootDir, comparisonCommit, headFiles, { diffFlags, 
   const baseContents = new Map(
     changedPaths.map((filePath, at) => [filePath, decodeBidiCandidateBytes(contents[at])]),
   );
+  const sharedBaseline = listSharedWorkflowBaseline(rootDir, headFiles);
   const baseFiles = knownFiles.map(({ path: filePath, content }) => ({
     path: filePath,
-    content: baseContents.get(filePath) ?? content,
+    content: sharedBaseline.get(filePath)?.content ?? baseContents.get(filePath) ?? content,
   }));
-  baseFiles.push(...listNewSharedWorkflows(rootDir, headFiles, baseTree));
+  for (const [filePath, file] of sharedBaseline) {
+    if (!baseTree.has(filePath)) baseFiles.push(file);
+  }
   const { files, fixtureFiles } = separateFixtures(baseFiles);
   return { baseFiles: files, baseFixtureFiles: fixtureFiles, changedFiles };
 }
