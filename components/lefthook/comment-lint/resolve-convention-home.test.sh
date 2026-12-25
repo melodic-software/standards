@@ -111,5 +111,44 @@ assert_eq "missing parsers fails closed" "3" "$rc"
 assert_contains "missing parser explain state" "automation.json: no_parser" "$err"
 assert_contains "missing parser stderr message" "jq, node, or python3 is required" "$err"
 
+R_BOM="$TMP/r-bom"
+make_repo "$R_BOM"
+mkdir -p "$R_BOM/config"
+: >"$R_BOM/config/.gitkeep"
+printf '\357\273\277{"conventions":{"home":"config"}}\n' >"$R_BOM/automation.json"
+
+R_BAD="$TMP/r-bad"
+make_repo "$R_BAD"
+printf '{"conventions":{"home":"config",}}\n' >"$R_BAD/automation.json"
+
+for tool in jq node python3; do
+  tool_bin="$(command -v "$tool" 2>/dev/null || true)"
+  [[ -n "$tool_bin" ]] || continue
+  bin_dir="$TMP/bin-$tool"
+  mkdir -p "$bin_dir"
+  ln -sf "$tool_bin" "$bin_dir/$tool"
+  for t in bash git dirname mktemp rm cat mkdir realpath; do
+    tp="$(command -v "$t" 2>/dev/null)" && [[ -n "$tp" ]] && ln -sf "$tp" "$bin_dir/$t"
+  done
+  out="$(PATH="$bin_dir" bash "$SUT" --root "$R1" 2>/dev/null)"
+  rc=$?
+  assert_eq "$tool: valid string rc" "0" "$rc"
+  assert_eq "$tool: valid string stdout" "config" "$out"
+  out="$(PATH="$bin_dir" bash "$SUT" --root "$R2" 2>/dev/null)"
+  rc=$?
+  assert_eq "$tool: null home preserves exit 1" "1" "$rc"
+  err="$(PATH="$bin_dir" bash "$SUT" --root "$R3" 2>&1 >/dev/null)"
+  rc=$?
+  assert_eq "$tool: non-string fails closed" "3" "$rc"
+  out="$(PATH="$bin_dir" bash "$SUT" --root "$R_BOM" 2>/dev/null)"
+  rc=$?
+  assert_eq "$tool: BOM-prefixed automation.json rc" "0" "$rc"
+  assert_eq "$tool: BOM-prefixed automation.json stdout" "config" "$out"
+  err="$(PATH="$bin_dir" bash "$SUT" --root "$R_BAD" --explain 2>&1 >/dev/null)"
+  rc=$?
+  assert_eq "$tool: malformed JSON fails closed" "3" "$rc"
+  assert_contains "$tool: malformed JSON explain state" "automation.json: unparsed" "$err"
+done
+
 echo "PASS=$PASS FAIL=$FAIL"
 ((FAIL == 0))

@@ -876,6 +876,13 @@ check 'an empty repair of a symlinked automation.json repairs nothing' '4 1 1 1 
 printf '{"conventions":{"standardsRepository":"none","commentPolicy":{"lint":"block"}}}' >"$repair"
 check 'a repair of a symlinked automation.json sets the level' 'block' "$(repaired_lint | cut -f 2)"
 
+repo="$(policy_repo - - - -)" || exit 2
+printf '{"schemaVersion":1,"conventions":{"home":42,"commentPolicy":{"lint":"block"}}}\n' >"$repo/automation.json"
+err="$("$BASH" "$SUT" "$repo" 2>&1 >/dev/null)"
+status=$?
+check 'invalid automation.json conventions.home refuses instead of unsetting a block policy' '4' "$status"
+check 'invalid automation.json conventions.home names automation.json on stderr' '1' "$([[ "$err" == *automation.json* ]] && echo 1 || echo 0)"
+
 if ((fails > 0)); then
   printf '%d check(s) failed\n' "$fails" >&2
   exit 1

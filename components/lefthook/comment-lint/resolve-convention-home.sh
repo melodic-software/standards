@@ -313,18 +313,27 @@ scan_automation_json() {
     return 0
   fi
   if command -v jq >/dev/null 2>&1; then
-    raw="$(jq -r 'if (type == "object") and (.conventions | type == "object") and (.conventions | has("home")) then (if .conventions.home == null then "none:" elif (.conventions.home | type) == "string" then "one:" + .conventions.home else "invalid_type:" end) else "none:" end' "$file" 2>/dev/null)" || return 0
+    if ! raw="$(jq -r 'if (type == "object") and (.conventions | type == "object") and (.conventions | has("home")) then (if .conventions.home == null then "none:" elif (.conventions.home | type) == "string" then "one:" + .conventions.home else "invalid_type:" end) else "none:" end' "$file" 2>/dev/null)"; then
+      SCAN_STATE="unparsed"
+      return 0
+    fi
   elif command -v node >/dev/null 2>&1; then
-    raw="$(node -e 'const fs=require("node:fs");try{const d=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));const c=d&&typeof d==="object"&&!Array.isArray(d)?d.conventions:null;if(!c||typeof c!=="object"||Array.isArray(c)||!Object.hasOwn(c,"home")||c.home===null)console.log("none:");else if(typeof c.home==="string")console.log("one:"+c.home);else console.log("invalid_type:");}catch{console.log("none:");}' "$file" 2>/dev/null)" || return 0
+    if ! raw="$(node -e 'const fs=require("node:fs");try{const d=JSON.parse(fs.readFileSync(process.argv[1],"utf8").replace(/^\uFEFF/,""));const c=d&&typeof d==="object"&&!Array.isArray(d)?d.conventions:null;if(!c||typeof c!=="object"||Array.isArray(c)||!Object.hasOwn(c,"home")||c.home===null)console.log("none:");else if(typeof c.home==="string")console.log("one:"+c.home);else console.log("invalid_type:");}catch{console.log("unparsed:");}' "$file" 2>/dev/null)"; then
+      SCAN_STATE="unparsed"
+      return 0
+    fi
   elif command -v python3 >/dev/null 2>&1; then
-    raw="$(python3 -I -c 'import json,sys
+    if ! raw="$(python3 -I -c 'import json,sys
 try:
- d=json.load(open(sys.argv[1],encoding="utf-8"))
+ d=json.load(open(sys.argv[1],encoding="utf-8-sig"))
  c=d.get("conventions") if isinstance(d,dict) else None
  if not isinstance(c,dict) or "home" not in c or c["home"] is None: print("none:")
  elif isinstance(c["home"],str): print("one:"+c["home"])
  else: print("invalid_type:")
-except Exception: print("none:")' "$file" 2>/dev/null)" || return 0
+except Exception: print("unparsed:")' "$file" 2>/dev/null)"; then
+      SCAN_STATE="unparsed"
+      return 0
+    fi
   else
     SCAN_STATE="no_parser"
     return 0
@@ -337,6 +346,9 @@ except Exception: print("none:")' "$file" 2>/dev/null)" || return 0
       ;;
     invalid_type:*)
       SCAN_STATE="invalid_type"
+      ;;
+    unparsed:*)
+      SCAN_STATE="unparsed"
       ;;
     *) ;;
   esac
@@ -439,6 +451,10 @@ explain "chosen:    $CHOSEN ($STATE)"
 case "$STATE" in
   no_parser)
     echo "FAIL: automation.json could not be read because jq, node, or python3 is required" >&2
+    exit 3
+    ;;
+  unparsed)
+    echo "FAIL: $CHOSEN could not be parsed as JSON" >&2
     exit 3
     ;;
   invalid_type)
