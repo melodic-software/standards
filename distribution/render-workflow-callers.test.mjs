@@ -232,6 +232,16 @@ test("opt-in lane callers wire verify-trigger and enforce explicit trigger guard
 
   const commandLabel = parse(outputs["components/command-label/on-command-label.yml"]);
   assert.deepEqual(commandLabel.on.issues, { types: ["labeled"] });
+  assert.ok(commandLabel.jobs["verify-trigger"].if.includes("github.event.sender.type != 'Bot'"));
+  assert.deepEqual(
+    evaluateWorkflowIfComplexity([
+      {
+        path: ".github/workflows/on-command-label.yml",
+        content: outputs["components/command-label/on-command-label.yml"],
+      },
+    ]),
+    [],
+  );
   assert.ok(commandLabel.jobs.explore.uses.endsWith("/explore.yml@main"));
   assert.ok(commandLabel.jobs.research.uses.endsWith("/research.yml@main"));
 
