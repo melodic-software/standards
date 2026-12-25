@@ -13,7 +13,9 @@ We differ from that format, or add to it, in four points:
 - Terms of the whole repository, which no single module owns, stay in the root `GLOSSARY.md`. The map lists it like the others.
 - A term has one entry. A word that means something else in another module gets an entry there too, and the map names both under `Relationships`. A term that several repositories use is defined in one of them, and the others link to that entry.
 
-## What stays out
+## Keep it lean
+
+Only terms that remove ambiguity, with no globally understood concepts and no implementation details. These stay out:
 
 - General technical terms and everyday words in their usual sense.
 - Implementation details, rules, decisions and history.
@@ -24,5 +26,5 @@ We differ from that format, or add to it, in four points:
 - Use a term the same way in conversation, documents, code and what users see.
 - When the glossary and the code disagree, fix one of them. Drift between what people say and what the code says makes both misleading.
 - The change that renames or removes a concept also updates or removes its entry.
-- Whoever changes a glossary also prunes that file: remove an entry that belongs under "What stays out", whose term nothing outside the glossaries uses, or that a clearer name in the code makes unnecessary. Merge two entries for the same thing, and list the dropped name under `Avoid:`.
+- Whoever changes a glossary also prunes that file: remove an entry that should stay out, whose term nothing outside the glossaries uses, or that a clearer name in the code makes unnecessary. Merge two entries for the same thing, and list the dropped name under `Avoid:`.
 - Delete a glossary without entries, and its line in the map.
