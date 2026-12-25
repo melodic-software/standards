@@ -540,7 +540,7 @@ jobs:
   admit-work-items:
     name: Admit Work Items
     needs: [verify-trigger]
-    if: \${{ !cancelled() && (github.event_name == 'schedule' || needs.verify-trigger.outputs.proceed == 'true') }}
+    if: \${{ needs.verify-trigger.outputs.proceed == 'true' }}
     concurrency:
       group: on-work-admission-admission
       cancel-in-progress: false
@@ -553,6 +553,25 @@ jobs:
     with:
       issue-number: \${{ inputs['issue-number'] || '' }}
       options-json: \${{ format('{{"config-path":"automation.json","broker-url":{0},"broker-audience":{1},"traceparent":{2}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.verify-trigger.outputs.traceparent)) }}
+
+  admit-work-items-scheduled:
+    name: Admit Work Items (Scheduled)
+    if: >-
+      vars.AUTOMATION_LANES_ENABLED == 'true' &&
+      vars.AUTOMATION_LANES_REPO_ENABLED == 'true' &&
+      github.event_name == 'schedule'
+    concurrency:
+      group: on-work-admission-admission
+      cancel-in-progress: false
+    cache-mode: none
+    permissions:
+      contents: read
+      id-token: write
+      issues: write
+    uses: ${ciUses(".github/workflows/admit-work-items.yml")}
+    with:
+      issue-number: ""
+      options-json: \${{ format('{{"config-path":"automation.json","broker-url":{0},"broker-audience":{1}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE)) }}
 `;
 }
 
