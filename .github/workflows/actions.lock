@@ -12,7 +12,9 @@ workflows:
         - 'melodic-software/ci-workflows@main'
     '.github/workflows/_pr-policy-checks.yml':
         - 'actions/checkout@v7'
+        - 'actions/setup-go@v7'
         - 'actions/setup-node@v7'
+        - 'astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951'
         - 'melodic-software/ci-workflows@main'
     '.github/workflows/maintenance-audit-fleet.yml':
         - 'actions/cache@v6'

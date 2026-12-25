@@ -256,3 +256,139 @@ test("Biome runs no plugin of a caller and keeps the settings that the caller ex
   assert.deepEqual(read("shared/more.json"), { linter: { rules: {} }, extends: [] });
   assert.equal(fs.existsSync(path.join(caller, "nested/biome.json")), false);
 });
+
+const ADDED_STATIC_CHECKS = [
+  { name: "ruff", ruleFile: "components/ruff/ruff-complexity.toml", ruleId: "C901" },
+  {
+    name: "golangci",
+    ruleFile: "components/go-analysis/golangci-complexity.yml",
+    ruleId: "gocyclo",
+  },
+  { name: "ast-grep", ruleFile: "components/ast-grep/sgconfig.yaml", ruleId: "no-foo" },
+  { name: "ty", ruleFile: "components/ty/ty.toml", ruleId: "invalid-assignment" },
+  { name: "hadolint", ruleFile: ".hadolint.yaml", ruleId: "DL3006" },
+  { name: "yamllint", ruleFile: ".yamllint.yaml", ruleId: "line-length" },
+] as const;
+
+for (const { name, ruleFile, ruleId } of ADDED_STATIC_CHECKS) {
+  test(`changing ${name}'s shared rule file fails when a caller gets a new finding`, () => {
+    const repo = path.join(work, `standards-${name}`);
+    const fakeCi = commitFiles(path.join(work, `ci-${name}`), {
+      ".github/actions/check-static-analysis/run.mjs": `
+import fs from "node:fs";
+import path from "node:path";
+export function runStaticAnalysisCheck({ tool, rootDir, standardsDir }) {
+  if (tool !== ${JSON.stringify(name)}) return { blockingFindings: [] };
+  const text = fs.readFileSync(path.join(standardsDir, ${JSON.stringify(ruleFile)}), "utf8");
+  const isCallerRepo = path.basename(rootDir) === "caller";
+  if (isCallerRepo && text.includes("STRICT")) {
+    return { blockingFindings: [{ file: "src/app", line: 1, rule: ${JSON.stringify(ruleId)}, message: "new finding" }] };
+  }
+  return { blockingFindings: [] };
+}
+`,
+    });
+    commitFiles(repo, { [ruleFile]: "# base\n" });
+    git(repo, "update-ref", "refs/remotes/origin/main", "HEAD");
+    commitFiles(repo, { [ruleFile]: "# STRICT\n" });
+
+    const { status, stdout, stderr } = spawnSync(
+      process.execPath,
+      [path.join(import.meta.dirname, "check-callers.ts")],
+      {
+        cwd: repo,
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          BASE_REF: "refs/heads/main",
+          CI_WORKFLOWS_DIR: fakeCi,
+          GITHUB_REPOSITORY: "octo/standards",
+          GITHUB_REPOSITORY_OWNER: "octo",
+          GIT_CONFIG_COUNT: "1",
+          GIT_CONFIG_KEY_0: `url.file://${remotes}/.insteadOf`,
+          GIT_CONFIG_VALUE_0: "https://github.com/",
+          PATH: `${bin}${path.delimiter}${process.env.PATH ?? ""}`,
+          REPOSITORIES: "octo/standards octo/caller octo/clean",
+          RUNNER_TEMP: work,
+        },
+      },
+    );
+    assert.equal(status, 1, stderr);
+    assert.match(stdout, new RegExp(`${name} octo/caller: 0 -> 1\\n {2}${ruleId}: 0 -> 1`, "u"));
+    assert.match(stdout, new RegExp(`${name} octo/clean: 0 -> 0`, "u"));
+    assert.match(
+      stdout,
+      new RegExp(`^::error title=Callers::The ${name} rules .* in octo/caller, listed above`, "mu"),
+    );
+  });
+}
+
+test("a tool switched off by a caller's automation.json yields zero findings instead of failing", async (t) => {
+  const caller = commitFiles(path.join(work, "ty-disabled-caller"), { "app.py": "x = 1\n" });
+  const findBlocking = SHARED_CHECKS.find(({ name }) => name === "ty")?.findBlocking;
+  const { CI_WORKFLOWS_DIR: before } = process.env;
+  t.after(() => {
+    if (before === undefined) delete process.env.CI_WORKFLOWS_DIR;
+    else process.env.CI_WORKFLOWS_DIR = before;
+  });
+  const ciWorkflows = commitFiles(path.join(work, "ci-disabled-tool"), {
+    ".github/actions/check-static-analysis/run.mjs": `
+export const resolveActiveStaticAnalysisTools = () => [];
+export const runStaticAnalysisCheck = () => undefined;
+`,
+  });
+  process.env.CI_WORKFLOWS_DIR = ciWorkflows;
+  assert.deepEqual(await findBlocking?.(ROOT, caller), []);
+});
+
+test("--probe emits only the tool setup flags required by changed rule files", () => {
+  const probeFor = (files: Readonly<Record<string, string>>, tag: string) => {
+    const repo = path.join(work, `probe-${tag}`);
+    const outFile = path.join(work, `probe-${tag}.out`);
+    commitFiles(repo, { "README.md": "base\n" });
+    git(repo, "update-ref", "refs/remotes/origin/main", "HEAD");
+    commitFiles(repo, files);
+    const { status, stderr } = spawnSync(
+      process.execPath,
+      [path.join(import.meta.dirname, "check-callers.ts"), "--probe"],
+      {
+        cwd: repo,
+        encoding: "utf8",
+        env: { ...process.env, BASE_REF: "refs/heads/main", GITHUB_OUTPUT: outFile },
+      },
+    );
+    assert.equal(status, 0, stderr);
+    return Object.fromEntries(
+      fs
+        .readFileSync(outFile, "utf8")
+        .trim()
+        .split("\n")
+        .map((line) => line.split("=")),
+    );
+  };
+
+  assert.deepEqual(probeFor({ "README.md": "changed\n" }, "none"), {
+    "needs-uv": "false",
+    "needs-go": "false",
+    "needs-golangci": "false",
+    "needs-hadolint": "false",
+  });
+  assert.deepEqual(probeFor({ "ruff.toml": "# changed\n" }, "ruff"), {
+    "needs-uv": "true",
+    "needs-go": "false",
+    "needs-golangci": "false",
+    "needs-hadolint": "false",
+  });
+  assert.deepEqual(
+    probeFor(
+      { "components/go-analysis/golangci-complexity.yml": "version: '2'\n", ".hadolint.yaml": "" },
+      "go-hado",
+    ),
+    {
+      "needs-uv": "false",
+      "needs-go": "true",
+      "needs-golangci": "true",
+      "needs-hadolint": "true",
+    },
+  );
+});

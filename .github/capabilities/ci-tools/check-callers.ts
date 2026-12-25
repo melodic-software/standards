@@ -75,22 +75,53 @@ export function removeBiomePlugins(caller: string): void {
   }
 }
 
-async function findBiomeBreaches(standards: string, caller: string): Promise<Finding[]> {
+async function findStaticAnalysisBreaches(
+  tool: string,
+  standards: string,
+  caller: string,
+  extraOptions: Readonly<Record<string, unknown>> = {},
+): Promise<Finding[]> {
   const module = path.resolve(process.env.CI_WORKFLOWS_DIR ?? "", STATIC_ANALYSIS);
-  const { runStaticAnalysisCheck } = await import(pathToFileURL(module).href);
-  removeBiomePlugins(caller);
-  const result: { blockingFindings?: Finding[] } | undefined = runStaticAnalysisCheck({
-    tool: "biome",
+  const mod = (await import(pathToFileURL(module).href)) as {
+    readonly resolveActiveStaticAnalysisTools?: (
+      tools: readonly string[],
+      opts: Readonly<Record<string, unknown>>,
+    ) => readonly string[];
+    readonly runStaticAnalysisCheck: (
+      opts: Readonly<Record<string, unknown>>,
+    ) => { readonly blockingFindings?: Finding[] } | undefined;
+  };
+  if (
+    typeof mod.resolveActiveStaticAnalysisTools === "function" &&
+    !mod
+      .resolveActiveStaticAnalysisTools([tool], { rootDir: caller, env: tokenlessEnv })
+      .includes(tool)
+  ) {
+    return [];
+  }
+  const result = mod.runStaticAnalysisCheck({
+    tool,
     rootDir: caller,
     standardsDir: standards,
-    includePlugins: false,
     env: tokenlessEnv,
+    ...extraOptions,
   });
   if (!Array.isArray(result?.blockingFindings)) {
     throw new Error("check-static-analysis returned no list of blocking findings");
   }
   return result.blockingFindings;
 }
+
+async function findBiomeBreaches(standards: string, caller: string): Promise<Finding[]> {
+  removeBiomePlugins(caller);
+  return await findStaticAnalysisBreaches("biome", standards, caller, { includePlugins: false });
+}
+
+const staticAnalysisCheck = (name: string, sources: readonly string[]): SharedCheck => ({
+  name,
+  sources,
+  findBlocking: (standards, caller) => findStaticAnalysisBreaches(name, standards, caller),
+});
 
 export const SHARED_CHECKS: readonly SharedCheck[] = [
   {
@@ -113,6 +144,15 @@ export const SHARED_CHECKS: readonly SharedCheck[] = [
     sources: ["components/biome/biome.json", "components/biome/biome-complexity.json"],
     findBlocking: findBiomeBreaches,
   },
+  staticAnalysisCheck("ruff", ["components/ruff/ruff-complexity.toml", "ruff.toml"]),
+  staticAnalysisCheck("golangci", [
+    "components/go-analysis/golangci-complexity.yml",
+    ".golangci.yml",
+  ]),
+  staticAnalysisCheck("ast-grep", ["components/ast-grep"]),
+  staticAnalysisCheck("ty", ["components/ty/ty.toml"]),
+  staticAnalysisCheck("hadolint", [".hadolint.yaml"]),
+  staticAnalysisCheck("yamllint", [".yamllint.yaml"]),
 ];
 
 function listChangedChecks(base: string): SharedCheck[] {
@@ -230,11 +270,39 @@ async function listWorsenedCallers(
   return worsened;
 }
 
+const UV_CHECKS = new Set(["ruff", "ty", "yamllint"]);
+
+export function probeNeededTools(checks: readonly SharedCheck[]): Record<string, string> {
+  const names = new Set(checks.map(({ name }) => name));
+  const needsGo = names.has("golangci");
+  return {
+    "needs-uv": String([...names].some((name) => UV_CHECKS.has(name))),
+    "needs-go": String(needsGo),
+    "needs-golangci": String(needsGo),
+    "needs-hadolint": String(names.has("hadolint")),
+  };
+}
+
+function writeProbeOutputs(checks: readonly SharedCheck[]): void {
+  const lines = Object.entries(probeNeededTools(checks)).map(([k, v]) => `${k}=${v}\n`);
+  const target = process.env.GITHUB_OUTPUT;
+  if (target) fs.appendFileSync(target, lines.join(""));
+  else process.stdout.write(lines.join(""));
+}
+
 async function main(): Promise<void> {
   const branch = (process.env.BASE_REF ?? "").replace(/^refs\/heads\//u, "");
-  if (!branch) return;
+  const isProbe = process.argv.includes("--probe");
+  if (!branch) {
+    if (isProbe) writeProbeOutputs([]);
+    return;
+  }
   const base = git(".", "merge-base", `origin/${branch}`, "HEAD").trim();
   const checks = listChangedChecks(base);
+  if (isProbe) {
+    writeProbeOutputs(checks);
+    return;
+  }
   if (checks.length === 0) return;
 
   const work = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP ?? os.tmpdir(), "callers-"));
