@@ -164,6 +164,45 @@
             "field": { "type": "string", "minLength": 1 },
             "guidance": { "type": "string", "minLength": 1 }
           }
+        },
+        "prePrParity": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["sources", "guidance"],
+          "properties": {
+            "sources": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "type": "string", "minLength": 1 }
+            },
+            "guidance": { "type": "string", "minLength": 1 }
+          }
+        },
+        "reviewBarrier": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["guidance"],
+          "properties": {
+            "guidance": { "type": "string", "minLength": 1 }
+          }
+        },
+        "heuristicGuardBaseline": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["guidance"],
+          "properties": {
+            "guidance": { "type": "string", "minLength": 1 }
+          }
+        },
+        "convergenceCircuitBreaker": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["configKey", "guidance"],
+          "properties": {
+            "configKey": { "type": "string", "minLength": 1 },
+            "guidance": { "type": "string", "minLength": 1 }
+          }
         }
       }
     }

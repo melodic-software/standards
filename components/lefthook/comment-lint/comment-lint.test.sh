@@ -737,5 +737,49 @@ stage_text seed.sh $'x=1\n# a note\n'
 expect "the plugin folder layout: each file finds its siblings" "1|$(finding seed.sh 2 necessary)" \
   "$(CHECK="$COPY/git-hooks/comment-lint.sh" check "$REPO")"
 
+new_repo 'comment_lint: block'
+stage_text small.sh $'x=1\ny=2\n'
+expect "size guard: under-limit clean file passes" "0|" \
+  "$(STANDARDS_COMMENT_LINT_MAX_LINES=10 check "$REPO")"
+stage_text small.sh $'x=1\n# planted\ny=2\n'
+expect "size guard: under-limit file with planted comment fails" "1|$(finding small.sh 2 necessary)" \
+  "$(STANDARDS_COMMENT_LINT_MAX_LINES=10 check "$REPO")"
+
+new_repo 'comment_lint: block'
+bulk_lines=$'x=1\n# planted\n'
+for i in 1 2 3 4 5 6 7 8; do
+  bulk_lines+="v${i}=${i}"$'\n'
+done
+stage_text bulk.sh "$bulk_lines"
+defer_out="$(cd "$REPO" && STANDARDS_COMMENT_LINT_MAX_LINES=5 bash "$CHECK" 2>&1)"
+defer_rc=$?
+expect "size guard: over-limit change defers to CI with diagnostic" "0|1|1" \
+  "$defer_rc|$(grep -c 'comment lint deferred to CI (10 added line(s) across 1 candidate file(s) exceeds STANDARDS_COMMENT_LINT_MAX_LINES=5' <<<"$defer_out")|$(grep -c 'STANDARDS_COMMENT_LINT_MAX_LINES=0' <<<"$defer_out")"
+expect "size guard: STANDARDS_COMMENT_LINT_MAX_LINES=0 disables the limit and judges the file" \
+  "1|$(finding bulk.sh 2 necessary)" \
+  "$(STANDARDS_COMMENT_LINT_MAX_LINES=0 check "$REPO")"
+octal_out="$(cd "$REPO" && STANDARDS_COMMENT_LINT_MAX_LINES=08 bash "$CHECK" 2>&1)"
+octal_rc=$?
+expect "size guard: leading-zero STANDARDS_COMMENT_LINT_MAX_LINES=08 parses as decimal 8 and defers" "0|1" \
+  "$octal_rc|$(grep -c 'STANDARDS_COMMENT_LINT_MAX_LINES=8' <<<"$octal_out")"
+bad_limit_out="$(cd "$REPO" && STANDARDS_COMMENT_LINT_MAX_LINES=bogus bash "$CHECK" 2>&1)"
+bad_limit_rc=$?
+expect "size guard: invalid STANDARDS_COMMENT_LINT_MAX_LINES warns and falls back to default" "1|1|1" \
+  "$bad_limit_rc|$(grep -c 'STANDARDS_COMMENT_LINT_MAX_LINES=bogus is not a non-negative integer; using default 5000' <<<"$bad_limit_out")|$(grep -cF "$(finding bulk.sh 2 necessary)" <<<"$bad_limit_out")"
+
+new_repo 'comment_lint: block' 'comment_lint_exclude:' '  - "vendor/**"'
+mkdir -p "$REPO/vendor"
+stage_text vendor/big.sh "$bulk_lines"
+stage_text app.sh $'x=1\n# planted\n'
+excl_out="$(cd "$REPO" && STANDARDS_COMMENT_LINT_MAX_LINES=5 bash "$CHECK" 2>&1)"
+excl_rc=$?
+expect "size guard: excluded bulk file does not defer unexcluded small file" "1|0|1" \
+  "$excl_rc|$(grep -c 'comment lint deferred to CI' <<<"$excl_out")|$(grep -cF "$(finding app.sh 2 necessary)" <<<"$excl_out")"
+
+new_repo 'comment_lint: off'
+stage_text bulk.sh "$bulk_lines"
+expect "size guard: comment_lint off exits silently even over limit" "0|" \
+  "$(STANDARDS_COMMENT_LINT_MAX_LINES=5 check "$REPO")"
+
 echo "comment-lint: $PASS passed, $FAIL failed"
 ((FAIL == 0))

@@ -65,6 +65,24 @@
     "mergeQueuePushGuard": {
       "field": "isInMergeQueue",
       "guidance": "Before pushing new commits to an open PR, query `isInMergeQueue` via `gh api graphql` (`repository(owner: \"<owner>\", name: \"<repo>\") { pullRequest(number: <n>) { isInMergeQueue } }`): if `true`, wait for the merge queue run to finish or leave the queue before pushing so in-flight queue checks are not invalidated. To stop a queued pull request, remove it from the merge queue; turning it into a draft does not stop it, and a hold label set after the queue run has started may not."
+    },
+    "prePrParity": {
+      "sources": [
+        "automation.json (checks.prePrCommand, then checks.affectedTestCommand)",
+        "docs/conventions/source-control.md",
+        "AGENTS.md"
+      ],
+      "guidance": "Before opening or pushing a PR, discover and run local repo-parity checks in priority order: (1) `automation.json` (`checks.prePrCommand`, falling back to `checks.affectedTestCommand`), (2) `docs/conventions/source-control.md`, then (3) `AGENTS.md`. In shell test fixtures, print the working directory with `printf '%s\\n' \"$PWD\"` instead of bare `pwd` so secret scanners (GitGuardian) do not misread bare `pwd` tokens."
+    },
+    "reviewBarrier": {
+      "guidance": "Wait for all configured review surfaces on the current head (both CI review lanes and Codex when enabled) to finish before pushing a fix round, then batch valid fixes into one push rather than chasing partial review feedback."
+    },
+    "heuristicGuardBaseline": {
+      "guidance": "When authoring or modifying a heuristic parser or guardrail, establish the allowlist-first invariant in Round 1 (enumerate safe forms explicitly before narrowing heuristics) so later rounds harden edge cases without destabilizing benign inputs."
+    },
+    "convergenceCircuitBreaker": {
+      "configKey": "loop.review-rounds",
+      "guidance": "After `loop.review-rounds` review rounds on a PR, only regressions, crashes, security defects, or unmet acceptance criteria block merge; route speculative grammar edge cases on heuristic parsers to a single follow-up hardening issue rather than extending unbounded fix loops."
     }
   }
 }

@@ -10,54 +10,26 @@ standards_root=${src%/.lefthook/pre-commit/*}
 . "$standards_root/components/lefthook/lib/missing-tool.sh" || exit 1
 # shellcheck source=../../components/lefthook/lib/shell-files.sh
 . "$standards_root/components/lefthook/lib/shell-files.sh" || exit 1
+# shellcheck source=../../components/lefthook/lib/shellcheck-run.sh
+. "$standards_root/components/lefthook/lib/shellcheck-run.sh" || exit 1
 for f in "$@"; do
   shift
   if is_shell_file "$f"; then set -- "$@" "$f"; fi
 done
 [ "$#" -gt 0 ] || exit 0
 checks_require_tool shellcheck 'https://github.com/koalaman/shellcheck#installing'
-DEFAULT_JOBS=4
-rcfile=${src%/*}/../../.shellcheckrc
-if [ -f .shellcheckrc ] || [ -f shellcheckrc ]; then rcfile=; fi
+rcfile=$(shellcheck_resolve_rcfile "${src%/*}/../..")
 
 tmp=
-source_tree=
-trap 'rm -rf -- ${tmp:+"$tmp"} ${source_tree:+"$source_tree"}' EXIT HUP INT TERM
-write_sources=.lefthook/shellcheck-sources.sh
-if [ -f "$write_sources" ]; then
-  source_tree=$(mktemp -d) || exit 1
-  sh "$write_sources" "$source_tree" "$@" || {
-    printf 'standards-lint-shell: %s failed, so no script was checked. Fix: correct the error above. Not a fix: deleting that file.\n' "$write_sources" >&2
-    exit 1
-  }
-fi
-
-run_parallel_shellcheck() {
-  jobs=$(nproc 2>/dev/null || getconf _NPROCESSORS_ONLN 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || printf '%s\n' "$DEFAULT_JOBS")
-  case "$jobs" in
-    '' | *[!0-9]* | 0) jobs=$DEFAULT_JOBS ;;
-    *) ;;
-  esac
-  SOURCE_TREE=$source_tree xargs -0 -P "$jobs" -n 1 sh -c '
-    if [ -n "$SOURCE_TREE" ]; then
-      for script do :; done
-      mirrored_folder=$SOURCE_TREE/$(dirname -- "$script")
-      mkdir -p -- "$mirrored_folder" || exit 1
-      set -- -P "$SOURCE_TREE" "$@"
-      set -f
-      for folder in $(grep -- "^[[:blank:]]*#[[:blank:]]*shellcheck[[:blank:]]" "$script" | grep -o "source-path=SCRIPTDIR/[^[:blank:]]*") .; do
-        set -- -P "$mirrored_folder/${folder#source-path=SCRIPTDIR/}" "$@"
-      done
-    fi
-    shellcheck --extended-analysis=false "$@" >/dev/null 2>&1 || exec shellcheck "$@"
-  ' sh -x -f gcc ${rcfile:+--rcfile "$rcfile"} --
-}
+SHELLCHECK_SOURCE_TREE=
+trap 'rm -rf -- ${tmp:+"$tmp"} ${SHELLCHECK_SOURCE_TREE:+"$SHELLCHECK_SOURCE_TREE"}' EXIT HUP INT TERM
+shellcheck_prepare_sources standards-lint-shell "$@" || exit 1
 
 if git rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then
   tmp=$(mktemp) || exit 1
   git diff --cached --name-only -z --diff-filter=ACMR MERGE_HEAD -- "$@" >"$tmp" || exit "$?"
   [ -s "$tmp" ] || exit 0
-  run_parallel_shellcheck <"$tmp"
+  shellcheck_run_parallel quick "$rcfile" "$SHELLCHECK_SOURCE_TREE" <"$tmp"
   exit "$?"
 fi
-printf '%s\0' "$@" | run_parallel_shellcheck
+printf '%s\0' "$@" | shellcheck_run_parallel quick "$rcfile" "$SHELLCHECK_SOURCE_TREE"

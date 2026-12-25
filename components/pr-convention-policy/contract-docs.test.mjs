@@ -133,6 +133,14 @@ test("rendered guide documents briefing posture, conditional sections, lifecycle
   assert.match(text, /^## Pull request lifecycle$/m);
   assert.match(text, /Hold at creation time:.*`--draft`.*`needs-human`.*`do-not-merge`/);
   assert.match(text, /Check merge queue before pushing:.*`isInMergeQueue`/);
+  assert.match(
+    text,
+    /Repo-parity pre-PR discovery:.*`checks\.prePrCommand`.*`checks\.affectedTestCommand`.*`docs\/conventions\/source-control\.md`.*`AGENTS\.md`/,
+  );
+  assert.match(text, /printf '%s\\n' "\$PWD"/);
+  assert.match(text, /Synchronized reviewer barrier:.*Codex/);
+  assert.match(text, /Round-1 allowlist-first baseline:/);
+  assert.match(text, /Review convergence circuit-breaker:.*`loop\.review-rounds`/);
   assert.match(text, /never open a 0-heading issue body/);
   assert.doesNotMatch(text, /—/);
 });

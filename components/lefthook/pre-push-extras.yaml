@@ -1,0 +1,13 @@
+# No top-level settings or skip: https://lefthook.dev/configuration/remotes/
+pre-push:
+  jobs:
+    - name: standards-pre-push-shellcheck
+      tags:
+        - lint
+        - shell
+        - shellcheck
+        - pre-push
+      script: standards-pre-push-shellcheck.sh
+      runner: sh
+      use_stdin: true
+      fail_text: "Fix the ShellCheck finding at each file:line above, or install the missing tool. https://www.shellcheck.net/wiki/SC<number> explains each rule. To exempt one intentional line, put '# shellcheck disable=SC<number> # <why>' above it. Not a fix: turning ShellCheck off or skipping pre-push."

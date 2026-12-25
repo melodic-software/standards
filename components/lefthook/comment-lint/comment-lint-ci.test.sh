@@ -554,6 +554,26 @@ lvl="$(cd "$repo_home_omit" && bash "$SUT" --level HEAD HEAD~1 2>/dev/null)"
 rc=$?
 check 'omitting bad base conventions.home in repair falls back to docs/conventions' '0 block' "$rc $lvl"
 
+repo_large="$(mktemp -d "$TMP/repo-large.XXXXXX")"
+git -C "$repo_large" init -q -b main
+git -C "$repo_large" config user.email t@example.com
+git -C "$repo_large" config user.name t
+mkdir -p "$repo_large/docs/conventions"
+printf 'comment_lint: block\ncomment_posture: necessary\n' >"$repo_large/docs/conventions/comment-policy.yaml"
+printf 'x=1\n' >"$repo_large/seed.sh"
+git -C "$repo_large" add -A
+git -C "$repo_large" commit -q --no-gpg-sign -m 'seed'
+{
+  printf '#!/usr/bin/env bash\n# planted bulk comment\n'
+  awk 'BEGIN { for (i = 1; i <= 5005; i++) printf "v%d=%d\n", i, i }'
+} >"$repo_large/bulk.sh"
+git -C "$repo_large" add bulk.sh
+git -C "$repo_large" commit -q --no-gpg-sign -m 'add 5007-line script with planted comment'
+large_out="$(cd "$repo_large" && bash "$SUT" HEAD HEAD~1 2>&1)"
+large_rc=$?
+check 'CI entry point disables local size cap and catches planted comment over 5000 lines' '1 1 0' \
+  "$large_rc $(grep -c '^bulk\.sh:2: comment outside' <<<"$large_out") $(grep -c 'comment lint deferred to CI' <<<"$large_out")"
+
 if ((fails > 0)); then
   printf '%d check(s) failed\n' "$fails" >&2
   exit 1
