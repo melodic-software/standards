@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { CLAUSE_DELIMITERS, linkageMatrix } from "./lockstep-behavior.mjs";
+import { CLAUSE_DELIMITERS, checkPreflightBehavior, linkageMatrix } from "./lockstep-behavior.mjs";
 import {
   checkCopies,
   parseCompositeNegation,
@@ -180,4 +180,8 @@ test("breaking how either copy reaches its verdict is behavioral drift", () => {
   for (const [copy, from, to, expected] of cases) {
     assertOnlyBehavior(mutate(copy, from, to), copy, expected);
   }
+});
+
+test("pr-preflight matches every behavioral linkage matrix vector in lockstep", () => {
+  assert.doesNotThrow(() => checkPreflightBehavior(POLICY));
 });

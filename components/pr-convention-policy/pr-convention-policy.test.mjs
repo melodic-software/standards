@@ -78,10 +78,12 @@ test("command-line parsing requires a title", () => {
   assert.throws(() => parseArguments(["--json"]), ConfigurationError);
 });
 
-test("title validation accepts conventional commits with allowed types", () => {
+test("title validation accepts conventional commits with allowed types and Revert titles", () => {
   assert.deepEqual(rules(validateTitle("feat(scope): add policy", POLICY)), []);
   assert.deepEqual(rules(validateTitle("security: pin dependency", POLICY)), []);
   assert.deepEqual(rules(validateTitle("fix!: break api", POLICY)), []);
+  assert.deepEqual(rules(validateTitle('Revert "feat: add policy"', POLICY)), []);
+  assert.deepEqual(rules(validateTitle('Revert "fix(ci): rollback" (#42)', POLICY)), []);
 });
 
 test("title validation rejects empty and non-conforming titles", () => {
@@ -89,6 +91,8 @@ test("title validation rejects empty and non-conforming titles", () => {
   assert.deepEqual(rules(validateTitle("feature: wrong type token", POLICY)), [
     "title:title-not-conventional",
   ]);
+  assert.deepEqual(rules(validateTitle('Revert ""', POLICY)), ["title:title-not-conventional"]);
+  assert.deepEqual(rules(validateTitle('Revert "   "', POLICY)), ["title:title-not-conventional"]);
 });
 
 const FULL_SECTIONS = `## Summary
@@ -137,6 +141,33 @@ node --test passes.`);
 
   const missingKeyword = FULL_SECTIONS;
   assert.deepEqual(rules(validateBody(missingKeyword, POLICY)), ["body:closing-keyword-missing"]);
+});
+
+test("body validation accepts line-start non-closing markers and rejects inline or negated closers", () => {
+  for (const marker of [
+    "Refs: #173",
+    "Relates to: melodic-software/control-hub#89",
+    "- Refs: #173",
+    "* Relates to: #173",
+    "+ Refs: #173",
+    "  Refs: #173  ",
+  ]) {
+    assert.deepEqual(rules(validateBody(`${marker}\n\n${FULL_SECTIONS}`, POLICY)), [], marker);
+  }
+
+  for (const invalid of [
+    "See Refs: #173 for context",
+    "Refs: #173 and more",
+    "> Refs: #173",
+    "-Refs: #173",
+    "This does not close #173",
+  ]) {
+    assert.deepEqual(
+      rules(validateBody(`${invalid}\n\n${FULL_SECTIONS}`, POLICY)),
+      ["body:closing-keyword-missing"],
+      invalid,
+    );
+  }
 });
 
 test("body validation accepts every GitHub closing keyword and no near miss", () => {

@@ -1,0 +1,275 @@
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+
+import {
+  checkRunnerRoles,
+  DEFAULT_RUNNER_ROLES_PATH,
+  loadRunnerRolesCatalog,
+} from "./check-runner-roles.mjs";
+
+const expr = (body) => `\${{ ${body} }}`;
+
+function withTempWorkflows(workflows, fn) {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "check-runner-roles-"));
+  try {
+    const workflowsDir = path.join(dir, ".github", "workflows");
+    mkdirSync(workflowsDir, { recursive: true });
+    for (const [name, content] of Object.entries(workflows)) {
+      writeFileSync(path.join(workflowsDir, name), content, "utf8");
+    }
+    return fn(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+const VALID_PRIVATE_VARS = {
+  RUNNER_ROLE_LIGHT: "ubuntu-slim",
+  RUNNER_ROLE_BUILD: "ubuntu-24.04-arm",
+  RUNNER_ROLE_AGENT: "ubuntu-24.04-arm",
+  RUNNER_ROLE_HOSTED_LIGHT: "ubuntu-slim",
+  RUNNER_ROLE_HOSTED_BUILD: "ubuntu-24.04",
+};
+
+test("loadRunnerRolesCatalog reads runner-roles.json from its own component directory by default", () => {
+  const catalog = loadRunnerRolesCatalog();
+  assert.equal(catalog.source, DEFAULT_RUNNER_ROLES_PATH);
+  assert.ok(catalog.roles.has("LIGHT"));
+  assert.ok(catalog.roles.has("BUILD"));
+  assert.ok(catalog.roles.has("AGENT"));
+  assert.ok(catalog.roles.has("HOSTED_LIGHT"));
+  assert.ok(catalog.roles.has("HOSTED_BUILD"));
+  assert.ok(catalog.modelSecrets.has("ANTHROPIC_API_KEY"));
+});
+
+test("checkRunnerRoles accepts valid roles, fallbacks, model secrets on AGENT, and public platform matrices", () => {
+  withTempWorkflows(
+    {
+      "ci.yml": [
+        "name: CI",
+        "on: push",
+        "permissions:",
+        "  contents: read",
+        "jobs:",
+        "  light:",
+        `    runs-on: ${expr("vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim'")}`,
+        "    timeout-minutes: 15",
+        "    steps:",
+        "      - run: echo ok",
+        "  build:",
+        `    runs-on: ${expr("vars.RUNNER_ROLE_BUILD || 'ubuntu-24.04'")}`,
+        "    container: node:24",
+        "    timeout-minutes: 30",
+        "    steps:",
+        "      - run: echo ok",
+        "  agent:",
+        `    runs-on: ${expr("vars.RUNNER_ROLE_AGENT || 'ubuntu-24.04'")}`,
+        "    environment: agent-sandbox",
+        "    env:",
+        `      KEY: ${expr("secrets.ANTHROPIC_API_KEY")}`,
+        "    steps:",
+        "      - run: echo ok",
+        "  deploy:",
+        `    runs-on: ${expr("vars.RUNNER_ROLE_HOSTED_LIGHT || 'ubuntu-slim'")}`,
+        "    timeout-minutes: 10",
+        "    permissions:",
+        "      contents: write",
+        "    environment: prod",
+        "    env:",
+        `      KEY: ${expr("secrets.APP_PRIVATE_KEY")}`,
+        "    steps:",
+        "      - run: echo ok",
+      ].join("\n"),
+    },
+    (root) => {
+      const result = checkRunnerRoles({
+        root,
+        isPublic: false,
+        variables: VALID_PRIVATE_VARS,
+      });
+      assert.deepEqual(result.findings, []);
+      assert.equal(result.checkedWorkflows, 1);
+    },
+  );
+
+  withTempWorkflows(
+    {
+      "platforms.yml": [
+        "name: Platforms",
+        "on: pull_request",
+        "permissions:",
+        "  contents: read",
+        "jobs:",
+        "  matrix:",
+        "    strategy:",
+        "      matrix:",
+        "        os: [ubuntu-24.04, windows-2025, macos-26]",
+        `    runs-on: ${expr("matrix.os")}`,
+        "    steps:",
+        "      - run: echo ok",
+      ].join("\n"),
+    },
+    (root) => {
+      assert.deepEqual(checkRunnerRoles({ root, isPublic: true }).findings, []);
+      assert.equal(
+        checkRunnerRoles({ root, isPublic: false, checkVariables: false }).findings.length,
+        1,
+      );
+    },
+  );
+});
+
+test("checkRunnerRoles flags bad roles, fallbacks, secrets, permissions, environments, containers, timeouts, and retired inputs", () => {
+  withTempWorkflows(
+    {
+      "bad.yml": [
+        "name: Bad",
+        "on: push",
+        "jobs:",
+        "  hardcoded:",
+        "    runs-on: ubuntu-24.04",
+        "    steps:",
+        "      - run: echo no role",
+        "  unknown-role:",
+        `    runs-on: ${expr("vars.RUNNER_ROLE_UNKNOWN || 'ubuntu-slim'")}`,
+        "    steps:",
+        "      - run: echo bad",
+        "  bad-fallback:",
+        `    runs-on: ${expr("vars.RUNNER_ROLE_BUILD || 'ubuntu-slim'")}`,
+        "    permissions:",
+        "      contents: read",
+        "    steps:",
+        "      - run: echo bad",
+        "  light-timeout-and-container:",
+        `    runs-on: ${expr("vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim'")}`,
+        "    permissions:",
+        "      contents: write",
+        "    environment: prod",
+        "    container: alpine:3.21",
+        "    timeout-minutes: 20",
+        "    env:",
+        `      TOKEN: ${expr("secrets.NPM_TOKEN")}`,
+        "    steps:",
+        "      - run: echo bad",
+        "  agent-control-secret:",
+        `    runs-on: ${expr("vars.RUNNER_ROLE_AGENT || 'ubuntu-24.04'")}`,
+        "    permissions:",
+        "      contents: read",
+        "    env:",
+        `      KEY: ${expr("secrets.APP_PRIVATE_KEY")}`,
+        "    steps:",
+        "      - run: echo bad",
+        "  caller:",
+        "    uses: melodic-software/ci-workflows/.github/workflows/run-checks.yml@main",
+        "    with:",
+        "      runner-role: NONEXISTENT",
+        "      runner: ubuntu-24.04",
+      ].join("\n"),
+    },
+    (root) => {
+      const { findings } = checkRunnerRoles({
+        root,
+        isPublic: false,
+        checkVariables: false,
+      });
+      const messages = findings.map((item) => item.message);
+      assert.ok(
+        messages.some((m) => m.includes("hardcoded") && m.includes("names no runner role")),
+      );
+      assert.ok(
+        messages.some((m) => m.includes("unknown-role") && m.includes("unknown runner role")),
+      );
+      assert.ok(
+        messages.some(
+          (m) => m.includes("bad-fallback") && m.includes("falls back to 'ubuntu-slim'"),
+        ),
+      );
+      assert.ok(
+        messages.some(
+          (m) =>
+            m.includes("light-timeout-and-container") &&
+            m.includes("contents: write") &&
+            m.includes("a deployment environment") &&
+            m.includes("secret NPM_TOKEN"),
+        ),
+      );
+      assert.ok(
+        messages.some(
+          (m) =>
+            m.includes("light-timeout-and-container") && m.includes("runs a container on LIGHT"),
+        ),
+      );
+      assert.ok(
+        messages.some(
+          (m) =>
+            m.includes("light-timeout-and-container") &&
+            m.includes("timeout-minutes of 15 or less"),
+        ),
+      );
+      assert.ok(
+        messages.some(
+          (m) => m.includes("agent-control-secret") && m.includes("secret APP_PRIVATE_KEY"),
+        ),
+      );
+      assert.ok(
+        messages.some(
+          (m) => m.includes("caller") && m.includes("unknown runner role 'NONEXISTENT'"),
+        ),
+      );
+      assert.ok(messages.some((m) => m.includes("caller") && m.includes("passes 'runner'")));
+    },
+  );
+});
+
+test("checkRunnerRoles enforces strict LIGHT fallback and private variable validation", () => {
+  withTempWorkflows(
+    {
+      "light-transitional.yml": [
+        "name: Light",
+        "on: push",
+        "permissions:",
+        "  contents: read",
+        "jobs:",
+        "  check:",
+        `    runs-on: ${expr("vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04'")}`,
+        "    timeout-minutes: 10",
+        "    steps:",
+        "      - run: echo ok",
+      ].join("\n"),
+    },
+    (root) => {
+      assert.deepEqual(
+        checkRunnerRoles({ root, isPublic: false, checkVariables: false, strict: false }).findings,
+        [],
+      );
+      const strictFindings = checkRunnerRoles({
+        root,
+        isPublic: false,
+        checkVariables: false,
+        strict: true,
+      }).findings;
+      assert.equal(strictFindings.length, 1);
+      assert.match(strictFindings[0].message, /falls back to 'ubuntu-24\.04'/u);
+
+      const varFindings = checkRunnerRoles({
+        root,
+        isPublic: false,
+        checkVariables: true,
+        variables: {
+          ...VALID_PRIVATE_VARS,
+          RUNNER_ROLE_HOSTED_LIGHT: "ubicloud-standard-2",
+          RUNNER_ROLE_BUILD: "",
+        },
+      }).findings;
+      assert.ok(varFindings.some((f) => f.message.includes("RUNNER_ROLE_BUILD is missing")));
+      assert.ok(
+        varFindings.some((f) =>
+          f.message.includes("RUNNER_ROLE_HOSTED_LIGHT holds 'ubicloud-standard-2'"),
+        ),
+      );
+    },
+  );
+});

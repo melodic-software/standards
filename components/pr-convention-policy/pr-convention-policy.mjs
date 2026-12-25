@@ -144,13 +144,23 @@ export function escapeRegExp(value) {
   return value.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+const DEFAULT_ISSUE_REF_SOURCE = "(?:[\\w.-]+\\/[\\w.-]+)?#\\d+";
+const CLAUSE_BOUNDARY_RE = /[.!?;,]/u;
+const CLAUSE_WORD_RE = /[A-Za-z][A-Za-z']*/gu;
+
 export function buildTitlePattern(policy) {
+  if (typeof policy.title.customPattern === "string" && policy.title.customPattern.length > 0) {
+    return new RegExp(policy.title.customPattern, "u");
+  }
   const types = policy.title.allowedTypes.map(escapeRegExp);
   const scope = policy.title.requireScope ? "\\([^)]+\\)" : "(?:\\([^)]+\\))?";
-  return new RegExp(`^(${types.join("|")})${scope}!?: .+$`, "u");
+  return new RegExp(`^(?:(?:${types.join("|")})${scope}!?: +\\S.*|Revert "[^\\s"].*)$`, "u");
 }
 
 export function validateTitle(title, policy) {
+  if (policy.title.mode === "off") {
+    return [];
+  }
   const trimmed = title.trim();
   if (trimmed.length === 0) {
     return [finding("title-empty", "title", "PR title must not be empty.")];
@@ -158,12 +168,21 @@ export function validateTitle(title, policy) {
   if (buildTitlePattern(policy).test(trimmed)) {
     return [];
   }
+  if (typeof policy.title.customPattern === "string" && policy.title.customPattern.length > 0) {
+    return [
+      finding(
+        "title-not-conventional",
+        "title",
+        `PR title must match repository title pattern: ${policy.title.customPattern}.`,
+      ),
+    ];
+  }
   const allowed = policy.title.allowedTypes.join(", ");
   return [
     finding(
       "title-not-conventional",
       "title",
-      `PR title must follow Conventional Commits with an allowed type (${allowed}).`,
+      `PR title must follow Conventional Commits with an allowed type (${allowed}) or Revert "...".`,
     ),
   ];
 }
@@ -269,7 +288,16 @@ function buildNoIssuePattern(markers) {
   return new RegExp(`\\b(?:${markers.map(escapeRegExp).join("|")})\\b`, "iu");
 }
 
-export function buildClosingKeywordPattern(keywords, flags = "iu") {
+function resolveIssueRefSource(policy) {
+  const custom = policy?.body?.issueRefPattern;
+  return typeof custom === "string" && custom.length > 0 ? custom : DEFAULT_ISSUE_REF_SOURCE;
+}
+
+export function buildClosingKeywordPattern(
+  keywords,
+  flags = "iu",
+  issueRefSource = DEFAULT_ISSUE_REF_SOURCE,
+) {
   const alternatives = keywords.map((keyword) => {
     const lower = keyword.toLowerCase();
     if (lower.endsWith("es")) {
@@ -283,15 +311,108 @@ export function buildClosingKeywordPattern(keywords, flags = "iu") {
     return `${escapeRegExp(lower)}(?:e[sd]?|s)?`;
   });
   return new RegExp(
-    `\\b(?:${alternatives.join("|")})[ \\t]*:?[ \\t]*(?:[\\w.-]+\\/[\\w.-]+)?#\\d+\\b`,
+    `\\b(?:${alternatives.join("|")})[ \\t]*:?[ \\t]*(?:${issueRefSource})(?![A-Za-z0-9_])`,
     flags,
   );
 }
 
-export function validateBody(body, policy) {
-  const findings = [];
-  const rendered = stripRenderedHtmlComments(body ?? "");
+export function buildNonClosingMarkerPattern(markers, issueRefSource = DEFAULT_ISSUE_REF_SOURCE) {
+  if (!Array.isArray(markers) || markers.length === 0) {
+    return null;
+  }
+  const alternatives = markers.map((marker) => escapeRegExp(marker).replaceAll(/ +/gu, "[ \\t]+"));
+  return new RegExp(
+    `^[ \\t]*(?:[-*+][ \\t]+)?(?:${alternatives.join("|")}):[ \\t]*(?:${issueRefSource})[ \\t]*$`,
+    "imu",
+  );
+}
 
+function findNegationTrigger(words, { triggerWords, triggerSuffixes, affirmative }) {
+  for (let index = 0; index < words.length; index += 1) {
+    const lower = words[index].toLowerCase();
+    const pair = index + 1 < words.length ? `${lower} ${words[index + 1].toLowerCase()}` : "";
+    if (pair && affirmative.includes(pair)) {
+      index += 1;
+      continue;
+    }
+    if (triggerWords.has(lower) || triggerSuffixes.some((suffix) => lower.endsWith(suffix))) {
+      return words[index];
+    }
+  }
+  return null;
+}
+
+function buildNegationConfig(policy) {
+  const negated = policy.body.negatedClosers ?? {
+    triggerWords: [],
+    triggerSuffixes: [],
+    affirmativePhrases: [],
+    wordWindow: 5,
+  };
+  return {
+    triggerWords: new Set(negated.triggerWords.map((word) => word.toLowerCase())),
+    triggerSuffixes: negated.triggerSuffixes.map((suffix) => suffix.toLowerCase()),
+    affirmative: negated.affirmativePhrases.map((phrase) => phrase.toLowerCase()),
+    wordWindow: negated.wordWindow,
+  };
+}
+
+export function analyzeRenderedBodyLinkage(rendered, policy) {
+  const issueRefSource = resolveIssueRefSource(policy);
+  const closingMatcher = buildClosingKeywordPattern(
+    policy.body.closingKeywords,
+    "giu",
+    issueRefSource,
+  );
+  const nonClosingPattern = buildNonClosingMarkerPattern(
+    policy.body.nonClosingMarkers,
+    issueRefSource,
+  );
+  const noIssuePattern = buildNoIssuePattern(policy.body.noIssueMarkers);
+  const negationConfig = buildNegationConfig(policy);
+
+  let hasClosing = false;
+  const negatedMatches = [];
+
+  for (const line of rendered.split(/\r?\n/u)) {
+    for (const match of line.matchAll(closingMatcher)) {
+      const before = line.slice(0, match.index).replaceAll("\u2019", "'");
+      const clause = before.split(CLAUSE_BOUNDARY_RE).at(-1) ?? "";
+      const words = (clause.match(CLAUSE_WORD_RE) ?? []).slice(-negationConfig.wordWindow);
+      const trigger = findNegationTrigger(words, negationConfig);
+      if (trigger === null) {
+        hasClosing = true;
+      } else {
+        negatedMatches.push({ reference: match[0], trigger });
+      }
+    }
+  }
+
+  return {
+    hasClosing,
+    hasNonClosing: Boolean(nonClosingPattern?.test(rendered)),
+    hasNoIssue: noIssuePattern.test(rendered),
+    negatedMatches,
+  };
+}
+
+export function findNegatedCloserFindings(body, policy) {
+  if (policy.body.linkageMode === "off") {
+    return [];
+  }
+  const rendered = stripRenderedHtmlComments(body ?? "");
+  const { negatedMatches } = analyzeRenderedBodyLinkage(rendered, policy);
+  return negatedMatches.map(({ reference, trigger }) =>
+    finding(
+      "negated-closing-keyword",
+      "body",
+      `Negated closing reference "${reference}" (trigger "${trigger}"); use a non-closing marker (Refs: #N) instead.`,
+    ),
+  );
+}
+
+function collectSectionFindings(rendered, policy) {
+  const findings = [];
   for (const section of policy.body.requiredSections) {
     const content = extractSection(rendered, section);
     if (content === null) {
@@ -300,28 +421,38 @@ export function validateBody(body, policy) {
       findings.push(finding("section-empty", "body", `The "## ${section}" section is empty.`));
     }
   }
-
   for (const section of policy.body.optionalSections ?? []) {
     const content = extractSection(rendered, section);
     if (content !== null && content.length === 0) {
       findings.push(finding("section-empty", "body", `The "## ${section}" section is empty.`));
     }
   }
-
-  const closingKeywordPattern = buildClosingKeywordPattern(policy.body.closingKeywords);
-  const noIssuePattern = buildNoIssuePattern(policy.body.noIssueMarkers);
-  if (!closingKeywordPattern.test(rendered) && !noIssuePattern.test(rendered)) {
-    const keywords = policy.body.closingKeywords.join("/");
-    findings.push(
-      finding(
-        "closing-keyword-missing",
-        "body",
-        `Missing a native closing keyword (${keywords} #N). If this PR closes no GitHub issue, state "${policy.body.noIssueMarkers[0]}" in the body instead.`,
-      ),
-    );
-  }
-
   return findings;
+}
+
+function collectLinkageFindings(rendered, policy) {
+  if (policy.body.linkageMode === "off") {
+    return [];
+  }
+  const linkage = analyzeRenderedBodyLinkage(rendered, policy);
+  if (linkage.hasClosing || linkage.hasNonClosing || linkage.hasNoIssue) {
+    return [];
+  }
+  const keywords = policy.body.closingKeywords.join("/");
+  const nonClosing = (policy.body.nonClosingMarkers ?? []).map((m) => `${m}: #N`).join("/");
+  const nonClosingHint = nonClosing.length > 0 ? ` or non-closing marker (${nonClosing})` : "";
+  return [
+    finding(
+      "closing-keyword-missing",
+      "body",
+      `Missing a native closing keyword (${keywords} #N)${nonClosingHint}. If this PR closes no GitHub issue, state "${policy.body.noIssueMarkers[0]}" in the body instead.`,
+    ),
+  ];
+}
+
+export function validateBody(body, policy) {
+  const rendered = stripRenderedHtmlComments(body ?? "");
+  return [...collectSectionFindings(rendered, policy), ...collectLinkageFindings(rendered, policy)];
 }
 
 export function compareFindings(left, right) {
