@@ -257,6 +257,7 @@ targets:
       - work-implement-caller
   melodic-software/azure-iac:
     managed:
+      - ad-hoc-agent-caller
       - biome
       - dotnet-analysis
       - editorconfig
@@ -364,21 +365,30 @@ targets:
           merge-queue escalation jobs.
   melodic-software/claude-code-proxy:
     managed:
+      - ad-hoc-agent-caller
+      - command-label-caller
       - editorconfig
+      - issue-triage-caller
       - pr-check-contract-caller
       - pr-review-caller
+      - pr-unblock-caller
       - psscriptanalyzer
       - red-main-recovery-caller
       - repository-text
       - ruff
       - security-scan-caller
       - telemetry-schedule-caller
+      - work-admission-caller
+      - work-implement-caller
     dest-overrides:
       ruff:
         ruff.toml: .ruff-standards.toml
   melodic-software/control-hub:
     managed:
+      - ad-hoc-agent-caller
+      - command-label-caller
       - editorconfig
+      - issue-triage-caller
       - pr-check-contract-caller
       - pr-review-caller
       - red-main-recovery-caller
@@ -387,9 +397,12 @@ targets:
       - telemetry-schedule-caller
   melodic-software/dotfiles:
     managed:
+      - ad-hoc-agent-caller
       - biome
+      - command-label-caller
       - editorconfig
       - go-analysis
+      - issue-triage-caller
       - markdownlint-home
       - node-runtime
       - npm-config
@@ -442,6 +455,7 @@ targets:
           drop the art, sound and engine rules.
   melodic-software/github-iac:
     managed:
+      - ad-hoc-agent-caller
       - configuration-switches
       - dotnet-analysis
       - editorconfig
@@ -460,12 +474,18 @@ targets:
         components/pr-review/on-pull-request-review-version-bump.yml: .github/workflows/on-pull-request-review.yml
   melodic-software/knowledge-corpus:
     managed:
+      - ad-hoc-agent-caller
+      - command-label-caller
       - editorconfig
+      - issue-triage-caller
       - pr-check-contract-caller
       - pr-review-caller
+      - pr-unblock-caller
       - red-main-recovery-caller
       - security-scan-caller
       - telemetry-schedule-caller
+      - work-admission-caller
+      - work-implement-caller
     locally-owned:
       repository-text:
         reason: >-
@@ -501,7 +521,10 @@ targets:
       - telemetry-schedule-caller
   melodic-software/provisioning:
     managed:
+      - ad-hoc-agent-caller
+      - command-label-caller
       - editorconfig
+      - issue-triage-caller
       - node-runtime
       - npm-config
       - pr-check-contract-caller
@@ -516,10 +539,16 @@ targets:
         components/pr-review/on-pull-request-review-version-bump.yml: .github/workflows/on-pull-request-review.yml
   melodic-software/songwriting:
     managed:
+      - ad-hoc-agent-caller
+      - command-label-caller
       - editorconfig
+      - issue-triage-caller
       - pr-check-contract-caller
       - pr-review-caller
+      - pr-unblock-caller
       - red-main-recovery-caller
       - repository-text
       - security-scan-caller
       - telemetry-schedule-caller
+      - work-admission-caller
+      - work-implement-caller
