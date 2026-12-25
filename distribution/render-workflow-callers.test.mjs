@@ -200,6 +200,7 @@ test("each caller forwards exactly the secrets it needs", () => {
     "explore",
     "research",
     "implement-work-item",
+    "run-ad-hoc-agent",
   ]);
   for (const { source, workflow } of callers) {
     for (const [id, job] of Object.entries(workflow.jobs)) {
@@ -246,6 +247,27 @@ test("opt-in lane callers wire verify-trigger and enforce explicit trigger guard
   const merge = parse(outputs["components/pr-merge/on-pull-request-merge.yml"]);
   assert.deepEqual(Object.keys(merge.on), ["workflow_dispatch"]);
   assert.ok(merge.jobs["merge-pull-request"].uses.endsWith("/merge-pull-request.yml@main"));
+
+  const adHoc = parse(outputs["components/ad-hoc-agent/on-ad-hoc-agent.yml"]);
+  assert.deepEqual(Object.keys(adHoc.on), ["workflow_dispatch"]);
+  assert.deepEqual(Object.keys(adHoc.on.workflow_dispatch.inputs), [
+    "capability",
+    "mode",
+    "task_instructions",
+    "issue_artifact_ref",
+    "exclude_paths",
+    "base_branch",
+  ]);
+  assert.ok(adHoc.jobs["run-ad-hoc-agent"].uses.endsWith("/ad-hoc-agent.yml@main"));
+  assert.equal(
+    adHoc.jobs["run-ad-hoc-agent"].secrets.CLAUDE_CODE_OAUTH_TOKEN,
+    `\${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}`,
+  );
+
+  const stateful = parse(outputs["components/stateful-verify/pr-verify-stateful.yml"]);
+  assert.deepEqual(Object.keys(stateful.on), ["pull_request", "workflow_dispatch"]);
+  assert.ok(stateful.jobs["verify-stateful"].uses.endsWith("/pr-verify-stateful.yml@main"));
+  assert.equal(stateful.jobs["verify-stateful"].with["attach-pr-artifact"], true);
 });
 
 test("only the version-bump variants merge, and only their own app's version bumps", () => {

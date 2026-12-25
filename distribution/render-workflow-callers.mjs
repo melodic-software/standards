@@ -736,6 +736,118 @@ jobs:
 `;
 }
 
+function renderAdHocAgent() {
+  return `name: On Ad Hoc Agent
+
+on:
+  workflow_dispatch:
+    inputs:
+      capability:
+        description: Canonical capability (simplify-code, tidy-code, scan-architecture, doc-ablation, retro-audit, perf-hill-climb, or custom).
+        required: false
+        type: choice
+        options:
+          - simplify-code
+          - tidy-code
+          - scan-architecture
+          - doc-ablation
+          - retro-audit
+          - perf-hill-climb
+          - custom
+        default: simplify-code
+      mode:
+        description: Execution mode (readonly emits artifacts only; draft-pr opens a draft PR on verified diff).
+        required: false
+        type: choice
+        options: [readonly, draft-pr]
+        default: readonly
+      task_instructions:
+        description: Optional bounded owner instructions (required when capability is custom).
+        required: false
+        type: string
+        default: ""
+      issue_artifact_ref:
+        description: "Optional GitHub Issue Artifact reference (#issue, #issue/num, or #issue:name)."
+        required: false
+        type: string
+        default: ""
+      exclude_paths:
+        description: Optional newline/comma-separated or JSON array of relative path globs to exclude.
+        required: false
+        type: string
+        default: ""
+      base_branch:
+        description: Target base branch for analysis or draft PR creation.
+        required: false
+        type: string
+        default: main
+
+permissions: {}
+
+jobs:
+  run-ad-hoc-agent:
+    name: Run Ad Hoc Agent
+    if: >-
+      vars.AUTOMATION_LANES_ENABLED == 'true' &&
+      vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
+    cache-mode: none
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      issues: read
+      pull-requests: read
+    uses: ${ciUses(".github/workflows/ad-hoc-agent.yml")}
+    with:
+      capability: \${{ inputs.capability || 'simplify-code' }}
+      mode: \${{ inputs.mode || 'readonly' }}
+      task-instructions: \${{ inputs.task_instructions || '' }}
+      issue-artifact-ref: \${{ inputs.issue_artifact_ref || '' }}
+      exclude-paths: \${{ inputs.exclude_paths || '' }}
+      base-branch: \${{ inputs.base_branch || 'main' }}
+      options-json: \${{ format('{{"role":"automations","config-path":"automation.json","broker-url":{0},"broker-audience":{1}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE)) }}
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
+      FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
+`;
+}
+
+function renderStatefulVerify() {
+  return `name: PR Verify Stateful
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+    inputs:
+      enforcement-mode:
+        description: Enforcement mode (advisory or enforcing).
+        required: false
+        type: choice
+        options: [advisory, enforcing]
+        default: advisory
+
+permissions: {}
+
+concurrency:
+  group: \${{ github.workflow }}-\${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  verify-stateful:
+    name: Verify Stateful
+    cache-mode: none
+    permissions:
+      contents: read
+      pull-requests: write
+    uses: ${ciUses(".github/workflows/pr-verify-stateful.yml")}
+    with:
+      config-path: automation.json
+      enforcement-mode: \${{ inputs['enforcement-mode'] || 'advisory' }}
+      attach-pr-artifact: true
+`;
+}
+
 export function renderAllCallers() {
   const prCheckContract = renderPrCheckContract();
   const prUnblock = renderPrUnblock();
@@ -745,6 +857,7 @@ export function renderAllCallers() {
   const prMerge = renderPrMerge();
   const workAdmission = renderWorkAdmission();
   return {
+    "components/ad-hoc-agent/on-ad-hoc-agent.yml": renderAdHocAgent(),
     "components/codeql-scan/maintenance-scan-codeql.yml": codeqlScan,
     ".github/workflows/maintenance-scan-codeql.yml": codeqlScan,
     "components/command-label/on-command-label.yml": commandLabel,
@@ -766,6 +879,7 @@ export function renderAllCallers() {
     ".github/workflows/on-pull-request-unblock.yml": prUnblock,
     "components/red-main-recovery/on-red-main-recovery.yml": renderRedMainRecovery(),
     "components/security-scan/maintenance-scan-secrets-and-code.yml": renderSecurityScan(),
+    "components/stateful-verify/pr-verify-stateful.yml": renderStatefulVerify(),
     "components/telemetry-schedule/on-telemetry-schedule.yml": renderTelemetrySchedule(),
     "components/work-admission/on-work-admission.yml": workAdmission,
     ".github/workflows/on-work-admission.yml": workAdmission,

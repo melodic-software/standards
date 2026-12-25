@@ -11,9 +11,9 @@ repositories. It sets five rules:
   which equals zizmor's default.
 - `undocumented-permissions` is disabled.
 - `concurrency-limits` ignores `on-pull-request-review.yml`.
-- `dangerous-triggers` ignores the five synced `workflow_run` callers by file
-  name; see [Ignored callers](#ignored-callers). The rule stays on for every
-  other workflow.
+- `dangerous-triggers` ignores the six synced `workflow_run` / Dependabot
+  `pull_request_target` callers by file name; see [Ignored callers](#ignored-callers).
+  The rule stays on for every other workflow.
 - `unpinned-uses` lets first-party and official-vendor refs float on a branch
   or tag (`ref-pin`) and keeps every other ref SHA-pinned (`hash-pin`, zizmor's
   default), moved by Dependabot under the cooldown above. The `ref-pin` owners
@@ -42,6 +42,7 @@ No ignored caller lets code from outside the repository run:
 
 | Workflow | What stops outside code |
 | --- | --- |
+| [`on-pull-request-merge.yml`](../pr-merge/README.md) | The caller has no checkout and no `run:` step; it delegates exclusively to [`merge-pull-request.yml`](https://github.com/melodic-software/ci-workflows/blob/main/.github/workflows/merge-pull-request.yml), which gates `pull_request_target` strictly on Dependabot's numeric actor ID (`49699333`), same-repository pull requests, fail-closed `PIPELINE_OUTCOME` allowlists, and `automerge-dependabot/gate.cjs` before minting a scoped OIDC `merge-queue` token. |
 | [`on-pull-request-review.yml`](../pr-review/README.md#contract) | The called [`pr-review-resolve-trigger.yml`](https://github.com/melodic-software/ci-workflows/blob/main/.github/workflows/pr-review-resolve-trigger.yml) accepts `workflow_run` completions only for a passing `pull_request` check run in this repository (non-Dependabot trusted authors/org members) or for a Dependabot run in this repository. Its [`resolve-pr-review-trigger`](https://github.com/melodic-software/ci-workflows/tree/main/.github/actions/resolve-pr-review-trigger) action checks that again and stops unless the run is for the current head of an open same-repository pull request from a trusted author (or Dependabot with GitHub-verified commits). The caller has no checkout and no `run:` step, and the workflow and its actions come from default branches. The called [`review-pull-request.yml`](https://github.com/melodic-software/ci-workflows/blob/main/.github/workflows/review-pull-request.yml) checks out that commit to read it: its two review agents get only `Read`, `Grep` and `Glob`. Its spec check also gets `Bash`, but only on trusted same-repository pull requests ([the plan step turns that check off for Dependabot updates](https://github.com/melodic-software/ci-workflows/blob/main/.github/scripts/stage-pr-payloads.mjs)). |
 | [`on-pull-request-unblock.yml`](../pr-unblock/README.md#contract) | The called [`unblock-pull-request.yml`](https://github.com/melodic-software/ci-workflows/blob/main/.github/workflows/unblock-pull-request.yml) starts no job for a run that carries no pull request, as a fork's does. It starts on the default branch and [refuses a cross-repository pull request](https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/run-automation-core/commands/unblock.ts) before any job checks out its head. |
 | [`on-red-main-recovery.yml`](../red-main-recovery/README.md#contract) | The caller starts only for a run on a branch named `main`. The first job of the called [`recover-red-main.yml`](https://github.com/melodic-software/ci-workflows/blob/main/.github/workflows/recover-red-main.yml), which has no permissions and no checkout, accepts only a verified manual run or a `push` or `schedule` run, none of which a pull request can start, and every other job depends on it. The workflow checks out only the default branch. |

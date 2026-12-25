@@ -114,3 +114,24 @@ Where `DEPENDABOT_REVIEW_ENABLED` is `true` for this repository, the same hourly
 ## pr-unblock caller component
 
 `pr-unblock-caller` (public targets) materializes `.github/workflows/on-pull-request-unblock.yml` calling `verify-trigger.yml@main` (on `workflow_dispatch`) and `unblock-pull-request.yml@main` (on `workflow_run` from `On Pull Request Review` / `PR Require Checks` or verified `workflow_dispatch`). Private repositories stay out because of the minutes it uses. Details live in [`components/pr-unblock/README.md`](../components/pr-unblock/README.md).
+
+## ad-hoc-agent and stateful-verify opt-in caller components
+
+- `ad-hoc-agent-caller` materializes `.github/workflows/on-ad-hoc-agent.yml` calling `melodic-software/ci-workflows/.github/workflows/ad-hoc-agent.yml@main` (`actions.lock: []`), accepting `capability`, `mode` (`readonly` or `draft-pr`), `task_instructions`, `issue_artifact_ref`, `exclude_paths`, and `base_branch` for operator/console dispatch.
+- `stateful-verify-caller` materializes `.github/workflows/pr-verify-stateful.yml` calling `melodic-software/ci-workflows/.github/workflows/pr-verify-stateful.yml@main` (`actions.lock: []`), running repo-declared `checks.statefulVerification` (`advisory` by default) and publishing optional fail-soft PR artifact previews on same-repo pull requests.
+
+## Wave 1 private repository cloud factory rollout contract
+
+Before enrolling private repositories into autonomous cloud factory callers (`issue-triage-caller`, `command-label-caller`, `work-admission-caller`, `work-implement-caller`, `ad-hoc-agent-caller`), pin conservative CONWIP (`highWater: 1` or `2`) and apply repository-specific gardening `excludePaths` so automated runs never rewrite high-trust host configs, secrets templates, or creative/primary corpora:
+
+| Private repository | CONWIP `highWater` | Required `excludePaths` | Branch-write note |
+| --- | --- | --- | --- |
+| `azure-iac` | `1` | `docs/**`, `eng/**`, `**/packages.lock.json`, `**/package-lock.json` | Security-hold `src/lanes-token-broker/**` |
+| `github-iac` | `1` | `docs/history/**`, `enterprise/**`, `.github/governance-verify/manifest/**`, `**/packages.lock.json`, `package-lock.json` | Governed ruleset/IaC path |
+| `dotfiles` | `1` | `private_dot_ssh/**`, `dot_claude/**`, `dot_gemini/**`, `dot_config/**`, `dot_docker/**`, `dot_nuget/**`, `dot_playwright/**`, `.chezmoidata/**`, `AppData/**`, `Documents/**` | `SyncAndVersionBump` ruleset: read-only/issue-artifact lanes only unless owner opens branch-write |
+| `provisioning` | `1` | `hosts/**`, `tailscale/**`, `cloudflare/**`, `data/**`, `runbooks/**`, `jobs/**` | `SyncAndVersionBump` ruleset: read-only/issue-artifact lanes only unless owner opens branch-write |
+| `claude-code-proxy` | `2` | `skills/**`, `docs/**`, `uv.lock` | Full cloud factory eligible |
+| `songwriting` | `1` | `songs/**`, `library/**`, `practice/**`, `research/**` | Keep gardening off creative prose; scope strictly to `templates/**` / `tests/**` |
+| `knowledge-corpus` | `1` | `sources/**`, `courses/**`, `docs/**` | Keep `/no-prose` and de-slop off imported corpus |
+| `control-hub` | `2` | `repos/**`, `docs/**` | Full cloud factory eligible |
+| `game-studio` | `0` (`LANES=false`) | N/A | Keep `AUTOMATION_LANES_REPO_ENABLED=false` (isolated runner canary) |

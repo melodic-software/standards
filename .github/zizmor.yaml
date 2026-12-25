@@ -9,6 +9,8 @@ rules:
       - on-pull-request-review.yml
   dangerous-triggers:
     ignore:
+      # outside-limit: GitHub requires pull_request_target so Dependabot PRs can invoke merge-pull-request.yml with OIDC merge-queue tokens while enforcing Dependabot ID 49699333 and zero PR checkout: https://github.com/melodic-software/standards/blob/main/components/zizmor/README.md#ignored-callers
+      - on-pull-request-merge.yml
       # outside-limit: GitHub gives the pull_request runs of Dependabot no Actions secrets; the README quotes what speaks against workflow_run: https://github.com/melodic-software/standards/blob/main/components/zizmor/README.md#ignored-callers
       - on-pull-request-review.yml
       - on-pull-request-unblock.yml

@@ -2,6 +2,29 @@
   "$schema": "./policy.schema.json",
   "schemaVersion": 7,
   "approvedReusableWorkflowContracts": {
+    "melodic-software/ci-workflows/.github/workflows/ad-hoc-agent.yml": {
+      "role": "automations",
+      "roleDefault": true,
+      "allowedInputs": [
+        "capability",
+        "mode",
+        "task-instructions",
+        "issue-artifact-ref",
+        "exclude-paths",
+        "base-branch",
+        "role",
+        "options-json"
+      ],
+      "allowedSecretsMode": "alternatives",
+      "allowedSecrets": { "$preset": "automations-alternatives" },
+      "allowedCallerPermissions": {
+        "actions": "read",
+        "contents": "read",
+        "id-token": "write",
+        "issues": "read",
+        "pull-requests": "read"
+      }
+    },
     "melodic-software/ci-workflows/.github/workflows/admit-work-items.yml": {
       "allowedInputs": ["issue-number", "work-item-id", "options-json"],
       "allowedSecrets": {},
@@ -223,6 +246,11 @@
       "allowedInputs": ["fail-on-vuln", "scan-args", "allow-no-lockfiles"],
       "allowedSecrets": {},
       "minimumCallerPermissions": { "contents": "read" }
+    },
+    "melodic-software/ci-workflows/.github/workflows/pr-verify-stateful.yml": {
+      "allowedInputs": ["config-path", "enforcement-mode", "attach-pr-artifact", "artifact-suffix"],
+      "allowedSecrets": {},
+      "allowedCallerPermissions": { "contents": "read", "pull-requests": "write" }
     },
     "melodic-software/ci-workflows/.github/workflows/recover-red-main.yml": {
       "allowedInputs": [
