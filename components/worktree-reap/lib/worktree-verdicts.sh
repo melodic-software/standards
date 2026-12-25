@@ -147,6 +147,18 @@ _lane_add_regen_args() {
   done
 }
 
+_lane_show_convention_file() {
+  local home=""
+  if _lane_read_automation "$1" "$2" get conventions.home && [[ -n "$REPLY" ]]; then
+    home="${REPLY%/}"
+    if [[ "$home" =~ ^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$ && "/$home/" != */../* && "/$home/" != */./* ]]; then
+      git -C "$1" show "$2:$home/$3" 2>/dev/null && return 0
+    fi
+  fi
+  git -C "$1" show "$2:config/$3" 2>/dev/null ||
+    git -C "$1" show "$2:docs/conventions/$3" 2>/dev/null
+}
+
 lane_regen_args() {
   REGEN_ARGS=()
   [[ -n "$2" ]] || return 0
@@ -154,7 +166,7 @@ lane_regen_args() {
     _lane_add_regen_args <<<"$REPLY"
     return 0
   fi
-  _lane_add_regen_args < <(git -C "$1" show "$2:docs/conventions/source-control.yaml" 2>/dev/null |
+  _lane_add_regen_args < <(_lane_show_convention_file "$1" "$2" source-control.yaml |
     LC_ALL=C awk -v STRICT=1 -f "$3" 2>/dev/null |
     LC_ALL=C awk -F '\t' '$1 ~ /^worktree_regenerable_folders\.[0-9]+$/ { print substr($0, length($1) + 2) }')
 }
@@ -173,7 +185,7 @@ lane_conventions_scalar() {
     printf '%s\n' "$REPLY"
     return 0
   fi
-  git -C "$1" show "$2:docs/conventions/source-control.yaml" 2>/dev/null |
+  _lane_show_convention_file "$1" "$2" source-control.yaml |
     LC_ALL=C awk -v STRICT=1 -f "$3" 2>/dev/null |
     LC_ALL=C awk -F '\t' -v k="$4" '$1 == k { print substr($0, length($1) + 2); exit }'
 }
@@ -215,7 +227,7 @@ lane_workspace_environment_down() {
     [[ "$REPLY" == true ]]
     return
   fi
-  grep -qw down < <(git -C "$1" show "$2:docs/conventions/workspace-environment.md" 2>/dev/null)
+  grep -qw down < <(_lane_show_convention_file "$1" "$2" workspace-environment.md)
 }
 
 lane_verdict_file() { printf '%s/verdicts/%s.json' "$1" "$(printf '%s' "$2" | lane_sha256)"; }
