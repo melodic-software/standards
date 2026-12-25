@@ -82,8 +82,24 @@ async function findStaticAnalysisBreaches(
   extraOptions: Readonly<Record<string, unknown>> = {},
 ): Promise<Finding[]> {
   const module = path.resolve(process.env.CI_WORKFLOWS_DIR ?? "", STATIC_ANALYSIS);
-  const { runStaticAnalysisCheck } = await import(pathToFileURL(module).href);
-  const result: { blockingFindings?: Finding[] } | undefined = runStaticAnalysisCheck({
+  const mod = (await import(pathToFileURL(module).href)) as {
+    readonly resolveActiveStaticAnalysisTools?: (
+      tools: readonly string[],
+      opts: Readonly<Record<string, unknown>>,
+    ) => readonly string[];
+    readonly runStaticAnalysisCheck: (
+      opts: Readonly<Record<string, unknown>>,
+    ) => { readonly blockingFindings?: Finding[] } | undefined;
+  };
+  if (
+    typeof mod.resolveActiveStaticAnalysisTools === "function" &&
+    !mod
+      .resolveActiveStaticAnalysisTools([tool], { rootDir: caller, env: tokenlessEnv })
+      .includes(tool)
+  ) {
+    return [];
+  }
+  const result = mod.runStaticAnalysisCheck({
     tool,
     rootDir: caller,
     standardsDir: standards,

@@ -322,3 +322,21 @@ export function runStaticAnalysisCheck({ tool, rootDir, standardsDir }) {
     );
   });
 }
+
+test("a tool switched off by a caller's automation.json yields zero findings instead of failing", async (t) => {
+  const caller = commitFiles(path.join(work, "ty-disabled-caller"), { "app.py": "x = 1\n" });
+  const findBlocking = SHARED_CHECKS.find(({ name }) => name === "ty")?.findBlocking;
+  const { CI_WORKFLOWS_DIR: before } = process.env;
+  t.after(() => {
+    if (before === undefined) delete process.env.CI_WORKFLOWS_DIR;
+    else process.env.CI_WORKFLOWS_DIR = before;
+  });
+  const ciWorkflows = commitFiles(path.join(work, "ci-disabled-tool"), {
+    ".github/actions/check-static-analysis/run.mjs": `
+export const resolveActiveStaticAnalysisTools = () => [];
+export const runStaticAnalysisCheck = () => undefined;
+`,
+  });
+  process.env.CI_WORKFLOWS_DIR = ciWorkflows;
+  assert.deepEqual(await findBlocking?.(ROOT, caller), []);
+});
