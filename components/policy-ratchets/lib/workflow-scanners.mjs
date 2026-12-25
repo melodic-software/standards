@@ -185,40 +185,40 @@ function extractDelimitedBlocks(text, openToken, closeToken) {
   return results;
 }
 
-function recordExpressionFindings({
+function recordMaxIfOperatorsFinding({
   normalized,
   lineNumber,
-  keyLabel,
   expression,
   maxIfOperators,
   findings,
 }) {
   const opCount = expression.match(LOGICAL_OP_RE)?.length ?? 0;
-  if (opCount > maxIfOperators) {
-    findings.push({
-      rule: "max-if-operators",
-      severity: "error",
-      file: normalized,
-      line: lineNumber,
-      actual: opCount,
-      limit: maxIfOperators,
-      expression,
-      name: keyLabel,
-      message: `${keyLabel}: expression has ${String(opCount)} logical operators (max ${String(maxIfOperators)}). Fix: simplify it, or decide in a script step or gate job and read its one output here. Not a fix: hiding conditions in format() or contains(), or raising maxIfOperators.`,
-    });
-  }
-  if (FROM_JSON_RE.test(expression)) {
-    findings.push({
-      rule: "ban-if-fromjson",
-      severity: "error",
-      file: normalized,
-      line: lineNumber,
-      actual: 1,
-      limit: 0,
-      name: keyLabel,
-      message: `${keyLabel}: expression uses fromJSON(...). Fix: parse the value in a script step or gate job and read a plain output here. Not a fix: searching the raw JSON text with contains().`,
-    });
-  }
+  if (opCount <= maxIfOperators) return;
+  findings.push({
+    rule: "max-if-operators",
+    severity: "error",
+    file: normalized,
+    line: lineNumber,
+    actual: opCount,
+    limit: maxIfOperators,
+    expression,
+    name: "if",
+    message: `if: expression has ${String(opCount)} logical operators (max ${String(maxIfOperators)}). Fix: simplify it, or decide in a script step and read its one output here. Not a fix: hiding conditions in format() or contains(), or raising maxIfOperators.`,
+  });
+}
+
+function recordFromJsonFinding({ normalized, lineNumber, keyLabel, expression, findings }) {
+  if (!FROM_JSON_RE.test(expression)) return;
+  findings.push({
+    rule: "ban-if-fromjson",
+    severity: "error",
+    file: normalized,
+    line: lineNumber,
+    actual: 1,
+    limit: 0,
+    name: keyLabel,
+    message: `${keyLabel}: expression uses fromJSON(...). Fix: parse the value in a script step and read a plain output here. Not a fix: searching the raw JSON text with contains().`,
+  });
 }
 
 function collectExpressionValue(lines, index, keyIndent, tail) {
@@ -229,7 +229,7 @@ function collectExpressionValue(lines, index, keyIndent, tail) {
   return { value, nextIndex };
 }
 
-function scanKvExpressionLine({ normalized, lines, index, kvMatch, maxIfOperators, findings }) {
+function scanKvExpressionLine({ normalized, lines, index, kvMatch, findings }) {
   const keyIndent = kvMatch[1].length;
   const keyName = kvMatch[3];
   const tail = kvMatch[4].trim();
@@ -240,12 +240,11 @@ function scanKvExpressionLine({ normalized, lines, index, kvMatch, maxIfOperator
   if (!isBlockScalar && !tail.includes("${{")) return index;
   const { value, nextIndex } = collectExpressionValue(lines, index, keyIndent, tail);
   for (const inner of extractDelimitedBlocks(value, "${{", "}}")) {
-    recordExpressionFindings({
+    recordFromJsonFinding({
       normalized,
       lineNumber: index + 1,
       keyLabel: keyName,
       expression: inner,
-      maxIfOperators,
       findings,
     });
   }
@@ -259,12 +258,18 @@ function scanIfDirectiveLine({ normalized, lines, index, ifMatch, maxIfOperators
     ifMatch[1].length,
     ifMatch[3].trim(),
   );
-  recordExpressionFindings({
+  recordMaxIfOperatorsFinding({
+    normalized,
+    lineNumber: index + 1,
+    expression: value,
+    maxIfOperators,
+    findings,
+  });
+  recordFromJsonFinding({
     normalized,
     lineNumber: index + 1,
     keyLabel: "if",
     expression: value,
-    maxIfOperators,
     findings,
   });
   return nextIndex - 1;
@@ -288,7 +293,7 @@ function scanWorkflowIfLines(normalized, lines, maxIfOperators, findings) {
     if (kvMatch[3] === "matrix") {
       matrixIndent = indent;
     } else if (matrixIndent < 0) {
-      i = scanKvExpressionLine({ normalized, lines, index: i, kvMatch, maxIfOperators, findings });
+      i = scanKvExpressionLine({ normalized, lines, index: i, kvMatch, findings });
     }
   }
 }
@@ -316,7 +321,7 @@ function scanFileIfFormatPacking(normalized, lines, severity, findings) {
       limit: 1,
       name: "if",
       message:
-        "if: expression packs multiple conditions into format(...). Fix: decide in a script step or gate job and read its one output here. Not a fix: packing the conditions with contains() or join().",
+        "if: expression packs multiple conditions into format(...). Fix: decide in a script step and read its one output here. Not a fix: packing the conditions with contains() or join().",
     });
   }
 }

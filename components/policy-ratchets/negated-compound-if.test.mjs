@@ -7,8 +7,8 @@ import {
   hasNegatedCompoundCondition,
 } from "./lib/workflow-scanners.mjs";
 
-test("policy-ratchets defaults allow two if operators and block negated compound conditions", () => {
-  assert.equal(DEFAULT_RATCHETS.maxIfOperators, 2);
+test("policy-ratchets defaults allow six if operators and block negated compound conditions", () => {
+  assert.equal(DEFAULT_RATCHETS.maxIfOperators, 6);
   assert.equal(DEFAULT_RATCHETS.banNegatedCompoundIf, "error");
 });
 
@@ -87,7 +87,7 @@ test("evaluateNegatedCompoundIf scans workflows and composite actions, respects 
   const legacyWorkflow = {
     path: ".github/workflows/legacy.yml",
     content:
-      "jobs:\n  build:\n    timeout-minutes: 5\n    if: a && b && c && d\n    steps:\n      - run: echo ok\n",
+      "jobs:\n  build:\n    timeout-minutes: 5\n    if: a && b && c && d && e && f && g && h\n    steps:\n      - run: echo ok\n",
   };
   const autoExisting = evaluatePolicyRatchets({
     files: [legacyWorkflow],
@@ -97,7 +97,7 @@ test("evaluateNegatedCompoundIf scans workflows and composite actions, respects 
   assert.equal(
     autoExisting.ok,
     true,
-    "legacy 3-operator if does not regress under auto diff-ratchet",
+    "legacy 7-operator if does not regress under auto diff-ratchet",
   );
   assert.equal(
     autoExisting.advisoryFindings.some((f) => f.rule === "max-if-operators"),
@@ -114,11 +114,7 @@ test("evaluateNegatedCompoundIf scans workflows and composite actions, respects 
     ],
     ratchets: { mode: "auto" },
   });
-  assert.equal(
-    autoNew.ok,
-    false,
-    "newly added 3-operator if blocks under tightened maxIfOperators=2",
-  );
+  assert.equal(autoNew.ok, false, "newly added 7-operator if blocks under maxIfOperators=6");
   assert.equal(
     autoNew.blockingFindings.some((f) => f.rule === "max-if-operators"),
     true,
@@ -170,7 +166,7 @@ function rulesOf(findings) {
 }
 
 for (const [rule, violation] of [
-  ["max-if-operators", "a && b && c && d"],
+  ["max-if-operators", "a && b && c && d && e && f && g && h"],
   ["ban-negated-compound-if", "!(a && b)"],
 ]) {
   test(`${rule}: enforcing blocks what a change adds and reports what the base already has`, () => {
@@ -195,7 +191,11 @@ for (const [rule, violation] of [
 }
 
 for (const [rule, before, after] of [
-  ["max-if-operators", "a && b && c && d", "a && b && c && d && e"],
+  [
+    "max-if-operators",
+    "a && b && c && d && e && f && g && h",
+    "a && b && c && d && e && f && g && h && i",
+  ],
   ["ban-negated-compound-if", "!(a && b)", "!(a && b && c)"],
 ]) {
   test(`${rule}: enforcing blocks a condition that grows`, () => {
@@ -209,7 +209,11 @@ for (const [rule, before, after] of [
 }
 
 for (const [rule, existing, added] of [
-  ["max-if-operators", "a && b && c && d", "e && f && g && h && i"],
+  [
+    "max-if-operators",
+    "a && b && c && d && e && f && g && h",
+    "i && j && k && l && m && n && o && p && q",
+  ],
   ["ban-negated-compound-if", "!(a && b)", "!(c && d)"],
 ]) {
   test(`${rule}: a condition added above an existing one blocks on its own line`, () => {
@@ -233,8 +237,8 @@ test("ban-if-fromjson: enforcing blocks an old finding, and a new one that repla
   const fromJson = workflowWith("fromJSON(inputs.x).run");
   for (const [mode, baseFiles, expected] of [
     ["enforcing", fromJson, ["ban-if-fromjson"]],
-    ["enforcing", workflowWith("a && b && c && d"), ["ban-if-fromjson"]],
-    ["auto", workflowWith("a && b && c && d"), ["ban-if-fromjson"]],
+    ["enforcing", workflowWith("a && b && c && d && e && f && g && h"), ["ban-if-fromjson"]],
+    ["auto", workflowWith("a && b && c && d && e && f && g && h"), ["ban-if-fromjson"]],
     ["auto", fromJson, []],
   ]) {
     const result = evaluatePolicyRatchets({ files: fromJson, baseFiles, ratchets: { mode } });

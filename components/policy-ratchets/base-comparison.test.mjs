@@ -256,7 +256,7 @@ test("a new workflow is judged unless it is identical to a shared one", (t) => {
   );
   const file = ".github/workflows/on-pull-request-review.yml";
   const judge = (content) => {
-    const base = { "automation.json": automation({}) };
+    const base = { "automation.json": automation({ maxIfOperators: 2 }) };
     const rootDir = usePullRequest(t, { base, head: { [file]: content } });
     return blockingPairs(runPolicyRatchets({ rootDir, baseRef: "main" }));
   };

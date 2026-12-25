@@ -112,7 +112,7 @@ for (const [envKey, name] of [
 }
 
 for (const [value, rule] of [
-  ["a && b && c && d && e && f", "max-if-operators"],
+  ["a && b && c && d && e && f && g && h", "max-if-operators"],
   ["format('{0}{1}', a, b) == 'xy'", "ban-if-format-packing"],
 ]) {
   test(`${rule} blocks a quoted if key`, () => {
@@ -122,9 +122,11 @@ for (const [value, rule] of [
   });
 }
 
-test("too many operators under a quoted key are blocked", () => {
-  const line = `  "group": \${{ a && b && c && d && e && f }}`;
-  assert.deepEqual(blockingRules("concurrency:", line), ["max-if-operators"]);
+test("key-value expressions under a quoted key allow fallback operators while blocking fromJSON", () => {
+  const fallbackLine = `  "group": \${{ a || b || c || d || e || f || g || h }}`;
+  assert.deepEqual(blockingRules("concurrency:", fallbackLine), []);
+  const fromJsonLine = `  "group": \${{ fromJSON(vars.X) }}`;
+  assert.deepEqual(blockingRules("concurrency:", fromJsonLine), ["ban-if-fromjson"]);
 });
 
 for (const [call, inputs, quote] of [
