@@ -98,7 +98,8 @@ Checks:
   a glossary rejects for that meaning: an `Avoid` line of the entry with that
   meaning lists the word, or the word's own definition rules the meaning out.
   The glossaries are the shared one (`standards/process/automation-glossary.md`)
-  and the reviewed repository's `GLOSSARY.md` or `docs/glossary.md`; a CI review
+  and the reviewed repository's `GLOSSARY.md` files, which a root
+  `GLOSSARY-MAP.md` lists, or its `docs/glossary.md`; a CI review
   reads them only from `.automation-context/glossary.md`. Without a glossary,
   or when the word has another meaning, report nothing. Report each word once,
   with the word to use instead, as a Suggestion (in CI a `warning` in the
