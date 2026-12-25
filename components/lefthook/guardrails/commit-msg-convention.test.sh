@@ -396,5 +396,52 @@ expect "a jq that fails to run is named, the consequence comes first and the fix
 expect "the sentinel marker stays on line 2 of the source" yes \
   "$(grep -q 'guardrails-commit-msg-convention' < <(sed -n 2p "$CHECK") && echo yes)"
 
+standalone="$WORK/standalone-rcp"
+mkdir -p "$standalone"
+cp "$HERE/resolve-convention-pattern.sh" "$HERE/../lib/yaml-subset.awk" "$HERE/../lib/standards-checkout.sh" "$HERE/../lib/automation-conventions.sh" "$HERE/../lib/automation-conventions-query.jq" "$HERE/../lib/automation-conventions-query.mjs" "$standalone/"
+
+new_repo ""
+mkdir -p "$REPO/config"
+printf "subject_pattern: '^CFG-[0-9]+: .+'\n" >"$REPO/config/source-control.yaml"
+git -C "$REPO" add config/source-control.yaml
+git -C "$REPO" commit -q --no-gpg-sign -m "track config/source-control.yaml"
+expect "tracked config/source-control.yaml alone resolves pattern" "^CFG-[0-9]+: .+" \
+  "$(sh "$standalone/resolve-convention-pattern.sh" "$REPO" subject_pattern)"
+expect "tracked config/source-control.yaml alone reports its layer" "config/source-control.yaml" \
+  "$(sh "$standalone/resolve-convention-pattern.sh" --layer "$REPO" subject_pattern)"
+
+mkdir -p "$REPO/docs/conventions"
+printf "subject_pattern: '^LEGACY-[0-9]+: .+'\n" >"$REPO/docs/conventions/source-control.yaml"
+git -C "$REPO" add docs/conventions/source-control.yaml
+git -C "$REPO" commit -q --no-gpg-sign -m "also track legacy source-control.yaml"
+expect "tracked config/source-control.yaml wins over tracked docs/conventions/source-control.yaml" "^CFG-[0-9]+: .+" \
+  "$(sh "$standalone/resolve-convention-pattern.sh" "$REPO" subject_pattern)"
+
+git -C "$REPO" rm -q --cached config/source-control.yaml
+git -C "$REPO" commit -q --no-gpg-sign -m "untrack config/source-control.yaml"
+expect "untracked config/source-control.yaml does not shadow tracked docs/conventions/source-control.yaml" "^LEGACY-[0-9]+: .+" \
+  "$(sh "$standalone/resolve-convention-pattern.sh" "$REPO" subject_pattern)"
+expect "layer names tracked docs/conventions/source-control.yaml when config/ is untracked" "docs/conventions/source-control.yaml" \
+  "$(sh "$standalone/resolve-convention-pattern.sh" --layer "$REPO" subject_pattern)"
+
+new_repo ""
+mkdir -p "$REPO/config"
+printf 'config/*.local.yaml\n' >"$REPO/.gitignore"
+git -C "$REPO" add .gitignore
+git -C "$REPO" commit -q --no-gpg-sign -m "ignore local yaml"
+printf "subject_pattern: '^LOCALCFG-[0-9]+: .+'\n" >"$REPO/config/source-control.local.yaml"
+expect "ignored config/source-control.local.yaml supplies subject_pattern" "^LOCALCFG-[0-9]+: .+" \
+  "$(sh "$standalone/resolve-convention-pattern.sh" "$REPO" subject_pattern)"
+expect "ignored config/source-control.local.yaml reports its layer" "config/source-control.local.yaml" \
+  "$(sh "$standalone/resolve-convention-pattern.sh" --layer "$REPO" subject_pattern)"
+
+wt_cfg="$WORK/wt-personal-cfg"
+git -C "$REPO" worktree add -q -b wt-personal-cfg "$wt_cfg"
+expect "linked worktree reads main checkout config/source-control.local.yaml" "^LOCALCFG-[0-9]+: .+" \
+  "$(sh "$standalone/resolve-convention-pattern.sh" "$wt_cfg" subject_pattern)"
+expect "linked worktree reports main checkout config/source-control.local.yaml layer" "$(cd "$REPO" && pwd -P)/config/source-control.local.yaml" \
+  "$(sh "$standalone/resolve-convention-pattern.sh" --layer "$wt_cfg" subject_pattern)"
+git -C "$REPO" worktree remove --force "$wt_cfg"
+
 echo "commit-msg-convention: $PASS passed, $FAIL failed"
 ((FAIL == 0))

@@ -147,16 +147,54 @@ _lane_add_regen_args() {
   done
 }
 
-_lane_show_convention_file() {
-  local home=""
-  if _lane_read_automation "$1" "$2" get conventions.home && [[ -n "$REPLY" ]]; then
-    home="${REPLY%/}"
-    if [[ "$home" =~ ^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$ && "/$home/" != */../* && "/$home/" != */./* ]]; then
-      git -C "$1" show "$2:$home/$3" 2>/dev/null && return 0
-    fi
+_lane_resolve_convention_home() {
+  local key=conventions.home not_a_fix="Not a fix: deleting automation.json or its settings" entry text rc=0 home=""
+  LANE_CONV_HOME="" LANE_HOME_WHY=""
+  if ! entry="$(git -C "$1" ls-tree --name-only "$2" -- automation.json 2>/dev/null)" ||
+    ! text="$([[ -z "$entry" ]] || git -C "$1" show "$2:$entry" 2>/dev/null)"; then
+    LANE_HOME_WHY="was not read, because this clone lacks git objects. $not_a_fix. Fix: git -C $1 fetch --refetch origin"
+    return 2
   fi
-  git -C "$1" show "$2:config/$3" 2>/dev/null ||
-    git -C "$1" show "$2:docs/conventions/$3" 2>/dev/null
+  [[ -n "$entry" ]] || return 1
+  if _lane_load_automation_helper; then
+    REPLY="$(printf '%s' "$text" | automation_conventions_get_line - "$key")" || rc=$?
+    case "$rc" in
+      1) return 1 ;;
+      0)
+        home="${REPLY%/}"
+        if [[ -n "$home" && "$home" =~ ^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$ && "/$home/" != */../* && "/$home/" != */./* ]]; then
+          LANE_CONV_HOME="$home"
+          return 0
+        fi
+        LANE_HOME_WHY="gives $key a value other than a repository-relative folder path. $not_a_fix. Fix: set it to a relative directory path such as config or omit it"
+        return 2
+        ;;
+      *)
+        LANE_HOME_WHY="$(automation_conventions_unread_reason "$rc" "$key")"
+        [[ "$rc" != 3 || "$text" == *'"home"'* || "$text" == *\\u* ]] || return 1
+        return 2
+        ;;
+    esac
+  fi
+  [[ "$text" == *'"home"'* || "$text" == *\\u* ]] || return 1
+  LANE_HOME_WHY="was not read, because automation-conventions.sh is missing or empty in $(_lane_automation_helper_folder). $not_a_fix. Fix: restore it from Git or run the sync that writes it; for an installed plugin, uninstall that plugin and install it again"
+  return 2
+}
+
+_lane_show_convention_file() {
+  local rc=0
+  _lane_resolve_convention_home "$1" "$2" || rc=$?
+  case "$rc" in
+    0) git -C "$1" show "$2:$LANE_CONV_HOME/$3" 2>/dev/null ;;
+    1)
+      git -C "$1" show "$2:config/$3" 2>/dev/null ||
+        git -C "$1" show "$2:docs/conventions/$3" 2>/dev/null
+      ;;
+    *)
+      printf 'worktree-verdicts: automation.json %s\n' "$LANE_HOME_WHY" >&2
+      return 2
+      ;;
+  esac
 }
 
 lane_regen_args() {
@@ -215,7 +253,7 @@ _lane_read_automation_down() {
 }
 
 lane_workspace_environment_down() {
-  local rc=0
+  local rc=0 home_rc=0
   [[ -n "$2" ]] || return 1
   _lane_read_automation_down "$1" "$2" || rc=$?
   if ((rc == 2)); then
@@ -227,7 +265,17 @@ lane_workspace_environment_down() {
     [[ "$REPLY" == true ]]
     return
   fi
-  grep -qw down < <(_lane_show_convention_file "$1" "$2" workspace-environment.md)
+  _lane_resolve_convention_home "$1" "$2" || home_rc=$?
+  if ((home_rc == 2)); then
+    LANE_DOWN_WHY="automation.json on the default branch may declare a Workspace environment down command, but it $LANE_HOME_WHY"
+    return 0
+  fi
+  if ((home_rc == 0)); then
+    grep -qw down < <(git -C "$1" show "$2:$LANE_CONV_HOME/workspace-environment.md" 2>/dev/null)
+    return
+  fi
+  grep -qw down < <(git -C "$1" show "$2:config/workspace-environment.md" 2>/dev/null ||
+    git -C "$1" show "$2:docs/conventions/workspace-environment.md" 2>/dev/null)
 }
 
 lane_verdict_file() { printf '%s/verdicts/%s.json' "$1" "$(printf '%s' "$2" | lane_sha256)"; }

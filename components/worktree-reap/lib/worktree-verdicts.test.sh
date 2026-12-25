@@ -98,8 +98,25 @@ assert_eq "automation.json conventions.home wins over config/ for folders" \
   "--regenerable custom-dist" "${REGEN_ARGS[*]}"
 assert_eq "automation.json conventions.home wins over config/ for scalar" \
   "custom/standards" "$(lane_conventions_scalar "$repo" "$base" "$yaml_parser" standards_repository)"
+assert_down "bound conventions.home without workspace-environment.md does not fall back to config/" 1
 
-git -C "$repo" rm -rq config custom-home
+git -C "$repo" rm -q custom-home/source-control.yaml
+publish custom-home "remove source-control.yaml from bound custom-home"
+lane_regen_args "$repo" "$base" "$yaml_parser"
+assert_eq "bound conventions.home without source-control.yaml does not fall back to config/ for folders" \
+  "" "${REGEN_ARGS[*]}"
+assert_eq "bound conventions.home without source-control.yaml does not fall back to config/ for scalar" \
+  "" "$(lane_conventions_scalar "$repo" "$base" "$yaml_parser" standards_repository)"
+
+for bad_home in '"../escape"' '"/abs/path"' '["config"]'; do
+  with_automation '{"schemaVersion":1,"conventions":{"home":'"$bad_home"'}}'
+  assert_down "invalid conventions.home=$bad_home keeps the worktrees (fail closed)" 0
+  assert_contains "invalid conventions.home=$bad_home explains the problem" "$LANE_DOWN_WHY" "conventions.home"
+  lane_regen_args "$repo" "$base" "$yaml_parser" 2>/dev/null
+  assert_eq "invalid conventions.home=$bad_home does not fall back to config/ for folders" "" "${REGEN_ARGS[*]}"
+done
+
+git -C "$repo" rm -rq config
 mkdir -p "$repo/docs/conventions"
 cat >"$repo/docs/conventions/source-control.yaml" <<'YAML'
 standards_repository: legacy/standards
