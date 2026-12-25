@@ -249,18 +249,29 @@ test("the comparison holds both sides of every changed file, at the path of toda
   });
 });
 
-test("a new workflow is judged unless it is identical to a shared one", (t) => {
+test("a new or updated workflow is judged unless it is identical to a shared one", (t) => {
   const shared = readFileSync(
     path.join(import.meta.dirname, "../pr-review/on-pull-request-review-version-bump.yml"),
     "utf8",
   );
   const file = ".github/workflows/on-pull-request-review.yml";
-  const judge = (content) => {
-    const base = { "automation.json": automation({ maxIfOperators: 2 }) };
+  const judge = (content, existingBase = undefined) => {
+    const base = {
+      "automation.json": automation({ maxIfOperators: 2 }),
+      ...(existingBase === undefined ? {} : { [file]: existingBase }),
+    };
     const rootDir = usePullRequest(t, { base, head: { [file]: content } });
     return blockingPairs(runPolicyRatchets({ rootDir, baseRef: "main" }));
   };
 
   assert.deepEqual(judge(shared), []);
   assert.deepEqual(judge(`${shared}\n`)[0], ["max-if-operators", file]);
+  assert.deepEqual(
+    judge(shared, "name: Old\non: push\njobs:\n  a:\n    runs-on: ubuntu-24.04\n"),
+    [],
+  );
+  assert.deepEqual(
+    judge(`${shared}\n`, "name: Old\non: push\njobs:\n  a:\n    runs-on: ubuntu-24.04\n")[0],
+    ["max-if-operators", file],
+  );
 });
