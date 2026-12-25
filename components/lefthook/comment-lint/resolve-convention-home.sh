@@ -305,9 +305,13 @@ committed_file() {
 }
 
 scan_automation_json() {
-  local file="$1" raw=""
+  local file="$1" raw="" text=""
   SCAN_STATE="none"
   SCAN_TOKEN=""
+  IFS= read -r -d '' text <"$file" || true
+  if [[ "$text" != *'"conventions"'* || "$text" != *'"home"'* ]]; then
+    return 0
+  fi
   if command -v jq >/dev/null 2>&1; then
     raw="$(jq -r 'if (type == "object") and (.conventions | type == "object") and (.conventions | has("home")) then (if .conventions.home == null then "none:" elif (.conventions.home | type) == "string" then "one:" + .conventions.home else "invalid_type:" end) else "none:" end' "$file" 2>/dev/null)" || return 0
   elif command -v node >/dev/null 2>&1; then
