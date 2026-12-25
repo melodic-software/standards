@@ -202,13 +202,29 @@ if [[ -n "$keep_list" ]]; then
   exit 0
 fi
 
+refuse() {
+  printf 'comment-settings: %s: %s, so no comment setting was read. Fix: %s. Not a fix: deleting %s, removing the setting, or turning the comment lint off.\n' \
+    "$1" "$2" "$3" "$1" >&2
+  exit 4
+}
+refuse_automation() { refuse "$AUTOMATION_FILE" "$1" "$2"; }
+
 RESOLVER="$HERE/resolve-convention-home.sh"
 [[ -f "$RESOLVER" ]] || RESOLVER="$LIB/resolve-convention-home.sh"
-conventions="$("$BASH" "$RESOLVER" --root "$root" 2>/dev/null)"
-case $? in
+resolver_err_file="$(mktemp)"
+conventions="$("$BASH" "$RESOLVER" --root "$root" 2>"$resolver_err_file")"
+resolver_rc=$?
+resolver_err="$(cat "$resolver_err_file" 2>/dev/null || true)"
+rm -f "$resolver_err_file"
+case "$resolver_rc" in
   0) ;;
   1 | 4) conventions=docs/conventions ;;
-  3) unset_all "the convention-home pointer is broken" ;;
+  3)
+    if [[ "$resolver_err" == *automation.json* ]]; then
+      refuse_automation "conventions.home could not be resolved (${resolver_err#FAIL: })" "set conventions.home to an existing repo-relative directory string (or omit it) and ensure jq, node, or python3 is installed"
+    fi
+    unset_all "the convention-home pointer is broken"
+    ;;
   *) unset_all "the convention home does not apply" ;;
 esac
 TEAM="$conventions/$TEAM_FILE"
@@ -224,12 +240,6 @@ ORG_NAMED_IN=""
 ORG_REQUIRED=""
 UNREAD_ORG=""
 
-refuse() {
-  printf 'comment-settings: %s: %s, so no comment setting was read. Fix: %s. Not a fix: deleting %s, removing the setting, or turning the comment lint off.\n' \
-    "$1" "$2" "$3" "$1" >&2
-  exit 4
-}
-refuse_automation() { refuse "$AUTOMATION_FILE" "$1" "$2"; }
 unknown_level() {
   local held="empty, a list or a map"
   [[ -z "$2" ]] || held="'$2'"
