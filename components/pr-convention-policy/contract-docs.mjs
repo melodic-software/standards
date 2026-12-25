@@ -18,7 +18,7 @@ export const NON_CLOSING_MARKER = "Refs";
 
 const STANDARDS_BLOB = "https://github.com/melodic-software/standards/blob/main";
 const LOOP_LANE =
-  "https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/loop-lane/README.md";
+  "https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/loop-lane/README.md";
 
 function keyMismatch(textsPath, texts, namesPath, names) {
   const keys = Object.keys(texts ?? {});

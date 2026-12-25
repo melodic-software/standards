@@ -13,7 +13,7 @@ source_file="$root/components/commit-convention/commit-convention.yml"
 well_known="docs/conventions/source-control/commit-convention.yml"
 plugins="$TEST_TMPDIR/claude-code-plugins"
 if git clone -q --depth 1 --filter=blob:none --sparse "${CLAUDE_CODE_PLUGINS_REPO:-https://github.com/melodic-software/claude-code-plugins}" "$plugins" &&
-  git -C "$plugins" sparse-checkout set plugins/guardrails lib docs/contracts scripts/plugin-bundles scripts/plugin-bundles.d; then
+  git -C "$plugins" sparse-checkout set plugins/guardrails lib scripts/plugin-bundles scripts/plugin-bundles.d; then
   pass 'fetched the guardrails plugin at claude-code-plugins main'
 else
   fail 'fetched the guardrails plugin at claude-code-plugins main' 'fetch-error: git clone failed'

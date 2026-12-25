@@ -25,7 +25,7 @@ Prose is read, not executed. A reviewer or an authoring agent reads these files;
 ## Standards index
 
 This file is the team-layer index of the standards contract in
-`melodic-software/claude-code-plugins` (`docs/contracts/standards/`), found through
+`melodic-software/claude-code-plugins` (`lib/references/standards.md`), found through
 [`../docs/conventions/standards.yaml`](../docs/conventions/standards.yaml). A repository whose
 `automation.json` sets `conventions.standardsRepository: "melodic-software/standards"` (or legacy
 `docs/conventions/source-control.yaml` `standards_repository: melodic-software/standards` during

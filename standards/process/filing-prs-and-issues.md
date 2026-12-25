@@ -159,7 +159,7 @@ A vertical slice /work-items:decompose publishes, born triaged; no public form.
 In repositories the automation lanes serve, workflow lifecycle and human-action holds on issues
 live exclusively in the organization `Work status` issue field (`needs-owner-decision`,
 `needs-reporter-info`, `needs-human`) with no mirror label. One issue routing label and one
-pull-request-only hold label remain, and each means one thing ([loop-lane convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/loop-lane/README.md#when-work-stops-for-the-owner)):
+pull-request-only hold label remain, and each means one thing ([loop-lane convention](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/loop-lane/README.md#when-work-stops-for-the-owner)):
 
 - `session-owned`: a local session works the issue itself, so the lanes skip it. Apply it when
   you will do the work in your own session. It says who works the item, not whether a person is
