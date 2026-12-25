@@ -1,6 +1,6 @@
 # Literal-ban policy
 
-Declarative organization policy (`policy.json`) and zero-dependency scanner promoting 15 recurring prose-only operational rules into deterministic checks with root-cause-fixing messages ([enforceability tiers](../../standards/engineering/enforceability-tiers.md)).
+Declarative organization policy (`policy.json`) and zero-dependency scanner promoting 16 recurring prose-only operational rules into deterministic checks with root-cause-fixing messages ([enforceability tiers](../../standards/engineering/enforceability-tiers.md)).
 
 ## Usage
 
@@ -34,13 +34,13 @@ For `model-version`, only the comment counts, and not in a workflow or action fi
 ## Admission evidence
 
 - **Live consumers:** every repository that runs the `policy-ratchets` check of `melodic-software/ci-workflows`; `melodic-software/claude-code-plugins`, whose required checks also run the command above; and `melodic-software/standards` (`check-policies` in `.github/workflows/pr-require-checks.yml`).
-- **Owner and outcome:** Owned by `melodic-software/standards`. Eliminates recurring LLM review findings on 15 deterministic org-policy bans by failing fast with the owning API or command fix. Rollback removes the directory and the `package.json` / CI entries.
+- **Owner and outcome:** Owned by `melodic-software/standards`. Eliminates recurring LLM review findings on 16 deterministic org-policy bans by failing fast with the owning API or command fix. Rollback removes the directory and the `package.json` / CI entries.
 - **Delivery boundary:** Org-policy JSON catalog and zero-dependency Node ESM runner owned in `standards`; Claude Code plugins stay in `claude-code-plugins`.
 - **Alternatives and overlap:** Covers org-specific operational literals (`actions/cache@v[1-5]`, `gh actions-lock` without `--no-narrow`, `gh label create`, `eval: run`, `_No response_`, numeric switch values) that generic linters (`actionlint`, `shellcheck`, `biome`) do not know.
 - **Operational fit:** Read-only, with no network calls.
 - **Upstream health & legal/security fit:** First-party Node standard-library script with zero third-party dependencies.
 - **Update path:** Maintained in-repo; no external dependency root.
-- **Verification:** `check-literal-bans.test.mjs` fires all 15 rules and checks the allow comments. `components/policy-ratchets/org-literal-rules.test.mjs` applies the fix that each message names and asserts that the finding clears.
+- **Verification:** `check-literal-bans.test.mjs` fires all 16 rules and checks the allow comments. `components/policy-ratchets/org-literal-rules.test.mjs` applies the fix that each message names and asserts that the finding clears.
 
 ## Enforcement rollout
 

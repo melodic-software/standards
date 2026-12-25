@@ -74,6 +74,10 @@ const REMEDIES = {
     step("if: vars.AUTOMATION_LANES_ENABLED != 'false'"),
     step("if: vars.AUTOMATION_LANES_ENABLED == 'true'"),
   ],
+  "legacy-artifact-branch-ref": [
+    { path: SCRIPT, content: 'git switch --orphan "dossier/pr-42"\n' },
+    { path: SCRIPT, content: "gh issue artifact upload 42 report.md\n" },
+  ],
 };
 
 const evaluate = (file, settings = {}) => evaluatePolicyRatchets({ files: [file], ...settings });
