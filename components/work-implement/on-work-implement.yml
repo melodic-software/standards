@@ -21,8 +21,11 @@ jobs:
   verify-trigger:
     name: Verify Trigger
     if: >-
-      vars.AUTOMATION_LANES_ENABLED == 'true' &&
-      vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
+      vars.AUTOMATION_LANES_ENABLED == 'true'
+      && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
+      && (github.event_name == 'workflow_dispatch'
+        || github.event.issue_field_value.option.name == 'agent-ready'
+        || github.event.workflow_run.conclusion == 'success')
     cache-mode: none
     permissions:
       actions: read

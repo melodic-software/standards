@@ -188,7 +188,9 @@ ${VERIFY_TRIGGER_JOB}
 const RESOLVE_JOB = `  resolve-review-trigger:
     name: Resolve Review Trigger
     needs: [verify-trigger]
-    if: ${LANES_ENABLED}
+    if: >-
+      \${{ !cancelled() && vars.AUTOMATION_LANES_ENABLED == 'true' && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
+      && (github.event_name != 'pull_request' || github.event.label.name == 'needs-human' || github.event.label.name == 'do-not-merge') }}
     permissions:
       actions: read
       pull-requests: read
@@ -263,7 +265,7 @@ function renderTelemetrySchedule() {
 
 on:
   schedule:
-    - cron: "13 5 * * *"
+    - cron: "13 5 * * 1"
   workflow_dispatch:
     inputs:
       lookback-days:
@@ -340,7 +342,11 @@ ${VERIFY_TRIGGER_JOB}
   recover-red-main:
     name: Recover Red Main
     needs: [verify-trigger]
-    if: ${LANES_ENABLED}
+    if: >-
+      \${{ !cancelled()
+      && vars.AUTOMATION_LANES_ENABLED == 'true'
+      && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
+      && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'success') }}
     concurrency:
       group: \${{ github.workflow }}-\${{ github.event.workflow_run.event != 'schedule' && github.event.workflow_run.event || 'push' }}-refused-${IS_REFUSED_MANUAL_RUN}
       cancel-in-progress: false
@@ -483,7 +489,8 @@ jobs:
     if: >-
       vars.AUTOMATION_LANES_ENABLED == 'true' &&
       vars.AUTOMATION_LANES_REPO_ENABLED == 'true' &&
-      github.event.sender.type != 'Bot'
+      github.event.sender.type != 'Bot' &&
+      (github.event_name != 'issues' || github.event.label.name == 'needs-exploration' || github.event.label.name == 'needs-research')
     cache-mode: none
     permissions:
       actions: read
@@ -545,10 +552,6 @@ function renderWorkAdmission() {
 on:
   schedule:
     - cron: "23 4 * * *"
-  workflow_run:
-    workflows: [PR Require Checks]
-    types: [completed]
-    branches: [main]
   workflow_dispatch:
     inputs:
       issue-number:
@@ -560,28 +563,17 @@ on:
 permissions: {}
 
 jobs:
-  verify-trigger:
-    name: Verify Trigger
-    if: >-
-      vars.AUTOMATION_LANES_ENABLED == 'true' &&
-      vars.AUTOMATION_LANES_REPO_ENABLED == 'true' &&
-      github.event_name != 'schedule'
-    concurrency:
-      group: on-work-admission-verify
-      cancel-in-progress: true
-    cache-mode: none
-    permissions:
-      actions: read
-      contents: read
-      issues: read
-    uses: ${ciUses(".github/workflows/verify-trigger.yml")}
-    with:
-      options-json: '{"trusted-workflow-run-path":".github/workflows/pr-require-checks.yml","trusted-workflow-run-job":"CI Status"}'
+${VERIFY_TRIGGER_JOB}
 
   admit-work-items:
     name: Admit Work Items
     needs: [verify-trigger]
-    if: \${{ needs.verify-trigger.outputs.proceed == 'true' }}
+    if: >-
+      \${{ !cancelled()
+      && vars.AUTOMATION_LANES_ENABLED == 'true'
+      && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
+      && (github.event_name == 'schedule'
+        || needs.verify-trigger.outputs.proceed == 'true') }}
     concurrency:
       group: on-work-admission-admission
       cancel-in-progress: false
@@ -593,26 +585,7 @@ jobs:
     uses: ${ciUses(".github/workflows/admit-work-items.yml")}
     with:
       issue-number: \${{ inputs['issue-number'] || '' }}
-      options-json: \${{ format('{{"config-path":"automation.json","broker-url":{0},"broker-audience":{1},"traceparent":{2}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.verify-trigger.outputs.traceparent)) }}
-
-  admit-work-items-scheduled:
-    name: Admit Work Items (Scheduled)
-    if: >-
-      vars.AUTOMATION_LANES_ENABLED == 'true' &&
-      vars.AUTOMATION_LANES_REPO_ENABLED == 'true' &&
-      github.event_name == 'schedule'
-    concurrency:
-      group: on-work-admission-admission
-      cancel-in-progress: false
-    cache-mode: none
-    permissions:
-      contents: read
-      id-token: write
-      issues: write
-    uses: ${ciUses(".github/workflows/admit-work-items.yml")}
-    with:
-      issue-number: ""
-      options-json: \${{ format('{{"config-path":"automation.json","broker-url":{0},"broker-audience":{1}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE)) }}
+      options-json: \${{ format('{{"config-path":"automation.json","broker-url":{0},"broker-audience":{1},"traceparent":{2}}}', toJSON(vars.LANES_BROKER_URL || ''), toJSON(vars.LANES_BROKER_AUDIENCE || ''), toJSON(needs.verify-trigger.outputs.traceparent || '')) }}
 `;
 }
 
@@ -640,8 +613,11 @@ jobs:
   verify-trigger:
     name: Verify Trigger
     if: >-
-      vars.AUTOMATION_LANES_ENABLED == 'true' &&
-      vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
+      vars.AUTOMATION_LANES_ENABLED == 'true'
+      && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
+      && (github.event_name == 'workflow_dispatch'
+        || github.event.issue_field_value.option.name == 'agent-ready'
+        || github.event.workflow_run.conclusion == 'success')
     cache-mode: none
     permissions:
       actions: read

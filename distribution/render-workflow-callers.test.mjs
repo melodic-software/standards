@@ -160,6 +160,9 @@ test("the review callers start after PR Require Checks completes, on unlabeled, 
   }
 });
 
+const REVIEW_RESOLVE_IF = `\${{ !cancelled() && vars.AUTOMATION_LANES_ENABLED == 'true' && vars.AUTOMATION_LANES_REPO_ENABLED == 'true' && (github.event_name != 'pull_request' || github.event.label.name == 'needs-human' || github.event.label.name == 'do-not-merge') }}`;
+const RED_MAIN_IF = `\${{ !cancelled() && vars.AUTOMATION_LANES_ENABLED == 'true' && vars.AUTOMATION_LANES_REPO_ENABLED == 'true' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'success') }}`;
+
 test("the synced review callers resolve both triggers in one shared job behind the lane switches", () => {
   for (const source of SYNCED_REVIEW_CALLERS) {
     const jobs = jobsOf(source);
@@ -169,7 +172,7 @@ test("the synced review callers resolve both triggers in one shared job behind t
       {
         name: "Resolve Review Trigger",
         needs: ["verify-trigger"],
-        if: LANES_ENABLED,
+        if: REVIEW_RESOLVE_IF,
         permissions: { actions: "read", "pull-requests": "read" },
         "cache-mode": "none",
         uses: `${CI_WORKFLOWS}/workflows/pr-review-resolve-trigger.yml@main`,
@@ -179,6 +182,13 @@ test("the synced review callers resolve both triggers in one shared job behind t
           "head-sha": `\${{ inputs['head-sha'] }}`,
         },
       },
+      source,
+    );
+    assert.deepEqual(
+      evaluateWorkflowIfComplexity([
+        { path: ".github/workflows/on-pull-request-review.yml", content: outputs[source] },
+      ]),
+      [],
       source,
     );
   }
@@ -233,6 +243,11 @@ test("opt-in lane callers wire verify-trigger and enforce explicit trigger guard
   const commandLabel = parse(outputs["components/command-label/on-command-label.yml"]);
   assert.deepEqual(commandLabel.on.issues, { types: ["labeled"] });
   assert.ok(commandLabel.jobs["verify-trigger"].if.includes("github.event.sender.type != 'Bot'"));
+  assert.ok(
+    commandLabel.jobs["verify-trigger"].if.includes(
+      "(github.event_name != 'issues' || github.event.label.name == 'needs-exploration' || github.event.label.name == 'needs-research')",
+    ),
+  );
   assert.deepEqual(
     evaluateWorkflowIfComplexity([
       {
@@ -246,13 +261,44 @@ test("opt-in lane callers wire verify-trigger and enforce explicit trigger guard
   assert.ok(commandLabel.jobs.research.uses.endsWith("/research.yml@main"));
 
   const admission = parse(outputs["components/work-admission/on-work-admission.yml"]);
-  assert.deepEqual(admission.on.workflow_run.branches, ["main"]);
+  assert.deepEqual(Object.keys(admission.on), ["schedule", "workflow_dispatch"]);
+  assert.deepEqual(admission.on.schedule, [{ cron: "23 4 * * *" }]);
+  assert.equal(admission.jobs["admit-work-items-scheduled"], undefined);
   assert.ok(admission.jobs["admit-work-items"].uses.endsWith("/admit-work-items.yml@main"));
+  assert.ok(admission.jobs["admit-work-items"].if.includes("github.event_name == 'schedule'"));
+  assert.deepEqual(
+    evaluateWorkflowIfComplexity([
+      {
+        path: ".github/workflows/on-work-admission.yml",
+        content: outputs["components/work-admission/on-work-admission.yml"],
+      },
+    ]),
+    [],
+  );
 
   const implement = parse(outputs["components/work-implement/on-work-implement.yml"]);
   assert.deepEqual(implement.on.issues, { types: ["field_added"] });
   assert.deepEqual(implement.on.workflow_run.branches, ["main"]);
+  assert.ok(
+    implement.jobs["verify-trigger"].if.includes(
+      "github.event.issue_field_value.option.name == 'agent-ready'",
+    ),
+  );
+  assert.ok(
+    implement.jobs["verify-trigger"].if.includes(
+      "github.event.workflow_run.conclusion == 'success'",
+    ),
+  );
   assert.ok(implement.jobs["implement-work-item"].if.includes("agent-ready"));
+  assert.deepEqual(
+    evaluateWorkflowIfComplexity([
+      {
+        path: ".github/workflows/on-work-implement.yml",
+        content: outputs["components/work-implement/on-work-implement.yml"],
+      },
+    ]),
+    [],
+  );
 
   const merge = parse(outputs["components/pr-merge/on-pull-request-merge.yml"]);
   assert.deepEqual(Object.keys(merge.on), ["workflow_dispatch"]);
@@ -345,9 +391,10 @@ test("the unblock caller reacts to finished checks with the automations role's s
   );
 });
 
-test("red-main recovery starts from finished checks on main", () => {
+test("red-main recovery starts from finished checks on main and skips passing workflow runs", () => {
   const { on, jobs } = parse(outputs["components/red-main-recovery/on-red-main-recovery.yml"]);
   assert.deepEqual(on.workflow_run.branches, ["main"]);
+  assert.equal(jobs["recover-red-main"].if, RED_MAIN_IF);
   assert.deepEqual(jobs["recover-red-main"].permissions, {
     actions: "read",
     checks: "read",
@@ -358,14 +405,19 @@ test("red-main recovery starts from finished checks on main", () => {
   });
 });
 
+test("telemetry schedule runs weekly on Mondays", () => {
+  const { on } = parse(outputs["components/telemetry-schedule/on-telemetry-schedule.yml"]);
+  assert.deepEqual(on.schedule, [{ cron: "13 5 * * 1" }]);
+});
+
 test("the agent jobs test both lane switches within the operator limit and leave the trigger to the called workflow", () => {
-  for (const [source, id] of [
-    ["components/pr-unblock/on-pull-request-unblock.yml", "unblock-pull-request"],
-    ["components/red-main-recovery/on-red-main-recovery.yml", "recover-red-main"],
-    ["components/telemetry-schedule/on-telemetry-schedule.yml", "analyze-telemetry"],
+  for (const [source, id, expectedIf] of [
+    ["components/pr-unblock/on-pull-request-unblock.yml", "unblock-pull-request", LANES_ENABLED],
+    ["components/red-main-recovery/on-red-main-recovery.yml", "recover-red-main", RED_MAIN_IF],
+    ["components/telemetry-schedule/on-telemetry-schedule.yml", "analyze-telemetry", LANES_ENABLED],
   ]) {
     const job = jobsOf(source)[id];
-    assert.equal(job.if, LANES_ENABLED, source);
+    assert.equal(job.if, expectedIf, source);
     assert.equal(
       job.with["verify-proceed"],
       `\${{ needs.verify-trigger.outputs.proceed || 'false' }}`,

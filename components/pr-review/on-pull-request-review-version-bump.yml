@@ -45,7 +45,9 @@ jobs:
   resolve-review-trigger:
     name: Resolve Review Trigger
     needs: [verify-trigger]
-    if: ${{ !cancelled() && vars.AUTOMATION_LANES_ENABLED == 'true' && vars.AUTOMATION_LANES_REPO_ENABLED == 'true' }}
+    if: >-
+      ${{ !cancelled() && vars.AUTOMATION_LANES_ENABLED == 'true' && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
+      && (github.event_name != 'pull_request' || github.event.label.name == 'needs-human' || github.event.label.name == 'do-not-merge') }}
     permissions:
       actions: read
       pull-requests: read

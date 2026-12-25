@@ -10,6 +10,6 @@ Sync-managed thin caller workflow (`.github/workflows/on-work-admission.yml`) re
 
 ## Contract
 
-- Triggers on `schedule`, `workflow_run` (`PR Require Checks` on `branches: [main]`, `types: [completed]`), and `workflow_dispatch` (optional `issue-number`).
-- Runs `melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main` with `trusted-workflow-run-path` (`.github/workflows/pr-require-checks.yml`) and `trusted-workflow-run-job` (`CI Status`), gated on `AUTOMATION_LANES_ENABLED == 'true'` and `AUTOMATION_LANES_REPO_ENABLED == 'true'`.
-- Calls `melodic-software/ci-workflows/.github/workflows/admit-work-items.yml@main` with least-privilege permissions (`contents: read`, `id-token: write`, `issues: write`) and zero model secrets.
+- Triggers on daily `schedule` (`23 4 * * *`) and `workflow_dispatch` (optional `issue-number`).
+- Runs `melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main` only on default-branch `workflow_dispatch` runs when `AUTOMATION_LANES_ENABLED == 'true'` and `AUTOMATION_LANES_REPO_ENABLED == 'true'` (so scheduled runs skip `verify-trigger`).
+- Calls `melodic-software/ci-workflows/.github/workflows/admit-work-items.yml@main` on `schedule` or verified `workflow_dispatch` with least-privilege permissions (`contents: read`, `id-token: write`, `issues: write`) and zero model secrets.

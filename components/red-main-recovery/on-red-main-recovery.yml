@@ -48,7 +48,11 @@ jobs:
   recover-red-main:
     name: Recover Red Main
     needs: [verify-trigger]
-    if: ${{ !cancelled() && vars.AUTOMATION_LANES_ENABLED == 'true' && vars.AUTOMATION_LANES_REPO_ENABLED == 'true' }}
+    if: >-
+      ${{ !cancelled()
+      && vars.AUTOMATION_LANES_ENABLED == 'true'
+      && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
+      && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'success') }}
     concurrency:
       group: ${{ github.workflow }}-${{ github.event.workflow_run.event != 'schedule' && github.event.workflow_run.event || 'push' }}-refused-${{ (github.event_name == 'workflow_dispatch') != (needs.verify-trigger.outputs.proceed == 'true') }}
       cancel-in-progress: false
