@@ -772,27 +772,6 @@ commits_log() {
     --diff-filter=ACMRT "$@" <"$CHECKS_TMP/scan-ids" 2>/dev/null
 }
 
-checks_diff() {
-  case "$CHECKS_MODE" in
-    pre-commit) git -c core.quotePath=false diff --cached --no-color --no-ext-diff --no-textconv "$@" -- ;;
-    worktree)
-      local base=HEAD
-      git rev-parse --verify --quiet HEAD >/dev/null 2>&1 || base="$CHECKS_EMPTY_TREE"
-      git -c core.quotePath=false diff "$base" --no-color --no-ext-diff --no-textconv "$@" --
-      ;;
-    pre-push)
-      local b l s rc=0
-      while read -r b l; do
-        git -c core.quotePath=false diff "$b" "$l" --no-color --no-ext-diff --no-textconv "$@" --
-        s=$?
-        ((rc)) || rc=$s
-      done <"$CHECKS_TMP/push-ranges"
-      return "$rc"
-      ;;
-    *) return 1 ;;
-  esac
-}
-
 commits_ranges() {
   : >"$CHECKS_TMP/ranges"
   : >"$CHECKS_TMP/path-ranges"
