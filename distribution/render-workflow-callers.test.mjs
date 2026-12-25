@@ -273,6 +273,11 @@ test("opt-in lane callers wire verify-trigger and enforce explicit trigger guard
     adHoc.jobs["run-ad-hoc-agent"].with.capability,
     `\${{ inputs.capability || 'custom' }}`,
   );
+  assert.ok(
+    adHoc.jobs["run-ad-hoc-agent"].if.includes(
+      "github.ref == format('refs/heads/{0}', github.event.repository.default_branch)",
+    ),
+  );
   assert.deepEqual(
     evaluateWorkflowIfComplexity([
       {

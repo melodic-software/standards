@@ -49,7 +49,8 @@ jobs:
     name: Run Ad Hoc Agent
     if: >-
       vars.AUTOMATION_LANES_ENABLED == 'true' &&
-      vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
+      vars.AUTOMATION_LANES_REPO_ENABLED == 'true' &&
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     cache-mode: none
     permissions:
       actions: read
