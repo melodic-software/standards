@@ -305,6 +305,17 @@ expect "--worktree: an exact rename of a file holding a token is still scanned" 
 $HINT" "$(check "$REPO" --worktree)"
 
 new_repo
+blob="$(printf 'elsewhere' | git -C "$REPO" hash-object -w --stdin)"
+git -C "$REPO" update-index --add --cacheinfo "120000,$blob,t.txt"
+git -C "$REPO" commit -q -m link --no-verify
+printf 'clean\ntext\n' >"$REPO/t.txt"
+expect "--worktree: a symlink turned into a clean regular file passes" "0|" "$(check "$REPO" --worktree)"
+printf 'clean\ntoken=%s\nsee %s here\n' "$FAKE_GHP" "$FAKE_LINUX" >"$REPO/t.txt"
+expect "--worktree: a symlink turned into a regular file is judged whole" "1|t.txt:2: secret or credential pattern: GitHub PAT
+t.txt:3: machine-specific path (Linux user path detected)
+$HINT" "$(check "$REPO" --worktree)"
+
+new_repo
 BS="\\"
 FAKE_WIN="C:${BS}Users${BS}alice${BS}build.log"
 printf 'token=%s\n' "$FAKE_GHP" >"$REPO/a.md"
