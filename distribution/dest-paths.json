@@ -324,10 +324,16 @@
       ".editorconfig",
       ".gitattributes",
       ".github/workflows/maintenance-scan-codeql.yml",
+      ".github/workflows/on-ad-hoc-agent.yml",
+      ".github/workflows/on-command-label.yml",
+      ".github/workflows/on-issue-triage.yml",
+      ".github/workflows/on-pull-request-merge.yml",
       ".github/workflows/on-pull-request-review.yml",
       ".github/workflows/on-pull-request-unblock.yml",
       ".github/workflows/on-red-main-recovery.yml",
       ".github/workflows/on-telemetry-schedule.yml",
+      ".github/workflows/on-work-admission.yml",
+      ".github/workflows/on-work-implement.yml",
       ".github/workflows/pr-check-contract.yml"
     ],
     "melodic-software/provisioning": [

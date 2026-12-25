@@ -509,14 +509,20 @@ targets:
       - work-implement-caller
   melodic-software/pr-pipeline-sandbox:
     managed:
+      - ad-hoc-agent-caller
       - codeql-scan
+      - command-label-caller
       - editorconfig
+      - issue-triage-caller
       - pr-check-contract-caller
+      - pr-merge-caller
       - pr-review-caller
       - pr-unblock-caller
       - red-main-recovery-caller
       - repository-text
       - telemetry-schedule-caller
+      - work-admission-caller
+      - work-implement-caller
   melodic-software/provisioning:
     managed:
       - ad-hoc-agent-caller

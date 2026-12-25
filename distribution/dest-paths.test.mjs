@@ -59,7 +59,7 @@ test("malformed dest-paths.json fails closed", async () => {
 const readRepoYaml = (file) => parseYaml(readFileSync(path.join(ROOT, file), "utf8"));
 const fleetWorkflow = readRepoYaml(".github/workflows/pr-automerge-dependabot-fleet.yml");
 
-const SANDBOX = "melodic-software/pr-pipeline-sandbox";
+const UNENROLLED = "melodic-software/mcp-servers";
 
 async function selectRepositories({ input = "", reportOnly = false, mergeList } = {}) {
   const directory = await mkdtemp(path.join(tmpdir(), "dependabot-fleet-"));
@@ -92,10 +92,11 @@ async function selectRepositories({ input = "", reportOnly = false, mergeList } 
 
 test("the Dependabot fleet run merges in every listed unenrolled repository", async () => {
   const { merge, report } = await selectRepositories();
-  assert.equal(merge.length, 12);
+  assert.equal(merge.length, 11);
   assert.equal(new Set(merge).size, merge.length);
-  assert.ok(merge.includes(SANDBOX));
+  assert.ok(merge.includes(UNENROLLED));
   assert.ok(!merge.includes("melodic-software/automation-console"));
+  assert.ok(!merge.includes("melodic-software/pr-pipeline-sandbox"));
   assert.deepEqual(report, []);
 });
 
@@ -103,11 +104,11 @@ test("a repository enrolled in per-repo pr-merge-caller never merges via fleet e
   const enrolled = "melodic-software/automation-console";
   assert.deepEqual(
     await selectRepositories({
-      input: `${enrolled}, ${SANDBOX}`,
-      mergeList: `${enrolled} ${SANDBOX}`,
+      input: `${enrolled}, ${UNENROLLED}`,
+      mergeList: `${enrolled} ${UNENROLLED}`,
     }),
     {
-      merge: [SANDBOX],
+      merge: [UNENROLLED],
       report: [enrolled],
     },
   );
@@ -115,24 +116,24 @@ test("a repository enrolled in per-repo pr-merge-caller never merges via fleet e
 
 test("a repository outside the list never merges for real", async () => {
   const outside = "melodic-software/azure-iac";
-  assert.deepEqual(await selectRepositories({ input: `${outside}, ${SANDBOX}` }), {
-    merge: [SANDBOX],
+  assert.deepEqual(await selectRepositories({ input: `${outside}, ${UNENROLLED}` }), {
+    merge: [UNENROLLED],
     report: [outside],
   });
 });
 
 test("an empty merge list stops every real merge without failing the run", async () => {
   assert.deepEqual(await selectRepositories({ mergeList: "" }), { merge: [], report: [] });
-  assert.deepEqual(await selectRepositories({ mergeList: "", input: SANDBOX }), {
+  assert.deepEqual(await selectRepositories({ mergeList: "", input: UNENROLLED }), {
     merge: [],
-    report: [SANDBOX],
+    report: [UNENROLLED],
   });
 });
 
 test("a manual Dependabot fleet run only reports unless dry-run is turned off", async () => {
-  assert.deepEqual(await selectRepositories({ input: SANDBOX, reportOnly: true }), {
+  assert.deepEqual(await selectRepositories({ input: UNENROLLED, reportOnly: true }), {
     merge: [],
-    report: [SANDBOX],
+    report: [UNENROLLED],
   });
   assert.equal(fleetWorkflow.on.workflow_dispatch.inputs["dry-run"].default, true);
   const step = fleetWorkflow.jobs["select-repositories"].steps.find(({ id }) => id === "select");
@@ -149,6 +150,7 @@ test("each repository of the merge list, and those that merge otherwise, get the
     "ci-workflows",
     "claude-code-plugins",
     "games",
+    "pr-pipeline-sandbox",
     "standards",
   ];
   assert.deepEqual(
