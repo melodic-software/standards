@@ -28,6 +28,38 @@ add_stand_in() {
 }
 add_stand_in zizmor '! grep -Hn "pull_request_target" "${@: -1}"'
 add_stand_in hadolint '! grep -Hn "FROM ubuntu:latest" "${@: -1}"'
+add_stand_in lychee '
+excludes=()
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --config)
+      if [[ -f "$2" ]]; then
+        while IFS= read -r pat; do
+          [[ -z "$pat" ]] || excludes+=("$pat")
+        done < <(sed -n "s/.*exclude_path *= *\[\"\([^\"]*\)\"\].*/\1/p" "$2")
+      fi
+      shift 2
+      ;;
+    --exclude-path)
+      excludes+=("$2")
+      shift 2
+      ;;
+    --) shift; break ;;
+    -*) shift ;;
+    *) break ;;
+  esac
+done
+fail=0
+for f in "$@"; do
+  skip=0
+  for ex in "${excludes[@]}"; do
+    [[ "$f" =~ $ex ]] && skip=1 && break
+  done
+  ((skip)) && continue
+  if grep -Hn "missing-file\.md" "$f"; then fail=1; fi
+done
+exit "$fail"
+'
 
 check_lint_jq() {
   local job=standards-lint-jq
@@ -145,10 +177,6 @@ check_hadolint
 check_lychee_offline() {
   local job=standards-lychee-offline
   assert_contains "$job says to fix broken link" "$(stated_text standards-lychee-offline)" 'Fix the broken local link or anchor'
-  if ! command -v lychee >/dev/null 2>&1; then
-    skip_case 'lychee not installed'
-    return 0
-  fi
   printf '# Target\n' >"$consumer/target.md"
   printf '# Guide\n\nSee [broken](missing-file.md).\n' >"$consumer/guide.md"
   expect_job_fails 'broken local markdown link' 'missing-file.md' "$job" guide.md
@@ -220,6 +248,25 @@ check_pre_push_shellcheck() {
   rc=$?
   assert_nonzero "$job catches SC2317 dataflow finding on branch-changed shell file" "$rc"
   assert_contains "$job reports SC2317 on dataflow.sh" "$out" 'SC2317'
+
+  rm -f "$repo/dataflow.sh"
+  out="$(cd "$repo" && env -u GITHUB_ACTIONS CLAUDECODE=1 sh "$remote/.lefthook/pre-push/standards-pre-push-shellcheck.sh" origin <<<"refs/heads/main $tip_sha refs/heads/main $base_sha" 2>&1)"
+  rc=$?
+  assert_nonzero "$job checks pushed tip even after unstaged working-tree deletion" "$rc"
+  assert_contains "$job still reports SC2317 after unstaged deletion" "$out" 'SC2317'
+  git -C "$repo" checkout -q -- dataflow.sh
+
+  git -C "$repo" checkout -q -b other-branch "$base_sha"
+  printf '#!/usr/bin/env bash\ng() {\n  exit 0\n  echo "unreachable"\n}\ng\n' >"$repo/other-only.sh"
+  chmod +x "$repo/other-only.sh"
+  git -C "$repo" add other-only.sh
+  git -C "$repo" commit -q -m "other branch finding"
+  other_tip="$(git -C "$repo" rev-parse HEAD)"
+  git -C "$repo" checkout -q main
+  out="$(cd "$repo" && env -u GITHUB_ACTIONS CLAUDECODE=1 sh "$remote/.lefthook/pre-push/standards-pre-push-shellcheck.sh" origin <<<"refs/heads/other-branch $other_tip refs/heads/other-branch $base_sha" 2>&1)"
+  rc=$?
+  assert_nonzero "$job checks pushed non-HEAD branch absent from working tree" "$rc"
+  assert_contains "$job reports SC2317 on non-HEAD branch script" "$out" 'SC2317'
 
   printf '#!/usr/bin/env bash\nf() {\n  return 0\n}\nf\n' >"$repo/dataflow.sh"
   git -C "$repo" add dataflow.sh
