@@ -503,6 +503,22 @@ check '--level with one revision is a usage error' '2' "$(usage_exit --level HEA
 (cd "$TMP" && bash "$SUT" HEAD origin/main >/dev/null 2>&1)
 check 'outside a git clone is a usage error' '2' "$?"
 
+repo_cfg="$(mktemp -d "$TMP/repo-cfg.XXXXXX")"
+git -C "$repo_cfg" init -q -b main
+git -C "$repo_cfg" config user.email t@example.com
+git -C "$repo_cfg" config user.name t
+mkdir -p "$repo_cfg/config"
+printf 'x: 1\n' >"$repo_cfg/config/other.yaml"
+printf '{"schemaVersion":1,"conventions":{"home":"config","commentPolicy":{"lint":"block"}}}\n' >"$repo_cfg/automation.json"
+git -C "$repo_cfg" add -A
+git -C "$repo_cfg" commit -q --no-gpg-sign -m base
+printf 'a\n' >"$repo_cfg/app.txt"
+git -C "$repo_cfg" add app.txt
+git -C "$repo_cfg" commit -q --no-gpg-sign -m head
+lvl="$(cd "$repo_cfg" && bash "$SUT" --level HEAD HEAD~1 2>/dev/null)"
+rc=$?
+check 'automation.json home with no policy files still resolves block level in CI' '0 block' "$rc $lvl"
+
 if ((fails > 0)); then
   printf '%d check(s) failed\n' "$fails" >&2
   exit 1

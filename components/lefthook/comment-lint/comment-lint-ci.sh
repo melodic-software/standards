@@ -120,6 +120,8 @@ check_out_settings() {
   home="$("$BASH" "$resolver" --root "$folder" --ref "$commit" 2>/dev/null)" || home=""
   if [[ -z "$home" || "$home" == /* || "$home" == *..* ]]; then
     home=docs/conventions
+  elif [[ "$(git -C "$repo" cat-file -t "$commit:${home%/}" 2>/dev/null)" == "tree" ]]; then
+    mkdir -p "$folder/${home%/}"
   fi
   while IFS= read -r file; do
     take "${home%/}/$file"
