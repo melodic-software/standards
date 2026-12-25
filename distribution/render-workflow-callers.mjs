@@ -364,7 +364,7 @@ ${VERIFY_TRIGGER_JOB}
       run-id: \${{ format('{0}', inputs['run-id'] || github.event.workflow_run.id || '') }}
       head-sha: \${{ inputs['head-sha'] || github.event.workflow_run.head_sha || '' }}
       workflow-name: \${{ inputs['workflow-name'] || github.event.workflow_run.name || 'PR Require Checks' }}
-      close-cleared: \${{ inputs['close-cleared'] || github.event.workflow_run.conclusion == 'success' }}
+      close-cleared: \${{ inputs['close-cleared'] || false }}
       options-json: \${{ format('{{"config-path":"automation.json","broker-url":{0},"broker-audience":{1},"traceparent":{2},"branch":{3}}}', toJSON(vars.LANES_BROKER_URL || ''), toJSON(vars.LANES_BROKER_AUDIENCE || ''), toJSON(needs.verify-trigger.outputs.traceparent || ''), toJSON(github.event.repository.default_branch)) }}
 `;
 }

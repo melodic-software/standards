@@ -395,6 +395,10 @@ test("red-main recovery starts from finished checks on main and skips passing wo
   const { on, jobs } = parse(outputs["components/red-main-recovery/on-red-main-recovery.yml"]);
   assert.deepEqual(on.workflow_run.branches, ["main"]);
   assert.equal(jobs["recover-red-main"].if, RED_MAIN_IF);
+  assert.equal(
+    jobs["recover-red-main"].with["close-cleared"],
+    `\${{ inputs['close-cleared'] || false }}`,
+  );
   assert.deepEqual(jobs["recover-red-main"].permissions, {
     actions: "read",
     checks: "read",

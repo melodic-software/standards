@@ -171,7 +171,7 @@ instead.
 and `fixtures/`. A first-party reusable and composite action on `@main`, a
 GitHub action on a tag, a SHA-pinned third-party action, a tagged action from
 each other vendor owner, and a Dependabot file with a 7-day cooldown audit
-clean whether the input is `.`, `.github` or `.github/workflows`. So do the five
+clean whether the input is `.`, `.github` or `.github/workflows`. So do the four
 ignored callers, while the same trigger in another file fails. A third-party
 tag (`fixtures/bad/`) and a 3-day cooldown still fail. A configless control run
 flags the first-party refs, the vendor tags and all four callers; it fails once
