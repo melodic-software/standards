@@ -28,9 +28,42 @@ notes.md:2: secret or credential pattern: GitHub PAT
 $HINT" "$(check "$REPO")"
 
 new_repo
-printf 'line one\nline two\n"cwd": "%s"\nsee %s here\n' "${SL}home${SL}runner" "${SL}home${SL}runner${SL}work${SL}demo${SL}demo" >"$REPO/notes.md"
+printf 'line one\nline two\n"cwd": "%s"\nsee %s here\nWORKDIR %s\ncd '\''%s'\''\nsee %s and %s\n' \
+  "${SL}home${SL}runner" "${SL}home${SL}runner${SL}work${SL}demo${SL}demo" \
+  "${SL}home${SL}node${SL}app" "${SL}home${SL}node" \
+  "${SL}home${SL}vscode" "${SL}home${SL}vscode${SL}work" >"$REPO/notes.md"
 git -C "$REPO" add notes.md
-expect "the hosted runner's home on an added line passes" "0|" "$(check "$REPO")"
+expect "hosted runner and fixed container user homes on added lines pass" "0|" "$(check "$REPO")"
+expect "without gitleaks: hosted runner and fixed container user homes pass" "0|" "$(check_without_gitleaks "$REPO")"
+
+new_repo
+printf 'see %s\nsee %s\nsee %s and %s\n' \
+  "${SL}home${SL}nodejs${SL}app" "${SL}home${SL}node-x" \
+  "${SL}home${SL}node${SL}app" "$FAKE_LINUX" >"$REPO/similar-node.md"
+printf 'see %s\nsee %s\nsee %s and %s\n' \
+  "${SL}home${SL}vscode2${SL}app" "${SL}home${SL}vscode-server" \
+  "${SL}home${SL}vscode${SL}work" "$FAKE_LINUX" >"$REPO/similar-vscode.md"
+git -C "$REPO" add similar-node.md similar-vscode.md
+want_similar="1|similar-node.md:1: machine-specific path (Linux user path detected)
+similar-node.md:2: machine-specific path (Linux user path detected)
+similar-node.md:3: machine-specific path (Linux user path detected)
+similar-vscode.md:1: machine-specific path (Linux user path detected)
+similar-vscode.md:2: machine-specific path (Linux user path detected)
+similar-vscode.md:3: machine-specific path (Linux user path detected)
+$HINT"
+expect "similar non-exempt container user names and container+user lines still block" "$want_similar" "$(check "$REPO")"
+expect "without gitleaks: similar non-exempt container user names and container+user lines still block" "$want_similar" "$(check_without_gitleaks "$REPO")"
+
+expect "hpp::scan_text allows fixed container homes and still blocks non-exempt names without leaking defused text" \
+  "0|0|1|no" "$(bash -c '
+    . "$1"
+    s="${2}home${2}node${2}app and ${2}home${2}vscode${2}work and ${2}home${2}runner"
+    hpp::scan_text "$s" "" "" >/dev/null 2>&1; rc1=$?
+    hpp::scan_text "WORKDIR ${2}home${2}node${2}app" "" "Dockerfile" >/dev/null 2>&1; rc2=$?
+    out=$(hpp::scan_text "see ${2}home${2}node${2}app and $3" "" "" 2>&1); rc3=$?
+    leaked=no; [[ "$out" == *"home-node"* ]] && leaked=yes
+    printf "%s|%s|%s|%s" "$rc1" "$rc2" "$rc3" "$leaked"
+  ' _ "$HERE/hardcoded-path-patterns.sh" "$SL" "$FAKE_LINUX")"
 
 new_repo
 printf 'line one\ntoken=%s\n' "$FAKE_GHP" >"$REPO/notes.md"
@@ -458,8 +491,9 @@ BS="\\"
 FAKE_AWS="AKIA$(printf 'A%.0s' {1..16})"
 FAKE_WIN="C:${BS}Users${BS}alice${BS}projects${BS}demo"
 FAKE_PEM="-----BEGIN RSA ""PRIVATE KEY-----"
-printf 'clean line\ntoken=%s\nkey=%s\naws=%s\npem=%s\nlinux=%s\nmac=%s\nwin=%s\nrunner=%s\nshared=%s\n' \
-  "$FAKE_GHP" "$FAKE_OPENAI" "$FAKE_AWS" "$FAKE_PEM" "$FAKE_LINUX" "$FAKE_MAC" "$FAKE_WIN" "${SL}home${SL}runner" "$FAKE_MAC_SHARED" \
+printf 'clean line\ntoken=%s\nkey=%s\naws=%s\npem=%s\nlinux=%s\nmac=%s\nwin=%s\nrunner=%s\nnode=%s\nvscode=%s\nshared=%s\n' \
+  "$FAKE_GHP" "$FAKE_OPENAI" "$FAKE_AWS" "$FAKE_PEM" "$FAKE_LINUX" "$FAKE_MAC" "$FAKE_WIN" \
+  "${SL}home${SL}runner" "${SL}home${SL}node${SL}app" "${SL}home${SL}vscode" "$FAKE_MAC_SHARED" \
   >"$REPO/parity.md"
 git -C "$REPO" add parity.md
 gl_par="$(check "$REPO")"
