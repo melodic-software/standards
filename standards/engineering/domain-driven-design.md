@@ -14,22 +14,7 @@ Tactical patterns for modeling a domain in code, plus the shared language that k
 
 ## Ubiquitous language
 
-The model is only as good as the shared vocabulary behind it. The same domain terms appear in conversations, the glossary, type names, and method names: `TransferFunds`, not `UpdateAccountBalance`. When a UI captures a task, name it for the intent a domain expert would use, not for the entity it happens to mutate; task-oriented operations align naturally with commands, where CRUD screens blur several intents into one. If an operation needs a domain expert to explain it beyond "you are editing field X", it deserves a named command in the ubiquitous language.
-
-Keep the glossary current as the model evolves, and let a contradiction between the language and the code be a signal to fix one of them: drift between what the team says and what the code says is how a model rots.
-
-## Glossary files
-
-Every repository names, places and formats its glossaries as Matt Pocock's [`GLOSSARY-FORMAT.md`](https://github.com/mattpocock/skills/blob/688f28b1fffc493a91d0d92f4a41ec1a8a853194/skills/engineering/domain-modeling/GLOSSARY-FORMAT.md) does. One `GLOSSARY.md` at the root is enough until a module has terms of its own. Then that module's folder gets its own `GLOSSARY.md`, and a `GLOSSARY-MAP.md` at the root links every glossary. The link is pinned, so an upstream change counts only when this page adopts it.
-
-We differ from that format, or add to it, in four points:
-
-- An entry is a heading with its text below, not bold text, because [GitHub gives only headings an automatic anchor](https://docs.github.com/en/get-started/writing-on-github/getting-started-with-writing-and-formatting-on-github/basic-writing-and-formatting-syntax#section-links) and other files link to single entries.
-- Rejected names follow a plain `Avoid:`, because our Markdown lint refuses the emphasis marks of the original.
-- Terms of the whole repository, which no single module owns, stay in the root `GLOSSARY.md`. The map lists it like the others.
-- A term has one entry. A word that means something else in another module gets an entry there too, and the map names both under `Relationships`. A term that several repositories use is defined in one of them, and the others link to that entry.
-
-A glossary holds no general technical terms, everyday words, implementation details, rules, decisions or history. The change that renames or removes a concept updates or removes its entry. Also remove an entry whose term nothing outside the glossaries uses, and a glossary without entries. The [`/domain-driven-design:ubiquitous-language` skill](https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/domain-driven-design/skills/ubiquitous-language/SKILL.md) finds, audits and prunes entries.
+The model is only as good as the language behind it, and each bounded context has its own. Types and methods carry the terms of the domain: `TransferFunds`, not `UpdateAccountBalance`. [glossaries.md](glossaries.md) owns where terms are written down and how they stay current. When a UI captures a task, name it for the intent a domain expert would use, not for the entity it happens to mutate; task-oriented operations align naturally with commands, where CRUD screens blur several intents into one. If an operation needs a domain expert to explain it beyond "you are editing field X", it deserves a named command in the ubiquitous language.
 
 ## Sources
 
