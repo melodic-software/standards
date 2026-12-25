@@ -523,7 +523,8 @@ jobs:
     name: Verify Trigger
     if: >-
       vars.AUTOMATION_LANES_ENABLED == 'true' &&
-      vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
+      vars.AUTOMATION_LANES_REPO_ENABLED == 'true' &&
+      github.event_name != 'schedule'
     concurrency:
       group: on-work-admission-verify
       cancel-in-progress: true
@@ -539,7 +540,7 @@ jobs:
   admit-work-items:
     name: Admit Work Items
     needs: [verify-trigger]
-    if: \${{ github.event_name == 'schedule' || needs.verify-trigger.outputs.proceed == 'true' }}
+    if: \${{ !cancelled() && (github.event_name == 'schedule' || needs.verify-trigger.outputs.proceed == 'true') }}
     concurrency:
       group: on-work-admission-admission
       cancel-in-progress: false
