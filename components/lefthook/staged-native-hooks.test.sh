@@ -249,6 +249,10 @@ check_pre_push_shellcheck() {
   assert_nonzero "$job catches SC2317 dataflow finding on branch-changed shell file" "$rc"
   assert_contains "$job reports SC2317 on dataflow.sh" "$out" 'SC2317'
 
+  out="$(cd "$repo" && env -u GITHUB_ACTIONS CLAUDECODE=1 sh "$remote/.lefthook/pre-push/standards-pre-push-shellcheck.sh" origin <<<"(delete) 0000000000000000000000000000000000000000 refs/heads/old $base_sha" 2>&1)"
+  rc=$?
+  assert_exit "$job skips checked-out HEAD on deletion-only push" 0 "$rc"
+
   rm -f "$repo/dataflow.sh"
   out="$(cd "$repo" && env -u GITHUB_ACTIONS CLAUDECODE=1 sh "$remote/.lefthook/pre-push/standards-pre-push-shellcheck.sh" origin <<<"refs/heads/main $tip_sha refs/heads/main $base_sha" 2>&1)"
   rc=$?
@@ -257,9 +261,11 @@ check_pre_push_shellcheck() {
   git -C "$repo" checkout -q -- dataflow.sh
 
   git -C "$repo" checkout -q -b other-branch "$base_sha"
+  mkdir -p "$repo/.lefthook"
+  printf 'printf executed >"%s/untrusted-ran"\n' "$work" >"$repo/.lefthook/shellcheck-sources.sh"
   printf '#!/usr/bin/env bash\ng() {\n  exit 0\n  echo "unreachable"\n}\ng\n' >"$repo/other-only.sh"
   chmod +x "$repo/other-only.sh"
-  git -C "$repo" add other-only.sh
+  git -C "$repo" add .lefthook/shellcheck-sources.sh other-only.sh
   git -C "$repo" commit -q -m "other branch finding"
   other_tip="$(git -C "$repo" rev-parse HEAD)"
   git -C "$repo" checkout -q main
@@ -267,15 +273,22 @@ check_pre_push_shellcheck() {
   rc=$?
   assert_nonzero "$job checks pushed non-HEAD branch absent from working tree" "$rc"
   assert_contains "$job reports SC2317 on non-HEAD branch script" "$out" 'SC2317'
+  assert_file_absent "$job does not execute shellcheck-sources.sh from un-checked-out ref" "$work/untrusted-ran"
 
   printf '#!/usr/bin/env bash\nf() {\n  return 0\n}\nf\n' >"$repo/dataflow.sh"
-  git -C "$repo" add dataflow.sh
-  git -C "$repo" commit -q -m "remove unreachable command"
+  mkdir -p "$repo/.lefthook" "$repo/gen"
+  printf 'export GEN_VAL=1\n' >"$repo/gen/untracked.sh"
+  printf '# shellcheck shell=sh\nmkdir -p "$1/gen" && cp gen/untracked.sh "$1/gen/untracked.sh"\n' >"$repo/.lefthook/shellcheck-sources.sh"
+  printf '#!/usr/bin/env bash\n# shellcheck source=gen/untracked.sh\n. gen/untracked.sh\necho "$GEN_VAL"\n' >"$repo/uses-gen.sh"
+  chmod +x "$repo/uses-gen.sh"
+  git -C "$repo" add dataflow.sh .lefthook/shellcheck-sources.sh uses-gen.sh
+  git -C "$repo" commit -q -m "remove unreachable command and source untracked helper"
   tip_sha="$(git -C "$repo" rev-parse HEAD)"
 
   out="$(cd "$repo" && env -u GITHUB_ACTIONS CLAUDECODE=1 sh "$remote/.lefthook/pre-push/standards-pre-push-shellcheck.sh" origin <<<"refs/heads/main $tip_sha refs/heads/main $base_sha" 2>&1)"
   rc=$?
-  assert_exit "$job passes after stated fix removes unreachable command" 0 "$rc"
+  assert_exit "$job passes after stated fix and resolves untracked sources from checked-out root" 0 "$rc"
+  rm -rf "$repo/gen" "$repo/.lefthook"
 
   out="$(cd "$repo" && env -u GITHUB_ACTIONS CLAUDECODE=1 sh "$remote/.lefthook/pre-push/standards-pre-push-shellcheck.sh" origin <<<"refs/heads/main $tip_sha refs/heads/main $tip_sha" 2>&1)"
   rc=$?

@@ -19,18 +19,8 @@ lib="$here/check-lib.sh"
 
 set -uo pipefail
 checks_init pre-push "$@" || exit 0
-
-if [[ ! -s "$CHECKS_TMP/push-ranges" ]]; then
-  remote="${1:-origin}"
-  remote_head="$(checks_remote_head "$remote")"
-  if [[ -n "$remote_head" ]]; then
-    head_sha="$(git rev-parse --verify --quiet HEAD 2>/dev/null || true)"
-    base_sha=""
-    [[ -z "$head_sha" ]] || base_sha="$(git merge-base "$head_sha" "$remote_head" 2>/dev/null || true)"
-    [[ -z "$head_sha" ]] || printf '%s %s\n' "${base_sha:-$CHECKS_EMPTY_TREE}" "$head_sha" >"$CHECKS_TMP/push-ranges"
-  fi
-fi
 [[ -s "$CHECKS_TMP/push-ranges" ]] || exit 0
+repo_root="$PWD"
 
 is_tip_shell_file() {
   local tip="$1" path="$2" first_line=""
@@ -94,11 +84,12 @@ while read -r base tip; do
   }
 
   (
-    cd "$tip_dir" || exit 1
-    rcfile="$(shellcheck_resolve_rcfile "$standards_root")"
     SHELLCHECK_SOURCE_TREE=""
     trap 'rm -rf -- ${SHELLCHECK_SOURCE_TREE:+"$SHELLCHECK_SOURCE_TREE"}' EXIT HUP INT TERM
+    cd "$repo_root" || exit 1
     shellcheck_prepare_sources standards-pre-push-shellcheck "${shell_files[@]}" || exit 1
+    cd "$tip_dir" || exit 1
+    rcfile="$(shellcheck_resolve_rcfile "$standards_root")"
     printf '%s\0' "${shell_files[@]}" | shellcheck_run_parallel full "$rcfile" "$SHELLCHECK_SOURCE_TREE"
   )
   rc=$?
