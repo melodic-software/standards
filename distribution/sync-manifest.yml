@@ -197,8 +197,10 @@ targets:
   melodic-software/.github:
     managed:
       - codeql-scan
+      - command-label-caller
       - editorconfig
       - issue-forms
+      - issue-triage-caller
       - pr-check-contract-caller
       - pr-review-caller
       - pr-template
@@ -206,11 +208,15 @@ targets:
       - red-main-recovery-caller
       - repository-text
       - telemetry-schedule-caller
+      - work-admission-caller
+      - work-implement-caller
   melodic-software/agent-prompts:
     managed:
       - biome
       - codeql-scan
+      - command-label-caller
       - editorconfig
+      - issue-triage-caller
       - node-runtime
       - npm-config
       - pr-check-contract-caller
@@ -220,6 +226,8 @@ targets:
       - repository-text
       - telemetry-schedule-caller
       - tsconfig
+      - work-admission-caller
+      - work-implement-caller
   melodic-software/automation-console:
     managed:
       - biome
@@ -293,9 +301,11 @@ targets:
   melodic-software/claude-code-account-rotation:
     managed:
       - codeql-scan
+      - command-label-caller
       - configuration-switches
       - dotnet-analysis
       - editorconfig
+      - issue-triage-caller
       - node-runtime
       - npm-config
       - pr-check-contract-caller
@@ -304,6 +314,8 @@ targets:
       - red-main-recovery-caller
       - repository-text
       - telemetry-schedule-caller
+      - work-admission-caller
+      - work-implement-caller
     dest-overrides:
       configuration-switches:
         components/configuration-switches/switches.json: src/ClaudeCodeAccountRotation.Core/Configuration/switches.json
@@ -455,7 +467,9 @@ targets:
     managed:
       - biome
       - codeql-scan
+      - command-label-caller
       - editorconfig
+      - issue-triage-caller
       - node-runtime
       - npm-config
       - pr-check-contract-caller
@@ -465,6 +479,8 @@ targets:
       - repository-text
       - telemetry-schedule-caller
       - tsconfig
+      - work-admission-caller
+      - work-implement-caller
   melodic-software/pr-pipeline-sandbox:
     managed:
       - codeql-scan

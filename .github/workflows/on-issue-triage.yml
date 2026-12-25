@@ -1,0 +1,89 @@
+name: On Issue Triage
+
+on:
+  issues:
+    types: [opened, reopened]
+  workflow_dispatch:
+    inputs:
+      issue-number:
+        description: Positive integer issue number to triage.
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: on-issue-triage-${{ inputs['issue-number'] || github.event.issue.number || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  verify-trigger:
+    name: Verify Trigger
+    if: >-
+      vars.AUTOMATION_LANES_ENABLED == 'true' &&
+      vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
+    cache-mode: none
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+    uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
+    with:
+      options-json: ${{ format('{{"bot-sender-ids":{0}}}', toJSON(github.event.sender.login == 'github-actions[bot]' && format('{0}', github.event.sender.id) || '')) }}
+
+  triage-work-item:
+    name: Triage Work Item
+    needs: [verify-trigger]
+    if: ${{ !cancelled() && needs.verify-trigger.outputs.proceed == 'true' }}
+    cache-mode: none
+    permissions:
+      contents: read
+      id-token: write
+      issues: write
+    uses: melodic-software/ci-workflows/.github/workflows/triage-work-item.yml@main
+    with:
+      issue-number: ${{ inputs['issue-number'] || format('{0}', github.event.issue.number) }}
+      options-json: ${{ format('{{"role":"issue-lane","skip-handoff-artifact":true,"config-path":"automation.json","broker-url":{0},"broker-audience":{1},"traceparent":{2}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.verify-trigger.outputs.traceparent)) }}
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN }}
+      FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
+
+  explore:
+    name: Explore
+    needs: [verify-trigger, triage-work-item]
+    if: >-
+      !cancelled() &&
+      needs.triage-work-item.outputs.should-invoke-investigation == 'true' &&
+      needs.triage-work-item.outputs.investigation-command == 'needs-exploration'
+    cache-mode: none
+    permissions:
+      contents: read
+      id-token: write
+      issues: write
+    uses: melodic-software/ci-workflows/.github/workflows/explore.yml@main
+    with:
+      issue-number: ${{ needs.triage-work-item.outputs.issue-number }}
+      options-json: ${{ format('{{"command-label":"needs-exploration","role":"automations","config-path":"automation.json","broker-url":{0},"broker-audience":{1},"traceparent":{2}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.triage-work-item.outputs.traceparent || needs.verify-trigger.outputs.traceparent)) }}
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
+      FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
+
+  research:
+    name: Research
+    needs: [verify-trigger, triage-work-item]
+    if: >-
+      !cancelled() &&
+      needs.triage-work-item.outputs.should-invoke-investigation == 'true' &&
+      needs.triage-work-item.outputs.investigation-command == 'needs-research'
+    cache-mode: none
+    permissions:
+      contents: read
+      id-token: write
+      issues: write
+    uses: melodic-software/ci-workflows/.github/workflows/research.yml@main
+    with:
+      issue-number: ${{ needs.triage-work-item.outputs.issue-number }}
+      options-json: ${{ format('{{"command-label":"needs-research","role":"automations","config-path":"automation.json","broker-url":{0},"broker-audience":{1},"traceparent":{2}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.triage-work-item.outputs.traceparent || needs.verify-trigger.outputs.traceparent)) }}
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
+      FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}

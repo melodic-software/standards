@@ -219,6 +219,15 @@ test("opt-in lane callers wire verify-trigger and enforce explicit trigger guard
     triage.jobs["triage-work-item"].secrets.CLAUDE_CODE_OAUTH_TOKEN,
     `\${{ secrets.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN }}`,
   );
+  assert.ok(
+    triage.jobs["triage-work-item"].with["options-json"].includes('"skip-handoff-artifact":true'),
+  );
+  assert.deepEqual(triage.jobs.explore.needs, ["verify-trigger", "triage-work-item"]);
+  assert.ok(triage.jobs.explore.uses.endsWith("/explore.yml@main"));
+  assert.ok(triage.jobs.explore.if.includes("should-invoke-investigation == 'true'"));
+  assert.deepEqual(triage.jobs.research.needs, ["verify-trigger", "triage-work-item"]);
+  assert.ok(triage.jobs.research.uses.endsWith("/research.yml@main"));
+  assert.ok(triage.jobs.research.if.includes("should-invoke-investigation == 'true'"));
 
   const commandLabel = parse(outputs["components/command-label/on-command-label.yml"]);
   assert.deepEqual(commandLabel.on.issues, { types: ["labeled"] });

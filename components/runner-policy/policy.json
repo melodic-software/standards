@@ -148,6 +148,51 @@
         "pull-requests": "write"
       }
     },
+    "melodic-software/ci-workflows/.github/workflows/pr-check-contract-private-callers.yml": {
+      "allowedInputs": ["target-repository", "base-ref", "head-ref"],
+      "allowedSecrets": {
+        "PRIVATE_CALLERS_TOKEN": "${{ secrets.PRIVATE_CALLERS_TOKEN }}",
+        "PRIVATE_CALLERS_REPOSITORIES": "${{ secrets.PRIVATE_CALLERS_REPOSITORIES }}"
+      },
+      "minimumCallerPermissions": { "contents": "read" }
+    },
+    "melodic-software/ci-workflows/.github/workflows/pr-check-contract-reusable.yml": {
+      "allowedInputs": [
+        "draft",
+        "exempt-authors",
+        "enforce-hold-label",
+        "allow-forks",
+        "options-json",
+        "config-path"
+      ],
+      "allowedSecrets": {},
+      "allowedCallerPermissions": { "contents": "read", "pull-requests": "write" }
+    },
+    "melodic-software/ci-workflows/.github/workflows/pr-require-checks-detect-changes.yml": {
+      "allowedInputs": ["filters", "defaults"],
+      "allowedSecrets": {},
+      "minimumCallerPermissions": { "contents": "read", "pull-requests": "read" }
+    },
+    "melodic-software/ci-workflows/.github/workflows/pr-require-checks-managed-files.yml": {
+      "allowedInputs": ["standards-ref", "repository", "base-ref", "head-ref"],
+      "allowedSecrets": {},
+      "minimumCallerPermissions": { "contents": "read", "pull-requests": "read" }
+    },
+    "melodic-software/ci-workflows/.github/workflows/pr-require-checks-queue-holds.yml": {
+      "allowedInputs": ["github-ref", "repository", "hold-labels", "options-json"],
+      "allowedSecrets": {},
+      "minimumCallerPermissions": { "contents": "read", "issues": "read", "pull-requests": "read" }
+    },
+    "melodic-software/ci-workflows/.github/workflows/pr-require-checks-review-verdict.yml": {
+      "allowedInputs": ["event-name", "pr-number", "head-sha", "options-json"],
+      "allowedSecrets": {},
+      "minimumCallerPermissions": {
+        "actions": "read",
+        "checks": "read",
+        "contents": "read",
+        "pull-requests": "read"
+      }
+    },
     "melodic-software/ci-workflows/.github/workflows/pr-review-resolve-trigger.yml": {
       "allowedInputs": ["head-sha", "pr-number", "verify-proceed"],
       "allowedSecrets": {},
