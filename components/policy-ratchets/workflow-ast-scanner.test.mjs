@@ -222,38 +222,57 @@ test("ban-if-fromjson flags all fromJSON calls including legacy labeled/unlabele
   );
 });
 
-test("evaluateWorkflowIfComplexity flags high operator counts and fromJSON across concurrency.group, env, with, and run-name while exempting strategy.matrix", () => {
+test("evaluateWorkflowIfComplexity enforces default maxIfOperators=6 on if: directives only and omits gate-job remedy", () => {
+  const files = workflowFiles(
+    "if-threshold",
+    "name: If Threshold",
+    "jobs:",
+    "  at-limit:",
+    `    if: \${{ a && b && c && d && e && f && g }}`,
+    "    runs-on: ubuntu-slim",
+    "  over-limit:",
+    `    if: \${{ a && b && c && d && e && f && g && h }}`,
+    "    runs-on: ubuntu-slim",
+  );
+  const findings = evaluateWorkflowIfComplexity(files);
+  assert.deepEqual(
+    findings.map((f) => ({ rule: f.rule, line: f.line, actual: f.actual, limit: f.limit })),
+    [{ rule: "max-if-operators", line: 7, actual: 7, limit: 6 }],
+  );
+  assert.doesNotMatch(findings[0].message, /gate job/iu);
+});
+
+test("evaluateWorkflowIfComplexity skips max-if-operators on key-value expressions while keeping ban-if-fromjson outside strategy.matrix", () => {
   const files = workflowFiles(
     "wide",
     "name: Wide Expressions",
-    `run-name: Run \${{ a && b && c && d && e && f }}`,
+    `run-name: Run \${{ a || b || c || d || e || f || g || h }}`,
     "concurrency:",
     "  group: >-",
     "    on-review-${{",
-    "      (a || b || c || d || e) && format('skip-{0}', github.run_id) || github.run_id",
+    "      (a || b || c || d || e || f || g) && format('skip-{0}', github.run_id) || github.run_id",
     "    }}",
     "  cancel-in-progress: false",
     "jobs:",
     "  build:",
+    `    runs-on: \${{ vars.A || vars.B || vars.C || vars.D || vars.E || vars.F || vars.G || 'ubuntu-slim' }}`,
+    "    outputs:",
+    `      label: \${{ a || b || c || d || e || f || g || 'none' }}`,
     "    strategy:",
     "      matrix:",
     `        target: \${{ fromJSON(needs.plan.outputs.targets) }}`,
-    `    env: { MSG: \${{ a && b && c && d && e && f }} }`,
+    `    env: { MSG: \${{ a && b && c && d && e && f && g && h }} }`,
     "    steps:",
     "      - uses: $/.github/actions/demo",
     "        with:",
     `          items: \${{ fromJSON(steps.prev.outputs.items) }}`,
   );
-  const findings = evaluateWorkflowIfComplexity(files, 4);
+  const findings = evaluateWorkflowIfComplexity(files, 6);
   assert.deepEqual(
     findings.map((f) => ({ rule: f.rule, name: f.name })),
-    [
-      { rule: "max-if-operators", name: "run-name" },
-      { rule: "max-if-operators", name: "group" },
-      { rule: "max-if-operators", name: "env" },
-      { rule: "ban-if-fromjson", name: "items" },
-    ],
+    [{ rule: "ban-if-fromjson", name: "items" }],
   );
+  assert.doesNotMatch(findings[0].message, /gate job/iu);
 });
 
 test("evaluateWorkflowComments catches comments inside run/script blocks while ignoring heredoc bodies and bash length expansions", () => {

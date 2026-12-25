@@ -66,7 +66,7 @@ const REMEDIES = [
   },
   {
     rule: "max-if-operators",
-    violation: workflow("      - if: a && b && c && d", "        run: echo go"),
+    violation: workflow("      - if: a && b && c && d && e && f && g && h", "        run: echo go"),
     fixed: workflow("      - if: steps.gate.outputs.run == 'true'", "        run: echo go"),
   },
   {

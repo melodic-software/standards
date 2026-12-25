@@ -70,7 +70,7 @@ function scanFileForNegatedCompoundIf(normalized, lines, severity, findings) {
       expression,
       name: "if",
       message:
-        "if: expression negates a compound condition. Fix: compare each value with what must be true (a == 'x' && b == 'y'), or decide in a script step or gate job and read its one affirmative output here. Not a fix: rewriting !(a || b) as !a && !b, double-negating with != 'false' or hiding conditions in format().",
+        "if: expression negates a compound condition. Fix: compare each value with what must be true (a == 'x' && b == 'y'), or decide in a script step and read its one affirmative output here. Not a fix: rewriting !(a || b) as !a && !b, double-negating with != 'false' or hiding conditions in format().",
     });
   }
 }
