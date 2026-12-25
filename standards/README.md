@@ -45,8 +45,10 @@ resolves relative to this directory.
 | design-for-change | designing or reviewing a module boundary, an extension point, configuration, dependency wiring, or a design pattern; any change whose reversal would edit many files | engineering/design-for-change.md |
 | deterministic-work-execution | counts, diffs, sorting, arithmetic, inventories; composing shell commands an agent runs | engineering/deterministic-work-execution.md |
 | documentation-and-citations | citing upstream docs or using a fact from them; labeling the basis of a recommendation | engineering/documentation-and-citations.md |
+| documentation-existence | adding, keeping or deleting a Markdown file; deciding where content belongs that is not code | engineering/documentation-existence.md |
 | filing-prs-and-issues | opening a pull request or filing an issue: the title rule, body sections, linkage line, issue fields per type, and the routing labels | process/filing-prs-and-issues.md |
 | github-actions-workflows | authoring or updating GitHub Actions workflows: `actions.lock`, `uses: $/...`, `parallel:` steps, and `upload-artifact@v7` `archive: false` | engineering/github-actions-workflows.md |
+| glossaries | creating, moving, changing or pruning a `GLOSSARY.md` or `GLOSSARY-MAP.md`; settling what a word means or which of two names to use | engineering/glossaries.md |
 | issue-tracker | filing, titling, triaging or closing an issue; choosing native Issue Statuses, `Work status`, fields, Issue Artifacts, `"Relates to"` links, or milestones | process/issue-tracker.md |
 | reference-dont-duplicate | a fact, value, or rule appearing in more than one place; origin or history notes in code or docs | engineering/reference-dont-duplicate.md |
 | review-policy-defaults | evaluating PR risk, architecture, decisions, or break-glass axes, policy cascade files, Dependabot/security-patch fast-track, or draft pull requests | review/policy-defaults.md |

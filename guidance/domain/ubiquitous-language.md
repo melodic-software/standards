@@ -12,4 +12,4 @@
 
 ## Build
 
-- Keep the glossary lean: only terms that remove ambiguity, with no globally understood concepts and no implementation details.
+- Keep the glossary lean, as [glossaries](https://github.com/melodic-software/standards/blob/main/standards/engineering/glossaries.md) says.
