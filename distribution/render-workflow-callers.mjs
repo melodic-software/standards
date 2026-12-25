@@ -754,7 +754,6 @@ on:
           - retro-audit
           - perf-hill-climb
           - custom
-        default: simplify-code
       mode:
         description: Execution mode (readonly emits artifacts only; draft-pr opens a draft PR on verified diff).
         required: false
@@ -799,7 +798,7 @@ jobs:
       pull-requests: read
     uses: ${ciUses(".github/workflows/ad-hoc-agent.yml")}
     with:
-      capability: \${{ inputs.capability || 'simplify-code' }}
+      capability: \${{ inputs.capability || 'custom' }}
       mode: \${{ inputs.mode || 'readonly' }}
       task-instructions: \${{ inputs.task_instructions || '' }}
       issue-artifact-ref: \${{ inputs.issue_artifact_ref || '' }}

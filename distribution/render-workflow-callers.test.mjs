@@ -258,6 +258,24 @@ test("opt-in lane callers wire verify-trigger and enforce explicit trigger guard
     "exclude_paths",
     "base_branch",
   ]);
+  assert.equal(adHoc.on.workflow_dispatch.inputs.capability.default, undefined);
+  assert.equal(
+    adHoc.jobs["run-ad-hoc-agent"].with.capability,
+    `\${{ inputs.capability || 'custom' }}`,
+  );
+  assert.deepEqual(
+    evaluateWorkflowIfComplexity([
+      {
+        path: ".github/workflows/on-ad-hoc-agent.yml",
+        content: outputs["components/ad-hoc-agent/on-ad-hoc-agent.yml"],
+      },
+      {
+        path: ".github/workflows/pr-verify-stateful.yml",
+        content: outputs["components/stateful-verify/pr-verify-stateful.yml"],
+      },
+    ]),
+    [],
+  );
   assert.ok(adHoc.jobs["run-ad-hoc-agent"].uses.endsWith("/ad-hoc-agent.yml@main"));
   assert.equal(
     adHoc.jobs["run-ad-hoc-agent"].secrets.CLAUDE_CODE_OAUTH_TOKEN,
