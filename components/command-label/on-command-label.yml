@@ -24,7 +24,8 @@ jobs:
     if: >-
       vars.AUTOMATION_LANES_ENABLED == 'true' &&
       vars.AUTOMATION_LANES_REPO_ENABLED == 'true' &&
-      github.event.sender.type != 'Bot'
+      github.event.sender.type != 'Bot' &&
+      (github.event_name != 'issues' || github.event.label.name == 'needs-exploration' || github.event.label.name == 'needs-research')
     cache-mode: none
     permissions:
       actions: read

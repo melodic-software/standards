@@ -85,11 +85,11 @@ callers=(
   components/pr-unblock/on-pull-request-unblock.yml
   components/pr-review/on-pull-request-review.yml
   components/red-main-recovery/on-red-main-recovery.yml
-  components/work-admission/on-work-admission.yml
   components/work-implement/on-work-implement.yml
 )
 rm "$project/.github/workflows/third-party-tag.yml"
 for caller in "${callers[@]}"; do cp "$caller" "$project/.github/workflows/"; done
+cp components/work-admission/on-work-admission.yml "$project/.github/workflows/"
 out="$(audit .)"
 rc=$?
 assert_exit 'the synced workflow_run callers audit clean with no repository overlay' 0 "$rc"
@@ -112,5 +112,6 @@ triggers="$(flagged_triggers "$out")"
 for caller in "${callers[@]}"; do
   assert_contains "control run flags the trigger of ${caller##*/}" "$triggers" "${caller##*/}:"
 done
+assert_not_contains 'schedule/dispatch work-admission caller has no dangerous-triggers finding' "$triggers" 'on-work-admission.yml:'
 
 [[ $FAILED -eq 0 ]] || exit 1
