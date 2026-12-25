@@ -72,7 +72,7 @@ are trusted only at their reviewed Git revision.
 | An exception becomes a blanket bypass or outlives its cause. | Exceptions are keyed to one entry, use an allowlisted reason with a justification, waive only named rules, and fail on an unused waiver or a missing entry. The pull-request cap is not waivable. | The exception-waive, unused-waiver, missing-entry, unknown-reason, unknown-waiver, and missing-justification cases in [`dependabot-policy.test.mjs`](dependabot-policy.test.mjs). |
 | YAML or JSON ambiguity hides a different policy. | The parser requires unique keys and disables aliases and merge keys; duplicate JSON members are rejected before `JSON.parse`, per [RFC 8259 section 4](https://www.rfc-editor.org/rfc/rfc8259#section-4). A non-`version: 2` config is a finding. | The malformed-config, duplicate-member, and unsupported-version cases in [`dependabot-policy.test.mjs`](dependabot-policy.test.mjs). |
 | The auto-merge reusable hardcodes a drifting `publisher-allowlist` default or stops delegating to the SSOT policy reader, so a dependency routed to AI review merges without review. | The lockstep fetches the reusable at `main` over the GitHub contents API (up to three attempts), requires its runner-policy contract, and fails on malformed YAML, missing SSOT delegation when static allowlists are omitted, or any non-empty hardcoded default that drifts from legacy `autoMerge.publishers`. | `npm run lint:dependabot-automerge-lockstep` in the `check-policies` CI job and [`automerge-lockstep.test.mjs`](automerge-lockstep.test.mjs). |
-| A compromised or hijacked non-major release of a dependency in `autoMerge.ecosystems`, including one whose install script runs in CI, merges without AI review. | Dependencies skip AI review only when every update is non-major (including `0.x` minors) within `own`, `platform`, or `ecosystem` `trustTiers` ([merge tiers](README.md#merge-tiers-for-dependabot-pull-requests)), passes `CI Status`, and is not listed in `autoMerge.reviewOnly`; `community`, `>=1.0` majors, and `reviewOnly` entries require a clean AI review verdict. The owner's acceptance is under Residual and accepted risk. | The cooldown cases in [`cooldown.test.mjs`](cooldown.test.mjs) and the trust-tier and review-only-directory-unused cases in [`dependabot-policy.test.mjs`](dependabot-policy.test.mjs), `trustTiers` and `autoMerge.reviewOnly` in [`policy.json`](policy.json), and the gate tests in the ci-workflows reusable. |
+| A compromised or hijacked non-major release of a dependency in `autoMerge.ecosystems`, including one whose install script runs in CI, merges without AI review. | Dependencies skip AI review only when every update is non-major within `own`, `platform`, or `ecosystem` `trustTiers` ([merge tiers](README.md#merge-tiers-for-dependabot-pull-requests)), none a minor below 1.0 outside `own`, passes `CI Status`, and is not listed in `autoMerge.reviewOnly`; `community`, majors, minors below 1.0 outside `own`, and `reviewOnly` entries require a clean AI review and stay open without one. The owner's acceptance is under Residual and accepted risk. | The cooldown cases in [`cooldown.test.mjs`](cooldown.test.mjs) and the trust-tier and review-only-directory-unused cases in [`dependabot-policy.test.mjs`](dependabot-policy.test.mjs), `trustTiers` and `autoMerge.reviewOnly` in [`policy.json`](policy.json), and the gate tests in the ci-workflows reusable. |
 | A compromised release of a zero-cooldown dependency (`fastTrack` or zero-cooldown `trustTiers`: `own` and `platform`) lands with no soak by design. | No soak by design ([fast track](README.md#fast-track)); merge-tier gates, `CI Status`, and `reviewOnly` controls still apply, and the acceptance is under Residual and accepted risk. `dependabot-policy.mjs` requires every `cooldown.exclude` pattern to be in `fastTrack` for that ecosystem (plus `own` for `github-actions`) or a zero-cooldown `trustTiers` (`own`/`platform`) pattern for that ecosystem (excluding match-all `"*"`), requires `semver-major-days >= cooldownDays.major` on SemVer ecosystems, and rejects unsupported `semver-*-days` keys on the others (`github-actions`, `docker`) so Dependabot does not reject `.github/dependabot.yml` at runtime. | The match-all, fast-track, zero-cooldown trustTier, outside-fast-track, major-class, missing-major, and unsupported-semver-days cases in [`cooldown.test.mjs`](cooldown.test.mjs). |
 | The analyzer floor and the patch class drift apart, so readers of `cooldownDays` and the analyzer enforce different soaks. | The analyzer refuses a policy whose `cooldownMinimumDays` differs from `cooldownDays.patch`. | The floor-differs case in [`cooldown.test.mjs`](cooldown.test.mjs). |
 | A change weakens validation unnoticed. | The central and repository schemas reject unknown shapes and reasons; the runtime is exactly locked; CI runs the behavioral tests and then audits this repository. | [`policy.schema.json`](policy.schema.json), [`dependabot-policy.schema.json`](dependabot-policy.schema.json), [`package-lock.json`](package-lock.json), and the `check-policies` CI job. |
@@ -89,16 +89,23 @@ are trusted only at their reviewed Git revision.
   [merge tiers](README.md#merge-tiers-for-dependabot-pull-requests). Having a
   person merge review-tier and major updates was considered and rejected by the
   owner: the AI review makes that call, and this risk is the accepted cost.
-- Accepted risk: a malicious non-major (including `0.x` minor) release in
-  `own`, `platform`, or `ecosystem` `trustTiers` across `autoMerge.ecosystems`
+- Accepted risk: a malicious non-major release in `own`, `platform`, or
+  `ecosystem` `trustTiers` across `autoMerge.ecosystems`
   (`github-actions`, `npm`, `pip`, `uv`, `nuget`, `dotnet-sdk`, `gomod`,
   `docker`) that outlasts its cooldown, passes `CI Status`, and is not in
   `autoMerge.reviewOnly` merges with no AI review, and its install script runs
-  wherever CI installs it.
+  wherever CI installs it. A minor below 1.0 outside `own` is no longer part of
+  this risk (owner decision 2026-12-23). A patch below 1.0 still is, although
+  [Semantic Versioning](https://semver.org/#spec-item-4) promises no
+  compatibility for it either.
+- A security update that raises a third-party package below 1.0 to a new minor
+  also waits for the review, so the fix lands later
+  ([merge tiers](README.md#merge-tiers-for-dependabot-pull-requests)).
 - Accepted risk: every `fastTrack` entry and zero-cooldown `trustTiers`
   (`own`, `platform`) pattern takes no cooldown when excluded in
   `dependabot.yml`. A compromised release that passes `CI Status` merges with no
-  soak and, when non-major and not in `autoMerge.reviewOnly`, no AI review.
+  soak and, when its tier's `autoMergeUpdates` lists the update and
+  `autoMerge.reviewOnly` does not, no AI review.
 - Accepted risk: a `melodic-software/*` release below 1.0 takes the auto tier
   when only its second or third version component changes, so a compromised own
   minor release that passes `CI Status` merges with no review. For `ci-workflows`

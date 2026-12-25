@@ -353,6 +353,12 @@ test("the shipped policy records v3 trustTiers, expanded ecosystems, and updated
   assert.ok(!Object.hasOwn(policy.trustTiers.ecosystem, "cooldownDays"));
   assert.ok(!Object.hasOwn(policy.trustTiers.community, "cooldownDays"));
   assert.equal(policy.trustTiers.community.skipAiReview, false);
+  const { own, ...others } = policy.trustTiers;
+  assert.ok(own.autoMergeUpdates.includes("zero-minor"));
+  for (const [name, tier] of Object.entries(others)) {
+    assert.ok(!tier.autoMergeUpdates.includes("zero-minor"), `${name} reviews a minor below 1.0`);
+    assert.equal(tier.nonMajorGate, "ai-review", `${name} waits for the AI review`);
+  }
   assert.deepEqual(policy.trustTiers.platform.ecosystems["dotnet-sdk"], ["*"]);
   assert.ok(policy.trustTiers.platform.ecosystems.gomod.includes("github.com/Microsoft/*"));
   assert.ok(policy.trustTiers.platform.ecosystems.gomod.includes("github.com/microsoft/*"));
