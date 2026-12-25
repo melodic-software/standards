@@ -75,22 +75,37 @@ export function removeBiomePlugins(caller: string): void {
   }
 }
 
-async function findBiomeBreaches(standards: string, caller: string): Promise<Finding[]> {
+async function findStaticAnalysisBreaches(
+  tool: string,
+  standards: string,
+  caller: string,
+  extraOptions: Readonly<Record<string, unknown>> = {},
+): Promise<Finding[]> {
   const module = path.resolve(process.env.CI_WORKFLOWS_DIR ?? "", STATIC_ANALYSIS);
   const { runStaticAnalysisCheck } = await import(pathToFileURL(module).href);
-  removeBiomePlugins(caller);
   const result: { blockingFindings?: Finding[] } | undefined = runStaticAnalysisCheck({
-    tool: "biome",
+    tool,
     rootDir: caller,
     standardsDir: standards,
-    includePlugins: false,
     env: tokenlessEnv,
+    ...extraOptions,
   });
   if (!Array.isArray(result?.blockingFindings)) {
     throw new Error("check-static-analysis returned no list of blocking findings");
   }
   return result.blockingFindings;
 }
+
+async function findBiomeBreaches(standards: string, caller: string): Promise<Finding[]> {
+  removeBiomePlugins(caller);
+  return await findStaticAnalysisBreaches("biome", standards, caller, { includePlugins: false });
+}
+
+const staticAnalysisCheck = (name: string, sources: readonly string[]): SharedCheck => ({
+  name,
+  sources,
+  findBlocking: (standards, caller) => findStaticAnalysisBreaches(name, standards, caller),
+});
 
 export const SHARED_CHECKS: readonly SharedCheck[] = [
   {
@@ -113,6 +128,15 @@ export const SHARED_CHECKS: readonly SharedCheck[] = [
     sources: ["components/biome/biome.json", "components/biome/biome-complexity.json"],
     findBlocking: findBiomeBreaches,
   },
+  staticAnalysisCheck("ruff", ["components/ruff/ruff-complexity.toml", "ruff.toml"]),
+  staticAnalysisCheck("golangci", [
+    "components/go-analysis/golangci-complexity.yml",
+    ".golangci.yml",
+  ]),
+  staticAnalysisCheck("ast-grep", ["components/ast-grep"]),
+  staticAnalysisCheck("ty", ["components/ty/ty.toml"]),
+  staticAnalysisCheck("hadolint", [".hadolint.yaml"]),
+  staticAnalysisCheck("yamllint", [".yamllint.yaml"]),
 ];
 
 function listChangedChecks(base: string): SharedCheck[] {

@@ -82,7 +82,7 @@ Shell tests skip locally when their tool is not installed. CI installs every too
 
 This repository is public, so `pr-require-checks.yml` jobs run on GitHub-hosted runners, which are free for it (`melodic-software/github-iac` [ADR 0008](https://github.com/melodic-software/github-iac/blob/main/docs/adr/0008-zero-hosted-actions-billing-posture.md)). They aggregate into the required `CI Status` check ([ADR 0023](https://github.com/melodic-software/github-iac/blob/main/docs/adr/0023-require-only-ci-status-and-pr-check-contract-never-an-ai-review.md)).
 
-The shared checks read the policy ratchets and the Biome rules live from `main`. A pull request that changes them runs [`check-callers.ts`](.github/capabilities/ci-tools/check-callers.ts), which clones each public repository that calls `run-checks.yml` and fails when one gets more blocking findings than with the base rules. The log is public, so private repositories are not read.
+The shared checks read the policy ratchets and static-analysis rules (`biome`, `ruff`, `golangci`, `ast-grep`, `ty`, `hadolint`, `yamllint`) live from `main`. A pull request that changes them runs [`check-callers.ts`](.github/capabilities/ci-tools/check-callers.ts), which clones each public repository that calls `run-checks.yml` and fails when one gets more blocking findings than with the base rules. The log is public, so private repositories are not read.
 
 Scheduled maintenance workflows fail on drift without opening issues, with three exceptions:
 
