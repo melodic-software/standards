@@ -148,7 +148,9 @@ jobs:
           .github/capabilities/ci-tools/**
           harness/shell/**
           PSScriptAnalyzerSettings.psd1
+          .lefthook/pre-commit/standards-psscriptanalyzer.sh
           components/lefthook/lib/**
+          components/lefthook/pipeline.yaml
           components/psscriptanalyzer/**
           **/*.ps1
           **/*.psm1
