@@ -25,10 +25,11 @@ A repository keeps these hand-written Markdown files and no others:
 - decision records and glossaries;
 - one `README.md`, at the root;
 - files a tool loads by their name or path, such as `AGENTS.md`, `CLAUDE.md`, `REVIEW.md` and issue templates;
+- files a check or another rule of the repository requires by name, such as the [`README.md`](https://github.com/melodic-software/standards/blob/main/harness/contracts/check-repo-contracts.mjs) and the [`THREAT-MODEL.md`](https://github.com/melodic-software/standards/blob/main/docs/component-lifecycle.md#threat-model) of a component in `standards`;
 - license texts;
 - Markdown the repository exists to deliver, such as a standard, a skill or a prompt.
 
-Navigation, policy and wiring go into these files, never into a page of their own. What a folder's `README.md` would say goes into the help of its command, its schema, a test, a decision record or its glossary, or nowhere when the code already says it. Plans, research, reviews and notes are working material and stay uncommitted.
+Navigation, policy and wiring go into these files, never into a page of their own. A runbook is a section of one of them or, better, a command. What a folder's `README.md` would say goes into the help of its command, its schema, a test, a decision record or its glossary, or nowhere when the code already says it. Plans, research, reviews and notes are working material and stay uncommitted.
 
 ## What is refused
 
