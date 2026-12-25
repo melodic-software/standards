@@ -408,6 +408,12 @@
   "jobNameExceptions": [],
   "exemptions": [
     {
+      "path": ".github/workflows/ad-hoc-agent.yml",
+      "repository": "melodic-software/ci-workflows",
+      "rules": ["workflow-filename"],
+      "reason": "Cross-repo OIDC broker policy in melodic-software/azure-iac pins ad-hoc-agent.yml as the stage-less workflow_call lane filename."
+    },
+    {
       "path": ".github/workflows/file-demotion-issues.yml",
       "repository": "melodic-software/claude-code-plugins",
       "rules": ["workflow-filename"],

@@ -16,8 +16,8 @@ import { DEFAULT_POLICY_PATH } from "./lib/exceptions.mjs";
 
 const POLICY = validatePolicy(JSON.parse(await readFile(DEFAULT_POLICY_PATH, "utf8")));
 
-test("canonical literal-ban policy declares all 15 rules with valid regexes", () => {
-  assert.equal(POLICY.rules.length, 15);
+test("canonical literal-ban policy declares all 16 rules with valid regexes", () => {
+  assert.equal(POLICY.rules.length, 16);
   for (const rule of POLICY.rules) {
     assert.ok(rule.fixGuidance.length > 0);
     assert.ok(rule.notAFix.length > 0);
@@ -36,7 +36,7 @@ async function scanFixture(t, files, policy = POLICY) {
   return (await scanRepository({ root, policy, useGit: false })).findings;
 }
 
-test("all 15 literal-ban rules trigger on matching violations with root-cause guidance", async (t) => {
+test("all 16 literal-ban rules trigger on matching violations with root-cause guidance", async (t) => {
   const findings = await scanFixture(t, {
     ".github/workflows/bad.yml": `name: Bad
 on: pull_request
@@ -56,6 +56,7 @@ jobs:
           gh label create foo
           echo "eval: run"
           git push --force origin feature
+          git switch --orphan dossier/pr-42
 `,
     ".github/ISSUE_TEMPLATE/task.yml": `name: Task
 labels:
@@ -298,6 +299,44 @@ jobs:
   assert.deepEqual(
     aliasFindings.map((item) => `${item.file}:${item.line}`).sort((a, b) => a.localeCompare(b)),
     [".github/workflows/scan.yml:8", "infra/Secrets.cs:1", "scripts/seal.sh:2"],
+  );
+});
+
+test("legacy-artifact-branch-ref bans dossier/ and investigation/item- in active automation while excluding changelogs, fixtures, evals, and tests", async (t) => {
+  const findings = await scanFixture(t, {
+    ".github/workflows/handoff.yml": `name: Handoff
+on: workflow_dispatch
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo "refs/heads/dossier/pr-42"
+      - run: echo "investigation/item-88"
+`,
+    ".github/actions/publish/run.mjs": `export const branch = "dossier/issue-5";\n`,
+    ".github/prompts/research.md": `Push findings to investigation/item-12.\n`,
+    "scripts/cleanup.sh": `#!/usr/bin/env bash\ngit branch -D dossier/10-slug\n`,
+    "plugins/work-items/skills/ship/SKILL.md": `Never write to dossier/pr-1.\n`,
+    "plugins/work-items/CHANGELOG.md": `Retired dossier/ branches and investigation/item-.\n`,
+    ".changes/work-items/retire.md": `Removed dossier/ branch creation.\n`,
+    ".github/actions/publish/run.test.mjs": `const branch = "dossier/issue-5";\n`,
+    "scripts/fixtures/sample.sh": `echo "investigation/item-9"\n`,
+    "scripts/tests/branch.sh": `echo "dossier/pr-9"\n`,
+    "plugins/planning/evals/sample.md": `Link: https://example.com/blob/dossier/300/RESEARCH.md\n`,
+    "scripts/ok.sh": `#!/usr/bin/env bash\ngh issue artifact upload 42 report.md\necho "subdossier/ok"\n`,
+  });
+
+  const branchFindings = findings.filter((item) => item.rule === "legacy-artifact-branch-ref");
+  assert.deepEqual(
+    branchFindings.map((item) => `${item.file}:${item.line}`).sort((a, b) => a.localeCompare(b)),
+    [
+      ".github/actions/publish/run.mjs:1",
+      ".github/prompts/research.md:1",
+      ".github/workflows/handoff.yml:7",
+      ".github/workflows/handoff.yml:8",
+      "plugins/work-items/skills/ship/SKILL.md:1",
+      "scripts/cleanup.sh:2",
+    ],
   );
 });
 

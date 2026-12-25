@@ -235,6 +235,43 @@
       "fixGuidance": "Use affirmative fail-closed checks (`== 'true'` for `*_ENABLED`, `!= 'true'` for `*_DISABLED` kill switches) per standards/engineering/configuration-switch-naming.md in melodic-software/standards.",
       "notAFix": "the same comparison behind `!`, or an exception.",
       "sourceStandard": "standards/engineering/configuration-switch-naming.md"
+    },
+    {
+      "id": "legacy-artifact-branch-ref",
+      "target": "content",
+      "pattern": "(?<![A-Za-z0-9_-])(?:dossier/|investigation/item-)",
+      "flags": "",
+      "pathGlobs": [
+        ".github/workflows/*.yml",
+        ".github/workflows/*.yaml",
+        ".github/actions/**/action.yml",
+        ".github/actions/**/action.yaml",
+        ".github/actions/**/*.mjs",
+        ".github/actions/**/*.cjs",
+        ".github/actions/**/*.js",
+        ".github/actions/**/*.ts",
+        ".github/actions/**/*.sh",
+        ".github/prompts/*.md",
+        "scripts/**",
+        ".github/scripts/**",
+        "plugins/**/*.md"
+      ],
+      "excludeGlobs": [
+        "**/CHANGELOG.md",
+        ".changes/**",
+        "**/*.test.*",
+        "**/*_test.go",
+        "**/test_*.py",
+        "**/tests/**",
+        "**/fixtures/**",
+        "**/testdata/**",
+        "**/evals/**",
+        "**/*.jsonl"
+      ],
+      "message": "Legacy orphan artifact branch prefix (`dossier/` or `investigation/item-`) referenced.",
+      "fixGuidance": "Attach sanitized logs, research findings, and verification bundles as native GitHub Issue Artifacts (`gh issue artifact`) instead of ephemeral Git branches per components/factory-handoff-contract/README.md in melodic-software/standards.",
+      "notAFix": "another ephemeral branch prefix such as `artifacts/`, or an exception.",
+      "sourceStandard": "components/factory-handoff-contract/README.md"
     }
   ]
 }

@@ -910,6 +910,23 @@ test("claude-code-plugins bespoke stage-free workflows pass only in claude-code-
   ]);
 });
 
+test("ci-workflows ad-hoc-agent.yml workflow-filename exemption applies only in ci-workflows", async () => {
+  const root = await repository({
+    workflows: {
+      "ad-hoc-agent.yml": oneJobDoc("Ad Hoc Agent", "on:\n  workflow_call: {}\n", {
+        jobId: "run-ad-hoc",
+        jobName: "Run Ad Hoc",
+        stepName: "Run check",
+      }),
+    },
+  });
+  assert.deepEqual(await enforce(root, { repository: "melodic-software/ci-workflows" }), []);
+  const otherRepoFindings = await enforce(root, { repository: "melodic-software/standards" });
+  assert.deepEqual(summary(otherRepoFindings), [
+    "error workflow-filename .github/workflows/ad-hoc-agent.yml",
+  ]);
+});
+
 await import("./local-clone-cases.mjs");
 await import("./partition-naming-cases.mjs");
 await import("./wave-0a-cases.mjs");
