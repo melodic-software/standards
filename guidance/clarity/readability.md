@@ -7,7 +7,7 @@
 
 ## Build and review
 
-- Keep only the comments the [comment rule](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/comment-keep-list/README.md) keeps, across the whole codebase, and have linting enforce it.
+- Keep only the comments the [comment rule](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/comment-keep-list.md) keeps, across the whole codebase, and have linting enforce it.
 
 ## Build and operate
 

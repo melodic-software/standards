@@ -6,7 +6,7 @@ It holds what every repository shares: `comment_posture: necessary`,
 `comment_lint: block`, the [doc-comment rule](#doc-comments), and the `comment_lint_allow` patterns for markers that
 more than one repository uses, each with its reader's link.
 Which comments `necessary` keeps, and what replaces the others, is the
-[comment rule](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/comment-keep-list/README.md).
+[comment rule](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/comment-keep-list.md).
 
 ## Why few comments
 

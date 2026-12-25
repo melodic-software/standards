@@ -61,7 +61,6 @@ jobs:
               ref: main
               path: .engineering-guidance
               sparse-checkout: |
-                docs/contracts/ecosystem-resolution
                 lib
                 plugins/code-metrics/scripts
                 plugins/engineering-guidance
