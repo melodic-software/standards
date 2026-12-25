@@ -38,6 +38,8 @@ const CHOSEN_ROLE_PREFIX =
   /^\$\{\{ vars\[format\('RUNNER_ROLE_\{0\}', inputs\.runner-role\)\] \|\| /u;
 const GITHUB_UBUNTU_LABEL = /^ubuntu-(?:slim|\d+\.\d+(?:-arm)?)$/u;
 const SHARED_WORKFLOW = /^(?:melodic-software\/ci-workflows\/|\$\/|\.\/)/iu;
+const INTERNAL_HELPER_WORKFLOW = /^(?:\$\/|\.\/)\.github\/workflows\/_[^/@]+\.ya?ml$/u;
+const FORWARDED_RUNNER_ROLE = /^\$\{\{ inputs\.runner-role \}\}$/u;
 const MATRIX_LABEL = /^\$\{\{ matrix\.([\w-]+) \}\}$/u;
 const EXPRESSION = /\$\{\{(?:'[^']*'|[^'])*?\}\}/gu;
 const STRING_LITERAL = /'[^']*'/gu;
@@ -306,7 +308,16 @@ function roleProblems(workflow, job, { label, traits }, catalog) {
   return problems;
 }
 
-function callProblems(job, catalog) {
+function forwardsDeclaredRole(workflow, job, role) {
+  return (
+    FORWARDED_RUNNER_ROLE.test(String(role ?? "")) &&
+    INTERNAL_HELPER_WORKFLOW.test(String(job.uses ?? "")) &&
+    isMap(workflow?.on?.workflow_call?.inputs) &&
+    Object.hasOwn(workflow.on.workflow_call.inputs, "runner-role")
+  );
+}
+
+function callProblems(workflow, job, catalog) {
   const { roles } = catalog;
   const roleNames = [...roles.keys()];
   const passed = isMap(job.with) ? job.with : {};
@@ -315,7 +326,7 @@ function callProblems(job, catalog) {
     ? RETIRED_INPUTS.filter((name) => valuesNamed(passed, name).length > 0)
     : [];
   return [
-    ...(role === undefined || roles.has(role)
+    ...(role === undefined || roles.has(role) || forwardsDeclaredRole(workflow, job, role)
       ? []
       : [`passes unknown runner role '${role}'; use one of ${roleNames.join(", ")}`]),
     ...retired.map(
@@ -326,7 +337,7 @@ function callProblems(job, catalog) {
 
 function jobProblems(workflow, job, isPublic, catalog) {
   if (typeof job.uses === "string") {
-    return callProblems(job, catalog);
+    return callProblems(workflow, job, catalog);
   }
   const { problem, role } = readRole(job, isPublic, catalog);
   if (problem) {
