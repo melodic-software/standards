@@ -29,6 +29,50 @@ function keyMismatch(textsPath, texts, namesPath, names) {
       ];
 }
 
+function validateLifecycle(lifecycle) {
+  if (lifecycle === undefined) return [];
+  const errors = [];
+  const {
+    holdAtCreation,
+    mergeQueuePushGuard,
+    prePrParity,
+    reviewBarrier,
+    heuristicGuardBaseline,
+    convergenceCircuitBreaker,
+  } = lifecycle;
+  if (!holdAtCreation?.guidance || !Array.isArray(holdAtCreation.fallbackHoldLabels)) {
+    errors.push(
+      "policy.json lifecycle.holdAtCreation must declare fallbackHoldLabels and guidance",
+    );
+  }
+  if (!mergeQueuePushGuard?.field || !mergeQueuePushGuard?.guidance) {
+    errors.push("policy.json lifecycle.mergeQueuePushGuard must declare field and guidance");
+  }
+  if (
+    prePrParity !== undefined &&
+    (!Array.isArray(prePrParity.sources) ||
+      prePrParity.sources.length === 0 ||
+      !prePrParity.guidance)
+  ) {
+    errors.push("policy.json lifecycle.prePrParity must declare non-empty sources and guidance");
+  }
+  if (reviewBarrier !== undefined && !reviewBarrier.guidance) {
+    errors.push("policy.json lifecycle.reviewBarrier must declare guidance");
+  }
+  if (heuristicGuardBaseline !== undefined && !heuristicGuardBaseline.guidance) {
+    errors.push("policy.json lifecycle.heuristicGuardBaseline must declare guidance");
+  }
+  if (
+    convergenceCircuitBreaker !== undefined &&
+    (!convergenceCircuitBreaker.configKey || !convergenceCircuitBreaker.guidance)
+  ) {
+    errors.push(
+      "policy.json lifecycle.convergenceCircuitBreaker must declare configKey and guidance",
+    );
+  }
+  return errors;
+}
+
 export function validateInputs(policy) {
   const { title, body } = policy;
   const optionalSections = body.optionalSections ?? [];
@@ -64,17 +108,7 @@ export function validateInputs(policy) {
   if (!body.nonClosingMarkers.includes(NON_CLOSING_MARKER)) {
     errors.push(`policy.json body.nonClosingMarkers no longer accepts "${NON_CLOSING_MARKER}"`);
   }
-  if (policy.lifecycle !== undefined) {
-    const { holdAtCreation, mergeQueuePushGuard } = policy.lifecycle;
-    if (!holdAtCreation?.guidance || !Array.isArray(holdAtCreation.fallbackHoldLabels)) {
-      errors.push(
-        "policy.json lifecycle.holdAtCreation must declare fallbackHoldLabels and guidance",
-      );
-    }
-    if (!mergeQueuePushGuard?.field || !mergeQueuePushGuard?.guidance) {
-      errors.push("policy.json lifecycle.mergeQueuePushGuard must declare field and guidance");
-    }
-  }
+  errors.push(...validateLifecycle(policy.lifecycle));
   return errors;
 }
 
@@ -139,12 +173,27 @@ function renderLifecycleSection(policy) {
   if (lifecycle === undefined) {
     return "";
   }
-  return `
-## Pull request lifecycle
-
-- **Hold at creation time:** ${lifecycle.holdAtCreation.guidance}
-- **Check merge queue before pushing:** ${lifecycle.mergeQueuePushGuard.guidance}
-`;
+  const bullets = [
+    `- **Hold at creation time:** ${lifecycle.holdAtCreation.guidance}`,
+    `- **Check merge queue before pushing:** ${lifecycle.mergeQueuePushGuard.guidance}`,
+  ];
+  if (lifecycle.prePrParity !== undefined) {
+    bullets.push(`- **Repo-parity pre-PR discovery:** ${lifecycle.prePrParity.guidance}`);
+  }
+  if (lifecycle.reviewBarrier !== undefined) {
+    bullets.push(`- **Synchronized reviewer barrier:** ${lifecycle.reviewBarrier.guidance}`);
+  }
+  if (lifecycle.heuristicGuardBaseline !== undefined) {
+    bullets.push(
+      `- **Round-1 allowlist-first baseline:** ${lifecycle.heuristicGuardBaseline.guidance}`,
+    );
+  }
+  if (lifecycle.convergenceCircuitBreaker !== undefined) {
+    bullets.push(
+      `- **Review convergence circuit-breaker:** ${lifecycle.convergenceCircuitBreaker.guidance}`,
+    );
+  }
+  return `\n## Pull request lifecycle\n\n${bullets.join("\n")}\n`;
 }
 
 export function renderGuide(policy, contract) {

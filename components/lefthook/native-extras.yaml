@@ -45,3 +45,16 @@ pre-commit:
                     - "*.jq"
                     - "**/*.jq"
                   fail_text: "Fix the jq syntax error at the line above, or install the missing tool. Not a fix: renaming or excluding the .jq file."
+                - name: standards-lychee-offline
+                  tags:
+                    - lint
+                    - markdown
+                    - links
+                    - lychee
+                  script: standards-lychee-offline.sh
+                  runner: sh
+                  args: "{staged_files}"
+                  glob:
+                    - "*.md"
+                    - "**/*.md"
+                  fail_text: "Fix the broken local link or anchor at each location above, or install the missing tool. https://lychee.cli.rs/ explains each check. Not a fix: removing valid links or adding a dead link to .lycheeignore."

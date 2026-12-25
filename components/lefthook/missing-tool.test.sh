@@ -55,6 +55,9 @@ with_stylua="$work/with-stylua"
 add_fake_tool "$with_stylua" stylua
 with_yamllint="$work/with-only-yamllint"
 add_fake_tool "$with_yamllint" yamllint
+with_lychee="$work/with-only-lychee"
+add_fake_tool "$with_lychee" lychee
+cp "$root/lychee.toml" "$remote/"
 
 plain="$work/plain"
 enforced="$work/enforced"
@@ -146,6 +149,8 @@ check_missing yamllint node ci.yml "$plain" "$basics:$with_yamllint"
 check_missing zizmor zizmor ci.yml "$plain" "$basics" 'the GitHub Actions security scan'
 check_missing hadolint hadolint Dockerfile "$plain" "$basics" 'the Dockerfile lint'
 check_missing lint-jq jq filter.jq "$plain" "$basics" 'the jq syntax check'
+check_missing lychee-offline lychee notes.md "$plain" "$basics" 'the offline link check'
+check_missing lychee-offline node notes.md "$enforced" "$basics:$with_lychee" 'the offline link check'
 check_missing literal-ban node ci.yml "$plain" "$basics" 'the literal-ban policy check'
 
 check_stated_install actionlint actionlint ci.yml
@@ -165,6 +170,7 @@ check_stated_install yamllint node ci.yml "$basics:$with_yamllint"
 check_stated_install zizmor zizmor ci.yml
 check_stated_install hadolint hadolint Dockerfile
 check_stated_install lint-jq jq filter.jq
+check_stated_install lychee-offline lychee notes.md
 check_stated_install literal-ban node ci.yml
 
 check_missing_gitleaks() {

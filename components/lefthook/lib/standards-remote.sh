@@ -18,7 +18,7 @@ make_standards_remote() {
   cp "$root/components/path-detection/machine-path-patterns.sh" "$remote/components/path-detection/"
   cp "$root/.gitleaks.toml" "$root/.editorconfig-checker.json" "$root/_typos.toml" \
     "$root/.markdownlint-cli2.jsonc" "$root/.shellcheckrc" "$root/.yamllint.yaml" "$root/ruff.toml" "$root/biome.jsonc" \
-    "$root/.hadolint.yaml" "$root/package.json" "$remote/"
+    "$root/.hadolint.yaml" "$root/lychee.toml" "$root/package.json" "$remote/"
   cp "$root/.github/actionlint.yaml" "$root/.github/zizmor.yaml" "$remote/.github/"
   cp "$root"/components/biome/{biome,biome-complexity}.json "$remote/components/biome/"
   write_check_defaults "$remote"

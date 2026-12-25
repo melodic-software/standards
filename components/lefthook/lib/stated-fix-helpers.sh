@@ -14,7 +14,7 @@ new_hook_consumer() {
     cp -R "$root/components/$component" "$remote/components/"
   done
   write_check_defaults "$remote"
-  cp "$root"/{.editorconfig-checker.json,.markdownlint-cli2.jsonc,.shellcheckrc,.yamllint.yaml,_typos.toml,package.json,ruff.toml} "$remote/"
+  cp "$root"/{.editorconfig-checker.json,.markdownlint-cli2.jsonc,.shellcheckrc,.yamllint.yaml,_typos.toml,lychee.toml,package.json,ruff.toml} "$remote/"
   cp "$root/.github/actionlint.yaml" "$remote/.github/"
   make_repo "$consumer"
   cp "$root/.editorconfig" "$consumer/"
@@ -26,7 +26,7 @@ stated_text() {
   awk -v job="$1" '
     $1 == "-" && $2 == "name:" { name = $3 }
     name == job && sub(/^ *fail_text: "/, "") { sub(/"$/, ""); print; exit }
-  ' "$root"/components/lefthook/{pipeline,lua,native-extras}.yaml
+  ' "$root"/components/lefthook/{pipeline,lua,native-extras,pre-push-extras}.yaml
 }
 
 run_job() {

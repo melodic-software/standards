@@ -118,6 +118,15 @@ Checks:
 - On follow-up rounds, review new and changed hunks only and never reopen or
   re-raise already-closed, resolved, or dismissed findings on untouched hunks
   unless new edits reintroduce the defect.
+- For a new or modified heuristic parser or guardrail, verify the allowlist-first
+  invariant in Round 1 (explicit safe baseline before heuristic narrowing) rather
+  than requesting ad-hoc denylist patches across multiple rounds.
+- Apply the Review Convergence Circuit-Breaker once a pull request reaches its
+  configured `loop.review-rounds` budget
+  (`standards/process/filing-prs-and-issues.md#pull-request-lifecycle`): classify
+  only regressions, crashes, security defects, or unmet acceptance criteria as
+  blocking (`🔴 Important`); route speculative grammar edge cases on heuristic
+  parsers as non-blocking (`🟡 Nit`) for a single follow-up hardening issue.
 - Apply the four-axis default policy (**Risk**, **Architecture**,
   **Decisions**, **Break-glass**) and treat edits to `docs/review/**`,
   `**/REVIEW-POLICY.md`, `REVIEW.md`, or `CODEOWNERS` as policy

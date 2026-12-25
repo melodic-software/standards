@@ -1,2 +1,2 @@
-[{lib/check-lib,comment-lint/comment-lint,guardrails/pre-commit-content,guardrails/pre-push-content}.sh]
+[{lib/check-lib,lib/pre-push-shellcheck,comment-lint/comment-lint,guardrails/pre-commit-content,guardrails/pre-push-content}.sh]
 shell_variant = bash
