@@ -273,3 +273,64 @@ test("checkRunnerRoles enforces strict LIGHT fallback and private variable valid
     },
   );
 });
+
+test("checkRunnerRoles allows reusable workflows to forward inputs.runner-role to internal helper workflows only", () => {
+  const forwarded = [
+    "name: Checks",
+    "on:",
+    "  workflow_call:",
+    "    inputs:",
+    "      runner-role:",
+    "        type: string",
+    "        default: LIGHT",
+    "jobs:",
+    "  helper:",
+    "    uses: $/.github/workflows/_helper.yml",
+    "    with:",
+    `      runner-role: ${expr("inputs.runner-role")}`,
+  ].join("\n");
+
+  withTempWorkflows({ "run-checks.yml": forwarded }, (root) => {
+    assert.deepEqual(
+      checkRunnerRoles({ root, isPublic: false, variables: VALID_PRIVATE_VARS }).findings,
+      [],
+    );
+  });
+
+  withTempWorkflows(
+    { "run-checks.yml": forwarded.replace("_helper.yml", "public-helper.yml") },
+    (root) => {
+      const { findings } = checkRunnerRoles({
+        root,
+        isPublic: false,
+        variables: VALID_PRIVATE_VARS,
+      });
+      assert.equal(findings.length, 1);
+      assert.match(
+        findings[0].message,
+        /passes unknown runner role '\$\{\{ inputs\.runner-role \}\}'/u,
+      );
+    },
+  );
+
+  withTempWorkflows(
+    {
+      "run-checks.yml": forwarded.replace(
+        "workflow_call:\n    inputs:\n      runner-role:\n        type: string\n        default: LIGHT",
+        "pull_request:",
+      ),
+    },
+    (root) => {
+      const { findings } = checkRunnerRoles({
+        root,
+        isPublic: false,
+        variables: VALID_PRIVATE_VARS,
+      });
+      assert.equal(findings.length, 1);
+      assert.match(
+        findings[0].message,
+        /passes unknown runner role '\$\{\{ inputs\.runner-role \}\}'/u,
+      );
+    },
+  );
+});
