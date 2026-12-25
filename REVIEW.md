@@ -114,11 +114,10 @@ Checks:
   (`standards/review/code-quality.md#style`).
 - Deduplicate findings at the pattern level: report a recurring pattern once
   with representative locations rather than repeating per-instance comments
-  across the diff (`standards/review/policy-defaults.md#finding-signal-discipline`).
+  across the diff.
 - On follow-up rounds, review new and changed hunks only and never reopen or
   re-raise already-closed, resolved, or dismissed findings on untouched hunks
-  unless new edits reintroduce the defect
-  (`standards/review/policy-defaults.md#finding-signal-discipline`).
+  unless new edits reintroduce the defect.
 - Apply the four-axis default policy (**Risk**, **Architecture**,
   **Decisions**, **Break-glass**) and treat edits to `docs/review/**`,
   `**/REVIEW-POLICY.md`, `REVIEW.md`, or `CODEOWNERS` as policy
