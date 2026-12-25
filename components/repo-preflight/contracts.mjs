@@ -14,6 +14,30 @@ export const SKIP_REASONS = Object.freeze({
 
 const DEFAULT_PROCESS_TIMEOUT_MS = 30_000;
 const MAX_BUFFER_BYTES = 16 * 1024 * 1024;
+const DEFAULT_BATCH_MAX_BYTES = 16_000;
+
+export function batchPaths(paths, maxBytes = DEFAULT_BATCH_MAX_BYTES) {
+  if (paths.length === 0) {
+    return [];
+  }
+  const batches = [];
+  let current = [];
+  let currentBytes = 0;
+  for (const item of paths) {
+    const itemBytes = Buffer.byteLength(item, "utf8") + 1;
+    if (current.length > 0 && currentBytes + itemBytes > maxBytes) {
+      batches.push(current);
+      current = [];
+      currentBytes = 0;
+    }
+    current.push(item);
+    currentBytes += itemBytes;
+  }
+  if (current.length > 0) {
+    batches.push(current);
+  }
+  return batches;
+}
 
 export class PreflightConfigurationError extends Error {
   constructor(message) {
@@ -125,32 +149,42 @@ export function execProcess({
   timeoutMs = DEFAULT_PROCESS_TIMEOUT_MS,
 }) {
   return new Promise((resolve) => {
-    execFile(
-      command,
-      args,
-      {
-        cwd,
-        env,
-        encoding: "utf8",
-        timeout: timeoutMs,
-        maxBuffer: MAX_BUFFER_BYTES,
-      },
-      (error, stdout, stderr) => {
-        if (!error) {
-          resolve({ status: 0, stdout: stdout ?? "", stderr: stderr ?? "", errorCode: null });
-          return;
-        }
-        const status = typeof error.code === "number" ? error.code : null;
-        const errorCode = typeof error.code === "string" ? error.code : null;
-        resolve({
-          status,
-          stdout: stdout ?? "",
-          stderr: stderr ?? "",
-          errorCode,
-          timedOut: Boolean(error.killed),
-        });
-      },
-    );
+    try {
+      execFile(
+        command,
+        args,
+        {
+          cwd,
+          env,
+          encoding: "utf8",
+          timeout: timeoutMs,
+          maxBuffer: MAX_BUFFER_BYTES,
+        },
+        (error, stdout, stderr) => {
+          if (!error) {
+            resolve({ status: 0, stdout: stdout ?? "", stderr: stderr ?? "", errorCode: null });
+            return;
+          }
+          const status = typeof error.code === "number" ? error.code : null;
+          const errorCode = typeof error.code === "string" ? error.code : null;
+          resolve({
+            status,
+            stdout: stdout ?? "",
+            stderr: stderr ?? "",
+            errorCode,
+            timedOut: Boolean(error.killed),
+          });
+        },
+      );
+    } catch (syncError) {
+      resolve({
+        status: null,
+        stdout: "",
+        stderr: syncError instanceof Error ? syncError.message : String(syncError),
+        errorCode: typeof syncError?.code === "string" ? syncError.code : "SPAWN_ERROR",
+        timedOut: false,
+      });
+    }
   });
 }
 

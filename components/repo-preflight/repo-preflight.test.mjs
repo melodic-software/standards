@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
   chmodSync,
+  copyFileSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -19,6 +20,7 @@ import { powershellAnalyzerAdapter } from "./adapters/powershell-analyzer-adapte
 import { parseZizmorJson, zizmorAdapter } from "./adapters/zizmor-adapter.mjs";
 import { main } from "./cli.mjs";
 import {
+  batchPaths,
   createDiagnostic,
   PreflightConfigurationError,
   SKIP_REASONS,
@@ -131,6 +133,11 @@ test("registry supports fast/full profiles, --only, --skip, and fails closed on 
     () => defaultRegistry.select({ surface: "check", profile: "fast", only: ["nonexistent"] }),
     PreflightConfigurationError,
   );
+  assert.throws(
+    () => defaultRegistry.select({ surface: "check", profile: "fast", only: ["pr-contract"] }),
+    PreflightConfigurationError,
+  );
+  assert.deepEqual(batchPaths(["a.txt", "b.txt", "c.txt"], 12), [["a.txt", "b.txt"], ["c.txt"]]);
 });
 
 test("ast-grep adapter matches all 6 rule languages and powershell adapter matches PowerShell extensions", () => {
@@ -491,6 +498,87 @@ test("workflow-policies retains unchanged workflow findings when concurrency-pol
         (d) =>
           d.file === ".github/workflows/pr-demo.yml" && d.message.includes("concurrency-missing"),
       ),
+    );
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test("discoverChangedFiles fails closed on unknown base ref and unrelated history without merge base", async () => {
+  const repo = initTempGitRepo({ "README.md": "# demo\n" });
+  try {
+    await assert.rejects(
+      () => discoverChangedFiles({ repoRoot: repo, baseRef: "does-not-exist" }),
+      PreflightConfigurationError,
+    );
+
+    const badBaseIo = captureIo();
+    assert.equal(
+      await main(["check", "--repo", repo, "--changed", "--base", "does-not-exist"], badBaseIo.io),
+      2,
+    );
+
+    execFileSync("git", ["checkout", "-q", "--orphan", "orphan-base"], { cwd: repo });
+    writeFileSync(path.join(repo, "orphan.txt"), "x\n", "utf8");
+    execFileSync("git", ["add", "orphan.txt"], { cwd: repo });
+    execFileSync("git", ["commit", "-q", "-m", "chore: orphan"], { cwd: repo });
+    execFileSync("git", ["checkout", "-q", "main"], { cwd: repo });
+
+    await assert.rejects(
+      () => discoverChangedFiles({ repoRoot: repo, baseRef: "orphan-base" }),
+      PreflightConfigurationError,
+    );
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test("discoverChangedFiles resolves repository top-level when invoked from a subdirectory", async () => {
+  const repo = initTempGitRepo({ "sub/dir/file.txt": "base\n", "root.txt": "base\n" });
+  try {
+    execFileSync("git", ["checkout", "-q", "-b", "feat/subdir"], { cwd: repo });
+    writeFileSync(path.join(repo, "root.txt"), "changed\n", "utf8");
+    const discovered = await discoverChangedFiles({
+      repoRoot: path.join(repo, "sub", "dir"),
+      baseRef: "main",
+    });
+    assert.deepEqual(discovered.files, ["root.txt"]);
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test("powershell-analyzer enforces built-in PSScriptAnalyzer rules alongside custom rules", async (t) => {
+  const probe = await powershellAnalyzerAdapter.probeCapability({ env: process.env });
+  if (!probe.available) {
+    t.skip("pwsh is not available in this environment");
+    return;
+  }
+  const repo = initTempGitRepo({ "README.md": "# ps\n" });
+  try {
+    const fixture = path.join(
+      REPO_ROOT,
+      "components",
+      "psscriptanalyzer",
+      "fixtures",
+      "bad",
+      "Violations.ps1.txt",
+    );
+    copyFileSync(fixture, path.join(repo, "Violations.ps1"));
+    const report = await runRepoPreflightChecks({
+      repoRoot: repo,
+      files: ["Violations.ps1"],
+      only: ["powershell-analyzer"],
+    });
+    const check = report.checks[0];
+    if (check.status === "skipped" && check.skipReason === SKIP_REASONS.CAPABILITY_UNAVAILABLE) {
+      t.skip("PSScriptAnalyzer module is not installed in this environment");
+      return;
+    }
+    assert.equal(check.status, "failed");
+    assert.ok(
+      check.diagnostics.some((d) => d.message.includes("PSAvoidUsingCmdletAliases")),
+      JSON.stringify(check.diagnostics),
     );
   } finally {
     rmSync(repo, { recursive: true, force: true });

@@ -39,43 +39,75 @@ async function resolveDefaultBaseRef(repoRoot) {
   return "";
 }
 
+async function resolveGitTopLevel(repoRoot) {
+  const result = await execProcess({
+    command: "git",
+    args: ["-C", repoRoot, "rev-parse", "--show-toplevel"],
+    cwd: repoRoot,
+  });
+  return result.status === 0 && result.stdout.trim().length > 0
+    ? path.resolve(result.stdout.trim())
+    : path.resolve(repoRoot);
+}
+
+function assertGitSuccess(result, description) {
+  if (result.status === 0) {
+    return;
+  }
+  const detail = (result.stderr || result.stdout || "git command failed").trim().split(/\r?\n/u)[0];
+  throw new PreflightConfigurationError(`${description} failed: ${detail}`);
+}
+
 export async function discoverChangedFiles({ repoRoot, baseRef = "" }) {
-  const resolvedBase = baseRef || (await resolveDefaultBaseRef(repoRoot));
+  const topLevel = await resolveGitTopLevel(repoRoot);
+  if (baseRef && (await resolveCommit(topLevel, baseRef)) === null) {
+    throw new PreflightConfigurationError(
+      `Base ref "${baseRef}" could not be resolved in ${topLevel}.`,
+    );
+  }
+  const resolvedBase = baseRef || (await resolveDefaultBaseRef(topLevel));
   const [branchDiff, unstagedDiff, stagedDiff, untracked] = await Promise.all([
     resolvedBase
       ? execProcess({
           command: "git",
-          args: ["-C", repoRoot, "diff", "--name-only", "-z", `${resolvedBase}...HEAD`],
-          cwd: repoRoot,
+          args: ["-C", topLevel, "diff", "--name-only", "-z", `${resolvedBase}...HEAD`],
+          cwd: topLevel,
         })
-      : Promise.resolve({ status: 1, stdout: "" }),
+      : Promise.resolve({ status: 0, stdout: "", stderr: "" }),
     execProcess({
       command: "git",
-      args: ["-C", repoRoot, "diff", "--name-only", "-z"],
-      cwd: repoRoot,
+      args: ["-C", topLevel, "diff", "--name-only", "-z"],
+      cwd: topLevel,
     }),
     execProcess({
       command: "git",
-      args: ["-C", repoRoot, "diff", "--cached", "--name-only", "-z"],
-      cwd: repoRoot,
+      args: ["-C", topLevel, "diff", "--cached", "--name-only", "-z"],
+      cwd: topLevel,
     }),
     execProcess({
       command: "git",
-      args: ["-C", repoRoot, "ls-files", "--others", "--exclude-standard", "-z"],
-      cwd: repoRoot,
+      args: ["-C", topLevel, "ls-files", "--others", "--exclude-standard", "-z"],
+      cwd: topLevel,
     }),
   ]);
 
+  if (resolvedBase) {
+    assertGitSuccess(branchDiff, `git diff ${resolvedBase}...HEAD`);
+  }
+  assertGitSuccess(unstagedDiff, "git diff");
+  assertGitSuccess(stagedDiff, "git diff --cached");
+  assertGitSuccess(untracked, "git ls-files --others");
+
   const combined = new Set([
-    ...(branchDiff.status === 0 ? splitNullPaths(branchDiff.stdout) : []),
-    ...(unstagedDiff.status === 0 ? splitNullPaths(unstagedDiff.stdout) : []),
-    ...(stagedDiff.status === 0 ? splitNullPaths(stagedDiff.stdout) : []),
-    ...(untracked.status === 0 ? splitNullPaths(untracked.stdout) : []),
+    ...splitNullPaths(branchDiff.stdout),
+    ...splitNullPaths(unstagedDiff.stdout),
+    ...splitNullPaths(stagedDiff.stdout),
+    ...splitNullPaths(untracked.stdout),
   ]);
 
   const files = [...combined].sort((left, right) => left.localeCompare(right));
 
-  return { baseRef: resolvedBase, files };
+  return { repoRoot: topLevel, baseRef: resolvedBase, files };
 }
 
 async function walkDirectoryFiles(rootDir) {
@@ -242,7 +274,7 @@ export async function runRepoPreflightChecks({
   registry = defaultRegistry,
 } = {}) {
   const startedAt = performance.now();
-  const resolvedRoot = path.resolve(repoRoot);
+  const resolvedRoot = await resolveGitTopLevel(path.resolve(repoRoot));
   const selectedAdapters = registry.select({
     surface: "check",
     profile,

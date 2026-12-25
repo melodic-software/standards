@@ -67,6 +67,15 @@ export function createPreflightRegistry(adapters = DEFAULT_ADAPTERS) {
       assertKnownIds(only, "--only");
       assertKnownIds(skip, "--skip");
 
+      for (const id of only) {
+        const adapter = byId.get(id);
+        if (!adapter.surfaces.includes(surface)) {
+          throw new PreflightConfigurationError(
+            `Check "${id}" does not support surface "${surface}" (supported: ${adapter.surfaces.join(", ")}).`,
+          );
+        }
+      }
+
       const onlySet = new Set(only);
       const skipSet = new Set(skip);
 

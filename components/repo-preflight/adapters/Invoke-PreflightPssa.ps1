@@ -29,7 +29,7 @@ $customRules = @(Get-ChildItem -LiteralPath $CustomRulePath -Filter '*.psm1' -Fi
 $diagnostics = foreach ($target in $Paths) {
     $escaped = [WildcardPattern]::Escape($target)
     $results = if ($customRules.Count -gt 0) {
-        Invoke-ScriptAnalyzer -Path $escaped -Settings $SettingsPath -CustomRulePath $customRules
+        Invoke-ScriptAnalyzer -Path $escaped -Settings $SettingsPath -CustomRulePath $customRules -IncludeDefaultRules
     } else {
         Invoke-ScriptAnalyzer -Path $escaped -Settings $SettingsPath
     }

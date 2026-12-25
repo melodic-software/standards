@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 
-import { createDiagnostic, execProcess, probeExecutable } from "../contracts.mjs";
+import { batchPaths, createDiagnostic, execProcess, probeExecutable } from "../contracts.mjs";
 
 const CHECK_ID = "zizmor";
 const STANDARDS_ROOT = path.resolve(import.meta.dirname, "../../..");
@@ -83,39 +83,44 @@ export const zizmorAdapter = Object.freeze({
     }
     const command = repoContext.env?.ZIZMOR_BIN || "zizmor";
     const configPath = resolveZizmorConfig(repoContext.repoRoot);
-    const result = await execProcess({
-      command,
-      args: [
-        "--offline",
-        "--no-progress",
-        "--quiet",
-        "--format",
-        "json",
-        "--config",
-        configPath,
-        "--",
-        ...existingFiles,
-      ],
-      cwd: repoContext.repoRoot,
-      env: repoContext.env,
-    });
-    const payload = result.stdout.trim();
-    if (payload.startsWith("[")) {
-      return parseZizmorJson(payload);
+    const diagnostics = [];
+    for (const batch of batchPaths(existingFiles)) {
+      const result = await execProcess({
+        command,
+        args: [
+          "--offline",
+          "--no-progress",
+          "--quiet",
+          "--format",
+          "json",
+          "--config",
+          configPath,
+          "--",
+          ...batch,
+        ],
+        cwd: repoContext.repoRoot,
+        env: repoContext.env,
+      });
+      const payload = result.stdout.trim();
+      if (payload.startsWith("[")) {
+        diagnostics.push(...parseZizmorJson(payload));
+        continue;
+      }
+      if (result.status !== 0) {
+        const detail = (result.stderr || payload || "no output").trim().split(/\r?\n/u)[0];
+        diagnostics.push(
+          createDiagnostic({
+            checkId: CHECK_ID,
+            severity: "error",
+            file: null,
+            line: null,
+            message: `zizmor execution failed (exit ${String(result.status ?? result.errorCode)}): ${detail}`,
+            remediation: "Verify zizmor installation and .github/zizmor.yaml configuration.",
+          }),
+        );
+        return diagnostics;
+      }
     }
-    if (result.status !== 0) {
-      const detail = (result.stderr || payload || "no output").trim().split(/\r?\n/u)[0];
-      return [
-        createDiagnostic({
-          checkId: CHECK_ID,
-          severity: "error",
-          file: null,
-          line: null,
-          message: `zizmor execution failed (exit ${String(result.status ?? result.errorCode)}): ${detail}`,
-          remediation: "Verify zizmor installation and .github/zizmor.yaml configuration.",
-        }),
-      ];
-    }
-    return [];
+    return diagnostics;
   },
 });

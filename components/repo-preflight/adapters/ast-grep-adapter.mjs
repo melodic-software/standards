@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 
-import { createDiagnostic, execProcess, probeExecutable } from "../contracts.mjs";
+import { batchPaths, createDiagnostic, execProcess, probeExecutable } from "../contracts.mjs";
 
 const CHECK_ID = "ast-grep";
 const STANDARDS_ROOT = path.resolve(import.meta.dirname, "../../..");
@@ -69,39 +69,47 @@ export const astGrepAdapter = Object.freeze({
     if (!resolved.available) {
       return [];
     }
-    const result = await execProcess({
-      command: resolved.command,
-      args: ["scan", "--config", SG_CONFIG_PATH, "--json=compact", "--", ...existingFiles],
-      cwd: repoContext.repoRoot,
-      env: repoContext.env,
-    });
-    const payload = result.stdout.trim();
-    if (payload.startsWith("[")) {
-      const matches = JSON.parse(payload);
-      return matches.map((item) =>
-        createDiagnostic({
-          checkId: CHECK_ID,
-          severity: item.severity === "warning" ? "warning" : "error",
-          file: item.file ?? null,
-          line: typeof item.range?.start?.line === "number" ? item.range.start.line + 1 : null,
-          message: `[${item.ruleId}] ${item.message}`,
-          remediation: item.note ?? "Refactor the matched construct to satisfy the ast-grep rule.",
-        }),
-      );
+    const diagnostics = [];
+    for (const batch of batchPaths(existingFiles)) {
+      const result = await execProcess({
+        command: resolved.command,
+        args: ["scan", "--config", SG_CONFIG_PATH, "--json=compact", "--", ...batch],
+        cwd: repoContext.repoRoot,
+        env: repoContext.env,
+      });
+      const payload = result.stdout.trim();
+      if (payload.startsWith("[")) {
+        const matches = JSON.parse(payload);
+        diagnostics.push(
+          ...matches.map((item) =>
+            createDiagnostic({
+              checkId: CHECK_ID,
+              severity: item.severity === "warning" ? "warning" : "error",
+              file: item.file ?? null,
+              line: typeof item.range?.start?.line === "number" ? item.range.start.line + 1 : null,
+              message: `[${item.ruleId}] ${item.message}`,
+              remediation:
+                item.note ?? "Refactor the matched construct to satisfy the ast-grep rule.",
+            }),
+          ),
+        );
+        continue;
+      }
+      if (result.status !== 0) {
+        const detail = (result.stderr || result.stdout || "no output").trim().split(/\r?\n/u)[0];
+        diagnostics.push(
+          createDiagnostic({
+            checkId: CHECK_ID,
+            severity: "error",
+            file: null,
+            line: null,
+            message: `ast-grep execution failed (exit ${String(result.status ?? result.errorCode)}): ${detail}`,
+            remediation: "Verify ast-grep installation and components/ast-grep/sgconfig.yaml.",
+          }),
+        );
+        return diagnostics;
+      }
     }
-    if (result.status !== 0) {
-      const detail = (result.stderr || result.stdout || "no output").trim().split(/\r?\n/u)[0];
-      return [
-        createDiagnostic({
-          checkId: CHECK_ID,
-          severity: "error",
-          file: null,
-          line: null,
-          message: `ast-grep execution failed (exit ${String(result.status ?? result.errorCode)}): ${detail}`,
-          remediation: "Verify ast-grep installation and components/ast-grep/sgconfig.yaml.",
-        }),
-      ];
-    }
-    return [];
+    return diagnostics;
   },
 });

@@ -40,7 +40,7 @@ export const prContractAdapter = Object.freeze({
         line: null,
         message: `[${item.rule}] ${item.field}: ${item.message}`,
         remediation:
-          "Run 'pr-preflight describe' to inspect this repository's effective PR contract.",
+          "Run 'node components/repo-preflight/cli.mjs describe --repo <dir>' (or 'pr-preflight describe' when installed) to inspect this repository's effective PR contract.",
       }),
     );
   },
