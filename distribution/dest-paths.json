@@ -46,6 +46,7 @@
       ".github/standards/biome/biome.json",
       ".github/standards/tsconfig/tsconfig.json",
       ".github/workflows/maintenance-scan-codeql.yml",
+      ".github/workflows/on-ad-hoc-agent.yml",
       ".github/workflows/on-command-label.yml",
       ".github/workflows/on-issue-triage.yml",
       ".github/workflows/on-pull-request-merge.yml",
@@ -56,6 +57,7 @@
       ".github/workflows/on-work-admission.yml",
       ".github/workflows/on-work-implement.yml",
       ".github/workflows/pr-check-contract.yml",
+      ".github/workflows/pr-verify-stateful.yml",
       ".node-version",
       ".npmrc"
     ],

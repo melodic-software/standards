@@ -1,6 +1,9 @@
 version: 2
 
 components:
+  ad-hoc-agent-caller:
+    files:
+      components/ad-hoc-agent/on-ad-hoc-agent.yml: .github/workflows/on-ad-hoc-agent.yml
   biome:
     files:
       components/biome/biome-complexity.json: .github/standards/biome/biome-complexity.json
@@ -150,6 +153,9 @@ components:
   security-scan-caller:
     files:
       components/security-scan/maintenance-scan-secrets-and-code.yml: .github/workflows/maintenance-scan-secrets-and-code.yml
+  stateful-verify-caller:
+    files:
+      components/stateful-verify/pr-verify-stateful.yml: .github/workflows/pr-verify-stateful.yml
   telemetry-schedule-caller:
     files:
       components/telemetry-schedule/on-telemetry-schedule.yml: .github/workflows/on-telemetry-schedule.yml
@@ -230,6 +236,7 @@ targets:
       - work-implement-caller
   melodic-software/automation-console:
     managed:
+      - ad-hoc-agent-caller
       - biome
       - codeql-scan
       - command-label-caller
@@ -243,6 +250,7 @@ targets:
       - pr-unblock-caller
       - red-main-recovery-caller
       - repository-text
+      - stateful-verify-caller
       - telemetry-schedule-caller
       - tsconfig
       - work-admission-caller

@@ -1,0 +1,14 @@
+# Ad hoc agent caller
+
+Sync-managed thin caller workflow (`.github/workflows/on-ad-hoc-agent.yml`) rendered from `renderAdHocAgent` in [`distribution/render-workflow-callers.mjs`](../../distribution/render-workflow-callers.mjs) (verified in CI by `npm run lint:workflow-callers`) and distributed via `distribution/sync-manifest.yml` to opt-in repositories enrolled in parameterized ad hoc cloud agent execution.
+
+## Ownership and delivery
+
+| Manifest component | Source | Destination |
+| --- | --- | --- |
+| `ad-hoc-agent-caller` | `components/ad-hoc-agent/on-ad-hoc-agent.yml` | `.github/workflows/on-ad-hoc-agent.yml` |
+
+## Contract
+
+- Triggers strictly on `workflow_dispatch` with operator/console inputs (`capability`, `mode`, `task_instructions`, `issue_artifact_ref`, `exclude_paths`, `base_branch`), gated on `AUTOMATION_LANES_ENABLED == 'true'` and `AUTOMATION_LANES_REPO_ENABLED == 'true'`.
+- Delegates directly to `melodic-software/ci-workflows/.github/workflows/ad-hoc-agent.yml@main` (`actions.lock: []`) with least-privilege permissions (`actions: read`, `contents: read`, `id-token: write`, `issues: read`, `pull-requests: read`) and the `automations` role secrets.
