@@ -519,6 +519,41 @@ lvl="$(cd "$repo_cfg" && bash "$SUT" --level HEAD HEAD~1 2>/dev/null)"
 rc=$?
 check 'automation.json home with no policy files still resolves block level in CI' '0 block' "$rc $lvl"
 
+repo_home_repair="$(mktemp -d "$TMP/repo-home-repair.XXXXXX")"
+git -C "$repo_home_repair" init -q -b main
+git -C "$repo_home_repair" config user.email t@example.com
+git -C "$repo_home_repair" config user.name t
+mkdir -p "$repo_home_repair/config" "$repo_home_repair/src"
+printf 'comment_lint: block\ncomment_posture: necessary\n' >"$repo_home_repair/config/comment-policy.yaml"
+printf '{"schemaVersion":1,"conventions":{"home":"missing-dir"}}\n' >"$repo_home_repair/automation.json"
+printf 'def f():\n    return 1\n' >"$repo_home_repair/src/app.py"
+git -C "$repo_home_repair" add -A
+git -C "$repo_home_repair" commit -q --no-gpg-sign -m 'base with broken conventions.home'
+printf '{"schemaVersion":1,"conventions":{"home":"config"}}\n' >"$repo_home_repair/automation.json"
+git -C "$repo_home_repair" add automation.json
+git -C "$repo_home_repair" commit -q --no-gpg-sign -m 'repair conventions.home to config'
+lvl="$(cd "$repo_home_repair" && bash "$SUT" --level HEAD HEAD~1 2>/dev/null)"
+rc=$?
+check 'repairing bad base conventions.home to config resolves policy from config/' '0 block' "$rc $lvl"
+(cd "$repo_home_repair" && bash "$SUT" HEAD HEAD~1 >/dev/null 2>&1)
+check 'change that only repairs bad base conventions.home passes gate' '0' "$?"
+
+repo_home_omit="$(mktemp -d "$TMP/repo-home-omit.XXXXXX")"
+git -C "$repo_home_omit" init -q -b main
+git -C "$repo_home_omit" config user.email t@example.com
+git -C "$repo_home_omit" config user.name t
+mkdir -p "$repo_home_omit/docs/conventions"
+printf 'comment_lint: block\ncomment_posture: necessary\n' >"$repo_home_omit/docs/conventions/comment-policy.yaml"
+printf '{"schemaVersion":1,"conventions":{"home":"../escape"}}\n' >"$repo_home_omit/automation.json"
+git -C "$repo_home_omit" add -A
+git -C "$repo_home_omit" commit -q --no-gpg-sign -m 'base with invalid conventions.home'
+printf '{"schemaVersion":1}\n' >"$repo_home_omit/automation.json"
+git -C "$repo_home_omit" add automation.json
+git -C "$repo_home_omit" commit -q --no-gpg-sign -m 'omit conventions.home to fall back to docs/conventions'
+lvl="$(cd "$repo_home_omit" && bash "$SUT" --level HEAD HEAD~1 2>/dev/null)"
+rc=$?
+check 'omitting bad base conventions.home in repair falls back to docs/conventions' '0 block' "$rc $lvl"
+
 if ((fails > 0)); then
   printf '%d check(s) failed\n' "$fails" >&2
   exit 1
