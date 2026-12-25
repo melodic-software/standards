@@ -2,6 +2,7 @@ import { renderTemplate } from "./contract-docs.mjs";
 import {
   checkCompositeBehavior,
   checkHookBehavior,
+  checkPreflightBehavior,
   parseCompositeSections,
 } from "./lockstep-behavior.mjs";
 import { CONSUMER_REPOSITORIES, collect, DriftError } from "./lockstep-constants.mjs";
@@ -220,6 +221,7 @@ export function checkCopies(policy, texts) {
   run(gate.behavior);
   run(gate.verdictReads);
   run(() => checkHookBehavior(texts.hookValidator, policy, "hook validator (behavior)"));
+  run(() => checkPreflightBehavior(policy, "pr-preflight (behavior)"));
   return errors;
 }
 

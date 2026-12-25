@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { performance } from "node:perf_hooks";
@@ -165,7 +165,89 @@ test("pr-preflight and the contract read a policy keyword's base form alike", ()
       policy: { ...policy, body },
     }).map((item) => item.rule);
   assert.deepEqual(closingRules("Dispatch #4"), []);
-  assert.deepEqual(closingRules("This does not dispatch #4"), ["negated-closing-keyword"]);
+  assert.deepEqual(closingRules("This does not dispatch #4"), [
+    "closing-keyword-missing",
+    "negated-closing-keyword",
+  ]);
+  assert.deepEqual(closingRules("This does not dispatch #4\nRefs: #5"), [
+    "negated-closing-keyword",
+  ]);
+});
+
+test("pr-preflight accepts Refs/Relates to non-closing markers and Revert titles", () => {
+  const policy = loadPrPolicy();
+  const bodyWithRefs = GOOD_BODY.replace("Closes #173", "- Refs: melodic-software/control-hub#89");
+  assert.deepEqual(
+    runPrPreflight({
+      title: 'Revert "feat(policy): rollback change"',
+      body: bodyWithRefs,
+      policy,
+    }),
+    [],
+  );
+});
+
+test("pr-preflight --repo-root layers template sections, automation.json, and source-control.yaml", async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "pr-preflight-repo-"));
+  try {
+    mkdirSync(path.join(dir, ".github"), { recursive: true });
+    writeFileSync(
+      path.join(dir, ".github", "PULL_REQUEST_TEMPLATE.md"),
+      "<!-- comment -->\n## Motivation\n\n## Testing\n",
+      "utf8",
+    );
+    writeFileSync(
+      path.join(dir, "automation.json"),
+      JSON.stringify({
+        checks: {
+          prContract: {
+            types: ["feat", "fix"],
+            requireScope: true,
+            issueRefPattern: "PROJ-[0-9]+",
+          },
+        },
+      }),
+      "utf8",
+    );
+
+    const passIo = captureIo();
+    const passCode = await main(
+      [
+        "--repo-root",
+        dir,
+        "--title",
+        "feat(core): add widget",
+        "--body",
+        "Refs: PROJ-42\n\n## Motivation\nNeeded.\n\n## Testing\nTested.\n",
+        "--json",
+      ],
+      passIo.io,
+    );
+    assert.equal(passCode, 0, passIo.read().stdout);
+    assert.equal(JSON.parse(passIo.read().stdout).ok, true);
+
+    const failIo = captureIo();
+    const failCode = await main(
+      [
+        "--repo-root",
+        dir,
+        "--title",
+        "chore: unscoped and disallowed type",
+        "--body",
+        "Refs: #42\n\n## Summary\nWrong template heading.\n",
+        "--json",
+      ],
+      failIo.io,
+    );
+    assert.equal(failCode, 1);
+    const parsed = JSON.parse(failIo.read().stdout);
+    const rules = ruleSet(parsed.findings);
+    assert.ok(rules.has("title-not-conventional"));
+    assert.ok(rules.has("section-missing"));
+    assert.ok(rules.has("closing-keyword-missing"));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("pr-preflight help names every title option", async () => {

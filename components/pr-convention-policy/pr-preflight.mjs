@@ -6,12 +6,12 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
+import { resolveRepoPrContract } from "./describe-contract.mjs";
 import {
-  buildClosingKeywordPattern,
   ConfigurationError,
   compareFindings,
+  findNegatedCloserFindings,
   parseUniqueJson,
-  stripRenderedHtmlComments,
   validatePolicy,
   validatePullRequest,
 } from "./pr-convention-policy.mjs";
@@ -32,65 +32,18 @@ export function loadPrPolicy(policyPath = DEFAULT_POLICY_PATH) {
   return validatePolicy(parsed, policyPath);
 }
 
-const HELP_TEXT = `Usage: pr-preflight.mjs (--title <title> | --title-file <path>) [--body <body> | --body-file <path> | --stdin] [--policy <path>] [--json]
+const HELP_TEXT = `Usage: pr-preflight.mjs (--title <title> | --title-file <path>) [--body <body> | --body-file <path> | --stdin] [--repo-root <dir>] [--policy <path>] [--json]
 
 Fast (<100ms) local pull-request contract preflight backed directly by
 components/pr-convention-policy/policy.json and pr-convention-policy.mjs.
+When --repo-root is supplied, repository-local PR templates, automation.json
+(checks.prContract.*), and docs/conventions/source-control.yaml are layered in.
 
 Exit codes:
   0  Pull request title and body satisfy the contract
   1  One or more contract findings
   2  Invalid arguments or configuration error
 `;
-
-function findNegationTrigger(words, { triggerWords, triggerSuffixes, affirmative }) {
-  for (let i = 0; i < words.length; i += 1) {
-    const lower = words[i].toLowerCase();
-    const pair = i + 1 < words.length ? `${lower} ${words[i + 1].toLowerCase()}` : "";
-    if (pair && affirmative.includes(pair)) {
-      i += 1;
-      continue;
-    }
-    if (triggerWords.has(lower) || triggerSuffixes.some((suffix) => lower.endsWith(suffix))) {
-      return words[i];
-    }
-  }
-  return null;
-}
-
-function scanLineForNegatedClosers(line, matcher, config) {
-  const findings = [];
-  for (const match of line.matchAll(matcher)) {
-    const before = line.slice(0, match.index).replaceAll("\u2019", "'");
-    const clause = before.split(/[.!?;,]/u).at(-1) ?? "";
-    const words = (clause.match(/[A-Za-z][A-Za-z']*/gu) ?? []).slice(-config.wordWindow);
-    const trigger = findNegationTrigger(words, config);
-    if (trigger !== null) {
-      findings.push({
-        rule: "negated-closing-keyword",
-        field: "body",
-        message: `Negated closing reference "${match[0]}" (trigger "${trigger}"); use a non-closing marker (Refs: #N) instead.`,
-      });
-    }
-  }
-  return findings;
-}
-
-function findNegatedCloserFindings(body, policy) {
-  const { triggerWords, triggerSuffixes, affirmativePhrases, wordWindow } =
-    policy.body.negatedClosers;
-  const config = {
-    triggerWords: new Set(triggerWords.map((w) => w.toLowerCase())),
-    triggerSuffixes: triggerSuffixes.map((s) => s.toLowerCase()),
-    affirmative: affirmativePhrases.map((p) => p.toLowerCase()),
-    wordWindow,
-  };
-  const rendered = stripRenderedHtmlComments(body ?? "");
-  const matcher = buildClosingKeywordPattern(policy.body.closingKeywords, "giu");
-  return rendered
-    .split(/\r?\n/u)
-    .flatMap((line) => scanLineForNegatedClosers(line, matcher, config));
-}
 
 export function runPrPreflight({ title, body = "", policy }) {
   const baseFindings = validatePullRequest({ title, body }, policy);
@@ -109,6 +62,7 @@ export function parsePreflightArgs(argv) {
         help: { default: false, short: "h", type: "boolean" },
         json: { default: false, type: "boolean" },
         policy: { default: DEFAULT_POLICY_PATH, type: "string" },
+        "repo-root": { type: "string" },
         stdin: { default: false, type: "boolean" },
         title: { type: "string" },
         "title-file": { type: "string" },
@@ -149,6 +103,7 @@ export function parsePreflightArgs(argv) {
       title,
       body,
       policyPath: values.policy,
+      repoRoot: values["repo-root"] ?? null,
       json: values.json,
     };
   } catch (error) {
@@ -168,7 +123,10 @@ export async function main(
       io.stdout.write(HELP_TEXT);
       return 0;
     }
-    const policy = loadPrPolicy(options.policyPath);
+    const policy = options.repoRoot
+      ? resolveRepoPrContract({ repoRoot: options.repoRoot, policyPath: options.policyPath })
+          .effectivePolicy
+      : loadPrPolicy(options.policyPath);
     const findings = runPrPreflight({ title: options.title, body: options.body, policy });
     if (options.json) {
       io.stdout.write(`${JSON.stringify({ ok: findings.length === 0, findings }, null, 2)}\n`);

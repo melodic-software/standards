@@ -1,0 +1,494 @@
+#!/usr/bin/env node
+
+import fs from "node:fs";
+import path from "node:path";
+import process from "node:process";
+import { pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
+
+import {
+  escapeWorkflowData,
+  escapeWorkflowProperty,
+  parseWorkflowDocument,
+  readJobLines,
+} from "../github-actions-conventions/workflow-yaml.mjs";
+
+const RULE = "runner-roles";
+const WORKFLOWS_DIRECTORY = ".github/workflows";
+const RUNNER_ROLES_REL_PATH = path.join("components", "runner-roles", "runner-roles.json");
+export const DEFAULT_RUNNER_ROLES_PATH = path.join(import.meta.dirname, "runner-roles.json");
+
+const LIGHT_FALLBACK = "ubuntu-slim";
+const STANDARD_FALLBACK = "ubuntu-24.04";
+const SMALL_MACHINE_MINUTES = 15;
+const LIGHT_FALLBACKS = new Set([LIGHT_FALLBACK, STANDARD_FALLBACK]);
+
+const CALLER_CHOICE = {
+  label: "a role its caller chooses",
+  traits: { small: true },
+};
+const PLATFORM_LABELS = new Set(["ubuntu-24.04-arm", "windows-2025", "macos-26"]);
+const RETIRED_INPUTS = ["runner", "agent-runner", "control-runner"];
+const MOVABLE_WRITES = new Set(["issues", "pull-requests"]);
+const NAMED_ROLE = /^\$\{\{ vars\.RUNNER_ROLE_([A-Z_]+) \|\| '([^']+)' \}\}$/u;
+const CHOSEN_ROLE_EXPRESSION = `\${{ vars[format('RUNNER_ROLE_{0}', inputs.runner-role)] || (contains(inputs.runner-role, 'LIGHT') && '${LIGHT_FALLBACK}' || '${STANDARD_FALLBACK}') }}`;
+const CHOSEN_ROLE_STATIC_FALLBACK =
+  /^\$\{\{ vars\[format\('RUNNER_ROLE_\{0\}', inputs\.runner-role\)\] \|\| '([^']+)' \}\}$/u;
+const CHOSEN_ROLE_PREFIX =
+  /^\$\{\{ vars\[format\('RUNNER_ROLE_\{0\}', inputs\.runner-role\)\] \|\| /u;
+const GITHUB_UBUNTU_LABEL = /^ubuntu-(?:slim|\d+\.\d+(?:-arm)?)$/u;
+const SHARED_WORKFLOW = /^(?:melodic-software\/ci-workflows\/|\$\/|\.\/)/iu;
+const MATRIX_LABEL = /^\$\{\{ matrix\.([\w-]+) \}\}$/u;
+const EXPRESSION = /\$\{\{(?:'[^']*'|[^'])*?\}\}/gu;
+const STRING_LITERAL = /'[^']*'/gu;
+const SECRETS_CONTEXT = /(?<![\w.-])secrets\b(?:\.([A-Za-z_][\w-]*))?/giu;
+
+export class RunnerRolesError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "RunnerRolesError";
+  }
+}
+
+const isMap = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+
+function resolveRoleFallback(entry, roleName) {
+  if (typeof entry.defaultRunner === "string" && entry.defaultRunner.trim() !== "") {
+    return entry.defaultRunner.trim();
+  }
+  return roleName.includes("LIGHT") ? LIGHT_FALLBACK : STANDARD_FALLBACK;
+}
+
+function allowsModelSecrets(entry, capabilities, roleName) {
+  if (typeof capabilities.modelSecrets === "boolean") {
+    return capabilities.modelSecrets;
+  }
+  const groups = Array.isArray(entry.allowedSecretGroups)
+    ? entry.allowedSecretGroups
+    : Array.isArray(capabilities.allowedSecretGroups)
+      ? capabilities.allowedSecretGroups
+      : [];
+  return groups.includes("modelCredentials") || roleName === "AGENT";
+}
+
+function toRoleTraits(entry, roleName, strict) {
+  const capabilities = isMap(entry.capabilities) ? entry.capabilities : {};
+  const fallback = resolveRoleFallback(entry, roleName);
+  const small =
+    capabilities.compute === undefined
+      ? fallback === LIGHT_FALLBACK
+      : capabilities.compute === "small" || capabilities.compute === "light";
+  const containers =
+    typeof capabilities.containers === "boolean"
+      ? capabilities.containers
+      : roleName === "BUILD" || roleName === "HOSTED_BUILD";
+  const credentials =
+    typeof entry.credentialsAllowed === "boolean"
+      ? entry.credentialsAllowed
+      : capabilities.trustBoundary === "github-hosted" ||
+        capabilities.trustBoundary === "immutable-hosted";
+  const modelSecrets = allowsModelSecrets(entry, capabilities, roleName);
+  const acceptedFallbacks = strict || !small ? new Set([fallback]) : LIGHT_FALLBACKS;
+  return {
+    fallback,
+    acceptedFallbacks,
+    ...(small ? { small: true } : {}),
+    ...(containers ? { containers: true } : {}),
+    ...(credentials ? { credentials: true } : {}),
+    ...(modelSecrets ? { modelSecrets: true } : {}),
+  };
+}
+
+function buildRolesMap(entries, { strict = false } = {}) {
+  const roles = new Map();
+  for (const entry of entries) {
+    if (!entry || typeof entry.role !== "string" || entry.role.trim() === "") {
+      continue;
+    }
+    const roleName = entry.role.trim();
+    roles.set(roleName, toRoleTraits(entry, roleName, strict));
+  }
+  return roles;
+}
+
+function readSecretGroup(parsed) {
+  const candidates = [
+    parsed?.secretGroups?.modelCredentials?.secrets,
+    parsed?.secretGroups?.modelCredentials,
+    parsed?.capabilitySecrets?.modelCredentials,
+    parsed?.modelCredentials,
+  ];
+  for (const candidate of candidates) {
+    if (Array.isArray(candidate) && candidate.length > 0) {
+      return new Set(
+        candidate
+          .filter((item) => typeof item === "string" && item.trim() !== "")
+          .map((item) => item.trim().toUpperCase()),
+      );
+    }
+  }
+  return new Set();
+}
+
+function readCatalogFile(source, strict) {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(source, "utf8"));
+    const roles = buildRolesMap(Array.isArray(parsed?.roles) ? parsed.roles : [], { strict });
+    if (roles.size === 0) {
+      throw new Error("it lists no roles");
+    }
+    const modelSecrets = readSecretGroup(parsed);
+    if (modelSecrets.size === 0) {
+      throw new Error("it lists no model secrets");
+    }
+    return { roles, modelSecrets, source };
+  } catch (error) {
+    throw new RunnerRolesError(
+      `The shared runner roles could not be read from ${source}, so no workflow was checked: ${error.message}. Fix ${RUNNER_ROLES_REL_PATH} in melodic-software/standards, then rerun this job.`,
+    );
+  }
+}
+
+export function loadRunnerRolesCatalog({
+  standardsRoot = "",
+  runnerRolesPath = "",
+  strict = false,
+} = {}) {
+  const trimmedPath = runnerRolesPath.trim();
+  if (trimmedPath !== "") {
+    return readCatalogFile(path.resolve(trimmedPath), strict);
+  }
+  const trimmedStandards = standardsRoot.trim();
+  if (trimmedStandards !== "") {
+    return readCatalogFile(path.join(trimmedStandards, RUNNER_ROLES_REL_PATH), strict);
+  }
+  return readCatalogFile(DEFAULT_RUNNER_ROLES_PATH, strict);
+}
+
+const valuesNamed = (map, name) =>
+  Object.keys(map)
+    .filter((key) => key.toLowerCase() === name.toLowerCase())
+    .map((key) => map[key]);
+
+function matrixValues(job, key) {
+  const matrix = job.strategy?.matrix;
+  if (!isMap(matrix)) {
+    return [];
+  }
+  const include = valuesNamed(matrix, "include").flat();
+  const lists = valuesNamed(matrix, key);
+  const isLiteral =
+    include.every(isMap) &&
+    lists.every(Array.isArray) &&
+    [matrix, ...include].every((map) => Object.keys(map).every((name) => !name.includes("${{")));
+  return isLiteral ? [...lists.flat(), ...include.flatMap((entry) => valuesNamed(entry, key))] : [];
+}
+
+function isPlatformCheck(job, text, isPublic) {
+  if (!isPublic) {
+    return false;
+  }
+  const matrixKey = MATRIX_LABEL.exec(text)?.[1];
+  const labels = matrixKey ? matrixValues(job, matrixKey) : [text];
+  return (
+    labels.some((label) => PLATFORM_LABELS.has(label)) &&
+    labels.every((label) => PLATFORM_LABELS.has(label) || label === STANDARD_FALLBACK)
+  );
+}
+
+function readRole(job, isPublic, catalog) {
+  const { roles } = catalog;
+  const roleNames = [...roles.keys()];
+  const text = typeof job["runs-on"] === "string" ? job["runs-on"] : "";
+  if (text === CHOSEN_ROLE_EXPRESSION) {
+    return { role: CALLER_CHOICE };
+  }
+  const chosenStatic = CHOSEN_ROLE_STATIC_FALLBACK.exec(text);
+  if (chosenStatic) {
+    return {
+      problem: `falls back to '${chosenStatic[1]}'; write ${CHOSEN_ROLE_EXPRESSION}`,
+    };
+  }
+  if (CHOSEN_ROLE_PREFIX.test(text)) {
+    return {
+      problem: `uses an unexpected fallback expression; write ${CHOSEN_ROLE_EXPRESSION}`,
+    };
+  }
+  const named = NAMED_ROLE.exec(text);
+  if (named) {
+    const [, label, fallback] = named;
+    const traits = roles.get(label);
+    if (!traits) {
+      return {
+        problem: `names unknown runner role '${label}'; use one of ${roleNames.join(", ")}`,
+      };
+    }
+    if (!traits.acceptedFallbacks.has(fallback)) {
+      return {
+        problem: `falls back to '${fallback}'; ${label} falls back to '${traits.fallback}'`,
+      };
+    }
+    return { role: { label, traits } };
+  }
+  if (isPlatformCheck(job, text, isPublic)) {
+    return { role: null };
+  }
+  return {
+    problem: `has runs-on ${JSON.stringify(job["runs-on"])}, which names no runner role; write \${{ vars.RUNNER_ROLE_<ROLE> || '${LIGHT_FALLBACK}' }} for LIGHT/HOSTED_LIGHT or '${STANDARD_FALLBACK}' for BUILD/AGENT/HOSTED_BUILD`,
+  };
+}
+
+function refusedPermissions(permissions) {
+  if (!isMap(permissions)) {
+    return [
+      typeof permissions === "string" ? `permissions: ${permissions}` : "undeclared permissions",
+    ];
+  }
+  return Object.entries(permissions)
+    .filter(([scope, access]) => access === "write" && !MOVABLE_WRITES.has(scope))
+    .map(([scope]) => `${scope}: write`);
+}
+
+function strings(node) {
+  if (typeof node === "string") {
+    return [node];
+  }
+  return node !== null && typeof node === "object" ? Object.values(node).flatMap(strings) : [];
+}
+
+function refusedSecrets(node, allowModelSecrets, allowedModelSecrets) {
+  const refused = [];
+  const expressions = strings(node).flatMap((text) => [...text.matchAll(EXPRESSION)]);
+  for (const [expression] of expressions) {
+    const code = expression.replace(STRING_LITERAL, "''");
+    for (const [, name] of code.matchAll(SECRETS_CONTEXT)) {
+      const secret = name?.toUpperCase();
+      if (secret === undefined) {
+        refused.push("the secrets context in a form other than secrets.NAME");
+      } else if (
+        secret !== "GITHUB_TOKEN" &&
+        !(allowModelSecrets && allowedModelSecrets.has(secret))
+      ) {
+        refused.push(`secret ${secret}`);
+      }
+    }
+  }
+  return [...new Set(refused)];
+}
+
+function heldCredentials(workflow, job, { modelSecrets = false }, allowedModelSecrets) {
+  return [
+    ...refusedPermissions(job.permissions ?? workflow.permissions),
+    ...(job.environment !== undefined && !modelSecrets ? ["a deployment environment"] : []),
+    ...refusedSecrets([workflow.env, job], modelSecrets, allowedModelSecrets),
+  ];
+}
+
+function roleProblems(workflow, job, { label, traits }, catalog) {
+  const problems = [];
+  const held = traits.credentials
+    ? []
+    : heldCredentials(workflow, job, traits, catalog.modelSecrets);
+  if (held.length > 0) {
+    problems.push(
+      `holds ${held.join(", ")} on ${label}, which may leave GitHub; use HOSTED_LIGHT or HOSTED_BUILD`,
+    );
+  }
+  if (!traits.containers && (job.container ?? job.services) !== undefined) {
+    problems.push(`runs a container on ${label}; only BUILD and HOSTED_BUILD run containers`);
+  }
+  const minutes = job["timeout-minutes"];
+  if (traits.small && !(typeof minutes === "number" && minutes <= SMALL_MACHINE_MINUTES)) {
+    problems.push(
+      `needs timeout-minutes of ${SMALL_MACHINE_MINUTES} or less on ${label}, because the small machine stops a job then`,
+    );
+  }
+  return problems;
+}
+
+function callProblems(job, catalog) {
+  const { roles } = catalog;
+  const roleNames = [...roles.keys()];
+  const passed = isMap(job.with) ? job.with : {};
+  const [role] = valuesNamed(passed, "runner-role");
+  const retired = SHARED_WORKFLOW.test(job.uses)
+    ? RETIRED_INPUTS.filter((name) => valuesNamed(passed, name).length > 0)
+    : [];
+  return [
+    ...(role === undefined || roles.has(role)
+      ? []
+      : [`passes unknown runner role '${role}'; use one of ${roleNames.join(", ")}`]),
+    ...retired.map(
+      (name) => `passes '${name}'; the shared job names its own role, so delete that line`,
+    ),
+  ];
+}
+
+function jobProblems(workflow, job, isPublic, catalog) {
+  if (typeof job.uses === "string") {
+    return callProblems(job, catalog);
+  }
+  const { problem, role } = readRole(job, isPublic, catalog);
+  if (problem) {
+    return [problem];
+  }
+  return role === null ? [] : roleProblems(workflow, job, role, catalog);
+}
+
+function variableProblems(variables, catalog) {
+  return [...catalog.roles].flatMap(([role, { credentials, fallback }]) => {
+    const name = `RUNNER_ROLE_${role}`;
+    const machine = variables[name];
+    if (!machine) {
+      return [
+        `The variable ${name} is missing, so its jobs run on ${fallback}; deploy it from github-iac.`,
+      ];
+    }
+    return credentials && !GITHUB_UBUNTU_LABEL.test(machine)
+      ? [
+          `The variable ${name} holds '${machine}', which is not a GitHub-hosted Ubuntu label; ${role} jobs hold credentials and never leave GitHub.`,
+        ]
+      : [];
+  });
+}
+
+function workflowFindings(root, file, isPublic, catalog) {
+  const source = fs.readFileSync(path.join(root, file), "utf8");
+  let workflow;
+  try {
+    workflow = parseWorkflowDocument(source);
+  } catch (error) {
+    return [{ file, message: `Could not be parsed: ${error.message}` }];
+  }
+  const jobLines = readJobLines(source);
+  return Object.entries(workflow?.jobs ?? {}).flatMap(([jobId, job]) =>
+    jobProblems(workflow, job, isPublic, catalog).map((problem) => ({
+      file,
+      line: jobLines.get(jobId),
+      message: `Job '${jobId}' ${problem}.`,
+    })),
+  );
+}
+
+function resolveTargetWorkflows(root, explicitFiles) {
+  if (Array.isArray(explicitFiles)) {
+    return explicitFiles
+      .map((file) => file.replaceAll("\\", "/"))
+      .filter(
+        (file) =>
+          file.startsWith(`${WORKFLOWS_DIRECTORY}/`) &&
+          /\.ya?ml$/u.test(file) &&
+          fs.existsSync(path.join(root, file)),
+      )
+      .sort((a, b) => a.localeCompare(b));
+  }
+  const directory = path.join(root, WORKFLOWS_DIRECTORY);
+  if (!fs.existsSync(directory)) {
+    return [];
+  }
+  return fs
+    .readdirSync(directory)
+    .filter((name) => /\.ya?ml$/u.test(name))
+    .sort((a, b) => a.localeCompare(b))
+    .map((name) => `${WORKFLOWS_DIRECTORY}/${name}`);
+}
+
+export function checkRunnerRoles({
+  root,
+  isPublic = false,
+  variables = {},
+  checkVariables = true,
+  strict = false,
+  standardsRoot = "",
+  runnerRolesPath = "",
+  files = null,
+}) {
+  const catalog = loadRunnerRolesCatalog({ standardsRoot, runnerRolesPath, strict });
+  const targetFiles = resolveTargetWorkflows(root, files);
+  const shouldCheckVars = !isPublic && checkVariables;
+  const findings = [
+    ...(shouldCheckVars ? variableProblems(variables, catalog) : []).map((message) => ({
+      message,
+    })),
+    ...targetFiles.flatMap((file) => workflowFindings(root, file, isPublic, catalog)),
+  ];
+  return { findings, checkedWorkflows: targetFiles.length };
+}
+
+export function formatAnnotation({ file, line, message }) {
+  const location = [
+    ...(file ? [`file=${escapeWorkflowProperty(file)}`] : []),
+    ...(line ? [`line=${line}`] : []),
+    `title=${RULE}`,
+  ].join(",");
+  return `::error ${location}::${escapeWorkflowData(message)}`;
+}
+
+function parseCliOptions(argv, env) {
+  let values;
+  try {
+    ({ values } = parseArgs({
+      args: argv,
+      allowPositionals: false,
+      options: {
+        json: { default: false, type: "boolean" },
+        offline: { default: false, type: "boolean" },
+        root: { type: "string" },
+        "standards-root": { type: "string" },
+        strict: { default: false, type: "boolean" },
+        visibility: { type: "string" },
+      },
+      strict: true,
+    }));
+  } catch (error) {
+    throw new RunnerRolesError(error instanceof Error ? error.message : String(error));
+  }
+
+  const defaultCheckVariables = env.INPUT_VARIABLES !== undefined || env.GITHUB_ACTIONS === "true";
+  return {
+    root: values.root ?? (env.INPUT_ROOT || process.cwd()),
+    isPublic:
+      values.visibility === undefined
+        ? env.INPUT_VISIBILITY === "public"
+        : values.visibility === "public",
+    variables: JSON.parse(env.INPUT_VARIABLES?.trim() || "{}") ?? {},
+    checkVariables: values.offline ? false : defaultCheckVariables,
+    strict: values.strict || env.INPUT_STRICT === "true",
+    standardsRoot:
+      values["standards-root"] ?? (env.INPUT_STANDARDS_ROOT || env["INPUT_STANDARDS-ROOT"] || ""),
+    json: values.json,
+  };
+}
+
+export function main(
+  argv = process.argv.slice(2),
+  env = process.env,
+  log = (line) => process.stdout.write(`${line}\n`),
+) {
+  let options;
+  let result;
+  try {
+    options = parseCliOptions(argv, env);
+    result = checkRunnerRoles(options);
+  } catch (error) {
+    if (!(error instanceof RunnerRolesError)) {
+      throw error;
+    }
+    log(formatAnnotation({ message: error.message }));
+    return 1;
+  }
+  const { findings, checkedWorkflows } = result;
+  if (options.json) {
+    log(JSON.stringify({ ok: findings.length === 0, checkedWorkflows, findings }, null, 2));
+  } else {
+    for (const finding of findings) {
+      log(formatAnnotation(finding));
+    }
+    log(`${RULE}: ${findings.length} finding(s) in ${checkedWorkflows} workflow(s).`);
+  }
+  return findings.length > 0 ? 1 : 0;
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  process.exitCode = main();
+}

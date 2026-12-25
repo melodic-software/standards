@@ -16,6 +16,7 @@ Read the matching standard on demand before acting in its domain:
 ## Operational invariants
 
 - **Cost and runner boundaries:** Follow [Runner selection](https://github.com/melodic-software/standards/blob/main/standards/engineering/github-actions-workflows.md#runner-selection) (a job names a runner role, never a machine; keep private repositories within the included Actions minutes and never add paid usage). Keep local git hooks at or under 3 seconds; move heavier checks to CI.
+- **Local preflight before PRs:** Run [`components/repo-preflight/cli.mjs`](https://github.com/melodic-software/standards/blob/main/components/repo-preflight/README.md) (`describe --repo .` before drafting a pull request, and `check --changed` / `pr` before pushing or opening it; invoked via `pr-preflight` when installed).
 - **Infrastructure-as-code first:** Manage GitHub repository settings, GitHub Pages, deployment environments, rulesets, labels, and governed Actions variables in [melodic-software/github-iac](https://github.com/melodic-software/github-iac) rather than click-ops changes in repository settings.
 - **GitHub API hygiene:** Inspect merge blockers directly (`mergeStateStatus`, `reviewDecision`, `statusCheckRollup`), prefer GraphQL over REST where supported, and use event-driven waits or timers rather than tight polling loops.
 - **Host isolation:** Keep machine-specific paths, user-home literals, and local host overrides out of shared repositories; edit dotfiles-managed host files only through their source repository worktree rather than rendered files under `~`.

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { DriftError } from "./lockstep-constants.mjs";
+import { runPrPreflight } from "./pr-preflight.mjs";
 
 class BehaviorToolError extends Error {
   constructor(message) {
@@ -484,4 +485,35 @@ function runHookMatrix(shellText, policy, location) {
     }
   });
   return mismatches;
+}
+
+function preflightVerdict(findings) {
+  const triggerMatch = findings
+    .filter((item) => item.rule === "negated-closing-keyword")
+    .map((item) => /\(trigger "([^"]+)"\)/u.exec(item.message)?.[1] ?? null)
+    .find((trigger) => trigger !== null);
+  return {
+    linked: !findings.some((item) => item.rule === "closing-keyword-missing"),
+    negated: triggerMatch ?? null,
+  };
+}
+
+export function checkPreflightBehavior(policy, location = "pr-preflight (behavior)") {
+  const show = (verdict) =>
+    `${verdict.linked ? "linked" : "unlinked"}${verdict.negated ? ` + negated by "${verdict.negated}"` : ""}`;
+  const validTitle = `${policy.title.allowedTypes[0]}: verify lockstep`;
+  const mismatches = [];
+
+  for (const { line, body, expect } of linkageMatrix(policy)) {
+    const findings = runPrPreflight({ title: validTitle, body, policy });
+    const actual = preflightVerdict(findings);
+    const expected = {
+      linked: expect.closing || expect.nonClosing || expect.noIssue,
+      negated: expect.negated,
+    };
+    if (show(actual) !== show(expected)) {
+      mismatches.push({ line, expected: show(expected), actual: show(actual) });
+    }
+  }
+  reportMismatches(mismatches, location);
 }
