@@ -270,11 +270,39 @@ async function listWorsenedCallers(
   return worsened;
 }
 
+const UV_CHECKS = new Set(["ruff", "ty", "yamllint"]);
+
+export function probeNeededTools(checks: readonly SharedCheck[]): Record<string, string> {
+  const names = new Set(checks.map(({ name }) => name));
+  const needsGo = names.has("golangci");
+  return {
+    "needs-uv": String([...names].some((name) => UV_CHECKS.has(name))),
+    "needs-go": String(needsGo),
+    "needs-golangci": String(needsGo),
+    "needs-hadolint": String(names.has("hadolint")),
+  };
+}
+
+function writeProbeOutputs(checks: readonly SharedCheck[]): void {
+  const lines = Object.entries(probeNeededTools(checks)).map(([k, v]) => `${k}=${v}\n`);
+  const target = process.env.GITHUB_OUTPUT;
+  if (target) fs.appendFileSync(target, lines.join(""));
+  else process.stdout.write(lines.join(""));
+}
+
 async function main(): Promise<void> {
   const branch = (process.env.BASE_REF ?? "").replace(/^refs\/heads\//u, "");
-  if (!branch) return;
+  const isProbe = process.argv.includes("--probe");
+  if (!branch) {
+    if (isProbe) writeProbeOutputs([]);
+    return;
+  }
   const base = git(".", "merge-base", `origin/${branch}`, "HEAD").trim();
   const checks = listChangedChecks(base);
+  if (isProbe) {
+    writeProbeOutputs(checks);
+    return;
+  }
   if (checks.length === 0) return;
 
   const work = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP ?? os.tmpdir(), "callers-"));

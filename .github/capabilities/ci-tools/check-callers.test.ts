@@ -340,3 +340,55 @@ export const runStaticAnalysisCheck = () => undefined;
   process.env.CI_WORKFLOWS_DIR = ciWorkflows;
   assert.deepEqual(await findBlocking?.(ROOT, caller), []);
 });
+
+test("--probe emits only the tool setup flags required by changed rule files", () => {
+  const probeFor = (files: Readonly<Record<string, string>>, tag: string) => {
+    const repo = path.join(work, `probe-${tag}`);
+    const outFile = path.join(work, `probe-${tag}.out`);
+    commitFiles(repo, { "README.md": "base\n" });
+    git(repo, "update-ref", "refs/remotes/origin/main", "HEAD");
+    commitFiles(repo, files);
+    const { status, stderr } = spawnSync(
+      process.execPath,
+      [path.join(import.meta.dirname, "check-callers.ts"), "--probe"],
+      {
+        cwd: repo,
+        encoding: "utf8",
+        env: { ...process.env, BASE_REF: "refs/heads/main", GITHUB_OUTPUT: outFile },
+      },
+    );
+    assert.equal(status, 0, stderr);
+    return Object.fromEntries(
+      fs
+        .readFileSync(outFile, "utf8")
+        .trim()
+        .split("\n")
+        .map((line) => line.split("=")),
+    );
+  };
+
+  assert.deepEqual(probeFor({ "README.md": "changed\n" }, "none"), {
+    "needs-uv": "false",
+    "needs-go": "false",
+    "needs-golangci": "false",
+    "needs-hadolint": "false",
+  });
+  assert.deepEqual(probeFor({ "ruff.toml": "# changed\n" }, "ruff"), {
+    "needs-uv": "true",
+    "needs-go": "false",
+    "needs-golangci": "false",
+    "needs-hadolint": "false",
+  });
+  assert.deepEqual(
+    probeFor(
+      { "components/go-analysis/golangci-complexity.yml": "version: '2'\n", ".hadolint.yaml": "" },
+      "go-hado",
+    ),
+    {
+      "needs-uv": "false",
+      "needs-go": "true",
+      "needs-golangci": "true",
+      "needs-hadolint": "true",
+    },
+  );
+});

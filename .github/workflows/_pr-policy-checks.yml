@@ -165,6 +165,29 @@ jobs:
       - name: Test workflow conventions and callers
         if: ${{ !cancelled() && inputs.run-policy }}
         run: node .github/capabilities/ci-tools/run-policies.ts github-actions
+      - name: Detect tools needed to compare public callers
+        id: caller-tools
+        if: ${{ !cancelled() && inputs.run-policy }}
+        env:
+          BASE_REF: ${{ github.base_ref || github.event.merge_group.base_ref }}
+        run: node .github/capabilities/ci-tools/check-callers.ts --probe
+      - name: Set up uv for Python and YAML caller checks
+        if: ${{ !cancelled() && steps.caller-tools.outputs.needs-uv == 'true' }}
+        uses: melodic-software/ci-workflows/.github/actions/setup-uv@main
+        with:
+          python-version: "3.14.11"
+      - name: Set up Go for golangci caller checks
+        if: ${{ !cancelled() && steps.caller-tools.outputs.needs-go == 'true' }}
+        uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false
+      - name: Install verified golangci-lint for caller checks
+        if: ${{ !cancelled() && steps.caller-tools.outputs.needs-golangci == 'true' }}
+        run: bash "${{ github.workspace }}/.work/ci-workflows/.github/actions/check-static-analysis/install-golangci.sh"
+      - name: Install verified hadolint for caller checks
+        if: ${{ !cancelled() && steps.caller-tools.outputs.needs-hadolint == 'true' }}
+        run: bash "${{ github.workspace }}/.work/ci-workflows/.github/actions/check-static-analysis/install-hadolint.sh"
       - name: Compare the findings in the public callers with the base rules
         if: ${{ !cancelled() && inputs.run-policy }}
         env:
