@@ -371,7 +371,6 @@ targets:
       - issue-triage-caller
       - pr-check-contract-caller
       - pr-review-caller
-      - pr-unblock-caller
       - psscriptanalyzer
       - red-main-recovery-caller
       - repository-text
@@ -480,7 +479,6 @@ targets:
       - issue-triage-caller
       - pr-check-contract-caller
       - pr-review-caller
-      - pr-unblock-caller
       - red-main-recovery-caller
       - security-scan-caller
       - telemetry-schedule-caller
@@ -545,7 +543,6 @@ targets:
       - issue-triage-caller
       - pr-check-contract-caller
       - pr-review-caller
-      - pr-unblock-caller
       - red-main-recovery-caller
       - repository-text
       - security-scan-caller
