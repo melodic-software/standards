@@ -55,7 +55,6 @@ jobs:
             melodic-software/github-iac
             melodic-software/knowledge-corpus
             melodic-software/mcp-servers
-            melodic-software/pr-pipeline-sandbox
             melodic-software/provisioning
             melodic-software/songwriting
           REPORT_ONLY: ${{ github.event_name != 'schedule' && inputs.dry-run }}
