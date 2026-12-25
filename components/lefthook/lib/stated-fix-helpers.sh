@@ -10,7 +10,7 @@ new_hook_consumer() {
   consumer="$directory/consumer"
   mkdir -p "$remote/components" "$remote/.github"
   cp -R "$root/.lefthook" "$remote/"
-  for component in ast-grep bidi-unicode biome lefthook literal-ban-policy lua max-file-lines no-magic-ids policy-ratchets trusted-actors; do
+  for component in ast-grep bidi-unicode biome lefthook literal-ban-policy lua max-file-lines no-magic-ids policy-ratchets psscriptanalyzer trusted-actors; do
     cp -R "$root/components/$component" "$remote/components/"
   done
   write_check_defaults "$remote"

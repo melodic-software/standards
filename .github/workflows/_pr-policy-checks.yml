@@ -240,6 +240,9 @@ jobs:
           - name: Run PSScriptAnalyzer contract test
             if: ${{ !cancelled() && inputs.run-powershell }}
             run: bash harness/shell/run-tests.sh components/psscriptanalyzer/psscriptanalyzer.test.sh
+          - name: Run the PSScriptAnalyzer hook test
+            if: ${{ !cancelled() && inputs.run-powershell }}
+            run: node --test components/lefthook/lib/psscriptanalyzer-staged.test.mjs
           - name: Run repo hygiene contract tests
             if: ${{ !cancelled() }}
             run: node .github/capabilities/ci-tools/run-policies.ts repo-hygiene

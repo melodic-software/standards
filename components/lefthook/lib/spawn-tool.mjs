@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import process from "node:process";
 
 const NOT_FOUND_STATUS = 127;
-const FINDINGS_STATUS = 1;
+const CLEAN_OR_FINDINGS = [0, 1];
 const RUN_LINES_AS_COMMAND =
   'set --; while IFS= read -r word; do set -- "$@" "$word"; done; "$@" </dev/null';
 
@@ -22,15 +22,19 @@ export function spawnTool(command, args, options = {}, platform = process.platfo
   return shellRun.status === NOT_FOUND_STATUS ? run : shellRun;
 }
 
-export function runLinter({ name, command = name, args, cwd }) {
+export function runLinter({
+  name,
+  command = name,
+  args,
+  cwd,
+  acceptedStatuses = CLEAN_OR_FINDINGS,
+}) {
   const run = spawnTool(command, args, {
     cwd,
     encoding: "utf8",
     maxBuffer: Number.POSITIVE_INFINITY,
   });
   if (run.error) throw run.error;
-  if (run.status !== 0 && run.status !== FINDINGS_STATUS) {
-    throw new Error(`${name} exited ${String(run.status)}: ${run.stderr.trim()}`);
-  }
-  return run;
+  if (acceptedStatuses.includes(run.status)) return run;
+  throw new Error(`${name} exited ${String(run.status)}: ${run.stderr.trim()}`);
 }

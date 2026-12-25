@@ -3,7 +3,7 @@
 Organization structural lint configuration ([`sgconfig.yaml`](sgconfig.yaml)) and two sets of rules:
 
 - [`no-boolean-literal-equality`](rules/no-boolean-literal-equality.yaml) bans explicit `=== false`, `=== true`, `!== false`, and `!== true` comparisons in TS/JS.
-- `positive-condition-first-<language>` bans a negated condition with an else branch in [C#](rules/positive-condition-first-csharp.yaml), [Go](rules/positive-condition-first-go.yaml), [Python](rules/positive-condition-first-python.yaml) and [Shell](rules/positive-condition-first-shell.yaml). `ci-workflows` hands ast-grep only JS/TS files, so these rules block nothing until it hands over the other languages.
+- `positive-condition-first-<language>` bans a negated condition with an else branch in [C#](rules/positive-condition-first-csharp.yaml), [Go](rules/positive-condition-first-go.yaml), [Python](rules/positive-condition-first-python.yaml) and [Shell](rules/positive-condition-first-shell.yaml). In CI and in the [commit hook](../lefthook/README.md#same-verdict-as-ci), a file fails only when it has more of these findings than before, so old ones do not block. ast-grep picks the language by file extension, so neither reads a shell script without one.
 
 ## Positive condition first
 

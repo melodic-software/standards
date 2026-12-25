@@ -3,6 +3,8 @@ set -uo pipefail
 root="$(git rev-parse --show-toplevel)"
 # shellcheck source=harness/shell/lib.sh
 source "$root/harness/shell/lib.sh"
+# shellcheck source=components/lefthook/lib/stated-fix-helpers.sh
+source "$root/components/lefthook/lib/stated-fix-helpers.sh"
 
 settings="$root/PSScriptAnalyzerSettings.psd1"
 
@@ -60,5 +62,20 @@ for kind in good bad; do
   assert_exit "$kind examples of a negated condition are analyzed" 0 "$rc"
   assert_eq "$kind examples give a PositiveConditionFirst finding on each marked line only" "$expected" "$out"
 done
+
+check_stated_fix() {
+  local job=standards-psscriptanalyzer file=check.ps1 hook_work="$tmp/hook"
+  assert_contains "$job says to change the code" "$(stated_text standards-psscriptanalyzer)" \
+    'Change the code at a file:line above as its message says, until each count is back to the number before'
+  export GIT_CONFIG_GLOBAL="$tmp/gitconfig" GIT_CONFIG_NOSYSTEM=1
+  mkdir -p "$hook_work"
+  new_hook_consumer "$hook_work"
+  printf '$ready = 1\nif (-not $ready) { '\''wait'\'' } else { '\''go'\'' }\n' >"$consumer/$file"
+  expect_job_fails 'a negated condition' "$file:2: [PositiveConditionFirst]" "$job" "$file"
+  assert_contains "$job gives the counts" "$out" "$file: [PositiveConditionFirst] 0 before, 1 now."
+  printf '$ready = 1\nif ($ready) { '\''go'\'' } else { '\''wait'\'' }\n' >"$consumer/$file"
+  expect_stated_fix_passes 'swapped branches' "$job" "$file"
+}
+check_stated_fix
 
 [[ $FAILED -eq 0 ]] || exit 1

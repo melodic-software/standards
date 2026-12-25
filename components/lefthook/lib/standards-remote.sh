@@ -9,7 +9,8 @@ make_standards_remote() {
   make_repo "$remote"
   mkdir -p "$remote/components/lefthook" "$remote/components/biome" "$remote/components/path-detection" "$remote/.github"
   cp -R "$root/.lefthook" "$remote/.lefthook"
-  cp -R "$root/components/max-file-lines" "$root/components/literal-ban-policy" "$remote/components/"
+  cp -R "$root/components/ast-grep" "$root/components/max-file-lines" \
+    "$root/components/literal-ban-policy" "$root/components/psscriptanalyzer" "$remote/components/"
   cp -R "$root/components/lefthook/lib" "$root/components/lefthook/comment-lint" \
     "$root/components/lefthook/guardrails" \
     "$remote/components/lefthook/"

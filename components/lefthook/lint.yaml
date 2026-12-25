@@ -50,15 +50,26 @@ pre-commit:
     - name: standards-ast-grep
       tags:
         - lint
-        - js
         - ast-grep
       script: standards-ast-grep.sh
       runner: sh
       args: "{staged_files}"
       glob:
-        - "*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}"
-        - "**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}"
+        - "*.{js,jsx,mjs,cjs,ts,tsx,mts,cts,py,pyi,go,cs,sh,bash}"
+        - "**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts,py,pyi,go,cs,sh,bash}"
       fail_text: "Change the code at a file:line above as its message says, until each count is back to the number before, or install the missing tool. Then stage the file and commit again. A finding that moved here from another file counts as new: correct it as part of the move. Not a fix: an ast-grep-ignore comment or an exclusion."
+    - name: standards-psscriptanalyzer
+      tags:
+        - lint
+        - powershell
+        - psscriptanalyzer
+      script: standards-psscriptanalyzer.sh
+      runner: sh
+      args: "{staged_files}"
+      glob:
+        - "*.{ps1,psm1,psd1}"
+        - "**/*.{ps1,psm1,psd1}"
+      fail_text: "Change the code at a file:line above as its message says, until each count is back to the number before, or install the missing tool. Then stage the file and commit again. A finding that moved here from another file counts as new: correct it as part of the move. Not a fix: a SuppressMessageAttribute or an exclusion."
     - name: standards-policy-ratchets
       tags:
         - lint

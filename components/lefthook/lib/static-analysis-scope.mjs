@@ -10,6 +10,9 @@ import { isSwitchedOn, readChecks, readMode } from "./check-settings.mjs";
 const FOLDERS_SKIPPED_BY_CI =
   /(?:^|\/)(?:node_modules|vendor|fixtures|testdata|__snapshots__|__pycache__|\.venv)\//u;
 
+const TOOLS_WITH_THEIR_OWN_ACTION = new Set(["psscriptanalyzer"]);
+const runsWithSharedScope = (tool) => !TOOLS_WITH_THEIR_OWN_ACTION.has(tool);
+
 const EXCLUSION_KEYS = new Set(["glob", "rule", "reason"]);
 const RULE_REASON_FORM =
   "https://github.com/melodic-software/ci-workflows/blob/main/docs/automation-policy.md";
@@ -46,7 +49,7 @@ function readScope(tool, checks) {
   const exclude = readExclude(tool, checks);
   return {
     isOn: isSwitchedOn(checks, tool),
-    isAdvisory: readMode(checks, tool) === "advisory",
+    isAdvisory: runsWithSharedScope(tool) && readMode(checks, tool) === "advisory",
     exclusions: Array.isArray(exclude)
       ? exclude
           .filter(isExclusion)
@@ -62,7 +65,10 @@ function resolveScope(tool) {
   const next = readScope(tool, staged);
   const current = committed
     ? readScope(tool, committed)
-    : { ...readScope(tool, {}), exclusions: next.exclusions.filter(isWholeFile) };
+    : {
+        ...readScope(tool, {}),
+        exclusions: runsWithSharedScope(tool) ? next.exclusions.filter(isWholeFile) : [],
+      };
   if (!current.isOn) return next;
   if (!next.isOn) return current;
   return {
@@ -86,7 +92,7 @@ export function openScope(tool) {
   const matchers = exclusions.map(matcherOf);
   const isKept = (finding) => !matchers.some((matches) => matches(finding));
   const isInScope = (file) =>
-    !FOLDERS_SKIPPED_BY_CI.test(file) &&
+    !(runsWithSharedScope(tool) && FOLDERS_SKIPPED_BY_CI.test(file)) &&
     isKept({ file }) &&
     fs.lstatSync(file, { throwIfNoEntry: false })?.isFile();
   return {
