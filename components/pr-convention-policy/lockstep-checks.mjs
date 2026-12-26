@@ -1,7 +1,6 @@
 import { renderTemplate } from "./contract-docs.mjs";
 import {
   checkCompositeBehavior,
-  checkHookBehavior,
   checkPreflightBehavior,
   parseCompositeSections,
 } from "./lockstep-behavior.mjs";
@@ -16,10 +15,6 @@ import {
   parseCompositeRequireScope,
   parseCompositeTypes,
   parseMarkdownHeadings,
-  parseValidatorNegation,
-  parseValidatorNonClosing,
-  parseValidatorPatterns,
-  parseValidatorSections,
 } from "./lockstep-parsers.mjs";
 
 function assertPatternsEnforce(patterns, policy, location) {
@@ -177,13 +172,6 @@ export function checkCopies(policy, texts) {
   run(gate.types);
   run(gate.requireScope);
   run(() =>
-    assertExactSections(
-      parseValidatorSections(texts.hookValidator, "hook validator"),
-      sections,
-      "hook validator",
-    ),
-  );
-  run(() =>
     assertContainsSections(parseMarkdownHeadings(texts.orgTemplate), sections, "org PR template"),
   );
   run(() => assertMentions(texts.orgTemplate, ["Closes"], "org PR template (closing keyword)"));
@@ -194,33 +182,11 @@ export function checkCopies(policy, texts) {
       "org PR template (no-issue markers)",
     ),
   );
-  run(() =>
-    assertPatternsEnforce(
-      parseValidatorPatterns(texts.hookValidator, "hook validator"),
-      policy,
-      "hook validator (enforcement patterns)",
-    ),
-  );
   run(gate.nonClosing);
   run(gate.negation);
-  run(() =>
-    assertNonClosing(
-      parseValidatorNonClosing(texts.hookValidator, "hook validator (non-closing markers)"),
-      policy,
-      "hook validator (non-closing markers)",
-    ),
-  );
-  run(() =>
-    assertNegation(
-      parseValidatorNegation(texts.hookValidator, "hook validator (negated closers)"),
-      policy,
-      "hook validator (negated closers)",
-    ),
-  );
   run(gate.issueRefDefault);
   run(gate.behavior);
   run(gate.verdictReads);
-  run(() => checkHookBehavior(texts.hookValidator, policy, "hook validator (behavior)"));
   run(() => checkPreflightBehavior(policy, "pr-preflight (behavior)"));
   return errors;
 }

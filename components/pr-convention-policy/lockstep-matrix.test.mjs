@@ -42,26 +42,7 @@ test("the sample matrix hides every kind of linkage in every masked shape", () =
   }
 });
 
-test("a copy that scans unmasked text is behavioral drift", () => {
-  const raw = mutate(
-    "hookValidator",
-    'scan_linkage "$_plv_body" || _plv_linked=1',
-    'scan_linkage "$1" || _plv_linked=1',
-  );
-  assertOnlyBehavior(raw, "hookValidator", /"<!-- Closes #12 -->" should be unlinked, got linked/);
-
-  const commentsOnly = mutate(
-    "hookValidator",
-    'scan_linkage "$_plv_body" || _plv_linked=1',
-    'scan_linkage "$_plv_stripped" || _plv_linked=1',
-  );
-  assertOnlyBehavior(
-    commentsOnly,
-    "hookValidator",
-    /"```\\nCloses #12\\n```" should be unlinked, got linked/,
-  );
-  assert.doesNotMatch(commentsOnly[0], /<!--/);
-
+test("a composite that scans unmasked text is behavioral drift", () => {
   const texts = goodTexts();
   texts.gateRun = texts.gateRun
     .replace("  line = $0\n", "  line = $0\n  raw[NR] = line\n")
@@ -95,7 +76,7 @@ test("every closing keyword is probed in every negation shape", () => {
   }
 });
 
-test("a copy that detects negation for one closing keyword only is behavioral drift", () => {
+test("a composite that detects negation for one closing keyword only is behavioral drift", () => {
   const gate = mutate(
     "gateRun",
     "    trigger = negation_trigger(line, start)\n",
@@ -106,51 +87,24 @@ test("a copy that detects negation for one closing keyword only is behavioral dr
     "gateRun",
     /"not alpha bravo charlie delta Fixes #12" should be negated/,
   );
-
-  const hook = mutate(
-    "hookValidator",
-    // biome-ignore lint/suspicious/noTemplateCurlyInString: a bash parameter expansion, not a JS placeholder
-    '      negation_trigger_to _plv_trigger "${line:0:start}"\n',
-    // biome-ignore lint/suspicious/noTemplateCurlyInString: a bash parameter expansion, not a JS placeholder
-    '      _plv_trigger=""\n      [[ "$m" == close* ]] && negation_trigger_to _plv_trigger "${line:0:start}"\n',
-  );
-  assertOnlyBehavior(
-    hook,
-    "hookValidator",
-    /"not alpha bravo charlie delta Fixes #12" should be unlinked \+ negated by "not", got linked/,
-  );
 });
 
-test("a copy that recognizes the suffix on one word only is behavioral drift", () => {
+test("a composite that recognizes the suffix on one word only is behavioral drift", () => {
   const gate = mutate(
     "gateRun",
     `    if (tolower(substr(word, length(word) - 2)) == "n'"'"'t") return word`,
     `    if (lower != "doesn'"'"'t") continue\n    if (tolower(substr(word, length(word) - 2)) == "n'"'"'t") return word`,
   );
   assertOnlyBehavior(gate, "gateRun", /"This won't closes #12" should be negated/);
-
-  const hook = mutate(
-    "hookValidator",
-    `    case "$lower" in\n`,
-    `    [[ "$lower" == *"n't" && "$lower" != "doesn't" ]] && continue\n    case "$lower" in\n`,
-  );
-  assertOnlyBehavior(hook, "hookValidator", /"This won't closes #12" should be unlinked/);
 });
 
-test("a copy that folds case on the suffix for one word only is behavioral drift", () => {
+test("a composite that folds case on the suffix for one word only is behavioral drift", () => {
   const gate = mutate(
     "gateRun",
     `    if (tolower(substr(word, length(word) - 2)) == "n'"'"'t") return word`,
     `    if (word != lower && lower ~ /n'"'"'t$/ && lower != "doesn'"'"'t") continue\n    if (tolower(substr(word, length(word) - 2)) == "n'"'"'t") return word`,
   );
   assertOnlyBehavior(gate, "gateRun", /"This WON'T closes #12" should be negated/);
-
-  const hook = mutate(
-    "hookValidator",
-    `    case "$lower" in\n`,
-    `    [[ "\${words[i]}" != "$lower" && "$lower" == *"n't" && "$lower" != "doesn't" ]] && continue\n    case "$lower" in\n`,
-  );
-  assertOnlyBehavior(hook, "hookValidator", /"This WON'T closes #12" should be unlinked/);
 });
 
 test("punctuation outside the clause delimiters keeps the negation window open", () => {
@@ -170,24 +124,16 @@ test("punctuation outside the clause delimiters keeps the negation window open",
   }
 });
 
-test("a copy that treats a colon as a clause delimiter is behavioral drift", () => {
+test("a composite that treats a colon as a clause delimiter is behavioral drift", () => {
   const gate = mutate("gateRun", 'ch == ";" || ch == ","', 'ch == ";" || ch == "," || ch == ":"');
   assertOnlyBehavior(
     gate,
     "gateRun",
     /"It is not: Closes #12" should be negated by "not", got closing/,
   );
-
-  // biome-ignore lint/suspicious/noTemplateCurlyInString: bash parameter expansions, not JS placeholders
-  const hook = mutate("hookValidator", 'tail="${2##*[.!?;,]}"', 'tail="${2##*[.!?;,:]}"');
-  assertOnlyBehavior(
-    hook,
-    "hookValidator",
-    /"It is not: Closes #12" should be unlinked \+ negated by "not", got linked/,
-  );
 });
 
-test("a copy that stops at the first closing reference on a line is behavioral drift", () => {
+test("a composite that stops at the first closing reference on a line is behavioral drift", () => {
   const gate = mutate("gateRun", "    offset = start + len - 1\n", "    offset = length(lower)\n");
   assertOnlyBehavior(
     gate,
@@ -195,18 +141,9 @@ test("a copy that stops at the first closing reference on a line is behavioral d
     /"Closes #11 but does not closes #12" should be closing \+ negated by "not", got closing/,
   );
   assert.match(gate[0], /"This does not closes #12; Closes #11" should be closing \+ negated/);
-
-  // biome-ignore lint/suspicious/noTemplateCurlyInString: a bash parameter expansion, not a JS placeholder
-  const hook = mutate("hookValidator", "      off=$((start + len))\n", "      off=${#lower}\n");
-  assertOnlyBehavior(
-    hook,
-    "hookValidator",
-    /"Closes #11 but does not closes #12" should be linked \+ negated by "not", got linked/,
-  );
-  assert.match(hook[0], /"This does not closes #12; Closes #11" should be linked \+ negated/);
 });
 
-test("a copy that negates only the policy's keyword spellings is behavioral drift", () => {
+test("a composite that negates only the policy's keyword spellings is behavioral drift", () => {
   const lines = linkageMatrix(POLICY).map(({ line }) => line);
   for (const form of GITHUB_CLOSING_KEYWORDS) {
     assert.ok(
@@ -226,22 +163,9 @@ test("a copy that negates only the policy's keyword spellings is behavioral drif
     "gateRun",
     /"This does not close #12" should be negated by "not", got closing/,
   );
-
-  const hook = mutate(
-    "hookValidator",
-    // biome-ignore lint/suspicious/noTemplateCurlyInString: a bash parameter expansion, not a JS placeholder
-    '      negation_trigger_to _plv_trigger "${line:0:start}"\n',
-    // biome-ignore lint/suspicious/noTemplateCurlyInString: a bash parameter expansion, not a JS placeholder
-    '      _plv_trigger=""\n      [[ "$m" =~ ^(closes|fixes|resolves) ]] && negation_trigger_to _plv_trigger "${line:0:start}"\n',
-  );
-  assertOnlyBehavior(
-    hook,
-    "hookValidator",
-    /"This does not close #12" should be unlinked \+ negated by "not", got linked/,
-  );
 });
 
-test("a copy that skips negation once a body opts out is behavioral drift", () => {
+test("a composite that skips negation once a body opts out is behavioral drift", () => {
   const texts = goodTexts();
   texts.gateRun = texts.gateRun
     .replace(
@@ -257,18 +181,5 @@ test("a copy that skips negation once a body opts out is behavioral drift", () =
     checkCopies(POLICY, texts),
     "gateRun",
     /"No linked issue: housekeeping\\nThis does not closes #12" should be no-issue \+ negated by "not", got closing \+ no-issue/,
-  );
-
-  const hook = mutate(
-    "hookValidator",
-    '  LINKAGE_NEGATED=()\n  linkage::split_lines "$1"\n',
-    // `$$` is a literal `$` in a String.replace replacement.
-    // https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/replace
-    `  LINKAGE_NEGATED=()\n  [[ $$'\\n'"\${1,,}"$$'\\n' =~ $NO_ISSUE_ERE ]] && return 0\n  linkage::split_lines "$1"\n`,
-  );
-  assertOnlyBehavior(
-    hook,
-    "hookValidator",
-    /"No linked issue: housekeeping\\nThis does not closes #12" should be linked \+ negated by "not", got linked/,
   );
 });

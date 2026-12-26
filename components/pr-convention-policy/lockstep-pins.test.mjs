@@ -5,7 +5,6 @@ import { checkCopies, checkPinnedComposite } from "./lockstep-drift.mjs";
 import {
   assertOnlyBehavior,
   BOUNDED_SCAN_COMPOSITE_RUN,
-  BOUNDED_SCAN_VALIDATOR,
   GOOD_COMPOSITE_ACTION,
   GOOD_COMPOSITE_RUN,
   goodTexts,
@@ -85,13 +84,6 @@ test("a single-loop composite that stops acting on the report is drift", () => {
   ]) {
     assertRunDrift(SINGLE_LOOP_COMPOSITE_RUN, from, to, "gate composite (verdict): ", expected);
   }
-});
-
-test("a hook validator with the bounded negation scan passes", () => {
-  assert.deepEqual(
-    checkCopies(POLICY, { ...goodTexts(), hookValidator: BOUNDED_SCAN_VALIDATOR }),
-    [],
-  );
 });
 
 test("a bounded-scan composite that drifts from its static anchors is drift", () => {

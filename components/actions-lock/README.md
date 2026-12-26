@@ -18,4 +18,4 @@ node components/actions-lock/verify-actions-lock.mjs --root .
   `sha1-<40-hex>` commits, mismatched SHA pins, and orphaned dependency entries.
 - Follows `$/...` self-repository composite actions (including `parallel:` step blocks) while
   rejecting path escapes outside the repository root.
-- Shared identically by `components/repo-preflight/` and `melodic-software/ci-workflows`.
+- Consumed by `melodic-software/ci-workflows`; local preflight runs `gh actions-lock --verify --no-onboard` via [`melodic-software/gh-preflight`](https://github.com/melodic-software/gh-preflight).

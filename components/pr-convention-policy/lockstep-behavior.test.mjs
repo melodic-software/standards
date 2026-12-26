@@ -6,28 +6,21 @@ import {
   checkCopies,
   parseCompositeNegation,
   parseCompositeNonClosing,
-  parseValidatorNegation,
-  parseValidatorNonClosing,
 } from "./lockstep-drift.mjs";
 import {
   assertOnlyBehavior,
   BOUNDED_SCAN_COMPOSITE_RUN,
-  BOUNDED_SCAN_VALIDATOR,
   GOOD_COMPOSITE_RUN,
-  GOOD_VALIDATOR,
   goodTexts,
   mutate,
   negationData,
   POLICY,
 } from "./lockstep-fixtures.mjs";
 
-test("non-closing and negation parsers read the policy's values from both copies", () => {
+test("non-closing and negation parsers read the policy's values from the composite", () => {
   const expectedMarkers = POLICY.body.nonClosingMarkers.map((marker) => marker.toLowerCase());
-  assert.deepEqual(parseValidatorNonClosing(GOOD_VALIDATOR, "hook").markers, expectedMarkers);
   assert.deepEqual(parseCompositeNonClosing(GOOD_COMPOSITE_RUN, "gate").markers, expectedMarkers);
   const expectedNegation = negationData(POLICY.body.negatedClosers);
-  assert.deepEqual(parseValidatorNegation(GOOD_VALIDATOR, "hook"), expectedNegation);
-  assert.deepEqual(parseValidatorNegation(BOUNDED_SCAN_VALIDATOR, "hook"), expectedNegation);
   assert.deepEqual(parseCompositeNegation(GOOD_COMPOSITE_RUN, "gate"), expectedNegation);
   assert.deepEqual(parseCompositeNegation(BOUNDED_SCAN_COMPOSITE_RUN, "gate"), expectedNegation);
 });
@@ -78,23 +71,7 @@ test("a composite with the negation call removed is behavioral drift", () => {
   assertOnlyBehavior(errors, "gateRun", /should be negated by "not", got closing/);
 });
 
-test("a hook whose negation helper never writes its result is behavioral drift", () => {
-  const errors = mutate("hookValidator", `      printf -v "$__plv_dest" '%s' "\${words[i]}"\n`, "");
-  assertOnlyBehavior(errors, "hookValidator", /should be unlinked \+ negated by "not", got linked/);
-});
-
-test("a dropped non-closing marker is drift statically and behaviorally, in either copy", () => {
-  const hook = mutate("hookValidator", "(refs|relates[[:blank:]]+to):", "(refs):");
-  assert.equal(hook.length, 2, hook.join("; "));
-  assert.match(
-    hook[0],
-    /^hook validator \(non-closing markers\): non-closing markers missing relates to/,
-  );
-  assert.match(
-    hook[1],
-    /^hook validator \(behavior\): .*"Relates to: #12" should be linked, got unlinked/,
-  );
-
+test("a dropped non-closing marker is drift statically and behaviorally", () => {
   const gate = mutate("gateRun", "(refs|relates[ \\t]+to):", "(refs):");
   assert.equal(gate.length, 2, gate.join("; "));
   assert.match(
@@ -108,32 +85,21 @@ test("a dropped non-closing marker is drift statically and behaviorally, in eith
 });
 
 test("a declared marker policy does not name is static drift", () => {
-  const errors = mutate("hookValidator", "(refs|relates", "(refs|see|relates");
+  const errors = mutate("gateRun", "(refs|relates", "(refs|see|relates");
   assert.equal(errors.length, 1, errors.join("; "));
-  assert.match(errors[0], /^hook validator \(non-closing markers\): .*unexpected see/);
+  assert.match(errors[0], /^gate composite \(non-closing markers\): .*unexpected see/);
 });
 
-test("a non-closing pattern that stops requiring its own line is behavioral drift", () => {
-  const errors = mutate("hookValidator", "#[0-9]+[[:blank:]]*$'", "#[0-9]+'");
-  assertOnlyBehavior(
-    errors,
-    "hookValidator",
-    /"Refs: #12 and more" should be unlinked, got linked/,
-  );
-});
-
-test("a policy marker no copy implements is drift in both copies, both ways", () => {
+test("a policy marker the composite does not implement is drift statically and behaviorally", () => {
   const policy = structuredClone(POLICY);
   policy.body.nonClosingMarkers.push("Part of");
   const errors = checkCopies(policy, goodTexts());
-  assert.equal(errors.length, 4, errors.join("; "));
+  assert.equal(errors.length, 2, errors.join("; "));
   assert.match(errors[0], /^gate composite \(non-closing markers\): .*missing part of/);
-  assert.match(errors[1], /^hook validator \(non-closing markers\): .*missing part of/);
-  assert.match(errors[2], /^gate composite \(behavior\): .*"Part of: #12"/);
-  assert.match(errors[3], /^hook validator \(behavior\): .*"Part of: #12"/);
+  assert.match(errors[1], /^gate composite \(behavior\): .*"Part of: #12"/);
 });
 
-test("breaking how either copy reaches its verdict is behavioral drift", () => {
+test("breaking how the composite reaches its verdict is behavioral drift", () => {
   const cases = [
     ["gateRun", "    words[count] = substr(tail, RSTART, RLENGTH)\n", "", /negated by/],
     [
@@ -159,22 +125,6 @@ test("breaking how either copy reaches its verdict is behavioral drift", () => {
       "    lower = tolower(word)\n",
       "    lower = tolower(word)\n    if (lower ~ /^not$/) return word\n",
       /"This not only closes #12" should be closing/,
-    ],
-    // biome-ignore lint/suspicious/noTemplateCurlyInString: a bash parameter expansion, not a JS placeholder
-    ["hookValidator", 'tail="${2##*[.!?;,]}"', 'tail="$2"', /"It is not, Closes #12"/],
-    // biome-ignore lint/suspicious/noTemplateCurlyInString: a bash parameter expansion, not a JS placeholder
-    ["hookValidator", "  n=${#words[@]}", "  n=0", /negated by/],
-    [
-      "hookValidator",
-      '[[ "$lower" =~ $NON_CLOSING_ERE ]] && found=0',
-      '[[ "$lower" =~ $NON_CLOSING_ERE ]] && :',
-      /"Refs: #12" should be linked, got unlinked/,
-    ],
-    [
-      "hookValidator",
-      '      if [[ -z "$_plv_trigger" ]]; then',
-      "      if true; then",
-      /should be unlinked \+ negated by "not", got linked/,
     ],
   ];
   for (const [copy, from, to, expected] of cases) {

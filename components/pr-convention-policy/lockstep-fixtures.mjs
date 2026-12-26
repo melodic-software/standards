@@ -20,8 +20,6 @@ export const BOUNDED_SCAN_COMPOSITE_RUN = await readFixture(
   "check-contract-run-bounded-scan.sh.txt",
 );
 export const SINGLE_LOOP_COMPOSITE_RUN = await readFixture("check-contract-run-1129.sh.txt");
-export const GOOD_VALIDATOR = await readFixture("pr-linkage-validator.sh.txt");
-export const BOUNDED_SCAN_VALIDATOR = await readFixture("pr-linkage-validator-bounded-scan.sh.txt");
 
 export const GOOD_COMPOSITE_ACTION = [
   "name: Check Contract",
@@ -65,7 +63,6 @@ export function goodTexts() {
   return {
     gateRun: GOOD_COMPOSITE_RUN,
     gateAction: GOOD_COMPOSITE_ACTION,
-    hookValidator: GOOD_VALIDATOR,
     orgTemplate: GOOD_TEMPLATE,
   };
 }
@@ -86,7 +83,7 @@ export function mutate(copy, from, to) {
   return checkCopies(POLICY, texts);
 }
 
-export const LOCATION = { gateRun: "gate composite", hookValidator: "hook validator" };
+export const LOCATION = { gateRun: "gate composite" };
 
 export function assertOnlyBehavior(errors, copy, expected) {
   assert.equal(errors.length, 1, errors.join("; "));

@@ -15,7 +15,7 @@ node components/pr-convention-policy/pr-convention-policy.mjs \
 - **What the gate reads:** `check-contract` reads the title types from [`commit-convention.yml`](../commit-convention/README.md) at run time. It has the issue-link wording written into it, so a policy edit alone cannot change which issue links pass in another repository. Body section names are the exception: the gate reads them from the pull request template, so they change when the generated template syncs. A missing section blocks a merge only under `linkage-mode: enforce`.
 - **No always-loaded rule:** a synced `.claude/rules/` file once repeated the body contract. It was retired because it used context in every Claude Code session, reached no other tool, and pull requests in repositories that had it still missed the rules. A rules file cannot load only when a pull request is opened, because nothing in that layer fires on `gh pr create`. So a session without the `source-control` plugin that uses `gh pr create --body` sees no body rules first. This is accepted: a miss is advisory by default, and the gate comments right after the pull request opens.
 - **Lockstep checks:**
-  - `npm run lint:pr-convention-copies` (on PRs): verifies live lockstep between `policy.json`, `ci-workflows`' `check-contract`, the `claude-code-plugins` `source-control` hook validator, and `melodic-software/.github`'s PR template.
+  - `npm run lint:pr-convention-copies` (on PRs): verifies live lockstep between `policy.json`, `ci-workflows`' `check-contract`, `pr-preflight.mjs`, and `melodic-software/.github`'s PR template.
   - `npm run audit:pr-convention-pins` (on `main`, weekly, and on dispatch via `maintenance-audit-pr-convention-pins.yml`): audits the pins of the repositories listed in [`lockstep-constants.mjs`](lockstep-constants.mjs) (fails closed without a token).
 
 ### Generated copies
@@ -29,12 +29,7 @@ After editing `policy.json` or `contract.json`, run `node components/pr-conventi
 
 ### Behavioral lockstep
 
-[`lockstep-behavior.mjs`](lockstep-behavior.mjs) runs a policy-generated matrix of positive, negative, negated-closer, and Markdown-masked bodies against both the `check-contract` `analyze_body` awk program (confined under `gawk --sandbox`) and the `source-control` `linkage::problems` bash library (`bash --noprofile --norc`, minimal env, 30s timeout, no GitHub token passed to either). Hermetic tests run against verbatim fixtures in [`fixtures/lockstep/`](fixtures/lockstep/).
-
-Known edge divergences excluded from the shared matrix until aligned:
-
-- `<!--` inside fenced/inline code and text following `-->` on a 4-space-indented line (composite masks comments and code in one pass; hook strips comments first).
-- Unicode spaces (hook normalizes them to ASCII spaces; composite matches space/tab only).
+[`lockstep-behavior.mjs`](lockstep-behavior.mjs) runs a policy-generated matrix of positive, negative, negated-closer, and Markdown-masked bodies against both the `check-contract` `analyze_body` awk program (confined under `gawk --sandbox`, minimal env, 30s timeout, no GitHub token passed) and [`pr-preflight.mjs`](pr-preflight.mjs). Hermetic tests run against verbatim fixtures in [`fixtures/lockstep/`](fixtures/lockstep/).
 
 #### Rollout
 

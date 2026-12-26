@@ -1,0 +1,78 @@
+{
+  "schemaVersion": "preflight.provider.v1",
+  "providers": [
+    {
+      "id": "runner-roles",
+      "summary": "Enforces runner roles, fallbacks, secrets, permissions, containers, and LIGHT timeouts",
+      "surfaces": ["workflows"],
+      "profile": "fast",
+      "matchGlobs": [".github/workflows/*.{yml,yaml}"],
+      "command": ["node", "${PROVIDER_DIR}/provider.mjs"],
+      "describeArgs": ["describe", "--repo", "${REPO_ROOT}"],
+      "checkArgs": ["check", "--repo", "${REPO_ROOT}", "--check", "runner-roles", "--files-stdin"],
+      "timeoutSeconds": 15
+    },
+    {
+      "id": "vars-registry",
+      "summary": "Verifies every vars.<NAME> reference is registered in standards or .github/repo-vars.json",
+      "surfaces": ["workflows", "actions", "repo-vars"],
+      "profile": "fast",
+      "matchGlobs": [".github/workflows/**", ".github/actions/**", ".github/repo-vars.json"],
+      "command": ["node", "${PROVIDER_DIR}/provider.mjs"],
+      "describeArgs": ["describe", "--repo", "${REPO_ROOT}"],
+      "checkArgs": ["check", "--repo", "${REPO_ROOT}", "--check", "vars-registry", "--files-stdin"],
+      "timeoutSeconds": 15
+    },
+    {
+      "id": "literal-ban",
+      "summary": "Scans changed files against standards literal-ban and model-version policies",
+      "surfaces": ["code", "docs"],
+      "profile": "fast",
+      "matchGlobs": ["**/*"],
+      "command": ["node", "${PROVIDER_DIR}/provider.mjs"],
+      "describeArgs": ["describe", "--repo", "${REPO_ROOT}"],
+      "checkArgs": ["check", "--repo", "${REPO_ROOT}", "--check", "literal-ban", "--files-stdin"],
+      "timeoutSeconds": 30
+    },
+    {
+      "id": "policy-ratchets",
+      "summary": "Runs repository policy ratchets (workflow if-complexity, suppressions, bidi, unwired tests)",
+      "surfaces": ["code", "workflows"],
+      "profile": "fast",
+      "matchGlobs": ["**/*"],
+      "command": ["node", "${PROVIDER_DIR}/provider.mjs"],
+      "describeArgs": ["describe", "--repo", "${REPO_ROOT}"],
+      "checkArgs": [
+        "check",
+        "--repo",
+        "${REPO_ROOT}",
+        "--check",
+        "policy-ratchets",
+        "--files-stdin"
+      ],
+      "timeoutSeconds": 30
+    },
+    {
+      "id": "workflow-policies",
+      "summary": "Runs standards runner-policy and concurrency-policy workflow audits",
+      "surfaces": ["workflows"],
+      "profile": "full",
+      "matchGlobs": [
+        ".github/workflows/*.{yml,yaml}",
+        ".github/actions/**/action.{yml,yaml}",
+        ".github/concurrency-policy.json"
+      ],
+      "command": ["node", "${PROVIDER_DIR}/provider.mjs"],
+      "describeArgs": ["describe", "--repo", "${REPO_ROOT}"],
+      "checkArgs": [
+        "check",
+        "--repo",
+        "${REPO_ROOT}",
+        "--check",
+        "workflow-policies",
+        "--files-stdin"
+      ],
+      "timeoutSeconds": 30
+    }
+  ]
+}

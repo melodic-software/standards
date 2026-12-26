@@ -178,6 +178,7 @@ export async function scanVarsRegistry({
   repoVarsPath = null,
   checkUnusedOrg = false,
   useGit = true,
+  extraFiles = [],
 }) {
   const [switchesCatalog, runnerRolesManifest, orgVarsManifest, repoVars] = await Promise.all([
     loadSwitchesManifest(switchesPath),
@@ -195,7 +196,9 @@ export async function scanVarsRegistry({
   ]);
 
   const allFiles = await listTrackedFiles(root, { useGit });
-  const targetFiles = allFiles.map(normalizePath).filter(isWorkflowOrAction);
+  const targetFiles = [
+    ...new Set([...allFiles, ...extraFiles].map(normalizePath).filter(isWorkflowOrAction)),
+  ].sort((a, b) => a.localeCompare(b));
 
   const findings = [];
   const referencedNames = new Set();

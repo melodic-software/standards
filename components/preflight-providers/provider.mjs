@@ -1,0 +1,382 @@
+#!/usr/bin/env node
+
+import { existsSync, statSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import process from "node:process";
+import { pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
+
+export const SCHEMA_VERSION = "preflight.provider.v1";
+
+const MANIFEST_PATH = path.join(import.meta.dirname, "manifest.json");
+const LITERAL_BAN_DIR = path.resolve(import.meta.dirname, "../literal-ban-policy");
+const LITERAL_BAN_POLICIES = [
+  path.join(LITERAL_BAN_DIR, "policy.json"),
+  path.join(LITERAL_BAN_DIR, "model-version.json"),
+];
+const BINARY_EXT_RE =
+  /\.(?:png|jpe?g|gif|ico|webp|pdf|zip|gz|tar|woff2?|ttf|eot|exe|dll|so|dylib)$/iu;
+const VALID_VISIBILITIES = new Set(["public", "private"]);
+
+let cachedManifest = null;
+let cachedLiteralBan = null;
+
+function makeDiagnostic({ checkId, rule, severity = "error", file, line, message, remediation }) {
+  const diagnostic = { checkId, severity, message };
+  if (typeof rule === "string" && rule.length > 0) {
+    diagnostic.rule = rule;
+  }
+  if (typeof file === "string" && file.length > 0) {
+    diagnostic.file = file.replaceAll("\\", "/");
+  }
+  if (Number.isInteger(line) && line > 0) {
+    diagnostic.line = line;
+  }
+  if (typeof remediation === "string" && remediation.length > 0) {
+    diagnostic.remediation = remediation;
+  }
+  return diagnostic;
+}
+
+export async function loadManifest() {
+  if (cachedManifest !== null) {
+    return cachedManifest;
+  }
+  const raw = await readFile(MANIFEST_PATH, "utf8");
+  cachedManifest = JSON.parse(raw);
+  return cachedManifest;
+}
+
+async function runRunnerRoles({ repoRoot, files, visibility }) {
+  if (Array.isArray(files) && files.length === 0) {
+    return [];
+  }
+  const { checkRunnerRoles } = await import("../runner-roles/check-runner-roles.mjs");
+  const { findings } = checkRunnerRoles({
+    root: repoRoot,
+    isPublic: visibility === "public",
+    checkVariables: false,
+    strict: false,
+    files,
+  });
+  return findings.map((item) =>
+    makeDiagnostic({
+      checkId: "runner-roles",
+      rule: "runner-role",
+      severity: "error",
+      file: item.file,
+      line: item.line,
+      message: item.message,
+      remediation: `Use \${{ vars.RUNNER_ROLE_<ROLE> || '<fallback>' }} matching components/runner-roles/runner-roles.json.`,
+    }),
+  );
+}
+
+async function runVarsRegistry({ repoRoot, files }) {
+  if (Array.isArray(files) && files.length === 0) {
+    return [];
+  }
+  const { scanVarsRegistry } = await import("../configuration-switches/check-vars-registry.mjs");
+  const { findings } = await scanVarsRegistry({ root: repoRoot, extraFiles: files ?? [] });
+  return findings.map((item) =>
+    makeDiagnostic({
+      checkId: "vars-registry",
+      rule: item.rule,
+      severity: "error",
+      file: item.file,
+      line: item.line,
+      message: item.message,
+      remediation:
+        "Register repo-local variables in .github/repo-vars.json or org variables in standards components/configuration-switches/.",
+    }),
+  );
+}
+
+async function loadLiteralBanState() {
+  if (cachedLiteralBan !== null) {
+    return cachedLiteralBan;
+  }
+  const [engine, ...rawPolicies] = await Promise.all([
+    import("../literal-ban-policy/check-literal-bans.mjs"),
+    ...LITERAL_BAN_POLICIES.map((policyPath) => readFile(policyPath, "utf8")),
+  ]);
+  cachedLiteralBan = {
+    scanRepository: engine.scanRepository,
+    policies: rawPolicies.map((raw, index) =>
+      engine.validatePolicy(JSON.parse(raw), LITERAL_BAN_POLICIES[index]),
+    ),
+  };
+  return cachedLiteralBan;
+}
+
+async function runLiteralBan({ repoRoot, files }) {
+  const filtered = Array.isArray(files) ? files.filter((file) => !BINARY_EXT_RE.test(file)) : null;
+  if (filtered !== null && filtered.length === 0) {
+    return [];
+  }
+  const { scanRepository, policies } = await loadLiteralBanState();
+  const results = await Promise.all(
+    policies.map((policy) => scanRepository({ root: repoRoot, policy, files: filtered })),
+  );
+  return results.flatMap(({ findings }) =>
+    findings.map((item) =>
+      makeDiagnostic({
+        checkId: "literal-ban",
+        rule: item.rule,
+        severity: "error",
+        file: item.file,
+        line: item.line,
+        message: item.message,
+        remediation: item.sourceStandard
+          ? `See ${item.sourceStandard} for the required replacement.`
+          : "",
+      }),
+    ),
+  );
+}
+
+async function runPolicyRatchetsCheck({ repoRoot, files, baseRef }) {
+  if (Array.isArray(files) && files.length === 0) {
+    return [];
+  }
+  if (!existsSync(path.join(repoRoot, ".git"))) {
+    return [
+      makeDiagnostic({
+        checkId: "policy-ratchets",
+        rule: "git-repository-required",
+        severity: "info",
+        message: "Skipped policy-ratchets: repository has no .git metadata.",
+        remediation: "Initialize or run inside a git working tree.",
+      }),
+    ];
+  }
+  const { runPolicyRatchets } = await import("../policy-ratchets/check-policy-ratchets.mjs");
+  const evaluation = runPolicyRatchets({
+    rootDir: repoRoot,
+    files: files ?? undefined,
+    baseRef: baseRef ?? "",
+  });
+  const blocking = evaluation.blockingFindings.map((item) =>
+    makeDiagnostic({
+      checkId: "policy-ratchets",
+      rule: item.rule,
+      severity: "error",
+      file: item.file,
+      line: item.line,
+      message: item.message,
+      remediation: "Address the ratchet finding directly instead of widening thresholds.",
+    }),
+  );
+  const advisory = evaluation.advisoryFindings.map((item) =>
+    makeDiagnostic({
+      checkId: "policy-ratchets",
+      rule: item.rule,
+      severity: "warning",
+      file: item.file,
+      line: item.line,
+      message: item.message,
+    }),
+  );
+  return [...blocking, ...advisory];
+}
+
+async function runWorkflowPolicies({ repoRoot, files }) {
+  if (Array.isArray(files) && files.length === 0) {
+    return [];
+  }
+  const [runnerPolicy, concurrencyPolicy] = await Promise.all([
+    import("../runner-policy/runner-policy.mjs"),
+    import("../concurrency-policy/concurrency-policy.mjs"),
+  ]);
+  const [runnerFindings, concurrencyFindings] = await Promise.all([
+    runnerPolicy.auditRepository({ root: repoRoot }),
+    concurrencyPolicy.auditRepository({ root: repoRoot }),
+  ]);
+
+  const matchedSet = Array.isArray(files) ? new Set(files) : null;
+  const concurrencyConfigChanged = matchedSet?.has(".github/concurrency-policy.json") ?? false;
+  const keepRunner = (item) => matchedSet === null || !item.file || matchedSet.has(item.file);
+  const keepConcurrency = (item) =>
+    matchedSet === null || concurrencyConfigChanged || !item.file || matchedSet.has(item.file);
+
+  const diagnostics = [];
+  for (const item of runnerFindings.filter(keepRunner)) {
+    diagnostics.push(
+      makeDiagnostic({
+        checkId: "workflow-policies",
+        rule: `runner-policy:${item.rule}`,
+        severity: "error",
+        file: item.file,
+        message: `${item.job ? `(${item.job}) ` : ""}${item.message}`,
+        remediation:
+          "Align workflow job/action references with components/runner-policy/policy.json.",
+      }),
+    );
+  }
+  for (const item of concurrencyFindings.filter(keepConcurrency)) {
+    if (item.level === "info") {
+      continue;
+    }
+    diagnostics.push(
+      makeDiagnostic({
+        checkId: "workflow-policies",
+        rule: `concurrency-policy:${item.rule}`,
+        severity: "error",
+        file: item.file,
+        message: item.message,
+        remediation:
+          "Declare canonical top-level concurrency block per components/concurrency-policy/README.md.",
+      }),
+    );
+  }
+  return diagnostics;
+}
+
+const CHECK_HANDLERS = new Map([
+  ["runner-roles", runRunnerRoles],
+  ["vars-registry", runVarsRegistry],
+  ["literal-ban", runLiteralBan],
+  ["policy-ratchets", runPolicyRatchetsCheck],
+  ["workflow-policies", runWorkflowPolicies],
+]);
+
+export const CHECK_IDS = Object.freeze([...CHECK_HANDLERS.keys()]);
+
+export function parseFilesInput(rawText, repoRoot) {
+  const normalized = [];
+  for (const rawLine of rawText.split(/\r?\n/u)) {
+    const trimmed = rawLine.trim();
+    if (trimmed.length === 0) {
+      continue;
+    }
+    const posixPath = trimmed.replaceAll("\\", "/");
+    if (path.isAbsolute(trimmed) || path.posix.isAbsolute(posixPath)) {
+      throw new Error(`Input file path must be repo-relative: ${trimmed}`);
+    }
+    const abs = path.resolve(repoRoot, posixPath);
+    const rel = path.relative(repoRoot, abs).replaceAll("\\", "/");
+    if (!rel || rel === ".." || rel.startsWith("../") || path.isAbsolute(rel)) {
+      throw new Error(`Input file path escapes repository root: ${trimmed}`);
+    }
+    normalized.push(rel);
+  }
+  return [...new Set(normalized)].sort((a, b) => a.localeCompare(b));
+}
+
+function resolveRepoRoot(rawRepo) {
+  const repoRoot = path.resolve(rawRepo);
+  if (!existsSync(repoRoot) || !statSync(repoRoot).isDirectory()) {
+    throw new Error(`--repo path is not an existing directory: ${rawRepo}`);
+  }
+  return repoRoot;
+}
+
+export async function runCheck({
+  checkId,
+  repoRoot,
+  files = null,
+  baseRef = "",
+  visibility = "private",
+}) {
+  const handler = CHECK_HANDLERS.get(checkId);
+  if (!handler) {
+    throw new Error(`Unknown check '${checkId}'. Supported checks: ${CHECK_IDS.join(", ")}`);
+  }
+  if (!VALID_VISIBILITIES.has(visibility)) {
+    throw new Error(`Invalid --visibility '${visibility}' (expected 'public' or 'private').`);
+  }
+  const resolvedRoot = resolveRepoRoot(repoRoot);
+  return handler({ repoRoot: resolvedRoot, files, baseRef, visibility });
+}
+
+async function readStreamText(stream) {
+  const chunks = [];
+  for await (const chunk of stream) {
+    chunks.push(typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8"));
+  }
+  return chunks.join("");
+}
+
+async function runDescribeCommand(rest, stdout) {
+  const { values } = parseArgs({
+    args: rest,
+    allowPositionals: false,
+    options: {
+      repo: { type: "string", default: "." },
+    },
+    strict: true,
+  });
+  const repoRoot = resolveRepoRoot(values.repo);
+  const manifest = await loadManifest();
+  stdout.write(
+    `${JSON.stringify({ schemaVersion: SCHEMA_VERSION, repoRoot, providers: manifest.providers })}\n`,
+  );
+  return 0;
+}
+
+async function runCheckCommand(rest, stdin, stdout) {
+  const { values } = parseArgs({
+    args: rest,
+    allowPositionals: false,
+    options: {
+      repo: { type: "string", default: "." },
+      check: { type: "string" },
+      "files-stdin": { type: "boolean", default: false },
+      file: { type: "string", multiple: true, default: [] },
+      base: { type: "string", default: "" },
+      visibility: { type: "string", default: "private" },
+    },
+    strict: true,
+  });
+
+  if (!values.check) {
+    throw new Error("--check <id> is required for 'check'.");
+  }
+
+  const repoRoot = resolveRepoRoot(values.repo);
+  let files = null;
+  if (values["files-stdin"] || values.file.length > 0) {
+    const stdinText = values["files-stdin"] ? await readStreamText(stdin) : "";
+    files = parseFilesInput([stdinText, ...values.file].join("\n"), repoRoot);
+  }
+
+  const diagnostics = await runCheck({
+    checkId: values.check,
+    repoRoot,
+    files,
+    baseRef: values.base,
+    visibility: values.visibility,
+  });
+
+  stdout.write(`${JSON.stringify({ schemaVersion: SCHEMA_VERSION, diagnostics })}\n`);
+  return diagnostics.some((item) => item.severity === "error") ? 1 : 0;
+}
+
+export async function main(argv = process.argv.slice(2), io = process) {
+  const stdout = io.stdout ?? process.stdout;
+  const stderr = io.stderr ?? process.stderr;
+  const stdin = io.stdin ?? process.stdin;
+
+  try {
+    const [subcommand, ...rest] = argv;
+    if (subcommand === "describe") {
+      return await runDescribeCommand(rest, stdout);
+    }
+    if (subcommand === "check") {
+      return await runCheckCommand(rest, stdin, stdout);
+    }
+    throw new Error(
+      "Usage: provider.mjs <describe|check> --repo <dir> [--check <id>] [--files-stdin]",
+    );
+  } catch (error) {
+    stderr.write(
+      `preflight-providers: ${error instanceof Error ? error.message : String(error)}\n`,
+    );
+    return 2;
+  }
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  process.exitCode = await main();
+}

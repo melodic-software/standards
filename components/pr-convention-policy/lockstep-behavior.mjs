@@ -1,7 +1,4 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import path from "node:path";
 
 import { DriftError } from "./lockstep-constants.mjs";
 import { runPrPreflight } from "./pr-preflight.mjs";
@@ -409,82 +406,6 @@ export function checkCompositeBehavior(runShText, policy, location, wiringLocati
     compositeMismatchCache.set(key, mismatches);
   }
   reportMismatches(compositeMismatchCache.get(key), location);
-}
-
-const HOOK_HARNESS = [
-  "export LC_ALL=C",
-  'source "$1" >/dev/null 2>&1 || exit 90',
-  "declare -F linkage::problems >/dev/null || exit 91",
-  "while IFS= read -r -d '' body; do",
-  '  linkage::problems "$body" || true',
-  // biome-ignore lint/suspicious/noTemplateCurlyInString: bash, not a JS template
-  "  ((${#LINKAGE_PROBLEMS[@]} == 0)) || printf '%s\\n' \"${LINKAGE_PROBLEMS[@]}\"",
-  "  printf '\\0'",
-  "done",
-].join("\n");
-
-function hookVerdict(record) {
-  const problems = record.split("\n").filter(Boolean);
-  const trigger = record.match(/\(trigger "([^"]+)"\)/);
-  return {
-    linked: problems.every((problem) => problem.includes('(trigger "')),
-    negated: trigger ? trigger[1] : null,
-  };
-}
-
-const hookMismatchCache = new Map();
-
-export function checkHookBehavior(shellText, policy, location) {
-  const key = `${JSON.stringify(policy.body)}\0${shellText}`;
-  if (!hookMismatchCache.has(key)) {
-    hookMismatchCache.set(key, runHookMatrix(shellText, policy, location));
-  }
-  reportMismatches(hookMismatchCache.get(key), location);
-}
-
-function runHookMatrix(shellText, policy, location) {
-  const matrix = linkageMatrix(policy);
-  const directory = mkdtempSync(path.join(tmpdir(), "pr-lockstep-hook-"));
-  let result;
-  try {
-    const hookPath = path.join(directory, "pr-linkage-validator.sh");
-    writeFileSync(hookPath, shellText);
-    result = run(
-      "bash",
-      ["--noprofile", "--norc", "-c", HOOK_HARNESS, "lockstep-harness", hookPath],
-      { input: `${matrix.map(({ body }) => body).join("\0")}\0`, cwd: directory },
-      location,
-      "validator",
-    );
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
-  if (result.status === 90) {
-    throw new DriftError(`${location}: the validator does not source cleanly in bash`);
-  }
-  if (result.status === 91) {
-    throw new DriftError(`${location}: the validator no longer defines linkage::problems`);
-  }
-  const records = result.stdout.split("\0");
-  if (result.status !== 0 || records.length !== matrix.length + 1) {
-    throw new DriftError(
-      `${location}: the validator harness exited ${result.status ?? result.signal} after ${records.length - 1} of ${matrix.length} sample bodies: ${result.stderr.trim()}`,
-    );
-  }
-  const show = (v) =>
-    `${v.linked ? "linked" : "unlinked"}${v.negated ? ` + negated by "${v.negated}"` : ""}`;
-  const mismatches = [];
-  matrix.forEach(({ line, expect }, index) => {
-    const actual = hookVerdict(records[index]);
-    const expected = {
-      linked: expect.closing || expect.nonClosing || expect.noIssue,
-      negated: expect.negated,
-    };
-    if (show(actual) !== show(expected)) {
-      mismatches.push({ line, expected: show(expected), actual: show(actual) });
-    }
-  });
-  return mismatches;
 }
 
 function preflightVerdict(findings) {

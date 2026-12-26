@@ -20,7 +20,6 @@ import {
   parseCompositeTypes,
   parseMarkdownHeadings,
   parseMode,
-  parseValidatorSections,
   REPORT_DIRECTORY,
   readGateComposite,
   requirePinScanToken,
@@ -32,7 +31,6 @@ import {
   GOOD_COMPOSITE_ACTION,
   GOOD_COMPOSITE_RUN,
   GOOD_TEMPLATE,
-  GOOD_VALIDATOR,
   goodTexts,
   MODULE_DIRECTORY,
   mutate,
@@ -55,10 +53,6 @@ test("parsers extract the narrow surfaces", () => {
   assert.equal(
     parseCompositeRequireScope(GOOD_COMPOSITE_ACTION, "composite"),
     POLICY.title.requireScope,
-  );
-  assert.deepEqual(
-    parseValidatorSections(GOOD_VALIDATOR, "validator"),
-    POLICY.body.requiredSections,
   );
   assert.deepEqual(parseMarkdownHeadings(GOOD_TEMPLATE), POLICY.body.requiredSections);
 });
@@ -171,15 +165,6 @@ test("require-scope accepts either YAML spelling and refuses a non-boolean", () 
     () => parseCompositeRequireScope("name: Check Contract\ninputs:\n  types:\n", "composite"),
     DriftError,
   );
-});
-
-test("mutated validator section list is reported", () => {
-  const errors = mutate(
-    "hookValidator",
-    "REQUIRED_SECTIONS=(Summary Fix Verification Related)",
-    "REQUIRED_SECTIONS=(Summary Related)",
-  );
-  assert.equal(errors.filter((e) => e.startsWith("hook validator:")).length, 1);
 });
 
 test("template missing a policy heading is reported", () => {
