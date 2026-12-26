@@ -149,6 +149,12 @@ function fakeGh(github: FakeGitHub) {
       updated_at: item.updatedAt ?? "2026-01-01T00:00:00Z",
     }));
 
+  const readActions = (repo: string, rest: readonly string[], query: URLSearchParams) => {
+    if (rest[1] === "runs" && rest[3] === "jobs") return readRunJobs(repo, rest[2] ?? "");
+    if (rest.length === 4) return readRuns(repo, rest[2] ?? "", query);
+    return [{ workflows: listWorkflows(repo) }];
+  };
+
   const read = (args: readonly string[]): unknown => {
     if (args[0] === "graphql") return { data: { repository: { object: readObject(args) } } };
     const url = new URL(args.at(-1) ?? "", "https://api.github.com");
@@ -160,10 +166,7 @@ function fakeGh(github: FakeGitHub) {
       return [github.issues ?? []];
     }
     if (rest[0] === "commits") return listCommits(repo, url.searchParams);
-    if (rest[0] === "actions" && rest[1] === "runs" && rest[3] === "jobs")
-      return readRunJobs(repo, rest[2] ?? "");
-    if (rest.length === 4) return readRuns(repo, rest[2] ?? "", url.searchParams);
-    return [{ workflows: listWorkflows(repo) }];
+    return readActions(repo, rest, url.searchParams);
   };
 
   const gh: GhApi = (args, body) => {
