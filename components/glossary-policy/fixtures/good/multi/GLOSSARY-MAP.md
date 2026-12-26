@@ -3,9 +3,9 @@
 ## Contexts
 
 - [Repository core](GLOSSARY.md)
-- [Billing](billing/GLOSSARY.md)
-- [Auth](auth/GLOSSARY.md)
+- [Shipping](shipping/GLOSSARY.md)
+- [Catalog](catalog/GLOSSARY.md)
 
 ## Relationships
 
-- **Account** means a billable customer record in [Billing](billing/GLOSSARY.md#account) and a login identity in [Auth](auth/GLOSSARY.md#account).
+- **Item** means a physical packaged unit in [Shipping](shipping/GLOSSARY.md#item) and a sellable product listing in [Catalog](catalog/GLOSSARY.md#item).

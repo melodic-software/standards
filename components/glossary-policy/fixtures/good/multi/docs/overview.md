@@ -2,4 +2,4 @@
 
 ## Domain boundaries
 
-Billing and auth maintain separate models for customer records and login identities.
+Shipping and catalog maintain separate models for packaged units and product listings.

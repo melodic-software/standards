@@ -2,8 +2,8 @@
 
 ## Contexts
 
-- [Billing](billing/GLOSSARY.md)
-- [Auth](auth/GLOSSARY.md)
+- [Shipping](shipping/GLOSSARY.md)
+- [Catalog](catalog/GLOSSARY.md)
 - [Missing](ghost/GLOSSARY.md)
 
 ## Relationships
