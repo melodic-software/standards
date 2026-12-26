@@ -77,6 +77,7 @@ components:
       components/lefthook/guardrails/gitleaks-content.toml: plugins/guardrails/git-hooks/gitleaks-content.toml
       components/lefthook/guardrails/gitleaks-scan.sh: plugins/guardrails/git-hooks/gitleaks-scan.sh
       components/lefthook/guardrails/hardcoded-path-patterns.sh: plugins/guardrails/lib/path-detection/hardcoded-path-patterns.sh
+      components/lefthook/guardrails/hook-git.sh: lib/hook-git.sh
       components/lefthook/guardrails/non-reindent-ranges.awk: plugins/guardrails/git-hooks/non-reindent-ranges.awk
       components/lefthook/guardrails/pre-commit-content.sh: plugins/guardrails/git-hooks/pre-commit-content.sh
       components/lefthook/guardrails/pre-push-content.sh: plugins/guardrails/git-hooks/pre-push-content.sh
@@ -201,6 +202,7 @@ components:
       components/worktree-reap/worktree-held-files.sh: plugins/source-control/scripts/worktree-held-files.sh
       components/worktree-reap/worktree-include.sh: plugins/source-control/scripts/worktree-include.sh
       components/worktree-reap/worktree-reap.sh: plugins/source-control/scripts/worktree-reap-engine.sh
+      components/worktree-reap/worktree-root-legacy.sh: lib/worktree-root-legacy.sh
 
 targets:
   melodic-software/.github:

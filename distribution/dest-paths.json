@@ -138,6 +138,8 @@
       ".node-version",
       ".npmrc",
       ".ruff-standards.toml",
+      "lib/hook-git.sh",
+      "lib/worktree-root-legacy.sh",
       "plugins/bugs/reference/issue-body-contract.json",
       "plugins/code-tidying/git-hooks/comment-lint-ci.sh",
       "plugins/code-tidying/git-hooks/comment-lint.py",
