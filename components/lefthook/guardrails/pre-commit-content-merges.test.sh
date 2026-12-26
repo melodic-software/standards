@@ -85,5 +85,21 @@ printf '%s\n' "$side" >"$REPO/.git/MERGE_HEAD"
 expect "a merge: a symlink turned into a regular file is judged on what the merge adds" "1|t.txt:3: machine-specific path (Linux user path detected)
 $HINT" "$(check "$REPO")"
 
+new_repo
+git -C "$REPO" checkout -q -b side
+printf 'token=%s\n' "$FAKE_GHP" >"$REPO/010"
+git -C "$REPO" add 010
+git -C "$REPO" commit -q -m side --no-verify
+git -C "$REPO" checkout -q main
+printf 'clean\n' >"$REPO/10"
+git -C "$REPO" add 10
+git -C "$REPO" commit -q -m main --no-verify
+git -C "$REPO" merge -q --no-commit side >/dev/null 2>&1
+expect "a merge: numeric-looking filenames 10 and 010 do not collide in range intersection" "0|" "$(check "$REPO")"
+printf 'token=%s\nmerge adds %s\n' "$FAKE_GHP" "$FAKE_LINUX_NEW" >"$REPO/010"
+git -C "$REPO" add 010
+expect "a merge: a line the merge adds to 010 still blocks" "1|010:2: machine-specific path (Linux user path detected)
+$HINT" "$(check "$REPO")"
+
 echo "pre-commit-content-merges: $PASS passed, $FAIL failed"
 ((FAIL == 0))

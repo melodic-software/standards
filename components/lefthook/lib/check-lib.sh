@@ -309,7 +309,7 @@ checks_added_ranges() {
 checks_intersect_ranges() {
   awk -F '\t' -v OFS='\t' '
     NR == FNR { n++; f[n] = $1; s[n] = $2 + 0; e[n] = $3 + 0; next }
-    { for (i = 1; i <= n; i++) if (f[i] == $1) {
+    { for (i = 1; i <= n; i++) if ((f[i] "") == ($1 "")) {
         lo = ($2 + 0 > s[i]) ? $2 + 0 : s[i]; hi = ($3 + 0 < e[i]) ? $3 + 0 : e[i]
         if (lo <= hi) print $1, lo, hi } }' "$1" "$2"
 }
