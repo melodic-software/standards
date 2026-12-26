@@ -73,6 +73,17 @@
         "--files-stdin"
       ],
       "timeoutSeconds": 30
+    },
+    {
+      "id": "merge-risk",
+      "summary": "Advises upfront on merge-risk HOLD_PATH_FLOOR, security-path, billing, and blast-radius escalations",
+      "surfaces": ["all"],
+      "profile": "fast",
+      "matchGlobs": ["**/*"],
+      "command": ["node", "${PROVIDER_DIR}/provider.mjs"],
+      "describeArgs": ["describe", "--repo", "${REPO_ROOT}"],
+      "checkArgs": ["check", "--repo", "${REPO_ROOT}", "--check", "merge-risk", "--files-stdin"],
+      "timeoutSeconds": 10
     }
   ]
 }

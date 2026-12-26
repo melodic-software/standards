@@ -1,0 +1,34 @@
+import { spawnSync } from "node:child_process";
+
+const DEFAULT_BASE_CANDIDATES = ["origin/main", "origin/master", "main", "master", "HEAD"];
+
+function gitCommitExists(repoRoot, ref) {
+  const result = spawnSync(
+    "git",
+    ["-C", repoRoot, "rev-parse", "--verify", "--quiet", `${ref}^{commit}`],
+    {
+      encoding: "utf8",
+    },
+  );
+  return result.status === 0;
+}
+
+export function resolveDefaultBaseRef(repoRoot) {
+  const symbolic = spawnSync(
+    "git",
+    ["-C", repoRoot, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"],
+    { encoding: "utf8" },
+  );
+  if (symbolic.status === 0) {
+    const trimmed = symbolic.stdout.trim();
+    if (trimmed.length > 0 && gitCommitExists(repoRoot, trimmed)) {
+      return trimmed;
+    }
+  }
+  for (const candidate of DEFAULT_BASE_CANDIDATES) {
+    if (gitCommitExists(repoRoot, candidate)) {
+      return candidate;
+    }
+  }
+  return "";
+}

@@ -11,6 +11,7 @@ Declarative [`preflight.provider.v1`](https://github.com/melodic-software/gh-pre
 | `literal-ban` | `fast`, `full` | `code`, `docs` | [`check-literal-bans.mjs`](../literal-ban-policy/check-literal-bans.mjs) |
 | `policy-ratchets` | `fast`, `full` | `code`, `workflows` | [`check-policy-ratchets.mjs`](../policy-ratchets/check-policy-ratchets.mjs) |
 | `workflow-policies` | `full` | `workflows` | [`runner-policy.mjs`](../runner-policy/runner-policy.mjs) + [`concurrency-policy.mjs`](../concurrency-policy/concurrency-policy.mjs) |
+| `merge-risk` | `fast`, `full` | `all` | [`merge-risk.mjs`](merge-risk.mjs) (delegates to `ci-workflows` `preview-merge-risk.ts` + `policy-matrix.ts`) |
 
 ## Usage
 
@@ -33,6 +34,7 @@ printf '%s\n' .github/workflows/pr-require-checks.yml | \
 
 - `runner-roles`: resolves repository visibility from `--visibility` or `CI_REPOSITORY_VISIBILITY` / `PREFLIGHT_VISIBILITY`. When unset, unconditional role violations fail closed (`error`) while public-only platform-label checks report `warning`.
 - `policy-ratchets`: resolves the default comparison base (`origin/HEAD`, `origin/main`, `origin/master`, `main`, `master`, `HEAD`) when `--base` is omitted (`preflight.provider.v1` does not expand a base-ref token). For stacked branches targeting a non-default base, pass `--base <ref>` directly to `provider.mjs` or `--base-ref <ref>` to [`check-policy-ratchets.mjs`](../policy-ratchets/check-policy-ratchets.mjs).
+- `merge-risk`: advisory-only (`info`/`warning`, never blocks) upfront preview of `HOLD_PATH_FLOOR`, `escalateOn` (`security-path`, `billing`), and `blastRadius` (`irreversible-live-prod`, `trust-root-control-plane`) rules. Probes `PREFLIGHT_CI_WORKFLOWS_DIR`, `CI_WORKFLOWS_DIR`, or a sibling `melodic-software/ci-workflows` checkout so patterns stay single-sourced with zero duplication; skips cleanly with an `info` diagnostic when `ci-workflows` is not cloned locally.
 
 ## Validation
 
