@@ -12,10 +12,21 @@ interface ScheduleEntry {
 }
 
 interface ScheduledRun {
+  id?: number;
   created_at: string;
   status: string;
   conclusion: string | null;
   html_url: string;
+}
+
+interface RunJobStep {
+  name: string;
+  conclusion: string | null;
+}
+
+interface RunJob {
+  conclusion: string | null;
+  steps?: RunJobStep[];
 }
 
 type Verdict = "succeeding" | "failing" | "skipped-only" | "too-new" | "no-recent-result";
@@ -99,6 +110,7 @@ const CRON_SEARCH_MS = 3 * 366 * 24 * HOUR_MS;
 const FOLLOW_UP_WINDOW_MS = 7 * 24 * HOUR_MS;
 const FOLLOW_UP_FAILED_RUNS = 3;
 const FOLLOW_UP_FAILED_SHARE = 0.2;
+const VERDICT_GATE_STEPS: ReadonlySet<string> = new Set(["Publish PR verdict"]);
 const FOLLOW_UP_RULE = `at least ${String(FOLLOW_UP_FAILED_RUNS)} failed runs and at least ${String(FOLLOW_UP_FAILED_SHARE * 100)}% of the runs that succeeded or failed, among the newest 100 finished runs of the last 7 days`;
 const MAX_ATTEMPTS = 3;
 const MONTHS = "JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC".split(" ");
@@ -327,6 +339,24 @@ function describeFailure(
   return `| ${cells.join(" | ")} |`;
 }
 
+function isVerdictOnlyFailure(gh: GhApi, repository: string, run: ScheduledRun): boolean {
+  if (run.conclusion !== "failure" || run.id === undefined) return false;
+  const pages = gh([
+    "--paginate",
+    "--slurp",
+    `repos/${OWNER}/${repository}/actions/runs/${String(run.id)}/jobs?per_page=100`,
+  ]) as { jobs: RunJob[] }[];
+  const jobs = pages.flatMap((page) => page.jobs);
+  if (jobs.some(({ conclusion }) => conclusion === "timed_out" || conclusion === "startup_failure"))
+    return false;
+  const failedJobs = jobs.filter(({ conclusion }) => conclusion === "failure");
+  if (failedJobs.length === 0) return false;
+  return failedJobs.every((job) => {
+    const failedSteps = (job.steps ?? []).filter(({ conclusion }) => conclusion === "failure");
+    return failedSteps.length > 0 && failedSteps.every(({ name }) => VERDICT_GATE_STEPS.has(name));
+  });
+}
+
 function judgeFollowUp(
   gh: GhApi,
   workflow: UnattendedWorkflow,
@@ -339,12 +369,17 @@ function judgeFollowUp(
   const succeeded = runs.filter(({ conclusion }) => conclusion === "success");
   const decided = failed.length + succeeded.length;
   if (decided === 0) return { outcome: "no-recent-result" };
-  const [newest] = failed;
-  const isFailing =
+  const rawOverLimit =
     failed.length >= FOLLOW_UP_FAILED_RUNS && failed.length >= decided * FOLLOW_UP_FAILED_SHARE;
+  if (!rawOverLimit) return { outcome: "succeeding" };
+  const realFailed = failed.filter((run) => !isVerdictOnlyFailure(gh, workflow.repository, run));
+  const [newest] = realFailed;
+  const isFailing =
+    realFailed.length >= FOLLOW_UP_FAILED_RUNS &&
+    realFailed.length >= decided * FOLLOW_UP_FAILED_SHARE;
   if (!(newest && isFailing)) return { outcome: "succeeding" };
   const [lastSuccess] = listRuns(gh, workflow, "status=success&per_page=1");
-  const share = `${String(failed.length)} of ${String(decided)} failed, newest ${describeRun(newest)}`;
+  const share = `${String(realFailed.length)} of ${String(decided)} failed, newest ${describeRun(newest)}`;
   return { outcome: "failing", row: describeFailure(workflow, share, lastSuccess) };
 }
 
