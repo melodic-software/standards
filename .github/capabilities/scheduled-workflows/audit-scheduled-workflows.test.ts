@@ -24,9 +24,15 @@ const RUN_URL = "https://github.com/melodic-software/standards/actions/runs/1";
 const ASSIGNEE = "on-call";
 const DAILY = "on: { schedule: [{ cron: '17 7 * * *' }] }";
 
+interface FakeRunJob {
+  conclusion: string | null;
+  steps?: { name: string; conclusion: string | null }[];
+}
+
 interface FakeRun {
   at: string;
   conclusion: string | null;
+  jobs?: FakeRunJob[];
 }
 
 interface FakeWorkflow {
@@ -102,12 +108,26 @@ function fakeGh(github: FakeGitHub) {
       .filter(hasStatus)
       .slice(0, Number(query.get("per_page")))
       .map((run, index) => ({
+        id: index + 1,
         created_at: run.at,
         status: run.conclusion === null ? "in_progress" : "completed",
         conclusion: run.conclusion,
         html_url: `https://github.com/melodic-software/${repo}/actions/runs/${String(index + 1)}`,
       }));
     return { workflow_runs: runs };
+  };
+
+  const readRunJobs = (repo: string, runId: string) => {
+    const index = Number(runId) - 1;
+    const item = inRepository(repo).find((candidate) => (candidate.followUpRuns ?? [])[index]);
+    const run = item?.followUpRuns?.[index];
+    const jobs = run?.jobs ?? [
+      {
+        conclusion: run?.conclusion ?? "failure",
+        steps: [{ name: "Run step", conclusion: run?.conclusion ?? "failure" }],
+      },
+    ];
+    return [{ jobs }];
   };
 
   const listRepositories = () => [
@@ -129,6 +149,12 @@ function fakeGh(github: FakeGitHub) {
       updated_at: item.updatedAt ?? "2026-01-01T00:00:00Z",
     }));
 
+  const readActions = (repo: string, rest: readonly string[], query: URLSearchParams) => {
+    if (rest[1] === "runs" && rest[3] === "jobs") return readRunJobs(repo, rest[2] ?? "");
+    if (rest.length === 4) return readRuns(repo, rest[2] ?? "", query);
+    return [{ workflows: listWorkflows(repo) }];
+  };
+
   const read = (args: readonly string[]): unknown => {
     if (args[0] === "graphql") return { data: { repository: { object: readObject(args) } } };
     const url = new URL(args.at(-1) ?? "", "https://api.github.com");
@@ -140,8 +166,7 @@ function fakeGh(github: FakeGitHub) {
       return [github.issues ?? []];
     }
     if (rest[0] === "commits") return listCommits(repo, url.searchParams);
-    if (rest.length === 4) return readRuns(repo, rest[2] ?? "", url.searchParams);
-    return [{ workflows: listWorkflows(repo) }];
+    return readActions(repo, rest, url.searchParams);
   };
 
   const gh: GhApi = (args, body) => {
@@ -322,6 +347,76 @@ test("a follow-up workflow is listed once a fifth of its runs, and at least thre
     auditOne({ text: FOLLOW_UP }).summary,
     /no-recent-result: 1 \(`plugins\/job\.yml`\)/u,
   );
+});
+
+test("a follow-up run that only failed on an intentional verdict step is not a broken workflow", () => {
+  const verdictFailure = (at = "2026-12-23T07:20:00Z"): FakeRun => ({
+    at,
+    conclusion: "failure",
+    jobs: [
+      { conclusion: "success", steps: [{ name: "Review Code", conclusion: "success" }] },
+      {
+        conclusion: "failure",
+        steps: [
+          { name: "Mint OIDC review verdict token", conclusion: "success" },
+          { name: "Publish PR verdict", conclusion: "failure" },
+        ],
+      },
+    ],
+  });
+  const infraFailure = (at = "2026-12-23T07:20:00Z"): FakeRun => ({
+    at,
+    conclusion: "failure",
+    jobs: [
+      {
+        conclusion: "failure",
+        steps: [{ name: "Mint OIDC review verdict token", conclusion: "failure" }],
+      },
+    ],
+  });
+  const noStepFailure: FakeRun = {
+    at: "2026-12-23T07:20:00Z",
+    conclusion: "failure",
+    jobs: [{ conclusion: "failure", steps: [] }],
+  };
+
+  const verdictOnly = auditOne({
+    text: FOLLOW_UP,
+    followUpRuns: [
+      verdictFailure(),
+      verdictFailure(),
+      verdictFailure(),
+      verdictFailure(),
+      ...followUpRuns({ success: 6 }),
+    ],
+  });
+  assert.deepEqual(verdictOnly.writes, []);
+  assert.match(verdictOnly.summary, /succeeding: 2/u);
+
+  const mixedBelowLimit = auditOne({
+    text: FOLLOW_UP,
+    followUpRuns: [
+      verdictFailure(),
+      verdictFailure(),
+      infraFailure(),
+      infraFailure(),
+      ...followUpRuns({ success: 6 }),
+    ],
+  });
+  assert.deepEqual(mixedBelowLimit.writes, []);
+
+  const mixedAtLimit = auditOne({
+    text: FOLLOW_UP,
+    followUpRuns: [
+      verdictFailure(),
+      infraFailure("2026-12-23T08:00:00Z"),
+      infraFailure(),
+      noStepFailure,
+      ...followUpRuns({ success: 6 }),
+    ],
+  });
+  assert.equal(mixedAtLimit.writes.length, 1);
+  assert.match(mixedAtLimit.issueBody, /3 of 10 failed/u);
 });
 
 test("a workflow with both triggers is judged for each of them", () => {
