@@ -341,6 +341,25 @@ async function runNamingLint({ repoRoot, files, env }) {
   );
 }
 
+async function runGlossaryPolicy({ repoRoot, files }) {
+  if (Array.isArray(files) && files.length === 0) {
+    return [];
+  }
+  const { checkRepository } = await import("../glossary-policy/check-glossaries.mjs");
+  const { findings } = await checkRepository({ repoRoot, changedFiles: files });
+  return findings.map((item) =>
+    makeDiagnostic({
+      checkId: "glossary-policy",
+      rule: item.rule,
+      severity: "error",
+      file: item.file,
+      line: item.line,
+      message: item.message,
+      remediation: item.remediation,
+    }),
+  );
+}
+
 const CHECK_HANDLERS = new Map([
   ["runner-roles", runRunnerRoles],
   ["vars-registry", runVarsRegistry],
@@ -350,6 +369,7 @@ const CHECK_HANDLERS = new Map([
   ["naming-lint", runNamingLint],
   ["managed-files-guard", runManagedFilesGuard],
   ["merge-risk", runMergeRisk],
+  ["glossary-policy", runGlossaryPolicy],
 ]);
 
 export const CHECK_IDS = Object.freeze([...CHECK_HANDLERS.keys()]);

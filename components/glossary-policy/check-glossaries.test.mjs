@@ -1,0 +1,457 @@
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { Readable } from "node:stream";
+import test from "node:test";
+
+import { CHECK_ID, checkRepository, main, PREFLIGHT_SCHEMA_VERSION } from "./check-glossaries.mjs";
+import {
+  DEFAULT_POLICY_PATH,
+  loadConfig,
+  parseDddConventionOverrides,
+  validatePolicyOverride,
+} from "./lib/config.mjs";
+import { githubHeadingSlug } from "./lib/markdown.mjs";
+import { validateGlossaries } from "./lib/validate.mjs";
+
+const COMPONENT_DIR = import.meta.dirname;
+const REPO_ROOT = path.resolve(COMPONENT_DIR, "../..");
+const FIXTURES_DIR = path.join(COMPONENT_DIR, "fixtures");
+const BASE_CONFIG = JSON.parse(readFileSync(DEFAULT_POLICY_PATH, "utf8"));
+
+function captureIo(stdinText = "") {
+  let stdout = "";
+  let stderr = "";
+  return {
+    io: {
+      stdin: Readable.from([stdinText]),
+      stdout: {
+        write: (chunk) => {
+          stdout += chunk;
+        },
+      },
+      stderr: {
+        write: (chunk) => {
+          stderr += chunk;
+        },
+      },
+    },
+    read: () => ({ stdout, stderr }),
+  };
+}
+
+function makeTempWorkspace(files) {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "glossary-policy-test-"));
+  for (const [relPath, content] of Object.entries(files)) {
+    const abs = path.join(dir, relPath);
+    mkdirSync(path.dirname(abs), { recursive: true });
+    writeFileSync(abs, content, "utf8");
+  }
+  return dir;
+}
+
+test("valid fixtures and live standards automation-glossary pass with zero findings", async () => {
+  const single = await checkRepository({ repoRoot: path.join(FIXTURES_DIR, "good/single") });
+  assert.deepEqual(single.findings, []);
+  assert.equal(single.stats.glossaryCount, 1);
+  assert.equal(single.stats.termCount, 2);
+
+  const multi = await checkRepository({ repoRoot: path.join(FIXTURES_DIR, "good/multi") });
+  assert.deepEqual(multi.findings, []);
+  assert.equal(multi.stats.glossaryCount, 3);
+  assert.equal(multi.stats.hasMap, true);
+  assert.equal(multi.stats.sharedTermCount, 1);
+
+  const live = await checkRepository({ repoRoot: REPO_ROOT });
+  assert.deepEqual(live.findings, []);
+  assert.equal(live.stats.glossaryCount, 1);
+  assert.equal(live.stats.additionalGlossaryCount, 1);
+  assert.ok(live.stats.termCount >= 8);
+});
+
+test("fenced code blocks and GitHub heading slugs are handled accurately", () => {
+  assert.equal(githubHeadingSlug("Hello, World!"), "hello-world");
+  assert.equal(githubHeadingSlug("Foo - Bar & `Baz`"), "foo---bar--baz");
+
+  const result = validateGlossaries({
+    config: BASE_CONFIG,
+    files: {
+      "GLOSSARY.md": [
+        "# Glossary",
+        "",
+        "## Valid Term",
+        "",
+        "Real definition linking to [itself](#valid-term).",
+        "",
+        "```markdown",
+        "**Not A Term**: ignored inside code fence.",
+        "_Avoid_: ignored inside code fence.",
+        "| Say | Means here |",
+        "| --- | --- |",
+        "| Foo | Bar |",
+        "[broken](does/not/exist.md#nope)",
+        "```",
+        "",
+        "## Named readers",
+        "",
+        "- **Review bot**: reads this glossary in CI.",
+      ].join("\n"),
+    },
+  });
+  assert.deepEqual(result.findings, []);
+  assert.equal(result.stats.termCount, 1);
+});
+
+test("literal underscores in headings are preserved while emphasis delimiters are stripped", () => {
+  assert.equal(githubHeadingSlug("foo_bar"), "foo_bar");
+  assert.equal(githubHeadingSlug("_italic_ and __bold__"), "italic-and-bold");
+  assert.equal(githubHeadingSlug("`_private_field`"), "_private_field");
+
+  const validUnderscore = validateGlossaries({
+    config: BASE_CONFIG,
+    files: {
+      "GLOSSARY.md": [
+        "# Glossary",
+        "",
+        "## foo_bar",
+        "",
+        "Snake-case identifier distinct from [foobar](#foobar) and [self](#foo_bar).",
+        "",
+        "## foobar",
+        "",
+        "Separate term with no underscore.",
+      ].join("\n"),
+    },
+  });
+  assert.deepEqual(validUnderscore.findings, []);
+  assert.equal(validUnderscore.stats.termCount, 2);
+
+  const badAnchor = validateGlossaries({
+    config: BASE_CONFIG,
+    files: {
+      "GLOSSARY.md": [
+        "# Glossary",
+        "",
+        "## foo_bar",
+        "",
+        "Links to wrong slug [term](#foobar).",
+      ].join("\n"),
+    },
+  });
+  assert.deepEqual(
+    badAnchor.findings.map((f) => f.rule),
+    ["broken-link-anchor"],
+  );
+});
+
+test("reference-style Markdown links are resolved in glossaries and GLOSSARY-MAP.md", () => {
+  const brokenRef = validateGlossaries({
+    config: BASE_CONFIG,
+    files: {
+      "GLOSSARY.md": [
+        "# Glossary",
+        "",
+        "## Consignment",
+        "",
+        "See [definition][target], [collapsed][], and [shortcut].",
+        "",
+        "[target]: missing.md#term",
+        "[collapsed]: docs/spec.md#missing-heading",
+        "[shortcut]: docs/spec.md#real-heading",
+      ].join("\n"),
+      "docs/spec.md": "# Spec\n\n## Real Heading\n\nDetails.\n",
+    },
+  });
+  assert.deepEqual(
+    brokenRef.findings.map((f) => f.rule),
+    ["broken-link-anchor", "broken-relative-link"],
+  );
+
+  const refMap = validateGlossaries({
+    config: BASE_CONFIG,
+    files: {
+      "GLOSSARY-MAP.md": [
+        "# Glossary map",
+        "",
+        "## Contexts",
+        "",
+        "- [Shipping][ref]",
+        "- [Catalog][]",
+        "",
+        "## Relationships",
+        "",
+        "- **Item** differs between [Shipping][ref] and [Catalog].",
+        "",
+        "[ref]: ./shipping/GLOSSARY.md",
+        "[Catalog]: ./catalog/GLOSSARY.md",
+      ].join("\n"),
+      "shipping/GLOSSARY.md": "# Shipping\n\n## Item\n\nPackaged unit.\n",
+      "catalog/GLOSSARY.md": "# Catalog\n\n## Item\n\nProduct listing.\n",
+    },
+  });
+  assert.deepEqual(refMap.findings, []);
+  assert.equal(refMap.stats.hasMap, true);
+  assert.equal(refMap.stats.sharedTermCount, 1);
+
+  const balancedParens = validateGlossaries({
+    config: BASE_CONFIG,
+    files: {
+      "GLOSSARY.md": "# Glossary\n\n## Specification\n\nSee [spec](docs/spec(v2).md#definition).\n",
+      "docs/spec(v2).md": "# Spec v2\n\n## Definition\n\nFormal details.\n",
+    },
+  });
+  assert.deepEqual(balancedParens.findings, []);
+
+  const balancedParensBadAnchor = validateGlossaries({
+    config: BASE_CONFIG,
+    files: {
+      "GLOSSARY.md": "# Glossary\n\n## Specification\n\nSee [spec](docs/spec(v2).md#missing).\n",
+      "docs/spec(v2).md": "# Spec v2\n\n## Definition\n\nFormal details.\n",
+    },
+  });
+  assert.deepEqual(
+    balancedParensBadAnchor.findings.map((f) => f.rule),
+    ["broken-link-anchor"],
+  );
+});
+
+test("bad fixtures detect empty, format, lowercase, missing-map, and map violations", async () => {
+  const empty = await checkRepository({ repoRoot: path.join(FIXTURES_DIR, "bad/empty") });
+  assert.deepEqual(
+    empty.findings.map((f) => f.rule),
+    ["empty-glossary"],
+  );
+
+  const format = await checkRepository({
+    repoRoot: path.join(FIXTURES_DIR, "bad/format-violations"),
+  });
+  const formatRules = new Set(format.findings.map((f) => f.rule));
+  for (const expected of [
+    "broken-relative-link",
+    "broken-link-anchor",
+    "emphasis-avoid-marker",
+    "duplicate-term-in-file",
+    "bold-term-definition",
+    "table-term-definition",
+  ]) {
+    assert.ok(formatRules.has(expected), `expected ${expected} in ${[...formatRules].join(", ")}`);
+  }
+
+  const lower = await checkRepository({ repoRoot: path.join(FIXTURES_DIR, "bad/lowercase") });
+  assert.deepEqual(
+    lower.findings.map((f) => f.rule),
+    ["misnamed-glossary-file"],
+  );
+
+  const noMap = await checkRepository({ repoRoot: path.join(FIXTURES_DIR, "bad/multi-no-map") });
+  assert.deepEqual(
+    noMap.findings.map((f) => f.rule),
+    ["missing-glossary-map"],
+  );
+
+  const mapBad = await checkRepository({ repoRoot: path.join(FIXTURES_DIR, "bad/map-violations") });
+  const mapRules = new Set(mapBad.findings.map((f) => f.rule));
+  for (const expected of [
+    "broken-relative-link",
+    "undocumented-shared-term",
+    "unmapped-glossary",
+  ]) {
+    assert.ok(mapRules.has(expected), `expected ${expected} in ${[...mapRules].join(", ")}`);
+  }
+});
+
+test("pure validator catches byte budget, emphasized Avoid variants, bullet bold defs, map edge cases, and anchors", () => {
+  const oversized = validateGlossaries({
+    config: { ...BASE_CONFIG, maxBytes: 40 },
+    files: {
+      "GLOSSARY.md":
+        "# Glossary\n\n## Ledger\n\nThis definition deliberately exceeds forty bytes.\n",
+    },
+  });
+  assert.equal(oversized.findings[0].rule, "glossary-max-bytes");
+
+  const emphasisAndBullets = validateGlossaries({
+    config: BASE_CONFIG,
+    files: {
+      "GLOSSARY.md": "# Glossary\n\n- **Widget**: bullet bold def.\n\n**Avoid:** gadget.\n",
+    },
+  });
+  const rules = new Set(emphasisAndBullets.findings.map((f) => f.rule));
+  assert.ok(rules.has("empty-glossary"));
+  assert.ok(rules.has("bold-term-definition"));
+  assert.ok(rules.has("emphasis-avoid-marker"));
+
+  const mapEdges = validateGlossaries({
+    config: BASE_CONFIG,
+    files: {
+      "GLOSSARY-MAP.md": [
+        "# Map",
+        "",
+        "## Contexts",
+        "",
+        "- [Notes](docs/notes.md)",
+        "- [Billing](billing/GLOSSARY.md#missing-anchor)",
+        "- [Auth](auth/GLOSSARY.md#account)",
+      ].join("\n"),
+      "docs/notes.md": "# Notes\n",
+      "billing/GLOSSARY.md": "# Billing\n\n## Account\n\nBilling account.\n",
+      "auth/GLOSSARY.md": "# Auth\n\n## Account\n\nAuth account.\n",
+      "docs/glossary-map.md": "# Lowercase map\n",
+    },
+  });
+  const mapEdgeRules = new Set(mapEdges.findings.map((f) => f.rule));
+  assert.ok(mapEdgeRules.has("map-non-glossary-link"));
+  assert.ok(mapEdgeRules.has("broken-link-anchor"));
+  assert.ok(mapEdgeRules.has("missing-relationships-section"));
+  assert.ok(mapEdgeRules.has("undocumented-shared-term"));
+  assert.ok(mapEdgeRules.has("misnamed-glossary-file"));
+
+  const missingAdditional = validateGlossaries({
+    config: { ...BASE_CONFIG, additionalGlossaryPaths: ["docs/missing-glossary.md"] },
+    files: { "README.md": "# Demo\n" },
+  });
+  assert.deepEqual(
+    missingAdditional.findings.map((f) => f.rule),
+    ["missing-additional-glossary"],
+  );
+});
+
+test("config loader cascades domain-driven-design.yaml, .github/glossary-policy.json, and --config while rejecting traversal", async () => {
+  assert.throws(
+    () => validatePolicyOverride({ glossaryFileName: "../GLOSSARY.md" }, "test"),
+    /single filename/,
+  );
+  assert.throws(
+    () => validatePolicyOverride({ glossaryFileName: "docs/GLOSSARY.md" }, "test"),
+    /single filename/,
+  );
+  assert.throws(
+    () => validatePolicyOverride({ additionalGlossaryPaths: ["../secret.md"] }, "test"),
+    /must not contain/,
+  );
+  assert.throws(
+    () => validatePolicyOverride({ additionalGlossaryPaths: ["/etc/passwd"] }, "test"),
+    /repo-relative POSIX path/,
+  );
+  assert.throws(() => validatePolicyOverride({ unknownFlag: true }, "test"), /unknown policy key/);
+  assert.throws(
+    () => parseDddConventionOverrides("glossary_file: ../escape.md\n"),
+    /must not contain/,
+  );
+
+  const memFiles = new Map([
+    [DEFAULT_POLICY_PATH, readFileSync(DEFAULT_POLICY_PATH, "utf8")],
+    [
+      "/virtual/repo/docs/conventions/domain-driven-design.yaml",
+      "glossary_file: docs/terms.md\nglossary_map_file: docs/TERMS-MAP.md # inline comment\n",
+    ],
+    [
+      "/virtual/repo/.github/glossary-policy.json",
+      JSON.stringify({ maxBytes: 4096, additionalGlossaryPaths: ["extra/glossary.md"] }),
+    ],
+    ["/virtual/override.json", JSON.stringify({ maxBytes: 2048 })],
+  ]);
+
+  const loaded = await loadConfig({
+    repoRoot: "/virtual/repo",
+    configPath: "/virtual/override.json",
+    readFile: async (absPath) => memFiles.get(absPath) ?? null,
+  });
+  assert.equal(loaded.maxBytes, 2048);
+  assert.equal(loaded.glossaryMapPath, "docs/TERMS-MAP.md");
+  assert.equal(loaded.glossaryMapFileName, "TERMS-MAP.md");
+  assert.deepEqual(loaded.additionalGlossaryPaths, ["docs/terms.md", "extra/glossary.md"]);
+
+  const overrideMapDir = makeTempWorkspace({
+    "docs/conventions/domain-driven-design.yaml": "glossary_map_file: docs/OLD-MAP.md\n",
+    ".github/glossary-policy.json": JSON.stringify({ glossaryMapFileName: "NEW-MAP.md" }),
+    "NEW-MAP.md": [
+      "# Glossary map",
+      "",
+      "## Contexts",
+      "",
+      "- [Shipping](shipping/GLOSSARY.md)",
+      "- [Catalog](catalog/GLOSSARY.md)",
+    ].join("\n"),
+    "shipping/GLOSSARY.md": "# Shipping\n\n## Consignment\n\nBatch of parcels.\n",
+    "catalog/GLOSSARY.md": "# Catalog\n\n## Listing\n\nSellable product entry.\n",
+  });
+  try {
+    const result = await checkRepository({ repoRoot: overrideMapDir });
+    assert.deepEqual(result.findings, []);
+    assert.equal(result.stats.hasMap, true);
+    assert.equal(result.config.glossaryMapPath, null);
+    assert.equal(result.config.glossaryMapFileName, "NEW-MAP.md");
+  } finally {
+    rmSync(overrideMapDir, { recursive: true, force: true });
+  }
+});
+
+test("CLI supports --json, --format preflight, --files-stdin scoping, remediation verification, and fails closed", async () => {
+  const dir = makeTempWorkspace({
+    "GLOSSARY.md":
+      "# Glossary\n\n## Order\n\nSee [spec](docs/spec.md#old-heading).\n\n_Avoid_: cart.\n",
+    "docs/spec.md": "# Spec\n\n## Current Heading\n\nDetails.\n",
+    "src/app.mjs": "export const value = 1;\n",
+  });
+  try {
+    const jsonIo = captureIo();
+    assert.equal(await main(["--repo", dir, "--json"], jsonIo.io), 1);
+    const jsonPayload = JSON.parse(jsonIo.read().stdout);
+    assert.equal(jsonPayload.ok, false);
+    assert.equal(jsonPayload.findings.length, 2);
+
+    const preflightIo = captureIo("GLOSSARY.md\n");
+    assert.equal(
+      await main(["--repo", dir, "--format", "preflight", "--files-stdin"], preflightIo.io),
+      1,
+    );
+    const preflightPayload = JSON.parse(preflightIo.read().stdout);
+    assert.equal(preflightPayload.schemaVersion, PREFLIGHT_SCHEMA_VERSION);
+    assert.ok(
+      preflightPayload.diagnostics.every(
+        (d) =>
+          d.checkId === CHECK_ID &&
+          d.severity === "error" &&
+          typeof d.remediation === "string" &&
+          d.remediation.length > 0,
+      ),
+    );
+
+    const linkedDocIo = captureIo("docs/spec.md\n");
+    assert.equal(
+      await main(["--repo", dir, "--format", "preflight", "--files-stdin"], linkedDocIo.io),
+      1,
+    );
+    const linkedPayload = JSON.parse(linkedDocIo.read().stdout);
+    assert.deepEqual(
+      linkedPayload.diagnostics.map((d) => d.rule),
+      ["broken-link-anchor"],
+    );
+
+    const unrelatedIo = captureIo("src/app.mjs\n");
+    assert.equal(
+      await main(["--repo", dir, "--format", "preflight", "--files-stdin"], unrelatedIo.io),
+      0,
+    );
+    assert.deepEqual(JSON.parse(unrelatedIo.read().stdout).diagnostics, []);
+
+    writeFileSync(
+      path.join(dir, "GLOSSARY.md"),
+      "# Glossary\n\n## Order\n\nSee [spec](docs/spec.md#current-heading).\n\nAvoid: cart.\n",
+      "utf8",
+    );
+    const fixedIo = captureIo();
+    assert.equal(await main(["--repo", dir], fixedIo.io), 0, fixedIo.read().stderr);
+    assert.match(fixedIo.read().stdout, /0 findings/);
+
+    const badFormatIo = captureIo();
+    assert.equal(await main(["--repo", dir, "--format", "xml"], badFormatIo.io), 2);
+
+    const escapeStdinIo = captureIo("../outside.md\n");
+    assert.equal(await main(["--repo", dir, "--files-stdin"], escapeStdinIo.io), 2);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

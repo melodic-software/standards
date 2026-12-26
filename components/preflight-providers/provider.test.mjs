@@ -52,7 +52,7 @@ function initTempGitRepo(initialFiles) {
   return dir;
 }
 
-test("manifest.json conforms to preflight.provider.v1 and registers all eight org checks", async () => {
+test("manifest.json conforms to preflight.provider.v1 and registers all nine org checks", async () => {
   const manifest = await loadManifest();
   assert.equal(manifest.schemaVersion, SCHEMA_VERSION);
   assert.deepEqual(
@@ -88,6 +88,9 @@ test("manifest.json conforms to preflight.provider.v1 and registers all eight or
   const mergeRisk = manifest.providers.find((p) => p.id === "merge-risk");
   assert.equal(mergeRisk.profile, "fast");
   assert.deepEqual(mergeRisk.surfaces, ["all"]);
+  const glossaryPolicy = manifest.providers.find((p) => p.id === "glossary-policy");
+  assert.equal(glossaryPolicy.profile, "fast");
+  assert.deepEqual(glossaryPolicy.surfaces, ["docs", "glossaries"]);
 });
 
 test("describe emits preflight.provider.v1 JSON with all registered providers", async () => {
@@ -728,6 +731,50 @@ test("merge-risk check exits 0 with advisory diagnostics and never blocks", asyn
     assert.equal(payload.diagnostics[0].checkId, "merge-risk");
     assert.equal(payload.diagnostics[0].rule, "ci-workflows-unavailable");
     assert.equal(payload.diagnostics[0].severity, "info");
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test("glossary-policy reports blocking diagnostics on invalid glossaries and passes when clean", async () => {
+  const repo = initTempGitRepo({
+    "GLOSSARY.md": "# Glossary\n\n## Order\n\nConfirmed purchase.\n\n_Avoid_: cart.\n",
+  });
+  try {
+    const badIo = captureIo("GLOSSARY.md\n");
+    const badCode = await main(
+      ["check", "--repo", repo, "--check", "glossary-policy", "--files-stdin"],
+      badIo.io,
+    );
+    assert.equal(badCode, 1);
+    const badPayload = JSON.parse(badIo.read().stdout);
+    assert.equal(badPayload.schemaVersion, SCHEMA_VERSION);
+    assert.ok(
+      badPayload.diagnostics.some(
+        (d) =>
+          d.checkId === "glossary-policy" &&
+          d.rule === "emphasis-avoid-marker" &&
+          d.file === "GLOSSARY.md" &&
+          d.severity === "error",
+      ),
+      JSON.stringify(badPayload.diagnostics),
+    );
+
+    writeFileSync(
+      path.join(repo, "GLOSSARY.md"),
+      "# Glossary\n\n## Order\n\nConfirmed purchase.\n\nAvoid: cart.\n",
+      "utf8",
+    );
+    const okIo = captureIo("GLOSSARY.md\n");
+    const okCode = await main(
+      ["check", "--repo", repo, "--check", "glossary-policy", "--files-stdin"],
+      okIo.io,
+    );
+    assert.equal(okCode, 0, okIo.read().stdout);
+    assert.deepEqual(JSON.parse(okIo.read().stdout), {
+      schemaVersion: SCHEMA_VERSION,
+      diagnostics: [],
+    });
   } finally {
     rmSync(repo, { recursive: true, force: true });
   }
