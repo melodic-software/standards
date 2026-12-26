@@ -101,6 +101,8 @@ test("committed runner-roles.json declares canonical role defaults and spillover
   });
 
   assert.ok(manifest.secretGroups.modelCredentials.secrets.includes("ANTHROPIC_API_KEY"));
+  assert.ok(manifest.secretGroups.modelCredentials.secrets.includes("AGENT_CREDENTIAL"));
+  assert.ok(manifest.secretGroups.modelCredentials.secrets.includes("FALLBACK_AGENT_CREDENTIAL"));
   assert.equal(
     manifest.secretGroups.modelCredentials.requiredTrustBoundary,
     "soc2-ephemeral-vm-spillover",

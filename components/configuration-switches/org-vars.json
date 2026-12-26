@@ -42,6 +42,11 @@
       "description": "Kill switch for the plugin evals, which run only while it is exactly \"false\". Unset stops them, so it does not fit the _DISABLED contract of switches.json."
     },
     {
+      "name": "CI_BUDGET_ACTIVE_TIER",
+      "scope": "organization",
+      "description": "Active CI budget failover tier (visibility: private, e.g. tier-0-ghec). Strictly fail-closed on private repositories: private-repo PR unblocking runs only when vars.CI_BUDGET_ACTIVE_TIER == 'tier-0-ghec' (unset, unreadable, or any other value stops private-repo unblocking; public repos are unaffected via github.event.repository.private != true)."
+    },
+    {
       "name": "KEY_CREDIT_RESET_AT",
       "scope": "organization",
       "description": "Time of the last API key credit reset. The model credential selection ignores credit stops up to then."
