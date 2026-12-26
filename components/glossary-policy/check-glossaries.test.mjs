@@ -12,7 +12,7 @@ import {
   parseDddConventionOverrides,
   validatePolicyOverride,
 } from "./lib/config.mjs";
-import { githubHeadingSlug } from "./lib/markdown.mjs";
+import { extractHeadings, githubHeadingSlug, maskIgnoredMarkdown } from "./lib/markdown.mjs";
 import { validateGlossaries } from "./lib/validate.mjs";
 
 const COMPONENT_DIR = import.meta.dirname;
@@ -454,4 +454,444 @@ test("CLI supports --json, --format preflight, --files-stdin scoping, remediatio
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("HTML comments are masked without corrupting line numbers or masking inside code", () => {
+  const cleanGlossary = validateGlossaries({
+    config: BASE_CONFIG,
+    files: {
+      "GLOSSARY.md": [
+        "# Glossary",
+        "",
+        "<!-- ## Commented Term -->",
+        "<!-- [broken](missing.md) -->",
+        "<!--",
+        "## Valid Term",
+        "**Not A Term**: ignored inside multiline comment.",
+        "_Avoid_: ignored inside multiline comment.",
+        "| Term | Meaning |",
+        "| --- | --- |",
+        "| Foo | Bar |",
+        "[broken](missing.md#anchor)",
+        "```markdown",
+        "## Unclosed fence inside comment",
+        "-->",
+        "",
+        "## Valid Term",
+        "",
+        "See [spec](docs/spec.md#definition) <!-- [hidden](missing.md) --> and [end](docs/spec.md#overview).",
+        "",
+        "Inline multiline <!--",
+        "continued inline comment [ignored](missing.md)",
+        "--> ## Not a heading after inline comment",
+        "",
+        "Empty HTML5 comments <!--> and <!---> keep [spec](docs/spec.md#definition) active.",
+        "",
+        "```html",
+        "<!-- unclosed comment inside fenced code block",
+        "```",
+        "",
+        "## Second Term",
+        "",
+        "Still parsed after fenced code block containing unclosed HTML comment.",
+      ].join("\n"),
+      "docs/spec.md": "# Spec\n\n## Definition\n\nDetails.\n\n## Overview\n\nSummary.\n",
+    },
+  });
+  assert.deepEqual(cleanGlossary.findings, []);
+  assert.equal(cleanGlossary.stats.termCount, 2);
+
+  const lineNumberCheck = validateGlossaries({
+    config: BASE_CONFIG,
+    files: {
+      "GLOSSARY.md": [
+        "# Glossary",
+        "",
+        "<!--",
+        "## Ignored One",
+        "## Ignored Two",
+        "-->",
+        "",
+        "## Real Term",
+        "",
+        "See [broken](missing.md).",
+      ].join("\n"),
+    },
+  });
+  assert.equal(lineNumberCheck.findings.length, 1);
+  assert.equal(lineNumberCheck.findings[0].rule, "broken-relative-link");
+  assert.equal(lineNumberCheck.findings[0].line, 10);
+
+  const inlineCodeProtection = validateGlossaries({
+    config: BASE_CONFIG,
+    files: {
+      "GLOSSARY.md": [
+        "# Glossary",
+        "",
+        "## Comment Syntax",
+        "",
+        "Wrap comments in `<!--` and `-->`, or `` `<!--` ``, or ```<!--```, not [broken](missing.md).",
+        "",
+        "Backticks inside comments <!-- `unclosed --> do not hide [also-broken](missing-two.md).",
+      ].join("\n"),
+    },
+  });
+  assert.deepEqual(
+    inlineCodeProtection.findings.map((f) => ({ rule: f.rule, line: f.line })),
+    [
+      { rule: "broken-relative-link", line: 5 },
+      { rule: "broken-relative-link", line: 7 },
+    ],
+  );
+
+  const masked = maskIgnoredMarkdown("line1\n<!--\nline3\n-->\nline5");
+  assert.equal(masked.length, 5);
+  assert.equal(masked[0], "line1");
+  assert.equal(masked[4], "line5");
+  assert.equal(githubHeadingSlug("Term <!-- note -->"), "term");
+
+  const unclosedInlineOpener = validateGlossaries({
+    config: BASE_CONFIG,
+    files: {
+      "GLOSSARY.md": [
+        "# Glossary",
+        "",
+        "## Alpha",
+        "",
+        "Open with <!-- in prose.",
+        "",
+        "## Beta",
+        "",
+        "See [broken](missing.md).",
+        "",
+        "Inline <!-- before heading",
+        "## Gamma",
+        "",
+        "See [also-broken](missing-two.md).",
+      ].join("\n"),
+    },
+  });
+  assert.equal(unclosedInlineOpener.stats.termCount, 3);
+  assert.deepEqual(
+    unclosedInlineOpener.findings.map((f) => ({ rule: f.rule, line: f.line })),
+    [
+      { rule: "broken-relative-link", line: 9 },
+      { rule: "broken-relative-link", line: 14 },
+    ],
+  );
+
+  const indentedCodeAndMultilineSpan = validateGlossaries({
+    config: BASE_CONFIG,
+    files: {
+      "GLOSSARY.md": [
+        "# Glossary",
+        "",
+        "## Alpha",
+        "",
+        "    <!-- unmatched comment inside indented code block",
+        "",
+        "## Beta",
+        "",
+        "Code `starts",
+        "continued <!--",
+        "ends` then [broken](missing.md).",
+        "",
+        "## Gamma",
+        "",
+        "Still parsed after multiline inline code span.",
+      ].join("\n"),
+    },
+  });
+  assert.equal(indentedCodeAndMultilineSpan.stats.termCount, 3);
+  assert.deepEqual(
+    indentedCodeAndMultilineSpan.findings.map((f) => ({ rule: f.rule, line: f.line })),
+    [{ rule: "broken-relative-link", line: 11 }],
+  );
+
+  const nestedListContinuations = validateGlossaries({
+    config: BASE_CONFIG,
+    files: {
+      "GLOSSARY-MAP.md": [
+        "# Glossary map",
+        "",
+        "## Contexts",
+        "",
+        "- Group A",
+        "",
+        "  Indented description paragraph.",
+        "",
+        "    - [Alpha](alpha/GLOSSARY.md)",
+        "",
+        "- Group B",
+        "",
+        "  ```text",
+        "  indented fence inside list item",
+        "  ```",
+        "",
+        "    - [Beta](beta/GLOSSARY.md)",
+        "",
+        "- Group C",
+        "",
+        "  <!-- indented comment inside list item -->",
+        "",
+        "    - [Gamma](gamma/GLOSSARY.md)",
+      ].join("\n"),
+      "alpha/GLOSSARY.md": "# Alpha\n\n## Account\n\nAlpha account.\n",
+      "beta/GLOSSARY.md": "# Beta\n\n## Invoice\n\nBeta invoice.\n",
+      "gamma/GLOSSARY.md": "# Gamma\n\n## Ledger\n\nGamma ledger.\n",
+    },
+  });
+  assert.deepEqual(nestedListContinuations.findings, []);
+  assert.equal(nestedListContinuations.stats.glossaryCount, 3);
+});
+
+test("Setext headings resolve as linked anchors while respecting CommonMark rules and ATX-only glossaries", () => {
+  const validLinks = validateGlossaries({
+    config: BASE_CONFIG,
+    files: {
+      "GLOSSARY.md": [
+        "# Glossary",
+        "",
+        "## Specification",
+        "",
+        "See [def](docs/spec.md#definition), [dup](docs/spec.md#definition-1),",
+        "[sub](docs/spec.md#sub-section), [multi](docs/spec.md#multi-line-heading),",
+        "[code](docs/spec.md#the-order-entity), and [single](docs/spec.md#short-underline).",
+      ].join("\n"),
+      "docs/spec.md": [
+        "---",
+        "title: Spec Document",
+        "author: Team",
+        "---",
+        "",
+        "Definition",
+        "==========",
+        "",
+        "## Definition",
+        "",
+        "Sub Section",
+        "-----------",
+        "",
+        "Multi-line",
+        "Heading",
+        "-------",
+        "",
+        "The `Order` **Entity**",
+        "======================",
+        "",
+        "Short Underline",
+        "-",
+      ].join("\n"),
+    },
+  });
+  assert.deepEqual(validLinks.findings, []);
+
+  const nonSetextDoc = [
+    "---",
+    "title: Frontmatter Title",
+    "author: Should Not Be Heading",
+    "---",
+    "",
+    "---",
+    "",
+    "***",
+    "---",
+    "",
+    "- Unordered item",
+    "---",
+    "",
+    "- Multiline list item",
+    "  continued line",
+    "---",
+    "",
+    "1. Ordered item",
+    "---",
+    "",
+    "> Block quote",
+    "---",
+    "",
+    "    Indented code line",
+    "---",
+    "",
+    "[ref]: https://example.com",
+    "---",
+    "",
+    "<div>",
+    "---",
+    "",
+    "| Col A | Col B |",
+    "| --- | --- |",
+    "| Cell | Value |",
+    "---",
+    "",
+    "Paragraph",
+    "- - -",
+    "",
+    "Not a heading",
+    "    ===",
+    "",
+    "```markdown",
+    "Fenced Setext",
+    "=============",
+    "```",
+    "",
+    "<!--",
+    "Commented Setext",
+    "================",
+    "-->",
+    "",
+    "## ATX Heading",
+    "---",
+    "",
+    "Real Setext",
+    "===========",
+  ].join("\n");
+
+  const discovered = extractHeadings(nonSetextDoc);
+  assert.deepEqual(
+    discovered.map((h) => ({ level: h.level, slug: h.slug, style: h.style })),
+    [
+      { level: 2, slug: "atx-heading", style: "atx" },
+      { level: 1, slug: "real-setext", style: "setext" },
+    ],
+  );
+
+  const thematicBreakNotFrontmatter = extractHeadings("---\n\nDefinition\n---\n");
+  assert.deepEqual(
+    thematicBreakNotFrontmatter.map((h) => ({ level: h.level, slug: h.slug, style: h.style })),
+    [{ level: 2, slug: "definition", style: "setext" }],
+  );
+
+  const inlineCommentBlockSyntax = extractHeadings(
+    [
+      "##<!-- note --> Not ATX",
+      "",
+      "Not Setext",
+      "--- <!-- note -->",
+      "",
+      "Title <!-- note",
+      "continued -->",
+      "---",
+    ].join("\n"),
+  );
+  assert.deepEqual(
+    inlineCommentBlockSyntax.map((h) => ({ level: h.level, slug: h.slug, style: h.style })),
+    [{ level: 2, slug: "title", style: "setext" }],
+  );
+
+  const boldDefBeforeDashSeparator = validateGlossaries({
+    config: BASE_CONFIG,
+    files: {
+      "GLOSSARY.md": [
+        "# Glossary",
+        "",
+        "## Account",
+        "",
+        "Valid ATX term.",
+        "",
+        "**Order**: A purchase.",
+        "---",
+      ].join("\n"),
+    },
+  });
+  assert.deepEqual(
+    boldDefBeforeDashSeparator.findings.map((f) => ({ rule: f.rule, line: f.line })),
+    [{ rule: "bold-term-definition", line: 7 }],
+  );
+  assert.equal(boldDefBeforeDashSeparator.stats.termCount, 1);
+
+  const falseAnchorLinks = validateGlossaries({
+    config: BASE_CONFIG,
+    files: {
+      "GLOSSARY.md": [
+        "# Glossary",
+        "",
+        "## Probe",
+        "",
+        "Bad links: [fm](docs/spec.md#author-should-not-be-heading),",
+        "[list](docs/spec.md#unordered-item), [quote](docs/spec.md#block-quote).",
+      ].join("\n"),
+      "docs/spec.md": nonSetextDoc,
+    },
+  });
+  assert.deepEqual(
+    falseAnchorLinks.findings.map((f) => f.rule),
+    ["broken-link-anchor", "broken-link-anchor", "broken-link-anchor"],
+  );
+
+  const setextOnlyGlossary = validateGlossaries({
+    config: BASE_CONFIG,
+    files: {
+      "GLOSSARY.md": ["Glossary", "========", "", "Order", "-----", "", "A purchase order."].join(
+        "\n",
+      ),
+    },
+  });
+  assert.deepEqual(
+    setextOnlyGlossary.findings.map((f) => f.rule),
+    ["empty-glossary"],
+  );
+  assert.equal(setextOnlyGlossary.stats.termCount, 0);
+
+  const mixedGlossary = validateGlossaries({
+    config: BASE_CONFIG,
+    files: {
+      "GLOSSARY.md": [
+        "# Glossary",
+        "",
+        "Order",
+        "-----",
+        "",
+        "Intro section.",
+        "",
+        "## Order",
+        "",
+        "See [intro](#order), [self](#order-1), and [note](#setext-note).",
+        "",
+        "Setext Note",
+        "-----------",
+        "",
+        "Not counted as an ATX glossary entry.",
+      ].join("\n"),
+    },
+  });
+  assert.deepEqual(mixedGlossary.findings, []);
+  assert.equal(mixedGlossary.stats.termCount, 1);
+
+  const bidirectionalGlossaries = validateGlossaries({
+    config: BASE_CONFIG,
+    files: {
+      "GLOSSARY-MAP.md": [
+        "# Glossary map",
+        "",
+        "## Contexts",
+        "",
+        "- Group",
+        "    - [Alpha](alpha/GLOSSARY.md)",
+        "    - [Beta](beta/GLOSSARY.md)",
+      ].join("\n"),
+      "alpha/GLOSSARY.md": [
+        "# Alpha",
+        "",
+        "Alpha Note",
+        "----------",
+        "",
+        "## Account",
+        "",
+        "Links forward to [Beta note](../beta/GLOSSARY.md#beta-note) and [self](#alpha-note).",
+      ].join("\n"),
+      "beta/GLOSSARY.md": [
+        "# Beta",
+        "",
+        "Beta Note",
+        "---------",
+        "",
+        "## Invoice",
+        "",
+        "Links backward to [Alpha note](../alpha/GLOSSARY.md#alpha-note) and [self](#beta-note).",
+      ].join("\n"),
+    },
+  });
+  assert.deepEqual(bidirectionalGlossaries.findings, []);
+  assert.equal(bidirectionalGlossaries.stats.termCount, 2);
 });

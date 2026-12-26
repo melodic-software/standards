@@ -2,7 +2,8 @@ import {
   escapeRegExp,
   extractHeadings,
   extractRelativeLinks,
-  maskFencedCodeBlocks,
+  HEADING_STYLE,
+  maskIgnoredMarkdown,
   normalizeTermKey,
 } from "./markdown.mjs";
 
@@ -184,16 +185,17 @@ function findTableDefinitionIssues(filePath, maskedLines, config) {
 
 export function parseGlossary({ filePath, content, config }) {
   const byteLength = Buffer.byteLength(content, "utf8");
-  const maskedLines = maskFencedCodeBlocks(content);
+  const maskedLines = maskIgnoredMarkdown(content);
   const headings = extractHeadings(content);
+  const atxHeadings = headings.filter((heading) => heading.style === HEADING_STYLE.ATX);
   const entryLevelSet = new Set(config.entryHeadingLevels);
   const nonTermSet = new Set(config.nonTermHeadings.map(normalizeTermKey));
 
-  const entries = headings.filter(
+  const entries = atxHeadings.filter(
     (heading) =>
       entryLevelSet.has(heading.level) && !nonTermSet.has(normalizeTermKey(heading.text)),
   );
-  const metadataLines = extractMetadataLines(maskedLines, headings, config);
+  const metadataLines = extractMetadataLines(maskedLines, atxHeadings, config);
   const links = extractRelativeLinks(content);
   const issues = [];
 
@@ -231,7 +233,7 @@ export function parseGlossary({ filePath, content, config }) {
       ...findBoldDefinitionIssues({
         filePath,
         maskedLines,
-        headings,
+        headings: atxHeadings,
         entries,
         nonTermSet,
         config,
