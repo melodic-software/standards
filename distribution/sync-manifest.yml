@@ -337,7 +337,6 @@ targets:
       - node-runtime
       - npm-config
       - pr-check-contract-caller
-      - pr-merge-caller
       - pr-review-caller
       - pr-unblock-caller
       - red-main-recovery-caller
@@ -484,7 +483,6 @@ targets:
       - editorconfig
       - gardening-schedule-caller
       - issue-triage-caller
-      - pr-unblock-caller
       - repository-text
       - work-admission-caller
       - work-implement-caller
@@ -493,6 +491,10 @@ targets:
         reason: >-
           Standalone public Go CLI with local CI and self-bootstrapped pr-check-contract.yml
           instead of PR Require Checks; not enrolled in automated PR review lanes yet.
+      pr-unblock-caller:
+        reason: >-
+          Uses local Go CI workflow instead of PR Require Checks and has no On Pull Request Review
+          workflow; pr-unblock expects those workflow_run triggers.
       red-main-recovery-caller:
         reason: >-
           Uses local Go CI workflow instead of PR Require Checks; red-main recovery expects
@@ -550,7 +552,6 @@ targets:
       - node-runtime
       - npm-config
       - pr-check-contract-caller
-      - pr-merge-caller
       - pr-review-caller
       - pr-unblock-caller
       - red-main-recovery-caller

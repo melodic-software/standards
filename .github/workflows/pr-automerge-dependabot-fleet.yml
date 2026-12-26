@@ -48,11 +48,13 @@ jobs:
           MERGE_REPOSITORIES: >-
             melodic-software/.github
             melodic-software/agent-prompts
+            melodic-software/claude-code-account-rotation
             melodic-software/claude-code-proxy
             melodic-software/control-hub
             melodic-software/dotfiles
             melodic-software/github-iac
             melodic-software/knowledge-corpus
+            melodic-software/mcp-servers
             melodic-software/provisioning
             melodic-software/songwriting
           REPORT_ONLY: ${{ github.event_name != 'schedule' && inputs.dry-run }}

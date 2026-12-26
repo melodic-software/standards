@@ -59,7 +59,7 @@ test("malformed dest-paths.json fails closed", async () => {
 const readRepoYaml = (file) => parseYaml(readFileSync(path.join(ROOT, file), "utf8"));
 const fleetWorkflow = readRepoYaml(".github/workflows/pr-automerge-dependabot-fleet.yml");
 
-const UNENROLLED = "melodic-software/agent-prompts";
+const UNENROLLED = "melodic-software/mcp-servers";
 
 async function selectRepositories({ input = "", reportOnly = false, mergeList } = {}) {
   const directory = await mkdtemp(path.join(tmpdir(), "dependabot-fleet-"));
@@ -92,12 +92,10 @@ async function selectRepositories({ input = "", reportOnly = false, mergeList } 
 
 test("the Dependabot fleet run merges in every listed unenrolled repository", async () => {
   const { merge, report } = await selectRepositories();
-  assert.equal(merge.length, 9);
+  assert.equal(merge.length, 11);
   assert.equal(new Set(merge).size, merge.length);
   assert.ok(merge.includes(UNENROLLED));
   assert.ok(!merge.includes("melodic-software/automation-console"));
-  assert.ok(!merge.includes("melodic-software/claude-code-account-rotation"));
-  assert.ok(!merge.includes("melodic-software/mcp-servers"));
   assert.ok(!merge.includes("melodic-software/pr-pipeline-sandbox"));
   assert.deepEqual(report, []);
 });
@@ -150,10 +148,8 @@ test("each repository of the merge list, and those that merge otherwise, get the
     "automation-console",
     "azure-iac",
     "ci-workflows",
-    "claude-code-account-rotation",
     "claude-code-plugins",
     "games",
-    "mcp-servers",
     "pr-pipeline-sandbox",
     "standards",
   ];

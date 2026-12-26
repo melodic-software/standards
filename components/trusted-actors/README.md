@@ -13,11 +13,13 @@ workflow token cannot look up private membership. Lanes match on `id`, never on
 `trusted-actors.schema.json` is the structural contract.
 
 Lanes read the list from this repository's `main` (a standards checkout, or the
-token broker). The sync delivers it only to a test fixture in
-`claude-code-plugins`, which no lane reads. The lanes never read a repository's
-own copy, so no repository can add an account to the list for its own lanes. A
-copy under `.github/standards/trusted-actors/` that an earlier sync left in a
-repository is no longer updated.
+token broker). The sync delivers copies only to a test fixture in
+`claude-code-plugins` and to `.github/governance-verify/trusted-actors.json` in
+`github-iac` for governance verification; neither copy is read by any automation
+lane. The lanes never read a target repository's own synced copy, so no
+repository can add an account to the list for its own lanes. A copy under
+`.github/standards/trusted-actors/` that an earlier sync left in a repository is
+no longer updated.
 
 ## Changing the list
 

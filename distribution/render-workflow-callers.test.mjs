@@ -274,13 +274,25 @@ test("opt-in lane callers wire verify-trigger and enforce explicit trigger guard
   assert.ok(admission.jobs["admit-work-items"].uses.endsWith("/admit-work-items.yml@main"));
   assert.ok(admission.jobs["admit-work-items"].if.includes("github.event_name == 'schedule'"));
   assert.ok(
-    admission.jobs["admit-work-items"].if.includes(
-      "github.event.workflow_run.conclusion == 'success'",
+    !admission.jobs["admit-work-items"].if.includes("CI_BUDGET_ACTIVE_TIER"),
+    "schedule/workflow_dispatch admission must stay unaffected by CI_BUDGET_ACTIVE_TIER",
+  );
+  const reactiveAdmission = admission.jobs["admit-work-items-reactive"];
+  assert.ok(reactiveAdmission.uses.endsWith("/admit-work-items.yml@main"));
+  assert.ok(reactiveAdmission.if.includes("github.event.workflow_run.conclusion == 'success'"));
+  assert.ok(
+    reactiveAdmission.if.includes(
+      "github.event.workflow_run.head_repository.full_name == github.repository",
     ),
   );
   assert.ok(
-    admission.jobs["admit-work-items"].if.includes(
-      "github.event.workflow_run.event != 'pull_request'",
+    reactiveAdmission.if.includes(
+      "contains(' issues push schedule workflow_dispatch ', format(' {0} ', github.event.workflow_run.event))",
+    ),
+  );
+  assert.ok(
+    reactiveAdmission.if.includes(
+      "(github.event.repository.private != true || vars.CI_BUDGET_ACTIVE_TIER == 'tier-0-ghec')",
     ),
   );
   assert.deepEqual(
