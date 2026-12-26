@@ -13,6 +13,10 @@ const COMMENT_LINT_DIR = path.join(STANDARDS_ROOT, "components/lefthook/comment-
 const SETTINGS_SCRIPT = path.join(COMMENT_LINT_DIR, "comment-settings.sh");
 const WORKTREE_SCRIPT = path.join(COMMENT_LINT_DIR, "comment-lint.sh");
 const CI_SCRIPT = path.join(COMMENT_LINT_DIR, "comment-lint-ci.sh");
+const LEVEL_OFF = "off";
+const LEVEL_BLOCK = "block";
+const LEVEL_UNAVAILABLE = "unavailable";
+const LEVEL_ERROR = "error";
 
 const FINDING_LINE_RE = /^([^:\s][^:]*?):(\d+):\s*(.+)$/u;
 const REMEDIATION =
@@ -26,28 +30,47 @@ function buildScriptEnv(env) {
   };
 }
 
-function resolveCommentLintLevel(repoRoot, env) {
+function resolveWorktreeCommentLintLevel(repoRoot, env) {
   const res = spawnSync("bash", [SETTINGS_SCRIPT], {
     cwd: repoRoot,
     encoding: "utf8",
     env: buildScriptEnv(env),
   });
   if (res.error?.code === "ENOENT") {
-    return { level: "unavailable", tool: "bash" };
+    return { level: LEVEL_UNAVAILABLE, tool: "bash" };
   }
   if (res.status !== 0) {
     return {
-      level: "error",
+      level: LEVEL_ERROR,
       errorMessage: (res.stderr || res.stdout || "").trim() || `exit ${res.status}`,
     };
   }
   for (const line of res.stdout.split(/\r?\n/u)) {
     const [key, value] = line.split("\t");
     if (key === "comment_lint") {
-      return { level: (value || "off").trim() };
+      return { level: (value || LEVEL_OFF).trim() };
     }
   }
-  return { level: "off" };
+  return { level: LEVEL_OFF };
+}
+
+function resolveCommittedCommentLintLevel(repoRoot, effectiveBase, env) {
+  const res = spawnSync("bash", [CI_SCRIPT, "--level", "HEAD", effectiveBase], {
+    cwd: repoRoot,
+    encoding: "utf8",
+    env: buildScriptEnv(env),
+  });
+  if (res.error?.code === "ENOENT") {
+    return { level: LEVEL_UNAVAILABLE, tool: "bash" };
+  }
+  if (res.status !== 0) {
+    return {
+      level: LEVEL_ERROR,
+      errorMessage: (res.stderr || res.stdout || "").trim() || `exit ${res.status}`,
+    };
+  }
+  const level = (res.stdout || "").trim().split(/\r?\n/u).pop()?.trim() || LEVEL_OFF;
+  return { level };
 }
 
 function checkPythonPygments(env) {
@@ -113,6 +136,40 @@ function executeCommentLintScript({ scriptPath, args, repoRoot, env, severity })
   return parsed;
 }
 
+function toLevelDiagnostic(settings) {
+  if (settings.level === LEVEL_UNAVAILABLE) {
+    return makeDiagnostic({
+      checkId: CHECK_ID,
+      rule: "tool-unavailable",
+      severity: "warning",
+      message: `${settings.tool} is not available on PATH; skipped comment-lint.`,
+      remediation: `Install ${settings.tool} on PATH to enable comment-lint.`,
+    });
+  }
+  if (settings.level === LEVEL_ERROR) {
+    return makeDiagnostic({
+      checkId: CHECK_ID,
+      rule: "comment-settings-error",
+      severity: "error",
+      message: settings.errorMessage,
+      remediation: "Fix the comment-policy configuration error above.",
+    });
+  }
+  return null;
+}
+
+function runIfActive({ settings, scriptPath, args, repoRoot, env }) {
+  const errDiag = toLevelDiagnostic(settings);
+  if (errDiag !== null) {
+    return [errDiag];
+  }
+  if (settings.level === LEVEL_OFF) {
+    return [];
+  }
+  const severity = settings.level === LEVEL_BLOCK ? "error" : "warning";
+  return executeCommentLintScript({ scriptPath, args, repoRoot, env, severity });
+}
+
 export async function runCommentLint({ repoRoot, files, baseRef, env }) {
   if (Array.isArray(files) && files.length === 0) {
     return [];
@@ -126,31 +183,17 @@ export async function runCommentLint({ repoRoot, files, baseRef, env }) {
     return [];
   }
 
-  const settings = resolveCommentLintLevel(repoRoot, env);
-  if (settings.level === "off") {
+  const worktreeSettings = resolveWorktreeCommentLintLevel(repoRoot, env);
+  const headSha = resolveGitSha(repoRoot, "HEAD");
+  const effectiveBase = baseRef || resolveDefaultBaseRef(repoRoot);
+  const mergeBase = resolveMergeBase(repoRoot, headSha, effectiveBase);
+  const hasCommittedDiff = Boolean(headSha && mergeBase && mergeBase !== headSha);
+  const committedSettings = hasCommittedDiff
+    ? resolveCommittedCommentLintLevel(repoRoot, effectiveBase, env)
+    : { level: LEVEL_OFF };
+
+  if (worktreeSettings.level === LEVEL_OFF && committedSettings.level === LEVEL_OFF) {
     return [];
-  }
-  if (settings.level === "unavailable") {
-    return [
-      makeDiagnostic({
-        checkId: CHECK_ID,
-        rule: "tool-unavailable",
-        severity: "warning",
-        message: `${settings.tool} is not available on PATH; skipped comment-lint.`,
-        remediation: `Install ${settings.tool} on PATH to enable comment-lint.`,
-      }),
-    ];
-  }
-  if (settings.level === "error") {
-    return [
-      makeDiagnostic({
-        checkId: CHECK_ID,
-        rule: "comment-settings-error",
-        severity: "error",
-        message: settings.errorMessage,
-        remediation: "Fix the comment-policy configuration error above.",
-      }),
-    ];
   }
 
   const pyCheck = checkPythonPygments(env);
@@ -166,29 +209,22 @@ export async function runCommentLint({ repoRoot, files, baseRef, env }) {
     ];
   }
 
-  const severity = settings.level === "block" ? "error" : "warning";
-  const all = executeCommentLintScript({
-    scriptPath: WORKTREE_SCRIPT,
-    args: ["--worktree"],
-    repoRoot,
-    env,
-    severity,
-  });
-
-  const headSha = resolveGitSha(repoRoot, "HEAD");
-  const effectiveBase = baseRef || resolveDefaultBaseRef(repoRoot);
-  const mergeBase = resolveMergeBase(repoRoot, headSha, effectiveBase);
-  if (headSha && mergeBase && mergeBase !== headSha) {
-    all.push(
-      ...executeCommentLintScript({
-        scriptPath: CI_SCRIPT,
-        args: ["HEAD", effectiveBase],
-        repoRoot,
-        env,
-        severity,
-      }),
-    );
-  }
+  const all = [
+    ...runIfActive({
+      settings: worktreeSettings,
+      scriptPath: WORKTREE_SCRIPT,
+      args: ["--worktree"],
+      repoRoot,
+      env,
+    }),
+    ...runIfActive({
+      settings: committedSettings,
+      scriptPath: CI_SCRIPT,
+      args: ["HEAD", effectiveBase],
+      repoRoot,
+      env,
+    }),
+  ];
 
   const deduped = dedupeDiagnostics(all);
   if (!Array.isArray(files)) {

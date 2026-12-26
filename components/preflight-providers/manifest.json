@@ -305,7 +305,6 @@
       "describeArgs": ["describe", "--repo", "${REPO_ROOT}"],
       "checkArgs": ["check", "--repo", "${REPO_ROOT}", "--check", "knip", "--files-stdin"],
       "timeoutSeconds": 45
->>>>>>> 7301528f (feat(preflight): add pre-commit parity providers, PR policy link, and default pre-push hook)
     }
   ]
 }

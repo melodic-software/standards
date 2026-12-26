@@ -49,7 +49,7 @@ function resolveWorktreeMainCheckout(dir) {
   }
 }
 
-export function resolveAutomationSchemaPath(env = process.env) {
+function resolveAutomationSchemaPath(env = process.env) {
   for (const key of CI_WORKFLOWS_ENV_KEYS) {
     const raw = String(env?.[key] ?? "").trim();
     if (raw.length > 0) {

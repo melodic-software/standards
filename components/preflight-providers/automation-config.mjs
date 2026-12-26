@@ -14,7 +14,7 @@ export function getStandardsRoot() {
   return STANDARDS_ROOT;
 }
 
-export function loadCheckDefaults() {
+function loadCheckDefaults() {
   if (cachedDefaults !== null) {
     return cachedDefaults;
   }
@@ -64,6 +64,20 @@ export function isRunCheckEnabled(automation, checkName) {
 
 export function getRunCheckOption(automation, key) {
   return automation?.data?.checks?.runChecks?.[key];
+}
+
+export function resolveStaticAnalysisMode(automation, toolName) {
+  const defaults = loadCheckDefaults();
+  const camel = toCamelCase(toolName);
+  const checks = automation?.data?.checks ?? {};
+  return (
+    checks.runChecks?.[`${camel}Mode`] ??
+    checks.staticAnalysis?.tools?.[toolName]?.mode ??
+    checks.staticAnalysis?.mode ??
+    defaults.staticAnalysis?.tools?.[toolName]?.mode ??
+    defaults.staticAnalysis?.mode ??
+    "enforcing"
+  );
 }
 
 export function isLanguageEnabled(automation, language) {

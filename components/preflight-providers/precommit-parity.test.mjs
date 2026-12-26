@@ -421,3 +421,90 @@ test("biome, ruff, and knip parsers produce normalized diagnostics", async () =>
     rmSync(repo, { recursive: true, force: true });
   }
 });
+
+test("comment-lint preserves merge-base enforcement when branch lowers comment_lint to off", async () => {
+  const repo = initGitRepo({
+    "docs/conventions/comment-policy.yaml": "comment_lint: block\ncomment_posture: necessary\n",
+    "app.js": "export const value = 1;\n",
+  });
+  try {
+    execFileSync("git", ["checkout", "-q", "-b", "feat/lower-policy"], { cwd: repo });
+    writeFileSync(
+      path.join(repo, "docs/conventions/comment-policy.yaml"),
+      "comment_lint: off\ncomment_posture: necessary\n",
+      "utf8",
+    );
+    writeFileSync(
+      path.join(repo, "app.js"),
+      "// Set value to two\nexport const value = 2;\n",
+      "utf8",
+    );
+    execFileSync("git", ["add", "."], { cwd: repo });
+    execFileSync("git", ["commit", "-q", "-m", "chore: lower policy and add comment"], {
+      cwd: repo,
+    });
+
+    const findings = await runCommentLint({
+      repoRoot: repo,
+      files: ["docs/conventions/comment-policy.yaml", "app.js"],
+      baseRef: "main",
+      env: process.env,
+    });
+    assert.ok(
+      findings.some((f) => f.file === "app.js" && f.severity === "error"),
+      `expected merge-base blocking comment-lint finding, got: ${JSON.stringify(findings)}`,
+    );
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test("biome layers repo config over standards baseline and respects auto mode for grandfathered errors", async () => {
+  const repo = initGitRepo({
+    "automation.json": JSON.stringify({
+      checks: {
+        languages: ["javascript"],
+        staticAnalysis: { mode: "enforcing", tools: { biome: { mode: "auto" } } },
+      },
+    }),
+    "biome.json": JSON.stringify({
+      formatter: { lineWidth: 100 },
+    }),
+    "legacy.js": "export function run() {\n  console.log('grandfathered');\n  return 1;\n}\n",
+  });
+  try {
+    writeFileSync(
+      path.join(repo, "legacy.js"),
+      "export function run() {\n  console.log('grandfathered');\n  return 2;\n}\n",
+      "utf8",
+    );
+    const grandfathered = await runBiomeCheck({
+      repoRoot: repo,
+      files: ["legacy.js"],
+      baseRef: "main",
+      env: process.env,
+    });
+    assert.ok(
+      grandfathered.every((f) => f.severity !== "error"),
+      `expected grandfathered error in auto mode not to block, got: ${JSON.stringify(grandfathered)}`,
+    );
+
+    writeFileSync(
+      path.join(repo, "fresh.js"),
+      "export function fresh() {\n  console.log('new');\n}\n",
+      "utf8",
+    );
+    const newFinding = await runBiomeCheck({
+      repoRoot: repo,
+      files: ["fresh.js"],
+      baseRef: "main",
+      env: process.env,
+    });
+    assert.ok(
+      newFinding.some((f) => f.file === "fresh.js" && f.severity === "error"),
+      `expected standards baseline rule (noConsole) to block on new file despite local biome.json, got: ${JSON.stringify(newFinding)}`,
+    );
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
