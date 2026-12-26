@@ -19,5 +19,5 @@
     }
   },
   "ignoreDependencies": ["@ast-grep/cli", "@biomejs/biome"],
-  "ignoreBinaries": ["gawk", "go", "golangci-lint", "sha256sum"]
+  "ignoreBinaries": ["gawk", "go", "golangci-lint", "lychee", "ruff", "sha256sum", "ty"]
 }
