@@ -92,7 +92,7 @@ export function validateRelativeLinks({ sourceFile, links, fileMap, allPaths, sl
         file: sourceFile,
         line: link.line,
         message: `Link anchor "#${link.anchor}" in "${link.target}" does not match any heading in "${resolved}".`,
-        remediation: `Update the "#${link.anchor}" fragment to match an existing ATX heading anchor in "${resolved}".`,
+        remediation: `Update the "#${link.anchor}" fragment to match an existing heading anchor in "${resolved}".`,
         relatedFiles: [resolved],
       });
     }

@@ -2,7 +2,7 @@ import {
   escapeRegExp,
   extractHeadings,
   extractRelativeLinks,
-  maskFencedCodeBlocks,
+  maskIgnoredMarkdown,
   normalizeTermKey,
 } from "./markdown.mjs";
 
@@ -184,8 +184,8 @@ function findTableDefinitionIssues(filePath, maskedLines, config) {
 
 export function parseGlossary({ filePath, content, config }) {
   const byteLength = Buffer.byteLength(content, "utf8");
-  const maskedLines = maskFencedCodeBlocks(content);
-  const headings = extractHeadings(content);
+  const maskedLines = maskIgnoredMarkdown(content);
+  const headings = extractHeadings(content, { includeSetext: false });
   const entryLevelSet = new Set(config.entryHeadingLevels);
   const nonTermSet = new Set(config.nonTermHeadings.map(normalizeTermKey));
 

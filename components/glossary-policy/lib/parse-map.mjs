@@ -1,7 +1,7 @@
 import {
   extractHeadings,
   extractRelativeLinks,
-  maskFencedCodeBlocks,
+  maskIgnoredMarkdown,
   normalizeTermKey,
 } from "./markdown.mjs";
 
@@ -34,8 +34,8 @@ function sliceSectionText(maskedLines, range) {
 }
 
 export function parseGlossaryMap({ filePath, content, config }) {
-  const maskedLines = maskFencedCodeBlocks(content);
-  const headings = extractHeadings(content);
+  const maskedLines = maskIgnoredMarkdown(content);
+  const headings = extractHeadings(content, { includeSetext: false });
   const contextsRange = findSectionRange(headings, maskedLines.length, config.mapSections.contexts);
   const relationshipsRange = findSectionRange(
     headings,
