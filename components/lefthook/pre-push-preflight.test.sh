@@ -3,6 +3,8 @@ set -uo pipefail
 root="$(git rev-parse --show-toplevel)"
 # shellcheck source=harness/shell/lib.sh
 source "$root/harness/shell/lib.sh"
+# shellcheck source=components/lefthook/lib/real-tool.sh
+source "$root/components/lefthook/lib/real-tool.sh"
 
 work="$(mktemp -d)" || exit 2
 trap 'rm -rf "$work"' EXIT
@@ -11,6 +13,14 @@ export HOME="$work/home"
 export XDG_DATA_HOME="$work/xdg-data"
 unset LOCALAPPDATA
 mkdir -p "$HOME" "$XDG_DATA_HOME"
+
+base_bin="$work/base-bin"
+mkdir -p "$base_bin"
+for tool in awk bash cat env git mktemp rm sed sh tr; do
+  printf '#!/bin/sh\nexec "%s" "$@"\n' "$(real_tool::path "$tool")" >"$base_bin/$tool"
+  chmod +x "$base_bin/$tool"
+done
+clean_path="$base_bin"
 
 script="$root/components/lefthook/lib/pre-push-preflight.sh"
 repo="$work/repo"
@@ -42,21 +52,21 @@ exit "\${FAKE_GH_PREFLIGHT_RC:-0}"
 EOF
 chmod +x "$fake_bin/gh"
 
-out="$(cd "$repo" && printf 'refs/heads/feat %s refs/heads/feat %s\n' "$clean_sha" "$base_sha" | PATH="$fake_bin:$PATH" sh "$script" origin 2>&1)"
+out="$(cd "$repo" && printf 'refs/heads/feat %s refs/heads/feat %s\n' "$clean_sha" "$base_sha" | PATH="$fake_bin:$clean_path" sh "$script" origin 2>&1)"
 rc=$?
 assert_exit 'clean workflow change passes pre-push-preflight' 0 "$rc"
 assert_contains 'clean HEAD push invokes gh preflight check --changed --profile=fast with --base' \
   "$(cat "$log_file")" "cwd=$repo head=$clean_sha args=preflight check --changed --profile=fast --base $base_sha"
 
 : >"$log_file"
-out="$(cd "$repo" && printf 'refs/heads/feat %s refs/heads/feat %s\n' "$clean_sha" "$base_sha" | PATH="$fake_bin:$PATH" FAKE_GH_PREFLIGHT_RC=1 sh "$script" origin 2>&1)"
+out="$(cd "$repo" && printf 'refs/heads/feat %s refs/heads/feat %s\n' "$clean_sha" "$base_sha" | PATH="$fake_bin:$clean_path" FAKE_GH_PREFLIGHT_RC=1 sh "$script" origin 2>&1)"
 rc=$?
 assert_exit 'preflight finding blocks push' 1 "$rc"
 assert_contains 'blocking output includes preflight diagnostic' "$out" '(runner-roles)'
 
 : >"$log_file"
 printf 'dirty unstaged\n' >"$repo/dirty.txt"
-out="$(cd "$repo" && printf 'refs/heads/feat %s refs/heads/feat %s\n' "$clean_sha" "$base_sha" | PATH="$fake_bin:$PATH" sh "$script" origin 2>&1)"
+out="$(cd "$repo" && printf 'refs/heads/feat %s refs/heads/feat %s\n' "$clean_sha" "$base_sha" | PATH="$fake_bin:$clean_path" sh "$script" origin 2>&1)"
 rc=$?
 assert_exit 'dirty working tree isolates pushed tip in detached worktree' 0 "$rc"
 assert_contains 'dirty working tree evaluates pushed commit SHA' "$(cat "$log_file")" "head=$clean_sha"
@@ -64,13 +74,13 @@ assert_not_contains 'dirty working tree does not run in dirty checkout' "$(cat "
 rm -f "$repo/dirty.txt"
 
 : >"$log_file"
-out="$(cd "$repo" && printf 'refs/heads/feat %s refs/heads/feat %s\n' "$clean_sha" "$clean_sha" | PATH="$fake_bin:$PATH" sh "$script" origin 2>&1)"
+out="$(cd "$repo" && printf 'refs/heads/feat %s refs/heads/feat %s\n' "$clean_sha" "$clean_sha" | PATH="$fake_bin:$clean_path" sh "$script" origin 2>&1)"
 rc=$?
 assert_exit 'empty push range exits 0' 0 "$rc"
 assert_eq 'empty push range invokes no gh preflight command' '' "$(cat "$log_file")"
 
 : >"$log_file"
-out="$(cd "$repo" && printf 'refs/heads/feat %s refs/heads/feat %s\n' "$clean_sha" "$base_sha" | PATH="$fake_bin:$PATH" FAKE_GH_PREFLIGHT_HELP_RC=1 sh "$script" origin 2>&1)"
+out="$(cd "$repo" && printf 'refs/heads/feat %s refs/heads/feat %s\n' "$clean_sha" "$base_sha" | PATH="$fake_bin:$clean_path" FAKE_GH_PREFLIGHT_HELP_RC=1 sh "$script" origin 2>&1)"
 rc=$?
 assert_exit 'missing gh-preflight extension skips gracefully' 0 "$rc"
 assert_contains 'graceful skip prints install hint' "$out" 'gh extension install melodic-software/gh-preflight'
@@ -86,7 +96,7 @@ chmod +x "$ext_dir/gh-preflight"
 
 : >"$log_file"
 : >"$direct_log"
-out="$(cd "$repo" && printf 'refs/heads/feat %s refs/heads/feat %s\n' "$clean_sha" "$base_sha" | PATH="$fake_bin:$PATH" FAKE_GH_PREFLIGHT_HELP_RC=1 sh "$script" origin 2>&1)"
+out="$(cd "$repo" && printf 'refs/heads/feat %s refs/heads/feat %s\n' "$clean_sha" "$base_sha" | PATH="$fake_bin:$clean_path" FAKE_GH_PREFLIGHT_HELP_RC=1 sh "$script" origin 2>&1)"
 rc=$?
 assert_exit 'XDG extension binary runs directly without invoking gh' 0 "$rc"
 assert_contains 'XDG extension binary receives check args' \
@@ -105,7 +115,7 @@ chmod +x "$win_ext_dir/gh-preflight.exe"
 
 : >"$log_file"
 : >"$direct_log"
-out="$(cd "$repo" && printf 'refs/heads/feat %s refs/heads/feat %s\n' "$clean_sha" "$base_sha" | env -u XDG_DATA_HOME LOCALAPPDATA="$local_app" PATH="$fake_bin:$PATH" FAKE_GH_PREFLIGHT_HELP_RC=1 sh "$script" origin 2>&1)"
+out="$(cd "$repo" && printf 'refs/heads/feat %s refs/heads/feat %s\n' "$clean_sha" "$base_sha" | env -u XDG_DATA_HOME LOCALAPPDATA="$local_app" PATH="$fake_bin:$clean_path" FAKE_GH_PREFLIGHT_HELP_RC=1 sh "$script" origin 2>&1)"
 rc=$?
 assert_exit 'LOCALAPPDATA extension binary runs directly without invoking gh' 0 "$rc"
 assert_contains 'LOCALAPPDATA extension binary receives check args' \
@@ -123,7 +133,7 @@ chmod +x "$path_bin/gh-preflight"
 
 : >"$log_file"
 : >"$direct_log"
-out="$(cd "$repo" && printf 'refs/heads/feat %s refs/heads/feat %s\n' "$clean_sha" "$base_sha" | PATH="$path_bin:$fake_bin:$PATH" FAKE_GH_PREFLIGHT_HELP_RC=1 sh "$script" origin 2>&1)"
+out="$(cd "$repo" && printf 'refs/heads/feat %s refs/heads/feat %s\n' "$clean_sha" "$base_sha" | PATH="$path_bin:$fake_bin:$clean_path" FAKE_GH_PREFLIGHT_HELP_RC=1 sh "$script" origin 2>&1)"
 rc=$?
 assert_exit 'PATH gh-preflight binary runs directly without invoking gh' 0 "$rc"
 assert_contains 'PATH gh-preflight binary receives check args' \
@@ -139,7 +149,7 @@ chmod +x "$repo/tools/gh-preflight"
 
 : >"$log_file"
 : >"$direct_log"
-out="$(cd "$repo" && printf 'refs/heads/feat %s refs/heads/feat %s\n' "$clean_sha" "$base_sha" | PATH="tools:$fake_bin:$PATH" FAKE_GH_PREFLIGHT_HELP_RC=1 sh "$script" origin 2>&1)"
+out="$(cd "$repo" && printf 'refs/heads/feat %s refs/heads/feat %s\n' "$clean_sha" "$base_sha" | PATH="tools:$fake_bin:$clean_path" FAKE_GH_PREFLIGHT_HELP_RC=1 sh "$script" origin 2>&1)"
 rc=$?
 assert_exit 'relative PATH gh-preflight binary works in detached worktree' 0 "$rc"
 assert_contains 'relative PATH binary is resolved to absolute path' \
@@ -149,7 +159,7 @@ assert_not_contains 'relative PATH test still runs in detached worktree' \
 rm -rf "$repo/tools"
 
 : >"$log_file"
-out="$(cd "$repo" && printf 'refs/heads/feat %s refs/heads/feat %s\n' "$clean_sha" "$base_sha" | env -u HOME -u XDG_DATA_HOME -u LOCALAPPDATA PATH="$fake_bin:$PATH" FAKE_GH_PREFLIGHT_HELP_RC=1 sh "$script" origin 2>&1)"
+out="$(cd "$repo" && printf 'refs/heads/feat %s refs/heads/feat %s\n' "$clean_sha" "$base_sha" | env -u HOME -u XDG_DATA_HOME -u LOCALAPPDATA PATH="$fake_bin:$clean_path" FAKE_GH_PREFLIGHT_HELP_RC=1 sh "$script" origin 2>&1)"
 rc=$?
 assert_exit 'missing HOME/XDG_DATA_HOME/LOCALAPPDATA still skips gracefully under set -u' 0 "$rc"
 assert_contains 'stripped env skip prints install hint' "$out" 'gh extension install melodic-software/gh-preflight'
