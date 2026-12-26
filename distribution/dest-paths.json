@@ -10,7 +10,9 @@
       ".github/ISSUE_TEMPLATE/task.yml",
       ".github/PULL_REQUEST_TEMPLATE.md",
       ".github/workflows/maintenance-scan-codeql.yml",
+      ".github/workflows/on-ad-hoc-agent.yml",
       ".github/workflows/on-command-label.yml",
+      ".github/workflows/on-gardening-schedule.yml",
       ".github/workflows/on-issue-triage.yml",
       ".github/workflows/on-pull-request-review.yml",
       ".github/workflows/on-pull-request-unblock.yml",
@@ -132,6 +134,8 @@
       ".github/standards/tsconfig/tsconfig.json",
       ".github/workflows/maintenance-check-links-online.yml",
       ".github/workflows/maintenance-scan-codeql.yml",
+      ".github/workflows/on-ad-hoc-agent.yml",
+      ".github/workflows/on-gardening-schedule.yml",
       ".github/workflows/on-red-main-recovery.yml",
       ".github/workflows/on-telemetry-schedule.yml",
       ".github/workflows/pr-check-contract.yml",
@@ -274,6 +278,10 @@
       ".github/workflows/pr-check-contract.yml",
       ".node-version",
       ".npmrc"
+    ],
+    "melodic-software/gh-preflight": [
+      ".github/workflows/on-ad-hoc-agent.yml",
+      ".github/workflows/on-gardening-schedule.yml"
     ],
     "melodic-software/github-iac": [
       ".editorconfig",

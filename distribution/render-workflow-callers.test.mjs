@@ -314,6 +314,9 @@ test("opt-in lane callers wire verify-trigger and enforce explicit trigger guard
     "task_instructions",
     "issue_artifact_ref",
     "exclude_paths",
+    "context_repos",
+    "context_repo_ids",
+    "prefetch_urls",
     "base_branch",
   ]);
   assert.equal(adHoc.on.workflow_dispatch.inputs.capability.default, undefined);
@@ -523,10 +526,37 @@ for (const { sources, id, automatic, refused } of [
   }
 }
 
-test("gardening-schedule-caller triggers weekly and on workflow_dispatch with default-branch guard within if-complexity cap", () => {
+test("ad-hoc-agent-caller forwards context_repos, context_repo_ids, and prefetch_urls within if-complexity cap", () => {
+  const source = "components/ad-hoc-agent/on-ad-hoc-agent.yml";
+  const workflow = parse(outputs[source]);
+  for (const key of ["context_repos", "context_repo_ids", "prefetch_urls"]) {
+    assert.equal(workflow.on.workflow_dispatch.inputs[key]?.default, "", key);
+  }
+  const job = workflow.jobs["run-ad-hoc-agent"];
+  assert.ok(
+    job.if.includes(
+      "github.ref == format('refs/heads/{0}', github.event.repository.default_branch)",
+    ),
+  );
+  for (const optKey of ["context-repos", "context-repo-ids", "prefetch-urls"]) {
+    assert.ok(job.with["options-json"].includes(`"${optKey}"`), optKey);
+  }
+  assert.deepEqual(
+    evaluateWorkflowIfComplexity([
+      { path: ".github/workflows/on-ad-hoc-agent.yml", content: outputs[source] },
+    ]),
+    [],
+  );
+});
+
+test("gardening-schedule-caller triggers Mon/Wed/Fri and on workflow_dispatch with default-branch guard within if-complexity cap", () => {
   const source = "components/gardening-schedule/on-gardening-schedule.yml";
   const workflow = parse(outputs[source]);
-  assert.deepEqual(workflow.on.schedule, [{ cron: "17 6 * * 1" }]);
+  assert.deepEqual(workflow.on.schedule, [
+    { cron: "17 6 * * 1" },
+    { cron: "17 6 * * 3" },
+    { cron: "17 6 * * 5" },
+  ]);
   assert.ok(workflow.on.workflow_dispatch.inputs.capability.options.includes("perf-hill-climb"));
   assert.equal(workflow.on.workflow_dispatch.inputs.mode.default, "readonly");
   const job = workflow.jobs["run-gardening-schedule"];
@@ -536,7 +566,10 @@ test("gardening-schedule-caller triggers weekly and on workflow_dispatch with de
       "github.ref == format('refs/heads/{0}', github.event.repository.default_branch)",
     ),
   );
-  assert.equal(job.with.capability, `\${{ inputs.capability || 'simplify-code' }}`);
+  assert.equal(
+    job.with.capability,
+    `\${{ inputs.capability || (github.event.schedule == '17 6 * * 3' && 'perf-hill-climb') || (github.event.schedule == '17 6 * * 5' && 'doc-ablation') || 'simplify-code' }}`,
+  );
   assert.equal(job.with.mode, `\${{ inputs.mode || 'readonly' }}`);
   assert.deepEqual(
     evaluateWorkflowIfComplexity([
