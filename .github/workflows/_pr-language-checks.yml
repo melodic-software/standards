@@ -76,11 +76,6 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version-file: .node-version
-      - name: Copy the image's ShellCheck for the time budget before a lane installs the pinned one
-        if: ${{ !cancelled() && inputs.run-hook-budget }}
-        run: |
-          install -D "$(command -v shellcheck)" "$RUNNER_TEMP/image-shellcheck/shellcheck"
-          "$RUNNER_TEMP/image-shellcheck/shellcheck" --version
       - parallel:
           - name: Set up uv
             if: ${{ !cancelled() && (inputs.run-python || inputs.run-hook-budget) }}
@@ -148,6 +143,11 @@ jobs:
         if: ${{ !cancelled() && inputs.run-hook-budget }}
         uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
       - parallel:
+          - name: Install ShellCheck
+            if: ${{ !cancelled() && inputs.run-hook-budget }}
+            uses: melodic-software/ci-workflows/.github/actions/shellcheck@main
+            with:
+              install-only: "true"
           - name: Install shfmt
             if: ${{ !cancelled() && inputs.run-hook-budget }}
             uses: melodic-software/ci-workflows/.github/actions/shfmt@main
@@ -189,4 +189,4 @@ jobs:
           bash .github/scripts/pr-require-checks/install-hook-linters.sh yamllint ast-grep
       - name: Verify the shared git hooks that claude-code-plugins loads stay within their time budget
         if: ${{ !cancelled() && inputs.run-hook-budget }}
-        run: PATH="$RUNNER_TEMP/image-shellcheck:$PATH" bash .work/claude-code-plugins/scripts/check-git-hook-time-budget.sh --standards "$GITHUB_WORKSPACE"
+        run: bash .work/claude-code-plugins/scripts/check-git-hook-time-budget.sh --standards "$GITHUB_WORKSPACE"
