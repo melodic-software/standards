@@ -102,13 +102,7 @@ test("all 16 capability contracts, policy metadata, sorted keys, and run-checks 
   );
   assert.deepEqual(
     [...runChecksInputs],
-    [
-      "runner-role",
-      "filters",
-      "detect-changes",
-      "options-json",
-      "run-managed-files-guard",
-    ],
+    ["runner-role", "filters", "detect-changes", "options-json", "run-managed-files-guard"],
   );
 
   for (const file of CAPABILITY_WORKFLOWS) {
