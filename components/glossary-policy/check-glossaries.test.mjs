@@ -482,7 +482,7 @@ test("HTML comments are masked without corrupting line numbers or masking inside
         "See [spec](docs/spec.md#definition) <!-- [hidden](missing.md) --> and [end](docs/spec.md#overview).",
         "",
         "Inline multiline <!--",
-        "## Commented Inline Heading",
+        "continued inline comment [ignored](missing.md)",
         "--> ## Not a heading after inline comment",
         "",
         "Empty HTML5 comments <!--> and <!---> keep [spec](docs/spec.md#definition) active.",
@@ -549,6 +549,64 @@ test("HTML comments are masked without corrupting line numbers or masking inside
   assert.equal(masked[0], "line1");
   assert.equal(masked[4], "line5");
   assert.equal(githubHeadingSlug("Term <!-- note -->"), "term");
+
+  const unclosedInlineOpener = validateGlossaries({
+    config: BASE_CONFIG,
+    files: {
+      "GLOSSARY.md": [
+        "# Glossary",
+        "",
+        "## Alpha",
+        "",
+        "Open with <!-- in prose.",
+        "",
+        "## Beta",
+        "",
+        "See [broken](missing.md).",
+        "",
+        "Inline <!-- before heading",
+        "## Gamma",
+        "",
+        "See [also-broken](missing-two.md).",
+      ].join("\n"),
+    },
+  });
+  assert.equal(unclosedInlineOpener.stats.termCount, 3);
+  assert.deepEqual(
+    unclosedInlineOpener.findings.map((f) => ({ rule: f.rule, line: f.line })),
+    [
+      { rule: "broken-relative-link", line: 9 },
+      { rule: "broken-relative-link", line: 14 },
+    ],
+  );
+
+  const indentedCodeAndMultilineSpan = validateGlossaries({
+    config: BASE_CONFIG,
+    files: {
+      "GLOSSARY.md": [
+        "# Glossary",
+        "",
+        "## Alpha",
+        "",
+        "    <!-- unmatched comment inside indented code block",
+        "",
+        "## Beta",
+        "",
+        "Code `starts",
+        "continued <!--",
+        "ends` then [broken](missing.md).",
+        "",
+        "## Gamma",
+        "",
+        "Still parsed after multiline inline code span.",
+      ].join("\n"),
+    },
+  });
+  assert.equal(indentedCodeAndMultilineSpan.stats.termCount, 3);
+  assert.deepEqual(
+    indentedCodeAndMultilineSpan.findings.map((f) => ({ rule: f.rule, line: f.line })),
+    [{ rule: "broken-relative-link", line: 11 }],
+  );
 });
 
 test("Setext headings resolve as linked anchors while respecting CommonMark rules and ATX-only glossaries", () => {
@@ -707,11 +765,16 @@ test("Setext headings resolve as linked anchors while respecting CommonMark rule
       "GLOSSARY.md": [
         "# Glossary",
         "",
-        "## ATX Term",
+        "Order",
+        "-----",
         "",
-        "Valid term.",
+        "Intro section.",
         "",
-        "Setext Term",
+        "## Order",
+        "",
+        "See [intro](#order), [self](#order-1), and [note](#setext-note).",
+        "",
+        "Setext Note",
         "-----------",
         "",
         "Not counted as an ATX glossary entry.",
@@ -720,4 +783,41 @@ test("Setext headings resolve as linked anchors while respecting CommonMark rule
   });
   assert.deepEqual(mixedGlossary.findings, []);
   assert.equal(mixedGlossary.stats.termCount, 1);
+
+  const bidirectionalGlossaries = validateGlossaries({
+    config: BASE_CONFIG,
+    files: {
+      "GLOSSARY-MAP.md": [
+        "# Glossary map",
+        "",
+        "## Contexts",
+        "",
+        "- Group",
+        "    - [Alpha](alpha/GLOSSARY.md)",
+        "    - [Beta](beta/GLOSSARY.md)",
+      ].join("\n"),
+      "alpha/GLOSSARY.md": [
+        "# Alpha",
+        "",
+        "Alpha Note",
+        "----------",
+        "",
+        "## Account",
+        "",
+        "Links forward to [Beta note](../beta/GLOSSARY.md#beta-note) and [self](#alpha-note).",
+      ].join("\n"),
+      "beta/GLOSSARY.md": [
+        "# Beta",
+        "",
+        "Beta Note",
+        "---------",
+        "",
+        "## Invoice",
+        "",
+        "Links backward to [Alpha note](../alpha/GLOSSARY.md#alpha-note) and [self](#beta-note).",
+      ].join("\n"),
+    },
+  });
+  assert.deepEqual(bidirectionalGlossaries.findings, []);
+  assert.equal(bidirectionalGlossaries.stats.termCount, 2);
 });
