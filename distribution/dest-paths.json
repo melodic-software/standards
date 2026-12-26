@@ -183,6 +183,7 @@
       "plugins/guardrails/lib/secret-detection/secret-patterns.sh",
       "plugins/source-control/scripts/landed-work.sh",
       "plugins/source-control/scripts/lib/landed-work-parallel.sh",
+      "plugins/source-control/scripts/lib/run-capped.sh",
       "plugins/source-control/scripts/lib/worktree-age.sh",
       "plugins/source-control/scripts/lib/worktree-claim-stale.sh",
       "plugins/source-control/scripts/lib/worktree-facts.sh",
