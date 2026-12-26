@@ -101,6 +101,8 @@ jobs:
           .shellcheckrc
           .yamllint.yaml
           _typos.toml
+          package.json
+          package-lock.json
           ruff.toml
           components/ast-grep/**
           components/bidi-unicode/**
