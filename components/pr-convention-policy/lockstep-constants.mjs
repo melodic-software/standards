@@ -6,11 +6,6 @@ export const COMPOSITE_DIRECTORY = ".github/actions/pr-require-checks/check-cont
 export const REPORT_DIRECTORY = ".github/actions/pr-require-checks/report-ci-status";
 
 export const COPY_SOURCES = {
-  hookValidator: contentsUrl(
-    "claude-code-plugins",
-    "main",
-    "plugins/source-control/hooks/pr-linkage-validator.sh",
-  ),
   orgTemplate: contentsUrl(".github", "main", ".github/PULL_REQUEST_TEMPLATE.md"),
 };
 

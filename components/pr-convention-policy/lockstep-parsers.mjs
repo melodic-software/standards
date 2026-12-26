@@ -121,54 +121,8 @@ export function assertCompositeIssueRefDefault(runShText, actionYmlText, locatio
   }
 }
 
-export function parseValidatorSections(shellText, location) {
-  const match = shellText.match(/REQUIRED_SECTIONS=\(([^)]*)\)/);
-  if (!match) {
-    throw new DriftError(`${location}: no REQUIRED_SECTIONS=(...) declaration found`);
-  }
-  const names = match[1].split(/\s+/).filter(Boolean);
-  if (names.length === 0) {
-    throw new DriftError(`${location}: REQUIRED_SECTIONS declaration is empty`);
-  }
-  return names;
-}
-
 export function parseMarkdownHeadings(markdownText) {
   return [...markdownText.matchAll(/^## (.+)$/gm)].map((m) => m[1].trim());
-}
-
-const VALIDATOR_OPERANDS = {
-  // biome-ignore lint/suspicious/noTemplateCurlyInString: bash parameter expansions, not JS placeholders
-  CLOSING_ERE: { operand: "chunk", sources: ['lower="${line,,}"', 'chunk="${lower:off}"'] },
-  NO_ISSUE_ERE: { operand: "lower", sources: [`lower=$'\\n'"\${1,,}"$'\\n'`] },
-};
-
-function assertValidatorOperand(shellText, name, location) {
-  const { operand, sources } = VALIDATOR_OPERANDS[name];
-  const uses = [...shellText.matchAll(new RegExp(`"\\$(\\w+)" =~ \\$${name}\\b`, "g"))];
-  const lowercased =
-    uses.length > 0 &&
-    uses.every((use) => use[1] === operand) &&
-    sources.every((source) => shellText.includes(source));
-  if (!lowercased) {
-    throw new DriftError(
-      `${location}: scan_linkage no longer matches ${name} only against the lowercased \`$${operand}\` (${sources.join(", ")}), so the extracted pattern is not the one the hook applies`,
-    );
-  }
-}
-
-const ereToJs = (ere) =>
-  new RegExp(ere.replaceAll("[[:space:]]", "\\s").replaceAll("[[:blank:]]", "[ \\t]"));
-
-export function parseValidatorPatterns(shellText, location) {
-  const keyword = shellText.match(/^CLOSING_ERE='([^']+)'/m);
-  const marker = shellText.match(/^NO_ISSUE_ERE='([^']+)'/m);
-  if (!keyword || !marker) {
-    throw new DriftError(`${location}: CLOSING_ERE / NO_ISSUE_ERE declarations not found`);
-  }
-  assertValidatorOperand(shellText, "CLOSING_ERE", location);
-  assertValidatorOperand(shellText, "NO_ISSUE_ERE", location);
-  return { keyword: ereToJs(keyword[1]), marker: ereToJs(marker[1]) };
 }
 
 function nonClosingAlternation(pattern, location) {
@@ -183,14 +137,6 @@ function nonClosingAlternation(pattern, location) {
   return group[1]
     .split("|")
     .map((marker) => marker.replaceAll(/\[\[:blank:\]\]\+|\[ \\t\]\+/g, " "));
-}
-
-export function parseValidatorNonClosing(shellText, location) {
-  const declaration = shellText.match(/^NON_CLOSING_ERE='([^']+)'/m);
-  if (!declaration) {
-    throw new DriftError(`${location}: NON_CLOSING_ERE declaration not found`);
-  }
-  return { markers: nonClosingAlternation(declaration[1], location) };
 }
 
 export function parseCompositeNonClosing(runShText, location) {
@@ -252,41 +198,6 @@ export function assertCompositeVerdictReads(runShText, location) {
       `${location}: run.sh no longer acts on the analyzer's report: ${missing.map(([link]) => link).join("; ")}`,
     );
   }
-}
-
-export function parseValidatorNegation(shellText, location) {
-  const window =
-    shellText.match(/\(\(n > (\d+)\)\) && first=\$\(\(n - (\d+)\)\)/) ??
-    shellText.match(/i >= 0 && \$\{#words\[@\]\} < (\d+);/);
-  const affirmative = shellText.match(
-    /\[\[ "\$lower" == (\w+) \]\] && \(\(i \+ 1 < n\)\) && \[\[ "\$\{words\[i \+ 1\],,\}" == (\w+) \]\] && continue/,
-  );
-  const cases = shellText.match(/case "\$lower" in\s*\n\s*([^\n)]+)\)/);
-  if (!window || !affirmative || !cases) {
-    throw new DriftError(
-      `${location}: negation_trigger_to's window, "not only" exception, or trigger \`case\` not found`,
-    );
-  }
-  const words = [];
-  const suffixes = [];
-  for (const alternative of cases[1].split("|").map((item) => item.trim())) {
-    const suffix = alternative.match(/^\*"([^"]+)"$/);
-    if (suffix) {
-      suffixes.push(suffix[1]);
-    } else if (/^[a-z]+$/.test(alternative)) {
-      words.push(alternative);
-    } else {
-      throw new DriftError(
-        `${location}: negation_trigger_to has a trigger alternative this check cannot read: ${alternative}`,
-      );
-    }
-  }
-  return {
-    triggerWords: words,
-    triggerSuffixes: suffixes,
-    affirmativePhrases: [`${affirmative[1]} ${affirmative[2]}`],
-    wordWindow: Number(window[1]),
-  };
 }
 
 function compositeNegationWindow(runShText) {

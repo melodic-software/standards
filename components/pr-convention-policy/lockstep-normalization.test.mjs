@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { checkCompositeBehavior, checkHookBehavior, linkageMatrix } from "./lockstep-behavior.mjs";
+import { checkCompositeBehavior, linkageMatrix } from "./lockstep-behavior.mjs";
 import {
   checkCopies,
   checkPinnedComposite,
@@ -11,8 +11,6 @@ import {
   parseCompositeRequireScope,
   parseCompositeSections,
   parseCompositeTypes,
-  parseValidatorNegation,
-  parseValidatorSections,
 } from "./lockstep-drift.mjs";
 import {
   GOOD_COMPOSITE_ACTION,
@@ -73,7 +71,7 @@ test("the sample matrix varies case, apostrophes and the window's word rules", (
   }
 });
 
-test("undoing any normalization step in either copy is behavioral drift", () => {
+test("undoing any normalization step in the composite is behavioral drift", () => {
   const cases = [
     ["gateRun", "    lower = tolower(word)\n", "    lower = word\n", /"This NOT closes #12"/],
     [
@@ -105,37 +103,6 @@ test("undoing any normalization step in either copy is behavioral drift", () => 
       "  if (tolower(body) ~ /(^|",
       "  if (body ~ /(^|",
       /"No linked issue: housekeeping" should be no-issue, got no linkage/,
-    ],
-    // biome-ignore lint/suspicious/noTemplateCurlyInString: a bash parameter expansion, not a JS placeholder
-    ["hookValidator", 'lower="${words[i],,}"', 'lower="${words[i]}"', /"This NOT closes #12"/],
-    [
-      "hookValidator",
-      // biome-ignore lint/suspicious/noTemplateCurlyInString: a bash parameter expansion, not a JS placeholder
-      '[[ "${words[i + 1],,}" == only ]]',
-      // biome-ignore lint/suspicious/noTemplateCurlyInString: a bash parameter expansion, not a JS placeholder
-      '[[ "${words[i + 1]}" == only ]]',
-      /"This NOT ONLY closes #12" should be linked, got unlinked \+ negated by "NOT"/,
-    ],
-    [
-      "hookValidator",
-      `  tail="\${tail//$'\\xe2\\x80\\x99'/\\'}"\n`,
-      "",
-      /"This doesn\u2019t closes #12" should be unlinked \+ negated by "doesn't", got linked/,
-    ],
-    [
-      "hookValidator",
-      // biome-ignore lint/suspicious/noTemplateCurlyInString: a bash parameter expansion, not a JS placeholder
-      '    lower="${line,,}"\n',
-      '    lower="$line"\n',
-      /"CLOSES #12" should be linked/,
-    ],
-    [
-      "hookValidator",
-      `  lower=$'\\n'"\${1,,}"$'\\n'`,
-      // `$$` is a literal `$` in a String.replace replacement; a bare `$'` splices in the rest of the file.
-      // https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/replace
-      `  lower=$$'\\n'"$1"$$'\\n'`,
-      /"No linked issue: housekeeping" should be linked, got unlinked/,
     ],
   ];
   for (const [copy, from, to, expected] of cases) {
@@ -181,14 +148,6 @@ test("the window samples follow any schema-valid wordWindow", () => {
 });
 
 test("a trigger list change is named statically and confirmed behaviorally", () => {
-  const hook = mutate("hookValidator", " | intentionally", "");
-  assert.equal(hook.length, 2, hook.join("; "));
-  assert.match(
-    hook[0],
-    /^hook validator \(negated closers\): .*triggerWords missing intentionally/,
-  );
-  assert.match(hook[1], /^hook validator \(behavior\): .*negated by "intentionally"/);
-
   const gate = mutate(
     "gateRun",
     'lower == "without" ||',
@@ -301,15 +260,6 @@ test("code the behavioral layer cannot run is drift, never a pass", () => {
     () => checkCompositeBehavior("#!/usr/bin/env bash\n", POLICY, "composite"),
     /no `analyze_body\(\) \{ awk '\.\.\.' \}` analyzer/,
   );
-  assert.throws(() => checkHookBehavior("return 1\n", POLICY, "hook"), /does not source cleanly/);
-  assert.throws(
-    () => checkHookBehavior("true\n", POLICY, "hook"),
-    /no longer defines linkage::problems/,
-  );
-  assert.throws(
-    () => checkHookBehavior("linkage::problems() { exit 7; }\n", POLICY, "hook"),
-    (error) => error instanceof DriftError && /harness exited 7/.test(error.message),
-  );
 });
 
 test("the composite's analyzer runs sandboxed: system() is refused", () => {
@@ -321,36 +271,11 @@ test("the composite's analyzer runs sandboxed: system() is refused", () => {
   );
 });
 
-test("the hook runs with no inherited environment", () => {
-  process.env.LOCKSTEP_GITHUB_TOKEN = "must-not-leak";
-  try {
-    const probe = [
-      "LINKAGE_PROBLEMS=()",
-      "linkage::problems() {",
-      "  LINKAGE_PROBLEMS=()",
-      // biome-ignore lint/suspicious/noTemplateCurlyInString: a bash parameter expansion, not a JS placeholder
-      '  [[ -z "${LOCKSTEP_GITHUB_TOKEN:-}${GITHUB_TOKEN:-}${HOME:-}" ]] || LINKAGE_PROBLEMS=(leak)',
-      "}",
-    ].join("\n");
-    assert.throws(
-      () => checkHookBehavior(probe, POLICY, "hook"),
-      (error) =>
-        error instanceof DriftError &&
-        /should be unlinked, got linked/.test(error.message) &&
-        !error.message.includes('"Closes #12" should be linked'),
-    );
-  } finally {
-    delete process.env.LOCKSTEP_GITHUB_TOKEN;
-  }
-});
-
 test("unparsable sources throw DriftError, never pass silently", () => {
   assert.throws(() => parseCompositeSections("#!/usr/bin/env bash\n", "composite"), DriftError);
   assert.throws(() => parseCompositeTypes("name: Check Contract\n", "composite"), DriftError);
-  assert.throws(() => parseValidatorSections("echo hi", "validator"), DriftError);
   assert.throws(() => parseCompositeNonClosing("#!/usr/bin/env bash\n", "composite"), DriftError);
   assert.throws(() => parseCompositeNegation("#!/usr/bin/env bash\n", "composite"), DriftError);
-  assert.throws(() => parseValidatorNegation("echo hi", "validator"), DriftError);
 });
 
 test("a composite that reads the commit convention at run time has no types to compare", () => {

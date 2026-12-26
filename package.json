@@ -73,8 +73,8 @@
     "test:pr-convention-lockstep": "node --test \"components/pr-convention-policy/lockstep-*.test.mjs\"",
     "test:pr-convention-policy": "node --test components/pr-convention-policy/pr-convention-policy.test.mjs",
     "test:pr-preflight": "node --test components/pr-convention-policy/pr-preflight.test.mjs components/pr-convention-policy/describe-contract.test.mjs",
+    "test:preflight-providers": "node --test \"components/preflight-providers/*.test.mjs\"",
     "test:repo-contracts": "node --test harness/contracts/check-repo-contracts.test.mjs",
-    "test:repo-preflight": "node --test \"components/repo-preflight/*.test.mjs\"",
     "test:runner-policy": "node --test \"components/runner-policy/*.test.mjs\"",
     "test:runner-roles": "node --test \"components/runner-roles/*.test.mjs\"",
     "test:workflow-callers": "node --test distribution/render-workflow-callers.test.mjs"

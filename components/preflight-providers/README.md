@@ -1,0 +1,41 @@
+# Preflight providers
+
+Declarative [`preflight.provider.v1`](https://github.com/melodic-software/gh-preflight#configuration--external-providers-preflightproviderv1) provider manifest ([`manifest.json`](manifest.json)) and thin Node ESM entrypoint ([`provider.mjs`](provider.mjs)) exposing `melodic-software/standards` organization-specific checks to [`gh-preflight`](https://github.com/melodic-software/gh-preflight).
+
+## Registered checks
+
+| Check ID | Profile | Surfaces | Engine |
+| --- | --- | --- | --- |
+| `runner-roles` | `fast`, `full` | `workflows` | [`check-runner-roles.mjs`](../runner-roles/check-runner-roles.mjs) |
+| `vars-registry` | `fast`, `full` | `workflows`, `actions`, `repo-vars` | [`check-vars-registry.mjs`](../configuration-switches/check-vars-registry.mjs) |
+| `literal-ban` | `fast`, `full` | `code`, `docs` | [`check-literal-bans.mjs`](../literal-ban-policy/check-literal-bans.mjs) |
+| `policy-ratchets` | `fast`, `full` | `code`, `workflows` | [`check-policy-ratchets.mjs`](../policy-ratchets/check-policy-ratchets.mjs) |
+| `workflow-policies` | `full` | `workflows` | [`runner-policy.mjs`](../runner-policy/runner-policy.mjs) + [`concurrency-policy.mjs`](../concurrency-policy/concurrency-policy.mjs) |
+
+## Usage
+
+Install dependencies inside the `melodic-software/standards` checkout once (`npm ci`, required for `runner-roles` and `workflow-policies`), register [`manifest.json`](manifest.json) in `~/.config/gh-preflight/config.json` (`providerManifests`) or `GH_PREFLIGHT_PROVIDERS`, then run:
+
+```sh
+gh preflight describe
+gh preflight check --changed
+```
+
+Direct wire-protocol invocation:
+
+```sh
+node components/preflight-providers/provider.mjs describe --repo .
+printf '%s\n' .github/workflows/pr-require-checks.yml | \
+  node components/preflight-providers/provider.mjs check --repo . --check runner-roles --files-stdin
+```
+
+## Provider defaults
+
+- `runner-roles`: resolves repository visibility from `--visibility` or `CI_REPOSITORY_VISIBILITY` / `PREFLIGHT_VISIBILITY`. When unset, unconditional role violations fail closed (`error`) while public-only platform-label checks report `warning`.
+- `policy-ratchets`: resolves the default comparison base (`origin/HEAD`, `origin/main`, `origin/master`, `main`, `master`, `HEAD`) when `--base` is omitted (`preflight.provider.v1` does not expand a base-ref token). For stacked branches targeting a non-default base, pass `--base <ref>` directly to `provider.mjs` or `--base-ref <ref>` to [`check-policy-ratchets.mjs`](../policy-ratchets/check-policy-ratchets.mjs).
+
+## Validation
+
+```sh
+npm run test:preflight-providers
+```

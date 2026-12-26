@@ -43,10 +43,6 @@ export {
   parseCompositeRequireScope,
   parseCompositeTypes,
   parseMarkdownHeadings,
-  parseValidatorNegation,
-  parseValidatorNonClosing,
-  parseValidatorPatterns,
-  parseValidatorSections,
 } from "./lockstep-parsers.mjs";
 export {
   COMPOSITE_DIRECTORY,
@@ -81,7 +77,6 @@ export async function runCopyCheck() {
   return [
     ...checkCopies(policy, {
       ...(await readGateComposite(fetchTextOrNull)),
-      hookValidator: await fetchText(COPY_SOURCES.hookValidator),
       orgTemplate,
     }),
     ...checkGeneratedTemplate(policy, orgTemplate, committedTemplates),
