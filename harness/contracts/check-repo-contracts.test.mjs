@@ -12,6 +12,7 @@ import {
   checkComponentStructureAndPins,
   checkDependabotLockfileCoverage,
   checkFilesReviewsRead,
+  checkIssueFieldsContract,
   checkMaintenanceWorkflowIssuePolicy,
   checkStandardsIndexContract,
   parseArguments,
@@ -409,6 +410,23 @@ test("a skipped policy step means that no path of its filter group changed", asy
 test("parseArguments fails closed on empty --root", () => {
   assert.throws(() => parseArguments(["--root", ""]), /non-empty/);
   assert.throws(() => parseArguments(["--root", "   "]), /non-empty/);
+});
+
+test("issue-fields contract flags malformed components/issue-fields/fields.json", async () => {
+  await withTempRepo(async (dir) => {
+    assert.deepEqual(await checkIssueFieldsContract(dir), []);
+    await writeFixtureFiles(dir, {
+      "components/issue-fields/fields.json": JSON.stringify({
+        schemaVersion: 1,
+        issueTypes: [],
+        fields: [],
+      }),
+    });
+    const findings = await checkIssueFieldsContract(dir);
+    assert.equal(findings.length, 1);
+    assert.equal(findings[0].rule, "issue-fields-manifest-invalid");
+    assert.equal(findings[0].file, "components/issue-fields/fields.json");
+  });
 });
 
 test("repository passes all repo-contracts checks", async () => {

@@ -8,6 +8,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(HERE, "..", "..");
 export const POLICY_PATH = path.join(HERE, "policy.json");
 export const CONTRACT_PATH = path.join(ROOT, "components", "issue-body-contract", "contract.json");
+export const ISSUE_FIELDS_PATH = path.join(ROOT, "components", "issue-fields", "fields.json");
 export const OUTPUTS = {
   template: "components/pr-convention-policy/PULL_REQUEST_TEMPLATE.md",
   guide: "standards/process/filing-prs-and-issues.md",
@@ -29,17 +30,43 @@ function keyMismatch(textsPath, texts, namesPath, names) {
       ];
 }
 
+function validateOptionalLifecycleChecks(lifecycle) {
+  const checks = [
+    [
+      lifecycle.prePrParity,
+      (v) => Array.isArray(v.sources) && v.sources.length > 0 && Boolean(v.guidance),
+      "policy.json lifecycle.prePrParity must declare non-empty sources and guidance",
+    ],
+    [
+      lifecycle.reviewBarrier,
+      (v) => Boolean(v.guidance),
+      "policy.json lifecycle.reviewBarrier must declare guidance",
+    ],
+    [
+      lifecycle.heuristicGuardBaseline,
+      (v) => Boolean(v.guidance),
+      "policy.json lifecycle.heuristicGuardBaseline must declare guidance",
+    ],
+    [
+      lifecycle.convergenceCircuitBreaker,
+      (v) => Boolean(v.configKey && v.guidance),
+      "policy.json lifecycle.convergenceCircuitBreaker must declare configKey and guidance",
+    ],
+    [
+      lifecycle.capabilityStates,
+      (v) => Array.isArray(v.states) && v.states.length === 4 && Boolean(v.guidance),
+      "policy.json lifecycle.capabilityStates must declare 4 states and guidance",
+    ],
+  ];
+  return checks
+    .filter(([val, isValid]) => val !== undefined && !isValid(val))
+    .map(([, , msg]) => msg);
+}
+
 function validateLifecycle(lifecycle) {
   if (lifecycle === undefined) return [];
   const errors = [];
-  const {
-    holdAtCreation,
-    mergeQueuePushGuard,
-    prePrParity,
-    reviewBarrier,
-    heuristicGuardBaseline,
-    convergenceCircuitBreaker,
-  } = lifecycle;
+  const { holdAtCreation, mergeQueuePushGuard } = lifecycle;
   if (!holdAtCreation?.guidance || !Array.isArray(holdAtCreation.fallbackHoldLabels)) {
     errors.push(
       "policy.json lifecycle.holdAtCreation must declare fallbackHoldLabels and guidance",
@@ -48,28 +75,7 @@ function validateLifecycle(lifecycle) {
   if (!mergeQueuePushGuard?.field || !mergeQueuePushGuard?.guidance) {
     errors.push("policy.json lifecycle.mergeQueuePushGuard must declare field and guidance");
   }
-  if (
-    prePrParity !== undefined &&
-    (!Array.isArray(prePrParity.sources) ||
-      prePrParity.sources.length === 0 ||
-      !prePrParity.guidance)
-  ) {
-    errors.push("policy.json lifecycle.prePrParity must declare non-empty sources and guidance");
-  }
-  if (reviewBarrier !== undefined && !reviewBarrier.guidance) {
-    errors.push("policy.json lifecycle.reviewBarrier must declare guidance");
-  }
-  if (heuristicGuardBaseline !== undefined && !heuristicGuardBaseline.guidance) {
-    errors.push("policy.json lifecycle.heuristicGuardBaseline must declare guidance");
-  }
-  if (
-    convergenceCircuitBreaker !== undefined &&
-    (!convergenceCircuitBreaker.configKey || !convergenceCircuitBreaker.guidance)
-  ) {
-    errors.push(
-      "policy.json lifecycle.convergenceCircuitBreaker must declare configKey and guidance",
-    );
-  }
+  errors.push(...validateOptionalLifecycleChecks(lifecycle));
   return errors;
 }
 
@@ -193,14 +199,27 @@ function renderLifecycleSection(policy) {
       `- **Review convergence circuit-breaker:** ${lifecycle.convergenceCircuitBreaker.guidance}`,
     );
   }
+  if (lifecycle.capabilityStates !== undefined) {
+    bullets.push(`- **Capability-based PR lifecycle:** ${lifecycle.capabilityStates.guidance}`);
+  }
   return `\n## Pull request lifecycle\n\n${bullets.join("\n")}\n`;
 }
 
-export function renderGuide(policy, contract) {
+function renderWorkStatusSummary(issueFields) {
+  const workStatusField = issueFields?.fields?.find((field) => field.name === "Work status");
+  if (!workStatusField) {
+    return "";
+  }
+  const names = codeList(workStatusField.options.map((option) => option.name));
+  return `\nThe canonical \`Work status\` values (SSOT: [\`fields.json\`](${STANDARDS_BLOB}/components/issue-fields/fields.json)) are ${names}. Unattended work follows a strict two-stage funnel: Stage 1 (\`triage -> ready\`) validates scope, sets metadata (marking \`Size: large\` items to split into sub-issues), and routes incomplete or blocked items to hold or refinement states; Stage 2 (\`admission -> agent-ready\`) enforces CONWIP ceilings, leaf-only native sub-issues, and zero open \`blocked-by\` edges before promoting \`ready\` items to \`agent-ready\`. The repository owner may also fast-path an issue directly to \`agent-ready\`.\n`;
+}
+
+export function renderGuide(policy, contract, issueFields) {
   const { title, body } = policy;
   const [first, ...others] = body.closingKeywords;
   const types = Object.values(contract.types);
   const levels = contract.headingLevels.map((level) => `\`${"#".repeat(level)} <heading>\``);
+  const workStatusSummary = renderWorkStatusSummary(issueFields);
   const sections = body.requiredSections
     .map((name) => `### ${name}\n\n${body.sectionGuidance[name].replaceAll("\n", " ")}\n`)
     .join("\n");
@@ -223,13 +242,15 @@ export function renderGuide(policy, contract) {
       : `Keep the pull request body as a concise briefing (target \`<=${body.briefingMaxLines}\` lines, our own judgment): lead with what changed and command-proof verification, and link long logs rather than pasting them.\n\n`;
   return `# Filing pull requests and issues
 
-<!-- Generated by components/pr-convention-policy/contract-docs.mjs from components/pr-convention-policy/policy.json and components/issue-body-contract/contract.json in melodic-software/standards. Edit those, run \`node components/pr-convention-policy/contract-docs.mjs write\`, and commit the result. -->
+<!-- Generated by components/pr-convention-policy/contract-docs.mjs from components/pr-convention-policy/policy.json, components/issue-body-contract/contract.json, and components/issue-fields/fields.json in melodic-software/standards. Edit those, run \`node components/pr-convention-policy/contract-docs.mjs write\`, and commit the result. -->
 
 What a pull request and an issue in an organization repository must carry, for any agent or person
-writing one, whatever tool, harness or model writes it. The rules are generated from the two
-records that the gates and forms read:
-[\`policy.json\`](${STANDARDS_BLOB}/components/pr-convention-policy/policy.json) for pull requests
-and [\`contract.json\`](${STANDARDS_BLOB}/components/issue-body-contract/contract.json) for issues.
+writing one, whatever tool, harness or model writes it. The rules are generated from the three
+records that the gates, forms, and issue-field checks read:
+[\`policy.json\`](${STANDARDS_BLOB}/components/pr-convention-policy/policy.json) for pull requests,
+[\`contract.json\`](${STANDARDS_BLOB}/components/issue-body-contract/contract.json) for issue bodies,
+and [\`fields.json\`](${STANDARDS_BLOB}/components/issue-fields/fields.json) for organization issue
+types and fields.
 How labels, fields and triage work is the
 [issue-tracker playbook](${STANDARDS_BLOB}/standards/process/issue-tracker.md)'s.
 
@@ -278,18 +299,20 @@ ${types.map(renderTypeRow).join("\n")}
 A new issue opens with its \`Work status\` field unset, which is the triage floor: no label marks
 it. Never set a status such as \`agent-ready\` at filing, as a label or a field value; triage sets
 it.
-
+${workStatusSummary}
 Write each field as a heading (${levels.join(" or ")}) followed by its answer, including automated
 and bot-filed issues (never open a 0-heading issue body). A required heading is never left empty
-or answered \`${contract.emptyAnswer}\`.
+or answered \`${contract.emptyAnswer}\`. For a \`Bug Report\`, \`Steps to reproduce\`,
+\`Expected behavior\`, and \`Actual behavior\` together serve as the verifiable acceptance criteria.
 
 ${types.map(renderIssueType).join("\n")}
 ## Routing labels
 
 In repositories the automation lanes serve, workflow lifecycle and human-action holds on issues
 live exclusively in the organization \`Work status\` issue field (\`needs-owner-decision\`,
-\`needs-reporter-info\`, \`needs-human\`) with no mirror label. One issue routing label and one
-pull-request-only hold label remain, and each means one thing ([loop-lane convention](${LOOP_LANE}#when-work-stops-for-the-owner)):
+\`needs-reporter-info\`, \`needs-human\`) with no mirror label. Three routing and pull-request hold
+labels remain, and each means one thing (defined in \`melodic-software/github-iac\` \`Labels.cs\`;
+see [loop-lane convention](${LOOP_LANE}#when-work-stops-for-the-owner)):
 
 - \`session-owned\`: a local session works the issue itself, so the lanes skip it. Apply it when
   you will do the work in your own session. It says who works the item, not whether a person is
@@ -298,23 +321,26 @@ pull-request-only hold label remain, and each means one thing ([loop-lane conven
   pull request when an owner decision is needed, and only that: ownership is \`session-owned\`. On
   issues, set \`Work status\` instead; \`needs-human\` there also covers a manual step only the
   owner can do.
+- \`needs-session\` (pull requests only): a \`pr-unblock\` stop that a local session builder takes
+  when the lane cannot make the required change (such as a lockfile or interactive environment
+  fix). It is not an owner stop.
 
 Otherwise leave the issue to the automation lanes: file it with the fields above and no routing
 label, and intake triage takes it from there.
 
 ## Named readers
 
-- \`melodic-software/standards\` \`components/pr-convention-policy/contract-docs.mjs\` (\`npm run lint:contract-docs\`): generates this file from \`components/pr-convention-policy/policy.json\` and \`components/issue-body-contract/contract.json\`.
+- \`melodic-software/standards\` \`components/pr-convention-policy/contract-docs.mjs\` (\`npm run lint:contract-docs\`): generates this file from \`components/pr-convention-policy/policy.json\`, \`components/issue-body-contract/contract.json\`, and \`components/issue-fields/fields.json\`.
 - \`melodic-software/.github\` \`.github/PULL_REQUEST_TEMPLATE.md\` (synced from \`components/pr-convention-policy/PULL_REQUEST_TEMPLATE.md\`): links contributors and agents here for full PR rules.
 - \`melodic-software/standards\` [\`standards/README.md\`](${STANDARDS_BLOB}/standards/README.md#standards-index), \`standards/process/agent-prompt-overrides.md\`, \`standards/process/issue-tracker.md\`, \`standards/engineering/naming.md\`, \`standards/engineering/deterministic-artifact-scaffolding.md\`, \`components/factory-handoff-contract/README.md\`, \`components/issue-body-contract/README.md\`, and \`components/pr-convention-policy/README.md\`.
 - \`melodic-software/claude-code-plugins\` \`lib/references/pr-pipeline.md\`.
 `;
 }
 
-export function renderAll(policy, contract) {
+export function renderAll(policy, contract, issueFields) {
   return {
     [OUTPUTS.template]: renderTemplate(policy),
-    [OUTPUTS.guide]: renderGuide(policy, contract),
+    [OUTPUTS.guide]: renderGuide(policy, contract, issueFields),
   };
 }
 
@@ -322,6 +348,7 @@ export async function loadInputs() {
   return {
     policy: JSON.parse(await readFile(POLICY_PATH, "utf8")),
     contract: JSON.parse(await readFile(CONTRACT_PATH, "utf8")),
+    issueFields: JSON.parse(await readFile(ISSUE_FIELDS_PATH, "utf8")),
   };
 }
 
@@ -344,13 +371,13 @@ export async function diffOutputs(expected, root = ROOT) {
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const mode = process.argv[2] ?? "check";
   const say = (stream, line) => stream.write(`${line}\n`);
-  const { policy, contract } = await loadInputs();
+  const { policy, contract, issueFields } = await loadInputs();
   const errors = validateInputs(policy);
   if (errors.length > 0) {
     for (const error of errors) say(process.stderr, `contract-docs: ${error}`);
     process.exit(1);
   }
-  const outputs = renderAll(policy, contract);
+  const outputs = renderAll(policy, contract, issueFields);
   if (mode === "write") {
     for (const [relative, text] of Object.entries(outputs)) {
       await writeFile(path.join(ROOT, relative), text);

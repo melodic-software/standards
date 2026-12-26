@@ -9,6 +9,7 @@ import { parseArgs } from "node:util";
 
 import { parse as parseYaml } from "yaml";
 
+import { loadIssueFieldsManifest } from "../../components/issue-fields/fields.mjs";
 import { listTrackedFiles } from "../../components/literal-ban-policy/check-literal-bans.mjs";
 
 const ALLOWED_ISSUE_FILING_MAINTENANCE_WORKFLOWS = new Set([
@@ -328,6 +329,26 @@ export async function checkComponentStructureAndPins(root) {
   return findings;
 }
 
+export async function checkIssueFieldsContract(root) {
+  const rel = "components/issue-fields/fields.json";
+  const fieldsPath = path.join(root, rel);
+  if (!existsSync(fieldsPath)) {
+    return [];
+  }
+  try {
+    await loadIssueFieldsManifest(fieldsPath);
+    return [];
+  } catch (error) {
+    return [
+      {
+        rule: "issue-fields-manifest-invalid",
+        file: rel,
+        message: `${rel} failed validation: ${error.message}`,
+      },
+    ];
+  }
+}
+
 export async function scanRepoContracts({ root, useGit = true }) {
   const groups = await Promise.all([
     checkMaintenanceWorkflowIssuePolicy(root),
@@ -336,6 +357,7 @@ export async function scanRepoContracts({ root, useGit = true }) {
     checkAdrFormatContract(root),
     checkDependabotLockfileCoverage(root, { useGit }),
     checkComponentStructureAndPins(root),
+    checkIssueFieldsContract(root),
   ]);
   return groups.flat();
 }

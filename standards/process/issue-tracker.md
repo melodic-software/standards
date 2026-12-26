@@ -17,6 +17,7 @@ Every issue (human, agent, or bot) carries:
 - a plain title;
 - native Issue Type (set at filing via `--type` or form, except the agent-ready work-item form);
 - native Issue Status (on enrolled repos), `Work status`, Size, Complexity, Uncertainty, and priority (set known values at filing; triage fills the rest—never placeholders);
+- verifiable acceptance criteria (`Acceptance criteria` on `Feature Request`, `Task`, and `Agent-Ready Work Item`; for `Bug Report`, the combination of `Steps to reproduce`, `Expected behavior`, and `Actual behavior` serves as the acceptance criteria);
 - a parent issue when decomposing larger work, and a blocked-by edge when waiting on another issue or decision.
 
 Bot status reports belong in workflow job summaries; file issues only for incidents needing action (one per incident).
@@ -32,7 +33,7 @@ Org repos use native GitHub Issue Types (`Bug`, `Feature`, `Task`), never parall
 | Kind of work | Issue Type |
 | Universal work lifecycle | native GitHub Issue Status (and web-UI Repository Boards) |
 | Trusted lane admission/holds (persisted setter identity) and single-value triage metadata (`Work status`, Priority, Size, Complexity, Uncertainty) | organization issue field |
-| PR state, PR holds (`needs-human`), stackable flags | label |
+| PR state, PR holds (`needs-human`), session-builder handoffs (`needs-session`), ownership (`session-owned`), stackable flags | label |
 | Work breakdown | sub-issues under a parent issue |
 | Blocking wait on work or decision | blocked-by relationship |
 | Non-blocking peer link | native symmetric `"Relates to"` link |
@@ -47,7 +48,9 @@ Prefer native mechanisms supported across most GitHub entities. Use milestones o
 
 ### Issue fields
 
-Defined once in org settings. `github-iac` records the field and option IDs; no check compares them with the live organization. Option names are lowercase kebab-case. Option names and option IDs are both contracts. Some lanes match the option ID, so an option that is deleted and recreated breaks them until every recorded ID is updated. Other readers match the option name (the implement lane's trigger, the babysit-prs merge policy and the work-items tracker's status read), and GitHub's REST write takes the name, so before renaming an option, update every reader and writer that uses the name.
+Canonical Issue Types (`Task`, `Bug`, `Feature`) and organization single-select Issue Fields (`Work status`, `Size`, `Priority`, `Complexity`, `Uncertainty`), their option names, ranks, descriptions, and valid `Work status` transitions are defined in [`components/issue-fields/fields.json`](https://github.com/melodic-software/standards/blob/main/components/issue-fields/fields.json) (SSOT). `Size: large` explicitly means the issue is too broad for a single autonomous slice and must be split into smaller native sub-issues before admission.
+
+Fields are provisioned once in organization settings. Private organization numeric field and option IDs are recorded exclusively in `melodic-software/github-iac` (`.github/governance-verify/expected-org-security.json`), never in this public repository. Option names are lowercase kebab-case. Option names and option IDs are both contracts: some lanes match option IDs (deleting and recreating an option breaks them until recorded IDs are updated), while other readers and GitHub's REST write API use option names, so update every reader and writer before renaming an option.
 
 ## The status axis
 
@@ -66,8 +69,23 @@ Enrolled repos use native Issue Statuses. GitHub's pages own how they behave:
 
 Keep org issue field `Work status` strictly separate from native Issue Status:
 
+- **Canonical values (SSOT: [`components/issue-fields/fields.json`](https://github.com/melodic-software/standards/blob/main/components/issue-fields/fields.json)):**
+  - `needs-triage`: explicitly queued for intake triage (equivalent to the unset triage floor).
+  - `confirmed`: reproducible or validated problem awaiting further scoping or prioritization.
+  - `needs-reporter-info`: held waiting for missing reproduction steps, environment details, or reporter clarification.
+  - `needs-owner-decision`: held waiting on a Tier 3 owner intent, vision, architecture, or cost decision.
+  - `needs-spec`: scope or interfaces are too ambiguous for implementation; needs specification or decomposition.
+  - `needs-prototype`: feasibility or UX unknowns require a throwaway prototype before full planning.
+  - `ready`: triaged, scoped, and non-`large`; queued for Stage 2 admission.
+  - `agent-ready`: admitted for unattended `work-implementation` execution.
+  - `needs-human`: held for a manual step or owner intervention autonomous lanes cannot perform.
+  - `deferred`: intentionally parked outside active intake and admission queues.
+- **Strict two-stage intake and admission funnel:**
+  1. **Stage 1 (`triage -> ready`):** Intake triage validates issue body completeness (including `Steps to reproduce` + `Expected behavior` + `Actual behavior` as acceptance criteria on `Bug Report`), assigns `Issue Type` (when unset) and triage metadata (`Size`, `Priority`, `Complexity`, `Uncertainty`), routes ambiguous, unsplit `Size: large`, or blocked issues to hold or refinement states (`needs-reporter-info`, `needs-owner-decision`, `needs-spec`, `needs-prototype`, `needs-human`, `confirmed`, or `deferred`), and promotes bounded, well-scoped items to `ready`.
+  2. **Stage 2 (`admission -> agent-ready`):** Work admission (`work-admission`) promotes `ready` issues to `agent-ready` strictly when all admission invariants pass: CONWIP occupancy is below ceiling, the issue is a leaf-only native sub-issue (no open child sub-issues; parent/spec containers are never admitted directly), and the issue has zero open `blocked-by` edges.
+  3. **Direct owner fast-path:** The repository owner may promote an issue directly to `agent-ready` when intent and scope are already settled; unattended lanes verify setter identity via persisted `fieldEvents`.
 - **Audit requirement:** Native Issue Status transitions emit zero persisted actor/timeline events in REST `/timeline`, `/events`, or GraphQL `timelineItems` (verified on [`pr-pipeline-sandbox#456`](https://github.com/melodic-software/pr-pipeline-sandbox/issues/456#issuecomment-7226850153), 2026-11-27). Unattended lanes verify who granted `agent-ready` or set holds via persisted `fieldEvents` setter identity.
-- **Holds:** Human-action holds (`needs-owner-decision`, `needs-reporter-info`) live in `Work status` with no mirror label, because two copies of one state drift apart (`needs-human` remains a label on PRs, which lack issue fields).
+- **Holds and routing labels:** Human-action holds on issues (`needs-owner-decision`, `needs-reporter-info`, `needs-human`) live in `Work status` with no mirror label, because two copies of one state drift apart. Three routing/PR labels defined in `melodic-software/github-iac` (`Labels.cs`) cover orthogonal concerns: `session-owned` (a local session owns the issue/PR, so lanes skip it), `needs-human` (PR hold requiring owner decision), and `needs-session` (a `pr-unblock` stop handed off to a local session builder for changes the lane cannot make, not an owner stop).
 - **Decision blockers:** File decisions as their own issue (`Work status: needs-owner-decision`, assigned to owner) and link a native blocked-by edge from the waiting issue.
 
 ### Dependencies, claims, and peer links
@@ -88,9 +106,16 @@ Unset `Work status` (or `needs-triage`) is the triage floor with no label. Prior
 
 Never reconcile recurring items by title, because a [title search](https://docs.github.com/en/search-github/searching-on-github/searching-issues-and-pull-requests#search-by-the-title-body-or-comments) also finds other issues. Identify them by a bare marker label (e.g., `recurring`, defined in `melodic-software/github-iac` `Labels.cs` and validated by `LabelsGrammarTests.cs`) **plus** a hidden HTML-comment body marker carrying stable identity.
 
-## Closing pull requests
+## Closing pull requests and PR lifecycle
 
 Use GitHub's native [closing keywords](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/linking-a-pull-request-to-an-issue) for PRs that resolve issues; plain text does not auto-close. Allowed keywords, negated-closer rules, and PR/issue body sections are owned by `components/pr-convention-policy/policy.json` and `components/issue-body-contract/contract.json`, rendered in [filing-prs-and-issues.md](https://github.com/melodic-software/standards/blob/main/standards/process/filing-prs-and-issues.md#pull-request-body) and checked advisory by `ci-workflows`' `check-contract` composite inside `CI Status`.
+
+Automation capabilities follow a four-state PR lifecycle:
+
+1. **`readonly`:** Emits analysis artifacts or issue comments only; pushes no branch and opens no pull request.
+2. **`draft-pr`:** Opens a draft pull request on a verified diff; automated review lanes skip drafts until marked ready.
+3. **`pr` + `needs-human` hold:** A ready pull request stopped for owner intervention under the Tier 3 owner stop contract ([policy-defaults.md](https://github.com/melodic-software/standards/blob/main/standards/review/policy-defaults.md#owner-stop-contract)).
+4. **`pr` autonomous flow:** A ready pull request advancing through checks, review, unblocking (`needs-session` when handed off to a local builder), and merge queue gated by `merge-risk-policy`.
 
 ## Optional conventions
 

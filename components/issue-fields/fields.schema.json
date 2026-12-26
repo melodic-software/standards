@@ -1,0 +1,157 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://standards.melodic.software/issue-fields/fields.schema.json",
+  "title": "Canonical organization issue types and issue fields",
+  "description": "Vendor-neutral single-source registry of organization Issue Types, single-select Issue Fields, option names, ordering ranks, descriptions, and valid Work status transitions.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "issueTypes", "fields"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "schemaVersion": { "const": 1 },
+    "issueTypes": {
+      "type": "array",
+      "minItems": 3,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "description"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "enum": ["Task", "Bug", "Feature"]
+          },
+          "description": {
+            "type": "string",
+            "pattern": "\\S"
+          }
+        }
+      }
+    },
+    "fields": {
+      "type": "array",
+      "minItems": 5,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "dataType", "description", "options"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "enum": ["Work status", "Size", "Priority", "Complexity", "Uncertainty"]
+          },
+          "dataType": {
+            "type": "string",
+            "enum": ["single_select"]
+          },
+          "unsetMeaning": {
+            "type": "string",
+            "enum": ["triage-floor"]
+          },
+          "description": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "options": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["name", "description"],
+              "properties": {
+                "name": {
+                  "$ref": "https://standards.melodic.software/schemas/v1/domain-enums.schema.json#/$defs/kebabCase"
+                },
+                "category": {
+                  "type": "string",
+                  "enum": ["intake", "triage", "hold", "refinement", "queue", "admitted", "parked"]
+                },
+                "rank": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "requiresSplit": {
+                  "type": "boolean"
+                },
+                "description": {
+                  "type": "string",
+                  "pattern": "\\S"
+                }
+              }
+            }
+          },
+          "transitions": {
+            "type": "object",
+            "minProperties": 1,
+            "propertyNames": {
+              "$ref": "https://standards.melodic.software/schemas/v1/domain-enums.schema.json#/$defs/kebabCase"
+            },
+            "additionalProperties": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "$ref": "https://standards.melodic.software/schemas/v1/domain-enums.schema.json#/$defs/kebabCase"
+              }
+            }
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "type": "object",
+              "required": ["name"],
+              "properties": {
+                "name": { "const": "Work status" }
+              }
+            },
+            "then": {
+              "type": "object",
+              "required": ["unsetMeaning", "transitions"],
+              "properties": {
+                "unsetMeaning": { "const": "triage-floor" },
+                "transitions": { "type": "object" },
+                "options": {
+                  "type": "array",
+                  "minItems": 10,
+                  "items": {
+                    "type": "object",
+                    "required": ["name", "category", "description"],
+                    "properties": {
+                      "name": { "type": "string" },
+                      "category": { "type": "string" },
+                      "description": { "type": "string" }
+                    }
+                  }
+                }
+              }
+            },
+            "else": {
+              "type": "object",
+              "properties": {
+                "unsetMeaning": false,
+                "transitions": false,
+                "options": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": ["name", "rank", "description"],
+                    "properties": {
+                      "name": { "type": "string" },
+                      "rank": { "type": "integer" },
+                      "description": { "type": "string" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}
