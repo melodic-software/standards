@@ -12,7 +12,7 @@ The first place that sets a value wins:
 
 So a repository states only what differs. In a pull request the stricter of the base branch and the change applies, as the [automation policy](https://github.com/melodic-software/ci-workflows/blob/main/docs/automation-policy.md#a-change-cannot-loosen-its-own-checks) describes.
 
-`zizmor` and `managedFilesGuard` are not keys of the `automation.json` schema. Set them in the calling workflow with `options-json`. The inputs `run-zizmor` and `run-managed-files-guard` only turn a check on, so `run-zizmor: true` repeats the default here. `managedFilesGuard` is off here because the repositories that receive synced files switch it on in their caller; the others have nothing to guard or run it in a job of its own.
+`zizmor` and `managedFilesGuard` are not keys of the `automation.json` schema. Set them in the calling workflow with `options-json`. The input `run-managed-files-guard` only turns `managedFilesGuard` on. `managedFilesGuard` is off here because the repositories that receive synced files switch it on in their caller; the others have nothing to guard or run it in a job of its own.
 
 ## What is not here
 

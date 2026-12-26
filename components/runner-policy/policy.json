@@ -318,8 +318,7 @@
         "filters",
         "detect-changes",
         "options-json",
-        "run-managed-files-guard",
-        "run-zizmor"
+        "run-managed-files-guard"
       ],
       "allowedSecrets": {},
       "minimumCallerPermissions": { "contents": "read", "pull-requests": "read" }

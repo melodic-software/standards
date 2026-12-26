@@ -157,7 +157,10 @@ test("validateSwitchesManifest enforces polarity, unsetState invariants, canonic
 test("switches.mjs CLI supports --root and fails cleanly on missing option arguments", () => {
   const rootRun = spawnSync(process.execPath, [CLI_PATH, "--root", ROOT], { encoding: "utf8" });
   assert.equal(rootRun.status, 0, rootRun.stderr || rootRun.stdout);
-  assert.match(rootRun.stdout, /8 switch\(es\) valid/u);
+  assert.match(
+    rootRun.stdout,
+    new RegExp(`${REQUIRED_CANONICAL_SWITCHES.length} switch\\(es\\) valid`, "u"),
+  );
 
   const missingArg = spawnSync(process.execPath, [CLI_PATH, "--manifest"], { encoding: "utf8" });
   assert.notEqual(missingArg.status, 0);
