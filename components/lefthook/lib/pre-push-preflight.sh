@@ -21,12 +21,20 @@ only="${STANDARDS_PRE_PUSH_PREFLIGHT_ONLY:-}"
 
 preflight_cmd=()
 
+to_abs_path() {
+  local p="$1"
+  case "$p" in
+    [\\/]* | [A-Za-z]:[\\/]*) printf '%s' "$p" ;;
+    *) printf '%s/%s' "$repo_root" "${p#./}" ;;
+  esac
+}
+
 resolve_preflight_cmd() {
   local bin="" candidate="" dir=""
   local -a dirs=()
 
   if bin="$(command -v gh-preflight 2>/dev/null)" && [[ -f "$bin" && -x "$bin" ]]; then
-    preflight_cmd=("$bin")
+    preflight_cmd=("$(to_abs_path "$bin")")
     return 0
   fi
 
@@ -44,14 +52,14 @@ resolve_preflight_cmd() {
   for dir in "${dirs[@]}"; do
     for candidate in "$dir/gh-preflight" "$dir/gh-preflight.exe"; do
       if [[ -f "$candidate" && -x "$candidate" ]]; then
-        preflight_cmd=("$candidate")
+        preflight_cmd=("$(to_abs_path "$candidate")")
         return 0
       fi
     done
   done
 
-  if command -v gh >/dev/null 2>&1 && gh preflight --help >/dev/null 2>&1; then
-    preflight_cmd=(gh preflight)
+  if bin="$(command -v gh 2>/dev/null)" && "$bin" preflight --help >/dev/null 2>&1; then
+    preflight_cmd=("$(to_abs_path "$bin")" preflight)
     return 0
   fi
   return 1

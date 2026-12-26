@@ -130,4 +130,22 @@ assert_contains 'PATH gh-preflight binary receives check args' \
   "$(cat "$direct_log")" "path=$path_bin/gh-preflight args=check --changed --profile=fast --base $base_sha"
 assert_eq 'PATH gh-preflight binary bypasses gh wrapper' '' "$(cat "$log_file")"
 
+mkdir -p "$repo/tools"
+cat >"$repo/tools/gh-preflight" <<EOF
+#!/usr/bin/env bash
+printf 'rel=%s cwd=%s args=%s\n' "\$0" "\$PWD" "\$*" >>"$direct_log"
+EOF
+chmod +x "$repo/tools/gh-preflight"
+
+: >"$log_file"
+: >"$direct_log"
+out="$(cd "$repo" && printf 'refs/heads/feat %s refs/heads/feat %s\n' "$clean_sha" "$base_sha" | PATH="tools:$fake_bin:$PATH" FAKE_GH_PREFLIGHT_HELP_RC=1 sh "$script" origin 2>&1)"
+rc=$?
+assert_exit 'relative PATH gh-preflight binary works in detached worktree' 0 "$rc"
+assert_contains 'relative PATH binary is resolved to absolute path' \
+  "$(cat "$direct_log")" "rel=$repo/tools/gh-preflight "
+assert_not_contains 'relative PATH test still runs in detached worktree' \
+  "$(cat "$direct_log")" "cwd=$repo "
+rm -rf "$repo/tools"
+
 [[ $FAILED -eq 0 ]] || exit 1
