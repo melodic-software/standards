@@ -63,6 +63,9 @@ components:
   editorconfig:
     files:
       .editorconfig: .editorconfig
+  gardening-schedule-caller:
+    files:
+      components/gardening-schedule/on-gardening-schedule.yml: .github/workflows/on-gardening-schedule.yml
   go-analysis:
     files:
       .golangci.yml: .golangci.yml
@@ -218,10 +221,12 @@ targets:
       - work-implement-caller
   melodic-software/agent-prompts:
     managed:
+      - ad-hoc-agent-caller
       - biome
       - codeql-scan
       - command-label-caller
       - editorconfig
+      - gardening-schedule-caller
       - issue-triage-caller
       - node-runtime
       - npm-config
@@ -241,6 +246,7 @@ targets:
       - codeql-scan
       - command-label-caller
       - editorconfig
+      - gardening-schedule-caller
       - issue-triage-caller
       - node-runtime
       - npm-config
@@ -309,11 +315,13 @@ targets:
           Hosts the analyze-telemetry.yml reusable itself and has no workflow that calls it.
   melodic-software/claude-code-account-rotation:
     managed:
+      - ad-hoc-agent-caller
       - codeql-scan
       - command-label-caller
       - configuration-switches
       - dotnet-analysis
       - editorconfig
+      - gardening-schedule-caller
       - issue-triage-caller
       - node-runtime
       - npm-config
@@ -491,10 +499,12 @@ targets:
           canonical copy would drop those rules.
   melodic-software/mcp-servers:
     managed:
+      - ad-hoc-agent-caller
       - biome
       - codeql-scan
       - command-label-caller
       - editorconfig
+      - gardening-schedule-caller
       - issue-triage-caller
       - node-runtime
       - npm-config
@@ -513,6 +523,7 @@ targets:
       - codeql-scan
       - command-label-caller
       - editorconfig
+      - gardening-schedule-caller
       - issue-triage-caller
       - pr-check-contract-caller
       - pr-merge-caller

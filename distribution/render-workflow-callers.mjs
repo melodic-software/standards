@@ -789,6 +789,66 @@ jobs:
 `;
 }
 
+function renderGardeningSchedule() {
+  return `name: On Gardening Schedule
+
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+    inputs:
+      capability:
+        description: Scheduled gardening capability (simplify-code, tidy-code, scan-architecture, doc-ablation, retro-audit, or perf-hill-climb).
+        required: false
+        type: choice
+        options:
+          - simplify-code
+          - tidy-code
+          - scan-architecture
+          - doc-ablation
+          - retro-audit
+          - perf-hill-climb
+        default: simplify-code
+      mode:
+        description: Execution mode (readonly emits artifacts only; draft-pr opens a draft PR on verified diff).
+        required: false
+        type: choice
+        options: [readonly, draft-pr]
+        default: readonly
+      base_branch:
+        description: Target base branch for analysis or draft PR creation.
+        required: false
+        type: string
+        default: main
+
+permissions: {}
+
+jobs:
+  run-gardening-schedule:
+    name: Run Gardening Schedule
+    if: >-
+      vars.AUTOMATION_LANES_ENABLED == 'true' &&
+      vars.AUTOMATION_LANES_REPO_ENABLED == 'true' &&
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    cache-mode: none
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      issues: read
+      pull-requests: read
+    uses: ${ciUses(".github/workflows/ad-hoc-agent.yml")}
+    with:
+      capability: \${{ inputs.capability || 'simplify-code' }}
+      mode: \${{ inputs.mode || 'readonly' }}
+      base-branch: \${{ inputs.base_branch || 'main' }}
+      options-json: \${{ format('{{"role":"automations","config-path":"automation.json","broker-url":{0},"broker-audience":{1}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE)) }}
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
+      FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
+`;
+}
+
 function renderStatefulVerify() {
   return `name: PR Verify Stateful
 
@@ -826,6 +886,8 @@ jobs:
 }
 
 export function renderAllCallers() {
+  const adHocAgent = renderAdHocAgent();
+  const gardeningSchedule = renderGardeningSchedule();
   const prCheckContract = renderPrCheckContract();
   const prUnblock = renderPrUnblock();
   const codeqlScan = renderCodeqlScan();
@@ -834,11 +896,14 @@ export function renderAllCallers() {
   const prMerge = renderPrMerge();
   const workAdmission = renderWorkAdmission();
   return {
-    "components/ad-hoc-agent/on-ad-hoc-agent.yml": renderAdHocAgent(),
+    "components/ad-hoc-agent/on-ad-hoc-agent.yml": adHocAgent,
+    ".github/workflows/on-ad-hoc-agent.yml": adHocAgent,
     "components/codeql-scan/maintenance-scan-codeql.yml": codeqlScan,
     ".github/workflows/maintenance-scan-codeql.yml": codeqlScan,
     "components/command-label/on-command-label.yml": commandLabel,
     ".github/workflows/on-command-label.yml": commandLabel,
+    "components/gardening-schedule/on-gardening-schedule.yml": gardeningSchedule,
+    ".github/workflows/on-gardening-schedule.yml": gardeningSchedule,
     "components/issue-triage/on-issue-triage.yml": issueTriage,
     ".github/workflows/on-issue-triage.yml": issueTriage,
     "components/pr-check-contract/pr-check-contract.yml": prCheckContract,

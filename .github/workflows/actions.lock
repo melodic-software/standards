@@ -44,7 +44,9 @@ workflows:
     '.github/workflows/maintenance-sync-standards.yml':
         - 'actions/checkout@v7'
         - 'actions/setup-node@v7'
+    '.github/workflows/on-ad-hoc-agent.yml': []
     '.github/workflows/on-command-label.yml': []
+    '.github/workflows/on-gardening-schedule.yml': []
     '.github/workflows/on-issue-triage.yml': []
     '.github/workflows/on-pull-request-merge.yml': []
     '.github/workflows/on-pull-request-review.yml': []
