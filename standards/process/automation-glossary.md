@@ -8,6 +8,18 @@ The language of one context: organization automation. A word is here only when t
 
 One kind of work that automation can do for a repository, such as reviewing a pull request or triaging a work item. What an agent's tools may do is a permission, not a capability.
 
+### Checkpoint
+
+A saved mid-run patch and state record on a work branch and issue comment that lets a later **Leg** or different **Harness** resume unfinished work without starting over. Distinct from a handoff, which is the runtime decision to stop one leg on a credential limit and pass control to the next.
+
+### Effect
+
+A named read or write scope that a **Capability** may request from the token broker, such as `read-only`, `issue-write`, `branch-push`, `pull-request-write` or `merge-queue`. The broker translates an effect into a least-privilege GitHub token grant; what an agent's tools may do inside its sandbox is a permission, not an effect.
+
+### Harness
+
+The agent CLI runtime and sandbox adapter that runs a **Stage**, such as `claude-code` or `codex`. Distinct from a **Provider**, which authenticates or bills the model backend, and from a model identifier.
+
 ### Lane
 
 One automation worker with its own job, permissions and recorded outcome, run by a workflow or a local loop. A plain test or lint job is not a lane, and the step that a lane carries out is a **Stage**.
@@ -17,6 +29,10 @@ One automation worker with its own job, permissions and recorded outcome, run by
 One agent session on one credential inside a **Lane** run; when that credential stops working, the next leg takes over. A slice of tests or of a diff is a partition.
 
 Avoid: credential attempt.
+
+### Provider
+
+The model vendor or authentication backend behind one or more **Harnesses**, such as `anthropic` or `openai`. Credentials, breakers and quota limits belong to a provider; CLI flags, stream formats and sandboxes belong to a harness.
 
 ### Stage
 
