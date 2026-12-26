@@ -317,6 +317,7 @@ function runLefthookLane(): void {
       "components/lefthook/lefthook-srp.test.sh",
       "components/lefthook/lua-slice.test.sh",
       "components/lefthook/missing-tool.test.sh",
+      "components/lefthook/pre-push-preflight.test.sh",
       "components/lefthook/shell-files.test.sh",
       "components/lefthook/stated-fix.test.sh",
       "components/lefthook/lib/automation-conventions.test.sh",
