@@ -176,7 +176,7 @@ ${VERIFY_TRIGGER_JOB}
       && vars.AUTOMATION_LANES_ENABLED == 'true'
       && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
       && (github.event.workflow_run.name != 'PR Require Checks' || github.event.workflow_run.conclusion != 'success')
-      && (vars.CI_BUDGET_ACTIVE_TIER == '' || vars.CI_BUDGET_ACTIVE_TIER == 'tier-0-ghec') }}
+      && (github.event.repository.private != true || vars.CI_BUDGET_ACTIVE_TIER == 'tier-0-ghec') }}
     concurrency:
       group: \${{ github.workflow }}-\${{ inputs['pr-number'] || github.event.workflow_run.pull_requests[0].number || github.run_id }}-refused-${IS_REFUSED_MANUAL_RUN}
       cancel-in-progress: false
