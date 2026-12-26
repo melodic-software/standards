@@ -207,7 +207,7 @@ test("validatePolicy rejects malformed excludeGlobs entries", () => {
   );
 });
 
-test("model-version flags a model name with a version, also after a link in compact JSON, but not a link, an alias, a percentage, a poem, or an excluded path", async (t) => {
+test("model-version flags a model name with a version across Anthropic, OpenAI, and Google, also after a link in compact JSON, but not a link, an alias, a percentage, a poem, or an excluded path", async (t) => {
   const policyPath = path.join(import.meta.dirname, "model-version.json");
   const policy = validatePolicy(JSON.parse(await readFile(policyPath, "utf8")));
   const findings = await scanFixture(
@@ -217,22 +217,29 @@ test("model-version flags a model name with a version, also after a link in comp
 "model": "claude-sonnet-9-1"
 haiku9 is small.
 [The guide](https://example.com/prompting-claude-opus-9) owns this.
-Use opus for review, and best for security.
+Use opus for review, best for security, codex for OpenAI, and gemini for Google.
 Sonnet 50% of the time, Haiku 49.5%. Sonnet 18, a haiku 5-7-5, Opus 27.
 Opus 9 beats [this page](https://example.com/opus-9).
 # Opus 9 in a heading
 * Opus 9 in a list
 {"docs":"https://example.com/a","model":"claude-opus-9-1"}
+Use gpt-4o or gpt-5.2 for chat.
+Try o3-mini for reasoning.
+Run gemini-2.5-pro on long context.
+Switch to sonnet-4 for drafting.
+[OpenAI](https://openai.com/index/gpt-4o), [o3](https://openai.com/index/o3-mini), and [Gemini](https://ai.google.dev/gemini-api/docs/models#gemini-2.5-pro) own these facts.
+Compile with -O3, breathe O2, and route via balanced, strong, or frontier.
+{"docs":"https://example.com/a","openai":"gpt-5.2","google":"gemini-2.5-pro"}
 `,
-      "CHANGELOG.md": "Opus 9\n",
-      "docs/adr/0001-models.md": "Opus 9\n",
-      "models.test.mjs": "Opus 9\n",
+      "CHANGELOG.md": "Opus 9, gpt-5.2, o3-mini, gemini-2.5-pro\n",
+      "docs/adr/0001-models.md": "Opus 9, gpt-4o, gemini-2.5-pro\n",
+      "models.test.mjs": "Opus 9, gpt-5.2, o3-mini, gemini-2.5-pro\n",
     },
     policy,
   );
   assert.deepEqual(
     findings.map((item) => `${item.file}:${item.line}:${item.rule}`),
-    [1, 2, 3, 7, 8, 9, 10].map((line) => `docs/page.md:${line}:model-version`),
+    [1, 2, 3, 7, 8, 9, 10, 11, 12, 13, 14, 17].map((line) => `docs/page.md:${line}:model-version`),
   );
 });
 
