@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
@@ -290,5 +290,212 @@ test("managed-files-guard resolves git diff when files is omitted and fails clos
   } finally {
     rmSync(repo, { recursive: true, force: true });
     rmSync(nonGitDir, { recursive: true, force: true });
+  }
+});
+
+test("managed-files-guard enforces legacy docs/conventions/source-control.yaml when automation.json omits standardsRepository", async () => {
+  const repo = initTempGitRepo({
+    "automation.json": JSON.stringify({ schemaVersion: 1 }),
+    "docs/conventions/source-control.yaml":
+      "convention: conventional\nstandards_repository: melodic-software/standards\n",
+  });
+  try {
+    execFileSync(
+      "git",
+      ["remote", "add", "origin", "https://github.com/melodic-software/.github"],
+      { cwd: repo },
+    );
+
+    const validIo = captureIo("automation.json\n");
+    assert.equal(
+      await main(
+        ["check", "--repo", repo, "--check", "managed-files-guard", "--files-stdin"],
+        validIo.io,
+      ),
+      0,
+      validIo.read().stdout,
+    );
+    assert.deepEqual(JSON.parse(validIo.read().stdout).diagnostics, []);
+
+    writeFileSync(
+      path.join(repo, "docs/conventions/source-control.yaml"),
+      "standards_repository: other-org/standards\n",
+      "utf8",
+    );
+    const wrongIo = captureIo("docs/conventions/source-control.yaml\n");
+    assert.equal(
+      await main(
+        ["check", "--repo", repo, "--check", "managed-files-guard", "--files-stdin"],
+        wrongIo.io,
+      ),
+      1,
+    );
+    assert.ok(
+      JSON.parse(wrongIo.read().stdout).diagnostics.some(
+        (d) =>
+          d.rule === "standards-link-missing" && d.file === "docs/conventions/source-control.yaml",
+      ),
+    );
+
+    writeFileSync(
+      path.join(repo, "docs/conventions/source-control.yaml"),
+      "standards_repository: melodic-software/standards\nstandards_repository: none\n",
+      "utf8",
+    );
+    const dupIo = captureIo("docs/conventions/source-control.yaml\n");
+    assert.equal(
+      await main(
+        ["check", "--repo", repo, "--check", "managed-files-guard", "--files-stdin"],
+        dupIo.io,
+      ),
+      1,
+    );
+    assert.ok(
+      JSON.parse(dupIo.read().stdout).diagnostics.some(
+        (d) =>
+          d.rule === "standards-link-missing" && d.file === "docs/conventions/source-control.yaml",
+      ),
+    );
+
+    rmSync(path.join(repo, "docs/conventions/source-control.yaml"));
+    const missingIo = captureIo("automation.json\n");
+    assert.equal(
+      await main(
+        ["check", "--repo", repo, "--check", "managed-files-guard", "--files-stdin"],
+        missingIo.io,
+      ),
+      1,
+    );
+    assert.ok(
+      JSON.parse(missingIo.read().stdout).diagnostics.some(
+        (d) =>
+          d.rule === "standards-link-missing" && d.file === "docs/conventions/source-control.yaml",
+      ),
+    );
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test("managed-files-guard resolves configured alternate convention home from AGENTS.md and CLAUDE.md", async () => {
+  const pointerBlock = (dir) =>
+    [
+      "<!-- BEGIN GENERATED: convention-home -->",
+      `Conventions live in \`${dir}\`.`,
+      "<!-- END GENERATED: convention-home -->",
+      "",
+    ].join("\n");
+
+  const repo = initTempGitRepo({
+    "AGENTS.md": pointerBlock("eng/conventions"),
+    "docs/conventions/source-control.yaml": "standards_repository: melodic-software/standards\n",
+    "eng/conventions/source-control.yaml": "standards_repository: melodic-software/standards\n",
+  });
+  try {
+    execFileSync(
+      "git",
+      ["remote", "add", "origin", "https://github.com/melodic-software/.github"],
+      { cwd: repo },
+    );
+
+    const validAgentsIo = captureIo("AGENTS.md\n");
+    assert.equal(
+      await main(
+        ["check", "--repo", repo, "--check", "managed-files-guard", "--files-stdin"],
+        validAgentsIo.io,
+      ),
+      0,
+      validAgentsIo.read().stdout,
+    );
+    assert.deepEqual(JSON.parse(validAgentsIo.read().stdout).diagnostics, []);
+
+    writeFileSync(
+      path.join(repo, "eng/conventions/source-control.yaml"),
+      "standards_repository: someone-else/standards\n",
+      "utf8",
+    );
+    const wrongCustomIo = captureIo("eng/conventions/source-control.yaml\n");
+    assert.equal(
+      await main(
+        ["check", "--repo", repo, "--check", "managed-files-guard", "--files-stdin"],
+        wrongCustomIo.io,
+      ),
+      1,
+    );
+    assert.ok(
+      JSON.parse(wrongCustomIo.read().stdout).diagnostics.some(
+        (d) =>
+          d.rule === "standards-link-missing" && d.file === "eng/conventions/source-control.yaml",
+      ),
+    );
+
+    rmSync(path.join(repo, "eng/conventions/source-control.yaml"));
+    const missingCustomIo = captureIo("AGENTS.md\n");
+    assert.equal(
+      await main(
+        ["check", "--repo", repo, "--check", "managed-files-guard", "--files-stdin"],
+        missingCustomIo.io,
+      ),
+      1,
+    );
+    assert.ok(
+      JSON.parse(missingCustomIo.read().stdout).diagnostics.some(
+        (d) =>
+          d.rule === "standards-link-missing" && d.file === "eng/conventions/source-control.yaml",
+      ),
+    );
+
+    rmSync(path.join(repo, "AGENTS.md"));
+    mkdirSync(path.join(repo, "custom/rules"), { recursive: true });
+    writeFileSync(path.join(repo, "CLAUDE.md"), pointerBlock("custom/rules"), "utf8");
+    writeFileSync(
+      path.join(repo, "custom/rules/source-control.yaml"),
+      "standards_repository: melodic-software/standards\n",
+      "utf8",
+    );
+    const validClaudeIo = captureIo("CLAUDE.md\n");
+    assert.equal(
+      await main(
+        ["check", "--repo", repo, "--check", "managed-files-guard", "--files-stdin"],
+        validClaudeIo.io,
+      ),
+      0,
+      validClaudeIo.read().stdout,
+    );
+    assert.deepEqual(JSON.parse(validClaudeIo.read().stdout).diagnostics, []);
+
+    writeFileSync(path.join(repo, "CLAUDE.md"), pointerBlock("does-not-exist"), "utf8");
+    const missingDirIo = captureIo("CLAUDE.md\n");
+    assert.equal(
+      await main(
+        ["check", "--repo", repo, "--check", "managed-files-guard", "--files-stdin"],
+        missingDirIo.io,
+      ),
+      1,
+    );
+    assert.ok(
+      JSON.parse(missingDirIo.read().stdout).diagnostics.some(
+        (d) => d.rule === "standards-link-missing" && d.file === "CLAUDE.md",
+      ),
+    );
+
+    rmSync(path.join(repo, "CLAUDE.md"));
+    writeFileSync(path.join(repo, "custom/guide.md"), "# Guide\n", "utf8");
+    symlinkSync("custom/guide.md", path.join(repo, "AGENTS.md"));
+    const badSymlinkIo = captureIo("AGENTS.md\n");
+    assert.equal(
+      await main(
+        ["check", "--repo", repo, "--check", "managed-files-guard", "--files-stdin"],
+        badSymlinkIo.io,
+      ),
+      1,
+    );
+    assert.ok(
+      JSON.parse(badSymlinkIo.read().stdout).diagnostics.some(
+        (d) => d.rule === "standards-link-invalid" && d.file === "AGENTS.md",
+      ),
+    );
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
   }
 });
