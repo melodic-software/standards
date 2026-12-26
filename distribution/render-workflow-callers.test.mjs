@@ -211,6 +211,7 @@ test("each caller forwards exactly the secrets it needs", () => {
     "research",
     "implement-work-item",
     "run-ad-hoc-agent",
+    "run-gardening-schedule",
   ]);
   for (const { source, workflow } of callers) {
     for (const [id, job] of Object.entries(workflow.jobs)) {
@@ -509,6 +510,29 @@ for (const { sources, id, automatic, refused } of [
     });
   }
 }
+
+test("gardening-schedule-caller triggers weekly and on workflow_dispatch with default-branch guard within if-complexity cap", () => {
+  const source = "components/gardening-schedule/on-gardening-schedule.yml";
+  const workflow = parse(outputs[source]);
+  assert.deepEqual(workflow.on.schedule, [{ cron: "17 6 * * 1" }]);
+  assert.ok(workflow.on.workflow_dispatch.inputs.capability.options.includes("perf-hill-climb"));
+  assert.equal(workflow.on.workflow_dispatch.inputs.mode.default, "readonly");
+  const job = workflow.jobs["run-gardening-schedule"];
+  assert.ok(job.uses.endsWith("/ad-hoc-agent.yml@main"));
+  assert.ok(
+    job.if.includes(
+      "github.ref == format('refs/heads/{0}', github.event.repository.default_branch)",
+    ),
+  );
+  assert.equal(job.with.capability, `\${{ inputs.capability || 'simplify-code' }}`);
+  assert.equal(job.with.mode, `\${{ inputs.mode || 'readonly' }}`);
+  assert.deepEqual(
+    evaluateWorkflowIfComplexity([
+      { path: ".github/workflows/on-gardening-schedule.yml", content: outputs[source] },
+    ]),
+    [],
+  );
+});
 
 test("diffCallers reports edited and missing caller files", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "workflow-callers-"));
