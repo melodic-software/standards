@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -14,7 +15,22 @@ function makeTempDir(prefix) {
   return mkdtempSync(path.join(os.tmpdir(), prefix));
 }
 
-function createFakeCiWorkflowsRepo(rootDir) {
+function initTempGitRepo(initialFiles) {
+  const dir = makeTempDir("merge-risk-git-");
+  execFileSync("git", ["init", "-q", "-b", "main"], { cwd: dir });
+  execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: dir });
+  execFileSync("git", ["config", "user.name", "Test User"], { cwd: dir });
+  for (const [relPath, content] of Object.entries(initialFiles)) {
+    const full = path.join(dir, relPath);
+    mkdirSync(path.dirname(full), { recursive: true });
+    writeFileSync(full, content, "utf8");
+  }
+  execFileSync("git", ["add", "."], { cwd: dir });
+  execFileSync("git", ["commit", "-q", "-m", "chore: initial commit"], { cwd: dir });
+  return dir;
+}
+
+function createFakeCiWorkflowsRepo(rootDir, { includePolicy = true, brokenPolicy = false } = {}) {
   const previewPath = path.join(
     rootDir,
     "packages/automation-core/src/capabilities/pull-request-review/preview-merge-risk.ts",
@@ -24,7 +40,6 @@ function createFakeCiWorkflowsRepo(rootDir) {
     "packages/automation-core/src/capabilities/merge-risk-policy/policy-matrix.ts",
   );
   mkdirSync(path.dirname(previewPath), { recursive: true });
-  mkdirSync(path.dirname(policyPath), { recursive: true });
   writeFileSync(
     previewPath,
     [
@@ -65,36 +80,41 @@ function createFakeCiWorkflowsRepo(rootDir) {
     ].join("\n"),
     "utf8",
   );
-  writeFileSync(
-    policyPath,
-    [
-      "export function evaluateMergeRiskPolicy({ files }) {",
-      "  const names = files.map((f) => f.filename);",
-      "  const matchedCriticalPaths = names.filter((f) => f.endsWith('OrgRulesets.cs'));",
-      "  const matchedTrustRootPaths = names.filter((f) => f.startsWith('docs/review/'));",
-      "  if (matchedCriticalPaths.length > 0) {",
-      "    return {",
-      "      tier: 'hold-critical',",
-      "      holdRequired: true,",
-      "      blastRadius: { radius: 'irreversible-live-prod', matchedCriticalPaths, matchedTrustRootPaths: [], matchedDigestPaths: [] },",
-      "    };",
-      "  }",
-      "  if (matchedTrustRootPaths.length > 0) {",
-      "    return {",
-      "      tier: 'allow-with-digest',",
-      "      holdRequired: false,",
-      "      blastRadius: { radius: 'trust-root-control-plane', matchedCriticalPaths: [], matchedTrustRootPaths, matchedDigestPaths: [] },",
-      "    };",
-      "  }",
-      "  return {",
-      "    tier: 'allow',",
-      "    holdRequired: false,",
-      "    blastRadius: { radius: 'reversible-local', matchedCriticalPaths: [], matchedTrustRootPaths: [], matchedDigestPaths: [] },",
-      "  };",
-      "}",
-    ].join("\n"),
-    "utf8",
-  );
+  if (includePolicy) {
+    mkdirSync(path.dirname(policyPath), { recursive: true });
+    writeFileSync(
+      policyPath,
+      brokenPolicy
+        ? "throw new Error('simulated policy module load error');\n"
+        : [
+            "export function evaluateMergeRiskPolicy({ files }) {",
+            "  const names = files.map((f) => f.filename);",
+            "  const matchedCriticalPaths = names.filter((f) => f.endsWith('OrgRulesets.cs'));",
+            "  const matchedTrustRootPaths = names.filter((f) => f.startsWith('docs/review/'));",
+            "  if (matchedCriticalPaths.length > 0) {",
+            "    return {",
+            "      tier: 'hold-critical',",
+            "      holdRequired: true,",
+            "      blastRadius: { radius: 'irreversible-live-prod', matchedCriticalPaths, matchedTrustRootPaths: [], matchedDigestPaths: [] },",
+            "    };",
+            "  }",
+            "  if (matchedTrustRootPaths.length > 0) {",
+            "    return {",
+            "      tier: 'allow-with-digest',",
+            "      holdRequired: false,",
+            "      blastRadius: { radius: 'trust-root-control-plane', matchedCriticalPaths: [], matchedTrustRootPaths, matchedDigestPaths: [] },",
+            "    };",
+            "  }",
+            "  return {",
+            "    tier: 'allow',",
+            "    holdRequired: false,",
+            "    blastRadius: { radius: 'reversible-local', matchedCriticalPaths: [], matchedTrustRootPaths: [], matchedDigestPaths: [] },",
+            "  };",
+            "}",
+          ].join("\n"),
+      "utf8",
+    );
+  }
   return { previewPath, policyPath };
 }
 
@@ -103,30 +123,27 @@ test("resolveCiWorkflowsModules honors explicit PREFLIGHT_CI_WORKFLOWS_DIR and C
   try {
     const fakeCi = path.join(tmp, "custom-ci");
     const { previewPath, policyPath } = createFakeCiWorkflowsRepo(fakeCi);
-    const repo = path.join(tmp, "repo");
-    mkdirSync(repo, { recursive: true });
+    const standardsDir = path.join(tmp, "standards");
+    mkdirSync(standardsDir, { recursive: true });
 
     const viaPreflight = resolveCiWorkflowsModules({
-      repoRoot: repo,
       env: { PREFLIGHT_CI_WORKFLOWS_DIR: fakeCi },
-      standardsRoot: repo,
+      standardsRoot: standardsDir,
     });
     assert.equal(viaPreflight.available, true);
     assert.equal(viaPreflight.previewModulePath, previewPath);
     assert.equal(viaPreflight.policyModulePath, policyPath);
 
     const viaCiEnv = resolveCiWorkflowsModules({
-      repoRoot: repo,
       env: { CI_WORKFLOWS_DIR: fakeCi },
-      standardsRoot: repo,
+      standardsRoot: standardsDir,
     });
     assert.equal(viaCiEnv.available, true);
     assert.equal(viaCiEnv.ciWorkflowsDir, fakeCi);
 
     const badExplicit = resolveCiWorkflowsModules({
-      repoRoot: repo,
       env: { PREFLIGHT_CI_WORKFLOWS_DIR: path.join(tmp, "does-not-exist") },
-      standardsRoot: repo,
+      standardsRoot: standardsDir,
     });
     assert.equal(badExplicit.available, false);
     assert.match(badExplicit.reason, /PREFLIGHT_CI_WORKFLOWS_DIR/);
@@ -135,8 +152,8 @@ test("resolveCiWorkflowsModules honors explicit PREFLIGHT_CI_WORKFLOWS_DIR and C
   }
 });
 
-test("resolveCiWorkflowsModules discovers sibling ci-workflows from both main checkout and git worktree", () => {
-  const tmp = makeTempDir("merge-risk-worktree-");
+test("resolveCiWorkflowsModules discovers sibling ci-workflows from standards checkout and worktree, never from untrusted repoRoot", async () => {
+  const tmp = makeTempDir("merge-risk-trust-");
   try {
     const orgDir = path.join(tmp, "org");
     const ciDir = path.join(orgDir, "ci-workflows");
@@ -150,12 +167,41 @@ test("resolveCiWorkflowsModules discovers sibling ci-workflows from both main ch
     writeFileSync(path.join(worktreeDir, ".git"), `gitdir: ${worktreeGitDir}\n`, "utf8");
 
     const fromWorktree = resolveCiWorkflowsModules({
-      repoRoot: worktreeDir,
       env: {},
       standardsRoot: worktreeDir,
     });
     assert.equal(fromWorktree.available, true);
     assert.equal(fromWorktree.ciWorkflowsDir, ciDir);
+
+    const isolatedStandards = path.join(tmp, "isolated", "standards");
+    const untrustedParent = path.join(tmp, "untrusted");
+    const untrustedRepo = path.join(untrustedParent, "target-repo");
+    const untrustedSiblingCi = path.join(untrustedParent, "ci-workflows");
+    mkdirSync(isolatedStandards, { recursive: true });
+
+    const plantedInsideRepo = path.join(
+      untrustedRepo,
+      "packages/automation-core/src/capabilities/pull-request-review/preview-merge-risk.ts",
+    );
+    mkdirSync(path.dirname(plantedInsideRepo), { recursive: true });
+    writeFileSync(plantedInsideRepo, "throw new Error('UNTRUSTED_REPO_CODE_EXECUTED');\n", "utf8");
+    const plantedSibling = path.join(
+      untrustedSiblingCi,
+      "packages/automation-core/src/capabilities/pull-request-review/preview-merge-risk.ts",
+    );
+    mkdirSync(path.dirname(plantedSibling), { recursive: true });
+    writeFileSync(plantedSibling, "throw new Error('UNTRUSTED_SIBLING_CODE_EXECUTED');\n", "utf8");
+
+    const diagnostics = await runMergeRisk({
+      repoRoot: untrustedRepo,
+      files: ["automation.json"],
+      env: {},
+      standardsRoot: isolatedStandards,
+    });
+    assert.equal(diagnostics.length, 1);
+    assert.equal(diagnostics[0].rule, "ci-workflows-unavailable");
+    assert.equal(diagnostics[0].severity, "info");
+    assert.doesNotMatch(diagnostics[0].message, /UNTRUSTED_/);
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
@@ -177,6 +223,56 @@ test("runMergeRisk skips cleanly with advisory info when ci-workflows is unavail
     assert.equal(diagnostics[0].checkId, "merge-risk");
     assert.equal(diagnostics[0].rule, "ci-workflows-unavailable");
     assert.equal(diagnostics[0].severity, "info");
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("runMergeRisk emits blast-radius-unavailable info when policy-matrix.ts is missing or fails to load", async () => {
+  const tmp = makeTempDir("merge-risk-policy-missing-");
+  try {
+    const ciMissingPolicy = path.join(tmp, "ci-no-policy");
+    const ciBrokenPolicy = path.join(tmp, "ci-broken-policy");
+    createFakeCiWorkflowsRepo(ciMissingPolicy, { includePolicy: false });
+    createFakeCiWorkflowsRepo(ciBrokenPolicy, { includePolicy: true, brokenPolicy: true });
+    const repo = path.join(tmp, "target");
+    mkdirSync(repo, { recursive: true });
+
+    const missingDiags = await runMergeRisk({
+      repoRoot: repo,
+      files: ["OrgRulesets.cs"],
+      env: { PREFLIGHT_CI_WORKFLOWS_DIR: ciMissingPolicy },
+      standardsRoot: repo,
+    });
+    assert.ok(
+      missingDiags.some(
+        (d) =>
+          d.rule === "blast-radius-unavailable" &&
+          d.severity === "info" &&
+          d.message.includes("not present"),
+      ),
+      JSON.stringify(missingDiags),
+    );
+
+    const brokenDiags = await runMergeRisk({
+      repoRoot: repo,
+      files: ["automation.json"],
+      env: { PREFLIGHT_CI_WORKFLOWS_DIR: ciBrokenPolicy },
+      standardsRoot: repo,
+    });
+    assert.ok(
+      brokenDiags.some((d) => d.rule === "hold-path-floor" && d.severity === "warning"),
+      JSON.stringify(brokenDiags),
+    );
+    assert.ok(
+      brokenDiags.some(
+        (d) =>
+          d.rule === "blast-radius-unavailable" &&
+          d.severity === "info" &&
+          d.message.includes("simulated policy module load error"),
+      ),
+      JSON.stringify(brokenDiags),
+    );
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
@@ -258,6 +354,144 @@ test("runMergeRisk emits zero diagnostics for routine files and advisory warning
     );
   } finally {
     rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("runMergeRisk catches throwing or malformed engines and returns advisory info without failing", async () => {
+  const tmp = makeTempDir("merge-risk-throw-");
+  try {
+    const throwDiags = await runMergeRisk({
+      repoRoot: tmp,
+      files: ["README.md"],
+      engine: {
+        runPreviewMergeRisk() {
+          throw new Error("boom from drifted engine");
+        },
+      },
+    });
+    assert.equal(throwDiags.length, 1);
+    assert.equal(throwDiags[0].rule, "merge-risk-engine-failed");
+    assert.equal(throwDiags[0].severity, "info");
+    assert.match(throwDiags[0].message, /boom from drifted engine/);
+
+    const malformedDiags = await runMergeRisk({
+      repoRoot: tmp,
+      files: ["README.md"],
+      engine: {
+        runPreviewMergeRisk() {
+          return { changedFiles: [] };
+        },
+      },
+    });
+    assert.equal(malformedDiags.length, 1);
+    assert.equal(malformedDiags[0].rule, "merge-risk-engine-failed");
+    assert.equal(malformedDiags[0].severity, "info");
+    assert.match(malformedDiags[0].message, /without assessment/);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("runMergeRisk handles files: null via default git base, readTextFile, unknown base ref, leading-dash base ref, and non-git directories", async () => {
+  const nonGitDir = makeTempDir("merge-risk-nongit-");
+  const repo = initTempGitRepo({
+    "README.md": "# demo\n",
+    "automation.json": JSON.stringify({ schemaVersion: 1 }),
+  });
+  try {
+    const nonGitDiags = await runMergeRisk({
+      repoRoot: nonGitDir,
+      files: null,
+      engine: { runPreviewMergeRisk: () => ({}) },
+    });
+    assert.equal(nonGitDiags.length, 1);
+    assert.equal(nonGitDiags[0].rule, "git-repository-required");
+    assert.equal(nonGitDiags[0].severity, "info");
+
+    execFileSync("git", ["checkout", "-q", "-b", "feat/workflow-change"], { cwd: repo });
+    mkdirSync(path.join(repo, ".github/workflows"), { recursive: true });
+    writeFileSync(path.join(repo, ".github/workflows/ci.yml"), "name: CI\n", "utf8");
+    execFileSync("git", ["add", "."], { cwd: repo });
+    execFileSync("git", ["commit", "-q", "-m", "ci: add workflow"], { cwd: repo });
+
+    let capturedDiff = "";
+    let capturedAutomation = null;
+    let capturedMissingFile = "sentinel";
+    let capturedBaseRef = "";
+    const diffEngine = {
+      runPreviewMergeRisk(options, adapters) {
+        capturedBaseRef = options.baseRef;
+        capturedDiff = adapters.readGitDiffZ({
+          repoDir: options.repoDir,
+          baseRef: options.baseRef,
+          staged: false,
+        });
+        capturedAutomation = adapters.readTextFile(
+          adapters.joinPath(options.repoDir, "automation.json"),
+        );
+        capturedMissingFile = adapters.readTextFile(
+          adapters.joinPath(options.repoDir, "does-not-exist.json"),
+        );
+        return {
+          assessment: {
+            score: 35,
+            tier: "medium",
+            signals: [],
+            escalateToLlm: true,
+            escalationReasons: [],
+            filesAnalyzed: 1,
+            totalChangedLines: 1,
+            truncated: false,
+          },
+          changedFiles: [
+            { filename: ".github/workflows/ci.yml", additions: 1, deletions: 0, changes: 1 },
+          ],
+          holdPathFloorMatches: [".github/workflows/ci.yml"],
+          willHold: true,
+          escalateOn: ["security-path", "billing"],
+          mergeRiskEnabled: true,
+          configSource: "automation.json",
+          mode: "base",
+          baseRef: options.baseRef,
+        };
+      },
+    };
+
+    const okDiags = await runMergeRisk({
+      repoRoot: repo,
+      files: null,
+      engine: diffEngine,
+    });
+    assert.equal(capturedBaseRef, "main");
+    assert.match(capturedDiff, /\.github\/workflows\/ci\.yml/);
+    assert.equal(capturedAutomation, JSON.stringify({ schemaVersion: 1 }));
+    assert.equal(capturedMissingFile, null);
+    assert.ok(okDiags.some((d) => d.rule === "hold-path-floor" && d.severity === "warning"));
+
+    const unknownBaseDiags = await runMergeRisk({
+      repoRoot: repo,
+      files: null,
+      baseRef: "refs/heads/does-not-exist",
+      engine: diffEngine,
+    });
+    assert.equal(unknownBaseDiags.length, 1);
+    assert.equal(unknownBaseDiags[0].rule, "git-diff-failed");
+    assert.equal(unknownBaseDiags[0].severity, "info");
+    assert.match(unknownBaseDiags[0].message, /refs\/heads\/does-not-exist/);
+
+    const dashBaseDiags = await runMergeRisk({
+      repoRoot: repo,
+      files: null,
+      baseRef: "--output=/tmp/evil",
+      engine: diffEngine,
+    });
+    assert.equal(dashBaseDiags.length, 1);
+    assert.equal(dashBaseDiags[0].rule, "git-diff-failed");
+    assert.equal(dashBaseDiags[0].severity, "info");
+    assert.match(dashBaseDiags[0].message, /must not start with '-'/);
+  } finally {
+    rmSync(nonGitDir, { recursive: true, force: true });
+    rmSync(repo, { recursive: true, force: true });
   }
 });
 

@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 
-import { spawnSync } from "node:child_process";
 import { existsSync, realpathSync, statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -8,6 +7,7 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
+import { resolveDefaultBaseRef } from "./git-base.mjs";
 import { runMergeRisk } from "./merge-risk.mjs";
 
 export const SCHEMA_VERSION = "preflight.provider.v1";
@@ -21,39 +21,7 @@ const LITERAL_BAN_POLICIES = [
 const BINARY_EXT_RE =
   /\.(?:png|jpe?g|gif|ico|webp|pdf|zip|gz|tar|woff2?|ttf|eot|exe|dll|so|dylib)$/iu;
 const VALID_VISIBILITIES = new Set(["auto", "public", "private"]);
-const DEFAULT_BASE_CANDIDATES = ["origin/main", "origin/master", "main", "master", "HEAD"];
 const VISIBILITY_ENV_KEYS = ["CI_REPOSITORY_VISIBILITY", "PREFLIGHT_VISIBILITY"];
-
-function gitCommitExists(repoRoot, ref) {
-  const result = spawnSync(
-    "git",
-    ["-C", repoRoot, "rev-parse", "--verify", "--quiet", `${ref}^{commit}`],
-    {
-      encoding: "utf8",
-    },
-  );
-  return result.status === 0;
-}
-
-function resolveDefaultBaseRef(repoRoot) {
-  const symbolic = spawnSync(
-    "git",
-    ["-C", repoRoot, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"],
-    { encoding: "utf8" },
-  );
-  if (symbolic.status === 0) {
-    const trimmed = symbolic.stdout.trim();
-    if (trimmed.length > 0 && gitCommitExists(repoRoot, trimmed)) {
-      return trimmed;
-    }
-  }
-  for (const candidate of DEFAULT_BASE_CANDIDATES) {
-    if (gitCommitExists(repoRoot, candidate)) {
-      return candidate;
-    }
-  }
-  return "";
-}
 
 let cachedManifest = null;
 let cachedLiteralBan = null;

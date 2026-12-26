@@ -4,6 +4,8 @@ import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
+import { resolveDefaultBaseRef } from "./git-base.mjs";
+
 const STANDARDS_ROOT = path.resolve(import.meta.dirname, "../..");
 const PREVIEW_MODULE_REL =
   "packages/automation-core/src/capabilities/pull-request-review/preview-merge-risk.ts";
@@ -26,6 +28,13 @@ const SIGNAL_REMEDIATIONS = new Map([
 ]);
 
 const moduleCache = new Map();
+
+class GitDiffError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "GitDiffError";
+  }
+}
 
 function makeAdvisoryDiagnostic({ rule, severity = "info", file, message, remediation }) {
   const safeSeverity = severity === "warning" ? "warning" : "info";
@@ -76,13 +85,8 @@ function resolveWorktreeMainCheckout(dir) {
   }
 }
 
-function collectCandidateCiWorkflowsDirs({ repoRoot, standardsRoot }) {
-  const candidates = [repoRoot, path.resolve(repoRoot, "..", "ci-workflows")];
-  const repoMain = resolveWorktreeMainCheckout(repoRoot);
-  if (repoMain) {
-    candidates.push(repoMain, path.resolve(repoMain, "..", "ci-workflows"));
-  }
-  candidates.push(path.resolve(standardsRoot, "..", "ci-workflows"));
+function collectTrustedCiWorkflowsDirs({ standardsRoot }) {
+  const candidates = [path.resolve(standardsRoot, "..", "ci-workflows")];
   const standardsMain = resolveWorktreeMainCheckout(standardsRoot);
   if (standardsMain) {
     candidates.push(path.resolve(standardsMain, "..", "ci-workflows"));
@@ -116,10 +120,9 @@ function findConfiguredCiWorkflowsEnv(env) {
 }
 
 export function resolveCiWorkflowsModules({
-  repoRoot,
   env = process.env,
   standardsRoot = STANDARDS_ROOT,
-}) {
+} = {}) {
   const configured = findConfiguredCiWorkflowsEnv(env);
   if (configured !== null) {
     const hit = probeCiWorkflowsDir(configured.dir);
@@ -132,7 +135,7 @@ export function resolveCiWorkflowsModules({
   }
 
   const visited = new Set();
-  for (const dir of collectCandidateCiWorkflowsDirs({ repoRoot, standardsRoot })) {
+  for (const dir of collectTrustedCiWorkflowsDirs({ standardsRoot })) {
     const resolved = path.resolve(dir);
     if (visited.has(resolved)) {
       continue;
@@ -150,36 +153,62 @@ export function resolveCiWorkflowsModules({
   };
 }
 
+async function loadPolicyEvaluator(policyModulePath) {
+  if (!policyModulePath) {
+    return {
+      evaluateMergeRiskPolicy: null,
+      policyUnavailableReason: `${POLICY_MODULE_REL} is not present in ci-workflows checkout.`,
+    };
+  }
+  try {
+    const policyMod = await import(pathToFileURL(policyModulePath).href);
+    if (typeof policyMod?.evaluateMergeRiskPolicy === "function") {
+      return {
+        evaluateMergeRiskPolicy: policyMod.evaluateMergeRiskPolicy,
+        policyUnavailableReason: null,
+      };
+    }
+    return {
+      evaluateMergeRiskPolicy: null,
+      policyUnavailableReason: `${POLICY_MODULE_REL} does not export evaluateMergeRiskPolicy.`,
+    };
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    return {
+      evaluateMergeRiskPolicy: null,
+      policyUnavailableReason: `Failed to load ${POLICY_MODULE_REL}: ${detail}`,
+    };
+  }
+}
+
 async function loadCiWorkflowsEngine(resolved) {
   const cacheKey = `${resolved.previewModulePath}\0${resolved.policyModulePath ?? ""}`;
   if (moduleCache.has(cacheKey)) {
     return moduleCache.get(cacheKey);
   }
-  const [previewMod, policyMod] = await Promise.all([
+  const [previewMod, policyLoad] = await Promise.all([
     import(pathToFileURL(resolved.previewModulePath).href),
-    resolved.policyModulePath
-      ? import(pathToFileURL(resolved.policyModulePath).href).catch(() => null)
-      : Promise.resolve(null),
+    loadPolicyEvaluator(resolved.policyModulePath),
   ]);
   if (typeof previewMod.runPreviewMergeRisk !== "function") {
     throw new Error("preview-merge-risk.ts does not export runPreviewMergeRisk");
   }
-  const evaluateMergeRiskPolicy =
-    typeof policyMod?.evaluateMergeRiskPolicy === "function"
-      ? policyMod.evaluateMergeRiskPolicy
-      : null;
   const engine = {
     runPreviewMergeRisk: previewMod.runPreviewMergeRisk,
-    evaluateMergeRiskPolicy,
+    evaluateMergeRiskPolicy: policyLoad.evaluateMergeRiskPolicy,
+    policyUnavailableReason: policyLoad.policyUnavailableReason,
   };
   moduleCache.set(cacheKey, engine);
   return engine;
 }
 
 function readGitDiffRawNumstat({ repoDir, baseRef, staged }) {
-  const effectiveBase = String(baseRef ?? "origin/main").trim() || "origin/main";
+  const effectiveBase = String(baseRef ?? "").trim();
+  if (!staged && effectiveBase.length === 0) {
+    throw new GitDiffError("Could not resolve a default git base ref for merge-risk diff.");
+  }
   if (!staged && effectiveBase.startsWith("-")) {
-    throw new Error(`Invalid --base ref '${baseRef}': must not start with '-'.`);
+    throw new GitDiffError(`Invalid --base ref '${baseRef}': must not start with '-'.`);
   }
   const args = staged
     ? ["diff", "--cached", "--no-ext-diff", "-M", "--raw", "--numstat", "-z"]
@@ -198,8 +227,12 @@ function readGitDiffRawNumstat({ repoDir, baseRef, staged }) {
     encoding: "utf8",
     maxBuffer: MAX_GIT_DIFF_BUFFER_BYTES,
   });
+  if (result.error) {
+    throw new GitDiffError(`git diff against '${effectiveBase}' failed: ${result.error.message}`);
+  }
   if (result.status !== 0) {
-    return "";
+    const detail = (result.stderr ?? "").trim() || `exit status ${String(result.status)}`;
+    throw new GitDiffError(`git diff against '${effectiveBase}' failed: ${detail}`);
   }
   return result.stdout ?? "";
 }
@@ -348,7 +381,20 @@ function buildSummaryDiagnostic({ previewResult, policyDecision }) {
   });
 }
 
-export function formatMergeRiskDiagnostics({ previewResult, policyDecision = null }) {
+export function formatMergeRiskDiagnostics({
+  previewResult,
+  policyDecision = null,
+  policyUnavailableReason = null,
+}) {
+  if (
+    !previewResult ||
+    typeof previewResult !== "object" ||
+    !previewResult.assessment ||
+    typeof previewResult.assessment !== "object"
+  ) {
+    throw new Error("merge-risk engine returned an invalid preview result without assessment.");
+  }
+
   const diagnostics = [];
 
   if (
@@ -369,12 +415,58 @@ export function formatMergeRiskDiagnostics({ previewResult, policyDecision = nul
   appendEscalatedSignalDiagnostics(diagnostics, previewResult);
   appendBlastRadiusDiagnostics(diagnostics, policyDecision);
 
+  if (typeof policyUnavailableReason === "string" && policyUnavailableReason.length > 0) {
+    diagnostics.push(
+      makeAdvisoryDiagnostic({
+        rule: "blast-radius-unavailable",
+        severity: "info",
+        message: `Blast-radius policy evaluation unavailable: ${policyUnavailableReason}`,
+        remediation:
+          "Update your local melodic-software/ci-workflows checkout so blast-radius hold-critical paths are evaluated alongside HOLD_PATH_FLOOR and escalateOn rules.",
+      }),
+    );
+  }
+
   const summary = buildSummaryDiagnostic({ previewResult, policyDecision });
   if (summary !== null) {
     diagnostics.push(summary);
   }
 
   return diagnostics;
+}
+
+async function resolveActiveEngine({ engine, env, standardsRoot }) {
+  if (engine !== null) {
+    return { ok: true, engine };
+  }
+  const resolved = resolveCiWorkflowsModules({ env, standardsRoot });
+  if (!resolved.available) {
+    return {
+      ok: false,
+      diagnostic: makeAdvisoryDiagnostic({
+        rule: "ci-workflows-unavailable",
+        severity: "info",
+        message: `Skipped merge-risk: ${resolved.reason}`,
+        remediation:
+          "Clone melodic-software/ci-workflows alongside standards (ghq get melodic-software/ci-workflows) or set PREFLIGHT_CI_WORKFLOWS_DIR / CI_WORKFLOWS_DIR.",
+      }),
+    };
+  }
+  try {
+    return { ok: true, engine: await loadCiWorkflowsEngine(resolved) };
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    return {
+      ok: false,
+      diagnostic: makeAdvisoryDiagnostic({
+        rule: "ci-workflows-unavailable",
+        severity: "info",
+        message: `Skipped merge-risk: failed to load ci-workflows preview engine (${detail}).`,
+        remediation:
+          "Verify Node >= 24 and a clean melodic-software/ci-workflows checkout, or run preview-merge-risk.ts directly.",
+      }),
+    };
+  }
 }
 
 export async function runMergeRisk({
@@ -399,58 +491,64 @@ export async function runMergeRisk({
     ];
   }
 
-  let activeEngine = engine;
-  if (activeEngine === null) {
-    const resolved = resolveCiWorkflowsModules({ repoRoot, env, standardsRoot });
-    if (!resolved.available) {
-      return [
-        makeAdvisoryDiagnostic({
-          rule: "ci-workflows-unavailable",
-          severity: "info",
-          message: `Skipped merge-risk: ${resolved.reason}`,
-          remediation:
-            "Clone melodic-software/ci-workflows alongside standards (ghq get melodic-software/ci-workflows) or set PREFLIGHT_CI_WORKFLOWS_DIR / CI_WORKFLOWS_DIR.",
-        }),
-      ];
-    }
-    try {
-      activeEngine = await loadCiWorkflowsEngine(resolved);
-    } catch (error) {
-      const detail = error instanceof Error ? error.message : String(error);
-      return [
-        makeAdvisoryDiagnostic({
-          rule: "ci-workflows-unavailable",
-          severity: "info",
-          message: `Skipped merge-risk: failed to load ci-workflows preview engine (${detail}).`,
-          remediation:
-            "Verify Node >= 24 and a clean melodic-software/ci-workflows checkout, or run preview-merge-risk.ts directly.",
-        }),
-      ];
-    }
+  const engineResult = await resolveActiveEngine({ engine, env, standardsRoot });
+  if (!engineResult.ok) {
+    return [engineResult.diagnostic];
   }
+  const activeEngine = engineResult.engine;
 
-  const normalizedFiles = Array.isArray(files) ? files : [];
-  const previewResult = activeEngine.runPreviewMergeRisk(
-    {
-      repoDir: repoRoot,
-      files: normalizedFiles,
-      baseRef: baseRef || undefined,
-      staged: false,
-      json: true,
-      failOnHold: false,
-      help: false,
-    },
-    createPreviewAdapters(),
-  );
+  try {
+    const normalizedFiles = Array.isArray(files) ? files : [];
+    const effectiveBaseRef =
+      normalizedFiles.length > 0 ? undefined : baseRef || resolveDefaultBaseRef(repoRoot);
+    const previewResult = activeEngine.runPreviewMergeRisk(
+      {
+        repoDir: repoRoot,
+        files: normalizedFiles,
+        baseRef: effectiveBaseRef,
+        staged: false,
+        json: true,
+        failOnHold: false,
+        help: false,
+      },
+      createPreviewAdapters(),
+    );
 
-  const policyDecision =
-    typeof activeEngine.evaluateMergeRiskPolicy === "function"
-      ? activeEngine.evaluateMergeRiskPolicy({
-          actor: { isSameRepo: true, authorAssociation: "OWNER" },
-          files: previewResult.changedFiles,
-          deterministicAssessment: previewResult.assessment,
-        })
-      : null;
+    const policyDecision =
+      typeof activeEngine.evaluateMergeRiskPolicy === "function"
+        ? activeEngine.evaluateMergeRiskPolicy({
+            actor: { isSameRepo: true, authorAssociation: "OWNER" },
+            files: previewResult.changedFiles,
+            deterministicAssessment: previewResult.assessment,
+          })
+        : null;
 
-  return formatMergeRiskDiagnostics({ previewResult, policyDecision });
+    return formatMergeRiskDiagnostics({
+      previewResult,
+      policyDecision,
+      policyUnavailableReason: activeEngine.policyUnavailableReason ?? null,
+    });
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    if (error instanceof GitDiffError) {
+      return [
+        makeAdvisoryDiagnostic({
+          rule: "git-diff-failed",
+          severity: "info",
+          message: `Skipped merge-risk: ${detail}`,
+          remediation:
+            "Pass changed files via --files-stdin or supply a valid --base <ref> commit.",
+        }),
+      ];
+    }
+    return [
+      makeAdvisoryDiagnostic({
+        rule: "merge-risk-engine-failed",
+        severity: "info",
+        message: `Skipped merge-risk: engine execution failed (${detail}).`,
+        remediation:
+          "Update your local melodic-software/ci-workflows checkout or run preview-merge-risk.ts directly to diagnose.",
+      }),
+    ];
+  }
 }
