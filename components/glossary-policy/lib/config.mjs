@@ -3,17 +3,16 @@ import path from "node:path";
 import {
   assertRepoRelativePath,
   assertSingleFileName,
-  SCHEMA_VERSION,
   validatePolicyOverride,
 } from "./config-schema.mjs";
 
-export { assertRepoRelativePath, assertSingleFileName, SCHEMA_VERSION, validatePolicyOverride };
+export { validatePolicyOverride };
 
 export const DEFAULT_POLICY_PATH = path.join(import.meta.dirname, "..", "policy.json");
 export const REPO_CONFIG_RELATIVE_PATH = ".github/glossary-policy.json";
 export const DDD_CONVENTION_RELATIVE_PATH = "docs/conventions/domain-driven-design.yaml";
-export const DDD_GLOSSARY_FILE_KEY = "glossary_file";
-export const DDD_GLOSSARY_MAP_FILE_KEY = "glossary_map_file";
+const DDD_GLOSSARY_FILE_KEY = "glossary_file";
+const DDD_GLOSSARY_MAP_FILE_KEY = "glossary_map_file";
 
 const YAML_SCALAR_RE = /^([A-Za-z0-9_-]+)\s*:\s*(.*)$/u;
 
@@ -76,7 +75,7 @@ export function parseDddConventionOverrides(yamlText, source = DDD_CONVENTION_RE
   return overrides;
 }
 
-export function mergePolicyConfigs(base, ...layers) {
+function mergePolicyConfigs(base, ...layers) {
   let merged = {
     ...base,
     mapSections: { ...base.mapSections },

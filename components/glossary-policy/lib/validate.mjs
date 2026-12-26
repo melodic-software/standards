@@ -1,10 +1,8 @@
 import path from "node:path";
 
-import { resolveRelativeTarget, validateRelativeLinks } from "./links.mjs";
+import { validateRelativeLinks } from "./links.mjs";
 import { parseGlossary } from "./parse-glossary.mjs";
 import { validateGlossaryMapFile } from "./validate-map.mjs";
-
-export { resolveRelativeTarget };
 
 function normalizeFilesInput(files, trackedPaths) {
   const fileMap = new Map();

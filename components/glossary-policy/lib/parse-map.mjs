@@ -43,12 +43,13 @@ export function parseGlossaryMap({ filePath, content, config }) {
     config.mapSections.relationships,
   );
 
-  const contextsText = sliceSectionText(maskedLines, contextsRange);
+  const allLinks = extractRelativeLinks(content);
   const contextLinks = contextsRange
-    ? extractRelativeLinks(contextsText, contextsRange.startLine - 1)
+    ? allLinks.filter(
+        (link) => link.line >= contextsRange.startLine && link.line <= contextsRange.endLine,
+      )
     : [];
   const relationshipsText = sliceSectionText(maskedLines, relationshipsRange);
-  const allLinks = extractRelativeLinks(content);
 
   return {
     filePath,

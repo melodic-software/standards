@@ -52,7 +52,7 @@ async function walkDirectoryFiles(rootDir, currentRel, ignoreSet, out) {
   }
 }
 
-export async function listRepoFiles(repoRoot, ignoreDirectories = []) {
+async function listRepoFiles(repoRoot, ignoreDirectories = []) {
   if (existsSync(path.join(repoRoot, ".git"))) {
     const raw = execFileSync(
       "git",
@@ -154,7 +154,7 @@ function toPublicFinding({ rule, file, line, message, remediation }) {
   return { rule, file, line, message, remediation };
 }
 
-export function toPreflightDiagnostics(findings) {
+function toPreflightDiagnostics(findings) {
   return findings.map((item) => ({
     checkId: CHECK_ID,
     rule: item.rule,
@@ -195,7 +195,7 @@ export async function checkRepository({
   return { findings: scoped, stats: { ...result.stats, findingCount: scoped.length }, config };
 }
 
-export function parseFilesStdin(rawText, repoRoot) {
+function parseFilesStdin(rawText, repoRoot) {
   const normalized = [];
   for (const rawLine of rawText.split(/\r?\n/u)) {
     const trimmed = rawLine.trim();
@@ -224,7 +224,7 @@ async function readStreamText(stream) {
   return Buffer.concat(chunks).toString("utf8");
 }
 
-export function parseArguments(argv) {
+function parseArguments(argv) {
   const { values } = parseArgs({
     args: argv,
     allowPositionals: false,

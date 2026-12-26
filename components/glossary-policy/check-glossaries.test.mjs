@@ -103,6 +103,98 @@ test("fenced code blocks and GitHub heading slugs are handled accurately", () =>
   assert.equal(result.stats.termCount, 1);
 });
 
+test("literal underscores in headings are preserved while emphasis delimiters are stripped", () => {
+  assert.equal(githubHeadingSlug("foo_bar"), "foo_bar");
+  assert.equal(githubHeadingSlug("_italic_ and __bold__"), "italic-and-bold");
+  assert.equal(githubHeadingSlug("`_private_field`"), "_private_field");
+
+  const validUnderscore = validateGlossaries({
+    config: BASE_CONFIG,
+    files: {
+      "GLOSSARY.md": [
+        "# Glossary",
+        "",
+        "## foo_bar",
+        "",
+        "Snake-case identifier distinct from [foobar](#foobar) and [self](#foo_bar).",
+        "",
+        "## foobar",
+        "",
+        "Separate term with no underscore.",
+      ].join("\n"),
+    },
+  });
+  assert.deepEqual(validUnderscore.findings, []);
+  assert.equal(validUnderscore.stats.termCount, 2);
+
+  const badAnchor = validateGlossaries({
+    config: BASE_CONFIG,
+    files: {
+      "GLOSSARY.md": [
+        "# Glossary",
+        "",
+        "## foo_bar",
+        "",
+        "Links to wrong slug [term](#foobar).",
+      ].join("\n"),
+    },
+  });
+  assert.deepEqual(
+    badAnchor.findings.map((f) => f.rule),
+    ["broken-link-anchor"],
+  );
+});
+
+test("reference-style Markdown links are resolved in glossaries and GLOSSARY-MAP.md", () => {
+  const brokenRef = validateGlossaries({
+    config: BASE_CONFIG,
+    files: {
+      "GLOSSARY.md": [
+        "# Glossary",
+        "",
+        "## Consignment",
+        "",
+        "See [definition][target], [collapsed][], and [shortcut].",
+        "",
+        "[target]: missing.md#term",
+        "[collapsed]: docs/spec.md#missing-heading",
+        "[shortcut]: docs/spec.md#real-heading",
+      ].join("\n"),
+      "docs/spec.md": "# Spec\n\n## Real Heading\n\nDetails.\n",
+    },
+  });
+  assert.deepEqual(
+    brokenRef.findings.map((f) => f.rule),
+    ["broken-link-anchor", "broken-relative-link"],
+  );
+
+  const refMap = validateGlossaries({
+    config: BASE_CONFIG,
+    files: {
+      "GLOSSARY-MAP.md": [
+        "# Glossary map",
+        "",
+        "## Contexts",
+        "",
+        "- [Shipping][ref]",
+        "- [Catalog][]",
+        "",
+        "## Relationships",
+        "",
+        "- **Item** differs between [Shipping][ref] and [Catalog].",
+        "",
+        "[ref]: ./shipping/GLOSSARY.md",
+        "[Catalog]: ./catalog/GLOSSARY.md",
+      ].join("\n"),
+      "shipping/GLOSSARY.md": "# Shipping\n\n## Item\n\nPackaged unit.\n",
+      "catalog/GLOSSARY.md": "# Catalog\n\n## Item\n\nProduct listing.\n",
+    },
+  });
+  assert.deepEqual(refMap.findings, []);
+  assert.equal(refMap.stats.hasMap, true);
+  assert.equal(refMap.stats.sharedTermCount, 1);
+});
+
 test("bad fixtures detect empty, format, lowercase, missing-map, and map violations", async () => {
   const empty = await checkRepository({ repoRoot: path.join(FIXTURES_DIR, "bad/empty") });
   assert.deepEqual(

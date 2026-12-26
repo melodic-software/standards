@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 1;
 
 const MIN_HEADING_LEVEL = 1;
 const MAX_HEADING_LEVEL = 6;
