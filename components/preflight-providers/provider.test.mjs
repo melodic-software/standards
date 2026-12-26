@@ -52,7 +52,7 @@ function initTempGitRepo(initialFiles) {
   return dir;
 }
 
-test("manifest.json conforms to preflight.provider.v1 and registers all six org checks", async () => {
+test("manifest.json conforms to preflight.provider.v1 and registers all eight org checks", async () => {
   const manifest = await loadManifest();
   assert.equal(manifest.schemaVersion, SCHEMA_VERSION);
   assert.deepEqual(
@@ -73,7 +73,18 @@ test("manifest.json conforms to preflight.provider.v1 and registers all six org 
     assert.ok(provider.timeoutSeconds > 0, provider.id);
   }
   const workflowPolicies = manifest.providers.find((p) => p.id === "workflow-policies");
-  assert.equal(workflowPolicies.profile, "full");
+  assert.equal(workflowPolicies.profile, "fast");
+  const namingLint = manifest.providers.find((p) => p.id === "naming-lint");
+  assert.equal(namingLint.profile, "fast");
+  assert.deepEqual(namingLint.matchGlobs, [
+    ".github/workflows/**",
+    ".github/actions/**",
+    ".github/naming-lint.json",
+    "**/*.{yml,yaml}",
+  ]);
+  const managedFilesGuard = manifest.providers.find((p) => p.id === "managed-files-guard");
+  assert.equal(managedFilesGuard.profile, "fast");
+  assert.deepEqual(managedFilesGuard.matchGlobs, ["**/*"]);
   const mergeRisk = manifest.providers.find((p) => p.id === "merge-risk");
   assert.equal(mergeRisk.profile, "fast");
   assert.deepEqual(mergeRisk.surfaces, ["all"]);
@@ -403,6 +414,286 @@ test("workflow-policies retains unchanged workflow findings when concurrency-pol
       ),
       JSON.stringify(payload.diagnostics),
     );
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test("workflow-policies passes when clean and reports blocking diagnostics on failing workflows", async () => {
+  const repo = initTempGitRepo({
+    ".github/workflows/pr-demo.yml": [
+      "name: PR Demo",
+      "on:",
+      "  pull_request:",
+      "    types: [opened]",
+      "permissions:",
+      "  contents: read",
+      "concurrency:",
+      `  group: \${{ github.workflow }}-\${{ github.event.pull_request.number || github.run_id }}`,
+      "  cancel-in-progress: true",
+      "jobs:",
+      "  check:",
+      "    name: Check",
+      `    runs-on: \${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}`,
+      "    timeout-minutes: 10",
+      "    steps:",
+      "      - run: echo hi",
+    ].join("\n"),
+    ".github/workflows/pr-missing-concurrency.yml": [
+      "name: PR Missing Concurrency",
+      "on:",
+      "  pull_request:",
+      "    types: [opened]",
+      "permissions:",
+      "  contents: read",
+      "jobs:",
+      "  check:",
+      "    name: Check",
+      `    runs-on: \${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}`,
+      "    timeout-minutes: 10",
+      "    steps:",
+      "      - run: echo hi",
+    ].join("\n"),
+  });
+  try {
+    const cleanIo = captureIo(".github/workflows/pr-demo.yml\n");
+    const cleanCode = await main(
+      ["check", "--repo", repo, "--check", "workflow-policies", "--files-stdin"],
+      cleanIo.io,
+    );
+    assert.equal(cleanCode, 0, cleanIo.read().stdout);
+    assert.deepEqual(JSON.parse(cleanIo.read().stdout), {
+      schemaVersion: SCHEMA_VERSION,
+      diagnostics: [],
+    });
+
+    const badIo = captureIo(".github/workflows/pr-missing-concurrency.yml\n");
+    const badCode = await main(
+      ["check", "--repo", repo, "--check", "workflow-policies", "--files-stdin"],
+      badIo.io,
+    );
+    assert.equal(badCode, 1, badIo.read().stdout);
+    const badPayload = JSON.parse(badIo.read().stdout);
+    assert.ok(
+      badPayload.diagnostics.some(
+        (d) =>
+          d.checkId === "workflow-policies" &&
+          d.rule === "concurrency-policy:concurrency-missing" &&
+          d.file === ".github/workflows/pr-missing-concurrency.yml" &&
+          d.severity === "error",
+      ),
+      JSON.stringify(badPayload.diagnostics),
+    );
+
+    const nonMatchingIo = captureIo("README.md\n");
+    const nonMatchingCode = await main(
+      ["check", "--repo", repo, "--check", "workflow-policies", "--files-stdin"],
+      nonMatchingIo.io,
+    );
+    assert.equal(nonMatchingCode, 0, nonMatchingIo.read().stdout);
+    assert.deepEqual(JSON.parse(nonMatchingIo.read().stdout).diagnostics, []);
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test("naming-lint blocks invalid workflow/action naming, scopes to changed files, and passes when clean", async () => {
+  const repo = initTempGitRepo({
+    ".github/workflows/bad-workflow.yml": [
+      "name: Wrong Name",
+      "on: push",
+      "permissions:",
+      "  contents: read",
+      "jobs:",
+      "  BadJob:",
+      "    runs-on: ubuntu-slim",
+      "    steps:",
+      "      - name: Run All The Checks",
+      "        run: echo hi",
+    ].join("\n"),
+    ".github/workflows/pr-run-checks.yml": [
+      "name: PR Run Checks",
+      "on:",
+      "  pull_request:",
+      "permissions:",
+      "  contents: read",
+      "jobs:",
+      "  run-lint:",
+      "    name: Run Lint",
+      "    runs-on: ubuntu-slim",
+      "    steps:",
+      "      - name: Run lint",
+      "        run: echo ok",
+    ].join("\n"),
+    ".github/actions/bad-action/action.yml": [
+      "name: Mismatched Title",
+      "description: Test action",
+      "runs:",
+      "  using: composite",
+      "  steps:",
+      "    - name: Run step",
+      "      shell: bash",
+      "      run: echo ok",
+    ].join("\n"),
+  });
+  try {
+    const cleanIo = captureIo(".github/workflows/pr-run-checks.yml\n");
+    const cleanCode = await main(
+      ["check", "--repo", repo, "--check", "naming-lint", "--files-stdin"],
+      cleanIo.io,
+    );
+    assert.equal(cleanCode, 0, cleanIo.read().stdout);
+    assert.deepEqual(JSON.parse(cleanIo.read().stdout), {
+      schemaVersion: SCHEMA_VERSION,
+      diagnostics: [],
+    });
+
+    const badWorkflowIo = captureIo(".github/workflows/bad-workflow.yml\n");
+    const badWorkflowCode = await main(
+      ["check", "--repo", repo, "--check", "naming-lint", "--files-stdin"],
+      badWorkflowIo.io,
+    );
+    assert.equal(badWorkflowCode, 1);
+    const badWorkflowPayload = JSON.parse(badWorkflowIo.read().stdout);
+    assert.equal(badWorkflowPayload.schemaVersion, SCHEMA_VERSION);
+    assert.ok(
+      badWorkflowPayload.diagnostics.every(
+        (d) => d.checkId === "naming-lint" && d.file === ".github/workflows/bad-workflow.yml",
+      ),
+      JSON.stringify(badWorkflowPayload.diagnostics),
+    );
+    assert.ok(
+      badWorkflowPayload.diagnostics.some(
+        (d) => d.rule === "workflow-filename" && d.severity === "error",
+      ),
+      JSON.stringify(badWorkflowPayload.diagnostics),
+    );
+    assert.ok(
+      badWorkflowPayload.diagnostics.some(
+        (d) => d.rule === "workflow-name" && d.severity === "error",
+      ),
+      JSON.stringify(badWorkflowPayload.diagnostics),
+    );
+
+    const badActionIo = captureIo(".github/actions/bad-action/action.yml\n");
+    const badActionCode = await main(
+      ["check", "--repo", repo, "--check", "naming-lint", "--files-stdin"],
+      badActionIo.io,
+    );
+    assert.equal(badActionCode, 1);
+    const badActionPayload = JSON.parse(badActionIo.read().stdout);
+    assert.ok(
+      badActionPayload.diagnostics.some(
+        (d) =>
+          d.checkId === "naming-lint" &&
+          d.rule === "action-name" &&
+          d.file === ".github/actions/bad-action/action.yml" &&
+          d.severity === "error",
+      ),
+      JSON.stringify(badActionPayload.diagnostics),
+    );
+
+    const emptyIo = captureIo("");
+    assert.equal(
+      await main(["check", "--repo", repo, "--check", "naming-lint", "--files-stdin"], emptyIo.io),
+      0,
+    );
+    assert.deepEqual(JSON.parse(emptyIo.read().stdout).diagnostics, []);
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test("naming-lint retains repository-wide findings when .github/naming-lint.json changes and checks yaml-platform-boundary", async () => {
+  const repo = initTempGitRepo({
+    ".github/naming-lint.json": JSON.stringify({
+      schemaVersion: 1,
+      advisoryJobs: [{ jobId: "ghost-job", reason: "Advisory job no longer exists." }],
+    }),
+    ".github/workflows/pr-require-checks.yml": [
+      "name: PR Require Checks",
+      "on:",
+      "  pull_request:",
+      "permissions:",
+      "  contents: read",
+      "jobs:",
+      "  run-lint:",
+      "    name: Run Lint",
+      "    runs-on: ubuntu-slim",
+      "    steps:",
+      "      - name: Run lint",
+      "        run: echo ok",
+      "  ci-status:",
+      "    name: CI Status",
+      "    needs: [run-lint]",
+      "    if: always()",
+      "    runs-on: ubuntu-slim",
+      "    steps:",
+      "      - name: Aggregate check results",
+      `        run: echo "\${{ needs.run-lint.result }}"`,
+    ].join("\n"),
+    "docs/conventions/wrong-ext.yml": "example: true\n",
+  });
+  try {
+    const configOnlyIo = captureIo(".github/naming-lint.json\n");
+    const configOnlyCode = await main(
+      ["check", "--repo", repo, "--check", "naming-lint", "--files-stdin"],
+      configOnlyIo.io,
+    );
+    assert.equal(configOnlyCode, 1, configOnlyIo.read().stdout);
+    const configPayload = JSON.parse(configOnlyIo.read().stdout);
+    assert.ok(
+      configPayload.diagnostics.some(
+        (d) =>
+          d.checkId === "naming-lint" &&
+          d.rule === "gate-ci-status-advisory-drift" &&
+          d.file === ".github/workflows/pr-require-checks.yml" &&
+          d.severity === "error",
+      ),
+      JSON.stringify(configPayload.diagnostics),
+    );
+
+    const yamlBoundaryIo = captureIo("docs/conventions/wrong-ext.yml\n");
+    const yamlBoundaryCode = await main(
+      ["check", "--repo", repo, "--check", "naming-lint", "--files-stdin"],
+      yamlBoundaryIo.io,
+    );
+    assert.equal(yamlBoundaryCode, 1, yamlBoundaryIo.read().stdout);
+    const yamlPayload = JSON.parse(yamlBoundaryIo.read().stdout);
+    assert.deepEqual(
+      yamlPayload.diagnostics.map((d) => ({
+        checkId: d.checkId,
+        rule: d.rule,
+        file: d.file,
+        severity: d.severity,
+      })),
+      [
+        {
+          checkId: "naming-lint",
+          rule: "yaml-platform-boundary",
+          file: "docs/conventions/wrong-ext.yml",
+          severity: "error",
+        },
+      ],
+    );
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test("naming-lint returns zero diagnostics cleanly when repository has no workflows or actions", async () => {
+  const repo = initTempGitRepo({ "README.md": "# plain repo\n" });
+  try {
+    const io = captureIo("README.md\n");
+    const code = await main(
+      ["check", "--repo", repo, "--check", "naming-lint", "--files-stdin"],
+      io.io,
+    );
+    assert.equal(code, 0, io.read().stdout);
+    assert.deepEqual(JSON.parse(io.read().stdout), {
+      schemaVersion: SCHEMA_VERSION,
+      diagnostics: [],
+    });
   } finally {
     rmSync(repo, { recursive: true, force: true });
   }

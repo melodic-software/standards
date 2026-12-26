@@ -7,7 +7,9 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
+import { originRepository } from "../github-actions-conventions/origin-repository.mjs";
 import { resolveDefaultBaseRef } from "./git-base.mjs";
+import { runManagedFilesGuard } from "./managed-files-guard.mjs";
 import { runMergeRisk } from "./merge-risk.mjs";
 
 export const SCHEMA_VERSION = "preflight.provider.v1";
@@ -310,12 +312,43 @@ async function runWorkflowPolicies({ repoRoot, files }) {
   return diagnostics;
 }
 
+async function runNamingLint({ repoRoot, files, env }) {
+  if (Array.isArray(files) && files.length === 0) {
+    return [];
+  }
+  const { lintRepository } = await importEngine("../github-actions-conventions/naming-lint.mjs");
+  const repository = String(env?.PREFLIGHT_REPOSITORY ?? "").trim() || originRepository(repoRoot);
+  const findings = await lintRepository({
+    root: repoRoot,
+    repository,
+    mode: "enforcing",
+  });
+  const matchedSet = Array.isArray(files) ? new Set(files) : null;
+  const configChanged = matchedSet?.has(".github/naming-lint.json") ?? false;
+  const keep = (item) =>
+    matchedSet === null || configChanged || !item.file || matchedSet.has(item.file);
+  return findings.filter(keep).map((item) =>
+    makeDiagnostic({
+      checkId: "naming-lint",
+      rule: item.rule,
+      severity: item.level === "warning" ? "warning" : "error",
+      file: item.file,
+      line: item.line,
+      message: item.message,
+      remediation:
+        "Align workflow and action naming with components/github-actions-conventions/README.md and vocabulary.json.",
+    }),
+  );
+}
+
 const CHECK_HANDLERS = new Map([
   ["runner-roles", runRunnerRoles],
   ["vars-registry", runVarsRegistry],
   ["literal-ban", runLiteralBan],
   ["policy-ratchets", runPolicyRatchetsCheck],
   ["workflow-policies", runWorkflowPolicies],
+  ["naming-lint", runNamingLint],
+  ["managed-files-guard", runManagedFilesGuard],
   ["merge-risk", runMergeRisk],
 ]);
 

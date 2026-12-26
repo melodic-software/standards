@@ -9,6 +9,7 @@ remotes:
     refetch_frequency: 24h
     configs:
       - components/lefthook/default.yaml
+      - components/lefthook/pre-push-extras.yaml
 
 pre-commit:
   parallel: true
