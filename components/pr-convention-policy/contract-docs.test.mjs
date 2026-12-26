@@ -135,7 +135,7 @@ test("rendered guide documents briefing posture, conditional sections, lifecycle
   assert.match(text, /Check merge queue before pushing:.*`isInMergeQueue`/);
   assert.match(
     text,
-    /Repo-parity pre-PR discovery:.*`checks\.prePrCommand`.*`checks\.affectedTestCommand`.*`docs\/conventions\/source-control\.md`.*`AGENTS\.md`/,
+    /Repo-parity pre-PR discovery:.*`checks\.prePrCommand`.*`checks\.affectedTestCommand`.*`docs\/conventions\/source-control\.yaml`.*`AGENTS\.md`/,
   );
   assert.match(text, /printf '%s\\n' "\$PWD"/);
   assert.match(text, /Synchronized reviewer barrier:.*Codex/);

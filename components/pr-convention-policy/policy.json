@@ -69,10 +69,10 @@
     "prePrParity": {
       "sources": [
         "automation.json (checks.prePrCommand, then checks.affectedTestCommand)",
-        "docs/conventions/source-control.md",
+        "docs/conventions/source-control.yaml",
         "AGENTS.md"
       ],
-      "guidance": "Before opening or pushing a PR, discover and run local repo-parity checks in priority order: (1) `automation.json` (`checks.prePrCommand`, falling back to `checks.affectedTestCommand`), (2) `docs/conventions/source-control.md`, then (3) `AGENTS.md`. In shell test fixtures, print the working directory with `printf '%s\\n' \"$PWD\"` instead of bare `pwd` so secret scanners (GitGuardian) do not misread bare `pwd` tokens."
+      "guidance": "Before opening or pushing a PR, discover and run local repo-parity checks in priority order: (1) `automation.json` (`checks.prePrCommand`, falling back to `checks.affectedTestCommand`), (2) `docs/conventions/source-control.yaml`, then (3) `AGENTS.md`. In shell test fixtures, print the working directory with `printf '%s\\n' \"$PWD\"` instead of bare `pwd` so secret scanners (GitGuardian) do not misread bare `pwd` tokens."
     },
     "reviewBarrier": {
       "guidance": "Wait for all configured review surfaces on the current head (both CI review lanes and Codex when enabled) to finish before pushing a fix round, then batch valid fixes into one push rather than chasing partial review feedback."
