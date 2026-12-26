@@ -6,8 +6,6 @@ pre-commit:
         piped: true
         jobs:
           - name: standards-format
-            tags:
-              - format
             group:
               parallel: true
               jobs:
@@ -92,6 +90,18 @@ pre-commit:
                     - "**/*.{md,markdown}"
                   stage_fixed: true
                   fail_text: "Correct the Markdown at each file:line above, which markdownlint could not repair, or install the missing tool. Then stage the file and commit again. https://github.com/DavidAnson/markdownlint/blob/main/doc/Rules.md explains each rule. Not a fix: a markdownlint-disable comment without a true reason, or turning the rule off."
+                - name: standards-yamllint
+                  tags:
+                    - lint
+                    - yaml
+                    - yamllint
+                  script: standards-yamllint.sh
+                  runner: sh
+                  args: "{staged_files}"
+                  glob:
+                    - "*.{yml,yaml}"
+                    - "**/*.{yml,yaml}"
+                  fail_text: "Correct the YAML at each file:line:column above, or install the missing tool. The name in (parentheses) is the rule, and https://yamllint.readthedocs.io/en/stable/rules.html explains it; (syntax) means that the file is not valid YAML. A text value that contains ': ' or starts with a character such as [, {, *, &, @ or % needs quotes. Only for a template that becomes YAML when another tool renders it, add { \"glob\": \"<path>\", \"reason\": \"<why>\" } to checks.staticAnalysis.tools.yamllint.exclude in automation.json, in an earlier commit for this check and on the base branch for CI. Not a fix: a yamllint disable comment, or an exclusion of any other file."
           - name: standards-lint
             tags:
               - lint
@@ -132,18 +142,6 @@ pre-commit:
                   runner: sh
                   args: "{staged_files}"
                   fail_text: "Move one cohesive part of each file above into its own new file, as the lines above say, or install the missing tool. Then stage the files and commit again. Not a fix: a raised limit or an exclusion."
-                - name: standards-yamllint
-                  tags:
-                    - lint
-                    - yaml
-                    - yamllint
-                  script: standards-yamllint.sh
-                  runner: sh
-                  args: "{staged_files}"
-                  glob:
-                    - "*.{yml,yaml}"
-                    - "**/*.{yml,yaml}"
-                  fail_text: "Correct the YAML at each file:line:column above, or install the missing tool. The name in (parentheses) is the rule, and https://yamllint.readthedocs.io/en/stable/rules.html explains it; (syntax) means that the file is not valid YAML. A text value that contains ': ' or starts with a character such as [, {, *, &, @ or % needs quotes. Only for a template that becomes YAML when another tool renders it, add { \"glob\": \"<path>\", \"reason\": \"<why>\" } to checks.staticAnalysis.tools.yamllint.exclude in automation.json, in an earlier commit for this check and on the base branch for CI. Not a fix: a yamllint disable comment, or an exclusion of any other file."
                 - name: standards-ast-grep
                   tags:
                     - lint

@@ -15,7 +15,7 @@ make_slices_repo() {
   cp "$root"/components/lefthook/*.yaml "$1/"
 }
 
-for slice in security format format-grouped lint lint-grouped pipeline comment-lint guardrails guardrails-hooks default lua native-extras; do
+for slice in security pipeline comment-lint guardrails guardrails-hooks default lua native-extras; do
   file="$root/components/lefthook/$slice.yaml"
   assert_file_exists "components/lefthook/$slice.yaml exists" "$file"
   assert_eq "components/lefthook/$slice.yaml declares no top-level min_version/glob_matcher/assert_lefthook_installed" \
@@ -43,7 +43,7 @@ assert_hook_script() {
 
 while IFS= read -r script; do
   assert_hook_script "pre-commit/$script"
-done < <(grep -hE '^\s*script:\s*' "$root"/components/lefthook/{security,format,format-grouped,lint,lint-grouped,comment-lint,lua,native-extras}.yaml | awk '{print $2}' | sort -u)
+done < <(grep -hE '^\s*script:\s*' "$root"/components/lefthook/{security,pipeline,comment-lint,lua,native-extras}.yaml | awk '{print $2}' | sort -u)
 
 for pair in \
   "commit-msg/standards-commit-msg-convention.sh" \
@@ -53,19 +53,10 @@ for pair in \
   assert_hook_script "$pair"
 done
 
-for slice in lint lint-grouped security comment-lint guardrails guardrails-hooks native-extras; do
+for slice in security comment-lint guardrails guardrails-hooks native-extras; do
   assert_eq "$slice.yaml never sets stage_fixed" '0' \
     "$(grep -c 'stage_fixed:' "$root/components/lefthook/$slice.yaml" || true)"
 done
-
-for flat_slice in format lint; do
-  assert_eq "$flat_slice.yaml stays flat (zero group: keys for backward compatibility)" '0' \
-    "$(grep -c '^ *group:' "$root/components/lefthook/$flat_slice.yaml" || true)"
-done
-assert_contains 'format-grouped.yaml declares standards-format group' \
-  "$(cat "$root/components/lefthook/format-grouped.yaml")" 'name: standards-format'
-assert_contains 'lint-grouped.yaml declares standards-lint group' \
-  "$(cat "$root/components/lefthook/lint-grouped.yaml")" 'name: standards-lint'
 
 slice_jobs() {
   local slice="$1" group="${2:-}"
@@ -85,54 +76,30 @@ differing_names() {
   comm -3 <(printf '%s\n' "$1") <(printf '%s\n' "$2") | tr -s '\t' '\n' | grep '^standards-' | sort -u
 }
 
-guardrails_pre_commit_jobs() {
-  comm -23 <(slice_jobs guardrails) <(slice_jobs guardrails-hooks)
-}
-
-check_same_jobs_as_pipeline() {
-  local slice="$1" group="$2" jobs
-  jobs="$(slice_jobs "$slice")"
-  if [[ "$group" == standards-lint ]]; then
-    jobs="$({
-      printf '%s\n' "$jobs"
-      slice_jobs comment-lint
-      guardrails_pre_commit_jobs
-    } | sort)"
-  fi
-  assert_contains "$slice.yaml holds jobs" "$jobs" 'standards-'
-  assert_eq "$slice.yaml and the group $group of pipeline.yaml define each job the same way. Fix: give the jobs named here one body in both files. Not a fix: dropping a job from one file" \
-    '' "$(differing_names "$jobs" "$(slice_jobs pipeline "$group")")"
-}
-for slice in format format-grouped; do check_same_jobs_as_pipeline "$slice" standards-format; done
-for slice in lint lint-grouped; do check_same_jobs_as_pipeline "$slice" standards-lint; done
-grouped_settings="$(
-  printf '%s\t%s\n' standards-pipeline '{"name":"standards-pipeline","group":{"piped":true}}'
-  slice_groups format-grouped
-  slice_groups lint-grouped
-)"
+single_slice_jobs="$(for slice in security comment-lint guardrails; do slice_jobs "$slice"; done | sort)"
+assert_contains 'the slices security, comment-lint and guardrails hold jobs' "$single_slice_jobs" 'standards-'
+assert_eq 'security.yaml, comment-lint.yaml and guardrails.yaml define each job as default.yaml does. Fix: give the jobs named here one body in both files. Not a fix: dropping a job from one file' \
+  '' "$(differing_names "$single_slice_jobs" "$(comm -12 <(printf '%s\n' "$single_slice_jobs") <(slice_jobs default))")"
+group_settings="$(printf '%s\t%s\n' \
+  standards-format '{"name":"standards-format","group":{"parallel":true}}' \
+  standards-lint '{"name":"standards-lint","tags":["lint"],"group":{"parallel":true}}' \
+  standards-pipeline '{"name":"standards-pipeline","group":{"piped":true}}')"
 for slice in pipeline default; do
-  assert_eq "$slice.yaml keeps the group settings: standards-pipeline is only piped, and standards-format and standards-lint are set as in format-grouped.yaml and lint-grouped.yaml. Fix: in pipeline.yaml, remove the extra key from the group named here, or restore the missing one. Not a fix: an exclude or a glob on a group, which switches off every check in it" \
-    '' "$(differing_names "$(sort <<<"$grouped_settings")" "$(slice_groups "$slice")")"
+  assert_eq "$slice.yaml keeps the group settings: standards-pipeline is only piped, standards-format and standards-lint run in parallel, and only standards-lint has a tag. Fix: in pipeline.yaml, remove the extra key from the group named here, or restore the missing one. Not a fix: an exclude or a glob on a group, which switches off every check in it" \
+    '' "$(differing_names "$group_settings" "$(slice_groups "$slice")")"
 done
-five_slices="$(for slice in security format lint comment-lint guardrails; do slice_jobs "$slice"; done | sort)"
-assert_eq 'components/lefthook/default.yaml defines each job of the slices security, format, lint, comment-lint and guardrails once. Fix: put the job named here in pipeline.yaml or in a slice that default.yaml extends, and name a new slice in this test too. Not a fix: dropping a job or a slice' \
-  '' "$(differing_names "$five_slices" "$(slice_jobs default)")"
 
 pre_commit_job_names() {
   (cd "$1" && lefthook dump --format json) | jq -r '."pre-commit".jobs[] | recurse(.group.jobs[]?) | select(.group | not) | .name'
 }
 
-check_selection_runs_each_job_once() {
-  local label="$1" repo="$work/selection-$1" jobs
-  shift
-  make_slices_repo "$repo"
-  { echo 'extends:' && printf '  - %s.yaml\n' "$@"; } >"$repo/lefthook.yml"
-  jobs="$(pre_commit_job_names "$repo")"
-  assert_eq "the $label selection runs no pre-commit job twice. Fix: keep the job named here in one of its slices ($*). Not a fix: exclude_tags in a repository" \
-    '' "$(sort <<<"$jobs" | uniq -d)"
-  assert_eq "the $label selection runs every pre-commit job of default.yaml. Fix: add the job named here to one of its slices ($*). Not a fix: dropping it from default.yaml" \
-    '' "$(comm -13 <(sort -u <<<"$jobs") <(pre_commit_job_names "$work/validate-default" | sort -u))"
-}
+jobs_without_format_tag="$(cd "$work/validate-pipeline" && lefthook dump --format json |
+  jq -r '.. | objects | select(.name? == "standards-format") | .group.jobs[] | select(.tags | index("format") | not) | .name')"
+assert_eq 'exclude_tags: [format] skips every formatter and leaves yamllint, which formats nothing' \
+  'standards-yamllint' "$jobs_without_format_tag"
+assert_eq 'default.yaml runs no pre-commit job twice. Fix: keep the job named here in one of the slices that default.yaml extends. Not a fix: exclude_tags in a repository' \
+  '' "$(pre_commit_job_names "$work/validate-default" | sort | uniq -d)"
+
 check_hadolint_files() {
   local repo="$work/dockerfiles" file ran
   make_slices_repo "$repo"
@@ -150,10 +117,6 @@ check_hadolint_files() {
     'Dockerfile app/Dockerfile app/Dockerfile.dev app/api.Dockerfile app/web.dockerfile old/dockerfile ' "$ran"
 }
 check_hadolint_files
-
-check_selection_runs_each_job_once flat security format lint comment-lint guardrails
-check_selection_runs_each_job_once grouped security format-grouped lint-grouped comment-lint guardrails
-check_selection_runs_each_job_once default default
 
 for opt_in_job in standards-zizmor standards-hadolint standards-lint-jq; do
   assert_not_contains "default.yaml leaves opt-in $opt_in_job out of default pipeline" \

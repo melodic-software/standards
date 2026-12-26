@@ -91,6 +91,31 @@ jobs:
           components/lefthook/lib/**
           components/lefthook/lua.yaml
           components/lua/**
+        hook-budget:
+          .github/workflows/_pr-language-checks.yml
+          .github/actionlint.yaml
+          .editorconfig-checker.json
+          .gitleaks.toml
+          .lefthook/**
+          .markdownlint-cli2.jsonc
+          .shellcheckrc
+          .yamllint.yaml
+          _typos.toml
+          package.json
+          package-lock.json
+          ruff.toml
+          components/ast-grep/**
+          components/bidi-unicode/**
+          components/biome/**
+          components/check-defaults/**
+          components/comment-policy/**
+          components/gitleaks/**
+          components/lefthook/**
+          components/literal-ban-policy/**
+          components/max-file-lines/**
+          components/path-detection/**
+          components/policy-ratchets/**
+          components/psscriptanalyzer/**
         shell:
           .github/workflows/pr-require-checks.yml
           .github/workflows/_pr-policy-checks.yml
@@ -142,6 +167,23 @@ jobs:
           .github/capabilities/ci-tools/**
           .lefthook/pre-commit/standards-format-python.sh
           .lefthook/pre-commit/standards-lint-python.sh
+          .github/actionlint.yaml
+          .editorconfig-checker.json
+          .gitleaks.toml
+          .markdownlint-cli2.jsonc
+          .yamllint.yaml
+          _typos.toml
+          components/ast-grep/**
+          components/bidi-unicode/**
+          components/biome/**
+          components/check-defaults/**
+          components/comment-policy/**
+          components/gitleaks/**
+          components/literal-ban-policy/**
+          components/max-file-lines/**
+          components/path-detection/**
+          components/policy-ratchets/**
+          components/psscriptanalyzer/**
         powershell:
           .github/workflows/pr-require-checks.yml
           .github/workflows/_pr-policy-checks.yml
@@ -269,11 +311,13 @@ jobs:
       contents: read
     uses: $/.github/workflows/_pr-language-checks.yml
     with:
+      run-toolchains: ${{ !contains(needs.pr-run-checks.outputs.results, '"languages":"false"') }}
       run-lefthook: ${{ !contains(needs.pr-run-checks.outputs.results, '"lefthook":"false"') }}
       run-python: ${{ !contains(needs.pr-run-checks.outputs.results, '"python":"false"') }}
       run-dotnet: ${{ !contains(needs.pr-run-checks.outputs.results, '"dotnet":"false"') }}
       run-go: ${{ !contains(needs.pr-run-checks.outputs.results, '"go":"false"') }}
       run-lua: ${{ !contains(needs.pr-run-checks.outputs.results, '"lua":"false"') }}
+      run-hook-budget: ${{ !contains(needs.pr-run-checks.outputs.results, '"hook-budget":"false"') }}
 
   check-policies:
     name: Check Policies

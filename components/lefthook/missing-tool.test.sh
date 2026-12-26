@@ -20,7 +20,7 @@ cp -R "$root/components/lefthook" "$root/components/path-detection" "$root/compo
 write_check_defaults "$remote"
 mkdir -p "$remote/.github"
 cp "$root/.github/zizmor.yaml" "$remote/.github/"
-cp "$root/.hadolint.yaml" "$remote/"
+cp "$root"/{.hadolint.yaml,.markdownlint-cli2.jsonc} "$remote/"
 
 add_tools() {
   local directory="$1" tool

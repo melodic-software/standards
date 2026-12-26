@@ -32,8 +32,8 @@ rc=$?
 assert_exit 'Bash syntax in an sh script exits 1' 1 "$rc"
 assert_contains 'Bash syntax in an sh script is reported' "$out" 'SC3010'
 
-advice="$(sed -n 's/^ *fail_text: "\(.*www\.shellcheck\.net.*\)"$/\1/p' components/lefthook/lint.yaml components/lefthook/lint-grouped.yaml)"
-assert_eq 'both ShellCheck jobs of both lint slices give one advice' '1 4' "$(sort <<<"$advice" | uniq -c | awk '{ jobs += $1 } END { print NR, jobs }')"
+advice="$(sed -n 's/^ *fail_text: "\(.*www\.shellcheck\.net.*\)"$/\1/p' components/lefthook/pipeline.yaml)"
+assert_eq 'both ShellCheck jobs give one advice' '1 2' "$(sort <<<"$advice" | uniq -c | awk '{ jobs += $1 } END { print NR, jobs }')"
 assert_contains 'the advice says what is not a fix' "$advice" 'Not a fix: '
 
 [[ $FAILED -eq 0 ]] || exit 1
