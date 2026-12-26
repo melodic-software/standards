@@ -57,6 +57,7 @@ jobs:
       verify-proceed: ${{ needs.verify-trigger.outputs.proceed }}
       pr-number: ${{ inputs['pr-number'] }}
       head-sha: ${{ inputs['head-sha'] }}
+      require-checks-for-ready: "true"
 
   review-pull-request:
     name: Review Pull Request

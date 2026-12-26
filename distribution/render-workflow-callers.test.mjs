@@ -180,6 +180,7 @@ test("the synced review callers resolve both triggers in one shared job behind t
           "verify-proceed": `\${{ needs.verify-trigger.outputs.proceed }}`,
           "pr-number": `\${{ inputs['pr-number'] }}`,
           "head-sha": `\${{ inputs['head-sha'] }}`,
+          "require-checks-for-ready": "true",
         },
       },
       source,
@@ -452,7 +453,12 @@ const evaluateGroup = (group, contexts) =>
     return runInNewContext(script, contexts) ?? "";
   });
 
-const groupOf = ({ name, jobs }, id, { event, runEvent, pullRequest, proceed }, runId) =>
+const groupOf = (
+  { name, jobs },
+  id,
+  { event, runEvent, pullRequest, displayTitle, proceed },
+  runId,
+) =>
   evaluateGroup(jobs[id].concurrency.group, {
     github: {
       workflow: name,
@@ -461,6 +467,7 @@ const groupOf = ({ name, jobs }, id, { event, runEvent, pullRequest, proceed }, 
       event: {
         workflow_run: runEvent && {
           event: runEvent,
+          display_title: displayTitle,
           pull_requests: pullRequest ? [{ number: pullRequest }] : [],
         },
       },
@@ -470,7 +477,12 @@ const groupOf = ({ name, jobs }, id, { event, runEvent, pullRequest, proceed }, 
   });
 
 const manual = (proceed) => ({ event: "workflow_dispatch", pullRequest: "7", proceed });
-const afterRunOf = (runEvent, pullRequest) => ({ event: "workflow_run", runEvent, pullRequest });
+const afterRunOf = (runEvent, pullRequest, displayTitle) => ({
+  event: "workflow_run",
+  runEvent,
+  pullRequest,
+  displayTitle,
+});
 const REFUSED_MANUAL_RUNS = [manual("false"), manual(undefined)];
 
 for (const { sources, id, automatic, refused } of [
@@ -478,7 +490,7 @@ for (const { sources, id, automatic, refused } of [
     sources: ["components/pr-unblock/on-pull-request-unblock.yml"],
     id: "unblock-pull-request",
     automatic: [afterRunOf("pull_request", 7)],
-    refused: [afterRunOf("push")],
+    refused: [afterRunOf("push"), afterRunOf("pull_request", undefined, "7")],
   },
   {
     sources: [
