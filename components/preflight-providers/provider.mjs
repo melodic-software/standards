@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, realpathSync, statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
@@ -89,19 +89,7 @@ function normalizeVisibility(raw) {
   return value === "public" || value === "private" ? value : "";
 }
 
-function readPreflightFileVisibility(repoRoot) {
-  const preflightPath = path.join(repoRoot, ".preflight.json");
-  if (!existsSync(preflightPath)) {
-    return "";
-  }
-  try {
-    return normalizeVisibility(JSON.parse(readFileSync(preflightPath, "utf8"))?.visibility);
-  } catch {
-    return "";
-  }
-}
-
-function resolveVisibility(explicitVisibility, repoRoot, env = process.env) {
+function resolveVisibility(explicitVisibility, env = process.env) {
   const explicit = String(explicitVisibility ?? "")
     .trim()
     .toLowerCase();
@@ -119,7 +107,20 @@ function resolveVisibility(explicitVisibility, repoRoot, env = process.env) {
       return envValue;
     }
   }
-  return readPreflightFileVisibility(repoRoot) || "auto";
+  return "auto";
+}
+
+async function importEngine(specifier) {
+  try {
+    return await import(specifier);
+  } catch (error) {
+    if (error && typeof error === "object" && error.code === "ERR_MODULE_NOT_FOUND") {
+      throw new Error(
+        `Missing standards dependency while loading '${specifier}'. Run 'npm ci' inside melodic-software/standards.`,
+      );
+    }
+    throw error;
+  }
 }
 
 function toRunnerRoleDiagnostic(item, severity) {
@@ -141,8 +142,8 @@ async function runRunnerRoles({ repoRoot, files, visibility, env }) {
   if (Array.isArray(files) && files.length === 0) {
     return [];
   }
-  const { checkRunnerRoles } = await import("../runner-roles/check-runner-roles.mjs");
-  const resolved = resolveVisibility(visibility, repoRoot, env);
+  const { checkRunnerRoles } = await importEngine("../runner-roles/check-runner-roles.mjs");
+  const resolved = resolveVisibility(visibility, env);
   if (resolved === "public" || resolved === "private") {
     const { findings } = checkRunnerRoles({
       root: repoRoot,
@@ -292,8 +293,8 @@ async function runWorkflowPolicies({ repoRoot, files }) {
     return [];
   }
   const [runnerPolicy, concurrencyPolicy] = await Promise.all([
-    import("../runner-policy/runner-policy.mjs"),
-    import("../concurrency-policy/concurrency-policy.mjs"),
+    importEngine("../runner-policy/runner-policy.mjs"),
+    importEngine("../concurrency-policy/concurrency-policy.mjs"),
   ]);
   const [runnerFindings, concurrencyFindings] = await Promise.all([
     runnerPolicy.auditRepository({ root: repoRoot }),
@@ -402,9 +403,9 @@ export async function runCheck({
 async function readStreamText(stream) {
   const chunks = [];
   for await (const chunk of stream) {
-    chunks.push(typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8"));
+    chunks.push(Buffer.from(chunk));
   }
-  return chunks.join("");
+  return Buffer.concat(chunks).toString("utf8");
 }
 
 async function runDescribeCommand(rest, stdout) {
@@ -488,6 +489,6 @@ export async function main(argv = process.argv.slice(2), io = process) {
   }
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   process.exitCode = await main();
 }

@@ -90,6 +90,15 @@ test("a declared marker policy does not name is static drift", () => {
   assert.match(errors[0], /^gate composite \(non-closing markers\): .*unexpected see/);
 });
 
+test("a non-closing pattern that stops requiring its own line is behavioral drift", () => {
+  const errors = mutate("gateRun", 'ref "[ \\t]*$"', 'ref ""');
+  assertOnlyBehavior(
+    errors,
+    "gateRun",
+    /"Refs: #12 and more" should be no linkage, got non-closing/,
+  );
+});
+
 test("a policy marker the composite does not implement is drift statically and behaviorally", () => {
   const policy = structuredClone(POLICY);
   policy.body.nonClosingMarkers.push("Part of");

@@ -14,7 +14,7 @@ Declarative [`preflight.provider.v1`](https://github.com/melodic-software/gh-pre
 
 ## Usage
 
-Register [`manifest.json`](manifest.json) in `~/.config/gh-preflight/config.json` (`providerManifests`) or `GH_PREFLIGHT_PROVIDERS`, then run:
+Install dependencies inside the `melodic-software/standards` checkout once (`npm ci`, required for `runner-roles` and `workflow-policies`), register [`manifest.json`](manifest.json) in `~/.config/gh-preflight/config.json` (`providerManifests`) or `GH_PREFLIGHT_PROVIDERS`, then run:
 
 ```sh
 gh preflight describe
@@ -31,7 +31,7 @@ printf '%s\n' .github/workflows/pr-require-checks.yml | \
 
 ## Provider defaults
 
-- `runner-roles`: resolves repository visibility from `--visibility`, `CI_REPOSITORY_VISIBILITY` / `PREFLIGHT_VISIBILITY`, or `.preflight.json` (`visibility`). When unset, unconditional role violations fail closed (`error`) while public-only platform-label checks report `warning`.
+- `runner-roles`: resolves repository visibility from `--visibility` or `CI_REPOSITORY_VISIBILITY` / `PREFLIGHT_VISIBILITY`. When unset, unconditional role violations fail closed (`error`) while public-only platform-label checks report `warning`.
 - `policy-ratchets`: resolves the default comparison base (`origin/HEAD`, `origin/main`, `origin/master`, `main`, `master`, `HEAD`) when `--base` is omitted (`preflight.provider.v1` does not expand a base-ref token). For stacked branches targeting a non-default base, pass `--base <ref>` directly to `provider.mjs` or `--base-ref <ref>` to [`check-policy-ratchets.mjs`](../policy-ratchets/check-policy-ratchets.mjs).
 
 ## Validation
