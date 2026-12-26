@@ -56,7 +56,7 @@
       "id": "workflow-policies",
       "summary": "Runs standards runner-policy and concurrency-policy workflow audits",
       "surfaces": ["workflows"],
-      "profile": "full",
+      "profile": "fast",
       "matchGlobs": [
         ".github/workflows/*.{yml,yaml}",
         ".github/actions/**/action.{yml,yaml}",
@@ -73,6 +73,35 @@
         "--files-stdin"
       ],
       "timeoutSeconds": 30
+    },
+    {
+      "id": "naming-lint",
+      "summary": "Enforces GitHub Actions workflow, job, step, and composite action naming conventions",
+      "surfaces": ["workflows", "actions"],
+      "profile": "fast",
+      "matchGlobs": [".github/workflows/**", ".github/actions/**"],
+      "command": ["node", "${PROVIDER_DIR}/provider.mjs"],
+      "describeArgs": ["describe", "--repo", "${REPO_ROOT}"],
+      "checkArgs": ["check", "--repo", "${REPO_ROOT}", "--check", "naming-lint", "--files-stdin"],
+      "timeoutSeconds": 15
+    },
+    {
+      "id": "managed-files-guard",
+      "summary": "Blocks hand-edits to sync-managed files, foreign issue forms, and broken standards links",
+      "surfaces": ["all"],
+      "profile": "fast",
+      "matchGlobs": ["**/*"],
+      "command": ["node", "${PROVIDER_DIR}/provider.mjs"],
+      "describeArgs": ["describe", "--repo", "${REPO_ROOT}"],
+      "checkArgs": [
+        "check",
+        "--repo",
+        "${REPO_ROOT}",
+        "--check",
+        "managed-files-guard",
+        "--files-stdin"
+      ],
+      "timeoutSeconds": 10
     },
     {
       "id": "merge-risk",

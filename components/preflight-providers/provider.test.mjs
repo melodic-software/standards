@@ -6,6 +6,7 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import test from "node:test";
 
+import { runManagedFilesGuard } from "./managed-files-guard.mjs";
 import {
   CHECK_IDS,
   loadManifest,
@@ -52,7 +53,7 @@ function initTempGitRepo(initialFiles) {
   return dir;
 }
 
-test("manifest.json conforms to preflight.provider.v1 and registers all six org checks", async () => {
+test("manifest.json conforms to preflight.provider.v1 and registers all eight org checks", async () => {
   const manifest = await loadManifest();
   assert.equal(manifest.schemaVersion, SCHEMA_VERSION);
   assert.deepEqual(
@@ -73,7 +74,13 @@ test("manifest.json conforms to preflight.provider.v1 and registers all six org 
     assert.ok(provider.timeoutSeconds > 0, provider.id);
   }
   const workflowPolicies = manifest.providers.find((p) => p.id === "workflow-policies");
-  assert.equal(workflowPolicies.profile, "full");
+  assert.equal(workflowPolicies.profile, "fast");
+  const namingLint = manifest.providers.find((p) => p.id === "naming-lint");
+  assert.equal(namingLint.profile, "fast");
+  assert.deepEqual(namingLint.matchGlobs, [".github/workflows/**", ".github/actions/**"]);
+  const managedFilesGuard = manifest.providers.find((p) => p.id === "managed-files-guard");
+  assert.equal(managedFilesGuard.profile, "fast");
+  assert.deepEqual(managedFilesGuard.matchGlobs, ["**/*"]);
   const mergeRisk = manifest.providers.find((p) => p.id === "merge-risk");
   assert.equal(mergeRisk.profile, "fast");
   assert.deepEqual(mergeRisk.surfaces, ["all"]);
@@ -405,6 +412,353 @@ test("workflow-policies retains unchanged workflow findings when concurrency-pol
     );
   } finally {
     rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test("workflow-policies passes when clean and reports blocking diagnostics on failing workflows", async () => {
+  const repo = initTempGitRepo({
+    ".github/workflows/pr-demo.yml": [
+      "name: PR Demo",
+      "on:",
+      "  pull_request:",
+      "    types: [opened]",
+      "permissions:",
+      "  contents: read",
+      "concurrency:",
+      `  group: \${{ github.workflow }}-\${{ github.event.pull_request.number || github.run_id }}`,
+      "  cancel-in-progress: true",
+      "jobs:",
+      "  check:",
+      "    name: Check",
+      `    runs-on: \${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}`,
+      "    timeout-minutes: 10",
+      "    steps:",
+      "      - run: echo hi",
+    ].join("\n"),
+    ".github/workflows/pr-missing-concurrency.yml": [
+      "name: PR Missing Concurrency",
+      "on:",
+      "  pull_request:",
+      "    types: [opened]",
+      "permissions:",
+      "  contents: read",
+      "jobs:",
+      "  check:",
+      "    name: Check",
+      `    runs-on: \${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}`,
+      "    timeout-minutes: 10",
+      "    steps:",
+      "      - run: echo hi",
+    ].join("\n"),
+  });
+  try {
+    const cleanIo = captureIo(".github/workflows/pr-demo.yml\n");
+    const cleanCode = await main(
+      ["check", "--repo", repo, "--check", "workflow-policies", "--files-stdin"],
+      cleanIo.io,
+    );
+    assert.equal(cleanCode, 0, cleanIo.read().stdout);
+    assert.deepEqual(JSON.parse(cleanIo.read().stdout), {
+      schemaVersion: SCHEMA_VERSION,
+      diagnostics: [],
+    });
+
+    const badIo = captureIo(".github/workflows/pr-missing-concurrency.yml\n");
+    const badCode = await main(
+      ["check", "--repo", repo, "--check", "workflow-policies", "--files-stdin"],
+      badIo.io,
+    );
+    assert.equal(badCode, 1, badIo.read().stdout);
+    const badPayload = JSON.parse(badIo.read().stdout);
+    assert.ok(
+      badPayload.diagnostics.some(
+        (d) =>
+          d.checkId === "workflow-policies" &&
+          d.rule === "concurrency-policy:concurrency-missing" &&
+          d.file === ".github/workflows/pr-missing-concurrency.yml" &&
+          d.severity === "error",
+      ),
+      JSON.stringify(badPayload.diagnostics),
+    );
+
+    const nonMatchingIo = captureIo("README.md\n");
+    const nonMatchingCode = await main(
+      ["check", "--repo", repo, "--check", "workflow-policies", "--files-stdin"],
+      nonMatchingIo.io,
+    );
+    assert.equal(nonMatchingCode, 0, nonMatchingIo.read().stdout);
+    assert.deepEqual(JSON.parse(nonMatchingIo.read().stdout).diagnostics, []);
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test("naming-lint blocks invalid workflow/action naming, scopes to changed files, and passes when clean", async () => {
+  const repo = initTempGitRepo({
+    ".github/workflows/bad-workflow.yml": [
+      "name: Wrong Name",
+      "on: push",
+      "permissions:",
+      "  contents: read",
+      "jobs:",
+      "  BadJob:",
+      "    runs-on: ubuntu-slim",
+      "    steps:",
+      "      - name: Run All The Checks",
+      "        run: echo hi",
+    ].join("\n"),
+    ".github/workflows/pr-run-checks.yml": [
+      "name: PR Run Checks",
+      "on:",
+      "  pull_request:",
+      "permissions:",
+      "  contents: read",
+      "jobs:",
+      "  run-lint:",
+      "    name: Run Lint",
+      "    runs-on: ubuntu-slim",
+      "    steps:",
+      "      - name: Run lint",
+      "        run: echo ok",
+    ].join("\n"),
+    ".github/actions/bad-action/action.yml": [
+      "name: Mismatched Title",
+      "description: Test action",
+      "runs:",
+      "  using: composite",
+      "  steps:",
+      "    - name: Run step",
+      "      shell: bash",
+      "      run: echo ok",
+    ].join("\n"),
+  });
+  try {
+    const cleanIo = captureIo(".github/workflows/pr-run-checks.yml\n");
+    const cleanCode = await main(
+      ["check", "--repo", repo, "--check", "naming-lint", "--files-stdin"],
+      cleanIo.io,
+    );
+    assert.equal(cleanCode, 0, cleanIo.read().stdout);
+    assert.deepEqual(JSON.parse(cleanIo.read().stdout), {
+      schemaVersion: SCHEMA_VERSION,
+      diagnostics: [],
+    });
+
+    const badWorkflowIo = captureIo(".github/workflows/bad-workflow.yml\n");
+    const badWorkflowCode = await main(
+      ["check", "--repo", repo, "--check", "naming-lint", "--files-stdin"],
+      badWorkflowIo.io,
+    );
+    assert.equal(badWorkflowCode, 1);
+    const badWorkflowPayload = JSON.parse(badWorkflowIo.read().stdout);
+    assert.equal(badWorkflowPayload.schemaVersion, SCHEMA_VERSION);
+    assert.ok(
+      badWorkflowPayload.diagnostics.every(
+        (d) => d.checkId === "naming-lint" && d.file === ".github/workflows/bad-workflow.yml",
+      ),
+      JSON.stringify(badWorkflowPayload.diagnostics),
+    );
+    assert.ok(
+      badWorkflowPayload.diagnostics.some(
+        (d) => d.rule === "workflow-filename" && d.severity === "error",
+      ),
+      JSON.stringify(badWorkflowPayload.diagnostics),
+    );
+    assert.ok(
+      badWorkflowPayload.diagnostics.some(
+        (d) => d.rule === "workflow-name" && d.severity === "error",
+      ),
+      JSON.stringify(badWorkflowPayload.diagnostics),
+    );
+
+    const badActionIo = captureIo(".github/actions/bad-action/action.yml\n");
+    const badActionCode = await main(
+      ["check", "--repo", repo, "--check", "naming-lint", "--files-stdin"],
+      badActionIo.io,
+    );
+    assert.equal(badActionCode, 1);
+    const badActionPayload = JSON.parse(badActionIo.read().stdout);
+    assert.ok(
+      badActionPayload.diagnostics.some(
+        (d) =>
+          d.checkId === "naming-lint" &&
+          d.rule === "action-name" &&
+          d.file === ".github/actions/bad-action/action.yml" &&
+          d.severity === "error",
+      ),
+      JSON.stringify(badActionPayload.diagnostics),
+    );
+
+    const emptyIo = captureIo("");
+    assert.equal(
+      await main(["check", "--repo", repo, "--check", "naming-lint", "--files-stdin"], emptyIo.io),
+      0,
+    );
+    assert.deepEqual(JSON.parse(emptyIo.read().stdout).diagnostics, []);
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test("naming-lint returns zero diagnostics cleanly when repository has no workflows or actions", async () => {
+  const repo = initTempGitRepo({ "README.md": "# plain repo\n" });
+  try {
+    const io = captureIo("README.md\n");
+    const code = await main(
+      ["check", "--repo", repo, "--check", "naming-lint", "--files-stdin"],
+      io.io,
+    );
+    assert.equal(code, 0, io.read().stdout);
+    assert.deepEqual(JSON.parse(io.read().stdout), {
+      schemaVersion: SCHEMA_VERSION,
+      diagnostics: [],
+    });
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test("managed-files-guard blocks hand-edits to managed paths, foreign issue forms, and broken standards links", async () => {
+  const repo = initTempGitRepo({
+    ".editorconfig": "root = true\n",
+    ".github/ISSUE_TEMPLATE/custom-form.yml": "name: Custom\n",
+    "automation.json": JSON.stringify({
+      schemaVersion: 1,
+      conventions: { standardsRepository: "melodic-software/standards" },
+    }),
+    "src/app.mjs": "export const ok = true;\n",
+  });
+  try {
+    execFileSync(
+      "git",
+      ["remote", "add", "origin", "https://github.com/melodic-software/.github"],
+      { cwd: repo },
+    );
+
+    const cleanIo = captureIo("src/app.mjs\nautomation.json\n");
+    const cleanCode = await main(
+      ["check", "--repo", repo, "--check", "managed-files-guard", "--files-stdin"],
+      cleanIo.io,
+    );
+    assert.equal(cleanCode, 0, cleanIo.read().stdout);
+    assert.deepEqual(JSON.parse(cleanIo.read().stdout), {
+      schemaVersion: SCHEMA_VERSION,
+      diagnostics: [],
+    });
+
+    const badIo = captureIo(".editorconfig\n.github/ISSUE_TEMPLATE/custom-form.yml\n");
+    const badCode = await main(
+      ["check", "--repo", repo, "--check", "managed-files-guard", "--files-stdin"],
+      badIo.io,
+    );
+    assert.equal(badCode, 1);
+    const badPayload = JSON.parse(badIo.read().stdout);
+    assert.equal(badPayload.schemaVersion, SCHEMA_VERSION);
+    assert.ok(
+      badPayload.diagnostics.some(
+        (d) =>
+          d.checkId === "managed-files-guard" &&
+          d.rule === "managed-file-edit" &&
+          d.file === ".editorconfig" &&
+          d.severity === "error",
+      ),
+      JSON.stringify(badPayload.diagnostics),
+    );
+    assert.ok(
+      badPayload.diagnostics.some(
+        (d) =>
+          d.checkId === "managed-files-guard" &&
+          d.rule === "foreign-issue-template" &&
+          d.file === ".github/ISSUE_TEMPLATE/custom-form.yml" &&
+          d.severity === "error",
+      ),
+      JSON.stringify(badPayload.diagnostics),
+    );
+
+    writeFileSync(
+      path.join(repo, "automation.json"),
+      JSON.stringify({
+        schemaVersion: 1,
+        conventions: { standardsRepository: "other-org/other-standards" },
+      }),
+      "utf8",
+    );
+    const badLinkIo = captureIo("automation.json\n");
+    const badLinkCode = await main(
+      ["check", "--repo", repo, "--check", "managed-files-guard", "--files-stdin"],
+      badLinkIo.io,
+    );
+    assert.equal(badLinkCode, 1);
+    const badLinkPayload = JSON.parse(badLinkIo.read().stdout);
+    assert.ok(
+      badLinkPayload.diagnostics.some(
+        (d) =>
+          d.checkId === "managed-files-guard" &&
+          d.rule === "standards-link-mismatch" &&
+          d.file === "automation.json" &&
+          d.severity === "error",
+      ),
+      JSON.stringify(badLinkPayload.diagnostics),
+    );
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test("managed-files-guard cleanly no-ops in standards itself, unlisted repos, repos without origin, and when manifest is missing", async () => {
+  const repo = initTempGitRepo({ ".editorconfig": "root = true\n" });
+  const emptyStandardsRoot = mkdtempSync(path.join(os.tmpdir(), "preflight-no-manifest-"));
+  try {
+    const noRemoteIo = captureIo(".editorconfig\n");
+    assert.equal(
+      await main(
+        ["check", "--repo", repo, "--check", "managed-files-guard", "--files-stdin"],
+        noRemoteIo.io,
+      ),
+      0,
+    );
+    assert.deepEqual(JSON.parse(noRemoteIo.read().stdout).diagnostics, []);
+
+    execFileSync(
+      "git",
+      ["remote", "add", "origin", "https://github.com/melodic-software/standards.git"],
+      { cwd: repo },
+    );
+    const standardsIo = captureIo(".editorconfig\n");
+    assert.equal(
+      await main(
+        ["check", "--repo", repo, "--check", "managed-files-guard", "--files-stdin"],
+        standardsIo.io,
+      ),
+      0,
+    );
+    assert.deepEqual(JSON.parse(standardsIo.read().stdout).diagnostics, []);
+
+    execFileSync(
+      "git",
+      ["remote", "set-url", "origin", "https://github.com/octocat/unlisted-repo.git"],
+      { cwd: repo },
+    );
+    const unlistedIo = captureIo(".editorconfig\n");
+    assert.equal(
+      await main(
+        ["check", "--repo", repo, "--check", "managed-files-guard", "--files-stdin"],
+        unlistedIo.io,
+      ),
+      0,
+    );
+    assert.deepEqual(JSON.parse(unlistedIo.read().stdout).diagnostics, []);
+
+    const missingManifestDiagnostics = await runManagedFilesGuard({
+      repoRoot: repo,
+      files: [".editorconfig"],
+      env: { PREFLIGHT_REPOSITORY: "melodic-software/.github" },
+      standardsRoot: emptyStandardsRoot,
+    });
+    assert.deepEqual(missingManifestDiagnostics, []);
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+    rmSync(emptyStandardsRoot, { recursive: true, force: true });
   }
 });
 
