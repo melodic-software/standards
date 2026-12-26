@@ -166,7 +166,7 @@ ${VERIFY_TRIGGER_JOB}
     needs: [verify-trigger]
     if: ${LANES_ENABLED}
     concurrency:
-      group: \${{ github.workflow }}-\${{ inputs['pr-number'] || github.event.workflow_run.pull_requests[0].number || github.event.workflow_run.display_title || github.run_id }}-refused-${IS_REFUSED_MANUAL_RUN}
+      group: \${{ github.workflow }}-\${{ inputs['pr-number'] || github.event.workflow_run.pull_requests[0].number || github.run_id }}-refused-${IS_REFUSED_MANUAL_RUN}
       cancel-in-progress: false
     cache-mode: none
     permissions:
@@ -199,7 +199,8 @@ const RESOLVE_JOB = `  resolve-review-trigger:
     with:
       verify-proceed: \${{ needs.verify-trigger.outputs.proceed }}
       pr-number: \${{ inputs['pr-number'] }}
-      head-sha: \${{ inputs['head-sha'] }}`;
+      head-sha: \${{ inputs['head-sha'] }}
+      require-checks-for-ready: "true"`;
 
 function renderPrReview({ versionBumpApp } = {}) {
   return `name: On Pull Request Review
