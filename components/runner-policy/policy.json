@@ -315,6 +315,10 @@
       "allowedSecrets": [
         { "AGENT_CREDENTIAL": "${{ secrets.AGENT_CREDENTIAL }}" },
         {
+          "AGENT_CREDENTIAL": "${{ secrets.AGENT_CREDENTIAL }}",
+          "FALLBACK_AGENT_CREDENTIAL": "${{ secrets.FALLBACK_AGENT_CREDENTIAL }}"
+        },
+        {
           "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.REVIEWS_CLAUDE_CODE_OAUTH_TOKEN }}",
           "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"
         },
@@ -388,6 +392,10 @@
       "allowedSecretsMode": "alternatives",
       "allowedSecrets": [
         { "AGENT_CREDENTIAL": "${{ secrets.AGENT_CREDENTIAL }}" },
+        {
+          "AGENT_CREDENTIAL": "${{ secrets.AGENT_CREDENTIAL }}",
+          "FALLBACK_AGENT_CREDENTIAL": "${{ secrets.FALLBACK_AGENT_CREDENTIAL }}"
+        },
         {
           "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN }}",
           "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"
@@ -682,6 +690,10 @@
   "secretPresets": {
     "automations-alternatives": [
       { "AGENT_CREDENTIAL": "${{ secrets.AGENT_CREDENTIAL }}" },
+      {
+        "AGENT_CREDENTIAL": "${{ secrets.AGENT_CREDENTIAL }}",
+        "FALLBACK_AGENT_CREDENTIAL": "${{ secrets.FALLBACK_AGENT_CREDENTIAL }}"
+      },
       {
         "CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}",
         "FALLBACK_CLAUDE_CODE_OAUTH_TOKEN": "${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}"
