@@ -470,6 +470,15 @@ targets:
     managed:
       - ad-hoc-agent-caller
       - gardening-schedule-caller
+    locally-owned:
+      pr-review-caller:
+        reason: >-
+          Standalone public Go CLI with local CI and self-bootstrapped pr-check-contract.yml
+          instead of PR Require Checks; not enrolled in automated PR review lanes yet.
+      red-main-recovery-caller:
+        reason: >-
+          Uses local Go CI workflow instead of PR Require Checks; red-main recovery expects
+          PR Require Checks workflow_run events.
   melodic-software/github-iac:
     managed:
       - ad-hoc-agent-caller
