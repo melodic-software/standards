@@ -121,10 +121,10 @@ test("the review callers start after PR Require Checks completes, on unlabeled, 
       },
       source,
     );
-    assert.deepEqual(on.pull_request, { types: ["unlabeled"] }, source);
+    assert.deepEqual(on.pull_request, { types: ["unlabeled", "ready_for_review"] }, source);
     assert.equal(
       runName,
-      `\${{ github.event.workflow_run.actor.login == 'dependabot[bot]' && 'Dependabot' || 'PR' }} review \${{ github.event.workflow_run.head_sha || github.event.pull_request.number || inputs['pr-number'] }}`,
+      `\${{ github.event.workflow_run.actor.login == 'dependabot[bot]' && 'Dependabot' || 'PR' }} review \${{ github.event.workflow_run.head_sha || github.event.pull_request.head.sha || github.event.pull_request.number || inputs['pr-number'] }}`,
       source,
     );
     assert.deepEqual(
@@ -160,7 +160,7 @@ test("the review callers start after PR Require Checks completes, on unlabeled, 
   }
 });
 
-const REVIEW_RESOLVE_IF = `\${{ !cancelled() && vars.AUTOMATION_LANES_ENABLED == 'true' && vars.AUTOMATION_LANES_REPO_ENABLED == 'true' && (github.event_name != 'pull_request' || github.event.label.name == 'needs-human' || github.event.label.name == 'do-not-merge') }}`;
+const REVIEW_RESOLVE_IF = `\${{ !cancelled() && vars.AUTOMATION_LANES_ENABLED == 'true' && vars.AUTOMATION_LANES_REPO_ENABLED == 'true' && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || github.event.label.name == 'needs-human' || github.event.label.name == 'do-not-merge') }}`;
 const RED_MAIN_IF = `\${{ !cancelled() && vars.AUTOMATION_LANES_ENABLED == 'true' && vars.AUTOMATION_LANES_REPO_ENABLED == 'true' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'success') }}`;
 
 test("the synced review callers resolve both triggers in one shared job behind the lane switches", () => {
@@ -180,6 +180,7 @@ test("the synced review callers resolve both triggers in one shared job behind t
           "verify-proceed": `\${{ needs.verify-trigger.outputs.proceed }}`,
           "pr-number": `\${{ inputs['pr-number'] }}`,
           "head-sha": `\${{ inputs['head-sha'] }}`,
+          "require-checks-for-ready": "true",
         },
       },
       source,
@@ -452,7 +453,12 @@ const evaluateGroup = (group, contexts) =>
     return runInNewContext(script, contexts) ?? "";
   });
 
-const groupOf = ({ name, jobs }, id, { event, runEvent, pullRequest, proceed }, runId) =>
+const groupOf = (
+  { name, jobs },
+  id,
+  { event, runEvent, pullRequest, displayTitle, proceed },
+  runId,
+) =>
   evaluateGroup(jobs[id].concurrency.group, {
     github: {
       workflow: name,
@@ -461,6 +467,7 @@ const groupOf = ({ name, jobs }, id, { event, runEvent, pullRequest, proceed }, 
       event: {
         workflow_run: runEvent && {
           event: runEvent,
+          display_title: displayTitle,
           pull_requests: pullRequest ? [{ number: pullRequest }] : [],
         },
       },
@@ -470,7 +477,12 @@ const groupOf = ({ name, jobs }, id, { event, runEvent, pullRequest, proceed }, 
   });
 
 const manual = (proceed) => ({ event: "workflow_dispatch", pullRequest: "7", proceed });
-const afterRunOf = (runEvent, pullRequest) => ({ event: "workflow_run", runEvent, pullRequest });
+const afterRunOf = (runEvent, pullRequest, displayTitle) => ({
+  event: "workflow_run",
+  runEvent,
+  pullRequest,
+  displayTitle,
+});
 const REFUSED_MANUAL_RUNS = [manual("false"), manual(undefined)];
 
 for (const { sources, id, automatic, refused } of [
@@ -478,7 +490,7 @@ for (const { sources, id, automatic, refused } of [
     sources: ["components/pr-unblock/on-pull-request-unblock.yml"],
     id: "unblock-pull-request",
     automatic: [afterRunOf("pull_request", 7)],
-    refused: [afterRunOf("push")],
+    refused: [afterRunOf("push"), afterRunOf("pull_request", undefined, "7")],
   },
   {
     sources: [
