@@ -101,7 +101,8 @@ while read -r base tip; do
   fi
 
   cmd=("${preflight_cmd[@]}" check --changed --profile="$profile")
-  if git -C "$repo_root" rev-parse --verify --quiet "${base}^{commit}" >/dev/null 2>&1; then
+  if git -C "$repo_root" rev-parse --verify --quiet "${base}^{commit}" >/dev/null 2>&1 &&
+    git -C "$repo_root" merge-base --is-ancestor "$base" "$tip" 2>/dev/null; then
     cmd+=(--base "$base")
   fi
   if [[ -n "$only" ]]; then
