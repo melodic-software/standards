@@ -214,6 +214,10 @@ test("all 10 AI capabilities admit role OAuth+fallback and AGENT_CREDENTIAL via 
     const prefix = prefixOf(spec.role);
     for (const secrets of [
       { AGENT_CREDENTIAL: `\${{ secrets.AGENT_CREDENTIAL }}` },
+      {
+        AGENT_CREDENTIAL: `\${{ secrets.AGENT_CREDENTIAL }}`,
+        FALLBACK_AGENT_CREDENTIAL: `\${{ secrets.FALLBACK_AGENT_CREDENTIAL }}`,
+      },
       oauthSecrets(prefix),
       meteredSecrets(prefix),
     ]) {

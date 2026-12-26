@@ -25,7 +25,8 @@ jobs:
       && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
       && (github.event_name == 'workflow_dispatch'
         || github.event.issue_field_value.option.name == 'agent-ready'
-        || github.event.workflow_run.conclusion == 'success')
+        || (github.event.workflow_run.conclusion == 'success'
+          && github.event.workflow_run.event != 'pull_request'))
     cache-mode: none
     permissions:
       actions: read
@@ -51,7 +52,7 @@ jobs:
     uses: melodic-software/ci-workflows/.github/workflows/implement-work-item.yml@main
     with:
       issue-number: ${{ format('{0}', inputs['issue-number'] || github.event.issue.number || '') }}
-      options-json: ${{ format('{{"role":"automations","config-path":"automation.json","broker-url":{0},"broker-audience":{1},"traceparent":{2}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.verify-trigger.outputs.traceparent)) }}
+      options-json: ${{ format('{{"role":"automations","config-path":"automation.json","broker-url":{0},"broker-audience":{1},"traceparent":{2}}}', toJSON(vars.LANES_BROKER_URL || ''), toJSON(vars.LANES_BROKER_AUDIENCE || ''), toJSON(needs.verify-trigger.outputs.traceparent || '')) }}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}

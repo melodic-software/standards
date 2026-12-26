@@ -1,6 +1,10 @@
 name: On Work Admission
 
 on:
+  workflow_run:
+    workflows: [On Issue Triage, PR Require Checks]
+    branches: [main]
+    types: [completed]
   schedule:
     - cron: "23 4 * * *"
   workflow_dispatch:
@@ -36,7 +40,9 @@ jobs:
       && vars.AUTOMATION_LANES_ENABLED == 'true'
       && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
       && (github.event_name == 'schedule'
-        || needs.verify-trigger.outputs.proceed == 'true') }}
+        || needs.verify-trigger.outputs.proceed == 'true'
+        || (github.event.workflow_run.conclusion == 'success'
+          && github.event.workflow_run.event != 'pull_request')) }}
     concurrency:
       group: on-work-admission-admission
       cancel-in-progress: false

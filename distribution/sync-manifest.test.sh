@@ -579,8 +579,8 @@ assert_eq 'psscriptanalyzer materializes only its settings' \
 assert_eq 'the TypeScript base goes only to repositories with a tsconfig of their own' \
   '["melodic-software/agent-prompts","melodic-software/automation-console","melodic-software/ci-workflows","melodic-software/claude-code-plugins","melodic-software/games","melodic-software/mcp-servers"]' \
   "$(managing_targets tsconfig)"
-assert_eq 'the trusted accounts go only to the repository that tests against a copy' \
-  '["melodic-software/claude-code-plugins"]' "$(managing_targets trusted-actors)"
+assert_eq 'the trusted accounts go only to the repositories that consume a synced copy' \
+  '["melodic-software/claude-code-plugins","melodic-software/github-iac"]' "$(managing_targets trusted-actors)"
 assert_eq 'the check defaults go only to the repository that resolves the check options' \
   '["melodic-software/ci-workflows"]' "$(managing_targets check-defaults)"
 for component in comment-lint-engine hook-library worktree-reap; do
