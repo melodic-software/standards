@@ -214,13 +214,12 @@ test("each caller forwards exactly the secrets it needs", () => {
     "run-ad-hoc-agent",
     "run-gardening-schedule",
   ]);
+  const previewSecrets = ["CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID"];
   for (const { source, workflow } of callers) {
     for (const [id, job] of Object.entries(workflow.jobs)) {
-      assert.deepEqual(
-        Object.keys(job.secrets ?? {}),
-        agentJobs.has(id) ? names : [],
-        `${source}#${id}`,
-      );
+      const expectedSecrets =
+        id === "deploy-preview" ? previewSecrets : agentJobs.has(id) ? names : [];
+      assert.deepEqual(Object.keys(job.secrets ?? {}), expectedSecrets, `${source}#${id}`);
     }
   }
 });
@@ -574,6 +573,46 @@ test("gardening-schedule-caller triggers Mon/Wed/Fri and on workflow_dispatch wi
   assert.deepEqual(
     evaluateWorkflowIfComplexity([
       { path: ".github/workflows/on-gardening-schedule.yml", content: outputs[source] },
+    ]),
+    [],
+  );
+});
+
+test("preview-deploy-caller gates pull_request on same-repo preview label and exposes workflow_dispatch within if-complexity cap", () => {
+  const source = "components/preview-deploy/pr-deploy-preview.yml";
+  const workflow = parse(outputs[source]);
+  assert.deepEqual(Object.keys(workflow.on), ["pull_request", "workflow_dispatch"]);
+  assert.deepEqual(workflow.on.pull_request, {
+    types: ["labeled", "synchronize", "reopened"],
+  });
+  assert.deepEqual(Object.keys(workflow.on.workflow_dispatch.inputs), [
+    "project_name",
+    "build_dir",
+    "pr_number",
+    "preview_label",
+  ]);
+  assert.equal(workflow.on.workflow_dispatch.inputs.build_dir.default, "dist");
+  const job = workflow.jobs["deploy-preview"];
+  assert.ok(job.uses.endsWith("/release-deploy-preview.yml@main"));
+  assert.deepEqual(job.permissions, {
+    contents: "read",
+    "pull-requests": "write",
+  });
+  assert.ok(job.if.includes("github.event_name == 'workflow_dispatch'"));
+  assert.ok(job.if.includes("github.event.pull_request.head.repo.full_name == github.repository"));
+  assert.ok(job.if.includes("contains(github.event.pull_request.labels.*.name, 'preview')"));
+  assert.equal(job.with.provider, "cloudflare-pages");
+  assert.equal(
+    job.with["options-json"],
+    `\${{ format('{{"branch-name":{0}}}', toJSON(inputs.preview_label)) }}`,
+  );
+  assert.deepEqual(job.secrets, {
+    CLOUDFLARE_API_TOKEN: `\${{ secrets.CLOUDFLARE_API_TOKEN }}`,
+    CLOUDFLARE_ACCOUNT_ID: `\${{ secrets.CLOUDFLARE_ACCOUNT_ID }}`,
+  });
+  assert.deepEqual(
+    evaluateWorkflowIfComplexity([
+      { path: ".github/workflows/pr-deploy-preview.yml", content: outputs[source] },
     ]),
     [],
   );

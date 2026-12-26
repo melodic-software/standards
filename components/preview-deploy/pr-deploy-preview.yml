@@ -1,0 +1,56 @@
+name: PR Deploy Preview
+
+on:
+  pull_request:
+    types: [labeled, synchronize, reopened]
+  workflow_dispatch:
+    inputs:
+      project_name:
+        description: Target preview project name (defaults to repository name).
+        required: false
+        type: string
+        default: ""
+      build_dir:
+        description: Relative subdirectory containing built static/prototype assets.
+        required: false
+        type: string
+        default: dist
+      pr_number:
+        description: Optional pull request number for sticky automation-preview:v1 comment upsert.
+        required: false
+        type: string
+        default: ""
+      preview_label:
+        description: Optional preview branch label override (prefixed with preview- if needed).
+        required: false
+        type: string
+        default: ""
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || inputs.pr_number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  deploy-preview:
+    name: Deploy Preview
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+      contains(github.event.pull_request.labels.*.name, 'preview'))
+    cache-mode: none
+    permissions:
+      contents: read
+      pull-requests: write
+    uses: melodic-software/ci-workflows/.github/workflows/release-deploy-preview.yml@main
+    with:
+      provider: cloudflare-pages
+      project-name: ${{ inputs.project_name || github.event.repository.name }}
+      build-dir: ${{ inputs.build_dir || 'dist' }}
+      pr-number: ${{ inputs.pr_number || format('{0}', github.event.pull_request.number || '') }}
+      commit-sha: ${{ github.event.pull_request.head.sha || github.sha }}
+      options-json: ${{ format('{{"branch-name":{0}}}', toJSON(inputs.preview_label)) }}
+    secrets:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

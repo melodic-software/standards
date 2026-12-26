@@ -140,6 +140,9 @@ components:
   pr-unblock-caller:
     files:
       components/pr-unblock/on-pull-request-unblock.yml: .github/workflows/on-pull-request-unblock.yml
+  preview-deploy-caller:
+    files:
+      components/preview-deploy/pr-deploy-preview.yml: .github/workflows/pr-deploy-preview.yml
   psscriptanalyzer:
     files:
       PSScriptAnalyzerSettings.psd1: PSScriptAnalyzerSettings.psd1
@@ -311,6 +314,9 @@ targets:
       pr-unblock-caller:
         reason: >-
           Hosts verify-trigger.yml and unblock-pull-request.yml itself and calls them with `$/`.
+      preview-deploy-caller:
+        reason: >-
+          Hosts the release-deploy-preview.yml reusable itself and has no workflow that calls it.
       red-main-recovery-caller:
         reason: >-
           Hosts the recover-red-main.yml reusable itself and has no workflow that calls it.
