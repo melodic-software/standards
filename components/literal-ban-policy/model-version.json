@@ -4,7 +4,7 @@
     {
       "id": "model-version",
       "target": "content",
-      "pattern": "\\b(?:opus|sonnet|haiku|fable|mythos)(?<!https?:\\/\\/[^\\s\"]*)[- ]?[1-9]\\b(?!-7-5)(?![\\d.]*%)",
+      "pattern": "\\b(?<!https?:\\/\\/[^\\s\"]*)(?:(?:opus|sonnet|haiku|fable|mythos)[- ]?[1-9]\\b(?!-7-5)(?![\\d.]*%)|gpt[- ]?[3-9](?:\\.[0-9]+)?[a-z]?\\b|o[1-9][- ](?:mini|pro|preview)\\b|gemini[- ]?[1-9](?:\\.[0-9]+)?\\b)",
       "flags": "i",
       "pathGlobs": ["**"],
       "excludeGlobs": [

@@ -150,5 +150,42 @@ for tool in jq node python3; do
   assert_contains "$tool: malformed JSON explain state" "automation.json: unparsed" "$err"
 done
 
+R_PROJ="$TMP/r-proj"
+R_AGENT="$TMP/r-agent"
+R_CLAUDE="$TMP/r-claude"
+R_CWD="$TMP/r-cwd"
+for pair in "$R_PROJ:proj-home" "$R_AGENT:agent-home" "$R_CLAUDE:claude-home" "$R_CWD:cwd-home"; do
+  rdir="${pair%%:*}"
+  hdir="${pair#*:}"
+  make_repo "$rdir"
+  mkdir -p "$rdir/$hdir"
+  : >"$rdir/$hdir/.gitkeep"
+  printf '{"conventions":{"home":"%s"}}\n' "$hdir" >"$rdir/automation.json"
+done
+
+out="$(cd "$R_CWD" && env -u PROJECT_ROOT -u AGENT_WORKSPACE_DIR -u CLAUDE_PROJECT_DIR \
+  AGENT_WORKSPACE_DIR="$R_AGENT" CLAUDE_PROJECT_DIR="$R_CLAUDE" \
+  bash "$SUT" --root "$R1" 2>/dev/null)"
+assert_eq "--root overrides all root env vars rc" "0" "$?"
+assert_eq "--root overrides all root env vars stdout" "config" "$out"
+
+out="$(cd "$R_CWD" && env -u PROJECT_ROOT -u AGENT_WORKSPACE_DIR -u CLAUDE_PROJECT_DIR \
+  PROJECT_ROOT="$R_PROJ" AGENT_WORKSPACE_DIR="$R_AGENT" CLAUDE_PROJECT_DIR="$R_CLAUDE" \
+  bash "$SUT" 2>/dev/null)"
+assert_eq "AGENT_WORKSPACE_DIR beats CLAUDE_PROJECT_DIR and ignores PROJECT_ROOT rc" "0" "$?"
+assert_eq "AGENT_WORKSPACE_DIR beats CLAUDE_PROJECT_DIR and ignores PROJECT_ROOT stdout" "agent-home" "$out"
+
+out="$(cd "$R_CWD" && env -u PROJECT_ROOT -u AGENT_WORKSPACE_DIR -u CLAUDE_PROJECT_DIR \
+  AGENT_WORKSPACE_DIR="" CLAUDE_PROJECT_DIR="$R_CLAUDE" \
+  bash "$SUT" 2>/dev/null)"
+assert_eq "CLAUDE_PROJECT_DIR fallback resolves when AGENT_WORKSPACE_DIR is empty rc" "0" "$?"
+assert_eq "CLAUDE_PROJECT_DIR fallback resolves when AGENT_WORKSPACE_DIR is empty stdout" "claude-home" "$out"
+
+out="$(cd "$R_CWD" && env -u PROJECT_ROOT -u AGENT_WORKSPACE_DIR -u CLAUDE_PROJECT_DIR \
+  PROJECT_ROOT="$R_PROJ" \
+  bash "$SUT" 2>/dev/null)"
+assert_eq "cwd fallback ignores generic PROJECT_ROOT when agent vars are unset rc" "0" "$?"
+assert_eq "cwd fallback ignores generic PROJECT_ROOT when agent vars are unset stdout" "cwd-home" "$out"
+
 echo "PASS=$PASS FAIL=$FAIL"
 ((FAIL == 0))

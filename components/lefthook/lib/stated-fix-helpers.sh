@@ -33,7 +33,15 @@ run_job() {
   local job="$1"
   shift
   git -C "$consumer" add -A
-  out="$(cd "$consumer" && env -u GITHUB_ACTIONS CLAUDECODE=1 sh "$remote/.lefthook/pre-commit/${job%-extensionless}.sh" "$@" 2>&1)"
+  local -a agent_env=()
+  if [[ -n "${AI_AGENT:-}" ]]; then
+    agent_env=(AI_AGENT="$AI_AGENT")
+  elif [[ "${CLAUDECODE:-}" == 1 ]]; then
+    agent_env=(CLAUDECODE=1)
+  else
+    agent_env=(AI_AGENT=1)
+  fi
+  out="$(cd "$consumer" && env -u GITHUB_ACTIONS "${agent_env[@]}" sh "$remote/.lefthook/pre-commit/${job%-extensionless}.sh" "$@" 2>&1)"
   rc=$?
 }
 
