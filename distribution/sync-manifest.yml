@@ -553,6 +553,7 @@ targets:
       - pr-merge-caller
       - pr-review-caller
       - pr-unblock-caller
+      - preview-deploy-caller
       - red-main-recovery-caller
       - repository-text
       - telemetry-schedule-caller
