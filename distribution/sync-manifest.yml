@@ -207,9 +207,11 @@ components:
 targets:
   melodic-software/.github:
     managed:
+      - ad-hoc-agent-caller
       - codeql-scan
       - command-label-caller
       - editorconfig
+      - gardening-schedule-caller
       - issue-forms
       - issue-triage-caller
       - pr-check-contract-caller
@@ -340,10 +342,12 @@ targets:
         components/configuration-switches/switches.json: src/ClaudeCodeAccountRotation.Core/Configuration/switches.json
   melodic-software/claude-code-plugins:
     managed:
+      - ad-hoc-agent-caller
       - biome
       - codeql-scan
       - comment-lint-engine
       - editorconfig
+      - gardening-schedule-caller
       - hook-library
       - issue-body-contract-bugs
       - issue-body-contract-work-items
@@ -462,6 +466,10 @@ targets:
         reason: >-
           Generates part of its .gitattributes from its engine files, so the canonical copy would
           drop the art, sound and engine rules.
+  melodic-software/gh-preflight:
+    managed:
+      - ad-hoc-agent-caller
+      - gardening-schedule-caller
   melodic-software/github-iac:
     managed:
       - ad-hoc-agent-caller

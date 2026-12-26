@@ -10,5 +10,5 @@ Sync-managed thin caller workflow (`.github/workflows/on-ad-hoc-agent.yml`) rend
 
 ## Contract
 
-- Triggers strictly on `workflow_dispatch` with operator/console inputs (`capability`, `mode`, `task_instructions`, `issue_artifact_ref`, `exclude_paths`, `base_branch`), gated on `AUTOMATION_LANES_ENABLED == 'true'`, `AUTOMATION_LANES_REPO_ENABLED == 'true'`, and `github.ref == format('refs/heads/{0}', github.event.repository.default_branch)` before any runner starts.
+- Triggers strictly on `workflow_dispatch` with operator/console inputs (`capability`, `mode`, `task_instructions`, `issue_artifact_ref`, `exclude_paths`, `context_repos`, `context_repo_ids`, `prefetch_urls`, `base_branch`), gated on `AUTOMATION_LANES_ENABLED == 'true'`, `AUTOMATION_LANES_REPO_ENABLED == 'true'`, and `github.ref == format('refs/heads/{0}', github.event.repository.default_branch)` before any runner starts.
 - Delegates directly to `melodic-software/ci-workflows/.github/workflows/ad-hoc-agent.yml@main` (`actions.lock: []`) with least-privilege permissions (`actions: read`, `contents: read`, `id-token: write`, `issues: read`, `pull-requests: read`) and the `automations` role secrets.

@@ -3,6 +3,8 @@ name: On Gardening Schedule
 on:
   schedule:
     - cron: "17 6 * * 1"
+    - cron: "17 6 * * 3"
+    - cron: "17 6 * * 5"
   workflow_dispatch:
     inputs:
       capability:
@@ -47,7 +49,7 @@ jobs:
       pull-requests: read
     uses: melodic-software/ci-workflows/.github/workflows/ad-hoc-agent.yml@main
     with:
-      capability: ${{ inputs.capability || 'simplify-code' }}
+      capability: ${{ inputs.capability || (github.event.schedule == '17 6 * * 3' && 'perf-hill-climb') || (github.event.schedule == '17 6 * * 5' && 'doc-ablation') || 'simplify-code' }}
       mode: ${{ inputs.mode || 'readonly' }}
       base-branch: ${{ inputs.base_branch || 'main' }}
       options-json: ${{ format('{{"role":"automations","config-path":"automation.json","broker-url":{0},"broker-audience":{1}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE)) }}

@@ -753,6 +753,21 @@ on:
         required: false
         type: string
         default: ""
+      context_repos:
+        description: Optional comma/newline-separated or JSON array of same-owner sibling repos (owner/repo, max 5) staged read-only.
+        required: false
+        type: string
+        default: ""
+      context_repo_ids:
+        description: Optional numeric repository IDs matching context_repos (private/internal callers only; leave empty on public repos).
+        required: false
+        type: string
+        default: ""
+      prefetch_urls:
+        description: Optional comma/newline-separated or JSON array of allowlisted HTTPS doc URLs or 40-hex SHA-pinned raw URLs (max 10).
+        required: false
+        type: string
+        default: ""
       base_branch:
         description: Target base branch for analysis or draft PR creation.
         required: false
@@ -783,7 +798,7 @@ jobs:
       issue-artifact-ref: \${{ inputs.issue_artifact_ref || '' }}
       exclude-paths: \${{ inputs.exclude_paths || '' }}
       base-branch: \${{ inputs.base_branch || 'main' }}
-      options-json: \${{ format('{{"role":"automations","config-path":"automation.json","broker-url":{0},"broker-audience":{1}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE)) }}
+      options-json: \${{ format('{{"role":"automations","config-path":"automation.json","broker-url":{0},"broker-audience":{1},"context-repos":{2},"context-repo-ids":{3},"prefetch-urls":{4}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(inputs.context_repos), toJSON(inputs.context_repo_ids), toJSON(inputs.prefetch_urls)) }}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
@@ -796,6 +811,8 @@ function renderGardeningSchedule() {
 on:
   schedule:
     - cron: "17 6 * * 1"
+    - cron: "17 6 * * 3"
+    - cron: "17 6 * * 5"
   workflow_dispatch:
     inputs:
       capability:
@@ -840,7 +857,7 @@ jobs:
       pull-requests: read
     uses: ${ciUses(".github/workflows/ad-hoc-agent.yml")}
     with:
-      capability: \${{ inputs.capability || 'simplify-code' }}
+      capability: \${{ inputs.capability || (github.event.schedule == '17 6 * * 3' && 'perf-hill-climb') || (github.event.schedule == '17 6 * * 5' && 'doc-ablation') || 'simplify-code' }}
       mode: \${{ inputs.mode || 'readonly' }}
       base-branch: \${{ inputs.base_branch || 'main' }}
       options-json: \${{ format('{{"role":"automations","config-path":"automation.json","broker-url":{0},"broker-audience":{1}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE)) }}
