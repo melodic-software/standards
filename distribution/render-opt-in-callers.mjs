@@ -183,7 +183,7 @@ on:
 permissions: {}
 
 concurrency:
-  group: \${{ github.workflow }}-\${{ github.event.pull_request.number || inputs.target_number || github.run_id }}
+  group: \${{ github.workflow }}-\${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 jobs:

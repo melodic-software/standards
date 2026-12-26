@@ -592,6 +592,10 @@ test("preview-deploy-caller gates pull_request on same-repo preview label and ex
     "preview_alias",
   ]);
   assert.equal(workflow.on.workflow_dispatch.inputs.build_dir.default, "dist");
+  assert.equal(
+    workflow.concurrency.group,
+    `\${{ github.workflow }}-\${{ github.event.pull_request.number || github.run_id }}`,
+  );
   const job = workflow.jobs["deploy-preview"];
   assert.ok(job.uses.endsWith("/release-deploy-preview.yml@main"));
   assert.deepEqual(job.permissions, {
