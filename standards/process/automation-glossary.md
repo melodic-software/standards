@@ -10,11 +10,11 @@ One kind of work that automation can do for a repository, such as reviewing a pu
 
 ### Checkpoint
 
-A saved mid-run patch and state record on a work branch and issue comment that lets a later **Leg** or different **Harness** resume unfinished work without starting over. Distinct from a handoff, which is the runtime decision to stop one leg on a credential limit and pass control to the next.
+A saved mid-run patch and state record on a work branch and issue comment that lets a later **Leg** or different **Harness** resume unfinished work without starting over. Distinct from the factory handoff envelope that transfers work between a local session and a remote **Lane**.
 
 ### Effect
 
-A named read or write scope that a **Capability** may request from the token broker, such as `read-only`, `issue-write`, `branch-push`, `pull-request-write` or `merge-queue`. The broker translates an effect into a least-privilege GitHub token grant; what an agent's tools may do inside its sandbox is a permission, not an effect.
+A named read or write scope that a **Capability** may request from the token broker, such as `read-only` or `branch-push` (the `allowedEffects` enum owns the full list). The broker translates an effect into a least-privilege GitHub token grant; what an agent's tools may do inside its sandbox is a permission, not an effect.
 
 ### Harness
 
@@ -32,7 +32,7 @@ Avoid: credential attempt.
 
 ### Provider
 
-The model vendor or authentication backend behind one or more **Harnesses**, such as `anthropic` or `openai`. Credentials, breakers and quota limits belong to a provider; CLI flags, stream formats and sandboxes belong to a harness.
+The model vendor or authentication backend behind one or more **Harnesses**, such as `anthropic` or `openai`. Credentials, breakers and quota limits belong to a provider; CLI flags, stream formats and sandboxes belong to a harness. The `provider` keys under `secrets` and `workTracking` in `automation.json` name a secret source and an issue tracker, not this.
 
 ### Stage
 
