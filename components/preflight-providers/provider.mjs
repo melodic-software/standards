@@ -8,9 +8,21 @@ import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
 import { originRepository } from "../github-actions-conventions/origin-repository.mjs";
+import { runAutomationSchema } from "./automation-schema.mjs";
+import { runBiomeCheck } from "./biome-check.mjs";
+import { runCommentHygiene } from "./comment-hygiene.mjs";
+import { runCommentLint } from "./comment-lint.mjs";
+import { makeDiagnostic } from "./diagnostic.mjs";
+import { runExecBit } from "./exec-bit.mjs";
 import { resolveDefaultBaseRef } from "./git-base.mjs";
+import { runKnipCheck } from "./knip-check.mjs";
+import { runLycheeOffline } from "./lychee-offline.mjs";
 import { runManagedFilesGuard } from "./managed-files-guard.mjs";
+import { runMaxFileLines } from "./max-file-lines.mjs";
 import { runMergeRisk } from "./merge-risk.mjs";
+import { runPreCommitContent } from "./pre-commit-content.mjs";
+import { runRuffCheck } from "./ruff-check.mjs";
+import { runTyCheck } from "./ty-check.mjs";
 
 export const SCHEMA_VERSION = "preflight.provider.v1";
 
@@ -27,23 +39,6 @@ const VISIBILITY_ENV_KEYS = ["CI_REPOSITORY_VISIBILITY", "PREFLIGHT_VISIBILITY"]
 
 let cachedManifest = null;
 let cachedLiteralBan = null;
-
-function makeDiagnostic({ checkId, rule, severity = "error", file, line, message, remediation }) {
-  const diagnostic = { checkId, severity, message };
-  if (typeof rule === "string" && rule.length > 0) {
-    diagnostic.rule = rule;
-  }
-  if (typeof file === "string" && file.length > 0) {
-    diagnostic.file = file.replaceAll("\\", "/");
-  }
-  if (Number.isInteger(line) && line > 0) {
-    diagnostic.line = line;
-  }
-  if (typeof remediation === "string" && remediation.length > 0) {
-    diagnostic.remediation = remediation;
-  }
-  return diagnostic;
-}
 
 export async function loadManifest() {
   if (cachedManifest !== null) {
@@ -370,6 +365,17 @@ const CHECK_HANDLERS = new Map([
   ["managed-files-guard", runManagedFilesGuard],
   ["merge-risk", runMergeRisk],
   ["glossary-policy", runGlossaryPolicy],
+  ["exec-bit", runExecBit],
+  ["pre-commit-content", runPreCommitContent],
+  ["comment-lint", runCommentLint],
+  ["lychee-offline", runLycheeOffline],
+  ["ty", runTyCheck],
+  ["max-file-lines", runMaxFileLines],
+  ["comment-hygiene", runCommentHygiene],
+  ["automation-schema", runAutomationSchema],
+  ["biome", runBiomeCheck],
+  ["ruff", runRuffCheck],
+  ["knip", runKnipCheck],
 ]);
 
 export const CHECK_IDS = Object.freeze([...CHECK_HANDLERS.keys()]);
@@ -444,7 +450,12 @@ async function runDescribeCommand(rest, stdout) {
   const repoRoot = resolveRepoRoot(values.repo);
   const manifest = await loadManifest();
   stdout.write(
-    `${JSON.stringify({ schemaVersion: SCHEMA_VERSION, repoRoot, providers: manifest.providers })}\n`,
+    `${JSON.stringify({
+      schemaVersion: SCHEMA_VERSION,
+      repoRoot,
+      prContractPolicy: manifest.prContractPolicy,
+      providers: manifest.providers,
+    })}\n`,
   );
   return 0;
 }

@@ -32,3 +32,20 @@ export function resolveDefaultBaseRef(repoRoot) {
   }
   return "";
 }
+
+export function resolveGitSha(repoRoot, ref) {
+  const res = spawnSync("git", ["-C", repoRoot, "rev-parse", "--verify", "--quiet", ref], {
+    encoding: "utf8",
+  });
+  return res.status === 0 ? res.stdout.trim() : "";
+}
+
+export function resolveMergeBase(repoRoot, headSha, baseRef) {
+  if (!headSha || !baseRef) {
+    return "";
+  }
+  const res = spawnSync("git", ["-C", repoRoot, "merge-base", headSha, baseRef], {
+    encoding: "utf8",
+  });
+  return res.status === 0 ? res.stdout.trim() : "";
+}

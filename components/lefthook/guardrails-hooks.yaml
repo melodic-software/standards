@@ -25,3 +25,13 @@ pre-push:
       script: standards-pre-push-identity.sh
       runner: sh
       use_stdin: true
+    - name: standards-pre-push-preflight
+      tags:
+        - lint
+        - preflight
+        - gh-preflight
+        - pre-push
+      script: standards-pre-push-preflight.sh
+      runner: sh
+      use_stdin: true
+      fail_text: "Fix each gh preflight finding above following its remediation line. Not a fix: skipping pre-push or loosening the check policy."

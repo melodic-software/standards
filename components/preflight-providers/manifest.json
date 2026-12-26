@@ -1,5 +1,6 @@
 {
   "schemaVersion": "preflight.provider.v1",
+  "prContractPolicy": "../pr-convention-policy/policy.json",
   "providers": [
     {
       "id": "runner-roles",
@@ -140,6 +141,171 @@
         "--files-stdin"
       ],
       "timeoutSeconds": 15
+    },
+    {
+      "id": "exec-bit",
+      "summary": "Verifies files starting with a shebang have executable mode in the git index and on disk",
+      "surfaces": ["scripts", "code"],
+      "profile": "fast",
+      "matchGlobs": ["**/*"],
+      "command": ["node", "${PROVIDER_DIR}/provider.mjs"],
+      "describeArgs": ["describe", "--repo", "${REPO_ROOT}"],
+      "checkArgs": ["check", "--repo", "${REPO_ROOT}", "--check", "exec-bit", "--files-stdin"],
+      "timeoutSeconds": 10
+    },
+    {
+      "id": "pre-commit-content",
+      "summary": "Runs standards pre-commit and pre-push content guardrails (secrets and machine-specific paths)",
+      "surfaces": ["code", "docs", "security"],
+      "profile": "fast",
+      "matchGlobs": ["**/*"],
+      "command": ["node", "${PROVIDER_DIR}/provider.mjs"],
+      "describeArgs": ["describe", "--repo", "${REPO_ROOT}"],
+      "checkArgs": [
+        "check",
+        "--repo",
+        "${REPO_ROOT}",
+        "--check",
+        "pre-commit-content",
+        "--files-stdin"
+      ],
+      "timeoutSeconds": 30
+    },
+    {
+      "id": "comment-lint",
+      "summary": "Enforces repository comment-policy rules over uncommitted and branch-diff code changes",
+      "surfaces": ["code"],
+      "profile": "fast",
+      "matchGlobs": ["**/*"],
+      "command": ["node", "${PROVIDER_DIR}/provider.mjs"],
+      "describeArgs": ["describe", "--repo", "${REPO_ROOT}"],
+      "checkArgs": ["check", "--repo", "${REPO_ROOT}", "--check", "comment-lint", "--files-stdin"],
+      "timeoutSeconds": 30
+    },
+    {
+      "id": "lychee-offline",
+      "summary": "Checks local markdown links and anchors offline using standards and repo lychee.toml",
+      "surfaces": ["docs"],
+      "profile": "fast",
+      "matchGlobs": ["*.md", "**/*.md"],
+      "command": ["node", "${PROVIDER_DIR}/provider.mjs"],
+      "describeArgs": ["describe", "--repo", "${REPO_ROOT}"],
+      "checkArgs": [
+        "check",
+        "--repo",
+        "${REPO_ROOT}",
+        "--check",
+        "lychee-offline",
+        "--files-stdin"
+      ],
+      "timeoutSeconds": 30
+    },
+    {
+      "id": "ty",
+      "summary": "Type-checks changed Python files with Astral ty layered over standards ty.toml",
+      "surfaces": ["python"],
+      "profile": "fast",
+      "matchGlobs": ["*.{py,pyi}", "**/*.{py,pyi}"],
+      "command": ["node", "${PROVIDER_DIR}/provider.mjs"],
+      "describeArgs": ["describe", "--repo", "${REPO_ROOT}"],
+      "checkArgs": ["check", "--repo", "${REPO_ROOT}", "--check", "ty", "--files-stdin"],
+      "timeoutSeconds": 30
+    },
+    {
+      "id": "max-file-lines",
+      "summary": "Enforces standards max-file-lines policy on changed files",
+      "surfaces": ["code", "docs"],
+      "profile": "fast",
+      "matchGlobs": ["**/*"],
+      "command": ["node", "${PROVIDER_DIR}/provider.mjs"],
+      "describeArgs": ["describe", "--repo", "${REPO_ROOT}"],
+      "checkArgs": [
+        "check",
+        "--repo",
+        "${REPO_ROOT}",
+        "--check",
+        "max-file-lines",
+        "--files-stdin"
+      ],
+      "timeoutSeconds": 15
+    },
+    {
+      "id": "comment-hygiene",
+      "summary": "Scans changed files for disallowed comment markers (FIXME, HACK, XXX, bare TODO, tracker refs)",
+      "surfaces": ["code"],
+      "profile": "fast",
+      "matchGlobs": ["**/*"],
+      "command": ["node", "${PROVIDER_DIR}/provider.mjs"],
+      "describeArgs": ["describe", "--repo", "${REPO_ROOT}"],
+      "checkArgs": [
+        "check",
+        "--repo",
+        "${REPO_ROOT}",
+        "--check",
+        "comment-hygiene",
+        "--files-stdin"
+      ],
+      "timeoutSeconds": 15
+    },
+    {
+      "id": "automation-schema",
+      "summary": "Validates automation.json against ci-workflows schemas/v1/automation.schema.json",
+      "surfaces": ["config"],
+      "profile": "fast",
+      "matchGlobs": ["automation.json", ".github/automation.json"],
+      "command": ["node", "${PROVIDER_DIR}/provider.mjs"],
+      "describeArgs": ["describe", "--repo", "${REPO_ROOT}"],
+      "checkArgs": [
+        "check",
+        "--repo",
+        "${REPO_ROOT}",
+        "--check",
+        "automation-schema",
+        "--files-stdin"
+      ],
+      "timeoutSeconds": 10
+    },
+    {
+      "id": "biome",
+      "summary": "Runs Biome lint and format checks on changed JS, TS, JSON, CSS, and HTML files",
+      "surfaces": ["javascript", "typescript", "json"],
+      "profile": "fast",
+      "matchGlobs": [
+        "*.{ts,tsx,js,jsx,mjs,cjs,mts,cts,css,html,htm,json,jsonc}",
+        "**/*.{ts,tsx,js,jsx,mjs,cjs,mts,cts,css,html,htm,json,jsonc}"
+      ],
+      "command": ["node", "${PROVIDER_DIR}/provider.mjs"],
+      "describeArgs": ["describe", "--repo", "${REPO_ROOT}"],
+      "checkArgs": ["check", "--repo", "${REPO_ROOT}", "--check", "biome", "--files-stdin"],
+      "timeoutSeconds": 20
+    },
+    {
+      "id": "ruff",
+      "summary": "Runs Ruff Python lint checks layered with standards ruff.toml on changed Python files",
+      "surfaces": ["python"],
+      "profile": "fast",
+      "matchGlobs": ["*.{py,pyi}", "**/*.{py,pyi}"],
+      "command": ["node", "${PROVIDER_DIR}/provider.mjs"],
+      "describeArgs": ["describe", "--repo", "${REPO_ROOT}"],
+      "checkArgs": ["check", "--repo", "${REPO_ROOT}", "--check", "ruff", "--files-stdin"],
+      "timeoutSeconds": 20
+    },
+    {
+      "id": "knip",
+      "summary": "Detects unused JS/TS files, exports, and dependencies with knip (full profile)",
+      "surfaces": ["javascript", "typescript"],
+      "profile": "full",
+      "matchGlobs": [
+        "package.json",
+        "knip.json",
+        "*.{ts,tsx,js,jsx,mjs,cjs,mts,cts}",
+        "**/*.{ts,tsx,js,jsx,mjs,cjs,mts,cts}"
+      ],
+      "command": ["node", "${PROVIDER_DIR}/provider.mjs"],
+      "describeArgs": ["describe", "--repo", "${REPO_ROOT}"],
+      "checkArgs": ["check", "--repo", "${REPO_ROOT}", "--check", "knip", "--files-stdin"],
+      "timeoutSeconds": 45
+>>>>>>> 7301528f (feat(preflight): add pre-commit parity providers, PR policy link, and default pre-push hook)
     }
   ]
 }

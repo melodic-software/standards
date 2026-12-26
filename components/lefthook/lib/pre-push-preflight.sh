@@ -16,8 +16,10 @@ checks_init pre-push "$@" || exit 0
 [[ -s "$CHECKS_TMP/push-ranges" ]] || exit 0
 repo_root="$PWD"
 
+DEFAULT_PREFLIGHT_BUDGET_MS=3000
 profile="${STANDARDS_PRE_PUSH_PREFLIGHT_PROFILE:-fast}"
 only="${STANDARDS_PRE_PUSH_PREFLIGHT_ONLY:-}"
+export GH_PREFLIGHT_BUDGET_MS="${STANDARDS_PRE_PUSH_PREFLIGHT_BUDGET_MS:-$DEFAULT_PREFLIGHT_BUDGET_MS}"
 
 preflight_cmd=()
 
