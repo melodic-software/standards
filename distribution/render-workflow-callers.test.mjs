@@ -121,10 +121,10 @@ test("the review callers start after PR Require Checks completes, on unlabeled, 
       },
       source,
     );
-    assert.deepEqual(on.pull_request, { types: ["unlabeled"] }, source);
+    assert.deepEqual(on.pull_request, { types: ["unlabeled", "ready_for_review"] }, source);
     assert.equal(
       runName,
-      `\${{ github.event.workflow_run.actor.login == 'dependabot[bot]' && 'Dependabot' || 'PR' }} review \${{ github.event.workflow_run.head_sha || github.event.pull_request.number || inputs['pr-number'] }}`,
+      `\${{ github.event.workflow_run.actor.login == 'dependabot[bot]' && 'Dependabot' || 'PR' }} review \${{ github.event.workflow_run.head_sha || github.event.pull_request.head.sha || github.event.pull_request.number || inputs['pr-number'] }}`,
       source,
     );
     assert.deepEqual(
@@ -160,7 +160,7 @@ test("the review callers start after PR Require Checks completes, on unlabeled, 
   }
 });
 
-const REVIEW_RESOLVE_IF = `\${{ !cancelled() && vars.AUTOMATION_LANES_ENABLED == 'true' && vars.AUTOMATION_LANES_REPO_ENABLED == 'true' && (github.event_name != 'pull_request' || github.event.label.name == 'needs-human' || github.event.label.name == 'do-not-merge') }}`;
+const REVIEW_RESOLVE_IF = `\${{ !cancelled() && vars.AUTOMATION_LANES_ENABLED == 'true' && vars.AUTOMATION_LANES_REPO_ENABLED == 'true' && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || github.event.label.name == 'needs-human' || github.event.label.name == 'do-not-merge') }}`;
 const RED_MAIN_IF = `\${{ !cancelled() && vars.AUTOMATION_LANES_ENABLED == 'true' && vars.AUTOMATION_LANES_REPO_ENABLED == 'true' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'success') }}`;
 
 test("the synced review callers resolve both triggers in one shared job behind the lane switches", () => {

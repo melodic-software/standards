@@ -166,7 +166,7 @@ ${VERIFY_TRIGGER_JOB}
     needs: [verify-trigger]
     if: ${LANES_ENABLED}
     concurrency:
-      group: \${{ github.workflow }}-\${{ inputs['pr-number'] || github.event.workflow_run.pull_requests[0].number || github.run_id }}-refused-${IS_REFUSED_MANUAL_RUN}
+      group: \${{ github.workflow }}-\${{ inputs['pr-number'] || github.event.workflow_run.pull_requests[0].number || github.event.workflow_run.display_title || github.run_id }}-refused-${IS_REFUSED_MANUAL_RUN}
       cancel-in-progress: false
     cache-mode: none
     permissions:
@@ -190,7 +190,7 @@ const RESOLVE_JOB = `  resolve-review-trigger:
     needs: [verify-trigger]
     if: >-
       \${{ !cancelled() && vars.AUTOMATION_LANES_ENABLED == 'true' && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
-      && (github.event_name != 'pull_request' || github.event.label.name == 'needs-human' || github.event.label.name == 'do-not-merge') }}
+      && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || github.event.label.name == 'needs-human' || github.event.label.name == 'do-not-merge') }}
     permissions:
       actions: read
       pull-requests: read
@@ -203,14 +203,14 @@ const RESOLVE_JOB = `  resolve-review-trigger:
 
 function renderPrReview({ versionBumpApp } = {}) {
   return `name: On Pull Request Review
-run-name: \${{ github.event.workflow_run.actor.login == 'dependabot[bot]' && 'Dependabot' || 'PR' }} review \${{ github.event.workflow_run.head_sha || github.event.pull_request.number || inputs['pr-number'] }}
+run-name: \${{ github.event.workflow_run.actor.login == 'dependabot[bot]' && 'Dependabot' || 'PR' }} review \${{ github.event.workflow_run.head_sha || github.event.pull_request.head.sha || github.event.pull_request.number || inputs['pr-number'] }}
 
 on:
   workflow_run:
     workflows: [PR Require Checks]
     types: [completed]
   pull_request:
-    types: [unlabeled]
+    types: [unlabeled, ready_for_review]
   workflow_dispatch:
     inputs:
       pr-number:
