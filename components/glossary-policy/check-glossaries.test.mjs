@@ -607,6 +607,42 @@ test("HTML comments are masked without corrupting line numbers or masking inside
     indentedCodeAndMultilineSpan.findings.map((f) => ({ rule: f.rule, line: f.line })),
     [{ rule: "broken-relative-link", line: 11 }],
   );
+
+  const nestedListContinuations = validateGlossaries({
+    config: BASE_CONFIG,
+    files: {
+      "GLOSSARY-MAP.md": [
+        "# Glossary map",
+        "",
+        "## Contexts",
+        "",
+        "- Group A",
+        "",
+        "  Indented description paragraph.",
+        "",
+        "    - [Alpha](alpha/GLOSSARY.md)",
+        "",
+        "- Group B",
+        "",
+        "  ```text",
+        "  indented fence inside list item",
+        "  ```",
+        "",
+        "    - [Beta](beta/GLOSSARY.md)",
+        "",
+        "- Group C",
+        "",
+        "  <!-- indented comment inside list item -->",
+        "",
+        "    - [Gamma](gamma/GLOSSARY.md)",
+      ].join("\n"),
+      "alpha/GLOSSARY.md": "# Alpha\n\n## Account\n\nAlpha account.\n",
+      "beta/GLOSSARY.md": "# Beta\n\n## Invoice\n\nBeta invoice.\n",
+      "gamma/GLOSSARY.md": "# Gamma\n\n## Ledger\n\nGamma ledger.\n",
+    },
+  });
+  assert.deepEqual(nestedListContinuations.findings, []);
+  assert.equal(nestedListContinuations.stats.glossaryCount, 3);
 });
 
 test("Setext headings resolve as linked anchors while respecting CommonMark rules and ATX-only glossaries", () => {
@@ -725,6 +761,44 @@ test("Setext headings resolve as linked anchors while respecting CommonMark rule
     thematicBreakNotFrontmatter.map((h) => ({ level: h.level, slug: h.slug, style: h.style })),
     [{ level: 2, slug: "definition", style: "setext" }],
   );
+
+  const inlineCommentBlockSyntax = extractHeadings(
+    [
+      "##<!-- note --> Not ATX",
+      "",
+      "Not Setext",
+      "--- <!-- note -->",
+      "",
+      "Title <!-- note",
+      "continued -->",
+      "---",
+    ].join("\n"),
+  );
+  assert.deepEqual(
+    inlineCommentBlockSyntax.map((h) => ({ level: h.level, slug: h.slug, style: h.style })),
+    [{ level: 2, slug: "title", style: "setext" }],
+  );
+
+  const boldDefBeforeDashSeparator = validateGlossaries({
+    config: BASE_CONFIG,
+    files: {
+      "GLOSSARY.md": [
+        "# Glossary",
+        "",
+        "## Account",
+        "",
+        "Valid ATX term.",
+        "",
+        "**Order**: A purchase.",
+        "---",
+      ].join("\n"),
+    },
+  });
+  assert.deepEqual(
+    boldDefBeforeDashSeparator.findings.map((f) => ({ rule: f.rule, line: f.line })),
+    [{ rule: "bold-term-definition", line: 7 }],
+  );
+  assert.equal(boldDefBeforeDashSeparator.stats.termCount, 1);
 
   const falseAnchorLinks = validateGlossaries({
     config: BASE_CONFIG,

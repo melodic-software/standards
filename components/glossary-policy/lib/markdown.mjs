@@ -1,8 +1,16 @@
 const MAX_INDENT_SPACES = 3;
+const TAB_WIDTH = 4;
 const HTML_COMMENT_OPEN = "<!--";
 const HTML_COMMENT_CLOSE = "-->";
 const HTML_COMMENT_CLOSE_SEARCH_OFFSET = 2;
 const BLOCK_INDENT_SUPPRESS = "    ";
+
+const LINE_KIND = Object.freeze({
+  IGNORED: "ignored",
+  BLANK: "blank",
+  ATX: "atx",
+  CONTENT: "content",
+});
 
 export const HEADING_STYLE = Object.freeze({
   ATX: "atx",
@@ -31,6 +39,7 @@ const UNORDERED_LIST_ITEM_RE = /^[ ]{0,3}[-+*](?:[ \t]+|$)/u;
 const UNORDERED_LIST_INTERRUPT_RE = /^[ ]{0,3}[-+*][ \t]+\S/u;
 const ORDERED_LIST_ITEM_RE = /^[ ]{0,3}\d{1,9}[.)](?:[ \t]+|$)/u;
 const ORDERED_LIST_INTERRUPT_RE = /^[ ]{0,3}1[.)][ \t]+\S/u;
+const LIST_ITEM_PREFIX_RE = /^([ ]{0,3}(?:[-+*]|\d{1,9}[.)]))([ \t]+|$)/u;
 const INDENTED_CODE_RE = /^(?:[ ]{4}|\t)/u;
 const GFM_TABLE_SEPARATOR_RE =
   /^[ ]{0,3}(?:\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)+\|?|\|\s*:?-+:?\s*\|)[ \t]*$/u;
@@ -196,12 +205,50 @@ function blockCommentStaysOpen(line, searchFrom) {
   return line.indexOf(HTML_COMMENT_OPEN, lastClose + HTML_COMMENT_CLOSE.length) !== -1;
 }
 
+function leadingIndent(line) {
+  let width = 0;
+  for (let idx = 0; idx < line.length; idx += 1) {
+    const ch = line[idx];
+    if (ch === " ") {
+      width += 1;
+    } else if (ch === "\t") {
+      width += TAB_WIDTH - (width % TAB_WIDTH);
+    } else {
+      break;
+    }
+  }
+  return width;
+}
+
+function matchListItemContentIndent(line) {
+  const match = LIST_ITEM_PREFIX_RE.exec(line);
+  if (!match) {
+    return null;
+  }
+  const markerEnd = match[1].length;
+  const spacer = match[2].length;
+  return spacer > 0 ? leadingIndent(`${" ".repeat(markerEnd)}${match[2]}`) : markerEnd + 1;
+}
+
+function maybeExitListScope(line, state) {
+  if (state.listContentIndent === null) {
+    return;
+  }
+  if (leadingIndent(line) < state.listContentIndent) {
+    state.listContentIndent = null;
+  }
+}
+
 function flushParagraphBuffer(state) {
   if (state.paragraphBuffer.length === 0) {
     return;
   }
   const maskedText = maskInlineInText(state.paragraphBuffer.join("\n"));
-  state.masked.push(...maskedText.split("\n"));
+  const maskedChunk = maskedText.split("\n");
+  for (const maskedLine of maskedChunk) {
+    state.masked.push(maskedLine);
+    state.kinds.push(LINE_KIND.CONTENT);
+  }
   state.paragraphBuffer = [];
 }
 
@@ -209,10 +256,12 @@ function appendParagraphLine(line, state) {
   if (state.paragraphBuffer.length > 0 && isParagraphInterruptingBlock(line)) {
     flushParagraphBuffer(state);
   }
-  if (UNORDERED_LIST_ITEM_RE.test(line) || ORDERED_LIST_ITEM_RE.test(line)) {
-    state.inList = true;
-  } else if (!INDENTED_CODE_RE.test(line) && state.paragraphBuffer.length === 0) {
-    state.inList = false;
+  const itemIndent = matchListItemContentIndent(line);
+  if (itemIndent !== null) {
+    state.listContentIndent =
+      state.listContentIndent === null ? itemIndent : Math.min(state.listContentIndent, itemIndent);
+  } else if (state.paragraphBuffer.length === 0) {
+    maybeExitListScope(line, state);
   }
   state.paragraphBuffer.push(line);
 }
@@ -221,33 +270,42 @@ function processNonIgnoredLine(line, state) {
   if (BLANK_LINE_RE.test(line)) {
     flushParagraphBuffer(state);
     state.masked.push("");
+    state.kinds.push(LINE_KIND.BLANK);
     return;
   }
-  if (state.paragraphBuffer.length === 0 && !state.inList && INDENTED_CODE_RE.test(line)) {
+  if (
+    state.paragraphBuffer.length === 0 &&
+    state.listContentIndent === null &&
+    INDENTED_CODE_RE.test(line)
+  ) {
     state.masked.push("");
+    state.kinds.push(LINE_KIND.IGNORED);
     return;
   }
   const fence = matchFenceOpen(line);
   if (fence) {
     flushParagraphBuffer(state);
-    state.inList = false;
+    maybeExitListScope(line, state);
     state.fenceChar = fence.fenceChar;
     state.fenceLength = fence.fenceLength;
     state.masked.push("");
+    state.kinds.push(LINE_KIND.IGNORED);
     return;
   }
   if (BLOCK_COMMENT_OPEN_RE.test(line)) {
     flushParagraphBuffer(state);
-    state.inList = false;
+    maybeExitListScope(line, state);
     const openIdx = line.indexOf(HTML_COMMENT_OPEN);
     state.inBlockComment = blockCommentStaysOpen(line, openIdx + HTML_COMMENT_CLOSE_SEARCH_OFFSET);
     state.masked.push("");
+    state.kinds.push(LINE_KIND.IGNORED);
     return;
   }
   if (HEADING_RE.test(line) || EMPTY_ATX_HEADING_RE.test(line)) {
     flushParagraphBuffer(state);
-    state.inList = false;
+    maybeExitListScope(line, state);
     state.masked.push(maskInlineInText(line));
+    state.kinds.push(LINE_KIND.ATX);
     return;
   }
   if (
@@ -255,49 +313,58 @@ function processNonIgnoredLine(line, state) {
     (state.paragraphBuffer.length === 0 || !SETEXT_UNDERLINE_RE.test(line))
   ) {
     flushParagraphBuffer(state);
-    state.inList = false;
+    maybeExitListScope(line, state);
     state.masked.push(line);
+    state.kinds.push(LINE_KIND.CONTENT);
     return;
   }
   appendParagraphLine(line, state);
 }
 
-export function maskIgnoredMarkdown(text) {
-  const lines = text.split(/\r?\n/u);
-  const frontmatterEnd = findFrontmatterEndLine(lines);
+function analyzeMarkdownLines(text) {
+  const rawLines = text.split(/\r?\n/u);
+  const frontmatterEnd = findFrontmatterEndLine(rawLines);
   const state = {
     masked: [],
+    kinds: [],
     paragraphBuffer: [],
     fenceChar: "",
     fenceLength: 0,
     inBlockComment: false,
-    inList: false,
+    listContentIndent: null,
   };
 
-  for (let idx = 0; idx < lines.length; idx += 1) {
+  for (let idx = 0; idx < rawLines.length; idx += 1) {
     if (idx <= frontmatterEnd) {
       state.masked.push("");
+      state.kinds.push(LINE_KIND.IGNORED);
       continue;
     }
-    const line = lines[idx];
+    const line = rawLines[idx];
     if (state.fenceChar !== "") {
       if (isFenceClose(line, state.fenceChar, state.fenceLength)) {
         state.fenceChar = "";
         state.fenceLength = 0;
       }
       state.masked.push("");
+      state.kinds.push(LINE_KIND.IGNORED);
       continue;
     }
     if (state.inBlockComment) {
       state.inBlockComment = blockCommentStaysOpen(line, 0);
       state.masked.push("");
+      state.kinds.push(LINE_KIND.IGNORED);
       continue;
     }
     processNonIgnoredLine(line, state);
   }
 
   flushParagraphBuffer(state);
-  return state.masked;
+  return { rawLines, maskedLines: state.masked, kinds: state.kinds };
+}
+
+export function maskIgnoredMarkdown(text) {
+  return analyzeMarkdownLines(text).maskedLines;
 }
 
 function skipHorizontalSpace(line, start) {
@@ -504,50 +571,51 @@ function createHeadingRecord({ level, rawText, line, style, slug }) {
   };
 }
 
-function updateParagraphState(line, lineNumber, state) {
+function updateParagraphState(rawLine, maskedLine, lineNumber, state) {
   if (state.inNonParagraphBlock) {
     return;
   }
   if (state.paragraphLines.length === 0) {
-    if (INDENTED_CODE_RE.test(line) || LINK_REF_DEF_RE.test(line)) {
+    if (INDENTED_CODE_RE.test(rawLine) || LINK_REF_DEF_RE.test(rawLine)) {
       return;
     }
-    if (isNonParagraphBlockStart(line)) {
+    if (isNonParagraphBlockStart(rawLine)) {
       state.inNonParagraphBlock = true;
       return;
     }
-    state.paragraphLines = [line];
+    state.paragraphLines = [maskedLine];
     state.paragraphStartLine = lineNumber;
+    state.firstRawParagraphLine = rawLine;
     return;
   }
   const startsTable =
     state.paragraphLines.length === 1 &&
-    state.paragraphLines[0].includes("|") &&
-    GFM_TABLE_SEPARATOR_RE.test(line);
-  if (startsTable || isParagraphInterruptingBlock(line)) {
+    state.firstRawParagraphLine.includes("|") &&
+    GFM_TABLE_SEPARATOR_RE.test(rawLine);
+  if (startsTable || isParagraphInterruptingBlock(rawLine)) {
     state.paragraphLines = [];
     state.inNonParagraphBlock = true;
     return;
   }
-  state.paragraphLines.push(line);
+  state.paragraphLines.push(maskedLine);
 }
 
-function processHeadingLine(line, lineNumber, state, context) {
-  if (BLANK_LINE_RE.test(line)) {
+function processHeadingLine({ rawLine, maskedLine, kind, lineNumber }, state, context) {
+  if (kind === LINE_KIND.BLANK || kind === LINE_KIND.IGNORED) {
     state.paragraphLines = [];
     state.inNonParagraphBlock = false;
     return;
   }
 
-  const atxMatch = HEADING_RE.exec(line);
-  if (atxMatch || EMPTY_ATX_HEADING_RE.test(line)) {
+  if (kind === LINE_KIND.ATX) {
     state.paragraphLines = [];
     state.inNonParagraphBlock = false;
-    if (atxMatch) {
+    const maskedAtx = HEADING_RE.exec(maskedLine);
+    if (maskedAtx) {
       context.headings.push(
         createHeadingRecord({
-          level: atxMatch[1].length,
-          rawText: atxMatch[2].trim(),
+          level: maskedAtx[1].length,
+          rawText: maskedAtx[2].trim(),
           line: lineNumber,
           style: HEADING_STYLE.ATX,
           slug: context.slug,
@@ -558,46 +626,61 @@ function processHeadingLine(line, lineNumber, state, context) {
   }
 
   if (state.paragraphLines.length > 0) {
-    const setextMatch = SETEXT_UNDERLINE_RE.exec(line);
+    const setextMatch = SETEXT_UNDERLINE_RE.exec(rawLine);
     if (setextMatch) {
-      const rawText = state.paragraphLines.map((item) => item.trim()).join(" ");
+      const rawText = state.paragraphLines
+        .map((item) => item.trim())
+        .filter(Boolean)
+        .join(" ");
       const startLine = state.paragraphStartLine;
       state.paragraphLines = [];
       state.inNonParagraphBlock = false;
-      context.headings.push(
-        createHeadingRecord({
-          level: SETEXT_LEVEL[setextMatch[1][0]],
-          rawText,
-          line: startLine,
-          style: HEADING_STYLE.SETEXT,
-          slug: context.slug,
-        }),
-      );
+      if (rawText.length > 0) {
+        context.headings.push(
+          createHeadingRecord({
+            level: SETEXT_LEVEL[setextMatch[1][0]],
+            rawText,
+            line: startLine,
+            style: HEADING_STYLE.SETEXT,
+            slug: context.slug,
+          }),
+        );
+      }
       return;
     }
   }
 
-  if (THEMATIC_BREAK_RE.test(line)) {
+  if (THEMATIC_BREAK_RE.test(rawLine)) {
     state.paragraphLines = [];
     state.inNonParagraphBlock = false;
     return;
   }
 
-  updateParagraphState(line, lineNumber, state);
+  updateParagraphState(rawLine, maskedLine, lineNumber, state);
 }
 
 export function extractHeadings(text) {
-  const lines = maskIgnoredMarkdown(text);
+  const { rawLines, maskedLines, kinds } = analyzeMarkdownLines(text);
   const slug = createSlugger();
   const headings = [];
   const state = {
     paragraphLines: [],
     paragraphStartLine: 0,
+    firstRawParagraphLine: "",
     inNonParagraphBlock: false,
   };
 
-  for (let idx = 0; idx < lines.length; idx += 1) {
-    processHeadingLine(lines[idx], idx + 1, state, { slug, headings });
+  for (let idx = 0; idx < rawLines.length; idx += 1) {
+    processHeadingLine(
+      {
+        rawLine: rawLines[idx],
+        maskedLine: maskedLines[idx],
+        kind: kinds[idx],
+        lineNumber: idx + 1,
+      },
+      state,
+      { slug, headings },
+    );
   }
 
   return headings;
