@@ -113,6 +113,7 @@ jobs:
           components/max-file-lines/**
           components/path-detection/**
           components/policy-ratchets/**
+          components/psscriptanalyzer/**
         shell:
           .github/workflows/pr-require-checks.yml
           .github/workflows/_pr-policy-checks.yml
@@ -180,6 +181,7 @@ jobs:
           components/max-file-lines/**
           components/path-detection/**
           components/policy-ratchets/**
+          components/psscriptanalyzer/**
         powershell:
           .github/workflows/pr-require-checks.yml
           .github/workflows/_pr-policy-checks.yml
