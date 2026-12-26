@@ -37,10 +37,29 @@ cover, what it costs, and what its output does to the person or agent reading it
    ([named bypass](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/check-placement-adopting-git-hooks.md#named-bypass-without---no-verify)).
    It never skips the guardrails content scans, agents are blocked from setting it, and the jobs
    of the standards lefthook remotes do not read it.
+9. **Every blocking check records a reason and proves an allowed case.** See
+   [Justifying a blocking check](#justifying-a-blocking-check) below.
 
 A new check may start as a warning.
 [Enforcement rollout](../../docs/component-lifecycle.md#enforcement-rollout) says when it must
 become an error.
+
+## Justifying a blocking check
+
+This rule covers every check that blocks commits, pushes, or pull requests, whether it is a shared
+component or a check that one repository writes for itself.
+
+1. **Record the reason.** Next to the check or its rule entry, record why it blocks by linking to
+   an authoritative source (vendor documentation or specification), an architecture decision
+   record, or an incident or issue. Without a recorded reason, an unresearched ban looks the same
+   as an explicit owner decision.
+2. **Test an allowed case.** Next to the test for inputs the check must refuse, add an automated
+   test for a valid input it must allow. When a rule targets a tool's files or commands, take the
+   allowed case from that tool's official documentation.
+
+This requirement is enforced through code review by default rather than a new mechanical check,
+because verifying that a linked source supports a rule and that an allowed case reflects real usage
+requires reviewer judgment.
 
 ## What a failing check says
 
