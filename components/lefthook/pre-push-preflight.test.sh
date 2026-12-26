@@ -7,6 +7,10 @@ source "$root/harness/shell/lib.sh"
 work="$(mktemp -d)" || exit 2
 trap 'rm -rf "$work"' EXIT
 export GIT_CONFIG_GLOBAL="$work/gitconfig" GIT_CONFIG_NOSYSTEM=1
+export HOME="$work/home"
+export XDG_DATA_HOME="$work/xdg-data"
+unset LOCALAPPDATA
+mkdir -p "$HOME" "$XDG_DATA_HOME"
 
 script="$root/components/lefthook/lib/pre-push-preflight.sh"
 repo="$work/repo"
@@ -70,5 +74,60 @@ out="$(cd "$repo" && printf 'refs/heads/feat %s refs/heads/feat %s\n' "$clean_sh
 rc=$?
 assert_exit 'missing gh-preflight extension skips gracefully' 0 "$rc"
 assert_contains 'graceful skip prints install hint' "$out" 'gh extension install melodic-software/gh-preflight'
+
+direct_log="$work/direct-calls.log"
+ext_dir="$XDG_DATA_HOME/gh/extensions/gh-preflight"
+mkdir -p "$ext_dir"
+cat >"$ext_dir/gh-preflight" <<EOF
+#!/usr/bin/env bash
+printf 'direct=%s cwd=%s args=%s\n' "\$0" "\$PWD" "\$*" >>"$direct_log"
+EOF
+chmod +x "$ext_dir/gh-preflight"
+
+: >"$log_file"
+: >"$direct_log"
+out="$(cd "$repo" && printf 'refs/heads/feat %s refs/heads/feat %s\n' "$clean_sha" "$base_sha" | PATH="$fake_bin:$PATH" FAKE_GH_PREFLIGHT_HELP_RC=1 sh "$script" origin 2>&1)"
+rc=$?
+assert_exit 'XDG extension binary runs directly without invoking gh' 0 "$rc"
+assert_contains 'XDG extension binary receives check args' \
+  "$(cat "$direct_log")" "direct=$ext_dir/gh-preflight cwd=$repo args=check --changed --profile=fast --base $base_sha"
+assert_eq 'XDG extension binary bypasses gh wrapper' '' "$(cat "$log_file")"
+rm -rf "$ext_dir"
+
+local_app="$work/localappdata"
+win_ext_dir="$local_app/GitHub CLI/extensions/gh-preflight"
+mkdir -p "$win_ext_dir"
+cat >"$win_ext_dir/gh-preflight.exe" <<EOF
+#!/usr/bin/env bash
+printf 'win=%s args=%s\n' "\$0" "\$*" >>"$direct_log"
+EOF
+chmod +x "$win_ext_dir/gh-preflight.exe"
+
+: >"$log_file"
+: >"$direct_log"
+out="$(cd "$repo" && printf 'refs/heads/feat %s refs/heads/feat %s\n' "$clean_sha" "$base_sha" | env -u XDG_DATA_HOME LOCALAPPDATA="$local_app" PATH="$fake_bin:$PATH" FAKE_GH_PREFLIGHT_HELP_RC=1 sh "$script" origin 2>&1)"
+rc=$?
+assert_exit 'LOCALAPPDATA extension binary runs directly without invoking gh' 0 "$rc"
+assert_contains 'LOCALAPPDATA extension binary receives check args' \
+  "$(cat "$direct_log")" "win=$win_ext_dir/gh-preflight.exe args=check --changed --profile=fast --base $base_sha"
+assert_eq 'LOCALAPPDATA extension binary bypasses gh wrapper' '' "$(cat "$log_file")"
+rm -rf "$local_app"
+
+path_bin="$work/path-bin"
+mkdir -p "$path_bin"
+cat >"$path_bin/gh-preflight" <<EOF
+#!/usr/bin/env bash
+printf 'path=%s args=%s\n' "\$0" "\$*" >>"$direct_log"
+EOF
+chmod +x "$path_bin/gh-preflight"
+
+: >"$log_file"
+: >"$direct_log"
+out="$(cd "$repo" && printf 'refs/heads/feat %s refs/heads/feat %s\n' "$clean_sha" "$base_sha" | PATH="$path_bin:$fake_bin:$PATH" FAKE_GH_PREFLIGHT_HELP_RC=1 sh "$script" origin 2>&1)"
+rc=$?
+assert_exit 'PATH gh-preflight binary runs directly without invoking gh' 0 "$rc"
+assert_contains 'PATH gh-preflight binary receives check args' \
+  "$(cat "$direct_log")" "path=$path_bin/gh-preflight args=check --changed --profile=fast --base $base_sha"
+assert_eq 'PATH gh-preflight binary bypasses gh wrapper' '' "$(cat "$log_file")"
 
 [[ $FAILED -eq 0 ]] || exit 1

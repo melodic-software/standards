@@ -19,16 +19,50 @@ repo_root="$PWD"
 profile="${STANDARDS_PRE_PUSH_PREFLIGHT_PROFILE:-fast}"
 only="${STANDARDS_PRE_PUSH_PREFLIGHT_ONLY:-}"
 
-has_gh_preflight() {
-  command -v gh >/dev/null 2>&1 || return 1
-  gh preflight --help >/dev/null 2>&1
+preflight_cmd=()
+
+resolve_preflight_cmd() {
+  local bin="" candidate="" dir=""
+  local -a dirs=()
+
+  if bin="$(command -v gh-preflight 2>/dev/null)" && [[ -f "$bin" && -x "$bin" ]]; then
+    preflight_cmd=("$bin")
+    return 0
+  fi
+
+  if [[ -n "${XDG_DATA_HOME:-}" ]]; then
+    dirs+=("$XDG_DATA_HOME/gh/extensions/gh-preflight")
+  elif [[ -n "${LOCALAPPDATA:-}" ]]; then
+    dirs+=("$LOCALAPPDATA/GitHub CLI/extensions/gh-preflight")
+    if [[ -n "${HOME:-}" ]]; then
+      dirs+=("$HOME/.local/share/gh/extensions/gh-preflight")
+    fi
+  elif [[ -n "${HOME:-}" ]]; then
+    dirs+=("$HOME/.local/share/gh/extensions/gh-preflight")
+  fi
+
+  for dir in "${dirs[@]}"; do
+    for candidate in "$dir/gh-preflight" "$dir/gh-preflight.exe"; do
+      if [[ -f "$candidate" && -x "$candidate" ]]; then
+        preflight_cmd=("$candidate")
+        return 0
+      fi
+    done
+  done
+
+  if command -v gh >/dev/null 2>&1 && gh preflight --help >/dev/null 2>&1; then
+    preflight_cmd=(gh preflight)
+    return 0
+  fi
+  return 1
 }
 
 status=0
 tip_idx=0
 checked_preflight=""
-head_sha="$(git -C "$repo_root" rev-parse --verify --quiet HEAD 2>/dev/null || true)"
-dirty_tree="$(git -C "$repo_root" status --porcelain 2>/dev/null || true)"
+head_checked=""
+head_sha=""
+dirty_tree=""
 
 while read -r base tip; do
   [[ -n "$base" && -n "$tip" ]] || continue
@@ -43,14 +77,20 @@ while read -r base tip; do
   fi
 
   if [[ -z "$checked_preflight" ]]; then
-    if ! has_gh_preflight; then
+    if ! resolve_preflight_cmd; then
       printf 'NOTICE: gh-preflight not installed, so the pre-push preflight check was skipped. Install: gh extension install melodic-software/gh-preflight\n' >&2
       exit 0
     fi
     checked_preflight=1
   fi
 
-  cmd=(gh preflight check --changed --profile="$profile")
+  if [[ -z "$head_checked" ]]; then
+    head_sha="$(git -C "$repo_root" rev-parse --verify --quiet HEAD 2>/dev/null || true)"
+    dirty_tree="$(git -C "$repo_root" status --porcelain 2>/dev/null || true)"
+    head_checked=1
+  fi
+
+  cmd=("${preflight_cmd[@]}" check --changed --profile="$profile")
   if git -C "$repo_root" rev-parse --verify --quiet "${base}^{commit}" >/dev/null 2>&1; then
     cmd+=(--base "$base")
   fi
