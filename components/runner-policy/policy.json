@@ -276,15 +276,19 @@
         "provider",
         "project-name",
         "build-dir",
-        "pr-number",
+        "target-number",
         "commit-sha",
         "options-json"
       ],
       "allowedSecrets": {
-        "CLOUDFLARE_API_TOKEN": "${{ secrets.CLOUDFLARE_API_TOKEN }}",
-        "CLOUDFLARE_ACCOUNT_ID": "${{ secrets.CLOUDFLARE_ACCOUNT_ID }}"
+        "PREVIEW_DEPLOY_TOKEN": "${{ secrets.PREVIEW_DEPLOY_TOKEN }}",
+        "PREVIEW_DEPLOY_ACCOUNT_ID": "${{ secrets.PREVIEW_DEPLOY_ACCOUNT_ID }}"
       },
-      "allowedCallerPermissions": { "contents": "read", "pull-requests": "write" }
+      "allowedCallerPermissions": {
+        "contents": "read",
+        "issues": "write",
+        "pull-requests": "write"
+      }
     },
     "melodic-software/ci-workflows/.github/workflows/research.yml": {
       "role": "automations",

@@ -142,7 +142,7 @@ components:
       components/pr-unblock/on-pull-request-unblock.yml: .github/workflows/on-pull-request-unblock.yml
   preview-deploy-caller:
     files:
-      components/preview-deploy/pr-deploy-preview.yml: .github/workflows/pr-deploy-preview.yml
+      components/preview-deploy/on-preview-deploy.yml: .github/workflows/on-preview-deploy.yml
   psscriptanalyzer:
     files:
       PSScriptAnalyzerSettings.psd1: PSScriptAnalyzerSettings.psd1
