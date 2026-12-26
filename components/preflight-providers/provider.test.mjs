@@ -254,6 +254,44 @@ test("policy-ratchets runs cleanly on a clean git repo and skips with info on no
   }
 });
 
+test("policy-ratchets auto-resolves default base ref and blocks new monotonic violations under mode auto", async () => {
+  const repo = initTempGitRepo({
+    "automation.json": JSON.stringify({
+      checks: {
+        ratchets: {
+          mode: "auto",
+          maxParams: 3,
+        },
+      },
+    }),
+    "src/demo.mjs": "export function demo(a, b, c) {\n  return a + b + c;\n}\n",
+  });
+  try {
+    execFileSync("git", ["checkout", "-q", "-b", "feat/grow-params"], { cwd: repo });
+    writeFileSync(
+      path.join(repo, "src/demo.mjs"),
+      "export function demo(a, b, c, d, e) {\n  return a + b + c + d + e;\n}\n",
+      "utf8",
+    );
+    const io = captureIo("src/demo.mjs\n");
+    const code = await main(
+      ["check", "--repo", repo, "--check", "policy-ratchets", "--files-stdin"],
+      io.io,
+    );
+    assert.equal(code, 1, io.read().stdout);
+    const payload = JSON.parse(io.read().stdout);
+    assert.ok(
+      payload.diagnostics.some(
+        (d) =>
+          d.checkId === "policy-ratchets" && d.severity === "error" && d.file === "src/demo.mjs",
+      ),
+      JSON.stringify(payload.diagnostics),
+    );
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
 test("workflow-policies retains unchanged workflow findings when concurrency-policy.json changes", async () => {
   const repo = initTempGitRepo({
     ".github/workflows/pr-demo.yml": [

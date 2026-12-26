@@ -3,7 +3,10 @@
   "workspaces": {
     ".": {
       "entry": [
-        "components/lefthook/lib/{automation-conventions-query,biome-policy,policy-ratchets-staged}.mjs"
+        "components/actions-lock/verify-actions-lock.mjs",
+        "components/lefthook/lib/{automation-conventions-query,biome-policy,policy-ratchets-staged}.mjs",
+        "components/preflight-providers/provider.mjs",
+        "components/runner-roles/check-runner-roles.mjs"
       ],
       "project": ["**/*.{js,cjs,mjs,ts,cts,mts}", "!components/*/fixtures/**"]
     },
