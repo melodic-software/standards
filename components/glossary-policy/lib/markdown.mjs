@@ -2,8 +2,6 @@ const FENCE_OPEN_RE = /^[ ]{0,3}(`{3,}|~{3,})/u;
 const HEADING_RE = /^[ ]{0,3}(#{1,6})[ \t]+(.+?)(?:[ \t]+#+[ \t]*)?$/u;
 const LINK_REF_DEF_RE =
   /^[ ]{0,3}\[([^\]\n]+)\]:[ \t]*(?:<([^>\n]+)>|(\S+))(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'|\([^)\n]*\)))?[ \t]*$/u;
-const INLINE_LINK_RE =
-  /(!?)\[([^\]\n]*)\]\(\s*(?:<([^>\n]+)>|([^)\s]+))(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*\)/gu;
 const FULL_OR_COLLAPSED_REF_RE = /(!?)\[([^\]\n]+)\]\[([^\]\n]*)\]/gu;
 const SHORTCUT_REF_RE = /(!?)\[([^\]\n]+)\](?![\s]*[(:[])/gu;
 const INLINE_CODE_RE = /`+[^`\n]*`+/gu;
@@ -45,6 +43,127 @@ export function maskFencedCodeBlocks(text) {
   return masked;
 }
 
+function skipHorizontalSpace(line, start) {
+  let pos = start;
+  while (pos < line.length && (line[pos] === " " || line[pos] === "\t")) {
+    pos += 1;
+  }
+  return pos;
+}
+
+function scanBareDestination(line, start) {
+  let pos = start;
+  let depth = 0;
+  while (pos < line.length) {
+    const ch = line[pos];
+    if (ch === " " || ch === "\t" || (ch === ")" && depth === 0)) {
+      break;
+    }
+    if (ch === "\\" && pos + 1 < line.length) {
+      pos += 2;
+      continue;
+    }
+    if (ch === "(") {
+      depth += 1;
+    } else if (ch === ")") {
+      depth -= 1;
+    }
+    pos += 1;
+  }
+  return depth === 0 && pos > start ? { rawTarget: line.slice(start, pos), nextPos: pos } : null;
+}
+
+function skipOptionalTitle(line, start) {
+  const quote = line[start];
+  if (quote !== '"' && quote !== "'" && quote !== "(") {
+    return start;
+  }
+  const closing = quote === "(" ? ")" : quote;
+  let pos = start + 1;
+  while (pos < line.length) {
+    if (line[pos] === "\\" && pos + 1 < line.length) {
+      pos += 2;
+      continue;
+    }
+    if (line[pos] === closing) {
+      return pos + 1;
+    }
+    pos += 1;
+  }
+  return -1;
+}
+
+function parseInlineDestination(line, openParenIndex) {
+  let pos = skipHorizontalSpace(line, openParenIndex + 1);
+  let rawTarget = "";
+
+  if (line[pos] === "<") {
+    const closeAngle = line.indexOf(">", pos + 1);
+    if (closeAngle === -1) {
+      return null;
+    }
+    rawTarget = line.slice(pos + 1, closeAngle).trim();
+    pos = closeAngle + 1;
+  } else {
+    const scanned = scanBareDestination(line, pos);
+    if (scanned === null) {
+      return null;
+    }
+    rawTarget = scanned.rawTarget;
+    pos = scanned.nextPos;
+  }
+
+  const afterSpace = skipHorizontalSpace(line, pos);
+  if (afterSpace > pos) {
+    const afterTitle = skipOptionalTitle(line, afterSpace);
+    if (afterTitle === -1) {
+      return null;
+    }
+    pos = skipHorizontalSpace(line, afterTitle);
+  }
+  if (line[pos] !== ")") {
+    return null;
+  }
+  return { rawTarget, endIndex: pos + 1 };
+}
+
+function replaceInlineLinks(line, onMatch) {
+  let out = "";
+  let pos = 0;
+
+  while (pos < line.length) {
+    const openBracket = line.indexOf("[", pos);
+    if (openBracket === -1) {
+      out += line.slice(pos);
+      break;
+    }
+    const isImage = openBracket > pos && line[openBracket - 1] === "!";
+    const matchStart = isImage ? openBracket - 1 : openBracket;
+    const closeBracket = line.indexOf("]", openBracket + 1);
+    if (closeBracket === -1 || line[closeBracket + 1] !== "(") {
+      out += line.slice(pos, openBracket + 1);
+      pos = openBracket + 1;
+      continue;
+    }
+    const parsed = parseInlineDestination(line, closeBracket + 1);
+    if (parsed === null) {
+      out += line.slice(pos, openBracket + 1);
+      pos = openBracket + 1;
+      continue;
+    }
+    const label = line.slice(openBracket + 1, closeBracket);
+    out += line.slice(pos, matchStart);
+    out += onMatch({
+      isImage,
+      label,
+      rawTarget: parsed.rawTarget,
+      length: parsed.endIndex - matchStart,
+    });
+    pos = parsed.endIndex;
+  }
+  return out;
+}
+
 function stripEmphasisDelimiters(text) {
   let result = text;
   let previous = "";
@@ -68,9 +187,8 @@ export function stripInlineMarkdown(text) {
     return token;
   });
 
-  const withoutLinksAndHtml = protectedCode
-    .replace(/!\[([^\]]*)\]\([^)]*\)/gu, "$1")
-    .replace(/\[([^\]]*)\]\([^)]*\)/gu, "$1")
+  const withoutInlineLinks = replaceInlineLinks(protectedCode, ({ label }) => label);
+  const withoutLinksAndHtml = withoutInlineLinks
     .replace(/!\[([^\]]*)\]\[[^\]]*\]/gu, "$1")
     .replace(/\[([^\]]*)\]\[[^\]]*\]/gu, "$1")
     .replace(/<\/?[A-Za-z][^>]*>/gu, "");
@@ -167,12 +285,11 @@ function pushRelativeLink(links, { label, rawTarget, line }) {
 }
 
 function extractInlineLinksFromLine(line, lineNumber, links) {
-  return line.replace(INLINE_LINK_RE, (full, bang, label, angleTarget, bareTarget) => {
-    const rawTarget = (angleTarget ?? bareTarget ?? "").trim();
-    if (bang !== "!") {
+  return replaceInlineLinks(line, ({ isImage, label, rawTarget, length }) => {
+    if (!isImage) {
       pushRelativeLink(links, { label, rawTarget, line: lineNumber });
     }
-    return " ".repeat(full.length);
+    return " ".repeat(length);
   });
 }
 

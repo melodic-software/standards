@@ -88,9 +88,12 @@ function mergePolicyConfigs(base, ...layers) {
     const nextAdditional = layer.additionalGlossaryPaths
       ? [...new Set([...merged.additionalGlossaryPaths, ...layer.additionalGlossaryPaths])]
       : merged.additionalGlossaryPaths;
+    const resetMapPath =
+      layer.glossaryMapFileName !== undefined && layer.glossaryMapPath === undefined;
     merged = {
       ...merged,
       ...layer,
+      ...(resetMapPath ? { glossaryMapPath: null } : {}),
       mapSections: {
         ...merged.mapSections,
         ...(layer.mapSections ?? {}),

@@ -193,6 +193,27 @@ test("reference-style Markdown links are resolved in glossaries and GLOSSARY-MAP
   assert.deepEqual(refMap.findings, []);
   assert.equal(refMap.stats.hasMap, true);
   assert.equal(refMap.stats.sharedTermCount, 1);
+
+  const balancedParens = validateGlossaries({
+    config: BASE_CONFIG,
+    files: {
+      "GLOSSARY.md": "# Glossary\n\n## Specification\n\nSee [spec](docs/spec(v2).md#definition).\n",
+      "docs/spec(v2).md": "# Spec v2\n\n## Definition\n\nFormal details.\n",
+    },
+  });
+  assert.deepEqual(balancedParens.findings, []);
+
+  const balancedParensBadAnchor = validateGlossaries({
+    config: BASE_CONFIG,
+    files: {
+      "GLOSSARY.md": "# Glossary\n\n## Specification\n\nSee [spec](docs/spec(v2).md#missing).\n",
+      "docs/spec(v2).md": "# Spec v2\n\n## Definition\n\nFormal details.\n",
+    },
+  });
+  assert.deepEqual(
+    balancedParensBadAnchor.findings.map((f) => f.rule),
+    ["broken-link-anchor"],
+  );
 });
 
 test("bad fixtures detect empty, format, lowercase, missing-map, and map violations", async () => {
@@ -341,6 +362,30 @@ test("config loader cascades domain-driven-design.yaml, .github/glossary-policy.
   assert.equal(loaded.glossaryMapPath, "docs/TERMS-MAP.md");
   assert.equal(loaded.glossaryMapFileName, "TERMS-MAP.md");
   assert.deepEqual(loaded.additionalGlossaryPaths, ["docs/terms.md", "extra/glossary.md"]);
+
+  const overrideMapDir = makeTempWorkspace({
+    "docs/conventions/domain-driven-design.yaml": "glossary_map_file: docs/OLD-MAP.md\n",
+    ".github/glossary-policy.json": JSON.stringify({ glossaryMapFileName: "NEW-MAP.md" }),
+    "NEW-MAP.md": [
+      "# Glossary map",
+      "",
+      "## Contexts",
+      "",
+      "- [Shipping](shipping/GLOSSARY.md)",
+      "- [Catalog](catalog/GLOSSARY.md)",
+    ].join("\n"),
+    "shipping/GLOSSARY.md": "# Shipping\n\n## Consignment\n\nBatch of parcels.\n",
+    "catalog/GLOSSARY.md": "# Catalog\n\n## Listing\n\nSellable product entry.\n",
+  });
+  try {
+    const result = await checkRepository({ repoRoot: overrideMapDir });
+    assert.deepEqual(result.findings, []);
+    assert.equal(result.stats.hasMap, true);
+    assert.equal(result.config.glossaryMapPath, null);
+    assert.equal(result.config.glossaryMapFileName, "NEW-MAP.md");
+  } finally {
+    rmSync(overrideMapDir, { recursive: true, force: true });
+  }
 });
 
 test("CLI supports --json, --format preflight, --files-stdin scoping, remediation verification, and fails closed", async () => {
