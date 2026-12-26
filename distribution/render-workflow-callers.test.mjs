@@ -637,11 +637,18 @@ test("preview-deploy-caller gates pull_request on same-repo preview label and ex
     types: ["labeled", "synchronize", "reopened"],
   });
   assert.deepEqual(Object.keys(workflow.on.workflow_dispatch.inputs), [
+    "lifecycle",
     "project_name",
     "build_dir",
     "target_number",
     "preview_alias",
   ]);
+  assert.equal(workflow.on.workflow_dispatch.inputs.lifecycle.type, "choice");
+  assert.deepEqual(workflow.on.workflow_dispatch.inputs.lifecycle.options, [
+    "ephemeral",
+    "persistent",
+  ]);
+  assert.equal(workflow.on.workflow_dispatch.inputs.lifecycle.default, "ephemeral");
   assert.equal(workflow.on.workflow_dispatch.inputs.build_dir.default, "dist");
   assert.equal(
     workflow.concurrency.group,
@@ -658,6 +665,7 @@ test("preview-deploy-caller gates pull_request on same-repo preview label and ex
   assert.ok(job.if.includes("github.event.pull_request.head.repo.full_name == github.repository"));
   assert.ok(job.if.includes("contains(github.event.pull_request.labels.*.name, 'preview')"));
   assert.equal(job.with.provider, "cloudflare-workers-assets");
+  assert.equal(job.with.lifecycle, `\${{ inputs.lifecycle || 'ephemeral' }}`);
   assert.equal(job.with["project-name"], `\${{ inputs.project_name || '' }}`);
   assert.equal(
     job.with["target-number"],
