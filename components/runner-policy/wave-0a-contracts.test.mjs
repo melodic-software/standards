@@ -108,7 +108,6 @@ test("all 16 capability contracts, policy metadata, sorted keys, and run-checks 
       "detect-changes",
       "options-json",
       "run-managed-files-guard",
-      "run-zizmor",
     ],
   );
 

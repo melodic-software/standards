@@ -109,9 +109,8 @@ test("the live run-checks contract admits detect-changes and options-json and re
   );
 });
 
-test("the live run-checks contract accepts the managed-files and zizmor inputs", async () => {
+test("the live run-checks contract accepts the managed-files input", async () => {
   const runChecks = runChecksCaller(`      run-managed-files-guard: true
-      run-zizmor: true
 `);
   assert.deepEqual(await auditLive(runChecks), []);
 });
