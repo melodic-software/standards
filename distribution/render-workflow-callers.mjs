@@ -171,7 +171,12 @@ ${VERIFY_TRIGGER_JOB}
   unblock-pull-request:
     name: Unblock Pull Request
     needs: [verify-trigger]
-    if: ${LANES_ENABLED}
+    if: >-
+      \${{ !cancelled()
+      && vars.AUTOMATION_LANES_ENABLED == 'true'
+      && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
+      && (github.event.workflow_run.name != 'PR Require Checks' || github.event.workflow_run.conclusion != 'success')
+      && (github.event.repository.private != true || vars.CI_BUDGET_ACTIVE_TIER == 'tier-0-ghec') }}
     concurrency:
       group: \${{ github.workflow }}-\${{ inputs['pr-number'] || github.event.workflow_run.pull_requests[0].number || github.run_id }}-refused-${IS_REFUSED_MANUAL_RUN}
       cancel-in-progress: false
@@ -185,7 +190,7 @@ ${VERIFY_TRIGGER_JOB}
     with:
       verify-proceed: ${VERIFY_PROCEED}
       pr-number: \${{ format('{0}', inputs['pr-number'] || github.event.workflow_run.pull_requests[0].number) }}
-      options-json: \${{ format('{{"config-path":"automation.json","broker-url":{0},"broker-audience":{1},"traceparent":{2},"trigger-event":{3},"failed-run-id":{4},"failed-head-sha":{5}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.verify-trigger.outputs.traceparent), toJSON(github.event.workflow_run.event || github.event_name), toJSON(format('{0}', github.event.workflow_run.id)), toJSON(github.event.workflow_run.head_sha)) }}
+      options-json: \${{ format('{{"config-path":"automation.json","broker-url":{0},"broker-audience":{1},"traceparent":{2},"trigger-event":{3},"failed-run-id":{4},"failed-head-sha":{5},"budget-tier":{6}}}', toJSON(vars.LANES_BROKER_URL || ''), toJSON(vars.LANES_BROKER_AUDIENCE || ''), toJSON(needs.verify-trigger.outputs.traceparent || ''), toJSON(github.event.workflow_run.event || github.event_name), toJSON(format('{0}', github.event.workflow_run.id || '')), toJSON(github.event.workflow_run.head_sha || ''), toJSON(vars.CI_BUDGET_ACTIVE_TIER || '')) }}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
@@ -558,6 +563,10 @@ function renderWorkAdmission() {
   return `name: On Work Admission
 
 on:
+  workflow_run:
+    workflows: [On Issue Triage, PR Require Checks]
+    branches: [main]
+    types: [completed]
   schedule:
     - cron: "23 4 * * *"
   workflow_dispatch:
@@ -594,6 +603,28 @@ ${VERIFY_TRIGGER_JOB}
     with:
       issue-number: \${{ inputs['issue-number'] || '' }}
       options-json: \${{ format('{{"config-path":"automation.json","broker-url":{0},"broker-audience":{1},"traceparent":{2}}}', toJSON(vars.LANES_BROKER_URL || ''), toJSON(vars.LANES_BROKER_AUDIENCE || ''), toJSON(needs.verify-trigger.outputs.traceparent || '')) }}
+
+  admit-work-items-reactive:
+    name: Admit Work Items Reactive
+    if: >-
+      \${{ vars.AUTOMATION_LANES_ENABLED == 'true'
+      && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
+      && github.event.workflow_run.conclusion == 'success'
+      && github.event.workflow_run.head_repository.full_name == github.repository
+      && contains(' issues push schedule workflow_dispatch ', format(' {0} ', github.event.workflow_run.event))
+      && (github.event.repository.private != true || vars.CI_BUDGET_ACTIVE_TIER == 'tier-0-ghec') }}
+    concurrency:
+      group: on-work-admission-admission
+      cancel-in-progress: false
+    cache-mode: none
+    permissions:
+      contents: read
+      id-token: write
+      issues: write
+    uses: ${ciUses(".github/workflows/admit-work-items.yml")}
+    with:
+      issue-number: ""
+      options-json: \${{ format('{{"config-path":"automation.json","broker-url":{0},"broker-audience":{1},"traceparent":""}}', toJSON(vars.LANES_BROKER_URL || ''), toJSON(vars.LANES_BROKER_AUDIENCE || '')) }}
 `;
 }
 
@@ -625,7 +656,8 @@ jobs:
       && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
       && (github.event_name == 'workflow_dispatch'
         || github.event.issue_field_value.option.name == 'agent-ready'
-        || github.event.workflow_run.conclusion == 'success')
+        || (github.event.workflow_run.conclusion == 'success'
+          && github.event.workflow_run.event != 'pull_request'))
     cache-mode: none
     permissions:
       actions: read
@@ -651,7 +683,7 @@ jobs:
     uses: ${ciUses(".github/workflows/implement-work-item.yml")}
     with:
       issue-number: \${{ format('{0}', inputs['issue-number'] || github.event.issue.number || '') }}
-      options-json: \${{ format('{{"role":"automations","config-path":"automation.json","broker-url":{0},"broker-audience":{1},"traceparent":{2}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.verify-trigger.outputs.traceparent)) }}
+      options-json: \${{ format('{{"role":"automations","config-path":"automation.json","broker-url":{0},"broker-audience":{1},"traceparent":{2}}}', toJSON(vars.LANES_BROKER_URL || ''), toJSON(vars.LANES_BROKER_AUDIENCE || ''), toJSON(needs.verify-trigger.outputs.traceparent || '')) }}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}

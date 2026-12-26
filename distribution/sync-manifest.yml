@@ -390,6 +390,7 @@ targets:
       - issue-triage-caller
       - pr-check-contract-caller
       - pr-review-caller
+      - pr-unblock-caller
       - psscriptanalyzer
       - red-main-recovery-caller
       - repository-text
@@ -426,12 +427,15 @@ targets:
       - npm-config
       - pages-publish
       - pr-check-contract-caller
+      - pr-unblock-caller
       - psscriptanalyzer
       - red-main-recovery-caller
       - repository-text
       - ruff
       - security-scan-caller
       - telemetry-schedule-caller
+      - work-admission-caller
+      - work-implement-caller
     dest-overrides:
       markdownlint-home:
         components/markdownlint/home/.markdownlint-cli2.jsonc: dot_markdownlint-cli2.jsonc
@@ -474,12 +478,23 @@ targets:
   melodic-software/gh-preflight:
     managed:
       - ad-hoc-agent-caller
+      - codeql-scan
+      - command-label-caller
+      - editorconfig
       - gardening-schedule-caller
+      - issue-triage-caller
+      - repository-text
+      - work-admission-caller
+      - work-implement-caller
     locally-owned:
       pr-review-caller:
         reason: >-
           Standalone public Go CLI with local CI and self-bootstrapped pr-check-contract.yml
           instead of PR Require Checks; not enrolled in automated PR review lanes yet.
+      pr-unblock-caller:
+        reason: >-
+          Uses local Go CI workflow instead of PR Require Checks and has no On Pull Request Review
+          workflow; pr-unblock expects those workflow_run triggers.
       red-main-recovery-caller:
         reason: >-
           Uses local Go CI workflow instead of PR Require Checks; red-main recovery expects
@@ -498,11 +513,14 @@ targets:
       - repository-text
       - security-scan-caller
       - telemetry-schedule-caller
+      - trusted-actors
     dest-overrides:
       configuration-switches:
         components/configuration-switches/switches.json: .github/governance-verify/switches.json
       pr-review-version-bump-caller:
         components/pr-review/on-pull-request-review-version-bump.yml: .github/workflows/on-pull-request-review.yml
+      trusted-actors:
+        components/trusted-actors/trusted-actors.json: .github/governance-verify/trusted-actors.json
   melodic-software/knowledge-corpus:
     managed:
       - ad-hoc-agent-caller
@@ -511,6 +529,7 @@ targets:
       - issue-triage-caller
       - pr-check-contract-caller
       - pr-review-caller
+      - pr-unblock-caller
       - red-main-recovery-caller
       - security-scan-caller
       - telemetry-schedule-caller
@@ -569,6 +588,7 @@ targets:
       - npm-config
       - pr-check-contract-caller
       - pr-review-version-bump-caller
+      - pr-unblock-caller
       - psscriptanalyzer
       - red-main-recovery-caller
       - repository-text
@@ -585,6 +605,7 @@ targets:
       - issue-triage-caller
       - pr-check-contract-caller
       - pr-review-caller
+      - pr-unblock-caller
       - red-main-recovery-caller
       - repository-text
       - security-scan-caller

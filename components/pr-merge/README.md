@@ -8,7 +8,7 @@ Sync-managed thin caller workflow (`.github/workflows/on-pull-request-merge.yml`
 | --- | --- | --- |
 | `pr-merge-caller` | `components/pr-merge/on-pull-request-merge.yml` | `.github/workflows/on-pull-request-merge.yml` |
 
-- Repositories that enroll in `pr-merge-caller` are excluded from `.github/workflows/pr-automerge-dependabot-fleet.yml` via `distribution/select-dependabot-fleet.sh` so each repository keeps a single auto-merge authority.
+- Repositories that enroll in `pr-merge-caller` are excluded from `.github/workflows/pr-automerge-dependabot-fleet.yml` via `distribution/select-dependabot-fleet.sh` so each repository keeps a single auto-merge authority. Because `on-pull-request-merge.yml` triggers strictly on `workflow_dispatch` (manual or console-driven dispatch, not automatic PR/Dependabot triggers), repositories relying on hourly automated merging of Dependabot and reviewed session PRs should remain in `MERGE_REPOSITORIES` of `pr-automerge-dependabot-fleet.yml` rather than enrolling in `pr-merge-caller`.
 
 ## Contract
 
