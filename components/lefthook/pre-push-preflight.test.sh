@@ -179,4 +179,56 @@ assert_contains 'non-ancestor force-push omits stale remote --base' \
 assert_not_contains 'non-ancestor force-push does not pass old remote SHA as --base' \
   "$(cat "$log_file")" "--base $clean_sha"
 
+git -C "$repo" checkout -q -b main-advanced "$base_sha"
+printf 'name: MainOnly\non: push\n' >"$repo/.github/workflows/main-only.yml"
+git -C "$repo" add -A
+git -C "$repo" commit -q -m 'advance default branch'
+main_advanced_sha="$(git -C "$repo" rev-parse HEAD)"
+git -C "$repo" update-ref refs/remotes/origin/main "$main_advanced_sha"
+git -C "$repo" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
+
+git -C "$repo" checkout -q -b rebased-on-main "$main_advanced_sha"
+printf 'name: RebasedOnMain\non: push\n' >"$repo/.github/workflows/rebased-on-main.yml"
+git -C "$repo" add -A
+git -C "$repo" commit -q -m 'rebased onto updated main'
+rebased_on_main_sha="$(git -C "$repo" rev-parse HEAD)"
+
+printf 'name: FollowUp\non: push\n' >"$repo/.github/workflows/follow-up.yml"
+git -C "$repo" add -A
+git -C "$repo" commit -q -m 'fast-forward follow-up'
+ff_sha="$(git -C "$repo" rev-parse HEAD)"
+
+check_lib="$root/components/lefthook/lib/check-lib.sh"
+rebased_range_out="$(
+  cd "$repo" &&
+    printf 'refs/heads/rebased-on-main %s refs/heads/rebased-on-main %s\n' "$rebased_on_main_sha" "$clean_sha" |
+    bash -c 'lib="$1"; . "$lib"; CHECKS_ARGS=origin; checks_push_ranges' _ "$check_lib" 2>&1
+)"
+assert_eq 'checks_push_ranges resolves rebased non-ancestor push to default-branch merge-base' \
+  "$main_advanced_sha $rebased_on_main_sha" "$rebased_range_out"
+
+ff_range_out="$(
+  cd "$repo" &&
+    printf 'refs/heads/rebased-on-main %s refs/heads/rebased-on-main %s\n' "$ff_sha" "$rebased_on_main_sha" |
+    bash -c 'lib="$1"; . "$lib"; CHECKS_ARGS=origin; checks_push_ranges' _ "$check_lib" 2>&1
+)"
+assert_eq 'checks_push_ranges preserves remote SHA for fast-forward push' \
+  "$rebased_on_main_sha $ff_sha" "$ff_range_out"
+
+: >"$log_file"
+out="$(cd "$repo" && printf 'refs/heads/rebased-on-main %s refs/heads/rebased-on-main %s\n' "$rebased_on_main_sha" "$clean_sha" | PATH="$fake_bin:$clean_path" sh "$script" origin 2>&1)"
+rc=$?
+assert_exit 'rebased force-push with origin/HEAD passes pre-push-preflight' 0 "$rc"
+assert_contains 'rebased force-push with origin/HEAD passes default-branch merge-base as --base' \
+  "$(cat "$log_file")" "args=preflight check --changed --profile=fast --base $main_advanced_sha"
+assert_not_contains 'rebased force-push with origin/HEAD does not pass stale remote SHA' \
+  "$(cat "$log_file")" "--base $clean_sha"
+
+: >"$log_file"
+out="$(cd "$repo" && printf 'refs/heads/rebased-on-main %s refs/heads/rebased-on-main %s\n' "$ff_sha" "$rebased_on_main_sha" | PATH="$fake_bin:$clean_path" sh "$script" origin 2>&1)"
+rc=$?
+assert_exit 'fast-forward push with origin/HEAD passes pre-push-preflight' 0 "$rc"
+assert_contains 'fast-forward push with origin/HEAD keeps remote SHA as --base' \
+  "$(cat "$log_file")" "args=preflight check --changed --profile=fast --base $rebased_on_main_sha"
+
 [[ $FAILED -eq 0 ]] || exit 1
