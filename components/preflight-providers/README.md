@@ -15,6 +15,21 @@ Declarative [`preflight.provider.v1`](https://github.com/melodic-software/gh-pre
 | `managed-files-guard` | `fast`, `full` | `all` | [`managed-files-guard.mjs`](managed-files-guard.mjs) (uses [`dest-paths.mjs`](../../distribution/dest-paths.mjs) / [`dest-paths.json`](../../distribution/dest-paths.json)) |
 | `merge-risk` | `fast`, `full` | `all` | [`merge-risk.mjs`](merge-risk.mjs) (delegates to `ci-workflows` `preview-merge-risk.ts` + `policy-matrix.ts`) |
 | `glossary-policy` | `fast`, `full` | `docs`, `glossaries` | [`check-glossaries.mjs`](../glossary-policy/check-glossaries.mjs) |
+| `exec-bit` | `fast`, `full` | `scripts`, `code` | [`exec-bit.mjs`](exec-bit.mjs) (shebang vs git index/filesystem executable bit) |
+| `pre-commit-content` | `fast`, `full` | `code`, `docs`, `security` | [`pre-commit-content.mjs`](pre-commit-content.mjs) (delegates to [`pre-commit-content.sh`](../lefthook/guardrails/pre-commit-content.sh) + [`pre-push-content.sh`](../lefthook/guardrails/pre-push-content.sh)) |
+| `comment-lint` | `fast`, `full` | `code` | [`comment-lint.mjs`](comment-lint.mjs) (delegates to [`comment-lint.sh`](../lefthook/comment-lint/comment-lint.sh) + [`comment-lint-ci.sh`](../lefthook/comment-lint/comment-lint-ci.sh)) |
+| `lychee-offline` | `fast`, `full` | `docs` | [`lychee-offline.mjs`](lychee-offline.mjs) (`lychee --offline` layered with [`lychee.toml`](../../lychee.toml) + `automation.json`) |
+| `ty` | `fast`, `full` | `python` | [`ty-check.mjs`](ty-check.mjs) (`ty check` layered with [`components/ty/ty.toml`](../ty/ty.toml) + `automation.json`) |
+| `max-file-lines` | `fast`, `full` | `code`, `docs` | [`max-file-lines.mjs`](max-file-lines.mjs) (wraps [`check-max-file-lines.mjs`](../max-file-lines/check-max-file-lines.mjs)) |
+| `comment-hygiene` | `fast`, `full` | `code` | [`comment-hygiene.mjs`](comment-hygiene.mjs) (wraps [`comment-hygiene-patterns.sh`](../comment-hygiene/comment-hygiene-patterns.sh)) |
+| `automation-schema` | `fast`, `full` | `config` | [`automation-schema.mjs`](automation-schema.mjs) (validates `automation.json` against `ci-workflows/schemas/v1/automation.schema.json`) |
+| `biome` | `fast`, `full` | `javascript`, `typescript`, `json` | [`biome-check.mjs`](biome-check.mjs) (`biome check` layered with [`components/biome/biome.json`](../biome/biome.json) + `automation.json`) |
+| `ruff` | `fast`, `full` | `python` | [`ruff-check.mjs`](ruff-check.mjs) (`ruff check` layered with [`ruff.toml`](../../ruff.toml) + `automation.json`) |
+| `knip` | `full` | `javascript`, `typescript` | [`knip-check.mjs`](knip-check.mjs) (`knip --reporter json`, whole-project unused exports/deps) |
+
+## PR Contract Policy SSOT
+
+[`manifest.json`](manifest.json) declares `"prContractPolicy": "../pr-convention-policy/policy.json"` so `gh-preflight describe`, `gh-preflight pr`, `gh-preflight pr scaffold`, and `gh-preflight pr create` inherit the organization's canonical required PR headings (`Summary`, `Fix`, `Verification`, `Related`) and section guidance whenever a repository does not define a custom `PULL_REQUEST_TEMPLATE.md`.
 
 ## Usage
 
@@ -41,6 +56,10 @@ printf '%s\n' .github/workflows/pr-require-checks.yml | \
 - `managed-files-guard`: resolves target ownership from `PREFLIGHT_REPOSITORY` or `git remote get-url origin` against the zero-dependency [`distribution/dest-paths.json`](../../distribution/dest-paths.json) index; blocks hand-edits to sync-managed paths, unmanaged `.github/ISSUE_TEMPLATE/*` forms, and broken `melodic-software/standards` links in `automation.json` / `docs/conventions/source-control.yaml`, and cleanly no-ops (0 findings) in `melodic-software/standards` itself, unlisted repositories, or environments without a sync manifest.
 - `merge-risk`: advisory-only (`info`/`warning`, never blocks) upfront preview of `HOLD_PATH_FLOOR`, `escalateOn` (`security-path`, `billing`), and `blastRadius` (`irreversible-live-prod`, `trust-root-control-plane`) rules. Probes `PREFLIGHT_CI_WORKFLOWS_DIR`, `CI_WORKFLOWS_DIR`, or a sibling `melodic-software/ci-workflows` checkout so patterns stay single-sourced with zero duplication; skips cleanly with an `info` diagnostic when `ci-workflows` is not cloned locally.
 - `glossary-policy`: validates `GLOSSARY.md`, `GLOSSARY-MAP.md`, and configured `additionalGlossaryPaths` against [`components/glossary-policy/policy.json`](../glossary-policy/policy.json) plus optional `docs/conventions/domain-driven-design.yaml` and `.github/glossary-policy.json` overrides, scoping findings to changed glossaries and linked Markdown files (or repo-wide on map/config changes).
+- `exec-bit`: checks both tracked git index mode (`100644` vs `100755`) and untracked POSIX executable bits on files starting with `#!`, respecting `checks.runChecks.execBit` in `automation.json`.
+- `pre-commit-content`: delegates directly to `components/lefthook/guardrails/pre-commit-content.sh --worktree` and `pre-push-content.sh` (zero duplicated regexes) so secrets and machine-specific paths are caught in both uncommitted edits and committed branch diffs.
+- `comment-lint`: delegates to `comment-settings.sh`, `comment-lint.sh --worktree`, and `comment-lint-ci.sh`, respecting `checks.runChecks.commentLint` and degrading to a non-blocking `warning` when `python3`/`pygments` is absent locally.
+- `lychee-offline` and `ty`: respect `automation.json` (`checks.runChecks.*`, `checks.languages`, `checks.staticAnalysis.tools.ty.exclude`, `checks.runChecks.lycheeOfflineExclude`) layered over [`check-defaults.json`](../check-defaults/check-defaults.json), and degrade to a non-blocking `warning` when `lychee` or `ty` is not installed on `PATH`.
 
 ## Validation
 

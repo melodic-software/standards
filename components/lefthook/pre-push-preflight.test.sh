@@ -164,4 +164,19 @@ rc=$?
 assert_exit 'missing HOME/XDG_DATA_HOME/LOCALAPPDATA still skips gracefully under set -u' 0 "$rc"
 assert_contains 'stripped env skip prints install hint' "$out" 'gh extension install melodic-software/gh-preflight'
 
+git -C "$repo" checkout -q -b rebased "$base_sha"
+printf 'name: Rebased\non: push\n' >"$repo/.github/workflows/rebased.yml"
+git -C "$repo" add -A
+git -C "$repo" commit -q -m 'rebased commit'
+rebased_sha="$(git -C "$repo" rev-parse HEAD)"
+
+: >"$log_file"
+out="$(cd "$repo" && printf 'refs/heads/rebased %s refs/heads/rebased %s\n' "$rebased_sha" "$clean_sha" | PATH="$fake_bin:$clean_path" sh "$script" origin 2>&1)"
+rc=$?
+assert_exit 'force-push after rebase passes pre-push-preflight' 0 "$rc"
+assert_contains 'non-ancestor force-push omits stale remote --base' \
+  "$(cat "$log_file")" "cwd=$repo head=$rebased_sha args=preflight check --changed --profile=fast"
+assert_not_contains 'non-ancestor force-push does not pass old remote SHA as --base' \
+  "$(cat "$log_file")" "--base $clean_sha"
+
 [[ $FAILED -eq 0 ]] || exit 1

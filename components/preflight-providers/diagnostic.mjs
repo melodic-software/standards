@@ -1,0 +1,38 @@
+export function makeDiagnostic({
+  checkId,
+  rule,
+  severity = "error",
+  file,
+  line,
+  message,
+  remediation,
+}) {
+  const diagnostic = { checkId, severity, message };
+  if (typeof rule === "string" && rule.length > 0) {
+    diagnostic.rule = rule;
+  }
+  if (typeof file === "string" && file.length > 0) {
+    diagnostic.file = file.replaceAll("\\", "/");
+  }
+  if (Number.isInteger(line) && line > 0) {
+    diagnostic.line = line;
+  }
+  if (typeof remediation === "string" && remediation.length > 0) {
+    diagnostic.remediation = remediation;
+  }
+  return diagnostic;
+}
+
+export function dedupeDiagnostics(items) {
+  const seen = new Set();
+  const out = [];
+  for (const item of items) {
+    const key = `${item.file ?? ""}\0${item.line ?? ""}\0${item.message}`;
+    if (seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    out.push(item);
+  }
+  return out;
+}

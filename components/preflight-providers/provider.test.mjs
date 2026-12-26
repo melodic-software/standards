@@ -52,9 +52,10 @@ function initTempGitRepo(initialFiles) {
   return dir;
 }
 
-test("manifest.json conforms to preflight.provider.v1 and registers all nine org checks", async () => {
+test("manifest.json conforms to preflight.provider.v1 and registers all org checks and prContractPolicy", async () => {
   const manifest = await loadManifest();
   assert.equal(manifest.schemaVersion, SCHEMA_VERSION);
+  assert.equal(manifest.prContractPolicy, "../pr-convention-policy/policy.json");
   assert.deepEqual(
     manifest.providers.map((provider) => provider.id),
     CHECK_IDS,
