@@ -156,10 +156,13 @@ checks_push_ranges() {
     [[ "$lsha" =~ $zero ]] && continue
     if ! [[ "$rsha" =~ $zero ]]; then
       if git cat-file -e "$rsha^{commit}" 2>/dev/null; then
-        printf '%s %s\n' "$rsha" "$lsha"
-        continue
+        if git merge-base --is-ancestor "$rsha" "$lsha" 2>/dev/null; then
+          printf '%s %s\n' "$rsha" "$lsha"
+          continue
+        fi
+      else
+        printf 'NOTICE: %s is not in this clone, so %s is checked from its merge-base with the default branch; fetch to check against the remote.\n' "$rsha" "$lref" >&2
       fi
-      printf 'NOTICE: %s is not in this clone, so %s is checked from its merge-base with the default branch; fetch to check against the remote.\n' "$rsha" "$lref" >&2
     fi
     if ((! head_known)); then
       head="${CHECKS_PUSH_HEAD-$(checks_remote_head "$remote")}"
