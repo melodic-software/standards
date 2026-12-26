@@ -284,3 +284,50 @@ test("an unreadable automation.json fails with its remedy", (t) => {
   stage(rootDir, { [FILE]: "export const on = true;\n", ...staticAnalysis({}) });
   assertPasses(runHook(rootDir, FILE));
 });
+
+const NON_JS_RULES = [
+  {
+    name: "Python (.py)",
+    file: "src/check.py",
+    rule: "positive-condition-first-python",
+    bad: "def pick(ok):\n    if not ok:\n        return 0\n    else:\n        return 1\n",
+    good: "def pick(ok):\n    if ok:\n        return 1\n    else:\n        return 0\n",
+  },
+  {
+    name: "Go (.go)",
+    file: "src/check.go",
+    rule: "positive-condition-first-go",
+    bad: "package check\nfunc pick(ok bool) int {\n\tif !ok {\n\t\treturn 0\n\t} else {\n\t\treturn 1\n\t}\n}\n",
+    good: "package check\nfunc pick(ok bool) int {\n\tif ok {\n\t\treturn 1\n\t} else {\n\t\treturn 0\n\t}\n}\n",
+  },
+  {
+    name: "C# (.cs)",
+    file: "src/Check.cs",
+    rule: "positive-condition-first-csharp",
+    bad: "class Check { int Pick(bool ok) { if (!ok) { return 0; } else { return 1; } } }\n",
+    good: "class Check { int Pick(bool ok) { if (ok) { return 1; } else { return 0; } } }\n",
+  },
+  {
+    name: "Shell (.sh)",
+    file: "src/check.sh",
+    rule: "positive-condition-first-shell",
+    bad: '#!/usr/bin/env bash\nif [ "$a" != "b" ]; then\n  echo no\nelse\n  echo yes\nfi\n',
+    good: '#!/usr/bin/env bash\nif [ "$a" = "b" ]; then\n  echo yes\nelse\n  echo no\nfi\n',
+  },
+];
+
+for (const { name, file, rule, bad, good } of NON_JS_RULES) {
+  test(`non-JS ast-grep rule enforces ${name} violations and allows positive conditions`, (t) => {
+    const { rootDir } = useRepository(t);
+    commitFiles(rootDir, { [file]: good });
+    assertPasses(runHook(rootDir, file));
+
+    stage(rootDir, { [file]: bad });
+    const { status, stderr } = runHook(rootDir, file);
+    assert.equal(status, 1);
+    assert.match(stderr, new RegExp(`\\[${rule}\\]`, "u"));
+
+    stage(rootDir, { [file]: good });
+    assertPasses(runHook(rootDir, file));
+  });
+}

@@ -11,3 +11,13 @@ pre-push:
       runner: sh
       use_stdin: true
       fail_text: "Fix the ShellCheck finding at each file:line above, or install the missing tool. https://www.shellcheck.net/wiki/SC<number> explains each rule. To exempt one intentional line, put '# shellcheck disable=SC<number> # <why>' above it. Not a fix: turning ShellCheck off or skipping pre-push."
+    - name: standards-pre-push-preflight
+      tags:
+        - lint
+        - preflight
+        - gh-preflight
+        - pre-push
+      script: standards-pre-push-preflight.sh
+      runner: sh
+      use_stdin: true
+      fail_text: "Fix each gh preflight finding above following its remediation line. Not a fix: skipping pre-push or loosening the check policy."
