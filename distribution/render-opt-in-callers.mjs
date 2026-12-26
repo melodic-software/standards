@@ -164,6 +164,12 @@ on:
     types: [labeled, synchronize, reopened]
   workflow_dispatch:
     inputs:
+      lifecycle:
+        description: Preview lifecycle (ephemeral for 30-day aliased Version URLs on shared pools, persistent for 100% production deploy on a dedicated Worker).
+        required: false
+        type: choice
+        options: [ephemeral, persistent]
+        default: ephemeral
       project_name:
         description: Optional preview project name override (defaults by repository visibility).
         required: false
@@ -206,6 +212,7 @@ jobs:
     uses: ${ciUses(".github/workflows/release-deploy-preview.yml")}
     with:
       provider: cloudflare-workers-assets
+      lifecycle: \${{ inputs.lifecycle || 'ephemeral' }}
       project-name: \${{ inputs.project_name || '' }}
       build-dir: \${{ inputs.build_dir || 'dist' }}
       target-number: \${{ inputs.target_number || format('{0}', github.event.pull_request.number || '') }}

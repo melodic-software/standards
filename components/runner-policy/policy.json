@@ -274,6 +274,7 @@
     "melodic-software/ci-workflows/.github/workflows/release-deploy-preview.yml": {
       "allowedInputs": [
         "provider",
+        "lifecycle",
         "project-name",
         "build-dir",
         "target-number",
