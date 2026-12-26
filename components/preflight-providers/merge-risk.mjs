@@ -125,6 +125,12 @@ export function resolveCiWorkflowsModules({
 } = {}) {
   const configured = findConfiguredCiWorkflowsEnv(env);
   if (configured !== null) {
+    if (!path.isAbsolute(configured.dir)) {
+      return {
+        available: false,
+        reason: `Configured ${configured.key} must be an absolute path.`,
+      };
+    }
     const hit = probeCiWorkflowsDir(configured.dir);
     return (
       hit ?? {
@@ -413,21 +419,26 @@ export function formatMergeRiskDiagnostics({
   }
 
   appendEscalatedSignalDiagnostics(diagnostics, previewResult);
-  appendBlastRadiusDiagnostics(diagnostics, policyDecision);
+  if (previewResult.mergeRiskEnabled) {
+    appendBlastRadiusDiagnostics(diagnostics, policyDecision);
 
-  if (typeof policyUnavailableReason === "string" && policyUnavailableReason.length > 0) {
-    diagnostics.push(
-      makeAdvisoryDiagnostic({
-        rule: "blast-radius-unavailable",
-        severity: "info",
-        message: `Blast-radius policy evaluation unavailable: ${policyUnavailableReason}`,
-        remediation:
-          "Update your local melodic-software/ci-workflows checkout so blast-radius hold-critical paths are evaluated alongside HOLD_PATH_FLOOR and escalateOn rules.",
-      }),
-    );
+    if (typeof policyUnavailableReason === "string" && policyUnavailableReason.length > 0) {
+      diagnostics.push(
+        makeAdvisoryDiagnostic({
+          rule: "blast-radius-unavailable",
+          severity: "info",
+          message: `Blast-radius policy evaluation unavailable: ${policyUnavailableReason}`,
+          remediation:
+            "Update your local melodic-software/ci-workflows checkout so blast-radius hold-critical paths are evaluated alongside HOLD_PATH_FLOOR and escalateOn rules.",
+        }),
+      );
+    }
   }
 
-  const summary = buildSummaryDiagnostic({ previewResult, policyDecision });
+  const summary = buildSummaryDiagnostic({
+    previewResult,
+    policyDecision: previewResult.mergeRiskEnabled ? policyDecision : null,
+  });
   if (summary !== null) {
     diagnostics.push(summary);
   }
@@ -465,6 +476,34 @@ async function resolveActiveEngine({ engine, env, standardsRoot }) {
         remediation:
           "Verify Node >= 24 and a clean melodic-software/ci-workflows checkout, or run preview-merge-risk.ts directly.",
       }),
+    };
+  }
+}
+
+function evaluatePolicySafely(activeEngine, previewResult) {
+  if (!previewResult?.mergeRiskEnabled) {
+    return { policyDecision: null, policyUnavailableReason: null };
+  }
+  if (typeof activeEngine.evaluateMergeRiskPolicy !== "function") {
+    return {
+      policyDecision: null,
+      policyUnavailableReason: activeEngine.policyUnavailableReason ?? null,
+    };
+  }
+  try {
+    return {
+      policyDecision: activeEngine.evaluateMergeRiskPolicy({
+        actor: { isSameRepo: true, authorAssociation: "OWNER" },
+        files: previewResult.changedFiles,
+        deterministicAssessment: previewResult.assessment,
+      }),
+      policyUnavailableReason: null,
+    };
+  } catch (policyError) {
+    const detail = policyError instanceof Error ? policyError.message : String(policyError);
+    return {
+      policyDecision: null,
+      policyUnavailableReason: `Policy evaluator threw at runtime: ${detail}`,
     };
   }
 }
@@ -514,19 +553,15 @@ export async function runMergeRisk({
       createPreviewAdapters(),
     );
 
-    const policyDecision =
-      typeof activeEngine.evaluateMergeRiskPolicy === "function"
-        ? activeEngine.evaluateMergeRiskPolicy({
-            actor: { isSameRepo: true, authorAssociation: "OWNER" },
-            files: previewResult.changedFiles,
-            deterministicAssessment: previewResult.assessment,
-          })
-        : null;
+    const { policyDecision, policyUnavailableReason } = evaluatePolicySafely(
+      activeEngine,
+      previewResult,
+    );
 
     return formatMergeRiskDiagnostics({
       previewResult,
       policyDecision,
-      policyUnavailableReason: activeEngine.policyUnavailableReason ?? null,
+      policyUnavailableReason,
     });
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);

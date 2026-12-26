@@ -147,6 +147,13 @@ test("resolveCiWorkflowsModules honors explicit PREFLIGHT_CI_WORKFLOWS_DIR and C
     });
     assert.equal(badExplicit.available, false);
     assert.match(badExplicit.reason, /PREFLIGHT_CI_WORKFLOWS_DIR/);
+
+    const relativeEnv = resolveCiWorkflowsModules({
+      env: { PREFLIGHT_CI_WORKFLOWS_DIR: ".work/ci-workflows" },
+      standardsRoot: standardsDir,
+    });
+    assert.equal(relativeEnv.available, false);
+    assert.match(relativeEnv.reason, /must be an absolute path/);
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
@@ -387,9 +394,105 @@ test("runMergeRisk catches throwing or malformed engines and returns advisory in
     assert.equal(malformedDiags[0].rule, "merge-risk-engine-failed");
     assert.equal(malformedDiags[0].severity, "info");
     assert.match(malformedDiags[0].message, /without assessment/);
+
+    const policyThrowDiags = await runMergeRisk({
+      repoRoot: tmp,
+      files: ["automation.json"],
+      engine: {
+        runPreviewMergeRisk() {
+          return {
+            assessment: {
+              score: 0,
+              tier: "low",
+              signals: [],
+              escalateToLlm: true,
+              escalationReasons: ["matched HOLD_PATH_FLOOR (automation.json)"],
+              filesAnalyzed: 1,
+              totalChangedLines: 0,
+              truncated: false,
+            },
+            changedFiles: [{ filename: "automation.json", additions: 0, deletions: 0, changes: 0 }],
+            holdPathFloorMatches: ["automation.json"],
+            willHold: true,
+            escalateOn: ["security-path", "billing"],
+            mergeRiskEnabled: true,
+            configSource: null,
+            mode: "files",
+          };
+        },
+        evaluateMergeRiskPolicy() {
+          throw new Error("drifted policy contract");
+        },
+      },
+    });
+    assert.ok(
+      policyThrowDiags.some(
+        (d) =>
+          d.rule === "hold-path-floor" && d.severity === "warning" && d.file === "automation.json",
+      ),
+      JSON.stringify(policyThrowDiags),
+    );
+    assert.ok(
+      policyThrowDiags.some(
+        (d) =>
+          d.rule === "blast-radius-unavailable" &&
+          d.severity === "info" &&
+          d.message.includes("drifted policy contract"),
+      ),
+      JSON.stringify(policyThrowDiags),
+    );
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
+});
+
+test("formatMergeRiskDiagnostics suppresses escalateOn and blastRadius when mergeRiskEnabled is false", () => {
+  const diagnostics = formatMergeRiskDiagnostics({
+    previewResult: {
+      assessment: {
+        score: 35,
+        tier: "medium",
+        signals: [
+          {
+            id: "security-path",
+            weight: 35,
+            reason: "touches security paths",
+            matchedPaths: ["src/auth.mjs"],
+          },
+        ],
+        escalateToLlm: false,
+        escalationReasons: [],
+        filesAnalyzed: 2,
+        totalChangedLines: 0,
+        truncated: false,
+      },
+      changedFiles: [],
+      holdPathFloorMatches: [],
+      willHold: false,
+      escalateOn: ["security-path", "billing"],
+      mergeRiskEnabled: false,
+      configSource: "automation.json",
+      mode: "files",
+    },
+    policyDecision: {
+      tier: "hold-critical",
+      holdRequired: true,
+      blastRadius: {
+        radius: "irreversible-live-prod",
+        matchedCriticalPaths: ["OrgRulesets.cs"],
+        matchedTrustRootPaths: [],
+        matchedDigestPaths: [],
+      },
+    },
+    policyUnavailableReason: "should not appear when disabled",
+  });
+
+  assert.ok(!diagnostics.some((d) => d.rule === "escalate-security-path"));
+  assert.ok(!diagnostics.some((d) => d.rule === "blast-radius-irreversible-live-prod"));
+  assert.ok(!diagnostics.some((d) => d.rule === "blast-radius-unavailable"));
+  const summary = diagnostics.find((d) => d.rule === "merge-risk-summary");
+  assert.ok(summary);
+  assert.match(summary.message, /hold=false/);
 });
 
 test("runMergeRisk handles files: null via default git base, readTextFile, unknown base ref, leading-dash base ref, and non-git directories", async () => {
