@@ -78,17 +78,30 @@ function resolveTargetRepository(repoRoot, env) {
 
 function resolveGitChangedFiles(repoRoot, baseRef) {
   if (!existsSync(path.join(repoRoot, ".git"))) {
-    return [];
+    throw new Error(
+      "managed-files-guard requires a git repository when no file list is provided (pass --files-stdin or --file).",
+    );
   }
-  const effectiveBase = String(baseRef || resolveDefaultBaseRef(repoRoot)).trim();
-  if (!effectiveBase || effectiveBase.startsWith("-")) {
-    return [];
+  const explicitBase = String(baseRef ?? "").trim();
+  const effectiveBase = explicitBase || resolveDefaultBaseRef(repoRoot);
+  if (!effectiveBase) {
+    throw new Error(
+      "managed-files-guard could not resolve a git base ref (pass --base <ref> or --files-stdin).",
+    );
+  }
+  if (effectiveBase.startsWith("-")) {
+    throw new Error(`Invalid --base ref '${effectiveBase}': must not start with '-'.`);
   }
   const mergeBaseResult = spawnSync(
     "git",
     ["-C", repoRoot, "merge-base", "--", effectiveBase, "HEAD"],
     { encoding: "utf8" },
   );
+  if (mergeBaseResult.error) {
+    throw new Error(
+      `managed-files-guard failed to resolve merge-base against '${effectiveBase}': ${mergeBaseResult.error.message}`,
+    );
+  }
   const compareRef =
     mergeBaseResult.status === 0 && mergeBaseResult.stdout.trim().length > 0
       ? mergeBaseResult.stdout.trim()
@@ -103,11 +116,21 @@ function resolveGitChangedFiles(repoRoot, baseRef) {
       "--no-renames",
       "-z",
       "--diff-filter=ACDMRTUXB",
+      "--end-of-options",
       compareRef,
     ],
     { encoding: "utf8", maxBuffer: MAX_GIT_DIFF_BUFFER_BYTES },
   );
-  if (diffResult.status !== 0 || !diffResult.stdout) {
+  if (diffResult.error) {
+    throw new Error(
+      `managed-files-guard failed to diff against '${effectiveBase}': ${diffResult.error.message}`,
+    );
+  }
+  if (diffResult.status !== 0) {
+    const detail = (diffResult.stderr ?? "").trim() || `exit status ${String(diffResult.status)}`;
+    throw new Error(`managed-files-guard git diff against '${effectiveBase}' failed: ${detail}`);
+  }
+  if (!diffResult.stdout) {
     return [];
   }
   return [
