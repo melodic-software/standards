@@ -18,20 +18,21 @@ owns names in general; this file owns only on/off switches.
   while it is `"false"`, so unset means evals are stopped.
 - **A switch that turns on a default-off or fail-closed behavior is named `<THING>_ENABLED`.**
   Unset, empty, or any value other than `"true"` means off, so the name and
-  fail-closed `$0`-spend defaults agree. The organization safety brake
-  (`AUTOMATION_LANES_ENABLED`) and metered API key cost gates
-  (`METERED_API_KEYS_ENABLED` — fail-closed `$0` default spend across all paid
-  provider API keys; never use `_DISABLED` for pay-per-token API credits)
-  follow this rule, and so does a capability opt-in
-  (`DEPENDABOT_REVIEW_ENABLED`).
-- **`AUTOMATION_LANES_REPO_ENABLED` always needs an explicit value.** Set it to
-  `"true"` to enroll a repository. To stop one, set it to `"false"`; deleting it
-  isn't enough.
+  fail-closed `$0`-spend defaults agree. The organization and repository safety
+  brakes (`AUTOMATION_LANES_ENABLED`, `AUTOMATION_LANES_REPO_ENABLED`) and
+  metered API key cost gates (`METERED_API_KEYS_ENABLED` — fail-closed `$0`
+  default spend across all paid provider API keys; never use `_DISABLED` for
+  pay-per-token API credits) follow this rule, and so do capability opt-ins
+  (`DEPENDABOT_REVIEW_ENABLED`, `QUEUE_REUSE_ENABLED`).
+- **Set `AUTOMATION_LANES_REPO_ENABLED` explicitly to `"true"` or `"false"`.**
+  Leaving it unset fails closed (`disabled`), just like every other `*_ENABLED`
+  switch; setting `"true"` enrolls a repository and setting `"false"` records an
+  explicit opt-out rather than relying on absence.
 - **Set values as exact lowercase `"true"` or `"false"`.** Every canonical switch
-  declares `activationValue: "true"`. Except for `AUTOMATION_LANES_REPO_ENABLED`
-  above, any other value (`"1"`, `"yes"`, empty, or unset) leaves the switch in
-  its `unsetState` (`disabled` for fail-closed `*_ENABLED` brakes, `enabled` for
-  default-on `*_DISABLED` opt-outs and circuit breakers). Readers of the
+  declares `activationValue: "true"`. Any other value (`"1"`, `"yes"`, empty, or
+  unset) leaves the switch in its `unsetState` (`disabled` for fail-closed
+  `*_ENABLED` brakes, `enabled` for default-on `*_DISABLED` opt-outs and circuit
+  breakers). Readers of the
   canonical switches differ on case. Shell and script code compares exactly, so
   `"True"` doesn't activate one there. Workflow expressions such as
   `vars.NAME == 'true'` [ignore case](https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#operators),
@@ -58,10 +59,12 @@ owns names in general; this file owns only on/off switches.
 ## Canonical automation switches
 
 The single source of truth for canonical switch names, scopes (`organization` vs
-`repository`), and unset defaults (except `AUTOMATION_LANES_REPO_ENABLED`, above) is
+`repository`), and unset defaults is
 [`components/configuration-switches/switches.json`](https://github.com/melodic-software/standards/blob/main/components/configuration-switches/switches.json)
 (validated against
-[`switches.schema.json`](https://github.com/melodic-software/standards/blob/main/components/configuration-switches/switches.schema.json)).
+[`switches.schema.json`](https://github.com/melodic-software/standards/blob/main/components/configuration-switches/switches.schema.json);
+the table below is generated and drift-checked by
+`components/configuration-switches/switch-docs.mjs`).
 Automation lanes keep vendor-neutral safety brakes and stage opt-outs separate
 from per-provider circuit breakers. While a breaker is on, a lane that runs on
 that provider starts no agent. With `ANTHROPIC_PROVIDER_DISABLED` on and
@@ -73,17 +76,22 @@ with its next scheduled run or triggering event after the breaker is turned off
 a pull request on which no review run completes, no checks run fails and no
 trusted reviewer leaves open feedback, need to be started again by a person).
 
-| Switch | Scope | Kind | Unset default |
-| --- | --- | --- | --- |
-| `AUTOMATION_LANES_ENABLED` | Organization | Safety brake (fail-closed) | Off (halted unless `"true"`) |
-| `AUTOMATION_LANES_REPO_ENABLED` | Repository | Safety brake | None to rely on (`"true"` enrolls; to stop, set it to `"false"`) |
-| `DEPENDABOT_REVIEW_ENABLED` | Repository | Capability opt-in (fail-closed) | Off (no automatic review of a Dependabot update unless `"true"`) |
-| `QUEUE_REUSE_ENABLED` | Organization | Capability opt-in (fail-closed) | Off (full checks run on `merge_group` unless `"true"`) |
-| `METERED_API_KEYS_ENABLED` | Organization | Cost gate (fail-closed) | Off (`$0` API spend unless `"true"`) |
-| `PR_REVIEW_DISABLED` | Repository | Stage opt-out | On (code review enabled) |
-| `SECURITY_REVIEW_DISABLED` | Repository | Stage opt-out | On (security review enabled) |
-| `ANTHROPIC_PROVIDER_DISABLED` | Organization | Provider circuit breaker | On (Anthropic enabled) |
-| `OPENAI_PROVIDER_DISABLED` | Organization | Provider circuit breaker | On (OpenAI enabled) |
+<!-- configuration-switches-table:start -->
+<!-- Generated from components/configuration-switches/switches.json by components/configuration-switches/switch-docs.mjs. Run `node components/configuration-switches/switch-docs.mjs write` after editing switches.json. -->
+
+| Switch | Scope | Kind | Unset default | Description |
+| --- | --- | --- | --- | --- |
+| `AUTOMATION_LANES_ENABLED` | Organization | Safety brake (fail-closed) | Off (`disabled`) | Organization-wide kill switch; unset or any value other than "true" halts all automation lanes. |
+| `AUTOMATION_LANES_REPO_ENABLED` | Repository | Safety brake (fail-closed) | Off (`disabled`) | Repository-level enrollment gate; set "true" to enable automation runs in that repo; to stop them, set it to "false". |
+| `DEPENDABOT_REVIEW_ENABLED` | Repository | Capability opt-in (fail-closed) | Off (`disabled`) | Repository opt-in to the automatic AI review of a Dependabot update that needs one; unset starts no such review. |
+| `QUEUE_REUSE_ENABLED` | Organization | Capability opt-in (fail-closed) | Off (`disabled`) | Organization opt-in enabling merge-group CI reuse of matching pull_request check runs; unset runs full checks on merge_group. |
+| `METERED_API_KEYS_ENABLED` | Organization | Cost gate (fail-closed) | Off (`disabled`) | Organization fail-closed pay-per-token API key opt-in ($0 default spend); unset blocks metered API keys across all providers and keeps subscription/OAuth-only execution. |
+| `PR_REVIEW_DISABLED` | Repository | Stage opt-out | On (`enabled`) | Opt-out disabling automated pull request code review; unset leaves code review enabled. |
+| `SECURITY_REVIEW_DISABLED` | Repository | Stage opt-out | On (`enabled`) | Opt-out disabling automated security review; unset leaves security review enabled. |
+| `ANTHROPIC_PROVIDER_DISABLED` | Organization | Provider circuit breaker | On (`enabled`) | Circuit breaker disabling the Anthropic provider across automation runs; unset keeps Anthropic enabled. |
+| `OPENAI_PROVIDER_DISABLED` | Organization | Provider circuit breaker | On (`enabled`) | Stops the request for a Codex review when a Claude review could not run. |
+
+<!-- configuration-switches-table:end -->
 
 The Dependabot and agent auto-merge workflows (`pr-automerge-*.yml`) aren't lanes
 and read none of these switches.

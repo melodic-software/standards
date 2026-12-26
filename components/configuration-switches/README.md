@@ -11,8 +11,9 @@ Single-source manifest ([`switches.json`](switches.json)), JSON Schema ([`switch
 ## Validation
 
 ```sh
-node --test components/configuration-switches/switches.test.mjs
+node --test components/configuration-switches/switches.test.mjs components/configuration-switches/switch-docs.test.mjs
 node components/configuration-switches/switches.mjs --root .
+node components/configuration-switches/switch-docs.mjs check --root .
 ```
 
 ## Admission evidence
