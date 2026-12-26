@@ -49,7 +49,7 @@ resolve_preflight_cmd() {
     dirs+=("$HOME/.local/share/gh/extensions/gh-preflight")
   fi
 
-  for dir in "${dirs[@]}"; do
+  for dir in ${dirs[@]+"${dirs[@]}"}; do
     for candidate in "$dir/gh-preflight" "$dir/gh-preflight.exe"; do
       if [[ -f "$candidate" && -x "$candidate" ]]; then
         preflight_cmd=("$(to_abs_path "$candidate")")

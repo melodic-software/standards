@@ -148,4 +148,10 @@ assert_not_contains 'relative PATH test still runs in detached worktree' \
   "$(cat "$direct_log")" "cwd=$repo "
 rm -rf "$repo/tools"
 
+: >"$log_file"
+out="$(cd "$repo" && printf 'refs/heads/feat %s refs/heads/feat %s\n' "$clean_sha" "$base_sha" | env -u HOME -u XDG_DATA_HOME -u LOCALAPPDATA PATH="$fake_bin:$PATH" FAKE_GH_PREFLIGHT_HELP_RC=1 sh "$script" origin 2>&1)"
+rc=$?
+assert_exit 'missing HOME/XDG_DATA_HOME/LOCALAPPDATA still skips gracefully under set -u' 0 "$rc"
+assert_contains 'stripped env skip prints install hint' "$out" 'gh extension install melodic-software/gh-preflight'
+
 [[ $FAILED -eq 0 ]] || exit 1
