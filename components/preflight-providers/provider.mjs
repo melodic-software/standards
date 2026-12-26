@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { spawnSync } from "node:child_process";
-import { existsSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
@@ -18,8 +18,9 @@ const LITERAL_BAN_POLICIES = [
 ];
 const BINARY_EXT_RE =
   /\.(?:png|jpe?g|gif|ico|webp|pdf|zip|gz|tar|woff2?|ttf|eot|exe|dll|so|dylib)$/iu;
-const VALID_VISIBILITIES = new Set(["public", "private"]);
+const VALID_VISIBILITIES = new Set(["auto", "public", "private"]);
 const DEFAULT_BASE_CANDIDATES = ["origin/main", "origin/master", "main", "master", "HEAD"];
+const VISIBILITY_ENV_KEYS = ["CI_REPOSITORY_VISIBILITY", "PREFLIGHT_VISIBILITY"];
 
 function gitCommitExists(repoRoot, ref) {
   const result = spawnSync(
@@ -81,29 +82,100 @@ export async function loadManifest() {
   return cachedManifest;
 }
 
-async function runRunnerRoles({ repoRoot, files, visibility }) {
+function normalizeVisibility(raw) {
+  const value = String(raw ?? "")
+    .trim()
+    .toLowerCase();
+  return value === "public" || value === "private" ? value : "";
+}
+
+function readPreflightFileVisibility(repoRoot) {
+  const preflightPath = path.join(repoRoot, ".preflight.json");
+  if (!existsSync(preflightPath)) {
+    return "";
+  }
+  try {
+    return normalizeVisibility(JSON.parse(readFileSync(preflightPath, "utf8"))?.visibility);
+  } catch {
+    return "";
+  }
+}
+
+function resolveVisibility(explicitVisibility, repoRoot, env = process.env) {
+  const explicit = String(explicitVisibility ?? "")
+    .trim()
+    .toLowerCase();
+  if (explicit && explicit !== "auto") {
+    if (!VALID_VISIBILITIES.has(explicit)) {
+      throw new Error(
+        `Invalid --visibility '${explicitVisibility}' (expected 'auto', 'public', or 'private').`,
+      );
+    }
+    return explicit;
+  }
+  for (const key of VISIBILITY_ENV_KEYS) {
+    const envValue = normalizeVisibility(env?.[key]);
+    if (envValue) {
+      return envValue;
+    }
+  }
+  return readPreflightFileVisibility(repoRoot) || "auto";
+}
+
+function toRunnerRoleDiagnostic(item, severity) {
+  const isPlatformWarning = severity === "warning";
+  return makeDiagnostic({
+    checkId: "runner-roles",
+    rule: isPlatformWarning ? "runner-role-platform-visibility" : "runner-role",
+    severity,
+    file: item.file,
+    line: item.line,
+    message: item.message,
+    remediation: isPlatformWarning
+      ? "Platform runner labels are permitted only in public repositories; set CI_REPOSITORY_VISIBILITY=public (or --visibility public) for public repos, or --visibility private to enforce."
+      : `Use \${{ vars.RUNNER_ROLE_<ROLE> || '<fallback>' }} matching components/runner-roles/runner-roles.json.`,
+  });
+}
+
+async function runRunnerRoles({ repoRoot, files, visibility, env }) {
   if (Array.isArray(files) && files.length === 0) {
     return [];
   }
   const { checkRunnerRoles } = await import("../runner-roles/check-runner-roles.mjs");
-  const { findings } = checkRunnerRoles({
+  const resolved = resolveVisibility(visibility, repoRoot, env);
+  if (resolved === "public" || resolved === "private") {
+    const { findings } = checkRunnerRoles({
+      root: repoRoot,
+      isPublic: resolved === "public",
+      checkVariables: false,
+      strict: false,
+      files,
+    });
+    return findings.map((item) => toRunnerRoleDiagnostic(item, "error"));
+  }
+  const privateFindings = checkRunnerRoles({
     root: repoRoot,
-    isPublic: visibility === "public",
+    isPublic: false,
     checkVariables: false,
     strict: false,
     files,
-  });
-  return findings.map((item) =>
-    makeDiagnostic({
-      checkId: "runner-roles",
-      rule: "runner-role",
-      severity: "error",
-      file: item.file,
-      line: item.line,
-      message: item.message,
-      remediation: `Use \${{ vars.RUNNER_ROLE_<ROLE> || '<fallback>' }} matching components/runner-roles/runner-roles.json.`,
-    }),
+  }).findings;
+  if (privateFindings.length === 0) {
+    return [];
+  }
+  const publicKeys = new Set(
+    checkRunnerRoles({
+      root: repoRoot,
+      isPublic: true,
+      checkVariables: false,
+      strict: false,
+      files,
+    }).findings.map((item) => `${item.file ?? ""}\0${item.line ?? ""}\0${item.message}`),
   );
+  return privateFindings.map((item) => {
+    const key = `${item.file ?? ""}\0${item.line ?? ""}\0${item.message}`;
+    return toRunnerRoleDiagnostic(item, publicKeys.has(key) ? "error" : "warning");
+  });
 }
 
 async function runVarsRegistry({ repoRoot, files }) {
@@ -311,17 +383,20 @@ export async function runCheck({
   repoRoot,
   files = null,
   baseRef = "",
-  visibility = "private",
+  visibility = "auto",
+  env = process.env,
 }) {
   const handler = CHECK_HANDLERS.get(checkId);
   if (!handler) {
     throw new Error(`Unknown check '${checkId}'. Supported checks: ${CHECK_IDS.join(", ")}`);
   }
   if (!VALID_VISIBILITIES.has(visibility)) {
-    throw new Error(`Invalid --visibility '${visibility}' (expected 'public' or 'private').`);
+    throw new Error(
+      `Invalid --visibility '${visibility}' (expected 'auto', 'public', or 'private').`,
+    );
   }
   const resolvedRoot = resolveRepoRoot(repoRoot);
-  return handler({ repoRoot: resolvedRoot, files, baseRef, visibility });
+  return handler({ repoRoot: resolvedRoot, files, baseRef, visibility, env });
 }
 
 async function readStreamText(stream) {
@@ -349,7 +424,7 @@ async function runDescribeCommand(rest, stdout) {
   return 0;
 }
 
-async function runCheckCommand(rest, stdin, stdout) {
+async function runCheckCommand(rest, stdin, stdout, env) {
   const { values } = parseArgs({
     args: rest,
     allowPositionals: false,
@@ -359,7 +434,7 @@ async function runCheckCommand(rest, stdin, stdout) {
       "files-stdin": { type: "boolean", default: false },
       file: { type: "string", multiple: true, default: [] },
       base: { type: "string", default: "" },
-      visibility: { type: "string", default: "private" },
+      visibility: { type: "string", default: "auto" },
     },
     strict: true,
   });
@@ -381,6 +456,7 @@ async function runCheckCommand(rest, stdin, stdout) {
     files,
     baseRef: values.base,
     visibility: values.visibility,
+    env,
   });
 
   stdout.write(`${JSON.stringify({ schemaVersion: SCHEMA_VERSION, diagnostics })}\n`);
@@ -391,6 +467,7 @@ export async function main(argv = process.argv.slice(2), io = process) {
   const stdout = io.stdout ?? process.stdout;
   const stderr = io.stderr ?? process.stderr;
   const stdin = io.stdin ?? process.stdin;
+  const env = io.env ?? process.env;
 
   try {
     const [subcommand, ...rest] = argv;
@@ -398,7 +475,7 @@ export async function main(argv = process.argv.slice(2), io = process) {
       return await runDescribeCommand(rest, stdout);
     }
     if (subcommand === "check") {
-      return await runCheckCommand(rest, stdin, stdout);
+      return await runCheckCommand(rest, stdin, stdout, env);
     }
     throw new Error(
       "Usage: provider.mjs <describe|check> --repo <dir> [--check <id>] [--files-stdin]",

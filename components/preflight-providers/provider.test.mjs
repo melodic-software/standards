@@ -15,12 +15,13 @@ import {
   SCHEMA_VERSION,
 } from "./provider.mjs";
 
-function captureIo(stdinText = "") {
+function captureIo(stdinText = "", env = {}) {
   let stdout = "";
   let stderr = "";
   return {
     io: {
       stdin: Readable.from([stdinText]),
+      env,
       stdout: {
         write: (chunk) => {
           stdout += chunk;
@@ -152,7 +153,52 @@ test("runner-roles reports blocking diagnostic and exits 1, then passes with exi
   }
 });
 
-test("vars-registry detects unregistered vars.<NAME> references", async () => {
+test("runner-roles respects public platform matrices under manifest checkArgs, env visibility, and private enforcement", async () => {
+  const repo = initTempGitRepo({
+    ".github/workflows/matrix.yml": [
+      "name: Platform Matrix",
+      "on: push",
+      "permissions:",
+      "  contents: read",
+      "jobs:",
+      "  test:",
+      "    strategy:",
+      "      matrix:",
+      "        os: [ubuntu-24.04, windows-2025, macos-26]",
+      `    runs-on: \${{ matrix.os }}`,
+      "    steps:",
+      "      - run: echo hi",
+    ].join("\n"),
+  });
+  try {
+    const manifest = await loadManifest();
+    const spec = manifest.providers.find((provider) => provider.id === "runner-roles");
+    const manifestArgs = spec.checkArgs.map((arg) => arg.replaceAll(`\${REPO_ROOT}`, repo));
+
+    const autoIo = captureIo(".github/workflows/matrix.yml\n");
+    assert.equal(await main(manifestArgs, autoIo.io), 0, autoIo.read().stdout);
+    const autoPayload = JSON.parse(autoIo.read().stdout);
+    assert.equal(autoPayload.diagnostics.length, 1);
+    assert.equal(autoPayload.diagnostics[0].severity, "warning");
+    assert.equal(autoPayload.diagnostics[0].rule, "runner-role-platform-visibility");
+
+    const publicEnvIo = captureIo(".github/workflows/matrix.yml\n", {
+      CI_REPOSITORY_VISIBILITY: "public",
+    });
+    assert.equal(await main(manifestArgs, publicEnvIo.io), 0, publicEnvIo.read().stdout);
+    assert.deepEqual(JSON.parse(publicEnvIo.read().stdout).diagnostics, []);
+
+    const privateIo = captureIo(".github/workflows/matrix.yml\n");
+    assert.equal(await main([...manifestArgs, "--visibility", "private"], privateIo.io), 1);
+    const privatePayload = JSON.parse(privateIo.read().stdout);
+    assert.equal(privatePayload.diagnostics[0].severity, "error");
+    assert.equal(privatePayload.diagnostics[0].rule, "runner-role");
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test("vars-registry detects unregistered vars.<NAME> references in tracked and untracked workflows", async () => {
   const repo = initTempGitRepo({
     ".github/workflows/ci.yml": [
       "name: CI",
@@ -165,7 +211,21 @@ test("vars-registry detects unregistered vars.<NAME> references", async () => {
     ].join("\n"),
   });
   try {
-    const io = captureIo(".github/workflows/ci.yml\n");
+    writeFileSync(
+      path.join(repo, ".github/workflows/untracked.yml"),
+      [
+        "name: Untracked",
+        "on: push",
+        "jobs:",
+        "  check:",
+        `    runs-on: \${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}`,
+        "    steps:",
+        `      - run: echo \${{ vars.UNREGISTERED_UNTRACKED_SWITCH }}`,
+      ].join("\n"),
+      "utf8",
+    );
+
+    const io = captureIo(".github/workflows/ci.yml\n.github/workflows/untracked.yml\n");
     const code = await main(
       ["check", "--repo", repo, "--check", "vars-registry", "--files-stdin"],
       io.io,
@@ -178,7 +238,18 @@ test("vars-registry detects unregistered vars.<NAME> references", async () => {
         (d) =>
           d.checkId === "vars-registry" &&
           d.severity === "error" &&
+          d.file === ".github/workflows/ci.yml" &&
           d.message.includes("UNREGISTERED_DEMO_SWITCH"),
+      ),
+      JSON.stringify(payload.diagnostics),
+    );
+    assert.ok(
+      payload.diagnostics.some(
+        (d) =>
+          d.checkId === "vars-registry" &&
+          d.severity === "error" &&
+          d.file === ".github/workflows/untracked.yml" &&
+          d.message.includes("UNREGISTERED_UNTRACKED_SWITCH"),
       ),
       JSON.stringify(payload.diagnostics),
     );
