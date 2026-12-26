@@ -161,6 +161,7 @@ test("the review callers start after PR Require Checks completes, on unlabeled, 
 });
 
 const REVIEW_RESOLVE_IF = `\${{ !cancelled() && vars.AUTOMATION_LANES_ENABLED == 'true' && vars.AUTOMATION_LANES_REPO_ENABLED == 'true' && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || github.event.label.name == 'needs-human' || github.event.label.name == 'do-not-merge') }}`;
+const PR_UNBLOCK_IF = `\${{ !cancelled() && vars.AUTOMATION_LANES_ENABLED == 'true' && vars.AUTOMATION_LANES_REPO_ENABLED == 'true' && (github.event.workflow_run.name != 'PR Require Checks' || github.event.workflow_run.conclusion != 'success') && (vars.CI_BUDGET_ACTIVE_TIER == '' || vars.CI_BUDGET_ACTIVE_TIER == 'tier-0-ghec') }}`;
 const RED_MAIN_IF = `\${{ !cancelled() && vars.AUTOMATION_LANES_ENABLED == 'true' && vars.AUTOMATION_LANES_REPO_ENABLED == 'true' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'success') }}`;
 
 test("the synced review callers resolve both triggers in one shared job behind the lane switches", () => {
@@ -262,11 +263,26 @@ test("opt-in lane callers wire verify-trigger and enforce explicit trigger guard
   assert.ok(commandLabel.jobs.research.uses.endsWith("/research.yml@main"));
 
   const admission = parse(outputs["components/work-admission/on-work-admission.yml"]);
-  assert.deepEqual(Object.keys(admission.on), ["schedule", "workflow_dispatch"]);
+  assert.deepEqual(Object.keys(admission.on), ["workflow_run", "schedule", "workflow_dispatch"]);
+  assert.deepEqual(admission.on.workflow_run, {
+    workflows: ["On Issue Triage", "PR Require Checks"],
+    branches: ["main"],
+    types: ["completed"],
+  });
   assert.deepEqual(admission.on.schedule, [{ cron: "23 4 * * *" }]);
   assert.equal(admission.jobs["admit-work-items-scheduled"], undefined);
   assert.ok(admission.jobs["admit-work-items"].uses.endsWith("/admit-work-items.yml@main"));
   assert.ok(admission.jobs["admit-work-items"].if.includes("github.event_name == 'schedule'"));
+  assert.ok(
+    admission.jobs["admit-work-items"].if.includes(
+      "github.event.workflow_run.conclusion == 'success'",
+    ),
+  );
+  assert.ok(
+    admission.jobs["admit-work-items"].if.includes(
+      "github.event.workflow_run.event != 'pull_request'",
+    ),
+  );
   assert.deepEqual(
     evaluateWorkflowIfComplexity([
       {
@@ -290,7 +306,17 @@ test("opt-in lane callers wire verify-trigger and enforce explicit trigger guard
       "github.event.workflow_run.conclusion == 'success'",
     ),
   );
+  assert.ok(
+    implement.jobs["verify-trigger"].if.includes(
+      "github.event.workflow_run.event != 'pull_request'",
+    ),
+  );
   assert.ok(implement.jobs["implement-work-item"].if.includes("agent-ready"));
+  assert.ok(
+    implement.jobs["implement-work-item"].with["options-json"].includes(
+      "toJSON(vars.LANES_BROKER_URL || '')",
+    ),
+  );
   assert.deepEqual(
     evaluateWorkflowIfComplexity([
       {
@@ -310,6 +336,7 @@ test("opt-in lane callers wire verify-trigger and enforce explicit trigger guard
   assert.deepEqual(Object.keys(adHoc.on.workflow_dispatch.inputs), [
     "capability",
     "mode",
+    "hold",
     "task_instructions",
     "issue_artifact_ref",
     "exclude_paths",
@@ -318,6 +345,15 @@ test("opt-in lane callers wire verify-trigger and enforce explicit trigger guard
     "prefetch_urls",
     "base_branch",
   ]);
+  assert.deepEqual(adHoc.on.workflow_dispatch.inputs.mode.options, ["readonly", "draft-pr", "pr"]);
+  assert.equal(adHoc.on.workflow_dispatch.inputs.hold.type, "boolean");
+  assert.equal(adHoc.on.workflow_dispatch.inputs.hold.default, false);
+  assert.ok(adHoc.jobs["run-ad-hoc-agent"].with["options-json"].includes('"hold":{5}'));
+  assert.ok(
+    adHoc.jobs["run-ad-hoc-agent"].with["options-json"].includes(
+      "toJSON(vars.LANES_BROKER_URL || '')",
+    ),
+  );
   assert.equal(adHoc.on.workflow_dispatch.inputs.capability.default, undefined);
   assert.equal(
     adHoc.jobs["run-ad-hoc-agent"].with.capability,
@@ -381,7 +417,7 @@ test("the unblock caller reacts to finished checks with the automations role's s
     workflows: ["On Pull Request Review", "PR Require Checks"],
     types: ["completed"],
   });
-  const { concurrency, permissions, secrets } = jobs["unblock-pull-request"];
+  const { concurrency, permissions, secrets, with: inputs } = jobs["unblock-pull-request"];
   assert.equal(concurrency["cancel-in-progress"], false);
   assert.deepEqual(permissions, {
     actions: "read",
@@ -393,6 +429,9 @@ test("the unblock caller reacts to finished checks with the automations role's s
     secrets.CLAUDE_CODE_OAUTH_TOKEN,
     `\${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}`,
   );
+  assert.ok(inputs["options-json"].includes('"budget-tier":{6}'));
+  assert.ok(inputs["options-json"].includes("toJSON(vars.CI_BUDGET_ACTIVE_TIER || '')"));
+  assert.ok(inputs["options-json"].includes("toJSON(vars.LANES_BROKER_URL || '')"));
 });
 
 test("red-main recovery starts from finished checks on main and skips passing workflow runs", () => {
@@ -420,7 +459,7 @@ test("telemetry schedule runs weekly on Mondays", () => {
 
 test("the agent jobs test both lane switches within the operator limit and leave the trigger to the called workflow", () => {
   for (const [source, id, expectedIf] of [
-    ["components/pr-unblock/on-pull-request-unblock.yml", "unblock-pull-request", LANES_ENABLED],
+    ["components/pr-unblock/on-pull-request-unblock.yml", "unblock-pull-request", PR_UNBLOCK_IF],
     ["components/red-main-recovery/on-red-main-recovery.yml", "recover-red-main", RED_MAIN_IF],
     ["components/telemetry-schedule/on-telemetry-schedule.yml", "analyze-telemetry", LANES_ENABLED],
   ]) {

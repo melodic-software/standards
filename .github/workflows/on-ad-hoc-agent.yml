@@ -16,11 +16,16 @@ on:
           - perf-hill-climb
           - custom
       mode:
-        description: Execution mode (readonly emits artifacts only; draft-pr opens a draft PR on verified diff).
+        description: Execution mode (readonly emits artifacts only; draft-pr opens a draft PR; pr opens a ready PR on verified diff).
         required: false
         type: choice
-        options: [readonly, draft-pr]
+        options: [readonly, draft-pr, pr]
         default: readonly
+      hold:
+        description: Apply needs-human hold label on ready PR so CI and AI review run while auto-merge stays blocked.
+        required: false
+        type: boolean
+        default: false
       task_instructions:
         description: Optional bounded owner instructions (required when capability is custom).
         required: false
@@ -81,7 +86,7 @@ jobs:
       issue-artifact-ref: ${{ inputs.issue_artifact_ref || '' }}
       exclude-paths: ${{ inputs.exclude_paths || '' }}
       base-branch: ${{ inputs.base_branch || 'main' }}
-      options-json: ${{ format('{{"role":"automations","config-path":"automation.json","broker-url":{0},"broker-audience":{1},"context-repos":{2},"context-repo-ids":{3},"prefetch-urls":{4}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(inputs.context_repos), toJSON(inputs.context_repo_ids), toJSON(inputs.prefetch_urls)) }}
+      options-json: ${{ format('{{"role":"automations","config-path":"automation.json","broker-url":{0},"broker-audience":{1},"context-repos":{2},"context-repo-ids":{3},"prefetch-urls":{4},"hold":{5}}}', toJSON(vars.LANES_BROKER_URL || ''), toJSON(vars.LANES_BROKER_AUDIENCE || ''), toJSON(inputs.context_repos || ''), toJSON(inputs.context_repo_ids || ''), toJSON(inputs.prefetch_urls || ''), toJSON(inputs.hold || false)) }}
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
       FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}

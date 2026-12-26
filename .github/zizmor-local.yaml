@@ -1,8 +1,6 @@
 rules:
   dangerous-triggers:
     ignore:
-      # outside-limit: pre-prime standards BASE_SHA zizmor overlay for reactive workflow_run on-work-admission.yml (#1830) before moving to .github/zizmor.yaml once delivered: https://github.com/melodic-software/standards/blob/main/components/zizmor/README.md#ignored-callers
-      - on-work-admission.yml
       - on-work-implement.yml
   github-app:
     ignore:

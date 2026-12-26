@@ -168,6 +168,10 @@ prod_plugins="$("$engine" dest-paths --source-root "$root" --target melodic-soft
 assert_contains 'claude-code-plugins resolves path-detection override' "$prod_plugins" \
   'plugins/guardrails/lib/path-detection/machine-path-patterns.sh'
 
+prod_github_iac="$("$engine" dest-paths --source-root "$root" --target melodic-software/github-iac 2>&1)"
+assert_contains 'github-iac resolves trusted-actors governance-verify override' "$prod_github_iac" \
+  '.github/governance-verify/trusted-actors.json'
+
 while read -r target path; do
   assert_contains "$target receives the configuration switches where its code reads them" \
     "$("$engine" dest-paths --source-root "$root" --target "melodic-software/$target" 2>&1)" "$path"
