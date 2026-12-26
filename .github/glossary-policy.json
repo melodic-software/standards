@@ -1,0 +1,4 @@
+{
+  "$schema": "../components/glossary-policy/policy.schema.json",
+  "additionalGlossaryPaths": ["standards/process/automation-glossary.md"]
+}

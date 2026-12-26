@@ -143,6 +143,8 @@ async function runPolicySuites(): Promise<void> {
     "test:biome-complexity",
     "test:literal-ban-policy",
     "lint:literal-ban-policy",
+    "test:glossary-policy",
+    "lint:glossary-policy",
     "test:catalogs",
     "lint:catalogs",
   ];

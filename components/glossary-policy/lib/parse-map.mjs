@@ -1,0 +1,64 @@
+import {
+  extractHeadings,
+  extractRelativeLinks,
+  maskFencedCodeBlocks,
+  normalizeTermKey,
+} from "./markdown.mjs";
+
+function findSectionRange(headings, linesLength, sectionTitle) {
+  const targetKey = normalizeTermKey(sectionTitle);
+  const startIndex = headings.findIndex((heading) => normalizeTermKey(heading.text) === targetKey);
+  if (startIndex === -1) {
+    return null;
+  }
+  const sectionHeading = headings[startIndex];
+  let endLine = linesLength;
+  for (let idx = startIndex + 1; idx < headings.length; idx += 1) {
+    if (headings[idx].level <= sectionHeading.level) {
+      endLine = headings[idx].line - 1;
+      break;
+    }
+  }
+  return {
+    heading: sectionHeading,
+    startLine: sectionHeading.line + 1,
+    endLine,
+  };
+}
+
+function sliceSectionText(maskedLines, range) {
+  if (!range || range.startLine > range.endLine) {
+    return "";
+  }
+  return maskedLines.slice(range.startLine - 1, range.endLine).join("\n");
+}
+
+export function parseGlossaryMap({ filePath, content, config }) {
+  const maskedLines = maskFencedCodeBlocks(content);
+  const headings = extractHeadings(content);
+  const contextsRange = findSectionRange(headings, maskedLines.length, config.mapSections.contexts);
+  const relationshipsRange = findSectionRange(
+    headings,
+    maskedLines.length,
+    config.mapSections.relationships,
+  );
+
+  const contextsText = sliceSectionText(maskedLines, contextsRange);
+  const contextLinks = contextsRange
+    ? extractRelativeLinks(contextsText, contextsRange.startLine - 1)
+    : [];
+  const relationshipsText = sliceSectionText(maskedLines, relationshipsRange);
+  const allLinks = extractRelativeLinks(content);
+
+  return {
+    filePath,
+    headings,
+    hasContextsSection: contextsRange !== null,
+    contextsLine: contextsRange?.heading.line ?? null,
+    contextLinks,
+    hasRelationshipsSection: relationshipsRange !== null,
+    relationshipsLine: relationshipsRange?.heading.line ?? null,
+    relationshipsText,
+    allLinks,
+  };
+}

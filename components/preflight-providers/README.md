@@ -14,6 +14,7 @@ Declarative [`preflight.provider.v1`](https://github.com/melodic-software/gh-pre
 | `naming-lint` | `fast`, `full` | `workflows`, `actions`, `yaml` | [`naming-lint.mjs`](../github-actions-conventions/naming-lint.mjs) |
 | `managed-files-guard` | `fast`, `full` | `all` | [`managed-files-guard.mjs`](managed-files-guard.mjs) (uses [`dest-paths.mjs`](../../distribution/dest-paths.mjs) / [`dest-paths.json`](../../distribution/dest-paths.json)) |
 | `merge-risk` | `fast`, `full` | `all` | [`merge-risk.mjs`](merge-risk.mjs) (delegates to `ci-workflows` `preview-merge-risk.ts` + `policy-matrix.ts`) |
+| `glossary-policy` | `fast`, `full` | `docs`, `glossaries` | [`check-glossaries.mjs`](../glossary-policy/check-glossaries.mjs) |
 
 ## Usage
 
@@ -39,6 +40,7 @@ printf '%s\n' .github/workflows/pr-require-checks.yml | \
 - `naming-lint`: runs [`naming-lint.mjs`](../github-actions-conventions/naming-lint.mjs) in `enforcing` mode, resolving `owner/name` from `PREFLIGHT_REPOSITORY` or `git remote get-url origin` for repo-scoped exemptions and filtering diagnostics to changed workflow, action, and YAML files (or all findings when `.github/naming-lint.json` changes).
 - `managed-files-guard`: resolves target ownership from `PREFLIGHT_REPOSITORY` or `git remote get-url origin` against the zero-dependency [`distribution/dest-paths.json`](../../distribution/dest-paths.json) index; blocks hand-edits to sync-managed paths, unmanaged `.github/ISSUE_TEMPLATE/*` forms, and broken `melodic-software/standards` links in `automation.json` / `docs/conventions/source-control.yaml`, and cleanly no-ops (0 findings) in `melodic-software/standards` itself, unlisted repositories, or environments without a sync manifest.
 - `merge-risk`: advisory-only (`info`/`warning`, never blocks) upfront preview of `HOLD_PATH_FLOOR`, `escalateOn` (`security-path`, `billing`), and `blastRadius` (`irreversible-live-prod`, `trust-root-control-plane`) rules. Probes `PREFLIGHT_CI_WORKFLOWS_DIR`, `CI_WORKFLOWS_DIR`, or a sibling `melodic-software/ci-workflows` checkout so patterns stay single-sourced with zero duplication; skips cleanly with an `info` diagnostic when `ci-workflows` is not cloned locally.
+- `glossary-policy`: validates `GLOSSARY.md`, `GLOSSARY-MAP.md`, and configured `additionalGlossaryPaths` against [`components/glossary-policy/policy.json`](../glossary-policy/policy.json) plus optional `docs/conventions/domain-driven-design.yaml` and `.github/glossary-policy.json` overrides, scoping findings to changed glossaries and linked Markdown files (or repo-wide on map/config changes).
 
 ## Validation
 

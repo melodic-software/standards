@@ -1,0 +1,41 @@
+{
+  "$schema": "./policy.schema.json",
+  "schemaVersion": 1,
+  "glossaryFileName": "GLOSSARY.md",
+  "glossaryMapFileName": "GLOSSARY-MAP.md",
+  "entryHeadingLevels": [2, 3],
+  "avoidPrefix": "Avoid:",
+  "alsoCalledPrefix": "Also called:",
+  "allowedMetadataPrefixes": [
+    "Avoid:",
+    "Also called:",
+    "States:",
+    "Actions:",
+    "Shown to users as:"
+  ],
+  "nonTermHeadings": [
+    "Terms",
+    "Language",
+    "Named readers",
+    "Related",
+    "Sources",
+    "References",
+    "Contexts",
+    "Relationships"
+  ],
+  "mapSections": {
+    "contexts": "Contexts",
+    "relationships": "Relationships"
+  },
+  "maxBytes": 8192,
+  "ignoreDirectories": [".git", "node_modules", ".work", "dist", "build", "vendor", "fixtures"],
+  "additionalGlossaryPaths": [],
+  "requireMapWhenMultipleGlossaries": true,
+  "forbidEmptyGlossary": true,
+  "forbidDuplicateTermsInFile": true,
+  "forbidLowercaseGlossaryFile": true,
+  "forbidBoldTermDefinitions": true,
+  "forbidEmphasisAvoidMarkers": true,
+  "forbidTableTermDefinitions": true,
+  "requireRelationshipsForSharedTerms": true
+}
