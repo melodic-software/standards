@@ -134,8 +134,6 @@
       ".github/standards/tsconfig/tsconfig.json",
       ".github/workflows/maintenance-check-links-online.yml",
       ".github/workflows/maintenance-scan-codeql.yml",
-      ".github/workflows/on-ad-hoc-agent.yml",
-      ".github/workflows/on-gardening-schedule.yml",
       ".github/workflows/on-red-main-recovery.yml",
       ".github/workflows/on-telemetry-schedule.yml",
       ".github/workflows/pr-check-contract.yml",

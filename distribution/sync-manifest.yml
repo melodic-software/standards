@@ -342,12 +342,10 @@ targets:
         components/configuration-switches/switches.json: src/ClaudeCodeAccountRotation.Core/Configuration/switches.json
   melodic-software/claude-code-plugins:
     managed:
-      - ad-hoc-agent-caller
       - biome
       - codeql-scan
       - comment-lint-engine
       - editorconfig
-      - gardening-schedule-caller
       - hook-library
       - issue-body-contract-bugs
       - issue-body-contract-work-items
