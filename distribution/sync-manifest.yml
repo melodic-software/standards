@@ -182,6 +182,7 @@ components:
     files:
       components/worktree-reap/landed-work.sh: plugins/source-control/scripts/landed-work.sh
       components/worktree-reap/lib/landed-work-parallel.sh: plugins/source-control/scripts/lib/landed-work-parallel.sh
+      components/worktree-reap/lib/run-capped.sh: plugins/source-control/scripts/lib/run-capped.sh
       components/worktree-reap/lib/worktree-age.sh: plugins/source-control/scripts/lib/worktree-age.sh
       components/worktree-reap/lib/worktree-claim-stale.sh: plugins/source-control/scripts/lib/worktree-claim-stale.sh
       components/worktree-reap/lib/worktree-facts.sh: plugins/source-control/scripts/lib/worktree-facts.sh
