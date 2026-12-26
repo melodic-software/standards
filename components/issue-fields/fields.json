@@ -1,0 +1,260 @@
+{
+  "$schema": "./fields.schema.json",
+  "schemaVersion": 1,
+  "issueTypes": [
+    {
+      "name": "Task",
+      "description": "A chore, maintenance item, audit, or operational work item."
+    },
+    {
+      "name": "Bug",
+      "description": "An unexpected defect or broken behavior."
+    },
+    {
+      "name": "Feature",
+      "description": "A new capability or user-facing enhancement."
+    }
+  ],
+  "fields": [
+    {
+      "name": "Work status",
+      "dataType": "single_select",
+      "unsetMeaning": "triage-floor",
+      "description": "Trusted automation admission, refinement, and human-action hold state verified via persisted fieldEvents setter identity.",
+      "options": [
+        {
+          "name": "needs-triage",
+          "category": "intake",
+          "description": "Explicitly queued for intake triage (equivalent to the unset triage floor)."
+        },
+        {
+          "name": "confirmed",
+          "category": "triage",
+          "description": "Reproducible or validated issue awaiting further scoping, prioritization, or readiness review."
+        },
+        {
+          "name": "needs-reporter-info",
+          "category": "hold",
+          "description": "Blocked waiting for missing reproduction steps, environment details, or clarification from the reporter."
+        },
+        {
+          "name": "needs-owner-decision",
+          "category": "hold",
+          "description": "Blocked waiting on a Tier 3 owner intent, vision, architecture, or cost decision."
+        },
+        {
+          "name": "needs-spec",
+          "category": "refinement",
+          "description": "Scope or interfaces are too ambiguous for implementation; requires a specification or decomposition before admission."
+        },
+        {
+          "name": "needs-prototype",
+          "category": "refinement",
+          "description": "Feasibility or UX unknowns require a throwaway prototype before committing to full implementation."
+        },
+        {
+          "name": "ready",
+          "category": "queue",
+          "description": "Triaged, scoped, and non-large; eligible for Stage 2 work-admission to promote to agent-ready once CONWIP, leaf-only sub-issue, and blocked-by invariants pass."
+        },
+        {
+          "name": "agent-ready",
+          "category": "admitted",
+          "description": "Admitted for unattended work-implementation execution via Stage 2 work-admission or direct owner fast-path promotion."
+        },
+        {
+          "name": "needs-human",
+          "category": "hold",
+          "description": "Held for a manual step or owner intervention that autonomous lanes cannot perform."
+        },
+        {
+          "name": "deferred",
+          "category": "parked",
+          "description": "Intentionally parked outside active intake and admission queues until re-prioritized."
+        }
+      ],
+      "transitions": {
+        "unset": [
+          "needs-triage",
+          "confirmed",
+          "needs-reporter-info",
+          "needs-owner-decision",
+          "needs-spec",
+          "needs-prototype",
+          "ready",
+          "agent-ready",
+          "needs-human",
+          "deferred"
+        ],
+        "needs-triage": [
+          "confirmed",
+          "needs-reporter-info",
+          "needs-owner-decision",
+          "needs-spec",
+          "needs-prototype",
+          "ready",
+          "agent-ready",
+          "needs-human",
+          "deferred"
+        ],
+        "confirmed": [
+          "needs-reporter-info",
+          "needs-owner-decision",
+          "needs-spec",
+          "needs-prototype",
+          "ready",
+          "agent-ready",
+          "needs-human",
+          "deferred"
+        ],
+        "needs-reporter-info": [
+          "needs-triage",
+          "confirmed",
+          "needs-owner-decision",
+          "needs-spec",
+          "ready",
+          "agent-ready",
+          "deferred"
+        ],
+        "needs-owner-decision": [
+          "needs-triage",
+          "confirmed",
+          "needs-spec",
+          "needs-prototype",
+          "ready",
+          "agent-ready",
+          "needs-human",
+          "deferred"
+        ],
+        "needs-spec": [
+          "needs-owner-decision",
+          "needs-prototype",
+          "ready",
+          "agent-ready",
+          "needs-human",
+          "deferred"
+        ],
+        "needs-prototype": [
+          "needs-owner-decision",
+          "needs-spec",
+          "ready",
+          "agent-ready",
+          "needs-human",
+          "deferred"
+        ],
+        "ready": [
+          "agent-ready",
+          "needs-spec",
+          "needs-owner-decision",
+          "needs-reporter-info",
+          "needs-human",
+          "deferred"
+        ],
+        "agent-ready": [
+          "ready",
+          "needs-human",
+          "needs-owner-decision",
+          "needs-reporter-info",
+          "needs-spec",
+          "deferred"
+        ],
+        "needs-human": ["needs-triage", "ready", "agent-ready", "needs-owner-decision", "deferred"],
+        "deferred": ["needs-triage", "confirmed", "needs-spec", "ready", "agent-ready"]
+      }
+    },
+    {
+      "name": "Size",
+      "dataType": "single_select",
+      "description": "Relative implementation scope; large items must be split into smaller native sub-issues before admission.",
+      "options": [
+        {
+          "name": "small",
+          "rank": 1,
+          "description": "Single focused change that fits within one bounded session and pull request."
+        },
+        {
+          "name": "medium",
+          "rank": 2,
+          "description": "Multi-file or cross-component change that stays cohesive as one pull request."
+        },
+        {
+          "name": "large",
+          "rank": 3,
+          "requiresSplit": true,
+          "description": "Too large for a single autonomous slice; split into smaller native sub-issues before admission."
+        }
+      ]
+    },
+    {
+      "name": "Priority",
+      "dataType": "single_select",
+      "description": "Scheduling priority assigned during intake or planning; leave unset rather than using a placeholder.",
+      "options": [
+        {
+          "name": "critical",
+          "rank": 1,
+          "description": "Urgent outage, critical security risk, or broken default branch requiring immediate action."
+        },
+        {
+          "name": "high",
+          "rank": 2,
+          "description": "High-impact work prioritized ahead of standard backlog items."
+        },
+        {
+          "name": "medium",
+          "rank": 3,
+          "description": "Standard scheduled or planned work item."
+        },
+        {
+          "name": "low",
+          "rank": 4,
+          "description": "Opportunistic improvement or low-urgency housekeeping."
+        }
+      ]
+    },
+    {
+      "name": "Complexity",
+      "dataType": "single_select",
+      "description": "Technical intricacy of the change across logic, concurrency, security, or cross-module contracts.",
+      "options": [
+        {
+          "name": "low",
+          "rank": 1,
+          "description": "Straightforward change with local scope and minimal coordination."
+        },
+        {
+          "name": "medium",
+          "rank": 2,
+          "description": "Moderate logic, state, or cross-module interaction requiring careful verification."
+        },
+        {
+          "name": "high",
+          "rank": 3,
+          "description": "High algorithmic, concurrency, security, or architectural intricacy."
+        }
+      ]
+    },
+    {
+      "name": "Uncertainty",
+      "dataType": "single_select",
+      "description": "Degree of ambiguity in requirements, interfaces, or technical feasibility.",
+      "options": [
+        {
+          "name": "known",
+          "rank": 1,
+          "description": "Requirements, approach, and verification path are clear and proven."
+        },
+        {
+          "name": "knowable",
+          "rank": 2,
+          "description": "Unknowns can be resolved via targeted codebase exploration or external research."
+        },
+        {
+          "name": "unknown",
+          "rank": 3,
+          "description": "Open product, feasibility, or design unknowns requiring prototyping or owner decisions."
+        }
+      ]
+    }
+  ]
+}

@@ -14,7 +14,7 @@ import {
   validateInputs,
 } from "./contract-docs.mjs";
 
-const { policy, contract } = await loadInputs();
+const { policy, contract, issueFields } = await loadInputs();
 
 function withBody(overrides) {
   return { ...policy, body: { ...policy.body, ...overrides } };
@@ -125,7 +125,7 @@ test("rendered template keeps conditional sections inside HTML comments so requi
 });
 
 test("rendered guide documents briefing posture, conditional sections, lifecycle holds, and bot-filed issue headings", () => {
-  const text = renderGuide(policy, contract);
+  const text = renderGuide(policy, contract, issueFields);
   assert.match(text, /target `<=40` lines/);
   assert.match(text, /- `## Loosened checks`:/);
   assert.match(text, /- `## Follow-ups`:/);
@@ -141,7 +141,34 @@ test("rendered guide documents briefing posture, conditional sections, lifecycle
   assert.match(text, /Synchronized reviewer barrier:.*Codex/);
   assert.match(text, /Round-1 allowlist-first baseline:/);
   assert.match(text, /Review convergence circuit-breaker:.*`loop\.review-rounds`/);
+  assert.match(
+    text,
+    /Capability-based PR lifecycle:.*`readonly`.*`draft-pr`.*`needs-human`.*`merge-risk-policy`/,
+  );
   assert.match(text, /never open a 0-heading issue body/);
+  assert.match(
+    text,
+    /For a `Bug Report`, `Steps to reproduce`,\n`Expected behavior`, and `Actual behavior` together serve as the verifiable acceptance criteria\./,
+  );
+  assert.match(text, /`triage -> ready`/);
+  assert.match(text, /`admission -> agent-ready`/);
+  assert.match(text, /CONWIP/);
+  assert.match(text, /leaf-only native sub-issues/);
+  assert.match(text, /zero open `blocked-by` edges/);
+  for (const status of [
+    "needs-triage",
+    "confirmed",
+    "needs-reporter-info",
+    "needs-owner-decision",
+    "needs-spec",
+    "needs-prototype",
+    "ready",
+    "agent-ready",
+    "needs-human",
+    "deferred",
+  ]) {
+    assert.ok(text.includes(`\`${status}\``), `guide missing Work status ${status}`);
+  }
   assert.doesNotMatch(text, /—/);
 });
 
@@ -173,21 +200,22 @@ test("the guide states that a repository's own template, forms and AGENTS.md win
 });
 
 test("the guide names the unset Work status floor and the routing labels", () => {
-  const text = renderGuide(policy, contract);
+  const text = renderGuide(policy, contract, issueFields);
   assert.match(text, /`Work status` field unset, which is the triage floor/);
   assert.match(text, /^- `session-owned`: /m);
   assert.doesNotMatch(text, /`attended`/);
   assert.match(text, /^- `needs-human` \(pull requests only\): /m);
+  assert.match(text, /^- `needs-session` \(pull requests only\): /m);
 });
 
 test("check passes on the committed copies", async () => {
-  assert.deepEqual(await diffOutputs(renderAll(policy, contract)), []);
+  assert.deepEqual(await diffOutputs(renderAll(policy, contract, issueFields)), []);
 });
 
 test("check reports a hand-edited and a missing copy", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "contract-docs-"));
   try {
-    const outputs = renderAll(policy, contract);
+    const outputs = renderAll(policy, contract, issueFields);
     await mkdir(path.join(root, path.dirname(OUTPUTS.template)), { recursive: true });
     await writeFile(path.join(root, OUTPUTS.template), `${outputs[OUTPUTS.template]}edited\n`);
     const drift = await diffOutputs(outputs, root);
