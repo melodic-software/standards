@@ -8,6 +8,8 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
+import { runMergeRisk } from "./merge-risk.mjs";
+
 export const SCHEMA_VERSION = "preflight.provider.v1";
 
 const MANIFEST_PATH = path.join(import.meta.dirname, "manifest.json");
@@ -346,6 +348,7 @@ const CHECK_HANDLERS = new Map([
   ["literal-ban", runLiteralBan],
   ["policy-ratchets", runPolicyRatchetsCheck],
   ["workflow-policies", runWorkflowPolicies],
+  ["merge-risk", runMergeRisk],
 ]);
 
 export const CHECK_IDS = Object.freeze([...CHECK_HANDLERS.keys()]);
