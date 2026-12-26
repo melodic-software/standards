@@ -21,19 +21,39 @@ const NOT_A_FIX =
 const WORKFLOW_RUN_EXCEPTION =
   'One exception, for dangerous-triggers on a workflow_run caller that runs no code from outside the repository: add its delivered file name to .github/zizmor.yaml and its reason to components/zizmor/README.md, "Ignored callers".';
 
-function listDeliveredWorkflows(manifest) {
-  const delivered = new Map();
-  for (const target of Object.values(manifest.targets)) {
+function addDeliveredWorkflow(delivered, source, destination) {
+  const normalized = path.posix.normalize(destination);
+  if (path.posix.dirname(normalized) !== WORKFLOW_DIRECTORY) return false;
+  const fileName = path.posix.basename(normalized);
+  delivered.set(`${source}\0${fileName}`, { source, fileName });
+  return true;
+}
+
+function collectTargetWorkflows(manifest, delivered) {
+  const managedDeliveries = new Set();
+  for (const target of Object.values(manifest.targets ?? {})) {
     for (const component of target.managed ?? []) {
       const files = {
-        ...manifest.components[component].files,
+        ...manifest.components?.[component]?.files,
         ...target["dest-overrides"]?.[component],
       };
       for (const [source, destination] of Object.entries(files)) {
-        if (path.posix.dirname(destination) !== WORKFLOW_DIRECTORY) continue;
-        const fileName = path.posix.basename(destination);
-        delivered.set(`${source} ${fileName}`, { source, fileName });
+        if (addDeliveredWorkflow(delivered, source, destination)) {
+          managedDeliveries.add(`${component}\0${source}`);
+        }
       }
+    }
+  }
+  return managedDeliveries;
+}
+
+function listDeliveredWorkflows(manifest) {
+  const delivered = new Map();
+  const managedDeliveries = collectTargetWorkflows(manifest, delivered);
+  for (const [componentName, component] of Object.entries(manifest.components ?? {})) {
+    for (const [source, destination] of Object.entries(component?.files ?? {})) {
+      if (managedDeliveries.has(`${componentName}\0${source}`)) continue;
+      addDeliveredWorkflow(delivered, source, destination);
     }
   }
   return [...delivered.values()];

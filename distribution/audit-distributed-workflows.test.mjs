@@ -45,7 +45,30 @@ ${cacheMode}    uses: ${uses}
 `;
 }
 
-function audit(t, { caller, destination = "on-red-main-recovery.yml", ciWorkflowsUrl }) {
+function renderOptInCaller({
+  uses = `${REUSABLE}@main`,
+  cacheMode = "    cache-mode: none\n",
+  secrets = "",
+} = {}) {
+  return `name: Opt In
+on:
+  pull_request:
+    types: [labeled]
+  workflow_dispatch:
+permissions: {}
+jobs:
+  opt-in:
+    name: Opt In
+    permissions:
+      contents: read
+${cacheMode}    uses: ${uses}
+${secrets}`;
+}
+
+function audit(
+  t,
+  { caller, destination = "on-red-main-recovery.yml", ciWorkflowsUrl, extraFiles = {}, manifest },
+) {
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "distributed-workflows-test-"));
   t.after(() => fs.rmSync(scratch, { recursive: true, force: true }));
   const ciWorkflows = path.join(scratch, "ci-workflows");
@@ -62,11 +85,17 @@ function audit(t, { caller, destination = "on-red-main-recovery.yml", ciWorkflow
   for (const config of [".github/actionlint.yaml", ".github/zizmor.yaml"]) {
     writeFile(root, config, fs.readFileSync(path.join(ROOT, config)));
   }
-  writeFile(root, "components/recovery/caller-fleet.yml", caller);
+  if (caller !== undefined) {
+    writeFile(root, "components/recovery/caller-fleet.yml", caller);
+  }
+  for (const [relativePath, content] of Object.entries(extraFiles)) {
+    writeFile(root, relativePath, content);
+  }
   writeFile(
     root,
     "distribution/sync-manifest.yml",
-    `components:
+    manifest ??
+      `components:
   recovery:
     files:
       components/recovery/caller-fleet.yml: .github/workflows/caller-fleet.yml
@@ -160,3 +189,84 @@ ${step}`,
     assert.match(findings[0], /\.github\/actions\/gone does not exist at main/u);
   }
 });
+
+const OPT_IN_MANIFEST = `components:
+  editorconfig:
+    files:
+      .editorconfig: .editorconfig
+  opt-in-locally-owned:
+    files:
+      components/opt-in/on-opt-in-local.yml: .github/workflows/on-opt-in-local.yml
+  opt-in-unenrolled:
+    files:
+      components/opt-in/on-opt-in-unenrolled.yml: ./.github/workflows/on-opt-in-unenrolled.yml
+targets:
+  example/one:
+    managed: [editorconfig]
+    locally-owned:
+      opt-in-locally-owned:
+        reason: hosts the reusable workflow itself
+`;
+
+test("zero-managed opt-in workflow components pass when valid", OPTIONS, (t) => {
+  assert.deepEqual(
+    audit(t, {
+      extraFiles: {
+        ".editorconfig": "root = true\n",
+        "components/opt-in/on-opt-in-local.yml": renderOptInCaller(),
+        "components/opt-in/on-opt-in-unenrolled.yml": renderOptInCaller(),
+      },
+      manifest: OPT_IN_MANIFEST,
+    }),
+    {
+      sources: [
+        "components/opt-in/on-opt-in-local.yml",
+        "components/opt-in/on-opt-in-unenrolled.yml",
+      ],
+      findings: [],
+    },
+  );
+});
+
+test(
+  "zero-managed opt-in workflow components fail on linter, ignore, and reference violations",
+  OPTIONS,
+  (t) => {
+    const { sources, findings } = audit(t, {
+      extraFiles: {
+        ".editorconfig": "root = true\n",
+        "components/opt-in/on-opt-in-local.yml": renderOptInCaller({
+          secrets: "    secrets: inherit\n",
+        }),
+        "components/opt-in/on-opt-in-unenrolled.yml": renderOptInCaller({
+          uses: `${REUSABLE.replace("recover", "missing")}@main`,
+        }).replace("on:\n", "on: # zizmor: ignore[dangerous-triggers]\n"),
+      },
+      manifest: OPT_IN_MANIFEST,
+    });
+    assert.deepEqual(sources, [
+      "components/opt-in/on-opt-in-local.yml",
+      "components/opt-in/on-opt-in-unenrolled.yml",
+    ]);
+    assert.equal(findings.length, 3);
+    assert.ok(
+      findings.some(
+        (finding) =>
+          /secrets-inherit/u.test(finding) &&
+          /on-opt-in-local\.yml is components\/opt-in\/on-opt-in-local\.yml/u.test(finding),
+      ),
+    );
+    assert.ok(
+      findings.some((finding) =>
+        /components\/opt-in\/on-opt-in-unenrolled\.yml:2: an inline zizmor ignore/u.test(finding),
+      ),
+    );
+    assert.ok(
+      findings.some((finding) =>
+        /components\/opt-in\/on-opt-in-unenrolled\.yml:.*missing\.yml does not exist at main/u.test(
+          finding,
+        ),
+      ),
+    );
+  },
+);
