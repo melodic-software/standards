@@ -43,11 +43,14 @@ owns names in general; this file owns only on/off switches.
   use it in place of the organization's value. Repository enrollment
   (`AUTOMATION_LANES_REPO_ENABLED`) adds a per-repo gate below the
   organization brake.
-- **A repository's own value wins for stage opt-outs and provider circuit breakers.**
+- **A repository's own value wins for stage opt-outs, provider circuit breakers,
+  and capability opt-ins that declare `overrideScopes`.**
   `overrideScopes` names the other scope that may also define the switch. Where
   both define it, GitHub uses the repository's value, so a switch set at the
   organization doesn't reach a repository that has its own. Repositories may set
-  `*_PROVIDER_DISABLED` circuit breakers locally for a provider they don't need.
+  `*_PROVIDER_DISABLED` circuit breakers locally for a provider they don't need,
+  or opt a single repository into or out of an organization-scoped capability
+  opt-in such as `QUEUE_REUSE_ENABLED`.
 - **Booleans inside code stay affirmative** (`isEnabled`, `canSeek`): a
   property, parameter or field always holds a value, so it has no unset state
   for a negative name to protect.
@@ -75,6 +78,7 @@ trusted reviewer leaves open feedback, need to be started again by a person).
 | `AUTOMATION_LANES_ENABLED` | Organization | Safety brake (fail-closed) | Off (halted unless `"true"`) |
 | `AUTOMATION_LANES_REPO_ENABLED` | Repository | Safety brake | None to rely on (`"true"` enrolls; to stop, set it to `"false"`) |
 | `DEPENDABOT_REVIEW_ENABLED` | Repository | Capability opt-in (fail-closed) | Off (no automatic review of a Dependabot update unless `"true"`) |
+| `QUEUE_REUSE_ENABLED` | Organization | Capability opt-in (fail-closed) | Off (full checks run on `merge_group` unless `"true"`) |
 | `METERED_API_KEYS_ENABLED` | Organization | Cost gate (fail-closed) | Off (`$0` API spend unless `"true"`) |
 | `PR_REVIEW_DISABLED` | Repository | Stage opt-out | On (code review enabled) |
 | `SECURITY_REVIEW_DISABLED` | Repository | Stage opt-out | On (security review enabled) |
