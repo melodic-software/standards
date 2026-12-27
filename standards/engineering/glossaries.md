@@ -15,16 +15,23 @@ We differ from that format, or add to it, in four points:
 
 ## Keep it lean
 
-Only terms that remove ambiguity, with no globally understood concepts and no implementation details. These stay out:
+Only terms that remove ambiguity at naming boundaries (modules, schemas, enums, CLI commands, issue titles) earn an entry. Create glossaries lazily: add one only after a real naming clash or project-specific meaning has caused confusion, never upfront.
 
-- General technical terms and everyday words in their usual sense.
-- Implementation details, rules, decisions and history.
-- A word that a schema, a data file or a command's help already defines.
+Apply these seven pruning rules whenever editing or auditing a glossary — if any rule triggers, delete, merge, or relocate the entry:
+
+1. **Implementation-detail leak:** Remove internal class, table, file, route, or config-key names and specs. Define what a concept *is* in one or two sentences, not how it is built.
+2. **Defined elsewhere (environment as SSOT):** Remove any word already defined by a JSON schema, enum, CLI `--help`, data file, shipped skill, or another repository's standard or glossary; link to the owning authority in the intro instead.
+3. **Too general or everyday:** Remove generic programming terms and ordinary English words used in their usual sense (general trade vocabulary belongs in `agent-prompts/prompts/vocabulary/`, not a repository glossary).
+4. **Dead or unreferenced:** Remove entries with zero uses outside the glossaries (counting split camelCase, PascalCase, and snake_case tokens) or whose concept the code removed.
+5. **Disguised rule or decision:** Remove business rules (move to code and tests) and architectural rationale or history (promote to [`docs/adr/`](https://github.com/melodic-software/standards/blob/main/standards/engineering/architecture-decision-records.md) only when hard to reverse, surprising without context, and the result of a real trade-off).
+6. **Code rename beats a glossary entry:** When an entry only exists to explain away a misleading symbol name in code, fix or file the code rename and delete the entry.
+7. **One canonical word and prune before splitting:** Merge duplicate entries and retire secondary synonyms (`Also called:` aliases) into plain `Avoid:`. Delete any sentence that adds no behavioral constraint, and prune a bloated glossary before splitting it into a `GLOSSARY-MAP.md`.
 
 ## Use and upkeep
 
 - Use a term the same way in conversation, documents, code and what users see.
 - When the glossary and the code disagree, fix one of them. Drift between what people say and what the code says makes both misleading.
 - The change that renames or removes a concept also updates or removes its entry.
-- Whoever changes a glossary also prunes that file: remove an entry that should stay out, whose term nothing outside the glossaries uses, or that a clearer name in the code makes unnecessary. Merge two entries for the same thing, and list the dropped name under `Avoid:`.
+- Whoever changes a glossary also prunes that file against the seven rules above.
+- Mechanical rules (casing, headings, plain `Avoid:`, byte budgets, links, map coverage, and shared-term relationships) are enforced in CI and preflight by [`components/glossary-policy/`](https://github.com/melodic-software/standards/blob/main/components/glossary-policy/README.md). Semantic pruning, renames, and code-vs-glossary contradictions require owner sign-off (Tier 3 per [autonomy boundaries](https://github.com/melodic-software/standards/blob/main/standards/process/autonomy-boundaries.md)); unattended runs report candidates and never rewrite semantic entries on their own.
 - Delete a glossary without entries, and its line in the map.
