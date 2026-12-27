@@ -705,6 +705,22 @@ test("reports unconditional JS skips while allowing conditional skips and baseli
       'xtest("x-test", () => { assert.equal(1, 1); });',
       'xdescribe("x-describe", () => {});',
       'test("option skip", { skip: true }, () => { assert.equal(1, 1); });',
+      'test("multiline option skip", {',
+      "  skip: true,",
+      "}, () => {",
+      "  assert.equal(total, 42);",
+      "});",
+      'test("multiline conditional option", {',
+      '  skip: process.platform === "win32",',
+      "}, () => {",
+      "  assert.equal(total, 42);",
+      "});",
+      'test("multiline exempt option", {',
+      `  // ${"cant-fail"}-ok: intentional placeholder`,
+      "  skip: true,",
+      "}, () => {",
+      "  assert.equal(total, 42);",
+      "});",
       "// test.skip('commented', () => {});",
       'test("conditional option", { skip: process.platform === "win32" }, () => { assert.equal(total, 42); });',
       'test.skip(process.platform === "win32", "Playwright conditional");',
@@ -714,7 +730,7 @@ test("reports unconditional JS skips while allowing conditional skips and baseli
   const found = evaluateCantFailTests([bad], "error")
     .filter((f) => f.kind === "unconditional-skip")
     .map((f) => f.line);
-  assert.deepEqual(found, [2, 3, 4, 5, 6, 7, 8]);
+  assert.deepEqual(found, [2, 3, 4, 5, 6, 7, 8, 9]);
 
   const baselined = evaluatePolicyRatchets({
     ratchets: { mode: "auto" },

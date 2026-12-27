@@ -137,10 +137,10 @@ test("playwright-wait-for-timeout flags fixed waits in Playwright specs while al
   assert.deepEqual(matched, ["e2e/dialog.test.ts:1", "tests/app.spec.ts:1"]);
 });
 
-test("hardcoded-tmp-shell-write flags hardcoded /tmp redirects while permitting mktemp", async (t) => {
+test("hardcoded-tmp-shell-write flags hardcoded /tmp redirects while permitting mktemp and /tmp reads", async (t) => {
   const findings = await scanFixture(t, {
     ".github/workflows/ci.yml":
-      'steps:\n  - run: echo ok > /tmp/out.log\n  - run: tmp="$(mktemp)" && echo ok > "$tmp"\n',
+      'steps:\n  - run: echo ok > /tmp/out.log\n  - run: tmp="$(mktemp)" && echo ok > "$tmp"\n  - run: cp /tmp/input.json "$RUNNER_TEMP/out.json"\n  - run: mv /tmp/stage.txt "$RUNNER_TEMP/stage.txt"\n',
     "scripts/build.sh": `#!/usr/bin/env bash\ncat file >> /tmp/build.log\ntee /tmp/trace.log\nmktemp -d "\${TMPDIR:-/tmp}/work.XXXXXX"\n`,
   });
   const matched = findings

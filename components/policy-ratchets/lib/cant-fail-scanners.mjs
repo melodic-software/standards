@@ -325,39 +325,62 @@ const JS_UNCONDITIONAL_SKIP_OPEN_RE =
 const JS_UNCONDITIONAL_SKIP_NEXT_RE = /^\s*__str_[a-z0-9]+__\s*,/u;
 const JS_UNCONDITIONAL_SKIP_OPTION_RE =
   /\b(?:test|it|describe)\s*\(\s*__str_[a-z0-9]+__\s*,\s*\{[^}]*\bskip\s*:\s*true\b/u;
-const JS_SKIP_HINT_RE = /\b(?:(?:test|it|describe)\.skip|x(?:it|test|describe)|skip\s*:\s*true)\b/u;
+const JS_SKIP_START_RE = /\b(?:(?:test|it|describe)(?:\.skip)?|x(?:it|test|describe))\s*\(/u;
 const PY_UNCONDITIONAL_SKIP_RE = /^\s*@\s*(?:pytest\.mark\.skip|unittest\.skip)\b/u;
 const CS_TEST_ATTR_START_RE = /\[(?:Fact|Theory)\s*\(/u;
+
+function hasMultilineJsSkipOption(lexed, lines, startIndex) {
+  let maskedSpan = "";
+  let rawSpan = "";
+  const limit = Math.min(lexed.length, startIndex + 8);
+  for (let j = startIndex; j < limit; j += 1) {
+    const rawLine = lines[j] ?? "";
+    const maskedLine = maskJsLiterals(lexed[j]?.uncommented ?? rawLine);
+    maskedSpan += `${j > startIndex ? "\n" : ""}${maskedLine}`;
+    rawSpan += `${j > startIndex ? "\n" : ""}${rawLine}`;
+    if (JS_UNCONDITIONAL_SKIP_OPTION_RE.test(maskedSpan)) {
+      return !EXEMPTION_RE.test(rawSpan);
+    }
+    if (maskedLine.includes("=>") || /\bfunction\b/u.test(maskedLine)) {
+      return false;
+    }
+  }
+  return false;
+}
+
+function isUnconditionalJsSkipAt(lexed, lines, idx) {
+  const line = lines[idx] ?? "";
+  if (EXEMPTION_RE.test(line)) return false;
+  const code = lexed[idx]?.code ?? "";
+  if (!JS_SKIP_START_RE.test(code)) return false;
+  const masked = maskJsLiterals(lexed[idx]?.uncommented ?? line);
+  if (JS_UNCONDITIONAL_SKIP_SAME_LINE_RE.test(masked)) return true;
+  if (
+    JS_UNCONDITIONAL_SKIP_OPEN_RE.test(masked) &&
+    JS_UNCONDITIONAL_SKIP_NEXT_RE.test(maskJsLiterals(lexed[idx + 1]?.uncommented ?? ""))
+  ) {
+    return true;
+  }
+  return hasMultilineJsSkipOption(lexed, lines, idx);
+}
 
 function scanUnconditionalJsSkips(file, content, lines, severity) {
   const lexed = lexLines(content, "js");
   const findings = [];
   for (let i = 0; i < lines.length; i += 1) {
-    const line = lines[i] ?? "";
-    if (EXEMPTION_RE.test(line)) continue;
-    const code = lexed[i]?.code ?? "";
-    if (!JS_SKIP_HINT_RE.test(code)) continue;
-    const masked = maskJsLiterals(lexed[i]?.uncommented ?? line);
-    const matchesSameLine =
-      JS_UNCONDITIONAL_SKIP_SAME_LINE_RE.test(masked) ||
-      JS_UNCONDITIONAL_SKIP_OPTION_RE.test(masked);
-    const matchesNextLine =
-      JS_UNCONDITIONAL_SKIP_OPEN_RE.test(masked) &&
-      JS_UNCONDITIONAL_SKIP_NEXT_RE.test(maskJsLiterals(lexed[i + 1]?.uncommented ?? ""));
-    if (matchesSameLine || matchesNextLine) {
-      findings.push(
-        makeTestFinding({
-          severity,
-          file,
-          line: i + 1,
-          name: "unconditional-skip",
-          kind: "unconditional-skip",
-          language: "js-ts",
-          message:
-            "unconditional test skip committed in suite. Fix: fix the test, delete it if obsolete, or replace with a conditional skip tied to a platform or environment guard. Not a fix: leaving the test skipped unconditionally or adding an exemption comment.",
-        }),
-      );
-    }
+    if (!isUnconditionalJsSkipAt(lexed, lines, i)) continue;
+    findings.push(
+      makeTestFinding({
+        severity,
+        file,
+        line: i + 1,
+        name: "unconditional-skip",
+        kind: "unconditional-skip",
+        language: "js-ts",
+        message:
+          "unconditional test skip committed in suite. Fix: fix the test, delete it if obsolete, or replace with a conditional skip tied to a platform or environment guard. Not a fix: leaving the test skipped unconditionally or adding an exemption comment.",
+      }),
+    );
   }
   return Object.freeze(findings);
 }

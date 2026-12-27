@@ -386,7 +386,7 @@
     {
       "id": "hardcoded-tmp-shell-write",
       "target": "content",
-      "pattern": "(?:>>?|(?:^|[;&|]\\s*|\\s)(?:mkdir|touch|tee|cp|mv))\\s+[\"']?/tmp/[A-Za-z0-9._-]+",
+      "pattern": "(?:>>?|(?:^|[;&|]\\s*|\\s)(?:mkdir|touch|tee))\\s+[\"']?/tmp/[A-Za-z0-9._-]+",
       "flags": "",
       "pathGlobs": [
         ".github/workflows/*.yml",
