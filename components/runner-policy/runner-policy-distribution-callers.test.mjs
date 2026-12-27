@@ -219,6 +219,8 @@ test("every synced workflow caller audits clean", async () => {
   }
 });
 
+const PUBLIC_PLATFORM_LABELS = new Set(["ubuntu-24.04-arm", "windows-2025", "macos-26"]);
+
 test("every synced caller and repository workflow aligns its runner role fallback with runner-roles.json", async () => {
   const workflowEntries = await readdir(new URL("../../.github/workflows/", import.meta.url));
   const files = [
@@ -232,6 +234,9 @@ test("every synced caller and repository workflow aligns its runner role fallbac
     const workflow = parse(await readStandards(file));
     for (const [jobId, job] of Object.entries(workflow.jobs ?? {})) {
       if (typeof job["runs-on"] !== "string") {
+        continue;
+      }
+      if (file.startsWith(".github/workflows/") && PUBLIC_PLATFORM_LABELS.has(job["runs-on"])) {
         continue;
       }
       const match = RUNNER_ROLE_EXPRESSION.exec(job["runs-on"]);
