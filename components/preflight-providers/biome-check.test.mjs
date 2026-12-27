@@ -48,3 +48,30 @@ test("buildLayeredBiomeConfig injects catch-all when repo biome.json omits files
     if (tempDir) rmSync(tempDir, { recursive: true, force: true });
   }
 });
+
+test("buildLayeredBiomeConfig scopes root-config overrides for temp-dir config paths", () => {
+  const repo = makeTempRepo({
+    extends: ["./.github/standards/biome/biome.json"],
+    files: {
+      includes: ["**", "!vendor/min.cjs"],
+    },
+  });
+  mkdirSync(path.join(repo, ".github/standards/biome"), { recursive: true });
+  writeFileSync(path.join(repo, ".github/standards/biome/biome.json"), "{}\n", "utf8");
+  let tempDir = "";
+  try {
+    const built = buildLayeredBiomeConfig(repo);
+    tempDir = built.tempDir;
+    const layered = JSON.parse(readFileSync(built.configPath, "utf8"));
+    assert.deepEqual(layered.files.includes, ["!!.claude/worktrees"]);
+    assert.deepEqual(layered.overrides, [
+      {
+        includes: ["**/biome.json"],
+        linter: { rules: { suspicious: { noBiomeFirstException: "off" } } },
+      },
+    ]);
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+    if (tempDir) rmSync(tempDir, { recursive: true, force: true });
+  }
+});
