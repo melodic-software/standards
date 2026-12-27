@@ -478,7 +478,7 @@ resolve_named_org() {
     fi
     return 0
   fi
-  repo_lower="${repo,,}"
+  repo_lower="$(printf '%s' "$repo" | tr '[:upper:]' '[:lower:]')"
   # shellcheck source=../lib/standards-checkout.sh
   source "$LIB/standards-checkout.sh" || exit 3
   if [[ "$HERE" == */components/lefthook/comment-lint ]]; then
