@@ -4,17 +4,18 @@ Single-source manifest ([`runner-roles.json`](runner-roles.json)), JSON Schema (
 
 ## Role table
 
-| Role | Organization variable | Default runner | Spillover eligible | Trust boundary | Credentials allowed |
-| --- | --- | --- | --- | --- | --- |
-| `LIGHT` | `RUNNER_ROLE_LIGHT` | `ubuntu-slim` | Yes | `untrusted-spillover` | No |
-| `BUILD` | `RUNNER_ROLE_BUILD` | `ubuntu-24.04` | Yes | `untrusted-spillover` | No |
-| `AGENT` | `RUNNER_ROLE_AGENT` | `ubuntu-24.04` | Yes | `soc2-ephemeral-vm-spillover` | `modelCredentials` only (no control-plane creds) |
-| `HOSTED_LIGHT` | `RUNNER_ROLE_HOSTED_LIGHT` | `ubuntu-slim` | No (immutable) | `immutable-hosted` | Yes |
-| `HOSTED_BUILD` | `RUNNER_ROLE_HOSTED_BUILD` | `ubuntu-24.04` | No (immutable) | `immutable-hosted` | Yes |
+| Role | Organization variable | Workflow fallback (`defaultRunner`) | Private-org primary (`github-iac`) | Spillover eligible | Trust boundary | Credentials allowed |
+| --- | --- | --- | --- | --- | --- | --- |
+| `LIGHT` | `RUNNER_ROLE_LIGHT` | `ubuntu-slim` | `ubuntu-slim` (`tier-0-ghec`) | Yes | `untrusted-spillover` | No |
+| `BUILD` | `RUNNER_ROLE_BUILD` | `ubuntu-24.04` | `ubuntu-24.04-arm` (`tier-0-ghec`) | Yes | `untrusted-spillover` | No |
+| `AGENT` | `RUNNER_ROLE_AGENT` | `ubuntu-24.04` | `ubuntu-24.04-arm` (`tier-0-ghec`) | Yes | `soc2-ephemeral-vm-spillover` | `modelCredentials` only (no control-plane creds) |
+| `HOSTED_LIGHT` | `RUNNER_ROLE_HOSTED_LIGHT` | `ubuntu-slim` | `ubuntu-slim` (immutable) | No (immutable) | `immutable-hosted` | Yes |
+| `HOSTED_BUILD` | `RUNNER_ROLE_HOSTED_BUILD` | `ubuntu-24.04` | `ubuntu-24.04` (immutable) | No (immutable) | `immutable-hosted` | Yes |
 
 ## Contract invariants
 
 - Every role declares `variable: "RUNNER_ROLE_<ROLE>"` and a non-floating `defaultRunner` label (never `*-latest`).
+- `defaultRunner` is the workflow fallback literal enforced by `check-runner-roles` (used by public repositories, fork pull requests, and unset org variables, preserving x64 compatibility). Private repositories resolve `RUNNER_ROLE_*` variables provisioned by `melodic-software/github-iac` from `config/ci-budget/runner-tiers.json` (`tier-0-ghec.roleTargets`), which intentionally targets `ubuntu-24.04-arm` for `BUILD` and `AGENT` while keeping `HOSTED_BUILD` on `ubuntu-24.04`.
 - `HOSTED_*` roles are GitHub-hosted and may never be mutated by budget failover.
 
 ## Validation
@@ -28,7 +29,7 @@ node components/runner-roles/runner-roles.mjs --root .
 
 - **Live consumer:** `melodic-software/standards` (`npm run test:runner-roles`, `npm run lint:runner-roles`) and the `check-runner-roles` action in `melodic-software/ci-workflows`.
 - **Owner and outcome:** Owned by `melodic-software/standards`. Gives workflow checks one validated role table and mechanically separates mutable spillover roles from immutable `HOSTED_*` roles. Rollback removes `components/runner-roles/` and reverts the script references.
-- **Delivery boundary:** Manifest, JSON Schema, and zero-dependency validator live in `standards`. `check-runner-roles` reads the manifest and keeps built-in defaults for when it is absent. `melodic-software/github-iac` does not read it: `RunnerRoles.cs` there holds its own copy of the role defaults, so change both together.
+- **Delivery boundary:** Manifest, JSON Schema, and zero-dependency validator live in `standards`. `check-runner-roles` reads `defaultRunner` as the workflow fallback and keeps built-in defaults for when the manifest is absent. `melodic-software/github-iac` does not read this manifest directly: `RunnerRoles.cs` loads private-org spillover primary targets (`RUNNER_ROLE_LIGHT`, `RUNNER_ROLE_BUILD`, `RUNNER_ROLE_AGENT`) from `config/ci-budget/runner-tiers.json` (`tier-0-ghec.roleTargets`) and keeps `HOSTED_LIGHT` (`ubuntu-slim`) and `HOSTED_BUILD` (`ubuntu-24.04`) immutable, so reconcile role additions or fallback changes across both repos.
 - **Alternatives and overlap:** [`github-actions-workflows.md`](../../standards/engineering/github-actions-workflows.md) documents workflow authoring guidance; this component provides the machine-validated role table.
 - **Operational fit:** Zero-dependency Node ESM script (<20 ms, read-only, offline).
 - **Upstream health & legal/security fit:** First-party repository data and Node standard library only.
