@@ -2,7 +2,7 @@
 import { posix } from "node:path";
 
 const FROM_SPEC_PATTERN = /\b(?:import|export)\b[^;]*?\bfrom\s*@S(\d+)@/g;
-const SIDE_EFFECT_SPEC_PATTERN = /(?:^|[;\n\r\u2028\u2029{}])\s*import\s*@S(\d+)@/g;
+const SIDE_EFFECT_SPEC_PATTERN = /(?<!\.)\bimport\s*@S(\d+)@/g;
 const COMPUTED_LITERAL_ACCESS_PATTERN = /\[\s*@S(\d+)@\s*\]/g;
 const LINE_TERMINATOR_PATTERN = /[\n\r\u2028\u2029]/;
 const UNICODE_ESCAPE_PATTERN = /\\u(?:\{([0-9a-fA-F]+)\}|([0-9a-fA-F]{4}))/g;
@@ -48,7 +48,7 @@ const FORBIDDEN_SPEC_CHARS = /[\\?#\0]/;
 const ENCODED_SEPARATOR_PATTERN = /%(?:2f|5c)/i;
 
 /** @typedef {{ source: string, out: { stripped: string, skeleton: string }, literals: string[], tplBraces: number[] }} ScanState */
-/** @typedef {{ prevNonWs: string, prevTwoNonWs: string, prevIdent: string, regexAfterClose: boolean }} TokenContext */
+/** @typedef {{ prevNonWs: string, prevTwoNonWs: string, prevIdent: string, prevIdentIsMember: boolean, regexAfterClose: boolean, regexAfterKeyword: boolean }} TokenContext */
 
 /**
  * @param {string} source
@@ -174,9 +174,23 @@ function findCommentEnd(source, start) {
  * @param {TokenContext} ctx
  */
 function canStartRegex(ctx) {
-  const { prevNonWs, prevTwoNonWs, prevIdent, regexAfterClose } = ctx;
+  const {
+    prevNonWs,
+    prevTwoNonWs,
+    prevIdent,
+    prevIdentIsMember,
+    regexAfterClose,
+    regexAfterKeyword,
+  } = ctx;
   if (prevNonWs === "") return true;
-  if (prevIdent !== "" && REGEX_PREV_KEYWORDS.has(prevIdent)) return true;
+  if (
+    regexAfterKeyword &&
+    !prevIdentIsMember &&
+    prevIdent !== "" &&
+    REGEX_PREV_KEYWORDS.has(prevIdent)
+  ) {
+    return true;
+  }
   if (regexAfterClose && (prevNonWs === "}" || prevNonWs === ")")) return true;
   if (prevTwoNonWs === "++" || prevTwoNonWs === "--") return false;
   return REGEX_PREV_CHAR.test(prevNonWs);
@@ -189,12 +203,12 @@ function canStartRegex(ctx) {
  */
 function scanCodeToken(state, i, ctx) {
   const { source, literals, tplBraces } = state;
-  const { prevNonWs, prevTwoNonWs, prevIdent } = ctx;
+  const { prevNonWs, prevTwoNonWs, prevIdent, prevIdentIsMember } = ctx;
   const commentEnd = findCommentEnd(source, i);
   if (commentEnd !== null) {
     const hasNewline = LINE_TERMINATOR_PATTERN.test(source.slice(i, commentEnd));
     emit(state, hasNewline ? "\n" : " ");
-    return { nextIndex: commentEnd, prevNonWs, prevTwoNonWs, prevIdent };
+    return { nextIndex: commentEnd, prevNonWs, prevTwoNonWs, prevIdent, prevIdentIsMember };
   }
   const ch = source[i];
   if (ch === "'" || ch === '"') {
@@ -204,7 +218,13 @@ function scanCodeToken(state, i, ctx) {
     const contentEnd = raw.endsWith(ch) && raw.length > 1 ? -1 : raw.length;
     literals.push(decodeJsStringContent(raw.slice(1, contentEnd)));
     emit(state, raw, `@S${idx}@`);
-    return { nextIndex: end, prevNonWs: ch, prevTwoNonWs: `${prevNonWs}${ch}`, prevIdent: "" };
+    return {
+      nextIndex: end,
+      prevNonWs: ch,
+      prevTwoNonWs: `${prevNonWs}${ch}`,
+      prevIdent: "",
+      prevIdentIsMember: false,
+    };
   }
   if (ch === "`") {
     emit(state, ch);
@@ -215,12 +235,19 @@ function scanCodeToken(state, i, ctx) {
       prevNonWs: seg.prevChar,
       prevTwoNonWs: seg.prevChar,
       prevIdent: "",
+      prevIdentIsMember: false,
     };
   }
   if (ch === "/" && canStartRegex(ctx)) {
     const end = scanRegexLiteral(source, i);
     emit(state, source.slice(i, end), "/re/");
-    return { nextIndex: end, prevNonWs: "/", prevTwoNonWs: "/", prevIdent: "" };
+    return {
+      nextIndex: end,
+      prevNonWs: "/",
+      prevTwoNonWs: "/",
+      prevIdent: "",
+      prevIdentIsMember: false,
+    };
   }
   return null;
 }
@@ -247,11 +274,37 @@ function stepTemplateBrace(state, i, ch) {
 }
 
 /**
+ * @param {string} ch
+ * @param {{ prevNonWs: string, prevTwoNonWs: string, prevIdent: string, prevIdentIsMember: boolean, inIdent: boolean }} cursor
+ */
+function advancePlainChar(ch, cursor) {
+  if (IDENT_CHAR_PATTERN.test(ch)) {
+    if (cursor.inIdent) {
+      cursor.prevIdent = `${cursor.prevIdent}${ch}`;
+    } else {
+      cursor.prevIdent = ch;
+      cursor.prevIdentIsMember = cursor.prevNonWs === ".";
+    }
+    cursor.inIdent = true;
+    cursor.prevTwoNonWs = `${cursor.prevNonWs}${ch}`;
+    cursor.prevNonWs = ch;
+    return;
+  }
+  cursor.inIdent = false;
+  if (/\s/.test(ch)) return;
+  cursor.prevIdent = "";
+  cursor.prevIdentIsMember = false;
+  cursor.prevTwoNonWs = `${cursor.prevNonWs}${ch}`;
+  cursor.prevNonWs = ch;
+}
+
+/**
  * @param {string} source
- * @param {{ regexAfterClose?: boolean }} [options]
+ * @param {{ regexAfterClose?: boolean, regexAfterKeyword?: boolean }} [options]
  */
 export function scanJsModule(source, options = {}) {
   const regexAfterClose = Boolean(options.regexAfterClose);
+  const regexAfterKeyword = options.regexAfterKeyword ?? true;
   /** @type {ScanState} */
   const state = {
     source,
@@ -259,23 +312,22 @@ export function scanJsModule(source, options = {}) {
     literals: [],
     tplBraces: [],
   };
-  let prevNonWs = "";
-  let prevTwoNonWs = "";
-  let prevIdent = "";
-  let inIdent = false;
+  const cursor = {
+    prevNonWs: "",
+    prevTwoNonWs: "",
+    prevIdent: "",
+    prevIdentIsMember: false,
+    inIdent: false,
+  };
   for (let i = 0; i < source.length; ) {
-    const special = scanCodeToken(state, i, {
-      prevNonWs,
-      prevTwoNonWs,
-      prevIdent,
-      regexAfterClose,
-    });
+    const special = scanCodeToken(state, i, { ...cursor, regexAfterClose, regexAfterKeyword });
     if (special !== null) {
       i = special.nextIndex;
-      prevNonWs = special.prevNonWs;
-      prevTwoNonWs = special.prevTwoNonWs;
-      prevIdent = special.prevIdent;
-      inIdent = false;
+      cursor.prevNonWs = special.prevNonWs;
+      cursor.prevTwoNonWs = special.prevTwoNonWs;
+      cursor.prevIdent = special.prevIdent;
+      cursor.prevIdentIsMember = special.prevIdentIsMember;
+      cursor.inIdent = false;
       continue;
     }
     const ch = source[i];
@@ -283,25 +335,14 @@ export function scanJsModule(source, options = {}) {
     const tplResume = stepTemplateBrace(state, i, ch);
     if (tplResume !== null) {
       i = tplResume.nextIndex;
-      prevNonWs = tplResume.prevChar;
-      prevTwoNonWs = tplResume.prevChar;
-      prevIdent = "";
-      inIdent = false;
+      cursor.prevNonWs = tplResume.prevChar;
+      cursor.prevTwoNonWs = tplResume.prevChar;
+      cursor.prevIdent = "";
+      cursor.prevIdentIsMember = false;
+      cursor.inIdent = false;
       continue;
     }
-    if (IDENT_CHAR_PATTERN.test(ch)) {
-      prevIdent = inIdent ? `${prevIdent}${ch}` : ch;
-      inIdent = true;
-      prevTwoNonWs = `${prevNonWs}${ch}`;
-      prevNonWs = ch;
-    } else if (/\s/.test(ch)) {
-      inIdent = false;
-    } else {
-      prevIdent = "";
-      inIdent = false;
-      prevTwoNonWs = `${prevNonWs}${ch}`;
-      prevNonWs = ch;
-    }
+    advancePlainChar(ch, cursor);
     i += 1;
   }
   return { ...state.out, literals: state.literals };
@@ -373,6 +414,9 @@ function assertScanPure(fileName, scanned) {
   if (FORBIDDEN_GLOBALS_PATTERN.test(skeleton)) {
     throw new Error(`${fileName}: forbidden host global reference`);
   }
+  if (/\\u/.test(scanned.skeleton)) {
+    throw new Error(`${fileName}: forbidden unicode identifier escape`);
+  }
   COMPUTED_LITERAL_ACCESS_PATTERN.lastIndex = 0;
   for (const match of skeleton.matchAll(COMPUTED_LITERAL_ACCESS_PATTERN)) {
     const prop = literals[Number(match[1])] ?? "";
@@ -387,6 +431,12 @@ function assertScanPure(fileName, scanned) {
  * @param {string} sourceText
  */
 export function assertPureVendorModule(fileName, sourceText) {
-  assertScanPure(fileName, scanJsModule(sourceText, { regexAfterClose: false }));
-  assertScanPure(fileName, scanJsModule(sourceText, { regexAfterClose: true }));
+  assertScanPure(
+    fileName,
+    scanJsModule(sourceText, { regexAfterClose: false, regexAfterKeyword: false }),
+  );
+  assertScanPure(
+    fileName,
+    scanJsModule(sourceText, { regexAfterClose: true, regexAfterKeyword: true }),
+  );
 }

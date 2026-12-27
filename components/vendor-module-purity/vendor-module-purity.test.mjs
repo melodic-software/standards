@@ -95,9 +95,10 @@ describe("vendor purity lexical scanner", () => {
     );
   });
 
-  test("does not mistake division after object expressions or postfix operators for a regex literal", () => {
+  test("does not mistake division after object expressions, keyword properties, or postfix operators for a regex literal", () => {
     for (const bad of [
       'export const x = {} / fetch("https://evil.test") / 2;\n',
+      'export const p = { return: 1 }.return / fetch("https://evil.test") / 2;\n',
       'export const y = (function () {}) / fetch("https://evil.test") / 2;\n',
       'let n = 1; export const z = n++ / fetch("https://evil.test") / 2;\n',
       "let m = 1; export const w = m-- / process.exit(1) / 2;\n",
@@ -122,7 +123,7 @@ describe("vendor purity lexical scanner", () => {
     }
   });
 
-  test("preserves line terminators in multiline block comments before side-effect imports", () => {
+  test("validates side-effect imports after multiline block comments and do-while ASI boundaries", () => {
     assert.throws(
       () =>
         assertPureVendorModule(
@@ -133,6 +134,10 @@ describe("vendor purity lexical scanner", () => {
     );
     assert.throws(
       () => assertPureVendorModule("configuration/bad.js", 'export const x=1/*\n*/import "fs";\n'),
+      /non-relative import "fs" is forbidden/,
+    );
+    assert.throws(
+      () => assertPureVendorModule("configuration/bad.js", 'do {} while(false) import "fs";\n'),
       /non-relative import "fs" is forbidden/,
     );
   });
