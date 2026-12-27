@@ -21,7 +21,7 @@ Declarative [`preflight.provider.v1`](https://github.com/melodic-software/gh-pre
 | `lychee-offline` | `fast`, `full` | `docs` | [`lychee-offline.mjs`](lychee-offline.mjs) (`lychee --offline` layered with [`lychee.toml`](../../lychee.toml) + `automation.json`) |
 | `ty` | `fast`, `full` | `python` | [`ty-check.mjs`](ty-check.mjs) (`ty check` layered with [`components/ty/ty.toml`](../ty/ty.toml) + `automation.json`) |
 | `max-file-lines` | `fast`, `full` | `code`, `docs` | [`max-file-lines.mjs`](max-file-lines.mjs) (wraps [`check-max-file-lines.mjs`](../max-file-lines/check-max-file-lines.mjs)) |
-| `comment-hygiene` | `fast`, `full` | `code` | [`comment-hygiene.mjs`](comment-hygiene.mjs) (wraps [`comment-hygiene-patterns.sh`](../comment-hygiene/comment-hygiene-patterns.sh)) |
+| `comment-hygiene` | `fast`, `full` | `code` | [`comment-hygiene.mjs`](comment-hygiene.mjs) (wraps [`comment-hygiene-patterns.sh`](../comment-hygiene/comment-hygiene-patterns.sh), one `awk` for all files) |
 | `automation-schema` | `fast`, `full` | `config` | [`automation-schema.mjs`](automation-schema.mjs) (validates `automation.json` against `ci-workflows/schemas/v1/automation.schema.json`) |
 | `biome` | `fast`, `full` | `javascript`, `typescript`, `json` | [`biome-check.mjs`](biome-check.mjs) (`biome check` layered with [`components/biome/biome.json`](../biome/biome.json) + `automation.json`) |
 | `ruff` | `fast`, `full` | `python` | [`ruff-check.mjs`](ruff-check.mjs) (`ruff check` layered with [`ruff.toml`](../../ruff.toml) + `automation.json`) |
@@ -34,7 +34,7 @@ Declarative [`preflight.provider.v1`](https://github.com/melodic-software/gh-pre
 
 ## Policies for the built-in checks
 
-[`manifest.json`](manifest.json) declares `checkPolicies`: for each check that `gh-preflight` brings along, the policy file it applies to every repository. `zizmor` uses [`.github/zizmor.yaml`](../../.github/zizmor.yaml), the file that the commit hook and CI use too. A repository's own `.github/zizmor.yaml` is laid over it. This needs a `gh-preflight` newer than `v0.4.0`; older versions ignore the entry.
+[`manifest.json`](manifest.json) declares `checkPolicies`: for each check that `gh-preflight` brings along, the policy file it applies to every repository. `zizmor` uses [`.github/zizmor.yaml`](../../.github/zizmor.yaml), the file that the commit hook and CI use too. A repository's own `.github/zizmor.yaml` is laid over it. This needs a `gh-preflight` newer than `v0.4.0`; older versions ignore the entry. `typos` uses [`_typos.toml`](../../_typos.toml), again as the commit hook does; `typos` lays it over a repository's own config. This needs a `gh-preflight` newer than `v0.7.0`.
 
 ## Usage
 

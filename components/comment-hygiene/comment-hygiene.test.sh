@@ -106,4 +106,52 @@ COUNT_DIR="$awk_dir" REAL_AWK="$real_awk" PATH="$awk_dir/bin:$PATH" \
   chp::scan_text "$bad" >/dev/null || true
 assert_eq 'multi-line scan_text uses one awk' '1' "$(cat "$awk_dir/awk")"
 
+files_dir="$(mktemp -d "$TEST_TMPDIR/files_dir.XXXXXX")" || exit 2
+mkdir -p "$files_dir/nested"
+printf '%s\n' "$bad" >"$files_dir/bad.sh"
+printf '%s\n' "$good" >"$files_dir/good.sh"
+printf '%s' '// TODO: one line, no newline at the end' >"$files_dir/one line.ts"
+printf '%s' 'const plain = "TODO";' >"$files_dir/one-line-code.ts"
+printf 'x\r\n  // FIXME: later\r\n' >"$files_dir/crlf.cs"
+printf '/\0/\0 \0H\0A\0C\0K\0\n\0x\0\n\0' >"$files_dir/utf16.ps1"
+printf '\n\n<!-- see owner-name/repo#7 -->\n\n' >"$files_dir/nested/page=1.html"
+printf '// \351 XXX\n// \303\251 fixes #5\n' >"$files_dir/latin1.js"
+printf '%s\n' '/*' ' * PR #7' ' * a:b tracked: 3' ' */' >"$files_dir/nested/block:a.css"
+: >"$files_dir/empty.py"
+
+scan_one_by_one() {
+  local file content hit
+  for file in "$@"; do
+    [[ -f "$file" ]] || continue
+    content="$(tr -d '\0' <"$file")"
+    while IFS= read -r hit; do
+      printf '%s\t%s\n' "$file" "$hit"
+    done < <(chp::scan_text "$content" 2>/dev/null)
+  done
+}
+
+files=("$files_dir"/* "$files_dir"/nested/* "$files_dir/missing.sh")
+one_by_one="$(scan_one_by_one "${files[@]}")"
+assert_row_count 'the planted files hold every kind of violation' "$one_by_one" 17 '.'
+together="$(chp::scan_files "${files[@]}" 2>/dev/null)"
+assert_exit 'scan_files flags violations' 1 "$?"
+assert_eq 'scan_files finds what scan_text finds in each file' "$one_by_one" "$together"
+in_dir="$(cd "$files_dir/nested" && chp::scan_files 'page=1.html')"
+assert_eq 'scan_files reads a relative name that holds =' $'page=1.html\t3:tracker-ref:repo-issue' "$in_dir"
+shopt -q nocasematch
+assert_exit 'nocasematch does not leak from scan_files' 1 "$?"
+chp::scan_files "$files_dir/good.sh" "$files_dir/empty.py" >/dev/null
+assert_exit 'scan_files passes clean files' 0 "$?"
+chp::scan_files "$files_dir/missing.sh" >/dev/null
+assert_exit 'scan_files passes when no file is left' 0 "$?"
+
+echo 0 >"$awk_dir/awk"
+COUNT_DIR="$awk_dir" REAL_AWK="$real_awk" PATH="$awk_dir/bin:$PATH" \
+  chp::scan_files "${files[@]}" >/dev/null 2>&1 || true
+assert_eq 'scan_files uses one awk for all files' '1' "$(cat "$awk_dir/awk")"
+
+printf '#!/bin/sh\nexit 3\n' >"$awk_dir/bin/awk"
+PATH="$awk_dir/bin:$PATH" chp::scan_files "$files_dir/bad.sh" >/dev/null 2>&1
+assert_exit 'scan_files reports files it could not read as an error' 2 "$?"
+
 [[ $FAILED -eq 0 ]] || exit 1

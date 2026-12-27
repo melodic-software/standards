@@ -21,16 +21,9 @@ const BINARY_EXT_RE =
   /\.(?:png|jpe?g|gif|ico|webp|pdf|zip|gz|tar|woff2?|ttf|eot|exe|dll|so|dylib)$/iu;
 const FINDING_LINE_RE = /^([^\t]+)\t(\d+):([^:]+):(.+)$/u;
 const BASH_SCAN_DRIVER = `
-set -uo pipefail
-source "$1"
+source "$1" || exit 2
 shift
-for f in "$@"; do
-  [[ -f "$f" ]] || continue
-  content="$(cat -- "$f" 2>/dev/null)" || continue
-  while IFS= read -r hit; do
-    [[ -n "$hit" ]] && printf '%s\\t%s\\n' "$f" "$hit"
-  done < <(chp::scan_text "$content" || true)
-done
+chp::scan_files "$@"
 `;
 const REMEDIATION =
   "Remove temporary markers (FIXME/HACK/XXX/bare TODO) and tracker/PR references from comments, or use TODO(#N) with an issue number.";
@@ -123,6 +116,11 @@ export async function runCommentHygiene({ repoRoot, files, env }) {
       ];
     }
     throw res.error;
+  }
+  if (res.status !== 0 && res.status !== 1) {
+    throw new Error(
+      `comment-hygiene scan failed (${res.signal ?? `exit ${res.status}`}): ${res.stderr.trim()}`,
+    );
   }
 
   return parseCommentHygieneOutput(res.stdout || "");
