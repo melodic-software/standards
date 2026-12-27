@@ -436,6 +436,7 @@ test("the unblock caller reacts to finished checks with the automations role's s
     checks: "read",
     contents: "read",
     "id-token": "write",
+    "pull-requests": "read",
   });
   assert.equal(
     secrets.CLAUDE_CODE_OAUTH_TOKEN,

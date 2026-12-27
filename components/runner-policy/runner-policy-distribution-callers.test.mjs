@@ -288,7 +288,6 @@ test("standards' own copies of the synced callers match their sources", async ()
   for (const [source, local] of [
     ["codeql-scan/maintenance-scan-codeql.yml", "maintenance-scan-codeql.yml"],
     ["pr-check-contract/pr-check-contract.yml", "pr-check-contract.yml"],
-    ["pr-unblock/on-pull-request-unblock.yml", "on-pull-request-unblock.yml"],
   ]) {
     assert.equal(
       await readStandards(`.github/workflows/${local}`),
