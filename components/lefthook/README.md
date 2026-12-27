@@ -63,6 +63,7 @@ The secret scans are stricter:
 The code-tidying and guardrails plugins in [claude-code-plugins](https://github.com/melodic-software/claude-code-plugins) ship the comment lint, content hooks, and shared shell helpers. The [sync](../../distribution/README.md) writes the files that the components `comment-lint-engine`, `hook-library`, and `lefthook-lib` list in [`sync-manifest.yml`](../../distribution/sync-manifest.yml), so change them here. Behavior that only a plugin needs belongs in the plugin's own wrapper script.
 
 - List a new file that one of them loads in the manifest. The plugin's `git-hooks/entries.json` must name it too, or an installed hook lacks it.
+- A sync pull request writes only the destinations declared in `sync-manifest.yml` and cannot run downstream bundle regeneration. Helpers that `claude-code-plugins` assembles into plugins at build time via `scripts/plugin-bundles.d/` (such as `lib/resolve-convention-home.sh` and `lib/yaml-subset.awk`) sync only to `lib/` so committed plugin trees stay free of bundled outputs; helpers still committed directly under `plugins/code-tidying/lib/` (`automation-conventions*` and `standards-checkout.sh`) sync to both `lib/` (via `lefthook-lib`) and `plugins/code-tidying/lib/` (via `comment-lint-engine`) so both stay byte-identical on every sync.
 - Users get a synced change only with the plugin's next release, and a sync pull request starts none. When users need the change now, add a `patch` fragment under `.changes/<plugin>/` there after the sync has merged.
 
 ## Same verdict as CI

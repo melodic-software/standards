@@ -50,10 +50,10 @@ components:
       components/lefthook/comment-lint/shell_comments.py: plugins/code-tidying/scripts/shell_comments.py
       components/lefthook/comment-lint/todo_comments.py: plugins/code-tidying/scripts/todo_comments.py
       components/lefthook/comment-lint/workflow_permissions.py: plugins/code-tidying/scripts/workflow_permissions.py
-      components/lefthook/lib/automation-conventions-query.jq: lib/automation-conventions-query.jq
-      components/lefthook/lib/automation-conventions-query.mjs: lib/automation-conventions-query.mjs
-      components/lefthook/lib/automation-conventions.sh: lib/automation-conventions.sh
-      components/lefthook/lib/standards-checkout.sh: lib/standards-checkout.sh
+      components/lefthook/lib/automation-conventions-query.jq: plugins/code-tidying/lib/automation-conventions-query.jq
+      components/lefthook/lib/automation-conventions-query.mjs: plugins/code-tidying/lib/automation-conventions-query.mjs
+      components/lefthook/lib/automation-conventions.sh: plugins/code-tidying/lib/automation-conventions.sh
+      components/lefthook/lib/standards-checkout.sh: plugins/code-tidying/lib/standards-checkout.sh
   configuration-switches:
     files:
       components/configuration-switches/switches.json: .github/standards/configuration-switches/switches.json
@@ -113,11 +113,15 @@ components:
       components/issue-triage/on-issue-triage.yml: .github/workflows/on-issue-triage.yml
   lefthook-lib:
     files:
+      components/lefthook/lib/automation-conventions-query.jq: lib/automation-conventions-query.jq
+      components/lefthook/lib/automation-conventions-query.mjs: lib/automation-conventions-query.mjs
+      components/lefthook/lib/automation-conventions.sh: lib/automation-conventions.sh
       components/lefthook/lib/changed-ranges.awk: lib/git-hooks/changed-ranges.awk
       components/lefthook/lib/check-lib.sh: lib/git-hooks/standards-check-lib.sh
       components/lefthook/lib/missing-tool.sh: lib/git-hooks/missing-tool.sh
       components/lefthook/lib/nul-blob-paths.awk: lib/git-hooks/nul-blob-paths.awk
       components/lefthook/lib/real-tool.sh: lib/real-tool.sh
+      components/lefthook/lib/standards-checkout.sh: lib/standards-checkout.sh
       components/lefthook/lib/yaml-subset.awk: lib/yaml-subset.awk
   lychee-online-claude-code-plugins:
     files:
