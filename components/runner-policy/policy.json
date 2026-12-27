@@ -429,22 +429,13 @@
       "allowedInputs": ["pr-number", "role", "options-json", "verify-proceed"],
       "allowedSecretsMode": "alternatives",
       "allowedSecrets": { "$preset": "automations-alternatives" },
-      "allowedCallerPermissions": [
-        {
-          "actions": "read",
-          "checks": "read",
-          "contents": "read",
-          "id-token": "write"
-        },
-        {
-          "actions": "read",
-          "checks": "read",
-          "contents": "read",
-          "id-token": "write",
-          "pull-requests": "read"
-        }
-      ],
-      "allowedCallerPermissionsUntil": "2027-01-31"
+      "allowedCallerPermissions": {
+        "actions": "read",
+        "checks": "read",
+        "contents": "read",
+        "id-token": "write",
+        "pull-requests": "read"
+      }
     },
     "melodic-software/ci-workflows/.github/workflows/verify-trigger.yml": {
       "allowedInputs": ["allow-schedule", "options-json"],

@@ -133,7 +133,13 @@ const SINGLE_ROLE_AI_CAPABILITIES = [
   {
     name: "unblock-pull-request.yml",
     role: "automations",
-    permissions: { actions: "read", checks: "read", contents: "read", "id-token": "write" },
+    permissions: {
+      actions: "read",
+      checks: "read",
+      contents: "read",
+      "id-token": "write",
+      "pull-requests": "read",
+    },
     inputs: {
       "pr-number": "99",
       "options-json": JSON.stringify({ "pipeline-outcome": "fail" }),
