@@ -14,15 +14,14 @@ repositories. It sets five rules:
 - `dangerous-triggers` ignores the five synced `workflow_run` callers by file
   name; see [Ignored callers](#ignored-callers). The rule stays on for every
   other workflow.
-- `unpinned-uses` lets first-party and official-vendor refs float on a branch
-  or tag (`ref-pin`) and keeps every other ref SHA-pinned (`hash-pin`, zizmor's
-  default), moved by Dependabot under the cooldown above. The `ref-pin` owners
-  are `melodic-software`; GitHub's `actions`, `github` and `dependabot`;
-  Microsoft's `microsoft`, `azure` and `Azure`; Anthropic's `anthropics`;
-  OpenAI's `openai`; and Google's `google` and `google-github-actions`. zizmor matches owners case-sensitively, so each spelling
-  in use has its own entry and any other spelling falls to `hash-pin`. A SHA
-  pin also satisfies `ref-pin`. First-party refs use `@main` and vendor refs
-  the vendor's major tag (owner decision).
+- `unpinned-uses` enforces the floating-vs-pinned action policy in
+  [ADR-0010](../../docs/adr/0010-let-our-own-and-official-vendor-actions-float-and-pin-the-rest.md)
+  by mapping its trusted publishers to `ref-pin` in
+  [`.github/zizmor.yaml`](../../.github/zizmor.yaml) and leaving every other
+  publisher at zizmor's default `hash-pin` (moved by Dependabot under the
+  cooldown above). zizmor matches owners case-sensitively, so each spelling in
+  use has its own entry in `.github/zizmor.yaml` and any other spelling falls
+  to `hash-pin`.
 
 These rules only relax or repeat zizmor's defaults, so reading this file cannot add a
 finding to a repository.

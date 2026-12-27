@@ -17,6 +17,21 @@ const ALLOWED_ISSUE_FILING_MAINTENANCE_WORKFLOWS = new Set([
   "maintenance-audit-scheduled-workflows.yml",
   "maintenance-file-recurring-issues.yml",
 ]);
+const ALLOWED_SELF_CALLER_DELTAS = new Map([
+  [
+    "on-pull-request-review.yml",
+    "Adds standards-specific pr-automerge-version-bump job for melodic-standards-sync[bot] (rendered by distribution/render-workflow-callers.mjs).",
+  ],
+  [
+    "on-red-main-recovery.yml",
+    "Keeps standards-local push/schedule auto close-cleared condition instead of the distributed skip-on-success caller.",
+  ],
+  [
+    "on-telemetry-schedule.yml",
+    "Runs daily telemetry schedule with explicit schedule-or-verified-dispatch guard locally instead of the weekly distributed default.",
+  ],
+]);
+const ON_CALLER_FILENAME_PATTERN = /^on-.*\.yml$/;
 const FILES_REVIEWS_READ_FROM_MAIN = ["REVIEW.md", "standards/review/policy-defaults.md"];
 const ADR_FILENAME_PATTERN = /^(\d{4})-[a-z0-9]+(?:-[a-z0-9]+)*\.md$/;
 const ISSUE_CREATE_PATTERN = /\bgh\s+issue\s+create\b|\/repos\/[^/\s]+\/[^/\s]+\/issues\b/;
@@ -349,6 +364,93 @@ export async function checkIssueFieldsContract(root) {
   }
 }
 
+async function collectCanonicalCallers(root) {
+  const componentsDir = path.join(root, "components");
+  const componentEntries = await listDirectoryEntries(componentsDir);
+  const canonicalByName = new Map();
+  for (const dirEntry of componentEntries) {
+    if (!dirEntry.isDirectory()) {
+      continue;
+    }
+    const subEntries = await listDirectoryEntries(path.join(componentsDir, dirEntry.name));
+    for (const fileEntry of subEntries) {
+      if (fileEntry.isFile() && ON_CALLER_FILENAME_PATTERN.test(fileEntry.name)) {
+        canonicalByName.set(
+          fileEntry.name,
+          path.posix.join("components", dirEntry.name, fileEntry.name),
+        );
+      }
+    }
+  }
+  return canonicalByName;
+}
+
+async function compareCallerFile({ root, workflowsDir, fileName, canonicalRel, allowedDeltas }) {
+  const localRel = path.posix.join(".github/workflows", fileName);
+  const [localText, canonicalText] = await Promise.all([
+    readFile(path.join(workflowsDir, fileName), "utf8"),
+    readFile(path.join(root, canonicalRel), "utf8"),
+  ]);
+  const reason = allowedDeltas.get(fileName);
+  if (localText === canonicalText) {
+    return reason === undefined
+      ? null
+      : {
+          rule: "self-caller-allowlist-stale",
+          file: localRel,
+          message: `${localRel} matches canonical ${canonicalRel} byte-for-byte; remove its stale entry from ALLOWED_SELF_CALLER_DELTAS.`,
+        };
+  }
+  if (reason && reason.trim().length > 0) {
+    return null;
+  }
+  return {
+    rule: "self-caller-parity-drift",
+    file: localRel,
+    message: `${localRel} differs from canonical ${canonicalRel}. Fix: re-sync ${localRel} with ${canonicalRel} (via distribution/render-workflow-callers.mjs when rendered), or document a genuine standards-only delta in ALLOWED_SELF_CALLER_DELTAS.`,
+  };
+}
+
+export async function checkSelfWorkflowCallerParity(
+  root,
+  { allowedDeltas = ALLOWED_SELF_CALLER_DELTAS } = {},
+) {
+  const canonicalByName = await collectCanonicalCallers(root);
+  if (canonicalByName.size === 0) {
+    return [];
+  }
+  const workflowsDir = path.join(root, ".github", "workflows");
+  const workflowEntries = await listDirectoryEntries(workflowsDir);
+  const matchedCallers = workflowEntries
+    .filter((entry) => entry.isFile() && canonicalByName.has(entry.name))
+    .map((entry) => entry.name);
+
+  const findings = [];
+  for (const fileName of matchedCallers) {
+    const finding = await compareCallerFile({
+      root,
+      workflowsDir,
+      fileName,
+      canonicalRel: canonicalByName.get(fileName),
+      allowedDeltas,
+    });
+    if (finding) {
+      findings.push(finding);
+    }
+  }
+  const seenLocal = new Set(matchedCallers);
+  for (const fileName of allowedDeltas.keys()) {
+    if (!seenLocal.has(fileName)) {
+      findings.push({
+        rule: "self-caller-allowlist-stale",
+        file: path.posix.join(".github/workflows", fileName),
+        message: `ALLOWED_SELF_CALLER_DELTAS entry "${fileName}" does not match a local caller with a canonical component counterpart.`,
+      });
+    }
+  }
+  return findings;
+}
+
 export async function scanRepoContracts({ root, useGit = true }) {
   const groups = await Promise.all([
     checkMaintenanceWorkflowIssuePolicy(root),
@@ -358,6 +460,7 @@ export async function scanRepoContracts({ root, useGit = true }) {
     checkDependabotLockfileCoverage(root, { useGit }),
     checkComponentStructureAndPins(root),
     checkIssueFieldsContract(root),
+    checkSelfWorkflowCallerParity(root),
   ]);
   return groups.flat();
 }

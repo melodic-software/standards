@@ -40,7 +40,7 @@
         {
           "name": "needs-owner-decision",
           "category": "hold",
-          "description": "Blocked waiting on a Tier 3 owner intent, vision, architecture, or cost decision."
+          "description": "Blocked waiting on a Tier 3 owner intent, vision, critical security, or cost decision."
         },
         {
           "name": "needs-spec",

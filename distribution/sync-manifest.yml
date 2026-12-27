@@ -418,6 +418,16 @@ targets:
       ruff:
         ruff.toml: .ruff-standards.toml
     locally-owned:
+      issue-triage-caller:
+        reason: >-
+          Filters verify-trigger on main and non-hold labels, keeps handoff artifacts enabled on
+          triage-work-item, and routes investigation to its own on-triage-explore.yml instead of
+          inline explore and research jobs.
+      pr-merge-caller:
+        reason: >-
+          Triggers on workflow_run and pull_request_target in addition to workflow_dispatch and
+          runs its own resolve-merge job (.github/scripts/pr-pipeline/resolve-merge.sh) for
+          Dependabot and pipeline gating.
       pr-review-caller:
         reason: >-
           Its CI Status job in PR Require Checks needs a passing AI review, so the review must start
@@ -426,6 +436,14 @@ targets:
         reason: >-
           Its caller also starts on On Review Signal and carries its own resolve-unblock.sh and
           merge-queue escalation jobs.
+      work-admission-caller:
+        reason: >-
+          Triggers workflow_run on its local On Pull Request Merge workflow and validates runs
+          through verify-trigger.yml instead of the shared admit-work-items-reactive job.
+      work-implement-caller:
+        reason: >-
+          Triggers workflow_run on its local On Pull Request Merge workflow (trusted job Merge Pull
+          Request) instead of PR Require Checks and CI Status.
   melodic-software/claude-code-proxy:
     managed:
       - ad-hoc-agent-caller
@@ -531,6 +549,7 @@ targets:
       - command-label-caller
       - editorconfig
       - gardening-schedule-caller
+      - go-analysis
       - issue-triage-caller
       - repository-text
       - work-admission-caller

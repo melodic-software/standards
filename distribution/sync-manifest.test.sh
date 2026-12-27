@@ -626,8 +626,8 @@ assert_eq 'dotfiles enrolls the managed Go analyzer policy exactly once' '1' \
   "$(yq -r \
     '[.targets."melodic-software/dotfiles".managed[] | select(. == "go-analysis")] | length' \
     "$actual_manifest")"
-assert_eq 'Go analysis covers exactly the dotfiles target' \
-  '["melodic-software/dotfiles"]' "$(managing_targets go-analysis)"
+assert_eq 'Go analysis covers exactly the dotfiles and gh-preflight targets' \
+  '["melodic-software/dotfiles","melodic-software/gh-preflight"]' "$(managing_targets go-analysis)"
 
 assert_eq 'the Biome base goes only to repositories with a Biome config of their own' \
   '["melodic-software/agent-prompts","melodic-software/automation-console","melodic-software/azure-iac","melodic-software/claude-code-plugins","melodic-software/dotfiles","melodic-software/games","melodic-software/mcp-servers"]' \

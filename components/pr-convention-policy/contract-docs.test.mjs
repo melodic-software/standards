@@ -143,18 +143,18 @@ test("rendered guide documents briefing posture, conditional sections, lifecycle
   assert.match(text, /Review convergence circuit-breaker:.*`loop\.review-rounds`/);
   assert.match(
     text,
-    /Capability-based PR lifecycle:.*`readonly`.*`draft-pr`.*`needs-human`.*`merge-risk-policy`/,
+    /Capability-based PR lifecycle:.*`readonly`.*`draft-pr`.*`pr-held`.*`pr-autonomous`.*issue-tracker\.md#closing-pull-requests-and-pr-lifecycle.*autonomy-boundaries\.md/,
   );
+  assert.doesNotMatch(text, /Tier 3 intent, architecture/);
   assert.match(text, /never open a 0-heading issue body/);
   assert.match(
     text,
     /For a `Bug Report`, `Steps to reproduce`,\n`Expected behavior`, and `Actual behavior` together serve as the verifiable acceptance criteria\./,
   );
-  assert.match(text, /`triage -> ready`/);
-  assert.match(text, /`admission -> agent-ready`/);
-  assert.match(text, /CONWIP/);
-  assert.match(text, /leaf-only native sub-issues/);
-  assert.match(text, /zero open `blocked-by` edges/);
+  assert.match(
+    text,
+    /For the two-stage intake and admission funnel and direct owner fast-path rules, see \[issue-tracker\.md\]\(.*#axis-2-trusted-lane-admission-and-holds-work-status\)\./,
+  );
   for (const status of [
     "needs-triage",
     "confirmed",

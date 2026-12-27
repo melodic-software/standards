@@ -211,7 +211,7 @@ function renderWorkStatusSummary(issueFields) {
     return "";
   }
   const names = codeList(workStatusField.options.map((option) => option.name));
-  return `\nThe canonical \`Work status\` values (SSOT: [\`fields.json\`](${STANDARDS_BLOB}/components/issue-fields/fields.json)) are ${names}. Unattended work follows a strict two-stage funnel: Stage 1 (\`triage -> ready\`) validates scope, sets metadata (marking \`Size: large\` items to split into sub-issues), and routes incomplete or blocked items to hold or refinement states; Stage 2 (\`admission -> agent-ready\`) enforces CONWIP ceilings, leaf-only native sub-issues, and zero open \`blocked-by\` edges before promoting \`ready\` items to \`agent-ready\`. The repository owner may also fast-path an issue directly to \`agent-ready\`.\n`;
+  return `\nThe canonical \`Work status\` values (SSOT: [\`fields.json\`](${STANDARDS_BLOB}/components/issue-fields/fields.json)) are ${names}. For the two-stage intake and admission funnel and direct owner fast-path rules, see [issue-tracker.md](${STANDARDS_BLOB}/standards/process/issue-tracker.md#axis-2-trusted-lane-admission-and-holds-work-status).\n`;
 }
 
 export function renderGuide(policy, contract, issueFields) {
