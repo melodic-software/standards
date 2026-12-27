@@ -618,6 +618,11 @@ test("gardening-schedule-caller triggers Mon-Fri and on workflow_dispatch with d
     { cron: "17 6 * * 4" },
     { cron: "17 6 * * 5" },
   ]);
+  assert.deepEqual(workflow.concurrency, {
+    group: `\${{ github.workflow }}`,
+    "cancel-in-progress": false,
+    queue: "max",
+  });
   assert.ok(workflow.on.workflow_dispatch.inputs.capability.options.includes("perf-hill-climb"));
   assert.equal(workflow.on.workflow_dispatch.inputs.mode.default, "readonly");
   const job = workflow.jobs["run-gardening-schedule"];

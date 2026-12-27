@@ -16,7 +16,9 @@ node components/literal-ban-policy/check-literal-bans.mjs --root .
 node components/literal-ban-policy/check-literal-bans.mjs --root . --policy components/literal-ban-policy/model-version.json
 node components/max-file-lines/check-max-file-lines.mjs --root .
 node components/policy-ratchets/check-policy-ratchets.mjs --root .
-node --test components/bidi-unicode/check-bidi-unicode.test.mjs components/pr-convention-policy/contract-docs.test.mjs
+node --test --test-concurrency=4 \
+  components/bidi-unicode/check-bidi-unicode.test.mjs \
+  components/pr-convention-policy/contract-docs.test.mjs
 
 if [[ -d "$repo_root/node_modules" ]]; then
   npm run test:repo-contracts
