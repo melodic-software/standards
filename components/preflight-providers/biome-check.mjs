@@ -87,10 +87,7 @@ function resolveRepositoryBiomeLayer(repoRoot, repoConfig, tempDir) {
   return {
     repositoryLayer: layerPath || defaults.repositoryLayer,
     overrides: parseJsonOrDefault(overridesLine, defaults.overrides),
-    scannedIncludes:
-      Array.isArray(parsedIncludes) && parsedIncludes.length > 0
-        ? parsedIncludes
-        : defaults.scannedIncludes,
+    scannedIncludes: Array.isArray(parsedIncludes) ? parsedIncludes : defaults.scannedIncludes,
   };
 }
 
