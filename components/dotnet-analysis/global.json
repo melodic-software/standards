@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json.schemastore.org/global.json",
+  "sdk": {
+    "version": "11.0.101",
+    "rollForward": "latestPatch",
+    "allowPrerelease": false,
+    "errorMessage": "Required .NET SDK 11.0.101 (or a later 11.0.1xx patch) not found. Install from https://dot.net."
+  },
+  "test": {
+    "runner": "Microsoft.Testing.Platform"
+  }
+}

@@ -135,6 +135,12 @@
       "allowedSecrets": {},
       "minimumCallerPermissions": { "contents": "read" }
     },
+    "melodic-software/ci-workflows/.github/workflows/maintenance-sync-config-resolver.yml": {
+      "allowedInputs": ["mode", "options-json", "ref", "dry-run"],
+      "allowedSecretsMode": "alternatives",
+      "allowedSecrets": [{}, { "MELODIC_PRIVATE_KEY": "${{ secrets.MELODIC_PRIVATE_KEY }}" }],
+      "minimumCallerPermissions": { "contents": "read", "pull-requests": "read" }
+    },
     "melodic-software/ci-workflows/.github/workflows/merge-pull-request.yml": {
       "allowedInputs": ["pr-number", "head-sha", "pipeline-outcome", "options-json"],
       "allowedSecrets": {},

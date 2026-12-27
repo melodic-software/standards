@@ -9,6 +9,7 @@
       ".github/ISSUE_TEMPLATE/feature-request.yml",
       ".github/ISSUE_TEMPLATE/task.yml",
       ".github/PULL_REQUEST_TEMPLATE.md",
+      ".github/dependabot.yml",
       ".github/workflows/maintenance-scan-codeql.yml",
       ".github/workflows/on-ad-hoc-agent.yml",
       ".github/workflows/on-command-label.yml",
@@ -20,7 +21,8 @@
       ".github/workflows/on-telemetry-schedule.yml",
       ".github/workflows/on-work-admission.yml",
       ".github/workflows/on-work-implement.yml",
-      ".github/workflows/pr-check-contract.yml"
+      ".github/workflows/pr-check-contract.yml",
+      "lefthook.yml"
     ],
     "melodic-software/agent-prompts": [
       ".editorconfig",
@@ -66,7 +68,10 @@
       ".github/workflows/pr-check-contract.yml",
       ".github/workflows/pr-verify-stateful.yml",
       ".node-version",
-      ".npmrc"
+      ".npmrc",
+      "lefthook.yml",
+      "schemas/github-actions-conventions/vocabulary.json",
+      "schemas/v1/ratchet-overrides.schema.json"
     ],
     "melodic-software/azure-iac": [
       ".editorconfig",
@@ -84,8 +89,11 @@
       "eng/dotnet-analysis/BannedSymbols.txt",
       "eng/dotnet-analysis/Directory.Build.props",
       "eng/dotnet-analysis/Directory.Build.targets",
+      "eng/dotnet-analysis/Directory.Packages.props",
       "eng/dotnet-analysis/dotnet.globalconfig",
       "eng/dotnet-analysis/dotnet.tests.globalconfig",
+      "global.json",
+      "lefthook.yml",
       "nuget.config"
     ],
     "melodic-software/ci-workflows": [
@@ -95,19 +103,29 @@
       ".github/actions/check-machine-paths/machine-path-patterns.sh",
       ".github/actions/resolve-run-checks-options/check-defaults.json",
       ".github/actions/run-automation-core/levels.json",
+      ".github/actions/setup-api-budget/rate-guard.mjs",
+      ".github/actions/setup-api-budget/rate-guard.vectors.json",
+      ".github/actions/setup-api-budget/rate-limit-classify.mjs",
+      ".github/actions/setup-api-budget/rate-limits.json",
+      ".github/actions/setup-api-budget/rate-limits.mjs",
       ".github/scripts/standards-engines/actions-lock/verify-actions-lock.mjs",
       ".github/scripts/standards-engines/github-actions-conventions/workflow-yaml.mjs",
       ".github/scripts/standards-engines/runner-roles/check-runner-roles.mjs",
       ".github/scripts/standards-engines/runner-roles/runner-roles.json",
+      ".github/standards/biome/biome-complexity.json",
+      ".github/standards/biome/biome.json",
       ".github/standards/tsconfig/tsconfig.json",
       ".node-version",
       ".npmrc",
       "PSScriptAnalyzerSettings.psd1",
+      "lefthook.yml",
       "schemas/v1/ratchet-overrides.schema.json"
     ],
     "melodic-software/claude-code-account-rotation": [
       ".editorconfig",
       ".gitattributes",
+      ".github/standards/biome/biome-complexity.json",
+      ".github/standards/biome/biome.json",
       ".github/workflows/maintenance-scan-codeql.yml",
       ".github/workflows/on-ad-hoc-agent.yml",
       ".github/workflows/on-command-label.yml",
@@ -127,14 +145,22 @@
       "eng/dotnet-analysis/BannedSymbols.txt",
       "eng/dotnet-analysis/Directory.Build.props",
       "eng/dotnet-analysis/Directory.Build.targets",
+      "eng/dotnet-analysis/Directory.Packages.props",
       "eng/dotnet-analysis/dotnet.globalconfig",
       "eng/dotnet-analysis/dotnet.tests.globalconfig",
+      "global.json",
+      "lefthook.yml",
       "nuget.config",
       "src/ClaudeCodeAccountRotation.Core/Configuration/switches.json"
     ],
     "melodic-software/claude-code-plugins": [
       ".editorconfig",
       ".gitattributes",
+      ".github/actions/log-api-budget/rate-guard.mjs",
+      ".github/actions/log-api-budget/rate-guard.vectors.json",
+      ".github/actions/log-api-budget/rate-limit-classify.mjs",
+      ".github/actions/log-api-budget/rate-limits.json",
+      ".github/actions/log-api-budget/rate-limits.mjs",
       ".github/scripts/lib/fixtures/standards/components/trusted-actors/trusted-actors.json",
       ".github/standards/biome/biome-complexity.json",
       ".github/standards/biome/biome.json",
@@ -254,6 +280,7 @@
     "melodic-software/control-hub": [
       ".editorconfig",
       ".gitattributes",
+      ".github/dependabot.yml",
       ".github/workflows/maintenance-scan-secrets-and-code.yml",
       ".github/workflows/on-ad-hoc-agent.yml",
       ".github/workflows/on-command-label.yml",
@@ -285,12 +312,15 @@
       "PSScriptAnalyzerSettings.psd1",
       "dot_local/bin/executable_pages-publish",
       "dot_markdownlint-cli2.jsonc",
+      "lefthook.yml",
       "ruff.toml",
       "tools/user-packages/WinGetExitCodes.json"
     ],
     "melodic-software/game-studio": [
       ".editorconfig",
       ".gitattributes",
+      ".github/standards/biome/biome-complexity.json",
+      ".github/standards/biome/biome.json",
       ".github/workflows/maintenance-scan-secrets-and-code.yml",
       ".github/workflows/on-preview-deploy.yml",
       ".github/workflows/on-pull-request-review.yml",
@@ -321,7 +351,8 @@
       ".github/workflows/on-issue-triage.yml",
       ".github/workflows/on-work-admission.yml",
       ".github/workflows/on-work-implement.yml",
-      ".golangci.yml"
+      ".golangci.yml",
+      "lefthook.yml"
     ],
     "melodic-software/github-iac": [
       ".editorconfig",
@@ -340,12 +371,18 @@
       "eng/dotnet-analysis/BannedSymbols.txt",
       "eng/dotnet-analysis/Directory.Build.props",
       "eng/dotnet-analysis/Directory.Build.targets",
+      "eng/dotnet-analysis/Directory.Packages.props",
       "eng/dotnet-analysis/dotnet.globalconfig",
       "eng/dotnet-analysis/dotnet.tests.globalconfig",
+      "global.json",
+      "lefthook.yml",
       "nuget.config"
     ],
     "melodic-software/knowledge-corpus": [
       ".editorconfig",
+      ".github/dependabot.yml",
+      ".github/standards/biome/biome-complexity.json",
+      ".github/standards/biome/biome.json",
       ".github/workflows/maintenance-scan-secrets-and-code.yml",
       ".github/workflows/on-ad-hoc-agent.yml",
       ".github/workflows/on-command-label.yml",
@@ -377,11 +414,13 @@
       ".github/workflows/on-work-implement.yml",
       ".github/workflows/pr-check-contract.yml",
       ".node-version",
-      ".npmrc"
+      ".npmrc",
+      "lefthook.yml"
     ],
     "melodic-software/pr-pipeline-sandbox": [
       ".editorconfig",
       ".gitattributes",
+      ".github/dependabot.yml",
       ".github/workflows/maintenance-scan-codeql.yml",
       ".github/workflows/on-ad-hoc-agent.yml",
       ".github/workflows/on-command-label.yml",
@@ -395,7 +434,8 @@
       ".github/workflows/on-telemetry-schedule.yml",
       ".github/workflows/on-work-admission.yml",
       ".github/workflows/on-work-implement.yml",
-      ".github/workflows/pr-check-contract.yml"
+      ".github/workflows/pr-check-contract.yml",
+      "lefthook.yml"
     ],
     "melodic-software/provisioning": [
       ".editorconfig",
@@ -417,6 +457,8 @@
     "melodic-software/songwriting": [
       ".editorconfig",
       ".gitattributes",
+      ".github/standards/biome/biome-complexity.json",
+      ".github/standards/biome/biome.json",
       ".github/workflows/maintenance-scan-secrets-and-code.yml",
       ".github/workflows/on-ad-hoc-agent.yml",
       ".github/workflows/on-command-label.yml",
@@ -427,7 +469,8 @@
       ".github/workflows/on-telemetry-schedule.yml",
       ".github/workflows/on-work-admission.yml",
       ".github/workflows/on-work-implement.yml",
-      ".github/workflows/pr-check-contract.yml"
+      ".github/workflows/pr-check-contract.yml",
+      "lefthook.yml"
     ]
   }
 }
