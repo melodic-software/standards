@@ -209,7 +209,13 @@ test("live canonical workflow contracts admit callers that name no runner and re
   });
   await expectContractFailure("unblock-pull-request.yml with checks write fails closed", {
     ...unblockCaller,
-    permissions: { actions: "read", checks: "write", contents: "read", "id-token": "write" },
+    permissions: {
+      actions: "read",
+      checks: "write",
+      contents: "read",
+      "id-token": "write",
+      "pull-requests": "read",
+    },
   });
 
   const verifyCaller = callerByName("verify-trigger.yml");
