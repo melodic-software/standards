@@ -19,11 +19,12 @@ make_gone_branch() {
 }
 
 write_gh_stub() {
-  local stub="$1" list_json="$2" branch_json="$3" counter="$4" mode="${5:-ok}"
+  local stub="$1" list_json="$2" branch_json="$3" counter="$4" mode="${5:-ok}" args_log="${6:-}"
   cat >"$stub" <<EOF
 #!/usr/bin/env bash
 set -uo pipefail
 printf 'call\n' >>"$counter"
+args_log="$args_log"
 mode="$mode"
 if [[ "\$mode" == "error" ]]; then
   echo "GraphQL: simulated API error" >&2
@@ -35,12 +36,16 @@ if [[ "\$mode" == "rate-limit" ]]; then
 fi
 jq_expr=""
 query=""
+owner_arg=""
+name_arg=""
 while [[ \$# -gt 0 ]]; do
   case "\$1" in
     --jq) jq_expr="\$2"; shift 2 ;;
-    -f)
+    -f | -F)
       case "\$2" in
         query=*) query="\${2#query=}" ;;
+        owner=*) owner_arg="\${2#owner=}" ;;
+        name=*) name_arg="\${2#name=}" ;;
         *) ;;
       esac
       shift 2
@@ -48,6 +53,9 @@ while [[ \$# -gt 0 ]]; do
     *) shift ;;
   esac
 done
+if [[ -n "\$args_log" ]]; then
+  printf 'owner=%s name=%s gh_repo=%s\n' "\$owner_arg" "\$name_arg" "\${GH_REPO-<unset>}" >>"\$args_log"
+fi
 payload="$list_json"
 if [[ "\$query" == *'headRefName: \$head'* ]]; then
   payload="$branch_json"
@@ -184,6 +192,7 @@ commit_at "$REPO_PR" "ru2.txt" "2" "ru2 new unmerged" "$OLD_TS"
 RU_NEW="$(git -C "$REPO_PR" rev-parse HEAD)"
 git -C "$REPO_PR" checkout -q main
 make_gone_branch "$REPO_PR" "$ORIGIN_PR" feat/reused
+git -C "$REPO_PR" remote set-url origin "https://github.com/test-owner/test-repo.git"
 
 LIST_JSON="$TEST_TMPDIR/pr-list.json"
 BRANCH_JSON="$TEST_TMPDIR/pr-branch.json"
@@ -268,6 +277,7 @@ commit_at "$REPO_CAP" "old2.txt" "2" "old2" "$OLD_TS"
 CAP_TIP="$(git -C "$REPO_CAP" rev-parse HEAD)"
 git -C "$REPO_CAP" checkout -q main
 make_gone_branch "$REPO_CAP" "$ORIGIN_CAP" feat/older-pr
+git -C "$REPO_CAP" remote set-url origin "git@github.com:cap-owner/cap-repo.git"
 
 CAP_LIST="$TEST_TMPDIR/cap-list.json"
 CAP_BRANCH="$TEST_TMPDIR/cap-branch.json"
@@ -447,6 +457,8 @@ cat >"$INT_PR_JSON" <<EOF
 EOF
 : >"$GH_COUNTER"
 write_gh_stub "$GH_STUB" "$INT_PR_JSON" "$BRANCH_JSON" "$GH_COUNTER" "ok"
+git -C "$REPO_INT" config "url.$ORIGIN_INT.insteadOf" "https://github.com/int-owner/int-repo.git"
+git -C "$REPO_INT" remote set-url origin "https://github.com/int-owner/int-repo.git"
 INT_PR_OUT="$(CLAUDE_CONFIG_DIR="$CFG" HOSTNAME="$HOST_NAME" \
   WORKTREE_REAP_PROC_ROOT="$PROC_OK" WORKTREE_REAP_NOW="$NOW_TS" \
   WORKTREE_PRUNE_GONE_BRANCHES=1 GHX_BIN="$GH_STUB" \
@@ -786,5 +798,58 @@ git -C "$REPO_BIS" bisect reset >/dev/null 2>&1
 assert_exit "git bisect reset succeeds after prune" 0 "$?"
 assert_eq "git bisect reset returns HEAD to feat/bisecting" "refs/heads/feat/bisecting" \
   "$(git -C "$REPO_BIS" symbolic-ref -q HEAD 2>/dev/null || true)"
+
+IFS=$'\t' read -r REPO_GHBIND ORIGIN_GHBIND < <(mkrepo_with_origin) || exit 2
+git -C "$REPO_GHBIND" checkout -q -b feat/gh-bound origin/main
+commit_at "$REPO_GHBIND" "gb1.txt" "1" "gb1" "$OLD_TS"
+commit_at "$REPO_GHBIND" "gb2.txt" "2" "gb2" "$OLD_TS"
+GB_TIP="$(git -C "$REPO_GHBIND" rev-parse HEAD)"
+git -C "$REPO_GHBIND" checkout -q main
+make_gone_branch "$REPO_GHBIND" "$ORIGIN_GHBIND" feat/gh-bound
+
+GB_JSON="$TEST_TMPDIR/gb-list.json"
+cat >"$GB_JSON" <<EOF
+{
+  "data": {
+    "repository": {
+      "pullRequests": {
+        "pageInfo": { "hasNextPage": false, "endCursor": null },
+        "nodes": [
+          {
+            "state": "MERGED",
+            "headRefName": "feat/gh-bound",
+            "headRefOid": "$GB_TIP",
+            "baseRefName": "main",
+            "commits": { "nodes": [] }
+          }
+        ]
+      }
+    }
+  }
+}
+EOF
+GB_ARGS_LOG="$TEST_TMPDIR/gb-args.log"
+: >"$GH_COUNTER"
+: >"$GB_ARGS_LOG"
+write_gh_stub "$GH_STUB" "$GB_JSON" "$BRANCH_JSON" "$GH_COUNTER" "ok" "$GB_ARGS_LOG"
+
+GB_LOCAL_OUT="$(GH_REPO="other-org/other-repo" GHX_BIN="$GH_STUB" bash "$PRUNE" --repo-dir "$REPO_GHBIND" --merged-pr-proof 2>&1)"
+assert_exit "non-GitHub bare remote fails closed with exit 0" 0 "$?"
+assert_contains "non-GitHub remote keeps branch without GraphQL" "$GB_LOCAL_OUT" \
+  "keep repo=$REPO_GHBIND branch=feat/gh-bound tip=$GB_TIP reason=non-github-base-remote"
+assert_contains "non-GitHub remote makes zero gh calls" "$GB_LOCAL_OUT" "gh_calls=0"
+assert_eq "non-GitHub remote invokes stub zero times" "0" "$(wc -l <"$GH_COUNTER" | tr -d '[:space:]')"
+assert_eq "feat/gh-bound preserved for non-GitHub remote" "$GB_TIP" "$(branch_sha "$REPO_GHBIND" feat/gh-bound)"
+
+git -C "$REPO_GHBIND" remote set-url origin "ssh://git@github.com/origin-owner/origin-repo.git"
+: >"$GH_COUNTER"
+: >"$GB_ARGS_LOG"
+GB_GH_OUT="$(GH_REPO="other-org/other-repo" GHX_BIN="$GH_STUB" bash "$PRUNE" --repo-dir "$REPO_GHBIND" --merged-pr-proof 2>&1)"
+assert_exit "GitHub base remote ignores ambient GH_REPO and exits 0" 0 "$?"
+assert_contains "GitHub base remote deletes proven branch" "$GB_GH_OUT" \
+  "delete repo=$REPO_GHBIND branch=feat/gh-bound tip=$GB_TIP method=merged-pr"
+assert_eq "GraphQL receives explicit origin owner/repo with GH_REPO unset" \
+  "owner=origin-owner name=origin-repo gh_repo=<unset>" "$(cat "$GB_ARGS_LOG")"
+assert_eq "feat/gh-bound deleted once bound to GitHub remote" "" "$(branch_sha "$REPO_GHBIND" feat/gh-bound)"
 
 [[ $FAILED -eq 0 ]] || exit 1

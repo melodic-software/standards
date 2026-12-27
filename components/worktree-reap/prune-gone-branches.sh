@@ -335,6 +335,57 @@ note_gh_failure() {
   fi
 }
 
+GH_OWNER=""
+GH_REPO_NAME=""
+
+parse_github_owner_repo() {
+  local url="$1" path="" owner="" name=""
+  GH_OWNER=""
+  GH_REPO_NAME=""
+  case "$url" in
+    https://github.com/* | http://github.com/*)
+      path="${url#*://github.com/}"
+      ;;
+    ssh://git@github.com/* | ssh://github.com/*)
+      path="${url#*github.com/}"
+      ;;
+    git@github.com:*)
+      path="${url#git@github.com:}"
+      ;;
+    *)
+      return 1
+      ;;
+  esac
+  path="${path%/}"
+  path="${path%.git}"
+  [[ "$path" == */* ]] || return 1
+  owner="${path%%/*}"
+  name="${path#*/}"
+  [[ -n "$owner" && -n "$name" && "$name" != */* ]] || return 1
+  [[ "$owner" =~ ^[A-Za-z0-9._-]+$ && "$name" =~ ^[A-Za-z0-9._-]+$ ]] || return 1
+  GH_OWNER="$owner"
+  GH_REPO_NAME="$name"
+  return 0
+}
+
+resolve_base_remote_github() {
+  local repo="$1" base_ref="$2" base_full_ref="$3" remote="" url=""
+  GH_OWNER=""
+  GH_REPO_NAME=""
+  if [[ "$base_full_ref" == refs/remotes/*/* ]]; then
+    remote="${base_full_ref#refs/remotes/}"
+    remote="${remote%%/*}"
+  elif [[ "$base_full_ref" == refs/heads/* ]]; then
+    remote="$(git -C "$repo" config --get "branch.${base_full_ref#refs/heads/}.remote" 2>/dev/null || true)"
+    [[ -n "$remote" ]] || return 1
+  else
+    return 1
+  fi
+  url="$(git -C "$repo" config --get "remote.${remote}.url" 2>/dev/null || true)"
+  [[ -n "$url" ]] || return 1
+  parse_github_owner_repo "$url"
+}
+
 fetch_merged_prs_for_repo() {
   local repo="$1" base_name="$2" out_file="$3"
   local page_file="$out_file.page" err_file="$out_file.err"
@@ -348,7 +399,8 @@ fetch_merged_prs_for_repo() {
     ((first > MAX_GRAPHQL_PAGE_SIZE)) && first="$MAX_GRAPHQL_PAGE_SIZE"
     REPO_GH_CALLS=$((REPO_GH_CALLS + 1))
     TOTAL_GH_CALLS=$((TOTAL_GH_CALLS + 1))
-    if ! (cd "$repo" && gh api graphql -f query="$MERGED_PR_QUERY" -F owner='{owner}' -F name='{repo}' \
+    if ! (cd "$repo" && unset GH_REPO && gh api graphql -f query="$MERGED_PR_QUERY" \
+      -f owner="$GH_OWNER" -f name="$GH_REPO_NAME" \
       -f base="$base_name" -F first="$first" ${after[@]+"${after[@]}"} --jq "$MERGED_PR_JQ") >"$page_file" 2>"$err_file"; then
       note_gh_failure "gh-pr-list-failed" "$err_file"
       : >"$out_file"
@@ -372,7 +424,8 @@ fetch_merged_prs_for_branch() {
   MP_ERR=""
   REPO_GH_CALLS=$((REPO_GH_CALLS + 1))
   TOTAL_GH_CALLS=$((TOTAL_GH_CALLS + 1))
-  if ! (cd "$repo" && gh api graphql -f query="$MERGED_PR_BRANCH_QUERY" -F owner='{owner}' -F name='{repo}' \
+  if ! (cd "$repo" && unset GH_REPO && gh api graphql -f query="$MERGED_PR_BRANCH_QUERY" \
+    -f owner="$GH_OWNER" -f name="$GH_REPO_NAME" \
     -f base="$base_name" -f head="$branch" -F first="$BRANCH_LOOKUP_PAGE_SIZE" --jq "$MERGED_PR_JQ") >"$page_file" 2>"$err_file"; then
     note_gh_failure "gh-pr-branch-failed" "$err_file"
     : >"$out_file"
@@ -545,6 +598,10 @@ process_repo() {
       if [[ "$RATE_LIMITED" == "yes" ]]; then
         for i in "${!unproven_branches[@]}"; do
           record_kept "$repo" "${unproven_branches[$i]}" "${unproven_tips[$i]}" "gh-rate-limited"
+        done
+      elif ! resolve_base_remote_github "$repo" "$base_ref" "$base_full_ref"; then
+        for i in "${!unproven_branches[@]}"; do
+          record_kept "$repo" "${unproven_branches[$i]}" "${unproven_tips[$i]}" "non-github-base-remote"
         done
       elif gh_present; then
         base_name="$(base_branch_name "$base_ref")"
