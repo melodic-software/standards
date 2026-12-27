@@ -482,22 +482,30 @@ test("CI Status passes a skipped job only when the scopes that its gate reads ar
   const scopeMap = JSON.parse(/"scope-map":\s*(\{[^{}]*\})/.exec(options)[1]);
   assert.deepEqual(scopeMap, { ...Object.fromEntries(gatedJobs), "check-languages": "languages" });
 
-  const { "run-toolchains": anyLane, ...laneInputs } = jobs["check-languages"].with;
-  assert.deepEqual(readScopes(anyLane), ["languages"]);
+  const laneInputs = jobs["check-languages"].with;
   const detectStep = jobs["detect-changes"].steps.find((step) => step.id === "detect");
   const groups = readFilterGroups(detectStep.with.filters);
   const languagePatterns = readScopes(Object.values(laneInputs)).flatMap((id) => groups[id]);
   assert.deepEqual(new Set(groups.languages), new Set(languagePatterns));
 
-  assert.deepEqual(Object.keys(languageJobs), ["check-lua", "check-toolchains"]);
-  assert.deepEqual(readInputs([languageJobs["check-toolchains"].if]), new Set(["run-toolchains"]));
-  const laneSteps = languageJobs["check-toolchains"].steps.flatMap(
-    (step) => step.parallel ?? [step],
-  );
+  const jobInputs = Object.values(languageJobs).map((job) => [...readInputs([job.if])]);
+  assert.deepEqual(new Set(jobInputs.flat()), new Set(Object.keys(laneInputs)));
+  assert.equal(jobInputs.flat().length, Object.keys(laneInputs).length);
+
+  const { "check-toolchains": toolchains } = languageJobs;
+  const laneSteps = toolchains.steps.flatMap((step) => step.parallel ?? [step]);
   assert.deepEqual(
-    readInputs([languageJobs["check-lua"].if, ...laneSteps.map((step) => step.if)]),
-    new Set(Object.keys(laneInputs)),
+    readInputs(laneSteps.map((step) => step.if)),
+    readInputs([toolchains.if]),
+    "a lane that a step reads must be able to start the job, and the other way round",
   );
+
+  const skippable = jobs["detect-changes"].steps
+    .find((step) => step.with?.["skippable-jobs"])
+    .with["skippable-jobs"].split("\n");
+  for (const { name } of Object.values(languageJobs)) {
+    assert.ok(skippable.includes(`Check Languages / ${name}`), name);
+  }
 });
 
 test("a skipped policy job or step means that no path of its filter group changed", async () => {

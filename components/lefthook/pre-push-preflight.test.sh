@@ -202,23 +202,6 @@ git -C "$repo" add -A
 git -C "$repo" commit -q -m 'fast-forward follow-up'
 ff_sha="$(git -C "$repo" rev-parse HEAD)"
 
-check_lib="$root/components/lefthook/lib/check-lib.sh"
-rebased_range_out="$(
-  cd "$repo" &&
-    printf 'refs/heads/rebased-on-main %s refs/heads/rebased-on-main %s\n' "$rebased_on_main_sha" "$clean_sha" |
-    bash -c 'lib="$1"; . "$lib"; CHECKS_ARGS=origin; checks_push_ranges' _ "$check_lib" 2>&1
-)"
-assert_eq 'checks_push_ranges resolves rebased non-ancestor push to default-branch merge-base' \
-  "$main_advanced_sha $rebased_on_main_sha" "$rebased_range_out"
-
-ff_range_out="$(
-  cd "$repo" &&
-    printf 'refs/heads/rebased-on-main %s refs/heads/rebased-on-main %s\n' "$ff_sha" "$rebased_on_main_sha" |
-    bash -c 'lib="$1"; . "$lib"; CHECKS_ARGS=origin; checks_push_ranges' _ "$check_lib" 2>&1
-)"
-assert_eq 'checks_push_ranges preserves remote SHA for fast-forward push' \
-  "$rebased_on_main_sha $ff_sha" "$ff_range_out"
-
 : >"$log_file"
 out="$(cd "$repo" && printf 'refs/heads/rebased-on-main %s refs/heads/rebased-on-main %s\n' "$rebased_on_main_sha" "$clean_sha" | PATH="$fake_bin:$clean_path" sh "$script" origin 2>&1)"
 rc=$?

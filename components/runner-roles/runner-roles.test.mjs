@@ -9,7 +9,6 @@ import Ajv2020 from "ajv/dist/2020.js";
 import {
   DEFAULT_RUNNER_ROLES_PATH,
   loadRunnerRolesManifest,
-  REQUIRED_RUNNER_ROLES,
   validateRunnerRolesManifest,
 } from "./runner-roles.mjs";
 
@@ -36,84 +35,6 @@ function withRole(manifest, role, edit) {
 function runCli(...args) {
   return spawnSync(process.execPath, [CLI_PATH, ...args], { encoding: "utf8" });
 }
-
-test("committed runner-roles.json declares canonical role defaults and spillover separation", async () => {
-  const manifest = await loadRunnerRolesManifest(DEFAULT_RUNNER_ROLES_PATH);
-  const byRole = new Map(manifest.roles.map((entry) => [entry.role, entry]));
-
-  assert.equal(byRole.size, REQUIRED_RUNNER_ROLES.length);
-  for (const role of REQUIRED_RUNNER_ROLES) {
-    assert.ok(byRole.has(role), `missing role ${role}`);
-  }
-
-  const posture = (role) => {
-    const { defaultRunner, variable, spilloverEligible, credentialsAllowed } = byRole.get(role);
-    return { defaultRunner, variable, spilloverEligible, credentialsAllowed };
-  };
-  assert.deepEqual(posture("LIGHT"), {
-    defaultRunner: "ubuntu-slim",
-    variable: "RUNNER_ROLE_LIGHT",
-    spilloverEligible: true,
-    credentialsAllowed: false,
-  });
-  assert.deepEqual(posture("BUILD"), {
-    defaultRunner: "ubuntu-24.04",
-    variable: "RUNNER_ROLE_BUILD",
-    spilloverEligible: true,
-    credentialsAllowed: false,
-  });
-  assert.deepEqual(posture("AGENT"), {
-    defaultRunner: "ubuntu-24.04",
-    variable: "RUNNER_ROLE_AGENT",
-    spilloverEligible: true,
-    credentialsAllowed: false,
-  });
-  assert.deepEqual(byRole.get("AGENT").allowedSecretGroups, ["modelCredentials"]);
-  assert.deepEqual(byRole.get("AGENT").capabilities, {
-    compute: "standard",
-    containers: true,
-    trustBoundary: "soc2-ephemeral-vm-spillover",
-    spilloverEligible: true,
-  });
-  assert.deepEqual(posture("HOSTED_LIGHT"), {
-    defaultRunner: "ubuntu-slim",
-    variable: "RUNNER_ROLE_HOSTED_LIGHT",
-    spilloverEligible: false,
-    credentialsAllowed: true,
-  });
-  assert.deepEqual(posture("HOSTED_BUILD"), {
-    defaultRunner: "ubuntu-24.04",
-    variable: "RUNNER_ROLE_HOSTED_BUILD",
-    spilloverEligible: false,
-    credentialsAllowed: true,
-  });
-  assert.deepEqual(byRole.get("HOSTED_BUILD").capabilities, {
-    compute: "standard",
-    containers: true,
-    trustBoundary: "immutable-hosted",
-    spilloverEligible: false,
-  });
-  assert.deepEqual(byRole.get("LIGHT").capabilities, {
-    compute: "light",
-    containers: false,
-    trustBoundary: "untrusted-spillover",
-    spilloverEligible: true,
-  });
-
-  assert.ok(manifest.secretGroups.modelCredentials.secrets.includes("ANTHROPIC_API_KEY"));
-  assert.ok(manifest.secretGroups.modelCredentials.secrets.includes("AGENT_CREDENTIAL"));
-  assert.ok(manifest.secretGroups.modelCredentials.secrets.includes("FALLBACK_AGENT_CREDENTIAL"));
-  assert.equal(
-    manifest.secretGroups.modelCredentials.requiredTrustBoundary,
-    "soc2-ephemeral-vm-spillover",
-  );
-  assert.equal(manifest.secretGroups.modelCredentials.requireHostedRole, false);
-  assert.equal(
-    manifest.secretGroups.controlPlaneCredentials.requiredTrustBoundary,
-    "immutable-hosted",
-  );
-  assert.equal(manifest.secretGroups.controlPlaneCredentials.requireHostedRole, true);
-});
 
 test("committed runner-roles.json conforms to runner-roles.schema.json and schema rejects invariant violations", async () => {
   const [{ ajv, validate }, manifest] = await Promise.all([

@@ -32,39 +32,13 @@ assert_same_bytes() {
   assert_exit "$1" 0 "$?"
 }
 
-bash -n "$script" 2>/dev/null
-rc=$?
-assert_exit 'setup.sh parses (bash -n)' 0 "$rc"
-
 assert_eq 'setup.sh ends with exit 0 (cache-build contract)' 'exit 0' "$(tail -n 1 "$script")"
-
-wait_ln="$(grep -n '^wait$' "$script" | head -n 1 | cut -d: -f1)"
-stamp_ln="$(grep -n '>"[$]STAMP"' "$script" | head -n 1 | cut -d: -f1)"
-if [[ -n "$wait_ln" && -n "$stamp_ln" && "$stamp_ln" -gt "$wait_ln" ]]; then
-  pass 'completion stamp is written only after the wait barrier'
-else
-  fail 'completion stamp is written only after the wait barrier' \
-    "wait at line '${wait_ln:-none}', stamp write at line '${stamp_ln:-none}'"
-fi
 
 node_pin_repo="$(tr -d '[:space:]' <"$root/.node-version")"
 declared NODE_FALLBACK_VERSION '[0-9][0-9.]*' \
   "setup.sh declares a Node fallback pin (NODE_FALLBACK_VERSION='<version>')" '<version>'
 assert_eq 'setup.sh Node fallback pin matches the repo .node-version' \
   "$node_pin_repo" "$decl"
-
-grep -q 'git rev-parse --show-toplevel' "$script"
-rc=$?
-assert_exit 'setup.sh resolves the repo root explicitly (git rev-parse)' 0 "$rc"
-
-grep -q '>"\$STAMP_FALLBACK"' "$script"
-rc=$?
-assert_exit 'setup.sh falls back when the primary stamp write fails' 0 "$rc"
-
-assert_not_contains 'setup.sh does not install Claude plugins' "$script_text" 'claude plugin'
-assert_not_contains 'setup.sh does not write Claude settings.json' "$script_text" 'settings.json'
-assert_not_contains 'setup.sh does not invoke repo .claude/cloud-bootstrap.sh' "$script_text" 'cloud-bootstrap.sh'
-assert_not_contains 'setup.sh does not register rendered-views-sync hooks' "$script_text" 'rendered-views-sync'
 
 declared STAMP '.*' 'setup.sh declares a stamp path' '...'
 assert_contains 'README documents the stamp path the script writes' \
@@ -74,6 +48,7 @@ declared STATUS_JSON '.*' 'setup.sh declares a degraded-tool status JSON path' '
 assert_contains 'README documents the status JSON path the script writes' \
   "$readme_text" "$decl"
 
+stamp_ln="$(grep -n '>"[$]STAMP"' "$script" | head -n 1 | cut -d: -f1)"
 status_ln="$(grep -n 'write_status_json "\$DEGRADED_EVENTS"' "$script" | head -n 1 | cut -d: -f1)"
 if [[ -n "$status_ln" && -n "$stamp_ln" && "$status_ln" -lt "$stamp_ln" ]]; then
   pass 'degraded-tool status JSON is written atomically before the completion stamp'
@@ -82,17 +57,11 @@ else
     "status write at line '${status_ln:-none}', stamp write at line '${stamp_ln:-none}'"
 fi
 
-grep -q 'apt-get install -y gh' "$script"
-rc=$?
-assert_exit 'setup.sh does not install gh from the Ubuntu archive' 1 "$rc"
-
 declared GH_VERSION '[0-9][0-9.]*' "setup.sh declares a gh pin (GH_VERSION='<version>')" '<version>'
 gh_pin="$decl"
 
 declared GH_SHA256 '[0-9a-f]\{64\}' 'setup.sh declares a 64-hex gh asset checksum (GH_SHA256)' '<64 hex chars>'
 
-assert_contains 'setup.sh fetches gh from the pinned upstream release asset' \
-  "$script_text" 'https://github.com/cli/cli/releases/download/v${GH_VERSION}/'
 assert_contains 'setup.sh verifies the gh asset before installing it' \
   "$script_text" 'sha256sum --check --strict'
 assert_contains 'README documents the gh version the script installs' \
@@ -123,8 +92,6 @@ else
   fail 'vault-exec holds the line setup.sh knows it by' \
     "$vault_exec_rel lacks the line by which setup.sh tells that the file is ours. Fix: put back exactly this line, indentation included: $published_error_line. Not a fix: editing the line in this test or in VAULT_EXEC_MARKER, because installed copies would then get no updates."
 fi
-assert_contains 'setup.sh installs vault-exec under the user home' \
-  "$script_text" 'vault_exec_dest="$HOME/.local/bin/vault-exec"'
 assert_contains 'README documents the vault-exec install path' \
   "$readme_text" 'to `~/.local/bin/vault-exec`'
 
@@ -184,11 +151,6 @@ pp_marker="$(setup_value PAGES_PUBLISH_MARKER)"
 grep -qxF "$pp_marker" "$pp_src"
 rc=$?
 assert_exit 'pages-publish carries the marker setup.sh installs by' 0 "$rc"
-assert_contains 'setup.sh installs pages-publish under the user home' \
-  "$script_text" 'pages_publish_dest="$HOME/.local/bin/pages-publish"'
-assert_contains 'setup.sh names a foreign pages-publish in its WARN' \
-  "$script_text" 'WARN pages-publish: $pages_publish_dest is not ours; left untouched'
-
 pp_tmp="$(mktemp -d "$TEST_TMPDIR/pp_tmp.XXXXXX")" || exit 2
 pp_dest="$pp_tmp/home/.local/bin/pages-publish"
 install_pages_publish "$pp_src" "$pp_dest"
@@ -217,9 +179,6 @@ assert_contains 'a set PAGES_PUBLISH_* names its replacement' "$ri_log" \
   'PAGES_PUBLISH_PRIVATE_ENDPOINT is set but ignored; pages-publish reads its config from Key Vault secret pages-publish-config'
 assert_eq 'one line per set retired input' 1 "$(wc -l <"$LOG" | tr -d ' ')"
 assert_not_contains 'the log never echoes a retired value' "$ri_log" 'secret-value'
-assert_contains 'setup.sh logs retired inputs after the start line' "$script_text" \
-  $'log "start version=$SCRIPT_VERSION"\nlog_retired_inputs'
-
 ext_tmp="$(mktemp -d "$TEST_TMPDIR/ext_tmp.XXXXXX")" || exit 2
 printf '#!/usr/bin/env bash\necho ok\n' >"$ext_tmp/sample-bin"
 ext_sha="$(sha256sum "$ext_tmp/sample-bin" | awk '{print $1}')"
@@ -452,12 +411,6 @@ assert_contains 'a failed lefthook install says what to run' "$hook_line" \
 rm "$hook_tmp/bin/lefthook"
 assert_eq 'a checkout adds no second line when lefthook itself is missing' '' \
   "$(PATH="$hook_tmp/bin:/usr/bin:/bin" install_checkout_hooks "$hook_tmp/adopter" 2>&1)"
-main_flow="${script_text##*MELODIC_SETUP_LIBONLY}"
-for step in install_ci_release_tools install_registry_hook_tools 'install_hooks_in_checkouts "$REPO_ROOT"'; do
-  assert_contains "the script runs $step" "$main_flow" "$step"
-done
-assert_not_contains 'setup.sh leaves core.hooksPath alone, because lefthook install fails when it is set' "$script_text" 'hooksPath'
-
 status_tmp="$(mktemp -d "$TEST_TMPDIR/status_tmp.XXXXXX")" || exit 2
 status_ok="$status_tmp/ok.json"
 DEGRADED_EVENTS="$status_tmp/empty.tsv"

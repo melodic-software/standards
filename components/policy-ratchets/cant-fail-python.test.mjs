@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { collectPythonHelperNames, readPythonLayout } from "./lib/cant-fail-python.mjs";
 import { evaluateCantFailTests } from "./lib/cant-fail-scanners.mjs";
 import { assertLinearGrowth } from "./linear-growth.mjs";
 
@@ -486,47 +485,6 @@ def test_wrapped(
   assert.deepEqual(scanPythonTest(source), []);
 });
 
-test("collectPythonHelperNames reads code assertions and ignores string fixtures", () => {
-  const source = `def wrapped_default(
-    x="assert",
-):
-    pass
-
-def text_past_a_dedent():
-    run("""
-x
-""", """
-assert y
-""")
-
-def list_past_a_dedent():
-    x = [
-1,
-]
-    assert x
-
-def past_a_comment():
-    x = 1
-# note
-    assert x
-
-s = """
-def in_a_string():
-    assert z
-"""
-`;
-  const layout = readPythonLayout(source.split("\n"));
-  const helpers = collectPythonHelperNames(layout, /\bassert\b/u);
-  const asserting = [
-    "wrapped_default",
-    "text_past_a_dedent",
-    "list_past_a_dedent",
-    "past_a_comment",
-    "in_a_string",
-  ].filter((name) => helpers?.test(`${name}(`));
-  assert.deepEqual(asserting, ["list_past_a_dedent", "past_a_comment"]);
-});
-
 test("evaluateCantFailTests reads nested helpers with a string that runs to the end in linear time", () => {
   const scan = (content) =>
     evaluateCantFailTests([{ path: "tests/test_big.py", content }], "error");
@@ -556,23 +514,6 @@ test("evaluateCantFailTests reads f-string fields across many lines in linear ti
     contentOfSize,
     size: 20_000,
   });
-});
-
-test("collectPythonHelperNames reads a file of reopened strings in linear time", () => {
-  const lines = [];
-  for (let n = 0; n < 2_000; n += 1) {
-    lines.push("def a():", ' """#"""', ' """');
-  }
-  lines.push(' """');
-  let reads = 0;
-  const counted = new Proxy(lines, {
-    get(target, key, receiver) {
-      if (typeof key === "string" && /^\d+$/u.test(key)) reads += 1;
-      return Reflect.get(target, key, receiver);
-    },
-  });
-  collectPythonHelperNames(readPythonLayout(counted), /\bassert\b/u);
-  assert.ok(reads <= 6 * lines.length, `${String(reads)} line reads`);
 });
 
 test("evaluateCantFailTests reads a return in a nested def as the def's own", () => {

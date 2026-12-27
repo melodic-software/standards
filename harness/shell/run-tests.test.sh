@@ -48,6 +48,25 @@ out="$(run_suites '' failing)"
 rc=$?
 assert_nonzero 'a failing suite fails a local run' "$rc"
 
+out="$(run_suites '' passing missing)"
+rc=$?
+assert_nonzero 'a suite that does not exist fails the run' "$rc"
+assert_contains 'the missing suite is named' "$out" 'missing.test.sh (not found)'
+
+mkfifo "$scratch/meeting"
+suite waits_for_peer "read -r word <'$scratch/meeting'; echo \"PASS: [1] met \$word\""
+suite is_the_peer "echo hello >'$scratch/meeting'; echo 'PASS: [1] sent'"
+out="$(RUN_TESTS_JOBS=2 run_suites '' waits_for_peer is_the_peer failing passing)"
+assert_contains 'suites run at the same time' "$out" '4 files: 3 passed, 1 failed, 0 skipped'
+order="$(grep -oE '^(ok|FAIL)  .*' <<<"$out" | sed 's|.*/||')"
+assert_eq 'results keep the order of the arguments' \
+  $'waits_for_peer.test.sh\nis_the_peer.test.sh\nfailing.test.sh\npassing.test.sh' "$order"
+
+out="$(RUN_TESTS_JOBS=none run_suites '' passing)"
+rc=$?
+assert_exit 'an unusable job count stops the run' 2 "$rc"
+assert_contains 'the unusable job count is named' "$out" 'RUN_TESTS_JOBS must be a positive whole number'
+
 git init -q "$scratch/no-suites"
 out="$(cd "$scratch/no-suites" && CI='' bash "$runner" 2>&1)"
 rc=$?

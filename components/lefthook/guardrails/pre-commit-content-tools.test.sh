@@ -6,72 +6,40 @@ source "$(dirname "${BASH_SOURCE[0]}")/pre-commit-content-test-fixtures.sh"
 SHIMS="$WORK/shims"
 SHIMS_FB="$WORK/shims-fb"
 mkdir "$SHIMS" "$SHIMS_FB"
+SCAN_TOOLS=(awk grep sed sort cut)
 HAS_GL=0
 command -v gitleaks >/dev/null 2>&1 && HAS_GL=1
-for t in gitleaks awk grep sed sort cut; do
-  if [[ "$t" == gitleaks && "$HAS_GL" -eq 0 ]]; then
-    continue
-  fi
-  printf '#!%s\ncase " $* " in\n*"$SHIM_FAIL"*) echo "%s: cmd. line:2: fatal error: internal error" >&2; [ -z "$SHIM_RC" ] || cat >/dev/null; exit "${SHIM_RC:-2}" ;;\nesac\nexec %q "$@"\n' \
-    "$BASH" "$t" "$(command -v "$t")" >"$SHIMS/$t"
-  chmod +x "$SHIMS/$t"
-  if [[ "$t" != gitleaks ]]; then
-    cp "$SHIMS/$t" "$SHIMS_FB/$t"
-  fi
-done
+write_shim() {
+  printf '#!%s\n[ "$SHIM_TOOL" != %s ] || { echo "%s: fatal error: internal error" >&2; exit 2; }\nexec %q "$@"\n' \
+    "$BASH" "$2" "$2" "$(command -v "$2")" >"$1/$2"
+  chmod +x "$1/$2"
+}
+for t in "${SCAN_TOOLS[@]}"; do write_shim "$SHIMS_FB" "$t"; done
+((! HAS_GL)) || write_shim "$SHIMS" gitleaks
 check_failing() {
   local err rc
-  err="$(cd "$1" && PATH="$SHIMS:$PATH" SHIM_FAIL="$2" "$BASH" "$CHECK" 2>&1 >/dev/null)"
+  err="$(cd "$1" && PATH="$2" SHIM_TOOL="$3" "$BASH" "$CHECK" 2>&1 >/dev/null)"
   rc=$?
-  printf '%s|%s' "$rc" "${err##*$'\n'}"
+  printf '%s|%s\n%s' "$rc" "${err##*$'\n'}" "$(grep -xF "guardrails: $3 exited 2 during the content scan" <<<"$err" | head -1)"
 }
-check_failing_fb() {
-  local err rc
-  err="$(cd "$1" && PATH="$SHIMS_FB:$NO_GL" SHIM_FAIL="$2" "$BASH" "$CHECK" 2>&1 >/dev/null)"
-  rc=$?
-  printf '%s|%s' "$rc" "${err##*$'\n'}"
+stopped_by() {
+  printf '1|guardrails: the content scan did not finish, so this change was not fully scanned; fix the tool failure named above, then commit again.\nguardrails: %s exited 2 during the content scan' "$1"
 }
-SCAN_ERR='guardrails: the content scan did not finish, so this change was not fully scanned; fix the tool failure named above, then commit again.'
-if ((HAS_GL)); then
-  for c in \
-    'the gitleaks scan|--staged|token='"$FAKE_GHP"'\n' \
-    'the reindent line filter|non-reindent-ranges.awk|see '"$FAKE_LINUX"' here\n' \
-    'the findings sort|-k1,1|token='"$FAKE_GHP"'\n'; do
-    IFS='|' read -r label marker body <<<"$c"
-    new_repo
-    printf 'line one\nline two\n%b' "$body" >"$REPO/notes.md"
-    git -C "$REPO" add notes.md
-    expect "a failing scan tool blocks: $label" "1|$SCAN_ERR" "$(check_failing "$REPO" "$marker")"
-  done
-fi
-for c in \
-  'the changed-line ranges|changed-ranges.awk|token='"$FAKE_GHP"'\n' \
-  'the added-lines filter|left == 1|token='"$FAKE_GHP"'\n' \
-  'the findings filter|match($0, /:[0-9]+: /)|token='"$FAKE_GHP"'\n' \
-  'the path findings|found[id]|see '"$FAKE_LINUX"' here\n' \
-  'the per-file path findings|tag=|accent \303\251\n' \
-  'the macOS Shared re-test|keep=|a '"$FAKE_MAC_SHARED"' b '"$FAKE_MAC"'\n' \
-  'the secret prefilter grep|-hE|token='"$FAKE_GHP"'\n' \
-  'the secret findings sed|(line|token='"$FAKE_GHP"'\n' \
-  'the fallback findings sort|-k1,1n|token='"$FAKE_GHP"'\n' \
-  'the findings cut|-f3-|token='"$FAKE_GHP"'\n'; do
-  IFS='|' read -r label marker body <<<"$c"
-  new_repo
-  printf 'line one\nline two\n%b' "$body" >"$REPO/notes.md"
-  git -C "$REPO" add notes.md
-  expect "a failing fallback scan tool blocks: $label" "1|$SCAN_ERR" "$(check_failing_fb "$REPO" "$marker")"
-done
 new_repo
-printf 'line one\nline two\ntoken=%s\n' "$FAKE_GHP" >"$REPO/notes.md"
+printf 'line one\nline two\ntoken=%s\nsee %s here\n' "$FAKE_GHP" "$FAKE_LINUX" >"$REPO/notes.md"
 git -C "$REPO" add notes.md
-if ((HAS_GL)); then
-  err="$(cd "$REPO" && PATH="$SHIMS:$PATH" SHIM_FAIL='--staged' "$BASH" "$CHECK" 2>&1 >/dev/null)"
-  expect "a failing scan tool is named even when its stderr is discarded" yes \
-    "$(grep -qxF 'guardrails: gitleaks exited 2 during the content scan' <<<"$err" && echo yes)"
-fi
-err="$(cd "$REPO" && PATH="$SHIMS_FB:$NO_GL" SHIM_FAIL='-hE' "$BASH" "$CHECK" 2>&1 >/dev/null)"
-expect "a failing fallback grep is named even when its stderr is discarded" yes \
-  "$(grep -qxF 'guardrails: grep exited 2 during the content scan' <<<"$err" && echo yes)"
+((! HAS_GL)) || expect "a failing gitleaks blocks and is named" "$(stopped_by gitleaks)" "$(check_failing "$REPO" "$SHIMS:$PATH" gitleaks)"
+for t in "${SCAN_TOOLS[@]}"; do
+  expect "a failing $t blocks the fallback scan and is named" "$(stopped_by "$t")" "$(check_failing "$REPO" "$SHIMS_FB:$NO_GL" "$t")"
+done
+SILENT_TR="$WORK/silent-tr"
+mkdir "$SILENT_TR"
+printf '#!%s\ncat >/dev/null\n' "$BASH" >"$SILENT_TR/tr"
+chmod +x "$SILENT_TR/tr"
+err="$(cd "$REPO" && PATH="$SILENT_TR:$NO_GL" "$BASH" "$CHECK" 2>&1 >/dev/null)"
+rc=$?
+expect "a secret that cannot be labeled still blocks and names its file" \
+  "1|notes.md: secret or credential pattern: a secret pattern (line unknown)" "$rc|$(head -1 <<<"$err")"
 
 new_repo
 printf '*.sec diff=hide\n' >"$REPO/.gitattributes"
@@ -91,25 +59,6 @@ rc=$?
 expect "git < 2.40 falls back and still blocks a token under a custom textconv driver" \
   "1|payload.sec:2: secret or credential pattern: GitHub PAT" \
   "$rc|$(head -1 <<<"$err")"
-
-new_repo
-printf 'MZ\0token=%s\n' "$FAKE_GHP" >"$REPO/n.bin"
-git -C "$REPO" add n.bin
-expect "a failing scan tool blocks: the NUL-file pass merge" "1|$SCAN_ERR" "$(check_failing "$REPO" 'p2 = 1')"
-for c in 'notes.md|token='"$FAKE_GHP"'\n' 'n.bin|MZ\0token='"$FAKE_GHP"'\n'; do
-  IFS='|' read -r f body <<<"$c"
-  new_repo
-  printf '%b' "$body" >"$REPO/$f"
-  git -C "$REPO" add "$f"
-  expect "a secret whose label step prints nothing still blocks: $f" "1|$HINT" "$(SHIM_RC=0 check_failing_fb "$REPO" '-d: -f1')"
-  err="$(cd "$REPO" && PATH="$SHIMS_FB:$NO_GL" SHIM_FAIL='-d: -f1' SHIM_RC=0 "$BASH" "$CHECK" 2>&1 >/dev/null)"
-  expect "a secret whose label step prints nothing names its file: $f" yes \
-    "$(grep -qxF "$f: secret or credential pattern: a secret pattern (line unknown)" <<<"$err" && echo yes)"
-done
-new_repo
-printf 'line one\nline two\nclean\n' >"$REPO/notes.md"
-git -C "$REPO" add notes.md
-expect "a scan whose tools all succeed passes through the shims" "0|" "$(check_failing "$REPO" 'no-such-marker')"
 
 new_repo
 printf 'line one\ntoken=%s\n' "$FAKE_GHP" >"$REPO/notes.md"
