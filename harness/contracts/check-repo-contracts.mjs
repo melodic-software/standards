@@ -15,6 +15,7 @@ import { listTrackedFiles } from "../../components/literal-ban-policy/check-lite
 const ALLOWED_ISSUE_FILING_MAINTENANCE_WORKFLOWS = new Set([
   "maintenance-audit-fleet.yml",
   "maintenance-audit-scheduled-workflows.yml",
+  "maintenance-bump-pinned-versions.yml",
   "maintenance-file-recurring-issues.yml",
 ]);
 const ALLOWED_SELF_CALLER_DELTAS = new Map([
