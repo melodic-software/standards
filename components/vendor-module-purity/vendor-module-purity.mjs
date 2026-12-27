@@ -23,6 +23,7 @@ function scanQuotedLiteral(source, start, quote) {
   while (i < source.length) {
     if (source[i] === "\\") i += 2;
     else if (source[i] === quote) return i + 1;
+    else if (source[i] === "\n" || source[i] === "\r") return i;
     else i += 1;
   }
   return source.length;
@@ -133,9 +134,11 @@ function findCommentEnd(source, start) {
 /**
  * @param {string} prevNonWs
  * @param {string} prevTwoNonWs
+ * @param {boolean} regexAfterClose
  */
-function canStartRegex(prevNonWs, prevTwoNonWs) {
+function canStartRegex(prevNonWs, prevTwoNonWs, regexAfterClose) {
   if (prevNonWs === "") return true;
+  if (regexAfterClose && (prevNonWs === "}" || prevNonWs === ")")) return true;
   if (prevTwoNonWs === "++" || prevTwoNonWs === "--") return false;
   return REGEX_PREV_CHAR.test(prevNonWs);
 }
@@ -143,11 +146,11 @@ function canStartRegex(prevNonWs, prevTwoNonWs) {
 /**
  * @param {ScanState} state
  * @param {number} i
- * @param {string} prevNonWs
- * @param {string} prevTwoNonWs
+ * @param {{ prevNonWs: string, prevTwoNonWs: string, regexAfterClose: boolean }} ctx
  */
-function scanCodeToken(state, i, prevNonWs, prevTwoNonWs) {
+function scanCodeToken(state, i, ctx) {
   const { source, literals, tplBraces } = state;
+  const { prevNonWs, prevTwoNonWs, regexAfterClose } = ctx;
   const commentEnd = findCommentEnd(source, i);
   if (commentEnd !== null) {
     emit(state, " ");
@@ -168,7 +171,7 @@ function scanCodeToken(state, i, prevNonWs, prevTwoNonWs) {
     tplBraces.push(0);
     return { nextIndex: scanTemplateSegment(state, i + 1), prevNonWs: "`", prevTwoNonWs: "`" };
   }
-  if (ch === "/" && canStartRegex(prevNonWs, prevTwoNonWs)) {
+  if (ch === "/" && canStartRegex(prevNonWs, prevTwoNonWs, regexAfterClose)) {
     const end = scanRegexLiteral(source, i);
     emit(state, source.slice(i, end), "/re/");
     return { nextIndex: end, prevNonWs: "/", prevTwoNonWs: "/" };
@@ -197,8 +200,12 @@ function stepTemplateBrace(state, i, ch) {
   return null;
 }
 
-/** @param {string} source */
-export function scanJsModule(source) {
+/**
+ * @param {string} source
+ * @param {{ regexAfterClose?: boolean }} [options]
+ */
+export function scanJsModule(source, options = {}) {
+  const regexAfterClose = Boolean(options.regexAfterClose);
   /** @type {ScanState} */
   const state = {
     source,
@@ -209,7 +216,7 @@ export function scanJsModule(source) {
   let prevNonWs = "";
   let prevTwoNonWs = "";
   for (let i = 0; i < source.length; ) {
-    const special = scanCodeToken(state, i, prevNonWs, prevTwoNonWs);
+    const special = scanCodeToken(state, i, { prevNonWs, prevTwoNonWs, regexAfterClose });
     if (special !== null) {
       i = special.nextIndex;
       prevNonWs = special.prevNonWs;
@@ -270,10 +277,10 @@ function validateRelativeSpecifier(fileName, spec) {
 
 /**
  * @param {string} fileName
- * @param {string} sourceText
+ * @param {{ stripped: string, skeleton: string, literals: string[] }} scanned
  */
-export function assertPureVendorModule(fileName, sourceText) {
-  const { stripped, skeleton, literals } = scanJsModule(sourceText);
+function assertScanPure(fileName, scanned) {
+  const { stripped, skeleton, literals } = scanned;
   if (/["']node:[^"']+["']/.test(stripped)) {
     throw new Error(`${fileName}: forbidden node:* builtin import`);
   }
@@ -289,4 +296,13 @@ export function assertPureVendorModule(fileName, sourceText) {
   if (FORBIDDEN_GLOBALS_PATTERN.test(skeleton)) {
     throw new Error(`${fileName}: forbidden host global reference`);
   }
+}
+
+/**
+ * @param {string} fileName
+ * @param {string} sourceText
+ */
+export function assertPureVendorModule(fileName, sourceText) {
+  assertScanPure(fileName, scanJsModule(sourceText, { regexAfterClose: false }));
+  assertScanPure(fileName, scanJsModule(sourceText, { regexAfterClose: true }));
 }
