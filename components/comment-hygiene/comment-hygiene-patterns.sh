@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 
 chp::_record_violation() {
-  printf '%s:%s:%s\n' "$1" "$2" "$3"
+  printf '%s%s:%s:%s\n' "${violation_prefix:-}" "$1" "$2" "$3"
   violations=$((violations + 1))
 }
 
@@ -93,4 +93,54 @@ chp::scan_text() {
     return 1
   fi
   return 0
+}
+
+chp::scan_files() {
+  local file files=()
+  for file in "$@"; do
+    if [[ -f "$file" ]]; then
+      files+=("$file")
+    fi
+  done
+  [[ ${#files[@]} -gt 0 ]] || return 0
+
+  # getline, because awk takes an operand with "=" for an assignment and not for a file:
+  # https://pubs.opengroup.org/onlinepubs/9799919799/utilities/awk.html
+  local comment_lines
+  comment_lines="$(awk '
+  function is_comment(line) {
+    return line ~ /^[[:space:]]*(\/\/|#|\/\*|\*|<!--)/
+  }
+  function has_marker_word_or_digit(line) {
+    return tolower(line) ~ /todo|fixme|hack|xxx|cc-issue|[0-9]/
+  }
+  BEGIN {
+    for (i = 1; i < ARGC; i++) {
+      number = 0
+      while ((status = (getline line < ARGV[i])) > 0) {
+        number++
+        gsub(/\000/, "", line)
+        if (is_comment(line) && has_marker_word_or_digit(line)) print i - 1 ":" number ":" line
+      }
+      if (status < 0) exit 2
+      close(ARGV[i])
+    }
+  }' "${files[@]}")" || return 2
+  [[ -n "$comment_lines" ]] || return 0
+
+  local entry violation_prefix violations=0
+  local nocase_was=0
+  if shopt -q nocasematch; then
+    nocase_was=1
+  else
+    shopt -s nocasematch
+  fi
+  while IFS= read -r entry; do
+    violation_prefix="${files[${entry%%:*}]}"$'\t'
+    chp::_scan_comment_line "${entry#*:}"
+  done <<<"$comment_lines"
+  if [[ $nocase_was -eq 0 ]]; then
+    shopt -u nocasematch
+  fi
+  [[ $violations -eq 0 ]]
 }
