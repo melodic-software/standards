@@ -258,7 +258,7 @@ worktree_delete_branch_at_tip() {
     printf '%s\n' "$WORKTREE_OCCUPIED_REASON" >"$err_file"
     return 3
   fi
-  if ! git -C "$repo" update-ref -d "refs/heads/$br" "$expected_tip" 2>"$err_file"; then
+  if ! git -C "$repo" update-ref --no-deref -d "refs/heads/$br" "$expected_tip" 2>"$err_file"; then
     return 1
   fi
   git -C "$repo" config --remove-section "branch.$br" >/dev/null 2>&1 || true

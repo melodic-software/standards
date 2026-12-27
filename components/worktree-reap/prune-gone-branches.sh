@@ -264,7 +264,9 @@ verbatim_patch_ids() {
   local repo="$1" range="$2" out="$3"
   local patches="$WORKDIR/patches.$$" pairs="$WORKDIR/pairs.$$" rc=0
   : >"$out"
-  git -C "$repo" log -p --no-merges --no-color "$range" >"$patches" 2>/dev/null || rc=1
+  git -C "$repo" log -p --no-merges --no-color --no-show-signature \
+    --no-ext-diff --no-textconv --ignore-submodules=none --submodule=short \
+    "$range" >"$patches" 2>/dev/null || rc=1
   if ((rc == 0)) && [[ -s "$patches" ]]; then
     git patch-id --verbatim <"$patches" >"$pairs" 2>/dev/null || rc=1
     if ((rc == 0)); then
@@ -481,7 +483,7 @@ record_kept() {
 
 process_repo() {
   local repo="$1" base_ref base_full_ref="" default_branch="" refs_file="$WORKDIR/refs.tsv" pr_file="$WORKDIR/repo.prs"
-  local line branch rest tip wt_path track base_name i
+  local line branch rest tip wt_path track symref base_name i
   local -a unproven_branches=() unproven_tips=()
 
   REPO_DELETED=0
@@ -498,7 +500,7 @@ process_repo() {
   default_branch="$(resolve_default_branch "$repo" || true)"
 
   if ! git -C "$repo" for-each-ref \
-    --format='%(refname:lstrip=2)%09%(objectname)%09%(worktreepath)%09%(upstream:track)' \
+    --format='%(refname:lstrip=2)%09%(objectname)%09%(worktreepath)%09%(upstream:track)%09%(symref)' \
     refs/heads >"$refs_file" 2>/dev/null; then
     REPO_FAILED=$((REPO_FAILED + 1))
     TOTAL_FAILED=$((TOTAL_FAILED + 1))
@@ -508,15 +510,17 @@ process_repo() {
 
   while IFS= read -r line; do
     line="${line%$'\r'}"
-    [[ "$line" == *$'\t'*$'\t'*$'\t'* ]] || continue
+    [[ "$line" == *$'\t'*$'\t'*$'\t'*$'\t'* ]] || continue
     branch="${line%%$'\t'*}"
     rest="${line#*$'\t'}"
     tip="${rest%%$'\t'*}"
     rest="${rest#*$'\t'}"
     wt_path="${rest%%$'\t'*}"
-    track="${rest#*$'\t'}"
+    rest="${rest#*$'\t'}"
+    track="${rest%%$'\t'*}"
+    symref="${rest#*$'\t'}"
 
-    [[ -z "$wt_path" && "$track" == "[gone]" ]] || continue
+    [[ -z "$symref" && -z "$wt_path" && "$track" == "[gone]" ]] || continue
     is_protected_branch "$branch" "$default_branch" "$base_full_ref" && continue
     if worktree_branch_occupied "$repo" "$branch"; then
       record_kept "$repo" "$branch" "$tip" "${WORKTREE_OCCUPIED_REASON:-branch-occupied}"

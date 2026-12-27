@@ -336,7 +336,7 @@ CAS_BIN="$TEST_TMPDIR/cas-git-bin"
 mkdir -p "$CAS_BIN"
 cat >"$CAS_BIN/git" <<EOF
 #!/usr/bin/env bash
-if [[ " \$* " == *" update-ref -d refs/heads/feat/race $OLD_RACE_TIP "* ]]; then
+if [[ " \$* " == *" update-ref --no-deref -d refs/heads/feat/race $OLD_RACE_TIP "* ]]; then
   "$REAL_GIT" -C "$REPO_CAS" update-ref refs/heads/feat/race "$NEW_RACE_TIP" "$OLD_RACE_TIP"
 fi
 exec "$REAL_GIT" "\$@"
@@ -624,5 +624,82 @@ assert_exit "submodule gitlink update with diff.ignoreSubmodules=all exits 0" 0 
 assert_contains "submodule gitlink update is not falsely proved tree-equal" "$SUB_OUT" \
   "keep repo=$REPO_SUB branch=feat/submod-update tip=$SUB_TIP reason=unproven-offline"
 assert_eq "feat/submod-update preserved" "$SUB_TIP" "$(branch_sha "$REPO_SUB" feat/submod-update)"
+
+IFS=$'\t' read -r REPO_SUBPATCH ORIGIN_SUBPATCH < <(mkrepo_with_origin) || exit 2
+SP_BASE_OID="$(git -C "$REPO_SUBPATCH" rev-parse HEAD)"
+commit_at "$REPO_SUBPATCH" "sp-seed.txt" "s" "sp seed" "$OLD_TS"
+SP_NEW_OID="$(git -C "$REPO_SUBPATCH" rev-parse HEAD)"
+printf '[submodule "submod"]\n\tpath = submod\n\turl = https://example.invalid/submod.git\n\tignore = all\n' >"$REPO_SUBPATCH/.gitmodules"
+git -C "$REPO_SUBPATCH" add .gitmodules
+git -C "$REPO_SUBPATCH" update-index --add --cacheinfo "160000,$SP_BASE_OID,submod"
+GIT_AUTHOR_DATE="@$OLD_TS +0000" GIT_COMMITTER_DATE="@$OLD_TS +0000" \
+  git -C "$REPO_SUBPATCH" commit -qm "add submod with ignore=all"
+git -C "$REPO_SUBPATCH" push -q origin main
+
+git -C "$REPO_SUBPATCH" checkout -q -b feat/submod-and-file origin/main
+printf 'edited-content\n' >"$REPO_SUBPATCH/app.txt"
+git -C "$REPO_SUBPATCH" add app.txt
+git -C "$REPO_SUBPATCH" update-index --add --cacheinfo "160000,$SP_NEW_OID,submod"
+GIT_AUTHOR_DATE="@$OLD_TS +0000" GIT_COMMITTER_DATE="@$OLD_TS +0000" \
+  git -C "$REPO_SUBPATCH" commit -qm "edit app and bump gitlink"
+SP_TIP="$(git -C "$REPO_SUBPATCH" rev-parse HEAD)"
+
+git -C "$REPO_SUBPATCH" checkout -q main
+commit_at "$REPO_SUBPATCH" "app.txt" "edited-content" "edit app only on main" "$OLD_TS"
+git -C "$REPO_SUBPATCH" push -q origin main
+make_gone_branch "$REPO_SUBPATCH" "$ORIGIN_SUBPATCH" feat/submod-and-file
+git -C "$REPO_SUBPATCH" config submodule.submod.ignore all
+git -C "$REPO_SUBPATCH" config diff.submodule log
+
+SP_OUT="$(bash "$PRUNE" --repo-dir "$REPO_SUBPATCH" 2>&1)"
+assert_exit "submodule patch-id guard exits 0" 0 "$?"
+assert_contains "submodule+file commit with ignore=all is not falsely proved patch-id" "$SP_OUT" \
+  "keep repo=$REPO_SUBPATCH branch=feat/submod-and-file tip=$SP_TIP reason=unproven-offline"
+assert_eq "feat/submod-and-file preserved" "$SP_TIP" "$(branch_sha "$REPO_SUBPATCH" feat/submod-and-file)"
+
+IFS=$'\t' read -r REPO_TC ORIGIN_TC < <(mkrepo_with_origin) || exit 2
+printf '*.secret diff=secretconv\n' >"$REPO_TC/.gitattributes"
+git -C "$REPO_TC" add .gitattributes
+GIT_AUTHOR_DATE="@$OLD_TS +0000" GIT_COMMITTER_DATE="@$OLD_TS +0000" \
+  git -C "$REPO_TC" commit -qm "add textconv gitattributes"
+git -C "$REPO_TC" push -q origin main
+
+git -C "$REPO_TC" checkout -q -b feat/textconv-diff origin/main
+commit_at "$REPO_TC" "item.secret" "branch-secret-value" "branch secret" "$OLD_TS"
+TC_TIP="$(git -C "$REPO_TC" rev-parse HEAD)"
+git -C "$REPO_TC" checkout -q main
+commit_at "$REPO_TC" "item.secret" "main-secret-value" "main secret" "$OLD_TS"
+git -C "$REPO_TC" push -q origin main
+make_gone_branch "$REPO_TC" "$ORIGIN_TC" feat/textconv-diff
+
+TC_MARKER="$TEST_TMPDIR/textconv-ran.marker"
+TC_SCRIPT="$TEST_TMPDIR/textconv-driver.sh"
+cat >"$TC_SCRIPT" <<EOF
+#!/usr/bin/env bash
+printf 'ran\n' >"$TC_MARKER"
+printf 'NORMALIZED\n'
+EOF
+chmod +x "$TC_SCRIPT"
+git -C "$REPO_TC" config diff.secretconv.textconv "$TC_SCRIPT"
+
+TC_OUT="$(bash "$PRUNE" --repo-dir "$REPO_TC" 2>&1)"
+assert_exit "textconv guard exits 0" 0 "$?"
+assert_file_absent "textconv driver script did not execute" "$TC_MARKER"
+assert_contains "differing content under normalizing textconv is kept" "$TC_OUT" \
+  "keep repo=$REPO_TC branch=feat/textconv-diff tip=$TC_TIP reason=unproven-offline"
+assert_eq "feat/textconv-diff preserved" "$TC_TIP" "$(branch_sha "$REPO_TC" feat/textconv-diff)"
+
+IFS=$'\t' read -r REPO_SYM _ORIGIN_SYM < <(mkrepo_with_origin) || exit 2
+SYM_MAIN_TIP="$(git -C "$REPO_SYM" rev-parse main)"
+git -C "$REPO_SYM" symbolic-ref refs/heads/alias-main refs/heads/main
+git -C "$REPO_SYM" config branch.alias-main.remote origin
+git -C "$REPO_SYM" config branch.alias-main.merge refs/heads/deleted-upstream
+
+SYM_OUT="$(bash "$PRUNE" --repo-dir "$REPO_SYM" 2>&1)"
+assert_exit "symref alias protection exits 0" 0 "$?"
+assert_not_contains "symref alias is skipped" "$SYM_OUT" "branch=alias-main"
+assert_eq "symref alias remains intact" "refs/heads/main" \
+  "$(git -C "$REPO_SYM" symbolic-ref -q refs/heads/alias-main 2>/dev/null || true)"
+assert_eq "target main branch remains intact" "$SYM_MAIN_TIP" "$(branch_sha "$REPO_SYM" main)"
 
 [[ $FAILED -eq 0 ]] || exit 1
