@@ -106,20 +106,29 @@ assert_eq 'lefthook-config covers the nine standard stub repositories' \
 assert_eq 'lefthook-config-extras covers automation-console and ci-workflows' \
   '["melodic-software/automation-console","melodic-software/ci-workflows"]' \
   "$(managing_targets lefthook-config-extras)"
-for target in melodic-software/game-studio melodic-software/games; do
-  for enrolled in ad-hoc-agent-caller command-label-caller; do
-    assert_eq "$target enrolls $enrolled" '1' \
-      "$(TARGET="$target" COMPONENT="$enrolled" yq -r \
-        '[.targets[strenv(TARGET)].managed[] | select(. == strenv(COMPONENT))] | length' \
-        "$actual_manifest")"
-  done
-  for deferred in work-admission-caller work-implement-caller; do
-    assert_eq "$target keeps $deferred deferred" '0' \
-      "$(TARGET="$target" COMPONENT="$deferred" yq -r \
-        '[.targets[strenv(TARGET)].managed[] | select(. == strenv(COMPONENT))] | length' \
-        "$actual_manifest")"
-  done
+for enrolled in ad-hoc-agent-caller command-label-caller; do
+  assert_eq "melodic-software/game-studio enrolls $enrolled" '1' \
+    "$(COMPONENT="$enrolled" yq -r \
+      '[.targets."melodic-software/game-studio".managed[] | select(. == strenv(COMPONENT))] | length' \
+      "$actual_manifest")"
 done
+for deferred in work-admission-caller work-implement-caller; do
+  assert_eq "melodic-software/game-studio keeps $deferred deferred" '0' \
+    "$(COMPONENT="$deferred" yq -r \
+      '[.targets."melodic-software/game-studio".managed[] | select(. == strenv(COMPONENT))] | length' \
+      "$actual_manifest")"
+done
+for enrolled in ad-hoc-agent-caller command-label-caller gardening-schedule-caller \
+  stateful-verify-caller work-implement-caller; do
+  assert_eq "melodic-software/games enrolls $enrolled" '1' \
+    "$(COMPONENT="$enrolled" yq -r \
+      '[.targets."melodic-software/games".managed[] | select(. == strenv(COMPONENT))] | length' \
+      "$actual_manifest")"
+done
+assert_eq 'melodic-software/games keeps work-admission-caller deferred' '0' \
+  "$(yq -r \
+    '[.targets."melodic-software/games".managed[] | select(. == "work-admission-caller")] | length' \
+    "$actual_manifest")"
 
 for component in agent-orientation engineering-standards filing-guide review-instructions \
   actionlint editorconfig-checker gitleaks lefthook-base lefthook-powershell lefthook-python \
