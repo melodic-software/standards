@@ -576,6 +576,7 @@ targets:
       - biome
       - codeql-scan
       - command-label-caller
+      - gardening-schedule-caller
       - node-runtime
       - npm-config
       - pr-check-contract-caller
@@ -583,7 +584,9 @@ targets:
       - pr-unblock-caller
       - preview-deploy-caller
       - red-main-recovery-caller
+      - stateful-verify-caller
       - tsconfig
+      - work-implement-caller
     locally-owned:
       editorconfig:
         reason: >-

@@ -599,12 +599,14 @@ test("ad-hoc-agent-caller forwards context_repos, context_repo_ids, and prefetch
   );
 });
 
-test("gardening-schedule-caller triggers Mon/Wed/Fri and on workflow_dispatch with default-branch guard within if-complexity cap", () => {
+test("gardening-schedule-caller triggers Mon-Fri and on workflow_dispatch with default-branch guard within if-complexity cap", () => {
   const source = "components/gardening-schedule/on-gardening-schedule.yml";
   const workflow = parse(outputs[source]);
   assert.deepEqual(workflow.on.schedule, [
     { cron: "17 6 * * 1" },
+    { cron: "17 6 * * 2" },
     { cron: "17 6 * * 3" },
+    { cron: "17 6 * * 4" },
     { cron: "17 6 * * 5" },
   ]);
   assert.ok(workflow.on.workflow_dispatch.inputs.capability.options.includes("perf-hill-climb"));
@@ -618,7 +620,7 @@ test("gardening-schedule-caller triggers Mon/Wed/Fri and on workflow_dispatch wi
   );
   assert.equal(
     job.with.capability,
-    `\${{ inputs.capability || (github.event.schedule == '17 6 * * 3' && 'perf-hill-climb') || (github.event.schedule == '17 6 * * 5' && 'doc-ablation') || 'simplify-code' }}`,
+    `\${{ inputs.capability || (github.event.schedule == '17 6 * * 2' && 'tidy-code') || (github.event.schedule == '17 6 * * 3' && 'perf-hill-climb') || (github.event.schedule == '17 6 * * 4' && 'retro-audit') || (github.event.schedule == '17 6 * * 5' && 'doc-ablation') || 'simplify-code' }}`,
   );
   assert.equal(job.with.mode, `\${{ inputs.mode || 'readonly' }}`);
   assert.deepEqual(
