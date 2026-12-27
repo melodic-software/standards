@@ -13,7 +13,7 @@ branch_sha() {
 
 make_gone_branch() {
   local repo="$1" origin="$2" branch="$3"
-  git -C "$repo" push -q -u origin "$branch" >/dev/null 2>&1
+  git -C "$repo" push -q -u origin "refs/heads/$branch:refs/heads/$branch" >/dev/null 2>&1
   git -C "$origin" branch -D "$branch" >/dev/null 2>&1
   git -C "$repo" fetch --prune -q origin >/dev/null 2>&1
 }
@@ -119,7 +119,11 @@ assert_contains "offline live deletes patch-id" "$LIVE_OUT" "delete repo=$REPO_O
 assert_contains "offline live deletes tree-equal" "$LIVE_OUT" "branch=feat/tree-eq"
 assert_contains "offline live totals" "$LIVE_OUT" "totals deleted=3 would_delete=0 kept=1 failed=0 gh_calls=0"
 assert_eq "feat/ancestor deleted" "" "$(branch_sha "$REPO_OFF" feat/ancestor)"
+assert_eq "feat/ancestor branch config section removed" "" \
+  "$(git -C "$REPO_OFF" config --get-regexp '^branch\.feat/ancestor\.' 2>/dev/null || true)"
 assert_eq "feat/cherry deleted" "" "$(branch_sha "$REPO_OFF" feat/cherry)"
+assert_eq "feat/cherry branch config section removed" "" \
+  "$(git -C "$REPO_OFF" config --get-regexp '^branch\.feat/cherry\.' 2>/dev/null || true)"
 assert_eq "feat/tree-eq deleted" "" "$(branch_sha "$REPO_OFF" feat/tree-eq)"
 assert_eq "feat/checked-out preserved" "$(git -C "$WT_CO" rev-parse HEAD)" "$(branch_sha "$REPO_OFF" feat/checked-out)"
 assert_eq "feat/unlanded preserved" "$UNLANDED_TIP" "$(branch_sha "$REPO_OFF" feat/unlanded)"
@@ -451,5 +455,151 @@ assert_contains "reap integration forwards --merged-pr-proof to prune-gone-branc
   "$INT_PR_OUT" "delete repo=$REPO_INT branch=feat/int-squash tip=$INT_SQ_TIP method=merged-pr"
 assert_eq "reap integration deleted squash-merged [gone] branch via PR proof" \
   "" "$(branch_sha "$REPO_INT" feat/int-squash)"
+
+IFS=$'\t' read -r REPO_EDGE ORIGIN_EDGE < <(mkrepo_with_origin) || exit 2
+
+git -C "$REPO_EDGE" checkout -q -b feat/merge-side origin/main
+commit_at "$REPO_EDGE" "side.txt" "side-content" "side commit" "$OLD_TS"
+SIDE_TIP="$(git -C "$REPO_EDGE" rev-parse HEAD)"
+
+git -C "$REPO_EDGE" checkout -q -b feat/merge-unique origin/main
+commit_at "$REPO_EDGE" "part.txt" "part-content" "part commit" "$OLD_TS"
+PART_TIP="$(git -C "$REPO_EDGE" rev-parse HEAD)"
+git -C "$REPO_EDGE" merge -q --no-commit --no-ff feat/merge-side >/dev/null 2>&1
+printf 'merge-only-resolution\n' >"$REPO_EDGE/merge-only.txt"
+git -C "$REPO_EDGE" add merge-only.txt
+GIT_AUTHOR_DATE="@$OLD_TS +0000" GIT_COMMITTER_DATE="@$OLD_TS +0000" \
+  git -C "$REPO_EDGE" commit -qm "merge with unique content"
+MERGE_UNIQUE_TIP="$(git -C "$REPO_EDGE" rev-parse HEAD)"
+
+git -C "$REPO_EDGE" checkout -q main
+git -C "$REPO_EDGE" cherry-pick "$SIDE_TIP" "$PART_TIP" >/dev/null 2>&1
+git -C "$REPO_EDGE" push -q origin main
+make_gone_branch "$REPO_EDGE" "$ORIGIN_EDGE" feat/merge-unique
+
+git -C "$REPO_EDGE" checkout -q -b feat/whitespace-diff origin/main
+commit_at "$REPO_EDGE" "indent.txt" "  indented line" "indented version" "$OLD_TS"
+WS_TIP="$(git -C "$REPO_EDGE" rev-parse HEAD)"
+git -C "$REPO_EDGE" checkout -q main
+commit_at "$REPO_EDGE" "indent.txt" "    indented line" "differently indented version" "$OLD_TS"
+git -C "$REPO_EDGE" push -q origin main
+make_gone_branch "$REPO_EDGE" "$ORIGIN_EDGE" feat/whitespace-diff
+
+git -C "$REPO_EDGE" checkout -q -b release/v1.0 origin/main
+TAG_BRANCH_TIP="$(git -C "$REPO_EDGE" rev-parse HEAD)"
+git -C "$REPO_EDGE" tag release/v1.0 "$TAG_BRANCH_TIP"
+git -C "$REPO_EDGE" checkout -q main
+make_gone_branch "$REPO_EDGE" "$ORIGIN_EDGE" release/v1.0
+
+EDGE_OUT="$(bash "$PRUNE" --repo-dir "$REPO_EDGE" 2>&1)"
+assert_exit "edge-case run exits 0" 0 "$?"
+assert_contains "merge commit with unique content kept" "$EDGE_OUT" \
+  "keep repo=$REPO_EDGE branch=feat/merge-unique tip=$MERGE_UNIQUE_TIP reason=unproven-offline"
+assert_eq "feat/merge-unique preserved" "$MERGE_UNIQUE_TIP" "$(branch_sha "$REPO_EDGE" feat/merge-unique)"
+assert_contains "whitespace-only indentation diff kept" "$EDGE_OUT" \
+  "keep repo=$REPO_EDGE branch=feat/whitespace-diff tip=$WS_TIP reason=unproven-offline"
+assert_eq "feat/whitespace-diff preserved" "$WS_TIP" "$(branch_sha "$REPO_EDGE" feat/whitespace-diff)"
+assert_contains "tag-colliding branch deleted cleanly" "$EDGE_OUT" \
+  "delete repo=$REPO_EDGE branch=release/v1.0 tip=$TAG_BRANCH_TIP method=ancestor"
+assert_eq "tag-colliding branch removed" "" "$(branch_sha "$REPO_EDGE" release/v1.0)"
+assert_eq "colliding tag preserved" "$TAG_BRANCH_TIP" \
+  "$(git -C "$REPO_EDGE" rev-parse -q --verify refs/tags/release/v1.0 || true)"
+
+IFS=$'\t' read -r REPO_LOCALBASE ORIGIN_LOCALBASE < <(mkrepo_with_origin) || exit 2
+git -C "$REPO_LOCALBASE" checkout -q -b feat/local-base origin/main
+commit_at "$REPO_LOCALBASE" "lb.txt" "lb" "local base commit" "$OLD_TS"
+LOCALBASE_TIP="$(git -C "$REPO_LOCALBASE" rev-parse HEAD)"
+git -C "$REPO_LOCALBASE" checkout -q main
+make_gone_branch "$REPO_LOCALBASE" "$ORIGIN_LOCALBASE" feat/local-base
+
+LB_OUT="$(bash "$PRUNE" --repo-dir "$REPO_LOCALBASE" --base feat/local-base 2>&1)"
+assert_exit "explicit local --base run exits 0" 0 "$?"
+assert_not_contains "explicit local --base is not deleted" "$LB_OUT" "branch=feat/local-base"
+assert_eq "explicit local --base branch survives" "$LOCALBASE_TIP" "$(branch_sha "$REPO_LOCALBASE" feat/local-base)"
+
+IFS=$'\t' read -r REPO_HOOK ORIGIN_HOOK < <(mkrepo_with_origin) || exit 2
+git -C "$REPO_HOOK" checkout -q -b feat/hook-safe origin/main
+git -C "$REPO_HOOK" checkout -q main
+make_gone_branch "$REPO_HOOK" "$ORIGIN_HOOK" feat/hook-safe
+
+HOOK_DIR="$TEST_TMPDIR/malicious-hooks"
+HOOK_MARKER="$TEST_TMPDIR/hook-ran.marker"
+mkdir -p "$HOOK_DIR"
+cat >"$HOOK_DIR/reference-transaction" <<EOF
+#!/usr/bin/env bash
+printf 'ran\n' >"$HOOK_MARKER"
+exit 1
+EOF
+chmod +x "$HOOK_DIR/reference-transaction"
+git -C "$REPO_HOOK" config core.hooksPath "$HOOK_DIR"
+
+HOOK_OUT="$(bash "$PRUNE" --repo-dir "$REPO_HOOK" 2>&1)"
+assert_exit "standalone prune disables repo hooks and exits 0" 0 "$?"
+assert_contains "standalone prune deletes branch despite repo reference-transaction hook" \
+  "$HOOK_OUT" "delete repo=$REPO_HOOK branch=feat/hook-safe"
+assert_file_absent "reference-transaction hook did not execute" "$HOOK_MARKER"
+assert_eq "feat/hook-safe deleted" "" "$(branch_sha "$REPO_HOOK" feat/hook-safe)"
+
+IFS=$'\t' read -r REPO_REB ORIGIN_REB < <(mkrepo_with_origin) || exit 2
+git -C "$REPO_REB" checkout -q -b feat/rebasing-merge origin/main
+REBM_TIP="$(git -C "$REPO_REB" rev-parse HEAD)"
+git -C "$REPO_REB" checkout -q -b feat/rebasing-apply origin/main
+REBA_TIP="$(git -C "$REPO_REB" rev-parse HEAD)"
+git -C "$REPO_REB" checkout -q main
+make_gone_branch "$REPO_REB" "$ORIGIN_REB" feat/rebasing-merge
+make_gone_branch "$REPO_REB" "$ORIGIN_REB" feat/rebasing-apply
+
+WT_REB="$TEST_TMPDIR/wt-rebasing"
+git -C "$REPO_REB" worktree add -q --detach "$WT_REB" "$REBM_TIP"
+WT_REB_GITDIR="$(git -C "$WT_REB" rev-parse --path-format=absolute --git-dir)"
+mkdir -p "$WT_REB_GITDIR/rebase-merge"
+printf 'refs/heads/feat/rebasing-merge\n' >"$WT_REB_GITDIR/rebase-merge/head-name"
+MAIN_REB_GITDIR="$(git -C "$REPO_REB" rev-parse --path-format=absolute --git-dir)"
+mkdir -p "$MAIN_REB_GITDIR/rebase-apply"
+printf 'refs/heads/feat/rebasing-apply\n' >"$MAIN_REB_GITDIR/rebase-apply/head-name"
+
+REB_DRY="$(bash "$PRUNE" --repo-dir "$REPO_REB" --dry-run 2>&1)"
+assert_exit "mid-rebase dry-run exits 0" 0 "$?"
+assert_contains "mid-rebase merge branch kept in dry-run" "$REB_DRY" \
+  "keep repo=$REPO_REB branch=feat/rebasing-merge tip=$REBM_TIP reason=rebase-in-progress"
+assert_contains "mid-rebase apply branch kept in dry-run" "$REB_DRY" \
+  "keep repo=$REPO_REB branch=feat/rebasing-apply tip=$REBA_TIP reason=rebase-in-progress"
+REB_LIVE="$(bash "$PRUNE" --repo-dir "$REPO_REB" 2>&1)"
+assert_exit "mid-rebase live run exits 0" 0 "$?"
+assert_contains "mid-rebase live totals zero deleted" "$REB_LIVE" "totals deleted=0 would_delete=0 kept=2 failed=0 gh_calls=0"
+assert_eq "feat/rebasing-merge preserved" "$REBM_TIP" "$(branch_sha "$REPO_REB" feat/rebasing-merge)"
+assert_eq "feat/rebasing-apply preserved" "$REBA_TIP" "$(branch_sha "$REPO_REB" feat/rebasing-apply)"
+rm -rf -- "$WT_REB_GITDIR/rebase-merge" "$MAIN_REB_GITDIR/rebase-apply"
+
+IFS=$'\t' read -r REPO_CORACE ORIGIN_CORACE < <(mkrepo_with_origin) || exit 2
+git -C "$REPO_CORACE" checkout -q -b feat/checkout-race origin/main
+CORACE_TIP="$(git -C "$REPO_CORACE" rev-parse HEAD)"
+git -C "$REPO_CORACE" checkout -q main
+make_gone_branch "$REPO_CORACE" "$ORIGIN_CORACE" feat/checkout-race
+
+CORACE_FLAG="$TEST_TMPDIR/corace-triggered"
+CORACE_BIN="$TEST_TMPDIR/corace-git-bin"
+mkdir -p "$CORACE_BIN"
+cat >"$CORACE_BIN/git" <<EOF
+#!/usr/bin/env bash
+if [[ ! -f "$CORACE_FLAG" && " \$* " == *" for-each-ref --format=%(worktreepath) refs/heads/feat/checkout-race "* ]]; then
+  if [[ -f "$TEST_TMPDIR/corace-first-seen" ]]; then
+    : >"$CORACE_FLAG"
+    "$REAL_GIT" -C "$REPO_CORACE" checkout -q feat/checkout-race
+  else
+    : >"$TEST_TMPDIR/corace-first-seen"
+  fi
+fi
+exec "$REAL_GIT" "\$@"
+EOF
+chmod +x "$CORACE_BIN/git"
+
+CORACE_OUT="$(PATH="$CORACE_BIN:$PATH" bash "$PRUNE" --repo-dir "$REPO_CORACE" 2>&1)"
+assert_exit "concurrent checkout race exits 0 and keeps branch" 0 "$?"
+assert_contains "concurrent checkout race reports keep checked-out" "$CORACE_OUT" \
+  "keep repo=$REPO_CORACE branch=feat/checkout-race tip=$CORACE_TIP reason=checked-out"
+assert_eq "concurrently checked-out branch ref preserved" "$CORACE_TIP" "$(branch_sha "$REPO_CORACE" feat/checkout-race)"
+assert_eq "concurrently checked-out HEAD remains valid" "$CORACE_TIP" \
+  "$(git -C "$REPO_CORACE" rev-parse --verify HEAD 2>/dev/null || true)"
 
 [[ $FAILED -eq 0 ]] || exit 1

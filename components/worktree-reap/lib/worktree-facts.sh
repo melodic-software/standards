@@ -188,6 +188,83 @@ worktree_fact_row() {
   printf '%s\n' "${cols[*]}"
 }
 
+WORKTREE_OCCUPIED_REASON=""
+
+worktree_branch_occupied() {
+  local repo="$1" br="$2" porcelain="" common="" wt_gitdir="" sub="" head_name="" i
+  local -a gitdirs=()
+  WORKTREE_OCCUPIED_REASON=""
+  if [[ -z "$repo" || -z "$br" ]]; then
+    WORKTREE_OCCUPIED_REASON="invalid-args"
+    return 0
+  fi
+  if [[ "$(git -C "$repo" symbolic-ref -q HEAD 2>/dev/null || true)" == "refs/heads/$br" ]]; then
+    WORKTREE_OCCUPIED_REASON="checked-out"
+    return 0
+  fi
+  if [[ -n "$(git -C "$repo" for-each-ref --format='%(worktreepath)' "refs/heads/$br" 2>/dev/null || true)" ]]; then
+    WORKTREE_OCCUPIED_REASON="checked-out"
+    return 0
+  fi
+  porcelain="$(mktemp)" || {
+    WORKTREE_OCCUPIED_REASON="worktree-list-failed"
+    return 0
+  }
+  if ! git -C "$repo" worktree list --porcelain -z >"$porcelain" 2>/dev/null; then
+    rm -f -- "$porcelain"
+    WORKTREE_OCCUPIED_REASON="worktree-list-failed"
+    return 0
+  fi
+  worktree_facts_parse_z "$porcelain"
+  rm -f -- "$porcelain"
+  for i in "${!WT_FACT_BRANCH[@]}"; do
+    if [[ "${WT_FACT_BRANCH[$i]}" == "$br" ]]; then
+      WORKTREE_OCCUPIED_REASON="checked-out"
+      return 0
+    fi
+  done
+  common="$(git -C "$repo" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
+  if [[ -z "$common" || ! -d "$common" ]]; then
+    WORKTREE_OCCUPIED_REASON="git-common-dir-unreadable"
+    return 0
+  fi
+  gitdirs=("$common")
+  if [[ -d "$common/worktrees" ]]; then
+    shopt -s nullglob
+    for wt_gitdir in "$common/worktrees"/*; do
+      [[ -d "$wt_gitdir" ]] && gitdirs+=("$wt_gitdir")
+    done
+    shopt -u nullglob
+  fi
+  for wt_gitdir in "${gitdirs[@]}"; do
+    for sub in rebase-merge rebase-apply; do
+      if [[ -r "$wt_gitdir/$sub/head-name" ]]; then
+        head_name="$(head -n 1 "$wt_gitdir/$sub/head-name" 2>/dev/null || true)"
+        head_name="${head_name%$'\r'}"
+        if [[ "$head_name" == "refs/heads/$br" ]]; then
+          WORKTREE_OCCUPIED_REASON="rebase-in-progress"
+          return 0
+        fi
+      fi
+    done
+  done
+  return 1
+}
+
+worktree_delete_branch_at_tip() {
+  local repo="$1" br="$2" expected_tip="$3" err_file="${4:-/dev/null}"
+  [[ -n "$repo" && -n "$br" && -n "$expected_tip" ]] || return 1
+  if worktree_branch_occupied "$repo" "$br"; then
+    printf '%s\n' "$WORKTREE_OCCUPIED_REASON" >"$err_file"
+    return 3
+  fi
+  if ! git -C "$repo" update-ref -d "refs/heads/$br" "$expected_tip" 2>"$err_file"; then
+    return 1
+  fi
+  git -C "$repo" config --remove-section "branch.$br" >/dev/null 2>&1 || true
+  return 0
+}
+
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
   [[ "${1:-}" == list ]] || {
     echo "usage: bash worktree-facts.sh list [REPO_DIR]" >&2

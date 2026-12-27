@@ -2,11 +2,26 @@
 set -uo pipefail
 export GIT_NO_LAZY_FETCH=1 GIT_OPTIONAL_LOCKS=0
 
+append_git_config() {
+  local key="$1" val="$2" idx="${GIT_CONFIG_COUNT:-0}"
+  [[ "$idx" =~ ^[0-9]+$ ]] || idx=0
+  export "GIT_CONFIG_KEY_${idx}=${key}"
+  export "GIT_CONFIG_VALUE_${idx}=${val}"
+  export GIT_CONFIG_COUNT="$((idx + 1))"
+}
+append_git_config core.fsmonitor false
+append_git_config core.hooksPath /dev/null
+
 SCRIPT_DIR="${BASH_SOURCE[0]%/*}"
 [[ "$SCRIPT_DIR" == "${BASH_SOURCE[0]}" ]] && SCRIPT_DIR=.
 # shellcheck source=lib/gh.sh
 source "$SCRIPT_DIR/lib/gh.sh" || {
   echo "error: cannot load lib/gh.sh" >&2
+  exit 4
+}
+# shellcheck source=lib/worktree-facts.sh
+source "$SCRIPT_DIR/lib/worktree-facts.sh" || {
+  echo "error: cannot load lib/worktree-facts.sh" >&2
   exit 4
 }
 
@@ -233,18 +248,53 @@ base_branch_name() {
 }
 
 is_protected_branch() {
-  local branch="$1" default_branch="$2"
+  local branch="$1" default_branch="$2" base_full_ref="${3:-}"
   case "$branch" in
     main | master | HEAD) return 0 ;;
     *) ;;
   esac
-  [[ -n "$default_branch" && "$branch" == "$default_branch" ]]
+  [[ -n "$default_branch" && "$branch" == "$default_branch" ]] && return 0
+  [[ -n "$base_full_ref" && "refs/heads/$branch" == "$base_full_ref" ]]
 }
 
 PROVEN_METHOD=""
 
+verbatim_patch_ids() {
+  local repo="$1" range="$2" out="$3"
+  local patches="$WORKDIR/patches.$$" pairs="$WORKDIR/pairs.$$" rc=0
+  : >"$out"
+  git -C "$repo" log -p --no-merges --no-color "$range" >"$patches" 2>/dev/null || rc=1
+  if ((rc == 0)) && [[ -s "$patches" ]]; then
+    git patch-id --verbatim <"$patches" >"$pairs" 2>/dev/null || rc=1
+    if ((rc == 0)); then
+      cut -d' ' -f1 "$pairs" | sort >"$out" || rc=1
+    fi
+  fi
+  rm -f -- "$patches" "$pairs"
+  return "$rc"
+}
+
+prove_patch_id_verbatim() {
+  local repo="$1" base_ref="$2" tip="$3"
+  local merge_count="" mb="" branch_expected="" branch_count=""
+  local branch_ids="$WORKDIR/branch.ids" base_ids="$WORKDIR/base.ids" unmatched="$WORKDIR/unmatched.ids"
+  merge_count="$(git -C "$repo" rev-list --merges --count "$base_ref..$tip" 2>/dev/null)" || return 1
+  [[ "$merge_count" == "0" ]] || return 1
+  mb="$(git -C "$repo" merge-base "$base_ref" "$tip" 2>/dev/null)" || return 1
+  [[ -n "$mb" ]] || return 1
+  branch_expected="$(git -C "$repo" rev-list --count --no-merges "$mb..$tip" 2>/dev/null)" || return 1
+  [[ "$branch_expected" =~ ^[1-9][0-9]*$ ]] || return 1
+  verbatim_patch_ids "$repo" "$mb..$tip" "$branch_ids" || return 1
+  branch_count="$(wc -l <"$branch_ids" | tr -d '[:space:]')"
+  [[ "$branch_count" == "$branch_expected" ]] || return 1
+  verbatim_patch_ids "$repo" "$mb..$base_ref" "$base_ids" || return 1
+  [[ -s "$base_ids" ]] || return 1
+  comm -23 "$branch_ids" "$base_ids" >"$unmatched" 2>/dev/null || return 1
+  [[ ! -s "$unmatched" ]]
+}
+
 prove_offline() {
-  local repo="$1" base_ref="$2" tip="$3" cherry_out=""
+  local repo="$1" base_ref="$2" tip="$3"
   PROVEN_METHOD=""
   if git -C "$repo" merge-base --is-ancestor "$tip" "$base_ref" 2>/dev/null; then
     PROVEN_METHOD="ancestor"
@@ -254,8 +304,7 @@ prove_offline() {
     PROVEN_METHOD="tree-equal"
     return 0
   fi
-  if cherry_out="$(git -C "$repo" cherry "$base_ref" "$tip" 2>/dev/null)" &&
-    [[ -n "$cherry_out" ]] && ! grep -q '^+ ' <<<"$cherry_out"; then
+  if prove_patch_id_verbatim "$repo" "$base_ref" "$tip"; then
     PROVEN_METHOD="patch-id"
     return 0
   fi
@@ -395,20 +444,25 @@ REPO_KEPT=0
 REPO_FAILED=0
 
 apply_branch_delete() {
-  local repo="$1" branch="$2" tip="$3" method="$4" err_file="$WORKDIR/update-ref.err" err_msg
+  local repo="$1" branch="$2" tip="$3" method="$4" err_file="$WORKDIR/update-ref.err" err_msg rc=0
   if $DRY_RUN; then
     REPO_WOULD=$((REPO_WOULD + 1))
     TOTAL_WOULD_DELETE=$((TOTAL_WOULD_DELETE + 1))
     printf 'would_delete repo=%s branch=%s tip=%s method=%s\n' "$repo" "$branch" "$tip" "$method"
     return 0
   fi
-  if git -C "$repo" update-ref -d "refs/heads/$branch" "$tip" 2>"$err_file"; then
+  worktree_delete_branch_at_tip "$repo" "$branch" "$tip" "$err_file" || rc=$?
+  if ((rc == 0)); then
     REPO_DELETED=$((REPO_DELETED + 1))
     TOTAL_DELETED=$((TOTAL_DELETED + 1))
     printf 'delete repo=%s branch=%s tip=%s method=%s\n' "$repo" "$branch" "$tip" "$method"
     return 0
   fi
   err_msg="$(head -n 1 "$err_file" 2>/dev/null | tr '\t\r\n' '   ')"
+  if ((rc == 3)); then
+    record_kept "$repo" "$branch" "$tip" "${err_msg:-branch-occupied}"
+    return 0
+  fi
   REPO_FAILED=$((REPO_FAILED + 1))
   TOTAL_FAILED=$((TOTAL_FAILED + 1))
   printf 'failed repo=%s branch=%s tip=%s method=%s reason=%s\n' "$repo" "$branch" "$tip" "$method" "${err_msg:-update-ref-failed}"
@@ -423,7 +477,7 @@ record_kept() {
 }
 
 process_repo() {
-  local repo="$1" base_ref default_branch="" refs_file="$WORKDIR/refs.tsv" pr_file="$WORKDIR/repo.prs"
+  local repo="$1" base_ref base_full_ref="" default_branch="" refs_file="$WORKDIR/refs.tsv" pr_file="$WORKDIR/repo.prs"
   local line branch rest tip wt_path track base_name i
   local -a unproven_branches=() unproven_tips=()
 
@@ -437,10 +491,11 @@ process_repo() {
     printf 'skip_repo repo=%s reason=no-resolvable-base\n' "$repo"
     return 0
   fi
+  base_full_ref="$(git -C "$repo" rev-parse --symbolic-full-name "$base_ref" 2>/dev/null || true)"
   default_branch="$(resolve_default_branch "$repo" || true)"
 
   if ! git -C "$repo" for-each-ref \
-    --format='%(refname:short)%09%(objectname)%09%(worktreepath)%09%(upstream:track)' \
+    --format='%(refname:lstrip=2)%09%(objectname)%09%(worktreepath)%09%(upstream:track)' \
     refs/heads >"$refs_file" 2>/dev/null; then
     REPO_FAILED=$((REPO_FAILED + 1))
     TOTAL_FAILED=$((TOTAL_FAILED + 1))
@@ -459,7 +514,11 @@ process_repo() {
     track="${rest#*$'\t'}"
 
     [[ -z "$wt_path" && "$track" == "[gone]" ]] || continue
-    is_protected_branch "$branch" "$default_branch" && continue
+    is_protected_branch "$branch" "$default_branch" "$base_full_ref" && continue
+    if worktree_branch_occupied "$repo" "$branch"; then
+      record_kept "$repo" "$branch" "$tip" "${WORKTREE_OCCUPIED_REASON:-branch-occupied}"
+      continue
+    fi
 
     if prove_offline "$repo" "$base_ref" "$tip"; then
       apply_branch_delete "$repo" "$branch" "$tip" "$PROVEN_METHOD" || true
