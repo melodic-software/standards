@@ -96,6 +96,17 @@
       "unsetState": "enabled",
       "activationValue": "true",
       "description": "Stops the request for a Codex review when a Claude review could not run."
+    },
+    {
+      "name": "GOOGLE_PROVIDER_DISABLED",
+      "scope": "organization",
+      "overrideScopes": ["repository"],
+      "kind": "circuit-breaker",
+      "polarity": "disabled",
+      "failClosed": false,
+      "unsetState": "enabled",
+      "activationValue": "true",
+      "description": "Circuit breaker disabling the Google provider across automation runs; unset keeps Google enabled."
     }
   ]
 }

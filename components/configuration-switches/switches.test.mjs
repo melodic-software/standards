@@ -73,6 +73,12 @@ test("committed switches.json validates and declares canonical vendor-neutral an
 
   assert.equal(byName.get("ANTHROPIC_PROVIDER_DISABLED").scope, "organization");
   assert.equal(byName.get("OPENAI_PROVIDER_DISABLED").scope, "organization");
+  const googleBreaker = byName.get("GOOGLE_PROVIDER_DISABLED");
+  assert.equal(googleBreaker.scope, "organization");
+  assert.deepEqual(googleBreaker.overrideScopes, ["repository"]);
+  assert.equal(googleBreaker.kind, "circuit-breaker");
+  assert.equal(googleBreaker.failClosed, false);
+  assert.equal(googleBreaker.unsetState, "enabled");
 });
 
 test("committed switches.json conforms to switches.schema.json with domain-enums and schema enforces invariants", async () => {

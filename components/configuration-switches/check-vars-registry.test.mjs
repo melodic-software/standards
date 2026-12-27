@@ -36,7 +36,7 @@ test("scanVarsRegistry accepts canonical switches, runner role variables, and re
 on: pull_request
 jobs:
   check:
-    if: \${{ vars.AUTOMATION_LANES_ENABLED == 'true' }}
+    if: \${{ vars.AUTOMATION_LANES_ENABLED == 'true' && vars.GOOGLE_PROVIDER_DISABLED != 'true' }}
     runs-on: \${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}
     env:
       SLOT: \${{ vars.CUSTOM_DEPLOY_SLOT }}
@@ -51,6 +51,7 @@ jobs:
   assert.deepEqual(result.referencedVars, [
     "AUTOMATION_LANES_ENABLED",
     "CUSTOM_DEPLOY_SLOT",
+    "GOOGLE_PROVIDER_DISABLED",
     "RUNNER_ROLE_LIGHT",
   ]);
 });
@@ -65,7 +66,7 @@ test("scanVarsRegistry flags unregistered vars.* in workflows and composite acti
 on: pull_request
 jobs:
   check:
-    if: \${{ vars.GOOGLE_PROVIDER_DISABLED != 'true' }}
+    if: \${{ vars.UNREGISTERED_PROVIDER_DISABLED != 'true' }}
     runs-on: \${{ vars.RUNNER_ROLE_BUILD || 'ubuntu-24.04' }}
     env:
       LOCAL: \${{ vars.USED_LOCAL_VAR }}
@@ -84,7 +85,7 @@ runs:
     result.findings.map((f) => `${f.file}:${f.line}:${f.rule}:${f.name}`),
     [
       ".github/actions/helper/action.yml:5:unregistered-var:MYSTERY_SWITCH",
-      ".github/workflows/ci.yml:5:unregistered-var:GOOGLE_PROVIDER_DISABLED",
+      ".github/workflows/ci.yml:5:unregistered-var:UNREGISTERED_PROVIDER_DISABLED",
       ".github/repo-vars.json:1:unused-declared-var:DEAD_LOCAL_VAR",
     ],
   );

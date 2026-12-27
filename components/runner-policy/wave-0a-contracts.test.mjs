@@ -306,3 +306,46 @@ test("recover-red-main.yml is strictly zero-LLM deterministic and enforces exact
     "recover-red-main.yml must reject LLM secrets",
   );
 });
+
+test("ad-hoc-agent.yml admits optional non-Claude provider secrets alongside automations OAuth and rejects mismatched mappings", async () => {
+  const permissions = {
+    actions: "read",
+    contents: "read",
+    "id-token": "write",
+    issues: "read",
+    "pull-requests": "read",
+  };
+  const valid = await auditCapabilityCaller({
+    name: "ad-hoc-agent.yml",
+    permissions,
+    inputs: {
+      capability: "custom",
+      mode: "readonly",
+    },
+    secrets: {
+      CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}`,
+      FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}`,
+      CODEX_AUTH_JSON: `\${{ secrets.CODEX_AUTH_JSON }}`,
+      OPENAI_API_KEY: `\${{ secrets.OPENAI_API_KEY }}`,
+      GEMINI_API_KEY: `\${{ secrets.GEMINI_API_KEY }}`,
+    },
+  });
+  assert.deepEqual(valid, []);
+
+  const wrongMapping = await auditCapabilityCaller({
+    name: "ad-hoc-agent.yml",
+    permissions,
+    inputs: { capability: "custom", mode: "readonly" },
+    secrets: {
+      CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}`,
+      FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: `\${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}`,
+      CODEX_AUTH_JSON: `\${{ secrets.REVIEWS_CODEX_AUTH_JSON }}`,
+      OPENAI_API_KEY: `\${{ secrets.OPENAI_API_KEY }}`,
+      GEMINI_API_KEY: `\${{ secrets.GEMINI_API_KEY }}`,
+    },
+  });
+  assert.ok(
+    wrongMapping.some(({ rule }) => rule === "runner-target-contract"),
+    "ad-hoc-agent.yml must reject mismatched secret expressions",
+  );
+});
