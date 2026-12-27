@@ -530,8 +530,8 @@
       "allowedInputs": ["exit-code", "sarif", "version"]
     },
     "melodic-software/ci-workflows/.github/actions/install-claude-code": {
-      "allowedInputs": [],
-      "allowedOutputs": ["cli-path"]
+      "allowedInputs": ["cli-version"],
+      "allowedOutputs": ["cli-path", "cli-version"]
     },
     "melodic-software/ci-workflows/.github/actions/install-lychee": { "allowedInputs": [] },
     "melodic-software/ci-workflows/.github/actions/install-subprocess-isolation": {
@@ -644,6 +644,36 @@
     "melodic-software/ci-workflows/.github/actions/resolve-zizmor-config": {
       "allowedInputs": ["repository", "standards-checkout", "token"],
       "allowedOutputs": ["config"]
+    },
+    "melodic-software/ci-workflows/.github/actions/run-automation-core": {
+      "allowedInputs": [
+        "command",
+        "config-path",
+        "options-json",
+        "payload-file",
+        "stage",
+        "traceparent",
+        "write-summary"
+      ],
+      "allowedOutputs": [
+        "credential",
+        "credential-resets",
+        "execution-file",
+        "execution-file-clean",
+        "failure-class",
+        "handoff",
+        "handoff-reason",
+        "log-file",
+        "models-used",
+        "otel-file",
+        "outcome",
+        "result-json",
+        "run-result-file",
+        "structured-output-file",
+        "transcript-file",
+        "transcript-json-file",
+        "turns-used"
+      ]
     },
     "melodic-software/ci-workflows/.github/actions/run-claude-cli": {
       "allowedInputs": ["api-key", "fallback-token", "options-json", "subscription-token"],
