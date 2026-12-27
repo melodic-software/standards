@@ -70,14 +70,27 @@ check_yamllint() {
 check_yamllint
 
 check_ast_grep() {
-  local job=standards-ast-grep
+  local job=standards-ast-grep test_rule
   assert_contains "$job says to change the code" "$(stated_text standards-ast-grep)" \
     'Change the code at a file:line above as its message says, until each count is back to the number before'
   printf 'export const isOff = (on) => on === false;\n' >"$consumer/app.js"
-  expect_job_fails 'a banned comparison' 'app.js:1: [no-boolean-literal-equality-js]' "$job" app.js
-  assert_contains "$job gives the counts" "$out" 'app.js: [no-boolean-literal-equality-js] 0 before, 1 now.'
-  printf 'export const isOff = (on) => !on;\n' >"$consumer/app.js"
-  expect_stated_fix_passes 'the value itself' "$job" app.js
+  expect_stated_fix_passes 'JS boolean comparison is allowed by org ast-grep rules' "$job" app.js
+
+  test_rule="$remote/components/ast-grep/rules/test-error-js.yaml"
+  cat >"$test_rule" <<'YAML'
+id: test-no-debugger-js
+language: JavaScript
+severity: error
+message: "Remove debugger statements."
+rule:
+  pattern: debugger
+YAML
+  printf 'export const debug = () => { debugger; };\n' >"$consumer/app.js"
+  expect_job_fails 'an error-severity ast-grep finding' 'app.js:1: [test-no-debugger-js]' "$job" app.js
+  assert_contains "$job gives the counts" "$out" 'app.js: [test-no-debugger-js] 0 before, 1 now.'
+  printf 'export const debug = () => {};\n' >"$consumer/app.js"
+  expect_stated_fix_passes 'removing the error finding' "$job" app.js
+  rm -f "$test_rule"
 }
 check_ast_grep
 
@@ -88,22 +101,18 @@ write_workflow() {
 }
 
 check_policy_ratchets() {
-  local job=standards-policy-ratchets inline_script
+  local job=standards-policy-ratchets
   assert_contains "$job says to do what each line says" "$(stated_text standards-policy-ratchets)" \
     "Do what follows 'Fix:' in each line above"
-  inline_script="$(
-    printf '|\n'
-    printf '          echo %s\n' one two three four
-  )"
-  write_workflow "$inline_script"
-  expect_job_fails 'an inline run block over the cap' '.github/workflows/report.yml:6: [max-inline-run-lines]' "$job"
+  write_workflow 'echo ok # zizmor: ignore[unpinned-uses]'
+  expect_job_fails 'an inline linter suppression in workflow YAML' '.github/workflows/report.yml:6: [zero-workflow-comments]' "$job"
   assert_contains "$job gives the fix" "$out" 'Fix: '
 
   mv "$consumer/automation.json" "$work/automation.json"
   expect_stated_fix_passes 'no automation.json' "$job"
   mv "$work/automation.json" "$consumer/"
   write_settings '{ "runChecks": { "policyRatchets": false } }'
-  expect_job_fails 'the commit that switches the check off' '[max-inline-run-lines]' "$job"
+  expect_job_fails 'the commit that switches the check off' '[zero-workflow-comments]' "$job"
   git -C "$consumer" commit -qm 'switch the check off' automation.json
   expect_stated_fix_passes 'a check that is off, as in CI' "$job"
   write_settings '{}'

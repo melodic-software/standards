@@ -101,7 +101,7 @@ test("ratchet-overrides.schema.json has 1:1 key parity with policy.schema.json a
 
 test("evaluates workflow structural, code, cant-fail, and exact context-budget rules", () => {
   const workflowContent = `name: Sample
-# forbidden comment
+# zizmor: ignore[unpinned-uses]
 on:
   workflow_call:
     inputs:
@@ -165,12 +165,11 @@ jobs:
 
   assert.equal(result.ok, false);
   const rules = new Set(result.blockingFindings.map((item) => item.rule));
+  const advisoryRules = new Set(result.advisoryFindings.map((item) => item.rule));
   for (const expectedRule of [
-    "max-inline-run-lines",
     "ban-env-scripts",
     "max-if-operators",
     "ban-if-fromjson",
-    "max-workflow-inputs",
     "zero-workflow-comments",
     "require-job-timeout",
     "require-sha-pins",
@@ -181,6 +180,10 @@ jobs:
     "context-budget",
   ]) {
     assert.ok(rules.has(expectedRule), `expected blocking rule ${expectedRule}`);
+  }
+  for (const advisoryRule of ["max-inline-run-lines", "max-workflow-inputs"]) {
+    assert.ok(advisoryRules.has(advisoryRule), `expected advisory rule ${advisoryRule}`);
+    assert.equal(rules.has(advisoryRule), false, `${advisoryRule} must stay advisory`);
   }
   const budgetMessages = result.blockingFindings
     .filter((f) => f.rule === "context-budget")

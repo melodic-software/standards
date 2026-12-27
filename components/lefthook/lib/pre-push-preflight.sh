@@ -17,8 +17,16 @@ checks_init pre-push "$@" || exit 0
 repo_root="$PWD"
 
 DEFAULT_PREFLIGHT_BUDGET_MS=3000
+DEFAULT_PRE_COMMIT_SKIP='actionlint,ast-grep,biome,comment-lint,editorconfig,exec-bit,markdownlint,max-file-lines,policy-ratchets,pre-commit-content,ruff,shellcheck,typos'
 profile="${STANDARDS_PRE_PUSH_PREFLIGHT_PROFILE:-fast}"
 only="${STANDARDS_PRE_PUSH_PREFLIGHT_ONLY:-}"
+if [[ "${STANDARDS_PRE_PUSH_PREFLIGHT_SKIP+set}" == set ]]; then
+  skip_checks="$STANDARDS_PRE_PUSH_PREFLIGHT_SKIP"
+elif [[ -n "$only" ]]; then
+  skip_checks=""
+else
+  skip_checks="$DEFAULT_PRE_COMMIT_SKIP"
+fi
 export GH_PREFLIGHT_BUDGET_MS="${STANDARDS_PRE_PUSH_PREFLIGHT_BUDGET_MS:-$DEFAULT_PREFLIGHT_BUDGET_MS}"
 
 preflight_cmd=()
@@ -107,6 +115,9 @@ while read -r base tip; do
   fi
   if [[ -n "$only" ]]; then
     cmd+=(--only "$only")
+  fi
+  if [[ -n "$skip_checks" ]]; then
+    cmd+=(--skip "$skip_checks")
   fi
 
   if [[ "$tip" == "$head_sha" && -z "$dirty_tree" ]]; then

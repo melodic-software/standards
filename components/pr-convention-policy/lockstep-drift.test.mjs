@@ -44,10 +44,12 @@ test("policy fixture agreement: every good fixture matches policy.json", () => {
 });
 
 test("parsers extract the narrow surfaces", () => {
-  assert.deepEqual(
-    parseCompositeSections(GOOD_COMPOSITE_RUN, "composite"),
-    POLICY.body.requiredSections,
-  );
+  assert.deepEqual(parseCompositeSections(GOOD_COMPOSITE_RUN, "composite"), [
+    "Summary",
+    "Fix",
+    "Verification",
+    "Related",
+  ]);
   assert.deepEqual(
     parseCompositeTypes(GOOD_COMPOSITE_ACTION, "composite"),
     POLICY.title.allowedTypes,
@@ -56,13 +58,30 @@ test("parsers extract the narrow surfaces", () => {
     parseCompositeRequireScope(GOOD_COMPOSITE_ACTION, "composite"),
     POLICY.title.requireScope,
   );
-  assert.deepEqual(parseMarkdownHeadings(GOOD_TEMPLATE), POLICY.body.requiredSections);
+  assert.deepEqual(parseMarkdownHeadings(GOOD_TEMPLATE), [
+    "Summary",
+    "Fix",
+    "Verification",
+    "Related",
+  ]);
 });
 
 test("mutated composite section list is reported", () => {
   const errors = mutate("gateRun", 'section_report("Fix")', 'section_report("Patch")');
   assert.equal(errors.filter((e) => e.startsWith("gate composite:")).length, 1, errors.join("; "));
   assert.match(errors[0], /Patch/);
+
+  const optionalErrors = mutate(
+    "gateRun",
+    'section_report("Related")',
+    'section_report("Follow-ups")',
+  );
+  assert.equal(
+    optionalErrors.filter((e) => e.startsWith("gate composite:")).length,
+    1,
+    optionalErrors.join("; "),
+  );
+  assert.match(optionalErrors[0], /Follow-ups/);
 });
 
 test("dynamic PR-template SSOT composite sections parse fallback defaults and fail closed on drift", () => {
@@ -94,7 +113,12 @@ END {
 '
 }
 `;
-  assert.deepEqual(parseCompositeSections(dynamicRun, "composite"), POLICY.body.requiredSections);
+  assert.deepEqual(parseCompositeSections(dynamicRun, "composite"), [
+    "Summary",
+    "Fix",
+    "Verification",
+    "Related",
+  ]);
   assert.throws(
     () =>
       parseCompositeSections(

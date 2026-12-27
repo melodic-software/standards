@@ -281,36 +281,95 @@ test("vars-registry detects unregistered vars.<NAME> references in tracked and u
   }
 });
 
-test("literal-ban detects banned literal in matched file and ignores binary files", async () => {
+test("policy-ratchets enforces literal-ban in matched files and ignores binary files (folded from literal-ban)", async () => {
   const repo = initTempGitRepo({
     ".github/workflows/ci.yml":
-      "name: CI\non: push\njobs:\n  a:\n    steps:\n      - run: sleep 5\n",
+      "name: CI\non: push\njobs:\n  a:\n    timeout-minutes: 5\n    steps:\n      - run: sleep 5\n",
     "assets/logo.png": "sleep 5\n",
   });
   try {
+    const manifest = await loadManifest();
+    assert.equal(
+      manifest.providers.some((p) => p.id === "literal-ban"),
+      false,
+    );
+    assert.equal(
+      manifest.providers.some((p) => p.id === "comment-hygiene"),
+      false,
+    );
+
     const binIo = captureIo("assets/logo.png\n");
     assert.equal(
-      await main(["check", "--repo", repo, "--check", "literal-ban", "--files-stdin"], binIo.io),
+      await main(
+        ["check", "--repo", repo, "--check", "policy-ratchets", "--files-stdin"],
+        binIo.io,
+      ),
       0,
     );
     assert.deepEqual(JSON.parse(binIo.read().stdout).diagnostics, []);
 
     const wfIo = captureIo(".github/workflows/ci.yml\n");
     assert.equal(
-      await main(["check", "--repo", repo, "--check", "literal-ban", "--files-stdin"], wfIo.io),
+      await main(["check", "--repo", repo, "--check", "policy-ratchets", "--files-stdin"], wfIo.io),
       1,
     );
     const payload = JSON.parse(wfIo.read().stdout);
     assert.ok(
       payload.diagnostics.some(
         (d) =>
-          d.checkId === "literal-ban" &&
+          d.checkId === "policy-ratchets" &&
           d.rule === "workflow-shell-sleep" &&
           d.file === ".github/workflows/ci.yml" &&
           d.severity === "error",
       ),
       JSON.stringify(payload.diagnostics),
     );
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test("comment-lint runs folded comment-hygiene even when commentLint is false and silences it when commentHygiene is false", async () => {
+  const marker = `${"FIX"}${"ME"}: remove temporary hack`;
+  const repo = initTempGitRepo({
+    "automation.json": JSON.stringify({
+      checks: { runChecks: { commentLint: false, commentHygiene: true } },
+    }),
+    "src/demo.ts": `// ${marker}\nexport const value = 1;\n`,
+  });
+  try {
+    const enabledIo = captureIo("src/demo.ts\n");
+    assert.equal(
+      await main(
+        ["check", "--repo", repo, "--check", "comment-lint", "--files-stdin"],
+        enabledIo.io,
+      ),
+      1,
+    );
+    const enabledPayload = JSON.parse(enabledIo.read().stdout);
+    assert.ok(
+      enabledPayload.diagnostics.some(
+        (d) => d.checkId === "comment-lint" && d.file === "src/demo.ts" && d.severity === "error",
+      ),
+      JSON.stringify(enabledPayload.diagnostics),
+    );
+
+    writeFileSync(
+      path.join(repo, "automation.json"),
+      JSON.stringify({
+        checks: { runChecks: { commentLint: false, commentHygiene: false } },
+      }),
+      "utf8",
+    );
+    const disabledIo = captureIo("src/demo.ts\n");
+    assert.equal(
+      await main(
+        ["check", "--repo", repo, "--check", "comment-lint", "--files-stdin"],
+        disabledIo.io,
+      ),
+      0,
+    );
+    assert.deepEqual(JSON.parse(disabledIo.read().stdout).diagnostics, []);
   } finally {
     rmSync(repo, { recursive: true, force: true });
   }

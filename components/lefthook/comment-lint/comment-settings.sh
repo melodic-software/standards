@@ -42,10 +42,13 @@ code-tidying.local.yaml is named with any of them it sets as keys to delete.
 
 <home>/comment-policy.org.yaml is the org baseline, below the team layer, written by
 a sync and never edited in place; only policy keys are read from it. A list holds
-the org items, then the team items, each item once. The team layer may tighten
+the org items, then the team items, each item once. Legacy team YAML files may tighten
 comment_lint (off < report < block), comment_posture (explanatory < necessary < none),
 doc_scope (all < public < none) and doc_max_lines (a lower number) from the org value,
-never loosen it: a looser team value is named on stderr and the org value stands. For the other policy keys the team value wins.
+never loosen it: a looser team value is named on stderr and the org value stands.
+In automation.json (conventions.commentPolicy), a repository may additionally opt
+comment_lint down to report (never off) or raise doc_max_lines above the org default.
+For the other policy keys the team value wins.
 A repository whose <home>/source-control.yaml sets
 standards_repository: <owner>/<repo> takes that repository's
 components/comment-policy/comment-policy.org.yaml as its org layer, named as <file> in the
@@ -818,6 +821,15 @@ looser() {
   ((a < $?))
 }
 
+may_loosen_from_automation() {
+  local layer="$1" key="$2" val="$3"
+  [[ "$layer" == "$AUTOMATION_FILE" ]] || return 1
+  case "$key:$val" in
+    comment_lint:report | doc_max_lines:*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 for key in "${KEYS[@]}"; do
   winner=""
   from=""
@@ -847,7 +859,7 @@ for key in "${KEYS[@]}"; do
       [[ "$bad_file: $bad" == "$problem" ]] || printf '%s\tinvalid\t%s: %s\n' "$key" "$bad_file" "$bad"
       problem="$bad_file: $bad"
     elif [[ -n "$val" ]]; then
-      if ((i == 1)) && [[ "$from" == "$ORG" && "$TIGHTEN_KEYS" == *" $key "* ]] && looser "$val" "$winner"; then
+      if ((i == 1)) && [[ "$from" == "$ORG" && "$TIGHTEN_KEYS" == *" $key "* ]] && looser "$val" "$winner" && ! may_loosen_from_automation "$layer" "$key" "$val"; then
         printf 'comment-settings: %s sets %s: %s, looser than %s in %s; %s stands\n' \
           "$layer" "$key" "$val" "$winner" "$ORG" "$winner" >&2
         continue

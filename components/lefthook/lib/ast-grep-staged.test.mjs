@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import {
   commitFiles,
@@ -15,9 +15,50 @@ import {
 } from "../../policy-ratchets/test-repository.mjs";
 
 const COMMAND = fileURLToPath(import.meta.resolve("./ast-grep-staged.mjs"));
+const REPO_ROOT = path.resolve(path.dirname(COMMAND), "../../..");
 const FILE = "src/flags.ts";
 const comparisons = (...names) =>
   names.map((name) => `export const ${name}Off = ${name} === false;\n`).join("");
+
+const TEST_RULES_DIR = fs.mkdtempSync(
+  path.join(process.env.TMPDIR || "/tmp", "ast-grep-test-cfg-"),
+);
+process.on("exit", () => fs.rmSync(TEST_RULES_DIR, { recursive: true, force: true }));
+writeFiles(TEST_RULES_DIR, {
+  "sgconfig.yaml": "ruleDirs:\n  - rules\n",
+  "rules/test-error-ts.yaml": [
+    "id: no-boolean-literal-equality-ts",
+    "language: TypeScript",
+    "severity: error",
+    'message: "Do not compare with boolean literal. Not a fix: an `ast-grep-ignore` comment."',
+    "rule:",
+    "  pattern: $EXPR === false",
+    "",
+  ].join("\n"),
+  "rules/test-error-go.yaml": [
+    "id: positive-condition-first-go",
+    "language: Go",
+    "severity: error",
+    'message: "Negated condition with else."',
+    "rule:",
+    "  pattern: if !$X { $$$A } else { $$$B }",
+    "---",
+    "id: positive-condition-first-go-error-check",
+    "language: Go",
+    "severity: error",
+    'message: "Error check with else."',
+    "rule:",
+    "  pattern: if err != nil { $$$A } else { $$$B }",
+    "",
+  ].join("\n"),
+});
+const TEST_CONFIG = path.join(TEST_RULES_DIR, "sgconfig.yaml");
+const TEST_HARNESS = path.join(TEST_RULES_DIR, "run-test-hook.mjs");
+fs.writeFileSync(
+  TEST_HARNESS,
+  `import { runAstGrepStaged } from ${JSON.stringify(pathToFileURL(COMMAND).href)};\nrunAstGrepStaged(${JSON.stringify(TEST_CONFIG)});\n`,
+  "utf8",
+);
 
 function stage(rootDir, files) {
   writeFiles(rootDir, files);
@@ -25,7 +66,7 @@ function stage(rootDir, files) {
 }
 
 function runHookWith(env, rootDir, files) {
-  return spawnSync(process.execPath, [COMMAND, ...files], {
+  return spawnSync(process.execPath, [TEST_HARNESS, ...files], {
     cwd: rootDir,
     encoding: "utf8",
     env: { ...GIT_ENV, ...env },
@@ -33,6 +74,12 @@ function runHookWith(env, rootDir, files) {
 }
 
 const runHook = (rootDir, ...files) => runHookWith({}, rootDir, files);
+const runOrgHook = (rootDir, ...files) =>
+  spawnSync(process.execPath, [COMMAND, ...files], {
+    cwd: rootDir,
+    encoding: "utf8",
+    env: { ...GIT_ENV },
+  });
 
 function assertPasses(run) {
   assert.deepEqual([run.status, run.stderr], [0, ""]);
@@ -317,17 +364,68 @@ const NON_JS_RULES = [
 ];
 
 for (const { name, file, rule, bad, good } of NON_JS_RULES) {
-  test(`non-JS ast-grep rule enforces ${name} violations and allows positive conditions`, (t) => {
+  test(`org ast-grep config treats ${name} positive-condition-first warnings as non-blocking`, (t) => {
     const { rootDir } = useRepository(t);
     commitFiles(rootDir, { [file]: good });
-    assertPasses(runHook(rootDir, file));
+    assertPasses(runOrgHook(rootDir, file));
 
     stage(rootDir, { [file]: bad });
-    const { status, stderr } = runHook(rootDir, file);
-    assert.equal(status, 1);
-    assert.match(stderr, new RegExp(`\\[${rule}\\]`, "u"));
-
-    stage(rootDir, { [file]: good });
-    assertPasses(runHook(rootDir, file));
+    const scan = spawnSync(
+      path.join(REPO_ROOT, "node_modules/.bin/ast-grep"),
+      [
+        "scan",
+        "--config",
+        path.join(REPO_ROOT, "components/ast-grep/sgconfig.yaml"),
+        "--json",
+        file,
+      ],
+      { cwd: rootDir, encoding: "utf8" },
+    );
+    const findings = JSON.parse(scan.stdout || "[]");
+    assert.ok(
+      findings.some((finding) => finding.ruleId === rule && finding.severity === "warning"),
+      `expected ${rule} warning finding from org ast-grep config, got: ${scan.stdout}`,
+    );
+    assertPasses(runOrgHook(rootDir, file));
   });
 }
+
+test("org ast-grep config allows JS/TS union and JSON === false comparisons without blocking", (t) => {
+  const { rootDir } = useRepository(t);
+  stage(rootDir, { [FILE]: comparisons("a") });
+  assertPasses(runOrgHook(rootDir, FILE));
+});
+
+test("ast-grep-staged entrypoint executes when invoked through a symlinked directory", (t) => {
+  const { rootDir } = useRepository(t);
+  const tempDir = fs.mkdtempSync(path.join(process.env.TMPDIR || "/tmp", "ast-grep-symlink-"));
+  t.after(() => fs.rmSync(tempDir, { recursive: true, force: true }));
+  const binDir = path.join(tempDir, "bin");
+  fs.mkdirSync(binDir);
+  const fakeAstGrep = path.join(binDir, "ast-grep");
+  fs.writeFileSync(
+    fakeAstGrep,
+    [
+      "#!/usr/bin/env node",
+      'process.stdout.write(JSON.stringify([{ file: "src/flags.ts", ruleId: "symlink-entrypoint-proof", severity: "error", message: "ran via symlink", range: { start: { line: 0 } } }]));',
+      "",
+    ].join("\n"),
+    { mode: 0o755 },
+  );
+  const symlinkDir = path.join(tempDir, "lib-link");
+  fs.symlinkSync(path.dirname(COMMAND), symlinkDir);
+  const symlinkCommand = path.join(symlinkDir, path.basename(COMMAND));
+  commitFiles(rootDir, { [FILE]: "export const on = true;\n" });
+  stage(rootDir, { [FILE]: comparisons("a") });
+  const run = spawnSync(process.execPath, [symlinkCommand, FILE], {
+    cwd: rootDir,
+    encoding: "utf8",
+    env: { ...GIT_ENV, PATH: `${binDir}${path.delimiter}${process.env.PATH ?? ""}` },
+  });
+  assert.equal(
+    run.status,
+    1,
+    `expected symlinked entrypoint to execute ast-grep, stderr: ${run.stderr}`,
+  );
+  assert.match(run.stderr, /src\/flags\.ts:1: \[symlink-entrypoint-proof\] ran via symlink/u);
+});

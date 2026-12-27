@@ -527,7 +527,7 @@ test("monotonic ratchets block regressions against base while allowing existing 
   const result = evaluatePolicyRatchets({ files: headFiles, baseFiles, mode: "auto" });
   assert.equal(result.ok, false);
   assert.ok(result.blockingFindings.some((f) => f.rule === "max-params"));
-  assert.ok(result.blockingFindings.some((f) => f.rule === "context-budget"));
+  assert.ok(result.advisoryFindings.some((f) => f.rule === "context-budget"));
   assert.equal(evaluateContextBudgets(headFiles).length, 1);
   assert.equal(evaluateFunctionParams(headFiles, 5).length, 1);
   assert.equal(evaluateInlineRunLines(baseFiles, 1).length, 1);

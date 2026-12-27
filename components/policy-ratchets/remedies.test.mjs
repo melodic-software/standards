@@ -38,6 +38,7 @@ const actionInputs = (names) => ({
 const REMEDIES = [
   {
     rule: "max-inline-run-lines",
+    advisory: true,
     violation: workflow(
       "      - run: |",
       ...["one", "two", "three", "four"].map((word) => `          echo ${word}`),
@@ -89,17 +90,19 @@ const REMEDIES = [
   },
   {
     rule: "max-workflow-inputs",
+    advisory: true,
     violation: workflowInputs(["a", "b", "c", "d", "e", "f", "g", "h"]),
     fixed: workflowInputs(["a", "options-json"]),
   },
   {
     rule: "max-action-inputs",
+    advisory: true,
     violation: actionInputs(["a", "b", "c", "d", "e", "f", "g", "h"]),
     fixed: actionInputs(["a", "payload-file"]),
   },
   {
     rule: "zero-workflow-comments",
-    violation: workflow("      # prints a greeting", "      - run: echo hi"),
+    violation: workflow("      # zizmor: ignore[unpinned-uses]", "      - run: echo hi"),
     fixed: workflow("      - run: echo hi"),
   },
   {
@@ -154,6 +157,7 @@ const REMEDIES = [
   },
   {
     rule: "context-budget",
+    advisory: true,
     violation: { path: "AGENTS.md", content: `${"rule ".repeat(2_000)}\n` },
     fixed: { path: "AGENTS.md", content: "See [the rules](docs/rules.md).\n" },
   },
@@ -360,23 +364,27 @@ const REMEDIES = [
   },
 ];
 
-function findingsFor(file, contextBudgets) {
+function findingsFor(file, contextBudgets, advisory = false) {
   const { blockingFindings, advisoryFindings } = evaluatePolicyRatchets({
     files: [file],
     baseFiles: [],
     ratchets: { banLegacyGithubJs: "error", contextBudgets },
   });
+  if (advisory) {
+    assert.deepEqual(blockingFindings, []);
+    return advisoryFindings;
+  }
   assert.deepEqual(advisoryFindings, []);
   return blockingFindings;
 }
 
-for (const { rule, name = rule, violation, fixed, contextBudgets } of REMEDIES) {
+for (const { rule, name = rule, violation, fixed, contextBudgets, advisory = false } of REMEDIES) {
   test(`following the ${name} message for ${violation.path} clears the finding`, () => {
-    const [finding, ...rest] = findingsFor(violation, contextBudgets);
+    const [finding, ...rest] = findingsFor(violation, contextBudgets, advisory);
     assert.equal(finding?.rule, rule);
     assert.deepEqual(rest, []);
     assert.match(finding.message, /\. Fix: \S.*\. Not a fix: \S.*\.$/u);
-    assert.deepEqual(findingsFor(fixed, contextBudgets), []);
+    assert.deepEqual(findingsFor(fixed, contextBudgets, advisory), []);
   });
 }
 

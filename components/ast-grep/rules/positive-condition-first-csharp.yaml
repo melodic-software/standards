@@ -1,6 +1,6 @@
 id: positive-condition-first-csharp
 language: CSharp
-severity: error
+severity: warning
 message: >-
   The condition is negated and has an else branch. Remove the negation and swap the branches.
   Not a fix: a double negation, or an `ast-grep-ignore` comment.

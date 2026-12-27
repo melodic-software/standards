@@ -324,6 +324,7 @@ export function resolveRepoPrContract({ repoRoot = null, policyPath = DEFAULT_PO
       body: {
         requiredSections: template.requiredSections,
         optionalSections: [...(basePolicy.body.optionalSections ?? [])],
+        sectionAliases: structuredClone(basePolicy.body.sectionAliases ?? {}),
         briefingMaxLines: basePolicy.body.briefingMaxLines ?? null,
         closingKeywords: [...basePolicy.body.closingKeywords],
         nonClosingMarkers: [...(basePolicy.body.nonClosingMarkers ?? [])],

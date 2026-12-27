@@ -413,12 +413,23 @@ export function findNegatedCloserFindings(body, policy) {
 
 function collectSectionFindings(rendered, policy) {
   const findings = [];
+  const aliasesBySection = policy.body.sectionAliases ?? {};
   for (const section of policy.body.requiredSections) {
-    const content = extractSection(rendered, section);
-    if (content === null) {
-      findings.push(finding("section-missing", "body", `Missing a "## ${section}" section.`));
-    } else if (content.length === 0) {
-      findings.push(finding("section-empty", "body", `The "## ${section}" section is empty.`));
+    const aliases = aliasesBySection[section] ?? [];
+    const candidates = [section, ...aliases];
+    const matched = candidates
+      .map((heading) => ({ heading, content: extractSection(rendered, heading) }))
+      .filter((entry) => entry.content !== null);
+    if (matched.length === 0) {
+      const aliasHint =
+        aliases.length > 0 ? ` (or ${aliases.map((alias) => `"## ${alias}"`).join(" / ")})` : "";
+      findings.push(
+        finding("section-missing", "body", `Missing a "## ${section}"${aliasHint} section.`),
+      );
+    } else if (matched.every((entry) => entry.content.length === 0)) {
+      findings.push(
+        finding("section-empty", "body", `The "## ${matched[0].heading}" section is empty.`),
+      );
     }
   }
   for (const section of policy.body.optionalSections ?? []) {

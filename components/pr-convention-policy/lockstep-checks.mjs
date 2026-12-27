@@ -72,10 +72,17 @@ function assertNegation(actual, policy, location) {
   }
 }
 
-function assertExactSections(actual, expected, location) {
-  if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+const TRANSITIONAL_LEGACY_SECTIONS = new Set(["Related"]);
+
+function assertCompatibleSections(actual, required, optional, location) {
+  const transitional = new Set(
+    (optional ?? []).filter((name) => TRANSITIONAL_LEGACY_SECTIONS.has(name)),
+  );
+  const unexpected = actual.filter((name) => !required.includes(name) && !transitional.has(name));
+  const actualRequiredOrder = actual.filter((name) => required.includes(name));
+  if (unexpected.length > 0 || JSON.stringify(actualRequiredOrder) !== JSON.stringify(required)) {
     throw new DriftError(
-      `${location}: section list [${actual.join(", ")}] != policy [${expected.join(", ")}]`,
+      `${location}: section list [${actual.join(", ")}] != policy [${required.join(", ")}]`,
     );
   }
 }
@@ -119,9 +126,10 @@ function compositeChecks(policy, runShText, actionYmlText, location, { labeled }
   const label = (suffix) => (labeled ? `${location} (${suffix})` : location);
   return {
     sections: () =>
-      assertExactSections(
+      assertCompatibleSections(
         parseCompositeSections(runShText, location),
         policy.body.requiredSections,
+        policy.body.optionalSections,
         location,
       ),
     patterns: () =>

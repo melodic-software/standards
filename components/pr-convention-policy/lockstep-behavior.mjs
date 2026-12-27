@@ -436,5 +436,23 @@ export function checkPreflightBehavior(policy, location = "pr-preflight (behavio
       mismatches.push({ line, expected: show(expected), actual: show(actual) });
     }
   }
+  for (const [canonical, aliases] of Object.entries(policy.body.sectionAliases ?? {})) {
+    for (const alias of aliases) {
+      const aliasedSections = policy.body.requiredSections.map((section) =>
+        section === canonical ? alias : section,
+      );
+      const body = `${policy.body.closingKeywords[0]} #12${sectionsTail(aliasedSections)}`;
+      const sectionErrors = runPrPreflight({ title: validTitle, body, policy }).filter(
+        (item) => item.rule === "section-missing" || item.rule === "section-empty",
+      );
+      if (sectionErrors.length > 0) {
+        mismatches.push({
+          line: `## ${alias} (alias for ## ${canonical})`,
+          expected: "accepted section alias",
+          actual: sectionErrors.map((item) => item.rule).join(", "),
+        });
+      }
+    }
+  }
   reportMismatches(mismatches, location);
 }

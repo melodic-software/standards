@@ -20,7 +20,7 @@ finding() {
   if [[ "$3" == none ]]; then
     printf 'delete it and hold its rule in a name, a type or a test; '
   else
-    printf 'delete it and hold its rule in a name, a type or a test, or cite the outside source that forces this code in at most 2 comment lines; '
+    printf 'delete it and hold its rule in a name, a type or a test, or state a concise local invariant (Why: / Invariant:) or cite the outside source that forces this code in at most 2 comment lines; '
   fi
   printf '/code-tidying:remove-comments fixes it'
 }
@@ -36,8 +36,8 @@ skipped() {
   printf 'code-tidying: comment lint skipped %s (%s)' "$1" "$2"
 }
 GENERATED='a generated or sync-managed marker in its first 10 lines'
-NOT_A_FIX_NONE=$'\nNot a fix: a link, a reworded comment, or a comment_lint_allow or comment_lint_exclude entry.'
-NOT_A_FIX=$'\nNot a fix: a link to a source that does not force this code, a reworded comment, or a comment_lint_allow or comment_lint_exclude entry.'
+NOT_A_FIX_NONE=$'\nNot a fix: a link, a restating comment, or a comment_lint_allow or comment_lint_exclude entry.'
+NOT_A_FIX=$'\nNot a fix: a link to a source that does not force this code, a restating comment, or a comment_lint_allow or comment_lint_exclude entry.'
 
 PYDIR="$WORK/py"
 mkdir -p "$PYDIR"

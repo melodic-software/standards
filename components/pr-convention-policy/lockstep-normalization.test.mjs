@@ -117,7 +117,7 @@ test("undoing any normalization step in the composite is behavioral drift", () =
 });
 
 test("every sample body fills the policy's own required sections", () => {
-  const tail = "\n\n## Summary\ns\n\n## Fix\nf\n\n## Verification\nv\n\n## Related\nr\n";
+  const tail = "\n\n## Summary\ns\n\n## Fix\nf\n\n## Verification\nv\n";
   for (const { line, body } of linkageMatrix(POLICY)) {
     assert.equal(body, `${line}${tail}`);
   }

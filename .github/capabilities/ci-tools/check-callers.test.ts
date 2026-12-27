@@ -74,9 +74,9 @@ for (const source of ratchetSources) {
   fs.cpSync(path.join(ROOT, source), path.join(standards, source), { recursive: true });
 }
 
-function writePolicy(maxInlineRunLines: number): Record<string, string> {
+function writePolicy(maxWorkflowLines: number): Record<string, string> {
   const policy = JSON.parse(fs.readFileSync(path.join(ROOT, POLICY), "utf8")) as object;
-  return { [POLICY]: JSON.stringify({ ...policy, maxInlineRunLines }) };
+  return { [POLICY]: JSON.stringify({ ...policy, maxWorkflowLines }) };
 }
 
 function compare(options: {
@@ -119,9 +119,9 @@ function compare(options: {
 
 test("a rule that blocks more in a caller fails and names the caller and the rule", () => {
   const repositories = "octo/standards octo/caller octo/clean octo/no-caller";
-  const { status, stdout, stderr } = compare({ before: 3, now: 1, repositories });
+  const { status, stdout, stderr } = compare({ before: 11, now: 10, repositories });
   assert.equal(status, 1, stderr);
-  assert.match(stdout, /octo\/caller: 0 -> 1\n {2}max-inline-run-lines: 0 -> 1/u);
+  assert.match(stdout, /octo\/caller: 0 -> 1\n {2}max-workflow-lines: 0 -> 1/u);
   assert.match(stdout, /octo\/clean: 0 -> 0/u);
   assert.match(stdout, /^::error .* in octo\/caller, listed above/mu);
   assert.doesNotMatch(stdout, /no-caller|octo\/standards/u);
@@ -129,8 +129,8 @@ test("a rule that blocks more in a caller fails and names the caller and the rul
 
 test("a caller that is already red passes when the change adds nothing there", () => {
   const { status, stdout, stderr } = compare({
-    before: 1,
-    now: 1,
+    before: 10,
+    now: 10,
     repositories: "octo/caller",
     alsoChange: { "components/policy-ratchets/lib/new.mjs": "" },
   });
@@ -141,8 +141,8 @@ test("a caller that is already red passes when the change adds nothing there", (
 test("rules that stop working fail, their repair passes, and rules that work on neither side fail", () => {
   const working = fs.readFileSync(path.join(ROOT, ENGINE), "utf8");
   const broken = compare({
-    before: 3,
-    now: 3,
+    before: 12,
+    now: 12,
     repositories: "octo/caller",
     alsoChange: { [ENGINE]: "process.exit(2);" },
   });
@@ -150,8 +150,8 @@ test("rules that stop working fail, their repair passes, and rules that work on 
   assert.match(broken.stdout, /octo\/caller: 0 -> cannot run/u);
 
   const repaired = compare({
-    before: 3,
-    now: 3,
+    before: 12,
+    now: 12,
     repositories: "octo/caller",
     alsoChange: { [ENGINE]: working },
   });
@@ -159,8 +159,8 @@ test("rules that stop working fail, their repair passes, and rules that work on 
   assert.match(repaired.stdout, /octo\/caller: cannot run .* -> 0/u);
 
   const useless = compare({
-    before: 3,
-    now: 3,
+    before: 12,
+    now: 12,
     repositories: "octo/caller",
     enginesOnBothSides: "process.stderr.write('a\\n::error::b'); process.exit(2);",
   });
@@ -181,8 +181,8 @@ test("the clean-up drops extended files that the caller does not hold", () => {
 
 test("a caller that no version can read gives a warning and does not hide the others", () => {
   const { status, stdout, stderr } = compare({
-    before: 3,
-    now: 3,
+    before: 12,
+    now: 12,
     repositories: "octo/caller octo/unreadable",
     enginesOnBothSides: fs.readFileSync(path.join(ROOT, ENGINE), "utf8"),
   });
@@ -192,7 +192,7 @@ test("a caller that no version can read gives a warning and does not hide the ot
 });
 
 test("a change of another component lists and clones nothing", () => {
-  const { status, stdout, stderr } = compare({ before: 3, now: 3, repositories: "octo/absent" });
+  const { status, stdout, stderr } = compare({ before: 12, now: 12, repositories: "octo/absent" });
   assert.deepEqual({ status, stdout, stderr }, { status: 0, stdout: "", stderr: "" });
 });
 

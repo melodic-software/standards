@@ -5,9 +5,12 @@
 # https://code.claude.com/docs/en/cloud-environments#script-requirements
 set -u
 
-SCRIPT_VERSION='2026-12-24.2'
+SCRIPT_VERSION='2026-12-27.1'
 STAMP='/opt/melodic-env-setup.done'
 STAMP_FALLBACK='/tmp/melodic-env-setup.done'
+STATUS_JSON='/opt/melodic-env-setup-status.json'
+STATUS_JSON_FALLBACK='/tmp/melodic-env-setup-status.json'
+DEGRADED_EVENTS=''
 VAULT_EXEC_URL='https://raw.githubusercontent.com/melodic-software/standards/main/components/cloud-environment/vault-exec'
 VAULT_EXEC_MARKER="  printf 'vault-exec: %s\n' \"\$1\" >&2"
 PAGES_PUBLISH_URL='https://raw.githubusercontent.com/melodic-software/standards/main/components/cloud-environment/pages-publish'
@@ -95,6 +98,71 @@ install_pinned_gh_extension_file() {
   return 0
 }
 
+record_degraded_tool() {
+  local tool="$1" reason="$2"
+  [[ -n "${DEGRADED_EVENTS:-}" ]] || return 0
+  tool="${tool//$'\t'/ }"
+  tool="${tool//$'\n'/ }"
+  tool="${tool//$'\r'/ }"
+  reason="${reason//$'\t'/ }"
+  reason="${reason//$'\n'/ }"
+  reason="${reason//$'\r'/ }"
+  if ! printf '%s\t%s\n' "$tool" "$reason" >>"$DEGRADED_EVENTS" 2>/dev/null; then
+    log "WARN degraded-events: failed to append $tool ($reason) to $DEGRADED_EVENTS"
+  fi
+}
+json_escape() {
+  local s="$1"
+  s="${s//\\/\\\\}"
+  s="${s//\"/\\\"}"
+  s="${s//$'\t'/\\t}"
+  s="${s//$'\r'/\\r}"
+  s="${s//$'\n'/\\n}"
+  printf '%s' "$s"
+}
+write_status_json() {
+  local events_file="$1" completed_at="$2" dest="$3" tmp="$3.tmp.$$"
+  local count=0 status='ok' first=1 i tool reason
+  local -a tools=() reasons=()
+  if [[ -z "$events_file" || ! -f "$events_file" || ! -r "$events_file" ]]; then
+    status='unknown'
+    tools+=('setup-status')
+    reasons+=('degraded-tool events file missing or unreadable')
+  else
+    while IFS=$'\t' read -r tool reason; do
+      [[ -n "$tool" ]] || continue
+      tools+=("$tool")
+      reasons+=("$reason")
+    done <"$events_file"
+    ((${#tools[@]} == 0)) || status='degraded'
+  fi
+  count="${#tools[@]}"
+  {
+    printf '{\n'
+    printf '  "schemaVersion": 1,\n'
+    printf '  "scriptVersion": "%s",\n' "$(json_escape "$SCRIPT_VERSION")"
+    printf '  "completedAt": "%s",\n' "$(json_escape "$completed_at")"
+    printf '  "logPath": "%s",\n' "$(json_escape "$SETUP_LOG")"
+    printf '  "status": "%s",\n' "$status"
+    printf '  "degradedCount": %s,\n' "$count"
+    printf '  "degradedTools": ['
+    for i in "${!tools[@]}"; do
+      if ((first)); then
+        printf '\n'
+        first=0
+      else
+        printf ',\n'
+      fi
+      printf '    {"tool": "%s", "reason": "%s"}' \
+        "$(json_escape "${tools[i]}")" "$(json_escape "${reasons[i]}")"
+    done
+    ((count == 0)) || printf '\n  '
+    printf ']\n}\n'
+  } >"$tmp" 2>/dev/null && mv -f "$tmp" "$dest" 2>/dev/null && return 0
+  rm -f "$tmp" 2>/dev/null
+  return 1
+}
+
 report_hook_gap() {
   log "WARN $1"
   printf 'cloud setup: %s. Cause: %s\n' "$1" "$SETUP_LOG" >&2
@@ -104,8 +172,10 @@ report_hook_tool() {
   if ((status == 0)); then
     log "$tool installed for the git hooks"
   elif [[ "$tool" == lefthook ]]; then
+    record_degraded_tool "$tool" 'lefthook was not installed, so no git hook runs'
     report_hook_gap "lefthook was not installed, so no git hook runs. Fix: run '$(lefthook_install_command)', then 'lefthook install' in the checkout. Not a fix: committing without the hooks"
   else
+    record_degraded_tool "$tool" "$tool was not installed"
     report_hook_gap "$tool was not installed. Fix: the git hook that needs it says how to install it. Not a fix: skipping that hook"
   fi
 }
@@ -158,7 +228,11 @@ install_ci_release_tool() {
 }
 install_ci_release_tools() {
   local work tool installer
-  work="$(mktemp -d)" || return
+  if ! work="$(mktemp -d)"; then
+    log 'WARN ci-release-tools: mktemp -d failed'
+    record_degraded_tool 'ci-release-tools' 'mktemp -d failed'
+    return 1
+  fi
   installer="$work/install-release.sh"
   fetch_to "$CI_WORKFLOWS_RAW/.github/actions/_shared/install-release.sh" "$installer"
   for tool in "${CI_RELEASE_TOOLS[@]}"; do
@@ -235,7 +309,11 @@ install_pygments() {
 }
 install_registry_hook_tools() {
   local work
-  work="$(mktemp -d)" || return
+  if ! work="$(mktemp -d)"; then
+    log 'WARN registry-hook-tools: mktemp -d failed'
+    record_degraded_tool 'registry-hook-tools' 'mktemp -d failed'
+    return 1
+  fi
   install_npm_hook_tools "$work" &
   (
     install_uv_hook_tool ruff "$CI_WORKFLOWS_RAW/.github/actions/ruff/action.yml" action_default version "$work/ruff.yml"
@@ -264,9 +342,11 @@ install_checkout_hooks() {
     log "git hooks: $checkout has no lefthook.yml"
   elif ! command -v lefthook >/dev/null 2>&1; then
     log "WARN git hooks: lefthook is missing, so $checkout has none"
+    record_degraded_tool "git-hooks:$checkout" 'lefthook is missing'
   elif (cd "$checkout" && timeout 60 lefthook install) >>"$LOG" 2>&1 && has_every_hook_remote "$checkout"; then
     log "git hooks installed in $checkout"
   else
+    record_degraded_tool "git-hooks:$checkout" "git hooks were not installed completely in $checkout"
     report_hook_gap "the git hooks were not installed completely in $checkout. Fix: correct the cause, then run 'lefthook install' there. Not a fix: committing without the hooks"
   fi
 }
@@ -288,7 +368,9 @@ if ! touch "$LOG" 2>/dev/null; then
 fi
 
 export DEBIAN_FRONTEND=noninteractive
-rm -f "$STAMP" "$STAMP_FALLBACK" 2>/dev/null
+rm -f "$STAMP" "$STAMP_FALLBACK" "$STATUS_JSON" "$STATUS_JSON_FALLBACK" 2>/dev/null
+DEGRADED_EVENTS="$(scratch_file env-degraded)"
+: >"$DEGRADED_EVENTS" 2>/dev/null || true
 log "start version=$SCRIPT_VERSION"
 log_retired_inputs
 
@@ -363,16 +445,21 @@ track_e_log="$(scratch_file env-track-e)"
   arch="$(uname -m)"
   if [[ "$arch" != 'x86_64' ]]; then
     log "WARN gh install skipped: no pinned asset for $arch (amd64 only)"
+    record_degraded_tool gh "no pinned asset for $arch (amd64 only)"
   elif ! download_release "https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_linux_amd64.tar.gz" "$GH_TARBALL"; then
     log "WARN gh $GH_VERSION download failed"
+    record_degraded_tool gh "gh $GH_VERSION download failed"
   elif ! printf '%s  %s\n' "$GH_SHA256" "$GH_TARBALL" |
     sha256sum --check --strict >>"$LOG" 2>&1; then
     log "WARN gh $GH_VERSION checksum mismatch; refusing to install"
+    record_degraded_tool gh "gh $GH_VERSION checksum mismatch"
   elif ! tar --extract --gzip --file="$GH_TARBALL" --directory=/usr/local/bin \
     --strip-components=2 "gh_${GH_VERSION}_linux_amd64/bin/gh" >>"$LOG" 2>&1; then
     log "WARN gh $GH_VERSION extract failed"
+    record_degraded_tool gh "gh $GH_VERSION extract failed"
   elif ! chmod 0755 /usr/local/bin/gh 2>>"$LOG"; then
     log "WARN gh $GH_VERSION installed but chmod failed"
+    record_degraded_tool gh "gh $GH_VERSION chmod failed"
   else
     log "gh $GH_VERSION installed"
   fi
@@ -383,8 +470,10 @@ track_e_log="$(scratch_file env-track-e)"
       ext_tmp="/tmp/${ext_repo#*/}.bin"
       if ! download_release "https://github.com/${ext_repo}/releases/download/v${ext_ver}/${ext_asset}" "$ext_tmp"; then
         log "WARN gh extension $ext_repo v$ext_ver download failed"
+        record_degraded_tool "$ext_repo" "v$ext_ver download failed"
       elif ! install_pinned_gh_extension_file "$ext_repo" "$ext_ver" "$ext_tmp" "$ext_sha" >>"$LOG" 2>&1; then
         log "WARN gh extension $ext_repo v$ext_ver checksum or install failed; refusing to install"
+        record_degraded_tool "$ext_repo" "v$ext_ver checksum or install failed"
       else
         log "gh extension $ext_repo v$ext_ver installed"
       fi
@@ -392,6 +481,7 @@ track_e_log="$(scratch_file env-track-e)"
     done
   else
     log "WARN gh extensions skipped: no pinned assets for $arch (amd64 only)"
+    record_degraded_tool gh-extensions "no pinned assets for $arch (amd64 only)"
   fi
   ubuntu_ver="$(sed -n 's/^VERSION_ID="\{0,1\}\([0-9.]*\).*/\1/p' /etc/os-release)"
   if curl -fsSL "https://packages.microsoft.com/config/ubuntu/${ubuntu_ver}/packages-microsoft-prod.deb" \
@@ -402,6 +492,7 @@ track_e_log="$(scratch_file env-track-e)"
     log 'powershell installed'
   else
     log 'WARN powershell install failed'
+    record_degraded_tool powershell 'powershell install failed'
   fi
 ) &
 
@@ -413,13 +504,16 @@ track_e_log="$(scratch_file env-track-e)"
         log "dotnet $v installed"
       else
         log "WARN dotnet $v install failed"
+        record_degraded_tool dotnet "dotnet $v install failed"
       fi
     done
     if ! ln -sf /opt/dotnet/dotnet /usr/local/bin/dotnet 2>>"$LOG"; then
       log 'WARN dotnet symlink failed'
+      record_degraded_tool dotnet 'dotnet symlink failed'
     fi
   else
     log 'WARN dotnet-install.sh fetch failed, so .NET is missing. Fix: set the network access of the cloud environment to Full (see the cloud-environment README, Network prerequisite); if it is Full, the curl error above names the cause. Not a fix: removing the .NET pin'
+    record_degraded_tool dotnet 'dotnet-install.sh fetch failed'
   fi
 ) &
 
@@ -438,9 +532,11 @@ track_e_log="$(scratch_file env-track-e)"
       log "node $node_version installed"
     else
       log "WARN node $node_version install failed"
+      record_degraded_tool node "node $node_version install failed"
     fi
   else
     log 'WARN nvm not found; node pin unavailable'
+    record_degraded_tool node 'nvm not found; node pin unavailable'
   fi
 ) &
 
@@ -471,15 +567,19 @@ install_hooks_in_checkouts "$REPO_ROOT" ${candidates[@]+"${candidates[@]}"}
 # https://code.claude.com/docs/en/cloud-environments#requests-that-never-get-the-credential
 if [[ -z "${HOME:-}" ]]; then
   log 'WARN vault-exec: HOME is not set; not installed'
+  record_degraded_tool vault-exec 'HOME is not set'
+  record_degraded_tool pages-publish 'HOME is not set'
 else
   vault_exec_dest="$HOME/.local/bin/vault-exec"
   vault_exec_file="$(scratch_file vault-exec)"
   if ! fetch_to "$VAULT_EXEC_URL" "$vault_exec_file"; then
     log 'WARN vault-exec: fetch failed; not installed this build'
+    record_degraded_tool vault-exec 'fetch failed'
   elif install_vault_exec "$vault_exec_file" "$vault_exec_dest" >>"$LOG" 2>&1; then
     log "vault-exec installed to $vault_exec_dest"
   else
     log "WARN vault-exec: install refused (fetched file invalid, $vault_exec_dest is not ours, or a failed write)"
+    record_degraded_tool vault-exec 'install refused'
   fi
   rm -f "$vault_exec_file" 2>/dev/null
 
@@ -489,11 +589,18 @@ else
     install_pages_publish "$pages_publish_file" "$pages_publish_dest" >>"$LOG" 2>&1
     case $? in
       0) log "pages-publish installed to $pages_publish_dest" ;;
-      2) log "WARN pages-publish: $pages_publish_dest is not ours; left untouched" ;;
-      *) log 'WARN pages-publish: install refused (fetched file invalid or a failed write)' ;;
+      2)
+        log "WARN pages-publish: $pages_publish_dest is not ours; left untouched"
+        record_degraded_tool pages-publish 'existing file is not ours'
+        ;;
+      *)
+        log 'WARN pages-publish: install refused (fetched file invalid or a failed write)'
+        record_degraded_tool pages-publish 'install refused'
+        ;;
     esac
   else
     log 'WARN pages-publish: fetch failed; not installed this build'
+    record_degraded_tool pages-publish 'fetch failed'
   fi
   rm -f "$pages_publish_file" 2>/dev/null
 fi
@@ -501,8 +608,17 @@ fi
 rm -f /tmp/msprod.deb /tmp/dotnet-install.sh "$GH_TARBALL" \
   /tmp/melodic-env-setup.sh 2>/dev/null
 
+completed_at="$(date -u +%FT%TZ)"
+if ! write_status_json "$DEGRADED_EVENTS" "$completed_at" "$STATUS_JSON"; then
+  log "WARN status: $STATUS_JSON unwritable; falling back to $STATUS_JSON_FALLBACK"
+  if ! write_status_json "$DEGRADED_EVENTS" "$completed_at" "$STATUS_JSON_FALLBACK"; then
+    log 'WARN status: fallback status JSON write failed too'
+  fi
+fi
+rm -f "$DEGRADED_EVENTS" 2>/dev/null
+
 log "done version=$SCRIPT_VERSION"
-stamp_content="$SCRIPT_VERSION $(date -u +%FT%TZ)"
+stamp_content="$SCRIPT_VERSION $completed_at"
 if ! printf '%s\n' "$stamp_content" >"$STAMP" 2>/dev/null; then
   log "WARN stamp: $STAMP unwritable; falling back to $STAMP_FALLBACK"
   if ! printf '%s\n' "$stamp_content" >"$STAMP_FALLBACK" 2>/dev/null; then

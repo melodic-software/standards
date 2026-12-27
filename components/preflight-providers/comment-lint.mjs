@@ -4,6 +4,7 @@ import path from "node:path";
 import process from "node:process";
 
 import { getStandardsRoot, isRunCheckEnabled, loadRepoAutomation } from "./automation-config.mjs";
+import { runCommentHygiene } from "./comment-hygiene.mjs";
 import { dedupeDiagnostics, makeDiagnostic } from "./diagnostic.mjs";
 import { resolveDefaultBaseRef, resolveGitSha, resolveMergeBase } from "./git-base.mjs";
 
@@ -174,13 +175,19 @@ export async function runCommentLint({ repoRoot, files, baseRef, env }) {
   if (Array.isArray(files) && files.length === 0) {
     return [];
   }
+
+  const hygieneDiagnostics = (await runCommentHygiene({ repoRoot, files, env })).map((item) => ({
+    ...item,
+    checkId: CHECK_ID,
+  }));
+
   if (!existsSync(path.join(repoRoot, ".git"))) {
-    return [];
+    return dedupeDiagnostics(hygieneDiagnostics);
   }
 
   const automation = loadRepoAutomation(repoRoot);
   if (!isRunCheckEnabled(automation, "commentLint")) {
-    return [];
+    return dedupeDiagnostics(hygieneDiagnostics);
   }
 
   const worktreeSettings = resolveWorktreeCommentLintLevel(repoRoot, env);
@@ -193,12 +200,13 @@ export async function runCommentLint({ repoRoot, files, baseRef, env }) {
     : { level: LEVEL_OFF };
 
   if (worktreeSettings.level === LEVEL_OFF && committedSettings.level === LEVEL_OFF) {
-    return [];
+    return dedupeDiagnostics(hygieneDiagnostics);
   }
 
   const pyCheck = checkPythonPygments(env);
   if (!pyCheck.available) {
-    return [
+    return dedupeDiagnostics([
+      ...hygieneDiagnostics,
       makeDiagnostic({
         checkId: CHECK_ID,
         rule: "tool-unavailable",
@@ -206,10 +214,11 @@ export async function runCommentLint({ repoRoot, files, baseRef, env }) {
         message: `${pyCheck.reason} Skipped comment-lint.`,
         remediation: "Install Python 3 with pygments to enable local comment-lint parity.",
       }),
-    ];
+    ]);
   }
 
   const all = [
+    ...hygieneDiagnostics,
     ...runIfActive({
       settings: worktreeSettings,
       scriptPath: WORKTREE_SCRIPT,

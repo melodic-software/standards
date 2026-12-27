@@ -35,8 +35,12 @@ run, 1 to 40, default 2) come from the team file and the personal override
 A key a comment-policy file does not set is read from the same layer's
 code-tidying.yaml or code-tidying.local.yaml, named on stderr as a key to move.
 The org baseline <home>/comment-policy.org.yaml sits below the team file: its lists
-join the team's, and the team file may tighten its comment_lint, comment_posture,
-doc_scope and doc_max_lines, never loosen them (a looser team value is named on stderr).
+join the team's; legacy YAML files may tighten comment_lint, comment_posture,
+doc_scope and doc_max_lines, never loosen them, while automation.json
+(conventions.commentPolicy) may opt comment_lint down to report (never off) or raise
+doc_max_lines. Under necessary, concise local invariant/"why" comments (`Why:`,
+`Invariant:`, `Safety:`, `Constraint:` within class_c_max_lines) pass without an
+external URL.
 Where <home>/source-control.yaml sets standards_repository, the baseline of that repository is
 read instead of that file, from where comment-settings.sh --help says. The one shipped beside
 this lint must be readable; with no checkout of another and no such file, stderr says so and only
@@ -673,7 +677,7 @@ if [[ -s "$CHECKS_TMP/findings" ]]; then
     [[ ! "$line" =~ $DOC_FINDING_ERE ]] || doc_comments=1
   done <"$CHECKS_TMP/findings"
   if [[ -n "$others" ]]; then
-    printf 'Not a fix: a link%s, a reworded comment, or a comment_lint_allow or comment_lint_exclude entry.\n' "$unrelated" >&2
+    printf 'Not a fix: a link%s, a restating comment, or a comment_lint_allow or comment_lint_exclude entry.\n' "$unrelated" >&2
   fi
   if [[ -n "$todos" ]]; then
     printf 'Not a fix for a TODO: a name, a date, a link or a directive in the comment, other words for work that is still open, the number of an issue that does not hold it, or a comment_lint_allow or comment_lint_exclude entry.\n' >&2

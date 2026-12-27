@@ -980,6 +980,16 @@ printf '{"schemaVersion":1,"conventions":{"standardsRepository":false}}\n' >"$re
 check 'remote-less STANDARDS_DIR with automation.json false overrides YAML declaration' 'block' \
   "$(STANDARDS_DIR="$remoteless" "$BASH" "$SUT" "$repo_other" | awk -F'\t' '$1 == "comment_lint" { print $2 }')"
 
+repo="$(org_repo $'comment_posture: necessary\ncomment_lint: block\ndoc_scope: public\ndoc_max_lines: 5\n' - -)" || exit 2
+printf '{"schemaVersion":1,"conventions":{"commentPolicy":{"lint":"report","docMaxLines":12}}}\n' >"$repo/automation.json"
+read_settings "$repo"
+check 'automation.json may opt comment_lint down to report' "comment_lint${TAB}report${TAB}automation.json" "$(line_of comment_lint)"
+check 'automation.json may raise doc_max_lines above the org default' "doc_max_lines${TAB}12${TAB}automation.json" "$(line_of doc_max_lines)"
+printf '{"schemaVersion":1,"conventions":{"commentPolicy":{"lint":"off","posture":"explanatory","docScope":"all"}}}\n' >"$repo/automation.json"
+read_settings "$repo"
+check 'automation.json still cannot loosen comment_lint to off' "comment_lint${TAB}block${TAB}$ORG" "$(line_of comment_lint)"
+check 'automation.json still cannot loosen comment_posture or doc_scope' "necessary|public" "$(line_of comment_posture | cut -f2)|$(line_of doc_scope | cut -f2)"
+
 if ((fails > 0)); then
   printf '%d check(s) failed\n' "$fails" >&2
   exit 1

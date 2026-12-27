@@ -65,7 +65,8 @@ test("policy schema accepts the canonical policy and rejects drift", () => {
 });
 
 test("canonical requiredSections mirror the enforced pr-issue-linkage contract", () => {
-  assert.deepEqual(POLICY.body.requiredSections, ["Summary", "Fix", "Verification", "Related"]);
+  assert.deepEqual(POLICY.body.requiredSections, ["Summary", "Fix", "Verification"]);
+  assert.deepEqual(POLICY.body.sectionAliases, { Fix: ["Changes"] });
 });
 
 test("command-line parsing requires a title", () => {
@@ -123,10 +124,9 @@ ${FULL_SECTIONS}`;
     "body:section-missing",
     "body:section-missing",
     "body:section-missing",
-    "body:section-missing",
   ]);
 
-  const missingRelated = closing(`## Summary
+  const omittingOptionalRelated = closing(`## Summary
 Aligns the policy.
 
 ## Fix
@@ -134,7 +134,26 @@ Update the list.
 
 ## Verification
 node --test passes.`);
-  assert.deepEqual(rules(validateBody(missingRelated, POLICY)), ["body:section-missing"]);
+  assert.deepEqual(rules(validateBody(omittingOptionalRelated, POLICY)), []);
+
+  const changesHeading = closing(`## Summary
+Aligns the policy.
+
+## Changes
+Update the list.
+
+## Verification
+node --test passes.`);
+  assert.deepEqual(rules(validateBody(changesHeading, POLICY)), []);
+
+  const emptyChangesHeading = closing(`## Summary
+Aligns the policy.
+
+## Changes
+
+## Verification
+node --test passes.`);
+  assert.deepEqual(rules(validateBody(emptyChangesHeading, POLICY)), ["body:section-empty"]);
 
   const emptyRelated = closing(FULL_SECTIONS.replace("- standards#171", ""));
   assert.deepEqual(rules(validateBody(emptyRelated, POLICY)), ["body:section-empty"]);
@@ -271,7 +290,12 @@ test("title validation follows policy-authored allowed types", () => {
 
 test("canonical policy declares briefing posture, optional conditional sections, and lifecycle rules", () => {
   assert.equal(POLICY.body.briefingMaxLines, 40);
-  assert.deepEqual(POLICY.body.optionalSections, ["Loosened checks", "Follow-ups", "Not verified"]);
+  assert.deepEqual(POLICY.body.optionalSections, [
+    "Related",
+    "Loosened checks",
+    "Follow-ups",
+    "Not verified",
+  ]);
   assert.equal(POLICY.lifecycle.holdAtCreation.preferDraft, true);
   assert.deepEqual(POLICY.lifecycle.holdAtCreation.fallbackHoldLabels, [
     "needs-human",

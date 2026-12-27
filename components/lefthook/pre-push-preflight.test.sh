@@ -55,8 +55,10 @@ chmod +x "$fake_bin/gh"
 out="$(cd "$repo" && printf 'refs/heads/feat %s refs/heads/feat %s\n' "$clean_sha" "$base_sha" | PATH="$fake_bin:$clean_path" sh "$script" origin 2>&1)"
 rc=$?
 assert_exit 'clean workflow change passes pre-push-preflight' 0 "$rc"
-assert_contains 'clean HEAD push invokes gh preflight check --changed --profile=fast with --base' \
-  "$(cat "$log_file")" "cwd=$repo head=$clean_sha args=preflight check --changed --profile=fast --base $base_sha"
+assert_contains 'clean HEAD push invokes gh preflight check --changed --profile=fast with --base and pre-commit --skip' \
+  "$(cat "$log_file")" "cwd=$repo head=$clean_sha args=preflight check --changed --profile=fast --base $base_sha --skip "
+assert_contains 'pre-push-preflight skips pre-commit-covered checks (comment-hygiene and unwired-test run in CI)' \
+  "$(cat "$log_file")" "--skip actionlint,ast-grep,biome,comment-lint,editorconfig,exec-bit,markdownlint,max-file-lines,policy-ratchets,pre-commit-content,ruff,shellcheck,typos"
 
 : >"$log_file"
 out="$(cd "$repo" && printf 'refs/heads/feat %s refs/heads/feat %s\n' "$clean_sha" "$base_sha" | PATH="$fake_bin:$clean_path" FAKE_GH_PREFLIGHT_RC=1 sh "$script" origin 2>&1)"
@@ -230,5 +232,12 @@ rc=$?
 assert_exit 'fast-forward push with origin/HEAD passes pre-push-preflight' 0 "$rc"
 assert_contains 'fast-forward push with origin/HEAD keeps remote SHA as --base' \
   "$(cat "$log_file")" "args=preflight check --changed --profile=fast --base $rebased_on_main_sha"
+
+: >"$log_file"
+out="$(cd "$repo" && printf 'refs/heads/rebased-on-main %s refs/heads/rebased-on-main %s\n' "$ff_sha" "$rebased_on_main_sha" | PATH="$fake_bin:$clean_path" STANDARDS_PRE_PUSH_PREFLIGHT_SKIP="" sh "$script" origin 2>&1)"
+rc=$?
+assert_exit 'STANDARDS_PRE_PUSH_PREFLIGHT_SKIP="" disables default pre-commit skip' 0 "$rc"
+assert_not_contains 'empty STANDARDS_PRE_PUSH_PREFLIGHT_SKIP omits --skip' \
+  "$(cat "$log_file")" "--skip"
 
 [[ $FAILED -eq 0 ]] || exit 1
