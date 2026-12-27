@@ -127,3 +127,48 @@ test("an action file that cannot be read as one mapping fails, and so does a sym
     ],
   );
 });
+
+test("central policy admits install-claude-code and run-automation-core adapter contracts and refuses unlisted fields", async () => {
+  const validSteps = [
+    "- id: install-cli",
+    "  uses: melodic-software/ci-workflows/.github/actions/install-claude-code@main",
+    "  with:",
+    "    cli-version: 2.1.257",
+    "- id: run-adapter",
+    "  uses: melodic-software/ci-workflows/.github/actions/run-automation-core@main",
+    "  with:",
+    "    command: invoke-agent-adapter",
+    "    stage: upstream-apply-changelog",
+    "    write-summary: 'false'",
+    `- run: echo \${{ steps.install-cli.outputs.cli-path }} \${{ steps.install-cli.outputs.cli-version }} \${{ steps.run-adapter.outputs.outcome }} \${{ steps.run-adapter.outputs.execution-file }} \${{ steps.run-adapter.outputs.transcript-json-file }}`,
+    "",
+  ].join("\n");
+  assert.deepEqual(
+    await audit(await repository({ workflows: { "ci.yml": workflow(validSteps) } })),
+    [],
+  );
+
+  const invalidSteps = [
+    "- id: run-adapter",
+    "  uses: melodic-software/ci-workflows/.github/actions/run-automation-core@main",
+    "  with:",
+    "    command: invoke-agent-adapter",
+    "    unlisted-input: x",
+    `- run: echo \${{ steps.run-adapter.outputs.unlisted-output }}`,
+    "",
+  ].join("\n");
+  const findings = await audit(
+    await repository({ workflows: { "ci.yml": workflow(invalidSteps) } }),
+  );
+  assert.deepEqual(
+    findings.map(({ file, job, rule, message }) => [file, job, rule, message.split("this: ")[1]]),
+    [
+      [
+        ".github/workflows/ci.yml",
+        "check",
+        "action-contract",
+        "melodic-software/ci-workflows/.github/actions/run-automation-core: allowedInputs lacks 'unlisted-input' and allowedOutputs lacks 'unlisted-output'",
+      ],
+    ],
+  );
+});
