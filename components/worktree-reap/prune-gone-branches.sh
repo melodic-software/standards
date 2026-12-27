@@ -11,6 +11,7 @@ append_git_config() {
 }
 append_git_config core.fsmonitor false
 append_git_config core.hooksPath /dev/null
+append_git_config diff.ignoreSubmodules none
 
 SCRIPT_DIR="${BASH_SOURCE[0]%/*}"
 [[ "$SCRIPT_DIR" == "${BASH_SOURCE[0]}" ]] && SCRIPT_DIR=.
@@ -294,13 +295,15 @@ prove_patch_id_verbatim() {
 }
 
 prove_offline() {
-  local repo="$1" base_ref="$2" tip="$3"
+  local repo="$1" base_ref="$2" tip="$3" base_tree="" tip_tree=""
   PROVEN_METHOD=""
   if git -C "$repo" merge-base --is-ancestor "$tip" "$base_ref" 2>/dev/null; then
     PROVEN_METHOD="ancestor"
     return 0
   fi
-  if git -C "$repo" diff --quiet "$base_ref" "$tip" -- 2>/dev/null; then
+  base_tree="$(git -C "$repo" rev-parse --verify --quiet "${base_ref}^{tree}" 2>/dev/null || true)"
+  tip_tree="$(git -C "$repo" rev-parse --verify --quiet "${tip}^{tree}" 2>/dev/null || true)"
+  if [[ -n "$base_tree" && "$base_tree" == "$tip_tree" ]]; then
     PROVEN_METHOD="tree-equal"
     return 0
   fi

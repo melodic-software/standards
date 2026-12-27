@@ -602,4 +602,27 @@ assert_eq "concurrently checked-out branch ref preserved" "$CORACE_TIP" "$(branc
 assert_eq "concurrently checked-out HEAD remains valid" "$CORACE_TIP" \
   "$(git -C "$REPO_CORACE" rev-parse --verify HEAD 2>/dev/null || true)"
 
+IFS=$'\t' read -r REPO_SUB ORIGIN_SUB < <(mkrepo_with_origin) || exit 2
+SUB_BASE_OID="$(git -C "$REPO_SUB" rev-parse HEAD)"
+commit_at "$REPO_SUB" "sub-seed.txt" "s" "sub seed" "$OLD_TS"
+SUB_NEW_OID="$(git -C "$REPO_SUB" rev-parse HEAD)"
+git -C "$REPO_SUB" update-index --add --cacheinfo "160000,$SUB_BASE_OID,submod"
+GIT_AUTHOR_DATE="@$OLD_TS +0000" GIT_COMMITTER_DATE="@$OLD_TS +0000" \
+  git -C "$REPO_SUB" commit -qm "add gitlink"
+git -C "$REPO_SUB" push -q origin main
+git -C "$REPO_SUB" checkout -q -b feat/submod-update origin/main
+git -C "$REPO_SUB" update-index --add --cacheinfo "160000,$SUB_NEW_OID,submod"
+GIT_AUTHOR_DATE="@$OLD_TS +0000" GIT_COMMITTER_DATE="@$OLD_TS +0000" \
+  git -C "$REPO_SUB" commit -qm "bump gitlink"
+SUB_TIP="$(git -C "$REPO_SUB" rev-parse HEAD)"
+git -C "$REPO_SUB" checkout -q main
+make_gone_branch "$REPO_SUB" "$ORIGIN_SUB" feat/submod-update
+git -C "$REPO_SUB" config diff.ignoreSubmodules all
+
+SUB_OUT="$(bash "$PRUNE" --repo-dir "$REPO_SUB" 2>&1)"
+assert_exit "submodule gitlink update with diff.ignoreSubmodules=all exits 0" 0 "$?"
+assert_contains "submodule gitlink update is not falsely proved tree-equal" "$SUB_OUT" \
+  "keep repo=$REPO_SUB branch=feat/submod-update tip=$SUB_TIP reason=unproven-offline"
+assert_eq "feat/submod-update preserved" "$SUB_TIP" "$(branch_sha "$REPO_SUB" feat/submod-update)"
+
 [[ $FAILED -eq 0 ]] || exit 1
