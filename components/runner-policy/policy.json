@@ -498,7 +498,7 @@
       "allowedOutputs": ["results", "skipped"]
     },
     "melodic-software/ci-workflows/.github/actions/detect-earlier-pass": {
-      "allowedInputs": ["skippable-jobs"],
+      "allowedInputs": ["live-repositories", "skippable-jobs"],
       "allowedOutputs": ["run-url"]
     },
     "melodic-software/ci-workflows/.github/actions/dotnet-build": {
