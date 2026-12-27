@@ -168,7 +168,14 @@ test("each repository of the merge list, and those that merge otherwise, get the
     new Set(watched),
     new Set([...merge, ...others.map((name) => `melodic-software/${name}`)]),
   );
-  assert.match(job.if, /^\$\{\{ vars\.DEPENDABOT_REVIEW_ENABLED == 'true' && \(/u);
+  assert.deepEqual(fleetWorkflow.on.schedule, [
+    { cron: "37 0-13,15-23 * * *" },
+    { cron: "37 14 * * *" },
+  ]);
+  assert.equal(
+    job.if,
+    `\${{ vars.DEPENDABOT_REVIEW_ENABLED == 'true' && (github.event.schedule == '37 14 * * *' || (github.event_name == 'workflow_dispatch' && !inputs.dry-run)) }}`,
+  );
   const token = job.steps.find(({ id }) => id === "app-token").with;
   assert.equal(token.repositories, `\${{ env.REPOSITORIES }}`);
   assert.deepEqual(

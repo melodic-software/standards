@@ -76,6 +76,7 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version-file: .node-version
+          cache: npm
       - parallel:
           - name: Set up uv
             if: ${{ !cancelled() && (inputs.run-python || inputs.run-hook-budget) }}
@@ -88,6 +89,8 @@ jobs:
             uses: actions/setup-dotnet@v6
             with:
               dotnet-version: ${{ env.DOTNET_VERSION }}
+              cache: true
+              cache-dependency-path: "**/packages.lock.json"
           - name: Set up Go
             if: ${{ !cancelled() && inputs.run-go }}
             uses: actions/setup-go@v7
@@ -125,6 +128,7 @@ jobs:
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
           project: components/dotnet-analysis/fixtures/good/good.csproj
+          cache: "true"
       - name: Verify .NET whitespace
         if: ${{ !cancelled() && inputs.run-dotnet }}
         uses: melodic-software/ci-workflows/.github/actions/dotnet-format@main
