@@ -115,6 +115,9 @@ export function breaksBelowOne(update, own) {
 function classifyBelowOneUpdate(prev, next, type) {
   if (prev !== null) {
     if (next === null || next[1] !== "0") return "major";
+    if (type !== "version-update:semver-patch" && type !== "version-update:semver-minor") {
+      return "";
+    }
     if (next[2] !== prev[2]) return "zero-minor";
     return type === "version-update:semver-minor" ? "zero-minor" : "patch";
   }

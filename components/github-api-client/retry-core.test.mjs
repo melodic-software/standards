@@ -154,7 +154,7 @@ describe("github-api-client/retry-core", () => {
     assert.deepEqual(sleeps, [2000]);
   });
 
-  test("retryRequest allocates retry budget separately per request", async () => {
+  test("retryRequest enforces retryBudgetMs cumulatively across calls on the same client", async () => {
     const { retryRequest } = createRetryCore(rateGuard, { defaultLog: () => {} });
     let clock = 0;
     const attemptsByUrl = new Map();
@@ -170,8 +170,10 @@ describe("github-api-client/retry-core", () => {
       {
         delaysMs: [2],
         retryBudgetMs: 10,
-        sleep: noSleep,
-        random: () => 0,
+        sleep: async (ms) => {
+          clock += ms;
+        },
+        random: () => 1,
         log: () => {},
         now: () => clock,
         latch: null,
@@ -181,8 +183,8 @@ describe("github-api-client/retry-core", () => {
     const first = await send("https://api.github.com/repos/o/one");
     const second = await send("https://api.github.com/repos/o/two");
     assert.equal(first.status, 200);
-    assert.equal(second.status, 200);
+    assert.equal(second.status, 502);
     assert.equal(attemptsByUrl.get("https://api.github.com/repos/o/one"), 2);
-    assert.equal(attemptsByUrl.get("https://api.github.com/repos/o/two"), 2);
+    assert.equal(attemptsByUrl.get("https://api.github.com/repos/o/two"), 1);
   });
 });
