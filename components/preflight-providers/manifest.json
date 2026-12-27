@@ -306,6 +306,24 @@
       "describeArgs": ["describe", "--repo", "${REPO_ROOT}"],
       "checkArgs": ["check", "--repo", "${REPO_ROOT}", "--check", "knip", "--files-stdin"],
       "timeoutSeconds": 45
+    },
+    {
+      "id": "language-coverage",
+      "summary": "Fails closed when a changed file introduces a source extension missing from standards language-coverage.json",
+      "surfaces": ["all"],
+      "profile": "fast",
+      "matchGlobs": ["**/*"],
+      "command": ["node", "${PROVIDER_DIR}/provider.mjs"],
+      "describeArgs": ["describe", "--repo", "${REPO_ROOT}"],
+      "checkArgs": [
+        "check",
+        "--repo",
+        "${REPO_ROOT}",
+        "--check",
+        "language-coverage",
+        "--files-stdin"
+      ],
+      "timeoutSeconds": 10
     }
   ]
 }

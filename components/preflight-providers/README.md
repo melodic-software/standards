@@ -26,6 +26,7 @@ Declarative [`preflight.provider.v1`](https://github.com/melodic-software/gh-pre
 | `biome` | `fast`, `full` | `javascript`, `typescript`, `json` | [`biome-check.mjs`](biome-check.mjs) (`biome check` layered with [`components/biome/biome.json`](../biome/biome.json) + `automation.json`) |
 | `ruff` | `fast`, `full` | `python` | [`ruff-check.mjs`](ruff-check.mjs) (`ruff check` layered with [`ruff.toml`](../../ruff.toml) + `automation.json`) |
 | `knip` | `full` | `javascript`, `typescript` | [`knip-check.mjs`](knip-check.mjs) (`knip --reporter json`, whole-project unused exports/deps) |
+| `language-coverage` | `fast`, `full` | `all` | [`language-coverage.mjs`](language-coverage.mjs) (delegates to [`check-language-coverage.mjs`](../check-defaults/check-language-coverage.mjs) + [`language-coverage.json`](../check-defaults/language-coverage.json)) |
 
 ## PR Contract Policy SSOT
 

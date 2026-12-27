@@ -16,8 +16,8 @@ import { DEFAULT_POLICY_PATH } from "./lib/exceptions.mjs";
 
 const POLICY = validatePolicy(JSON.parse(await readFile(DEFAULT_POLICY_PATH, "utf8")));
 
-test("canonical literal-ban policy declares all 16 rules with valid regexes", () => {
-  assert.equal(POLICY.rules.length, 16);
+test("canonical literal-ban policy declares all 21 rules with valid regexes", () => {
+  assert.equal(POLICY.rules.length, 21);
   for (const rule of POLICY.rules) {
     assert.ok(rule.fixGuidance.length > 0);
     assert.ok(rule.notAFix.length > 0);
@@ -36,7 +36,7 @@ async function scanFixture(t, files, policy = POLICY) {
   return (await scanRepository({ root, policy, useGit: false })).findings;
 }
 
-test("all 16 literal-ban rules trigger on matching violations with root-cause guidance", async (t) => {
+test("all 21 literal-ban rules trigger on matching violations with root-cause guidance", async (t) => {
   const findings = await scanFixture(t, {
     ".github/workflows/bad.yml": `name: Bad
 on: pull_request
@@ -57,6 +57,10 @@ jobs:
           echo "eval: run"
           git push --force origin feature
           git switch --orphan dossier/pr-42
+          git commit --no-verify -m "skip"
+          pkill -f demo-worker
+          rm -rf $(cat paths.txt)
+          echo ok > /tmp/out.log
 `,
     ".github/ISSUE_TEMPLATE/task.yml": `name: Task
 labels:
@@ -67,12 +71,87 @@ body:
       placeholder: _No response_
 `,
     ".github/scripts/runner-v2.mjs": "export {};\n",
+    "tests/bad.spec.ts": "await page.waitForTimeout(500);\n",
   });
   const rules = new Set(findings.map((item) => item.rule));
   assert.deepEqual(
     [...rules].sort((a, b) => a.localeCompare(b)),
     POLICY.rules.map((r) => r.id).sort((a, b) => a.localeCompare(b)),
   );
+});
+
+test("git-no-verify-in-automation flags hook bypasses in workflows and scripts while allowing tests and scaffolds", async (t) => {
+  const findings = await scanFixture(t, {
+    ".github/workflows/ci.yml":
+      "steps:\n  - run: git commit --no-verify -m 'x'\n  - run: LEFTHOOK=0 git push\n",
+    "scripts/release.sh": "#!/usr/bin/env bash\ngit push --no-verify origin main\n",
+    "scripts/hook.test.sh": "#!/usr/bin/env bash\ngit commit --no-verify -m 'fixture'\n",
+    "scripts/scaffold.sh": "#!/usr/bin/env bash\ngit commit --no-verify -m 'template'\n",
+    "scripts/ok.sh": "#!/usr/bin/env bash\ngit commit -m 'clean'\n",
+  });
+  const matched = findings
+    .filter((item) => item.rule === "git-no-verify-in-automation")
+    .map((item) => `${item.file}:${item.line}`)
+    .sort((a, b) => a.localeCompare(b));
+  assert.deepEqual(matched, [
+    ".github/workflows/ci.yml:2",
+    ".github/workflows/ci.yml:3",
+    "scripts/release.sh:2",
+  ]);
+});
+
+test("broad-process-kill flags name/pattern kills while permitting PID-scoped termination", async (t) => {
+  const findings = await scanFixture(t, {
+    "scripts/stop.sh":
+      '#!/usr/bin/env bash\npkill -f worker\nkillall node\npkill -P "$pid"\nkill "$pid"\n',
+  });
+  const matched = findings
+    .filter((item) => item.rule === "broad-process-kill")
+    .map((item) => `${item.file}:${item.line}`)
+    .sort((a, b) => a.localeCompare(b));
+  assert.deepEqual(matched, ["scripts/stop.sh:2", "scripts/stop.sh:3"]);
+});
+
+test("rm-command-substitution flags rm with command substitution while permitting explicit paths", async (t) => {
+  const findings = await scanFixture(t, {
+    "scripts/clean.sh":
+      '#!/usr/bin/env bash\nrm -rf $(cat list.txt)\nrm -f `cat list.txt`\nrm -rf "$scratch"\n',
+  });
+  const matched = findings
+    .filter((item) => item.rule === "rm-command-substitution")
+    .map((item) => `${item.file}:${item.line}`);
+  assert.deepEqual(matched, ["scripts/clean.sh:2", "scripts/clean.sh:3"]);
+});
+
+test("playwright-wait-for-timeout flags fixed waits in Playwright specs while allowing locator assertions and non-test scripts", async (t) => {
+  const findings = await scanFixture(t, {
+    "tests/app.spec.ts":
+      "await page.waitForTimeout(250);\nawait expect(page.getByRole('main')).toBeVisible();\n",
+    "e2e/dialog.test.ts": "await frame.waitForTimeout(100);\n",
+    "plugins/playwright/scripts/record.mjs": "await page.waitForTimeout(500);\n",
+  });
+  const matched = findings
+    .filter((item) => item.rule === "playwright-wait-for-timeout")
+    .map((item) => `${item.file}:${item.line}`)
+    .sort((a, b) => a.localeCompare(b));
+  assert.deepEqual(matched, ["e2e/dialog.test.ts:1", "tests/app.spec.ts:1"]);
+});
+
+test("hardcoded-tmp-shell-write flags hardcoded /tmp redirects while permitting mktemp and /tmp reads", async (t) => {
+  const findings = await scanFixture(t, {
+    ".github/workflows/ci.yml":
+      'steps:\n  - run: echo ok > /tmp/out.log\n  - run: tmp="$(mktemp)" && echo ok > "$tmp"\n  - run: cp /tmp/input.json "$RUNNER_TEMP/out.json"\n  - run: mv /tmp/stage.txt "$RUNNER_TEMP/stage.txt"\n',
+    "scripts/build.sh": `#!/usr/bin/env bash\ncat file >> /tmp/build.log\ntee /tmp/trace.log\nmktemp -d "\${TMPDIR:-/tmp}/work.XXXXXX"\n`,
+  });
+  const matched = findings
+    .filter((item) => item.rule === "hardcoded-tmp-shell-write")
+    .map((item) => `${item.file}:${item.line}`)
+    .sort((a, b) => a.localeCompare(b));
+  assert.deepEqual(matched, [
+    ".github/workflows/ci.yml:2",
+    "scripts/build.sh:2",
+    "scripts/build.sh:3",
+  ]);
 });
 
 test("switch-numeric-boolean rejects 0/1/on/off/yes/no values while permitting true/false and non-boolean words", async (t) => {
