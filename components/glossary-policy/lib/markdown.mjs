@@ -277,6 +277,7 @@ function appendParagraphLine(line, state) {
 function processNonIgnoredLine(line, state) {
   if (BLANK_LINE_RE.test(line)) {
     flushParagraphBuffer(state);
+    state.inBlankTerminatedHtmlBlock = false;
     state.masked.push("");
     state.kinds.push(LINE_KIND.BLANK);
     return;
@@ -294,6 +295,7 @@ function processNonIgnoredLine(line, state) {
   if (fence) {
     flushParagraphBuffer(state);
     maybeExitListScope(line, state);
+    state.inBlankTerminatedHtmlBlock = false;
     state.fenceChar = fence.fenceChar;
     state.fenceLength = fence.fenceLength;
     state.masked.push("");
@@ -303,13 +305,14 @@ function processNonIgnoredLine(line, state) {
   if (BLOCK_COMMENT_OPEN_RE.test(line)) {
     flushParagraphBuffer(state);
     maybeExitListScope(line, state);
+    state.inBlankTerminatedHtmlBlock = false;
     const openIdx = line.indexOf(HTML_COMMENT_OPEN);
     state.inBlockComment = blockCommentStaysOpen(line, openIdx + HTML_COMMENT_CLOSE_SEARCH_OFFSET);
     state.masked.push("");
     state.kinds.push(LINE_KIND.IGNORED);
     return;
   }
-  if (TYPE1_HTML_BLOCK_START_RE.test(line)) {
+  if (!state.inBlankTerminatedHtmlBlock && TYPE1_HTML_BLOCK_START_RE.test(line)) {
     flushParagraphBuffer(state);
     maybeExitListScope(line, state);
     state.inType1HtmlBlock = !TYPE1_HTML_BLOCK_CLOSE_RE.test(line);
@@ -320,6 +323,7 @@ function processNonIgnoredLine(line, state) {
   if (HEADING_RE.test(line) || EMPTY_ATX_HEADING_RE.test(line)) {
     flushParagraphBuffer(state);
     maybeExitListScope(line, state);
+    state.inBlankTerminatedHtmlBlock = false;
     state.masked.push(
       maskInlineInText(line, { preserveCommentBoundary: state.preserveCommentBoundary }),
     );
@@ -332,9 +336,13 @@ function processNonIgnoredLine(line, state) {
   ) {
     flushParagraphBuffer(state);
     maybeExitListScope(line, state);
+    state.inBlankTerminatedHtmlBlock = false;
     state.masked.push(line);
     state.kinds.push(LINE_KIND.CONTENT);
     return;
+  }
+  if (HTML_BLOCK_START_RE.test(line)) {
+    state.inBlankTerminatedHtmlBlock = true;
   }
   appendParagraphLine(line, state);
 }
@@ -350,6 +358,7 @@ function analyzeMarkdownLines(text, { preserveCommentBoundary = false } = {}) {
     fenceLength: 0,
     inBlockComment: false,
     inType1HtmlBlock: false,
+    inBlankTerminatedHtmlBlock: false,
     listContentIndent: null,
     preserveCommentBoundary,
   };
