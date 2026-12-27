@@ -277,7 +277,7 @@ test("evaluateWorkflowIfComplexity skips max-if-operators on key-value expressio
   assert.doesNotMatch(findings[0].message, /gate job/iu);
 });
 
-test("evaluateWorkflowComments catches comments inside run/script blocks while ignoring heredoc bodies and bash length expansions", () => {
+test("evaluateWorkflowComments catches inline linter suppressions inside run/script blocks while allowing ordinary comments, shellcheck source, heredoc bodies, and bash length expansions", () => {
   const files = workflowFiles(
     "block-comments",
     "name: Block Comments",
@@ -286,17 +286,20 @@ test("evaluateWorkflowComments catches comments inside run/script blocks while i
     "    steps:",
     "      - run: |",
     "          # zizmor: ignore[template-injection]",
+    "          # shellcheck disable=SC2086",
+    "          # shellcheck source=lib.sh",
     "          # ordinary invariant comment",
     "          arr=(a b)",
     `          echo "\${#arr[@]}"`,
     "          cat <<'EOF'",
     "          # zizmor: ignore[inside-heredoc]",
+    "          # shellcheck disable=SC2086",
     "          EOF",
   );
   const findings = evaluateWorkflowComments(files, "error");
   assert.deepEqual(
     findings.map((f) => f.line),
-    [6],
+    [6, 7],
   );
 });
 

@@ -31,17 +31,17 @@ Review owns parameter shape: where a stack toolchain enforces an arity or comple
 ## Style
 
 - **Naming**: abbreviations, scope-baked names, and vague role-suffixes are governed by `../engineering/naming.md`; flag diffs that violate it.
-- **Boolean readability and explaining booleans**: avoid explicit comparisons against `true` or `false` (`=== true`, `=== false`, `!== true`, `!== false`), enforced across TS/JS ([`components/ast-grep/`](../../components/ast-grep/README.md)), Python (Ruff `E712` in [`ruff.toml`](../../ruff.toml)), and Go (`S1002` in [`.golangci.yml`](../../.golangci.yml)); in .NET/C#, flag redundant boolean comparisons under style/Roslyn `IDE0100` (distinct from `IDE0075` conditional simplification). Extract compound or negative expressions into an affirmative explaining boolean variable or helper, and prefer positive ubiquitous-language antonyms (such as `isExpired`, `isInactive`, `hasConflicts`) over double negatives (`!isNotReady`) or `flag === false`; when narrowing unvalidated JSON/YAML unions, check type explicitly (`typeof value === "boolean" && value`) rather than comparing directly against `=== true` or `=== false`.
+- **Boolean readability and explaining booleans**: avoid redundant explicit comparisons against `true` or `false` (`=== true`, `=== false`, `!== true`, `!== false`) on typed booleans — enforced in Python (Ruff `E712` in [`ruff.toml`](../../ruff.toml)), Go (`S1002` in [`.golangci.yml`](../../.golangci.yml)), and .NET/C# (Roslyn `IDE0100`, distinct from `IDE0075` conditional simplification). In JS/TS, explicit `=== true` / `=== false` is intentionally permitted by [`components/ast-grep/`](../../components/ast-grep/README.md) because syntactic rules cannot distinguish a plain `boolean` from `boolean | undefined` or parsed JSON/YAML values where `=== false` is idiomatic. Extract compound or negative expressions into an affirmative explaining boolean variable or helper, and prefer positive ubiquitous-language antonyms (such as `isExpired`, `isInactive`, `hasConflicts`) over double negatives (`!isNotReady`).
 - **Positive condition first** (`positive-condition-first`): when a condition has an else branch, write it without a negation. It covers `if`/`else` and conditional expressions, and `!=` and null tests count as negations. It does not cover an `if` without an else, a chain that goes on with `else if`, or a condition with several parts. Each tool has its own name for it:
 
   | Language | Tool | Name there | Run by the shared checks |
   | --- | --- | --- | --- |
   | JavaScript, TypeScript | [Biome](../../components/biome/README.md) | `style/noNegationElse` | yes |
-  | C# | [ast-grep](../../components/ast-grep/README.md) | `positive-condition-first-csharp` | yes, new findings |
-  | Go | [ast-grep](../../components/ast-grep/README.md) | `positive-condition-first-go`, and `positive-condition-first-go-error-check` for `if err != nil` | yes, new findings |
+  | C# | [ast-grep](../../components/ast-grep/README.md) | `positive-condition-first-csharp` | yes, advisory warning |
+  | Go | [ast-grep](../../components/ast-grep/README.md) | `positive-condition-first-go`, and `positive-condition-first-go-error-check` for `if err != nil` | yes, advisory warning |
   | PowerShell | [PSScriptAnalyzer](../../components/psscriptanalyzer/README.md) | `PositiveConditionFirst` | yes, new findings |
-  | Python | [ast-grep](../../components/ast-grep/README.md) | `positive-condition-first-python` | yes, new findings |
-  | Shell | [ast-grep](../../components/ast-grep/README.md) | `positive-condition-first-shell` | yes, new findings |
+  | Python | [ast-grep](../../components/ast-grep/README.md) | `positive-condition-first-python` | yes, advisory warning |
+  | Shell | [ast-grep](../../components/ast-grep/README.md) | `positive-condition-first-shell` | yes, advisory warning |
   | Rust | Clippy | `if_not_else` | no Rust here |
 
   Names that look alike but check something else: ShellCheck `avoid-negated-conditions`, PSScriptAnalyzer `PSAvoidExclaimOperator`, Ruff `SIM212` and Pylint `unnecessary-negation`.

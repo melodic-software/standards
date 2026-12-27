@@ -35,7 +35,8 @@ const ENV_KEY_BLOCK_RE = new RegExp(
   "u",
 );
 const KEY_VALUE_LINE_RE = /^([ \t]*(?:-[ \t]+)?)(["']?)([A-Za-z0-9_.-]+)\2[ \t]*:([^\r\n]*)$/u;
-const UNAPPROVED_WORKFLOW_SUPPRESSION_RE = /#\s*(?:zizmor\s*:\s*ignore\b|actionlint\s*[:-])/iu;
+const UNAPPROVED_WORKFLOW_SUPPRESSION_RE =
+  /#\s*(?:zizmor\s*:\s*ignore\b|actionlint\s*[:-]|shellcheck\s+(?:[\w-]+=\S+\s+)*disable\s*=)/iu;
 const HEREDOC_START_RE = /<<-?\s*['"]?([A-Za-z_][A-Za-z0-9_]*)['"]?/u;
 const LOGICAL_OP_RE = /&&|\|\|/gu;
 const FROM_JSON_RE = /\bfromJSON\s*\(/u;
@@ -460,7 +461,7 @@ function makeCommentFinding(normalized, line, severity) {
     actual: 1,
     limit: 0,
     message:
-      "workflow and action YAML forbids inline linter-suppression comments (# zizmor: ignore, # actionlint:). Fix: fix what the linter reports instead of suppressing it inline. Not a fix: moving the suppression to another comment or line.",
+      "workflow and action YAML forbids inline linter-suppression comments (# zizmor: ignore, # actionlint:, # shellcheck disable=). Fix: fix what the linter reports instead of suppressing it inline. Not a fix: moving the suppression to another comment or line.",
   };
 }
 

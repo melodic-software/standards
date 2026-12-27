@@ -15,6 +15,7 @@ import {
 } from "../../policy-ratchets/test-repository.mjs";
 
 const COMMAND = fileURLToPath(import.meta.resolve("./ast-grep-staged.mjs"));
+const REPO_ROOT = path.resolve(path.dirname(COMMAND), "../../..");
 const FILE = "src/flags.ts";
 const comparisons = (...names) =>
   names.map((name) => `export const ${name}Off = ${name} === false;\n`).join("");
@@ -352,13 +353,29 @@ const NON_JS_RULES = [
   },
 ];
 
-for (const { name, file, bad, good } of NON_JS_RULES) {
+for (const { name, file, rule, bad, good } of NON_JS_RULES) {
   test(`org ast-grep config treats ${name} positive-condition-first warnings as non-blocking`, (t) => {
     const { rootDir } = useRepository(t);
     commitFiles(rootDir, { [file]: good });
     assertPasses(runOrgHook(rootDir, file));
 
     stage(rootDir, { [file]: bad });
+    const scan = spawnSync(
+      path.join(REPO_ROOT, "node_modules/.bin/ast-grep"),
+      [
+        "scan",
+        "--config",
+        path.join(REPO_ROOT, "components/ast-grep/sgconfig.yaml"),
+        "--json",
+        file,
+      ],
+      { cwd: rootDir, encoding: "utf8" },
+    );
+    const findings = JSON.parse(scan.stdout || "[]");
+    assert.ok(
+      findings.some((finding) => finding.ruleId === rule && finding.severity === "warning"),
+      `expected ${rule} warning finding from org ast-grep config, got: ${scan.stdout}`,
+    );
     assertPasses(runOrgHook(rootDir, file));
   });
 }
