@@ -28,7 +28,7 @@
         "trustBoundary": "untrusted-spillover",
         "spilloverEligible": true
       },
-      "description": "Standard build, lint, and test jobs without secrets; eligible for multi-tier budget spillover."
+      "description": "Standard build, lint, and test jobs without secrets; eligible for multi-tier budget spillover. Workflow fallback stays ubuntu-24.04 for public repos and unset org variables; private-org primary routing (ubuntu-24.04-arm) lives in github-iac config/ci-budget/runner-tiers.json."
     },
     {
       "role": "AGENT",
@@ -43,7 +43,7 @@
         "trustBoundary": "soc2-ephemeral-vm-spillover",
         "spilloverEligible": true
       },
-      "description": "Autonomous agent execution jobs carrying rotatable model credentials only (never control-plane credentials); eligible for SOC 2 Type 2 ephemeral-VM budget spillover."
+      "description": "Autonomous agent execution jobs carrying rotatable model credentials only (never control-plane credentials); eligible for SOC 2 Type 2 ephemeral-VM budget spillover. Workflow fallback stays ubuntu-24.04 for public repos and unset org variables; private-org primary routing (ubuntu-24.04-arm) lives in github-iac config/ci-budget/runner-tiers.json."
     },
     {
       "role": "HOSTED_LIGHT",
