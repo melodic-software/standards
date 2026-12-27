@@ -48,10 +48,16 @@
       }
     },
     "melodic-software/ci-workflows/.github/workflows/bump-pinned-versions.yml": {
-      "allowedInputs": ["options-json"],
-      "allowedSecrets": {
-        "MELODIC_PRIVATE_KEY": "${{ secrets.MELODIC_PRIVATE_KEY }}"
-      },
+      "allowedInputs": ["environment", "options-json"],
+      "allowedSecretsMode": "alternatives",
+      "allowedSecrets": [
+        { "MELODIC_PRIVATE_KEY": "${{ secrets.MELODIC_PRIVATE_KEY }}" },
+        { "PLUGIN_RELEASE_APP_PRIVATE_KEY": "${{ secrets.PLUGIN_RELEASE_APP_PRIVATE_KEY }}" },
+        {
+          "STANDARDS_SYNC_APP_CLIENT_ID": "${{ secrets.STANDARDS_SYNC_APP_CLIENT_ID }}",
+          "STANDARDS_SYNC_APP_PRIVATE_KEY": "${{ secrets.STANDARDS_SYNC_APP_PRIVATE_KEY }}"
+        }
+      ],
       "allowedCallerPermissions": {
         "contents": "read",
         "issues": "write",
