@@ -969,6 +969,16 @@ check 'remote-less STANDARDS_DIR with only automation.json matches its declared 
   "$(STANDARDS_DIR="$remoteless_auto" "$BASH" "$SUT" "$repo_match" | awk -F'\t' '$1 == "comment_lint" { print $2 }')"
 check 'remote-less STANDARDS_DIR with only automation.json rejects a different standardsRepository' '2' \
   "$(STANDARDS_DIR="$remoteless_auto" "$BASH" "$SUT" "$repo_other" | grep -cE "^comment_(lint|posture)${TAB}invalid${TAB}someone-else/standards:components/comment-policy/comment-policy.org.yaml: not read: .*no checkout of someone-else/standards")"
+no_jq_bin="$(mktemp -d "$TMP/no-jq-bin.XXXXXX")"
+for tool in awk basename cat cmp cut dirname env git grep head mktemp sed sh tr node; do
+  tool_path="$(command -v "$tool" || true)"
+  [[ -n "$tool_path" ]] && ln -s "$tool_path" "$no_jq_bin/$tool"
+done
+check 'remote-less STANDARDS_DIR with only automation.json rejects mismatch using node without jq' '2' \
+  "$(PATH="$no_jq_bin" STANDARDS_DIR="$remoteless_auto" "$BASH" "$SUT" "$repo_other" | grep -cE "^comment_(lint|posture)${TAB}invalid${TAB}someone-else/standards:components/comment-policy/comment-policy.org.yaml: not read: .*no checkout of someone-else/standards")"
+printf '{"schemaVersion":1,"conventions":{"standardsRepository":false}}\n' >"$remoteless/automation.json"
+check 'remote-less STANDARDS_DIR with automation.json false overrides YAML declaration' 'block' \
+  "$(STANDARDS_DIR="$remoteless" "$BASH" "$SUT" "$repo_other" | awk -F'\t' '$1 == "comment_lint" { print $2 }')"
 
 if ((fails > 0)); then
   printf '%d check(s) failed\n' "$fails" >&2
