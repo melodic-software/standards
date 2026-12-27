@@ -51,9 +51,10 @@ variable names no file, the reaper exits 2 and removes nothing.
 The source-control plugin in
 [claude-code-plugins](https://github.com/melodic-software/claude-code-plugins) ships these files.
 The [sync](../../distribution/README.md) writes the ones that the component `worktree-reap` lists in
-[`sync-manifest.yml`](../../distribution/sync-manifest.yml), so change them here and list a new file
-there. `worktree-root-resolve.sh` is copied there by hand, because
-that repository generates more copies from its own. Behavior that only the plugin needs belongs in
+[`sync-manifest.yml`](../../distribution/sync-manifest.yml) (including `lib/gh.sh` and
+`lib/worktree-root-resolve.sh`), so change them here and list a new file there. `lib/yaml-subset.awk`
+is synced from `components/lefthook/lib/yaml-subset.awk` via `lefthook-lib` and kept byte-identical
+here for the self-contained archive layout below. Behavior that only the plugin needs belongs in
 its own extension script. Every script finds its helpers relative to its own folder.
 
 ## Self-contained layout
