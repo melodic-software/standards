@@ -5,6 +5,7 @@ import path from "node:path";
 import test from "node:test";
 
 import {
+  CHOSEN_ROLE_EXPRESSIONS,
   checkRunnerRoles,
   DEFAULT_RUNNER_ROLES_PATH,
   loadRunnerRolesCatalog,
@@ -330,6 +331,77 @@ test("checkRunnerRoles allows reusable workflows to forward inputs.runner-role t
       assert.match(
         findings[0].message,
         /passes unknown runner role '\$\{\{ inputs\.runner-role \}\}'/u,
+      );
+    },
+  );
+});
+
+test("checkRunnerRoles permits public ARM64 fallback expressions for caller-chosen roles while rejecting static fallbacks", () => {
+  for (const chosenExpression of CHOSEN_ROLE_EXPRESSIONS) {
+    withTempWorkflows(
+      {
+        "run-checks.yml": [
+          "name: Run Checks",
+          "on: workflow_call",
+          "permissions:",
+          "  contents: read",
+          "jobs:",
+          "  checks:",
+          `    runs-on: ${chosenExpression}`,
+          "    timeout-minutes: 15",
+          "    steps:",
+          "      - run: echo ok",
+        ].join("\n"),
+      },
+      (root) => {
+        assert.deepEqual(
+          checkRunnerRoles({ root, isPublic: true }).findings,
+          [],
+          `expected public workflow to accept ${chosenExpression}`,
+        );
+        assert.deepEqual(
+          checkRunnerRoles({ root, isPublic: false, variables: VALID_PRIVATE_VARS }).findings,
+          [],
+          `expected private workflow to accept ${chosenExpression}`,
+        );
+      },
+    );
+  }
+
+  withTempWorkflows(
+    {
+      "bad-chosen.yml": [
+        "name: Bad Chosen",
+        "on: workflow_call",
+        "permissions:",
+        "  contents: read",
+        "jobs:",
+        "  static-arm:",
+        `    runs-on: ${expr("vars[format('RUNNER_ROLE_{0}', inputs.runner-role)] || 'ubuntu-24.04-arm'")}`,
+        "    timeout-minutes: 15",
+        "    steps:",
+        "      - run: echo bad",
+        "  over-timeout:",
+        `    runs-on: ${[...CHOSEN_ROLE_EXPRESSIONS][1]}`,
+        "    timeout-minutes: 20",
+        "    steps:",
+        "      - run: echo bad",
+      ].join("\n"),
+    },
+    (root) => {
+      const messages = checkRunnerRoles({
+        root,
+        isPublic: true,
+      }).findings.map((finding) => finding.message);
+      assert.ok(
+        messages.some(
+          (m) => m.includes("static-arm") && m.includes("falls back to 'ubuntu-24.04-arm'"),
+        ),
+      );
+      assert.ok(
+        messages.some(
+          (m) => m.includes("over-timeout") && m.includes("timeout-minutes of 15 or less"),
+        ),
       );
     },
   );
