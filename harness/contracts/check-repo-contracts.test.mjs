@@ -14,6 +14,7 @@ import {
   checkFilesReviewsRead,
   checkIssueFieldsContract,
   checkMaintenanceWorkflowIssuePolicy,
+  checkSelfWorkflowCallerParity,
   checkStandardsIndexContract,
   parseArguments,
   scanRepoContracts,
@@ -426,6 +427,52 @@ test("issue-fields contract flags malformed components/issue-fields/fields.json"
     assert.equal(findings.length, 1);
     assert.equal(findings[0].rule, "issue-fields-manifest-invalid");
     assert.equal(findings[0].file, "components/issue-fields/fields.json");
+  });
+});
+
+test("self workflow caller parity flags undocumented drift and stale allowlist entries", async () => {
+  await withTempRepo(async (dir) => {
+    await writeFixtureFiles(dir, {
+      "components/work-implement/on-work-implement.yml": "name: On Work Implement\n",
+      ".github/workflows/on-work-implement.yml": "name: On Work Implement\n",
+      "components/pr-review/on-pull-request-review.yml": "name: On Pull Request Review\n",
+      ".github/workflows/on-pull-request-review.yml":
+        "name: On Pull Request Review\n# standards delta\n",
+    });
+
+    const allowed = new Map([["on-pull-request-review.yml", "Adds standards version-bump job."]]);
+    assert.deepEqual(await checkSelfWorkflowCallerParity(dir, { allowedDeltas: allowed }), []);
+
+    await writeFile(
+      path.join(dir, ".github/workflows/on-work-implement.yml"),
+      "name: On Work Implement\n# drifted\n",
+    );
+    const driftFindings = await checkSelfWorkflowCallerParity(dir, { allowedDeltas: allowed });
+    assert.equal(driftFindings.length, 1);
+    assert.equal(driftFindings[0].rule, "self-caller-parity-drift");
+    assert.equal(driftFindings[0].file, ".github/workflows/on-work-implement.yml");
+
+    await writeFile(
+      path.join(dir, ".github/workflows/on-work-implement.yml"),
+      "name: On Work Implement\n",
+    );
+    await writeFile(
+      path.join(dir, ".github/workflows/on-pull-request-review.yml"),
+      "name: On Pull Request Review\n",
+    );
+    const staleFindings = await checkSelfWorkflowCallerParity(dir, {
+      allowedDeltas: new Map([
+        ["on-pull-request-review.yml", "No longer diverges."],
+        ["on-missing.yml", "Missing file."],
+      ]),
+    });
+    assert.deepEqual(
+      staleFindings.map(({ rule, file }) => [rule, file]).sort((a, b) => a[1].localeCompare(b[1])),
+      [
+        ["self-caller-allowlist-stale", ".github/workflows/on-missing.yml"],
+        ["self-caller-allowlist-stale", ".github/workflows/on-pull-request-review.yml"],
+      ],
+    );
   });
 });
 

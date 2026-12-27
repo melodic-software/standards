@@ -86,7 +86,7 @@
     },
     "capabilityStates": {
       "states": ["readonly", "draft-pr", "pr-held", "pr-autonomous"],
-      "guidance": "Automation capabilities map onto a 4-state PR lifecycle: (1) `readonly` emits analysis artifacts or comments with no branch push or PR; (2) `draft-pr` opens a draft PR on a verified diff (automated review lanes skip drafts until marked ready); (3) `pr` with `needs-human` hold stops a ready PR for owner intervention on Tier 3 intent, architecture, security, or billing gates; (4) `pr` autonomous flow moves a ready PR through checks, review, unblocking, and the merge queue gated by `merge-risk-policy`."
+      "guidance": "Automation capabilities follow the four-state PR lifecycle (`readonly`, `draft-pr`, `pr-held`, `pr-autonomous`) defined in [issue-tracker.md](https://github.com/melodic-software/standards/blob/main/standards/process/issue-tracker.md#closing-pull-requests-and-pr-lifecycle); Tier 3 holds apply only to owner intent, vision, critical security, or cost stops ([autonomy-boundaries.md](https://github.com/melodic-software/standards/blob/main/standards/process/autonomy-boundaries.md))."
     }
   }
 }

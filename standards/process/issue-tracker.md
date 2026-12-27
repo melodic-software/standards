@@ -73,7 +73,7 @@ Keep org issue field `Work status` strictly separate from native Issue Status:
   - `needs-triage`: explicitly queued for intake triage (equivalent to the unset triage floor).
   - `confirmed`: reproducible or validated problem awaiting further scoping or prioritization.
   - `needs-reporter-info`: held waiting for missing reproduction steps, environment details, or reporter clarification.
-  - `needs-owner-decision`: held waiting on a Tier 3 owner intent, vision, architecture, or cost decision.
+  - `needs-owner-decision`: held waiting on a Tier 3 owner intent, vision, critical security, or cost decision (see [autonomy-boundaries.md](https://github.com/melodic-software/standards/blob/main/standards/process/autonomy-boundaries.md)).
   - `needs-spec`: scope or interfaces are too ambiguous for implementation; needs specification or decomposition.
   - `needs-prototype`: feasibility or UX unknowns require a throwaway prototype before full planning.
   - `ready`: triaged, scoped, and non-`large`; queued for Stage 2 admission.

@@ -81,19 +81,14 @@ Checks:
   an atomic rename, a constraint, or a compensation step. An
   interruption between steps must not leave state no code path expects
   (`standards/review/error-handling.md#atomicity`).
-- No Dependabot pull request waits on a human, except a package update in a
-  repository that turns package auto-merge off, and one with a real HIGH or
-  CRITICAL security finding. An agent session decides on an update that needs
-  an AI review and got none without a finding
-  (`components/pr-review/README.md#dependabot-updates`). One whose updates are all
-  non-major within the policy's `own`, `platform`, or `ecosystem` `trustTiers`,
-  none a minor below 1.0 outside `own`, and none in the policy's `reviewOnly`
-  security-critical list, merges once `CI Status` passes. Any other merges once
-  `CI Status` passes and an automatic AI review of its current head finished
-  without a finding, and a review of a security-critical dependency cites the
-  threat-model control it checked. A change that adds an action from a community
-  publisher says why no vendor action or `gh` or script step serves
-  (`components/dependabot-policy/README.md#merge-tiers-for-dependabot-pull-requests`).
+- On a Dependabot pull request, escalate to a human only for a real HIGH or
+  CRITICAL security finding (or in a repository that turns package auto-merge
+  off). When reviewing a `reviewOnly` security-critical dependency update, cite
+  the threat-model control checked. A change that adds an action from a
+  community publisher says why no vendor action or `gh` or script step serves
+  (full merge-tier matrix and trigger rules:
+  `components/dependabot-policy/README.md#merge-tiers-for-dependabot-pull-requests`,
+  `components/pr-review/README.md#dependabot-updates`).
 - A new or renamed type, key, label, command or file does not use a word that
   a glossary rejects for that meaning: an `Avoid` line of the entry with that
   meaning lists the word, or the word's own definition rules the meaning out.

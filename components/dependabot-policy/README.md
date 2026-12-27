@@ -33,7 +33,7 @@ Each `updates` entry in `.github/dependabot.yml` must:
 
 Each `autoMerge.reviewOnly` entry of the repository that `--repository` names must be in a directory that an `updates` entry covers (`review-only-directory-unused`).
 
-Under [zizmor `unpinned-uses`](../zizmor/README.md), first-party actions float on `@main`, official-vendor actions float on the vendor's major tag, and third-party actions pin full 40-hex SHAs. Repos onboarded to `.github/workflows/actions.lock` ([workflow authoring standard](../../standards/engineering/github-actions-workflows.md)) receive native lockfile SHA bumps in Dependabot `github-actions` PRs.
+Action pinning rules follow [ADR-0010](../../docs/adr/0010-let-our-own-and-official-vendor-actions-float-and-pin-the-rest.md) (enforced by [zizmor `unpinned-uses`](../zizmor/README.md)). Repos onboarded to `.github/workflows/actions.lock` ([workflow authoring standard](../../standards/engineering/github-actions-workflows.md)) receive native lockfile SHA bumps in Dependabot `github-actions` PRs.
 
 ### Cooldown by change class
 

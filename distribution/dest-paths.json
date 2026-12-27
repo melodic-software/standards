@@ -319,7 +319,8 @@
       ".github/workflows/on-gardening-schedule.yml",
       ".github/workflows/on-issue-triage.yml",
       ".github/workflows/on-work-admission.yml",
-      ".github/workflows/on-work-implement.yml"
+      ".github/workflows/on-work-implement.yml",
+      ".golangci.yml"
     ],
     "melodic-software/github-iac": [
       ".editorconfig",

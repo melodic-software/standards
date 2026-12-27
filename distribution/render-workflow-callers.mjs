@@ -761,6 +761,7 @@ export function renderAllCallers() {
   const issueTriage = renderIssueTriage();
   const prMerge = renderPrMerge();
   const workAdmission = renderWorkAdmission();
+  const workImplement = renderWorkImplement();
   return {
     "components/ad-hoc-agent/on-ad-hoc-agent.yml": adHocAgent,
     ".github/workflows/on-ad-hoc-agent.yml": adHocAgent,
@@ -792,7 +793,8 @@ export function renderAllCallers() {
     "components/telemetry-schedule/on-telemetry-schedule.yml": renderTelemetrySchedule(),
     "components/work-admission/on-work-admission.yml": workAdmission,
     ".github/workflows/on-work-admission.yml": workAdmission,
-    "components/work-implement/on-work-implement.yml": renderWorkImplement(),
+    "components/work-implement/on-work-implement.yml": workImplement,
+    ".github/workflows/on-work-implement.yml": workImplement,
   };
 }
 
