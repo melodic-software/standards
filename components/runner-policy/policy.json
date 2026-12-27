@@ -706,18 +706,6 @@
         "turns-used"
       ]
     },
-    "melodic-software/ci-workflows/.github/actions/run-claude-cli": {
-      "allowedInputs": ["api-key", "fallback-token", "options-json", "subscription-token"],
-      "allowedOutputs": [
-        "cli-version",
-        "credential",
-        "execution-file",
-        "handoff",
-        "handoff-reason",
-        "lane-class",
-        "log-file"
-      ]
-    },
     "melodic-software/ci-workflows/.github/actions/run-govulncheck": {
       "allowedInputs": ["working-directory"],
       "allowedOutputs": ["exit-code", "sarif", "version"]
