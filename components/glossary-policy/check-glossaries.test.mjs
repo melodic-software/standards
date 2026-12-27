@@ -65,9 +65,10 @@ test("valid fixtures and live standards automation-glossary pass with zero findi
 
   const live = await checkRepository({ repoRoot: REPO_ROOT });
   assert.deepEqual(live.findings, []);
-  assert.equal(live.stats.glossaryCount, 1);
+  assert.equal(live.stats.glossaryCount, 2);
+  assert.equal(live.stats.canonicalGlossaryCount, 1);
   assert.equal(live.stats.additionalGlossaryCount, 1);
-  assert.ok(live.stats.termCount >= 8);
+  assert.ok(live.stats.termCount >= 16);
 });
 
 test("fenced code blocks and GitHub heading slugs are handled accurately", () => {

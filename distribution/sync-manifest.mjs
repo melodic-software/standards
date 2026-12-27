@@ -722,8 +722,8 @@ const COMMANDS = {
   },
 };
 
-function main() {
-  const argv = process.argv.slice(2);
+function main(rawArgv = process.argv.slice(2)) {
+  const argv = [...rawArgv];
   if (argv.length === 0) {
     usage(process.stderr);
     process.exit(2);
@@ -779,9 +779,9 @@ function main() {
   });
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(realPath(process.argv[1])).href) {
+export function runSyncManifestCli(argv = process.argv.slice(2)) {
   try {
-    main();
+    main(argv);
   } catch (error) {
     if (error instanceof SyncManifestError) {
       process.stderr.write(`error: ${error.message}\n`);
@@ -789,4 +789,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realPath(process.argv[1
     }
     throw error;
   }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(realPath(process.argv[1])).href) {
+  runSyncManifestCli();
 }

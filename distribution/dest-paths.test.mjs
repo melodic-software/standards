@@ -20,7 +20,7 @@ import {
 import { loadValidatedManifest, managedDestPaths, SyncManifestError } from "./sync-manifest.mjs";
 
 test("committed dest-paths.json matches sync-manifest.yml byte for byte", async () => {
-  const expected = buildDestPathsIndex(ROOT);
+  const expected = await buildDestPathsIndex(ROOT);
   const committed = readDestPathsIndex(ROOT);
   assert.deepEqual(committed, expected);
   assert.equal(formatDestPathsIndex(committed), formatDestPathsIndex(expected));
@@ -44,6 +44,15 @@ test("parseDestPathsArgs validates flags and fails closed on missing target", ()
   });
   assert.throws(() => parseDestPathsArgs(["--source-root", "/tmp/std"]), /--target/);
   assert.throws(() => parseDestPathsArgs(["--manifest", "custom.yml"]), /unexpected argument/);
+});
+
+test("dest-paths.mjs reads committed index without requiring third-party packages", () => {
+  const destPathsSource = readFileSync(path.join(ROOT, "distribution/dest-paths.mjs"), "utf8");
+  assert.doesNotMatch(
+    destPathsSource,
+    /^import\b.*sync-manifest\.mjs/mu,
+    "dest-paths.mjs must lazy-load sync-manifest.mjs so index reads work without node_modules",
+  );
 });
 
 test("malformed dest-paths.json fails closed", async () => {

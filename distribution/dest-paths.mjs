@@ -5,8 +5,6 @@ import path from "node:path";
 import process from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { loadValidatedManifest, managedDestPaths } from "./sync-manifest.mjs";
-
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT = path.join(HERE, "..");
 export const INDEX_RELATIVE_PATH = "distribution/dest-paths.json";
@@ -70,7 +68,8 @@ export function lookupDestPaths(index, target) {
   return paths;
 }
 
-export function buildDestPathsIndex(sourceRoot = ROOT) {
+export async function buildDestPathsIndex(sourceRoot = ROOT) {
+  const { loadValidatedManifest, managedDestPaths } = await import("./sync-manifest.mjs");
   const validated = loadValidatedManifest({ sourceRoot });
   const targets = {};
   for (const slug of validated.targetNames) {
@@ -101,13 +100,13 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   try {
     const argv = process.argv.slice(2);
     if (argv[0] === "write") {
-      const index = buildDestPathsIndex(ROOT);
+      const index = await buildDestPathsIndex(ROOT);
       fs.writeFileSync(path.join(ROOT, INDEX_RELATIVE_PATH), formatDestPathsIndex(index));
       process.stdout.write(
         `dest-paths: wrote ${Object.keys(index.targets).length} targets to ${INDEX_RELATIVE_PATH}\n`,
       );
     } else if (argv[0] === "check") {
-      const expected = formatDestPathsIndex(buildDestPathsIndex(ROOT));
+      const expected = formatDestPathsIndex(await buildDestPathsIndex(ROOT));
       const actual = fs.readFileSync(path.join(ROOT, INDEX_RELATIVE_PATH), "utf8");
       if (actual !== expected) {
         process.stderr.write(
