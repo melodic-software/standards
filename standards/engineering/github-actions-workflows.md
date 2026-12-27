@@ -4,7 +4,7 @@ Organization-wide conventions for authoring GitHub Actions workflows that toolin
 
 ## Runner selection
 
-A job names a role, never a machine. The text is the same in public and private repositories:
+A job names a role, never a machine — except for the public-repository exceptions listed below. The text is the same in public and private repositories:
 
 ```yaml
 runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}
